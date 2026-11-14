@@ -18,8 +18,9 @@ fn both(src: &str) -> (Vec<Diagnostic>, Vec<Diagnostic>) {
     let checked = ldh_check::check(&parses)
         .diagnostics
         .into_iter()
-        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the elaborator
-        // cannot type yet (fail closed); these tests ask about the other codes.
+        // D-CHECKER-GAP stays filtered for a_cell_past_the_last_column_says_nothing_of_its_type:
+        // a row of more cells than columns has no typed AST, which the elaborator refuses
+        // (question 432). These tests ask about the other codes.
         .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .collect::<Vec<_>>();
     (syntax, checked)

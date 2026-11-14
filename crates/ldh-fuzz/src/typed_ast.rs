@@ -396,7 +396,10 @@ impl<'p> Walk<'p> {
                 (Type::Scalar(a), Type::Scalar(b)) => widens(*a, *b),
                 _ => false,
             },
-            Conversion::Some => *to == Type::Optional(Box::new(from.clone())),
+            // A reference made optional may be seen as a wider reference
+            // at once (a Projectile stored in an `Actor?`), as it fits a
+            // plain place with no node.
+            Conversion::Some => matches!(to, Type::Optional(w) if fits(self.program, from, w)),
             Conversion::Vel2ToV2 => *from == Type::Vel2 && *to == Type::V2,
             Conversion::DirUnit => *from == Type::Dir && *to == Type::V2,
             Conversion::IndexInt => {

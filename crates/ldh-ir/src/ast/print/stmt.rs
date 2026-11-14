@@ -5,8 +5,8 @@ use super::Printer;
 use super::words::button;
 use crate::ast::origin::Origin;
 use crate::ast::stmt::{
-    Block, Clause, ForSource, KillTarget, Layer, Mask, Music, Stmt, StmtKind, Suspended, TestStmt,
-    WaitFor,
+    Block, Clause, ForSource, Frozen, KillTarget, Layer, Mask, Music, Stmt, StmtKind, Suspended,
+    TestStmt, WaitFor,
 };
 use crate::ast::ty::Type;
 
@@ -218,19 +218,22 @@ impl Printer<'_> {
             StmtKind::Suspend { which, body } => {
                 let head = match which {
                     Suspended::Others => "suspend others".into(),
-                    Suspended::Kinds(kinds) => {
-                        let names: Vec<_> =
-                            kinds.iter().map(|k| self.ty(&Type::Kind(*k))).collect();
+                    Suspended::Named(names) => {
+                        let names: Vec<_> = names
+                            .iter()
+                            .map(|n| match n {
+                                Frozen::Kind(k) => self.ty(&Type::Kind(*k)),
+                                Frozen::Pool(q) => self.pool(*q),
+                            })
+                            .collect();
                         format!("suspend {}", names.join(", "))
                     }
                 };
                 self.blocks(out, depth, &head, o, &[("", body)]);
             }
             StmtKind::AllowTear(body) => self.blocks(out, depth, "allow tear", o, &[("", body)]),
-            StmtKind::Play(a) => simple(out, format!("play {}", self.asset(a.index()))),
-            StmtKind::Music(Music::Play(a)) => {
-                simple(out, format!("music {}", self.asset(a.index())))
-            }
+            StmtKind::Play(e) => simple(out, format!("play {}", self.expr(e))),
+            StmtKind::Music(Music::Play(e)) => simple(out, format!("music {}", self.expr(e))),
             StmtKind::Music(Music::Stop) => simple(out, "music stop".into()),
             StmtKind::Music(Music::Pause) => simple(out, "music pause".into()),
             StmtKind::Anim(Some(ix)) => simple(out, format!("anim {}", self.anim(*ix))),

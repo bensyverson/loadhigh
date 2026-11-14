@@ -418,7 +418,13 @@ impl<'a> Elab<'a, '_> {
         // Each field's value is judged, a refused one standing for the
         // payload once all are (as a call's arguments are).
         let mut refused = None;
-        for ((name, ty), slot) in fields.iter().zip(slots) {
+        for (i, ((name, ty), slot)) in fields.iter().zip(slots).enumerate() {
+            if slot.is_none()
+                && let Some(d) = self.decls.payload_default(t, ix, i, c.origin)
+            {
+                payload.push(d);
+                continue;
+            }
             let (Some(a), Some(ty)) = (slot, ty) else {
                 self.drop_args(c);
                 let why = self.defect(

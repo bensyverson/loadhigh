@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use ldh_ir::Button;
-use ldh_ir::ast::Suspended;
+use ldh_ir::ast::{Frozen, PoolId, Suspended};
 use ldh_tables::RandStream;
 
 use crate::consts::Constant;
@@ -88,6 +88,8 @@ pub struct Group<'a> {
     pub generations: Vec<u32>,
     /// The kind its actors are, as model.rs numbers kinds.
     pub kind: usize,
+    /// The pool it is, or None for a single kind.
+    pub pool: Option<PoolId>,
 }
 
 /// The input latch's sample: the buttons held, opposing directions masked.
@@ -132,15 +134,20 @@ pub struct Suspension<'a> {
 }
 
 /// Whether a level freezing `which` freezes `owner`'s trails (the issuer's
-/// own trail aside): every owner for `others`, and for `suspend K, …` the
-/// actors of the kinds named, single and pooled (open question 429).
+/// own trail aside): every owner for `others`, and for `suspend walkers,
+/// shots` the members of the pools named and the actors of the kinds
+/// named, single and pooled (04 ▸ 5; open question 429).
 fn freezes(which: &Suspended, owner: OwnerId, groups: &[Group<'_>]) -> bool {
     match (which, owner) {
         (Suspended::Others, _) => true,
-        (Suspended::Kinds(ks), OwnerId::Actor { group, .. }) => {
-            ks.iter().any(|k| k.index() == groups[group].kind)
+        (Suspended::Named(names), OwnerId::Actor { group, .. }) => {
+            let g = &groups[group];
+            names.iter().any(|n| match n {
+                Frozen::Kind(k) => k.index() == g.kind,
+                Frozen::Pool(p) => g.pool == Some(*p),
+            })
         }
-        (Suspended::Kinds(_), OwnerId::Scene) => false,
+        (Suspended::Named(_), OwnerId::Scene) => false,
     }
 }
 

@@ -142,7 +142,6 @@ fn a_second_named_suspension_by_another_trail_waits_for_the_first() {
 /// of the same kind in another pool is not (04 ▸ 5: "freezes named pools
 /// or kinds").
 #[test]
-#[ignore = "oijvPJ: no typed AST: the elaborator records a defect for a pool named in `suspend` (ldh-check stmt_leaves.rs ▸ suspend_stmt), and ldh-ir's Suspended names kinds only"]
 fn a_named_suspend_freezes_a_named_pool() {
     let src = format!(
         "{HEAD}var a: u8 = 0\nvar b: u8 = 0\n\
@@ -155,4 +154,35 @@ fn a_named_suspend_freezes_a_named_pool() {
     let r = run(&files, &input(6, &[])).unwrap_or_else(|e| panic!("{e:?}"));
     let seen: Vec<(i64, i64)> = r.iter().map(|x| (x.vars["a"], x.vars["b"])).collect();
     assert_eq!(seen, [(0, 0), (0, 1), (0, 2), (0, 3), (1, 4), (2, 5)]);
+}
+
+/// One `suspend` may name a pool and a kind together: both are frozen, and
+/// the same kind's members in another pool are not.
+#[test]
+fn a_named_suspend_freezes_a_pool_and_a_kind_named_together() {
+    let src = format!(
+        "{HEAD}var a: u8 = 0\nvar b: u8 = 0\nvar c: u8 = 0\n\
+         actor Shot 8x8 {{\n  id: u8 = 0\n  every frame {{\n    if id == 1 {{\n      a += 1\n    }} else {{\n      b += 1\n    }}\n  }}\n}}\n\
+         actor C 8x8 {{\n  every frame {{ c += 1 }}\n}}\n\
+         pool shots: Shot[2]\npool sparks: Shot[2]\n\
+         scene S {{\n  spawn Shot(id: 1) in shots\n  spawn Shot(id: 2) in sparks\n  spawn C\n  yield\n  \
+         suspend shots, C {{\n    wait 3\n  }}\n  loop {{ yield }}\n}}\nstart S\n"
+    );
+    let files = parse_clean("t.ldh", &src);
+    let r = run(&files, &input(6, &[])).unwrap_or_else(|e| panic!("{e:?}"));
+    let seen: Vec<(i64, i64, i64)> = r
+        .iter()
+        .map(|x| (x.vars["a"], x.vars["b"], x.vars["c"]))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            (0, 0, 0),
+            (0, 1, 0),
+            (0, 2, 0),
+            (0, 3, 0),
+            (1, 4, 1),
+            (2, 5, 2)
+        ]
+    );
 }

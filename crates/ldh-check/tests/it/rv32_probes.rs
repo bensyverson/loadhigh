@@ -15,9 +15,6 @@ fn report(src: &str) -> Vec<String> {
     ldh_check::check(&[parse_ok(src)])
         .diagnostics
         .iter()
-        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the elaborator
-        // cannot type yet (fail closed); these tests ask about the other codes.
-        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .map(|d| {
             format!(
                 "{} :{} {} | {}",
@@ -35,9 +32,6 @@ fn codes(src: &str) -> Vec<String> {
     ldh_check::check(&[parse_ok(src)])
         .diagnostics
         .iter()
-        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the elaborator
-        // cannot type yet (fail closed); these tests ask about the other codes.
-        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .map(|d| format!("{} :{}", d.code.name(), d.primary.line))
         .collect()
 }
@@ -96,7 +90,10 @@ fn an_actors_finally_that_writes_its_own_fields_and_sounds_checks_clean() {
 }
 
 /// A scene's finally writing pool elements, a reference parameter's field
-/// through a proc, a ring local, and calling procs that do the same.
+/// through a proc, a ring local, and calling procs that do the same. The
+/// ring's size is read with `size()`: this read `r.len`, a member 03 ▸
+/// `ring<T, N>` does not give a ring, which today's walk left Unknown and
+/// the elaborator refuses (fail closed, part 12 Revision 65).
 #[test]
 fn a_finally_writing_through_pools_references_and_writer_procs_checks_clean() {
     clean(&format!(
@@ -129,7 +126,7 @@ task t(f: Foe) {{
     wipe()
     beep()
     fill(&r)
-    g = r.len
+    g = r.size()
   }}
 }}
 "
@@ -298,9 +295,6 @@ fn remedy_checks(body: &str, shift: &str) -> String {
     let got = ldh_check::check(&[parse_ok(&in_proc(body))])
         .diagnostics
         .into_iter()
-        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the elaborator
-        // cannot type yet (fail closed); these tests ask about the other codes.
-        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .collect::<Vec<_>>();
     assert_eq!(got.len(), 1, "{body}: {:#?}", report(&in_proc(body)));
     let remedy = got[0].remedy.clone().expect("a remedy");
@@ -468,9 +462,6 @@ fn a_u8_sum_in_a_u16_let_is_out_of_range_in_u8() {
     let got: Vec<String> = ldh_check::check(&[p])
         .diagnostics
         .iter()
-        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the elaborator
-        // cannot type yet (fail closed); these tests ask about the other codes.
-        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .map(|d| format!("{}: {} :{}", d.code.name(), d.message, d.primary.line))
         .collect();
     assert_eq!(

@@ -233,3 +233,17 @@ fn a_guard_binder_survives_a_wait() {
     assert_eq!(var(&r, "got"), [0, 4]);
     assert!(outcome(&src, 1).is_ok());
 }
+
+/// A name a guard narrowed, tested again after a wait (`if let a`), tests
+/// the binding's own optional (rulings ▸ Seventy-sixth round 1): the
+/// elaborator refused it as a gap until leaf `ehuf65`. A kind some `kill`
+/// names may be none after the wait, so the recheck is legal.
+#[test]
+fn a_narrowed_name_is_rechecked_after_a_wait() {
+    let src = scene(
+        &format!("{POOL}var got: u8 = 0\nproc kb(k: K) {{\n  kill k\n}}\n"),
+        "  let a = spawn K in ks\n  guard let a else { return }\n  yield\n  if let a {\n    got = a.hp\n  }",
+    );
+    let r = records(&src, 2, &[]);
+    assert_eq!(var(&r, "got"), [0, 4]);
+}

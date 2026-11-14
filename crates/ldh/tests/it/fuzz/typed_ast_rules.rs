@@ -3,10 +3,10 @@
 //! answers `fits` and a cast's conversion give.
 
 use ldh_ir::ast::{
-    Arg, Body, Call, CallableDecl, CallableId, CallableKind, Callee, Cast, Check, Conformance,
-    Conversion, Expr, ExprKind, FieldDecl, FieldIx, GlobalDecl, GlobalId, KindDecl, KindId,
-    Mutability, Name, Param, Pass, Program, ProtocolDecl, ProtocolId, RecordDecl, RecordId, Size,
-    Type, UnaryOp,
+    Arg, AssetId, AssetKind, Body, Call, CallableDecl, CallableId, CallableKind, Callee, Cast,
+    Check, Conformance, Conversion, Expr, ExprKind, FieldDecl, FieldIx, GlobalDecl, GlobalId,
+    KindDecl, KindId, Music, Mutability, Name, Param, Pass, Program, ProtocolDecl, ProtocolId,
+    RecordDecl, RecordId, Size, Stmt, StmtKind, Type, UnaryOp,
 };
 use ldh_tables::Scalar;
 
@@ -352,4 +352,67 @@ fn a_protocols_reference_fits_the_root_actor() {
     let to_root = protocol_as_protocol("Actor", q0.clone(), q1.clone());
     assert_eq!(rules(&to_root), none);
     assert_eq!(rules(&protocol_as_protocol("Other", q0, q1)), place);
+}
+
+/// `from` made optional where an optional of `to` is expected: one `Some`
+/// node, since a reference is the same value whatever reference type it is
+/// seen as (fit_typed.rs ▸ typed_place). The pre-release campaign's seed 3
+/// found the elaborator's `best = a` in a mutated std/shmup.ldh, a
+/// Projectile stored in an `Actor?`, which is legal (03 ▸ Protocols).
+fn some_as(second: &str, from: Type, to: Type) -> Program {
+    let opt = Type::Optional(Box::new(to));
+    let mut p = protocol_as_protocol(second, from.clone(), opt.clone());
+    p.globals[1].value = Some(convert(Conversion::Some, read_a(from), opt));
+    p
+}
+
+/// A proc whose body is `stmt` alone.
+fn proc_of(stmt: StmtKind) -> Program {
+    let mut p = Program::default();
+    p.callables.push(CallableDecl {
+        name: "p".into(),
+        origin: origin(),
+        kind: CallableKind::Proc,
+        params: Vec::new(),
+        returns: Type::Unit,
+        body: Body {
+            locals: Vec::new(),
+            block: vec![Stmt {
+                origin: origin(),
+                kind: stmt,
+            }],
+        },
+    });
+    p
+}
+
+/// `play` and `music` take a handle of their asset's kind (09 ▸ Handles
+/// are run-time values), so any other value meets a place it does not fit.
+#[test]
+fn a_played_handle_is_of_its_assets_kind() {
+    let sfx = Type::Asset(AssetKind::Sfx);
+    let song = Type::Asset(AssetKind::Song);
+    let none = Vec::<&str>::new();
+    let place = ["a value of another type than its place"];
+    let read = |t: &Type| expr(t.clone(), ExprKind::Name(Name::Asset(AssetId(0))));
+    assert_eq!(rules(&proc_of(StmtKind::Play(read(&sfx)))), none);
+    assert_eq!(rules(&proc_of(StmtKind::Play(read(&song)))), place);
+    let music = |e| StmtKind::Music(Music::Play(e));
+    assert_eq!(rules(&proc_of(music(read(&song)))), none);
+    assert_eq!(rules(&proc_of(music(konst(1, Scalar::U8)))), place);
+}
+
+#[test]
+fn a_some_widens_a_reference_as_a_plain_one_fits() {
+    let (k0, p0, p1) = (
+        Type::Kind(KindId(0)),
+        Type::Protocol(ProtocolId(0)),
+        Type::Protocol(ProtocolId(1)),
+    );
+    let none = Vec::<&str>::new();
+    assert_eq!(rules(&some_as("Actor", p0.clone(), p1.clone())), none);
+    assert_eq!(rules(&some_as("Other", k0.clone(), p0.clone())), none);
+    assert_eq!(rules(&some_as("Actor", k0, p1.clone())), none);
+    assert_eq!(rules(&some_as("Other", p0.clone(), p1.clone())), [CONVERT]);
+    assert_eq!(rules(&some_as("Actor", p1, p0)), [CONVERT]);
 }

@@ -6,7 +6,9 @@
 //! field with no type there, `frame` or `anim` with no sprite) has `None`
 //! for its type.
 
-use ldh_ir::ast::{FieldIx, MemberIx, RowIx, Type, VariantIx};
+use ldh_ir::ast::{
+    DefaultOf, Expr as Typed, ExprKind, FieldIx, Hidden, MemberIx, Origin, RowIx, Type, VariantIx,
+};
 
 use super::Decls;
 use crate::builtins;
@@ -193,6 +195,61 @@ impl<'a> Decls<'a, '_> {
                 .unwrap_or_default(),
             _ => Vec::new(),
         }
+    }
+
+    /// Field `i` of variant `ix` of `t`, left out, as its default (03 ▸
+    /// Unions: a payload field with a default may be left out), at
+    /// `origin`; None when it declares none or has no type.
+    pub fn payload_default(
+        &self,
+        t: &Type,
+        ix: VariantIx,
+        i: usize,
+        origin: Origin,
+    ) -> Option<Typed> {
+        let Type::Union(u) = t else {
+            return None;
+        };
+        let f = self
+            .syms
+            .unions
+            .get(self.unions.name(u.0))?
+            .get(ix.0 as usize)?
+            .fields
+            .get(i)?;
+        let ty = self.ty(&f.ty).filter(|_| f.defaulted)?;
+        Some(Typed {
+            ty,
+            origin: Origin::hidden(origin.file, origin.span, Hidden::DefaultRef),
+            kind: ExprKind::Default(DefaultOf::Payload(*u, ix, FieldIx(i as u32))),
+        })
+    }
+
+    /// Variant `ix` of `t` named bare, every field its default (03 ▸
+    /// Unions: "A variant whose every field has a default may be written
+    /// bare"); None when a field declares none.
+    pub fn defaulted_payload(&self, t: &Type, ix: VariantIx, origin: Origin) -> Option<Typed> {
+        let n = match t {
+            Type::Union(u) => self
+                .syms
+                .unions
+                .get(self.unions.name(u.0))?
+                .get(ix.0 as usize)?,
+            _ => return None,
+        }
+        .fields
+        .len();
+        let payload = (0..n)
+            .map(|i| self.payload_default(t, ix, i, origin))
+            .collect::<Option<Vec<_>>>()?;
+        Some(Typed {
+            ty: t.clone(),
+            origin,
+            kind: ExprKind::Variant {
+                variant: ix,
+                payload,
+            },
+        })
     }
 
     /// Row `name` of table `t`.

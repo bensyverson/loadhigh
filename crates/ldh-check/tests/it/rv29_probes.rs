@@ -16,8 +16,9 @@ fn checked(src: &str) -> Vec<Diagnostic> {
     ldh_check::check(&[p])
         .diagnostics
         .into_iter()
-        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the elaborator
-        // cannot type yet (fail closed); these tests ask about the other codes.
+        // D-CHECKER-GAP stays filtered for a_statement_after_kill_self_in_a_proc_is_unreachable:
+        // `self` in a top-level proc names nothing (02 ▸ built-in names), which today's walk
+        // passes and the elaborator refuses (question 432). These tests ask about the other codes.
         .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .collect::<Vec<_>>()
 }

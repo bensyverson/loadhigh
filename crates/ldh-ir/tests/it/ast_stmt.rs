@@ -362,20 +362,33 @@ fn blocks_with_a_property() {
         body: Vec::new(),
     };
     assert_eq!(one(suspend(Suspended::Others)), "suspend others {\n}\n");
+    // `Suspended::Kinds` became `Named`, whose names may be pools too (04
+    // ▸ 5: "freezes named pools or kinds").
     assert_eq!(
-        one(suspend(Suspended::Kinds(vec![KindId(0)]))),
+        one(suspend(Suspended::Named(vec![Frozen::Kind(KindId(0))]))),
         "suspend Foe {\n}\n"
+    );
+    assert_eq!(
+        one(suspend(Suspended::Named(vec![
+            Frozen::Pool(PoolId(0)),
+            Frozen::Kind(KindId(0)),
+        ]))),
+        "suspend foes, Foe {\n}\n"
     );
     assert_eq!(one(StmtKind::AllowTear(Vec::new())), "allow tear {\n}\n");
 }
 
 #[test]
 fn presentation() {
-    assert_eq!(one(StmtKind::Play(AssetId(1))), "play boom\n");
-    assert_eq!(
-        one(StmtKind::Music(Music::Play(AssetId(2)))),
-        "music theme\n"
-    );
+    // `play` and `music` take a handle expression since a sound or song
+    // held in a value plays too (09 ▸ Handles are run-time values).
+    let sfx = Type::Asset(AssetKind::Sfx);
+    let song = Type::Asset(AssetKind::Song);
+    let boom = name(sfx.clone(), Name::Asset(AssetId(1)));
+    assert_eq!(one(StmtKind::Play(boom)), "play boom\n");
+    let theme = name(song, Name::Asset(AssetId(2)));
+    assert_eq!(one(StmtKind::Music(Music::Play(theme))), "music theme\n");
+    assert_eq!(one(StmtKind::Play(local(0, sfx))), "play x\n");
     assert_eq!(one(StmtKind::Music(Music::Stop)), "music stop\n");
     assert_eq!(one(StmtKind::Music(Music::Pause)), "music pause\n");
     assert_eq!(one(StmtKind::Anim(Some(AnimIx(1)))), "anim jump\n");

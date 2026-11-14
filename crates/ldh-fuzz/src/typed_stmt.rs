@@ -1,11 +1,11 @@
 //! The statement and declaration half of [`crate::typed_ast`]'s walk.
 
+use ldh_ir::ast::{AssetKind, KindId, Music, SceneId};
 use ldh_ir::ast::{
     Body, Clause, Expr, FieldDecl, ForSource, Handler, KillTarget, MenuOption, MenuSource, Owner,
     Param, Place, PlaceBase, PlaceSeg, Spawn, SpawnArg, Spawned, Speed, Stmt, StmtKind, TestStmt,
     Trigger, Type, Wait, WaitFor,
 };
-use ldh_ir::ast::{KindId, SceneId};
 
 use crate::typed_ast::{COND, COUNT, PLACE, Walk};
 
@@ -261,8 +261,16 @@ impl<'p> Walk<'p> {
                 }
             }
             StmtKind::Test(t) => self.test(t),
+            StmtKind::Play(e) => self.handle(e, AssetKind::Sfx),
+            StmtKind::Music(Music::Play(e)) => self.handle(e, AssetKind::Song),
             _ => {}
         }
+    }
+
+    /// A `play` or `music` operand: a handle of `kind`.
+    fn handle(&mut self, e: &Expr, kind: AssetKind) {
+        self.expr(e);
+        self.same(PLACE, &e.origin, &e.ty, &Type::Asset(kind));
     }
 
     fn test(&mut self, t: &TestStmt) {

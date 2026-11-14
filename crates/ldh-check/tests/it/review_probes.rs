@@ -8,8 +8,9 @@ fn all(src: &str) -> Vec<ldh_diag::Diagnostic> {
     ldh_check::check(&parses)
         .diagnostics
         .into_iter()
-        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the elaborator
-        // cannot type yet (fail closed); these tests ask about the other codes.
+        // D-CHECKER-GAP stays filtered for guard_use_imports_and_sfx_names: std.topdown, which
+        // ldh-std does not embed, leaves its members untyped, so fail-closed refuses them (part 12
+        // Revision 65; 03 Revision 136, the backlog). These tests ask about the other codes.
         .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .collect::<Vec<_>>()
 }
@@ -264,9 +265,6 @@ fn broken(src: &str) -> Vec<(String, u32, u32, String)> {
     ldh_check::check(&parses)
         .diagnostics
         .iter()
-        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the elaborator
-        // cannot type yet (fail closed); these tests ask about the other codes.
-        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .map(|d| {
             (
                 d.code.name().to_owned(),

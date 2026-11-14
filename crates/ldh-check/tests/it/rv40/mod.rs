@@ -12,8 +12,9 @@ fn checked(src: &str) -> Vec<Diagnostic> {
     ldh_check::check(&[p])
         .diagnostics
         .into_iter()
-        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the elaborator
-        // cannot type yet (fail closed); these tests ask about the other codes.
+        // D-CHECKER-GAP stays filtered for sound_methods_on_numbers: `pos.len()` is a method no
+        // design part gives a `v2` (03 gives `len` to arrays and tables), which today's walk
+        // absorbs and the elaborator refuses (question 432). These tests ask about the other codes.
         .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .collect::<Vec<_>>()
 }

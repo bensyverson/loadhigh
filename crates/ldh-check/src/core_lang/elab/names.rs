@@ -185,7 +185,7 @@ impl<'a> Elab<'a, '_> {
 
     /// What `res`, the resolution of `text`, names and its type, or why
     /// this leaf cannot say.
-    fn name_type(&self, text: &str, res: Res) -> Result<(Name, Type), String> {
+    pub(super) fn name_type(&self, text: &str, res: Res) -> Result<(Name, Type), String> {
         let missing = || format!("no type for {text}");
         match res {
             Res::Local(s) | Res::Temp(s) => {

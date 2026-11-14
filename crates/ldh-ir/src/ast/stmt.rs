@@ -6,8 +6,8 @@ use super::expr::Expr;
 use super::origin::Origin;
 use super::place::Place;
 use super::ty::{
-    AnimIx, AssetId, EventId, KindId, LocalSlot, MemberIx, ProtocolId, RowIx, SceneId, TableId,
-    Type, VariantIx,
+    AnimIx, AssetId, EventId, KindId, LocalSlot, MemberIx, PoolId, ProtocolId, RowIx, SceneId,
+    TableId, Type, VariantIx,
 };
 use crate::input::Button;
 
@@ -140,8 +140,9 @@ pub enum StmtKind {
         body: Block,
     },
     AllowTear(Block),
-    /// `play NAME`, a sound effect.
-    Play(AssetId),
+    /// `play e`, a sound effect: an `sfx` handle, a sound's name or a
+    /// value holding one (09 ▸ Handles are run-time values).
+    Play(Expr),
     Music(Music),
     /// `anim NAME` (an animation of the actor's sprite) or `anim none`.
     Anim(Option<AnimIx>),
@@ -264,12 +265,25 @@ pub struct Seamless {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Suspended {
     Others,
-    Kinds(Vec<KindId>),
+    /// `suspend walkers, shots { }`: the named pools and kinds, as written
+    /// (04 ▸ 5: "freezes named pools or kinds").
+    Named(Vec<Frozen>),
 }
 
+/// One name of a named `suspend`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Frozen {
+    /// Every actor of the kind, single or in any pool.
+    Kind(KindId),
+    /// The pool's members only, not its kind's actors elsewhere.
+    Pool(PoolId),
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum Music {
-    Play(AssetId),
+    /// `music e`, a `song` handle: a song's name or a value holding one
+    /// (09 ▸ Handles are run-time values).
+    Play(Expr),
     Stop,
     Pause,
 }

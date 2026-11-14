@@ -12,8 +12,9 @@ fn diags(src: &str) -> Vec<ldh_diag::Diagnostic> {
     ldh_check::check(&[parse_ok(src)])
         .diagnostics
         .into_iter()
-        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the elaborator
-        // cannot type yet (fail closed); these tests ask about the other codes.
+        // D-CHECKER-GAP stays filtered for an_array_type_whose_length_overflows_u32_is_not_compared:
+        // ldh-ir has no type for `u8[5000000000]`, so the elaborator refuses it (question 432).
+        // These tests ask about the other codes.
         .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .collect::<Vec<_>>()
 }

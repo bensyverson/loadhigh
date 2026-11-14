@@ -216,6 +216,11 @@ impl<'a> Elab<'a, '_> {
                 let ty = Type::Union(ldh_ir::ast::UnionId(id));
                 match self.decls.variant(&ty, m.text) {
                     Some((ix, fields)) if fields.is_empty() => typed(ty, variant(ix)),
+                    Some((ix, _))
+                        if let Some(v) = self.decls.defaulted_payload(&ty, ix, origin) =>
+                    {
+                        Val::Typed(v)
+                    }
                     Some(_) => {
                         let why = self.defect(
                             origin,

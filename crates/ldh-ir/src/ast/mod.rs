@@ -56,8 +56,9 @@ pub use origin::{CstKey, CstKind, FileId, Hidden, Link, Origin, Span, Sugar};
 pub use place::{Place, PlaceBase, PlaceSeg};
 pub use print::{Printer, Scope};
 pub use stmt::{
-    Arm, Binder, Block, Body, Clause, ForSource, KillTarget, Layer, Local, Mask, Music, Mutability,
-    Pattern, PatternKind, Seamless, Stmt, StmtKind, Suspended, TestStmt, TextStmt, WaitFor,
+    Arm, Binder, Block, Body, Clause, ForSource, Frozen, KillTarget, Layer, Local, Mask, Music,
+    Mutability, Pattern, PatternKind, Seamless, Stmt, StmtKind, Suspended, TestStmt, TextStmt,
+    WaitFor,
 };
 pub use ty::{
     AnimIx, AssetId, AssetKind, CallableId, EnumId, EventId, FieldIx, GlobalId, IndexWidth, KindId,

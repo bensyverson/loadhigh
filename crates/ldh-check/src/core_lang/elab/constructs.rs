@@ -52,6 +52,9 @@ impl<'a> Elab<'a, '_> {
                     variant: ix,
                     payload: Vec::new(),
                 }),
+                Some((ix, _)) if let Some(v) = self.decls.defaulted_payload(&t, ix, origin) => {
+                    Val::Typed(v)
+                }
                 Some(_) => {
                     let why = self.defect(
                         origin,

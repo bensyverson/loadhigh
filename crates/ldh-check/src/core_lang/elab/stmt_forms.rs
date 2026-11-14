@@ -7,15 +7,18 @@
 //! conditions `Bool`.
 
 use ldh_ir::ast::{
-    AnimIx, Layer, Mask, Music, SceneId, Seamless, StmtKind as SK, TestStmt, TextStmt,
+    AnimIx, AssetKind, Layer, Mask, Music, SceneId, Seamless, StmtKind as SK, TestStmt, TextStmt,
+    Type,
 };
 use ldh_syntax::TokenKind;
 use ldh_syntax::ast::{Node, StmtKind as Syn};
 
-use super::super::stmt::Block;
+use super::super::resolve::Res;
+use super::super::stmt::{Block, played_name, played_origin};
 use super::super::tree::{Expr, ExprKind, Ident};
 use super::stmts::parser;
-use super::{Elab, Reported, Site, Want};
+use super::{Elab, Reported, Site, Val, Want};
+use crate::symbols::Def;
 
 impl<'a> Elab<'a, '_> {
     #[inline(never)]
@@ -44,17 +47,13 @@ impl<'a> Elab<'a, '_> {
                     body: self.block(body),
                 })
             }
-            Some(Syn::Play) => match self.decls.asset(word(1)) {
-                Some((a, _)) => Ok(SK::Play(a)),
-                None => Err(self.elsewhere(at, "play of a name that is no sound")),
-            },
+            Some(Syn::Play) => self.played(node, AssetKind::Sfx, at).map(SK::Play),
             Some(Syn::Music) => match word(1) {
                 "stop" => Ok(SK::Music(Music::Stop)),
                 "pause" => Ok(SK::Music(Music::Pause)),
-                n => match self.decls.asset(n) {
-                    Some((a, _)) => Ok(SK::Music(Music::Play(a))),
-                    None => Err(self.elsewhere(at, "music of a name that is no song")),
-                },
+                _ => self
+                    .played(node, AssetKind::Song, at)
+                    .map(|e| SK::Music(Music::Play(e))),
             },
             Some(Syn::Anim) => match word(1) {
                 "none" => Ok(SK::Anim(None)),
@@ -66,6 +65,42 @@ impl<'a> Elab<'a, '_> {
             Some(Syn::Text) => self.text_stmt(node, operands).map(SK::Text),
             Some(Syn::Test) => self.test_form(node, &words, operands).map(SK::Test),
             _ => Err(self.defect(at, format!("not yet elaborated: the statement {}", word(0)))),
+        }
+    }
+
+    /// The handle a `play` (`kind` `sfx`) or `music` (`song`) form plays: a
+    /// sound's or song's name, or a local, parameter, field or global
+    /// holding one (09 ▸ Handles are run-time values). A name of anything
+    /// else is today's checker's (asset_names.rs: D-UNKNOWN-NAME, or a
+    /// mismatch naming what it names), so it is reported there alone.
+    fn played(
+        &mut self,
+        node: Node<'a>,
+        kind: AssetKind,
+        at: ldh_ir::ast::Origin,
+    ) -> Result<ldh_ir::ast::Expr, Reported> {
+        let what = match kind {
+            AssetKind::Sfx => "play of a name that is no sound",
+            _ => "music of a name that is no song",
+        };
+        let name = played_name(node).ok_or_else(parser)?;
+        let origin = played_origin(self.frame.file, name);
+        let value = matches!(
+            self.names.by_origin.get(&origin),
+            Some(
+                Res::Local(_)
+                    | Res::Param(_)
+                    | Res::OwnerField
+                    | Res::Item(Def::Var | Def::Const | Def::Asset(_) | Def::Imported)
+            )
+        );
+        if !value {
+            return Err(self.elsewhere(at, what));
+        }
+        match self.name(name.text, origin) {
+            Val::Typed(e) if e.ty == Type::Asset(kind) => Ok(e),
+            Val::Unknown { why, .. } => Err(why),
+            _ => Err(self.elsewhere(at, what)),
         }
     }
 

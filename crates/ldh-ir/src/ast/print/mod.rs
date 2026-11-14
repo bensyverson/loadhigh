@@ -14,7 +14,7 @@ use super::decl::{Owner, Program};
 use super::expr::{Expr, Name};
 use super::place::Place;
 use super::stmt::{Block, Local, Pattern};
-use super::ty::{AnimIx, CallableId, FieldIx, LocalSlot, MemberIx, Type, VariantIx};
+use super::ty::{AnimIx, CallableId, FieldIx, LocalSlot, MemberIx, PoolId, Type, VariantIx};
 
 /// What names resolve against while printing a body.
 #[derive(Clone, Copy, Debug, Default)]
@@ -135,6 +135,10 @@ impl<'a> Printer<'a> {
         nth(&self.program.assets, i, |d| &d.name)
     }
 
+    fn pool(&self, q: PoolId) -> String {
+        nth(&self.program.pools, q.index(), |d| &d.name)
+    }
+
     fn local(&self, slot: LocalSlot) -> String {
         match self.scope.locals.get(slot.index()) {
             Some(Local {
@@ -179,7 +183,7 @@ impl<'a> Printer<'a> {
                 format!("{}.{part}", self.asset(sprite.index()))
             }
             Name::Pending(a) => format!("{}.pending", self.asset(a.index())),
-            Name::Pool(q) => nth(&p.pools, q.index(), |d| &d.name),
+            Name::Pool(q) => self.pool(*q),
             Name::Protocol(q) => self.ty(&Type::Protocol(*q)),
             Name::Builtin(b) => b.word().into(),
         }

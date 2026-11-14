@@ -6,7 +6,10 @@
 
 use ldh_diag::Code;
 
-use super::super::stmt::{ArmBody, Block, Clause, Pattern, PatternKind, Stmt, StmtKind, WaitFor};
+use super::super::stmt::{
+    ArmBody, Block, Clause, Pattern, PatternKind, Stmt, StmtKind, WaitFor, played_name,
+    played_origin,
+};
 use super::super::tree::{ExprKind, Ident, Wait};
 use super::{LocalKind, Res, Resolver};
 
@@ -154,8 +157,18 @@ impl<'a> Resolver<'a, '_> {
             }
             StmtKind::Suspend { body, .. } | StmtKind::AllowTear(body) => self.block(body),
             StmtKind::Form {
-                operands, blocks, ..
+                node,
+                operands,
+                blocks,
             } => {
+                // A played name nothing declares is today's checker's
+                // D-UNKNOWN-NAME (asset_names.rs), so it is not reported here.
+                if let Some(name) = played_name(*node) {
+                    let res = self.value_res(name.text);
+                    if res != Res::Unknown {
+                        self.record(name.text, played_origin(self.file, name), res);
+                    }
+                }
                 for e in operands {
                     self.expr(e);
                 }

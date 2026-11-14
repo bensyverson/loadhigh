@@ -19,8 +19,9 @@ fn checked(src: &str) -> Vec<Diagnostic> {
     ldh_check::check(&parses)
         .diagnostics
         .into_iter()
-        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the elaborator
-        // cannot type yet (fail closed); these tests ask about the other codes.
+        // D-CHECKER-GAP stays filtered for another_dotted_type_is_untouched: `table foes: u8`
+        // has no row record (03 ▸ Tables: a ROM array of records), which today's walk passes and
+        // the elaborator refuses (question 432). These tests ask about the other codes.
         .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .collect::<Vec<_>>()
 }

@@ -336,6 +336,7 @@ pub fn empty_groups<'a>(model: &Model<'a>) -> Vec<Group<'a>> {
             slots: (0..g.capacity).map(|_| None).collect(),
             generations: vec![0; g.capacity],
             kind: g.kind,
+            pool: g.pool_id,
         })
         .collect()
 }

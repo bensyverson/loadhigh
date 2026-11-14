@@ -17,9 +17,6 @@ fn full(src: &str) -> Vec<Diagnostic> {
     ldh_check::check(&parses)
         .diagnostics
         .into_iter()
-        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the elaborator
-        // cannot type yet (fail closed); these tests ask about the other codes.
-        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .collect::<Vec<_>>()
 }
 

@@ -5,8 +5,8 @@
 //! with no written type that may not be a ring's `T?`.
 
 use ldh_ir::ast::{
-    Callee, Expr as Typed, ExprKind as TKind, KillTarget, RingOp, StmtKind as SK, Suspended, Type,
-    WaitFor as IrWait,
+    Callee, Expr as Typed, ExprKind as TKind, Frozen, KillTarget, RingOp, StmtKind as SK,
+    Suspended, Type, WaitFor as IrWait,
 };
 
 use super::super::stmt::{Block, Pattern, PatternKind, WaitFor};
@@ -265,17 +265,20 @@ impl<'a> Elab<'a, '_> {
         let which = if names.is_empty() {
             Suspended::Others
         } else {
-            let mut kinds = Vec::new();
+            // `suspend walkers, shots { }` names pools or kinds (04 ▸ 5).
+            let mut frozen = Vec::new();
             for n in names {
-                match self.decls.kinds.id(n.text) {
-                    Some(k) => kinds.push(ldh_ir::ast::KindId(k)),
-                    None => {
-                        let at = self.token_origin(n.span);
-                        return Err(self.elsewhere(at, "suspend of a name that is no kind"));
-                    }
+                if let Some(k) = self.decls.kinds.id(n.text) {
+                    frozen.push(Frozen::Kind(ldh_ir::ast::KindId(k)));
+                } else if let Some((p, _)) = self.decls.pool(n.text) {
+                    frozen.push(Frozen::Pool(p));
+                } else {
+                    let at = self.token_origin(n.span);
+                    let what = "suspend of a name that is no pool or kind";
+                    return Err(self.elsewhere(at, what));
                 }
             }
-            Suspended::Kinds(kinds)
+            Suspended::Named(frozen)
         };
         Ok(SK::Suspend {
             which,

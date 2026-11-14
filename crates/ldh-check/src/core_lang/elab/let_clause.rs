@@ -4,11 +4,13 @@
 
 use super::super::resolve::Res;
 use super::super::stmt::{Pattern, PatternKind};
-use super::super::tree::Expr;
+use super::super::tree::{Expr, ExprKind};
 use super::stmts::parser;
 use super::{Elab, Reported};
 use crate::symbols::Def;
-use ldh_ir::ast::{Clause as IrClause, Origin, Pattern as IrPattern, PatternKind as PK, Type};
+use ldh_ir::ast::{
+    Clause as IrClause, Expr as Typed, Origin, Pattern as IrPattern, PatternKind as PK, Type,
+};
 
 impl<'a> Elab<'a, '_> {
     /// `let P = e`: `e` optional, `P` matched against its value type. In
@@ -24,6 +26,7 @@ impl<'a> Elab<'a, '_> {
         let v = self.synth(value);
         let v = self.typed(v)?;
         self.record_clause(origin, &v);
+        let v = self.rechecked(v, value, origin);
         let refutable = !matches!(
             pattern.kind,
             PatternKind::Name(_) | PatternKind::Temp(_) | PatternKind::Wildcard
@@ -84,8 +87,51 @@ impl<'a> Elab<'a, '_> {
                     kind: PK::Bind(b),
                 }
             }
+            // A lone binder is irrefutable, so binding is its only meaning,
+            // though a member of its type is so named (rulings ▸
+            // Twenty-fifth round 1: "a bare name is always a name: in a
+            // pattern it binds"; review r24's probes).
+            (PatternKind::Name(id), false) => IrPattern {
+                ty: inner.clone(),
+                origin: pattern.origin,
+                kind: PK::Bind(self.declare_named(
+                    *id,
+                    inner,
+                    ldh_ir::ast::Mutability::Let,
+                    pattern.origin,
+                )?),
+            },
             _ => self.pattern(pattern, &inner)?,
         };
         Ok(IrClause::Let { pattern, value: v })
+    }
+
+    /// A narrowed name tested again (`if let b` or `if let s = b` after
+    /// `guard let b` and a wait, rulings ▸ Seventy-sixth round 1): the
+    /// clause tests the binding's own optional, as the flow walk reads it
+    /// (the side tables hold the optional there, `record_clause`); the walk
+    /// judges whether it may be none there (D-NEVER-NONE). A chain write
+    /// through a narrowed name keeps the plain reference (above).
+    fn rechecked(&self, v: Typed, value: &Expr<'a>, origin: Origin) -> Typed {
+        if !self.narrowed_read(&v)
+            || matches!(v.ty, Type::Optional(_))
+            || origin.sugar == Some(ldh_ir::ast::Sugar::ChainWrite)
+        {
+            return v;
+        }
+        let ExprKind::Name(text) = value.kind else {
+            return v;
+        };
+        let Some(&res) = self.names.by_origin.get(&value.origin) else {
+            return v;
+        };
+        match self.name_type(text, res) {
+            Ok((name, ty @ Type::Optional(_))) => Typed {
+                ty,
+                origin: v.origin,
+                kind: ldh_ir::ast::ExprKind::Name(name),
+            },
+            _ => v,
+        }
     }
 }
