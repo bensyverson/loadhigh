@@ -260,6 +260,7 @@ mod std_racer;
 mod std_shmup;
 mod stored_templates;
 mod strict_locals;
+mod system_event_names;
 mod task_copies;
 mod thirty_ninth_round;
 mod thirty_seventh_round;

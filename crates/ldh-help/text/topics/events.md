@@ -16,8 +16,10 @@ scene and its actors at once, inside the emit statement, owners in order.
 An event that carries values is declared at the top level like a fn
 signature, event Scored(points: u8); each emit passes what it declares, as
 a call does (D-EMIT-MISMATCH), and on Scored(n) gives n the declared type.
-An event with no values needs no declaration. An event whose handler emits
-it again before a wait, itself or through other events, is refused
+An event with no values needs no declaration. press, release and hit are
+the system's events, so no event of yours takes their names
+(D-RESERVED-NAME), though a variable may. An event whose handler emits it
+again before a wait, itself or through other events, is refused
 (D-EVENT-CYCLE): the nesting would never end.
 
 on hit runs in every tick the two hitboxes overlap, not only the first:

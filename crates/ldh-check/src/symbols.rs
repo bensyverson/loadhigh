@@ -35,7 +35,7 @@ pub enum Def {
     Rng,
     /// A raster schedule, `raster NAME target { … }`.
     Raster,
-    /// An event declared with its payload, `event hit(dmg: u8)` (rulings ▸
+    /// An event declared with its payload, `event struck(dmg: u8)` (rulings ▸
     /// Eighty-first round 4): named by `emit` and `on`, never a value.
     Event,
     /// A module brought in by `use std.m` (named `m`). An embedded one's

@@ -1,5 +1,5 @@
 //! Rulings ▸ Eighty-first round 1 and 4: an event's payload is declared by
-//! a top-level `event` item, `event hit(dmg: u8, at: v2)`, never inferred
+//! a top-level `event` item, `event struck(dmg: u8, at: v2)`, never inferred
 //! from its `emit`s. An `emit` is checked against the declaration as a
 //! call is (count, types, literals fitted), a handler's binders take the
 //! declared types, an `emit` or a binding handler of an undeclared event
@@ -307,4 +307,29 @@ fn an_event_is_no_value() {
             .starts_with("D-TYPE-AS-VALUE [go] go is the event go, which emit sends, not a value"),
         "{diags:#?}"
     );
+}
+
+/// Review rv80 F3: an `emit` or a handler of a name declared as no event
+/// says what the name is, not that it is undeclared, whose remedy
+/// (declaring `event w(…)`) would be D-MEMBER-TWICE.
+#[test]
+fn an_event_named_like_another_item_says_what_the_item_is() {
+    let remedy =
+        "name an event, or declare one at the top level under a name of its own: event NAME(…)";
+    for (src, msg) in [
+        (
+            scene("  emit w(3)"),
+            "D-UNKNOWN-NAME [w] w is the var w, not an event",
+        ),
+        (
+            format!("record P {{ x: u8 }}\n{}", scene("  emit P(3)")),
+            "D-UNKNOWN-NAME [P] P is the record P, not an event",
+        ),
+        (
+            scene("  on w(x) { }"),
+            "D-UNKNOWN-NAME [w] w is the var w, not an event",
+        ),
+    ] {
+        assert_eq!(refused(&src), [format!("{msg} | {remedy}")], "{src}");
+    }
 }

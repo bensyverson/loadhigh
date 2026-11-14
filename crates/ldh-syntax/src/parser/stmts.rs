@@ -109,7 +109,7 @@ pub(super) fn stmt(p: &mut Parser) {
         }),
         "emit" => node(p, N::EmitStmt, |p| {
             p.bump();
-            p.name();
+            p.event_name();
             if p.at(T::LParen) {
                 args_paren(p);
             }

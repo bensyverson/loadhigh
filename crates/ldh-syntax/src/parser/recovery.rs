@@ -8,7 +8,7 @@ use super::Parser;
 use super::items::{declares_a_callable, misplaced_callable};
 use crate::error::{found_text, lex_error, too_deep, unexpected};
 use crate::keyword::{
-    ANIM_ASSIGNED, KeywordContext, is_reserved, keyword_construct, scene_decl_reason,
+    ANIM_ASSIGNED, KeywordContext, is_reserved, keyword_construct, scene_decl_reason, system_event,
 };
 use crate::syntax_kind::NodeKind;
 use crate::token::{LexError, TokenKind};
@@ -54,6 +54,28 @@ impl Parser<'_> {
             self.error("a name");
             false
         }
+    }
+
+    /// The event an `event` item declares or an `emit` names: a system
+    /// event's name, `press`, `release` or `hit`, is D-RESERVED-NAME there
+    /// and taken as the name (rulings ▸ Eighty-first round 5).
+    pub fn event_name(&mut self) -> bool {
+        if self.at(TokenKind::Ident)
+            && let Some(what) = system_event(self.text())
+        {
+            let word = self.text();
+            let (start, end) = self.cur_range();
+            let d = Diagnostic::new(
+                Code::ReservedName,
+                self.span(start, end),
+                format!("`{word}` is the system's {what}; no program event can take its name"),
+            )
+            .with_remedy(
+                "name the event something else; press, release and hit are the system's events",
+            );
+            self.coded(d);
+        }
+        self.name()
     }
 
     /// Reports the reserved word at the current token: D-CONST-SPELLING for

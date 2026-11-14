@@ -75,7 +75,6 @@ fn rv80_f1_a_complement_step_withholds_the_fix() {
 /// `event E(p: cs)` names a pool, not a type. A record field or a global
 /// so written is at least a located D-CHECKER-GAP; the event is clean.
 #[test]
-#[ignore = "rv80 F2: an event value typed by a pool's name checks clean"]
 fn rv80_f2_a_payload_typed_by_a_pool_name_is_refused() {
     let src = game(
         "actor C 8x8 sprite dot {}\npool cs: C[4]\nevent E(p: cs)\nscene S {\n  loop { yield }\n}\nstart S",
@@ -86,7 +85,6 @@ fn rv80_f2_a_payload_typed_by_a_pool_name_is_refused() {
 /// The same payload bound by a handler is refused only by an unlocated
 /// D-CHECKER-GAP ("a part dropped with no diagnostic", at 1:1).
 #[test]
-#[ignore = "rv80 F2: a handler of such an event gives an unlocated part-dropped gap"]
 fn rv80_f2_a_bound_payload_typed_by_a_fn_name_is_refused_at_the_declaration() {
     let src = game(
         "fn f() -> u8 { return 1 }\nevent E(p: f)\nscene S {\n  on E(p) { }\n  loop { yield }\n}\nstart S",
@@ -101,7 +99,6 @@ fn rv80_f2_a_bound_payload_typed_by_a_fn_name_is_refused_at_the_declaration() {
 /// `w` is a declared `var`; the message says it is not declared and the
 /// remedy, declaring `event w(…)`, would be D-MEMBER-TWICE.
 #[test]
-#[ignore = "rv80 F3: emit of a var's name says the var is not declared"]
 fn rv80_f3_an_emit_naming_a_var_does_not_say_it_is_undeclared() {
     let src = game("scene S {\n  emit w(3)\n  loop { yield }\n}\nstart S");
     let r = report(&src);
@@ -129,7 +126,6 @@ fn rv80_f5_a_handlers_local_does_not_tie_the_scripts() {
 /// 02 Revision 42: `inout` in a payload "is D-SYNTAX"; it is D-RESERVED-NAME
 /// at `inout` and D-SYNTAX at the name after, two for one fault.
 #[test]
-#[ignore = "rv80 F6: inout in an event payload gives D-RESERVED-NAME and D-SYNTAX"]
 fn rv80_f6_inout_in_a_payload_is_one_d_syntax() {
     let src = game("event E(inout a: u8)\nscene S {\n  loop { yield }\n}\nstart S");
     let parse = ldh_syntax::check("t.ldh", &src);

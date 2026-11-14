@@ -1,6 +1,6 @@
 //! Rulings ▸ Eighty-first round 4, syntax side: an event's payload is
 //! declared by a top-level `event` item written like a `fn` signature,
-//! `event hit(dmg: u8, at: v2)`, or `event go` with no payload; `event` is
+//! `event struck(dmg: u8, at: v2)`, or `event go` with no payload; `event` is
 //! reserved.
 
 use ldh_diag::{Code, Diagnostic};
@@ -127,4 +127,94 @@ fn an_event_inside_a_body_is_refused_at_the_word() {
     let d = errs.first().expect("an error");
     assert_eq!((d.primary.line, d.primary.col), (2, 3), "{d:#?}");
     assert!(d.message.contains("event"), "{d:#?}");
+}
+
+// ---- Eighty-first round 5: press, release and hit are the system's ------
+
+/// Each error of `src`, which must be D-RESERVED-NAME, as `line:col
+/// message | remedy`.
+fn reserved(src: &str) -> Vec<String> {
+    errors(src)
+        .iter()
+        .map(|d| {
+            assert_eq!(d.code, Code::ReservedName, "{src:?}: {d:#?}");
+            format!(
+                "{}:{} {} | {}",
+                d.primary.line,
+                d.primary.col,
+                d.message,
+                d.remedy.as_deref().unwrap_or("")
+            )
+        })
+        .collect()
+}
+
+const RENAME: &str =
+    "name the event something else; press, release and hit are the system's events";
+
+#[test]
+fn an_event_declaration_cannot_take_a_system_events_name() {
+    for (src, word, how) in [
+        ("event hit\n", "hit", "collision event (on hit Walker as w)"),
+        (
+            "event hit(dmg: u8)\n",
+            "hit",
+            "collision event (on hit Walker as w)",
+        ),
+        ("event press()\n", "press", "button event (on press a)"),
+        (
+            "event release(n: u8, at: v2)\n",
+            "release",
+            "button event (on release a)",
+        ),
+    ] {
+        assert_eq!(
+            reserved(src),
+            [format!(
+                "1:7 `{word}` is the system's {how}; no program event can take its name | {RENAME}"
+            )],
+            "{src:?}"
+        );
+    }
+}
+
+#[test]
+fn an_emit_cannot_name_a_system_event() {
+    for (src, at) in [
+        (
+            "actor A 8x8 sprite d {\n  on press a { emit hit }\n}\n",
+            "2:21",
+        ),
+        ("actor A 8x8 sprite d {\n  emit press(3, 4)\n}\n", "2:8"),
+        ("scene S {\n  emit release\n}\n", "2:8"),
+        ("proc p() {\n  emit hit(1)\n}\n", "2:8"),
+        ("task t() {\n  emit release()\n  yield\n}\n", "2:8"),
+    ] {
+        let r = reserved(src);
+        assert_eq!(r.len(), 1, "{src:?}: {r:#?}");
+        assert!(r[0].starts_with(&format!("{at} `")), "{src:?}: {r:#?}");
+        assert!(r[0].ends_with(RENAME), "{src:?}: {r:#?}");
+    }
+}
+
+/// Each site is refused by itself: an emit's file may hold no declaration
+/// (a payload-free event needs none), and each site must be renamed.
+#[test]
+fn the_declaration_and_every_emit_are_each_refused() {
+    let src = "event hit(d: u8)\nproc p() {\n  emit hit(1)\n  emit hit(2)\n}\n";
+    let at: Vec<String> = reserved(src)
+        .iter()
+        .map(|r| r.split(' ').next().unwrap().to_owned())
+        .collect();
+    assert_eq!(at, ["1:7", "3:8", "4:8"]);
+}
+
+#[test]
+fn the_system_events_names_stay_ordinary_names() {
+    assert_parses(
+        "var hit: u8 = 0\nvar press: bool = false\nrecord R { release: u8, hit: u8 }\n\
+         actor A 8x8 sprite d {\n  hit: u8 = 0\n  on hit A as o { hit += 1 }\n  on press a { emit Hit }\n}\n\
+         proc p(hit: u8, release: u8) {\n  let press = hit + release\n  var hits = press\n}\n\
+         event Hit\nevent hits(n: u8)\nevent pressed\n",
+    );
 }

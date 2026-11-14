@@ -140,6 +140,22 @@ impl<'a> Elab<'a, '_> {
             span: event.span,
             ..at
         };
+        // A name the program declares as something else is no unknown
+        // name, and declaring the event under it would be D-MEMBER-TWICE
+        // (review rv80 F3): say what it is.
+        if let Some(what) = self.declared_as(event.text) {
+            let o = self.span(where_.file.0, where_.span);
+            let d = Diagnostic::new(
+                Code::UnknownName,
+                o,
+                format!("{} is {what}, not an event", event.text),
+            )
+            .with_remedy(
+                "name an event, or declare one at the top level under a name of its own: event NAME(…)",
+            );
+            self.report_moved(vec![d]);
+            return Reported::issued();
+        }
         let declared = self.events.keys().map(String::as_str);
         let near = crate::nearest::closest(event.text, declared).join(", ");
         let d = if near.is_empty() {
@@ -157,6 +173,26 @@ impl<'a> Elab<'a, '_> {
         ));
         self.report_moved(vec![d]);
         Reported::issued()
+    }
+
+    /// What top-level name `name` declares, as a message names it (`the
+    /// var w`, `a std module`), where the program declares it as no event.
+    fn declared_as(&self, name: &str) -> Option<String> {
+        let def = self.decls.syms.def(name)?;
+        if def == crate::symbols::Def::Event {
+            return None;
+        }
+        let word = self.files.iter().find_map(|p| {
+            p.file()
+                .items()
+                .find(|i| i.name().is_some_and(|n| n.text == name))
+                .and_then(|i| i.item_words().first().map(|w| w.text.to_owned()))
+        });
+        Some(match (word, def) {
+            (Some(w), _) => format!("the {w} {name}"),
+            (None, crate::symbols::Def::Module) => "a std module".to_owned(),
+            (None, _) => "a declared name".to_owned(),
+        })
     }
 
     /// D-ARG-COUNT at binder `b`, the first a handler of `event` binds past

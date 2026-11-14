@@ -298,11 +298,18 @@ pub(super) fn callable(p: &mut Parser, block: fn(&mut Parser)) {
 fn event(p: &mut Parser) {
     node(p, N::Event, |p| {
         p.bump();
-        p.name();
+        p.event_name();
         if p.eat(T::LParen) {
             node(p, N::Params, |p| {
                 p.comma_list(T::RParen, false, true, |p| {
                     node(p, N::Param, |p| {
+                        // `inout` is no reserved word misused as a name
+                        // here but a modifier a payload cannot take: one
+                        // D-SYNTAX (02 ▸ The event declaration).
+                        if p.at_word("inout") {
+                            p.error("a name");
+                            return;
+                        }
                         p.name();
                         p.expect(T::Colon, "`:`");
                         ty(p);

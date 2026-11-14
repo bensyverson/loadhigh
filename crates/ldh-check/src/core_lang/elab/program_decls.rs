@@ -246,17 +246,32 @@ pub(super) fn skeleton(
             })
         })
         .collect();
+    // A value whose written type is no type is a gap at its declaration, as
+    // a record's field is (review rv80 F2); one naming nothing is also the
+    // walk's D-UNKNOWN-NAME, and a gap shows only where no error does.
+    let payload = |name: &str, d: &super::events::Declared| -> Vec<Type> {
+        let values = decls.syms.events.get(name);
+        let untyped = |i: usize| {
+            let v = values.and_then(|v| v.get(i)).map_or("?", |f| f.name);
+            gaps.borrow_mut().push(FieldGap {
+                gap: (
+                    d.origin,
+                    format!("a value with no type: {v} of event {name}"),
+                ),
+                owner: format!("event {name}"),
+                field: v.to_owned(),
+            });
+            Type::Unit
+        };
+        let typed = |(i, t): (usize, &Option<Type>)| t.clone().unwrap_or_else(|| untyped(i));
+        d.payload.iter().enumerate().map(typed).collect()
+    };
     let events = super::events::event_list(events, ids)
         .into_iter()
         .map(|(name, d)| EventDecl {
-            name,
             origin: d.map_or_else(hidden, |d| d.origin),
-            payload: d.map_or_else(Vec::new, |d| {
-                d.payload
-                    .iter()
-                    .map(|t| t.clone().unwrap_or(Type::Unit))
-                    .collect()
-            }),
+            payload: d.map_or_else(Vec::new, |d| payload(&name, d)),
+            name,
         })
         .collect();
     // In id order, so a `Builtin::Rand`'s stream indexes them.

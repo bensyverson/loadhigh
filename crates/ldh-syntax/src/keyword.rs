@@ -43,6 +43,19 @@ pub fn scene_decl_reason(word: &str) -> Option<&'static str> {
     }
 }
 
+/// What system event `word` is, with its handler, where it is one: after
+/// `on` each names a built-in handler, so a program event so named could
+/// be emitted but never handled (rulings ▸ Eighty-first round 5). Not
+/// reserved: each stays an ordinary name elsewhere.
+pub fn system_event(word: &str) -> Option<&'static str> {
+    match word {
+        "press" => Some("button event (on press a)"),
+        "release" => Some("button event (on release a)"),
+        "hit" => Some("collision event (on hit Walker as w)"),
+        _ => None,
+    }
+}
+
 /// The buttons a `press`, `release`, `hold`, `wait press` or trigger names,
 /// and the fields of a button set.
 pub const BUTTONS: &[&str] = &["a", "b", "start", "select", "up", "down", "left", "right"];
