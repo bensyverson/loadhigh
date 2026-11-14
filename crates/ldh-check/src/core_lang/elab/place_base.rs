@@ -165,6 +165,16 @@ impl<'a> Elab<'a, '_> {
                 };
                 return Err(self.raster_indexed(self.token_origin(id.span), name));
             }
+            Res::Item(def @ (Def::Rng | Def::Raster)) => {
+                return Err(self.no_value_place(p, name, def));
+            }
+            // `rocks.count = 1`: the pool, whose member place.rs judges.
+            Res::Item(Def::Pool) if matches!(p.segs.first(), Some(Seg::Field(_))) => {
+                let Some((pool, k)) = self.decls.pool(name) else {
+                    return Err(missing(self));
+                };
+                base(Type::Pool(k), Name::Pool(pool), Guard::None)
+            }
             Res::Item(Def::Table) if write && n > 0 => {
                 let d = self.catalog(Code::RomWrite, p.origin, &[("place", text)]);
                 return Err(self.report(d));

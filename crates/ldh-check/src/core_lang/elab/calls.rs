@@ -122,6 +122,9 @@ impl<'a> Elab<'a, '_> {
         {
             return self.resolved_call(c, q, Res::Item(def), want);
         }
+        if let Some(v) = self.stream_place_call(c, p, *m, want) {
+            return v;
+        }
         let Some(op) = ring_op(m.text) else {
             return self.place_method_call(c, p, *m);
         };
@@ -156,6 +159,10 @@ impl<'a> Elab<'a, '_> {
                     self.resolved(base.origin, res);
                     return self.stream_rand(c, n, want);
                 }
+                Res::Item(def @ (Def::Rng | Def::Raster)) => {
+                    self.resolved(base.origin, res);
+                    return self.no_member_call(c, n, def, m);
+                }
                 Res::Item(Def::Module | Def::Imported) => {
                     return match self.std_member_of(base, m.text) {
                         Some((q, def)) => self.resolved_call(c, q, Res::Item(def), want),
@@ -170,7 +177,7 @@ impl<'a> Elab<'a, '_> {
             return v;
         }
         let Some(op) = ring_op(m.text) else {
-            return self.not_callable(c, "a method call");
+            return self.no_ring_method(c, base);
         };
         if self.in_chain(base) {
             return self.chain_call(c, (op, m), base);

@@ -63,6 +63,11 @@ impl<'a> Elab<'a, '_> {
             let why = self.module_as_value(text, origin);
             return Val::unknown(origin, why);
         }
+        if let Res::Item(def @ (Def::Rng | Def::Raster)) = res
+            && let Some(why) = self.no_value(text, def, origin)
+        {
+            return Val::unknown(origin, why);
+        }
         match self.name_type(text, res) {
             Ok((name, ty)) => Val::Typed(Typed {
                 ty,

@@ -177,6 +177,7 @@ impl<'a> Elab<'a, '_> {
                 Ok((Box::new(TKind::Alive), Type::BOOL))
             }
             _ if let Some(m) = Self::pool_member(recv, f.text) => Ok(m),
+            Type::Pool(_) | Type::ProtocolPool(_) => Err(self.pool_no_member(e.origin, f, at)),
             _ => self.field_of(recv, f, at),
         }
     }
@@ -277,6 +278,7 @@ impl<'a> Elab<'a, '_> {
             Def::Table => self.table_member(origin, d, m, at),
             Def::Kind => self.single_member(origin, base, d, m),
             Def::Scene => self.scene_value(origin, d, m, at),
+            Def::Rng | Def::Raster => self.no_value_member((origin, base), d, def, m),
             Def::Asset(crate::ty::AssetKind::Map) => self.map_member(origin, d, m),
             Def::Asset(k @ (crate::ty::AssetKind::Sprite | crate::ty::AssetKind::Tiles)) => {
                 self.asset_member(origin, d, k, m, at)

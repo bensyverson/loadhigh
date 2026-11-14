@@ -3,12 +3,16 @@
 //! drawing from the stream `bag`, so its call is `Builtin::Rand(Some(bag))`;
 //! and a ring's method name called on a value of another type, which names
 //! nothing (D-UNKNOWN-NAME, `u8.push is not declared`, as today's checker
-//! words it: ring_method.rs ▸ method_on_scalar).
+//! words it: ring_method.rs ▸ method_on_scalar). An rng's or a raster's
+//! other method names nothing too (review rv67c F3; no_value.rs).
 
 use ldh_ir::ast::{Builtin, Callee as IrCallee, ExprKind as TKind, RngId, Type};
 
-use super::super::tree::{Call, Ident};
+use super::super::resolve::Res;
+use super::super::tree::{Call, Expr, ExprKind, Ident, Place, PlaceBase};
+use super::no_value::RAND;
 use super::{Elab, Reported, Val, Want};
+use crate::symbols::Def;
 
 impl<'a> Elab<'a, '_> {
     /// `stream.rand(…)`, `stream` an `rng` declaration's name.
@@ -35,5 +39,70 @@ impl<'a> Elab<'a, '_> {
         let name = format!("{}.{}", self.decls.name(ty), m.text);
         let at = self.token_origin(m.span);
         self.unknown_named(&name, &[], at)
+    }
+
+    /// Call `c` of method `m` on `name`, declared as `def`, an rng or a
+    /// raster, which has no method `m` (an rng's `rand` is stream_rand's):
+    /// its arguments are typed, and the call is D-UNKNOWN-NAME at `m`
+    /// (no_value.rs).
+    #[inline(never)]
+    pub(super) fn no_member_call(
+        &mut self,
+        c: &Call<'a>,
+        name: &str,
+        def: Def,
+        m: Ident<'a>,
+    ) -> Val {
+        let at = self.token_origin(m.span);
+        let Some(why) = self.no_such_member(name, def, m, at) else {
+            return self.not_callable(c, "a method of an rng or a raster");
+        };
+        self.drop_args(c);
+        Val::unknown(c.origin, why)
+    }
+
+    /// `bag.rand(…)` or `bag.m(…)` as a call statement, callee place `p`
+    /// with method `m`, `bag` an rng or a raster: as the same call in an
+    /// expression is (calls.rs ▸ member_call). None for any other place.
+    #[inline(never)]
+    pub(super) fn stream_place_call(
+        &mut self,
+        c: &Call<'a>,
+        p: &Place<'a>,
+        m: Ident<'a>,
+        want: &Want,
+    ) -> Option<Val> {
+        let (PlaceBase::Name(id), [_]) = (p.base, p.segs.as_slice()) else {
+            return None;
+        };
+        let res = *self.names.by_origin.get(&p.origin)?;
+        let Res::Item(def @ (Def::Rng | Def::Raster)) = res else {
+            return None;
+        };
+        self.resolved(p.origin, res);
+        if def == Def::Rng && m.text == RAND {
+            return Some(self.stream_rand(c, id.text, want));
+        }
+        Some(self.no_member_call(c, id.text, def, m))
+    }
+
+    /// `base.m(…)`, `m` no ring's method and `base` no declaration that
+    /// has methods: where `base` is a local or a parameter an earlier error
+    /// left Unknown (`let b = bag`, then `b.rand(0, 9)`), that error's
+    /// token; otherwise a defect. Only a binding is read here, since
+    /// reading any other base may report it anew (`oam` alone is
+    /// D-TYPE-AS-VALUE, `oam.drawn_within(…)` the defect).
+    #[inline(never)]
+    pub(super) fn no_ring_method(&mut self, c: &Call<'a>, base: &Expr<'a>) -> Val {
+        let binding = matches!(base.kind, ExprKind::Name(_))
+            && matches!(
+                self.names.by_origin.get(&base.origin),
+                Some(Res::Local(_) | Res::Temp(_) | Res::Param(_))
+            );
+        if binding && let Val::Unknown { why, .. } = self.synth(base) {
+            self.drop_args(c);
+            return Val::unknown(c.origin, why);
+        }
+        self.not_callable(c, "a method call")
     }
 }

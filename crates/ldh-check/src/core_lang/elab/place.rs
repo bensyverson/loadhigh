@@ -108,6 +108,9 @@ impl<'a> Elab<'a, '_> {
                                 },
                             );
                         }
+                        Type::Pool(_) | Type::ProtocolPool(_) => {
+                            return Err(self.pool_member_place(p, *f));
+                        }
                         Type::Row(table, _) if write && !rom => {
                             let at_base = matches!(&place.base, IrBase::Name(Name::Local(_)))
                                 && place.segs.is_empty();

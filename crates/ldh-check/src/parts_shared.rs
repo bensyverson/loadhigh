@@ -54,25 +54,29 @@ pub(crate) struct Facts<'a> {
 /// Whether `call`, in file `file`, is a call of a `fn` or a built-in,
 /// neither of which can spawn into a pool it is passed (03 ▸ Pool
 /// parameters: "spawning or killing makes the callee a `proc` or a
-/// `task`").
+/// `task`"). A std member's callee, `shmup.nearest` as an expression or a
+/// statement's place, carries its declaration's resolution as a bare name
+/// does (args.rs ▸ declared_call; review rv67c F7); only a bare name is
+/// read as a built-in by its text.
 fn reads_only(program: &CheckedProgram<'_>, file: usize, call: Node<'_>) -> bool {
     let callee = match call.kind() {
         NodeKind::CallExpr => call
             .children()
             .next()
-            .filter(|c| c.kind() == NodeKind::NameRef),
-        NodeKind::CallStmt => call
-            .child(NodeKind::Place)
-            .filter(|p| Place(*p).segments().is_empty()),
+            .filter(|c| matches!(c.kind(), NodeKind::NameRef | NodeKind::FieldExpr)),
+        NodeKind::CallStmt => call.child(NodeKind::Place),
         _ => None,
     };
-    // A built-in's call records no resolution (expr.rs ▸ call).
     callee.is_some_and(|at| match program.resolutions.get(&NodeKey::of(file, at)) {
         Some(r) => matches!(r, Resolution::Builtin | Resolution::Item(Def::Fn)),
-        None => at
-            .words()
-            .next()
-            .is_some_and(|w| crate::builtins::CALLABLES.contains(&w.text)),
+        // A built-in's call records no resolution (expr.rs ▸ call).
+        None => {
+            let bare = at.kind() == NodeKind::NameRef || Place(at).segments().is_empty();
+            bare && at
+                .words()
+                .next()
+                .is_some_and(|w| crate::builtins::CALLABLES.contains(&w.text))
+        }
     })
 }
 
