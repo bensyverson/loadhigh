@@ -105,6 +105,7 @@ pub(crate) fn declared_kind(syms: &Symbols<'_>, name: &str) -> Option<String> {
         Def::Table => "table",
         Def::Rng => "rng",
         Def::Raster => "raster",
+        Def::Event => "event",
         Def::Module => "module",
         Def::Imported => return None,
     };

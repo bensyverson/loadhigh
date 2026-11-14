@@ -2,6 +2,9 @@
 //! template holes into the tree and add L-SHADOWS-FRAME, D-SHADOWS-LOCAL,
 //! D-EMIT-MISMATCH and D-SRAM-SIZE (and of nfc.rs/strings.rs). Each asserts
 //! the behavior the design states; all pass since leaf `QIgc3T`.
+//!
+//! Its probes of the event payload inference went with the inference
+//! (rulings ▸ Eighty-first round 1: a payload is declared).
 
 use ldh_diag::Diagnostic;
 
@@ -50,35 +53,6 @@ fn sram_written_in_hex_is_the_byte_count_it_spells() {
 }
 
 // ---- events --------------------------------------------------------------------
-
-/// 04 ▸ Events (Revision 37): "a value whose type is not known, or an
-/// integer literal, constrains nothing". Here the first emit passes `1`
-/// and the second a `u16`, so the binder is a `u16` and `let b: bool = n`
-/// is D-TYPE-MISMATCH, as it is when the two emits are swapped. events.rs
-/// `emit` stores the literal as the first known value (`t.is_known()` is
-/// true of `IntLit`), fills a value only while it is `None`, and
-/// `event_types` then maps that `IntLit` to Unknown: the binder is untyped
-/// and the mismatch is lost.
-#[test]
-fn a_literal_emitted_first_constrains_nothing() {
-    let src = "var p: u16 = 0\nproc a() {\n  emit Scored(1)\n  emit Scored(p)\n}\nscene S {\n  on Scored(n) {\n    let b: bool = n\n  }\n}\n";
-    let got = of(src, "D-TYPE-MISMATCH");
-    assert_eq!(got.len(), 1, "{:#?}", all(src));
-}
-
-/// 04 ▸ Events: "emits of one name that disagree in count or type are
-/// D-EMIT-MISMATCH at the later one"; 08's row lets only "an integer
-/// literal against an integer type" agree with anything. A `u8` and an
-/// `fx` disagree, but events.rs compares them with `Checker::mismatch`,
-/// which returns None for any two numeric types (mismatch.rs, the
-/// `numeric(w) && numeric(g)` arm), so nothing is reported and the
-/// binder is silently a `u8` that an `fx` is passed to.
-#[test]
-fn emits_of_a_u8_and_an_fx_disagree_in_type() {
-    let src = "var p: u8 = 0\nvar f: fx = 0.5\nproc a() {\n  emit Scored(p)\n  emit Scored(f)\n}\n";
-    let got = of(src, "D-EMIT-MISMATCH");
-    assert_eq!(got.len(), 1, "{:#?}", all(src));
-}
 
 // ---- D-UNKNOWN-DECOMPOSED ------------------------------------------------------
 

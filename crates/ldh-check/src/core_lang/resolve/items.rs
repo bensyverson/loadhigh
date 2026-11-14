@@ -128,7 +128,7 @@ impl<'a> Resolver<'a, '_> {
                     self.spawn(s);
                 }
             }
-            ItemBody::Other => {}
+            ItemBody::Other | ItemBody::Event { .. } => {}
         }
     }
 

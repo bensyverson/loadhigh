@@ -29,7 +29,6 @@ impl<'a> Elab<'a, '_> {
             return Val::unknown(e.origin, why);
         }
         match want {
-            Want::Exactly(t, site) if site.emit.is_some() => self.emitted(e, t, site),
             Want::Exactly(t, site) => self.typed_place(e, t, site),
             Want::Bool(site) => match e.ty {
                 Type::Scalar(Scalar::Bool) => Val::Typed(e),
@@ -178,14 +177,6 @@ impl<'a> Elab<'a, '_> {
     /// An `emit`'s value against its payload type `t`: the same type, as
     /// two typed values of one event's `emit`s must be (events.rs ▸
     /// admit; 04 Revision 38), so no conversion is inserted.
-    fn emitted(&mut self, e: Typed, t: &Type, site: &Site) -> Val {
-        if e.ty == *t {
-            Val::Typed(e)
-        } else {
-            self.refused(e, Expected::Type(t), site)
-        }
-    }
-
     fn narrowed(
         &mut self,
         e: Typed,

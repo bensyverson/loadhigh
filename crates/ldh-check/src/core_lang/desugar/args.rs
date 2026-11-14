@@ -15,6 +15,7 @@ use ldh_syntax::ast::{
 use super::Desugarer;
 use crate::arg_binding::{first_misplaced, param_for};
 use crate::builtins;
+use crate::core_lang::stmt::StmtKind;
 use crate::core_lang::tree::{Arg, Call, Callee, Expr, ExprKind, Ident, Spawn, SpawnArg};
 use crate::symbols::{Def, FieldSig};
 use crate::ty::Ty;
@@ -301,6 +302,41 @@ impl<'a> Desugarer<'a, '_> {
 
     /// D-ARG-ORDER, D-ARG-TWICE and a label naming no parameter, as
     /// arg_binding.rs and args.rs ▸ label word them.
+    /// `emit E(args)`: against E's declaration, each argument bound to the
+    /// value it names, as a call's is to its parameter (rulings ▸
+    /// Eighty-first round 4), a label's errors reported as a call's; as
+    /// written where E is not declared or the count differs, which the
+    /// elaborator refuses.
+    pub(super) fn emit(&mut self, n: Node<'a>) -> StmtKind<'a> {
+        let event = n.words().nth(1);
+        let sargs = super::args_of(n);
+        let mut args: Vec<Arg<'a>> = sargs
+            .iter()
+            .map(|a| Arg::Written {
+                label: a.label().map(Ident::of),
+                value: Box::new(Arg::Value(self.opt_expr(a.value(), a.0))),
+            })
+            .collect();
+        if let Some(params) = event.and_then(|e| self.syms.events.get(e.text)) {
+            let name = event.map_or("", |e| e.text);
+            self.binding_errors(name, params, &sargs);
+            let order: Option<Vec<usize>> = (0..sargs.len())
+                .map(|i| param_for(params, &sargs, i).map(|(p, _)| p))
+                .collect();
+            if let Some(order) = order.filter(|o| o.len() == params.len()) {
+                let mut slots: Vec<Option<Arg<'a>>> = params.iter().map(|_| None).collect();
+                for (a, p) in args.drain(..).zip(order) {
+                    slots[p] = Some(a);
+                }
+                args = slots.into_iter().flatten().collect();
+            }
+        }
+        StmtKind::Emit {
+            event: event.map(Ident::of),
+            args,
+        }
+    }
+
     fn binding_errors(&mut self, callee: &str, params: &[FieldSig<'a>], args: &[SArg<'a>]) {
         if let Some(i) = first_misplaced(args) {
             let label = args[..i]

@@ -109,6 +109,7 @@ fn item(p: &mut Parser) {
             });
         }),
         "fn" | "proc" | "task" => callable(p, body),
+        "event" => event(p),
         "asm" => asm(p),
         "actor" => actor(p),
         "pool" => node(p, N::Pool, |p| {
@@ -288,6 +289,28 @@ pub(super) fn callable(p: &mut Parser, block: fn(&mut Parser)) {
             ty(p);
         }
         block(p);
+    });
+}
+
+/// `event NAME` or `event NAME ( payload? )`: a signature with no result
+/// and no body, each value `name: type`, with no `inout` and no default
+/// (rulings ▸ Eighty-first round 4).
+fn event(p: &mut Parser) {
+    node(p, N::Event, |p| {
+        p.bump();
+        p.name();
+        if p.eat(T::LParen) {
+            node(p, N::Params, |p| {
+                p.comma_list(T::RParen, false, true, |p| {
+                    node(p, N::Param, |p| {
+                        p.name();
+                        p.expect(T::Colon, "`:`");
+                        ty(p);
+                    })
+                });
+            });
+            p.expect(T::RParen, "`)`");
+        }
     });
 }
 

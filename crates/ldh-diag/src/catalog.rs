@@ -369,11 +369,11 @@ catalog! {
         "break the cycle",
         [("event", "Hit"), ("path", "on Hit emits Hit")];
     EmitMismatch = "D-EMIT-MISMATCH", Never,
-        "emit {event} passes {count}, and the emit at :{line} passes {first}",
-        "pass what every emit {event} passes; an event's values take their types from its emits",
-        [("event", "Scored"), ("count", "2 values"), ("line", "40"), ("first", "1 value")],
-        also "emit {event} passes {got} as value {n}, and the emit at :{line} passes {want}",
-        [("event", "Scored"), ("got", "bool"), ("n", "1"), ("line", "40"), ("want", "u16")];
+        "emit {event} passes {count}; event {event} declares {first} at {at}",
+        "pass what event {event} declares, in its order",
+        [("event", "Scored"), ("count", "2 values"), ("first", "1 value"), ("at", ":4")],
+        also "emit {event} passes {got} as value {n}; event {event} declares {want} at {at}",
+        [("event", "Scored"), ("got", "bool"), ("n", "1"), ("want", "u16"), ("at", ":4")];
     FinallyEffect = "D-FINALLY-EFFECT", Never,
         "finally block calls {effect}",
         "finally may only write; move the {effect} after the race",

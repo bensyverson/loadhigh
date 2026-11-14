@@ -92,7 +92,7 @@ fn an_emit_on_a_path_that_skips_the_wait_is_a_cycle() {
 
 #[test]
 fn a_guarded_self_emit_is_still_a_cycle() {
-    let src = "var n: u8 = 0\nactor P 8x8 {\n  on tick(x) when x > 3 {\n    emit tick(x - 1)\n  }\n  loop { yield }\n}\nscene S {\n  spawn P\n  on press a { emit tick(9) }\n  loop { yield }\n}\nstart S\n";
+    let src = "var n: u8 = 0\nevent tick(x: u8)\nactor P 8x8 {\n  on tick(x) when x > 3 {\n    emit tick(x - 1)\n  }\n  loop { yield }\n}\nscene S {\n  spawn P\n  on press a { emit tick(9) }\n  loop { yield }\n}\nstart S\n";
     let d = cycle(src);
     assert_eq!(d.message, "emit tick → on tick emits tick");
 }

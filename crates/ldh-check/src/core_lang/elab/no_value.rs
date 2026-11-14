@@ -126,7 +126,7 @@ impl<'a> Elab<'a, '_> {
     ) -> Option<Reported> {
         let members: &[&str] = match def {
             Def::Rng if m.text != RAND => &[RAND],
-            Def::Raster => &[],
+            Def::Raster | Def::Event => &[],
             Def::Pool => &POOL_MEMBERS,
             _ => return None,
         };
@@ -211,6 +211,10 @@ fn no_value_wording(name: &str, def: Def) -> Option<(String, String)> {
             "a raster band holds no values; read a table instead (CURVE[line], with let CURVE: u8[144])"
                 .to_owned(),
         )),
+        Def::Event => Some((
+            format!("{name} is the event {name}, which emit sends, not a value"),
+            format!("send it with emit {name}, and read its values in on {name}(…)"),
+        )),
         _ => None,
     }
 }
@@ -229,6 +233,7 @@ fn declaration_word(def: Def) -> Option<&'static str> {
         Def::Scene => "scene",
         Def::Rng => "rng",
         Def::Raster => "raster",
+        Def::Event => "event",
         Def::Module => "module",
         _ => return None,
     })

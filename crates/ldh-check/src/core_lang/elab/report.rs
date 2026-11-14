@@ -250,7 +250,7 @@ impl<'a> Elab<'a, '_> {
         site: &Site,
     ) -> Reported {
         let emit = site.emit.as_ref().expect("an emit's site");
-        let (n, line) = (emit.n.to_string(), emit.line.to_string());
+        let n = emit.n.to_string();
         let d = self.catalog_also(
             Code::EmitMismatch,
             at,
@@ -258,8 +258,8 @@ impl<'a> Elab<'a, '_> {
                 ("event", &emit.event),
                 ("got", got),
                 ("n", &n),
-                ("line", &line),
                 ("want", want),
+                ("at", &emit.at),
             ],
         );
         self.report(d)

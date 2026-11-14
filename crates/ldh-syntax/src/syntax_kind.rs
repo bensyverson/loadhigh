@@ -75,6 +75,8 @@ pub enum NodeKind {
     Handler,
     Trigger,
     Raster,
+    /// `event NAME(payload)` (rulings ▸ Eighty-first round 4).
+    Event,
     Band,
     Test,
     TestBlock,

@@ -56,11 +56,6 @@ impl<'a> Elab<'a, '_> {
 
     /// `lit` where a place of type `t` is expected.
     fn literal_into(&mut self, lit: Lit, origin: Origin, t: &Type, site: &Site) -> Val {
-        // At an `emit` a literal the payload does not hold disagrees with
-        // the other `emit`s (events.rs ▸ admit).
-        if site.emit.is_some() && !self.literal_fits(lit, t) {
-            return self.literal_refused(lit, origin, Expected::Type(t), site);
-        }
         match (lit, t) {
             (Lit::Int(x), Type::Scalar(s)) if s.integer() => {
                 if fits(*s, x) {
@@ -87,23 +82,6 @@ impl<'a> Elab<'a, '_> {
                 kind: TKind::None,
             }),
             _ => self.literal_refused(lit, origin, Expected::Type(t), site),
-        }
-    }
-
-    /// Whether `t` holds `lit` as a value of its own.
-    pub(super) fn literal_fits(&self, lit: Lit, t: &Type) -> bool {
-        match (lit, t) {
-            (Lit::Int(x), Type::Scalar(s)) if s.integer() => fits(*s, x),
-            (Lit::Int(x), Type::Scalar(s)) if s.fixed() => {
-                x.checked_mul(256).is_some_and(|raw| fits(*s, raw))
-            }
-            (Lit::Fixed(f), Type::Scalar(s)) if s.fixed() => f.fits(*s),
-            (Lit::Int(x), Type::Index(g, _)) => self
-                .decls
-                .index_len(*g)
-                .is_some_and(|n| (0..i64::from(n)).contains(&x)),
-            (Lit::None, Type::Optional(_)) => true,
-            _ => false,
         }
     }
 

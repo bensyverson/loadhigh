@@ -4,6 +4,9 @@
 //! checker gaps 1 and 2 (field_names.rs, returns.rs, mismatch.rs, imports).
 //! Each asserts the behavior the design states; the ignored ones are red
 //! today, each with its reason.
+//!
+//! Its probes of the event payload inference went with the inference
+//! (rulings ▸ Eighty-first round 1: a payload is declared).
 
 use ldh_diag::Diagnostic;
 
@@ -30,77 +33,7 @@ fn all(src: &str) -> Vec<String> {
         .collect()
 }
 
-fn of(src: &str, code: &str) -> Vec<Diagnostic> {
-    checked(src)
-        .into_iter()
-        .filter(|d| d.code.name() == code)
-        .collect()
-}
-
 // ---- events: the pre-pass and the walk -------------------------------------
-
-/// 04 ▸ Events: "Each binder of `on Scored(points)` takes the type of the
-/// matching argument of the event's `emit`s, wherever they are in the
-/// program". `emit D(c)` passes `c`, a binder typed `u16` by `emit C(w)`,
-/// so `z` is a `u16` and `let b: bool = z` is D-TYPE-MISMATCH. events.rs
-/// `event_types` types the binders from a pre-pass run with no event types
-/// (`Output::default()`, line 110), where `c` is Unknown, so `D`'s value is
-/// never typed and the mismatch is lost.
-#[test]
-fn an_event_emitted_with_a_binder_types_its_own_binder() {
-    let src = "var w: u16 = 0\nproc a() {\n  emit C(w)\n}\nactor X 8x8 {\n  on C(c) {\n    emit D(c)\n  }\n  yield\n}\nscene S {\n  on D(z) {\n    let b: bool = z\n  }\n  yield\n}\n";
-    assert_eq!(of(src, "D-TYPE-MISMATCH").len(), 1, "{:#?}", all(src));
-}
-
-/// The same split, where it gives a false error. In program order the
-/// first typed `emit B` passes `x`, a `Mood` (line 10), so `y` is a `Mood`
-/// and the later `emit B(Dir.up)` is D-EMIT-MISMATCH, which the walk
-/// reports, saying B passes Mood. But the pre-pass saw `x` as Unknown and
-/// typed `y` from `Dir.up`, so `let mm: Mood = y`, legal by 04, is also
-/// refused, "expected Mood in local mm, found Dir (y)": the two
-/// diagnostics contradict each other, and an agent following the second
-/// rewrites a correct handler.
-#[test]
-fn a_binder_has_the_type_the_emit_mismatch_names() {
-    let src = "enum Mood { calm, angry }\nvar m: Mood = .calm\nproc a() {\n  emit A(m)\n}\nactor X 8x8 {\n  on A(x) {\n    emit B(x)\n  }\n  yield\n}\nscene S {\n  on B(y) {\n    let mm: Mood = y\n  }\n  yield\n}\nproc c2() {\n  emit B(Dir.up)\n}\n";
-    let got = all(src);
-    // Rulings ▸ Sixty-seventh round 1: `emit B(Dir.up)` types B, so `y` is
-    // a `Dir`, the relay of A's `Mood` is refused at itself, and the
-    // binder still has the type the mismatch names.
-    assert!(
-        got.len() == 2
-            && got[0].starts_with(
-                "D-EMIT-MISMATCH: emit B passes Mood as value 1, and the emit at :19 passes Dir"
-            )
-            && got[1].starts_with("D-TYPE-MISMATCH: expected Mood in local mm, found Dir (y)"),
-        "{got:#?}"
-    );
-}
-
-/// 04 ▸ Events (Revision 38): "A literal agrees with any type it fits
-/// (`300` does not fit a `u8`)"; 08: "A literal the typed value's type
-/// cannot hold is reported". `300` does not fit an `fx` (its greatest value
-/// is 127.996, write.rs `check_value`'s D-LITERAL-RANGE), nor `40000` a
-/// `px`, yet events.rs `fits` (line 259) bounds only an integer type and
-/// sends the rest to `mismatch`, which lets any number stand for any number.
-#[test]
-fn a_literal_an_fx_or_px_cannot_hold_disagrees_with_it() {
-    let src = "var f: fx = 0.5\nvar q: px = 0\nproc a() {\n  emit Big(f)\n  emit Big(300)\n  emit Far(q)\n  emit Far(40000)\n}\n";
-    assert_eq!(of(src, "D-EMIT-MISMATCH").len(), 2, "{:#?}", all(src));
-}
-
-/// Order of emits across items and a negative literal, which work.
-#[test]
-fn a_negative_literal_and_a_later_item_are_held_to_the_first_typed_emit() {
-    let src = "var p: u8 = 0\nproc a() {\n  emit Neg(-1)\n  emit Neg(p)\n}\n";
-    let got = of(src, "D-EMIT-MISMATCH");
-    assert_eq!(got.len(), 1, "{:#?}", all(src));
-    assert_eq!(got[0].primary.line, 4);
-    let src = "var p: u8 = 0\nvar w: u16 = 0\nactor A 8x8 {\n  emit E(p)\n  yield\n}\nscene S {\n  emit E(w)\n  yield\n}\n";
-    let got = of(src, "D-EMIT-MISMATCH");
-    assert_eq!(got.len(), 1, "{:#?}", all(src));
-    assert_eq!(got[0].primary.line, 8);
-}
 
 // ---- selective imports beside a declaration ---------------------------------
 

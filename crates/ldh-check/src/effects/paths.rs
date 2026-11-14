@@ -135,6 +135,7 @@ impl Scope<'_, '_> {
                 | Def::Union
                 | Def::Rng
                 | Def::Raster
+                | Def::Event
                 | Def::Module
                 | Def::Imported => return unknown(),
             },

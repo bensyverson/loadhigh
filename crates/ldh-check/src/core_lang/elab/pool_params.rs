@@ -327,8 +327,23 @@ impl<'a> Elab<'a, '_> {
             }
             _ => {}
         }
+        let mut places: Vec<_> = places
+            .into_iter()
+            .map(|(place, n, span, t)| (place, n.to_owned(), span, t))
+            .collect();
+        // An event's value, `value p of event E`: a handler's binder would
+        // keep the pool (rulings ▸ Seventy-fifth round 1).
+        if let (ItemBody::Event { payload }, Some(e)) = (&item.body, item.name) {
+            for f in payload {
+                if let (Some(n), Some(t)) = (f.name, f.ty) {
+                    let name = format!("{} of event {}", n.text, e.text);
+                    places.push((crate::events::EVENT_VALUE_PLACE, name, n.span, t));
+                }
+            }
+        }
         let mut refused = None;
         for (place, name, span, t) in places {
+            let name = name.as_str();
             let Some(kind) = written_pool(t) else {
                 continue;
             };
@@ -383,25 +398,6 @@ impl<'a> Elab<'a, '_> {
             let (start, end) = ldh_syntax::ast::Node::new(i.syntax(), i.source_text()).range();
             i.kind == kind && (start as u32, end as u32) == (origin.span.start, origin.span.end)
         })
-    }
-
-    /// D-POOL-TYPE-PLACE at value `i` (from 0), `v`, of an `emit` of
-    /// `event` where it is or holds a pool (rulings ▸ Seventy-fifth round
-    /// 1), as today's checker says it (pool_param.rs ▸ pool_emitted). None
-    /// for any other value.
-    #[inline(never)]
-    pub(super) fn pool_emitted(&mut self, event: &str, i: usize, v: &Typed) -> Option<Reported> {
-        let kind = self.decls.name(&pool_within(&v.ty)?);
-        let (place, name) = crate::pool_param::emit_place(event, i + 1);
-        let args = [
-            ("place", place.as_str()),
-            ("name", name.as_str()),
-            ("kind", kind.as_str()),
-        ];
-        let d = self
-            .catalog(ldh_diag::Code::PoolTypePlace, v.origin, &args)
-            .with_remedy(crate::pool_param::emit_pool_remedy(event));
-        Some(self.report(d))
     }
 
     /// D-POOL-TYPE-PLACE at top-level `word` (`var`, `let`) `name` whose

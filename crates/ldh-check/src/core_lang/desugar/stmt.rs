@@ -13,7 +13,7 @@ use super::Desugarer;
 use crate::core_lang::stmt::{
     Arm, ArmBody, Block, Branch, Clause, Pattern, PatternKind, Stmt, StmtKind, WaitFor,
 };
-use crate::core_lang::tree::{Arg, Expr, ExprKind, Ident};
+use crate::core_lang::tree::{Expr, ExprKind, Ident};
 
 impl<'a> Desugarer<'a, '_> {
     /// A block in a scope of its own.
@@ -352,19 +352,7 @@ impl<'a> Desugarer<'a, '_> {
                     finally,
                 }
             }
-            SKind::Emit => {
-                let args = super::args_of(n)
-                    .into_iter()
-                    .map(|a| Arg::Written {
-                        label: a.label().map(Ident::of),
-                        value: Box::new(Arg::Value(self.opt_expr(a.value(), a.0))),
-                    })
-                    .collect();
-                StmtKind::Emit {
-                    event: n.words().nth(1).map(Ident::of),
-                    args,
-                }
-            }
+            SKind::Emit => self.emit(n),
             SKind::Suspend => {
                 let names = n
                     .words()

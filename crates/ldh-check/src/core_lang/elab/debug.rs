@@ -110,7 +110,7 @@ fn probe_passes(files: &[Parse], want: ProbeWant, passes: &[bool], region: Regio
         }
         ProbeWant::Argument => Want::Exactly(declared(), Site::argument("k", "take")),
         ProbeWant::Return => Want::Exactly(declared(), Site::returned("f")),
-        ProbeWant::Emit => Want::Exactly(declared(), Site::emit("Scored", 1, 40)),
+        ProbeWant::Emit => Want::Exactly(declared(), Site::emit("Scored", 1, ":40".to_owned())),
         ProbeWant::Bool => Want::Bool(Site::condition("if")),
         ProbeWant::Integer => Want::Integer(Site::count("repeat")),
         ProbeWant::Unsigned => {

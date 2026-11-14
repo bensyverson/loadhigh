@@ -76,7 +76,7 @@ impl<'a> Elab<'a, '_> {
             return None;
         };
         let res = *self.names.by_origin.get(&p.origin)?;
-        let Res::Item(def @ (Def::Rng | Def::Raster)) = res else {
+        let Res::Item(def @ (Def::Rng | Def::Raster | Def::Event)) = res else {
             return None;
         };
         self.resolved(p.origin, res);

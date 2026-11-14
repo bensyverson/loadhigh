@@ -45,20 +45,6 @@ pub(crate) const RESULT_PLACE: &str = "return of";
 /// may be `pool P` only (review rv63 S1).
 pub(crate) const PARAM_PLACE: &str = "element of parameter";
 
-/// D-POOL-TYPE-PLACE's place for value `n` (from 1) of an `emit` of
-/// `event`, as `{place} {name}`: `value 1 of` and `emit E`, as an `emit`'s
-/// value is named elsewhere (elab/want.rs ▸ Site::emit), which both
-/// checkers give (rulings ▸ Seventy-fifth round 1).
-pub(crate) fn emit_place(event: &str, n: usize) -> (String, String) {
-    (format!("value {n} of"), format!("emit {event}"))
-}
-
-/// D-POOL-TYPE-PLACE's remedy for a pool passed as a value of an `emit`
-/// of `event`: its handler reaches the pool by name, as any body does.
-pub(crate) fn emit_pool_remedy(event: &str) -> String {
-    format!("name the pool itself where {event}'s handler uses it: a pool is passed, never kept")
-}
-
 /// The kind or protocol of the pool written type `t` is or holds, as
 /// written (`Rock`, `foes.Foe`): `pool PATH` itself, or an array's or a
 /// ring's element at any depth (`pool Rock[2]`, `ring<pool Rock, 2>`;
@@ -190,73 +176,6 @@ impl<'a> Checker<'a, '_> {
         let (start, end) = (name.token.start, name.token.end());
         let d = self.diagnostic(Code::PoolTypePlace, start, end, &args);
         self.out.diags.push(d);
-    }
-
-    /// D-POOL-TYPE-PLACE at each value of an `emit` of `event` (its
-    /// arguments `args`, typed `vals`) that is or holds a pool
-    /// ([`pool_within`]): the `emit` carries it past the call to a handler
-    /// whose binder keeps it (rulings ▸ Seventy-fifth round 1). The
-    /// handler's binder is not reported again: one mistake, one diagnostic.
-    /// A pair's component that is a pool (`emit E((rocks, 1))`, at any
-    /// depth of pairs) is reported at the component, as the elaborator
-    /// does (elab/emit_values.rs ▸ pair_pools; review rv66c F3): the pair
-    /// has no type of its own here, so it agreed with anything.
-    #[inline(never)]
-    pub(crate) fn pool_emitted(
-        &mut self,
-        event: &str,
-        args: &[ldh_syntax::ast::Arg<'a>],
-        vals: &[crate::events::Value],
-    ) {
-        for (i, (a, v)) in args.iter().zip(vals).enumerate() {
-            let Some(e) = a.value() else { continue };
-            let mut at: Vec<(Node<'a>, String)> = self.pair_pools(e);
-            if at.is_empty()
-                && let crate::events::Value::Typed(t) = v
-                && let Some(kind) = pool_within(t)
-            {
-                at.push((e.syntax(), kind.to_owned()));
-            }
-            for (n, kind) in at {
-                let (place, name) = emit_place(event, i + 1);
-                let args = [("place", place.as_str()), ("name", &name), ("kind", &kind)];
-                let (start, end) = n.range();
-                let d = self
-                    .diagnostic(Code::PoolTypePlace, start, end, &args)
-                    .with_remedy(emit_pool_remedy(event));
-                self.out.diags.push(d);
-            }
-        }
-    }
-
-    /// The components of pair `e` (inside any parentheses), at any depth of
-    /// pairs, that are names of a pool (a declared pool or a pool
-    /// parameter), each with its pool's kind or protocol, in source order;
-    /// none where `e` is no pair.
-    pub(crate) fn pair_pools(&self, e: Expr<'a>) -> Vec<(Node<'a>, String)> {
-        let mut out = Vec::new();
-        let Some(t) = crate::tuples::whole_tuple(e) else {
-            return out;
-        };
-        let mut todo: Vec<Expr<'a>> = t.items().collect();
-        todo.reverse();
-        while let Some(e) = todo.pop() {
-            if let Some(t) = crate::tuples::whole_tuple(e) {
-                let mut items: Vec<Expr<'a>> = t.items().collect();
-                items.reverse();
-                todo.extend(items);
-                continue;
-            }
-            // A name only, as the elaborator reads it without typing it.
-            if !matches!(e, Expr::Name(_)) {
-                continue;
-            }
-            let ty = self.out.expr_types.get(&self.key(e.syntax()));
-            if let Some(kind) = ty.and_then(pool_within) {
-                out.push((e.syntax(), kind.to_owned()));
-            }
-        }
-        out
     }
 
     /// Whether a pool is expected (`want`, a pool parameter's type) and

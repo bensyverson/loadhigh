@@ -251,6 +251,11 @@ pub(crate) enum ItemBody<'a> {
     Record {
         fields: Vec<Param<'a>>,
     },
+    /// `event E(name: type, …)`: an event's payload (rulings ▸ Eighty-first
+    /// round 4).
+    Event {
+        payload: Vec<Param<'a>>,
+    },
     Union {
         variants: Vec<(Option<Ident<'a>>, Vec<Param<'a>>)>,
     },

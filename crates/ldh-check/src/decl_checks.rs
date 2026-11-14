@@ -123,6 +123,11 @@ impl<'a> Decls<'a, '_> {
                 self.label = format!("sprite {name}");
                 self.part_names(item, name);
             }
+            ItemKind::Event => {
+                self.label = format!("event {name}");
+                let values: Vec<_> = item.event_payload().filter_map(|p| p.name()).collect();
+                self.names_twice(&values, &format!("event {name}"));
+            }
             ItemKind::Enum => {
                 self.label = format!("enum {name}");
                 self.names_twice(&item.enum_members(), &format!("enum {name}"));

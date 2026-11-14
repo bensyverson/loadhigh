@@ -278,6 +278,7 @@ fn def_tag(symbols: &Symbols<'_>, builtin: &Symbols<'_>, name: &str) -> Option<&
         Def::Asset(_) => "asset",
         Def::Rng => "rng",
         Def::Raster => "raster",
+        Def::Event => "event",
         Def::Module => "module",
         Def::Imported => "import",
     })

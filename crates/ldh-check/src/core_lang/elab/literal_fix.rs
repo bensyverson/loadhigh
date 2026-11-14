@@ -72,7 +72,7 @@ impl<'a> Elab<'a, '_> {
     /// literal-only local, or a comparison of one with literals.
     #[inline(never)]
     pub(super) fn note_local_use(&mut self, e: &Expr<'a>, want: &Want) {
-        if self.quiet {
+        if self.quiet || self.frame.literal.decls.is_empty() {
             return;
         }
         match &e.kind {

@@ -37,7 +37,9 @@ pub(crate) struct Site {
     /// D-OPTIONAL-RESULT's `{use}`: `stored in hp`, `passed to take`.
     pub misuse: String,
     /// An `emit`'s value: its refusals are D-EMIT-MISMATCH.
-    pub emit: Option<EmitSite>,
+    /// Boxed: a `Want` holding this `Site` lives in every frame of the
+    /// elaborator's recursion, so its size is the stack's budget.
+    pub emit: Option<Box<EmitSite>>,
     /// A `wait`'s count, whose range refusals name a count of ticks
     /// (wait_counts.rs; 08's D-LITERAL-RANGE row).
     pub ticks: bool,
@@ -47,13 +49,13 @@ pub(crate) struct Site {
     pub operand: bool,
 }
 
-/// Value `n` (from 1) of an `emit` of `event`, whose payload the `emit`
-/// at `line` fixed (04:30).
+/// Value `n` (from 1) of an `emit` of `event`, whose declaration stands
+/// at `at` (`:4`, or `b.ldh:4` in another file).
 #[derive(Clone, Debug)]
 pub(crate) struct EmitSite {
     pub event: String,
     pub n: usize,
-    pub line: u32,
+    pub at: String,
 }
 
 impl Site {
@@ -269,16 +271,15 @@ impl Site {
         )
     }
 
-    /// Value `n` (from 1) of an `emit` of `event`, whose payload the
-    /// `emit` at `line` fixed.
-    pub fn emit(event: &str, n: usize, line: u32) -> Site {
+    /// Value `n` (from 1) of an `emit` of `event`, declared at `at`.
+    pub fn emit(event: &str, n: usize, at: String) -> Site {
         let place = format!("value {n} of emit {event}");
         Site {
-            emit: Some(EmitSite {
+            emit: Some(Box::new(EmitSite {
                 event: event.to_owned(),
                 n,
-                line,
-            }),
+                at,
+            })),
             ..Site::new(
                 place.clone(),
                 place,

@@ -229,7 +229,7 @@ fn def_read(def: Def, name: &str) -> Option<Storage> {
         | Def::Scene
         | Def::Table
         | Def::Asset(_) => None,
-        Def::Rng | Def::Raster | Def::Module | Def::Imported => Some(Storage::Unknown),
+        Def::Rng | Def::Raster | Def::Event | Def::Module | Def::Imported => Some(Storage::Unknown),
     }
 }
 

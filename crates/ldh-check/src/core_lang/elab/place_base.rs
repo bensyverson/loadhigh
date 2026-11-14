@@ -201,7 +201,7 @@ impl<'a> Elab<'a, '_> {
                 };
                 return Err(self.raster_indexed(self.token_origin(id.span), name));
             }
-            Res::Item(def @ (Def::Rng | Def::Raster)) => {
+            Res::Item(def @ (Def::Rng | Def::Raster | Def::Event)) => {
                 return Err(self.no_value_place(p, name, def));
             }
             // `rocks.count = 1`: the pool, whose member place.rs judges.

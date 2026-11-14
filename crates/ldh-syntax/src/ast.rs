@@ -109,6 +109,9 @@ pub enum ItemKind {
     Start,
     Test,
     Raster,
+    /// `event NAME(payload)`, an event's declaration (rulings ▸
+    /// Eighty-first round 4).
+    Event,
 }
 
 impl ItemKind {
@@ -146,6 +149,7 @@ impl ItemKind {
             N::StartItem => ItemKind::Start,
             N::Test => ItemKind::Test,
             N::Raster => ItemKind::Raster,
+            N::Event => ItemKind::Event,
             _ => return None,
         })
     }

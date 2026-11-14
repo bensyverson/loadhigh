@@ -329,12 +329,16 @@ impl<'a> Elab<'a, '_> {
         args: &[Arg<'a>],
     ) -> Result<SK, Reported> {
         let event = event.ok_or_else(parser)?;
-        if self.capture_emit(at, event.text, args) {
-            return Err(Reported::issued());
-        }
         let id = self.event_id(event.text);
+        // An undeclared event may carry no values (rulings ▸ Eighty-first
+        // round 4).
+        if !self.events.contains_key(event.text) && !args.is_empty() {
+            let why = self.undeclared_event(event, at);
+            self.emit_values_alone(args);
+            return Err(why);
+        }
         if let Some(why) = self.emit_count(at, event, args.len()) {
-            self.emit_values_alone(event.text, args);
+            self.emit_values_alone(args);
             return Err(why);
         }
         let values = self.emit_values(at, event.text, args)?;

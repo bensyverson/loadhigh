@@ -5,6 +5,7 @@ mod bitmix;
 mod brace_escapes;
 mod conditional_views;
 mod deep;
+mod eighty_first_round;
 mod fifty_first_round;
 mod fifty_second_round;
 mod fixtures;

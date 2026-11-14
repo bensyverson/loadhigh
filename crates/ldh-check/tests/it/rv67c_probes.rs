@@ -320,15 +320,3 @@ fn a_pool_passed_to_a_qualified_std_fn_in_a_call_statement_is_not_shown() {
 }
 
 // ---- F8: a pool in parentheses inside an emitted pair -----------------------
-
-/// 0cb5ea5f reads a pool inside a pair at any depth of pairs, but today's
-/// checker (pool_param.rs ▸ pair_pools) takes a bare name only, while the
-/// elaborator's tree has no parentheses: `emit E(((rocks), 1))` is
-/// D-ANNOTATION-NEEDED in today's checker and D-POOL-TYPE-PLACE in the
-/// elaborator.
-#[test]
-#[ignore = "rv67c F8: the checkers disagree on a parenthesized pool inside an emitted pair"]
-fn a_parenthesized_pool_inside_an_emitted_pair_is_refused_alike() {
-    let s = "actor Rock 8x8 {\n  hp: u8 = 1\n}\npool rocks: Rock[2]\nscene S {\n  on E(r) {\n    yield\n  }\n  loop { yield }\n}\nproc q() {\n  emit E(((rocks), 1))\n}\n";
-    both_refuse_alike(s);
-}

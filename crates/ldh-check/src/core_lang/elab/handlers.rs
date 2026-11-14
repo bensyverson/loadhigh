@@ -89,60 +89,44 @@ impl<'a> Elab<'a, '_> {
                 Ok(Trigger::Hit { target, binder })
             }
             ("on", event) => {
+                let bound = &words[2.min(words.len())..];
                 let Some(id) = self.event_id(event) else {
-                    // An event no `emit` names has no payload to bind.
-                    if words.len() <= 2 {
-                        return Err(self.defect(at, format!("an event no emit names: {event}")));
-                    }
-                    return Err(self.defect(at, format!("an event with no payload types: {event}")));
+                    return Err(self.defect(at, format!("an event with no id: {event}")));
                 };
-                let payload = self.event_payload(event);
-                let count = payload.as_ref().map_or(0, Vec::len);
-                let widest = self.event_lines.get(event).map_or(0, |l| l.widest);
-                if self.untyped_events.contains(event) {
-                    let bound = &words[2.min(words.len())..];
-                    // A binder no `emit` passes is refused whether or not
-                    // the event is typed (review rv61 F6); an event no
-                    // `emit` names is refused at itself instead, as today
-                    // (events.rs ▸ extra_binders).
-                    if self.inferring.is_none() && self.event_lines.contains_key(event) {
-                        for b in bound.iter().skip(count.max(widest)) {
-                            self.extra_binder(event, *b, count);
-                        }
+                // An undeclared event carries no values, so none may be
+                // bound (rulings ▸ Eighty-first round 4).
+                let Some(payload) = self.event_payload(event).map(<[_]>::to_vec) else {
+                    if bound.is_empty() {
+                        return Ok(Trigger::Event {
+                            event: id,
+                            binders: Vec::new(),
+                        });
                     }
-                    return Err(self.untyped_binders(bound));
+                    let why = self.undeclared_event(words[1], at);
+                    self.poison_names(bound);
+                    return Err(why);
+                };
+                // A handler may bind fewer values than declared, never more.
+                if let Some(extra) = bound.get(payload.len()) {
+                    let why = self.extra_binder((event, *extra), (bound.len(), payload.len()), at);
+                    self.poison_names(bound);
+                    return Err(why);
                 }
                 let mut binders = Vec::new();
-                let mut untyped = Vec::new();
-                for (i, b) in words.iter().skip(2).enumerate() {
-                    // A binder no `emit` passes is D-ANNOTATION-NEEDED; one
-                    // only an `emit` refused for its count passes is that
-                    // refusal's (04:30, Revision 119).
-                    if i >= count && self.inferring.is_none() {
-                        if i >= widest {
-                            self.extra_binder(event, *b, count);
-                        }
-                        untyped.push(*b);
-                        continue;
-                    }
-                    let Some(ty) = payload.as_ref().and_then(|p| p.get(i)).cloned().flatten()
-                    else {
-                        // While inferring, a binder not typed yet reads
-                        // Unknown, and its handler runs again once it is
-                        // (infer_events.rs).
-                        if self.inferring.is_some() {
-                            untyped.push(*b);
-                            continue;
-                        }
-                        return Err(
-                            self.defect(at, format!("an event binder with no type: {}", b.text))
-                        );
-                    };
+                let mut failed = None;
+                for (b, ty) in bound.iter().zip(payload) {
                     let o = self.token_origin(b.span);
-                    binders.push(self.declare_named(*b, ty, Mutability::Let, o)?);
+                    match ty {
+                        Some(ty) => binders.push(self.declare_named(*b, ty, Mutability::Let, o)?),
+                        // Its declaration reports the written type.
+                        None => {
+                            self.poison_names(std::slice::from_ref(b));
+                            failed = Some(Reported::issued());
+                        }
+                    }
                 }
-                if !untyped.is_empty() {
-                    return Err(self.untyped_binders(&untyped));
+                if let Some(why) = failed {
+                    return Err(why);
                 }
                 Ok(Trigger::Event { event: id, binders })
             }
@@ -150,6 +134,16 @@ impl<'a> Elab<'a, '_> {
                 at,
                 format!("not yet elaborated: the trigger {}", self.text(at)),
             )),
+        }
+    }
+
+    /// Binders `names` left unbound by a fault their handler reports: each
+    /// read is Unknown (part 12 ▸ Unknown is poison).
+    fn poison_names(&mut self, names: &[Ident<'a>]) {
+        for b in names {
+            if let Some(s) = self.binder_slot(*b) {
+                self.frame.untyped.insert(s);
+            }
         }
     }
 }

@@ -278,3 +278,7 @@ A hook inside the elaborator that keys what it sees by an origin's file id (leaf
 ## 2026-11-14 — Under worktree isolation the gate script and scratchpad redirects can be refused as git commands
 
 A worktree-isolated agent's harness refused `scripts/hooks/pre-commit` (also with `sh`). It also refused some commands that send output to a scratchpad path, since the path holds `-Users-ben-git-loadhigh`. Each was turned away with "names git in a form too complex to verify". Run the hook's steps by hand (`agents check`, `cargo fmt --all --check`, the clippy line, `cargo test --quiet --workspace`, and the three Python suites), and send long output to `target/`, which is gitignored.
+
+## 2026-11-14 — The size of the elaborator's `Want` is its stack budget
+
+A `Want` (core_lang/elab/want.rs) lives in every frame of `Elab::check`'s recursion, so a field added to `Site` grows every level: leaf `MKs7o6` turned `EmitSite::line: u32` into `at: String`, and with two hooks literal_fix.rs had added to `check`, `rv31_probes::rv31_long_chains_and_defaults_check_at_the_parsers_limit` needed just over the test thread's 2 MiB (it passed at `RUST_MIN_STACK=2200000`). Neither branch overflowed alone; the combined tree did. `Site::emit` is now boxed. Keep `Site` and `Want` small (box rare payloads), keep `check`'s body to calls, and run `cargo test -p ldh-check --test it rv31_probes:: depth::` after touching either.

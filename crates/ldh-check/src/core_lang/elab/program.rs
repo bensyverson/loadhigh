@@ -37,8 +37,7 @@ pub(crate) struct Elaborated {
     pub resolved: std::collections::HashMap<ldh_ir::ast::CstKey, crate::Resolution>,
 }
 
-/// Elaborates `files`, each event's payload types inferred from its
-/// `emit`s first (infer_events.rs), weighing what today's checker found.
+/// Elaborates `files`, weighing what today's checker found.
 pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, today: Today<'_>) -> Elaborated {
     let (core, mut earlier) = super::super::desugar(files, symbols);
     let resolved = super::super::resolve::resolve(files, symbols, &core);
@@ -62,11 +61,11 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, today: Today<'_>
     elab.map_tiles_options();
     elab.type_untyped_globals(&core);
     elab.note_failed_globals(&core);
-    elab.infer_events();
+    elab.number_events();
     elab.second_manifests(&core);
     elab.manifest_fonts();
     let (mut prog, field_gaps) =
-        super::program_decls::skeleton(&decls, &core, &elab.events, &elab.untyped_events);
+        super::program_decls::skeleton(&decls, &core, &elab.events, &elab.event_ids);
     let gaps = super::program_facts::fill(files, &decls, &mut prog);
     let mut failed = !resolved.drift.is_empty();
     // A callable declared again is D-MEMBER-TWICE, today's checker's, and
@@ -232,7 +231,7 @@ impl<'a> Elab<'a, '_> {
             ItemBody::Game { edition } => self.game_edition(item, edition.as_ref(), prog),
             ItemBody::Map { raw, spawns } => self.legend_args(name, *raw, spawns, prog),
             ItemBody::Other if item.kind == ItemKind::Pool => self.pool_kind(item, name),
-            ItemBody::Other => Ok(()),
+            ItemBody::Other | ItemBody::Event { .. } => Ok(()),
         };
         let done = done.and(declared);
         pool_placed.map_or(done, Err)

@@ -13,10 +13,12 @@ them after their fields and before their script.
 
 Telling another owner: emit Scored(10) runs every on Scored handler of the
 scene and its actors at once, inside the emit statement, owners in order.
-An event needs no declaration: on Scored(n) gives n the type emit passes,
-and every emit of one event must pass the same (D-EMIT-MISMATCH). An event
-whose handler emits it again before a wait, itself or through other events,
-is refused (D-EVENT-CYCLE): the nesting would never end.
+An event that carries values is declared at the top level like a fn
+signature, event Scored(points: u8); each emit passes what it declares, as
+a call does (D-EMIT-MISMATCH), and on Scored(n) gives n the declared type.
+An event with no values needs no declaration. An event whose handler emits
+it again before a wait, itself or through other events, is refused
+(D-EVENT-CYCLE): the nesting would never end.
 
 on hit runs in every tick the two hitboxes overlap, not only the first:
 end the touch in the handler (kill c, move away) or guard it with a field.
@@ -36,6 +38,7 @@ game Events { target: dmg, edition: 1 }
 
 sprite dot 8x8 (d)
 var score: u16 = 0
+event Scored(points: u8)
 
 actor Coin 8x8 sprite dot {}
 pool coins: Coin[4]

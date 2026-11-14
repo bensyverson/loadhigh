@@ -56,14 +56,14 @@ fn a_write_only_register_compounded_is_reported_once_over_the_place() {
     assert_eq!(spans(&src, "D-REGISTER-WRITE-ONLY"), ["reg.nr13"]);
 }
 
-/// An owner's script `emit` before its handler's sets the event's count
-/// (04:30, the earliest in source order), as the elaborator reads it; the
-/// walk, which visits an owner's handlers first, also refused the script's
-/// (part 12 Revision 14), so the program had two reports of one fault
-/// (review rv48's suspected item).
+/// An `emit` of another count than its event's declaration is refused
+/// once, by the elaborator (rulings ▸ Eighty-first round 4); before the
+/// declaration, the walk, which visits an owner's handlers first, also
+/// refused the script's `emit` (part 12 Revision 14), two reports of one
+/// fault (review rv48's suspected item).
 #[test]
 fn an_emits_count_is_refused_once_at_the_later_emit() {
-    let src = "var w: u8 = 0\nactor H 8x8 {\n  on Ev(v) { w = v }\n  loop { yield }\n}\n\
+    let src = "var w: u8 = 0\nevent Ev(v: u8)\nactor H 8x8 {\n  on Ev(v) { w = v }\n  loop { yield }\n}\n\
 actor A 8x8 {\n  emit Ev(w, w)\n  on press a { emit Ev(w) }\n  loop { yield }\n}\n";
     let ps = parses(src);
     let ds = ldh_check::check(&ps).diagnostics;
@@ -74,7 +74,7 @@ actor A 8x8 {\n  emit Ev(w, w)\n  on press a { emit Ev(w) }\n  loop { yield }\n}
         .collect();
     assert_eq!(
         got,
-        ["emit Ev passes 1 value, and the emit at :7 passes 2 values"]
+        ["emit Ev passes 2 values; event Ev declares 1 value at :2"]
     );
     not_the_walks(src, "D-EMIT-MISMATCH");
 }

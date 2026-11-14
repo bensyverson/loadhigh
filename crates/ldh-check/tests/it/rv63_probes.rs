@@ -4,6 +4,9 @@
 //! and a stream's seeds past their range, and types written in protocol
 //! fields and union payloads. Each red probe is ignored with its finding's
 //! number; the unignored ones are controls that hold today.
+//!
+//! Its probes of the event payload inference went with the inference
+//! (rulings ▸ Eighty-first round 1: a payload is declared).
 
 use ldh_check::core_lang::debug::elaborated;
 
@@ -160,126 +163,6 @@ fn rv63_f2_controls_px_first_and_fx_alone() {
 }
 
 // ---- F3: own-typed relays of literals only one wide binder type holds --------
-
-/// rv61_fixes.rs's relay: a scene relaying A into B with `value`, B's
-/// handler writing `w` (a `u16`), and a proc emitting `A(a)` and `B(b)`,
-/// after core_elab_stmts's DECLS.
-fn relay(value: &str, a: &str, b: &str) -> String {
-    format!(
-        "{}scene S {{\n  on A(a) {{\n    yield\n    emit B({value})\n  }}\n  on B(b) {{\n    yield\n    w = b\n  }}\n  loop {{ yield }}\n}}\nproc p() {{\n  emit A({a})\n  emit B({b})\n}}\n",
-        super::core_elab_stmts::DECLS
-    )
-}
-
-/// rv61 F1 again, for a literal only the wide member of one probe pair
-/// holds: `a > 200.5` and `a > -200.5` (px alone), `a > 40000` (u16
-/// alone). Each pair gives at most one answer, only one pair gives any,
-/// and Votes::verdict needs two agreeing single answers
-/// (infer_event_own.rs), so B's own `u16` is lost and step 3 types B by
-/// its literal 7: the elaborator refuses with D-EMIT-MISMATCH, today's
-/// checker accepts.
-#[test]
-fn rv63_f3_own_relays_of_literals_only_one_wide_type_holds() {
-    let srcs: Vec<String> = [
-        ("if a > 200.5 { 1 } else { 300 }", "250.5", "7"),
-        ("if a > -200.5 { 1 } else { 300 }", "-250.5", "7"),
-        ("if a > 40000 { 1 } else { 300 }", "50000", "7"),
-        ("if a > 200.5 { w } else { w }", "250.5", "1"),
-        ("if a > 40000 { w } else { w }", "50000", "1"),
-    ]
-    .iter()
-    .map(|(v, a, b)| relay(v, a, b))
-    .collect();
-    let bad = refused_in_either(&srcs);
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-/// Controls: literals two pairs hold (`-129` in i16 and px) and rv61's own
-/// cases stay clean.
-#[test]
-fn rv63_f3_controls_literals_two_pairs_hold() {
-    let srcs: Vec<String> = [
-        ("if a > -129 { 1 } else { 300 }", "-130", "7"),
-        ("if a > 0.25 { 1 } else { 300 }", "0.5", "7"),
-    ]
-    .iter()
-    .map(|(v, a, b)| relay(v, a, b))
-    .collect();
-    let bad = refused_in_either(&srcs);
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-/// Controls for F3's fix: a value that follows its binder and that only the
-/// wide type of one pair allows still waits for its binder. `a + 40000`
-/// with a `u32` binder is a `u32` (it would be a `u16` were the `u16`
-/// probe's lone answer taken), and `a * 200.5` with a `v2` binder is a
-/// `v2` (the `px` probe's answer is a `px`): both stay clean.
-#[test]
-fn rv63_f3_controls_values_that_follow_their_binder_wait_for_it() {
-    let follow = |decl: &str, value: &str, a: &str, store: &str| {
-        format!(
-            "{decl}scene S {{\n  on A(a) {{\n    yield\n    emit B({value})\n  }}\n  on B(b) {{\n    yield\n    {store} = b\n  }}\n  loop {{ yield }}\n}}\nproc p() {{\n  emit A({a})\n}}\n"
-        )
-    };
-    let srcs = [
-        follow("var k: u32 = 0\n", "a + 40000", "70000", "k"),
-        follow("var q: v2 = (0, 0)\n", "a * 200.5", "q", "q"),
-        follow("var q: v2 = (0, 0)\n", "[a * 200.5, a][0]", "q", "q"),
-    ];
-    let bad = refused_in_either(&srcs);
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-/// F3 one width further, found by its fixer: a literal only `u32` or
-/// `i32` holds leaves no answer in any pair, so the elaborator refused as
-/// in F3 until a family's widest type was asked too.
-#[test]
-fn rv63_f3_own_relays_of_literals_only_u32_or_i32_holds() {
-    let srcs: Vec<String> = [
-        ("if a > 70000 { 1 } else { 300 }", "80000", "7"),
-        ("if a > -40000 { 1 } else { 300 }", "-50000", "7"),
-        ("if a > 70000 { w } else { w }", "80000", "1"),
-    ]
-    .iter()
-    .map(|(v, a, b)| relay(v, a, b))
-    .collect();
-    let bad = refused_in_either(&srcs);
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-/// A ring of `n` actors, each relaying its event into the next with an own
-/// value only the `u16` probe holds, so every handler runs one width up
-/// too (infer_event_own.rs).
-fn wide_own_ring(n: usize) -> String {
-    let mut s = String::from("var w: u16 = 0\n");
-    for i in 0..n {
-        let to = (i + 1) % n;
-        s.push_str(&format!(
-            "actor K{i} 8x8 {{\n  on E{i}(v) {{\n    yield\n    emit E{to}(if v > 40000 {{ w }} else {{ w }})\n  }}\n  loop {{ yield }}\n}}\n"
-        ));
-    }
-    s.push_str("proc p() {\n  emit E0(50000)\n}\n");
-    s
-}
-
-/// F3's fix runs a handler at most eight more times (nine since rv64a F1's
-/// run as a `v2`, which rv64a_probes times), so a ring of own
-/// relays that each need the run one width up stays linear.
-#[test]
-#[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_rv63_own_relays_one_width_up_stay_linear() {
-    let time = |n: usize| {
-        let src = wide_own_ring(n);
-        let t = std::time::Instant::now();
-        let c = core(&src);
-        let secs = t.elapsed().as_secs_f64();
-        assert!(c.is_empty(), "{:?}", &c[..c.len().min(3)]);
-        secs
-    };
-    let (small, large) = (time(250), time(1000));
-    eprintln!("own ring: 250 {small:.3}s, 1000 {large:.3}s");
-    assert!(large / small < 8.0, "250 {small:.3}s, 1000 {large:.3}s");
-}
 
 // ---- F4: none beside a value that is no number --------------------------------
 

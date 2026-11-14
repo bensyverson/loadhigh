@@ -292,18 +292,18 @@ fn wait_until_no_longer_narrows_what_follows() {
 fn a_handlers_when_no_longer_narrows_its_body() {
     assert_eq!(
         unchecked(
-            "actor Seeker 8x8 {\n  on Found(b) when b != none {\n    b.vx = 1\n  }\n  yield\n}\nproc e(x: Ball?) {\n  emit Found(x)\n}\n"
+            "actor Seeker 8x8 {\n  on Found(b) when b != none {\n    b.vx = 1\n  }\n  yield\n}\nproc e(x: Ball?) {\n  emit Found(x)\n}\nevent Found(b: Ball?)\n"
         ),
         [":3 b"]
     );
     assert_eq!(
         unchecked(
-            "actor Seeker 8x8 {\n  on Found(b) {\n    b.vx = 1\n  }\n  yield\n}\nproc e(x: Ball?) {\n  emit Found(x)\n}\n"
+            "actor Seeker 8x8 {\n  on Found(b) {\n    b.vx = 1\n  }\n  yield\n}\nproc e(x: Ball?) {\n  emit Found(x)\n}\nevent Found(b: Ball?)\n"
         ),
         [":3 b"]
     );
     clean(
-        "actor Seeker 8x8 {\n  on Found(b) {\n    if let b {\n      b.vx = 1\n    }\n  }\n  yield\n}\nproc e(x: Ball?) {\n  emit Found(x)\n}\n",
+        "actor Seeker 8x8 {\n  on Found(b) {\n    if let b {\n      b.vx = 1\n    }\n  }\n  yield\n}\nproc e(x: Ball?) {\n  emit Found(x)\n}\nevent Found(b: Ball?)\n",
     );
 }
 

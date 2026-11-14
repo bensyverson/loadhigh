@@ -312,29 +312,34 @@ fn a_return_is_named_as_its_callables() {
 }
 
 #[test]
-fn an_emits_value_has_its_payloads_type_exactly() {
-    // 04:30 and events.rs: two typed values of one event agree only in
-    // one type, so no widening, and a literal must fit.
+fn an_emits_value_fits_its_declared_type_as_an_argument_does() {
+    // Rulings ▸ Eighty-first round 4: an `emit` is checked against its
+    // event's declaration as a call is, so a value widens, a literal out
+    // of range is D-LITERAL-RANGE, and only a value of another type is
+    // D-EMIT-MISMATCH. (Until then each value had to have its payload's
+    // type exactly, since the payload was inferred from the `emit`s.)
     let p = at(ProbeWant::Emit, "u16", "b");
-    assert_eq!(p.expr, "<unknown>");
-    assert_eq!(
-        p.diags,
-        [
-            "D-EMIT-MISMATCH [b] emit Scored passes u8 as value 1, and the emit at :40 passes u16 | pass what every emit Scored passes; an event's values take their types from its emits"
-        ]
-    );
+    assert!(p.diags.is_empty(), "{:?}", p.diags);
+    assert_eq!(p.expr, "widen<u16>(b): u16");
     let p = at(ProbeWant::Emit, "u8", "300");
-    assert_eq!(
-        p.diags,
-        [
-            "D-EMIT-MISMATCH [300] emit Scored passes 300 as value 1, and the emit at :40 passes u8 | pass what every emit Scored passes; an event's values take their types from its emits"
-        ]
+    assert_eq!(p.diags.len(), 1, "{:?}", p.diags);
+    assert!(
+        p.diags[0].starts_with("D-LITERAL-RANGE [300]"),
+        "{:?}",
+        p.diags
     );
     let p = at(ProbeWant::Emit, "u8", "1.5");
     assert_eq!(
         p.diags,
         [
-            "D-EMIT-MISMATCH [1.5] emit Scored passes a fixed-point literal as value 1, and the emit at :40 passes u8 | pass what every emit Scored passes; an event's values take their types from its emits"
+            "D-EMIT-MISMATCH [1.5] emit Scored passes a fixed-point literal as value 1; event Scored declares u8 at :40 | pass what event Scored declares, in its order"
+        ]
+    );
+    let p = at(ProbeWant::Emit, "bool", "b");
+    assert_eq!(
+        p.diags,
+        [
+            "D-EMIT-MISMATCH [b] emit Scored passes u8 as value 1; event Scored declares bool at :40 | pass what event Scored declares, in its order"
         ]
     );
     assert_eq!(at(ProbeWant::Emit, "u16", "300").expr, "300u16: u16");

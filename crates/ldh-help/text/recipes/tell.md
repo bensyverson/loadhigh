@@ -5,6 +5,7 @@ emit runs every matching on handler at once, inside the emit statement.
 ```ldh
 game Tell { target: dmg, edition: 1 }
 sprite dot 8x8 (d)
+event Rang(times: u8)
 actor Bell 8x8 sprite dot {
   on Rang(times) { repeat times { visible = !visible; yield } }
 }

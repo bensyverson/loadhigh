@@ -127,6 +127,12 @@ impl<'a> Desugarer<'a, '_> {
                     fields: item.record_fields().map(|p| self.param(p)).collect(),
                 }
             }
+            ItemKind::Event => {
+                self.label = format!("event {text}");
+                ItemBody::Event {
+                    payload: item.event_payload().map(|p| self.param(p)).collect(),
+                }
+            }
             ItemKind::Union => {
                 self.label = format!("union {text}");
                 let variants = item

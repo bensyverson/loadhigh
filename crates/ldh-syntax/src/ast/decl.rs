@@ -226,6 +226,13 @@ impl<'a> Item<'a> {
         params_of(self.view())
     }
 
+    /// An `event` item's payload, `name: type` each; empty for any other
+    /// item.
+    pub fn event_payload(&self) -> impl Iterator<Item = Param<'a>> + 'a {
+        let view = (self.kind == ItemKind::Event).then(|| self.view());
+        view.into_iter().flat_map(params_of)
+    }
+
     pub fn proto_fields(&self) -> Vec<ProtoField<'a>> {
         self.view()
             .children()

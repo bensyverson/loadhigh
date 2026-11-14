@@ -35,6 +35,9 @@ pub enum Def {
     Rng,
     /// A raster schedule, `raster NAME target { … }`.
     Raster,
+    /// An event declared with its payload, `event hit(dmg: u8)` (rulings ▸
+    /// Eighty-first round 4): named by `emit` and `on`, never a value.
+    Event,
     /// A module brought in by `use std.m` (named `m`). An embedded one's
     /// items are declared as `m.item` beside it (std_modules.rs); a module
     /// ldh-std does not embed has untyped members.
@@ -127,6 +130,9 @@ pub struct Symbols<'a> {
     pub protocols: HashMap<&'a str, Vec<FieldSig<'a>>>,
     pub kinds: HashMap<&'a str, KindSig<'a>>,
     pub scenes: HashMap<&'a str, Vec<FieldSig<'a>>>,
+    /// Each declared event's payload, in order (rulings ▸ Eighty-first
+    /// round 4); an event no item declares carries no values.
+    pub events: HashMap<&'a str, Vec<FieldSig<'a>>>,
     /// Each pool's kind, capacity and recycling.
     pub pools: HashMap<&'a str, PoolSig<'a>>,
     /// Each table's row record and row count.
@@ -488,6 +494,20 @@ impl<'a> Symbols<'a> {
                     .collect();
                 self.records.insert(name, fields);
             }
+            ItemKind::Event => {
+                let payload = item
+                    .event_payload()
+                    .filter_map(|p| {
+                        Some(FieldSig {
+                            name: p.name()?.text,
+                            ty: self.ty_or_unknown(p.ty()),
+                            marked: false,
+                            defaulted: false,
+                        })
+                    })
+                    .collect();
+                self.events.insert(name, payload);
+            }
             ItemKind::Union => {
                 let variants = item
                     .variants()
@@ -688,6 +708,7 @@ fn item_def(item: &Item<'_>) -> Option<Def> {
         ItemKind::Table => Def::Table,
         ItemKind::Rng => Def::Rng,
         ItemKind::Raster => Def::Raster,
+        ItemKind::Event => Def::Event,
         ItemKind::Sprite => Def::Asset(AssetKind::Sprite),
         ItemKind::Tiles | ItemKind::Animtiles => Def::Asset(AssetKind::Tiles),
         ItemKind::Palette => Def::Asset(AssetKind::Palette),

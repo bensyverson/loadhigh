@@ -24,6 +24,17 @@ impl<'a> Elab<'a, '_> {
         self.names.temps.get(&key).copied()
     }
 
+    /// A read of a binder left unbound by a fault reported where it was
+    /// bound ([`super::Frame::untyped`]): Unknown, which silences what
+    /// would follow (part 12 ▸ Unknown is poison).
+    #[inline(never)]
+    pub(super) fn untyped_poisoned(&self, res: Res) -> Option<Reported> {
+        let (Res::Local(s) | Res::Temp(s)) = res else {
+            return None;
+        };
+        self.frame.untyped.contains(&s).then(Reported::issued)
+    }
+
     /// The names pattern `p` binds, left unbound by an error in their
     /// value: each reads Unknown after it, as an untyped event's binders
     /// do (part 12 ▸ Unknown is poison; review rv51 F5: a binder copied

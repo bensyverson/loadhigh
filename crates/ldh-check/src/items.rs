@@ -93,6 +93,11 @@ impl<'a> Checker<'a, '_> {
                 self.label = format!("raster {name}");
                 self.band_values(item);
             }
+            ItemKind::Event => {
+                self.owner = Owner::Top;
+                self.label = format!("event {name}");
+                self.event_payload(item, name);
+            }
             _ => {}
         }
         self.pop();
@@ -219,23 +224,6 @@ impl<'a> Checker<'a, '_> {
         }
     }
 
-    /// Handler `h` of actor or scene `item` alone, as `item` checks it, so
-    /// the pass before the walk can type one handler again
-    /// (event_types.rs). Anything else is not checked.
-    pub(crate) fn owner_handler(&mut self, item: &Item<'a>, h: Handler<'a>) {
-        let name = item.name().map_or("", |n| n.text);
-        self.owner = match item.kind {
-            ItemKind::Actor => Owner::Actor(name),
-            ItemKind::Scene => Owner::Scene(name),
-            _ => return,
-        };
-        self.guarded.clear();
-        self.spawned.clear();
-        self.reset_scopes();
-        self.handler(h);
-        self.pop();
-    }
-
     pub fn handler(&mut self, h: Handler<'a>) {
         self.push();
         let guards = self.guarded.len();
@@ -262,9 +250,7 @@ impl<'a> Checker<'a, '_> {
             } else if words.first().is_some_and(|w| w.text == "on")
                 && t.0.has_token(ldh_syntax::TokenKind::LParen)
             {
-                // An event's parameters, typed by its emits (events.rs).
-                self.unnamed_event(&words);
-                self.extra_binders(&words);
+                // An event's binders, of its declared types (events.rs).
                 let event = words.get(1).map_or("", |w| w.text);
                 for (i, w) in words.iter().skip(2).enumerate() {
                     let ty = self.event_binder_type(event, i);

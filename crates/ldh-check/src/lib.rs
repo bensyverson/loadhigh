@@ -53,7 +53,6 @@ mod declared_twice;
 mod depth_limit;
 mod early_exit;
 mod effects;
-mod event_types;
 mod events;
 mod every_zero;
 mod exclusivity;
@@ -223,7 +222,6 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
         exclusive_calls: out.exclusive_calls,
         optional_passed: out.optional_passed,
         effects: EffectFacts::default(),
-        event_types: out.event_types,
     };
     let (effects, effect_diags) = effects::analyze(&program);
     program.effects = effects;
@@ -251,7 +249,7 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
 fn walk<'a>(files: &'a [Parse], symbols: &Symbols<'a>) -> check::Output {
     let writes = exclusivity::program_writes(symbols, files);
     let consts = const_values::index(files);
-    let mut out = events::output_with_event_types(symbols, files, &writes, &consts);
+    let mut out = check::Output::default();
     for i in 0..files.len() {
         check_file(symbols, files, i, &mut out, (&writes, &consts));
     }

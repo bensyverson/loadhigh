@@ -416,20 +416,19 @@ fn row_if_expression_arms_take_the_whole_want() {
     );
 }
 
-// Row 18: an emit's argument: Exactly(payload type), the payload today's
-// event_types.rs's (the inference leaf builds part 12's).
+// Row 18: an emit's argument: Exactly(the declared type), as a call's
+// argument (rulings ▸ Eighty-first round 4).
 
 #[test]
-fn row_emit_arguments_are_exactly_the_payload_type() {
-    let decls = "actor A 8x8 {\n  on Scored(n) { x = n }\n  loop { yield }\n}\n";
+fn row_emit_arguments_expect_the_declared_type() {
+    let decls =
+        "event Scored(n: u16)\nactor A 8x8 {\n  on Scored(n) { w = n }\n  loop { yield }\n}\n";
     has(
         &typed(&format!("{decls}proc go() {{\n  emit Scored(x)\n}}")),
-        "emit Scored(x)",
+        "emit Scored(widen<u16>(x))",
     );
     code(
-        &refused(&format!(
-            "{decls}proc go() {{\n  emit Scored(x)\n  emit Scored(w)\n}}"
-        )),
+        &refused(&format!("{decls}proc go() {{\n  emit Scored(ok)\n}}")),
         "D-EMIT-MISMATCH",
         "Scored",
     );

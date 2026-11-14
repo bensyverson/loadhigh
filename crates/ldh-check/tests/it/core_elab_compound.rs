@@ -48,7 +48,7 @@ fn every_one_type_compound_operator_widens_alike() {
 fn the_events_payload_widens_into_a_u16_score() {
     // crates/ldh-help/text/topics/events.md: a u8 payload into a u16.
     let t = typed(
-        "var score: u16 = 0\nscene Play {\n  on Scored(points) { score += points }\n  emit Scored(10)\n  wait 1\n}\nstart Play",
+        "var score: u16 = 0\nevent Scored(points: u8)\nscene Play {\n  on Scored(points) { score += points }\n  emit Scored(10)\n  wait 1\n}\nstart Play",
     );
     has(&t, "widen<u16>(points)");
 }

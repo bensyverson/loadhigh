@@ -4,6 +4,9 @@
 //! array local (F4), a top-level pool `let` (F5), an extra binder of an
 //! event the elaborator leaves untyped (F6), a pool `var`'s span (F7) and a
 //! pool's `count` (S1).
+//!
+//! Its probes of the event payload inference went with the inference
+//! (rulings ▸ Eighty-first round 1: a payload is declared).
 
 use super::core_elab_stmts::{DECLS, probe};
 
@@ -55,79 +58,7 @@ fn both_give(src: &str, want: &[&str]) {
 
 // ---- F1: own-typed relays of signed or fixed-point binders --------------------
 
-/// A scene relaying A into B with `value`, B's handler writing `w` (a
-/// `u16`), and a proc emitting `A(a)` and `B(b)`.
-fn relay(value: &str, a: &str, b: &str) -> String {
-    format!(
-        "scene S {{\n  on A(a) {{\n    yield\n    emit B({value})\n  }}\n  on B(b) {{\n    yield\n    w = b\n  }}\n  loop {{ yield }}\n}}\nproc p() {{\n  emit A({a})\n  emit B({b})\n}}"
-    )
-}
-
-/// 04:30 (Revision 118): a relay whose value reads its binder but takes no
-/// type from it types its position in step 1. The elaborator found such a
-/// value by reading the binder as `u8`, then `u16`; a value only a signed
-/// or fixed-point binder allows (`a > -1`, `a > 0.25`) was refused under
-/// both, counted as nothing, and once literals typed A no step-2 run came
-/// before step 3 typed B by its own literal, so the relay was refused.
-#[test]
-fn rv61_f1_own_relays_of_signed_or_fixed_binders_count() {
-    for (value, a, b) in [
-        ("if a > -1 { 1 } else { 300 }", "-1", "7"),
-        ("if a > -1 { w } else { w }", "-1", "1"),
-        ("if a > 0.25 { 1 } else { 300 }", "0.5", "7"),
-        ("if a > 0.25 { w } else { w }", "0.5", "1"),
-        ("if a < -0.25 { 1 } else { 300 }", "-0.5", "7"),
-        ("if a > -200 { w } else { w }", "-200", "1"),
-    ] {
-        clean_in_both(&relay(value, a, b));
-    }
-}
-
-/// The same through a chain: B typed by the own relay out of A, then C
-/// along B's relay, before C's literal could type it.
-#[test]
-fn rv61_f1_a_chain_from_a_signed_own_relay_types_alike() {
-    let src = "scene S {\n  on A(a) {\n    yield\n    emit B(if a > -1 { w } else { w })\n  }\n  on B(b) {\n    yield\n    emit C(b)\n  }\n  on C(c) {\n    yield\n    w = c\n  }\n  loop { yield }\n}\nproc p() {\n  emit A(-1)\n  emit C(1)\n}";
-    clean_in_both(src);
-}
-
-/// Controls: an unsigned condition was counted already, and a relay typed
-/// by its signed binder (`a`, `-a`, `a + 1`) still waits for step 2, so B
-/// is A's `i16` (`s`) there before its literal could type it.
-#[test]
-fn rv61_f1_relays_typed_by_a_signed_binder_still_wait() {
-    clean_in_both(&relay("if a > 0 { 1 } else { 300 }", "5", "7"));
-    for value in ["a", "-a", "a + 1"] {
-        let src = format!(
-            "var s: i16 = 0\nscene S {{\n  on A(a) {{\n    yield\n    emit B({value})\n  }}\n  on B(b) {{\n    yield\n    s = b\n  }}\n  loop {{ yield }}\n}}\nproc p() {{\n  emit A(s)\n  emit B(-1)\n}}"
-        );
-        clean_in_both(&src);
-    }
-}
-
 // ---- F2: an array-building relay's event ------------------------------------
-
-/// `emit B([a, a])` with A a `u16`: B is `u16[2]` in both checkers, so
-/// `x = b[0]` narrows. Today's checker types an array literal only against
-/// an expected array, so the relay's value was Unknown however `a` was
-/// typed, B was Unknown and its handler unjudged (the review read it as
-/// `Unknown[2]` kept by `is_known`; the first pass records plain Unknown).
-#[test]
-fn rv61_f2_an_array_building_relay_types_its_event_in_both() {
-    for value in ["[a, a]", "[a, 1]", "[1, a]"] {
-        let src = format!(
-            "scene S {{\n  on A(a) {{\n    yield\n    emit B({value})\n  }}\n  on B(b) {{\n    yield\n    x = b[0]\n  }}\n  loop {{ yield }}\n}}\nproc p() {{\n  emit A(w)\n}}"
-        );
-        let t = today(&src);
-        assert!(
-            t.len() == 1 && t[0].starts_with("D-NARROWING [x = b[0]] assigning u16"),
-            "today's checker: {t:?}\n{src}"
-        );
-        let (d, f) = elab(&src);
-        assert!(f.is_empty(), "defects: {f:?}");
-        assert_eq!(d, t, "elaborator\n{src}");
-    }
-}
 
 /// An array of a typed value passed from outside types B in both, and one
 /// of literals alone leaves today's B untyped and the elaborator's a `u8`
@@ -140,15 +71,6 @@ fn rv61_f2_outside_array_emits_stay_alike() {
         );
         assert_eq!(elab(&src).0, today(&src), "{src}");
     }
-}
-
-/// The control: a relay of the binder itself was reported alike already.
-#[test]
-fn rv61_f2_a_plain_relay_is_reported_alike() {
-    let src = "scene S {\n  on A(a) {\n    yield\n    emit B(a)\n  }\n  on B(b) {\n    yield\n    x = b\n  }\n  loop { yield }\n}\nproc p() {\n  emit A(w)\n}";
-    let t = today(src);
-    assert_eq!(t.len(), 1, "{t:?}");
-    assert_eq!(elab(src).0, t);
 }
 
 // ---- F4, F5, F7: where a pool can live --------------------------------------
@@ -233,19 +155,6 @@ fn rv61_f7_a_pool_var_is_refused_at_its_name() {
 }
 
 // ---- F6: an extra binder of an event the elaborator leaves untyped -----------
-
-/// A cycle with no outside `emit` leaves A and B untyped in the elaborator
-/// (D-ANNOTATION-NEEDED at each); `z`, a binder no `emit A` passes, is
-/// D-ANNOTATION-NEEDED at itself in both, not only once the cycle is fixed.
-#[test]
-fn rv61_f6_extra_binder_of_an_untyped_event_is_reported_in_both() {
-    let src = "scene S {\n  on A(a, z) {\n    yield\n    emit B(a)\n  }\n  on B(b) {\n    yield\n    emit A(b)\n  }\n  loop { yield }\n}";
-    let t = today(src);
-    let at_z: Vec<&String> = t.iter().filter(|d| d.contains(" [z] ")).collect();
-    assert_eq!(at_z.len(), 1, "today's checker: {t:?}");
-    let (d, _) = elab(src);
-    assert!(d.contains(at_z[0]), "elaborator: {d:?}\nwant {}", at_z[0]);
-}
 
 // ---- S1: a pool's count ------------------------------------------------------
 

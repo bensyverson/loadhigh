@@ -706,7 +706,7 @@ fn prerelease_many_emitting_items_that_read_tile_kinds_check_in_linear_time() {
         let mut src = String::from("tiles ts (a, b)\nvar g: bool = false\n");
         for i in 0..n {
             src.push_str(&format!(
-                "proc p{i}() {{\n  g = ts.a == ts.b\n  emit E{i}(1)\n}}\n"
+                "event E{i}(v: u8)\nproc p{i}() {{\n  g = ts.a == ts.b\n  emit E{i}(1)\n}}\n"
             ));
         }
         let t = std::time::Instant::now();
@@ -729,7 +729,9 @@ fn prerelease_many_emitting_items_without_tiles_check_in_linear_time() {
     let time = |n: usize| {
         let mut src = String::from("tiles ts (a, b)\nvar g: bool = false\n");
         for i in 0..n {
-            src.push_str(&format!("proc p{i}() {{\n  g = true\n  emit E{i}(1)\n}}\n"));
+            src.push_str(&format!(
+                "event E{i}(v: u8)\nproc p{i}() {{\n  g = true\n  emit E{i}(1)\n}}\n"
+            ));
         }
         let t = std::time::Instant::now();
         let _ = checked(&src);
@@ -789,7 +791,7 @@ fn a_typed_index_of_an_array_longer_than_a_byte() {
 #[test]
 fn an_event_binder_takes_an_index_and_a_tile_kind() {
     clean(&with(
-        "proc p() {\n  let i: foes.Index = 1\n  emit Hit(i, tile_at(level, 0, 0))\n}\nscene S {\n  on Hit(t, k) {\n    n = foes[t].hp\n    let j: foes.Index = t\n    settile(level, 0, 0, k)\n    g = k == ts.wall\n  }\n  yield\n}\n",
+        "proc p() {\n  let i: foes.Index = 1\n  emit Hit(i, tile_at(level, 0, 0))\n}\nscene S {\n  on Hit(t, k) {\n    n = foes[t].hp\n    let j: foes.Index = t\n    settile(level, 0, 0, k)\n    g = k == ts.wall\n  }\n  yield\n}\nevent Hit(t: foes.Index, k: ts.Tile)\n",
     ));
 }
 

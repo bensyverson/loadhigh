@@ -128,7 +128,7 @@ fn rv47_red_a_typed_tables_rows_carry_their_cells() {
 #[test]
 fn rv47_ok_an_event_handler_with_binders_and_a_when_guard_is_typed() {
     let t = clean(&probe(
-        "actor A 8x8 {\n  on Scored(n) when ok { x = n }\n  loop { yield }\n}\nproc go() {\n  emit Scored(x)\n}",
+        "actor A 8x8 {\n  on Scored(n) when ok { x = n }\n  loop { yield }\n}\nproc go() {\n  emit Scored(x)\n}\nevent Scored(n: u8)",
     ));
     assert!(t.contains("Scored"), "{t}");
 }

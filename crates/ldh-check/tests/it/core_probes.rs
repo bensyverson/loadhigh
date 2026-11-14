@@ -199,11 +199,13 @@ fn core_while_max_fixed_literal() {
 
 // ---- 41. emit payloads typed from literals alone --------------------------
 
+/// Since rulings ▸ Eighty-first round 1 a payload is declared, never typed
+/// from its `emit`s' literals: the binder is the declared `u16`.
 #[test]
 fn core_literal_only_emit_types_the_payload() {
     refused(
         &format!(
-            "{DECLS}var hp: u8 = 0\nscene Play {{\n  on Ev(v) {{ hp = v }}\n  emit Ev(300)\n}}\nstart Play\n"
+            "{DECLS}var hp: u8 = 0\nevent Ev(v: u16)\nscene Play {{\n  on Ev(v) {{ hp = v }}\n  emit Ev(300)\n}}\nstart Play\n"
         ),
         "D-NARROWING",
     );

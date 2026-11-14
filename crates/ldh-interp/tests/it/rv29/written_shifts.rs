@@ -87,7 +87,8 @@ fn a_chain_of_300_terms_on_a_u8_shift_wraps() {
     assert_eq!(var(&r, "y"), [300 - 256]);
 }
 
-/// rv29 F3: the binder is a `u8` (the first `emit` passes one), so a
+/// rv29 F3: the binder is a `u8` (its event declares one; until rulings ▸
+/// Eighty-first round 4, the first `emit` passing one typed it), so a
 /// literal payload is stored as a `u8` and `n + 251` is a `u8` sum, which
 /// wraps to 0 (04 ▸ 6: a literal takes its place's type, and `+` has no
 /// widening row), not the exact 256. It was passed as the literal it was
@@ -107,6 +108,7 @@ scene S {
   loop { yield }
 }
 start S
+event ping(n: u8)
 ";
     let r = records(src, 1, &[]);
     assert_eq!(var(&r, "d"), [0]);

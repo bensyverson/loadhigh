@@ -107,18 +107,20 @@ fn a_handler_of_an_event_no_emit_names_and_no_binders_is_typed() {
 }
 
 #[test]
-fn a_handler_with_binders_of_an_event_no_emit_names_is_refused_by_both() {
-    // Rulings ▸ Sixty-seventh round 5 (decision 1K8r5s): D-ANNOTATION-NEEDED
-    // at the handler's event name.
+fn a_handler_with_binders_of_an_undeclared_event_is_refused_by_both() {
+    // Rulings ▸ Eighty-first round 4: an undeclared event carries no
+    // values, so binding one is D-UNKNOWN-NAME at the handler's event name,
+    // the declaration its remedy. (It was D-ANNOTATION-NEEDED, no `emit`
+    // typing the values: Sixty-seventh round 5.)
     let (elab, today) = refused(
         "actor K 8x8 {\n  on boom(x) {\n    w = x\n  }\n  loop { yield }\n}\nscene S {\n  spawn K\n  loop { yield }\n}\nstart S\n",
     );
-    let want = "D-ANNOTATION-NEEDED [boom] the type of boom is not known here: no emit names boom, so nothing types its values | emit boom with a typed value, or delete the handler";
+    let want = "D-UNKNOWN-NAME [boom] boom is not declared | declare it at the top level with a type per value: event boom(…)";
     assert_eq!(elab, [want]);
     assert_eq!(
         today,
         [
-            "D-ANNOTATION-NEEDED the type of boom is not known here: no emit names boom, so nothing types its values | emit boom with a typed value, or delete the handler"
+            "D-UNKNOWN-NAME boom is not declared | declare it at the top level with a type per value: event boom(…)"
         ]
     );
 }

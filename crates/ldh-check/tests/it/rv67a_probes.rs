@@ -222,7 +222,7 @@ fn rv67a_f8_values_typed_from_an_unwrapped_name() {
         &[],
     );
     both(
-        "scene S {\n  on ping(b) {\n    b.hp = 1\n  }\n  loop { yield }\n}\nproc a(c: Ball?) {\n  if let c {\n    emit ping(c)\n  }\n}\n",
+        "scene S {\n  on ping(b) {\n    b.hp = 1\n  }\n  loop { yield }\n}\nproc a(c: Ball?) {\n  if let c {\n    emit ping(c)\n  }\n}\nevent ping(b: Ball)\n",
         &[],
     );
     let (today, elab) = both_say(&with(

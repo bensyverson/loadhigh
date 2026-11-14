@@ -85,7 +85,7 @@ impl Printer<'_> {
                 self.stmts(script, 1, out);
                 out.push_str("}\n");
             }
-            ItemBody::Record { fields } => {
+            ItemBody::Record { fields } | ItemBody::Event { payload: fields } => {
                 let _ = writeln!(out, "{word} {name}({})", self.params(fields));
             }
             ItemBody::Union { variants } => {

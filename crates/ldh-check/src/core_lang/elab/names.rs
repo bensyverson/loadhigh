@@ -62,7 +62,7 @@ impl<'a> Elab<'a, '_> {
             let why = self.module_as_value(text, origin);
             return Val::unknown(origin, why);
         }
-        if let Res::Item(def @ (Def::Rng | Def::Raster)) = res
+        if let Res::Item(def @ (Def::Rng | Def::Raster | Def::Event)) = res
             && let Some(why) = self.no_value(text, def, origin)
         {
             return Val::unknown(origin, why);

@@ -94,6 +94,7 @@ scene S {
   loop { yield }
 }
 start S
+event ping(x: u8)
 ";
     let r = records(src, 3, &[(1, &[B]), (2, &[])]);
     assert_eq!(var(&r, "h"), [0, 1, 1]);

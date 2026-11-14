@@ -65,6 +65,7 @@ impl<'a> Elab<'a, '_> {
             ItemKind::Protocol => "protocol",
             ItemKind::Actor => "actor",
             ItemKind::Scene => "scene",
+            ItemKind::Event => "event",
             ItemKind::Rng => return self.rng_seed_range(item),
             _ => return Ok(()),
         };
@@ -75,7 +76,9 @@ impl<'a> Elab<'a, '_> {
                 written.extend(ret.map(|t| (t, item.origin)));
             }
             ItemBody::Binding { ty, .. } => written.extend(ty.map(|t| (t, item.origin))),
-            ItemBody::Owner { fields, .. } | ItemBody::Record { fields } => {
+            ItemBody::Owner { fields, .. }
+            | ItemBody::Record { fields }
+            | ItemBody::Event { payload: fields } => {
                 written.extend(fields.iter().filter_map(|p| Some((p.ty?, p.origin))));
             }
             ItemBody::Union { variants } => {

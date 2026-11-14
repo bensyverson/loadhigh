@@ -9,7 +9,7 @@
 //! gap, which the elaborator records as a defect (review rv47 S2), never a
 //! silent `()` or `u8`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use ldh_ir::ast::{
     AssetDecl, Body, CallableDecl, CallableKind, Conformance, EnumDecl, EventDecl, FieldDecl,
@@ -37,14 +37,14 @@ fn hidden() -> Origin {
 }
 
 /// The program's declarations, bodies and defaults empty, and each field
-/// whose type the typed AST cannot say; an event in `annotation_needed`
-/// was reported already (infer_events_untyped.rs), so its untyped payload
-/// is no gap.
+/// whose type the typed AST cannot say. Each event of `ids` is listed, a
+/// declared one with its payload and origin (`events`); a value whose
+/// written type failed was reported at its declaration, so is no gap.
 pub(super) fn skeleton(
     decls: &Decls<'_, '_>,
     core: &Core<'_>,
-    events: &HashMap<String, Vec<Option<Type>>>,
-    annotation_needed: &HashSet<String>,
+    events: &HashMap<String, super::events::Declared>,
+    ids: &HashMap<String, u32>,
 ) -> (Program, Vec<FieldGap>) {
     let origins: HashMap<&str, Origin> = core
         .files
@@ -246,21 +246,17 @@ pub(super) fn skeleton(
             })
         })
         .collect();
-    let mut event_names: Vec<&String> = events.keys().collect();
-    event_names.sort();
-    let events = event_names
+    let events = super::events::event_list(events, ids)
         .into_iter()
-        .map(|n| EventDecl {
-            name: n.clone(),
-            origin: hidden(),
-            payload: events[n]
-                .iter()
-                .map(|t| match t {
-                    Some(t) => t.clone(),
-                    None if annotation_needed.contains(n) => Type::Unit,
-                    None => untyped(n, "its payload"),
-                })
-                .collect(),
+        .map(|(name, d)| EventDecl {
+            name,
+            origin: d.map_or_else(hidden, |d| d.origin),
+            payload: d.map_or_else(Vec::new, |d| {
+                d.payload
+                    .iter()
+                    .map(|t| t.clone().unwrap_or(Type::Unit))
+                    .collect()
+            }),
         })
         .collect();
     // In id order, so a `Builtin::Rand`'s stream indexes them.

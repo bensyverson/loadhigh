@@ -49,6 +49,7 @@ mod decl_types;
 mod decls;
 mod emit_values;
 mod error_nodes;
+mod events;
 pub(crate) mod exact;
 mod fields;
 mod fit;
@@ -59,14 +60,6 @@ mod forms;
 mod game_decl;
 mod handlers;
 mod if_expr;
-mod infer_event_flow;
-mod infer_event_own;
-mod infer_event_relays;
-mod infer_event_types;
-mod infer_event_units;
-mod infer_event_writes;
-mod infer_events;
-mod infer_events_untyped;
 mod infer_locals;
 mod legend_args;
 mod let_clause;
@@ -123,7 +116,6 @@ mod tests;
 mod tile_calls;
 mod unchecked;
 mod untyped_globals;
-mod walk;
 mod want;
 mod work;
 
@@ -230,8 +222,9 @@ pub(crate) struct Frame {
     pub item_start: u32,
     /// The body's literal-only locals (infer_locals.rs).
     pub literal: infer_locals::LiteralLocals,
-    /// The binders of a handler on an event in [`Elab::untyped_events`]:
-    /// a read is Unknown, reported at the event (infer_events_untyped.rs).
+    /// The binders left unbound by a fault reported where they were bound
+    /// (a pattern's refused value, a handler of an undeclared event): a
+    /// read is Unknown (part 12 ▸ Unknown is poison).
     pub untyped: HashSet<Slot>,
 }
 
@@ -321,19 +314,12 @@ pub(crate) struct Elab<'a, 's> {
     /// The program's Core: the bodies infer_events.rs reads, and the
     /// written parentheses (Program::parens). None in the unit tests.
     pub core: Option<&'s super::stmt::Program<'a>>,
-    /// Each event's payload types, by name, per value (infer_events.rs:
-    /// None where no `emit` types the value), and the lines of the `emit`s
-    /// that fixed them.
-    pub events: HashMap<String, Vec<Option<Type>>>,
-    pub event_lines: HashMap<String, infer_event_types::EmitLines>,
-    /// Each event's id: events in name order.
+    /// Each declared event, by name (events.rs; rulings ▸ Eighty-first
+    /// round 4).
+    pub events: HashMap<String, events::Declared>,
+    /// Each event's id, declared or named by an `emit` or a handler:
+    /// events in name order.
     pub event_ids: HashMap<String, u32>,
-    /// The events whose payload is D-ANNOTATION-NEEDED, reported once at
-    /// the event (infer_events_untyped.rs).
-    pub untyped_events: HashSet<String>,
-    /// While the event payloads are being inferred, what the inference has
-    /// so far (infer_events.rs).
-    pub inferring: Option<Box<infer_events::Inferring>>,
     /// Each untyped top-level `let` that is no constant, typed by its value
     /// (untyped_globals.rs).
     pub untyped_globals: HashMap<String, Type>,
@@ -398,10 +384,7 @@ impl<'a, 's> Elab<'a, 's> {
             old_clean: true,
             core: None,
             events: HashMap::new(),
-            event_lines: HashMap::new(),
             event_ids: HashMap::new(),
-            untyped_events: HashSet::new(),
-            inferring: None,
             untyped_globals: HashMap::new(),
             failed_globals: HashSet::new(),
             field_types_reported: HashSet::new(),
@@ -423,10 +406,9 @@ impl<'a, 's> Elab<'a, 's> {
         if let Want::Exactly(Type::Error, _) = want {
             return self.against_error(e);
         }
-        // What a literal-only local's remedy weighs (literal_fix.rs).
-        if !self.frame.literal.decls.is_empty() {
-            self.note_local_use(e, want);
-        }
+        // What a literal-only local's remedy weighs (literal_fix.rs); the
+        // tests live in the out-of-line helpers to keep this frame small.
+        self.note_local_use(e, want);
         let v = match &e.kind {
             ExprKind::If(c, a, b) => return self.if_expr(e, c, a, b, want),
             ExprKind::Binary(BinOp::Shl | BinOp::Shr, ..) if matches!(want, Want::Exactly(Type::Scalar(s), _) if s.integer() || s.fixed()) =>
@@ -445,9 +427,7 @@ impl<'a, 's> Elab<'a, 's> {
             _ => self.form(e),
         };
         self.record(e.origin, &v.work());
-        if self.frame.literal.typed_write.is_some() {
-            self.capture_local_write(e.origin, &v);
-        }
+        self.capture_local_write(e.origin, &v);
         // An inlined constant's use is a name in the CST, which today's
         // walk resolves to its `let` (review rv44).
         if e.origin.sugar == Some(ldh_ir::ast::Sugar::Constant) {

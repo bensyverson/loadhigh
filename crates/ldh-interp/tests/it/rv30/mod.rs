@@ -78,27 +78,28 @@ fn a_complemented_literal_shifted_by_a_variable_runs_or_is_refused() {
     }
 }
 
-/// rv30 F2: a binder typed by literal `emit`s only is Unknown in the
-/// checker and a literal in the interpreter (scheduler.rs ▸ payload passes
-/// it as it is), so `v << n` is accepted and stops with LITERAL_SHIFT.
-/// Before e8aa7a7 Val::Contextual carried it to the store.
+/// rv30 F2: a binder of literal `emit`s only was Unknown in the checker and
+/// a literal in the interpreter (scheduler.rs ▸ payload passed it as it
+/// was), so `v << n` was accepted and stopped with LITERAL_SHIFT. Before
+/// e8aa7a7 Val::Contextual carried it to the store. Since rulings ▸
+/// Eighty-first round 4 the binder takes its declared `u8`, and it runs.
 #[test]
-fn an_untyped_binder_shifted_by_a_variable_runs_or_is_refused() {
+fn a_declared_binder_shifted_by_a_variable_runs_or_is_refused() {
     refused_or_runs(
-        "var n: u8 = 2\nvar y: u8 = 9\nscene S {\n  on ping(v) {\n    y = v << n\n  }\n  emit ping(3)\n  loop { yield }\n}\nstart S\n",
+        "var n: u8 = 2\nvar y: u8 = 9\nevent ping(v: u8)\nscene S {\n  on ping(v) {\n    y = v << n\n  }\n  emit ping(3)\n  loop { yield }\n}\nstart S\n",
     );
 }
 
-/// The same binder as a count, beside a literal: the binder is a `u8`
-/// (its `emit`'s literal types it, part 12 ▸ Event payloads; rulings ▸
-/// Fifty-fourth round 7), so `1 << v` is a literal shifted by a count that
-/// is no constant, whose type must be written (rulings ▸ Fifty-first round
-/// 7): the elaborator refuses it, and it is not run. (It ran as two exact
-/// literals, 8, while the binder was untyped; leaf 52Pfen.)
+/// The same binder as a count, beside a literal: the binder is its
+/// declared `u8` (rulings ▸ Eighty-first round 4), so `1 << v` is a
+/// literal shifted by a count that is no constant, whose type must be
+/// written (rulings ▸ Fifty-first round 7): the elaborator refuses it, and
+/// it is not run. (It ran as two exact literals, 8, while the binder was
+/// untyped; leaf 52Pfen.)
 #[test]
-fn an_untyped_binder_as_a_count_is_refused_by_the_elaborator() {
+fn a_declared_binder_as_a_count_is_refused_by_the_elaborator() {
     let (errors, out) = probe(
-        "var y: u8 = 9\nscene S {\n  on ping(v) {\n    y = 1 << v\n  }\n  emit ping(3)\n  loop { yield }\n}\nstart S\n",
+        "var y: u8 = 9\nevent ping(v: u8)\nscene S {\n  on ping(v) {\n    y = 1 << v\n  }\n  emit ping(3)\n  loop { yield }\n}\nstart S\n",
     );
     assert!(out.is_none());
     assert!(
@@ -216,12 +217,12 @@ fn folded_constant_counts_are_exact() {
 
 // ---- sound: payload ---------------------------------------------------------------
 
-/// A binder typed `u16` by its first `emit` holds a later literal as a
-/// `u16`; one typed `fx` holds `2` as 2.0 (raw 512).
+/// A binder declared `u16` holds a literal as a `u16`; one declared `fx`
+/// holds `2` as 2.0 (raw 512).
 #[test]
 fn an_emits_payload_takes_the_binders_type() {
     let r = records(
-        "var w: u16 = 300\nvar d: u16 = 9\nvar f: fx = 0\nvar g: fx = 0\nscene S {\n  on ping(v) {\n    d = v + 65000\n  }\n  on pong(x) {\n    g = x\n  }\n  emit ping(w)\n  emit ping(7)\n  emit pong(f)\n  emit pong(2)\n  loop { yield }\n}\nstart S\n",
+        "var w: u16 = 300\nvar d: u16 = 9\nvar f: fx = 0\nvar g: fx = 0\nevent ping(v: u16)\nevent pong(x: fx)\nscene S {\n  on ping(v) {\n    d = v + 65000\n  }\n  on pong(x) {\n    g = x\n  }\n  emit ping(w)\n  emit ping(7)\n  emit pong(f)\n  emit pong(2)\n  loop { yield }\n}\nstart S\n",
     );
     assert_eq!((var(&r, "d"), var(&r, "g")), (65007, 512));
 }

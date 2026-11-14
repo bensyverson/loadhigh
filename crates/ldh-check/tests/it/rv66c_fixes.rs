@@ -4,6 +4,9 @@
 //! pair as an event's value, and a pair no type reaches; the sprite
 //! cycle's counts per scene; an `emit` of the wrong count that passes a
 //! pool.
+//!
+//! Its probes of the event payload inference went with the inference
+//! (rulings ▸ Eighty-first round 1: a payload is declared).
 
 use ldh_check::core_lang::debug::elaborated;
 
@@ -50,12 +53,6 @@ fn core(src: &str) -> Vec<String> {
         .cloned()
         .chain(p.earlier.iter().cloned())
         .chain(p.defects.iter().map(|d| format!("DEFECT {d}")))
-        .collect()
-}
-
-fn codes(ds: &[String]) -> Vec<&str> {
-    ds.iter()
-        .map(|d| d.split(' ').next().unwrap_or(""))
         .collect()
 }
 
@@ -296,76 +293,14 @@ fn a_scene_without_a_cycle_counts_only_its_own_pools() {
 const ROCK: &str = "actor Rock 8x8 {\n  hp: u8 = 1\n}\npool rocks: Rock[2]\n";
 const ON_E: &str = "scene S {\n  on E(r) {\n    yield\n  }\n  loop { yield }\n}\n";
 
-fn pool_place(at: &str) -> String {
-    format!(
-        "D-POOL-TYPE-PLACE [{at}] value 1 of emit E: pool Rock: a pool can be a parameter's type only | name the pool itself where E's handler uses it: a pool is passed, never kept"
-    )
-}
-
 #[test]
-fn a_pool_inside_a_pair_is_refused_in_both_checkers_at_the_pool() {
-    let s = format!("{ROCK}{ON_E}proc q() {{\n  emit E((rocks, 1))\n}}\n");
-    assert_eq!(today(&s), [pool_place("rocks")], "{s}");
-    assert_eq!(core(&s), [pool_place("rocks")], "{s}");
-}
-
-#[test]
-fn a_pool_parameter_or_a_nested_pair_is_refused_too() {
-    for (written, at) in [
-        (
-            "proc q(into: pool Rock) {\n  emit E((into, 1))\n}\n",
-            "into",
-        ),
-        ("proc q() {\n  emit E((1, (rocks, 1)))\n}\n", "rocks"),
-        ("proc q() {\n  emit E(((rocks, 1)))\n}\n", "rocks"),
-    ] {
-        let s = format!("{ROCK}{ON_E}{written}");
-        let want = pool_place(at);
-        assert_eq!(today(&s), std::slice::from_ref(&want), "{s}");
-        assert_eq!(core(&s), [want], "{s}");
-    }
-}
-
-#[test]
-fn a_pool_inside_a_pair_is_refused_where_another_emit_types_the_value() {
-    let s = format!("{ROCK}{ON_E}proc q() {{\n  emit E((rocks, 1))\n  emit E(3)\n}}\n");
-    assert_eq!(today(&s), [pool_place("rocks")], "{s}");
-    assert_eq!(core(&s), [pool_place("rocks")], "{s}");
-}
-
-#[test]
-fn a_pair_nothing_types_needs_an_annotation_in_today_too() {
-    // The handler's `let x: u8 = r` was unjudged: today's checker read the
-    // pair as Unknown, which agrees with anything.
+fn a_pair_where_a_v2_is_declared_is_clean() {
+    // The declaration types the pair (rulings ▸ Eighty-first round 4).
     let s = format!(
-        "{ROCK}scene S {{\n  on E(r) {{\n    yield\n    let x: u8 = r\n  }}\n  loop {{ yield }}\n}}\nproc q() {{\n  emit E((1, 2))\n}}\n"
+        "{ROCK}var p: v2 = (0, 0)\nevent E(v: v2)\n{ON_E}proc q() {{\n  emit E(p)\n  emit E((1, 2))\n}}\n"
     );
-    let want = "D-ANNOTATION-NEEDED [(1, 2)] the type of (1, 2) is not known here: nothing here expects a type | write the type: let p: v2 = (1, 2)";
-    assert_eq!(today(&s), [want], "{s}");
-    assert_eq!(core(&s), [want], "{s}");
-}
-
-#[test]
-fn a_pair_a_vector_emit_types_is_clean() {
-    let s =
-        format!("{ROCK}var p: v2 = (0, 0)\n{ON_E}proc q() {{\n  emit E(p)\n  emit E((1, 2))\n}}\n");
     assert_eq!(today(&s), Vec::<String>::new(), "{s}");
     assert_eq!(core(&s), Vec::<String>::new(), "{s}");
 }
 
 // ---- S1: an `emit` of the wrong count that passes a pool --------------------
-
-const ON_E2: &str = "scene S {\n  on E(r, n) {\n    yield\n  }\n  loop { yield }\n}\n";
-
-#[test]
-fn an_emit_of_the_wrong_count_still_refuses_its_pool() {
-    for (value, at) in [("rocks", "rocks"), ("(rocks, 1)", "rocks")] {
-        let s = format!("{ROCK}{ON_E2}proc q() {{\n  emit E(1, 2)\n  emit E({value})\n}}\n");
-        let want = ["D-EMIT-MISMATCH", "D-POOL-TYPE-PLACE"];
-        assert_eq!(codes(&today(&s)), want, "{s}\n{:?}", today(&s));
-        assert_eq!(codes(&core(&s)), want, "{s}\n{:?}", core(&s));
-        let place = pool_place(at);
-        assert!(today(&s).contains(&place), "{:?}", today(&s));
-        assert!(core(&s).contains(&place), "{:?}", core(&s));
-    }
-}
