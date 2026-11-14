@@ -151,11 +151,18 @@ impl<'a> Elab<'a, '_> {
         e: &crate::core_lang::tree::Expr<'a>,
         count: Option<&Typed>,
     ) {
-        let typed = count.and_then(|c| match &c.kind {
-            TKind::Const(v) => Some(v.raw()),
-            _ => self.constant_value(c),
-        });
-        if typed != Some(0) && self.constant_fold(e, 0) != Some(0) {
+        // A typed count folds as the target computes it, wrapping in its
+        // type (review rv83b F1); a count refused for its type (`Z + 0`
+        // with `Z: i8`) has no typed value and folds exactly.
+        let typed = count.filter(|c| !matches!(c.ty, ldh_ir::ast::Type::Error));
+        let value = match typed {
+            Some(c) => match &c.kind {
+                TKind::Const(v) => Some(v.raw()),
+                _ => self.wrapped_value(c),
+            },
+            None => self.constant_fold(e, 0),
+        };
+        if value != Some(0) {
             return;
         }
         let written = self.text(at).strip_prefix("wait").unwrap_or("").trim();

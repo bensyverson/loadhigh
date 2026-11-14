@@ -14,11 +14,24 @@ impl Elab<'_, '_> {
     /// (`SH + 1`; 04 §6 ▸ Shifts, Revision 77: "literals the checker
     /// folds", as const_values.rs folds them).
     pub(super) fn constant_value(&self, e: &Typed) -> Option<i64> {
+        self.value_of(e, Fold::InRange)
+    }
+
+    /// The value of `e` as the target computes it, each integer operation
+    /// wrapped in the type it computes in (04 §6: arithmetic wraps on the
+    /// ROM), as const_values.rs ▸ fold folded the walk's counts: `T + 1`
+    /// with `T: u8 = 255` is 0, and `H * 2 / 2 - 128` with `H: u8 = 128`
+    /// is 128 (review rv83b F1). None where `e` is no constant count.
+    pub(super) fn wrapped_value(&self, e: &Typed) -> Option<i64> {
+        self.value_of(e, Fold::Wrapping)
+    }
+
+    fn value_of(&self, e: &Typed, fold: Fold) -> Option<i64> {
         match &e.kind {
             TKind::Const(v) if matches!(e.ty, Type::Scalar(s) if s.integer()) => Some(v.raw()),
             TKind::Name(ldh_ir::ast::Name::Global(g)) => self.decls.constant(*g),
             TKind::Convert { value, .. } if matches!(e.ty, Type::Scalar(s) if s.integer()) => {
-                self.constant_value(value)
+                self.value_of(value, fold)
             }
             // A shift's operands are its own shape, the result the value's
             // type (`(N + 1) << 1`).
@@ -28,13 +41,32 @@ impl Elab<'_, '_> {
                 lhs,
                 rhs,
             } if s.integer() => {
-                let (a, b) = (self.constant_value(lhs)?, self.constant_value(rhs)?);
+                let (a, b) = (self.value_of(lhs, fold)?, self.value_of(rhs, fold)?);
                 let v = fold_int(*op, a, b)?;
-                (s.lo()..=s.hi()).contains(&v).then_some(v)
+                match fold {
+                    Fold::InRange => (s.lo()..=s.hi()).contains(&v).then_some(v),
+                    Fold::Wrapping => Some(wrap(v, s.lo(), s.hi())),
+                }
             }
             _ => None,
         }
     }
+}
+
+/// How [`Elab::value_of`] treats an operation's result past its type.
+#[derive(Clone, Copy)]
+enum Fold {
+    /// No value: the type does not hold it.
+    InRange,
+    /// Wrapped into the type, as the target computes it.
+    Wrapping,
+}
+
+/// `v` wrapped into `lo..=hi`.
+fn wrap(v: i64, lo: i64, hi: i64) -> i64 {
+    let span = i128::from(hi) - i128::from(lo) + 1;
+    let off = (i128::from(v) - i128::from(lo)).rem_euclid(span);
+    i64::try_from(off + i128::from(lo)).expect("within lo..=hi")
 }
 
 /// `a op b` on integers, exactly; None for an operator that is no integer

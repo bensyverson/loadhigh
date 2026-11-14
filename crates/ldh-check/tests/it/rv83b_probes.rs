@@ -42,7 +42,7 @@ fn wait_in_scene(head: &str, count: &str) -> String {
 /// ROM (`H * 2` wraps to 0, then `0 - 128` wraps to 128), so D-WAIT-ZERO
 /// and its remedy "… is 0" are false. Before `c3ed24a9` it drew nothing.
 #[test]
-#[ignore = "rv83b F1: D-WAIT-ZERO on a count that folds to 0 only in exact arithmetic"]
+
 fn a_wait_count_zero_only_without_wrapping_is_not_wait_zero() {
     let head = "let H: u8 = 128\nlet T: u8 = 255\n";
     for count in ["H * 2 / 2 - 128", "(T + 1) / 2 - 128"] {
@@ -60,7 +60,7 @@ fn a_wait_count_zero_only_without_wrapping_is_not_wait_zero() {
 /// which "as the walk folded it" (wait_zero_rule's doc) restores, but the
 /// exact fold gives 256.
 #[test]
-#[ignore = "rv83b F1: a count wrapping to 0 in its type draws no D-WAIT-ZERO"]
+
 fn a_wait_count_that_wraps_to_zero_is_wait_zero() {
     let src = wait_in_scene("let T: u8 = 255\n", "T + 1");
     assert!(codes(&src).contains(&"D-WAIT-ZERO"), "{:?}", diags(&src));
