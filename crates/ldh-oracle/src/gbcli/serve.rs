@@ -2,7 +2,8 @@
 //! per line on its stdout, in the protocol crate's own types. Starting one
 //! checks its protocol through the `version` op before anything relies on
 //! it (07 ▸ How `ldh` talks to gbcli). Every wait on it is bounded: an
-//! answer by the request's wall guard plus [`ANSWER_MARGIN`], its exit by
+//! answer by the request's wall guard plus [`ANSWER_MARGIN`] (a `build`'s by
+//! [`BUILD_DEADLINE`], since the guard does not apply to it), its exit by
 //! [`EXIT_GRACE`], after which the child is killed.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -26,6 +27,11 @@ const GBCLI_WALL_GUARD: Duration = Duration::from_secs(60);
 /// emulator's poll of it and the answer's line. A healthy gbcli needs
 /// milliseconds of it; past it gbcli is wedged.
 const ANSWER_MARGIN: Duration = Duration::from_secs(2);
+/// How long a `build` may take: gbcli's wall guard does not apply to it,
+/// only its per-tool timeout (gbcli crates/build/src/project.rs
+/// `TOOL_TIMEOUT`, 120 s) for each of rgbasm, rgblink and rgbfix, so three
+/// of those plus [`ANSWER_MARGIN`] (review rv84b F1).
+const BUILD_DEADLINE: Duration = Duration::from_secs(3 * 120 + 2);
 /// How long gbcli may take to exit once its stdin closes before it is
 /// killed: `serve` ends at EOF, its last request already answered.
 const EXIT_GRACE: Duration = Duration::from_secs(3);
@@ -138,6 +144,12 @@ impl Serve {
     /// error verbatim. A gbcli that does not answer within the request's
     /// wall guard plus [`ANSWER_MARGIN`] is killed, and the call fails.
     pub fn call(&mut self, op: Op) -> Result<ResultBody, HarnessError> {
+        let deadline = self.answer_deadline();
+        self.call_within(op, deadline)
+    }
+
+    /// [`Self::call`] with the answer waited for up to `deadline`.
+    fn call_within(&mut self, op: Op, deadline: Duration) -> Result<ResultBody, HarnessError> {
         self.next_id += 1;
         let id = self.next_id.to_string();
         let request = Request {
@@ -158,7 +170,6 @@ impl Serve {
         if let Err(e) = writeln!(stdin, "{line}").and_then(|()| stdin.flush()) {
             return Err(self.dead(&format!("writing request {id}: {e}")));
         }
-        let deadline = self.answer_deadline();
         let answer = match self.answers.recv_timeout(deadline) {
             Ok(Ok(answer)) => answer,
             Ok(Err(e)) => {
@@ -170,9 +181,8 @@ impl Serve {
             Err(RecvTimeoutError::Timeout) => {
                 let _ = self.child.kill();
                 return Err(self.dead(&format!(
-                    "no answer to request {id} within {} s (its wall guard plus {} s), so gbcli was stopped",
-                    deadline.as_secs(),
-                    ANSWER_MARGIN.as_secs()
+                    "no answer to request {id} within {} s, so gbcli was stopped",
+                    deadline.as_secs()
                 )));
             }
         };
@@ -210,7 +220,7 @@ impl Serve {
 
     /// Builds a ROM (gbcli's `build` op).
     pub fn build(&mut self, args: BuildArgs) -> Result<BuildMade, HarnessError> {
-        self.call(Op::Build(args))?
+        self.call_within(Op::Build(args), BUILD_DEADLINE)?
             .build
             .ok_or_else(|| HarnessError::Pipe("`build` answered no build".into()))
     }
