@@ -340,8 +340,99 @@ test C6 "a clock left at zeros plays sixteen steps at 120 beats a minute" {
   ticks(15)                                  // steps of 7, 7 and 8 ticks: the third begins on tick 15
   expect clock.at == 2
   expect clock.span == 8
-  clock.step = 15
+  clock.step = 14
   clock.left = 0
   ticks(1)
-  expect clock.at == 15                      // a sixteenth step, not a bar of one
+  expect clock.at == 14
+  ticks(8)                                   // step 14's 7 or 8 ticks have passed
+  expect clock.at == 15                      // a sixteenth step, not a bar of fifteen
+  ticks(8)
+  expect clock.at == 0
+}
+
+test C7 "an echo looks six back round a short bar where three back is empty, at a quarter" {
+  tick 1
+  fresh_song()
+  clock.size = 5
+  clock.tempo = 512
+  patterns[0].parts[0].steps[3] = sequencer.Step(note: 4, len: 1)
+  patterns[0].parts[0].trick = .echo
+  sequencer.resume(&clock)
+  ticks(9)                                   // step 4: 3 back is step 1, empty; 6 back round a bar of 5 is step 3
+  expect tracks[0].note == 4
+  expect tracks[0].soft == 2
+}
+
+test C8 "a key tapped late in a short bar's last step lands on its first" {
+  tick 1
+  fresh_song()
+  clock.size = 6
+  clock.tempo = 1024                         // four ticks a step
+  clock.step = 5
+  sequencer.resume(&clock)
+  ticks(3)                                   // one tick of step 5's four left: nearer the next step
+  sequencer.tap(&patterns[0].parts[0], &tracks[0], clock, key, insts[0], .pulse1, 2)
+  expect patterns[0].parts[0].steps[0].note == 3
+  expect tracks[0].rec == 1
+}
+
+test C9 "a part woken mid-note leaves its waver still until the next strike" {
+  tick 1
+  fresh_song()
+  insts[0] = sequencer.Inst(wobble: 3)
+  patterns[0].parts[0].steps[0] = sequencer.Step(note: 1, len: 4)
+  patterns[0].parts[0].resting = true
+  sequencer.resume(&clock)
+  ticks(1)                                   // struck while sitting out: unheard
+  sequencer.sit(&patterns[0].parts[0], &tracks[0], .pulse1, false)
+  set sound.pending[0] = .idle
+  ticks(3)
+  expect sound.pending[0] == .idle           // a waver would tune a voice never struck
+}
+
+test C10 "hush ends a slide's landing with the note" {
+  tick 1
+  band(0, HUGGY, 0)
+  ticks(2)
+  expect tracks[0].land != 0
+  sequencer.hush(&tracks[0], .pulse1)
+  expect tracks[0].land == 0
+}
+
+test C11 "a bar shrunk below the step it plays goes on from its first step" {
+  tick 1
+  fresh_song()
+  clock.tempo = 512
+  sequencer.resume(&clock)
+  ticks(23)                                  // step 11 begins on tick 23
+  clock.size = 8
+  ticks(2)
+  expect clock.at == 0                       // after the bar's last, the first: not 11 % 8 + 1
+  fresh_song()
+  clock.tempo = 512
+  sequencer.resume(&clock)
+  ticks(24)                                  // step 11's last tick: the clock stands on 12
+  clock.size = 8
+  ticks(1)
+  expect clock.at == 0
+}
+
+test C12 "a step past the bar's last is kept at its last, for put and clear alike" {
+  tick 1
+  fresh_song()
+  sequencer.put(&patterns[0].parts[0], 8, .pulse1, 12, 1, 1)
+  expect patterns[0].parts[0].steps[7].note == 2
+  expect patterns[0].parts[0].steps[12].note == 0
+  sequencer.clear(&patterns[0].parts[0], 8, 200)
+  expect patterns[0].parts[0].steps[7].note == 0
+}
+
+test C13 "a creature changed mid-note leaves the note's waver its own" {
+  tick 1
+  band(0, sequencer.Inst(wobble: 2), 0)
+  ticks(1)
+  insts[0] = sequencer.Inst()
+  set sound.pending[0] = .idle
+  ticks(2)
+  expect sound.pending[0] == .tune           // the note was struck wavering
 }

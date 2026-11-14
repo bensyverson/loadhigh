@@ -43,8 +43,9 @@ record Track {                               // one voice's engine: the program 
   rec: u8 = 0, skip: bool = false,           // the step a held key is writing, plus 1; a tapped note its step must not strike twice
   loaded: u8 = 0,                            // the wave shape in the voice, plus 1
   since: u8 = 0,                             // ticks since the note was struck
-  land: u8 = 0, way: sound.Way = .up,        // the tick its slide lands on, 0 none, and the sweep's way: the creature may change
+  land: u8 = 0, way: sound.Way = .up,        // the tick its slide lands on, 0 none, and the sweep's way
   heard: bool = false,                       // the voice was struck for this note, so `settle` and `carry` may move it
+  env: sound.Env = sound.Env(), low: u8 = 36, wobble: u8 = 0,   // the instrument's, as the note was struck: a new one is heard from the next
 }
 
 let MAJOR: u8[7] = [0, 2, 4, 5, 7, 9, 11]

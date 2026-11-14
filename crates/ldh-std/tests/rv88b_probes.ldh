@@ -1,0 +1,239 @@
+game Rv88bProbes { target: dmg, edition: 1 }
+
+// Review rv88b's probes of commit 57499d54 (std.sequencer split into an engine the
+// program shapes), with the harness of sequencer_sound.ldh. Image bytes as there:
+// pulse one 0 to 4, the wave 9 to 13.
+
+use std.sound
+use std.sequencer
+
+record Pat { parts: sequencer.Part[4] }
+
+var patterns: Pat[2]
+var insts: sequencer.Inst[4]
+var clock: sequencer.Clock
+var tracks: sequencer.Track[4]
+var key: sequencer.Key
+var src: u8 = 0
+var heard: u8 = 0                            // a note seen sounding on pulse one, plus 0: the last nonzero
+
+proc stop_all() {
+  sequencer.halt(&clock)
+  for r in 0..4 { sequencer.hush(&tracks[r], r as sound.Voice) }
+}
+
+proc fresh_song() {
+  for r in 0..4 {
+    sequencer.blank(&patterns[0].parts[r])
+    sequencer.blank(&patterns[1].parts[r])
+    insts[r] = sequencer.Inst()
+  }
+  stop_all()
+  clock = sequencer.Clock()
+  key = sequencer.Key()
+  src = 0
+  heard = 0
+}
+
+proc ticks(n: u8) {
+  var k = n
+  while k > 0 max 255 {
+    sequencer.step(&clock)
+    let s = src
+    for r in 0..4 { sequencer.perform(&tracks[r], clock, key, insts[r], patterns[s].parts[r], r as sound.Voice) }
+    if tracks[0].note != 0 { heard = tracks[0].note }
+    k -= 1
+  }
+}
+
+let HUGGY: sequencer.Inst = sequencer.Inst(env: sound.Env(level: 12, pace: 0), wobble: 3, slide: sound.Sweep(pace: 2, way: .down, shift: 7), land: 5)
+let FLOPPY: sequencer.Inst = sequencer.Inst(env: sound.Env(level: 15, way: .down, pace: 2), length: 40, low: 12)
+let BEIJO: sequencer.Inst = sequencer.Inst(env: sound.Env(level: 4, way: .up, pace: 4), low: 12)
+let C4: u16 = 36 << 8
+
+fn low_of(p: u16) -> u8 { return (sound.pulse_period(p) & 255) as u8 }
+
+scene Idle {
+  voices all
+  loop { yield }
+}
+
+start Idle
+
+// ---- sync round a short bar ----------------------------------------------------------------
+
+// Control: in a bar of 8, a note on step 5 (k & 3 == 0) with step 6 empty is held a step.
+test RV88B_SYNC8 "sync holds a beat's note to the next step in a bar of 8" {
+  tick 1
+  fresh_song()
+  clock.size = 8
+  clock.tempo = 512
+  patterns[0].parts[0].trick = .sync
+  patterns[0].parts[0].steps[4] = sequencer.Step(note: 5, len: 1)
+  sequencer.resume(&clock)
+  ticks(12)                                  // steps 0 to 5
+  expect heard == 5
+}
+
+// In a bar of 5, step 4 is a beat (k & 3 == 0) and its next step, round the bar, is step 0,
+// whose k & 3 is 0 too: the note is held back and never picked up.
+test RV88B_SYNC5 "sync's held-back note on a short bar's last step sounds on the step after" {
+  tick 1
+  fresh_song()
+  clock.size = 5
+  clock.tempo = 512
+  patterns[0].parts[0].trick = .sync
+  patterns[0].parts[0].steps[4] = sequencer.Step(note: 5, len: 1)
+  sequencer.resume(&clock)
+  ticks(30)                                  // three bars of five steps
+  expect heard == 5
+}
+
+// ---- the clock's shape -----------------------------------------------------------------------
+
+test RV88B_SHRINK "a bar shrunk mid-bar to 8 plays on within its new size" {
+  tick 1
+  fresh_song()
+  clock.tempo = 512
+  sequencer.resume(&clock)
+  ticks(23)                                  // step 11 begins on tick 23
+  expect clock.at == 11
+  clock.size = 8
+  ticks(2)
+  expect clock.at < 8
+}
+
+// The same shrink one tick later, after the clock has already moved on to step 12.
+test RV88B_SHRINK_LATE "a bar shrunk to 8 on a step's last tick plays on within its new size" {
+  tick 1
+  fresh_song()
+  clock.tempo = 512
+  sequencer.resume(&clock)
+  ticks(24)                                  // step 11's last tick: the clock stands on 12
+  expect clock.step == 12
+  clock.size = 8
+  ticks(1)
+  expect clock.at < 8
+}
+
+test RV88B_TEMPO_TOP "the largest tempo is 254 ticks a step, the smallest 1" {
+  tick 1
+  fresh_song()
+  clock.tempo = 65535
+  sequencer.resume(&clock)
+  ticks(1)
+  expect clock.span == 254
+  stop_all()
+  clock.tempo = 1
+  sequencer.resume(&clock)
+  ticks(1)
+  expect clock.span == 1
+  ticks(1)
+  expect clock.at == 1
+}
+
+test RV88B_ZERO_LATER "a zero clock given a real tempo and size later keeps them" {
+  tick 1
+  fresh_song()
+  sequencer.resume(&clock)
+  ticks(3)
+  clock.tempo = 512
+  clock.size = 4
+  ticks(4)                                   // step 0 ends after its 7 ticks
+  expect clock.at == 0
+  ticks(1)
+  expect clock.at == 1
+  expect clock.span == 2
+  ticks(6)
+  expect clock.at == 0                       // steps 1, 2, 3, then round
+}
+
+// ---- writing round a short bar --------------------------------------------------------------
+
+test RV88B_HOLD_WRAP "a key held across a short bar's loop grows the note into step 0" {
+  tick 1
+  fresh_song()
+  clock.size = 6
+  clock.step = 5
+  sequencer.tap(&patterns[0].parts[0], &tracks[0], clock, key, insts[0], .pulse1, 2)
+  sequencer.hold(&patterns[0].parts[0], tracks[0], clock)
+  expect patterns[0].parts[0].steps[5].len == 1
+  clock.step = 0                             // the program walks the clock a step
+  sequencer.hold(&patterns[0].parts[0], tracks[0], clock)
+  expect patterns[0].parts[0].steps[5].len == 2
+  expect sequencer.cover(patterns[0].parts[0], 0, 6) == 6
+}
+
+test RV88B_PUT_OUTSIDE "a note put past the bar's size leaves the bar's notes whole" {
+  tick 1
+  fresh_song()
+  sequencer.put(&patterns[0].parts[0], 8, .pulse1, 4, 0, 1)
+  sequencer.put(&patterns[0].parts[0], 8, .pulse1, 12, 1, 1)
+  expect patterns[0].parts[0].steps[4].len == 1
+}
+
+// ---- rv87's fixes through other paths ---------------------------------------------------------
+
+test RV88B_PREVIEW_SLIDE "a slide previewed while paused lands" {
+  tick 1
+  fresh_song()
+  insts[0] = HUGGY
+  sequencer.preview(&tracks[0], key, insts[0], patterns[0].parts[0], .pulse1, 0)
+  expect sound.image[0] == 0x2F
+  ticks(6)
+  expect sound.image[0] == 0x08
+  expect sound.image[3] == low_of(C4)
+}
+
+test RV88B_TAP_SLIDE "a slide tapped in while playing lands" {
+  tick 1
+  fresh_song()
+  insts[0] = HUGGY
+  sequencer.resume(&clock)
+  ticks(1)
+  sequencer.tap(&patterns[0].parts[0], &tracks[0], clock, key, insts[0], .pulse1, 0)
+  expect sound.image[0] == 0x2F
+  ticks(5)
+  expect sound.image[0] == 0x08
+}
+
+test RV88B_HUSH_SLIDE "hush mid-slide leaves no landing to tune a stopped voice" {
+  tick 1
+  fresh_song()
+  insts[0] = HUGGY
+  patterns[0].parts[0].steps[0] = sequencer.Step(note: 1, len: 4)
+  sequencer.resume(&clock)
+  ticks(2)
+  sequencer.hush(&tracks[0], .pulse1)
+  set sound.pending[0] = .idle
+  ticks(6)
+  expect sound.pending[0] == .idle
+}
+
+// Pre-existing (the old kernel read s.insts[i] the same way): the Chooser's comment says a new
+// creature is "heard from the row's next note", but settle steps a sounding wave note's level
+// with the new creature's envelope.
+test RV88B_SWAP_WAVE "a creature changed mid-note leaves the wave note's stepped level its own" {
+  tick 1
+  fresh_song()
+  insts[2] = FLOPPY
+  patterns[0].parts[2].steps[0] = sequencer.Step(note: 1, len: 4)
+  sequencer.resume(&clock)
+  ticks(1)
+  insts[2] = BEIJO
+  ticks(4)                                   // since 4: Floppy's quarter (Beijo's would be half)
+  expect sound.image[11] == 0x60
+}
+
+// Pre-existing likewise: an arp's tunes read the instrument's `low` each tick.
+test RV88B_SWAP_ARP "a creature changed mid-note leaves an arp in the struck note's octave" {
+  tick 1
+  fresh_song()
+  patterns[0].parts[0].trick = .arp
+  patterns[0].parts[0].steps[0] = sequencer.Step(note: 1, len: 4)
+  sequencer.resume(&clock)
+  ticks(1)
+  insts[0] = sequencer.Inst(low: 48)
+  ticks(6)                                   // phase 0 again: the root, still in step 0
+  expect sound.image[3] == low_of(C4)
+}

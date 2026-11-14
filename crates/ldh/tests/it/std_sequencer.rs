@@ -3,7 +3,7 @@
 //! kernel writes to std.sound's image for each family's handles (the slide-in,
 //! the wave's stepped level, the noise kit) and the wobble's depth
 //! (05-kernel-sequencer.md ▸ The kernel; rulings ▸ Eighty-fourth round 4, 7),
-//! and review rv87's probes beside it.
+//! and reviews rv87's and rv88b's probes beside it.
 
 use std::fs;
 use std::path::Path;
@@ -84,5 +84,15 @@ fn review_rv87s_probes_pass_on_the_interpreter() {
     passes(
         "rv87_sequencer_probes.ldh",
         include_str!("../../../ldh-std/tests/rv87_sequencer_probes.ldh"),
+    );
+}
+
+/// Review rv88b's probes: sync round a bar of 5, a bar shrunk on a step's
+/// last tick, a note put past the bar, and a creature changed mid-note.
+#[test]
+fn review_rv88bs_probes_pass_on_the_interpreter() {
+    passes(
+        "rv88b_probes.ldh",
+        include_str!("../../../ldh-std/tests/rv88b_probes.ldh"),
     );
 }

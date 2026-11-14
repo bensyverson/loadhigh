@@ -836,7 +836,16 @@ The marks are then idle. The handoff is in two halves so that neither executor s
 > - **Moved into the music app's program:** the untouched-pattern-plays-its-source rule (`shown`, `source`, `turn_to`, `claim`, and the pattern asked for), `shift`, `reset`, `rewind`, `erase` (the Stage's B held while playing), `bop`, `awake`, `dress` and `Song.lineup`; `Part.hat` is `Part.timbre`, and the app calls it a hat. `steer`, `wrapped` and `Cursor` are gone: the app never called them. `row_tone` is `tone`; `blank` takes a part.
 > - **What is not the program's yet: a part's sixteen steps.** A record's array size is fixed where it is declared and LoadHigh has no record generic over a size, so the kernel's `Part` holds 16 steps and a bar plays 1 to 16 of them; a longer phrase is two parts played in turn. [Question 470](11-open-questions.md) asks whether to leave it.
 >
-> Two programs show the range (▸ Two programs): a beeper of one part on pulse one, and a waltz of three twelve-step bars chained into an eight-bar song on three voices, with a key change. The music app's program (▸ What it looks like in a program) is the third, and its sizes, 8 patterns, 4 parts, 16 steps and 14 rows, are its own. The kernel is 480 lines, was 618. The tests in `crates/ldh-std/tests/sequencer_sound.ldh` and `rv87_sequencer_probes.ldh` drive it through a two-pattern shape of their own, and gain C1 to C6 for the clock's size and tempo, `put` round a short bar and the place's cap.
+> Two programs show the range (▸ Two programs): a beeper of one part on pulse one, and a waltz of three twelve-step bars chained into an eight-bar song on three voices, with a key change. The music app's program (▸ What it looks like in a program) is the third, and its sizes, 8 patterns, 4 parts, 16 steps and 14 rows, are its own. The kernel is 480 lines, was 607 (this said 618 until Revision 42; review rv88b). The tests in `crates/ldh-std/tests/sequencer_sound.ldh` and `rv87_sequencer_probes.ldh` drive it through a two-pattern shape of their own, and gain C1 to C6 for the clock's size and tempo, `put` round a short bar and the place's cap.
+
+> **Revision 42 (2026-11-14, leaf `QbTHVs`; review rv88b).** Three defects in a shape other than the music app's, and one in every shape:
+>
+> - **Sync lost a note on a short bar's last step.** A note on a beat is held back when the next step is empty, and was picked up on a step whose `k & 3` is 1; in a bar of 5, 9 or 13 the last step is a beat and the next is step 0, so the note was held and never sounded. `begin` now picks up the step before, round the bar, when that step is a beat with a note: the same test that held it back.
+> - **A bar made smaller played outside itself.** `step` moved the clock on with the old size, so a bar shrunk to 8 on step 11's last tick played step 12, and one shrunk earlier in the step went on to step 4 (`ahead`'s `11 % 8 + 1`). The clock now goes on from the bar's first step when the step it would play is past the bar's last (`within`), at a step's first tick and when it moves on; `tap` and a paused `hold` read the clock's step the same way.
+> - **`put` past the bar's size cut an earlier note to nothing.** `vacate` measured round the bar and `put` wrote at `k & 15`, outside it. A step past the bar's last is now its last, in `put` and `clear` alike, as a place past `TOP` is `TOP`.
+> - **A creature changed mid-note changed the note.** `settle` stepped a wave note's level with the new `Inst`'s envelope and `carry` tuned an arp from the new `low` and wavered with the new `wobble`, though the Chooser says a new creature is heard from the row's next note. `strike` now records the three in the track (`env`, `low`, `wobble`), and `settle` takes no `Inst`. `Track` is 25 bytes, was 20, and the music app's clock and tracks 113, was 93 (▸ Cost).
+>
+> Tests: review rv88b's probes run in the suite (`crates/ldh-std/tests/rv88b_probes.ldh`); C6 now walks the clock from step 14 to 15 and round, since setting the step to 15 passed with a bar of 0 read as 15; C7 to C13 cover the 6-back echo round a short bar, a late tap on a short bar's last step, a part brought in mid-note leaving its waver still, `hush` clearing a landing, a shrunk bar, a step past the bar, and a waver kept through a change of creature. Two app words left the kernel's comments.
 
 Records hold the music and the engine's state, procs step and edit; the kernel owns no state and no loop (05 ▸ Kernels). **The program shapes the music** (05-runtime-kernels.md ▸ Kernels; Revision 39): it declares the parts it plays, in whatever patterns, songs and order it likes, the instruments, a key, a `Clock`, and a `Track` for each voice it plays, and calls `step` and then `perform` for each track from its own `every frame`. **The kernel draws nothing and reads no button**: the screens and the buttons are the program's, and the kernel answers what they need to know (whether a track sounds, a place's semitone and its name).
 
@@ -900,8 +909,9 @@ record Track {                               // one voice's engine: the program 
   rec: u8 = 0, skip: bool = false,           // the step a held key is writing, plus 1; a tapped note its step must not strike twice
   loaded: u8 = 0,                            // the wave shape in the voice, plus 1
   since: u8 = 0,                             // ticks since the note was struck
-  land: u8 = 0, way: sound.Way = .up,        // the tick its slide lands on, 0 none, and the sweep's way: the creature may change
+  land: u8 = 0, way: sound.Way = .up,        // the tick its slide lands on, 0 none, and the sweep's way
   heard: bool = false,                       // the voice was struck for this note, so `settle` and `carry` may move it
+  env: sound.Env = sound.Env(), low: u8 = 36, wobble: u8 = 0,   // the instrument's, as the note was struck: a new one is heard from the next
 }
 
 let MAJOR: u8[7] = [0, 2, 4, 5, 7, 9, 11]
@@ -987,6 +997,11 @@ fn bar(size: u8) -> u8 {                     // the steps in a bar of `size`: 1 
   return min(size, 16)
 }
 
+fn within(k: u8, size: u8) -> u8 {           // step k in a bar of `size`: past its last, the first
+  if k >= bar(size) { return 0 }
+  return k
+}
+
 fn ahead(k: u8, n: u8, size: u8) -> u8 {     // the step n after step k, round a bar of size steps
   let m = bar(size)
   return ((k % m) + (n % m)) % m
@@ -1004,6 +1019,7 @@ proc step(inout c: Clock) {                  // first, each tick: a step begins 
   if !c.playing { return }
   if c.left == 0 {
     c.fresh = true                           // a step's first tick: every track reads it
+    c.step = within(c.step, c.size)          // a bar made smaller goes on from its first step
     let tempo = if c.tempo == 0 { TICKS[6] } else { clamp(c.tempo, 256, 65024) }
     let total = tempo + (c.frac as u16)
     c.span = (total >> 8) as u8              // the whole ticks; the 256ths are carried to the next step
@@ -1012,11 +1028,11 @@ proc step(inout c: Clock) {                  // first, each tick: a step begins 
   }
   c.at = c.step
   c.left -= 1
-  if c.left == 0 { c.step = ahead(c.step, 1, c.size) }   // the bar loops
+  if c.left == 0 { c.step = within(c.step +| 1, c.size) }   // the bar loops
 }
 
 proc perform(inout t: Track, c: Clock, key: Key, inst: Inst, part: Part, v: sound.Voice) {   // then each track
-  settle(&t, inst, part, v)                  // paused too: a previewed note lands
+  settle(&t, part, v)                        // paused too: a previewed note lands
   if !c.playing { return }
   if c.fresh {
     begin(&t, c, key, inst, part, v)
@@ -1046,7 +1062,8 @@ proc begin(inout t: Track, c: Clock, key: Key, inst: Inst, part: Part, v: sound.
   var soft: u8 = 0
   if part.trick == .sync {
     if (k & 3) == 0 && st.note != 0 && part.steps[ahead(k, 1, c.size)].note == 0 { return }   // held back a step
-    if (k & 3) == 1 && st.note == 0 { st = part.steps[k -| 1] }
+    let j = behind(k, 1, c.size)
+    if (j & 3) == 0 && st.note == 0 && part.steps[j].note != 0 { st = part.steps[j] }   // the beat's note, one late
   }
   if part.trick == .echo && st.note == 0 && t.note == 0 {
     st = part.steps[behind(k, 3, c.size)]    // the step 3 back, round the bar
@@ -1076,6 +1093,9 @@ proc strike(inout t: Track, key: Key, inst: Inst, part: Part, v: sound.Voice) { 
   t.since = 0
   t.land = 0
   t.heard = false                            // `sing` strikes it; a part sitting out leaves it unheard
+  t.env = inst.env
+  t.low = inst.low
+  t.wobble = inst.wobble
   if v != .noise {
     t.pitch = sound.pitch(tone(key, inst.low, t.note -| 1))
     if part.trick == .bend && was != 0 {
@@ -1126,7 +1146,7 @@ fn softened(level: u8, soft: u8) -> u8 {     // an echo: half the level, then a 
   return level
 }
 
-proc settle(inout t: Track, inst: Inst, part: Part, v: sound.Voice) {   // every tick after a strike: the slide lands, the wave's level steps
+proc settle(inout t: Track, part: Part, v: sound.Voice) {   // every tick after a strike: the slide lands, the wave's level steps
   if t.note == 0 || v == .noise { return }
   t.since +|= 1
   if t.land != 0 && t.since >= t.land {      // where the part now sits out too: the sweep must not run on
@@ -1135,12 +1155,12 @@ proc settle(inout t: Track, inst: Inst, part: Part, v: sound.Voice) {   // every
     sound.tune(.pulse1, bent(t.pitch, t.bend, t.under))
   }
   if part.resting || !t.heard { return }
-  let pace = inst.env.pace
+  let pace = t.env.pace
   if v != .wave || pace == 0 || t.since % pace != 0 || t.since / pace > 2 { return }
-  let first = wave_level(softened(inst.env.level, t.soft)) as u8
+  let first = wave_level(softened(t.env.level, t.soft)) as u8
   if first == 0 { return }
   let n = t.since / pace                     // full, half and a quarter are 1, 2, 3: down is louder to softer
-  let lv = if inst.env.way == .down { min(first + n, 3) } else { max(first -| n, 1) }
+  let lv = if t.env.way == .down { min(first + n, 3) } else { max(first -| n, 1) }
   sound.volume(lv as sound.Level)
 }
 
@@ -1174,7 +1194,7 @@ proc carry(inout t: Track, key: Key, inst: Inst, part: Part, v: sound.Voice) {  
   if part.trick == .arp {
     t.phase = if t.phase >= 5 { 0 } else { t.phase + 1 }   // six ticks round: two for each member
     if (t.phase & 1) == 0 {
-      sound.tune(v, sound.pitch(tone(key, inst.low, (t.note -| 1) + (t.phase & 6))))
+      sound.tune(v, sound.pitch(tone(key, t.low, (t.note -| 1) + (t.phase & 6))))
     }
     return
   }
@@ -1183,7 +1203,7 @@ proc carry(inout t: Track, key: Key, inst: Inst, part: Part, v: sound.Voice) {  
     sound.tune(v, bent(t.pitch, t.bend, t.under))
     return
   }
-  let w = min(inst.wobble, 3)
+  let w = min(t.wobble, 3)
   if w != 0 {
     let mid: u16 = 4
     t.turn = (((t.turn as u16) + 24) & 255) as u8
@@ -1254,17 +1274,17 @@ proc vacate(inout pt: Part, k: u8, size: u8) {   // empty step k, or end the lon
 }
 
 proc put(inout pt: Part, size: u8, v: sound.Voice, k: u8, place: u8, len: u8) {   // write a note at step k
-  let at = k & 15
+  let at = min(k, bar(size) -| 1)            // a step past the bar's last is its last
   vacate(&pt, at, size)                      // one note at a time: a note it lands inside ends here
   pt.steps[at] = Step(note: min(place, top(v)) + 1, len: clamp(len, 1, 16))
 }
 
 proc clear(inout pt: Part, size: u8, k: u8) {   // empty a step, or end the longer note that reaches it
-  vacate(&pt, k & 15, size)
+  vacate(&pt, min(k, bar(size) -| 1), size)
 }
 
 proc tap(inout pt: Part, inout t: Track, c: Clock, key: Key, inst: Inst, v: sound.Voice, place: u8) {   // sound a note now, and keep it on the nearest step
-  var k = c.step & 15
+  var k = within(c.step, c.size)
   var later = false
   if c.playing {
     if c.left == 0 {
@@ -1277,7 +1297,7 @@ proc tap(inout pt: Part, inout t: Track, c: Clock, key: Key, inst: Inst, v: soun
   let n = min(place, top(v)) + 1
   vacate(&pt, k, c.size)
   pt.steps[k] = Step(note: n, len: 1)
-  pt.resting = false                         // playing a part wakes it
+  pt.resting = false                         // a note played in brings the part in
   t.rec = k + 1
   t.skip = later
   t.next = n
@@ -1289,7 +1309,7 @@ proc tap(inout pt: Part, inout t: Track, c: Clock, key: Key, inst: Inst, v: soun
 proc hold(inout pt: Part, t: Track, c: Clock) {   // every tick the key stays down: the note grows a step at a time
   let r = t.rec
   if r == 0 || (c.playing && !c.fresh) { return }
-  let here = if c.playing { c.at & 15 } else { c.step & 15 }
+  let here = if c.playing { c.at & 15 } else { within(c.step, c.size) }
   let n = pt.steps[r -| 1].len
   if n >= bar(c.size) || here != ahead(r -| 1, n, c.size) { return }   // only on the step after the note's last
   pt.steps[r -| 1].len = n + 1
@@ -1315,7 +1335,7 @@ proc sit(inout pt: Part, inout t: Track, v: sound.Voice, resting: bool) {   // s
   pt.resting = resting
   if resting {
     sound.stop(v)
-    t.heard = false                          // its note runs on unheard: waking the part mid-note must not sound it
+    t.heard = false                          // its note runs on unheard: bringing the part in mid-note must not sound it
   }
 }
 ```
@@ -1374,7 +1394,7 @@ fn octave_of(note: u8) -> u8 {               // note 0 is C1
 - *Enums from numbers.* `min(part.timbre, 2) as sound.Duty` and `min(part.timbre, 1) as sound.Hiss` are an integer to an enum, interpreter-checked, clamped first so the check cannot fail; the three duties and the two kinds are the first members of each enum, in the hardware's order. A voice is a `sound.Voice` the program passes; the music app's `i as sound.Voice` has `i` from `0..4` or masked with `& 3`.
 - *Wrapping on purpose.* The waver's angle goes round a `u8` circle, written in `u16` and masked before it is narrowed.
 - *Loops.* `for` over a range is bounded by construction; `cover` looks back at most a bar; `key_of` and `octave_of` loop at most 15 times for a semitone up to 188 (`max 16`).
-- *Preconditions, not checked:* the clock's step is below its bar's size, which the program keeps when it moves the clock (`step` wraps from any step, and every index is masked to 16); one track plays one voice.
+- *Preconditions, not checked:* one track plays one voice. A clock's step past its bar's last is read as the first (`within`), when a step begins and in `tap` and a paused `hold`, so a program may move the clock or shrink the bar at any tick; a step given to `put` or `clear` past the bar's last is its last; every index into a part's steps is below 16 (Revision 42; was a precondition that the program kept the step inside the bar).
 
 **Bit-determinism.** Integers only. Both executors run the same `std.sound` and `std.sequencer` source; the tables are ROM constants; the engine reads no `rand`, and a step's length comes from an integer sum whose remainder is carried; and the sound step is defined write by write, so the trace's `sound` list is a function of the image and the marks.
 
@@ -1387,12 +1407,12 @@ fn octave_of(note: u8) -> u8 {               // note 0 is C1
 | a `Step` | 2 | |
 | a `Part`: 16 steps (32), timbre, trick, resting | 35 | |
 | a `Key`, root and scale; a `Clock`, tempo (2) and 8 | 2; 10 | the program's `var`s |
-| a `Track` | 20 | one a voice the program plays; 18 until Revision 38 |
+| a `Track` | 25 | one a voice the program plays; 20 until Revision 42, 18 until Revision 38 |
 | the music app's `Pattern`: 4 parts (140) and `own` | 141 | the program's record since Revision 39 |
 | an `Inst`: envelope (3), length, wobble, low, slide (3), land, kit of 3 drums (9) | 19 | was 6 until Revision 35 |
 | the music app's `Song`: key (2), tempo, lineup (4), 4 instruments of 19 (76), 8 patterns (1,128) | **1,211** | the program's `var`; 15% of the 8,192 bytes of RAM; 1,159 until Revision 35 |
-| the music app's clock, 4 tracks of 20, `shown`, `source`, `asked` | 93 | the program's `var`s; its `Player` was 81 until Revision 38, 89 until Revision 39 |
-| the beeper; the waltz (▸ Two programs) | 65; 389 | the programs' `var`s [I: a part, a clock and a track, 35 + 10 + 20; 3 bars of 3 parts, a clock, a key, 3 tracks and 2 bytes, 315 + 10 + 2 + 60 + 2] |
+| the music app's clock, 4 tracks of 25, `shown`, `source`, `asked` | 113 | the program's `var`s; 93 until Revision 42; its `Player` was 81 until Revision 38, 89 until Revision 39 |
+| the beeper; the waltz (▸ Two programs) | 70; 404 | the programs' `var`s [I: a part, a clock and a track, 35 + 10 + 25; 3 bars of 3 parts, a clock, a key, 3 tracks and 2 bytes, 315 + 10 + 2 + 75 + 2]; 65 and 389 until Revision 42 |
 | `std.sound`: the image 18, the samples 16, the marks 4, three more | 41 | the service's `var`s, plus a 5-byte latch in the hardware layer |
 | the period table; the scales, tempos, shapes, default kit and waver; the note names | 146; 196; about 40 | ROM [I: 73 × 2; 25 + 26 + 128 + 9 + 8; 12 names of one or two letters with a pointer each] |
 
@@ -1416,7 +1436,7 @@ There is no bake-off spec for the music app. These are the behaviors the example
 
 - **K1. A step lasts its tempo's ticks, and no beat drifts.** At 120, `TICKS` gives 1,911 256ths: steps of 7, 7, 8, 7, 8, 7, 8, 7 … ticks, 7.46 on average, as `step` carries `frac`.
 - **K2. A note starts on its step's first tick, on its part's voice, and ends after its steps.** `begin` strikes it; each later call of `begin` for the part counts `left` down, and the one that reaches 0 calls `hush`.
-- **K3. The bar loops, and a pattern asked for starts at the next bar.** `step` wraps the clock at its bar's size; the music app's `run` turns to the pattern asked for on the next bar's first tick, and its `shift` only asks while playing (Revision 39).
+- **K3. The bar loops, and a pattern asked for starts at the next bar.** `step` wraps the clock at its bar's size, and a clock standing past a bar made smaller goes on from its first step (Revision 42); the music app's `run` turns to the pattern asked for on the next bar's first tick, and its `shift` only asks while playing (Revision 39).
 - **K4. An untouched pattern plays the one you came from, and its first change makes it its own.** The music app's: `turn_to` leaves `source` alone for a pattern that is not own; `tap_in`, `take_out`, `sit_out` and `dress` call `claim` before they write; `hold` writes only the pattern its tap claimed, since a turn ends the recording; `take_out` and `sit_out` change nothing, and so claim nothing, when there is nothing to change.
 - **K5. A tapped note sounds at once, lands on the nearest step, and is not struck twice.** `tap` strikes and stores; `skip` covers the case where the stored step is still to come.
 - **K6. A held key makes a longer note, in the pattern and on the step where it was tapped.** `hold` adds a step each time the clock reaches the step after the note's last, playing or walked to while paused; `lift` ends it, and so do the music app's pause and turn of pattern.
@@ -1424,7 +1444,7 @@ There is no bake-off spec for the music app. These are the behaviors the example
 - **K8. A new key or scale re-voices the song.** Nothing stores a pitch: `strike` asks `tone` every time.
 - **K9. Each trick does what its row says.** `begin` (echo, swing, sync) and `carry` (arp, bend, swing's late strike).
 - **K10. A saved song comes back.** The music app's song is one `saved` `var`; 04 §8.
-- **K12. A program chooses the shape.** A bar of 1 to 16 steps loops at its size, an echo and a note's reach wrap round it, and the tempo is any number of 256ths of a tick (`sequencer_sound.ldh` C1 to C6); the beeper and the waltz below check, and their tests pass on the interpreter (Revision 39).
+- **K12. A program chooses the shape.** A bar of 1 to 16 steps loops at its size, an echo, a sync, a tap and a held key and a note's reach wrap round it, a step past the bar's last given to `put` or `clear` is its last, and the tempo is any number of 256ths of a tick from 256 to 65,024 (`sequencer_sound.ldh` C1 to C13, `rv88b_probes.ldh`; Revision 42); the beeper and the waltz below check, and their tests pass on the interpreter (Revision 39).
 - **K11. The program's voices are written by the sound step alone.** No `song` is declared, so no driver is linked; `gbcli run --audio-summary` names every writer.
 
 ### What was checked
@@ -1441,7 +1461,9 @@ The bodies were taken from this part's code blocks by a scratch script and run t
 
 > **Revision 7 (2026-11-10, leaf `5vUXyz`).** ldh-std now embeds both modules, `std/sound.ldh` and `std/sequencer.ldh`, which are this part's blocks byte for byte (`crates/ldh-std/tests/design_blocks.rs` compares them, so an edit to either side alone fails), and each checks clean on its own (`crates/ldh-std/tests/check.rs`). The example is checked as printed, `use` lines and prefixes kept, by `crates/ldh-check/tests/sound.rs` ▸ `the_parts_music_example_checks_clean`: no diagnostic, with `voices all` in each scene. Members resolve: seeded `sound.strum`, `sound.Env(lvl: 3)` and `sequencer.strum` are D-UNKNOWN-NAME, `sound.stop(.wave, 1)` is D-ARG-COUNT, and a `sound.Tone` or a `sequencer.Trick` stored in a `u8` is D-TYPE-MISMATCH. `uv run --no-cache --with lark==1.3.1 --with interegular==0.3.3 scripts/ldh_grammar_check.py project/design/05-kernel-sequencer.md`: 8 blocks, 8 parsed, 0 failed.
 
-> **Revision 39 (2026-11-14, leaf `V0CEwC`).** The music app's program, the beeper and the waltz each check clean as printed (`ldh check`), and the two small programs' tests pass under `ldh test` with their `voices` lines taken out, since the interpreter does not run a scene setting yet: `crates/ldh/tests/it/std_sequencer.rs` ▸ `the_two_programs_check_and_their_tests_pass`. The kernel's own tests run in the suite as before.
+> **Revision 39 (2026-11-14, leaf `V0CEwC`).** The music app's program, the beeper and the waltz each check clean as printed (`ldh check`), and the two small programs' tests pass under `ldh test` as printed, `voices` lines and all: `crates/ldh/tests/it/std_sequencer.rs` ▸ `the_two_programs_check_and_their_tests_pass`. The kernel's own tests run in the suite as before.
+>
+> *Corrected in Revision 42 (review rv88b):* this said the two programs' tests ran with their `voices` lines taken out, since the interpreter did not run a scene setting; the test runs them as printed, and did when this was written.
 
 What that does not show: a clean check proves parsing and names, not types (gotchas 2026-11-10), so the typing notes above are by hand; and no body has been run, by the interpreter or as a ROM. (Before Revision 7 the `voices` declaration was a comment, so it was unparsed.)
 

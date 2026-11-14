@@ -43,8 +43,9 @@ record Track {                               // one voice's engine: the program 
   rec: u8 = 0, skip: bool = false,           // the step a held key is writing, plus 1; a tapped note its step must not strike twice
   loaded: u8 = 0,                            // the wave shape in the voice, plus 1
   since: u8 = 0,                             // ticks since the note was struck
-  land: u8 = 0, way: sound.Way = .up,        // the tick its slide lands on, 0 none, and the sweep's way: the creature may change
+  land: u8 = 0, way: sound.Way = .up,        // the tick its slide lands on, 0 none, and the sweep's way
   heard: bool = false,                       // the voice was struck for this note, so `settle` and `carry` may move it
+  env: sound.Env = sound.Env(), low: u8 = 36, wobble: u8 = 0,   // the instrument's, as the note was struck: a new one is heard from the next
 }
 
 let MAJOR: u8[7] = [0, 2, 4, 5, 7, 9, 11]
@@ -115,6 +116,11 @@ fn bar(size: u8) -> u8 {                     // the steps in a bar of `size`: 1 
   return min(size, 16)
 }
 
+fn within(k: u8, size: u8) -> u8 {           // step k in a bar of `size`: past its last, the first
+  if k >= bar(size) { return 0 }
+  return k
+}
+
 fn ahead(k: u8, n: u8, size: u8) -> u8 {     // the step n after step k, round a bar of size steps
   let m = bar(size)
   return ((k % m) + (n % m)) % m
@@ -132,6 +138,7 @@ proc step(inout c: Clock) {                  // first, each tick: a step begins 
   if !c.playing { return }
   if c.left == 0 {
     c.fresh = true                           // a step's first tick: every track reads it
+    c.step = within(c.step, c.size)          // a bar made smaller goes on from its first step
     let tempo = if c.tempo == 0 { TICKS[6] } else { clamp(c.tempo, 256, 65024) }
     let total = tempo + (c.frac as u16)
     c.span = (total >> 8) as u8              // the whole ticks; the 256ths are carried to the next step
@@ -140,11 +147,11 @@ proc step(inout c: Clock) {                  // first, each tick: a step begins 
   }
   c.at = c.step
   c.left -= 1
-  if c.left == 0 { c.step = ahead(c.step, 1, c.size) }   // the bar loops
+  if c.left == 0 { c.step = within(c.step +| 1, c.size) }   // the bar loops
 }
 
 proc perform(inout t: Track, c: Clock, key: Key, inst: Inst, part: Part, v: sound.Voice) {   // then each track
-  settle(&t, inst, part, v)                  // paused too: a previewed note lands
+  settle(&t, part, v)                        // paused too: a previewed note lands
   if !c.playing { return }
   if c.fresh {
     begin(&t, c, key, inst, part, v)
@@ -174,7 +181,8 @@ proc begin(inout t: Track, c: Clock, key: Key, inst: Inst, part: Part, v: sound.
   var soft: u8 = 0
   if part.trick == .sync {
     if (k & 3) == 0 && st.note != 0 && part.steps[ahead(k, 1, c.size)].note == 0 { return }   // held back a step
-    if (k & 3) == 1 && st.note == 0 { st = part.steps[k -| 1] }
+    let j = behind(k, 1, c.size)
+    if (j & 3) == 0 && st.note == 0 && part.steps[j].note != 0 { st = part.steps[j] }   // the beat's note, one late
   }
   if part.trick == .echo && st.note == 0 && t.note == 0 {
     st = part.steps[behind(k, 3, c.size)]    // the step 3 back, round the bar
@@ -204,6 +212,9 @@ proc strike(inout t: Track, key: Key, inst: Inst, part: Part, v: sound.Voice) { 
   t.since = 0
   t.land = 0
   t.heard = false                            // `sing` strikes it; a part sitting out leaves it unheard
+  t.env = inst.env
+  t.low = inst.low
+  t.wobble = inst.wobble
   if v != .noise {
     t.pitch = sound.pitch(tone(key, inst.low, t.note -| 1))
     if part.trick == .bend && was != 0 {
@@ -254,7 +265,7 @@ fn softened(level: u8, soft: u8) -> u8 {     // an echo: half the level, then a 
   return level
 }
 
-proc settle(inout t: Track, inst: Inst, part: Part, v: sound.Voice) {   // every tick after a strike: the slide lands, the wave's level steps
+proc settle(inout t: Track, part: Part, v: sound.Voice) {   // every tick after a strike: the slide lands, the wave's level steps
   if t.note == 0 || v == .noise { return }
   t.since +|= 1
   if t.land != 0 && t.since >= t.land {      // where the part now sits out too: the sweep must not run on
@@ -263,12 +274,12 @@ proc settle(inout t: Track, inst: Inst, part: Part, v: sound.Voice) {   // every
     sound.tune(.pulse1, bent(t.pitch, t.bend, t.under))
   }
   if part.resting || !t.heard { return }
-  let pace = inst.env.pace
+  let pace = t.env.pace
   if v != .wave || pace == 0 || t.since % pace != 0 || t.since / pace > 2 { return }
-  let first = wave_level(softened(inst.env.level, t.soft)) as u8
+  let first = wave_level(softened(t.env.level, t.soft)) as u8
   if first == 0 { return }
   let n = t.since / pace                     // full, half and a quarter are 1, 2, 3: down is louder to softer
-  let lv = if inst.env.way == .down { min(first + n, 3) } else { max(first -| n, 1) }
+  let lv = if t.env.way == .down { min(first + n, 3) } else { max(first -| n, 1) }
   sound.volume(lv as sound.Level)
 }
 
@@ -302,7 +313,7 @@ proc carry(inout t: Track, key: Key, inst: Inst, part: Part, v: sound.Voice) {  
   if part.trick == .arp {
     t.phase = if t.phase >= 5 { 0 } else { t.phase + 1 }   // six ticks round: two for each member
     if (t.phase & 1) == 0 {
-      sound.tune(v, sound.pitch(tone(key, inst.low, (t.note -| 1) + (t.phase & 6))))
+      sound.tune(v, sound.pitch(tone(key, t.low, (t.note -| 1) + (t.phase & 6))))
     }
     return
   }
@@ -311,7 +322,7 @@ proc carry(inout t: Track, key: Key, inst: Inst, part: Part, v: sound.Voice) {  
     sound.tune(v, bent(t.pitch, t.bend, t.under))
     return
   }
-  let w = min(inst.wobble, 3)
+  let w = min(t.wobble, 3)
   if w != 0 {
     let mid: u16 = 4
     t.turn = (((t.turn as u16) + 24) & 255) as u8
@@ -378,17 +389,17 @@ proc vacate(inout pt: Part, k: u8, size: u8) {   // empty step k, or end the lon
 }
 
 proc put(inout pt: Part, size: u8, v: sound.Voice, k: u8, place: u8, len: u8) {   // write a note at step k
-  let at = k & 15
+  let at = min(k, bar(size) -| 1)            // a step past the bar's last is its last
   vacate(&pt, at, size)                      // one note at a time: a note it lands inside ends here
   pt.steps[at] = Step(note: min(place, top(v)) + 1, len: clamp(len, 1, 16))
 }
 
 proc clear(inout pt: Part, size: u8, k: u8) {   // empty a step, or end the longer note that reaches it
-  vacate(&pt, k & 15, size)
+  vacate(&pt, min(k, bar(size) -| 1), size)
 }
 
 proc tap(inout pt: Part, inout t: Track, c: Clock, key: Key, inst: Inst, v: sound.Voice, place: u8) {   // sound a note now, and keep it on the nearest step
-  var k = c.step & 15
+  var k = within(c.step, c.size)
   var later = false
   if c.playing {
     if c.left == 0 {
@@ -401,7 +412,7 @@ proc tap(inout pt: Part, inout t: Track, c: Clock, key: Key, inst: Inst, v: soun
   let n = min(place, top(v)) + 1
   vacate(&pt, k, c.size)
   pt.steps[k] = Step(note: n, len: 1)
-  pt.resting = false                         // playing a part wakes it
+  pt.resting = false                         // a note played in brings the part in
   t.rec = k + 1
   t.skip = later
   t.next = n
@@ -413,7 +424,7 @@ proc tap(inout pt: Part, inout t: Track, c: Clock, key: Key, inst: Inst, v: soun
 proc hold(inout pt: Part, t: Track, c: Clock) {   // every tick the key stays down: the note grows a step at a time
   let r = t.rec
   if r == 0 || (c.playing && !c.fresh) { return }
-  let here = if c.playing { c.at & 15 } else { c.step & 15 }
+  let here = if c.playing { c.at & 15 } else { within(c.step, c.size) }
   let n = pt.steps[r -| 1].len
   if n >= bar(c.size) || here != ahead(r -| 1, n, c.size) { return }   // only on the step after the note's last
   pt.steps[r -| 1].len = n + 1
@@ -439,7 +450,7 @@ proc sit(inout pt: Part, inout t: Track, v: sound.Voice, resting: bool) {   // s
   pt.resting = resting
   if resting {
     sound.stop(v)
-    t.heard = false                          // its note runs on unheard: waking the part mid-note must not sound it
+    t.heard = false                          // its note runs on unheard: bringing the part in mid-note must not sound it
   }
 }
 
