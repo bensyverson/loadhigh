@@ -36,16 +36,17 @@ pub(crate) fn killable(
 ) -> Killable {
     let mut out = Killable::new();
     for (b, l) in bodies.iter().zip(locals) {
+        let members = super::pool_members::Members::of(program, b);
         for (k, n) in &l.kills {
             let kinds: Vec<&str> = match k {
                 Killed::Kind(k) => vec![k.as_str()],
-                // In a callee taking `pool Actor`, a kill of an `Actor` is
-                // a kill in that parameter, attributed at each call to the
-                // pool passed (03 ▸ Pool parameters, Revision 139;
-                // pool_kills.rs), not a kill of every kind.
+                // In a callee taking `pool Actor`, a kill of a member of
+                // that pool is a kill in that parameter, attributed at each
+                // call to the pool passed (03 ▸ Pool parameters, Revision
+                // 139; pool_kills.rs), not a kill of every kind; a kill of
+                // any other `Actor` is one (review rv68b F1).
                 Killed::Protocol(p)
-                    if p == super::pool_kills::ROOT_PROTOCOL
-                        && super::pool_kills::kills_in_a_param(program, b, k) =>
+                    if p == super::pool_kills::ROOT_PROTOCOL && members.killed(*n) =>
                 {
                     Vec::new()
                 }

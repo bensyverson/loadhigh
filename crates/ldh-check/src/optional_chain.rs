@@ -180,7 +180,16 @@ impl<'a> Checker<'a, '_> {
     #[inline(never)]
     pub(crate) fn chain_member(&mut self, f: FieldExpr<'a>, base_ty: &Ty, name: Name<'a>) -> Ty {
         let written = f.base().map_or("", |b| b.syntax().text().trim());
-        let Some(base) = f.base().filter(|b| in_chain(*b)) else {
+        // A field in a chain is typed optional or Unknown (below), so a
+        // field base of any other type stands in none, which is answered
+        // without walking the base: each link of a plain chain walked it
+        // (review rv68b, Low).
+        let plain = base_ty.is_known() && !matches!(base_ty, Ty::Optional(_));
+        let chained = |b: &Expr<'a>| match b {
+            Expr::Field(_) if plain => false,
+            _ => in_chain(*b),
+        };
+        let Some(base) = f.base().filter(chained) else {
             return self.value_member(base_ty, written, name);
         };
         let link = self.link_of(base);

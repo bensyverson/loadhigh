@@ -129,6 +129,7 @@ mod tuples;
 pub mod ty;
 mod typed_index;
 mod union_eq;
+mod unwrapped_chain;
 mod use_scope;
 mod variant_args;
 mod vector_arith;

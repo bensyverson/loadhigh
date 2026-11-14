@@ -11,9 +11,10 @@
 //! parameter's element type: its kind, its protocol, or, for `pool Actor`,
 //! anything. That over-approximates (a kill of another reference of that
 //! type counts too); the kill's own kind or protocol is refwait.rs ▸
-//! killable's as before, except a kill of an `Actor` in a callee taking
-//! `pool Actor`, which is this file's alone: elsewhere a kill of an `Actor`
-//! makes every kind killable, here only the pools passed.
+//! killable's as before, except a kill of a member of a `pool Actor`
+//! parameter (pool_members.rs), which is this file's alone: a kill of any
+//! other `Actor` makes every kind killable, a member's only the pools
+//! passed (review rv68b F1).
 
 use std::collections::HashSet;
 
@@ -40,21 +41,6 @@ fn pool_param<'p>(program: &'p CheckedProgram<'_>, name: &str, i: usize) -> Opti
         Ty::Array(e, None) if matches!(**e, Ty::Kind(_) | Ty::Protocol(_)) => Some(e),
         _ => None,
     }
-}
-
-/// Whether kill `k` in body `b` is a kill in one of its pool parameters:
-/// `b` is a proc or a task with a pool parameter whose element `k` can be
-/// a member of.
-pub(super) fn kills_in_a_param(program: &CheckedProgram<'_>, b: &Body<'_>, k: &Killed) -> bool {
-    if !matches!(b.kind, BodyKind::Proc | BodyKind::Task) {
-        return false;
-    }
-    let n = program
-        .symbols
-        .callables
-        .get(b.name)
-        .map_or(0, |c| c.params.len());
-    (0..n).any(|i| pool_param(program, b.name, i).is_some_and(|elem| kills_member(k, elem)))
 }
 
 /// Whether a kill of `k` can be of a member of a pool of `elem`.

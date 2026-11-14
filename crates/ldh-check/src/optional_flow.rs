@@ -274,7 +274,9 @@ impl<'a> Walk<'_, 'a> {
                 self.field_expr(n);
                 self.children(n);
             }
-            N::NameRef => {
+            // An element is passed only through an unwrapped name (review
+            // rv68b F2: `hurt(f.ms[0])`).
+            N::NameRef | N::IndexExpr => {
                 self.passed(n);
                 self.children(n);
             }

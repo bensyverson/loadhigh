@@ -81,19 +81,7 @@ impl<'a> Checker<'a, '_> {
     /// Ball?`); whether it was one. A local, a parameter, a field or a
     /// top-level `var`; one of another kind than `want` is a mismatch.
     fn named_optional_passed(&mut self, want: &Ty, got: &Ty, e: Expr<'a>) -> bool {
-        let fits = match (want, crate::optional_chain::present(got)) {
-            (w, g) if w == g => true,
-            (Ty::Protocol(p), Ty::Kind(k)) => {
-                p == "Actor"
-                    || self
-                        .syms
-                        .kinds
-                        .get(k.as_str())
-                        .is_some_and(|s| s.conforms.contains(&p.as_str()))
-            }
-            (Ty::Protocol(p), Ty::Protocol(_)) => p == "Actor",
-            _ => false,
-        };
+        let fits = self.passes_as(want, got);
         let named = match e {
             Expr::Name(_) => matches!(
                 self.out.resolutions.get(&self.key(e.syntax())),
@@ -125,13 +113,40 @@ impl<'a> Checker<'a, '_> {
     /// judges it only where the name is unwrapped (optional_judge.rs ▸
     /// of_passed), as the elaborator does.
     fn unwrapped_field_passed(&mut self, want: &Ty, e: Expr<'a>) -> bool {
-        if !matches!(e, Expr::Field(_)) {
+        if !matches!(e, Expr::Field(_) | Expr::Index(_)) {
             return false;
         }
         let facts = (&self.out.expr_types, &self.out.resolutions, self.syms);
         let Some((member, _)) = crate::optional_judge::unwrapped_chain(facts, self.file, e) else {
             return false;
         };
+        // An element (`f.ms[0]`) is recorded as a field's path is; the
+        // flow walk words it as a subscript (review rv68b F2).
+        if let Expr::Index(_) = e {
+            if !self.passes_as(want, &member) {
+                return false;
+            }
+            let key = self.key(e.syntax());
+            self.out.optional_passed.insert(key);
+            return true;
+        }
         self.named_optional_passed(want, &member, e)
+    }
+
+    /// Whether an optional reference of type `got`, unwrapped, is a `want`.
+    fn passes_as(&self, want: &Ty, got: &Ty) -> bool {
+        match (want, crate::optional_chain::present(got)) {
+            (w, g) if w == g => true,
+            (Ty::Protocol(p), Ty::Kind(k)) => {
+                p == "Actor"
+                    || self
+                        .syms
+                        .kinds
+                        .get(k.as_str())
+                        .is_some_and(|s| s.conforms.contains(&p.as_str()))
+            }
+            (Ty::Protocol(p), Ty::Protocol(_)) => p == "Actor",
+            _ => false,
+        }
     }
 }

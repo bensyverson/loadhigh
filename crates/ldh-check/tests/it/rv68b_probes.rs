@@ -1,6 +1,7 @@
 //! Review rv68b's probes of ae35b205 (the early-exit index) and 4bca1f0b
 //! (field chains through an unwrapped name, a `return` in a `finally`,
-//! top-level var reads, kills of an `Actor`). Each fails today.
+//! top-level var reads, kills of an `Actor`). Each failed until leaf
+//! `k7k8QP` (rv68b_fixes.rs).
 
 use super::rv66b_fixes::both_say;
 
@@ -14,7 +15,6 @@ const HERO: &str = "actor Hero 8x8 {\n  hp: u8 = 1\n}\n";
 /// wait with no report. Without the pool parameter, the same program is
 /// D-REF-ACROSS-WAIT.
 #[test]
-#[ignore = "rv68b F1: a kill of a non-pool Actor in a callee taking pool Actor makes no kind killable"]
 fn f1_a_kill_of_another_actor_in_a_pool_actor_callee_is_a_kill() {
     let one = format!(
         "{HERO}proc zap(xs: pool Actor, a: Actor) {{\n  kill a\n}}\ntask t(h: Hero) {{\n  zap(bs, h)\n  wait 1\n  n = h.hp\n}}\n"
@@ -39,7 +39,6 @@ fn f1_a_kill_of_another_actor_in_a_pool_actor_callee_is_a_kill() {
 /// and accepts reading, passing and killing it; the elaborator reports
 /// each. `ldh check` (today's checker, shadow mode off) accepts.
 #[test]
-#[ignore = "rv68b F2: a chain through an unwrapped name and a subscript (f.us[0].mate) is accepted by today's checker"]
 fn f2_a_chain_through_a_subscript_after_an_unwrapped_name_is_judged() {
     let f = "actor F 8x8 {\n  us: Ball[2]\n}\nproc hurt(b: Ball) {\n  b.hp -= 1\n}\n";
     for stmt in [

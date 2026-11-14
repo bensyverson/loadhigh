@@ -96,8 +96,11 @@ pub(crate) fn of_place_through<'a>(
     Some(a)
 }
 
-/// The first field of place `p` that reaches a field through an optional,
-/// walking its segments from the base's type `ty` through kinds' fields.
+/// The first field or element of place `p` that reaches a field through an
+/// optional, walking its segments from the base's type `ty` through kinds'
+/// fields and arrays' elements (`f.us[0].mate.hp = 1`, `f.ms[0].hp = 1`;
+/// review rv68b F2). An element is worded as a subscript, which never
+/// narrows.
 fn through_fields<'a>(
     program: &CheckedProgram<'a>,
     p: Place<'a>,
@@ -108,26 +111,38 @@ fn through_fields<'a>(
     let start = p.0.range().0;
     let field = |i: usize| matches!(segs.get(i), Some(PlaceSeg::Field(f)) if f.text != "alive");
     for (i, seg) in segs.iter().enumerate() {
-        let PlaceSeg::Field(f) = seg else {
-            return None;
+        let (next, end, element) = match (seg, &ty) {
+            (PlaceSeg::Field(f), Ty::Kind(kind)) => {
+                let t = program
+                    .symbols
+                    .kinds
+                    .get(kind.as_str())?
+                    .fields
+                    .iter()
+                    .find(|s| s.name == f.text)?
+                    .ty
+                    .clone();
+                (t, f.token.start + f.text.len(), false)
+            }
+            (PlaceSeg::Index(ix), Ty::Array(t, Some(_))) => {
+                let after = ix.syntax().range().1;
+                let close = p.0.source[after..].find(']').map(|i| after + i + 1)?;
+                ((**t).clone(), close, true)
+            }
+            _ => return None,
         };
-        let Ty::Kind(kind) = &ty else { return None };
-        ty = program
-            .symbols
-            .kinds
-            .get(kind.as_str())?
-            .fields
-            .iter()
-            .find(|s| s.name == f.text)?
-            .ty
-            .clone();
+        ty = next;
         if let Some(t) = optional_ref(Some(&ty)) {
             if !field(i + 1) {
                 return None;
             }
-            let end = f.token.start + f.text.len();
+            let path = &p.0.source[start..end];
             return Some(Access {
-                through: Through::Field(&p.0.source[start..end]),
+                through: if element {
+                    Through::Subscript(path)
+                } else {
+                    Through::Field(path)
+                },
                 at: start,
                 ty: t,
                 does,

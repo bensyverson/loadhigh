@@ -23,6 +23,7 @@ pub(crate) use crate::optional_place::{of_place, of_place_through};
 pub(crate) use crate::optional_remedy::{
     Taken, Why, Wording, kill_remedy, passed_line, reason_and_remedy,
 };
+pub(crate) use crate::unwrapped_chain::unwrapped_chain;
 
 /// What an access reaches through.
 #[derive(Clone, Copy)]
@@ -182,6 +183,9 @@ pub(crate) fn of_field_expr<'a>(
         return None;
     }
     let base = f.base()?;
+    // Asked first, since a plain base answers it at once where whether the
+    // base stands in a chain walks the base (review rv68b, Low).
+    let (ty, via) = optional_value(program, file, base)?;
     // A link mid-chain is the checker's to judge, by its member's own
     // type, not the chain's (optional_chain.rs ▸ chain_member; review rv31
     // F6).
@@ -189,7 +193,6 @@ pub(crate) fn of_field_expr<'a>(
         return None;
     }
     let n = base.syntax();
-    let (ty, via) = optional_value(program, file, base)?;
     let at = n.range().0;
     let field = f.name()?.text;
     let does = Does::Read {
@@ -262,64 +265,6 @@ fn optional_value<'a>(
     Some((t, Some(Through::Local(name))))
 }
 
-/// What [`unwrapped_chain`] reads: the recorded types and resolutions, and
-/// the symbols.
-pub(crate) type ChainFacts<'f, 's> = (
-    &'f std::collections::HashMap<NodeKey, Ty>,
-    &'f std::collections::HashMap<NodeKey, Resolution>,
-    &'f crate::symbols::Symbols<'s>,
-);
-
-/// The optional reference type of field chain `e`, and the name at its
-/// root, where the chain reads one or more fields through a local or
-/// parameter of an optional reference type, each link before the last a
-/// plain reference, and the last field an optional reference: `b.mate`,
-/// `f.u.mate`, `(f).u.mate`, `(f.u).mate` (reviews rv66b F1, rv67a F1 and
-/// F2). Today's typing types that name as the optional even where `if let`
-/// unwraps it, so it leaves every field past it Unknown (project/gotchas.md);
-/// the fields' own types are read here, through parentheses at any link. A
-/// link that is itself an optional reference draws its own report, so the
-/// chain past it is not one; a chain (`f?.u`) or a subscript is not either.
-pub(crate) fn unwrapped_chain<'a>(
-    (types, resolutions, symbols): ChainFacts<'_, '_>,
-    file: usize,
-    e: Expr<'a>,
-) -> Option<(Ty, &'a str)> {
-    let mut fields = Vec::new();
-    let mut cur = e;
-    let root = loop {
-        match cur {
-            Expr::Paren(p) => cur = p.inner()?,
-            Expr::Field(f) => {
-                fields.push(f.name()?.text);
-                cur = f.base()?;
-            }
-            Expr::Name(n) => break n,
-            _ => return None,
-        }
-    };
-    let (last, links) = fields.split_first()?;
-    let key = NodeKey::of(file, root.0);
-    if !matches!(
-        resolutions.get(&key),
-        Some(Resolution::Local | Resolution::Param)
-    ) {
-        return None;
-    }
-    let mut of = crate::optional_chain::present(&optional_ref(types.get(&key))?).clone();
-    for field in links.iter().rev() {
-        of = match &of {
-            Ty::Kind(k) | Ty::Protocol(k) => member_of_named(symbols, k, field),
-            _ => return None,
-        };
-    }
-    let t = match &of {
-        Ty::Kind(k) | Ty::Protocol(k) => member_of_named(symbols, k, last),
-        _ => return None,
-    };
-    Some((optional_ref(Some(&t))?, root.name()?.text))
-}
-
 /// The access a named optional reference makes where it is passed or
 /// stored where a plain reference is expected (rulings ▸ Seventy-eighth
 /// round 2), when node `n` is one (today's typing records each:
@@ -343,6 +288,9 @@ pub(crate) fn of_passed<'a>(
         // no flow narrows, worded as `kill bs.first` is (review rv67a F9).
         (Expr::Field(f), _) if of_pool(program, file, f) => Through::Subscript(text),
         (Expr::Field(_), _) => Through::Field(text),
+        // An element read through an unwrapped name (`f.ms[0]`; review
+        // rv68b F2), which no flow narrows.
+        (Expr::Index(_), _) => Through::Subscript(text),
         _ => return None,
     };
     Some(Access {
