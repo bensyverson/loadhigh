@@ -1,7 +1,8 @@
 //! Review rv84a: probes of 71e28184 (seven checks moved out of the walk),
 //! 30a4ed64 (question 432's wrong forms) and 0abcc79e (D-WAIT-ZERO's
 //! wrapping fold). The old behavior was read from a worktree at
-//! 71e28184^ with `ldh check`.
+//! 71e28184^ with `ldh check`. Leaf AyQFr0 fixed F1 to F6; each probe's
+//! comment names the fault it now guards against.
 
 use std::time::Instant;
 
@@ -42,7 +43,6 @@ fn codes(src: &str, code: &str) -> Vec<String> {
 /// value_of passes a Convert through with the source's value, -1, and
 /// -1 / 2 is 0: a false D-WAIT-ZERO refuses a legal program.
 #[test]
-#[ignore = "rv84a F1: D-WAIT-ZERO folds (S as! u8) / 2 with S = -1 as 0; the target computes 127"]
 fn rv84a_a_wrapping_cast_in_a_wait_count_is_folded_as_the_target_computes_it() {
     let src = "let S: i16 = -1\ntask a() {\n  wait (S as! u8) / 2\n}\n";
     assert_eq!(codes(src, "D-WAIT-ZERO"), Vec::<String>::new(), "{src}");
@@ -54,7 +54,6 @@ fn rv84a_a_wrapping_cast_in_a_wait_count_is_folded_as_the_target_computes_it() {
 /// target, and `(N as! u8) / 2` with `N = 257` is 1 / 2 = 0; both are
 /// missed (the fold keeps 256 and 257).
 #[test]
-#[ignore = "rv84a F1: wait N as! u8 with N: u16 = 256 waits 0 on the target and is not refused"]
 fn rv84a_a_wrapping_cast_to_zero_in_a_wait_count_is_d_wait_zero() {
     for src in [
         "let N: u16 = 256\ntask a() {\n  wait N as! u8\n}\n",
@@ -76,7 +75,6 @@ fn rv84a_a_wrapping_cast_to_zero_in_a_wait_count_is_d_wait_zero() {
 /// through with 257: a false D-LITERAL-RANGE (it predates these commits;
 /// the root is F1's).
 #[test]
-#[ignore = "rv84a F2: o << (N as! u8) with N = 257 is a false D-LITERAL-RANGE; the count is 1"]
 fn rv84a_a_wrapping_cast_shift_count_is_its_low_bits() {
     let src = "let N: u16 = 257\nvar o: u8 = 1\nproc p() {\n  let x: u8 = o << (N as! u8)\n}\n";
     assert_eq!(shown(src), Vec::<String>::new(), "{src}");
@@ -90,7 +88,6 @@ fn rv84a_a_wrapping_cast_shift_count_is_its_low_bits() {
 /// the arm by its origin, which the Core paren shares with the call, so
 /// the parenthesized arm now draws nothing.
 #[test]
-#[ignore = "rv84a F3: `.a => (p())` drew the walk's D-NO-RESULT at p(); the moved check gives none"]
 fn rv84a_a_parenthesized_arm_call_is_still_no_value() {
     let src = "proc p() {\n}\nenum E { a, b }\nproc q(k: E) {\n  match k {\n    .a => (p())\n    .b => p()\n  }\n}\n";
     assert_eq!(
@@ -123,11 +120,11 @@ fn check_time(src: &str) -> f64 {
 /// and 32,000 took 11.1 s with `ldh check` (debug build, load 5 to 8);
 /// at 71e28184^ they were D-CHECKER-GAP, 1.8 s and 3.5 s. This probe saw
 /// 1.43 s and 8.88 s (6.2x) at load 7; `sample` puts the time in merge's
-/// filter closures calling `<[Diagnostic]>::contains`. A time-bound
-/// probe: move it to the pre-release suite (prerelease_…) once fixed.
+/// filter closures calling `<[Diagnostic]>::contains`. Fixed with a hashed
+/// bag (4.1x at load 5, 8.6x before); a time bound, so pre-release.
 #[test]
-#[ignore = "rv84a F4: owners.rs ▸ merge's kept.contains filters are quadratic in moved diagnostics"]
-fn rv84a_many_moved_refusals_check_in_linear_time() {
+#[ignore = "pre-release: a time bound on 40,000 procs (about 4 s)"]
+fn prerelease_rv84a_many_moved_refusals_check_in_linear_time() {
     let small = check_time(&kill_selves(8000));
     let big = check_time(&kill_selves(32000));
     eprintln!("rv84a F4: {small:.2} s, {big:.2} s, {:.1}x", big / small);
@@ -142,7 +139,6 @@ fn rv84a_many_moved_refusals_check_in_linear_time() {
 /// D-ANNOTATION-NEEDED ("write the type", though it is written), a cast's
 /// target D-CHECKER-GAP, and a length past a u64 D-CHECKER-GAP anywhere.
 #[test]
-#[ignore = "rv84a F5: an overlong array length in a local, a cast or past a u64 is no D-LITERAL-RANGE"]
 fn rv84a_an_overlong_length_is_a_literal_range_wherever_it_is_written() {
     for src in [
         "proc q() {\n  let a: u8[5000000000] = [for i in 0..2: 0]\n}\n",
@@ -163,7 +159,6 @@ fn rv84a_an_overlong_length_is_a_literal_range_wherever_it_is_written() {
 /// name two modules bring in as an array's element type or a table's row
 /// type: D-CHECKER-GAP instead (as at 71e28184^; the walk missed it too).
 #[test]
-#[ignore = "rv84a F6: an ambiguous array element or table row type is D-CHECKER-GAP, not D-AMBIGUOUS-NAME"]
 fn rv84a_an_ambiguous_element_or_row_type_is_ambiguous() {
     const CELLS: &str = "use std.grid { Cell, Gridded }\nuse std.topdown { Cell, Gridded }\n";
     for body in [

@@ -166,15 +166,16 @@ pub(super) fn no_cells(raw: &str) -> bool {
         .all(|l| expand(l).is_some_and(|cells| cells.is_empty()))
 }
 
-/// Whether legend entry `e` spawns with no tile kind before its `spawn`
-/// (`'@': spawn Hero`), which D-LEGEND-NO-TILE refuses. A named point is
-/// not: 02's grammar gives it no place for a kind.
-pub(super) fn spawn_without_tile(e: Node<'_>) -> bool {
-    e.words().next().is_some_and(|w| w.text == "spawn")
+/// The word legend entry `e` starts with where it names no tile kind
+/// before it, `spawn` (`'@': spawn Hero`) or `point` (`'p': point Start`;
+/// rulings ▸ Eighty-third round 1), which D-LEGEND-NO-TILE refuses.
+pub(super) fn entry_without_tile(e: Node<'_>) -> Option<&'static str> {
+    let w = e.words().next()?;
+    ["spawn", "point"].into_iter().find(|k| *k == w.text)
 }
 
 impl Elab<'_, '_> {
-    /// Reports every refusal [`map_faults`], [`spawn_without_tile`] and
+    /// Reports every refusal [`map_faults`], [`entry_without_tile`] and
     /// the sprites' animations find, in every file.
     pub(super) fn asset_refusals(&mut self) {
         let files = self.files;
@@ -212,7 +213,10 @@ impl Elab<'_, '_> {
             .filter(|d| d.kind == NodeKind::LegendEntry)
             .map(|d| Node::new(d, node.source))
             .collect();
-        for e in entries.iter().copied().filter(|e| spawn_without_tile(*e)) {
+        for e in entries.iter().copied() {
+            let Some(word) = entry_without_tile(e) else {
+                continue;
+            };
             let Some(at) = e.tokens().find(|t| t.kind == TokenKind::Char) else {
                 continue;
             };
@@ -232,7 +236,9 @@ impl Elab<'_, '_> {
             // With no kind to name, the entry is withheld (08's row).
             diags.push(match kind {
                 Some(_) => d,
-                None => d.with_remedy("name the tile under it: write a tile kind before spawn"),
+                None => d.with_remedy(format!(
+                    "name the tile under it: write a tile kind before {word}"
+                )),
             });
         }
         self.label = format!("map {name}");

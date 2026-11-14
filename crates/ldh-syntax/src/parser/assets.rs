@@ -109,12 +109,14 @@ pub(super) fn map(p: &mut Parser) {
             node(p, N::LegendEntry, |p| {
                 p.expect(T::Char, "a character literal");
                 p.expect(T::Colon, "`:`");
+                // The tile kind is optional before `spawn` and `point`; the
+                // checker refuses an entry without one (D-LEGEND-NO-TILE).
+                if !p.at_word("spawn") && !p.at_word("point") {
+                    p.name();
+                }
                 if p.eat_word("point") {
                     p.name();
                     return;
-                }
-                if !p.at_word("spawn") {
-                    p.name();
                 }
                 if p.eat_word("spawn") {
                     p.name();

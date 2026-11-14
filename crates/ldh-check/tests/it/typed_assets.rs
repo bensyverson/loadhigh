@@ -103,14 +103,23 @@ fn a_maps_tiles_option_names_its_tileset() {
 
 // This was `a_spawn_only_legend_entry_leaves_its_cell_without_a_tile_kind`:
 // `'@': spawn Hero` is now D-LEGEND-NO-TILE (rulings ▸ Eighty-second round
-// 5), so the typed AST never holds its cell. A named point still gives its
-// cell no kind, which 02's grammar has no place to write.
+// 5), so the typed AST never holds its cell. It was then
+// `a_named_points_cell_has_no_tile_kind`: a named point gave its cell no
+// kind until rulings ▸ Eighty-third round 1 (leaf `c5GAGs`) gave a point
+// entry its tile, `'p': wall point Start`.
 #[test]
-fn a_named_points_cell_has_no_tile_kind() {
+fn a_named_points_cell_has_its_tile_kind() {
     let t = typed(&format!(
+        "{ASSETS}map level cell 8 ram legend {{ '.': empty, 'p': wall point Start }} \"\"\"\n.p\n\"\"\"\n"
+    ));
+    has(&t, "    row 0: empty, wall\n");
+}
+
+#[test]
+fn a_point_entry_with_no_tile_kind_is_refused_without_a_defect() {
+    refused_without_a_defect(&format!(
         "{ASSETS}map level cell 8 ram legend {{ '.': empty, 'p': point Start }} \"\"\"\n.p\n\"\"\"\n"
     ));
-    has(&t, "    row 0: empty, -\n");
 }
 
 #[test]

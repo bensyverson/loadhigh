@@ -177,22 +177,15 @@ fn entry<'a>(
         ))
     })?;
     // D-LEGEND-NO-TILE's (asset_checks.rs).
-    if super::asset_checks::spawn_without_tile(e) {
+    if super::asset_checks::entry_without_tile(e).is_some() {
         return Err(Unread::Skip);
     }
     let words: Vec<&str> = e.words().map(|w| w.text).collect();
     let mut i = 0;
     let mut kind = None;
-    // A named point (`'A': point A`) gives its cell no tile kind and makes
-    // nothing; no built-in reads its name yet.
-    if words.first() == Some(&"point") {
-        return Ok(Entry {
-            ch,
-            kind: None,
-            spawn: None,
-        });
-    }
-    if let Some(w) = words.first().filter(|w| **w != "spawn") {
+    // A named point (`'A': floor point A`) gives its cell its kind and
+    // makes nothing; no built-in reads its name yet.
+    if let Some(w) = words.first() {
         // D-UNKNOWN-NAME's (legend_kinds.rs).
         let k = kinds
             .iter()

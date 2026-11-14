@@ -171,13 +171,15 @@ fn a_variant_pattern_of_the_wrong_count_is_an_arg_count() {
             "Hit(n: u8)",
             ".Hit(x, y)",
             "A.Hit takes 1 field; this pattern names 2",
-            "write one pattern per field: .Hit(n)",
+            // Leaf Q21x4z (review rv83b F3): `_` first, so the remedy cannot
+            // shadow a local named like the field.
+            "write one pattern per field: .Hit(_) to ignore the payload, or .Hit(n) to bind it",
         ),
         (
             "Hit(n: u8, m: u8)",
             "A.Hit(x)",
             "A.Hit takes 2 fields; this pattern names 1",
-            "write one pattern per field: A.Hit(n, m)",
+            "write one pattern per field: A.Hit(_, _) to ignore the payload, or A.Hit(n, m) to bind it",
         ),
     ];
     for (variant, pattern, message, remedy) in cases {

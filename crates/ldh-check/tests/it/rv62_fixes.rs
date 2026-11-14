@@ -214,14 +214,15 @@ fn a_legend_without_the_option_names_its_tileset_or_none() {
 fn legends_of_the_maps_own_tileset_check() {
     clean(&[("t.ldh", &map(" tiles forest", "'.': grass, ',': tree"))]);
     clean(&[("t.ldh", &map("", "'.': rock, ',': mud"))]);
-    // Spawns and points name no kind.
+    // A spawn's and a point's kind is the tileset's too (a point names one
+    // since rulings ▸ Eighty-third round 1, leaf c5GAGs).
     clean(&[(
         "t.ldh",
         &format!(
             "actor Hero 8x8 {{ }}\n{}",
             map(
                 " tiles cave",
-                "'.': rock, '@': mud spawn Hero, 'p': point exit_pt"
+                "'.': rock, '@': mud spawn Hero, 'p': rock point exit_pt"
             )
         ),
     )]);

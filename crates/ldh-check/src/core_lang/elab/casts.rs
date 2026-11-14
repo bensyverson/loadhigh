@@ -250,8 +250,13 @@ impl<'a> Elab<'a, '_> {
                 return Err(self.report(d));
             }
         };
-        match ty.as_ref().and_then(|t| self.decls.ty(t)) {
-            Some(t) => Ok(t),
+        if let Some(t) = ty.as_ref().and_then(|t| self.decls.ty(t)) {
+            return Ok(t);
+        }
+        // A length no type holds, in a local's or a cast's written type as
+        // in a declaration's (review rv84a F5).
+        match self.overlong_length(t, at) {
+            Some(why) => Err(why),
             None => Err(self.defect(
                 at,
                 format!(

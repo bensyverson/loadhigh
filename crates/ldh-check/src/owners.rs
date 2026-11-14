@@ -6,6 +6,8 @@
 //! where the walk said nothing of that code there, so a program the walk
 //! accepts is never left with no typed AST and no error.
 
+use std::collections::{HashMap, HashSet};
+
 use ldh_diag::{Code, Diagnostic};
 
 /// Whether a judge owns `code` (part 12 ▸ Typing: `fit`, `operands`,
@@ -94,27 +96,53 @@ pub(crate) fn merge(
     if walk.iter().any(error) {
         walk.extend(sole);
     }
-    let elab = elab.into_iter().filter(|d| !kept.contains(d));
+    let kept_set = Bag::of(&kept);
+    let elab = elab.into_iter().filter(|d| !kept_set.holds(d));
     let (owned, mut others): (Vec<Diagnostic>, Vec<Diagnostic>) =
         elab.partition(|d| from_elaborator(d.code));
     // The resolver's kept diagnostics are in `earlier` too: once is enough
     // (a copy sorted apart from its twin by another report at its start
     // escapes the final dedup).
-    let earlier = earlier.into_iter().filter(|d| !kept.contains(d));
+    let earlier = earlier.into_iter().filter(|d| !kept_set.holds(d));
     let (earlier_owned, earlier_others): (Vec<Diagnostic>, Vec<Diagnostic>) =
         earlier.partition(|d| elaborator_only(d.code));
+    drop(kept_set);
     walk.extend(kept);
     others.extend(earlier_others);
     walk.extend(owned);
     walk.extend(earlier_owned);
     if !walk.iter().any(error) {
         // A warning both give is the walk's.
-        let given = |d: &Diagnostic, walk: &[Diagnostic]| {
-            walk.iter()
-                .any(|w| w.code == d.code && w.primary == d.primary)
-        };
-        let others: Vec<Diagnostic> = others.into_iter().filter(|d| !given(d, &walk)).collect();
+        let given: HashSet<(Code, &str, usize, usize)> = walk.iter().map(place).collect();
+        let others: Vec<Diagnostic> = others
+            .into_iter()
+            .filter(|d| !given.contains(&place(d)))
+            .collect();
         walk.extend(others);
     }
     walk
+}
+
+/// A diagnostic's code and where it points.
+fn place(d: &Diagnostic) -> (Code, &str, usize, usize) {
+    (d.code, &d.primary.file, d.primary.start, d.primary.end)
+}
+
+/// Diagnostics found by equality in about constant time, by their code
+/// and place first (a `Vec::contains` per diagnostic was quadratic in the
+/// moved refusals: review rv84a F4).
+struct Bag<'d>(HashMap<(Code, &'d str, usize, usize), Vec<&'d Diagnostic>>);
+
+impl<'d> Bag<'d> {
+    fn of(ds: &'d [Diagnostic]) -> Self {
+        let mut map: HashMap<_, Vec<&Diagnostic>> = HashMap::new();
+        for d in ds {
+            map.entry(place(d)).or_default().push(d);
+        }
+        Self(map)
+    }
+
+    fn holds(&self, d: &Diagnostic) -> bool {
+        self.0.get(&place(d)).is_some_and(|ds| ds.contains(&d))
+    }
 }

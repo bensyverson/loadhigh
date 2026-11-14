@@ -56,9 +56,9 @@ pub struct MapData {
     pub cell: u8,
     pub storage: MapStorage,
     /// Rows top to bottom, each the same width: a cell's tile kind, by
-    /// index into the tileset's members; None for a named point's cell
-    /// (`'p': point Start`), which no part gives a tile (question 434; a
-    /// spawn entry with no kind is D-LEGEND-NO-TILE).
+    /// index into the tileset's members. None in no checked program: a
+    /// spawn or point entry with no kind is D-LEGEND-NO-TILE (question
+    /// 434; rulings ▸ Eighty-second round 5, Eighty-third round 1).
     pub rows: Vec<Vec<Option<u16>>>,
     /// The legend's spawns, in reading order (rows top to bottom, each
     /// left to right): the order the scene start makes them (04 §3 ▸

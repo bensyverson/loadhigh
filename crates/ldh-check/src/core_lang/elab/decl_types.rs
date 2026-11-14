@@ -36,8 +36,14 @@ impl<'a> Elab<'a, '_> {
     /// Revision 38), a use of the name as a value's is: moved from the
     /// walk (check.rs ▸ resolve_type; question 428 (c)).
     pub(super) fn ambiguous_type(&mut self, t: TypeRef<'a>, at: Origin) -> Option<Reported> {
-        let ldh_syntax::ast::TypeShape::Named { path, .. } = t.shape() else {
-            return None;
+        use ldh_syntax::ast::TypeShape;
+        let path = match t.shape() {
+            TypeShape::Named { path, .. } => path,
+            // An element's type is a written type too (review rv84a F6).
+            TypeShape::Array { elem, .. } | TypeShape::Ring { elem, .. } => {
+                return self.ambiguous_type(elem, at);
+            }
+            _ => return None,
         };
         let [head] = path.as_slice() else {
             return None;

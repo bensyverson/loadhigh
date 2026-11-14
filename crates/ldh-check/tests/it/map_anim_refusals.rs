@@ -93,17 +93,67 @@ fn the_remedy_keeps_the_spawns_pool_and_arguments() {
     );
 }
 
+// This was `a_named_point_is_not_judged_beside_a_refused_spawn`: 02's
+// grammar gave a `point` entry no place for a tile kind, so the refusal
+// reached spawns alone. Rulings ▸ Eighty-third round 1 (leaf `c5GAGs`)
+// gives a point its kind, `'p': empty point Start`, and refuses one with
+// none as a spawn entry is.
 #[test]
-fn a_named_point_is_not_judged_beside_a_refused_spawn() {
-    // 02's grammar gives a `point` entry no place for a tile kind, so the
-    // ruling's refusal reaches the spawn entry alone (the report says why).
+fn a_point_entry_naming_no_tile_kind_is_d_legend_no_tile() {
+    let src = map("cell 8 ram", "'.': empty, 'p': point Start", ".p\n");
+    let d = one(&src, Code::LegendNoTile);
+    assert_eq!(
+        d.message,
+        "legend entry 'p' of map level names no tile kind, so no part says what its cells show"
+    );
+    assert_eq!(
+        d.remedy.as_deref(),
+        Some("name the tile under it: 'p': empty point Start")
+    );
+    at(&src, &d, "'p'");
+}
+
+#[test]
+fn a_point_and_a_spawn_with_no_tile_kind_are_each_refused() {
     let src = map(
         "cell 8 ram",
         "'.': empty, 'p': point Start, '@': spawn Hero",
         ".p@\n",
     );
+    let got: Vec<Diagnostic> = errors(&src)
+        .into_iter()
+        .filter(|d| d.code == Code::LegendNoTile)
+        .collect();
+    assert_eq!(got.len(), 2, "{got:?}");
+    at(&src, &got[0], "'p'");
+    at(&src, &got[1], "'@'");
+}
+
+#[test]
+fn a_point_entry_naming_its_tile_kind_checks() {
+    let src = map("cell 8 ram", "'.': empty, 'p': wall point Start", ".p\n");
+    let checked = check(&src);
+    assert!(checked.diagnostics.is_empty(), "{:?}", checked.diagnostics);
+    assert!(checked.runnable().is_some());
+}
+
+/// A legend naming no kind, on a map with no `tiles` option, gives the
+/// remedy no kind to offer: it withholds the entry and names the word the
+/// kind goes before.
+#[test]
+fn a_point_entry_with_no_kind_to_offer_withholds_the_entry() {
+    let src = map("cell 8 ram", "'p': point Start", "p\n");
     let d = one(&src, Code::LegendNoTile);
-    at(&src, &d, "'@'");
+    assert_eq!(
+        d.remedy.as_deref(),
+        Some("name the tile under it: write a tile kind before point")
+    );
+    let src = map("cell 8 ram tiles ts", "'p': point Start", "p\n");
+    let d = one(&src, Code::LegendNoTile);
+    assert_eq!(
+        d.remedy.as_deref(),
+        Some("name the tile under it: 'p': empty point Start")
+    );
 }
 
 #[test]
@@ -248,4 +298,21 @@ fn a_map_option_is_refused_beside_another_error() {
     let codes: Vec<Code> = errors(&src).iter().map(|d| d.code).collect();
     assert!(codes.contains(&Code::MapOption), "{codes:?}");
     assert!(codes.contains(&Code::TypeMismatch), "{codes:?}");
+}
+
+/// A point's kind is judged as a spawn's is: one its map's tileset lacks
+/// is D-UNKNOWN-NAME, once (legend_kinds.rs reads each entry's first word,
+/// which a point's kind now is; leaf `c5GAGs`).
+#[test]
+fn a_point_entrys_unknown_tile_kind_is_unknown_once() {
+    let src = map(
+        "cell 8 ram tiles ts",
+        "'.': empty, 'p': lava point Start",
+        ".p\n",
+    );
+    let got: Vec<String> = errors(&src)
+        .iter()
+        .map(|d| format!("{} {}", d.code.name(), d.message))
+        .collect();
+    assert_eq!(got, ["D-UNKNOWN-NAME ts.lava is not declared"], "{src}");
 }

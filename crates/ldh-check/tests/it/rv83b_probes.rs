@@ -86,7 +86,6 @@ fn a_wait_over_names_hiding_a_zero_constant_is_not_wait_zero() {
 /// have (shape_refusals.rs ▸ single_kind_value checks `Def::Kind`, not that
 /// the kind has no pool).
 #[test]
-#[ignore = "rv83b F2: if let of a pooled kind is D-NEVER-NONE with remedy test Shot.alive"]
 fn if_let_of_a_pooled_kind_is_not_a_single_kind_never_none() {
     let src = "actor Shot 8x8 {\n  hp: u8 = 1\n}\npool shots: Shot[4]\nproc p() {\n  if let Shot {\n    return\n  }\n}\n";
     let got = diags(src);
@@ -103,8 +102,12 @@ fn if_let_of_a_pooled_kind_is_not_a_single_kind_never_none() {
 /// F3: the payload-count remedy names the variant's fields as binders, so
 /// a field named like a parameter or local gives a fixed program that is
 /// D-SHADOWS-LOCAL (D-PATTERN-MISSING-PAYLOAD's remedy offers `_` too).
+/// Leaf Q21x4z: the remedy leads with `_` per field, which binds nothing,
+/// and names the fields as the binding alternative, as
+/// D-PATTERN-MISSING-PAYLOAD's does. (The probe as filed pinned the old
+/// remedy and expected the shadowing `.Hit(amt)` to check clean, which
+/// no remedy could make true; it now applies the `_` form.)
 #[test]
-#[ignore = "rv83b F3: the payload-count remedy's binders shadow a parameter"]
 fn the_payload_count_remedy_gives_a_program_that_checks() {
     let head = "union A { Hit(amt: u8), Stop }\nproc p(amt: u8, a: A) {\n  match a {\n";
     let src = format!("{head}    .Hit(x, y) => {{}}\n    .Stop => {{}}\n  }}\n}}\n");
@@ -114,10 +117,11 @@ fn the_payload_count_remedy_gives_a_program_that_checks() {
         [(
             "D-ARG-COUNT",
             ".Hit(x, y)".to_owned(),
-            "write one pattern per field: .Hit(amt)".to_owned()
+            "write one pattern per field: .Hit(_) to ignore the payload, or .Hit(amt) to bind it"
+                .to_owned()
         )]
     );
-    let fixed = format!("{head}    .Hit(amt) => {{}}\n    .Stop => {{}}\n  }}\n}}\n");
+    let fixed = format!("{head}    .Hit(_) => {{}}\n    .Stop => {{}}\n  }}\n}}\n");
     assert_eq!(diags(&fixed), [], "the remedy applied");
 }
 
@@ -127,7 +131,6 @@ fn the_payload_count_remedy_gives_a_program_that_checks() {
 /// D-TYPE-MISMATCH: the remedy does not reach the error, `return` of a
 /// value from a proc.
 #[test]
-#[ignore = "rv83b F4: return .Stop from a proc names a remedy whose fix is still refused"]
 fn returning_a_member_from_no_result_names_the_return_remedy() {
     let head = "union Cmd { Move(by: u8), Stop }\nproc q() {\n";
     let src = format!("{head}  return .Stop\n}}\n");
@@ -143,13 +146,13 @@ fn returning_a_member_from_no_result_names_the_return_remedy() {
 /// errors whose one report is D-CHECKER-GAP, which 08 Revision 153 keeps
 /// for programs with no user error: a destructuring `let` of a value that
 /// is no tuple (form 1 in a `let`, stmts.rs ▸ bind_one), and `if let` of a
-/// pool's or a protocol's name (form 6's siblings).
+/// pool's or a protocol's name (form 6's siblings). Leaf Q21x4z dropped
+/// the probe's `let (q, w) = v` of a `v2`: a vector destructures (rv84a's
+/// probe pins it clean), so it has no error to give.
 #[test]
-#[ignore = "rv83b F5: tuple let of a non-tuple, if let of a pool or protocol are D-CHECKER-GAP"]
 fn sibling_shape_errors_are_no_checker_gap() {
     for (head, body) in [
         ("", "proc p(m: u8) {\n  let (q, w) = m\n}\n"),
-        ("", "proc p(v: v2) {\n  let (q, w) = v\n}\n"),
         (
             "actor Shot 8x8 {\n  hp: u8 = 1\n}\npool shots: Shot[4]\n",
             "proc p() {\n  if let shots {\n    return\n  }\n}\n",
@@ -184,4 +187,96 @@ fn a_stepped_local_is_named_a_type_holding_its_own_range() {
             "{src}\n{got:#?}"
         );
     }
+}
+
+// ---- leaf Q21x4z: the fixes' wordings, each beside an unrelated error ----
+
+/// Each diagnostic as `CODE [spanned text] message | remedy`.
+fn shown(src: &str) -> Vec<String> {
+    ldh_check::check(&[parse_ok(src)])
+        .diagnostics
+        .iter()
+        .map(|d| {
+            format!(
+                "{} [{}] {} | {}",
+                d.code.name(),
+                &src[d.primary.start..d.primary.end],
+                d.message,
+                d.remedy.clone().unwrap_or_default()
+            )
+        })
+        .collect()
+}
+
+/// An unrelated walk error, so a report the merge would drop beside one
+/// shows (gotchas 2026-11-14, owners.rs ▸ merge).
+const BESIDE: &str = "proc unrelated() {\n  let bad: u8 = true\n}\n";
+
+fn with_and_beside(src: &str, want: &[&str]) {
+    for s in [src.to_owned(), format!("{src}{BESIDE}")] {
+        let got: Vec<String> = shown(&s)
+            .into_iter()
+            .filter(|d| !d.contains("[true]"))
+            .collect();
+        assert_eq!(got, want, "{s}");
+    }
+}
+
+/// F2: a pooled kind's name in a `let` clause, bound or bare, is
+/// D-NOT-SINGLE-KIND's second wording at the clause.
+#[test]
+fn a_pooled_kind_let_clause_is_not_single_kind() {
+    let head = "actor Shot 8x8 {\n  hp: u8 = 1\n}\npool shots: Shot[4]\n";
+    with_and_beside(
+        &format!("{head}proc p() {{\n  if let s = Shot {{\n    return\n  }}\n}}\n"),
+        &[
+            "D-NOT-SINGLE-KIND [let s = Shot] let s = Shot: Shot has pool shots, so there is no single slot | iterate the pool, or use shots.first",
+        ],
+    );
+    with_and_beside(
+        &format!("{head}proc p() {{\n  guard let Shot else {{\n    return\n  }}\n}}\n"),
+        &[
+            "D-NOT-SINGLE-KIND [let Shot] let Shot: Shot has pool shots, so there is no single slot | iterate the pool, or use shots.first",
+        ],
+    );
+}
+
+/// F4: a value that takes its type from its place, returned from no
+/// result, is the return's D-TYPE-MISMATCH, whose remedy is the return's.
+#[test]
+fn a_contextual_value_returned_from_no_result_is_the_returns_mismatch() {
+    for (value, got) in [
+        ("none", "none"),
+        ("(1, 2)", "v2"),
+        ("(1, 2, 3)", "a tuple of 3"),
+        (".Move(by: 1)", "a variant written .name"),
+        (".Stop", "a member written .name"),
+        ("[1, 2]", "an array"),
+    ] {
+        let src =
+            format!("union Cmd {{ Move(by: u8), Stop }}\nproc q() {{\n  return {value}\n}}\n");
+        let want = format!(
+            "D-TYPE-MISMATCH [{value}] expected no value in return of proc q, found {got} ({value}) | write return alone: proc q has no result"
+        );
+        with_and_beside(&src, &[want.as_str()]);
+    }
+}
+
+/// F5: a protocol's name in a `let` clause is the set of its live
+/// conformers, no optional: D-NEVER-NONE worded as for a callable's name.
+#[test]
+fn a_protocol_let_clause_is_never_none() {
+    let head = "protocol Hp { hp: u8 }\nactor Shot: Hp 8x8 {\n  hp: u8 = 1\n}\n";
+    with_and_beside(
+        &format!("{head}proc p() {{\n  if let Hp {{\n    return\n  }}\n}}\n"),
+        &[
+            "D-NEVER-NONE [let Hp] Hp cannot be none here (it names a protocol), so let Hp always holds | drop let Hp; Hp is not an optional",
+        ],
+    );
+    with_and_beside(
+        &format!("{head}proc p() {{\n  if let h = Hp {{\n    return\n  }}\n}}\n"),
+        &[
+            "D-NEVER-NONE [let h = Hp] Hp cannot be none here (it names a protocol), so let h = Hp always holds | drop let h = Hp and write Hp for h",
+        ],
+    );
 }

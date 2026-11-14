@@ -32,10 +32,13 @@ impl<'a> Elab<'a, '_> {
             let close = text[open..].find(']').map_or(text.len(), |i| open + i);
             let digits = text[open + 1..close].trim();
             from = close.min(text.len());
-            let Ok(n) = digits.parse::<u64>() else {
-                continue;
-            };
-            if n <= u64::from(u32::MAX) {
+            // A length past a u64 is past a u32 too (review rv84a F5).
+            if digits.is_empty()
+                || !digits.bytes().all(|b| b.is_ascii_digit())
+                || digits
+                    .parse::<u64>()
+                    .is_ok_and(|n| n <= u64::from(u32::MAX))
+            {
                 continue;
             }
             let lead = text[open + 1..close].len() - text[open + 1..close].trim_start().len();
@@ -106,8 +109,15 @@ impl<'a> Elab<'a, '_> {
             .find(|c: char| !(c.is_alphanumeric() || c == '_'))
             .unwrap_or(rest.len() - lead);
         let word = rest[lead..lead + len].to_owned();
-        let ty = self.syms_here().named_type(&word)?;
         let start = origin.span.start as usize + colon + 1 + lead;
+        // A row type two modules bring in is D-AMBIGUOUS-NAME, as any
+        // written type is (review rv84a F6).
+        let span = self.files[origin.file.0 as usize].span(start, start + len);
+        if let Some(d) = self.syms_here().ambiguous_use(&word, span) {
+            self.report_moved(vec![d]);
+            return Some(Reported::issued());
+        }
+        let ty = self.syms_here().named_type(&word)?;
         let at = self.word_origin(origin, start, start + len);
         let cols: Vec<&str> = columns.iter().map(|c| c.text).collect();
         let remedy = format!(

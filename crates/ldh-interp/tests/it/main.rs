@@ -55,6 +55,7 @@ mod rv83b_probes;
 mod semantics;
 mod support;
 mod suspend_named;
+mod table_index;
 mod test_runner;
 pub(crate) mod traces;
 mod typed_decls;

@@ -64,9 +64,13 @@ impl<'a> Elab<'a, '_> {
         let remedy = if fields.is_empty() {
             format!("write {written}, without parentheses")
         } else {
+            // `_` first, which binds nothing, so the remedy never shadows a
+            // local named like a field (review rv83b F3), as
+            // D-PATTERN-MISSING-PAYLOAD's does.
             let names: Vec<&str> = fields.iter().map(|(f, _)| *f).collect();
+            let wild = vec!["_"; fields.len()].join(", ");
             format!(
-                "write one pattern per field: {written}({})",
+                "write one pattern per field: {written}({wild}) to ignore the payload, or {written}({}) to bind it",
                 names.join(", ")
             )
         };
@@ -111,16 +115,24 @@ impl<'a> Elab<'a, '_> {
     /// that value's refusal (`at`, the `return`).
     #[inline(never)]
     pub(super) fn returned_from_no_result(&mut self, e: &Expr<'a>, at: Origin) -> Reported {
-        let v = self.synth(e);
-        let v = self.settle(v);
-        let ty = match v {
-            super::Val::Typed(t) if !matches!(t.ty, Type::Error | Type::Unit) => t.ty,
-            super::Val::Unknown { why, .. } => return why,
-            _ => return self.elsewhere(at, "a value returned from no result"),
+        // A value that takes its type from its place (`.Stop`, `none`,
+        // `(1, 2)`) has none here: its own refusal, D-ANNOTATION-NEEDED,
+        // named a fix the return still refuses (review rv83b F4).
+        let (got, ty) = match contextual(e) {
+            Some(got) => (got, None),
+            None => {
+                let v = self.synth(e);
+                let v = self.settle(v);
+                let ty = match v {
+                    super::Val::Typed(t) if !matches!(t.ty, Type::Error | Type::Unit) => t.ty,
+                    super::Val::Unknown { why, .. } => return why,
+                    _ => return self.elsewhere(at, "a value returned from no result"),
+                };
+                (self.decls.name(&ty), Some(ty))
+            }
         };
-        let got = self.decls.name(&ty);
         let item = self.label.clone();
-        let remedy = if self.frame.callable.is_empty() {
+        let remedy = if self.frame.callable.is_empty() || ty.is_none() {
             format!("write return alone: {item} has no result")
         } else {
             format!("write return alone, or declare {item}'s result type (-> {got})")
@@ -139,6 +151,74 @@ impl<'a> Elab<'a, '_> {
             )
             .with_remedy(remedy);
         self.report(d)
+    }
+}
+
+/// What `e` is, for a message, where it is a value that takes its type
+/// from its place: a member or variant written with a leading dot, `none`,
+/// a tuple or an array literal. None for any other value.
+fn contextual(e: &Expr<'_>) -> Option<String> {
+    match &e.kind {
+        ExprKind::Member(_) => Some("a member written .name".to_owned()),
+        ExprKind::Call(c) if c.callee.is_variant() => Some("a variant written .name".to_owned()),
+        ExprKind::Lit(ldh_syntax::ast::LitKind::None, _) => Some("none".to_owned()),
+        ExprKind::Tuple(parts) if parts.len() == 2 => Some("v2".to_owned()),
+        ExprKind::Tuple(parts) => Some(format!("a tuple of {}", parts.len())),
+        ExprKind::List(_) => Some("an array".to_owned()),
+        _ => None,
+    }
+}
+
+impl<'a> Elab<'a, '_> {
+    /// D-NEVER-NONE at the `let` clause at `clause` whose value names a
+    /// protocol, the set of its live conformers (03 ▸ Protocols 3), which
+    /// is no optional, as a pool's name is: `Hp cannot be none here (it
+    /// names a protocol), so let Hp always holds` (08 Revision 74's "a
+    /// value with a known type that is not optional"; review rv83b F5).
+    /// None where `value` names no protocol.
+    #[inline(never)]
+    pub(super) fn protocol_never_none(
+        &mut self,
+        pattern: &super::super::stmt::Pattern<'_>,
+        (value, unwrap): (&Expr<'a>, bool),
+        clause: Origin,
+    ) -> Option<Reported> {
+        use crate::optional_flow::never::{Form, wording};
+        // `let g = Hp else { … }` keeps the walk's D-POOL-TYPE-PLACE for
+        // its local, the one report of that fault.
+        if !matches!(value.kind, ExprKind::Name(_) | ExprKind::Field(..))
+            || clause.sugar == Some(ldh_ir::ast::Sugar::LetElse)
+        {
+            return None;
+        }
+        if let Err(why) = self.protocol_named(value)? {
+            return Some(why);
+        }
+        // An unwrapped name's origin is its whole clause, `let Hp`.
+        let s = match (unwrap, &value.kind) {
+            (true, ExprKind::Name(n)) => *n,
+            _ => self.text(value.origin),
+        };
+        let binder = self.text(pattern.origin);
+        let form = if unwrap {
+            Form::Unwrap
+        } else {
+            Form::Bind(binder)
+        };
+        let (test, outcome, action) = wording(&form, s, false);
+        let d = self.catalog(
+            Code::NeverNone,
+            clause,
+            &[
+                ("subject", s),
+                ("why", "it names a protocol"),
+                ("test", &test),
+                ("outcome", outcome),
+                ("action", &action),
+            ],
+        );
+        self.report_moved(vec![d]);
+        Some(Reported::issued())
     }
 
     /// Whether `value`, a `let` clause's value typed `v`, is a single
@@ -170,6 +250,16 @@ impl<'a> Elab<'a, '_> {
         } else {
             format!("let {} = {kind}", self.text(pattern.origin))
         };
+        // A pooled kind's name has no one slot to test (review rv83b F2).
+        if let Some(pool) = self.decls.syms.kinds.get(kind).and_then(|s| s.pool) {
+            let written = self.text(clause);
+            let d = self.catalog_also(
+                Code::NotSingleKind,
+                clause,
+                &[("test", written), ("kind", kind), ("pool", pool)],
+            );
+            return self.report(d);
+        }
         let why = format!("its type is {kind}");
         let action = format!("test {kind}.alive");
         let d = self.catalog(

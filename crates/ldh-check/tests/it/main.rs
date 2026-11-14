@@ -4,6 +4,7 @@ mod bare_frames;
 mod brace_escapes;
 mod by_value_exclusivity;
 mod cfg;
+mod collection_index;
 mod compound_core_code;
 mod core_desugar;
 mod core_desugar_limits;

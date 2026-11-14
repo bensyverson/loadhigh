@@ -256,7 +256,9 @@ catalog! {
     NotSingleKind = "D-NOT-SINGLE-KIND", Never,
         "{kind}.{field}: {kind} has pool {pool}, so there is no single slot",
         "iterate the pool, or use {pool}.first",
-        [("kind", "Paddle"), ("field", "pos"), ("pool", "paddles")];
+        [("kind", "Paddle"), ("field", "pos"), ("pool", "paddles")],
+        also "{test}: {kind} has pool {pool}, so there is no single slot",
+        [("test", "let Paddle"), ("kind", "Paddle"), ("pool", "paddles")];
     ProtocolFieldMissing = "D-PROTOCOL-FIELD-MISSING", Never,
         "actor {actor} conforms to {protocol} but has no field {field}: {ty}",
         "add the field, or drop the conformance",

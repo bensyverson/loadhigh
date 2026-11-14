@@ -641,7 +641,8 @@ fn rv63_legend_kinds_beside_spawns_and_points() {
             "{GAME}{sets}map lv cell 8 ram tiles forest legend {{ {legend} }} \"\"\"\n.\n\"\"\"\n"
         )
     };
-    let ok = map("'.': grass spawn Hero, '#': tree, 'p': point Start");
+    // A point names its tile (rulings ▸ Eighty-third round 1, leaf c5GAGs).
+    let ok = map("'.': grass spawn Hero, '#': tree, 'p': tree point Start");
     assert!(
         refused_in_either(std::slice::from_ref(&ok)).is_empty(),
         "{}",

@@ -28,6 +28,9 @@ impl<'a> Elab<'a, '_> {
         if let Some(why) = self.never_none_declaration(value, unwrap, origin) {
             return Err(why);
         }
+        if let Some(why) = self.protocol_never_none(pattern, (value, unwrap), origin) {
+            return Err(why);
+        }
         let v = self.synth(value);
         let number = Self::number_literal(&v);
         let decl = if origin.sugar == Some(ldh_ir::ast::Sugar::LetElse) {

@@ -3,7 +3,7 @@
 //! top-level `let` const_values.rs folds, or an integer operation on such
 //! constants, a shift among them.
 
-use ldh_ir::ast::{Expr as Typed, ExprKind as TKind, Operands, Type};
+use ldh_ir::ast::{Check, Conversion, Expr as Typed, ExprKind as TKind, Operands, Type};
 
 use super::Elab;
 
@@ -30,8 +30,23 @@ impl Elab<'_, '_> {
         match &e.kind {
             TKind::Const(v) if matches!(e.ty, Type::Scalar(s) if s.integer()) => Some(v.raw()),
             TKind::Name(ldh_ir::ast::Name::Global(g)) => self.decls.constant(*g),
-            TKind::Convert { value, .. } if matches!(e.ty, Type::Scalar(s) if s.integer()) => {
-                self.value_of(value, fold)
+            // An `as!` takes the low bits on the target (03 ▸ Conversions),
+            // whatever the fold: `-1 as! u8` is 255 (review rv84a F1, F2).
+            // Any other conversion keeps the value, which the target must
+            // hold.
+            TKind::Convert { conversion, value } => {
+                let Type::Scalar(s) = e.ty else { return None };
+                if !s.integer() {
+                    return None;
+                }
+                let v = self.value_of(value, fold)?;
+                match conversion {
+                    Conversion::Cast {
+                        check: Check::Unchecked,
+                        ..
+                    } => Some(wrap(v, s.lo(), s.hi())),
+                    _ => (s.lo()..=s.hi()).contains(&v).then_some(v),
+                }
             }
             // A shift's operands are its own shape, the result the value's
             // type (`(N + 1) << 1`).
