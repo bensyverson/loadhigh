@@ -18,6 +18,8 @@ use ldh_ir::ast::{
     UnionDecl, VariantDecl,
 };
 
+use ldh_syntax::ast::ItemKind;
+
 use super::super::stmt::Program as Core;
 use super::Decls;
 use crate::ty::Ty;
@@ -40,6 +42,14 @@ pub(super) fn skeleton(
         .files
         .iter()
         .flatten()
+        // `start Level`, `tileprops ts` and `tilepal ts` name a declaration
+        // and declare none: the declaration's origin is its own item's.
+        .filter(|i| {
+            !matches!(
+                i.kind,
+                ItemKind::Start | ItemKind::Tileprops | ItemKind::Tilepal
+            )
+        })
         .filter_map(|i| Some((i.name?.text, i.origin)))
         .collect();
     let at = |n: &str| origins.get(n).copied().unwrap_or_else(hidden);
@@ -187,6 +197,7 @@ pub(super) fn skeleton(
                 .map(|a| (*a).to_owned())
                 .collect(),
             parts: decls.part_decls(n),
+            data: Default::default(),
         })
         .collect();
     let callables = decls

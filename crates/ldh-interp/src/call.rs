@@ -111,6 +111,8 @@ impl<'a> Exec<'_, 'a> {
             label: self.label,
             running: crate::exec::Running::Body,
         };
+        // A write after the call is the calling statement's (wlog.rs).
+        let calling = inner.world.cur;
         let out = match inner.deeper(BODY_WEIGHT, at) {
             Ok(()) => {
                 let out = inner.run(&mut frames, env, new_base);
@@ -119,6 +121,7 @@ impl<'a> Exec<'_, 'a> {
             }
             Err(e) => Err(e),
         };
+        inner.world.cur = calling;
         env.slots.truncate(new_base);
         // The value is of the declared return type already (the typed AST
         // fitted it at the `return`); a store checks it is.

@@ -324,6 +324,7 @@ pub fn start_state<'a>(def: &OwnerDef<'a>, fields: Vec<Val>) -> OwnerState<'a> {
             .collect(),
         every_due: vec![false; n],
         at: BTreeMap::new(),
+        anim_t: 0,
     }
 }
 
@@ -354,6 +355,10 @@ pub fn start_scene<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize) -
     // so a default cannot read the old scene's fields.
     world.scene = start_state(def, Vec::new());
     world.scene_index = index;
+    // A `ram` map's shadow is the showing scene's, loaded again at every
+    // start (04 §7 ▸ A scene resets itself at every start).
+    world.maps = vec![None; model.typed.assets.len()];
+    world.scene_map = None;
     Exec {
         model,
         world: &mut *world,
@@ -361,7 +366,8 @@ pub fn start_scene<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize) -
         label: None,
         running: crate::exec::Running::Trail,
     }
-    .start_fields(OwnerId::Scene, def)
+    .start_fields(OwnerId::Scene, def)?;
+    crate::assets::start_settings(model, world, index)
 }
 
 /// Aborts `owner`'s trails: each one's `finally` bodies run, innermost

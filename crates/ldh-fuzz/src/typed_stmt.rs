@@ -17,6 +17,7 @@ impl<'p> Walk<'p> {
     /// Walks every declaration and body of the program.
     pub(crate) fn program(&mut self) {
         let p = self.program;
+        self.assets();
         for g in &p.globals {
             self.declared(&g.origin, &g.ty);
             if let Some(v) = &g.value {

@@ -161,6 +161,7 @@ fn a_handle_or_reference_of_a_narrower_type_needs_no_node() {
         members: Vec::new(),
         anims: Vec::new(),
         parts: Vec::new(),
+        data: Default::default(),
     });
     assert_eq!(rules(&p), Vec::<&str>::new());
 }
@@ -215,4 +216,84 @@ fn a_refused_programs_tree_keeps_every_guarantee() {
     let printed = ldh_ir::ast::Printer::new(&checked.typed).program();
     assert!(printed.contains("<error>"), "{printed}");
     assert_eq!(violations(&checked.typed, &[src]), []);
+}
+
+/// The platformer's maps, tileprops and animations (leaf JOXGM2) name
+/// only what exists.
+#[test]
+fn the_platformers_asset_data_keeps_every_guarantee() {
+    let path = super::corpus::root().join("fixtures/programs/plat.ldh");
+    let source = std::fs::read_to_string(path).expect("plat");
+    let files = vec![ldh_syntax::check("plat.ldh", &source)];
+    let checked = ldh_check::check(&files);
+    let typed = checked.runnable().expect("a typed AST");
+    assert!(
+        matches!(
+            typed
+                .assets
+                .iter()
+                .find(|a| a.name == "level")
+                .map(|a| &a.data),
+            Some(ldh_ir::ast::AssetData::Map(_))
+        ),
+        "the map's data"
+    );
+    assert_eq!(violations(typed, &[source.as_str()]), []);
+}
+
+/// A legend spawn into a pool of another kind, or a cell past its
+/// tileset's kinds, names nothing.
+#[test]
+fn asset_data_naming_nothing_breaks_a_guarantee() {
+    use ldh_ir::ast::{
+        AssetData, AssetDecl, AssetId, AssetKind, KindId, LegendSpawn, MapData, MapStorage,
+    };
+    let asset = |name: &str, kind, members: &[&str], data| AssetDecl {
+        name: name.into(),
+        origin: origin(),
+        kind,
+        path: None,
+        members: members.iter().map(|m| (*m).to_owned()).collect(),
+        anims: Vec::new(),
+        parts: Vec::new(),
+        data,
+    };
+    let map = |rows: Vec<Vec<Option<u16>>>, spawns| {
+        AssetData::Map(MapData {
+            tileset: AssetId(0),
+            cell: 8,
+            storage: MapStorage::Ram,
+            rows,
+            spawns,
+        })
+    };
+    let mut p = Program::default();
+    p.assets
+        .push(asset("ts", AssetKind::Tiles, &["a", "b"], AssetData::None));
+    p.assets.push(asset(
+        "ok",
+        AssetKind::Map,
+        &[],
+        map(vec![vec![Some(1), None]], Vec::new()),
+    ));
+    assert_eq!(rules(&p), Vec::<&str>::new());
+    p.assets.push(asset(
+        "past",
+        AssetKind::Map,
+        &[],
+        map(vec![vec![Some(2)]], Vec::new()),
+    ));
+    let spawn = LegendSpawn {
+        row: 0,
+        col: 0,
+        kind: KindId(0),
+        pool: None,
+    };
+    p.assets.push(asset(
+        "nokind",
+        AssetKind::Map,
+        &[],
+        map(vec![vec![Some(0)]], vec![spawn]),
+    ));
+    assert_eq!(rules(&p), ["asset data naming no member, kind or pool"; 2]);
 }

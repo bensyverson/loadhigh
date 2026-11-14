@@ -117,6 +117,7 @@ impl Printer<'_> {
                 text.push_str(&format!(" part {}: {ty}", part.name));
             }
             self.line(out, 0, &text, Some(&d.origin));
+            self.asset_data(out, d);
         }
         for (i, d) in p.callables.iter().enumerate() {
             let id = CallableId(i as u32);

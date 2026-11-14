@@ -59,8 +59,12 @@ pub struct OwnerState<'a> {
     /// since its last unfrozen turn (rulings ▸ Fiftieth round 3: a firing
     /// is delayed past frozen turns, never dropped by them).
     pub every_due: Vec<bool>,
-    /// Each trail's resume point, as the trace's `at` names it.
-    pub at: BTreeMap<TrailLabel, &'static str>,
+    /// Each trail's resume point: the statement it last began, which the
+    /// trace's `at` names (wlog.rs ▸ statement_name).
+    pub at: BTreeMap<TrailLabel, &'a ldh_ir::ast::Stmt>,
+    /// An actor's animation counter (assets.rs ▸ anim_step): the runtime's,
+    /// not a field (09 ▸ Animations).
+    pub anim_t: u16,
 }
 
 impl<'a> OwnerState<'a> {
@@ -186,6 +190,19 @@ pub struct World<'a> {
     pub step_budget: u32,
     /// The top-level constants read so far (consts.rs).
     pub consts: HashMap<ldh_ir::ast::GlobalId, Constant>,
+    /// Each map asset's shadow, by asset index, once loaded by its scene's
+    /// start or written (assets.rs); None reads the map's data.
+    pub maps: Vec<Option<crate::assets::Grid>>,
+    /// The current scene's map, if it shows one.
+    pub scene_map: Option<ldh_ir::ast::AssetId>,
+    /// The statement running now, which a write is logged as.
+    pub cur: Option<&'a ldh_ir::ast::Stmt>,
+    /// This tick's writes to compared fields, in order (06 ▸ write log).
+    pub wlog: Vec<(String, &'a ldh_ir::ast::Stmt)>,
+    /// The write queue's visible lane (queue.rs).
+    pub queue: crate::queue::Queue,
+    /// What the record carries (wlog.rs).
+    pub shape: crate::wlog::TraceShape,
 }
 
 impl<'a> World<'a> {

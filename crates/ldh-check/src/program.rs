@@ -97,4 +97,15 @@ impl CheckedProgram<'_> {
     pub fn std_module(&self, name: &str) -> Option<&'static crate::StdModule> {
         self.symbols.std_module(name)
     }
+
+    /// The std module whose file is `file` in the typed AST's origins,
+    /// numbered after the program's files in the modules' order: its name
+    /// (`platformer`) and its source.
+    pub fn std_source(&self, file: ldh_ir::ast::FileId) -> Option<(&'static str, &'static str)> {
+        let i = (file.0 as usize).checked_sub(self.files.len())?;
+        let (_, m) = crate::core_lang::std_reached(&self.symbols)
+            .into_iter()
+            .nth(i)?;
+        Some((m.module.name(), m.program.files[0].source()))
+    }
 }

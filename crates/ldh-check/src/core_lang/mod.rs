@@ -195,6 +195,14 @@ pub(crate) fn node_kinds(
     out
 }
 
+/// Each std module a program reaches, in the order the typed AST numbers
+/// their files after the program's (std_merge.rs).
+pub(crate) fn std_reached(
+    syms: &crate::symbols::Symbols<'_>,
+) -> Vec<(String, &'static crate::std_modules::StdModule)> {
+    elab::std_reached(syms)
+}
+
 /// The test hook: the Core of a program and the desugarer's diagnostics.
 /// Hidden from the documentation, since the Core is not an interface.
 #[doc(hidden)]

@@ -24,6 +24,7 @@
 
 mod arms_optional;
 mod array_rule;
+mod asset_data;
 mod asset_members;
 mod beside_literal;
 mod binders;
@@ -104,6 +105,7 @@ mod side_tables;
 mod spawns;
 mod sprite_parts;
 mod std_merge;
+pub(crate) use std_merge::reached as std_reached;
 mod std_names;
 mod stmt_forms;
 mod stmt_leaves;

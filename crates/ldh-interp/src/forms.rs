@@ -19,7 +19,10 @@ use crate::value::{MISTYPED, Val};
 pub fn scalar(ty: &Type) -> Option<Scalar> {
     Some(match ty {
         Type::Scalar(s) => *s,
-        Type::Enum(_) | Type::Dir => Scalar::U8,
+        // A frame and a tile kind are their index in their asset's
+        // members, and an animation its index + 1 (0 is an actor's `anim`
+        // none): a `u8` each, as the S2 prototype and S7's ROM hold them.
+        Type::Enum(_) | Type::Dir | Type::Frame(_) | Type::Tile(_) | Type::Anim(_) => Scalar::U8,
         Type::Index(_, w) | Type::Row(_, w) => w.scalar(),
         _ => return None,
     })
@@ -219,9 +222,20 @@ impl<'a> Exec<'_, 'a> {
             // (lib.rs ▸ Interp::new).
             ExprKind::Error => Err(Unsupported::new(crate::REFUSED, at).into()),
             ExprKind::Member(m) => Ok(Val::Num(Value::new(i64::from(m.0), Scalar::U8))),
+            ExprKind::Frame { frame, .. } => {
+                Ok(Val::Num(Value::new(i64::from(*frame), Scalar::U8)))
+            }
+            ExprKind::TileKind { kind, .. } => {
+                Ok(Val::Num(Value::new(i64::from(*kind), Scalar::U8)))
+            }
+            ExprKind::Anim { anim, .. } => Ok(crate::assets::anim_value(*anim)),
+            ExprKind::SceneMap(s) => self.scene_map(Some(*s), at),
             ExprKind::None => match &e.ty {
                 Type::Optional(inner) if matches!(**inner, Type::Kind(_) | Type::Protocol(_)) => {
                     Ok(Val::Actor(None))
+                }
+                Type::Optional(inner) if matches!(**inner, Type::Anim(_)) => {
+                    Ok(Val::Num(Value::new(0, Scalar::U8)))
                 }
                 _ => Err(Unsupported::new("`none` of a type that is no reference", at).into()),
             },
@@ -262,12 +276,8 @@ impl<'a> Exec<'_, 'a> {
             ExprKind::Text(_)
             | ExprKind::Template(_)
             | ExprKind::Row(..)
-            | ExprKind::Frame { .. }
             | ExprKind::Frames(_)
-            | ExprKind::Anim { .. }
-            | ExprKind::TileKind { .. }
             | ExprKind::OptAlive(_)
-            | ExprKind::SceneMap(_)
             | ExprKind::Variant { .. }
             | ExprKind::ArrayRule { .. }
             | ExprKind::Is { .. }

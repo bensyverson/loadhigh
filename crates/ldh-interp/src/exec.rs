@@ -5,7 +5,6 @@ use crate::error::{DebugCheck, Fault, Limit, R, Unsupported};
 use crate::memory::{OwnerId, World};
 use crate::model::{Model, OwnerDef};
 use crate::race::RaceTurn;
-use crate::stmts::stmt_label;
 use crate::trail::{Env, ForOver, Frame, TrailLabel, Wait};
 use crate::value::Val;
 
@@ -227,10 +226,11 @@ impl<'w, 'a> Exec<'w, 'a> {
         }
         let st = &stmts[*next];
         *next += 1;
+        self.world.cur = Some(st);
         if let (Some(label), Running::Trail) = (self.label, self.running)
             && let Some(o) = self.world.owner_mut(self.owner)
         {
-            o.at.insert(label, stmt_label(st));
+            o.at.insert(label, st);
         }
         self.stmt(st, env, base)
     }

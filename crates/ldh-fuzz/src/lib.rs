@@ -37,6 +37,7 @@ mod mutate_forms;
 pub mod props;
 pub mod rng;
 mod tokens;
+mod typed_assets;
 pub mod typed_ast;
 mod typed_fit;
 mod typed_stmt;

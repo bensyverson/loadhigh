@@ -78,6 +78,8 @@ pub struct OwnerDef<'a> {
     /// An actor's collision box in its sprite: its offset from the
     /// sprite's top left, then its size, all in pixels.
     pub hitbox: (i64, i64, i64, i64),
+    /// An actor's sprite, whose animations its `anim` names.
+    pub sprite: Option<ast::AssetId>,
 }
 
 impl OwnerDef<'_> {
@@ -232,10 +234,16 @@ impl<'a> Model<'a> {
             let mut owner = owner(typed, &k.name, fields, &k.handlers, &k.script.block)?;
             owner.size = (i64::from(k.size.width), i64::from(k.size.height));
             owner.hitbox = hitbox(owner.size, k.hitbox);
+            owner.sprite = k.sprite;
             m.kinds.push(owner);
         }
         for sc in &typed.scenes {
-            if !sc.settings.is_empty() {
+            // `map` and `hud` run (assets.rs ▸ start_settings).
+            if sc
+                .settings
+                .iter()
+                .any(|s| !matches!(s, ast::SceneSetting::Map(_) | ast::SceneSetting::Hud { .. }))
+            {
                 return Err(Unsupported::new(
                     "a scene setting (part 2)",
                     text(&sc.origin),
@@ -393,6 +401,7 @@ fn owner<'a>(
         script,
         size: (0, 0),
         hitbox: (0, 0, 0, 0),
+        sprite: None,
     })
 }
 

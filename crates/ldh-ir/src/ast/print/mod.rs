@@ -5,6 +5,7 @@
 //! declaration behind it prints as `?n` rather than panicking, so a golden
 //! diff shows a bad tree instead of aborting.
 
+mod asset;
 mod decl;
 mod expr;
 mod stmt;

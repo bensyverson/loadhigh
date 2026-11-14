@@ -23,6 +23,7 @@
 )]
 
 mod arith;
+mod assets;
 mod builtins;
 mod call;
 mod consts;
@@ -41,6 +42,7 @@ mod matching;
 mod memory;
 mod model;
 mod place;
+mod queue;
 mod race;
 mod report;
 mod scheduler;
@@ -51,6 +53,7 @@ mod test_run;
 mod trace;
 mod trail;
 mod value;
+mod wlog;
 
 pub use error::{DebugCheck, Limit, OPTIONAL_CHAIN, OverflowOp, REFUSED, RunError, Unsupported};
 pub use exec::STEPS_PER_TICK;
@@ -63,6 +66,7 @@ pub use test_run::{
     TestsError, run_tests,
 };
 pub use value::MISTYPED;
+pub use wlog::TraceShape;
 
 use ldh_check::Checked;
 use ldh_ir::{Button, Input, Poke, TraceRecord};
@@ -132,6 +136,12 @@ impl<'a> Interp<'a> {
             steps: 0,
             step_budget: options.step_budget,
             consts: Default::default(),
+            maps: Vec::new(),
+            scene_map: None,
+            cur: None,
+            wlog: Vec::new(),
+            queue: Default::default(),
+            shape: TraceShape::default(),
         };
         for v in &model.vars {
             let value = match (plain_init(v), v.init) {
@@ -161,14 +171,32 @@ impl<'a> Interp<'a> {
     pub fn tick(&mut self, held: &[Button]) -> Result<(), RunError> {
         let tick = self.world.ticks;
         self.world.steps = 0;
+        self.world.wlog.clear();
+        self.world.cur = None;
         // Phase 1: the latch, opposing directions masked.
         self.world.prev = self.world.held;
         self.world.held = Buttons::latch(held);
         scheduler::logic(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
         lifecycle::phase5(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
-        // Phase 6 draws, which is part 2's; it ends the tick.
+        // Phase 6: the animation step, then the tick's group closes and one
+        // drain runs (04 ▸ 3, 04 §7); drawing pixels is the framebuffer's.
+        assets::anim_step(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
+        let target = self
+            .model
+            .typed
+            .game
+            .as_ref()
+            .map_or(ldh_ir::ast::Target::Dmg, |g| g.target);
+        self.world.queue.drain(&target.profile().write_budget);
         self.world.ticks += 1;
         Ok(())
+    }
+
+    /// What the record carries beyond the program's compared state: the
+    /// traced map cells, `display`, and statements named by line with the
+    /// write log (wlog.rs).
+    pub fn set_shape(&mut self, shape: TraceShape) {
+        self.world.shape = shape;
     }
 
     /// The state now, as the trace records it.
@@ -200,7 +228,17 @@ fn scene_names(model: &Model<'_>) -> Vec<String> {
 /// Runs `program` for `input.ticks` ticks with its keys and pokes, and gives
 /// the record after each tick.
 pub fn trace(checked: &Checked<'_>, input: &Input) -> Result<Vec<TraceRecord>, RunError> {
+    trace_shaped(checked, input, TraceShape::default())
+}
+
+/// [`trace`], each record carrying what `shape` asks for.
+pub fn trace_shaped(
+    checked: &Checked<'_>,
+    input: &Input,
+    shape: TraceShape,
+) -> Result<Vec<TraceRecord>, RunError> {
     let mut interp = Interp::new(checked)?;
+    interp.set_shape(shape);
     let mut out = Vec::with_capacity(input.ticks as usize);
     drive(&mut interp, input, &mut |i| {
         out.push(i.record());

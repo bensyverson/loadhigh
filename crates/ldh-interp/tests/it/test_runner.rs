@@ -392,7 +392,7 @@ fn the_tests_help_pages_example_passes() {
 
 /// Criterion lRt: the platformer's F1–F8 pass under `ldh test`.
 #[test]
-#[ignore = "leaf JOXGM2: the typed AST lacks the platformer's map data, so plat.ldh cannot run"]
+#[ignore = "F2, F3, F4 and F8 pass; F1 and F5 stop at `set walkers[0]?.…` (optional chaining, leaf 8vsKcW), F6 and F7 at `shown` (not built)"]
 fn the_platformers_f1_to_f8_pass() {
     let source = fs::read_to_string(fixtures().join("programs/plat.ldh")).unwrap();
     let files = parse_clean("plat.ldh", &source);

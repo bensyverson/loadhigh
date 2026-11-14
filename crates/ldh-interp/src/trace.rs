@@ -4,12 +4,12 @@
 use std::collections::BTreeMap;
 
 use ldh_ir::ast;
-use ldh_ir::{ActorRecord, Camera, Poke, RawValue, TraceRecord};
+use ldh_ir::{ActorRecord, Backlog, Camera, Display, FieldWrite, Poke, RawValue, TraceRecord};
 use ldh_tables::Value;
 
 use crate::error::RunError;
 use crate::memory::{OwnerId, World};
-use crate::model::{FieldDef, Model};
+use crate::model::{FieldDef, Model, OwnerDef};
 use crate::value::{Storage, Val};
 
 /// A stored value's traced leaves under `name`: a number as its raw value,
@@ -50,6 +50,22 @@ fn fields(typed: &ast::Program, defs: &[FieldDef<'_>], vals: &[Val]) -> BTreeMap
     out
 }
 
+/// An actor's fields, its `anim` in S7's encoding (assets.rs ▸
+/// traced_anim): the animation's first frame + 1, 0 for none.
+fn actor_fields(
+    typed: &ast::Program,
+    def: &OwnerDef<'_>,
+    vals: &[Val],
+) -> BTreeMap<String, RawValue> {
+    let mut out = fields(typed, &def.fields, vals);
+    if let Some(a) = out.get_mut("anim")
+        && def.sprite.is_some()
+    {
+        *a = crate::assets::traced_anim(typed, def.sprite, *a) as RawValue;
+    }
+    out
+}
+
 /// The owner's key in `at`: the scene's or kind's name, with `[slot]` for
 /// a pooled kind.
 fn owner_key(model: &Model<'_>, world: &World<'_>, o: OwnerId) -> String {
@@ -75,7 +91,7 @@ pub fn record(model: &Model<'_>, world: &World<'_>) -> TraceRecord {
             let a = world.groups[g].slots[s].as_ref().filter(|a| a.live)?;
             let def = &model.kinds[model.groups[g].kind];
             Some(ActorRecord {
-                fields: fields(model.typed, &def.fields, &a.state.fields),
+                fields: actor_fields(model.typed, def, &a.state.fields),
                 // The ROM's 8-bit counter.
                 generation: world.groups[g].generations[s] as u8,
                 kind: def.name.to_owned(),
@@ -92,7 +108,10 @@ pub fn record(model: &Model<'_>, world: &World<'_>) -> TraceRecord {
             let trails = state
                 .at
                 .iter()
-                .map(|(label, stmt)| (label.to_string(), (*stmt).to_owned()))
+                .map(|(label, stmt)| {
+                    let name = crate::wlog::statement_name(model, stmt, world.shape.lines);
+                    (label.to_string(), name)
+                })
                 .collect();
             Some((owner_key(model, world, o), trails))
         })
@@ -110,13 +129,33 @@ pub fn record(model: &Model<'_>, world: &World<'_>) -> TraceRecord {
     for (def, s) in model.rngs.iter().zip(&world.rng[1..]) {
         rng.insert(def.name.to_owned(), s.state());
     }
+    let shape = &world.shape;
+    let display = shape.display.then(|| Display {
+        backlog: Backlog {
+            double: 0,
+            visible: world.queue.backlog(),
+        },
+        pending: 0,
+        shown: 0,
+        tear: world.queue.tear,
+    });
+    let wrote = shape.lines.then(|| {
+        world
+            .wlog
+            .iter()
+            .map(|(path, st)| FieldWrite {
+                path: path.clone(),
+                statement: crate::wlog::statement_name(model, st, true),
+            })
+            .collect()
+    });
     TraceRecord {
         actors,
         at,
         budget: None,
         camera: Camera::default(),
-        display: None,
-        maps: None,
+        display,
+        maps: traced_cells(model, world),
         measured: None,
         pools,
         rng,
@@ -128,8 +167,43 @@ pub fn record(model: &Model<'_>, world: &World<'_>) -> TraceRecord {
         ),
         tick: world.ticks,
         vars: fields(model.typed, &model.vars, &world.vars),
-        wrote: None,
+        wrote,
     }
+}
+
+/// The traced cells of each map the record lists (06: `maps`, present when
+/// the layout lists any), each its tile kind's index as the map holds it
+/// now; a cell no tile kind fills, or one outside the map, is left out.
+fn traced_cells(
+    model: &Model<'_>,
+    world: &World<'_>,
+) -> Option<BTreeMap<String, BTreeMap<String, RawValue>>> {
+    if world.shape.cells.is_empty() {
+        return None;
+    }
+    let mut out: BTreeMap<String, BTreeMap<String, RawValue>> = BTreeMap::new();
+    for (name, r, c) in &world.shape.cells {
+        let Some(i) = model.typed.assets.iter().position(|a| &a.name == name) else {
+            continue;
+        };
+        // A map's shadow is its showing scene's (or one a `settile` or a
+        // poke made): a map no scene shows has no cells in RAM to trace, as
+        // S2 left it out (`maps: {}` in GameOver).
+        let Some(grid) = world.maps.get(i).and_then(Option::as_ref) else {
+            continue;
+        };
+        let cell = grid
+            .get(usize::from(*r))
+            .and_then(|row| row.get(usize::from(*c)))
+            .copied()
+            .flatten();
+        if let Some(k) = cell {
+            out.entry(name.clone())
+                .or_default()
+                .insert(format!("r{r}c{c}"), RawValue::from(k));
+        }
+    }
+    Some(out)
 }
 
 /// Sets one traced field's raw value before a tick (a test's poke):
@@ -139,6 +213,9 @@ pub fn record(model: &Model<'_>, world: &World<'_>) -> TraceRecord {
 pub fn poke(model: &Model<'_>, world: &mut World<'_>, p: &Poke) -> Result<(), RunError> {
     let bad = || RunError::BadPoke(p.path.clone());
     let (head, rest) = p.path.split_once('.').ok_or_else(bad)?;
+    if head == "maps" {
+        return poke_cell(model, world, rest, p.raw).ok_or_else(bad);
+    }
     let (vals, defs, key): (&mut Vec<Val>, &[FieldDef<'_>], &str) = match head {
         "vars" => (&mut world.vars, &model.vars, rest),
         "scene_fields" => (
@@ -175,4 +252,24 @@ pub fn poke(model: &Model<'_>, world: &mut World<'_>, p: &Poke) -> Result<(), Ru
         _ => return Err(bad()),
     }
     Ok(())
+}
+
+/// `maps.NAME.rRcC`: the cell of a map's shadow, loaded from the map's data
+/// first if no scene start or `settile` has; None for a path that names no
+/// cell of a map, or a value that is no tile kind of its tileset.
+fn poke_cell(model: &Model<'_>, world: &mut World<'_>, rest: &str, raw: RawValue) -> Option<()> {
+    let (name, cell) = rest.split_once('.')?;
+    let (r, c) = cell.strip_prefix('r')?.split_once('c')?;
+    let (r, c): (usize, usize) = (r.parse().ok()?, c.parse().ok()?);
+    let i = model.typed.assets.iter().position(|a| a.name == name)?;
+    let ast::AssetData::Map(m) = &model.typed.assets[i].data else {
+        return None;
+    };
+    let kinds = model.typed.assets.get(m.tileset.index())?.members.len();
+    let kind = u16::try_from(raw)
+        .ok()
+        .filter(|k| usize::from(*k) < kinds)?;
+    let shadow = world.maps.get_mut(i)?.get_or_insert_with(|| m.rows.clone());
+    *shadow.get_mut(r)?.get_mut(c)? = Some(kind);
+    Some(())
 }

@@ -38,6 +38,9 @@ pub enum Val {
     /// A pool passed to a pool parameter (03 ▸ Pool parameters), by its
     /// walk group: never stored, since a pool is a parameter's type only.
     Pool(usize),
+    /// An asset handle (03 ▸ Asset handles): a map passed to `props_at`, a
+    /// scene's map.
+    Asset(ldh_ir::ast::AssetId),
     /// What a proc without a result gives.
     Unit,
 }
@@ -52,6 +55,9 @@ pub enum Storage {
     Array(Box<Storage>, usize),
     /// A record, each field's storage in declaration order.
     Record(ldh_ir::ast::RecordId, Vec<Storage>),
+    /// An asset handle; its zero is the first asset, which no program reads
+    /// before writing (a handle place always has an initializer).
+    Asset,
 }
 
 impl Storage {
@@ -72,6 +78,10 @@ impl Storage {
             T::Vel2 => Storage::Vec2(Scalar::Fx),
             T::Kind(_) | T::Protocol(_) => Storage::Actor,
             T::Optional(inner) if matches!(**inner, T::Kind(_) | T::Protocol(_)) => Storage::Actor,
+            // An actor's `anim`: 0 for none, else its animation's index + 1
+            // (forms.rs ▸ anim_value).
+            T::Optional(inner) if matches!(**inner, T::Anim(_)) => Storage::Scalar(Scalar::U8),
+            T::Asset(_) | T::Map(_) => Storage::Asset,
             T::Array(elem, n) => {
                 Storage::Array(Box::new(Storage::of_type(elem, program, at)?), *n as usize)
             }
@@ -92,14 +102,12 @@ impl Storage {
             | T::Text
             | T::Choice
             | T::TileProps
-            | T::Asset(_)
             | T::Union(_)
             | T::Optional(_)
             | T::Ring(..)
             | T::Pool(_)
             | T::ProtocolPool(_)
             | T::Tile(_)
-            | T::Map(_)
             | T::Frame(_)
             | T::Anim(_) => {
                 return Err(Unsupported::new("a store of this type", at));
@@ -115,6 +123,7 @@ impl Storage {
             Storage::Actor => Val::Actor(None),
             Storage::Array(elem, n) => Val::Array(vec![elem.zero(); *n]),
             Storage::Record(_, fields) => Val::Record(fields.iter().map(Storage::zero).collect()),
+            Storage::Asset => Val::Asset(ldh_ir::ast::AssetId(0)),
         }
     }
 
@@ -123,7 +132,7 @@ impl Storage {
         match (self, v) {
             (Storage::Scalar(s), Val::Num(n)) => n.ty() == *s,
             (Storage::Vec2(s), Val::Vec2(x, y)) => x.ty() == *s && y.ty() == *s,
-            (Storage::Actor, Val::Actor(_)) => true,
+            (Storage::Actor, Val::Actor(_)) | (Storage::Asset, Val::Asset(_)) => true,
             (Storage::Array(elem, n), Val::Array(items)) => {
                 items.len() == *n && items.iter().all(|i| elem.holds(i))
             }
@@ -168,7 +177,7 @@ fn same_type(a: &Val, b: &Val) -> bool {
     match (a, b) {
         (Val::Num(x), Val::Num(y)) => x.ty() == y.ty(),
         (Val::Vec2(x, _), Val::Vec2(y, _)) => x.ty() == y.ty(),
-        (Val::Actor(_), Val::Actor(_)) => true,
+        (Val::Actor(_), Val::Actor(_)) | (Val::Asset(_), Val::Asset(_)) => true,
         (Val::Array(xs), Val::Array(ys)) | (Val::Record(xs), Val::Record(ys)) => {
             xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| same_type(x, y))
         }

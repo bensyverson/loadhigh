@@ -62,6 +62,15 @@ pub fn parse_clean(name: &str, source: &str) -> Vec<Parse> {
 
 /// Runs `files` (one checked-clean program) for `input`.
 pub fn run(files: &[Parse], input: &Input) -> Result<Vec<TraceRecord>, ldh_interp::RunError> {
+    run_shaped(files, input, ldh_interp::TraceShape::default())
+}
+
+/// [`run`], each record carrying what `shape` asks for.
+pub fn run_shaped(
+    files: &[Parse],
+    input: &Input,
+    shape: ldh_interp::TraceShape,
+) -> Result<Vec<TraceRecord>, ldh_interp::RunError> {
     let checked = check(files);
     let errors: Vec<_> = checked
         .diagnostics
@@ -70,7 +79,7 @@ pub fn run(files: &[Parse], input: &Input) -> Result<Vec<TraceRecord>, ldh_inter
         .map(|d| d.code)
         .collect();
     assert!(errors.is_empty(), "checker errors: {errors:?}");
-    ldh_interp::trace(&checked, input)
+    ldh_interp::trace_shaped(&checked, input, shape)
 }
 
 /// Asserts that `ldh check` refuses `files`, every error `code`, and that

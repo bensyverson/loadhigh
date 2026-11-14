@@ -61,6 +61,14 @@ pub const NOT_YET_BUILT: &[&str] = &[
     "a task call (stage C)",
     "an `await` (stage C)",
     "a scene setting (part 2)",
+    // Leaf JOXGM2: an `edits N` or `double` map's `settile`, a text hole
+    // other than an integer, a bare map's cells, and two forms no part
+    // gives a meaning yet (questions 680 and 681).
+    "a `settile` on a map that is not `ram`",
+    "a text hole of this type",
+    "a map whose cells the typed AST does not hold",
+    "a map cell with no tile kind (question 434)",
+    "an animation with no rate (question 435)",
     "a recycling spawn that replaces an actor whose trail is running (the spawner, or an emitter whose handler spawns; question 430)",
     "this item",
     "a ring method",

@@ -355,6 +355,9 @@ pub struct AssetDecl {
     /// A sprite's parts, in declaration order: a [`super::Name::Part`]'s
     /// index (03 ▸ A sprite's parts).
     pub parts: Vec<PartDecl>,
+    /// What the program reads from it as it runs: a sprite's animations, a
+    /// tileset's properties, a map's cells and legend spawns.
+    pub data: super::AssetData,
 }
 
 /// A part of a sprite, `part hat (…)`: its name and its enum (`lead.Hat`,

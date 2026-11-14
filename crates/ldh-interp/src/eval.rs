@@ -79,6 +79,18 @@ impl<'a> Exec<'_, 'a> {
                 Root::Local(i)
             }
             Name::OwnerField(f) => Root::Field(self.owner, self.owner_def(self.owner).position(f)),
+            // `Level.won` names the current scene's field; another scene's
+            // is D-SCENE-NOT-CURRENT where the checker can tell (03 ▸
+            // Naming a scene's field), and a stop here.
+            Name::SceneField(s, f) if s.index() == self.world.scene_index => Root::Field(
+                crate::memory::OwnerId::Scene,
+                self.model.scenes[s.index()].position(f),
+            ),
+            Name::SceneField(..) => {
+                return Err(
+                    Unsupported::new("a scene's field while another scene runs", at).into(),
+                );
+            }
             Name::Global(g) => match self.model.var_of(g) {
                 Some(v) => Root::Var(v),
                 None => return Ok(None),
@@ -112,17 +124,17 @@ impl<'a> Exec<'_, 'a> {
             },
             Name::Single(k) => Ok(Val::Actor(Some(self.single(k.index())?))),
             Name::Pool(p) => self.pool_group(p, at).map(Val::Pool),
+            Name::Asset(a) => Ok(Val::Asset(a)),
+            Name::Builtin(BuiltinValue::Map) => self.scene_map(None, at),
             Name::SceneField(..)
             | Name::Register(_)
             | Name::Table(_)
-            | Name::Asset(_)
             | Name::Part { .. }
             | Name::Pending(_)
             | Name::Protocol(_)
             | Name::Builtin(
                 BuiltinValue::Loading
                 | BuiltinValue::Camera
-                | BuiltinValue::Map
                 | BuiltinValue::Tear
                 | BuiltinValue::Lag
                 | BuiltinValue::It
@@ -226,7 +238,8 @@ impl<'a> Exec<'_, 'a> {
                 _ => Err(Unsupported::new(crate::value::MISTYPED, at).into()),
             };
         }
-        if let Type::Record(_) = b.ty {
+        // `props_at`'s `TileProps` is a record value too.
+        if let Type::Record(_) | Type::TileProps = b.ty {
             return match self.value(b, env, base)? {
                 Val::Record(mut fields) if field.index() < fields.len() => {
                     Ok(fields.swap_remove(field.index()))

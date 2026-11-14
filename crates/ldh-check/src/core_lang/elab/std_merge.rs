@@ -23,7 +23,7 @@ use crate::symbols::Symbols;
 /// Each std module the program reaches, directly or through another
 /// module, once, with the prefix its items have in the program's symbols
 /// (`sound.`), in the prefixes' order.
-pub(super) fn reached(syms: &Symbols<'_>) -> Vec<(String, &'static StdModule)> {
+pub(crate) fn reached(syms: &Symbols<'_>) -> Vec<(String, &'static StdModule)> {
     let mut seen = std::collections::BTreeMap::new();
     let mut todo: Vec<&'static StdModule> = syms.modules.values().copied().collect();
     while let Some(m) = todo.pop() {

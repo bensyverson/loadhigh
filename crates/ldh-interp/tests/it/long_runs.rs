@@ -13,7 +13,8 @@ const TICKS: u32 = 1200;
 
 /// Programs the interpreter does not run yet: each must still stop with
 /// `Unsupported`, so the list shrinks when one starts running.
-const NOT_RUN_YET: [&str; 1] = ["plat"];
+// plat runs since leaf JOXGM2.
+const NOT_RUN_YET: [&str; 0] = [];
 
 /// Every button but Select, pressed in pseudo-random sets every 5 ticks.
 fn mash() -> Input {

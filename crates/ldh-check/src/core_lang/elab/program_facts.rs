@@ -158,8 +158,34 @@ fn fact(
             k.hitbox = hitbox(node);
             None
         }
-        _ => {
+        // A `tileprops` or `tilepal` names its tileset: its data is the
+        // tileset's, and its path is not.
+        ItemKind::Tileprops => {
+            let props = match super::asset_data::tileprops(decls, node, name) {
+                Ok(p) => p,
+                Err(why) => return Some(why),
+            };
             let a = named(&mut prog.assets, &index.assets, name)?;
+            match &mut a.data {
+                ldh_ir::ast::AssetData::Tiles { props: have } => have.extend(props),
+                data => *data = ldh_ir::ast::AssetData::Tiles { props },
+            }
+            None
+        }
+        ItemKind::Tilepal => None,
+        _ => {
+            let data = match item.kind {
+                ItemKind::Sprite => super::asset_data::sprite(decls, node, name),
+                ItemKind::Map => super::asset_data::map(decls, item, node, name),
+                _ => Ok(ldh_ir::ast::AssetData::None),
+            };
+            let a = named(&mut prog.assets, &index.assets, name)?;
+            match data {
+                // A tileset's `tileprops` may come first.
+                Ok(ldh_ir::ast::AssetData::None) => {}
+                Ok(d) => a.data = d,
+                Err(why) => return Some(why),
+            }
             a.path = string_after(node, "from");
             // A frame or tile kind is indexed by a `u16` (`ExprKind::Frame`).
             if u16::try_from(a.members.len()).is_err() {

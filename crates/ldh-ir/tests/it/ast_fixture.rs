@@ -191,6 +191,7 @@ fn asset(
         members: members.iter().map(|s| (*s).to_owned()).collect(),
         anims: anims.iter().map(|s| (*s).to_owned()).collect(),
         parts: Vec::new(),
+        data: Default::default(),
     }
 }
 

@@ -155,8 +155,15 @@ impl<'a> Exec<'_, 'a> {
         Ok(v.clone())
     }
 
-    /// Stores `value` at a place, converted to the place's type.
+    /// Stores `value` at a place, converted to the place's type; a compared
+    /// field's store is logged when the record carries `wrote`.
     pub fn write(&mut self, p: &PlaceRef, value: Val, env: &mut Env, at: &str) -> R<()> {
+        if self.anim_store(p, &value) {
+            return Ok(());
+        }
+        if self.world.shape.lines {
+            self.log_write(p, &value);
+        }
         let mut v = self.root_mut(p.root, env)?;
         for seg in &p.path {
             match (v, seg) {
