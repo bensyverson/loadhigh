@@ -174,10 +174,9 @@ pub fn code_of(e: &RunError) -> ErrorCode {
 pub fn run_error(e: &RunError) -> CliError {
     let code = code_of(e);
     let remedy = match code {
-        // Only power-on's: a tick's debug check is the run's verdict.
-        ErrorCode::DebugCheck => {
-            "fix what the check names: it fired at power-on, before the first tick".into()
-        }
+        // No verb ends with one today: a debug check, at power-on or in a
+        // tick, is the run's verdict (ldh_interp::Session::verdict).
+        ErrorCode::DebugCheck => "fix what the check names, or pass --allow-debug to exit 0".into(),
         ErrorCode::BudgetExhausted => format!(
             "a loop or emit cycle runs away, or the tick is meant to be this long: \
              raise --step-budget N (default {})",

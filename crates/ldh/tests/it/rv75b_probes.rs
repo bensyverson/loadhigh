@@ -1,5 +1,5 @@
-//! Review rv75b's probes of the verbs (commit 617384b3): each is ignored
-//! and red when run with `--ignored`, the fix's red test.
+//! Review rv75b's probes of the verbs (commit 617384b3), red until leaf
+//! `jVzLHP` fixed them; rv75b_fixes.rs holds the fix's other tests.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -43,7 +43,6 @@ fn ldh(dir: &Path, args: &[&str]) -> Output {
 /// lost, where `ldh test --json` attaches its rows (07 Revision 33, citing
 /// cli-design ▸ Exit codes: "last state attached").
 #[test]
-#[ignore = "rv75b F1: ldh run --json at exit 3 attaches no last state"]
 fn run_json_at_exit_3_attaches_the_last_state() {
     let dir = scratch("run-json");
     let o = ldh(
@@ -70,7 +69,6 @@ fn run_json_at_exit_3_attaches_the_last_state() {
 /// ran before the budget stop, where a debug check ends the trace "after
 /// the records before it" (07 ▸ ldh trace).
 #[test]
-#[ignore = "rv75b F1: ldh trace at exit 3 drops the records before the stop"]
 fn trace_at_exit_3_keeps_the_records_before_the_stop() {
     let dir = scratch("trace");
     let o = ldh(
@@ -106,7 +104,6 @@ start Play
 /// error itself (`game::run_error`), so the verdict for it is decided in
 /// the CLI and never reaches ldh-interp's `run_verdict`.
 #[test]
-#[ignore = "rv75b F2: a power-on debug check ignores --allow-debug"]
 fn a_power_on_debug_check_honors_allow_debug() {
     let dir = scratch("power-on");
     fs::write(dir.join("game.ldh"), POWER_ON).unwrap();

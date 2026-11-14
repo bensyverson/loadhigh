@@ -59,8 +59,8 @@ mod wlog;
 pub use error::{DebugCheck, Limit, OPTIONAL_CHAIN, OverflowOp, REFUSED, RunError, Unsupported};
 pub use exec::STEPS_PER_TICK;
 pub use session::{
-    Control, DEFAULT_LOGIC_TICKS, Keys, RunEnd, RunOptions, Verdict, drive, key_changes,
-    run_verdict,
+    Control, DEFAULT_LOGIC_TICKS, Keys, RunEnd, RunOptions, Session, Verdict, drive, key_changes,
+    play, run_verdict,
 };
 pub use test_run::{
     Located, TestCounts, TestFailure, TestOptions, TestOutcome, TestReport, TestRun, TestStatus,
@@ -96,6 +96,13 @@ impl<'a> Interp<'a> {
     /// The program at power-on as `options` start it: in its scene, with
     /// its seed and under its step budget.
     pub fn start(checked: &'a Checked<'a>, options: &RunOptions) -> Result<Self, RunError> {
+        Interp::ready(checked, options)?.power_on()
+    }
+
+    /// The program's tables and its world before power-on: the start
+    /// scene picked and the streams seeded, no `var` set and no scene
+    /// field started. Its errors come before anything runs.
+    pub(crate) fn ready(checked: &'a Checked<'a>, options: &RunOptions) -> Result<Self, RunError> {
         let typed = checked
             .runnable()
             .ok_or_else(|| Unsupported::new(REFUSED, ""))?;
@@ -120,7 +127,7 @@ impl<'a> Interp<'a> {
                 .map_err(|_| Unsupported::new("an rng seeded 0 (D-RNG-SEED-ZERO)", r.name))?;
             rng.push(s);
         }
-        let mut world = World {
+        let world = World {
             vars: Vec::new(),
             scene_index: start,
             scene: lifecycle::start_state(&model.scenes[start], Vec::new()),
@@ -144,6 +151,15 @@ impl<'a> Interp<'a> {
             queue: Default::default(),
             shape: TraceShape::default(),
         };
+        Ok(Interp { model, world })
+    }
+
+    /// Power-on: every `var` at its initializer, then the start scene's
+    /// fields; a debug check here is tick 0's (04 ▸ Semantics the draft
+    /// didn't cover).
+    pub(crate) fn power_on(self) -> Result<Self, RunError> {
+        let Interp { model, mut world } = self;
+        let start = world.scene_index;
         for v in &model.vars {
             let value = match (plain_init(v), v.init) {
                 (Some(value), _) => value,
@@ -216,7 +232,7 @@ impl<'a> Interp<'a> {
     }
 
     /// The scene running now.
-    pub fn scene(&self) -> &str {
+    pub fn scene(&self) -> &'a str {
         self.model.scenes[self.world.scene_index].name
     }
 }

@@ -24,6 +24,8 @@
 
 The documentation layer (leaf `9fpFn0`) and the web editor (backlog) come after stage 4.
 
+> **Direction (2026-11-14, Ben, after the cut-over):** once leaf `n3OK3g` deletes the old walk's typing, the checker takes findings only: no further investment, and the dataflow port (`gWYQ9r`) is parked unless the measurement after `n3OK3g` makes a strong case. Then close stage 3 starting with the oracle (`40M92g`), which the backend needs as its test harness, and start stage 4 aimed straight at R7 (the two edition-1 scenes at ≤ 60% of the frame, measured early) rather than a broad backend. Why: R7 is now the thinnest evidence, and ldh-check is already two thirds of the workspace (63,097 of 94,687 lines of `crates/*/src`, `find … -name '*.rs' | xargs cat | wc -l`).
+
 ## The tasks
 
 ```yaml

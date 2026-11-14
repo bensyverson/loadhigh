@@ -19,7 +19,8 @@
 //! round 18), restarts the cycle at a different animation's first frame
 //! and stops a frozen actor's. The interpreter follows the ruling, so the
 //! `_reproduces` tests set such a `frame` aside where both sides play an
-//! animation, and the `_frames` probes, which do not, stay red until the
+//! animation, asserting how many times (04 Revision 148's 34, 21 and 108),
+//! and the `_frames` probes, which do not, stay red until the
 //! traces are frozen again or the ruling changes (question 436).
 
 use std::collections::BTreeMap;
@@ -210,8 +211,20 @@ fn mapped(tag: &str, ours: &str) -> bool {
     LINES.iter().any(|(t, s)| *t == tag && s.contains(&ours))
 }
 
+/// How a check treats an actor's `frame` while both sides play an
+/// animation.
+#[derive(Clone, Copy)]
+enum Frames {
+    /// Set aside where they differ, which must happen exactly this many
+    /// times over the case (04 Revision 148's counts), so a regression in
+    /// the animation step fails rather than hiding in the set-aside.
+    Aside(usize),
+    /// Compared like every other field.
+    Compared,
+}
+
 /// Checks `case` as the module says, panicking at the first difference.
-fn reproduce(case: &str, set_counter_aside: bool) {
+fn reproduce(case: &str, frames: Frames) {
     let (got, want_text) = case_records(case);
     let want: Vec<TraceRecord> = want_text
         .lines()
@@ -220,9 +233,9 @@ fn reproduce(case: &str, set_counter_aside: bool) {
     assert_eq!(got.len(), want.len(), "{case}: record count");
     let mut aside = 0;
     for (i, (g, w)) in got.iter().zip(&want).enumerate() {
-        let (g, w, n) = match set_counter_aside {
-            true => counter_aside(g, w),
-            false => (g.clone(), w.clone(), 0),
+        let (g, w, n) = match frames {
+            Frames::Aside(_) => counter_aside(g, w),
+            Frames::Compared => (g.clone(), w.clone(), 0),
         };
         aside += n;
         let (g, w) = (&g, &w);
@@ -276,7 +289,9 @@ fn reproduce(case: &str, set_counter_aside: bool) {
             );
         }
     }
-    eprintln!("{case}: {aside} actor-ticks' `frame` set aside");
+    if let Frames::Aside(want) = frames {
+        assert_eq!(aside, want, "{case}: actor-ticks' `frame` set aside");
+    }
 }
 
 /// Prints the tag-to-statement pairs the three cases' `wrote` and `at`
@@ -320,33 +335,33 @@ fn derive() {
 
 #[test]
 fn plat_exit_reproduces() {
-    reproduce("plat-exit", true);
+    reproduce("plat-exit", Frames::Aside(34));
 }
 
 #[test]
 fn plat_mash_reproduces() {
-    reproduce("plat-mash", true);
+    reproduce("plat-mash", Frames::Aside(21));
 }
 
 #[test]
 fn plat_run_reproduces() {
-    reproduce("plat-run", true);
+    reproduce("plat-run", Frames::Aside(108));
 }
 
 #[test]
 #[ignore = "red probe: the traces carry S2's animation counter, which 04 §7 as ruled restarts (question 436)"]
 fn plat_exit_frames() {
-    reproduce("plat-exit", false);
+    reproduce("plat-exit", Frames::Compared);
 }
 
 #[test]
 #[ignore = "red probe: the traces carry S2's animation counter, which 04 §7 as ruled restarts (question 436)"]
 fn plat_mash_frames() {
-    reproduce("plat-mash", false);
+    reproduce("plat-mash", Frames::Compared);
 }
 
 #[test]
 #[ignore = "red probe: the traces carry S2's animation counter, which 04 §7 as ruled restarts (question 436)"]
 fn plat_run_frames() {
-    reproduce("plat-run", false);
+    reproduce("plat-run", Frames::Compared);
 }

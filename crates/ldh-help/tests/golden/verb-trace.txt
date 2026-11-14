@@ -7,8 +7,9 @@ Runs the game as ldh run does and prints one line of JSON per logic
 tick: record k is the state after tick k - 1, its fields sorted by name.
 Values are raw: px and fx in 256ths, a bool 0 or 1, an enum its index.
 The same input gives the same bytes, so a trace diffs against a saved
-one. A debug check ends the trace after the records before it, with the
-check on stderr. A key event at or past the last tick is never read; a
+one. A debug check, at power-on or in a tick, ends the trace after the
+records before it, with the check on stderr; so does an exit 3 or 5,
+with its error. A key event at or past the last tick is never read; a
 warning on stderr names it.
 
 CLASS
@@ -24,7 +25,7 @@ FLAGS
   --step-budget N       the steps one tick may run before it stops (default 4194304)
   --wall-guard SECONDS  stop after this much host time, 1 to 3600 (default 60)
   --target T            the machine to run for (default: the game's target:); this ldh builds dmg
-  --json                print {ok, result: {target, logic_ticks, records, stopped, unapplied_keys}, warnings} as one line
+  --json                print {ok, result: {target, logic_ticks, records, stopped, unapplied_keys}, warnings} as one line; at exit 3 or 5, ok is false and error sits beside the result
 
 EXIT
   0  every tick ran, or a debug check stopped it and --allow-debug was given

@@ -1,13 +1,13 @@
 //! `ldh run` and `ldh trace`: a game played on the interpreter for some
 //! logic ticks (07 ▸ Verbs), and what each prints. The run is
-//! ldh-interp's ([`ldh_interp::drive`]), and so is what its end answers
-//! ([`ldh_interp::run_verdict`]); this module reads the flags' files,
+//! ldh-interp's ([`ldh_interp::play`]), and so is what its end answers
+//! ([`ldh_interp::Session::verdict`]); this module reads the flags' files,
 //! keeps the wall guard's clock, maps the verdict to an exit, and renders.
 
 use std::fs;
 
 use ldh_help::{ErrorCode, ExitCode};
-use ldh_interp::{DEFAULT_LOGIC_TICKS, Interp, RunError, RunOptions, STEPS_PER_TICK, Verdict};
+use ldh_interp::{DEFAULT_LOGIC_TICKS, RunError, RunOptions, STEPS_PER_TICK, Verdict};
 use ldh_ir::{Input, TraceRecord};
 use serde::Serialize;
 
@@ -32,12 +32,16 @@ struct Played {
     ran: u32,
     scene: String,
     stopped: Option<Stop>,
+    /// Power-on stopped the run, before any tick.
+    at_power_on: bool,
     records: Vec<TraceRecord>,
-    last: TraceRecord,
+    /// The compared state at the end; None when power-on stopped it.
+    last: Option<TraceRecord>,
     unapplied: Vec<String>,
-    /// The verdict's exit: 0, or 1 for a debug check without
-    /// `--allow-debug`.
-    exit: ExitCode,
+    /// The verdict's exit (0, or 1 for a debug check without
+    /// `--allow-debug`), or the exit-3 or exit-5 error the run ended
+    /// with, which keeps what ran beside it (review rv75b).
+    end: Result<ExitCode, CliError>,
 }
 
 fn play(a: &PlayArgs, record_each: bool) -> Result<Played, CliError> {
@@ -52,7 +56,6 @@ fn play(a: &PlayArgs, record_each: bool) -> Result<Played, CliError> {
         rand_seed: a.rand_seed,
         step_budget: a.step_budget.unwrap_or(STEPS_PER_TICK),
     };
-    let mut interp = Interp::start(&checked, &options).map_err(|e| game::run_error(&e))?;
     let input = Input {
         ticks: logic_ticks,
         keys: keys.changes,
@@ -60,24 +63,26 @@ fn play(a: &PlayArgs, record_each: bool) -> Result<Played, CliError> {
     };
     let guard = WallGuard::new(a.wall_guard);
     let mut records = Vec::new();
-    let end = ldh_interp::drive(&mut interp, &input, &mut |i| {
+    // An error before power-on ran nothing, and has nothing to keep.
+    let session = ldh_interp::play(&checked, &options, &input, &mut |i| {
         if record_each {
             records.push(i.record());
         }
         guard.control()
-    });
-    let exit = match ldh_interp::run_verdict(&end, a.allow_debug) {
-        Ok(Verdict::Holds) => ExitCode::Success,
-        Ok(Verdict::No) => ExitCode::No,
-        Ok(Verdict::StepBudget { error, .. }) => return Err(game::run_error(error)),
+    })
+    .map_err(|e| game::run_error(&e))?;
+    let end = match session.verdict(a.allow_debug) {
+        Ok(Verdict::Holds) => Ok(ExitCode::Success),
+        Ok(Verdict::No) => Ok(ExitCode::No),
+        Ok(Verdict::StepBudget { error, .. }) => Err(game::run_error(error)),
         Ok(Verdict::WallGuard { ticks, .. }) => {
-            return Err(guard.error(Guarded::Run { logic_ticks }, ticks));
+            Err(guard.error(Guarded::Run { logic_ticks }, ticks))
         }
-        Err(e) => return Err(game::run_error(e)),
+        Err(e) => Err(game::run_error(e)),
     };
-    let stopped = match end {
+    let stopped = match &session.end {
         Err(RunError::Debug { tick, check }) => Some(Stop {
-            tick,
+            tick: *tick,
             check: check.name(),
             message: check.to_string(),
         }),
@@ -86,14 +91,46 @@ fn play(a: &PlayArgs, record_each: bool) -> Result<Played, CliError> {
     Ok(Played {
         target: game.target.name(),
         logic_ticks,
-        ran: interp.ticks(),
-        scene: interp.scene().to_owned(),
+        ran: session.ticks(),
+        scene: session.scene().to_owned(),
         stopped,
+        at_power_on: session.interp.is_none(),
         records,
-        last: interp.record(),
+        last: session.record(),
         unapplied: keys.unapplied.iter().map(|e| e.to_string()).collect(),
-        exit,
+        end,
     })
+}
+
+/// What a verb prints once its result is rendered: the result alone, or
+/// beside the error the run ended with (an exit 3 or 5: cli-design ▸
+/// Exit codes, "last state attached", as `ldh test`'s exit 3), the
+/// error's two lines after `stderr`.
+fn finish(
+    json: bool,
+    result: &impl Serialize,
+    warnings: &[String],
+    text: String,
+    mut stderr: String,
+    end: &Result<ExitCode, CliError>,
+) -> Output {
+    let stdout = match (end, json) {
+        (Ok(_), true) => envelope::ok_warning(result, warnings),
+        (Err(e), true) => envelope::error_with(e, result, warnings),
+        (_, false) => text,
+    };
+    let exit = match end {
+        Ok(exit) => *exit,
+        Err(e) => {
+            stderr.push_str(&e.text());
+            e.exit_code()
+        }
+    };
+    Output {
+        stdout,
+        stderr,
+        exit,
+    }
 }
 
 /// The CLI's warning for key events no tick reads.
@@ -143,49 +180,45 @@ struct RunResult<'a> {
 /// `ldh run`.
 pub fn run_verb(a: &PlayArgs) -> Result<Output, CliError> {
     let p = play(a, a.trace.is_some())?;
+    let mut end = p.end.clone();
+    let mut trace = None;
     if let Some(file) = &a.trace {
-        fs::write(file, lines(&p.records)).map_err(|e| {
-            CliError::new(
-                ErrorCode::IoFailed,
-                format!("cannot write the trace to `{file}`: {e}"),
-                "check that the folder exists and can be written",
-            )
-        })?;
+        // A file the run could not write is the error it ends with, the
+        // run it would have held still printed beside it.
+        match fs::write(file, lines(&p.records)) {
+            Ok(()) => {
+                trace = Some(TraceFile {
+                    file,
+                    records: p.records.len(),
+                });
+            }
+            Err(e) => {
+                end = Err(CliError::new(
+                    ErrorCode::IoFailed,
+                    format!("cannot write the trace to `{file}`: {e}"),
+                    "check that the folder exists and can be written",
+                ));
+            }
+        }
     }
-    let trace = a.trace.as_deref().map(|file| TraceFile {
-        file,
-        records: p.records.len(),
-    });
-    let stdout = if a.json {
-        envelope::ok_warning(
-            &RunResult {
-                target: p.target,
-                logic_ticks: p.logic_ticks,
-                ran: p.ran,
-                scene: &p.scene,
-                stopped: &p.stopped,
-                trace,
-                state: a.state.then_some(&p.last),
-                unapplied_keys: &p.unapplied,
-            },
-            &unapplied_warning(&p),
-        )
-    } else {
-        let mut out = format!(
-            "ran {} of {} logic ticks; scene {}\n",
-            p.ran, p.logic_ticks, p.scene
-        );
-        if let Some(s) = &p.stopped {
-            out.push_str(&format!("debug check in tick {}: {}\n", s.tick, s.message));
+    let state = if a.state { p.last.as_ref() } else { None };
+    let mut text = format!(
+        "ran {} of {} logic ticks; scene {}\n",
+        p.ran, p.logic_ticks, p.scene
+    );
+    if let Some(s) = &p.stopped {
+        if p.at_power_on {
+            text.push_str(&format!("debug check at power-on: {}\n", s.message));
+        } else {
+            text.push_str(&format!("debug check in tick {}: {}\n", s.tick, s.message));
         }
-        if let Some(t) = trace {
-            out.push_str(&format!("trace {}: {} records\n", t.file, t.records));
-        }
-        if a.state {
-            out.push_str(&state_rows(&p.last));
-        }
-        out
-    };
+    }
+    if let Some(t) = &trace {
+        text.push_str(&format!("trace {}: {} records\n", t.file, t.records));
+    }
+    if let Some(last) = state {
+        text.push_str(&state_rows(last));
+    }
     // The CLI's warning goes where `ldh trace` puts it: stderr, or the
     // envelope's warnings with --json.
     let stderr = if a.json {
@@ -193,11 +226,24 @@ pub fn run_verb(a: &PlayArgs) -> Result<Output, CliError> {
     } else {
         unapplied_line(&p).unwrap_or_default()
     };
-    Ok(Output {
-        stdout,
+    let result = RunResult {
+        target: p.target,
+        logic_ticks: p.logic_ticks,
+        ran: p.ran,
+        scene: &p.scene,
+        stopped: &p.stopped,
+        trace,
+        state,
+        unapplied_keys: &p.unapplied,
+    };
+    Ok(finish(
+        a.json,
+        &result,
+        &unapplied_warning(&p),
+        text,
         stderr,
-        exit: p.exit,
-    })
+        &end,
+    ))
 }
 
 #[derive(Serialize)]
@@ -209,41 +255,50 @@ struct TraceResult<'a> {
     unapplied_keys: &'a [String],
 }
 
-/// `ldh trace`: the records on stdout; a debug check that ended them, and
-/// any key event never applied, on stderr.
+/// `ldh trace`: the records on stdout; a debug check or an error that
+/// ended them, and any key event never applied, on stderr.
 pub fn trace_verb(a: &PlayArgs) -> Result<Output, CliError> {
     let p = play(a, true)?;
-    if a.json {
-        let stdout = envelope::ok_warning(
-            &TraceResult {
-                target: p.target,
-                logic_ticks: p.logic_ticks,
-                records: &p.records,
-                stopped: &p.stopped,
-                unapplied_keys: &p.unapplied,
-            },
-            &unapplied_warning(&p),
-        );
-        return Ok(Output {
-            stdout,
-            stderr: String::new(),
-            exit: p.exit,
-        });
+    let mut stderr = String::new();
+    if !a.json {
+        stderr.push_str(&unapplied_line(&p).unwrap_or_default());
+        if let Some(s) = &p.stopped {
+            stderr.push_str(&debug_stop(s, p.at_power_on).text());
+        }
     }
-    let mut stderr: String = unapplied_line(&p).unwrap_or_default();
-    if let Some(s) = &p.stopped {
-        let e = CliError::new(
+    let result = TraceResult {
+        target: p.target,
+        logic_ticks: p.logic_ticks,
+        records: &p.records,
+        stopped: &p.stopped,
+        unapplied_keys: &p.unapplied,
+    };
+    Ok(finish(
+        a.json,
+        &result,
+        &unapplied_warning(&p),
+        lines(&p.records),
+        stderr,
+        &p.end,
+    ))
+}
+
+/// The lines a debug check that ended a trace prints on stderr, whatever
+/// the exit `--allow-debug` gives it.
+fn debug_stop(s: &Stop, at_power_on: bool) -> CliError {
+    if at_power_on {
+        CliError::new(
+            ErrorCode::DebugCheck,
+            format!("a debug check fired at power-on: {}", s.message),
+            "no tick ran; fix what the check names, or pass --allow-debug to exit 0",
+        )
+    } else {
+        CliError::new(
             ErrorCode::DebugCheck,
             format!("a debug check fired in tick {}: {}", s.tick, s.message),
             "the records above are the ticks before it; pass --allow-debug to exit 0",
-        );
-        stderr.push_str(&e.text());
+        )
     }
-    Ok(Output {
-        stdout: lines(&p.records),
-        stderr,
-        exit: p.exit,
-    })
 }
 
 /// The compared state as rows, `path value`, each path one a trace names

@@ -63,7 +63,8 @@ start scene, or in --scene S, and runs N logic ticks (default 600).
 logic tick, not a frame; otherwise the tokens are gbcli's. It prints the
 ticks it ran and the scene it ended in. A debug check (an overflow, an
 index out of bounds, a checked as that does not fit, a while past its
-max) stops the run in its tick and prints a line saying which. --state
+max) stops the run in its tick, or at power-on, and prints a line
+saying which. What ran before a stop prints at exit 3 and 5 too. --state
 prints the compared state at the end, one row per field, as raw values
 (px and fx in 256ths, a bool 0 or 1) under the names a trace uses. A
 key event at or past the last tick is never read; a warning on stderr
@@ -94,7 +95,8 @@ names it.",
             Flag {
                 name: "--json",
                 help: "print {ok, result: {target, logic_ticks, ran, scene, stopped, trace, \
-                       state, unapplied_keys}, warnings} as one line",
+                       state, unapplied_keys}, warnings} as one line; at exit 3 or 5, ok is \
+                       false and error sits beside the result",
             },
         ],
         exits: vec![
@@ -135,8 +137,9 @@ Runs the game as ldh run does and prints one line of JSON per logic
 tick: record k is the state after tick k - 1, its fields sorted by name.
 Values are raw: px and fx in 256ths, a bool 0 or 1, an enum its index.
 The same input gives the same bytes, so a trace diffs against a saved
-one. A debug check ends the trace after the records before it, with the
-check on stderr. A key event at or past the last tick is never read; a
+one. A debug check, at power-on or in a tick, ends the trace after the
+records before it, with the check on stderr; so does an exit 3 or 5,
+with its error. A key event at or past the last tick is never read; a
 warning on stderr names it.",
         class: Class::Act,
         needs: "runs the game in memory; changes no file",
@@ -153,7 +156,8 @@ warning on stderr names it.",
             Flag {
                 name: "--json",
                 help: "print {ok, result: {target, logic_ticks, records, stopped, \
-                       unapplied_keys}, warnings} as one line",
+                       unapplied_keys}, warnings} as one line; at exit 3 or 5, ok is false \
+                       and error sits beside the result",
             },
         ],
         exits: vec![

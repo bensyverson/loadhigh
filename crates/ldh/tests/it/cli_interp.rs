@@ -452,7 +452,9 @@ fn the_step_budget_is_a_run_option_and_running_past_it_is_exit_3() {
         ],
     );
     exits(&o, 3);
-    assert_eq!(out(&o), "");
+    // What ran before the stop prints, as a debug check's stop prints it
+    // (review rv75b F1): no tick finished here.
+    assert_eq!(out(&o), "ran 0 of 2 logic ticks; scene Play\n");
     assert_eq!(
         err(&o),
         "ldh: budget_exhausted: a tick ran past the step budget in tick 0, at `x += 1`\n\

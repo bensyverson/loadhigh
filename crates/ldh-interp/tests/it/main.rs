@@ -46,6 +46,7 @@ mod rv72_fixes;
 mod rv72_probes;
 mod rv74_fixes;
 mod rv74_probes;
+mod rv75b_fixes;
 mod semantics;
 mod support;
 mod suspend_named;

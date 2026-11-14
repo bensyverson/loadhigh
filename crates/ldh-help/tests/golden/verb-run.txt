@@ -11,7 +11,8 @@ start scene, or in --scene S, and runs N logic ticks (default 600).
 logic tick, not a frame; otherwise the tokens are gbcli's. It prints the
 ticks it ran and the scene it ended in. A debug check (an overflow, an
 index out of bounds, a checked as that does not fit, a while past its
-max) stops the run in its tick and prints a line saying which. --state
+max) stops the run in its tick, or at power-on, and prints a line
+saying which. What ran before a stop prints at exit 3 and 5 too. --state
 prints the compared state at the end, one row per field, as raw values
 (px and fx in 256ths, a bool 0 or 1) under the names a trace uses. A
 key event at or past the last tick is never read; a warning on stderr
@@ -32,7 +33,7 @@ FLAGS
   --step-budget N       the steps one tick may run before it stops (default 4194304)
   --wall-guard SECONDS  stop after this much host time, 1 to 3600 (default 60)
   --target T            the machine to run for (default: the game's target:); this ldh builds dmg
-  --json                print {ok, result: {target, logic_ticks, ran, scene, stopped, trace, state, unapplied_keys}, warnings} as one line
+  --json                print {ok, result: {target, logic_ticks, ran, scene, stopped, trace, state, unapplied_keys}, warnings} as one line; at exit 3 or 5, ok is false and error sits beside the result
 
 EXIT
   0  every tick ran, or a debug check stopped it and --allow-debug was given

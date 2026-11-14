@@ -9,7 +9,8 @@ use std::collections::BTreeSet;
 use std::num::NonZeroU16;
 
 use gbcli_protocol::{KeyAction, KeyEvent};
-use ldh_ir::{Button, Input, KeyChange};
+use ldh_check::Checked;
+use ldh_ir::{Button, Input, KeyChange, TraceRecord};
 
 use crate::Interp;
 use crate::error::RunError;
@@ -92,6 +93,72 @@ pub fn run_verdict(
         }),
         Err(e) => Err(e),
     }
+}
+
+/// A run from power-on as [`play`] leaves it: what ran, and how it
+/// ended. Whatever ended it, the ticks before the end and the state they
+/// left are kept, for the host to print beside its verdict.
+pub struct Session<'a> {
+    /// The program after its last tick; None when power-on stopped it,
+    /// before any tick ran.
+    pub interp: Option<Interp<'a>>,
+    /// How the run ended.
+    pub end: Result<RunEnd, RunError>,
+    /// The scene power-on began in.
+    start_scene: &'a str,
+}
+
+impl<'a> Session<'a> {
+    /// What the run's end answers ([`run_verdict`]): a debug check at
+    /// power-on is a no unless `allow_debug`, as a tick's is.
+    pub fn verdict(&self, allow_debug: bool) -> Result<Verdict<'_>, &RunError> {
+        run_verdict(&self.end, allow_debug)
+    }
+
+    /// The ticks that ran to their end.
+    pub fn ticks(&self) -> u32 {
+        self.interp.as_ref().map_or(0, Interp::ticks)
+    }
+
+    /// The scene running at the end, or the one power-on began in.
+    pub fn scene(&self) -> &str {
+        self.interp.as_ref().map_or(self.start_scene, Interp::scene)
+    }
+
+    /// The compared state at the end; None when power-on stopped, since no
+    /// state was whole.
+    pub fn record(&self) -> Option<TraceRecord> {
+        self.interp.as_ref().map(Interp::record)
+    }
+}
+
+/// Starts `checked` as `options` say and plays `input` on it ([`drive`]).
+/// An error before power-on (a program the interpreter refuses, a scene
+/// not declared) is the Err: nothing ran. From power-on on, every end is
+/// a [`Session`].
+pub fn play<'a>(
+    checked: &'a Checked<'a>,
+    options: &RunOptions,
+    input: &Input,
+    each: &mut dyn FnMut(&Interp<'_>) -> Control,
+) -> Result<Session<'a>, RunError> {
+    let ready = Interp::ready(checked, options)?;
+    let start_scene = ready.scene();
+    Ok(match ready.power_on() {
+        Err(e) => Session {
+            interp: None,
+            end: Err(e),
+            start_scene,
+        },
+        Ok(mut interp) => {
+            let end = drive(&mut interp, input, each);
+            Session {
+                interp: Some(interp),
+                end,
+                start_scene,
+            }
+        }
+    })
 }
 
 /// How a run that met no error ended.
