@@ -19,6 +19,7 @@ mod race;
 mod rand_streams;
 mod round51_chains;
 mod round52_wrapping;
+mod run_error_one_line;
 mod run_session;
 mod rv22;
 mod rv25;

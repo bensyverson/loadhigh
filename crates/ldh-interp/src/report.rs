@@ -132,7 +132,7 @@ impl fmt::Display for RunError {
             } => {
                 write!(f, "{} before tick {tick}", limit.what())?;
                 if !at.is_empty() {
-                    write!(f, ", at `{at}`")?;
+                    write!(f, ", at `{}`", one_line(at))?;
                 }
                 Ok(())
             }
@@ -140,7 +140,7 @@ impl fmt::Display for RunError {
                 write!(f, "{} in tick {tick}", limit.what())
             }
             RunError::Limit { tick, limit, at } => {
-                write!(f, "{} in tick {tick}, at `{at}`", limit.what())
+                write!(f, "{} in tick {tick}, at `{}`", limit.what(), one_line(at))
             }
             RunError::Unsupported(u) if u.at.is_empty() => {
                 write!(f, "the interpreter does not run {} yet", u.what)
@@ -149,7 +149,8 @@ impl fmt::Display for RunError {
                 write!(
                     f,
                     "the interpreter does not run {} yet, at `{}`",
-                    u.what, u.at
+                    u.what,
+                    one_line(&u.at)
                 )
             }
             RunError::BadPoke(path) => write!(f, "no traced field `{path}`"),
@@ -159,5 +160,14 @@ impl fmt::Display for RunError {
                 scenes.join(", ")
             ),
         }
+    }
+}
+
+/// A quoted statement's first line, then `…` when it spans more, so the
+/// message stays one line (07 ▸ Verbs, `ldh: CODE: message`).
+fn one_line(at: &str) -> std::borrow::Cow<'_, str> {
+    match at.split_once('\n') {
+        None => at.into(),
+        Some((first, _)) => format!("{} …", first.trim_end()).into(),
     }
 }
