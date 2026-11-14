@@ -148,6 +148,7 @@ impl<'a> Desugarer<'a, '_> {
                     .and_then(ldh_syntax::ast::Expr::cast)
                     .map(|e| self.expr(e)),
             },
+            ItemKind::Map => self.map(n, text),
             _ => ItemBody::Other,
         };
         Item {
@@ -156,6 +157,40 @@ impl<'a> Desugarer<'a, '_> {
             body,
             origin: self.at(n),
         }
+    }
+
+    /// Map `n`'s text literal, and each legend spawn with arguments as the
+    /// spawn statement it acts as (05 ▸ Spawn points in maps), its
+    /// arguments bound to the fields they set.
+    fn map(&mut self, n: Node<'a>, name: &'a str) -> ItemBody<'a> {
+        use ldh_syntax::{NodeKind, TokenKind};
+        self.label = format!("map {name}");
+        let raw = n
+            .tokens()
+            .find(|t| t.kind == TokenKind::RawString)
+            .map(|t| t.text(n.source));
+        let mut spawns = Vec::new();
+        for d in n.node.descendants() {
+            let e = Node::new(d, n.source);
+            if d.kind != NodeKind::LegendEntry || e.child(NodeKind::Args).is_none() {
+                continue;
+            }
+            let Some(ch) = e.tokens().find(|t| t.kind == TokenKind::Char) else {
+                continue;
+            };
+            let words: Vec<_> = e.words().collect();
+            let Some(at) = words.iter().position(|w| w.text == "spawn") else {
+                continue;
+            };
+            let kind = words.get(at + 1).copied();
+            let pool = match words.get(at + 2) {
+                Some(w) if w.text == "in" => words.get(at + 3).copied(),
+                _ => None,
+            };
+            let args = super::args_of(e);
+            spawns.push((ch.text(n.source), self.spawn(e, kind, &args, pool)));
+        }
+        ItemBody::Map { raw, spawns }
     }
 
     fn callable(&mut self, item: &CstItem<'a>, name: &'a str) -> ItemBody<'a> {

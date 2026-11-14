@@ -2,7 +2,8 @@
 //! sprite's animations, a tileset's properties, a map's options, its rows
 //! (runs of one kind as `kind*n`) and its legend spawns.
 
-use super::super::asset::{AssetData, MapData, MapStorage};
+use super::super::asset::{AssetData, MapCells, MapData};
+use super::super::call::{Spawn, SpawnTarget, Spawned};
 use super::super::decl::AssetDecl;
 use super::{Printer, nth};
 
@@ -46,12 +47,14 @@ impl Printer<'_> {
 
     fn map_data(&self, out: &mut String, m: &MapData) {
         let set = self.program.assets.get(m.tileset.index());
-        let storage = match m.storage {
-            MapStorage::Rom => String::new(),
-            MapStorage::Ram => " ram".into(),
-            MapStorage::Edits(n) => format!(" edits {n}"),
-            MapStorage::Double => " double".into(),
+        let mut storage = match m.storage.cells {
+            MapCells::Rom => String::new(),
+            MapCells::Ram => " ram".into(),
+            MapCells::Edits(n) => format!(" edits {n}"),
         };
+        if m.storage.double {
+            storage.push_str(" double");
+        }
         let width = m.rows.first().map_or(0, Vec::len);
         let text = format!(
             "cell {}{storage} tiles {} {width}x{}",
@@ -79,11 +82,13 @@ impl Printer<'_> {
             self.line(out, 1, &format!("row {r}: {}", runs.join(", ")), None);
         }
         for s in &m.spawns {
-            let k = nth(&self.program.kinds, s.kind.index(), |k| &k.name);
-            let pool = s.pool.map_or_else(String::new, |p| {
-                format!(" in {}", nth(&self.program.pools, p.index(), |p| &p.name))
-            });
-            let text = format!("spawn {k}{pool} at r{}c{}", s.row, s.col);
+            // Printed as the spawn statement it acts as.
+            let spawn = Spawn {
+                kind: Spawned::Kind(s.kind),
+                into: s.pool.map_or(SpawnTarget::Single, SpawnTarget::Pool),
+                args: s.args.clone(),
+            };
+            let text = format!("{} at r{}c{}", self.spawn(&spawn), s.row, s.col);
             self.line(out, 1, &text, None);
         }
     }

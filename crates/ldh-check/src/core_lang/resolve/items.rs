@@ -122,6 +122,12 @@ impl<'a> Resolver<'a, '_> {
                 self.label = format!("game {name}");
                 self.opt_expr(edition.as_ref());
             }
+            ItemBody::Map { spawns, .. } => {
+                self.label = format!("map {name}");
+                for (_, s) in spawns {
+                    self.spawn(s);
+                }
+            }
             ItemBody::Other => {}
         }
     }

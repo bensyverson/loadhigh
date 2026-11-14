@@ -4,9 +4,10 @@
 //! members and its animations are one per name; a tileset's properties are
 //! `TileProps` fields over its own kinds; a map's tileset is a tileset, its
 //! rows are of one width and their kinds the tileset's, and each legend
-//! spawn stands on a cell and names a kind, and a pool of that kind.
+//! spawn stands on a cell and names a kind, a pool of that kind, and for
+//! each argument a field of that kind, its value of the field's type.
 
-use ldh_ir::ast::{AssetData, AssetDecl, AssetKind, MapData};
+use ldh_ir::ast::{AssetData, AssetDecl, AssetKind, MapData, Spawn, SpawnTarget, Spawned};
 
 use crate::typed_ast::Walk;
 
@@ -19,6 +20,16 @@ impl Walk<'_> {
         for a in &p.assets {
             if let Some(what) = asset_fault(p, a) {
                 self.report(ASSET, &a.origin, what);
+            }
+            // A legend spawn's arguments are a spawn statement's.
+            if let AssetData::Map(m) = &a.data {
+                for s in &m.spawns {
+                    self.spawn(&Spawn {
+                        kind: Spawned::Kind(s.kind),
+                        into: s.pool.map_or(SpawnTarget::Single, SpawnTarget::Pool),
+                        args: s.args.clone(),
+                    });
+                }
             }
         }
     }
@@ -83,6 +94,8 @@ fn map_fault(p: &ldh_ir::ast::Program, m: &MapData) -> Option<String> {
         let pool = s
             .pool
             .is_none_or(|q| p.pools.get(q.index()).is_some_and(|q| q.kind == s.kind));
-        (!(on_map && kind && pool)).then(|| format!("spawn at r{}c{}", s.row, s.col))
+        let fields = p.kinds.get(s.kind.index()).map_or(0, |k| k.fields.len());
+        let args = s.args.iter().all(|a| a.field.index() < fields);
+        (!(on_map && kind && pool && args)).then(|| format!("spawn at r{}c{}", s.row, s.col))
     })
 }

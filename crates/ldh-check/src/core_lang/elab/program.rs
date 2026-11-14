@@ -217,6 +217,7 @@ impl<'a> Elab<'a, '_> {
                 Ok(())
             }
             ItemBody::Game { edition } => self.game_edition(item, edition.as_ref(), prog),
+            ItemBody::Map { raw, spawns } => self.legend_args(name, *raw, spawns, prog),
             ItemBody::Other => Ok(()),
         };
         let done = done.and(declared);

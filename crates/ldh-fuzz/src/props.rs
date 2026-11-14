@@ -63,8 +63,14 @@ pub const NOT_YET_BUILT: &[&str] = &[
     "a scene setting (part 2)",
     // Leaf JOXGM2: an `edits N` or `double` map's `settile`, a text hole
     // other than an integer, a bare map's cells, and two forms no part
-    // gives a meaning yet (questions 680 and 681).
-    "a `settile` on a map that is not `ram`",
+    // gives a meaning yet (questions 434 and 435). Leaf x8F39B split the
+    // `settile` stop in three, and added a streamed map's legend spawns:
+    // a ROM map's `settile` is D-MAP-NEEDS-STORAGE's, which the checker
+    // does not build yet.
+    "a `settile` on a map that declares neither `ram` nor `edits`",
+    "a `settile` on an `edits` map (its edit log)",
+    "a `settile` on a `double` map (the `double` lane)",
+    "a legend spawn in a map larger than the screen (its points are the camera streamer's)",
     "a text hole of this type",
     "a map whose cells the typed AST does not hold",
     "a map cell with no tile kind (question 434)",

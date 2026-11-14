@@ -64,7 +64,7 @@ pub struct OwnerState<'a> {
     pub at: BTreeMap<TrailLabel, &'a ldh_ir::ast::Stmt>,
     /// An actor's animation counter (assets.rs ▸ anim_step): the runtime's,
     /// not a field (09 ▸ Animations).
-    pub anim_t: u16,
+    pub anim_t: u32,
 }
 
 impl<'a> OwnerState<'a> {

@@ -241,12 +241,13 @@ fn the_platformers_asset_data_keeps_every_guarantee() {
     assert_eq!(violations(typed, &[source.as_str()]), []);
 }
 
-/// A legend spawn into a pool of another kind, or a cell past its
-/// tileset's kinds, names nothing.
+/// A legend spawn of no kind, or with an argument naming no field of its
+/// kind, or a cell past its tileset's kinds, names nothing.
 #[test]
 fn asset_data_naming_nothing_breaks_a_guarantee() {
     use ldh_ir::ast::{
-        AssetData, AssetDecl, AssetId, AssetKind, KindId, LegendSpawn, MapData, MapStorage,
+        AssetData, AssetDecl, AssetId, AssetKind, FieldIx, KindId, LegendSpawn, MapCells, MapData,
+        MapStorage, SpawnArg,
     };
     let asset = |name: &str, kind, members: &[&str], data| AssetDecl {
         name: name.into(),
@@ -262,7 +263,10 @@ fn asset_data_naming_nothing_breaks_a_guarantee() {
         AssetData::Map(MapData {
             tileset: AssetId(0),
             cell: 8,
-            storage: MapStorage::Ram,
+            storage: MapStorage {
+                cells: MapCells::Ram,
+                double: false,
+            },
             rows,
             spawns,
         })
@@ -288,12 +292,46 @@ fn asset_data_naming_nothing_breaks_a_guarantee() {
         col: 0,
         kind: KindId(0),
         pool: None,
+        args: Vec::new(),
     };
     p.assets.push(asset(
         "nokind",
         AssetKind::Map,
         &[],
-        map(vec![vec![Some(0)]], vec![spawn]),
+        map(vec![vec![Some(0)]], vec![spawn.clone()]),
     ));
     assert_eq!(rules(&p), ["asset data naming no member, kind or pool"; 2]);
+    // A kind with no fields, and an argument naming its field 0.
+    p.kinds.push(ldh_ir::ast::KindDecl {
+        name: "K".into(),
+        origin: origin(),
+        size: ldh_ir::ast::Size {
+            width: 8,
+            height: 8,
+        },
+        hitbox: None,
+        sprite: None,
+        fields: Vec::new(),
+        conforms: Vec::new(),
+        handlers: Vec::new(),
+        script: ldh_ir::ast::Body::default(),
+    });
+    p.assets.truncate(2);
+    let arg = SpawnArg {
+        field: FieldIx(0),
+        value: konst(0, Scalar::U8),
+    };
+    p.assets.push(asset(
+        "nofield",
+        AssetKind::Map,
+        &[],
+        map(
+            vec![vec![Some(0)]],
+            vec![LegendSpawn {
+                args: vec![arg],
+                ..spawn
+            }],
+        ),
+    ));
+    assert_eq!(rules(&p), ["asset data naming no member, kind or pool"]);
 }

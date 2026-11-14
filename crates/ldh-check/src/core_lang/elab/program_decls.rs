@@ -43,11 +43,17 @@ pub(super) fn skeleton(
         .iter()
         .flatten()
         // `start Level`, `tileprops ts` and `tilepal ts` name a declaration
-        // and declare none: the declaration's origin is its own item's.
+        // and declare none: the declaration's origin is its own item's. A
+        // `test` and the `game` manifest are named in namespaces of their
+        // own, so neither is the declaration a scene or kind of its name is.
         .filter(|i| {
             !matches!(
                 i.kind,
-                ItemKind::Start | ItemKind::Tileprops | ItemKind::Tilepal
+                ItemKind::Start
+                    | ItemKind::Tileprops
+                    | ItemKind::Tilepal
+                    | ItemKind::Test
+                    | ItemKind::Game
             )
         })
         .filter_map(|i| Some((i.name?.text, i.origin)))

@@ -7,6 +7,8 @@
 //! ▸ tileset_member). A map with no option takes its tileset from its
 //! legend, and one whose kinds no one tileset declares (none does, or two
 //! do) is a bare `map` (03 Revision 122), so its legend is not judged.
+//! A legend character written twice is D-MEMBER-TWICE at its second
+//! entry, whatever the map's options (leaf x8F39B, review rv74 F3).
 //! The elaborator pushes these diagnostics too, worded alike, so the two
 //! are one (owners.rs).
 
@@ -71,4 +73,40 @@ fn legend_kinds<'a>(item: &Item<'a>) -> Vec<Name<'a>> {
             (!matches!(first.text, "spawn" | "point")).then_some(first)
         })
         .collect()
+}
+
+/// D-MEMBER-TWICE at each legend entry of map `item` whose character an
+/// earlier entry gives: a character has one meaning in a legend, and which
+/// of two a cell would take no part says.
+pub(crate) fn legend_twice(parse: &ldh_syntax::Parse, item: &Item<'_>) -> Vec<Diagnostic> {
+    let source = item.source_text();
+    let map = item.name().map_or("", |n| n.text);
+    let owner = format!("the legend of map {map}");
+    let mut seen: Vec<&str> = Vec::new();
+    let mut out = Vec::new();
+    for d in item.syntax().descendants() {
+        if d.kind != NodeKind::LegendEntry {
+            continue;
+        }
+        let Some(ch) = Node::new(d, source)
+            .tokens()
+            .find(|t| t.kind == ldh_syntax::TokenKind::Char)
+        else {
+            continue;
+        };
+        let text = ch.text(source);
+        if !seen.contains(&text) {
+            seen.push(text);
+            continue;
+        }
+        let d = Diagnostic::from_catalog(
+            Code::MemberTwice,
+            parse.span(ch.start, ch.end()),
+            &[("member", text), ("owner", &owner)],
+        )
+        .expect("08's D-MEMBER-TWICE")
+        .with_item(format!("map {map}"));
+        out.push(d);
+    }
+    out
 }

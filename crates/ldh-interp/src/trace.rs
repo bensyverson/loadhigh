@@ -256,7 +256,9 @@ pub fn poke(model: &Model<'_>, world: &mut World<'_>, p: &Poke) -> Result<(), Ru
 
 /// `maps.NAME.rRcC`: the cell of a map's shadow, loaded from the map's data
 /// first if no scene start or `settile` has; None for a path that names no
-/// cell of a map, or a value that is no tile kind of its tileset.
+/// cell of a map, a map whose cells are in ROM alone (no `ram`, no
+/// `edits`: 04 §7 ▸ Logic-readable maps, so no RAM the ROM could poke), or
+/// a value that is no tile kind of its tileset.
 fn poke_cell(model: &Model<'_>, world: &mut World<'_>, rest: &str, raw: RawValue) -> Option<()> {
     let (name, cell) = rest.split_once('.')?;
     let (r, c) = cell.strip_prefix('r')?.split_once('c')?;
@@ -265,6 +267,9 @@ fn poke_cell(model: &Model<'_>, world: &mut World<'_>, rest: &str, raw: RawValue
     let ast::AssetData::Map(m) = &model.typed.assets[i].data else {
         return None;
     };
+    if m.storage.cells == ast::MapCells::Rom {
+        return None;
+    }
     let kinds = model.typed.assets.get(m.tileset.index())?.members.len();
     let kind = u16::try_from(raw)
         .ok()

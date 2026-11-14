@@ -197,8 +197,9 @@ pub(crate) enum PatternKind<'a> {
 
 /// A declaration, in its own shape (part 12 ▸ The core language ▸
 /// Declarations). Kinds the elaborator does not read through the Core
-/// (assets, sprites, the manifest, `rng`, `start`, pools; program_decls.rs
-/// reads their facts from the symbols and the CST) are [`ItemBody::Other`].
+/// (assets but a map's legend arguments, sprites, the manifest, `rng`,
+/// `start`, pools; program_decls.rs reads their facts from the symbols
+/// and the CST) are [`ItemBody::Other`].
 pub(crate) struct Item<'a> {
     pub kind: ItemKind,
     pub name: Option<Ident<'a>>,
@@ -258,6 +259,14 @@ pub(crate) enum ItemBody<'a> {
     /// the CST (game_decl.rs).
     Game {
         edition: Option<Expr<'a>>,
+    },
+    /// A map: its text literal as written, and each legend entry whose
+    /// spawn has arguments (`'w': spawn Walker(pos: (4, 0))`), with its
+    /// character literal (`'w'`). Its other data is read from the CST
+    /// (asset_maps.rs).
+    Map {
+        raw: Option<&'a str>,
+        spawns: Vec<(&'a str, Spawn<'a>)>,
     },
     Other,
 }

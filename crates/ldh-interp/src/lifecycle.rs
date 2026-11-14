@@ -188,7 +188,7 @@ impl<'a> Exec<'_, 'a> {
     /// out of reach here, so its `finally` bodies could not run at this
     /// statement with the old member's fields, as 04 says, and letting it
     /// go on would run it as the new member.
-    fn recycle(&mut self, g: usize, at: &str) -> R<Option<usize>> {
+    pub(crate) fn recycle(&mut self, g: usize, at: &str) -> R<Option<usize>> {
         if !self.model.groups[g].recycle {
             return Ok(None);
         }

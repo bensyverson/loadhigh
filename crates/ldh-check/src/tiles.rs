@@ -192,13 +192,16 @@ fn legend_kinds<'a>(item: &'a ldh_syntax::SyntaxNode, source: &'a str) -> Vec<&'
 
 impl<'a> Checker<'a, '_> {
     /// Map `item`'s `tiles NAME` option, where it names no tileset
-    /// ([`tiles_option_unknown`]), and its legend's kinds that are not its
-    /// tileset's (legend_kinds.rs).
+    /// ([`tiles_option_unknown`]), its legend's kinds that are not its
+    /// tileset's, and its legend's characters written twice
+    /// (legend_kinds.rs).
     pub(crate) fn map_tiles_option(&mut self, item: &ldh_syntax::ast::Item<'a>) {
         let d = tiles_option_unknown(self.syms, self.parse, item);
         self.out.diags.extend(d);
         let legend = crate::legend_kinds::legend_unknown(self.syms, self.parse, item);
         self.out.diags.extend(legend);
+        let twice = crate::legend_kinds::legend_twice(self.parse, item);
+        self.out.diags.extend(twice);
     }
 
     /// `ts.wall`: a kind of tileset `set`, declared in any file, typed

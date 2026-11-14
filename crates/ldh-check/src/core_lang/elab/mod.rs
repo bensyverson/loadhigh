@@ -25,6 +25,7 @@
 mod arms_optional;
 mod array_rule;
 mod asset_data;
+mod asset_maps;
 mod asset_members;
 mod beside_literal;
 mod binders;
@@ -68,6 +69,7 @@ mod infer_events;
 mod infer_events_untyped;
 mod infer_locals;
 mod infer_writes;
+mod legend_args;
 mod let_clause;
 mod literal;
 mod member_decls;

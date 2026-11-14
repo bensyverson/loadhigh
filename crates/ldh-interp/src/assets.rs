@@ -1,10 +1,11 @@
 //! What the program reads from its assets as it runs, from the typed AST's
 //! `AssetData` (leaf JOXGM2): a scene's `map` setting, which loads a `ram`
-//! map's shadow and makes its legend spawns (04 §7 ▸ A scene resets itself
-//! at every start), `props_at`, `tile_at` and `settile` (05 ▸ std.platformer
-//! ▸ The one map read), and phase 6's animation step (04 §7 ▸ Animation).
+//! map's shadow and makes its legend spawns (legend.rs; 04 §7 ▸ A scene
+//! resets itself at every start), `props_at`, `tile_at` and `settile` (05 ▸
+//! std.platformer ▸ The one map read), and phase 6's animation step (04 §7
+//! ▸ Animation).
 
-use ldh_ir::ast::{self, AnimIx, AssetData, AssetId, MapData, MapStorage, SceneId, SceneSetting};
+use ldh_ir::ast::{self, AnimIx, AssetData, AssetId, MapCells, MapData, SceneId, SceneSetting};
 use ldh_tables::{Scalar, Value};
 
 use crate::error::{DebugCheck, Fault, R, Unsupported};
@@ -39,6 +40,17 @@ fn at_cell(grid: &Grid, cx: i64, cy: i64) -> Option<Option<u16>> {
     let row = grid.get(usize::try_from(cy).ok()?)?;
     row.get(usize::try_from(cx).ok()?).copied()
 }
+
+/// What `settile` on a map that declares neither `ram` nor `edits` stops
+/// as: D-MAP-NEEDS-STORAGE's to refuse.
+const SETTILE_ROM: &str = "a `settile` on a map that declares neither `ram` nor `edits`";
+
+/// What `settile` on an `edits` map stops as.
+const SETTILE_EDITS: &str = "a `settile` on an `edits` map (its edit log)";
+
+/// What `settile` on a `ram double` map stops as: its writes go to the
+/// `double` lane (04 §7 ▸ A back buffer), which queue.rs does not build.
+const SETTILE_DOUBLE: &str = "a `settile` on a `double` map (the `double` lane)";
 
 /// The stop for a cell whose legend entry names no tile kind.
 fn no_kind(at: &str) -> Fault {
@@ -168,8 +180,14 @@ impl<'a> Exec<'_, 'a> {
         };
         let (a, cx, cy) = (*a, cx.int(at)?, cy.int(at)?);
         let data = map_data(self.model, a, at)?;
-        if data.storage != MapStorage::Ram {
-            return Err(Unsupported::new("a `settile` on a map that is not `ram`", at).into());
+        let not_built = match (data.storage.cells, data.storage.double) {
+            (MapCells::Rom, _) => Some(SETTILE_ROM),
+            (MapCells::Edits(_), _) => Some(SETTILE_EDITS),
+            (MapCells::Ram, true) => Some(SETTILE_DOUBLE),
+            (MapCells::Ram, false) => None,
+        };
+        if let Some(what) = not_built {
+            return Err(Unsupported::new(what, at).into());
         }
         outside(&data.rows, cx, cy)?;
         let kind =
@@ -235,10 +253,10 @@ pub fn start_settings<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize
                 };
                 let data = map_data(model, a, at)?;
                 world.scene_map = Some(a);
-                if data.storage == MapStorage::Ram {
+                if data.storage.cells == MapCells::Ram {
                     world.maps[a.index()] = Some(data.rows.clone());
                 }
-                legend_spawns(model, world, data, at)?;
+                crate::legend::legend_spawns(model, world, data, at)?;
             }
             SceneSetting::Hud { .. } => {}
             _ => {
@@ -246,51 +264,6 @@ pub fn start_settings<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize
                 return Err(Unsupported::new("a scene setting (part 2)", at).into());
             }
         }
-    }
-    Ok(())
-}
-
-/// The legend's spawns, each with its `pos` the cell's top-left pixel, set
-/// after the defaults as a spawn's argument is, and live at once. The
-/// writes are the scene start's, so none is in the write log.
-fn legend_spawns<'a>(model: &Model<'a>, world: &mut World<'a>, data: &MapData, at: &str) -> R<()> {
-    for s in &data.spawns {
-        let Some(g) = model.group(s.kind.index(), s.pool) else {
-            return Err(Unsupported::new("a pool of that kind", at).into());
-        };
-        let Some(slot) = world.groups[g].slots.iter().position(Option::is_none) else {
-            // A full pool makes no more (04 ▸ 3: a spawn into a full pool
-            // fails), as S2 and S7's ROM do.
-            continue;
-        };
-        let def = &model.kinds[model.groups[g].kind];
-        world.groups[g].slots[slot] = Some(crate::memory::Actor {
-            state: crate::lifecycle::start_state(def, Vec::new()),
-            live: false,
-            killed: false,
-        });
-        let id = OwnerId::Actor { group: g, slot };
-        let mut exec = Exec {
-            model,
-            world: &mut *world,
-            owner: OwnerId::Scene,
-            label: None,
-            running: crate::exec::Running::Trail,
-        };
-        exec.start_fields(id, def)?;
-        let cell = i64::from(data.cell);
-        let (x, y) = (i64::from(s.col) * cell, i64::from(s.row) * cell);
-        let pos = def
-            .field("pos")
-            .ok_or_else(|| Unsupported::new("an actor field", at))?;
-        if let Some(a) = world.groups[g].slots[slot].as_mut() {
-            a.state.fields[pos] = Val::Vec2(
-                Value::new(x << 8, Scalar::Px),
-                Value::new(y << 8, Scalar::Px),
-            );
-            a.live = true;
-        }
-        world.spawn_order.push((g, slot));
     }
     Ok(())
 }
@@ -333,11 +306,14 @@ pub fn anim_step<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
         let every = anim
             .every
             .ok_or_else(|| Unsupported::new("an animation with no rate (question 435)", at))?;
-        let n = u32::try_from(anim.frames.len()).unwrap_or(1).max(1);
-        let cycle = u32::from(every) * n;
-        let t = (u32::from(actor.state.anim_t) + 1) % cycle;
-        actor.state.anim_t = t as u16;
-        let frame = anim.frames[((t / u32::from(every)) % n) as usize];
+        // A cycle may pass 65,536 ticks (`every` is a u16, and so may be the
+        // frame count), so the count is kept in 32 bits and stepped in 64.
+        let n = (anim.frames.len() as u64).max(1);
+        let cycle = u64::from(every) * n;
+        let t = (u64::from(actor.state.anim_t) + 1) % cycle;
+        actor.state.anim_t = u32::try_from(t)
+            .map_err(|_| Unsupported::new("an animation cycle past 2^32 ticks", at))?;
+        let frame = anim.frames[((t / u64::from(every)) % n) as usize];
         actor.state.fields[frame_f] = Val::Num(Value::new(i64::from(frame), Scalar::U8));
     }
     Ok(())

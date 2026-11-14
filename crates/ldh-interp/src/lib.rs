@@ -37,6 +37,7 @@ mod exec;
 mod forms;
 mod harness;
 mod harness_show;
+mod legend;
 mod lifecycle;
 mod matching;
 mod memory;

@@ -2,9 +2,10 @@
 //! (leaf JOXGM2; design part 12 ▸ The typed AST 7): a sprite's animations
 //! with their frames and rate, a tileset's `tileprops`, and a map's cells,
 //! options and legend spawns, read from the map's text literal through its
-//! legend and `{c*n}` runs (09 ▸ Map). A grid the elaborator cannot read
-//! (a character the legend lacks, rows of two widths, a malformed run) or
-//! a legend spawn with arguments is a checker defect, never a guess.
+//! legend and `{c*n}` runs (09 ▸ Map), and a legend spawn's arguments. A
+//! grid the elaborator cannot read (a character the legend lacks, rows of
+//! two widths, a malformed run, no cells) or an option the typed AST
+//! cannot hold is a checker defect, never a guess.
 
 use super::core_elab_stmts::{probe, typed};
 
@@ -124,13 +125,138 @@ fn a_malformed_run_is_a_defect() {
     );
 }
 
+// This was `a_legend_spawn_with_arguments_is_a_defect`: 05 ▸ Spawn points
+// in maps lets a legend entry's `pos:` and `cell:` arguments override the
+// legend's values, so a legend spawn's arguments are typed as a spawn
+// statement's are and carried by every cell of the entry (leaf x8F39B).
 #[test]
-fn a_legend_spawn_with_arguments_is_a_defect() {
+fn a_legend_spawns_arguments_are_typed_and_carried_by_each_cell() {
+    let t = typed(&format!(
+        "{ASSETS}map level cell 8 ram legend {{ '.': empty, 'w': empty spawn Walker(pos: (4, 2)) in walkers, 'v': empty spawn Walker() in walkers }} \"\"\"\n.wv\nw..\n\"\"\"\n"
+    ));
+    has(
+        &t,
+        "    spawn Walker(pos: v2(4.0px, 2.0px)) in walkers at r0c1\n",
+    );
+    has(&t, "    spawn Walker in walkers at r0c2\n");
+    has(
+        &t,
+        "    spawn Walker(pos: v2(4.0px, 2.0px)) in walkers at r1c0\n",
+    );
+}
+
+#[test]
+fn a_legend_spawn_argument_of_the_wrong_type_is_refused() {
+    let src = format!(
+        "{ASSETS}map level cell 8 ram legend {{ '.': empty, 'w': empty spawn Walker(pos: true) in walkers }} \"\"\"\n.w\n\"\"\"\n"
+    );
+    let codes = codes(&src);
+    assert!(codes.contains(&ldh_diag::Code::TypeMismatch), "{codes:?}");
+}
+
+#[test]
+fn a_legend_spawn_argument_naming_no_field_is_refused() {
+    let src = format!(
+        "{ASSETS}map level cell 8 ram legend {{ '.': empty, 'w': empty spawn Walker(zz: 1) in walkers }} \"\"\"\n.w\n\"\"\"\n"
+    );
+    let codes = codes(&src);
+    assert!(
+        codes.iter().any(|c| *c != ldh_diag::Code::CheckerGap),
+        "{codes:?}"
+    );
+}
+
+/// The error codes `ldh_check::check` gives `src`.
+fn codes(src: &str) -> Vec<ldh_diag::Code> {
+    let (parse, _) = checked_typed(src);
+    let files = [parse];
+    ldh_check::check(&files)
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == ldh_diag::Severity::Error)
+        .map(|d| d.code)
+        .collect()
+}
+
+#[test]
+fn a_legend_character_written_twice_is_d_member_twice() {
+    let src = format!(
+        "{ASSETS}map level cell 8 ram legend {{ '.': empty, '.': wall }} \"\"\"\n..\n\"\"\"\n"
+    );
+    let (parse, _) = checked_typed(&src);
+    let files = [parse];
+    let checked = ldh_check::check(&files);
+    let d: Vec<_> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == ldh_diag::Code::MemberTwice)
+        .collect();
+    assert_eq!(d.len(), 1, "{:?}", checked.diagnostics);
+    assert_eq!(
+        d[0].message,
+        "'.' is named twice in the legend of map level"
+    );
+    // At the second entry's character.
+    let at = src.find("'.': wall").unwrap();
+    assert_eq!(d[0].primary.start, at, "{:?}", d[0]);
+}
+
+#[test]
+fn ram_double_is_typed_as_both() {
+    let t = typed(&format!(
+        "{ASSETS}map level cell 8 ram double legend {{ '.': empty }} \"\"\"\n..\n\"\"\"\n"
+    ));
+    has(&t, "    cell 8 ram double tiles ts 2x1\n");
+    let t = typed(&format!(
+        "{ASSETS}map level cell 8 double legend {{ '.': empty }} \"\"\"\n..\n\"\"\"\n"
+    ));
+    has(&t, "    cell 8 double tiles ts 2x1\n");
+}
+
+#[test]
+fn map_options_the_typed_ast_cannot_hold_are_defects() {
+    let map = |opts: &str| {
+        format!("{ASSETS}map level {opts} legend {{ '.': empty }} \"\"\"\n..\n\"\"\"\n")
+    };
     defect(
-        &format!(
-            "{ASSETS}map level cell 8 ram legend {{ '.': empty, 'w': empty spawn Walker() in walkers }} \"\"\"\n.w\n\"\"\"\n"
-        ),
-        "a legend spawn with arguments: level",
+        &map("cell 12 ram"),
+        "a map cell size other than 8 or 16: level",
+    );
+    defect(
+        &map("cell 256 ram"),
+        "a map cell size other than 8 or 16: level",
+    );
+    defect(
+        &map("cell 8 edits 70000"),
+        "an edits count past a u16: level",
+    );
+    defect(
+        &map("cell 8 cell 16"),
+        "a map option written twice: cell of level",
+    );
+    defect(
+        &map("cell 8 ram edits 4"),
+        "a map both ram and edits: level",
+    );
+}
+
+#[test]
+fn a_crlf_maps_rows_lose_their_carriage_returns() {
+    let t = typed(&format!(
+        "{ASSETS}map level cell 8 ram legend {{ '.': empty, '#': wall }} \"\"\"\r\n.#\r\n#.\r\n\"\"\"\r\n"
+    ));
+    has(
+        &t,
+        "    cell 8 ram tiles ts 2x2\n    row 0: empty, wall\n    row 1: wall, empty\n",
+    );
+}
+
+#[test]
+fn a_map_with_no_cells_is_a_defect() {
+    // 09 ▸ Map gives a map no meaning without cells.
+    defect(
+        &format!("{ASSETS}map level cell 8 ram legend {{ '.': empty }} \"\"\"\n\"\"\"\n"),
+        "a map with no cells: level",
     );
 }
 

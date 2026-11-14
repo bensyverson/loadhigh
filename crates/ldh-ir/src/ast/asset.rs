@@ -3,6 +3,7 @@
 //! tileset's tile properties, and a map's cells and legend spawns. The
 //! pixels and sounds are the asset pipeline's and are not here.
 
+use super::call::SpawnArg;
 use super::ty::{AssetId, FieldIx, KindId, PoolId};
 
 /// An asset's run-time data, by its kind.
@@ -64,26 +65,40 @@ pub struct MapData {
     pub spawns: Vec<LegendSpawn>,
 }
 
-/// Where a map's cells live (09 ▸ Map; 04 §7 ▸ Logic-readable maps).
+/// Where a map's cells live (09 ▸ Map; 04 §7 ▸ Logic-readable maps): what
+/// logic reads them through, and whether the picture is double-buffered,
+/// two independent options (`ram double`, spikes/s4/blocks.ldh).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MapStorage {
-    /// In ROM only: `settile` on it is the checker's to refuse.
+pub struct MapStorage {
+    pub cells: MapCells,
+    /// `double`: two hardware maps, flipped (04 §7 ▸ A back buffer).
+    pub double: bool,
+}
+
+/// What logic reads a map's cells through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MapCells {
+    /// The ROM map only: `settile` on it is the checker's to refuse.
     Rom,
     /// `ram`: a shadow in WRAM, reloaded at every scene start.
     Ram,
-    /// `edits N`: an edit log of N cells.
+    /// `edits N`: the ROM map and an edit log of N cells.
     Edits(u16),
-    /// `double`: two hardware maps, flipped.
-    Double,
 }
 
 /// `'w': empty spawn Walker in walkers` at one cell: the actor made there
-/// at the scene's start, with its `pos` the cell's top-left pixel.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// at the scene's start, with its `pos` the cell's top-left pixel and,
+/// where its kind has a `cell` field, `cell` the cell's coordinates; then
+/// the entry's arguments, which override both (05 ▸ Spawn points in maps).
+#[derive(Clone, Debug, PartialEq)]
 pub struct LegendSpawn {
     pub row: u16,
     pub col: u16,
     pub kind: KindId,
     /// The pool it is spawned into, or None for the kind's single slot.
     pub pool: Option<PoolId>,
+    /// `spawn Walker(pos: (4, 0))`'s arguments in written order, each
+    /// `Exactly` its field's type, as a spawn statement's are; every cell
+    /// of the entry's character carries the same.
+    pub args: Vec<SpawnArg>,
 }

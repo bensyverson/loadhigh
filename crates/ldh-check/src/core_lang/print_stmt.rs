@@ -117,7 +117,14 @@ impl Printer<'_> {
             ItemBody::Game { edition: Some(e) } => {
                 let _ = writeln!(out, "{word} {name} {{ edition: {} }}", self.expr(e));
             }
-            ItemBody::Game { edition: None } | ItemBody::Other => {
+            ItemBody::Map { spawns, .. } if !spawns.is_empty() => {
+                let _ = writeln!(out, "{word} {name} {{");
+                for (ch, s) in spawns {
+                    let _ = writeln!(out, "  {ch}: {}", self.spawn(s));
+                }
+                out.push_str("}\n");
+            }
+            ItemBody::Game { edition: None } | ItemBody::Map { .. } | ItemBody::Other => {
                 let _ = writeln!(out, "{word} {name}");
             }
         }
