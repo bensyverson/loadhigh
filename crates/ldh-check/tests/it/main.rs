@@ -37,6 +37,7 @@ mod core_probes;
 mod core_resolve;
 mod core_resolve_oracle;
 mod depth;
+mod early_exit_linear;
 mod effects;
 mod effects_fixes;
 mod effects_linear;

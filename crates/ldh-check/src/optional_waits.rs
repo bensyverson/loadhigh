@@ -55,7 +55,8 @@ impl<'a> Walk<'_, 'a> {
     /// The early exit on `== none` a block around here made for local `d`,
     /// as a remedy shows its block, unless a wait that ends an unwrapping
     /// of type `ty` may come between it and the access at `at`, where a
-    /// `guard let` there would not hold (early_exit.rs ▸ waits_between).
+    /// `guard let` there would not hold (early_exit.rs ▸
+    /// ExitIndex::waits_between).
     pub(super) fn early_exit(
         &self,
         d: Decl<'a>,
@@ -63,10 +64,18 @@ impl<'a> Walk<'_, 'a> {
     ) -> Option<String> {
         let (_, block, end) = self.exits.iter().rev().find(|(e, ..)| *e == d)?;
         let killable = !self.outlives_waits(ty);
-        let waits = &self.program.effects.wait_nodes;
-        let ends = |w: Node<'_>| killable && waits.contains(&NodeKey::of(self.file, w));
-        let item = Node::new(self.item.syntax(), self.item.source_text());
-        (!crate::early_exit::waits_between(item, (*end, at), &ends)).then(|| block.clone())
+        (!self.exit_index().waits_between((*end, at), killable)).then(|| block.clone())
+    }
+
+    /// What the early-exit remedy asks of the item's tree, indexed at its
+    /// first use (early_exit.rs ▸ ExitIndex), with the effect pass's wait
+    /// nodes.
+    pub(super) fn exit_index(&self) -> &crate::early_exit::ExitIndex<'a> {
+        self.exit_index.get_or_init(|| {
+            let waits = &self.program.effects.wait_nodes;
+            let item = Node::new(self.item.syntax(), self.item.source_text());
+            crate::early_exit::ExitIndex::new(item, &|w| waits.contains(&NodeKey::of(self.file, w)))
+        })
     }
 
     /// A wait at `n`: every narrowing ends but those of a kind nothing

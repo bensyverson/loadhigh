@@ -246,20 +246,35 @@ impl<'a> Elab<'a, '_> {
     /// The early exit on `== none` a block around here made for `res`, as
     /// a remedy shows its block, unless a wait that ends an unwrapping of a
     /// `r` may come between it and the access at `at` (early_exit.rs ▸
-    /// waits_between), as optional_flow.rs ▸ early_exit reads it.
+    /// ExitIndex::waits_between), as optional_flow.rs ▸ early_exit reads it.
     fn early_exit_of(&self, res: Res, (r, at): (&Type, Origin)) -> Option<String> {
         let (_, block, end) = self.frame.exits.iter().rev().find(|(x, ..)| *x == res)?;
         let killable = !self.outlives_waits(r);
-        let file = at.file.0 as usize;
-        let ends = |w: ldh_syntax::ast::Node<'_>| {
-            killable
-                && self
-                    .wait_nodes
-                    .contains(&crate::program::NodeKey::of(file, w))
-        };
-        let item = self.item_node(at)?;
         let span = (*end as usize, at.span.start as usize);
-        (!crate::early_exit::waits_between(item, span, &ends)).then(|| block.clone())
+        let waits = self.with_exit_index(at, |ix| ix.waits_between(span, killable))?;
+        (!waits).then(|| block.clone())
+    }
+
+    /// `f` of the early-exit index of the item around `at` (early_exit.rs
+    /// ▸ ExitIndex), built where the last one asked was another item's;
+    /// None where no item is around `at`.
+    fn with_exit_index<R>(
+        &self,
+        at: Origin,
+        f: impl FnOnce(&crate::early_exit::ExitIndex<'a>) -> R,
+    ) -> Option<R> {
+        let (file, start) = (at.file.0 as usize, at.span.start as usize);
+        let mut cache = self.exit_index.borrow_mut();
+        let hit = matches!(&*cache, Some((f, ix)) if *f == file && ix.covers(start));
+        if !hit {
+            let item = self.item_node(at)?;
+            let waits = &self.wait_nodes;
+            let is_wait = |w: ldh_syntax::ast::Node<'_>| {
+                waits.contains(&crate::program::NodeKey::of(file, w))
+            };
+            *cache = Some((file, crate::early_exit::ExitIndex::new(item, &is_wait)));
+        }
+        cache.as_ref().map(|(_, ix)| f(ix))
     }
 
     /// The CST node of the top-level item around `at`.
@@ -335,10 +350,8 @@ impl<'a> Elab<'a, '_> {
         let Some(name) = self.binding_name(subject) else {
             return;
         };
-        let held = self
-            .item_node(e.origin)
-            .is_some_and(|i| crate::early_exit::guard_holds(i, e.origin.span.start as usize, name));
-        if !held {
+        let at = e.origin.span.start as usize;
+        if self.with_exit_index(e.origin, |ix| ix.guard_holds(at, name)) != Some(true) {
             return;
         }
         let only = (b.block.stmts.len() == 1).then(|| self.text(last.origin));

@@ -301,6 +301,10 @@ pub(crate) struct Elab<'a, 's> {
     /// The words of the item a remedy's binder was last made fresh in
     /// (optional_remedy.rs ▸ ItemWords; review rv66b Q1).
     pub taken: crate::optional_remedy::ItemWords<'a>,
+    /// What the early-exit remedy asks of the tree of the item (by file)
+    /// it last asked in (early_exit.rs ▸ ExitIndex; unchecked.rs ▸
+    /// with_exit_index).
+    pub exit_index: std::cell::RefCell<Option<(usize, crate::early_exit::ExitIndex<'a>)>>,
     pub out: Output,
 }
 
@@ -332,6 +336,7 @@ impl<'a, 's> Elab<'a, 's> {
             wait_nodes: HashSet::new(),
             killable: HashSet::new(),
             taken: Default::default(),
+            exit_index: Default::default(),
             out: Output::default(),
         }
     }

@@ -111,14 +111,13 @@ impl<'a> Walk<'_, 'a> {
     /// Notes `if b == none { …; return }` for the remedies of the accesses
     /// after it in its block (crate::early_exit has the shape), where a
     /// `guard let b` there would unwrap `b` to the block's end
-    /// (early_exit.rs ▸ guard_holds), with where it ends.
+    /// (early_exit.rs ▸ ExitIndex::guard_holds), with where it ends.
     #[inline(never)]
     fn note_early_exit(&mut self, n: Node<'a>) {
         let Some((_, name, exit)) = crate::early_exit::of_if(n) else {
             return;
         };
-        let item = Node::new(self.item.syntax(), self.item.source_text());
-        if crate::early_exit::guard_holds(item, n.range().0, name) {
+        if self.exit_index().guard_holds(n.range().0, name) {
             let d = self.decl(name);
             self.exits.push((d, exit, n.range().1));
         }

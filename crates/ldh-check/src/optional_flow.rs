@@ -22,7 +22,7 @@
 //! narrowing of a `var` (one `let b` unwrapped is a `let`, above). Where an
 //! access follows an early exit on `b == none` in a block around it, the
 //! remedy offers `guard let b else { … }` where following it compiles
-//! (early_exit.rs ▸ guard_holds, waits_between; the shape the elaborator
+//! (early_exit.rs ▸ ExitIndex, built once per item; the shape the elaborator
 //! reads alike, elab/unchecked.rs).
 //!
 //! A wait ends the narrowing of a local whose kind some `kill` can kill
@@ -150,6 +150,10 @@ struct Walk<'p, 'a> {
     /// in, with that exit's block as a remedy shows it (`{ return }`) and
     /// the byte where the exit ends.
     exits: Vec<(Decl<'a>, String, usize)>,
+    /// What the early-exit remedy asks of the item's tree, built at its
+    /// first use (early_exit.rs ▸ ExitIndex; optional_waits.rs ▸
+    /// exit_index).
+    exit_index: std::cell::OnceCell<crate::early_exit::ExitIndex<'a>>,
     /// Each local a `guard let` in a block the walk is in unwrapped, which
     /// that block alone sees (as the elaborator scopes it).
     guarded: Vec<Key<'a>>,
@@ -471,6 +475,7 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                 finals: Vec::new(),
                 touched: Vec::new(),
                 exits: Vec::new(),
+                exit_index: std::cell::OnceCell::new(),
                 guarded: Vec::new(),
                 branch_lets: Vec::new(),
                 marks: Vec::new(),
