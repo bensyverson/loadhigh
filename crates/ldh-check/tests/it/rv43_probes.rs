@@ -154,7 +154,9 @@ fn rv43_a_constant_computed_from_a_fixed_zero_is_not_an_integer() {
 /// Every key either table records, with both values, where they differ.
 fn table_diff(src: &str) -> Vec<String> {
     let parses = parse(src);
-    let old = ldh_check::check(&parses).program.resolutions;
+    // The walk's own table: `check`'s is the resolver's since the cut-over
+    // (leaf kVipam).
+    let old = ldh_check::core_lang::debug::walk_resolutions(&parses);
     let new = resolved(&parses).table;
     let mut out = Vec::new();
     for (k, v) in &new {

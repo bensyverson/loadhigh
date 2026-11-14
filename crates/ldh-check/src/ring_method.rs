@@ -3,8 +3,7 @@
 //! is D-PARAM-READONLY just as `h = []` is (03 ▸ Parameters). A call
 //! statement's receiver base is resolved here too, for the effect pass.
 
-use ldh_diag::Code;
-use ldh_syntax::ast::{Arg, CallStmt, Expr, Name, Node, Place, PlaceSeg};
+use ldh_syntax::ast::{Arg, CallStmt, Expr, Name, Place, PlaceSeg};
 
 use crate::builtins;
 use crate::check::{Checker, LocalKind, Owner};
@@ -71,9 +70,7 @@ impl<'a> Checker<'a, '_> {
         } else {
             self.method_on_scalar_path(base.text, &steps, *m);
         }
-        let text = p.0.text();
-        let text = text.rsplit_once('.').map_or(text, |(t, _)| t);
-        self.ring_write(base, &steps, m.text, p.0, text);
+        self.ring_write(base, &steps, m.text);
         // What the base names here, for the effect pass, whose own reading
         // of the body's names cannot tell a local from a global of that
         // name (effects/local_methods.rs ▸ method_stmt).
@@ -198,7 +195,7 @@ impl<'a> Checker<'a, '_> {
         if !steps.is_empty() {
             self.method_on_scalar_path(base.text, &steps, m);
         }
-        self.ring_write(base, &steps, m.text, recv.syntax(), recv.syntax().text());
+        self.ring_write(base, &steps, m.text);
         match (self.receiver_type(base.text, &steps), m.text) {
             (Some(Ty::Ring(elem, _)), "pop" | "top") => Ty::Optional(elem),
             (Some(Ty::Ring(..)), "push" | "clear") => Ty::Unit,
@@ -289,13 +286,12 @@ impl<'a> Checker<'a, '_> {
             .get(&key)
             .cloned()
             .unwrap_or(Ty::Unknown);
-        let place = p.0.text().trim().to_owned();
-        self.check_value(&elem, &got, value, "argument of", &place, value.syntax());
+        self.value_into(&elem, &got, value);
     }
 
     /// Method `m` of the path `base` then `steps`, at `at` (whose source,
     /// the receiver, is `text`).
-    fn ring_write(&mut self, base: Name<'a>, steps: &[Seg<'_>], m: &str, at: Node<'a>, text: &str) {
+    fn ring_write(&mut self, base: Name<'a>, steps: &[Seg<'_>], m: &str) {
         if !RING_WRITES.contains(&m) {
             return;
         }
@@ -320,67 +316,14 @@ impl<'a> Checker<'a, '_> {
                 },
             };
         }
-        if matches!(ty, Ty::Ring(..)) {
-            self.param_readonly(at, base.text, &l.ty, text);
-        }
     }
 
-    /// D-OPTIONAL-RESULT where local `name` would hold `e`, typed `v`, a
-    /// ring's `pop` or `top` giving a value's `T?`: a local may not hold
-    /// it unnarrowed (rulings ▸ Seventy-third round 7, question 425 (a)).
-    /// A ring of references or of `Dir` gives a storable optional (the
-    /// optional-chaining design ▸ P2), which a local may hold. Whether it
-    /// was refused.
+    /// Whether local `name` would hold `e`, typed `v`, a ring's `pop` or
+    /// `top` giving a value's `T?` (the elaborator's D-OPTIONAL-RESULT;
+    /// rulings ▸ Seventy-third round 7). A ring of references or of `Dir`
+    /// gives a storable optional, which a local may hold.
     #[inline(never)]
-    pub(crate) fn ring_result_held(&mut self, v: &Ty, e: Expr<'a>, name: &str) -> bool {
-        if !ring_result(e) || !crate::chain_misuse::is_chained_value(v) {
-            return false;
-        }
-        let value = e.syntax().text().trim();
-        let default = match crate::optional_chain::present(v).numeric() {
-            Ty::Int(_) | Ty::Fx | Ty::Px => Some("0"),
-            Ty::Bool => Some("false"),
-            Ty::V2 | Ty::Vel2 => Some("(0, 0)"),
-            _ => None,
-        };
-        let (start, end) = e.syntax().range();
-        let words = format!("stored in {name}");
-        let d = self
-            .diagnostic(
-                Code::OptionalResult,
-                start,
-                end,
-                &[
-                    ("value", value),
-                    ("use", &words),
-                    ("default", default.unwrap_or("0")),
-                    ("name", name),
-                ],
-            )
-            .with_remedy(held_remedy(name, value, default));
-        crate::shadow::judge_site(&mut self.out.diags, d);
-        true
-    }
-
-    /// D-PARAM-READONLY: read-only parameter `param`, of type `ty`, is
-    /// written at `at`, through place `place`.
-    pub fn param_readonly(&mut self, at: Node<'a>, param: &str, ty: &Ty, place: &str) {
-        let callable = match self.owner {
-            Owner::Callable(c, _) => c,
-            _ => "",
-        };
-        let tytext = ty.to_string();
-        if !crate::shadow::ON {
-            self.report_at(
-                Code::ParamReadonly,
-                at,
-                &[
-                    ("param", param),
-                    ("callable", callable),
-                    ("place", place),
-                    ("ty", &tytext),
-                ],
-            );
-        }
+    pub(crate) fn ring_result_held(&mut self, v: &Ty, e: Expr<'a>) -> bool {
+        ring_result(e) && crate::chain_misuse::is_chained_value(v)
     }
 }

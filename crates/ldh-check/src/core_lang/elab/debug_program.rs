@@ -18,7 +18,7 @@ pub struct ProgramProbe {
     pub defects: Vec<String>,
     /// The desugarer's and resolver's diagnostics, by code and message.
     pub earlier: Vec<String>,
-    /// Whether today's checker gave no error.
+    /// Whether the walk (check.rs) gave no error of its own.
     pub old_clean: bool,
 }
 
@@ -27,13 +27,9 @@ pub fn elaborated(files: &[Parse]) -> ProgramProbe {
     let checked = crate::check(files);
     let (symbols, effects) = (&checked.program.symbols, &checked.program.effects);
     let today = |old_clean| Today { old_clean, effects };
-    // Under shadow mode the checker's list holds the elaborator's judge
-    // diagnostics too; today's checker's verdict leaves them out.
-    let own = if crate::shadow::ON {
-        elaborate(files, symbols, today(true)).out.diags
-    } else {
-        Vec::new()
-    };
+    // The checker's list holds the elaborator's diagnostics too; the
+    // walk's verdict leaves them out.
+    let own = elaborate(files, symbols, today(true)).out.diags;
     let old_clean = !checked
         .diagnostics
         .iter()

@@ -193,19 +193,6 @@ impl<'a> Checker<'a, '_> {
         }
     }
 
-    /// Whether `p` is a literal-only local whose D-ANNOTATION-NEEDED is
-    /// reported: what its type then refuses is that one mistake.
-    fn annotation_pending(&self, p: Place<'a>) -> bool {
-        let local = match (p.segments().is_empty(), p.base()) {
-            (true, Some(b)) => self.local(b.text),
-            _ => None,
-        };
-        local
-            .and_then(|l| l.literal.as_deref())
-            .and_then(|lit| lit.decl.as_deref())
-            .is_some_and(DeclSite::is_needed)
-    }
-
     /// Types `args[i]`, an `&x` argument of a call to `callee` whose
     /// parameters are `params`, as the place an assignment writes, and
     /// promotes a literal-only `x` against an `inout x: T` as an assignment
@@ -228,7 +215,7 @@ impl<'a> Checker<'a, '_> {
         let ty = self.place(p, true);
         // The callee reads what it is lent.
         self.register_place_read(p);
-        if self.lent_through_chain(callee, args.len(), p) {
+        if self.lent_through_chain(p) {
             return Ty::Unknown;
         }
         let param = params
@@ -237,51 +224,7 @@ impl<'a> Checker<'a, '_> {
         if let Some(param) = param.filter(|p| p.marked) {
             let mut target = ty.clone();
             self.promote_by_assignment(p, &param.ty, &mut target, Widening::Ref(callee));
-            self.inout_mismatch(callee, param, p, &target);
         }
         ty
-    }
-
-    /// D-TYPE-MISMATCH where `&p`, of type `got`, is passed to `inout`
-    /// parameter `param` of `callee` and is not exactly its type: the
-    /// callee writes through it, so a wider place would take a value its
-    /// own type was not checked for, and a narrower one a value it cannot
-    /// hold (review rv26 F12). No number widens here.
-    fn inout_mismatch(&mut self, callee: &str, param: &FieldSig<'a>, p: Place<'a>, got: &Ty) {
-        if self.annotation_pending(p) {
-            return;
-        }
-        let want = &param.ty;
-        let numeric = |t: &Ty| {
-            matches!(
-                t,
-                Ty::Int(_) | Ty::Fx | Ty::Px | Ty::Index(..) | Ty::Row(..)
-            )
-        };
-        let differs =
-            want.is_known() && got.is_known() && want != got && (numeric(want) || numeric(got));
-        if !differs && self.mismatch(want, got).is_none() {
-            return;
-        }
-        let (want_text, got_text) = (want.to_string(), got.to_string());
-        let place = format!("argument {} of {callee}", param.name);
-        let expr = format!("&{}", p.0.text().trim());
-        let (start, end) = p.0.range();
-        let d = self
-            .diagnostic(
-                Code::TypeMismatch,
-                start,
-                end,
-                &[
-                    ("want", &want_text),
-                    ("place", &place),
-                    ("got", &got_text),
-                    ("expr", &expr),
-                ],
-            )
-            .with_remedy(format!(
-                "pass a place of type {want_text}: inout writes through it, so its type must be exactly the parameter's"
-            ));
-        crate::shadow::judge_site(&mut self.out.diags, d);
     }
 }

@@ -330,8 +330,7 @@ impl<'a> Checker<'a, '_> {
                 let r = self.expr_expecting(rhs, &inner);
                 let fallback = present(&r).clone();
                 if fallback.is_known() {
-                    let what = "the default of";
-                    self.check_value(&inner, &fallback, rhs, what, lhs_text, c.0);
+                    self.value_into(&inner, &fallback, rhs);
                 }
                 if optional_default(&r, rhs) {
                     Ty::Optional(inner)

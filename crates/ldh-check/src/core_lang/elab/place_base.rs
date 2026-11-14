@@ -126,6 +126,7 @@ impl<'a> Elab<'a, '_> {
         let missing = |e: &mut Self| e.defect(p.origin, format!("no type for {name}"));
         // A name an `if let` or `guard let` narrowed is its binder, a `let`.
         if let Some((slot, ty)) = self.narrowed_as(res) {
+            self.unnarrowed(p.origin, &ty);
             let guard = match self.narrowed_at(res) {
                 Some(clause) => Guard::Unwrapped(name.to_owned(), clause),
                 None => Guard::Let(name.to_owned()),
@@ -137,6 +138,11 @@ impl<'a> Elab<'a, '_> {
                 let Some(ty) = self.frame.locals.get(&s).cloned() else {
                     return Err(self.literal_poisoned(res).unwrap_or_else(|| missing(self)));
                 };
+                if matches!(res, Res::Temp(_)) && std::mem::take(&mut self.chain_narrowed) {
+                    self.unnarrowed(p.origin, &ty);
+                    let b = base(ty, Name::Local(LocalSlot(s.0)), Guard::None);
+                    return Ok(b);
+                }
                 let guard = if self.frame.fixed.contains(&s) {
                     Guard::Let(name.to_owned())
                 } else {
@@ -311,6 +317,12 @@ impl<'a> Elab<'a, '_> {
             }
             Res::Unknown => return Err(Reported::upstream(Upstream::Resolver)),
             _ => {
+                // A pool subscript (`bs[0].hp = 1`) is no place here yet;
+                // its entry is the pool, which the flow walk reads to
+                // judge the subscript (optional_place.rs).
+                if let (Res::Item(Def::Pool), Some((_, k))) = (res, self.decls.pool(name)) {
+                    self.record(p.origin, &super::Work::Known(Type::Pool(k)));
+                }
                 return Err(self.defect(p.origin, format!("not yet elaborated: the place {name}")));
             }
         };

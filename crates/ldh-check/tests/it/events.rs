@@ -5,8 +5,6 @@
 
 use ldh_diag::Diagnostic;
 
-use super::shadow::until_cut_over;
-
 fn checked(src: &str) -> Vec<Diagnostic> {
     let parse = ldh_syntax::check("t.ldh", src);
     assert!(parse.errors().is_empty(), "{src}\n{:?}", parse.errors());
@@ -187,8 +185,5 @@ fn literals_an_fx_or_px_holds_agree() {
         .iter()
         .map(|d| d.split(':').next().unwrap_or("").to_owned())
         .collect();
-    assert_eq!(
-        codes,
-        until_cut_over(vec![], vec!["W-INEXACT-LITERAL".to_owned()])
-    );
+    assert_eq!(codes, vec!["W-INEXACT-LITERAL".to_owned()]);
 }

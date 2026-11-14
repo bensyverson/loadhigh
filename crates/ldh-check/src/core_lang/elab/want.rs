@@ -22,9 +22,7 @@ pub(crate) enum Want {
     Nothing,
 }
 
-/// How a position's diagnostics name it, as today's checker words each
-/// (write.rs ▸ check_value, args.rs, returns.rs, wait_counts.rs,
-/// events.rs).
+/// How a position's diagnostics name it.
 #[derive(Clone, Debug)]
 pub(crate) struct Site {
     /// D-TYPE-MISMATCH's `{place}`: `local hp`, `argument k of take`.

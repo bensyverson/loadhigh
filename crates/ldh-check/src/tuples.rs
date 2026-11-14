@@ -16,7 +16,7 @@
 //! Forty-eighth round 3, question 216).
 
 use ldh_diag::Code;
-use ldh_syntax::ast::{BinExpr, Expr, Name, Node, Pattern, PatternShape, TupleExpr};
+use ldh_syntax::ast::{Expr, Name, Node, Pattern, PatternShape, TupleExpr};
 
 use crate::check::{Checker, LocalKind};
 use crate::patterns::PatternAt;
@@ -81,11 +81,9 @@ impl<'a> Checker<'a, '_> {
             }
             return Some(Ty::Tuple);
         }
-        let text = t.0.text();
-        for (axis, e) in ["x", "y"].into_iter().zip(items) {
+        for e in items {
             let v = self.expr_expecting(e, &comp);
-            let place = format!("{axis} of {text}");
-            self.check_value(&comp, &v, e, "component", &place, e.syntax());
+            self.value_into(&comp, &v, e);
         }
         Some(want.clone())
     }
@@ -95,7 +93,7 @@ impl<'a> Checker<'a, '_> {
     /// other than two components is D-TYPE-MISMATCH. Out of line: this runs
     /// from the expression walk (tests/depth.rs).
     #[inline(never)]
-    pub(crate) fn tuple_operand(&mut self, b: BinExpr<'a>, e: Expr<'a>, l: &Ty) -> Ty {
+    pub(crate) fn tuple_operand(&mut self, e: Expr<'a>, l: &Ty) -> Ty {
         let Some(t) = whole_tuple(e) else {
             return self.expr(e);
         };
@@ -104,8 +102,7 @@ impl<'a> Checker<'a, '_> {
                 // As a local's place does: no `as` makes a tuple a `v2`, so
                 // the remedy names the expected type (08 ▸ D-TYPE-MISMATCH
                 // ▸ Revision 44; review rv20 F5).
-                let op = b.op_token().map_or("", |t| t.text(b.0.source));
-                self.check_mismatch(l, &Ty::Tuple, e, &format!("operand of {op}"));
+                self.refused_value(l, &Ty::Tuple, e);
                 Ty::Unknown
             }
             t => t.unwrap_or(Ty::Unknown),
@@ -145,7 +142,7 @@ impl<'a> Checker<'a, '_> {
             // Nor a ring's `T?`, as `let a = h.top()` would not (rulings ▸
             // Seventy-third round 7).
             let v = match binder {
-                Some(b) if self.ring_result_held(&v, item, b.text) => Ty::Unknown,
+                Some(_) if self.ring_result_held(&v, item) => Ty::Unknown,
                 _ => v,
             };
             let (ty, literal) = self.untyped_local("let", binder, v, Some(item));

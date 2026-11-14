@@ -199,7 +199,7 @@ impl<'a> Elab<'a, '_> {
     }
 
     /// The operator site of `node`, `l op r`.
-    fn at(&self, node: &Expr<'a>, op: SOp, l: &Expr<'a>, r: &Expr<'a>) -> At {
+    pub(super) fn at(&self, node: &Expr<'a>, op: SOp, l: &Expr<'a>, r: &Expr<'a>) -> At {
         At {
             whole: node.origin,
             op,
@@ -320,8 +320,7 @@ impl<'a> Elab<'a, '_> {
                 let site = if at.compares() {
                     Site::compared(self.text(partner.origin), at.misuse())
                 } else if at.form == Form::Call {
-                    // `min(b, 300)`: "an argument of min", as
-                    // one_type_args.rs words a literal argument.
+                    // `min(b, 300)`: "an argument of min".
                     Site {
                         range: format!("an argument of {}", at.text),
                         ..Site::operand(&at.text, at.misuse())

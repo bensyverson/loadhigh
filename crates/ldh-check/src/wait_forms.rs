@@ -29,7 +29,7 @@ impl<'a> Checker<'a, '_> {
                     match Expr::cast(c) {
                         Some(e) if text => {
                             text = false;
-                            self.shown_text(e, "argument text of say");
+                            self.shown_text(e);
                         }
                         Some(e) => {
                             self.expr(e);
@@ -57,9 +57,9 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// Types `e`, which is shown as a text, in place `place`.
-    fn shown_text(&mut self, e: Expr<'a>, place: &str) {
+    fn shown_text(&mut self, e: Expr<'a>) {
         let got = self.expr(e);
-        self.check_mismatch(&Ty::Text, &got, e, place);
+        self.refused_value(&Ty::Text, &got, e);
     }
 
     /// A menu's items, `["A", "B"]`, or `targets arr`.
@@ -71,7 +71,7 @@ impl<'a> Checker<'a, '_> {
                 continue;
             };
             if !targets {
-                self.shown_text(e, "argument item of menu");
+                self.shown_text(e);
                 continue;
             }
             let list = self.expr(e);

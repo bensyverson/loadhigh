@@ -113,14 +113,13 @@ fn a_construct_not_built_yet_stops_the_run_and_breaks_nothing() {
     assert_eq!(j.failures, []);
 }
 
-/// A program today's checker accepts that has no typed AST: a method of
-/// an array, which the elaborator alone refuses (D-UNKNOWN-NAME), and
-/// which no judge code refuses, so it stays accepted with shadow mode on.
+/// A program the checker accepts that has no typed AST: a global of a
+/// type from a module ldh-std does not embed, a defect of the elaborator's
+/// (an elaborator refusal refuses the program since the cut-over, leaf
+/// kVipam, so a method of an array no longer serves).
 #[test]
 fn an_accepted_program_with_no_typed_ast_breaks_property_1() {
-    // Was an `i8` in a `v2`'s component (leaf Ibf7CR), whose judge code
-    // shadow mode adds to today's list, refusing the program there.
-    let src = "game G { target: dmg, edition: 1 }\nvar rocks: u8[3] = [0, 0, 0]\nscene A {\n  rocks.push(1)\n  loop { yield }\n}\nstart A\n";
+    let src = "game G { target: dmg, edition: 1 }\nuse std.topdown { Talkable }\nactor Npc: Talkable 16x16 {\n  hp: u8 = 1\n}\nvar rocks: Talkable? = none\nscene A {\n  loop { yield }\n}\nstart A\n";
     let j = judge(src);
     assert!(j.accepted && !j.typed, "{j:?}");
     let f = &j.failures[0];

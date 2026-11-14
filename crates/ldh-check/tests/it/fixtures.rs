@@ -10,8 +10,6 @@ use std::path::{Path, PathBuf};
 use ldh_diag::{Diagnostic, Severity};
 use serde_json::Value;
 
-use super::shadow::until_cut_over;
-
 /// The codes of resolution and typing that the checker fixtures expect.
 const TYPING_CODES: &[&str] = &["D-PATTERN-MISSING-PAYLOAD"];
 
@@ -37,18 +35,15 @@ const S4_FINDINGS: &[&str] = &[
     // bodies (crates/ldh-std) do not declare; std members are typed since
     // leaf 2mxZBI. Open question 64.
     "scroller: 134:19: D-UNKNOWN-NAME: platformer.ride is not declared",
+    // Test H6's `oam.drawn_within`, spike s4's gap G42: refused until a
+    // drawn-object observable is designed (rulings ▸ Eightieth round 1;
+    // the spike no longer checks clean), which the checker gives since the
+    // cut-over (leaf kVipam).
+    "shmup: 359:28: D-UNKNOWN-NAME: oam.drawn_within is not declared; nearest: oam.max_per_line; 361:28: D-UNKNOWN-NAME: oam.drawn_within is not declared; nearest: oam.max_per_line",
 ];
 
-/// The findings only the elaborator gives (tests/it/shadow.rs). shmup's
-/// `pal = if flash > 0 { flash_pal } else { none }`, spike s4's gap G44,
-/// left when the root `pal` became a `palette?` (rulings ▸ Sixty-seventh
-/// round 4 (4)).
-const S4_CORE_TYPING_FINDINGS: &[&str] = &[];
-
-/// The findings the build in hand gives.
 fn s4_findings() -> Vec<&'static str> {
-    let core: &[&str] = until_cut_over(&[], S4_CORE_TYPING_FINDINGS);
-    S4_FINDINGS.iter().chain(core).copied().collect()
+    S4_FINDINGS.to_vec()
 }
 
 fn root() -> PathBuf {

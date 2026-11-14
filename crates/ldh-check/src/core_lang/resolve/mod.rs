@@ -7,9 +7,9 @@
 //!
 //! Member names (`e.f`) are not resolved here: they need the receiver's
 //! type. For each Core node with a CST counterpart it records the
-//! `resolutions` entry today's passes read (program.rs), so a later shadow
-//! mode can compare it with the old checker's table; a hidden node writes
-//! nothing there, though its resolution is kept in [`Resolved::names`].
+//! `resolutions` entry the CST passes read (program.rs; core_lang::tables);
+//! a hidden node writes nothing there, though its resolution is kept in
+//! [`Resolved::names`].
 //!
 //! The walk over expressions recurses once per nesting level, bounded by
 //! the desugarer's depth limit; a binary operator's left spine is walked by

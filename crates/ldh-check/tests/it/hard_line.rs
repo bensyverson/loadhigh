@@ -5,8 +5,6 @@
 
 use ldh_diag::{Code, Diagnostic};
 
-use super::shadow::until_cut_over;
-
 fn checked(src: &str) -> Vec<Diagnostic> {
     let p = ldh_syntax::check("t.ldh", src);
     assert!(p.errors().is_empty(), "{src}\n{:?}", p.errors());
@@ -242,15 +240,7 @@ fn a_builtins_literal_adapts_and_is_range_checked() {
 /// cut-over. Into a narrower place, and an integer beside `px`, stay mixed.
 #[test]
 fn a_compound_assignment_of_another_integer_type_is_mixed() {
-    assert_eq!(
-        all("  w += n\n"),
-        until_cut_over(
-            vec![
-                "D-MIXED-TYPES: w += n mixes u16 w with u8 n; two numbers that meet are one type | write w += n as u16".to_owned()
-            ],
-            vec![]
-        )
-    );
+    assert_eq!(all("  w += n\n"), Vec::<String>::new());
     one(
         "  n -= w\n",
         "D-MIXED-TYPES: n -= w mixes u8 n with u16 w; two numbers that meet are one type | write n -= w as u8 (interpreter-checked)",

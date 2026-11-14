@@ -71,7 +71,6 @@ fn scene(decls: &str, body: &str) -> String {
 /// method_on_scalar_path), so a vector, an array, a record or an actor
 /// receiver is accepted by `ldh check` with no typed AST.
 #[test]
-#[ignore = "rv67c F1: today's checker accepts a ring method on a v2, array, record or actor"]
 fn a_ring_method_on_a_vector_array_record_or_actor_is_refused_in_both() {
     for src in [
         scene("var v: v2 = (1, 2)\n", "  v.push(1)"),
@@ -94,7 +93,6 @@ fn a_ring_method_on_a_vector_array_record_or_actor_is_refused_in_both() {
 /// bounds past the place are refused for `rand` and accepted for
 /// `bag.rand`.
 #[test]
-#[ignore = "rv67c F2: today's checker does not type bag.rand as it types rand"]
 fn a_streams_rand_is_typed_as_rand_in_both() {
     let rng = "rng bag seeded 7\nvar b: bool = false\nvar x: u8 = 0\n";
     for (plain, stream) in [
@@ -120,7 +118,6 @@ fn a_streams_rand_is_typed_as_rand_in_both() {
 /// checker accepts both forms silently and the elaborator gives defects,
 /// so `ldh check` passes a program with no typed AST.
 #[test]
-#[ignore = "kVipam: today's checker accepts an rng as a value or with another member; the cut-over replaces it with the elaborator, which refuses them"]
 fn an_rng_as_a_value_or_another_member_is_refused() {
     let rng = "rng bag seeded 7\nvar x: u8 = 0\n";
     for body in ["  x = bag.push(0, 9)", "  let b = bag\n  x = b.rand(0, 9)"] {
@@ -179,7 +176,6 @@ const ROAD: &str =
 /// (typed_index.rs), so `(road)[0]` is accepted there while the
 /// elaborator refuses it.
 #[test]
-#[ignore = "rv67c F4: today's checker accepts (road)[0]"]
 fn a_raster_in_parentheses_indexed_is_refused_in_both() {
     both_refuse_alike(&format!("{ROAD}proc p() {{\n  x = (road)[0]\n}}\n"));
 }
@@ -188,7 +184,6 @@ fn a_raster_in_parentheses_indexed_is_refused_in_both() {
 /// road`; `road.len`; an `if` of rasters) is accepted by today's checker
 /// with no diagnostic; the elaborator gives defects, so no typed AST.
 #[test]
-#[ignore = "kVipam: today's checker accepts a raster read as a value; the cut-over replaces it with the elaborator, which refuses it"]
 fn a_raster_read_as_a_value_is_refused() {
     for body in [
         "  let r = road\n  x = r[0]",
@@ -230,7 +225,6 @@ fn a_raster_read_as_a_value_is_refused_by_the_elaborator() {
 /// `rocks.first` (1fc034b9) and `rocks.count` read the pool; assigning
 /// either is accepted by today's checker and a defect in the elaborator.
 #[test]
-#[ignore = "kVipam: today's checker accepts assigning pool.first or pool.count; the cut-over replaces it with the elaborator, which refuses it"]
 fn assigning_a_pools_member_is_refused() {
     let pools = "actor Rock 8x8 {\n  hp: u8 = 1\n}\npool rocks: Rock[2]\n";
     for body in ["  rocks.first = none", "  rocks.count = 1"] {

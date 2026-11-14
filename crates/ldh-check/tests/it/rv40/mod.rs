@@ -6,8 +6,6 @@
 
 use ldh_diag::{Code, Diagnostic};
 
-use crate::shadow::{CORE_TYPING, until_cut_over};
-
 fn checked(src: &str) -> Vec<Diagnostic> {
     let p = ldh_syntax::check("t.ldh", src);
     assert!(p.errors().is_empty(), "{src}\n{:?}", p.errors());
@@ -116,13 +114,10 @@ fn f3_an_integer_literal_beside_an_if_is_reported_at_the_literal() {
     }
 }
 
-/// The fault the ruled elaborator reports at the `if` `at_if`, or the one
-/// today's checker reports at the literal `lit`.
-fn mixed_if_or_literal(at_if: &str, lit: &str) -> Vec<(Code, String)> {
-    until_cut_over(
-        vec![(Code::LiteralRange, lit.to_owned())],
-        vec![(Code::MixedTypes, at_if.to_owned())],
-    )
+/// The fault the elaborator reports at the `if` `at_if` (today's walk
+/// reported one at the literal until the cut-over, leaf kVipam).
+fn mixed_if_or_literal(at_if: &str, _lit: &str) -> Vec<(Code, String)> {
+    vec![(Code::MixedTypes, at_if.to_owned())]
 }
 
 /// `fx` and `px` values meet in `px` (part 12 Revision 7), so the `if` is
@@ -131,7 +126,7 @@ fn mixed_if_or_literal(at_if: &str, lit: &str) -> Vec<(Code, String)> {
 #[test]
 fn f3_a_fixed_literal_beside_an_if_is_range_checked() {
     let body = "  p = (if c { f } else { p }) + 200.0";
-    let want = until_cut_over(vec![(Code::LiteralRange, "200.0".to_owned())], vec![]);
+    let want = vec![];
     assert_eq!(spans(body), want);
 }
 
@@ -142,7 +137,7 @@ fn f3_a_compared_literal_beside_an_if_is_range_checked() {
         spans("  if (if c { n } else { w }) < 300 { n = 1 }"),
         mixed_if_or_literal("if c { n } else { w }", "300")
     );
-    let want = until_cut_over(vec![(Code::LiteralRange, "200.0".to_owned())], vec![]);
+    let want = vec![];
     assert_eq!(
         spans("  if (if c { f } else { p }) < 200.0 { n = 1 }"),
         want
@@ -167,50 +162,23 @@ fn remedy(body: &str) -> String {
 /// whole operation until the cut-over.
 #[test]
 fn f4_the_if_operand_remedy_applied_checks_clean() {
-    if CORE_TYPING {
-        for body in [
-            "  w = n + (if c { w } else { k })",
-            "  w = clamp(n, 0, if c { w } else { k })",
-        ] {
-            let at = "if c { w } else { k }";
-            let src = in_proc(body);
-            let ds = checked(&src);
-            assert_eq!(ds.len(), 1, "{src}\n{ds:#?}");
-            assert_eq!(ds[0].code, Code::MixedTypes);
-            let r = ds[0].remedy.clone().unwrap_or_default();
-            let written = r.strip_prefix("write ").unwrap_or(&r);
-            assert!(written.starts_with("if c {"), "{r}");
-            let written = written.split(" (interpreter-checked)").next().unwrap();
-            let applied = body.replace(at, written);
-            let src = in_proc(&applied);
-            let ds = checked(&src);
-            assert!(ds.is_empty(), "{applied}: {ds:#?}");
-        }
-        return;
-    }
-    let cases = [
-        // remedy today: write (n as i16) + (if c { w } else { k })
-        ("  w = n + (if c { w } else { k })", "  w = "),
-        // remedy today: write (w as fx) + (if c { w } else { 1.5 })
-        ("  f = w + (if c { w } else { 1.5 })", "  f = "),
-        // remedy today: write clamp((n as i16), 0, if c { w } else { k })
-        ("  w = clamp(n, 0, if c { w } else { k })", "  w = "),
-    ];
-    for (body, lhs) in cases {
-        let r = remedy(body);
-        let fixed = r.strip_prefix("write ").unwrap_or(&r);
-        let fixed = fixed.split(" (interpreter-checked)").next().unwrap();
-        let fixed = fixed.split(", or ").next().unwrap();
-        let applied = format!("{lhs}{fixed}");
+    for body in [
+        "  w = n + (if c { w } else { k })",
+        "  w = clamp(n, 0, if c { w } else { k })",
+    ] {
+        let at = "if c { w } else { k }";
+        let src = in_proc(body);
+        let ds = checked(&src);
+        assert_eq!(ds.len(), 1, "{src}\n{ds:#?}");
+        assert_eq!(ds[0].code, Code::MixedTypes);
+        let r = ds[0].remedy.clone().unwrap_or_default();
+        let written = r.strip_prefix("write ").unwrap_or(&r);
+        assert!(written.starts_with("if c {"), "{r}");
+        let written = written.split(" (interpreter-checked)").next().unwrap();
+        let applied = body.replace(at, written);
         let src = in_proc(&applied);
-        let ds: Vec<_> = checked(&src)
-            .into_iter()
-            .filter(|d| d.code == Code::MixedTypes)
-            .collect();
-        assert!(
-            ds.is_empty(),
-            "{body}\nremedy {r}\napplied:\n{src}\n{ds:#?}"
-        );
+        let ds = checked(&src);
+        assert!(ds.is_empty(), "{applied}: {ds:#?}");
     }
 }
 
@@ -226,14 +194,10 @@ fn f4_the_if_operand_remedy_applied_checks_clean() {
 #[test]
 fn f4_a_compound_if_remedy_names_the_narrowing_value() {
     let r = remedy("  w += if c { n } else { k }");
-    if CORE_TYPING {
-        assert_eq!(
-            r,
-            "write if c { n as i16 } else { k as i16 } (interpreter-checked)"
-        );
-    } else {
-        assert!(r.contains("interpreter-checked"), "{r}");
-    }
+    assert_eq!(
+        r,
+        "write if c { n as i16 } else { k as i16 } (interpreter-checked)"
+    );
 }
 
 // ---- F5: two `if` operands, neither with one type ----
@@ -330,7 +294,7 @@ fn sound_no_false_refusals() {
     // An inexact literal is W-INEXACT-LITERAL wherever it meets its type,
     // an operand too (part 12: `fit` owns it): a warning, no refusal.
     // Today's checker is silent on it until the cut-over.
-    let want = until_cut_over(vec![], vec![Code::InexactLiteral]);
+    let want = vec![Code::InexactLiteral];
     let codes: Vec<Code> = checked(&in_proc("  f = f + 127.998"))
         .iter()
         .map(|d| d.code)

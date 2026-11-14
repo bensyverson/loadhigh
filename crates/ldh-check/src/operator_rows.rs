@@ -15,7 +15,6 @@
 //! assets are compared_operands' (binary.rs), and a union D-UNION-EQUALITY's
 //! (question 419).
 
-use ldh_diag::Code;
 use ldh_syntax::ast::Node;
 
 use crate::check::Checker;
@@ -104,16 +103,14 @@ pub(crate) fn unlisted(op: Arith, ordering: bool, a: &Ty, b: &Ty) -> bool {
 }
 
 impl<'a> Checker<'a, '_> {
-    /// Reports D-TYPE-MISMATCH where `a op b` has no row ([`unlisted`]),
-    /// at the first operand that is no number (the left where neither
-    /// is); `operands` are the operands' nodes and types, `op` the
-    /// operator as written. True when reported.
+    /// Whether `a op b` has no row ([`unlisted`]) at an operand written
+    /// here (the elaborator's D-TYPE-MISMATCH); `operands` are the
+    /// operands' nodes and types.
     #[inline(never)]
     pub(crate) fn no_row(
         &mut self,
         op: Arith,
         ordering: bool,
-        op_text: &str,
         operands: [(Option<Node<'a>>, &Ty); 2],
     ) -> bool {
         let [(ln, a), (rn, b)] = operands;
@@ -121,84 +118,12 @@ impl<'a> Checker<'a, '_> {
             return false;
         }
         if op == Arith::Compare && !ordering {
-            return self.unequal_types(op_text, (ln, a), (rn, b));
+            return rn.or(ln).is_some();
         }
-        let (wrong, got) = if number(a) { (rn, b) } else { (ln, a) };
-        let Some(n) = wrong else {
-            return false;
-        };
-        let shown = |t: &Ty| t.clone().defaulted().numeric().to_string();
-        let (at, bt) = (shown(a), shown(b));
-        let remedy = if ordering && (a == b || (map_handle(a) && map_handle(b))) {
-            format!("{at} takes == and != only")
-        } else if let (true, true, Arith::Div, Some(l), Some(r)) = (number(a), dir(b), op, ln, rn) {
-            // `2 / d`: the direction is scaled, `d / 2` (review rv37).
-            format!(
-                "{op_text} takes no {at} with {bt}: scale the direction, {} / {}",
-                r.text().trim(),
-                l.text().trim()
-            )
-        } else if [a, b].iter().any(|t| vector(t) || dir(t)) && !(dir(a) || dir(b)) {
-            format!(
-                "{op_text} takes no {at} with {bt}: a vector takes + and - with a vector, \
-                 * and / with a number"
-            )
+        if number(a) {
+            rn.is_some()
         } else {
-            format!("{op_text} takes no {at} with {bt}: write a number on both sides")
-        };
-        let place = format!("operand of {op_text}");
-        let got = shown(got);
-        let (start, end) = n.range();
-        let d = self
-            .diagnostic(
-                Code::TypeMismatch,
-                start,
-                end,
-                &[
-                    ("want", "a number"),
-                    ("place", &place),
-                    ("got", &got),
-                    ("expr", n.text().trim()),
-                ],
-            )
-            .with_remedy(remedy);
-        crate::shadow::judge_site(&mut self.out.diags, d);
-        true
-    }
-
-    /// D-TYPE-MISMATCH at the right operand of `a == b` (or `!=`, spelled
-    /// `op_text`) on two types with no row, naming both. True when
-    /// reported.
-    #[inline(never)]
-    fn unequal_types(
-        &mut self,
-        op_text: &str,
-        (ln, a): (Option<Node<'a>>, &Ty),
-        (rn, b): (Option<Node<'a>>, &Ty),
-    ) -> bool {
-        let Some(n) = rn.or(ln) else {
-            return false;
-        };
-        let shown = |t: &Ty| t.clone().defaulted().numeric().to_string();
-        let (at, bt) = (shown(a), shown(b));
-        let place = format!("operand of {op_text}");
-        let (start, end) = n.range();
-        let d = self
-            .diagnostic(
-                Code::TypeMismatch,
-                start,
-                end,
-                &[
-                    ("want", &at),
-                    ("place", &place),
-                    ("got", &bt),
-                    ("expr", n.text().trim()),
-                ],
-            )
-            .with_remedy(format!(
-                "{op_text} takes no {at} with {bt}: compare two values of one type"
-            ));
-        crate::shadow::judge_site(&mut self.out.diags, d);
-        true
+            ln.is_some()
+        }
     }
 }

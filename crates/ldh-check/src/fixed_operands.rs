@@ -2,9 +2,10 @@
 //! must hold it (04 §6, the literal row; review rv36 F1: `f + 200.0`
 //! checked clean where `f + 200` was D-LITERAL-RANGE, and the interpreter
 //! stopped on it). A fixed-point literal's type carries no value, so the
-//! value is read from its text, as a place reads one (write.rs ▸
-//! check_value): a fold of fixed-point literals, `f + (100.0 + 100.0)`, is
-//! not judged.
+//! value is read from its text: a fold of fixed-point literals, `f +
+//! (100.0 + 100.0)`, is not judged here (the elaborator folds it). Whether
+//! one is refused is the elaborator's to report; the walk only stops
+//! typing there.
 
 use ldh_syntax::ast::{BinExpr, Expr};
 
@@ -29,10 +30,7 @@ impl<'a> Checker<'a, '_> {
         let (Some(lhs), Some(rhs)) = (b.lhs(), b.rhs()) else {
             return false;
         };
-        let op_text = b.op_token().map_or("", |t| t.text(b.0.source));
-        let place = format!("an operand of {op_text}");
-        self.fixed_literal_operand(lhs, l, r, op, &place)
-            || self.fixed_literal_operand(rhs, r, l, op, &place)
+        self.fixed_literal_operand(lhs, l, r, op) || self.fixed_literal_operand(rhs, r, l, op)
     }
 
     /// D-LITERAL-RANGE at `lit`, of type `t`, where it is a fixed-point
@@ -45,7 +43,6 @@ impl<'a> Checker<'a, '_> {
         t: &Ty,
         other: &Ty,
         op: Arith,
-        place: &str,
     ) -> bool {
         let Some(ty) = fixed_partner(t, other, op) else {
             return false;
@@ -53,11 +50,7 @@ impl<'a> Checker<'a, '_> {
         let Some(Lit::Fixed(num, _)) = literal(lit, false) else {
             return false;
         };
-        if holds_fixed(&ty, num) != Some(false) {
-            return false;
-        }
-        self.literal_beside_fixed(lit, &ty, place);
-        true
+        holds_fixed(&ty, num) == Some(false)
     }
 }
 

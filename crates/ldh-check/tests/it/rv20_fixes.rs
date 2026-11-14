@@ -3,8 +3,6 @@
 
 use ldh_diag::{Code, Diagnostic};
 
-use super::shadow::until_cut_over;
-
 fn checked(src: &str) -> Vec<Diagnostic> {
     let p = ldh_syntax::check("t.ldh", src);
     assert!(p.errors().is_empty(), "{src}\n{:?}", p.errors());
@@ -94,8 +92,7 @@ fn pin_a_later_literal_beyond_i8_joins_the_i8_too() {
 #[test]
 fn a_second_typed_assignment_joins_the_first() {
     let src = in_proc("  var d = 0\n  d = s\n  let b: bool = d\n  d = n\n  let c: bool = d\n");
-    let want = until_cut_over(vec!["i8 (d) :9", "i16 (d) :11"], vec![]);
-    assert_eq!(found(&src), want);
+    assert_eq!(found(&src), Vec::<String>::new());
     assert!(
         all(&src)
             .iter()
@@ -533,8 +530,5 @@ fn pin_counters_stepped_by_themselves_check_clean() {
 #[test]
 fn pin_a_value_reading_another_name_is_no_step() {
     let src = in_proc("  var k = 0\n  let b: bool = k\n  k = k + n\n");
-    assert_eq!(
-        found(&src),
-        until_cut_over(vec![], vec!["u8 (k) :8".to_owned()])
-    );
+    assert_eq!(found(&src), vec!["u8 (k) :8".to_owned()]);
 }

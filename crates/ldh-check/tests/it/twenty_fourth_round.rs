@@ -8,8 +8,6 @@
 
 use ldh_diag::Diagnostic;
 
-use super::shadow::until_cut_over;
-
 fn parse_ok(src: &str) -> ldh_syntax::Parse {
     let parse = ldh_syntax::check("t.ldh", src);
     assert!(parse.errors().is_empty(), "{:?}", parse.errors());
@@ -170,10 +168,7 @@ fn widenings_upcasts_and_unknowns_are_not_mismatches() {
         .iter()
         .map(|c| c.split(':').next().unwrap_or("").to_owned())
         .collect();
-    assert_eq!(
-        refused,
-        until_cut_over(vec![], vec!["D-TYPE-MISMATCH".to_owned()])
-    );
+    assert_eq!(refused, vec!["D-TYPE-MISMATCH".to_owned()]);
     clean(
         "protocol Talkable { mood: u8 }\nactor Npc: Talkable 8x8 {\n  mood: u8 = 0\n}\nproc talk(t: Talkable) { }\nproc f(n: Npc) {\n  let t: Talkable = n\n  talk(n)\n}\n",
     );

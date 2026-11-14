@@ -37,15 +37,22 @@ fn a_reason_is_its_message_with_the_programs_text_left_out() {
     assert_eq!(line_class(&line, &names(&renamed)), want);
 }
 
-const PUSH: &str = "game G { target: dmg, edition: 1 }\nvar hs: u8[3] = [0, 0, 0]\nscene A {\n  hs.push(1)\n  loop { yield }\n}\nstart A\n";
+/// A global of a type from a module ldh-std does not embed, which stays
+/// unknown and unreported (03 Revision 136), so the elaborator records a
+/// defect: since the cut-over (leaf kVipam) an elaborator refusal refuses
+/// the program, and only a defect leaves one accepted with no typed AST.
+const OPAQUE: &str = "game G { target: dmg, edition: 1 }\nuse std.topdown { Talkable }\nactor Npc: Talkable 16x16 {\n  hp: u8 = 1\n}\nvar t: Talkable? = none\nscene A {\n  loop { yield }\n}\nstart A\n";
 
 /// The whole path: an accepted program with no typed AST, keyed by the
 /// elaborator's reason, the same whatever the program's names.
 #[test]
 fn an_untyped_programs_key_leaves_its_names_out() {
-    let want = "untyped: D-UNKNOWN-NAME uN[N].push is not declared";
-    assert_eq!(first_key(PUSH), want);
-    assert_eq!(first_key(&PUSH.replace("hs", "zs").replace('A', "B")), want);
+    let want = "untyped: a global of no known type";
+    assert_eq!(first_key(OPAQUE), want);
+    assert_eq!(
+        first_key(&OPAQUE.replace("t:", "tk:").replace('A', "B")),
+        want
+    );
 }
 
 const NARROWING: &str = "game G { target: dmg, edition: 1 }\nvar big: u16 = 300\nfn pan(v: u8, to: u8) -> u8 {\n  return v\n}\nscene A {\n  let k = pan(1, big)\n  loop { yield }\n}\nstart A\n";

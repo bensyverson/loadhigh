@@ -27,6 +27,8 @@ pub(crate) struct Elaborated {
     pub earlier: Vec<Diagnostic>,
     /// The resolver's disagreements with the desugarer (resolve/drift.rs).
     pub drift: Vec<String>,
+    /// The resolver's `resolutions` entries, by CST node.
+    pub resolved: std::collections::HashMap<ldh_ir::ast::CstKey, crate::Resolution>,
 }
 
 /// Elaborates `files`, each event's payload types inferred from its
@@ -109,6 +111,7 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, today: Today<'_>
         out: elab.out,
         earlier,
         drift: resolved.drift.clone(),
+        resolved: resolved.table,
     }
 }
 
@@ -360,6 +363,15 @@ impl<'a> Elab<'a, '_> {
                 )?),
                 None,
             ),
+            // A written type that did not resolve: refused where it is
+            // written, or one no design settles (`tb.Index`), typed by its
+            // value as an untyped global's; or a member of a module ldh-std
+            // does not embed, which stays unknown and unreported (03
+            // Revision 136), so a value that needs that type to type
+            // (`none`) is no fault of its own.
+            (Some(e), None) if annotated && !self.types_alone(e, name) => {
+                return Err(self.gap(e.origin, format!("a global of no known type: {name}")));
+            }
             (Some(e), None) => {
                 let (t, v) = self.untyped_global_value(e, name)?;
                 (v, Some(t))

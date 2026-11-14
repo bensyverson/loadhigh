@@ -7,17 +7,15 @@
 //! side never is (03 ▸ Inference, rule 4). The
 //! fix is attached only where `as` keeps every value (08 ▸ Style guide 5).
 
-use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::ast::{BinOp, Expr};
+use ldh_syntax::ast::Expr;
 
 use crate::check::Checker;
-use crate::symbols::Def;
 use crate::ty::{IntTy, Ty};
 
 /// How a mismatch may be repaired.
 pub(crate) enum Repair {
     /// `e as T` keeps every value: a `bool` to an integer.
-    ExactAs(IntTy),
+    ExactAs,
     /// Only the author can say: the remedy alone.
     Remedy,
     /// Two arrays of different lengths, which `as` cannot convert.
@@ -26,15 +24,11 @@ pub(crate) enum Repair {
     /// Forty-seventh round 12, question 213): `as` floors (04 §6), so the
     /// remedy names rounding and flooring and the suggestion rounds; a
     /// fixed-point literal's remedy is to write an integer.
-    Rounded(IntTy),
+    Rounded,
     /// A `v2` where a `vel2` is expected: each component converts, `as fx`
     /// (interpreter-checked), since no `as` converts a vector.
     Components,
 }
-
-/// D-TYPE-MISMATCH's remedy for two arrays of different lengths (08's
-/// wording for that case).
-const LENGTH_REMEDY: &str = "use an array of the expected length, or change the declaration";
 
 impl<'a> Checker<'a, '_> {
     /// Whether a value of type `got` cannot stand where `want` is expected,
@@ -52,8 +46,8 @@ impl<'a> Checker<'a, '_> {
             // Seventy-eighth round 2), as the elaborator reads it.
             (Kind(_) | Protocol(_), Optional(g)) if g.is_actor_ref() => self.mismatch(want, g),
             (_, Optional(_)) => None,
-            // A typed index is made by a literal in range (checked by
-            // check_value), a binder or a cast, never by another index or
+            // A typed index is made by a literal in range, a binder or a
+            // cast, never by another index or
             // a plain number (03 ▸ Arrays); elsewhere it is a `u8`.
             (Index(a, _), Index(b, _)) => (a != b).then_some(Repair::Remedy),
             (Index(..), IntLit(_)) => None,
@@ -80,8 +74,8 @@ impl<'a> Checker<'a, '_> {
             // unit4 (leaf hMtGeg) integration arm: a frame or an animation
             // of another sprite (03 ▸ Asset handles).
             (Frame(a), Frame(b)) | (Anim(a), Anim(b)) => (a != b).then_some(Repair::Remedy),
-            (Int(t), Bool) => Some(Repair::ExactAs(*t)),
-            (Int(t), Fx | Px | FixedLit) => Some(Repair::Rounded(*t)),
+            (Int(_), Bool) => Some(Repair::ExactAs),
+            (Int(_), Fx | Px | FixedLit) => Some(Repair::Rounded),
             (w, g) if numeric(w) && numeric(g) => None,
             (Enum(a), Enum(b))
             | (Union(a), Union(b))
@@ -126,217 +120,29 @@ impl<'a> Checker<'a, '_> {
                 .is_some_and(|s| s.conforms.contains(&p))
     }
 
-    /// Reports D-TYPE-MISMATCH when `got`, the type of `e`, cannot stand in
-    /// `place` (`local n`, `argument n of step`), which expects `want`. True
-    /// when reported.
-    pub fn check_mismatch(&mut self, want: &Ty, got: &Ty, e: Expr<'a>, place: &str) -> bool {
-        // A literal where a typed index is expected must be in range, here
-        // as in check_value: an argument, a payload, a construction and a
-        // return come this way (review rv18 F1).
-        if let (Ty::Index(arr, _), Ty::IntLit(x)) = (want, got) {
-            return self.index_literal_reported(arr, *x, e, place);
+    /// Whether `e`, of type `got`, cannot stand where `want` is expected:
+    /// a named optional reference passed or stored where a plain one is
+    /// expected (optional_escapes.rs, reported here), or a value the
+    /// elaborator refuses (`fit`'s D-TYPE-MISMATCH, not reported here).
+    pub fn refused_value(&mut self, want: &Ty, got: &Ty, e: Expr<'a>) -> bool {
+        if let (Ty::Index(..), Ty::IntLit(_)) = (want, got) {
+            return false;
         }
         if self.optional_reference_escapes(want, got, e) {
             return true;
         }
-        // `none` is no value of a type that is not optional (03 ▸
-        // Optional references; review rv58 F9: `bg.pal = none`, a plain
-        // palette, was clean). `none` itself types Unknown here.
         let none = is_none(e) && !matches!(want, Ty::Optional(_) | Ty::Unknown | Ty::Unit);
-        let repair = match self.mismatch(want, got) {
-            Some(r) => r,
-            None if none => Repair::Remedy,
-            None => return false,
-        };
-        let text = e.syntax().text();
-        let (start, end) = e.syntax().range();
-        let want_text = want.to_string();
-        let got_text = if none {
-            "none".to_owned()
-        } else {
-            got.to_string()
-        };
-        let mut d = self.diagnostic(
-            Code::TypeMismatch,
-            start,
-            end,
-            &[
-                ("want", &want_text),
-                ("place", place),
-                ("got", &got_text),
-                ("expr", text),
-            ],
-        );
-        if let Repair::Length = repair {
-            d = d.with_remedy(LENGTH_REMEDY);
-        } else if let Repair::Components = repair {
-            d = d.with_remedy(components_remedy(e));
-        } else if let Repair::Rounded(t) = repair {
-            d = self.rounded(d, t, got, e);
-        } else if let Repair::Remedy = repair
-            && !self.as_converts(want, got)
-        {
-            // Question 151: "convert it (as)" sent the author to a cast
-            // that is refused.
-            d = d.with_remedy(format!(
-                "write a value of {want_text}, or change the declaration"
-            ));
-        } else if let Repair::ExactAs(t) = repair
-            && !self.stands_alone(e)
-        {
-            let operand = if binds_tighter_than_as(e) {
-                text.to_owned()
-            } else {
-                format!("({text})")
-            };
-            d = d
-                .with_fix(
-                    self.parse.span(start, end),
-                    text,
-                    format!("{operand} as {t}"),
-                )
-                .expect("D-TYPE-MISMATCH is fixable where the conversion is exact");
-        }
-        crate::shadow::judge_site(&mut self.out.diags, d);
-        true
+        none || self.mismatch(want, got).is_some()
     }
 
-    /// D-TYPE-MISMATCH at `value`, the literal `none`, as the operand of
-    /// compound assignment `op` (written `op_text`, `+=`) to a place of
-    /// type `target` that is not optional (review rv60 F3): `x op= none` is
-    /// `x = x op none`, so the operand is expected as `x`'s type, a scaled
-    /// vector's component, or a shift's unsigned count (with
-    /// none_operand.rs's remedy: no `as` makes `none` a count), worded as
-    /// the elaborator words the operand. True when reported.
+    /// Whether `x op= value` holds `none` (itself or among an `if`'s
+    /// literal values) beside a place of type `target` that is not
+    /// optional: the elaborator's D-TYPE-MISMATCH (review rv60 F3, rv64b
+    /// F5).
     #[inline(never)]
-    pub fn compound_none(
-        &mut self,
-        (op, op_text): (BinOp, &str),
-        target: &Ty,
-        value: Expr<'a>,
-    ) -> bool {
-        if matches!(target, Ty::Optional(_) | Ty::Unknown | Ty::Unit) {
-            return false;
-        }
-        // Each `none` among an `if`'s literal values too (review rv64b F5:
-        // `m += (if b { none } else { 1 })` was accepted).
-        let nones = self.literal_nones(value);
-        if nones.is_empty() {
-            return false;
-        }
-        if matches!(op, BinOp::Shl | BinOp::Shr) {
-            let place = format!("count of {op_text}");
-            for none in nones {
-                self.none_words(
-                    none,
-                    ("an unsigned integer", &place),
-                    crate::none_operand::NONE_AS_COUNT,
-                );
-            }
-            return true;
-        }
-        let scales = matches!(op, BinOp::Mul | BinOp::WrapMul | BinOp::Div);
-        let want = match target {
-            Ty::V2 if scales => Ty::Px,
-            Ty::Vel2 if scales => Ty::Fx,
-            t => t.clone(),
-        };
-        let place = format!("operand of {op_text}");
-        for none in nones {
-            self.check_mismatch(&want, &Ty::Unknown, none, &place);
-        }
-        true
-    }
-
-    /// `d`, for fixed-point `e` of type `got` where integer type `t` is
-    /// expected, with its remedy: a literal's is an integer, its own value
-    /// rounded half away from zero as `round` rounds (04 §6); a value's
-    /// names `round(e) as t` and `e as t`, which floors, and suggests the
-    /// first (08 ▸ Style guide 5: it chooses behavior, so it is no fix),
-    /// except where `e` may stand only alone, as a proc call does.
-    #[inline(never)]
-    pub(crate) fn rounded(&self, d: Diagnostic, t: IntTy, got: &Ty, e: Expr<'a>) -> Diagnostic {
-        let text = e.syntax().text();
-        if *got == Ty::FixedLit {
-            return d.with_remedy(literal_remedy(text.trim(), t));
-        }
-        let fixed = got.to_string();
-        if self.stands_alone(e) {
-            let article = if fixed == "fx" { "an" } else { "a" };
-            return d.with_remedy(format!(
-                "keep {} in {article} {fixed} local, then write round(v) as {t}, \
-                 or v as {t} to floor",
-                text.trim()
-            ));
-        }
-        let shown = text.trim();
-        let floor = if binds_tighter_than_as(e) {
-            shown.to_owned()
-        } else {
-            format!("({shown})")
-        };
-        let (start, end) = e.syntax().range();
-        // A parenthesized value's own parentheses are round's: `round(f)`,
-        // not `round((f))`.
-        let round = |v: &str| {
-            if matches!(e, Expr::Paren(_)) {
-                format!("round{v}")
-            } else {
-                format!("round({v})")
-            }
-        };
-        d.with_remedy(format!(
-            "write {} as {t}, or {floor} as {t} to floor",
-            round(shown)
-        ))
-        .with_suggestion(
-            self.parse.span(start, end),
-            text,
-            format!("{} as {t}", round(text)),
-        )
-        .expect("D-TYPE-MISMATCH takes a suggestion")
-    }
-
-    /// Whether some `e as T` turns a `got` into a `want` (03 ▸ Numbers:
-    /// among numbers, a `bool` to a number, an integer to an enum or a
-    /// table row). Erring toward yes keeps the conversion remedy, which
-    /// was the only one before question 151.
-    fn as_converts(&self, want: &Ty, got: &Ty) -> bool {
-        let int = |t: &Ty| matches!(t, Ty::Int(_) | Ty::IntLit(_));
-        let number = |t: &Ty| {
-            matches!(
-                t,
-                Ty::Int(_) | Ty::IntLit(_) | Ty::FixedLit | Ty::Fx | Ty::Px
-            )
-        };
-        match (want, got) {
-            (Ty::Optional(w), g) => self.as_converts(w, g),
-            (Ty::Index(..), g) => number(g) || matches!(g, Ty::Index(..)),
-            (w, Ty::Index(..) | Ty::Row(..)) => self.as_converts(w, got.numeric()),
-            (Ty::Row(..), g) => number(g),
-            (w, g) if number(w) => number(g) || matches!(g, Ty::Bool | Ty::Enum(_)),
-            (Ty::Enum(_), g) => int(g),
-            (Ty::Record(r), g) => int(g) && self.syms.tables.values().any(|t| t.row == r),
-            _ => false,
-        }
-    }
-
-    /// `e` may stand only as a whole right-hand side, so `e as T` would not
-    /// be legal: an `await` does not parse inside an expression, and a proc
-    /// or task call there is D-PROC-IN-EXPRESSION or D-TASK-WITHOUT-AWAIT
-    /// (03 ▸ Callables). The `as` fix is withheld there.
-    fn stands_alone(&self, e: Expr<'a>) -> bool {
-        match e {
-            Expr::Await(_) => true,
-            Expr::Call(c) => match c.callee() {
-                Some(Expr::Name(n)) => n.name().is_some_and(|n| {
-                    self.local(n.text).is_none()
-                        && matches!(self.syms.def(n.text), Some(Def::Proc | Def::Task))
-                }),
-                _ => false,
-            },
-            _ => false,
-        }
+    pub fn compound_none(&mut self, target: &Ty, value: Expr<'a>) -> bool {
+        !matches!(target, Ty::Optional(_) | Ty::Unknown | Ty::Unit)
+            && !self.literal_nones(value).is_empty()
     }
 }
 
@@ -357,23 +163,6 @@ pub(crate) fn literal_remedy(lit: &str, t: IntTy) -> String {
     }
 }
 
-/// D-TYPE-MISMATCH's remedy for `v2` value `e` where a `vel2` is expected:
-/// each component converted, `(pos.x as fx, pos.y as fx)`, through a local
-/// where `e` is no name or field.
-fn components_remedy(e: Expr<'_>) -> String {
-    let text = e.syntax().text().trim();
-    if matches!(e, Expr::Name(_) | Expr::Field(_)) {
-        format!(
-            "write ({text}.x as fx, {text}.y as fx) (interpreter-checked), \
-             or change the declaration to v2"
-        )
-    } else {
-        "keep the value in a v2 local v, then write (v.x as fx, v.y as fx) \
-         (interpreter-checked), or change the declaration to v2"
-            .to_owned()
-    }
-}
-
 /// Whether `e` is the literal `none`.
 pub(crate) fn is_none(e: Expr<'_>) -> bool {
     matches!(e, Expr::Literal(l) if l.kind() == ldh_syntax::ast::LitKind::None)
@@ -382,22 +171,4 @@ pub(crate) fn is_none(e: Expr<'_>) -> bool {
 /// Two types of one kind that `mismatch` does not compare further.
 fn same_kind(a: &Ty, b: &Ty) -> bool {
     std::mem::discriminant(a) == std::mem::discriminant(b)
-}
-
-/// `e as T` reads `e` whole, with no parentheses: a postfix or primary
-/// expression (02 and ldh-syntax: `as` binds below postfix and unary minus,
-/// and `!` below comparisons).
-pub(crate) fn binds_tighter_than_as(e: Expr<'_>) -> bool {
-    matches!(
-        e,
-        Expr::Name(_)
-            | Expr::Literal(_)
-            | Expr::Field(_)
-            | Expr::Call(_)
-            | Expr::Index(_)
-            | Expr::Paren(_)
-            | Expr::Member(_)
-            | Expr::MapOf(_)
-            | Expr::SceneMap(_)
-    )
 }

@@ -9,7 +9,6 @@
 //! mode as the elaborator's diagnostic.
 
 use super::core_elab_stmts::{DECLS, probe, refused};
-use super::shadow::CORE_TYPING;
 
 const POOLS: &str = "actor Mortal 8x8 {
   id: u8 = 0
@@ -40,20 +39,17 @@ fn checked(src: &str) -> (Vec<String>, bool) {
     (errors, c.typed.is_some())
 }
 
-/// Today's checker accepts `src` with no typed AST; shadow mode refuses it
-/// with an error whose text starts `want`.
+/// The checker refuses `src`, with no typed AST, with an error whose text
+/// starts `want` (today's walk accepted it until the cut-over, leaf
+/// kVipam).
 #[track_caller]
-fn untyped_until_cut_over(src: &str, want: &str) {
+fn refused_with(src: &str, want: &str) {
     let (errors, typed) = checked(src);
     assert!(!typed, "a typed AST for:\n{src}");
-    if CORE_TYPING {
-        assert!(
-            errors.iter().any(|e| e.starts_with(want)),
-            "wanted {want} among {errors:?}"
-        );
-    } else {
-        assert!(errors.is_empty(), "today's checker refuses it: {errors:?}");
-    }
+    assert!(
+        errors.iter().any(|e| e.starts_with(want)),
+        "wanted {want} among {errors:?}"
+    );
 }
 
 // zZ1Nse: a spawn into a pool of another kind.
@@ -105,7 +101,7 @@ fn a_spawn_into_a_pool_of_its_own_kind_stays_typed() {
 
 #[test]
 fn a_spawn_into_a_pool_of_another_kind_has_no_typed_ast() {
-    untyped_until_cut_over(
+    refused_with(
         &format!("{POOLS}scene K {{\n  spawn Mortal(id: 4) in ms\n}}\nstart K"),
         "D-TYPE-MISMATCH expected Caller in a spawn into ms, a pool Caller, found Mortal",
     );
@@ -221,16 +217,17 @@ fn a_spawn_into_a_misspelled_pool_offers_the_pool() {
 
 #[test]
 fn a_spawn_into_a_non_pool_has_no_typed_ast() {
-    untyped_until_cut_over(
+    refused_with(
         &format!("{POOLS}scene K {{\n  spawn Mortal() in x\n}}\nstart K"),
         "D-TYPE-MISMATCH expected a pool in spawn, found u8",
     );
-    // D-UNKNOWN-NAME is no judge's code: shadow mode does not take it.
+    // A name nothing declares is the Core resolver's D-UNKNOWN-NAME, the
+    // checker's since the cut-over (leaf kVipam).
     let (errors, typed) = checked(&format!(
         "{POOLS}scene K {{\n  spawn Mortal() in nope\n}}\nstart K"
     ));
     assert!(!typed);
-    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(errors, ["D-UNKNOWN-NAME nope is not declared"]);
 }
 
 // XTI68Q: a kill of a value that is no actor.
@@ -265,7 +262,7 @@ fn a_kill_of_a_pool_is_a_mismatch() {
 
 #[test]
 fn a_kill_of_a_number_has_no_typed_ast() {
-    untyped_until_cut_over(
+    refused_with(
         "scene K {\n  kill x\n}\nstart K",
         "D-TYPE-MISMATCH expected an actor in kill, found u8",
     );
@@ -319,7 +316,7 @@ fn an_index_of_an_actor_is_a_mismatch() {
 
 #[test]
 fn an_index_of_a_number_has_no_typed_ast() {
-    untyped_until_cut_over(
+    refused_with(
         "scene K {\n  x = x[1]\n}\nstart K",
         "D-TYPE-MISMATCH expected an array in an index, found u8",
     );

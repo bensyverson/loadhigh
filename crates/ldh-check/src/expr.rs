@@ -55,7 +55,7 @@ impl<'a> Checker<'a, '_> {
             Expr::Literal(l) => self.literal(l),
             Expr::Name(n) => self.name_value(n),
             Expr::Binary(b) => self.binary(b),
-            Expr::Unary(u) => self.unary(u, e),
+            Expr::Unary(u) => self.unary(u),
             Expr::Cast(c) => self.cast(c),
             Expr::Is(i) => self.is_test(i),
             Expr::Field(f) => self.field(f, f.0.text()),
@@ -126,38 +126,22 @@ impl<'a> Checker<'a, '_> {
     /// value is no operand of any (review rv31 F3). Out of line, so the
     /// expression walk's frame stays small (tests/depth.rs).
     #[inline(never)]
-    fn unary(&mut self, u: ldh_syntax::ast::UnaryExpr<'a>, e: Expr<'a>) -> Ty {
+    fn unary(&mut self, u: ldh_syntax::ast::UnaryExpr<'a>) -> Ty {
         let t = u.operand().map_or(Ty::Unknown, |o| self.expr(o));
         if let Some(o) = u.operand() {
-            if self.none_unary(u.op(), o) {
+            if self.none_unary(o) {
                 return Ty::Unknown;
             }
-            let op = match u.op() {
-                Some(UnOp::Not) => "!",
-                Some(UnOp::Neg) => "-",
-                _ => "~",
-            };
-            if self.optional_result(&t, o, crate::chain_misuse::Misuse::Unary(op)) {
+            if self.optional_result(&t, o) {
                 return Ty::Unknown;
             }
         }
         match (u.op(), t) {
             (Some(UnOp::Not), _) => Ty::Bool,
-            (Some(UnOp::Neg), Ty::IntLit(v)) => match v.checked_neg() {
-                Some(n) => Ty::IntLit(n),
-                None => {
-                    self.literal_overflow(e);
-                    Ty::Unknown
-                }
-            },
+            (Some(UnOp::Neg), Ty::IntLit(v)) => v.checked_neg().map_or(Ty::Unknown, Ty::IntLit),
             (Some(UnOp::Neg), t @ Ty::Int(IntTy { signed: true, .. })) => t,
             // A typed index is its integer to every number rule.
-            (Some(UnOp::Neg), t @ (Ty::Int(_) | Ty::Index(..) | Ty::Row(..))) => {
-                if let (Some(o), Ty::Int(it)) = (u.operand(), t.numeric()) {
-                    self.negate_unsigned(u.0, o.syntax(), *it);
-                }
-                Ty::Unknown
-            }
+            (Some(UnOp::Neg), Ty::Int(_) | Ty::Index(..) | Ty::Row(..)) => Ty::Unknown,
             (Some(UnOp::Neg), t @ (Ty::Fx | Ty::Px | Ty::FixedLit | Ty::V2 | Ty::Vel2)) => t,
             // A `Dir` negates as its unit `v2` (04 §6; review rv58 F7), so
             // `d = -d` is a `v2` into a `Dir`.
@@ -165,12 +149,6 @@ impl<'a> Checker<'a, '_> {
             // On a literal, exact, as unary minus is (04 §6).
             (Some(UnOp::BitNot), Ty::IntLit(v)) => Ty::IntLit(!v),
             (Some(UnOp::BitNot), t @ Ty::Int(_)) => t,
-            (Some(UnOp::BitNot), t) if !crate::binary::takes_bits(&t) => {
-                if let Some(o) = u.operand() {
-                    self.not_an_integer("~", o.syntax(), &t);
-                }
-                Ty::Unknown
-            }
             _ => Ty::Unknown,
         }
     }

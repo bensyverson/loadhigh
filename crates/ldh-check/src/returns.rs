@@ -18,34 +18,28 @@ impl<'a> Checker<'a, '_> {
         let Some(e) = n.children().find_map(Expr::cast) else {
             return;
         };
-        let (want, name) = match self.owner {
-            Owner::Callable(c, _) => (
-                self.syms.callable(c).map_or(Ty::Unknown, |s| s.ret.clone()),
-                c,
-            ),
-            _ => (Ty::Unknown, ""),
+        let want = match self.owner {
+            Owner::Callable(c, _) => self.syms.callable(c).map_or(Ty::Unknown, |s| s.ret.clone()),
+            _ => Ty::Unknown,
         };
         let got = self.expr_expecting(e, &want);
-        if self.optional_result(&got, e, crate::chain_misuse::Misuse::Returned) {
+        if self.optional_result(&got, e) {
             return;
         }
-        let place = format!("return of {name}");
         // A literal takes the return type, which must hold it, as an
         // argument's does (args.rs ▸ checked_argument) and as the
         // elaborator judges it (review rv55 F10: `return max(1, 300)` from
         // a `u8` fn checked clean); a wider typed value is not refused.
         // A fixed-point literal into an integer is no range question but a
-        // mismatch, which check_value would word "{what} {name}", "return
-        // return of f" (review rv59 F2); check_mismatch below takes the
-        // place whole.
+        // mismatch (review rv59 F2).
         let range_question = matches!(
             (&got, &want),
             (Ty::IntLit(_), Ty::Int(_) | Ty::Fx | Ty::Px) | (Ty::FixedLit, Ty::Fx | Ty::Px)
         );
         if range_question {
-            self.check_value(&want, &got, e, "return", &place, n);
+            self.value_into(&want, &got, e);
             return;
         }
-        self.check_mismatch(&want, &got, e, &place);
+        self.refused_value(&want, &got, e);
     }
 }

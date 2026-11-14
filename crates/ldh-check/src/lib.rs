@@ -64,7 +64,6 @@ mod imports;
 mod items;
 mod kill_self;
 mod legend_kinds;
-mod literal_compared;
 mod literal_fit;
 mod literal_locals;
 mod literal_scan;
@@ -84,7 +83,6 @@ pub mod nfc;
 mod no_result;
 mod none_operand;
 mod none_places;
-mod one_type_args;
 mod operand_ifs;
 mod operator_rows;
 mod optional_chain;
@@ -95,6 +93,7 @@ mod optional_judge;
 mod optional_loops;
 mod optional_place;
 mod optional_remedy;
+mod owners;
 mod palette_colors;
 mod parts;
 mod parts_shared;
@@ -108,7 +107,6 @@ mod refutable;
 mod returns;
 mod ring_method;
 mod scene_current;
-mod shadow;
 mod shadows_frame;
 mod sources;
 mod sprites_cycle;
@@ -150,11 +148,6 @@ pub use sources::{
 };
 pub use std_modules::{StdModule, std_module};
 pub use symbols::{CallableSig, Def, FieldSig, KindSig, Symbols, VariantSig};
-
-/// Whether this build runs in shadow mode (the cargo feature `core-typing`,
-/// shadow.rs), for the suites of other crates, whose expectations of the
-/// checker differ there until the cut-over.
-pub const CORE_TYPING: bool = shadow::ON;
 
 /// The result of checking a program: the typed program and its diagnostics,
 /// in file order, then source order.
@@ -200,7 +193,6 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     out.extend(optional_flow::check(program));
     out.extend(every_zero::check(program.files));
     out.extend(loop_exits::check(program.files));
-    out.extend(test_seeds::check(program.files));
     out.extend(sprites_cycle::check(program));
     out
 }
@@ -209,17 +201,13 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
 /// syntax errors are theirs to report).
 pub fn check(files: &[Parse]) -> Checked<'_> {
     let symbols = Symbols::collect(files);
-    let writes = exclusivity::program_writes(&symbols, files);
-    let consts = const_values::index(files);
-    let mut out = events::output_with_event_types(&symbols, files, &writes, &consts);
-    for i in 0..files.len() {
-        check_file(&symbols, files, i, &mut out, (&writes, &consts));
-    }
+    let out = walk(files, &symbols);
+    let tables = side_tables(files, &symbols);
     let mut program = CheckedProgram {
         files,
         symbols,
-        expr_types: out.expr_types,
-        resolutions: out.resolutions,
+        expr_types: tables.expr_types,
+        resolutions: tables.resolutions,
         exclusive_calls: out.exclusive_calls,
         optional_passed: out.optional_passed,
         effects: EffectFacts::default(),
@@ -243,6 +231,35 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
         diagnostics.extend(m.diagnostics.iter().cloned());
     }
     finish(program, diagnostics)
+}
+
+/// The walk over every body (check.rs): the diagnostics of the checks no
+/// judge owns, and the facts only it records.
+#[inline(never)]
+fn walk<'a>(files: &'a [Parse], symbols: &Symbols<'a>) -> check::Output {
+    let writes = exclusivity::program_writes(symbols, files);
+    let consts = const_values::index(files);
+    let mut out = events::output_with_event_types(symbols, files, &writes, &consts);
+    for i in 0..files.len() {
+        check_file(symbols, files, i, &mut out, (&writes, &consts));
+    }
+    out
+}
+
+/// The walk's own `resolutions` table, which no pass reads since the
+/// cut-over: the oracle the Core resolver's table is compared with
+/// (core_lang::debug::walk_resolutions).
+fn walk_resolutions(files: &[Parse]) -> std::collections::HashMap<NodeKey, Resolution> {
+    let symbols = Symbols::collect(files);
+    walk(files, &symbols).resolutions
+}
+
+/// The side tables the passes after the walk read, from the Core resolver
+/// and the elaborator (core_lang::tables). Out of line, off `check`'s
+/// frame.
+#[inline(never)]
+fn side_tables<'a>(files: &'a [Parse], symbols: &Symbols<'a>) -> core_lang::Tables {
+    core_lang::tables(files, symbols)
 }
 
 /// Walks file `i` of `files` against the symbols it sees: the program's,
@@ -286,34 +303,21 @@ fn finish(program: CheckedProgram<'_>, diagnostics: Vec<Diagnostic>) -> Checked<
 }
 
 /// The elaborator's part (design part 12): the typed AST, for a program
-/// with no error. Under the cargo feature `core-typing` (shadow mode, plan
-/// project/2026-11-12-core-language-plan.md ▸ stage 3) every program is
-/// elaborated, and the diagnostics a judge owns come from the elaborator
-/// alone: the old checker drops its emissions at the judges' sites
-/// (shadow.rs). A code only the elaborator emits comes from it too. Out of line, after the walk, so nothing here sits in the
+/// with no error, and the diagnostics the elaborator owns (owners.rs), for
+/// every program. Out of line, after the walk, so nothing here sits in the
 /// walk's frames (project/gotchas.md).
 #[inline(never)]
 fn core_typing(
     program: &CheckedProgram<'_>,
-    mut diagnostics: Vec<Diagnostic>,
+    diagnostics: Vec<Diagnostic>,
 ) -> (Option<ldh_ir::ast::Program>, Vec<Diagnostic>) {
     let error = |d: &Diagnostic| d.severity == ldh_diag::Severity::Error;
-    let old_clean = !diagnostics.iter().any(error);
-    if !shadow::ON && !old_clean {
-        return (None, diagnostics);
-    }
     let today = core_lang::Today {
-        old_clean,
+        old_clean: !diagnostics.iter().any(error),
         effects: &program.effects,
     };
     let e = core_lang::elaborate(program.files, &program.symbols, today);
-    if shadow::ON {
-        diagnostics.extend(
-            e.diags
-                .into_iter()
-                .filter(|d| shadow::from_elaborator(d.code)),
-        );
-    }
+    let diagnostics = owners::merge(diagnostics, e.diags, e.earlier);
     let typed = e.program.filter(|_| !diagnostics.iter().any(error));
     (typed, diagnostics)
 }

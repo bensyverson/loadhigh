@@ -199,9 +199,7 @@ impl<'a> Checker<'a, '_> {
         &mut self,
         sprite: &str,
         segs: &[PlaceSeg<'a>],
-        text: &str,
         place: Node<'a>,
-        write: bool,
     ) -> Option<Ty> {
         let Some(PlaceSeg::Field(f)) = segs.first() else {
             return None;
@@ -209,9 +207,6 @@ impl<'a> Checker<'a, '_> {
         let Some(ty) = self.syms.sprite_member(sprite, f.text) else {
             return self.sprite_lacks(sprite, *f, place.range().0);
         };
-        if write && f.text == PENDING && segs.len() == 1 && !crate::shadow::ON {
-            self.report_at(Code::BuiltinReadonly, place, &[("place", text)]);
-        }
         Some(ty)
     }
 
@@ -323,18 +318,6 @@ impl<'a> Checker<'a, '_> {
             return None;
         };
         Some(self.qualified_member(Def::Enum, &name, member))
-    }
-
-    /// D-BUILTIN-READONLY for a write to `pending` on map `map`, where it
-    /// is a `double` map (04 §7 ▸ A back buffer).
-    pub fn map_place(&mut self, map: &str, segs: &[PlaceSeg<'a>], text: &str, place: Node<'a>) {
-        if let [PlaceSeg::Field(f)] = segs
-            && f.text == PENDING
-            && self.syms.double_maps.contains(map)
-            && !crate::shadow::ON
-        {
-            self.report_at(Code::BuiltinReadonly, place, &[("place", text)]);
-        }
     }
 
     /// D-MEMBER-TWICE at each of `names` an earlier one repeats, in

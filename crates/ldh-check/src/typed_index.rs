@@ -112,31 +112,6 @@ impl Symbols<'_> {
 }
 
 impl<'a> Checker<'a, '_> {
-    /// A literal `x` given where `arr.Index` is expected, at `e`, in place
-    /// `place`: D-LITERAL-RANGE unless it is below the array's length.
-    pub(crate) fn index_literal(&mut self, arr: &str, x: i64, e: Expr<'a>, place: &str) {
-        self.index_literal_reported(arr, x, e, place);
-    }
-
-    /// As [`Self::index_literal`]; true when reported.
-    pub(crate) fn index_literal_reported(
-        &mut self,
-        arr: &str,
-        x: i64,
-        e: Expr<'a>,
-        place: &str,
-    ) -> bool {
-        let Some(len) = self.syms.index_len(arr) else {
-            return false;
-        };
-        if (0..i64::from(len)).contains(&x) {
-            return false;
-        }
-        let ty = format!("{arr}.Index");
-        self.range(e.syntax(), &x.to_string(), &ty, len, place);
-        true
-    }
-
     /// D-UNKNOWN-NAME for written type `t`, whose name `name` (at
     /// `start..end`) is not declared. `squad.Index` where `squad` is a field
     /// of the owner is named whole, with a remedy that says a typed index
@@ -183,49 +158,6 @@ impl<'a> Checker<'a, '_> {
         self.out.diags.push(d);
     }
 
-    /// D-LITERAL-RANGE at `at`: `value` does not fit `ty`, an index below
-    /// `len`, in `place`.
-    fn range(
-        &mut self,
-        at: ldh_syntax::ast::Node<'a>,
-        value: &str,
-        ty: &str,
-        len: u32,
-        place: &str,
-    ) {
-        let (start, end) = at.range();
-        let d = if len == 0 {
-            // An array of no elements has no largest index to name (review
-            // rv18 F5): 08's second wording.
-            let d = Diagnostic::from_catalog_also(
-                Code::LiteralRange,
-                self.parse.span(start, end),
-                &[("value", value), ("ty", ty), ("place", place)],
-            )
-            .expect("08's second wording for D-LITERAL-RANGE");
-            if self.label.is_empty() {
-                d
-            } else {
-                d.with_item(self.label.clone())
-            }
-        } else {
-            let max = (len - 1).to_string();
-            self.diagnostic(
-                Code::LiteralRange,
-                start,
-                end,
-                &[
-                    ("value", value),
-                    ("ty", ty),
-                    ("max", &max),
-                    ("place", place),
-                ],
-            )
-        }
-        .with_remedy(remedy(len));
-        crate::shadow::judge_site(&mut self.out.diags, d);
-    }
-
     /// Types `base[index]`, refusing a constant index outside an array of
     /// known length. Out of line, so the expression walk's frame stays
     /// small (expr.rs ▸ MAX_EXPR_DEPTH).
@@ -241,13 +173,10 @@ impl<'a> Checker<'a, '_> {
             return Ty::Unknown;
         }
         let base = i.base().map_or(Ty::Unknown, |b| self.expr(b));
+        // A constant index outside the array, or one of no integer type, is
+        // the elaborator's (D-LITERAL-RANGE, D-TYPE-MISMATCH).
         if let Some(ix) = i.index() {
-            let t = self.expr(ix);
-            // `xs[b?.hp]` would index by what may be none (review rv31 F3).
-            if !self.optional_result(&t, ix, crate::chain_misuse::Misuse::Index) {
-                let base_text = i.base().map_or("", |b| b.syntax().text());
-                self.constant_index(&base, base_text, &t, ix, i.0.text());
-            }
+            self.expr(ix);
         }
         if let Some(b) = i.base() {
             self.subscripted_optional(b, &base);
@@ -255,104 +184,10 @@ impl<'a> Checker<'a, '_> {
         crate::optional_chain::subscript(i.base(), &base)
     }
 
-    /// Types index `e` of a place, the segment after a value of type `base`
-    /// in place `text` (which starts at byte `place_start`), refusing a
-    /// constant outside the array (`xs[89] = 1`).
+    /// Types index `e` of a place (a constant outside the array is the
+    /// elaborator's D-LITERAL-RANGE).
     #[inline(never)]
-    pub(crate) fn place_index(
-        &mut self,
-        base: &Ty,
-        e: Expr<'a>,
-        text: &str,
-        place_start: usize,
-    ) -> Ty {
-        let t = self.expr(e);
-        let (start, end) = e.syntax().range();
-        let before = text.get(..start.saturating_sub(place_start)).unwrap_or("");
-        let base_text = before.trim_end().trim_end_matches('[').trim_end();
-        let after = end.saturating_sub(place_start);
-        let close = text
-            .get(after..)
-            .and_then(|rest| rest.find(']'))
-            .map_or(text.len(), |at| after + at + 1);
-        let place = text.get(..close).unwrap_or(text);
-        self.constant_index(base, base_text, &t, e, place);
-        t
-    }
-
-    /// D-LITERAL-RANGE when index `ix`, of type `t`, is a constant outside
-    /// `base`, an array of known length written `base_text`; `place` is
-    /// the indexing's text (`xs[89]`).
-    #[inline(never)]
-    pub(crate) fn constant_index(
-        &mut self,
-        base: &Ty,
-        base_text: &str,
-        t: &Ty,
-        ix: Expr<'a>,
-        place: &str,
-    ) {
-        self.foreign_index(base_text, t, ix);
-        self.integer_index(base, base_text, t, ix);
-        let len = match crate::optional_chain::present(base) {
-            Ty::Array(_, Some(len)) => Some(*len),
-            // A pool's capacity (rulings ▸ Fifty-first round 11; design ▸ P4).
-            Ty::Array(k, None) if matches!(**k, Ty::Kind(_)) => self
-                .syms
-                .pools
-                .get(base_text.trim())
-                .and_then(|p| p.capacity),
-            _ => None,
-        };
-        let (Some(len), Ty::IntLit(x)) = (len, t) else {
-            return;
-        };
-        let len = &len;
-        if (0..i64::from(*len)).contains(x) {
-            return;
-        }
-        let ty = format!("an index of {base_text}");
-        // The value, not the text, which may be `0x10` or `2 + 2`; the
-        // place quotes the source.
-        self.range(ix.syntax(), &x.to_string(), &ty, *len, place);
-    }
-
-    /// D-TYPE-MISMATCH where index `ix`, of type `t`, subscripting array or
-    /// ring `base` (written `base_text`), is a known type but no integer
-    /// (review rv37 F6: `a[f]` and `a[1.5]` checked clean): an index is
-    /// an integer place, a fixed-point one's remedy rounding (question 213).
-    #[inline(never)]
-    fn integer_index(&mut self, base: &Ty, base_text: &str, t: &Ty, ix: Expr<'a>) {
-        let it = match crate::optional_chain::present(base) {
-            Ty::Array(_, Some(n)) => crate::array_types::index_int(*n),
-            Ty::Array(..) | Ty::Ring(..) => crate::ty::IntTy::U8,
-            _ => return,
-        };
-        if matches!(t, Ty::Index(..) | Ty::Row(..)) {
-            return;
-        }
-        let place = format!("an index of {}", base_text.trim());
-        self.check_mismatch(&Ty::Int(it), t, ix, &place);
-    }
-
-    /// D-TYPE-MISMATCH where index `ix`, of type `t`, is another array's
-    /// typed index or another table's row, subscripting the top-level
-    /// array or table `base_text`: a subscript is a place where that
-    /// array's index is expected (03 ▸ Arrays; question 332). A plain
-    /// integer, and any index of an array that has no typed index, are
-    /// not judged here.
-    fn foreign_index(&mut self, base_text: &str, t: &Ty, ix: Expr<'a>) {
-        let theirs = match t {
-            Ty::Index(a, _) | Ty::Row(a, _) => a.as_str(),
-            _ => return,
-        };
-        let base = base_text.trim();
-        if theirs == base {
-            return;
-        }
-        let Some(want) = self.syms.index_of(base).or_else(|| self.syms.row_of(base)) else {
-            return;
-        };
-        self.check_mismatch(&want, t, ix, &format!("an index of {base}"));
+    pub(crate) fn place_index(&mut self, e: Expr<'a>) -> Ty {
+        self.expr(e)
     }
 }

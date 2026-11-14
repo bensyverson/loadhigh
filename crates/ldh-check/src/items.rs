@@ -3,7 +3,7 @@
 //! D-PROTOCOL-FIELD-MISSING.
 
 use ldh_diag::Code;
-use ldh_syntax::ast::{Handler, Item, ItemKind, Node};
+use ldh_syntax::ast::{Handler, Item, ItemKind};
 
 use crate::check::{Checker, Local, LocalKind, Owner};
 use crate::symbols::Def;
@@ -108,18 +108,8 @@ impl<'a> Checker<'a, '_> {
                 self.top_let = item.kind == ItemKind::Const;
                 let v = self.initializer(keyword, b.name(), ty.as_ref(), b.init());
                 self.top_let = false;
-                if let (Some(init), ItemKind::Const) = (b.init(), item.kind) {
-                    self.constant_overflow(init, name);
-                }
                 if let (Some(init), Some(ty)) = (b.init(), ty) {
-                    self.check_value(
-                        &ty,
-                        &v,
-                        init,
-                        keyword,
-                        name,
-                        Node::new(item.syntax(), item.source_text()),
-                    );
+                    self.value_into(&ty, &v, init);
                 }
             }
             ItemKind::Game => {
@@ -139,7 +129,7 @@ impl<'a> Checker<'a, '_> {
             ItemKind::Raster => {
                 self.owner = Owner::Top;
                 self.label = format!("raster {name}");
-                self.band_values(item, name);
+                self.band_values(item);
             }
             ItemKind::Enum => {
                 self.owner = Owner::Top;
@@ -332,9 +322,9 @@ impl<'a> Checker<'a, '_> {
             if let (Some(n), Some(t)) = (p.name(), p.ty()) {
                 self.pool_param_held(n, t);
             }
-            if let (Some(d), Some(n)) = (p.default(), p.name()) {
+            if let (Some(d), Some(_)) = (p.default(), p.name()) {
                 let v = self.expr_expecting(d, &ty);
-                self.check_value(&ty, &v, d, "parameter", n.text, p.syntax());
+                self.value_into(&ty, &v, d);
             }
             types.push(ty);
         }
@@ -350,9 +340,9 @@ impl<'a> Checker<'a, '_> {
                 let at = (n.token.start, n.token.end());
                 self.pool_written(crate::pool_param::FIELD_PLACE, n.text, at, t);
             }
-            if let (Some(d), Some(n)) = (f.default(), f.name()) {
+            if let (Some(d), Some(_)) = (f.default(), f.name()) {
                 let v = self.expr_expecting(d, &ty);
-                self.check_value(&ty, &v, d, "field", n.text, f.0);
+                self.value_into(&ty, &v, d);
             }
         }
     }
@@ -368,9 +358,9 @@ impl<'a> Checker<'a, '_> {
                 let at = (n.token.start, n.token.end());
                 self.pool_written(crate::pool_param::FIELD_PLACE, n.text, at, t);
             }
-            if let (Some(d), Some(n)) = (f.default(), f.name()) {
+            if let (Some(d), Some(_)) = (f.default(), f.name()) {
                 let v = self.expr_expecting(d, &ty);
-                self.check_value(&ty, &v, d, "field", n.text, f.0);
+                self.value_into(&ty, &v, d);
             }
         }
         let base = self.label.clone();

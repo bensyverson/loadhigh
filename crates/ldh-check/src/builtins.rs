@@ -394,34 +394,22 @@ impl<'a> crate::check::Checker<'a, '_> {
     /// type, or one a literal may stand in without taking it (`fx`), two
     /// literal bounds are Unknown. A typed bound gives the bounds' common
     /// type.
-    pub fn rand_type(
-        &mut self,
-        node: ldh_syntax::ast::Node<'a>,
-        args: &[ldh_syntax::ast::Arg<'a>],
-        arg_types: &[Ty],
-        want: Option<Ty>,
-    ) -> Ty {
+    pub fn rand_type(&mut self, arg_types: &[Ty], want: Option<Ty>) -> Ty {
         let literal = |t: &Ty| matches!(t, Ty::IntLit(_));
         if arg_types.len() != 2 || !arg_types.iter().all(literal) {
-            self.one_type_args(node, "rand", args, arg_types);
             return call_type("rand", arg_types);
         }
-        let ty = match want {
+
+        match want {
             Some(t @ Ty::Int(_)) => t,
             Some(t) if self.mismatch(&t, &arg_types[0]).is_some() => {
                 let defaulted: Vec<Ty> = arg_types.iter().map(|t| t.clone().defaulted()).collect();
-                return common(&defaulted);
+                common(&defaulted)
             }
             // No expected type: typed by first use (03 ▸ let), which is not
             // built, so Unknown, as a literal-only `let`'s initializer is
             // (check.rs ▸ local_type).
-            _ => return Ty::Unknown,
-        };
-        for (a, t) in args.iter().zip(arg_types) {
-            if let Some(e) = a.value() {
-                self.check_value(&ty, t, e, "argument", "rand", node);
-            }
+            _ => Ty::Unknown,
         }
-        ty
     }
 }

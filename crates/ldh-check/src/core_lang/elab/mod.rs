@@ -36,6 +36,7 @@ mod cast_refusals;
 mod casts;
 mod chains;
 mod compound_report;
+mod constant_count;
 mod constructs;
 mod contextual;
 pub(crate) mod debug;
@@ -64,7 +65,9 @@ mod infer_events;
 mod infer_events_untyped;
 mod infer_locals;
 mod infer_writes;
+mod let_clause;
 mod literal;
+mod member_decls;
 mod members;
 mod method_calls;
 mod min_max_n;
@@ -95,6 +98,7 @@ mod raster_index;
 mod report;
 mod scene_fields;
 mod scene_settings;
+mod side_tables;
 mod spawns;
 mod sprite_parts;
 mod std_merge;
@@ -103,6 +107,7 @@ mod stmt_forms;
 mod stmt_leaves;
 mod stmts;
 mod tables;
+mod temp_want;
 #[cfg(test)]
 mod tests;
 mod tile_calls;
@@ -226,6 +231,11 @@ pub(crate) struct Output {
     pub defects: Vec<Defect>,
     pub expr_types: HashMap<CstKey, Ty>,
     pub resolutions: HashMap<CstKey, Resolution>,
+    /// The side-table type of each name an `if let` or `guard let`
+    /// narrowed, read where it is narrowed: its binding's optional, which
+    /// the CST passes' flow walk narrows itself (part 12 ▸ The pipeline;
+    /// optional_flow.rs), as today's tables gave it.
+    pub unnarrowed: HashMap<CstKey, Ty>,
     /// Each diagnostic reported, so the same one is not reported twice:
     /// the values folded from an `if` of literals share their operation's
     /// origin, and one fault there is one error (part 12 ▸ Unknown is
@@ -242,6 +252,13 @@ pub(crate) struct Elab<'a, 's> {
     /// inferences call `check` so, part 12 ▸ Inference that stays); an
     /// error still yields Unknown.
     pub quiet: bool,
+    /// The `want` of the next hidden local's value, from the write that
+    /// reads it (temp_want.rs).
+    pub temp_want: Option<(super::tree::Temp, Want)>,
+    /// A chain write's link through a narrowed name was just bound to a
+    /// temporary, whose place records the binding's optional (flow.rs ▸
+    /// let_clause; place_base.rs).
+    pub chain_narrowed: bool,
     /// The item a diagnostic names, as today's checker words it.
     pub label: String,
     /// Whether this item's D-NESTING-TOO-DEEP is reported (once per item,
@@ -322,6 +339,8 @@ impl<'a, 's> Elab<'a, 's> {
             names,
             frame: Frame::default(),
             quiet: false,
+            temp_want: None,
+            chain_narrowed: false,
             label: String::new(),
             too_deep_reported: false,
             shift_place: None,

@@ -309,11 +309,7 @@ fn rv50_depth_the_deepest_accepted_compound_sum() {
     let files = [ldh_syntax::check("t.ldh", &src)];
     assert!(files[0].errors().is_empty());
     let d = ldh_check::check(&files);
-    // Only shadow mode (`--features ldh-check/core-typing`) elaborates in
-    // `check`.
-    if cfg!(feature = "core-typing") {
-        assert!(d.typed.is_some());
-    }
+    assert!(d.typed.is_some());
 }
 
 /// The same program through the debug hook, which prints the typed AST:

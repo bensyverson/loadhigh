@@ -23,8 +23,7 @@ impl<'a> Checker<'a, '_> {
         let target = self.place(place, false);
         if let Some(value) = n.children().find_map(Expr::cast) {
             let v = self.expr_expecting(value, &target);
-            let name = place.0.text().trim();
-            self.check_value(&target, &v, value, "field", name, n);
+            self.value_into(&target, &v, value);
         }
         true
     }

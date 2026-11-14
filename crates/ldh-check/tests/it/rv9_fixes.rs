@@ -210,12 +210,7 @@ fn writing_and_reading_the_parts_field_and_variants_are_clean() {
     let refused = all(&is_test)
         .iter()
         .any(|d| d.starts_with("D-TYPE-MISMATCH"));
-    assert_eq!(
-        refused,
-        super::shadow::until_cut_over(false, true),
-        "{:?}",
-        all(&is_test)
-    );
+    assert!(refused, "{:?}", all(&is_test));
 }
 
 #[test]

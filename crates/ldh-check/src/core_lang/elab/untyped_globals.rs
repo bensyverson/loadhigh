@@ -63,6 +63,15 @@ impl<'a> Elab<'a, '_> {
         }
     }
 
+    /// Whether global `name`'s value `e` types alone, quietly: what
+    /// [`Self::untyped_global_value`] would then type it by.
+    pub(super) fn types_alone(&mut self, e: &Expr<'a>, name: &str) -> bool {
+        let quiet = std::mem::replace(&mut self.quiet, true);
+        let ok = self.untyped_global_value(e, name).is_ok();
+        self.quiet = quiet;
+        ok
+    }
+
     /// Types the untyped `let`s of `core` the symbols leave untyped.
     pub(super) fn type_untyped_globals(&mut self, core: &Program<'a>) {
         for items in &core.files {

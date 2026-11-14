@@ -98,7 +98,7 @@ impl<'a> Checker<'a, '_> {
             };
             let ty = self.expr(e);
             // `"{b?.hp}"`: no text is defined for none (review rv31 F3).
-            if self.optional_result(&ty, e, crate::chain_misuse::Misuse::Printed) {
+            if self.optional_result(&ty, e) {
                 continue;
             }
             if let Some(f) = h.format() {

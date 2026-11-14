@@ -11,8 +11,6 @@
 
 use ldh_diag::Diagnostic;
 
-use super::shadow::until_cut_over;
-
 fn checked_files(srcs: &[&str]) -> Vec<Diagnostic> {
     let parses: Vec<_> = srcs
         .iter()
@@ -92,24 +90,14 @@ fn a_cycle_with_two_typed_emits_that_disagree_is_one_mismatch_the_binders_agree_
     // Rulings ▸ Sixty-seventh round 1: each outside `emit` types its event
     // (A `u8`, B `Dir`), both relays are refused at themselves, and `y` is
     // the `Dir` B is.
-    if super::shadow::CORE_TYPING {
-        assert_eq!(
-            got,
-            [
-                "D-EMIT-MISMATCH: emit B passes u8 as value 1, and the emit at :22 passes Dir :f0.ldh:6",
-                "D-EMIT-MISMATCH: emit A passes Dir as value 1, and the emit at :19 passes u8 :f0.ldh:13",
-                "D-TYPE-MISMATCH: expected u8 in local j, found Dir (y) :f0.ldh:14",
-            ]
-        );
-        return;
-    }
-    assert_eq!(got.len(), 1, "{got:#?}");
-    assert!(
-        got[0].starts_with("D-EMIT-MISMATCH: emit B passes Dir"),
-        "{got:#?}"
+    assert_eq!(
+        got,
+        [
+            "D-EMIT-MISMATCH: emit B passes u8 as value 1, and the emit at :22 passes Dir :f0.ldh:6",
+            "D-EMIT-MISMATCH: emit A passes Dir as value 1, and the emit at :19 passes u8 :f0.ldh:13",
+            "D-TYPE-MISMATCH: expected u8 in local j, found Dir (y) :f0.ldh:14",
+        ]
     );
-    assert!(got[0].contains("passes u8"), "{got:#?}");
-    assert!(got[0].ends_with(":f0.ldh:22"), "{got:#?}");
 }
 
 #[test]
@@ -134,23 +122,13 @@ fn a_mismatch_across_files_names_the_type_the_binder_has() {
     let got = all_files(&[first, second]);
     // Rulings ▸ Sixty-seventh round 1: `emit B(Dir.up)` types B, the relay
     // of A's `Mood` is refused at itself, and `y` is the `Dir` B is.
-    if super::shadow::CORE_TYPING {
-        assert_eq!(
-            got,
-            [
-                "D-EMIT-MISMATCH: emit B passes Mood as value 1, and the emit at :2 passes Dir :f0.ldh:5",
-                "D-TYPE-MISMATCH: expected Mood in local mm, found Dir (y) :f0.ldh:11",
-            ]
-        );
-        return;
-    }
-    assert_eq!(got.len(), 1, "{got:#?}");
-    assert!(
-        got[0].starts_with("D-EMIT-MISMATCH: emit B passes Dir"),
-        "{got:#?}"
+    assert_eq!(
+        got,
+        [
+            "D-EMIT-MISMATCH: emit B passes Mood as value 1, and the emit at :2 passes Dir :f0.ldh:5",
+            "D-TYPE-MISMATCH: expected Mood in local mm, found Dir (y) :f0.ldh:11",
+        ]
     );
-    assert!(got[0].contains("passes Mood"), "{got:#?}");
-    assert!(got[0].ends_with(":f1.ldh:2"), "{got:#?}");
 }
 
 #[test]
@@ -166,7 +144,7 @@ fn an_event_never_emitted_with_a_typed_value_leaves_its_binders_unknown() {
     let got = all(src);
     let k = "D-TYPE-MISMATCH: expected bool in local d, found u16 (k)";
     let u = "D-TYPE-MISMATCH: expected bool in local b, found u8 (u)";
-    let want = until_cut_over(vec![k], vec![u, k]);
+    let want = vec![u, k];
     assert_eq!(got.len(), want.len(), "{got:#?}");
     for (g, w) in got.iter().zip(want) {
         assert!(g.starts_with(w), "{got:#?}");

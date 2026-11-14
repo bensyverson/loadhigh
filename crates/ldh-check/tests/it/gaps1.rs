@@ -6,8 +6,6 @@
 
 use ldh_diag::Diagnostic;
 
-use super::shadow::until_cut_over;
-
 fn checked(src: &str) -> Vec<Diagnostic> {
     let parse = ldh_syntax::check("t.ldh", src);
     assert!(parse.errors().is_empty(), "{src}\n{:?}", parse.errors());
@@ -176,10 +174,7 @@ fn a_return_that_fits_or_is_unknown_stays_legal() {
         .iter()
         .map(|d| d.split(':').next().unwrap_or("").to_owned())
         .collect();
-    assert_eq!(
-        codes,
-        until_cut_over(vec![], vec!["D-TYPE-MISMATCH".to_owned()])
-    );
+    assert_eq!(codes, vec!["D-TYPE-MISMATCH".to_owned()]);
 }
 
 // ---- the remedy where `as` cannot convert (question 151) ---------------

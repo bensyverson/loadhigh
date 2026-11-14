@@ -87,40 +87,18 @@ const ALSO_KNOWN: &[(&str, &str)] = &[
     // Parse.protocol_field_marked_let_is_read_only.ldh (a protocol field
     // of a type no declaration gives) left when both checkers resolved
     // those types: each is D-UNKNOWN-NAME (review rv63 F10).
-    // A scene's `map` naming no map, now an expression its name resolves
-    // in (leaf Gq9lnJ).
-    ("Parse.scene_declares_its_map.ldh", "well is not declared"),
-    (
-        "ThirtyFifthRound.voices_sits_beside_the_other_settings.ldh",
-        "stage1 is not declared",
-    ),
-    // The ThirtyFirstRound programs whose `sprites cycle keep` names no
-    // kind left when today's checker refused that name (D-UNKNOWN-NAME,
-    // leaf y10gH7), so they are no longer clean.
-    (
-        "TwelfthRound.scene_settings_inside_a_scene_still_parse.ldh",
-        "room is not declared",
-    ),
-    (
-        "TwentySixthRound.raster_sits_beside_the_other_settings.ldh",
-        "stage1 is not declared",
-    ),
-    // TwelfthRound.raster_names_its_band_and_its_target.1.ldh (a band
-    // reading its own raster) left when the band was renamed and `road`
-    // made a table (rulings ▸ Seventy-ninth round 1).
-    // A cell naming nothing declared, and a row of more cells than columns.
-    (
-        "TwentyEighthRound.a_contextual_keyword_as_a_table_cell_is_a_name.1.ldh",
-        "a row of 3 cells in a table of 2 columns",
-    ),
-    (
-        "TwentyEighthRound.a_contextual_keyword_as_a_table_cell_is_a_name.1.ldh",
-        "D-UNKNOWN-NAME at is not declared",
-    ),
-    (
-        "TwentyEighthRound.a_contextual_keyword_as_a_table_cell_is_a_name.2.ldh",
-        "D-UNKNOWN-NAME at is not declared",
-    ),
+    // A scene's `map`, `voices` or raster naming nothing declared, and a
+    // table cell naming nothing or a row of more cells than columns
+    // (Parse.scene_declares_its_map, ThirtyFifthRound.voices_sits_beside_
+    // the_other_settings, TwelfthRound.scene_settings_inside_a_scene_still_
+    // parse, TwentySixthRound.raster_sits_beside_the_other_settings,
+    // TwentyEighthRound.a_contextual_keyword_as_a_table_cell_is_a_name.1
+    // and .2) left at the cut-over (leaf kVipam): the Core resolver's
+    // D-UNKNOWN-NAME is the checker's, so none is clean. The
+    // ThirtyFirstRound programs whose `sprites cycle keep` names no kind
+    // left earlier, when today's checker refused that name (leaf y10gH7),
+    // and TwelfthRound.raster_names_its_band_and_its_target.1.ldh when the
+    // band was renamed (rulings ▸ Seventy-ninth round 1).
 ];
 
 /// The elaborator's error diagnostics on programs today's checker accepts,

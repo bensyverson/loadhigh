@@ -4,8 +4,6 @@
 //! asserts the correct behavior and fails today; the rest pin what was
 //! checked and found sound.
 
-use super::shadow::until_cut_over;
-
 fn parse_ok(src: &str) -> ldh_syntax::Parse {
     let parse = ldh_syntax::check("t.ldh", src);
     assert!(parse.errors().is_empty(), "{src}\n{:?}", parse.errors());
@@ -372,7 +370,7 @@ fn an_if_of_literals_past_its_place_is_out_of_range() {
     }
     assert_eq!(
         codes(&in_proc("  g8 = (if ok { 200 } else { 2 }) << 2\n")),
-        until_cut_over(vec![], vec!["D-LITERAL-RANGE :10".to_owned()])
+        vec!["D-LITERAL-RANGE :10".to_owned()]
     );
 }
 

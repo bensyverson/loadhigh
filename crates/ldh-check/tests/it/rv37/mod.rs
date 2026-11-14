@@ -5,8 +5,6 @@
 
 use ldh_diag::{Code, Diagnostic};
 
-use crate::shadow::until_cut_over;
-
 fn checked(src: &str) -> Vec<Diagnostic> {
     let p = ldh_syntax::check("t.ldh", src);
     assert!(p.errors().is_empty(), "{src}\n{:?}", p.errors());
@@ -244,7 +242,7 @@ fn every_suggestion_applied_checks_clean() {
         // elaborator; today's checker reports the `if` once until the
         // cut-over.
         let arms = body.contains(" else { f }");
-        let want = if arms { until_cut_over(1, 2) } else { 1 };
+        let want = if arms { 2 } else { 1 };
         assert_eq!(ds.len(), want, "{src}\n{ds:#?}");
         let mut edits = Vec::new();
         for d in &ds {

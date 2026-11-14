@@ -100,16 +100,13 @@ impl<'a> Checker<'a, '_> {
         let Some(PlaceSeg::Field(f)) = segs.first() else {
             return Ty::Unknown;
         };
-        if write && let Some((q, Def::Const)) = self.syms.std_member(module, f.text) {
-            if !crate::shadow::ON {
-                self.report_at(ldh_diag::Code::LetReassigned, at, &[("name", q)]);
-            }
+        // A std constant written: the elaborator's D-LET-REASSIGNED.
+        if write && let Some((_, Def::Const)) = self.syms.std_member(module, f.text) {
             return Ty::Unknown;
         }
         // A write's own read, if any (a compound assignment's, an `inout`
         // argument's), is judged by its caller (register_place_read).
         let t = if write {
-            self.register_written(module, f.text, at);
             self.std_member_ty(module, at, *f)
         } else {
             self.std_value(module, at, *f)
@@ -135,27 +132,11 @@ impl<'a> Checker<'a, '_> {
         Ty::Unknown
     }
 
-    /// A name `use std.m { name }` brought, written as place `at`: its
-    /// type as the name read is, refusing a read-only register as
-    /// `reg.ly = 0` is.
-    pub fn imported_place(&mut self, name: Name<'a>, at: Node<'a>) -> Ty {
-        if let Some([(_, module)]) = self.syms.imports.get(name.text).map(Vec::as_slice) {
-            self.register_written(module, name.text, at);
-        }
+    /// A name `use std.m { name }` brought, written as a place: its type
+    /// as the name read is (a read-only register written is the
+    /// elaborator's D-BUILTIN-READONLY).
+    pub fn imported_place(&mut self, name: Name<'a>) -> Ty {
         self.imported_typed(name, false)
-    }
-
-    /// D-BUILTIN-READONLY at `at` where member `member` of `module` is a
-    /// register ldh-std's table marks read-only (`reg.ly`).
-    #[inline(never)]
-    fn register_written(&mut self, module: &str, member: &str, at: Node<'a>) {
-        if let Some((q, Def::Var)) = self.syms.std_member(module, member)
-            && let Some(ix) = ldh_std::reg::qualified(q)
-            && !ldh_std::reg::REGISTERS[ix].access.writable()
-            && !crate::shadow::ON
-        {
-            self.report_at(ldh_diag::Code::BuiltinReadonly, at, &[("place", q)]);
-        }
     }
 
     /// When a call's callee is `m.f` for an embedded std module `m`:

@@ -156,7 +156,7 @@ A frame on `eval`, `binary`, the call path or `race_turn` that grows past its we
 
 ## 2026-11-11 — ldh-interp's tests run only programs ldh-check accepts
 
-`crates/ldh-interp/tests/it/support.rs` ▸ `run` asserts the checker gives no error before it runs a program, so a new refusal in ldh-check fails every interpreter probe that pinned the old defect with the refused program (leaf `1RMWGH`: nine rv22 probes, each a panic that looked like an interpreter bug). Since leaf `52Pfen` the interpreter runs only the typed AST, which a refused program does not have (`ldh_interp::REFUSED`), so such a probe keeps its refusal through `support.rs` ▸ `not_run` and loses its run. A program today's checker accepts can still have no typed AST, when the elaborator refuses it with a code that is no judge's (D-ANNOTATION-NEEDED) or meets one of its defects: shadow mode does not show those, the interpreter's suite does (`support.rs` ▸ `no_typed_ast`). A checker leaf should run `cargo test -p ldh-interp` too, not only ldh-check's suite.
+`crates/ldh-interp/tests/it/support.rs` ▸ `run` asserts the checker gives no error before it runs a program, so a new refusal in ldh-check fails every interpreter probe that pinned the old defect with the refused program (leaf `1RMWGH`: nine rv22 probes, each a panic that looked like an interpreter bug). Since leaf `52Pfen` the interpreter runs only the typed AST, which a refused program does not have (`ldh_interp::REFUSED`), so such a probe keeps its refusal through `support.rs` ▸ `not_run` and loses its run. A program the checker accepts can still have no typed AST, when the elaborator meets one of its defects: the interpreter's suite shows those (`support.rs` ▸ `no_typed_ast`). A checker leaf should run `cargo test -p ldh-interp` too, not only ldh-check's suite.
 
 ## 2026-11-11 — A Rust mutation restored with `mv file.bak file` is not rebuilt
 
@@ -200,10 +200,6 @@ The expression probes (core_lang/elab/debug.rs) print the typed AST, and `Printe
 
 Many ldh-check tests write `use std.<m>` and call made-up members (`grid.step(1)`, `use std.grid { place }`) to test what an unknown callee does to the facts or to typing. Embedding that module makes those members real or D-UNKNOWN-NAME, and about eight tests break for no fault of the change (leaf `1Kvtb8` met it embedding `std.grid`, and moved them to `std.topdown`). Before embedding a module, `grep -rn "std.<m>" crates/*/tests` and move the opaque-module tests to a module that stays in `ldh_std::UNEMBEDDED`.
 
-## 2026-11-12 — Another crate's tests cannot `cfg` on ldh-check's shadow mode
-
-`cargo test --workspace --features ldh-check/core-typing` turns the feature on in ldh-check only, so `cfg!(feature = "core-typing")` is false in ldh-interp's or ldh-help's tests even in the shadow run. Read `ldh_check::CORE_TYPING` there (leaf `ZPrzwB`); ldh-check's own tests use `tests/it/shadow.rs` (`CORE_TYPING`, `until_cut_over`). Today's checker cannot run alone in a shadow build (its judge sites are dropped at compile time, `src/shadow.rs`), so a test comparing the elaborator with "today" can only skip the comparison there.
-
 ## 2026-11-13 — An elaborator probe with no diagnostics can still print no typed AST
 
 `probe(src).program` (core_lang/elab/debug_program.rs) is None whenever today's checker reports an error, even when the elaborator gives no diagnostic and no defect, so "no program" is not "refused". Leaf `qxjUwv` read a None program as an inference fault; the elaborator's own result is in `diags` and `defects`, and a debug `eprintln!` of `Elab::events` at the end of `infer_events` shows the payloads. Also: the elaborator runs no arm of a `match` whose scrutinee is Unknown, so an `emit` inside one is never captured by the event inference.
@@ -216,21 +212,17 @@ D-EXCLUSIVITY's half against a callee's own writes lives only in the effect pass
 
 Symbols gives `tiles` and `animtiles` declarations one `Def`, so counting a program's tilesets by `Def::Asset(AssetKind::Tiles)` counts every `animtiles` too: leaf `s47p8g` read spikes/s4/scroller.ldh (one tileset, one `animtiles`) as a program of two tilesets and refused its bare `map` handle. `Symbols::tilesets` lists the `tiles` declarations alone, in declaration order.
 
-## 2026-11-13 — In shadow mode the program probe takes today's error for the elaborator's when they are identical
+## 2026-11-13 — The program probe takes the walk's error for the elaborator's when they are identical
 
-`core_lang::debug::elaborated` (elab/debug_program.rs) under `core-typing` reads today's checker as clean when every error it gave is also one the elaborator gave, byte for byte, since shadow mode merges the elaborator's judge diagnostics into today's list. A non-judge code both checkers word the same (leaf `Qkj0AH`'s D-UNKNOWN-NAME for `record R { e: Foo }`) therefore makes `old_clean` true there, and the elaborator's gaps become defects that the default build never shows: a test green in `cargo test` fails only in the shadow run. Run a new elaborator refusal's tests under `--features ldh-check/core-typing` too.
-
-## 2026-11-13 — Shadow mode's count needs `--no-fail-fast`
-
-`cargo test --workspace --features ldh-check/core-typing` stops at the first crate with a failing test, so it shows ldh-check's one known difference and never runs ldh-interp, where the second lives (three agents, thirty-eighth session). Count differences with `cargo test --workspace --no-fail-fast --features ldh-check/core-typing` and grep `FAILED` and `has overflowed`; on 2026-11-13 at `df39c0e` that gave exactly 2 (rv30_probes in ldh-check, rv35 in ldh-interp).
+`core_lang::debug::elaborated` (elab/debug_program.rs) reads the walk (check.rs) as clean when every error `ldh_check::check` gave is also one the elaborator gave, byte for byte, since `check` merges the elaborator's diagnostics into the walk's (owners.rs). A non-judge code both word the same (leaf `Qkj0AH`'s D-UNKNOWN-NAME for `record R { e: Foo }`) therefore makes `old_clean` true, and the elaborator's gaps there become defects.
 
 ## 2026-11-13 — The typed AST's lists are in name order, not declaration order
 
 `ldh_ir::ast::Program`'s kinds, pools, globals and the rest are indexed by id, and the elaborator numbers ids by sorted name (core_lang/elab/decls.rs ▸ `Ids`), so `typed.kinds` puts `actor P` before an earlier `actor Q`. Leaf `YiU7Z2` built the interpreter's walk from that order and broke eight frozen traces and four freeze tests, all of which read like suspension bugs; `var` initializers ran in name order too. Read declaration order from each declaration's origin (`(origin.file, origin.span.start)`), as model.rs does (part 12 ▸ The typed AST 7).
 
-## 2026-11-13 — Shadow mode's count of 0 does not mean the elaborator accepts what today's checker accepts
+## 2026-11-13 — An accepted program can still have no typed AST: an elaborator defect
 
-Shadow mode takes only judge-owned codes (and D-INOUT-UNMARKED) from the elaborator (src/shadow.rs), so an elaborator refusal under any other code (D-ANNOTATION-NEEDED, say) or an elaborator defect is invisible there: it showed 0 differences while 16 interpreter test programs had no typed AST (agent port1, leaf `52Pfen`). Since the interpreter runs only the typed AST, `Checked.typed == None` on a program with no error is the real measure; `python3 -I scripts/untyped_survey.py` lists those programs (leaf `hNndjM`). Separately, parallel agents still collide on design-part revision numbers (four collisions this session, renumbered at integration): grep each part's `Revision N (` for duplicates after every squash.
+Since the cut-over (part 12 Revision 61) every refusal of the elaborator, the desugarer and the Core resolver refuses the program where the walk gave no error, but an elaborator defect (a form it cannot build yet, a std module ldh-std does not embed) gives no diagnostic, so the program is accepted with `Checked.typed == None` and the interpreter refuses it (`ldh_interp::REFUSED`). `python3 -I scripts/untyped_survey.py` lists those programs (leaf `hNndjM`). Separately, parallel agents still collide on design-part revision numbers: grep each part's `Revision N (` for duplicates after every squash.
 
 ## 2026-11-13 — The typed AST holds no `asm` item, and implied declarations sit at file 0, byte 0
 
@@ -245,10 +237,6 @@ The statements of an actor's or a scene's script are children of the item node i
 Bisecting a slow test in a scratch worktree with `CARGO_TARGET_DIR=<main>/target` (to skip a cold build) built an older ldh-std into the shared directory, and the next gate run on main failed to compile (`no variant … Module::Shmup`) although main's source had it: the bisect's files were newer than main's, so cargo kept the old artifacts. `find crates -name '*.rs' -path '*/src/*' -exec touch {} +` (and the `.ldh` files) forced the rebuild. Bisect in a worktree with its own `target/`, or touch the sources after.
 
 
-## 2026-11-13 — Turning an elaborator defect into a refusal shows its misses only in the shadow run; the shadow count is 2 at 95d127bf
-
-An elaborator defect hides every program it fires on, rightly accepted ones too: "a cast with no conversion" also fired on `i as big.Index` (another array's index), which question 332's remedy writes, and no test saw it, since the default build reports today's verdict. Made a D-TYPE-MISMATCH (leaf `WqA48L`), it failed only `cargo test --features ldh-check/core-typing` (rv26_types), where a judge's code reaches today's list. Before replacing a defect with a judge's code, grep the tests and design parts for the forms it fired on, and run the shadow run. Separately, the shadow run's count at `95d127bf` is 2, both in ldh's `fuzz::props` (an `i8` in a `v2` component, which shadow mode refuses, so the probe program is no longer "accepted"); the entry of 2026-11-13 above counted rv30_probes and rv35.
-
 ## 2026-11-13 — A qualified std call's callee node carries the member's resolution; typing a base only to pass on its Unknown can report it
 
 In today's checker `shmup.nearest(…)` records `Resolution::Item(Def::Fn)` at the callee node itself, the `FieldExpr` or the call statement's `Place` (args.rs ▸ declared_call), and `Resolution::Item(Def::Module)` at the `shmup` NameRef (std_members.rs ▸ std_callee); an analysis that finds a callee only as a bare `NameRef` misses every qualified call (leaf `Rp6Uv9`, parts_shared.rs ▸ reads_only). Separately, in the elaborator, `synth`ing a method call's base just to forward its Unknown (`b.rand(0, 9)` after `let b = bag`) reports any base that is no value anew: `oam.drawn_within(…)` became D-TYPE-AS-VALUE for `oam` and failed `core_elab_corpus` (leaf `NAvAoc`); method_calls.rs ▸ no_ring_method reads only a local or a parameter.
@@ -256,3 +244,7 @@ In today's checker `shmup.nearest(…)` records `Resolution::Item(Def::Fn)` at t
 ## 2026-11-13 — optional_finally.rs ▸ `finally_block` is on the flow walk's recursion; the resolver's codes are not in `elaborated().diags`
 
 A `finally` may hold a race with a `finally` of its own, so `finally_block` recurses through `node` once per level, and ldh-interp's `rv25::stack::deeply_nested_finally_bodies_do_not_overflow` (250 levels) runs the checker on it: one more helper frame between `finally_block` and `node` (leaf `a4KK5Z`'s first `finally_body`) overflowed it, a failure only `cargo test -p ldh-interp` shows. Keep `finally_block` to open, `node`, close, with the work out of line (`open_finally_body`, `close_finally_body`). Separately, a probe comparing `ldh_check::check`'s list with `core_lang::debug::elaborated(..).diags` can never match on a code the core pipeline's resolver reports (D-UNWRAP-NOT-LOCAL, D-UNKNOWN-NAME): those are in `.earlier` (review rv67a F11's probe asserted equality and had to be rewritten).
+
+## 2026-11-13 — The side tables keep the flow walk's flow-insensitive view of a narrowed name
+
+Since the cut-over the CST passes read `expr_types` and `resolutions` from the elaborator (`core_lang::tables`), which types a name an `if let` or `guard let` narrowed as its plain type; the flow walk (optional_flow.rs and its siblings) narrows names itself and judges a wait, a recheck (D-NEVER-NONE) and a field through the name from the optional. So the elaborator records the binding's optional at such a read, Unknown at a member through it, the optional at a `?.` link on it and at an unwrap clause (elab/mod.rs ▸ `Output::unnarrowed`, `record`); a new elaborator form that reads a narrowed name and has a CST counterpart must do the same, or the flow walk goes silent there (leaf `kVipam` lost about twenty flow tests before these). The elaborator runs twice per `check`: once with no effect facts for the tables, then with them for its verdict (part 12 Revision 61).

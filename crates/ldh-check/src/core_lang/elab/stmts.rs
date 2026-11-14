@@ -33,7 +33,8 @@ impl<'a> Elab<'a, '_> {
         let marks = (self.frame.narrowed.len(), self.frame.exits.len());
         let mut out = Vec::with_capacity(b.stmts.len());
         let mut failed = None;
-        for s in &b.stmts {
+        for (i, s) in b.stmts.iter().enumerate() {
+            self.temp_want = self.temp_want(s, b.stmts.get(i + 1));
             if let Err(why) = self.stmt(s, &mut out) {
                 failed = Some(why);
             }
@@ -252,6 +253,10 @@ impl<'a> Elab<'a, '_> {
                     Err(why)
                 }
             },
+            (None, Some(v)) if self.temp_want_of(pattern).is_some() => {
+                let want = self.temp_want_of(pattern).expect("a temporary's want");
+                self.checked(v, want)
+            }
             (None, Some(v)) => match self.literal_binder(pattern) {
                 Some((slot, t, name_at)) => {
                     let keyword = if mutable { "var" } else { "let" };
@@ -262,12 +267,16 @@ impl<'a> Elab<'a, '_> {
             },
             (_, None) => Err(self.defect(at, "a local with no value".to_owned())),
         };
-        let value = value.inspect_err(|_| self.refused_binders(pattern, written, mutability))?;
+        let value =
+            value.inspect_err(|_| self.refused_binders(pattern, written.clone(), mutability))?;
         if let Some(why) = self.pool_local(pattern, name, &value.ty) {
             self.refused_binders(pattern, None, mutability);
             return Err(why);
         }
-        let binder = self.bind_one(pattern, value.ty.clone(), mutability)?;
+        // A written type is the binding's, though the value fits it as
+        // another (a `Ball` in `let c: Actor = b`).
+        let ty = written.clone().unwrap_or_else(|| value.ty.clone());
+        let binder = self.bind_one(pattern, ty, mutability)?;
         if let (PatternKind::Name(id), Some(v)) = (&pattern.kind, value_expr) {
             self.note_spawned(*id, v);
         }

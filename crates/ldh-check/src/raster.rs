@@ -71,26 +71,12 @@ impl<'a> Checker<'a, '_> {
         let key = self.key(base);
         let def = crate::program::Resolution::Item(crate::symbols::Def::Raster);
         self.out.resolutions.insert(key, def);
-        let (start, end) = base.range();
-        self.raster_indexed_at(name, start, end);
         true
-    }
-
-    /// D-TYPE-MISMATCH at `start..end`, raster `name` written there and
-    /// indexed, as a value or a place (write.rs ▸ place).
-    pub(crate) fn raster_indexed_at(&mut self, name: &str, start: usize, end: usize) {
-        let written = self.parse.source().get(start..end).unwrap_or(name).trim();
-        let holes = indexed_holes(name, written);
-        let holes: Vec<(&str, &str)> = holes.iter().map(|(k, v)| (*k, v.as_str())).collect();
-        let d = self
-            .diagnostic(Code::TypeMismatch, start, end, &holes)
-            .with_remedy(INDEXED_REMEDY);
-        crate::shadow::judge_site(&mut self.out.diags, d);
     }
 
     /// Each value of band `name`, typed against its target's type; Unknown
     /// against a target that is not one (D-RASTER-TARGET, [`check`]).
-    pub(crate) fn band_values(&mut self, item: &Item<'a>, name: &str) {
+    pub(crate) fn band_values(&mut self, item: &Item<'a>) {
         let node = Node::new(item.syntax(), item.source_text());
         let target: String = node
             .children()
@@ -102,7 +88,7 @@ impl<'a> Checker<'a, '_> {
                 continue;
             };
             let v = self.expr_expecting(e, &want);
-            self.check_value(&want, &v, e, "band", name, band);
+            self.value_into(&want, &v, e);
         }
     }
 }

@@ -67,19 +67,14 @@ fn a_binder_has_the_type_the_emit_mismatch_names() {
     // Rulings ▸ Sixty-seventh round 1: `emit B(Dir.up)` types B, so `y` is
     // a `Dir`, the relay of A's `Mood` is refused at itself, and the
     // binder still has the type the mismatch names.
-    if super::shadow::CORE_TYPING {
-        assert!(
-            got.len() == 2
-                && got[0].starts_with(
-                    "D-EMIT-MISMATCH: emit B passes Mood as value 1, and the emit at :19 passes Dir"
-                )
-                && got[1].starts_with("D-TYPE-MISMATCH: expected Mood in local mm, found Dir (y)"),
-            "{got:#?}"
-        );
-        return;
-    }
-    assert_eq!(got.len(), 1, "{got:#?}");
-    assert!(got[0].starts_with("D-EMIT-MISMATCH"), "{got:#?}");
+    assert!(
+        got.len() == 2
+            && got[0].starts_with(
+                "D-EMIT-MISMATCH: emit B passes Mood as value 1, and the emit at :19 passes Dir"
+            )
+            && got[1].starts_with("D-TYPE-MISMATCH: expected Mood in local mm, found Dir (y)"),
+        "{got:#?}"
+    );
 }
 
 /// 04 ▸ Events (Revision 38): "A literal agrees with any type it fits
@@ -194,9 +189,12 @@ fn the_deepest_expression_a_hole_accepts_checks() {
 
 // ---- unknown fields stay silent on legal members ---------------------------
 
+// `anim` and `pal` of a kind with no sprite were here; rulings ▸
+// Sixty-first round 2 make reading or writing either D-UNKNOWN-NAME, which
+// the checker gives since the cut-over (leaf kVipam).
 #[test]
 fn legal_members_of_known_types_draw_no_unknown_name() {
-    let src = "use std.platformer\nrecord Inner { a: u8 }\nrecord Outer { i: Inner, b: u8 }\nrecord Row { n: u8, m: u8 }\ntable t: Row (n, m) {\n  1 2\n}\nactor Foe 8x8 {\n  hp: u8 = 1\n  yield\n}\npool foes: Foe[4]\nprotocol Hp { hp: u8 }\nvar o: Outer = Outer(i: Inner(a: 1), b: 2)\nvar s: platformer.State = platformer.State()\nvar g: u8 = 0\nproc p(h: Hp) {\n  g = o.i.a\n  o.i.a = 3\n  g = t[0].n\n  let gr: bool = s.grounded\n  g = h.hp\n  h.pos.x = 1\n  h.frame = 0\n  for k in foes {\n    k.anim = 0\n    k.pal = 1\n    k.flip = true\n  }\n  let f = foes.first\n  if let q = f {\n    g = q.hp\n  }\n  let b: bool = any(foes, it.hp > 0)\n}\n";
+    let src = "use std.platformer\nrecord Inner { a: u8 }\nrecord Outer { i: Inner, b: u8 }\nrecord Row { n: u8, m: u8 }\ntable t: Row (n, m) {\n  1 2\n}\nactor Foe 8x8 {\n  hp: u8 = 1\n  yield\n}\npool foes: Foe[4]\nprotocol Hp { hp: u8 }\nvar o: Outer = Outer(i: Inner(a: 1), b: 2)\nvar s: platformer.State = platformer.State()\nvar g: u8 = 0\nproc p(h: Hp) {\n  g = o.i.a\n  o.i.a = 3\n  g = t[0].n\n  let gr: bool = s.grounded\n  g = h.hp\n  h.pos.x = 1\n  h.frame = 0\n  for k in foes {\n    k.flip = true\n  }\n  let f = foes.first\n  if let q = f {\n    g = q.hp\n  }\n  let b: bool = any(foes, it.hp > 0)\n}\n";
     let got: Vec<String> = all(src)
         .into_iter()
         .filter(|d| d.starts_with("D-UNKNOWN-NAME"))

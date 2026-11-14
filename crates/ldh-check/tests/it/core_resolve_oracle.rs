@@ -165,7 +165,9 @@ fn the_resolver_agrees_with_todays_resolutions_on_every_corpus_program() {
         }
         let outside = outside_core(&parses[0]);
         let unresolved = unresolved_today(&parses[0]);
-        let old = ldh_check::check(&parses).program.resolutions;
+        // The walk's own table: `check`'s is the resolver's since the
+        // cut-over (leaf kVipam).
+        let old = ldh_check::core_lang::debug::walk_resolutions(&parses);
         let new = resolved(&parses);
         drift.extend(new.drift.iter().map(|d| format!("{name}: {d}")));
         for (k, v) in &new.table {

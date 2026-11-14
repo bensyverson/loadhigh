@@ -6,8 +6,6 @@
 //! so). A failing probe is `#[ignore = "rv53 F<n>: …"]` (or `S<n>` for a
 //! suspected one); `rv53_ok_…` probes record what was checked and held.
 
-use super::shadow::CORE_TYPING;
-
 fn check(src: &str) -> Vec<ldh_diag::Diagnostic> {
     let parses = [ldh_syntax::check("t.ldh", src)];
     ldh_check::check(&parses).diagnostics
@@ -61,9 +59,6 @@ const BUMP: &str = "proc bump(inout n: u8) {\n  n += 1\n}\n";
 /// offered there is nothing to apply, so it now asks for none.)
 #[test]
 fn rv53_red_inout_fix_on_a_constant_name_checks() {
-    if !CORE_TYPING {
-        return;
-    }
     for body in [
         "  let k: u8 = 1\n  bump(k)\n",
         "  bump(K)\n",
@@ -93,9 +88,6 @@ fn rv53_red_inout_fix_on_a_constant_name_checks() {
 /// without its parentheses, `bump(&x)`.
 #[test]
 fn rv53_red_inout_fix_inside_parentheses_parses() {
-    if !CORE_TYPING {
-        return;
-    }
     for arg in ["(x)", "((x))", "(r).a", "(r.a)", "xs[(1)]", "(xs)[1]"] {
         let src = format!(
             "record R {{ a: u8 = 0 }}\nvar r: R = R()\nvar xs: u8[4] = [0, 0, 0, 0]\nvar x: u8 = 0\n{BUMP}proc go() {{\n  bump({arg})\n}}\n"
@@ -107,9 +99,6 @@ fn rv53_red_inout_fix_inside_parentheses_parses() {
 
 #[test]
 fn rv53_ok_inout_fix_on_a_var_field_element_and_label_checks() {
-    if !CORE_TYPING {
-        return;
-    }
     for arg in ["x", "r.a", "xs[1]", "n: x"] {
         let src = format!(
             "record R {{ a: u8 = 0 }}\nvar r: R = R()\nvar xs: u8[4] = [0, 0, 0, 0]\nvar x: u8 = 0\n{BUMP}proc go() {{\n  bump({arg})\n}}\n"
@@ -373,9 +362,6 @@ const RV40: &str = "var f: fx = 1.5\nvar p: px = 2.0\nvar n: u8 = 0\nvar k: u16 
 
 #[test]
 fn rv53_probe_mixed_if_remedy_applied() {
-    if !CORE_TYPING {
-        return;
-    }
     for body in [
         "  w = n + (if c { w } else { k })",
         "  w = clamp(n, 0, if c { w } else { k })",
@@ -411,9 +397,6 @@ fn rv53_probe_mixed_if_remedy_applied() {
 /// the partner's type, which the `if` then meets (Fifty-fourth round 10).
 #[test]
 fn rv53_red_mixed_if_remedy_applied_checks_clean() {
-    if !CORE_TYPING {
-        return;
-    }
     for body in [
         "  w = n + (if c { w } else { k })",
         "  w = clamp(n, 0, if c { w } else { k })",

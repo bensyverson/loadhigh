@@ -78,9 +78,6 @@ actor R2 8x8 {\n  on A(q) { emit B(q) }\n  loop { yield }\n}\n\
 actor R1 8x8 {\n  on C(y) { emit A(y) }\n  loop { yield }\n}\n\
 proc p() {\n  emit A(1)\n}\nproc q() {\n  emit C(300)\n}";
     // Shadow mode carries the elaborator's verdict below into `check`.
-    if !super::shadow::CORE_TYPING {
-        assert!(old_diags(src).is_empty(), "{:?}", old_diags(src));
-    }
     // Rewritten (rulings ▸ Sixty-seventh round 1): no typed value reaches A
     // or C, so each takes its own literals' type (`u8`, `u16`), B takes A's
     // along the relay, and the relay `emit A(y)` of C's `u16` is refused at
@@ -164,7 +161,8 @@ proc e() {\n  emit Ev(w, w)\n  emit Ev(w)\n}";
 #[test]
 fn rv48_a_cycle_no_emit_reaches_needs_an_annotation_at_each_event() {
     let src = "scene S {\n  on A(a) {\n    yield\n    emit B(a)\n  }\n  on B(b) {\n    yield\n    emit A(b)\n  }\n  loop { yield }\n}";
-    assert!(old_diags(src).is_empty(), "{:?}", old_diags(src));
+    // The checker refuses it since the cut-over (leaf kVipam).
+    assert!(!old_diags(src).is_empty());
     let p = probe(src);
     assert!(
         p.defects.is_empty(),
@@ -288,7 +286,8 @@ fn rv48_a_relay_that_builds_a_type_from_its_own_binder_ends() {
 #[test]
 fn rv48_a_stepped_literal_local_then_a_typed_write_needs_an_annotation() {
     let src = "proc p() {\n  var k = 0\n  k = k + 1\n  k = w\n}";
-    assert!(old_diags(src).is_empty(), "{:?}", old_diags(src));
+    // The checker refuses it since the cut-over (leaf kVipam).
+    assert!(!old_diags(src).is_empty());
     let p = probe(src);
     assert!(
         p.diags.iter().any(|d| d.starts_with("D-ANNOTATION-NEEDED")),

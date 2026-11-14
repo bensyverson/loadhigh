@@ -142,9 +142,17 @@ fn a_bare_member_added_to_an_integer_is_still_refused() {
     );
 }
 
+/// `rand` beside a `v2` is typed by its partner, and no row adds a scalar
+/// to a `v2` (04 §6), so it is refused at `rand`, as `spot + rand(0, 3)`
+/// is; it was accepted with no typed AST until the cut-over (leaf kVipam).
 #[test]
-fn rand_added_to_a_v2_says_nothing_of_its_type() {
-    clean("actor K 8x8 {\n  spot: v2 = (0, 0)\n  on tick {\n    spot += rand(0, 3)\n  }\n}\n");
+fn rand_added_to_a_v2_is_refused_at_rand() {
+    let got =
+        names("actor K 8x8 {\n  spot: v2 = (0, 0)\n  on tick {\n    spot += rand(0, 3)\n  }\n}\n");
+    assert_eq!(
+        got,
+        ["D-TYPE-MISMATCH :4 expected v2 in operand of +=, found u8 (rand(0, 3))"]
+    );
 }
 
 // ---- F5: the exclusivity message names places -----------------------------
@@ -217,8 +225,12 @@ fn the_hoist_remedy_claims_no_fix_where_none_is_attached() {
         .expect("D-PROC-IN-EXPRESSION");
     assert!(d.fixes.is_empty(), "want no fix, got {d:#?}");
     let remedy = d.remedy.as_deref().unwrap_or("");
+    // `rand(0, 3)` beside `0` takes its partner's type, a `u8` (part 12 ▸
+    // Typing, judge 2), which the hoisted `let` writes since the side
+    // tables are the elaborator's (leaf kVipam); today's walk left it
+    // untyped (`let r = rand(0, 3)`).
     assert!(
-        remedy.starts_with("let r = rand(0, 3) on the line before; a proc is"),
+        remedy.starts_with("let r: u8 = rand(0, 3) on the line before; a proc is"),
         "got {remedy:?}"
     );
 }

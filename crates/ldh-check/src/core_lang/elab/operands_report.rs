@@ -61,9 +61,8 @@ impl<'a> Elab<'a, '_> {
 
     /// Where D-MIXED-TYPES names operand `e`: as written, parentheses and
     /// all. `clamp(v, lo, hi)` is `min(max(v, lo), hi)`, and its `max` is
-    /// named by its first typed argument, as one_type_args.rs names the
-    /// first typed argument of the `clamp` written (its origin supplies
-    /// the wording, part 12 ▸ Origins).
+    /// named by the first typed argument of the `clamp` written (its origin
+    /// supplies the wording, part 12 ▸ Origins).
     fn operand_named(&self, e: &Typed) -> Origin {
         if e.origin.sugar == Some(Sugar::Clamp)
             && let TKind::Call(c) = &e.kind
@@ -85,7 +84,7 @@ impl<'a> Elab<'a, '_> {
     /// D-MIXED-TYPES at call `whole` of `name` (`min`, `max`) with three
     /// or more arguments `args`, whose typed arguments `l` and `r` do not
     /// meet: the remedy casts every argument that needs it to the one type
-    /// holding them all (one_type_args.rs ▸ one_type_fix; review rv34 F4).
+    /// holding them all (review rv34 F4).
     pub(super) fn mixed_args(
         &mut self,
         whole: Origin,
@@ -102,7 +101,7 @@ impl<'a> Elab<'a, '_> {
         };
         let Some(one) = typed()
             .map(|e| self.decls.old(&shown(e)))
-            .reduce(|acc, t| crate::one_type_args::joined(&acc, &t))
+            .reduce(|acc, t| crate::mixed_types::joined(&acc, &t))
         else {
             let at = At {
                 whole,

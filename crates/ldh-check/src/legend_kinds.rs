@@ -7,8 +7,8 @@
 //! ▸ tileset_member). A map with no option takes its tileset from its
 //! legend, and one whose kinds no one tileset declares (none does, or two
 //! do) is a bare `map` (03 Revision 122), so its legend is not judged.
-//! Both checkers push these diagnostics as they are, so in shadow mode the
-//! two are one.
+//! The elaborator pushes these diagnostics too, worded alike, so the two
+//! are one (owners.rs).
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;

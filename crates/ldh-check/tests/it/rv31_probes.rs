@@ -338,10 +338,13 @@ fn rv31_a_long_chained_place_checks_clean() {
 /// Pool idioms that a `Kind?` subscript must not break. A `match bs[0]`
 /// with a `none =>` arm stood here until rulings ▸ Sixty-first round 1
 /// refused the arm; `if let b = bs[i]` above is its form now.
+/// `g = bs.len` stood here until the cut-over (leaf kVipam): a pool has
+/// `count` and `first` (12 Revision 40), and 03 gives `len` to arrays,
+/// tables and frame lists only, so the elaborator refuses it.
 #[test]
 fn rv31_pool_idioms_stay_clean() {
     clean(
-        "proc q(ps: pool Ball) {\n  g = ps[0]?.hp ?? 0\n}\nproc p(i: u8) {\n  g = bs.len\n  q(bs)\n  for b in bs {\n    if let t = b.target { t.hp = 1 }\n  }\n  if let b = bs[i] { b.hp = 1 }\n  if let b = bs[0], b.hp > 2 { g = 1 }\n  for j in 0..4 {\n    bs[j]?.hp = 1\n  }\n  let u = bs[0] ?? bs[1]\n}\ntest t \"x\" {\n  expect bs[0] != none\n  set bs[0]?.hp = 2\n  expect bs[0]?.hp == 2\n}\n",
+        "proc q(ps: pool Ball) {\n  g = ps[0]?.hp ?? 0\n}\nproc p(i: u8) {\n  g = bs.count\n  q(bs)\n  for b in bs {\n    if let t = b.target { t.hp = 1 }\n  }\n  if let b = bs[i] { b.hp = 1 }\n  if let b = bs[0], b.hp > 2 { g = 1 }\n  for j in 0..4 {\n    bs[j]?.hp = 1\n  }\n  let u = bs[0] ?? bs[1]\n}\ntest t \"x\" {\n  expect bs[0] != none\n  set bs[0]?.hp = 2\n  expect bs[0]?.hp == 2\n}\n",
     );
 }
 

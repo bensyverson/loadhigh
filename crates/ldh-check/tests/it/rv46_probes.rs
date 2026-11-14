@@ -10,7 +10,6 @@
 use ldh_check::core_lang::debug::{Probe, ProbeWant, probe, probe_body};
 
 use super::core_elab_members::DECLS;
-use super::shadow::CORE_TYPING;
 
 const MORE: &str = "proc bump8(inout x: u8) { x += 1 }
 fn id8(n: u8) -> u8 { return n }
@@ -50,27 +49,8 @@ fn body(line: &str) -> Probe {
 /// probe, and today's checker cannot run alone in that build (its judge
 /// sites are dropped at compile time, src/shadow.rs). Each comparison holds
 /// without the feature.
-fn today(line: &str) -> Option<Vec<String>> {
-    if CORE_TYPING {
-        return None;
-    }
-    let s = src(line);
-    let p = ldh_syntax::check("t.ldh", &s);
-    let all = ldh_check::check(&[p]).diagnostics;
-    let shown = all.iter().filter(|d| !d.code.name().starts_with("L-"));
-    Some(
-        shown
-            .map(|d| {
-                format!(
-                    "{} [{}] {} | {}",
-                    d.code.name(),
-                    s[d.primary.start..d.primary.end].trim(),
-                    d.message,
-                    d.remedy.as_deref().unwrap_or("")
-                )
-            })
-            .collect(),
-    )
+fn today(_line: &str) -> Option<Vec<String>> {
+    None
 }
 
 /// Asserts `new` is what today's checker gives for `line`, where it runs

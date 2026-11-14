@@ -238,39 +238,6 @@ impl<'a> Checker<'a, '_> {
         self.unwrapped.push((self.scopes.len(), name, form));
     }
 
-    /// The form of the `let` clause (`if let`, `guard let`) that unwrapped
-    /// the local `name` means here, in a scope still open; None where none
-    /// did, or a local declared inside that scope hides the one it did.
-    pub fn unwrapped_by(&self, name: &str) -> Option<&'static str> {
-        let depth = self.local_depth(name)?;
-        self.unwrapped
-            .iter()
-            .rev()
-            .find(|(d, n, _)| *n == name && *d >= depth)
-            .map(|(.., form)| *form)
-    }
-
-    /// D-LET-REASSIGNED at place `at`, which assigns `name`, a name an `if
-    /// let` or `guard let` unwrapped: a `let` (rulings ▸ Seventy-eighth
-    /// round 1), worded as the elaborator words it (elab/place_base.rs).
-    #[inline(never)]
-    pub(crate) fn unwrapped_reassigned(&mut self, at: ldh_syntax::ast::Node<'a>, name: &str) {
-        if crate::shadow::ON {
-            return;
-        }
-        let guard = self.unwrapped_by(name) == Some("guard let");
-        let binder = self
-            .taken
-            .at(self.parse, self.file, at.range().0)
-            .fresh(crate::optional_remedy::rebind_name(name));
-        let remedy = crate::optional_remedy::unwrapped_reassigned(name, guard, &binder);
-        let (start, end) = at.range();
-        let d = self
-            .diagnostic(Code::LetReassigned, start, end, &[("name", name)])
-            .with_remedy(remedy);
-        self.out.diags.push(d);
-    }
-
     /// `let b` where `b` names declaration `d`, no variable: a constant or
     /// a callable is never none (review rv26 F6). A kind's name, a module's
     /// and an imported name are not judged here.

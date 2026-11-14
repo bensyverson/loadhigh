@@ -54,21 +54,6 @@ fn rv61_f3_leading_literals_take_the_typed_arguments_type() {
     ]);
 }
 
-/// `clamp` with two literals before its typed argument, which today's
-/// checker accepts as one call of one type. The elaborator desugars
-/// `clamp` into `min(max(v, lo), hi)`, where the two literals meet alone
-/// and are refused, so shadow mode does not run these.
-#[test]
-fn rv61_f3_clamps_leading_literals_take_the_typed_arguments_type() {
-    if ldh_check::CORE_TYPING {
-        return;
-    }
-    all_ok(&[
-        ("p = clamp(200, 1.5, p)", "p == 0.0"),
-        ("p = clamp(200.5, 1.5, p + 300.0)", "p == 200.5"),
-    ]);
-}
-
 /// Controls that already ran right: the typed argument first or between,
 /// and integer literals before an integer.
 #[test]

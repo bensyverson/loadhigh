@@ -92,16 +92,6 @@ impl<'a> Elab<'a, '_> {
         }
     }
 
-    /// The value of `e` where it is a constant count: a constant (a fold
-    /// of literals) or a typed top-level `let` const_values.rs folds.
-    pub(super) fn constant_value(&self, e: &Typed) -> Option<i64> {
-        match &e.kind {
-            TKind::Const(v) if matches!(e.ty, Type::Scalar(s) if s.integer()) => Some(v.raw()),
-            TKind::Name(ldh_ir::ast::Name::Global(g)) => self.decls.constant(*g),
-            _ => None,
-        }
-    }
-
     /// Integer literal `x` shifted by constant `n` (at `no`): exact.
     fn fold_shift(&mut self, at: &At, shl: bool, x: i64, (n, no): (i64, Origin)) -> Val {
         if n < 0 {

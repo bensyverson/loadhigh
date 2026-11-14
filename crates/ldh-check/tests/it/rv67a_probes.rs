@@ -75,7 +75,6 @@ fn rv67a_f2_parenthesized_base_through_a_same_name_unwrap() {
 /// mismatch() reads `Ball?` into `Ball` as no mismatch). The elaborator
 /// refuses it. `n = (if t { c } else { none }).hp` is refused by both.
 #[test]
-#[ignore = "rv67a F3: hurt(if t { c } else { none }) is accepted by today's checker"]
 fn rv67a_f3_if_of_a_reference_and_none_passed() {
     let want = "D-TYPE-MISMATCH expected Ball in argument b of hurt, found none (none) | write a value of Ball, or change the declaration";
     both(
@@ -108,7 +107,6 @@ fn rv67a_f3_if_of_a_reference_and_none_passed() {
 /// mismatch either way); the elaborator refuses both. The second lets the
 /// callee store `none` in a `Ball`, read after.
 #[test]
-#[ignore = "rv67a F4: &q of Ball? to inout Ball, and &k of Ball to inout Ball?, are accepted by today's checker"]
 fn rv67a_f4_optional_and_plain_lent_across_inout() {
     both(
         &with(
@@ -135,7 +133,6 @@ fn rv67a_f4_optional_and_plain_lent_across_inout() {
 /// types `f.tgt` Unknown inside `if let f` and accepts it; the elaborator
 /// refuses it.
 #[test]
-#[ignore = "rv67a F5: hurt(f.tgt) (Actor? into Ball) inside `if let f` is accepted by today's checker"]
 fn rv67a_f5_field_of_another_kind_through_a_same_name_unwrap() {
     // The root: a field read through the unwrapped name types Unknown in
     // today's checker (project/gotchas.md, 2026-11-11), so no mismatch.
@@ -216,7 +213,6 @@ fn rv67a_f7_one_report_for_an_unwrapped_let_assigned() {
 /// shadow mode differ); following the `guard let` remedy of an early exit
 /// leads here.
 #[test]
-#[ignore = "rv67a F8: a local or payload typed from an unwrapped name is Ball? in today's checker, Ball in the elaborator"]
 fn rv67a_f8_values_typed_from_an_unwrapped_name() {
     both(
         &with(

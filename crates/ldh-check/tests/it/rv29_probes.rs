@@ -10,8 +10,6 @@ use std::time::{Duration, Instant};
 
 use ldh_diag::Diagnostic;
 
-use super::shadow::until_cut_over;
-
 fn checked(src: &str) -> Vec<Diagnostic> {
     let p = ldh_syntax::check("t.ldh", src);
     assert!(p.errors().is_empty(), "{src}\n{:?}", p.errors());
@@ -418,16 +416,13 @@ fn a_named_or_written_zero_wait_is_one_diagnostic_wherever_it_stands() {
         codes(
             "let Z: i8 = 0\nscene M {\n  on press a {\n    wait 0\n  }\n  race {\n    wait Z\n  } with {\n    wait 1\n  }\n  loop {\n    wait Z\n  }\n}\nstart M\n"
         ),
-        until_cut_over(
-            vec!["D-WAIT-ZERO :4", "D-WAIT-ZERO :7", "D-WAIT-ZERO :12"],
-            vec![
-                "D-WAIT-ZERO :4",
-                "D-WAIT-ZERO :7",
-                "D-TYPE-MISMATCH :7",
-                "D-WAIT-ZERO :12",
-                "D-TYPE-MISMATCH :12",
-            ]
-        )
+        vec![
+            "D-WAIT-ZERO :4",
+            "D-WAIT-ZERO :7",
+            "D-TYPE-MISMATCH :7",
+            "D-WAIT-ZERO :12",
+            "D-TYPE-MISMATCH :12",
+        ]
     );
 }
 

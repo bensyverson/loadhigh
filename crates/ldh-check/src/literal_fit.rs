@@ -6,12 +6,11 @@
 //! `(0 - 1) as u8` is D-LITERAL-RANGE rather than a check that always
 //! fires; `as!` takes the low bits and is not checked.
 
-use ldh_diag::Code;
-use ldh_syntax::ast::{BinExpr, CastExpr, CastKind, Expr};
+use ldh_syntax::ast::{CastExpr, Expr};
 
 use crate::check::Checker;
 use crate::ty::{Arith, Ty};
-use crate::write::{holds_int, range_words};
+use crate::write::holds_int;
 
 /// The type of an `if` expression whose values, typed `a` and `b` against
 /// the integer place type `want`, are integer literals or of that type:
@@ -41,22 +40,10 @@ pub(crate) fn arms_type(a: Ty, b: Ty, want: &Ty) -> Ty {
 
 impl<'a> Checker<'a, '_> {
     /// Where `e`, of type `v`, is an `if` expression (in parentheses or not)
-    /// whose values have no one type, or one a literal of which the place
-    /// does not hold: judges each value against the place of type
-    /// `target`, as [`Self::check_value`] would the value alone, so each
-    /// draws its own D-TYPE-MISMATCH, D-NARROWING or D-LITERAL-RANGE
-    /// (review rv33 F2: `g = if flag { true } else { 3 }` was Unknown, and
-    /// clean). Whether it did.
+    /// whose values have no one type: each value held in the place of type
+    /// `target` alone ([`Self::value_into`]). Whether it was one.
     #[inline(never)]
-    pub(crate) fn check_arms(
-        &mut self,
-        target: &Ty,
-        v: &Ty,
-        e: Expr<'a>,
-        what: &str,
-        name: &str,
-        stmt: ldh_syntax::ast::Node<'a>,
-    ) -> bool {
+    pub(crate) fn arms_into(&mut self, target: &Ty, v: &Ty, e: Expr<'a>) -> bool {
         if !matches!(v, Ty::Unknown | Ty::IntLit(_)) {
             return false;
         }
@@ -74,7 +61,7 @@ impl<'a> Checker<'a, '_> {
                 .get(&key)
                 .cloned()
                 .unwrap_or(Ty::Unknown);
-            self.check_value(target, &t, arm, what, name, stmt);
+            self.value_into(target, &t, arm);
         }
         true
     }
@@ -87,105 +74,30 @@ impl<'a> Checker<'a, '_> {
         let target = c.ty().map_or(Ty::Unknown, |t| self.resolve_type(t));
         // `b?.hp as u16` would convert what may be none (review rv31 F3).
         if let Some((o, t)) = &operand
-            && self.optional_result(t, *o, crate::chain_misuse::Misuse::Converted)
+            && self.optional_result(t, *o)
         {
             return target;
         }
-        let operand = operand.map(|(o, t)| (o, self.complement_cast(o, t, &target)));
-        if let (Some((o, Ty::IntLit(v))), CastKind::Checked) = (operand, c.kind())
-            && holds_int(&target, v) == Some(false)
-        {
-            let (ty, max) = range_words(&target);
-            let d = self
-                .diagnostic_at(
-                    Code::LiteralRange,
-                    o,
-                    &[
-                        ("value", o.syntax().text()),
-                        ("ty", &ty),
-                        ("max", &max),
-                        ("place", "a cast"),
-                    ],
-                )
-                .with_remedy(format!(
-                    "write as! {ty} to take the low bits, or a value the type holds"
-                ));
-            crate::shadow::judge_site(&mut self.out.diags, d);
+        if let Some((o, t)) = operand {
+            self.complement_cast(o, t, &target);
         }
         target
     }
 
-    /// D-LITERAL-RANGE at a literal operand of comparison `b`, integer or
-    /// fixed point, that the other operand's type, `l` or `r`, does not
-    /// hold.
-    pub(crate) fn compared_literal(&mut self, b: BinExpr<'a>, l: &Ty, r: &Ty) {
-        let (Some(lhs), Some(rhs)) = (b.lhs(), b.rhs()) else {
-            return;
-        };
-        match (l.numeric(), r.numeric()) {
-            (Ty::IntLit(_) | Ty::FixedLit, _) => {
-                self.compared_value(lhs, l, rhs, r);
-            }
-            (_, Ty::IntLit(_) | Ty::FixedLit) => {
-                self.compared_value(rhs, r, lhs, l);
-            }
-            _ => {}
-        }
-    }
-
-    /// D-LITERAL-RANGE at `lit`, of type `t`, compared with `other_e` of
-    /// type `other`, where `lit` is a literal `other`'s type does not hold.
-    /// Whether it reported.
-    pub(crate) fn compared_value(
-        &mut self,
-        lit: Expr<'a>,
-        t: &Ty,
-        other_e: Expr<'a>,
-        other: &Ty,
-    ) -> bool {
-        // An `if` of literals is judged value by value, each at its own
-        // literal (operand_ifs.rs; review rv40 P1).
+    /// Whether `lit`, of type `t`, compared with a value of type `other`,
+    /// is a literal `other`'s type does not hold (the elaborator's
+    /// D-LITERAL-RANGE).
+    pub(crate) fn compared_value(&mut self, lit: Expr<'a>, t: &Ty, other: &Ty) -> bool {
+        // An `if` of literals is judged value by value (operand_ifs.rs).
         if matches!(crate::operand_ifs::unparen(lit), Expr::If(_)) {
             return false;
         }
-        let place = format!("a comparison with {}", other_e.syntax().text());
         if *t == Ty::FixedLit {
-            return self.fixed_literal_operand(lit, t, other, Arith::Compare, &place);
+            return self.fixed_literal_operand(lit, t, other, Arith::Compare);
         }
-        let (Ty::IntLit(v), ty) = (t.numeric(), other.numeric().clone()) else {
+        let (Ty::IntLit(v), ty) = (t.numeric(), other.numeric()) else {
             return false;
         };
-        let v = *v;
-        if holds_int(&ty, v) != Some(false) {
-            return false;
-        }
-        let (name, max) = range_words(&ty);
-        let mut d = self.diagnostic_at(
-            Code::LiteralRange,
-            lit,
-            &[
-                ("value", lit.syntax().text()),
-                ("ty", &name),
-                ("max", &max),
-                ("place", &place),
-            ],
-        );
-        // Not the catalog's `px` beside an integer (review rv34 F7).
-        if let Ty::Int(it) = ty {
-            d = d.with_remedy(crate::binary::int_range_remedy(v, it));
-        }
-        crate::shadow::judge_site(&mut self.out.diags, d);
-        true
-    }
-
-    /// As [`Self::diagnostic`], spanning expression `e`.
-    fn diagnostic_at(
-        &self,
-        code: Code,
-        e: Expr<'a>,
-        args: &[(&str, &str)],
-    ) -> ldh_diag::Diagnostic {
-        let (start, end) = e.syntax().range();
-        self.diagnostic(code, start, end, args)
+        holds_int(ty, *v) == Some(false)
     }
 }

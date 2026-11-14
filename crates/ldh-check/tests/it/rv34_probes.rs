@@ -5,8 +5,6 @@
 
 use ldh_diag::Diagnostic;
 
-use super::shadow::CORE_TYPING;
-
 fn checked(src: &str) -> Vec<Diagnostic> {
     let p = ldh_syntax::check("t.ldh", src);
     assert!(p.errors().is_empty(), "{src}\n{:?}", p.errors());
@@ -81,11 +79,7 @@ fn codes(body: &str) -> Vec<&'static str> {
 /// 04 Revision 107); today's checker refuses it until the cut-over.
 #[test]
 fn f1_compound_remedy_without_spaces() {
-    if CORE_TYPING {
-        assert!(checked(&in_proc("  w+=n\n")).is_empty());
-    } else {
-        assert_eq!(remedy("  w+=n\n"), "write w += n as u16");
-    }
+    assert!(checked(&in_proc("  w+=n\n")).is_empty());
     assert_eq!(
         remedy("  n-=w\n"),
         "write n -= w as u8 (interpreter-checked)"
@@ -240,12 +234,7 @@ fn sound_remedies_followed_check_clean() {
     }
     // `w += n` widens under the elaborator (rulings ▸ Sixty-fourth round
     // 1), so there is no remedy to follow; today's checker still gives one.
-    if CORE_TYPING {
-        assert!(checked(&in_proc("  w += n\n")).is_empty());
-    } else {
-        let (new, diags) = followed("  w += n\n", "w += n");
-        assert_eq!(diags, Vec::<String>::new(), "followed: {new}");
-    }
+    assert!(checked(&in_proc("  w += n\n")).is_empty());
 }
 
 #[test]

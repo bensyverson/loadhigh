@@ -17,8 +17,6 @@
 
 use std::collections::HashMap;
 
-use ldh_diag::Code;
-
 use ldh_syntax::Parse;
 use ldh_syntax::ast::{BinOp, Expr, ItemKind, LitKind, NameRef, Node, UnOp};
 
@@ -114,11 +112,6 @@ struct Maps<'a> {
     /// each use (question 380 (a); review rv37 F1), and those folded from
     /// a fixed-point zero, fixed-point values (review rv43 M2).
     fixed: std::collections::HashSet<&'a str>,
-    /// Each of `fixed`'s values in 256ths, by which a use is held to its
-    /// place's range (review rv44): a one-literal `let`'s literal rounded
-    /// (04 §6, Revision 94; `i64::MAX` past `px`), a folded one's whole
-    /// value ×256.
-    fixed_nums: HashMap<&'a str, i64>,
     /// Each top-level `let` whose folded value overflowed (question 401),
     /// with the integer type its fold overflowed in: the elaborator's
     /// D-LITERAL-RANGE at the `let`, as `constant_overflow` is today's.
@@ -174,12 +167,6 @@ impl ConstValues<'_> {
     /// literal, or folded from a fixed-point zero.
     pub(crate) fn fixed_literal(&self, name: &str) -> bool {
         self.maps.fixed.contains(name)
-    }
-
-    /// The value in 256ths of `name`, a fixed-point `let` (`fixed_literal`)
-    /// whose value the checker knows; None for any other.
-    fn fixed_num(&self, name: &str) -> Option<i64> {
-        self.maps.fixed_nums.get(name).copied()
     }
 }
 
@@ -455,22 +442,11 @@ pub(crate) fn index(files: &[Parse]) -> ConstValues<'_> {
             matches!(literal(lets[name], false), Some(Lit::Fixed(..)))
                 || values.get(name).is_some_and(|v| v.fixed)
         });
-    let fixed_nums = fixed
-        .iter()
-        .filter_map(|&name| {
-            let num = match crate::literal_scan::literal(lets[name], false) {
-                Some(Lit::Fixed(n, _)) => n,
-                _ => values.get(name)?.v.saturating_mul(256),
-            };
-            Some((name, num))
-        })
-        .collect();
     ConstValues {
         maps: Box::new(Maps {
             values,
             literal,
             fixed,
-            fixed_nums,
             overflows,
         }),
     }
@@ -491,59 +467,11 @@ impl<'a> Checker<'a, '_> {
         }
     }
 
-    /// D-LITERAL-RANGE at `init`, top-level `let` `name`'s initializer,
-    /// where an integer `+`, `-`, `*` or `/` the checker folds there does
-    /// not fit its type (question 401, provisional: the run would stop at
-    /// its first read). `let B: u8 = A + A` with `A: u8 = 200`.
-    #[inline(never)]
-    pub(crate) fn constant_overflow(&mut self, init: Expr<'a>, name: &str) {
-        let Some(Value {
-            ty: Some(t),
-            overflow: true,
-            ..
-        }) = self.typed_const_value(init)
-        else {
-            return;
-        };
-        let place = format!("let {name}");
-        let (max, ty) = (t.max().to_string(), t.to_string());
-        let (start, end) = init.syntax().range();
-        let d = self
-            .diagnostic(
-                Code::LiteralRange,
-                start,
-                end,
-                &[
-                    ("value", init.syntax().text().trim()),
-                    ("ty", &ty),
-                    ("max", &max),
-                    ("place", &place),
-                ],
-            )
-            .with_remedy(format!(
-                "use smaller values, or cast the operands to a wider type than {ty} first"
-            ));
-        crate::shadow::judge_site(&mut self.out.diags, d);
-    }
-
     /// The value of `e` where it is made of integer literals and top-level
     /// `let`s the checker folds (a name the walk resolved to one), or None.
     #[inline(never)]
     pub(crate) fn const_value(&self, e: Expr<'a>) -> Option<i64> {
         self.typed_const_value(e).map(|v| v.v)
-    }
-
-    /// The value in 256ths of `e` where it is a name the walk resolved to a
-    /// fixed-point top-level `let` whose value the checker knows, or None.
-    /// An expression of such names is not folded here.
-    #[inline(never)]
-    pub(crate) fn fixed_const_num(&self, e: Expr<'a>) -> Option<i64> {
-        let Expr::Name(r) = e else { return None };
-        let is_let = matches!(
-            self.out.resolutions.get(&self.key(r.0)),
-            Some(Resolution::Item(Def::Const))
-        );
-        is_let.then(|| self.consts.fixed_num(r.name()?.text))?
     }
 
     fn typed_const_value(&self, e: Expr<'a>) -> Option<Value> {

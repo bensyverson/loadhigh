@@ -260,13 +260,17 @@ fn rv60_map_of_no_known_tileset_agrees() {
     let into = format!("{sets}proc q(m: cave.Map) {{ }}\nproc p() {{\n  q(lvx)\n}}\n");
     assert_eq!(codes(today(&into)), ["D-TYPE-MISMATCH"], "{into}");
     assert_eq!(codes(core(&into)), ["D-TYPE-MISMATCH"], "{into}");
-    // A scene's `map LET[i]` whose `let` is no array of maps shows any.
+    // A scene's `map LET[i]` whose `let` is no array of maps is refused
+    // at the setting: the elaborator's D-TYPE-MISMATCH, the checker's
+    // since the cut-over (leaf kVipam), where today's walk read the map as
+    // any tileset's and gave D-TILE-AT-TILESETS at `tile_at`.
     let scene = format!(
         "{sets}let XS = [1, 2]\nscene S {{\n  map XS[0]\n  every frame {{\n    let k = tile_at(map, 0, 0)\n  }}\n}}\n"
     );
     let t = today(&scene);
     assert!(
-        codes(t.clone()).contains(&"D-TILE-AT-TILESETS".to_owned()),
+        t.iter()
+            .any(|d| d.starts_with("D-TYPE-MISMATCH :8 expected map in setting map")),
         "{scene}: today {t:?}"
     );
     let c = core(&scene);

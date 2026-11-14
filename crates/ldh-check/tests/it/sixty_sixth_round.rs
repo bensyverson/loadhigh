@@ -99,16 +99,20 @@ fn two_manifests_of_one_name_are_refused_once() {
 }
 
 #[test]
-fn todays_checker_accepts_a_second_manifest_until_the_cut_over() {
+fn the_checker_refuses_a_second_manifest() {
     // Rulings ▸ Sixty-sixth round 1: a false accept of today's checker,
-    // frozen until the cut-over (07, Revision 29). A pin, green before
-    // the change.
+    // frozen until the cut-over (07, Revision 29), which made the
+    // elaborator's D-MEMBER-TWICE the checker's.
     for names in [("A", "B"), ("G", "G")] {
         let src = format!(
             "game {} {{ edition: 1 }}\ngame {} {{ edition: 1 }}\n{SCENE}",
             names.0, names.1
         );
-        assert!(old_diags(&src).is_empty(), "{:?}", old_diags(&src));
+        let got = old_diags(&src);
+        assert!(
+            got.len() == 1 && got[0].starts_with("D-MEMBER-TWICE game is named twice"),
+            "{got:?}"
+        );
     }
 }
 

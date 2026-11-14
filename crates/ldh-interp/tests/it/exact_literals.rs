@@ -70,31 +70,20 @@ fn literal_products_and_quotients_are_exact_until_a_type_meets_them() {
     }
 }
 
-/// A result no type in the place can hold stops as any literal its type
-/// cannot hold does, never wrapped. Under the elaborator the checker
-/// refuses it first: a literal is judged where it meets its type, and
-/// -129.0 meets `fx` (04:82; part 12 ▸ Literals); today's checker lets it
-/// through to the run until the cut-over (`ldh_check::CORE_TYPING`).
+/// A result no type in the place can hold is never wrapped: the checker
+/// refuses it first, since a literal is judged where it meets its type,
+/// and -129.0 meets `fx` (04:82; part 12 ▸ Literals).
 #[test]
 fn an_exact_literal_result_past_its_place_stops_never_wraps() {
     let stmts = "f = 0.0 - 128.0 - 1.0";
-    if ldh_check::CORE_TYPING {
-        let src = format!("{VARS}\nscene S {{\n  {stmts}\n  loop {{ yield }}\n}}\nstart S\n");
-        let files = vec![ldh_syntax::check("t.ldh", &src)];
-        let codes: Vec<&str> = crate::support::check(&files)
-            .diagnostics
-            .iter()
-            .map(|d| d.code.name())
-            .collect();
-        assert_eq!(codes, ["D-LITERAL-RANGE"]);
-        return;
-    }
-    // Today's checker accepts it; the elaborator refuses it, so it has no
-    // typed AST and is not run (it stopped as an unchecked literal did;
-    // leaf 52Pfen).
     let src = format!("{VARS}\nscene S {{\n  {stmts}\n  loop {{ yield }}\n}}\nstart S\n");
-    let errors = crate::support::no_typed_ast(&[ldh_syntax::check("t.ldh", &src)]);
-    assert!(errors[0].starts_with("D-LITERAL-RANGE"), "{errors:?}");
+    let files = vec![ldh_syntax::check("t.ldh", &src)];
+    let codes: Vec<&str> = crate::support::check(&files)
+        .diagnostics
+        .iter()
+        .map(|d| d.code.name())
+        .collect();
+    assert_eq!(codes, ["D-LITERAL-RANGE"]);
 }
 
 const SPAWNS: &str = "game T { target: dmg, edition: 1 }

@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use ldh_diag::{Code, Diagnostic};
+use ldh_diag::Code;
 use ldh_syntax::ast::{Arg, Node};
 use ldh_syntax::{NodeKind, Parse};
 
@@ -147,13 +147,9 @@ pub(crate) enum Refusal {
         first: usize,
         line: u32,
     },
-    /// Its value `i` (from 0) is `got`, where the emit at `at` passed `want`.
-    Value {
-        i: usize,
-        want: Value,
-        at: u32,
-        got: Value,
-    },
+    /// A value of another type than an earlier emit passed there (the
+    /// elaborator's D-EMIT-MISMATCH).
+    Value,
 }
 
 /// The walk's empty output, holding each event's binder types. Built here,
@@ -197,16 +193,6 @@ pub(crate) fn extra_binder_why(event: &str, count: usize) -> String {
 /// `event`, beyond the values its `emit`s pass.
 pub(crate) fn extra_binder_remedy(event: &str, binder: &str) -> String {
     format!("pass a typed value for {binder} in every emit {event}, or delete the binder")
-}
-
-/// A value as the message names it: a type, or an integer literal by its
-/// value, which is what a type failed to hold.
-fn described(v: &Value) -> String {
-    match v {
-        Value::Typed(t) => t.to_string(),
-        Value::Int(n) => n.to_string(),
-        Value::Fixed(_) => "a fixed-point literal".to_owned(),
-    }
 }
 
 impl<'a> Checker<'a, '_> {
@@ -344,11 +330,8 @@ impl<'a> Checker<'a, '_> {
                 ];
                 self.report(Code::EmitMismatch, start, end, &args);
             }
-            Some(Refusal::Value { i, want, at, got }) => {
-                let d = self.emit_mismatch(event.text, i, &want, at, &got, args[i].0);
-                crate::shadow::judge_site(&mut self.out.diags, d);
-            }
-            None => {}
+            // A value of another type: the elaborator's D-EMIT-MISMATCH.
+            Some(Refusal::Value) | None => {}
         }
     }
 
@@ -383,16 +366,11 @@ impl<'a> Checker<'a, '_> {
         let mut first = None;
         for (i, v) in vals.iter().enumerate() {
             let slot = &mut sig.values[i];
-            let refused = |want: Value, at: u32, got: Value| Refusal::Value { i, want, at, got };
             let refusal = match (&slot.typed, v.typed()) {
                 // A literal agrees with the type it fits; two typed values,
                 // only with the same type (04 Revision 38).
-                (Some((want, at)), _) if v.literal() && !self.fits(v, want) => {
-                    Some(refused(Value::Typed(want.clone()), *at, v.clone()))
-                }
-                (Some((want, at)), Some(t)) if !self.same(want, t) => {
-                    Some(refused(Value::Typed(want.clone()), *at, v.clone()))
-                }
+                (Some((want, _)), _) if v.literal() && !self.fits(v, want) => Some(Refusal::Value),
+                (Some((want, _)), Some(t)) if !self.same(want, t) => Some(Refusal::Value),
                 (Some(_), _) => None,
                 (None, _) if v.literal() => {
                     slot.wait(v, line);
@@ -405,7 +383,7 @@ impl<'a> Checker<'a, '_> {
                     let mut waited = slot.waited().into_iter();
                     let bad = waited.find(|(l, _)| !self.fits(l, t));
                     slot.typed = Some((t.clone(), line));
-                    bad.map(|(l, at)| refused(l, at, v.clone()))
+                    bad.map(|_| Refusal::Value)
                 }
                 (None, None) => None,
             };
@@ -446,40 +424,5 @@ impl<'a> Checker<'a, '_> {
             _ => true,
         };
         elements && self.mismatch(a, b).is_none()
-    }
-
-    /// D-EMIT-MISMATCH's second wording, at value `i` (from 0) of an
-    /// `emit`, `got` where the emit at line `at` passed `want`.
-    fn emit_mismatch(
-        &self,
-        event: &str,
-        i: usize,
-        want: &Value,
-        at: u32,
-        got: &Value,
-        value: Node<'a>,
-    ) -> Diagnostic {
-        let (start, end) = value.range();
-        let (n, at, got, want) = (
-            (i + 1).to_string(),
-            at.to_string(),
-            described(got),
-            described(want),
-        );
-        let args = [
-            ("event", event),
-            ("got", got.as_str()),
-            ("n", &n),
-            ("line", &at),
-            ("want", &want),
-        ];
-        let d =
-            Diagnostic::from_catalog_also(Code::EmitMismatch, self.parse.span(start, end), &args)
-                .expect("08's second template, filled with its holes");
-        if self.label.is_empty() {
-            d
-        } else {
-            d.with_item(self.label.clone())
-        }
     }
 }

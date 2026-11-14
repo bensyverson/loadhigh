@@ -187,18 +187,6 @@ impl<'a, 's> Checker<'a, 's> {
         }
     }
 
-    /// As [`Self::diagnostic`] at `node`, with the row's second wording.
-    pub fn also_diagnostic(&self, code: Code, node: Node<'_>, args: &[(&str, &str)]) -> Diagnostic {
-        let (start, end) = node.range();
-        let d = Diagnostic::from_catalog_also(code, self.parse.span(start, end), args)
-            .expect("08's second wording, filled with its holes");
-        if self.label.is_empty() {
-            d
-        } else {
-            d.with_item(self.label.clone())
-        }
-    }
-
     pub fn report_at(&mut self, code: Code, node: Node<'_>, args: &[(&str, &str)]) {
         let (start, end) = node.range();
         self.report(code, start, end, args);
@@ -236,16 +224,6 @@ impl<'a, 's> Checker<'a, 's> {
             .zip(&self.scope_names)
             .rev()
             .find_map(|(scope, names)| names.get(name).map(|&i| &scope[i].1))
-    }
-
-    /// How many scopes are open down to the one that binds the local
-    /// `name` means here.
-    pub fn local_depth(&self, name: &str) -> Option<usize> {
-        let i = self
-            .scope_names
-            .iter()
-            .rposition(|names| names.contains_key(name))?;
-        Some(i + 1)
     }
 
     /// The local `name` means here, to change, found as [`Self::local`]
@@ -447,8 +425,7 @@ impl<'a, 's> Checker<'a, 's> {
                     _ => v.clone(),
                 };
                 if let (Some(t), Some(e)) = (&declared, value) {
-                    let name = l.pattern().map_or("", |p| p.0.text());
-                    self.check_value(t, &v, e, "local", name, l.0);
+                    self.value_into(t, &v, e);
                 }
                 if let Some(b) = l.else_block() {
                     if let Some(Expr::Spawn(s)) = value {
@@ -467,7 +444,7 @@ impl<'a, 's> Checker<'a, 's> {
                 let value = v.value();
                 let vt = self.initializer("var", v.name(), declared.as_ref(), value);
                 if let (Some(t), Some(e)) = (&declared, value) {
-                    self.check_value(t, &vt, e, "local", v.name().map_or("", |n| n.text), v.0);
+                    self.value_into(t, &vt, e);
                 }
                 if let Some(name) = v.name() {
                     self.bind_var(name, declared, vt, value);
@@ -516,11 +493,6 @@ impl<'a, 's> Checker<'a, 's> {
         }
         if kind == StmtKind::Test && self.test_set(n) {
             return;
-        }
-        if kind == StmtKind::Kill
-            && let Some(target) = n.children().find_map(Expr::cast)
-        {
-            self.killed_nones(target);
         }
         match kind {
             StmtKind::Anim => self.anim_stmt(n),

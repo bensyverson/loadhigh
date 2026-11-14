@@ -144,8 +144,8 @@ pub(crate) fn tiles_option_name<'a>(item: &ldh_syntax::ast::Item<'a>) -> Option<
 /// D-UNKNOWN-NAME where map `item`'s `tiles NAME` names no tileset, with
 /// the nearest tilesets: `forst is not declared` for a name nothing
 /// declares, `tileset hero is not declared` for a declaration of another
-/// kind (a sprite, an `animtiles`). Both checkers push it as it is, so in
-/// shadow mode the two are one.
+/// kind (a sprite, an `animtiles`). The elaborator pushes it too, worded
+/// alike, so the two are one (owners.rs).
 pub(crate) fn tiles_option_unknown(
     syms: &crate::symbols::Symbols<'_>,
     parse: &ldh_syntax::Parse,
@@ -245,9 +245,8 @@ impl<'a> Checker<'a, '_> {
         else {
             return;
         };
-        // Built here, not by check_mismatch, which leaves every array
-        // unjudged against a non-array (mismatch.rs: element types are not
-        // compared yet).
+        // Built here: mismatch.rs leaves every array unjudged against a
+        // non-array (element types are not compared yet).
         // The array of its maps' handles (map_types.rs), as the elaborator
         // names it: `forest.Map[2]`, or `map[2]` for two tilesets' maps.
         let got = self
@@ -316,7 +315,7 @@ impl<'a> Checker<'a, '_> {
         let (Some(tile), Some(got)) = (args[at].value(), arg_types.get(at)) else {
             return;
         };
-        self.check_mismatch(&Ty::Tile(set), got, tile, "argument tile of settile");
+        self.refused_value(&Ty::Tile(set), got, tile);
     }
 }
 

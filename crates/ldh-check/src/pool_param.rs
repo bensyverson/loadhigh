@@ -259,38 +259,10 @@ impl<'a> Checker<'a, '_> {
         out
     }
 
-    /// D-TYPE-MISMATCH where a pool is expected (`want`, a pool
-    /// parameter's type) and `got`, the type of value `e`, is a known type
-    /// that is no pool; whether it reported. A pool of another kind is
-    /// left to check_mismatch, which compares the elements.
-    pub(crate) fn no_pool_argument(
-        &mut self,
-        want: &Ty,
-        got: &Ty,
-        e: Expr<'a>,
-        place: &str,
-    ) -> bool {
-        if !is_pool(want) || is_pool(got) || matches!(got, Ty::Unknown | Ty::Unit) {
-            return false;
-        }
-        let (start, end) = e.syntax().range();
-        let want_text = want.to_string();
-        let d = self
-            .diagnostic(
-                Code::TypeMismatch,
-                start,
-                end,
-                &[
-                    ("want", &want_text),
-                    ("place", place),
-                    ("got", &got.to_string()),
-                    ("expr", e.syntax().text()),
-                ],
-            )
-            .with_remedy(format!(
-                "write a value of {want_text}, or change the declaration"
-            ));
-        crate::shadow::judge_site(&mut self.out.diags, d);
-        true
+    /// Whether a pool is expected (`want`, a pool parameter's type) and
+    /// `got` is a known type that is no pool (the elaborator's
+    /// D-TYPE-MISMATCH). A pool of another kind is compared by element.
+    pub(crate) fn no_pool_argument(&mut self, want: &Ty, got: &Ty) -> bool {
+        is_pool(want) && !is_pool(got) && !matches!(got, Ty::Unknown | Ty::Unit)
     }
 }

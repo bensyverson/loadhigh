@@ -360,10 +360,8 @@ impl<'a> Checker<'a, '_> {
         }
         let Some(members) = Members::of(&ty) else {
             match i.qualifier() {
-                Some(q) if ty.is_known() => {
-                    let want = ty.clone().defaulted().to_string();
-                    self.is_of_another_type(i, &want, q, variant);
-                }
+                // Of another type: the elaborator's D-TYPE-MISMATCH.
+                Some(_) if ty.is_known() => {}
                 Some(q) => {
                     if let Some(def) = self.syms.def(q.text) {
                         self.qualified_member(def, q.text, variant);
@@ -373,37 +371,13 @@ impl<'a> Checker<'a, '_> {
             }
             return Ty::Bool;
         };
-        if let Some(q) = i.qualifier()
-            && q.text != members.name()
-        {
-            self.is_of_another_type(i, members.name(), q, variant);
+        if i.qualifier().is_some_and(|q| q.text != members.name()) {
             return Ty::Bool;
         }
         if !self.has_member(members, variant.text) {
             self.unknown_member(members.name(), variant);
         }
         Ty::Bool
-    }
-
-    /// D-TYPE-MISMATCH for `x is Q.variant` where `Q` is not `x`'s type.
-    fn is_of_another_type(&mut self, i: IsExpr<'a>, want: &str, q: Name<'a>, variant: Name<'a>) {
-        let (start, end) = i.syntax().range();
-        let written = &self.parse.source()[q.token.start..variant.token.end()];
-        let d = self.diagnostic(
-            Code::TypeMismatch,
-            start,
-            end,
-            &[
-                ("want", want),
-                ("place", "an is test"),
-                ("got", q.text),
-                ("expr", written),
-            ],
-        );
-        // The elaborator gives the same diagnostic (constructs.rs ▸
-        // is_of_another_type), so shadow mode takes it from there alone
-        // (review rv47 S3).
-        crate::shadow::judge_site(&mut self.out.diags, d);
     }
 
     /// D-TYPE-AS-VALUE: enum or union `name` written alone where a value

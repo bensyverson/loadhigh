@@ -4,8 +4,6 @@
 
 use ldh_diag::Diagnostic;
 
-use super::shadow::until_cut_over;
-
 fn checked(src: &str) -> Vec<Diagnostic> {
     let p = ldh_syntax::check("t.ldh", src);
     assert!(p.errors().is_empty(), "{src}\n{:?}", p.errors());
@@ -355,14 +353,8 @@ fn a_none_arm_on_an_optional_is_refused() {
     let ball = format!(
         "{BALL}proc q(b: Ball?) {{\n  match b {{\n    none => {{ }}\n    _ => {{ }}\n  }}\n}}\n"
     );
-    assert_eq!(
-        codes(dir),
-        until_cut_over(vec![], vec!["D-TYPE-MISMATCH :3".to_owned()])
-    );
-    assert_eq!(
-        codes(&ball),
-        until_cut_over(vec![], vec!["D-TYPE-MISMATCH :6".to_owned()])
-    );
+    assert_eq!(codes(dir), vec!["D-TYPE-MISMATCH :3".to_owned()]);
+    assert_eq!(codes(&ball), vec!["D-TYPE-MISMATCH :6".to_owned()]);
 }
 
 // ---- F9: the row-literal remedy keeps the comparison ---------------------------------

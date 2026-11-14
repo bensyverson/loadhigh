@@ -88,8 +88,8 @@ impl<'a> Checker<'a, '_> {
             _ => return false,
         };
         let subject_text = subject.map_or("", |e| e.syntax().text());
+        // Of another type: the elaborator's D-TYPE-MISMATCH.
         if self.mismatch(subject_ty, other_ty).is_some() {
-            self.compared_mismatch(subject_ty, subject_text, other_ty, other);
             return true;
         }
         let both_variants = subject.is_some_and(|s| self.is_variant(s));
@@ -124,28 +124,6 @@ impl<'a> Checker<'a, '_> {
         };
         self.out.diags.push(d);
         true
-    }
-
-    /// D-TYPE-MISMATCH at `other`, compared with `subject` of another type.
-    fn compared_mismatch(&mut self, want: &Ty, subject: &str, got: &Ty, other: Option<Expr<'a>>) {
-        let Some(other) = other else {
-            return;
-        };
-        let (start, end) = other.syntax().range();
-        let place = format!("a comparison with {subject}");
-        if !crate::shadow::ON {
-            self.report(
-                Code::TypeMismatch,
-                start,
-                end,
-                &[
-                    ("want", &want.to_string()),
-                    ("place", &place),
-                    ("got", &got.to_string()),
-                    ("expr", other.syntax().text()),
-                ],
-            );
-        }
     }
 
     /// Whether some variant of union `u` has a payload.

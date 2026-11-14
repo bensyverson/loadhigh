@@ -45,13 +45,14 @@ fn has(got: &[(String, u32, String)], code: &str, line: u32, text: &str) {
 }
 
 #[test]
-fn the_s4_shmup_checks_clean_and_types_but_for_its_undefined_oam_observer() {
-    // Test H6's `oam.drawn_within` (spike s4's gap G42) is undefined until
-    // designed (rulings ▸ Sixty-second round 6), so the elaborator gives it
-    // no type; without those two lines the whole game types.
+fn the_s4_shmup_is_refused_only_for_its_undefined_oam_observer() {
+    // Test H6's `oam.drawn_within` (spike s4's gap G42) is refused until a
+    // drawn-object observable is designed (rulings ▸ Eightieth round 1); without those two lines the
+    // whole game checks and types.
     assert!(SPIKE.contains("use std.shmup\n"));
     let (found, typed) = checked(SPIKE);
-    assert_eq!(found, []);
+    let codes: Vec<(&str, u32)> = found.iter().map(|(c, l, _)| (c.as_str(), *l)).collect();
+    assert_eq!(codes, [("D-UNKNOWN-NAME", 359), ("D-UNKNOWN-NAME", 361)]);
     assert!(!typed, "oam.drawn_within typed");
     let observer = "  expect all(ebullets, oam.drawn_within(it, 2))";
     assert_eq!(SPIKE.matches(observer).count(), 2);

@@ -2,8 +2,6 @@
 //! and `-`, scaled by a scalar under `*` and `/`, a `Dir` a unit `v2`
 //! there; split from ty.rs, whose [`arith`] calls it.
 
-use ldh_syntax::ast::{BinOp, Expr};
-
 use crate::check::Checker;
 use crate::table_types::common;
 use crate::ty::{Arith, ArithError, Ty, arith};
@@ -115,29 +113,4 @@ pub(crate) fn with_scalar_cast(
     Some(format!("{head}({} as {to}){tail}", scalar.trim()))
 }
 
-impl<'a> Checker<'a, '_> {
-    /// Where `value`, already typed, scales a vector by a scalar of a fixed
-    /// point other than `to` (`vel * p`, `p: px`, beside an `fx`
-    /// component): the value written with that scalar cast to `to`.
-    pub(crate) fn scalar_cast(&self, value: Expr<'a>, to: &Ty) -> Option<String> {
-        let Expr::Binary(b) = value else { return None };
-        if !matches!(b.op(), Some(BinOp::Mul | BinOp::WrapMul | BinOp::Div)) {
-            return None;
-        }
-        let ty = |e: Expr<'a>| self.out.expr_types.get(&self.key(e.syntax())).cloned();
-        let (l, r) = (b.lhs()?, b.rhs()?);
-        let (lt, rt) = (ty(l)?, ty(r)?);
-        let other_fixed = |t: &Ty| matches!(t, Ty::Fx | Ty::Px) && t != to;
-        let scalar = match (is_vector(&lt), is_vector(&rt)) {
-            (true, false) if other_fixed(&rt) => r,
-            (false, true) if other_fixed(&lt) => l,
-            _ => return None,
-        };
-        with_scalar_cast(
-            value.syntax().text(),
-            (value.syntax().range(), scalar.syntax().range()),
-            scalar.syntax().text(),
-            &to.to_string(),
-        )
-    }
-}
+impl<'a> Checker<'a, '_> {}

@@ -52,7 +52,7 @@ impl<'a> Checker<'a, '_> {
         rand_want: Option<Ty>,
     ) -> Ty {
         if name == "rand" {
-            return self.rand_type(node, args, arg_types, rand_want);
+            return self.rand_type(arg_types, rand_want);
         }
         if builtins::TEST_ONLY.contains(&name) && !matches!(self.owner, Owner::Test(_)) {
             self.report_at(Code::TestOnly, node, &[("name", name)]);
@@ -73,11 +73,8 @@ impl<'a> Checker<'a, '_> {
                 }
             }
             None => {
-                if self.none_builtin_args(name, args, arg_types) {
+                if self.none_builtin_args(name, args) {
                     return Ty::Unknown;
-                }
-                if matches!(name, "min" | "max" | "clamp") {
-                    self.one_type_args(node, name, args, arg_types);
                 }
                 builtins::call_type(name, arg_types)
             }
@@ -119,7 +116,7 @@ impl<'a> Checker<'a, '_> {
             if it {
                 self.it_elems.pop();
             }
-            self.checked_argument(&want, &got, v, callee, param.map(|p| p.name));
+            self.checked_argument(&want, &got, v, param.map(|p| p.name));
             out.push(got);
         }
         out
@@ -161,27 +158,24 @@ impl<'a> Checker<'a, '_> {
         want: &Ty,
         got: &Ty,
         v: ldh_syntax::ast::Expr<'a>,
-        callee: &str,
         param: Option<&str>,
     ) {
-        if self.optional_result(got, v, crate::chain_misuse::Misuse::Passed(callee)) {
+        if self.optional_result(got, v) || param.is_none() {
             return;
         }
-        let Some(param) = param else { return };
-        let place = format!("argument {param} of {callee}");
         // A literal takes the parameter's type, which must hold it, as a
         // place's does (04 §6; review rv36 S1: `rotated(vel, 300)` with a
         // `u8` angle checked clean).
         if matches!(got, Ty::IntLit(_) | Ty::FixedLit)
             && matches!(want, Ty::Int(_) | Ty::Fx | Ty::Px)
         {
-            self.check_value(want, got, v, "argument", &place, v.syntax());
+            self.value_into(want, got, v);
             return;
         }
-        if self.no_pool_argument(want, got, v, &place) {
+        if self.no_pool_argument(want, got) {
             return;
         }
-        self.check_mismatch(want, got, v, &place);
+        self.refused_value(want, got, v);
     }
 
     /// D-UNKNOWN-NAME for argument `a`'s label when it names none of

@@ -1,5 +1,4 @@
-//! A compound assignment's refusals, worded as today's checker words each
-//! (mixed_types.rs ▸ compound_value). `x op= e` is `x = x op e`, so the
+//! A compound assignment's refusals. `x op= e` is `x = x op e`, so the
 //! rule is the core form's: D-MIXED-TYPES where `x` and `e` do not meet,
 //! and at the store the core form's code, D-NARROWING for a `px` into an
 //! `fx` and D-TYPE-MISMATCH for a `v2` into a `vel2` (rulings ▸
@@ -183,7 +182,7 @@ impl<'a> Elab<'a, '_> {
     }
 
     /// `e` as written followed by `as to`, parenthesized where it is an
-    /// operation written bare (mixed_types.rs ▸ compound_value ▸ whole).
+    /// operation written bare.
     fn cast_written(&self, e: &Typed, to: &str) -> String {
         let at = self.parenthesized_origin(e.origin);
         let text = self.text(at);

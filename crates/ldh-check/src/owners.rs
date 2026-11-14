@@ -1,0 +1,73 @@
+//! Which part of the checker reports a diagnostic: the elaborator (design
+//! part 12 ▸ Typing) owns every code one of its three judges owns, and the
+//! walk over the CST (check.rs) keeps the codes of the checks no judge owns
+//! (project/2026-11-12-judge-emission-inventory.md). A refusal the
+//! elaborator gives under a code the walk also gives is the elaborator's
+//! where the walk said nothing of that code there, so a program the walk
+//! accepts is never left with no typed AST and no error.
+
+use ldh_diag::{Code, Diagnostic};
+
+/// Whether a judge owns `code` (part 12 ▸ Typing: `fit`, `operands`,
+/// `place`).
+pub(crate) fn judge_owned(code: Code) -> bool {
+    matches!(
+        code,
+        Code::TypeMismatch
+            | Code::Narrowing
+            | Code::LiteralRange
+            | Code::InexactLiteral
+            | Code::OptionalResult
+            | Code::EmitMismatch
+            | Code::MixedTypes
+            | Code::DivideByZero
+            | Code::NegateUnsigned
+            | Code::LetReassigned
+            | Code::RomWrite
+            | Code::BuiltinReadonly
+            | Code::ProtocolFieldReadonly
+            | Code::ParamReadonly
+    )
+}
+
+/// Whether `code` is emitted by the elaborator and by no check of the
+/// walk. D-INOUT-UNMARKED (08 Revision 102) sits at an argument position,
+/// not in a judge, so it is no judge's code.
+pub(crate) fn elaborator_only(code: Code) -> bool {
+    matches!(code, Code::InoutUnmarked)
+}
+
+/// Whether the checker takes every diagnostic of `code` from the
+/// elaborator. Public through `core_lang::debug` for ldh-fuzz.
+pub fn from_elaborator(code: Code) -> bool {
+    judge_owned(code) || elaborator_only(code)
+}
+
+/// The walk's diagnostics `walk` with the elaborator's `elab` and the
+/// desugarer's and Core resolver's `earlier`: each of a code the
+/// elaborator owns, and, where those leave no error, every other refusal
+/// of theirs too, so a program is refused when the elaborator refuses it;
+/// an error elsewhere already refuses it, and their others there are most
+/// often the same fault seen again (one fault, one error: rulings ▸
+/// Fifty-eighth round).
+pub(crate) fn merge(
+    mut walk: Vec<Diagnostic>,
+    elab: Vec<Diagnostic>,
+    earlier: Vec<Diagnostic>,
+) -> Vec<Diagnostic> {
+    let error = |d: &Diagnostic| d.severity == ldh_diag::Severity::Error;
+    let (owned, mut others): (Vec<Diagnostic>, Vec<Diagnostic>) =
+        elab.into_iter().partition(|d| from_elaborator(d.code));
+    others.extend(earlier);
+    walk.extend(owned);
+    if !walk.iter().any(error) {
+        // A warning both give (W-WIDENED-LOCAL) is the walk's.
+        let given = |d: &Diagnostic, walk: &[Diagnostic]| {
+            walk.iter()
+                .any(|w| w.code == d.code && w.primary == d.primary)
+        };
+        let others: Vec<Diagnostic> = others.into_iter().filter(|d| !given(d, &walk)).collect();
+        walk.extend(others);
+    }
+    walk
+}

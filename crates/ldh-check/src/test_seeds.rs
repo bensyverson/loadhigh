@@ -2,15 +2,14 @@
 //! rng state (part 12 Revision 31; 04 ▸ 6), and an rng's `seeded N`
 //! (rulings ▸ Thirty-fourth round 4). A seed past it, or past what any
 //! integer holds (`99999999999999999999`, which `parse_int` cannot read),
-//! is D-LITERAL-RANGE at the number, in both checkers (review rv62 S3,
-//! rv63 F9: today's checker read neither, and the elaborator recorded
-//! only a defect). A judge's code, so today's checker drops its emission
-//! in shadow mode and the elaborator's stands (shadow.rs). A zero seed
+//! is D-LITERAL-RANGE at the number (review rv62 S3, rv63 F9), a judge's
+//! code the elaborator reports with the wording made here
+//! (elab/stmt_forms.rs). A zero seed
 //! (rulings ▸ Twenty-eighth round 7, Seventy-first round 2) is
 //! D-RNG-SEED-ZERO's, a rule of its own beside this one.
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::ast::{Item, ItemKind, Node, StmtKind};
+use ldh_syntax::ast::{Item, Node};
 use ldh_syntax::{Parse, Token, TokenKind};
 
 use crate::check::Checker;
@@ -57,27 +56,6 @@ pub(crate) fn rng_seed_past_u16(parse: &Parse, item: &Item<'_>) -> Option<Diagno
     past_u16(parse, t, item.source_text())
 }
 
-/// Today's checker's: every test's seeds past a `u16`, after the walk.
-pub(crate) fn check(files: &[Parse]) -> Vec<Diagnostic> {
-    let mut out = Vec::new();
-    for parse in files {
-        for item in parse.file().items().filter(|i| i.kind == ItemKind::Test) {
-            let source = item.source_text();
-            let name = item.name().map_or("", |n| n.text);
-            for d in item.syntax().descendants() {
-                if StmtKind::of(d.kind) != Some(StmtKind::Test) {
-                    continue;
-                }
-                if let Some(diag) = seed_past_u16(parse, Node::new(d, source)) {
-                    let diag = diag.with_item(format!("test {name}"));
-                    crate::shadow::judge_site(&mut out, diag);
-                }
-            }
-        }
-    }
-    out
-}
-
 impl<'a> Checker<'a, '_> {
     /// `rng name seeded N`'s seed: D-RNG-SEED-ZERO for 0, which would never
     /// change (rulings ▸ Twenty-eighth round 7), and D-LITERAL-RANGE past a
@@ -90,9 +68,6 @@ impl<'a> Checker<'a, '_> {
             && t.text(source).bytes().all(|b| b == b'0')
         {
             self.report(Code::RngSeedZero, t.start, t.end(), &[("stream", name)]);
-        } else if let Some(d) = rng_seed_past_u16(self.parse, item) {
-            let d = d.with_item(self.label.clone());
-            crate::shadow::judge_site(&mut self.out.diags, d);
         }
     }
 }

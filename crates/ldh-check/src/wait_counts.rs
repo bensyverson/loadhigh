@@ -9,7 +9,7 @@ use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{Expr, Node};
 
 use crate::check::Checker;
-use crate::ty::{IntTy, Ty};
+use crate::ty::Ty;
 
 /// D-LITERAL-RANGE's remedy for a count of ticks past `u32`, in `wait`
 /// and in a handler's `every` (every_zero.rs).
@@ -40,8 +40,9 @@ impl<'a> Checker<'a, '_> {
         true
     }
 
-    /// Checks wait statement `n`: its count when it is `wait N`, its parts
-    /// as any statement's otherwise (`wait until c`, `wait press b`).
+    /// Checks wait statement `n`: its count when it is `wait N` (whether
+    /// it waits zero ticks; the count's type is the elaborator's), its
+    /// parts as any statement's otherwise (`wait until c`, `wait press b`).
     /// Out of line, so `other`'s frame stays small (tests/depth.rs).
     #[inline(never)]
     pub(crate) fn wait_stmt(&mut self, n: Node<'a>) {
@@ -59,81 +60,6 @@ impl<'a> Checker<'a, '_> {
             return;
         };
         let t = self.expr(e);
-        if self.waits_zero(n, e, &t) {
-            return;
-        }
-        match t.numeric() {
-            Ty::Unknown | Ty::Int(IntTy { signed: false, .. }) => {}
-            // A count is at most a `u32` (question 342).
-            Ty::IntLit(v) if *v > i64::from(u32::MAX) => {
-                let d = count_past_u32(self.diagnostic(
-                    Code::LiteralRange,
-                    e.syntax().range().0,
-                    e.syntax().range().1,
-                    &[
-                        ("value", e.syntax().text()),
-                        ("ty", "a count of ticks"),
-                        ("max", "4294967295"),
-                        ("place", n.text()),
-                    ],
-                ));
-                crate::shadow::judge_site(&mut self.out.diags, d);
-            }
-            Ty::IntLit(v) if *v >= 0 => {}
-            Ty::IntLit(_) => {
-                let place = n.text();
-                let d = self
-                    .also_diagnostic(
-                        Code::LiteralRange,
-                        e.syntax(),
-                        &[
-                            ("value", e.syntax().text()),
-                            ("ty", "a count of ticks"),
-                            ("place", place),
-                        ],
-                    )
-                    .with_remedy("write a count of 1 or more");
-                crate::shadow::judge_site(&mut self.out.diags, d);
-            }
-            // A fixed-point count names rounding as any integer place
-            // does (question 213; review rv37 F11): to a `u8` from an
-            // `fx`, a `u16` from a `px`, which hold their whole parts.
-            fixed @ (Ty::Fx | Ty::Px | Ty::FixedLit) => {
-                let to = if *fixed == Ty::Px {
-                    IntTy::U16
-                } else {
-                    IntTy::U8
-                };
-                let got = fixed.clone().defaulted().to_string();
-                let (start, end) = e.syntax().range();
-                let d = self.diagnostic(
-                    Code::TypeMismatch,
-                    start,
-                    end,
-                    &[
-                        ("want", "an unsigned integer"),
-                        ("place", "count of wait"),
-                        ("got", &got),
-                        ("expr", e.syntax().text()),
-                    ],
-                );
-                let d = self.rounded(d, to, fixed, e);
-                crate::shadow::judge_site(&mut self.out.diags, d);
-            }
-            other if !crate::shadow::ON => {
-                let got = other.clone().defaulted().to_string();
-                self.report_at(
-                    Code::TypeMismatch,
-                    e.syntax(),
-                    &[
-                        ("want", "an unsigned integer"),
-                        ("place", "count of wait"),
-                        ("got", &got),
-                        ("expr", e.syntax().text()),
-                    ],
-                );
-            }
-            _ => {}
-        }
+        self.waits_zero(n, e, &t);
     }
 }

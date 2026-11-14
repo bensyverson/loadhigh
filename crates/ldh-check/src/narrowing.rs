@@ -1,42 +1,10 @@
 //! D-NARROWING: a wider number stored in a narrower place, with the remedy's
 //! clamp written for the site (08 ▸ D-NARROWING, Revision 91).
 
-use ldh_diag::Code;
-use ldh_syntax::ast::Node;
-
 use crate::check::Checker;
 use crate::ty::IntTy;
 
-impl<'a> Checker<'a, '_> {
-    /// D-NARROWING at `stmt`: `expr`, of type `from`, stored in `what`
-    /// `name` of type `to`; `clamp` is the remedy's clamp of `expr`.
-    pub(crate) fn narrowing(
-        &mut self,
-        stmt: Node<'a>,
-        (from, to): (&str, &str),
-        expr: &str,
-        what: &str,
-        name: &str,
-        clamp: &str,
-    ) {
-        let (start, end) = stmt.range();
-        if !crate::shadow::ON {
-            self.report(
-                Code::Narrowing,
-                start,
-                end,
-                &[
-                    ("from", from),
-                    ("expr", expr),
-                    ("to", to),
-                    ("what", what),
-                    ("field", name),
-                    ("clamp", clamp),
-                ],
-            );
-        }
-    }
-}
+impl<'a> Checker<'a, '_> {}
 
 /// D-NARROWING's clamp of `expr`, of type `from`, into `to`'s range, at
 /// whichever bound `from` can pass: `min(total, 255)` for a `u16` into a

@@ -6,8 +6,6 @@
 
 use ldh_diag::Diagnostic;
 
-use super::shadow::until_cut_over;
-
 fn checked(src: &str) -> Vec<Diagnostic> {
     let parse = ldh_syntax::check("t.ldh", src);
     assert!(parse.errors().is_empty(), "{src}\n{:?}", parse.errors());
@@ -329,8 +327,8 @@ fn a_top_level_let_in_an_emit_has_one_type_in_both_passes() {
         // `K` is a `u16`, or a `Mood`, by its value (03 ▸ Inference;
         // rulings ▸ Fifty-sixth round 2); today's checker gives each `u8`
         // until the cut-over.
-        ("let K = w0", until_cut_over("u8", "u16")),
-        ("let K = Mood.calm", until_cut_over("u8", "Mood")),
+        ("let K = w0", "u16"),
+        ("let K = Mood.calm", "Mood"),
     ] {
         let src = format!(
             "enum Mood {{ calm, angry }}\nlet w0: u16 = 1\n{decl}\nvar p: u8 = 0\nproc a() {{\n  emit E(K)\n  emit E(p)\n}}\nscene S {{\n  on E(e) {{\n    let z: bool = e\n  }}\n  yield\n}}\n"
@@ -368,7 +366,7 @@ fn two_fixed_points_give_one_mismatch_in_either_item_order() {
         // Rulings ▸ Sixty-seventh round 1: each outside `emit` types its
         // event, so there is one typing, and each relay is refused at
         // itself, in either item order.
-        assert_eq!(got.len(), until_cut_over(1, 2), "{got:#?}");
+        assert_eq!(got.len(), 2, "{got:#?}");
         assert!(
             got.iter().all(|d| d.starts_with("D-EMIT-MISMATCH")),
             "{got:#?}"

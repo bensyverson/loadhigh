@@ -2,47 +2,13 @@
 //! D-MIXED-WIDTH, D-NEGATE-UNSIGNED, and bitwise operators on integers only
 //! (04 §6).
 
-use ldh_diag::Code;
 use ldh_syntax::ast::{BinExpr, BinOp, Expr, Node};
 
 use crate::check::Checker;
 use crate::operand_ifs::judged_by_value;
-use crate::ty::{Arith, ArithError, IntTy, Ty, arith};
+use crate::ty::{Arith, IntTy, Ty, arith};
 
 impl<'a> Checker<'a, '_> {
-    /// Reports D-NEGATE-UNSIGNED on `neg`, the negation of `operand`, an
-    /// unsigned `it`. The fix writes out the widening to the signed type
-    /// twice as wide, which holds every value of `it` negated; a `u32` has
-    /// none, so it has no fix.
-    pub fn negate_unsigned(&mut self, neg: Node<'a>, operand: Node<'a>, it: IntTy) {
-        let wide = match it.bits {
-            8 => Some(IntTy::I16),
-            16 => Some(IntTy::I32),
-            _ => None,
-        };
-        let text = operand.text();
-        let (start, end) = neg.range();
-        let ty = it.to_string();
-        // The catalog's remedy names the wide type; a u32's is replaced.
-        let shown = wide.unwrap_or(IntTy::I32).to_string();
-        let d = self.diagnostic(
-            Code::NegateUnsigned,
-            start,
-            end,
-            &[("operand", text), ("ty", &ty), ("wide", &shown)],
-        );
-        let d = match wide {
-            Some(w) => {
-                let (o0, o1) = operand.range();
-                d.with_fix(self.parse.span(o0, o1), text, format!("({text} as {w})"))
-                    .expect("D-NEGATE-UNSIGNED is fixable")
-            }
-            // 08's wording for this case.
-            None => d.with_remedy(format!("a {ty} has no wider signed type: rethink the type")),
-        };
-        crate::shadow::judge_site(&mut self.out.diags, d);
-    }
-
     /// Types a binary expression. A left-nested chain (`a + b + c`, as
     /// deep as the parser allows) is typed bottom-up in a loop rather than
     /// by recursion, so its depth costs no stack.
@@ -131,11 +97,11 @@ impl<'a> Checker<'a, '_> {
         }
         let r = self.expr(rhs);
         let left = if matches!(r, Ty::V2 | Ty::Vel2) {
-            self.tuple_operand(b, lhs, &r)
+            self.tuple_operand(lhs, &r)
         } else {
             self.expr(lhs)
         };
-        *l = self.mixed(b, &left, &r, op);
+        *l = self.common_type(b, &left, &r, op);
         let key = self.key(b.0);
         self.out.expr_types.insert(key, l.clone());
         true
@@ -165,7 +131,7 @@ impl<'a> Checker<'a, '_> {
         let comparing = b.op().is_some_and(|o| matches!(o, BinOp::Eq | BinOp::Ne));
         let mut r = match b.rhs() {
             Some(e) if comparing => self.compared(b, e, &l),
-            Some(e) if crate::tuples::tuple_beside(&l, e) => self.tuple_operand(b, e, &l),
+            Some(e) if crate::tuples::tuple_beside(&l, e) => self.tuple_operand(e, &l),
             Some(e) => self.expr(e),
             None => Ty::Unknown,
         };
@@ -187,10 +153,7 @@ impl<'a> Checker<'a, '_> {
             BinOp::BitXor => Arith::BitXor,
             BinOp::SatAdd | BinOp::SatSub => Arith::Saturating,
             BinOp::Shl | BinOp::Shr => return self.checked_shift(b, op == BinOp::Shl, &l, &r),
-            BinOp::Range | BinOp::RangeIncl => {
-                self.range_bounds(b, &l, &r);
-                return Ty::Unknown;
-            }
+            BinOp::Range | BinOp::RangeIncl => return Ty::Unknown,
             _ => {
                 // Comparisons and logic; mixing widths is checked in the
                 // common type all the same.
@@ -203,16 +166,15 @@ impl<'a> Checker<'a, '_> {
             }
         };
         if is_bitwise(op) || op == BinOp::Rem {
-            let op_text = b.op_token().map_or("", |t| t.text(b.0.source));
             let operands = [
                 (b.lhs().map(|e| e.syntax()), &l),
                 (b.rhs().map(|e| e.syntax()), &r),
             ];
-            if !self.integer_operands(op, op_text, operands) {
+            if !self.integer_operands(op, operands) {
                 return Ty::Unknown;
             }
         }
-        self.mixed(b, &l, &r, arith_op)
+        self.common_type(b, &l, &r, arith_op)
     }
 
     /// Whether both operands of `op` (spelled `op_text`, or its compound
@@ -220,13 +182,8 @@ impl<'a> Checker<'a, '_> {
     /// `%` no fixed point, which 04 ▸ 6 gives no remainder. If not,
     /// D-TYPE-MISMATCH on the first that is not, so two wrong operands
     /// report once.
-    pub fn integer_operands(
-        &mut self,
-        op: BinOp,
-        op_text: &str,
-        operands: [(Option<Node<'a>>, &Ty); 2],
-    ) -> bool {
-        if self.optional_operand_nodes(op, &operands) {
+    pub fn integer_operands(&mut self, op: BinOp, operands: [(Option<Node<'a>>, &Ty); 2]) -> bool {
+        if self.optional_operand_nodes(&operands) {
             return false;
         }
         let takes = |t: &Ty| {
@@ -236,36 +193,7 @@ impl<'a> Checker<'a, '_> {
                 takes_bits(t)
             }
         };
-        let wrong = operands.into_iter().find(|(_, t)| !takes(t));
-        let op = op_text;
-        match wrong {
-            Some((Some(n), t)) => {
-                self.not_an_integer(op, n, t);
-                false
-            }
-            Some((None, _)) => false,
-            None => true,
-        }
-    }
-
-    /// D-TYPE-MISMATCH, with no fix: operand `n`, of type `t`, of the
-    /// bitwise operator `op`, is not an integer (04 ▸ 6; rulings ▸
-    /// Twenty-ninth round 4).
-    pub fn not_an_integer(&mut self, op: &str, n: Node<'a>, t: &Ty) {
-        let place = format!("operand of {op}");
-        let got = t.to_string();
-        if !crate::shadow::ON {
-            self.report_at(
-                Code::TypeMismatch,
-                n,
-                &[
-                    ("want", "an integer"),
-                    ("place", &place),
-                    ("got", &got),
-                    ("expr", n.text()),
-                ],
-            );
-        }
+        operands.into_iter().all(|(_, t)| takes(t))
     }
 
     /// The operands of comparison `b`, typed `l` and `r`: D-MIXED-WIDTH as
@@ -284,27 +212,12 @@ impl<'a> Checker<'a, '_> {
             crate::optional_chain::present(l),
             crate::optional_chain::present(r),
         );
-        self.mixed(b, l, r, Arith::Compare);
-        if !self.row_beside_literal(b, l, r) {
-            self.compared_literal(b, l, r);
-        }
-        let two_sets = match (l, r) {
-            // Frames or animations of two sprites (rulings ▸ Fifty-third
-            // round 2, question 408 (a): of one sprite they compare).
-            (Ty::Tile(x), Ty::Tile(y))
-            | (Ty::Row(x, _), Ty::Row(y, _))
-            | (Ty::Frame(x), Ty::Frame(y))
-            | (Ty::Anim(x), Ty::Anim(y)) => x != y,
-            _ => false,
-        };
-        if let (true, Some(lhs), Some(rhs)) = (two_sets, b.lhs(), b.rhs()) {
-            let place = format!("a comparison with {}", lhs.syntax().text());
-            self.check_mismatch(l, r, rhs, &place);
-        }
+        self.common_type(b, l, r, Arith::Compare);
     }
 
-    /// The common type of `l op r`, reporting D-MIXED-WIDTH.
-    fn mixed(&mut self, b: BinExpr<'a>, l: &Ty, r: &Ty, op: Arith) -> Ty {
+    /// The common type of `l op r`; Unknown where the operands meet in
+    /// none (the elaborator's refusal: `operands`).
+    fn common_type(&mut self, b: BinExpr<'a>, l: &Ty, r: &Ty, op: Arith) -> Ty {
         if self.optional_operand(b, l, r)
             || self.scalar_before_vector(b, l, r, op)
             || self.binary_no_row(b, l, r, op)
@@ -319,24 +232,7 @@ impl<'a> Checker<'a, '_> {
         if op != Arith::Compare && self.fixed_literal_operands(b, l, r, op) {
             return Ty::Unknown;
         }
-        if matches!(op, Arith::Div | Arith::Rem) {
-            self.divides_by_zero(b.0, b.rhs(), r);
-        }
-        match arith(op, l, r) {
-            Ok(t) => t,
-            Err(ArithError::LiteralOverflow) => {
-                self.literal_overflow(Expr::Binary(b));
-                Ty::Unknown
-            }
-            Err(ArithError::SaturatingRange) => {
-                self.saturating_range(b);
-                Ty::Unknown
-            }
-            Err(e) => {
-                self.operands_refused(b, e);
-                Ty::Unknown
-            }
-        }
+        arith(op, l, r).unwrap_or(Ty::Unknown)
     }
 
     /// D-TYPE-MISMATCH where `b`'s operator has no row for `l` with `r`
@@ -346,105 +242,14 @@ impl<'a> Checker<'a, '_> {
         let ordering = b
             .op()
             .is_some_and(|o| matches!(o, BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge));
-        let op_text = b.op_token().map_or("", |t| t.text(b.0.source));
         self.no_row(
             op,
             ordering,
-            op_text,
             [
                 (b.lhs().map(|e| e.syntax()), l),
                 (b.rhs().map(|e| e.syntax()), r),
             ],
         )
-    }
-
-    /// A range's bounds `l` and `r`, which meet as the operands of `+` do
-    /// (04 §6; the hard-line plan ▸ Decisions): one integer type, or
-    /// D-MIXED-TYPES. Out of line, so `binary_level`'s frame stays small.
-    #[inline(never)]
-    fn range_bounds(&mut self, b: BinExpr<'a>, l: &Ty, r: &Ty) {
-        if self.optional_operand(b, l, r) {
-            return;
-        }
-        let int = |t: &Ty| matches!(t.numeric(), Ty::Int(_) | Ty::IntLit(_));
-        if !(int(l) && int(r)) {
-            self.range_bounds_not_integers(b, l, r);
-            return;
-        }
-        if let Err(e @ (ArithError::Mixed { .. } | ArithError::LiteralRange { .. })) =
-            arith(Arith::Add, l, r)
-        {
-            self.operands_refused(b, e);
-        }
-    }
-
-    /// D-MIXED-TYPES at `b`, whose operands do not meet, or D-LITERAL-RANGE
-    /// at a literal operand its typed partner does not hold (04 §6: no
-    /// operation widens). Out of line, so `binary_level`'s frame stays
-    /// small (tests/depth.rs).
-    #[inline(never)]
-    pub(crate) fn operands_refused(&mut self, b: BinExpr<'a>, e: ArithError) {
-        let (lhs, rhs) = (b.lhs(), b.rhs());
-        match e {
-            ArithError::Mixed { a, b: bt } => {
-                let op = b.op_token().map_or("", |t| t.text(b.0.source)).to_owned();
-                let join = move |x: &str, y: &str| {
-                    if matches!(op.as_str(), ".." | "..=") {
-                        format!("{x}{op}{y}")
-                    } else {
-                        format!("{x} {op} {y}")
-                    }
-                };
-                self.mixed_types(b.0, (lhs, &a), (rhs, &bt), &join);
-            }
-            ArithError::LiteralRange { value, ty, left } => {
-                let Some(lit) = (if left { lhs } else { rhs }) else {
-                    return;
-                };
-                let op = b.op_token().map_or("", |t| t.text(b.0.source));
-                self.literal_beside(lit, value, ty, &format!("an operand of {op}"));
-            }
-            ArithError::FixedLiteralRange { ty, left, .. } => {
-                let Some(lit) = (if left { lhs } else { rhs }) else {
-                    return;
-                };
-                let op = b.op_token().map_or("", |t| t.text(b.0.source));
-                self.literal_beside_fixed(lit, &ty, &format!("an operand of {op}"));
-            }
-            ArithError::VectorOperand { left, want, got } => {
-                let (Some(l), Some(r)) = (lhs, rhs) else {
-                    return;
-                };
-                let op = b.op_token().map_or("", |t| t.text(b.0.source));
-                let (wrong, other) = if left { (l, r) } else { (r, l) };
-                let texts = (wrong.syntax().text().trim(), other.syntax().text().trim());
-                let fix = crate::arith_refusals::vector_remedy(op, texts, left, &want);
-                self.vector_operand(wrong, op, (want.as_ref(), &got), fix);
-            }
-            _ => {}
-        }
-    }
-
-    /// D-LITERAL-RANGE at literal `lit`, of value `value`, which its typed
-    /// partner of type `ty` does not hold, in `place`; the remedy names the
-    /// smallest type holding both.
-    pub(crate) fn literal_beside(&mut self, lit: Expr<'a>, value: i64, ty: IntTy, place: &str) {
-        let max = ty.max().to_string();
-        let (start, end) = lit.syntax().range();
-        let d = self
-            .diagnostic(
-                Code::LiteralRange,
-                start,
-                end,
-                &[
-                    ("value", lit.syntax().text().trim()),
-                    ("ty", &ty.to_string()),
-                    ("max", &max),
-                    ("place", place),
-                ],
-            )
-            .with_remedy(int_range_remedy(value, ty));
-        crate::shadow::judge_site(&mut self.out.diags, d);
     }
 }
 

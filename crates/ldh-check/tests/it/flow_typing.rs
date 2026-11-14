@@ -255,13 +255,17 @@ fn an_unwrapped_name_assigned_late_in_a_loop_body_is_refused_alone() {
     );
 }
 
+/// `d` is a plain `Ball`, the narrowed value's type (review rv67a F8),
+/// so the optional `c` assigned to it is refused; until the cut-over (leaf
+/// kVipam) `d` was a `Ball?` whose narrowing the assignment ended at the
+/// loop's top (`:5 d`).
 #[test]
 fn an_assignment_of_a_var_late_in_a_loop_body_unnarrows_its_top() {
     assert_eq!(
         unchecked(
             "proc p(b: Ball?, c: Ball?) {\n  if let b {\n    var d = b\n    repeat 3 {\n      d.vx = 1\n      d = c\n    }\n  }\n}\n"
         ),
-        [":5 d"]
+        [":6 c"]
     );
 }
 
@@ -366,15 +370,17 @@ fn lending_an_unwrapped_name_to_an_inout_is_refused_and_ends_nothing() {
     );
 }
 
-/// A `var` a narrowed value initialized is no `let`: assigning it is legal
-/// and ends its narrowing.
+/// A `var` a narrowed value initialized is no `let`, and its type is the
+/// value's, a plain `Ball` (review rv67a F8; the cut-over, leaf kVipam):
+/// assigning it an optional is refused at that optional, where it ended
+/// a narrowing of a `Ball?` and refused the read after.
 #[test]
 fn an_assignment_of_a_var_ends_its_narrowing() {
     assert_eq!(
         unchecked(
             "proc p(c: Ball?, e: Ball?) {\n  if let c {\n    var t = c\n    t.vx = 1\n    t = e\n    t.vx = 2\n  }\n}\n"
         ),
-        [":6 t"]
+        [":5 e"]
     );
 }
 

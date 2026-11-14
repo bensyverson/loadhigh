@@ -1,9 +1,9 @@
 //! The core language (design part 12 ▸ The core language) and the
 //! desugarer that makes it from the CST (▸ The sugar table). Private to
 //! ldh-check: the elaborator (elab/, ▸ Typing) is its only reader.
-//! [`crate::check`] elaborates a program with no error into the typed AST,
-//! and every program under shadow mode (shadow.rs); [`debug`] is the test
-//! hook.
+//! [`crate::check`] elaborates every program: the typed AST for one with
+//! no error, and the diagnostics the elaborator owns (owners.rs);
+//! [`debug`] is the test hook.
 
 mod desugar;
 mod elab;
@@ -25,20 +25,22 @@ pub(crate) struct Elaborated {
     pub program: Option<ldh_ir::ast::Program>,
     /// The elaborator's own diagnostics.
     pub diags: Vec<ldh_diag::Diagnostic>,
+    /// The desugarer's and the Core resolver's diagnostics.
+    pub earlier: Vec<ldh_diag::Diagnostic>,
 }
 
-/// What today's checker found that the elaborator weighs until the
-/// cut-over.
+/// What the walk over the CST (check.rs) and the effect pass found that
+/// the elaborator weighs.
 #[derive(Clone, Copy)]
 pub(crate) struct Today<'t> {
-    /// Whether it gave no error.
+    /// Whether the walk gave no error of its own.
     pub old_clean: bool,
     /// Its effect facts, which judge D-EXCLUSIVITY against a callee's own
     /// writes, for D-INOUT-UNMARKED's fix (elab/call_alias.rs).
     pub effects: &'t crate::effects::EffectFacts,
 }
 
-/// Elaborates `files` (design part 12), given what today's checker found.
+/// Elaborates `files` (design part 12), given what the walk found.
 pub(crate) fn elaborate(
     files: &[ldh_syntax::Parse],
     symbols: &crate::symbols::Symbols<'_>,
@@ -48,7 +50,103 @@ pub(crate) fn elaborate(
     Elaborated {
         program: e.program,
         diags: e.out.diags,
+        earlier: e.earlier,
     }
+}
+
+/// The CST passes' side tables (part 12 ▸ The pipeline): every node's type
+/// and every name's resolution, written by the Core resolver and the
+/// elaborator for every program, errors or not.
+pub(crate) struct Tables {
+    pub expr_types: std::collections::HashMap<crate::NodeKey, crate::ty::Ty>,
+    pub resolutions: std::collections::HashMap<crate::NodeKey, crate::Resolution>,
+}
+
+/// The side tables of `files`. The elaborator weighs the effect pass's
+/// facts, which read these tables, only in diagnostics (call_alias.rs,
+/// unchecked.rs), never in a type or a resolution, so it runs here with
+/// none, before the effect pass, and again with them for its verdict.
+pub(crate) fn tables(files: &[ldh_syntax::Parse], symbols: &crate::symbols::Symbols<'_>) -> Tables {
+    let effects = crate::effects::EffectFacts::default();
+    let today = Today {
+        old_clean: false,
+        effects: &effects,
+    };
+    let e = elab::program::elaborate(files, symbols, today);
+    let kinds = node_kinds(files);
+    let key = |k: ldh_ir::ast::CstKey| {
+        kinds.get(&k.kind.0).map(|&kind| crate::NodeKey {
+            file: k.file,
+            start: k.start,
+            end: k.end,
+            kind,
+        })
+    };
+    let mut resolutions = std::collections::HashMap::new();
+    for (k, v) in e.resolved.into_iter().chain(e.out.resolutions) {
+        if let Some(k) = key(k) {
+            resolutions.insert(k, v);
+        }
+    }
+    let mut expr_types: std::collections::HashMap<_, _> = e
+        .out
+        .expr_types
+        .into_iter()
+        .chain(e.out.unnarrowed)
+        .filter_map(|(k, t)| Some((key(k)?, t)))
+        .collect();
+    parenthesized(files, &mut expr_types);
+    Tables {
+        expr_types,
+        resolutions,
+    }
+}
+
+/// Gives each parenthesized expression the type of what it holds, as
+/// today's tables did: the Core keeps no parentheses, so the elaborator
+/// records none.
+fn parenthesized(
+    files: &[ldh_syntax::Parse],
+    types: &mut std::collections::HashMap<crate::NodeKey, crate::ty::Ty>,
+) {
+    use ldh_syntax::NodeKind;
+    for (i, f) in files.iter().enumerate() {
+        let mut parens = Vec::new();
+        let mut stack = vec![ldh_syntax::ast::Node::new(f.root(), f.source())];
+        while let Some(n) = stack.pop() {
+            if n.kind() == NodeKind::ParenExpr {
+                parens.push(n);
+            }
+            stack.extend(n.children());
+        }
+        // Innermost first: a parenthesis inside another is found later.
+        for n in parens.into_iter().rev() {
+            let key = crate::NodeKey::of(i, n);
+            if types.contains_key(&key) {
+                continue;
+            }
+            let inner = n.children().next().map(|c| crate::NodeKey::of(i, c));
+            if let Some(t) = inner.and_then(|k| types.get(&k)).cloned() {
+                types.insert(key, t);
+            }
+        }
+    }
+}
+
+/// Each CST kind's discriminant in `files`, to its kind: every origin
+/// links a node of these files.
+pub(crate) fn node_kinds(
+    files: &[ldh_syntax::Parse],
+) -> std::collections::HashMap<u16, ldh_syntax::NodeKind> {
+    let mut out = std::collections::HashMap::new();
+    for f in files {
+        let mut stack = vec![ldh_syntax::ast::Node::new(f.root(), f.source())];
+        while let Some(n) = stack.pop() {
+            out.entry(n.kind() as u16).or_insert(n.kind());
+            stack.extend(n.children());
+        }
+    }
+    out
 }
 
 /// The test hook: the Core of a program and the desugarer's diagnostics.
@@ -69,7 +167,7 @@ pub mod debug {
     pub use super::elab::debug::{Probe, ProbeWant, probe, probe_in, probe_twice};
     pub use super::elab::debug_body::probe_body;
     pub use super::elab::debug_program::{ProgramProbe, elaborated};
-    pub use crate::shadow::from_elaborator;
+    pub use crate::owners::from_elaborator;
 
     /// The Core of `files`, printed (core/print.rs has the format), and the
     /// desugarer's diagnostics.
@@ -135,6 +233,13 @@ pub mod debug {
         super::desugar(files, &symbols).1
     }
 
+    /// The `resolutions` table the walk over the CST writes for its own
+    /// checks (check.rs), which no pass reads since the cut-over: the
+    /// oracle the resolver's table is compared with.
+    pub fn walk_resolutions(files: &[Parse]) -> HashMap<crate::NodeKey, crate::Resolution> {
+        crate::walk_resolutions(files)
+    }
+
     /// What the resolver gives for a program (core_lang/resolve/).
     pub struct ResolvedNames {
         /// The `resolutions` entries it records, keyed as today's checker
@@ -158,7 +263,7 @@ pub mod debug {
         let symbols = Symbols::collect(files);
         let (program, _) = super::desugar(files, &symbols);
         let r = super::resolve::resolve(files, &symbols, &program);
-        let kinds = node_kinds(files);
+        let kinds = super::node_kinds(files);
         let table = r
             .table
             .iter()
@@ -200,19 +305,6 @@ pub mod debug {
             diagnostics: r.diags,
             drift: r.drift,
         }
-    }
-
-    /// Each CST kind's discriminant in `files`, to its kind.
-    fn node_kinds(files: &[Parse]) -> HashMap<u16, ldh_syntax::NodeKind> {
-        let mut out = HashMap::new();
-        for f in files {
-            let mut stack = vec![Node::new(f.root(), f.source())];
-            while let Some(n) = stack.pop() {
-                out.entry(n.kind() as u16).or_insert(n.kind());
-                stack.extend(n.children());
-            }
-        }
-        out
     }
 
     /// Each CST kind's discriminant in `files`, to its name: every origin

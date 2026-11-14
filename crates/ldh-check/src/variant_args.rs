@@ -54,9 +54,8 @@ impl<'a> Checker<'a, '_> {
                     let field = param_for(&fields, &args, i).map(|(_, f)| f);
                     let want = field.map_or(Ty::Unknown, |f| f.ty.clone());
                     let got = self.expr_expecting(v, &want);
-                    if let Some(f) = field {
-                        let place = format!("argument {} of {callee}", f.name);
-                        self.check_mismatch(&want, &got, v, &place);
+                    if field.is_some() {
+                        self.refused_value(&want, &got, v);
                     }
                 }
                 _ => {}

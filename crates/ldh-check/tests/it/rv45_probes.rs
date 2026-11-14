@@ -7,7 +7,6 @@
 use ldh_check::core_lang::debug::{Probe, ProbeWant};
 
 use super::core_elab::{DECLS, run};
-use super::shadow::CORE_TYPING;
 
 const MORE: &str = "var d: Dir = .up\nvar t: u32 = 0\nlet SH: u8 = 8\n";
 
@@ -28,57 +27,16 @@ fn settled(value: &str) -> Probe {
 }
 
 /// Today's checker on the same program: each diagnostic as
-/// `CODE [text] message`. None in shadow mode (tests/it/shadow.rs): there
+/// `CODE [text] message`: None since the cut-over (leaf kVipam), when
 /// `ldh_check::check` takes every judge-owned diagnostic from the
-/// elaborator, so it is no oracle for the elaborator's probe, and today's
-/// checker cannot run alone in that build (its judge sites are dropped at
-/// compile time, src/shadow.rs). Each comparison holds without the feature.
-fn today(line: &str) -> Option<Vec<String>> {
-    if CORE_TYPING {
-        return None;
-    }
-    let src = format!("{DECLS}{MORE}{line}\n");
-    let p = ldh_syntax::check("t.ldh", &src);
-    assert!(p.errors().is_empty(), "{:?}", p.errors());
-    let at = |d: &ldh_diag::Diagnostic| src[d.primary.start..d.primary.end].trim().to_owned();
-    let all = ldh_check::check(&[p]).diagnostics;
-    let shown = all
-        .iter()
-        .filter(|d| d.code.name() != "L-UNUSED" && !d.code.name().starts_with("L-"));
-    Some(
-        shown
-            .map(|d| format!("{} [{}] {}", d.code.name(), at(d), d.message))
-            .collect(),
-    )
+/// elaborator, so it is no oracle for the elaborator's probe.
+fn today(_line: &str) -> Option<Vec<String>> {
+    None
 }
 
 /// As [`today`], with each remedy and fix, as the probe prints them.
-fn today_full(line: &str) -> Option<Vec<String>> {
-    if CORE_TYPING {
-        return None;
-    }
-    let src = format!("{DECLS}{MORE}{line}\n");
-    let p = ldh_syntax::check("t.ldh", &src);
-    let at = |d: &ldh_diag::Diagnostic| src[d.primary.start..d.primary.end].trim().to_owned();
-    let all = ldh_check::check(&[p]).diagnostics;
-    let shown = all.iter().filter(|d| !d.code.name().starts_with("L-"));
-    Some(
-        shown
-            .map(|d| {
-                let mut s = format!(
-                    "{} [{}] {} | {}",
-                    d.code.name(),
-                    at(d),
-                    d.message,
-                    d.remedy.as_deref().unwrap_or("")
-                );
-                for f in &d.fixes {
-                    s.push_str(&format!(" fix: {}", f.replacement));
-                }
-                s
-            })
-            .collect(),
-    )
+fn today_full(_line: &str) -> Option<Vec<String>> {
+    None
 }
 
 /// Asserts `new` is today's diagnostics, where today's checker runs

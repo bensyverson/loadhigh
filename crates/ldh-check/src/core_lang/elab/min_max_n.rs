@@ -3,7 +3,7 @@
 //! left to right as `+`'s operands do; the first that does not meet the
 //! first typed argument is D-MIXED-TYPES, naming that pair, its remedy
 //! every argument cast to the one type holding them all
-//! (operands_report.rs ▸ mixed_args, as one_type_args.rs words it). Where
+//! (operands_report.rs ▸ mixed_args). Where
 //! they meet, every argument is checked against their one type, so a
 //! literal adapts to it. Two arguments go through `operands`
 //! (builtin_calls.rs ▸ min_max), except a `clamp`'s, whose three meet
@@ -91,7 +91,7 @@ impl<'a> Elab<'a, '_> {
     /// (`origin` the `min`, `inner` the `max`, both with the clamp's sugar):
     /// its three typed arguments meet as `min` of three does, so where they
     /// are not one type D-MIXED-TYPES names the `clamp` written and its
-    /// remedy casts every argument of it (one_type_args.rs), not of the
+    /// remedy casts every argument of it, not of the
     /// `min` or `max` it became. None for any other `min`.
     pub(super) fn clamp_whole(
         &mut self,
@@ -150,8 +150,8 @@ impl<'a> Elab<'a, '_> {
 
     /// `vals`, the arguments of call `word` at `origin`, each fitted to
     /// their one type `one` where `fits_here` lets it (04 ▸ 6: one type for
-    /// every argument), worded as today's checker words a literal argument
-    /// (one_type_args.rs; rulings ▸ Fifty-fourth round 1): "an argument of
+    /// every argument), worded for a literal argument (rulings ▸
+    /// Fifty-fourth round 1): "an argument of
     /// max", as two arguments say it (operands.rs ▸ adapt), `px`'s remedy
     /// "use a value px holds" (an operand's site; fit_literal.rs), and only
     /// the first literal the type does not hold (review rv64a F3);

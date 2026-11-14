@@ -3,19 +3,6 @@
 # its position) from the long run's and the warm run's keys, seeds 1 to 3 x 1500 cases
 # and 0x3c11f x 64, each row under the leaf of the old row it was.
 
-# kVipam: Today's checker misses what the elaborator rightly refuses; the cut-over clears it (zZ1Nse's spawn into a pool of another kind).
-kVipam	untyped: D-TYPE-MISMATCH expected <actor> in a spawn into <pool>, a pool <actor>, found <actor> (…)
-
-# XHcnsT: Refusals only the elaborator gives, rightly (a cast's operand, band lines, edition, a test-only read, a narrowing into an array element); the cut-over clears them.
-XHcnsT	untyped: D-LITERAL-RANGE … does not fit an unsigned integer in edition
-XHcnsT	untyped: D-LITERAL-RANGE … does not fit u8 (max …) in the lines of raster <raster>
-XHcnsT	untyped: D-NARROWING assigning i8 (…) to u16 array element N loses bits
-XHcnsT	untyped: D-TEST-ONLY tear is read only in a test block
-XHcnsT	untyped: D-TYPE-MISMATCH expected a number in <name> as px, found bool (…)
-XHcnsT	untyped: D-TYPE-MISMATCH expected an unsigned integer in game edition, found fx (…)
-XHcnsT	untyped: D-TYPE-MISMATCH expected bool in <name> as bool, found i8 (…)
-XHcnsT	untyped: D-TYPE-MISMATCH expected bool in N as bool, found u8 (…)
-
 # 1ftNZw: Accepted, no typed AST: an argument of another type than its parameter, a built-in's included.
 1ftNZw	untyped: D-LITERAL-RANGE … does not fit u8 (max …) in argument <param> of at
 1ftNZw	untyped: D-NARROWING assigning i16 (…) to u8 argument <param> of at loses bits

@@ -1,9 +1,9 @@
-"""Lists the programs today's checker accepts that have no typed AST.
+"""Lists the programs the checker accepts that have no typed AST.
 
 The interpreter runs only the typed AST (design part 12 ▸ The typed AST), so
-such a program cannot run, and shadow mode cannot see it: it compares judge
-diagnostics, and these have a non-judge code (D-ANNOTATION-NEEDED), an
-elaborator defect, or nothing (project/gotchas.md, 2026-11-13). Runs
+such a program cannot run. Since the cut-over (part 12 Revision 61) every
+refusal of the elaborator refuses the program, so what is left is an
+elaborator defect, or nothing. Runs
 `crates/ldh-check/examples/untyped_survey.rs` over the inputs of
 scripts/mixed_arith_survey.py (spikes/s4 and fixtures/programs, the std
 modules, the help examples, the design parts' blocks; each checked alone, a

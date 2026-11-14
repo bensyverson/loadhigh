@@ -277,7 +277,10 @@ fn a_dir_optional_rechecked_with_no_wait_is_never_none() {
 fn the_widening_example_after_a_step_and_a_typed_write_checks() {
     let src = "proc p(w: u16) {\n  var k = 0\n  k = k - 1\n  k = w\n}\n";
     let got = checked(src);
-    assert_eq!(codes(src), ["W-WIDENED-LOCAL :2"]);
+    // The step reads `k` before the typed write promotes it, which the
+    // elaborator refuses (part 12 Revision 14) and the checker since the
+    // cut-over (leaf kVipam); the warning's example still checks.
+    assert_eq!(codes(src), ["W-WIDENED-LOCAL :2", "D-ANNOTATION-NEEDED :2"]);
     let remedy = got[0].remedy.clone().unwrap_or_default();
     let example = remedy
         .strip_prefix("write the type: ")
@@ -286,7 +289,10 @@ fn the_widening_example_after_a_step_and_a_typed_write_checks() {
     let fixed = src.replace("var k = 0", example);
     clean(&fixed);
     let inout = "proc twice(inout x: u16) {\n  x = 300\n}\nproc p() {\n  var k = 0\n  k = k - 1\n  twice(&k)\n}\n";
-    assert_eq!(codes(inout), ["W-WIDENED-LOCAL :5"]);
+    assert_eq!(
+        codes(inout),
+        ["W-WIDENED-LOCAL :5", "D-ANNOTATION-NEEDED :5"]
+    );
 }
 
 // ---- sound: W-WIDENED-LOCAL ---------------------------------------------------

@@ -102,7 +102,7 @@ fn an_untyped_binder_as_a_count_is_refused_by_the_elaborator() {
     );
     assert!(out.is_none());
     assert!(
-        errors[0].starts_with("D-ANNOTATION-NEEDED [1]"),
+        errors[0].starts_with("D-ANNOTATION-NEEDED the type of 1"),
         "{errors:?}"
     );
 }
@@ -159,30 +159,17 @@ fn the_run_reads_no_expression_type_from_the_side_tables() {
 
 /// rv30 F4, applied: the remedy for `p = (200.0) << n` is
 /// `p = ((200.0) as fx) << n`, which checks clean (`200.0 as fx` is not
-/// refused, though `fx` holds -128 up to 128) and stops the run. Pinned as
-/// built: no panic, a typed Unsupported. Under the elaborator the checker
-/// refuses the cast: a literal cast is judged against its target (03:21;
-/// part 12 Revision 8), so `(200.0) as fx` is D-LITERAL-RANGE; today's
-/// checker lets it through to the run until the cut-over
-/// (`ldh_check::CORE_TYPING`).
+/// refused, though `fx` holds -128 up to 128) and stopped the run. The
+/// checker now refuses the cast: a literal cast is judged against its
+/// target (03:21; part 12 Revision 8), so `(200.0) as fx` is
+/// D-LITERAL-RANGE.
 #[test]
 fn the_parenthesized_fixed_remedy_stops_typed() {
     let src = "var n: u8 = 0\nvar p: px = 0\nscene S {\n  p = ((200.0) as fx) << n\n  loop { yield }\n}\nstart S\n";
-    if ldh_check::CORE_TYPING {
-        let (errors, _) = probe(src);
-        assert_eq!(
-            errors,
-            ["D-LITERAL-RANGE (200.0) does not fit fx (max 127.996) in (200.0) as fx"]
-        );
-        return;
-    }
-    // Today's checker accepts it; the elaborator refuses it, so it has no
-    // typed AST and is not run (it stopped with a typed Unsupported).
-    let (errors, out) = probe(src);
-    assert!(out.is_none());
-    assert!(
-        errors[0].starts_with("D-LITERAL-RANGE [(200.0)]"),
-        "{errors:?}"
+    let (errors, _) = probe(src);
+    assert_eq!(
+        errors,
+        ["D-LITERAL-RANGE (200.0) does not fit fx (max 127.996) in (200.0) as fx"]
     );
 }
 
@@ -211,24 +198,20 @@ fn a_literal_only_local_in_a_shift_chain_runs_in_its_type() {
 }
 
 /// An untyped constant count is exact, and so is a literal shifted by a
-/// typed constant. A typed constant in an expression, `1 << (SH + 0)`, is
-/// a count that is no constant to the elaborator, which refuses the
-/// literal's untyped shift (rulings ▸ Fifty-first round 7), so that
-/// program is not run. (It ran as 256 by today's fold; leaf 52Pfen.)
+/// typed constant, alone or in an operation on constants (`1 << (SH + 0)`;
+/// 04 §6 ▸ Shifts, Revision 77). The elaborator took `SH + 0` for a count
+/// that is no constant and refused the shift until the cut-over (leaf
+/// kVipam), which folds it as ldh-check's rv30 probes always had.
 #[test]
 fn folded_constant_counts_are_exact() {
     let r = records(
         "let SH: u8 = 8\nlet T2 = 4\nvar z: u16 = 9\nvar v: u8 = 9\nscene S {\n  z = 1 << T2\n  v = 256 >> SH\n  loop { yield }\n}\nstart S\n",
     );
     assert_eq!((var(&r, "z"), var(&r, "v")), (16, 1));
-    let (errors, out) = probe(
+    let r = records(
         "let SH: u8 = 8\nvar y: u16 = 9\nscene S {\n  y = 1 << (SH + 0)\n  loop { yield }\n}\nstart S\n",
     );
-    assert!(out.is_none());
-    assert!(
-        errors[0].starts_with("D-ANNOTATION-NEEDED [1]"),
-        "{errors:?}"
-    );
+    assert_eq!(var(&r, "y"), 256);
 }
 
 // ---- sound: payload ---------------------------------------------------------------

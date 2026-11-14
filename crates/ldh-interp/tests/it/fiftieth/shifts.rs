@@ -102,15 +102,8 @@ fn a_shift_of_two_literals_is_exact_or_past_64_bits() {
     assert_eq!(literal_outcome("(1 << 62) >> 40"), Ok(1 << 22));
     assert_eq!(literal_outcome("(0 << 100) + 1"), Ok(1));
     assert_eq!(literal_outcome("(-8 >> 100) + 0"), Ok(-1));
-    // -1 << 63 is the 64-bit minimum, exact: the elaborator folds it, and
-    // today's checker refuses it (D-LITERAL-RANGE) until the cut-over.
-    if ldh_check::CORE_TYPING {
-        assert_eq!(literal_outcome("(-1 << 63) >> 63"), Ok(-1));
-    } else {
-        let src = format!("{}{}", super::HEAD, literal_src("(-1 << 63) >> 63"));
-        let files = crate::support::parse_clean("t.ldh", &src);
-        crate::support::not_run(&files, "D-LITERAL-RANGE");
-    }
+    // -1 << 63 is the 64-bit minimum, exact: the elaborator folds it.
+    assert_eq!(literal_outcome("(-1 << 63) >> 63"), Ok(-1));
     // Past 64 bits the checker refuses the fold (D-LITERAL-RANGE), and the
     // interpreter, which runs only the typed AST, does not run it (leaf
     // 52Pfen: these stopped with the literal limit, run unchecked).

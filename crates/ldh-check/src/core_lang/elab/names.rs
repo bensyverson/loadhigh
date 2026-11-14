@@ -29,6 +29,7 @@ impl<'a> Elab<'a, '_> {
             return Val::unknown(origin, why);
         }
         if let Some((slot, ty)) = self.narrowed_as(res) {
+            self.unnarrowed(origin, &ty);
             return Val::Typed(Typed {
                 ty,
                 origin,

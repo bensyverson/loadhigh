@@ -35,7 +35,15 @@ impl<'a> Elab<'a, '_> {
             }
             t => {
                 self.never_skips(origin, base, f, &t);
-                self.member_value(origin, e, &t, f)
+                let narrowed = self.narrowed_read(&e);
+                let v = self.member_value(origin, e, &t, f);
+                // Through a narrowed name, the side table gives the link
+                // the optional it is unnarrowed, which the flow walk judges
+                // (D-NEVER-NONE; Output::unnarrowed).
+                if let (true, Val::Typed(m)) = (narrowed, &v) {
+                    self.unnarrowed(origin, &m.ty);
+                }
+                v
             }
         }
     }

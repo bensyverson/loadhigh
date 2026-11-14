@@ -78,7 +78,7 @@ fn the_second_of_two_inout_parameters_names_its_own() {
 }
 
 #[test]
-fn shadow_mode_reports_it_and_todays_checker_does_not_yet() {
+fn the_checker_reports_it() {
     let src = format!("var x: u8 = 0\n{}\n", call("x"));
     let parses = [ldh_syntax::check("t.ldh", &src)];
     let codes: Vec<&str> = ldh_check::check(&parses)
@@ -86,9 +86,5 @@ fn shadow_mode_reports_it_and_todays_checker_does_not_yet() {
         .iter()
         .map(|d| d.code.name())
         .collect();
-    if cfg!(feature = "core-typing") {
-        assert_eq!(codes, ["D-INOUT-UNMARKED"]);
-    } else {
-        assert!(codes.is_empty(), "{codes:?}");
-    }
+    assert_eq!(codes, ["D-INOUT-UNMARKED"]);
 }
