@@ -82,6 +82,7 @@ impl Printer<'_> {
                     .collect();
                 format!("f\"{body}\"")
             }
+            ExprKind::Error => "<error>".into(),
             ExprKind::None => "none".into(),
             ExprKind::Name(n) => self.name(n),
             ExprKind::Member(m) => format!("{}.{}", self.ty(&e.ty), self.member(&e.ty, *m)),

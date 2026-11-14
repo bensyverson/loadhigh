@@ -19,7 +19,7 @@ fn verdict(src: &str) -> (Vec<&'static str>, bool) {
         .filter(|d| d.severity == ldh_diag::Severity::Error)
         .map(|d| d.code.name())
         .collect();
-    (codes, c.typed.is_some())
+    (codes, c.runnable().is_some())
 }
 
 /// `src` checks clean of errors and has a typed AST.

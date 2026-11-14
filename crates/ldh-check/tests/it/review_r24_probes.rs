@@ -14,7 +14,13 @@ fn parse_ok(src: &str) -> ldh_syntax::Parse {
 
 fn full(src: &str) -> Vec<Diagnostic> {
     let parses = [parse_ok(src)];
-    ldh_check::check(&parses).diagnostics
+    ldh_check::check(&parses)
+        .diagnostics
+        .into_iter()
+        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the elaborator
+        // cannot type yet (fail closed); these tests ask about the other codes.
+        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
+        .collect::<Vec<_>>()
 }
 
 fn codes(src: &str) -> Vec<String> {

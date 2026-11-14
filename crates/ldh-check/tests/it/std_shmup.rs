@@ -24,7 +24,7 @@ fn checked(src: &str) -> (Vec<(String, u32, String)>, bool) {
         .iter()
         .map(|d| (d.code.name().to_owned(), d.primary.line, d.message.clone()))
         .collect();
-    (found, c.typed.is_some())
+    (found, c.runnable().is_some())
 }
 
 fn diags(src: &str) -> Vec<(String, u32, String)> {
@@ -58,7 +58,7 @@ fn the_s4_shmup_is_refused_only_for_its_undefined_oam_observer() {
     assert_eq!(SPIKE.matches(observer).count(), 2);
     let (found, typed) = checked(&SPIKE.replace(observer, ""));
     assert_eq!(found, []);
-    assert!(typed, "Checked.typed is None");
+    assert!(typed, "not runnable");
 }
 
 #[test]
@@ -70,7 +70,7 @@ fn the_parts_example_game_types_once_its_excerpt_declares_what_it_leaves_out() {
     let rest = "sfx shoot_sfx\nactor Dart 16x16 { }\npool darts: Dart[5]\ntiles stars (space)\nmap sky cell 8 legend { '.': space } \"\"\"\n....\n\"\"\"\nstart Stage\n";
     let (found, typed) = checked(&format!("{EXAMPLE}{rest}"));
     assert_eq!(found, []);
-    assert!(typed, "Checked.typed is None");
+    assert!(typed, "not runnable");
 }
 
 #[test]
@@ -80,7 +80,7 @@ fn a_game_calling_the_kernels_steps_is_clean_and_typed() {
     );
     let (found, typed) = checked(&src);
     assert_eq!(found, []);
-    assert!(typed, "Checked.typed is None");
+    assert!(typed, "not runnable");
 }
 
 #[test]

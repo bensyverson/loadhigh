@@ -36,7 +36,7 @@ fn checked(src: &str) -> (Vec<String>, bool) {
         .filter(|d| d.severity == ldh_diag::Severity::Error)
         .map(|d| format!("{} {}", d.code.name(), d.message))
         .collect();
-    (errors, c.typed.is_some())
+    (errors, c.runnable().is_some())
 }
 
 /// The checker refuses `src`, with no typed AST, with an error whose text

@@ -50,12 +50,20 @@ pub fn from_elaborator(code: Code) -> bool {
 /// an error elsewhere already refuses it, and their others there are most
 /// often the same fault seen again (one fault, one error: rulings ▸
 /// Fifty-eighth round).
+///
+/// `sole` are the elaborator's diagnostics that are the only report of
+/// their fault (a pool parameter's kind that names nothing, which no check
+/// of the walk sees): kept beside the walk's errors too (review rv70 F2).
 pub(crate) fn merge(
     mut walk: Vec<Diagnostic>,
     elab: Vec<Diagnostic>,
     earlier: Vec<Diagnostic>,
+    sole: Vec<Diagnostic>,
 ) -> Vec<Diagnostic> {
     let error = |d: &Diagnostic| d.severity == ldh_diag::Severity::Error;
+    if walk.iter().any(error) {
+        walk.extend(sole);
+    }
     let (owned, mut others): (Vec<Diagnostic>, Vec<Diagnostic>) =
         elab.into_iter().partition(|d| from_elaborator(d.code));
     others.extend(earlier);

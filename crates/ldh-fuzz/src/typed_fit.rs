@@ -67,3 +67,12 @@ pub(crate) fn widens(a: Scalar, b: Scalar) -> bool {
     let ints = a.integer() && b.integer() && b.lo() <= a.lo() && a.hi() <= b.hi();
     ints || (a == Scalar::Fx && b == Scalar::Px)
 }
+
+/// Whether `t` is, or holds, the Error type: poison, judged no further.
+pub(crate) fn poisoned(t: &Type) -> bool {
+    match t {
+        Type::Error => true,
+        Type::Optional(t) | Type::Array(t, _) | Type::Ring(t, _) => poisoned(t),
+        _ => false,
+    }
+}

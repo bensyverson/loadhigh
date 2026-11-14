@@ -90,7 +90,7 @@ pub fn run_tests(
     options: &TestOptions,
     guard: &mut dyn FnMut() -> Control,
 ) -> Result<TestRun, TestsError> {
-    let typed = checked.typed.as_ref().ok_or(TestsError::Refused)?;
+    let typed = checked.runnable().ok_or(TestsError::Refused)?;
     // The typed AST lists declarations by name, not as written.
     let mut tests: Vec<&TestDecl> = typed.tests.iter().collect();
     tests.sort_by_key(|t| (t.origin.file, t.origin.span.start));
@@ -129,7 +129,7 @@ fn one<'a>(
         ticks,
         outcome,
     };
-    let typed = checked.typed.as_ref().expect("run_tests checked it");
+    let typed = checked.runnable().expect("run_tests checked it");
     let start = RunOptions {
         scene: test.scene.map(|s| typed.scenes[s.index()].name.clone()),
         rand_seed: None,

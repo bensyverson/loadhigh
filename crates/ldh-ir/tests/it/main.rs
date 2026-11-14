@@ -1,5 +1,6 @@
 mod ast_call;
 mod ast_decl;
+mod ast_error;
 mod ast_expr;
 mod ast_fixture;
 mod ast_origin;

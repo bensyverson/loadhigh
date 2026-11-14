@@ -47,6 +47,9 @@ impl<'a> Exec<'_, 'a> {
             | StmtKind::Continue
             | StmtKind::Return(_)
             | StmtKind::Spawn { .. } => Err(Unsupported::new(crate::value::MISTYPED, at).into()),
+            // Never met: a tree holding an Error is refused before it runs
+            // (lib.rs ▸ Interp::new).
+            StmtKind::Error => Err(Unsupported::new(crate::REFUSED, at).into()),
         }
     }
 

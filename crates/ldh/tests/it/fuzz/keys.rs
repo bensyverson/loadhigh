@@ -8,12 +8,6 @@ use ldh_diag::Code;
 use ldh_fuzz::judge;
 use ldh_fuzz::key::{Names, line_class, message_class};
 
-fn first_key(src: &str) -> String {
-    let j = judge(src);
-    assert!(!j.failures.is_empty(), "no failure: {j:?}\n{src}");
-    j.failures[0].key.clone()
-}
-
 /// The names of `src`, as its checker declares them.
 fn names(src: &str) -> Names {
     let files = vec![ldh_syntax::check("k.ldh", src)];
@@ -42,16 +36,18 @@ fn a_reason_is_its_message_with_the_programs_text_left_out() {
 /// the program, and only a defect leaves one accepted with no typed AST.
 const OPAQUE: &str = "game G { target: dmg, edition: 1 }\nuse std.topdown { Talkable }\nactor Npc: Talkable 16x16 {\n  hp: u8 = 1\n}\nvar t: Talkable? = none\nscene A {\n  loop { yield }\n}\nstart A\n";
 
-/// The whole path: an accepted program with no typed AST, keyed by the
-/// elaborator's reason, the same whatever the program's names.
+/// The whole path that keyed an accepted program with no typed AST by
+/// the elaborator's reason is closed since part 12 Revision 65: the
+/// defect is D-CHECKER-GAP, the program refused, and no failure is keyed.
 #[test]
-fn an_untyped_programs_key_leaves_its_names_out() {
-    let want = "untyped: a global of no known type";
-    assert_eq!(first_key(OPAQUE), want);
-    assert_eq!(
-        first_key(&OPAQUE.replace("t:", "tk:").replace('A', "B")),
-        want
-    );
+fn an_elaborator_defect_is_no_failure_to_key() {
+    for src in [
+        OPAQUE.to_owned(),
+        OPAQUE.replace("t:", "tk:").replace('A', "B"),
+    ] {
+        let j = judge(&src);
+        assert!(!j.accepted && j.failures.is_empty(), "{j:?}\n{src}");
+    }
 }
 
 const NARROWING: &str = "game G { target: dmg, edition: 1 }\nvar big: u16 = 300\nfn pan(v: u8, to: u8) -> u8 {\n  return v\n}\nscene A {\n  let k = pan(1, big)\n  loop { yield }\n}\nstart A\n";

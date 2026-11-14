@@ -5,7 +5,13 @@ fn all(src: &str) -> Vec<ldh_diag::Diagnostic> {
     let parse = ldh_syntax::check("t.ldh", src);
     assert!(parse.errors().is_empty(), "{:?}", parse.errors());
     let parses = [parse];
-    ldh_check::check(&parses).diagnostics
+    ldh_check::check(&parses)
+        .diagnostics
+        .into_iter()
+        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the elaborator
+        // cannot type yet (fail closed); these tests ask about the other codes.
+        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
+        .collect::<Vec<_>>()
 }
 
 fn diags(src: &str) -> Vec<(String, u32, u32, String)> {
@@ -258,6 +264,9 @@ fn broken(src: &str) -> Vec<(String, u32, u32, String)> {
     ldh_check::check(&parses)
         .diagnostics
         .iter()
+        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the elaborator
+        // cannot type yet (fail closed); these tests ask about the other codes.
+        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .map(|d| {
             (
                 d.code.name().to_owned(),

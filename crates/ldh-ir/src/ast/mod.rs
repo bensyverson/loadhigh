@@ -1,11 +1,15 @@
 //! The typed AST (design part 12 ▸ The typed AST): what the elaborator in
-//! ldh-check produces for a program with no errors, and what the
-//! interpreter runs and the lowering reads. It is not LIR, which the
+//! ldh-check produces for every program that parses, and what the
+//! interpreter runs and the lowering reads once the checker accepts it
+//! ([`Program::verdict`]); a refused program's tree holds an Error node
+//! ([`ExprKind::Error`], [`StmtKind::Error`], [`Type::Error`]) wherever
+//! typing failed, and the guarantees below hold for an accepted one. It is not LIR, which the
 //! lowering makes from it (06).
 //!
 //! What the types guarantee, by part 12's numbering:
 //!
-//! 1. [`Type`] has no Unknown, no literal type and no tuple type.
+//! 1. [`Type`] has no Unknown, no literal type and no tuple type, and an
+//!    accepted tree no [`Type::Error`].
 //! 2. Every conversion is an [`ExprKind::Convert`] node, and a literal is an
 //!    [`ExprKind::Const`] holding an `ldh_tables::Value`, already fitted.
 //! 3. A name is a [`Name`]: a slot, an index or a declaration id, never a
@@ -41,7 +45,7 @@ pub use decl::{
     Game, GlobalDecl, Handler, HitTarget, Hitbox, KindDecl, KindField, Owner, Param, PartDecl,
     Pass, PoolDecl, Program, ProtocolDecl, RasterDecl, RasterTarget, RecordDecl, RngDecl,
     RootField, SceneDecl, SceneSetting, Size, TableDecl, TableRow, TestDecl, Trigger, UnionDecl,
-    VariantDecl, Voice,
+    VariantDecl, Verdict, Voice,
 };
 pub use expr::{
     BinaryOp, BuiltinValue, ButtonSet, Cast, Check, Conversion, Expr, ExprKind, Name, Operands,

@@ -51,7 +51,10 @@ fn an_imported_std_proc_is_called_bare() {
 fn a_std_callable_keeps_its_body_and_its_own_file() {
     let src = "use std.sound\nproc go() {\n  sound.stop(.wave)\n}\n";
     let parses = [ldh_syntax::check("t.ldh", src)];
-    let typed = ldh_check::check(&parses).typed.expect("a typed AST");
+    let typed = ldh_check::check(&parses)
+        .runnable()
+        .cloned()
+        .expect("a typed AST");
     let stop = typed
         .callables
         .iter()
@@ -84,7 +87,10 @@ fn a_std_module_using_another_is_typed_with_both() {
     let p = ldh_check::core_lang::debug::elaborated(&parses);
     assert!(p.defects.is_empty(), "{:?}", p.defects);
     assert!(p.diags.is_empty(), "{:?}", p.diags);
-    let typed = ldh_check::check(&parses).typed.expect("a typed AST");
+    let typed = ldh_check::check(&parses)
+        .runnable()
+        .cloned()
+        .expect("a typed AST");
     for (name, file) in [("sound.pulse", 2), ("sequencer.tone", 1)] {
         let c = typed
             .callables

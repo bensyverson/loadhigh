@@ -1,9 +1,11 @@
 //! A whole program into the typed AST (design part 12 ▸ The typed AST):
 //! every declaration's body and defaults elaborated (a default once, at its
 //! declaration, in the declaration's scope, 03:75), the declarations'
-//! facts filled from the symbols (program_decls.rs). The checker gives the
-//! program only when nothing was refused: no diagnostic of error severity,
-//! from the elaborator or the stages before it, and no checker defect.
+//! facts filled from the symbols (program_decls.rs). The program is always
+//! given, with an Error node wherever typing failed (part 12 ▸ The typed
+//! AST, Revision 65); it is `failed` when anything was refused: a
+//! diagnostic of error severity, from the elaborator or the stages before
+//! it, a checker defect, or a part dropped.
 
 use ldh_diag::{Diagnostic, Severity};
 use ldh_ir::ast::{
@@ -18,10 +20,14 @@ use super::super::stmt::{Item, ItemBody, Param};
 use super::{Decls, Elab, Output, Reported, Site, Want};
 use crate::symbols::Symbols;
 
-/// What elaborating a program gives: the typed AST when nothing was
-/// refused, and what the elaborator wrote.
+/// What elaborating a program gives: the typed AST, and what the
+/// elaborator wrote.
 pub(crate) struct Elaborated {
-    pub program: Option<Program>,
+    /// The typed AST, an Error node wherever typing failed.
+    pub program: Program,
+    /// Whether anything was refused or dropped: the tree may hold an Error
+    /// node, or lack a part.
+    pub failed: bool,
     pub out: Output,
     /// The desugarer's and the resolver's diagnostics.
     pub earlier: Vec<Diagnostic>,
@@ -105,9 +111,10 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, today: Today<'_>
         );
         elab.defect(origin, "a part dropped with no diagnostic".to_owned());
     }
-    failed |= !elab.out.defects.is_empty() || refused;
+    failed |= !elab.out.defects.is_empty() || refused || elab.errors > 0;
     Elaborated {
-        program: (!failed).then_some(prog),
+        program: prog,
+        failed,
         out: elab.out,
         earlier,
         drift: resolved.drift.clone(),
@@ -124,7 +131,12 @@ impl<'a> Elab<'a, '_> {
         prog: &mut Program,
     ) -> Result<(), Reported> {
         self.enter_item(file, item);
-        self.declared_types(item)?;
+        // A callable's body is typed around a written type that failed, an
+        // Error type (review rv70 F1); any other item stops at it.
+        let declared = self.declared_types(item);
+        if !matches!(item.body, ItemBody::Callable { .. }) {
+            declared?;
+        }
         let name = item.name.map_or("", |n| n.text);
         let pool_placed = self.pool_places(item);
         let done = match &item.body {
@@ -164,7 +176,6 @@ impl<'a> Elab<'a, '_> {
                         block: Vec::new(),
                     },
                 });
-                let block = block?;
                 let locals = self.locals();
                 if let Some(t) = prog.tests.last_mut() {
                     t.body = Body { locals, block };
@@ -176,7 +187,7 @@ impl<'a> Elab<'a, '_> {
                 let Some(r) = self.decls.records.id(name) else {
                     return Ok(());
                 };
-                let defaults = self.defaults(fields, "field")?;
+                let defaults = self.defaults(fields, "field");
                 if let Some(rec) = prog.records.get_mut(r as usize) {
                     for ((f, d), p) in rec.fields.iter_mut().zip(defaults).zip(fields) {
                         f.default = d;
@@ -190,29 +201,25 @@ impl<'a> Elab<'a, '_> {
                 let Some(u) = self.decls.unions.id(name) else {
                     return Ok(());
                 };
-                let mut failed = None;
                 for (vi, (_, fields)) in variants.iter().enumerate() {
-                    match self.defaults(fields, "field") {
-                        Ok(ds) => {
-                            if let Some(v) = prog
-                                .unions
-                                .get_mut(u as usize)
-                                .and_then(|u| u.variants.get_mut(vi))
-                            {
-                                for ((f, d), p) in v.fields.iter_mut().zip(ds).zip(fields) {
-                                    f.default = d;
-                                    f.origin = p.origin;
-                                }
-                            }
+                    let ds = self.defaults(fields, "field");
+                    if let Some(v) = prog
+                        .unions
+                        .get_mut(u as usize)
+                        .and_then(|u| u.variants.get_mut(vi))
+                    {
+                        for ((f, d), p) in v.fields.iter_mut().zip(ds).zip(fields) {
+                            f.default = d;
+                            f.origin = p.origin;
                         }
-                        Err(why) => failed = Some(why),
                     }
                 }
-                failed.map_or(Ok(()), Err)
+                Ok(())
             }
             ItemBody::Game { edition } => self.game_edition(item, edition.as_ref(), prog),
             ItemBody::Other => Ok(()),
         };
+        let done = done.and(declared);
         pool_placed.map_or(done, Err)
     }
 
@@ -252,14 +259,9 @@ impl<'a> Elab<'a, '_> {
     }
 
     /// Each default of `params`, `Exactly` its declared type, worded as a
-    /// `what` (`parameter`, `field`) default.
-    fn defaults(
-        &mut self,
-        params: &[Param<'a>],
-        what: &str,
-    ) -> Result<Vec<Option<ldh_ir::ast::Expr>>, Reported> {
+    /// `what` (`parameter`, `field`) default; one that failed an Error.
+    fn defaults(&mut self, params: &[Param<'a>], what: &str) -> Vec<Option<ldh_ir::ast::Expr>> {
         let mut out = Vec::new();
-        let mut failed = None;
         for p in params {
             let Some(d) = &p.default else {
                 out.push(None);
@@ -273,15 +275,10 @@ impl<'a> Elab<'a, '_> {
             let r = ty.and_then(|t| {
                 self.checked(d, Want::Exactly(t, Site::named(what, name, p.origin.span)))
             });
-            match r {
-                Ok(e) => out.push(Some(e)),
-                Err(why) => {
-                    out.push(None);
-                    failed = Some(why);
-                }
-            }
+            let e = r.unwrap_or_else(|why| self.error_expr(d.origin, why));
+            out.push(Some(e));
         }
-        failed.map_or(Ok(out), Err)
+        out
     }
 
     fn callable(
@@ -310,12 +307,11 @@ impl<'a> Elab<'a, '_> {
             return Ok(());
         };
         let defaults = self.defaults(params, "parameter");
-        let (mut decl_params, returns) = self.callable_frame(item, name, params, sig)?;
-        let block = body.map(|b| self.body_block(b)).transpose();
-        for (p, d) in decl_params.iter_mut().zip(defaults?) {
+        let (mut decl_params, returns, failed) = self.callable_frame(item, name, params, sig);
+        let block = body.map(|b| self.body_block(b)).unwrap_or_default();
+        for (p, d) in decl_params.iter_mut().zip(defaults) {
             p.default = d;
         }
-        let block = block?.unwrap_or_default();
         let locals = self.locals();
         if let Some(slot) = prog.callables.get_mut(id as usize) {
             *slot = CallableDecl {
@@ -327,7 +323,7 @@ impl<'a> Elab<'a, '_> {
                 body: Body { locals, block },
             };
         }
-        Ok(())
+        failed.map_or(Ok(()), Err)
     }
 
     /// A top-level `let` or `var`: typed against its annotation, or, for an
@@ -355,14 +351,17 @@ impl<'a> Elab<'a, '_> {
         } else {
             None
         };
+        let mut failed = None;
         let (value, untyped) = match (init, declared.clone()) {
-            (Some(e), Some(t)) => (
-                Some(self.checked(
-                    e,
-                    Want::Exactly(t, Site::named(word, name, item.origin.span)),
-                )?),
-                None,
-            ),
+            (Some(e), Some(t)) => {
+                let site = Site::named(word, name, item.origin.span);
+                let v = self.checked(e, Want::Exactly(t, site));
+                let v = v.unwrap_or_else(|why| {
+                    failed = Some(why);
+                    self.error_expr(e.origin, why)
+                });
+                (Some(v), None)
+            }
             // A written type that did not resolve: refused where it is
             // written, or one no design settles (`tb.Index`), typed by its
             // value as an untyped global's; or a member of a module ldh-std
@@ -406,7 +405,7 @@ impl<'a> Elab<'a, '_> {
                 saved,
             };
         }
-        Ok(())
+        failed.map_or(Ok(()), Err)
     }
 
     /// D-LITERAL-RANGE at `init`, top-level `let` `name`'s initializer,
@@ -480,12 +479,12 @@ impl<'a> Elab<'a, '_> {
         self.label = base;
         self.new_body(item.origin.span.start);
         let block = self.body_block(script);
-        let defaults = defaults?;
-        let scene_settings = scene_settings?;
-        if let Some(why) = failed {
-            return Err(why);
-        }
-        let block = block?;
+        // A handler that failed whole (its trigger) is left out, and the
+        // owner is refused; a failed statement in one is an Error node.
+        let scene_settings = scene_settings.unwrap_or_else(|why| {
+            failed = Some(why);
+            Vec::new()
+        });
         let handlers = done;
         let script = Body {
             locals: self.locals(),
@@ -525,6 +524,6 @@ impl<'a> Elab<'a, '_> {
                 }
             }
         }
-        Ok(())
+        failed.map_or(Ok(()), Err)
     }
 }

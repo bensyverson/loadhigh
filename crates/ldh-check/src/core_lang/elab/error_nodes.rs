@@ -1,0 +1,67 @@
+//! Error nodes (design part 12 ▸ The typed AST, Revision 65): what the
+//! elaborator puts in the tree where typing failed, so every program that
+//! parses has a tree, and how a place whose type failed is met: poison,
+//! judged against nothing (part 12 ▸ Unknown is poison).
+
+use ldh_ir::ast::{Origin, Type};
+
+use super::super::tree::{Expr, ExprKind};
+use super::{Elab, Reported, Val, stmts};
+
+impl<'a> Elab<'a, '_> {
+    /// `e` meeting a place whose type failed (Revision 65): typed alone,
+    /// so its own faults are reported and the side tables filled, unless
+    /// only its place could type it (a `.member`, a tuple, a list), and
+    /// then Unknown, judged against nothing.
+    #[inline(never)]
+    pub(super) fn against_error(&mut self, e: &Expr<'a>) -> Val {
+        let alone = !matches!(
+            e.kind,
+            ExprKind::Member(_) | ExprKind::Tuple(_) | ExprKind::List(_) | ExprKind::Rule { .. }
+        );
+        if alone {
+            let _ = self.synth(e);
+        }
+        Val::unknown(e.origin, stmts::refused_type())
+    }
+
+    /// An Error expression at `origin`, where typing failed after `_why`
+    /// (part 12 ▸ The typed AST, Revision 65): its type is Error, poison
+    /// to every reader. A quiet pass's counts nothing: its tree is dropped.
+    pub fn error_expr(&mut self, origin: Origin, why: Reported) -> ldh_ir::ast::Expr {
+        self.error_expr_of(origin, Type::Error, why)
+    }
+
+    /// An Error expression whose type its form gives whatever failed
+    /// inside it (a cast's target), as [`Self::error_expr`].
+    pub fn error_expr_of(&mut self, origin: Origin, ty: Type, _why: Reported) -> ldh_ir::ast::Expr {
+        if !self.quiet {
+            self.errors += 1;
+        }
+        ldh_ir::ast::Expr {
+            ty,
+            origin,
+            kind: ldh_ir::ast::ExprKind::Error,
+        }
+    }
+
+    /// An Error statement at `origin`, as [`Self::error_expr`].
+    pub fn error_stmt(&mut self, origin: Origin, _why: Reported) -> ldh_ir::ast::Stmt {
+        if !self.quiet {
+            self.errors += 1;
+        }
+        ldh_ir::ast::Stmt {
+            origin,
+            kind: ldh_ir::ast::StmtKind::Error,
+        }
+    }
+
+    /// An Error type, for a written type that names nothing or failed, as
+    /// [`Self::error_expr`].
+    pub fn error_type(&mut self, _why: Reported) -> Type {
+        if !self.quiet {
+            self.errors += 1;
+        }
+        Type::Error
+    }
+}

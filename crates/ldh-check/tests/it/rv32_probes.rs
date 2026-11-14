@@ -15,6 +15,9 @@ fn report(src: &str) -> Vec<String> {
     ldh_check::check(&[parse_ok(src)])
         .diagnostics
         .iter()
+        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the elaborator
+        // cannot type yet (fail closed); these tests ask about the other codes.
+        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .map(|d| {
             format!(
                 "{} :{} {} | {}",
@@ -32,6 +35,9 @@ fn codes(src: &str) -> Vec<String> {
     ldh_check::check(&[parse_ok(src)])
         .diagnostics
         .iter()
+        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the elaborator
+        // cannot type yet (fail closed); these tests ask about the other codes.
+        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .map(|d| format!("{} :{}", d.code.name(), d.primary.line))
         .collect()
 }
@@ -289,7 +295,13 @@ fn in_proc(body: &str) -> String {
 /// one diagnostic `body` draws, put in place of `shift`, checks clean.
 #[track_caller]
 fn remedy_checks(body: &str, shift: &str) -> String {
-    let got = ldh_check::check(&[parse_ok(&in_proc(body))]).diagnostics;
+    let got = ldh_check::check(&[parse_ok(&in_proc(body))])
+        .diagnostics
+        .into_iter()
+        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the elaborator
+        // cannot type yet (fail closed); these tests ask about the other codes.
+        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
+        .collect::<Vec<_>>();
     assert_eq!(got.len(), 1, "{body}: {:#?}", report(&in_proc(body)));
     let remedy = got[0].remedy.clone().expect("a remedy");
     let after = remedy.split_once(": ").map_or(remedy.as_str(), |(_, r)| r);
@@ -456,6 +468,9 @@ fn a_u8_sum_in_a_u16_let_is_out_of_range_in_u8() {
     let got: Vec<String> = ldh_check::check(&[p])
         .diagnostics
         .iter()
+        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the elaborator
+        // cannot type yet (fail closed); these tests ask about the other codes.
+        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .map(|d| format!("{}: {} :{}", d.code.name(), d.message, d.primary.line))
         .collect();
     assert_eq!(

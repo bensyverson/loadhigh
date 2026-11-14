@@ -5,7 +5,7 @@
 //! with it: design part 12 ▸ The typed AST) tick by tick for a case's
 //! [`ldh_ir::Input`] and gives one [`ldh_ir::TraceRecord`] per tick;
 //! [`Interp`] runs it a tick at a time. It runs only a program `ldh check`
-//! accepts, since only such a program has a typed AST ([`REFUSED`]). It runs the tick of design
+//! accepts: a refused one's typed AST may hold Error nodes ([`REFUSED`]). It runs the tick of design
 //! part 04 ▸ 3; a debug check (04 ▸ 6) or a construct not built yet stops
 //! the run with a typed [`RunError`], never a panic.
 //!
@@ -87,8 +87,7 @@ impl<'a> Interp<'a> {
     /// its seed and under its step budget.
     pub fn start(checked: &'a Checked<'a>, options: &RunOptions) -> Result<Self, RunError> {
         let typed = checked
-            .typed
-            .as_ref()
+            .runnable()
             .ok_or_else(|| Unsupported::new(REFUSED, ""))?;
         let model = Model::new(&checked.program, typed)?;
         let start = match &options.scene {

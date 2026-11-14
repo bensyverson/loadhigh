@@ -8,7 +8,9 @@ use crate::ast_fixture::program;
 
 /// Every variant of `Type`, matched with no wildcard, so a new variant does
 /// not compile until it is placed here. None is Unknown, a literal type or
-/// a tuple: design part 12 ▸ The typed AST 1.
+/// a tuple: design part 12 ▸ The typed AST 1. `Error` is the one type that
+/// is not concrete, and only a refused program's tree holds it (Revision
+/// 960).
 fn concrete(t: &Type) -> bool {
     match t {
         Type::Unit
@@ -34,6 +36,7 @@ fn concrete(t: &Type) -> bool {
         | Type::Frame(_)
         | Type::Anim(_) => true,
         Type::Optional(t) | Type::Array(t, _) | Type::Ring(t, _) => concrete(t),
+        Type::Error => false,
     }
 }
 

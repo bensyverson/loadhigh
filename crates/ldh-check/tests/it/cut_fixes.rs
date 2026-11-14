@@ -218,7 +218,7 @@ fn rands(body: &str) -> (Vec<String>, bool) {
         .iter()
         .map(|d| format!("{} {}", d.code.name(), d.message))
         .collect();
-    (said, c.typed.is_some())
+    (said, c.runnable().is_some())
 }
 
 /// F6: a shift's right side is its count, any unsigned integer, so the

@@ -308,7 +308,7 @@ fn secs(src: &str) -> f64 {
             let t = std::time::Instant::now();
             let c = ldh_check::check(&files);
             assert!(
-                c.typed.is_some(),
+                c.runnable().is_some(),
                 "{:?}",
                 c.diagnostics.iter().take(2).collect::<Vec<_>>()
             );

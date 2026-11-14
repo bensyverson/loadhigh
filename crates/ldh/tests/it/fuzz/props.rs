@@ -96,21 +96,21 @@ fn a_construct_not_built_yet_stops_the_run_and_breaks_nothing() {
     assert_eq!(j.failures, []);
 }
 
-/// A program the checker accepts that has no typed AST: a global of a
-/// type from a module ldh-std does not embed, a defect of the elaborator's
-/// (an elaborator refusal refuses the program since the cut-over, leaf
-/// kVipam, so a method of an array no longer serves).
+/// A global of a type from a module ldh-std does not embed is a defect of
+/// the elaborator's. It was accepted with no typed AST, which broke
+/// property 1; since part 12 Revision 65 such a defect is D-CHECKER-GAP
+/// (fail closed), so the program is refused and breaks nothing.
 #[test]
-fn an_accepted_program_with_no_typed_ast_breaks_property_1() {
+fn an_elaborator_defect_is_refused_not_accepted_untyped() {
     let src = "game G { target: dmg, edition: 1 }\nuse std.topdown { Talkable }\nactor Npc: Talkable 16x16 {\n  hp: u8 = 1\n}\nvar rocks: Talkable? = none\nscene A {\n  loop { yield }\n}\nstart A\n";
     let j = judge(src);
-    assert!(j.accepted && !j.typed, "{j:?}");
-    let f = &j.failures[0];
-    assert_eq!(f.property, Property::Runs);
-    assert!(f.key.starts_with("untyped: "), "{}", f.key);
-    assert!(
-        !f.key.contains("rocks"),
-        "the key leaves the program's names out: {}",
-        f.key
-    );
+    assert!(!j.accepted && !j.typed, "{j:?}");
+    assert_eq!(j.failures, []);
+    let files = vec![ldh_syntax::check("t.ldh", src)];
+    let codes: Vec<&str> = ldh_check::check(&files)
+        .diagnostics
+        .iter()
+        .map(|d| d.code.name())
+        .collect();
+    assert_eq!(codes, ["D-CHECKER-GAP"]);
 }

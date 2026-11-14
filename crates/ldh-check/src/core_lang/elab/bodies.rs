@@ -53,26 +53,45 @@ impl<'a> Elab<'a, '_> {
     }
 
     /// Callable `name`'s frame, with signature `sig`: its parameters and
-    /// result in the frame; the parameters' declarations and the result.
+    /// result in the frame; the parameters' declarations, the result, and
+    /// why any of them failed. A type that failed is an Error type, poison
+    /// to the body, which is still typed around it (part 12 ▸ The typed
+    /// AST, Revision 65; review rv70 F1).
     pub(super) fn callable_frame(
         &mut self,
         item: &Item<'a>,
         name: &str,
         params: &[Param<'a>],
         sig: &CallableSig<'_>,
-    ) -> Result<(Vec<IrParam>, Type), Reported> {
+    ) -> (Vec<IrParam>, Type, Option<Reported>) {
         let mut decl_params = Vec::new();
+        let mut failed = None;
+        // A written type the elaborator refused before (decl_types.rs) is
+        // that refusal's; any other it cannot say is a defect.
+        let refused = self
+            .refused_decls_at
+            .contains(&(item.origin.file, item.origin.span));
         for (i, p) in params.iter().enumerate() {
             let pname = p.name.map_or("", |n| n.text);
             let ty = sig
                 .params
                 .get(i)
                 .and_then(|s| self.decls.param_ty(name, i, &s.ty));
-            if let Some(why) = self.unknown_pool(name, i, p.origin) {
-                return Err(why);
-            }
-            let Some(ty) = ty else {
-                return Err(self.defect(p.origin, format!("a parameter with no type: {pname}")));
+            let ty = match (self.unknown_pool(name, i, p.origin), ty) {
+                (None, Some(ty)) => ty,
+                (Some(why), _) => {
+                    failed = Some(why);
+                    self.error_type(why)
+                }
+                (None, None) => {
+                    let why = if refused {
+                        super::stmts::refused_type()
+                    } else {
+                        self.defect(p.origin, format!("a parameter with no type: {pname}"))
+                    };
+                    failed = Some(why);
+                    self.error_type(why)
+                }
             };
             self.frame.params.push(ty.clone());
             self.frame.param_names.push((pname.to_owned(), p.inout));
@@ -88,11 +107,20 @@ impl<'a> Elab<'a, '_> {
             Ty::Unit => Some(Type::Unit),
             t => self.decls.ty(t),
         };
-        let Some(returns) = returns else {
-            return Err(self.defect(item.origin, format!("no result type for {name}")));
+        let returns = match returns {
+            Some(t) => t,
+            None => {
+                let why = if refused {
+                    super::stmts::refused_type()
+                } else {
+                    self.defect(item.origin, format!("no result type for {name}"))
+                };
+                failed = Some(why);
+                self.error_type(why)
+            }
         };
         self.frame.callable = name.to_owned();
         self.frame.returns = Some(returns.clone());
-        Ok((decl_params, returns))
+        (decl_params, returns, failed)
     }
 }

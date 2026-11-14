@@ -2,8 +2,8 @@
 //! Positions): each core statement elaborated into the typed AST, every
 //! expression in it checked under the `want` its row names. A statement
 //! whose parts fail still checks the rest, so one fault gives its own
-//! diagnostics and no more, and the statement is dropped with the error's
-//! token (no Unknown reaches the tree).
+//! diagnostics and no more, and the statement is an Error node in the tree
+//! (no Unknown reaches it; part 12 ▸ The typed AST, Revision 65).
 //!
 //! Statements nest, and `block` → `stmt` → a form's helper recurses once per
 //! level, so `stmt`'s arms are each one call to an out-of-line helper
@@ -26,29 +26,33 @@ pub(super) fn parser() -> Reported {
     Reported::upstream(Upstream::Parser)
 }
 
+/// Upstream's token: a written type refused where it is written (the
+/// resolver's D-UNKNOWN-NAME, or decl_types.rs), read again.
+pub(super) fn refused_type() -> Reported {
+    Reported::upstream(Upstream::Resolver)
+}
+
 impl<'a> Elab<'a, '_> {
-    /// A block: each statement in order, the names narrowed in it, and the
-    /// early exits noted in it (unchecked.rs), dropped at its end.
-    pub(crate) fn block(&mut self, b: &Block<'a>) -> Result<IrBlock, Reported> {
+    /// A block: each statement in order, a failed one an Error node, the
+    /// names narrowed in it, and the early exits noted in it
+    /// (unchecked.rs), dropped at its end.
+    pub(crate) fn block(&mut self, b: &Block<'a>) -> IrBlock {
         let marks = (self.frame.narrowed.len(), self.frame.exits.len());
         let mut out = Vec::with_capacity(b.stmts.len());
-        let mut failed = None;
         for (i, s) in b.stmts.iter().enumerate() {
             self.temp_want = self.temp_want(s, b.stmts.get(i + 1));
             if let Err(why) = self.stmt(s, &mut out) {
-                failed = Some(why);
+                let e = self.error_stmt(s.origin, why);
+                out.push(e);
             }
         }
         self.unnarrow(marks.0);
         self.frame.exits.truncate(marks.1);
-        match failed {
-            Some(why) => Err(why),
-            None => Ok(out),
-        }
+        out
     }
 
-    pub(super) fn opt_block(&mut self, b: Option<&Block<'a>>) -> Result<Option<IrBlock>, Reported> {
-        b.map(|b| self.block(b)).transpose()
+    pub(super) fn opt_block(&mut self, b: Option<&Block<'a>>) -> Option<IrBlock> {
+        b.map(|b| self.block(b))
     }
 
     /// One statement. Its arms hold only a boxed kind each, so its frame
@@ -170,7 +174,7 @@ impl<'a> Elab<'a, '_> {
 
     #[inline(never)]
     fn boxed_allow(&mut self, b: &Block<'a>) -> Result<Box<SK>, Reported> {
-        self.block(b).map(|b| Box::new(SK::AllowTear(b)))
+        Ok(Box::new(SK::AllowTear(self.block(b))))
     }
 
     #[inline(never)]
@@ -495,19 +499,8 @@ impl<'a> Elab<'a, '_> {
         blocks: &[Block<'a>],
         finally: Option<&Block<'a>>,
     ) -> Result<SK, Reported> {
-        let mut branches = Vec::new();
-        let mut failed = None;
-        for b in blocks {
-            match self.block(b) {
-                Ok(b) => branches.push(b),
-                Err(why) => failed = Some(why),
-            }
-        }
+        let branches = blocks.iter().map(|b| self.block(b)).collect();
         let finally = self.opt_block(finally);
-        if let Some(why) = failed {
-            return Err(why);
-        }
-        let finally = finally?;
         Ok(if par {
             SK::Par { branches, finally }
         } else {

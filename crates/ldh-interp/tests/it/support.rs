@@ -23,7 +23,7 @@ pub fn check(files: &[Parse]) -> ldh_check::Checked<'_> {
             .diagnostics
             .iter()
             .any(|d| d.severity == ldh_diag::Severity::Error);
-        if accepted && checked.typed.is_none() {
+        if accepted && checked.runnable().is_none() {
             record_untyped(std::path::Path::new(&dir), files);
         }
     }
@@ -90,7 +90,7 @@ pub fn not_run(files: &[Parse], code: &str) {
         !errors.is_empty() && errors.iter().all(|e| *e == code),
         "the checker's errors: {errors:?}"
     );
-    assert!(checked.typed.is_none(), "a refused program has a typed AST");
+    assert!(!checked.typed.runnable(), "a refused program is runnable");
     match ldh_interp::trace(&checked, &input(1, &[])) {
         Err(ldh_interp::RunError::Unsupported(u)) if u.what == ldh_interp::REFUSED => {}
         other => panic!("expected the interpreter to refuse it, got {other:?}"),
@@ -98,14 +98,15 @@ pub fn not_run(files: &[Parse], code: &str) {
 }
 
 /// The elaborator's diagnostics for `files` (`CODE [text] message |
-/// remedy`), a program with no typed AST: the interpreter does not run it.
+/// remedy`), a program the checker refuses: the interpreter does not run
+/// it.
 /// Today's checker may still accept it until the cut-over (leaf `kVipam`)
 /// makes the elaborator's verdict the checker's; shadow mode shows only a
 /// judge's code, so a refusal such as D-ANNOTATION-NEEDED is visible here
 /// and not there.
 pub fn no_typed_ast(files: &[Parse]) -> Vec<String> {
     let checked = check(files);
-    assert!(checked.typed.is_none(), "it has a typed AST");
+    assert!(!checked.typed.runnable(), "it is runnable");
     match ldh_interp::trace(&checked, &input(1, &[])) {
         Err(ldh_interp::RunError::Unsupported(u)) if u.what == ldh_interp::REFUSED => {}
         other => panic!("expected the interpreter to refuse it, got {other:?}"),

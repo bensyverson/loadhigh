@@ -216,6 +216,9 @@ impl<'a> Exec<'_, 'a> {
     fn leaf_form(&mut self, e: &'a ast::Expr, env: &mut Env, base: usize) -> R<Val> {
         let at = self.text(&e.origin);
         match &e.kind {
+            // Never met: a tree holding an Error is refused before it runs
+            // (lib.rs ▸ Interp::new).
+            ExprKind::Error => Err(Unsupported::new(crate::REFUSED, at).into()),
             ExprKind::Member(m) => Ok(Val::Num(Value::new(i64::from(m.0), Scalar::U8))),
             ExprKind::None => match &e.ty {
                 Type::Optional(inner) if matches!(**inner, Type::Kind(_) | Type::Protocol(_)) => {

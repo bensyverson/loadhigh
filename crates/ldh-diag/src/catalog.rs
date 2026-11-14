@@ -675,6 +675,10 @@ catalog! {
         "sram: {value} is no size a {target} cartridge offers",
         "write one of {sizes}, a byte count",
         [("value", "8000"), ("target", "dmg"), ("sizes", "8192, 32768")];
+    CheckerGap = "D-CHECKER-GAP", Never,
+        "the checker cannot type this yet: {what}",
+        "write it another way for now: this is a gap in ldh check, not a rule of the language",
+        [("what", "a range outside a for loop")];
 
     InexactLiteral = "W-INEXACT-LITERAL", Always,
         "{literal} is not exact in {ty}; using {value} ({num}/256); neighbor {neighbor} ({neighbor_num}/256)",

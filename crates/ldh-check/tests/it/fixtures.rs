@@ -42,6 +42,12 @@ const S4_FINDINGS: &[&str] = &[
     "shmup: 359:28: D-UNKNOWN-NAME: oam.drawn_within is not declared; nearest: oam.max_per_line; 361:28: D-UNKNOWN-NAME: oam.drawn_within is not declared; nearest: oam.max_per_line",
 ];
 
+/// The S4 programs refused only with D-CHECKER-GAP: each uses a std
+/// module ldh-std does not embed (std.blocks, std.topdown), whose members
+/// the elaborator cannot type, and each was accepted with no typed AST
+/// until the fail-closed rule (part 12 Revision 65, 08 D-CHECKER-GAP).
+const S4_GAPS: &[&str] = &["blocks", "round3-blocks", "topdown"];
+
 fn s4_findings() -> Vec<&'static str> {
     S4_FINDINGS.to_vec()
 }
@@ -178,6 +184,11 @@ fn the_s4_corpus_checks_clean() {
         if ds.is_empty() {
             continue;
         }
+        let gaps_only = ds.iter().all(|d| d.code == ldh_diag::Code::CheckerGap);
+        if gaps_only && S4_GAPS.contains(&stem(&path).as_str()) {
+            seen.push(stem(&path));
+            continue;
+        }
         if findings.contains(&found.as_str()) {
             seen.push(found);
         } else {
@@ -185,7 +196,7 @@ fn the_s4_corpus_checks_clean() {
         }
     }
     // A finding that stops firing must leave the list with its ruling.
-    for f in &findings {
+    for f in findings.iter().chain(S4_GAPS) {
         if !seen.iter().any(|s| s == f) {
             problems.push(format!("listed in S4_FINDINGS but not found: {f}"));
         }

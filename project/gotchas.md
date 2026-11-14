@@ -220,13 +220,13 @@ Symbols gives `tiles` and `animtiles` declarations one `Def`, so counting a prog
 
 `ldh_ir::ast::Program`'s kinds, pools, globals and the rest are indexed by id, and the elaborator numbers ids by sorted name (core_lang/elab/decls.rs ▸ `Ids`), so `typed.kinds` puts `actor P` before an earlier `actor Q`. Leaf `YiU7Z2` built the interpreter's walk from that order and broke eight frozen traces and four freeze tests, all of which read like suspension bugs; `var` initializers ran in name order too. Read declaration order from each declaration's origin (`(origin.file, origin.span.start)`), as model.rs does (part 12 ▸ The typed AST 7).
 
-## 2026-11-13 — An accepted program can still have no typed AST: an elaborator defect
+## 2026-11-13 — Parallel agents collide on design-part revision numbers
 
-Since the cut-over (part 12 Revision 61) every refusal of the elaborator, the desugarer and the Core resolver refuses the program where the walk gave no error, but an elaborator defect (a form it cannot build yet, a std module ldh-std does not embed) gives no diagnostic, so the program is accepted with `Checked.typed == None` and the interpreter refuses it (`ldh_interp::REFUSED`). `python3 -I scripts/untyped_survey.py` lists those programs (leaf `hNndjM`). Separately, parallel agents still collide on design-part revision numbers: grep each part's `Revision N (` for duplicates after every squash.
+Grep each part's `Revision N (` for duplicates after every squash.
 
 ## 2026-11-13 — The typed AST holds no `asm` item, and implied declarations sit at file 0, byte 0
 
-An `asm proc` is in none of `ldh_ir::ast::Program`'s lists (symbols.rs gives it `Def::Proc`, but the elaborator's skeleton builds no `CallableDecl` for it), and a program that calls one checks clean yet has no typed AST, so the interpreter refuses it as REFUSED (leaf `Ijxin6`, crates/ldh-interp/tests/it/rv66a.rs). The lists also carry declarations the language implies (the built-in records), whose origin is `FileId(0)`, span 0..0, `Link::Hidden(Implied)`: they sort first by `(file, start)` and read as "" through the source, so filter on `Link::Cst(_)` before treating an origin as something the program wrote. A std module's declarations have file ids past `program.files.len()`.
+An `asm proc` is in none of `ldh_ir::ast::Program`'s lists (symbols.rs gives it `Def::Proc`, but the elaborator's skeleton builds no `CallableDecl` for it), so a program that calls one is refused with D-CHECKER-GAP since part 12 Revision 65 (leaf `Ijxin6`, crates/ldh-interp/tests/it/rv66a.rs). The lists also carry declarations the language implies (the built-in records), whose origin is `FileId(0)`, span 0..0, `Link::Hidden(Implied)`: they sort first by `(file, start)` and read as "" through the source, so filter on `Link::Cst(_)` before treating an origin as something the program wrote. A std module's declarations have file ids past `program.files.len()`.
 
 ## 2026-11-13 — An actor's or scene's script has no `Block` node; a worktree agent that may not commit syncs by patch
 
@@ -256,3 +256,7 @@ Since the cut-over the CST passes read `expr_types` and `resolutions` from the e
 ## 2026-11-13 — The flow walk reads a chain through a narrowed name only through marked links
 
 Since leaf `nGXwvM`, unwrapped_chain.rs ▸ unwrapped_chain (the flow walk's, through optional_judge.rs) descends from a field read to its root only through the links the elaborator marked as read through a narrowed name (`Output::narrowed_links`, written by side_tables.rs ▸ member_through beside the link's Unknown entry); any other Unknown link stops it, since it is poison (a chain past the depth limit was walked to its root at every link, quadratic). A new elaborator form that reads a member through a narrowed name must mark it there too, or the flow walk stops short and D-OPTIONAL-UNCHECKED goes silent past it. The walk's own typing (optional_escapes.rs) still descends through every untyped link (`Links::Untyped`).
+
+## 2026-11-13 — A test's "clean" may filter D-CHECKER-GAP; the probe's `program` is None when the tree holds an Error
+
+Since part 12 Revision 65 every program has a typed AST (`Checked::typed`, with a `verdict`; `Checked::runnable()` is the old `Option`), and an elaborator defect nothing else refuses is D-CHECKER-GAP. Leaf `48599m` made the diagnostic helpers of about twenty-five ldh-check test files drop D-CHECKER-GAP (`grep -rln CheckerGap crates/ldh-check/tests`), since their programs use a form the elaborator cannot type yet (an unembedded std module, question 432's list) and they ask about other codes: such a test's "clean" means clean but for checker gaps, and a gap fixed there shows in no failure. `core_lang::debug::elaborated(..).program` is printed only when the elaborator's tree holds no Error and lost no part, and its `old_clean` leaves D-CHECKER-GAP out, as it leaves the elaborator's own diagnostics out.

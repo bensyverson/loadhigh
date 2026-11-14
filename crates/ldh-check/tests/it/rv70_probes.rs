@@ -1,6 +1,8 @@
 //! Review rv70's probes of the cut-over (83392276) and the commits before
-//! it. Each is ignored and fails under `--include-ignored` while its
-//! finding stands.
+//! it. Each was ignored while its finding stood; F3, F6 and F7 were
+//! settled by leaf nGXwvM, F1, F2, F4 and F5 by leaf 48599m (part 12
+//! Revision 65; F5's programs are D-CHECKER-GAP until question 432 rules
+//! each a diagnostic of its own).
 
 fn parse(src: &str) -> ldh_syntax::Parse {
     let p = ldh_syntax::check("t.ldh", src);
@@ -26,7 +28,7 @@ fn report(src: &str) -> (Vec<String>, bool) {
             )
         })
         .collect();
-    (ds, c.typed.is_some())
+    (ds, c.runnable().is_some())
 }
 
 #[track_caller]
@@ -71,7 +73,6 @@ proc zap(k: K) {
 /// commit (and shadow mode) reported each of these beside the
 /// D-UNKNOWN-NAME.
 #[test]
-#[ignore = "rv70 F1: an unknown parameter type empties its body's side tables"]
 fn rv70_f1_a_body_beside_an_unknown_parameter_type_keeps_its_flow_reports() {
     // The flow walk's D-OPTIONAL-UNCHECKED.
     has(
@@ -108,10 +109,9 @@ fn rv70_f1_a_body_beside_an_unknown_parameter_type_keeps_its_flow_reports() {
 /// only once the other is fixed. Without the read of `top` it is
 /// D-UNKNOWN-NAME.
 #[test]
-#[ignore = "rv70 F2: merge drops the resolver's only report of a fault beside another error"]
 fn rv70_f2_an_unknown_pool_kind_is_reported_beside_another_error() {
     let alone = "proc q(z: pool Nope) {\n}\n";
-    has(alone, "D-UNKNOWN-NAME");
+    has(alone, "D-UNKNOWN-NAME 1:16");
     has(
         &format!("{K}proc q(z: pool Nope) {{\n  g = top.hp\n}}\n"),
         "D-UNKNOWN-NAME",
@@ -127,7 +127,6 @@ fn rv70_f2_an_unknown_pool_kind_is_reported_beside_another_error() {
 /// `rand(0, 300)` the same typing gives a false D-LITERAL-RANGE "300 does
 /// not fit u8" though the place is a `u16`.
 #[test]
-#[ignore = "rv70 F3: a hidden rand local beside a literal takes the literal's own u8"]
 fn rv70_f3_rand_beside_a_literal_is_not_typed_by_it() {
     let d = "var w: u16 = 0\n";
     for body in [
@@ -150,7 +149,6 @@ fn rv70_f3_rand_beside_a_literal_is_not_typed_by_it() {
 /// `b` is, so 300 is a fault of its own; the parent commit reported it
 /// beside D-OPTIONAL-UNCHECKED, and with `b: Ball` the cut-over still does.
 #[test]
-#[ignore = "rv70 F4: D-LITERAL-RANGE lost in an operand beside an optional read"]
 fn rv70_f4_a_literal_fault_beside_an_unchecked_optional_is_kept() {
     let d = "actor Ball 8x8 {\n  vx: i8 = 0\n}\nvar w: u16 = 0\n";
     has(
@@ -173,7 +171,6 @@ fn rv70_f4_a_literal_fault_beside_an_unchecked_optional_is_kept() {
 /// D-OPTIONAL-UNCHECKED, which the read `g = xs[i].vx` and the global
 /// pool's write `shots[i].vx = 1` both draw.
 #[test]
-#[ignore = "rv70 F5: elaborator defects accept programs with no typed AST"]
 fn rv70_f5_no_program_is_accepted_untyped() {
     let d = "actor Shot 8x8 {\n  vx: i8 = 0\n  mate: Shot? = none\n}\npool shots: Shot[4]\nvar g: i8 = 0\nvar n: u8 = 0\n";
     // Pins: refused, the read and a global pool's write.
@@ -225,7 +222,6 @@ fn rv70_f5_no_program_is_accepted_untyped() {
 /// = rand(0, 3)` then `s <<= k` are clean; a `px` place is newly refused
 /// (the parent accepted it; shadow mode accepted all four).
 #[test]
-#[ignore = "rv70 F6: a shift count's hidden rand local is typed as the shifted place"]
 fn rv70_f6_a_shift_by_rand_is_typed_as_a_count() {
     let d = "var s: i8 = 0\nvar p: px = 0.0\nvar ws: i16[2] = [0, 0]\n";
     let ok = |body: &str| {
@@ -253,7 +249,6 @@ fn rv70_f6_a_shift_by_rand_is_typed_as_a_count() {
 /// `t.w = rand(0, 300)` inside `if let t = top` are clean. The parent
 /// commit accepted it (with no typed AST).
 #[test]
-#[ignore = "rv70 F7: a chain write's effectful right side is D-ANNOTATION-NEEDED"]
 fn rv70_f7_a_chain_write_of_rand_is_typed_by_its_place() {
     let d = "actor Ball 8x8 {\n  vx: i8 = 0\n  w: u16 = 0\n}\nvar top: Ball? = none\n";
     let ok = |body: &str| {

@@ -281,7 +281,7 @@ impl<'a> Elab<'a, '_> {
         let otherwise = self.opt_block(otherwise);
         Ok(SK::Spawn {
             spawn: spawn?,
-            otherwise: otherwise?,
+            otherwise,
         })
     }
 }

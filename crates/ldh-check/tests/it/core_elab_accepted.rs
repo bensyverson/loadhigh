@@ -38,7 +38,7 @@ fn typed(src: &str) -> Program {
     let checked = ldh_check::check(&files);
     let errors = today(&files);
     assert!(errors.is_empty(), "today: {errors:?}");
-    match checked.typed {
+    match checked.runnable().cloned() {
         Some(p) => p,
         None => panic!("no typed AST: {:?}", elaborated(&files)),
     }

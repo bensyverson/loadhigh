@@ -146,6 +146,22 @@ impl<'a> Elab<'a, '_> {
             return None;
         };
         let path = path.clone();
+        // At the name itself, not the whole parameter (review rv70 F2).
+        let written =
+            &self.files[at.file.0 as usize].source()[at.span.start as usize..at.span.end as usize];
+        let at = match written.rfind(path.as_str()) {
+            Some(i) => Origin {
+                span: ldh_ir::ast::Span {
+                    start: at.span.start + i as u32,
+                    end: at.span.start + (i + path.len()) as u32,
+                },
+                ..at
+            },
+            None => at,
+        };
+        if !self.quiet {
+            self.out.sole.insert((at.file.0, at.span));
+        }
         Some(self.unknown_named(&path, &[], at))
     }
 

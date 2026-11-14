@@ -225,7 +225,7 @@ fn rv56_nested_it_is_refused_by_check() {
         assert!(
             !c.diagnostics.is_empty(),
             "no diagnostic, typed AST {}\n{src}",
-            c.typed.is_some()
+            c.runnable().is_some()
         );
     }
 }
@@ -276,7 +276,7 @@ fn rv56_ok_member_index_first_wins() {
     let parses = parse(src);
     let c = ldh_check::check(&parses);
     assert!(c.diagnostics.is_empty(), "{:?}", c.diagnostics);
-    let dbg = format!("{:?}", c.typed.expect("typed"));
+    let dbg = format!("{:?}", c.runnable().cloned().expect("typed"));
     let frames: Vec<&str> = dbg
         .match_indices("Frame { sprite: ")
         .map(|(i, _)| &dbg[i..i + 40])

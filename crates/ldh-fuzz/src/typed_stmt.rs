@@ -167,6 +167,7 @@ impl<'p> Walk<'p> {
 
     fn stmt(&mut self, s: &Stmt) {
         match &s.kind {
+            StmtKind::Error => self.error_node(&s.origin),
             StmtKind::Let { binder, value } => self.local(binder.slot.index(), value),
             StmtKind::Destructure { bindings } => {
                 for (b, v) in bindings {

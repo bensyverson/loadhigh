@@ -22,6 +22,10 @@ pub(super) fn both_say(body: &str) -> (Vec<String>, Vec<String>) {
     let today = ldh_check::check(&parses)
         .diagnostics
         .iter()
+        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the
+        // elaborator cannot type yet (fail closed); these tests ask about
+        // the other codes.
+        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .map(|d| {
             format!(
                 "{} {} | {}",

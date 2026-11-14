@@ -9,7 +9,13 @@ fn parse_ok(src: &str) -> ldh_syntax::Parse {
 }
 
 fn diags(src: &str) -> Vec<ldh_diag::Diagnostic> {
-    ldh_check::check(&[parse_ok(src)]).diagnostics
+    ldh_check::check(&[parse_ok(src)])
+        .diagnostics
+        .into_iter()
+        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the elaborator
+        // cannot type yet (fail closed); these tests ask about the other codes.
+        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
+        .collect::<Vec<_>>()
 }
 
 fn names(src: &str) -> Vec<String> {

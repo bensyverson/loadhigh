@@ -16,6 +16,9 @@ fn names(src: &str) -> Vec<String> {
     ldh_check::check(&[parse_ok(src)])
         .diagnostics
         .iter()
+        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the elaborator
+        // cannot type yet (fail closed); these tests ask about the other codes.
+        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .map(|d| format!("{} {}", d.code.name(), d.message))
         .collect()
 }
@@ -24,6 +27,9 @@ fn remedies(src: &str, code: &str) -> Vec<String> {
     ldh_check::check(&[parse_ok(src)])
         .diagnostics
         .iter()
+        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the elaborator
+        // cannot type yet (fail closed); these tests ask about the other codes.
+        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .filter(|d| d.code.name() == code)
         .map(|d| d.remedy.clone().unwrap_or_default())
         .collect()

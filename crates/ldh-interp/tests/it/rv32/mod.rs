@@ -32,7 +32,7 @@ fn probe(body: &str) -> (Vec<String>, Option<Result<Vec<TraceRecord>, RunError>>
     }
     // Accepted by today's checker and refused by the elaborator: no typed
     // AST, so refused for the run (crate::support::no_typed_ast).
-    if checked.typed.is_none() {
+    if checked.runnable().is_none() {
         return (crate::support::no_typed_ast(&files), None);
     }
     (errors, Some(run(&files, &input(1, &[]))))

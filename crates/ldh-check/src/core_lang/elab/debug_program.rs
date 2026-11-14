@@ -27,13 +27,15 @@ pub fn elaborated(files: &[Parse]) -> ProgramProbe {
     let checked = crate::check(files);
     let (symbols, effects) = (&checked.program.symbols, &checked.program.effects);
     let today = |old_clean| Today { old_clean, effects };
-    // The checker's list holds the elaborator's diagnostics too; the
-    // walk's verdict leaves them out.
+    // The checker's list holds the elaborator's diagnostics too, and its
+    // defects as D-CHECKER-GAP (lib.rs ▸ checker_gaps); the walk's verdict
+    // leaves them out.
     let own = elaborate(files, symbols, today(true)).out.diags;
-    let old_clean = !checked
-        .diagnostics
-        .iter()
-        .any(|d| d.severity == ldh_diag::Severity::Error && !own.contains(d));
+    let old_clean = !checked.diagnostics.iter().any(|d| {
+        d.severity == ldh_diag::Severity::Error
+            && d.code != ldh_diag::Code::CheckerGap
+            && !own.contains(d)
+    });
     let e = elaborate(files, symbols, today(old_clean));
     // A std module's file is numbered after the program's (std_merge.rs).
     let text = |file: u32, s: ldh_ir::ast::Span| match files.get(file as usize) {
@@ -43,7 +45,7 @@ pub fn elaborated(files: &[Parse]) -> ProgramProbe {
         None => format!("std file {file}"),
     };
     ProgramProbe {
-        program: e.program.as_ref().map(|p| Printer::new(p).program()),
+        program: (!e.failed).then(|| Printer::new(&e.program).program()),
         diags: e
             .out
             .diags

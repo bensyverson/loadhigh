@@ -48,7 +48,7 @@ fn the_actors_help_pages_example_types_and_runs() {
     let example = &page[start..end];
     let files = parse_clean("actors.ldh", example);
     assert!(
-        crate::support::check(&files).typed.is_some(),
+        crate::support::check(&files).runnable().is_some(),
         "no typed AST"
     );
     let spriteless: String = example

@@ -162,6 +162,6 @@ fn std_shmups_bodies_give_a_typed_ast() {
     ] {
         has(&t, want);
     }
-    let typed = ldh_check::check(&parses).typed;
-    assert!(typed.is_some(), "Checked.typed is None");
+    let typed = ldh_check::check(&parses).runnable().cloned();
+    assert!(typed.is_some(), "not runnable");
 }

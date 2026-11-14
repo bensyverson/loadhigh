@@ -70,6 +70,8 @@ impl<'a> Elab<'a, '_> {
             return Val::unknown(origin, why);
         }
         match self.name_type(text, res) {
+            // A parameter whose written type failed: poison (Revision 65).
+            Ok((_, Type::Error)) => Val::unknown(origin, super::stmts::refused_type()),
             Ok((name, ty)) => Val::Typed(Typed {
                 ty,
                 origin,

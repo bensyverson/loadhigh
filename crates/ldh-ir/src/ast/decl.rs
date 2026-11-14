@@ -35,6 +35,30 @@ pub struct Program {
     pub tile_props: Vec<String>,
     /// `start NAME`.
     pub start: Option<SceneId>,
+    /// Whether the checker accepted the program: only an accepted tree is
+    /// run or lowered, and only a refused one may hold an Error node.
+    pub verdict: Verdict,
+}
+
+/// The checker's verdict on a program (part 12 ▸ The typed AST, Revision
+/// 960): every program that parses has a tree, and a refused one holds an
+/// Error node wherever typing failed. Refused until the checker says
+/// otherwise, so a tree nobody judged is never run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Verdict {
+    /// No error: the tree holds no Error node, and an executor may run it.
+    Accepted,
+    /// The checker reported an error, or typing failed somewhere.
+    #[default]
+    Refused,
+}
+
+impl Program {
+    /// Whether an executor may run or lower this tree: the checker
+    /// accepted it.
+    pub fn runnable(&self) -> bool {
+        self.verdict == Verdict::Accepted
+    }
 }
 
 /// `game NAME { target: dmg, edition: 1, … }`, the manifest: each setting

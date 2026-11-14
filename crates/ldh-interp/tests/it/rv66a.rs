@@ -240,16 +240,16 @@ fn rv66a_m1_an_unbuilt_item_is_refused_naming_its_declaration() {
 }
 
 /// rv66a M1: the typed AST holds no `asm` item, and a program that calls
-/// one has no typed AST, so it is refused before the model is read; one
-/// never called changes nothing the interpreter runs, so it runs. (The CST
-/// walk refused the second too.)
+/// one was accepted with no typed AST, so it was refused before the model
+/// was read; since part 12 Revision 65 the checker refuses it too
+/// (D-CHECKER-GAP: an `asm` call is a form the elaborator cannot type
+/// yet), and the interpreter still does not run it. One never called
+/// changes nothing the interpreter runs, so it runs.
 #[test]
 fn rv66a_m1_an_asm_item_is_refused_only_when_called() {
     let decl = "asm proc nop1() {\n  model { }\n  gb \"\"\"\n  nop\n  \"\"\"\n}\nvar n: u8 = 0\n";
-    match outcome(&scene(decl, "  nop1()"), 1) {
-        Err(RunError::Unsupported(u)) => assert_eq!(u.what, ldh_interp::REFUSED),
-        other => panic!("{other:?}"),
-    }
+    let files = parse_clean("t.ldh", &format!("{HEAD}{}", scene(decl, "  nop1()")));
+    crate::support::not_run(&files, "D-CHECKER-GAP");
     assert_eq!(last(&scene(decl, "  n = 1"), 1, &["n"]), [1]);
 }
 

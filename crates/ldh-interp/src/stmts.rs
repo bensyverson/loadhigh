@@ -42,6 +42,7 @@ pub fn stmt_label(s: &Stmt) -> &'static str {
         S::While { .. } => "while",
         S::Repeat { .. } => "repeat",
         S::For { .. } => "for",
+        S::Error => "error",
         S::Break => "break",
         S::Continue => "continue",
         S::Return(_) => "return",

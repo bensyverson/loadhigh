@@ -55,11 +55,14 @@ fn check_gives_the_typed_ast_only_for_a_program_with_no_error() {
         "t.ldh",
         "var x: u8 = 1\nproc go() {\n  x = 2\n}\n",
     )];
-    let typed = ldh_check::check(&clean).typed.expect("a typed AST");
+    let typed = ldh_check::check(&clean)
+        .runnable()
+        .cloned()
+        .expect("a typed AST");
     assert_eq!(typed.globals[0].name, "x");
     assert_eq!(typed.callables[0].body.block.len(), 1);
     let refused = [ldh_syntax::check("t.ldh", "var x: u8 = 300\n")];
-    assert!(ldh_check::check(&refused).typed.is_none());
+    assert!(ldh_check::check(&refused).runnable().is_none());
 }
 
 #[test]

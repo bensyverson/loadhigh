@@ -162,6 +162,7 @@ impl Printer<'_> {
                 let head = format!("for {}", self.for_source(source));
                 self.blocks(out, depth, &head, o, &[("", body)]);
             }
+            StmtKind::Error => simple(out, "<error>".into()),
             StmtKind::Break => simple(out, "break".into()),
             StmtKind::Continue => simple(out, "continue".into()),
             StmtKind::Return(None) => simple(out, "return".into()),

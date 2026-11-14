@@ -66,7 +66,7 @@ scene S {
 start S
 ";
     let files = parse_clean("t.ldh", src);
-    assert!(crate::support::check(&files).typed.is_some());
+    assert!(crate::support::check(&files).runnable().is_some());
     // The interpreter stores no ring yet, so it stops typed at the field's
     // storage before it reaches the chain.
     match run(&files, &input(2, &[])) {

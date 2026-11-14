@@ -131,6 +131,11 @@ pub enum Type {
     Frame(AssetId),
     /// An animation of the sprite.
     Anim(AssetId),
+    /// The type of an expression whose typing failed, or a written type
+    /// that names nothing (part 12 ▸ The typed AST, Revision 65): only in
+    /// a refused program's tree, where it is poison, as Unknown is while
+    /// checking.
+    Error,
 }
 
 /// The integer an `Index` or `Row` is: a `u8` up to 256 elements, a `u16`

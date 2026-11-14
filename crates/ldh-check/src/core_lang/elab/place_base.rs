@@ -154,6 +154,10 @@ impl<'a> Elab<'a, '_> {
                 let Some(ty) = self.frame.params.get(i as usize).cloned() else {
                     return Err(missing(self));
                 };
+                // Its written type failed: poison (Revision 65).
+                if ty == Type::Error {
+                    return Err(super::stmts::refused_type());
+                }
                 let inout = self
                     .frame
                     .param_names

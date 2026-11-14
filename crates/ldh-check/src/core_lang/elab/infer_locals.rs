@@ -31,7 +31,7 @@ use super::super::tree::{Expr, ExprKind, Place, PlaceBase};
 use super::if_expr::default_scalar;
 use super::walk::{Seen, walk};
 use super::work::PendingIf;
-use super::{Elab, Lit, Reported, Val};
+use super::{Elab, Lit, Val};
 
 /// The types an integer local with steps is tried as, in order (rulings ▸
 /// Forty-seventh round 4, question 230).
@@ -92,7 +92,7 @@ enum Fit {
 impl<'a> Elab<'a, '_> {
     /// `b`, a body (a callable's, a handler's, a script, a test), with its
     /// literal-only locals typed first.
-    pub(super) fn body_block(&mut self, b: &Block<'a>) -> Result<IrBlock, Reported> {
+    pub(super) fn body_block(&mut self, b: &Block<'a>) -> IrBlock {
         let (decls, writes) = self.scan(b);
         let mut probe = false;
         let mut found = LiteralLocals::default();

@@ -46,6 +46,7 @@ pub(crate) mod debug_program;
 mod decl_types;
 mod decls;
 mod emit_values;
+mod error_nodes;
 pub(crate) mod exact;
 mod fields;
 mod fit;
@@ -248,6 +249,11 @@ pub(crate) struct Output {
     /// origin, and one fault there is one error (part 12 ▸ Unknown is
     /// poison; review rv46 M9).
     pub seen: HashSet<String>,
+    /// The spans of the diagnostics that are the only report of their
+    /// fault, which no check of the walk sees (a pool parameter's kind that
+    /// names nothing): the checker keeps them beside the walk's errors
+    /// (owners.rs ▸ merge; review rv70 F2).
+    pub sole: HashSet<(u32, Span)>,
 }
 
 pub(crate) struct Elab<'a, 's> {
@@ -335,6 +341,9 @@ pub(crate) struct Elab<'a, 's> {
     /// it last asked in (early_exit.rs ▸ ExitIndex; unchecked.rs ▸
     /// with_exit_index).
     pub exit_index: std::cell::RefCell<Option<(usize, crate::early_exit::ExitIndex<'a>)>>,
+    /// How many Error nodes the loud pass put in the tree (part 12 ▸ The
+    /// typed AST, Revision 65): a program with any is refused.
+    pub errors: u32,
     pub out: Output,
 }
 
@@ -369,12 +378,16 @@ impl<'a, 's> Elab<'a, 's> {
             killable: HashSet::new(),
             taken: Default::default(),
             exit_index: Default::default(),
+            errors: 0,
             out: Output::default(),
         }
     }
 
     /// Types `e` against `want`: the only way an expression is typed.
     pub fn check(&mut self, e: &Expr<'a>, want: &Want) -> Val {
+        if let Want::Exactly(Type::Error, _) = want {
+            return self.against_error(e);
+        }
         let v = match &e.kind {
             ExprKind::If(c, a, b) => return self.if_expr(e, c, a, b, want),
             ExprKind::Binary(BinOp::Shl | BinOp::Shr, ..) if matches!(want, Want::Exactly(Type::Scalar(s), _) if s.integer() || s.fixed()) =>

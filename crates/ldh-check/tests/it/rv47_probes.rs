@@ -32,7 +32,7 @@ fn checked(src: &str) -> Vec<String> {
 fn typed_ast(src: &str) -> Option<ldh_ir::ast::Program> {
     let p = ldh_syntax::check("t.ldh", src);
     assert!(p.errors().is_empty(), "{:?}", p.errors());
-    ldh_check::check(&[p]).typed
+    ldh_check::check(&[p]).runnable().cloned()
 }
 
 #[track_caller]

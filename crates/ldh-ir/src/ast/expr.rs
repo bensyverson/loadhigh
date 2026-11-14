@@ -27,6 +27,11 @@ pub struct Expr {
 /// What an expression is.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ExprKind {
+    /// An expression whose typing failed (part 12 ▸ The typed AST,
+    /// Revision 65): only in a refused program's tree. Its type is
+    /// [`Type::Error`], or the type its form gives whatever failed inside
+    /// it (a cast's target).
+    Error,
     /// A number or `bool`, already given its type, rounded and fitted
     /// (guarantee 2): the value's scalar is the type's, or an `Index`'s
     /// integer for an index made from a literal.

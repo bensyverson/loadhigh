@@ -4,13 +4,14 @@
 //! not runnable yet on purpose:
 //!
 //! - (1) Runs: only a program today's checker accepts (no error). Its
-//!   `Checked::typed` must be Some; then ldh-interp runs it for [`TICKS`]
+//!   `Checked::runnable` must be Some; then ldh-interp runs it for [`TICKS`]
 //!   ticks of a fixed input, unless it has no `start` (a module). A debug
 //!   check or a [`ldh_interp::Limit`] is the program's or a documented
 //!   bound, and an Unsupported naming a construct of [`NOT_YET_BUILT`] or
 //!   [`RUN_TIME_BOUNDS`] is documented as not built; any other Unsupported
 //!   and any panic, in the checker or the interpreter, is a failure.
-//! - (2) TypedAst: the typed AST of an accepted program ([`crate::typed_ast`]).
+//! - (2) TypedAst: the typed AST of every program, a refused one's Error
+//!   nodes poison and an accepted one holding none ([`crate::typed_ast`]).
 //!
 //! A third property, Agree (today's checker and the elaborator give the
 //! same judge codes), was retired once the checker took every judge-owned
@@ -133,21 +134,20 @@ pub fn judge(source: &str) -> Judged {
         .map(|d| d.code)
         .collect();
     j.accepted = errors.is_empty();
-    j.typed = checked.typed.is_some();
+    j.typed = checked.runnable().is_some();
     let names = || Names::of(source, &checked.program.symbols);
-    match &checked.typed {
+    // Every program's tree, refused or not (part 12 Revision 65).
+    for v in crate::typed_ast::violations(&checked.typed, &[source]) {
+        j.failures.push(typed_ast_failure(&v));
+    }
+    match checked.runnable() {
         None if j.accepted => j.failures.push(untyped(&files, &names())),
-        None => {}
-        Some(typed) => {
-            for v in crate::typed_ast::violations(typed, &[source]) {
-                j.failures.push(typed_ast_failure(&v));
-            }
-            if typed.start.is_some() {
-                let (ticks, outcome) = run(&checked);
-                j.ran = ticks > 0;
-                j.failures.extend(outcome);
-            }
+        Some(typed) if typed.start.is_some() => {
+            let (ticks, outcome) = run(&checked);
+            j.ran = ticks > 0;
+            j.failures.extend(outcome);
         }
+        _ => {}
     }
     j
 }

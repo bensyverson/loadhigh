@@ -77,9 +77,13 @@ fn survey(path: &str, sources: &[(String, String)], out: &mut String) {
         .iter()
         .filter(|d| d.severity == Severity::Error)
         .count();
-    let typed = if checked.typed.is_some() { "yes" } else { "no" };
+    let typed = if checked.runnable().is_some() {
+        "yes"
+    } else {
+        "no"
+    };
     let _ = writeln!(out, "file\t{path}\t{errors}\t{typed}");
-    if errors > 0 || checked.typed.is_some() {
+    if errors > 0 || checked.runnable().is_some() {
         return;
     }
     let probe = ldh_check::core_lang::debug::elaborated(&files);

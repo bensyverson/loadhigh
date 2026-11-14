@@ -41,7 +41,7 @@ impl<'a> Elab<'a, '_> {
                 let body = blocks.first().ok_or_else(parser)?;
                 Ok(SK::Cut {
                     fade,
-                    body: self.block(body)?,
+                    body: self.block(body),
                 })
             }
             Some(Syn::Play) => match self.decls.asset(word(1)) {

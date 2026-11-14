@@ -70,6 +70,7 @@ impl<'a> Printer<'a> {
     pub fn ty(&self, ty: &Type) -> String {
         let p = self.program;
         match ty {
+            Type::Error => "<error>".into(),
             Type::Unit => "()".into(),
             Type::Scalar(s) => s.name().into(),
             Type::V2 => "v2".into(),

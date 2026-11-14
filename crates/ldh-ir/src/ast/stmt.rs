@@ -54,6 +54,9 @@ pub struct Binder {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum StmtKind {
+    /// A statement whose typing failed (part 12 ▸ The typed AST, Revision
+    /// 960): only in a refused program's tree.
+    Error,
     /// `let` or `var` of one binder (the slot's [`Local`] says which).
     Let {
         binder: Binder,

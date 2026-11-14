@@ -105,10 +105,11 @@ impl Unsupported {
 pub const OPTIONAL_CHAIN: &str =
     "optional chaining, ?. or ?? (not run yet: leaf 8vsKcW; typed by leaf 5MZetN)";
 
-/// What [`Unsupported`] names for a program `ldh check` refuses: such a
-/// program has no typed AST, and the interpreter runs only the typed AST
-/// (design part 12 ▸ The typed AST 1).
-pub const REFUSED: &str = "a program ldh check refuses, which has no typed AST to run";
+/// What [`Unsupported`] names for a program `ldh check` refuses: its typed
+/// AST's verdict is Refused, and it may hold an Error node wherever typing
+/// failed, so the interpreter runs none of it (design part 12 ▸ The typed
+/// AST, Revision 65).
+pub const REFUSED: &str = "a program ldh check refuses, which the interpreter does not run";
 
 /// A program the interpreter cannot run to the end without guessing or
 /// exhausting the host: an input the checker should refuse and does not

@@ -37,7 +37,8 @@ fn probe(src: &str) -> ProgramProbe {
 fn typed(src: &str) -> ldh_ir::ast::Program {
     let parses = parse(src);
     let c = ldh_check::check(&parses);
-    c.typed
+    c.runnable()
+        .cloned()
         .unwrap_or_else(|| panic!("no typed AST: {:?}\n{src}", c.diagnostics))
 }
 
@@ -109,7 +110,10 @@ fn rv52_a_module_reached_twice_keeps_each_copys_file() {
         ),
     ];
     let c = ldh_check::check(&files);
-    let prog = c.typed.unwrap_or_else(|| panic!("{:?}", c.diagnostics));
+    let prog = c
+        .runnable()
+        .cloned()
+        .unwrap_or_else(|| panic!("{:?}", c.diagnostics));
     // Files after the program's, in the order std_merge sorts the
     // prefixes: sequencer., sound.
     let sources = [

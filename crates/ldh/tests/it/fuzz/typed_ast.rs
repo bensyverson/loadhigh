@@ -171,6 +171,48 @@ fn a_checked_corpus_program_keeps_every_guarantee() {
     let source = std::fs::read_to_string(path).expect("r19-hit");
     let files = vec![ldh_syntax::check("r19-hit.ldh", &source)];
     let checked = ldh_check::check(&files);
-    let typed = checked.typed.as_ref().expect("a typed AST");
+    let typed = checked.runnable().expect("a typed AST");
     assert_eq!(violations(typed, &[source.as_str()]), []);
+}
+
+fn error_expr() -> Expr {
+    Expr {
+        ty: Type::Error,
+        origin: origin(),
+        kind: ExprKind::Error,
+    }
+}
+
+/// Part 12 Revision 65: only a refused tree may hold an Error node.
+#[test]
+fn an_error_node_in_an_accepted_tree_is_a_violation() {
+    let mut p = global(scalar(Scalar::U8), error_expr());
+    p.verdict = ldh_ir::ast::Verdict::Accepted;
+    assert_eq!(rules(&p), ["an Error node in an accepted tree"]);
+}
+
+/// In a refused tree an Error is poison: neither it nor a value of
+/// another type meeting it breaks a guarantee.
+#[test]
+fn an_error_in_a_refused_tree_is_poison() {
+    let p = global(scalar(Scalar::U8), error_expr());
+    assert_eq!(p.verdict, ldh_ir::ast::Verdict::Refused);
+    assert_eq!(rules(&p), Vec::<&str>::new());
+    let p = global(Type::Error, konst(1, Scalar::U8));
+    assert_eq!(rules(&p), Vec::<&str>::new());
+}
+
+/// Every program's tree is walked, a refused one's too, and a refused
+/// program's Error nodes are no failure.
+#[test]
+fn a_refused_programs_tree_keeps_every_guarantee() {
+    let src = "var g: u8 = 0\nproc p(z: Nope) {\n  g = true\n  g = 2\n}\n";
+    let j = ldh_fuzz::props::judge(src);
+    assert!(j.parsed && !j.accepted && !j.typed, "{j:?}");
+    assert_eq!(j.failures, []);
+    let files = vec![ldh_syntax::check("t.ldh", src)];
+    let checked = ldh_check::check(&files);
+    let printed = ldh_ir::ast::Printer::new(&checked.typed).program();
+    assert!(printed.contains("<error>"), "{printed}");
+    assert_eq!(violations(&checked.typed, &[src]), []);
 }

@@ -36,9 +36,9 @@ impl<'a> Elab<'a, '_> {
             let clauses = self.clauses(&b.clauses, "if");
             let then = self.block(&b.block);
             self.unnarrow(narrowed);
-            match (clauses, then) {
-                (Ok(c), Ok(t)) => done.push((c, t, b.block.origin)),
-                (Err(why), _) | (_, Err(why)) => failed = Some(why),
+            match clauses {
+                Ok(c) => done.push((c, then, b.block.origin)),
+                Err(why) => failed = Some(why),
             }
         }
         let otherwise = self.opt_block(else_block);
@@ -46,7 +46,7 @@ impl<'a> Elab<'a, '_> {
         if let Some(why) = failed {
             return Err(why);
         }
-        let mut otherwise = otherwise?;
+        let mut otherwise = otherwise;
         let mut first = None;
         for (i, (clauses, then, origin)) in done.into_iter().enumerate().rev() {
             let kind = SK::If {
@@ -77,7 +77,7 @@ impl<'a> Elab<'a, '_> {
         let before = self.frame.narrowed.len();
         let clauses = self.clauses(clauses, "guard");
         let kept = self.frame.narrowed.split_off(before);
-        let otherwise = else_block.ok_or_else(parser).and_then(|b| self.block(b));
+        let otherwise = else_block.ok_or_else(parser).map(|b| self.block(b));
         self.frame.narrowed.extend(kept);
         Ok(SK::Guard {
             clauses: clauses?,
@@ -164,7 +164,7 @@ impl<'a> Elab<'a, '_> {
             let _ = self.condition(g, "match");
         }
         let _ = match &arm.body {
-            ArmBody::Block(b) => self.block(b),
+            ArmBody::Block(b) => Ok(self.block(b)),
             ArmBody::Value(v) => self.arm_value(v),
             ArmBody::Missing => Err(parser()),
         };
@@ -179,7 +179,7 @@ impl<'a> Elab<'a, '_> {
             .map(|g| self.condition(g, "match"))
             .transpose();
         let body = match &arm.body {
-            ArmBody::Block(b) => self.block(b),
+            ArmBody::Block(b) => Ok(self.block(b)),
             ArmBody::Value(v) => self.arm_value(v),
             ArmBody::Missing => Err(parser()),
         };
@@ -228,7 +228,7 @@ impl<'a> Elab<'a, '_> {
         Ok(Box::new(SK::While {
             cond: cond?,
             max: max?,
-            body: body?,
+            body,
         }))
     }
 
@@ -244,7 +244,7 @@ impl<'a> Elab<'a, '_> {
         let body = self.block(body);
         Ok(Box::new(SK::Repeat {
             count: count?,
-            body: body?,
+            body,
         }))
     }
 
@@ -264,7 +264,7 @@ impl<'a> Elab<'a, '_> {
         let body = self.block(body);
         Ok(Box::new(SK::For {
             source: source?,
-            body: body?,
+            body,
         }))
     }
 

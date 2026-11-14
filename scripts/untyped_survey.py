@@ -3,7 +3,8 @@
 The interpreter runs only the typed AST (design part 12 ▸ The typed AST), so
 such a program cannot run. Since the cut-over (part 12 Revision 61) every
 refusal of the elaborator refuses the program, so what is left is an
-elaborator defect, or nothing. Runs
+elaborator defect, or nothing; since Revision 65 a defect nothing else
+refuses is D-CHECKER-GAP (fail closed), so the list should be empty. Runs
 `crates/ldh-check/examples/untyped_survey.rs` over the inputs of
 scripts/mixed_arith_survey.py (spikes/s4 and fixtures/programs, the std
 modules, the help examples, the design parts' blocks; each checked alone, a

@@ -46,6 +46,7 @@ mod effects_fixes;
 mod effects_linear;
 mod effects_sites;
 mod effects_unplaced;
+mod error_nodes;
 mod event_binders;
 mod event_cycles;
 mod events;

@@ -404,5 +404,6 @@ pub fn program() -> Program {
         tests: Vec::new(),
         tile_props: vec!["solid".into(), "hazard".into()],
         start: None,
+        verdict: Verdict::Accepted,
     }
 }

@@ -6,7 +6,10 @@
 //! meets a place, an operator's row, a parameter or a declared type, its
 //! type is that one exactly, and each conversion node converts between the
 //! types it says it does. A literal must hold the value its text says (a
-//! constant stored wrapped is an implicit conversion too).
+//! constant stored wrapped is an implicit conversion too). Every program's
+//! tree is walked (part 12 Revision 65): a refused one's Error nodes and
+//! types are poison, judged against nothing, and an accepted one holds
+//! none.
 
 use ldh_ir::ast::Local;
 use ldh_ir::ast::{
@@ -14,7 +17,7 @@ use ldh_ir::ast::{
     Program, TemplatePart, Type, UnaryOp, Vector,
 };
 
-use crate::typed_fit::{casts, fits, widens};
+use crate::typed_fit::{casts, fits, poisoned, widens};
 
 /// One guarantee broken at one node.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,6 +45,7 @@ const NAME: &str = "a name of another type than its declaration";
 const FIELD: &str = "a field read of another type than declared";
 const BRANCHES: &str = "an if or ?? of another type than its sides";
 const ELEMENTS: &str = "an array or vector built of another type than its node";
+const ERROR: &str = "an Error node in an accepted tree";
 
 /// Every violation in `program`, whose files' sources are `sources` (a
 /// std module's file, past them, reads as "").
@@ -83,8 +87,11 @@ impl<'p> Walk<'p> {
         self.out.push(Violation { rule, at, what });
     }
 
-    /// Reports `rule` unless `got` is `want`.
+    /// Reports `rule` unless `got` is `want`, or either is poison.
     pub fn same(&mut self, rule: &'static str, o: &Origin, got: &Type, want: &Type) {
+        if poisoned(got) || poisoned(want) {
+            return;
+        }
         let ok = if rule == PLACE || rule == ARG {
             fits(self.program, got, want)
         } else {
@@ -96,7 +103,7 @@ impl<'p> Walk<'p> {
     }
 
     pub fn is(&mut self, rule: &'static str, o: &Origin, ok: bool, got: &Type) {
-        if !ok {
+        if !ok && !poisoned(got) {
             self.report(rule, o, format!("{got:?}"));
         }
     }
@@ -120,7 +127,17 @@ impl<'p> Walk<'p> {
         }
     }
 
+    /// An Error node or type at `o`: only a refused tree may hold one.
+    pub fn error_node(&mut self, o: &Origin) {
+        if self.program.runnable() {
+            self.report(ERROR, o, "Error".to_owned());
+        }
+    }
+
     pub fn declared(&mut self, o: &Origin, t: &Type) {
+        if poisoned(t) {
+            self.error_node(o);
+        }
         if !self.exists(t) {
             self.report(DANGLING, o, format!("{t:?}"));
         }
@@ -130,6 +147,9 @@ impl<'p> Walk<'p> {
     pub fn expr(&mut self, e: &Expr) {
         self.declared(&e.origin, &e.ty);
         match &e.kind {
+            // An Error type is reported by `declared` above.
+            ExprKind::Error if poisoned(&e.ty) => {}
+            ExprKind::Error => self.error_node(&e.origin),
             ExprKind::Const(v) => self.constant(e, *v),
             ExprKind::Name(n) => self.name(e, *n),
             ExprKind::Field { base, field } => {
@@ -393,7 +413,7 @@ impl<'p> Walk<'p> {
             },
             Conversion::Cast { cast, .. } => casts(cast, from, to),
         };
-        if !ok {
+        if !ok && !poisoned(from) && !poisoned(to) {
             let rule = if c == Conversion::Widen {
                 WIDEN
             } else {

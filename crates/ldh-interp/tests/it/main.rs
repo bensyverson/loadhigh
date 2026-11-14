@@ -1,6 +1,7 @@
 mod bool_fixed_casts;
 mod debug_checks;
 mod dir_sums;
+mod error_trees;
 mod exact_literals;
 mod fiftieth;
 mod games;

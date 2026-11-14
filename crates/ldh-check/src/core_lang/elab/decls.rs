@@ -324,6 +324,9 @@ impl<'a, 's> Decls<'a, 's> {
             Type::Row(t, w) => Ty::Row(owned(self.tables.name(t.0)), old_width(*w)),
             Type::Frame(a) => Ty::Frame(owned(self.assets.name(a.0))),
             Type::Anim(a) => Ty::Anim(owned(self.assets.name(a.0))),
+            // Poison: a type that failed reads as Unknown in the side
+            // tables, so no CST pass reports through it (Revision 65).
+            Type::Error => Ty::Unknown,
         }
     }
 

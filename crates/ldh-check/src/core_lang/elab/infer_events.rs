@@ -315,7 +315,7 @@ impl<'a> Elab<'a, '_> {
                 _,
             ) => {
                 if let Some(sig) = self.decls.syms.callable(name)
-                    && self.callable_frame(item, name, params, sig).is_ok()
+                    && self.callable_frame(item, name, params, sig).2.is_none()
                 {
                     let _ = self.body_block(b);
                 }

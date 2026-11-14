@@ -132,6 +132,7 @@ ldh help <CODE> shows one code's page:
   D-SETTING-TWICE                  error    scene {scene} has a second {setting} line; the first is at :{line}
   D-TYPE-AS-VALUE                  error    {name} is the {kind} {name}, a type, not a value
   D-SRAM-SIZE                      error    sram: {value} is no size a {target} cartridge offers
+  D-CHECKER-GAP                    error    the checker cannot type this yet: {what}
   W-INEXACT-LITERAL                warning  {literal} is not exact in {ty}; using {value} ({num}/256); neighbor {neighbor} ({neighbor_num}/256)
   W-SHIFT-SIGNED-DIVIDE            warning  {expr} shifts a signed {ty} and feeds arithmetic; it floors (-1 >> {n} is -1) where {quotient} truncates (0)
   W-TEXT-OVERFLOWS                 warning  the template at :{line} can expand to {max} characters ({why}); {box_decl} holds {room}

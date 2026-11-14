@@ -12,7 +12,13 @@ use ldh_diag::Diagnostic;
 fn checked(src: &str) -> Vec<Diagnostic> {
     let p = ldh_syntax::check("t.ldh", src);
     assert!(p.errors().is_empty(), "{src}\n{:?}", p.errors());
-    ldh_check::check(&[p]).diagnostics
+    ldh_check::check(&[p])
+        .diagnostics
+        .into_iter()
+        // Part 12 Revision 65: D-CHECKER-GAP refuses a program the elaborator
+        // cannot type yet (fail closed); these tests ask about the other codes.
+        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
+        .collect::<Vec<_>>()
 }
 
 /// Each diagnostic as `CODE: message :line`.

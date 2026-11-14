@@ -182,7 +182,8 @@ impl<'a> Exec<'_, 'a> {
                     .as_str(),
             ),
             // Not an actor: a base the interpreter reads no field of yet.
-            Type::Unit
+            Type::Error
+            | Type::Unit
             | Type::Scalar(_)
             | Type::V2
             | Type::Vel2

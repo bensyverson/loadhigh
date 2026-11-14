@@ -87,7 +87,8 @@ impl Storage {
             T::Scalar(_) | T::Enum(_) | T::Dir | T::Index(..) | T::Row(..) => {
                 return Err(Unsupported::new(MISTYPED, at));
             }
-            T::Unit
+            T::Error
+            | T::Unit
             | T::Text
             | T::Choice
             | T::TileProps

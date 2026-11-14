@@ -28,7 +28,7 @@ impl<'a> Elab<'a, '_> {
             .body
             .as_ref()
             .ok_or_else(parser)
-            .and_then(|b| self.body_block(b));
+            .map(|b| self.body_block(b));
         Ok((h.origin, trigger?, when?, body?))
     }
 

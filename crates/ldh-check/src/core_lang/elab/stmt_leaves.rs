@@ -279,7 +279,7 @@ impl<'a> Elab<'a, '_> {
         };
         Ok(SK::Suspend {
             which,
-            body: self.block(body)?,
+            body: self.block(body),
         })
     }
 }

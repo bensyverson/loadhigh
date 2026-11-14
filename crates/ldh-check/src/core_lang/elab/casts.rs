@@ -64,7 +64,10 @@ impl<'a> Elab<'a, '_> {
                 self.map_pending_each(*p, origin, &mut leaf)
             }
             Val::Typed(e) => self.cast_typed(origin, e, &target, check),
-            Val::Unknown { why, .. } => Val::unknown(origin, why),
+            // Its type is the target whatever the operand is, so what
+            // meets it is still judged (review rv70 F4): an Error node of
+            // the target's type.
+            Val::Unknown { why, .. } => Val::Typed(self.error_expr_of(origin, target, why)),
             v => {
                 let v = self.settle(v);
                 self.cast_value(origin, v, &target, check)

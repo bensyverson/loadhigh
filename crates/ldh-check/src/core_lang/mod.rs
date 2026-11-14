@@ -21,10 +21,18 @@ pub(crate) use desugar::desugar;
 
 /// What elaborating a whole program gives the checker.
 pub(crate) struct Elaborated {
-    /// The typed AST, when nothing was refused.
-    pub program: Option<ldh_ir::ast::Program>,
+    /// The typed AST, an Error node wherever typing failed.
+    pub program: ldh_ir::ast::Program,
+    /// Whether anything was refused or dropped (elab/program.rs).
+    pub failed: bool,
+    /// Each checker defect: a form the elaborator cannot build yet, as
+    /// D-CHECKER-GAP's `{what}`, at its span.
+    pub defects: Vec<(ldh_diag::Span, String)>,
     /// The elaborator's own diagnostics.
     pub diags: Vec<ldh_diag::Diagnostic>,
+    /// Those of them that are the only report of their fault
+    /// (elab ▸ Output::sole), also in `diags`.
+    pub sole: Vec<ldh_diag::Diagnostic>,
     /// The desugarer's and the Core resolver's diagnostics.
     pub earlier: Vec<ldh_diag::Diagnostic>,
 }
@@ -47,8 +55,35 @@ pub(crate) fn elaborate(
     today: Today<'_>,
 ) -> Elaborated {
     let e = elab::program::elaborate(files, symbols, today);
+    let defects = e
+        .out
+        .defects
+        .iter()
+        .filter_map(|d| {
+            let at = match files.get(d.origin.file.0 as usize) {
+                Some(f) => f.span(d.origin.span.start as usize, d.origin.span.end as usize),
+                // A std module's file (std_merge.rs): the program's start.
+                None => files.first()?.span(0, 0),
+            };
+            Some((at, d.what.clone()))
+        })
+        .collect();
+    let sole = e
+        .out
+        .sole
+        .iter()
+        .filter_map(|(file, s)| {
+            let at = files
+                .get(*file as usize)?
+                .span(s.start as usize, s.end as usize);
+            e.out.diags.iter().find(|d| d.primary == at).cloned()
+        })
+        .collect();
     Elaborated {
         program: e.program,
+        failed: e.failed,
+        defects,
+        sole,
         diags: e.out.diags,
         earlier: e.earlier,
     }

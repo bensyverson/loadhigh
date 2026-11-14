@@ -154,9 +154,18 @@ pub use symbols::{CallableSig, Def, FieldSig, KindSig, Symbols, VariantSig};
 pub struct Checked<'a> {
     pub program: CheckedProgram<'a>,
     pub diagnostics: Vec<Diagnostic>,
-    /// The typed AST (design part 12 ▸ The typed AST), for a program with
-    /// no error; None for one with any.
-    pub typed: Option<ldh_ir::ast::Program>,
+    /// The typed AST (design part 12 ▸ The typed AST), for every program:
+    /// an Error node wherever typing failed. Its `verdict` says whether the
+    /// checker accepted the program; only an accepted tree is run.
+    pub typed: ldh_ir::ast::Program,
+}
+
+impl Checked<'_> {
+    /// The typed AST, when the checker accepted the program: what an
+    /// executor may run.
+    pub fn runnable(&self) -> Option<&ldh_ir::ast::Program> {
+        self.typed.runnable().then_some(&self.typed)
+    }
 }
 
 /// The rules on top-level declarations that read the checked program:
@@ -303,22 +312,56 @@ fn finish(program: CheckedProgram<'_>, diagnostics: Vec<Diagnostic>) -> Checked<
     }
 }
 
-/// The elaborator's part (design part 12): the typed AST, for a program
-/// with no error, and the diagnostics the elaborator owns (owners.rs), for
-/// every program. Out of line, after the walk, so nothing here sits in the
+/// The elaborator's part (design part 12): the typed AST, with its
+/// verdict, and the diagnostics the elaborator owns (owners.rs), for every
+/// program. Out of line, after the walk, so nothing here sits in the
 /// walk's frames (project/gotchas.md).
 #[inline(never)]
 fn core_typing(
     program: &CheckedProgram<'_>,
     diagnostics: Vec<Diagnostic>,
-) -> (Option<ldh_ir::ast::Program>, Vec<Diagnostic>) {
+) -> (ldh_ir::ast::Program, Vec<Diagnostic>) {
     let error = |d: &Diagnostic| d.severity == ldh_diag::Severity::Error;
     let today = core_lang::Today {
         old_clean: !diagnostics.iter().any(error),
         effects: &program.effects,
     };
     let e = core_lang::elaborate(program.files, &program.symbols, today);
-    let diagnostics = owners::merge(diagnostics, e.diags, e.earlier);
-    let typed = e.program.filter(|_| !diagnostics.iter().any(error));
+    let mut diagnostics = owners::merge(diagnostics, e.diags, e.earlier, e.sole);
+    let syntax = program.files.iter().any(|f| !f.errors().is_empty());
+    if e.failed && !syntax && !diagnostics.iter().any(error) {
+        diagnostics.extend(checker_gaps(program.files, e.defects));
+    }
+    let mut typed = e.program;
+    typed.verdict = if e.failed || syntax || diagnostics.iter().any(error) {
+        ldh_ir::ast::Verdict::Refused
+    } else {
+        ldh_ir::ast::Verdict::Accepted
+    };
     (typed, diagnostics)
+}
+
+/// D-CHECKER-GAP for each checker defect `defects` (08 Revision 153): a
+/// program the elaborator could not finish, which nothing else refuses,
+/// is refused naming the form it cannot build yet (fail closed: never
+/// accepted with a tree that holds an Error).
+fn checker_gaps(files: &[Parse], defects: Vec<(ldh_diag::Span, String)>) -> Vec<Diagnostic> {
+    let gap = |at: ldh_diag::Span, what: &str| {
+        let what = what.strip_prefix("not yet elaborated: ").unwrap_or(what);
+        Diagnostic::from_catalog(ldh_diag::Code::CheckerGap, at, &[("what", what)])
+            .expect("08's template, filled with its holes")
+    };
+    if defects.is_empty() {
+        // Refused with no defect named: elab/program.rs records one for a
+        // part dropped with no diagnostic, so this is a guard only.
+        return files
+            .first()
+            .map(|f| gap(f.span(0, 0), "a part of this program"))
+            .into_iter()
+            .collect();
+    }
+    defects
+        .iter()
+        .map(|(at, what)| gap(at.clone(), what))
+        .collect()
 }

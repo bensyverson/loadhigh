@@ -224,7 +224,8 @@ fn children<'a>(k: &'a ExprKind, todo: &mut Vec<&'a Expr>) {
                 todo.extend(choice.iter());
             }
         },
-        K::Const(_)
+        K::Error
+        | K::Const(_)
         | K::Text(_)
         | K::None
         | K::Name(_)
