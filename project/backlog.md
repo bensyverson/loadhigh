@@ -139,6 +139,8 @@ Open question 76 asked for hex formats in templates because the first music exam
 
 The first version of `05-kernel-sequencer.md` (commit `09ab673`, when it was `05-kernel-tracker.md`) had a song of rows naming a 16-step phrase for each track, a 15-instrument list, per-step commands (arp, slide, vib, chop, vol, hop, groove) and editor helpers that drew steps in hex. Revision 2 replaced it with patterns of scale-degree notes for the band-of-creatures app. Phrases reused across rows were the compact way to write a long song. **Un-park when** the music app gains a song view that chains patterns and its eight patterns prove too few, or a second program wants a tracker.
 
+> **2026-11-14 (leaf `V0CEwC`):** chaining phrases into a song no longer needs the kernel. Since 05-kernel-sequencer.md Revision 39 the program chooses which part plays at each bar, and 05 ▸ Two programs, the waltz, plays three bars in an eight-bar order. What stays parked is the music app's song view and the hex tracker's per-step commands.
+
 ## 2026-11-10 — Color for the music app's creatures
 
 The roster is Ben's daughter's stuffed animals (rulings ▸ Thirty-sixth round 33), and several are known by their color: a hot pink otter, a light-pink bunny, a yellow sun, a pink alien. The app is designed in the DMG's four shades, which cannot show that. Ben held it (round 34). **Un-park when** `ldh` supports the Game Boy Color target; then the creatures get palettes, and S12's sprite arithmetic changes with them (a GBC sprite has eight palettes of three colors).

@@ -1,0 +1,27 @@
+game Beeper { target: dmg, edition: 1 }
+
+use std.sequencer
+
+var tune: sequencer.Part                     // one bar for pulse one: four notes up the scale, a beat apart
+var clock: sequencer.Clock                   // sixteen steps at 120 beats a minute, its defaults
+var voice: sequencer.Track
+
+scene Main {
+  voices pulse1
+  every frame {
+    sequencer.step(&clock)
+    sequencer.perform(&voice, clock, sequencer.Key(), sequencer.Inst(), tune, .pulse1)
+  }
+  for k in 0..4 { tune.steps[k * 4] = sequencer.Step(note: k * 2 + 1, len: 2) }
+  sequencer.resume(&clock)
+  loop { yield }
+}
+
+start Main
+
+test B1 "the bar's first note sounds at once, and its third on the ninth step" {
+  tick 2
+  expect voice.note == 1
+  tick 60                                    // eight steps of 7.46 ticks at 120 beats a minute
+  expect voice.note == 5
+}

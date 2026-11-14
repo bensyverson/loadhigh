@@ -1,0 +1,84 @@
+game Waltz { target: dmg, edition: 1 }
+
+use std.sound
+use std.sequencer
+
+// A song chained from bars: three bars of twelve steps, three beats of four, for a lead, a bass
+// and drums, played in the order of ORDER, the middle three in D, then round again.
+record Bar { lead: sequencer.Part, bass: sequencer.Part, drums: sequencer.Part }
+
+let ORDER: u8[8] = [0, 0, 1, 0, 0, 0, 1, 2]  // which bar plays each bar of the song
+let ROOT: u8[8] = [9, 9, 9, 9, 2, 2, 2, 9]   // the key's root for each: A, and D for the middle bars
+let PLUCK: sequencer.Inst = sequencer.Inst(env: sound.Env(level: 13, way: .down, pace: 2), length: 30, wobble: 1)
+let LOW: sequencer.Inst = sequencer.Inst(env: sound.Env(level: 15, way: .down, pace: 3), low: 12)
+let KIT: sequencer.Inst = sequencer.Inst(env: sound.Env(level: 12))
+
+var bars: Bar[3]
+var clock: sequencer.Clock = sequencer.Clock(size: 12, tempo: sequencer.TICKS[8])   // 140 beats a minute
+var key: sequencer.Key = sequencer.Key(root: 9, scale: .minor)
+var lead: sequencer.Track
+var bass: sequencer.Track
+var drums: sequencer.Track
+var at: u8 = 0                               // the bar of the song to play next, 0 to 7
+var now: u8 = 0                              // which of `bars` is playing
+
+proc write() {                               // the notes, written as an editor would, with `put`
+  for b in 0..3 {
+    for beat in 0..3 {
+      sequencer.put(&bars[b].bass, 12, .wave, beat * 4, if beat == 0 { 0 } else { 4 }, 3)   // a root, then two fifths
+      sequencer.put(&bars[b].drums, 12, .noise, beat * 4, if beat == 0 { 0 } else { 2 }, 1)  // a kick, then two hats
+    }
+  }
+  sequencer.put(&bars[0].lead, 12, .pulse1, 0, 7, 4)       // bar 1: a falling line
+  sequencer.put(&bars[0].lead, 12, .pulse1, 4, 6, 2)
+  sequencer.put(&bars[0].lead, 12, .pulse1, 6, 4, 6)
+  sequencer.put(&bars[1].lead, 12, .pulse1, 0, 4, 2)       // bar 2: an answer, its notes in an arp
+  sequencer.put(&bars[1].lead, 12, .pulse1, 2, 5, 2)
+  sequencer.put(&bars[1].lead, 12, .pulse1, 4, 2, 8)
+  bars[1].lead.trick = .arp
+  sequencer.put(&bars[2].lead, 12, .pulse1, 0, 0, 12)      // bar 3: the home note, held, swinging the bass
+  bars[2].bass.trick = .swing
+  bars[2].drums.resting = true                             // and the drums sit it out
+}
+
+proc play_on() {                             // every tick: the song's next bar at each bar's start
+  sequencer.step(&clock)
+  if clock.fresh && clock.at == 0 {
+    now = ORDER[at]
+    key.root = ROOT[at]
+    at = (at + 1) % 8
+  }
+  let b = now
+  sequencer.perform(&lead, clock, key, PLUCK, bars[b].lead, .pulse1)
+  sequencer.perform(&bass, clock, key, LOW, bars[b].bass, .wave)
+  sequencer.perform(&drums, clock, key, KIT, bars[b].drums, .noise)
+}
+
+scene Song {
+  voices pulse1, wave, noise
+  every frame { play_on() }
+  write()
+  sequencer.resume(&clock)
+  loop { yield }
+}
+
+start Song
+
+test W1 "the song starts on its first bar in A minor" {
+  tick 2
+  expect now == 0
+  expect lead.note == 8
+  expect key.root == 9
+}
+
+test W2 "after two bars of twelve steps the song plays its second bar" {
+  tick 160                                   // a step is 6.4 ticks at 140: two bars are 153.6
+  expect now == 1
+  expect at == 3
+}
+
+test W3 "the fifth bar of the song is in D" {
+  tick 310                                   // four bars are 307.2 ticks
+  expect at == 5
+  expect key.root == 2
+}

@@ -88,7 +88,7 @@ fn a_std_sound_type_is_typed() {
 #[test]
 fn a_member_std_sequencer_lacks_is_unknown_name() {
     let src =
-        "use std.sequencer\nvar deck: sequencer.Player\nproc p() {\n  sequencer.strum(&deck)\n}\n";
+        "use std.sequencer\nvar clock: sequencer.Clock\nproc p() {\n  sequencer.strum(&clock)\n}\n";
     expect(src, "D-UNKNOWN-NAME", 4, "sequencer.strum");
 }
 
@@ -101,7 +101,7 @@ fn a_std_sequencer_type_is_typed() {
 #[test]
 fn a_program_may_use_std_sequencer_without_std_sound() {
     clean(
-        "use std.sequencer\nvar piece: sequencer.Song\nvar deck: sequencer.Player\nscene Band {\n  voices all\n  every frame { sequencer.step(&deck, piece) }\n  loop { yield }\n}\n",
+        "use std.sequencer\nvar clock: sequencer.Clock\nvar part: sequencer.Part\nvar voice: sequencer.Track\nscene Band {\n  voices all\n  every frame {\n    sequencer.step(&clock)\n    sequencer.perform(&voice, clock, sequencer.Key(), sequencer.Inst(), part, .pulse1)\n  }\n  loop { yield }\n}\n",
     );
 }
 
@@ -259,7 +259,7 @@ fn master_pitch_and_the_types_are_silent() {
 fn std_sequencers_own_calls_do_not_count() {
     // Question 107, option (a): the program's own calls only.
     clean(
-        "use std.sequencer\nvar piece: sequencer.Song\nvar deck: sequencer.Player\nscene Band {\n  every frame { sequencer.step(&deck, piece) }\n  loop { yield }\n}\n",
+        "use std.sequencer\nvar clock: sequencer.Clock\nvar part: sequencer.Part\nvar voice: sequencer.Track\nscene Band {\n  every frame {\n    sequencer.step(&clock)\n    sequencer.perform(&voice, clock, sequencer.Key(), sequencer.Inst(), part, .pulse1)\n  }\n  loop { yield }\n}\n",
     );
 }
 

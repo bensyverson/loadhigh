@@ -1,0 +1,96 @@
+// ---- writing notes -----------------------------------------------------------------------
+
+fn top(v: sound.Voice) -> u8 {               // the highest place a voice takes: three drums, or TOP
+  if v == .noise { return 2 }
+  return TOP
+}
+
+fn cover(part: Part, k: u8, size: u8) -> u8 {   // the step whose note sounds at step k, plus 1; 0 if none does
+  let m = bar(size)
+  var ago: u8 = 0
+  while ago < m max 16 {
+    let j = behind(k, ago, m)
+    if part.steps[j].note != 0 {
+      if part.steps[j].len > ago { return j + 1 }
+      return 0
+    }
+    ago += 1
+  }
+  return 0
+}
+
+proc vacate(inout pt: Part, k: u8, size: u8) {   // empty step k, or end the longer note that reaches it
+  let j = cover(pt, k, size)
+  if j == 0 { return }
+  if j -| 1 == k {
+    pt.steps[k] = Step()
+  } else {
+    pt.steps[j -| 1].len = behind(k, j -| 1, size)   // the steps from its start to k
+  }
+}
+
+proc put(inout pt: Part, size: u8, v: sound.Voice, k: u8, place: u8, len: u8) {   // write a note at step k
+  let at = k & 15
+  vacate(&pt, at, size)                      // one note at a time: a note it lands inside ends here
+  pt.steps[at] = Step(note: min(place, top(v)) + 1, len: clamp(len, 1, 16))
+}
+
+proc clear(inout pt: Part, size: u8, k: u8) {   // empty a step, or end the longer note that reaches it
+  vacate(&pt, k & 15, size)
+}
+
+proc tap(inout pt: Part, inout t: Track, c: Clock, key: Key, inst: Inst, v: sound.Voice, place: u8) {   // sound a note now, and keep it on the nearest step
+  var k = c.step & 15
+  var later = false
+  if c.playing {
+    if c.left == 0 {
+      later = true                           // that step is about to begin
+    } else if c.left <= (c.span >> 1) {
+      k = ahead(k, 1, c.size)                // nearer the next step than this one
+      later = true
+    }
+  }
+  let n = min(place, top(v)) + 1
+  vacate(&pt, k, c.size)
+  pt.steps[k] = Step(note: n, len: 1)
+  pt.resting = false                         // playing a part wakes it
+  t.rec = k + 1
+  t.skip = later
+  t.next = n
+  t.soft = 0
+  t.delay = 0
+  strike(&t, key, inst, pt, v)
+}
+
+proc hold(inout pt: Part, t: Track, c: Clock) {   // every tick the key stays down: the note grows a step at a time
+  let r = t.rec
+  if r == 0 || (c.playing && !c.fresh) { return }
+  let here = if c.playing { c.at & 15 } else { c.step & 15 }
+  let n = pt.steps[r -| 1].len
+  if n >= bar(c.size) || here != ahead(r -| 1, n, c.size) { return }   // only on the step after the note's last
+  pt.steps[r -| 1].len = n + 1
+  pt.steps[here] = Step()
+}
+
+proc lift(inout t: Track, c: Clock, v: sound.Voice) {   // the key is up: the note ends with its step
+  if t.rec == 0 { return }
+  t.rec = 0
+  t.left = 1
+  if !c.playing { hush(&t, v) }
+}
+
+proc preview(inout t: Track, key: Key, inst: Inst, part: Part, v: sound.Voice, place: u8) {   // sound a note and keep nothing
+  t.next = min(place, top(v)) + 1
+  t.soft = 0
+  t.left = 1
+  strike(&t, key, inst, part, v)
+}
+
+proc sit(inout pt: Part, inout t: Track, v: sound.Voice, resting: bool) {   // sit a part out, or bring it in
+  if pt.resting == resting { return }
+  pt.resting = resting
+  if resting {
+    sound.stop(v)
+    t.heard = false                          // its note runs on unheard: waking the part mid-note must not sound it
+  }
+}

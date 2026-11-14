@@ -24,8 +24,8 @@ pub enum Module {
     Platformer,
     /// `std.sound`, the sound service: 05-kernel-sequencer.md ▸ The module.
     Sound,
-    /// `std.sequencer`, the music app's kernel: 05-kernel-sequencer.md ▸
-    /// The kernel. It uses `std.sound`.
+    /// `std.sequencer`, a step sequencer the program shapes:
+    /// 05-kernel-sequencer.md ▸ The kernel. It uses `std.sound`.
     Sequencer,
     /// `std.grid`, cell maps and grid moves: 05 ▸ `std.grid` ▸ The bodies.
     Grid,

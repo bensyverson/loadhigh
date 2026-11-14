@@ -137,7 +137,7 @@ const LEAD: &str = "sprite lead 32x32 from \"lead.png\" (rest, sing)\n  part who
 #[test]
 fn a_sprite_part_is_a_place_of_its_parts_enum() {
     // 03 ▸ A sprite's parts: `lead.trick = .shades`, `x as lead.Who`
-    // (05-kernel-sequencer.L115), and the part read back.
+    // (05-kernel-sequencer.L117), and the part read back.
     let t = typed(&format!(
         "{LEAD}proc wear(n: u8) {{\n  lead.trick = .shades\n  lead.who = min(n, 2) as lead.Who\n  let t = lead.trick\n  let same = lead.who == .mimi\n}}"
     ));
@@ -196,7 +196,7 @@ fn rand_takes_exactly_two_arguments() {
 
 #[test]
 fn a_std_modules_table_is_a_value_as_a_programs_is() {
-    // 05-kernel-sequencer.L115's `sequencer.keys[k].name`.
+    // 05-kernel-sequencer.L117's `sequencer.keys[k].name`.
     let t = typed(
         "use std.sequencer\nfn key_name(k: u8) -> text {\n  return sequencer.keys[k].name\n}",
     );

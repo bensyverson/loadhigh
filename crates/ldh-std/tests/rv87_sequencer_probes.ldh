@@ -1,0 +1,129 @@
+game Rv87SequencerProbes { target: dmg, edition: 1 }
+
+// Review rv87's probes of commit 69a657c9 (std.sequencer's per-family handles),
+// moved to the kernel's caller-shaped API (leaf V0CEwC) with the harness of
+// sequencer_sound.ldh. Image bytes as there: pulse one 0 to 4, the wave 9 to 13.
+
+use std.sound
+use std.sequencer
+
+record Pat { parts: sequencer.Part[4] }      // the tests' shape: two patterns of four parts, one a voice
+
+var patterns: Pat[2]
+var insts: sequencer.Inst[4]
+var clock: sequencer.Clock
+var tracks: sequencer.Track[4]
+var key: sequencer.Key
+var src: u8 = 0                              // the pattern playing
+var asked: u8 = 0                            // the pattern to turn to at the next bar, plus 1
+
+proc stop_all() {                            // pause and silence every voice
+  sequencer.halt(&clock)
+  for r in 0..4 { sequencer.hush(&tracks[r], r as sound.Voice) }
+}
+
+proc fresh_song() {                          // empty parts, plain voices, stopped on step 1
+  for r in 0..4 {
+    sequencer.blank(&patterns[0].parts[r])
+    sequencer.blank(&patterns[1].parts[r])
+    insts[r] = sequencer.Inst()
+  }
+  stop_all()
+  clock = sequencer.Clock()
+  key = sequencer.Key()
+  src = 0
+  asked = 0
+}
+
+proc band(i: u8, who: sequencer.Inst, place: u8) {   // a new song whose part i plays `place` on step 1, for four steps
+  fresh_song()
+  insts[i & 3] = who
+  patterns[0].parts[i & 3].steps[0] = sequencer.Step(note: place + 1, len: 4)
+  sequencer.resume(&clock)
+}
+
+proc ticks(n: u8) {                          // n ticks of the engine; the first strikes the note
+  var k = n
+  while k > 0 max 64 {
+    sequencer.step(&clock)
+    if clock.fresh && clock.at == 0 && asked != 0 {   // a bar begins: the pattern asked for
+      src = asked -| 1
+      asked = 0
+    }
+    let s = src
+    for r in 0..4 { sequencer.perform(&tracks[r], clock, key, insts[r], patterns[s].parts[r], r as sound.Voice) }
+    k -= 1
+  }
+}
+
+proc again(i: u8, who: sequencer.Inst) {   // the part changes creature and plays place 0 at once
+  let r = i & 3
+  insts[r] = who
+  let s = src
+  sequencer.preview(&tracks[r], key, insts[r], patterns[s].parts[r], r as sound.Voice, 0)
+}
+
+proc swap_in(i: u8, who: sequencer.Inst) {   // the program's cast_in: a new creature while the song plays
+  insts[i & 3] = who
+}
+
+proc rest(i: u8, r: bool) { sequencer.sit(&patterns[0].parts[i & 3], &tracks[i & 3], (i & 3) as sound.Voice, r) }
+
+// A Huggy note struck on the bar's last step at tempo 12, the bar turning to a
+// pattern where the lead sits out, while the note still sounds.
+proc into_rest() {
+  fresh_song()
+  clock.tempo = sequencer.TICKS[12]
+  insts[0] = HUGGY
+  patterns[0].parts[0].steps[15] = sequencer.Step(note: 1, len: 4)
+  patterns[1].parts[0].resting = true
+  clock.step = 15
+  sequencer.resume(&clock)
+  asked = 2                                  // ask for pattern 2 at the next bar
+}
+
+let HUGGY: sequencer.Inst = sequencer.Inst(env: sound.Env(level: 12, pace: 0), wobble: 3, slide: sound.Sweep(pace: 2, way: .down, shift: 7), land: 5)
+let FLOPPY: sequencer.Inst = sequencer.Inst(env: sound.Env(level: 15, way: .down, pace: 2), length: 40, low: 12)
+
+scene Idle {                                 // the tests drive the engine themselves
+  voices all                                 // 04 §7a: a std.sound call on a voice the scene does not own stops
+  loop { yield }
+}
+
+start Idle
+
+// Changed from the reviewer's probe (leaf uPHx0j): the track keeps the running slide's way and
+// its landing tick, so the slide lands when its own ticks are up, not at once with the new
+// creature's; the probe expected 0x08 one tick after the change, which the fix does not do.
+test RV87_A "a new creature while Huggy slides still stops the sweep with its down bit kept" {
+  tick 1
+  band(0, HUGGY, 0)
+  ticks(2)                                   // sliding: since 1
+  swap_in(0, sequencer.Inst())               // Chooser picks Froggy-like plain creature
+  ticks(1)
+  expect sound.image[0] == 0x2F              // the slide runs on: it was struck with Huggy's sweep
+  ticks(3)                                   // since 5: Huggy's land
+  expect sound.image[0] == 0x08              // clearing the negate bit after a downward step turns pulse one off
+}
+
+test RV87_B "a slide that crosses into a pattern where the lead rests still lands" {
+  tick 1
+  into_rest()
+  ticks(10)                                  // the bar turns after 4 ticks; land is 5
+  expect src == 1
+  expect tracks[0].note != 0            // Huggy's note still sounds (len 4)
+  expect sound.image[0] == 0x08              // else the sweep keeps diving for the rest of the note
+}
+
+test RV87_C "a wave stopped by sit stays silent when the part is woken mid-note" {
+  tick 1
+  band(2, FLOPPY, 0)
+  ticks(1)
+  rest(2, true)
+  expect sound.image[11] == 0
+  ticks(1)
+  rest(2, false)
+  set sound.pending[2] = .idle
+  ticks(2)
+  expect sound.image[11] == 0                // settle's step writes half, and the tune mark sounds the stopped voice
+}

@@ -10,16 +10,16 @@ noise. An effect takes the voices it uses from the music for as long as it
 lasts; the music keeps its time and comes back on them. A program with no
 song carries no music driver.
 
-To play voices yourself, use std.sound. Its three verbs strike a note,
-tune a sounding note's pitch without restarting it, and stop a voice:
+To play voices yourself, use std.sound. It strikes a note, moves a
+sounding note's pitch or the wave's volume without restarting it, and stops:
   sound.pulse(.one, tone, p)   strike pulse1 (.two for pulse2)
-  sound.wave(.full, p)         strike the wave voice
+  sound.wave(.full, p)         strike the wave voice;  sound.volume(.half)
   sound.noise(.long, env, 40)  strike the noise voice
   sound.tune(.pulse1, p)       move the pitch;  sound.stop(.pulse1)
   sound.pitch(36)              a pitch: 36 semitones above C1, middle C
 A pitch is a u16 in 256ths of a semitone. Tone holds the duty, the volume
-envelope (Env: level 0 to 15, way, pace) and a length; a new volume needs
-a new strike. Every value is clamped to its range, so no value stops a game.
+envelope (Env: level 0 to 15, way, pace) and a length; a pulse or noise
+note changes volume by its envelope. Values are clamped, so none stops a game.
 
 A scene that plays voices itself owns them, and says so as a setting:
   voices pulse1, wave      or  voices all
@@ -31,7 +31,7 @@ owns is stopped. Calls are heard with the frame the tick publishes.
 Traps: a program that calls std.sound but declares voices in no scene is
 refused, since every call would stop. While a cut has the screen off no
 frame is published, so your own notes do not change; the music keeps time.
-For music made as the game runs, std.sequencer steps a song of patterns.
+For music made as the game runs, std.sequencer plays bars of notes in a scale.
 
 ```ldh
 game Sound { target: dmg, edition: 1 }

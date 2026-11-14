@@ -69,7 +69,7 @@ const KNOWN: &[(&str, &str)] = &[
     // test statements `seed` and `power_cycle` (part 12 Revision 31) were
     // built.
     // round3-battle.ldh (`any` over an array), 05-kernel-racer.L412.ldh
-    // (`sin`'s second argument, rewritten) and 05-kernel-sequencer.L115.ldh
+    // (`sin`'s second argument, rewritten) and 05-kernel-sequencer.L117.ldh
     // (the save slot) left with rulings ▸ Sixty-seventh round 4.
     // Fonts.text_and_the_message_box_name_their_font.ldh's font that no
     // declaration names left for KNOWN_DIAGNOSTICS when the elaborator

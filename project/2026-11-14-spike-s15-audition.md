@@ -54,7 +54,7 @@ What a cast entry needs, by family: pulse needs the envelope byte, length, wobbl
 - Only one phrase per family. A creature on harmony is heard only in the bands (Amelia in Band A, Zoey without her slide-in in Band B).
 - The kernel (`std.sequencer`) is unchanged, as the brief required. The wobble depth and the drum rates above are for its revision.
 
-  > **Applied 2026-11-14 (leaf `ynf9wH`):** the kernel's revision is 05-kernel-sequencer.md Revisions 961 to 963 (the handles, the wobble at this depth, kick rates of 32 or more, the DACs kept on) and the cast is the music app's `CAST` there.
+  > **Applied 2026-11-14 (leaf `ynf9wH`):** the kernel's revision is 05-kernel-sequencer.md Revisions 35 to 37 (corrected 2026-11-14, review rv87: this said 961 to 963, the placeholders the revisions were drafted under) (the handles, the wobble at this depth, kick rates of 32 or more, the DACs kept on) and the cast is the music app's `CAST` there.
 
 ## Ben's ear (2026-11-14)
 

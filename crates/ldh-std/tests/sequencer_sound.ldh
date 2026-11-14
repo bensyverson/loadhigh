@@ -1,7 +1,8 @@
 game SequencerSound { target: dmg, edition: 1 }
 
 // What std.sequencer writes to std.sound's image for each family's handles
-// (05-kernel-sequencer.md ▸ The kernel; rulings ▸ Eighty-fourth round 4 and 7).
+// (05-kernel-sequencer.md ▸ The kernel; rulings ▸ Eighty-fourth round 4 and 7),
+// and the shape a caller gives it: the bar's size and the tempo in 256ths of a tick.
 // The image's bytes: pulse one 0 to 4 (sweep, duty and length, envelope,
 // period low, period high), pulse two 5 to 8, the wave 9 to 13 (on, length,
 // volume, period low, period high), noise 14 to 17 (length, envelope, rate
@@ -11,28 +12,60 @@ game SequencerSound { target: dmg, edition: 1 }
 use std.sound
 use std.sequencer
 
-var piece: sequencer.Song
-var deck: sequencer.Player
+record Pat { parts: sequencer.Part[4] }      // the tests' shape: two patterns of four parts, one a voice
+
+var patterns: Pat[2]
+var insts: sequencer.Inst[4]
+var clock: sequencer.Clock
+var tracks: sequencer.Track[4]
+var key: sequencer.Key
+var src: u8 = 0                              // the pattern playing
+var asked: u8 = 0                            // the pattern to turn to at the next bar, plus 1
+
+proc stop_all() {                            // pause and silence every voice
+  sequencer.halt(&clock)
+  for r in 0..4 { sequencer.hush(&tracks[r], r as sound.Voice) }
+}
+
+proc fresh_song() {                          // empty parts, plain voices, stopped on step 1
+  for r in 0..4 {
+    sequencer.blank(&patterns[0].parts[r])
+    sequencer.blank(&patterns[1].parts[r])
+    insts[r] = sequencer.Inst()
+  }
+  stop_all()
+  clock = sequencer.Clock()
+  key = sequencer.Key()
+  src = 0
+  asked = 0
+}
 
 proc band(i: u8, who: sequencer.Inst, place: u8) {   // a new song whose part i plays `place` on step 1, for four steps
-  sequencer.reset(&piece)
-  piece.insts[i & 3] = who
-  piece.patterns[0].parts[i & 3].steps[0] = sequencer.Step(note: place + 1, len: 4)
-  sequencer.rewind(&deck)
-  sequencer.resume(&deck)
+  fresh_song()
+  insts[i & 3] = who
+  patterns[0].parts[i & 3].steps[0] = sequencer.Step(note: place + 1, len: 4)
+  sequencer.resume(&clock)
 }
 
 proc ticks(n: u8) {                          // n ticks of the engine; the first strikes the note
   var k = n
-  while k > 0 max 32 {
-    sequencer.step(&deck, piece)
+  while k > 0 max 64 {
+    sequencer.step(&clock)
+    if clock.fresh && clock.at == 0 && asked != 0 {   // a bar begins: the pattern asked for
+      src = asked -| 1
+      asked = 0
+    }
+    let s = src
+    for r in 0..4 { sequencer.perform(&tracks[r], clock, key, insts[r], patterns[s].parts[r], r as sound.Voice) }
     k -= 1
   }
 }
 
 proc again(i: u8, who: sequencer.Inst) {   // the part changes creature and plays place 0 at once
-  piece.insts[i & 3] = who
-  sequencer.preview(&deck, piece, i, 0)
+  let r = i & 3
+  insts[r] = who
+  let s = src
+  sequencer.preview(&tracks[r], key, insts[r], patterns[s].parts[r], r as sound.Voice, 0)
 }
 
 fn low_of(p: u16) -> u8 { return (sound.pulse_period(p) & 255) as u8 }
@@ -146,6 +179,16 @@ test S6 "a plain creature on pulse one after a slider turns the sweep off" {
   expect sound.image[3] == low_of(C4)
 }
 
+test S7 "a slide longer than glide's 15 ticks lands at 15, where its start was measured from" {
+  tick 1
+  band(0, sequencer.Inst(slide: sound.Sweep(pace: 1, way: .down, shift: 7), land: 20), 0)
+  ticks(15)
+  expect sound.image[0] == 0x1F              // still sliding: since 14
+  ticks(1)
+  expect sound.image[0] == 0x08              // since 15: stopped, else it dives 5 ticks past the note and snaps back
+  expect sound.image[3] == low_of(C4)
+}
+
 // ---- wave: a stepped level --------------------------------------------------------------
 
 let FLOPPY: sequencer.Inst = sequencer.Inst(env: sound.Env(level: 15, way: .down, pace: 2), length: 40, low: 12)
@@ -199,6 +242,106 @@ test V6 "stopping the wave silences its volume byte, so a later tune cannot soun
   tick 1
   band(2, FLOPPY, 0)
   ticks(1)
-  sequencer.halt(&deck)
+  stop_all()
   expect sound.image[11] == 0
+}
+
+test V7 "an echo of a pluck steps down from its softened level" {
+  tick 1
+  band(2, FLOPPY, 0)
+  patterns[0].parts[2].steps[0] = sequencer.Step(note: 1, len: 1)
+  patterns[0].parts[2].trick = .echo
+  ticks(23)                                  // step 4 begins on tick 23 at tempo 6: the echo of step 1, at half the level
+  expect sound.image[11] == 0x40             // level 15 softened to 7: half
+  ticks(2)
+  expect sound.image[11] == 0x60             // a stage on from half, not from full
+}
+
+test V8 "a note struck while the part sits out stays silent when the bar turns to a pattern where it plays" {
+  tick 1
+  fresh_song()
+  insts[2] = FLOPPY
+  patterns[0].parts[2].steps[15] = sequencer.Step(note: 1, len: 4)
+  patterns[0].parts[2].resting = true
+  clock.step = 15
+  sequencer.resume(&clock)
+  asked = 2                                  // pattern 2 at the next bar
+  ticks(12)                                  // the bar turns after 8 ticks, the note still lasting
+  expect src == 1
+  expect tracks[2].note != 0
+  expect sound.image[11] == 0                // its stepped level would sound the voice it never struck
+}
+
+// ---- the caller's shape: the bar's size and the tempo --------------------------------------
+
+test C1 "a bar of twelve steps loops after its twelfth" {
+  tick 1
+  band(0, sequencer.Inst(), 0)
+  clock.size = 12
+  clock.tempo = 512                          // two ticks a step
+  ticks(24)
+  expect clock.step == 0
+  ticks(1)
+  expect clock.fresh
+  expect clock.at == 0
+  expect tracks[0].since == 0                // struck again: the bar's first step
+}
+
+test C2 "a tempo of 640 256ths plays steps of two and three ticks by turns" {
+  tick 1
+  band(0, sequencer.Inst(), 0)
+  clock.tempo = 640
+  ticks(1)
+  expect clock.span == 2
+  ticks(2)
+  expect clock.span == 3
+  ticks(3)
+  expect clock.span == 2
+  expect clock.at == 2
+}
+
+test C3 "an echo looks back round a short bar" {
+  tick 1
+  fresh_song()
+  clock.size = 5
+  clock.tempo = 512
+  patterns[0].parts[0].steps[3] = sequencer.Step(note: 4, len: 1)
+  patterns[0].parts[0].trick = .echo
+  sequencer.resume(&clock)
+  ticks(3)                                   // step 2: 3 back round a bar of 5 is step 4
+  expect tracks[0].note == 4
+  expect tracks[0].soft == 1
+}
+
+test C4 "a note written at a short bar's last step ends one reaching across the loop" {
+  tick 1
+  fresh_song()
+  sequencer.put(&patterns[0].parts[0], 6, .pulse1, 4, 0, 4)   // steps 4, 5, 0 and 1 of a bar of 6
+  sequencer.put(&patterns[0].parts[0], 6, .pulse1, 0, 2, 1)
+  expect patterns[0].parts[0].steps[4].len == 2
+  expect sequencer.cover(patterns[0].parts[0], 1, 6) == 0
+}
+
+test C5 "a place above TOP is kept at TOP, and a drum at the hat" {
+  tick 1
+  fresh_song()
+  sequencer.put(&patterns[0].parts[0], 16, .pulse1, 0, 200, 1)
+  sequencer.put(&patterns[0].parts[3], 16, .noise, 0, 9, 1)
+  expect patterns[0].parts[0].steps[0].note == sequencer.TOP + 1
+  expect patterns[0].parts[3].steps[0].note == 3
+}
+
+test C6 "a clock left at zeros plays sixteen steps at 120 beats a minute" {
+  tick 1
+  fresh_song()
+  clock.size = 0
+  clock.tempo = 0
+  sequencer.resume(&clock)
+  ticks(15)                                  // steps of 7, 7 and 8 ticks: the third begins on tick 15
+  expect clock.at == 2
+  expect clock.span == 8
+  clock.step = 15
+  clock.left = 0
+  ticks(1)
+  expect clock.at == 15                      // a sixteenth step, not a bar of one
 }

@@ -1,38 +1,38 @@
-// std.sequencer. A song is eight patterns of sixteen steps for four parts, one a voice.
-// A note is a place in the song's scale, counted up from the part's lowest row.
+// std.sequencer. Notes in a scale, played on the voices step by step, a step kept to 256ths of a tick.
+// The program shapes the music: it holds the parts, in whatever patterns, songs and order it likes.
 use std.sound
 
 enum Scale { major, minor, penta, blues }
 enum Trick { plain, arp, echo, swing, bend, sync }
 
-record Step { note: u8 = 0, len: u8 = 0 }    // note: a place plus 1 (1 to 14; a drum, 1 to 3), 0 empty. len: steps it lasts
-record Part {
+record Step { note: u8 = 0, len: u8 = 0 }    // note: a place plus 1 (a drum, 1 to 3), 0 empty. len: steps it lasts
+record Part {                                // one voice's notes for a bar of up to sixteen steps
   steps: Step[16],
-  hat: u8 = 0,                               // the wave's shape: a duty, one of four shapes, or a kind of noise
+  timbre: u8 = 0,                            // a duty on pulse (0 to 2), a shape on the wave (0 to 3), a kind of noise (0, 1)
   trick: Trick = .plain,
-  resting: bool = false,                     // sitting this pattern out; its notes are kept
+  resting: bool = false,                     // sitting out: silent, its notes kept
 }
-record Pattern { parts: Part[4], own: bool = false }   // not own: it plays the pattern it was arrived at from
 record Drum { rate: u8 = 32, pace: u8 = 2, length: u8 = 0 }   // `sound.noise`'s rate (32 or more), its fade, its length
-record Inst {                                // a creature: one family's handles, the rest unused
+record Inst {                                // how a voice sounds: one family's handles, the rest unused
   env: sound.Env = sound.Env(),              // how a note starts and fades; the wave steps its level so (`settle`)
   length: u8 = 0,                            // 0 rings for the note's steps; else the note ends itself, in 256ths of a second
   wobble: u8 = 0,                            // 0 steady; 1 to 3, a deeper waver
-  low: u8 = 36,                              // the semitone of the lowest row in the key of C; 36 is C4
+  low: u8 = 36,                              // the semitone of place 0 in the key of C; 36 is C4
   slide: sound.Sweep = sound.Sweep(),        // pulse one only: the sweep each note slides in on; pace 0, none
-  land: u8 = 0,                              // ticks the slide runs before the note's own pitch takes over
+  land: u8 = 0,                              // ticks the slide runs before the note's own pitch takes over, at most 15
   kit: Drum[3] = KIT,                        // noise only: the kick, the snare and the hat
 }
-record Song {
-  key: u8 = 0,                               // semitones above C, 0 to 11
-  scale: Scale = .major,
-  tempo: u8 = 6,                             // which of TICKS: 60 to 180 beats a minute by tens; 6 is 120
-  lineup: u8[4],                             // the author's: who plays each part
-  insts: Inst[4],
-  patterns: Pattern[8],
+record Key { root: u8 = 0, scale: Scale = .major }   // root: semitones above C, 0 to 11
+record Clock {
+  tempo: u16 = 0,                            // 256ths of a tick a step, 256 or more; 0 is 120 beats a minute. `TICKS`: 60 to 180
+  size: u8 = 0,                              // steps in a bar, 1 to 16, 0 for 16: after the last, the first
+  playing: bool = false,
+  fresh: bool = false,                       // this tick began a step
+  at: u8 = 0,                                // the step this tick played
+  step: u8 = 0, left: u8 = 0, span: u8 = 0, frac: u8 = 0,   // the step being played, or begun next when left is 0
 }
 
-record Track {
+record Track {                               // one voice's engine: the program keeps one for each voice it plays
   note: u8 = 0,                              // the place sounding, plus 1; 0: nothing
   next: u8 = 0,                              // the place about to be struck, plus 1
   left: u8 = 0,                              // steps the note still lasts
@@ -42,22 +42,16 @@ record Track {
   pitch: u16 = 0, bend: u16 = 0, under: bool = false,   // the note's pitch; how far a bend has to go, and from which side
   rec: u8 = 0, skip: bool = false,           // the step a held key is writing, plus 1; a tapped note its step must not strike twice
   loaded: u8 = 0,                            // the wave shape in the voice, plus 1
-  since: u8 = 0, gliding: bool = false,      // ticks since the note was struck; its slide has not landed
-}
-record Player {
-  playing: bool = false,
-  fresh: bool = false,                       // this tick began a step
-  shown: u8 = 0,                             // the pattern on screen and under the keys, 0 to 7
-  source: u8 = 0,                            // the pattern heard: `shown`, or the one it plays for
-  next: u8 = 0,                              // the pattern asked for, plus 1
-  step: u8 = 0, left: u8 = 0, span: u8 = 0, frac: u8 = 0,   // left: ticks left in this step, of span
-  tracks: Track[4],
+  since: u8 = 0,                             // ticks since the note was struck
+  land: u8 = 0, way: sound.Way = .up,        // the tick its slide lands on, 0 none, and the sweep's way: the creature may change
+  heard: bool = false,                       // the voice was struck for this note, so `settle` and `carry` may move it
 }
 
 let MAJOR: u8[7] = [0, 2, 4, 5, 7, 9, 11]
 let MINOR: u8[7] = [0, 2, 3, 5, 7, 8, 10]
 let PENTA: u8[5] = [0, 2, 4, 7, 9]
 let BLUES: u8[6] = [0, 3, 5, 6, 7, 10]
+let TOP: u8 = 31                             // the highest place: six octaves of the five-note scale
 
 // Ticks a step, in 256ths: round(59.7275 * 60 / 4 * 256 / bpm) for bpm = 60, 70, ... 180.
 let TICKS: u16[13] = [3823, 3276, 2867, 2548, 2294, 2085, 1911, 1764, 1638, 1529, 1433, 1349, 1274]
@@ -84,4 +78,4 @@ let SQUARE: u8[32] = [
 // waits longer than a short hit lasts (rate 14 waits 290 ms) and is raised to 32.
 let KIT: Drum[3] = [Drum(rate: 32, pace: 2, length: 40), Drum(rate: 38, pace: 2, length: 28), Drum(rate: 56, pace: 1, length: 8)]
 let SLOWEST: u8 = 32
-let WAVER: u8[8] = [4, 6, 8, 6, 4, 2, 0, 2]  // a triangle around 4, in 16ths of a semitone << wobble
+let WAVER: u8[8] = [4, 6, 8, 6, 4, 2, 0, 2]  // a triangle around 4, in 64ths of a semitone << wobble

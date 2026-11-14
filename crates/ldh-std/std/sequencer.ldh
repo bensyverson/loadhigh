@@ -1,38 +1,38 @@
-// std.sequencer. A song is eight patterns of sixteen steps for four parts, one a voice.
-// A note is a place in the song's scale, counted up from the part's lowest row.
+// std.sequencer. Notes in a scale, played on the voices step by step, a step kept to 256ths of a tick.
+// The program shapes the music: it holds the parts, in whatever patterns, songs and order it likes.
 use std.sound
 
 enum Scale { major, minor, penta, blues }
 enum Trick { plain, arp, echo, swing, bend, sync }
 
-record Step { note: u8 = 0, len: u8 = 0 }    // note: a place plus 1 (1 to 14; a drum, 1 to 3), 0 empty. len: steps it lasts
-record Part {
+record Step { note: u8 = 0, len: u8 = 0 }    // note: a place plus 1 (a drum, 1 to 3), 0 empty. len: steps it lasts
+record Part {                                // one voice's notes for a bar of up to sixteen steps
   steps: Step[16],
-  hat: u8 = 0,                               // the wave's shape: a duty, one of four shapes, or a kind of noise
+  timbre: u8 = 0,                            // a duty on pulse (0 to 2), a shape on the wave (0 to 3), a kind of noise (0, 1)
   trick: Trick = .plain,
-  resting: bool = false,                     // sitting this pattern out; its notes are kept
+  resting: bool = false,                     // sitting out: silent, its notes kept
 }
-record Pattern { parts: Part[4], own: bool = false }   // not own: it plays the pattern it was arrived at from
 record Drum { rate: u8 = 32, pace: u8 = 2, length: u8 = 0 }   // `sound.noise`'s rate (32 or more), its fade, its length
-record Inst {                                // a creature: one family's handles, the rest unused
+record Inst {                                // how a voice sounds: one family's handles, the rest unused
   env: sound.Env = sound.Env(),              // how a note starts and fades; the wave steps its level so (`settle`)
   length: u8 = 0,                            // 0 rings for the note's steps; else the note ends itself, in 256ths of a second
   wobble: u8 = 0,                            // 0 steady; 1 to 3, a deeper waver
-  low: u8 = 36,                              // the semitone of the lowest row in the key of C; 36 is C4
+  low: u8 = 36,                              // the semitone of place 0 in the key of C; 36 is C4
   slide: sound.Sweep = sound.Sweep(),        // pulse one only: the sweep each note slides in on; pace 0, none
-  land: u8 = 0,                              // ticks the slide runs before the note's own pitch takes over
+  land: u8 = 0,                              // ticks the slide runs before the note's own pitch takes over, at most 15
   kit: Drum[3] = KIT,                        // noise only: the kick, the snare and the hat
 }
-record Song {
-  key: u8 = 0,                               // semitones above C, 0 to 11
-  scale: Scale = .major,
-  tempo: u8 = 6,                             // which of TICKS: 60 to 180 beats a minute by tens; 6 is 120
-  lineup: u8[4],                             // the author's: who plays each part
-  insts: Inst[4],
-  patterns: Pattern[8],
+record Key { root: u8 = 0, scale: Scale = .major }   // root: semitones above C, 0 to 11
+record Clock {
+  tempo: u16 = 0,                            // 256ths of a tick a step, 256 or more; 0 is 120 beats a minute. `TICKS`: 60 to 180
+  size: u8 = 0,                              // steps in a bar, 1 to 16, 0 for 16: after the last, the first
+  playing: bool = false,
+  fresh: bool = false,                       // this tick began a step
+  at: u8 = 0,                                // the step this tick played
+  step: u8 = 0, left: u8 = 0, span: u8 = 0, frac: u8 = 0,   // the step being played, or begun next when left is 0
 }
 
-record Track {
+record Track {                               // one voice's engine: the program keeps one for each voice it plays
   note: u8 = 0,                              // the place sounding, plus 1; 0: nothing
   next: u8 = 0,                              // the place about to be struck, plus 1
   left: u8 = 0,                              // steps the note still lasts
@@ -42,22 +42,16 @@ record Track {
   pitch: u16 = 0, bend: u16 = 0, under: bool = false,   // the note's pitch; how far a bend has to go, and from which side
   rec: u8 = 0, skip: bool = false,           // the step a held key is writing, plus 1; a tapped note its step must not strike twice
   loaded: u8 = 0,                            // the wave shape in the voice, plus 1
-  since: u8 = 0, gliding: bool = false,      // ticks since the note was struck; its slide has not landed
-}
-record Player {
-  playing: bool = false,
-  fresh: bool = false,                       // this tick began a step
-  shown: u8 = 0,                             // the pattern on screen and under the keys, 0 to 7
-  source: u8 = 0,                            // the pattern heard: `shown`, or the one it plays for
-  next: u8 = 0,                              // the pattern asked for, plus 1
-  step: u8 = 0, left: u8 = 0, span: u8 = 0, frac: u8 = 0,   // left: ticks left in this step, of span
-  tracks: Track[4],
+  since: u8 = 0,                             // ticks since the note was struck
+  land: u8 = 0, way: sound.Way = .up,        // the tick its slide lands on, 0 none, and the sweep's way: the creature may change
+  heard: bool = false,                       // the voice was struck for this note, so `settle` and `carry` may move it
 }
 
 let MAJOR: u8[7] = [0, 2, 4, 5, 7, 9, 11]
 let MINOR: u8[7] = [0, 2, 3, 5, 7, 8, 10]
 let PENTA: u8[5] = [0, 2, 4, 7, 9]
 let BLUES: u8[6] = [0, 3, 5, 6, 7, 10]
+let TOP: u8 = 31                             // the highest place: six octaves of the five-note scale
 
 // Ticks a step, in 256ths: round(59.7275 * 60 / 4 * 256 / bpm) for bpm = 60, 70, ... 180.
 let TICKS: u16[13] = [3823, 3276, 2867, 2548, 2294, 2085, 1911, 1764, 1638, 1529, 1433, 1349, 1274]
@@ -84,135 +78,86 @@ let SQUARE: u8[32] = [
 // waits longer than a short hit lasts (rate 14 waits 290 ms) and is raised to 32.
 let KIT: Drum[3] = [Drum(rate: 32, pace: 2, length: 40), Drum(rate: 38, pace: 2, length: 28), Drum(rate: 56, pace: 1, length: 8)]
 let SLOWEST: u8 = 32
-let WAVER: u8[8] = [4, 6, 8, 6, 4, 2, 0, 2]  // a triangle around 4, in 16ths of a semitone << wobble
+let WAVER: u8[8] = [4, 6, 8, 6, 4, 2, 0, 2]  // a triangle around 4, in 64ths of a semitone << wobble
 
-// ---- a new song, and starting and stopping ---------------------------------------------
+// ---- starting and stopping -----------------------------------------------------------------
 
-proc reset(inout s: Song) {                  // an empty song in C major at 120
-  s.key = 0
-  s.scale = .major
-  s.tempo = 6
-  for i in 0..4 { s.insts[i] = Inst() }
-  s.insts[2].low = 12                        // the bass sits two octaves down, at C2
-  for n in 0..8 { s.patterns[n].own = false }
-  blank(&s.patterns[0])
-  s.patterns[0].own = true
+proc resume(inout c: Clock) {                // play on from the start of the step the clock is at
+  c.left = 0
+  c.playing = true
 }
 
-proc blank(inout pt: Pattern) {
-  for i in 0..4 {
-    for k in 0..16 { pt.parts[i].steps[k] = Step() }
-    pt.parts[i].hat = 0
-    pt.parts[i].trick = .plain
-    pt.parts[i].resting = false
-  }
+proc halt(inout c: Clock) {                  // pause, keeping the place; the program hushes its tracks
+  c.playing = false
 }
 
-proc resume(inout p: Player) {               // play on from the start of the step the player is at
-  p.left = 0
-  p.playing = true
+proc blank(inout pt: Part) {                 // an empty part, plain and playing
+  for k in 0..16 { pt.steps[k] = Step() }
+  pt.timbre = 0
+  pt.trick = .plain
+  pt.resting = false
 }
 
-proc halt(inout p: Player) {                 // pause: silence the voices and keep the place
-  p.playing = false
-  p.next = 0                                 // a pattern asked for and not yet reached is forgotten
-  for i in 0..4 { hush(&p.tracks[i], i) }
-}
-
-proc rewind(inout p: Player) {               // after `reset` or loading a song: stop, on pattern 1, step 1
-  halt(&p)
-  p.shown = 0
-  p.source = 0
-  p.step = 0
-  p.frac = 0
-}
-
-proc hush(inout t: Track, i: u8) {
+proc hush(inout t: Track, v: sound.Voice) {  // end a track's note and silence its voice
   t.note = 0
   t.left = 0
   t.delay = 0
   t.bend = 0
   t.rec = 0                                  // a key still down plays nothing more until it is pressed again
   t.skip = false
-  t.gliding = false
-  sound.stop(i as sound.Voice)
+  t.land = 0
+  t.heard = false
+  sound.stop(v)
 }
 
-proc turn_to(inout p: Player, s: Song, n: u8) {   // an untouched pattern keeps the notes it is arrived at with
-  p.shown = min(n, 7)
-  if s.patterns[p.shown].own { p.source = p.shown }
-  let live = p.playing
-  for i in 0..4 {                            // a key held across the turn stops writing: its note stays where it was tapped
-    if p.tracks[i].rec != 0 {
-      if live { p.tracks[i].left = 1 } else { hush(&p.tracks[i], i) }   // paused, nothing else would end it
-    }
-    p.tracks[i].rec = 0
-    p.tracks[i].skip = false
-  }
+fn bar(size: u8) -> u8 {                     // the steps in a bar of `size`: 1 to 16, and 0 is 16
+  if size == 0 { return 16 }
+  return min(size, 16)
 }
 
-proc shift(inout p: Player, s: Song, forward: bool) {   // right or left: a pattern while playing, a step while paused
-  var at = p.shown
-  if p.playing {
-    if p.next != 0 { at = p.next -| 1 }
-    at = if forward { (at + 1) & 7 } else { (at + 7) & 7 }
-    p.next = at + 1                          // it turns at the next bar
-    return
-  }
-  if forward {
-    if p.step < 15 {
-      p.step += 1
-      return
-    }
-    p.step = 0
-    turn_to(&p, s, (at + 1) & 7)
-  } else {
-    if p.step > 0 {
-      p.step -= 1
-      return
-    }
-    p.step = 15
-    turn_to(&p, s, (at + 7) & 7)
-  }
+fn ahead(k: u8, n: u8, size: u8) -> u8 {     // the step n after step k, round a bar of size steps
+  let m = bar(size)
+  return ((k % m) + (n % m)) % m
+}
+
+fn behind(k: u8, n: u8, size: u8) -> u8 {    // the step n before step k, round the bar
+  let m = bar(size)
+  return (((k % m) + m) -| (n % m)) % m
 }
 
 // ---- the engine: once a tick -------------------------------------------------------------
 
-proc step(inout p: Player, s: Song) {
-  p.fresh = false
-  let src = p.source
-  for i in 0..4 { settle(&p.tracks[i], s, s.patterns[src].parts[i], i) }   // paused too: a previewed note lands
-  if !p.playing { return }
-  if p.left == 0 {
-    p.fresh = true                           // a step's first tick: read it for every part
-    let k = p.step
-    for i in 0..4 { begin(&p.tracks[i], s, s.patterns[src].parts[i], i, k) }
-    let total = TICKS[min(s.tempo, 12)] + (p.frac as u16)
-    p.span = (total >> 8) as u8              // the whole ticks; the 256ths are carried to the next step
-    p.frac = (total & 255) as u8
-    p.left = p.span
+proc step(inout c: Clock) {                  // first, each tick: a step begins when the last has ended
+  c.fresh = false
+  if !c.playing { return }
+  if c.left == 0 {
+    c.fresh = true                           // a step's first tick: every track reads it
+    let tempo = if c.tempo == 0 { TICKS[6] } else { clamp(c.tempo, 256, 65024) }
+    let total = tempo + (c.frac as u16)
+    c.span = (total >> 8) as u8              // the whole ticks; the 256ths are carried to the next step
+    c.frac = (total & 255) as u8
+    c.left = c.span
+  }
+  c.at = c.step
+  c.left -= 1
+  if c.left == 0 { c.step = ahead(c.step, 1, c.size) }   // the bar loops
+}
+
+proc perform(inout t: Track, c: Clock, key: Key, inst: Inst, part: Part, v: sound.Voice) {   // then each track
+  settle(&t, inst, part, v)                  // paused too: a previewed note lands
+  if !c.playing { return }
+  if c.fresh {
+    begin(&t, c, key, inst, part, v)
   } else {
-    for i in 0..4 { carry(&p.tracks[i], s, s.patterns[src].parts[i], i) }
-  }
-  p.left -= 1
-  if p.left == 0 { advance(&p, s) }
-}
-
-proc advance(inout p: Player, s: Song) {     // after a step's last tick
-  p.step += 1
-  if p.step < 16 { return }
-  p.step = 0                                 // the bar loops, or turns to the pattern asked for
-  if p.next != 0 {
-    let n = p.next -| 1
-    p.next = 0
-    turn_to(&p, s, n)
+    carry(&t, key, inst, part, v)
   }
 }
 
-proc begin(inout t: Track, s: Song, part: Part, i: u8, k: u8) {   // a step's first tick, for one part
+proc begin(inout t: Track, c: Clock, key: Key, inst: Inst, part: Part, v: sound.Voice) {   // a step's first tick
+  let k = c.at & 15
   t.age = 0
   t.delay = 0
-  if t.rec != 0 {                            // a key is held: the part listens to the key alone
+  if t.rec != 0 {                            // a key is held: the track listens to the key alone
     if t.rec == k + 1 { t.skip = false }
     return
   }
@@ -223,19 +168,19 @@ proc begin(inout t: Track, s: Song, part: Part, i: u8, k: u8) {   // a step's fi
   }
   if t.left != 0 {
     t.left -= 1
-    if t.left == 0 && t.note != 0 { hush(&t, i) }   // its note has run its steps
+    if t.left == 0 && t.note != 0 { hush(&t, v) }   // its note has run its steps
   }
   var st = part.steps[k]
   var soft: u8 = 0
   if part.trick == .sync {
-    if (k & 3) == 0 && st.note != 0 && part.steps[k + 1].note == 0 { return }   // held back a step
+    if (k & 3) == 0 && st.note != 0 && part.steps[ahead(k, 1, c.size)].note == 0 { return }   // held back a step
     if (k & 3) == 1 && st.note == 0 { st = part.steps[k -| 1] }
   }
   if part.trick == .echo && st.note == 0 && t.note == 0 {
-    st = part.steps[(k + 13) & 15]           // the step 3 back, round the bar
+    st = part.steps[behind(k, 3, c.size)]    // the step 3 back, round the bar
     soft = 1
     if st.note == 0 {
-      st = part.steps[(k + 10) & 15]         // 6 back
+      st = part.steps[behind(k, 6, c.size)]  // 6 back
       soft = 2
     }
     st.len = 1
@@ -248,55 +193,58 @@ proc begin(inout t: Track, s: Song, part: Part, i: u8, k: u8) {   // a step's fi
     t.delay = SWING                          // `carry` strikes it
     return
   }
-  strike(&t, s, part, i)
+  strike(&t, key, inst, part, v)
 }
 
-proc strike(inout t: Track, s: Song, part: Part, i: u8) {   // start the part's next note
+proc strike(inout t: Track, key: Key, inst: Inst, part: Part, v: sound.Voice) {   // start the track's next note
   let was = t.pitch
   t.note = t.next
   t.phase = 0
   t.bend = 0
   t.since = 0
-  t.gliding = false
-  if i != 3 {
-    t.pitch = sound.pitch(tone(s, s.insts[i].low, t.note -| 1))
+  t.land = 0
+  t.heard = false                            // `sing` strikes it; a part sitting out leaves it unheard
+  if v != .noise {
+    t.pitch = sound.pitch(tone(key, inst.low, t.note -| 1))
     if part.trick == .bend && was != 0 {
       t.under = was < t.pitch
       t.bend = if t.under { t.pitch -| was } else { was -| t.pitch }
     }
   }
   if part.resting { return }
-  sing(&t, s, part, i)
+  sing(&t, inst, part, v)
 }
 
-proc sing(inout t: Track, s: Song, part: Part, i: u8) {   // strike the voice: creature, hat and level
-  let k = s.insts[i]
-  var e = k.env
+proc sing(inout t: Track, inst: Inst, part: Part, v: sound.Voice) {   // strike the voice: its sound, timbre and level
+  t.heard = true
+  var e = inst.env
   e.level = softened(e.level, t.soft)
   let p = bent(t.pitch, t.bend, t.under)
-  if i < 2 {
-    let tone = sound.Tone(duty: min(part.hat, 2) as sound.Duty, env: e, length: k.length)
-    if i == 1 {
+  if v == .pulse1 || v == .pulse2 {
+    let tone = sound.Tone(duty: min(part.timbre, 2) as sound.Duty, env: e, length: inst.length)
+    if v == .pulse2 {
       sound.pulse(.two, tone, p)             // pulse two has no sweep, so no slide-in
-    } else if k.slide.pace != 0 && k.slide.shift != 0 && k.land != 0 {
-      sound.glide(tone, p, k.slide, k.land)
-      t.gliding = true                       // `settle` stops it
+    } else if inst.slide.pace != 0 && inst.slide.shift != 0 && inst.land != 0 {
+      let land = min(inst.land, 15)          // `sound.glide` measures the start from at most 15 ticks
+      sound.glide(tone, p, inst.slide, land)
+      t.land = land                          // `settle` stops it
+      t.way = inst.slide.way
     } else {
       sound.sweep(sound.Sweep())
       sound.pulse(.one, tone, p)
     }
   }
-  if i == 2 {
-    let w = part.hat & 3
+  if v == .wave {
+    let w = part.timbre & 3
     if t.loaded != w + 1 {                   // the wave's samples are reloaded only when its shape changes
       load(w)
       t.loaded = w + 1
     }
-    sound.wave(wave_level(e.level), p, k.length)
+    sound.wave(wave_level(e.level), p, inst.length)
   }
-  if i == 3 {
-    let d = k.kit[clamp(t.note, 1, 3) -| 1]
-    sound.noise(min(part.hat, 1) as sound.Hiss, sound.Env(level: e.level, way: .down, pace: d.pace), max(d.rate, SLOWEST), d.length)
+  if v == .noise {
+    let d = inst.kit[clamp(t.note, 1, 3) -| 1]
+    sound.noise(min(part.timbre, 1) as sound.Hiss, sound.Env(level: e.level, way: .down, pace: d.pace), max(d.rate, SLOWEST), d.length)
   }
 }
 
@@ -306,21 +254,21 @@ fn softened(level: u8, soft: u8) -> u8 {     // an echo: half the level, then a 
   return level
 }
 
-proc settle(inout t: Track, s: Song, part: Part, i: u8) {   // every tick after a strike: the slide lands, the wave's level steps
-  if t.note == 0 || part.resting || i == 3 { return }
+proc settle(inout t: Track, inst: Inst, part: Part, v: sound.Voice) {   // every tick after a strike: the slide lands, the wave's level steps
+  if t.note == 0 || v == .noise { return }
   t.since +|= 1
-  let k = s.insts[i]
-  if t.gliding && t.since >= k.land {
-    t.gliding = false
-    sound.sweep(sound.Sweep(way: k.slide.way))   // stopped with its way kept: clearing it after a downward step turns pulse one off
+  if t.land != 0 && t.since >= t.land {      // where the part now sits out too: the sweep must not run on
+    t.land = 0
+    sound.sweep(sound.Sweep(way: t.way))     // stopped with its way kept: clearing it after a downward step turns pulse one off
     sound.tune(.pulse1, bent(t.pitch, t.bend, t.under))
   }
-  let pace = k.env.pace
-  if i != 2 || pace == 0 || t.since % pace != 0 || t.since / pace > 2 { return }
-  let first = wave_level(softened(k.env.level, t.soft)) as u8
+  if part.resting || !t.heard { return }
+  let pace = inst.env.pace
+  if v != .wave || pace == 0 || t.since % pace != 0 || t.since / pace > 2 { return }
+  let first = wave_level(softened(inst.env.level, t.soft)) as u8
   if first == 0 { return }
   let n = t.since / pace                     // full, half and a quarter are 1, 2, 3: down is louder to softer
-  let lv = if k.env.way == .down { min(first + n, 3) } else { max(first -| n, 1) }
+  let lv = if inst.env.way == .down { min(first + n, 3) } else { max(first -| n, 1) }
   sound.volume(lv as sound.Level)
 }
 
@@ -343,19 +291,18 @@ fn bent(pitch: u16, bend: u16, under: bool) -> u16 {
   return pitch + bend
 }
 
-proc carry(inout t: Track, s: Song, part: Part, i: u8) {   // a step's later ticks
+proc carry(inout t: Track, key: Key, inst: Inst, part: Part, v: sound.Voice) {   // a step's later ticks
   t.age +|= 1
   if t.delay != 0 && t.age == t.delay {
     t.delay = 0
-    strike(&t, s, part, i)
+    strike(&t, key, inst, part, v)
     return
   }
-  if t.note == 0 || part.resting || i == 3 || t.gliding { return }   // a tune would fight the sliding sweep
-  let v = i as sound.Voice
+  if t.note == 0 || !t.heard || part.resting || v == .noise || t.land != 0 { return }   // a tune would fight the sliding sweep
   if part.trick == .arp {
     t.phase = if t.phase >= 5 { 0 } else { t.phase + 1 }   // six ticks round: two for each member
     if (t.phase & 1) == 0 {
-      sound.tune(v, sound.pitch(tone(s, s.insts[i].low, (t.note -| 1) + (t.phase & 6))))
+      sound.tune(v, sound.pitch(tone(key, inst.low, (t.note -| 1) + (t.phase & 6))))
     }
     return
   }
@@ -364,7 +311,7 @@ proc carry(inout t: Track, s: Song, part: Part, i: u8) {   // a step's later tic
     sound.tune(v, bent(t.pitch, t.bend, t.under))
     return
   }
-  let w = min(s.insts[i].wobble, 3)
+  let w = min(inst.wobble, 3)
   if w != 0 {
     let mid: u16 = 4
     t.turn = (((t.turn as u16) + 24) & 255) as u8
@@ -381,37 +328,36 @@ fn size_of(sc: Scale) -> u8 {                // the notes in an octave of the sc
   return 7
 }
 
-fn semis(sc: Scale, n: u8) -> u8 {           // semitones above the key, for n below size_of(sc)
+fn semis(sc: Scale, n: u8) -> u8 {           // semitones above the root, for n below size_of(sc)
   if sc == .minor { return MINOR[n] }
   if sc == .penta { return PENTA[n] }
   if sc == .blues { return BLUES[n] }
   return MAJOR[n]
 }
 
-fn tone(s: Song, low: u8, place: u8) -> u8 { // the semitone of a place: 0 is C1, as `sound.pitch` counts
-  let n = size_of(s.scale)
-  var at = place
+fn tone(key: Key, low: u8, place: u8) -> u8 {   // the semitone of a place: 0 is C1, as `sound.pitch` counts
+  let n = size_of(key.scale)
+  var at = min(place, TOP + 4)               // an arp's top member is 4 places up
   var up: u8 = 0
   while at >= n max 8 {
     at -= n
     up += 12
   }
-  return low + min(s.key, 11) + up + semis(s.scale, at)
+  return min(low, 84) + min(key.root, 11) + up + semis(key.scale, at)   // 84 is C8
 }
 
-// ---- changing the song ----------------------------------------------------------------------
+// ---- writing notes -----------------------------------------------------------------------
 
-proc claim(inout s: Song, inout p: Player) { // before any change: make the pattern shown its own
-  if s.patterns[p.shown].own { return }
-  s.patterns[p.shown] = s.patterns[p.source]
-  s.patterns[p.shown].own = true
-  p.source = p.shown
+fn top(v: sound.Voice) -> u8 {               // the highest place a voice takes: three drums, or TOP
+  if v == .noise { return 2 }
+  return TOP
 }
 
-fn cover(part: Part, k: u8) -> u8 {          // the step whose note sounds at step k, plus 1; 0 if none does
+fn cover(part: Part, k: u8, size: u8) -> u8 {   // the step whose note sounds at step k, plus 1; 0 if none does
+  let m = bar(size)
   var ago: u8 = 0
-  while ago < 16 max 16 {
-    let j = ((k + 16) -| ago) & 15
+  while ago < m max 16 {
+    let j = behind(k, ago, m)
     if part.steps[j].note != 0 {
       if part.steps[j].len > ago { return j + 1 }
       return 0
@@ -421,125 +367,85 @@ fn cover(part: Part, k: u8) -> u8 {          // the step whose note sounds at st
   return 0
 }
 
-fn top(tr: u8) -> u8 {                       // the highest place a part has: three drums, or fourteen rows
-  if tr == 3 { return 2 }
-  return 13
-}
-
-proc vacate(inout pt: Pattern, tr: u8, k: u8) {   // empty step k, or end the longer note that reaches it
-  let j = cover(pt.parts[tr], k)
+proc vacate(inout pt: Part, k: u8, size: u8) {   // empty step k, or end the longer note that reaches it
+  let j = cover(pt, k, size)
   if j == 0 { return }
   if j -| 1 == k {
-    pt.parts[tr].steps[k] = Step()
+    pt.steps[k] = Step()
   } else {
-    pt.parts[tr].steps[j -| 1].len = ((k + 16) -| (j -| 1)) & 15
+    pt.steps[j -| 1].len = behind(k, j -| 1, size)   // the steps from its start to k
   }
 }
 
-proc put(inout s: Song, inout p: Player, i: u8, k: u8, place: u8, len: u8) {   // write a note
-  let tr = i & 3
+proc put(inout pt: Part, size: u8, v: sound.Voice, k: u8, place: u8, len: u8) {   // write a note at step k
   let at = k & 15
-  claim(&s, &p)
-  let shown = p.shown
-  vacate(&s.patterns[shown], tr, at)         // one note at a time: a note it lands inside ends here
-  s.patterns[shown].parts[tr].steps[at] = Step(note: min(place, top(tr)) + 1, len: clamp(len, 1, 16))
+  vacate(&pt, at, size)                      // one note at a time: a note it lands inside ends here
+  pt.steps[at] = Step(note: min(place, top(v)) + 1, len: clamp(len, 1, 16))
 }
 
-proc clear(inout s: Song, inout p: Player, i: u8, k: u8) {   // empty a step, or end the longer note that reaches it
-  let tr = i & 3
-  let at = k & 15
-  if cover(s.patterns[p.source].parts[tr], at) == 0 { return }   // nothing there: the pattern stays untouched
-  claim(&s, &p)
-  let shown = p.shown
-  vacate(&s.patterns[shown], tr, at)
+proc clear(inout pt: Part, size: u8, k: u8) {   // empty a step, or end the longer note that reaches it
+  vacate(&pt, k & 15, size)
 }
 
-proc erase(inout s: Song, inout p: Player, i: u8) {   // B held while playing: clear under the playhead
-  let k = p.step
-  clear(&s, &p, i, k)
-  if p.tracks[i & 3].note != 0 { hush(&p.tracks[i & 3], i & 3) }
-}
-
-proc tap(inout s: Song, inout p: Player, i: u8, place: u8) {   // sound a note now, and keep it on the nearest step
-  let tr = i & 3
-  var k = p.step
-  var ahead = false
-  if p.playing {
-    if p.left == 0 {
-      ahead = true                           // that step is about to begin
-    } else if p.left <= (p.span >> 1) {
-      k = (k + 1) & 15                       // nearer the next step than this one
-      ahead = true
+proc tap(inout pt: Part, inout t: Track, c: Clock, key: Key, inst: Inst, v: sound.Voice, place: u8) {   // sound a note now, and keep it on the nearest step
+  var k = c.step & 15
+  var later = false
+  if c.playing {
+    if c.left == 0 {
+      later = true                           // that step is about to begin
+    } else if c.left <= (c.span >> 1) {
+      k = ahead(k, 1, c.size)                // nearer the next step than this one
+      later = true
     }
   }
-  claim(&s, &p)
-  let shown = p.shown
-  vacate(&s.patterns[shown], tr, k)
-  s.patterns[shown].parts[tr].steps[k] = Step(note: min(place, top(tr)) + 1, len: 1)
-  s.patterns[shown].parts[tr].resting = false   // playing a creature wakes it
-  p.tracks[tr].rec = k + 1
-  p.tracks[tr].skip = ahead
-  p.tracks[tr].next = min(place, top(tr)) + 1
-  p.tracks[tr].soft = 0
-  p.tracks[tr].delay = 0
-  strike(&p.tracks[tr], s, s.patterns[shown].parts[tr], tr)
+  let n = min(place, top(v)) + 1
+  vacate(&pt, k, c.size)
+  pt.steps[k] = Step(note: n, len: 1)
+  pt.resting = false                         // playing a part wakes it
+  t.rec = k + 1
+  t.skip = later
+  t.next = n
+  t.soft = 0
+  t.delay = 0
+  strike(&t, key, inst, pt, v)
 }
 
-proc hold(inout s: Song, inout p: Player, i: u8) {   // every tick the key stays down: the note grows a step at a time
-  let tr = i & 3
-  let r = p.tracks[tr].rec
-  if r == 0 || (p.playing && !p.fresh) { return }
-  let shown = p.shown
-  let n = s.patterns[shown].parts[tr].steps[r -| 1].len
-  if n >= 16 || p.step != (((r -| 1) + n) & 15) { return }   // only when the player stands on the step after the note's last
-  s.patterns[shown].parts[tr].steps[r -| 1].len = n + 1
-  s.patterns[shown].parts[tr].steps[p.step] = Step()
+proc hold(inout pt: Part, t: Track, c: Clock) {   // every tick the key stays down: the note grows a step at a time
+  let r = t.rec
+  if r == 0 || (c.playing && !c.fresh) { return }
+  let here = if c.playing { c.at & 15 } else { c.step & 15 }
+  let n = pt.steps[r -| 1].len
+  if n >= bar(c.size) || here != ahead(r -| 1, n, c.size) { return }   // only on the step after the note's last
+  pt.steps[r -| 1].len = n + 1
+  pt.steps[here] = Step()
 }
 
-proc lift(inout p: Player, i: u8) {          // the key is up: the note ends with its step
-  let tr = i & 3
-  if p.tracks[tr].rec == 0 { return }
-  p.tracks[tr].rec = 0
-  p.tracks[tr].left = 1
-  if !p.playing { hush(&p.tracks[tr], tr) }
+proc lift(inout t: Track, c: Clock, v: sound.Voice) {   // the key is up: the note ends with its step
+  if t.rec == 0 { return }
+  t.rec = 0
+  t.left = 1
+  if !c.playing { hush(&t, v) }
 }
 
-proc preview(inout p: Player, s: Song, i: u8, place: u8) {   // sound a note and keep nothing
-  let tr = i & 3
-  let src = p.source
-  p.tracks[tr].next = min(place, top(tr)) + 1
-  p.tracks[tr].soft = 0
-  p.tracks[tr].left = 1
-  strike(&p.tracks[tr], s, s.patterns[src].parts[tr], tr)
+proc preview(inout t: Track, key: Key, inst: Inst, part: Part, v: sound.Voice, place: u8) {   // sound a note and keep nothing
+  t.next = min(place, top(v)) + 1
+  t.soft = 0
+  t.left = 1
+  strike(&t, key, inst, part, v)
 }
 
-proc sit(inout s: Song, inout p: Player, i: u8, resting: bool) {   // sit a part out of this pattern, or bring it in
-  let tr = i & 3
-  if s.patterns[p.source].parts[tr].resting == resting { return }
-  claim(&s, &p)
-  s.patterns[p.shown].parts[tr].resting = resting
-  if resting { sound.stop(tr as sound.Voice) }
-}
-
-proc dress(inout s: Song, inout p: Player, i: u8, hat: u8, trick: Trick) {   // a part's flair, for this pattern
-  claim(&s, &p)
-  s.patterns[p.shown].parts[i & 3].hat = hat
-  s.patterns[p.shown].parts[i & 3].trick = trick
+proc sit(inout pt: Part, inout t: Track, v: sound.Voice, resting: bool) {   // sit a part out, or bring it in
+  if pt.resting == resting { return }
+  pt.resting = resting
+  if resting {
+    sound.stop(v)
+    t.heard = false                          // its note runs on unheard: waking the part mid-note must not sound it
+  }
 }
 
 // ---- what a screen needs to know -------------------------------------------------------------
 
-fn bop(p: Player) -> bool {                  // down for the first half of every beat
-  return p.playing && (p.step & 3) < 2
-}
-
-fn sounding(p: Player, i: u8) -> bool { return p.tracks[i & 3].note != 0 }
-
-fn awake(s: Song, p: Player, i: u8) -> bool { return !s.patterns[p.source].parts[i & 3].resting }
-
-fn row_tone(s: Song, i: u8, place: u8) -> u8 {   // the semitone a row plays, for its label
-  return tone(s, s.insts[i & 3].low, place)
-}
+fn sounding(t: Track) -> bool { return t.note != 0 }
 
 record Name { name: text }
 table keys: Name (name) {
@@ -559,49 +465,16 @@ table keys: Name (name) {
 
 fn key_of(note: u8) -> u8 {                  // which of the twelve, 0 to 11
   var n = note
-  while n >= 12 max 8 { n -= 12 }
+  while n >= 12 max 16 { n -= 12 }
   return n
 }
 
 fn octave_of(note: u8) -> u8 {               // note 0 is C1
   var n = note
   var o: u8 = 1
-  while n >= 12 max 8 {
+  while n >= 12 max 16 {
     n -= 12
     o += 1
   }
   return o
-}
-
-record Cursor { col: u8 = 0, row: u8 = 0, hold: u8 = 0 }
-
-proc steer(inout c: Cursor, cols: u8, rows: u8) -> bool {   // move with the pad, wrapping; true when it moved
-  var dx: i8 = 0
-  var dy: i8 = 0
-  if held.left { dx = -1 }
-  if held.right { dx = 1 }
-  if held.up { dy = -1 }
-  if held.down { dy = 1 }
-  if dx == 0 && dy == 0 {
-    c.hold = 0
-    return false
-  }
-  c.hold += 1
-  if c.hold == 20 { c.hold = 16 }            // held: again after 16 ticks, then every 4
-  if c.hold != 1 && c.hold != 16 { return false }
-  c.col = wrapped(c.col, dx, cols)
-  c.row = wrapped(c.row, dy, rows)
-  return true
-}
-
-fn wrapped(v: u8, d: i8, n: u8) -> u8 {
-  if d > 0 {
-    if v + 1 >= n { return 0 }
-    return v + 1
-  }
-  if d < 0 {
-    if v == 0 { return n -| 1 }
-    return v -| 1
-  }
-  return v
 }

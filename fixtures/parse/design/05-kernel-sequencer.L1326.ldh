@@ -1,0 +1,35 @@
+// ---- what a screen needs to know -------------------------------------------------------------
+
+fn sounding(t: Track) -> bool { return t.note != 0 }
+
+record Name { name: text }
+table keys: Name (name) {
+  "C"
+  "C#"
+  "D"
+  "D#"
+  "E"
+  "F"
+  "F#"
+  "G"
+  "G#"
+  "A"
+  "A#"
+  "B"
+}
+
+fn key_of(note: u8) -> u8 {                  // which of the twelve, 0 to 11
+  var n = note
+  while n >= 12 max 16 { n -= 12 }
+  return n
+}
+
+fn octave_of(note: u8) -> u8 {               // note 0 is C1
+  var n = note
+  var o: u8 = 1
+  while n >= 12 max 16 {
+    n -= 12
+    o += 1
+  }
+  return o
+}
