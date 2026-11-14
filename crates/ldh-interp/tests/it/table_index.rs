@@ -1,5 +1,5 @@
 //! `tb.Index` of a table runs as an array's index does (rulings ▸
-//! Eighty-third round 3; design part 03 ▸ Tables, Revision 931): a
+//! Eighty-third round 3; design part 03 ▸ Tables, Revision 170): a
 //! literal, a cast and a pair binder give one, and it indexes the table.
 
 use ldh_ir::TraceRecord;
