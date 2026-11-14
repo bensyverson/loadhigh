@@ -28,6 +28,7 @@ mod asset_checks;
 mod asset_data;
 mod asset_maps;
 mod asset_members;
+mod bare_members;
 mod beside_literal;
 mod binders;
 mod bodies;
@@ -76,6 +77,7 @@ mod moved_checks;
 mod moved_forms;
 mod moved_values;
 mod names;
+mod never_none;
 mod no_value;
 mod none_positions;
 mod operands;
@@ -124,6 +126,7 @@ mod template;
 mod tests;
 mod tile_calls;
 mod unchecked;
+mod union_compare;
 mod untyped_globals;
 mod want;
 mod work;
@@ -282,6 +285,10 @@ pub(crate) struct Output {
     /// (moved_checks.rs), also in `diags`: the checker keeps them whatever
     /// else it reports (owners.rs ▸ merge).
     pub kept: Vec<Diagnostic>,
+    /// The resolver's D-UNKNOWN-NAME reports, by file and start, that a
+    /// moved check gave its own error for instead (bare_members.rs): the
+    /// program drops them from the resolver's diagnostics.
+    pub withdrawn: HashSet<(String, usize)>,
 }
 
 pub(crate) struct Elab<'a, 's> {
@@ -380,6 +387,10 @@ pub(crate) struct Elab<'a, 's> {
     /// (flow.rs ▸ arm_value): no value is asked of it, so a call of no
     /// result there is no D-NO-RESULT.
     pub arm_statement: Option<Origin>,
+    /// The sides of each `==` and `!=` and the cells of a column of a
+    /// union with a payload, where a payload variant written bare is that
+    /// refusal's error, not its own (union_compare.rs).
+    pub payload_quiet: HashSet<Origin>,
     pub out: Output,
 }
 
@@ -416,6 +427,7 @@ impl<'a, 's> Elab<'a, 's> {
             cst_index: Default::default(),
             errors: 0,
             arm_statement: None,
+            payload_quiet: HashSet::new(),
             out: Output::default(),
         }
     }
@@ -443,7 +455,8 @@ impl<'a, 's> Elab<'a, 's> {
             | ExprKind::Rule { .. }
             | ExprKind::Call(_)
             | ExprKind::Field(..)
-            | ExprKind::Unary(..) => self.contextual(e, want),
+            | ExprKind::Unary(..)
+            | ExprKind::Name(_) => self.contextual(e, want),
             _ => self.form(e),
         };
         self.record(e.origin, &v.work());

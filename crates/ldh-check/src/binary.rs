@@ -119,7 +119,7 @@ impl<'a> Checker<'a, '_> {
         if !comparing || !self.is_variant(lhs) {
             return false;
         }
-        self.member_compared(b, lhs, rhs);
+        self.member_compared(lhs, rhs);
         let key = self.key(b.0);
         self.out.expr_types.insert(key, Ty::Bool);
         true

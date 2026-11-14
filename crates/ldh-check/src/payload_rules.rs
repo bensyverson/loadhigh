@@ -153,7 +153,16 @@ pub(crate) fn count(
     args: &[Arg<'_>],
 ) -> Option<Diagnostic> {
     let (start, end) = node.range();
-    let span = parse.span(start, end);
+    count_over(parse.span(start, end), callee, params, args)
+}
+
+/// [`count`] over `span`.
+pub(crate) fn count_over(
+    span: ldh_diag::Span,
+    callee: &str,
+    params: &[FieldSig<'_>],
+    args: &[Arg<'_>],
+) -> Option<Diagnostic> {
     if args.len() > params.len() {
         let n = params.len();
         let takes = format!("{n} argument{}", if n == 1 { "" } else { "s" });

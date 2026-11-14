@@ -111,7 +111,7 @@ impl<'a> Elab<'a, '_> {
     }
 
     /// The pattern rules' view of the file `origin` is in.
-    fn rules(&self, origin: Origin) -> Rules<'a, '_> {
+    pub(super) fn rules(&self, origin: Origin) -> Rules<'a, '_> {
         let syms = self
             .file_syms
             .get(origin.file.0 as usize)

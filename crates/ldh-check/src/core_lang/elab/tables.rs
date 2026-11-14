@@ -88,6 +88,11 @@ impl<'a> Elab<'a, '_> {
             let mut cells = Vec::new();
             for ((cell, ty), col) in r.cells.iter().zip(&types).zip(columns) {
                 let site = Site::cell(col.text, name, cell.origin.span);
+                // The column is D-TABLE-PAYLOAD-UNION, the post-pass's:
+                // its cells say nothing more (rulings ▸ Fortieth round 13).
+                if self.has_payload(ty) {
+                    self.payload_quiet.insert(cell.origin);
+                }
                 match self.checked(cell, Want::Exactly(ty.clone(), site)) {
                     Ok(e) => cells.push(e),
                     Err(why) => failed = Some(why),

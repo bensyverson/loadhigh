@@ -298,7 +298,7 @@ impl<'a> Resolver<'a, '_> {
                 self.unknown(name, span);
                 return;
             }
-            // Another declaration: its own refusal (unwrap_declaration), a
+            // Another declaration: its own refusal (elab/never_none.rs), a
             // typing rule.
             _ => return,
         };

@@ -145,7 +145,7 @@ impl<'a, 's> Rules<'a, 's> {
 
     /// Whether the enum, union or table has a member, variant or row named
     /// `name`.
-    fn has_member(&self, members: Members<'_>, name: &str) -> bool {
+    pub(crate) fn has_member(&self, members: Members<'_>, name: &str) -> bool {
         match members {
             Members::Enum(e) => self
                 .syms

@@ -4,16 +4,16 @@
 //! D-TYPE-MISMATCH, as a call's are (args.rs). The rules on how a payload
 //! binds (D-ARG-ORDER, D-ARG-TWICE, D-UNKNOWN-NAME for a label, D-ARG-COUNT
 //! for a call's) are the elaborator's (payload_rules.rs,
-//! elab/payload_checks.rs). D-ARG-COUNT for `.Move` written as a value
-//! with no payload where a field has no default (a pattern or an `is` test
-//! needs none, 03 ▸ Unions) is still the walk's.
+//! elab/payload_checks.rs), and so is D-ARG-COUNT for `.Move` written as
+//! a value with no payload where a field has no default
+//! (elab/union_compare.rs).
 
-use ldh_syntax::ast::{Arg, CallExpr, Expr, Name, Node};
+use ldh_syntax::ast::{Arg, CallExpr, Expr, Name};
 
 use crate::arg_binding::param_for;
 use crate::check::Checker;
 use crate::implicit::Members;
-use crate::program::{NodeKey, Resolution};
+use crate::program::Resolution;
 use crate::symbols::Def;
 use crate::ty::Ty;
 
@@ -87,45 +87,6 @@ impl<'a> Checker<'a, '_> {
             .map(|f| format!("{}: …", f.name))
             .collect();
         Some(format!("{}({})", v.name, fields.join(", ")))
-    }
-
-    /// `.Move` or `Act.Move` as a value, at `node`: D-ARG-COUNT naming the
-    /// payload's fields that have no default, as `.Move()` would be. A
-    /// variant whose every field has a default is whole bare.
-    pub(crate) fn bare_variant_value(&mut self, node: Node<'a>, want: &Ty, name: Name<'a>) {
-        if self.quiet_payload == Some(self.key(node)) {
-            return;
-        }
-        if let Some((callee, fields)) = self.variant_fields(want, Some(name))
-            && !fields.is_empty()
-        {
-            self.arg_count(node, &callee, &fields, &[]);
-        }
-    }
-
-    /// Types `e` against `want` with [`Checker::quiet_payload`] marking
-    /// `e` itself, parentheses aside: a bare payload variant nested inside
-    /// it (`f(.Pair)`, `.Wrap(t: .Pair)`) still reports.
-    pub(crate) fn expr_quietly(&mut self, e: Expr<'a>, want: &Ty) -> Ty {
-        let was = self.mark_quiet(e);
-        let ty = self.expr_expecting(e, want);
-        self.quiet_payload = was;
-        ty
-    }
-
-    /// Marks `e`, parentheses aside, as [`Checker::quiet_payload`]; the
-    /// mark it replaces. Out of line: `expr_quietly` is on the cycle of
-    /// nested calls (tests/depth.rs).
-    #[inline(never)]
-    pub(crate) fn mark_quiet(&mut self, e: Expr<'a>) -> Option<NodeKey> {
-        let mut inner = e;
-        while let Expr::Paren(p) = inner {
-            match p.inner() {
-                Some(i) => inner = i,
-                None => break,
-            }
-        }
-        self.quiet_payload.replace(self.key(inner.syntax()))
     }
 
     /// The union `Q` when `f` is `Q.V` and `Q` names a union here (not a

@@ -114,12 +114,11 @@ impl<'a> Elab<'a, '_> {
                 Val::Typed(convert(e, Conversion::Some, t.clone()))
             }
             // A frame or animation named bare that is also a member of the
-            // expected type is D-BARE-MEMBER, today's checker's and no
-            // judge's (shadows_frame.rs): no second error.
+            // expected type is D-BARE-MEMBER, no judge's (bare_members.rs).
             (Type::Frame(_) | Type::Anim(_), t)
                 if self.decls.member(t, self.text(e.origin)).is_some() =>
             {
-                let why = self.elsewhere(e.origin, "a frame named like a member");
+                let why = self.frame_as_member(e.origin, t);
                 Val::unknown(e.origin, why)
             }
             (Type::Optional(g), w) if self.reference_into(g, w) || **g == *w => {

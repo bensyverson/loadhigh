@@ -140,6 +140,7 @@ impl<'a> Elab<'a, '_> {
         };
         self.exhaustive_rule(at, &scrutinee.ty);
         self.arm_rules(arms, Some(&scrutinee.ty));
+        self.none_arm_rule(s, &scrutinee.ty, arms);
         let mut out = Vec::new();
         let mut failed = None;
         for arm in arms {

@@ -16,44 +16,34 @@ impl<'a> Checker<'a, '_> {
         let record = item.table_type().map(|t| t.syntax().text());
         let fields = record.and_then(|r| self.syms.records.get(r).cloned());
         let mut columns: Vec<Ty> = Vec::new();
-        let mut refused: Vec<bool> = Vec::new();
         for c in item.table_columns() {
             let ty = fields
                 .iter()
                 .flatten()
                 .find(|f| f.name == c.text)
                 .map_or(Ty::Unknown, |f| f.ty.clone());
-            // D-TABLE-PAYLOAD-UNION, the post-pass's (decl_checks.rs).
-            let payload = matches!(&ty, Ty::Union(u) if self.union_has_payload(u));
             columns.push(ty);
-            refused.push(payload);
         }
         for row in item.table_rows() {
             for (i, cell) in row.cells().enumerate() {
-                let quiet = refused.get(i).copied().unwrap_or(false);
                 let want = columns.get(i).unwrap_or(&Ty::Unknown);
-                self.cell(cell, want, quiet);
+                self.cell(cell, want);
             }
         }
     }
 
     /// A cell where its column expects `want`. Only a `.member` reads it; a
     /// single parenthesized cell is the cell inside, and the parts of a
-    /// tuple cell expect nothing this part knows. Where the column is
-    /// refused (`quiet`), the member's missing payload says nothing more.
-    fn cell(&mut self, cell: Cell<'a>, want: &Ty, quiet: bool) {
+    /// tuple cell expect nothing this part knows.
+    fn cell(&mut self, cell: Cell<'a>, want: &Ty) {
         if let Some(m) = cell.member() {
-            if quiet {
-                self.expr_quietly(Expr::Member(m), want);
-            } else {
-                self.expr_expecting(Expr::Member(m), want);
-            }
+            self.expr_expecting(Expr::Member(m), want);
             return;
         }
         let inner: Vec<Cell<'a>> = cell.cells().collect();
         let want = if inner.len() == 1 { want } else { &Ty::Unknown };
         for c in inner {
-            self.cell(c, want, quiet);
+            self.cell(c, want);
         }
     }
 

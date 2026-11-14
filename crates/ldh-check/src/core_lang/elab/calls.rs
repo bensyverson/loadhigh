@@ -64,6 +64,11 @@ impl<'a> Elab<'a, '_> {
     fn named_call(&mut self, c: &Call<'a>, n: &str, at: Origin, want: &Want) -> Val {
         let res = match self.names.by_origin.get(&at) {
             Some(&r) => r,
+            // `Heal(target: 1)` where an `Action` is expected.
+            None if let Some(why) = self.bare_member_rule(at, n, want) => {
+                self.drop_args(c);
+                return Val::unknown(c.origin, why);
+            }
             None => {
                 let v = self.name(n, at);
                 self.drop_args(c);

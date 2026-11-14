@@ -86,13 +86,7 @@ impl<'a> Checker<'a, '_> {
     /// The type of `e` against `want`, or None to type it as usual.
     fn expecting_inner(&mut self, e: Expr<'a>, want: &Ty) -> Option<Ty> {
         Some(match e {
-            Expr::Member(m) => {
-                let ty = self.implicit_member(m, want);
-                if let Some(name) = m.name() {
-                    self.bare_variant_value(m.syntax(), want, name);
-                }
-                ty
-            }
+            Expr::Member(m) => self.implicit_member(m, want),
             Expr::Call(c) => match c.callee() {
                 // `rand` types as a literal does (rulings ▸ Twenty-ninth
                 // round 11): its literal bounds take an integer expected
@@ -185,10 +179,7 @@ impl<'a> Checker<'a, '_> {
         if !want.is_known() || Members::of(want).is_some_and(|m| m.name() == u) {
             return None;
         }
-        let was = self.mark_quiet(Expr::Field(f));
-        let ty = self.expr(Expr::Field(f));
-        self.quiet_payload = was;
-        Some(ty)
+        Some(self.expr(Expr::Field(f)))
     }
 
     /// `.name` against `want`: the type when `want` names an enum or union
@@ -311,37 +302,19 @@ impl<'a> Checker<'a, '_> {
         self.bare_member(name, want)
     }
 
-    /// D-BARE-MEMBER where a bare `name` that names nothing in scope is a
-    /// member of the type `want` names: the fix writes the dot. A frame of
+    /// The type of the member a bare `name` that names nothing in scope
+    /// means, where the type `want` names has one of its name: the
+    /// elaborator reports it, D-BARE-MEMBER (elab/bare_members.rs), and
+    /// this walk types it quietly so as not to call it unknown. A frame of
     /// the actor's sprite does not stop it: the expected type's member is
-    /// meant (rulings ▸ Forty-second round 4; review rv14 H1). The member's
-    /// type, or None when it is not such a name.
+    /// meant (rulings ▸ Forty-second round 4; review rv14 H1). None when
+    /// it is not such a name.
     pub fn bare_member(&mut self, name: Name<'a>, want: &Ty) -> Option<Ty> {
         let members = Members::of(want)?;
         if self.name_declared(name.text) || !self.has_member(members, name.text) {
             return None;
         }
-        self.report_bare_member(name, members);
         Some(members.ty())
-    }
-
-    /// Reports D-BARE-MEMBER on `name`, with the fix that writes its dot.
-    pub fn report_bare_member(&mut self, name: Name<'a>, members: Members<'_>) {
-        let start = name.token.start;
-        let d = self
-            .diagnostic(
-                Code::BareMember,
-                start,
-                name.token.end(),
-                &[
-                    ("name", name.text),
-                    ("what", members.what()),
-                    ("ty", members.name()),
-                ],
-            )
-            .with_fix(self.parse.span(start, start), "", ".")
-            .expect("D-BARE-MEMBER is fixable");
-        self.out.diags.push(d);
     }
 
     /// `x is .Fire`, `x is Action.Fire`: the variant must be one of the

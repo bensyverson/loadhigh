@@ -54,14 +54,7 @@ impl<'a> Elab<'a, '_> {
                 Some((ix, _)) if let Some(v) = self.decls.defaulted_payload(&t, ix, origin) => {
                     Val::Typed(v)
                 }
-                Some(_) => {
-                    let why = self.defect(
-                        origin,
-                        "not yet elaborated: a payload variant named without its payload"
-                            .to_owned(),
-                    );
-                    Val::unknown(origin, why)
-                }
+                Some((ix, _)) => self.bare_payload_variant(origin, &t, ix),
                 None => self.no_member(&t, &name, m, at),
             },
             Type::Row(table, _) => match self.decls.row(*table, m.text) {

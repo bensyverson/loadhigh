@@ -230,14 +230,7 @@ impl<'a> Elab<'a, '_> {
                     {
                         Val::Typed(v)
                     }
-                    Some(_) => {
-                        let why = self.defect(
-                            origin,
-                            "not yet elaborated: a payload variant named without its payload"
-                                .to_owned(),
-                        );
-                        Val::unknown(origin, why)
-                    }
+                    Some((ix, _)) => self.bare_payload_variant(origin, &ty, ix),
                     None => self.no_member(&ty, d, m, at),
                 }
             }

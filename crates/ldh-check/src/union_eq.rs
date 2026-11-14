@@ -1,33 +1,23 @@
-//! D-UNION-EQUALITY: `==` and `!=` on a union are refused; a union is
-//! tested with `is` and `match` (03 ▸ Records; rulings ▸ Twelfth round 2,
-//! Fortieth round 2). The remedy writes the `is` test the comparison meant,
-//! of the side that is not the variant.
+//! `==` and `!=` on a union: D-UNION-EQUALITY is the elaborator's
+//! (elab/union_compare.rs; question 428 (c)). This walk types such a
+//! comparison Unknown, so that it says nothing more of it.
 //!
 //! These functions sit on the cycle of a chain of nested calls
-//! (`g(a == g(a == …))`, tests/depth.rs): each types the other side first
-//! and only then calls [`Checker::union_equality`], whose strings are
-//! built after the recursion has returned.
+//! (`g(a == g(a == …))`, tests/depth.rs).
 
-use ldh_diag::Code;
-use ldh_syntax::ast::{BinExpr, BinOp, Expr, LitKind};
+use ldh_syntax::ast::{BinExpr, Expr};
 
 use crate::check::Checker;
-use crate::implicit::Members;
 use crate::ty::Ty;
 
 impl<'a> Checker<'a, '_> {
     /// The right side `rhs` of comparison `b`, whose left side is typed
-    /// `l`: typed against `l` (`m == .calm`), or, where either side is a
-    /// union, D-UNION-EQUALITY (a variant on the right is typed without
-    /// its payload rule, [`Checker::expr_quietly`]).
+    /// `l`: typed against `l` (`m == .calm`); Unknown where either side is
+    /// a union.
     #[inline(never)]
     pub(crate) fn compared(&mut self, b: BinExpr<'a>, rhs: Expr<'a>, l: &Ty) -> Ty {
-        let r = if matches!(l, Ty::Union(_)) || self.is_variant(rhs) {
-            self.expr_quietly(rhs, l)
-        } else {
-            self.expr_expecting(rhs, l)
-        };
-        if self.union_equality(b, [(b.lhs(), l), (Some(rhs), &r)]) {
+        let r = self.expr_expecting(rhs, l);
+        if union_compared([(b.lhs(), l), (Some(rhs), &r)]) {
             return Ty::Unknown;
         }
         r
@@ -35,19 +25,15 @@ impl<'a> Checker<'a, '_> {
 
     /// `.calm == m` or `Act.Idle == a`, variant `lhs` on the left of
     /// comparison `b`: the right side is typed first and the variant
-    /// against it (rulings ▸ Twenty-fifth round 1), and D-UNION-EQUALITY
-    /// reported where either is a union, the right side its subject. A
-    /// variant on the right too is typed as quietly as the left one, so the
-    /// two orders of one comparison report alike (review rv14 L1).
+    /// against it (rulings ▸ Twenty-fifth round 1).
     #[inline(never)]
-    pub(crate) fn member_compared(&mut self, b: BinExpr<'a>, lhs: Expr<'a>, rhs: Expr<'a>) {
+    pub(crate) fn member_compared(&mut self, lhs: Expr<'a>, rhs: Expr<'a>) {
         let r = if self.is_variant(rhs) {
-            self.expr_quietly(rhs, &Ty::Unknown)
+            self.expr_expecting(rhs, &Ty::Unknown)
         } else {
             self.expr(rhs)
         };
-        let l = self.expr_quietly(lhs, &r);
-        self.union_equality(b, [(Some(rhs), &r), (Some(lhs), &l)]);
+        self.expr_expecting(lhs, &r);
     }
 
     /// Whether `e`, parentheses aside, is a variant or member written as a
@@ -61,108 +47,16 @@ impl<'a> Checker<'a, '_> {
             _ => false,
         }
     }
+}
 
-    /// D-UNION-EQUALITY at comparison `b` when either side's type is a
-    /// union (else nothing). `sides` are each side and its type, both typed
-    /// already: the first is the subject, the side the `is` test reads, the
-    /// second the side that may name the variant. Two sides of different
-    /// known types are D-TYPE-MISMATCH instead, since no `is` test of one's
-    /// variant on the other is legal (review rv14 M2). True when reported.
-    #[inline(never)]
-    pub(crate) fn union_equality(
-        &mut self,
-        b: BinExpr<'a>,
-        sides: [(Option<Expr<'a>>, &Ty); 2],
-    ) -> bool {
-        let [(subject, subject_ty), (other, other_ty)] = sides;
-        // A union beside `none` is none_operand.rs's one D-TYPE-MISMATCH
-        // (review rv63 F4: two errors for one mistake).
-        let none = |e: Option<Expr<'a>>| {
-            e.is_some_and(|e| crate::mismatch::is_none(crate::operand_ifs::unparen(e)))
-        };
-        if none(subject) || none(other) {
-            return false;
-        }
-        let u = match (subject_ty, other_ty) {
-            (Ty::Union(u), _) | (_, Ty::Union(u)) => u.as_str(),
-            _ => return false,
-        };
-        let subject_text = subject.map_or("", |e| e.syntax().text());
-        // Of another type: the elaborator's D-TYPE-MISMATCH.
-        if self.mismatch(subject_ty, other_ty).is_some() {
-            return true;
-        }
-        let both_variants = subject.is_some_and(|s| self.is_variant(s));
-        let variant = other.and_then(|o| self.variant_named(o, u));
-        let is_test = format!("{subject_text} is .{}", variant.unwrap_or("Variant"));
-        let test = if b.op() == Some(BinOp::Ne) {
-            format!("!({is_test})")
-        } else {
-            is_test
-        };
-        let op = b.op_token().map_or("", |t| t.text(b.0.source));
-        let d = self.diagnostic(
-            Code::UnionEquality,
-            b.0.range().0,
-            b.0.range().1,
-            &[
-                ("expr", b.0.text()),
-                ("ty", u),
-                ("op", op),
-                ("test", &test),
-                ("subject", subject_text),
-            ],
-        );
-        // Two variants written out leave no value to test; a union with no
-        // payload has nothing for a match to read.
-        let d = if both_variants {
-            d.with_remedy(format!("test a value of {u} with is, or match on it"))
-        } else if self.union_has_payload(u) {
-            d
-        } else {
-            d.with_remedy(format!("write {test}, or match on {subject_text}"))
-        };
-        self.out.diags.push(d);
-        true
+/// Whether either of `sides`, each typed, is a union, not beside `none`
+/// (none_operand.rs's one D-TYPE-MISMATCH, review rv63 F4).
+fn union_compared(sides: [(Option<Expr<'_>>, &Ty); 2]) -> bool {
+    let none = |e: Option<Expr<'_>>| {
+        e.is_some_and(|e| crate::mismatch::is_none(crate::operand_ifs::unparen(e)))
+    };
+    if sides.iter().any(|(e, _)| none(*e)) {
+        return false;
     }
-
-    /// Whether some variant of union `u` has a payload.
-    pub(crate) fn union_has_payload(&self, u: &str) -> bool {
-        self.syms
-            .unions
-            .get(u)
-            .is_some_and(|vs| vs.iter().any(|v| !v.fields.is_empty()))
-    }
-
-    /// The variant of union `u` that `e` names, when it is `.V`, `Q.V` or
-    /// either with a payload, and `u` has it; or a bare name that spells a
-    /// variant of `u` in any case, as `c == back` means `.Back` (04 ▸
-    /// Menus; review rv14 L2).
-    fn variant_named(&self, e: Expr<'a>, u: &str) -> Option<&'a str> {
-        let spelled = |text: &str| {
-            self.syms
-                .unions
-                .get(u)?
-                .iter()
-                .find(|v| v.name.eq_ignore_ascii_case(text))
-                .map(|v| v.name)
-        };
-        let name = match e {
-            Expr::Name(n) => return spelled(n.name()?.text),
-            // `back` is a literal word, never a name.
-            Expr::Literal(l) if l.kind() == LitKind::Back => return spelled(l.text()),
-            Expr::Member(m) => m.name()?,
-            Expr::Field(f) => {
-                if self.qualifying_union(f)? != u {
-                    return None;
-                }
-                f.name()?
-            }
-            Expr::Call(c) => return self.variant_named(c.callee()?, u),
-            Expr::Paren(p) => return self.variant_named(p.inner()?, u),
-            _ => return None,
-        };
-        self.has_member(Members::Union(u), name.text)
-            .then_some(name.text)
-    }
+    sides.iter().any(|(_, t)| matches!(t, Ty::Union(_)))
 }

@@ -86,6 +86,7 @@ mod moved_codes;
 mod moved_name_checks;
 mod moved_partial;
 mod moved_patterns;
+mod moved_type_checks;
 mod moved_walk_only;
 mod negate_unsigned;
 mod nfc;

@@ -91,13 +91,6 @@ pub(crate) struct Checker<'a, 's> {
     /// Typing a top-level `let`'s initializer, which is evaluated at
     /// compile time, so an array rule in it is not a fill (array_rule.rs).
     pub top_let: bool,
-    /// The one variant whose missing payload is reported otherwise, so
-    /// `bare_variant_value` says nothing of that node (variant_args.rs): a
-    /// side of a union's refused `==` (D-UNION-EQUALITY), a variant of
-    /// another type than the context's (D-TYPE-MISMATCH), a cell of a
-    /// refused column. A node, not a flag: an expression nested inside the
-    /// marked one is checked as anywhere else (review rv13 H2).
-    pub quiet_payload: Option<NodeKey>,
     /// The element type of each `any`/`all` predicate being typed, the
     /// innermost last: what `it` names there (03 ▸ Protocols; args.rs).
     pub it_elems: Vec<Ty>,
@@ -137,7 +130,6 @@ impl<'a, 's> Checker<'a, 's> {
             guarded: Vec::new(),
             spawned: Vec::new(),
             top_let: false,
-            quiet_payload: None,
             it_elems: Vec::new(),
             taken: Default::default(),
             unwrapped: Vec::new(),

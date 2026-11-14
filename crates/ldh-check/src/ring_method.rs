@@ -271,10 +271,9 @@ impl<'a> Checker<'a, '_> {
         };
         let [arg] = args.as_slice() else { return };
         let Some(value) = arg.value() else { return };
-        if let Expr::Member(v) = value {
-            if let Some(name) = v.name() {
-                self.bare_variant_value(v.syntax(), &elem, name);
-            }
+        // A member is held to the element type by the elaborator, its
+        // missing payload too (elab/union_compare.rs).
+        if let Expr::Member(_) = value {
             return;
         }
         // Held to the element type as any stored value is (review rv37

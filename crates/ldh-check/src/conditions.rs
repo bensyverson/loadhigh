@@ -9,17 +9,14 @@
 //! `else` must leave (optional_clauses.rs ▸ else_block), so its bindings
 //! and its tests' `K.alive` guards last to the end of the enclosing block.
 //! A `let` clause of a value that is never none is D-NEVER-NONE (rulings ▸
-//! Forty-ninth round 25), and so is a `none =>` arm of a match on one.
+//! Forty-ninth round 25), and so is a `none =>` arm of a match on one: the
+//! elaborator's (elab/never_none.rs).
 
-use ldh_diag::Code;
-use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{
-    Clause, Expr, GuardStmt, IfLetStmt, IfStmt, LetClause, Node, Pattern, PatternShape,
-    UnwrapClause,
+    Clause, Expr, GuardStmt, IfLetStmt, IfStmt, LetClause, Pattern, UnwrapClause,
 };
 
 use crate::check::{Checker, LocalKind};
-use crate::optional_flow::never::{Form, wording};
 use crate::patterns::PatternAt;
 use crate::program::Resolution;
 use crate::symbols::Def;
@@ -71,9 +68,6 @@ impl<'a> Checker<'a, '_> {
     fn bind_clause(&mut self, l: LetClause<'a>, decl: &str) -> Option<(Pattern<'a>, Ty)> {
         let v = l.value().map_or(Ty::Unknown, |e| self.expr(e));
         let p = l.pattern()?;
-        if let Some(e) = l.value() {
-            self.non_optional_bind(l.0, p, e, &v);
-        }
         let inner = match v {
             Ty::Optional(t) => *t,
             t => t,
@@ -87,10 +81,6 @@ impl<'a> Checker<'a, '_> {
     #[inline(never)]
     pub(crate) fn if_let_stmt(&mut self, i: IfLetStmt<'a>) {
         let v = i.value().map_or(Ty::Unknown, |e| self.expr(e));
-        if let (Some(p), Some(e)) = (i.pattern(), i.value()) {
-            let at = i.0.child(NodeKind::LetClause).unwrap_or(i.0);
-            self.non_optional_bind(at, p, e, &v);
-        }
         let inner = match v {
             Ty::Optional(t) => *t,
             t => t,
@@ -106,76 +96,6 @@ impl<'a> Checker<'a, '_> {
         if let Some(b) = i.else_block() {
             self.block(b);
         }
-    }
-
-    /// D-NEVER-NONE where `let p = e` binds a value of known type `v` that
-    /// is not an optional, so it always holds (rulings ▸ Forty-ninth round
-    /// 25: `if let x = 5` is refused). A pattern that can fail to match
-    /// (`let .Heal(t) = a`) is a test of its own and stays legal; a
-    /// reference named alone is the flow walk's to judge, since a wait may
-    /// have ended it (optional_never.rs).
-    #[inline(never)]
-    fn non_optional_bind(&mut self, at: Node<'a>, p: Pattern<'a>, e: Expr<'a>, v: &Ty) {
-        let reference = matches!(v, Ty::Kind(_) | Ty::Protocol(_));
-        if !v.is_known()
-            || matches!(v, Ty::Optional(_) | Ty::Unit)
-            || !irrefutable(p)
-            || (reference && matches!(e, Expr::Name(_)))
-            || tuple_of_another_type(p, v)
-        {
-            return;
-        }
-        let s = e.syntax().text().trim();
-        let form = Form::Bind(p.0.text().trim());
-        self.never_none_at(at, s, &value_why(v), &form, reference);
-    }
-
-    /// D-NEVER-NONE at the first `none =>` arm of match `m` whose subject
-    /// is of known type `v`, a type with no none (an enum, a row, a number:
-    /// rulings ▸ Forty-ninth round 23 and 25), as [`Self::non_optional_bind`]
-    /// judges `let p = e`. A reference named alone is the flow walk's to
-    /// judge (optional_never.rs ▸ judge_none_arm).
-    #[inline(never)]
-    pub(crate) fn none_arm_of_value(&mut self, m: ldh_syntax::ast::MatchStmt<'a>, v: &Ty) {
-        let Some(e) = m.scrutinee() else { return };
-        let reference = matches!(v, Ty::Kind(_) | Ty::Protocol(_));
-        if !v.is_known()
-            || matches!(v, Ty::Optional(_) | Ty::Unit)
-            || (reference && matches!(e, Expr::Name(_)))
-        {
-            return;
-        }
-        let none = m
-            .arms()
-            .filter_map(|a| a.pattern())
-            .find(|p| p.0.text().trim() == "none");
-        if let Some(p) = none {
-            let s = e.syntax().text().trim();
-            self.never_none_at(p.0, s, &value_why(v), &Form::NoneArm, reference);
-        }
-    }
-
-    /// D-NEVER-NONE at `at`, `s` being `why` never none, in `form`.
-    fn never_none_at(
-        &mut self,
-        at: Node<'a>,
-        s: &str,
-        why: &str,
-        form: &Form<'_>,
-        reference: bool,
-    ) {
-        let (test, outcome, action) = wording(form, s, reference);
-        self.report_at(
-            Code::NeverNone,
-            at,
-            &[
-                ("subject", s),
-                ("why", why),
-                ("test", &test),
-                ("outcome", outcome),
-                ("action", &action),
-            ],
-        );
     }
 
     /// `let b` (rulings ▸ Forty-seventh round 8): `b` must be a local or a
@@ -194,12 +114,11 @@ impl<'a> Checker<'a, '_> {
             };
             let ty = l.ty.clone();
             self.note_unwrapped(name.text, decl);
-            self.out.expr_types.insert(key, ty.clone());
+            self.out.expr_types.insert(key, ty);
             self.out.resolutions.insert(key, r);
-            // A reference is the flow walk's to judge (optional_never.rs).
-            if ty.is_known() && !matches!(ty, Ty::Optional(_) | Ty::Kind(_) | Ty::Protocol(_)) {
-                self.never_none_at(u.0, name.text, &value_why(&ty), &Form::Unwrap, false);
-            }
+            // D-NEVER-NONE for a value that is no optional is the
+            // elaborator's (elab/never_none.rs), a reference's the flow
+            // walk's (optional_never.rs).
             return;
         }
         let (what, r) = if self.owner_field(name.text).is_some() {
@@ -207,9 +126,10 @@ impl<'a> Checker<'a, '_> {
         } else if self.syms.def(name.text) == Some(Def::Var) {
             ("top-level var", Resolution::Item(Def::Var))
         } else {
-            match self.syms.def(name.text) {
-                None => self.report_undeclared(name.text, name.token.start, name.token.end()),
-                Some(d) => self.unwrap_declaration(u, name.text, d),
+            // A constant or a callable is never none: the elaborator's
+            // D-NEVER-NONE (elab/never_none.rs).
+            if self.syms.def(name.text).is_none() {
+                self.report_undeclared(name.text, name.token.start, name.token.end());
             }
             return;
         };
@@ -229,23 +149,6 @@ impl<'a> Checker<'a, '_> {
             "if let"
         };
         self.unwrapped.push((self.scopes.len(), name, form));
-    }
-
-    /// `let b` where `b` names declaration `d`, no variable: a constant or
-    /// a callable is never none (review rv26 F6). A kind's name, a module's
-    /// and an imported name are not judged here.
-    fn unwrap_declaration(&mut self, u: UnwrapClause<'a>, name: &str, d: Def) {
-        let why = match d {
-            Def::Const => match self.syms.global(name) {
-                Some(t) if t.is_known() && !matches!(t, Ty::Optional(_)) => value_why(t),
-                _ => return,
-            },
-            Def::Fn => "it names a fn".to_owned(),
-            Def::Proc => "it names a proc".to_owned(),
-            Def::Task => "it names a task".to_owned(),
-            _ => return,
-        };
-        self.never_none_at(u.0, name, &why, &Form::Unwrap, false);
     }
 
     /// `guard CLAUSES else { }`: the clauses, each seeing the bindings
@@ -281,27 +184,6 @@ impl<'a> Checker<'a, '_> {
                 self.collect_guards(e);
             }
         }
-    }
-}
-
-/// Whether pattern `p` matches every value: a binder, `_`, or a tuple of
-/// them.
-fn irrefutable(p: Pattern<'_>) -> bool {
-    match p.shape() {
-        PatternShape::Wildcard => true,
-        PatternShape::Path { path, subs: None } => path.len() == 1,
-        PatternShape::Tuple(ps) => ps.into_iter().all(irrefutable),
-        _ => false,
-    }
-}
-
-/// Whether `p` is a tuple pattern that a value of type `v` cannot match,
-/// no vector or a vector and a tuple of another count: the elaborator's
-/// D-TYPE-MISMATCH is that clause's one report (question 432).
-fn tuple_of_another_type(p: Pattern<'_>, v: &Ty) -> bool {
-    match p.shape() {
-        PatternShape::Tuple(ps) => !matches!(v, Ty::V2 | Ty::Vel2) || ps.len() != 2,
-        _ => false,
     }
 }
 

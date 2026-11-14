@@ -103,6 +103,11 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, today: Today<'_>
         }
     }
     failed |= !super::std_merge::merge(files, &decls, &mut elab, &mut prog);
+    let withdrawn = std::mem::take(&mut elab.out.withdrawn);
+    earlier.retain(|d| {
+        d.code != ldh_diag::Code::UnknownName
+            || !withdrawn.contains(&(d.primary.file.clone(), d.primary.start))
+    });
     let refused = elab
         .out
         .diags

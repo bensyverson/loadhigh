@@ -260,8 +260,13 @@ impl Equal {
                 let why = elab.mismatch(want, &got, r.origin, &site, (repair, Shape::of(&r.kind)));
                 return Val::unknown(at.whole, why);
             }
+            // union_compare.rs refuses it first, a comparison's level
+            // being the bottom of its chain.
             Equal::Union => {
-                let why = elab.union_equality(at, &l);
+                let why = elab.defect(
+                    at.whole,
+                    "a union compared above a chain's bottom".to_owned(),
+                );
                 return Val::unknown(at.whole, why);
             }
             Equal::UnionBeside => {

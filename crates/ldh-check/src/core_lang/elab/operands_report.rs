@@ -287,28 +287,6 @@ impl<'a> Elab<'a, '_> {
         self.report(d)
     }
 
-    /// D-UNION-EQUALITY at `at`, comparing union value `subject`.
-    pub(super) fn union_equality(&mut self, at: &At, subject: &Typed) -> Reported {
-        let s = self.text(subject.origin);
-        let test = if at.op == SOp::Ne {
-            format!("!({s} is .Variant)")
-        } else {
-            format!("{s} is .Variant")
-        };
-        let d = self.catalog(
-            Code::UnionEquality,
-            at.whole,
-            &[
-                ("expr", self.text(at.whole)),
-                ("ty", &self.decls.name(&subject.ty)),
-                ("op", &at.text),
-                ("test", &test),
-                ("subject", s),
-            ],
-        );
-        self.report(d)
-    }
-
     /// D-LITERAL-RANGE at `at`: arithmetic on literals alone past 64 bits.
     pub(super) fn literal_overflow(&mut self, at: ldh_ir::ast::Origin) -> Reported {
         let d = self

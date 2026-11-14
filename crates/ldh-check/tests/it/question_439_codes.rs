@@ -54,8 +54,8 @@ fn a_tuple_pattern_of_another_type_is_a_type_mismatch() {
             PATTERN_REMEDY
         )]
     );
-    // The walk's D-NEVER-NONE for a value of no optional type stands
-    // beside it (conditions.rs ▸ non_optional_bind takes a tuple for a
+    // D-NEVER-NONE for a value of no optional type stands
+    // beside it (elab/never_none.rs takes a tuple of binders for a
     // pattern that cannot fail).
     let src = "proc p(m: u8) {\n  if let (a, b) = m {\n  }\n}\n";
     let got = diags(src);

@@ -111,11 +111,7 @@ impl<'a> Checker<'a, '_> {
                     (false, Some(def)) => {
                         let key = self.key(n.0);
                         self.out.resolutions.insert(key, Resolution::Item(def));
-                        let ty = self.def_member(def, text, name, n.0, access);
-                        if def == Def::Union {
-                            self.bare_variant_value(f.0, &ty, name);
-                        }
-                        return ty;
+                        return self.def_member(def, text, name, n.0, access);
                     }
                     (false, None) => {
                         // `held.left`: the set is no value alone, so its

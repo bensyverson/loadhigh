@@ -40,7 +40,7 @@ pub(crate) fn judge_owned(code: Code) -> bool {
 /// D-WAIT-ZERO, W-UNREACHABLE for a recycling spawn's `else`, a payload's
 /// D-ARG-ORDER and D-ARG-TWICE, whose call half is the desugarer's;
 /// Revision 83: D-AMBIGUOUS-NAME and L-SHADOWS-FRAME, the resolver's,
-/// and D-HOLE-FORMAT). A
+/// and D-HOLE-FORMAT; Revision 86: D-BARE-MEMBER and D-UNION-EQUALITY). A
 /// CST post-pass may give one too (every_zero.rs, effects/cfg.rs): its
 /// report is never merged away.
 pub(crate) fn elaborator_only(code: Code) -> bool {
@@ -61,6 +61,8 @@ pub(crate) fn elaborator_only(code: Code) -> bool {
             | Code::AmbiguousName
             | Code::HoleFormat
             | Code::ShadowsFrame
+            | Code::BareMember
+            | Code::UnionEquality
     )
 }
 

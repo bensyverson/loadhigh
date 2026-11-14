@@ -25,7 +25,11 @@ impl<'a> Elab<'a, '_> {
         of: &str,
     ) -> Result<IrClause, Reported> {
         let value = value.ok_or_else(parser)?;
+        if let Some(why) = self.never_none_declaration(value, unwrap, origin) {
+            return Err(why);
+        }
         let v = self.synth(value);
+        let number = Self::number_literal(&v);
         let decl = if origin.sugar == Some(ldh_ir::ast::Sugar::LetElse) {
             "let".to_owned()
         } else {
@@ -54,6 +58,12 @@ impl<'a> Elab<'a, '_> {
         // optional.
         let inner = match &v.ty {
             Type::Optional(inner) => (**inner).clone(),
+            // A tuple of binders matches every value: no test (question
+            // 439's D-TYPE-MISMATCH may follow, the pattern's).
+            t if refutable && super::never_none::irrefutable(pattern) => {
+                let _ = self.never_none_clause(pattern, (value, unwrap), number, t, origin);
+                t.clone()
+            }
             t if refutable => t.clone(),
             // `b?.hp = 1` with `b` narrowed: the link never skips, which
             // the flow walk reports from the place's side-table entry, the
@@ -77,9 +87,15 @@ impl<'a> Elab<'a, '_> {
             _ if self.single_kind_value(value, &v) => {
                 return Err(self.single_kind_never_none(pattern, (value, unwrap), origin));
             }
-            _ => {
+            t => {
+                let t = t.clone();
                 return Err(
-                    self.elsewhere(value.origin, "a let clause's value that is no optional")
+                    match self.never_none_clause(pattern, (value, unwrap), number, &t, origin) {
+                        Some(why) => why,
+                        None => {
+                            self.elsewhere(value.origin, "a let clause's value that is no optional")
+                        }
+                    },
                 );
             }
         };

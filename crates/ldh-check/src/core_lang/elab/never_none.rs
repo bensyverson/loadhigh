@@ -1,0 +1,171 @@
+//! D-NEVER-NONE for a value that is no optional (rulings ▸ Forty-ninth
+//! round 23 and 25; Forty-eighth round 26), moved from the walk over the
+//! CST (conditions.rs; question 428 (c); design part 12 ▸ Where the
+//! checks no judge owns live), with its wording: `if let p = e` or `guard
+//! let p = e` of a value of known type with no none always holds, as does
+//! `let b` of a local that is no optional or of a constant or callable,
+//! and a `none =>` arm of a `match` on such a value never matches. A
+//! reference named alone is the flow walk's to judge, since a wait may
+//! have ended it (optional_never.rs); a `let … else` is judged where it is
+//! a statement.
+
+use ldh_diag::Code;
+use ldh_ir::ast::{Origin, Type};
+
+use super::super::resolve::Res;
+use super::super::stmt::{Arm, Pattern, PatternKind};
+use super::super::tree::{Expr, ExprKind};
+use super::{Elab, Reported, Val};
+use crate::conditions::value_why;
+use crate::optional_flow::never::{Form, wording};
+use crate::symbols::Def;
+use crate::ty::Ty;
+
+impl<'a> Elab<'a, '_> {
+    /// Whether `v`, a value as synthesized, is a number literal (or an
+    /// operation on literals alone), which the walk called a number.
+    pub(super) fn number_literal(v: &Val) -> bool {
+        match v {
+            Val::Lit { lit, .. } => !matches!(lit, super::Lit::None),
+            Val::Pending(_) | Val::Set(_) => true,
+            _ => false,
+        }
+    }
+
+    /// D-NEVER-NONE for the `let` clause at `origin`, `pattern` bound (or
+    /// `unwrap`ped) from `value`, typed `ty`, no optional; a number
+    /// literal where `number`. None where the walk left it to another
+    /// check.
+    pub(super) fn never_none_clause(
+        &mut self,
+        pattern: &Pattern<'a>,
+        (value, unwrap): (&Expr<'a>, bool),
+        number: bool,
+        ty: &Type,
+        origin: Origin,
+    ) -> Option<Reported> {
+        let old = self.decls.old(ty);
+        let reference = matches!(old, Ty::Kind(_) | Ty::Protocol(_));
+        let named = matches!(value.kind, ExprKind::Name(_));
+        if origin.sugar == Some(ldh_ir::ast::Sugar::LetElse)
+            || !old.is_known()
+            || matches!(old, Ty::Unit)
+            || (reference && named)
+            || tuple_of_another_type(pattern, &old)
+        {
+            return None;
+        }
+        // An unwrapped name's origin is its whole clause, `let n`.
+        let s = match (unwrap, &value.kind) {
+            (true, ExprKind::Name(n)) => *n,
+            _ => self.text(value.origin),
+        };
+        let why = if number {
+            "it is a number".to_owned()
+        } else {
+            value_why(&old)
+        };
+        let binder = self.text(pattern.origin);
+        let form = if unwrap {
+            Form::Unwrap
+        } else {
+            Form::Bind(binder)
+        };
+        Some(self.never_none_at(origin, s, &why, &form, reference))
+    }
+
+    /// D-NEVER-NONE for `let b` at `origin`, `b` naming a constant, fn,
+    /// proc or task (review rv26 F6): Some where so reported.
+    pub(super) fn never_none_declaration(
+        &mut self,
+        value: &Expr<'a>,
+        unwrap: bool,
+        origin: Origin,
+    ) -> Option<Reported> {
+        let ExprKind::Name(name) = value.kind else {
+            return None;
+        };
+        if !unwrap {
+            return None;
+        }
+        let why = match self.names.by_origin.get(&value.origin)? {
+            Res::Item(Def::Fn) => "it names a fn".to_owned(),
+            Res::Item(Def::Proc) => "it names a proc".to_owned(),
+            Res::Item(Def::Task) => "it names a task".to_owned(),
+            _ => return None,
+        };
+        Some(self.never_none_at(origin, name, &why, &Form::Unwrap, false))
+    }
+
+    /// D-NEVER-NONE at the first `none =>` arm of the `match` on `s`,
+    /// typed `ty`, a type with no none.
+    pub(super) fn none_arm_rule(&mut self, s: &Expr<'a>, ty: &Type, arms: &[Arm<'a>]) {
+        let old = self.decls.old(ty);
+        let reference = matches!(old, Ty::Kind(_) | Ty::Protocol(_));
+        if !old.is_known()
+            || matches!(old, Ty::Optional(_) | Ty::Unit)
+            || (reference && matches!(s.kind, ExprKind::Name(_)))
+        {
+            return;
+        }
+        let none = arms
+            .iter()
+            .filter_map(|a| a.pattern.as_ref())
+            .find(|p| matches!(p.kind, PatternKind::Keyword("none")));
+        if let Some(p) = none {
+            let subject = self.text(s.origin);
+            self.never_none_at(
+                p.origin,
+                subject,
+                &value_why(&old),
+                &Form::NoneArm,
+                reference,
+            );
+        }
+    }
+
+    /// D-NEVER-NONE at `at`, `s` being `why` never none, in `form`.
+    fn never_none_at(
+        &mut self,
+        at: Origin,
+        s: &str,
+        why: &str,
+        form: &Form<'_>,
+        reference: bool,
+    ) -> Reported {
+        let (test, outcome, action) = wording(form, s, reference);
+        let d = self.catalog(
+            Code::NeverNone,
+            at,
+            &[
+                ("subject", s),
+                ("why", why),
+                ("test", &test),
+                ("outcome", outcome),
+                ("action", &action),
+            ],
+        );
+        self.report_moved(vec![d]);
+        Reported::issued()
+    }
+}
+
+/// Whether `p` is a tuple pattern a value of type `v` cannot match, no
+/// vector or a vector and a tuple of another count: the elaborator's
+/// D-TYPE-MISMATCH is that clause's one report (question 432).
+fn tuple_of_another_type(p: &Pattern<'_>, v: &Ty) -> bool {
+    match &p.kind {
+        PatternKind::Tuple(ps) => !matches!(v, Ty::V2 | Ty::Vel2) || ps.len() != 2,
+        _ => false,
+    }
+}
+
+/// Whether `p` matches every value: a binder, `_`, or a tuple of them.
+pub(super) fn irrefutable(p: &Pattern<'_>) -> bool {
+    match &p.kind {
+        PatternKind::Wildcard | PatternKind::Name(_) | PatternKind::Temp(_) => true,
+        PatternKind::Path { path, subs: None } => path.len() == 1,
+        PatternKind::Tuple(ps) => ps.iter().all(irrefutable),
+        _ => false,
+    }
+}

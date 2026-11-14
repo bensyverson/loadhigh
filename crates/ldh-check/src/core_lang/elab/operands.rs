@@ -133,16 +133,16 @@ impl<'a> Elab<'a, '_> {
             unreachable!("a binary level")
         };
         let at = self.at(node, *op, l, r);
-        match (operand_needs_context(*op, l), operand_needs_context(*op, r)) {
+        self.note_compared(&at, l, r);
+        let (lv, rv) = match (operand_needs_context(*op, l), operand_needs_context(*op, r)) {
             (true, true) => {
                 let why = self.annotation_needed(&at, l, r);
-                Val::unknown(node.origin, why)
+                return Val::unknown(node.origin, why);
             }
             (true, false) => {
                 let rv = self.synth(r);
                 let rv = self.settle(rv);
-                let lv = self.typed_by(&at, l, &rv);
-                self.operands(&at, lv, rv)
+                (self.typed_by(&at, l, &rv), rv)
             }
             // An `if` on the left meets its partner as one on the right does
             // (rulings ▸ Fifty-fourth round 10; review rv56 F2), so the
@@ -151,13 +151,16 @@ impl<'a> Elab<'a, '_> {
                 if matches!(l.kind, ExprKind::If(..)) && !matches!(r.kind, ExprKind::If(..)) =>
             {
                 let rv = self.synth(r);
-                let lv = self.synth_beside(l, &rv);
-                self.operands(&at, lv, rv)
+                (self.synth_beside(l, &rv), rv)
             }
             (false, _) => {
                 let lv = self.synth(l);
-                self.with_right(&at, lv, r)
+                self.right_side(&at, lv, r)
             }
+        };
+        match self.union_compared(&at, (l, &lv), (r, &rv)) {
+            Some(v) => v,
+            None => self.operands(&at, lv, rv),
         }
     }
 
@@ -171,18 +174,13 @@ impl<'a> Elab<'a, '_> {
     }
 
     fn with_right(&mut self, at: &At, l: Val, r: &Expr<'a>) -> Val {
-        if operand_needs_context(at.op, r) {
-            let l = self.settle(l);
-            let rv = self.typed_by(at, r, &l);
-            return self.operands(at, l, rv);
-        }
-        let rv = self.synth_beside(r, &l);
+        let (l, rv) = self.right_side(at, l, r);
         self.operands(at, l, rv)
     }
 
     /// `side`, which cannot be typed alone, checked against its partner's
     /// type.
-    fn typed_by(&mut self, at: &At, side: &Expr<'a>, partner: &Val) -> Val {
+    pub(super) fn typed_by(&mut self, at: &At, side: &Expr<'a>, partner: &Val) -> Val {
         match partner {
             Val::Typed(p) => {
                 let site = if at.compares() {
