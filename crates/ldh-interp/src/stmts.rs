@@ -152,8 +152,12 @@ impl<'a> Exec<'_, 'a> {
         let id = match c.callee {
             Callee::Fn(id) | Callee::Proc(id) => id,
             Callee::Builtin(b) => return self.builtin_stmt(b, c, env, base, at),
-            _ => {
-                return Err(Unsupported::new("a call statement of a ring", at).into());
+            Callee::Ring(_) => {
+                self.ring_call(c, &ast::Type::Unit, None, env, base, at)?;
+                return Ok(Flow::Next);
+            }
+            Callee::Task(_) => {
+                return Err(Unsupported::new("a call statement of a task", at).into());
             }
         };
         self.deeper(crate::depth::CALL_WEIGHT, at)?;

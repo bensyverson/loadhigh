@@ -33,7 +33,8 @@ pub fn reaches_a_default(s: &Storage, typed: &Program) -> bool {
             | Storage::Vec2(_)
             | Storage::Actor
             | Storage::Asset
-            | Storage::Text => continue,
+            | Storage::Text
+            | Storage::Ring(..) => continue,
         };
         if decls.iter().any(|d| d.default.is_some()) {
             return true;
@@ -89,7 +90,8 @@ impl<'a> Exec<'_, 'a> {
                     | Storage::Vec2(_)
                     | Storage::Actor
                     | Storage::Asset
-                    | Storage::Text => {
+                    | Storage::Text
+                    | Storage::Ring(..) => {
                         out.push(s.zero());
                     }
                 },

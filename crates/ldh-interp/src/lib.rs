@@ -58,11 +58,13 @@ mod race;
 mod raster;
 mod replaced;
 mod report;
+mod ring;
 mod save;
 mod say;
 mod scheduler;
 mod screen;
 mod session;
+mod sets;
 mod snapshot;
 mod sound;
 mod start;
@@ -161,6 +163,7 @@ impl<'a> Interp<'a> {
             scene: lifecycle::start_state(&model.scenes[start], Vec::new()),
             groups: lifecycle::empty_groups(&model),
             spawn_order: Vec::new(),
+            played: Vec::new(),
             ticks: 0,
             held: Buttons::default(),
             prev: Buttons::default(),
@@ -235,6 +238,7 @@ impl<'a> Interp<'a> {
         let tick = self.world.ticks;
         self.world.steps = 0;
         self.world.wlog.clear();
+        self.world.played.clear();
         self.world.cur = None;
         // A cut's body runs between ticks; its suspension lifts in phase 3
         // (cut.rs).

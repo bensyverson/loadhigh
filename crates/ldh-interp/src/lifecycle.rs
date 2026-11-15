@@ -13,9 +13,6 @@ use crate::model::{Model, OwnerDef, Trigger};
 use crate::trail::{Env, ForOver, Frame, Key, Stmts, Trail};
 use crate::value::{ActorRef, Val};
 
-/// What a `for` over a protocol stops as.
-const NOT_BUILT_FOR_OVER: &str = "a `for` over a protocol";
-
 impl<'a> Exec<'_, 'a> {
     /// Sets the fields of `owner`, whose state starts with none, each to
     /// its default, else its type's (start.rs), in declaration order. A default runs
@@ -237,12 +234,7 @@ impl<'a> Exec<'_, 'a> {
                 let Val::Pool(g) = self.value(pool, env, base)? else {
                     return Err(Unsupported::new(crate::value::MISTYPED, at).into());
                 };
-                let w = &self.world;
-                let items = (0..w.groups[g].slots.len())
-                    .filter(|&s| w.groups[g].slots[s].as_ref().is_some_and(|a| a.live))
-                    .map(|s| Val::Actor(Some(w.reference(g, s))))
-                    .collect::<Vec<_>>();
-                (item, items, ForOver::Pool)
+                (item, self.group_members(g), ForOver::Pool)
             }
             ForSource::Elements {
                 index,
@@ -260,6 +252,7 @@ impl<'a> Exec<'_, 'a> {
                     let index = index.map(|b| (Key::Local(b.slot), s));
                     (item, items, ForOver::Array(index))
                 }
+                Val::Ring(_) => return Err(Unsupported::new(crate::ring::RING_ORDER, at).into()),
                 _ => return Err(Unsupported::new(crate::value::MISTYPED, at).into()),
             },
             ForSource::Pool { index: Some(_), .. } => {
@@ -273,8 +266,8 @@ impl<'a> Exec<'_, 'a> {
                 let row = row.map(|b| (Key::Local(b.slot), s));
                 (item, items, ForOver::Table(row))
             }
-            ForSource::Protocol { .. } => {
-                return Err(Unsupported::new(NOT_BUILT_FOR_OVER, at).into());
+            ForSource::Protocol { item, protocol } => {
+                (item, self.conformers(*protocol), ForOver::Pool)
             }
         };
         Ok(Flow::Push(Frame::For {

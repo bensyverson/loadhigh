@@ -217,3 +217,7 @@ Each agent files its questions at the end of `project/design/11-open-questions.m
 ## 2026-11-15 — A map legend's `spawn Kind` with no pool spawns one actor, silently
 
 A legend entry `'@': empty spawn Dot` on eleven cells gives one `Dot`, the kind's single actor, with no diagnostic and no run error; the other ten cells spawn nothing. To place many, declare `pool dots: Dot[11]` and write `spawn Dot in dots` in the legend (as crates/ldh-interp/tests/it/maps_anims.rs's `w` does). Seen writing crates/ldh/tests/it/assets_objects.rs, whose shots drew one actor until then.
+
+## 2026-11-15 — Back-to-back `press b` in a test is one held press
+
+A test's `press b` holds b for one tick and lets go after it, so `press b` twice with no tick between keeps b held across both ticks: the second is no edge and `on press b` runs once (leaf `434o0e`: Sokoban's S4 undid one move of four, which read like an undo bug). Put `tick 1` between presses that must each count.

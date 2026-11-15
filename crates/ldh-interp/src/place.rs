@@ -89,6 +89,18 @@ impl<'a> Exec<'_, 'a> {
         env: &mut Env,
         base: usize,
     ) -> R<PlaceRef> {
+        self.typed_place_with(p, None, env, base)
+    }
+
+    /// [`Exec::typed_place`], its base's actor `given` when a chain has
+    /// read it already (ring.rs), so it is not evaluated again.
+    pub fn typed_place_with(
+        &mut self,
+        p: &'a ldh_ir::ast::Place,
+        given: Option<ActorRef>,
+        env: &mut Env,
+        base: usize,
+    ) -> R<PlaceRef> {
         use ldh_ir::ast::{PlaceBase as B, PlaceSeg as S, Type};
         let at = self.text(&p.origin);
         let mut place = match &p.base {
@@ -96,10 +108,13 @@ impl<'a> Exec<'_, 'a> {
                 .name_place(*n, env, base, at)?
                 .ok_or_else(|| Unsupported::new("a place the interpreter cannot write", at))?,
             B::ActorField { actor, field } => {
-                let r = match self.value(actor, env, base)? {
-                    Val::Actor(Some(r)) => r,
-                    Val::Actor(None) => return Err(DebugCheck::DeadActor.into()),
-                    _ => return Err(Unsupported::new(crate::value::MISTYPED, at).into()),
+                let r = match given {
+                    Some(r) => r,
+                    None => match self.value(actor, env, base)? {
+                        Val::Actor(Some(r)) => r,
+                        Val::Actor(None) => return Err(DebugCheck::DeadActor.into()),
+                        _ => return Err(Unsupported::new(crate::value::MISTYPED, at).into()),
+                    },
                 };
                 let name = self
                     .actor_field_name(&actor.ty, *field)

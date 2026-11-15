@@ -190,4 +190,35 @@ impl<'a> Exec<'_, 'a> {
         let is = crate::screen::shown(self.model, self.world, &glyphs);
         Ok(Val::Num(Value::new(i64::from(is), Scalar::Bool)))
     }
+
+    /// `play s`: the request, which a test's `played` reads; the sound
+    /// itself is std.sound's, through the program's own procs.
+    pub(crate) fn play_stmt(
+        &mut self,
+        s: &'a ldh_ir::ast::Expr,
+        env: &mut Env,
+        base: usize,
+        at: &str,
+    ) -> R<crate::exec::Flow<'a>> {
+        let Val::Asset(id) = self.value(s, env, base)? else {
+            return Err(crate::error::Unsupported::new(crate::value::MISTYPED, at).into());
+        };
+        self.world.played.push(id);
+        Ok(crate::exec::Flow::Next)
+    }
+
+    /// `played(s)`: whether a `play s` ran in the tick just run (07 ▸
+    /// `ldh test`).
+    pub(crate) fn played_call(
+        &mut self,
+        s: &'a ldh_ir::ast::Expr,
+        env: &mut Env,
+        base: usize,
+        at: &str,
+    ) -> R<Val> {
+        let Val::Asset(id) = self.value(s, env, base)? else {
+            return Err(crate::error::Unsupported::new(crate::value::MISTYPED, at).into());
+        };
+        Ok(Val::Num(Value::bool(self.world.played.contains(&id))))
+    }
 }

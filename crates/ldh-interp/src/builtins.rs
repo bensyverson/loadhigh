@@ -5,7 +5,7 @@
 //! their arguments to one type, and `abs` of a literal is folded already
 //! (part 12 ▸ The sugar table).
 
-use ldh_ir::ast::{Builtin, Expr, Type};
+use ldh_ir::ast::{Builtin, Expr, ExprKind, Name, Type};
 use ldh_tables::{Value, ceil, floor, round};
 
 use crate::error::{DebugCheck, Fault, R, Unsupported};
@@ -18,8 +18,9 @@ impl<'a> Exec<'_, 'a> {
     /// `any(set, pred)` (`any` true) or `all(set, pred)` over an array:
     /// `pred` with `it` each element in index order, as `for x in arr`
     /// binds it, stopping at the first element that settles the answer (03
-    /// ▸ A protocol as the set of its live conformers, Revision 115). A
-    /// pool or a protocol as the set is not run yet.
+    /// ▸ A protocol as the set of its live conformers, Revision 115), or
+    /// over a pool's or a protocol's live actors, `it` each reference in
+    /// walk order (sets.rs).
     pub(crate) fn any_all(
         &mut self,
         any: bool,
@@ -29,8 +30,13 @@ impl<'a> Exec<'_, 'a> {
         base: usize,
         at: &str,
     ) -> R<Val> {
-        let Val::Array(items) = self.value(set, env, base)? else {
-            return Err(Unsupported::new("`any` or `all` over a pool or a protocol", at).into());
+        let items = match &set.kind {
+            ExprKind::Name(Name::Protocol(p)) => self.conformers(*p),
+            _ => match self.value(set, env, base)? {
+                Val::Array(items) => items,
+                Val::Pool(g) => self.group_members(g),
+                _ => return Err(Unsupported::new(MISTYPED, at).into()),
+            },
         };
         for item in items {
             self.world.it.push(item);

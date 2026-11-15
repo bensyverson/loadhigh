@@ -170,6 +170,9 @@ pub struct World<'a> {
     pub groups: Vec<Group<'a>>,
     /// Reserved and live actors in spawn order, for the trace's `actors`.
     pub spawn_order: Vec<(usize, usize)>,
+    /// The sound effects a `play` requested in the tick running or just
+    /// run, what a test's `played` reads (07 ▸ `ldh test`).
+    pub played: Vec<ldh_ir::ast::AssetId>,
     pub ticks: u32,
     pub held: Buttons,
     pub prev: Buttons,

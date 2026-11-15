@@ -15,7 +15,7 @@
 //! `==` and `!=`; arithmetic on an optional, present or not, stops with
 //! [`OPTIONAL_VALUE`].
 
-use ldh_ir::ast::{self, Arg, ExprKind, PlaceBase, Type};
+use ldh_ir::ast::{self, Arg, Callee, ExprKind, PlaceBase, Type};
 use ldh_tables::{Scalar, Value};
 
 use crate::error::{OPTIONAL_VALUE, R, Unsupported};
@@ -118,9 +118,8 @@ impl<'a> Exec<'_, 'a> {
     /// A ring call through a chain: none when the reference its receiver
     /// is a field of names no live actor, else the call. The receiver is
     /// the call's first argument (`Callee::Ring`), whose place's actor is
-    /// the chain's optional reference. The interpreter runs no ring method
-    /// yet, so the call stops typed; when it does, it must take the
-    /// reference read here rather than evaluate the place's actor again.
+    /// the chain's optional reference, read once here and handed to the
+    /// call (ring.rs), never evaluated again.
     fn chain_call(
         &mut self,
         c: &'a ast::Call,
@@ -139,6 +138,9 @@ impl<'a> Exec<'_, 'a> {
         if self.absent(&r, &actor.ty)? {
             return Ok(none_of(&e.ty));
         }
-        self.call(c, e, env, base)
+        let (Callee::Ring(_), Val::Actor(Some(r))) = (c.callee, r) else {
+            return Err(Unsupported::new(MISTYPED, self.text(&e.origin)).into());
+        };
+        self.ring_call(c, &e.ty, Some(r), env, base, self.text(&e.origin))
     }
 }

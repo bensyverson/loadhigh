@@ -42,7 +42,7 @@ impl<'a> Exec<'_, 'a> {
             Callee::Task(_) => {
                 Err(Unsupported::new("a task call (stage C)", self.text(&e.origin)).into())
             }
-            Callee::Ring(_) => Err(Unsupported::new("a ring method", self.text(&e.origin)).into()),
+            Callee::Ring(_) => self.ring_call(c, &e.ty, None, env, base, self.text(&e.origin)),
         }
     }
 
@@ -161,6 +161,9 @@ impl<'a> Exec<'_, 'a> {
         }
         if let (ast::Builtin::Shown, [Arg::Value(t)]) = (b, c.args.as_slice()) {
             return self.shown_call(t, env, base);
+        }
+        if let (ast::Builtin::Played, [Arg::Value(s)]) = (b, c.args.as_slice()) {
+            return self.played_call(s, env, base, at);
         }
         if let (ast::Builtin::Any | ast::Builtin::All, [Arg::Value(set), Arg::Value(pred)]) =
             (b, c.args.as_slice())

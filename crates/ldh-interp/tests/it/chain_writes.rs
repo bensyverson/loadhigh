@@ -107,12 +107,15 @@ fn a_tests_set_and_expect_through_a_chain() {
     }
 }
 
-/// A ring call through a chain has a typed AST; the interpreter stores no
-/// ring yet, so it stops typed at the field's storage before it reaches
-/// the chain (rulings ▸ Sixty-first round 4).
+/// A ring call through a chain runs when the chain's links are present
+/// and does nothing when one is none (rulings ▸ Sixty-first round 4): a
+/// push through `ks[0]?` before the spawn lands is skipped, one after it
+/// lands is kept. (Until leaf 434o0e the interpreter stored no ring and
+/// this stopped at the field's storage.)
 #[test]
-fn a_call_through_a_chain_stops_at_the_ring() {
+fn a_call_through_a_chain_runs_on_the_ring() {
     let src = "game T { target: dmg, edition: 1 }
+var x: u8 = 0
 actor K 8x8 {
   hist: ring<u8, 4>
   loop { yield }
@@ -121,16 +124,17 @@ pool ks: K[2]
 scene S {
   spawn K in ks
   ks[0]?.hist.push(1)
+  yield
+  ks[0]?.hist.push(2)
+  x = ks[0]?.hist.size() ?? 9
   loop { yield }
 }
 start S
 ";
     let files = parse_clean("t.ldh", src);
     assert!(check(&files).runnable().is_some());
-    match run(&files, &input(2, &[])) {
-        Err(RunError::Unsupported(u)) => assert_eq!(u.what, "a store of this type"),
-        other => panic!("{:?}", other.map(|r| r.len())),
-    }
+    let records = run(&files, &input(3, &[])).unwrap();
+    assert_eq!(records.last().unwrap().vars["x"], 1);
 }
 
 /// `x = <rhs>` with `ks[i]` for `I` and its one `??` taken out, as no

@@ -36,9 +36,10 @@ start Play
 ";
 
 /// Tick 0 sets `x` to 1; tick 1 sets it to 9, then meets a construct the
-/// interpreter does not run yet (a ring's method; optional chaining, which
-/// stood here, runs since leaf 8vsKcW): exit 5. When rings run, swap in
-/// another construct it refuses mid-run.
+/// interpreter does not run yet (an index into a ring, question 601;
+/// optional chaining and then a ring's method stood here, which run since
+/// leaves 8vsKcW and 434o0e): exit 5. When it runs, swap in another
+/// construct it refuses mid-run.
 const UNSUPPORTED: &str = "\
 game T { target: dmg, edition: 1 }
 var x: u8 = 0
@@ -48,6 +49,7 @@ scene S {
   x = 9
   var q: ring<u8, 4> = []
   q.push(1)
+  x = q[0]
   loop { yield }
 }
 start S

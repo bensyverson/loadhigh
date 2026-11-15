@@ -110,6 +110,7 @@ impl<'a> Exec<'_, 'a> {
                             .ok_or_else(|| DebugCheck::Bounds { index: i, len }.into())
                     }
                     Val::Pool(g) => self.pool_slot(g, i),
+                    Val::Ring(_) => Err(Unsupported::new(crate::ring::RING_ORDER, at).into()),
                     _ => Err(Unsupported::new(MISTYPED, at).into()),
                 }
             }
@@ -283,6 +284,10 @@ impl<'a> Exec<'_, 'a> {
             // `spawn K(…)` as a value: the reference, or `none` when the
             // pool is full (04 ▸ 3).
             ExprKind::Spawn(s) => Ok(Val::Actor(self.spawn(s, env, base, at)?)),
+            // `[]` where a ring is expected starts it empty.
+            ExprKind::Array(items) if matches!(e.ty, Type::Ring(..)) => {
+                Ok(Val::Ring(self.values(items, env, base)?))
+            }
             ExprKind::Array(items) => Ok(Val::Array(self.values(items, env, base)?)),
             ExprKind::Record { fields, .. } => Ok(Val::Record(self.values(fields, env, base)?)),
             ExprKind::Default(DefaultOf::Field(r, f)) => {

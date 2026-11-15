@@ -189,8 +189,11 @@ test S4 "n moves, then n presses of B, restore level 2 exactly" {
   tick 10
   expect Level.moves == 4
   press b
+  tick 1                                        // a release between presses: each press is an edge
   press b
+  tick 1
   press b
+  tick 1
   press b
   tick 2
   expect Level.moves == 0

@@ -97,7 +97,7 @@ start Title
 // ---- acceptance (specs ▸ 1) ----------------------------------------------------
 
 test P1 "the title shows PONG; Start reaches Play within 1 frame" {
-  expect shown("PONG")                          // GAP G12: no portable "text is on screen" check
+  expect within 1: shown("PONG")                // the title draws in tick 0 (04 ▸ 3); GAP G12
   press start
   expect within 1: shown("P1 0")                // GAP G17: no observable for the current scene
 }
@@ -150,6 +150,7 @@ test P5 "after the 4th rally hit |vx| is 2, after the 12th 3, never more" in Pla
 
 test P6 "the ball exiting left scores for the CPU and serves toward the player" in Play {
   tick 2
+  tick 60                                       // past the serve's wait 60, into its wait until (S1's note)
   set Ball.moving = true
   set Ball.vx = -1
   set Ball.pos = (-7, 72)
@@ -160,6 +161,7 @@ test P6 "the ball exiting left scores for the CPU and serves toward the player" 
 
 test P7 "the player's fifth point shows YOU WIN; Start shows the title" in Play {
   tick 2
+  tick 60                                       // past the serve's wait 60, into its wait until (S1's note)
   set p1 = 4
   set Ball.moving = true
   set Ball.vx = 1

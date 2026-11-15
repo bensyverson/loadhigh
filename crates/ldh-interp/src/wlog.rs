@@ -171,7 +171,7 @@ impl<'a> Exec<'_, 'a> {
                     todo.extend(parts.into_iter().rev());
                 }
                 // Not traced (trace.rs ▸ flatten), so not a written leaf.
-                (Val::Array(_) | Val::Variant(..) | Val::Text(_), _) => {}
+                (Val::Array(_) | Val::Ring(_) | Val::Variant(..) | Val::Text(_), _) => {}
                 _ => out.push(path),
             }
         }

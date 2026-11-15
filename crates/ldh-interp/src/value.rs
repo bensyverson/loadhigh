@@ -31,6 +31,9 @@ pub enum Val {
     /// An actor reference; None is `none`.
     Actor(Option<ActorRef>),
     Array(Vec<Val>),
+    /// A `ring<T, N>`'s items, oldest first, at most its capacity (03 ▸
+    /// Types): the capacity is its storage's, never the value's.
+    Ring(Vec<Val>),
     /// A record, its fields in declaration order (03 ▸ Records).
     Record(Vec<Val>),
     /// An `inout` parameter: the caller's place it aliases.
@@ -60,6 +63,8 @@ pub enum Storage {
     Vec2(Scalar),
     Actor,
     Array(Box<Storage>, usize),
+    /// A `ring<T, N>`: its items' storage and its capacity.
+    Ring(Box<Storage>, usize),
     /// A record, each field's storage in declaration order.
     Record(ldh_ir::ast::RecordId, Vec<Storage>),
     /// An asset handle; its zero is the first asset, which no program reads
@@ -111,6 +116,7 @@ impl Storage {
         enum Task<'t> {
             Visit(&'t T),
             Array(usize),
+            Ring(usize),
             Record(ldh_ir::ast::RecordId, usize),
             Union(ldh_ir::ast::UnionId, Vec<usize>),
         }
@@ -130,6 +136,11 @@ impl Storage {
                 Task::Array(n) => {
                     let elem = out.pop().expect("an element's storage");
                     out.push(Storage::Array(Box::new(elem), n));
+                    continue;
+                }
+                Task::Ring(n) => {
+                    let elem = out.pop().expect("an item's storage");
+                    out.push(Storage::Ring(Box::new(elem), n));
                     continue;
                 }
                 Task::Record(id, n) => {
@@ -172,6 +183,10 @@ impl Storage {
                     tasks.push(Task::Array(*n as usize));
                     tasks.push(Task::Visit(elem));
                 }
+                T::Ring(elem, n) => {
+                    tasks.push(Task::Ring(*n as usize));
+                    tasks.push(Task::Visit(elem));
+                }
                 T::Record(id) => {
                     enter(&mut open, Nominal::Record(*id))?;
                     let decl = &program.records[id.index()];
@@ -203,7 +218,6 @@ impl Storage {
                 | T::Choice
                 | T::TileProps
                 | T::Optional(_)
-                | T::Ring(..)
                 | T::Pool(_)
                 | T::ProtocolPool(_)
                 | T::Tile(_)
@@ -244,6 +258,8 @@ impl Storage {
                         tasks.push(Task::Array(*n));
                         tasks.push(Task::Zero(elem));
                     }
+                    // A ring starts empty, the start of its type.
+                    Storage::Ring(..) => out.push(Val::Ring(Vec::new())),
                     Storage::Record(_, fields) => {
                         tasks.push(Task::Record(fields.len()));
                         tasks.extend(fields.iter().rev().map(Task::Zero));
@@ -284,6 +300,10 @@ impl Storage {
                 (Storage::Array(elem, n), Val::Array(items)) => {
                     pairs.extend(items.iter().map(|i| (&**elem, i)));
                     items.len() == *n
+                }
+                (Storage::Ring(elem, n), Val::Ring(items)) => {
+                    pairs.extend(items.iter().map(|i| (&**elem, i)));
+                    items.len() <= *n
                 }
                 (Storage::Record(_, fields), Val::Record(vals)) => {
                     pairs.extend(fields.iter().zip(vals));
@@ -347,6 +367,11 @@ fn same_type(a: &Val, b: &Val) -> bool {
             (Val::Array(xs), Val::Array(ys)) | (Val::Record(xs), Val::Record(ys)) => {
                 pairs.extend(xs.iter().zip(ys));
                 xs.len() == ys.len()
+            }
+            // Two rings of one type may hold different counts.
+            (Val::Ring(xs), Val::Ring(ys)) => {
+                pairs.extend(xs.iter().zip(ys));
+                true
             }
             (Val::Variant(a, xs), Val::Variant(b, ys)) if a == b => {
                 pairs.extend(xs.iter().zip(ys));
