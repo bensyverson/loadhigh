@@ -195,6 +195,15 @@ fn cell_index(model: &Model<'_>, art: &Art, font: Option<&FontAsset>, c: Cell, u
                 .tile_at(tx, ty)
                 .map_or(0, |e| image.pixel(e.index, u, v))
         }
+        // A picture's image is its tile map, one entry a tile.
+        Cell::Picture { picture, col, row } => art
+            .images
+            .get(&model.typed.assets[picture.index()].name)
+            .and_then(|image| {
+                let e = image.tile_at(u32::from(col), u32::from(row))?;
+                Some(image.pixel(e.index, u, v))
+            })
+            .unwrap_or(0),
     }
 }
 

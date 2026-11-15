@@ -25,6 +25,7 @@
 mod arith;
 mod art;
 mod assets;
+mod blit;
 mod builtins;
 mod call;
 mod chain;

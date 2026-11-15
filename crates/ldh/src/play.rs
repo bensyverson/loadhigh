@@ -54,14 +54,14 @@ struct Played {
 fn play(a: &PlayArgs, record_each: bool) -> Result<Played, CliError> {
     let path = a.path.as_deref().unwrap_or(".");
     let game = game::load(path, a.target)?;
+    let checked = ldh_check::check(&game.parses);
     // Converted before the run, so a gbcli that is missing or refuses the
-    // art stops it before any tick.
+    // art stops it before any tick; the plan reads the typed AST.
     let art = match &a.shot {
-        Some(_) => Some(crate::shot::art(path, &game.parses)?),
+        Some(_) => Some(crate::shot::art(path, checked.runnable())?),
         None => None,
     };
     let events = game::keys(&a.keys, a.keys_file.as_deref())?;
-    let checked = ldh_check::check(&game.parses);
     let logic_ticks = a.logic_ticks.unwrap_or(DEFAULT_LOGIC_TICKS);
     let keys = ldh_interp::key_changes(&events, logic_ticks);
     let options = RunOptions {

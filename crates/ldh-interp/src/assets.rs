@@ -354,7 +354,7 @@ pub fn anim_step<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
         let Some(ix) = usize::try_from(a.raw() - 1).ok() else {
             continue;
         };
-        let Some(AssetData::Sprite { anims }) =
+        let Some(AssetData::Sprite { anims, .. }) =
             model.typed.assets.get(sprite.index()).map(|d| &d.data)
         else {
             continue;
@@ -388,7 +388,7 @@ pub fn traced_anim(typed: &ast::Program, sprite: Option<AssetId>, value: i64) ->
         .and_then(|s| typed.assets.get(s.index()))
         .map(|d| &d.data)
     {
-        Some(AssetData::Sprite { anims }) => anims
+        Some(AssetData::Sprite { anims, .. }) => anims
             .get(ix)
             .and_then(|a| a.frames.first())
             .map_or(value, |f| i64::from(*f) + 1),

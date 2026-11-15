@@ -1,4 +1,5 @@
 mod allow_tear;
+mod blit;
 mod bool_fixed_casts;
 mod chain_writes;
 mod clear;

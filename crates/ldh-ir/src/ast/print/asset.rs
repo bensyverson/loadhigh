@@ -1,8 +1,9 @@
-//! An asset's run-time data, printed as lines under its declaration: a
-//! sprite's animations, a tileset's properties, a map's options, its rows
-//! (runs of one kind as `kind*n`) and its legend spawns.
+//! An asset's data, printed as lines under its declaration: a sprite's
+//! size, sheets and animations, a picture's size in tiles, a font's width,
+//! an `animtiles`' frame lists and rate, a tileset's properties, a map's
+//! options, its rows (runs of one kind as `kind*n`) and its legend spawns.
 
-use super::super::asset::{AssetData, MapCells, MapData};
+use super::super::asset::{AnimTiles, AssetData, FontWidth, MapCells, MapData};
 use super::super::call::{Spawn, SpawnTarget, Spawned};
 use super::super::decl::AssetDecl;
 use super::{Printer, nth};
@@ -12,7 +13,17 @@ impl Printer<'_> {
     pub(super) fn asset_data(&self, out: &mut String, d: &AssetDecl) {
         match &d.data {
             AssetData::None => {}
-            AssetData::Sprite { anims } => {
+            AssetData::Sprite {
+                anims,
+                size,
+                sheets,
+            } => {
+                let text = format!("size {}x{}", size.width, size.height);
+                self.line(out, 1, &text, None);
+                for s in sheets {
+                    let text = format!("sheet {} from {:?}", s.target, s.path);
+                    self.line(out, 1, &text, None);
+                }
                 for (i, a) in anims.iter().enumerate() {
                     let frames: Vec<String> = a
                         .frames
@@ -41,8 +52,37 @@ impl Printer<'_> {
                     );
                 }
             }
+            AssetData::Picture { tiles } => {
+                let text = format!("size {}x{} tiles", tiles.width, tiles.height);
+                self.line(out, 1, &text, None);
+            }
+            AssetData::Font { width } => {
+                let width = match width {
+                    FontWidth::Fixed => "fixed",
+                    FontWidth::Variable => "variable",
+                };
+                self.line(out, 1, &format!("width {width}"), None);
+            }
+            AssetData::AnimTiles(a) => self.animtiles(out, a),
             AssetData::Map(m) => self.map_data(out, m),
         }
+    }
+
+    /// `animtiles of ts every 4: (lip, lip2) (body, body2)`.
+    fn animtiles(&self, out: &mut String, a: &AnimTiles) {
+        let set = self.program.assets.get(a.tileset.index());
+        let kind = |k: &u16| match set {
+            Some(s) => nth(&s.members, usize::from(*k), |m| m),
+            None => format!("?{k}"),
+        };
+        let lists: Vec<String> = a
+            .lists
+            .iter()
+            .map(|l| format!("({})", l.iter().map(kind).collect::<Vec<_>>().join(", ")))
+            .collect();
+        let set = set.map_or("?", |s| s.name.as_str());
+        let text = format!("animtiles of {set} every {}: {}", a.every, lists.join(" "));
+        self.line(out, 1, &text, None);
     }
 
     fn map_data(&self, out: &mut String, m: &MapData) {

@@ -212,7 +212,7 @@ Leaf `n3OK3g` (commit 71b66752) deleted the walk's typing: check.rs and 22 whole
 
 ## 2026-11-14 — gbcli serve reads a manifest's relative paths from its --dir; assets keeps tiles, not the wire
 
-`assets` over `serve` resolved `./assets/fonts/main.yaff` against the `--dir` folder `ldh-assets` gave it (its session store), not the process's working directory, so send absolute paths (crates/ldh/src/shot.rs ▸ art). The answer's `ImageAsset` carries the tile map but no tile bytes: pass `keep` and read `<keep>/<kind>/<stem>.2bpp`. `AssetDecl::path` in the typed AST is always None (question 541); read `from` from the parse.
+`assets` over `serve` resolved `./assets/fonts/main.yaff` against the `--dir` folder `ldh-assets` gave it (its session store), not the process's working directory, so send absolute paths (crates/ldh/src/shot.rs ▸ art). The answer's `ImageAsset` carries the tile map but no tile bytes: pass `keep` and read `<keep>/<kind>/<stem>.2bpp`.
 
 ## 2026-11-14 — Parallel agents' appends to 11-open-questions.md conflict on every squash
 

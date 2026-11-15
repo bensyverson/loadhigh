@@ -14,8 +14,9 @@ doctest = false
 test = false
 
 [dependencies]
-# The declarations are read from the parse (plan.rs).
-ldh-syntax.workspace = true
+# The declarations are read from the typed AST alone (plan.rs; question
+# 541).
+ldh-ir.workspace = true
 # The converted art's type is the interpreter's input.
 ldh-interp.workspace = true
 # `gbcli serve`'s driver, shared with the harness (rulings ▸ Eighty-eighth

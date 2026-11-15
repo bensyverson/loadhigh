@@ -65,7 +65,7 @@ dependencies = [
  "gbcli-protocol",
  "ldh-gbcli",
  "ldh-interp",
- "ldh-syntax",
+ "ldh-ir",
 ]
 
 [[package]]

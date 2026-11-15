@@ -37,7 +37,10 @@ mod print;
 mod stmt;
 mod ty;
 
-pub use asset::{Animation, AssetData, LegendSpawn, MapCells, MapData, MapStorage, TileProp};
+pub use asset::{
+    AnimTiles, Animation, AssetData, FontWidth, LegendSpawn, MapCells, MapData, MapStorage,
+    TargetSheet, TileProp,
+};
 pub use call::{
     Arg, Axis, Builtin, Call, Callee, DefaultOf, FadeDirection, Menu, MenuOption, MenuSource,
     RingOp, Spawn, SpawnArg, SpawnTarget, Spawned, Speed, Wait,

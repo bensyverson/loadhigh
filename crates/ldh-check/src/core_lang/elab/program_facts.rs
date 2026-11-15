@@ -177,6 +177,9 @@ fn fact(
             let data = match item.kind {
                 ItemKind::Sprite => super::asset_data::sprite(decls, node, name),
                 ItemKind::Map => super::asset_maps::map(decls, item, node, name),
+                ItemKind::Picture => super::asset_forms::picture(node, name),
+                ItemKind::Font => Ok(super::asset_forms::font(node)),
+                ItemKind::Animtiles => Ok(super::asset_forms::animtiles(decls, item, node)),
                 _ => Ok(ldh_ir::ast::AssetData::None),
             };
             let a = named(&mut prog.assets, &index.assets, name)?;

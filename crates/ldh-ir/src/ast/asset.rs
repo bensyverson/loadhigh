@@ -1,29 +1,74 @@
 //! What an asset declaration holds that the program reads as it runs (09 ▸
 //! How the language references assets): a sprite's animations, a
-//! tileset's tile properties, and a map's cells and legend spawns. The
-//! pixels and sounds are the asset pipeline's and are not here.
+//! tileset's tile properties, and a map's cells and legend spawns; and
+//! what the asset pipeline and `blit` read from the declaration (questions
+//! 520 and 541): a sprite's size and target sheets, a picture's size, a
+//! font's width and an `animtiles`' frame lists. The pixels and sounds are
+//! the asset pipeline's and are not here.
 
 use super::call::SpawnArg;
+use super::decl::Size;
 use super::ty::{AssetId, FieldIx, KindId, PoolId};
 
 /// An asset's run-time data, by its kind.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub enum AssetData {
-    /// Nothing the program reads beyond its names (a font, a sound, a
-    /// palette), or a declaration whose data is another item's.
+    /// Nothing the program reads beyond its names (a sound, a palette),
+    /// or a declaration whose data is another item's.
     #[default]
     None,
     /// A sprite's animations, by [`super::AnimIx`] (name order, as
-    /// [`super::AssetDecl::anims`]).
+    /// [`super::AssetDecl::anims`]); its declared frame size in pixels
+    /// (`16x16`); and its target sheets, `dmg "file"`, in written order.
     Sprite {
         anims: Vec<Animation>,
+        size: Size,
+        sheets: Vec<TargetSheet>,
     },
+    /// A picture's declared size in tiles (`picture p 160x144` is 20 by
+    /// 18): `blit` writes one entry per tile row of its width (04 §7).
+    Picture {
+        tiles: Size,
+    },
+    /// A font's width, `fixed` or `variable`.
+    Font {
+        width: FontWidth,
+    },
+    /// An `animtiles` declaration (04 §7 ▸ Background tile animation).
+    AnimTiles(AnimTiles),
     /// A tileset's properties, from its `tileprops` (09 ▸ Tile-kind
     /// properties): each property it sets, in written order.
     Tiles {
         props: Vec<TileProp>,
     },
     Map(MapData),
+}
+
+/// `dmg "art/hero.dmg.png"`: a sprite's sheet for one target, the file as
+/// written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TargetSheet {
+    pub target: String,
+    pub path: String,
+}
+
+/// `font NAME fixed` or `font NAME variable`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontWidth {
+    Fixed,
+    Variable,
+}
+
+/// `animtiles cascade (lip, lip2) (body, body2) every 4`: the tileset whose
+/// kinds the frames are, each frame list by index into its members (a
+/// list's first frame its base, the tile in video memory the steps
+/// rewrite), and the ticks each frame shows. Where the steps' tiles sit in
+/// video memory is the compiler's tile placement, not here.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AnimTiles {
+    pub tileset: AssetId,
+    pub lists: Vec<Vec<u16>>,
+    pub every: u16,
 }
 
 /// `run: [run1, run2] every 8`: frames by index into the sprite's

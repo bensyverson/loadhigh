@@ -20,11 +20,16 @@ pub(super) fn sprite(
     node: Node<'_>,
     name: &str,
 ) -> Result<AssetData, String> {
+    let (size, sheets) = super::asset_forms::sprite(node, name)?;
     let names = super::stmt_forms::anim_names(decls.syms, name);
     let frames_of = decls.members.get(name);
     let mut anims: Vec<Option<Animation>> = vec![None; names.len()];
     let Some(defs) = node.child(NodeKind::Anims) else {
-        return Ok(AssetData::Sprite { anims: Vec::new() });
+        return Ok(AssetData::Sprite {
+            anims: Vec::new(),
+            size,
+            sheets,
+        });
     };
     for def in defs.children().filter(|c| c.kind() == NodeKind::AnimDef) {
         let Some(anim) = def.words().next() else {
@@ -57,7 +62,11 @@ pub(super) fn sprite(
         .enumerate()
         .map(|(i, a)| a.ok_or_else(|| format!("an animation with no frames: {name}.{}", names[i])))
         .collect::<Result<_, _>>()?;
-    Ok(AssetData::Sprite { anims })
+    Ok(AssetData::Sprite {
+        anims,
+        size,
+        sheets,
+    })
 }
 
 /// A `tileprops` item's properties for its tileset: each `prop: [kinds]`

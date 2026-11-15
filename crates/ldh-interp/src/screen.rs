@@ -33,6 +33,12 @@ pub enum Cell {
         col: u8,
         row: u8,
     },
+    /// Tile (`col`, `row`) of picture `picture`, which `blit` wrote.
+    Picture {
+        picture: AssetId,
+        col: u16,
+        row: u16,
+    },
 }
 
 /// The cells by their VRAM address, and the fade.

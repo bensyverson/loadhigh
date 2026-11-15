@@ -215,6 +215,9 @@ impl<'a> Exec<'_, 'a> {
                 self.clear(layer, at)?;
                 Ok(Flow::Next)
             }
+            (Builtin::Blit, [Arg::Value(p), Arg::Value(c), Arg::Value(r)]) => {
+                self.blit_stmt([p, c, r], env, base, at)
+            }
             (Builtin::Save | Builtin::Restore, [Arg::Value(slot)]) => {
                 let slot = self.value(slot, env, base)?;
                 if b == Builtin::Save {

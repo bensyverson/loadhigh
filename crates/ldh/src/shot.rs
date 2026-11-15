@@ -11,7 +11,7 @@ use ldh_assets::AssetError;
 use ldh_gbcli::HarnessError;
 use ldh_help::ErrorCode;
 use ldh_interp::Art;
-use ldh_syntax::Parse;
+use ldh_ir::ast::Program;
 use serde::Serialize;
 
 use crate::error::CliError;
@@ -42,14 +42,18 @@ pub fn root(path: &str) -> PathBuf {
     }
 }
 
-/// The art of the game at `path`, converted by gbcli; a game with none
-/// needs no gbcli.
-pub fn art(path: &str, parses: &[Parse]) -> Result<Art, CliError> {
+/// The art of the game at `path`, whose accepted typed AST is `typed`,
+/// converted by gbcli; a game with none, or one the checker refused (which
+/// does not run), needs no gbcli.
+pub fn art(path: &str, typed: Option<&Program>) -> Result<Art, CliError> {
+    let Some(typed) = typed else {
+        return Ok(Art::default());
+    };
     // Absolute, since gbcli reads a manifest's relative paths from its own
     // working folder, not ours.
     let root = root(path);
     let root = std::path::absolute(&root).unwrap_or(root);
-    let plan = ldh_assets::plan(parses, &root);
+    let plan = ldh_assets::plan(typed, &root);
     if plan.is_empty() {
         return Ok(Art::default());
     }

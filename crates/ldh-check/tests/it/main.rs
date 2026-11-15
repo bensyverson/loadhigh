@@ -305,6 +305,7 @@ mod twenty_fourth_round;
 mod twenty_ninth_round;
 mod twenty_ninth_round_effects;
 mod twenty_sixth_round;
+mod typed_asset_files;
 mod typed_assets;
 mod typed_maps;
 mod typed_places;

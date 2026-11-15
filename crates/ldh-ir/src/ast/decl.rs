@@ -197,7 +197,8 @@ pub struct Conformance {
     pub fields: Vec<FieldIx>,
 }
 
-/// Pixels across and down.
+/// Across and down: pixels, but for a picture's size in tiles
+/// (`AssetData::Picture`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Size {
     pub width: u16,
