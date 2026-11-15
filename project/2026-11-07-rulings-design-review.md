@@ -1048,3 +1048,14 @@ Ben asked for the open questions and said to take the recommendation wherever it
 17. **Question 132: its hold is lifted.** The test runner and `shown` are built; 07 states `shown`'s and `played`'s signatures as built.
 18. **A gbcli driver crate.** ldh-assets stops reaching gbcli through ldh-oracle's `Serve`: a small crate owns spawning and speaking to gbcli, and ldh-oracle and ldh-assets both use it.
 19. **The open-questions file keeps no stubs.** This reverses the stub half of Fifty-second round 7: a ruled question moves whole to 11-answered-questions.md and leaves nothing behind, so the open file lists only what is open; `scripts/question_refs.py` checks that each number has exactly one section across the two files.
+
+## Eighty-ninth round: handoff 43's questions (2026-11-15, fiftieth session)
+
+Ben asked to see only the questions without a clear recommendation. Two were talked through in plain terms (570: what a second window segment is; 565: what 8×16 costs the shmup's bullets) and each went with its recommendation; the rest were taken as recommended.
+
+1. **Question 570: (c).** A scene's second window segment is declared on its `hud` setting (`hud top 1 overlay 9`), read alike by the checker, the compiler and the interpreter; a `text … on fixed`, or a default-layer text, below a top HUD outside the declared rows is refused. The segment hides the playfield across the row's full width and costs an LYC entry each frame, so it is a declaration, not a side effect of a text in a proc.
+2. **Question 558: (b).** A top-level `var`'s start, its initializer's left-out fields or, with none, its type's defaults, is held to the initializer's rules: a proc a default reaches is D-PROC-IN-EXPRESSION at the `var`, naming the default; a scene's field is D-SCENE-NOT-CURRENT; a `var` read before its declaration is refused under a new code, for an initializer and a default alike.
+3. **Questions 564 and 565: (a) each.** ldh-assets sends gbcli a label-safe, unique name of its own for each declaration and keeps the map back; it pads a sprite's frames to a multiple of 16 high with transparent rows and sends `objects: 8x16`. R14 stands: edition 1 has the one 8×16 object mode, and a per-game 8×8 setting stays edition 2's.
+4. **Question 571: (c).** `ldh test` prints its runs' warnings once per site across the whole run, on stderr and in the envelope's `warnings`, as `ldh run` does.
+5. **Question 573: (a) for both.** A picture's or sprite's size of no whole tiles (a sprite's height 8 or a multiple of 16 per row) is D-ASSET-SIZE; a `blit` past the hardware map's edge is D-BLIT-OUTSIDE-MAP in the constant case and a debug check otherwise, as a text outside the map is (question 465).
+6. **Question 578: (a), as built.** A callee's holes count for every caller, a top-level initializer included. **03 Revision 206's reading of question 523** (a stored template's holes written in a top-level initializer are read where shown) is confirmed.
