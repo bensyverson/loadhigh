@@ -5,7 +5,7 @@
 //! restated for the declaration: the rows `clear(fixed)` clears are no
 //! longer inferred from texts, so the checker and the interpreter read one
 //! fact, the declared overlay, and the one place a text's row is still
-//! read (D-TEXT-BELOW-HUD) folds it as the elaborator folds every
+//! read (D-FIXED-ROW-UNDECLARED) folds it as the elaborator folds every
 //! constant.
 
 use super::core_elab_stmts::probe;
@@ -27,7 +27,7 @@ fn f1_clear_fixed_counts_the_declared_rows_and_a_folded_text_row_is_in_them() {
     let got = all(src);
     assert_eq!(budget_codes(src).len(), 1, "{got:?}");
     assert!(
-        !got.iter().any(|d| d.contains("D-TEXT-BELOW-HUD")),
+        !got.iter().any(|d| d.contains("D-FIXED-ROW-UNDECLARED")),
         "{got:?}"
     );
     let p = probe(&src.replace("start S\n", ""));
@@ -43,7 +43,7 @@ fn f1_a_folded_row_outside_the_overlay_is_refused() {
     let got = all(src);
     assert_eq!(got.len(), 1, "{got:?}");
     assert!(
-        got[0].contains("D-TEXT-BELOW-HUD: text at row 9"),
+        got[0].contains("D-FIXED-ROW-UNDECLARED: text at row 9"),
         "{got:?}"
     );
 }

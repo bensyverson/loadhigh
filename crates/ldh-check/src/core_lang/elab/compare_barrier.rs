@@ -2,9 +2,10 @@
 //! compares when every field is comparable; rulings ▸ Eighty-eighth round
 //! 16): the first field, in declaration order and depth first, that holds
 //! a union (D-UNION-EQUALITY), itself or as an array's or a ring's
-//! elements, and the first that holds a ring (D-TYPE-MISMATCH, a pair with
-//! no row), through nested records and array elements alike. An actor
-//! reference is never followed.
+//! elements, the first that holds a text so (D-TEXT-EQUALITY; rulings ▸
+//! Ninety-second round 3), and the first that holds a ring
+//! (D-TYPE-MISMATCH, a pair with no row), through nested records and array
+//! elements alike. An actor reference is never followed.
 //!
 //! Each record's answer is found once per elaboration and kept, every
 //! record a search reaches included, so N comparisons over a graph of N
@@ -24,12 +25,13 @@ use crate::ty::Ty;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Barrier {
     Union,
+    Text,
     Ring,
 }
 
 /// One record's first field holding a barrier: the field's index, the
 /// record whose answer continues the path (None: the field itself holds
-/// it), and what it holds (the union's name, or the ring's type).
+/// it), and what it holds (the union's name, `text`, or the ring's type).
 #[derive(Clone)]
 struct Link {
     field: usize,
@@ -41,6 +43,7 @@ struct Link {
 #[derive(Clone, Default)]
 pub(crate) struct Found {
     union: Option<Link>,
+    text: Option<Link>,
     ring: Option<Link>,
 }
 
@@ -105,6 +108,13 @@ fn fill(syms: &Symbols<'_>, memo: &mut Memo, name: &str) {
                     _ => None,
                 };
             }
+            if found.text.is_none() {
+                found.text = match (inner, &sub) {
+                    (Ty::Text, _) => Some(direct("text".to_owned())),
+                    (Ty::Record(r), Some(s)) => via(r, &s.text),
+                    _ => None,
+                };
+            }
             if found.ring.is_none() {
                 found.ring = match (inner, &sub) {
                     _ if ring => Some(direct(f.ty.to_string())),
@@ -125,6 +135,7 @@ impl Elab<'_, '_> {
         fill(syms, &mut self.compare_memo, name);
         let pick = |f: &Found| match barrier {
             Barrier::Union => f.union.clone(),
+            Barrier::Text => f.text.clone(),
             Barrier::Ring => f.ring.clone(),
         };
         let mut link = pick(self.compare_memo.get(name)?)?;
@@ -143,17 +154,25 @@ impl Elab<'_, '_> {
 
     /// The first barrier to equality inside a value of type `t`: of its
     /// elements, through its arrays (a ring around them is one itself),
-    /// and the record they are.
+    /// and the record they are; a union before a text, and a text before a
+    /// ring.
     pub(super) fn barrier_within(&mut self, t: &Ty) -> Option<Within> {
         let (inner, ring) = elements(t);
         match inner {
             Ty::Union(u) => Some(Within::Elements(u.clone())),
+            Ty::Text => Some(Within::Texts),
             Ty::Record(r) => {
                 if let Some((path, union)) = self.barrier(r, Barrier::Union) {
                     return Some(Within::Union {
                         record: r.clone(),
                         path,
                         union,
+                    });
+                }
+                if let Some((path, _)) = self.barrier(r, Barrier::Text) {
+                    return Some(Within::TextField {
+                        record: r.clone(),
+                        path,
                     });
                 }
                 if ring {
@@ -179,6 +198,11 @@ pub(super) enum Within {
         path: String,
         union: String,
     },
+    /// The value, or its arrays' and rings' elements, are texts.
+    Texts,
+    /// Record `record`, the value or its elements, holds a text in the
+    /// field at `path`.
+    TextField { record: String, path: String },
     /// The value is a ring, or its arrays' elements are rings.
     Ring,
     /// The record the value or its elements are holds a ring in the field

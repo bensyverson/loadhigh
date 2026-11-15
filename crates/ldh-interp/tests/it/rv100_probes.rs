@@ -189,15 +189,17 @@ test T \"wide\" in M {\n  tick 2\n  expect shown(\"BBBBBB\")\n}\n",
 
 /// A 4-row box's menu after a 60-glyph text in the same tick: the text
 /// is 65 and the menu's four whole rows 4 x 25, behind a header of 8,
-/// 173 > B = 170. The control draws the same items outside the box.
+/// 173 > B = 170. The control draws the same items outside the box, in a
+/// top HUD's rows, since the fixed layer shows only its declared rows
+/// (question 579 (b)).
 #[test]
 fn a_four_item_menu_after_a_text_in_its_tick_does_not_tear() {
-    let prog = |at: &str| {
+    let prog = |hud: &str, at: &str| {
         format!(
-            "{GAME}scene M {{\n  messages rows 4 at row 14\n  wait 1\n  text \"{}\" at (0, 14)\n  let c = await menu [\"A\", \"B\", \"C\", \"D\"]{at}\n  wait 9\n}}\nstart M\n",
+            "{GAME}scene M {{\n{hud}  messages rows 4 at row 14\n  wait 1\n  text \"{}\" at (0, 14)\n  let c = await menu [\"A\", \"B\", \"C\", \"D\"]{at}\n  wait 9\n}}\nstart M\n",
             "x".repeat(60)
         )
     };
-    shaped(&prog(" at (1, 2)"), 4).unwrap_or_else(|e| panic!("control: {e:?}"));
-    shaped(&prog(""), 4).unwrap_or_else(|e| panic!("in the box: {e:?}"));
+    shaped(&prog("  hud top 4\n", " at (1, 0)"), 4).unwrap_or_else(|e| panic!("control: {e:?}"));
+    shaped(&prog("", ""), 4).unwrap_or_else(|e| panic!("in the box: {e:?}"));
 }

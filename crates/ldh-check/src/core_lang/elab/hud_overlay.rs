@@ -1,18 +1,15 @@
 //! A top HUD's overlay, the rows its second window segment shows (rulings
 //! ▸ Eighty-ninth round 1, question 570 (c)): D-HUD-OVERLAY at a refused
-//! `overlay` clause, and D-TEXT-BELOW-HUD at a text on the fixed layer at a
-//! constant row below a top HUD outside every declared row, in the scene's
-//! own script and handlers. What the checker cannot see (a text in a proc,
-//! task or actor, or at a row known at run time) is the interpreter's
-//! debug check `text_below_hud`, as D-TEXT-OUTSIDE-MAP leaves its own.
+//! `overlay` clause. A draw outside the fixed layer's declared rows is
+//! fixed_rows.rs's.
 
 use ldh_diag::Code;
-use ldh_ir::ast::{Edge, Expr as Typed, Layer, Origin, SceneSetting, Span};
+use ldh_ir::ast::{Edge, Layer, Origin, SceneSetting, Span};
 use ldh_syntax::ast::{HudDecl, HudOverlay};
 use ldh_target::FixedLayer;
 
 use super::super::stmt::Setting;
-use super::{Elab, Reported};
+use super::Elab;
 use crate::effects::fixed_layer::overlay_rows;
 use crate::expr::parse_int;
 
@@ -115,41 +112,6 @@ impl<'a> Elab<'a, '_> {
             Fault::NoRow => alt(self, 2, &[("rows", rows)]),
             Fault::Second(line) => alt(self, 3, &[("scene", scene), ("line", &line.to_string())]),
         }
-    }
-
-    /// `text … at (x, y)` with layer `layer`, `y` typed: refused when it
-    /// draws on the fixed layer at a constant row below the scene's top
-    /// HUD outside every row the scene declares.
-    pub(super) fn text_below_hud(
-        &mut self,
-        y: &Typed,
-        layer: Option<Layer>,
-    ) -> Result<(), Reported> {
-        let Some(scene) = &self.scene_layer else {
-            return Ok(());
-        };
-        let hud = scene.layer.hud_top;
-        if layer.unwrap_or(scene.default) != Layer::Fixed || hud == 0 {
-            return Ok(());
-        }
-        let Some(row) = self.constant_value(y) else {
-            return Ok(());
-        };
-        let rows = scene
-            .layer
-            .rows(&crate::check_sources::DEFAULT_TARGET.profile().screen);
-        let declared = u16::try_from(row).is_ok_and(|r| rows.contains(&r));
-        if row < i64::from(hud) || declared {
-            return Ok(());
-        }
-        let (row, hud) = (row.to_string(), hud.to_string());
-        let name = scene.name.clone();
-        let d = self.catalog(
-            Code::TextBelowHud,
-            y.origin,
-            &[("row", &row), ("hud", &hud), ("scene", &name)],
-        );
-        Err(self.report(d))
     }
 }
 

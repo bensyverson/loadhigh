@@ -101,6 +101,10 @@ const EXAMPLES: &[(&str, &str)] = &[
         "D-UNION-EQUALITY",
         include_str!("../text/codes/D-UNION-EQUALITY.md"),
     ),
+    (
+        "D-TEXT-EQUALITY",
+        include_str!("../text/codes/D-TEXT-EQUALITY.md"),
+    ),
     ("D-TEST-ONLY", include_str!("../text/codes/D-TEST-ONLY.md")),
     (
         "D-TABLE-PAYLOAD-UNION",

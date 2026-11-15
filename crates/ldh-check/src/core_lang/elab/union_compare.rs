@@ -24,6 +24,7 @@ use super::super::resolve::Res;
 use super::super::tree::{Callee, Expr, ExprKind};
 use super::compare_barrier::Barrier;
 use super::operands::At;
+use super::text_compare::{TextHeld, beside_none};
 use super::{Elab, Reported, Val};
 use crate::symbols::Def;
 use crate::ty::Ty;
@@ -133,8 +134,10 @@ impl<'a> Elab<'a, '_> {
     /// field's elements (review rv99 F1, rv101 F3; 03 ▸ Records: a record
     /// compares when every field is comparable), else D-TYPE-MISMATCH where
     /// it holds a ring so (rulings ▸ Eighty-eighth round 16; review rv103
-    /// F1): the comparison's value, as [`Self::union_compared`] gives it.
-    /// None for any other comparison.
+    /// F1), and D-TEXT-EQUALITY before that where it holds a text so
+    /// (rulings ▸ Ninety-second round 3), unless a side is `none`: the
+    /// comparison's value, as [`Self::union_compared`] gives it. None for
+    /// any other comparison.
     pub(super) fn record_union_compared(&mut self, at: &At, lv: &Val, rv: &Val) -> Option<Val> {
         let (Val::Typed(l), Val::Typed(r)) = (lv, rv) else {
             return None;
@@ -150,6 +153,16 @@ impl<'a> Elab<'a, '_> {
             return None;
         }
         let Some((field, union)) = self.barrier(&name, Barrier::Union) else {
+            if !beside_none(l, r)
+                && let Some((path, _)) = self.barrier(&name, Barrier::Text)
+            {
+                let held = TextHeld::Field {
+                    record: name,
+                    path,
+                    elements: false,
+                };
+                return Some(self.text_compared(at, held));
+            }
             let (field, _) = self.barrier(&name, Barrier::Ring)?;
             let why = self.ring_field_compared(at, l, &field);
             return Some(Val::unknown(at.whole, why));

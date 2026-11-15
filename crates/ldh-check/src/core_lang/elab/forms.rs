@@ -249,10 +249,12 @@ impl<'a> Elab<'a, '_> {
                 _ => {}
             }
         }
-        Ok(Menu {
+        let menu = Menu {
             source: source.ok_or_else(parser)?,
             options,
-        })
+        };
+        self.menu_fixed_rows(&menu, self.form_origin(node))?;
+        Ok(menu)
     }
 
     /// A text shown by `say`, `text` or a menu: `Exactly(text)`.

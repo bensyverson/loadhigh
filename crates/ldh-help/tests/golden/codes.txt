@@ -109,7 +109,7 @@ ldh help <CODE> shows one code's page:
   D-UNKNOWN-EDITION                error    game {name}: edition {edition} is not an edition this ldh builds
   D-TEXT-OUTSIDE-MAP               error    a text of {glyphs} glyphs from cell ({col}, {row}) runs outside the {target} tile map, whose last cell is ({lastcol}, {lastrow})
   D-BLIT-OUTSIDE-MAP               error    picture {name} is {n} tiles {extent}; blitted from {axis} {value} it runs past the {target} tile map's last {axis}, {last}
-  D-TEXT-BELOW-HUD                 error    text at row {row} is on the fixed layer below hud top {hud}, outside every row scene {scene} declares, so it never shows
+  D-FIXED-ROW-UNDECLARED           error    {what} at row {row} is on the fixed layer, outside the rows scene {scene} declares ({rows}), so it never shows
   D-HUD-OVERLAY                    error    overlay {rows} overlaps {other}'s rows
   D-ASM-NO-BODY-FOR-TARGET         error    asm proc {name} has no body for target {target} (it has {has})
   D-TARGET-ONLY                    error    {name} is in {module}; this build targets {target}
@@ -135,6 +135,7 @@ ldh help <CODE> shows one code's page:
   D-VOICES-UNDECLARED              error    the program calls {call}, but no scene declares the voices it plays
   D-VOICE-NOT-OWNED                error    scene {scene} does not own {voice}, which {call} plays
   D-UNION-EQUALITY                 error    {expr} compares union {ty} with {op}; a union is tested with is or match
+  D-TEXT-EQUALITY                  error    {expr} compares text with {op}; a text is shown, not compared
   D-TEST-ONLY                      error    {name} is read only in a test block
   D-TABLE-PAYLOAD-UNION            error    column {column} of table {table} is {ty}, a union with a payload, which a table may not hold
   D-SETTING-TWICE                  error    scene {scene} has a second {setting} line; the first is at :{line}

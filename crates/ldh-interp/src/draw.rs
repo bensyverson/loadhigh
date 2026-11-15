@@ -28,7 +28,9 @@ impl<'a> Exec<'_, 'a> {
         let glyphs = self.text_glyphs(&t.text, env, base)?;
         let col = self.value(&t.x, env, base)?.int(at)?;
         let row = self.value(&t.y, env, base)?.int(at)?;
-        self.text_below_hud(t.layer, row)?;
+        // Judged here too, as a text the renderer cannot draw yet is not
+        // queued.
+        self.fixed_row_shown(t.layer.unwrap_or(self.text_layer()), row)?;
         if let Some(g) = glyphs {
             self.queue_text(t.layer, col, row, &g, at)?;
         }
@@ -51,7 +53,9 @@ impl<'a> Exec<'_, 'a> {
     /// the text names one (04 §7). The background is the first hardware
     /// map and the fixed layer the second, a row of either at its row
     /// (open question 451). A text whose glyphs the map has no cells for
-    /// is a debug check (question 465).
+    /// is a debug check (question 465), as is one on the fixed layer in
+    /// none of its declared rows (question 579). Every text, menu and say
+    /// draws through here.
     pub(crate) fn queue_text(
         &mut self,
         layer: Option<Layer>,
@@ -62,6 +66,7 @@ impl<'a> Exec<'_, 'a> {
     ) -> R<()> {
         let n = u32::try_from(glyphs.len()).unwrap_or(u32::MAX);
         let layer = layer.unwrap_or(self.text_layer());
+        self.fixed_row_shown(layer, row)?;
         let map = match layer {
             Layer::Bg => {
                 if self.scene_map_is_double() {
@@ -101,26 +106,21 @@ impl<'a> Exec<'_, 'a> {
         default_text_layer(&self.model.typed.scenes[self.world.scene_index].settings)
     }
 
-    /// A `text` on `layer` (None: the scene's default) at `row`: a debug
-    /// check when it draws on the fixed layer below the scene's top HUD in
-    /// none of the rows the scene declares, which the fixed layer does not
-    /// show (question 570; the checker refuses the constant row in the
-    /// scene's own bodies, D-TEXT-BELOW-HUD).
-    fn text_below_hud(&self, layer: Option<Layer>, row: i64) -> R<()> {
-        if layer.unwrap_or(self.text_layer()) != Layer::Fixed {
+    /// A draw on `layer` at `row`: a debug check when it is on the fixed
+    /// layer of a scene that has one, in none of the rows the scene
+    /// declares, which the fixed layer does not show (rulings ▸
+    /// Ninety-second round 6, question 579 (b); the checker refuses the
+    /// constant row in the scene's own bodies, D-FIXED-ROW-UNDECLARED).
+    fn fixed_row_shown(&self, layer: Layer, row: i64) -> R<()> {
+        if layer != Layer::Fixed {
             return Ok(());
         }
         let settings = &self.model.typed.scenes[self.world.scene_index].settings;
-        let fixed = fixed_layer(settings);
-        let hud = fixed.hud_top;
-        if hud == 0 || row < i64::from(hud) {
+        let rows = fixed_layer(settings).rows(&self.model.profile().screen);
+        if rows.is_empty() || u16::try_from(row).is_ok_and(|r| rows.contains(&r)) {
             return Ok(());
         }
-        let rows = fixed.rows(&self.model.profile().screen);
-        if u16::try_from(row).is_ok_and(|r| rows.contains(&r)) {
-            return Ok(());
-        }
-        Err(DebugCheck::TextBelowHud { row, hud }.into())
+        Err(DebugCheck::FixedRowUndeclared { row }.into())
     }
 
     /// Whether the scene's map is `double`, whose writes go to the lane

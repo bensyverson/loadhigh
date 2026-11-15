@@ -322,7 +322,6 @@ fn stored_equal(world: &World<'_>, a: &Val, b: &Val, at: &str) -> R<bool> {
 const UNION_COMPARED: &str = "a union compared with == inside a record or an array, which the checker refuses (D-UNION-EQUALITY)";
 
 /// Two texts compared with `==` or `!=`, alone or inside a record or an
-/// array: 04 §6 gives `text` with `text` a row, but not whether it
-/// compares the glyphs shown or the stored template.
-const TEXT_COMPARED: &str =
-    "a text compared with == or != (whether it compares glyphs or templates is not stated)";
+/// array, which the checker refuses (rulings ▸ Ninety-second round 3), so
+/// no checked program reaches it: an internal guard.
+const TEXT_COMPARED: &str = "a text compared with ==, alone or inside a record or an array, which the checker refuses (D-TEXT-EQUALITY)";

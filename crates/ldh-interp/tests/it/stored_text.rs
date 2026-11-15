@@ -10,7 +10,7 @@
 
 use ldh_interp::RunError;
 
-use crate::support::{input, parse_clean, run, run_shaped};
+use crate::support::{input, not_run, parse_clean, run_shaped};
 use crate::waits::passes;
 
 /// What running `src` for 2 ticks stops with, its records carrying
@@ -205,11 +205,12 @@ start S
     assert_eq!(wrote, ["vars.m.hp"]);
 }
 
-/// `==` on two texts checks clean (04 §6: `text` with `text`), but what it
-/// compares (glyphs, or the stored template) is not stated, so the run
-/// stops naming it, alone or inside a record.
+/// `==` on two texts, alone or inside a record, is refused by the checker
+/// (D-TEXT-EQUALITY; rulings ▸ Ninety-second round 3, question 598 (c)),
+/// so it never runs; the interpreter's stop at one (arith.rs ▸
+/// TEXT_COMPARED) stays as an internal guard.
 #[test]
-fn a_text_compared_with_eq_stops_naming_it() {
+fn a_text_compared_with_eq_is_refused_and_not_run() {
     for cond in ["t == \"y\"", "a == b"] {
         let src = format!(
             "game G {{ target: dmg, edition: 1 }}
@@ -226,12 +227,7 @@ start S
 "
         );
         let files = parse_clean("t.ldh", &src);
-        match run(&files, &input(1, &[])) {
-            Err(RunError::Unsupported(u)) => {
-                assert!(u.what.contains("text compared"), "{cond}: {}", u.what);
-            }
-            other => panic!("{cond}: expected a stop, got {other:?}"),
-        }
+        not_run(&files, "D-TEXT-EQUALITY");
     }
 }
 

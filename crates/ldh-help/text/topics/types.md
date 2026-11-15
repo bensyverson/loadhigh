@@ -42,7 +42,7 @@ Chains: b?.hp is none when b is, else its hp: if let h = bs[0]?.hp { }.
 b?.hp = 0 writes only if b is there. b?.hp ?? 0 is 0 when b?.hp is none,
 the 0 evaluated only then. Use a chain up with if let, ??, == or !=.
 
-Traps: a union is never compared with ==; use is or match. Mood alone is
+Traps: == takes no union (use is or match) and no text. Mood alone is
 not a value; write Mood.calm. A record copies on assignment, a table row
 too where a record is declared (var s: Stats = foes.SLIME); var r =
 foes.SLIME holds the row, and writing a table, through r too, is refused.
@@ -78,5 +78,5 @@ scene Play {
 start Play
 ```
 
-Codes: D-LITERAL-RANGE, D-ANNOTATION-NEEDED, D-BARE-MEMBER, D-TYPE-MISMATCH, D-MATCH-NOT-EXHAUSTIVE, D-PATTERN-MISSING-PAYLOAD, D-LET-REFUTABLE, D-OPTIONAL-VALUE, D-OPTIONAL-RESULT, D-OPTIONAL-UNCHECKED, D-NEVER-NONE, D-ELSE-MUST-LEAVE, D-UNWRAP-NOT-LOCAL, D-ROM-WRITE, D-UNION-EQUALITY, D-TYPE-AS-VALUE
+Codes: D-LITERAL-RANGE, D-ANNOTATION-NEEDED, D-BARE-MEMBER, D-TYPE-MISMATCH, D-MATCH-NOT-EXHAUSTIVE, D-PATTERN-MISSING-PAYLOAD, D-LET-REFUTABLE, D-OPTIONAL-VALUE, D-OPTIONAL-RESULT, D-OPTIONAL-UNCHECKED, D-NEVER-NONE, D-ELSE-MUST-LEAVE, D-UNWRAP-NOT-LOCAL, D-ROM-WRITE, D-UNION-EQUALITY, D-TEXT-EQUALITY, D-TYPE-AS-VALUE
 See also: numbers, actors, scripts

@@ -3,7 +3,7 @@
 //! framebuffer and `shown` read them from the second map, `clear(fixed)`
 //! clears them, and a text the checker cannot judge (in a proc, or at a
 //! row known at run time) that draws on the fixed layer below the HUD
-//! outside them stops the run with the debug check `text_below_hud`.
+//! outside them stops the run with the debug check `fixed_row_undeclared`.
 
 use ldh_interp::{DebugCheck, RunError, TraceShape};
 use ldh_ir::TraceRecord;
@@ -83,10 +83,10 @@ fn a_procs_text_below_the_hud_stops_the_run() {
     );
     match stops(&src) {
         Err(RunError::Debug {
-            check: DebugCheck::TextBelowHud { row: 9, hud: 1 },
+            check: DebugCheck::FixedRowUndeclared { row: 9 },
             ..
         }) => {}
-        other => panic!("expected text_below_hud, got {other:?}"),
+        other => panic!("expected fixed_row_undeclared, got {other:?}"),
     }
 }
 
@@ -99,10 +99,10 @@ fn a_default_layer_text_at_a_run_time_row_stops_the_run() {
     );
     match stops(&src) {
         Err(RunError::Debug {
-            check: DebugCheck::TextBelowHud { row: 11, hud: 2 },
+            check: DebugCheck::FixedRowUndeclared { row: 11 },
             ..
         }) => {}
-        other => panic!("expected text_below_hud, got {other:?}"),
+        other => panic!("expected fixed_row_undeclared, got {other:?}"),
     }
 }
 

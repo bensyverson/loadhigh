@@ -180,14 +180,7 @@ fn a_cell_of_another_type_is_refused() {
 
 #[test]
 fn equality_of_one_type_is_legal() {
-    for e in [
-        "m == m",
-        "t == \"b\"",
-        "b != b",
-        "pos == pos",
-        "d == d",
-        "n == w",
-    ] {
+    for e in ["m == m", "b != b", "pos == pos", "d == d", "n == w"] {
         assert!(
             codes(&in_proc(&format!("  let r: bool = {e}\n  n = 0\n"))).is_empty(),
             "{e}"

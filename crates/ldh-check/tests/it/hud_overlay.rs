@@ -2,9 +2,11 @@
 //! window segment is declared on its `hud` setting, `hud top 1 overlay 9`
 //! or `overlay 9..11`. D-HUD-OVERLAY refuses an overlay on a bottom HUD,
 //! one that overlaps a declared fixed row, runs past the screen or holds
-//! no row, and a second one; D-TEXT-BELOW-HUD refuses a text on the fixed
-//! layer (written `on fixed`, or by default) at a constant row below a top
-//! HUD outside every declared row, in the scene's own script and handlers.
+//! no row, and a second one; D-FIXED-ROW-UNDECLARED (once D-TEXT-BELOW-HUD)
+//! refuses a text on the fixed layer (written `on fixed`, or by default) at
+//! a constant row below a top HUD outside every declared row, in the
+//! scene's own script and handlers (fixed_rows.rs holds the other scenes
+//! and the menu).
 //! What the checker cannot see, a text in a proc, task or actor or at a
 //! row known at run time, is the interpreter's debug check.
 
@@ -134,9 +136,9 @@ fn an_overlay_refusal_stands_beside_another_error() {
     assert!(got.iter().any(|d| d.contains("D-SETTING-TWICE")), "{got:?}");
 }
 
-// ---- D-TEXT-BELOW-HUD ------------------------------------------------------
+// ---- D-FIXED-ROW-UNDECLARED ------------------------------------------------
 
-const BELOW: &str = "D-TEXT-BELOW-HUD: text at row 9 is on the fixed layer below hud top 1, outside every row scene S declares, so it never shows";
+const BELOW: &str = "D-FIXED-ROW-UNDECLARED: text at row 9 is on the fixed layer, outside the rows scene S declares (row 0), so it never shows";
 
 #[test]
 fn a_text_on_fixed_below_a_top_hud_with_no_overlay_is_refused() {
@@ -186,7 +188,7 @@ fn a_text_outside_the_declared_overlay_is_refused() {
     assert_eq!(
         all(&src),
         [
-            "t.ldh:4:19 D-TEXT-BELOW-HUD: text at row 11 is on the fixed layer below hud top 1, outside every row scene S declares, so it never shows"
+            "t.ldh:4:19 D-FIXED-ROW-UNDECLARED: text at row 11 is on the fixed layer, outside the rows scene S declares (rows 0 and 8 to 10), so it never shows"
         ]
     );
 }
@@ -201,7 +203,7 @@ fn a_text_on_fixed_past_the_screen_is_refused() {
     let got = all(&src);
     assert_eq!(got.len(), 1, "{got:?}");
     assert!(
-        got[0].contains("D-TEXT-BELOW-HUD: text at row 20"),
+        got[0].contains("D-FIXED-ROW-UNDECLARED: text at row 20"),
         "{got:?}"
     );
 }
@@ -213,7 +215,7 @@ fn a_text_in_the_message_box_is_clean_and_one_between_is_refused() {
     clean(&scene(settings, "  text \"X\" at (0, 15) on fixed\n"));
     let got = all(&scene(settings, "  text \"X\" at (0, 9) on fixed\n"));
     assert_eq!(got.len(), 1, "{got:?}");
-    assert!(got[0].contains("D-TEXT-BELOW-HUD"), "{got:?}");
+    assert!(got[0].contains("D-FIXED-ROW-UNDECLARED"), "{got:?}");
 }
 
 /// A top-level `let` the checker folds is a constant row.
@@ -250,13 +252,19 @@ fn what_the_checker_cannot_see_is_left_to_the_debug_check() {
     ));
 }
 
-/// A scene with no top HUD is not judged (question 579).
+/// A scene with no top HUD is judged too (rulings ▸ Ninety-second round
+/// 6, question 579 (b)): until then it was not.
 #[test]
-fn a_scene_with_no_top_hud_is_not_judged() {
-    clean(&scene(
+fn a_scene_with_no_top_hud_is_judged() {
+    let got = all(&scene(
         "  hud bottom 2\n",
         "  text \"X\" at (0, 3) on fixed\n",
     ));
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert!(
+        got[0].contains("D-FIXED-ROW-UNDECLARED: text at row 3"),
+        "{got:?}"
+    );
 }
 
 /// The refusal stands beside another pass's error (owners.rs ▸ merge).
@@ -267,7 +275,7 @@ fn a_text_refusal_stands_beside_another_error() {
         "  text \"PAUSE\" at (7, 9) on fixed\n",
     ));
     assert!(
-        got.iter().any(|d| d.contains("D-TEXT-BELOW-HUD")),
+        got.iter().any(|d| d.contains("D-FIXED-ROW-UNDECLARED")),
         "{got:?}"
     );
     assert!(got.iter().any(|d| d.contains("D-SETTING-TWICE")), "{got:?}");

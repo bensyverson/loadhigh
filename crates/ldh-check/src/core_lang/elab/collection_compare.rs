@@ -2,7 +2,8 @@
 //! Eighty-eighth round 16, question 547): two arrays of one type compare
 //! element by element, as an array field of a record does (03 ▸ Records,
 //! Revision 184). Elements that hold a union are D-UNION-EQUALITY, those
-//! loops' comparisons being refused too; two rings, and arrays whose
+//! loops' comparisons being refused too; elements that hold a text are
+//! D-TEXT-EQUALITY (rulings ▸ Ninety-second round 3); two rings, and arrays whose
 //! elements are rings or records holding one, have no row, D-TYPE-MISMATCH
 //! with an element-wise loop as the remedy; arrays of two types are the
 //! pair's D-TYPE-MISMATCH, as any two types are.
@@ -15,6 +16,7 @@ use super::fit::convert;
 use super::operands::At;
 use super::operands_pair::{binary_op, node};
 use super::report::{Expected, Shape};
+use super::text_compare::{TextHeld, beside_none};
 use super::{Elab, Reported, Site, Val, Work};
 use crate::ty::Ty;
 
@@ -42,7 +44,14 @@ impl Elab<'_, '_> {
             let why = self.collections_of_two_types(at, &l, &r);
             return Val::unknown(at.whole, why);
         }
-        match self.barrier_within(&lt) {
+        // Beside `none`, a chain's optional is tested for presence, which
+        // compares nothing inside it.
+        let barrier = if beside_none(&l, &r) {
+            None
+        } else {
+            self.barrier_within(&lt)
+        };
+        match barrier {
             Some(Within::Elements(union)) => {
                 self.union_inside(at, Held::Elements(union));
                 return Val::Typed(self.error_expr_of(at.whole, Type::BOOL, Reported::issued()));
@@ -61,6 +70,17 @@ impl Elab<'_, '_> {
                     },
                 );
                 return Val::Typed(self.error_expr_of(at.whole, Type::BOOL, Reported::issued()));
+            }
+            Some(Within::Texts) => {
+                return self.text_compared(at, TextHeld::Elements);
+            }
+            Some(Within::TextField { record, path }) => {
+                let held = TextHeld::Field {
+                    record,
+                    path,
+                    elements: true,
+                };
+                return self.text_compared(at, held);
             }
             Some(Within::Ring) => {
                 let why = self.ring_compared(at, &l, &r, matches!(lt, Ty::Ring(..)));

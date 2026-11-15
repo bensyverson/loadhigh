@@ -172,7 +172,7 @@ fn ordering_two_vectors() {
 #[test]
 fn rows_the_tables_have_check_clean() {
     clean(
-        "  b = b == c\n  b = m != m\n  b = t == t\n  pos = pos + pos\n  \
+        "  b = b == c\n  b = m != m\n  pos = pos + pos\n  \
          pos = pos - pos\n  pos = pos + vel\n  pos = pos * 2\n  pos = pos + d * 16\n  \
          pos = 16 * d\n  b = pos == pos\n  b = d == .up\n  n = n * 2\n  \
          pos = pos +| pos\n  pos = pos -| pos\n  pos = pos +% pos\n  vel = vel *% 2\n  \

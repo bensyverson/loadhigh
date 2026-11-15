@@ -62,7 +62,8 @@ fn the_manifests_undeclared_font_is_an_unknown_name() {
 fn a_declared_font_types_in_each_place() {
     let src = format!(
         "game T {{ target: dmg, edition: 1, font: talk }}\n{}",
-        scene("  messages rows 4 at row 14 font talk\n  text \"Hi\" at (1, 2) font talk")
+        // In a box row: the fixed layer shows only its declared rows.
+        scene("  messages rows 4 at row 14 font talk\n  text \"Hi\" at (1, 15) font talk")
     );
     let p = probe(&src);
     assert!(p.diags.is_empty(), "{:?}", p.diags);

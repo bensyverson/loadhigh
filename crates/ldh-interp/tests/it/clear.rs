@@ -38,7 +38,13 @@ fn queue(src: &str, ticks: u32) -> Vec<(u32, u32)> {
 /// A 150-glyph text (155) queued first in the tick: with H, 163 of B, so
 /// no clear entry of 25 drains behind it and the backlog is the clear's.
 fn long_text() -> String {
-    format!("  text \"{}\" at (0, 0) on fixed\n", "x".repeat(150))
+    long_text_at(0)
+}
+
+/// [`long_text`] from row `row`, a declared row of the scene's fixed
+/// layer, which shows only those (question 579 (b)).
+fn long_text_at(row: u8) -> String {
+    format!("  text \"{}\" at (0, {row}) on fixed\n", "x".repeat(150))
 }
 
 /// The shmup's PAUSE: a one-row top HUD and its overlay row, 2 × 25.
@@ -56,7 +62,7 @@ fn clear_fixed_under_a_top_hud_is_its_row_and_the_overlay_row() {
 fn clear_fixed_with_a_message_box_is_its_rows() {
     let src = format!(
         "{GAME}scene S allow tear {{\n  messages rows 5 at row 13\n  wait 1\n{}  clear(fixed)\n  wait 9\n}}\nstart S\n",
-        long_text()
+        long_text_at(13)
     );
     assert_eq!(queue(&src, 2), [(0, 0), (125, 1)]);
 }
@@ -66,7 +72,7 @@ fn clear_fixed_with_a_message_box_is_its_rows() {
 fn clear_fixed_with_a_bottom_hud_is_its_rows() {
     let src = format!(
         "{GAME}scene S allow tear {{\n  hud bottom 4\n  wait 1\n{}  clear(fixed)\n  wait 9\n}}\nstart S\n",
-        long_text()
+        long_text_at(14)
     );
     assert_eq!(queue(&src, 2), [(0, 0), (100, 1)]);
 }

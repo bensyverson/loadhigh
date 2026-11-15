@@ -54,7 +54,7 @@ impl DebugCheck {
             DebugCheck::WriteOverBudget { .. } => "write_over_budget",
             DebugCheck::TextOutsideMap { .. } => "text_outside_map",
             DebugCheck::BlitOutsideMap { .. } => "blit_outside_map",
-            DebugCheck::TextBelowHud { .. } => "text_below_hud",
+            DebugCheck::FixedRowUndeclared { .. } => "fixed_row_undeclared",
             DebugCheck::VoiceNotOwned { .. } => "voice_not_owned",
         }
     }
@@ -131,9 +131,9 @@ impl fmt::Display for DebugCheck {
                 f,
                 "a blit of a {width}x{height}-tile picture from cell ({col}, {row}) runs past the hardware's tile map"
             ),
-            DebugCheck::TextBelowHud { row, hud } => write!(
+            DebugCheck::FixedRowUndeclared { row } => write!(
                 f,
-                "a text at row {row} is on the fixed layer below hud top {hud}, outside every row the scene declares, so it never shows"
+                "a draw at row {row} is on the fixed layer, outside every row the scene declares, so it never shows"
             ),
             DebugCheck::VoiceNotOwned {
                 ref scene,

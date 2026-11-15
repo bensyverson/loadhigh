@@ -90,7 +90,7 @@ fn rv109_a_recycling_spawn_from_a_half_made_members_default() {
 }
 
 /// Sound: a text at a run-time row inside the message box, or a bottom
-/// HUD, below a top HUD is a declared row, so draw.rs ▸ text_below_hud
+/// HUD, below a top HUD is a declared row, so draw.rs ▸ fixed_row_shown
 /// lets it run.
 #[test]
 fn rv109_a_text_in_the_box_or_a_bottom_hud_below_a_top_hud_runs() {

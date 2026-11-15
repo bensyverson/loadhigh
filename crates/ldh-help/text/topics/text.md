@@ -26,8 +26,8 @@ mix both. A text whose holes reach itself stops the run.
 
 Text goes to the fixed layer when the scene has one (hud, messages), else
 to the background. say and dialog need a box: messages rows 4 at row 14.
-Below a top HUD the fixed layer shows only declared rows: hud top 1
-overlay 9 for a PAUSE banner on row 9 (D-TEXT-BELOW-HUD).
+The fixed layer shows only its declared rows, for text and menu alike:
+hud top 1 overlay 9 for a PAUSE banner on row 9 (D-FIXED-ROW-UNDECLARED).
 
 menu gives a Choice: .Pick(index) or .Back (B pressed). Options: at (c, r),
 wrap, axis horizontal, disabled [1], start i. menu targets foes lists the

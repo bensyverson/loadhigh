@@ -1,0 +1,177 @@
+//! The fixed layer shows only its declared rows (rulings ▸ Ninety-second
+//! round 6, question 579 (b)): D-FIXED-ROW-UNDECLARED at a `text` or a
+//! `menu` that draws on the fixed layer at a constant row outside every
+//! row the scene declares (`FixedLayer::rows`: a top HUD's and its
+//! overlay's, a bottom HUD's, the message box's), in the scene's own
+//! script and handlers, in any scene with a fixed layer. What the checker
+//! cannot see (a draw in a proc, task or actor, a row known at run time, a
+//! `menu targets`, whose items are counted as it opens) is the
+//! interpreter's debug check `fixed_row_undeclared`, as D-TEXT-OUTSIDE-MAP
+//! leaves its own. A `say` and a `dialog` type into the message box's
+//! rows, which are declared, so neither is judged here.
+
+use ldh_diag::Code;
+use ldh_ir::ast::{Axis, Expr as Typed, Layer, Menu, MenuOption, MenuSource, Origin};
+
+use super::{Elab, Reported};
+
+/// What draws at the undeclared row.
+enum Drawn {
+    Text,
+    /// A menu's item (1-based, None for its first row) at its `at` row
+    /// (`at`) or where it draws with none.
+    Menu {
+        item: Option<usize>,
+        at: bool,
+    },
+}
+
+impl<'a> Elab<'a, '_> {
+    /// `text … at (x, y)` with layer `layer`, `y` typed: refused when it
+    /// draws on the fixed layer at a constant row the scene does not
+    /// declare.
+    pub(super) fn text_fixed_row(
+        &mut self,
+        y: &Typed,
+        layer: Option<Layer>,
+    ) -> Result<(), Reported> {
+        let Some(row) = self.constant_value(y) else {
+            return Ok(());
+        };
+        self.fixed_row(row, layer, y.origin, Drawn::Text)
+    }
+
+    /// `menu [ … ]`, typed as `menu`, at `origin`: refused at its `at`
+    /// row, or at the menu where it has none, when one of its items draws
+    /// on the fixed layer at a constant row the scene does not declare. A
+    /// menu's items run down from its first row an item a row, or along it
+    /// with `axis horizontal`, from its `at`, else the message box's first
+    /// row, else row 0 (crates/ldh-interp/src/menu.rs; question 497).
+    pub(super) fn menu_fixed_rows(&mut self, menu: &Menu, origin: Origin) -> Result<(), Reported> {
+        let MenuSource::Items(items) = &menu.source else {
+            return Ok(());
+        };
+        let Some(scene) = &self.scene_layer else {
+            return Ok(());
+        };
+        let mut first = (
+            i64::from(scene.layer.messages.map_or(0, |(at, _)| at)),
+            origin,
+        );
+        let mut across = false;
+        let mut at = false;
+        for o in &menu.options {
+            match o {
+                MenuOption::At { y, .. } => {
+                    let Some(row) = self.constant_value(y) else {
+                        return Ok(());
+                    };
+                    first = (row, y.origin);
+                    at = true;
+                }
+                MenuOption::Axis(a) => across = *a == Axis::Horizontal,
+                _ => {}
+            }
+        }
+        let n = if across { 1 } else { items.len() };
+        for i in 0..n {
+            let row = first.0 + i64::try_from(i).unwrap_or(i64::MAX);
+            let item = (i > 0).then_some(i + 1);
+            self.fixed_row(row, None, first.1, Drawn::Menu { item, at })?;
+        }
+        Ok(())
+    }
+
+    /// A draw on `layer` (None: the scene's default) at `row`, reported at
+    /// `origin`: D-FIXED-ROW-UNDECLARED when it is on the fixed layer of a
+    /// scene that has one and `row` is none of its declared rows.
+    fn fixed_row(
+        &mut self,
+        row: i64,
+        layer: Option<Layer>,
+        origin: Origin,
+        drawn: Drawn,
+    ) -> Result<(), Reported> {
+        let Some(scene) = &self.scene_layer else {
+            return Ok(());
+        };
+        if layer.unwrap_or(scene.default) != Layer::Fixed {
+            return Ok(());
+        }
+        let screen = &crate::check_sources::DEFAULT_TARGET.profile().screen;
+        let rows = scene.layer.rows(screen);
+        if rows.is_empty() || u16::try_from(row).is_ok_and(|r| rows.contains(&r)) {
+            return Ok(());
+        }
+        let hud = scene.layer.hud_top;
+        let name = scene.name.clone();
+        let what = match drawn {
+            Drawn::Text => "text".to_owned(),
+            Drawn::Menu { item: Some(i), .. } => format!("menu item {i}"),
+            Drawn::Menu { item: None, .. } => "menu".to_owned(),
+        };
+        let (row_text, hud_text) = (row.to_string(), hud.to_string());
+        let d = self.catalog(
+            Code::FixedRowUndeclared,
+            origin,
+            &[
+                ("what", &what),
+                ("row", &row_text),
+                ("scene", &name),
+                ("rows", &rows_named(&rows)),
+                ("hud", &hud_text),
+            ],
+        );
+        // An overlay is a top HUD's, and holds rows on the screen only.
+        let overlay = hud > 0 && row < i64::from(screen.height_tiles);
+        let d = match (drawn, overlay) {
+            (Drawn::Text, true) => d,
+            (Drawn::Text, false) => {
+                d.with_remedy("move it into a declared row, or draw the text on bg")
+            }
+            (Drawn::Menu { at, .. }, overlay) => {
+                let mut r = if at {
+                    "move it into a declared row with at".to_owned()
+                } else {
+                    "draw it in a declared row with at (x, y)".to_owned()
+                };
+                if overlay {
+                    r.push_str(&format!(
+                        ", or declare row {row} in the HUD's overlay, hud top {hud} overlay {row}"
+                    ));
+                }
+                d.with_remedy(r)
+            }
+        };
+        Err(self.report(d))
+    }
+}
+
+/// `rows` as a reader reads them: `row 0`, `rows 16 to 17`, `rows 0, 9 to
+/// 10 and 16 to 17`.
+fn rows_named(rows: &[u16]) -> String {
+    let mut runs: Vec<(u16, u16)> = Vec::new();
+    for &r in rows {
+        match runs.last_mut() {
+            Some((_, end)) if *end + 1 == r => *end = r,
+            _ => runs.push((r, r)),
+        }
+    }
+    let named: Vec<String> = runs
+        .iter()
+        .map(|&(a, b)| {
+            if a == b {
+                a.to_string()
+            } else {
+                format!("{a} to {b}")
+            }
+        })
+        .collect();
+    let list = match named.split_last() {
+        Some((last, [])) => last.clone(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+        None => String::new(),
+    };
+    let plural = rows.len() > 1;
+    format!("{} {list}", if plural { "rows" } else { "row" })
+}

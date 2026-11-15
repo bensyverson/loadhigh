@@ -100,3 +100,17 @@ fn a_elements_and_records_with_array_fields_still_compare() {
         assert_eq!(got, Vec::<String>::new(), "{e}");
     }
 }
+
+/// A chain's optional array of unions, or of records holding one, beside
+/// `none` is its presence test, which compares no union (08 ▸
+/// D-UNION-EQUALITY: "An optional union compared with none is not this
+/// code"); it was D-UNION-EQUALITY.
+#[test]
+fn a_chains_optional_array_of_unions_beside_none_is_clean() {
+    let decls = "union M { On, Off }\nrecord R { m: M }\nactor K 8x8 {\n  ms: M[2] = [.On, .Off]\n  rs: R[1] = [R(m: .On)]\n  loop { yield }\n}\npool ks: K[2]\n";
+    let got = all(&scene(
+        decls,
+        "  b = ks[0]?.ms != none\n  b = ks[0]?.rs == none",
+    ));
+    assert_eq!(got, Vec::<String>::new());
+}

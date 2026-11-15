@@ -608,10 +608,10 @@ catalog! {
         also "picture {name} is {n} tiles {extent}, more than the {target} tile map's {size}",
         [("name", "huge"), ("n", "33"), ("extent", "wide"), ("axis", "column"), ("target", "dmg"),
          ("size", "32"), ("max", "0")];
-    TextBelowHud = "D-TEXT-BELOW-HUD", Never,
-        "text at row {row} is on the fixed layer below hud top {hud}, outside every row scene {scene} declares, so it never shows",
+    FixedRowUndeclared = "D-FIXED-ROW-UNDECLARED", Never,
+        "{what} at row {row} is on the fixed layer, outside the rows scene {scene} declares ({rows}), so it never shows",
         "declare row {row} in the HUD's overlay, hud top {hud} overlay {row}, or draw the text on bg",
-        [("row", "9"), ("hud", "1"), ("scene", "Stage")];
+        [("what", "text"), ("row", "9"), ("scene", "Stage"), ("rows", "row 0"), ("hud", "1")];
     HudOverlay = "D-HUD-OVERLAY", Never,
         "overlay {rows} overlaps {other}'s rows",
         "declare one overlay on a top HUD, of rows below it and on the screen: hud top 1 overlay 9",
@@ -728,6 +728,12 @@ catalog! {
         [("expr", "a == .Idle"), ("ty", "Act"), ("op", "=="), ("test", "a is .Idle"), ("subject", "a")],
         also "{expr} compares record {record}, whose field {field} holds union {ty}, with {op}; a union is tested with is or match",
         [("expr", "p == q"), ("record", "R"), ("field", "m"), ("ty", "M"), ("op", "=="), ("test", "p.m is .On"), ("subject", "p.m")];
+    TextEquality = "D-TEXT-EQUALITY", Never,
+        "{expr} compares text with {op}; a text is shown, not compared",
+        "compare what the text stands for instead: keep it in a number or an enum",
+        [("expr", "t == \"YES\""), ("op", "==")],
+        also "{expr} compares record {record}, whose field {field} holds text, with {op}; a text is shown, not compared",
+        [("expr", "p == q"), ("record", "M"), ("field", "name"), ("op", "==")];
     TestOnly = "D-TEST-ONLY", Never,
         "{name} is read only in a test block",
         "move the expect into a test, or keep the value in a var the test reads",

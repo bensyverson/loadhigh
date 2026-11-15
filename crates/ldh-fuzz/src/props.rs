@@ -89,7 +89,6 @@ pub const NOT_YET_BUILT: &[&str] = &[
     // stop by rulings ▸ Ninety-second round 2.
     "a text that shows itself through its holes",
     "a text hole's format the interpreter does not draw",
-    "a text compared with == or != (whether it compares glyphs or templates is not stated)",
     "a dialog choice other than a list literal (a named list of texts, an array rule)",
     "this `match` pattern",
     "a `let` clause pattern other than a name",

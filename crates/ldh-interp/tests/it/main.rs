@@ -11,6 +11,7 @@ mod dir_sums;
 mod error_trees;
 mod exact_literals;
 mod fiftieth;
+mod fixed_rows;
 mod framebuffer;
 mod games;
 mod hud_overlay;

@@ -5,8 +5,8 @@
 //! still compares tags),
 //! equality of one non-numeric type, and every refusal: D-MIXED-TYPES,
 //! question 368's pairs with no row, a vector beside the wrong operand,
-//! bitwise operators and `%` on integers only, D-DIVIDE-BY-ZERO and
-//! D-UNION-EQUALITY. Each conversion is a node; each binary node carries
+//! bitwise operators and `%` on integers only, D-DIVIDE-BY-ZERO,
+//! D-UNION-EQUALITY and D-TEXT-EQUALITY. Each conversion is a node; each binary node carries
 //! its row (part 12 ▸ The typed AST, guarantee 4).
 
 use ldh_ir::ast::{
@@ -21,6 +21,7 @@ use super::decls::int_ty;
 use super::fit::convert;
 use super::operands::{At, number};
 use super::report::{Expected, Repair, Shape};
+use super::text_compare::{TextHeld, beside_none, text_or_optional};
 use super::{Elab, Site, Val, Work};
 
 impl<'a> Elab<'a, '_> {
@@ -186,6 +187,11 @@ impl<'a> Elab<'a, '_> {
             (a, b) if a == b && plain(a) => None,
             (a, b) if collection(a) && collection(b) => Some(Equal::Collection),
             (Type::Union(_), _) | (_, Type::Union(_)) if l.ty == r.ty => Some(Equal::Union),
+            // Two texts, or an optional one beside a text: refused (rulings
+            // ▸ Ninety-second round 3); beside `none`, a presence test.
+            (a, b) if text_or_optional(a) && text_or_optional(b) && !beside_none(l, r) => {
+                Some(Equal::Text)
+            }
             (a, b) if a == b => Some(Equal::Of(a.clone())),
             (Type::Optional(g), b) if **g == *b => Some(Equal::SomeRight(l.ty.clone())),
             (a, Type::Optional(g)) if **g == *a => Some(Equal::SomeLeft(r.ty.clone())),
@@ -240,6 +246,8 @@ enum Equal {
     Union,
     /// A union beside a value of another type.
     UnionBeside,
+    /// Two texts, D-TEXT-EQUALITY (text_compare.rs).
+    Text,
     /// Two arrays or rings, which 04 §6 gives no row
     /// (collection_compare.rs).
     Collection,
@@ -280,6 +288,7 @@ impl Equal {
                 return Val::unknown(at.whole, why);
             }
             Equal::Collection => return elab.collection_compared(at, l, r),
+            Equal::Text => return elab.text_compared(at, TextHeld::Value),
         };
         Val::Typed(node(at, op, Operands::Equality(row), Type::BOOL, (l, r)))
     }

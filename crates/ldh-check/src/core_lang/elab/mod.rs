@@ -64,6 +64,7 @@ mod fields;
 mod fit;
 mod fit_literal;
 mod fit_typed;
+mod fixed_rows;
 mod flow;
 mod forms;
 mod game_decl;
@@ -133,6 +134,7 @@ mod template;
 #[cfg(test)]
 mod tests;
 mod text_bounds;
+mod text_compare;
 mod tile_calls;
 mod unchecked;
 mod union_compare;

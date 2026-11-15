@@ -230,7 +230,8 @@ fn every_suggestion_applied_checks_clean() {
         "  n = clamp(f, 0.0, 2.0)\n",
         "  n = if b { f } else { f }\n",
         "  n = (f +\n    f)\n",
-        "  let k: u8 = if t == \"\u{e9}\u{e9}\u{304c}\" { f } else { f }\n  n = k\n",
+        // Glyphs of two and three UTF-8 bytes before the span.
+        "  text \"\u{e9}\u{e9}\u{304c}\" at (f, 0)\n",
         "  n = f * 2.0\n",
     ];
     for body in bodies {
