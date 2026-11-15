@@ -142,7 +142,12 @@ impl Statics {
             let mut offs = Vec::new();
             let mut lir = Vec::new();
             for f in &d.fields {
-                let start = f.decl.default.as_ref().and_then(const_of).unwrap_or(0);
+                // Every actor starts visible (04 ▸ 3): the one root field
+                // whose start is not its type's zero.
+                let start = match (&f.decl.default, f.root) {
+                    (None, Some(ast::RootField::Visible)) => 1,
+                    (d, _) => d.as_ref().and_then(const_of).unwrap_or(0),
+                };
                 let (offset, ty) = match f.root {
                     Some(r) => root_offset(r),
                     None => {

@@ -1,0 +1,407 @@
+//! The runtime routines patterns.md §10 leaves to the backend, specialized
+//! to the program: start-up's program part (`ProgramInit`), the per-tick
+//! scene dispatch (`TickScene`), each group's `__spawn`, the phase-5
+//! lifecycle pass, the scene change and phase 4.
+
+use ldh_ir::lir::{Field, Idle, Program, Script, ScriptOwner, Shape, Trail};
+
+use crate::EmitError;
+use crate::asm::{Asm, hex};
+use crate::walk::site_bytes;
+
+/// One byte a record starts with: a number, or half of a label.
+enum Init {
+    Byte(u8),
+    High(String),
+    Low(String),
+}
+
+impl Init {
+    fn operand(&self) -> String {
+        match self {
+            Init::Byte(b) => b.to_string(),
+            Init::High(l) => format!("HIGH({l})"),
+            Init::Low(l) => format!("LOW({l})"),
+        }
+    }
+}
+
+/// The non-zero bytes an owner record starts with: its fields' start
+/// values, and each record's idle value (patterns.md §8 ▸ Idle trail
+/// values), by offset.
+fn record_init(p: &Program, fields: &[Field], trails: &[Trail]) -> Vec<(u16, Init)> {
+    let mut out = Vec::new();
+    for f in fields {
+        for i in 0..f.ty.bytes() as u16 {
+            let b = ((f.start >> (8 * i)) & 0xFF) as u8;
+            if b != 0 {
+                out.push((f.offset + i, Init::Byte(b)));
+            }
+        }
+    }
+    for t in trails {
+        let Some(rec) = t.record else { continue };
+        let script = &p.scripts[t.script];
+        let at = if t.shape == Shape::T { rec + 2 } else { rec };
+        match t.idle {
+            Idle::None | Idle::Null => {}
+            Idle::Block(b) => {
+                let l = crate::label(t.script, b);
+                out.push((at, Init::High(l.clone())));
+                out.push((at + 1, Init::Low(l)));
+            }
+            Idle::Timer(n) => {
+                let l = crate::label(t.script, script.entry);
+                for (i, b) in n.to_le_bytes().into_iter().enumerate() {
+                    if b != 0 {
+                        out.push((rec + i as u16, Init::Byte(b)));
+                    }
+                }
+                out.push((at, Init::High(l.clone())));
+                out.push((at + 1, Init::Low(l)));
+            }
+        }
+    }
+    out
+}
+
+fn store_inits(a: &mut Asm, base: u16, inits: &[(u16, Init)]) {
+    for (off, v) in inits {
+        a.op(format!("ld a, {}", v.operand()));
+        a.op(format!("ld [{}], a", hex(base + off)));
+    }
+}
+
+/// A jump on `[wScene]` to `<prefix><scene>`.
+fn scene_switch(a: &mut Asm, p: &Program, prefix: &str) {
+    for si in 0..p.scenes.len() {
+        a.op(format!("cp {si}"));
+        a.op(format!("jp z, {prefix}{si}"));
+    }
+    a.op("ret");
+}
+
+pub fn program_init(a: &mut Asm, p: &Program) {
+    a.label("ProgramInit");
+    if p.memory.symbol("wRaisedH").is_some() {
+        a.op("ld a, $FF");
+        a.op("ld [wRaisedH], a");
+        a.op("ld [wRaisedH + 1], a");
+    }
+    for s in p
+        .memory
+        .symbols
+        .iter()
+        .filter(|s| s.name.starts_with("wEv_"))
+    {
+        a.op("ld a, $C3");
+        a.op(format!("ld [{}], a", s.name));
+    }
+    store_inits(a, 0, &record_init(p, &p.vars, &[]));
+    a.op(format!("ld a, {}", p.start));
+    a.op("jp SceneStart");
+
+    a.label("TickScene");
+    a.op("ld a, [wScene]");
+    scene_switch(a, p, "Tick_");
+
+    a.label("Phase5");
+    a.op("ld a, [wScene]");
+    scene_switch(a, p, "P5_");
+
+    a.label("SceneStart");
+    scene_switch(a, p, "SceneStart_");
+}
+
+/// `Tick_<s>`: phase 3, RAISE_UNMARK where the dispatch marks, phase 4.
+pub fn tick(a: &mut Asm, p: &Program, si: usize) {
+    let s = &p.scenes[si];
+    a.label(format!("Tick_{si}"));
+    a.op(format!("call P3_{si}"));
+    if s.raise_marks {
+        let d = a.fresh();
+        a.op("ld a, [wRaisedH + 1]");
+        a.op("inc a");
+        a.op(format!("jr z, {d}"));
+        a.op("call RaiseUnmark");
+        a.label(d);
+    }
+    if !s.hits.is_empty() {
+        a.op(format!("jp P4_{si}"));
+    } else {
+        a.op("ret");
+    }
+}
+
+/// `Spawn_G<g>`: the first free slot reserved and started, `HL` its base,
+/// or `HL` = 0 when every slot is taken (K3's `__spawn`).
+pub fn spawn(a: &mut Asm, p: &Program, g: usize) {
+    let group = &p.groups[g];
+    let kind = &p.kinds[group.kind];
+    a.label(format!("Spawn_G{g}"));
+    for (i, slot) in group.slots.iter().enumerate() {
+        a.op(format!("ld a, [{}]", hex(*slot)));
+        a.op("and a");
+        a.op(format!("jp z, Spawn_G{g}_{i}"));
+    }
+    a.op("ld hl, 0");
+    a.op("ret");
+    let inits = record_init(p, &kind.fields, &kind.trails);
+    for (i, &slot) in group.slots.iter().enumerate() {
+        a.label(format!("Spawn_G{g}_{i}"));
+        a.op(format!("ld a, {}", kind.id | 0x80));
+        a.op(format!("ld [{}], a", hex(slot)));
+        let z = a.fresh();
+        a.op(format!("ld hl, {}", hex(slot + 2)));
+        a.op(format!("ld b, {}", kind.record_size - 2));
+        a.op("xor a");
+        a.label(&z);
+        a.op("ld [hl+], a");
+        a.op("dec b");
+        a.op(format!("jr nz, {z}"));
+        store_inits(a, slot, &inits);
+        a.op(format!("ld hl, {}", hex(slot)));
+        a.op("ret");
+    }
+}
+
+/// `P5_<s>`: each slot's pending kill freed (its generation bumped, and
+/// the bit of every suspend site it is inside cleared) or its spawn made
+/// live, then a pending `goto` applied.
+pub fn phase5(a: &mut Asm, p: &Program, si: usize) {
+    a.label(format!("P5_{si}"));
+    for &g in &p.scenes[si].groups {
+        let group = &p.groups[g];
+        let sites: Vec<usize> = (0..p.suspend_sites.len())
+            .filter(|&i| {
+                p.scripts[p.suspend_sites[i].script].owner == ScriptOwner::Kind(group.kind)
+            })
+            .collect();
+        for &slot in &group.slots {
+            let (nk, d) = (a.fresh(), a.fresh());
+            a.op(format!("ld hl, {}", hex(slot)));
+            a.op("ld a, [hl]");
+            a.op("bit 6, a");
+            a.op(format!("jr z, {nk}"));
+            a.op("xor a");
+            a.op("ld [hl+], a");
+            a.op("inc [hl]");
+            for &site in &sites {
+                let n = a.fresh();
+                if p.suspend_sites[site].pooled {
+                    a.op("ld a, [wSuspOwner]");
+                    a.op(format!("cp LOW({})", hex(slot)));
+                    a.op(format!("jr nz, {n}"));
+                    a.op("ld a, [wSuspOwner + 1]");
+                    a.op(format!("cp HIGH({})", hex(slot)));
+                    a.op(format!("jr nz, {n}"));
+                }
+                for (byte, mask) in site_bytes(p, &[site]) {
+                    a.op(format!("ld a, [wSuspend + {byte}]"));
+                    a.op(format!("and {}", !mask));
+                    a.op(format!("ld [wSuspend + {byte}], a"));
+                }
+                a.label(n);
+            }
+            a.op(format!("jr {d}"));
+            a.label(nk);
+            a.op("res 7, [hl]");
+            a.label(d);
+        }
+    }
+    a.op("ld a, [wNextScene]");
+    a.op("and a");
+    a.op("ret z");
+    a.op("dec a");
+    a.op("ld c, a");
+    a.op("xor a");
+    a.op("ld [wNextScene], a");
+    a.op("ld a, c");
+    a.op("jp SceneStart");
+}
+
+/// `SceneStart_<s>` (patterns.md §10, Errata 8 to 10): the union cleared,
+/// `wSuspend` zeroed by its own stores, each vector aimed at this scene's
+/// dispatch, the scene record started with its main's resume at its
+/// entry; nothing of the main runs here.
+pub fn scene_start(a: &mut Asm, p: &Program, si: usize) {
+    let s = &p.scenes[si];
+    a.label(format!("SceneStart_{si}"));
+    a.op(format!("ld a, {si}"));
+    a.op("ld [wScene], a");
+    if s.clear_len > 0 {
+        let c = a.fresh();
+        a.op(format!("ld hl, {}", hex(p.memory.union_start)));
+        a.op(format!("ld bc, {}", s.clear_len));
+        a.label(&c);
+        a.op("xor a");
+        a.op("ld [hl+], a");
+        a.op("dec bc");
+        a.op("ld a, b");
+        a.op("or c");
+        a.op(format!("jr nz, {c}"));
+    }
+    if let Some(w) = p.memory.symbol("wSuspend") {
+        a.op("xor a");
+        for i in 0..w.bytes {
+            a.op(format!("ld [wSuspend + {i}], a"));
+        }
+    }
+    for (e, name) in p.events.iter().enumerate() {
+        let v = format!("wEv_{name}");
+        if p.memory.symbol(&v).is_none() {
+            continue;
+        }
+        let to = if s.dispatches.iter().any(|d| d.event == e) {
+            crate::dispatch_label(si, e)
+        } else {
+            "NoDispatch".to_owned()
+        };
+        a.op(format!("ld a, LOW({to})"));
+        a.op(format!("ld [{v} + 1], a"));
+        a.op(format!("ld a, HIGH({to})"));
+        a.op(format!("ld [{v} + 2], a"));
+    }
+    a.op(format!("ld a, {}", s.id));
+    a.op(format!("ld [{}], a", hex(s.record)));
+    store_inits(a, s.record, &record_init(p, &s.fields, &s.trails));
+    a.op("ret");
+}
+
+/// `P4_<s>`, phase 4 (patterns.md §10): skipped while an `others` bit is
+/// set; then each pair of the scene's slots in walk order whose kinds an
+/// `on hit` joins, both slots passing F1's slot test and their boxes
+/// overlapping strictly, enters the first side's handlers on the second,
+/// then the second's on the first, as the interpreter's `collisions` does,
+/// each entry behind its freeze and idle tests, with `hT6` the other's
+/// slot index.
+pub fn phase4(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError> {
+    let s = &p.scenes[si];
+    if s.hits.is_empty() {
+        return Ok(());
+    }
+    a.label(format!("P4_{si}"));
+    let others: Vec<usize> = (0..p.suspend_sites.len())
+        .filter(|&i| p.suspend_sites[i].others)
+        .collect();
+    if s.suspends {
+        crate::walk::bits_test(a, p, &others, "ret nz");
+    }
+    // (kind, slot address, trace index) in walk order.
+    let slots: Vec<(usize, u16, usize)> = s
+        .groups
+        .iter()
+        .flat_map(|&g| {
+            let group = &p.groups[g];
+            (group.slots.iter().enumerate())
+                .map(move |(n, &at)| (group.kind, at, group.first_index + n))
+        })
+        .collect();
+    let joins = |x: usize, y: usize| s.hits.iter().any(|h| h.kind == x && h.target == y);
+    for (i, &first) in slots.iter().enumerate() {
+        for &second in &slots[i + 1..] {
+            if !joins(first.0, second.0) && !joins(second.0, first.0) {
+                continue;
+            }
+            let next = a.fresh();
+            slot_test(a, first.1, &next);
+            slot_test(a, second.1, &next);
+            overlap(a, p, first, second, &next)?;
+            for (x, y) in [(first, second), (second, first)] {
+                slot_test(a, x.1, &next);
+                slot_test(a, y.1, &next);
+                for h in s.hits.iter().filter(|h| h.kind == x.0 && h.target == y.0) {
+                    let skip = a.fresh();
+                    let trail = &p.kinds[h.kind].trails[h.trail];
+                    a.op(format!("ld de, {}", hex(x.1)));
+                    if s.suspends {
+                        crate::walk::bits_test(a, p, &h.freeze, &format!("jp nz, {skip}"));
+                    }
+                    if trail.shape != Shape::D {
+                        crate::code::a1(a, crate::code::resume_at(trail).unwrap_or(0));
+                        a.op("ld a, [hl]");
+                        a.op("and a");
+                        a.op(format!("jp nz, {skip}"));
+                    }
+                    a.op(format!("ld a, {}", y.2));
+                    a.op("ldh [hT0 + 6], a");
+                    let script = &p.scripts[trail.script];
+                    a.op(format!("call {}", crate::label(trail.script, script.entry)));
+                    a.label(skip);
+                }
+            }
+            a.label(next);
+        }
+    }
+    a.op("ret");
+    Ok(())
+}
+
+fn slot_test(a: &mut Asm, slot: u16, skip: &str) {
+    a.op(format!("ld a, [{}]", hex(slot)));
+    a.op("dec a");
+    a.op("cp $3F");
+    a.op(format!("jp nc, {skip}"));
+}
+
+/// The strict AABB test of two slots' boxes, each at its offset from its
+/// position's floor (the whole-pixel bytes of `pos`), jumping to `apart`
+/// unless they overlap: per axis, with d the second box's start less the
+/// first's, they overlap when −w2 < d < w1, which is
+/// d + w2 − 1 < w1 + w2 − 1 unsigned.
+fn overlap(
+    a: &mut Asm,
+    p: &Program,
+    first: (usize, u16, usize),
+    second: (usize, u16, usize),
+    apart: &str,
+) -> Result<(), EmitError> {
+    let pos = |k: usize, axis: &str| {
+        p.kinds[k]
+            .fields
+            .iter()
+            .find(|f| f.name == format!("pos.{axis}"))
+            .map(|f| f.offset + 1)
+            .ok_or_else(|| EmitError::Lir(format!("{} has no pos.{axis}", p.kinds[k].name)))
+    };
+    let (h1, h2) = (p.kinds[first.0].hitbox, p.kinds[second.0].hitbox);
+    for (axis, o1, o2, w1, w2) in [("x", h1.x, h2.x, h1.w, h2.w), ("y", h1.y, h2.y, h1.h, h2.h)] {
+        let limit = i32::from(w1) + i32::from(w2) - 1;
+        if limit <= 0 {
+            a.op(format!("jp {apart}"));
+            return Ok(());
+        }
+        let c = i32::from(o2) - i32::from(o1) + i32::from(w2) - 1;
+        let (at1, at2) = (
+            first.1 + pos(first.0, axis)?,
+            second.1 + pos(second.0, axis)?,
+        );
+        a.op(format!("ld a, [{}]", hex(at1)));
+        a.op("cpl");
+        a.op("ld c, a");
+        a.op(format!("ld a, [{}]", hex(at1 + 1)));
+        a.op("cpl");
+        a.op("ld b, a");
+        a.op("inc bc");
+        a.op(format!("ld a, [{}]", hex(at2)));
+        a.op("ld l, a");
+        a.op(format!("ld a, [{}]", hex(at2 + 1)));
+        a.op("ld h, a");
+        a.op("add hl, bc");
+        a.op(format!("ld bc, {}", hex(c as u16)));
+        a.op("add hl, bc");
+        a.op("ld a, l");
+        a.op(format!("sub LOW({limit})"));
+        a.op("ld a, h");
+        a.op(format!("sbc HIGH({limit})"));
+        a.op(format!("jp nc, {apart}"));
+    }
+    Ok(())
+}
+
+/// The source a script's section is named for: its entry block's.
+pub fn origin(s: &Script) -> (String, u32) {
+    s.blocks
+        .get(s.entry)
+        .map_or((String::new(), 1), |b| (b.file.clone(), b.line))
+}

@@ -26,6 +26,7 @@ pub enum Command {
     Trace(PlayArgs),
     Test(TestArgs),
     Ir(IrArgs),
+    Build(crate::build::BuildArgs),
     /// A verb of 07 that this `ldh` has not built.
     NotBuilt(Verb),
 }
@@ -148,6 +149,7 @@ pub fn parse(args: &[OsString]) -> Result<Command, UsageError> {
         Verb::Trace => crate::args_interp::play(verb, rest).map(Command::Trace),
         Verb::Test => crate::args_interp::test(rest).map(Command::Test),
         Verb::Ir => ir(rest),
+        Verb::Build => crate::build::parse(rest).map(Command::Build),
         // Every built verb has an arm above; an unbuilt one returned early.
         _ => Ok(Command::NotBuilt(verb)),
     }

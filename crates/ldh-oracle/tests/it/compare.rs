@@ -262,3 +262,27 @@ fn an_absent_value_is_named_absent_in_the_report() {
         "{text}"
     );
 }
+
+/// Leaf emtvDw: an actor whose slot lies in one scene's arm of the union
+/// (scoped to it, `actors.M[0].`) has its liveness compared only while
+/// both sides are in that scene; out of it the byte is another scene's
+/// (the built r19-m ROM's L and M share a slot address). In its scene
+/// a liveness difference is still reported.
+#[test]
+fn a_scoped_actors_liveness_is_compared_only_in_its_scene() {
+    let a = run(2);
+    let mut b = run(2);
+    for r in &mut b {
+        r.actors.push(actor("M", 0, 0));
+    }
+    let mut s = scope(&["actors.M[0].pos.x"], &["actors.M[0]"]);
+    s.scoped.push(("actors.M[0].".into(), "B".into()));
+    let v = compare(&a, &b, &s, "rom");
+    assert!(v.agrees(), "{v}");
+    let (mut a2, mut b2) = (a.clone(), b.clone());
+    for r in a2.iter_mut().chain(b2.iter_mut()) {
+        r.scene = "B".into();
+    }
+    let v = compare(&a2, &b2, &s, "rom");
+    assert_eq!(v.first().map(|d| d.path.as_str()), Some("actors.M[0].live"));
+}

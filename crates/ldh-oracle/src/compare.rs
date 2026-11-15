@@ -230,16 +230,24 @@ pub fn compare(
                 .next()
                 .is_some_and(|(k, _)| owner_of(k) == Some(owner))
         };
-        for owner in &scope.live {
-            let (x, y) = (live_in(&a, owner), live_in(&b, owner));
-            if x != y {
-                let bit = |l: bool| Some(FieldValue::Int(l.into()));
-                diverge(format!("{owner}.live"), bit(x), bit(y));
-            }
-        }
         let in_scene = |m: &BTreeMap<String, FieldValue>, scene: &str| {
             m.get("scene") == Some(&FieldValue::Name(scene.to_owned()))
         };
+        for owner in &scope.live {
+            // A slot in one scene's arm of the union is that scene's: out
+            // of it, its kind byte is another scene's data.
+            let live_path = format!("{owner}.live");
+            if let Some((_, scene)) = scope.scoped.iter().find(|(p, _)| scoped_by(&live_path, p))
+                && !(in_scene(&a, scene) && in_scene(&b, scene))
+            {
+                continue;
+            }
+            let (x, y) = (live_in(&a, owner), live_in(&b, owner));
+            if x != y {
+                let bit = |l: bool| Some(FieldValue::Int(l.into()));
+                diverge(live_path, bit(x), bit(y));
+            }
+        }
         for path in &scope.fields {
             if let Some(owner) = owner_of(path)
                 && scope.live.contains(owner)

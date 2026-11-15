@@ -10,6 +10,7 @@
 
 pub mod args;
 pub mod args_interp;
+pub mod build;
 pub mod check;
 pub mod envelope;
 pub mod error;
@@ -49,6 +50,7 @@ pub fn run(args: &[OsString]) -> Output {
         Ok(Command::Trace(a)) => play::trace_verb(&a),
         Ok(Command::Test(a)) => test_verb::test_verb(&a),
         Ok(Command::Ir(a)) => ir::ir_verb(&a),
+        Ok(Command::Build(a)) => build::build_verb(&a),
         Ok(Command::NotBuilt(verb)) => Err(CliError::not_built(verb)),
         Err(e) => Err(e.into()),
     };

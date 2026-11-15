@@ -31,6 +31,8 @@ ldh-diag.workspace = true
 ldh-interp.workspace = true
 # The layout maps ldh-lower writes, read by the run plan.
 ldh-lower.workspace = true
+# The built ROMs: ldh-gb emits the assembly gbcli builds.
+ldh-gb.workspace = true
 
 [lints]
 workspace = true

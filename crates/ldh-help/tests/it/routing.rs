@@ -120,7 +120,7 @@ fn every_help_error_is_one_coded_line_and_a_remedy() {
         &["D-NOPE"][..],
         &["std"][..],
         &["schema", "ir"][..],
-        &["build"][..],
+        &["oracle"][..],
         &["types", "more"][..],
     ] {
         let e = error(words);
@@ -137,7 +137,7 @@ fn every_help_error_is_one_coded_line_and_a_remedy() {
         assert!(text.ends_with('\n'));
         assert_eq!(code.exit(), ExitCode::Usage, "{words:?}");
     }
-    assert_eq!(error(&["build"]).code(), ErrorCode::NotBuilt);
+    assert_eq!(error(&["oracle"]).code(), ErrorCode::NotBuilt);
     assert_eq!(error(&["std"]).code(), ErrorCode::NotBuilt);
     assert_eq!(error(&["trap"]).code(), ErrorCode::BadRequest);
 }
@@ -214,12 +214,15 @@ fn std_schema_and_verb_pages_are_not_built_yet() {
         (&["std"][..], Layer::Std),
         (&["std", "math"][..], Layer::Std),
         (&["schema", "ir"][..], Layer::Schema),
-        (&["build"][..], Layer::Verb { verb: "build" }),
+        (&["oracle"][..], Layer::Verb { verb: "oracle" }),
     ] {
         assert_eq!(error(words), HelpError::NotBuilt { layer }, "{words:?}");
     }
     assert_eq!(error(&["std"]).text(), golden("error-not-built-std.txt"));
-    assert_eq!(error(&["build"]).text(), golden("error-not-built-verb.txt"));
+    assert_eq!(
+        error(&["oracle"]).text(),
+        golden("error-not-built-verb.txt")
+    );
 }
 
 #[test]
@@ -257,7 +260,7 @@ fn json_tags_each_page_and_error_by_kind() {
     let v = serde_json::to_value(error(&["trap"])).unwrap();
     assert_eq!(v["kind"], "unknown-topic");
     assert_eq!(v["near"][0], "traps");
-    let v = serde_json::to_value(error(&["build"])).unwrap();
+    let v = serde_json::to_value(error(&["oracle"])).unwrap();
     assert_eq!(v["layer"]["layer"], "verb");
 }
 
@@ -433,4 +436,12 @@ fn exit_codes_render_from_the_exit_code_type() {
     let codes: Vec<u8> = ExitCode::ALL.iter().map(|c| c.code()).collect();
     assert_eq!(rows.iter().map(|r| r.code).collect::<Vec<_>>(), codes);
     assert_eq!(ExitCode::Usage.code(), USAGE_EXIT);
+}
+
+/// `ldh build --help`: the compiler's first Act verb (leaf emtvDw).
+#[test]
+fn build_has_a_page_with_one_worked_example() {
+    assert_eq!(page(&["build"]).text(), golden("verb-build.txt"));
+    let v = serde_json::to_value(page(&["build"])).unwrap();
+    assert_eq!(v["class"], "act");
 }

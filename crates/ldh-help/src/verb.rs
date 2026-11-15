@@ -100,7 +100,13 @@ impl Verb {
     pub const fn is_built(self) -> bool {
         matches!(
             self,
-            Verb::Help | Verb::Check | Verb::Run | Verb::Test | Verb::Trace | Verb::Ir
+            Verb::Help
+                | Verb::Check
+                | Verb::Run
+                | Verb::Test
+                | Verb::Trace
+                | Verb::Ir
+                | Verb::Build
         )
     }
 
@@ -138,6 +144,7 @@ impl Verb {
             Verb::Trace => Some(crate::interp_pages::trace_page()),
             Verb::Test => Some(crate::interp_pages::test_page()),
             Verb::Ir => Some(crate::backend_pages::ir_page()),
+            Verb::Build => Some(crate::backend_pages::build_page()),
             _ => None,
         }
     }

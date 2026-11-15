@@ -8,8 +8,10 @@
 //! A host crate: one of the four that may touch files, gbcli and the clock
 //! (design part 07 ▸ Portability).
 
+mod build;
 mod error;
 mod serve;
 
+pub use build::{BuildError, build_asm};
 pub use error::{FoundProtocol, HarnessError, check_protocol};
 pub use serve::{Serve, build_deadline, build_sources};

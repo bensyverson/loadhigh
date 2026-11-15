@@ -1,6 +1,7 @@
 mod assets_objects;
 mod assets_plan;
 mod cli;
+mod cli_build;
 mod cli_flags;
 mod cli_interp;
 mod cli_ir;

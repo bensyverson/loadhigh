@@ -1,5 +1,6 @@
 mod bands;
 mod build_deadline;
+mod built_roms;
 mod compare;
 mod compare_display;
 mod lowered_layouts;

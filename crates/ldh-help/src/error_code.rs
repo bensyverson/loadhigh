@@ -109,11 +109,13 @@ impl ErrorCode {
             ErrorCode::BudgetExhausted => Some("a tick ran past --step-budget; reproducible"),
             ErrorCode::WallGuard => Some("host time ran past --wall-guard; not reproducible"),
             ErrorCode::CheckFailed => Some("the game has errors, so it cannot run"),
-            ErrorCode::Unsupported => {
-                Some("the game uses a construct the interpreter does not run yet")
-            }
+            ErrorCode::Unsupported => Some(
+                "the game uses a construct the interpreter does not run, or the backend does not lower, yet",
+            ),
             ErrorCode::IoFailed => Some("a file ldh writes could not be written"),
-            ErrorCode::BuildFailed => Some("gbcli refused to convert the game's art"),
+            ErrorCode::BuildFailed => {
+                Some("gbcli refused to build the ROM or convert the game's art")
+            }
             ErrorCode::ToolchainMissing => {
                 Some("gbcli is missing or speaks another protocol; LDH_GBCLI names it")
             }

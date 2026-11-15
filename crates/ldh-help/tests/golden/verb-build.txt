@@ -1,0 +1,33 @@
+ldh build: the game as a Game Boy ROM, built by gbcli
+
+USAGE
+  ldh build [PATH] [--out FILE.gb] [--target T] [--json] [--]
+
+Checks the game as ldh check does, lowers it to LIR, emits RGBDS assembly
+and has gbcli build it. Writes the ROM (default build/<game>.gb in the
+game's folder), its .sym beside it as gbcli's --out FILE does, and
+FILE.layout.json, the map of every traced field's address that the
+oracle reads. A link error names an assembly section; each is named for
+its .ldh line, so the error is reported there. LDH_GBCLI names the gbcli
+binary, else gbcli on PATH. A construct the backend does not lower yet
+is exit 5, named.
+
+CLASS
+  act: reads the game; writes the ROM, its .sym and its layout map
+
+FLAGS
+  --out FILE.gb  the ROM to write; the .sym and .layout.json go beside it
+  --target T     the machine to build for (default the game's target:; dmg)
+  --json         print {ok, result: {target, rom, sym, layout}, warnings} as one line
+
+EXIT
+  0  the ROM built
+  2  an unknown flag, or --out with no value
+  4  PATH is missing or unreadable, the game has errors (check_failed), or gbcli
+     could not build the ROM (build_failed, at the .ldh line)
+  5  unsupported: a construct the backend does not lower yet; or gbcli is
+     missing (toolchain_missing), or a file could not be written
+
+EXAMPLE
+  ldh build fixtures/programs/r13-wait.ldh --out build/wait.gb
+    build/wait.gb, build/wait.sym and build/wait.layout.json

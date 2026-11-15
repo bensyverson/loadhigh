@@ -35,7 +35,7 @@ pub fn ir_verb(a: &IrArgs) -> Result<Output, CliError> {
     Ok(Output::stdout(text, ExitCode::Success))
 }
 
-fn lower_error(path: &str, e: LowerError) -> CliError {
+pub(crate) fn lower_error(path: &str, e: LowerError) -> CliError {
     match e {
         LowerError::Unsupported { .. } => CliError::new(
             ErrorCode::Unsupported,

@@ -176,8 +176,20 @@ pub struct Kind {
     pub trails: Vec<Trail>,
     pub frame_offset: u16,
     pub frame_size: u16,
+    /// The collision box phase 4 tests.
+    pub hitbox: Hitbox,
     /// The kind's walk (patterns.md §9 ▸ `<Kind>_walk`).
     pub walk: Vec<KindStep>,
+}
+
+/// A kind's collision box, in whole pixels from the floor of its
+/// position (04 ▸ 3's phase 4; 05 ▸ PG-2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Hitbox {
+    pub x: i16,
+    pub y: i16,
+    pub w: u16,
+    pub h: u16,
 }
 
 /// One step of a kind's walk.
