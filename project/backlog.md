@@ -186,3 +186,11 @@ The roster is Ben's daughter's stuffed animals (rulings ▸ Thirty-sixth round 3
 ## 2026-11-14 — Stereo in the music app
 
 Ben asked whether the music app separates its voices in stereo; it does not: `std.sound` has `sound.pan` (hard left, right, both or off per voice; the DMG's speaker is mono, so only headphones hear it), and neither `std.sequencer` nor the app calls it. Three options were put to him: a fixed layout (harmony left, drums right), a per-creature place on the Flair screen, or one "stereo: off / wide" switch on the Options screen (the integrator's recommendation, off by default). Ben: "Let's skip it for now." **Un-park when** the app is playable on hardware with headphones and the mix sounds crowded, or a child asks where each creature is.
+
+## 2026-11-14 — Port the effects, flow, exclusivity and CFG passes onto the typed AST
+
+**What it is:** [the dataflow proposal](2026-11-13-dataflow-proposal.md): one flow graph built from the typed AST, a lattice per analysis and a summary per callable, replacing the CST passes the checker still runs for effects, flow, exclusivity and the CFG, one analysis per leaf with the old pass deleted in the same leaf. Ben agreed with its conclusions on 2026-11-13.
+
+**Why it's parked:** Ben, 2026-11-14: once the walk's typing was deleted (leaf `n3OK3g`, 71b66752), the checker takes findings only, and the port is parked unless the measurement makes a strong case. The measurement after the deletion: ldh-check's src fell from 63,797 to 56,955 lines (handoff 39), the elaborator is the only typing, and the remaining CST passes report through it with no known defect class that a port alone would fix. That is not a strong case for a rewrite during stages 3 and 4.
+
+**What would un-park it:** a run of defects whose cause is the CST passes' own view diverging from the typed AST's (the class review rv89 found once), the backend needing per-callable effect summaries the passes cannot give (question 272 (2) is the first candidate), or the checker's size or speed becoming a problem the port would solve.

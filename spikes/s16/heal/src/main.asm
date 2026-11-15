@@ -1,0 +1,605 @@
+; Spike S16: does rewriting wave RAM while the wave voice is idle heal the
+; DMG's retrigger corruption without a click? (project/2026-11-14-spike-s16-wave-heal.md)
+;
+; Three parts run one after another with interrupts off, so every cycle is
+; the same from run to run; render.py reads the results from WRAM and the
+; WAV.
+;   1. Sweep: for each n of 0..31 and d of 0..127, load the pattern, strike
+;      the wave voice, wait 200 + n * COARSE + d M-cycles (COARSE about one
+;      sample's time, so n walks the sample index and d the phase within
+;      it), strike it again over itself, turn its DAC off and compare the
+;      wave RAM with the pattern; a changed one is kept as a record. Three
+;      times: period 1792 (a timer period of 256 APU cycles, even) and 1793
+;      (255, odd) at full volume, and 1792 at volume 0 (NR32 = 0), the state
+;      std.sequencer's stop leaves the voice in. Then 4,096 strikes in a row
+;      over one sounding note at varied phases, and the bytes after.
+;   2. Landing: a note ended by its length counter, the DAC left on; what
+;      NR52 and NR30 read, and whether 16 bytes written then read back. Then
+;      a sounding note stopped by a length of 1/256 s written over it: how
+;      soon NR52 shows it idle.
+;   3. Scene, for the WAV: a note struck, struck over at a corrupting phase
+;      found in part 1, ended by its length; ten frames idle; the 16 bytes
+;      rewritten (the heal) or the same writes sent to WRAM (the control,
+;      HealFlag = 0, in equal time); ten frames; a second note struck from
+;      idle; 30 frames; volume 0 (std.sequencer's stop); 20 frames; a
+;      third note; 30 frames; a stop by a length of 1/256 s; 20 frames.
+
+DEF NR30 EQU $FF1A
+DEF NR31 EQU $FF1B
+DEF NR32 EQU $FF1C
+DEF NR33 EQU $FF1D
+DEF NR34 EQU $FF1E
+DEF NR50 EQU $FF24
+DEF NR51 EQU $FF25
+DEF NR52 EQU $FF26
+DEF LY EQU $FF44
+DEF WAVE EQU $30                      ; $FF30-$FF3F, as ldh [c]'s c
+
+DEF PERIOD_EVEN EQU 1792              ; timer period 2048 - 1792 = 256 APU cycles
+DEF PERIOD_ODD EQU 1793               ; 255
+DEF ROWS EQU 32                       ; n
+DEF COLS EQU 128                      ; d
+DEF COARSE_ARG EQU 104                ; DelayA's argument for one step of n
+DEF RECS EQU 48                       ; records kept a sweep
+DEF REC EQU 20                        ; n, d, mask (2), the 16 bytes
+
+SECTION "Header", ROM0[$0100]
+	nop
+	jp Start
+	ds $0150 - @, 0
+
+SECTION "Flag", ROM0[$0150]
+HealFlag:: db 1                       ; render.py patches it to 0 for the control
+
+SECTION "Sled", ROM0[$1000]
+Sled:
+	ds 256, 0                         ; nop
+SledEnd:
+	ret
+
+SECTION "Data", ROM0
+Pattern::                             ; sixteen distinct bytes
+	db $01, $23, $45, $67, $89, $AB, $CD, $EF, $FE, $DC, $BA, $98, $76, $54, $32, $10
+Other::                               ; every bit of Pattern flipped
+	db $FE, $DC, $BA, $98, $76, $54, $32, $10, $01, $23, $45, $67, $89, $AB, $CD, $EF
+
+SECTION "Vars", WRAM0[$C000]
+wDone:: ds 1
+wPart:: ds 1                          ; the part running: 1, 2, 3
+wN:: ds 1                             ; the sweep's coarse delay
+wD:: ds 1                             ; and fine
+wI:: ds 1
+wK:: ds 1
+wMask:: ds 2
+wSceneN:: ds 1                        ; the scene's corrupting phase, from the even sweep
+wSceneD:: ds 1
+wSceneSet:: ds 1                      ; 1 once a hit of several bytes was chosen
+wRecN:: ds 1                          ; records written this sweep
+wHits0:: ds 2                         ; hits in the even sweep (all, kept or not)
+wHits1:: ds 2
+wHits2:: ds 2
+wVol:: ds 1                           ; the sweep's NR32
+wRec0:: ds RECS * REC
+wRec1:: ds RECS * REC
+wRec2:: ds RECS * REC
+wCumMask:: ds 2
+wCum:: ds 16                          ; wave RAM after 4,096 strikes in a row
+wL52a:: ds 1                          ; NR52 just after the length note's start
+wL52b:: ds 1                          ; NR52 once bit 2 cleared
+wL30b:: ds 1                          ; NR30 then
+wPoll:: ds 2                          ; poll iterations until bit 2 cleared (0 = timed out)
+wBefore:: ds 16                       ; wave RAM when idle, before the write
+wAfter:: ds 16                        ; after writing Other
+wL52c:: ds 1                          ; NR52 after the writes
+wL30c:: ds 1
+wS52a:: ds 1                          ; NR52 with a note sounding, no length
+wSPoll:: ds 2                         ; polls (14 M-cycles each) until it went idle after length 1
+wS52b:: ds 1
+wS30b:: ds 1
+wSceneCorrupt:: ds 16                 ; wave RAM in the scene, idle, before the heal
+wSceneHealed:: ds 16                  ; after the heal (or the control's nothing)
+wRest52:: ds 1                        ; NR52 after a volume-0 stop of a sounding note
+wDummy:: ds 16                        ; the control's writes
+
+SECTION "Main", ROM0
+
+Start:
+	di
+	ld sp, $DFFF
+	ld hl, $C000
+	ld bc, $1000
+.clear
+	xor a
+	ld [hl+], a
+	dec bc
+	ld a, b
+	or c
+	jr nz, .clear
+	ld a, $20
+	ld [wVol], a
+
+	ld a, $80
+	ldh [NR52], a
+	ld a, $77
+	ldh [NR50], a
+	ld a, $44                         ; the wave voice to both sides
+	ldh [NR51], a
+
+	ld a, 1
+	ld [wPart], a
+	ld b, $80 | HIGH(PERIOD_EVEN)
+	ld c, LOW(PERIOD_EVEN)
+	ld de, wRec0
+	ld hl, wHits0
+	call Sweep
+	ld b, $80 | HIGH(PERIOD_ODD)
+	ld c, LOW(PERIOD_ODD)
+	ld de, wRec1
+	ld hl, wHits1
+	call Sweep
+	xor a                             ; again at volume 0: a std.sequencer rest
+	ld [wVol], a
+	ld b, $80 | HIGH(PERIOD_EVEN)
+	ld c, LOW(PERIOD_EVEN)
+	ld de, wRec2
+	ld hl, wHits2
+	call Sweep
+	call Cumulative
+
+	ld a, 2
+	ld [wPart], a
+	call Landing
+
+	ld a, 3
+	ld [wPart], a
+	call Scene
+
+	ld a, 1
+	ld [wDone], a
+.idle
+	jr .idle
+
+; Turns the DAC off (the voice stops), loads Pattern, turns the DAC on.
+; Keeps bc, de, hl.
+LoadP:
+	xor a
+	ldh [NR30], a
+	push hl
+	push bc
+	ld hl, Pattern
+	ld c, WAVE
+.l
+	ld a, [hl+]
+	ldh [c], a
+	inc c
+	ld a, c
+	cp WAVE + 16
+	jr nz, .l
+	ld a, $80
+	ldh [NR30], a
+	pop bc
+	pop hl
+	ret
+
+; Burns a + a constant M-cycles (a = 0..255) by jumping into a NOP sled.
+; Clobbers a, e, hl.
+DelayA:
+	ld e, a
+	xor a
+	sub e
+	ld l, a
+	ld h, HIGH(SledEnd)
+	jr z, .go                         ; 3 taken; 2 + 1 not
+	dec h
+.go
+	jp hl
+
+; Waits 200 + [wN] * COARSE + [wD] M-cycles, plus a constant. Keeps bc, de, hl.
+Wait:
+	push bc
+	push de
+	push hl
+	ld c, 50
+.w
+	dec c
+	jr nz, .w
+	ld a, [wN]
+	ld [wK], a
+.coarse
+	ld a, [wK]
+	and a
+	jr z, .fine
+	dec a
+	ld [wK], a
+	ld a, COARSE_ARG
+	call DelayA
+	jr .coarse
+.fine
+	ld a, [wD]
+	call DelayA
+	pop hl
+	pop de
+	pop bc
+	ret
+
+; b = NR34 strike byte, c = NR33, de = the records, hl = the 2-byte hit count.
+Sweep:
+	xor a
+	ld [wRecN], a
+	ld [wN], a
+.row
+	xor a
+	ld [wD], a
+.loop
+	call LoadP
+	ld a, [wVol]
+	ldh [NR32], a
+	ld a, c
+	ldh [NR33], a
+	ld a, b
+	ldh [NR34], a                     ; struck
+	call Wait
+	ld a, b
+	ldh [NR34], a                     ; struck over itself
+	push bc
+	ld c, 50                          ; let it sound a little
+.w
+	dec c
+	jr nz, .w
+	pop bc
+	xor a
+	ldh [NR30], a                     ; stop: DAC off, nothing struck
+	call MaskChanged                  ; a = nonzero if any changed
+	and a
+	call nz, Hit
+	ld a, [wD]
+	inc a
+	ld [wD], a
+	cp COLS
+	jr nz, .loop
+	ld a, [wN]
+	inc a
+	ld [wN], a
+	cp ROWS
+	jr nz, .row
+	ret
+
+; A changed wave RAM: counts it at [hl], keeps a record at de while there
+; is room, and in the even sweep picks the scene's phase. Keeps b, c, hl;
+; de advances by a record.
+Hit:
+	inc [hl]
+	jr nz, .counted
+	inc hl
+	inc [hl]
+	dec hl
+.counted
+	push hl
+	ld a, b
+	cp $80 | HIGH(PERIOD_EVEN)
+	jr nz, .record
+	ld a, c
+	cp LOW(PERIOD_EVEN)
+	jr nz, .record
+	ld a, [wSceneSet]
+	and a
+	jr nz, .record
+	; several bytes changed: mask hi nonzero, or lo with more than one bit
+	ld a, [wMask + 1]
+	and a
+	jr nz, .several
+	ld a, [wMask]
+	ld l, a
+	dec a
+	and l
+	jr z, .one
+.several
+	ld a, 1
+	ld [wSceneSet], a
+.one
+	ld a, [wN]                        ; the latest hit, until a several-byte one is fixed
+	ld [wSceneN], a
+	ld a, [wD]
+	ld [wSceneD], a
+.record
+	ld a, [wRecN]
+	cp RECS
+	jr nc, .full
+	inc a
+	ld [wRecN], a
+	ld a, [wN]
+	ld [de], a
+	inc de
+	ld a, [wD]
+	ld [de], a
+	inc de
+	ld a, [wMask]
+	ld [de], a
+	inc de
+	ld a, [wMask + 1]
+	ld [de], a
+	inc de
+	push bc
+	ld hl, $FF30
+	call Copy16
+	pop bc
+.full
+	pop hl
+	ret
+
+; wMask = the mask of wave RAM bytes that differ from Pattern (bit i =
+; byte i); a = its two bytes or'ed. Keeps bc, de, hl.
+MaskChanged:
+	push bc
+	push de
+	push hl
+	ld hl, $FF30
+	ld de, Pattern
+	ld bc, 0
+	ld a, 16
+	ld [wI], a
+.l
+	ld a, [de]
+	inc de
+	cp [hl]
+	inc hl
+	jr z, .eq
+	scf
+	jr .sh
+.eq
+	and a
+.sh
+	rr b
+	rr c
+	ld a, [wI]
+	dec a
+	ld [wI], a
+	jr nz, .l
+	ld a, c
+	ld [wMask], a
+	ld a, b
+	ld [wMask + 1], a
+	or c
+	pop hl
+	pop de
+	pop bc
+	ret
+
+; 4,096 strikes in a row over one sounding note at period 1792, each a
+; Wait after the last, n and d walked as in Sweep (each wait is the loop's
+; few M-cycles longer than Sweep's); then the DAC off and the bytes recorded.
+Cumulative:
+	call LoadP
+	ld a, $20
+	ldh [NR32], a
+	ld a, LOW(PERIOD_EVEN)
+	ldh [NR33], a
+	ld b, $80 | HIGH(PERIOD_EVEN)
+	ld a, b
+	ldh [NR34], a
+	xor a
+	ld [wN], a
+	ld [wD], a
+.row
+	xor a
+	ld [wD], a
+.l
+	call Wait
+	ld a, b
+	ldh [NR34], a
+	ld a, [wD]
+	inc a
+	ld [wD], a
+	cp COLS
+	jr nz, .l
+	ld a, [wN]
+	inc a
+	ld [wN], a
+	cp ROWS
+	jr nz, .row
+	xor a
+	ldh [NR30], a
+	call MaskChanged
+	ld a, [wMask]
+	ld [wCumMask], a
+	ld a, [wMask + 1]
+	ld [wCumMask + 1], a
+	ld hl, $FF30
+	ld de, wCum
+	call Copy16
+	ret
+
+; Copies 16 bytes from hl to de. Clobbers b.
+Copy16:
+	ld b, 16
+.l
+	ld a, [hl+]
+	ld [de], a
+	inc de
+	dec b
+	jr nz, .l
+	ret
+
+; Copies 16 bytes from hl to the wave RAM. Clobbers c.
+ToWave:
+	ld c, WAVE
+.l
+	ld a, [hl+]
+	ldh [c], a
+	inc c
+	ld a, c
+	cp WAVE + 16
+	jr nz, .l
+	ret
+
+; Spins until NR52 bit 2 (the wave voice on) clears; bc = iterations, 0 if
+; it never did in 65,536.
+WaitWaveOff:
+	ld bc, 0
+.p
+	inc bc
+	ldh a, [NR52]
+	and 4
+	ret z
+	ld a, b
+	or c
+	jr nz, .p
+	ret
+
+; Waits until LY reaches 144 a times. Clobbers d.
+WaitFrames:
+	ld d, a
+.f
+	ldh a, [LY]
+	cp 144
+	jr nz, .f
+.g
+	ldh a, [LY]
+	cp 144
+	jr z, .g
+	dec d
+	jr nz, .f
+	ret
+
+Landing:
+	call LoadP
+	ld a, $20
+	ldh [NR32], a
+	ld a, $FC                         ; length 4: 4/256 s
+	ldh [NR31], a
+	ld a, LOW(PERIOD_EVEN)
+	ldh [NR33], a
+	ld a, $C0 | HIGH(PERIOD_EVEN)     ; strike, length on
+	ldh [NR34], a
+	ldh a, [NR52]
+	ld [wL52a], a
+	call WaitWaveOff
+	ld a, c
+	ld [wPoll], a
+	ld a, b
+	ld [wPoll + 1], a
+	ldh a, [NR52]
+	ld [wL52b], a
+	ldh a, [NR30]
+	ld [wL30b], a
+	ld hl, $FF30
+	ld de, wBefore
+	call Copy16
+	ld hl, Other
+	call ToWave
+	ld hl, $FF30
+	ld de, wAfter
+	call Copy16
+	ldh a, [NR52]
+	ld [wL52c], a
+	ldh a, [NR30]
+	ld [wL30c], a
+	; a stop by length: a sounding note with no length given one of 1/256 s
+	call LoadP
+	ld a, $20
+	ldh [NR32], a
+	xor a
+	ldh [NR31], a
+	ld a, LOW(PERIOD_EVEN)
+	ldh [NR33], a
+	ld a, $80 | HIGH(PERIOD_EVEN)     ; strike, length off
+	ldh [NR34], a
+	ld a, 3
+	call WaitFrames
+	ldh a, [NR52]
+	ld [wS52a], a
+	ld a, $FF                         ; length 1
+	ldh [NR31], a
+	ld a, $40 | HIGH(PERIOD_EVEN)     ; length on, no strike
+	ldh [NR34], a
+	call WaitWaveOff
+	ld a, c
+	ld [wSPoll], a
+	ld a, b
+	ld [wSPoll + 1], a
+	ldh a, [NR52]
+	ld [wS52b], a
+	ldh a, [NR30]
+	ld [wS30b], a
+	ret
+
+Scene:
+	ld a, 10
+	call WaitFrames
+	call LoadP
+	ld a, $20
+	ldh [NR32], a
+	xor a
+	ldh [NR31], a
+	ld a, LOW(PERIOD_EVEN)
+	ldh [NR33], a
+	ld a, [wSceneN]                   ; struck, and struck over where the sweep saw damage
+	ld [wN], a
+	ld a, [wSceneD]
+	ld [wD], a
+	ld b, $80 | HIGH(PERIOD_EVEN)
+	ld a, b                           ; the same instructions as Sweep's, so the same phase
+	ldh [NR34], a
+	call Wait
+	ld a, b
+	ldh [NR34], a
+	ld a, 20
+	call WaitFrames
+	ld a, $F8                         ; end it by its length: 8/256 s
+	ldh [NR31], a
+	ld a, $40 | HIGH(PERIOD_EVEN)     ; length on, no strike
+	ldh [NR34], a
+	call WaitWaveOff
+	ld hl, $FF30
+	ld de, wSceneCorrupt
+	call Copy16
+	ld a, 10
+	call WaitFrames
+	; the heal, or the same writes into WRAM in the same time
+	ld hl, $FF30
+	ld a, [HealFlag]
+	and a
+	jr nz, .heal                      ; 3 + 1 + 1
+	ld hl, wDummy                     ; 2 + 3
+	jr .go
+.heal
+	nop
+	nop
+	jr .go
+.go
+	ld de, Pattern
+	ld b, 16
+.copy
+	ld a, [de]
+	inc de
+	ld [hl+], a
+	dec b
+	jr nz, .copy
+	ld hl, $FF30
+	ld de, wSceneHealed
+	call Copy16
+	ld a, 10
+	call WaitFrames
+	ld a, $80 | HIGH(PERIOD_EVEN)     ; a second note, struck from idle
+	ldh [NR34], a
+	ld a, 30
+	call WaitFrames
+	xor a                             ; std.sequencer's stop: volume 0
+	ldh [NR32], a
+	ldh a, [NR52]
+	ld [wRest52], a
+	ld a, 20
+	call WaitFrames
+	ld a, $20                         ; a third note, struck over the silent one
+	ldh [NR32], a
+	ld a, $80 | HIGH(PERIOD_EVEN)
+	ldh [NR34], a
+	ld a, 30
+	call WaitFrames
+	ld a, $FF                         ; stopped by a length of 1/256 s instead
+	ldh [NR31], a
+	ld a, $40 | HIGH(PERIOD_EVEN)
+	ldh [NR34], a
+	ld a, 20
+	call WaitFrames
+	ret
