@@ -13,8 +13,8 @@ use crate::model::{Init, Model, OwnerDef, Trigger, plain_init};
 use crate::trail::{Env, ForOver, Frame, Key, Stmts, Trail};
 use crate::value::{ActorRef, Val, store_as};
 
-/// What a `for` over a protocol or a table stops as.
-const NOT_BUILT_FOR_OVER: &str = "a `for` over a protocol or a table";
+/// What a `for` over a protocol stops as.
+const NOT_BUILT_FOR_OVER: &str = "a `for` over a protocol";
 
 /// What a recycling spawn whose oldest member is running stops as
 /// (question 430).
@@ -283,7 +283,15 @@ impl<'a> Exec<'_, 'a> {
             ForSource::Pool { index: Some(_), .. } | ForSource::Elements { index: Some(_), .. } => {
                 return Err(Unsupported::new("a `for` pattern other than a name", at).into());
             }
-            ForSource::Protocol { .. } | ForSource::Table { .. } => {
+            ForSource::Table { row, item, table } => {
+                let Val::Array(items) = self.table(*table, at)? else {
+                    return Err(Unsupported::new(crate::value::MISTYPED, at).into());
+                };
+                let s = crate::table::row_scalar(self.model.typed, *table);
+                let row = row.map(|b| (Key::Local(b.slot), s));
+                (item, items, ForOver::Table(row))
+            }
+            ForSource::Protocol { .. } => {
                 return Err(Unsupported::new(NOT_BUILT_FOR_OVER, at).into());
             }
         };

@@ -85,6 +85,16 @@ impl<'a> Exec<'_, 'a> {
                 let v = self.value(value, env, base)?;
                 self.convert(*conversion, v, &value.ty, &e.ty, at)
             }
+            // A table's subscript reads its one row (table.rs).
+            ExprKind::Index { base: b, index }
+                if matches!(b.kind, ExprKind::Name(Name::Table(_))) =>
+            {
+                let ExprKind::Name(Name::Table(t)) = b.kind else {
+                    unreachable!("tested by the guard")
+                };
+                let i = self.value(index, env, base)?.int(at)?;
+                self.table_row(t, i, at)
+            }
             ExprKind::Index { base: b, index } => {
                 let v = self.value(b, env, base)?;
                 if self.chain_absent(b, &v)? {
@@ -137,9 +147,11 @@ impl<'a> Exec<'_, 'a> {
 
     /// `v`, of type `from`, converted to `to` as conversion `c` says
     /// (design part 12 ▸ The typed AST 2; 04 ▸ 6 for `as` and `as!`).
-    fn convert(&self, c: Conversion, v: Val, from: &Type, to: &Type, at: &str) -> R<Val> {
+    fn convert(&mut self, c: Conversion, v: Val, from: &Type, to: &Type, at: &str) -> R<Val> {
         let target = || scalar(to).ok_or_else(|| Fault::from(Unsupported::new(MISTYPED, at)));
         Ok(match (c, v) {
+            // A row where its record is expected: a copy out of ROM.
+            (Conversion::RowRecord, v) => self.record_of_row(&v, from, at)?,
             (Conversion::Widen, Val::Num(n)) => Val::Num(convert(n, target()?)),
             (Conversion::IndexInt, Val::Num(n)) => Val::Num(Value::new(n.raw(), target()?)),
             (Conversion::Vel2ToV2, Val::Vec2(x, y)) => {
@@ -289,14 +301,22 @@ impl<'a> Exec<'_, 'a> {
                     matches!(self.value(value, env, base)?, Val::Variant(v, _) if v == variant.0);
                 Ok(Val::Num(Value::new(i64::from(is), Scalar::Bool)))
             }
+            // A row is its index, of the integer its type is held as.
+            ExprKind::Row(_, r) => {
+                let s = scalar(&e.ty).ok_or_else(|| Unsupported::new(MISTYPED, at))?;
+                Ok(Val::Num(Value::new(i64::from(r.0), s)))
+            }
+            ExprKind::Default(DefaultOf::Payload(u, v, f)) => {
+                let d = self.model.typed.unions[u.index()].variants[v.index()].fields[f.index()]
+                    .default
+                    .as_ref();
+                let d = self.need(d, at)?;
+                self.value(d, &mut Env::default(), 0)
+            }
             ExprKind::Text(_)
             | ExprKind::Template(_)
-            | ExprKind::Row(..)
             | ExprKind::Frames(_)
-            | ExprKind::ArrayRule { .. }
-            | ExprKind::Default(DefaultOf::Payload(..)) => {
-                Err(Unsupported::new("this expression", at).into())
-            }
+            | ExprKind::ArrayRule { .. } => Err(Unsupported::new("this expression", at).into()),
             // `value` and `form` send these elsewhere.
             ExprKind::Const(_)
             | ExprKind::Name(_)

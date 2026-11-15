@@ -135,15 +135,15 @@ impl<'a> Exec<'_, 'a> {
             Name::Builtin(BuiltinValue::Loading) => Ok(Val::Num(Value::bool(
                 self.world.change.is_some_and(|c| c.loading()),
             ))),
+            Name::Builtin(BuiltinValue::Line) => crate::raster::line(self.world, at),
+            Name::Table(t) => self.table(t, at),
             Name::SceneField(..)
             | Name::Register(_)
-            | Name::Table(_)
             | Name::Protocol(_)
             | Name::Builtin(
                 BuiltinValue::Tear
                 | BuiltinValue::Lag
                 | BuiltinValue::It
-                | BuiltinValue::Line
                 | BuiltinValue::OamMaxPerLine
                 | BuiltinValue::BgPal,
             ) => Err(Unsupported::new("a read of this name", at).into()),
@@ -268,6 +268,12 @@ impl<'a> Exec<'_, 'a> {
                 (Val::Vec2(_, y), 1) => Ok(Val::Num(y)),
                 _ => Err(Unsupported::new(crate::value::MISTYPED, at).into()),
             };
+        }
+        // A row reads its row record's fields (03 ▸ Tables).
+        if let Type::Row(t, _) = ty {
+            let record = self.record_of_row(&v, ty, at)?;
+            let of = Type::Record(self.model.typed.tables[t.index()].record);
+            return self.field_of(record, &of, field, env, at);
         }
         // `props_at`'s `TileProps` is a record value too.
         if let Type::Record(_) | Type::TileProps = ty {

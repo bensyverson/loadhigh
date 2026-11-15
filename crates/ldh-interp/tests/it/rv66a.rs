@@ -211,30 +211,22 @@ fn rv66a_fixed_point_overflow_at_the_boundaries() {
     }
 }
 
-/// rv66a M1: the items the interpreter does not run yet are refused from
-/// the typed AST's lists, not the CST, each naming its declaration. (Leaf
-/// qNbiK8 runs records, assets and programs holding `test` blocks, so
-/// their rows left this list; tests/it/games.rs runs them.)
+/// rv66a M1: the items the interpreter did not run were refused from the
+/// typed AST's lists, not the CST, each naming its declaration. Leaf
+/// qNbiK8 built records, assets and programs holding `test` blocks, and
+/// leaf vCXL0o unions, tables and rasters, the last three this test
+/// refused (tests/it/unions.rs, tables.rs, rasters.rs), so no item is
+/// refused any more: each runs.
 #[test]
-fn rv66a_m1_an_unbuilt_item_is_refused_naming_its_declaration() {
-    for (decl, named) in [
-        ("union U { a, b(x: u8) }\n", "union U"),
-        (
-            "table t: R (n) {\n  A: 1\n}\nrecord R { n: u8 }\n",
-            "table t",
-        ),
-        (
-            "raster road scroll.x {\n  lines 0..16: 0\n}\n",
-            "raster road",
-        ),
+fn rv66a_m1_unions_tables_and_rasters_are_no_longer_refused() {
+    for decl in [
+        "union U { a, b(x: u8) }\n",
+        "table t: R (n) {\n  A: 1\n}\nrecord R { n: u8 }\n",
+        "raster road scroll.x {\n  lines 0..16: 0\n}\n",
     ] {
         let src = scene(decl, "  yield");
-        match outcome(&src, 1) {
-            Err(RunError::Unsupported(u)) => {
-                assert_eq!(u.what, "this item", "{decl}");
-                assert!(u.at.starts_with(named), "{decl}: at {:?}", u.at);
-            }
-            other => panic!("{decl}: {other:?}"),
+        if let Err(e) = outcome(&src, 1) {
+            panic!("{decl}: {e:?}");
         }
     }
 }

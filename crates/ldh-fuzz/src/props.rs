@@ -74,7 +74,6 @@ pub const NOT_YET_BUILT: &[&str] = &[
     "a map whose cells the typed AST does not hold",
     "a named point's map cell, which has no tile kind (question 434)",
     "a recycling spawn that replaces an actor whose trail is running (the spawner, or an emitter whose handler spawns; question 430)",
-    "this item",
     "a ring method",
     "a built-in with an inout argument",
     "a call statement of a ring",
@@ -97,7 +96,7 @@ pub const NOT_YET_BUILT: &[&str] = &[
     "a store of this type",
     "a read of this name",
     "a read of this field",
-    "a `for` over a protocol or a table",
+    "a `for` over a protocol",
     "a `for` pattern other than a name",
 ];
 

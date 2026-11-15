@@ -36,6 +36,17 @@ fn show(model: &Model<'_>, v: &Val, ty: &Type) -> String {
                 None => n.raw().to_string(),
             }
         }
+        // A row by its name, or a nameless one by its subscript.
+        (Val::Num(n), Type::Row(t, _)) => {
+            let table = &model.typed.tables[t.index()];
+            match table.rows.get(n.raw() as usize) {
+                Some(r) => match &r.name {
+                    Some(name) => format!("{}.{name}", table.name),
+                    None => format!("{}[{}]", table.name, n.raw()),
+                },
+                None => n.raw().to_string(),
+            }
+        }
         (Val::Num(n), _) => crate::report::value(*n),
         (Val::Vec2(x, y), _) => format!(
             "({}, {})",

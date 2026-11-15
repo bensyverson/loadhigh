@@ -269,7 +269,8 @@ fn outside(grid: &Grid, cx: i64, cy: i64) -> R<Option<u16>> {
 /// making its legend spawns in reading order, live for the scene's first
 /// tick (04 §7 ▸ A scene resets itself at every start); `hud` reserves rows
 /// that only drawing reads, and `voices` the voices std.sound's calls may
-/// act on (sound.rs). The others are not run yet.
+/// act on (sound.rs), and `raster` the bands phase 6 fills (raster.rs).
+/// `sprites cycle` is not run yet.
 pub fn start_settings<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize) -> R<()> {
     let typed = model.typed;
     let decl = &typed.scenes[index];
@@ -295,8 +296,12 @@ pub fn start_settings<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize
                 crate::legend::legend_spawns(model, world, data, at)?;
             }
             // The box `say` and `dialog` draw into (waits.rs), and the
-            // rows the screen shows of the fixed layer (screen.rs).
-            SceneSetting::Hud { .. } | SceneSetting::Messages { .. } | SceneSetting::Voices(_) => {}
+            // rows the screen shows of the fixed layer (screen.rs); a
+            // raster's bands are filled in each tick's phase 6 (raster.rs).
+            SceneSetting::Hud { .. }
+            | SceneSetting::Messages { .. }
+            | SceneSetting::Voices(_)
+            | SceneSetting::Raster(_) => {}
             _ => {
                 let at = crate::model::origin_text(model.program, &decl.origin);
                 return Err(Unsupported::new("a scene setting (part 2)", at).into());

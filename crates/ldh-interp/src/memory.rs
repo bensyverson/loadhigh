@@ -238,6 +238,12 @@ pub struct World<'a> {
     pub in_set: crate::parts::InSet,
     /// Save memory: each slot saved to, its `saved` vars' values (save.rs).
     pub sram: std::collections::BTreeMap<u8, Vec<Val>>,
+    /// What the current scene's bands gave each line at the last phase 6
+    /// (raster.rs).
+    pub bands: crate::raster::Bands,
+    /// The scanline a band's value is being evaluated for, which `line`
+    /// reads (raster.rs).
+    pub band_line: Option<u8>,
 }
 
 impl<'a> World<'a> {

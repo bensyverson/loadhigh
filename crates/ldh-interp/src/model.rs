@@ -157,33 +157,6 @@ pub fn origin_text<'a>(program: &'a CheckedProgram<'a>, o: &ast::Origin) -> &'a 
         .unwrap_or("")
 }
 
-/// Stops at the first declaration, in source order, of a kind the
-/// interpreter does not run yet (unions, tables, rasters), as
-/// the typed AST lists them. A std module's own declarations, numbered
-/// after the program's files, are not the program's, nor are the ones the
-/// language implies (the built-in records), which have no CST node.
-fn refuse_unbuilt(program: &CheckedProgram<'_>, typed: &ast::Program) -> Result<(), Unsupported> {
-    let mut origins: Vec<&ast::Origin> = Vec::new();
-    origins.extend(typed.unions.iter().map(|d| &d.origin));
-    origins.extend(typed.tables.iter().map(|d| &d.origin));
-    origins.extend(typed.rasters.iter().map(|d| &d.origin));
-    // An asset is a handle the statements that use it name; a `test` runs
-    // only under `ldh test`, never in a trace. The typed AST holds no `asm` item; a program that calls one has no
-    // typed AST (lib.rs ▸ REFUSED), and one never called changes nothing
-    // the interpreter runs. A `tileprops` or `tilepal` names a `tiles`,
-    // which the assets list holds.
-    let first = origins
-        .into_iter()
-        .filter(|o| {
-            matches!(o.link, ast::Link::Cst(_)) && (o.file.0 as usize) < program.files.len()
-        })
-        .min_by_key(|o| (o.file.0, o.span.start));
-    match first {
-        Some(o) => Err(Unsupported::new("this item", origin_text(program, o))),
-        None => Ok(()),
-    }
-}
-
 impl<'a> Model<'a> {
     /// The profile of the target the program builds for (`dmg` when it
     /// names none): the write budget, the screen and the hardware maps.
@@ -195,12 +168,17 @@ impl<'a> Model<'a> {
             .profile()
     }
 
-    /// Reads the typed program into the walk's tables.
+    /// Reads the typed program into the walk's tables. Every declaration
+    /// the typed AST lists runs: an enum, union, record or table is read
+    /// where a value names it, an asset where a statement does, a raster
+    /// where a scene shows it (raster.rs); a `test` runs only under `ldh
+    /// test`. The typed AST holds no `asm` item; a program that calls one
+    /// has no typed AST (lib.rs ▸ REFUSED), and one never called changes
+    /// nothing the interpreter runs.
     pub fn new(
         program: &'a CheckedProgram<'a>,
         typed: &'a ast::Program,
     ) -> Result<Self, Unsupported> {
-        refuse_unbuilt(program, typed)?;
         let text = |o: &ast::Origin| origin_text(program, o);
         let mut m = Model {
             program,
@@ -252,7 +230,8 @@ impl<'a> Model<'a> {
         }
         for sc in &typed.scenes {
             // `map`, `hud` and `messages` run (assets.rs ▸
-            // start_settings, say.rs), and `voices` (sound.rs).
+            // start_settings, say.rs), `voices` (sound.rs) and `raster`
+            // (raster.rs).
             if sc.settings.iter().any(|s| {
                 !matches!(
                     s,
@@ -260,6 +239,7 @@ impl<'a> Model<'a> {
                         | ast::SceneSetting::Hud { .. }
                         | ast::SceneSetting::Messages { .. }
                         | ast::SceneSetting::Voices(_)
+                        | ast::SceneSetting::Raster(_)
                 )
             }) {
                 return Err(Unsupported::new(

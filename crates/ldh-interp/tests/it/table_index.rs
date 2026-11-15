@@ -12,11 +12,12 @@ fn records(body: &str) -> Vec<TraceRecord> {
     run(&files, &input(1, &[])).unwrap_or_else(|e| panic!("{src}\n{e:?}"))
 }
 
-/// Red twice over: the checker gives `tb.Index` no type yet (ldh-ir has no
-/// index of a table; leaf a2iggP's report), and the interpreter runs no
-/// table yet (model.rs ▸ refuse_unbuilt stops at `table tb`).
+/// Red: the checker gives `tb.Index` no type yet (ldh-ir has no index of a
+/// table; leaf a2iggP's report), so the program has no typed AST
+/// (D-CHECKER-GAP). The interpreter runs tables since leaf vCXL0o
+/// (tests/it/tables.rs); `tb.Index` needs ldh-ir's type for it.
 #[test]
-#[ignore = "red: no typed AST type for tb.Index, and ldh-interp runs no table yet (model.rs ▸ refuse_unbuilt); leaf a2iggP"]
+#[ignore = "red: no typed AST type for tb.Index (D-CHECKER-GAP); leaf a2iggP"]
 fn a_tables_index_reads_its_rows() {
     let r = records(
         "record R { a: u8 }

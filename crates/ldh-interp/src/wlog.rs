@@ -146,7 +146,9 @@ impl<'a> Exec<'_, 'a> {
                     self.leaves(&format!("{path}.{}", f.name), v, s, out);
                 }
             }
-            (Val::Array(_), _) => {}
+            // Neither is traced (trace.rs ▸ flatten), so neither is a
+            // written leaf.
+            (Val::Array(_) | Val::Variant(..), _) => {}
             _ => out.push(path.to_owned()),
         }
     }

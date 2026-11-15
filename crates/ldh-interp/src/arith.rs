@@ -251,8 +251,8 @@ impl<'a> Exec<'_, 'a> {
             (Val::Num(x), Val::Num(y)) if x.ty() == y.ty() => x.raw() == y.raw(),
             (Val::Vec2(ax, ay), Val::Vec2(bx, by)) => ax == bx && ay == by,
             // A chain's none against a present value of its optional type.
-            (Val::Actor(None), Val::Num(_) | Val::Vec2(..))
-            | (Val::Num(_) | Val::Vec2(..), Val::Actor(None))
+            (Val::Actor(None), Val::Num(_) | Val::Vec2(..) | Val::Record(_) | Val::Asset(_))
+            | (Val::Num(_) | Val::Vec2(..) | Val::Record(_) | Val::Asset(_), Val::Actor(None))
                 if matches!(ty, Type::Optional(_)) =>
             {
                 false
@@ -260,10 +260,40 @@ impl<'a> Exec<'_, 'a> {
             // An asset handle by identity, whatever its tileset (rulings ▸
             // Sixty-eighth round 1).
             (Val::Asset(x), Val::Asset(y)) => x == y,
+            // Two records of one type, field by field (03 ▸ Records).
+            (x @ Val::Record(_), y @ Val::Record(_)) => {
+                stored_equal(&x, &y).ok_or_else(|| Unsupported::new(MISTYPED, at))?
+            }
             _ => {
                 return Err(Unsupported::new("this equality", at).into());
             }
         };
         Ok(Val::Num(Value::bool(same == eq)))
+    }
+}
+
+/// Whether two stored values of one type are equal, as a record's fields
+/// compare (03 ▸ Records): a number by its value, a vector by both
+/// components, an array element by element, a record field by field, an
+/// asset handle and an actor reference by identity, never followed. None
+/// for values of two types, which the typed AST never compares.
+fn stored_equal(a: &Val, b: &Val) -> Option<bool> {
+    let all = |xs: &[Val], ys: &[Val]| -> Option<bool> {
+        if xs.len() != ys.len() {
+            return None;
+        }
+        let mut same = true;
+        for (x, y) in xs.iter().zip(ys) {
+            same &= stored_equal(x, y)?;
+        }
+        Some(same)
+    };
+    match (a, b) {
+        (Val::Num(x), Val::Num(y)) if x.ty() == y.ty() => Some(x.raw() == y.raw()),
+        (Val::Vec2(ax, ay), Val::Vec2(bx, by)) => Some(ax == bx && ay == by),
+        (Val::Actor(x), Val::Actor(y)) => Some(x == y),
+        (Val::Asset(x), Val::Asset(y)) => Some(x == y),
+        (Val::Array(xs), Val::Array(ys)) | (Val::Record(xs), Val::Record(ys)) => all(xs, ys),
+        _ => None,
     }
 }

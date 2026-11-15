@@ -70,6 +70,9 @@ pub enum ForOver {
     /// An array's elements, every one visited; a reference to a killed or
     /// freed actor is visited as it reads.
     Array,
+    /// A table's rows' records, every one visited; `for (k, r) in t` binds
+    /// `k` to each row, an integer of this scalar (03 ▸ Tables).
+    Table(Option<(Key, ldh_tables::Scalar)>),
 }
 
 /// A block of typed statements.

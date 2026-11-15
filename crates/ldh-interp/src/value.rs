@@ -44,8 +44,8 @@ pub enum Val {
     /// What a proc without a result gives.
     Unit,
     /// A union's value, its variant's index and its payload in field
-    /// order. Only the built-in `Choice` reaches it, the result of a
-    /// `menu` or `dialog` (04 §9): model.rs refuses declared unions.
+    /// order: a declared union's (03 ▸ Unions), or the built-in `Choice`'s,
+    /// the result of a `menu` or `dialog` (04 §9).
     Variant(u32, Vec<Val>),
 }
 
@@ -62,7 +62,23 @@ pub enum Storage {
     /// An asset handle; its zero is the first asset, which no program reads
     /// before writing (a handle place always has an initializer).
     Asset,
+    /// A declared union, each variant's payload storages in field order.
+    Union(ldh_ir::ast::UnionId, Vec<Vec<Storage>>),
 }
+
+/// A record or union whose storage is being built, so one that holds
+/// itself is found rather than built without end.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Nominal {
+    Record(ldh_ir::ast::RecordId),
+    Union(ldh_ir::ast::UnionId),
+}
+
+/// What a place of a type that holds itself stops with: it has no size,
+/// so the checker should refuse it (it accepts `union U { A(x: U), B }`
+/// and `record Q { r: Q[1] }`, a checker defect).
+pub const HOLDS_ITSELF: &str =
+    "a record or union that holds itself, which has no size (a checker defect)";
 
 impl Storage {
     /// The storage of a declaration of typed AST type `ty` (part 12 ▸ The
@@ -72,6 +88,17 @@ impl Storage {
         ty: &ldh_ir::ast::Type,
         program: &ldh_ir::ast::Program,
         at: &str,
+    ) -> Result<Storage, Unsupported> {
+        Storage::within(ty, program, at, &mut Vec::new())
+    }
+
+    /// [`Storage::of_type`] inside the records and unions `open` names,
+    /// whose storages are being built.
+    fn within(
+        ty: &ldh_ir::ast::Type,
+        program: &ldh_ir::ast::Program,
+        at: &str,
+        open: &mut Vec<Nominal>,
     ) -> Result<Storage, Unsupported> {
         use ldh_ir::ast::Type as T;
         if let Some(s) = crate::forms::scalar(ty) {
@@ -86,16 +113,37 @@ impl Storage {
             // (forms.rs ▸ anim_value).
             T::Optional(inner) if matches!(**inner, T::Anim(_)) => Storage::Scalar(Scalar::U8),
             T::Asset(_) | T::Map(_) => Storage::Asset,
-            T::Array(elem, n) => {
-                Storage::Array(Box::new(Storage::of_type(elem, program, at)?), *n as usize)
-            }
+            T::Array(elem, n) => Storage::Array(
+                Box::new(Storage::within(elem, program, at, open)?),
+                *n as usize,
+            ),
             T::Record(id) => {
-                let fields = program.records[id.index()]
-                    .fields
-                    .iter()
-                    .map(|f| Storage::of_type(&f.ty, program, at))
-                    .collect::<Result<_, _>>()?;
+                let decl = &program.records[id.index()];
+                let fields = Storage::nominal(Nominal::Record(*id), open, at, |open| {
+                    decl.fields
+                        .iter()
+                        .map(|f| Storage::within(&f.ty, program, at, open))
+                        .collect()
+                })?;
                 Storage::Record(*id, fields)
+            }
+            T::Union(id) => {
+                let decl = &program.unions[id.index()];
+                if decl.variants.is_empty() {
+                    return Err(Unsupported::new(MISTYPED, at));
+                }
+                let variants = Storage::nominal(Nominal::Union(*id), open, at, |open| {
+                    decl.variants
+                        .iter()
+                        .map(|v| {
+                            v.fields
+                                .iter()
+                                .map(|f| Storage::within(&f.ty, program, at, open))
+                                .collect()
+                        })
+                        .collect()
+                })?;
+                Storage::Union(*id, variants)
             }
             // forms::scalar answers these first.
             T::Scalar(_) | T::Enum(_) | T::Dir | T::Index(..) | T::Row(..) => {
@@ -106,7 +154,6 @@ impl Storage {
             | T::Text
             | T::Choice
             | T::TileProps
-            | T::Union(_)
             | T::Optional(_)
             | T::Ring(..)
             | T::Pool(_)
@@ -119,7 +166,26 @@ impl Storage {
         })
     }
 
-    /// The value a place of this storage holds before anything is written.
+    /// `build` run with `n` open, or the [`HOLDS_ITSELF`] stop when `n` is
+    /// open already.
+    fn nominal<T>(
+        n: Nominal,
+        open: &mut Vec<Nominal>,
+        at: &str,
+        build: impl FnOnce(&mut Vec<Nominal>) -> Result<T, Unsupported>,
+    ) -> Result<T, Unsupported> {
+        if open.contains(&n) {
+            return Err(Unsupported::new(HOLDS_ITSELF, at));
+        }
+        open.push(n);
+        let out = build(open);
+        open.pop();
+        out
+    }
+
+    /// The value a place of this storage holds before anything is written:
+    /// a union's is its first variant, its payload zeros, as zeroed memory
+    /// reads (open question 526, provisional).
     pub fn zero(&self) -> Val {
         match self {
             Storage::Scalar(s) => Val::Num(Value::new(0, *s)),
@@ -128,6 +194,9 @@ impl Storage {
             Storage::Array(elem, n) => Val::Array(vec![elem.zero(); *n]),
             Storage::Record(_, fields) => Val::Record(fields.iter().map(Storage::zero).collect()),
             Storage::Asset => Val::Asset(ldh_ir::ast::AssetId(0)),
+            Storage::Union(_, variants) => {
+                Val::Variant(0, variants[0].iter().map(Storage::zero).collect())
+            }
         }
     }
 
@@ -142,6 +211,12 @@ impl Storage {
             }
             (Storage::Record(_, fields), Val::Record(vals)) => {
                 fields.len() == vals.len() && fields.iter().zip(vals).all(|(f, v)| f.holds(v))
+            }
+            (Storage::Union(_, variants), Val::Variant(v, payload)) => {
+                variants.get(*v as usize).is_some_and(|fields| {
+                    fields.len() == payload.len()
+                        && fields.iter().zip(payload).all(|(f, x)| f.holds(x))
+                })
             }
             _ => false,
         }
@@ -185,6 +260,13 @@ fn same_type(a: &Val, b: &Val) -> bool {
         (Val::Array(xs), Val::Array(ys)) | (Val::Record(xs), Val::Record(ys)) => {
             xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| same_type(x, y))
         }
+        (Val::Variant(a, xs), Val::Variant(b, ys)) if a == b => {
+            xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| same_type(x, y))
+        }
+        // Two variants of one union hold payloads of different shapes, and
+        // a value does not name its union: only that both are variants is
+        // checked.
+        (Val::Variant(..), Val::Variant(..)) => true,
         _ => false,
     }
 }

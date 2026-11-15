@@ -50,6 +50,7 @@ mod parts;
 mod place;
 mod queue;
 mod race;
+mod raster;
 mod report;
 mod save;
 mod say;
@@ -59,6 +60,7 @@ mod session;
 mod snapshot;
 mod sound;
 mod stmts;
+mod table;
 mod task;
 mod test_run;
 mod trace;
@@ -71,6 +73,7 @@ mod wlog;
 pub use change::Placement;
 pub use error::{DebugCheck, Limit, OPTIONAL_VALUE, OverflowOp, REFUSED, RunError, Unsupported};
 pub use exec::STEPS_PER_TICK;
+pub use raster::Bands;
 pub use session::{
     Control, DEFAULT_LOGIC_TICKS, Keys, RunEnd, RunOptions, Session, Verdict, drive, key_changes,
     play, run_verdict,
@@ -178,6 +181,8 @@ impl<'a> Interp<'a> {
             part_waiting: Default::default(),
             in_set: Default::default(),
             sram: Default::default(),
+            bands: Default::default(),
+            band_line: None,
         };
         Ok(Interp { model, world })
     }
@@ -233,6 +238,7 @@ impl<'a> Interp<'a> {
         // Phase 6: the animation step, then the tick's group closes and one
         // drain runs (04 ▸ 3, 04 §7); drawing pixels is the framebuffer's.
         assets::anim_step(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
+        raster::fill(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
         view::drain(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
         // The tick publishes, and its sound with it (04 §7a).
         sound::publish(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
@@ -284,6 +290,12 @@ impl<'a> Interp<'a> {
     /// The ticks run so far: the next tick's number.
     pub fn ticks(&self) -> u32 {
         self.world.ticks
+    }
+
+    /// What the current scene's raster bands give each screen line, as
+    /// the last tick's phase 6 filled them (raster.rs).
+    pub fn bands(&self) -> &Bands {
+        &self.world.bands
     }
 
     /// The scene running now.
