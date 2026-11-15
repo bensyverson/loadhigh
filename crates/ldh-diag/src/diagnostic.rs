@@ -110,8 +110,20 @@ impl Diagnostic {
         primary: Span,
         args: &[(&str, &str)],
     ) -> Result<Self, TemplateError> {
+        Self::from_catalog_alternative(code, 0, primary, args)
+    }
+
+    /// As [`Diagnostic::from_catalog_also`], with 08's further wording `n`
+    /// (0 is the second wording, 1 the third).
+    pub fn from_catalog_alternative(
+        code: Code,
+        n: usize,
+        primary: Span,
+        args: &[(&str, &str)],
+    ) -> Result<Self, TemplateError> {
         let message = code
-            .also_template()
+            .also_templates()
+            .get(n)
             .ok_or(TemplateError::NoSecondTemplate { code })?;
         Self::from_templates(code, message, primary, args)
     }

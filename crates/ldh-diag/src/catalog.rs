@@ -4,9 +4,9 @@
 //! Each row gives the variant, the code's name, its [`Fixability`], 08's
 //! message and remedy as templates (08 ▸ Style guide 4: every code has both), and
 //! the arguments that make the templates read exactly as 08's examples. A row
-//! may add a second message template, 08's "also" wording, with its own
-//! example arguments; it shares the remedy (rulings ▸ Twenty-fourth round 1,
-//! open question 18). The test `crates/ldh-diag/tests/catalog_matches_08.rs`
+//! may add further message templates, 08's "also" wordings, each with its
+//! own example arguments; they share the remedy (rulings ▸ Twenty-fourth
+//! round 1, open question 18; more than one, Forty-ninth round 5). The test `crates/ldh-diag/tests/catalog_matches_08.rs`
 //! reads 08 and holds this table to it in both directions.
 //!
 //! file-length: exempt (one table, one row per diagnostic code; split, it could not be scanned or audited whole)
@@ -18,7 +18,7 @@ macro_rules! catalog {
         $variant:ident = $name:literal, $fix:ident,
             $message:expr, $remedy:expr,
             [$(($key:literal, $value:literal)),* $(,)?]
-            $(, also $also:expr, [$(($akey:literal, $avalue:literal)),* $(,)?])?;
+            $(, also $also:expr, [$(($akey:literal, $avalue:literal)),* $(,)?])*;
     )*) => {
         /// A diagnostic code: one variant per code row in design part 08.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -65,21 +65,38 @@ macro_rules! catalog {
                 }
             }
 
-            /// 08's second wording for the message, the one its row gives
+            /// 08's further wordings for the message, the ones its row gives
+            /// after "also", in order; they share the remedy.
+            pub const fn also_templates(self) -> &'static [&'static str] {
+                match self {
+                    $(Code::$variant => &[$($also,)*],)*
+                }
+            }
+
+            /// The arguments that render each further wording as 08's
+            /// example, in the order of [`Code::also_templates`].
+            pub const fn also_examples(
+                self,
+            ) -> &'static [&'static [(&'static str, &'static str)]] {
+                match self {
+                    $(Code::$variant => &[$(&[$(($akey, $avalue),)*],)*],)*
+                }
+            }
+
+            /// 08's second wording for the message, the first its row gives
             /// after "also", if it has one; it shares the remedy.
             pub const fn also_template(self) -> Option<&'static str> {
-                match self {
-                    $(Code::$variant => {
-                        let t: &[&'static str] = &[$($also)?];
-                        if t.is_empty() { None } else { Some(t[0]) }
-                    })*
+                match self.also_templates() {
+                    [first, ..] => Some(first),
+                    [] => None,
                 }
             }
 
             /// The arguments that render the second wording as 08's example.
             pub const fn also_example_args(self) -> &'static [(&'static str, &'static str)] {
-                match self {
-                    $(Code::$variant => &[$($(($akey, $avalue),)*)?],)*
+                match self.also_examples() {
+                    [first, ..] => first,
+                    [] => &[],
                 }
             }
         }
@@ -319,7 +336,9 @@ catalog! {
         "pass one, or split the call",
         [("call", "step(&party[i], &party[j])")],
         also "{call}: {written} is written by {callee}, and {beside} is passed beside it",
-        [("call", "animate(self, self.body)"), ("written", "self"), ("callee", "animate"), ("beside", "self.body")];
+        [("call", "animate(self, self.body)"), ("written", "self"), ("callee", "animate"), ("beside", "self.body")],
+        also "{call}: {passed} is written through {callee}'s parameter, and {callee} reads {read}",
+        [("call", "p(&stats)"), ("passed", "stats"), ("callee", "p"), ("read", "stats")];
     ShadowsField = "D-SHADOWS-FIELD", Never,
         "local {name} shadows field {name}",
         "rename one",
@@ -699,7 +718,10 @@ catalog! {
         "{literal} is not exact in {ty}; using {value} ({num}/256); neighbor {neighbor} ({neighbor_num}/256)",
         "write {value}, the value it stores (ldh fix writes it), or the neighbor if that is what you meant",
         [("literal", "0.05"), ("ty", "fx"), ("value", "0.05078125"), ("num", "13"),
-         ("neighbor", "0.046875"), ("neighbor_num", "12")];
+         ("neighbor", "0.046875"), ("neighbor_num", "12")],
+        also "{literal} is not exact in {ty}; using {value} ({num}/256), the {end} {ty}",
+        [("literal", "127.998"), ("ty", "fx"), ("value", "127.99609375"), ("num", "32767"),
+         ("end", "largest")];
     ShiftSignedDivide = "W-SHIFT-SIGNED-DIVIDE", Never,
         "{expr} shifts a signed {ty} and feeds arithmetic; it floors (-1 >> {n} is -1) where {quotient} truncates (0)",
         "write {quotient} to truncate, or move the shift into a fn whose whole body it is, the spelling of floor division",

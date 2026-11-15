@@ -6,12 +6,14 @@
 //! writes through its own `inout` parameters are `Param` in its facts and
 //! overlap nothing here. A task copies its by-value arguments at the call
 //! (rulings ▸ Thirty-third round 3, open question 66), and takes no
-//! `inout` (D-INOUT-IN-TASK), so a task's call is never refused here. An
-//! `inout` argument overlapping a place the callee only reads, and an
-//! actor argument against the callee's facts, are not checked (open
-//! question 272; the facts name an actor's field by kind, so a write
-//! through the callee's own parameter would overlap its argument).
-//! D-EXCLUSIVITY in its second wording, at the call. A call exclusivity.rs
+//! `inout` (D-INOUT-IN-TASK), so a task's call is never refused here.
+//! D-EXCLUSIVITY in its second wording, at the call. An `inout` argument
+//! overlapping a place the callee reads, its callees' reads included, and
+//! does not write is refused in the third wording (question 272 (1)): the
+//! callee would read its own writes through it. An actor argument against
+//! the callee's facts is not checked (question 272 (2); the facts name an
+//! actor's field by kind, so a write through the callee's own parameter
+//! would overlap its argument). A call exclusivity.rs
 //! already refused for overlapping arguments is left to it
 //! ([`CheckedProgram::exclusive_calls`]): one call, one D-EXCLUSIVITY.
 //!
@@ -54,47 +56,91 @@ pub(crate) fn check(
         {
             continue;
         }
-        let Some(written) = callee_write(program, ctx, call.name, &p.target) else {
+        let (start, end) = call.node.range();
+        let span = b.parse.span(start, end);
+        let d = if let Some(written) = callee_write(program, ctx, call.name, &p.target) {
+            Diagnostic::from_catalog_also(
+                Code::Exclusivity,
+                span,
+                &[
+                    ("call", call.node.text()),
+                    ("written", &written.to_string()),
+                    ("callee", call.name),
+                    ("beside", p.arg.text()),
+                ],
+            )
+            .expect("08's second wording for D-EXCLUSIVITY")
+        } else if p.lent
+            && let Some(read) = callee_read(program, ctx, call.name, &p.target)
+        {
+            Diagnostic::from_catalog_alternative(
+                Code::Exclusivity,
+                1,
+                span,
+                &[
+                    ("call", call.node.text()),
+                    ("passed", p.arg.text()),
+                    ("callee", call.name),
+                    ("read", &read.to_string()),
+                ],
+            )
+            .expect("08's third wording for D-EXCLUSIVITY")
+        } else {
             continue;
         };
         reported.push(p.call);
-        let (start, end) = call.node.range();
-        let written = written.to_string();
-        let d = Diagnostic::from_catalog_also(
-            Code::Exclusivity,
-            b.parse.span(start, end),
-            &[
-                ("call", call.node.text()),
-                ("written", &written),
-                ("callee", call.name),
-                ("beside", p.arg.text()),
-            ],
-        )
-        .expect("08's second wording for D-EXCLUSIVITY")
-        .with_item(b.label.clone());
-        out.push(d);
+        out.push(d.with_item(b.label.clone()));
     }
     out
 }
 
 /// Each argument of a body's calls bound to an `inout` parameter without
 /// `&` (D-INOUT-UNMARKED) whose place the callee writes otherwise, with
-/// that write: `&` before it would make the call D-EXCLUSIVITY by [`check`]'s
-/// rule, so the elaborator withholds the fix (review rv59 F1; 08
-/// D-INOUT-UNMARKED). A task takes no `inout` (D-INOUT-IN-TASK).
-pub(crate) fn lent_written(
+/// that write, or else reads, with that read: `&` before it would make the
+/// call D-EXCLUSIVITY by [`check`]'s rule, so the elaborator withholds the
+/// fix (review rv59 F1; 08 D-INOUT-UNMARKED, Revision 192). A task takes
+/// no `inout` (D-INOUT-IN-TASK).
+pub(crate) fn lent_overlaps(
     program: &CheckedProgram<'_>,
     b: &Body<'_>,
     l: &Local<'_>,
     ctx: &Context<'_, '_>,
-) -> Vec<(SourceRange, Target)> {
+) -> Vec<(SourceRange, Lent)> {
     l.unmarked
         .iter()
         .filter_map(|p| {
-            let written = callee_write(program, ctx, l.calls[p.call].name, &p.target)?;
-            Some((SourceRange::of(b.file, p.arg), written.clone()))
+            let callee = l.calls[p.call].name;
+            let lent = match callee_write(program, ctx, callee, &p.target) {
+                Some(w) => Lent::Written(w.clone()),
+                None => Lent::Read(callee_read(program, ctx, callee, &p.target)?.clone()),
+            };
+            Some((SourceRange::of(b.file, p.arg), lent))
         })
         .collect()
+}
+
+/// What an `inout` argument, once marked, would overlap of its callee's
+/// effects ([`lent_overlaps`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Lent {
+    /// A place the callee writes otherwise.
+    Written(Target),
+    /// A place the callee reads and does not write otherwise.
+    Read(Target),
+}
+
+/// The first place callable `callee` reads, its callees' reads included,
+/// that overlaps `target`: the third wording's half (question 272 (1)).
+fn callee_read<'e>(
+    program: &CheckedProgram<'_>,
+    ctx: &'e Context<'_, '_>,
+    callee: &str,
+    target: &Target,
+) -> Option<&'e Target> {
+    ctx.callable(callee)?
+        .reads
+        .iter()
+        .find(|r| overlaps(program, r, target))
 }
 
 /// The first place callable `callee` writes, its callees' writes included,

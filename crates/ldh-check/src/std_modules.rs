@@ -43,6 +43,10 @@ pub struct StdModule {
     pub(crate) param_writes: HashMap<&'static str, Vec<bool>>,
     /// Each callable's effects, by qualified name, its targets qualified.
     pub(crate) effects: HashMap<&'static str, Effects>,
+    /// The callables that play a voice through `std.sound`, by qualified
+    /// name (question 107 (b)): a program's call of one is
+    /// D-VOICES-UNDECLARED's when no scene declares `voices`.
+    pub(crate) plays: HashSet<&'static str>,
     /// Whether the module declares a `var`: reading through its name
     /// otherwise reads no state.
     pub(crate) has_state: bool,
@@ -100,7 +104,9 @@ fn build(m: Module, files: &'static [Parse]) -> StdModule {
         .collect();
     let has_state = program.symbols.defs.values().any(|d| *d == Def::Var);
     let first_value = first_value(files);
+    let plays = program.voice_callables.iter().map(|n| q.name(n)).collect();
     StdModule {
+        plays,
         first_value,
         module: m,
         program,

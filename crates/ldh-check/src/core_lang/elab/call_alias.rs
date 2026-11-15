@@ -58,17 +58,17 @@ impl<'a> Elab<'a, '_> {
             .any(|(_, u)| clashes(syms, task, lent, u) || clashes(syms, task, u, lent))
     }
 
-    /// The place the callee writes otherwise that argument `e`, once marked
-    /// `&`, would overlap, as D-EXCLUSIVITY names it (`x`, `Hero.hp`); None
-    /// where the callee writes no such place.
-    pub(super) fn lent_written(&self, e: &Expr<'a>) -> Option<String> {
+    /// The place the callee writes otherwise, or else reads, that argument
+    /// `e`, once marked `&`, would overlap, as D-EXCLUSIVITY names it (`x`,
+    /// `Hero.hp`); None where the callee reaches no such place.
+    pub(super) fn lent_overlap(&self, e: &Expr<'a>) -> Option<&crate::effects::Lent> {
         let o = self.parenthesized_origin(e.origin);
         let at = crate::effects::SourceRange {
             file: o.file.0 as usize,
             start: o.span.start as usize,
             end: o.span.end as usize,
         };
-        self.lent_written.get(&at).map(ToString::to_string)
+        self.lent_overlaps.get(&at)
     }
 
     /// The storage argument `a` names, as exclusivity.rs ▸ arg_path writes

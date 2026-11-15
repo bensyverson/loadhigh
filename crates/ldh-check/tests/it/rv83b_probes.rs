@@ -263,20 +263,22 @@ fn a_contextual_value_returned_from_no_result_is_the_returns_mismatch() {
 }
 
 /// F5: a protocol's name in a `let` clause is the set of its live
-/// conformers, no optional: D-NEVER-NONE worded as for a callable's name.
+/// conformers, no optional: D-NEVER-NONE worded as for a callable's name,
+/// its binding form's remedy a `for` over the set (rulings ▸ Eighty-sixth
+/// round 4).
 #[test]
 fn a_protocol_let_clause_is_never_none() {
     let head = "protocol Hp { hp: u8 }\nactor Shot: Hp 8x8 {\n  hp: u8 = 1\n}\n";
     with_and_beside(
         &format!("{head}proc p() {{\n  if let Hp {{\n    return\n  }}\n}}\n"),
         &[
-            "D-NEVER-NONE [let Hp] Hp cannot be none here (it names a protocol), so let Hp always holds | drop let Hp; Hp is not an optional",
+            "D-NEVER-NONE [let Hp] Hp cannot be none here (it names a protocol), so let Hp always holds | write for h in Hp { … }, and h for Hp in its body",
         ],
     );
     with_and_beside(
         &format!("{head}proc p() {{\n  if let h = Hp {{\n    return\n  }}\n}}\n"),
         &[
-            "D-NEVER-NONE [let h = Hp] Hp cannot be none here (it names a protocol), so let h = Hp always holds | drop let h = Hp and write Hp for h",
+            "D-NEVER-NONE [let h = Hp] Hp cannot be none here (it names a protocol), so let h = Hp always holds | write for h in Hp { … }",
         ],
     );
 }

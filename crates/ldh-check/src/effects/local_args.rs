@@ -20,6 +20,9 @@ pub(crate) struct Passed<'a> {
     pub call: usize,
     pub arg: Node<'a>,
     pub target: Target,
+    /// Passed with `&` to an `inout` parameter, which the callee writes
+    /// through: it may not overlap what the callee reads either.
+    pub lent: bool,
 }
 
 impl<'a> Walker<'_, 'a> {
@@ -45,7 +48,7 @@ impl<'a> Walker<'_, 'a> {
                 if let Some(p) = a.place() {
                     let (to, _) = self.scope.place(p);
                     if let Some(p) = beyond(index, p.0, to) {
-                        self.out.passed.push(p);
+                        self.out.passed.push(Passed { lent: true, ..p });
                     }
                 }
                 continue;
@@ -90,6 +93,7 @@ fn beyond(call: usize, arg: Node<'_>, to: Storage) -> Option<Passed<'_>> {
             call,
             arg,
             target: t,
+            lent: false,
         }),
         _ => None,
     }

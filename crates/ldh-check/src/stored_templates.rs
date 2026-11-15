@@ -22,7 +22,8 @@
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{
-    Arg, AssignStmt, Expr, FieldDecl, Hole, Item, ItemKind, LetStmt, Literal, Node, Place, VarStmt,
+    Arg, AssignStmt, Expr, FieldDecl, Hole, Item, ItemKind, LetStmt, Literal, Node, Param, Place,
+    VarStmt,
 };
 
 use crate::program::{CheckedProgram, NodeKey, Resolution};
@@ -173,6 +174,13 @@ impl<'a> Pass<'_, 'a> {
                     stored(AssignStmt(n).place().map(|p| p.0.text().trim()))
                 }
                 N::Field if is_value => stored(FieldDecl(n).name().map(|w| w.text)),
+                // A record's field is a parameter of its constructor.
+                N::Param if is_value && item.kind == ItemKind::Record => {
+                    stored(Param(n).name().map(|w| w.text))
+                }
+                // A callable's default is stored in its parameter when a
+                // call leaves it out.
+                N::Param if is_value => stored(default_of(item, Param(n)).as_deref()),
                 N::ReturnStmt if is_value => stored(result_of(item).as_deref()),
                 N::TextStmt if is_value && exprs == 0 => At::Shown,
                 N::WaitExpr => self.wait_child(n, c, is_value, exprs),
@@ -281,6 +289,17 @@ impl<'a> Pass<'_, 'a> {
             self.out.push(d);
         }
     }
+}
+
+/// `the default of parameter t of proc p`: where a callable's parameter
+/// default is stored.
+fn default_of(item: &Item<'_>, p: Param<'_>) -> Option<String> {
+    let of = result_of(item)?;
+    let callable = of.strip_prefix("the result of ")?;
+    Some(format!(
+        "the default of parameter {} of {callable}",
+        p.name()?.text
+    ))
 }
 
 /// `the result of fn label`: what a template returned is stored in.

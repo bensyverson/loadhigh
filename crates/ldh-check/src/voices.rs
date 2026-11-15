@@ -3,14 +3,15 @@
 //! D-VOICE-UNKNOWN: a scene's `voices` names something that is not one of
 //! the target's voices. D-VOICES-UNDECLARED: the program plays a voice
 //! through `std.sound` and no scene declares `voices`, so every such call
-//! would stop the interpreter. Only the program's own calls count, never a
-//! call made inside another std module (`std.sequencer`'s), nor a
-//! `std.sound` item that acts on no voice (open question 107, option (a)).
-//! A file with no scene is not a whole game (a std module, one file of a
+//! would stop the interpreter. The program's own calls count: of a
+//! `std.sound` proc that acts on a voice, and of another std module's
+//! callable that reaches one at any depth (`sequencer.perform`; question
+//! 107, option (b)), never a `std.sound` item that acts on no voice. A
+//! file with no scene is not a whole game (a std module, one file of a
 //! program checked alone), so it is never told to declare one. A call
 //! through a selective import, `use std.sound { pulse }`, counts as
 //! `sound.pulse` (call_facts.rs, the pass over calls, which keeps the
-//! first in source order).
+//! first in source order and finds which callables play).
 //!
 //! Also the scene's settings named twice (rulings ▸ Fortieth round 10,
 //! question 110): a voice twice in one line is D-MEMBER-TWICE, and a second
@@ -25,10 +26,11 @@ use crate::check_sources::DEFAULT_TARGET;
 use crate::program::CheckedProgram;
 
 /// The `std.sound` procs that act on a voice: a strike, a tune, a stop, a
-/// setting of one voice (`sweep` is pulse one's, `shape` the wave
-/// voice's). `master` acts on no voice, so it is not here.
-pub(crate) const VOICE_PROCS: [&str; 8] = [
-    "pulse", "sweep", "wave", "shape", "noise", "tune", "stop", "pan",
+/// setting of one voice (`sweep` and `glide` are pulse one's, `shape` and
+/// `volume` the wave voice's; 05-kernel-sequencer Revision 36). `master`
+/// acts on no voice, so it is not here.
+pub(crate) const VOICE_PROCS: [&str; 10] = [
+    "pulse", "sweep", "glide", "wave", "shape", "volume", "noise", "tune", "stop", "pan",
 ];
 
 /// The program's voice diagnostics: D-VOICE-UNKNOWN at each name no voice

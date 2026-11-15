@@ -1,11 +1,12 @@
 //! The pass over a program's calls (question 428 (c); design part 12 ▸
 //! Where the checks no judge owns live): D-EXCLUSIVITY at each call whose
 //! arguments overlap (exclusivity.rs holds the rule), the calls it refuses,
-//! which the effects pass skips, and the first call that plays a voice
-//! (voices.rs). A CST pass reading the side tables' resolutions, before
-//! the effects pass, moved from the walk.
+//! which the effects pass skips, the first call that plays a voice
+//! (voices.rs), and which callables play one (question 107 (b)). A CST
+//! pass reading the side tables' resolutions, before the effects pass,
+//! moved from the walk.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ldh_diag::Code;
 use ldh_syntax::ast::{Arg, Expr, Item, Node, Place, PlaceSeg};
@@ -18,7 +19,7 @@ use crate::symbols::Def;
 
 /// What the pass over a program's calls finds.
 #[derive(Default)]
-pub(crate) struct CallFacts {
+pub(crate) struct CallFacts<'a> {
     /// Each D-EXCLUSIVITY.
     pub diags: Vec<ldh_diag::Diagnostic>,
     /// The calls those refuse, which the effect pass skips
@@ -28,13 +29,20 @@ pub(crate) struct CallFacts {
     /// that plays a voice, reported only if no scene declares `voices`
     /// (voices.rs).
     pub first_voice_call: Option<(usize, ldh_diag::Diagnostic)>,
+    /// The program's `fn`s, `proc`s and `task`s that play a voice: by a
+    /// call of a voice proc of `std.sound`, of a std callable that plays
+    /// one, or of another of these (question 107 (b)). A std module's are
+    /// what a program's call of its members is judged by.
+    pub plays: HashSet<&'a str>,
+    /// Each callable's callees, by name, while the pass runs.
+    callees: HashMap<&'a str, HashSet<&'a str>>,
 }
 
 /// D-EXCLUSIVITY and the first call that plays a voice, over every call of
 /// `program` whose callee resolves to a declared callable: a CST pass on
 /// the elaborator's resolutions, before the effect pass, moved from the
 /// walk (question 428 (c)).
-pub(crate) fn check(program: &crate::program::CheckedProgram<'_>) -> CallFacts {
+pub(crate) fn check<'a>(program: &crate::program::CheckedProgram<'a>) -> CallFacts<'a> {
     let syms = &program.symbols;
     let writes = program_writes(syms, program.files);
     let mut out = CallFacts::default();
@@ -61,8 +69,33 @@ pub(crate) fn check(program: &crate::program::CheckedProgram<'_>) -> CallFacts {
             }
         }
     }
+    out.plays = plays(&out.callees);
     out
 }
+
+/// The callables `callees` names that call a voice-playing callable, at
+/// any depth, its seeds being the voice calls themselves (`Calls::plays`
+/// records them under [`VOICE`]).
+fn plays<'a>(callees: &HashMap<&'a str, HashSet<&'a str>>) -> HashSet<&'a str> {
+    let mut plays: HashSet<&str> = HashSet::from([VOICE]);
+    loop {
+        let before = plays.len();
+        for (caller, cs) in callees {
+            if !plays.contains(caller) && cs.iter().any(|c| plays.contains(c)) {
+                plays.insert(caller);
+            }
+        }
+        if plays.len() == before {
+            break;
+        }
+    }
+    plays.remove(VOICE);
+    plays
+}
+
+/// The callee a call that plays a voice is recorded as: no declared name,
+/// since it holds a space.
+const VOICE: &str = "a voice";
 
 /// The calls of one item.
 struct Calls<'a, 'p> {
@@ -76,7 +109,7 @@ struct Calls<'a, 'p> {
 impl<'a> Calls<'a, '_> {
     /// D-EXCLUSIVITY at `n` when it is a call (a statement's, an
     /// expression's or an awaited task's) of a declared callable.
-    fn at(&self, n: Node<'a>, out: &mut CallFacts) {
+    fn at(&self, n: Node<'a>, out: &mut CallFacts<'a>) {
         let (callee, args): (Option<(&'a str, Node<'a>)>, Vec<Arg<'a>>) = match n.kind() {
             NodeKind::CallStmt => {
                 let c = ldh_syntax::ast::CallStmt(n);
@@ -108,20 +141,47 @@ impl<'a> Calls<'a, '_> {
             out.diags.push(d);
             out.refused.insert(NodeKey::of(self.file, n));
         }
-        self.voice_call(callee, at, out);
+        let plays = self.plays(callee);
+        if let Some(caller) = self.callable_item() {
+            let to = if plays { VOICE } else { callee };
+            out.callees.entry(caller).or_default().insert(to);
+        }
+        if plays {
+            self.voice_call(callee, at, out);
+        }
     }
 
-    /// Keeps D-VOICES-UNDECLARED at callee `at`, a call of `callee`, when
-    /// it is a [`crate::voices::VOICE_PROCS`] proc of `std.sound` and
-    /// precedes the call kept so far.
-    fn voice_call(&self, callee: &str, at: Node<'a>, out: &mut CallFacts) {
-        let sound = ldh_std::Module::Sound.name();
-        let Some(proc_name) = callee.strip_prefix(sound).and_then(|m| m.strip_prefix('.')) else {
-            return;
-        };
-        if !crate::voices::VOICE_PROCS.contains(&proc_name) {
-            return;
+    /// The name of the item being walked, when it is a callable.
+    fn callable_item(&self) -> Option<&'a str> {
+        use ldh_syntax::ast::ItemKind;
+        if !matches!(
+            self.item.kind,
+            ItemKind::Fn | ItemKind::Proc | ItemKind::Task
+        ) {
+            return None;
         }
+        self.item.name().map(|n| n.text)
+    }
+
+    /// Whether a call of `callee` plays a voice: a
+    /// [`crate::voices::VOICE_PROCS`] proc of `std.sound`, or a member of
+    /// another std module that plays one (question 107 (b)). The program's
+    /// own callables are judged at their own calls.
+    fn plays(&self, callee: &str) -> bool {
+        let Some((module, member)) = callee.split_once('.') else {
+            return false;
+        };
+        if module == ldh_std::Module::Sound.name() {
+            return crate::voices::VOICE_PROCS.contains(&member);
+        }
+        self.program
+            .std_module(module)
+            .is_some_and(|m| m.plays.contains(callee))
+    }
+
+    /// Keeps D-VOICES-UNDECLARED at callee `at`, a call of `callee` that
+    /// plays a voice, when it precedes the call kept so far.
+    fn voice_call(&self, callee: &str, at: Node<'a>, out: &mut CallFacts) {
         let (start, end) = at.range();
         let order = (self.file, start);
         if out
@@ -131,11 +191,10 @@ impl<'a> Calls<'a, '_> {
         {
             return;
         }
-        let call = format!("{sound}.{proc_name}");
         let d = ldh_diag::Diagnostic::from_catalog(
             Code::VoicesUndeclared,
             self.parse.span(start, end),
-            &[("call", &call)],
+            &[("call", callee)],
         )
         .expect("08's template for D-VOICES-UNDECLARED")
         .with_item(crate::tile_handles::label(&self.item, start));

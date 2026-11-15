@@ -27,6 +27,13 @@ pub(crate) enum Form<'s> {
     Unwrap,
     /// `let p = s`: the binder's text.
     Bind(&'s str),
+    /// `let p = s` of a set of actors, a pool or a protocol, which has no
+    /// fields to write `s` for `p` in (rulings ▸ Eighty-sixth round 4):
+    /// the binder's text.
+    Each(&'s str),
+    /// `let s` of a set of actors, which leaves no condition once dropped:
+    /// the binder a `for` over it takes ([`each_binder`]).
+    EachName(&'s str),
     /// `let p = s else { … }`: the binder's text.
     LetElse(&'s str),
     /// A `none =>` arm of `match s`.
@@ -371,6 +378,16 @@ fn lone_link_base(e: Expr<'_>) -> Option<Expr<'_>> {
     }
 }
 
+/// The binder a `for` over the set named `s` takes in a remedy: the
+/// first letter of its last name, lowercased (`h` for `Hp`, `k` for `ks`).
+pub(crate) fn each_binder(s: &str) -> String {
+    let last = s.rsplit('.').next().unwrap_or(s);
+    match last.chars().next() {
+        Some(c) if c.is_ascii_alphabetic() => c.to_ascii_lowercase().to_string(),
+        _ => "x".to_owned(),
+    }
+}
+
 /// D-NEVER-NONE's `test`, `outcome` and `action` for `form` on subject
 /// `s`. `reference`: `s` is a reference known to exist; otherwise a value
 /// of a type that has no none at all, such as `5` (rulings ▸ Forty-ninth
@@ -401,6 +418,16 @@ pub(crate) fn wording(form: &Form<'_>, s: &str, reference: bool) -> (String, &'s
             format!("let {p} = {s}"),
             "always holds",
             format!("drop let {p} = {s} and write {s} for {p}"),
+        ),
+        Form::Each(p) => (
+            format!("let {p} = {s}"),
+            "always holds",
+            format!("write for {p} in {s} {{ … }}"),
+        ),
+        Form::EachName(p) => (
+            format!("let {s}"),
+            "always holds",
+            format!("write for {p} in {s} {{ … }}, and {p} for {s} in its body"),
         ),
         Form::LetElse(p) => (
             format!("let {p} = {s}"),

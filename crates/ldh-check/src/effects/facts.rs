@@ -162,9 +162,10 @@ pub struct EffectFacts {
     /// narrowing a wait ends (question 282).
     pub(crate) killable: HashSet<String>,
     /// Each argument bound to an `inout` parameter without `&` whose place
-    /// the callee writes otherwise, with that write (by_value.rs ▸
-    /// lent_written): D-INOUT-UNMARKED's fix is withheld there.
-    pub(crate) lent_written: HashMap<SourceRange, Target>,
+    /// the callee writes otherwise or reads, with that write or read
+    /// (by_value.rs ▸ lent_overlaps): D-INOUT-UNMARKED's fix is withheld
+    /// there.
+    pub(crate) lent_overlaps: HashMap<SourceRange, super::Lent>,
 }
 
 /// Where a node stands in the program's sources: its file's index and its

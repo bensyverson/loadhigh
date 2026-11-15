@@ -200,10 +200,12 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
         exclusive_calls: Default::default(),
         optional_passed: tables.optional_passed,
         effects: EffectFacts::default(),
+        voice_callables: Default::default(),
     };
     // Before the effect pass, which skips a call refused here.
     let calls = call_facts::check(&program);
     program.exclusive_calls = calls.refused;
+    program.voice_callables = calls.plays;
     let (effects, effect_diags) = effects::analyze(&program);
     program.effects = effects;
     let mut diagnostics = calls.diags;

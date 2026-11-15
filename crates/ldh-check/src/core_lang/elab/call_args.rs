@@ -176,10 +176,14 @@ impl<'a> Elab<'a, '_> {
             ("ty", ty.as_str()),
             ("arg", arg.as_str()),
         ];
-        let written_by_callee = self.lent_written(e);
+        let overlap = self.lent_overlap(e).cloned();
         let lent = typed.as_ref().map(|t| match self.lendable(e, t, want) {
             Lend::Fits if self.lent_beside(at) => Lend::Beside,
-            Lend::Fits if written_by_callee.is_some() => Lend::Written,
+            Lend::Fits => match &overlap {
+                Some(crate::effects::Lent::Written(w)) => Lend::Written(w.to_string()),
+                Some(crate::effects::Lent::Read(r)) => Lend::Read(r.to_string()),
+                None => Lend::Fits,
+            },
             l => l,
         });
         let d = match (place, lent) {
@@ -211,13 +215,18 @@ impl<'a> Elab<'a, '_> {
                     "pass a place no other argument of {callee} names: inout may not overlap another argument"
                 )),
             // 08 D-EXCLUSIVITY: marked, it would alias the callee's own write.
-            (Some(_), Some(Lend::Written)) => {
-                let written = written_by_callee.unwrap_or_default();
-                self.catalog(Code::InoutUnmarked, e.origin, &args)
-                    .with_remedy(format!(
-                        "pass a place {callee} does not write itself: {callee} writes {written}, and inout may not overlap it"
-                    ))
-            }
+            (Some(_), Some(Lend::Written(written))) => self
+                .catalog(Code::InoutUnmarked, e.origin, &args)
+                .with_remedy(format!(
+                    "pass a place {callee} does not write itself: {callee} writes {written}, and inout may not overlap it"
+                )),
+            // Question 272 (1): marked, it would be written under the
+            // callee's own read.
+            (Some(_), Some(Lend::Read(read))) => self
+                .catalog(Code::InoutUnmarked, e.origin, &args)
+                .with_remedy(format!(
+                    "pass a place {callee} does not read: {callee} reads {read}, and inout may not overlap it"
+                )),
             (Some(_), Some(Lend::OtherType)) => self
                 .catalog(Code::InoutUnmarked, e.origin, &args)
                 .with_remedy(format!(
@@ -423,7 +432,7 @@ pub(super) struct ArgAt<'x, 'a> {
 }
 
 /// What `&` before an argument bound to an `inout` parameter would lend.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 enum Lend {
     /// A place that may be written, of exactly the parameter's type.
     Fits,
@@ -435,8 +444,11 @@ enum Lend {
     Beside,
     /// A place that fits but that the callee writes otherwise, its
     /// callees' writes included (D-EXCLUSIVITY once marked; call_alias.rs
-    /// ▸ lent_written).
-    Written,
+    /// ▸ lent_overlap): the write.
+    Written(String),
+    /// A place that fits but that the callee reads, its callees' reads
+    /// included (D-EXCLUSIVITY's third wording once marked): the read.
+    Read(String),
     /// A value, or a place no write may reach.
     NotWritable,
 }

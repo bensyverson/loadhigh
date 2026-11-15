@@ -306,30 +306,54 @@ impl<'a> Elab<'a, '_> {
     /// warning W-INEXACT-LITERAL where rounding changed it.
     pub(super) fn fixed_into(&mut self, f: Fixed, s: Scalar, origin: Origin, ty: &str) -> Val {
         if !f.exact {
-            self.inexact(f, origin, ty);
+            self.inexact(f, s, origin, ty);
         }
         fixed_const(f.raw, s, origin)
     }
 
-    fn inexact(&mut self, f: Fixed, origin: Origin, ty: &str) {
+    fn inexact(&mut self, f: Fixed, s: Scalar, origin: Origin, ty: &str) {
         let lit = self.text(origin);
         let (value, neighbor) = (
             crate::write::decimal(f.raw),
             crate::write::decimal(f.neighbor),
         );
         let (num, nnum) = (f.raw.to_string(), f.neighbor.to_string());
-        let d = self.catalog(
-            Code::InexactLiteral,
-            origin,
-            &[
-                ("literal", lit),
-                ("ty", ty),
-                ("value", &value),
-                ("num", &num),
-                ("neighbor", &neighbor),
-                ("neighbor_num", &nnum),
-            ],
-        );
+        let d = if fits(s, f.neighbor) {
+            self.catalog(
+                Code::InexactLiteral,
+                origin,
+                &[
+                    ("literal", lit),
+                    ("ty", ty),
+                    ("value", &value),
+                    ("num", &num),
+                    ("neighbor", &neighbor),
+                    ("neighbor_num", &nnum),
+                ],
+            )
+        } else {
+            // At the type's end the other neighbor is outside it, and
+            // written would be D-LITERAL-RANGE (review rv24 F6).
+            let end = if f.neighbor > f.raw {
+                "largest"
+            } else {
+                "smallest"
+            };
+            self.catalog_also(
+                Code::InexactLiteral,
+                origin,
+                &[
+                    ("literal", lit),
+                    ("ty", ty),
+                    ("value", &value),
+                    ("num", &num),
+                    ("end", end),
+                ],
+            )
+            .with_remedy(format!(
+                "write {value}, the value it stores (ldh fix writes it)"
+            ))
+        };
         let d = d
             .with_fix(self.span(origin.file.0, origin.span), lit, value.clone())
             .expect("W-INEXACT-LITERAL is fixable");

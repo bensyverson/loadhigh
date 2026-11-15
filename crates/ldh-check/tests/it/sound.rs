@@ -204,6 +204,9 @@ fn every_call_that_acts_on_a_voice_counts() {
         "sound.tune(.wave, 0)",
         "sound.stop(.pulse1)",
         "sound.pan(.noise, .left)",
+        // 05-kernel-sequencer Revision 36: pulse one's and the wave's.
+        "sound.glide(sound.Tone(), 0, sound.Sweep(), 4)",
+        "sound.volume(.full)",
     ] {
         let src = format!(
             "{SOUND}let SHAPE: u8[32] = [for i in 0..32: i & 15]\nproc p() {{\n  {call}\n}}\nscene Title {{\n  p()\n}}\n"
@@ -255,11 +258,72 @@ fn master_pitch_and_the_types_are_silent() {
     ));
 }
 
+const SEQ: &str = "use std.sequencer\nvar clock: sequencer.Clock\nvar part: sequencer.Part\nvar voice: sequencer.Track\n";
+
 #[test]
-fn std_sequencers_own_calls_do_not_count() {
-    // Question 107, option (a): the program's own calls only.
-    clean(
-        "use std.sequencer\nvar clock: sequencer.Clock\nvar part: sequencer.Part\nvar voice: sequencer.Track\nscene Band {\n  every frame {\n    sequencer.step(&clock)\n    sequencer.perform(&voice, clock, sequencer.Key(), sequencer.Inst(), part, .pulse1)\n  }\n  loop { yield }\n}\n",
+fn a_std_callable_that_reaches_a_voice_counts() {
+    // Question 107, option (b): `perform` strikes through `begin`,
+    // `strike` and `sing`, each in std.sequencer, so the program's call of
+    // it plays a voice. `step` plays none and is first, so is not named.
+    let src = format!(
+        "{SEQ}scene Band {{\n  every frame {{\n    sequencer.step(&clock)\n    sequencer.perform(&voice, clock, sequencer.Key(), sequencer.Inst(), part, .pulse1)\n  }}\n  loop {{ yield }}\n}}\n"
+    );
+    only(
+        &src,
+        "D-VOICES-UNDECLARED",
+        8,
+        "the program calls sequencer.perform, but no scene declares the voices it plays",
+    );
+}
+
+#[test]
+fn a_std_callable_that_reaches_no_voice_is_silent() {
+    clean(&format!(
+        "{SEQ}scene Band {{\n  every frame {{\n    sequencer.step(&clock)\n    sequencer.blank(&part)\n  }}\n  loop {{ yield }}\n}}\n"
+    ));
+}
+
+#[test]
+fn a_std_callable_that_calls_std_sound_directly_counts() {
+    // `hush` calls `sound.stop` in its own body.
+    let src =
+        format!("{SEQ}scene Band {{\n  sequencer.hush(&voice, .wave)\n  loop {{ yield }}\n}}\n");
+    expect(&src, "D-VOICES-UNDECLARED", 6, "sequencer.hush");
+}
+
+#[test]
+fn a_selectively_imported_std_callable_counts_by_its_module() {
+    let src = "use std.sequencer { hush, Track }\nvar voice: Track\nproc quiet() {\n  hush(&voice, .noise)\n}\nscene Band {\n  quiet()\n  loop { yield }\n}\n";
+    only(
+        src,
+        "D-VOICES-UNDECLARED",
+        4,
+        "the program calls sequencer.hush, but no scene declares the voices it plays",
+    );
+}
+
+#[test]
+fn a_std_callable_that_plays_is_silent_beside_a_declaration() {
+    without(
+        &format!(
+            "{SEQ}scene Band {{\n  voices pulse1\n  sequencer.hush(&voice, .pulse1)\n  loop {{ yield }}\n}}\n"
+        ),
+        "D-VOICES-UNDECLARED",
+    );
+}
+
+#[test]
+fn a_program_proc_that_reaches_a_voice_is_reported_at_its_own_std_call() {
+    // The program's own callables are not followed: the report stays at
+    // the call into std, the first in source order.
+    let src = format!(
+        "{SEQ}proc quiet() {{\n  sequencer.hush(&voice, .wave)\n}}\nscene Band {{\n  quiet()\n  loop {{ yield }}\n}}\n"
+    );
+    only(
+        &src,
+        "D-VOICES-UNDECLARED",
+        6,
+        "the program calls sequencer.hush, but no scene declares the voices it plays",
     );
 }
 

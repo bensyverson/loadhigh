@@ -86,6 +86,9 @@ pub struct CheckedProgram<'a> {
     pub optional_passed: HashSet<NodeKey>,
     /// Every body's writes, reads and waits (part 2).
     pub effects: EffectFacts,
+    /// The callables that play a voice through `std.sound`, at any depth
+    /// (call_facts.rs; question 107 (b)).
+    pub voice_callables: HashSet<&'a str>,
 }
 
 impl CheckedProgram<'_> {

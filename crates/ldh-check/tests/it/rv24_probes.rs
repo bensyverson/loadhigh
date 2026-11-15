@@ -313,15 +313,34 @@ task t2(b: Ball?) {
 /// meant", and at a type's end that neighbor does not fit the type:
 /// `127.998` in `fx` names 128.0, which is D-LITERAL-RANGE when written
 /// (ldh-tables' literal.rs ▸ `neighbor` is `toward + 1` unchecked against
-/// the range). A remedy followed must check clean.
+/// the range). A remedy followed must check clean. At a type's end there
+/// is no neighbor in the type, so 08's second wording names the end
+/// instead (08 ▸ Revision 191), and its remedy offers only the value it
+/// stores.
 #[test]
-#[ignore = "rv24: W-INEXACT-LITERAL at a type's end names a neighbor outside the type"]
 fn an_inexact_literals_neighbor_fits_its_type() {
-    let ds = checked("proc t() {\n  let a: fx = 127.998\n}\n");
-    assert_eq!(ds.len(), 1, "{ds:#?}");
+    for (literal, value, num, end) in [
+        ("127.998", "127.99609375", "32767", "largest"),
+        ("-128.001", "-128.0", "-32768", "smallest"),
+    ] {
+        let ds = checked(&format!("proc t() {{\n  let a: fx = {literal}\n}}\n"));
+        assert_eq!(ds.len(), 1, "{ds:#?}");
+        assert_eq!(
+            ds[0].message,
+            format!("{literal} is not exact in fx; using {value} ({num}/256), the {end} fx")
+        );
+        assert_eq!(
+            ds[0].remedy.as_deref(),
+            Some(format!("write {value}, the value it stores (ldh fix writes it)").as_str())
+        );
+        clean(&format!("proc t() {{\n  let a: fx = {value}\n}}\n"));
+    }
+    // Inside the type the neighbor is named, and fits.
+    let ds = checked("proc t() {\n  let a: fx = 127.993\n}\n");
     let m = &ds[0].message;
     let neighbor = m.split("neighbor ").nth(1).unwrap_or("");
     let value = neighbor.split(' ').next().unwrap_or("");
+    assert!(!value.is_empty(), "{m}");
     clean(&format!("proc t() {{\n  let a: fx = {value}\n}}\n"));
 }
 
@@ -332,10 +351,50 @@ fn an_inexact_literals_neighbor_fits_its_type() {
 /// author cannot rename a field the protocol requires. The protocol's
 /// declaration is where the program can be fixed.
 #[test]
-#[ignore = "rv24: a protocol may require a field no kind may declare (D-SHADOWS-BUILTIN only at the kind)"]
+#[ignore = "rv24 F7, question 521: a protocol may require a field no kind may declare (D-SHADOWS-BUILTIN only at the kind)"]
 fn a_protocol_field_no_kind_may_declare_is_refused_at_the_protocol() {
     let got =
         all("protocol Timed {\n  ticks: u16\n}\nactor Clock: Timed 8x8 {\n  ticks: u16 = 0\n}\n");
     assert_eq!(got.len(), 1, "{got:#?}");
     assert!(got[0].ends_with(":2"), "{got:#?}");
+}
+
+// ---- (4) the effects CFG's exits out of suspend and allow ------------------
+
+/// Z4Aqid (3): a `break` out of an inner loop from inside `suspend` or
+/// `allow` is a wait-free path back to the outer loop's head, as a race's
+/// is; effects/cfg.rs ▸ `paths` keeps a `continue` there (rv26 F1, pinned
+/// by rv26_probes) and a `break` the same way.
+#[test]
+fn a_break_out_of_suspend_or_allow_is_a_path_on() {
+    let body = "actor Paddle 8x8 {
+  vy: i8 = 0
+}
+task a() {
+  loop {
+    loop {
+      suspend Paddle {
+        if flag { break }
+      }
+      wait 1
+    }
+  }
+}
+task b() {
+  loop {
+    loop {
+      allow tear {
+        guard flag else { break }
+      }
+      wait 1
+    }
+  }
+}
+";
+    let got: Vec<u32> = checked(&with(body))
+        .iter()
+        .filter(|d| d.code.name() == "D-LOOP-WITHOUT-WAIT")
+        .map(|d| d.primary.line - 5)
+        .collect();
+    assert_eq!(got, [5, 15], "{:#?}", all(&with(body)));
 }

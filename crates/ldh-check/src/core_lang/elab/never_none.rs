@@ -67,10 +67,15 @@ impl<'a> Elab<'a, '_> {
             value_why(&old)
         };
         let binder = self.text(pattern.origin);
-        let form = if unwrap {
-            Form::Unwrap
-        } else {
-            Form::Bind(binder)
+        let pool = self.names.by_origin.get(&value.origin) == Some(&Res::Item(Def::Pool));
+        let each = crate::optional_flow::never::each_binder(s);
+        let form = match (unwrap, pool) {
+            // Dropping `let ks` would leave no condition.
+            (true, true) => Form::EachName(&each),
+            (true, false) => Form::Unwrap,
+            // `ks.hp` names no field, so a pool's binder is walked over.
+            (false, true) => Form::Each(binder),
+            (false, false) => Form::Bind(binder),
         };
         Some(self.never_none_at(origin, s, &why, &form, reference))
     }

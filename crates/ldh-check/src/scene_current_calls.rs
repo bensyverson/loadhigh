@@ -3,7 +3,7 @@
 //! question 222): a callable names the fields its body names and those its
 //! callees name, each with the place in the callable that names it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Item, ItemKind, Node, Place};
@@ -56,6 +56,8 @@ pub(super) struct Uses<'a> {
     /// Each actor's and scene's body.
     callers: Vec<(usize, Item<'a>, Vec<Step<'a>>)>,
     callables: HashMap<&'a str, Callable<'a>>,
+    /// The callables' names in declaration order, each once.
+    order: Vec<&'a str>,
 }
 
 impl<'a> Uses<'a> {
@@ -63,6 +65,7 @@ impl<'a> Uses<'a> {
         let mut uses = Uses {
             callers: Vec::new(),
             callables: HashMap::new(),
+            order: Vec::new(),
         };
         for (file, parse) in program.files.iter().enumerate() {
             for item in parse.file().items() {
@@ -79,7 +82,13 @@ impl<'a> Uses<'a> {
                 };
                 if let Some(name) = item.name().map(|n| n.text) {
                     let steps = steps(program, file, &item);
-                    uses.callables.insert(name, Callable { file, word, steps });
+                    if uses
+                        .callables
+                        .insert(name, Callable { file, word, steps })
+                        .is_none()
+                    {
+                        uses.order.push(name);
+                    }
                 }
             }
         }
@@ -129,66 +138,149 @@ impl<'a> Uses<'a> {
 
     /// The fields each callable names, its own and its callees', each once
     /// at the first place found. The call graph is acyclic (D-RECURSION),
-    /// but a cycle is cut rather than followed; walked with an explicit
-    /// stack, so a long chain of calls costs no native stack.
+    /// but a cycle beside that error is read whole: every callable in it
+    /// names what any of them names, so the result is the same whichever
+    /// callable is met first (review rv96 F2). The callables are taken in
+    /// declaration order, and the cycles found without native recursion,
+    /// so a long chain of calls costs no native stack.
     fn callable_names(&self) -> HashMap<&'a str, Vec<Named<'a>>> {
-        let mut done: HashMap<&'a str, Vec<Named<'a>>> = HashMap::new();
-        let mut open: HashSet<&'a str> = HashSet::new();
-        for &start in self.callables.keys() {
-            let mut todo = vec![(start, false)];
-            while let Some((name, ready)) = todo.pop() {
-                if done.contains_key(name) {
-                    continue;
-                }
-                let Some(c) = self.callables.get(name) else {
-                    continue;
-                };
-                if !ready {
-                    if !open.insert(name) {
-                        continue;
-                    }
-                    todo.push((name, true));
-                    for step in &c.steps {
-                        if let Step::Calls(_, callee) = *step
-                            && !done.contains_key(callee)
-                            && !open.contains(callee)
-                        {
-                            todo.push((callee, false));
-                        }
-                    }
-                    continue;
-                }
-                let mut out: Vec<Named<'a>> = Vec::new();
-                let mut push = |n: Named<'a>| {
-                    if !out.iter().any(|o| (o.scene, o.field) == (n.scene, n.field)) {
-                        out.push(n);
-                    }
-                };
+        let ix: HashMap<&'a str, usize> = self
+            .order
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (*n, i))
+            .collect();
+        let body = |i: usize| &self.callables[self.order[i]];
+        let calls: Vec<Vec<usize>> = (0..self.order.len())
+            .map(|i| {
+                body(i)
+                    .steps
+                    .iter()
+                    .filter_map(|s| match *s {
+                        Step::Calls(_, callee) => ix.get(callee).copied(),
+                        Step::Names(..) => None,
+                    })
+                    .collect()
+            })
+            .collect();
+        let mut done: Vec<Option<Vec<Named<'a>>>> = vec![None; self.order.len()];
+        for comp in components(&calls) {
+            let own = |i: usize, out: &mut Vec<Named<'a>>, whole: &[Named<'a>]| {
+                let c = body(i);
                 for step in &c.steps {
                     match *step {
-                        Step::Names(node, scene, field) => push(Named {
-                            scene,
-                            field,
-                            via: Some(Via {
-                                file: c.file,
-                                node,
-                                word: c.word,
-                                callable: name,
-                            }),
-                        }),
-                        Step::Calls(_, callee) => {
-                            for n in done.get(callee).into_iter().flatten() {
-                                push(*n);
+                        Step::Names(node, scene, field) => push(
+                            out,
+                            Named {
+                                scene,
+                                field,
+                                via: Some(Via {
+                                    file: c.file,
+                                    node,
+                                    word: c.word,
+                                    callable: self.order[i],
+                                }),
+                            },
+                        ),
+                        Step::Calls(_, callee) => match ix.get(callee) {
+                            Some(&j) if comp.contains(&j) => {
+                                whole.iter().for_each(|n| push(out, *n));
                             }
-                        }
+                            Some(&j) => {
+                                done[j].iter().flatten().for_each(|n| push(out, *n));
+                            }
+                            None => {}
+                        },
                     }
                 }
-                open.remove(name);
-                done.insert(name, out);
+            };
+            // What the cycle names as a whole, then each member's own
+            // order of it.
+            let mut whole = Vec::new();
+            for &i in &comp {
+                own(i, &mut whole, &[]);
+            }
+            let each: Vec<(usize, Vec<Named<'a>>)> = comp
+                .iter()
+                .map(|&i| {
+                    let mut out = Vec::new();
+                    own(i, &mut out, &whole);
+                    (i, out)
+                })
+                .collect();
+            for (i, out) in each {
+                done[i] = Some(out);
             }
         }
-        done
+        self.order
+            .iter()
+            .zip(done)
+            .map(|(n, d)| (*n, d.unwrap_or_default()))
+            .collect()
     }
+}
+
+/// Adds `n` unless a field of its scene and name is already in `out`.
+fn push<'a>(out: &mut Vec<Named<'a>>, n: Named<'a>) {
+    if !out.iter().any(|o| (o.scene, o.field) == (n.scene, n.field)) {
+        out.push(n);
+    }
+}
+
+/// The strongly connected components of the graph whose node `i` has the
+/// edges `edges[i]` (Tarjan's algorithm, with an explicit stack), each in
+/// ascending order, every component after those it reaches.
+fn components(edges: &[Vec<usize>]) -> Vec<Vec<usize>> {
+    const NONE: usize = usize::MAX;
+    let n = edges.len();
+    let (mut index, mut low) = (vec![NONE; n], vec![0; n]);
+    let mut on_stack = vec![false; n];
+    let (mut stack, mut out) = (Vec::new(), Vec::new());
+    let mut next = 0;
+    for root in 0..n {
+        if index[root] != NONE {
+            continue;
+        }
+        let mut frames = vec![(root, 0)];
+        index[root] = next;
+        low[root] = next;
+        next += 1;
+        stack.push(root);
+        on_stack[root] = true;
+        while let Some(&(v, e)) = frames.last() {
+            if let Some(&w) = edges[v].get(e) {
+                frames.last_mut().expect("a frame").1 += 1;
+                if index[w] == NONE {
+                    index[w] = next;
+                    low[w] = next;
+                    next += 1;
+                    stack.push(w);
+                    on_stack[w] = true;
+                    frames.push((w, 0));
+                } else if on_stack[w] {
+                    low[v] = low[v].min(index[w]);
+                }
+                continue;
+            }
+            frames.pop();
+            if let Some(&(u, _)) = frames.last() {
+                low[u] = low[u].min(low[v]);
+            }
+            if low[v] == index[v] {
+                let mut comp = Vec::new();
+                while let Some(w) = stack.pop() {
+                    on_stack[w] = false;
+                    comp.push(w);
+                    if w == v {
+                        break;
+                    }
+                }
+                comp.sort_unstable();
+                out.push(comp);
+            }
+        }
+    }
+    out
 }
 
 /// What `item`'s body names and calls, in source order.

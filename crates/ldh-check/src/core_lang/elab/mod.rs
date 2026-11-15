@@ -357,10 +357,10 @@ pub(crate) struct Elab<'a, 's> {
     /// (call_alias.rs); empty where the caller sets none.
     pub param_writes: HashMap<&'a str, Vec<bool>>,
     /// Each unmarked `inout` argument whose place its callee writes
-    /// otherwise (effects/by_value.rs ▸ lent_written), where
+    /// otherwise or reads (effects/by_value.rs ▸ lent_overlaps), where
     /// D-INOUT-UNMARKED's fix is withheld (call_alias.rs); empty where the
     /// caller sets none.
-    pub lent_written: HashMap<crate::effects::SourceRange, crate::effects::Target>,
+    pub lent_overlaps: HashMap<crate::effects::SourceRange, crate::effects::Lent>,
     /// Each file's own view of the symbols, by file, where it lacks a
     /// `use` another file writes (use_scope.rs; decl_types.rs); empty, or
     /// None for a file, where the program's symbols are its view.
@@ -423,7 +423,7 @@ impl<'a, 's> Elab<'a, 's> {
             failed_globals: HashSet::new(),
             field_types_reported: HashSet::new(),
             param_writes: HashMap::new(),
-            lent_written: HashMap::new(),
+            lent_overlaps: HashMap::new(),
             file_syms: Vec::new(),
             refused_decls_at: HashSet::new(),
             wait_nodes: HashSet::new(),

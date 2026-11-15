@@ -200,10 +200,13 @@ impl<'a> Elab<'a, '_> {
             _ => self.text(value.origin),
         };
         let binder = self.text(pattern.origin);
+        // The set has no fields to write `Hp` for `h` in (rulings ▸
+        // Eighty-sixth round 4).
+        let each = crate::optional_flow::never::each_binder(s);
         let form = if unwrap {
-            Form::Unwrap
+            Form::EachName(&each)
         } else {
-            Form::Bind(binder)
+            Form::Each(binder)
         };
         let (test, outcome, action) = wording(&form, s, false);
         let d = self.catalog(

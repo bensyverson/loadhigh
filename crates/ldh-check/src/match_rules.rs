@@ -1,7 +1,9 @@
 //! The rules on a `match` as a whole and on a `let`'s pattern alone
-//! (pattern_rules.rs has the rest): D-MATCH-NOT-EXHAUSTIVE, and
-//! D-LET-REFUTABLE with D-RESERVED-NAME for a keyword where a binder could
-//! stand.
+//! (pattern_rules.rs has the rest): D-MATCH-NOT-EXHAUSTIVE, with its fix,
+//! and D-LET-REFUTABLE with D-RESERVED-NAME for a keyword where a binder
+//! could stand.
+
+use std::collections::HashMap;
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{LetStmt, MatchStmt, Name, Pattern, PatternShape};
@@ -13,11 +15,16 @@ use crate::ty::Ty;
 impl<'a> Rules<'a, '_> {
     /// D-MATCH-NOT-EXHAUSTIVE: a match on a union, an enum or a table's
     /// rows names every variant, or has a catch-all arm. A guarded arm
-    /// covers nothing.
+    /// covers nothing. Its fix adds the missing arms with empty bodies
+    /// (question 361 (a)).
     pub fn exhaustive(&mut self, m: MatchStmt<'a>, ty: &Ty) {
+        let mut fields = HashMap::new();
         let (tname, names): (&str, Vec<&str>) = match ty {
             Ty::Union(u) => match self.syms.unions.get(u.as_str()) {
-                Some(vs) => (u, vs.iter().map(|v| v.name).collect()),
+                Some(vs) => {
+                    fields.extend(vs.iter().map(|v| (v.name, v.fields.len())));
+                    (u, vs.iter().map(|v| v.name).collect())
+                }
                 None => return,
             },
             Ty::Enum(e) => match self.syms.enum_members(e.as_str()) {
@@ -73,18 +80,74 @@ impl<'a> Rules<'a, '_> {
         }
         let missing: Vec<&str> = names.into_iter().filter(|n| !covered.contains(n)).collect();
         if !missing.is_empty() {
+            let arms: Vec<String> = missing
+                .iter()
+                .map(|n| match fields.get(n) {
+                    Some(&k) if k > 0 => format!(".{n}({})", vec!["_"; k].join(", ")),
+                    _ => format!(".{n}"),
+                })
+                .collect();
             let missing = missing.join(", ");
             // A row type is named `foe_kinds.Row`, its table `foe_kinds`.
             let shown = ty.to_string();
             let (start, end) = m.syntax().range();
-            let d = self.catalog(
+            let mut d = self.catalog(
                 Code::MatchNotExhaustive,
                 start,
                 end,
                 &[("ty", &shown), ("missing", &missing)],
             );
+            if let Some((s, e, text)) = self.arms_fix(m, &arms) {
+                let old = &self.parse.source()[s..e];
+                d = d
+                    .with_fix(self.parse.span(s, e), old, text)
+                    .expect("D-MATCH-NOT-EXHAUSTIVE is fixable");
+            }
             self.diags.push(d);
         }
+    }
+
+    /// The edit that adds `arms`, each `ARM => { }`, before the closing
+    /// brace of `m`: on lines of their own, indented as its arms are (or a
+    /// step in from the `match` when they share its line); a comma ending
+    /// the last arm on the brace's line goes, since a line ends it.
+    fn arms_fix(&self, m: MatchStmt<'a>, arms: &[String]) -> Option<(usize, usize, String)> {
+        let src = self.parse.source();
+        let (start, end) = m.syntax().range();
+        let close = end.checked_sub(1)?;
+        if src.as_bytes().get(close) != Some(&b'}') {
+            return None;
+        }
+        let match_indent = indent_of(src, start);
+        let arm_indent = m
+            .arms()
+            .last()
+            .map(|a| a.syntax().range().0)
+            .filter(|&a| src[line_start(src, a)..a].trim().is_empty())
+            .map_or_else(
+                || format!("{match_indent}  "),
+                |a| indent_of(src, a).to_owned(),
+            );
+        let lines: Vec<String> = arms
+            .iter()
+            .map(|a| format!("{arm_indent}{a} => {{ }}"))
+            .collect();
+        let brace_line = line_start(src, close);
+        if src[brace_line..close].trim().is_empty() {
+            let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
+            return Some((brace_line, brace_line, text));
+        }
+        let before = src[..close].trim_end();
+        let from = if before.ends_with(',') {
+            before.len() - 1
+        } else {
+            before.len()
+        };
+        Some((
+            from,
+            close,
+            format!("\n{}\n{match_indent}", lines.join("\n")),
+        ))
     }
 
     /// D-LET-REFUTABLE at the pattern of `l`, a `let` with no `else`, when
@@ -125,6 +188,18 @@ impl<'a> Rules<'a, '_> {
         );
         self.diags.push(d);
     }
+}
+
+/// Where the line holding byte `at` of `src` starts.
+fn line_start(src: &str, at: usize) -> usize {
+    src[..at].rfind('\n').map_or(0, |i| i + 1)
+}
+
+/// The spaces and tabs that start the line holding byte `at`.
+fn indent_of(src: &str, at: usize) -> &str {
+    let line = &src[line_start(src, at)..];
+    let n = line.len() - line.trim_start_matches([' ', '\t']).len();
+    &line[..n]
 }
 
 /// Whether `p` matches every value: `_`, a single name (a binder), or a

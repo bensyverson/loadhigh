@@ -78,21 +78,95 @@ fn rv86a_a_pools_first_passed_or_stored_is_refused_beside_another_error() {
     }
 }
 
-/// 2fcecc02's D-NEVER-NONE for `if let h = Hp` says "drop let h = Hp and
-/// write Hp for h"; writing Hp for h gives D-CHECKER-GAP (and dropping the
-/// one clause of an `if` leaves no condition).
+/// 2fcecc02's D-NEVER-NONE for `if let h = Hp` said "drop let h = Hp and
+/// write Hp for h", which led to `Hp.hp`, D-UNKNOWN-NAME (a protocol's
+/// set has no fields). Rulings ▸ Eighty-sixth round 4: the remedy is
+/// `for h in Hp { … }`, which checks clean once applied. A pool's `let b =
+/// ks` had the same dead end (`ks.hp`) and takes the same remedy.
 #[test]
 fn rv86a_the_protocol_let_remedy_checks_when_applied() {
     let head = "protocol Hp {\n  hp: u8\n}\nactor K: Hp 8x8 {\n  hp: u8 = 0\n}\npool ks: K[2]\n";
-    let src = format!("{head}proc p() {{\n  if let h = Hp {{\n    h.hp = 1\n  }}\n}}\n");
-    let remedies: Vec<String> = diags(&src)
-        .iter()
-        .filter_map(|d| d.remedy.clone())
-        .collect();
-    assert_eq!(remedies, ["drop let h = Hp and write Hp for h"]);
-    let applied = format!("{head}proc p() {{\n  Hp.hp = 1\n}}\n");
-    let codes: Vec<&str> = diags(&applied).iter().map(|d| d.code.name()).collect();
-    assert!(!codes.contains(&"D-CHECKER-GAP"), "{codes:?}");
+    for (set, binder) in [("Hp", "h"), ("ks", "b")] {
+        for clause in [
+            format!("  if let {binder} = {set} {{\n    {binder}.hp = 1\n  }}\n"),
+            format!("  guard let {binder} = {set} else {{ return }}\n  {binder}.hp = 1\n"),
+        ] {
+            let src = format!("{head}proc p() {{\n{clause}}}\n");
+            let remedies: Vec<String> = diags(&src)
+                .iter()
+                .filter_map(|d| d.remedy.clone())
+                .collect();
+            assert_eq!(
+                remedies,
+                [format!("write for {binder} in {set} {{ … }}")],
+                "{src}"
+            );
+        }
+        let applied = format!(
+            "{head}proc p() {{\n  for {binder} in {set} {{\n    {binder}.hp = 1\n  }}\n}}\n"
+        );
+        let got: Vec<String> = diags(&applied).iter().map(|d| d.message.clone()).collect();
+        assert!(got.is_empty(), "{got:?}\n{applied}");
+    }
+}
+
+/// The unwrap form `if let Hp` / `if let ks` had the remedy `drop let Hp;
+/// Hp is not an optional`, which leaves `if { … }` with no condition: it
+/// takes the `for` too, binding the set's name's first letter, and the
+/// body names the binder (chk5's finding on rulings ▸ Eighty-sixth round
+/// 4).
+#[test]
+fn the_unwrap_form_of_a_set_suggests_a_for_too() {
+    let head = "protocol Hp {\n  hp: u8\n}\nactor K: Hp 8x8 {\n  hp: u8 = 0\n}\npool ks: K[2]\n";
+    for (set, binder) in [("Hp", "h"), ("ks", "k")] {
+        for clause in [
+            format!("  if let {set} {{\n    {set}.hp = 1\n  }}\n"),
+            format!("  guard let {set} else {{ return }}\n  {set}.hp = 1\n"),
+        ] {
+            let src = format!("{head}proc p() {{\n{clause}}}\n");
+            let remedies: Vec<String> = diags(&src)
+                .iter()
+                .filter(|d| d.code.name() == "D-NEVER-NONE")
+                .filter_map(|d| d.remedy.clone())
+                .collect();
+            assert_eq!(
+                remedies,
+                [format!(
+                    "write for {binder} in {set} {{ … }}, and {binder} for {set} in its body"
+                )],
+                "{src}"
+            );
+        }
+        let applied = format!(
+            "{head}proc p() {{\n  for {binder} in {set} {{\n    {binder}.hp = 1\n  }}\n}}\n"
+        );
+        let got: Vec<String> = diags(&applied).iter().map(|d| d.message.clone()).collect();
+        assert!(got.is_empty(), "{got:?}\n{applied}");
+    }
+}
+
+/// The other forms keep their remedies: `let b = B` of a single kind
+/// (`test B.alive`), `let h = Hp else` (D-POOL-TYPE-PLACE), and a plain
+/// array's `let x = xs`, whose `xs[0]` still reads once written for `x`.
+#[test]
+fn the_each_remedy_is_for_a_set_of_actors_alone() {
+    let head = "protocol Hp {\n  hp: u8\n}\nactor B 8x8 {\n  hp: u8 = 0\n}\nvar xs: u8[2]\n";
+    let remedies = |body: &str| -> Vec<String> {
+        diags(&format!("{head}proc p() {{\n{body}}}\n"))
+            .iter()
+            .filter_map(|d| d.remedy.clone())
+            .collect()
+    };
+    assert!(
+        !remedies("  if let x = xs {\n    xs[0] = x[0]\n  }\n")
+            .iter()
+            .any(|r| r.starts_with("write for")),
+    );
+    assert!(
+        !remedies("  if let b = B {\n    b.hp = 1\n  }\n")
+            .iter()
+            .any(|r| r.starts_with("write for")),
+    );
 }
 
 /// A protocol's name as a value is the set of its live conformers (03 ▸

@@ -286,6 +286,59 @@ fn second_templates_render_08_also_examples() {
     assert!(seen >= 2, "D-EXCLUSIVITY and D-UNKNOWN-NAME carry one");
 }
 
+/// Every code span after `also ` in a message cell, in order: a row's
+/// further wordings (question 272 (1): more than one).
+fn also_spans(line: &str) -> Vec<String> {
+    let Some(message) = cells(line).get(1).cloned() else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut rest = message.as_str();
+    while let Some(at) = rest.find("also `") {
+        rest = &rest[at..];
+        if let Some(span) = first_span(rest) {
+            out.push(span);
+        }
+        rest = &rest["also `".len()..];
+    }
+    out
+}
+
+#[test]
+fn every_alternative_renders_its_08_also_example() {
+    let text = design_08();
+    let mut more_than_one = 0;
+    for &code in Code::ALL {
+        let templates = code.also_templates();
+        if templates.is_empty() {
+            continue;
+        }
+        more_than_one += usize::from(templates.len() > 1);
+        let line = text
+            .lines()
+            .find(|l| l.starts_with(&format!("| {} ", code.name())))
+            .unwrap_or_else(|| panic!("{}: no row in 08", code.name()));
+        let spans = also_spans(line);
+        for (n, args) in code.also_examples().iter().enumerate() {
+            let d = Diagnostic::from_catalog_alternative(code, n, example_span(), args)
+                .unwrap_or_else(|e| panic!("{} {n}: {e:?}", code.name()));
+            assert_eq!(
+                Some(&d.message),
+                spans.get(n),
+                "{}: also wording {n}",
+                code.name()
+            );
+        }
+        assert_eq!(
+            templates.len(),
+            code.also_examples().len(),
+            "{}",
+            code.name()
+        );
+    }
+    assert!(more_than_one >= 1, "D-EXCLUSIVITY has three wordings");
+}
+
 /// Whether the code span after a row's "also" is a whole second wording of the
 /// message, not an aside naming one more place the code fires (`also `with``,
 /// `also `var g (g)``). A wording says something about its subject, so it has a

@@ -54,7 +54,7 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, today: Today<'_>
     elab.old_clean = today.old_clean;
     elab.core = Some(&core);
     elab.param_writes = crate::exclusivity::program_writes(symbols, files);
-    elab.lent_written = today.effects.lent_written.clone();
+    elab.lent_overlaps = today.effects.lent_overlaps.clone();
     elab.wait_nodes = today.effects.wait_nodes.clone();
     elab.killable = today.effects.killable.clone();
     elab.per_file_symbols();

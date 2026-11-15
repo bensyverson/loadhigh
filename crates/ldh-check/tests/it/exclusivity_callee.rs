@@ -2,7 +2,7 @@
 //! its callees' writes included (03 ▸ Callables ▸ Parameters ▸
 //! Exclusivity; leaf `FsvTEA`): D-EXCLUSIVITY in its second wording, as for
 //! a by-value argument (by_value_exclusivity.rs). A callee that only reads
-//! the place is question 272.
+//! the place is the third wording (question 272 (1)).
 
 fn parse_ok(src: &str) -> ldh_syntax::Parse {
     let parse = ldh_syntax::check("t.ldh", src);
@@ -119,4 +119,95 @@ fn another_global_or_a_local_passed_inout_is_accepted() {
     clean(&format!(
         "{STATS}var other: Stats = Stats(hp: 1, mp: 1)\nproc p(inout r: Stats) {{\n  stats.hp = r.hp\n}}\nproc q() {{\n  p(&other)\n  var s = stats\n  p(&s)\n}}\n"
     ));
+}
+
+// ---- question 272 (1): a place the callee only reads -------------------------
+
+#[test]
+fn an_inout_global_the_callee_reads_is_refused_in_the_third_wording() {
+    // Rulings ▸ Forty-ninth round 5: `p` sees its own writes through the
+    // global it reads.
+    let src = format!(
+        "{STATS}proc p(inout r: Stats) {{\n  r.hp = stats.mp\n}}\nproc q() {{\n  p(&stats)\n}}\n"
+    );
+    refused(
+        &src,
+        8,
+        3,
+        "p(&stats): stats is written through p's parameter, and p reads stats",
+    );
+    assert_eq!(diags(&src).len(), 1, "{:#?}", diags(&src));
+}
+
+#[test]
+fn a_read_two_calls_down_counts() {
+    let src = format!(
+        "{STATS}proc w() {{\n  g = stats.hp\n}}\nproc p(inout r: Stats) {{\n  w()\n  r.hp = 1\n}}\nproc q() {{\n  p(&stats)\n}}\n"
+    );
+    refused(
+        &src,
+        12,
+        3,
+        "p(&stats): stats is written through p's parameter, and p reads stats",
+    );
+}
+
+#[test]
+fn an_inout_field_of_a_global_overlaps_a_read_of_another_field() {
+    let src = format!(
+        "{STATS}proc p(inout h: u8) {{\n  h = stats.mp\n}}\nproc q() {{\n  p(&stats.hp)\n}}\n"
+    );
+    refused(
+        &src,
+        8,
+        3,
+        "p(&stats.hp): stats.hp is written through p's parameter, and p reads stats",
+    );
+}
+
+#[test]
+fn a_callee_that_writes_and_reads_the_place_keeps_the_second_wording() {
+    let src = format!(
+        "{STATS}proc p(inout r: Stats) {{\n  g = stats.mp\n  stats.hp = 0\n  r.mp = 1\n}}\nproc q() {{\n  p(&stats)\n}}\n"
+    );
+    refused(
+        &src,
+        10,
+        3,
+        "p(&stats): stats is written by p, and stats is passed beside it",
+    );
+    assert_eq!(diags(&src).len(), 1, "{:#?}", diags(&src));
+}
+
+#[test]
+fn a_by_value_argument_the_callee_reads_is_accepted() {
+    clean(&format!(
+        "{STATS}fn f(s: Stats) -> u8 {{\n  return s.hp + stats.mp\n}}\nproc q() {{\n  g = f(stats)\n}}\n"
+    ));
+}
+
+#[test]
+fn an_inout_argument_beside_a_read_of_another_global_is_accepted() {
+    clean(&format!(
+        "{STATS}var other: Stats = Stats(hp: 1, mp: 1)\nproc p(inout r: Stats) {{\n  r.hp = stats.hp\n}}\nproc q() {{\n  p(&other)\n}}\n"
+    ));
+}
+
+#[test]
+fn an_unmarked_inout_argument_the_callee_reads_gets_no_fix() {
+    // `&` would make the call D-EXCLUSIVITY's third wording, so
+    // D-INOUT-UNMARKED offers no fix and names the read.
+    let src = format!(
+        "{STATS}proc p(inout r: Stats) {{\n  r.hp = stats.mp\n}}\nproc q() {{\n  p(stats)\n}}\n"
+    );
+    let ds = ldh_check::check(&[parse_ok(&src)]).diagnostics;
+    let d = ds
+        .iter()
+        .find(|d| d.code.name() == "D-INOUT-UNMARKED")
+        .unwrap_or_else(|| panic!("{ds:#?}"));
+    assert!(d.fixes.is_empty(), "{d:#?}");
+    assert_eq!(
+        d.remedy.as_deref(),
+        Some("pass a place p does not read: p reads stats, and inout may not overlap it")
+    );
 }
