@@ -16,12 +16,13 @@ fn rows(layer: &FixedLayer) -> Vec<u16> {
     layer.rows(&Target::Dmg.profile().screen)
 }
 
-/// The shmup's PAUSE: a one-row top HUD and its overlay row, 2 × 25 + 8.
+/// The shmup's PAUSE: `hud top 1 overlay 9`, a one-row top HUD and its
+/// overlay row, 2 × 25 + 8.
 #[test]
 fn a_top_hud_and_its_overlay_row_are_two_rows() {
     let layer = FixedLayer {
         hud_top: 1,
-        texts: vec![9, 0, 9],
+        overlay: Some((9, 1)),
         ..FixedLayer::default()
     };
     assert_eq!(rows(&layer), [0, 9]);
@@ -42,23 +43,32 @@ fn a_top_hud_and_its_overlay_row_are_two_rows() {
     assert_eq!(charge(&w), 58);
 }
 
-/// A message box's rows; a text in it adds none, and with a box the top
-/// HUD is not the only fixed layer, so no text opens a second segment.
+/// `overlay 9..12` declares three rows of the segment.
+#[test]
+fn an_overlay_range_is_each_of_its_rows() {
+    let layer = FixedLayer {
+        hud_top: 1,
+        overlay: Some((9, 3)),
+        ..FixedLayer::default()
+    };
+    assert_eq!(rows(&layer), [0, 9, 10, 11]);
+}
+
+/// A message box's rows, beside a top HUD and its overlay.
 #[test]
 fn a_message_box_is_its_rows() {
     let layer = FixedLayer {
         messages: Some((13, 5)),
-        texts: vec![16, 3],
         ..FixedLayer::default()
     };
     assert_eq!(rows(&layer), [13, 14, 15, 16, 17]);
-    let both = FixedLayer {
+    let all = FixedLayer {
         hud_top: 2,
         messages: Some((14, 4)),
-        texts: vec![9],
+        overlay: Some((9, 1)),
         ..FixedLayer::default()
     };
-    assert_eq!(rows(&both), [0, 1, 14, 15, 16, 17]);
+    assert_eq!(rows(&all), [0, 1, 9, 14, 15, 16, 17]);
 }
 
 /// A bottom HUD's N rows are the screen's last N.
@@ -66,27 +76,27 @@ fn a_message_box_is_its_rows() {
 fn a_bottom_hud_is_the_screens_last_rows() {
     let layer = FixedLayer {
         hud_bottom: 4,
-        texts: vec![2],
         ..FixedLayer::default()
     };
     assert_eq!(rows(&layer), [14, 15, 16, 17]);
 }
 
-/// With no fixed layer declared there is nothing to clear, and a text's
-/// row past the screen opens no segment.
+/// With no fixed layer declared there is nothing to clear: an overlay
+/// with no top HUD (D-HUD-OVERLAY) shows no segment, and an overlay's rows
+/// past the screen are none of the screen's.
 #[test]
 fn no_fixed_layer_is_no_rows() {
     let layer = FixedLayer {
-        texts: vec![4],
+        overlay: Some((4, 1)),
         ..FixedLayer::default()
     };
     assert_eq!(rows(&layer), Vec::<u16>::new());
     let past = FixedLayer {
         hud_top: 1,
-        texts: vec![18, 40],
+        overlay: Some((17, 3)),
         ..FixedLayer::default()
     };
-    assert_eq!(rows(&past), [0]);
+    assert_eq!(rows(&past), [0, 17]);
 }
 
 /// `clear(bg)` is the whole first hardware map: 32 rows of 32, 32 × 37 + 8.

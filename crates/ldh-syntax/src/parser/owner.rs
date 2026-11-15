@@ -28,10 +28,22 @@ fn member(p: &mut Parser) {
         "hud" | "messages" if !scene_decl_goes_on(p) => {
             p.misplaced_reserved_word();
         }
+        // `overlay` after either edge and more than once, so that ldh-check
+        // refuses a bottom HUD's and a second by name (rulings ▸
+        // Eighty-ninth round 1, question 570).
         "hud" => node(p, N::HudDecl, |p| {
             p.bump();
             p.expect_any_word(&["top", "bottom"], "top or bottom");
             p.expect(T::Int, "an integer");
+            while p.at_word("overlay") {
+                node(p, N::HudOverlay, |p| {
+                    p.bump();
+                    p.expect(T::Int, "an integer");
+                    if p.eat(T::DotDot) {
+                        p.expect(T::Int, "an integer");
+                    }
+                });
+            }
         }),
         "messages" => node(p, N::MessagesDecl, |p| {
             p.bump();

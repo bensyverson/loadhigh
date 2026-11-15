@@ -12,6 +12,7 @@ mod exact_literals;
 mod fiftieth;
 mod framebuffer;
 mod games;
+mod hud_overlay;
 mod kill366;
 mod long_runs;
 mod map_equality;

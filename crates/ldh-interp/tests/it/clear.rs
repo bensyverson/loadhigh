@@ -45,7 +45,7 @@ fn long_text() -> String {
 #[test]
 fn clear_fixed_under_a_top_hud_is_its_row_and_the_overlay_row() {
     let src = format!(
-        "{GAME}scene S allow tear {{\n  hud top 1\n  wait 1\n  text \"PAUSE\" at (7, 9) on fixed\n  wait 1\n{}  clear(fixed)\n  wait 9\n}}\nstart S\n",
+        "{GAME}scene S allow tear {{\n  hud top 1 overlay 9\n  wait 1\n  text \"PAUSE\" at (7, 9) on fixed\n  wait 1\n{}  clear(fixed)\n  wait 9\n}}\nstart S\n",
         long_text()
     );
     assert_eq!(queue(&src, 3), [(0, 0), (0, 0), (50, 1)]);

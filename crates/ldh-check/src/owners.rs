@@ -87,6 +87,8 @@ pub(crate) fn elaborator_only(code: Code) -> bool {
             | Code::UnknownEdition
             | Code::TextOutsideMap
             | Code::BlitOutsideMap
+            | Code::TextBelowHud
+            | Code::HudOverlay
     )
 }
 

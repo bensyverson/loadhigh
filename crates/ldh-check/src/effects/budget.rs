@@ -25,7 +25,7 @@
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{ItemKind, Node, Stmt, StmtKind};
-use ldh_target::WriteBudget;
+use ldh_target::{FixedLayer, WriteBudget};
 
 use super::body::{Body, BodyKind};
 use super::callables::head;
@@ -68,6 +68,7 @@ pub(crate) fn check(
         local,
         out: Vec::new(),
         reported: false,
+        fixed: std::cell::OnceCell::new(),
     };
     let exempt = body.kind == BodyKind::Script && body.scene.is_some();
     b.seq(&body.stmts, Tick { sum: 0, exempt });
@@ -89,6 +90,9 @@ struct Budget<'c, 'a> {
     out: Vec<Diagnostic>,
     /// One report per tick.
     reported: bool,
+    /// The body's scene's fixed layer, read once at its first
+    /// `clear(fixed)` (review rv107 F5: once per clear was quadratic).
+    fixed: std::cell::OnceCell<Option<FixedLayer>>,
 }
 
 impl<'a> Budget<'_, 'a> {
@@ -217,7 +221,11 @@ impl<'a> Budget<'_, 'a> {
                 let writes = match layer.text().trim() {
                     "bg" => p.clear_bg(),
                     "fixed" => {
-                        let l = fixed_layer::of_scene(self.program, self.body.scene?)?;
+                        let (program, scene) = (self.program, self.body.scene?);
+                        let l = self
+                            .fixed
+                            .get_or_init(|| fixed_layer::of_scene(program, scene))
+                            .as_ref()?;
                         p.clear_fixed(&l.rows(&p.screen))
                     }
                     _ => return None,

@@ -14,7 +14,7 @@ mod emit_graph;
 mod env;
 mod facts;
 mod finally_effect;
-mod fixed_layer;
+pub(crate) mod fixed_layer;
 mod fontwait;
 mod held;
 mod hoist;

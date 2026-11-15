@@ -230,9 +230,13 @@ pub enum SceneSetting {
     /// `map e`, `e` of type map: a map asset's name, or an element of an
     /// array of maps, `map LEVELS[n]`.
     Map(Expr),
+    /// `hud top 1 overlay 9..11`: the edge, the row count, and a top
+    /// HUD's overlay as (first row, rows), the rows its second window
+    /// segment shows (rulings ▸ Eighty-ninth round 1, question 570).
     Hud {
         edge: Edge,
         rows: u8,
+        overlay: Option<(u8, u8)>,
     },
     Messages {
         rows: u8,

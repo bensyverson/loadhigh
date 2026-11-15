@@ -324,12 +324,23 @@ impl Printer<'_> {
     fn setting(&self, s: &SceneSetting) -> String {
         match s {
             SceneSetting::Map(map) => format!("map {}", self.write_expr(map)),
-            SceneSetting::Hud { edge, rows } => {
+            SceneSetting::Hud {
+                edge,
+                rows,
+                overlay,
+            } => {
                 let edge = match edge {
                     Edge::Top => "top",
                     Edge::Bottom => "bottom",
                 };
-                format!("hud {edge} {rows}")
+                match *overlay {
+                    None => format!("hud {edge} {rows}"),
+                    Some((at, 1)) => format!("hud {edge} {rows} overlay {at}"),
+                    Some((at, n)) => {
+                        let end = u16::from(at) + u16::from(n);
+                        format!("hud {edge} {rows} overlay {at}..{end}")
+                    }
+                }
             }
             SceneSetting::Messages { rows, at_row, font } => {
                 let mut text = format!("messages rows {rows} at row {at_row}");

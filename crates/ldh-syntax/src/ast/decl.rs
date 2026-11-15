@@ -25,6 +25,65 @@ views! {
     /// `raster road`, a scene setting naming a top-level band (rulings ▸
     /// Twenty-sixth round 2).
     RasterDecl = RasterDecl;
+    /// `hud top 1` or `hud top 1 overlay 9`, a scene setting.
+    HudDecl = HudDecl;
+    /// `overlay 9` or `overlay 9..11`, the rows a top HUD's second window
+    /// segment shows (rulings ▸ Eighty-ninth round 1, question 570).
+    HudOverlay = HudOverlay;
+    /// `messages rows 4 at row 14`, a scene setting.
+    MessagesDecl = MessagesDecl;
+}
+
+impl<'a> MessagesDecl<'a> {
+    /// The box's row count as written.
+    pub fn rows(&self) -> Option<&'a str> {
+        int_texts(self.0).next()
+    }
+
+    /// The box's first row as written.
+    pub fn at_row(&self) -> Option<&'a str> {
+        int_texts(self.0).nth(1)
+    }
+}
+
+impl<'a> HudDecl<'a> {
+    /// `top` or `bottom`; None when the setting is malformed.
+    pub fn edge(&self) -> Option<Name<'a>> {
+        self.0.words().nth(1)
+    }
+
+    /// The row count as written; None when the setting is malformed.
+    pub fn rows(&self) -> Option<&'a str> {
+        int_texts(self.0).next()
+    }
+
+    /// Its `overlay` clauses, in order; a second is ldh-check's refusal
+    /// (D-HUD-OVERLAY).
+    pub fn overlays(&self) -> impl Iterator<Item = HudOverlay<'a>> + 'a {
+        self.0.children().filter_map(HudOverlay::cast)
+    }
+}
+
+impl<'a> HudOverlay<'a> {
+    /// The first row as written.
+    pub fn first(&self) -> Option<&'a str> {
+        int_texts(self.0).next()
+    }
+
+    /// The row after the last as written, `B` of `A..B`; None for one row.
+    pub fn end(&self) -> Option<&'a str> {
+        if !self.0.has_token(TokenKind::DotDot) {
+            return None;
+        }
+        int_texts(self.0).nth(1)
+    }
+}
+
+/// The texts of node `n`'s own integer tokens, in order.
+fn int_texts<'a>(n: Node<'a>) -> impl Iterator<Item = &'a str> + 'a {
+    n.tokens()
+        .filter(|t| t.kind == TokenKind::Int)
+        .map(move |t| t.text(n.source))
 }
 
 impl<'a> RasterDecl<'a> {
@@ -295,6 +354,20 @@ impl<'a> Item<'a> {
         self.body_view()
             .into_iter()
             .flat_map(|b| b.children().filter_map(VoicesDecl::cast))
+    }
+
+    /// An owner's `hud` settings, every one in order.
+    pub fn hud_settings(&self) -> impl Iterator<Item = HudDecl<'a>> + 'a {
+        self.body_view()
+            .into_iter()
+            .flat_map(|b| b.children().filter_map(HudDecl::cast))
+    }
+
+    /// An owner's `messages` settings, every one in order.
+    pub fn messages_settings(&self) -> impl Iterator<Item = MessagesDecl<'a>> + 'a {
+        self.body_view()
+            .into_iter()
+            .flat_map(|b| b.children().filter_map(MessagesDecl::cast))
     }
 
     /// An owner's `raster` settings, every one in order: a scene shows

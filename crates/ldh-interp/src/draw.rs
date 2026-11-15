@@ -4,7 +4,8 @@
 //! frame.rs draws from the cells the queue lands.
 
 use ldh_ir::ast::{
-    Arg, Builtin, Call, Expr, ExprKind, Glyph, Glyphs, Layer, SceneSetting, TemplatePart, TextStmt,
+    Arg, Builtin, Call, Expr, ExprKind, Glyph, Glyphs, Layer, TemplatePart, TextStmt,
+    default_text_layer, fixed_layer,
 };
 use ldh_target::Write;
 
@@ -30,6 +31,7 @@ impl<'a> Exec<'_, 'a> {
         let glyphs = self.text_glyphs(&t.text, env, base)?;
         let col = self.value(&t.x, env, base)?.int(at)?;
         let row = self.value(&t.y, env, base)?.int(at)?;
+        self.text_below_hud(t.layer, row)?;
         if let Some(g) = glyphs {
             self.queue_text(t.layer, col, row, &g, at)?;
         }
@@ -99,12 +101,29 @@ impl<'a> Exec<'_, 'a> {
     /// The layer a text without `on` draws on: the fixed layer when the
     /// scene declares one (a `hud` or `messages`), else the background.
     pub(crate) fn text_layer(&self) -> Layer {
-        let scene = &self.model.typed.scenes[self.world.scene_index];
-        let has_fixed = scene
-            .settings
-            .iter()
-            .any(|s| matches!(s, SceneSetting::Hud { .. } | SceneSetting::Messages { .. }));
-        if has_fixed { Layer::Fixed } else { Layer::Bg }
+        default_text_layer(&self.model.typed.scenes[self.world.scene_index].settings)
+    }
+
+    /// A `text` on `layer` (None: the scene's default) at `row`: a debug
+    /// check when it draws on the fixed layer below the scene's top HUD in
+    /// none of the rows the scene declares, which the fixed layer does not
+    /// show (question 570; the checker refuses the constant row in the
+    /// scene's own bodies, D-TEXT-BELOW-HUD).
+    fn text_below_hud(&self, layer: Option<Layer>, row: i64) -> R<()> {
+        if layer.unwrap_or(self.text_layer()) != Layer::Fixed {
+            return Ok(());
+        }
+        let settings = &self.model.typed.scenes[self.world.scene_index].settings;
+        let fixed = fixed_layer(settings);
+        let hud = fixed.hud_top;
+        if hud == 0 || row < i64::from(hud) {
+            return Ok(());
+        }
+        let rows = fixed.rows(&self.model.profile().screen);
+        if u16::try_from(row).is_ok_and(|r| rows.contains(&r)) {
+            return Ok(());
+        }
+        Err(DebugCheck::TextBelowHud { row, hud }.into())
     }
 
     /// Whether the scene's map is `double`, whose writes go to the lane

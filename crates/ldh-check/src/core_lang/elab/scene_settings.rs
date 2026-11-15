@@ -6,16 +6,20 @@
 
 use ldh_ir::ast::{AssetKind, Edge, KindId, Program, RasterId, SceneSetting, Type, Voice};
 use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{RasterDecl, SpritesDecl, VoicesDecl};
+use ldh_syntax::ast::{HudDecl, RasterDecl, SpritesDecl, VoicesDecl};
+
+use crate::effects::fixed_layer::overlay_rows;
 
 use super::super::stmt::Setting;
 use super::super::tree::Ident;
 use super::{Elab, Reported, Site, Want};
 
 impl<'a> Elab<'a, '_> {
-    /// The settings of a scene, in order.
+    /// The settings of an owner, in order; a scene's (`scene` its name)
+    /// with its overlay checked (D-HUD-OVERLAY, hud_overlay.rs).
     pub(super) fn scene_settings(
         &mut self,
+        scene: Option<&str>,
         settings: &[Setting<'a>],
         prog: &Program,
     ) -> Result<Vec<SceneSetting>, Reported> {
@@ -27,7 +31,13 @@ impl<'a> Elab<'a, '_> {
                 Err(why) => failed = Some(why),
             }
         }
-        failed.map_or(Ok(out), Err)
+        if let Some(why) = failed {
+            return Err(why);
+        }
+        if let Some(scene) = scene {
+            self.check_overlays(scene, settings, &mut out);
+        }
+        Ok(out)
     }
 
     fn setting(&mut self, s: &Setting<'a>, prog: &Program) -> Result<SceneSetting, Reported> {
@@ -61,8 +71,16 @@ impl<'a> Elab<'a, '_> {
                     Some("bottom") => Edge::Bottom,
                     _ => return Err(missing(self, "edge")),
                 };
+                // The first `overlay`; a second is refused (hud_overlay.rs).
+                let overlay = HudDecl::cast(n)
+                    .and_then(|d| d.overlays().next())
+                    .and_then(overlay_rows);
                 match ints.as_slice() {
-                    [rows] => Ok(SceneSetting::Hud { edge, rows: *rows }),
+                    [rows] => Ok(SceneSetting::Hud {
+                        edge,
+                        rows: *rows,
+                        overlay,
+                    }),
                     _ => Err(missing(self, "row count")),
                 }
             }

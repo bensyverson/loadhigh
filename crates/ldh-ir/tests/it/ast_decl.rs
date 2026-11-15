@@ -185,10 +185,17 @@ fn extras() -> Program {
         SceneSetting::Hud {
             edge: Edge::Top,
             rows: 2,
+            overlay: Some((9, 2)),
         },
         SceneSetting::Hud {
             edge: Edge::Bottom,
             rows: 1,
+            overlay: None,
+        },
+        SceneSetting::Hud {
+            edge: Edge::Top,
+            rows: 1,
+            overlay: Some((12, 1)),
         },
         SceneSetting::Messages {
             rows: 2,
@@ -277,8 +284,9 @@ actor Foe: Hurt 16x16 hitbox 8x8 at (4, 4) sprite hero {
 }
 scene Level allow tear {
     map level
-    hud top 2
+    hud top 2 overlay 9..11
     hud bottom 1
+    hud top 1 overlay 12
     messages rows 2 at row 16 font big
     sprites cycle keep Foe
     voices pulse1, pulse2, wave, noise
@@ -351,4 +359,43 @@ fn an_unnamed_row_a_recycled_pool_and_other_raster_targets() {
     assert!(out.contains("pool foes: Foe[8] recycle\n"), "{out}");
     assert!(out.contains("raster road scroll.y {\n"), "{out}");
     assert!(out.contains("raster blink show {\n}\n"), "{out}");
+}
+
+/// What a scene's settings declare of the fixed layer, which the checker
+/// and the interpreter read alike (rulings ▸ Eighty-ninth round 1,
+/// question 570): the HUDs' rows, the box, a top HUD's overlay.
+#[test]
+fn a_scenes_settings_give_its_fixed_layer() {
+    let settings = [
+        SceneSetting::Hud {
+            edge: Edge::Top,
+            rows: 1,
+            overlay: Some((9, 2)),
+        },
+        SceneSetting::Messages {
+            rows: 4,
+            at_row: 14,
+            font: None,
+        },
+    ];
+    let layer = fixed_layer(&settings);
+    assert_eq!(layer.hud_top, 1);
+    assert_eq!(layer.hud_bottom, 0);
+    assert_eq!(layer.overlay, Some((9, 2)));
+    assert_eq!(layer.messages, Some((14, 4)));
+    assert_eq!(default_text_layer(&settings), Layer::Fixed);
+}
+
+/// A text with no `on` goes to the background in a scene with no `hud` or
+/// `messages` (04 §7).
+#[test]
+fn a_scene_with_no_fixed_layer_draws_text_on_the_background() {
+    assert_eq!(default_text_layer(&[]), Layer::Bg);
+    let bottom = [SceneSetting::Hud {
+        edge: Edge::Bottom,
+        rows: 2,
+        overlay: None,
+    }];
+    assert_eq!(fixed_layer(&bottom).hud_bottom, 2);
+    assert_eq!(default_text_layer(&bottom), Layer::Fixed);
 }

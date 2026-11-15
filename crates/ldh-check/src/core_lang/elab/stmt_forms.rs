@@ -179,6 +179,7 @@ impl<'a> Elab<'a, '_> {
         let (x, y) = pos?;
         let text = text?;
         self.text_bounds(&text, &x, &y)?;
+        self.text_below_hud(&y, layer)?;
         Ok(TextStmt {
             text,
             x,

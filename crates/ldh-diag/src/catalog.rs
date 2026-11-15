@@ -594,6 +594,22 @@ catalog! {
         also "picture {name} is {n} tiles {extent}, more than the {target} tile map's {size}",
         [("name", "huge"), ("n", "33"), ("extent", "wide"), ("axis", "column"), ("target", "dmg"),
          ("size", "32"), ("max", "0")];
+    TextBelowHud = "D-TEXT-BELOW-HUD", Never,
+        "text at row {row} is on the fixed layer below hud top {hud}, outside every row scene {scene} declares, so it never shows",
+        "declare row {row} in the HUD's overlay, hud top {hud} overlay {row}, or draw the text on bg",
+        [("row", "9"), ("hud", "1"), ("scene", "Stage")];
+    HudOverlay = "D-HUD-OVERLAY", Never,
+        "overlay {rows} overlaps {other}'s rows",
+        "declare one overlay on a top HUD, of rows below it and on the screen: hud top 1 overlay 9",
+        [("rows", "0..2"), ("other", "hud top 1")],
+        also "overlay {rows} is on {hud}; only a top HUD has a second window segment",
+        [("rows", "9"), ("hud", "hud bottom 2")],
+        also "overlay {rows} runs past the screen's last row, {last}",
+        [("rows", "17..20"), ("last", "17")],
+        also "overlay {rows} holds no row",
+        [("rows", "9..9")],
+        also "scene {scene} declares a second overlay; the first is at :{line}",
+        [("scene", "Stage"), ("line", "12")];
     AsmNoBodyForTarget = "D-ASM-NO-BODY-FOR-TARGET", Never,
         "asm proc {name} has no body for target {target} (it has {has})",
         r#"add a {target} """…""" body, or build for dmg"#,
@@ -883,7 +899,7 @@ catalog! {
         [("slot", "0"), ("scene", "Title"), ("line", "274")];
     TextOnBgScrolling = "L-TEXT-ON-BG-SCROLLING", Never,
         "{stmt} on bg in scene {scene}, whose camera moves; the text scrolls away",
-        "draw it with on fixed (below a top HUD it shows through a second window segment)",
+        "draw it with on fixed (below a top HUD, declare its row on the hud: hud top 1 overlay 8)",
         [("stmt", "text \"PAUSE\" at (7, 8)"), ("scene", "Stage")];
     HardcodedMap = "L-HARDCODED-MAP", Never,
         "{owner} passes map {map} at :{line}, where its scene's current map is meant",

@@ -489,7 +489,15 @@ impl<'a> Elab<'a, '_> {
         let base = format!("{} {name}", if actor { "actor" } else { "scene" });
         self.label = base.clone();
         let defaults = self.defaults(fields, "field", name);
-        let scene_settings = self.scene_settings(settings, prog);
+        let scene_settings = self.scene_settings((!actor).then_some(name), settings, prog);
+        self.scene_layer = match (&owner, &scene_settings) {
+            (Owner::Scene(_), Ok(s)) => Some(super::hud_overlay::SceneLayer {
+                name: name.to_owned(),
+                layer: ldh_ir::ast::fixed_layer(s),
+                default: ldh_ir::ast::default_text_layer(s),
+            }),
+            _ => None,
+        };
         let mut done = Vec::new();
         let mut failed = None;
         // Each handler and the script is a body with locals of its own,
@@ -514,6 +522,7 @@ impl<'a> Elab<'a, '_> {
         self.label = base;
         self.new_body(item.origin.span.start);
         let block = self.body_block(script);
+        self.scene_layer = None;
         // A handler that failed whole (its trigger) is left out, and the
         // owner is refused; a failed statement in one is an Error node.
         let scene_settings = scene_settings.unwrap_or_else(|why| {

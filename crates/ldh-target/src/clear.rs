@@ -8,9 +8,9 @@
 use crate::{Profile, Screen, Write};
 
 /// What a scene declares of the fixed layer (04 §7 ▸ `hud`; 05 ▸ HUD and
-/// window): its HUD's rows, its message box, and the rows of the scene's
-/// own `text … on fixed at (c, r)` with a constant `r`, which below a top
-/// HUD show through a second window segment.
+/// window): its HUD's rows, its message box, and a top HUD's overlay, the
+/// rows its second window segment shows (`hud top 1 overlay 9`; rulings ▸
+/// Eighty-ninth round 1, question 570).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FixedLayer {
     /// `hud top N`'s N, 0 for none.
@@ -19,15 +19,15 @@ pub struct FixedLayer {
     pub hud_bottom: u8,
     /// `messages rows R at row Y` as (Y, R).
     pub messages: Option<(u8, u8)>,
-    /// The constant rows of the scene's own texts on the fixed layer.
-    pub texts: Vec<i64>,
+    /// `overlay 9..11` as (9, 2): its first row and how many rows.
+    pub overlay: Option<(u8, u8)>,
 }
 
 impl FixedLayer {
-    /// The declared rows, in screen tiles, ascending: a top HUD's first N,
-    /// a bottom one's last N, the message box's, and, where the only fixed
-    /// layer is a top HUD (04 §7 ▸ `hud`), each text's row below it on the
-    /// screen, its second window segment.
+    /// The declared rows on the screen, in screen tiles, ascending: a top
+    /// HUD's first N, a bottom one's last N, the message box's, and a top
+    /// HUD's overlay rows, its second window segment (an overlay with no
+    /// top HUD shows none).
     pub fn rows(&self, screen: &Screen) -> Vec<u16> {
         let h = screen.height_tiles;
         let mut rows = vec![false; usize::from(h)];
@@ -42,12 +42,10 @@ impl FixedLayer {
         if let Some((at, n)) = self.messages {
             cover(u16::from(at), u16::from(n));
         }
-        if self.hud_top > 0 && self.hud_bottom == 0 && self.messages.is_none() {
-            for &r in &self.texts {
-                if let Ok(r) = u16::try_from(r) {
-                    cover(r, 1);
-                }
-            }
+        if let Some((at, n)) = self.overlay
+            && self.hud_top > 0
+        {
+            cover(u16::from(at), u16::from(n));
         }
         (0..h).filter(|&r| rows[usize::from(r)]).collect()
     }

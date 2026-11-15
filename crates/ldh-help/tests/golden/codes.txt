@@ -107,6 +107,8 @@ ldh help <CODE> shows one code's page:
   D-UNKNOWN-EDITION                error    game {name}: edition {edition} is not an edition this ldh builds
   D-TEXT-OUTSIDE-MAP               error    a text of {glyphs} glyphs from cell ({col}, {row}) runs outside the {target} tile map, whose last cell is ({lastcol}, {lastrow})
   D-BLIT-OUTSIDE-MAP               error    picture {name} is {n} tiles {extent}; blitted from {axis} {value} it runs past the {target} tile map's last {axis}, {last}
+  D-TEXT-BELOW-HUD                 error    text at row {row} is on the fixed layer below hud top {hud}, outside every row scene {scene} declares, so it never shows
+  D-HUD-OVERLAY                    error    overlay {rows} overlaps {other}'s rows
   D-ASM-NO-BODY-FOR-TARGET         error    asm proc {name} has no body for target {target} (it has {has})
   D-TARGET-ONLY                    error    {name} is in {module}; this build targets {target}
   D-ANIMTILES-TILESET              error    animtiles {name} ({frames}): {a} is a kind of tileset {a_set}, and {b} of tileset {b_set}

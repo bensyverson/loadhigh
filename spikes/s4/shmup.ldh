@@ -235,7 +235,7 @@ fn heading_error(v: vel2, from: v2, to: v2) -> u8 {
 }
 
 scene Stage {
-  hud top 1
+  hud top 1 overlay 9                        // row 9 shows PAUSE through a second window segment
   map sky
   sprites cycle keep Ship                    // over 10 on a line, or 40 in all, take turns (04 §7)
   t: u16 = 0

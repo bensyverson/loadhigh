@@ -21,8 +21,8 @@ pub use sprite::{GotoStmt, SpritePart};
 pub use template::{Hole, TemplatePart, TextPart};
 
 pub use decl::{
-    Binding, Callable, FieldDecl, Handler, Param, ProtoField, RasterDecl, SpritesDecl, Trigger,
-    Variant, VoicesDecl,
+    Binding, Callable, FieldDecl, Handler, HudDecl, HudOverlay, MessagesDecl, Param, ProtoField,
+    RasterDecl, SpritesDecl, Trigger, Variant, VoicesDecl,
 };
 pub use expr::{
     Arg, ArrayRule, AwaitExpr, BinExpr, BinOp, CallExpr, CastExpr, CastKind, CoalesceExpr, Expr,

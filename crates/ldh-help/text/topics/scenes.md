@@ -6,6 +6,7 @@ script. Settings are fixed facts, written with no = or :.
 
   map level1               the map it shows and spawns from
   hud top 1                rows that never scroll (or hud bottom 2)
+  hud top 1 overlay 9      and row 9 below it shows the fixed layer too
   messages rows 4 at row 14   the box say and dialog write in
   raster road              a raster band it shows (ldh help raster)
   sprites cycle keep Ship  take turns when sprites overflow a line

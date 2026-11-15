@@ -79,6 +79,12 @@ pub enum DebugCheck {
         width: u16,
         height: u16,
     },
+    /// A `text` on the fixed layer at `row`, below the scene's `hud top
+    /// N` (`hud`) and in none of the rows the scene declares, which the
+    /// fixed layer does not show (rulings ▸ Eighty-ninth round 1, question
+    /// 570; the checker refuses the constant row in a scene's own bodies,
+    /// D-TEXT-BELOW-HUD).
+    TextBelowHud { row: i64, hud: u8 },
     /// A std.sound call (`call`, its proc's name) that acts on a voice
     /// the scene running does not declare in its `voices` (04 §7a ▸ A call
     /// on a voice the scene does not own; D-VOICE-NOT-OWNED). The ROM does

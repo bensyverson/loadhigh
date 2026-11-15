@@ -70,6 +70,7 @@ mod game_decl;
 mod gap_decls;
 mod gap_refusals;
 mod handlers;
+mod hud_overlay;
 mod if_expr;
 mod infer_locals;
 mod legend_args;
@@ -324,6 +325,9 @@ pub(crate) struct Elab<'a, 's> {
     pub chain_narrowed: bool,
     /// The item a diagnostic names, as today's checker words it.
     pub label: String,
+    /// The scene whose script or handlers are being elaborated, which a
+    /// text's layer and rows are judged by (hud_overlay.rs).
+    pub scene_layer: Option<hud_overlay::SceneLayer>,
     /// Whether this item's D-NESTING-TOO-DEEP is reported (once per item,
     /// depth_limit.rs).
     pub too_deep_reported: bool,
@@ -422,6 +426,7 @@ impl<'a, 's> Elab<'a, 's> {
             temp_want: None,
             chain_narrowed: false,
             label: String::new(),
+            scene_layer: None,
             too_deep_reported: false,
             shift_place: None,
             arm_partner: None,

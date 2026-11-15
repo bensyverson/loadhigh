@@ -80,46 +80,6 @@ fn display(src: &str, ticks: u32) -> Result<Vec<(u32, u32)>, RunError> {
     })
 }
 
-/// A scene with a one-row top HUD and six overlay rows whose row is
-/// `row(r)`, then `clear(fixed)` in an ordinary tick.
-fn overlay_clear(row: impl Fn(u8) -> String, head: &str) -> String {
-    let texts: String = (3..9)
-        .map(|r| format!("  text \"P\" at (0, {}) on fixed\n", row(r)))
-        .collect();
-    format!(
-        "game G {{ target: dmg, edition: 1 }}\n{head}scene S {{\n  hud top 1\n{texts}  wait 1\n  clear(fixed)\n  wait 9\n}}\nstart S\n"
-    )
-}
-
-/// The checker and the interpreter must agree on which rows clear(fixed)
-/// writes (ldh-target's FixedLayer, from each side's reading of the
-/// scene's `text … on fixed` rows). With six overlay rows written at a
-/// constant row the checker cannot read as a literal (a top-level `let`),
-/// the checker sizes one row and passes the program, and the interpreter
-/// clears seven rows, 7 × 25 + 8 = 183 > B, and tears the tick.
-#[test]
-fn clear_fixed_rows_agree_with_the_checker_for_named_rows() {
-    let head: String = (3..9).map(|r| format!("let R{r}: u8 = {r}\n")).collect();
-    let src = overlay_clear(|r| format!("R{r}"), &head);
-    let got = display(&src, 3);
-    assert!(
-        got.is_ok(),
-        "the checker passed it, and the run gave {got:?}"
-    );
-}
-
-/// The same with a folded expression, `r + 0`.
-#[test]
-#[ignore = "rv106 F2: clear(fixed) rows differ between checker (literal rows) and interpreter (folded rows)"]
-fn clear_fixed_rows_agree_with_the_checker_for_folded_rows() {
-    let src = overlay_clear(|r| format!("{r} + 0"), "");
-    let got = display(&src, 3);
-    assert!(
-        got.is_ok(),
-        "the checker passed it, and the run gave {got:?}"
-    );
-}
-
 /// `levels` records `N0` … over `N{levels}`, which holds a `u8 = 1`:
 /// `N0` nests `levels + 1` records deep (deep_types.rs's shape).
 fn nested_records(levels: usize) -> String {

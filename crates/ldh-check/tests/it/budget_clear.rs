@@ -73,11 +73,12 @@ fn clear_bg_in_an_actors_script_exceeds_the_budget() {
     over(src, 3, 3);
 }
 
-/// The shmup's PAUSE: a one-row top HUD and its overlay row, 2 × 25 + 8.
+/// The shmup's PAUSE: a one-row top HUD and its overlay row, `hud top 1
+/// overlay 9`, 2 × 25 + 8.
 #[test]
 fn clear_fixed_under_a_top_hud_fits() {
     fits(&scene(
-        "  hud top 1\n",
+        "  hud top 1 overlay 9\n",
         "  text \"PAUSE\" at (7, 9) on fixed\n  wait 1\n  clear(fixed)\n",
     ));
 }
@@ -108,24 +109,32 @@ fn a_hud_and_a_box_add_their_rows() {
     over(&both, 5, 3);
 }
 
-/// Each overlay row below a top HUD is a row of its second window
-/// segment: six of them and the HUD are 7 × 25 + 8 = 183.
+/// Each declared overlay row is a row of the top HUD's second window
+/// segment, drawn on or not (rulings ▸ Eighty-ninth round 1, question
+/// 570): six of them and the HUD are 7 × 25 + 8 = 183.
 #[test]
 fn each_overlay_row_below_a_top_hud_counts() {
-    let texts: String = (3..9)
-        .map(|r| format!("  text \"P\" at (0, {r}) on fixed\n"))
-        .collect();
-    let src = scene(
-        "  hud top 1\n",
-        &format!("{texts}  wait 1\n  clear(fixed)\n"),
-    );
-    over(&src, 11, 3);
+    let src = scene("  hud top 1 overlay 3..9\n", "  clear(fixed)\n");
+    over(&src, 4, 3);
     // Five overlay rows and the HUD, 158, fit.
-    let texts: String = (3..8)
-        .map(|r| format!("  text \"P\" at (0, {r}) on fixed\n"))
-        .collect();
-    fits(&scene(
-        "  hud top 1\n",
-        &format!("{texts}  wait 1\n  clear(fixed)\n"),
-    ));
+    fits(&scene("  hud top 1 overlay 3..8\n", "  clear(fixed)\n"));
+}
+
+/// One overlay row, written without a range, is one row: 3 × 25 + 8 with
+/// a two-row HUD.
+#[test]
+fn a_one_row_overlay_is_one_row() {
+    fits(&scene("  hud top 2 overlay 9\n", "  clear(fixed)\n"));
+    let m = over(
+        &scene(
+            "  hud top 2 overlay 9\n  messages rows 4 at row 14\n",
+            "  clear(fixed)\n",
+        ),
+        5,
+        3,
+    );
+    assert_eq!(
+        m,
+        "clear fixed writes 140 bytes in 7 entries, 140 + 7 × 5 + 8 = 183 in one tick; the budget is 170 outside a cut"
+    );
 }

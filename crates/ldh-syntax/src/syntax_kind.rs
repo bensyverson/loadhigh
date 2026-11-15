@@ -60,6 +60,9 @@ pub enum NodeKind {
     OwnerBody,
     MapDecl,
     HudDecl,
+    /// `overlay 9` or `overlay 9..11` in a `hud` setting (rulings ▸
+    /// Eighty-ninth round 1, question 570).
+    HudOverlay,
     MessagesDecl,
     /// `sprites cycle keep Ship, Boss` (rulings ▸ Thirty-first round).
     SpritesDecl,

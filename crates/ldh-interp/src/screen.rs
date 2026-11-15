@@ -172,29 +172,17 @@ fn holds(cells: &[Option<char>], t: &[char]) -> bool {
             .any(|w| w.iter().zip(t).all(|(c, g)| *c == Some(*g)))
 }
 
-/// Which screen rows the fixed layer covers: a top `hud`'s first rows, a
-/// bottom one's last, and the `messages` box's.
+/// Which screen rows the fixed layer covers: a top `hud`'s first rows and
+/// its overlay's (question 570), a bottom one's last, and the `messages`
+/// box's, as ldh-target's `FixedLayer::rows` gives them from the scene's
+/// settings.
 pub fn fixed_rows(model: &Model<'_>, world: &World<'_>, h: u16) -> Vec<bool> {
+    let p = model.profile();
+    let layer = ldh_ir::ast::fixed_layer(&model.typed.scenes[world.scene_index].settings);
     let mut fixed = vec![false; usize::from(h)];
-    let mut cover = |from: u16, n: u16| {
-        for r in from..from.saturating_add(n).min(h) {
-            fixed[usize::from(r)] = true;
-        }
-    };
-    for s in &model.typed.scenes[world.scene_index].settings {
-        match *s {
-            SceneSetting::Hud {
-                edge: Edge::Top,
-                rows,
-            } => cover(0, u16::from(rows)),
-            SceneSetting::Hud {
-                edge: Edge::Bottom,
-                rows,
-            } => cover(h.saturating_sub(u16::from(rows)), u16::from(rows)),
-            SceneSetting::Messages { rows, at_row, .. } => {
-                cover(u16::from(at_row), u16::from(rows));
-            }
-            _ => {}
+    for r in layer.rows(&p.screen) {
+        if let Some(f) = fixed.get_mut(usize::from(r)) {
+            *f = true;
         }
     }
     fixed
@@ -213,6 +201,7 @@ pub fn top_hud_rows(model: &Model<'_>, world: &World<'_>) -> u16 {
             SceneSetting::Hud {
                 edge: Edge::Top,
                 rows,
+                ..
             } => Some(u16::from(rows)),
             _ => None,
         })
