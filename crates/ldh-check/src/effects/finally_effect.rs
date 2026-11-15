@@ -2,7 +2,8 @@
 //! Fifty-first round 4, question 365 (a)): a `race`'s or `par`'s `finally`
 //! body is a proc body that may only write. It may not `goto`, `emit`,
 //! `spawn` or `kill`, whether written in it or reached through a callable
-//! it calls, and it may not wait. A call is judged by its callee's closed
+//! it calls or through a default a construction there leaves out
+//! (starts.rs), and it may not wait. A call is judged by its callee's closed
 //! effect facts (closure.rs), read rather than walked again; the statement
 //! the message names is found by following the first call that carries the
 //! effect down to the body that writes it.
@@ -15,7 +16,7 @@ use ldh_syntax::ast::Node;
 
 use super::body::Body;
 use super::callables::{Context, head};
-use super::calls::{Callee, call_waits};
+use super::calls::{Call, Callee, call_waits};
 use super::facts::{Device, Target, Waits};
 use super::local::Local;
 
@@ -58,7 +59,7 @@ pub(crate) fn check(body: &Body<'_>, local: &Local<'_>, ctx: &Context<'_, '_>) -
         let Some(f) = holder(&finallys, c.node) else {
             continue;
         };
-        let facts = ctx.callable(c.name);
+        let facts = ctx.effects_of(c);
         let reached = facts.and_then(|e| {
             e.writes.iter().find_map(|(t, _)| match t {
                 Target::Device(d) if STOPPED.contains(d) => Some(t),
@@ -67,7 +68,7 @@ pub(crate) fn check(body: &Body<'_>, local: &Local<'_>, ctx: &Context<'_, '_>) -
         });
         let call = head(c.node.text());
         if let Some(t) = reached {
-            out.push(through_call(body, f, ctx, c.node, c.name, &call, t));
+            out.push(through_call(body, f, ctx, c, &call, t));
         } else if c.await_kw.is_some() && call_waits(c, facts.map(|e| e.waits)) != Waits::Never {
             out.push(first(body, f, c.node, &format!("await {call}")));
         }
@@ -147,18 +148,18 @@ fn first(body: &Body<'_>, f: &Finally<'_>, n: Node<'_>, effect: &str) -> Diagnos
     )
 }
 
-/// The second wording, at the call `n` of `name` whose facts write `t`.
+/// The second wording, at call `c` (`call`), whose facts write `t`.
 fn through_call(
     body: &Body<'_>,
     f: &Finally<'_>,
     ctx: &Context<'_, '_>,
-    n: Node<'_>,
-    name: &str,
+    c: &Call<'_>,
     call: &str,
     t: &Target,
 ) -> Diagnostic {
+    let n = c.node;
     let effect = format!("call to {call}");
-    match statement(ctx, name, t) {
+    match statement(ctx, c, t) {
         Some((holder, stmt)) => {
             let b = &ctx.bodies[holder];
             let line = b.line(stmt.range().0).to_string();
@@ -205,15 +206,15 @@ fn remedy_for(d: Diagnostic, f: &Finally<'_>, effect: &str) -> Diagnostic {
     ))
 }
 
-/// The statement that writes `t` for a call of `name`, and the body that
-/// holds it: the callee's own write, or else the first call in it whose
-/// callee's facts write `t`, followed down. None for a callee whose body
-/// is not the program's (a std member).
-fn statement<'a>(ctx: &Context<'_, 'a>, name: &str, t: &Target) -> Option<(usize, Node<'a>)> {
-    let mut name = name;
+/// The statement that writes `t` for call `c`, and the body that holds
+/// it: the callee's own write, or else the first call in it whose callee's
+/// facts write `t`, followed down, through a left-out default's body as
+/// through a callable's. None for a callee whose body is not the
+/// program's (a std member).
+fn statement<'a>(ctx: &Context<'_, 'a>, c: &Call<'a>, t: &Target) -> Option<(usize, Node<'a>)> {
+    let mut i = ctx.callee_body(c)?;
     let mut seen = HashSet::new();
     loop {
-        let i = *ctx.index.get(name)?;
         if !seen.insert(i) {
             return None;
         }
@@ -221,11 +222,11 @@ fn statement<'a>(ctx: &Context<'_, 'a>, name: &str, t: &Target) -> Option<(usize
         if let Some((_, n)) = l.writes.iter().find(|(w, _)| w == t) {
             return Some((i, *n));
         }
-        name = l
+        let next = l
             .calls
             .iter()
             .filter(|c| c.callee != Callee::Ring)
-            .find(|c| ctx.callable(c.name).is_some_and(|e| e.writes_target(t)))?
-            .name;
+            .find(|c| ctx.effects_of(c).is_some_and(|e| e.writes_target(t)))?;
+        i = ctx.callee_body(next)?;
     }
 }

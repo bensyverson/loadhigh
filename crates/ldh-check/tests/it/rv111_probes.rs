@@ -251,6 +251,25 @@ fn prerelease_rv111_f2_a_chain_of_defaults_is_linear() {
     assert!(big <= small * 8, "1000: {small} ms, 4000: {big} ms");
 }
 
+/// The record chain built in a body: since leaf `Tm5MuV` a construction
+/// runs its left-out defaults in the effect facts (effects/starts.rs), so
+/// each default of the chain holds its transitive reads, as each fn of the
+/// fn chain below does. Red for the same reason (closure.rs ▸ close_one).
+#[test]
+#[ignore = "rv111 F2: the effect facts' transitive sets are quadratic in a chain of defaults a body runs (leaf Tm5MuV)"]
+fn rv111_record_chain_built_in_a_body_is_linear() {
+    let built = |n| {
+        format!(
+            "{}fn mk() -> u8 {{\n  let r = R0()\n  return r.x\n}}\n",
+            record_chain(n)
+        )
+    };
+    let small = millis(&built(1000)).max(20);
+    let big = millis(&built(4000));
+    eprintln!("record chain built in a body 1000: {small} ms, 4000: {big} ms");
+    assert!(big <= small * 8, "1000: {small} ms, 4000: {big} ms");
+}
+
 /// The fn chain, quadratic before 47db2cba too, is linear as well (the
 /// fix's criterion; this probe asserted nothing as written). Red: the
 /// start rules' walk is linear (the record chain above walks fn and

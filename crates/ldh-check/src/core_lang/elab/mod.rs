@@ -76,6 +76,7 @@ mod if_expr;
 mod infer_locals;
 mod item_bodies;
 mod legend_args;
+mod legend_single;
 mod let_clause;
 mod literal;
 mod literal_fix;

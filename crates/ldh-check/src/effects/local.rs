@@ -231,6 +231,7 @@ impl<'a> Walker<'_, 'a> {
     fn visit(&mut self, n: Node<'a>) {
         use NodeKind as N;
         let pos = self.cur.pos;
+        self.left_out(n);
         match n.kind() {
             N::CallStmt => {
                 if let Some(p) = n.child(N::Place) {
@@ -264,6 +265,7 @@ impl<'a> Walker<'_, 'a> {
                     .find(|t| t.text(n.source) == "await")
                     .map(|t| (t.start, t.end()));
                 if let Some(w) = n.child(N::WaitExpr) {
+                    self.left_out(w);
                     if let Some(p) = w.child(N::Place) {
                         self.place_call(w, Place(p), kw, CallPos::Whole);
                     } else if let Some(word) = w.words().next() {
@@ -321,21 +323,9 @@ impl<'a> Walker<'_, 'a> {
                 }
                 self.device(Device::Background, n)
             }
-            N::SpawnStmt | N::SpawnExpr => {
-                // The spawn sets the new actor's fields from its kind's
-                // defaults, reading what they read (04 ▸ 3: at the
-                // statement).
-                let kind = n.words().nth(1).map_or("", |w| w.text);
-                match self.env.spawn_reads.get(kind) {
-                    Some(reads) => {
-                        for s in reads.clone() {
-                            self.read_storage(s);
-                        }
-                    }
-                    None => self.incomplete(),
-                }
-                self.device(Device::Actors, n)
-            }
+            // The spawn sets the new actor's fields from its kind's defaults
+            // (04 ▸ 3: at the statement), each a call (Walker::left_out).
+            N::SpawnStmt | N::SpawnExpr => self.device(Device::Actors, n),
             N::EmitStmt => self.device(Device::Events, n),
             N::GotoStmt => self.device(Device::Scene, n),
             N::AnimStmt => {
@@ -377,6 +367,29 @@ impl<'a> Walker<'_, 'a> {
                 self.children(n, CallPos::Inner);
             }
             _ => self.children(n, CallPos::Inner),
+        }
+    }
+
+    /// A call of each default construction, call or spawn `n` leaves out,
+    /// which it runs once its arguments are evaluated (starts.rs), before
+    /// the callable it calls, if any. Named by no callable: its callee is
+    /// the default's body.
+    fn left_out(&mut self, n: Node<'a>) {
+        use NodeKind as N;
+        if !matches!(
+            n.kind(),
+            N::CallExpr
+                | N::CallStmt
+                | N::WaitExpr
+                | N::ImplicitMember
+                | N::FieldExpr
+                | N::SpawnStmt
+                | N::SpawnExpr
+        ) {
+            return;
+        }
+        for j in self.env.starts.left_out(self.program, self.body.file, n) {
+            self.call("", Callee::Default(j), n, None, self.cur.pos);
         }
     }
 

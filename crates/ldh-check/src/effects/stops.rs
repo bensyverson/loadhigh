@@ -1,6 +1,7 @@
 //! The calls and `emit`s that may stop the trail they run on (04 §3,
 //! Revision 72; Fiftieth round 1): a call of a callable whose body, or a
-//! callee's, holds a `goto` or the trail's own `kill` (`kill self`, a bare
+//! callee's or a left-out default's (starts.rs), holds a `goto` or the
+//! trail's own `kill` (`kill self`, a bare
 //! `kill`), and an `emit` of an event some handler of which can kill, since
 //! that handler may kill the emitting slot. Each is a way out of a `race`
 //! or `par` around it, where its `finally` may run (optional_finally.rs;
@@ -12,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use ldh_syntax::NodeKind;
 
 use super::body::Body;
-use super::calls::Callee;
+use super::calls::callee_body;
 use super::local::Local;
 use crate::kill_self::kills_self;
 use crate::program::NodeKey;
@@ -41,7 +42,7 @@ pub(crate) fn stop_nodes(
     let mut out = HashSet::new();
     for (b, l) in bodies.iter().zip(locals) {
         for c in &l.calls {
-            if matches!(c.callee, Callee::User(_)) && index.get(c.name).is_some_and(|&j| stops[j]) {
+            if callee_body(c, index).is_some_and(|j| stops[j]) {
                 out.insert(NodeKey::of(b.file, c.node));
             }
         }
@@ -66,11 +67,7 @@ fn closed(
     index: &HashMap<&str, usize>,
     direct: impl Fn(&Local<'_>) -> bool,
 ) -> Vec<bool> {
-    let callee = |c: &super::calls::Call<'_>| {
-        matches!(c.callee, Callee::User(_))
-            .then(|| index.get(c.name).copied())
-            .flatten()
-    };
+    let callee = |c: &super::calls::Call<'_>| callee_body(c, index);
     // None: not reached; Some(false): false so far, or on the stack.
     let mut out: Vec<Option<bool>> = vec![None; locals.len()];
     for start in 0..locals.len() {

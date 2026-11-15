@@ -308,6 +308,12 @@ impl<'a> Defaults<'a> {
             .collect()
     }
 
+    /// Callable `name`'s parameters, in order: each one's default's index
+    /// in `list`, if it has one.
+    pub fn params(&self, name: &str) -> Option<&[Option<usize>]> {
+        self.callables.get(name).map(Vec::as_slice)
+    }
+
     /// The defaults call `call` in `file` reaches by leaving their fields
     /// or parameters out: a construction's (a record's or a union
     /// variant's), each left-out field at its default or with none at its

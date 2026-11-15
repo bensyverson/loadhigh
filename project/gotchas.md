@@ -221,3 +221,7 @@ A test's `press b` holds b for one tick and lets go after it, so `press b` twice
 ## 2026-11-15 — Building a verb changes two help goldens, and needs a page golden
 
 Marking a verb built (`Verb::is_built` in crates/ldh-help/src/verb.rs) changes the built-verb list in `crates/ldh-help/tests/golden/primer.txt` and `error-not-built-verb.txt`, and the verb needs a page (`Verb::page`) with its own golden, which `ldh <verb> --help > crates/ldh-help/tests/golden/verb-<verb>.txt` writes once the page reads right. Leaf `j1kbwF` (`ldh ir`) hit all three; the next is `ldh build`.
+
+## 2026-11-15 — The effect pass's bodies include every default, and a call's name may be empty
+
+Since leaf `Tm5MuV` the effect pass appends a `BodyKind::Default` body per field and parameter default (effects/starts.rs), and a construction records a `Callee::Default(j)` call named `""`, so a new rule that loops over `bodies` reports inside defaults unless it skips them (mod.rs and callables.rs do), and one that reads a callee's facts by `ctx.callable(c.name)` misses a default's: use `ctx.effects_of(c)` and `ctx.callee_body(c)`. D-RECURSION's cycles are the callables' alone (closure.rs); a cycle through a default is default_cycles.rs's.

@@ -212,7 +212,7 @@ impl<'c, 'a> Hoists<'c, 'a> {
         let indent = &src[line_start..s0];
         let indent_ok = indent.chars().all(|c| c == ' ' || c == '\t');
         let ctx = self.ctx;
-        let can_move = movable(&stmt.events, &local.calls, calls, |n| ctx.callable(n));
+        let can_move = movable(&stmt.events, &local.calls, calls, |c| ctx.effects_of(c));
         let site = |j: usize| local.calls[calls[j]].site;
         // A ring's pop is never hoisted: its `let` would hold the ring's
         // `T?`, which no local may (rulings ▸ Seventy-third round 7).

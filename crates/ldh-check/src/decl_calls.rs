@@ -25,7 +25,8 @@
 //! proc a default reaches there is refused even as the default's whole
 //! value, at the `var` (question 558 (b), rulings ▸ Eighty-ninth round 2;
 //! start_reach.rs), directly or through a `fn` the start calls (review
-//! rv108 F6), once per `var` and call, the call labeled.
+//! rv108 F6), once per `var` and call, the call labeled. Such a `fn` is
+//! D-FN-IMPURE too, at its construction (effects/starts.rs).
 //!
 //! A top-level `let` is evaluated at compile time, so a proc there is
 //! D-LET-NOT-CONSTANT's, and a hole of a top-level `let`'s or `var`'s
@@ -123,7 +124,8 @@ pub(crate) fn check<'a>(
 /// construction or call in the initializer that reaches it, or at the
 /// `var`'s name, the call labeled. A parameter's default is refused where
 /// it is declared, whatever reaches it, and a `fn`'s own proc call is the
-/// `fn`'s D-FN-IMPURE.
+/// `fn`'s D-FN-IMPURE. A `fn` whose construction reaches a proc is
+/// D-FN-IMPURE as well (effects/starts.rs; leaf `Tm5MuV`).
 fn start_calls<'a>(
     program: &CheckedProgram<'a>,
     defaults: &Defaults<'a>,

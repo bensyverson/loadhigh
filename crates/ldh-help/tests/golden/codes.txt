@@ -143,6 +143,7 @@ ldh help <CODE> shows one code's page:
   D-SRAM-SIZE                      error    sram: {value} is no size a {target} cartridge offers
   D-MAP-OPTION                     error    map {map} {problem}
   D-LEGEND-NO-TILE                 error    legend entry {ch} of map {map} names no tile kind, so no part says what its cells show
+  D-LEGEND-SPAWN-SINGLE            error    legend entry {ch} of map {map} spawns {kind} on {cells} cells, but {kind} with no pool is one actor, so only one cell would make it
   D-ANIM-NO-EVERY                  error    animation {anim} of sprite {sprite} has no every, and an animation has no default rate
   D-TYPE-HOLDS-ITSELF              error    {decl} holds itself via {via}, so it has no size
   D-CHECKER-GAP                    error    the checker cannot type this yet: {what}

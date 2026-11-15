@@ -180,6 +180,10 @@ const EXAMPLES: &[(&str, &str)] = &[
         "D-TYPE-HOLDS-ITSELF",
         include_str!("../text/codes/D-TYPE-HOLDS-ITSELF.md"),
     ),
+    (
+        "D-LEGEND-SPAWN-SINGLE",
+        include_str!("../text/codes/D-LEGEND-SPAWN-SINGLE.md"),
+    ),
 ];
 
 /// The page of `code`.

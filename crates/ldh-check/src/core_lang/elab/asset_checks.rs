@@ -3,7 +3,9 @@
 //! written twice (D-MEMBER-TWICE), a map that is both `ram` and `edits`,
 //! a `cell` other than 8 or 16, an `edits` count past a `u16` and a map of
 //! no cells (D-MAP-OPTION), a legend spawn entry naming no tile kind
-//! (D-LEGEND-NO-TILE), an animation with no `every` (D-ANIM-NO-EVERY),
+//! (D-LEGEND-NO-TILE), a legend spawn of a kind with no pool on more than
+//! one cell (D-LEGEND-SPAWN-SINGLE, legend_single.rs), an animation with
+//! no `every` (D-ANIM-NO-EVERY),
 //! an animation whose cycle passes the 2-byte counter (D-COUNT-RANGE at its
 //! `every`), a picture's or sprite's size of no whole tiles (D-ASSET-SIZE,
 //! rulings ▸ Eighty-ninth round 5, question 573 (a)) and an `animtiles`
@@ -328,6 +330,7 @@ impl Elab<'_, '_> {
                 )),
             });
         }
+        diags.extend(self.legend_single(parse, node, name, &entries));
         self.label = format!("map {name}");
         self.report_moved(diags);
     }

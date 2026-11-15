@@ -767,6 +767,10 @@ catalog! {
         "legend entry {ch} of map {map} names no tile kind, so no part says what its cells show",
         "name the tile under it: {entry}",
         [("ch", "'@'"), ("map", "room1"), ("entry", "'@': floor spawn Hero")];
+    LegendSpawnSingle = "D-LEGEND-SPAWN-SINGLE", Never,
+        "legend entry {ch} of map {map} spawns {kind} on {cells} cells, but {kind} with no pool is one actor, so only one cell would make it",
+        "declare a pool, pool {pool}: {kind}[{cells}], and spawn into it: spawn {kind} in {pool}",
+        [("ch", "'@'"), ("map", "field"), ("kind", "Dot"), ("cells", "11"), ("pool", "dots")];
     AnimNoEvery = "D-ANIM-NO-EVERY", Never,
         "animation {anim} of sprite {sprite} has no every, and an animation has no default rate",
         "write the ticks each frame shows: {anim}: [{frames}] every 8",

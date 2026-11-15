@@ -1,15 +1,12 @@
 //! What every body's walk needs to know about the whole program: the
-//! fonts whose `text` waits, the vars `save` and `restore` copy, and what
-//! spawning each kind reads.
+//! fonts whose `text` waits, the vars `save` and `restore` copy, and the
+//! defaults each construction and spawn runs.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
-use ldh_syntax::NodeKind;
 use ldh_syntax::ast::ItemKind;
 
-use super::scope::Scope;
-use super::storage::Storage;
-use super::walk::preorder;
+use super::starts::Starts;
 use crate::program::CheckedProgram;
 
 pub(crate) struct Env<'a> {
@@ -18,19 +15,19 @@ pub(crate) struct Env<'a> {
     pub variable_fonts: HashSet<&'a str>,
     /// The vars declared `saved` (04 ▸ Power-on).
     pub saved: Vec<String>,
-    /// What spawning each actor kind reads: its field defaults' reads,
-    /// evaluated as the spawn sets the new actor's fields (04 ▸ 3).
-    pub spawn_reads: HashMap<&'a str, Vec<Storage>>,
+    /// The defaults a construction, a call or a spawn leaves out, each a
+    /// body (starts.rs).
+    pub starts: Starts<'a>,
 }
 
 impl<'a> Env<'a> {
-    pub fn of(program: &CheckedProgram<'a>) -> Self {
+    pub fn of(program: &CheckedProgram<'a>, starts: Starts<'a>) -> Self {
         let mut env = Env {
             variable_fonts: HashSet::new(),
             saved: Vec::new(),
-            spawn_reads: HashMap::new(),
+            starts,
         };
-        for (file, parse) in program.files.iter().enumerate() {
+        for parse in program.files {
             for item in parse.file().items() {
                 let words = item.item_words();
                 let Some(name) = item.name().map(|n| n.text) else {
@@ -44,40 +41,10 @@ impl<'a> Env<'a> {
                     ItemKind::Var if words.iter().any(|w| w.text == "saved") => {
                         env.saved.push(name.to_owned());
                     }
-                    ItemKind::Actor => {
-                        let scope = Scope::bare(program, file, Some(name), None);
-                        let mut reads = Vec::new();
-                        for f in item.fields() {
-                            if let Some(d) = f.default() {
-                                reads.extend(default_reads(&scope, d.syntax()));
-                            }
-                        }
-                        env.spawn_reads.insert(name, reads);
-                    }
                     _ => {}
                 }
             }
         }
         env
     }
-}
-
-/// What a field default `n` reads. A call in a default is Unknown: its
-/// callee's facts are not closed yet when the walk needs these.
-fn default_reads(scope: &Scope<'_, '_>, n: ldh_syntax::ast::Node<'_>) -> Vec<Storage> {
-    let mut out = Vec::new();
-    for d in preorder(n, |_| true) {
-        match d.kind() {
-            NodeKind::NameRef => {
-                let name = d.words().next().map_or("", |w| w.text);
-                out.extend(scope.name_read(scope.resolution(d), name));
-            }
-            NodeKind::FieldExpr | NodeKind::OptFieldExpr => out.extend(scope.field_read(d)),
-            NodeKind::CallExpr | NodeKind::SpawnExpr | NodeKind::AwaitExpr => {
-                out.push(Storage::Unknown);
-            }
-            _ => {}
-        }
-    }
-    out
 }

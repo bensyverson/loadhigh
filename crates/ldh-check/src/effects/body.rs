@@ -16,6 +16,9 @@ pub(crate) enum BodyKind {
     /// An actor's or scene's script.
     Script,
     Handler,
+    /// A field's or parameter's default, run by each construction or call
+    /// that leaves it out (starts.rs): an expression, in `conds`.
+    Default,
 }
 
 impl BodyKind {

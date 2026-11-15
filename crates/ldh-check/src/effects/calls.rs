@@ -24,6 +24,25 @@ pub(crate) enum Callee {
     /// A member of a `std` module ldh-std does not embed, or a name the
     /// checker does not type yet.
     Unknown,
+    /// A default a construction leaves out, which it runs (03 ▸ Records;
+    /// question 558 (b)): the default's body, by its index among the
+    /// bodies (body.rs ▸ default_bodies). Recorded at the construction,
+    /// after any call it makes of a callable whose parameter it leaves
+    /// out; its name is the declaration's, never a callable's.
+    Default(usize),
+}
+
+/// The body call `c` runs, when the program declares it: a declared
+/// callable's, by name in `index`, or a left-out default's.
+pub(crate) fn callee_body(
+    c: &Call<'_>,
+    index: &std::collections::HashMap<&str, usize>,
+) -> Option<usize> {
+    match c.callee {
+        Callee::User(_) => index.get(c.name).copied(),
+        Callee::Default(j) => Some(j),
+        _ => None,
+    }
 }
 
 /// A call in a body.
@@ -57,7 +76,7 @@ pub(crate) struct Call<'a> {
 /// waits and a task must be awaited.
 pub(crate) fn call_waits(call: &Call<'_>, callee: Option<Waits>) -> Waits {
     match call.callee {
-        Callee::User(_) => callee.unwrap_or(Waits::Timed),
+        Callee::User(_) | Callee::Default(_) => callee.unwrap_or(Waits::Timed),
         Callee::Builtin | Callee::Ring => Waits::Never,
         Callee::Unknown if call.await_kw.is_some() => Waits::Timed,
         Callee::Unknown => Waits::Never,

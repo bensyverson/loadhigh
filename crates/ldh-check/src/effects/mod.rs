@@ -28,6 +28,7 @@ mod reach;
 mod refwait;
 mod scope;
 mod site;
+mod starts;
 mod stops;
 mod storage;
 mod wait_nodes;
@@ -49,8 +50,10 @@ use crate::program::CheckedProgram;
 /// Computes every body's effect facts and the diagnostics of the rules
 /// that read them.
 pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnostic>) {
-    let bodies = body::bodies(program.files);
-    let env = env::Env::of(program);
+    let mut bodies = body::bodies(program.files);
+    let (starts, defaults) = starts::Starts::collect(program, bodies.len());
+    bodies.extend(defaults);
+    let env = env::Env::of(program, starts);
     let locals: Vec<Local<'_>> = bodies
         .iter()
         .map(|b| local::local(program, b, &env))
@@ -87,7 +90,9 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
     let killable = refwait::killable(program, &bodies, &locals);
     let mut stale_refs = HashSet::new();
     let mut lent_overlaps = HashMap::new();
-    for (b, l) in bodies.iter().zip(&locals) {
+    // A default's own calls are judged where it is declared (starts.rs).
+    let own = |(b, _): &(&body::Body<'_>, &Local<'_>)| b.kind != BodyKind::Default;
+    for (b, l) in bodies.iter().zip(&locals).filter(own) {
         lent_overlaps.extend(by_value::lent_overlaps(program, b, l, &ctx));
         diags.extend(cfg::check(b, l, &ctx));
         diags.extend(fontwait::check(b, l));
@@ -110,6 +115,11 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
         ..EffectFacts::default()
     };
     for (b, e) in bodies.iter().zip(effects) {
+        // A default's effects reach the facts through each body that runs
+        // it.
+        if b.kind == BodyKind::Default {
+            continue;
+        }
         facts.bodies.insert(b.key, e);
         match b.kind {
             BodyKind::Fn | BodyKind::Proc | BodyKind::Task => {
@@ -123,6 +133,7 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
                 .entry(b.name.to_owned())
                 .or_default()
                 .push(b.key),
+            BodyKind::Default => {}
         }
     }
     (facts, diags)

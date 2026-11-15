@@ -160,12 +160,11 @@ fn rv108_f6_a_proc_through_a_fns_construction_is_refused() {
     );
 }
 
-/// The fn's half: the effect pass does not count a construction's
-/// left-out defaults in the body that builds it (leaf `Tm5MuV`).
+/// The fn's half: the effect pass counts a construction's left-out
+/// defaults in the body that builds it since leaf `Tm5MuV`.
 #[test]
-#[ignore = "rv108 F6, leaf Tm5MuV: a fn's construction's proc default is not counted as the fn's"]
 fn rv108_f6_a_fn_whose_construction_calls_a_proc_is_impure() {
-    assert!(!codes(F6_Q).is_empty(), "the fn alone checked clean");
+    assert_eq!(codes(F6_Q), ["D-FN-IMPURE"], "the fn alone checked clean");
 }
 
 const F6_Q: &str = "record Q { a: u8 = bump() }\nfn mk() -> u8 {\n  let q = Q()\n  return q.a\n}\n";

@@ -58,6 +58,20 @@ impl<'a> Context<'_, 'a> {
         }
     }
 
+    /// The transitive facts of what call `c` runs: a declared callable's,
+    /// or a left-out default's (starts.rs).
+    pub fn effects_of(&self, c: &Call<'_>) -> Option<&Effects> {
+        match c.callee {
+            Callee::Default(j) => self.effects.get(j),
+            _ => self.callable(c.name),
+        }
+    }
+
+    /// The body call `c` runs, when the program declares it.
+    pub fn callee_body(&self, c: &Call<'_>) -> Option<usize> {
+        super::calls::callee_body(c, self.index)
+    }
+
     /// The most the await form `w` in a body with `local` can wait.
     pub fn await_waits(&self, local: &Local<'_>, w: Node<'_>) -> Waits {
         super::calls::await_waits(local, w, |n| self.callable(n).map(|e| e.waits))
@@ -91,6 +105,11 @@ pub(crate) fn check(ctx: &Context<'_, '_>, cycles: &[(usize, usize)]) -> Vec<Dia
     let mut out = Vec::new();
     let mut hoists = super::hoist::Hoists::new(ctx);
     for (i, body) in ctx.bodies.iter().enumerate() {
+        // A default's own calls are judged where it is declared
+        // (decl_calls.rs; starts.rs).
+        if body.kind == BodyKind::Default {
+            continue;
+        }
         let local = &ctx.locals[i];
         match body.kind {
             BodyKind::Task if ctx.never_waits(body.name) => {
@@ -179,7 +198,7 @@ fn proc_waits(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Opti
         .find(|w| w.node.kind() != NodeKind::TextStmt)
         .map(|w| (from(w.node), w.node.text()));
     let awaited = local.calls.iter().find_map(|c| {
-        let waits = call_waits(c, ctx.callable(c.name).map(|e| e.waits));
+        let waits = call_waits(c, ctx.effects_of(c).map(|e| e.waits));
         (c.await_kw.is_some() && waits != Waits::Never).then_some((from(c.node), c.name))
     });
     let ((start, end), via) = [wait, awaited]
@@ -206,17 +225,27 @@ pub(crate) fn head(text: &str) -> String {
 const NO_RESULT_FN_REMEDY: &str = "make it a proc; it has no result, so call it as a statement";
 
 fn fn_impure(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Option<Diagnostic> {
+    let beyond = |t: &Target| !matches!(t, Target::Param(_));
     let write = local
         .writes
         .iter()
-        .find(|(t, _)| !matches!(t, Target::Param(_)))
-        .map(|(t, n)| (*n, t.to_string(), None));
+        .find(|(t, _)| beyond(t))
+        .map(|(t, n)| (*n, t.to_string(), None, None));
     // A write the facts cannot name is still a write: it may reach an
     // actor or a global, and a fn must be shown pure (03 ▸ Callables).
     let unplaced = local
         .unplaced
         .first()
-        .map(|&(n, text)| (n, text.to_owned(), Some(text)));
+        .map(|&(n, text)| (n, text.to_owned(), Some(text), None));
+    // A default a construction leaves out runs there (starts.rs), so its
+    // writes, its callees' included, are the fn's, at the construction.
+    let default_write = local.calls.iter().find_map(|c| {
+        let Callee::Default(j) = c.callee else {
+            return None;
+        };
+        let (t, _) = ctx.effects[j].writes.iter().find(|(t, _)| beyond(t))?;
+        Some((c.node, t.to_string(), None, Some(j)))
+    });
     // A proc call, or a call of a fn that is itself impure, so a chain of
     // fns over one write is reported, and fixed, at every link at once.
     let impure_fn = |c: &Call<'_>| {
@@ -230,11 +259,11 @@ fn fn_impure(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Optio
         .calls
         .iter()
         .find(|c| is_proc_call(c) || impure_fn(c))
-        .map(|c| (c.node, format!("{}()", c.name), None));
-    let (node, field, unnamed) = [write, unplaced, proc_call]
+        .map(|c| (c.node, format!("{}()", c.name), None, None));
+    let (node, field, unnamed, through) = [write, unplaced, proc_call, default_write]
         .into_iter()
         .flatten()
-        .min_by_key(|(n, _, _)| n.range().0)?;
+        .min_by_key(|(n, _, _, _)| n.range().0)?;
     let line = body.line(node.range().0).to_string();
     let args = [("fn_name", body.name), ("field", &field), ("line", &line)];
     // A write the facts cannot name takes 08's second wording, which says so.
@@ -242,6 +271,10 @@ fn fn_impure(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Optio
         Some(_) => body.at_also(Code::FnImpure, node, &args),
         None => body.at(Code::FnImpure, node, &args),
     };
+    if let Some(j) = through {
+        d.message
+            .push_str(&format!(", through {}", ctx.bodies[j].label));
+    }
     if !body.returns {
         // 08's remedy binds the call's value, `let t = f()`, which is
         // D-NO-RESULT for a fn with no result (review rv20 F2).

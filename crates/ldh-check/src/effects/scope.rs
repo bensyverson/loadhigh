@@ -66,6 +66,12 @@ impl<'p, 'a> Scope<'p, 'a> {
         for st in &body.stmts {
             s.binders(st.syntax());
         }
+        // A default's expression may bind (`[for i in 0..4: i]`).
+        if body.kind == BodyKind::Default {
+            for &c in &body.conds {
+                s.binders(c);
+            }
+        }
         s
     }
 

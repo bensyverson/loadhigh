@@ -10,8 +10,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::body::Body;
-use super::calls::{Callee, call_waits};
+use super::body::{Body, BodyKind};
+use super::calls::{Callee, call_waits, callee_body};
 use super::facts::{Effects, Target, Waits};
 use super::local::Local;
 use crate::program::NodeKey;
@@ -25,24 +25,32 @@ pub(crate) fn close(
     index: &HashMap<&str, usize>,
     external: &HashMap<&str, &Effects>,
 ) -> (Vec<Effects>, Vec<(usize, usize)>) {
-    // Each call's callee body, when it is a declared callable.
+    // Each call's callee body, when it is a declared callable or a
+    // left-out default (starts.rs).
     let callees: Vec<Vec<Option<usize>>> = locals
         .iter()
-        .map(|l| {
-            l.calls
-                .iter()
-                .map(|c| match c.callee {
-                    Callee::User(_) => index.get(c.name).copied(),
-                    _ => None,
-                })
-                .collect()
-        })
+        .map(|l| l.calls.iter().map(|c| callee_body(c, index)).collect())
         .collect();
     let edges: Vec<Vec<usize>> = callees
         .iter()
         .map(|cs| cs.iter().flatten().copied().collect())
         .collect();
-    let (sccs, cycles) = tarjan(&edges);
+    let (sccs, _) = tarjan(&edges);
+    // D-RECURSION follows calls between callables alone: a cycle through
+    // a default is default_cycles.rs's.
+    let between: Vec<Vec<usize>> = locals
+        .iter()
+        .zip(&callees)
+        .map(|(l, cs)| {
+            l.calls
+                .iter()
+                .zip(cs)
+                .filter(|(c, _)| matches!(c.callee, Callee::User(_)))
+                .filter_map(|(_, j)| *j)
+                .collect()
+        })
+        .collect();
+    let (_, cycles) = tarjan(&between);
     let mut comp = vec![0; bodies.len()];
     for (k, scc) in sccs.iter().enumerate() {
         for &m in scc {
@@ -56,8 +64,15 @@ pub(crate) fn close(
         comp: &comp,
         external,
     };
+    let run = run_defaults(bodies, &edges);
     let mut done: Vec<Option<Effects>> = vec![None; bodies.len()];
     for scc in &sccs {
+        if scc.iter().all(|&m| !run[m]) {
+            for &m in scc {
+                done[m] = Some(Effects::default());
+            }
+            continue;
+        }
         let cyclic = scc.len() > 1 || edges[scc[0]].contains(&scc[0]);
         if cyclic {
             close_cycle(&g, scc, &mut done);
@@ -71,6 +86,26 @@ pub(crate) fn close(
         .map(|e| e.expect("every body is in a component"))
         .collect();
     (effects, cycles)
+}
+
+/// Which bodies are closed: every body but a default, and each default a
+/// closed body runs, at any depth. A default no body runs has no reader of
+/// its facts (they reach the facts only through a body that runs it), and
+/// closing every default of a long chain of records copied each one's
+/// transitive reads, quadratic (rv111_probes.rs ▸
+/// prerelease_rv111_f2_a_chain_of_defaults_is_linear).
+fn run_defaults(bodies: &[Body<'_>], edges: &[Vec<usize>]) -> Vec<bool> {
+    let mut run: Vec<bool> = bodies.iter().map(|b| b.kind != BodyKind::Default).collect();
+    let mut stack: Vec<usize> = (0..bodies.len()).filter(|&i| run[i]).collect();
+    while let Some(i) = stack.pop() {
+        for &j in &edges[i] {
+            if !run[j] {
+                run[j] = true;
+                stack.push(j);
+            }
+        }
+    }
+    run
 }
 
 /// The strongly connected components, each finished before any component

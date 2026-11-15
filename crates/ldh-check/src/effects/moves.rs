@@ -67,7 +67,7 @@ const RANDOM: Target = Target::Device(Device::Random);
 fn access<'e>(
     e: &'e Event,
     calls: &[Call<'_>],
-    callable: &impl Fn(&str) -> Option<&'e Effects>,
+    callable: &impl Fn(&Call<'_>) -> Option<&'e Effects>,
 ) -> Access<'e> {
     let one = |k| vec![k];
     match e {
@@ -95,16 +95,19 @@ fn access<'e>(
     }
 }
 
-/// A callee's own effects. A built-in's are the statement's events after
+/// A callee's own effects, a left-out default's included (starts.rs). A built-in's are the statement's events after
 /// its call; `rand` is the one a hoist moves, so its write is here too. A
 /// callee's `inout` writes (`Param`) are its caller's events.
-fn call_access<'e>(call: &Call<'_>, callable: &impl Fn(&str) -> Option<&'e Effects>) -> Access<'e> {
+fn call_access<'e>(
+    call: &Call<'_>,
+    callable: &impl Fn(&Call<'_>) -> Option<&'e Effects>,
+) -> Access<'e> {
     let unknown = Access {
         unknown: true,
         ..Access::default()
     };
     match call.callee {
-        Callee::User(_) => match callable(call.name) {
+        Callee::User(_) | Callee::Default(_) => match callable(call) {
             Some(e) => {
                 let mine = |t: &&Target| !matches!(t, Target::Param(_));
                 let barrier = e
@@ -176,7 +179,7 @@ pub(crate) fn movable<'e>(
     events: &'e [Event],
     calls: &[Call<'_>],
     moved: &[usize],
-    callable: impl Fn(&str) -> Option<&'e Effects>,
+    callable: impl Fn(&Call<'_>) -> Option<&'e Effects>,
 ) -> Vec<bool> {
     let acc: Vec<Access<'e>> = events.iter().map(|e| access(e, calls, &callable)).collect();
     let none = usize::MAX;
