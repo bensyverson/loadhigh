@@ -11,7 +11,7 @@ use ldh_tables::{Value, ceil, floor, round};
 use crate::error::{DebugCheck, Fault, R, Unsupported};
 use crate::exec::Exec;
 use crate::forms::scalar;
-use crate::trail::Env;
+use crate::trail::{Env, ForOver};
 use crate::value::{MISTYPED, Val};
 
 impl<'a> Exec<'_, 'a> {
@@ -30,18 +30,23 @@ impl<'a> Exec<'_, 'a> {
         base: usize,
         at: &str,
     ) -> R<Val> {
-        let items = match &set.kind {
-            ExprKind::Name(Name::Protocol(p)) => self.conformers(*p),
+        // A pool's or a protocol's members killed this tick every walk
+        // skips; an array's elements are all visited, a reference to a
+        // killed actor included, as `for` visits them (04 §3 ▸ Kill during
+        // iteration; exec.rs ▸ for_step).
+        let (items, over) = match &set.kind {
+            ExprKind::Name(Name::Protocol(p)) => (self.conformers(*p), ForOver::Pool),
             _ => match self.value(set, env, base)? {
-                Val::Array(items) => items,
-                Val::Pool(g) => self.group_members(g),
+                Val::Array(items) => (items, ForOver::Array(None)),
+                Val::Pool(g) => (self.group_members(g), ForOver::Pool),
                 _ => return Err(Unsupported::new(MISTYPED, at).into()),
             },
         };
         for item in items {
             // A member killed while the walk runs (by a predicate's call) is
-            // skipped when reached, as `for` skips it (exec.rs ▸ for_step).
-            if let Val::Actor(Some(r)) = &item
+            // skipped when reached, as `for` skips it.
+            if over == ForOver::Pool
+                && let Val::Actor(Some(r)) = &item
                 && self.world.resolve(*r)?.is_none_or(|a| a.killed)
             {
                 continue;

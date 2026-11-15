@@ -52,7 +52,9 @@ impl DebugCheck {
             DebugCheck::WrappedGeneration => "wrapped_generation",
             DebugCheck::UnallowedTear => "unallowed_tear",
             DebugCheck::WriteOverBudget { .. } => "write_over_budget",
-            DebugCheck::TextOutsideMap { .. } => "text_outside_map",
+            DebugCheck::TextOutsideMap { .. } | DebugCheck::TextPastMap { .. } => {
+                "text_outside_map"
+            }
             DebugCheck::BlitOutsideMap { .. } => "blit_outside_map",
             DebugCheck::FixedRowUndeclared { .. } => "fixed_row_undeclared",
             DebugCheck::TextShowsItself => "text_shows_itself",
@@ -123,6 +125,10 @@ impl fmt::Display for DebugCheck {
             DebugCheck::TextOutsideMap { col, row, glyphs } => write!(
                 f,
                 "a text of {glyphs} glyphs from cell ({col}, {row}) runs outside the hardware's tile map"
+            ),
+            DebugCheck::TextPastMap { col, row, cells } => write!(
+                f,
+                "a text of more than {cells} glyphs from cell ({col}, {row}) runs outside the hardware's tile map, which has {cells} cells"
             ),
             DebugCheck::BlitOutsideMap {
                 col,

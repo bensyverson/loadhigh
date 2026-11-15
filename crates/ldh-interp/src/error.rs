@@ -67,6 +67,14 @@ pub enum DebugCheck {
     /// would write past the map, into the next one or out of video memory
     /// (question 465; the checker refuses the constant case, D-TEXT-OUTSIDE-MAP).
     TextOutsideMap { col: i64, row: i64, glyphs: u32 },
+    /// A text, `center` or menu item of more glyphs than its layer's
+    /// hardware map has `cells` (on `dmg` 32 × 32 = 1,024): outside the map
+    /// from any cell, so the same debug check as [`DebugCheck::TextOutsideMap`]
+    /// (question 465), raised once the text passes the map's cells, as it
+    /// is rendered, rather than on its finished glyphs: a chain of stored
+    /// texts each showing the one before twice renders 2^n glyphs (review
+    /// rv118 F2), so its whole count is never known.
+    TextPastMap { col: i64, row: i64, cells: u32 },
     /// A `blit` of a picture `width` by `height` tiles from cell (`col`,
     /// `row`) that runs past the first hardware map's right or bottom edge:
     /// a row crossing the last column would run on into the next map row,

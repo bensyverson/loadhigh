@@ -100,8 +100,9 @@ pub enum Wait<'a> {
 /// What a `for x in …` walks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ForOver {
-    /// A pool's live slots at loop entry: a slot killed this tick is
-    /// skipped when the loop reaches it (04 ▸ 3, kill during iteration).
+    /// A pool's or a protocol's live members at loop entry: a member
+    /// killed this tick is skipped when the walk reaches it (04 ▸ 3, kill
+    /// during iteration), by `for`, `any` and `all` alike.
     Pool,
     /// An array's elements, every one visited; a reference to a killed or
     /// freed actor is visited as it reads. `for (i, x) in arr` binds `i`

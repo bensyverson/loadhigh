@@ -105,7 +105,9 @@ impl<'a> Exec<'_, 'a> {
                 u32::try_from(n).ok().filter(|&n| n > 0)
             }
         };
-        let glyphs = self.glyphs(text, env, base)?;
+        // A say pages a text longer than its box (04 §7 ▸ Wrapping), so
+        // the map's cells do not bound it.
+        let glyphs = self.glyphs_within(text, env, base, usize::MAX)?;
         let lines: Vec<Vec<char>> = ldh_tables::wrap(&glyphs, |_| 8, ROW_GLYPHS * 8)
             .into_iter()
             .map(|l| glyphs[l.start..l.end].to_vec())

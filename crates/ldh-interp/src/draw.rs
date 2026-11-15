@@ -12,7 +12,7 @@ use ldh_target::Write;
 use crate::error::{DebugCheck, Fault, R, Unsupported};
 use crate::exec::{Exec, Flow};
 use crate::screen::Cell;
-use crate::text_format::chars;
+use crate::text_format::{Shown, chars};
 use crate::trail::Env;
 use crate::value::Val;
 
@@ -79,6 +79,13 @@ impl<'a> Exec<'_, 'a> {
             row,
             glyphs: n,
         };
+        // More glyphs than the map has cells is outside it from any cell;
+        // a render stops one past them (text_format.rs ▸ Shown), so the
+        // whole count is not known (review rv118 F2).
+        if glyphs.len() > self.map_cells() {
+            let cells = u32::try_from(self.map_cells()).unwrap_or(u32::MAX);
+            return Err(DebugCheck::TextPastMap { col, row, cells }.into());
+        }
         let maps = &self.model.profile().maps;
         let address = self.cell_address(layer, col, row).ok_or_else(outside)?;
         // Its glyphs run on from column 31 into the next row, as its bytes
@@ -92,6 +99,13 @@ impl<'a> Exec<'_, 'a> {
         let length = u16::try_from(n).map_err(|_| outside())?;
         let cells: Vec<Cell> = glyphs.iter().map(|&c| Cell::Glyph(c)).collect();
         self.queue_write(Write { address, length }, Some(&cells))
+    }
+
+    /// The cells of one hardware map, which no text drawn whole may pass
+    /// (question 465): a render for a draw stops one glyph past them.
+    pub(crate) fn map_cells(&self) -> usize {
+        let maps = &self.model.profile().maps;
+        usize::from(maps.width_tiles) * usize::from(maps.height_tiles)
     }
 
     /// The video address of cell (`col`, `row`) of `layer`'s map: the
@@ -167,10 +181,24 @@ impl<'a> Exec<'_, 'a> {
         Ok(())
     }
 
-    /// The glyphs text `e` renders to: a literal's characters, a
-    /// template's with each hole shown now (text.rs ▸ show_now), and a
-    /// stored text's with its holes read now (text.rs ▸ render).
+    /// The glyphs text `e` renders to, for a draw of it whole: as far as
+    /// one past the map's cells, which [`Exec::queue_text`] stops.
     pub(crate) fn glyphs(&mut self, e: &'a Expr, env: &mut Env, base: usize) -> R<Vec<char>> {
+        let room = self.map_cells();
+        self.glyphs_within(e, env, base, room)
+    }
+
+    /// The glyphs text `e` renders to, as far as one past `room`
+    /// (text_format.rs ▸ Shown): a literal's characters, a template's with
+    /// each hole shown now (text.rs ▸ show_now), and a stored text's with
+    /// its holes read now (text.rs ▸ render).
+    pub(crate) fn glyphs_within(
+        &mut self,
+        e: &'a Expr,
+        env: &mut Env,
+        base: usize,
+        room: usize,
+    ) -> R<Vec<char>> {
         let at = self.text(&e.origin);
         let g = match &e.kind {
             ExprKind::Text(s) => chars(s, at)?,
@@ -187,13 +215,16 @@ impl<'a> Exec<'_, 'a> {
                 };
                 // Weighed as a nesting form is (depth.rs).
                 self.deeper(crate::depth::FORM_WEIGHT, at)?;
-                let n = self.glyphs(pick, env, base);
+                let n = self.glyphs_within(pick, env, base, room);
                 self.shallower(crate::depth::FORM_WEIGHT);
                 return n;
             }
             ExprKind::Template(parts) => {
-                let mut g = Vec::new();
+                let mut g = Shown::new(room);
                 for p in parts {
+                    if g.full() {
+                        break;
+                    }
                     match p {
                         TemplatePart::Text(s) => g.extend(chars(s, at)?),
                         TemplatePart::Hole { value, format } => {
@@ -201,11 +232,11 @@ impl<'a> Exec<'_, 'a> {
                         }
                     }
                 }
-                g
+                g.finish()
             }
             // A stored text: a name, a field, a call's result.
             _ => match self.value(e, env, base)? {
-                Val::Text(t) => self.render(&t, env, at)?,
+                Val::Text(t) => self.render(&t, env, at, room)?,
                 _ => return Err(Unsupported::new(crate::value::MISTYPED, at).into()),
             },
         };

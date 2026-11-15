@@ -1,5 +1,6 @@
 //! How a text's pieces become glyphs: a number by its format, a run of
-//! glyphs by its characters (03 ▸ Templates ▸ Formats).
+//! glyphs by its characters (03 ▸ Templates ▸ Formats), as far as the
+//! text's room.
 
 use ldh_ir::ast::{Glyph, Glyphs};
 
@@ -45,4 +46,39 @@ pub(crate) fn chars(g: &Glyphs, at: &str) -> R<Vec<char>> {
             Glyph::Named(_) => Err(Unsupported::new(NAMED_GLYPH, at).into()),
         })
         .collect()
+}
+
+/// The glyphs a text has shown so far, and its room: how many it may
+/// show before its render stops. A text past the map's cells is outside
+/// the map from any cell (question 465), so a render for a draw stops one
+/// glyph past them and the draw raises `TextPastMap`; a chain of stored
+/// texts each showing the one before twice would otherwise render 2^n
+/// glyphs before any check (review rv118 F2).
+pub(crate) struct Shown {
+    glyphs: Vec<char>,
+    room: usize,
+}
+
+impl Shown {
+    pub(crate) fn new(room: usize) -> Shown {
+        Shown {
+            glyphs: Vec::new(),
+            room,
+        }
+    }
+
+    /// Whether the text has passed its room, so its render stops.
+    pub(crate) fn full(&self) -> bool {
+        self.glyphs.len() > self.room
+    }
+
+    pub(crate) fn extend(&mut self, g: impl IntoIterator<Item = char>) {
+        self.glyphs.extend(g);
+    }
+
+    /// The glyphs shown, at most one past the room.
+    pub(crate) fn finish(mut self) -> Vec<char> {
+        self.glyphs.truncate(self.room.saturating_add(1));
+        self.glyphs
+    }
 }

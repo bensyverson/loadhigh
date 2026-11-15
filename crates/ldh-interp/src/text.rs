@@ -18,7 +18,7 @@ use crate::error::{DebugCheck, R, Unsupported};
 use crate::exec::Exec;
 use crate::memory::OwnerId;
 use crate::place::{PlaceRef, Root, Seg};
-use crate::text_format::{HOLE_FORMAT, NAMED_GLYPH, chars, number};
+use crate::text_format::{HOLE_FORMAT, NAMED_GLYPH, Shown, chars, number};
 use crate::trail::Env;
 use crate::value::{ActorRef, MISTYPED, Val};
 
@@ -328,24 +328,35 @@ impl<'a> Exec<'_, 'a> {
         }
     }
 
-    /// The glyphs text `t` shows now, its stored holes read.
-    pub(crate) fn render(&mut self, t: &Text, env: &mut Env, at: &str) -> R<Vec<char>> {
-        let mut out = Vec::new();
+    /// The glyphs text `t` shows now, its stored holes read, as far as
+    /// one past `room` ([`Shown`]).
+    pub(crate) fn render(
+        &mut self,
+        t: &Text,
+        env: &mut Env,
+        at: &str,
+        room: usize,
+    ) -> R<Vec<char>> {
+        let mut out = Shown::new(room);
         self.render_into(t, env, at, &mut Vec::new(), &mut out)?;
-        Ok(out)
+        Ok(out.finish())
     }
 
     /// [`Exec::render`], `open` the places whose texts are being shown, so
-    /// one reached again is the [`SHOWS_ITSELF`] stop.
+    /// one reached again is the [`SHOWS_ITSELF`] stop. Nothing past
+    /// `out`'s room is read.
     fn render_into(
         &mut self,
         t: &Text,
         env: &mut Env,
         at: &str,
         open: &mut Vec<PlaceRef>,
-        out: &mut Vec<char>,
+        out: &mut Shown,
     ) -> R<()> {
         for part in &t.0 {
+            if out.full() {
+                break;
+            }
             match part {
                 TextPart::Glyphs(g) => out.extend(chars(g, at)?),
                 TextPart::Hole {
@@ -368,8 +379,11 @@ impl<'a> Exec<'_, 'a> {
         env: &mut Env,
         at: &str,
         open: &mut Vec<PlaceRef>,
-        out: &mut Vec<char>,
+        out: &mut Shown,
     ) -> R<()> {
+        if out.full() {
+            return Ok(());
+        }
         // A copied value is shown where it is kept, not cloned: a clone of
         // a nested text at every level costs its whole depth again.
         if let Source::Fixed(v) = source {
@@ -419,7 +433,7 @@ impl<'a> Exec<'_, 'a> {
         env: &mut Env,
         at: &str,
         open: &mut Vec<PlaceRef>,
-        out: &mut Vec<char>,
+        out: &mut Shown,
     ) -> R<()> {
         match (kind, v) {
             (HoleKind::Integer, Val::Num(n)) => {
@@ -445,7 +459,7 @@ impl<'a> Exec<'_, 'a> {
         env: &mut Env,
         base: usize,
         at: &str,
-        out: &mut Vec<char>,
+        out: &mut Shown,
     ) -> R<()> {
         let v = self.value(value, env, base)?;
         self.show_hole(

@@ -1,6 +1,6 @@
 //! Review rv118's probes on the interpreter half of f275b1c4.
 
-use ldh_interp::TestOutcome;
+use ldh_interp::{DebugCheck, RunError, TestOutcome};
 
 use crate::waits::outcomes;
 
@@ -16,7 +16,6 @@ fn one(src: &str) -> TestOutcome {
 /// it, but builtins.rs ▸ any_all skips any actor item killed this tick,
 /// arrays included.
 #[test]
-#[ignore = "red probe: rv118 any/all skip a killed actor in a plain array, which for visits"]
 fn any_over_an_array_visits_a_killed_reference_as_for_does() {
     let o = one("protocol Hurt {
   hp: u8
@@ -80,14 +79,36 @@ test T \"doubling\" in S {{
     )
 }
 
-/// 22 stored texts, the last showing 2^21 glyphs, take about 4.7 s
+/// 22 stored texts, the last showing 2^21 glyphs, took about 4.7 s
 /// (debug, M1), four times as long for each 2 more: 40 lines would run for
 /// days and exhaust memory before TextOutsideMap, judged on the finished
-/// glyphs, could stop it. A text past the map's cells could stop as it is
-/// rendered, in milliseconds.
+/// glyphs, could stop it. The render now stops once the text passes the
+/// map's 1,024 cells, as `TextPastMap`, which only a stop as it renders
+/// raises for a text this long (a finished 2^21 glyphs was
+/// `TextOutsideMap`). The time it takes is the pre-release test below's.
 #[test]
-#[ignore = "red probe: rv118 a stored text's places render 2^n glyphs before any stop"]
 fn a_doubling_chain_of_stored_texts_stops_before_rendering_millions_of_glyphs() {
+    let o = one(&doubling(22));
+    assert!(
+        matches!(
+            &o,
+            TestOutcome::Stopped {
+                error: RunError::Debug {
+                    check: DebugCheck::TextPastMap { cells: 1024, .. },
+                    ..
+                },
+                ..
+            }
+        ),
+        "{o:?}"
+    );
+}
+
+/// The same stop, in milliseconds rather than seconds: a time bound, so
+/// pre-release only (AGENTS.md).
+#[test]
+#[ignore = "pre-release: measures wall time"]
+fn prerelease_a_doubling_chain_of_stored_texts_stops_in_milliseconds() {
     let t = std::time::Instant::now();
     let o = one(&doubling(22));
     assert!(matches!(o, TestOutcome::Stopped { .. }), "{o:?}");

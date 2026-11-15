@@ -185,7 +185,7 @@ impl<'a> Exec<'_, 'a> {
             let Some(Val::Text(t)) = vals.get(name) else {
                 return Err(mistyped().into());
             };
-            items.push(self.render(t, env, at)?);
+            items.push(self.render(t, env, at, self.map_cells())?);
             indexes.push(i);
         }
         Ok((items, indexes))
