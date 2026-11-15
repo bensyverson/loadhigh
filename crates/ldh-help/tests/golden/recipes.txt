@@ -19,4 +19,5 @@ ldh help recipes <word> shows the matching recipes in full:
   water      Animate water tiles
   song       Play a song and a sound effect
   test       Write a test that presses buttons and checks state
+  member     Set and check one actor of a pool in a test
   bands      Test a raster effect line by line

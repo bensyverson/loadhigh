@@ -193,7 +193,7 @@ fn a_recipe_word_that_matches_none_is_an_error_never_an_empty_page() {
         panic!("{e:?}");
     };
     assert_eq!(near, &["countdown", "count"]);
-    assert_eq!(goals.len(), 20);
+    assert_eq!(goals.len(), 21);
     assert_eq!(e.text(), golden("error-unknown-recipe.txt"));
 }
 

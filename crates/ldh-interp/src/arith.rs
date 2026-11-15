@@ -171,13 +171,19 @@ impl<'a> Exec<'_, 'a> {
     #[inline(never)]
     fn operate(&self, e: &'a ast::Expr, l: Val, r: Val) -> R<Val> {
         let ExprKind::Binary {
-            op, operands, lhs, ..
+            op,
+            operands,
+            lhs,
+            rhs,
         } = &e.kind
         else {
             unreachable!("operate takes only binary nodes")
         };
         let at = self.text(&e.origin);
         let op = *op;
+        if !matches!(operands, Operands::Equality(_)) {
+            crate::chain::plain_operands(&lhs.ty, Some(&rhs.ty), at)?;
+        }
         match (operands, l, r) {
             (Operands::Scalar(s), l, r) => {
                 scalar_op(op, l.num(*s, at)?, r.num(*s, at)?, at).map(Val::Num)
@@ -224,15 +230,17 @@ impl<'a> Exec<'_, 'a> {
                     ))
                 }
             }
-            (Operands::Equality(_), l, r) => self.equality(op, l, r, at),
+            (Operands::Equality(ty), l, r) => self.equality(op, ty, l, r, at),
             _ => Err(Unsupported::new(MISTYPED, at).into()),
         }
     }
 
-    /// `l == r` or `l != r` on two values of one non-numeric type: a
-    /// reference compares as it reads now, so one to a freed or reused slot
-    /// equals `none`; a tag or handle by its value.
-    fn equality(&self, op: BinaryOp, l: Val, r: Val, at: &str) -> R<Val> {
+    /// `l == r` or `l != r` on two values of type `ty`, non-numeric or
+    /// optional: a reference compares as it reads now, so one to a freed
+    /// or reused slot equals `none`; a tag or handle by its value; a
+    /// chain's optional value is present and equal, or none on both sides
+    /// (the optional-chaining design ▸ P8).
+    fn equality(&self, op: BinaryOp, ty: &Type, l: Val, r: Val, at: &str) -> R<Val> {
         let eq = match op {
             BinaryOp::Arith(BinOp::Eq) => true,
             BinaryOp::Arith(BinOp::Ne) => false,
@@ -241,6 +249,14 @@ impl<'a> Exec<'_, 'a> {
         let same = match (l, r) {
             (Val::Actor(x), Val::Actor(y)) => self.world.present(x)? == self.world.present(y)?,
             (Val::Num(x), Val::Num(y)) if x.ty() == y.ty() => x.raw() == y.raw(),
+            (Val::Vec2(ax, ay), Val::Vec2(bx, by)) => ax == bx && ay == by,
+            // A chain's none against a present value of its optional type.
+            (Val::Actor(None), Val::Num(_) | Val::Vec2(..))
+            | (Val::Num(_) | Val::Vec2(..), Val::Actor(None))
+                if matches!(ty, Type::Optional(_)) =>
+            {
+                false
+            }
             // An asset handle by identity, whatever its tileset (rulings ▸
             // Sixty-eighth round 1).
             (Val::Asset(x), Val::Asset(y)) => x == y,

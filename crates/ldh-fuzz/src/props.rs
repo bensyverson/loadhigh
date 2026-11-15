@@ -21,7 +21,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use ldh_check::core_lang::debug::elaborated;
 use ldh_diag::{Code, Severity};
-use ldh_interp::{Interp, OPTIONAL_CHAIN, RunError, Unsupported};
+use ldh_interp::{Interp, RunError, Unsupported};
 use ldh_ir::Button;
 use ldh_syntax::Parse;
 
@@ -57,7 +57,6 @@ pub struct Failure {
 /// to the wrong arm would reach too; those arms list their variants, and a
 /// variant dispatched elsewhere stops as MISTYPED (leaf kiPEIG).
 pub const NOT_YET_BUILT: &[&str] = &[
-    OPTIONAL_CHAIN,
     "a task call (stage C)",
     "an `await` (stage C)",
     "a scene setting (part 2)",
@@ -88,7 +87,6 @@ pub const NOT_YET_BUILT: &[&str] = &[
     "a dialog choice that is no list of texts",
     "this `match` pattern",
     "a `let` clause pattern other than a name",
-    "`none` of a type that is no reference",
     "a field of this type",
     "this built-in call",
     "this operator row",

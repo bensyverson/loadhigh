@@ -47,6 +47,13 @@ impl<'a> Exec<'_, 'a> {
             (PatternKind::Const(c), Val::Num(n)) => c.raw() == n.raw(),
             (PatternKind::Member(m), Val::Num(n)) => i64::from(m.0) == n.raw(),
             (PatternKind::None, Val::Actor(r)) => self.world.present(*r)?.is_none(),
+            // A chain's optional value that is none (chain.rs) matches no
+            // constant, member or tuple; a `none =>` arm on an optional is
+            // refused (rulings ▸ Sixty-first round 1).
+            (
+                PatternKind::Const(_) | PatternKind::Member(_) | PatternKind::Tuple(_),
+                Val::Actor(None),
+            ) => false,
             (PatternKind::Variant { variant, fields }, Val::Variant(v, payload)) => {
                 if variant.0 != *v || fields.len() != payload.len() {
                     return Ok(false);

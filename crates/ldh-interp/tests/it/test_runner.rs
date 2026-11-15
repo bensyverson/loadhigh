@@ -410,7 +410,6 @@ fn the_platformers_f6_and_f7_pass() {
 
 /// Criterion lRt: the platformer's F1–F8 pass under `ldh test`.
 #[test]
-#[ignore = "F2, F3, F4, F6, F7 and F8 pass; F1 and F5 stop at `set walkers[0]?.…` (optional chaining, leaf 8vsKcW)"]
 fn the_platformers_f1_to_f8_pass() {
     let source = fs::read_to_string(fixtures().join("programs/plat.ldh")).unwrap();
     let files = parse_clean("plat.ldh", &source);

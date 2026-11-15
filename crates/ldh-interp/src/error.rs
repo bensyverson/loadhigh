@@ -124,11 +124,13 @@ impl Unsupported {
     }
 }
 
-/// What [`Unsupported`] names for `b?.vx`, `a ?? d` and a write or call
-/// through a chain (rulings ▸ Fifty-first round 12 to 16), which ldh-syntax
-/// parses and this interpreter does not run yet.
-pub const OPTIONAL_CHAIN: &str =
-    "optional chaining, ?. or ?? (run by leaf 8vsKcW; typed by leaf 5MZetN)";
+/// What [`Unsupported`] names for an optional value where a plain one is
+/// needed: an operand of arithmetic, a bitwise operator, a shift or an
+/// ordering. The checker refuses every such use of a chain's value
+/// (D-OPTIONAL-RESULT; the optional-chaining design ▸ P3, P11), so only an
+/// unchecked tree reaches it, present or not: a checker defect.
+pub const OPTIONAL_VALUE: &str =
+    "an optional value where a plain one is needed, which ldh check refuses (a checker defect)";
 
 /// What [`Unsupported`] names for a program `ldh check` refuses: its typed
 /// AST's verdict is Refused, and it may hold an Error node wherever typing

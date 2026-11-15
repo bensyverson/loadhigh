@@ -230,7 +230,9 @@ impl<'a> Exec<'_, 'a> {
         }
     }
 
-    /// `b.f`: a vector's component, or a field of the actor `b` names.
+    /// `b.f`: a vector's component, a record's field, or a field of the
+    /// actor `b` names; none, unevaluated, when `b` is a chain that is
+    /// none (chain.rs).
     fn field(
         &mut self,
         b: &'a ast::Expr,
@@ -239,17 +241,37 @@ impl<'a> Exec<'_, 'a> {
         env: &mut Env,
         base: usize,
     ) -> R<Val> {
-        let at = self.text(&e.origin);
-        if let Type::V2 | Type::Vel2 = b.ty {
-            return match (self.value(b, env, base)?, field.index()) {
+        let v = self.value(b, env, base)?;
+        if self.chain_absent(b, &v)? {
+            return Ok(crate::chain::none_of(&e.ty));
+        }
+        self.field_of(v, &b.ty, field, env, self.text(&e.origin))
+    }
+
+    /// Field `field` of `v`, a value of type `ty` (or of the type `ty`
+    /// makes optional, a chain's present base).
+    pub(crate) fn field_of(
+        &mut self,
+        v: Val,
+        ty: &Type,
+        field: ast::FieldIx,
+        env: &mut Env,
+        at: &str,
+    ) -> R<Val> {
+        let ty = match ty {
+            Type::Optional(inner) => inner,
+            t => t,
+        };
+        if let Type::V2 | Type::Vel2 = ty {
+            return match (v, field.index()) {
                 (Val::Vec2(x, _), 0) => Ok(Val::Num(x)),
                 (Val::Vec2(_, y), 1) => Ok(Val::Num(y)),
                 _ => Err(Unsupported::new(crate::value::MISTYPED, at).into()),
             };
         }
         // `props_at`'s `TileProps` is a record value too.
-        if let Type::Record(_) | Type::TileProps = b.ty {
-            return match self.value(b, env, base)? {
+        if let Type::Record(_) | Type::TileProps = ty {
+            return match v {
                 Val::Record(mut fields) if field.index() < fields.len() => {
                     Ok(fields.swap_remove(field.index()))
                 }
@@ -257,9 +279,9 @@ impl<'a> Exec<'_, 'a> {
             };
         }
         let name = self
-            .actor_field_name(&b.ty, field)
+            .actor_field_name(ty, field)
             .ok_or_else(|| Unsupported::new("a read of this field", at))?;
-        let r = match self.value(b, env, base)? {
+        let r = match v {
             Val::Actor(Some(r)) => r,
             Val::Actor(None) => return Err(DebugCheck::DeadActor.into()),
             _ => return Err(Unsupported::new(crate::value::MISTYPED, at).into()),

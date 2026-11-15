@@ -21,21 +21,17 @@ start Play
 ";
 
 /// Ticks 0 and 1 run; tick 2 meets a construct the interpreter does not
-/// run yet (optional chaining, leaf 8vsKcW): exit 5. When that leaf
-/// lands, swap in another construct the interpreter refuses mid-run.
+/// run yet (a ring's method; optional chaining, which stood here, runs
+/// since leaf 8vsKcW): exit 5. When rings run, swap in another construct
+/// the interpreter refuses mid-run.
 const UNSUPPORTED: &str = "\
 game T { target: dmg, edition: 1 }
-actor K 8x8 {
-  hp: u8 = 3
-  loop { yield }
-}
-pool ks: K[2]
 var x: u8 = 0
 scene S {
-  spawn K in ks
   yield
   yield
-  x = ks[0]?.hp ?? 0
+  var q: ring<u8, 4> = []
+  q.push(1)
   loop { yield }
 }
 start S

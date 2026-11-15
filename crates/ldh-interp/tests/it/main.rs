@@ -1,5 +1,6 @@
 mod allow_tear;
 mod bool_fixed_casts;
+mod chain_writes;
 mod cut;
 mod debug_checks;
 mod dir_sums;

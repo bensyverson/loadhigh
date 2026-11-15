@@ -30,17 +30,17 @@ one pattern per field, .Hit(d) or .Hit(_). A bare name in a pattern binds.
 x is .Miss tests the tag alone. A table's rows match as an enum's members:
 foes.SLIME, or .SLIME where a foes.Row is expected; r == 1 is refused.
 
-Optionals: only references are optional. Hero? is an actor or none; Dir?
-is a direction or none. Unwrap before use, passing it included: if let h
-{ hurt(h) } or guard let h else { return } keep the name h, as a let;
-if let t = x, t.hp < 3 { } chains like &&; let t = x else { ... } binds
-t. h != none is a test and unwraps nothing. A guard's else must leave;
-kill self leaves. A wait ends an unwrap of a kind some kill can kill.
-Testing what cannot be none, or a none => arm on it, is refused. A field
-is unwrapped only into a new name. u8? is refused: use a union or
-sentinel.
-b?.hp reads through an optional and skips when it is none; its value is
-used up by if let, match, == or a default: b?.hp ?? 0. bs[0] is a Ball?.
+Optionals: only references and Dir? are optional types: Hero? is an actor
+or none. Unwrap before use, passing it included: if let h { hurt(h) } or
+guard let h else { return } keep the name h, as a let; if let t = x,
+t.hp < 3 { } chains like &&; let t = x else { ... } binds t. h != none is
+a test and unwraps nothing. A guard's else must leave; kill self leaves. A
+wait ends an unwrap of a kind some kill can kill. Testing what cannot be
+none, or a none => arm on it, is refused. A field is unwrapped only into a
+new name. u8? is refused: use a union or sentinel.
+Chains: b?.hp is none when b is, else its hp: if let h = bs[0]?.hp { }.
+b?.hp = 0 writes only if b is there. b?.hp ?? 0 is 0 when b?.hp is none,
+the 0 evaluated only then. Use a chain up with if let, ??, == or !=.
 
 Traps: a union is never compared with ==; use is or match. Mood alone is
 not a value; write Mood.calm. A record copies on assignment, a table row

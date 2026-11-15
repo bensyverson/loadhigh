@@ -46,6 +46,7 @@ impl<'a> Exec<'_, 'a> {
         env: &mut Env,
         base: usize,
     ) -> R<Val> {
+        crate::chain::plain_operands(&operand.ty, None, self.text(&operand.origin))?;
         let v = self.value(operand, env, base)?;
         unary_apply(op, v, self.text(&operand.origin))
     }
@@ -53,6 +54,16 @@ impl<'a> Exec<'_, 'a> {
     /// Every other form; the ones that nest an expression are weighed once
     /// more, since they stack too.
     pub(crate) fn form(&mut self, e: &'a ast::Expr, env: &mut Env, base: usize) -> R<Val> {
+        if let ExprKind::OptField { .. }
+        | ExprKind::OptAlive(_)
+        | ExprKind::Coalesce { .. }
+        | ExprKind::ChainCall(_) = e.kind
+        {
+            self.deeper(FORM_WEIGHT, self.text(&e.origin))?;
+            let out = self.chain_form(e, env, base);
+            self.shallower(FORM_WEIGHT);
+            return out;
+        }
         if let ExprKind::Convert { .. }
         | ExprKind::Index { .. }
         | ExprKind::If { .. }
@@ -76,6 +87,9 @@ impl<'a> Exec<'_, 'a> {
             }
             ExprKind::Index { base: b, index } => {
                 let v = self.value(b, env, base)?;
+                if self.chain_absent(b, &v)? {
+                    return Ok(crate::chain::none_of(&e.ty));
+                }
                 let i = self.value(index, env, base)?.int(at)?;
                 match v {
                     Val::Array(items) => {
@@ -230,14 +244,11 @@ impl<'a> Exec<'_, 'a> {
             }
             ExprKind::Anim { anim, .. } => Ok(crate::assets::anim_value(*anim)),
             ExprKind::SceneMap(s) => self.scene_map(Some(*s), at),
+            // A reference's `none`, an `Anim?`'s 0, or the `none` a chain's
+            // optional value is compared with (chain.rs).
             ExprKind::None => match &e.ty {
-                Type::Optional(inner) if matches!(**inner, Type::Kind(_) | Type::Protocol(_)) => {
-                    Ok(Val::Actor(None))
-                }
-                Type::Optional(inner) if matches!(**inner, Type::Anim(_)) => {
-                    Ok(Val::Num(Value::new(0, Scalar::U8)))
-                }
-                _ => Err(Unsupported::new("`none` of a type that is no reference", at).into()),
+                Type::Optional(_) => Ok(crate::chain::none_of(&e.ty)),
+                _ => Err(Unsupported::new(MISTYPED, at).into()),
             },
             ExprKind::Button { set, button } => {
                 let w = &self.world;
@@ -269,9 +280,6 @@ impl<'a> Exec<'_, 'a> {
                 let d = self.need(d, at)?;
                 self.value(d, &mut Env::default(), 0)
             }
-            ExprKind::OptField { .. } | ExprKind::Coalesce { .. } | ExprKind::ChainCall(_) => {
-                Err(Unsupported::new(crate::error::OPTIONAL_CHAIN, at).into())
-            }
             ExprKind::Await(_) => Err(Unsupported::new("an `await` (stage C)", at).into()),
             ExprKind::Variant { variant, payload } => {
                 Ok(Val::Variant(variant.0, self.values(payload, env, base)?))
@@ -285,7 +293,6 @@ impl<'a> Exec<'_, 'a> {
             | ExprKind::Template(_)
             | ExprKind::Row(..)
             | ExprKind::Frames(_)
-            | ExprKind::OptAlive(_)
             | ExprKind::ArrayRule { .. }
             | ExprKind::Default(DefaultOf::Payload(..)) => {
                 Err(Unsupported::new("this expression", at).into())
@@ -301,7 +308,11 @@ impl<'a> Exec<'_, 'a> {
             | ExprKind::Convert { .. }
             | ExprKind::If { .. }
             | ExprKind::Call(_)
-            | ExprKind::Vector { .. } => Err(Unsupported::new(MISTYPED, at).into()),
+            | ExprKind::Vector { .. }
+            | ExprKind::OptField { .. }
+            | ExprKind::OptAlive(_)
+            | ExprKind::Coalesce { .. }
+            | ExprKind::ChainCall(_) => Err(Unsupported::new(MISTYPED, at).into()),
         }
     }
 }

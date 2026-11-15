@@ -26,6 +26,7 @@ mod arith;
 mod assets;
 mod builtins;
 mod call;
+mod chain;
 mod change;
 mod consts;
 mod control;
@@ -68,7 +69,7 @@ mod waits;
 mod wlog;
 
 pub use change::Placement;
-pub use error::{DebugCheck, Limit, OPTIONAL_CHAIN, OverflowOp, REFUSED, RunError, Unsupported};
+pub use error::{DebugCheck, Limit, OPTIONAL_VALUE, OverflowOp, REFUSED, RunError, Unsupported};
 pub use exec::STEPS_PER_TICK;
 pub use session::{
     Control, DEFAULT_LOGIC_TICKS, Keys, RunEnd, RunOptions, Session, Verdict, drive, key_changes,

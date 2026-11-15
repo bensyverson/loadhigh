@@ -1,6 +1,6 @@
 use ldh_fuzz::Property;
 use ldh_fuzz::props::{NOT_YET_BUILT, judge, not_yet_built, run_failure};
-use ldh_interp::{DebugCheck, Limit, MISTYPED, OPTIONAL_CHAIN, REFUSED, RunError, Unsupported};
+use ldh_interp::{DebugCheck, Limit, MISTYPED, OPTIONAL_VALUE, REFUSED, RunError, Unsupported};
 
 fn unsupported(what: &'static str) -> Result<(), RunError> {
     Err(RunError::Unsupported(Unsupported::new(what, "x")))
@@ -8,7 +8,7 @@ fn unsupported(what: &'static str) -> Result<(), RunError> {
 
 #[test]
 fn the_constructs_not_built_yet_are_named_one_by_one() {
-    assert!(not_yet_built(&Unsupported::new(OPTIONAL_CHAIN, "")));
+    assert!(!not_yet_built(&Unsupported::new(OPTIONAL_VALUE, "")));
     assert!(not_yet_built(&Unsupported::new("an `await` (stage C)", "")));
     assert!(not_yet_built(&Unsupported::new(
         "a scene setting (part 2)",
@@ -38,7 +38,7 @@ fn every_construct_not_built_yet_is_one_the_interpreter_names() {
     for what in NOT_YET_BUILT {
         let quoted = format!("{what:?}");
         assert!(
-            source.contains(&quoted) || *what == OPTIONAL_CHAIN,
+            source.contains(&quoted),
             "ldh-interp no longer stops with {quoted}"
         );
     }
@@ -58,7 +58,7 @@ fn a_run_fails_only_on_a_stop_that_is_no_debug_check_limit_or_construct_not_buil
         at: "loop".into(),
     });
     assert_eq!(run_failure(&limit), None, "a bound is documented");
-    assert_eq!(run_failure(&unsupported(OPTIONAL_CHAIN)), None);
+    assert_eq!(run_failure(&unsupported("an `await` (stage C)")), None);
     let f = run_failure(&unsupported(MISTYPED)).expect("a checker defect");
     assert_eq!(f.property, Property::Runs);
     assert!(f.key.contains(MISTYPED), "{}", f.key);

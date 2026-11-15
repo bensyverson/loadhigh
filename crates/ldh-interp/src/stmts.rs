@@ -170,15 +170,12 @@ impl<'a> Exec<'_, 'a> {
     /// Forty-seventh round 8 to 10). An `if`'s binders live in its block; a
     /// `guard`'s to the end of the block around it, and its `else` block
     /// leaves that block (the checker's), through any `race` or `par`
-    /// `finally` on the way, as any exit does (race.rs).
+    /// `finally` on the way, as any exit does (race.rs). A write, `set` or
+    /// call through a chain is such an `if`, a `let` clause per link (part
+    /// 12 ▸ The sugar table), so it does nothing when a link is none.
     #[inline(never)]
     fn clause_stmt(&mut self, st: &'a Stmt, env: &mut Env, base: usize) -> R<Flow<'a>> {
         let at = self.text(&st.origin);
-        // A write through a chain is an `if let` per link (part 12 ▸ The
-        // sugar table), leaf 8vsKcW's to run.
-        if st.origin.sugar == Some(Sugar::ChainWrite) {
-            return Err(Unsupported::new(crate::error::OPTIONAL_CHAIN, at).into());
-        }
         let start = env.slots.len();
         let (clauses, then, otherwise): (_, Option<Stmts<'a>>, Option<Stmts<'a>>) = match &st.kind {
             StmtKind::If {

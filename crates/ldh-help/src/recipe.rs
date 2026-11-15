@@ -27,6 +27,7 @@ const RECIPES: &[(&str, &str)] = &[
     ("water", include_str!("../text/recipes/water.md")),
     ("song", include_str!("../text/recipes/song.md")),
     ("test", include_str!("../text/recipes/test.md")),
+    ("member", include_str!("../text/recipes/member.md")),
     ("bands", include_str!("../text/recipes/bands.md")),
 ];
 

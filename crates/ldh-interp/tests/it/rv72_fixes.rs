@@ -355,7 +355,7 @@ fn a_debug_check_in_a_tests_statements_names_the_next_tick() {
 fn no_unsupported_message_says_yet_twice() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut phrases: Vec<String> = vec![
-        ldh_interp::OPTIONAL_CHAIN.into(),
+        ldh_interp::OPTIONAL_VALUE.into(),
         ldh_interp::REFUSED.into(),
         ldh_interp::MISTYPED.into(),
     ];
