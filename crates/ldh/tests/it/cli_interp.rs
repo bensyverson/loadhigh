@@ -577,6 +577,22 @@ fn run_and_trace_and_test_help_print_their_pages() {
 
 // ---- test --------------------------------------------------------------
 
+/// The platformer's eight test blocks, spike S2's F1 to F8, all pass under
+/// the binary (leaf wIXxG4).
+#[test]
+fn the_platformers_f1_to_f8_pass_under_ldh_test() {
+    let o = ldh(&fixtures().join("programs"), &["test", "plat.ldh"]);
+    exits(&o, 0);
+    let text = out(&o);
+    for f in 1..=8 {
+        assert!(text.contains(&format!("F{f} pass ")), "{text}");
+    }
+    assert!(
+        text.ends_with("8 tests: 8 pass, 0 fail, 0 rom-only, 0 error\n"),
+        "{text}"
+    );
+}
+
 #[test]
 fn test_reports_each_test_and_exits_1_on_a_failure() {
     let dir = scratch("test-shop", &[("shop.ldh", SHOP)]);
