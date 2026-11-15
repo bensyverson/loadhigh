@@ -613,3 +613,5 @@ Building the sound step's Rust model (crates/ldh-target/src/sound.rs, whose writ
 
 ### 476. A part cannot paint white over its creature (found 2026-11-14, leaf `5ZlUlV`) — ruled 2026-11-14 (rulings ▸ Eighty-sixth round 6: (a)) — answered, see [11-answered-questions.md](11-answered-questions.md#476-a-part-cannot-paint-white-over-its-creature-found-2026-11-14-leaf-5zlulv--ruled-2026-11-14-rulings--eighty-sixth-round-6-a)
 
+### 477. Should the wave voice's stop also idle the voice, so a strike after a rest is safe and (d) heals at every rest? (found 2026-11-14, leaf `KVLqXe`, spike S16) — ruled 2026-11-14 (rulings ▸ Eighty-sixth round 10: (a)) — answered, see [11-answered-questions.md](11-answered-questions.md#477-should-the-wave-voices-stop-also-idle-the-voice-so-a-strike-after-a-rest-is-safe-and-d-heals-at-every-rest-found-2026-11-14-leaf-kvlqxe-spike-s16--ruled-2026-11-14-rulings--eighty-sixth-round-10-a)
+
