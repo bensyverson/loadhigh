@@ -50,6 +50,13 @@ section.sheet { margin-bottom: 14px; }
 .frames { display: flex; flex-wrap: wrap; gap: 12px; }
 .frame { display: flex; flex-direction: column; gap: 4px; }
 .frame canvas { border: 1px solid var(--line); cursor: crosshair; touch-action: none; image-rendering: pixelated; }
+.frame.focus canvas { outline: 2px solid var(--accent); outline-offset: 1px; }
+.shifts { border-collapse: collapse; }
+.shifts th, .shifts td { padding: 2px 6px 2px 0; text-align: left; font-weight: normal; }
+.shifts th { color: var(--muted); font-size: 11px; }
+.shifts input { width: 3.4em; padding: 2px 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.shifts input.moved { border-color: var(--accent); }
+.shiftwarn { color: var(--bad); font-size: 12px; margin: 4px 0 0; }
 .frame .name { font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .frame .acts { display: flex; gap: 4px; }
 .frame .acts button { padding: 1px 7px; font-size: 12px; }
@@ -108,9 +115,11 @@ section.sheet { margin-bottom: 14px; }
     <tr><td><kbd>Cmd/Ctrl</kbd>+<kbd>S</kbd></td><td>save the sheets that changed</td></tr>
     <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>previous, next creature</td></tr>
     <tr><td><kbd>B</kbd></td><td>start or stop the bop preview</td></tr>
-    <tr><td><kbd>O</kbd></td><td>onion skin: show the rest pose at 30% behind the hats and tricks, white included (their clear pixels stay clear)</td></tr>
+    <tr><td><kbd>O</kbd></td><td>onion skin: show the rest pose at 30% on a plain white ground behind the hats and tricks, in dark mode too (their clear pixels stay clear)</td></tr>
+    <tr><td><kbd>Cmd/Ctrl</kbd>+<kbd>V</kbd></td><td>paste a PNG from the pasteboard into the frame you last clicked (outlined): its top-left lands on the frame's, cropped, each pixel snapped to the nearest shade; undoable</td></tr>
     <tr><td><kbd>?</kbd> <kbd>Esc</kbd></td><td>show or hide this panel</td></tr>
   </table>
+  <p class="muted">Clear empties a frame to transparent (undoable). The Part shifts card moves a part's frames by whole pixels per pose, for art whose eyes move when the mouth opens; it is saved as NAME-shifts.json when it is not all zeros.</p>
   <p class="muted">Copy a frame with its Copy button, then press Paste on another frame of the same size. A frame's margin outline is drawn two pixels inside its edge: it turns red when something crosses it.</p>
   <p class="muted">The display palette changes only how the editor draws. Files are always written as transparent, #aaaaaa, #555555 and #000000.</p>
 </div></div>
@@ -236,6 +245,93 @@ function onionShades(part, rest) {
   return part.map(function (s, i) { return s === 0 ? rest[i] : null; });
 }
 
+// ---- shifts (NAME-shifts.json): whole-pixel offsets of the hats and the tricks per pose ----
+var SHIFT_PARTS = ["hats", "tricks"], SHIFT_POSES = ["rest", "sing", "change"];
+
+function zeroShifts() {
+  var s = {};
+  SHIFT_PARTS.forEach(function (p) { s[p] = {}; SHIFT_POSES.forEach(function (q) { s[p][q] = [0, 0]; }); });
+  return s;
+}
+
+function shiftsAreZero(s) {
+  return SHIFT_PARTS.every(function (p) { return SHIFT_POSES.every(function (q) { return s[p][q][0] === 0 && s[p][q][1] === 0; }); });
+}
+
+// A deep copy, for undo entries and the saved state.
+function cloneShifts(s) { return JSON.parse(JSON.stringify(s)); }
+
+function sameShifts(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+
+// The file's text as {shifts, error}: every part and pose present (zero where the file is silent). Refuses
+// what scripts/creature_art.py refuses: unknown parts and poses, and anything but a pair of integers.
+function parseShifts(text) {
+  var data, out = zeroShifts();
+  try { data = JSON.parse(text); } catch (e) { return { shifts: null, error: "not JSON" }; }
+  if (data === null || typeof data !== "object" || Array.isArray(data)) return { shifts: null, error: "not an object of parts" };
+  var parts = Object.keys(data);
+  for (var i = 0; i < parts.length; i++) {
+    var part = parts[i];
+    if (SHIFT_PARTS.indexOf(part) < 0) return { shifts: null, error: "unknown part " + part };
+    var poses = data[part];
+    if (poses === null || typeof poses !== "object" || Array.isArray(poses)) return { shifts: null, error: part + " is not an object of poses" };
+    var names = Object.keys(poses);
+    for (var j = 0; j < names.length; j++) {
+      var pose = names[j], pair = poses[pose];
+      if (SHIFT_POSES.indexOf(pose) < 0) return { shifts: null, error: "unknown pose " + pose + " in " + part };
+      if (!Array.isArray(pair) || pair.length !== 2 || !Number.isInteger(pair[0]) || !Number.isInteger(pair[1])) return { shifts: null, error: part + " " + pose + " is not a pair of integers" };
+      out[part][pose] = [pair[0], pair[1]];
+    }
+  }
+  return { shifts: out, error: null };
+}
+
+// The file as the README shows it, every part and pose, on one line.
+function shiftsJson(s) {
+  return "{" + SHIFT_PARTS.map(function (p) {
+    return JSON.stringify(p) + ": {" + SHIFT_POSES.map(function (q) { return JSON.stringify(q) + ": [" + s[p][q][0] + ", " + s[p][q][1] + "]"; }).join(", ") + "}";
+  }).join(", ") + "}\n";
+}
+
+// A size x size frame moved dx right and dy down; a painted pixel pushed out of the frame is dropped and counted.
+function shiftFrame(frame, size, dx, dy) {
+  if (dx === 0 && dy === 0) return { frame: frame.slice(), lost: 0 };
+  var out = new Array(size * size), lost = 0, x, y;
+  for (var i = 0; i < out.length; i++) out[i] = 0;
+  for (y = 0; y < size; y++) for (x = 0; x < size; x++) {
+    var s = frame[y * size + x];
+    if (!s) continue;
+    var nx = x + dx, ny = y + dy;
+    if (nx >= 0 && ny >= 0 && nx < size && ny < size) out[ny * size + nx] = s; else lost++;
+  }
+  return { frame: out, lost: lost };
+}
+
+// The pose with this index drawn under the hat and the trick, each moved by its pose's offset (shifts may be
+// null: no offsets). hat and trick may be null.
+function composeLook(pose, poseIndex, hat, trick, shifts) {
+  var name = SHIFT_POSES[poseIndex] || "rest", parts = [];
+  function moved(part, frame) {
+    if (!frame) return null;
+    return shifts ? shiftFrame(frame, 32, shifts[part][name][0], shifts[part][name][1]).frame : frame;
+  }
+  parts.push(moved("hats", hat), moved("tricks", trick));
+  return composite(pose, parts);
+}
+
+// A pasted image (w x h, RGBA bytes, top-left origin) as a size x size frame of shades: the image's top-left
+// at the frame's top-left, cropped to the frame, each pixel snapped as a sheet's is on load (alpha under 128
+// is shade 0; else the nearest of white, which is shade 0, and the three grays).
+function pasteShades(w, h, rgba, size) {
+  var out = new Array(size * size);
+  for (var i = 0; i < out.length; i++) out[i] = 0;
+  for (var y = 0; y < Math.min(h, size); y++) for (var x = 0; x < Math.min(w, size); x++) {
+    var k = (y * w + x) * 4;
+    out[y * size + x] = readPixel(rgba[k], rgba[k + 1], rgba[k + 2], rgba[k + 3]).shade;
+  }
+  return out;
+}
+
 // The 8 wide x 16 tall units of a 32 x 32 frame, left to right then top to bottom, as strings of shades.
 function unitKeysOf(frame) {
   var keys = [];
@@ -253,14 +349,15 @@ var BLANK_UNIT = new Array(129).join("0");
 
 // The distinct non-blank composed units over poses x hats x (tricks + none), each stored once (rulings,
 // Eighty-sixth round 13). Hat is drawn before trick; they differ only where both paint the same pixel.
-function creatureUnits(poses, hats, tricks) {
+// `shifts` (optional) moves each part by its pose's offset first.
+function creatureUnits(poses, hats, tricks, shifts) {
   var seen = {}, list = [];
   var hatChoices = hats.length ? hats : [null];
   var trickChoices = [null].concat(tricks);
   for (var a = 0; a < poses.length; a++) {
     for (var b = 0; b < hatChoices.length; b++) {
       for (var c = 0; c < trickChoices.length; c++) {
-        var keys = unitKeysOf(composite(poses[a], [hatChoices[b], trickChoices[c]]));
+        var keys = unitKeysOf(composeLook(poses[a], a, hatChoices[b], trickChoices[c], shifts));
         for (var k = 0; k < keys.length; k++) {
           if (keys[k] !== BLANK_UNIT && !seen[keys[k]]) { seen[keys[k]] = true; list.push(keys[k]); }
         }
@@ -362,7 +459,7 @@ var CLEAR_TIP = "A part cannot paint white. White is the ground showing through 
 // ---- state ----
 var S = {
   dir: null, creatures: {}, current: null, tool: "pencil", ink: 2, zoom: 10, grid: 0,
-  clip: null, palette: "green", pose: 0, hat: -1, trick: -1, bpm: 100, bop: true, onion: false
+  clip: null, palette: "green", pose: 0, hat: -1, trick: -1, bpm: 100, bop: true, onion: false, focus: null
 };
 try { var savedPal = localStorage.getItem("ldh-editor-palette"); if (savedPal === "gray" || savedPal === "green") S.palette = savedPal; } catch (e) {}
 
@@ -391,7 +488,8 @@ function layouts(name) {
 function blankFrame(size) { return new Uint8Array(size * size); }
 
 function newCreature(name) {
-  var c = { name: name, family: FAMILY_OF[name], sheets: {}, undo: [], redo: [], baseline: [], found: false };
+  var c = { name: name, family: FAMILY_OF[name], sheets: {}, undo: [], redo: [], baseline: [], found: false,
+    shifts: zeroShifts(), shiftsSaved: zeroShifts(), shiftsFile: false, shiftsNotice: "" };
   layouts(name).forEach(function (l) {
     l.frames = l.labels.map(function () { return blankFrame(l.size); });
     l.saved = l.frames.map(function (f) { return f.slice(); });
@@ -405,9 +503,14 @@ function frameLists(c) {
   function plain(f) { return Array.from(f); }
   return { poses: c.sheets.poses.frames.map(plain), hats: c.sheets.hats.frames.map(plain), tricks: c.sheets.tricks.frames.map(plain) };
 }
-function unitsOf(c) { var f = frameLists(c); return creatureUnits(f.poses, f.hats, f.tricks); }
+function unitsOf(c) { var f = frameLists(c); return creatureUnits(f.poses, f.hats, f.tricks, c.shifts); }
+function shiftsDirty(c) { return !sameShifts(c.shifts, c.shiftsSaved); }
 function sheetDirty(l) { if (l.forceDirty) return true; for (var i = 0; i < l.frames.length; i++) { var a = l.frames[i], b = l.saved[i]; for (var j = 0; j < a.length; j++) if (a[j] !== b[j]) return true; } return false; }
-function dirtyOf(c) { return Object.keys(c.sheets).filter(function (k) { return sheetDirty(c.sheets[k]); }); }
+function dirtyOf(c) {
+  var keys = Object.keys(c.sheets).filter(function (k) { return sheetDirty(c.sheets[k]); });
+  if (shiftsDirty(c)) keys.push("shifts");
+  return keys;
+}
 function anyDirty() { return ROSTER.some(function (n) { var c = S.creatures[n]; return c && c.found && dirtyOf(c).length; }); }
 
 // ---- PNG in and out ----
@@ -461,7 +564,7 @@ async function ensurePermission(handle) {
 async function loadFolder(handle) {
   S.dir = handle; S.creatures = {}; S.current = null;
   var names = {};
-  for await (var entry of handle.values()) if (entry.kind === "file" && /\.png$/i.test(entry.name)) names[entry.name] = entry;
+  for await (var entry of handle.values()) if (entry.kind === "file" && /\.(png|json)$/i.test(entry.name)) names[entry.name] = entry;
   var problems = [];
   for (var i = 0; i < ROSTER.length; i++) {
     var c = newCreature(ROSTER[i]);
@@ -479,13 +582,20 @@ async function loadFolder(handle) {
         l.forceDirty = !!r.notice;  // a snapped or short sheet is rewritten on save
       } catch (e) { problems.push(l.file + ": " + e.message); }
     }
+    if (names[c.name + "-shifts.json"]) {
+      try {
+        var parsed = parseShifts(await (await names[c.name + "-shifts.json"].getFile()).text());
+        if (parsed.error) problems.push(c.name + "-shifts.json: " + parsed.error + " (shifts left at zero)");
+        else { c.shifts = parsed.shifts; c.shiftsSaved = cloneShifts(parsed.shifts); c.shiftsFile = true; }
+      } catch (e) { problems.push(c.name + "-shifts.json: " + e.message); }
+    }
     c.baseline = unitsOf(c);
     S.creatures[c.name] = c;
   }
   var found = ROSTER.filter(function (n) { return S.creatures[n].found; });
   if (!found.length) { banner("No creature sheets found in that folder. Pick examples/music/art/."); S.dir = null; return false; }
   banner(problems.length ? "Could not read: " + problems.join("; ") : "");
-  S.current = found[0]; S.hat = -1; S.trick = -1;
+  S.current = found[0]; S.hat = -1; S.trick = -1; S.focus = null;
   renderAll(); status(found.length + " creatures");
   return true;
 }
@@ -521,6 +631,7 @@ async function saveAll() {
       var c = S.creatures[n];
       if (!c || !c.found) continue;
       for (var k of dirtyOf(c)) {
+        if (k === "shifts") { wrote.push(await saveShifts(c)); continue; }
         var l = c.sheets[k], bytes = await encodeSheet(l);
         var fh = await S.dir.getFileHandle(l.file, { create: true }), w = await fh.createWritable();
         await w.write(bytes); await w.close();
@@ -534,6 +645,21 @@ async function saveAll() {
   renderAll();
 }
 
+// The shifts file is written only when something is not zero; one that has gone back to all zeros is removed.
+async function saveShifts(c) {
+  var file = c.name + "-shifts.json";
+  if (shiftsAreZero(c.shifts)) {
+    if (c.shiftsFile) await S.dir.removeEntry(file);
+    c.shiftsFile = false;
+  } else {
+    var fh = await S.dir.getFileHandle(file, { create: true }), w = await fh.createWritable();
+    await w.write(shiftsJson(c.shifts)); await w.close();
+    c.shiftsFile = true;
+  }
+  c.shiftsSaved = cloneShifts(c.shifts);
+  return file;
+}
+
 // ---- editing ----
 function cur() { return S.creatures[S.current]; }
 function commit(c, sheetKey, idx, before) {
@@ -543,8 +669,31 @@ function commit(c, sheetKey, idx, before) {
   c.undo.push({ sheet: sheetKey, idx: idx, before: before, after: after.slice() }); c.redo = [];
   refresh(sheetKey, idx);
 }
-function undo() { var c = cur(); if (!c || !c.undo.length) return; var e = c.undo.pop(); c.sheets[e.sheet].frames[e.idx].set(e.before); c.redo.push(e); refresh(e.sheet, e.idx); }
-function redo() { var c = cur(); if (!c || !c.redo.length) return; var e = c.redo.pop(); c.sheets[e.sheet].frames[e.idx].set(e.after); c.undo.push(e); refresh(e.sheet, e.idx); }
+function setShift(c, part, pose, pair) { c.shifts[part][SHIFT_POSES[pose]] = [pair[0], pair[1]]; renderSide(); renderList(); updateButtons(); }
+function undo() {
+  var c = cur(); if (!c || !c.undo.length) return;
+  var e = c.undo.pop(); c.redo.push(e);
+  if (e.shift) setShift(c, e.shift.part, e.shift.pose, e.before); else { c.sheets[e.sheet].frames[e.idx].set(e.before); refresh(e.sheet, e.idx); }
+}
+function redo() {
+  var c = cur(); if (!c || !c.redo.length) return;
+  var e = c.redo.pop(); c.undo.push(e);
+  if (e.shift) setShift(c, e.shift.part, e.shift.pose, e.after); else { c.sheets[e.sheet].frames[e.idx].set(e.after); refresh(e.sheet, e.idx); }
+}
+function editShift(c, part, pose, pair) {
+  var before = c.shifts[part][SHIFT_POSES[pose]];
+  if (before[0] === pair[0] && before[1] === pair[1]) return;
+  c.undo.push({ shift: { part: part, pose: pose }, before: before.slice(), after: pair.slice() }); c.redo = [];
+  setShift(c, part, pose, pair);
+}
+function clearFrame(c, k, i) {
+  var f = c.sheets[k].frames[i], before = f.slice();
+  f.fill(0); commit(c, k, i, before);
+}
+function pasteImage(c, k, i, shades) {
+  var f = c.sheets[k].frames[i], before = f.slice();
+  f.set(shades); commit(c, k, i, before);
+}
 
 function inkFor() { return S.ink; }
 function setPx(l, f, x, y, v) { var g = l.frames[f]; g[y * l.size + x] = v; }
@@ -572,6 +721,7 @@ function attachCanvas(cv, l, f) {
   cv.addEventListener("pointerdown", function (ev) {
     if (ev.button !== 0) return;
     var c = cur(), p = cell(ev);
+    setFocus(l.key, f);
     if (S.tool === "pick" || ev.altKey) { pickInk(l, l.frames[f][p[1] * l.size + p[0]]); return; }
     var before = l.frames[f].slice(), v = inkFor(l);
     if (S.tool === "fill") { flood(l, f, p[0], p[1], v); commit(c, l.key, f, before); return; }
@@ -596,19 +746,20 @@ function palette() { return PALETTES[S.palette]; }
 function drawFrame(cv, l, f) {
   var z = S.zoom, n = l.size, ctx = cv.getContext("2d"), g = l.frames[f], pal = palette();
   var ca = css("--clear-a"), cb = css("--clear-b");
+  // Onion skin (O): the creature's rest pose at 30% opacity over a plain white ground in place of the
+  // checkerboard (white in dark mode too), under the part's own pixels. The part's clear pixels stay clear
+  // in the sheet.
+  var c = cur(), rest = l.part && S.onion && c && c.sheets.poses.frames[0];
+  var onion = rest ? onionShades(Array.from(g), Array.from(rest)) : null;
   for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) {
     var s = g[y * n + x];
-    ctx.fillStyle = (s === 0 && l.part) ? ((x + y) % 2 ? ca : cb) : pal[s];
+    if (onion && s === 0) ctx.fillStyle = "#ffffff";
+    else ctx.fillStyle = (s === 0 && l.part) ? ((x + y) % 2 ? ca : cb) : pal[s];
     ctx.fillRect(x * z, y * z, z, z);
   }
-  // Onion skin (O): the creature's rest pose, drawn as the pose sheet draws it (0 white), at 30% opacity
-  // between the checkerboard and the part, so it shows through the part's clear pixels. The part's clear
-  // pixels stay clear in the sheet.
-  var c = cur(), rest = l.part && S.onion && c && c.sheets.poses.frames[0];
-  if (rest) {
-    var onion = onionShades(Array.from(g), Array.from(rest));
+  if (onion) {
     ctx.globalAlpha = 0.3;
-    for (var i = 0; i < onion.length; i++) if (onion[i] !== null) {
+    for (var i = 0; i < onion.length; i++) if (onion[i] !== null && onion[i] !== 0) {
       ctx.fillStyle = pal[onion[i]]; ctx.fillRect((i % n) * z, Math.floor(i / n) * z, z, z);
     }
     ctx.globalAlpha = 1;
@@ -652,7 +803,7 @@ function renderList() {
     box.appendChild(el("div", { class: "fam", text: fam }));
     names.forEach(function (n) {
       var c = S.creatures[n], dirty = dirtyOf(c).length;
-      var b = el("button", { class: n === S.current ? "cur" : "", onclick: function () { S.current = n; S.hat = -1; S.trick = -1; renderAll(); } }, [
+      var b = el("button", { class: n === S.current ? "cur" : "", onclick: function () { S.current = n; S.hat = -1; S.trick = -1; S.focus = null; renderAll(); } }, [
         el("span", { text: n }), el("small", {}, [])]);
       b.lastChild.textContent = (dirty ? "● " : "") + c.baseline.length + " u";
       if (dirty) b.lastChild.className = "dot";
@@ -706,13 +857,20 @@ function renderMain() {
       var pasteB = el("button", { text: "Paste", title: S.clip ? "Paste " + S.clip.from + " here" : "Copy a frame first", onclick: function () {
         var before = l.frames[i].slice(); l.frames[i].set(S.clip.data); commit(c, k, i, before); } });
       if (!can) pasteB.disabled = true;
-      var holder = el("div", { class: "frame" }, [
-        el("div", { class: "name" }, [el("span", { text: l.labels[i] }), el("span", { class: "acts" }, [copyB, pasteB])]), cv, chips(l, i)]);
+      var clearB = el("button", { text: "Clear", title: "Make this frame all transparent (undoable)", onclick: function () { setFocus(k, i); clearFrame(c, k, i); } });
+      var holder = el("div", { class: "frame" + (S.focus && S.focus.sheet === k && S.focus.idx === i ? " focus" : "") }, [
+        el("div", { class: "name" }, [el("span", { text: l.labels[i] }), el("span", { class: "acts" }, [copyB, pasteB, clearB])]), cv, chips(l, i)]);
       frameEls[k + ":" + i] = { cv: cv, holder: holder, l: l, i: i };
       row.appendChild(holder);
     });
     sec.appendChild(row); main.appendChild(sec);
   });
+}
+// The frame being edited, the target of a pasted image: the one last clicked, drawn on or cleared.
+function setFocus(sheet, idx) {
+  if (S.focus && S.focus.sheet === sheet && S.focus.idx === idx) return;
+  S.focus = { sheet: sheet, idx: idx };
+  Object.keys(frameEls).forEach(function (key) { frameEls[key].holder.classList.toggle("focus", key === sheet + ":" + idx); });
 }
 function redrawFrames() { Object.keys(frameEls).forEach(function (k) { var e = frameEls[k]; drawFrame(e.cv, e.l, e.i); }); }
 
@@ -740,10 +898,8 @@ function updateButtons() {
 // ---- side panel: preview, bop, cost ----
 var bopRaf = 0, bopCanvases = [];
 function composeFor(c, pose) {
-  var f = frameLists(c), parts = [];
-  if (S.hat >= 0 && f.hats[S.hat]) parts.push(f.hats[S.hat]);
-  if (S.trick >= 0 && f.tricks[S.trick]) parts.push(f.tricks[S.trick]);
-  return composite(f.poses[pose], parts);
+  var f = frameLists(c);
+  return composeLook(f.poses[pose], pose, S.hat >= 0 ? f.hats[S.hat] : null, S.trick >= 0 ? f.tricks[S.trick] : null, c.shifts);
 }
 function paintShades(cv, shades, scale, dy) {
   var ctx = cv.getContext("2d"), pal = palette(); ctx.fillStyle = pal[0]; ctx.fillRect(0, 0, cv.width, cv.height);
@@ -758,6 +914,42 @@ function pick(options, value, on) {
   var s = el("select", { onchange: function (e) { on(+e.target.value); } });
   options.forEach(function (o) { s.appendChild(el("option", { value: String(o[0]), text: o[1] })); });
   s.value = String(value); return s;
+}
+
+// One card: a dx and a dy for each part in each pose, and a warning for every pixel a shift pushes out of the frame.
+function shiftsCard(c) {
+  var card = el("div", { class: "card" }), warns = [];
+  card.appendChild(el("h2", { text: "Part shifts" + (shiftsDirty(c) ? " (edited)" : "") }));
+  var table = el("table", { class: "shifts" }), head = el("tr", {}, [el("th", { text: "" })]);
+  POSES.forEach(function (n) { head.appendChild(el("th", { text: n + " dx, dy" })); });
+  table.appendChild(head);
+  SHIFT_PARTS.forEach(function (part) {
+    var tr = el("tr", {}, [el("th", { text: part })]);
+    POSES.forEach(function (pn, pi) {
+      var cur2 = c.shifts[part][pn];
+      var cell = el("td", {}), inputs = [];
+      [0, 1].forEach(function (axis) {
+        var inp = el("input", { type: "number", step: "1", value: String(cur2[axis]), title: (axis ? "down" : "right") + " is positive; whole pixels, for every " + part.slice(0, -1) + " in the " + pn + " pose",
+          "aria-label": part + " " + pn + (axis ? " dy" : " dx"),
+          onchange: function (e) {
+            var v = parseInt(e.target.value, 10), pair = c.shifts[part][pn].slice();
+            pair[axis] = isNaN(v) ? 0 : v; editShift(c, part, pi, pair);
+          } });
+        if (cur2[axis]) inp.className = "moved";
+        inputs.push(inp); cell.appendChild(inp);
+      });
+      tr.appendChild(cell);
+      if (cur2[0] || cur2[1]) c.sheets[part].frames.forEach(function (fr, fi) {
+        var lost = shiftFrame(Array.from(fr), 32, cur2[0], cur2[1]).lost;
+        if (lost) warns.push(part + " " + c.sheets[part].labels[fi] + ", " + pn + ": " + lost + " pixel" + (lost > 1 ? "s" : "") + " shifted out of the frame");
+      });
+    });
+    table.appendChild(tr);
+  });
+  card.appendChild(table);
+  warns.forEach(function (w) { card.appendChild(el("p", { class: "shiftwarn", text: "Warning: " + w })); });
+  card.appendChild(el("p", { class: "muted", text: "Every hat (or trick) is moved by the same whole pixels in that pose, in the preview and the unit count. Right and down are positive. Saved as " + c.name + "-shifts.json when not all zero." }));
+  return card;
 }
 
 function renderSide() {
@@ -780,6 +972,7 @@ function renderSide() {
     sc.appendChild(el("figure", {}, [ground(cv), el("figcaption", { text: s + "x" })]));
   });
   pv.appendChild(sc); side.appendChild(pv);
+  side.appendChild(shiftsCard(c));
 
   var bp = el("div", { class: "card" }); bp.appendChild(el("h2", { text: "Bop" }));
   var br = el("div", { class: "row" });
@@ -843,6 +1036,23 @@ $("help").onclick = function (e) { if (e.target === $("help")) $("help").classLi
 window.addEventListener("beforeunload", function (e) { if (anyDirty()) { e.preventDefault(); e.returnValue = ""; } });
 if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () { redrawFrames(); });
 
+document.addEventListener("paste", function (e) {
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  var c = cur(); if (!c || !e.clipboardData) return;
+  var item = Array.from(e.clipboardData.items || []).filter(function (it) { return it.kind === "file" && /^image\//.test(it.type); })[0];
+  if (!item) return;
+  e.preventDefault();
+  if (!S.focus || !c.sheets[S.focus.sheet]) { status("Click the frame to paste into first"); return; }
+  var target = S.focus, l = c.sheets[target.sheet], file = item.getAsFile();
+  createImageBitmap(file, { premultiplyAlpha: "none", colorSpaceConversion: "none" }).then(function (bmp) {
+    var cv = document.createElement("canvas"); cv.width = bmp.width; cv.height = bmp.height;
+    var ctx = cv.getContext("2d", { willReadFrequently: true }); ctx.drawImage(bmp, 0, 0);
+    var d = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
+    pasteImage(c, target.sheet, target.idx, pasteShades(bmp.width, bmp.height, d, l.size));
+    status("Pasted " + bmp.width + " x " + bmp.height + " into " + l.labels[target.idx] + (bmp.width > l.size || bmp.height > l.size ? " (cropped)" : ""));
+  }).catch(function (err) { status("Could not read the pasted image: " + err.message); });
+});
+
 document.addEventListener("keydown", function (e) {
   if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== "range") return;
   var mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
@@ -860,7 +1070,7 @@ document.addEventListener("keydown", function (e) {
   else if (k === "o") { S.onion = !S.onion; renderTools(); redrawFrames(); }
   else if (k === "[" || k === "]") {
     var names = ROSTER.filter(function (n) { return S.creatures[n] && S.creatures[n].found; }), i = names.indexOf(S.current);
-    if (i >= 0) { S.current = names[(i + (k === "]" ? 1 : names.length - 1)) % names.length]; S.hat = -1; S.trick = -1; renderAll(); }
+    if (i >= 0) { S.current = names[(i + (k === "]" ? 1 : names.length - 1)) % names.length]; S.hat = -1; S.trick = -1; S.focus = null; renderAll(); }
   }
   else if (k === "?") $("help").classList.toggle("open");
   else if (k === "escape") $("help").classList.remove("open");

@@ -1059,3 +1059,9 @@ Ben asked to see only the questions without a clear recommendation. Two were tal
 4. **Question 571: (c).** `ldh test` prints its runs' warnings once per site across the whole run, on stderr and in the envelope's `warnings`, as `ldh run` does.
 5. **Question 573: (a) for both.** A picture's or sprite's size of no whole tiles (a sprite's height 8 or a multiple of 16 per row) is D-ASSET-SIZE; a `blit` past the hardware map's edge is D-BLIT-OUTSIDE-MAP in the constant case and a debug check otherwise, as a text outside the map is (question 465).
 6. **Question 578: (a), as built.** A callee's holes count for every caller, a top-level initializer included. **03 Revision 206's reading of question 523** (a stored template's holes written in a top-level initializer are read where shown) is confirmed.
+
+## Ninetieth round: a part's offset per pose (2026-11-15, fiftieth session)
+
+Ben's new creature art moves the eyes when the mouth opens, so a hat or accessory drawn over every frame must follow.
+
+1. **A later part shifts by whole pixels per frame, per part.** Each part may declare a pixel offset for any of the sprite's frames (default (0, 0)); the build shifts the part's drawing before composing that frame's units (04 §7 ▸ Sprite parts, 09 ▸ Sprite parts), so the cost is ROM (more distinct units where a shift changes them), never run time. Per part, not one shift for all flair, since glasses follow the eyes and a hat may follow the head. Until the language has the syntax (proposed: `part hat from "…" (…) shift (sing: (0, -1))`), the music app's art keeps the offsets in `examples/music/art/NAME-shifts.json`, authored in its editor. Still open, for the leaf: a part pushed past the frame's edge, and whether `flip` mirrors the horizontal shift.

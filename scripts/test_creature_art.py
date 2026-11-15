@@ -184,6 +184,116 @@ class Store(unittest.TestCase):
         self.assertIn("band (lead pulse, harmony pulse, bass wave, drums noise): 30 tiles", out.getvalue())
 
 
+class Shifts(unittest.TestCase):
+    """NAME-shifts.json: whole-pixel offsets of a creature's hats and tricks per pose."""
+
+    def parse(self, text):
+        return art.parse_shifts(text, "froggy-shifts.json")
+
+    def test_a_missing_part_or_pose_is_zero(self):
+        got = self.parse('{"hats": {"sing": [0, -1]}}')
+        self.assertEqual(got["hats"], {"rest": (0, 0), "sing": (0, -1), "change": (0, 0)})
+        self.assertEqual(got["tricks"], {"rest": (0, 0), "sing": (0, 0), "change": (0, 0)})
+
+    def test_the_whole_file_is_read(self):
+        text = '{"hats": {"rest": [0, 0], "sing": [0, -1], "change": [0, 0]}, "tricks": {"rest": [1, 0], "sing": [-2, 3], "change": [0, 0]}}'
+        self.assertEqual(self.parse(text)["tricks"]["sing"], (-2, 3))
+
+    def test_an_unknown_part_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "unknown part 'hat'"):
+            self.parse('{"hat": {}}')
+
+    def test_an_unknown_pose_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "unknown pose 'smile'"):
+            self.parse('{"hats": {"smile": [0, 0]}}')
+
+    def test_a_non_integer_is_refused(self):
+        for bad in ('[0.5, 0]', '[0, "1"]', '[true, 0]', '[0]', '[0, 0, 0]', '1', '{"x": 0}'):
+            with self.assertRaisesRegex(ValueError, "froggy-shifts.json"):
+                self.parse('{"hats": {"sing": %s}}' % bad)
+
+    def test_not_json_or_not_an_object_is_refused(self):
+        for bad in ("{", "[]", '{"hats": []}'):
+            with self.assertRaisesRegex(ValueError, "froggy-shifts.json"):
+                self.parse(bad)
+
+    def test_a_shifted_frame_moves_whole_pixels_and_counts_the_ones_it_loses(self):
+        grid = dots((0, 0, 1), (5, 5, 2))
+        moved, lost = art.shifted(grid, 1, -1)
+        self.assertEqual(moved, dots((4, 6, 2)))
+        self.assertEqual(lost, 1)
+        self.assertEqual(art.shifted(grid, 0, 0), (grid, 0))
+
+    def test_the_store_counts_the_units_the_shifts_make(self):
+        zero = art.parse_shifts("{}", "x")
+        self.assertEqual(art.store([POSES], [HATS], [TRICKS], [zero]).units, 7)
+        # Hats one row down on sing: unit 1 gains a unit for each hat in that pose.
+        hats = art.parse_shifts('{"hats": {"sing": [0, 1]}}', "x")
+        self.assertEqual(art.store([POSES], [HATS], [TRICKS], [hats]).units, 9)
+        # Tricks two columns left in every pose: the trick leaves unit 5 for unit 4.
+        tricks = art.parse_shifts('{"tricks": {"rest": [-2, 0], "sing": [-2, 0], "change": [-2, 0]}}', "x")
+        self.assertEqual(art.store([POSES], [HATS], [TRICKS], [tricks]).units, 5)
+
+    def test_check_reads_the_shifts_file_and_counts_with_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            write_creatures(d)
+            for name in art.ROSTER:
+                art.write_frames(os.path.join(d, f"{name}-chooser.png"), [[[0] * 16 for _ in range(16)]])
+            with open(os.path.join(d, "froggy-shifts.json"), "w") as f:
+                f.write('{"hats": {"sing": [0, 1]}}')
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(art.cmd_check(d), 0)
+        self.assertIn("froggy: 12 distinct 8 x 16 units", out.getvalue())
+        self.assertIn("ok   froggy-shifts.json", out.getvalue())
+
+    def test_check_fails_a_bad_shifts_file_and_one_for_nobody(self):
+        with tempfile.TemporaryDirectory() as d:
+            write_creatures(d)
+            for name in art.ROSTER:
+                art.write_frames(os.path.join(d, f"{name}-chooser.png"), [[[0] * 16 for _ in range(16)]])
+            with open(os.path.join(d, "froggy-shifts.json"), "w") as f:
+                f.write('{"hats": {"sing": [0.5, 1]}}')
+            with open(os.path.join(d, "nobody-shifts.json"), "w") as f:
+                f.write("{}")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(art.cmd_check(d), 1)
+        self.assertIn("FAIL froggy-shifts.json", out.getvalue())
+        self.assertIn("FAIL nobody-shifts.json: not a creature in the roster", out.getvalue())
+
+    def test_check_warns_of_a_pixel_shifted_out_of_the_frame(self):
+        with tempfile.TemporaryDirectory() as d:
+            write_creatures(d)
+            for name in art.ROSTER:
+                art.write_frames(os.path.join(d, f"{name}-chooser.png"), [[[0] * 16 for _ in range(16)]])
+            with open(os.path.join(d, "froggy-shifts.json"), "w") as f:
+                f.write('{"hats": {"sing": [0, -1]}}')
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                art.cmd_check(d)
+        self.assertIn("WARN froggy: hats frame 0 loses 1 pixel shifted out in sing", out.getvalue())
+
+    def test_assemble_refuses_a_bad_shifts_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            write_creatures(d)
+            with open(os.path.join(d, "froggy-shifts.json"), "w") as f:
+                f.write('{"hats": {"smile": [0, 0]}}')
+            with self.assertRaisesRegex(ValueError, "unknown pose"):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    art.cmd_assemble(d, os.path.join(d, "out"))
+
+    def test_assemble_notes_a_creature_whose_shifts_the_sheets_cannot_carry(self):
+        with tempfile.TemporaryDirectory() as d:
+            write_creatures(d)
+            with open(os.path.join(d, "froggy-shifts.json"), "w") as f:
+                f.write('{"hats": {"sing": [0, 1]}}')
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                art.cmd_assemble(d, os.path.join(d, "out"))
+        self.assertIn("NOTE froggy: shifts are not in the assembled sheets", out.getvalue())
+
+
 class Committed(unittest.TestCase):
     def test_the_interpreters_music_app_sheets_are_assembled_from_the_current_art(self):
         self.assertEqual(art.cmd_assemble_check(ART, ASSEMBLED), 0,

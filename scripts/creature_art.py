@@ -13,6 +13,11 @@ Each creature NAME has four sheets in ART_DIR, each a row of frames:
   NAME-chooser.png  one 16 x 16 frame, the chooser's picture
 A part's frame is drawn over every pose: a pixel it paints replaces the
 creature's, and a clear pixel leaves it.
+  NAME-shifts.json  optional: whole-pixel offsets of the hats and the tricks
+                    per pose, {"hats": {"rest": [0, 0], "sing": [0, -1],
+                    "change": [0, 0]}, "tricks": {...}}; dx is right, dy is
+                    down, a missing part or pose is [0, 0] (the editor writes
+                    it only when something is not zero)
 
 `grids` turns drafts into sheets: GRID_DIR holds NAME-POSE.txt,
 NAME-hat-KIND.txt, NAME-trick-KIND.txt and NAME-chooser.txt, square grids of
@@ -32,15 +37,18 @@ kind's size holding only those four pixel values, and every creature with
 sheets has all four with the right frame counts. It prints each sheet's
 distinct non-blank 8 x 8 tiles (no flips) and what the build stores for the
 poses the program declares (09 ▸ Sprite parts, Revision 25): per creature,
-the distinct composed 8 x 16 units under every hat and trick (`plain`
-counted as a trick variant; no flips; a blank unit takes none), their sum
+the distinct composed 8 x 16 units under every hat and trick, shifted as the
+creature's NAME-shifts.json says (`plain` counted as a trick variant; no
+flips; a blank unit takes none; the slot and tile counts below do not use
+the shifts), their sum
 over the roster, and each family's sprite with its index's bytes; then each
 family sprite's video-memory slots (04 §7 ▸ Sprite parts, Revision 168:
 frames share a cell's slot where their base unit is the same for every
 creature), the tiles each part draws in, and the band's object tiles.
 
 `sheet` draws a contact sheet to review: a row per creature, its poses, then
-each hat and trick drawn over the rest pose, then the chooser picture.
+each hat and trick drawn over the rest pose (shifted by its rest offset), then
+the chooser picture.
 
 `assemble` writes the sheets the music app's sprites read: a parted
 sprite's sheet is its first part's variants down and its frames across, and
@@ -49,10 +57,13 @@ each later part's sheet is the first part's variants down and its own across
 family, so OUT_DIR gets FAMILY.png (each creature's rest, sing and change,
 the poses the program declares), FAMILY-hats.png, and FAMILY-tricks.png with a clear
 `plain` cell first, for the families pulse, wave and noise; the two pulse
-rows share the pulse sheets. With --check it writes nothing and fails if
+rows share the pulse sheets. The sheets hold each part once for every pose, so
+they carry no shifts: assemble refuses a bad shifts file and notes each creature
+that has some. With --check it writes nothing and fails if
 OUT_DIR's sheets are not what it would write, so a retouch is re-assembled.
 """
 
+import json
 import os
 import struct
 import sys
@@ -274,6 +285,76 @@ def over(*layers):
     return out
 
 
+PARTS = ("hats", "tricks")
+ZERO = (0, 0)
+
+
+def parse_shifts(text, source):
+    """A NAME-shifts.json's text as {part: {pose: (dx, dy)}}, every part and
+    pose present, zero where the file is silent. Refuses unknown parts and
+    poses and anything but a pair of integers."""
+    try:
+        data = json.loads(text)
+    except ValueError as e:
+        raise ValueError(f"{source}: not JSON ({e})") from None
+    if not isinstance(data, dict):
+        raise ValueError(f"{source}: not an object of parts")
+    shifts = {part: {pose: ZERO for pose in POSES} for part in PARTS}
+    for part, poses in data.items():
+        if part not in PARTS:
+            raise ValueError(f"{source}: unknown part {part!r}, expected one of {', '.join(PARTS)}")
+        if not isinstance(poses, dict):
+            raise ValueError(f"{source}: {part} is not an object of poses")
+        for pose, pair in poses.items():
+            if pose not in POSES:
+                raise ValueError(f"{source}: unknown pose {pose!r} in {part}, expected one of {', '.join(POSES)}")
+            ok = isinstance(pair, list) and len(pair) == 2 and all(type(n) is int for n in pair)
+            if not ok:
+                raise ValueError(f"{source}: {part} {pose} is not a pair of integers [dx, dy]")
+            shifts[part][pose] = (pair[0], pair[1])
+    return shifts
+
+
+def read_shifts(art_dir, name):
+    """A creature's shifts: all zero when it has no NAME-shifts.json."""
+    path = os.path.join(art_dir, f"{name}-shifts.json")
+    if not os.path.exists(path):
+        return parse_shifts("{}", path)
+    with open(path) as f:
+        return parse_shifts(f.read(), os.path.basename(path))
+
+
+def has_shifts(shifts):
+    return any(pair != ZERO for poses in shifts.values() for pair in poses.values())
+
+
+def shifted(grid, dx, dy):
+    """The grid moved dx right and dy down, and how many painted pixels left
+    the frame (they are dropped)."""
+    if (dx, dy) == ZERO:
+        return grid, 0
+    size = len(grid)
+    out = [[0] * size for _ in range(size)]
+    lost = 0
+    for y, row in enumerate(grid):
+        for x, shade in enumerate(row):
+            if not shade:
+                continue
+            nx, ny = x + dx, y + dy
+            if 0 <= nx < size and 0 <= ny < size:
+                out[ny][nx] = shade
+            else:
+                lost += 1
+    return out, lost
+
+
+def _look(shifts, part, pose, grid):
+    """A part's frame as it is drawn over the pose with this index."""
+    if shifts is None:
+        return grid
+    return shifted(grid, *shifts[part][POSES[pose]])[0]
+
+
 class Store:
     """What the build stores for a parted sprite (09 ▸ Sprite parts, Revisions 25 and 26)."""
 
@@ -284,16 +365,22 @@ class Store:
         self.index_bytes = width * entries + 3 * slots
 
 
-def store(rows, hats, tricks):
+def store(rows, hats, tricks, shifts=None):
     """The distinct composed units and the index of a sprite whose parts are
     who (one row of pose frames per variant), hat and trick (per who
     variant, the trick's `plain` first): every pose under every look, each
     unit kept once; a slot (`slots`) has one entry for each combination of
     the variants of the parts that draw in it, since the cells that share
-    it have the same."""
+    it have the same. `shifts`, one per row (see `parse_shifts`), moves
+    each hat and trick by its pose's offset before it is drawn."""
     kept = set()
     for p in range(len(rows[0])):
-        composed = [units(over(row[p], h, t)) for row, hs, ts in zip(rows, hats, tricks) for h in hs for t in ts]
+        composed = [
+            units(over(row[p], _look(sh, "hats", p, h), _look(sh, "tricks", p, t)))
+            for row, hs, ts, sh in zip(rows, hats, tricks, shifts or [None] * len(rows))
+            for h in hs
+            for t in ts
+        ]
         for i in range(len(composed[0])):
             kept |= {c[i] for c in composed if any(c[i])}
     counts = slots(rows, hats, tricks)
@@ -305,10 +392,21 @@ def store(rows, hats, tricks):
     return Store(len(kept), sum(counts), entries)
 
 
+def print_lost(name, look, shifts):
+    """Warns of each part frame that has a painted pixel shifted out of its frame."""
+    _, hats, tricks = look
+    for part, frames in (("hats", hats), ("tricks", tricks[1:])):
+        for i, grid in enumerate(frames):
+            for pose in POSES:
+                lost = shifted(grid, *shifts[part][pose])[1]
+                if lost:
+                    print(f"WARN {name}: {part} frame {i} loses {lost} pixel{'s' if lost > 1 else ''} shifted out in {pose}")
+
+
 def cmd_check(art_dir):
     failures = 0
     files = {e for e in os.listdir(art_dir) if e.endswith(".png")}
-    known, looks = set(), {}
+    known, looks, shifts = set(), {}, {}
     for name in ROSTER:
         sheets = {}
         for file, size, stems in layouts(name):
@@ -341,13 +439,23 @@ def cmd_check(art_dir):
         poses = sheets[f"{name}.png"][: len(SPRITE_POSES)]
         plain = [[0] * FRAME for _ in range(FRAME)]
         looks[name] = (poses, sheets[f"{name}-hats.png"], [plain] + sheets[f"{name}-tricks.png"])
-        s = store(*([part] for part in looks[name]))
+        try:
+            shifts[name] = read_shifts(art_dir, name)
+        except ValueError as e:
+            failures += 1
+            print(f"FAIL {e}")
+            shifts[name] = None
+            continue
+        if has_shifts(shifts[name]):
+            print(f"ok   {name}-shifts.json")
+            print_lost(name, looks[name], shifts[name])
+        s = store(*([part] for part in looks[name]), [shifts[name]])
         print(f"     {name}: {s.units} distinct 8 x 16 units ({s.unit_bytes} bytes) in its {len(SPRITE_POSES)} poses")
-    if len(looks) == len(ROSTER):
-        each = sum(store(*([part] for part in looks[n])).units for n in ROSTER)
+    if len(looks) == len(ROSTER) and all(shifts.values()):
+        each = sum(store(*([part] for part in looks[n]), [shifts[n]]).units for n in ROSTER)
         print(f"all {len(ROSTER)} creatures: {each} distinct 8 x 16 units, {32 * each} bytes")
         for family, names in FAMILIES.items():
-            s = store(*([looks[n][k] for n in names] for k in range(3)))
+            s = store(*([looks[n][k] for n in names] for k in range(3)), [shifts[n] for n in names])
             print(f"{family} sprite: {s.units} units, {s.unit_bytes} bytes; "
                   f"index {s.slots} slots, {s.entries} entries, {s.index_bytes} bytes")
         band = 0
@@ -362,6 +470,10 @@ def cmd_check(art_dir):
     for file in sorted(files - known):
         failures += 1
         print(f"FAIL {file}: not a sheet of any creature in the roster")
+    for file in sorted(e for e in os.listdir(art_dir) if e.endswith("-shifts.json")):
+        if file[: -len("-shifts.json")] not in ROSTER:
+            failures += 1
+            print(f"FAIL {file}: not a creature in the roster")
     if failures:
         print(f"{failures} failures")
         return 1
@@ -390,10 +502,12 @@ def cmd_sheet(art_dir, out_png, scale=3):
             continue
         poses = frames_of(*read_png(path))
         cells = list(poses)
+        shifts = read_shifts(art_dir, name)
         for part in ("hats", "tricks"):
             path = os.path.join(art_dir, f"{name}-{part}.png")
             if os.path.exists(path):
                 for frame in frames_of(*read_png(path)):
+                    frame = shifted(frame, *shifts[part]["rest"])[0]
                     cells.append([[p or r for p, r in zip(prow, rrow)] for prow, rrow in zip(frame, poses[0])])
         path = os.path.join(art_dir, f"{name}-chooser.png")
         if os.path.exists(path):
@@ -519,6 +633,9 @@ def _families(sheets):
 
 
 def cmd_assemble(art_dir, out_dir):
+    for name in ROSTER:
+        if has_shifts(read_shifts(art_dir, name)):
+            print(f"NOTE {name}: shifts are not in the assembled sheets (a part's frames are the same over every pose)")
     os.makedirs(out_dir, exist_ok=True)
     for file, rows in family_sheets(art_dir).items():
         write_rows(os.path.join(out_dir, file), rows)
