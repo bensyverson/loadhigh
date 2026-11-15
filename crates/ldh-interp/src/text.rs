@@ -4,21 +4,20 @@
 //! (the operand of `text … at`, `say` or a menu item, draw.rs ▸ glyphs)
 //! evaluates its holes there; anywhere else it is stored. A stored
 //! template's hole that names a local or a parameter, directly or as an
-//! index, takes that value when stored (rulings ▸ Ninety-second round 1,
-//! question 597 (1) (b)), every text in it copied as the glyphs it shows
-//! then (Ninety-third round 1, question 603 (a); text_copies.rs); any other
-//! hole keeps its source and is read when
-//! the text is shown: a top-level `var`, an owner's field, an actor's
+//! index, takes the part of that value its path reaches when stored
+//! (rulings ▸ Ninety-second round 1, question 597 (1) (b); text_store.rs),
+//! every text in it copied as the glyphs it shows then (Ninety-third round
+//! 1, question 603 (a); text_copies.rs); any other hole keeps its source
+//! and is read when the text is shown: a top-level `var`, an owner's field, an actor's
 //! field, a table cell, and every index that is not a local or a parameter
 //! (round 4, question 602 (b)). A constant or a member cannot change, so
 //! its value is kept. A hole of type `text` shows that text; a number
 //! shows in decimal, by its format.
 
-use ldh_ir::ast::{Conversion, Expr, ExprKind, Glyphs, KindId, Name, TableId, TemplatePart, Type};
+use ldh_ir::ast::{Conversion, Expr, Glyphs, KindId, TableId, Type};
 
 use crate::error::{DebugCheck, R, Unsupported};
 use crate::exec::Exec;
-use crate::memory::OwnerId;
 use crate::place::{PlaceRef, Root, Seg};
 use crate::text_format::{HOLE_FORMAT, NAMED_GLYPH, Shown, Sink};
 use crate::trail::Env;
@@ -42,8 +41,9 @@ pub enum TextPart {
 /// Where a stored hole's value comes from when the text is shown.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Source {
-    /// A value taken when the template was stored: a local's or a
-    /// parameter's, every text in it its glyphs then (text_copies.rs), a
+    /// A value taken when the template was stored: the part of a local's
+    /// or a parameter's its path reaches, every text in it its glyphs then
+    /// (text_copies.rs), a
     /// constant's, a member's.
     Fixed(Box<Val>),
     /// A stored place, read when shown; `tag` names the actor or scene an
@@ -137,140 +137,6 @@ enum Got {
 }
 
 impl<'a> Exec<'_, 'a> {
-    /// A template stored: its glyphs, and each hole's source.
-    pub(crate) fn store_template(
-        &mut self,
-        parts: &'a [TemplatePart],
-        env: &mut Env,
-        base: usize,
-        at: &str,
-    ) -> R<Val> {
-        let mut out = Vec::with_capacity(parts.len());
-        // The glyphs this store copies from locals and parameters, which a
-        // text place's glyph buffer bounds (text_copies.rs).
-        let mut held = 0;
-        for p in parts {
-            out.push(match p {
-                TemplatePart::Text(g) => TextPart::Glyphs(g.clone()),
-                TemplatePart::Hole { value, format } => TextPart::Hole {
-                    source: self.hole_source(value, env, base, at, &mut held)?,
-                    kind: HoleKind::of(&value.ty),
-                    format: format.clone(),
-                },
-            });
-        }
-        Ok(Val::Text(Text(out)))
-    }
-
-    /// A stored hole's source: a local's or a parameter's value, its texts
-    /// copied as glyphs and counted in `held`, a constant's or a member's,
-    /// taken now; any other place kept, with its path, to be read when the
-    /// text is shown (a top-level template may name a `var` that starts
-    /// after it, and an index out of range stops there). Bounded by the
-    /// hole's own nesting, which the parser limits.
-    fn hole_source(
-        &mut self,
-        e: &'a Expr,
-        env: &mut Env,
-        base: usize,
-        at: &str,
-        held: &mut usize,
-    ) -> R<Source> {
-        match &e.kind {
-            // Named before its scene is current, or after.
-            ExprKind::Name(Name::SceneField(s, f)) => Ok(Source::Place {
-                root: Root::Field(OwnerId::Scene, self.model.scenes[s.index()].position(*f)),
-                tag: Some(Tag::Scene(s.index())),
-            }),
-            // An `inout` parameter is read through to the caller's place.
-            ExprKind::Name(Name::Local(_) | Name::Param(_)) => {
-                let mut v = self.value(e, env, base)?;
-                self.copy_value(&mut v, env, at, held)?;
-                Ok(Source::Fixed(Box::new(v)))
-            }
-            ExprKind::Name(Name::Single(k)) => Ok(Source::Single(*k)),
-            // A conversion of a live source stays live (round 4); one of a
-            // copied value is applied now.
-            ExprKind::Convert { conversion, value } => {
-                match self.hole_source(value, env, base, at, held)? {
-                    Source::Fixed(v) => Ok(Source::Fixed(Box::new(self.convert(
-                        *conversion,
-                        *v,
-                        &value.ty,
-                        &e.ty,
-                        at,
-                    )?))),
-                    live => Ok(Source::Convert {
-                        conversion: *conversion,
-                        from: Box::new(value.ty.clone()),
-                        to: Box::new(e.ty.clone()),
-                        value: Box::new(live),
-                    }),
-                }
-            }
-            ExprKind::Name(n) => match self.name_place(*n, env, base, at)? {
-                Some(p) => {
-                    let tag = match p.root {
-                        Root::Field(OwnerId::Actor { group, slot }, _) => {
-                            Some(Tag::Actor(self.world.reference(group, slot)))
-                        }
-                        Root::Field(OwnerId::Scene, _) => Some(Tag::Scene(self.world.scene_index)),
-                        _ => None,
-                    };
-                    Ok(Source::Place { root: p.root, tag })
-                }
-                None => self.fixed(e, env, base),
-            },
-            ExprKind::Field { base: b, field } => {
-                let step = match &b.ty {
-                    Type::V2 | Type::Vel2 if field.index() == 0 => Step::X,
-                    Type::V2 | Type::Vel2 => Step::Y,
-                    Type::Record(_) => Step::Field(field.index()),
-                    // A row reads its row record's field (03 ▸ Tables).
-                    Type::Row(t, _) => {
-                        let index = Box::new(self.hole_source(b, env, base, at, held)?);
-                        return Ok(Source::Step {
-                            base: Box::new(Source::Row { table: *t, index }),
-                            step: Step::Field(field.index()),
-                        });
-                    }
-                    Type::Kind(_) | Type::Protocol(_) => {
-                        let field = self
-                            .actor_field_name(&b.ty, *field)
-                            .ok_or_else(|| Unsupported::new("an actor field", at))?
-                            .to_owned();
-                        let actor = Box::new(self.hole_source(b, env, base, at, held)?);
-                        return Ok(Source::ActorField { actor, field });
-                    }
-                    _ => return self.fixed(e, env, base),
-                };
-                let b = Box::new(self.hole_source(b, env, base, at, held)?);
-                Ok(Source::Step { base: b, step })
-            }
-            // A table's subscript reads its one row (table.rs).
-            ExprKind::Index { base: b, index } => match b.kind {
-                ExprKind::Name(Name::Table(t)) => Ok(Source::Row {
-                    table: t,
-                    index: Box::new(self.hole_source(index, env, base, at, held)?),
-                }),
-                _ => {
-                    let b = Box::new(self.hole_source(b, env, base, at, held)?);
-                    let index = Box::new(self.hole_source(index, env, base, at, held)?);
-                    Ok(Source::Step {
-                        base: b,
-                        step: Step::Index(index),
-                    })
-                }
-            },
-            _ => self.fixed(e, env, base),
-        }
-    }
-
-    /// `e`'s value now, kept as a stored hole's source.
-    fn fixed(&mut self, e: &'a Expr, env: &mut Env, base: usize) -> R<Source> {
-        Ok(Source::Fixed(Box::new(self.value(e, env, base)?)))
-    }
-
     /// What stored source `s` names now: its indexes read, an actor's
     /// field found, a table's row made.
     fn resolve(&mut self, s: &Source, env: &mut Env, at: &str) -> R<Got> {
@@ -332,7 +198,7 @@ impl<'a> Exec<'_, 'a> {
     }
 
     /// Step `seg` into value `v`.
-    fn project(&mut self, v: Val, seg: Seg, at: &str) -> R<Val> {
+    pub(crate) fn project(&mut self, v: Val, seg: Seg, at: &str) -> R<Val> {
         match (v, seg) {
             (Val::Vec2(x, _), Seg::X) => Ok(Val::Num(x)),
             (Val::Vec2(_, y), Seg::Y) => Ok(Val::Num(y)),

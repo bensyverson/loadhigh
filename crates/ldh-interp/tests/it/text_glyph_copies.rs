@@ -265,3 +265,146 @@ test T \"undrawn\" in S {
 ",
     );
 }
+
+/// A text inside a local union's payload is copied, so two copies of a
+/// 600-glyph payload count 1,200.
+#[test]
+fn a_text_inside_a_local_union_is_copied() {
+    let o = one(&format!(
+        "union U {{ A(s: text), B }}
+var t: text = \"\"
+scene S {{
+  var u: U = U.A(s: \"{}\")
+  t = \"{{u}}{{u}}\"
+  wait 100
+}}
+start S
+test T \"union\" in S {{
+  tick 2
+}}
+",
+        "x".repeat(600)
+    ));
+    assert!(too_long(&o), "{o:?}");
+}
+
+/// A text inside a local ring (a parameter) is copied, so two copies of a
+/// ring holding one 600-glyph text count 1,200.
+#[test]
+fn a_text_inside_a_local_ring_is_copied() {
+    let o = one(&format!(
+        "var t: text = \"\"
+fn both(r: ring<text, 2>) -> text {{
+  return \"{{r}}{{r}}\"
+}}
+scene S {{
+  h: ring<text, 2>
+  S.h.push(\"{}\")
+  t = both(S.h)
+  wait 100
+}}
+start S
+test T \"ring\" in S {{
+  tick 2
+}}
+",
+        "x".repeat(600)
+    ));
+    assert!(too_long(&o), "{o:?}");
+}
+
+/// An element at a local index into a local array is what the hole shows,
+/// copied alone: a later change to the array changes nothing shown.
+#[test]
+fn a_local_element_at_a_local_index_is_copied_alone() {
+    passes(
+        "var hp: u8 = 1
+var t: text = \"\"
+scene S {
+  var xs: text[2] = [\"a\", \"HP {hp}\"]
+  let i: u8 = 1
+  t = \"<{xs[i]}>\"
+  xs[1] = \"b\"
+  hp = 7
+  text t at (0, 0)
+  wait 100
+}
+start S
+test T \"element\" in S {
+  tick 2
+  expect shown(\"<HP 1>\")
+}
+",
+    );
+}
+
+/// An index read when shown (a top-level `var`) into a local array keeps
+/// the whole local, copied at the store: the element it names when shown.
+#[test]
+fn a_live_index_into_a_local_array_keeps_the_whole_copy() {
+    passes(
+        "var j: u8 = 0
+var t: text = \"\"
+scene S {
+  var xs: text[2] = [\"a\", \"b\"]
+  t = \"<{xs[j]}>\"
+  xs[1] = \"c\"
+  j = 1
+  text t at (0, 0)
+  wait 100
+}
+start S
+test T \"live index\" in S {
+  tick 2
+  expect shown(\"<b>\")
+}
+",
+    );
+}
+
+/// A local index out of a local array's range reaches no value at the
+/// store, so the store is the `bounds` debug check.
+#[test]
+fn a_local_index_out_of_range_stops_at_the_store() {
+    let o = one("var t: text = \"\"
+scene S {
+  var xs: text[2] = [\"a\", \"b\"]
+  var i: u8 = 5
+  t = \"<{xs[i]}>\"
+  wait 100
+}
+start S
+test T \"bounds\" in S {
+  tick 2
+}
+");
+    assert!(
+        matches!(&o, TestOutcome::Stopped { error, .. }
+            if error.debug_check().map(|c| c.name()) == Some("bounds")),
+        "{o:?}"
+    );
+}
+
+/// A nested path into a local record is the part the hole shows, taken at
+/// the store. (A `v2`'s component is a `px`, whose hole is not drawn yet.)
+#[test]
+fn a_nested_path_from_a_local_shows_its_part() {
+    passes(
+        "record In { n: u8, s: text }
+record Out { a: In, b: text }
+var t: text = \"\"
+scene S {
+  var o: Out = Out(a: In(n: 9, s: \"q\"), b: \"r\")
+  t = \"{o.a.n}/{o.a.s}\"
+  o.a.n = 1
+  text t at (0, 0)
+  wait 100
+}
+start S
+test T \"nested\" in S {
+  tick 2
+  expect shown(\"9/q\")
+}
+",
+    );
+}

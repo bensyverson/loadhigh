@@ -40,7 +40,6 @@ fn on_budget_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
 /// take quadratic time. The rule (03 ▸ Templates, Revision 300): a stored
 /// text holds at most one level of template.
 #[test]
-#[ignore = "rv122 red probe (F1): a hole the copy keeps (a record's) holds its text uncopied, so a stored text nests a level a store and its clone overflows the stack at 2,000 stores; aborts the binary"]
 fn rv122_a_record_hole_kept_in_a_copy_nests_without_bound() {
     let src = "record R { s: text }
 var t: text = \"\"
@@ -65,7 +64,6 @@ test T \"nest\" in S {
 
 /// The same through a union local with a `text` payload.
 #[test]
-#[ignore = "rv122 red probe (F1): a kept union hole nests a level a store and overflows the stack at 2,000 stores; aborts the binary"]
 fn rv122_a_union_hole_kept_in_a_copy_nests_without_bound() {
     let src = "union U { A(s: text), B }
 var t: text = \"\"
@@ -92,7 +90,6 @@ test T \"nest\" in S {
 /// array, 1,600 glyphs, past the map's cells: `text_too_long` on a text
 /// that would show 200 glyphs.
 #[test]
-#[ignore = "rv122 red probe (F2): a local array's whole value is copied and counted for one element's hole, text_too_long at 1,600 glyphs for a 200-glyph text"]
 fn rv122_an_element_hole_counts_only_the_element_it_shows() {
     let long = "x".repeat(200);
     let src = format!(
@@ -117,7 +114,6 @@ test T \"elem\" in S {{
 /// is dead by the store: the hole shows only `name`, yet the store copies
 /// `m.note` too and stops as dead_actor.
 #[test]
-#[ignore = "rv122 red probe (F2): a local record's unshown text field is rendered at the store, dead_actor for a hole that shows another field"]
 fn rv122_a_field_hole_reads_only_the_field_it_shows() {
     let src = "record M { name: text, note: text }
 actor Rock 8x8 {
