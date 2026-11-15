@@ -15,9 +15,14 @@ A part's frame is drawn over every pose: a pixel it paints replaces the
 creature's, and a clear pixel leaves it.
   NAME-shifts.json  optional: whole-pixel offsets of the hats and the tricks
                     per pose, {"hats": {"rest": [0, 0], "sing": [0, -1],
-                    "change": [0, 0]}, "tricks": {...}}; dx is right, dy is
-                    down, a missing part or pose is [0, 0] (the editor writes
-                    it only when something is not zero)
+                    "change": [0, 0]}, "tricks": {...}, "tricks_fixed": [2]};
+                    dx is right, dy is down, a missing part or pose is [0, 0].
+                    Every hat takes its pose's hats offset. A trick takes the
+                    tricks offset too (it follows the head, like sunglasses)
+                    unless its index in the tricks sheet is in tricks_fixed
+                    (a bowtie stays put); a missing list is empty. The editor
+                    writes the file when an offset is not zero or a trick is
+                    fixed, and removes it when neither holds.
 
 `grids` turns drafts into sheets: GRID_DIR holds NAME-POSE.txt,
 NAME-hat-KIND.txt, NAME-trick-KIND.txt and NAME-chooser.txt, square grids of
@@ -38,7 +43,7 @@ sheets has all four with the right frame counts. It prints each sheet's
 distinct non-blank 8 x 8 tiles (no flips) and what the build stores for the
 poses the program declares (09 ▸ Sprite parts, Revision 25): per creature,
 the distinct composed 8 x 16 units under every hat and trick, shifted as the
-creature's NAME-shifts.json says (`plain` counted as a trick variant; no
+creature's NAME-shifts.json says (a fixed trick is not moved; `plain` counted as a trick variant; no
 flips; a blank unit takes none; the slot and tile counts below do not use
 the shifts), their sum
 over the roster, and each family's sprite with its index's bytes; then each
@@ -47,7 +52,7 @@ frames share a cell's slot where their base unit is the same for every
 creature), the tiles each part draws in, and the band's object tiles.
 
 `sheet` draws a contact sheet to review: a row per creature, its poses, then
-each hat and trick drawn over the rest pose (shifted by its rest offset), then
+each hat and trick drawn over the rest pose (shifted by its rest offset, a fixed trick not), then
 the chooser picture.
 
 `assemble` writes the sheets the music app's sprites read: a parted
@@ -286,13 +291,16 @@ def over(*layers):
 
 
 PARTS = ("hats", "tricks")
+FIXED = "tricks_fixed"
 ZERO = (0, 0)
 
 
-def parse_shifts(text, source):
-    """A NAME-shifts.json's text as {part: {pose: (dx, dy)}}, every part and
-    pose present, zero where the file is silent. Refuses unknown parts and
-    poses and anything but a pair of integers."""
+def parse_shifts(text, source, flair_count=None):
+    """A NAME-shifts.json's text as {part: {pose: (dx, dy)}, "tricks_fixed":
+    (sorted indexes)}, every part and pose present, zero where the file is
+    silent, no trick fixed where it is silent. Refuses unknown keys, parts and
+    poses, anything but a pair of integers, and a tricks_fixed that is not a
+    list of trick indexes (below flair_count, when given)."""
     try:
         data = json.loads(text)
     except ValueError as e:
@@ -300,7 +308,17 @@ def parse_shifts(text, source):
     if not isinstance(data, dict):
         raise ValueError(f"{source}: not an object of parts")
     shifts = {part: {pose: ZERO for pose in POSES} for part in PARTS}
+    shifts[FIXED] = ()
     for part, poses in data.items():
+        if part == FIXED:
+            ok = isinstance(poses, list) and all(type(n) is int and n >= 0 for n in poses)
+            if ok and flair_count is not None:
+                ok = all(n < flair_count for n in poses)
+            if not ok:
+                within = f" below {flair_count}" if flair_count is not None else ""
+                raise ValueError(f"{source}: {FIXED} is not a list of trick indexes{within}")
+            shifts[FIXED] = tuple(sorted(set(poses)))
+            continue
         if part not in PARTS:
             raise ValueError(f"{source}: unknown part {part!r}, expected one of {', '.join(PARTS)}")
         if not isinstance(poses, dict):
@@ -321,11 +339,12 @@ def read_shifts(art_dir, name):
     if not os.path.exists(path):
         return parse_shifts("{}", path)
     with open(path) as f:
-        return parse_shifts(f.read(), os.path.basename(path))
+        return parse_shifts(f.read(), os.path.basename(path), len(TRICKS))
 
 
 def has_shifts(shifts):
-    return any(pair != ZERO for poses in shifts.values() for pair in poses.values())
+    """Whether any offset is set; a tricks_fixed list alone moves nothing."""
+    return any(pair != ZERO for part in PARTS for pair in shifts[part].values())
 
 
 def shifted(grid, dx, dy):
@@ -348,9 +367,10 @@ def shifted(grid, dx, dy):
     return out, lost
 
 
-def _look(shifts, part, pose, grid):
-    """A part's frame as it is drawn over the pose with this index."""
-    if shifts is None:
+def _look(shifts, part, pose, grid, flair=None):
+    """A part's frame as it is drawn over the pose with this index; flair is
+    a trick's index in its sheet, which a fixed trick is not moved by."""
+    if shifts is None or (part == "tricks" and flair in shifts[FIXED]):
         return grid
     return shifted(grid, *shifts[part][POSES[pose]])[0]
 
@@ -376,10 +396,10 @@ def store(rows, hats, tricks, shifts=None):
     kept = set()
     for p in range(len(rows[0])):
         composed = [
-            units(over(row[p], _look(sh, "hats", p, h), _look(sh, "tricks", p, t)))
+            units(over(row[p], _look(sh, "hats", p, h), _look(sh, "tricks", p, t, k - 1)))
             for row, hs, ts, sh in zip(rows, hats, tricks, shifts or [None] * len(rows))
             for h in hs
-            for t in ts
+            for k, t in enumerate(ts)
         ]
         for i in range(len(composed[0])):
             kept |= {c[i] for c in composed if any(c[i])}
@@ -397,6 +417,8 @@ def print_lost(name, look, shifts):
     _, hats, tricks = look
     for part, frames in (("hats", hats), ("tricks", tricks[1:])):
         for i, grid in enumerate(frames):
+            if part == "tricks" and i in shifts[FIXED]:
+                continue
             for pose in POSES:
                 lost = shifted(grid, *shifts[part][pose])[1]
                 if lost:
@@ -506,8 +528,8 @@ def cmd_sheet(art_dir, out_png, scale=3):
         for part in ("hats", "tricks"):
             path = os.path.join(art_dir, f"{name}-{part}.png")
             if os.path.exists(path):
-                for frame in frames_of(*read_png(path)):
-                    frame = shifted(frame, *shifts[part]["rest"])[0]
+                for index, frame in enumerate(frames_of(*read_png(path))):
+                    frame = _look(shifts, part, 0, frame, index)
                     cells.append([[p or r for p, r in zip(prow, rrow)] for prow, rrow in zip(frame, poses[0])])
         path = os.path.join(art_dir, f"{name}-chooser.png")
         if os.path.exists(path):

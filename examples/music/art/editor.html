@@ -119,7 +119,7 @@ section.sheet { margin-bottom: 14px; }
     <tr><td><kbd>Cmd/Ctrl</kbd>+<kbd>V</kbd></td><td>paste a PNG from the pasteboard into the frame you last clicked (outlined): its top-left lands on the frame's, cropped, each pixel snapped to the nearest shade; undoable</td></tr>
     <tr><td><kbd>?</kbd> <kbd>Esc</kbd></td><td>show or hide this panel</td></tr>
   </table>
-  <p class="muted">Clear empties a frame to transparent (undoable). The Part shifts card moves a part's frames by whole pixels per pose, for art whose eyes move when the mouth opens; it is saved as NAME-shifts.json when it is not all zeros.</p>
+  <p class="muted">Clear empties a frame to transparent (undoable). The Part shifts card moves the hats, and the tricks that follow head, by whole pixels per pose, for art whose eyes move when the mouth opens; a trick that stays put (a bowtie) is unchecked there. It is saved as NAME-shifts.json when an offset is not zero or a trick stays put.</p>
   <p class="muted">Copy a frame with its Copy button, then press Paste on another frame of the same size. A frame's margin outline is drawn two pixels inside its edge: it turns red when something crosses it.</p>
   <p class="muted">The display palette changes only how the editor draws. Files are always written as transparent, #aaaaaa, #555555 and #000000.</p>
 </div></div>
@@ -245,17 +245,21 @@ function onionShades(part, rest) {
   return part.map(function (s, i) { return s === 0 ? rest[i] : null; });
 }
 
-// ---- shifts (NAME-shifts.json): whole-pixel offsets of the hats and the tricks per pose ----
+// ---- shifts (NAME-shifts.json): whole-pixel offsets of the hats and the tricks per pose; the tricks
+// listed in tricks_fixed stay put instead of following the tricks' offset ----
 var SHIFT_PARTS = ["hats", "tricks"], SHIFT_POSES = ["rest", "sing", "change"];
 
 function zeroShifts() {
   var s = {};
   SHIFT_PARTS.forEach(function (p) { s[p] = {}; SHIFT_POSES.forEach(function (q) { s[p][q] = [0, 0]; }); });
+  s.tricks_fixed = [];
   return s;
 }
 
+// True when there is nothing to save: every offset zero and no trick fixed (a fixed list alone is saved, so a
+// tick made before any offset is entered survives a reload).
 function shiftsAreZero(s) {
-  return SHIFT_PARTS.every(function (p) { return SHIFT_POSES.every(function (q) { return s[p][q][0] === 0 && s[p][q][1] === 0; }); });
+  return s.tricks_fixed.length === 0 && SHIFT_PARTS.every(function (p) { return SHIFT_POSES.every(function (q) { return s[p][q][0] === 0 && s[p][q][1] === 0; }); });
 }
 
 // A deep copy, for undo entries and the saved state.
@@ -263,15 +267,22 @@ function cloneShifts(s) { return JSON.parse(JSON.stringify(s)); }
 
 function sameShifts(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 
-// The file's text as {shifts, error}: every part and pose present (zero where the file is silent). Refuses
-// what scripts/creature_art.py refuses: unknown parts and poses, and anything but a pair of integers.
-function parseShifts(text) {
+// The file's text as {shifts, error}: every part and pose present (zero where the file is silent), tricks_fixed
+// sorted and without repeats. Refuses what scripts/creature_art.py refuses: unknown keys and poses, anything but
+// a pair of integers, and a tricks_fixed that is not a list of trick indexes (below trickCount, when given).
+function parseShifts(text, trickCount) {
   var data, out = zeroShifts();
   try { data = JSON.parse(text); } catch (e) { return { shifts: null, error: "not JSON" }; }
   if (data === null || typeof data !== "object" || Array.isArray(data)) return { shifts: null, error: "not an object of parts" };
   var parts = Object.keys(data);
   for (var i = 0; i < parts.length; i++) {
     var part = parts[i];
+    if (part === "tricks_fixed") {
+      var list = data[part];
+      if (!Array.isArray(list) || !list.every(function (n) { return Number.isInteger(n) && n >= 0 && (trickCount === undefined || n < trickCount); })) return { shifts: null, error: "tricks_fixed is not a list of trick indexes within the tricks sheet" };
+      out.tricks_fixed = list.slice().sort(function (a, b) { return a - b; }).filter(function (n, k, a) { return k === 0 || a[k - 1] !== n; });
+      continue;
+    }
     if (SHIFT_PARTS.indexOf(part) < 0) return { shifts: null, error: "unknown part " + part };
     var poses = data[part];
     if (poses === null || typeof poses !== "object" || Array.isArray(poses)) return { shifts: null, error: part + " is not an object of poses" };
@@ -286,11 +297,11 @@ function parseShifts(text) {
   return { shifts: out, error: null };
 }
 
-// The file as the README shows it, every part and pose, on one line.
+// The file as the README shows it, every part and pose, on one line; tricks_fixed is written only when not empty.
 function shiftsJson(s) {
   return "{" + SHIFT_PARTS.map(function (p) {
     return JSON.stringify(p) + ": {" + SHIFT_POSES.map(function (q) { return JSON.stringify(q) + ": [" + s[p][q][0] + ", " + s[p][q][1] + "]"; }).join(", ") + "}";
-  }).join(", ") + "}\n";
+  }).join(", ") + (s.tricks_fixed.length ? ', "tricks_fixed": ' + JSON.stringify(s.tricks_fixed) : "") + "}\n";
 }
 
 // A size x size frame moved dx right and dy down; a painted pixel pushed out of the frame is dropped and counted.
@@ -308,11 +319,13 @@ function shiftFrame(frame, size, dx, dy) {
 }
 
 // The pose with this index drawn under the hat and the trick, each moved by its pose's offset (shifts may be
-// null: no offsets). hat and trick may be null.
-function composeLook(pose, poseIndex, hat, trick, shifts) {
+// null: no offsets). hat and trick may be null. trickIndex is the trick's frame in its sheet; a trick listed in
+// shifts.tricks_fixed is not moved.
+function composeLook(pose, poseIndex, hat, trick, shifts, trickIndex) {
   var name = SHIFT_POSES[poseIndex] || "rest", parts = [];
   function moved(part, frame) {
     if (!frame) return null;
+    if (part === "tricks" && shifts && shifts.tricks_fixed.indexOf(trickIndex) >= 0) return frame;
     return shifts ? shiftFrame(frame, 32, shifts[part][name][0], shifts[part][name][1]).frame : frame;
   }
   parts.push(moved("hats", hat), moved("tricks", trick));
@@ -349,7 +362,7 @@ var BLANK_UNIT = new Array(129).join("0");
 
 // The distinct non-blank composed units over poses x hats x (tricks + none), each stored once (rulings,
 // Eighty-sixth round 13). Hat is drawn before trick; they differ only where both paint the same pixel.
-// `shifts` (optional) moves each part by its pose's offset first.
+// `shifts` (optional) moves each part by its pose's offset first (a fixed trick stays put).
 function creatureUnits(poses, hats, tricks, shifts) {
   var seen = {}, list = [];
   var hatChoices = hats.length ? hats : [null];
@@ -357,7 +370,7 @@ function creatureUnits(poses, hats, tricks, shifts) {
   for (var a = 0; a < poses.length; a++) {
     for (var b = 0; b < hatChoices.length; b++) {
       for (var c = 0; c < trickChoices.length; c++) {
-        var keys = unitKeysOf(composeLook(poses[a], a, hatChoices[b], trickChoices[c], shifts));
+        var keys = unitKeysOf(composeLook(poses[a], a, hatChoices[b], trickChoices[c], shifts, c - 1));
         for (var k = 0; k < keys.length; k++) {
           if (keys[k] !== BLANK_UNIT && !seen[keys[k]]) { seen[keys[k]] = true; list.push(keys[k]); }
         }
@@ -584,7 +597,7 @@ async function loadFolder(handle) {
     }
     if (names[c.name + "-shifts.json"]) {
       try {
-        var parsed = parseShifts(await (await names[c.name + "-shifts.json"].getFile()).text());
+        var parsed = parseShifts(await (await names[c.name + "-shifts.json"].getFile()).text(), c.sheets.tricks.labels.length);
         if (parsed.error) problems.push(c.name + "-shifts.json: " + parsed.error + " (shifts left at zero)");
         else { c.shifts = parsed.shifts; c.shiftsSaved = cloneShifts(parsed.shifts); c.shiftsFile = true; }
       } catch (e) { problems.push(c.name + "-shifts.json: " + e.message); }
@@ -645,7 +658,8 @@ async function saveAll() {
   renderAll();
 }
 
-// The shifts file is written only when something is not zero; one that has gone back to all zeros is removed.
+// The shifts file is written when an offset is not zero or a trick is fixed; one that has gone back to all
+// zeros with no trick fixed is removed.
 async function saveShifts(c) {
   var file = c.name + "-shifts.json";
   if (shiftsAreZero(c.shifts)) {
@@ -669,22 +683,35 @@ function commit(c, sheetKey, idx, before) {
   c.undo.push({ sheet: sheetKey, idx: idx, before: before, after: after.slice() }); c.redo = [];
   refresh(sheetKey, idx);
 }
+function setFixed(c, trick, fixed) {
+  var list = c.shifts.tricks_fixed.filter(function (n) { return n !== trick; });
+  if (fixed) list.push(trick);
+  c.shifts.tricks_fixed = list.sort(function (a, b) { return a - b; });
+  renderSide(); renderList(); updateButtons();
+}
 function setShift(c, part, pose, pair) { c.shifts[part][SHIFT_POSES[pose]] = [pair[0], pair[1]]; renderSide(); renderList(); updateButtons(); }
 function undo() {
   var c = cur(); if (!c || !c.undo.length) return;
   var e = c.undo.pop(); c.redo.push(e);
-  if (e.shift) setShift(c, e.shift.part, e.shift.pose, e.before); else { c.sheets[e.sheet].frames[e.idx].set(e.before); refresh(e.sheet, e.idx); }
+  if (e.fixed) setFixed(c, e.fixed.trick, e.before); else if (e.shift) setShift(c, e.shift.part, e.shift.pose, e.before); else { c.sheets[e.sheet].frames[e.idx].set(e.before); refresh(e.sheet, e.idx); }
 }
 function redo() {
   var c = cur(); if (!c || !c.redo.length) return;
   var e = c.redo.pop(); c.undo.push(e);
-  if (e.shift) setShift(c, e.shift.part, e.shift.pose, e.after); else { c.sheets[e.sheet].frames[e.idx].set(e.after); refresh(e.sheet, e.idx); }
+  if (e.fixed) setFixed(c, e.fixed.trick, e.after); else if (e.shift) setShift(c, e.shift.part, e.shift.pose, e.after); else { c.sheets[e.sheet].frames[e.idx].set(e.after); refresh(e.sheet, e.idx); }
 }
 function editShift(c, part, pose, pair) {
   var before = c.shifts[part][SHIFT_POSES[pose]];
   if (before[0] === pair[0] && before[1] === pair[1]) return;
   c.undo.push({ shift: { part: part, pose: pose }, before: before.slice(), after: pair.slice() }); c.redo = [];
   setShift(c, part, pose, pair);
+}
+// Sets whether a trick stays put (fixed) or follows the tricks' offset; the undo entry's before and after are the fixed flag.
+function editFixed(c, trick, fixed) {
+  var before = c.shifts.tricks_fixed.indexOf(trick) >= 0;
+  if (before === fixed) return;
+  c.undo.push({ fixed: { trick: trick }, before: before, after: fixed }); c.redo = [];
+  setFixed(c, trick, fixed);
 }
 function clearFrame(c, k, i) {
   var f = c.sheets[k].frames[i], before = f.slice();
@@ -899,7 +926,7 @@ function updateButtons() {
 var bopRaf = 0, bopCanvases = [];
 function composeFor(c, pose) {
   var f = frameLists(c);
-  return composeLook(f.poses[pose], pose, S.hat >= 0 ? f.hats[S.hat] : null, S.trick >= 0 ? f.tricks[S.trick] : null, c.shifts);
+  return composeLook(f.poses[pose], pose, S.hat >= 0 ? f.hats[S.hat] : null, S.trick >= 0 ? f.tricks[S.trick] : null, c.shifts, S.trick);
 }
 function paintShades(cv, shades, scale, dy) {
   var ctx = cv.getContext("2d"), pal = palette(); ctx.fillStyle = pal[0]; ctx.fillRect(0, 0, cv.width, cv.height);
@@ -940,6 +967,7 @@ function shiftsCard(c) {
       });
       tr.appendChild(cell);
       if (cur2[0] || cur2[1]) c.sheets[part].frames.forEach(function (fr, fi) {
+        if (part === "tricks" && c.shifts.tricks_fixed.indexOf(fi) >= 0) return;
         var lost = shiftFrame(Array.from(fr), 32, cur2[0], cur2[1]).lost;
         if (lost) warns.push(part + " " + c.sheets[part].labels[fi] + ", " + pn + ": " + lost + " pixel" + (lost > 1 ? "s" : "") + " shifted out of the frame");
       });
@@ -947,8 +975,17 @@ function shiftsCard(c) {
     table.appendChild(tr);
   });
   card.appendChild(table);
+  var flair = el("table", { class: "shifts" });
+  c.sheets.tricks.labels.forEach(function (label, fi) {
+    var fixed = c.shifts.tricks_fixed.indexOf(fi) >= 0;
+    var box = el("input", { type: "checkbox", title: "Checked: this trick moves with the tricks' offsets above. Unchecked: it stays put (a bowtie at the bottom of the frame).",
+      "aria-label": label + " follows head", onchange: function (e) { editFixed(c, fi, !e.target.checked); } });
+    box.checked = !fixed;
+    flair.appendChild(el("tr", {}, [el("th", { text: label }), el("td", {}, [box]), el("td", { class: "muted", text: "follows head" })]));
+  });
+  card.appendChild(flair);
   warns.forEach(function (w) { card.appendChild(el("p", { class: "shiftwarn", text: "Warning: " + w })); });
-  card.appendChild(el("p", { class: "muted", text: "Every hat (or trick) is moved by the same whole pixels in that pose, in the preview and the unit count. Right and down are positive. Saved as " + c.name + "-shifts.json when not all zero." }));
+  card.appendChild(el("p", { class: "muted", text: "Every hat is moved by the same whole pixels in that pose, in the preview and the unit count; so is every trick that follows head (uncheck one to keep it put). Right and down are positive. Saved as " + c.name + "-shifts.json when an offset is not zero or a trick stays put." }));
   return card;
 }
 

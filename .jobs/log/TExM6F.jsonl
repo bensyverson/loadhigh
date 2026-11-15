@@ -4752,3 +4752,4 @@
 {"v":1,"rep":"TExM6F","seq":4752,"ts":1794768629120,"actor":"claude","type":"labeled","task":"emtvDw","data":{"names":["reviewed"],"existing":[]}}
 {"v":1,"rep":"TExM6F","seq":4753,"ts":1794768632990,"actor":"claude","type":"blocked","task":"rFk4FV","data":{"blocked_id":"rFk4FV","blocker_id":"37VvNc"}}
 {"v":1,"rep":"TExM6F","seq":4754,"ts":1794768633017,"actor":"claude","type":"blocked","task":"IWNaTi","data":{"blocked_id":"IWNaTi","blocker_id":"37VvNc"}}
+{"v":1,"rep":"TExM6F","seq":4755,"ts":1794768800468,"actor":"claude","type":"noted","task":"lOMskt","data":{"text":"Session 51 (handoff 45): stage 3 gate closed; stage 4 detailed (project/2026-11-15-stage-4-plan.md) and its first two leaves done: LIR + lowering (j1kbwF) and ldh-gb + ldh build (emtvDw), all 19 order cases agree on built ROMs. Next: 37VvNc (rv113's emitter findings), then rFk4FV / IWNaTi. Unreviewed: 3f4f47c2, 6f96f1e1, 1a60329a, cad9713b."}}

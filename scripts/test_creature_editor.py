@@ -163,11 +163,41 @@ class CoreFunctions(unittest.TestCase):
                 ca.parse_shifts(bad, "x")
 
     def test_shifts_file_is_written_in_the_documented_shape(self):
-        got = run_js('shiftsJson({hats: {rest: [0, 0], sing: [0, -1], change: [0, 0]}, tricks: {rest: [1, 0], sing: [0, 0], change: [0, 0]}})')
+        got = run_js('shiftsJson({hats: {rest: [0, 0], sing: [0, -1], change: [0, 0]}, tricks: {rest: [1, 0], sing: [0, 0], change: [0, 0]}, tricks_fixed: []})')
         self.assertEqual(got, '{"hats": {"rest": [0, 0], "sing": [0, -1], "change": [0, 0]}, "tricks": {"rest": [1, 0], "sing": [0, 0], "change": [0, 0]}}\n')
         self.assertEqual(ca.parse_shifts(got, "x")["hats"]["sing"], (0, -1))
         self.assertTrue(run_js("shiftsAreZero(zeroShifts())"))
         self.assertFalse(run_js("shiftsAreZero(parseShifts('{\"hats\": {\"sing\": [0, 1]}}').shifts)"))
+
+    def test_tricks_fixed_parses_and_is_written_like_creature_art_does(self):
+        text = '{"tricks": {"sing": [0, 1]}, "tricks_fixed": [2, 0, 2]}'
+        got = run_js("parseShifts(%s, 5)" % json.dumps(text))
+        self.assertIsNone(got["error"])
+        self.assertEqual(got["shifts"]["tricks_fixed"], [0, 2])
+        self.assertEqual(ca.parse_shifts(text, "x")["tricks_fixed"], (0, 2))
+        self.assertEqual(run_js("parseShifts('{}', 5).shifts.tricks_fixed"), [])
+        for bad in ('"x"', '{}', '[-1]', '[0.5]', '[true]', '[5]'):
+            text = '{"tricks_fixed": %s}' % bad
+            self.assertIsNotNone(run_js("parseShifts(%s, 5).error" % json.dumps(text)), bad)
+            with self.assertRaises(ValueError, msg=bad):
+                ca.parse_shifts(text, "x", flair_count=5)
+        written = run_js("shiftsJson(parseShifts(%s, 5).shifts)" % json.dumps('{"tricks": {"sing": [0, 1]}, "tricks_fixed": [1]}'))
+        self.assertTrue(written.endswith('"tricks_fixed": [1]}\n'))
+        self.assertEqual(ca.parse_shifts(written, "x")["tricks_fixed"], (1,))
+        self.assertNotIn("tricks_fixed", run_js("shiftsJson(zeroShifts())"))
+        # A fixed list alone is saved, so a tick made before any offset survives a reload.
+        self.assertFalse(run_js("shiftsAreZero(parseShifts('{\"tricks_fixed\": [1]}', 5).shifts)"))
+
+    def test_a_fixed_trick_is_not_moved_by_the_look(self):
+        pose = [0] * 1024
+        trick = [0] * 1024
+        trick[3 * 32 + 3] = 3
+        shifts = {"hats": {"rest": [0, 0], "sing": [0, 0], "change": [0, 0]},
+                  "tricks": {"rest": [0, 0], "sing": [2, 1], "change": [0, 0]}, "tricks_fixed": [1]}
+        got = run_js("[0, 1].map(function (k) { return composeLook(%s, 1, null, %s, %s, k); })"
+                     % (json.dumps(pose), json.dumps(trick), json.dumps(shifts)))
+        self.assertEqual(got[0][4 * 32 + 5], 3)   # trick 0 follows: row 3, column 3 -> row 4, column 5
+        self.assertEqual(got[1][3 * 32 + 3], 3)   # trick 1 stays put
 
     def test_a_look_composes_each_part_shifted_by_its_pose(self):
         pose = [0] * 1024

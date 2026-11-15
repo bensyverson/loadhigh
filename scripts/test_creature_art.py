@@ -234,6 +234,42 @@ class Shifts(unittest.TestCase):
         tricks = art.parse_shifts('{"tricks": {"rest": [-2, 0], "sing": [-2, 0], "change": [-2, 0]}}', "x")
         self.assertEqual(art.store([POSES], [HATS], [TRICKS], [tricks]).units, 5)
 
+    def test_tricks_fixed_is_sorted_and_defaults_to_none(self):
+        self.assertEqual(self.parse("{}")["tricks_fixed"], ())
+        self.assertEqual(self.parse('{"tricks_fixed": [2, 0, 2]}')["tricks_fixed"], (0, 2))
+
+    def test_a_bad_tricks_fixed_is_refused(self):
+        for bad in ('"x"', '{}', '[-1]', '[0.5]', '[true]', '["0"]'):
+            with self.assertRaisesRegex(ValueError, "froggy-shifts.json: tricks_fixed"):
+                self.parse('{"tricks_fixed": %s}' % bad)
+        with self.assertRaisesRegex(ValueError, "tricks_fixed.*3"):
+            art.parse_shifts('{"tricks_fixed": [3]}', "froggy-shifts.json", flair_count=3)
+        self.assertEqual(art.parse_shifts('{"tricks_fixed": [2]}', "x", flair_count=3)["tricks_fixed"], (2,))
+
+    def test_a_fixed_list_alone_is_not_a_shift(self):
+        self.assertFalse(art.has_shifts(self.parse('{"tricks_fixed": [0]}')))
+        self.assertTrue(art.has_shifts(self.parse('{"tricks": {"sing": [0, 1]}}')))
+
+    def test_a_fixed_trick_stays_put_while_the_others_follow(self):
+        text = '{"tricks": {"rest": [-2, 0], "sing": [-2, 0], "change": [-2, 0]}, "tricks_fixed": %s}'
+        # Both flairs fixed: the shift moves nothing, so the count is the unshifted 7.
+        self.assertEqual(art.store([POSES], [HATS], [TRICKS], [self.parse(text % "[0, 1]")]).units, 7)
+        # Only the first fixed: it stays in unit 5 (three units), the second moves to unit 4 (one more).
+        self.assertEqual(art.store([POSES], [HATS], [TRICKS], [self.parse(text % "[0]")]).units, 8)
+        self.assertEqual(art.store([POSES], [HATS], [TRICKS], [self.parse(text % "[]")]).units, 5)
+
+    def test_check_fails_a_fixed_index_past_the_flair(self):
+        with tempfile.TemporaryDirectory() as d:
+            write_creatures(d)
+            for name in art.ROSTER:
+                art.write_frames(os.path.join(d, f"{name}-chooser.png"), [[[0] * 16 for _ in range(16)]])
+            with open(os.path.join(d, "froggy-shifts.json"), "w") as f:
+                f.write('{"tricks_fixed": [5]}')
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(art.cmd_check(d), 1)
+        self.assertIn("FAIL froggy-shifts.json: tricks_fixed", out.getvalue())
+
     def test_check_reads_the_shifts_file_and_counts_with_it(self):
         with tempfile.TemporaryDirectory() as d:
             write_creatures(d)
