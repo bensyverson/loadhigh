@@ -153,7 +153,8 @@ fn check_damaged(src: &str) {
 }
 
 #[test]
-fn every_prefix_of_the_new_constructs_checks_without_a_panic() {
+#[ignore = "pre-release: 10 s, every prefix of the constructs"]
+fn prerelease_every_prefix_of_the_new_constructs_checks_without_a_panic() {
     for (i, _) in NEW_CONSTRUCTS.char_indices() {
         check_damaged(&NEW_CONSTRUCTS[..i]);
     }

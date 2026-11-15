@@ -538,7 +538,8 @@ fn rv50_a_refused_value_inside_an_untyped_events_handler_is_that_refusals_alone(
 /// annotation only: S3 waits on a decision and has its own probe
 /// (rv50_a_handled_event_no_emit_names_is_no_defect).
 #[test]
-fn rv50_random_plain_relay_graphs_never_hit_the_cap() {
+#[ignore = "pre-release: 6.5 s of random graphs"]
+fn prerelease_rv50_random_plain_relay_graphs_never_hit_the_cap() {
     let mut seed: u64 = 0x5eed_1234_abcd;
     let mut next = |m: u64| {
         seed = seed
