@@ -190,24 +190,26 @@ pub(crate) fn analyze(
             let mut changed = false;
             for t in &live {
                 for site in &code[t.script].emits {
-                    let from: Vec<Emitter> = if !site.nested {
+                    let mut from: Vec<Emitter> = Vec::new();
+                    if site.own {
                         let kind = match t.owner {
                             OwnerKey::Kind(k) => Some(k),
                             OwnerKey::Scene(_) => None,
                         };
-                        vec![Emitter {
+                        from.push(Emitter {
                             place: t.place,
                             kind,
-                        }]
-                    } else {
+                        });
+                    }
+                    if site.nested {
                         match t.src.trigger {
-                            Trigger::Event(e2) => emitters[e2].clone(),
-                            _ => vec![Emitter {
+                            Trigger::Event(e2) => from.extend(emitters[e2].iter().copied()),
+                            _ => from.push(Emitter {
                                 place: phase4,
                                 kind: None,
-                            }],
+                            }),
                         }
-                    };
+                    }
                     for em in from {
                         if !emitters[site.event].contains(&em) {
                             emitters[site.event].push(em);

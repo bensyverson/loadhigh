@@ -5,7 +5,8 @@ use ldh_ir::ast::{self, Origin, WaitFor};
 use ldh_ir::lir::{Cond, Op, Term};
 
 use crate::LowerError;
-use crate::code::{Lower, const_of};
+use crate::code::Lower;
+use crate::fold::fold;
 
 impl Lower<'_> {
     pub(crate) fn wait(&mut self, o: &Origin, w: &WaitFor) -> Result<(), LowerError> {
@@ -15,7 +16,10 @@ impl Lower<'_> {
         let resume = self.new_block(o);
         match w {
             WaitFor::Frames(n) => {
-                let Some(n) = const_of(n).filter(|&n| (0..=0xFFFF).contains(&n)) else {
+                let Some(n) = fold(self.m.p, n)
+                    .map(|v| v.raw())
+                    .filter(|&n| (0..=0xFFFF).contains(&n))
+                else {
                     return Err(self.unsupported("a `wait` of a computed or wide count", o));
                 };
                 self.wait_ns.push(n as u32);
@@ -53,12 +57,14 @@ impl Lower<'_> {
                 let ret = self.ret_block(o);
                 self.finish(o, Term::WaitUntil { cond: test, resume });
                 self.until_blocks.push(test);
-                self.waited();
+                self.waited(true);
                 self.enter(test);
                 self.branch(c, resume, ret)?;
+                self.enter(resume);
+                return Ok(());
             }
         }
-        self.waited();
+        self.waited(false);
         self.enter(resume);
         Ok(())
     }

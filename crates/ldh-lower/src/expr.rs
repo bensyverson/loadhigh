@@ -20,6 +20,10 @@ impl Lower<'_> {
     /// A fresh temporary of type `t`.
     pub fn temp(&mut self, t: &ast::Type, o: &Origin) -> Result<Operand, LowerError> {
         let ty = scalar(t).ok_or_else(|| self.unsupported("a value of this type", o))?;
+        self.temp_of(ty, o)
+    }
+
+    fn temp_of(&mut self, ty: Scalar, o: &Origin) -> Result<Operand, LowerError> {
         if self.next_temp >= TEMPS {
             return Err(self.unsupported("an expression needing more than 8 temporaries", o));
         }
@@ -176,6 +180,7 @@ impl Lower<'_> {
             } if op.compares() => {
                 let a = self.expr(lhs)?;
                 let b = self.expr(rhs)?;
+                let (a, b) = self.one_type(a, b, &e.origin)?;
                 Cond::Compare {
                     op: compare(*op),
                     a,
@@ -191,6 +196,49 @@ impl Lower<'_> {
                 operand,
             } => Cond::Not(Box::new(self.cond(operand)?)),
             _ => Cond::Truthy(self.expr(e)?),
+        })
+    }
+
+    /// A comparison's operands in one type, so LIR's `Compare` never meets
+    /// two (06 ▸ LIR): integers of two types compare by value (04 §6), the
+    /// one pair the checker leaves unconverted, so each widens to the
+    /// narrowest type holding both ranges. A constant is retyped, any other
+    /// operand cast into a temporary. A pair no type holds (`u32` with a
+    /// signed integer) is refused by name.
+    fn one_type(
+        &mut self,
+        a: Operand,
+        b: Operand,
+        o: &Origin,
+    ) -> Result<(Operand, Operand), LowerError> {
+        let (x, y) = (a.ty(), b.ty());
+        if x == y {
+            return Ok((a, b));
+        }
+        let Some(ty) = holding(x, y) else {
+            let what = format!("a meeting of {} and {}", x.name(), y.name());
+            return Err(self.unsupported(&what, o));
+        };
+        let a = self.widen(a, ty, o)?;
+        let b = self.widen(b, ty, o)?;
+        Ok((a, b))
+    }
+
+    fn widen(&mut self, v: Operand, ty: Scalar, o: &Origin) -> Result<Operand, LowerError> {
+        Ok(match v {
+            _ if v.ty() == ty => v,
+            Operand::Imm { value, .. } => Operand::Imm { value, ty },
+            src => {
+                let dst = self.temp_of(ty, o)?;
+                self.op(
+                    o,
+                    Op::Cast {
+                        dst: dst.clone(),
+                        src,
+                    },
+                );
+                dst
+            }
         })
     }
 
@@ -235,6 +283,19 @@ impl Lower<'_> {
             }
         }
     }
+}
+
+/// The narrowest type holding every value of the integer types `x` and
+/// `y`: the first of 04 §6's order whose range covers both.
+fn holding(x: Scalar, y: Scalar) -> Option<Scalar> {
+    use Scalar::*;
+    if !(x.integer() && y.integer()) {
+        return None;
+    }
+    let (lo, hi) = (x.lo().min(y.lo()), x.hi().max(y.hi()));
+    [U8, I8, U16, I16, U32, I32]
+        .into_iter()
+        .find(|t| t.lo() <= lo && hi <= t.hi())
 }
 
 fn arith(op: BinaryOp) -> Option<Arith> {

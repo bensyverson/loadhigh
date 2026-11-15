@@ -3,7 +3,9 @@
 //! before a record a raise can mark, each scene's owner record at the
 //! union's start, and each slot group first-fit at one address in every
 //! scene that holds it, each owner on a 16-byte boundary and no slot across
-//! a page (the pool stride rule of patterns.md §9).
+//! a page (the pool stride rule of patterns.md §9), above every earlier
+//! group of its kind that shares a scene with it, so a kind's slots rise
+//! in walk order (K8 raise compares slot bases).
 
 use ldh_ir::lir::{Shape, Symbol};
 
@@ -47,14 +49,17 @@ pub(crate) struct Union {
 
 const OWNER_ALIGN: u16 = 16;
 
-/// Places each scene's owner record and every slot group.
+/// Places each scene's owner record and every slot group below
+/// `wram_end` (the last WRAM byte).
 pub(crate) fn union(
     statics: &Statics,
     scene_sizes: &[u16],
     kind_sizes: &[u16],
     kind_names: &[String],
     page: u16,
+    wram_end: u16,
 ) -> Result<Union, LowerError> {
+    let limit = u32::from(wram_end) + 1;
     let start = statics.union_start;
     let biggest = scene_sizes.iter().copied().max().unwrap_or(1);
     if start % page + biggest > page {
@@ -68,9 +73,9 @@ pub(crate) fn union(
         .iter()
         .map(|&n| vec![(u32::from(start), u32::from(start) + u32::from(n))])
         .collect();
-    let mut slots = Vec::new();
+    let mut slots: Vec<Vec<u16>> = Vec::new();
     let mut symbols = Vec::new();
-    for g in &statics.groups {
+    for (gi, g) in statics.groups.iter().enumerate() {
         let size = kind_sizes[g.kind];
         if size > page {
             return Err(LowerError::Unsupported {
@@ -94,15 +99,29 @@ pub(crate) fn union(
                     .iter()
                     .all(|&s| used[s].iter().all(|&(lo, hi)| a + extent <= lo || a >= hi))
         };
-        let mut a = u32::from(start).div_ceil(u32::from(align)) * u32::from(align);
-        while !fits(a) {
-            a += u32::from(align);
-            if a > 0xE000 {
+        // Past the last slot of every earlier group of the kind that shares
+        // a scene with this one: groups are in walk order.
+        let floor = statics.groups[..gi]
+            .iter()
+            .zip(&slots)
+            .filter(|(e, _)| e.kind == g.kind && e.scenes.iter().any(|s| g.scenes.contains(s)))
+            .filter_map(|(_, addrs)| addrs.last())
+            .map(|&last| u32::from(last) + u32::from(size))
+            .max()
+            .unwrap_or(0)
+            .max(u32::from(start));
+        let mut a = floor.div_ceil(u32::from(align)) * u32::from(align);
+        loop {
+            if a + extent > limit {
                 return Err(LowerError::Unsupported {
                     what: "a scene union past WRAM".into(),
                     at: String::new(),
                 });
             }
+            if fits(a) {
+                break;
+            }
+            a += u32::from(align);
         }
         for &s in &g.scenes {
             used[s].push((a, a + extent));

@@ -12,14 +12,49 @@ use crate::LowerError;
 use crate::model::Model;
 use crate::statics::Statics;
 
-/// An `emit` in a script: its event, and whether it runs inside the entry
-/// of an event or `on hit` handler, before any wait (so at its enterer's
-/// turn, or in phase 4), rather than at the trail's own turn.
+/// Which turns code can run at, over every path to it: inside the entry of
+/// an event or `on hit` handler before any wait (`nested`: at its
+/// enterer's turn, or in phase 4), at the trail's own turn (`own`), and
+/// whether an own path came through a `wait until`'s test (`unstored`),
+/// which runs at once as well as at the own turn (T8), so no block on that
+/// path runs at the own turn alone to store `wEmitPos` in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Turn {
+    pub nested: bool,
+    pub own: bool,
+    pub unstored: bool,
+}
+
+impl Turn {
+    pub const NESTED: Turn = Turn {
+        nested: true,
+        own: false,
+        unstored: false,
+    };
+    pub const OWN: Turn = Turn {
+        nested: false,
+        own: true,
+        unstored: false,
+    };
+
+    pub(crate) fn join(self, o: Turn) -> Turn {
+        Turn {
+            nested: self.nested || o.nested,
+            own: self.own || o.own,
+            unstored: self.unstored || o.unstored,
+        }
+    }
+}
+
+/// An `emit` in a script: its event, its block, and the turns it can run
+/// at (an `emit` in a loop of a handler's entry runs nested on the first
+/// pass and at the trail's own turn after the loop's wait).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct EmitSite {
     pub event: usize,
     pub block: BlockId,
     pub nested: bool,
+    pub own: bool,
 }
 
 /// A lowered script and what the analysis needs to know of it.
@@ -41,14 +76,16 @@ pub(crate) struct Lower<'a> {
     pub statics: &'a Statics,
     pub owner: ScriptOwner,
     pub end: EndAction,
-    /// Whether the code runs nested in an emit's or phase 4's entry.
-    pub nested: bool,
-    /// Whether a join ran nested on one path and at its turn on another,
-    /// so no one place serves an `emit` until the next wait.
-    mixed: bool,
+    /// The turns the code being lowered can run at.
+    pub turn: Turn,
     pub blocks: Vec<Block>,
     cur: Option<BlockId>,
-    loops: Vec<(BlockId, BlockId)>,
+    /// The enclosing loops' heads and exits, innermost last; None for a
+    /// `for` body, which `break` and `continue` do not leave yet.
+    pub loops: Vec<Option<(BlockId, BlockId)>>,
+    /// The `suspend others` bodies being lowered, innermost last: each
+    /// one's site, and how many loops enclosed it.
+    suspends: Vec<(usize, usize)>,
     pub locals: HashMap<u32, Operand>,
     /// Locals whose temporary a wait ended.
     pub dead: Vec<u32>,
@@ -83,11 +120,11 @@ impl<'a> Lower<'a> {
             statics,
             owner,
             end,
-            nested: false,
-            mixed: false,
+            turn: Turn::OWN,
             blocks: Vec::new(),
             cur: None,
             loops: Vec::new(),
+            suspends: Vec::new(),
             locals: HashMap::new(),
             dead: Vec::new(),
             next_temp: 0,
@@ -182,12 +219,27 @@ impl<'a> Lower<'a> {
         Ok(())
     }
 
-    /// After a wait: no temporary survives (patterns.md §1).
-    pub(crate) fn waited(&mut self) {
-        self.dead.extend(self.locals.drain().map(|(k, _)| k));
+    /// After a wait: no temporary survives (patterns.md §1), and the code
+    /// runs at the trail's own turn; after a `wait until`, also wherever
+    /// it ran before, since a true condition costs no tick (T8).
+    pub(crate) fn waited(&mut self, until: bool) {
+        self.kill_locals();
         self.next_temp = 0;
-        self.nested = false;
-        self.mixed = false;
+        self.turn = if until {
+            Turn {
+                own: true,
+                unstored: true,
+                ..self.turn
+            }
+        } else {
+            Turn::OWN
+        };
+    }
+
+    /// Ends every local's temporary: a read of one after this is a local
+    /// live across a wait.
+    pub(crate) fn kill_locals(&mut self) {
+        self.dead.extend(self.locals.drain().map(|(k, _)| k));
     }
 
     fn stmt(&mut self, s: &ast::Stmt) -> Result<(), LowerError> {
@@ -210,14 +262,30 @@ impl<'a> Lower<'a> {
             StmtKind::While { cond, body, .. } => self.while_stmt(o, cond, body)?,
             StmtKind::For { source, body } => self.for_stmt(o, source, body)?,
             StmtKind::Break | StmtKind::Continue => {
-                let Some(&(head, exit)) = self.loops.last() else {
+                let Some(&inner) = self.loops.last() else {
                     return Err(self.unsupported("`break` outside a loop", o));
+                };
+                let Some((head, exit)) = inner else {
+                    return Err(self.unsupported("a `break` or `continue` in a `for` body", o));
                 };
                 let to = if matches!(s.kind, StmtKind::Break) {
                     exit
                 } else {
                     head
                 };
+                // Leaving a `suspend others` body ends its suspension at the
+                // statement (04 §5, Revision 48), innermost first.
+                let depth = self.loops.len();
+                let left: Vec<usize> = self
+                    .suspends
+                    .iter()
+                    .rev()
+                    .filter(|&&(_, loops)| loops >= depth)
+                    .map(|&(site, _)| site)
+                    .collect();
+                for site in left {
+                    self.op(o, Op::SuspendClear(site));
+                }
                 self.finish(o, Term::Goto(to));
             }
             StmtKind::Wait(w) => self.wait(o, w)?,
@@ -225,9 +293,10 @@ impl<'a> Lower<'a> {
                 if !args.is_empty() {
                     return Err(self.unsupported("an `emit` with a payload", o));
                 }
-                if self.mixed {
+                let turn = self.turn;
+                if turn.nested && turn.own && turn.unstored {
                     return Err(self.unsupported(
-                        "an `emit` after a branch that waits on one path of an entry",
+                        "an `emit` that can run both in an entry and after a `wait until`",
                         o,
                     ));
                 }
@@ -241,7 +310,8 @@ impl<'a> Lower<'a> {
                 self.emits.push(EmitSite {
                     event,
                     block,
-                    nested: self.nested,
+                    nested: turn.nested,
+                    own: turn.own,
                 });
             }
             StmtKind::Kill(ast::KillTarget::SelfActor) => {
@@ -281,7 +351,10 @@ impl<'a> Lower<'a> {
                 self.site_pooled.push(pooled);
                 self.sites.push(site);
                 self.op(o, Op::SuspendSet(site));
-                self.block(body)?;
+                self.suspends.push((site, self.loops.len()));
+                let lowered = self.block(body);
+                self.suspends.pop();
+                lowered?;
                 if self.is_open() {
                     self.op(o, Op::SuspendClear(site));
                 }
@@ -293,137 +366,6 @@ impl<'a> Lower<'a> {
             other => return Err(self.unsupported(stmt_name(other), o)),
         }
         Ok(())
-    }
-
-    fn if_stmt(
-        &mut self,
-        o: &Origin,
-        clauses: &[ast::Clause],
-        then: &ast::Block,
-        otherwise: Option<&ast::Block>,
-    ) -> Result<(), LowerError> {
-        let t = self.new_block(o);
-        let join = self.new_block(o);
-        let f = if otherwise.is_some() {
-            self.new_block(o)
-        } else {
-            join
-        };
-        for (i, c) in clauses.iter().enumerate() {
-            let ast::Clause::Test(e) = c else {
-                return Err(self.unsupported("an `if let` clause", o));
-            };
-            let next = if i + 1 == clauses.len() {
-                t
-            } else {
-                self.new_block(o)
-            };
-            self.branch(e, next, f)?;
-            self.enter(next);
-        }
-        let nested = self.nested;
-        self.enter(t);
-        self.block(then)?;
-        let after_then = self.nested;
-        if self.is_open() {
-            self.finish(o, Term::Goto(join));
-        }
-        self.nested = nested;
-        if let Some(other) = otherwise {
-            self.enter(f);
-            self.block(other)?;
-            if self.is_open() {
-                self.finish(o, Term::Goto(join));
-            }
-        }
-        if after_then != self.nested {
-            self.mixed = true;
-        }
-        self.nested = self.nested && after_then;
-        self.enter(join);
-        Ok(())
-    }
-
-    fn while_stmt(
-        &mut self,
-        o: &Origin,
-        cond: &ast::Expr,
-        body: &ast::Block,
-    ) -> Result<(), LowerError> {
-        let head = self.new_block(o);
-        self.finish(o, Term::Goto(head));
-        let b = self.new_block(o);
-        let exit = self.new_block(o);
-        self.enter(head);
-        self.branch(cond, b, exit)?;
-        self.loops.push((head, exit));
-        self.enter(b);
-        self.block(body)?;
-        if self.is_open() {
-            self.finish(o, Term::Goto(head));
-        }
-        self.loops.pop();
-        self.enter(exit);
-        Ok(())
-    }
-
-    fn for_stmt(
-        &mut self,
-        o: &Origin,
-        source: &ast::ForSource,
-        body: &ast::Block,
-    ) -> Result<(), LowerError> {
-        let ast::ForSource::Pool {
-            index: None,
-            item,
-            pool,
-        } = source
-        else {
-            return Err(self.unsupported("this `for` (only `for k in pool`)", o));
-        };
-        let ast::ExprKind::Name(ast::Name::Pool(pid)) = pool.kind else {
-            return Err(self.unsupported("a `for` over a pool parameter", o));
-        };
-        if self.item.is_some() {
-            return Err(self.unsupported("a nested `for` over a pool", o));
-        }
-        let kind = self.m.kind_ix(self.m.p.pools[pid.index()].kind);
-        let group = self.statics.pool_group(pid);
-        let b = self.new_block(o);
-        let done = self.new_block(o);
-        self.finish(
-            o,
-            Term::ForPool {
-                group,
-                body: b,
-                done,
-            },
-        );
-        self.item = Some((item.slot.0, kind));
-        self.enter(b);
-        self.block(body)?;
-        if self.is_open() {
-            self.finish(
-                o,
-                Term::ForNext {
-                    group,
-                    body: b,
-                    done,
-                },
-            );
-        }
-        self.item = None;
-        self.enter(done);
-        Ok(())
-    }
-}
-
-/// A constant integer expression's value.
-pub(crate) fn const_of(e: &ast::Expr) -> Option<i64> {
-    match &e.kind {
-        ast::ExprKind::Const(v) => Some(v.raw()),
-        ast::ExprKind::Convert { value, .. } => const_of(value),
-        _ => None,
     }
 }
 

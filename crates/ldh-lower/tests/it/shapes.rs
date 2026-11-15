@@ -71,8 +71,9 @@ fn a_pooled_others_issuer_tests_its_owner_and_records_its_slot() {
     let w = kind(&p, "W");
     assert_eq!(records(w), [(Shape::T, 17, true)]);
     assert_eq!(w.record_size, 21);
-    let site = w.trails[0].owner_test.expect("the owner test");
-    assert!(p.suspend_sites[site].pooled && p.suspend_sites[site].others);
+    let sites = &w.trails[0].owner_test;
+    assert_eq!(sites.len(), 1, "the owner test");
+    assert!(p.suspend_sites[sites[0]].pooled && p.suspend_sites[sites[0]].others);
 }
 
 #[test]

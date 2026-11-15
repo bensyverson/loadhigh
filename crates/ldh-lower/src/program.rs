@@ -3,14 +3,14 @@
 //! then the walks and dispatches (lib.rs ▸ [`crate::lower`]).
 
 use ldh_ir::lir::{
-    self, EndAction, Idle, Kind, Op, Scene, ScriptOwner, Shape, SlotGroup, SuspendSite, Symbol,
-    Term, Trail, Trigger,
+    self, BlockId, EndAction, Idle, Kind, Op, Scene, ScriptOwner, Shape, SlotGroup, SuspendSite,
+    Symbol, Term, Trail, Trigger,
 };
 use ldh_ir::{Button, ast};
 
 use crate::LowerError;
 use crate::analysis::{self, OwnerKey, TrailRef, analyze};
-use crate::code::{Lower, ScriptCode};
+use crate::code::{Lower, ScriptCode, Turn};
 use crate::memory::{self, records};
 use crate::model::{Model, TrailSrc};
 use crate::statics::{ACTOR_BASE, Statics};
@@ -26,6 +26,7 @@ fn idle_and_end(t: &TrailSrc<'_>) -> (Idle, EndAction) {
         Trigger::Main => (Idle::Block(0), EndAction::Null),
         Trigger::Event(_) | Trigger::Hit(_) => (Idle::Null, EndAction::Null),
         Trigger::Every(n) => {
+            // Model::trigger refuses an `every` past a u16.
             let n = n.min(u32::from(u16::MAX)) as u16;
             (Idle::Timer(n), EndAction::Rearm(n))
         }
@@ -47,7 +48,9 @@ fn lower_trail(
     let o = t.origin;
     let mut l = Lower::new(m, statics, owner, end, site_count, site_pooled);
     l.binders = t.binders.iter().map(|b| b.0).collect();
-    l.nested = matches!(t.trigger, Trigger::Event(_) | Trigger::Hit(_));
+    if matches!(t.trigger, Trigger::Event(_) | Trigger::Hit(_)) {
+        l.turn = Turn::NESTED;
+    }
     let entry = l.new_block(o);
     l.enter(entry);
     // A waiting `on press`'s idle resume is its edge block (T9).
@@ -84,23 +87,52 @@ fn lower_trail(
 }
 
 /// `wEmitPos` = the turn's place before the first `emit` of each block
-/// that runs at its trail's own turn, or in phase 4 (06 ▸ Resume).
+/// that runs at its trail's own turn, or in phase 4 (06 ▸ Resume). An
+/// `emit` that runs nested on one path and at the own turn on another
+/// (in a loop of an entry, or after a branch that waits on one path) has
+/// no one place in its block: the own turn's is stored at the start of
+/// every resume block instead, which each own path passes in this turn,
+/// and phase 4's at an `on hit` handler's entry.
 fn store_places(code: &mut ScriptCode, place: u8, phase4: Option<u8>) {
-    let mut done = Vec::new();
-    for site in code.emits.clone() {
-        let p = match (site.nested, phase4) {
-            (false, _) => place,
-            (true, Some(p4)) => p4,
-            (true, None) => continue,
+    let store_at = |code: &mut ScriptCode, b: BlockId, p: u8, before_emit: bool| {
+        let ops = &mut code.blocks[b].ops;
+        let at = if before_emit {
+            match ops.iter().position(|op| matches!(op, Op::Emit { .. })) {
+                Some(i) => i,
+                None => return,
+            }
+        } else {
+            0
         };
-        if done.contains(&site.block) {
-            continue;
+        if !ops[..at].contains(&Op::EmitPlace(p)) {
+            ops.insert(at, Op::EmitPlace(p));
         }
-        done.push(site.block);
-        let ops = &mut code.blocks[site.block].ops;
-        if let Some(i) = ops.iter().position(|op| matches!(op, Op::Emit { .. })) {
-            ops.insert(i, Op::EmitPlace(p));
+    };
+    if code.emits.iter().any(|s| s.nested && s.own) {
+        let resumes: Vec<BlockId> = code
+            .blocks
+            .iter()
+            .filter_map(|b| match b.term {
+                Term::WaitTicks { resume, .. }
+                | Term::Yield { resume }
+                | Term::WaitEdge { resume, .. } => Some(resume),
+                _ => None,
+            })
+            .collect();
+        for b in resumes {
+            store_at(code, b, place, false);
         }
+        if let Some(p4) = phase4 {
+            store_at(code, code.entry, p4, false);
+        }
+    }
+    for site in code.emits.clone() {
+        let p = match (site.nested, site.own, phase4) {
+            (false, _, _) => place,
+            (true, false, Some(p4)) => p4,
+            (true, _, _) => continue,
+        };
+        store_at(code, site.block, p, true);
     }
 }
 
@@ -186,7 +218,14 @@ pub(crate) fn lower(checked: &ldh_check::Checked<'_>) -> Result<lir::Program, Lo
         .collect();
     let scene_sizes: Vec<u16> = scene_records.iter().map(|r| r.end).collect();
     let kind_sizes: Vec<u16> = kind_records.iter().map(|r| r.end).collect();
-    let union = memory::union(&statics, &scene_sizes, &kind_sizes, &kind_names, page)?;
+    let union = memory::union(
+        &statics,
+        &scene_sizes,
+        &kind_sizes,
+        &kind_names,
+        page,
+        profile.wram.end(),
+    )?;
     let end = union.start + union.len;
     if u32::from(end) + u32::from(profile.stack_bytes) > u32::from(profile.wram.end()) + 1 {
         return Err(LowerError::Unsupported {
@@ -218,7 +257,7 @@ pub(crate) fn lower(checked: &ldh_check::Checked<'_>) -> Result<lir::Program, Lo
                     .copied()
                     .filter(|s| !own.contains(s))
                     .collect(),
-                owner_test: own.first().copied().filter(|_| pooled),
+                owner_test: if pooled { own.clone() } else { Vec::new() },
                 sites_by_emit: facts.sites_by_emit[t.script].clone(),
                 sites: own,
                 place: t.place,

@@ -1,0 +1,83 @@
+//! Start values folded to constants: a `var`'s, a field's default. The
+//! ROM's start image holds numbers, so a value the lowering cannot fold is
+//! refused by name, never started at 0 (review rv112 F6). The arithmetic
+//! is ldh-tables' one-type rows, the interpreter's own, so a folded value
+//! is the value the interpreter starts with.
+
+use ldh_ir::ast::{self, BinaryOp, Cast, Check, Conversion, ExprKind, Name, UnaryOp};
+use ldh_tables::one_type::{self, WrapOp};
+use ldh_tables::{SatOp, Scalar, Value, checked_as, convert};
+
+/// How many top-level `let`s a start value may name through one another;
+/// the checker refuses a cycle, so this only bounds the recursion.
+const DEPTH: u8 = 32;
+
+/// `e`'s value, or None where it is not a constant this folds: a number,
+/// a top-level `let`, and arithmetic, conversions and negation of those.
+pub(crate) fn fold(p: &ast::Program, e: &ast::Expr) -> Option<Value> {
+    fold_at(p, e, DEPTH)
+}
+
+fn fold_at(p: &ast::Program, e: &ast::Expr, depth: u8) -> Option<Value> {
+    let depth = depth.checked_sub(1)?;
+    let sub = |x: &ast::Expr| fold_at(p, x, depth);
+    match &e.kind {
+        ExprKind::Const(v) => Some(*v),
+        ExprKind::Member(m) if matches!(e.ty, ast::Type::Enum(_)) => {
+            Some(Value::new(i64::from(m.0), Scalar::U8))
+        }
+        ExprKind::Name(Name::Global(g)) => {
+            let d = &p.globals[g.index()];
+            if d.mutability == ast::Mutability::Var {
+                return None;
+            }
+            sub(d.value.as_ref()?)
+        }
+        ExprKind::Convert { conversion, value } => {
+            let to = scalar(&e.ty)?;
+            let v = sub(value)?;
+            match conversion {
+                Conversion::Widen => Some(convert(v, to)),
+                Conversion::Cast {
+                    cast: Cast::Number | Cast::BoolInt | Cast::BoolFixed,
+                    check,
+                } => match check {
+                    Check::Checked => checked_as(v, to).ok(),
+                    Check::Unchecked => Some(convert(v, to)),
+                },
+                _ => None,
+            }
+        }
+        ExprKind::Unary {
+            op: UnaryOp::Neg,
+            operand,
+        } => one_type::neg(sub(operand)?).ok(),
+        ExprKind::Binary { op, lhs, rhs, .. } => {
+            let (a, b) = (sub(lhs)?, sub(rhs)?);
+            match op {
+                BinaryOp::Arith(o) => one_type::binop(*o, a, b).ok(),
+                BinaryOp::Wrap(w) => {
+                    let w = match w {
+                        ast::WrapOp::Add => WrapOp::Add,
+                        ast::WrapOp::Sub => WrapOp::Sub,
+                        ast::WrapOp::Mul => WrapOp::Mul,
+                    };
+                    one_type::wrapping(w, a, b).ok()
+                }
+                BinaryOp::Sat(s @ (SatOp::Add | SatOp::Sub)) => one_type::saturating(*s, a, b).ok(),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+    .filter(|v| scalar(&e.ty) == Some(v.ty()))
+}
+
+/// A start value's storage: an enum is its tag, a `u8`.
+fn scalar(t: &ast::Type) -> Option<Scalar> {
+    match t {
+        ast::Type::Scalar(s) => Some(*s),
+        ast::Type::Enum(_) => Some(Scalar::U8),
+        _ => None,
+    }
+}

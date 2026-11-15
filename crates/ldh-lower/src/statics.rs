@@ -10,7 +10,7 @@ use ldh_ir::lir::{Field, Symbol};
 use ldh_tables::Scalar;
 
 use crate::LowerError;
-use crate::code::const_of;
+use crate::fold::fold;
 use crate::model::Model;
 
 /// The actor base's size (patterns.md §8: kind, gen, pos, frame, flip,
@@ -81,6 +81,13 @@ impl Statics {
             what: what.to_owned(),
             at: m.at(o),
         };
+        // A start value folded to a number, or refused by name (never 0).
+        let start_of = |e: Option<&ast::Expr>| -> Result<i64, LowerError> {
+            let Some(e) = e else { return Ok(0) };
+            fold(p, e)
+                .map(|v| v.raw())
+                .ok_or_else(|| unsupported("a start value it cannot fold to a number", &e.origin))
+        };
         let mut sites: u16 = 0;
         for t in m.kind_trails.iter().chain(&m.scene_trails).flatten() {
             visit(&t.body.block, &mut |s| {
@@ -124,7 +131,7 @@ impl Statics {
                 scalar_of(&d.ty).ok_or_else(|| unsupported("a `var` of this type", &d.origin))?;
             let a = word(format!("wVar_{}", d.name), ty.bytes() as u16, &mut at);
             vars.insert(g.0, (a, ty));
-            let start = d.value.as_ref().and_then(const_of).unwrap_or(0);
+            let start = start_of(d.value.as_ref())?;
             var_fields.push(Field {
                 name: d.name.clone(),
                 offset: a,
@@ -142,12 +149,6 @@ impl Statics {
             let mut offs = Vec::new();
             let mut lir = Vec::new();
             for f in &d.fields {
-                // Every actor starts visible (04 ▸ 3): the one root field
-                // whose start is not its type's zero.
-                let start = match (&f.decl.default, f.root) {
-                    (None, Some(ast::RootField::Visible)) => 1,
-                    (d, _) => d.as_ref().and_then(const_of).unwrap_or(0),
-                };
                 let (offset, ty) = match f.root {
                     Some(r) => root_offset(r),
                     None => {
@@ -158,20 +159,38 @@ impl Statics {
                         (o, Some(ty))
                     }
                 };
+                let default = f.decl.default.as_ref();
                 match ty {
                     Some(ty) => lir.push(Field {
                         name: f.decl.name.clone(),
                         offset,
                         ty,
-                        start,
+                        // Every actor starts visible (04 ▸ 3): the one root
+                        // field whose start is not its type's zero.
+                        start: match (default, f.root) {
+                            (None, Some(ast::RootField::Visible)) => 1,
+                            _ => start_of(default)?,
+                        },
                     }),
                     None => {
-                        for (axis, o) in [("x", offset), ("y", offset + 3)] {
+                        let (x, y) = match default {
+                            None => (None, None),
+                            Some(e) => match &e.kind {
+                                ast::ExprKind::Vector { x, y } => (Some(&**x), Some(&**y)),
+                                _ => {
+                                    return Err(unsupported(
+                                        "a start value it cannot fold to a number",
+                                        &e.origin,
+                                    ));
+                                }
+                            },
+                        };
+                        for (axis, o, e) in [("x", offset, x), ("y", offset + 3, y)] {
                             lir.push(Field {
                                 name: format!("{}.{axis}", f.decl.name),
                                 offset: o,
                                 ty: Scalar::Px,
-                                start: 0,
+                                start: start_of(e)?,
                             });
                         }
                     }
@@ -193,7 +212,7 @@ impl Statics {
             for f in &d.fields {
                 let ty = scalar_of(&f.ty)
                     .ok_or_else(|| unsupported("a field of this type", &f.origin))?;
-                let start = f.default.as_ref().and_then(const_of).unwrap_or(0);
+                let start = start_of(f.default.as_ref())?;
                 offs.push((next, ty));
                 lir.push(Field {
                     name: f.name.clone(),
@@ -290,9 +309,10 @@ pub(crate) fn visit(block: &ast::Block, f: &mut dyn FnMut(&ast::Stmt)) {
 /// A slot group by kind and pool (None: a single actor).
 type GroupKey = (usize, Option<ast::PoolId>);
 
-/// The slot groups, kinds in declaration order and pools in declaration
-/// order within a kind, each with the scenes whose code can spawn into it
-/// (a scene's own scripts, and the scripts of every kind spawned there).
+/// The slot groups in walk order: kinds in declaration order, and within a
+/// kind its pools in declaration order, then its single slot; each with the
+/// scenes whose code can spawn into it (a scene's own scripts, and the
+/// scripts of every kind spawned there).
 fn groups(m: &Model<'_>) -> Result<Vec<GroupSrc>, LowerError> {
     // (kind, pool) → scenes.
     let mut found: Vec<(GroupKey, Vec<usize>)> = Vec::new();
@@ -325,7 +345,13 @@ fn groups(m: &Model<'_>) -> Result<Vec<GroupSrc>, LowerError> {
             }
         }
     }
-    let pool_rank = |p: Option<ast::PoolId>| p.map(|p| m.pools.iter().position(|&x| x == p));
+    // A kind's pools in declaration order, then its single slot, as the
+    // interpreter walks them (ldh-interp model.rs ▸ groups; 04 ▸ 3).
+    let pool_rank = |p: Option<ast::PoolId>| {
+        p.map_or(usize::MAX, |p| {
+            m.pools.iter().position(|&x| x == p).expect("every pool")
+        })
+    };
     found.sort_by_key(|((k, p), _)| (*k, pool_rank(*p)));
     let mut out: Vec<GroupSrc> = Vec::new();
     for ((kind, pool), mut scenes) in found {

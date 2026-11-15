@@ -157,9 +157,10 @@ pub struct Trail {
     /// The bits whose suspension freezes this trail, in the second walk
     /// and at an `emit`'s entry (04 §5).
     pub frozen_by: Vec<SiteIx>,
-    /// A pooled `others` site in this trail's script: the second walk's
-    /// owner test runs the script only in the issuing slot.
-    pub owner_test: Option<SiteIx>,
+    /// The pooled `others` sites in this trail's script, every one it
+    /// holds (empty: no test): while any of their bits is set, the second
+    /// walk's owner test runs the script only in the issuing slot.
+    pub owner_test: Vec<SiteIx>,
     /// The trail's place in the walk, which `wEmitPos` holds at its turn.
     pub place: u8,
 }

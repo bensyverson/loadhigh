@@ -121,19 +121,23 @@ pub fn raise_take(a: &mut Asm, k: u16) {
 /// freeze it, the CW_SUSP owner test, then its shape; the skip path takes
 /// back this tick's raise of a raisable record.
 fn guarded(a: &mut Asm, p: &Program, t: &Trail) -> Result<(), EmitError> {
-    let guards = !t.frozen_by.is_empty() || t.owner_test.is_some();
+    let guards = !t.frozen_by.is_empty() || !t.owner_test.is_empty();
     if !guards {
         return shape(a, p, t);
     }
     let (skip, after) = (a.fresh(), a.fresh());
     bits_test(a, p, &t.frozen_by, &format!("jp nz, {skip}"));
-    if let Some(site) = t.owner_test {
-        let run = a.fresh();
-        for (byte, mask) in site_bytes(p, &[site]) {
+    if !t.owner_test.is_empty() {
+        // The owner test applies while any of the trail's own sites is
+        // active: with none set, every slot runs its script.
+        let (run, test) = (a.fresh(), a.fresh());
+        for (byte, mask) in site_bytes(p, &t.owner_test) {
             a.op(format!("ld a, [wSuspend + {byte}]"));
             a.op(format!("and {mask}"));
-            a.op(format!("jr z, {run}"));
+            a.op(format!("jr nz, {test}"));
         }
+        a.op(format!("jr {run}"));
+        a.label(test);
         a.op("ld hl, wSuspOwner");
         a.op("ld a, [hl+]");
         a.op("cp e");

@@ -203,7 +203,13 @@ impl<'a> Model<'a> {
         binders: Vec<ast::LocalSlot>,
         facts: &ldh_check::EffectFacts,
     ) -> Result<TrailSrc<'a>, LowerError> {
-        let own = body_waits(self.p, &body.block);
+        // An `every N` handler's trail is timed by its trigger whether or
+        // not its body waits (06 ▸ Handlers; patterns.md §9), as the
+        // checker counts it.
+        let own = body_waits(self.p, &body.block).map(|w| match trigger {
+            Trigger::Every(_) => Waits::Timed,
+            _ => w,
+        });
         // The checker's fact for the same body, which the lowering asserts
         // (06 ▸ Trails): a disagreement is a compiler crash.
         let checker = facts
@@ -266,6 +272,10 @@ impl<'a> Model<'a> {
                 vec![],
             ),
             ast::Trigger::EveryFrame => ("every frame".into(), Trigger::EveryFrame, vec![]),
+            // A T record's timer is 16 bits (patterns.md §8).
+            ast::Trigger::Every(n) if *n > u32::from(u16::MAX) => {
+                return Err(unsupported("an `every` past 65,535 frames"));
+            }
             ast::Trigger::Every(n) => (format!("every {n}"), Trigger::Every(*n), vec![]),
             ast::Trigger::Event { event, binders } => {
                 if !binders.is_empty() {
