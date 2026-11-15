@@ -673,7 +673,9 @@ catalog! {
     UnionEquality = "D-UNION-EQUALITY", Never,
         "{expr} compares union {ty} with {op}; a union is tested with is or match",
         "write {test}, or match on {subject} to read its payload",
-        [("expr", "a == .Idle"), ("ty", "Act"), ("op", "=="), ("test", "a is .Idle"), ("subject", "a")];
+        [("expr", "a == .Idle"), ("ty", "Act"), ("op", "=="), ("test", "a is .Idle"), ("subject", "a")],
+        also "{expr} compares record {record}, whose field {field} holds union {ty}, with {op}; a union is tested with is or match",
+        [("expr", "p == q"), ("record", "R"), ("field", "m"), ("ty", "M"), ("op", "=="), ("test", "p.m is .On"), ("subject", "p.m")];
     TestOnly = "D-TEST-ONLY", Never,
         "{name} is read only in a test block",
         "move the expect into a test, or keep the value in a var the test reads",

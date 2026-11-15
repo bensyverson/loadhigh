@@ -158,7 +158,8 @@ impl<'a> Elab<'a, '_> {
                 self.right_side(&at, lv, r)
             }
         };
-        match self.union_compared(&at, (l, &lv), (r, &rv)) {
+        let compared = self.union_compared(&at, (l, &lv), (r, &rv));
+        match compared.or_else(|| self.record_union_compared(&at, &lv, &rv)) {
             Some(v) => v,
             None => self.operands(&at, lv, rv),
         }

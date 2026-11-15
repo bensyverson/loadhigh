@@ -199,3 +199,21 @@ fn a_typed_ast_failure_keys_by_its_rule_and_types() {
         key("Scalar(U8), not Scalar(U16)")
     );
 }
+
+/// A code's every further wording keys by its template, the third too
+/// (review rv98 F3: only the second was tried, so D-EXCLUSIVITY's third
+/// was abstracted whole, its call's text kept).
+#[test]
+fn a_codes_third_wording_keys_by_its_template() {
+    let src = "game G { target: dmg, edition: 1 }\nrecord Stats { hp: u8, mp: u8 }\nvar stats: Stats = Stats(hp: 3, mp: 1)\nvar g: u8 = 0\nproc p(inout r: u8) {\n  r = g\n}\nproc q() {\n  p(&g)\n}\n";
+    let n = names(src);
+    let class = message_class(
+        Code::Exclusivity,
+        "p(&g): g is written through p's parameter, and p reads g",
+        &n,
+    );
+    assert_eq!(
+        class,
+        "D-EXCLUSIVITY …: <var> is written through <proc>'s parameter, and <proc> reads <var>"
+    );
+}

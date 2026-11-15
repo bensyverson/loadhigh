@@ -3,7 +3,7 @@
 //! question 222): a callable names the fields its body names and those its
 //! callees name, each with the place in the callable that names it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Item, ItemKind, Node, Place};
@@ -164,30 +164,33 @@ impl<'a> Uses<'a> {
             })
             .collect();
         let mut done: Vec<Option<Vec<Named<'a>>>> = vec![None; self.order.len()];
-        for comp in components(&calls) {
-            let own = |i: usize, out: &mut Vec<Named<'a>>, whole: &[Named<'a>]| {
+        let comps = components(&calls);
+        // Each callable's component, by its index in `comps`.
+        let mut comp_of = vec![0; self.order.len()];
+        for (c, comp) in comps.iter().enumerate() {
+            comp.iter().for_each(|&i| comp_of[i] = c);
+        }
+        for comp in &comps {
+            let own = |i: usize, out: &mut Found<'a>, whole: &[Named<'a>]| {
                 let c = body(i);
                 for step in &c.steps {
                     match *step {
-                        Step::Names(node, scene, field) => push(
-                            out,
-                            Named {
-                                scene,
-                                field,
-                                via: Some(Via {
-                                    file: c.file,
-                                    node,
-                                    word: c.word,
-                                    callable: self.order[i],
-                                }),
-                            },
-                        ),
+                        Step::Names(node, scene, field) => out.push(Named {
+                            scene,
+                            field,
+                            via: Some(Via {
+                                file: c.file,
+                                node,
+                                word: c.word,
+                                callable: self.order[i],
+                            }),
+                        }),
                         Step::Calls(_, callee) => match ix.get(callee) {
-                            Some(&j) if comp.contains(&j) => {
-                                whole.iter().for_each(|n| push(out, *n));
+                            Some(&j) if comp_of[j] == comp_of[i] => {
+                                whole.iter().for_each(|n| out.push(*n));
                             }
                             Some(&j) => {
-                                done[j].iter().flatten().for_each(|n| push(out, *n));
+                                done[j].iter().flatten().for_each(|n| out.push(*n));
                             }
                             None => {}
                         },
@@ -196,16 +199,16 @@ impl<'a> Uses<'a> {
             };
             // What the cycle names as a whole, then each member's own
             // order of it.
-            let mut whole = Vec::new();
-            for &i in &comp {
+            let mut whole = Found::default();
+            for &i in comp {
                 own(i, &mut whole, &[]);
             }
             let each: Vec<(usize, Vec<Named<'a>>)> = comp
                 .iter()
                 .map(|&i| {
-                    let mut out = Vec::new();
-                    own(i, &mut out, &whole);
-                    (i, out)
+                    let mut out = Found::default();
+                    own(i, &mut out, &whole.list);
+                    (i, out.list)
                 })
                 .collect();
             for (i, out) in each {
@@ -220,10 +223,22 @@ impl<'a> Uses<'a> {
     }
 }
 
-/// Adds `n` unless a field of its scene and name is already in `out`.
-fn push<'a>(out: &mut Vec<Named<'a>>, n: Named<'a>) {
-    if !out.iter().any(|o| (o.scene, o.field) == (n.scene, n.field)) {
-        out.push(n);
+/// The fields a callable names, each (scene, field) once, at the first
+/// place found, in the order found. The set makes each addition one hash:
+/// a scan of the list made a chain of callables each naming its own field
+/// cost the cube of its length (review rv98).
+#[derive(Default)]
+struct Found<'a> {
+    list: Vec<Named<'a>>,
+    seen: HashSet<(&'a str, &'a str)>,
+}
+
+impl<'a> Found<'a> {
+    /// Adds `n` unless a field of its scene and name is already here.
+    fn push(&mut self, n: Named<'a>) {
+        if self.seen.insert((n.scene, n.field)) {
+            self.list.push(n);
+        }
     }
 }
 

@@ -126,6 +126,52 @@ impl<'a> Elab<'a, '_> {
         Some(Val::Typed(e))
     }
 
+    /// D-UNION-EQUALITY's second wording at `at`, `l == r` or `l != r`,
+    /// both sides typed as one record (optional through a chain) that
+    /// holds a union in a field, a nested record's or an array field's
+    /// elements (review rv99 F1; 03 ▸ Records: a record compares when
+    /// every field is comparable): the comparison's value, as
+    /// [`Self::union_compared`] gives it. None for any other comparison.
+    pub(super) fn record_union_compared(&mut self, at: &At, lv: &Val, rv: &Val) -> Option<Val> {
+        let (Val::Typed(l), Val::Typed(r)) = (lv, rv) else {
+            return None;
+        };
+        let record = |t: &Type| match self.decls.old(t) {
+            Ty::Optional(inner) => *inner,
+            t => t,
+        };
+        let (Ty::Record(name), right) = (record(&l.ty), record(&r.ty)) else {
+            return None;
+        };
+        if !at.equality() || right != Ty::Record(name.clone()) {
+            return None;
+        }
+        let mut seen = std::collections::HashSet::new();
+        let (field, union) = held_union(self.decls.syms, &name, &mut seen)?;
+        let d = self
+            .catalog_also(
+                Code::UnionEquality,
+                at.whole,
+                &[
+                    ("expr", self.text(at.whole)),
+                    ("record", &name),
+                    ("field", &field),
+                    ("ty", &union),
+                    ("op", &at.text),
+                    // The code's remedy, which needs these, is replaced.
+                    ("test", ""),
+                    ("subject", ""),
+                ],
+            )
+            .with_remedy(format!(
+                "compare the fields one by one: {field} with is or match, the others with {}",
+                at.text
+            ));
+        self.report_moved(vec![d]);
+        let e = self.error_expr_of(at.whole, Type::BOOL, Reported::issued());
+        Some(Val::Typed(e))
+    }
+
     /// The walk's D-UNION-EQUALITY at `at` comparing `subject`, the side
     /// the `is` test reads, with `other`, which may name the variant, a
     /// union `u`.
@@ -266,6 +312,33 @@ impl<'a> Elab<'a, '_> {
             _ => None,
         }
     }
+}
+
+/// The first field of record `name`, in declaration order, that holds a
+/// union, itself, in a nested record's field (`i.m`) or as an array's
+/// elements, and that union's name. An actor reference is never followed;
+/// `seen` stops a record that holds itself, which its declaration refuses.
+fn held_union(
+    syms: &crate::symbols::Symbols<'_>,
+    name: &str,
+    seen: &mut std::collections::HashSet<String>,
+) -> Option<(String, String)> {
+    if !seen.insert(name.to_owned()) {
+        return None;
+    }
+    syms.records.get(name)?.iter().find_map(|f| {
+        let mut t = &f.ty;
+        while let Ty::Array(inner, _) = t {
+            t = inner;
+        }
+        match t {
+            Ty::Union(u) => Some((f.name.to_owned(), u.clone())),
+            Ty::Record(r) => {
+                held_union(syms, r, seen).map(|(path, u)| (format!("{}.{path}", f.name), u))
+            }
+            _ => None,
+        }
+    })
 }
 
 /// Whether `e` is `none`, whose comparison with a union is

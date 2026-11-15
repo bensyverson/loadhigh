@@ -202,8 +202,9 @@ impl<'a> Elab<'a, '_> {
         let binder = self.text(pattern.origin);
         // The set has no fields to write `Hp` for `h` in (rulings ▸
         // Eighty-sixth round 4).
-        let each = crate::optional_flow::never::each_binder(s);
+        let each;
         let form = if unwrap {
+            each = self.each_binder_at(clause, s);
             Form::EachName(&each)
         } else {
             Form::Each(binder)

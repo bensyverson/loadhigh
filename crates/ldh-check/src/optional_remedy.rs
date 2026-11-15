@@ -200,13 +200,21 @@ impl<'s> Taken<'s> {
     /// parameter, local or field (review rv64b F8: `if let b = b.mate?.mate
     /// { kill b }` was D-SHADOWS-LOCAL).
     pub(crate) fn fresh(&self, wanted: &str) -> String {
-        if !self.contains(wanted) {
+        self.fresh_where(wanted, |_| true)
+    }
+
+    /// [`Self::fresh`], skipping too each name `free` refuses: one the
+    /// item's text need not hold, such as a global or a field of the
+    /// scene a test runs in (review rv98 F1).
+    pub(crate) fn fresh_where(&self, wanted: &str, free: impl Fn(&str) -> bool) -> String {
+        let ok = |n: &str| !self.contains(n) && free(n);
+        if ok(wanted) {
             return wanted.to_owned();
         }
         (2..)
             .map(|i| format!("{wanted}{i}"))
-            .find(|n| !self.contains(n))
-            .expect("a scope's words are finite")
+            .find(|n| ok(n))
+            .expect("a program's names are finite")
     }
 }
 

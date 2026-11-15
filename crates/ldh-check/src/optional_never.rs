@@ -388,6 +388,24 @@ pub(crate) fn each_binder(s: &str) -> String {
     }
 }
 
+/// Whether `n` is a built-in name or a reserved word, which no binder a
+/// remedy offers may take. [`each_binder`]'s letter, numbered or not, is
+/// none today; this keeps it so should a one-letter built-in come.
+pub(crate) fn builtin_or_reserved(n: &str) -> bool {
+    use crate::builtins as b;
+    ldh_syntax::is_reserved(n)
+        || [
+            b::GLOBAL_GUARDED,
+            b::OWNER_GUARDED,
+            b::ACTOR_FIELDS,
+            b::CALLABLES,
+            b::TEST_ONLY,
+            b::INPUTS,
+        ]
+        .iter()
+        .any(|l| l.contains(&n))
+}
+
 /// D-NEVER-NONE's `test`, `outcome` and `action` for `form` on subject
 /// `s`. `reference`: `s` is a reference known to exist; otherwise a value
 /// of a type that has no none at all, such as `5` (rulings ▸ Forty-ninth
@@ -439,5 +457,20 @@ pub(crate) fn wording(form: &Form<'_>, s: &str, reference: bool) -> (String, &'s
             "never matches",
             "drop the none arm".to_owned(),
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::builtin_or_reserved;
+
+    #[test]
+    fn a_remedys_binder_takes_no_built_in_or_reserved_word() {
+        for taken in ["it", "line", "for", "none", "pos", "self", "abs", "held"] {
+            assert!(builtin_or_reserved(taken), "{taken}");
+        }
+        for free in ["k", "k2", "h3", "x"] {
+            assert!(!builtin_or_reserved(free), "{free}");
+        }
     }
 }

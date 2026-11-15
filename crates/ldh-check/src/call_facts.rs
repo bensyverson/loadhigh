@@ -75,18 +75,24 @@ pub(crate) fn check<'a>(program: &crate::program::CheckedProgram<'a>) -> CallFac
 
 /// The callables `callees` names that call a voice-playing callable, at
 /// any depth, its seeds being the voice calls themselves (`Calls::plays`
-/// records them under [`VOICE`]).
+/// records them under [`VOICE`]). A walk from the seeds over the reversed
+/// call edges, each edge followed once, so a chain of callables costs its
+/// length (review rv98 F2: a fixpoint rescanning every caller per pass
+/// was quadratic).
 fn plays<'a>(callees: &HashMap<&'a str, HashSet<&'a str>>) -> HashSet<&'a str> {
-    let mut plays: HashSet<&str> = HashSet::from([VOICE]);
-    loop {
-        let before = plays.len();
-        for (caller, cs) in callees {
-            if !plays.contains(caller) && cs.iter().any(|c| plays.contains(c)) {
-                plays.insert(caller);
-            }
+    let mut callers: HashMap<&str, Vec<&'a str>> = HashMap::new();
+    for (caller, cs) in callees {
+        for c in cs {
+            callers.entry(c).or_default().push(caller);
         }
-        if plays.len() == before {
-            break;
+    }
+    let mut plays: HashSet<&str> = HashSet::from([VOICE]);
+    let mut work = vec![VOICE];
+    while let Some(c) = work.pop() {
+        for &caller in callers.get(c).into_iter().flatten() {
+            if plays.insert(caller) {
+                work.push(caller);
+            }
         }
     }
     plays.remove(VOICE);

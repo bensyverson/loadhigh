@@ -134,7 +134,7 @@ fn templated(template: &str, message: &str, names: &Names) -> Option<String> {
 }
 
 fn templates(code: Code) -> impl Iterator<Item = &'static str> {
-    std::iter::once(code.message_template()).chain(code.also_template())
+    std::iter::once(code.message_template()).chain(code.also_templates().iter().copied())
 }
 
 /// A diagnostic's class: its code and its message keyed by the first of

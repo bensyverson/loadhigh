@@ -68,7 +68,11 @@ impl<'a> Elab<'a, '_> {
         };
         let binder = self.text(pattern.origin);
         let pool = self.names.by_origin.get(&value.origin) == Some(&Res::Item(Def::Pool));
-        let each = crate::optional_flow::never::each_binder(s);
+        let each = if unwrap && pool {
+            self.each_binder_at(origin, s)
+        } else {
+            String::new()
+        };
         let form = match (unwrap, pool) {
             // Dropping `let ks` would leave no condition.
             (true, true) => Form::EachName(&each),
@@ -78,6 +82,30 @@ impl<'a> Elab<'a, '_> {
             (false, false) => Form::Bind(binder),
         };
         Some(self.never_none_at(origin, s, &why, &form, reference))
+    }
+
+    /// The binder a remedy's `for` over the set named `s` takes at
+    /// `origin`: the set's first letter ([`each_binder`]), or it numbered,
+    /// whichever no word of the item (a local, a parameter, the set, a
+    /// field of its actor), no top-level name (a global, a constant, a
+    /// kind, a module's member brought in), no field of the frame's actor
+    /// or scene (a test's scene) and no built-in or reserved word is, so
+    /// the remedy, followed, hides nothing (review rv98 F1).
+    ///
+    /// [`each_binder`]: crate::optional_flow::never::each_binder
+    pub(super) fn each_binder_at(&mut self, origin: Origin, s: &str) -> String {
+        let wanted = crate::optional_flow::never::each_binder(s);
+        let (fields, _) = self.body_names();
+        let syms = self.decls.syms;
+        let free = |n: &str| {
+            syms.def(n).is_none()
+                && !fields.iter().any(|f| f.name == n)
+                && !crate::optional_flow::never::builtin_or_reserved(n)
+        };
+        let file = origin.file.0 as usize;
+        self.taken
+            .at(&self.files[file], file, origin.span.start as usize)
+            .fresh_where(&wanted, free)
     }
 
     /// D-NEVER-NONE for `let b` at `origin`, `b` naming a constant, fn,

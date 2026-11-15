@@ -9,6 +9,7 @@ use ldh_tables::{ArithError, BinOp, Value, shl, shr};
 
 use crate::error::{DebugCheck, Fault, OverflowOp, R, Unsupported};
 use crate::exec::Exec;
+use crate::memory::World;
 use crate::trail::Env;
 use crate::value::{MISTYPED, Val};
 
@@ -261,9 +262,7 @@ impl<'a> Exec<'_, 'a> {
             // Sixty-eighth round 1).
             (Val::Asset(x), Val::Asset(y)) => x == y,
             // Two records of one type, field by field (03 ▸ Records).
-            (x @ Val::Record(_), y @ Val::Record(_)) => {
-                stored_equal(&x, &y).ok_or_else(|| Unsupported::new(MISTYPED, at))?
-            }
+            (x @ Val::Record(_), y @ Val::Record(_)) => stored_equal(self.world, &x, &y, at)?,
             _ => {
                 return Err(Unsupported::new("this equality", at).into());
             }
@@ -275,25 +274,32 @@ impl<'a> Exec<'_, 'a> {
 /// Whether two stored values of one type are equal, as a record's fields
 /// compare (03 ▸ Records): a number by its value, a vector by both
 /// components, an array element by element, a record field by field, an
-/// asset handle and an actor reference by identity, never followed. None
-/// for values of two types, which the typed AST never compares.
-fn stored_equal(a: &Val, b: &Val) -> Option<bool> {
-    let all = |xs: &[Val], ys: &[Val]| -> Option<bool> {
+/// asset handle by identity, and an actor reference by identity as it
+/// reads now, never followed, so a dead one equals none and any other dead
+/// one, as `equality` compares one alone (rulings ▸ Eighty-seventh round
+/// 6). A union's variant is never compared (D-UNION-EQUALITY), nor values
+/// of two types: each stops the run, as the typed AST never holds them.
+fn stored_equal(world: &World<'_>, a: &Val, b: &Val, at: &str) -> R<bool> {
+    let all = |xs: &[Val], ys: &[Val]| -> R<bool> {
         if xs.len() != ys.len() {
-            return None;
+            return Err(Unsupported::new(MISTYPED, at).into());
         }
         let mut same = true;
         for (x, y) in xs.iter().zip(ys) {
-            same &= stored_equal(x, y)?;
+            same &= stored_equal(world, x, y, at)?;
         }
-        Some(same)
+        Ok(same)
     };
     match (a, b) {
-        (Val::Num(x), Val::Num(y)) if x.ty() == y.ty() => Some(x.raw() == y.raw()),
-        (Val::Vec2(ax, ay), Val::Vec2(bx, by)) => Some(ax == bx && ay == by),
-        (Val::Actor(x), Val::Actor(y)) => Some(x == y),
-        (Val::Asset(x), Val::Asset(y)) => Some(x == y),
+        (Val::Num(x), Val::Num(y)) if x.ty() == y.ty() => Ok(x.raw() == y.raw()),
+        (Val::Vec2(ax, ay), Val::Vec2(bx, by)) => Ok(ax == bx && ay == by),
+        (Val::Actor(x), Val::Actor(y)) => Ok(world.present(*x)? == world.present(*y)?),
+        (Val::Asset(x), Val::Asset(y)) => Ok(x == y),
         (Val::Array(xs), Val::Array(ys)) | (Val::Record(xs), Val::Record(ys)) => all(xs, ys),
-        _ => None,
+        (Val::Variant(..), Val::Variant(..)) => Err(Unsupported::new(UNION_COMPARED, at).into()),
+        _ => Err(Unsupported::new(MISTYPED, at).into()),
     }
 }
+
+/// A union inside a record or array compared with `==` or `!=`.
+const UNION_COMPARED: &str = "a union compared with == inside a record or an array, which the checker refuses (D-UNION-EQUALITY)";
