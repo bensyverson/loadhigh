@@ -7,11 +7,12 @@
 
 use std::collections::BTreeMap;
 
-use ldh_ir::ast::Stmt;
+use ldh_ir::ast::{RasterTarget, Stmt};
 use ldh_ir::{ActorRecord, Backlog, Camera, Display, FieldWrite, RawValue, Stream, TraceRecord};
 
 use crate::memory::{OwnerId, OwnerState, World};
 use crate::model::Model;
+use crate::raster::Bands;
 use crate::trace::{actor_fields, fields};
 use crate::trail::TrailLabel;
 use crate::value::Val;
@@ -60,6 +61,10 @@ pub struct Snapshot<'a> {
     sound: Vec<(u16, u8)>,
     /// Streaming's state (change.rs).
     stream: Stream,
+    /// What the scene's bands gave each screen line, and the targets the
+    /// scene shows (raster.rs).
+    bands: Bands,
+    band_targets: Vec<RasterTarget>,
 }
 
 impl<'a> Snapshot<'a> {
@@ -131,6 +136,8 @@ impl<'a> Snapshot<'a> {
                 BTreeMap::new()
             },
         };
+        self.bands.clone_from(&world.bands);
+        crate::raster::shown_targets(model, world.scene_index, &mut self.band_targets);
         self.wlog.clear();
         if world.shape.lines {
             self.wlog.clone_from(&world.wlog);
@@ -229,6 +236,7 @@ impl<'a> Snapshot<'a> {
         TraceRecord {
             actors,
             at,
+            bands: crate::raster::traced(&self.bands, &self.band_targets),
             budget: None,
             camera: Camera {
                 x: self.camera.0,

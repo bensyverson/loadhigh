@@ -59,6 +59,7 @@ impl Plan {
         let mut rec = TraceRecord {
             actors: Vec::new(),
             at: BTreeMap::new(),
+            bands: None,
             budget: None,
             camera: Camera::default(),
             display: None,

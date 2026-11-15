@@ -8,11 +8,15 @@
 //!
 //! What a band moves is only the picture: [`Bands`] keeps each screen
 //! line's value for it, which the framebuffer draws with (frame.rs), and
-//! the trace has no field for it (06 ▸ Trace format). Every
-//! line a band names is evaluated, those past the screen's last too, and
-//! only the screen's are kept (open question 528, provisional).
+//! the trace records it as `bands` (06 ▸ Trace format; question 529 (b)).
+//! Every line a band names is evaluated, those past the screen's last too,
+//! and only the screen's are kept (question 528 (c) has the checker
+//! refuse a line past the screen).
+
+use std::collections::BTreeMap;
 
 use ldh_ir::ast::{RasterTarget, SceneSetting};
+use ldh_ir::{BandLine, RawValue};
 use ldh_tables::{Scalar, Value};
 
 use crate::error::{R, Unsupported};
@@ -87,6 +91,58 @@ pub fn fill<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
     }
     exec.world.bands = bands;
     Ok(())
+}
+
+/// The targets the current scene's bands move, in its `raster` settings'
+/// order, into `out`: what the trace's `bands` keys (06 ▸ Trace format).
+pub(crate) fn shown_targets(model: &Model<'_>, scene: usize, out: &mut Vec<RasterTarget>) {
+    out.clear();
+    out.extend(
+        model.typed.scenes[scene]
+            .settings
+            .iter()
+            .filter_map(|s| match s {
+                SceneSetting::Raster(id) => Some(model.typed.rasters[id.index()].target),
+                _ => None,
+            }),
+    );
+}
+
+/// The trace's `bands` (06 ▸ Trace format; question 529 (b)): each of
+/// `targets` by its source name, with each screen line a band names and
+/// its raw value (a `show` 0 or 1), by line; None when the scene shows no
+/// band.
+pub(crate) fn traced(
+    bands: &Bands,
+    targets: &[RasterTarget],
+) -> Option<BTreeMap<String, Vec<BandLine>>> {
+    if targets.is_empty() {
+        return None;
+    }
+    Some(
+        targets
+            .iter()
+            .map(|t| match t {
+                RasterTarget::ScrollX => ("scroll.x".to_owned(), lines(&bands.scroll_x)),
+                RasterTarget::ScrollY => ("scroll.y".to_owned(), lines(&bands.scroll_y)),
+                RasterTarget::Show => ("show".to_owned(), lines(&bands.show)),
+            })
+            .collect(),
+    )
+}
+
+/// The lines of one target's per-line values that a band names.
+fn lines<T: Copy + Into<RawValue>>(values: &[Option<T>]) -> Vec<BandLine> {
+    values
+        .iter()
+        .enumerate()
+        .filter_map(|(l, v)| {
+            Some(BandLine {
+                line: u8::try_from(l).ok()?,
+                value: (*v)?.into(),
+            })
+        })
+        .collect()
 }
 
 /// A scroll band's value, a `u8` in the typed AST (04 §7).

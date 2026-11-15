@@ -147,52 +147,6 @@ var first: bool = false\nvar n: u8 = 7\n",
     assert_eq!([v["first"], v["n"]], [1, 0], "{v:?}");
 }
 
-/// The trace has no form for a union (06 ▸ Trace format; open question
-/// 527): a union var is left out of `vars` as an array is, and a record's
-/// union field out of its traced leaves, while the rest is traced.
-#[test]
-fn the_trace_leaves_a_union_out_and_keeps_the_rest() {
-    let src = scene(
-        &format!(
-            "{ACT}record Slot {{ a: Act, n: u8 }}\nvar cur: Act = .Fire\nvar s: Slot = Slot(a: .Fire, n: 4)\n"
-        ),
-        "  s.n = 5",
-    );
-    let v = vars(&src, 1);
-    assert_eq!(v.get("cur"), None, "{v:?}");
-    assert_eq!(v.get("s.a"), None, "{v:?}");
-    assert_eq!(v["s.n"], 5, "{v:?}");
-}
-
-/// The write log names only traced leaves, so a write of a union var or
-/// a record's union field logs nothing for the union.
-#[test]
-fn the_write_log_leaves_a_union_out() {
-    let src = format!(
-        "{HEAD}{}",
-        scene(
-            &format!(
-                "{ACT}record Slot {{ a: Act, n: u8 }}\nvar cur: Act = .Fire\nvar s: Slot = Slot(a: .Fire, n: 4)\n"
-            ),
-            "  cur = .Heal(amt: 2)\n  s = Slot(a: .Fire, n: 5)",
-        )
-    );
-    let files = parse_clean("t.ldh", &src);
-    let shape = ldh_interp::TraceShape {
-        lines: true,
-        ..Default::default()
-    };
-    let r = crate::support::run_shaped(&files, &input(1, &[]), shape).unwrap();
-    let paths: Vec<String> = r[0]
-        .wrote
-        .clone()
-        .unwrap_or_default()
-        .into_iter()
-        .map(|w| w.path)
-        .collect();
-    assert_eq!(paths, ["vars.s.n"]);
-}
-
 /// A union or record that holds itself has no size: ldh-check refuses it
 /// (D-TYPE-HOLDS-ITSELF, 08 Revision 197), so the interpreter never builds
 /// its storage. The interpreter's own stop (value.rs ▸ HOLDS_ITSELF) stays

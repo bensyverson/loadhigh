@@ -15,9 +15,12 @@ use crate::value::{Storage, Val};
 
 /// A stored value's traced leaves under `name`: a number as its raw value,
 /// a `v2` as `name.x` and `name.y`, a record's fields as `name.field`
-/// (the frozen traces' `body.hurt`). An actor reference or an array has no
-/// raw form in ldh-ir's `RawValue` and is left out (06 ▸ Trace format
-/// spells a reference `{"slot", "gen"}`, which `RawValue` cannot hold).
+/// (the frozen traces' `body.hurt`), a union as `name`, its variant's
+/// index, and the current variant's payload fields as `name.field`
+/// (question 527 (b)), whatever the place holds. An actor reference or an
+/// array has no raw form in ldh-ir's `RawValue` and is left out (06 ▸
+/// Trace format spells a reference `{"slot", "gen"}`, which `RawValue`
+/// cannot hold).
 fn flatten(
     typed: &ast::Program,
     name: &str,
@@ -36,6 +39,19 @@ fn flatten(
         (Val::Record(vals), Storage::Record(id, storages)) => {
             let decl = &typed.records[id.index()];
             for ((f, v), s) in decl.fields.iter().zip(vals).zip(storages) {
+                flatten(typed, &format!("{name}.{}", f.name), v, s, out);
+            }
+        }
+        (Val::Variant(tag, payload), Storage::Union(id, variants)) => {
+            out.insert(name.to_owned(), RawValue::from(*tag));
+            let Some((decl, storages)) = typed.unions[id.index()]
+                .variants
+                .get(*tag as usize)
+                .zip(variants.get(*tag as usize))
+            else {
+                return;
+            };
+            for ((f, v), s) in decl.fields.iter().zip(payload).zip(storages) {
                 flatten(typed, &format!("{name}.{}", f.name), v, s, out);
             }
         }

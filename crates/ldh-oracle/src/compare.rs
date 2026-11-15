@@ -32,7 +32,10 @@ impl fmt::Display for FieldValue {
 /// A record's compared part as `{path: value}`, the paths a layout names:
 /// `ticks`, `scene`, `vars.<n>`, `scene_fields.<n>`,
 /// `actors.<Kind>[<slot>].gen` and `.<field>`, `pools.<n>`, `camera.x|y`,
-/// `rng.<stream>`, `maps.<map>.<cell>`.
+/// `rng.<stream>`, `maps.<map>.<cell>`, `bands.<target>.<line>`, and
+/// `display.…`. A union field is its `vars` (or other) entries as the
+/// record holds them: `<name>` its variant, `<name>.<field>` the current
+/// variant's payload.
 pub fn flatten(rec: &TraceRecord) -> BTreeMap<String, FieldValue> {
     let mut out = BTreeMap::new();
     let mut int = |path: String, v: RawValue| {
@@ -63,6 +66,11 @@ pub fn flatten(rec: &TraceRecord) -> BTreeMap<String, FieldValue> {
     for (m, cells) in rec.maps.iter().flatten() {
         for (k, v) in cells {
             int(format!("maps.{m}.{k}"), *v);
+        }
+    }
+    for (target, lines) in rec.bands.iter().flatten() {
+        for b in lines {
+            int(format!("bands.{target}.{}", b.line), b.value);
         }
     }
     if let Some(d) = &rec.display {

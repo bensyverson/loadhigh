@@ -29,6 +29,15 @@ pub struct TraceRecord {
     /// then trail (`main`, `h1`): a source statement. Not compared.
     #[serde(deserialize_with = "unique::nested")]
     pub at: BTreeMap<String, BTreeMap<String, String>>,
+    /// What each raster target the scene shows (`scroll.x`, `scroll.y`,
+    /// `show`) gives the screen's lines: each line a band names, its value
+    /// raw, by ascending line. Present when the scene shows a band.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "bands"
+    )]
+    pub bands: Option<BTreeMap<String, Vec<BandLine>>>,
     /// Reported, not compared; null on the interpreter's side.
     pub budget: Option<Budget>,
     pub camera: Camera,
@@ -72,6 +81,44 @@ pub struct TraceRecord {
     /// divergence (06 ▸ Trace format ▸ write log). Not compared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wrote: Option<Vec<FieldWrite>>,
+}
+
+/// One screen line a raster band names and the value it gives there,
+/// `[line, value]` in JSON.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "(u8, RawValue)", into = "(u8, RawValue)")]
+pub struct BandLine {
+    pub line: u8,
+    pub value: RawValue,
+}
+
+impl From<(u8, RawValue)> for BandLine {
+    fn from((line, value): (u8, RawValue)) -> Self {
+        BandLine { line, value }
+    }
+}
+
+impl From<BandLine> for (u8, RawValue) {
+    fn from(b: BandLine) -> Self {
+        (b.line, b.value)
+    }
+}
+
+/// `bands`, each target once and each target's lines ascending, so a
+/// record has one spelling.
+fn bands<'de, D>(d: D) -> Result<Option<BTreeMap<String, Vec<BandLine>>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let bands = unique::optional_map::<D, Vec<BandLine>>(d)?;
+    for (target, lines) in bands.iter().flatten() {
+        if lines.windows(2).any(|w| w[0].line >= w[1].line) {
+            return Err(serde::de::Error::custom(format!(
+                "the lines of band target `{target}` must ascend, each once"
+            )));
+        }
+    }
+    Ok(bands)
 }
 
 /// One live actor.

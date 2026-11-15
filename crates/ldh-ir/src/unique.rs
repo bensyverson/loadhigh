@@ -53,6 +53,15 @@ where
     Unique::deserialize(d).map(|m| m.0)
 }
 
+/// An optional map with distinct keys.
+pub(crate) fn optional_map<'de, D, V>(d: D) -> Result<Option<BTreeMap<String, V>>, D::Error>
+where
+    D: Deserializer<'de>,
+    V: Deserialize<'de>,
+{
+    Option::<Unique<V>>::deserialize(d).map(|m| m.map(|m| m.0))
+}
+
 /// A map of maps, each with distinct keys.
 pub(crate) fn nested<'de, D, V>(d: D) -> Result<Nested<V>, D::Error>
 where

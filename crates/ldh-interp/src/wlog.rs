@@ -73,7 +73,8 @@ impl<'a> Exec<'_, 'a> {
     }
 
     /// Logs a store of `value` at `p`, a compared field's leaves each once
-    /// in declaration order (a `v2`'s `x` then `y`, a record's fields), as
+    /// in declaration order (a `v2`'s `x` then `y`, a record's fields, a
+    /// union's tag then its variant's payload), as
     /// the S2 prototype's `assign` logged them. A local is not logged, nor
     /// is an array's element, which the record does not trace.
     #[inline(never)]
@@ -146,8 +147,22 @@ impl<'a> Exec<'_, 'a> {
                     self.leaves(&format!("{path}.{}", f.name), v, s, out);
                 }
             }
-            // Neither is traced (trace.rs ▸ flatten), so neither is a
-            // written leaf.
+            // The tag, then the current variant's payload (trace.rs ▸
+            // flatten).
+            (Val::Variant(tag, payload), Storage::Union(id, variants)) => {
+                out.push(path.to_owned());
+                let Some((decl, storages)) = self.model.typed.unions[id.index()]
+                    .variants
+                    .get(*tag as usize)
+                    .zip(variants.get(*tag as usize))
+                else {
+                    return;
+                };
+                for ((f, v), s) in decl.fields.iter().zip(payload).zip(storages) {
+                    self.leaves(&format!("{path}.{}", f.name), v, s, out);
+                }
+            }
+            // Not traced (trace.rs ▸ flatten), so not a written leaf.
             (Val::Array(_) | Val::Variant(..), _) => {}
             _ => out.push(path.to_owned()),
         }

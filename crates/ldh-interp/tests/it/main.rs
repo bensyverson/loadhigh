@@ -81,6 +81,8 @@ mod table_index;
 mod tables;
 mod test_runner;
 mod text_outside;
+mod trace_bands;
+mod trace_unions;
 pub(crate) mod traces;
 mod typed_decls;
 mod typed_stmts;

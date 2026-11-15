@@ -1,3 +1,4 @@
+mod bands;
 mod build_deadline;
 mod compare;
 mod compare_display;
