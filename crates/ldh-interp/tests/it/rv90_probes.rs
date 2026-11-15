@@ -4,7 +4,6 @@
 //! checked.
 
 use ldh_interp::{Interp, Placement, TraceShape};
-use ldh_ir::ast::StmtKind;
 use ldh_ir::{FadePhase, TraceRecord};
 
 use crate::support::{check, input, parse_clean, run};
@@ -13,32 +12,9 @@ const PARTS_HEAD: &str = "game G { target: dmg, edition: 1 }\n\
      sprite lead 16x16 (rest) part hat (bare, narrow, wide)\n\
      actor Singer 16x16 sprite lead { }\n";
 
-/// Gives every top-level seamless `goto` of scene 0's script the `fade`
-/// the source wrote, as seamless_fade.rs's stand-in does (the elaborator
-/// drops it).
-fn stand_in_for_fade(checked: &mut ldh_check::Checked<'_>, src: &str) {
-    let Some(n) = src
-        .split("seamless fade ")
-        .nth(1)
-        .and_then(|rest| rest.split_whitespace().next())
-        .and_then(|n| n.parse::<u16>().ok())
-    else {
-        return;
-    };
-    for st in &mut checked.typed.scenes[0].script.block {
-        if let StmtKind::Goto {
-            seamless: Some(s), ..
-        } = &mut st.kind
-        {
-            s.fade = Some(n);
-        }
-    }
-}
-
 fn go(src: &str, ticks: u32, p: Placement) -> Vec<TraceRecord> {
     let files = parse_clean("t.ldh", src);
-    let mut checked = check(&files);
-    stand_in_for_fade(&mut checked, src);
+    let checked = check(&files);
     let mut i = Interp::new(&checked).unwrap();
     i.set_shape(TraceShape {
         display: true,

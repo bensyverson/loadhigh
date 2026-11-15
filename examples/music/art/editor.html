@@ -387,7 +387,9 @@ function newCreature(name) {
   return c;
 }
 function frameLists(c) {
-  return { poses: c.sheets.poses.frames.map(Array.from), hats: c.sheets.hats.frames.map(Array.from), tricks: c.sheets.tricks.frames.map(Array.from) };
+  // Array.from is not handed to map directly: map would pass the index as its mapping function.
+  function plain(f) { return Array.from(f); }
+  return { poses: c.sheets.poses.frames.map(plain), hats: c.sheets.hats.frames.map(plain), tricks: c.sheets.tricks.frames.map(plain) };
 }
 function unitsOf(c) { var f = frameLists(c); return creatureUnits(f.poses, f.hats, f.tricks); }
 function sheetDirty(l) { if (l.forceDirty) return true; for (var i = 0; i < l.frames.length; i++) { var a = l.frames[i], b = l.saved[i]; for (var j = 0; j < a.length; j++) if (a[j] !== b[j]) return true; } return false; }

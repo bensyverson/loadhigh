@@ -140,5 +140,15 @@ class CoreFunctions(unittest.TestCase):
         self.assertEqual(total_js, total_py)
 
 
+class PageScript(unittest.TestCase):
+    def test_no_builtin_taking_a_second_argument_is_handed_to_an_array_method(self):
+        # arr.map(Array.from) passes each index as Array.from's mapping
+        # function: "number 0 is not a function" when Ben opened his folder.
+        with open(EDITOR, encoding="utf-8") as f:
+            page = f.read()
+        bad = re.findall(r"\.(?:map|forEach|filter|some|every|flatMap)\((?:Array\.from|parseInt)\)", page)
+        self.assertEqual(bad, [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2,21 +2,21 @@ use std.sound
 use std.sequencer
 
 // A row of the band: who stands there, the hat (the wave's shape) and the trick's accessory,
-// each a part drawn over both poses. A family's sheets are its creatures down (09 ▸ Sprite parts),
+// each a part drawn over all three poses. A family's sheets are its creatures down (09 ▸ Sprite parts),
 // so the two pulse rows share theirs.
-sprite lead 32x32 from "art/pulse.png" (rest, sing)
+sprite lead 32x32 from "art/pulse.png" (rest, sing, change)
   part who (froggy, amelia, sophia, breadcat, huggy, zoey)
   part hat from "art/pulse-hats.png" (eighth, quarter, half)
   part trick from "art/pulse-tricks.png" (plain, shades, phones, bowtie, feather, patch)
-sprite harmony 32x32 from "art/pulse.png" (rest, sing)
+sprite harmony 32x32 from "art/pulse.png" (rest, sing, change)
   part who (froggy, amelia, sophia, breadcat, huggy, zoey)
   part hat from "art/pulse-hats.png" (eighth, quarter, half)
   part trick from "art/pulse-tricks.png" (plain, shades, phones, bowtie, feather, patch)
-sprite bass 32x32 from "art/wave.png" (rest, sing)
+sprite bass 32x32 from "art/wave.png" (rest, sing, change)
   part who (floppy, cinnamon, snowy, sunny, beijo)
   part hat from "art/wave-hats.png" (triangle, saw, round, square)
   part trick from "art/wave-tricks.png" (plain, shades, phones, bowtie, feather, patch)
-sprite drums 32x32 from "art/noise.png" (rest, sing)
+sprite drums 32x32 from "art/noise.png" (rest, sing, change)
   part who (stripey, chocolate, jizo, ketchup)
   part hat from "art/noise-hats.png" (hiss, buzz)
   part trick from "art/noise-tricks.png" (plain, shades, phones, bowtie, feather, patch)
@@ -203,32 +203,37 @@ fn high(i: u8) -> px {                       // a row's height on screen, one pi
 }
 
 fn singing(i: u8) -> bool { return sequencer.sounding(tracks[i & 3]) && awake(i) }
+let CLOSING: u8 = 4                          // ticks a row shows `change`, its mouth half closed, after a note
 
 actor Lead 32x32 sprite lead {
+  shut: u8 = 0                               // ticks of `change` still to show
   every frame {
     pos = (0, high(0))
-    if singing(0) { frame = lead.sing } else { frame = lead.rest }
+    if singing(0) { frame = lead.sing; shut = CLOSING } else if shut > 0 { frame = lead.change; shut -= 1 } else { frame = lead.rest }
   }
 }
 
 actor Harmony 32x32 sprite harmony {
+  shut: u8 = 0                               // ticks of `change` still to show
   every frame {
     pos = (0, high(1))
-    if singing(1) { frame = harmony.sing } else { frame = harmony.rest }
+    if singing(1) { frame = harmony.sing; shut = CLOSING } else if shut > 0 { frame = harmony.change; shut -= 1 } else { frame = harmony.rest }
   }
 }
 
 actor Bass 32x32 sprite bass {
+  shut: u8 = 0                               // ticks of `change` still to show
   every frame {
     pos = (0, high(2))
-    if singing(2) { frame = bass.sing } else { frame = bass.rest }
+    if singing(2) { frame = bass.sing; shut = CLOSING } else if shut > 0 { frame = bass.change; shut -= 1 } else { frame = bass.rest }
   }
 }
 
 actor Drums 32x32 sprite drums {
+  shut: u8 = 0                               // ticks of `change` still to show
   every frame {
     pos = (0, high(3))
-    if singing(3) { frame = drums.sing } else { frame = drums.rest }
+    if singing(3) { frame = drums.sing; shut = CLOSING } else if shut > 0 { frame = drums.change; shut -= 1 } else { frame = drums.rest }
   }
 }
 

@@ -30,10 +30,11 @@ them as exactly those shades.
 `check` fails unless every PNG in ART_DIR is a row of whole frames of its
 kind's size holding only those four pixel values, and every creature with
 sheets has all four with the right frame counts. It prints each sheet's
-distinct non-blank 8 x 8 tiles (no flips) and, per creature, the tile versions
-the build would store for its poses with its hats and tricks (09 ▸ Sprite
-parts: one version of each tile for each combination of the variants of the
-parts that draw in it, `plain` counted as a trick variant).
+distinct non-blank 8 x 8 tiles (no flips) and what the build stores for the
+poses the program declares (09 ▸ Sprite parts, Revision 25): per creature,
+the distinct composed 8 x 16 units under every hat and trick (`plain`
+counted as a trick variant; no flips; a blank unit takes none), their sum
+over the roster, and each family's sprite with its index's bytes.
 
 `sheet` draws a contact sheet to review: a row per creature, its poses, then
 each hat and trick drawn over the rest pose, then the chooser picture.
@@ -42,8 +43,8 @@ each hat and trick drawn over the rest pose, then the chooser picture.
 sprite's sheet is its first part's variants down and its frames across, and
 each later part's sheet is the first part's variants down and its own across
 (09 ▸ Sprite parts). The app's first part is `who`, the creatures of a
-family, so OUT_DIR gets FAMILY.png (each creature's rest and sing, the poses
-the program declares), FAMILY-hats.png, and FAMILY-tricks.png with a clear
+family, so OUT_DIR gets FAMILY.png (each creature's rest, sing and change,
+the poses the program declares), FAMILY-hats.png, and FAMILY-tricks.png with a clear
 `plain` cell first, for the families pulse, wave and noise; the two pulse
 rows share the pulse sheets. With --check it writes nothing and fails if
 OUT_DIR's sheets are not what it would write, so a retouch is re-assembled.
@@ -58,7 +59,7 @@ FRAME = 32
 CHOOSER = 16
 POSES = ["rest", "sing", "change"]
 # The poses the music app's sprites declare (05 ▸ What it looks like in a program), which `assemble` keeps.
-SPRITE_POSES = POSES[:2]
+SPRITE_POSES = POSES[:3]
 FAMILIES = {
     "pulse": ["froggy", "big-miss-amelia", "sophia", "breadcat", "huggy", "zoey"],
     "wave": ["floppy", "cinnamon", "snowy", "sunny", "beijo"],
@@ -247,23 +248,71 @@ def tiles(grid):
     ]
 
 
-def versions(poses, hats, tricks):
-    """The tile versions stored for a creature's poses under its hat and trick parts."""
-    hat_draws = [any(any(t) for t in group) for group in zip(*[tiles(h) for h in hats])] if hats else None
-    trick_draws = [any(any(t) for t in group) for group in zip(*[tiles(t) for t in tricks])] if tricks else None
-    total = 0
-    for pose in poses:
-        for i, tile in enumerate(tiles(pose)):
-            hat, trick = bool(hat_draws and hat_draws[i]), bool(trick_draws and trick_draws[i])
-            if any(tile) or hat or trick:
-                total += (len(hats) if hat else 1) * (len(tricks) + 1 if trick else 1)
-    return total
+def units(grid):
+    """A grid's 8 x 16 units (a 32 x 32 frame has 8), in reading order, as shade tuples."""
+    size = len(grid)
+    return [
+        tuple(grid[uy + y][ux + x] for y in range(16) for x in range(8))
+        for uy in range(0, size, 16)
+        for ux in range(0, size, 8)
+    ]
+
+
+def over(*layers):
+    """Frames drawn in order, a later one's painted pixel replacing the one below."""
+    out = [row[:] for row in layers[0]]
+    for layer in layers[1:]:
+        for y, row in enumerate(layer):
+            for x, shade in enumerate(row):
+                if shade:
+                    out[y][x] = shade
+    return out
+
+
+class Store:
+    """What the build stores for a parted sprite (09 ▸ Sprite parts, Revision 25)."""
+
+    def __init__(self, units, cells, entries):
+        self.units, self.cells, self.entries = units, cells, entries
+        self.unit_bytes = 32 * units
+        width = 1 if units <= 256 else 2
+        self.index_bytes = width * entries + 3 * cells
+
+
+def store(rows, hats, tricks):
+    """The distinct composed units and the index of a sprite whose parts are
+    who (one row of pose frames per variant), hat and trick (per who
+    variant, the trick's `plain` first): every pose under every look, each
+    unit kept once; a live cell (frame, unit) has one entry for each
+    combination of the variants of the parts that draw in it."""
+    kept, cells, entries = set(), 0, 0
+
+    def draws(frames, i):
+        return any(any(units(f)[i]) for f in frames)
+
+    for p in range(len(rows[0])):
+        composed = [
+            units(over(row[p], h, t))
+            for row, hs, ts in zip(rows, hats, tricks)
+            for h in hs
+            for t in ts
+        ]
+        for i in range(len(composed[0])):
+            painted = {c[i] for c in composed if any(c[i])}
+            if not painted:
+                continue
+            kept |= painted
+            cells += 1
+            hat = draws([h for hs in hats for h in hs], i)
+            trick = draws([t for ts in tricks for t in ts], i)
+            entries += len(rows) * (len(hats[0]) if hat else 1) * (len(tricks[0]) if trick else 1)
+    return Store(len(kept), cells, entries)
 
 
 def cmd_check(art_dir):
     failures = 0
     files = {e for e in os.listdir(art_dir) if e.endswith(".png")}
-    known = set()
+    known, looks = set(), {}
     for name in ROSTER:
         sheets = {}
         for file, size, stems in layouts(name):
@@ -293,10 +342,18 @@ def cmd_check(art_dir):
             failures += 1
             print(f"FAIL {name}: no good {', '.join(missing)}")
             continue
-        poses = sheets[f"{name}.png"]
-        stored = versions(poses, sheets[f"{name}-hats.png"], sheets[f"{name}-tricks.png"])
-        plain = len({t for f in poses for t in tiles(f) if any(t)})
-        print(f"     {name}: poses {plain} distinct tiles; with hats and tricks {stored} tile versions")
+        poses = sheets[f"{name}.png"][: len(SPRITE_POSES)]
+        plain = [[0] * FRAME for _ in range(FRAME)]
+        looks[name] = (poses, sheets[f"{name}-hats.png"], [plain] + sheets[f"{name}-tricks.png"])
+        s = store(*([part] for part in looks[name]))
+        print(f"     {name}: {s.units} distinct 8 x 16 units ({s.unit_bytes} bytes) in its {len(SPRITE_POSES)} poses")
+    if len(looks) == len(ROSTER):
+        each = sum(store(*([part] for part in looks[n])).units for n in ROSTER)
+        print(f"all {len(ROSTER)} creatures: {each} distinct 8 x 16 units, {32 * each} bytes")
+        for family, names in FAMILIES.items():
+            s = store(*([looks[n][k] for n in names] for k in range(3)))
+            print(f"{family} sprite: {s.units} units, {s.unit_bytes} bytes; "
+                  f"index {s.cells} cells, {s.entries} entries, {s.index_bytes} bytes")
     for file in sorted(files - known):
         failures += 1
         print(f"FAIL {file}: not a sheet of any creature in the roster")
@@ -400,20 +457,20 @@ def read_rows(path):
 
 
 def part_tiles(art_dir):
-    """For each family's sprite, the tiles of its frames each part draws in
-    (04 §7 ▸ Sprite parts: a part draws in a tile when any of its variants
-    paints a pixel there; a hat or trick is drawn over every pose): the
-    tiles an assignment of that part puts in the stream."""
+    """For each family's sprite, the tiles of the 8 x 16 units of its frames
+    each part draws in, two a unit (04 §7 ▸ Sprite parts: a part draws in a
+    unit when any of its variants paints a pixel there; a hat or trick is
+    drawn over every pose; a unit streams whole): the most an assignment of
+    that part puts in the stream."""
     out = {}
     for family, (poses, hats, tricks) in _families(family_sheets(art_dir)).items():
         def painted(frames):
-            return [any(any(t) for t in group) for group in zip(*[tiles(f) for f in frames])]
-        who = sum(painted([row[p] for row in poses]).count(True) for p in range(len(SPRITE_POSES)))
+            return 2 * [any(any(u) for u in group) for group in zip(*[units(f) for f in frames])].count(True)
         each_pose = len(SPRITE_POSES)
         out[family] = {
-            "who": who,
-            "hat": painted([f for row in hats for f in row]).count(True) * each_pose,
-            "trick": painted([f for row in tricks for f in row]).count(True) * each_pose,
+            "who": sum(painted([row[p] for row in poses]) for p in range(each_pose)),
+            "hat": painted([f for row in hats for f in row]) * each_pose,
+            "trick": painted([f for row in tricks for f in row]) * each_pose,
         }
     return out
 

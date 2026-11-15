@@ -67,6 +67,12 @@ class Assemble(unittest.TestCase):
         cinnamon = art.ROSTER.index("cinnamon")
         self.assertEqual(cell(os.path.join(self.out, "wave.png"), 1, 1), mark(2, cinnamon))
 
+    def test_the_program_declares_all_three_poses(self):
+        # rulings ▸ Eighty-sixth round 13: rest, sing and change.
+        self.assertEqual(art.SPRITE_POSES, ["rest", "sing", "change"])
+        cinnamon = art.ROSTER.index("cinnamon")
+        self.assertEqual(cell(os.path.join(self.out, "wave.png"), 1, 2), mark(3, cinnamon))
+
     def test_the_hats_are_the_creatures_own_in_its_row(self):
         jizo = art.ROSTER.index("jizo")
         self.assertEqual(cell(os.path.join(self.out, "noise-hats.png"), 2, 1), mark(2, jizo))
@@ -79,12 +85,13 @@ class Assemble(unittest.TestCase):
         self.assertEqual(cell(path, 5, 0), mark(0, 0))
         self.assertEqual(cell(path, 5, 3), mark(3, zoey))   # bowtie, the third trick
 
-    def test_a_part_draws_in_the_tiles_any_of_its_variants_paints(self):
+    def test_a_part_draws_in_the_units_any_of_its_variants_paints(self):
         # Each family's creatures mark row 0 at their roster index: pulse 0-5
-        # (tile 0), wave 6-10 (tiles 0 and 1), noise 11-14 (tile 1); a part
-        # is drawn over both poses, so each tile counts once a pose.
-        self.assertEqual(art.part_tiles(self.art)["pulse"], {"who": 2, "hat": 2, "trick": 2})
-        self.assertEqual(art.part_tiles(self.art)["wave"], {"who": 4, "hat": 4, "trick": 4})
+        # (unit 0), wave 6-10 (units 0 and 1), noise 11-14 (unit 1); a part
+        # is drawn over all three poses, and a unit streams whole, so each
+        # unit counts two tiles a pose.
+        self.assertEqual(art.part_tiles(self.art)["pulse"], {"who": 6, "hat": 6, "trick": 6})
+        self.assertEqual(art.part_tiles(self.art)["wave"], {"who": 12, "hat": 12, "trick": 12})
 
     def test_check_passes_what_it_wrote(self):
         self.assertEqual(art.cmd_assemble_check(self.art, self.out), 0)
@@ -94,6 +101,58 @@ class Assemble(unittest.TestCase):
         art.write_frames(os.path.join(self.art, "froggy.png"), [mark(3, froggy)] * len(art.POSES))
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(art.cmd_assemble_check(self.art, self.out), 1)
+
+
+def dots(*marks):
+    """A 32 x 32 frame clear but for (row, column, shade) marks."""
+    grid = [[0] * art.FRAME for _ in range(art.FRAME)]
+    for y, x, shade in marks:
+        grid[y][x] = shade
+    return grid
+
+
+# One creature: a body pixel in unit 0 on every pose, a mouth in unit 5
+# (row 20, column 8) that sing and change draw in two shades, two hats in
+# unit 1, and two tricks that paint the same pixel beside the mouth.
+POSES = [dots((0, 0, 1)), dots((0, 0, 1), (20, 8, 1)), dots((0, 0, 1), (20, 8, 2))]
+HATS = [dots((0, 8, 1)), dots((0, 8, 2))]
+TRICKS = [dots(), dots((20, 9, 3)), dots((20, 9, 3))]
+
+
+class Store(unittest.TestCase):
+    """09 ▸ Sprite parts, Revision 25: each distinct composed 8 x 16 unit
+    once, and an index from (frame, unit, each part's variant) to it."""
+
+    def test_each_distinct_composed_unit_is_stored_once(self):
+        # unit 0: one; unit 1: a unit a hat, the first the same as unit 0's
+        # (a unit is its pixels, wherever it stands); unit 5: rest with a
+        # trick, sing and change each plain and with a trick (the two tricks
+        # agree, and rest plain is blank): 1 + 1 + 5.
+        self.assertEqual(art.store([POSES], [HATS], [TRICKS]).units, 7)
+
+    def test_the_index_has_an_entry_for_each_variant_of_the_parts_that_draw_in_a_cell(self):
+        s = art.store([POSES], [HATS], [TRICKS])
+        self.assertEqual(s.cells, 9)                 # units 0, 1 and 5 of three poses
+        self.assertEqual(s.entries, 3 * 1 + 3 * 2 + 3 * 3)
+        self.assertEqual(s.index_bytes, 18 * 1 + 9 * 3)   # one-byte entries: at most 256 units
+        self.assertEqual(s.unit_bytes, 7 * 32)
+
+    def test_the_first_parts_variants_share_units_and_multiply_the_index(self):
+        s = art.store([POSES, POSES], [HATS, HATS], [TRICKS, TRICKS])
+        self.assertEqual((s.units, s.cells, s.entries), (7, 9, 36))
+
+    def test_check_prints_the_units_and_the_index(self):
+        with tempfile.TemporaryDirectory() as d:
+            write_creatures(d)
+            for name in art.ROSTER:
+                art.write_frames(os.path.join(d, f"{name}-chooser.png"), [[[0] * 16 for _ in range(16)]])
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(art.cmd_check(d), 0)
+        # Every part paints each creature's one pixel, so its units are that
+        # pixel in shades 1, 2 and 3: three a creature.
+        self.assertIn("froggy: 3 distinct 8 x 16 units", out.getvalue())
+        self.assertIn("all 15 creatures: 45 distinct 8 x 16 units", out.getvalue())
 
 
 class Committed(unittest.TestCase):

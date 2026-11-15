@@ -24,7 +24,8 @@ fn files() -> Vec<ldh_syntax::Parse> {
 
 /// The placement's tables as a host would give them. The parts' tiles are
 /// `python3 -I scripts/creature_art.py assemble examples/music/art …`'s
-/// counts on art-1 (two poses); each stream set is the new screen's whole
+/// counts on art-1 (three poses; two tiles for each 8 x 16 unit a part
+/// draws in, the most an assignment streams, 04 §7 ▸ Sprite parts); each stream set is the new screen's whole
 /// tile count from spike S13's census (Stage 163, Chooser 197, Flair 156,
 /// Options 230), an upper bound, since tiles already in their slots are
 /// not streamed; Options shows no creature, so its tile set holds none.
@@ -43,7 +44,7 @@ fn placement() -> Placement {
             }
         }
     }
-    let parts = [(32, 12, 28), (32, 12, 28), (32, 8, 28), (32, 8, 26)];
+    let parts = [(48, 18, 48), (48, 18, 48), (48, 12, 48), (48, 12, 48)];
     for (sprite, (who, hat, trick)) in SPRITES.iter().zip(parts) {
         for (part, n) in [("who", who), ("hat", hat), ("trick", trick)] {
             p.part_tiles.insert(((*sprite).into(), part.into()), n);
@@ -185,6 +186,18 @@ impl<'a> Walk<'a> {
         looks[sprite].variants[part].clone()
     }
 
+    /// The frame the actor of `kind` shows, as the trace gives it: its
+    /// index in the sprite's frames.
+    fn frame(&self, kind: &str) -> i64 {
+        let r = self.last.as_ref().unwrap();
+        let a = r.actors.iter().find(|a| a.kind == kind).expect(kind);
+        a.fields["frame"]
+    }
+
+    fn pending(&self, sprite: &str) -> bool {
+        self.stream().sprites[sprite].pending
+    }
+
     fn scene(&self) -> &str {
         &self.last.as_ref().unwrap().scene
     }
@@ -194,6 +207,7 @@ impl<'a> Walk<'a> {
 /// every button each scene gives, and leaves each of the other three by
 /// B and Chooser by A too, with no stop of any kind.
 fn walk(placement: Option<Placement>) {
+    let placed = placement.is_some();
     let files = files();
     let checked = check(&files);
     let mut w = Walk::new(&checked, placement);
@@ -238,7 +252,9 @@ fn walk(placement: Option<Placement>) {
     w.settle();
     assert_eq!(w.scene(), "Chooser");
     w.press(Button::Right);
+    assert_eq!(w.pending("lead"), placed, "the who part's tiles");
     w.settle();
+    assert!(!w.pending("lead"));
     assert_eq!(w.look("lead", "who"), "sophia");
     w.press(Button::A);
     w.settle();
@@ -255,9 +271,12 @@ fn walk(placement: Option<Placement>) {
     w.settle();
     assert_eq!(w.scene(), "Flair");
     w.press(Button::Up);
+    assert_eq!(w.pending("lead"), placed, "the hat part's tiles");
     w.settle();
     w.press(Button::Right);
+    assert_eq!(w.pending("lead"), placed, "the trick part's tiles");
     w.settle();
+    assert!(!w.pending("lead"));
     assert_eq!(w.look("lead", "hat"), "quarter");
     assert_eq!(w.look("lead", "trick"), "shades");
     w.press(Button::B);
@@ -315,15 +334,26 @@ fn a_key_script_walks_all_four_screens_with_the_hosts_placement() {
 
 /// With the placement, Chooser's `when !loading` drops a right pressed
 /// while its tiles stream, and a change of creature keeps `lead.pending`
-/// true for the who part's 32 tiles; with none, the same press lands.
+/// true for the who part's 48 tiles; with none, `loading` ends with the
+/// fade-out and the map clear (eleven ticks after Select, where the
+/// placement's 197 tiles still stream at twelve), and a right then lands
+/// with `pending` false.
 #[test]
 fn choosers_right_waits_for_loading_and_its_look_for_the_stream() {
     let files = files();
     let checked = check(&files);
+    let mut w = Walk::new(&checked, None);
+    w.settle();
+    w.press(Button::Select);
+    w.tick(12);
+    assert!(!w.stream().loading, "the fade-out and the map clear alone");
+    w.press(Button::Right);
+    assert_eq!(w.look("lead", "who"), "sophia", "lands with no stream set");
+    assert!(!w.pending("lead"));
     let mut w = Walk::new(&checked, Some(placement()));
     w.settle();
     w.press(Button::Select);
-    w.tick(10);
+    w.tick(12);
     assert!(w.stream().loading, "197 tiles stream behind the map clear");
     w.press(Button::Right);
     assert_eq!(w.look("lead", "who"), "froggy", "dropped while loading");
@@ -332,8 +362,64 @@ fn choosers_right_waits_for_loading_and_its_look_for_the_stream() {
     assert_eq!(w.look("lead", "who"), "sophia");
     let looks = &w.stream().sprites;
     assert!(looks["lead"].pending);
+    // The press's two ticks and four more stream 42 of the 48 tiles at 7
+    // a tick, which 32 tiles (two poses) would not outlast.
+    w.tick(4);
+    let looks = &w.stream().sprites;
+    assert!(looks["lead"].pending, "48 tiles at 7 a tick take 7 ticks");
     let n = w.settle();
-    assert!((3..=6).contains(&n), "32 tiles at 7 or 8 a tick: {n}");
+    assert!((1..=2).contains(&n), "48 tiles at 7 a tick: 6 + {n}");
     let looks = &w.stream().sprites;
     assert!(!looks["lead"].pending);
+}
+
+/// Each row shows `change`, the mouth half open, for `CLOSING` ticks after
+/// its note ends (05 ▸ What it looks like in a program, Revision 45): sing,
+/// then change, then rest or the next note's sing; never rest straight
+/// from sing, and never change but after sing.
+#[test]
+fn a_row_half_closes_its_mouth_between_notes() {
+    const REST: i64 = 0;
+    const SING: i64 = 1;
+    const CHANGE: i64 = 2;
+    const CLOSING: usize = 4;
+    let files = files();
+    let checked = check(&files);
+    for (row, kind) in ["Lead", "Harmony", "Bass", "Drums"].into_iter().enumerate() {
+        // A note played into the row's creature view, two steps long, which
+        // the bar then plays each time round.
+        let mut w = Walk::new(&checked, None);
+        w.settle();
+        for _ in 0..row {
+            w.press(Button::Down);
+        }
+        w.press(Button::A);
+        for _ in 0..16 {
+            w.step(&[Button::A]);
+        }
+        w.step(&[]);
+        let mut shown = Vec::new();
+        for _ in 0..480 {
+            w.tick(1);
+            shown.push(w.frame(kind));
+        }
+        assert!(shown.contains(&CHANGE), "{kind}: {shown:?}");
+        let mut run = 0;
+        for pair in shown.windows(2) {
+            let (was, now) = (pair[0], pair[1]);
+            assert!(
+                !(was == SING && now == REST),
+                "{kind}: sing straight to rest in {shown:?}"
+            );
+            assert!(
+                !(was == REST && now == CHANGE),
+                "{kind}: change after rest in {shown:?}"
+            );
+            run = if now == CHANGE { run + 1 } else { 0 };
+            assert!(
+                run <= CLOSING,
+                "{kind}: change past {CLOSING} ticks in {shown:?}"
+            );
+        }
+    }
 }
