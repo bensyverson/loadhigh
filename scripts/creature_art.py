@@ -280,7 +280,7 @@ class Store:
     def __init__(self, units, slots, entries):
         self.units, self.slots, self.entries = units, slots, entries
         self.unit_bytes = 32 * units
-        width = 1 if units <= 256 else 2
+        width = 1 if units <= 255 else 2  # one value is left for "blank"
         self.index_bytes = width * entries + 3 * slots
 
 
@@ -487,15 +487,17 @@ def slots(rows, hats, tricks):
 
 
 def sprite_part_tiles(rows, hats, tricks):
-    """Two tiles for each slot a part draws in (a part draws in a unit when
-    any of its variants paints a pixel there; a unit streams whole): the
-    most an assignment of that part puts in the stream (question 484 (a))."""
+    """Two tiles for each slot a part draws in (a later part draws in a unit
+    when any of its variants paints a pixel there, and the first part in
+    every slot, since each of its variants has its own drawing of the later
+    parts; a unit streams whole): the most an assignment of that part puts
+    in the stream (question 484 (a))."""
     classes = _slot_classes(rows, hats, tricks)
 
     def over(part):
         return 2 * sum(len(c) for c, d in zip(classes, _draws(part)) if d)
     return {
-        "who": 2 * sum(1 for c in classes for b in c if any(any(u) for u in b)),
+        "who": 2 * sum(len(c) for c in classes),
         "hat": over(hats),
         "trick": over(tricks),
     }

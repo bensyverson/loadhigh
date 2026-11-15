@@ -158,11 +158,12 @@ class Store(unittest.TestCase):
         self.assertEqual(art.slots([POSES, other], [HATS, HATS], [TRICKS, TRICKS])[0], 2)
 
     def test_a_parts_tiles_are_two_for_each_slot_it_draws_in(self):
-        # who paints unit 0's slot and unit 5's sing and change slots, not
-        # the rest slot there (blank) nor unit 1's; the hats draw only in
-        # unit 1, the tricks in unit 5's three slots.
+        # who draws in every slot (09 Revision 27: each creature has its own
+        # drawing of the later parts), five here: unit 0's, unit 1's and unit
+        # 5's three; the hats draw only in unit 1, the tricks in unit 5's
+        # three slots.
         self.assertEqual(art.sprite_part_tiles([POSES], [HATS], [TRICKS]),
-                         {"who": 6, "hat": 2, "trick": 6})
+                         {"who": 10, "hat": 2, "trick": 6})
 
     def test_check_prints_the_units_and_the_index(self):
         with tempfile.TemporaryDirectory() as d:
