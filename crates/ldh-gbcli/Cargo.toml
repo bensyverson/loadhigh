@@ -10,7 +10,9 @@ publish.workspace = true
 # every suite run (doc tests are off workspace-wide; test in tests/it/).
 # `test = false`: no unit tests here, so no harness to link and scan. Its
 # tests are ldh-oracle's (tests/it/build_deadline.rs, rv83a_probes.rs,
-# rv84b_probes.rs, rv102_probes.rs), so it adds no test binary.
+# rv84b_probes.rs, rv102_probes.rs) and, for measure.rs, ldh's
+# (tests/it/measure_report.rs, cli_measure.rs, measure_s7.rs), so it adds
+# no test binary.
 [lib]
 doctest = false
 test = false
@@ -20,6 +22,10 @@ test = false
 # the protocol crate brings.
 gbcli-protocol.workspace = true
 serde_json.workspace = true
+# measure.rs reads a layout map (the tick counter, the scene byte) and
+# serializes its report for `ldh measure --json`.
+ldh-ir.workspace = true
+serde.workspace = true
 
 [lints]
 workspace = true

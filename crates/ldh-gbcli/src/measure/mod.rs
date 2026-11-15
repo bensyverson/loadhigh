@@ -1,0 +1,177 @@
+//! Each tick's cycles on a running ROM, and the worst tick per scene (07 ▸
+//! Verbs ▸ `measure`; 06 ▸ Budgets): the measuring half of `ldh measure`,
+//! which builds the ROM and renders what this finds.
+//!
+//! A tick's cost is every CPU cycle gbcli counts as active (not halted)
+//! between the stop where the tick counter reads n and the stop where it
+//! reads n + 1, from `run`'s frame budget: the tick's own work, the VBlank
+//! handler that ran in its frame, the interrupt's dispatch and the main
+//! loop's wake. It needs no label in the ROM, so a ROM made by `ldh build`
+//! and spike S7's hand-lowered ones are measured alike. A tick whose run
+//! sees the scene byte change applied a `goto`; it is reported apart and
+//! never gated (06 ▸ Budgets ▸ A scene-change tick is exempt).
+
+mod report;
+mod run;
+
+pub use report::{Report, SceneChange, SceneReport, TickFigure, report};
+pub use run::measure_ticks;
+
+use gbcli_protocol::{KeyEvent, WriteArg};
+use ldh_ir::{Address, FieldType, Layout, LayoutItem};
+use serde::Serialize;
+
+use crate::HarnessError;
+
+/// The ROM's tick counter: where it is and how wide.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Counter {
+    U16(u16),
+    U32(u16),
+}
+
+/// The byte that holds the current scene, and the scenes' names by value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SceneByte {
+    pub at: u16,
+    pub names: Vec<String>,
+}
+
+/// What a measurement reads on the ROM.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Probe {
+    /// A gbcli expression that holds once the ROM is ready to tick; the
+    /// counter reading 0 when None.
+    pub ready: Option<String>,
+    pub counter: Counter,
+    pub scene: Option<SceneByte>,
+}
+
+/// The input a measurement runs under, tick by tick from the ready stop.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Script {
+    pub ticks: u32,
+    /// Each tick's key changes, applied as it begins (ldh-oracle's
+    /// `key_events`); a tick past the list changes nothing.
+    pub keys: Vec<Vec<KeyEvent>>,
+    /// Bytes written as a tick begins, by tick.
+    pub pokes: Vec<(u32, Vec<WriteArg>)>,
+}
+
+/// One tick's cost: the scene it ran in, the scene it left the ROM in, and
+/// its active M-cycles.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct TickCost {
+    /// Counted from the ready stop, as a key script's `@N` counts.
+    pub tick: u32,
+    pub scene: Option<u8>,
+    pub next: Option<u8>,
+    pub m: u64,
+}
+
+/// Why a measurement stopped short.
+#[derive(Debug)]
+pub enum MeasureError {
+    /// gbcli could not run, or refused a request.
+    Harness(HarnessError),
+    /// The ROM never reached its ready test.
+    NotReady { frames: u64 },
+    /// A tick did not end within the frames one may take.
+    TickTooLong { tick: u32, frames: u64 },
+}
+
+impl Counter {
+    /// The gbcli expression that holds when the counter reads `n`.
+    pub fn reads(self, n: u64) -> Result<String, HarnessError> {
+        match self {
+            Counter::U16(a) if n <= 0xFFFF => Ok(format!("u16[${a:04X}] == {n}")),
+            Counter::U16(_) => Err(HarnessError::Layout(format!(
+                "a u16 tick counter cannot count to {n}; measure fewer ticks"
+            ))),
+            Counter::U32(a) if n <= 0xFFFF_FFFF => Ok(format!(
+                "u16[${a:04X}] == {} && u16[${:04X}] == {}",
+                n & 0xFFFF,
+                a + 2,
+                n >> 16
+            )),
+            Counter::U32(_) => Err(HarnessError::Layout(format!(
+                "a u32 tick counter cannot count to {n}"
+            ))),
+        }
+    }
+
+    /// The reads that give its value: the low half, then (u32) the high.
+    fn read_exprs(self) -> Vec<String> {
+        match self {
+            Counter::U16(a) => vec![format!("u16[${a:04X}]")],
+            Counter::U32(a) => vec![format!("u16[${a:04X}]"), format!("u16[${:04X}]", a + 2)],
+        }
+    }
+
+    fn halves(self) -> usize {
+        match self {
+            Counter::U16(_) => 1,
+            Counter::U32(_) => 2,
+        }
+    }
+}
+
+impl Probe {
+    /// The probe a layout map names: its `$ready`, its `ticks` (u16 or u32)
+    /// and its `scene` (an enum), each address resolved by `resolve`.
+    pub fn from_layout(
+        layout: &Layout,
+        resolve: impl Fn(&Address) -> Result<u16, HarnessError>,
+    ) -> Result<Probe, HarnessError> {
+        let mut ready = None;
+        let mut counter = None;
+        let mut scene = None;
+        for item in &layout.items {
+            match item {
+                LayoutItem::Ready(r) => ready = Some(r.clone()),
+                LayoutItem::Field { path, spec } if path == "ticks" => {
+                    let at = resolve(&spec.address)?;
+                    counter = Some(match &spec.ty {
+                        FieldType::Scalar(s) if s.bytes() == 2 => Counter::U16(at),
+                        FieldType::Scalar(s) if s.bytes() == 4 => Counter::U32(at),
+                        other => {
+                            return Err(HarnessError::Layout(format!(
+                                "the tick counter `ticks` is {other}; a measurement reads u16 or u32"
+                            )));
+                        }
+                    });
+                }
+                LayoutItem::Field { path, spec } if path == "scene" => {
+                    let FieldType::Enum(names) = &spec.ty else {
+                        return Err(HarnessError::Layout(format!(
+                            "`scene` is {}; a measurement reads it as an enum of the scenes",
+                            spec.ty
+                        )));
+                    };
+                    scene = Some(SceneByte {
+                        at: resolve(&spec.address)?,
+                        names: names.clone(),
+                    });
+                }
+                _ => {}
+            }
+        }
+        let counter = counter.ok_or_else(|| {
+            HarnessError::Layout("the layout names no tick counter `ticks`".to_owned())
+        })?;
+        Ok(Probe {
+            ready,
+            counter,
+            scene,
+        })
+    }
+
+    /// What each stop reads: the counter, then the scene byte.
+    fn reads(&self) -> Vec<String> {
+        let mut out = self.counter.read_exprs();
+        if let Some(s) = &self.scene {
+            out.push(format!("[${:04X}]", s.at));
+        }
+        out
+    }
+}

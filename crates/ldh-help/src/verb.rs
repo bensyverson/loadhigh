@@ -107,6 +107,7 @@ impl Verb {
                 | Verb::Trace
                 | Verb::Ir
                 | Verb::Build
+                | Verb::Measure
         )
     }
 
@@ -145,6 +146,7 @@ impl Verb {
             Verb::Test => Some(crate::interp_pages::test_page()),
             Verb::Ir => Some(crate::backend_pages::ir_page()),
             Verb::Build => Some(crate::backend_pages::build_page()),
+            Verb::Measure => Some(crate::backend_pages::measure_page()),
             _ => None,
         }
     }

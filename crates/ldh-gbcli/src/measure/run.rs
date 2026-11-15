@@ -1,0 +1,143 @@
+//! The run: to the ready test, then one `run` request per tick, each
+//! stopping where the counter reads one more, with the frame budget on.
+
+use gbcli_protocol::{Op, RunArgs, StopReason};
+
+use super::{MeasureError, Probe, Script, TickCost};
+use crate::{HarnessError, Serve};
+
+/// The frames one tick may take before its run gives up: a tick that lags
+/// longer fails the measurement rather than being misread.
+const TICK_FRAMES: u64 = 10;
+/// The frames the ROM may take to reach its ready test.
+const READY_FRAMES: u64 = 600;
+/// T-cycles per M-cycle at the DMG's single speed.
+const T_PER_M: u64 = 4;
+
+/// What one stop read: the counter's value and the scene byte.
+struct Stop {
+    counter: u64,
+    scene: Option<u8>,
+}
+
+/// What one run found: its stop's reads, its active M-cycles, and whether
+/// it stopped on its `until`.
+struct Ran {
+    stop: Stop,
+    m: u64,
+    reached: bool,
+}
+
+fn pipe(why: String) -> MeasureError {
+    MeasureError::Harness(HarnessError::Pipe(why))
+}
+
+fn run(serve: &mut Serve, probe: &Probe, args: RunArgs) -> Result<Ran, MeasureError> {
+    let made = serve.call(Op::Run(args)).map_err(MeasureError::Harness)?;
+    let reached = matches!(
+        made.stop.as_ref().map(|s| &s.reason),
+        Some(StopReason::Predicate { .. })
+    );
+    let values = made
+        .reads
+        .unwrap_or_default()
+        .into_iter()
+        .map(|r| {
+            r.value
+                .ok_or_else(|| pipe(format!("`{}` read no value: {:?}", r.expr, r.error)))
+        })
+        .collect::<Result<Vec<i64>, _>>()?;
+    let want = probe.reads().len();
+    if values.len() != want {
+        return Err(pipe(format!(
+            "a run answered {} reads of {want}",
+            values.len()
+        )));
+    }
+    let halves = probe.counter.halves();
+    let counter = values[..halves]
+        .iter()
+        .rev()
+        .fold(0u64, |acc, v| (acc << 16) | (*v as u64 & 0xFFFF));
+    let scene = probe.scene.as_ref().map(|_| values[halves] as u8);
+    let active_t: u64 = made
+        .frame_budget
+        .map_or(0, |fb| fb.frames.iter().map(|f| f.active_t).sum());
+    Ok(Ran {
+        stop: Stop { counter, scene },
+        m: active_t / T_PER_M,
+        reached,
+    })
+}
+
+/// Runs the ROM `serve` was started on to `probe`'s ready test, then tick
+/// by tick under `script`, measuring each: tick k runs from the stop where
+/// the counter reads its ready value + k to the one where it reads one
+/// more, with that tick's keys and pokes applied as it begins.
+pub fn measure_ticks(
+    serve: &mut Serve,
+    probe: &Probe,
+    script: &Script,
+) -> Result<Vec<TickCost>, MeasureError> {
+    let ready = match &probe.ready {
+        Some(r) => r.clone(),
+        None => probe.counter.reads(0).map_err(MeasureError::Harness)?,
+    };
+    let first = run(
+        serve,
+        probe,
+        RunArgs {
+            until: Some(ready),
+            frames: Some(READY_FRAMES),
+            read: probe.reads(),
+            ..RunArgs::default()
+        },
+    )?;
+    if !first.reached {
+        return Err(MeasureError::NotReady {
+            frames: READY_FRAMES,
+        });
+    }
+    let base = first.stop.counter;
+    let mut at = first.stop;
+    let mut costs = Vec::with_capacity(script.ticks as usize);
+    for tick in 0..script.ticks {
+        let until = probe
+            .counter
+            .reads(base + u64::from(tick) + 1)
+            .map_err(MeasureError::Harness)?;
+        let writes = script
+            .pokes
+            .iter()
+            .filter(|(t, _)| *t == tick)
+            .flat_map(|(_, w)| w.iter().cloned())
+            .collect();
+        let ran = run(
+            serve,
+            probe,
+            RunArgs {
+                until: Some(until),
+                frames: Some(TICK_FRAMES),
+                read: probe.reads(),
+                keys: script.keys.get(tick as usize).cloned().unwrap_or_default(),
+                writes,
+                frame_budget: true,
+                ..RunArgs::default()
+            },
+        )?;
+        if !ran.reached {
+            return Err(MeasureError::TickTooLong {
+                tick,
+                frames: TICK_FRAMES,
+            });
+        }
+        costs.push(TickCost {
+            tick,
+            scene: at.scene,
+            next: ran.stop.scene,
+            m: ran.m,
+        });
+        at = ran.stop;
+    }
+    Ok(costs)
+}

@@ -16,6 +16,7 @@ pub mod envelope;
 pub mod error;
 pub mod game;
 pub mod ir;
+pub mod measure;
 pub mod play;
 pub mod rev;
 pub mod shot;
@@ -51,6 +52,7 @@ pub fn run(args: &[OsString]) -> Output {
         Ok(Command::Test(a)) => test_verb::test_verb(&a),
         Ok(Command::Ir(a)) => ir::ir_verb(&a),
         Ok(Command::Build(a)) => build::build_verb(&a),
+        Ok(Command::Measure(a)) => measure::measure_verb(&a),
         Ok(Command::NotBuilt(verb)) => Err(CliError::not_built(verb)),
         Err(e) => Err(e.into()),
     };

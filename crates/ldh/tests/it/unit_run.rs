@@ -39,7 +39,7 @@ fn a_help_error_goes_to_stderr_and_with_json_to_stdout_as_well() {
 
 #[test]
 fn usage_and_not_built_errors_go_to_stderr_with_exit_2_and_a_remedy() {
-    for args in [&["frob"][..], &["measure"][..], &["check", "a", "b"][..]] {
+    for args in [&["frob"][..], &["budget"][..], &["check", "a", "b"][..]] {
         let o = r(args);
         assert_eq!(
             (o.stdout.as_str(), o.exit),

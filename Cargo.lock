@@ -130,6 +130,8 @@ name = "ldh-gbcli"
 version = "0.1.0"
 dependencies = [
  "gbcli-protocol",
+ "ldh-ir",
+ "serde",
  "serde_json",
 ]
 

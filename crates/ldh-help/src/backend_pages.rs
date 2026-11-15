@@ -1,5 +1,5 @@
 //! The pages of the verbs that run the compiler: `ldh ir` (07 ▸ Verbs, the
-//! Read row) and `ldh build` (the Act row).
+//! Read row), `ldh build` and `ldh measure` (the Act rows).
 
 use crate::exit_codes::ExitCode;
 use crate::verb::{Class, Flag, VerbPage, Worked, exit};
@@ -99,6 +99,92 @@ is exit 5, named.",
         example: Worked {
             command: "ldh build fixtures/programs/r13-wait.ldh --out build/wait.gb",
             shows: "build/wait.gb, build/wait.sym and build/wait.layout.json",
+        },
+    }
+}
+
+pub(crate) fn measure_page() -> VerbPage {
+    VerbPage {
+        verb: "measure",
+        summary: "the worst tick per scene on the built ROM, in M-cycles",
+        usage: "ldh measure [PATH] [--logic-ticks N] [--keys \"A@10 -A@12 …\"] \
+                [--keys-file f] [--target T] [--deny-warnings] [--wall-guard SECONDS] \
+                [--json] [--]",
+        body: "\
+Builds the game as ldh build does, into a folder of its own, and runs the
+ROM in gbcli for --logic-ticks ticks (default 600) under the key script,
+whose @N counts logic ticks from 0. A tick's cost is every M-cycle the CPU
+ran between the tick before ending and this one ending: its own work, the
+VBlank handler and the interrupt. Prints each scene's worst tick and its
+share of the 17,556 M-cycle frame. A tick that changes scene runs behind
+the display-off cut, so it is listed but never the worst. A tick over the
+frame is the warning W-TICK-OVERRAN, never an error. Choose keys that
+drive the costly paths: the figure covers only the ticks that ran. This
+is the authoritative cycle figure; gbcli measure FROM..TO times one
+address span.",
+        class: Class::Act,
+        needs: "reads the game; builds and runs a ROM in a temporary folder",
+        flags: vec![
+            Flag {
+                name: "--logic-ticks N",
+                help: "the ticks to run and measure (default 600)",
+            },
+            Flag {
+                name: "--keys \"…\"",
+                help: "key events, [-]BUTTON@TICK; repeatable",
+            },
+            Flag {
+                name: "--keys-file f",
+                help: "key events from a file, after --keys",
+            },
+            Flag {
+                name: "--target T",
+                help: "the machine to build for (default the game's target:; dmg)",
+            },
+            Flag {
+                name: "--deny-warnings",
+                help: "exit 1 when a tick overran the frame",
+            },
+            Flag {
+                name: "--wall-guard SECONDS",
+                help: "gbcli's host-time guard on each request, 1-3600 (default 60)",
+            },
+            Flag {
+                name: "--json",
+                help: "print {ok, result: {target, logic_ticks, frame_m, scenes, \
+                       unapplied_keys}, warnings} as one line",
+            },
+        ],
+        exits: vec![
+            exit(
+                ExitCode::Success,
+                "measured; a tick over the frame is a warning",
+            ),
+            exit(ExitCode::No, "--deny-warnings and a tick overran the frame"),
+            exit(
+                ExitCode::Usage,
+                "an unknown flag or key event, or --scene (not built yet)",
+            ),
+            exit(
+                ExitCode::Conflict,
+                "a tick ran past 10 frames on the ROM (budget_exhausted), or gbcli's \
+                 wall guard fired (wall_guard)",
+            ),
+            exit(
+                ExitCode::Unreadable,
+                "PATH is missing or unreadable, the game has errors (check_failed), or \
+                 gbcli could not build the ROM (build_failed)",
+            ),
+            exit(
+                ExitCode::Environment,
+                "unsupported: a construct the backend does not lower yet; or gbcli is \
+                 missing (toolchain_missing)",
+            ),
+        ],
+        example: Worked {
+            command: "ldh measure fixtures/programs/r19-scenes.ldh --logic-ticks 30 \
+                      --keys \"SELECT@10 -SELECT@11\"",
+            shows: "scene A's worst tick, 737 M-cycles (4.2%), and tick 10's change to B, exempt",
         },
     }
 }

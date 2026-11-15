@@ -10,6 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use ldh_gbcli::{BuildError, HarnessError};
 use ldh_help::{ErrorCode, ExitCode, Verb};
+use ldh_ir::Layout;
 use serde::Serialize;
 
 use crate::args::UsageError;
@@ -79,7 +80,7 @@ struct Built<'a> {
 }
 
 /// The gbcli `ldh` builds with: `LDH_GBCLI`, else `gbcli` on PATH.
-fn gbcli() -> PathBuf {
+pub(crate) fn gbcli() -> PathBuf {
     std::env::var_os("LDH_GBCLI").map_or_else(|| PathBuf::from("gbcli"), PathBuf::from)
 }
 
@@ -103,12 +104,32 @@ fn default_out(path: &str) -> PathBuf {
         .join(format!("{}.gb", name.unwrap_or_else(|| "game".to_owned())))
 }
 
-pub fn build_verb(a: &BuildArgs) -> Result<Output, CliError> {
-    let path = a.path.as_deref().unwrap_or(".");
-    let g = game::load(path, a.target)?;
+/// The game at `path`, loaded as `g`, built into `rom` (absolute): the ROM,
+/// the `.sym` beside it, and the layout map `ROM.layout.json`, which it
+/// also returns. `ldh build` and `ldh measure` both build through it.
+pub(crate) fn build_into(path: &str, g: &game::Game, rom: &Path) -> Result<Layout, CliError> {
     let checked = ldh_check::check(&g.parses);
     let lir = ldh_lower::lower(&checked).map_err(|e| crate::ir::lower_error(path, e))?;
     let asm = ldh_gb::emit(&lir).map_err(|e| emit_error(path, e))?;
+    if let Some(dir) = rom.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| io_error(dir, &e))?;
+    }
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let work = std::env::temp_dir().join(format!("ldh-build-{}-{nanos}", std::process::id()));
+    let made = ldh_gbcli::build_asm(&gbcli(), &work, &asm, rom);
+    let _ = std::fs::remove_dir_all(&work);
+    made.map_err(build_error)?;
+    let layout = ldh_lower::layout_map(&lir);
+    let file = rom.with_extension("layout.json");
+    std::fs::write(&file, layout.to_json()).map_err(|e| io_error(&file, &e))?;
+    Ok(layout)
+}
+
+pub fn build_verb(a: &BuildArgs) -> Result<Output, CliError> {
+    let path = a.path.as_deref().unwrap_or(".");
+    let g = game::load(path, a.target)?;
     // Printed as given, or relative to the working directory (07 ▸ Files
     // are named relative to the working directory); built absolute, since
     // gbcli runs in its own working folder.
@@ -117,19 +138,7 @@ pub fn build_verb(a: &BuildArgs) -> Result<Output, CliError> {
         .as_ref()
         .map_or_else(|| default_out(path), PathBuf::from);
     let rom = std::path::absolute(&named).unwrap_or_else(|_| named.clone());
-    if let Some(dir) = rom.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| io_error(dir, &e))?;
-    }
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    let work = std::env::temp_dir().join(format!("ldh-build-{}-{nanos}", std::process::id()));
-    let made = ldh_gbcli::build_asm(&gbcli(), &work, &asm, &rom);
-    let _ = std::fs::remove_dir_all(&work);
-    made.map_err(build_error)?;
-    let layout = rom.with_extension("layout.json");
-    std::fs::write(&layout, ldh_lower::layout_map(&lir).to_json())
-        .map_err(|e| io_error(&layout, &e))?;
+    build_into(path, &g, &rom)?;
     let built = Built {
         target: g.target.name(),
         rom: named.display().to_string(),
@@ -163,7 +172,7 @@ pub fn emit_error(path: &str, e: ldh_gb::EmitError) -> CliError {
     CliError::new(ErrorCode::Unsupported, e.to_string(), remedy)
 }
 
-fn io_error(p: &Path, e: &std::io::Error) -> CliError {
+pub(crate) fn io_error(p: &Path, e: &std::io::Error) -> CliError {
     CliError::new(
         ErrorCode::IoFailed,
         format!("cannot write `{}`: {e}", p.display()),

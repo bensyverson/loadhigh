@@ -445,3 +445,11 @@ fn build_has_a_page_with_one_worked_example() {
     let v = serde_json::to_value(page(&["build"])).unwrap();
     assert_eq!(v["class"], "act");
 }
+
+/// `ldh measure --help`: the cycle figure on a built ROM (leaf IWNaTi).
+#[test]
+fn measure_has_a_page_with_one_worked_example() {
+    assert_eq!(page(&["measure"]).text(), golden("verb-measure.txt"));
+    let v = serde_json::to_value(page(&["measure"])).unwrap();
+    assert_eq!(v["class"], "act");
+}

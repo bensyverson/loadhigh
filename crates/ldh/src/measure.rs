@@ -1,0 +1,355 @@
+//! `ldh measure [PATH] [--logic-ticks N] [--keys …] [--keys-file f]
+//! [--target T] [--deny-warnings] [--wall-guard SECONDS] [--json] [--]`
+//! (07 ▸ Verbs, the Act row): the game built as `ldh build` builds it, run
+//! in gbcli under the key script, and the worst tick per scene reported
+//! against the frame. The measuring is ldh-gbcli's
+//! ([`ldh_gbcli::measure`]); this module reads the flags, builds the ROM
+//! into a folder of its own, places each overrun warning at its scene's
+//! declaration, and renders.
+
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use gbcli_protocol::WallGuardSeconds;
+use ldh_diag::text::{Color, render};
+use ldh_diag::{Code, Diagnostic};
+use ldh_gbcli::measure::{MeasureError, Probe, Report, Script, measure_ticks, report};
+use ldh_gbcli::{HarnessError, Serve};
+use ldh_help::{ErrorCode, ExitCode, Verb};
+use ldh_interp::DEFAULT_LOGIC_TICKS;
+use ldh_ir::Input;
+use ldh_syntax::Parse;
+use ldh_syntax::ast::ItemKind;
+use ldh_target::Target;
+use serde::Serialize;
+
+use crate::args::UsageError;
+use crate::error::CliError;
+use crate::{Output, build, envelope, game};
+
+/// `ldh measure`'s arguments.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MeasureArgs {
+    pub path: Option<String>,
+    pub target: Option<Target>,
+    pub json: bool,
+    pub logic_ticks: Option<u32>,
+    pub keys: Vec<String>,
+    pub keys_file: Option<String>,
+    pub deny_warnings: bool,
+    pub wall_guard: Option<WallGuardSeconds>,
+}
+
+/// 07's flags this `ldh` has not built: one scene's figures alone.
+const NOT_BUILT: [&str; 1] = ["--scene"];
+
+pub fn parse(rest: &[String]) -> Result<MeasureArgs, UsageError> {
+    let mut out = MeasureArgs::default();
+    let mut args = rest.iter();
+    let mut flags_end = false;
+    let verb = Verb::Measure;
+    let value = |args: &mut std::slice::Iter<'_, String>, flag: &str| {
+        args.next()
+            .cloned()
+            .ok_or_else(|| UsageError::MissingValue {
+                verb,
+                flag: flag.to_owned(),
+            })
+    };
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            _ if flags_end || !arg.starts_with('-') || arg == "-" => {
+                if out.path.is_some() {
+                    return Err(UsageError::ExtraArgument {
+                        verb,
+                        arg: arg.clone(),
+                    });
+                }
+                out.path = Some(arg.clone());
+            }
+            "--" => flags_end = true,
+            "--json" => out.json = true,
+            "--deny-warnings" => out.deny_warnings = true,
+            "--logic-ticks" => {
+                let v = value(&mut args, "--logic-ticks")?;
+                out.logic_ticks = Some(v.parse().map_err(|_| UsageError::BadValue {
+                    flag: "--logic-ticks".into(),
+                    message: format!("--logic-ticks takes a count of ticks, not `{v}`"),
+                })?);
+            }
+            "--keys" => out.keys.push(value(&mut args, "--keys")?),
+            "--keys-file" => out.keys_file = Some(value(&mut args, "--keys-file")?),
+            "--wall-guard" => {
+                let v = value(&mut args, "--wall-guard")?;
+                out.wall_guard = Some(v.parse().map_err(|e| UsageError::BadValue {
+                    flag: "--wall-guard".into(),
+                    message: e,
+                })?);
+            }
+            "--target" => {
+                let given = value(&mut args, "--target")?;
+                out.target = Some(
+                    given
+                        .parse()
+                        .map_err(|_| UsageError::UnknownTarget { given })?,
+                );
+            }
+            flag if NOT_BUILT.contains(&flag) => {
+                return Err(UsageError::FlagNotBuilt {
+                    verb,
+                    flag: flag.to_owned(),
+                });
+            }
+            _ => {
+                return Err(UsageError::UnknownFlag {
+                    verb,
+                    flag: arg.clone(),
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The folder a measurement builds and runs in, removed when it ends.
+struct Work(PathBuf);
+
+impl Work {
+    fn new() -> Work {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        Work(std::env::temp_dir().join(format!("ldh-measure-{}-{nanos}", std::process::id())))
+    }
+}
+
+impl Drop for Work {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[derive(Serialize)]
+struct Measured<'a> {
+    target: &'a str,
+    logic_ticks: u32,
+    frame_m: u64,
+    scenes: &'a [ldh_gbcli::measure::SceneReport],
+    unapplied_keys: &'a [String],
+}
+
+pub fn measure_verb(a: &MeasureArgs) -> Result<Output, CliError> {
+    let path = a.path.as_deref().unwrap_or(".");
+    let g = game::load(path, a.target)?;
+    let events = game::keys(&a.keys, a.keys_file.as_deref())?;
+    let logic_ticks = a.logic_ticks.unwrap_or(DEFAULT_LOGIC_TICKS);
+    let keys = ldh_interp::key_changes(&events, logic_ticks);
+    let input = Input {
+        ticks: logic_ticks,
+        keys: keys.changes,
+        pokes: Vec::new(),
+    };
+    let work = Work::new();
+    let rom = work.0.join("game.gb");
+    let layout = build::build_into(path, &g, &rom)?;
+    let store = work.0.join(".gbcli");
+    std::fs::create_dir_all(&store).map_err(|e| build::io_error(&store, &e))?;
+    let sym = rom.with_extension("sym");
+    let sym_text = std::fs::read_to_string(&sym).map_err(|e| build::io_error(&sym, &e))?;
+    let symbols = ldh_oracle::gbcli::Symbols::parse(&sym_text);
+    let probe = Probe::from_layout(&layout, |addr| symbols.resolve(addr))
+        .map_err(|e| harness_error(path, MeasureError::Harness(e)))?;
+    let script = Script {
+        ticks: logic_ticks,
+        keys: ldh_oracle::gbcli::key_events(&input),
+        pokes: Vec::new(),
+    };
+    let mut serve = Serve::start(&build::gbcli(), &work.0, Some(("measure", &rom)))
+        .map_err(|e| harness_error(path, MeasureError::Harness(e)))?;
+    serve.set_wall_guard(a.wall_guard);
+    let costs = measure_ticks(&mut serve, &probe, &script).map_err(|e| harness_error(path, e))?;
+    drop(serve);
+    let names = probe.scene.as_ref().map_or(&[][..], |s| &s.names[..]);
+    let frame_m = frame_m(g.target);
+    let r = report(&costs, names, frame_m);
+    let warnings = overrun_warnings(&r, &scene_spans(&g.parses));
+    let unapplied: Vec<String> = keys.unapplied.iter().map(|e| e.to_string()).collect();
+    let mut lines: Vec<String> = warnings
+        .iter()
+        .map(|d| render(d, Color::Never).trim_end().to_owned())
+        .collect();
+    let mut stderr: String = lines.iter().map(|w| format!("{w}\n")).collect();
+    if !unapplied.is_empty() {
+        let w = format!(
+            "not applied, at or past tick {logic_ticks}: {}",
+            unapplied.join(" ")
+        );
+        stderr.push_str(&format!("warning: {w}\n"));
+        lines.push(w);
+    }
+    let exit = if a.deny_warnings && !warnings.is_empty() {
+        ExitCode::No
+    } else {
+        ExitCode::Success
+    };
+    let result = Measured {
+        target: g.target.name(),
+        logic_ticks,
+        frame_m,
+        scenes: &r.scenes,
+        unapplied_keys: &unapplied,
+    };
+    if a.json {
+        return Ok(Output {
+            stdout: envelope::ok_warning(&result, &lines),
+            stderr: String::new(),
+            exit,
+        });
+    }
+    Ok(Output {
+        stdout: text(path, g.target.name(), logic_ticks, &r),
+        stderr,
+        exit,
+    })
+}
+
+/// The frame in M-cycles: the target's T-cycles a frame, four to an
+/// M-cycle at single speed.
+fn frame_m(target: Target) -> u64 {
+    u64::from(target.profile().frame_rate.cycles_per_frame) / 4
+}
+
+/// `n` with a comma between each group of three digits, as 08's messages
+/// write cycle counts.
+pub fn thousands(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn share(per_mille: u64) -> String {
+    format!("{}.{}%", per_mille / 10, per_mille % 10)
+}
+
+/// One line per scene, its scene changes indented under it.
+fn text(path: &str, target: &str, logic_ticks: u32, r: &Report) -> String {
+    let mut out = format!(
+        "measured {path} on {target}: {logic_ticks} logic ticks, frame {} M-cycles\n",
+        thousands(r.frame_m)
+    );
+    for s in &r.scenes {
+        match &s.worst {
+            Some(w) => out.push_str(&format!(
+                "scene {}: worst tick {}, {} M-cycles ({}), of {} ticks",
+                s.scene,
+                w.tick,
+                thousands(w.m),
+                share(w.per_mille),
+                s.ticks
+            )),
+            None => out.push_str(&format!("scene {}: not reached", s.scene)),
+        }
+        if s.overran > 0 {
+            out.push_str(&format!("; {} over the frame", s.overran));
+        }
+        out.push('\n');
+        for c in &s.changes {
+            out.push_str(&format!(
+                "  scene change at tick {} to {}: {} M-cycles ({}), exempt\n",
+                c.tick,
+                c.to,
+                thousands(c.m),
+                share(c.per_mille)
+            ));
+        }
+    }
+    out
+}
+
+/// Each scene's declaration, by name: where its overrun warning points.
+pub fn scene_spans(parses: &[Parse]) -> Vec<(String, ldh_diag::Span)> {
+    let mut out = Vec::new();
+    for p in parses {
+        for item in p.file().items() {
+            if item.kind != ItemKind::Scene {
+                continue;
+            }
+            if let Some(name) = item.name() {
+                out.push((
+                    name.text.to_owned(),
+                    p.span(name.token.start, name.token.end()),
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// W-TICK-OVERRAN for each scene with a gated tick over the frame, on its
+/// worst tick, at the scene's declaration (the game's first file when it
+/// has none, as an unnamed scene byte has not).
+pub fn overrun_warnings(r: &Report, spans: &[(String, ldh_diag::Span)]) -> Vec<Diagnostic> {
+    r.overruns()
+        .into_iter()
+        .filter_map(|(scene, w)| {
+            let at = spans
+                .iter()
+                .find(|(n, _)| n == scene)
+                .or_else(|| spans.first())
+                .map(|(_, s)| s.clone())?;
+            Diagnostic::from_catalog(
+                Code::TickOverran,
+                at,
+                &[
+                    ("scene", scene),
+                    ("tick", &w.tick.to_string()),
+                    ("cost", &thousands(w.m)),
+                ],
+            )
+            .ok()
+        })
+        .collect()
+}
+
+/// A measurement that could not finish, as `ldh`'s own error.
+fn harness_error(path: &str, e: MeasureError) -> CliError {
+    let h = match e {
+        MeasureError::TickTooLong { tick, frames } => {
+            return CliError::new(
+                ErrorCode::BudgetExhausted,
+                format!("tick {tick} of {path} did not end within {frames} frames on the ROM"),
+                "a tick that long is a hang or a runaway loop: ldh run shows the same \
+                 ticks on the interpreter",
+            );
+        }
+        MeasureError::NotReady { frames } => {
+            return CliError::new(
+                ErrorCode::BudgetExhausted,
+                format!("the ROM of {path} did not become ready within {frames} frames"),
+                "a compiler defect: report it with the game that shows it",
+            );
+        }
+        MeasureError::Harness(h) => h,
+    };
+    match h {
+        HarnessError::Gbcli { error, .. } if error.code == gbcli_protocol::ErrorCode::WallGuard => {
+            CliError::new(ErrorCode::WallGuard, error.message, error.remedy)
+        }
+        HarnessError::Layout(why) => CliError::new(
+            ErrorCode::BuildFailed,
+            format!("the ROM of {path} cannot be measured: {why}"),
+            "a compiler defect: report it with the game that shows it",
+        ),
+        other => CliError::new(
+            ErrorCode::ToolchainMissing,
+            format!("ldh measure runs the ROM in gbcli: {other}"),
+            "LDH_GBCLI names the binary, else gbcli on PATH",
+        ),
+    }
+}
