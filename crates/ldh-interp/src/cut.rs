@@ -1,0 +1,198 @@
+//! `cut [fade N] { body }` (04 §7 ▸ `cut`, pacing and tick count; 04 ▸ 5;
+//! question 519). Reached in tick T at its trail's turn, the cut issues a
+//! suspension of every other owner, as `suspend others` does, or waits to
+//! issue behind one in force (the first in walk order wins, rulings ▸
+//! Fifteenth round 3). The armed tick, T for a bare cut and T + N with a
+//! fade, publishes with the display off, so its drain is a flush; the
+//! body runs between it and the next tick as its trail's proc body, its
+//! writes landing at once; and the suspension lifts at the start of the
+//! tick the trail resumes in, T + 1 or T + 2N, before phase 3.
+//!
+//! A `goto` in the body starts the new scene between those ticks: the old
+//! scene's trails are aborted there, the new scene's first tick runs with
+//! the display off, and its next N ticks are fade-in ticks in which every
+//! owner is suspended (04 §7 ▸ A `goto` in a cut body).
+//!
+//! The fade's palette steps are not in the record (06 ▸ Trace format),
+//! and the interpreter has no palettes to step. A cut in a `race` branch
+//! or a task stops the run as Unsupported when its body would run, since
+//! the branch's locals are not the trail's between ticks.
+
+use ldh_ir::ast::{Stmt, StmtKind, Suspended};
+
+use crate::error::{R, Unsupported};
+use crate::exec::{Exec, Flow, Running};
+use crate::memory::{OwnerId, TrailSlot, World};
+use crate::model::Model;
+use crate::trail::{Frame, TrailLabel, Wait};
+
+/// What a cut freezes: every owner but its own trail (04 ▸ 5).
+static OTHERS: Suspended = Suspended::Others;
+
+const IN_BRANCH: &str = "a `cut` in a `race` branch or a task";
+const SEAMLESS: &str = "a `seamless` `goto` in a cut's body";
+
+/// A cut that has issued: whose, the statement, and the tick it issued.
+#[derive(Clone, Copy, Debug)]
+pub struct Cutting<'a> {
+    issuer: (OwnerId, TrailLabel),
+    stmt: &'a Stmt,
+    reached: u32,
+    ran: bool,
+}
+
+impl<'a> Cutting<'a> {
+    fn fade(&self) -> u32 {
+        match self.stmt.kind {
+            StmtKind::Cut { fade, .. } => u32::from(fade.unwrap_or(0)),
+            _ => 0,
+        }
+    }
+
+    fn body(&self) -> &'a [Stmt] {
+        match &self.stmt.kind {
+            StmtKind::Cut { body, .. } => body,
+            _ => &[],
+        }
+    }
+
+    /// The tick whose frame is flushed before the body.
+    fn armed(&self) -> u32 {
+        self.reached + self.fade()
+    }
+
+    /// The tick the cutting trail resumes in: T + 1, or T + 2N.
+    fn resumes(&self) -> u32 {
+        self.reached + (2 * self.fade()).max(1)
+    }
+}
+
+impl<'a> Exec<'_, 'a> {
+    /// The cut on top of `frames`, reached or waiting: it issues and its
+    /// trail waits for its resume tick, or it waits for the suspension in
+    /// force to end.
+    pub(crate) fn try_cut(&mut self, frames: &mut Vec<Frame<'a>>) -> R<Flow<'a>> {
+        let Some(&Frame::Cut { stmt }) = frames.last() else {
+            unreachable!("the top frame is a cut")
+        };
+        let at = self.text(&stmt.origin);
+        // A callable's body never waits (04 ▸ 4), so the checker refuses a
+        // cut there; a phase-5 `finally` is none of the trail's.
+        let Some(label) = self.label.filter(|_| self.running == Running::Trail) else {
+            return Err(Unsupported::new("a `cut` outside a trail's own statements", at).into());
+        };
+        if !self.world.issue((self.owner, label), &OTHERS) {
+            return Ok(Flow::Wait(Wait::Issue));
+        }
+        frames.pop();
+        let now = self.world.ticks;
+        let cut = Cutting {
+            issuer: (self.owner, label),
+            stmt,
+            reached: now,
+            ran: false,
+        };
+        if cut.armed() == now {
+            flush(self.world, now);
+        }
+        self.world.cut = Some(cut);
+        Ok(Flow::Wait(Wait::Tick {
+            until: cut.resumes(),
+            since: now,
+        }))
+    }
+}
+
+/// Makes tick `t`'s drain the display-off flush.
+fn flush(world: &mut World<'_>, t: u32) {
+    world.flush_through = Some(world.flush_through.map_or(t, |f| f.max(t)));
+}
+
+/// Between ticks, before the tick `world.ticks` begins: a faded cut's
+/// armed tick is to be flushed; the body runs after the armed tick; the
+/// suspension lifts in the tick the trail resumes in.
+pub fn between<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
+    let Some(cut) = world.cut else {
+        return Ok(());
+    };
+    let now = world.ticks;
+    if !cut.ran && now == cut.armed() {
+        flush(world, now);
+    }
+    if !cut.ran && now == cut.armed() + 1 {
+        run_body(model, world, cut)?;
+    }
+    if let Some(cut) = world.cut
+        && cut.ran
+        && now >= cut.resumes()
+    {
+        world.release(cut.issuer, &OTHERS);
+        world.cut = None;
+    }
+    Ok(())
+}
+
+/// The body, with the trail's locals, after the armed tick's queued
+/// writes have landed; its own writes land at once. A `goto` it makes
+/// starts the new scene now.
+fn run_body<'a>(model: &Model<'a>, world: &mut World<'a>, cut: Cutting<'a>) -> R<()> {
+    world.queue.flush(&mut world.screen);
+    let (owner, label) = cut.issuer;
+    let taken = world
+        .owner_mut(owner)
+        .map(|o| std::mem::replace(o.trail(label), TrailSlot::Running));
+    let Some(TrailSlot::Active(mut trail)) = taken else {
+        // Its trail has ended: nothing runs, and its suspension goes.
+        if let (Some(slot), Some(o)) = (taken, world.owner_mut(owner)) {
+            *o.trail(label) = slot;
+        }
+        world.release(cut.issuer, &OTHERS);
+        world.cut = None;
+        return Ok(());
+    };
+    let in_branch = matches!(trail.frames.last(), Some(Frame::Race { .. }));
+    let mut out = Ok(());
+    if !in_branch {
+        let mut frames = vec![Frame::block(cut.body(), trail.env.slots.len())];
+        let mut exec = Exec {
+            model,
+            world: &mut *world,
+            owner,
+            label: Some(label),
+            running: Running::Body,
+        };
+        out = exec.run(&mut frames, &mut trail.env, 0).map(|_| ());
+    }
+    if let Some(o) = world.owner_mut(owner) {
+        *o.trail(label) = TrailSlot::Active(trail);
+    }
+    let at = crate::model::origin_text(model.program, &cut.stmt.origin);
+    if in_branch {
+        return Err(Unsupported::new(IN_BRANCH, at).into());
+    }
+    out?;
+    world.queue.flush(&mut world.screen);
+    if let Some(c) = &mut world.cut {
+        c.ran = true;
+    }
+    if world.change.is_some() {
+        return Err(Unsupported::new(SEAMLESS, at).into());
+    }
+    let Some((scene, seamless)) = world.goto.take() else {
+        return Ok(());
+    };
+    if seamless {
+        return Err(Unsupported::new(SEAMLESS, at).into());
+    }
+    let now = world.ticks;
+    crate::lifecycle::goto_now(model, world, scene, false)?;
+    // The new scene's first tick runs with the display off, and no more:
+    // the armed tick, the `goto`'s, has been flushed already.
+    world.flush_through = Some(now);
+    world.cut = None;
+    let n = cut.fade();
+    if n > 0 {
+        world.fade_in = Some((now + 1, now + 1 + n));
+    }
+    Ok(())
+}

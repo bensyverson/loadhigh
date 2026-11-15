@@ -351,6 +351,7 @@ pub fn start_scene<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize) -
     world.groups = empty_groups(model);
     world.spawn_order.clear();
     world.suspension = None;
+    world.cut = None;
     // The new scene's, with no fields yet, while its defaults are computed,
     // so a default cannot read the old scene's fields.
     world.scene = start_state(def, Vec::new());
@@ -442,6 +443,20 @@ pub fn phase5<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
     }
     crate::change::phase5(world);
     if let Some((scene, seamless)) = world.goto.take() {
+        goto_now(model, world, scene, seamless)?;
+    }
+    Ok(())
+}
+
+/// A `goto`'s scene change, made in phase 5 or between ticks by a cut's
+/// body (cut.rs).
+pub fn goto_now<'a>(
+    model: &Model<'a>,
+    world: &mut World<'a>,
+    scene: usize,
+    seamless: bool,
+) -> R<()> {
+    {
         // The old scene's live trails are aborted now, their `finally`
         // bodies run in this tick (04 ▸ 3 ▸ Lifecycle).
         let mut owners = vec![OwnerId::Scene];

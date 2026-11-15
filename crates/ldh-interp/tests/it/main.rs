@@ -1,4 +1,6 @@
+mod allow_tear;
 mod bool_fixed_casts;
+mod cut;
 mod debug_checks;
 mod dir_sums;
 mod error_trees;
@@ -59,6 +61,7 @@ mod rv88a_probes;
 mod rv90_probes;
 mod rv91_probes;
 mod rv93_probes;
+mod rv95_probes;
 mod saved;
 mod seamless;
 mod seamless_fade;

@@ -207,6 +207,12 @@ pub struct World<'a> {
     /// The last tick whose drain is a scene start's display-off flush:
     /// the `goto`'s tick and the new scene's first (04 §7 ▸ Scene start).
     pub flush_through: Option<u32>,
+    /// The `cut` that has issued and not yet ended (cut.rs).
+    pub cut: Option<crate::cut::Cutting<'a>>,
+    /// The ticks, from the first to before the second, in which every
+    /// owner is suspended: the fade-in a `goto` in a cut's body hands the
+    /// new scene (cut.rs).
+    pub fade_in: Option<(u32, u32)>,
     /// A `seamless` start's map draw, queued after the `goto`'s tick's
     /// drain as the head of the new scene's first group (view.rs).
     pub seamless_draw: Option<Vec<ldh_target::Write>>,
@@ -317,6 +323,12 @@ impl<'a> World<'a> {
     /// force, this is not its issuer, and one of its levels freezes the
     /// owner (04 ▸ 5).
     pub fn frozen(&self, owner: OwnerId, label: TrailLabel) -> bool {
+        if self
+            .fade_in
+            .is_some_and(|(from, until)| (from..until).contains(&self.ticks))
+        {
+            return true;
+        }
         self.suspension.as_ref().is_some_and(|s| {
             s.issuer != (owner, label) && s.levels.iter().any(|l| freezes(l, owner, &self.groups))
         })

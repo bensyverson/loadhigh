@@ -9,7 +9,6 @@ use ldh_ir::ast::{
 use crate::error::{DebugCheck, Fault, Limit, R, Unsupported};
 use crate::exec::{Exec, Flow};
 use crate::memory::OwnerId;
-use crate::stmts::not_yet;
 use crate::trail::{Branch, Env, Frame, Stmts, TrailLabel, Wait};
 use crate::value::Val;
 
@@ -32,7 +31,11 @@ impl<'a> Exec<'_, 'a> {
             // The test runner carries it out between ticks (test_run.rs).
             StmtKind::Test(_) => Ok(Flow::Wait(Wait::Harness(st))),
             StmtKind::Anim(a) => self.anim_stmt(*a, at),
-            StmtKind::Cut { .. } | StmtKind::AllowTear(_) => Err(not_yet(at)),
+            StmtKind::AllowTear(body) => Ok(Flow::Push2(
+                Frame::AllowTear,
+                Frame::block(body, env.slots.len()),
+            )),
+            StmtKind::Cut { .. } => Ok(Flow::Push(Frame::Cut { stmt: st })),
             // `stmt` and `other_stmt` send these elsewhere.
             StmtKind::Let { .. }
             | StmtKind::Destructure { .. }

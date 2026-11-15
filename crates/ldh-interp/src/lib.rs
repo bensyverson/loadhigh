@@ -29,6 +29,7 @@ mod call;
 mod change;
 mod consts;
 mod control;
+mod cut;
 mod depth;
 mod dir_vec;
 mod draw;
@@ -162,6 +163,8 @@ impl<'a> Interp<'a> {
             queue: Default::default(),
             screen: Default::default(),
             flush_through: None,
+            cut: None,
+            fade_in: None,
             seamless_draw: None,
             camera: view::origin(),
             shape: TraceShape::default(),
@@ -219,6 +222,8 @@ impl<'a> Interp<'a> {
         self.world.steps = 0;
         self.world.wlog.clear();
         self.world.cur = None;
+        // A cut's body runs between ticks (cut.rs).
+        cut::between(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
         // Phase 1: the latch, opposing directions masked.
         self.world.prev = self.world.held;
         self.world.held = Buttons::latch(held);

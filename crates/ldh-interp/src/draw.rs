@@ -114,10 +114,12 @@ impl<'a> Exec<'_, 'a> {
     }
 
     /// A background write into this tick's group, opted in to tearing
-    /// when the scene is declared `allow tear`; `glyphs` are a text's, or
+    /// when the scene is declared `allow tear` or the write is made inside
+    /// an `allow tear { }` block (question 518); `glyphs` are a text's, or
     /// None for tiles.
     pub(crate) fn queue_write(&mut self, w: Write, glyphs: Option<&[char]>) -> R<()> {
-        let allow = self.model.typed.scenes[self.world.scene_index].allow_tear;
+        let allow = self.model.typed.scenes[self.world.scene_index].allow_tear
+            || self.world.queue.opted.now;
         let b = &self.model.profile().write_budget;
         self.world.queue.write(b, w, allow, glyphs);
         Ok(())

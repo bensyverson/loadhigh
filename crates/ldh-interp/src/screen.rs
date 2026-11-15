@@ -50,8 +50,9 @@ impl Screen {
 
 /// A scene start's map draw behind its implicit cut, which lands at once
 /// (04 §7 ▸ Scene start): the scene's map over the first hardware map
-/// from its top left, clipped to the hardware's, or the whole map blank
-/// for a scene with none (as view.rs ▸ seamless_draw draws it). Whatever
+/// from its top left, clipped to the hardware's. A scene with none draws
+/// nothing: the screen is not cleared, so it shows what the last scene
+/// left (04 §3 ▸ Lifecycle, rulings ▸ Eleventh round 2). Whatever
 /// the old scene still had queued lands first.
 pub fn cut_draw(model: &Model<'_>, world: &mut World<'_>) {
     let maps = model.profile().maps;
@@ -61,10 +62,7 @@ pub fn cut_draw(model: &Model<'_>, world: &mut World<'_>) {
             let cols = m.rows.first().map_or(0, Vec::len) * tiles;
             (cols, m.rows.len() * tiles)
         }
-        _ => (
-            usize::from(maps.width_tiles),
-            usize::from(maps.height_tiles),
-        ),
+        _ => (0, 0),
     };
     world.queue.flush(&mut world.screen);
     let cols = cols.min(usize::from(maps.width_tiles)) as u16;

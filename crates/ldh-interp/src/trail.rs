@@ -136,6 +136,14 @@ pub enum Frame<'a> {
     Suspend {
         which: &'a Suspended,
     },
+    /// A `cut` not yet issued (Wait::Issue): it issues, or waits to,
+    /// when stepped (cut.rs).
+    Cut {
+        stmt: &'a Stmt,
+    },
+    /// The start of an `allow tear { }` body: a write made while this
+    /// frame is on the trail opts its group in (queue.rs ▸ Opted).
+    AllowTear,
     /// A built-in wait (`say`, `fade`, `menu`, `dialog`) in progress,
     /// stepped once a tick (waits.rs).
     Builtin(Box<crate::waits::Builtin<'a>>),
@@ -156,6 +164,11 @@ impl<'a> Frame<'a> {
             next: 0,
             env_len,
         }
+    }
+
+    /// Whether `frames` hold an `allow tear { }` body.
+    pub fn tear_allowed(frames: &[Frame<'_>]) -> bool {
+        frames.iter().any(|f| matches!(f, Frame::AllowTear))
     }
 
     pub fn is_loop(&self) -> bool {

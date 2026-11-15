@@ -155,9 +155,12 @@ impl<'a> Exec<'_, 'a> {
     }
 }
 
-/// What a say may queue in one tick: B less the group header H, each entry
-/// charged `length + E` (04 §7: `max` draws "as fast as the write budget
-/// allows"; question 495), so its own writes never tear a tick's group.
+/// What a say may queue in one tick: B less the group header H and less
+/// what the tick's group already holds, each entry charged `length + E`
+/// (04 §7: `max` draws "as fast as the write budget allows"; question
+/// 495), so it never starves the tick's writes queued before its step (04
+/// §7 ▸ Speed). The scene's static W for writes queued after it is not
+/// computed anywhere yet, so it is 0 here (question 517).
 struct Share {
     left: u32,
     entry: u32,
@@ -166,8 +169,12 @@ struct Share {
 impl Share {
     fn new(x: &Exec<'_, '_>) -> Self {
         let b = &x.model.profile().write_budget;
+        let queued = x.world.queue.open_charge(b);
         Share {
-            left: b.budget.saturating_sub(b.group_header),
+            left: b
+                .budget
+                .saturating_sub(b.group_header)
+                .saturating_sub(queued),
             entry: b.entry,
         }
     }

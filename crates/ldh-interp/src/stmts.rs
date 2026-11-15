@@ -75,11 +75,6 @@ pub(crate) fn test_outside_a_test(at: &str) -> Fault {
     Unsupported::new("a test statement outside a test", at).into()
 }
 
-/// The error for a statement the interpreter does not run yet.
-pub(crate) fn not_yet(at: &str) -> Fault {
-    Unsupported::new("this statement", at).into()
-}
-
 impl<'a> Exec<'_, 'a> {
     /// Runs one statement. Every arm only forwards to a helper: `stmt` is
     /// on every recursion through statements (a call's body, an `emit`'s

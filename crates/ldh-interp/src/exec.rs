@@ -149,14 +149,18 @@ impl<'w, 'a> Exec<'w, 'a> {
         env: &mut Env,
         base: usize,
     ) -> R<Outcome<'a>> {
+        let opted = self.world.queue.opted.enter();
         loop {
             self.world.steps += 1;
             if self.world.steps > self.world.step_budget {
+                self.world.queue.opted.restore(opted);
                 return Err(self.over_budget(frames));
             }
             if frames.is_empty() {
+                self.world.queue.opted.restore(opted);
                 return Ok(Outcome::Done);
             }
+            self.note_tear(frames);
             // A slot killed during a step, by whatever code the step ran (a
             // call, a spawn's defaults, an `emit`'s handlers), stops its
             // trail at the step's end; one killed before it goes on (04 ▸
@@ -168,12 +172,24 @@ impl<'w, 'a> Exec<'w, 'a> {
                 Ok(_) if !was_killed && self.killed() => Flow::Stop,
                 Ok(flow) => flow,
                 Err(Fault::Stopped(_)) => Flow::Stop,
-                Err(e) => return Err(e),
+                Err(e) => {
+                    self.world.queue.opted.restore(opted);
+                    return Err(e);
+                }
             };
-            if let Some(out) = self.apply(flow, frames, env, base)? {
-                return Ok(out);
+            let applied = self.apply(flow, frames, env, base);
+            if !matches!(applied, Ok(None)) {
+                self.world.queue.opted.restore(opted);
+                return applied.map(|out| out.expect("tested above"));
             }
         }
+    }
+
+    /// Whether the code about to run is inside an `allow tear { }` body:
+    /// `frames`, or the code that started their run (queue.rs ▸ Opted).
+    #[inline(never)]
+    pub(crate) fn note_tear(&mut self, frames: &[Frame<'a>]) {
+        self.world.queue.opted.note(Frame::tear_allowed(frames));
     }
 
     /// Whether the running code's owner was killed this tick; out of line,
@@ -196,6 +212,11 @@ impl<'w, 'a> Exec<'w, 'a> {
                 // The suspension's level ends at the statement (04 ▸ 5).
                 frames.pop();
                 self.release(which);
+                Ok(Flow::Next)
+            }
+            Some(Frame::Cut { .. }) => self.try_cut(frames),
+            Some(Frame::AllowTear) => {
+                frames.pop();
                 Ok(Flow::Next)
             }
             Some(Frame::Issue { .. }) => self.try_issue(frames, env),

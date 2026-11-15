@@ -102,7 +102,14 @@ impl<'a> Exec<'_, 'a> {
                     prefix,
                     ..
                 } => {
-                    out.add(self.abort_branches(branches, prefix, env, base)?);
+                    // The branches, and then the `finally`, run as the
+                    // frames left under the race are, inside an `allow
+                    // tear { }` or not (queue.rs ▸ Opted).
+                    self.note_tear(frames);
+                    let opted = self.world.queue.opted.enter();
+                    let aborted = self.abort_branches(branches, prefix, env, base);
+                    self.world.queue.opted.restore(opted);
+                    out.add(aborted?);
                     if let Some(body) = finally {
                         out.stopped |= self.run_finally(body, env, base)?;
                     }
