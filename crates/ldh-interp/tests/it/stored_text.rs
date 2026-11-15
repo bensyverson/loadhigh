@@ -1,6 +1,8 @@
 //! A stored `text` (03 ▸ Templates; leaf LWnTB7): a place of type `text`,
 //! a record's `text` field included, holds a literal or a template, and a
-//! stored template keeps its holes' places, read where it is shown. A
+//! stored template keeps its holes' places, read where it is shown, but
+//! for a local's or a parameter's, copied when stored
+//! (template_snapshots.rs). A
 //! hole's format pads a number (03 ▸ Templates ▸ Formats), and a hole of
 //! type `text` shows that text. Found by the RPG transcription
 //! (spikes/s4/rpg.ldh), whose `var party: Member[2] saved` stopped at
@@ -231,25 +233,6 @@ start S
             other => panic!("{cond}: expected a stop, got {other:?}"),
         }
     }
-}
-
-/// A template returned by a `fn` keeps its parameter as a place, which
-/// ends with the call: shown later, it stops the run rather than read
-/// another frame's slot.
-#[test]
-fn a_template_that_outlives_its_holes_local_stops() {
-    let src = "game G { target: dmg, edition: 1 }
-fn f(x: u8) -> text { return \"{x}\" }
-var t: text = \"\"
-scene S {
-  t = f(3)
-  text t at (0, 0)
-  wait 100
-}
-start S
-";
-    let what = stop(src);
-    assert!(what.contains("ended"), "{what}");
 }
 
 /// A text whose hole names its own place would show without end: the run

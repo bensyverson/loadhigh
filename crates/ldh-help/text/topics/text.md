@@ -18,7 +18,11 @@ call (rand included): bind it to a let first. A literal brace is \{ or \}.
 A template is stored wherever it is not the operand of say, text ... at or
 a menu item (a let, a field, an argument, a result), and a stored
 template's holes must be names, field paths, cells, constants or members:
-compute anything else into a let first.
+compute anything else into a let first. A stored hole that names a local
+or a parameter, or indexes by one, takes its value when stored, so
+fn label(x: u8) -> text { return "HP {x}" } works; every other hole is
+read when shown, so "HP {player.hp}" tracks the field. One template may
+mix both. A text whose holes reach itself stops the run.
 
 Text goes to the fixed layer when the scene has one (hud, messages), else
 to the background. say and dialog need a box: messages rows 4 at row 14.
@@ -26,8 +30,9 @@ Below a top HUD the fixed layer shows only declared rows: hud top 1
 overlay 9 for a PAUSE banner on row 9 (D-TEXT-BELOW-HUD).
 
 menu gives a Choice: .Pick(index) or .Back (B pressed). Options: at (c, r),
-wrap, axis horizontal, disabled [1], start i. menu targets foes lists an
-array of records with name and hp, and skips the ones at hp 0.
+wrap, axis horizontal, disabled [1], start i. menu targets foes lists the
+names in an array of records with name and hp, leaving out those at hp 0;
+.Pick, start and disabled name the array's own indexes.
 
 Fonts: the built-in font is fixed, 8 by 8, ASCII 32 to 126. Declare others:
   font talk variable from "assets/fonts/talk.yaff"

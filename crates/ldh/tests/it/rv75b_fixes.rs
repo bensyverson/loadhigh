@@ -21,19 +21,19 @@ start Play
 ";
 
 /// Ticks 0 and 1 run; tick 2 meets a construct the interpreter does not
-/// run yet (an index into a ring, question 601; optional chaining and then
-/// a ring's method stood here, which run since leaves 8vsKcW and 434o0e):
-/// exit 5. When it runs, swap in another construct the interpreter
-/// refuses mid-run.
+/// run (a pair binder over a pool; optional chaining, a ring's method and
+/// an index into a ring stood here, which run since leaves 8vsKcW, 434o0e
+/// and qLq2C9): exit 5. When it runs, swap in another construct the
+/// interpreter refuses mid-run.
 const UNSUPPORTED: &str = "\
 game T { target: dmg, edition: 1 }
 var x: u8 = 0
+actor Rock 8x8 { loop { yield } }
+pool rocks: Rock[2]
 scene S {
   yield
   yield
-  var q: ring<u8, 4> = []
-  q.push(1)
-  x = q[0]
+  for (i, r) in rocks { x = i }
   loop { yield }
 }
 start S

@@ -100,6 +100,7 @@ mod support;
 mod suspend_named;
 mod table_index;
 mod tables;
+mod template_snapshots;
 mod test_runner;
 mod text_outside;
 mod trace_bands;

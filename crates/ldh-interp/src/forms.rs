@@ -101,18 +101,7 @@ impl<'a> Exec<'_, 'a> {
                     return Ok(crate::chain::none_of(&e.ty));
                 }
                 let i = self.value(index, env, base)?.int(at)?;
-                match v {
-                    Val::Array(items) => {
-                        let len = items.len();
-                        usize::try_from(i)
-                            .ok()
-                            .and_then(|i| items.into_iter().nth(i))
-                            .ok_or_else(|| DebugCheck::Bounds { index: i, len }.into())
-                    }
-                    Val::Pool(g) => self.pool_slot(g, i),
-                    Val::Ring(_) => Err(Unsupported::new(crate::ring::RING_ORDER, at).into()),
-                    _ => Err(Unsupported::new(MISTYPED, at).into()),
-                }
+                self.element(v, i, at)
             }
             ExprKind::If {
                 cond,
@@ -143,6 +132,23 @@ impl<'a> Exec<'_, 'a> {
                 },
             },
             _ => unreachable!("form sends only nesting forms"),
+        }
+    }
+
+    /// Item `i` of `v`: an array's element, a pool's slot, or a ring's
+    /// item, the oldest its 0 (rulings ▸ Ninety-second round 8); an index
+    /// past the items, a ring's `size()` included, is the bounds check.
+    pub(crate) fn element(&mut self, v: Val, i: i64, at: &str) -> R<Val> {
+        match v {
+            Val::Array(items) | Val::Ring(items) => {
+                let len = items.len();
+                usize::try_from(i)
+                    .ok()
+                    .and_then(|i| items.into_iter().nth(i))
+                    .ok_or_else(|| DebugCheck::Bounds { index: i, len }.into())
+            }
+            Val::Pool(g) => self.pool_slot(g, i),
+            _ => Err(Unsupported::new(MISTYPED, at).into()),
         }
     }
 

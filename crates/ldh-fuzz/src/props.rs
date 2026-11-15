@@ -76,9 +76,6 @@ pub const NOT_YET_BUILT: &[&str] = &[
     "a text hole of this type",
     "a map whose cells the typed AST does not hold",
     "a named point's map cell, which has no tile kind (question 434)",
-    // Leaf 434o0e: rings run; a push on a full ring is S4's open G22.
-    "a push on a full ring, whose meaning is open (S4's G22, question 600)",
-    "an index into a ring or a `for` over one, whose order is open (question 601)",
     "a built-in with an inout argument",
     "a call statement of a task",
     "a built-in called as a statement",
@@ -88,8 +85,8 @@ pub const NOT_YET_BUILT: &[&str] = &[
     "a message box in a declared font (whether it is fixed or variable is not in the typed AST)",
     // Leaf LWnTB7: a stored text (03 ▸ Templates) runs; these are its
     // stops where the design is silent, and `any`/`all` over a set the
-    // interpreter does not walk yet.
-    "a stored template shown after the local or parameter in its hole ended",
+    // interpreter does not walk yet. A text that shows itself is a run-time
+    // stop by rulings ▸ Ninety-second round 2.
     "a text that shows itself through its holes",
     "a text hole's format the interpreter does not draw",
     "a text compared with == or != (whether it compares glyphs or templates is not stated)",

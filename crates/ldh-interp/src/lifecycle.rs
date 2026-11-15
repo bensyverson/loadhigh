@@ -182,7 +182,7 @@ impl<'a> Exec<'_, 'a> {
         }
     }
 
-    /// `for x in pool`, `for i in a..b` or `for x in array`: the values
+    /// `for x in pool`, `for i in a..b` or `for x in array` (or ring): the values
     /// taken at loop entry (04 ▸ 3, kill during iteration).
     #[inline(never)]
     pub(crate) fn for_loop(
@@ -240,21 +240,30 @@ impl<'a> Exec<'_, 'a> {
                 index,
                 item,
                 source,
-            } => match self.value(source, env, base)? {
+            } => {
                 // The index is `arr.Index`'s integer, a `u8` for up to 256
-                // elements (the elaborator's flow.rs ▸ pair_index).
-                Val::Array(items) => {
-                    let s = if items.len() <= 256 {
-                        ldh_tables::Scalar::U8
-                    } else {
-                        ldh_tables::Scalar::U16
-                    };
-                    let index = index.map(|b| (Key::Local(b.slot), s));
-                    (item, items, ForOver::Array(index))
-                }
-                Val::Ring(_) => return Err(Unsupported::new(crate::ring::RING_ORDER, at).into()),
-                _ => return Err(Unsupported::new(crate::value::MISTYPED, at).into()),
-            },
+                // elements (the elaborator's flow.rs ▸ pair_index); a ring's
+                // counts by its capacity, and its items are walked oldest to
+                // newest (rulings ▸ Ninety-second round 8, question 601).
+                let (items, len) = match self.value(source, env, base)? {
+                    Val::Array(items) => {
+                        let len = items.len();
+                        (items, len)
+                    }
+                    Val::Ring(items) => match source.ty {
+                        ast::Type::Ring(_, capacity) => (items, capacity as usize),
+                        _ => return Err(Unsupported::new(crate::value::MISTYPED, at).into()),
+                    },
+                    _ => return Err(Unsupported::new(crate::value::MISTYPED, at).into()),
+                };
+                let s = if len <= 256 {
+                    ldh_tables::Scalar::U8
+                } else {
+                    ldh_tables::Scalar::U16
+                };
+                let index = index.map(|b| (Key::Local(b.slot), s));
+                (item, items, ForOver::Array(index))
+            }
             ForSource::Pool { index: Some(_), .. } => {
                 return Err(Unsupported::new("a `for` pattern other than a name", at).into());
             }

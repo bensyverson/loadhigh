@@ -1,27 +1,24 @@
 //! Review rv110's probes of commit 473bbe35 (stored text, menu targets,
 //! `for (i, x)`, any/all). The F1 and F2 probes assert the fixed behavior;
-//! the rest print what they saw, see the report.
+//! the rest print what they saw, see the report. The F1 probes stopped as
+//! an ended local until rulings ▸ Ninety-second round 1 (question 597 (1)
+//! (b)) made a local or parameter hole a copy taken when the template is
+//! stored: each now shows the value its local held then, never the slot's
+//! later binding. The two index probes read their index when stored until
+//! round 4 (question 602 (b)) made a non-local index read when shown.
 
 use ldh_interp::{DebugCheck, RunError, TestOutcome};
 
-use crate::support::{input, parse_clean, run_shaped};
 use crate::waits::outcomes;
 
-/// Asserts running `src` for `ticks` ticks, its records carrying `display`
-/// (so a text the interpreter cannot show stops it, draw.rs ▸
-/// text_glyphs), stops for a stored template whose local or parameter
-/// ended (text.rs ▸ LOCAL_ENDED).
-fn assert_local_ended(src: &str, ticks: u32) {
-    let src = format!("game G {{ target: dmg, edition: 1 }}\n{src}");
-    let files = parse_clean("t.ldh", &src);
-    let shape = ldh_interp::TraceShape {
-        display: true,
-        ..Default::default()
-    };
-    match run_shaped(&files, &input(ticks, &[]), shape) {
-        Err(RunError::Unsupported(u)) => assert!(u.what.contains("ended"), "{}", u.what),
-        other => panic!("expected the ended-local stop, got {other:?}"),
-    }
+/// Asserts `src`, with a test that runs `ticks` ticks in scene `S` and
+/// expects `shown` on the screen, passes: a stored template whose local or
+/// parameter has ended shows the value it copied when stored.
+fn assert_shows(src: &str, ticks: u32, shown: &str) {
+    let o = one(&format!(
+        "{src}test T \"copied\" in S {{\n  tick {ticks}\n  expect shown(\"{shown}\")\n}}\n"
+    ));
+    assert_eq!(o, TestOutcome::Passed);
 }
 
 /// Asserts `o` is the stale-reference stop (DeadActor).
@@ -47,11 +44,11 @@ fn one(src: &str) -> TestOutcome {
 
 /// F1: a fn returns a template naming its parameter; the caller passes it
 /// to a proc whose own first parameter lands in the same env slot with the
-/// same key (`Param(0)`). The fn's `x` ended, so showing it stops rather
-/// than show the proc's `y`.
+/// same key (`Param(0)`). The fn's `x` was copied when stored, so the
+/// proc shows 3, never its own `y`.
 #[test]
-fn param_slot_reuse_stops_as_ended() {
-    assert_local_ended(
+fn param_slot_reuse_shows_the_copied_value() {
+    assert_shows(
         "fn f(x: u8) -> text { return \"{x}\" }
 proc show(y: u8, t: text) { text t at (0, 0) }
 scene S {
@@ -61,15 +58,16 @@ scene S {
 start S
 ",
         2,
+        "3",
     );
 }
 
 /// F1 with a local: the fn's local and the caller's next local share key
-/// Local(0) and the env slot; the fn's `x` ended, so showing it stops
-/// rather than read the caller's later local.
+/// Local(0) and the env slot; the fn's `x` was copied when stored, so the
+/// caller's later local is never read.
 #[test]
-fn local_slot_reuse_stops_as_ended() {
-    assert_local_ended(
+fn local_slot_reuse_shows_the_copied_value() {
+    assert_shows(
         "fn f() -> text {
   let x: u8 = 3
   return \"{x}\"
@@ -84,6 +82,7 @@ scene S {
 start S
 ",
         2,
+        "3",
     );
 }
 
@@ -121,12 +120,11 @@ test T \"reuse\" in S {
 }
 
 /// F1's text-valued variant: the proc's own `text` parameter lands in the
-/// fn's ended parameter's slot, so reading the hole reached the proc's `t`
-/// itself and stopped as a text that shows itself; it is the ended-local
-/// stop.
+/// fn's ended parameter's slot, which once read the proc's `t` itself and
+/// stopped as a text that shows itself; the copied value shows.
 #[test]
-fn text_param_slot_reuse_stops_as_ended() {
-    assert_local_ended(
+fn text_param_slot_reuse_shows_the_copied_value() {
+    assert_shows(
         "fn f(x: u8) -> text { return \"{x}\" }
 proc draw(t: text) { text t at (0, 0) }
 scene S {
@@ -136,16 +134,17 @@ scene S {
 start S
 ",
         2,
+        "3",
     );
 }
 
 /// F1 through an actor's trail: a template naming an actor's local,
 /// stored in a `var`, shown by a new member of the same pool slot running
-/// the same script with the same local at the same index, stops: the first
-/// member's local ended with it.
+/// the same script with the same local at the same index, shows the first
+/// member's value, copied when stored.
 #[test]
-fn actor_trail_local_after_slot_reuse_stops_as_ended() {
-    assert_local_ended(
+fn actor_trail_local_after_slot_reuse_shows_the_copied_value() {
+    assert_shows(
         "actor Rock 8x8 {
   id: u8 = 0
   let x: u8 = id
@@ -166,15 +165,16 @@ scene S {
 start S
 ",
         8,
+        "7",
     );
 }
 
 /// F1 through a loop: a template naming a local of a loop's body, shown in
-/// a later turn after the same `let` bound the local again, stops: the
-/// turn it was stored in ended.
+/// a later turn after the same `let` bound the local again, shows the
+/// value of the turn it was stored in.
 #[test]
-fn loop_local_rebound_in_a_later_turn_stops_as_ended() {
-    assert_local_ended(
+fn loop_local_rebound_in_a_later_turn_shows_the_copied_value() {
+    assert_shows(
         "var t: text = \"\"
 scene S {
   for i in 0..2 {
@@ -186,6 +186,7 @@ scene S {
 start S
 ",
         2,
+        "5",
     );
 }
 
@@ -365,13 +366,14 @@ test T \"start\" in S {
     eprintln!("targets_start_past_last_living: {o:?}");
 }
 
-/// SUSPECTED: a stored template's hole indexing a table by a `var` (03 ▸
-/// Templates requires "a table cell with an address for its index"): the
-/// interpreter reads the cell when the template is stored, so a later
-/// change of the index var is not seen when shown. Passing shows the
-/// stored-time value (HERO 30), not the show-time one (MAGE 20).
+/// A stored template's hole indexing a table by a top-level `var` (03 ▸
+/// Templates: "a table cell with an address for its index"). Review rv110
+/// S1 found the interpreter read the index when the template was stored
+/// (HERO's 30); rulings ▸ Ninety-second round 4 (question 602 (b)) made a
+/// non-local index a source read when shown, so the hole names the row the
+/// `var` names then (MAGE's 20).
 #[test]
-fn table_cell_hole_index_read_when_stored() {
+fn table_cell_hole_index_read_when_shown() {
     let o = one("record G { name: text, hp: u8 }
 table cs: G (name, hp) {
   A: \"HERO\" 30
@@ -388,16 +390,17 @@ scene S {
 start S
 test T \"index\" in S {
   tick 2
-  expect shown(\"30\")
+  expect shown(\"20\")
 }
 ");
-    eprintln!("table_cell_hole_index_read_when_stored: {o:?}");
+    assert_eq!(o, TestOutcome::Passed);
 }
 
-/// The same for an array element: `xs[i]` keeps the element `i` named when
-/// stored.
+/// The same for an array element: `xs[i]`, `i` a top-level `var`, names
+/// the element `i` names when shown (it kept the stored-time element, 5,
+/// before question 602 was ruled).
 #[test]
-fn array_element_hole_index_read_when_stored() {
+fn array_element_hole_index_read_when_shown() {
     let o = one("var xs: u8[2] = [5, 6]
 var i: u8 = 0
 var t: text = \"\"
@@ -410,8 +413,8 @@ scene S {
 start S
 test T \"index\" in S {
   tick 2
-  expect shown(\"5\")
+  expect shown(\"6\")
 }
 ");
-    eprintln!("array_element_hole_index_read_when_stored: {o:?}");
+    assert_eq!(o, TestOutcome::Passed);
 }

@@ -1,7 +1,10 @@
 //! `ring<T, N>` methods (03 ▸ Types, Revisions 95 and 131): a
-//! fixed-capacity stack. `push(v)` adds on top, `pop()` takes the top off
-//! and gives it, `top()` gives it in place, `size()` counts, `clear()`
-//! empties. `pop` and `top` give `T?`: none on an empty ring, as a chain's
+//! fixed-capacity stack. `push(v)` adds on top, dropping the oldest item
+//! when the ring holds `N` (rulings ▸ Ninety-second round 7, question
+//! 600), `pop()` takes the top off and gives it, `top()` gives it in
+//! place, `size()` counts, `clear()` empties. A ring's items are held
+//! oldest first, so `h[0]` is the oldest and a `for` walks oldest to
+//! newest (round 8, question 601; forms.rs ▸ element, lifecycle.rs). `pop` and `top` give `T?`: none on an empty ring, as a chain's
 //! none is (chain.rs), else the item itself, so `let … else`, `if let` and
 //! `??` read it as they read any optional. The receiver is the call's
 //! first argument, a place (`Callee::Ring`).
@@ -14,17 +17,6 @@ use crate::exec::Exec;
 use crate::place::PlaceRef;
 use crate::trail::Env;
 use crate::value::{ActorRef, MISTYPED, Val};
-
-/// What a push on a full ring stops with: S4's G22 is not ruled
-/// (question 600), and the interpreter runs no meaning the design has not
-/// given.
-pub const FULL_RING: &str = "a push on a full ring, whose meaning is open (S4's G22, question 600)";
-
-/// What an index into a ring or a `for` over one stops with: which end
-/// is item 0, and which item a walk visits first, is not stated (question
-/// 601).
-pub const RING_ORDER: &str =
-    "an index into a ring or a `for` over one, whose order is open (question 601)";
 
 impl<'a> Exec<'_, 'a> {
     /// Ring call `c` of result type `ty`, its receiver's actor `actor`
@@ -56,10 +48,10 @@ impl<'a> Exec<'_, 'a> {
         match op {
             RingOp::Push => {
                 let v = pushed.expect("a push's value");
-                if items.len() >= capacity as usize {
-                    return Err(Unsupported::new(FULL_RING, at).into());
-                }
                 items.push(v);
+                if items.len() > capacity as usize {
+                    items.remove(0);
+                }
                 self.write(&p, Val::Ring(items), env, at)?;
                 Ok(Val::Unit)
             }

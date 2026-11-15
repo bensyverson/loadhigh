@@ -3,7 +3,6 @@
 //! locals, and what it waits for (04 ▸ 3, 04 ▸ 4).
 
 use std::fmt;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use ldh_ir::Button;
 use ldh_ir::ast::{Expr, LocalSlot, ParamIx, Stmt, Suspended};
@@ -239,24 +238,8 @@ pub enum Key {
     Param(ParamIx),
 }
 
-/// One binding's identity, fresh at every bind across the whole process,
-/// so a stored template's hole tells the binding it named from a later
-/// one at the same index with the same key: a later call's frame laid at
-/// the same depth, a later turn of a loop, a new member of a reused pool
-/// slot running the same script (text.rs ▸ still_there).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Birth(u64);
-
-impl Birth {
-    pub fn fresh() -> Birth {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        Birth(NEXT.fetch_add(1, Ordering::Relaxed))
-    }
-}
-
-/// A local or parameter bound: its key, its value and its binding's
-/// identity.
-pub type Slot = (Key, Val, Birth);
+/// A local or parameter bound: its key and its value.
+pub type Slot = (Key, Val);
 
 /// Locals and parameters, innermost last. A call's frame starts at a base
 /// index: keys below it belong to the caller.
@@ -266,17 +249,14 @@ pub struct Env {
 }
 
 impl Env {
-    /// An env with `locals` bound, each a fresh binding.
-    pub fn with(locals: Vec<(Key, Val)>) -> Env {
-        let mut env = Env::default();
-        env.bind(locals);
-        env
+    /// An env with `locals` bound.
+    pub fn with(locals: Vec<Slot>) -> Env {
+        Env { slots: locals }
     }
 
-    /// Binds each of `locals` in turn, a fresh binding each.
-    pub fn bind(&mut self, locals: Vec<(Key, Val)>) {
-        self.slots
-            .extend(locals.into_iter().map(|(k, v)| (k, v, Birth::fresh())));
+    /// Binds each of `locals` in turn.
+    pub fn bind(&mut self, locals: Vec<Slot>) {
+        self.slots.extend(locals);
     }
 
     /// The index of `key` at or above `base`, innermost first.
@@ -287,7 +267,7 @@ impl Env {
     }
 
     pub fn push(&mut self, key: Key, v: Val) {
-        self.slots.push((key, v, Birth::fresh()));
+        self.slots.push((key, v));
     }
 }
 

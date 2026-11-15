@@ -1,10 +1,13 @@
 //! `ring<T, N>` storage and its five methods (03 ▸ Types, Revisions 95
 //! and 131): a fixed-capacity stack, `pop` and `top` giving `T?`, a ring
 //! place in a scene, an actor, a top-level `var` and a local, read through
-//! a parameter and called through a chain. A push on a full ring stops the
-//! run until S4's G22 is ruled (question 600).
+//! a parameter and called through a chain. A push on a full ring drops the
+//! oldest item; item 0 is the oldest, and `for` walks oldest to newest
+//! (rulings ▸ Ninety-second round 7 and 8, questions 600 and 601).
 
-use ldh_interp::{Control, RunError, STEPS_PER_TICK, TestOptions, TestOutcome, run_tests};
+use ldh_interp::{
+    Control, DebugCheck, RunError, STEPS_PER_TICK, TestOptions, TestOutcome, run_tests,
+};
 
 use crate::support::{check, parse_clean};
 
@@ -81,11 +84,20 @@ scene Again {
   goto Again
 }
 
+var oldest: u8 = 0
+var newest: u8 = 0
+var walk: u8 = 0
+var pairs: u8 = 0
+
 scene Full {
   h: ring<u8, 2>
   Full.h.push(1)
   Full.h.push(2)
   Full.h.push(3)
+  count = Full.h.size()
+  newest = Full.h.pop() ?? 0
+  oldest = Full.h.pop() ?? 0
+  after = Full.h.size()
 }
 
 scene Chain {
@@ -131,12 +143,48 @@ scene Refs {
 
 scene Indexed {
   e.push(1)
-  copied = e[0]
+  e.push(2)
+  e.push(3)
+  e.push(4)
+  oldest = e[0]
+  newest = e[e.size() - 1]
+  copied = e[1]
 }
 
 scene Walked {
   e.push(1)
-  for x in e { copied = x }
+  e.push(2)
+  e.push(3)
+  e.push(4)
+  for x in e { walk = walk * 10 + x }
+  for (i, x) in e { pairs = pairs * 10 + i * x }
+}
+
+scene Past {
+  e.push(1)
+  copied = e[1]
+}
+
+var shown_at: text = \"\"
+
+scene Shown {
+  e.push(5)
+  e.push(6)
+  shown_at = \"{e[1]}\"
+  e.push(7)
+  e.push(8)
+  text shown_at at (0, 0)
+  wait 10
+}
+
+scene Written {
+  var mine: ring<u8, 2> = []
+  mine.push(1)
+  mine.push(2)
+  mine.push(3)
+  mine[0] = 9
+  popped = mine.pop() ?? 0
+  second = mine.pop() ?? 0
 }
 
 start Lifo
@@ -241,30 +289,70 @@ fn a_ring_of_references_pops_a_killed_actor_as_none() {
     );
 }
 
-/// The text of the unsupported stop test `name` ends in.
-fn stop(name: &str, body: &str) -> String {
-    let o = outcome(name, body);
-    let TestOutcome::Stopped { error, .. } = o else {
-        panic!("{o:?}");
-    };
-    match error {
-        RunError::Unsupported(u) => format!("{} at {}", u.what, u.at),
+/// A push on a full ring drops the oldest item (rulings ▸ Ninety-second
+/// round 7, question 600 (a)): a ring of 2 given 1, 2 and 3 keeps 2 and 3.
+#[test]
+fn a_push_on_a_full_ring_drops_the_oldest() {
+    passes(
+        "R8",
+        "test R8 \"full\" in Full {\n  tick 1\n  expect count == 2 && newest == 3 && oldest == 2 && after == 0\n}",
+    );
+}
+
+/// Item 0 is the oldest and `size() - 1` the top (round 8, question 601
+/// (a)), counted after a push past full dropped the first item.
+#[test]
+fn a_rings_item_0_is_the_oldest_and_the_last_the_top() {
+    passes(
+        "R11",
+        "test R11 \"index\" in Indexed {\n  tick 1\n  expect oldest == 2 && copied == 3 && newest == 4\n}",
+    );
+}
+
+/// `for` walks a ring oldest to newest, and a pair binder counts from the
+/// oldest as item 0.
+#[test]
+fn a_for_over_a_ring_walks_oldest_to_newest() {
+    passes(
+        "R12",
+        "test R12 \"walk\" in Walked {\n  tick 1\n  expect walk == 234 && pairs == 38\n}",
+    );
+}
+
+/// An index at or past `size()` is the debug check an array's is, though
+/// the ring has room for it.
+#[test]
+fn an_index_past_a_rings_size_is_the_bounds_check() {
+    match outcome("R13", "test R13 \"past\" in Past {\n  tick 1\n}") {
+        TestOutcome::Stopped {
+            error:
+                RunError::Debug {
+                    check: DebugCheck::Bounds { index: 1, len: 1 },
+                    ..
+                },
+            ..
+        } => {}
         other => panic!("{other:?}"),
     }
 }
 
+/// A stored template's hole indexing a top-level ring reads it when shown:
+/// item 1 is then the second oldest of what the ring holds.
 #[test]
-fn a_push_on_a_full_ring_stops_the_run_until_g22_is_ruled() {
-    let text = stop("R8", "test R8 \"full\" in Full {\n  tick 1\n}");
-    assert!(text.contains("full ring"), "{text}");
-    assert!(text.contains("Full.h.push(3)"), "{text}");
+fn a_stored_hole_into_a_ring_reads_the_item_when_shown() {
+    passes(
+        "R14",
+        "test R14 \"shown\" in Shown {\n  tick 2\n  expect shown(\"7\")\n}",
+    );
 }
 
+/// An item is written by its index as an array's element is, item 0 the
+/// oldest: in a local ring of 2 given 1, 2 and 3, `mine[0] = 9` writes over
+/// the 2, so the pops give 3 and then 9.
 #[test]
-fn an_index_into_a_ring_and_a_for_over_one_stop_on_the_open_order() {
-    let text = stop("R11", "test R11 \"index\" in Indexed {\n  tick 1\n}");
-    assert!(text.contains("question 601"), "{text}");
-    assert!(text.ends_with("at e[0]"), "{text}");
-    let text = stop("R12", "test R12 \"walk\" in Walked {\n  tick 1\n}");
-    assert!(text.contains("question 601"), "{text}");
+fn a_rings_item_is_written_by_its_index() {
+    passes(
+        "R15",
+        "test R15 \"written\" in Written {\n  tick 1\n  expect popped == 3 && second == 9\n}",
+    );
 }

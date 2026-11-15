@@ -10,13 +10,13 @@
 
 An integer literal takes the type its place needs, else u8; 1.5 is an fx.
 
-  enum Mood { calm, angry }              Mood.calm, or .calm where a
-                                         Mood is expected
+  enum Mood { calm, angry }              Mood.calm, or .calm where expected
   record Stats { hp: u8 = 10, atk: u8 }  Stats(atk: 2); == compares fields
   union Act { Hit(d: u8), Miss }         .Hit(d: 3); test with is or match
   table foes: Stats (hp, atk) { SLIME: 12 5 }   rows in ROM: foes.SLIME.hp
   var a: u8[3] = [1, 2, 3]               a[i]; for (i, x) in a
-  var undo: ring<Move, 32>               push, pop, top, size, clear
+  var undo: ring<Move, 32>               push, pop, top, size, clear; undo[0]
+                                         is the oldest, which a full push drops
 
 Dir { up, down, left, right } is built in and acts as a unit v2: pos +
 d * 8. With no expected type, write the type: let m: Mood = .calm. An

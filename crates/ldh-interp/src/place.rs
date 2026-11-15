@@ -41,7 +41,8 @@ pub struct PlaceRef {
 
 fn step<'v>(v: &'v mut Val, seg: Seg, at: &str) -> R<&'v mut Val> {
     match (v, seg) {
-        (Val::Array(items), Seg::Index(i)) => {
+        // A ring's item 0 is its oldest (rulings ▸ Ninety-second round 8).
+        (Val::Array(items) | Val::Ring(items), Seg::Index(i)) => {
             let len = items.len();
             usize::try_from(i)
                 .ok()
