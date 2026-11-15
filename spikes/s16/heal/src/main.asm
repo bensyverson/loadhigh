@@ -38,6 +38,18 @@
 ;      (patched by render.py) that note is struck at volume 0 and given its
 ;      volume 200 M-cycles later, after its first sample; with 0 the same
 ;      volume is written before the strike and again then.
+;   5. Idle load (added 2026-11-14, leaf KVLqXe phase 2, question 488): a
+;      note struck from idle with Pattern loaded, stopped by the length
+;      stop; once NR52 shows it idle, ten frames; then Other, a different
+;      shape, written to wave RAM with the DAC left on (as built), or to
+;      WRAM (LoadFlag = 0, the control), in the same time. With SwitchFlag
+;      = 1 the load also turns the DAC off before the bytes and on after
+;      them, as the sound step's load does today (question 466 (a)); with
+;      0 those two writes go to WRAM. Then ten frames, the next note struck
+;      from idle with no DAC switch, and ten frames more. Then Lengths: for
+;      each length L in LengthsL, a note struck from idle with length L, and
+;      the polls until NR52 shows it idle; and a note of length 40 (Floppy's)
+;      given the length stop three frames in, its length already on.
 
 DEF NR30 EQU $FF1A
 DEF NR31 EQU $FF1B
@@ -67,6 +79,8 @@ SECTION "Flag", ROM0[$0150]
 HealFlag:: db 1                       ; render.py patches it to 0 for the control
 StopFlag:: db 1                       ; 1: part 4's stop adds the length stop; render.py patches 0
 MuteFlag:: db 0                       ; 1: part 4's next note is struck at volume 0, raised after its first sample
+LoadFlag:: db 1                       ; 1: part 5 loads Other into wave RAM; render.py patches 0 (to WRAM)
+SwitchFlag:: db 0                     ; 1: part 5's load turns the DAC off and on round it; render.py patches 1
 
 SECTION "Sled", ROM0[$1000]
 Sled:
@@ -79,6 +93,9 @@ Pattern::                             ; sixteen distinct bytes
 	db $01, $23, $45, $67, $89, $AB, $CD, $EF, $FE, $DC, $BA, $98, $76, $54, $32, $10
 Other::                               ; every bit of Pattern flipped
 	db $FE, $DC, $BA, $98, $76, $54, $32, $10, $01, $23, $45, $67, $89, $AB, $CD, $EF
+DEF NLENGTHS EQU 7
+LengthsL::                            ; part 5's note lengths, in 256ths of a second
+	db 1, 4, 40, 63, 64, 127, 200
 
 SECTION "Vars", WRAM0[$C000]
 wDone:: ds 1
@@ -119,6 +136,14 @@ wRest52:: ds 1                        ; NR52 after a volume-0 stop of a sounding
 wDummy:: ds 16                        ; the control's writes
 	ASSERT LOW(wDummy) < $F0              ; part 4 steps l through it with inc l
 wTrial:: ds 1                         ; part 4's trial, k
+wDummy2:: ds 1                        ; part 5's DAC writes when SwitchFlag is 0
+wILPoll:: ds 2                        ; part 5: polls until the length stop idled the voice
+wIL52a:: ds 1                         ; NR52 and NR30 once idle, before the load
+wIL30a:: ds 1
+wILRam:: ds 16                        ; wave RAM after the load
+wIL52b:: ds 1                         ; NR52 and NR30 after the load
+wIL30b:: ds 1
+wLenPolls:: ds 2 * 9                  ; Lengths: polls until idle, each L, L = 1 with the length on, Floppy's stop
 
 DEF TRIALS EQU 32
 DEF READS EQU 40
@@ -181,6 +206,11 @@ Start:
 	ld a, 4
 	ld [wPart], a
 	call Stops
+
+	ld a, 5
+	ld [wPart], a
+	call IdleLoad
+	call Lengths
 
 	ld a, 1
 	ld [wDone], a
@@ -715,4 +745,165 @@ Stops:
 	ld [wTrial], a
 	cp TRIALS
 	jp nz, .trial
+	ret
+
+; Part 5: a shape loaded while the voice is idle, its DAC on (LoadFlag 1),
+; against the same writes sent to WRAM (LoadFlag 0), and against the load
+; with the DAC turned off and on round it (SwitchFlag 1). Every version
+; runs the same instructions for the same time.
+IdleLoad:
+	call LoadP                        ; DAC off and on: the voice idle, Pattern loaded
+	ld a, $20
+	ldh [NR32], a
+	xor a
+	ldh [NR31], a
+	ld a, LOW(PERIOD_EVEN)
+	ldh [NR33], a
+	ld a, $80 | HIGH(PERIOD_EVEN)     ; struck from idle, length off
+	ldh [NR34], a
+	ld a, 8
+	call WaitFrames
+	xor a                             ; the length stop: volume 0,
+	ldh [NR32], a
+	ld a, $FF                         ; NR31 $FF,
+	ldh [NR31], a
+	ld a, $40 | HIGH(PERIOD_EVEN)     ; NR34 length on, no start bit
+	ldh [NR34], a
+	call WaitWaveOff
+	ld a, c
+	ld [wILPoll], a
+	ld a, b
+	ld [wILPoll + 1], a
+	ldh a, [NR52]
+	ld [wIL52a], a
+	ldh a, [NR30]
+	ld [wIL30a], a
+	ld a, 10
+	call WaitFrames
+	ld hl, $FF30                      ; where the samples go
+	ld a, [LoadFlag]
+	and a
+	jr nz, .ram                       ; 3 + 1 + 1
+	ld hl, wDummy                     ; 2 + 3
+	jr .dac
+.ram
+	nop
+	nop
+	jr .dac
+.dac
+	ld bc, NR30                       ; where the DAC writes go
+	ld a, [SwitchFlag]
+	and a
+	jr nz, .switch                    ; 3 + 1 + 1
+	ld bc, wDummy2                    ; 2 + 3
+	jr .load
+.switch
+	nop
+	nop
+	jr .load
+.load
+	xor a                             ; the DAC off (or a WRAM byte)
+	ld [bc], a
+	ld de, Other
+	ld a, 16
+	ld [wI], a
+.copy
+	ld a, [de]
+	inc de
+	ld [hl+], a
+	ld a, [wI]
+	dec a
+	ld [wI], a
+	jr nz, .copy
+	ld a, $80                         ; the DAC on (or a WRAM byte)
+	ld [bc], a
+	ld hl, $FF30
+	ld de, wILRam
+	call Copy16
+	ldh a, [NR52]
+	ld [wIL52b], a
+	ldh a, [NR30]
+	ld [wIL30b], a
+	ld a, 10
+	call WaitFrames
+	ld a, $20                         ; the next note, struck from idle, no DAC switch
+	ldh [NR32], a
+	ld a, $80 | HIGH(PERIOD_EVEN)
+	ldh [NR34], a
+	ld a, 10
+	call WaitFrames
+	ret
+
+; Polls until each note of LengthsL, struck from idle with its length,
+; goes idle; then a length-40 note given the length stop over its own
+; length. bc counts polls of 14 M-cycles (WaitWaveOff), into wLenPolls.
+Lengths:
+	ld hl, LengthsL
+	ld de, wLenPolls
+	ld a, NLENGTHS
+	ld [wK], a
+.l
+	call LoadP
+	ld a, $20
+	ldh [NR32], a
+	xor a
+	sub [hl]                          ; NR31 = 256 - L
+	inc hl
+	ldh [NR31], a
+	ld a, LOW(PERIOD_EVEN)
+	ldh [NR33], a
+	ld a, $C0 | HIGH(PERIOD_EVEN)     ; struck, length on
+	ldh [NR34], a
+	call WaitWaveOff
+	ld a, c
+	ld [de], a
+	inc de
+	ld a, b
+	ld [de], a
+	inc de
+	ld a, [wK]
+	dec a
+	ld [wK], a
+	jr nz, .l
+	call LoadP                        ; L = 1 again, the length already on: no length glitch
+	ld a, $40 | HIGH(PERIOD_EVEN)     ; the length on, idle, no strike
+	ldh [NR34], a
+	ld a, $20
+	ldh [NR32], a
+	ld a, $FF
+	ldh [NR31], a
+	ld a, $C0 | HIGH(PERIOD_EVEN)
+	ldh [NR34], a
+	call WaitWaveOff
+	ld a, c
+	ld [de], a
+	inc de
+	ld a, b
+	ld [de], a
+	inc de
+	call LoadP                        ; Floppy's: length 40, stopped three frames in
+	ld a, $20
+	ldh [NR32], a
+	ld a, 256 - 40
+	ldh [NR31], a
+	ld a, LOW(PERIOD_EVEN)
+	ldh [NR33], a
+	ld a, $C0 | HIGH(PERIOD_EVEN)
+	ldh [NR34], a
+	push de
+	ld a, 3
+	call WaitFrames
+	pop de
+	xor a
+	ldh [NR32], a
+	ld a, $FF
+	ldh [NR31], a
+	ld a, $40 | HIGH(PERIOD_EVEN)     ; length on already: not newly enabled
+	ldh [NR34], a
+	call WaitWaveOff
+	ld a, c
+	ld [de], a
+	inc de
+	ld a, b
+	ld [de], a
 	ret

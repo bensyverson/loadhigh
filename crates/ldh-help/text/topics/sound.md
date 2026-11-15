@@ -17,6 +17,8 @@ sounding note's pitch or the wave's volume without restarting it, and stops:
   sound.noise(.long, env, 40)  strike the noise voice
   sound.tune(.pulse1, p)       move the pitch;  sound.stop(.pulse1)
   sound.pitch(36)              a pitch: 36 semitones above C1, middle C
+A stopped note stays stopped: a tune or sound.volume after sound.stop does
+not bring it back; strike it again.
 A pitch is a u16 in 256ths of a semitone. Tone holds the duty, the volume
 envelope (Env: level 0 to 15, way, pace) and a length; a pulse or noise
 note changes volume by its envelope. Values are clamped, so none stops a game.

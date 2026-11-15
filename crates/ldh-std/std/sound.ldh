@@ -148,7 +148,7 @@ proc tune(v: Voice, p: u16) {                // move a sounding note's pitch; no
   if pending[v as u8] == .idle { pending[v as u8] = .tune }
 }
 
-proc volume(level: Level) {                  // the wave voice's volume, changed now without restarting its note
+proc volume(level: Level) {                  // the wave voice's volume, changed now without restarting its note; a stopped note stays silent
   image[WV + 2] = (level as u8) << 5
   if pending[2] == .idle { pending[2] = .tune }
 }

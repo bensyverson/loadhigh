@@ -19,8 +19,9 @@ the three facts (also written to `OUT_DIR/report.txt`). OUT_DIR (default
 `heal.wav`, `control.wav` and their high-passed copies `heal-hp.wav`,
 `control-hp.wav` (through `scripts/wav_highpass.py`), and part 4's
 `stop-length.wav`, `stop-volume.wav`, `stop-muted.wav` and their `-hp`
-copies. gbcli is `$GBCLI` or `../gbcli`'s debug build. The whole run takes
-about 6 seconds.
+copies, and part 5's `load-load.wav`, `load-control.wav`, `load-switch.wav`
+and their `-hp` copies. gbcli is `$GBCLI` or `../gbcli`'s debug build. The
+whole run takes about 11 seconds.
 
 The ROM (`heal/src/main.asm`, one file, no assets) runs with interrupts off,
 so every run is the same to the cycle:
@@ -48,3 +49,11 @@ so every run is the same to the cycle:
    NR52 is read 40 times after the stop (`wStopReads`). Then the next note
    is struck with no DAC switch. With `MuteFlag` = 1 it is struck at
    volume 0 and given its volume after its first sample.
+5. **Idle load** (added 2026-11-14, question 488's check). Run three
+   times from a checkpoint at its start. A note is stopped by the length
+   stop; once NR52 shows the voice idle, `Other` is written to wave RAM
+   with the DAC on (as built), to WRAM (`LoadFlag` = 0, the control), or
+   to wave RAM between NR30 $00 and $80 (`SwitchFlag` = 1, the load as it
+   was); then the next note is struck. Then **Lengths**: notes struck with
+   lengths of 1 to 200 256ths, polled until idle (`wLenPolls`), against the
+   sound step's idle account.

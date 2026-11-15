@@ -16,7 +16,12 @@ the same writes to WRAM in the same time). Part 4 then runs three times
 from a checkpoint at its start: as built (the length stop), with StopFlag
 patched to 0 (the volume-0 stop) and with MuteFlag patched to 1 (the next
 note's first sample muted), into stop-length.wav, stop-volume.wav and
-stop-muted.wav and their -hp copies.
+stop-muted.wav and their -hp copies. Part 5 runs three times from a
+checkpoint the length-stop run leaves at its start: as built (a new shape
+loaded while the voice is idle, its DAC on), with LoadFlag patched to 0 (the
+control) and with SwitchFlag patched to 1 (the DAC off and on round the
+load), into load-load.wav, load-control.wav and load-switch.wav and their
+-hp copies; then the note lengths against the sound step's idle account.
 """
 
 import json
@@ -238,8 +243,9 @@ def stops(session: str, out: Path) -> None:
     sig, reads, at, strikes = {}, {}, {}, {}
     for name, patch in (("length", []), ("volume", ["--patch", "StopFlag=00"]),
                         ("muted", ["--patch", "MuteFlag=01"])):
-        res = gbcli("run", "--session", session, "--at", "stops", "--until", "[wDone] == 1", "--frames", "1500",
-                    *patch, "--audio-log", "--wav", str(out / f"stop-{name}.wav"))["result"]
+        keep = ["--checkpoint", "idleload"] if name == "length" else []
+        res = gbcli("run", "--session", session, "--at", "stops", "--until", "[wPart] == 5", "--frames", "1500",
+                    *patch, *keep, "--audio-log", "--wav", str(out / f"stop-{name}.wav"))["result"]
         start = res["stop"]["time"]["ticks"] - res["stop"]["budget"]["ticks"]
         log = [dict(w, sample=(w["ticks"] - start) // TICKS_PER_SAMPLE) for w in res["audio"]["log"]]
         # the stops: volume 0 not followed at once by a strike (MuteFlag's muted strike is)
@@ -331,6 +337,100 @@ def stops(session: str, out: Path) -> None:
         say(f"  raw levels from 6.1 ms to 18.3 ms after the stops ({name}): {levels}")
 
 
+def idle_load(session: str, out: Path) -> None:
+    """Part 5: question 488's load, a new shape written while the voice is
+    idle with its DAC on, against the same writes sent to WRAM, and against
+    the load with the DAC turned off and on round it (466 (a))."""
+    say()
+    say("== Part 5 (added 2026-11-14): a shape loaded while the voice is idle, the DAC left on")
+    sig, logs, ram, regs = {}, {}, {}, {}
+    for name, patch in (("load", []), ("control", ["--patch", "LoadFlag=00"]),
+                        ("switch", ["--patch", "SwitchFlag=01"])):
+        res = gbcli("run", "--session", session, "--at", "idleload", "--until", "[wDone] == 1", "--frames", "400",
+                    *patch, "--audio-log", "--wav", str(out / f"load-{name}.wav"))["result"]
+        start = res["stop"]["time"]["ticks"] - res["stop"]["budget"]["ticks"]
+        logs[name] = [dict(w, sample=(w["ticks"] - start) // TICKS_PER_SAMPLE) for w in res["audio"]["log"]]
+        ram[name] = memory(session, "wILRam", 16)
+        if name == "load":
+            lens = memory(session, "wLenPolls", 18)
+        regs[name] = tuple(byte(session, s) for s in ("wIL52a", "wIL30a", "wIL52b", "wIL30b"))
+        raw = read_wav(out / f"load-{name}.wav")
+        sig[name] = (raw, highpass(out / f"load-{name}.wav", out / f"load-{name}-hp.wav"))
+    poll = int.from_bytes(memory(session, "wILPoll", 2), "little")
+    other = bytes(x ^ 0xFF for x in PATTERN)
+    a52, a30, b52, b30 = regs["load"]
+    say(f"after the length stop: idle after {poll} polls (at most {poll * 14} M-cycles, "
+        f"{poll * 14 / 1048576 * 1000:.2f} ms); then NR52 ${a52:02X} (wave bit {a52 >> 2 & 1}), "
+        f"NR30 ${a30:02X} (DAC bit {a30 >> 7})")
+    say(f"wave RAM held Pattern; the load writes Other: {hexs(other)}")
+    for name in logs:
+        r = ram[name]
+        what = "Other: all 16 landed" if r == other else "Pattern: untouched" if r == PATTERN else "NEITHER"
+        say(f"  {name:7s}: read back {hexs(r)} ({what}); NR52 then ${regs[name][2]:02X}, NR30 ${regs[name][3]:02X}")
+
+    def after_stop(lg: list[dict]) -> list[dict]:
+        """The log from the length stop to the next strike: past LoadP's load
+        and the first note, and before Lengths."""
+        k = next(i for i, w in enumerate(lg) if w["addr"] == NR34 and w["value"] == 0x47)
+        j = next(i for i in range(k, len(lg)) if lg[i]["addr"] == NR34 and lg[i]["value"] == 0x87)
+        return lg[k:j + 1]
+
+    def strike_of(lg: list[dict]) -> int:
+        return after_stop(lg)[-1]["sample"]
+
+    log = after_stop(logs["load"])
+    strike = strike_of(logs["load"])
+    wram = [w for w in log if WAVE0 <= w["addr"] <= WAVE0 + 15]
+    rw0, rw1 = wram[0]["sample"], wram[-1]["sample"]
+    say(f"load: {len(wram)} wave RAM writes after the stop, effect {sorted({w['effect'] for w in wram})}, "
+        f"samples {rw0}-{rw1}; NR30 writes {[(w['value'], w['sample']) for w in log if w['addr'] == NR30]}; "
+        f"the length stop at {log[0]['sample']}, the next note's strike at {strike}")
+    for name in ("control", "switch"):
+        lg = after_stop(logs[name])
+        say(f"{name}: wave RAM writes after the stop {sum(WAVE0 <= w['addr'] <= WAVE0 + 15 for w in lg)}; "
+            f"NR30 writes {[(w['value'], w['sample']) for w in lg if w['addr'] == NR30]}; "
+            f"the length stop at {lg[0]['sample']}, the next strike at {strike_of(logs[name])}")
+    for i, kind in enumerate(("raw", "high-passed")):
+        for name in ("control", "switch"):
+            a, b = sig["load"][i], sig[name][i]
+            n = min(len(a), len(b))
+            first = next((j for j in range(n) if a[j] != b[j]), None)
+            say(f"  {kind}: load and {name} first differ at sample {first}"
+                + (f", {(first - rw0) / RATE * 1000:+.2f} ms from the load, {first - strike:+d} samples "
+                   f"from the next strike" if first is not None else " (never)"))
+
+    def measure(x: list[int], a: int, b: int) -> tuple[int, int]:
+        return max(abs(x[i] - x[i - 1]) for i in range(a, b)), max(abs(v) for v in x[a:b])
+
+    say("  high-passed, from 2 ms before the load to 2 ms after it (step, level):")
+    for name in logs:
+        say(f"    {name:7s} {measure(sig[name][1], rw0 - 64, rw1 + 64)}; raw levels "
+            f"{sorted(set(sig[name][0][rw0 - 64:rw1 + 64]))}")
+    say("  high-passed, within 2 ms of the next note's strike (step, level):")
+    for name in logs:
+        say(f"    {name:7s} {measure(sig[name][1], strike, strike + 64)}")
+    say()
+    say("Lengths: a note struck from idle with length L, polls (14 M-cycles each) until NR52 shows it idle,")
+    say("against the sound step's account, ceil((L + 1) * 15 / 64) published ticks of 17,556 M-cycles:")
+    polls = [int.from_bytes(lens[i * 2:i * 2 + 2], "little") for i in range(9)]
+    for length, p in zip((1, 4, 40, 63, 64, 127, 200), polls):
+        ticks = -(-(length + 1) * 15 // 64)
+        if p == 0:  # WaitWaveOff's bc wrapped: still active after 65,536 polls
+            say(f"  L={length:3d} ({length / 256 * 1000:6.1f} ms): NOT idle after 65,536 polls "
+                f"({65536 * 14 / 1048576 * 1000:.0f} ms); account {ticks:2d} ticks ({ticks * 17556:6d} M-cycles)")
+            continue
+        say(f"  L={length:3d} ({length / 256 * 1000:6.1f} ms): idle after {p:5d} polls, at most "
+            f"{p * 14:6d} M-cycles ({p * 14 / 1048576 * 1000:6.1f} ms); account {ticks:2d} ticks "
+            f"({ticks * 17556:6d} M-cycles), margin {ticks * 17556 - p * 14:6d}")
+    p = polls[7]
+    say(f"  L=  1 struck with the length already on (no newly-enabled length clock): idle after {p} polls, "
+        f"at most {p * 14} M-cycles ({p * 14 / 1048576 * 1000:.2f} ms)" if p else
+        "  L=  1 struck with the length already on: NOT idle after 65,536 polls")
+    p = polls[8]
+    say(f"  length 40, given the length stop three frames in (its length already on): idle after {p} polls, "
+        f"at most {p * 14} M-cycles ({p * 14 / 1048576 * 1000:.2f} ms); account 1 tick (17,556 M-cycles)")
+
+
 def main() -> None:
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_OUT
     out.mkdir(parents=True, exist_ok=True)
@@ -346,6 +446,7 @@ def main() -> None:
     fact2(session)
     fact3(session, out)
     stops(session, out)
+    idle_load(session, out)
     (out / "report.txt").write_text("\n".join(lines) + "\n")
 
 

@@ -91,12 +91,17 @@ fn a_program_strikes_tunes_and_stops_each_voice_tick_by_tick() {
         (0xFF1D, 0x42),
         (0xFF1E, 0x06),
     ];
+    // The wave's stop is the length stop (05 Revision 47, question 477
+    // (a)): its volume to 0, NR31 $FF, then NR34 the image's $06 with the
+    // length bit and no start bit. This read the volume write alone.
     let stops = vec![
         (0xFF12, 0x08),
         (0xFF14, 0x80),
         (0xFF17, 0x08),
         (0xFF19, 0x80),
         (0xFF1C, 0x00),
+        (0xFF1B, 0xFF),
+        (0xFF1E, 0x46),
         (0xFF21, 0x08),
         (0xFF23, 0x80),
     ];
@@ -150,7 +155,9 @@ fn a_scene_start_stops_every_voice_the_scene_owns() {
 
 /// A `goto` stops what the new scene owns and what the old one owned and
 /// the new one does not, in the `goto`'s tick, where phase 5 starts the
-/// new scene (04 §7a ▸ At a scene's start).
+/// new scene (04 §7a ▸ At a scene's start). The wave's stop is the length
+/// stop since 05 Revision 47 (question 477 (a)), NR34 the image's $00
+/// with the length bit; this read the volume write alone.
 #[test]
 fn a_goto_stops_the_old_scenes_voices_and_the_new_ones() {
     let w = writes(
@@ -161,7 +168,13 @@ fn a_goto_stops_the_old_scenes_voices_and_the_new_ones() {
         w,
         [
             Some(vec![(0xFF12, 0x08), (0xFF14, 0x80)]),
-            Some(vec![(0xFF12, 0x08), (0xFF14, 0x80), (0xFF1C, 0x00)]),
+            Some(vec![
+                (0xFF12, 0x08),
+                (0xFF14, 0x80),
+                (0xFF1C, 0x00),
+                (0xFF1B, 0xFF),
+                (0xFF1E, 0x40)
+            ]),
             None
         ]
     );
@@ -176,8 +189,13 @@ fn a_seamless_goto_leaves_a_voice_both_scenes_own_sounding() {
     assert_eq!(w[1], Some(vec![(0xFF12, 0x08), (0xFF14, 0x80)]));
 }
 
-/// 05: a wave strike loads a waiting shape, its DAC off and on first; a
-/// shape published alone waits for the next strike (question 466 (b)).
+/// 05: a wave strike loads a waiting shape; a shape published alone waits
+/// for the next strike (question 466 (b)). Since 05 Revision 47 the stop
+/// is the length stop (question 477 (a)), and the voice, idle since power-
+/// on by the step's account, takes the samples with its DAC left on
+/// (question 488): this read NR30 $00 before the samples and $80 after.
+/// The second strike is over the sounding note, so the shape is marked
+/// possibly damaged, but nothing heals while the note rings.
 #[test]
 fn a_shape_loads_at_the_waves_next_strike() {
     let body = "let RAMP: u8[32] = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15]
@@ -192,8 +210,11 @@ scene Room {
 }
 start Room
 ";
-    let w = writes(body, 3);
-    assert_eq!(w[0], Some(vec![(0xFF1C, 0x00)]));
+    let w = writes(body, 4);
+    assert_eq!(
+        w[0],
+        Some(vec![(0xFF1C, 0x00), (0xFF1B, 0xFF), (0xFF1E, 0x40)])
+    );
     let voice = [
         (0xFF1A, 0x80),
         (0xFF1B, 0x00),
@@ -201,12 +222,52 @@ start Room
         (0xFF1D, 0x0B),
         (0xFF1E, 0x86),
     ];
-    let mut load = vec![(0xFF1A, 0x00)];
-    load.extend((0..16u16).map(|i| (0xFF30 + i, (i as u8) * 0x11)));
-    load.push((0xFF1A, 0x80));
+    let mut load: Vec<_> = (0..16u16).map(|i| (0xFF30 + i, (i as u8) * 0x11)).collect();
     load.extend(voice);
     assert_eq!(w[1], Some(load));
     assert_eq!(w[2], Some(voice.to_vec()));
+    assert_eq!(w[3], None);
+}
+
+/// 05 Revision 47 (question 455 (d)): a wave strike over the sounding note
+/// marks the shape possibly damaged, and at the first tick the voice is
+/// idle by the step's account, one after the stop, the step writes the 16
+/// samples again with no NR30 write, before the strike that tick.
+#[test]
+fn a_shape_struck_over_heals_at_the_first_idle_tick() {
+    let body = "let RAMP: u8[32] = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15]
+scene Room {
+  voices wave
+  sound.shape(RAMP)
+  sound.wave(.half, sound.pitch(24))
+  wait 1
+  sound.wave(.half, sound.pitch(24))
+  wait 1
+  sound.stop(.wave)
+  wait 1
+  sound.wave(.half, sound.pitch(24))
+  wait 5
+}
+start Room
+";
+    let w = writes(body, 5);
+    let voice = [
+        (0xFF1A, 0x80),
+        (0xFF1B, 0x00),
+        (0xFF1C, 0x40),
+        (0xFF1D, 0x0B),
+        (0xFF1E, 0x86),
+    ];
+    let samples: Vec<_> = (0..16u16).map(|i| (0xFF30 + i, (i as u8) * 0x11)).collect();
+    let mut heal = samples.clone();
+    heal.extend(voice);
+    assert_eq!(w[1], Some(voice.to_vec()), "struck over the sounding note");
+    assert_eq!(
+        w[2],
+        Some(vec![(0xFF1C, 0x00), (0xFF1B, 0xFF), (0xFF1E, 0x46)])
+    );
+    assert_eq!(w[3], Some(heal), "healed, then struck from idle");
+    assert_eq!(w[4], None);
 }
 
 #[test]

@@ -4,6 +4,8 @@ Question 455's option (d) ([11-answered-questions.md ▸ 455](design/11-answered
 
 > **Added 2026-11-14 (phase 2; ▸ The length stop, measured):** question 477 (a)'s fix, a stop that also writes a length of 1/256 s, is itself silent: sample-identical to the volume-0 stop at 32 phases, and the voice idle within 2.2 ms. But it changes the *next* note. Struck from idle, a wave note on SameBoy's DMG-B opens with one sample at full scale. Struck over a silent but active voice, it opens with the waveform's current sample instead. So after the length stop, every wave note that follows a rest starts with a larger transient than it does today: about 2.1 times the level after the high-pass, in all 32 trials. The build is held for Ben ([question 487](design/11-open-questions.md)).
 
+> **Added 2026-11-14 (phase 2, built; ▸ The idle load and the account):** Ben ruled question 487 (a), and the length stop, the heal and question 488's idle load are built in the sound step's model and 05 (Revision 46). Part 5 shows that a different shape written while the voice is idle, its DAC on, lands and makes no step, where today's load with the DAC switched makes one. It also checks the step's idle account against measured note ends, and finds one case the account must widen: a note of length 1/256 s can sound for 255/256 s.
+
 Evidence markers as in the design set: **[V]** verified against the source named, **[R]** recollection, **[I]** inference with the reasoning shown.
 
 ## Reproduce
@@ -12,7 +14,7 @@ Evidence markers as in the design set: **[V]** verified against the source named
 python3 -B -I spikes/s16/render.py [OUT_DIR]
 ```
 
-This builds `spikes/s16/heal/` (one hand-written asm file; see [its README](../spikes/s16/README.md)) with `gbcli build` (RGBDS 1.0.4). It runs the ROM on `gbcli`'s default model, `dmg-b`, from `/Users/ben/git/gbcli/target/debug/gbcli` (built 2026-11-13 22:57; gbcli at `464d66a`). It prints everything quoted below and writes it to `OUT_DIR/report.txt`, together with the scene's WAVs: raw, and after `scripts/wav_highpass.py`. The ROM runs with interrupts off, so it is deterministic: two runs gave byte-identical reports. The full run takes 3.2 s wall. *(With part 4, added below: 6.0 s, `time`, and two runs again gave byte-identical reports; parts 1 to 3 report exactly as before.)*
+This builds `spikes/s16/heal/` (one hand-written asm file; see [its README](../spikes/s16/README.md)) with `gbcli build` (RGBDS 1.0.4). It runs the ROM on `gbcli`'s default model, `dmg-b`, from `/Users/ben/git/gbcli/target/debug/gbcli` (built 2026-11-13 22:57; gbcli at `464d66a`). It prints everything quoted below and writes it to `OUT_DIR/report.txt`, together with the scene's WAVs: raw, and after `scripts/wav_highpass.py`. The ROM runs with interrupts off, so it is deterministic: two runs gave byte-identical reports. The full run takes 3.2 s wall. *(With part 4, added below: 6.0 s, `time`, and two runs again gave byte-identical reports; parts 1 to 3 report exactly as before.)* *(With part 5: 11.2 s wall, `time`, about 8 s of it CPU; two runs gave byte-identical reports, and parts 1 to 4 report exactly as before, `cmp` of the report's first 177 lines against a run from before part 5.)*
 
 ## What SameBoy emulates (read, then run)
 
@@ -176,3 +178,43 @@ Both branches take the same cycles, so the three runs strike and stop at the sam
 - Notes that already start from idle, after Floppy's length-ended notes, already open this way.
 - Whether the onset is audible is for Ben's ear. The renders are in OUT_DIR as `stop-length-hp.wav` (the length stop), `stop-volume-hp.wav` (the volume-0 stop) and `stop-muted-hp.wav` (the length stop, with the next note's first sample muted). Each holds the 32 trials, 13.1 s.
 - Not checked on a real DMG.
+
+## The idle load and the account (2026-11-14, leaf `KVLqXe` phase 2, question 488)
+
+Ben ruled question 487 (a), build the length stop (rulings ▸ Eighty-sixth round 17), and question 488 yes, load a shape while the voice is idle with no DAC switch, once one more run confirms it (round 16). The build also needed the step's own account of when the voice is idle, since neither the Rust model nor the ROM reads NR52 for it (05 ▸ The sound step, Revision 46). Part 5 of the ROM (`IdleLoad` and `Lengths` in `heal/src/main.asm`; `idle_load` in `render.py`) checks both. **The idle load lands and makes no step. The account holds at every length measured but one: a note of length 1 can run 255/256 s.**
+
+**Method.** `IdleLoad` runs from a checkpoint at its start, three times.
+
+1. Turn the DAC off and on and load `Pattern`, then strike a note from idle (period 1792, full volume, no length) and let it sound 8 frames.
+2. Stop it with the length stop (NR32 0, NR31 $FF, NR34 $47) and poll NR52 until the wave bit clears. Wait 10 frames.
+3. Write `Other`, every bit of `Pattern` flipped, to $FF30–$FF3F with the DAC on (as built, `LoadFlag` 1). The control (`LoadFlag` 0) sends the same 16 writes to WRAM. A third run (`SwitchFlag` 1) also writes NR30 $00 before the bytes and $80 after them, as the step's load did before Revision 46. With `SwitchFlag` 0 those two writes go to WRAM. Every branch takes the same cycles.
+4. Read wave RAM back, wait 10 frames, strike the next note from idle with no DAC switch, and wait 10 frames.
+
+**The load** [V]:
+
+- After the length stop the voice was idle in 81 polls (1.08 ms), NR52 `$F1`, NR30 `$FF`.
+- As built, wave RAM read back `Other`: all 16 bytes landed (the audio log marks each `effect: applied`), with no NR30 write. NR52 and NR30 still read `$F1` and `$FF` after it. The control's RAM still held `Pattern`.
+- **The load and the control are sample-identical, raw and high-passed, until 14 samples (0.43 ms) after the next note's strike**, which is 167.8 ms after the load. From there they differ, since one note plays `Other` and the other `Pattern`. High-passed, from 2 ms before the load to 2 ms after it, both are 0 (raw level 4,078 throughout).
+- The load with the DAC switched first differs from the load 0.98 ms after its first write. Over the same window its high-passed step is 2,758 and its level 4,063, the raw output falling to 0 while the DAC is off. That is the click question 488 removes.
+- The next note's onset is about the same in all three (step 5,604, 5,460 and 5,604): each is struck from idle (▸ The length stop, measured).
+
+**The account** [V, one phase each; the bound is 05's]. `Lengths` strikes a note from idle with each length L, its length bit newly on, and counts polls of 14 M-cycles until NR52's wave bit clears. 05's account says the voice is idle ceil((L + 1) × 15 / 64) published ticks after the strike, 17,556 M-cycles a tick.
+
+| L (256ths of a second) | nominal | idle after | account | to spare |
+|---|---|---|---|---|
+| 1 | 3.9 ms | **not within 875 ms** (65,536 polls) | 1 tick by the formula; 61 as built | — |
+| 4 | 15.6 ms | 13.9 ms | 2 ticks | 20,496 M |
+| 40 | 156.2 ms | 156.0 ms | 10 | 11,984 M |
+| 63 | 246.1 ms | 245.8 ms | 15 | 5,558 M |
+| 64 | 250.0 ms | 249.8 ms | 16 | 19,012 M |
+| 127 | 496.1 ms | 495.8 ms | 30 | 6,762 M |
+| 200 | 781.2 ms | 781.0 ms | 48 | 23,744 M |
+| 1, the length bit already on | 3.9 ms | 3.64 ms | | |
+| Floppy's 40, given the length stop three frames in (length already on) | | 2.99 ms after the stop | 1 tick | |
+
+- **A note of length 1 can run 255/256 s.** SameBoy's NR34 write [V, apu.c, `GB_IO_NR34`, after the start]: when the write turns the length on while it was off, and the APU divider's low bit is 1, it clocks the length once at once. If that takes it to 0 and the write starts the note, the length is set to 255. So a strike with a length of 1 sounds for 1/256 s or 255/256 s, by the divider's phase. With the length bit already on, the same note went idle in 3.64 ms. The account therefore counts a length of 1 as 256, 61 ticks. For every other L the glitch only shortens the note by one clock. The length stop is not touched by it, since it has no start bit: the glitch takes its length from 1 to 0, and the voice goes idle at once.
+- Every other note went idle within its nominal length, with at least 5.3 ms to spare against the account. That is more than the handler's 1.2 ms of jitter in when the step runs (05 ▸ Timing and the oracle). The bound holds in general [I]: ceil((L + 1) × 15 / 64) ticks is at least (L + 1)/256 s, since a tick (1/59.73 s) is longer than 64/15 of 1/256 s, and a note of length L ends within L/256 s of its strike, its first length clock coming within one 256th.
+- The length stop over Floppy's note, whose length was already on, gets no clock at once, and took 2.99 ms here. That fits ▸ The length stop, measured, which put it at most 3.9 ms away [I]. A tick later the voice is idle at every phase.
+- One phase per length. The worst case over phases is the bound above, not a measurement.
+
+**What it means.** The build goes ahead with all of 488: a shape loaded while the account says idle is written with the DAC left on, and the switch stays only for a load while the voice is active (a change of hat on a note struck straight over another). The heal uses the same write. Not checked on a real DMG; the length glitch is documented for hardware too [R: Pan Docs ▸ Audio details ▸ Obscure behavior, from memory].

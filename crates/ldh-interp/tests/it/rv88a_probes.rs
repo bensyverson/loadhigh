@@ -55,6 +55,10 @@ fn rv88a_a_strike_publishes_in_a_program_that_never_calls_stop() {
 
 /// A shape published, then a tick in which the wave is stopped (no
 /// strike), then a strike: the shape still waits and loads at the strike.
+/// Since 05 Revision 47 each stop is the length stop (question 477 (a)),
+/// and the voice is idle by the step's account, so the load has no DAC
+/// switch (question 488): this read one write a stop, and NR30 $00, the
+/// samples and NR30 $80 at the strike, 18 + 5 writes.
 #[test]
 fn rv88a_a_waiting_shape_survives_a_stop_tick() {
     let body = "let FLAT: u8[32] = [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]
@@ -70,13 +74,14 @@ scene Room {
 start Room
 ";
     let r = records(body, 3).unwrap();
-    assert_eq!(r[0].sound, Some(vec![(0xFF1C, 0x00)]));
-    assert_eq!(r[1].sound, Some(vec![(0xFF1C, 0x00)]));
+    let stop = vec![(0xFF1C, 0x00), (0xFF1B, 0xFF), (0xFF1E, 0x40)];
+    assert_eq!(r[0].sound, Some(stop.clone()));
+    assert_eq!(r[1].sound, Some(stop));
     let w = r[2].sound.clone().unwrap();
-    assert_eq!(w[0], (0xFF1A, 0x00));
-    assert_eq!(w[1], (0xFF30, 0x55));
-    assert_eq!(w[17], (0xFF1A, 0x80));
-    assert_eq!(w.len(), 18 + 5);
+    assert_eq!(w[0], (0xFF30, 0x55));
+    assert_eq!(w[15], (0xFF3F, 0x55));
+    assert_eq!(w[16], (0xFF1A, 0x80));
+    assert_eq!(w.len(), 16 + 5);
 }
 
 /// A goto to the same scene without `seamless` stops what it owns; with

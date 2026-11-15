@@ -91,9 +91,14 @@ mod strike {
     }
 
     /// 05: "only if a new shape is waiting: turn it off, load the 16
-    /// `cells` bytes, turn it on; then write" (question 466 (a)).
+    /// `cells` bytes, turn it on; then write" (question 466 (a)). Since
+    /// Revision 47 only while the voice is active by the step's account
+    /// (question 488), so the voice is struck first: the image's wave
+    /// note has no length bit ($1D), so it rings on.
     #[test]
     fn the_wave_loads_a_waiting_shape_off_and_on_first() {
+        let mut s = SoundStep::default();
+        s.publish(one(2, Mark::Strike), &image());
         let mut l = one(2, Mark::Strike);
         l.fresh = FRESH_SHAPE;
         let mut want = vec![(0xFF1A, 0x00)];
@@ -106,20 +111,26 @@ mod strike {
             (0xFF1D, 0x1C),
             (0xFF1E, 0x9D),
         ]);
-        assert_eq!(step(l), want);
+        assert_eq!(s.publish(l, &image()), want);
     }
 
     /// A shape published without a strike waits for the wave's next one
-    /// (question 466 (b)).
+    /// (question 466 (b)). The stop is the length stop since Revision 47
+    /// (question 477 (a)), and the strike finds the voice idle, so it loads
+    /// with no DAC switch (question 488): this said 1 + 16 + 1 + 5 writes,
+    /// NR30 $00 first.
     #[test]
     fn a_shape_published_without_a_strike_waits_for_the_next() {
         let mut s = SoundStep::default();
         let mut l = one(2, Mark::Stop);
         l.fresh = FRESH_SHAPE;
-        assert_eq!(s.publish(l, &image()), [(0xFF1C, 0x00)]);
+        assert_eq!(
+            s.publish(l, &image()),
+            [(0xFF1C, 0x00), (0xFF1B, 0xFF), (0xFF1E, 0x5D)]
+        );
         let w = s.publish(one(2, Mark::Strike), &image());
-        assert_eq!(w.len(), 1 + 16 + 1 + 5, "{w:x?}");
-        assert_eq!(w[0], (0xFF1A, 0x00));
+        assert_eq!(w.len(), 16 + 5, "{w:x?}");
+        assert_eq!(w[0], (0xFF30, 0xC0));
         // Loaded once: the strike after it finds none waiting.
         assert_eq!(s.publish(one(2, Mark::Strike), &image()).len(), 5);
     }
@@ -180,9 +191,15 @@ mod stop {
         assert_eq!(step(one(3, Mark::Stop)), [(0xFF21, 0x08), (0xFF23, 0x80)]);
     }
 
+    /// Revision 47 (question 477 (a)): the volume to 0, then the length
+    /// stop, NR31 $FF and NR34 the image's byte ($1D) with the length bit,
+    /// no start bit. This read the volume write alone.
     #[test]
-    fn the_wave_zeroes_its_volume() {
-        assert_eq!(step(one(2, Mark::Stop)), [(0xFF1C, 0x00)]);
+    fn the_wave_zeroes_its_volume_then_writes_a_length_of_one() {
+        assert_eq!(
+            step(one(2, Mark::Stop)),
+            [(0xFF1C, 0x00), (0xFF1B, 0xFF), (0xFF1E, 0x5D)]
+        );
     }
 }
 
@@ -194,6 +211,7 @@ fn a_changed_mix_writes_the_master_volume_then_the_pan() {
     );
 }
 
+/// The wave's stop is three writes since Revision 47 (question 477 (a)).
 #[test]
 fn the_voices_go_in_order_and_the_mix_last() {
     let w = step(latch(
@@ -208,6 +226,8 @@ fn the_voices_go_in_order_and_the_mix_last() {
             (0xFF17, 0x08),
             (0xFF19, 0x80),
             (0xFF1C, 0x00),
+            (0xFF1B, 0xFF),
+            (0xFF1E, 0x5D),
             (0xFF21, 0x08),
             (0xFF23, 0x80),
             (0xFF24, 0x53),
