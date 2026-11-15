@@ -1,0 +1,840 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Creature editor</title>
+<style>
+:root {
+  --bg: #f6f5f2; --panel: #ffffff; --ink: #24231f; --muted: #75716a; --line: #dedbd3;
+  --accent: #2f6f5e; --accent-ink: #ffffff; --bad: #b3372d; --good: #2f6f5e; --warn: #9a6a12;
+  --clear-a: #dcdad4; --clear-b: #ececE7; --gridline: rgba(0,0,0,.28); --unit: rgba(200,60,40,.75);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1c1d1b; --panel: #262725; --ink: #e8e6df; --muted: #9b978d; --line: #3a3b37;
+    --accent: #6fb39d; --accent-ink: #10201a; --bad: #e7776c; --good: #6fb39d; --warn: #d9a441;
+    --clear-a: #3a3b38; --clear-b: #2e2f2c; --gridline: rgba(255,255,255,.3); --unit: rgba(255,130,100,.85);
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -apple-system, sans-serif; }
+button, select, input { font: inherit; color: inherit; }
+button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+button.on, button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+select { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+header h1 { font-size: 15px; margin: 0 8px 0 0; }
+.sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+.group { display: inline-flex; gap: 4px; align-items: center; }
+#status { color: var(--muted); margin-left: auto; }
+#banner { margin: 12px 14px; padding: 10px 14px; border: 1px solid var(--warn); border-radius: 8px; background: var(--panel); }
+#layout { display: grid; grid-template-columns: 210px minmax(0,1fr) 330px; gap: 14px; padding: 14px; align-items: start; }
+@media (max-width: 1100px) { #layout { grid-template-columns: 180px minmax(0,1fr); } #side { grid-column: 1 / -1; } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+#list { position: sticky; top: 56px; max-height: calc(100vh - 72px); overflow: auto; padding: 6px; }
+#list .fam { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 8px 8px 2px; }
+#list button { display: flex; width: 100%; justify-content: space-between; border: 0; background: none; text-align: left; padding: 5px 8px; border-radius: 6px; }
+#list button.cur { background: var(--accent); color: var(--accent-ink); }
+#list small { opacity: .75; }
+.dot { color: var(--warn); font-weight: bold; }
+#tools { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-bottom: 12px; position: sticky; top: 56px; z-index: 4; }
+.sw { width: 34px; height: 34px; border-radius: 6px; border: 2px solid var(--line); padding: 0; position: relative; }
+.sw.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.sw kbd { position: absolute; right: 2px; bottom: 0; font-size: 10px; mix-blend-mode: difference; color: #fff; }
+.sw.clear { background-image: linear-gradient(45deg, var(--clear-a) 25%, transparent 25% 75%, var(--clear-a) 75%), linear-gradient(45deg, var(--clear-a) 25%, var(--clear-b) 25% 75%, var(--clear-a) 75%); background-size: 10px 10px; background-position: 0 0, 5px 5px; }
+section.sheet { margin-bottom: 14px; }
+.frames { display: flex; flex-wrap: wrap; gap: 12px; }
+.frame { display: flex; flex-direction: column; gap: 4px; }
+.frame canvas { border: 1px solid var(--line); cursor: crosshair; touch-action: none; image-rendering: pixelated; }
+.frame .name { font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.frame .acts { display: flex; gap: 4px; }
+.frame .acts button { padding: 1px 7px; font-size: 12px; }
+.chips { display: flex; gap: 4px; flex-wrap: wrap; font-size: 11px; }
+.chip { padding: 0 6px; border-radius: 9px; border: 1px solid var(--line); }
+.chip.ok { color: var(--good); } .chip.no { color: var(--bad); border-color: var(--bad); }
+.note { color: var(--warn); font-size: 12px; margin: 0 0 6px; }
+#side .card { margin-bottom: 14px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.ground { display: inline-block; padding: 8px; border-radius: 6px; border: 1px solid var(--line); }
+.ground canvas { display: block; image-rendering: pixelated; }
+.scales { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.scales figure { margin: 0; text-align: center; font-size: 11px; color: var(--muted); }
+.big { font-size: 22px; font-weight: 600; }
+.units { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.units canvas { border: 2px solid var(--unit); image-rendering: pixelated; }
+.muted { color: var(--muted); }
+#help { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: none; align-items: center; justify-content: center; z-index: 20; }
+#help.open { display: flex; }
+#help .card { max-width: 520px; max-height: 85vh; overflow: auto; padding: 18px 22px; }
+#help kbd, td kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 12px; }
+#help td { padding: 2px 10px 2px 0; vertical-align: top; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Creature editor</h1>
+  <button id="open" class="primary">Open art folder</button>
+  <span class="sep"></span>
+  <span class="group"><button id="undo" disabled title="Undo (Cmd/Ctrl+Z)">Undo</button><button id="redo" disabled title="Redo (Shift+Cmd/Ctrl+Z)">Redo</button></span>
+  <button id="save" disabled title="Save changed sheets in place (Cmd/Ctrl+S)">Save</button>
+  <span class="sep"></span>
+  <span class="group" title="How the editor draws the four shades. The files always keep gray.">Display
+    <button id="pal-green">Green</button><button id="pal-gray">Gray</button></span>
+  <button id="helpbtn" title="Keyboard shortcuts (?)">Help</button>
+  <span id="status"></span>
+</header>
+<div id="banner" hidden></div>
+<div id="layout">
+  <nav id="list" class="card" aria-label="Creatures"></nav>
+  <main id="main"><div id="tools" class="card"></div><div id="sheets"><p class="muted">Pick the <code>examples/music/art/</code> folder to begin. The editor reads and writes the PNGs there in place.</p></div></main>
+  <aside id="side"></aside>
+</div>
+<div id="help"><div class="card">
+  <h2>Keyboard shortcuts</h2>
+  <table>
+    <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td>white (clear on a hat or trick), light, dark, black</td></tr>
+    <tr><td><kbd>P</kbd></td><td>pencil (drag to draw)</td></tr>
+    <tr><td><kbd>F</kbd></td><td>flood fill</td></tr>
+    <tr><td><kbd>I</kbd></td><td>eyedropper (also Alt-click with any tool)</td></tr>
+    <tr><td><kbd>G</kbd></td><td>cycle the unit grid: off, 8 x 8, 8 x 16</td></tr>
+    <tr><td><kbd>-</kbd> <kbd>=</kbd></td><td>zoom out, zoom in</td></tr>
+    <tr><td><kbd>Cmd/Ctrl</kbd>+<kbd>Z</kbd></td><td>undo (per creature)</td></tr>
+    <tr><td><kbd>Shift</kbd>+<kbd>Cmd/Ctrl</kbd>+<kbd>Z</kbd></td><td>redo</td></tr>
+    <tr><td><kbd>Cmd/Ctrl</kbd>+<kbd>S</kbd></td><td>save the sheets that changed</td></tr>
+    <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>previous, next creature</td></tr>
+    <tr><td><kbd>B</kbd></td><td>start or stop the bop preview</td></tr>
+    <tr><td><kbd>?</kbd> <kbd>Esc</kbd></td><td>show or hide this panel</td></tr>
+  </table>
+  <p class="muted">Copy a frame with its Copy button, then press Paste on another frame of the same size. A frame's margin outline is drawn two pixels inside its edge: it turns red when something crosses it.</p>
+  <p class="muted">The display palette changes only how the editor draws. Files are always written as transparent, #aaaaaa, #555555 and #000000.</p>
+</div></div>
+
+<script id="core">
+// Pure functions: no DOM, no I/O. scripts/test_creature_editor.py extracts this block and runs it.
+// A frame is a flat array of shades 0 to 3 (0 is white, or clear on a hat or trick), row-major.
+
+var CRC_TABLE = null;
+function crc32(bytes) {
+  if (!CRC_TABLE) {
+    CRC_TABLE = [];
+    for (var n = 0; n < 256; n++) {
+      var c = n;
+      for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      CRC_TABLE.push(c >>> 0);
+    }
+  }
+  var crc = 0xFFFFFFFF;
+  for (var i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 255] ^ (crc >>> 8);
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+
+function adler32(bytes) {
+  var a = 1, b = 0;
+  for (var i = 0; i < bytes.length; i++) { a = (a + bytes[i]) % 65521; b = (b + a) % 65521; }
+  return ((b << 16) | a) >>> 0;
+}
+
+function be32(n) { return [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]; }
+
+// A zlib stream of stored (uncompressed) blocks: the fallback where CompressionStream is missing, and what the tests use.
+function zlibStored(raw) {
+  var out = [0x78, 0x01];
+  var pos = 0;
+  do {
+    var len = Math.min(65535, raw.length - pos);
+    var last = pos + len >= raw.length ? 1 : 0;
+    out.push(last, len & 255, len >>> 8, (~len) & 255, ((~len) >>> 8) & 255);
+    for (var i = 0; i < len; i++) out.push(raw[pos + i]);
+    pos += len;
+  } while (pos < raw.length);
+  return out.concat(be32(adler32(raw)));
+}
+
+function pngChunk(type, data) {
+  var body = [];
+  for (var i = 0; i < 4; i++) body.push(type.charCodeAt(i));
+  for (var j = 0; j < data.length; j++) body.push(data[j]);
+  return be32(data.length).concat(body, be32(crc32(body)));
+}
+
+// Scanlines of 8-bit RGBA, filter 0. Shade 0 is written (255,255,255,0), as creature_art.py writes it.
+var SHADE_RGBA = [[255, 255, 255, 0], [170, 170, 170, 255], [85, 85, 85, 255], [0, 0, 0, 255]];
+function rawScanlines(w, h, shades) {
+  var raw = [];
+  for (var y = 0; y < h; y++) {
+    raw.push(0);
+    for (var x = 0; x < w; x++) {
+      var p = SHADE_RGBA[shades[y * w + x]];
+      raw.push(p[0], p[1], p[2], p[3]);
+    }
+  }
+  return raw;
+}
+
+// Assembles the file around an already-compressed zlib stream of rawScanlines.
+function buildPng(w, h, zdata) {
+  var sig = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+  var ihdr = be32(w).concat(be32(h), [8, 6, 0, 0, 0]);
+  return sig.concat(pngChunk("IHDR", ihdr), pngChunk("IDAT", zdata), pngChunk("IEND", []));
+}
+
+function encodePngStored(w, h, shades) { return buildPng(w, h, zlibStored(rawScanlines(w, h, shades))); }
+
+function hex(bytes) {
+  var s = "";
+  for (var i = 0; i < bytes.length; i++) s += (bytes[i] < 16 ? "0" : "") + bytes[i].toString(16);
+  return s;
+}
+
+// What shade a decoded pixel stands for. `snapped` is true when the pixel was not exactly one of the four
+// values; `whitePainted` when it was opaque white, which a sprite cannot hold (white is transparent).
+function readPixel(r, g, b, a) {
+  if (a === 0) return { shade: 0, snapped: false, whitePainted: false };
+  if (a === 255) {
+    if (r === 170 && g === 170 && b === 170) return { shade: 1, snapped: false, whitePainted: false };
+    if (r === 85 && g === 85 && b === 85) return { shade: 2, snapped: false, whitePainted: false };
+    if (r === 0 && g === 0 && b === 0) return { shade: 3, snapped: false, whitePainted: false };
+  }
+  if (a < 128) return { shade: 0, snapped: true, whitePainted: false };
+  var v = (r + g + b) / 3;
+  var shade = v < 42.5 ? 3 : v < 127.5 ? 2 : v < 212.5 ? 1 : 0;
+  return { shade: shade, snapped: true, whitePainted: shade === 0 };
+}
+
+// Rows and columns of clear pixels from each edge of a size x size frame: rulings, Thirty-sixth round 20,
+// want at least two on every side.
+function marginCheck(frame, size) {
+  function clearRow(y) { for (var x = 0; x < size; x++) if (frame[y * size + x]) return false; return true; }
+  function clearCol(x) { for (var y = 0; y < size; y++) if (frame[y * size + x]) return false; return true; }
+  var top = 0, bottom = 0, left = 0, right = 0;
+  while (top < size && clearRow(top)) top++;
+  while (bottom < size && clearRow(size - 1 - bottom)) bottom++;
+  while (left < size && clearCol(left)) left++;
+  while (right < size && clearCol(size - 1 - right)) right++;
+  return { top: top, bottom: bottom, left: left, right: right, ok: Math.min(top, bottom, left, right) >= 2 };
+}
+
+// Parts drawn over a pose: a painted pixel replaces the pose's, a clear one leaves it.
+function composite(pose, parts) {
+  var out = pose.slice();
+  for (var p = 0; p < parts.length; p++) {
+    if (!parts[p]) continue;
+    for (var i = 0; i < out.length; i++) if (parts[p][i]) out[i] = parts[p][i];
+  }
+  return out;
+}
+
+// The 8 wide x 16 tall units of a 32 x 32 frame, left to right then top to bottom, as strings of shades.
+function unitKeysOf(frame) {
+  var keys = [];
+  for (var cy = 0; cy < 32; cy += 16) {
+    for (var cx = 0; cx < 32; cx += 8) {
+      var s = "";
+      for (var y = cy; y < cy + 16; y++) for (var x = cx; x < cx + 8; x++) s += frame[y * 32 + x];
+      keys.push(s);
+    }
+  }
+  return keys;
+}
+
+var BLANK_UNIT = new Array(129).join("0");
+
+// The distinct non-blank composed units over poses x hats x (tricks + none), each stored once (rulings,
+// Eighty-sixth round 13). Hat is drawn before trick; they differ only where both paint the same pixel.
+function creatureUnits(poses, hats, tricks) {
+  var seen = {}, list = [];
+  var hatChoices = hats.length ? hats : [null];
+  var trickChoices = [null].concat(tricks);
+  for (var a = 0; a < poses.length; a++) {
+    for (var b = 0; b < hatChoices.length; b++) {
+      for (var c = 0; c < trickChoices.length; c++) {
+        var keys = unitKeysOf(composite(poses[a], [hatChoices[b], trickChoices[c]]));
+        for (var k = 0; k < keys.length; k++) {
+          if (keys[k] !== BLANK_UNIT && !seen[keys[k]]) { seen[keys[k]] = true; list.push(keys[k]); }
+        }
+      }
+    }
+  }
+  return list;
+}
+
+function unitBytes(n) { return n * 32; }
+
+// Units in `now` that `before` lacks, and units `before` had that `now` lacks.
+function unitDiff(before, now) {
+  var had = {}, has = {}, i;
+  for (i = 0; i < before.length; i++) had[before[i]] = true;
+  for (i = 0; i < now.length; i++) has[now[i]] = true;
+  return {
+    added: now.filter(function (k) { return !had[k]; }),
+    removed: before.filter(function (k) { return !has[k]; })
+  };
+}
+
+function coreSelfTests() {
+  var bad = [];
+  function eq(name, got, want) { if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(name + ": got " + JSON.stringify(got) + " want " + JSON.stringify(want)); }
+  var nine = "123456789".split("").map(function (c) { return c.charCodeAt(0); });
+  eq("crc32 check string", crc32(nine), 0xCBF43926);
+  eq("crc32 IEND", crc32([0x49, 0x45, 0x4E, 0x44]), 0xAE426082);
+  eq("adler32 Wikipedia", adler32("Wikipedia".split("").map(function (c) { return c.charCodeAt(0); })), 0x11E60398);
+  eq("empty stored stream", zlibStored([]).length, 2 + 5 + 4);
+  var png = encodePngStored(2, 1, [0, 3]);
+  eq("png signature", png.slice(0, 8), [137, 80, 78, 71, 13, 10, 26, 10]);
+  eq("png ihdr", png.slice(16, 29), [0, 0, 0, 2, 0, 0, 0, 1, 8, 6, 0, 0, 0]);
+  eq("png ends with IEND", png.slice(-12), [0, 0, 0, 0, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82]);
+  eq("pixel exact", readPixel(170, 170, 170, 255), { shade: 1, snapped: false, whitePainted: false });
+  eq("pixel clear", readPixel(9, 9, 9, 0), { shade: 0, snapped: false, whitePainted: false });
+  eq("pixel opaque white", readPixel(255, 255, 255, 255), { shade: 0, snapped: true, whitePainted: true });
+  eq("pixel near dark", readPixel(80, 90, 85, 255).shade, 2);
+  var f = []; for (var i = 0; i < 1024; i++) f.push(0);
+  eq("margin of a blank frame", marginCheck(f, 32).ok, true);
+  f[2 * 32 + 5] = 1;
+  eq("margin top 2", marginCheck(f, 32).top, 2);
+  eq("margin ok with two on every side", marginCheck(f, 32).ok, true);
+  f[1 * 32 + 9] = 1;
+  eq("margin not ok with one", marginCheck(f, 32).ok, false);
+  return bad.concat(selfTestsUnits());
+}
+
+function selfTestsUnits() {
+  var bad = [];
+  function eq(name, got, want) { if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(name + ": got " + JSON.stringify(got) + " want " + JSON.stringify(want)); }
+  function blank() { var f = []; for (var i = 0; i < 1024; i++) f.push(0); return f; }
+  var pose = blank(); pose[5 * 32 + 5] = 3;           // a dot in unit 0 (column 0, upper)
+  var hat = blank(); hat[5 * 32 + 5] = 2;             // a hat that recolors it
+  var trick = blank(); trick[20 * 32 + 20] = 1;       // a trick in the lower half, third column
+  eq("composite replaces", composite(pose, [hat])[5 * 32 + 5], 2);
+  eq("composite clear leaves", composite(pose, [blank()])[5 * 32 + 5], 3);
+  eq("unit count of one dot", creatureUnits([pose], [blank()], []).length, 1);
+  eq("hat makes a second version", creatureUnits([pose], [blank(), hat], []).length, 2);
+  eq("trick adds its unit, and the unit without it is blank", creatureUnits([pose], [blank()], [trick]).length, 2);
+  eq("same dot in two places is two units", creatureUnits([pose, pose], [blank()], []).length, 1);
+  var two = blank(); two[5 * 32 + 5 + 8] = 3;         // the same dot one unit to the right: same unit content
+  eq("identical units are stored once", creatureUnits([pose, two], [blank()], []).length, 1);
+  var d = unitDiff(["a", "b"], ["b", "c"]);
+  eq("unit diff", d, { added: ["c"], removed: ["a"] });
+  eq("unit bytes", unitBytes(885), 28320);
+  return bad;
+}
+</script>
+
+<script>
+"use strict";
+(function () {
+// ---- the roster (scripts/creature_art.py) ----
+var FAMILIES = {
+  pulse: ["froggy", "big-miss-amelia", "sophia", "breadcat", "huggy", "zoey"],
+  wave: ["floppy", "cinnamon", "snowy", "sunny", "beijo"],
+  noise: ["stripey", "chocolate", "jizo", "ketchup"]
+};
+var HATS = { pulse: ["eighth", "quarter", "half"], wave: ["triangle", "saw", "round", "square"], noise: ["hiss", "buzz"] };
+var TRICKS = ["shades", "phones", "bowtie", "feather", "patch"];
+var POSES = ["rest", "sing", "change"];
+var ROSTER = [], FAMILY_OF = {};
+Object.keys(FAMILIES).forEach(function (f) { FAMILIES[f].forEach(function (n) { ROSTER.push(n); FAMILY_OF[n] = f; }); });
+
+var PALETTES = {
+  green: ["#E8F8E0", "#B0F088", "#509878", "#202850"],
+  gray: ["#ffffff", "#aaaaaa", "#555555", "#000000"]
+};
+var SHADE_NAMES = ["white", "light", "dark", "black"];
+var CLEAR_TIP = "A part cannot paint white. White is the ground showing through the sprite, so the sheet stores it as transparent, and a part's transparent pixel leaves the pose's pixel as it is. Use clear to erase.";
+
+// ---- state ----
+var S = {
+  dir: null, creatures: {}, current: null, tool: "pencil", ink: 2, zoom: 10, grid: 0,
+  clip: null, palette: "green", pose: 0, hat: -1, trick: -1, bpm: 100, bop: true
+};
+try { var savedPal = localStorage.getItem("ldh-editor-palette"); if (savedPal === "gray" || savedPal === "green") S.palette = savedPal; } catch (e) {}
+
+var $ = function (id) { return document.getElementById(id); };
+function el(tag, attrs, kids) {
+  var e = document.createElement(tag);
+  Object.keys(attrs || {}).forEach(function (k) {
+    if (k === "text") e.textContent = attrs[k]; else if (k === "class") e.className = attrs[k]; else if (k.slice(0, 2) === "on") e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]);
+  });
+  (kids || []).forEach(function (c) { e.appendChild(c); });
+  return e;
+}
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+function status(msg) { $("status").textContent = msg; }
+
+// ---- creatures ----
+function layouts(name) {
+  var fam = FAMILY_OF[name];
+  return [
+    { key: "poses", file: name + ".png", size: 32, labels: POSES, part: false, title: "Poses" },
+    { key: "hats", file: name + "-hats.png", size: 32, labels: HATS[fam], part: true, title: "Hats (" + fam + ")" },
+    { key: "tricks", file: name + "-tricks.png", size: 32, labels: TRICKS, part: true, title: "Tricks" },
+    { key: "chooser", file: name + "-chooser.png", size: 16, labels: ["chooser"], part: false, title: "Chooser" }
+  ];
+}
+function blankFrame(size) { return new Uint8Array(size * size); }
+
+function newCreature(name) {
+  var c = { name: name, family: FAMILY_OF[name], sheets: {}, undo: [], redo: [], baseline: [], found: false };
+  layouts(name).forEach(function (l) {
+    l.frames = l.labels.map(function () { return blankFrame(l.size); });
+    l.saved = l.frames.map(function (f) { return f.slice(); });
+    l.exists = false; l.notice = ""; l.stray = {};
+    c.sheets[l.key] = l;
+  });
+  return c;
+}
+function frameLists(c) {
+  return { poses: c.sheets.poses.frames.map(Array.from), hats: c.sheets.hats.frames.map(Array.from), tricks: c.sheets.tricks.frames.map(Array.from) };
+}
+function unitsOf(c) { var f = frameLists(c); return creatureUnits(f.poses, f.hats, f.tricks); }
+function sheetDirty(l) { if (l.forceDirty) return true; for (var i = 0; i < l.frames.length; i++) { var a = l.frames[i], b = l.saved[i]; for (var j = 0; j < a.length; j++) if (a[j] !== b[j]) return true; } return false; }
+function dirtyOf(c) { return Object.keys(c.sheets).filter(function (k) { return sheetDirty(c.sheets[k]); }); }
+function anyDirty() { return ROSTER.some(function (n) { var c = S.creatures[n]; return c && c.found && dirtyOf(c).length; }); }
+
+// ---- PNG in and out ----
+async function decodeSheet(file, l) {
+  var blob = file, bmp = await createImageBitmap(blob, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+  var cv = document.createElement("canvas"); cv.width = bmp.width; cv.height = bmp.height;
+  var ctx = cv.getContext("2d", { willReadFrequently: true }); ctx.drawImage(bmp, 0, 0);
+  var d = ctx.getImageData(0, 0, bmp.width, bmp.height).data, size = l.size;
+  if (bmp.height !== size || bmp.width % size) throw new Error(l.file + " is " + bmp.width + " x " + bmp.height + ", not a row of " + size + " x " + size + " frames");
+  var n = bmp.width / size, frames = [], snapped = 0, white = 0;
+  for (var f = 0; f < n; f++) frames.push(blankFrame(size));
+  for (var y = 0; y < size; y++) for (var x = 0; x < bmp.width; x++) {
+    var i = (y * bmp.width + x) * 4, p = readPixel(d[i], d[i + 1], d[i + 2], d[i + 3]);
+    frames[Math.floor(x / size)][y * size + x % size] = p.shade;
+    if (p.snapped) snapped++; if (p.whitePainted) white++;
+  }
+  var notes = [];
+  if (n !== l.labels.length) notes.push(n + " frames, expected " + l.labels.length);
+  if (snapped) notes.push(snapped + " pixels were not one of the four values and were snapped to the nearest" + (white ? " (" + white + " opaque white" + (l.part ? ": a part cannot paint white" : "") + ", now clear)" : ""));
+  return { frames: frames, notice: notes.join("; ") };
+}
+
+async function encodeSheet(l) {
+  var size = l.size, n = l.frames.length, w = size * n, shades = new Array(w * size);
+  for (var f = 0; f < n; f++) for (var y = 0; y < size; y++) for (var x = 0; x < size; x++) shades[y * w + f * size + x] = l.frames[f][y * size + x];
+  var raw = rawScanlines(w, size, shades), z;
+  if (typeof CompressionStream !== "undefined") {
+    var stream = new Blob([new Uint8Array(raw)]).stream().pipeThrough(new CompressionStream("deflate"));
+    z = Array.from(new Uint8Array(await new Response(stream).arrayBuffer()));
+  } else z = zlibStored(raw);
+  return new Uint8Array(buildPng(w, size, z));
+}
+
+// ---- folder access ----
+function idb() {
+  return new Promise(function (res, rej) {
+    var r = indexedDB.open("ldh-creature-editor", 1);
+    r.onupgradeneeded = function () { r.result.createObjectStore("kv"); };
+    r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); };
+  });
+}
+async function idbGet(k) { var db = await idb(); return new Promise(function (res, rej) { var q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = function () { res(q.result); }; q.onerror = function () { rej(q.error); }; }); }
+async function idbSet(k, v) { var db = await idb(); return new Promise(function (res, rej) { var t = db.transaction("kv", "readwrite"); t.objectStore("kv").put(v, k); t.oncomplete = res; t.onerror = function () { rej(t.error); }; }); }
+
+async function ensurePermission(handle) {
+  var opts = { mode: "readwrite" };
+  if ((await handle.queryPermission(opts)) === "granted") return true;
+  return (await handle.requestPermission(opts)) === "granted";
+}
+
+async function loadFolder(handle) {
+  S.dir = handle; S.creatures = {}; S.current = null;
+  var names = {};
+  for await (var entry of handle.values()) if (entry.kind === "file" && /\.png$/i.test(entry.name)) names[entry.name] = entry;
+  var problems = [];
+  for (var i = 0; i < ROSTER.length; i++) {
+    var c = newCreature(ROSTER[i]);
+    for (var k in c.sheets) {
+      var l = c.sheets[k];
+      if (!names[l.file]) continue;
+      c.found = true;
+      try {
+        var r = await decodeSheet(await names[l.file].getFile(), l);
+        l.frames = r.frames; l.notice = r.notice; l.exists = true;
+        // Pad or trim to the expected frame count so every slot has a grid.
+        while (l.frames.length < l.labels.length) l.frames.push(blankFrame(l.size));
+        l.frames.length = l.labels.length;
+        l.saved = l.frames.map(function (f) { return f.slice(); });
+        l.forceDirty = !!r.notice;  // a snapped or short sheet is rewritten on save
+      } catch (e) { problems.push(l.file + ": " + e.message); }
+    }
+    c.baseline = unitsOf(c);
+    S.creatures[c.name] = c;
+  }
+  var found = ROSTER.filter(function (n) { return S.creatures[n].found; });
+  if (!found.length) { banner("No creature sheets found in that folder. Pick examples/music/art/."); S.dir = null; return false; }
+  banner(problems.length ? "Could not read: " + problems.join("; ") : "");
+  S.current = found[0]; S.hat = -1; S.trick = -1;
+  renderAll(); status(found.length + " creatures");
+  return true;
+}
+
+function banner(msg) { var b = $("banner"); b.hidden = !msg; b.textContent = msg || ""; }
+
+async function pickFolder() {
+  try {
+    var handle = await window.showDirectoryPicker({ id: "ldh-art", mode: "readwrite" });
+    try { await idbSet("dir", handle); } catch (e) {}
+    await loadFolder(handle);
+  } catch (e) { if (e.name !== "AbortError") banner("Could not open the folder: " + e.message); }
+}
+
+async function reopenRemembered() {
+  try {
+    var handle = await idbGet("dir");
+    if (!handle) return;
+    var b = $("banner"); b.hidden = false; b.textContent = "";
+    var btn = el("button", { class: "primary", text: "Reopen " + handle.name + "/", onclick: async function () {
+      try { if (await ensurePermission(handle)) await loadFolder(handle); } catch (e) { banner("Could not reopen: " + e.message); }
+    } });
+    b.appendChild(document.createTextNode("Last folder: "));
+    b.appendChild(btn);
+  } catch (e) {}
+}
+
+async function saveAll() {
+  var wrote = [];
+  try {
+    if (!(await ensurePermission(S.dir))) { banner("Write permission was not granted."); return; }
+    for (var n of ROSTER) {
+      var c = S.creatures[n];
+      if (!c || !c.found) continue;
+      for (var k of dirtyOf(c)) {
+        var l = c.sheets[k], bytes = await encodeSheet(l);
+        var fh = await S.dir.getFileHandle(l.file, { create: true }), w = await fh.createWritable();
+        await w.write(bytes); await w.close();
+        l.saved = l.frames.map(function (f) { return f.slice(); }); l.exists = true; l.notice = ""; l.forceDirty = false;
+        wrote.push(l.file);
+      }
+      c.baseline = unitsOf(c);
+    }
+    status(wrote.length ? "Saved " + wrote.length + " sheet" + (wrote.length > 1 ? "s" : "") + ": " + wrote.join(", ") : "Nothing changed");
+  } catch (e) { banner("Save failed: " + e.message); }
+  renderAll();
+}
+
+// ---- editing ----
+function cur() { return S.creatures[S.current]; }
+function commit(c, sheetKey, idx, before) {
+  var after = c.sheets[sheetKey].frames[idx];
+  var same = true; for (var i = 0; i < after.length; i++) if (after[i] !== before[i]) { same = false; break; }
+  if (same) return;
+  c.undo.push({ sheet: sheetKey, idx: idx, before: before, after: after.slice() }); c.redo = [];
+  refresh(sheetKey, idx);
+}
+function undo() { var c = cur(); if (!c || !c.undo.length) return; var e = c.undo.pop(); c.sheets[e.sheet].frames[e.idx].set(e.before); c.redo.push(e); refresh(e.sheet, e.idx); }
+function redo() { var c = cur(); if (!c || !c.redo.length) return; var e = c.redo.pop(); c.sheets[e.sheet].frames[e.idx].set(e.after); c.undo.push(e); refresh(e.sheet, e.idx); }
+
+function inkFor() { return S.ink; }
+function setPx(l, f, x, y, v) { var g = l.frames[f]; g[y * l.size + x] = v; }
+function flood(l, f, x, y, v) {
+  var g = l.frames[f], n = l.size, from = g[y * n + x];
+  if (from === v) return;
+  var stack = [[x, y]];
+  while (stack.length) {
+    var p = stack.pop(), px = p[0], py = p[1];
+    if (px < 0 || py < 0 || px >= n || py >= n || g[py * n + px] !== from) continue;
+    g[py * n + px] = v; stack.push([px + 1, py], [px - 1, py], [px, py + 1], [px, py - 1]);
+  }
+}
+function line(x0, y0, x1, y1, fn) {
+  var dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx + dy;
+  for (;;) { fn(x0, y0); if (x0 === x1 && y0 === y1) break; var e2 = 2 * err; if (e2 >= dy) { err += dy; x0 += sx; } if (e2 <= dx) { err += dx; y0 += sy; } }
+}
+
+function attachCanvas(cv, l, f) {
+  var drag = null;
+  function cell(ev) {
+    var r = cv.getBoundingClientRect(), s = r.width / l.size;
+    return [Math.max(0, Math.min(l.size - 1, Math.floor((ev.clientX - r.left) / s))), Math.max(0, Math.min(l.size - 1, Math.floor((ev.clientY - r.top) / s)))];
+  }
+  cv.addEventListener("pointerdown", function (ev) {
+    if (ev.button !== 0) return;
+    var c = cur(), p = cell(ev);
+    if (S.tool === "pick" || ev.altKey) { pickInk(l, l.frames[f][p[1] * l.size + p[0]]); return; }
+    var before = l.frames[f].slice(), v = inkFor(l);
+    if (S.tool === "fill") { flood(l, f, p[0], p[1], v); commit(c, l.key, f, before); return; }
+    cv.setPointerCapture(ev.pointerId);
+    drag = { before: before, last: p };
+    setPx(l, f, p[0], p[1], v); drawFrame(cv, l, f);
+  });
+  cv.addEventListener("pointermove", function (ev) {
+    if (!drag) return;
+    var p = cell(ev), v = inkFor(l);
+    if (p[0] === drag.last[0] && p[1] === drag.last[1]) return;
+    line(drag.last[0], drag.last[1], p[0], p[1], function (x, y) { setPx(l, f, x, y, v); });
+    drag.last = p; drawFrame(cv, l, f);
+  });
+  function end() { if (!drag) return; var d = drag; drag = null; commit(cur(), l.key, f, d.before); }
+  cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+}
+function pickInk(l, shade) { S.ink = shade; renderTools(); }
+
+// ---- drawing ----
+function palette() { return PALETTES[S.palette]; }
+function drawFrame(cv, l, f) {
+  var z = S.zoom, n = l.size, ctx = cv.getContext("2d"), g = l.frames[f], pal = palette();
+  var ca = css("--clear-a"), cb = css("--clear-b");
+  for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) {
+    var s = g[y * n + x];
+    ctx.fillStyle = (s === 0 && l.part) ? ((x + y) % 2 ? ca : cb) : pal[s];
+    ctx.fillRect(x * z, y * z, z, z);
+  }
+  if (S.grid) {
+    ctx.strokeStyle = css("--gridline"); ctx.lineWidth = 1; ctx.beginPath();
+    var uw = 8, uh = S.grid === 1 ? 8 : 16;
+    for (var gx = uw; gx < n; gx += uw) { ctx.moveTo(gx * z + .5, 0); ctx.lineTo(gx * z + .5, n * z); }
+    for (var gy = uh; gy < n; gy += uh) { ctx.moveTo(0, gy * z + .5); ctx.lineTo(n * z, gy * z + .5); }
+    ctx.stroke();
+  }
+  if (n === 32) {
+    var m = marginCheck(g, 32);
+    ctx.strokeStyle = m.ok ? css("--good") : css("--bad"); ctx.setLineDash([4, 3]); ctx.lineWidth = 1;
+    ctx.strokeRect(2 * z + .5, 2 * z + .5, 28 * z - 1, 28 * z - 1); ctx.setLineDash([]);
+  }
+}
+
+function chips(l, f) {
+  var box = el("div", { class: "chips" });
+  function chip(text, ok, title) { box.appendChild(el("span", { class: "chip " + (ok ? "ok" : "no"), text: text, title: title })); }
+  chip("4 values", true, "Frames hold only the four shades; any stray pixel was snapped on load (see the note on the sheet).");
+  if (l.size === 32) {
+    var m = marginCheck(l.frames[f], 32);
+    chip("margin " + (m.ok ? "ok" : "T" + m.top + " B" + m.bottom + " L" + m.left + " R" + m.right), m.ok,
+      "Clear rows or columns from each edge: top " + m.top + ", bottom " + m.bottom + ", left " + m.left + ", right " + m.right + ". At least 2 on every side (rulings, Thirty-sixth round 20).");
+  }
+  if (l.part) chip("no white", true, CLEAR_TIP);
+  return box;
+}
+
+// ---- rendering the page ----
+var frameEls = {};   // "sheet:idx" -> {cv, chips, holder}
+function renderAll() { renderList(); renderTools(); renderMain(); renderSide(); updateButtons(); }
+
+function renderList() {
+  var box = $("list"); box.textContent = "";
+  Object.keys(FAMILIES).forEach(function (fam) {
+    var names = FAMILIES[fam].filter(function (n) { return S.creatures[n] && S.creatures[n].found; });
+    if (!names.length) return;
+    box.appendChild(el("div", { class: "fam", text: fam }));
+    names.forEach(function (n) {
+      var c = S.creatures[n], dirty = dirtyOf(c).length;
+      var b = el("button", { class: n === S.current ? "cur" : "", onclick: function () { S.current = n; S.hat = -1; S.trick = -1; renderAll(); } }, [
+        el("span", { text: n }), el("small", {}, [])]);
+      b.lastChild.textContent = (dirty ? "● " : "") + c.baseline.length + " u";
+      if (dirty) b.lastChild.className = "dot";
+      box.appendChild(b);
+    });
+  });
+}
+
+function renderTools() {
+  var t = $("tools"); if (!t || !cur()) return;
+  t.textContent = "";
+  var pal = palette();
+  function swatch(s, label, extra) {
+    return el("button", { class: "sw" + (extra || "") + (S.ink === s ? " on" : ""), title: label + " (key " + (s + 1) + ")" + (extra ? ". " + CLEAR_TIP : ""),
+      style: extra ? "" : "background:" + pal[s], onclick: function () { S.ink = s; renderTools(); } }, [el("kbd", { text: String(s + 1) })]);
+  }
+  var poseSw = el("span", { class: "group" }, [swatch(0, "white"), swatch(1, "light"), swatch(2, "dark"), swatch(3, "black")]);
+  var partSw = el("span", { class: "group", title: CLEAR_TIP }, [swatch(0, "clear", " clear"), swatch(1, "light"), swatch(2, "dark"), swatch(3, "black")]);
+  t.appendChild(el("span", { class: "group" }, [el("span", { class: "muted", text: "Poses, chooser" }), poseSw]));
+  t.appendChild(el("span", { class: "group" }, [el("span", { class: "muted", text: "Hats, tricks" }), partSw]));
+  var tg = el("span", { class: "group" });
+  [["pencil", "Pencil (P)"], ["fill", "Fill (F)"], ["pick", "Eyedropper (I)"]].forEach(function (x) {
+    tg.appendChild(el("button", { class: S.tool === x[0] ? "on" : "", text: x[1], onclick: function () { S.tool = x[0]; renderTools(); } }));
+  });
+  t.appendChild(tg);
+  var grid = el("select", { title: "Unit grid overlay (G)", onchange: function (e) { S.grid = +e.target.value; redrawFrames(); } }, [
+    el("option", { value: "0", text: "no unit grid" }), el("option", { value: "1", text: "8 x 8 units" }), el("option", { value: "2", text: "8 x 16 units" })]);
+  grid.value = String(S.grid); t.appendChild(grid);
+  var zoom = el("input", { type: "range", min: "5", max: "20", value: String(S.zoom), title: "Zoom (- and =)", oninput: function (e) { S.zoom = +e.target.value; renderMain(); } });
+  t.appendChild(el("span", { class: "group" }, [el("span", { class: "muted", text: "zoom" }), zoom]));
+}
+
+function renderMain() {
+  var main = $("sheets"), c = cur();
+  main.textContent = ""; frameEls = {};
+  if (!c) { main.appendChild(el("p", { class: "muted", text: "Pick the examples/music/art/ folder to begin." })); return; }
+  Object.keys(c.sheets).forEach(function (k) {
+    var l = c.sheets[k];
+    var sec = el("section", { class: "sheet card" });
+    sec.appendChild(el("h2", { text: l.title + " — " + l.file + (sheetDirty(l) && l.exists ? "  (edited)" : "") + (l.exists ? "" : "  (file missing: a blank sheet will be created on save)") }));
+    if (l.notice) sec.appendChild(el("p", { class: "note", text: l.notice }));
+    var row = el("div", { class: "frames" });
+    l.frames.forEach(function (fr, i) {
+      var cv = el("canvas", { width: l.size * S.zoom, height: l.size * S.zoom, "aria-label": l.labels[i] });
+      cv.style.width = cv.width + "px"; cv.style.height = cv.height + "px";
+      attachCanvas(cv, l, i); drawFrame(cv, l, i);
+      var copyB = el("button", { text: "Copy", title: "Copy this frame", onclick: function () { S.clip = { size: l.size, data: l.frames[i].slice(), from: k + ":" + l.labels[i], part: l.part }; renderMain(); } });
+      var can = S.clip && S.clip.size === l.size && !(S.clip.from === k + ":" + l.labels[i]);
+      var pasteB = el("button", { text: "Paste", title: S.clip ? "Paste " + S.clip.from + " here" : "Copy a frame first", onclick: function () {
+        var before = l.frames[i].slice(); l.frames[i].set(S.clip.data); commit(c, k, i, before); } });
+      if (!can) pasteB.disabled = true;
+      var holder = el("div", { class: "frame" }, [
+        el("div", { class: "name" }, [el("span", { text: l.labels[i] }), el("span", { class: "acts" }, [copyB, pasteB])]), cv, chips(l, i)]);
+      frameEls[k + ":" + i] = { cv: cv, holder: holder, l: l, i: i };
+      row.appendChild(holder);
+    });
+    sec.appendChild(row); main.appendChild(sec);
+  });
+}
+function redrawFrames() { Object.keys(frameEls).forEach(function (k) { var e = frameEls[k]; drawFrame(e.cv, e.l, e.i); }); }
+
+var refreshPending = false;
+function refresh(sheetKey, idx) {
+  var e = frameEls[sheetKey + ":" + idx];
+  if (e) { drawFrame(e.cv, e.l, e.i); var old = e.holder.lastChild; e.holder.replaceChild(chips(e.l, e.i), old); }
+  if (refreshPending) return; refreshPending = true;
+  requestAnimationFrame(function () { refreshPending = false; renderList(); renderSide(); updateButtons(); markEdited(); });
+}
+function markEdited() {
+  var c = cur(); if (!c) return;
+  document.querySelectorAll("section.sheet h2").forEach(function (h, i) {
+    var l = c.sheets[Object.keys(c.sheets)[i]]; if (!l) return;
+    h.textContent = l.title + " — " + l.file + (sheetDirty(l) && l.exists ? "  (edited)" : "") + (l.exists ? "" : "  (file missing: a blank sheet will be created on save)");
+  });
+}
+function updateButtons() {
+  var c = cur();
+  $("undo").disabled = !c || !c.undo.length; $("redo").disabled = !c || !c.redo.length;
+  $("save").disabled = !anyDirty();
+  $("pal-green").className = S.palette === "green" ? "on" : ""; $("pal-gray").className = S.palette === "gray" ? "on" : "";
+}
+
+// ---- side panel: preview, bop, cost ----
+var bopRaf = 0, bopCanvases = [];
+function composeFor(c, pose) {
+  var f = frameLists(c), parts = [];
+  if (S.hat >= 0 && f.hats[S.hat]) parts.push(f.hats[S.hat]);
+  if (S.trick >= 0 && f.tricks[S.trick]) parts.push(f.tricks[S.trick]);
+  return composite(f.poses[pose], parts);
+}
+function paintShades(cv, shades, scale, dy) {
+  var ctx = cv.getContext("2d"), pal = palette(); ctx.fillStyle = pal[0]; ctx.fillRect(0, 0, cv.width, cv.height);
+  for (var y = 0; y < 32; y++) for (var x = 0; x < 32; x++) {
+    var s = shades[y * 32 + x]; if (!s) continue;
+    ctx.fillStyle = pal[s]; ctx.fillRect(x * scale, (y + dy) * scale, scale, scale);
+  }
+}
+function ground(cv) { var g = el("span", { class: "ground" }, [cv]); g.style.background = palette()[0]; return g; }
+function pick(options, value, on) {
+  // options: list of labels, the first being "none" when value -1 is allowed
+  var s = el("select", { onchange: function (e) { on(+e.target.value); } });
+  options.forEach(function (o) { s.appendChild(el("option", { value: String(o[0]), text: o[1] })); });
+  s.value = String(value); return s;
+}
+
+function renderSide() {
+  var side = $("side"), c = cur(); side.textContent = "";
+  cancelAnimationFrame(bopRaf); bopCanvases = [];
+  if (!c) return;
+  var hats = [[-1, "no hat"]].concat(c.sheets.hats.labels.map(function (n, i) { return [i, n]; }));
+  var tricks = [[-1, "no trick"]].concat(TRICKS.map(function (n, i) { return [i, n]; }));
+  if (S.hat >= c.sheets.hats.labels.length) S.hat = -1;
+
+  var pv = el("div", { class: "card" }); pv.appendChild(el("h2", { text: "Preview" }));
+  var row = el("div", { class: "row" });
+  row.appendChild(pick(POSES.map(function (n, i) { return [i, n]; }), S.pose, function (v) { S.pose = v; renderSide(); }));
+  row.appendChild(pick(hats, S.hat, function (v) { S.hat = v; renderSide(); }));
+  row.appendChild(pick(tricks, S.trick, function (v) { S.trick = v; renderSide(); }));
+  pv.appendChild(row);
+  var shades = composeFor(c, S.pose), sc = el("div", { class: "scales" });
+  [1, 2, 4].forEach(function (s) {
+    var cv = el("canvas", { width: 32 * s, height: 32 * s }); paintShades(cv, shades, s, 0);
+    sc.appendChild(el("figure", {}, [ground(cv), el("figcaption", { text: s + "x" })]));
+  });
+  pv.appendChild(sc); side.appendChild(pv);
+
+  var bp = el("div", { class: "card" }); bp.appendChild(el("h2", { text: "Bop" }));
+  var br = el("div", { class: "row" });
+  var slider = el("input", { type: "range", min: "60", max: "180", value: String(S.bpm), oninput: function (e) { S.bpm = +e.target.value; lab.textContent = S.bpm + " bpm"; } });
+  var lab = el("span", { text: S.bpm + " bpm" });
+  br.appendChild(slider); br.appendChild(lab);
+  br.appendChild(el("button", { text: S.bop ? "Pause" : "Play", onclick: function () { S.bop = !S.bop; renderSide(); } }));
+  bp.appendChild(br);
+  var bs = el("div", { class: "scales" });
+  POSES.forEach(function (n, i) {
+    var cv = el("canvas", { width: 96, height: 96 + 3 }); bopCanvases.push([cv, composeFor(c, i)]);
+    bs.appendChild(el("figure", {}, [ground(cv), el("figcaption", { text: n })]));
+  });
+  bp.appendChild(bs);
+  bp.appendChild(el("p", { class: "muted", text: "One pixel down on the beat, back up half a beat later." }));
+  side.appendChild(bp);
+  bopFrame();
+
+  var units = unitsOf(c), d = unitDiff(c.baseline, units);
+  var total = 0; ROSTER.forEach(function (n) { var x = S.creatures[n]; if (x && x.found) total += (x === c ? units : x.baseline).length; });
+  var cost = el("div", { class: "card" }); cost.appendChild(el("h2", { text: "Tile cost" }));
+  cost.appendChild(el("div", { class: "big", text: units.length + " units, " + (unitBytes(units.length) / 1024).toFixed(2) + " KB" }));
+  cost.appendChild(el("p", { class: "muted", text: "Distinct 8 x 16 units over " + POSES.length + " poses x " + Math.max(1, c.sheets.hats.labels.length) + " hats x (" + TRICKS.length + " tricks + none), each stored once, 32 bytes a unit." }));
+  cost.appendChild(el("p", { text: "Since open or save: +" + d.added.length + " new, −" + d.removed.length + " gone." }));
+  cost.appendChild(el("p", { class: "muted", text: "All creatures: " + total + " units, " + (unitBytes(total) / 1024).toFixed(1) + " KB." }));
+  if (d.added.length) {
+    cost.appendChild(el("p", { text: "New units (outlined):" }));
+    var u = el("div", { class: "units" });
+    d.added.slice(0, 60).forEach(function (k) {
+      var cv = el("canvas", { width: 32, height: 64, title: "an 8 x 16 unit this edit made new" }), ctx = cv.getContext("2d"), pal = palette();
+      for (var i = 0; i < 128; i++) { ctx.fillStyle = pal[+k[i]]; ctx.fillRect((i % 8) * 4, Math.floor(i / 8) * 4, 4, 4); }
+      u.appendChild(cv);
+    });
+    cost.appendChild(u);
+    if (d.added.length > 60) cost.appendChild(el("p", { class: "muted", text: "and " + (d.added.length - 60) + " more" }));
+  }
+  side.appendChild(cost);
+}
+
+function bopFrame() {
+  if (!bopCanvases.length) return;
+  var beat = 60000 / S.bpm, t = performance.now() % beat, down = S.bop && t < beat / 2 ? 1 : 0;
+  bopCanvases.forEach(function (b) { paintShades(b[0], b[1], 3, down); });
+  bopRaf = requestAnimationFrame(S.bop ? bopFrame : function () {});
+}
+
+// ---- wiring ----
+function setPalette(p) { S.palette = p; try { localStorage.setItem("ldh-editor-palette", p); } catch (e) {} renderAll(); }
+$("pal-green").onclick = function () { setPalette("green"); };
+$("pal-gray").onclick = function () { setPalette("gray"); };
+$("open").onclick = pickFolder;
+$("undo").onclick = undo; $("redo").onclick = redo; $("save").onclick = saveAll;
+$("helpbtn").onclick = function () { $("help").classList.toggle("open"); };
+$("help").onclick = function (e) { if (e.target === $("help")) $("help").classList.remove("open"); };
+window.addEventListener("beforeunload", function (e) { if (anyDirty()) { e.preventDefault(); e.returnValue = ""; } });
+if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () { redrawFrames(); });
+
+document.addEventListener("keydown", function (e) {
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== "range") return;
+  var mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
+  if (mod && k === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (mod && k === "y") { e.preventDefault(); redo(); return; }
+  if (mod && k === "s") { e.preventDefault(); if (!$("save").disabled) saveAll(); return; }
+  if (mod || e.altKey) return;
+  if (k >= "1" && k <= "4") { S.ink = +k - 1; renderTools(); }
+  else if (k === "p") { S.tool = "pencil"; renderTools(); }
+  else if (k === "f") { S.tool = "fill"; renderTools(); }
+  else if (k === "i") { S.tool = "pick"; renderTools(); }
+  else if (k === "g") { S.grid = (S.grid + 1) % 3; renderTools(); redrawFrames(); }
+  else if (k === "-" || k === "=" || k === "+") { S.zoom = Math.max(5, Math.min(20, S.zoom + (k === "-" ? -1 : 1))); renderMain(); }
+  else if (k === "b") { S.bop = !S.bop; renderSide(); }
+  else if (k === "[" || k === "]") {
+    var names = ROSTER.filter(function (n) { return S.creatures[n] && S.creatures[n].found; }), i = names.indexOf(S.current);
+    if (i >= 0) { S.current = names[(i + (k === "]" ? 1 : names.length - 1)) % names.length]; S.hat = -1; S.trick = -1; renderAll(); }
+  }
+  else if (k === "?") $("help").classList.toggle("open");
+  else if (k === "escape") $("help").classList.remove("open");
+});
+
+if (!window.showDirectoryPicker) {
+  $("open").disabled = true;
+  banner("This browser cannot open folders (the File System Access API). Open this page in Chrome, Edge or Arc to read and write the PNGs in place.");
+} else reopenRemembered();
+updateButtons();
+})();
+</script>
+</body>
+</html>
