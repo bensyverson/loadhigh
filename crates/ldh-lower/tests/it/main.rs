@@ -6,5 +6,6 @@ mod rv112_probes;
 mod rv112_reach;
 mod rv113_lowering;
 mod shapes;
+mod sprites;
 mod support;
 mod text;

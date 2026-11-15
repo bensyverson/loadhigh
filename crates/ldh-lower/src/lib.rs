@@ -30,6 +30,7 @@ mod layout_map;
 mod memory;
 mod model;
 mod program;
+mod sprites;
 mod statics;
 mod stmts;
 mod text;
@@ -47,5 +48,17 @@ use ldh_ir::lir;
 /// kind, the dispatches and their raise rules, and every script as
 /// blocks. A program the checker refused is [`LowerError::NotRunnable`].
 pub fn lower(checked: &ldh_check::Checked<'_>) -> Result<lir::Program, LowerError> {
-    program::lower(checked)
+    program::lower(checked, &[])
+}
+
+/// [`lower`] with the sprites' converted art, which a host made (07 ▸
+/// Portability: the lowering reads no file): each kind whose sheet is in
+/// `art` is drawn by phase 6, its tiles placed in video memory past the
+/// game font's (09 ▸ Shared types across the seam); a kind whose sheet is
+/// not draws nothing, as on the interpreter.
+pub fn lower_with_art(
+    checked: &ldh_check::Checked<'_>,
+    art: &[lir::SheetArt],
+) -> Result<lir::Program, LowerError> {
+    program::lower(checked, art)
 }

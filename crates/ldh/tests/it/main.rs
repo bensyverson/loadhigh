@@ -15,6 +15,7 @@ mod fuzz;
 mod measure_report;
 mod measure_s7;
 mod review_probes;
+mod rom0_overflow;
 mod rv102_fixes;
 mod rv102_probes;
 mod rv107_fixes;

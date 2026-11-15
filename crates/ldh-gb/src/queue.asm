@@ -1,8 +1,8 @@
 ; The write queue's visible lane (04 §7; 06 ▸ Memory layout, ▸ Interrupts
 ; steps 1 to 3), ported from spike S3's hardware layer
 ; (spikes/s3/include/hwlayer.inc, where B = 170 and E = 5 were measured)
-; without its `double` lane, its shadow OAM and its register shadows,
-; which no construct the backend lowers needs yet. ldh-gb appends it to
+; without its `double` lane and its register shadows, which no construct
+; the backend lowers needs yet; the shadow OAM is sprites.asm's. ldh-gb appends it to
 ; runtime.asm in a program that writes, after defining QUEUE, DRAIN_B,
 ; DRAIN_E, GROUP_CHARGE and QUEUE_END (and TEXT_U8 when a text has a u8
 ; hole) from the LIR's write queue, the profile's figures.
@@ -21,7 +21,11 @@ DEF STOP_NONE EQU 0
 DEF STOP_ENTRY EQU 1
 DEF STOP_GROUP EQU 2
 DEF GROUP_ALLOW_TEAR EQU 1
+IF DEF(SPRITES)
+DEF LCDC_SHOWN EQU $97  ; LCD on, BG tile data at $8000, BG map $9800, 8x16 objects on, BG on
+ELSE
 DEF LCDC_SHOWN EQU $91  ; LCD on, BG tile data at $8000, BG map $9800, BG on
+ENDC
 
 SECTION "queue.asm:@LINE@:hram", HRAM
 hFrameReady:: db        ; the one byte that publishes a frame (04 §7)
@@ -209,6 +213,9 @@ FlushPublished:
 	ldh [hDrainCount], a
 	xor a
 	ldh [hFrameReady], a
+IF DEF(SPRITES)
+	call hDMA               ; the frame's shadow OAM, as step 2 copies it
+ENDC
 .drain
 	di
 .again

@@ -33,6 +33,8 @@ ldh-interp.workspace = true
 ldh-lower.workspace = true
 # The built ROMs: ldh-gb emits the assembly gbcli builds.
 ldh-gb.workspace = true
+# Pong's sprite art, converted as `ldh build` converts it.
+ldh-assets.workspace = true
 
 [lints]
 workspace = true

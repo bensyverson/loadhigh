@@ -196,6 +196,7 @@ name = "ldh-oracle"
 version = "0.1.0"
 dependencies = [
  "gbcli-protocol",
+ "ldh-assets",
  "ldh-check",
  "ldh-diag",
  "ldh-gb",

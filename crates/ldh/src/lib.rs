@@ -11,6 +11,7 @@
 pub mod args;
 pub mod args_interp;
 pub mod build;
+mod build_rom0;
 pub mod check;
 pub mod envelope;
 pub mod error;

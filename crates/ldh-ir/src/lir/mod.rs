@@ -11,6 +11,7 @@
 
 mod code;
 mod scalar;
+mod sprites;
 
 use serde::{Deserialize, Serialize};
 
@@ -19,6 +20,7 @@ use crate::input::Button;
 pub use code::{
     Arith, Block, BlockId, Compare, Cond, EmitVia, EndAction, Op, Operand, Term, TextPiece,
 };
+pub use sprites::{ArtObject, Object, Sheet, SheetArt, Sprites};
 
 /// A whole lowered program.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -56,6 +58,10 @@ pub struct Program {
     /// The write queue, present when the program writes to video memory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queue: Option<WriteQueue>,
+    /// The sprites phase 6 draws, present when some kind draws a sheet
+    /// whose art the host gave the lowering.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sprites: Option<Sprites>,
 }
 
 /// The write queue's visible lane (04 §7; 06 ▸ Memory layout): the

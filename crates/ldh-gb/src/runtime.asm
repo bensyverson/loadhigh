@@ -94,6 +94,9 @@ IF DEF(QUEUE)
 	jr nz, .clrv
 	ld a, $E4
 	ldh [rBGP], a
+IF DEF(SPRITES)
+	call SpritesInit
+ENDC
 	ld a, 1
 	ldh [hLcdOff], a
 	call QTickBegin
@@ -144,6 +147,9 @@ ENDC
 	call Phase1
 	call TickScene
 	call Phase5
+IF DEF(SPRITES)
+	call Phase6     ; the shadow OAM (04 §7 ▸ Sprites), which no state reads
+ENDC
 	ld hl, wTicks
 IF DEF(QUEUE)
 	inc [hl]
@@ -180,8 +186,8 @@ ENDC
 
 ; 06 ▸ Interrupts ▸ VBlank handler, fixed order. With a write queue:
 ; step 1, a scene change's cut turns the LCD off and skips to the end;
-; step 2, a published frame is taken (no shadow OAM or register shadows
-; are built yet); step 3, the budgeted drain, only when step 2 ran (the
+; step 2, a published frame is taken, its shadow OAM copied by DMA in a
+; program that draws sprites (no register shadows are built yet); step 3, the budgeted drain, only when step 2 ran (the
 ; drain is tick-locked, 04 §7). Then step 4, the tick-ready flag, and
 ; step 7; 5 and 6 (sound) have nothing to do in a program without it.
 SECTION "runtime.asm:@LINE@:vblank", ROM0
@@ -222,6 +228,9 @@ IF DEF(QUEUE)
 	ldh [hBacklog + 1], a
 	xor a
 	ldh [hFrameReady], a
+IF DEF(SPRITES)
+	call hDMA       ; the published frame's shadow OAM
+ENDC
 	call DrainVisible
 	pop hl
 	pop de

@@ -113,3 +113,67 @@ fn build_refuses_a_game_the_backend_does_not_lower_yet() {
     assert_eq!(v["error"]["code"], "unsupported");
     assert!(!Path::new(&rom).exists());
 }
+
+/// A sprite whose art file is missing stops the build, naming the file
+/// (09 ▸ How the language references assets: a declaration without `from`
+/// reads assets/sprites/<name>.png), as `--shot` does; nothing is built.
+#[test]
+fn build_stops_at_a_sprite_whose_art_is_missing() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = scratch("no-art");
+    fs::write(
+        dir.join("g.ldh"),
+        "game G { target: dmg, edition: 1 }
+sprite dot 8x8 (d)
+actor B 8x8 sprite dot {
+  every frame { pos.x += 1 }
+}
+scene S {
+  spawn B(pos: (8, 8))
+  loop { wait 1 }
+}
+start S
+",
+    )
+    .unwrap();
+    let game = dir.join("g.ldh").display().to_string();
+    let rom = dir.join("g.gb").display().to_string();
+    let out = ldh(&bin, &["build", &game, "--out", &rom, "--json"]);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(4), "{stdout}");
+    let v: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap();
+    assert_eq!(v["error"]["code"], "build_failed", "{stdout}");
+    let msg = v["error"]["message"].as_str().unwrap();
+    assert!(msg.contains("the art for ldh build"), "{msg}");
+    assert!(msg.contains("assets/sprites/dot.png"), "{msg}");
+    assert!(!Path::new(&rom).exists());
+}
+
+/// Pong builds with its art (fixtures/programs/assets/sprites/): the ROM
+/// carries the sheets' tiles and phase 6 (leaf FMJucd).
+#[test]
+fn pong_builds_with_its_sprites() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = scratch("pong");
+    let rom = dir.join("pong.gb");
+    let rom_arg = rom.display().to_string();
+    let out = ldh(
+        &bin,
+        &["build", "fixtures/programs/pong.ldh", "--out", &rom_arg],
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let sym = fs::read_to_string(dir.join("pong.sym")).unwrap();
+    for label in ["Phase6", "ObjActor", "SpriteTiles", "wOAM", "hDMA"] {
+        assert!(sym.contains(label), "no {label} in the .sym");
+    }
+}

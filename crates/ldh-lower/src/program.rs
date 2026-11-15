@@ -159,7 +159,10 @@ enum At {
     End,
 }
 
-pub(crate) fn lower(checked: &ldh_check::Checked<'_>) -> Result<lir::Program, LowerError> {
+pub(crate) fn lower(
+    checked: &ldh_check::Checked<'_>,
+    art: &[lir::SheetArt],
+) -> Result<lir::Program, LowerError> {
     let m = Model::new(checked)?;
     let target = m.p.game.as_ref().map_or(ast::Target::Dmg, |g| g.target);
     let profile = target.profile();
@@ -340,7 +343,7 @@ pub(crate) fn lower(checked: &ldh_check::Checked<'_>) -> Result<lir::Program, Lo
                 trails,
                 frame_offset: r.end,
                 frame_size: 0,
-                hitbox: hitbox(&m.p.kinds[m.kinds[k].index()]),
+                hitbox: crate::model::hitbox(&m.p.kinds[m.kinds[k].index()]),
                 walk: walks.kind_walk(k),
             }
         })
@@ -398,7 +401,9 @@ pub(crate) fn lower(checked: &ldh_check::Checked<'_>) -> Result<lir::Program, Lo
         .collect();
     symbols.extend(union.symbols.iter().cloned());
     let (texts, font) = crate::glyphs::number(&literals, &code)?;
-    let (queue, end) = crate::glyphs::queue(&code, profile, &mut symbols, end)?;
+    let sprites = crate::sprites::place(&m, art, font.len(), profile)?;
+    let (queue, end) = crate::glyphs::queue(&code, profile, &mut symbols, end, sprites.is_some())?;
+    let end = crate::sprites::shadow_oam(sprites.as_ref(), profile, &mut symbols, end)?;
     symbols.sort_by_key(|s| s.address);
     let groups = statics
         .groups
@@ -472,29 +477,6 @@ pub(crate) fn lower(checked: &ldh_check::Checked<'_>) -> Result<lir::Program, Lo
         texts,
         font,
         queue,
+        sprites,
     })
-}
-
-/// A kind's collision box: the declared one at its `at`, or with no `at`
-/// bottom-centered in the sprite, floor-divided; with no `hitbox`, the
-/// sprite's own box (the interpreter's rule, ldh-interp model.rs ▸
-/// hitbox).
-fn hitbox(k: &ldh_ir::ast::KindDecl) -> ldh_ir::lir::Hitbox {
-    let (w, h) = (i32::from(k.size.width), i32::from(k.size.height));
-    let (x, y, bw, bh) = match &k.hitbox {
-        None => (0, 0, w, h),
-        Some(b) => {
-            let (bw, bh) = (i32::from(b.size.width), i32::from(b.size.height));
-            match b.at {
-                Some((x, y)) => (i32::from(x), i32::from(y), bw, bh),
-                None => ((w - bw).div_euclid(2), h - bh, bw, bh),
-            }
-        }
-    };
-    ldh_ir::lir::Hitbox {
-        x: x as i16,
-        y: y as i16,
-        w: bw as u16,
-        h: bh as u16,
-    }
 }

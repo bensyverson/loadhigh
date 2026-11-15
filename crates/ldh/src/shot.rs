@@ -46,6 +46,11 @@ pub fn root(path: &str) -> PathBuf {
 /// converted by gbcli; a game with none, or one the checker refused (which
 /// does not run), needs no gbcli.
 pub fn art(path: &str, typed: Option<&Program>) -> Result<Art, CliError> {
+    art_for(path, typed, "--shot")
+}
+
+/// [`art`] for `purpose`, which its errors name (`--shot`, `ldh build`).
+pub fn art_for(path: &str, typed: Option<&Program>, purpose: &str) -> Result<Art, CliError> {
     let Some(typed) = typed else {
         return Ok(Art::default());
     };
@@ -63,24 +68,24 @@ pub fn art(path: &str, typed: Option<&Program>) -> Result<Art, CliError> {
     let work = std::env::temp_dir().join(format!("ldh-shot-{}-{nanos}", std::process::id()));
     let art = ldh_assets::convert(&gbcli(), &plan, &work);
     let _ = std::fs::remove_dir_all(&work);
-    art.map_err(error)
+    art.map_err(|e| error(e, purpose))
 }
 
 /// The CLI's error for a conversion that failed: gbcli's own refusal is
 /// `build_failed` with its message and remedy kept (07: never rewritten).
-fn error(e: AssetError) -> CliError {
+fn error(e: AssetError, purpose: &str) -> CliError {
     match e {
         AssetError::Gbcli(HarnessError::Gbcli { error, .. }) => CliError::new(
             ErrorCode::BuildFailed,
             format!(
-                "gbcli could not convert the art for --shot: {}: {}",
+                "gbcli could not convert the art for {purpose}: {}: {}",
                 error.code, error.message
             ),
             error.remedy,
         ),
         AssetError::Gbcli(h) => CliError::new(
             ErrorCode::ToolchainMissing,
-            format!("--shot converts the game's art with gbcli: {h}"),
+            format!("{purpose} converts the game's art with gbcli: {h}"),
             format!(
                 "{}; LDH_GBCLI names the binary, else gbcli on PATH",
                 h.remedy()
@@ -96,7 +101,7 @@ fn error(e: AssetError) -> CliError {
         ),
         AssetError::Unpadded { path, why } => CliError::new(
             ErrorCode::BuildFailed,
-            format!("cannot pad the frames of `{path}` to 8x16 objects for --shot: {why}"),
+            format!("cannot pad the frames of `{path}` to 8x16 objects for {purpose}: {why}"),
             "draw the sheet in whole frames of its declared size",
         ),
         AssetError::Mismatch(why) => CliError::new(

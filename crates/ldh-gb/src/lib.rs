@@ -26,6 +26,8 @@ mod code;
 mod cond;
 mod dispatch;
 mod lifecycle;
+mod rom0;
+mod sprites;
 mod text;
 mod walk;
 mod wide;
@@ -36,12 +38,18 @@ use ldh_ir::lir::{Program, Raise, ScriptOwner};
 
 use crate::asm::{Asm, hex};
 
+pub use rom0::{ROM0_BYTES, Rom0Overflow, measuring_asm, rom_bytes_used, rom0_overflow};
+
 /// The hardware layer, ported from the spikes' runtime includes.
 const RUNTIME: &str = include_str!("runtime.asm");
 
 /// The write queue's visible lane, appended to the hardware layer in a
 /// program that writes (text.rs).
 const QUEUE: &str = include_str!("queue.asm");
+
+/// Phase 6's shadow OAM build and the OAM DMA, appended after the write
+/// queue's layer in a program that draws sprites (sprites.rs).
+const SPRITES: &str = include_str!("sprites.asm");
 
 /// Why a program has no assembly.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -113,12 +121,18 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     a.comment(format!("Emitted by ldh-gb from {file}'s LIR."));
     memory(&mut a, p, &file)?;
     text::constants(&mut a, p)?;
+    sprites::constants(&mut a, p)?;
     embed(&mut a, RUNTIME);
     if p.queue.is_some() {
         embed(&mut a, QUEUE);
     }
+    if p.sprites.is_some() {
+        embed(&mut a, SPRITES);
+    }
     code(&mut a, p, &file)?;
     text::data(&mut a, p, &file);
+    sprites::data(&mut a, p, &file)?;
+    sprites::phase6(&mut a, p, &file);
     Ok(a.text)
 }
 

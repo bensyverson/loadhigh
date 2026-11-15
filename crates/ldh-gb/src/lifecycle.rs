@@ -73,7 +73,7 @@ fn store_inits(a: &mut Asm, base: u16, inits: &[(u16, Init)]) {
 }
 
 /// A jump on `[wScene]` to `<prefix><scene>`.
-fn scene_switch(a: &mut Asm, p: &Program, prefix: &str) {
+pub(crate) fn scene_switch(a: &mut Asm, p: &Program, prefix: &str) {
     for si in 0..p.scenes.len() {
         a.op(format!("cp {si}"));
         a.op(format!("jp z, {prefix}{si}"));

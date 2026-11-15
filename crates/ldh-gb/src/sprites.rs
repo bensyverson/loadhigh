@@ -1,0 +1,232 @@
+//! Phase 6 (patterns.md Errata 14): what sprites.asm takes from the LIR's
+//! [`Sprites`]: the root fields' offsets and the profile's figures as
+//! constants, the sheets' tiles and object tables as ROM data, and each
+//! scene's `P6_<scene>`, which walks its groups' slots, kinds in
+//! declaration order and slots in index order (04 §7 ▸ Sprites), calling
+//! `ObjActor` for each slot of a kind that draws.
+
+use ldh_ir::lir::{Object, Program, Sheet, Sprites};
+use ldh_tables::Scalar;
+
+use crate::EmitError;
+use crate::asm::{Asm, hex};
+
+/// OAM DMA copies 160 bytes, 40 objects of 4.
+const DMA_OBJECTS: u8 = 40;
+/// The `$8000` block's first tile, which objects and the background share
+/// (LCDC bit 4 set).
+const TILE_BLOCK: u32 = 0x8000;
+const TILE_BYTES: u32 = 16;
+/// OAM attribute bits: an object's X and Y flips.
+const ATTR_FLIP_X: u8 = 0x20;
+const ATTR_FLIP_Y: u8 = 0x40;
+/// An object's width, and OAM's origin: 8 left of and 16 above the
+/// screen's top left.
+const OBJECT_WIDTH: u16 = 8;
+const OAM_X: u16 = 8;
+const OAM_Y: u16 = 16;
+
+fn sheet_label(s: usize) -> String {
+    format!("Sheet{s}")
+}
+
+/// The offset of the root field `name`, the same in every kind that
+/// draws, of type `ty`.
+fn root_offset(p: &Program, s: &Sprites, name: &str, ty: Scalar) -> Result<u16, EmitError> {
+    let mut found = None;
+    for (k, kind) in p.kinds.iter().enumerate() {
+        if s.kinds.get(k).copied().flatten().is_none() {
+            continue;
+        }
+        let f =
+            kind.fields.iter().find(|f| f.name == name).ok_or_else(|| {
+                EmitError::Lir(format!("kind {} draws and has no {name}", kind.name))
+            })?;
+        if f.ty != ty {
+            return Err(EmitError::Lir(format!(
+                "kind {}'s {name} is a {:?}",
+                kind.name, f.ty
+            )));
+        }
+        match found {
+            None => found = Some(f.offset),
+            Some(o) if o == f.offset => {}
+            Some(o) => {
+                return Err(EmitError::NoRow(format!(
+                    "a root field {name} at offset {} in kind {} and {o} in another",
+                    f.offset, kind.name
+                )));
+            }
+        }
+    }
+    found.ok_or_else(|| EmitError::Lir("sprites that no kind draws".into()))
+}
+
+/// The constants sprites.asm reads, before the hardware layer.
+pub fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
+    let Some(s) = &p.sprites else {
+        return Ok(());
+    };
+    if p.queue.is_none() {
+        return Err(EmitError::Lir(
+            "sprites with no write queue to publish their frame".into(),
+        ));
+    }
+    if p.memory.symbol("wOAM").is_none_or(|o| o.address % 256 != 0) {
+        return Err(EmitError::Lir("sprites with no wOAM on a page".into()));
+    }
+    if s.objects != DMA_OBJECTS {
+        return Err(EmitError::NoRow(format!(
+            "a shadow OAM of {} objects (DMA copies {DMA_OBJECTS})",
+            s.objects
+        )));
+    }
+    if s.kinds.len() != p.kinds.len() {
+        return Err(EmitError::Lir(
+            "sprites' kinds are not the program's".into(),
+        ));
+    }
+    let fields = [
+        ("OBJ_POSX", "pos.x", Scalar::Px),
+        ("OBJ_POSY", "pos.y", Scalar::Px),
+        ("OBJ_FRAME", "frame", Scalar::U8),
+        ("OBJ_FLIP", "flip", Scalar::Bool),
+        ("OBJ_VISIBLE", "visible", Scalar::Bool),
+    ];
+    a.op("DEF SPRITES EQU 1");
+    for (def, name, ty) in fields {
+        let off = root_offset(p, s, name, ty)?;
+        a.op(format!("DEF {def} EQU {off}"));
+    }
+    a.op(format!("DEF SCREEN_W EQU {}", s.screen_width));
+    a.op(format!("DEF SCREEN_H EQU {}", s.screen_height));
+    a.op(format!("DEF OAM_BYTES EQU {}", u16::from(s.objects) * 4));
+    let vram = TILE_BLOCK + u32::from(s.first_tile) * TILE_BYTES;
+    a.op(format!("DEF SPRITE_VRAM EQU {}", hex(vram as u16)));
+    Ok(())
+}
+
+/// One frame's objects as OAM bytes, flipped for a flipped actor (the
+/// columns mirrored and each object's X flip toggled, as the interpreter
+/// draws one).
+fn frame_bytes(sheet: &Sheet, objects: &[Object], flipped: bool) -> Result<Vec<u8>, EmitError> {
+    let mut out = vec![(objects.len() * 4) as u8];
+    for o in objects {
+        let dx = if flipped {
+            sheet
+                .width
+                .checked_sub(OBJECT_WIDTH + o.dx)
+                .ok_or_else(|| {
+                    EmitError::Lir(format!("sheet {}: an object past its frame", sheet.name))
+                })?
+        } else {
+            o.dx
+        };
+        let byte = |v: u16, what: &str| {
+            u8::try_from(v).map_err(|_| {
+                EmitError::Lir(format!(
+                    "sheet {}: an object's {what} past a byte",
+                    sheet.name
+                ))
+            })
+        };
+        let mut attr = 0;
+        if o.flip_x != flipped {
+            attr |= ATTR_FLIP_X;
+        }
+        if o.flip_y {
+            attr |= ATTR_FLIP_Y;
+        }
+        out.extend([
+            byte(o.dy + OAM_Y, "dy")?,
+            byte(dx + OAM_X, "dx")?,
+            o.tile,
+            attr,
+        ]);
+    }
+    if objects.len() * 4 > 255 {
+        return Err(EmitError::NoRow(format!(
+            "a frame of {} objects (sheet {})",
+            objects.len(),
+            sheet.name
+        )));
+    }
+    Ok(out)
+}
+
+fn bytes(a: &mut Asm, data: &[u8]) {
+    for chunk in data.chunks(16) {
+        let list: Vec<String> = chunk.iter().map(|b| format!("${b:02X}")).collect();
+        a.op(format!("db {}", list.join(", ")));
+    }
+}
+
+/// The sheets' tiles and object tables, in ROM.
+pub fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
+    let Some(s) = &p.sprites else {
+        return Ok(());
+    };
+    a.section(file, 1, "sprite tiles", "ROM0");
+    a.label("SpriteTiles");
+    bytes(a, &s.tiles);
+    a.label("SpriteTilesEnd");
+    for (i, sheet) in s.sheets.iter().enumerate() {
+        a.section(file, 1, &format!("sprite {}", sheet.name), "ROM0");
+        let l = sheet_label(i);
+        let size = |v: u16| {
+            u8::try_from(v)
+                .map_err(|_| EmitError::Lir(format!("sheet {}: a frame side of {v}", sheet.name)))
+        };
+        let frames = u8::try_from(sheet.frames.len())
+            .map_err(|_| EmitError::Lir(format!("sheet {}: past 255 frames", sheet.name)))?;
+        a.label(&l);
+        a.op(format!(
+            "db {}, {}, {frames}",
+            size(sheet.width)?,
+            size(sheet.height)?
+        ));
+        for side in ["F", "X"] {
+            for f in 0..sheet.frames.len() {
+                a.op(format!("dw {l}_{side}{f}"));
+            }
+        }
+        for (side, flipped) in [("F", false), ("X", true)] {
+            for (f, objects) in sheet.frames.iter().enumerate() {
+                a.label(format!("{l}_{side}{f}"));
+                bytes(a, &frame_bytes(sheet, objects, flipped)?);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `Phase6`, the switch on the scene, and each scene's `P6_<scene>`.
+pub fn phase6(a: &mut Asm, p: &Program, file: &str) {
+    let Some(s) = &p.sprites else {
+        return;
+    };
+    a.section(file, 1, "phase 6", "ROM0");
+    a.label("Phase6");
+    a.op("ld a, [wScene]");
+    crate::lifecycle::scene_switch(a, p, "P6_");
+    for (si, scene) in p.scenes.iter().enumerate() {
+        a.label(format!("P6_{si}"));
+        a.op("xor a");
+        a.op("ldh [hOamPtr], a");
+        let done = a.fresh();
+        for &g in &scene.groups {
+            let group = &p.groups[g];
+            let Some(sheet) = s.kinds.get(group.kind).copied().flatten() else {
+                continue;
+            };
+            for &slot in &group.slots {
+                a.op(format!("ld hl, {}", hex(slot)));
+                a.op(format!("ld de, {}", sheet_label(sheet)));
+                a.op("call ObjActor");
+                a.op(format!("jp c, {done}"));
+            }
+        }
+        a.label(done);
+        a.op("jp OamRest");
+    }
+}

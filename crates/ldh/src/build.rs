@@ -109,7 +109,20 @@ fn default_out(path: &str) -> PathBuf {
 /// also returns. `ldh build` and `ldh measure` both build through it.
 pub(crate) fn build_into(path: &str, g: &game::Game, rom: &Path) -> Result<Layout, CliError> {
     let checked = ldh_check::check(&g.parses);
+    // A game the backend refuses is refused before its art is converted,
+    // which needs gbcli and the art's files.
     let lir = ldh_lower::lower(&checked).map_err(|e| crate::ir::lower_error(path, e))?;
+    // The sprites' art, converted by gbcli as `--shot` converts it, so the
+    // ROM draws what the interpreter's shot draws (09 ▸ How the language
+    // references assets: a sprite without `from` reads
+    // assets/sprites/<name>.png, and a missing file stops the build).
+    let art = crate::shot::art_for(path, checked.runnable(), "ldh build")?;
+    let sheets = ldh_assets::sheets(&art);
+    let lir = if sheets.is_empty() {
+        lir
+    } else {
+        ldh_lower::lower_with_art(&checked, &sheets).map_err(|e| crate::ir::lower_error(path, e))?
+    };
     let asm = ldh_gb::emit(&lir).map_err(|e| emit_error(path, e))?;
     if let Some(dir) = rom.parent() {
         std::fs::create_dir_all(dir).map_err(|e| io_error(dir, &e))?;
@@ -119,7 +132,12 @@ pub(crate) fn build_into(path: &str, g: &game::Game, rom: &Path) -> Result<Layou
         .map_or(0, |d| d.as_nanos());
     let work = std::env::temp_dir().join(format!("ldh-build-{}-{nanos}", std::process::id()));
     let made = ldh_gbcli::build_asm(&gbcli(), &work, &asm, rom);
+    let refused = crate::build_rom0::overflow(&made)
+        .map(|o| crate::build_rom0::refusal(path, &gbcli(), &work.join("measure"), &asm, &o));
     let _ = std::fs::remove_dir_all(&work);
+    if let Some(e) = refused {
+        return Err(e);
+    }
     made.map_err(build_error)?;
     let layout = ldh_lower::layout_map(&lir);
     let file = rom.with_extension("layout.json");
