@@ -83,7 +83,7 @@ mod waits;
 mod warn;
 mod wlog;
 
-pub use art::{Art, ConvertedImage};
+pub use art::{Art, ConvertedImage, FrameObject};
 pub use change::Placement;
 pub use error::{DebugCheck, Limit, OPTIONAL_VALUE, OverflowOp, REFUSED, RunError, Unsupported};
 pub use exec::STEPS_PER_TICK;

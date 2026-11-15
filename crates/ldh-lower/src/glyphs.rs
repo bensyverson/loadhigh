@@ -18,9 +18,11 @@ use crate::text::{Literals, MAX_TEXT};
 
 /// The visible lane's bytes: spike S3's default queue, which no figure
 /// sizes yet (the checker's drain model does not compute one, question
-/// 520). S3's linear queue restarts whenever it is empty, which every
-/// drain leaves it unless a group is over B, so only an `allow tear`
-/// scene writing over B tick after tick can fill it.
+/// 520). ldh-gb keeps it as a ring of whole records (queue.asm ▸ QFits),
+/// so it fills only when the records still waiting pass it: a backlog
+/// that grows tick after tick (an `allow tear` scene writing over B each
+/// tick), or one tick queuing more than it holds with the LCD on. A tick
+/// run with the LCD off lands what it holds when it fills (▸ FlushPending).
 const QUEUE_BYTES: u16 = 1024;
 
 /// One byte a glyph while its number is at most 253; 09's `$FE`/`$FF`

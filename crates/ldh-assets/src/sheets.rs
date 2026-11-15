@@ -1,11 +1,11 @@
 //! The converted sprite sheets as the lowering takes them
 //! ([`ldh_ir::lir::SheetArt`]), so ldh-lower never sees gbcli's types:
 //! each sheet's tile data, its frame size as converted, and each frame's
-//! 8x16 objects in the order the interpreter places them (rows top to
-//! bottom, each left to right, a clear unit left out; ldh-interp oam.rs ▸
-//! frame_objects, whose reading of gbcli's tile map this repeats).
+//! 8x16 objects as the interpreter places them, read by its own
+//! `ConvertedImage::frame_objects`, so the two never read gbcli's tile
+//! map two ways.
 
-use gbcli_protocol::{Flip, ImageKind};
+use gbcli_protocol::ImageKind;
 use ldh_interp::{Art, ConvertedImage};
 use ldh_ir::lir::{ArtObject, SheetArt};
 
@@ -22,33 +22,27 @@ pub fn sheets(art: &Art) -> Vec<SheetArt> {
 }
 
 fn sheet(name: &str, image: &ConvertedImage) -> SheetArt {
+    let ow = OBJECT_WIDTH as i32;
+    let (width, height) = image.frame_px(ow);
     let frames = image.asset.frames.unwrap_or(1).max(1);
-    let cols = image.asset.width / frames;
-    let tall = image.object_tiles();
-    let rows = image.asset.height / tall;
     let frame = |f: u32| {
-        let mut out = Vec::new();
-        for r in 0..rows {
-            for c in 0..cols {
-                let Some(e) = image.tile_at(f * cols + c, r) else {
-                    continue;
-                };
-                out.push(ArtObject {
-                    dx: (c * OBJECT_WIDTH) as u16,
-                    dy: (r * tall * 8) as u16,
-                    tile: e.index as u16,
-                    flip_x: matches!(e.flip, Flip::X | Flip::Xy),
-                    flip_y: matches!(e.flip, Flip::Y | Flip::Xy),
-                });
-            }
-        }
-        out
+        image
+            .frame_objects(f, ow)
+            .into_iter()
+            .map(|o| ArtObject {
+                dx: o.dx as u16,
+                dy: o.dy as u16,
+                tile: o.tile as u16,
+                flip_x: o.flip_x,
+                flip_y: o.flip_y,
+            })
+            .collect()
     };
     SheetArt {
         name: name.to_owned(),
         tiles: image.data.clone(),
-        width: (cols * OBJECT_WIDTH) as u16,
-        height: (image.asset.height * 8) as u16,
+        width: width as u16,
+        height: height as u16,
         frames: (0..frames).map(frame).collect(),
     }
 }

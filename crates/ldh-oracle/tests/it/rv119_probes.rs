@@ -1,7 +1,9 @@
 //! Review rv119's probes of commit 390999d4 (the write queue's visible
 //! lane): small programs built through gbcli and compared with the
 //! interpreter. Each asserts what the language requires, so a red probe
-//! is a finding.
+//! is a finding. Leaf XaCYck made the three red ones pass (F1, the queue
+//! a ring of whole records; F2, a tick run with the LCD off landing what
+//! the queue holds when it fills); they stay as regressions.
 
 use ldh_ir::Input;
 
@@ -30,7 +32,6 @@ start Main
 "#;
 
 #[test]
-#[ignore = "rv119 red probe: F1, a steady backlog never restarts the linear queue, so the ROM traps at QFull"]
 fn rv119_a_steady_backlog_never_restarts_the_queue() {
     must_agree("r119steady", STEADY, &ticks(24));
 }
@@ -62,7 +63,6 @@ fn rv119_the_steady_backlog_is_bounded_on_the_interpreter() {
 /// queue, though no drain is charged and no tear is possible. The
 /// interpreter flushes it; the ROM traps at QFull in tick 0.
 #[test]
-#[ignore = "rv119 red probe: F2, a flushed tick past 1,024 queue bytes traps at QFull"]
 fn rv119_a_first_tick_past_the_queue_bytes() {
     let mut src = String::from("game R119First { target: dmg, edition: 1 }\nscene Main {\n");
     for r in 0..26 {
@@ -77,7 +77,6 @@ fn rv119_a_first_tick_past_the_queue_bytes() {
 /// The same overflow in a scene that is not the first: `goto`'s tick and
 /// the new scene's first tick are flushed too (view.rs ▸ drain).
 #[test]
-#[ignore = "rv119 red probe: F2, a flushed tick past 1,024 queue bytes traps at QFull"]
 fn rv119_a_goto_tick_past_the_queue_bytes() {
     let mut src = String::from(
         "game R119Goto { target: dmg, edition: 1 }\nscene Main {\n  wait 2\n  goto Next\n}\nscene Next {\n",

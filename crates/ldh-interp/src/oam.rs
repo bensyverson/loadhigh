@@ -6,7 +6,6 @@
 //! built: `sprites cycle`'s order, which the interpreter does not run yet
 //! (assets.rs ▸ start_settings), so a cycled scene draws in table order.
 
-use gbcli_protocol::Flip;
 use ldh_tables::Value;
 
 use crate::art::{Art, ConvertedImage};
@@ -82,7 +81,7 @@ pub fn table<'g>(model: &Model<'_>, world: &World<'_>, art: &'g Art) -> Vec<Obje
             let flip = matches!(field("flip"), Some(Val::Num(f)) if f.raw() != 0);
             let at = (floor(px) - cx, floor(py) - cy);
             let placed = frame_objects(image, frame, at, flip, i32::from(p.oam.object_width));
-            let (fw, fh) = frame_px(image, i32::from(p.oam.object_width));
+            let (fw, fh) = image.frame_px(i32::from(p.oam.object_width));
             if at.0 + fw <= 0 || at.0 >= w || at.1 + fh <= 0 || at.1 >= h {
                 continue;
             }
@@ -95,14 +94,7 @@ pub fn table<'g>(model: &Model<'_>, world: &World<'_>, art: &'g Art) -> Vec<Obje
     objects
 }
 
-/// A sheet's frame size in pixels: frames side by side across it.
-fn frame_px(image: &ConvertedImage, object_width: i32) -> (i32, i32) {
-    let frames = image.asset.frames.unwrap_or(1).max(1);
-    let cols = (image.asset.width / frames) as i32;
-    (cols * object_width, image.asset.height as i32 * 8)
-}
-
-/// Frame `frame`'s objects at `at`, row by row, left to right in each; a
+/// Frame `frame`'s objects at `at` (ConvertedImage::frame_objects); a
 /// flipped actor mirrors the columns and each object.
 fn frame_objects(
     image: &ConvertedImage,
@@ -111,35 +103,21 @@ fn frame_objects(
     flip: bool,
     object_width: i32,
 ) -> Vec<Object<'_>> {
-    let frames = image.asset.frames.unwrap_or(1).max(1);
-    let cols = image.asset.width / frames;
-    let tall = image.object_tiles();
-    let rows = image.asset.height / tall;
-    let mut out = Vec::new();
-    for r in 0..rows {
-        for c in 0..cols {
-            let Some(e) = image.tile_at(frame * cols + c, r) else {
-                continue;
-            };
-            let col = if flip { cols - 1 - c } else { c };
-            let (fx, fy) = match e.flip {
-                Flip::None => (false, false),
-                Flip::X => (true, false),
-                Flip::Y => (false, true),
-                Flip::Xy => (true, true),
-            };
-            out.push(Object {
-                x: at.0 + col as i32 * object_width,
-                y: at.1 + (r * tall * 8) as i32,
-                height: (tall * 8) as i32,
-                image,
-                tile: e.index,
-                flip_x: fx != flip,
-                flip_y: fy,
-            });
-        }
-    }
-    out
+    let (fw, _) = image.frame_px(object_width);
+    let tall = image.object_tiles() as i32;
+    image
+        .frame_objects(frame, object_width)
+        .into_iter()
+        .map(|o| Object {
+            x: at.0 + if flip { fw - object_width - o.dx } else { o.dx },
+            y: at.1 + o.dy,
+            height: tall * 8,
+            image,
+            tile: o.tile,
+            flip_x: o.flip_x != flip,
+            flip_y: o.flip_y,
+        })
+        .collect()
 }
 
 /// A `px` value's whole pixels, rounded down (its raw form has 8

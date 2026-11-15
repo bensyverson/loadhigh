@@ -9,7 +9,9 @@
 ;
 ; Records are word-aligned so the drain pops them with SP, and each begins
 ; with the address of the routine that handles it, so `ret` dispatches
-; (S3's threaded code). Layouts, low byte first:
+; (S3's threaded code). The queue is a ring of whole records: a WrapRec
+; sends the drain back to its start (QFits; review rv119 F1). Layouts,
+; low byte first:
 ;   group  dw GroupRec   ; db charge (H), flags
 ;   entry  dw EntryCheck ; db charge (length + E), padlen ; dw dest
 ;          dw copier ; data, padded to even
@@ -50,6 +52,7 @@ hStopPos:: dw
 hSavedSP:: dw
 hTextPtr:: dw
 hAppendGroup:: dw       ; the queued header's flags byte
+hRoomNeed:: db          ; the entry QReserve makes room for
 
 SECTION "queue.asm:@LINE@:drain", ROM0
 ; The budgeted drain of step 3: B = DRAIN_B, then the backlog and a tear,
@@ -163,6 +166,16 @@ GroupRec:
 .done
 	jp DrainDone
 
+; The end of the queue's used bytes: the next record is at its start
+; (QFits writes it where a record would not fit before the end).
+WrapRec:
+	ld sp, wQueue
+	dec d
+	jr z, .done
+	ret
+.done
+	jp DrainDone
+
 ; The copiers: pop two bytes, store two, 4.5 M-cycles a byte. An entry
 ; jumps in 5 bytes of code per pair above the end. An entry never crosses
 ; a 256-byte page (TextQueue splits it there), so `inc l` suffices.
@@ -239,8 +252,9 @@ LcdOn:
 	ldh [hLcdOff], a
 	ret
 
-; A tick's start: an empty queue starts over, so it never wraps (S3's
-; QTickBegin); no drain runs while nothing is published.
+; A tick's start: an empty queue starts over at its first byte (S3's
+; QTickBegin), so a queue the drains keep emptying never wraps; no drain
+; runs while nothing is published.
 QTickBegin:
 	ldh a, [hDrainCount]
 	and a
@@ -421,16 +435,13 @@ TearOptIn:
 ; In: DE = destination, HL = source, B = length (1 to 128, within one
 ; page). Out: DE and HL past the bytes queued; B kept.
 QAppendEntry:
-	ldh a, [hHdrDone]
-	and a
-	call z, AppendHeader
 	push hl                 ; the source
 	ld a, b
 	inc a
 	and $FE
 	ld c, a                 ; C = padlen
 	add 8
-	call QRoom              ; HL = the tail
+	call QReserve           ; HL = the tail
 	ld a, LOW(EntryCheck)
 	ld [hl+], a
 	ld a, HIGH(EntryCheck)
@@ -515,7 +526,8 @@ QAppendEntry:
 AppendHeader:
 	push hl
 	ld a, 4
-	call QRoom
+	call QFits
+	jp nc, QFull            ; QReserve made room for it and its entry
 	ld a, LOW(GroupRec)
 	ld [hl+], a
 	ld a, HIGH(GroupRec)
@@ -552,31 +564,156 @@ AddCharge:
 	pop hl
 	ret
 
-; In: A = the bytes a record takes. Out: HL = the tail. A record that
-; would run past the queue stops the ROM here, at QFull: a full lane's
-; blocked append is not built (04 §7; question 520), and S3's queue
-; trapped the same way. BC and DE kept.
-QRoom:
-	push de
-	ld e, a
+; In: A = an entry's bytes. Makes room for the entry, and for the tick's
+; group header before it when the tick has none queued yet, the two
+; together, so a group's first entry follows its header (the drain's
+; tear test), and appends the header. A tick that began with the LCD
+; off lands what the queue holds when it is full (04 §7 ▸ Scene start:
+; such a tick lands unbudgeted) and starts over; any other full queue
+; stops the ROM at QFull (a full lane's blocked append is not built, 04
+; §7; questions 520 and 549). Out: HL = the tail. BC and DE kept.
+QReserve:
+	ldh [hRoomNeed], a
+.try
+	ldh a, [hHdrDone]
+	and a
+	ldh a, [hRoomNeed]
+	jr nz, .room
+	add 4
+.room
+	call QFits
+	jr c, .fits
+	ldh a, [hTickOff]
+	and a
+	jp z, QFull
+	call FlushPending
+	jr .try
+.fits
+	ldh a, [hHdrDone]
+	and a
+	ret nz
+	call AppendHeader
 	ldh a, [hQTail]
 	ld l, a
 	ldh a, [hQTail + 1]
 	ld h, a
-	ld a, l
-	add e
-	ld e, a
-	ld a, h
-	adc 0
-	cp HIGH(QUEUE_END)
-	jr c, .ok
-	jr nz, QFull
-	ld a, e
-	and a
-	jr nz, QFull
-.ok
-	pop de
 	ret
+
+; The queue is a ring of whole records (review rv119 F1: as a line that
+; restarted only when empty, a backlog that never emptied grew it to
+; QFull). In: A = a record's bytes. Out: carry and HL = the tail when the
+; record fits there in one piece, short of the head (the head equal to the
+; tail is an empty queue); where it would not fit before the queue's end,
+; a WrapRec goes at the tail and the tail moves to the start first, so two
+; bytes are kept for one. No carry when it does not fit. BC and DE kept.
+	ASSERT LOW(wQueue) == 0
+	ASSERT LOW(QUEUE_END) == 0
+QFits:
+	push de
+	push bc
+	ld c, a
+.head
+	ldh a, [hQHead + 1]     ; the drain moves the head in VBlank: read it
+	ld d, a                 ; until its high byte holds still
+	ldh a, [hQHead]
+	ld e, a
+	ldh a, [hQHead + 1]
+	cp d
+	jr nz, .head
+	ldh a, [hQTail]
+	ld l, a
+	ldh a, [hQTail + 1]
+	ld h, a
+	ld a, h
+	cp d
+	jr nz, .order
+	ld a, l
+	cp e
+.order
+	jr c, .below
+	push hl                 ; the tail at or past the head: room to the end
+	ld a, l
+	add c
+	ld l, a
+	adc h
+	sub l
+	ld h, a
+	inc hl
+	inc hl
+	ld a, h
+	cp HIGH(QUEUE_END)
+	jr c, .atEnd
+	jr nz, .wrap
+	ld a, l
+	and a
+	jr z, .atEnd
+.wrap
+	pop hl
+	ld a, LOW(WrapRec)
+	ld [hl+], a
+	ld [hl], HIGH(WrapRec)
+	ld hl, hPendingCount
+	inc [hl]
+	ld hl, wQueue
+	ld a, l
+	ldh [hQTail], a
+	ld a, h
+	ldh [hQTail + 1], a
+	jr .below
+.atEnd
+	pop hl
+	jr .yes
+.below
+	push hl                 ; the tail below the head: room up to it
+	ld a, l
+	add c
+	ld l, a
+	adc h
+	sub l
+	ld h, a
+	ld a, h
+	cp d
+	jr nz, .cmp
+	ld a, l
+	cp e
+.cmp
+	pop hl
+	jr nc, .no
+.yes
+	pop bc
+	pop de
+	scf
+	ret
+.no
+	pop bc
+	pop de
+	and a
+	ret
+
+; The LCD off and the queue full: this tick's records so far land now,
+; unbudgeted, as its end would land them, and the queue starts over, so
+; the tick's later writes are a group of their own. BC, DE and HL kept.
+FlushPending:
+	push bc
+	push de
+	push hl
+	ldh a, [hPendingCount]
+	ld b, a
+	ldh a, [hDrainCount]
+	add b
+	ldh [hDrainCount], a
+	xor a
+	ldh [hPendingCount], a
+	ldh [hPendingCharge], a
+	ldh [hPendingCharge + 1], a
+	ldh [hHdrDone], a
+	call FlushPublished.drain
+	call QTickBegin
+	pop hl
+	pop de
+	pop bc
+	ret
+
 QFull:
 	ld b, b
 	jr QFull
