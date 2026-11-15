@@ -6,8 +6,9 @@
 //!
 //! These live here rather than in `crates/ldh`'s tests: ldh-check is a
 //! dev-dependency, so the help crate stays free of the checker while the
-//! texts and their check sit side by side. Running each example's stated
-//! ticks waits for the interpreter (ldh-interp).
+//! texts and their check sit side by side. ldh-interp is one too, for the
+//! constants `ldh check` evaluates once the checker accepts a program
+//! (D-LET-FAULTS); running each example's stated ticks waits for it.
 
 use crate::common;
 
@@ -15,14 +16,20 @@ use ldh_diag::{Diagnostic, Severity};
 use ldh_help::{Doc, Example, Role};
 
 /// The diagnostics `ldh check` gives one example: its syntax errors if it
-/// has any, else the checker's.
+/// has any, else the checker's, and with no error among them, the
+/// constants that cannot be computed (crates/ldh's check.rs).
 fn diagnostics(name: &str, source: &str) -> Vec<Diagnostic> {
     let parse = ldh_syntax::check(name, source);
     if !parse.errors().is_empty() {
         return parse.errors().to_vec();
     }
     let parses = [parse];
-    ldh_check::check(&parses).diagnostics
+    let checked = ldh_check::check(&parses);
+    let mut ds = checked.diagnostics.clone();
+    if !ds.iter().any(|d| d.severity == Severity::Error) {
+        ds.extend(ldh_interp::constant_faults(&checked));
+    }
+    ds
 }
 
 fn describe(ds: &[Diagnostic]) -> String {
@@ -135,6 +142,6 @@ fn every_code_page_example_gives_its_code_or_checks_clean() {
             }
         }
     }
-    assert_eq!(with_examples, 48, "the code pages with written examples");
+    assert_eq!(with_examples, 50, "the code pages with written examples");
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }

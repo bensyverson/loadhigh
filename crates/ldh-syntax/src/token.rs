@@ -108,6 +108,29 @@ impl TokenKind {
         )
     }
 
+    /// `=` or a compound assignment operator (`+=`, `+|=`, `<<=`, …).
+    pub const fn is_assign_op(self) -> bool {
+        use TokenKind::*;
+        matches!(
+            self,
+            Eq | PlusEq
+                | MinusEq
+                | StarEq
+                | SlashEq
+                | PercentEq
+                | AmpEq
+                | PipeEq
+                | CaretEq
+                | ShlEq
+                | ShrEq
+                | SatAddEq
+                | SatSubEq
+                | WrapAddEq
+                | WrapSubEq
+                | WrapMulEq
+        )
+    }
+
     /// A newline after a token of this kind continues the statement
     /// (02 ▸ Lexical rules): binary and assignment operators, commas,
     /// opening brackets, `=>` and `->`. The words `else`, `with` and

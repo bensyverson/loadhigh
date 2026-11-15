@@ -85,6 +85,7 @@ mod hoist_once;
 mod holds_itself;
 mod holes;
 mod hud_overlay;
+mod if_var;
 mod legend_single;
 mod let_reserved;
 mod linear;

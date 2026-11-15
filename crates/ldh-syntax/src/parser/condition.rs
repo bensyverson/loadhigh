@@ -9,6 +9,7 @@ use super::exprs::{expr, spawn_tail};
 use super::forms::pattern;
 use super::items::node;
 use super::stmts::{block, eat_joined};
+use super::var_slip::CondOf;
 use crate::syntax_kind::NodeKind as N;
 use crate::token::TokenKind as T;
 
@@ -26,12 +27,12 @@ enum Shape {
 pub(super) fn if_stmt(p: &mut Parser) {
     let cp = p.checkpoint();
     p.bump();
-    let mut one_bind = condition(p) == Shape::OneBind;
+    let mut one_bind = condition(p, CondOf::If) == Shape::OneBind;
     block(p);
     while eat_joined(p, "else") {
         if p.eat_word("if") {
             one_bind = false;
-            condition(p);
+            condition(p, CondOf::If);
             block(p);
         } else {
             block(p);
@@ -46,7 +47,7 @@ pub(super) fn if_stmt(p: &mut Parser) {
 pub(super) fn guard_stmt(p: &mut Parser) {
     node(p, N::GuardStmt, |p| {
         p.bump();
-        condition(p);
+        condition(p, CondOf::Guard);
         if p.expect_word("else") {
             block(p);
         }
@@ -54,12 +55,12 @@ pub(super) fn guard_stmt(p: &mut Parser) {
 }
 
 /// `clause ("," clause)*`.
-fn condition(p: &mut Parser) -> Shape {
-    let bind = clause(p);
+fn condition(p: &mut Parser, of: CondOf) -> Shape {
+    let bind = clause(p, of);
     let mut chained = false;
     while p.eat(T::Comma) {
         chained = true;
-        clause(p);
+        clause(p, of);
     }
     if bind && !chained {
         Shape::OneBind
@@ -68,9 +69,12 @@ fn condition(p: &mut Parser) -> Shape {
     }
 }
 
-/// One clause; true for `let PATTERN = e`.
-fn clause(p: &mut Parser) -> bool {
-    if !p.at_word("let") {
+/// One clause; true for `let PATTERN = e`. A `var` in `let`'s place is
+/// D-VAR-IN-CONDITION, read as `let` (var_slip.rs).
+fn clause(p: &mut Parser, of: CondOf) -> bool {
+    if p.at_var_slip() {
+        p.var_slip(of);
+    } else if !p.at_word("let") {
         expr(p);
         return false;
     }

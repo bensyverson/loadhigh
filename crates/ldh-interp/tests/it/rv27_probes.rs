@@ -273,9 +273,12 @@ start S
 // ---- Constants ----
 
 /// A constant read only in the right operand of a `&&` whose left is
-/// false is never needed; evaluating it anyway must not stop the run.
+/// false is never needed by `A`, but every constant is computed before
+/// tick 0 (question 351, rulings ▸ Fifty-first round 1), so `B`'s fault
+/// stops the run there. (This probe once asserted the run went on, as
+/// option (a) built it until the ruling.)
 #[test]
-fn f2_a_constant_behind_a_false_and_is_not_needed() {
+fn f2_a_constant_behind_a_false_and_still_stops_the_run_before_tick_0() {
     let src = "fn zero() -> u8 {
   return 0
 }
@@ -292,9 +295,13 @@ scene S {
 }
 start S
 ";
-    let r = outcome(src, 1, &[]);
-    let r = r.unwrap_or_else(|e| panic!("{e:?}"));
-    assert_eq!(var(&r, "x"), [2]);
+    match outcome(src, 1, &[]) {
+        Err(RunError::Debug {
+            tick: 0,
+            check: ldh_interp::DebugCheck::DivisionByZero,
+        }) => {}
+        other => panic!("{:?}", other.map(|_| ())),
+    }
 }
 
 /// A constant whose value is a `fn` of itself is a typed cycle.

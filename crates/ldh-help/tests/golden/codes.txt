@@ -24,6 +24,7 @@ ldh help <CODE> shows one code's page:
   D-ARG-TWICE                      error    {callee}: {param} is passed twice
   D-ARRAY-RULE-NOT-FILL            error    an array rule outside a top-level let is a fill, so it cannot use {what} ({expr})
   D-LET-NOT-CONSTANT               error    let {name} is evaluated at compile time, so it cannot read {state} ({expr})
+  D-LET-FAULTS                     error    let {name} cannot be computed: {fault}
   D-VAR-NOT-STARTED                error    {reader} reads var {read}, which has not started: vars start in declaration order, and {read} is declared after {var}
   D-TABLE-NOT-CONSTANT             error    table {table} is in ROM, built at compile time, so the default of {field} it leaves out cannot read {state} ({expr})
   D-MIXED-TYPES                    error    {expr} mixes {a_ty} {a} with {b_ty} {b}; two numbers that meet are one type
@@ -45,6 +46,7 @@ ldh help <CODE> shows one code's page:
   D-CYCLE-ACTOR-TOO-BIG            error    actor {kind} ({objects}) can never be drawn in scene {scene}: kept kinds take {kept} of 40
   D-CONST-SPELLING                 error    const is not a declaration in LoadHigh
   D-RECORD-SPELLING                error    struct is not a declaration in LoadHigh
+  D-VAR-IN-CONDITION               error    there is no {kw} var in LoadHigh; a condition binds with let
   D-LET-REASSIGNED                 error    {name} is a let constant; this assigns it
   D-LET-REFUTABLE                  error    let {pattern} = {value} may not match; a let pattern without else must match every value
   D-ELSE-MUST-LEAVE                error    the else block of {form} reaches its end; it must leave

@@ -223,6 +223,10 @@ catalog! {
         "let {name} is evaluated at compile time, so it cannot read {state} ({expr})",
         "read only literals, top-level lets and fns over them, or make it a var set at run time",
         [("name", "SWAY"), ("state", "var bend"), ("expr", "sway_at(i)")];
+    LetFaults = "D-LET-FAULTS", Never,
+        "let {name} cannot be computed: {fault}",
+        "change {name}'s definition so it computes: every top-level let is computed before the game starts, read or not",
+        [("name", "B"), ("fault", "division by zero")];
     VarNotStarted = "D-VAR-NOT-STARTED", Never,
         "{reader} reads var {read}, which has not started: vars start in declaration order, and {read} is declared after {var}",
         "declare var {read} before var {var}, or start {var} at a constant and set it in a script",
@@ -314,6 +318,12 @@ catalog! {
         "struct is not a declaration in LoadHigh",
         "write record {name}",
         [("name", "Stats")];
+    VarInCondition = "D-VAR-IN-CONDITION", Sometimes,
+        "there is no {kw} var in LoadHigh; a condition binds with let",
+        "write {kw} let {clause}; to change it {place}, declare var {copy} = {name} there",
+        [("kw", "if"), ("clause", "b"), ("place", "inside the block"), ("copy", "t"), ("name", "b")],
+        also "there is no while var in LoadHigh; a while condition is one bool test",
+        [("kw", "if"), ("clause", "b"), ("place", "inside the block"), ("copy", "t"), ("name", "b")];
     LetReassigned = "D-LET-REASSIGNED", Always,
         "{name} is a let constant; this assigns it",
         "declare it with var",

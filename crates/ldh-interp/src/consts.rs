@@ -1,13 +1,17 @@
 //! Top-level constants (a typed `let`; an untyped one is its literal at
-//! each use, part 12 ▸ The sugar table): each is evaluated once, at its
-//! first read, and kept, as the ROM folds them at build time. The
-//! constants a definition names are evaluated before it in an explicit
-//! walk, so a long chain of constants needs no deep recursion (review rv25
-//! F2, F3); a fault met there is kept, and reported only when a read
-//! reaches that constant (review rv27 F2; open question 351, option (a),
-//! provisional).
+//! each use, part 12 ▸ The sugar table): every one is evaluated once,
+//! before the program runs, in declaration order, and kept, as the ROM
+//! folds them at build time; one whose evaluation faults stops the run
+//! before tick 0, read or not, and `ldh check` reports it (rulings ▸
+//! Fifty-first round 1, question 351; [`every_constant`], which
+//! const_check.rs and power-on call). The constants a definition names
+//! are evaluated before it in an explicit walk, so a long chain of
+//! constants needs no deep recursion (review rv25 F2, F3); a fault met
+//! there is kept as that constant's, so a definition that names it in an
+//! operand it does not take (`false && B > 1`) still computes (review rv27
+//! F2).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use ldh_ir::ast::{
     Arg, Expr, ExprKind, GlobalId, MenuOption, MenuSource, Mutability, Name, PlaceBase, PlaceSeg,
@@ -15,8 +19,10 @@ use ldh_ir::ast::{
 };
 
 use crate::error::{Fault, Limit, R, Unsupported};
-use crate::exec::Exec;
-use crate::trail::Env;
+use crate::exec::{Exec, Running};
+use crate::memory::{OwnerId, World};
+use crate::model::Model;
+use crate::trail::{Env, Opted};
 use crate::value::Val;
 
 /// A constant's state once its first read has begun.
@@ -24,10 +30,59 @@ pub enum Constant {
     /// Its definition is being evaluated: a read now is a cycle.
     Evaluating,
     Done(Val),
-    /// Its definition stopped with this fault, which a read reaching it
-    /// reports. A constant cannot vary (the checker refuses one that
-    /// could), so evaluating it again would give the same fault.
+    /// Its definition stopped with this fault, its own or
+    /// [`Fault::ConstantFailed`] when it read a constant that failed. A
+    /// constant cannot vary (the checker refuses one that could), so
+    /// evaluating it again would give the same fault.
     Failed(Fault),
+}
+
+/// Evaluates every top-level constant of the program before it runs, in
+/// declaration order (by file, then place), each under the step budget a
+/// tick gets, and gives each constant's own fault, in that order: not a
+/// constant's that faulted only by reading one that faulted, which is
+/// that one's cause. `world` is a run's before power-on (lib.rs ▸ ready).
+pub(crate) fn every_constant<'a>(
+    model: &Model<'a>,
+    world: &mut World<'a>,
+) -> Vec<(GlobalId, Fault)> {
+    let mut exec = Exec {
+        model,
+        world,
+        owner: OwnerId::Scene,
+        label: None,
+        running: Running::Trail,
+        tear: Opted::default(),
+    };
+    let mut order: Vec<(GlobalId, (u32, u32))> = model
+        .typed
+        .globals
+        .iter()
+        .enumerate()
+        .map(|(i, d)| (GlobalId(i as u32), (d.origin.file.0, d.origin.span.start)))
+        .filter(|&(g, _)| exec.definition(g).is_some())
+        .collect();
+    order.sort_by_key(|&(_, at)| at);
+    // A depth or cycle fault is not kept as a state (evaluate_constant):
+    // it is the one `settle` gives back.
+    let mut given_back = HashMap::new();
+    for &(g, _) in &order {
+        if exec.world.consts.contains_key(&g) {
+            continue;
+        }
+        if let Err(f) = exec.settle(g) {
+            given_back.insert(g, f);
+        }
+    }
+    exec.world.steps = 0;
+    order
+        .iter()
+        .filter_map(|&(g, _)| match exec.world.consts.get(&g) {
+            Some(Constant::Failed(Fault::ConstantFailed(_))) => None,
+            Some(Constant::Failed(f)) => Some((g, f.clone())),
+            _ => given_back.remove(&g).map(|f| (g, f)),
+        })
+        .collect()
 }
 
 impl<'a> Exec<'_, 'a> {
@@ -50,7 +105,7 @@ impl<'a> Exec<'_, 'a> {
         }
         match self.world.consts.get(&g) {
             Some(Constant::Done(v)) => Ok(v.clone()),
-            Some(Constant::Failed(f)) => Err(f.clone()),
+            Some(Constant::Failed(_)) => Err(Fault::ConstantFailed(g)),
             _ => Err(Fault::limit(Limit::ConstantCycle, at)),
         }
     }
@@ -91,11 +146,14 @@ impl<'a> Exec<'_, 'a> {
     /// A depth fault depends on how deep the read began, and a cycle on
     /// which constants were being evaluated around it, not on the
     /// definition, so either is given back instead, and the next read tries
-    /// again.
+    /// again. The definition runs under a step budget of its own, as a
+    /// tick does, and the steps of a definition being evaluated around it
+    /// (one whose `fn` reads `g`) go on where they were after.
     fn evaluate_constant(&mut self, g: GlobalId) -> R<()> {
         let Some(init) = self.definition(g) else {
             return Ok(());
         };
+        let outer_steps = std::mem::take(&mut self.world.steps);
         self.world.consts.insert(g, Constant::Evaluating);
         // Weighed: a constant read inside a `fn` its definition calls
         // evaluates here, once per level of such a chain (depth.rs).
@@ -107,6 +165,7 @@ impl<'a> Exec<'_, 'a> {
             }
             Err(e) => Err(e),
         };
+        self.world.steps = outer_steps;
         match v {
             Ok(v) => {
                 self.world.consts.insert(g, Constant::Done(v));

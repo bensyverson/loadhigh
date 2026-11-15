@@ -34,8 +34,16 @@ const EXAMPLES: &[(&str, &str)] = &[
         include_str!("../text/codes/D-LET-NOT-CONSTANT.md"),
     ),
     (
+        "D-LET-FAULTS",
+        include_str!("../text/codes/D-LET-FAULTS.md"),
+    ),
+    (
         "D-RECORD-SPELLING",
         include_str!("../text/codes/D-RECORD-SPELLING.md"),
+    ),
+    (
+        "D-VAR-IN-CONDITION",
+        include_str!("../text/codes/D-VAR-IN-CONDITION.md"),
     ),
     (
         "D-LET-REFUTABLE",

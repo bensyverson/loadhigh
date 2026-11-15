@@ -4,6 +4,7 @@ mod blit;
 mod bool_fixed_casts;
 mod chain_writes;
 mod clear;
+mod const_faults;
 mod cut;
 mod debug_checks;
 mod deep_types;

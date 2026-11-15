@@ -31,6 +31,7 @@ mod call;
 mod chain;
 mod change;
 mod clear;
+mod const_check;
 mod consts;
 mod control;
 mod cut;
@@ -86,6 +87,7 @@ mod wlog;
 
 pub use art::{Art, ConvertedImage, FrameObject};
 pub use change::Placement;
+pub use const_check::{constant_faults, constant_faults_within};
 pub use error::{DebugCheck, Limit, OPTIONAL_VALUE, OverflowOp, REFUSED, RunError, Unsupported};
 pub use exec::STEPS_PER_TICK;
 pub use frame::Framebuffer;
@@ -208,12 +210,20 @@ impl<'a> Interp<'a> {
         Ok(Interp { model, world })
     }
 
-    /// Power-on: every `var` at its initializer, or with none at its
+    /// Power-on: every top-level constant computed, in declaration order
+    /// (consts.rs; the first fault stops the run, read or not: question
+    /// 351), then every `var` at its initializer, or with none at its
     /// type's defaults (start.rs), then the start scene's fields; a debug
     /// check here is tick 0's (04 ▸ Semantics the draft didn't cover).
     pub(crate) fn power_on(self) -> Result<Self, RunError> {
         let Interp { model, mut world } = self;
         let start = world.scene_index;
+        if let Some((_, f)) = consts::every_constant(&model, &mut world)
+            .into_iter()
+            .next()
+        {
+            return Err(f.at_tick(0));
+        }
         for v in &model.vars {
             let value = Exec {
                 model: &model,

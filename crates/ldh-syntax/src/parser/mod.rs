@@ -34,6 +34,7 @@ mod recovery;
 mod spelling;
 mod stmts;
 mod template;
+mod var_slip;
 
 use crate::cst::{Builder, Checkpoint, MAX_DEPTH, SyntaxNode};
 use ldh_diag::Diagnostic;

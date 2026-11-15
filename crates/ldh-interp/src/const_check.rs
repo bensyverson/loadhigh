@@ -1,0 +1,109 @@
+//! `ldh check`'s evaluation of the constants (rulings ▸ Fifty-first round
+//! 1, question 351): a top-level constant that cannot be computed is a
+//! compile error, D-LET-FAULTS at its name, whether or not any path reads
+//! it, as the ROM folds every constant at build time. ldh-check holds no
+//! evaluator, so the pass is this crate's: the evaluation a run makes
+//! before tick 0 (consts.rs ▸ every_constant), each fault in the words a
+//! run's stop gives it.
+
+use ldh_check::Checked;
+use ldh_diag::{Code, Diagnostic, Span};
+use ldh_ir::ast::{GlobalId, Link};
+
+use crate::error::{Fault, Limit};
+use crate::exec::STEPS_PER_TICK;
+use crate::session::RunOptions;
+use crate::{Interp, consts, report};
+
+/// The constants of `checked`, a program the checker accepted, that cannot
+/// be computed: one D-LET-FAULTS per cause, in declaration order, each
+/// under the step budget a tick gets. A program the interpreter cannot
+/// set up (a refused one, a construct it does not run) gives none: the
+/// checker or the run says why.
+pub fn constant_faults(checked: &Checked<'_>) -> Vec<Diagnostic> {
+    constant_faults_within(checked, STEPS_PER_TICK)
+}
+
+/// [`constant_faults`] with each constant's evaluation held to
+/// `step_budget` steps (`--step-budget`).
+pub fn constant_faults_within(checked: &Checked<'_>, step_budget: u32) -> Vec<Diagnostic> {
+    let options = RunOptions {
+        step_budget,
+        ..RunOptions::default()
+    };
+    let Ok(Interp { model, mut world }) = Interp::ready(checked, &options) else {
+        return Vec::new();
+    };
+    consts::every_constant(&model, &mut world)
+        .into_iter()
+        .filter(|(_, f)| the_program_s(f))
+        .filter_map(|(g, f)| at_name(checked, g, &f))
+        .collect()
+}
+
+/// Whether `f` is the program's fault, not this interpreter's: a construct
+/// it does not run yet, or an expression nested past its stack, is a gap
+/// the ROM's fold does not share, and a run stopping on it names it so.
+fn the_program_s(f: &Fault) -> bool {
+    !matches!(
+        f,
+        Fault::Unsupported(_) | Fault::Stopped(_) | Fault::Limit(Limit::Depth, _)
+    )
+}
+
+/// D-LET-FAULTS for constant `g`'s fault `f`, at its name; none for a
+/// constant the language implies or a std module's, which has no file of
+/// the program's to point into.
+fn at_name(checked: &Checked<'_>, g: GlobalId, f: &Fault) -> Option<Diagnostic> {
+    let decl = checked.typed.globals.get(g.index())?;
+    let o = &decl.origin;
+    if !matches!(o.link, Link::Cst(_)) {
+        return None;
+    }
+    let file = checked.program.files.get(o.file.0 as usize)?;
+    let source = file.source();
+    let (start, end) = name_range(source, o.span.start as usize, &decl.name);
+    let before = &source[..start];
+    let line_start = before.rfind('\n').map_or(0, |i| i + 1);
+    let span = Span {
+        file: file.file_name().to_owned(),
+        start,
+        end,
+        line: before.matches('\n').count() as u32 + 1,
+        col: source[line_start..start].chars().count() as u32 + 1,
+    };
+    Diagnostic::from_catalog(
+        Code::LetFaults,
+        span,
+        &[("name", &decl.name), ("fault", &fault_text(f))],
+    )
+    .ok()
+}
+
+/// The bytes of `name` in the declaration starting at `start` (`let B: u8
+/// = …`), or the declaration's first byte's when it is not found there.
+fn name_range(source: &str, start: usize, name: &str) -> (usize, usize) {
+    let decl = source.get(start..).unwrap_or("");
+    let after_let = decl
+        .strip_prefix("let")
+        .map_or(0, |rest| 3 + rest.len() - rest.trim_start().len());
+    if decl[after_let..].starts_with(name) {
+        (start + after_let, start + after_let + name.len())
+    } else {
+        (start, start)
+    }
+}
+
+/// The fault in the words a run's stop gives it, without the tick: a
+/// constant is computed before any.
+fn fault_text(f: &Fault) -> String {
+    match f {
+        Fault::Check(c) => c.to_string(),
+        Fault::Limit(Limit::StepBudget, at) => {
+            report::with_at("its evaluation ran past the step budget", at)
+        }
+        Fault::Limit(limit, at) => report::with_at(limit.what(), at),
+        // Not the program's (the_program_s), and so never reported.
+        f => f.clone().at_tick(0).to_string(),
+    }
+}

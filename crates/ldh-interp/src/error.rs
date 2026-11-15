@@ -283,6 +283,11 @@ pub(crate) enum Fault {
     /// running (a field default, a guard), it ends as the Unsupported
     /// `outside_trail` gives.
     Stopped(String),
+    /// A read reached constant `g`, whose evaluation faulted before the
+    /// run (consts.rs ▸ every_constant): the reader faults too, but the
+    /// cause is `g`'s, reported once, at `g`. No run reads one, since a
+    /// constant's fault stops the run before tick 0.
+    ConstantFailed(ldh_ir::ast::GlobalId),
 }
 
 impl From<DebugCheck> for Fault {
@@ -304,6 +309,9 @@ impl Fault {
             Fault::Limit(limit, at) => RunError::Limit { tick, limit, at },
             Fault::Unsupported(u) => RunError::Unsupported(u),
             Fault::Stopped(at) => RunError::Unsupported(stops_outside_a_trail(at)),
+            Fault::ConstantFailed(_) => {
+                RunError::Unsupported(Unsupported::new(FAILED_CONSTANT, ""))
+            }
         }
     }
 
@@ -330,6 +338,10 @@ impl Fault {
         }
     }
 }
+
+/// What [`Unsupported`] names for a read of a constant whose evaluation
+/// faulted, which no run reaches (the run stops on the constant first).
+pub(crate) const FAILED_CONSTANT: &str = "a read of a constant that could not be computed";
 
 fn stops_outside_a_trail(at: String) -> Unsupported {
     Unsupported::new("a call in an expression that stops its trail", at)

@@ -9,6 +9,7 @@ use super::items::{misplaced_callable, node};
 use super::match_stmt::match_stmt;
 use super::owner::button;
 use super::recovery::Joinable;
+use super::var_slip::CondOf;
 use crate::keyword::{KeywordContext, is_reserved};
 use crate::syntax_kind::NodeKind as N;
 use crate::token::TokenKind as T;
@@ -68,7 +69,15 @@ pub(super) fn stmt(p: &mut Parser) {
         "match" => match_stmt(p),
         "while" => node(p, N::WhileStmt, |p| {
             p.bump();
-            expr(p);
+            if p.at_var_slip() {
+                // A while binds nothing: the condition is skipped, as a
+                // misused reserved word's is.
+                p.var_slip(CondOf::While);
+                p.bump();
+                p.panicking = true;
+            } else {
+                expr(p);
+            }
             if p.eat_word("max") {
                 expr(p);
             }
@@ -257,28 +266,7 @@ fn place_stmt(p: &mut Parser) {
         return;
     }
     p.start_at(cp, N::Assign);
-    let assign_op = matches!(
-        p.kind(),
-        Some(
-            T::Eq
-                | T::PlusEq
-                | T::MinusEq
-                | T::StarEq
-                | T::SlashEq
-                | T::PercentEq
-                | T::AmpEq
-                | T::PipeEq
-                | T::CaretEq
-                | T::ShlEq
-                | T::ShrEq
-                | T::SatAddEq
-                | T::SatSubEq
-                | T::WrapAddEq
-                | T::WrapSubEq
-                | T::WrapMulEq
-        )
-    );
-    if assign_op {
+    if p.kind().is_some_and(T::is_assign_op) {
         p.bump();
         rhs(p);
     } else {

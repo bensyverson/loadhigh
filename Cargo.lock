@@ -141,6 +141,7 @@ version = "0.1.0"
 dependencies = [
  "ldh-check",
  "ldh-diag",
+ "ldh-interp",
  "ldh-syntax",
  "serde",
  "serde_json",

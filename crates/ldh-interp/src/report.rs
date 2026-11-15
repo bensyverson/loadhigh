@@ -232,6 +232,15 @@ impl fmt::Display for RunError {
     }
 }
 
+/// `what`, then `, at `the text``, the text's first line, when there is one.
+pub(crate) fn with_at(what: &str, at: &str) -> String {
+    if at.is_empty() {
+        what.to_owned()
+    } else {
+        format!("{what}, at `{}`", one_line(at))
+    }
+}
+
 /// A quoted statement's first line, then `…` when it spans more, so the
 /// message stays one line (07 ▸ Verbs, `ldh: CODE: message`).
 fn one_line(at: &str) -> std::borrow::Cow<'_, str> {

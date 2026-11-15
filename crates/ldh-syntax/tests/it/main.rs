@@ -13,6 +13,7 @@ mod fifty_second_round;
 mod fixtures;
 mod forty_seventh_round;
 mod holes;
+mod if_var;
 mod lexer;
 mod node_range;
 mod recovery;

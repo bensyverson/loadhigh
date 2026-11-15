@@ -18,6 +18,9 @@ serde.workspace = true
 [dev-dependencies]
 ldh-syntax.workspace = true
 ldh-check.workspace = true
+# The constants `ldh check` evaluates once the checker accepts an example
+# (D-LET-FAULTS; tests/it/examples_check.rs).
+ldh-interp.workspace = true
 serde_json.workspace = true
 
 [lints]
