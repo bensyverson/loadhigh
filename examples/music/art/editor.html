@@ -108,7 +108,7 @@ section.sheet { margin-bottom: 14px; }
     <tr><td><kbd>Cmd/Ctrl</kbd>+<kbd>S</kbd></td><td>save the sheets that changed</td></tr>
     <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>previous, next creature</td></tr>
     <tr><td><kbd>B</kbd></td><td>start or stop the bop preview</td></tr>
-    <tr><td><kbd>O</kbd></td><td>onion skin: show the rest pose faintly behind the hats and tricks</td></tr>
+    <tr><td><kbd>O</kbd></td><td>onion skin: show the rest pose at 30% behind the hats and tricks, white included (their clear pixels stay clear)</td></tr>
     <tr><td><kbd>?</kbd> <kbd>Esc</kbd></td><td>show or hide this panel</td></tr>
   </table>
   <p class="muted">Copy a frame with its Copy button, then press Paste on another frame of the same size. A frame's margin outline is drawn two pixels inside its edge: it turns red when something crosses it.</p>
@@ -230,10 +230,10 @@ function composite(pose, parts) {
   return out;
 }
 
-// The onion skin under a part's frame: for each pixel, the rest pose's shade where the part is clear and
-// the pose paints, else null (the part's own pixel, or nothing to show).
+// The onion skin under a part's frame: for each pixel, the rest pose's shade (0 is white) where the part
+// is clear, else null (the part's own pixel shows).
 function onionShades(part, rest) {
-  return part.map(function (s, i) { return s === 0 && rest[i] ? rest[i] : null; });
+  return part.map(function (s, i) { return s === 0 ? rest[i] : null; });
 }
 
 // The 8 wide x 16 tall units of a 32 x 32 frame, left to right then top to bottom, as strings of shades.
@@ -331,8 +331,8 @@ function selfTestsUnits() {
   eq("onion shows the pose under a clear pixel", onionShades(blank(), pose)[5 * 32 + 5], 3);
   eq("onion hides the pose under the hat's painted pixel", onion[5 * 32 + 5], null);
   eq("onion hides the pose under a painted pixel", onion[6], null);
-  eq("onion is empty where the pose is white", onion[7], null);
-  eq("onion count", onionShades(blank(), pose).filter(function (s) { return s !== null; }).length, 1);
+  eq("onion shows white where the pose is white", onion[7], 0);
+  eq("onion covers every clear pixel", onionShades(hat, pose).filter(function (s) { return s !== null; }).length, 1023);
   return bad;
 }
 </script>
@@ -601,7 +601,9 @@ function drawFrame(cv, l, f) {
     ctx.fillStyle = (s === 0 && l.part) ? ((x + y) % 2 ? ca : cb) : pal[s];
     ctx.fillRect(x * z, y * z, z, z);
   }
-  // Onion skin (O): the creature's rest pose, faint, where the part is clear.
+  // Onion skin (O): the creature's rest pose, drawn as the pose sheet draws it (0 white), at 30% opacity
+  // between the checkerboard and the part, so it shows through the part's clear pixels. The part's clear
+  // pixels stay clear in the sheet.
   var c = cur(), rest = l.part && S.onion && c && c.sheets.poses.frames[0];
   if (rest) {
     var onion = onionShades(Array.from(g), Array.from(rest));
