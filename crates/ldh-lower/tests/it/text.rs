@@ -195,16 +195,21 @@ fn a_center_of_a_template_with_holes_is_refused_by_name() {
     );
 }
 
-/// A text on the fixed layer needs a `hud`, which is refused first (leaf
-/// nKrsTG: an unbuilt scene setting is refused by name, where before the
-/// `hud` was dropped and the text refused); text.rs's own refusal of the
-/// fixed layer is reached again once the window split is built.
+/// A text on the fixed layer, by `on fixed` or by a `hud` scene's default,
+/// is K9's `Text` at the window map's cells (patterns.md Errata 21; leaf
+/// nKrsTG: before the window split was built it was refused by name).
 #[test]
-fn a_text_on_the_fixed_layer_is_refused_by_name() {
-    refused(
-        "scene S {\n  hud top 1\n  text \"A\" at (0, 0)\n  loop { yield }\n}\nstart S\n",
-        "a scene's `hud`",
-    );
+fn a_text_on_the_fixed_layer_lands_on_the_window_map() {
+    for body in [
+        "scene S {\n  hud top 1\n  text \"A\" at (1, 0)\n  loop { yield }\n}\nstart S\n",
+        "scene S {\n  hud top 1\n  text \"A\" at (1, 0) on fixed\n  loop { yield }\n}\nstart S\n",
+    ] {
+        let p = lower_text("p", &format!("{HEAD}{body}")).unwrap();
+        let t = texts(&p);
+        assert_eq!(t.len(), 1, "{body}");
+        assert_eq!(t[0].0, 0x9C01, "{body}");
+        assert_eq!(p.scenes[0].hud_rows, 1);
+    }
 }
 
 #[test]

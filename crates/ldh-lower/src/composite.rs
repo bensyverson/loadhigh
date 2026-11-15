@@ -44,8 +44,18 @@ fn push(
     };
     match t {
         ast::Type::Scalar(s) => one(*s, path.to_owned(), at),
-        ast::Type::Enum(_) | ast::Type::Dir | ast::Type::Tile(_) => {
-            one(Scalar::U8, path.to_owned(), at)
+        ast::Type::Enum(_)
+        | ast::Type::Dir
+        | ast::Type::Tile(_)
+        | ast::Type::Map(_)
+        | ast::Type::Frame(_)
+        | ast::Type::Anim(_)
+        | ast::Type::Asset(ast::AssetKind::Map) => one(Scalar::U8, path.to_owned(), at),
+        // `props_at`'s result: a `bool` a tile property (maps.rs).
+        ast::Type::TileProps => {
+            for name in &p.tile_props {
+                one(Scalar::Bool, format!("{path}.{name}"), at);
+            }
         }
         ast::Type::V2 | ast::Type::Vel2 => {
             let ty = if matches!(t, ast::Type::V2) {
@@ -73,7 +83,10 @@ pub(crate) fn size(leaves: &[Leaf]) -> u16 {
 
 /// Whether a type is held as more than one leaf, or as a record.
 pub(crate) fn is_composite(t: &ast::Type) -> bool {
-    matches!(t, ast::Type::V2 | ast::Type::Vel2 | ast::Type::Record(_))
+    matches!(
+        t,
+        ast::Type::V2 | ast::Type::Vel2 | ast::Type::Record(_) | ast::Type::TileProps
+    )
 }
 
 /// Which of `t`'s leaves field `f` of a `t` is.
@@ -84,6 +97,7 @@ pub(crate) fn field_range(
 ) -> Option<Range<usize>> {
     match t {
         ast::Type::V2 | ast::Type::Vel2 => (f.index() < 2).then(|| f.index()..f.index() + 1),
+        ast::Type::TileProps => (f.index() < p.tile_props.len()).then(|| f.index()..f.index() + 1),
         ast::Type::Record(r) => {
             let fields = &p.records[r.index()].fields;
             let mut start = 0;

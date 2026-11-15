@@ -18,6 +18,7 @@
 )]
 
 mod analysis;
+mod anims;
 mod calls;
 mod code;
 mod code_flow;
@@ -30,11 +31,13 @@ mod fold;
 mod frames;
 mod glyphs;
 mod layout_map;
+mod maps;
 mod memory;
 mod model;
 mod parts;
 mod program;
 mod routines;
+mod scene_maps;
 mod settings;
 mod sprites;
 mod statics;

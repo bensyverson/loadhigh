@@ -1,5 +1,6 @@
 //! `text` and `center` to K9's `Text` (patterns.md Errata 13): a fixed-font
-//! text on the background, one write on the write queue's visible lane
+//! text on the background or the fixed layer (the window's map, which a
+//! `hud` shows; Errata 21), one write on the write queue's visible lane
 //! from its first cell's address (04 §7), each literal piece once in
 //! [`Literals`] for the game font's numbering (glyphs.rs). An `if` between
 //! texts branches to one `Text` each, so each knows its length and
@@ -42,8 +43,15 @@ impl Literals {
 /// Where a text goes: from a cell, or centered on a background row.
 #[derive(Clone, Copy)]
 enum Place {
-    At { col: i64, row: i64 },
-    Center { row: i64 },
+    /// `map` 0 the background, 1 the fixed layer (the window's map).
+    At {
+        col: i64,
+        row: i64,
+        map: u8,
+    },
+    Center {
+        row: i64,
+    },
 }
 
 impl Lower<'_> {
@@ -62,15 +70,10 @@ impl Lower<'_> {
                 .iter()
                 .any(|s| ast::default_text_layer(&s.settings) == Layer::Fixed),
         };
-        if fixed {
-            return Err(self.unsupported(
-                "a text on the fixed layer (the window and its STAT split are not built)",
-                o,
-            ));
-        }
         let col = self.position(&t.x, o)?;
         let row = self.position(&t.y, o)?;
-        self.text_to(o, &t.text, Place::At { col, row })
+        let map = u8::from(fixed);
+        self.text_to(o, &t.text, Place::At { col, row, map })
     }
 
     /// `center(s, row)`: a background row, from column (width − n) ÷ 2,
@@ -149,8 +152,8 @@ impl Lower<'_> {
             return Err(self.unsupported("a text of more than 128 glyphs (the drain's copier)", o));
         }
         let profile = self.m.profile();
-        let (col, row) = match place {
-            Place::At { col, row } => (col, row),
+        let (col, row, map) = match place {
+            Place::At { col, row, map } => (col, row, map),
             Place::Center { row } => {
                 if holes {
                     return Err(self.unsupported(
@@ -159,13 +162,13 @@ impl Lower<'_> {
                     ));
                 }
                 let width = i64::from(profile.screen.width_tiles);
-                (((width - i64::from(len)) / 2).max(0), row)
+                (((width - i64::from(len)) / 2).max(0), row, 0)
             }
         };
         let address = u16::try_from(col)
             .ok()
             .zip(u16::try_from(row).ok())
-            .and_then(|(c, r)| profile.maps.cell_address(0, c, r))
+            .and_then(|(c, r)| profile.maps.cell_address(map, c, r))
             .ok_or_else(|| self.unsupported("a text outside the map", o))?;
         self.op(
             o,

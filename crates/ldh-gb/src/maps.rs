@@ -1,0 +1,226 @@
+//! Maps (patterns.md Errata 20): the map table and each map's descriptor,
+//! row table, cells and flag table; `props_at` and `tile_at` as calls of
+//! maps.asm's routines; and a scene's `map` setting, its shadow loaded and
+//! legend spawns made at the scene's start, and its picture drawn when the
+//! display is off before the scene's first tick (runtime.asm ▸ MainLoop's
+//! `.off`, after the old scene's queued writes land, as the interpreter's
+//! `cut_draw` lands it, unqueued).
+
+use ldh_ir::lir::{Operand, Program};
+
+use crate::EmitError;
+use crate::asm::{Asm, hex};
+use crate::code::{load_byte, store_byte};
+
+/// The map routines' assembly, embedded in a program with maps.
+pub(crate) const MAPS: &str = include_str!("maps.asm");
+
+/// The equates maps.asm and runtime.asm read: the flag byte of a column
+/// off a map, and `MAPS` when a scene shows one.
+pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
+    let Some(first) = p.maps.first() else {
+        return Ok(());
+    };
+    if p.maps.iter().any(|m| m.off_column != first.off_column) {
+        return Err(EmitError::Lir("maps of two off-map flag bytes".into()));
+    }
+    a.op(format!("DEF MAP_OFF_COLUMN EQU {}", first.off_column));
+    if p.scenes.iter().any(|s| s.map.is_some()) {
+        if p.queue.is_none() {
+            return Err(EmitError::Lir(
+                "a scene's map with no display-off scene start to draw it in".into(),
+            ));
+        }
+        a.op("DEF MAPS EQU 1");
+    }
+    Ok(())
+}
+
+/// The map table, and each map's descriptor, rows, cells and flags.
+pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
+    if p.maps.is_empty() {
+        return Ok(());
+    }
+    a.section(file, 1, "map table", "ROM0");
+    a.label("MapTable:");
+    let list: Vec<String> = (0..p.maps.len()).map(|h| format!("MapDesc{h}")).collect();
+    a.op(format!("dw {}", list.join(", ")));
+    for (h, m) in p.maps.iter().enumerate() {
+        if m.cells.len() != usize::from(m.width) * usize::from(m.height) {
+            return Err(EmitError::Lir(format!("map `{}`'s cells", m.name)));
+        }
+        let shown = p
+            .scenes
+            .iter()
+            .filter_map(|s| s.map.as_ref())
+            .find(|s| usize::from(s.map) == h);
+        if shown.is_some_and(|s| s.stride != 32) {
+            return Err(EmitError::NoRow("a hardware map not 32 cells wide".into()));
+        }
+        a.label(format!("MapDesc{h}:"));
+        a.op(format!("db {}, {}, HIGH(MapFlags{h})", m.width, m.height));
+        a.op(format!("dw MapRows{h}"));
+        a.op(format!("db {}", m.first_tile));
+        a.op(format!("dw {}", hex(shown.map_or(0, |s| s.at))));
+        a.label(format!("MapRows{h}:"));
+        for r in 0..u16::from(m.height) {
+            let at = r * u16::from(m.width);
+            match m.shadow {
+                Some(s) => a.op(format!("dw {}", hex(s + at))),
+                None => a.op(format!("dw MapCells{h} + {at}")),
+            }
+        }
+        a.label(format!("MapCells{h}:"));
+        for row in m.cells.chunks(usize::from(m.width).max(1)) {
+            let bytes: Vec<String> = row.iter().map(|b| b.to_string()).collect();
+            a.op(format!("db {}", bytes.join(", ")));
+        }
+    }
+    for (h, m) in p.maps.iter().enumerate() {
+        a.section(file, 1, &format!("map flags {h}"), "ROM0, ALIGN[8]");
+        a.label(format!("MapFlags{h}:"));
+        let bytes: Vec<String> = m.props.iter().map(|b| format!("${b:02X}")).collect();
+        a.op(format!("db {}", bytes.join(", ")));
+    }
+    Ok(())
+}
+
+/// `props_at` (`flags`) or `tile_at` into `dst`: the column and row into
+/// hMapX and hMapY, the handle into A, then the routine.
+pub(crate) fn read(
+    a: &mut Asm,
+    flags: bool,
+    dst: &Operand,
+    map: &Operand,
+    cx: &Operand,
+    cy: &Operand,
+) -> Result<(), EmitError> {
+    for (o, word) in [(cx, "hMapX"), (cy, "hMapY")] {
+        if o.ty().bytes() != 2 {
+            return Err(EmitError::Lir(
+                "a map cell's column or row not an i16".into(),
+            ));
+        }
+        for i in 0..2 {
+            load_byte(a, o, i);
+            a.op(format!("ldh [{word} + {i}], a"));
+        }
+    }
+    load_byte(a, map, 0);
+    a.op(if flags {
+        "call MapPropsAt"
+    } else {
+        "call MapTileAt"
+    });
+    store_byte(a, dst, 0)
+}
+
+/// `settile`: the column, row and kind into hMapX, hMapY and hMapT, the
+/// handle into A, then `MapSetTile`.
+pub(crate) fn settile(
+    a: &mut Asm,
+    map: &Operand,
+    cx: &Operand,
+    cy: &Operand,
+    tile: &Operand,
+) -> Result<(), EmitError> {
+    for (o, word) in [(cx, "hMapX"), (cy, "hMapY")] {
+        if o.ty().bytes() != 2 {
+            return Err(EmitError::Lir(
+                "a map cell's column or row not an i16".into(),
+            ));
+        }
+        for i in 0..2 {
+            load_byte(a, o, i);
+            a.op(format!("ldh [{word} + {i}], a"));
+        }
+    }
+    load_byte(a, tile, 0);
+    a.op("ldh [hMapT], a");
+    load_byte(a, map, 0);
+    a.op("call MapSetTile");
+    Ok(())
+}
+
+/// Scene `si`'s map at its start, after its record: the `ram` map's
+/// shadow loaded from ROM, then each legend spawn made live at once.
+pub(crate) fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError> {
+    let Some(sm) = &p.scenes[si].map else {
+        return Ok(());
+    };
+    let h = usize::from(sm.map);
+    let m = p
+        .maps
+        .get(h)
+        .ok_or_else(|| EmitError::Lir(format!("no map {h}")))?;
+    if let Some(shadow) = m.shadow {
+        let c = a.fresh();
+        a.op("push de");
+        a.op(format!("ld hl, MapCells{h}"));
+        a.op(format!("ld de, {}", hex(shadow)));
+        a.op(format!("ld bc, {}", m.cells.len()));
+        a.label(&c);
+        a.op("ld a, [hl+]");
+        a.op("ld [de], a");
+        a.op("inc de");
+        a.op("dec bc");
+        a.op("ld a, b");
+        a.op("or c");
+        a.op(format!("jr nz, {c}"));
+        a.op("pop de");
+    }
+    a.op("ld a, 1");
+    a.op("ldh [hPicture], a");
+    for s in &sm.spawns {
+        // A slot taken as a spawn statement takes one (K3), then live at
+        // once rather than at phase 5 (04 §7 ▸ A scene resets itself).
+        crate::calls::spawn(a, s.group, &s.args, None)?;
+        let full = a.fresh();
+        a.op("ld a, b");
+        a.op("or c");
+        a.op(format!("jr z, {full}"));
+        a.op("ld h, b");
+        a.op("ld l, c");
+        a.op("res 7, [hl]");
+        a.label(full);
+    }
+    Ok(())
+}
+
+/// `ScenePicture`: once a scene with a map has started (`hPicture`), its
+/// map on the first hardware map, with the display off; a `cut` draws
+/// none, and a scene with no map draws nothing (the screen keeps
+/// what the last scene left, 04 §3 ▸ Lifecycle).
+pub(crate) fn picture(a: &mut Asm, p: &Program, file: &str) {
+    if !p.scenes.iter().any(|s| s.map.is_some()) {
+        return;
+    }
+    a.section(file, 1, "scene picture", "ROM0");
+    a.label("ScenePicture:");
+    a.op("ldh a, [hPicture]");
+    a.op("and a");
+    a.op("ret z");
+    a.op("xor a");
+    a.op("ldh [hPicture], a");
+    a.op("ld a, [wScene]");
+    for (si, s) in p.scenes.iter().enumerate() {
+        if s.map.is_some() {
+            a.op(format!("cp {si}"));
+            a.op(format!("jr z, Picture_{si}"));
+        }
+    }
+    a.op("ret");
+    for (si, s) in p.scenes.iter().enumerate() {
+        let Some(sm) = &s.map else { continue };
+        let h = usize::from(sm.map);
+        let Some(m) = p.maps.get(h) else { continue };
+        a.label(format!("Picture_{si}:"));
+        for r in 0..u16::from(sm.rows) {
+            a.op(format!("ld hl, MapCells{h} + {}", r * u16::from(m.width)));
+            a.op(format!("ld de, {}", hex(sm.at + r * sm.stride)));
+            a.op(format!("ld bc, ({} << 8) | {}", sm.cols, m.first_tile));
+            a.op("call MapPictureRow");
+        }
+        a.op("ret");
+    }
+}

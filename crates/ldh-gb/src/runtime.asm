@@ -37,8 +37,17 @@ SECTION "runtime.asm:@LINE@:guard 1", ROM0[$0009]
 	ds $40 - $09, 0
 SECTION "runtime.asm:@LINE@:vblank vector", ROM0[$0040]
 	jp VBlank
+IF DEF(HUD)
+SECTION "runtime.asm:@LINE@:guard 2", ROM0[$0043]
+	ds $48 - $43, 0
+SECTION "runtime.asm:@LINE@:stat vector", ROM0[$0048]
+	jp HudSplit
+SECTION "runtime.asm:@LINE@:guard 3", ROM0[$004B]
+	ds $100 - $4B, 0
+ELSE
 SECTION "runtime.asm:@LINE@:guard 2", ROM0[$0043]
 	ds $100 - $43, 0
+ENDC
 
 SECTION "runtime.asm:@LINE@:hram", HRAM
 hHeld:: db              ; phase 1's latch (patterns.md K14, §10)
@@ -106,8 +115,14 @@ ENDC
 	ld [wReady], a
 	xor a
 	ldh [rIF], a
+IF DEF(HUD)
+	ld a, $40
+	ldh [rSTAT], a  ; the HUD's split on LYC (hud.asm)
+	ld a, 3
+ELSE
 	inc a
-	ldh [rIE], a    ; VBlank only (06 ▸ Interrupts ▸ Enabled sources)
+ENDC
+	ldh [rIE], a    ; VBlank, and STAT for a HUD (06 ▸ Interrupts ▸ Enabled sources)
 	ei
 
 ; One tick per frame (04 §3): phase 1 latches input, TickScene runs phases
@@ -137,6 +152,9 @@ IF DEF(QUEUE)
 	jr .tick
 .off
 	call FlushPublished
+IF DEF(MAPS)
+	call ScenePicture       ; the scene's map, unqueued (patterns.md Errata 20)
+ENDC
 .tick
 	ldh a, [hLcdOff]
 	ldh [hTickOff], a
@@ -147,6 +165,9 @@ ENDC
 	call Phase1
 	call TickScene
 	call Phase5
+IF DEF(ANIMS)
+	call AnimStep   ; phase 6's animation step (patterns.md Errata 22)
+ENDC
 IF DEF(SPRITES)
 	call Phase6     ; the shadow OAM (04 §7 ▸ Sprites), which no state reads
 ENDC
@@ -207,6 +228,9 @@ IF DEF(QUEUE)
 	pop af
 	reti
 .published
+IF DEF(HUD)
+	call HudFrame
+ENDC
 	ldh a, [hFrameReady]
 	and a
 	jr z, .ready

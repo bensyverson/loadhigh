@@ -26,6 +26,15 @@ fn fold_at(p: &ast::Program, e: &ast::Expr, depth: u8) -> Option<Value> {
         ExprKind::Member(m) if matches!(e.ty, ast::Type::Enum(_)) => {
             Some(Value::new(i64::from(m.0), Scalar::U8))
         }
+        ExprKind::TileKind { kind, .. } | ExprKind::Frame { frame: kind, .. } => {
+            Some(Value::new(i64::from(*kind), Scalar::U8))
+        }
+        ExprKind::Anim { sprite, anim } => {
+            crate::anims::code(p, *sprite, *anim).map(|c| Value::new(i64::from(c), Scalar::U8))
+        }
+        ExprKind::Name(Name::Asset(a)) => {
+            crate::maps::handle(p, *a).map(|h| Value::new(h as i64, Scalar::U8))
+        }
         ExprKind::Name(Name::Global(g)) => {
             let d = &p.globals[g.index()];
             if d.mutability == ast::Mutability::Var {
@@ -77,7 +86,12 @@ fn fold_at(p: &ast::Program, e: &ast::Expr, depth: u8) -> Option<Value> {
 fn scalar(t: &ast::Type) -> Option<Scalar> {
     match t {
         ast::Type::Scalar(s) => Some(*s),
-        ast::Type::Enum(_) => Some(Scalar::U8),
+        ast::Type::Enum(_)
+        | ast::Type::Tile(_)
+        | ast::Type::Frame(_)
+        | ast::Type::Anim(_)
+        | ast::Type::Map(_)
+        | ast::Type::Asset(ast::AssetKind::Map) => Some(Scalar::U8),
         _ => None,
     }
 }

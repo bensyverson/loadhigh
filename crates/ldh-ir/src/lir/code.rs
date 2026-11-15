@@ -187,6 +187,37 @@ pub enum Op {
     /// K11: request sound effect `id` (its index among the program's
     /// `sfx`, from 1) for this tick.
     Play(u8),
+    /// `props_at(map, cx, cy)` (05 ▸ std.platformer ▸ The one map read;
+    /// patterns.md Errata 19): `dst`, a `u8`, = the flag byte of the cell's
+    /// tile kind, bit `i` the program's tile property `i`; a column off the
+    /// map is the map's [`super::Map::off_column`], a row off it (its
+    /// column in range) 0. `map` is a map handle (a `u8`), `cx` and `cy`
+    /// `i16`s.
+    PropsAt {
+        dst: Operand,
+        map: Operand,
+        cx: Operand,
+        cy: Operand,
+    },
+    /// `tile_at(map, cx, cy)`: `dst`, a `u8`, = the cell's tile kind; a
+    /// cell off the map is a precondition the ROM does not check (05).
+    TileAt {
+        dst: Operand,
+        map: Operand,
+        cx: Operand,
+        cy: Operand,
+    },
+    /// `settile(map, cx, cy, tile)` (K10; patterns.md Errata 23): the
+    /// `ram` map's shadow cell = `tile` (a `u8` kind), and one byte, the
+    /// kind's tile, queued on the visible lane at the cell's place in the
+    /// scene's picture. `map` is a handle, `cx` and `cy` `i16`s in range
+    /// (the interpreter's bounds check).
+    SetTile {
+        map: Operand,
+        cx: Operand,
+        cy: Operand,
+        tile: Operand,
+    },
     /// Mark the current slot kill-pending (K4).
     Kill,
     /// `wEmitPos` = the place of the turn running this block (06 ▸ Resume).

@@ -246,8 +246,12 @@ ENDC
 	ret
 
 LcdOn:
+IF DEF(HUD)
+	call HudFrame
+ELSE
 	ld a, LCDC_SHOWN
 	ldh [rLCDC], a
+ENDC
 	xor a
 	ldh [hLcdOff], a
 	ret

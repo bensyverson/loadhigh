@@ -97,6 +97,24 @@ pub fn layout_map(p: &lir::Program) -> Layout {
             }
         }
     }
+    // Each cell of a `ram` map's shadow, read while its scene shows it
+    // (06 ▸ Trace format's `maps`).
+    for (h, m) in p.maps.iter().enumerate() {
+        let Some(shadow) = m.shadow else { continue };
+        for r in 0..u16::from(m.height) {
+            for c in 0..u16::from(m.width) {
+                let path = format!("maps.{}.r{r}c{c}", m.name);
+                let at = shadow + r * u16::from(m.width) + c;
+                items.push(field(path, at, FieldType::Scalar(Scalar::U8)));
+            }
+        }
+        if let Some(s) = shown_by(p, h) {
+            scoped.push(
+                format!("maps.{}.", m.name),
+                ScopedScenes::One(p.scenes[s].name.clone()),
+            );
+        }
+    }
     let mut live = OrderedMap::default();
     let mut pools = OrderedMap::default();
     let mut at = OrderedMap::default();
@@ -212,6 +230,13 @@ pub fn path_in_scene(p: &lir::Program, path: &str, scene: usize) -> bool {
     if let Some(name) = path.strip_prefix("scene_fields.") {
         return p.scenes[scene].fields.iter().any(|f| f.name == name);
     }
+    if let Some(rest) = path.strip_prefix("maps.") {
+        return p.maps.iter().enumerate().any(|(h, m)| {
+            rest.strip_prefix(m.name.as_str())
+                .is_some_and(|r| r.starts_with('.'))
+                && shown_by(p, h) == Some(scene)
+        });
+    }
     if path.starts_with("actors.") {
         return p.groups.iter().any(|g| {
             g.scenes.contains(&scene)
@@ -222,4 +247,11 @@ pub fn path_in_scene(p: &lir::Program, path: &str, scene: usize) -> bool {
         });
     }
     true
+}
+
+/// The scene showing map `h`, the one whose arm holds its shadow.
+fn shown_by(p: &lir::Program, h: usize) -> Option<usize> {
+    p.scenes
+        .iter()
+        .position(|s| s.map.as_ref().is_some_and(|m| usize::from(m.map) == h))
 }

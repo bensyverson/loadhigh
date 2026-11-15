@@ -116,6 +116,9 @@ impl Lower<'_> {
             ExprKind::Name(n) => self.name_parts(n, &e.ty, o),
             ExprKind::Field { base, field } => self.field_parts(base, *field, o),
             ExprKind::Vector { x, y } => Ok(vec![self.expr(x)?, self.expr(y)?]),
+            ExprKind::Call(c) if crate::maps::is_builtin(c, ast::Builtin::PropsAt) => {
+                self.props_parts(c, o)
+            }
             ExprKind::Call(c) => self.call_parts(o, c),
             ExprKind::Record { fields, .. } => {
                 let mut out = Vec::new();
@@ -148,6 +151,11 @@ impl Lower<'_> {
             let range = field_range(self.m.p, &base.ty, field)
                 .ok_or_else(|| self.unsupported("this field of a record or vector", o))?;
             return self.call_parts_in(o, c, Some(range));
+        }
+        if let ExprKind::Call(c) = &base.kind
+            && crate::maps::is_builtin(c, ast::Builtin::PropsAt)
+        {
+            return Ok(vec![self.props_field(c, field, o)?]);
         }
         let all = self.parts(base)?;
         let range = field_range(self.m.p, &base.ty, field)
@@ -233,10 +241,14 @@ impl Lower<'_> {
         slot: ast::LocalSlot,
         value: &ast::Expr,
     ) -> Result<(), LowerError> {
+        let mark = self.next_temp;
         let src = self.parts(value)?;
         let mut held = Vec::new();
         for s in src {
-            if matches!(s, Operand::Imm { .. }) {
+            // A constant, or a temporary the value was just computed into,
+            // which nothing else names.
+            let fresh = matches!(s, Operand::Tmp { index, .. } if index >= mark);
+            if fresh || matches!(s, Operand::Imm { .. }) {
                 held.push(s);
                 continue;
             }

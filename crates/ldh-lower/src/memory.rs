@@ -44,16 +44,21 @@ pub(crate) struct Union {
     pub slots: Vec<Vec<u16>>,
     /// Per scene: the bytes its arm takes from the union's start.
     pub arm_len: Vec<u16>,
+    /// Per scene: its `ram` map shadow's address, on a page of its arm.
+    pub shadows: Vec<Option<u16>>,
     pub symbols: Vec<Symbol>,
 }
 
 const OWNER_ALIGN: u16 = 16;
 
-/// Places each scene's owner record and every slot group below
+/// Places each scene's owner record, every slot group, then each scene's
+/// `ram` map shadow (`shadows`, its bytes per scene) on a page of its arm
+/// (06 ▸ Memory layout ▸ Placement inside the scene union), below
 /// `wram_end` (the last WRAM byte).
 pub(crate) fn union(
     statics: &Statics,
     scene_sizes: &[u16],
+    shadows: &[Option<u16>],
     kind_sizes: &[u16],
     kind_names: &[String],
     page: u16,
@@ -138,6 +143,31 @@ pub(crate) fn union(
         }
         slots.push(addrs);
     }
+    let mut placed = Vec::new();
+    for (si, bytes) in shadows.iter().enumerate() {
+        let Some(bytes) = bytes else {
+            placed.push(None);
+            continue;
+        };
+        let bytes = u32::from(*bytes);
+        let mut a = u32::from(start).div_ceil(u32::from(page)) * u32::from(page);
+        while used[si].iter().any(|&(lo, hi)| a < hi && a + bytes > lo) {
+            a += u32::from(page);
+        }
+        if a + bytes > limit {
+            return Err(LowerError::Unsupported {
+                what: "a `ram` map shadow past WRAM".into(),
+                at: String::new(),
+            });
+        }
+        used[si].push((a, a + bytes));
+        symbols.push(Symbol {
+            name: format!("wMapShadow_{si}"),
+            address: a as u16,
+            bytes: bytes as u16,
+        });
+        placed.push(Some(a as u16));
+    }
     let arm_len: Vec<u16> = used
         .iter()
         .map(|v| (v.iter().map(|&(_, hi)| hi).max().unwrap_or(0) - u32::from(start)) as u16)
@@ -149,6 +179,22 @@ pub(crate) fn union(
         len,
         slots,
         arm_len,
+        shadows: placed,
         symbols,
     })
+}
+
+/// K7: each single kind's field at its one slot, placed only once the
+/// union is (`slots`, per group).
+pub(crate) fn place_singles(code: &mut [crate::code::ScriptCode], slots: &[Vec<u16>]) {
+    for c in code {
+        for b in &mut c.blocks {
+            crate::values::operands_mut(b, &mut |o| {
+                if let ldh_ir::lir::Operand::Single { group, offset, ty } = *o {
+                    let address = slots[group][0] + offset;
+                    *o = ldh_ir::lir::Operand::Abs { address, ty };
+                }
+            });
+        }
+    }
 }

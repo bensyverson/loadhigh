@@ -1,3 +1,4 @@
+mod anims;
 mod bands;
 mod build_deadline;
 mod built_roms;
@@ -5,7 +6,9 @@ mod calls;
 mod compare;
 mod compare_display;
 mod composites;
+mod hud;
 mod lowered_layouts;
+mod maps;
 mod phase4_kill;
 mod plan;
 mod plan_display;

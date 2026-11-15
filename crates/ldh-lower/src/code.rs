@@ -456,6 +456,7 @@ impl<'a> Lower<'a> {
             StmtKind::Play(e) => self.play(o, e)?,
             StmtKind::Call(c) => self.call_stmt(o, c)?,
             StmtKind::Text(t) => self.text_stmt(o, t)?,
+            StmtKind::Anim(a) => self.anim_stmt(o, *a)?,
             other => return Err(self.unsupported(stmt_name(other), o)),
         }
         Ok(())

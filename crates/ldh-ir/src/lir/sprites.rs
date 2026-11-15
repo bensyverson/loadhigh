@@ -80,3 +80,13 @@ pub struct Object {
     pub flip_x: bool,
     pub flip_y: bool,
 }
+
+/// One animation of a kind's sprite for phase 6's step (04 §7 ▸
+/// Animation; patterns.md Errata 22): the `anim` byte that plays it (its
+/// first frame + 1), and the frame shown at each count of its cycle, the
+/// cycle `ticks.len()` long, which the one-byte `anim_t` counts.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Anim {
+    pub code: u8,
+    pub ticks: Vec<u8>,
+}

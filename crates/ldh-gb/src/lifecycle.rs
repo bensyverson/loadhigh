@@ -241,7 +241,7 @@ pub fn phase5(a: &mut Asm, p: &Program, si: usize) {
 /// `wSuspend` zeroed by its own stores, each vector aimed at this scene's
 /// dispatch, the scene record started with its main's resume at its
 /// entry; nothing of the main runs here.
-pub fn scene_start(a: &mut Asm, p: &Program, si: usize) {
+pub fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError> {
     let s = &p.scenes[si];
     a.label(format!("SceneStart_{si}"));
     a.op(format!("ld a, {si}"));
@@ -282,7 +282,10 @@ pub fn scene_start(a: &mut Asm, p: &Program, si: usize) {
     a.op(format!("ld a, {}", s.id));
     a.op(format!("ld [{}], a", hex(s.record)));
     store_inits(a, s.record, &record_init(p, &s.fields, &s.trails));
+    crate::maps::scene_start(a, p, si)?;
+    crate::hud::scene_start(a, p, si);
     a.op("ret");
+    Ok(())
 }
 
 /// `P4_<s>`, phase 4 (patterns.md §10): skipped while an `others` bit is
@@ -366,7 +369,7 @@ pub fn phase4(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError> {
     Ok(())
 }
 
-fn slot_test(a: &mut Asm, slot: u16, skip: &str) {
+pub(crate) fn slot_test(a: &mut Asm, slot: u16, skip: &str) {
     a.op(format!("ld a, [{}]", hex(slot)));
     a.op("dec a");
     a.op("cp $3F");

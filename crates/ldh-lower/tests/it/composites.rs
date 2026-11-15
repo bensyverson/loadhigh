@@ -89,10 +89,12 @@ fn the_root_fields_keep_the_bases_bytes() {
 
 /// A scene setting no lowering builds is refused by name, never dropped:
 /// before leaf nKrsTG a `hud` or `map` scene lowered as if it had none.
+/// `map` and `hud top N` are built now (patterns.md Errata 20, 21), so
+/// `hud bottom` stands for the HUD's unbuilt forms.
 #[test]
 fn an_unbuilt_scene_setting_is_refused_by_name() {
     for (setting, named) in [
-        ("hud top 1", "a scene's `hud`"),
+        ("hud bottom 1", "a scene's `hud bottom`"),
         ("voices all", "a scene's `voices`"),
     ] {
         let src = format!(

@@ -17,7 +17,12 @@ fn one(mut parts: Vec<Operand>) -> Option<Operand> {
 fn scalar(t: &ast::Type) -> Option<Scalar> {
     match t {
         ast::Type::Scalar(s) => Some(*s),
-        ast::Type::Enum(_) => Some(Scalar::U8),
+        ast::Type::Enum(_)
+        | ast::Type::Tile(_)
+        | ast::Type::Frame(_)
+        | ast::Type::Anim(_)
+        | ast::Type::Map(_)
+        | ast::Type::Asset(ast::AssetKind::Map) => Some(Scalar::U8),
         _ => None,
     }
 }
@@ -111,6 +116,13 @@ impl Lower<'_> {
                 };
                 Err(self.unsupported(why, o))
             }
+            Name::Asset(a) => match crate::maps::handle(self.m.p, *a) {
+                Some(h) => Ok(Operand::Imm {
+                    value: h as i64,
+                    ty: Scalar::U8,
+                }),
+                None => Err(self.unsupported("an asset as a value other than a map", o)),
+            },
             _ => Err(self.unsupported("this name", o)),
         }
     }
@@ -153,6 +165,18 @@ impl Lower<'_> {
                 value: m.index() as i64,
                 ty: Scalar::U8,
             }),
+            ExprKind::TileKind { kind, .. } | ExprKind::Frame { frame: kind, .. } => {
+                Ok(Operand::Imm {
+                    value: i64::from(*kind),
+                    ty: Scalar::U8,
+                })
+            }
+            ExprKind::Anim { sprite, anim } => crate::anims::code(self.m.p, *sprite, *anim)
+                .map(|c| Operand::Imm {
+                    value: i64::from(c),
+                    ty: Scalar::U8,
+                })
+                .ok_or_else(|| self.unsupported("this animation", o)),
             _ => {
                 let t = self.temp(&e.ty, o)?;
                 self.expr_into(e, t.clone())?;
@@ -210,6 +234,9 @@ impl Lower<'_> {
                         | ExprKind::Name(_)
                         | ExprKind::Field { .. }
                         | ExprKind::Member(_)
+                        | ExprKind::TileKind { .. }
+                        | ExprKind::Frame { .. }
+                        | ExprKind::Anim { .. }
                 );
                 let a = if fresh && !leaf {
                     self.expr_into(lhs, dst.clone())?;

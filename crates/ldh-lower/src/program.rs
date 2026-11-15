@@ -168,6 +168,7 @@ pub(crate) fn lower(
     let target = m.p.game.as_ref().map_or(ast::Target::Dmg, |g| g.target);
     let profile = target.profile();
     let page = profile.ram_page;
+    let shown = crate::scene_maps::shown_all(&m, profile)?;
     let statics = Statics::new(&m, page, profile.wram.start())?;
     let kind_base = analysis::kind_bases(&m)?;
 
@@ -270,25 +271,17 @@ pub(crate) fn lower(
         .collect();
     let scene_sizes: Vec<u16> = scene_records.iter().map(|r| r.end).collect();
     let kind_sizes: Vec<u16> = kind_records.iter().map(|r| r.end).collect();
+    let shadow_bytes = crate::scene_maps::shadow_bytes(&m);
     let union = memory::union(
         &statics,
         &scene_sizes,
+        &shadow_bytes,
         &kind_sizes,
         &kind_names,
         page,
         profile.wram.end(),
     )?;
-    // K7: a single kind's field is at its one slot, placed only now.
-    for c in &mut code {
-        for b in &mut c.blocks {
-            crate::values::operands_mut(b, &mut |o| {
-                if let lir::Operand::Single { group, offset, ty } = *o {
-                    let address = union.slots[group][0] + offset;
-                    *o = lir::Operand::Abs { address, ty };
-                }
-            });
-        }
-    }
+    crate::memory::place_singles(&mut code, &union.slots);
     let end = union.start + union.len;
     if u32::from(end) + u32::from(profile.stack_bytes) > u32::from(profile.wram.end()) + 1 {
         return Err(LowerError::Unsupported {
@@ -334,6 +327,7 @@ pub(crate) fn lower(
         code: &code,
         slots: &union.slots,
     };
+    let anims = crate::anims::all(&m)?;
     let kinds: Vec<Kind> = (0..m.kinds.len())
         .map(|k| {
             let r = &kind_records[k];
@@ -353,6 +347,7 @@ pub(crate) fn lower(
                 frame_offset: r.end,
                 frame_size: 0,
                 hitbox: crate::model::hitbox(&m.p.kinds[m.kinds[k].index()]),
+                anims: anims[k].clone(),
                 walk: walks.kind_walk(k),
             }
         })
@@ -364,6 +359,7 @@ pub(crate) fn lower(
         });
     }
     let mut symbols: Vec<Symbol> = statics.words.clone();
+    let mut scene_maps = crate::scene_maps::scene_maps(&m, &statics, &shown, profile)?;
     let scenes: Vec<Scene> = (0..m.scenes.len())
         .map(|s| {
             let r = &scene_records[s];
@@ -397,6 +393,8 @@ pub(crate) fn lower(
                 dispatches: walks.dispatches(s, &groups),
                 hits: walks.hits(s),
                 clear_len: union.arm_len[s],
+                map: scene_maps[s].take(),
+                hud_rows: crate::settings::hud_rows(&m, s),
                 groups,
             }
         })
@@ -410,8 +408,11 @@ pub(crate) fn lower(
         .collect();
     symbols.extend(union.symbols.iter().cloned());
     let (texts, font) = crate::glyphs::number(&literals, &code)?;
-    let sprites = crate::sprites::place(&m, art, font.len(), profile)?;
-    let (queue, end) = crate::glyphs::queue(&code, profile, &mut symbols, end, sprites.is_some())?;
+    let shadows = crate::scene_maps::shadows(&shown, &union.shadows);
+    let (maps, map_tiles) = crate::maps::maps(m.p, &shadows, font.len())?;
+    let sprites = crate::sprites::place(&m, art, font.len() + map_tiles, profile)?;
+    let draws = sprites.is_some() || shown.iter().any(Option::is_some);
+    let (queue, end) = crate::glyphs::queue(&code, profile, &mut symbols, end, draws)?;
     let end = crate::sprites::shadow_oam(sprites.as_ref(), profile, &mut symbols, end)?;
     symbols.sort_by_key(|s| s.address);
     let groups = statics
@@ -489,5 +490,6 @@ pub(crate) fn lower(
         font,
         queue,
         sprites,
+        maps,
     })
 }

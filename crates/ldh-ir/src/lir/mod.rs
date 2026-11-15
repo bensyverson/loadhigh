@@ -10,6 +10,7 @@
 //! the backend's.
 
 mod code;
+mod maps;
 mod scalar;
 mod sprites;
 
@@ -20,7 +21,8 @@ use crate::input::Button;
 pub use code::{
     Arith, Block, BlockId, Compare, Cond, EmitVia, EndAction, Op, Operand, Term, TextPiece,
 };
-pub use sprites::{ArtObject, Object, Sheet, SheetArt, Sprites};
+pub use maps::{LegendSpawn, Map, SceneMap};
+pub use sprites::{Anim, ArtObject, Object, Sheet, SheetArt, Sprites};
 
 /// The tile a background map cell never written shows: kept blank (all
 /// shade 0) as the interpreter draws such a cell, so nothing else is
@@ -77,6 +79,9 @@ pub struct Program {
     /// whose art the host gave the lowering.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sprites: Option<Sprites>,
+    /// The program's maps, a map value (a handle, a `u8`) indexing them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub maps: Vec<Map>,
 }
 
 /// The write queue's visible lane (04 §7; 06 ▸ Memory layout): the
@@ -233,6 +238,9 @@ pub struct Kind {
     pub hitbox: Hitbox,
     /// The kind's walk (patterns.md §9 ▸ `<Kind>_walk`).
     pub walk: Vec<KindStep>,
+    /// Its sprite's animations, which phase 6's step runs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub anims: Vec<Anim>,
 }
 
 /// A kind's collision box, in whole pixels from the floor of its
@@ -290,6 +298,18 @@ pub struct Scene {
     pub hits: Vec<HitEntry>,
     /// The union bytes the scene change clears before this scene starts.
     pub clear_len: u16,
+    /// The scene's `map` setting, shown and spawned from at its start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map: Option<SceneMap>,
+    /// `hud top N`'s N: the window shows the fixed layer's top rows,
+    /// split at line 8N − 1 (06 ▸ Window and sprites at a split); 0 for a
+    /// scene with no HUD.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub hud_rows: u8,
+}
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
 }
 
 /// A kind's slots: a pool, or a single actor's one slot.

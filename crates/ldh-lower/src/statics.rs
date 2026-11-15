@@ -377,8 +377,24 @@ fn groups(m: &Model<'_>) -> Result<Vec<GroupSrc>, LowerError> {
     for si in 0..m.scenes.len() {
         let mut kinds_seen: Vec<usize> = Vec::new();
         let mut work: Vec<&ast::Block> = m.scene_trails[si].iter().map(|t| &t.body.block).collect();
-        while let Some(b) = work.pop() {
-            let mut spawned = Vec::new();
+        // The scene's legend spawns first, then every spawn its code and
+        // its actors' code can make.
+        let mut spawned = crate::scene_maps::legend_keys(m, si);
+        loop {
+            for key in spawned.drain(..) {
+                match found.iter_mut().find(|(k, _)| *k == key) {
+                    Some((_, scenes)) if !scenes.contains(&si) => scenes.push(si),
+                    Some(_) => {}
+                    None => found.push((key, vec![si])),
+                }
+                if !kinds_seen.contains(&key.0) {
+                    kinds_seen.push(key.0);
+                    work.extend(m.kind_trails[key.0].iter().map(|t| &t.body.block));
+                }
+            }
+            let Some(b) = work.pop() else {
+                break;
+            };
             visit(b, &mut |s| {
                 if let Some(spawn) = spawn_in(s)
                     && let ast::Spawned::Kind(k) = spawn.kind
@@ -390,17 +406,6 @@ fn groups(m: &Model<'_>) -> Result<Vec<GroupSrc>, LowerError> {
                     spawned.push((m.kind_ix(k), pool));
                 }
             });
-            for key in spawned {
-                match found.iter_mut().find(|(k, _)| *k == key) {
-                    Some((_, scenes)) if !scenes.contains(&si) => scenes.push(si),
-                    Some(_) => {}
-                    None => found.push((key, vec![si])),
-                }
-                if !kinds_seen.contains(&key.0) {
-                    kinds_seen.push(key.0);
-                    work.extend(m.kind_trails[key.0].iter().map(|t| &t.body.block));
-                }
-            }
         }
     }
     // A kind's pools in declaration order, then its single slot, as the

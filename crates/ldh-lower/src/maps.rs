@@ -1,0 +1,291 @@
+//! Maps as logic reads them (05 ▸ std.platformer ▸ The one map read;
+//! patterns.md Errata 20): each map asset's cells and its tileset's flag
+//! bytes as LIR data, a map value as its handle (its index among the
+//! program's maps, a `u8`), and `props_at` and `tile_at` as ops. A
+//! `props_at` value is a `TileProps` record, one `bool` leaf per tile
+//! property, each taken from the flag byte the op computes.
+
+use ldh_ir::ast::{self, Arg, AssetData, AssetId, Builtin, Callee, Origin};
+use ldh_ir::lir::{self, Op, Operand};
+use ldh_tables::Scalar;
+
+use crate::LowerError;
+use crate::code::Lower;
+
+fn unsupported(what: String) -> LowerError {
+    LowerError::Unsupported {
+        what,
+        at: String::new(),
+    }
+}
+
+/// The handle of map asset `a`: its index among the program's maps.
+pub(crate) fn handle(p: &ast::Program, a: AssetId) -> Option<usize> {
+    let map = |d: &ast::AssetDecl| matches!(d.data, AssetData::Map(_));
+    map(p.assets.get(a.index())?).then(|| p.assets[..a.index()].iter().filter(|d| map(d)).count())
+}
+
+/// Every map asset of `p`, in declaration order, as LIR data, with the
+/// `shadows` of the `ram` maps scenes show; and the tiles the maps'
+/// tilesets take past the font's `glyphs` (each tileset's kinds in order,
+/// from the first tile past the glyphs; tile 0 stays blank).
+pub(crate) fn maps(
+    p: &ast::Program,
+    shadows: &[(AssetId, u16)],
+    glyphs: usize,
+) -> Result<(Vec<lir::Map>, usize), LowerError> {
+    let mut tilesets: Vec<(AssetId, usize)> = Vec::new();
+    let mut tiles = 0;
+    if p.tile_props.len() > 8 {
+        return Err(unsupported(format!(
+            "{} tile properties (the flag byte `props_at` reads holds 8)",
+            p.tile_props.len()
+        )));
+    }
+    let solid = p
+        .tile_props
+        .iter()
+        .position(|n| n == "solid")
+        .map_or(0, |i| 1u8 << i);
+    let mut out = Vec::new();
+    for (ai, d) in p.assets.iter().enumerate() {
+        let AssetData::Map(m) = &d.data else {
+            continue;
+        };
+        let (height, width) = (m.rows.len(), m.rows.first().map_or(0, Vec::len));
+        if width > 255 || height > 255 {
+            return Err(unsupported(format!(
+                "map `{}` of {width}x{height} cells (a cell index past a byte)",
+                d.name
+            )));
+        }
+        let kinds = p
+            .assets
+            .get(m.tileset.index())
+            .map_or(0, |t| t.members.len());
+        let base = match tilesets.iter().find(|(t, _)| *t == m.tileset) {
+            Some(&(_, b)) => b,
+            None => {
+                let b = usize::from(lir::FIRST_GLYPH) + glyphs + tiles;
+                tilesets.push((m.tileset, b));
+                tiles += kinds;
+                b
+            }
+        };
+        let first_tile = u8::try_from(base)
+            .ok()
+            .filter(|&b| usize::from(b) + kinds <= 256)
+            .ok_or_else(|| {
+                unsupported(format!(
+                    "map `{}`'s tiles past the 256 one background map indexes",
+                    d.name
+                ))
+            })?;
+        let shadow = shadows
+            .iter()
+            .find(|(a, _)| a.index() == ai)
+            .map(|&(_, s)| s);
+        let mut props = vec![0u8; kinds];
+        if let Some(AssetData::Tiles { props: set }) =
+            p.assets.get(m.tileset.index()).map(|t| &t.data)
+        {
+            for tp in set {
+                for &k in &tp.kinds {
+                    if let Some(f) = props.get_mut(usize::from(k)) {
+                        *f |= 1 << tp.prop.index();
+                    }
+                }
+            }
+        }
+        let mut cells = Vec::with_capacity(width * height);
+        for row in &m.rows {
+            for c in row {
+                let k = c.ok_or_else(|| {
+                    unsupported(format!("map `{}`: a cell with no tile kind", d.name))
+                })?;
+                cells.push(
+                    u8::try_from(k).map_err(|_| {
+                        unsupported(format!("map `{}`: a tile kind past 255", d.name))
+                    })?,
+                );
+            }
+        }
+        out.push(lir::Map {
+            name: d.name.clone(),
+            width: width as u8,
+            height: height as u8,
+            cells,
+            props,
+            off_column: solid,
+            shadow,
+            first_tile,
+        });
+    }
+    if out.len() > 128 {
+        return Err(unsupported("more than 128 maps".into()));
+    }
+    Ok((out, tiles))
+}
+
+impl Lower<'_> {
+    /// A `props_at` or `tile_at` call's three operands: the map handle and
+    /// the cell's column and row as `i16`s.
+    fn cell_args(&mut self, args: &[Arg], o: &Origin) -> Result<[Operand; 3], LowerError> {
+        let [Arg::Value(m), Arg::Value(cx), Arg::Value(cy)] = args else {
+            return Err(LowerError::Internal("a map read of other arguments".into()));
+        };
+        let map = self.expr(m)?;
+        let mut xy = Vec::new();
+        for v in [cx, cy] {
+            let src = self.expr(v)?;
+            if src.ty() == Scalar::I16 {
+                xy.push(src);
+                continue;
+            }
+            if !src.ty().integer() {
+                return Err(self.unsupported("a map cell of a fractional column or row", o));
+            }
+            let t = self.temp(&ast::Type::Scalar(Scalar::I16), o)?;
+            self.op(
+                o,
+                Op::Cast {
+                    dst: t.clone(),
+                    src,
+                },
+            );
+            xy.push(t);
+        }
+        let cy = xy.pop().expect("two");
+        let cx = xy.pop().expect("two");
+        Ok([map, cx, cy])
+    }
+
+    /// `props_at(m, cx, cy)`'s leaves: the flag byte into a temporary,
+    /// then each property's `bool` from its bit.
+    pub(crate) fn props_parts(
+        &mut self,
+        c: &ast::Call,
+        o: &Origin,
+    ) -> Result<Vec<Operand>, LowerError> {
+        let [map, cx, cy] = self.cell_args(&c.args, o)?;
+        let flags = self.temp(&ast::Type::Scalar(Scalar::U8), o)?;
+        self.op(
+            o,
+            Op::PropsAt {
+                dst: flags.clone(),
+                map,
+                cx,
+                cy,
+            },
+        );
+        let mut out = Vec::new();
+        for i in 0..self.m.p.tile_props.len() {
+            let leaf = self.temp(&ast::Type::Scalar(Scalar::Bool), o)?;
+            self.bit_of(o, &flags, i, &leaf);
+            out.push(leaf);
+        }
+        Ok(out)
+    }
+
+    /// `props_at(m, cx, cy).f`: the flag byte, then the one property's
+    /// `bool` in the same temporary.
+    pub(crate) fn props_field(
+        &mut self,
+        c: &ast::Call,
+        f: ast::FieldIx,
+        o: &Origin,
+    ) -> Result<Operand, LowerError> {
+        let [map, cx, cy] = self.cell_args(&c.args, o)?;
+        let flags = self.temp(&ast::Type::Scalar(Scalar::U8), o)?;
+        self.op(
+            o,
+            Op::PropsAt {
+                dst: flags.clone(),
+                map,
+                cx,
+                cy,
+            },
+        );
+        let Operand::Tmp { index, .. } = flags else {
+            return Err(LowerError::Internal("a temporary that is not one".into()));
+        };
+        let leaf = Operand::Tmp {
+            index,
+            ty: Scalar::Bool,
+        };
+        self.bit_of(o, &flags, f.index(), &leaf);
+        Ok(leaf)
+    }
+
+    /// `leaf` = whether bit `i` of `flags` is set; `leaf` may be `flags`'
+    /// own byte.
+    fn bit_of(&mut self, o: &Origin, flags: &Operand, i: usize, leaf: &Operand) {
+        let Operand::Tmp { index, .. } = *leaf else {
+            return;
+        };
+        let byte = Operand::Tmp {
+            index,
+            ty: Scalar::U8,
+        };
+        self.op(
+            o,
+            Op::Bin {
+                op: lir::Arith::And,
+                dst: byte.clone(),
+                a: flags.clone(),
+                b: Operand::Imm {
+                    value: 1 << i,
+                    ty: Scalar::U8,
+                },
+            },
+        );
+        self.op(
+            o,
+            Op::Set {
+                dst: leaf.clone(),
+                cond: lir::Cond::Truthy(byte),
+            },
+        );
+    }
+
+    /// `settile(m, cx, cy, t)` of a `ram` map a scene shows, `m` a
+    /// constant; the shadow's place is the emitter's (the map's rows).
+    pub(crate) fn settile(&mut self, o: &Origin, c: &ast::Call) -> Result<(), LowerError> {
+        let [Arg::Value(m), _, _, Arg::Value(t)] = c.args.as_slice() else {
+            return Err(LowerError::Internal(
+                "a `settile` of other arguments".into(),
+            ));
+        };
+        let shown = match m.kind {
+            ast::ExprKind::Name(ast::Name::Asset(a)) => crate::scene_maps::ram_shown(self.m, a),
+            _ => false,
+        };
+        if !shown {
+            return Err(self.unsupported(
+                "a `settile` on a map not named, or no scene's `ram` map (its shadow)",
+                o,
+            ));
+        }
+        let [map, cx, cy] = self.cell_args(&c.args[..3], o)?;
+        let tile = self.expr(t)?;
+        self.op(o, Op::SetTile { map, cx, cy, tile });
+        Ok(())
+    }
+
+    /// `tile_at(m, cx, cy)` into `dst`.
+    pub(crate) fn tile_at_into(
+        &mut self,
+        c: &ast::Call,
+        dst: Operand,
+        o: &Origin,
+    ) -> Result<(), LowerError> {
+        let [map, cx, cy] = self.cell_args(&c.args, o)?;
+        self.op(o, Op::TileAt { dst, map, cx, cy });
+        Ok(())
+    }
+}
+
+/// Whether `c` is a call of built-in `b`.
+pub(crate) fn is_builtin(c: &ast::Call, b: Builtin) -> bool {
+    c.callee == Callee::Builtin(b)
+}

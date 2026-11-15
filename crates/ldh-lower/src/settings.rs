@@ -1,20 +1,36 @@
-//! A scene's settings (03 ▸ Scenes): none is lowered yet, so each is
-//! refused by name rather than dropped, which would build a ROM that
-//! shows no map or HUD and agrees with nothing.
+//! A scene's settings (03 ▸ Scenes): `map` is lowered (scene_maps.rs) and
+//! `hud top N` (the window over the top rows, split at line 8N − 1, 06 ▸
+//! Window and sprites at a split); every other is refused by name rather
+//! than dropped, which would build a ROM that agrees with nothing.
+
+use ldh_ir::ast::Edge;
 
 use ldh_ir::ast::SceneSetting;
 
 use crate::LowerError;
 use crate::model::Model;
 
-/// Refuses the first scene setting of the program's scenes.
+/// Refuses the first unbuilt scene setting of the program's scenes.
 pub(crate) fn refuse_unbuilt(m: &Model<'_>) -> Result<(), LowerError> {
     for &s in &m.scenes {
         let d = &m.p.scenes[s.index()];
-        if let Some(setting) = d.settings.first() {
+        if let Some(setting) = d.settings.iter().find(|s| {
+            !matches!(
+                s,
+                SceneSetting::Map(_)
+                    | SceneSetting::Hud {
+                        edge: Edge::Top,
+                        overlay: None,
+                        ..
+                    }
+            )
+        }) {
             let what = match setting {
-                SceneSetting::Map(_) => "a scene's `map` (maps and the camera are not built)",
-                SceneSetting::Hud { .. } => "a scene's `hud` (the window split is not built)",
+                SceneSetting::Map(_) => unreachable!("lowered"),
+                SceneSetting::Hud {
+                    overlay: Some(_), ..
+                } => "a scene's `hud … overlay` (a second window segment)",
+                SceneSetting::Hud { .. } => "a scene's `hud bottom`",
                 SceneSetting::Messages { .. } => "a scene's `messages`",
                 SceneSetting::SpritesCycle { .. } => "a scene's `sprites cycle`",
                 SceneSetting::Voices(_) => "a scene's `voices`",
@@ -27,4 +43,20 @@ pub(crate) fn refuse_unbuilt(m: &Model<'_>) -> Result<(), LowerError> {
         }
     }
     Ok(())
+}
+
+/// The rows scene `s`'s `hud top N` keeps for the fixed layer; 0 for none.
+pub(crate) fn hud_rows(m: &Model<'_>, s: usize) -> u8 {
+    m.p.scenes[m.scenes[s].index()]
+        .settings
+        .iter()
+        .find_map(|x| match x {
+            SceneSetting::Hud {
+                edge: Edge::Top,
+                rows,
+                overlay: None,
+            } => Some(*rows),
+            _ => None,
+        })
+        .unwrap_or(0)
 }

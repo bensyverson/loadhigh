@@ -81,17 +81,18 @@ fn ops(code: &[ScriptCode]) -> impl Iterator<Item = &Op> {
     code.iter().flat_map(|c| &c.blocks).flat_map(|b| &b.ops)
 }
 
-/// The write queue, when any script writes or `sprites` draws (the
-/// frame's publication carries the shadow OAM, 06 ▸ Interrupts step 2),
-/// its bytes added to `symbols` from `end` on; returns it and the new end.
+/// The write queue, when any script writes or `draws` (sprites, whose
+/// frame's publication carries the shadow OAM, 06 ▸ Interrupts step 2; a
+/// scene's map, drawn at the display-off scene start the queue's layer
+/// stands in for, 04 §7 ▸ Scene start), its bytes added to `symbols` from `end` on; returns it and the new end.
 pub(crate) fn queue(
     code: &[ScriptCode],
     profile: &Profile,
     symbols: &mut Vec<Symbol>,
     end: u16,
-    sprites: bool,
+    draws: bool,
 ) -> Result<(Option<WriteQueue>, u16), LowerError> {
-    if !sprites && !ops(code).any(|op| matches!(op, Op::Text { .. })) {
+    if !draws && !ops(code).any(|op| matches!(op, Op::Text { .. })) {
         return Ok((None, end));
     }
     let page = profile.ram_page;

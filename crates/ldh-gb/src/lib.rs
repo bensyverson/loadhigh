@@ -19,13 +19,16 @@
     clippy::disallowed_types
 )]
 
+mod anims;
 mod arith;
 mod asm;
 mod calls;
 mod code;
 mod cond;
 mod dispatch;
+mod hud;
 mod lifecycle;
+mod maps;
 mod rom0;
 mod sprites;
 mod text;
@@ -124,14 +127,26 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     memory(&mut a, p, &file)?;
     text::constants(&mut a, p)?;
     sprites::constants(&mut a, p)?;
+    maps::constants(&mut a, p)?;
+    hud::constants(&mut a, p)?;
+    anims::constants(&mut a, p);
     embed(&mut a, RUNTIME);
     if p.queue.is_some() {
         embed(&mut a, QUEUE);
     }
+    if hud::any(p) {
+        embed(&mut a, hud::HUD);
+    }
     if p.sprites.is_some() {
         embed(&mut a, SPRITES);
     }
+    if !p.maps.is_empty() {
+        embed(&mut a, maps::MAPS);
+    }
     code(&mut a, p, &file)?;
+    maps::data(&mut a, p, &file)?;
+    maps::picture(&mut a, p, &file);
+    anims::step(&mut a, p, &file)?;
     text::data(&mut a, p, &file);
     sprites::data(&mut a, p, &file)?;
     sprites::phase6(&mut a, p, &file);
@@ -245,7 +260,7 @@ fn code(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
         dispatch::dispatches(a, p, si)?;
         a.section(&f, line, &format!("{} lifecycle", s.name), "ROM0");
         lifecycle::phase5(a, p, si);
-        lifecycle::scene_start(a, p, si);
+        lifecycle::scene_start(a, p, si)?;
     }
     let any_suspends = p.scenes.iter().any(|s| s.suspends);
     for (k, kind) in p.kinds.iter().enumerate() {

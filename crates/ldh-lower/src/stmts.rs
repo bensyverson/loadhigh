@@ -22,6 +22,10 @@ impl Lower<'_> {
             return self.assign_parts(o, place, value);
         }
         let dst = self.place(place)?;
+        if is_anim(&place.ty) {
+            let v = self.anim_value(value)?;
+            return self.anim_store(o, dst, v);
+        }
         self.expr_into(value, dst)
     }
 
@@ -132,6 +136,7 @@ impl Lower<'_> {
                 Ok(())
             }
             Callee::Builtin(ast::Builtin::Center) => self.center_stmt(o, c),
+            Callee::Builtin(ast::Builtin::Settile) => self.settile(o, c),
             _ => Err(self.unsupported("this call", o)),
         }
     }
@@ -158,4 +163,13 @@ fn kills_anywhere(p: &ast::Program) -> bool {
         see(&c.body.block);
     }
     found
+}
+
+/// Whether a place holds an actor's animation (`anim`, which may be none).
+fn is_anim(t: &ast::Type) -> bool {
+    match t {
+        ast::Type::Anim(_) => true,
+        ast::Type::Optional(t) => matches!(**t, ast::Type::Anim(_)),
+        _ => false,
+    }
 }

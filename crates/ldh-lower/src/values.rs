@@ -44,6 +44,11 @@ impl Lower<'_> {
                 let src = imm(m.index() as i64, dst.ty());
                 self.op(o, Op::Copy { dst, src });
             }
+            // Constants as `expr` makes them.
+            ExprKind::TileKind { .. } | ExprKind::Frame { .. } | ExprKind::Anim { .. } => {
+                let src = self.expr(e)?;
+                self.op(o, Op::Copy { dst, src });
+            }
             ExprKind::If {
                 cond,
                 then,
@@ -105,6 +110,9 @@ impl Lower<'_> {
     }
 
     fn builtin_into(&mut self, c: &ast::Call, dst: Operand, o: &Origin) -> Result<(), LowerError> {
+        if c.callee == Callee::Builtin(Builtin::TileAt) {
+            return self.tile_at_into(c, dst, o);
+        }
         let Callee::Builtin(b) = c.callee else {
             let mut parts = self.call_ret(o, c)?;
             if parts.len() != 1 {
@@ -467,6 +475,18 @@ pub(crate) fn operands_mut(b: &mut ldh_ir::lir::Block, f: &mut dyn FnMut(&mut Op
             }
             Op::Rand { dst, .. } | Op::Shift { dst, .. } => f(dst),
             Op::Addr { of, .. } => f(of),
+            Op::SetTile { map, cx, cy, tile } => {
+                f(map);
+                f(cx);
+                f(cy);
+                f(tile);
+            }
+            Op::PropsAt { dst, map, cx, cy } | Op::TileAt { dst, map, cx, cy } => {
+                f(dst);
+                f(map);
+                f(cx);
+                f(cy);
+            }
             _ => {}
         }
     }
