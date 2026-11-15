@@ -333,9 +333,7 @@ impl<'w, 'a> Exec<'w, 'a> {
         locals: &[(Key, Val)],
     ) -> R<bool> {
         let Some(g) = guard else { return Ok(true) };
-        let mut env = crate::trail::Env {
-            slots: locals.to_vec(),
-        };
+        let mut env = crate::trail::Env::with(locals.to_vec());
         let mut exec = self.other(owner, TrailLabel::Handler(i));
         let at = exec.text(&g.origin);
         exec.value(g, &mut env, 0)

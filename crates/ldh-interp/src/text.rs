@@ -16,8 +16,8 @@ use crate::error::{DebugCheck, R, Unsupported};
 use crate::exec::Exec;
 use crate::memory::OwnerId;
 use crate::place::{PlaceRef, Root, Seg};
-use crate::trail::{Env, Key, TrailLabel};
-use crate::value::{MISTYPED, Val};
+use crate::trail::{Birth, Env, TrailLabel};
+use crate::value::{ActorRef, MISTYPED, Val};
 
 /// A text: its pieces in order. The empty text is a `text` place's zero.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -50,12 +50,17 @@ pub enum Source {
 /// the text is shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tag {
-    /// A local or parameter: the trail it was stored in and its key there.
+    /// A local or parameter: the trail it was stored in and its binding
+    /// there, which a later binding at the same index never is (review
+    /// rv110 F1).
     Local {
         owner: OwnerId,
         label: Option<TrailLabel>,
-        key: Key,
+        birth: Birth,
     },
+    /// An actor's field, by the reference that named the actor: a slot
+    /// reused by a new member is a stale reference (review rv110 F2).
+    Actor(ActorRef),
     /// A scene's field, by the scene's index: a top-level template may
     /// name one before its scene is current (03 ▸ Naming a scene's field,
     /// Revision 206).
@@ -144,8 +149,11 @@ impl<'a> Exec<'_, 'a> {
             Root::Local(i) => Some(Tag::Local {
                 owner: self.owner,
                 label: self.label,
-                key: env.slots[i].0,
+                birth: env.slots[i].2,
             }),
+            Root::Field(OwnerId::Actor { group, slot }, _) => {
+                Some(Tag::Actor(self.world.reference(group, slot)))
+            }
             Root::Field(OwnerId::Scene, _) => Some(Tag::Scene(match base_name(e) {
                 Some(Name::SceneField(s, _)) => s.index(),
                 _ => self.world.scene_index,
@@ -255,17 +263,26 @@ impl<'a> Exec<'_, 'a> {
     }
 
     /// Whether `place` still is what `tag` says it was stored as: a local
-    /// still bound in the trail it was stored in, a scene's field while its
-    /// scene runs.
+    /// still bound in the trail it was stored in, an actor still in its
+    /// slot, a scene's field while its scene runs.
     fn still_there(&self, tag: &Tag, place: &PlaceRef, env: &Env, at: &str) -> R<()> {
         match *tag {
-            Tag::Local { owner, label, key } => {
+            Tag::Local {
+                owner,
+                label,
+                birth,
+            } => {
                 let bound = matches!(place.root, Root::Local(i)
                     if owner == self.owner
                         && label == self.label
-                        && env.slots.get(i).is_some_and(|(k, _)| *k == key));
+                        && env.slots.get(i).is_some_and(|s| s.2 == birth));
                 if !bound {
                     return Err(Unsupported::new(LOCAL_ENDED, at).into());
+                }
+            }
+            Tag::Actor(r) => {
+                if self.world.resolve(r)?.is_none() {
+                    return Err(DebugCheck::DeadActor.into());
                 }
             }
             Tag::Scene(k) if k != self.world.scene_index => {

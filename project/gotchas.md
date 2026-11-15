@@ -192,11 +192,7 @@ The CST passes read `expr_types` and `resolutions` from the elaborator (`core_la
 
 ## 2026-11-14 — `git merge --squash` refuses while the job log is modified; leave `.jobs` out of the snapshot
 
-`job` writes the tracked `.jobs/log/*.jsonl`, and running agents write it continually, so a squash of an agent's branch that also touches the log fails, and a `git commit` chained after it commits only the log under the merge's message. Snapshot the worktree without the log (`git -C <worktree> add -A -- . ':!.jobs'`, `write-tree`, `commit-tree <tree> -p HEAD -m wip`), `git merge --squash <commit>` on main, check `git diff --cached --stat` names the agent's files, and remove the worktree and branch only after the commit exits 0 (a branch deleted early is in `git fsck --no-reflogs --lost-found`). Brief agents to pass the shared `--db`. Don't use `git stash` plus `git checkout HEAD -- .jobs` (it discards agents' events) or `git apply -3`.
-
-## 2026-11-14 — rule: delegation.md's integration steps don't say running agents write the tracked job log
-
-So the squash collides with it; it cost three slips on 2026-11-14 (a log-only commit under a merge's message, lost claim events, a worktree removed before its merge committed). The snapshot step could leave `.jobs` out.
+`job` writes the tracked `.jobs/log/*.jsonl`, and running agents write it continually, so a squash of an agent's branch that also touches the log fails, and a `git commit` chained after it commits only the log under the merge's message. Snapshot the worktree without the log (`git -C <worktree> add -A -- . ':!.jobs'`, `write-tree`, `commit-tree <tree> -p HEAD -m wip`), `git merge --squash <commit>` on main, check `git diff --cached --stat` names the agent's files, and remove the worktree and branch only after the commit exits 0 (a branch deleted early is in `git fsck --no-reflogs --lost-found`). Brief agents to pass the shared `--db`. Don't use `git stash` plus `git checkout HEAD -- .jobs` (it discards agents' events) or `git apply -3`. rule: delegation.md's snapshot step (step 7) should leave `.jobs` out; it cost three slips on 2026-11-14.
 
 ## 2026-11-14 — An elaborator diagnostic of a code no judge owns vanishes beside any CST pass's error
 

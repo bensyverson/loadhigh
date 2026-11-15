@@ -10,7 +10,7 @@ use crate::error::{R, Unsupported};
 
 use crate::exec::{Exec, Flow, Outcome};
 use crate::race::RaceTurn;
-use crate::trail::{Branch, Env, Frame, Key};
+use crate::trail::{Birth, Branch, Env, Frame, Key};
 
 /// What a task's `inout` argument stops as: D-INOUT-IN-TASK refuses it, so
 /// no checked program reaches it, and an alias held across the task's
@@ -53,7 +53,7 @@ impl<'a> Exec<'_, 'a> {
                 Arg::Value(x) => self.value(x, env, base)?,
                 Arg::Inout(_) => return Err(Unsupported::new(INOUT_IN_TASK, at).into()),
             };
-            locals.push((Key::Param(ParamIx(i as u32)), v));
+            locals.push((Key::Param(ParamIx(i as u32)), v, Birth::fresh()));
         }
         let prefix = env.slots.len();
         let body = &self.model.typed.callables[id.index()].body.block;

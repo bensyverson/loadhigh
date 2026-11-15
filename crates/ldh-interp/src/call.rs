@@ -103,7 +103,7 @@ impl<'a> Exec<'_, 'a> {
     ) -> R<Called> {
         let decl = &self.model.typed.callables[id.index()];
         let new_base = env.slots.len();
-        env.slots.extend(bound);
+        env.bind(bound);
         let mut frames = vec![Frame::block(&decl.body.block, env.slots.len())];
         // The body runs as its calling trail, so a `suspend others` in it
         // issues as that trail (review rv25 F4); it records no resume
