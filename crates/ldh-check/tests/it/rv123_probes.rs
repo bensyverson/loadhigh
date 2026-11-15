@@ -58,7 +58,6 @@ fn rv123_control_a_fn_calling_a_nonwriting_proc_is_impure() {
 /// The same proc run through a left-out default of a construction in the
 /// fn: 03 Revision 330 makes the default's calls the building body's.
 #[test]
-#[ignore = "rv123 red probe: a fn running a proc that writes nothing through a left-out default checks pure (callables.rs fn_impure reads only the default's writes)"]
 fn rv123_a_fn_running_a_nonwriting_proc_through_a_default_is_impure() {
     let d = based(
         "proc one() -> u8 {\n  return 1\n}\nrecord Q { a: u8 = one() }\nfn mk() -> Q {\n  return Q()\n}\n",
@@ -118,7 +117,6 @@ fn rv123_a_spawn_expression_runs_the_kinds_defaults() {
 /// test fails (the skip is unguarded). Present before leaf `Tm5MuV` too,
 /// when a default was no body.
 #[test]
-#[ignore = "rv123 red probe: D-EXCLUSIVITY inside a field default is judged nowhere"]
 fn rv123_exclusivity_inside_a_default_is_judged() {
     let d = based(
         "proc take(x: u8) -> u8 {\n  cnt += 1\n  return x\n}\nrecord Q { a: u8 = take(cnt) }\nproc mk() -> u8 {\n  let q = Q()\n  return q.a\n}\n",
@@ -255,7 +253,6 @@ fn rv123_runs_of_other_characters_count_none() {
 /// the kind's one slot still takes only the first, and the second cell
 /// makes nothing, silently, as 08 Revision 331's rationale describes.
 #[test]
-#[ignore = "rv123 red probe: two legend entries of one single kind, one cell each, are not counted together"]
 fn rv123_two_entries_of_one_single_kind_on_one_cell_each() {
     let src = map(
         "empty, wall",

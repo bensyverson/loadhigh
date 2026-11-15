@@ -90,9 +90,12 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
     let killable = refwait::killable(program, &bodies, &locals);
     let mut stale_refs = HashSet::new();
     let mut lent_overlaps = HashMap::new();
-    // A default's own calls are judged where it is declared (starts.rs).
-    let own = |(b, _): &(&body::Body<'_>, &Local<'_>)| b.kind != BodyKind::Default;
-    for (b, l) in bodies.iter().zip(&locals).filter(own) {
+    // A default's body is judged here once, where it is declared, not in
+    // each body that runs it: exclusivity (by_value.rs) applies to its
+    // calls as to any; it holds no statement, so cfg.rs, fontwait.rs and
+    // finally_effect.rs find nothing in it, and it never waits, so
+    // refwait.rs and budget.rs do not apply (review rv123 F3).
+    for (b, l) in bodies.iter().zip(&locals) {
         lent_overlaps.extend(by_value::lent_overlaps(program, b, l, &ctx));
         diags.extend(cfg::check(b, l, &ctx));
         diags.extend(fontwait::check(b, l));

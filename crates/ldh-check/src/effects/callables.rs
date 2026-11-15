@@ -237,29 +237,24 @@ fn fn_impure(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Optio
         .unplaced
         .first()
         .map(|&(n, text)| (n, text.to_owned(), Some(text), None));
+    let proc_call = local
+        .calls
+        .iter()
+        .find(|c| impure_call(ctx, c))
+        .map(|c| (c.node, format!("{}()", c.name), None, None));
     // A default a construction leaves out runs there (starts.rs), so its
-    // writes, its callees' included, are the fn's, at the construction.
+    // writes and its calls, its callees' and nested defaults' included,
+    // are the fn's, at the construction (03 Revisions 330 and 400).
     let default_write = local.calls.iter().find_map(|c| {
         let Callee::Default(j) = c.callee else {
             return None;
         };
-        let (t, _) = ctx.effects[j].writes.iter().find(|(t, _)| beyond(t))?;
-        Some((c.node, t.to_string(), None, Some(j)))
+        let field = match ctx.effects[j].writes.iter().find(|(t, _)| beyond(t)) {
+            Some((t, _)) => t.to_string(),
+            None => default_impurity(ctx, j)?,
+        };
+        Some((c.node, field, None, Some(j)))
     });
-    // A proc call, or a call of a fn that is itself impure, so a chain of
-    // fns over one write is reported, and fixed, at every link at once.
-    let impure_fn = |c: &Call<'_>| {
-        c.callee == Callee::User(Def::Fn)
-            && (ctx.unplaced_fns.contains(c.name)
-                || ctx
-                    .callable(c.name)
-                    .is_some_and(|e| e.writes.iter().any(|(t, _)| !matches!(t, Target::Param(_)))))
-    };
-    let proc_call = local
-        .calls
-        .iter()
-        .find(|c| is_proc_call(c) || impure_fn(c))
-        .map(|c| (c.node, format!("{}()", c.name), None, None));
     let (node, field, unnamed, through) = [write, unplaced, proc_call, default_write]
         .into_iter()
         .flatten()
@@ -299,6 +294,43 @@ fn fn_impure(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Optio
         }
     }
     Some(d)
+}
+
+/// Whether call `c` alone makes the fn that makes it impure: a proc
+/// call, or a call of a fn that is itself impure, so a chain of fns over
+/// one write is reported, and fixed, at every link at once.
+fn impure_call(ctx: &Context<'_, '_>, c: &Call<'_>) -> bool {
+    let impure_fn = || {
+        c.callee == Callee::User(Def::Fn)
+            && (ctx.unplaced_fns.contains(c.name)
+                || ctx
+                    .callable(c.name)
+                    .is_some_and(|e| e.writes.iter().any(|(t, _)| !matches!(t, Target::Param(_)))))
+    };
+    is_proc_call(c) || impure_fn()
+}
+
+/// The first impure call (`one()`) default body `j` makes, or a default it
+/// leaves out in turn makes, when its closed facts hold no write: a proc
+/// that writes nothing is still a proc (03 ▸ Callables). A worklist, not a
+/// recursion, over each default once, so a cycle through defaults
+/// (D-RECURSION's, default_cycles.rs) ends and a deep chain costs no stack.
+fn default_impurity(ctx: &Context<'_, '_>, j: usize) -> Option<String> {
+    let mut seen = HashSet::from([j]);
+    let mut work = vec![j];
+    while let Some(d) = work.pop() {
+        if let Some(c) = ctx.locals[d].calls.iter().find(|c| impure_call(ctx, c)) {
+            return Some(format!("{}()", c.name));
+        }
+        for c in ctx.locals[d].calls.iter().rev() {
+            if let Callee::Default(k) = c.callee
+                && seen.insert(k)
+            {
+                work.push(k);
+            }
+        }
+    }
+    None
 }
 
 /// Whether call `c`, in file `file`, is D-PROC-IN-EXPRESSION's: a proc

@@ -11,9 +11,10 @@
 //! `Q`'s default called a proc.
 //!
 //! A default's own calls are judged where it is declared (decl_calls.rs,
-//! default_cycles.rs), not in each body that runs it, so the rules on a
-//! body's own statements pass a default's body over (mod.rs), and a
-//! default no body runs is not closed (closure.rs ▸ run_defaults).
+//! default_cycles.rs, and by_value.rs over its body, once, mod.rs), not in
+//! each body that runs it, so the callable rules pass a default's body
+//! over (callables.rs), and a default no body runs is not closed
+//! (closure.rs ▸ run_defaults).
 //!
 //! [`Callee::Default`]: super::calls::Callee::Default
 

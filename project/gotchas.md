@@ -224,7 +224,7 @@ Marking a verb built (`Verb::is_built` in crates/ldh-help/src/verb.rs) changes t
 
 ## 2026-11-15 — The effect pass's bodies include every default, and a call's name may be empty
 
-Since leaf `Tm5MuV` the effect pass appends a `BodyKind::Default` body per field and parameter default (effects/starts.rs), and a construction records a `Callee::Default(j)` call named `""`, so a new rule that loops over `bodies` reports inside defaults unless it skips them (mod.rs and callables.rs do), and one that reads a callee's facts by `ctx.callable(c.name)` misses a default's: use `ctx.effects_of(c)` and `ctx.callee_body(c)`. D-RECURSION's cycles are the callables' alone (closure.rs); a cycle through a default is default_cycles.rs's.
+Since leaf `Tm5MuV` the effect pass appends a `BodyKind::Default` body per field and parameter default (effects/starts.rs), and a construction records a `Callee::Default(j)` call named `""`, so a new rule that loops over `bodies` reports inside defaults unless it skips them (callables.rs does; mod.rs's loop runs every rule on them, once each, since leaf `EAPOna`), and one that reads a callee's facts by `ctx.callable(c.name)` misses a default's: use `ctx.effects_of(c)` and `ctx.callee_body(c)`. D-RECURSION's cycles are the callables' alone (closure.rs); a cycle through a default is default_cycles.rs's.
 
 ## 2026-11-15 — A new LIR operand class must join ldh-gb's `wide.rs ▸ addressed`
 

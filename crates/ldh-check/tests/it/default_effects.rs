@@ -1,6 +1,6 @@
 //! A construction runs the defaults it leaves out (03 ▸ Records; question
 //! 558 (b)): a record's or a payload variant's left-out fields, a call's
-//! left-out parameters, a place with no initializer at its type's
+//! left-out parameters, a left-out field with no default at its type's
 //! defaults, and a spawn's left-out fields. So the body that builds the
 //! value has their effects, for every rule that reads a body's effects:
 //! D-FN-IMPURE (leaf `Tm5MuV`; found by leaf `F4Deas`), D-FINALLY-EFFECT,
