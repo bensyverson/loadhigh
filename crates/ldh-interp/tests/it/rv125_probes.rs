@@ -32,7 +32,6 @@ fn codes(ds: &[Diagnostic]) -> Vec<(Code, u32)> {
 /// checker, and its faulting constant is not reported: `Interp::ready`
 /// refuses "a program without `start`" and constant_faults gives none.
 #[test]
-#[ignore = "rv125 red probe: a program the checker accepts but the interpreter cannot set up (no start) has no constant evaluated, so a faulting constant checks clean"]
 fn a_program_without_start_still_has_its_constants_checked() {
     let ds = faults(&format!("{ZERO}let B: u8 = 10 / zero()\n"));
     assert_eq!(codes(&ds), [(Code::LetFaults, 4)], "{ds:#?}");
@@ -42,7 +41,6 @@ fn a_program_without_start_still_has_its_constants_checked() {
 /// any constant (model.rs ▸ a scene setting it does not run, `sprites
 /// cycle keep`): the whole program's constants go unevaluated.
 #[test]
-#[ignore = "rv125 red probe: a scene setting the interpreter does not model (sprites cycle keep) makes constant_faults give none, so a faulting constant checks clean"]
 fn an_unmodelled_scene_setting_does_not_hide_a_faulting_constant() {
     let src = format!(
         "{ZERO}let B: u8 = 10 / zero()\nactor Ship 8x8 {{\n  loop {{ yield }}\n}}\nscene Main {{\n  sprites cycle keep Ship\n  loop {{ yield }}\n}}\nstart Main\n"
@@ -66,7 +64,7 @@ fn control_a_plain_program_s_faulting_constant_is_reported() {
 /// rule) is never evaluated past that read, so its own fault in an operand
 /// after it goes unreported, though the ROM's fold would meet it.
 #[test]
-#[ignore = "rv125 red probe (low): a fault after a read of an unsupported constant is hidden, so ldh check passes a constant the ROM cannot fold"]
+#[ignore = "limit (08 ▸ D-LET-FAULTS, review rv125 F3): a constant's evaluation stops at the first fault, and a gap of the interpreter's (an array rule) is one, so a fault after it in the definition is met only once the interpreter runs the construct"]
 fn a_fault_behind_a_read_of_an_unsupported_constant_is_reported() {
     let src = format!(
         "{ZERO}let W: u8[4] = [for i in 0..4: 0]\nlet A: u8 = W[0] + 10 / zero()\nscene Main {{\n  loop {{ yield }}\n}}\nstart Main\n"
@@ -81,7 +79,6 @@ fn a_fault_behind_a_read_of_an_unsupported_constant_is_reported() {
 /// them, so every game that uses std.racer stops before tick 0, and the
 /// stop names no place.
 #[test]
-#[ignore = "rv125 red probe: every game that uses std.racer now stops at power-on on racer's array-rule tables, read or not, with no place named"]
 fn a_game_using_std_racer_still_runs() {
     let src = "use std.racer\nvar x: u8 = 0\nscene S {\n  loop {\n    x += 1\n    yield\n  }\n}\nstart S\n";
     let files = parse_clean("t.ldh", src);

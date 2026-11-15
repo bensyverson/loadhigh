@@ -22,7 +22,6 @@ fn lines(src: &str) -> Vec<(Code, u32)> {
 /// The while's block is still parsed after the slip: an error inside it
 /// is reported, as one after an `if var`'s block is.
 #[test]
-#[ignore = "rv125 red probe: after while var the parser skips the loop's block, so an error inside it is not reported (as before the slip, with D-RESERVED-NAME)"]
 fn an_error_inside_the_slipped_while_s_block_is_still_reported() {
     for stmt in [
         "while var b {\n    let x = = 1\n  }",

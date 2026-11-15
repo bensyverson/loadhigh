@@ -4,7 +4,9 @@
 //! folds them at build time; one whose evaluation faults stops the run
 //! before tick 0, read or not, and `ldh check` reports it (rulings ▸
 //! Fifty-first round 1, question 351; [`every_constant`], which
-//! const_check.rs and power-on call). The constants a definition names
+//! const_check.rs and power-on call), unless the fault is the
+//! interpreter's own gap ([`is_gap`]), which stops a run only when a read
+//! reaches it (review rv125 F2). The constants a definition names
 //! are evaluated before it in an explicit walk, so a long chain of
 //! constants needs no deep recursion (review rv25 F2, F3); a fault met
 //! there is kept as that constant's, so a definition that names it in an
@@ -35,6 +37,18 @@ pub enum Constant {
     /// constant cannot vary (the checker refuses one that could), so
     /// evaluating it again would give the same fault.
     Failed(Fault),
+}
+
+/// Whether `f` is the interpreter's own gap, not the program's fault: a
+/// construct it does not run yet, or an expression nested past its stack,
+/// which the ROM's fold does not share. Power-on passes over a constant
+/// that stops on one, and its first read stops instead (04 Revision 372,
+/// corrected), and `ldh check` does not report it (08 ▸ D-LET-FAULTS).
+pub(crate) fn is_gap(f: &Fault) -> bool {
+    matches!(
+        f,
+        Fault::Unsupported(_) | Fault::Stopped(_) | Fault::Limit(Limit::Depth, _)
+    )
 }
 
 /// Evaluates every top-level constant of the program before it runs, in
@@ -105,9 +119,28 @@ impl<'a> Exec<'_, 'a> {
         }
         match self.world.consts.get(&g) {
             Some(Constant::Done(v)) => Ok(v.clone()),
-            Some(Constant::Failed(_)) => Err(Fault::ConstantFailed(g)),
+            Some(Constant::Failed(_)) => Err(self.failed_read(g)),
             _ => Err(Fault::limit(Limit::ConstantCycle, at)),
         }
+    }
+
+    /// The fault a read of failed constant `g` stops with: the cause's own
+    /// when it is the interpreter's gap, which power-on passed over
+    /// ([`is_gap`]), so the stop names the construct in the definition;
+    /// otherwise [`Fault::ConstantFailed`], which no run reaches, since
+    /// power-on stops on the cause first.
+    fn failed_read(&self, g: GlobalId) -> Fault {
+        let mut at = g;
+        // A chain of reads of failed constants ends at its cause; each
+        // link is a distinct constant, since a cycle is never kept.
+        for _ in 0..=self.model.typed.globals.len() {
+            match self.world.consts.get(&at) {
+                Some(Constant::Failed(Fault::ConstantFailed(d))) => at = *d,
+                Some(Constant::Failed(f)) if is_gap(f) => return f.clone(),
+                _ => break,
+            }
+        }
+        Fault::ConstantFailed(g)
     }
 
     /// Evaluates `g` and each constant its definition names that has no

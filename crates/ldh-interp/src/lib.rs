@@ -162,65 +162,23 @@ impl<'a> Interp<'a> {
                 .map_err(|_| Unsupported::new("an rng seeded 0 (D-RNG-SEED-ZERO)", r.name))?;
             rng.push(s);
         }
-        let world = World {
-            vars: Vec::new(),
-            scene_index: start,
-            scene: lifecycle::start_state(&model.scenes[start], Vec::new()),
-            groups: lifecycle::empty_groups(&model),
-            spawn_order: Vec::new(),
-            played: Vec::new(),
-            ticks: 0,
-            held: Buttons::default(),
-            prev: Buttons::default(),
-            rng,
-            suspension: None,
-            goto: None,
-            emit_depth: 0,
-            depth: 0,
-            steps: 0,
-            step_budget: options.step_budget,
-            consts: Default::default(),
-            maps: Vec::new(),
-            scene_map: None,
-            cur: None,
-            wlog: Vec::new(),
-            queue: Default::default(),
-            screen: Default::default(),
-            flush_through: None,
-            cut: None,
-            fade_in: None,
-            seamless_draw: None,
-            camera: view::origin(),
-            warnings: Default::default(),
-            shape: TraceShape::default(),
-            sound_step: Default::default(),
-            sound: Vec::new(),
-            change: None,
-            stream_left: 0,
-            placement: Default::default(),
-            looks: parts::power_on(typed),
-            part_waiting: Default::default(),
-            in_set: Default::default(),
-            sram: Default::default(),
-            bands: Default::default(),
-            band_line: None,
-            replaced: Vec::new(),
-            it: Vec::new(),
-        };
+        let world = blank_world(&model, start, rng, options.step_budget);
         Ok(Interp { model, world })
     }
 
     /// Power-on: every top-level constant computed, in declaration order
     /// (consts.rs; the first fault stops the run, read or not: question
-    /// 351), then every `var` at its initializer, or with none at its
-    /// type's defaults (start.rs), then the start scene's fields; a debug
-    /// check here is tick 0's (04 ▸ Semantics the draft didn't cover).
+    /// 351, unless it is the interpreter's own gap, which stops the run
+    /// only when a read reaches it: review rv125 F2), then every `var` at
+    /// its initializer, or with none at its type's defaults (start.rs),
+    /// then the start scene's fields; a debug check here is tick 0's (04 ▸
+    /// Semantics the draft didn't cover).
     pub(crate) fn power_on(self) -> Result<Self, RunError> {
         let Interp { model, mut world } = self;
         let start = world.scene_index;
         if let Some((_, f)) = consts::every_constant(&model, &mut world)
             .into_iter()
-            .next()
+            .find(|(_, f)| !consts::is_gap(f))
         {
             return Err(f.at_tick(0));
         }
@@ -369,4 +327,59 @@ pub fn trace_shaped(
         Control::Go
     })?;
     Ok(out)
+}
+
+/// A world before power-on for `model`: in scene `start`, with the random
+/// streams `rng`, no `var` set and no scene field started.
+pub(crate) fn blank_world<'a>(
+    model: &Model<'a>,
+    start: usize,
+    rng: Vec<RandStream>,
+    step_budget: u32,
+) -> World<'a> {
+    World {
+        vars: Vec::new(),
+        scene_index: start,
+        scene: lifecycle::start_state(&model.scenes[start], Vec::new()),
+        groups: lifecycle::empty_groups(model),
+        spawn_order: Vec::new(),
+        played: Vec::new(),
+        ticks: 0,
+        held: Buttons::default(),
+        prev: Buttons::default(),
+        rng,
+        suspension: None,
+        goto: None,
+        emit_depth: 0,
+        depth: 0,
+        steps: 0,
+        step_budget,
+        consts: Default::default(),
+        maps: Vec::new(),
+        scene_map: None,
+        cur: None,
+        wlog: Vec::new(),
+        queue: Default::default(),
+        screen: Default::default(),
+        flush_through: None,
+        cut: None,
+        fade_in: None,
+        seamless_draw: None,
+        camera: view::origin(),
+        warnings: Default::default(),
+        shape: TraceShape::default(),
+        sound_step: Default::default(),
+        sound: Vec::new(),
+        change: None,
+        stream_left: 0,
+        placement: Default::default(),
+        looks: parts::power_on(model.typed),
+        part_waiting: Default::default(),
+        in_set: Default::default(),
+        sram: Default::default(),
+        bands: Default::default(),
+        band_line: None,
+        replaced: Vec::new(),
+        it: Vec::new(),
+    }
 }

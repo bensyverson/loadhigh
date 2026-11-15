@@ -122,3 +122,35 @@ fn a_denied_warning_still_has_the_constants_evaluated() {
     assert!(out.contains("error[W-UNREACHABLE]"), "{out}");
     assert!(out.contains("error[D-LET-FAULTS]"), "{out}");
 }
+
+/// The constant's fault joins the checker's warnings in source order: B,
+/// line 5, before the statement after the goto, line 11.
+#[test]
+fn a_constant_s_fault_is_reported_in_source_order_with_the_warnings() {
+    let dir = scratch("order");
+    let src = FAULTING.replace("  goto Play\n", "  goto Play\n  count = 1\n");
+    fs::write(dir.join("game.ldh"), src).unwrap();
+    let o = ldh(&dir, &["check", "game.ldh"]);
+    assert_eq!(o.status.code(), Some(1));
+    let out = stdout(&o);
+    let fault = out.find("game.ldh:5:5: error[D-LET-FAULTS]");
+    let warning = out.find("game.ldh:11:3 in scene Play: warning[W-UNREACHABLE]");
+    assert!(fault.is_some() && warning.is_some(), "{out}");
+    assert!(fault < warning, "{out}");
+}
+
+/// A file with no `start` (a module checked alone) still has its
+/// constants evaluated (review rv125 F1).
+#[test]
+fn check_reports_a_faulting_constant_in_a_file_without_start() {
+    let dir = scratch("no-start");
+    let src = "fn zero() -> u8 {\n  return 0\n}\nlet B: u8 = 10 / zero()\n";
+    fs::write(dir.join("lib.ldh"), src).unwrap();
+    let o = ldh(&dir, &["check", "lib.ldh"]);
+    assert_eq!(o.status.code(), Some(1), "{}", stdout(&o));
+    assert!(
+        stdout(&o).starts_with("lib.ldh:4:5: error[D-LET-FAULTS]"),
+        "{}",
+        stdout(&o)
+    );
+}

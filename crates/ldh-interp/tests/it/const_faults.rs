@@ -160,16 +160,91 @@ fn a_run_stops_before_tick_0_on_a_constant_no_path_reads() {
 
 #[test]
 fn a_constant_the_interpreter_does_not_run_yet_is_no_fault_of_the_program() {
-    // An array rule is not run yet (spikes/s4/raster.ldh's WAVE): that is
-    // the interpreter's gap, which a run names when it stops, not a
-    // constant that cannot be computed, so the corpus checks as before.
+    // An array rule is not run yet (spikes/s4/raster.ldh's WAVE, std.racer's
+    // tables): that is the interpreter's gap, not a constant that cannot be
+    // computed, so the corpus checks as before, and power-on passes over it
+    // (review rv125 F2): a run that never reads it runs.
     let src = format!("let CURVE: u8[4] = [for i in 0..4: 0]\n{SCENE}");
     let ds = faults(&src);
     assert!(ds.is_empty(), "{ds:#?}");
     let files = parse_clean("t.ldh", &src);
     let checked = check(&files);
-    match ldh_interp::trace(&checked, &input(1, &[])) {
-        Err(RunError::Unsupported(_)) => {}
-        other => panic!("{:?}", other.map(|r| r.len())),
+    match ldh_interp::trace(&checked, &input(2, &[])) {
+        Ok(r) => assert_eq!(r.len(), 2),
+        Err(e) => panic!("{e}"),
     }
+}
+
+/// The run of `src` for `ticks` ticks.
+fn run(src: &str, ticks: u32) -> Result<usize, RunError> {
+    let files = parse_clean("t.ldh", src);
+    let checked = check(&files);
+    assert!(checked.runnable().is_some(), "{:#?}", checked.diagnostics);
+    ldh_interp::trace(&checked, &input(ticks, &[])).map(|r| r.len())
+}
+
+/// The scene that reads `CURVE` through `read` at its second tick.
+fn reading(read: &str) -> String {
+    format!("var x: u8 = 0\nscene S {{\n  yield\n  x = {read}\n  loop {{ yield }}\n}}\nstart S\n")
+}
+
+#[test]
+fn a_read_of_a_constant_the_interpreter_does_not_run_stops_naming_its_construct() {
+    // Directly, and through a constant that reads it: either stop names the
+    // array rule in CURVE's definition, not "a constant that could not be
+    // computed" with no place.
+    for (consts, read) in [
+        ("", "CURVE[1]"),
+        ("let A: u8 = CURVE[0] + 1\n", "A"),
+        ("let A: u8 = CURVE[0] + 1\nlet B: u8 = A * 2\n", "B"),
+    ] {
+        let src = format!(
+            "let CURVE: u8[4] = [for i in 0..4: 0]\n{consts}{}",
+            reading(read)
+        );
+        assert!(faults(&src).is_empty(), "{read}");
+        match run(&src, 3) {
+            Err(RunError::Unsupported(u)) => {
+                assert_eq!(u.at, "[for i in 0..4: 0]", "{read}: {u:?}")
+            }
+            other => panic!("{read}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_real_fault_still_stops_power_on_beside_a_constant_the_interpreter_does_not_run() {
+    // Before and after the gap in declaration order.
+    for src in [
+        format!("{ZERO}let B: u8 = 10 / zero()\nlet CURVE: u8[4] = [for i in 0..4: 0]\n{SCENE}"),
+        format!("{ZERO}let CURVE: u8[4] = [for i in 0..4: 0]\nlet B: u8 = 10 / zero()\n{SCENE}"),
+    ] {
+        match run(&src, 3) {
+            Err(RunError::Debug {
+                tick: 0,
+                check: DebugCheck::DivisionByZero,
+            }) => {}
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_constant_read_inside_a_definition_s_fn_does_not_reset_its_steps() {
+    // A's definition spins about 60 steps, reads C through `c()` (C,
+    // declared after A, is evaluated then, under a budget of its own),
+    // then spins 60 more: past 100, counted across C's evaluation, which
+    // takes a step or two.
+    let src = format!(
+        "fn spin() -> u8 {{\n  var n: u8 = 0\n  while n < 20 max 20 {{\n    n += 1\n  }}\n  return n\n}}\nfn c() -> u8 {{\n  return C\n}}\nlet A: u8 = spin() + c() + spin()\nlet C: u8 = 1\n{SCENE}"
+    );
+    let ds = faults_within(&src, 100);
+    assert_eq!(ds.len(), 1, "{ds:#?}");
+    assert!(
+        ds[0]
+            .message
+            .starts_with("let A cannot be computed: its evaluation ran past the step budget"),
+        "{ds:#?}"
+    );
+    assert!(faults_within(&src, 1_000).is_empty());
 }

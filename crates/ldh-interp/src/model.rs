@@ -307,6 +307,37 @@ impl<'a> Model<'a> {
         Ok(m)
     }
 
+    /// The tables a constant's evaluation reads, whatever else the program
+    /// holds: the typed AST, and one empty scene for the world to stand in
+    /// (lib.rs ▸ blank_world), since a constant reads no field, `var`,
+    /// actor, stream or sound (the checker refuses one that could vary).
+    /// So `ldh check` evaluates the constants of a program a run cannot
+    /// set up (no `start`, a construct [`Model::new`] refuses): only the
+    /// checker's refusal skips them (08 ▸ D-LET-FAULTS; review rv125 F1).
+    pub fn for_constants(program: &'a CheckedProgram<'a>, typed: &'a ast::Program) -> Self {
+        Model {
+            program,
+            typed,
+            vars: Vec::new(),
+            global_vars: vec![None; typed.globals.len()],
+            scenes: vec![OwnerDef {
+                name: "",
+                fields: Vec::new(),
+                positions: Vec::new(),
+                handlers: Vec::new(),
+                script: &[],
+                size: (0, 0),
+                hitbox: (0, 0, 0, 0),
+                sprite: None,
+            }],
+            kinds: Vec::new(),
+            groups: Vec::new(),
+            rngs: Vec::new(),
+            start: 0,
+            sound: None,
+        }
+    }
+
     pub fn kind(&self, name: &str) -> Option<usize> {
         self.kinds.iter().position(|o| o.name == name)
     }

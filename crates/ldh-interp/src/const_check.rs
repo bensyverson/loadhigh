@@ -10,16 +10,21 @@ use ldh_check::Checked;
 use ldh_diag::{Code, Diagnostic, Span};
 use ldh_ir::ast::{GlobalId, Link};
 
+use ldh_tables::RandStream;
+
 use crate::error::{Fault, Limit};
 use crate::exec::STEPS_PER_TICK;
-use crate::session::RunOptions;
-use crate::{Interp, consts, report};
+use crate::model::Model;
+use crate::{blank_world, consts, depth, report};
 
 /// The constants of `checked`, a program the checker accepted, that cannot
 /// be computed: one D-LET-FAULTS per cause, in declaration order, each
-/// under the step budget a tick gets. A program the interpreter cannot
-/// set up (a refused one, a construct it does not run) gives none: the
-/// checker or the run says why.
+/// under the step budget a tick gets. They are evaluated apart from the
+/// run's setup (model.rs ▸ Model::for_constants), so a program a run
+/// cannot start (no `start`, a construct it does not run) has its
+/// constants checked too; a refused program gives none, since the checker
+/// says why, and so does one whose types nest past the interpreter's
+/// stack (depth.rs ▸ check_nesting), its own gap.
 pub fn constant_faults(checked: &Checked<'_>) -> Vec<Diagnostic> {
     constant_faults_within(checked, STEPS_PER_TICK)
 }
@@ -27,28 +32,21 @@ pub fn constant_faults(checked: &Checked<'_>) -> Vec<Diagnostic> {
 /// [`constant_faults`] with each constant's evaluation held to
 /// `step_budget` steps (`--step-budget`).
 pub fn constant_faults_within(checked: &Checked<'_>, step_budget: u32) -> Vec<Diagnostic> {
-    let options = RunOptions {
-        step_budget,
-        ..RunOptions::default()
-    };
-    let Ok(Interp { model, mut world }) = Interp::ready(checked, &options) else {
+    let Some(typed) = checked.runnable() else {
         return Vec::new();
     };
+    if depth::check_nesting(typed).is_err() {
+        return Vec::new();
+    }
+    let model = Model::for_constants(&checked.program, typed);
+    // A stream for each `rng`, which no constant reads: never a guess.
+    let rng = vec![RandStream::DEFAULT; 1 + typed.rngs.len()];
+    let mut world = blank_world(&model, model.start, rng, step_budget);
     consts::every_constant(&model, &mut world)
         .into_iter()
-        .filter(|(_, f)| the_program_s(f))
+        .filter(|(_, f)| !consts::is_gap(f))
         .filter_map(|(g, f)| at_name(checked, g, &f))
         .collect()
-}
-
-/// Whether `f` is the program's fault, not this interpreter's: a construct
-/// it does not run yet, or an expression nested past its stack, is a gap
-/// the ROM's fold does not share, and a run stopping on it names it so.
-fn the_program_s(f: &Fault) -> bool {
-    !matches!(
-        f,
-        Fault::Unsupported(_) | Fault::Stopped(_) | Fault::Limit(Limit::Depth, _)
-    )
 }
 
 /// D-LET-FAULTS for constant `g`'s fault `f`, at its name; none for a
@@ -103,7 +101,7 @@ fn fault_text(f: &Fault) -> String {
             report::with_at("its evaluation ran past the step budget", at)
         }
         Fault::Limit(limit, at) => report::with_at(limit.what(), at),
-        // Not the program's (the_program_s), and so never reported.
+        // The interpreter's gap (consts.rs ▸ is_gap), never reported.
         f => f.clone().at_tick(0).to_string(),
     }
 }

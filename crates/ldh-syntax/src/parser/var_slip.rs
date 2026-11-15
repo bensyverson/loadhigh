@@ -12,6 +12,7 @@ use ldh_diag::{Code, Diagnostic};
 
 use super::Parser;
 use crate::keyword::is_reserved;
+use crate::syntax_kind::NodeKind;
 use crate::token::TokenKind as T;
 
 /// The statement whose condition holds the clause.
@@ -86,6 +87,19 @@ impl Parser<'_> {
             }
         };
         self.coded(d);
+    }
+
+    /// Skips the current `var` and its clause into an Error node, after
+    /// [`Parser::var_slip`] reported it: a `while`'s condition, which
+    /// binds nothing, so the loop's `max` and block still parse (review
+    /// rv125 F4; panic mode would skip the block too).
+    pub(super) fn skip_slip_clause(&mut self, of: CondOf) {
+        let stop = self.slip_clause(of).stop;
+        self.start(NodeKind::Error);
+        while self.pos < stop && !self.at_eof() {
+            self.bump();
+        }
+        self.finish();
     }
 
     fn sig_kind(&self, i: usize) -> Option<T> {

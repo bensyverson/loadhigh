@@ -70,11 +70,10 @@ pub(super) fn stmt(p: &mut Parser) {
         "while" => node(p, N::WhileStmt, |p| {
             p.bump();
             if p.at_var_slip() {
-                // A while binds nothing: the condition is skipped, as a
-                // misused reserved word's is.
+                // A while binds nothing: the condition is skipped, and its
+                // block still parses (02 ▸ D-VAR-IN-CONDITION).
                 p.var_slip(CondOf::While);
-                p.bump();
-                p.panicking = true;
+                p.skip_slip_clause(CondOf::While);
             } else {
                 expr(p);
             }
