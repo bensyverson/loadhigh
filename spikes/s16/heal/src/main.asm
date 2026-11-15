@@ -23,6 +23,21 @@
 ;      HealFlag = 0, in equal time); ten frames; a second note struck from
 ;      idle; 30 frames; volume 0 (std.sequencer's stop); 20 frames; a
 ;      third note; 30 frames; a stop by a length of 1/256 s; 20 frames.
+;   4. Stops (added 2026-11-14, leaf KVLqXe phase 2): 32 trials, each a note
+;      struck from idle, sounded 8 frames plus 200 + k * COARSE M-cycles
+;      (k = 0..31 walks the waveform's phase), then stopped. The stop
+;      writes volume 0, then (StopFlag = 1, as built) NR31 $FF and NR34
+;      length on without the start bit, or (StopFlag = 0, patched by
+;      render.py) the same two bytes to WRAM in the same time: question
+;      477 (a)'s stop against std.sequencer's volume-0 stop, at the same
+;      phases to the cycle. After the stop NR52 is read 40 times, one read
+;      every 461 M-cycles (17.6 ms in all, past a frame), into wStopReads;
+;      then 8 frames for the high-pass to settle; then the next note, struck
+;      with no DAC switch (from idle after the length stop, over the silent
+;      voice after the volume-0 one), and 8 frames more. With MuteFlag = 1
+;      (patched by render.py) that note is struck at volume 0 and given its
+;      volume 200 M-cycles later, after its first sample; with 0 the same
+;      volume is written before the strike and again then.
 
 DEF NR30 EQU $FF1A
 DEF NR31 EQU $FF1B
@@ -50,6 +65,8 @@ SECTION "Header", ROM0[$0100]
 
 SECTION "Flag", ROM0[$0150]
 HealFlag:: db 1                       ; render.py patches it to 0 for the control
+StopFlag:: db 1                       ; 1: part 4's stop adds the length stop; render.py patches 0
+MuteFlag:: db 0                       ; 1: part 4's next note is struck at volume 0, raised after its first sample
 
 SECTION "Sled", ROM0[$1000]
 Sled:
@@ -100,6 +117,13 @@ wSceneCorrupt:: ds 16                 ; wave RAM in the scene, idle, before the 
 wSceneHealed:: ds 16                  ; after the heal (or the control's nothing)
 wRest52:: ds 1                        ; NR52 after a volume-0 stop of a sounding note
 wDummy:: ds 16                        ; the control's writes
+	ASSERT LOW(wDummy) < $F0              ; part 4 steps l through it with inc l
+wTrial:: ds 1                         ; part 4's trial, k
+
+DEF TRIALS EQU 32
+DEF READS EQU 40
+SECTION "Reads", WRAMX[$D000]
+wStopReads:: ds TRIALS * READS        ; NR52 after each stop, READS a trial
 
 SECTION "Main", ROM0
 
@@ -153,6 +177,10 @@ Start:
 	ld a, 3
 	ld [wPart], a
 	call Scene
+
+	ld a, 4
+	ld [wPart], a
+	call Stops
 
 	ld a, 1
 	ld [wDone], a
@@ -602,4 +630,89 @@ Scene:
 	ldh [NR34], a
 	ld a, 20
 	call WaitFrames
+	ret
+
+; Part 4: TRIALS notes, each stopped at its own phase by volume 0, with or
+; without the length stop (StopFlag), then NR52 read READS times. Both
+; versions run the same instructions for the same time.
+Stops:
+	xor a
+	ld [wTrial], a
+	ld [wD], a
+	ld de, wStopReads
+.trial
+	push de
+	call LoadP                        ; DAC off and on: the voice idle, the pattern loaded
+	ld a, $20
+	ldh [NR32], a
+	xor a
+	ldh [NR31], a
+	ld a, LOW(PERIOD_EVEN)
+	ldh [NR33], a
+	ld a, $80 | HIGH(PERIOD_EVEN)     ; struck from idle, length off
+	ldh [NR34], a
+	ld a, 8
+	call WaitFrames
+	ld a, [wTrial]
+	ld [wN], a
+	call Wait                         ; 200 + k * COARSE M-cycles: the stop's phase
+	ld hl, NR31
+	ld a, [StopFlag]
+	and a
+	jr nz, .length                    ; 3 + 1 + 1
+	ld hl, wDummy                     ; 2 + 3
+	jr .stop
+.length
+	nop
+	nop
+	jr .stop
+.stop
+	xor a                             ; std.sequencer's stop: volume 0
+	ldh [NR32], a
+	ld a, $FF                         ; then length 1: NR31 $FF
+	ld [hl], a
+	inc l
+	inc l
+	inc l
+	ld a, $40 | HIGH(PERIOD_EVEN)     ; and NR34, length on, no start bit
+	ld [hl], a
+	pop hl                            ; the trial's reads
+	ld b, READS
+.read
+	ldh a, [NR52]
+	ld [hl+], a
+	push hl
+	ld a, 200
+	call DelayA
+	ld a, 200
+	call DelayA
+	pop hl
+	dec b
+	jr nz, .read
+	ld d, h
+	ld e, l
+	push de
+	ld a, 8
+	call WaitFrames
+	ld a, [MuteFlag]                  ; the next note, struck with no DAC switch: from idle
+	and a                             ; after the length stop, over the silent voice after
+	ld a, $20                         ; the volume-0 one
+	jr z, .vol                        ; 3, or 2 + 1
+	xor a                             ; MuteFlag 1: struck at volume 0
+.vol
+	ldh [NR32], a
+	ld a, $80 | HIGH(PERIOD_EVEN)
+	ldh [NR34], a
+	ld a, 200                         ; past the first sample (128 M-cycles at this period)
+	call DelayA
+	ld a, $20                         ; the volume (unchanged with MuteFlag 0)
+	ldh [NR32], a
+	ld a, 8
+	call WaitFrames
+	pop de
+	ld a, [wTrial]
+	inc a
+	ld [wTrial], a
+	cp TRIALS
+	jp nz, .trial
 	ret

@@ -2,6 +2,8 @@
 
 Question 455's option (d) ([11-answered-questions.md ▸ 455](design/11-answered-questions.md), rulings ▸ Eighty-sixth round 8) was written from memory and had not been checked. It says: after a wave strike over a sounding wave note, rewrite the 16 wave RAM bytes at the next tick the voice is idle (NR52 bit 2 clear), with the DAC left on, so there is no pop. **On SameBoy's DMG-B, (d) works as a mechanism, with one limit that matters.** The fault reproduces. Writes made while the voice is idle land. The rewrite changes the rendered output by exactly nothing, sample for sample, before or after the high-pass filter. **The limit is that a `std.sequencer` rest does not make the voice idle.** A stop only writes volume 0 (05 ▸ The sound step, Revision 36), and NR52 still reads the voice as on. So the only things that idle the voice are a note ended by its own length and a shape load. Of the five wave creatures, only Floppy (length 40) has such notes, so (d) never fires for the other four. It also means a strike after a rest is a strike over an active voice, and it corrupts at exactly the same rate as a strike over a sounding note. 455 and 05 ▸ What remains say that strike is safe. It is not. Leaf `KVLqXe`. Not checked on hardware.
 
+> **Added 2026-11-14 (phase 2; ▸ The length stop, measured):** question 477 (a)'s fix, a stop that also writes a length of 1/256 s, is itself silent: sample-identical to the volume-0 stop at 32 phases, and the voice idle within 2.2 ms. But it changes the *next* note. Struck from idle, a wave note on SameBoy's DMG-B opens with one sample at full scale. Struck over a silent but active voice, it opens with the waveform's current sample instead. So after the length stop, every wave note that follows a rest starts with a larger transient than it does today: about 2.1 times the level after the high-pass, in all 32 trials. The build is held for Ben ([question 487](design/11-open-questions.md)).
+
 Evidence markers as in the design set: **[V]** verified against the source named, **[R]** recollection, **[I]** inference with the reasoning shown.
 
 ## Reproduce
@@ -10,7 +12,7 @@ Evidence markers as in the design set: **[V]** verified against the source named
 python3 -B -I spikes/s16/render.py [OUT_DIR]
 ```
 
-This builds `spikes/s16/heal/` (one hand-written asm file; see [its README](../spikes/s16/README.md)) with `gbcli build` (RGBDS 1.0.4). It runs the ROM on `gbcli`'s default model, `dmg-b`, from `/Users/ben/git/gbcli/target/debug/gbcli` (built 2026-11-13 22:57; gbcli at `464d66a`). It prints everything quoted below and writes it to `OUT_DIR/report.txt`, together with the scene's WAVs: raw, and after `scripts/wav_highpass.py`. The ROM runs with interrupts off, so it is deterministic: two runs gave byte-identical reports. The full run takes 3.2 s wall.
+This builds `spikes/s16/heal/` (one hand-written asm file; see [its README](../spikes/s16/README.md)) with `gbcli build` (RGBDS 1.0.4). It runs the ROM on `gbcli`'s default model, `dmg-b`, from `/Users/ben/git/gbcli/target/debug/gbcli` (built 2026-11-13 22:57; gbcli at `464d66a`). It prints everything quoted below and writes it to `OUT_DIR/report.txt`, together with the scene's WAVs: raw, and after `scripts/wav_highpass.py`. The ROM runs with interrupts off, so it is deterministic: two runs gave byte-identical reports. The full run takes 3.2 s wall. *(With part 4, added below: 6.0 s, `time`, and two runs again gave byte-identical reports; parts 1 to 3 report exactly as before.)*
 
 ## What SameBoy emulates (read, then run)
 
@@ -102,6 +104,7 @@ A possible change (for the integrator to raise; not decided here): the wave stop
 - It ends at the same raw level as the volume-0 stop (4,080–4,082 against 4,077–4,080) [V, one run each].
 - With it, every rest idles the voice. A strike after a rest becomes safe, and (d) gets a heal point at every rest.
 - The cost: two more writes in the stop, and a change to the trace's sound writes.
+  > *Corrected 2026-11-14 (▸ The length stop, measured): there is a third cost. Every wave note after a rest is then struck from idle, and on SameBoy such a note opens with a full-scale first sample.*
 
 ## Verdict
 
@@ -116,3 +119,60 @@ A possible change (for the integrator to raise; not decided here): the wave stop
   - It should run a due heal before a strike in the same tick.
   - The Rust model, which cannot read NR52, needs its own account of when a length runs out.
 - Not checked on a real DMG. SameBoy's own comments say units differ in which bytes they change, though not whether.
+
+## The length stop, measured (2026-11-14, leaf `KVLqXe` phase 2)
+
+Ben ruled question 477 (a): the wave's stop also writes a length of 1/256 s, so every rest idles the voice (rulings ▸ Eighty-sixth round 10). The build was to wait for one more run showing that this stop clicks no more than the volume-0 stop. **The stop itself is silent: it is sample-identical to the volume-0 stop. But it changes the next note's start.** That note is struck from idle, and on SameBoy a wave note struck from idle opens with one full-scale sample. So its onset is about twice as large after the high-pass. Per the brief, the build stops here, and Ben decides again ([question 487](design/11-open-questions.md)).
+
+**Method.** Part 4 of the ROM (`Stops` in `heal/src/main.asm`) runs from a checkpoint at its start, three times: as built, with `StopFlag` patched to 0, and with `MuteFlag` patched to 1. Each run has 32 trials, and each trial does the following.
+
+1. Turn the DAC off and on, which idles the voice and loads the pattern.
+2. Strike a note from idle: period 1792, full volume, no length.
+3. Wait 8 frames, then 200 + k × 141 M-cycles. k = 0..31 walks the stop across one cycle of the waveform and one period of the length clock (both 4,096 M-cycles).
+4. Stop the note with NR32 0. Then, as built, NR31 $FF and NR34 $47 (length on, no start bit). With `StopFlag` 0, those two bytes go to WRAM instead, in the same cycles.
+5. Read NR52 40 times, every 461 M-cycles (counted by hand from the instructions), so 17.6 ms in all, past a frame.
+6. Wait 8 frames, then strike the next note with no DAC switch: NR32 $20, then NR34 $87. With `MuteFlag` 1, NR32 is 0 at the strike instead, and $20 is written 200 M-cycles later, past the first sample (130 M-cycles at this period). With `MuteFlag` 0, $20 is written again then, unchanged.
+7. Wait 8 frames.
+
+Both branches take the same cycles, so the three runs strike and stop at the same samples. The report checks this. Two runs gave byte-identical reports.
+
+**The stop** [V]. High-passed, from the logged NR32 write. (At trial 0's next strike, the raw output's step came 32 samples, about 1 ms, after the logged write, and SameBoy's band-limited output rang for about 20 samples before it. So a 2 ms window from the logged write holds the event.)
+
+| | volume 0 only | volume 0, then the length stop |
+|---|---|---|
+| step within 2 ms (max, median of 32) | 6,041, 3,449 | 6,041, 3,449 |
+| level within 2 ms | 4,745, 4,293 | 4,745, 4,293 |
+| step and level within 18.3 ms | as within 2 ms | as within 2 ms |
+| the two runs' largest difference within 18.3 ms of any stop | 0 | |
+| raw level from 6.1 to 18.3 ms after | 4,080 | 4,080 |
+| NR52's wave bit | set at every read, in every trial | clear by the 6th read (2.2 ms) at the latest, and clear at every read after |
+
+- **The voice goes idle within the tick.** In 16 of the 32 trials the wave bit was already clear at the first read, just after the NR34 write. In the rest it cleared within 5 reads.
+  - This fits apu.c [I, from lines 2137–2152 and 750–778]. Enabling the length while the DIV divider's low bit is 1 clocks the length at once, from 1 to 0. Otherwise the next length clock does it, at most half a 1/256 s period away, 1.95 ms. A note whose length was already on (Floppy's) gets no clock at once, since the length is not newly enabled. Its next clock is at most a full period away, 3.9 ms [I].
+  - The next tick is at least 16.7 ms later, so the voice is always idle by then.
+- **The stop adds no click.** At every phase, the length stop's output is the volume-0 stop's, sample for sample, before and after the filter. The two runs first differ 14 samples after the next note's strike.
+
+**The next note** [V]. High-passed, within 2 ms of the logged strike:
+
+| | over the silent, active voice (after the volume-0 stop) | from idle (after the length stop) | from idle, struck at volume 0, volume set 200 M-cycles later |
+|---|---|---|---|
+| step (max, median) | 3,189, 2,979 | 7,040, 6,517 | 666, 628 |
+| level (max, median) | 4,234, 4,104 | 9,068, 8,768 | 3,734, 3,625 |
+
+- The note from idle has the larger onset in all 32 trials. Its step is 1.87 to 2.57 times the other's, and its level 2.06 to 2.20 times.
+- In the raw output, the note from idle starts at 4,077 (the idle level) and holds about −3,500 to −4,200 for four samples (123 µs) before the waveform starts. Over the silent voice, those four samples are 245 to 394. (Trial 0, from a run before `MuteFlag` was added, at the same samples.)
+
+**Why** [V, SameBoy's source read; not checked on hardware]:
+
+- On a start, the voice first plays the high nibble of its held sample byte (apu.c, `GB_IO_NR34`, lines 2123–2127). It keeps playing it until the first sample clock, (2,051 − period) beats of the 2,097,152 Hz clock later. That is 123 µs at period 1792, and about 0.96 ms at period 44, the wave's C1 [I].
+- `read_wave_sample_bus` (lines 873–883) models "the inactive DMG wave bus as pulled high". So once a voice has been started, while it is idle with its DAC on, its sample clock keeps loading $FF into the held byte. A start from idle therefore plays 15, the far end of the DAC's range from the idle level, for its first sample.
+- Over an active voice, the held byte is the waveform's own current sample.
+- The muted run confirms that the first sample is the difference. With that sample at volume 0, the note from idle starts with a smaller step than either of the others.
+
+**What this means for the build.**
+
+- The length stop removes the fault after a rest, and gives (d) a heal point at every rest.
+- But every wave note after a rest then starts from idle, with a louder onset than it has today: a full-scale sample, from 0.1 ms long at high notes to about 1 ms at the lowest.
+- Notes that already start from idle, after Floppy's length-ended notes, already open this way.
+- Whether the onset is audible is for Ben's ear. The renders are in OUT_DIR as `stop-length-hp.wav` (the length stop), `stop-volume-hp.wav` (the volume-0 stop) and `stop-muted-hp.wav` (the length stop, with the next note's first sample muted). Each holds the 32 trials, 13.1 s.
+- Not checked on a real DMG.

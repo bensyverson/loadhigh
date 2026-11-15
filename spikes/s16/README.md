@@ -17,8 +17,10 @@ runs parts 1 and 2 to a checkpoint, renders part 3 twice from it, and prints
 the three facts (also written to `OUT_DIR/report.txt`). OUT_DIR (default
 `/Users/ben/git/loadhigh/local/s16-wave-heal`, not committed) gets
 `heal.wav`, `control.wav` and their high-passed copies `heal-hp.wav`,
-`control-hp.wav` (through `scripts/wav_highpass.py`). gbcli is `$GBCLI` or
-`../gbcli`'s debug build. The whole run takes a few seconds.
+`control-hp.wav` (through `scripts/wav_highpass.py`), and part 4's
+`stop-length.wav`, `stop-volume.wav`, `stop-muted.wav` and their `-hp`
+copies. gbcli is `$GBCLI` or `../gbcli`'s debug build. The whole run takes
+about 6 seconds.
 
 The ROM (`heal/src/main.asm`, one file, no assets) runs with interrupts off,
 so every run is the same to the cycle:
@@ -38,3 +40,11 @@ so every run is the same to the cycle:
    the same cycles (`HealFlag` = 0, patched by `render.py`); ten frames; a
    note struck from idle; a stop by volume 0; a note struck over the silent
    one; a stop by length 1.
+4. **Stops** (added 2026-11-14, question 477 (a)'s check). Run three times
+   from a checkpoint at its start. Each run has 32 trials: a note struck
+   from idle is stopped at its own phase by volume 0, then NR31 $FF and
+   NR34 length-on without the start bit. With `StopFlag` = 0 those two
+   bytes go to WRAM in the same cycles instead (today's volume-0 stop).
+   NR52 is read 40 times after the stop (`wStopReads`). Then the next note
+   is struck with no DAC switch. With `MuteFlag` = 1 it is struck at
+   volume 0 and given its volume after its first sample.

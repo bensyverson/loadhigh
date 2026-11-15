@@ -12,7 +12,11 @@ The ROM (heal/src/main.asm) runs its parts with interrupts off, so a run is
 the same to the cycle every time. Parts 1 and 2 run once to a checkpoint at
 the scene's start; the scene is then rendered twice from it, once as built
 (the heal) and once with HealFlag patched to 0 (the control, which sends
-the same writes to WRAM in the same time).
+the same writes to WRAM in the same time). Part 4 then runs three times
+from a checkpoint at its start: as built (the length stop), with StopFlag
+patched to 0 (the volume-0 stop) and with MuteFlag patched to 1 (the next
+note's first sample muted), into stop-length.wav, stop-volume.wav and
+stop-muted.wav and their -hp copies.
 """
 
 import json
@@ -151,8 +155,9 @@ def fact3(session: str, out: Path) -> None:
     runs = {}
     healed = {}
     for name, patch in (("heal", []), ("control", ["--patch", "HealFlag=00"])):
-        res = gbcli("run", "--session", session, "--at", "scene", "--until", "[wDone] == 1", "--frames", "900",
-                    *patch, "--audio-log", "--wav", str(out / f"{name}.wav"))["result"]
+        keep = ["--checkpoint", "stops"] if name == "heal" else []
+        res = gbcli("run", "--session", session, "--at", "scene", "--until", "[wPart] == 4", "--frames", "900",
+                    *patch, *keep, "--audio-log", "--wav", str(out / f"{name}.wav"))["result"]
         start = res["stop"]["time"]["ticks"] - res["stop"]["budget"]["ticks"]  # the WAV's first sample
         runs[name] = [dict(w, sample=(w["ticks"] - start) // TICKS_PER_SAMPLE) for w in res["audio"]["log"]]
         healed[name] = memory(session, "wSceneHealed", 16)
@@ -222,6 +227,110 @@ def fact3(session: str, out: Path) -> None:
     say(f"  raw (unfiltered) levels there: {raw_level}")
 
 
+TRIALS, READS, READ_GAP = 32, 40, 461  # part 4; M-cycles between NR52 reads, counted by hand
+
+
+def stops(session: str, out: Path) -> None:
+    """Part 4: question 477 (a)'s stop (volume 0, then a length of 1/256 s)
+    against the volume-0 stop, at the same 32 phases to the cycle."""
+    say()
+    say("== Part 4 (added 2026-11-14): the stop by volume 0 against volume 0 plus a length of 1/256 s")
+    sig, reads, at, strikes = {}, {}, {}, {}
+    for name, patch in (("length", []), ("volume", ["--patch", "StopFlag=00"]),
+                        ("muted", ["--patch", "MuteFlag=01"])):
+        res = gbcli("run", "--session", session, "--at", "stops", "--until", "[wDone] == 1", "--frames", "1500",
+                    *patch, "--audio-log", "--wav", str(out / f"stop-{name}.wav"))["result"]
+        start = res["stop"]["time"]["ticks"] - res["stop"]["budget"]["ticks"]
+        log = [dict(w, sample=(w["ticks"] - start) // TICKS_PER_SAMPLE) for w in res["audio"]["log"]]
+        # the stops: volume 0 not followed at once by a strike (MuteFlag's muted strike is)
+        at[name] = [w["sample"] for w, nxt in zip(log, log[1:] + [{}]) if w["addr"] == NR32 and w["value"] == 0
+                    and (nxt.get("addr"), nxt.get("value")) != (NR34, 0x87)]
+        # each trial's second strike: the first NR34 strike after its stop
+        hits = [w["sample"] for w in log if w["addr"] == NR34 and w["value"] == 0x87]
+        strikes[name] = [next(h for h in hits if h > s0) for s0 in at[name]]
+        reads[name] = memory(session, "wStopReads", TRIALS * READS)
+        lens = [w for w in log if (w["addr"], w["value"]) in ((NR31, 0xFF), (NR34, 0x47))]
+        say(f"{name}: {len(at[name])} stops (NR32 0) at samples {at[name][0]}..{at[name][-1]}; "
+            f"length-stop writes (NR31 $FF, NR34 $47) in the log: {len(lens)}")
+        raw = read_wav(out / f"stop-{name}.wav")
+        sig[name] = (raw, highpass(out / f"stop-{name}.wav", out / f"stop-{name}-hp.wav"))
+    assert at["length"] == at["volume"] and len(at["length"]) == TRIALS, "the two runs must stop at the same samples"
+    say(f"the two runs stop at the same {TRIALS} samples; NR52 read every {READ_GAP} M-cycles "
+        f"({READ_GAP / 1048576 * 1000:.3f} ms) from just after the stop, {READS} reads "
+        f"({READS * READ_GAP / 1048576 * 1000:.1f} ms; a frame is 16.74 ms)")
+    two_ms, tick = 64, 600  # samples: 2 ms, and 18.3 ms (past a frame and the length's 3.9 ms)
+
+    def measure(x: list[int], a: int, n: int) -> tuple[int, int]:
+        return max(abs(x[i] - x[i - 1]) for i in range(a, a + n)), max(abs(v) for v in x[a:a + n])
+
+    say("per trial, high-passed: step/level within 2 ms of the stop, then within 18.3 ms; "
+        "max |length - volume| over 18.3 ms (and over the 256 samples before); NR52's wave bit clear from read")
+    rows = []
+    for k, s0 in enumerate(at["length"]):
+        lh, vh = sig["length"][1], sig["volume"][1]
+        l2, v2 = measure(lh, s0, two_ms), measure(vh, s0, two_ms)
+        lt, vt = measure(lh, s0, tick), measure(vh, s0, tick)
+        diff = max(abs(lh[i] - vh[i]) for i in range(s0, s0 + tick))
+        pre = max(abs(lh[i] - vh[i]) for i in range(s0 - 256, s0))
+        r_l = reads["length"][k * READS:(k + 1) * READS]
+        r_v = reads["volume"][k * READS:(k + 1) * READS]
+        idle_l = next((i for i, b in enumerate(r_l) if not b & 4), None)
+        idle_v = next((i for i, b in enumerate(r_v) if not b & 4), None)
+        stays = idle_l is not None and all(not b & 4 for b in r_l[idle_l:])
+        rows.append((l2, v2, lt, vt, diff, pre, idle_l, idle_v, stays))
+        say(f"  k={k:2d} at {s0:6d}: length {l2[0]:5d}/{l2[1]:5d} then {lt[0]:5d}/{lt[1]:5d}; "
+            f"volume {v2[0]:5d}/{v2[1]:5d} then {vt[0]:5d}/{vt[1]:5d}; diff {diff:4d} ({pre}); "
+            f"idle from read {idle_l} (length), {idle_v} (volume)")
+    for label, (w, j) in (("step, 2 ms", (0, 0)), ("level, 2 ms", (0, 1)), ("step, 18.3 ms", (2, 0)),
+                          ("level, 18.3 ms", (2, 1))):
+        lv = [r[w][j] for r in rows]
+        vv = [r[w + 1][j] for r in rows]
+        say(f"  {label:15s} length: max {max(lv):5d} median {sorted(lv)[len(lv) // 2]:5d}; "
+            f"volume: max {max(vv):5d} median {sorted(vv)[len(vv) // 2]:5d}; "
+            f"length larger in {sum(a > b for a, b in zip(lv, vv))} of {TRIALS}, "
+            f"equal in {sum(a == b for a, b in zip(lv, vv))}")
+    say(f"  max |length - volume| after a stop, high-passed: {max(r[4] for r in rows)}; "
+        f"in the 256 samples before a stop: {max(r[5] for r in rows)}")
+    for i, kind in enumerate(("raw", "high-passed")):
+        a, b = sig["length"][i], sig["volume"][i]
+        first = next((j for j in range(min(len(a), len(b))) if a[j] != b[j]), None)
+        after = [s for s in strikes["length"] if first is not None and s <= first]
+        say(f"  {kind}: the two runs first differ at sample {first}, "
+            f"{(first - after[-1]) if after else None} samples after the next note's strike at {after[-1] if after else None}")
+    say("  the next note, struck 8 frames after the stop with no DAC switch: high-passed step/level within 2 ms")
+    nxt = []
+    for k in range(TRIALS):
+        sl, sv = strikes["length"][k], strikes["volume"][k]
+        lh, vh = sig["length"][1], sig["volume"][1]
+        nxt.append((measure(lh, sl, two_ms), measure(vh, sv, two_ms)))
+        nxt[-1] += (measure(sig["muted"][1], strikes["muted"][k], two_ms),)
+    for label, j in (("step", 0), ("level", 1)):
+        lv = [r[0][j] for r in nxt]
+        vv = [r[1][j] for r in nxt]
+        mv = [r[2][j] for r in nxt]
+        say(f"  {label:6s} from idle (length stop): max {max(lv):5d} median {sorted(lv)[TRIALS // 2]:5d}; "
+            f"over the silent voice (volume stop): max {max(vv):5d} median {sorted(vv)[TRIALS // 2]:5d}; "
+            f"from idle larger in {sum(a > b for a, b in zip(lv, vv))} of {TRIALS}, "
+            f"largest ratio {max(a / b for a, b in zip(lv, vv)):.2f}, smallest {min(a / b for a, b in zip(lv, vv)):.2f}")
+        say(f"  {label:6s} from idle, struck at volume 0 and raised after the first sample: max {max(mv):5d} "
+            f"median {sorted(mv)[TRIALS // 2]:5d}; larger than over the silent voice in "
+            f"{sum(a > b for a, b in zip(mv, vv))} of {TRIALS}")
+    say(f"  by trial (step from idle, over silent, from idle muted): {[(r[0][0], r[1][0], r[2][0]) for r in nxt]}")
+    assert strikes["muted"] == strikes["length"] == strikes["volume"], "the next notes must strike at the same samples"
+    for name in ("length", "volume", "muted"):
+        s0 = strikes[name][0]
+        say(f"  trial 0's next note, raw from 2 samples before its strike ({name}): {sig[name][0][s0 - 2:s0 + 24]}")
+    idles = [r[6] for r in rows]
+    known = [i for i in idles if i is not None]
+    say(f"  length stop: wave bit clear in {len(known)} of {TRIALS} trials, by read {max(known, default=None)} "
+        f"at the latest ({max(known, default=0) * READ_GAP / 1048576 * 1000:.2f} ms after the stop at most), "
+        f"staying clear to the last read in {sum(r[8] for r in rows)}; first clear read by trial: {idles}")
+    say(f"  volume stop: wave bit clear in {sum(r[7] is not None for r in rows)} of {TRIALS} trials")
+    for name in ("length", "volume"):
+        levels = sorted({v for s0 in at[name] for v in sig[name][0][s0 + 200:s0 + tick]})
+        say(f"  raw levels from 6.1 ms to 18.3 ms after the stops ({name}): {levels}")
+
+
 def main() -> None:
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_OUT
     out.mkdir(parents=True, exist_ok=True)
@@ -236,6 +345,7 @@ def main() -> None:
     fact1(session)
     fact2(session)
     fact3(session, out)
+    stops(session, out)
     (out / "report.txt").write_text("\n".join(lines) + "\n")
 
 
