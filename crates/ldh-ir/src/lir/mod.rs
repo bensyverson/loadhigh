@@ -41,6 +41,11 @@ pub struct Program {
     /// a group sits at one address in every scene that holds it.
     pub groups: Vec<SlotGroup>,
     pub scripts: Vec<Script>,
+    /// Every `proc` and `fn` called by K1, each its own code: entered by
+    /// `call`, left by [`Term::Return`], its arguments, locals and value
+    /// in its static frame (06 ▸ Frames).
+    #[serde(default)]
+    pub routines: Vec<Routine>,
     /// Every suspend site, its bit its index (06 ▸ Resume: each site owns
     /// one static bit; no two sites that can run in one scene share one).
     pub suspend_sites: Vec<SuspendSite>,
@@ -384,6 +389,15 @@ pub struct Script {
     pub name: String,
     pub owner: ScriptOwner,
     pub trail: usize,
+    pub entry: BlockId,
+    pub blocks: Vec<Block>,
+}
+
+/// A `proc` or `fn` lowered once, for K1's `call`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Routine {
+    /// The callable's name, qualified for a std member (`platformer.step`).
+    pub name: String,
     pub entry: BlockId,
     pub blocks: Vec<Block>,
 }

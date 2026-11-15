@@ -206,6 +206,11 @@ fn addressed(a: &mut Asm, o: &Operand, i: u16) -> bool {
             a.op("ld a, [hl]");
             true
         }
+        Operand::Ind { ptr, offset, .. } => {
+            crate::code::ind_hl(a, *ptr, offset + i);
+            a.op("ld a, [hl]");
+            true
+        }
         _ => {
             load_byte(a, o, i);
             false

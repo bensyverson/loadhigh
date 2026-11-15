@@ -69,6 +69,15 @@ pub enum Operand {
         #[serde(with = "scalar")]
         ty: ldh_tables::Scalar,
     },
+    /// The field at `offset` from the address held in the two bytes at
+    /// `ptr`, a callee's frame slot (patterns.md `rarg`, K2): an `inout`,
+    /// actor or record parameter.
+    Ind {
+        ptr: u16,
+        offset: u16,
+        #[serde(with = "scalar")]
+        ty: ldh_tables::Scalar,
+    },
     /// The field at `offset` of a single kind's one slot, in slot group
     /// `group` (patterns.md K7): ldh-lower resolves it to an [`Operand::Abs`]
     /// once the union places the slots, so no program it returns holds one.
@@ -89,6 +98,7 @@ impl Operand {
             | Operand::Abs { ty, .. }
             | Operand::Tmp { ty, .. }
             | Operand::Other { ty, .. }
+            | Operand::Ind { ty, .. }
             | Operand::Single { ty, .. } => *ty,
         }
     }
@@ -157,6 +167,23 @@ pub enum Op {
     /// (`hi` − `lo` + 1), one xorshift16 step (04 §6), `lo` and `hi`
     /// constants of `dst`'s one-byte type.
     Rand { dst: Operand, lo: u8, hi: u8 },
+    /// K2: the two bytes at `dst` = the address of `of`'s first byte (a
+    /// place, its type ignored), for a callee's `inout`, actor or record
+    /// parameter.
+    Addr { dst: u16, of: Operand },
+    /// K2 for a constant record: the two bytes at `dst` = the address of
+    /// these bytes, kept in ROM (never across a 256-byte page).
+    AddrData { dst: u16, bytes: Vec<u8> },
+    /// K1: call routine `routine` (an index of [`super::Program::routines`]),
+    /// its arguments already in its frame; `live_temps` bytes of
+    /// temporaries from `Tmp` 0 are kept across it, as [`Op::Emit`] keeps
+    /// them.
+    Call { routine: usize, live_temps: u8 },
+    /// `dst <<= n` (`left`) or `dst >>= n`, in place, a bit at a time (04
+    /// §6: arithmetic on a signed type, logical on an unsigned one; `n`
+    /// at most the width, past which the result no longer changes;
+    /// patterns.md Errata 18, S7's X13).
+    Shift { dst: Operand, left: bool, n: u8 },
     /// K11: request sound effect `id` (its index among the program's
     /// `sfx`, from 1) for this tick.
     Play(u8),

@@ -225,3 +225,7 @@ Marking a verb built (`Verb::is_built` in crates/ldh-help/src/verb.rs) changes t
 ## 2026-11-15 — The effect pass's bodies include every default, and a call's name may be empty
 
 Since leaf `Tm5MuV` the effect pass appends a `BodyKind::Default` body per field and parameter default (effects/starts.rs), and a construction records a `Callee::Default(j)` call named `""`, so a new rule that loops over `bodies` reports inside defaults unless it skips them (mod.rs and callables.rs do), and one that reads a callee's facts by `ctx.callable(c.name)` misses a default's: use `ctx.effects_of(c)` and `ctx.callee_body(c)`. D-RECURSION's cycles are the callables' alone (closure.rs); a cycle through a default is default_cycles.rs's.
+
+## 2026-11-15 — A new LIR operand class must join ldh-gb's `wide.rs ▸ addressed`
+
+ldh-gb's multi-byte rows (add, subtract, compare) walk a value's bytes in a carry chain, reaching the next byte with `inc l` from `addressed`; an operand class `addressed` does not list falls back to `load_byte` per byte, whose addressing `add` clears the carry. Leaf `nKrsTG` added `Operand::Ind` (`rarg`) to `load_byte` and `store_byte` only, and a 2-byte `fx` sum through a pointer lost its carry at 1.0 (`vel.x` stuck at 0 on the ROM), which read like a call bug. List the class in `addressed` too, and test a sum that carries.

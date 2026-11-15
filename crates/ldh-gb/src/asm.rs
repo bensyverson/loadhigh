@@ -10,6 +10,9 @@ pub struct Asm {
     names: HashSet<String>,
     /// F1's loop counts: one static byte each, placed in HRAM at the end.
     pub counters: Vec<String>,
+    /// K2's constant records, each kept once, placed in one ROM page at
+    /// the end (lib.rs ▸ code).
+    pub data: Vec<Vec<u8>>,
     next_label: usize,
 }
 

@@ -4,7 +4,7 @@
 use ldh_ir::lir::Operand;
 
 use crate::EmitError;
-use crate::asm::Asm;
+use crate::asm::{Asm, hex};
 use crate::code::{load_byte, width};
 
 /// K3: the group's spawn routine leaves `HL` the slot, or 0 when full;
@@ -61,6 +61,50 @@ pub(crate) fn spawn(
 
 /// The temporaries' first `n` bytes onto the stack, two a push, around an
 /// `emit`'s call; [`restore_temps`] takes them back in reverse.
+/// K2: the two bytes at `dst` = the address of `of`'s first byte. Records
+/// never cross a page, so an offset adds to the low byte alone.
+pub(crate) fn addr(a: &mut Asm, dst: u16, of: &Operand) -> Result<(), EmitError> {
+    let store_hl = |a: &mut Asm| {
+        a.op("ld a, l");
+        a.op(format!("ld [{}], a", hex(dst)));
+        a.op("ld a, h");
+        a.op(format!("ld [{}], a", hex(dst + 1)));
+    };
+    match of {
+        Operand::Abs { address, .. } => {
+            a.op(format!("ld a, LOW({})", hex(*address)));
+            a.op(format!("ld [{}], a", hex(dst)));
+            a.op(format!("ld a, HIGH({})", hex(*address)));
+            a.op(format!("ld [{}], a", hex(dst + 1)));
+        }
+        Operand::Base { offset, .. } => {
+            a.op("ld a, e");
+            if *offset != 0 {
+                a.op(format!("add {offset}"));
+            }
+            a.op(format!("ld [{}], a", hex(dst)));
+            a.op("ld a, d");
+            a.op(format!("ld [{}], a", hex(dst + 1)));
+        }
+        Operand::Saved { offset, .. } => {
+            crate::code::saved_hl(a, *offset);
+            store_hl(a);
+        }
+        Operand::Other { offset, .. } => {
+            crate::code::other_hl(a, *offset);
+            store_hl(a);
+        }
+        Operand::Ind { ptr, offset, .. } => {
+            crate::code::ind_hl(a, *ptr, *offset);
+            store_hl(a);
+        }
+        other => {
+            return Err(EmitError::Lir(format!("the address of {other:?}")));
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn save_temps(a: &mut Asm, n: u8) {
     for i in (0..n).step_by(2) {
         a.op(format!("ldh a, [hT0 + {i}]"));

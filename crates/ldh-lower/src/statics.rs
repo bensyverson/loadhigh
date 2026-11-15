@@ -10,23 +10,64 @@ use ldh_ir::lir::{Field, Symbol};
 use ldh_tables::Scalar;
 
 use crate::LowerError;
-use crate::fold::fold;
+use crate::composite::{Leaf, leaves, size};
 use crate::model::Model;
 
 /// The actor base's size (patterns.md §8: kind, gen, pos, frame, flip,
 /// pal, visible, anim, anim_t).
 pub(crate) const ACTOR_BASE: u16 = 14;
 
-/// A root `Actor` field's offset in the base, and its type (None: `pos`,
-/// two `px`).
-fn root_offset(r: ast::RootField) -> (u16, Option<Scalar>) {
+/// A root `Actor` field's offset in the base.
+fn root_offset(r: ast::RootField) -> u16 {
     match r {
-        ast::RootField::Pos => (2, None),
-        ast::RootField::Frame => (8, Some(Scalar::U8)),
-        ast::RootField::Flip => (9, Some(Scalar::Bool)),
-        ast::RootField::Pal => (10, Some(Scalar::U8)),
-        ast::RootField::Visible => (11, Some(Scalar::Bool)),
-        ast::RootField::Anim => (12, Some(Scalar::U8)),
+        ast::RootField::Pos => 2,
+        ast::RootField::Frame => 8,
+        ast::RootField::Flip => 9,
+        ast::RootField::Pal => 10,
+        ast::RootField::Visible => 11,
+        ast::RootField::Anim => 12,
+    }
+}
+
+/// A root `Actor` field's leaves in the base: `pos` two `px`.
+fn root_leaves(r: ast::RootField) -> Vec<Leaf> {
+    let one = |ty| {
+        vec![Leaf {
+            rel: 0,
+            ty,
+            path: String::new(),
+        }]
+    };
+    match r {
+        ast::RootField::Pos => ["x", "y"]
+            .iter()
+            .enumerate()
+            .map(|(i, axis)| Leaf {
+                rel: 3 * i as u16,
+                ty: Scalar::Px,
+                path: format!(".{axis}"),
+            })
+            .collect(),
+        ast::RootField::Flip | ast::RootField::Visible => one(Scalar::Bool),
+        ast::RootField::Frame | ast::RootField::Pal | ast::RootField::Anim => one(Scalar::U8),
+    }
+}
+
+/// Where a field, `var` or scene field is kept: its first byte's offset
+/// (or address) and its leaves (composite.rs).
+#[derive(Clone, Debug)]
+pub(crate) struct Slot {
+    pub offset: u16,
+    pub leaves: Vec<Leaf>,
+}
+
+impl Slot {
+    /// The scalar a one-leaf slot holds; None for a record or vector.
+    pub fn scalar(&self) -> Option<Scalar> {
+        match self.leaves.as_slice() {
+            [l] if l.path.is_empty() => Some(l.ty),
+            _ => None,
+        }
     }
 }
 
@@ -43,25 +84,20 @@ pub(crate) struct GroupSrc {
 pub(crate) struct Statics {
     /// Program words, vectors and `var`s, in address order.
     pub words: Vec<Symbol>,
-    pub vars: HashMap<u32, (u16, Scalar)>,
+    pub vars: HashMap<u32, Slot>,
     /// The `var`s as fields at their absolute addresses.
     pub var_fields: Vec<Field>,
     pub union_start: u16,
-    /// Per kind, by field index: offset and type (None: a `pos`).
-    kind_fields: Vec<Vec<(u16, Option<Scalar>)>>,
+    /// Per kind, by field index.
+    kind_fields: Vec<Vec<Slot>>,
     pub kind_lir_fields: Vec<Vec<Field>>,
-    pub scene_fields: Vec<Vec<(u16, Scalar)>>,
+    /// Per scene, by field index.
+    pub scene_fields: Vec<Vec<Slot>>,
     pub scene_lir_fields: Vec<Vec<Field>>,
     pub groups: Vec<GroupSrc>,
     pub pooled: Vec<bool>,
-}
-
-fn scalar_of(t: &ast::Type) -> Option<Scalar> {
-    match t {
-        ast::Type::Scalar(s) => Some(*s),
-        ast::Type::Enum(_) => Some(Scalar::U8),
-        _ => None,
-    }
+    /// By callable: its K1 frame, or why it has none (frames.rs).
+    pub frames: Vec<Result<crate::frames::Frame, String>>,
 }
 
 /// Places `bytes` at `*at`, never across a page, and moves past it.
@@ -81,12 +117,30 @@ impl Statics {
             what: what.to_owned(),
             at: m.at(o),
         };
-        // A start value folded to a number, or refused by name (never 0).
-        let start_of = |e: Option<&ast::Expr>| -> Result<i64, LowerError> {
-            let Some(e) = e else { return Ok(0) };
-            fold(p, e)
-                .map(|v| v.raw())
+        // A start value folded to its leaves' numbers, or refused by name
+        // (never 0).
+        let starts = |e: Option<&ast::Expr>, n: usize| -> Result<Vec<i64>, LowerError> {
+            let Some(e) = e else { return Ok(vec![0; n]) };
+            crate::composite::fold_leaves(p, e)
+                .filter(|v| v.len() == n)
+                .map(|v| v.iter().map(|v| v.raw()).collect())
                 .ok_or_else(|| unsupported("a start value it cannot fold to a number", &e.origin))
+        };
+        let leaves_of = |t: &ast::Type, what: &str, o: &ast::Origin| {
+            leaves(p, t).ok_or_else(|| unsupported(what, o))
+        };
+        // The LIR fields of a slot, one a leaf, named by the field's path.
+        let lir_fields = |name: &str, slot: &Slot, start: &[i64]| -> Vec<Field> {
+            slot.leaves
+                .iter()
+                .zip(start)
+                .map(|(l, &start)| Field {
+                    name: format!("{name}{}", l.path),
+                    offset: slot.offset + l.rel,
+                    ty: l.ty,
+                    start,
+                })
+                .collect()
         };
         let mut sites: u16 = 0;
         for t in m.kind_trails.iter().chain(&m.scene_trails).flatten() {
@@ -132,18 +186,17 @@ impl Statics {
         let mut var_fields = Vec::new();
         for &g in &m.vars {
             let d = &p.globals[g.index()];
-            let ty =
-                scalar_of(&d.ty).ok_or_else(|| unsupported("a `var` of this type", &d.origin))?;
-            let a = word(format!("wVar_{}", d.name), ty.bytes() as u16, &mut at);
-            vars.insert(g.0, (a, ty));
-            let start = start_of(d.value.as_ref())?;
-            var_fields.push(Field {
-                name: d.name.clone(),
+            let lv = leaves_of(&d.ty, "a `var` of this type", &d.origin)?;
+            let a = word(format!("wVar_{}", d.name), size(&lv), &mut at);
+            let slot = Slot {
                 offset: a,
-                ty,
-                start,
-            });
+                leaves: lv,
+            };
+            let start = starts(d.value.as_ref(), slot.leaves.len())?;
+            var_fields.extend(lir_fields(&d.name, &slot, &start));
+            vars.insert(g.0, slot);
         }
+        let frames = crate::frames::frames(m, &mut at, page, &mut words);
         let union_start = at.div_ceil(16) * 16;
 
         let mut kind_fields = Vec::new();
@@ -151,59 +204,33 @@ impl Statics {
         for &k in &m.kinds {
             let d = &p.kinds[k.index()];
             let mut next = ACTOR_BASE;
-            let mut offs = Vec::new();
+            let mut slots = Vec::new();
             let mut lir = Vec::new();
             for f in &d.fields {
-                let (offset, ty) = match f.root {
-                    Some(r) => root_offset(r),
+                // A root field's storage is the base's (patterns.md §8),
+                // whatever its declared type (`anim`, `frame`).
+                let (offset, lv) = match f.root {
+                    Some(r) => (root_offset(r), root_leaves(r)),
                     None => {
-                        let ty = scalar_of(&f.decl.ty)
-                            .ok_or_else(|| unsupported("a field of this type", &f.decl.origin))?;
+                        let lv = leaves_of(&f.decl.ty, "a field of this type", &f.decl.origin)?;
                         let o = next;
-                        next += ty.bytes() as u16;
-                        (o, Some(ty))
+                        next += size(&lv);
+                        (o, lv)
                     }
                 };
+                let slot = Slot { offset, leaves: lv };
                 let default = f.decl.default.as_ref();
-                match ty {
-                    Some(ty) => lir.push(Field {
-                        name: f.decl.name.clone(),
-                        offset,
-                        ty,
-                        // Every actor starts visible (04 ▸ 3): the one root
-                        // field whose start is not its type's zero.
-                        start: match (default, f.root) {
-                            (None, Some(ast::RootField::Visible)) => 1,
-                            _ => start_of(default)?,
-                        },
-                    }),
-                    None => {
-                        let (x, y) = match default {
-                            None => (None, None),
-                            Some(e) => match &e.kind {
-                                ast::ExprKind::Vector { x, y } => (Some(&**x), Some(&**y)),
-                                _ => {
-                                    return Err(unsupported(
-                                        "a start value it cannot fold to a number",
-                                        &e.origin,
-                                    ));
-                                }
-                            },
-                        };
-                        for (axis, o, e) in [("x", offset, x), ("y", offset + 3, y)] {
-                            lir.push(Field {
-                                name: format!("{}.{axis}", f.decl.name),
-                                offset: o,
-                                ty: Scalar::Px,
-                                start: start_of(e)?,
-                            });
-                        }
-                    }
-                }
-                offs.push((offset, ty));
+                // Every actor starts visible (04 ▸ 3): the one root field
+                // whose start is not its type's zero.
+                let start = match (default, f.root) {
+                    (None, Some(ast::RootField::Visible)) => vec![1],
+                    _ => starts(default, slot.leaves.len())?,
+                };
+                lir.extend(lir_fields(&f.decl.name, &slot, &start));
+                slots.push(slot);
             }
             lir.sort_by_key(|f| f.offset);
-            kind_fields.push(offs);
+            kind_fields.push(slots);
             kind_lir_fields.push(lir);
         }
 
@@ -212,22 +239,20 @@ impl Statics {
         for &s in &m.scenes {
             let d = &p.scenes[s.index()];
             let mut next = 1;
-            let mut offs = Vec::new();
+            let mut slots = Vec::new();
             let mut lir = Vec::new();
             for f in &d.fields {
-                let ty = scalar_of(&f.ty)
-                    .ok_or_else(|| unsupported("a field of this type", &f.origin))?;
-                let start = start_of(f.default.as_ref())?;
-                offs.push((next, ty));
-                lir.push(Field {
-                    name: f.name.clone(),
+                let lv = leaves_of(&f.ty, "a field of this type", &f.origin)?;
+                let slot = Slot {
                     offset: next,
-                    ty,
-                    start,
-                });
-                next += ty.bytes() as u16;
+                    leaves: lv,
+                };
+                next += size(&slot.leaves);
+                let start = starts(f.default.as_ref(), slot.leaves.len())?;
+                lir.extend(lir_fields(&f.name, &slot, &start));
+                slots.push(slot);
             }
-            scene_fields.push(offs);
+            scene_fields.push(slots);
             scene_lir_fields.push(lir);
         }
 
@@ -247,18 +272,24 @@ impl Statics {
             scene_lir_fields,
             groups,
             pooled,
+            frames,
         })
     }
 
-    /// A kind field's offset and type (None: a `pos`, two `px`).
+    /// A kind field's offset and type (None: a record or vector).
     pub fn kind_field(
         &self,
         kind: usize,
         f: ast::FieldIx,
     ) -> Result<(u16, Option<Scalar>), LowerError> {
+        let s = self.kind_slot(kind, f)?;
+        Ok((s.offset, s.scalar()))
+    }
+
+    /// Where a kind keeps field `f`.
+    pub fn kind_slot(&self, kind: usize, f: ast::FieldIx) -> Result<&Slot, LowerError> {
         self.kind_fields[kind]
             .get(f.index())
-            .copied()
             .ok_or_else(|| LowerError::Internal(format!("kind {kind} has no field {}", f.index())))
     }
 

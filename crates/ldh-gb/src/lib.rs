@@ -279,8 +279,10 @@ fn code(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
         let cx = code::ScriptCx {
             p,
             sid,
-            script,
-            trail: code::trail_of(p, script),
+            name: &script.name,
+            entry: script.entry,
+            blocks: &script.blocks,
+            trail: Some(code::trail_of(p, script)),
             saves_emitter,
         };
         code::script(a, &cx)?;
@@ -289,6 +291,41 @@ fn code(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
             a.op(format!(
                 "ASSERT {l} >= $0100, \"resume label {l} below $0100\""
             ));
+        }
+    }
+    for (ri, r) in p.routines.iter().enumerate() {
+        let line = r.blocks.get(r.entry).map_or(1, |b| b.line);
+        let file = r
+            .blocks
+            .get(r.entry)
+            .map_or(file.to_owned(), |b| b.file.clone());
+        a.section(&file, line, &r.name, "ROM0");
+        let cx = code::ScriptCx {
+            p,
+            sid: p.scripts.len() + ri,
+            name: &r.name,
+            entry: r.entry,
+            blocks: &r.blocks,
+            trail: None,
+            saves_emitter: false,
+        };
+        code::script(a, &cx)?;
+    }
+    let data = std::mem::take(&mut a.data);
+    if !data.is_empty() {
+        let bytes: usize = data.iter().map(Vec::len).sum();
+        if bytes > 256 {
+            return Err(EmitError::Lir(format!(
+                "{bytes} bytes of constant records, past one ROM page"
+            )));
+        }
+        // One page holds them all, so no record crosses one (K2's
+        // `rarg` adds an offset to the low byte alone).
+        a.section(file, 1, "constant records", "ROM0, ALIGN[8]");
+        for (n, d) in data.iter().enumerate() {
+            a.label(format!("K2Data{n}"));
+            let list: Vec<String> = d.iter().map(|b| format!("${b:02X}")).collect();
+            a.op(format!("db {}", list.join(", ")));
         }
     }
     // The backend's own words go in HRAM, which no state shares: in WRAM

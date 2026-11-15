@@ -11,27 +11,15 @@ use crate::code::Lower;
 use crate::statics::visit;
 
 impl Lower<'_> {
-    /// `place = value`; a whole `pos` takes a `v2`'s two parts, both read
-    /// before either is stored.
+    /// `place = value`; a record or vector a leaf at a time (parts.rs).
     pub(crate) fn assign(
         &mut self,
         o: &Origin,
         place: &ast::Place,
         value: &ast::Expr,
     ) -> Result<(), LowerError> {
-        if let (ast::PlaceBase::ActorField { actor, field }, true) =
-            (&place.base, place.segs.is_empty())
-            && let ExprKind::Vector { x, y } = &value.kind
-        {
-            let parts = self.actor_field(actor, *field)?;
-            if let [px, py] = parts.as_slice() {
-                let vx = self.expr(x)?;
-                let vy = self.expr(y)?;
-                for (dst, src) in [(px.clone(), vx), (py.clone(), vy)] {
-                    self.op(o, Op::Copy { dst, src });
-                }
-                return Ok(());
-            }
+        if crate::composite::is_composite(&place.ty) {
+            return self.assign_parts(o, place, value);
         }
         let dst = self.place(place)?;
         self.expr_into(value, dst)
@@ -114,18 +102,19 @@ impl Lower<'_> {
         Ok(())
     }
 
-    /// A `proc` call with no parameters and no locals, inlined: its body
-    /// runs as the caller's own statements, as K1's call would.
+    /// A `proc` call: one with no parameters, locals or value inlined (its
+    /// body runs as the caller's own statements, as K1's call would), any
+    /// other through K1 (calls.rs).
     pub(crate) fn call_stmt(&mut self, o: &Origin, c: &ast::Call) -> Result<(), LowerError> {
         match c.callee {
+            Callee::Proc(id) | Callee::Fn(id)
+                if !crate::frames::inlined(&self.m.p.callables[id.index()]) =>
+            {
+                self.call(o, c)?;
+                Ok(())
+            }
             Callee::Proc(id) => {
                 let decl = &self.m.p.callables[id.index()];
-                if !decl.params.is_empty() || !decl.body.locals.is_empty() {
-                    return Err(self.unsupported(
-                        "a call of a `proc` with parameters or locals (K1 is not built)",
-                        o,
-                    ));
-                }
                 if self.inlining.contains(&id.index()) {
                     return Err(self.unsupported("a recursive `proc` call", o));
                 }

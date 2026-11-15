@@ -71,6 +71,8 @@ pub(crate) struct ScriptCode {
     pub until_blocks: Vec<BlockId>,
     /// Every `wait N`'s N, for the raise's bound (patterns.md §8).
     pub wait_ns: Vec<u32>,
+    /// The callables it calls through K1.
+    pub called: Vec<usize>,
 }
 
 /// One script being lowered.
@@ -90,6 +92,8 @@ pub(crate) struct Lower<'a> {
     /// one's site, and how many loops enclosed it.
     suspends: Vec<(usize, usize)>,
     pub locals: HashMap<u32, Operand>,
+    /// Record- and vector-typed locals, as their leaves (parts.rs).
+    pub local_parts: HashMap<u32, Vec<Operand>>,
     /// Locals whose temporary a wait ended.
     pub dead: Vec<u32>,
     pub next_temp: u8,
@@ -109,6 +113,10 @@ pub(crate) struct Lower<'a> {
     pub single_refs: HashMap<u32, usize>,
     /// The procs being inlined, innermost last.
     pub inlining: Vec<usize>,
+    /// The callable whose routine this is (K1), None for a trail's code.
+    pub routine: Option<usize>,
+    /// The callables this code calls through K1, first call first.
+    pub called: Vec<usize>,
     pub emits: Vec<EmitSite>,
     pub sites: Vec<usize>,
     pub kills: bool,
@@ -145,6 +153,7 @@ impl<'a> Lower<'a> {
             loops: Vec::new(),
             suspends: Vec::new(),
             locals: HashMap::new(),
+            local_parts: HashMap::new(),
             dead: Vec::new(),
             next_temp: 0,
             item: None,
@@ -154,6 +163,8 @@ impl<'a> Lower<'a> {
             hit_kind: None,
             single_refs: HashMap::new(),
             inlining: Vec::new(),
+            routine: None,
+            called: Vec::new(),
             emits: Vec::new(),
             sites: Vec::new(),
             kills: false,
@@ -174,6 +185,7 @@ impl<'a> Lower<'a> {
             kills: self.kills,
             until_blocks: self.until_blocks,
             wait_ns: self.wait_ns,
+            called: self.called,
         }
     }
 
@@ -265,12 +277,42 @@ impl<'a> Lower<'a> {
     /// one after this is a local, or the other slot, live across a wait.
     pub(crate) fn kill_locals(&mut self) {
         self.dead.extend(self.locals.drain().map(|(k, _)| k));
+        self.dead.extend(self.local_parts.drain().map(|(k, _)| k));
         self.dead_binders.append(&mut self.binders);
     }
 
     fn stmt(&mut self, s: &ast::Stmt) -> Result<(), LowerError> {
         let o = &s.origin;
+        if self.routine.is_some()
+            && matches!(
+                s.kind,
+                StmtKind::Wait(_)
+                    | StmtKind::Emit { .. }
+                    | StmtKind::Kill(_)
+                    | StmtKind::Goto { .. }
+                    | StmtKind::Suspend { .. }
+                    | StmtKind::Spawn { .. }
+                    | StmtKind::Race { .. }
+                    | StmtKind::Par { .. }
+                    | StmtKind::Cut { .. }
+            )
+        {
+            return Err(self.unsupported(
+                &format!(
+                    "{} in a proc or fn (K1's callees never wait)",
+                    stmt_name(&s.kind)
+                ),
+                o,
+            ));
+        }
         match &s.kind {
+            StmtKind::Let { binder, value } if self.routine.is_some() => {
+                self.let_in_frame(o, binder.slot, value)?;
+            }
+            StmtKind::Return(v) => self.return_stmt(o, v.as_ref())?,
+            StmtKind::Let { binder, value } if crate::composite::is_composite(&value.ty) => {
+                self.let_parts(o, binder.slot, value)?;
+            }
             StmtKind::Let { binder, value } => {
                 let t = self.temp(&value.ty, o)?;
                 self.expr_into(value, t.clone())?;

@@ -164,6 +164,7 @@ pub(crate) fn lower(
     art: &[lir::SheetArt],
 ) -> Result<lir::Program, LowerError> {
     let m = Model::new(checked)?;
+    crate::settings::refuse_unbuilt(&m)?;
     let target = m.p.game.as_ref().map_or(ast::Target::Dmg, |g| g.target);
     let profile = target.profile();
     let page = profile.ram_page;
@@ -210,6 +211,14 @@ pub(crate) fn lower(
             owners.push((OwnerKey::Scene(s), j, j as u8, owner));
         }
     }
+    let routine_ids = crate::routines::lower_all(
+        &m,
+        &statics,
+        &mut code,
+        &mut site_count,
+        &mut site_pooled,
+        &mut literals,
+    )?;
     let src = |o: OwnerKey, j: usize| match o {
         OwnerKey::Kind(k) => &m.kind_trails[k][j],
         OwnerKey::Scene(s) => &m.scene_trails[s][j],
@@ -425,6 +434,7 @@ pub(crate) fn lower(
             pooled: site_pooled[i],
         })
         .collect();
+    let routines = crate::routines::finish(&m, code.split_off(owners.len()), &routine_ids);
     let scripts = code
         .into_iter()
         .zip(&owners)
@@ -471,6 +481,7 @@ pub(crate) fn lower(
         scenes,
         groups,
         scripts,
+        routines,
         suspend_sites,
         start: m.p.start.map_or(0, |s| m.scene_ix(s)),
         phase4_place: facts.phase4,

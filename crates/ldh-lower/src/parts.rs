@@ -1,0 +1,247 @@
+//! Values with more than one leaf (composite.rs) as their operands: a
+//! record- or vector-typed field, `var`, scene field, local or constant, a
+//! field path into one, a record construction or a vector, and the copy
+//! that assigns one (patterns.md M1, a leaf at a time).
+
+use ldh_ir::ast::{self, ExprKind, Name, Origin, PlaceBase, PlaceSeg};
+use ldh_ir::lir::{Op, Operand, ScriptOwner};
+
+use crate::LowerError;
+use crate::code::Lower;
+use crate::composite::{field_range, fold_leaves, is_composite};
+use crate::statics::Slot;
+
+impl Lower<'_> {
+    /// A slot of the current owner's (or, in a `for` body, of the owner
+    /// through the saved base) as its leaves' operands.
+    pub(crate) fn own_leaves(&self, slot: &Slot) -> Vec<Operand> {
+        slot.leaves
+            .iter()
+            .map(|l| {
+                let (offset, ty) = (slot.offset + l.rel, l.ty);
+                if self.item.is_some() {
+                    Operand::Saved { offset, ty }
+                } else {
+                    Operand::Base { offset, ty }
+                }
+            })
+            .collect()
+    }
+
+    fn abs_leaves(base: u16, slot: &Slot) -> Vec<Operand> {
+        slot.leaves
+            .iter()
+            .map(|l| Operand::Abs {
+                address: base + slot.offset + l.rel,
+                ty: l.ty,
+            })
+            .collect()
+    }
+
+    /// The leaves of the value name `n` holds, any type with leaves.
+    fn name_parts(
+        &mut self,
+        n: &Name,
+        ty: &ast::Type,
+        o: &Origin,
+    ) -> Result<Vec<Operand>, LowerError> {
+        if self.in_frame(n) {
+            return match n {
+                Name::Param(i) => self.param_parts(*i, o),
+                Name::Local(slot) => self.frame_local(*slot, o),
+                _ => unreachable!("in_frame names a parameter or local"),
+            };
+        }
+        if !is_composite(ty) {
+            return Ok(vec![self.name_operand(n, o)?]);
+        }
+        Ok(match n {
+            Name::OwnerField(_) if self.routine.is_some() => {
+                return Err(self.unsupported("an owner's field in a proc or fn", o));
+            }
+            Name::OwnerField(f) => match self.owner {
+                ScriptOwner::Kind(k) => self.own_leaves(&self.statics.kind_slot(k, *f)?.clone()),
+                ScriptOwner::Scene(s) => {
+                    self.own_leaves(&self.statics.scene_fields[s][f.index()].clone())
+                }
+            },
+            Name::SceneField(s, f) => {
+                let s = self.m.scene_ix(*s);
+                let slot = self.statics.scene_fields[s][f.index()].clone();
+                if self.owner == ScriptOwner::Scene(s) && self.routine.is_none() {
+                    self.own_leaves(&slot)
+                } else {
+                    // A scene's record is at the union's start in every arm.
+                    Self::abs_leaves(self.statics.union_start, &slot)
+                }
+            }
+            Name::Global(g) => match self.statics.vars.get(&g.0) {
+                Some(slot) => Self::abs_leaves(0, slot),
+                None => {
+                    let d = &self.m.p.globals[g.index()];
+                    let values = d
+                        .value
+                        .as_ref()
+                        .and_then(|v| fold_leaves(self.m.p, v))
+                        .ok_or_else(|| self.unsupported("a top-level `let` it cannot fold", o))?;
+                    values
+                        .into_iter()
+                        .map(|v| Operand::Imm {
+                            value: v.raw(),
+                            ty: v.ty(),
+                        })
+                        .collect()
+                }
+            },
+            Name::Local(slot) => match self.local_parts.get(&slot.0) {
+                Some(parts) => parts.clone(),
+                None => return Err(self.unsupported("this record- or vector-typed local", o)),
+            },
+            _ => return Err(self.unsupported("this name of a record or vector", o)),
+        })
+    }
+
+    /// The leaves of `e`'s value: one operand for a scalar.
+    pub(crate) fn parts(&mut self, e: &ast::Expr) -> Result<Vec<Operand>, LowerError> {
+        let o = &e.origin;
+        if let ExprKind::Default(d) = &e.kind {
+            let d = crate::composite::default_of(self.m.p, d)
+                .ok_or_else(|| self.unsupported("this left-out argument", o))?;
+            return self.parts(d);
+        }
+        if !is_composite(&e.ty) {
+            return Ok(vec![self.expr(e)?]);
+        }
+        match &e.kind {
+            ExprKind::Name(n) => self.name_parts(n, &e.ty, o),
+            ExprKind::Field { base, field } => self.field_parts(base, *field, o),
+            ExprKind::Vector { x, y } => Ok(vec![self.expr(x)?, self.expr(y)?]),
+            ExprKind::Call(c) => self.call_parts(o, c),
+            ExprKind::Record { fields, .. } => {
+                let mut out = Vec::new();
+                for f in fields {
+                    out.extend(self.parts(f)?);
+                }
+                Ok(out)
+            }
+            _ => Err(self.unsupported("a record or vector computed this way", o)),
+        }
+    }
+
+    /// `base.field`'s leaves: a slice of a record's or vector's, or an
+    /// actor's field.
+    pub(crate) fn field_parts(
+        &mut self,
+        base: &ast::Expr,
+        field: ast::FieldIx,
+        o: &Origin,
+    ) -> Result<Vec<Operand>, LowerError> {
+        if !is_composite(&base.ty) {
+            if let ExprKind::Name(Name::SelfActor) = base.kind
+                && let ScriptOwner::Kind(k) = self.owner
+            {
+                return Ok(self.own_leaves(&self.statics.kind_slot(k, field)?.clone()));
+            }
+            return self.actor_field(base, field);
+        }
+        let all = self.parts(base)?;
+        let range = field_range(self.m.p, &base.ty, field)
+            .filter(|r| r.end <= all.len())
+            .ok_or_else(|| self.unsupported("this field of a record or vector", o))?;
+        Ok(all[range].to_vec())
+    }
+
+    /// The leaves of a place: one operand for a scalar.
+    pub(crate) fn place_parts(&mut self, p: &ast::Place) -> Result<Vec<Operand>, LowerError> {
+        let o = &p.origin;
+        let base_ty = match p.segs.first() {
+            Some(PlaceSeg::Field { base_ty, .. } | PlaceSeg::Index { base_ty, .. }) => {
+                base_ty.clone()
+            }
+            None => p.ty.clone(),
+        };
+        let mut parts = match &p.base {
+            PlaceBase::Name(n) => self.name_parts(n, &base_ty, o)?,
+            PlaceBase::ActorField { actor, field } => self.field_parts(actor, *field, o)?,
+        };
+        for seg in &p.segs {
+            let PlaceSeg::Field { base_ty, field } = seg else {
+                return Err(self.unsupported("a place with an index", o));
+            };
+            let range = field_range(self.m.p, base_ty, *field)
+                .filter(|r| r.end <= parts.len())
+                .ok_or_else(|| self.unsupported("this field of a record or vector", o))?;
+            parts = parts[range].to_vec();
+        }
+        Ok(parts)
+    }
+
+    /// `place = value` for a record or vector: every source leaf read
+    /// (into a temporary where it is a leaf the copy overwrites first)
+    /// before the stores, a leaf at a time.
+    pub(crate) fn assign_parts(
+        &mut self,
+        o: &Origin,
+        place: &ast::Place,
+        value: &ast::Expr,
+    ) -> Result<(), LowerError> {
+        let dst = self.place_parts(place)?;
+        let mut src = self.parts(value)?;
+        if dst.len() != src.len() {
+            return Err(LowerError::Internal(format!(
+                "a copy of {} leaves into {}",
+                src.len(),
+                dst.len()
+            )));
+        }
+        for i in 0..src.len() {
+            if dst[..i].contains(&src[i]) {
+                let t = self.temp(&ast::Type::Scalar(src[i].ty()), o)?;
+                self.op(
+                    o,
+                    Op::Copy {
+                        dst: t.clone(),
+                        src: src[i].clone(),
+                    },
+                );
+                src[i] = t;
+            }
+        }
+        for (d, s) in dst.into_iter().zip(src) {
+            if d != s {
+                self.op(o, Op::Copy { dst: d, src: s });
+            }
+        }
+        Ok(())
+    }
+
+    /// `let x = value` for a record or vector: each leaf not a constant
+    /// copied into a temporary, so a later store to the source does not
+    /// change `x`.
+    pub(crate) fn let_parts(
+        &mut self,
+        o: &Origin,
+        slot: ast::LocalSlot,
+        value: &ast::Expr,
+    ) -> Result<(), LowerError> {
+        let src = self.parts(value)?;
+        let mut held = Vec::new();
+        for s in src {
+            if matches!(s, Operand::Imm { .. }) {
+                held.push(s);
+                continue;
+            }
+            let t = self.temp(&ast::Type::Scalar(s.ty()), o)?;
+            self.op(
+                o,
+                Op::Copy {
+                    dst: t.clone(),
+                    src: s,
+                },
+            );
+            held.push(t);
+        }
+        self.local_parts.insert(slot.0, held);
+        Ok(())
+    }
+}

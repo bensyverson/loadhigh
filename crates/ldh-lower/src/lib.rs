@@ -18,18 +18,24 @@
 )]
 
 mod analysis;
+mod calls;
 mod code;
 mod code_flow;
 mod code_waits;
 mod compare;
+mod composite;
 mod error;
 mod expr;
 mod fold;
+mod frames;
 mod glyphs;
 mod layout_map;
 mod memory;
 mod model;
+mod parts;
 mod program;
+mod routines;
+mod settings;
 mod sprites;
 mod statics;
 mod stmts;

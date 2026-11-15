@@ -80,6 +80,10 @@ pub(crate) fn load_byte(a: &mut Asm, o: &Operand, i: u16) {
             other_hl(a, offset + i);
             a.op("ld a, [hl]");
         }
+        Operand::Ind { ptr, offset, .. } => {
+            ind_hl(a, *ptr, offset + i);
+            a.op("ld a, [hl]");
+        }
         // ldh-lower resolves every one to `Abs`.
         Operand::Single { .. } => a.op("FAIL \"an unresolved single-kind operand\""),
     }
@@ -92,6 +96,35 @@ pub(crate) fn other_hl(a: &mut Asm, k: u16) {
     a.op("ld h, a");
     a.op("ldh a, [hOther]");
     a.op(format!("add {k}"));
+    a.op("ld l, a");
+}
+
+/// `HL` = byte `i` of a place (for a row that works on `[hl]`); `A` dies.
+pub(crate) fn hl_at(a: &mut Asm, o: &Operand, i: u16) -> Result<(), EmitError> {
+    match o {
+        Operand::Abs { address, .. } => a.op(format!("ld hl, {}", hex(address + i))),
+        Operand::Base { offset, .. } => a1(a, offset + i),
+        Operand::Saved { offset, .. } => saved_hl(a, offset + i),
+        Operand::Tmp { index, .. } => a.op(format!("ld hl, hT0 + {}", u16::from(*index) + i)),
+        Operand::Other { offset, .. } => other_hl(a, offset + i),
+        Operand::Ind { ptr, offset, .. } => ind_hl(a, *ptr, offset + i),
+        Operand::Imm { .. } | Operand::Single { .. } => {
+            return Err(EmitError::Lir(format!("no address for {o:?}")));
+        }
+    }
+    Ok(())
+}
+
+/// `rarg` (patterns.md §1): `HL` = the address held at `ptr` + `k`. What
+/// it points at never crosses a page (a slot, a frame, a ROM record), so
+/// the offset adds to the low byte alone.
+pub(crate) fn ind_hl(a: &mut Asm, ptr: u16, k: u16) {
+    a.op(format!("ld hl, {}", hex(ptr)));
+    a.op("ld a, [hl+]");
+    a.op("ld h, [hl]");
+    if k != 0 {
+        a.op(format!("add {k}"));
+    }
     a.op("ld l, a");
 }
 
@@ -125,6 +158,11 @@ pub(crate) fn store_byte(a: &mut Asm, o: &Operand, i: u16) -> Result<(), EmitErr
             other_hl(a, offset + i);
             a.op("ld [hl], c");
         }
+        Operand::Ind { ptr, offset, .. } => {
+            a.op("ld c, a");
+            ind_hl(a, *ptr, offset + i);
+            a.op("ld [hl], c");
+        }
         Operand::Single { .. } => {
             return Err(EmitError::Lir("an unresolved single-kind operand".into()));
         }
@@ -135,16 +173,22 @@ pub(crate) fn store_byte(a: &mut Asm, o: &Operand, i: u16) -> Result<(), EmitErr
 /// The emission context of one script.
 pub struct ScriptCx<'p> {
     pub p: &'p Program,
+    /// The index the block labels carry (label ▸ lib.rs): a script's, or
+    /// for a routine the script count plus its own.
     pub sid: usize,
-    pub script: &'p Script,
-    pub trail: &'p Trail,
+    pub name: &'p str,
+    pub entry: BlockId,
+    pub blocks: &'p [Block],
+    /// The trail whose record the waits store to; None in a routine,
+    /// which never waits.
+    pub trail: Option<&'p Trail>,
     /// Whether some raise compares the emitter's slot (K8 raise's pooled
     /// compare), so a position store saves the base too.
     pub saves_emitter: bool,
 }
 
 pub fn script(a: &mut Asm, cx: &ScriptCx<'_>) -> Result<(), EmitError> {
-    for (bid, b) in cx.script.blocks.iter().enumerate() {
+    for (bid, b) in cx.blocks.iter().enumerate() {
         a.label(label(cx.sid, bid));
         for op in &b.ops {
             self::op(a, cx, op)?;
@@ -241,6 +285,42 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             a.op(format!("ld a, {id}"));
             a.op("ld [wSfxReq], a");
         }
+        Op::Addr { dst, of } => crate::calls::addr(a, *dst, of)?,
+        Op::Shift { dst, left, n } => crate::arith::shift(a, dst, *left, *n)?,
+        Op::AddrData { dst, bytes } => {
+            let n = match a.data.iter().position(|d| d == bytes) {
+                Some(n) => n,
+                None => {
+                    a.data.push(bytes.clone());
+                    a.data.len() - 1
+                }
+            };
+            for (i, half) in ["LOW", "HIGH"].iter().enumerate() {
+                a.op(format!("ld a, {half}(K2Data{n})"));
+                a.op(format!("ld [{}], a", hex(dst + i as u16)));
+            }
+        }
+        Op::Call {
+            routine,
+            live_temps,
+        } => {
+            let r =
+                cx.p.routines
+                    .get(*routine)
+                    .ok_or_else(|| EmitError::Lir(format!("no routine {routine}")))?;
+            if *live_temps > crate::TEMP_BYTES {
+                return Err(EmitError::Lir(format!(
+                    "a call keeping {live_temps} bytes of {} temporaries",
+                    crate::TEMP_BYTES
+                )));
+            }
+            crate::calls::save_temps(a, *live_temps);
+            a.op(format!(
+                "call {}",
+                label(cx.p.scripts.len() + routine, r.entry)
+            ));
+            crate::calls::restore_temps(a, *live_temps);
+        }
         other => return Err(EmitError::NoRow(format!("{other:?}"))),
     }
     Ok(())
@@ -248,12 +328,10 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
 
 /// T7's stores of `resume` into the trail's record, without the `ret`.
 fn store_resume(a: &mut Asm, cx: &ScriptCx<'_>, resume: &str) -> Result<(), EmitError> {
-    let at = resume_at(cx.trail).ok_or_else(|| {
-        EmitError::Lir(format!(
-            "{}: a wait in a trail with no record",
-            cx.script.name
-        ))
-    })?;
+    let at = cx
+        .trail
+        .and_then(resume_at)
+        .ok_or_else(|| EmitError::Lir(format!("{}: a wait in a trail with no record", cx.name)))?;
     a1(a, at);
     a.op(format!("ld [hl], HIGH({resume})"));
     a.op("inc l");
@@ -263,12 +341,18 @@ fn store_resume(a: &mut Asm, cx: &ScriptCx<'_>, resume: &str) -> Result<(), Emit
 
 /// T6's stores: the timer at the record, then the resume.
 fn store_timer(a: &mut Asm, cx: &ScriptCx<'_>, n: u16, resume: &str) -> Result<(), EmitError> {
-    let (Some(rec), Shape::T) = (cx.trail.record, cx.trail.shape) else {
+    let Some(Trail {
+        record: Some(rec),
+        shape: Shape::T,
+        ..
+    }) = cx.trail
+    else {
         return Err(EmitError::Lir(format!(
             "{}: a timed wait in a trail with no T record",
-            cx.script.name
+            cx.name
         )));
     };
+    let rec = *rec;
     a1(a, rec);
     a.op(format!("ld [hl], LOW({n})"));
     a.op("inc l");
@@ -291,13 +375,15 @@ fn end(a: &mut Asm, cx: &ScriptCx<'_>, action: EndAction) -> Result<(), EmitErro
     match action {
         EndAction::Ret => {}
         EndAction::Null => {
-            let at = resume_at(cx.trail)
-                .ok_or_else(|| EmitError::Lir(format!("{}: End(Null) on D", cx.script.name)))?;
+            let at = cx
+                .trail
+                .and_then(resume_at)
+                .ok_or_else(|| EmitError::Lir(format!("{}: End(Null) on D", cx.name)))?;
             a1(a, at);
             a.op("ld [hl], 0");
         }
         EndAction::Idle(b) => store_resume(a, cx, &label(cx.sid, b))?,
-        EndAction::Rearm(n) => store_timer(a, cx, n, &label(cx.sid, cx.script.entry))?,
+        EndAction::Rearm(n) => store_timer(a, cx, n, &label(cx.sid, cx.entry))?,
     }
     a.op("ret");
     Ok(())
@@ -341,7 +427,6 @@ fn term(a: &mut Asm, cx: &ScriptCx<'_>, bid: BlockId, b: &Block) -> Result<(), E
         Term::ForPool { group, body, .. } => for_pool(a, cx, bid, *group, *body, b)?,
         Term::ForNext { body, done, .. } => {
             let start = cx
-                .script
                 .blocks
                 .iter()
                 .position(|x| matches!(x.term, Term::ForPool { body: bb, done: dd, .. } if bb == *body && dd == *done))

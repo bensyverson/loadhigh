@@ -182,11 +182,15 @@ fn a_center_of_a_template_with_holes_is_refused_by_name() {
     );
 }
 
+/// A text on the fixed layer needs a `hud`, which is refused first (leaf
+/// nKrsTG: an unbuilt scene setting is refused by name, where before the
+/// `hud` was dropped and the text refused); text.rs's own refusal of the
+/// fixed layer is reached again once the window split is built.
 #[test]
 fn a_text_on_the_fixed_layer_is_refused_by_name() {
     refused(
         "scene S {\n  hud top 1\n  text \"A\" at (0, 0)\n  loop { yield }\n}\nstart S\n",
-        "a text on the fixed layer",
+        "a scene's `hud`",
     );
 }
 

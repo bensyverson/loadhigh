@@ -19,6 +19,41 @@ fn arith_mnemonic(op: Arith, first: bool) -> Option<&'static str> {
         _ => return None,
     })
 }
+/// §4: B1–B6 for one byte; W1, W2 and W7 for a wider value in place.
+/// Errata 18 (S7's X13 in memory): `dst` shifted `n` bits in place, each
+/// bit across its bytes through `HL` (`sla`/`rl` up from the low byte,
+/// `sra` or `srl`/`rr` down from the high one).
+pub(crate) fn shift(a: &mut Asm, dst: &Operand, left: bool, n: u8) -> Result<(), EmitError> {
+    let w = width(dst);
+    if n == 0 {
+        return Ok(());
+    }
+    let first = if left { 0 } else { w - 1 };
+    crate::code::hl_at(a, dst, first)?;
+    let count = a.fresh();
+    a.op(format!("ld b, {n}"));
+    a.label(&count);
+    for i in 0..w {
+        let m = match (left, i, dst.ty().signed()) {
+            (true, 0, _) => "sla",
+            (true, _, _) => "rl",
+            (false, 0, true) => "sra",
+            (false, 0, false) => "srl",
+            (false, _, _) => "rr",
+        };
+        if i > 0 {
+            a.op(if left { "inc l" } else { "dec l" });
+        }
+        a.op(format!("{m} [hl]"));
+    }
+    // Back to the first byte for the next bit.
+    for _ in 1..w {
+        a.op(if left { "dec l" } else { "inc l" });
+    }
+    a.op("dec b");
+    a.op(format!("jr nz, {count}"));
+    Ok(())
+}
 
 /// §4: B1–B6 for one byte; W1, W2 and W7 for a wider value in place.
 pub(crate) fn bin(
@@ -106,6 +141,7 @@ pub(crate) fn bin(
             | Operand::Saved { .. }
             | Operand::Tmp { .. }
             | Operand::Other { .. }
+            | Operand::Ind { .. }
             | Operand::Single { .. },
             _,
         ) => {

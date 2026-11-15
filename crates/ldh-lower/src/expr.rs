@@ -1,13 +1,18 @@
 //! Expressions and places to operands, and conditions to branches
 //! (patterns.md §3–§5: loads, stores, arithmetic and comparisons).
 
-use ldh_ir::ast::{self, BinaryOp, ExprKind, Name, Origin, PlaceBase, UnaryOp};
+use ldh_ir::ast::{self, BinaryOp, ExprKind, Name, Origin, UnaryOp};
 use ldh_ir::lir::{Arith, BlockId, Compare, Cond, Op, Operand, ScriptOwner, Term};
 use ldh_tables::{BinOp, SatOp, Scalar};
 
 use crate::LowerError;
 use crate::code::{Lower, TEMPS};
 use crate::compare::{holding, mixed};
+
+/// The one operand of a scalar's leaves.
+fn one(mut parts: Vec<Operand>) -> Option<Operand> {
+    (parts.len() == 1).then(|| parts.remove(0))
+}
 
 fn scalar(t: &ast::Type) -> Option<Scalar> {
     match t {
@@ -38,15 +43,17 @@ impl Lower<'_> {
         Ok(Operand::Tmp { index, ty })
     }
 
-    /// The owner's own field `f`, or a scene field of the current scene.
+    /// The owner's own scalar field `f`, or a scene field of the current
+    /// scene.
     fn owner_field(&self, f: ast::FieldIx, o: &Origin) -> Result<Operand, LowerError> {
-        let (offset, ty) = match self.owner {
-            ScriptOwner::Kind(k) => match self.statics.kind_field(k, f)? {
-                (offset, Some(ty)) => (offset, ty),
-                (_, None) => return Err(self.unsupported("a whole `pos`", o)),
-            },
-            ScriptOwner::Scene(s) => self.statics.scene_fields[s][f.index()],
+        let slot = match self.owner {
+            ScriptOwner::Kind(k) => self.statics.kind_slot(k, f)?,
+            ScriptOwner::Scene(s) => &self.statics.scene_fields[s][f.index()],
         };
+        let ty = slot
+            .scalar()
+            .ok_or_else(|| self.unsupported("a whole record or vector here", o))?;
+        let offset = slot.offset;
         Ok(if self.item.is_some() {
             Operand::Saved { offset, ty }
         } else {
@@ -54,64 +61,38 @@ impl Lower<'_> {
         })
     }
 
-    /// The owner's `pos` field `f` as its two `px`s; None for another
-    /// field.
-    fn owner_pos(&self, f: ast::FieldIx, o: &Origin) -> Result<Option<Vec<Operand>>, LowerError> {
-        let ScriptOwner::Kind(k) = self.owner else {
-            return Ok(None);
-        };
-        let (offset, None) = self.statics.kind_field(k, f)? else {
-            return Ok(None);
-        };
-        let at = |offset| {
-            if self.item.is_some() {
-                Operand::Saved {
-                    offset,
-                    ty: Scalar::Px,
-                }
-            } else {
-                Operand::Base {
-                    offset,
-                    ty: Scalar::Px,
-                }
-            }
-        };
-        let _ = o;
-        Ok(Some(vec![at(offset), at(offset + 3)]))
-    }
-
-    /// A `v2`-typed actor field (`pos`, `b.pos`, `Ball.pos`) as its two
-    /// `px`s; None for a `v2` held elsewhere.
-    fn pos_parts(&mut self, e: &ast::Expr) -> Result<Option<Vec<Operand>>, LowerError> {
-        match &e.kind {
-            ExprKind::Name(Name::OwnerField(f)) => self.owner_pos(*f, &e.origin),
-            ExprKind::Field { base, field } if !matches!(base.ty, ast::Type::V2) => {
-                if let ExprKind::Name(Name::SelfActor) = base.kind {
-                    return self.owner_pos(*field, &e.origin);
-                }
-                let parts = self.actor_field(base, *field)?;
-                Ok((parts.len() == 2).then_some(parts))
-            }
-            _ => Ok(None),
-        }
-    }
-
-    fn name(&mut self, n: &Name, o: &Origin) -> Result<Operand, LowerError> {
+    pub(crate) fn name_operand(&mut self, n: &Name, o: &Origin) -> Result<Operand, LowerError> {
         match n {
             Name::Global(g) => match self.statics.vars.get(&g.0) {
-                Some(&(address, ty)) => Ok(Operand::Abs { address, ty }),
+                Some(slot) => match slot.scalar() {
+                    Some(ty) => Ok(Operand::Abs {
+                        address: slot.offset,
+                        ty,
+                    }),
+                    None => Err(self.unsupported("a whole record or vector here", o)),
+                },
                 None => Err(self.unsupported("a top-level `let`", o)),
             },
+            Name::OwnerField(_) if self.routine.is_some() => {
+                Err(self.unsupported("an owner's field in a proc or fn", o))
+            }
             Name::OwnerField(f) => self.owner_field(*f, o),
+            Name::Param(i) => one(self.param_parts(*i, o)?)
+                .ok_or_else(|| self.unsupported("a whole record or vector here", o)),
+            Name::Local(slot) if self.routine.is_some() => one(self.frame_local(*slot, o)?)
+                .ok_or_else(|| self.unsupported("a whole record or vector here", o)),
             Name::SceneField(s, f) => {
                 let s = self.m.scene_ix(*s);
-                if self.owner == ScriptOwner::Scene(s) {
+                if self.owner == ScriptOwner::Scene(s) && self.routine.is_none() {
                     return self.owner_field(*f, o);
                 }
                 // A scene's record is at the union's start in every arm.
-                let (offset, ty) = self.statics.scene_fields[s][f.index()];
+                let slot = &self.statics.scene_fields[s][f.index()];
+                let ty = slot
+                    .scalar()
+                    .ok_or_else(|| self.unsupported("a whole record or vector here", o))?;
                 Ok(Operand::Abs {
-                    address: self.statics.union_start + offset,
+                    address: self.statics.union_start + slot.offset,
                     ty,
                 })
             }
@@ -135,57 +116,26 @@ impl Lower<'_> {
     }
 
     /// `base.field` of one value: of the `for` item, `self`, a single
-    /// kind, an `on hit` binder or a reference to a single kind.
+    /// kind, an `on hit` binder or a reference to a single kind, or of a
+    /// record or vector.
     fn field(
         &mut self,
         base: &ast::Expr,
         f: ast::FieldIx,
         o: &Origin,
     ) -> Result<Operand, LowerError> {
-        if let ExprKind::Name(Name::SelfActor) = base.kind {
+        if let ExprKind::Name(Name::SelfActor) = base.kind
+            && !matches!(self.owner, ScriptOwner::Kind(_))
+        {
             return self.owner_field(f, o);
         }
-        // `.x` or `.y` of a `pos`: one of its two `px`s.
-        if matches!(base.ty, ast::Type::V2)
-            && let Some(parts) = self.pos_parts(base)?
-        {
-            return parts
-                .into_iter()
-                .nth(f.index())
-                .ok_or_else(|| self.unsupported("this part of a `v2`", o));
-        }
-        let mut parts = self.actor_field(base, f)?;
-        match parts.len() {
-            1 => Ok(parts.remove(0)),
-            _ => Err(self.unsupported("a whole `pos`", o)),
-        }
+        one(self.field_parts(base, f, o)?)
+            .ok_or_else(|| self.unsupported("a whole record or vector here", o))
     }
 
     pub fn place(&mut self, p: &ast::Place) -> Result<Operand, LowerError> {
-        // `pos.x` or `pos.y` of an actor: one of the `pos`'s two `px`s.
-        if let [ast::PlaceSeg::Field { field, .. }] = p.segs.as_slice() {
-            let parts = match &p.base {
-                PlaceBase::Name(Name::OwnerField(f)) => self.owner_pos(*f, &p.origin)?,
-                PlaceBase::ActorField { actor, field: f } => {
-                    let parts = self.actor_field(actor, *f)?;
-                    (parts.len() == 2).then_some(parts)
-                }
-                _ => None,
-            };
-            if let Some(parts) = parts {
-                return parts
-                    .into_iter()
-                    .nth(field.index())
-                    .ok_or_else(|| self.unsupported("this part of a `v2`", &p.origin));
-            }
-        }
-        if !p.segs.is_empty() {
-            return Err(self.unsupported("a place with fields or indexes", &p.origin));
-        }
-        match &p.base {
-            PlaceBase::Name(n) => self.name(n, &p.origin),
-            PlaceBase::ActorField { actor, field } => self.field(actor, *field, &p.origin),
-        }
+        one(self.place_parts(p)?)
+            .ok_or_else(|| self.unsupported("a whole record or vector here", &p.origin))
     }
 
     /// An operand holding `e`'s value, computing it into a temporary when
@@ -197,7 +147,7 @@ impl Lower<'_> {
                 value: v.raw(),
                 ty: v.ty(),
             }),
-            ExprKind::Name(n) => self.name(n, o),
+            ExprKind::Name(n) => self.name_operand(n, o),
             ExprKind::Field { base, field } => self.field(base, *field, o),
             ExprKind::Member(m) => Ok(Operand::Imm {
                 value: m.index() as i64,
@@ -211,10 +161,44 @@ impl Lower<'_> {
         }
     }
 
-    /// Computes `e` into `dst`.
+    /// Computes `e` into `dst`. The temporaries its operands took are free
+    /// again once its value is in `dst`, unless `dst` is one of them: a
+    /// stack discipline, so a chain of casts and sums fits patterns.md §1's
+    /// eight bytes.
     pub fn expr_into(&mut self, e: &ast::Expr, dst: Operand) -> Result<(), LowerError> {
+        let mark = self.next_temp;
+        self.expr_into_held(e, dst.clone())?;
+        let into_new = matches!(dst, Operand::Tmp { index, .. } if index >= mark);
+        if !into_new {
+            self.next_temp = mark;
+        }
+        Ok(())
+    }
+
+    fn expr_into_held(&mut self, e: &ast::Expr, dst: Operand) -> Result<(), LowerError> {
         let o = &e.origin;
         match &e.kind {
+            ExprKind::Binary {
+                op: op @ (BinaryOp::Shl | BinaryOp::Shr),
+                lhs,
+                rhs,
+                ..
+            } => {
+                let n = crate::fold::fold(self.m.p, rhs)
+                    .map(|v| v.raw())
+                    .filter(|&n| n >= 0)
+                    .ok_or_else(|| self.unsupported("a shift by a computed count", o))?;
+                let n = n.min(i64::from(dst.ty().bits())) as u8;
+                self.expr_into(lhs, dst.clone())?;
+                self.op(
+                    o,
+                    Op::Shift {
+                        dst,
+                        left: *op == BinaryOp::Shl,
+                        n,
+                    },
+                );
+            }
             ExprKind::Binary { op, lhs, rhs, .. } if arith(*op).is_some() => {
                 // A fresh temporary, which nothing else reads, takes the
                 // left side's value itself, saving one temporary's bytes.

@@ -22,6 +22,9 @@ enum ActorAt {
     Single(usize),
     /// The `on hit` binder's slot (`ref.f`).
     Other,
+    /// An actor parameter's slot, through the pointer at this frame
+    /// address (`rarg`, K2).
+    Ind(u16),
 }
 
 /// Why an `on hit` binder read after a wait is refused.
@@ -103,7 +106,18 @@ impl Lower<'_> {
 
     fn builtin_into(&mut self, c: &ast::Call, dst: Operand, o: &Origin) -> Result<(), LowerError> {
         let Callee::Builtin(b) = c.callee else {
-            return Err(self.unsupported("a call of a `fn` (calls are not lowered yet)", o));
+            let mut parts = self.call_parts(o, c)?;
+            if parts.len() != 1 {
+                return Err(self.unsupported("a whole record or vector here", o));
+            }
+            self.op(
+                o,
+                Op::Copy {
+                    dst,
+                    src: parts.remove(0),
+                },
+            );
+            return Ok(());
         };
         let mut vals = Vec::new();
         for a in &c.args {
@@ -163,6 +177,40 @@ impl Lower<'_> {
                     self.finish(o, Term::Goto(join));
                 }
                 self.enter(join);
+            }
+            // floor clears the fraction, ceil adds one ulp short of a whole
+            // first, wrapping (ldh-tables convert.rs): W1/W7 and B1's `and`
+            // per byte (patterns.md Errata 18; S7's X15–X17).
+            (Builtin::Floor | Builtin::Ceil, [v]) => {
+                let v = self.expr(v)?;
+                let ty = dst.ty();
+                if !ty.fixed() {
+                    self.op(o, Op::Copy { dst, src: v });
+                    return Ok(());
+                }
+                let below = (1i64 << ty.frac()) - 1;
+                let mut src = v;
+                if b == Builtin::Ceil {
+                    self.op(
+                        o,
+                        Op::Bin {
+                            op: Arith::Add,
+                            dst: dst.clone(),
+                            a: src,
+                            b: imm(below, ty),
+                        },
+                    );
+                    src = dst.clone();
+                }
+                self.op(
+                    o,
+                    Op::Bin {
+                        op: Arith::And,
+                        dst,
+                        a: src,
+                        b: imm(!below, ty),
+                    },
+                );
             }
             (Builtin::Min | Builtin::Max, [x, y]) => {
                 let x = self.expr(x)?;
@@ -322,31 +370,35 @@ impl Lower<'_> {
             ExprKind::Name(Name::Local(slot)) if self.dead_binders.contains(&slot.0) => {
                 return Err(self.unsupported(BINDER_AFTER_WAIT, o));
             }
+            ExprKind::Name(Name::Param(i)) => {
+                let (ptr, k) = self.actor_param(*i, o)?;
+                (ActorAt::Ind(ptr), Some(k))
+            }
             _ => return Err(self.unsupported("a field of another actor", o)),
         })
     }
 
-    /// `base.f` as the operands of its bytes' value: one, or a whole
-    /// `pos`'s two `px`s.
+    /// `base.f` as the operands of its leaves: one for a scalar.
     pub(crate) fn actor_field(
         &mut self,
         base: &ast::Expr,
         f: ast::FieldIx,
     ) -> Result<Vec<Operand>, LowerError> {
         let (at, kind) = self.actor_at(base)?;
-        let (offset, ty) = match kind {
-            Some(k) => self.statics.kind_field(k, f)?,
+        let slot = match kind {
+            Some(k) => self.statics.kind_slot(k, f)?,
             None => match self.owner {
-                ldh_ir::lir::ScriptOwner::Kind(k) => self.statics.kind_field(k, f)?,
+                ldh_ir::lir::ScriptOwner::Kind(k) => self.statics.kind_slot(k, f)?,
                 ldh_ir::lir::ScriptOwner::Scene(_) => {
                     return Err(self.unsupported("`self` in a scene", &base.origin));
                 }
             },
         };
-        let parts: Vec<(u16, Scalar)> = match ty {
-            Some(ty) => vec![(offset, ty)],
-            None => vec![(offset, Scalar::Px), (offset + 3, Scalar::Px)],
-        };
+        let parts: Vec<(u16, Scalar)> = slot
+            .leaves
+            .iter()
+            .map(|l| (slot.offset + l.rel, l.ty))
+            .collect();
         Ok(parts
             .into_iter()
             .map(|(offset, ty)| match at {
@@ -354,8 +406,26 @@ impl Lower<'_> {
                 ActorAt::Saved => Operand::Saved { offset, ty },
                 ActorAt::Single(group) => Operand::Single { group, offset, ty },
                 ActorAt::Other => Operand::Other { offset, ty },
+                ActorAt::Ind(ptr) => Operand::Ind { ptr, offset, ty },
             })
             .collect())
+    }
+
+    /// The byte at `offset` of the actor `base` names, as an operand.
+    pub(crate) fn actor_field_at(
+        &mut self,
+        base: &ast::Expr,
+        offset: u16,
+        ty: Scalar,
+    ) -> Result<Operand, LowerError> {
+        let (at, _) = self.actor_at(base)?;
+        Ok(match at {
+            ActorAt::Base => Operand::Base { offset, ty },
+            ActorAt::Saved => Operand::Saved { offset, ty },
+            ActorAt::Single(group) => Operand::Single { group, offset, ty },
+            ActorAt::Other => Operand::Other { offset, ty },
+            ActorAt::Ind(ptr) => Operand::Ind { ptr, offset, ty },
+        })
     }
 }
 
@@ -395,7 +465,7 @@ pub(crate) fn operands_mut(b: &mut ldh_ir::lir::Block, f: &mut dyn FnMut(&mut Op
                     f(o);
                 }
             }
-            Op::Rand { dst, .. } => f(dst),
+            Op::Rand { dst, .. } | Op::Shift { dst, .. } => f(dst),
             _ => {}
         }
     }

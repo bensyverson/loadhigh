@@ -1,3 +1,4 @@
+mod composites;
 mod hitboxes;
 mod layout_map;
 mod lowers;

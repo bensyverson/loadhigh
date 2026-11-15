@@ -106,6 +106,7 @@ pub(crate) fn retyped(o: Operand, ty: Scalar) -> Operand {
         Operand::Abs { address, .. } => Operand::Abs { address, ty },
         Operand::Tmp { index, .. } => Operand::Tmp { index, ty },
         Operand::Other { offset, .. } => Operand::Other { offset, ty },
+        Operand::Ind { ptr, offset, .. } => Operand::Ind { ptr, offset, ty },
         Operand::Single { group, offset, .. } => Operand::Single { group, offset, ty },
     }
 }

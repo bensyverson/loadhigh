@@ -1,8 +1,10 @@
 mod bands;
 mod build_deadline;
 mod built_roms;
+mod calls;
 mod compare;
 mod compare_display;
+mod composites;
 mod lowered_layouts;
 mod phase4_kill;
 mod plan;
