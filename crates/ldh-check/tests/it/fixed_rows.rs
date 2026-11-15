@@ -219,10 +219,56 @@ fn a_text_on_fixed_in_a_scene_with_no_fixed_layer_is_refused() {
     );
 }
 
-/// A row known at run time is the debug check's.
+/// With no declared rows, a text on fixed never shows at any row, so one
+/// at a row known only at run time is refused too, at its row, which the
+/// message names as written (rulings ▸ Ninety-second round 6; leaf
+/// sxXUCw). Until then it was left to the debug check.
 #[test]
-fn a_text_on_fixed_at_a_run_time_row_with_no_fixed_layer_is_left_to_the_debug_check() {
-    clean(&scene("  r: u8 = 3\n", "  text \"X\" at (0, r) on fixed\n"));
+fn a_text_on_fixed_at_a_run_time_row_with_no_fixed_layer_is_refused() {
+    let src = scene("  r: u8 = 3\n", "  text \"X\" at (0, r) on fixed\n");
+    assert_eq!(
+        all(&src),
+        [
+            "t.ldh:4:19 D-FIXED-ROW-UNDECLARED: text at row r is on the fixed layer, outside the rows scene S declares (none: it has no hud or messages), so it never shows"
+        ]
+    );
+    assert_eq!(
+        remedy(&src).as_deref(),
+        Some("draw the text on bg, or give the scene a hud or messages that holds row r")
+    );
+}
+
+/// The scene's handlers and nested blocks are its own bodies too.
+#[test]
+fn a_text_on_fixed_at_a_run_time_row_in_a_handler_or_block_with_no_fixed_layer_is_refused() {
+    let src = "var r: u8 = 3\nscene S {\n  on press a {\n    text \"X\" at (0, r + 1) on fixed\n  }\n  if r > 1 {\n    text \"Y\" at (0, r) on fixed\n  }\n  wait 1\n}\nstart S\n";
+    let got = all(src);
+    assert_eq!(got.len(), 2, "{got:?}");
+    assert!(
+        got[0].contains("text at row r + 1 is on the fixed layer"),
+        "{got:?}"
+    );
+    assert!(
+        got[1].contains("text at row r is on the fixed layer"),
+        "{got:?}"
+    );
+}
+
+/// A proc knows no scene, so its text is still the debug check's; a text
+/// at a run-time row on bg, or by default (the background, with no fixed
+/// layer), is never judged; and a scene with a fixed layer leaves a
+/// run-time row to the debug check.
+#[test]
+fn a_run_time_row_the_checker_cannot_judge_stays_clean() {
+    clean(
+        "var r: u8 = 3\nproc banner(row: u8) { text \"P\" at (0, row) on fixed }\nscene S {\n  banner(r)\n  wait 1\n}\nstart S\n",
+    );
+    clean(&scene("  r: u8 = 3\n", "  text \"X\" at (0, r) on bg\n"));
+    clean(&scene("  r: u8 = 3\n", "  text \"X\" at (0, r)\n"));
+    clean(&scene(
+        "  hud bottom 2\n  r: u8 = 3\n",
+        "  text \"X\" at (0, r) on fixed\n",
+    ));
 }
 
 // ---- a text running on (leaf o3jjsG) -------------------------------------

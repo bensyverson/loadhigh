@@ -4,12 +4,13 @@
 //! row the scene declares (`FixedLayer::rows`: a top HUD's and its
 //! overlay's, a bottom HUD's, the message box's), in the scene's own
 //! script and handlers. A scene with no fixed layer declares no rows, so a
-//! `text … on fixed` there is refused at any constant row (leaf o3jjsG). A
-//! text of known width from a constant cell runs on from the map's last
-//! column into the next row (question 451 (c)), and is judged at every row
-//! it reaches, at the text, by its first glyph there. What the checker
-//! cannot see (a draw in a proc, task or actor, a row known at run time, a
-//! `menu targets`, whose items are counted as it opens) is the
+//! `text … on fixed` there never shows: it is refused at any row, constant
+//! (leaf o3jjsG) or known only at run time (leaf sxXUCw, the row named as
+//! written). A text of known width from a constant cell runs on from the
+//! map's last column into the next row (question 451 (c)), and is judged
+//! at every row it reaches, at the text, by its first glyph there. What
+//! the checker cannot see (a draw in a proc, task or actor, a row known at
+//! run time in a scene with rows, a `menu targets`, whose items are counted as it opens) is the
 //! interpreter's debug check `fixed_row_undeclared`, as D-TEXT-OUTSIDE-MAP
 //! leaves its own. A `say` and a `dialog` type into the message box's
 //! rows, which are declared, so neither is judged here.
@@ -50,7 +51,7 @@ impl<'a> Elab<'a, '_> {
         layer: Option<Layer>,
     ) -> Result<(), Reported> {
         let Some(row) = self.constant_value(y) else {
-            return Ok(());
+            return self.no_rows_at_run_time(layer, y.origin);
         };
         self.fixed_row(row, layer, y.origin, Drawn::Text)?;
         let (Some(col), Some(n)) = (self.constant_value(x), glyph_width(t)) else {
@@ -115,6 +116,48 @@ impl<'a> Elab<'a, '_> {
         Ok(())
     }
 
+    /// A text on `layer` at a row known only at run time, written at
+    /// `origin`: refused, naming the row as written, when it is on the
+    /// fixed layer of a scene that declares no rows, where it never shows
+    /// at any row (rulings ▸ Ninety-second round 6). In a scene with rows
+    /// it is the debug check's.
+    fn no_rows_at_run_time(
+        &mut self,
+        layer: Option<Layer>,
+        origin: Origin,
+    ) -> Result<(), Reported> {
+        let Some(scene) = &self.scene_layer else {
+            return Ok(());
+        };
+        let screen = &crate::check_sources::DEFAULT_TARGET.profile().screen;
+        if layer.unwrap_or(scene.default) != Layer::Fixed || !scene.layer.rows(screen).is_empty() {
+            return Ok(());
+        }
+        let name = scene.name.clone();
+        let row = self.text(origin);
+        Err(self.no_rows(row, &name, "text", origin))
+    }
+
+    /// D-FIXED-ROW-UNDECLARED at `origin` for `what` at `row`, as the
+    /// message names it, on the fixed layer of scene `scene`, which
+    /// declares no rows.
+    fn no_rows(&mut self, row: &str, scene: &str, what: &str, origin: Origin) -> Reported {
+        let d = self.catalog(
+            Code::FixedRowUndeclared,
+            origin,
+            &[
+                ("what", what),
+                ("row", row),
+                ("scene", scene),
+                ("rows", "none: it has no hud or messages"),
+                ("hud", "0"),
+            ],
+        );
+        self.report(d.with_remedy(format!(
+            "draw the text on bg, or give the scene a hud or messages that holds row {row}"
+        )))
+    }
+
     /// A draw on `layer` (None: the scene's default) at `row`, reported at
     /// `origin`: D-FIXED-ROW-UNDECLARED when it is on the fixed layer of a
     /// scene that has one and `row` is none of its declared rows.
@@ -144,14 +187,12 @@ impl<'a> Elab<'a, '_> {
             Drawn::Menu { item: Some(i), .. } => format!("menu item {i}"),
             Drawn::Menu { item: None, .. } => "menu".to_owned(),
         };
-        // No fixed layer, no rows: only a text written `on fixed` gets here.
-        let none = rows.is_empty();
-        let named = if none {
-            "none: it has no hud or messages".to_owned()
-        } else {
-            rows_named(&rows)
-        };
         let (row_text, hud_text) = (row.to_string(), hud.to_string());
+        // No fixed layer, no rows: only a text written `on fixed` gets here.
+        if rows.is_empty() {
+            return Err(self.no_rows(&row_text, &name, &what, origin));
+        }
+        let named = rows_named(&rows);
         let d = self.catalog(
             Code::FixedRowUndeclared,
             origin,
@@ -166,9 +207,6 @@ impl<'a> Elab<'a, '_> {
         // An overlay is a top HUD's, and holds rows on the screen only.
         let overlay = hud > 0 && row < i64::from(screen.height_tiles);
         let d = match (drawn, overlay) {
-            _ if none => d.with_remedy(format!(
-                "draw the text on bg, or give the scene a hud or messages that holds row {row}"
-            )),
             (Drawn::Text | Drawn::RunOn { .. }, true) => d,
             (Drawn::Text, false) => {
                 d.with_remedy("move it into a declared row, or draw the text on bg")

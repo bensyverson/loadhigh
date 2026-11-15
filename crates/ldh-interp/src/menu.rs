@@ -345,7 +345,7 @@ impl MenuRun {
         let mut share = Share::new(x);
         let mut done = 0;
         for (c, r, g) in &self.pending {
-            if share.fits(g.len()) < g.len() && !share.whole() {
+            if share.fits(x, self.layer, (*c, *r), g.len()) < g.len() && !share.whole() {
                 break;
             }
             share.write_on(x, self.layer, (*c, *r), g, at)?;

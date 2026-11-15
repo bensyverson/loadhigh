@@ -36,7 +36,11 @@ const PRESSES: &[(u32, &[Button])] = &[
 /// (say.rs ▸ step), with no escape for a tick where nothing else is
 /// queued, as the menu's own drawing and the queue's lone-write rule have
 /// (menu.rs ▸ draw, `share.whole()`): so the say waits forever, every A
-/// press answering nothing. The checker accepts the program.
+/// press answering nothing. The checker accepts the program. The run-on
+/// rule (leaf o3jjsG) does not reach it: the row would run on into row
+/// 18, which no scene declares, but a row never written is never judged
+/// (leaf sxXUCw). Since the share counts an E per entry `shape` makes
+/// (leaf sxXUCw), a row that crosses a page outgrows it 5 glyphs sooner.
 #[test]
 #[ignore = "rv109 F1: a dialog choice row longer than the tick's share is never written, so the dialog waits forever"]
 fn rv109_a_dialog_whose_choice_row_outgrows_the_share_ends() {

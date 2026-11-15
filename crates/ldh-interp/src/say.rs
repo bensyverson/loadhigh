@@ -22,6 +22,7 @@
 
 use ldh_ir::Button;
 use ldh_ir::ast::{Expr, ExprKind, Layer, SceneSetting, Speed};
+use ldh_target::{Write, WriteBudget};
 
 use crate::error::{R, Unsupported};
 use crate::exec::Exec;
@@ -167,16 +168,17 @@ impl<'a> Exec<'_, 'a> {
 
 /// What a say may queue in one tick: B less the group header H and less
 /// what the tick's group already holds, each entry charged `length + E`
-/// (04 §7: `max` draws "as fast as the write budget allows"; question
-/// 495), so it never starves the tick's writes queued before its step (04
-/// §7 ▸ Speed). The scene's static W for writes queued after it is not
+/// as ldh-target's `shape` makes the entries, so a write crossing a page
+/// of the map is two (04 §7: `max` draws "as fast as the write budget
+/// allows"; question 495; leaf sxXUCw), so it never starves the tick's
+/// writes queued before its step, nor tears its group (04 §7 ▸ Speed). The scene's static W for writes queued after it is not
 /// computed anywhere yet, so it is 0 here (question 517). A tick flushed
 /// with the display off has no budget (04 §7 ▸ Scene start), so there the
 /// share is unbounded (review rv97). A menu in the box draws within the
 /// same share (question 546 (a), menu.rs).
 pub(crate) struct Share {
     left: u32,
-    entry: u32,
+    budget: WriteBudget,
     /// Whether nothing is queued in the tick's group yet, by this share
     /// or before it.
     whole: bool,
@@ -184,28 +186,55 @@ pub(crate) struct Share {
 
 impl Share {
     pub(crate) fn new(x: &Exec<'_, '_>) -> Self {
-        let b = &x.model.profile().write_budget;
+        let b = x.model.profile().write_budget;
         if x.world.flushed() {
             return Share {
                 left: u32::MAX,
-                entry: b.entry,
+                budget: b,
                 whole: true,
             };
         }
-        let queued = x.world.queue.open_charge(b);
+        let queued = x.world.queue.open_charge(&b);
         Share {
             left: b
                 .budget
                 .saturating_sub(b.group_header)
                 .saturating_sub(queued),
-            entry: b.entry,
+            budget: b,
             whole: queued == 0,
         }
     }
 
-    /// How many of `n` glyphs one write may hold now.
-    pub(crate) fn fits(&self, n: usize) -> usize {
-        (self.left.saturating_sub(self.entry) as usize).min(n)
+    /// How many of `n` glyphs one write on `layer` from cell (`col`,
+    /// `row`) may hold now: the most whose entries' charges fit.
+    pub(crate) fn fits(
+        &self,
+        x: &Exec<'_, '_>,
+        layer: Layer,
+        (col, row): (i64, i64),
+        n: usize,
+    ) -> usize {
+        let mut k = (self.left.saturating_sub(self.budget.entry) as usize).min(n);
+        let Some(address) = x.cell_address(layer, col, row) else {
+            // Outside the map: queue_text stops the write itself.
+            return k;
+        };
+        // A page split adds an E, so k shrinks by at most E a split.
+        while k > 0 && self.charge(address, k) > self.left {
+            k -= 1;
+        }
+        k
+    }
+
+    /// What `n` glyphs from `address` are charged: each entry `shape`
+    /// makes, `length + E`.
+    fn charge(&self, address: u16, n: usize) -> u32 {
+        let length = u16::try_from(n).unwrap_or(u16::MAX);
+        let b = &self.budget;
+        b.shape(Write { address, length })
+            .into_iter()
+            .map(|e| b.charge(e))
+            .sum()
     }
 
     /// Whether nothing is queued in the tick's group yet: a write that
@@ -234,7 +263,11 @@ impl Share {
         glyphs: &[char],
         at: &str,
     ) -> R<()> {
-        self.left = self.left.saturating_sub(glyphs.len() as u32 + self.entry);
+        let charge = match x.cell_address(layer, col, row) {
+            Some(address) => self.charge(address, glyphs.len()),
+            None => glyphs.len() as u32 + self.budget.entry,
+        };
+        self.left = self.left.saturating_sub(charge);
         self.whole = false;
         x.queue_text(Some(layer), col, row, glyphs, at)
     }
@@ -277,14 +310,14 @@ impl SayRun {
             && let Some(menu) = &self.choice
         {
             let row = menu.row();
-            if share.fits(row.len()) < row.len() {
+            if share.fits(x, Layer::Fixed, (TEXT_COL, last_row), row.len()) < row.len() {
                 return Ok(Step::Wait);
             }
             share.write(x, (TEXT_COL, last_row), &row, at)?;
             let menu = self.choice.take().expect("tested above");
             return Ok(Step::Then(Run::Menu(menu.drawn())));
         }
-        if share.fits(1) == 0 {
+        if share.fits(x, Layer::Fixed, (MORE_COL, last_row), 1) == 0 {
             return Ok(Step::Wait);
         }
         share.write(x, (MORE_COL, last_row), &[MORE], at)?;
@@ -306,10 +339,10 @@ impl SayRun {
     /// whether all are.
     fn clear_rows(&mut self, x: &mut Exec<'_, '_>, share: &mut Share, at: &str) -> R<bool> {
         while self.cleared < self.rows {
-            if share.fits(BOX_COLS) < BOX_COLS {
+            let row = i64::from(self.at_row) + i64::from(self.cleared);
+            if share.fits(x, Layer::Fixed, (0, row), BOX_COLS) < BOX_COLS {
                 return Ok(false);
             }
-            let row = i64::from(self.at_row) + i64::from(self.cleared);
             share.write(x, (0, row), &[' '; BOX_COLS], at)?;
             self.cleared += 1;
         }
@@ -328,13 +361,15 @@ impl SayRun {
                 self.col = 0;
                 continue;
             }
+            let row = i64::from(self.at_row) + self.line as i64;
+            let col = TEXT_COL + self.col as i64;
             let n = match self.every {
-                None => share.fits(line.len() - self.col),
+                None => share.fits(x, Layer::Fixed, (col, row), line.len() - self.col),
                 Some(_) if self.countdown > 0 => {
                     self.countdown -= 1;
                     return Ok(());
                 }
-                Some(_) => share.fits(1),
+                Some(_) => share.fits(x, Layer::Fixed, (col, row), 1),
             };
             if n == 0 {
                 return Ok(());
@@ -342,8 +377,6 @@ impl SayRun {
             if let Some(k) = self.every {
                 self.countdown = k - 1;
             }
-            let row = i64::from(self.at_row) + self.line as i64;
-            let col = TEXT_COL + self.col as i64;
             share.write(x, (col, row), &line[self.col..self.col + n], at)?;
             self.col += n;
             if self.col >= line.len() {

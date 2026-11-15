@@ -94,6 +94,7 @@ mod rv95_probes;
 mod rv97_probes;
 mod rv99_probes;
 mod saved;
+mod say_share;
 mod seamless;
 mod seamless_fade;
 mod semantics;

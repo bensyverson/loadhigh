@@ -71,26 +71,16 @@ impl<'a> Exec<'_, 'a> {
         let n = u32::try_from(glyphs.len()).unwrap_or(u32::MAX);
         let layer = layer.unwrap_or(self.text_layer());
         self.fixed_rows_shown(layer, col, row, glyphs.len())?;
-        let map = match layer {
-            Layer::Bg => {
-                if self.scene_map_is_double() {
-                    return Err(Unsupported::new(TEXT_DOUBLE, at).into());
-                }
-                0
-            }
-            Layer::Fixed => 1,
-        };
+        if layer == Layer::Bg && self.scene_map_is_double() {
+            return Err(Unsupported::new(TEXT_DOUBLE, at).into());
+        }
         let outside = || DebugCheck::TextOutsideMap {
             col,
             row,
             glyphs: n,
         };
         let maps = &self.model.profile().maps;
-        let address = u16::try_from(col)
-            .ok()
-            .zip(u16::try_from(row).ok())
-            .and_then(|(c, r)| maps.cell_address(map, c, r))
-            .ok_or_else(outside)?;
+        let address = self.cell_address(layer, col, row).ok_or_else(outside)?;
         // Its glyphs run on from column 31 into the next row, as its bytes
         // do, but not past the map's last cell (question 465; the checker refuses the constant case, D-TEXT-OUTSIDE-MAP).
         let cells = u32::from(maps.width_tiles) * u32::from(maps.height_tiles);
@@ -102,6 +92,21 @@ impl<'a> Exec<'_, 'a> {
         let length = u16::try_from(n).map_err(|_| outside())?;
         let cells: Vec<Cell> = glyphs.iter().map(|&c| Cell::Glyph(c)).collect();
         self.queue_write(Write { address, length }, Some(&cells))
+    }
+
+    /// The video address of cell (`col`, `row`) of `layer`'s map: the
+    /// background is the first hardware map and the fixed layer the second
+    /// (question 451). None for a cell the map does not have.
+    pub(crate) fn cell_address(&self, layer: Layer, col: i64, row: i64) -> Option<u16> {
+        let map = match layer {
+            Layer::Bg => 0,
+            Layer::Fixed => 1,
+        };
+        let maps = &self.model.profile().maps;
+        u16::try_from(col)
+            .ok()
+            .zip(u16::try_from(row).ok())
+            .and_then(|(c, r)| maps.cell_address(map, c, r))
     }
 
     /// The layer a text without `on` draws on: the fixed layer when the
@@ -116,7 +121,9 @@ impl<'a> Exec<'_, 'a> {
     /// none of the rows the scene declares, which the fixed layer does not
     /// show (rulings ▸ Ninety-second round 6, question 579 (b)); a scene
     /// with no fixed layer declares none (leaf o3jjsG). The checker refuses
-    /// the constant case in the scene's own bodies, D-FIXED-ROW-UNDECLARED.
+    /// the constant case in the scene's own bodies, and there any text on
+    /// fixed in a scene with no fixed layer (leaf sxXUCw),
+    /// D-FIXED-ROW-UNDECLARED; this judges what it cannot place in a scene.
     /// A cell outside the map is the caller's TextOutsideMap.
     fn fixed_rows_shown(&self, layer: Layer, col: i64, row: i64, n: usize) -> R<()> {
         if layer != Layer::Fixed {
