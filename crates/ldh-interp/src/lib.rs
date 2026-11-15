@@ -131,6 +131,8 @@ impl<'a> Interp<'a> {
         let typed = checked
             .runnable()
             .ok_or_else(|| Unsupported::new(REFUSED, ""))?;
+        // Before the model, whose storage walks recurse as deep as a type.
+        depth::check_nesting(typed)?;
         let model = Model::new(&checked.program, typed)?;
         let start = match &options.scene {
             None => model.start,

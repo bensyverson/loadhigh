@@ -143,7 +143,7 @@ impl Limit {
             Limit::StepBudget => "a tick ran past the step budget",
             Limit::TestStepBudget => "the test's own statements ran past the step budget",
             Limit::CountTooLarge => "a wait or every count past 4,294,967,295 ticks",
-            Limit::Depth => "expressions or calls nested deeper than the interpreter runs",
+            Limit::Depth => "expressions, calls or types nested deeper than the interpreter runs",
             Limit::ConstantCycle => "a top-level constant whose value depends on itself",
         }
     }

@@ -135,36 +135,45 @@ impl<'a> Exec<'_, 'a> {
         }
     }
 
+    /// The written leaves under `path`, in order: a worklist, so a value
+    /// nested deep costs heap, not stack (a write is logged at any depth).
     fn leaves(&self, path: &str, value: &Val, storage: &Storage, out: &mut Vec<String>) {
-        match (value, storage) {
-            (Val::Vec2(..), _) => {
-                out.push(format!("{path}.x"));
-                out.push(format!("{path}.y"));
-            }
-            (Val::Record(vals), Storage::Record(id, fields)) => {
-                let decl = &self.model.typed.records[id.index()];
-                for ((f, v), s) in decl.fields.iter().zip(vals).zip(fields) {
-                    self.leaves(&format!("{path}.{}", f.name), v, s, out);
+        let mut todo = vec![(path.to_owned(), value, storage)];
+        while let Some((path, value, storage)) = todo.pop() {
+            match (value, storage) {
+                (Val::Vec2(..), _) => {
+                    out.push(format!("{path}.x"));
+                    out.push(format!("{path}.y"));
                 }
-            }
-            // The tag, then the current variant's payload (trace.rs ▸
-            // flatten).
-            (Val::Variant(tag, payload), Storage::Union(id, variants)) => {
-                out.push(path.to_owned());
-                let Some((decl, storages)) = self.model.typed.unions[id.index()]
-                    .variants
-                    .get(*tag as usize)
-                    .zip(variants.get(*tag as usize))
-                else {
-                    return;
-                };
-                for ((f, v), s) in decl.fields.iter().zip(payload).zip(storages) {
-                    self.leaves(&format!("{path}.{}", f.name), v, s, out);
+                (Val::Record(vals), Storage::Record(id, fields)) => {
+                    let decl = &self.model.typed.records[id.index()];
+                    let parts = decl.fields.iter().zip(vals).zip(fields);
+                    let parts: Vec<_> = parts
+                        .map(|((f, v), s)| (format!("{path}.{}", f.name), v, s))
+                        .collect();
+                    todo.extend(parts.into_iter().rev());
                 }
+                // The tag, then the current variant's payload (trace.rs ▸
+                // flatten).
+                (Val::Variant(tag, payload), Storage::Union(id, variants)) => {
+                    out.push(path.clone());
+                    let Some((decl, storages)) = self.model.typed.unions[id.index()]
+                        .variants
+                        .get(*tag as usize)
+                        .zip(variants.get(*tag as usize))
+                    else {
+                        continue;
+                    };
+                    let parts = decl.fields.iter().zip(payload).zip(storages);
+                    let parts: Vec<_> = parts
+                        .map(|((f, v), s)| (format!("{path}.{}", f.name), v, s))
+                        .collect();
+                    todo.extend(parts.into_iter().rev());
+                }
+                // Not traced (trace.rs ▸ flatten), so not a written leaf.
+                (Val::Array(_) | Val::Variant(..), _) => {}
+                _ => out.push(path),
             }
-            // Not traced (trace.rs ▸ flatten), so not a written leaf.
-            (Val::Array(_) | Val::Variant(..), _) => {}
-            _ => out.push(path.to_owned()),
         }
     }
 }

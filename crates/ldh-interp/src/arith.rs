@@ -286,25 +286,30 @@ impl<'a> Exec<'_, 'a> {
 /// 6). A union's variant is never compared (D-UNION-EQUALITY), nor values
 /// of two types: each stops the run, as the typed AST never holds them.
 fn stored_equal(world: &World<'_>, a: &Val, b: &Val, at: &str) -> R<bool> {
-    let all = |xs: &[Val], ys: &[Val]| -> R<bool> {
-        if xs.len() != ys.len() {
-            return Err(Unsupported::new(MISTYPED, at).into());
-        }
-        let mut same = true;
-        for (x, y) in xs.iter().zip(ys) {
-            same &= stored_equal(world, x, y, at)?;
-        }
-        Ok(same)
-    };
-    match (a, b) {
-        (Val::Num(x), Val::Num(y)) if x.ty() == y.ty() => Ok(x.raw() == y.raw()),
-        (Val::Vec2(ax, ay), Val::Vec2(bx, by)) => Ok(ax == bx && ay == by),
-        (Val::Actor(x), Val::Actor(y)) => Ok(world.present(*x)? == world.present(*y)?),
-        (Val::Asset(x), Val::Asset(y)) => Ok(x == y),
-        (Val::Array(xs), Val::Array(ys)) | (Val::Record(xs), Val::Record(ys)) => all(xs, ys),
-        (Val::Variant(..), Val::Variant(..)) => Err(Unsupported::new(UNION_COMPARED, at).into()),
-        _ => Err(Unsupported::new(MISTYPED, at).into()),
+    // A worklist of the pairs left, in the order a recursion would meet
+    // them, so a value nested deep costs heap, not stack.
+    let mut pairs = vec![(a, b)];
+    let mut same = true;
+    while let Some(pair) = pairs.pop() {
+        same &= match pair {
+            (Val::Num(x), Val::Num(y)) if x.ty() == y.ty() => x.raw() == y.raw(),
+            (Val::Vec2(ax, ay), Val::Vec2(bx, by)) => ax == bx && ay == by,
+            (Val::Actor(x), Val::Actor(y)) => world.present(*x)? == world.present(*y)?,
+            (Val::Asset(x), Val::Asset(y)) => x == y,
+            (Val::Array(xs), Val::Array(ys)) | (Val::Record(xs), Val::Record(ys)) => {
+                if xs.len() != ys.len() {
+                    return Err(Unsupported::new(MISTYPED, at).into());
+                }
+                pairs.extend(xs.iter().zip(ys).rev());
+                true
+            }
+            (Val::Variant(..), Val::Variant(..)) => {
+                return Err(Unsupported::new(UNION_COMPARED, at).into());
+            }
+            _ => return Err(Unsupported::new(MISTYPED, at).into()),
+        };
     }
+    Ok(same)
 }
 
 /// A union inside a record or array compared with `==` or `!=`.

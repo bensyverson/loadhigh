@@ -219,6 +219,18 @@ fn case(name: &str) -> (String, u32) {
         "stop_chain_stmt_300" => (stop_chain(300, false), 3),
         "const_50" => (const_chain(50), 1),
         "const_100" => (const_chain(100), 1),
+        // A place's start at its type's defaults, `n` records deep
+        // (start.rs ▸ start_image; depth.rs ▸ NEST_WEIGHT), and with no
+        // default (`Storage::zero`); a copy and a comparison of one.
+        "nest_start_50" => (nested_place(50, true, ""), 1),
+        "nest_start_250" => (nested_place(250, true, ""), 1),
+        "nest_zero_50" => (nested_place(50, false, ""), 1),
+        "nest_zero_250" => (nested_place(250, false, ""), 1),
+        "nest_copy_50" => (nested_place(50, false, "  h = g\n  b = g == h\n"), 1),
+        "nest_copy_250" => (nested_place(250, false, "  h = g\n  b = g == h\n"), 1),
+        // Leaf iwIdHS's report: past depth.rs ▸ MAX_NESTING, so the run
+        // stops before power-on; `RV28_PHASE=check` measures the checker.
+        "nest_2500" => (nested_place(2_500, false, ""), 1),
         other => panic!("no case {other}"),
     }
 }
@@ -320,6 +332,20 @@ fn stop_chains_unwind_or_stop_at_the_guard() {
 /// `n` constants, each defined by a `fn` that returns the next, read from a
 /// scene: depth.rs ▸ CONST_WEIGHT's chain (as rv27_probes.rs ▸
 /// const_fn_chain).
+/// `levels + 1` nested records, `var g` and `var h` of the outermost, and
+/// a scene running `body` once.
+fn nested_place(levels: usize, default: bool, body: &str) -> String {
+    let mut src = String::new();
+    for i in 0..levels {
+        src.push_str(&format!("record N{i} {{ n: N{} }}\n", i + 1));
+    }
+    let d = if default { " = 1" } else { "" };
+    src.push_str(&format!(
+        "record N{levels} {{ v: u8{d} }}\nvar g: N0\nvar h: N0\nvar b: bool = false\nscene S {{\n{body}  loop {{ yield }}\n}}\nstart S\n"
+    ));
+    src
+}
+
 fn const_chain(n: usize) -> String {
     let mut src = String::new();
     for i in 0..n {

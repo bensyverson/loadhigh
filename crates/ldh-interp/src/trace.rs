@@ -28,34 +28,38 @@ fn flatten(
     s: &Storage,
     out: &mut BTreeMap<String, RawValue>,
 ) {
-    match (v, s) {
-        (Val::Num(n), _) => {
-            out.insert(name.to_owned(), n.raw());
-        }
-        (Val::Vec2(x, y), _) => {
-            out.insert(format!("{name}.x"), x.raw());
-            out.insert(format!("{name}.y"), y.raw());
-        }
-        (Val::Record(vals), Storage::Record(id, storages)) => {
-            let decl = &typed.records[id.index()];
-            for ((f, v), s) in decl.fields.iter().zip(vals).zip(storages) {
-                flatten(typed, &format!("{name}.{}", f.name), v, s, out);
+    // A worklist, so a value nested deep costs heap, not stack.
+    let mut todo = vec![(name.to_owned(), v, s)];
+    while let Some((name, v, s)) = todo.pop() {
+        match (v, s) {
+            (Val::Num(n), _) => {
+                out.insert(name, n.raw());
             }
-        }
-        (Val::Variant(tag, payload), Storage::Union(id, variants)) => {
-            out.insert(name.to_owned(), RawValue::from(*tag));
-            let Some((decl, storages)) = typed.unions[id.index()]
-                .variants
-                .get(*tag as usize)
-                .zip(variants.get(*tag as usize))
-            else {
-                return;
-            };
-            for ((f, v), s) in decl.fields.iter().zip(payload).zip(storages) {
-                flatten(typed, &format!("{name}.{}", f.name), v, s, out);
+            (Val::Vec2(x, y), _) => {
+                out.insert(format!("{name}.x"), x.raw());
+                out.insert(format!("{name}.y"), y.raw());
             }
+            (Val::Record(vals), Storage::Record(id, storages)) => {
+                let decl = &typed.records[id.index()];
+                for ((f, v), s) in decl.fields.iter().zip(vals).zip(storages) {
+                    todo.push((format!("{name}.{}", f.name), v, s));
+                }
+            }
+            (Val::Variant(tag, payload), Storage::Union(id, variants)) => {
+                out.insert(name.clone(), RawValue::from(*tag));
+                let Some((decl, storages)) = typed.unions[id.index()]
+                    .variants
+                    .get(*tag as usize)
+                    .zip(variants.get(*tag as usize))
+                else {
+                    continue;
+                };
+                for ((f, v), s) in decl.fields.iter().zip(payload).zip(storages) {
+                    todo.push((format!("{name}.{}", f.name), v, s));
+                }
+            }
+            _ => {}
         }
-        _ => {}
     }
 }
 

@@ -161,7 +161,8 @@ pub enum Limit {
     /// largest count of ticks (the tick counter's range).
     CountTooLarge,
     /// Expressions or calls nested deeper than the interpreter's stack is
-    /// sized for (depth.rs ▸ MAX_DEPTH).
+    /// sized for (depth.rs ▸ MAX_DEPTH), or a type nested past depth.rs ▸
+    /// MAX_NESTING, stopped before power-on.
     Depth,
     /// A top-level constant whose value depends on itself, directly or
     /// through a `fn` it calls (consts.rs).

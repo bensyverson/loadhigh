@@ -89,138 +89,211 @@ impl Storage {
         program: &ldh_ir::ast::Program,
         at: &str,
     ) -> Result<Storage, Unsupported> {
-        Storage::within(ty, program, at, &mut Vec::new())
+        Storage::within(ty, program, at)
     }
 
-    /// [`Storage::of_type`] inside the records and unions `open` names,
-    /// whose storages are being built.
+    /// [`Storage::of_type`] as a worklist, so a type nested deep costs heap,
+    /// not stack (call.rs builds a result's storage at any call depth): a
+    /// record or union found inside itself is the [`HOLDS_ITSELF`] stop.
     fn within(
         ty: &ldh_ir::ast::Type,
         program: &ldh_ir::ast::Program,
         at: &str,
-        open: &mut Vec<Nominal>,
     ) -> Result<Storage, Unsupported> {
         use ldh_ir::ast::Type as T;
-        if let Some(s) = crate::forms::scalar(ty) {
-            return Ok(Storage::Scalar(s));
+        /// What is left to do: visit a type, or build a composite from the
+        /// storages its parts left on `out`.
+        enum Task<'t> {
+            Visit(&'t T),
+            Array(usize),
+            Record(ldh_ir::ast::RecordId, usize),
+            Union(ldh_ir::ast::UnionId, Vec<usize>),
         }
-        Ok(match ty {
-            T::V2 => Storage::Vec2(Scalar::Px),
-            T::Vel2 => Storage::Vec2(Scalar::Fx),
-            T::Kind(_) | T::Protocol(_) => Storage::Actor,
-            T::Optional(inner) if matches!(**inner, T::Kind(_) | T::Protocol(_)) => Storage::Actor,
-            // An actor's `anim`: 0 for none, else its animation's index + 1
-            // (forms.rs ▸ anim_value).
-            T::Optional(inner) if matches!(**inner, T::Anim(_)) => Storage::Scalar(Scalar::U8),
-            T::Asset(_) | T::Map(_) => Storage::Asset,
-            T::Array(elem, n) => Storage::Array(
-                Box::new(Storage::within(elem, program, at, open)?),
-                *n as usize,
-            ),
-            T::Record(id) => {
-                let decl = &program.records[id.index()];
-                let fields = Storage::nominal(Nominal::Record(*id), open, at, |open| {
-                    decl.fields
-                        .iter()
-                        .map(|f| Storage::within(&f.ty, program, at, open))
-                        .collect()
-                })?;
-                Storage::Record(*id, fields)
+        let mut tasks = vec![Task::Visit(ty)];
+        let mut out: Vec<Storage> = Vec::new();
+        let mut open: Vec<Nominal> = Vec::new();
+        let enter = |open: &mut Vec<Nominal>, n: Nominal| {
+            if open.contains(&n) {
+                return Err(Unsupported::new(HOLDS_ITSELF, at));
             }
-            T::Union(id) => {
-                let decl = &program.unions[id.index()];
-                if decl.variants.is_empty() {
+            open.push(n);
+            Ok(())
+        };
+        while let Some(task) = tasks.pop() {
+            let ty = match task {
+                Task::Visit(ty) => ty,
+                Task::Array(n) => {
+                    let elem = out.pop().expect("an element's storage");
+                    out.push(Storage::Array(Box::new(elem), n));
+                    continue;
+                }
+                Task::Record(id, n) => {
+                    let fields = out.split_off(out.len() - n);
+                    open.pop();
+                    out.push(Storage::Record(id, fields));
+                    continue;
+                }
+                Task::Union(id, counts) => {
+                    let total: usize = counts.iter().sum();
+                    let mut all = out.split_off(out.len() - total).into_iter();
+                    let variants = counts
+                        .iter()
+                        .map(|&n| all.by_ref().take(n).collect())
+                        .collect();
+                    open.pop();
+                    out.push(Storage::Union(id, variants));
+                    continue;
+                }
+            };
+            if let Some(s) = crate::forms::scalar(ty) {
+                out.push(Storage::Scalar(s));
+                continue;
+            }
+            match ty {
+                T::V2 => out.push(Storage::Vec2(Scalar::Px)),
+                T::Vel2 => out.push(Storage::Vec2(Scalar::Fx)),
+                T::Kind(_) | T::Protocol(_) => out.push(Storage::Actor),
+                T::Optional(inner) if matches!(**inner, T::Kind(_) | T::Protocol(_)) => {
+                    out.push(Storage::Actor);
+                }
+                // An actor's `anim`: 0 for none, else its animation's index
+                // + 1 (forms.rs ▸ anim_value).
+                T::Optional(inner) if matches!(**inner, T::Anim(_)) => {
+                    out.push(Storage::Scalar(Scalar::U8));
+                }
+                T::Asset(_) | T::Map(_) => out.push(Storage::Asset),
+                T::Array(elem, n) => {
+                    tasks.push(Task::Array(*n as usize));
+                    tasks.push(Task::Visit(elem));
+                }
+                T::Record(id) => {
+                    enter(&mut open, Nominal::Record(*id))?;
+                    let decl = &program.records[id.index()];
+                    tasks.push(Task::Record(*id, decl.fields.len()));
+                    tasks.extend(decl.fields.iter().rev().map(|f| Task::Visit(&f.ty)));
+                }
+                T::Union(id) => {
+                    let decl = &program.unions[id.index()];
+                    if decl.variants.is_empty() {
+                        return Err(Unsupported::new(MISTYPED, at));
+                    }
+                    enter(&mut open, Nominal::Union(*id))?;
+                    let counts = decl.variants.iter().map(|v| v.fields.len()).collect();
+                    tasks.push(Task::Union(*id, counts));
+                    tasks.extend(
+                        decl.variants
+                            .iter()
+                            .rev()
+                            .flat_map(|v| v.fields.iter().rev())
+                            .map(|f| Task::Visit(&f.ty)),
+                    );
+                }
+                // forms::scalar answers these first.
+                T::Scalar(_) | T::Enum(_) | T::Dir | T::Index(..) | T::Row(..) => {
                     return Err(Unsupported::new(MISTYPED, at));
                 }
-                let variants = Storage::nominal(Nominal::Union(*id), open, at, |open| {
-                    decl.variants
-                        .iter()
-                        .map(|v| {
-                            v.fields
-                                .iter()
-                                .map(|f| Storage::within(&f.ty, program, at, open))
-                                .collect()
-                        })
-                        .collect()
-                })?;
-                Storage::Union(*id, variants)
+                T::Error
+                | T::Unit
+                | T::Text
+                | T::Choice
+                | T::TileProps
+                | T::Optional(_)
+                | T::Ring(..)
+                | T::Pool(_)
+                | T::ProtocolPool(_)
+                | T::Tile(_)
+                | T::Frame(_)
+                | T::Anim(_) => {
+                    return Err(Unsupported::new("a store of this type", at));
+                }
             }
-            // forms::scalar answers these first.
-            T::Scalar(_) | T::Enum(_) | T::Dir | T::Index(..) | T::Row(..) => {
-                return Err(Unsupported::new(MISTYPED, at));
-            }
-            T::Error
-            | T::Unit
-            | T::Text
-            | T::Choice
-            | T::TileProps
-            | T::Optional(_)
-            | T::Ring(..)
-            | T::Pool(_)
-            | T::ProtocolPool(_)
-            | T::Tile(_)
-            | T::Frame(_)
-            | T::Anim(_) => {
-                return Err(Unsupported::new("a store of this type", at));
-            }
-        })
-    }
-
-    /// `build` run with `n` open, or the [`HOLDS_ITSELF`] stop when `n` is
-    /// open already.
-    fn nominal<T>(
-        n: Nominal,
-        open: &mut Vec<Nominal>,
-        at: &str,
-        build: impl FnOnce(&mut Vec<Nominal>) -> Result<T, Unsupported>,
-    ) -> Result<T, Unsupported> {
-        if open.contains(&n) {
-            return Err(Unsupported::new(HOLDS_ITSELF, at));
         }
-        open.push(n);
-        let out = build(open);
-        open.pop();
-        out
+        Ok(out.pop().expect("the type's storage"))
     }
 
     /// Every leaf zero, a union at its first variant: a place's start when
     /// no default reaches it (a place with no initializer starts at its
     /// type's defaults, start.rs), and what a field below a default that
-    /// killed its new owner keeps (lifecycle.rs ▸ start_fields).
+    /// killed its new owner keeps (lifecycle.rs ▸ start_fields). A
+    /// worklist, so a type nested deep costs heap, not stack.
     pub fn zero(&self) -> Val {
-        match self {
-            Storage::Scalar(s) => Val::Num(Value::new(0, *s)),
-            Storage::Vec2(s) => Val::Vec2(Value::new(0, *s), Value::new(0, *s)),
-            Storage::Actor => Val::Actor(None),
-            Storage::Array(elem, n) => Val::Array(vec![elem.zero(); *n]),
-            Storage::Record(_, fields) => Val::Record(fields.iter().map(Storage::zero).collect()),
-            Storage::Asset => Val::Asset(ldh_ir::ast::AssetId(0)),
-            Storage::Union(_, variants) => {
-                Val::Variant(0, variants[0].iter().map(Storage::zero).collect())
+        /// A storage to zero, or a composite to build from the values its
+        /// parts left on `out`.
+        enum Task<'s> {
+            Zero(&'s Storage),
+            Array(usize),
+            Record(usize),
+            Variant(usize),
+        }
+        let mut tasks = vec![Task::Zero(self)];
+        let mut out: Vec<Val> = Vec::new();
+        while let Some(task) = tasks.pop() {
+            match task {
+                Task::Zero(s) => match s {
+                    Storage::Scalar(s) => out.push(Val::Num(Value::new(0, *s))),
+                    Storage::Vec2(s) => out.push(Val::Vec2(Value::new(0, *s), Value::new(0, *s))),
+                    Storage::Actor => out.push(Val::Actor(None)),
+                    Storage::Asset => out.push(Val::Asset(ldh_ir::ast::AssetId(0))),
+                    Storage::Array(elem, n) => {
+                        tasks.push(Task::Array(*n));
+                        tasks.push(Task::Zero(elem));
+                    }
+                    Storage::Record(_, fields) => {
+                        tasks.push(Task::Record(fields.len()));
+                        tasks.extend(fields.iter().rev().map(Task::Zero));
+                    }
+                    Storage::Union(_, variants) => {
+                        tasks.push(Task::Variant(variants[0].len()));
+                        tasks.extend(variants[0].iter().rev().map(Task::Zero));
+                    }
+                },
+                Task::Array(n) => {
+                    let elem = out.pop().expect("an element's zero");
+                    out.push(Val::Array(vec![elem; n]));
+                }
+                Task::Record(n) => {
+                    let fields = out.split_off(out.len() - n);
+                    out.push(Val::Record(fields));
+                }
+                Task::Variant(n) => {
+                    let payload = out.split_off(out.len() - n);
+                    out.push(Val::Variant(0, payload));
+                }
             }
         }
+        out.pop().expect("the storage's zero")
     }
 
-    /// Whether `v` is a value of this storage's type.
+    /// Whether `v` is a value of this storage's type: a worklist of the
+    /// pairs left to compare, as deep as the type.
     fn holds(&self, v: &Val) -> bool {
-        match (self, v) {
-            (Storage::Scalar(s), Val::Num(n)) => n.ty() == *s,
-            (Storage::Vec2(s), Val::Vec2(x, y)) => x.ty() == *s && y.ty() == *s,
-            (Storage::Actor, Val::Actor(_)) | (Storage::Asset, Val::Asset(_)) => true,
-            (Storage::Array(elem, n), Val::Array(items)) => {
-                items.len() == *n && items.iter().all(|i| elem.holds(i))
+        let mut pairs = vec![(self, v)];
+        while let Some(pair) = pairs.pop() {
+            let fits = match pair {
+                (Storage::Scalar(s), Val::Num(n)) => n.ty() == *s,
+                (Storage::Vec2(s), Val::Vec2(x, y)) => x.ty() == *s && y.ty() == *s,
+                (Storage::Actor, Val::Actor(_)) | (Storage::Asset, Val::Asset(_)) => true,
+                (Storage::Array(elem, n), Val::Array(items)) => {
+                    pairs.extend(items.iter().map(|i| (&**elem, i)));
+                    items.len() == *n
+                }
+                (Storage::Record(_, fields), Val::Record(vals)) => {
+                    pairs.extend(fields.iter().zip(vals));
+                    fields.len() == vals.len()
+                }
+                (Storage::Union(_, variants), Val::Variant(v, payload)) => {
+                    variants.get(*v as usize).is_some_and(|fields| {
+                        pairs.extend(fields.iter().zip(payload));
+                        fields.len() == payload.len()
+                    })
+                }
+                _ => false,
+            };
+            if !fits {
+                return false;
             }
-            (Storage::Record(_, fields), Val::Record(vals)) => {
-                fields.len() == vals.len() && fields.iter().zip(vals).all(|(f, v)| f.holds(v))
-            }
-            (Storage::Union(_, variants), Val::Variant(v, payload)) => {
-                variants.get(*v as usize).is_some_and(|fields| {
-                    fields.len() == payload.len()
-                        && fields.iter().zip(payload).all(|(f, x)| f.holds(x))
-                })
-            }
-            _ => false,
         }
+        true
     }
 }
 
@@ -252,24 +325,34 @@ pub fn store_like(v: Val, old: &Val, at: &str) -> R<Val> {
     }
 }
 
-/// Whether `a` and `b` are values of one type.
+/// Whether `a` and `b` are values of one type: a worklist of the pairs
+/// left to compare, as deep as the type.
 fn same_type(a: &Val, b: &Val) -> bool {
-    match (a, b) {
-        (Val::Num(x), Val::Num(y)) => x.ty() == y.ty(),
-        (Val::Vec2(x, _), Val::Vec2(y, _)) => x.ty() == y.ty(),
-        (Val::Actor(_), Val::Actor(_)) | (Val::Asset(_), Val::Asset(_)) => true,
-        (Val::Array(xs), Val::Array(ys)) | (Val::Record(xs), Val::Record(ys)) => {
-            xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| same_type(x, y))
+    let mut pairs = vec![(a, b)];
+    while let Some(pair) = pairs.pop() {
+        let same = match pair {
+            (Val::Num(x), Val::Num(y)) => x.ty() == y.ty(),
+            (Val::Vec2(x, _), Val::Vec2(y, _)) => x.ty() == y.ty(),
+            (Val::Actor(_), Val::Actor(_)) | (Val::Asset(_), Val::Asset(_)) => true,
+            (Val::Array(xs), Val::Array(ys)) | (Val::Record(xs), Val::Record(ys)) => {
+                pairs.extend(xs.iter().zip(ys));
+                xs.len() == ys.len()
+            }
+            (Val::Variant(a, xs), Val::Variant(b, ys)) if a == b => {
+                pairs.extend(xs.iter().zip(ys));
+                xs.len() == ys.len()
+            }
+            // Two variants of one union hold payloads of different shapes,
+            // and a value does not name its union: only that both are
+            // variants is checked.
+            (Val::Variant(..), Val::Variant(..)) => true,
+            _ => false,
+        };
+        if !same {
+            return false;
         }
-        (Val::Variant(a, xs), Val::Variant(b, ys)) if a == b => {
-            xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| same_type(x, y))
-        }
-        // Two variants of one union hold payloads of different shapes, and
-        // a value does not name its union: only that both are variants is
-        // checked.
-        (Val::Variant(..), Val::Variant(..)) => true,
-        _ => false,
     }
+    true
 }
 
 impl Val {

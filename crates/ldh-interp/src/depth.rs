@@ -12,13 +12,42 @@
 //! entries, a spawn's defaults and arguments, and an abort of races nested
 //! in branches. Blocks and loops are frames in a trail's `Vec`, not host
 //! recursion, and a left-nested chain of operators is folded in a loop
-//! (arith.rs ▸ left_chain). Two recursions charge nothing: race.rs ▸
-//! freeze_waits (a few dozen bytes a level, run from phase 3's top level),
-//! and start.rs ▸ start_image, a level for each record or union nested in
-//! a place's type, as deep as `Storage::of_type` went when the model was
-//! read; the defaults it evaluates charge as any `eval` does.
+//! (arith.rs ▸ left_chain). One recursion charges nothing: race.rs ▸
+//! freeze_waits (a few dozen bytes a level, run from phase 3's top level).
 //! (A constant's first read through a `fn` charged nothing either until
 //! the typed-AST port, leaf 52Pfen; it charges `CONST_WEIGHT` now.)
+//!
+//! A walk over a type or a value goes as deep as the type nests, which
+//! the checker does not bound: a chain of 2,500 records checks clean.
+//! `check_nesting` stops a type nested past `MAX_NESTING` before power-on,
+//! and the walks that run at any call depth are worklists, costing heap,
+//! not stack (leaf iwIdHS, 2026-11-15): value.rs ▸ `Storage::of_type`,
+//! `Storage::zero`, `holds` and `same_type`, start.rs ▸ start_image and
+//! reaches_a_default, arith.rs ▸ stored_equal, wlog.rs ▸ leaves and
+//! trace.rs ▸ flatten. (This said start_image was bounded by how deep
+//! `Storage::of_type` went when the model was read, which was wrong: that
+//! bounded nothing, since `of_type` recursed without limit and start_image
+//! ran on top of whatever the guard had charged, so a 109-deep spawn chain
+//! starting a 250-deep record overflowed, review rv105 F1.) What is still
+//! recursive is the derived `Clone`, `Drop` and `PartialEq` of `Val` and
+//! `Storage` (a manual `Drop` would forbid moving a value out of its
+//! variant), and a test's harness_show.rs ▸ show; `MAX_NESTING` bounds
+//! them. Measured 2026-11-15 with `rv28::stack::measure` to 2 KiB: a
+//! `var` of a record nested 251 deep with no default, started, traced and
+//! dropped, needs 263,224 bytes and 51 levels 51,064, 1,061 bytes a level
+//! (`nest_zero_250`, `nest_zero_50`), which by elimination is the derived
+//! walks (not measured one by one); a copy and a comparison of one add 16,320
+//! (`nest_copy_250`). 256 levels of them take 272 KB, inside the 312 KB a
+//! 2 MiB thread has past `BUDGET_BYTES` and the tick's 16,496, and every
+//! case of deep_types.rs runs at the top of a 109-deep spawn chain (110
+//! stops at the guard). Before the worklists a start took 3,274 bytes a
+//! level (`nest_start_*`: 820,144 at 251 levels, 165,304 at 51) and a zero
+//! 1,632 (410,104 and 83,704). `spawn_300` needs 1,540,264 bytes with
+//! these worklists (to 2 KiB), past the 1,492,187 of leaf gmzbwX's
+//! paragraph below (to 4 KiB); no base build was compared, so whether this change or the
+//! commits between grew it is not known, but the spawn path's frames
+//! (lifecycle.rs ▸ start_fields, start.rs ▸ start_of) changed only in
+//! start_image's arguments.
 //!
 //! Measured 2026-11-11 (Apple M1, cargo 1.99.1, debug build) with a
 //! temporary probe: the address of a local at `eval`, `run`, `stmt`,
@@ -64,7 +93,9 @@
 //! `start_fields` as before, so the change grew no frame; both are past
 //! the 1,311,152 above, which work since 2026-11-13 grew.
 
-use crate::error::{Fault, Limit, R};
+use ldh_ir::ast::{Program, Type};
+
+use crate::error::{Fault, Limit, R, RunError};
 use crate::exec::Exec;
 
 /// The stack one unit stands for.
@@ -145,11 +176,203 @@ pub const SPAWN_WEIGHT: u32 = 6;
 /// `RACE_WEIGHT`; this is a margin.
 pub const ABORT_WEIGHT: u32 = 3;
 
+/// How deep the types the interpreter runs may nest, each record, union,
+/// array, ring or optional a level: the value walks no guard charges
+/// (`Clone`, `Drop` and `PartialEq` on a value, `Storage::zero` and
+/// `reaches_a_default`, the trace's `flatten`, a test's `show`) recurse as
+/// deep as a value's type, so this bounds them. 256 matches the nesting
+/// 02 ▸ Nesting limits lets one written type reach.
+pub const MAX_NESTING: u32 = 256;
+
 /// The bytes the guard lets the walk take.
 pub const BUDGET_BYTES: usize = MAX_DEPTH as usize * UNIT_BYTES;
 
 // At most 85% of a spawned thread's default 2 MiB.
 const _: () = assert!(BUDGET_BYTES <= 2 * 1024 * 1024 * 85 / 100);
+
+/// Stops a program one of whose types nests past [`MAX_NESTING`] before
+/// it runs, with `Limit::Depth` naming the declaration: every record and
+/// union, and the declared type of every `var`, field, parameter, result,
+/// local and event payload. The checker bounds no nesting through named
+/// types (02 ▸ Nesting limits bounds a written type), and a chain of 2,500
+/// records overflowed the model's build. Its walk is a worklist, so a type
+/// of any depth costs heap, not stack.
+pub(crate) fn check_nesting(typed: &Program) -> Result<(), RunError> {
+    let mut depths = Depths {
+        typed,
+        records: vec![Memo::New; typed.records.len()],
+        unions: vec![Memo::New; typed.unions.len()],
+    };
+    let too_deep = |at: &str| RunError::Limit {
+        tick: 0,
+        limit: Limit::Depth,
+        at: at.to_owned(),
+    };
+    for (i, r) in typed.records.iter().enumerate() {
+        if depths.nominal(Nominal::Record(i)) > MAX_NESTING {
+            return Err(too_deep(&r.name));
+        }
+    }
+    for (i, u) in typed.unions.iter().enumerate() {
+        if depths.nominal(Nominal::Union(i)) > MAX_NESTING {
+            return Err(too_deep(&u.name));
+        }
+    }
+    let mut places: Vec<(&str, &Type)> = Vec::new();
+    for g in &typed.globals {
+        places.push((&g.name, &g.ty));
+    }
+    for k in &typed.kinds {
+        places.extend(k.fields.iter().map(|f| (f.decl.name.as_str(), &f.decl.ty)));
+        body_locals(&k.script, &k.name, &mut places);
+        for h in &k.handlers {
+            body_locals(&h.body, &k.name, &mut places);
+        }
+    }
+    for s in &typed.scenes {
+        places.extend(s.fields.iter().map(|f| (f.name.as_str(), &f.ty)));
+        body_locals(&s.script, &s.name, &mut places);
+        for h in &s.handlers {
+            body_locals(&h.body, &s.name, &mut places);
+        }
+    }
+    for p in &typed.protocols {
+        places.extend(p.fields.iter().map(|f| (f.name.as_str(), &f.ty)));
+    }
+    for c in &typed.callables {
+        places.extend(c.params.iter().map(|p| (p.name.as_str(), &p.ty)));
+        places.push((&c.name, &c.returns));
+        body_locals(&c.body, &c.name, &mut places);
+    }
+    for e in &typed.events {
+        places.extend(e.payload.iter().map(|t| (e.name.as_str(), t)));
+    }
+    for t in &typed.tests {
+        body_locals(&t.body, &t.name, &mut places);
+    }
+    for (at, ty) in places {
+        if depths.of(ty) > MAX_NESTING {
+            return Err(too_deep(at));
+        }
+    }
+    Ok(())
+}
+
+/// Each of `body`'s locals, named by its own name or, hidden, by `at`.
+fn body_locals<'p>(body: &'p ldh_ir::ast::Body, at: &'p str, out: &mut Vec<(&'p str, &'p Type)>) {
+    out.extend(
+        body.locals
+            .iter()
+            .map(|l| (l.name.as_deref().unwrap_or(at), &l.ty)),
+    );
+}
+
+/// A record or union, by its index in the typed program.
+#[derive(Clone, Copy)]
+enum Nominal {
+    Record(usize),
+    Union(usize),
+}
+
+/// A nominal type's nesting: not yet visited, being visited (a type that
+/// holds itself, which the checker refuses, reads as 0 there, and
+/// value.rs ▸ HOLDS_ITSELF stops it), or known.
+#[derive(Clone, Copy)]
+enum Memo {
+    New,
+    Open,
+    Done(u32),
+}
+
+struct Depths<'p> {
+    typed: &'p Program,
+    records: Vec<Memo>,
+    unions: Vec<Memo>,
+}
+
+/// The levels a type's own wrappers add (arrays, rings, optionals) and the
+/// record or union inside them, if any.
+fn peel(mut ty: &Type) -> (u32, Option<Nominal>) {
+    let mut levels = 0;
+    loop {
+        match ty {
+            Type::Array(inner, _) | Type::Ring(inner, _) | Type::Optional(inner) => {
+                levels += 1;
+                ty = inner;
+            }
+            Type::Record(id) => return (levels, Some(Nominal::Record(id.index()))),
+            Type::Union(id) => return (levels, Some(Nominal::Union(id.index()))),
+            _ => return (levels, None),
+        }
+    }
+}
+
+impl<'p> Depths<'p> {
+    fn memo(&mut self, n: Nominal) -> &mut Memo {
+        match n {
+            Nominal::Record(i) => &mut self.records[i],
+            Nominal::Union(i) => &mut self.unions[i],
+        }
+    }
+
+    /// The types of `n`'s fields, every variant's payload for a union.
+    fn fields(&self, n: Nominal) -> Vec<&'p Type> {
+        let typed = self.typed;
+        match n {
+            Nominal::Record(i) => typed.records[i].fields.iter().map(|f| &f.ty).collect(),
+            Nominal::Union(i) => typed.unions[i]
+                .variants
+                .iter()
+                .flat_map(|v| v.fields.iter().map(|f| &f.ty))
+                .collect(),
+        }
+    }
+
+    /// How deep `ty` nests.
+    fn of(&mut self, ty: &Type) -> u32 {
+        let (levels, inner) = peel(ty);
+        levels + inner.map_or(0, |n| self.nominal(n))
+    }
+
+    /// How deep record or union `n` nests: one level, over its deepest
+    /// field's. A worklist in post-order, each type's fields known before
+    /// it is.
+    fn nominal(&mut self, n: Nominal) -> u32 {
+        let mut stack = vec![(n, false)];
+        while let Some((m, expanded)) = stack.pop() {
+            match (*self.memo(m), expanded) {
+                (Memo::Done(_), _) | (Memo::Open, false) => {}
+                (_, true) => {
+                    let mut deepest = 0;
+                    for ty in self.fields(m) {
+                        let (levels, inner) = peel(ty);
+                        let below = match inner.map(|c| *self.memo(c)) {
+                            Some(Memo::Done(d)) => d,
+                            _ => 0,
+                        };
+                        deepest = deepest.max(levels + below);
+                    }
+                    *self.memo(m) = Memo::Done(deepest + 1);
+                }
+                (Memo::New, false) => {
+                    *self.memo(m) = Memo::Open;
+                    stack.push((m, true));
+                    for ty in self.fields(m) {
+                        if let (_, Some(c)) = peel(ty)
+                            && matches!(self.memo(c), Memo::New)
+                        {
+                            stack.push((c, false));
+                        }
+                    }
+                }
+            }
+        }
+        match *self.memo(n) {
+            Memo::Done(d) => d,
+            _ => 0,
+        }
+    }
+}
 
 impl Exec<'_, '_> {
     /// Enters `units` more nesting at `at`, or stops past `MAX_DEPTH`.
