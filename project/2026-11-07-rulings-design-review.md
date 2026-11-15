@@ -1085,3 +1085,7 @@ Ben accepted the recommendations below ("All sound reasonable!") after the integ
 7. **Question 600: (a).** `push` on a full ring drops the oldest item.
 8. **Question 601: (a).** A ring's item 0 is the oldest and `h[h.size() - 1]` the top; `for` walks oldest to newest.
 9. **Optimization order (amends Twelfth round 14).** The compiler-only candidates of [the optimization research](2026-11-15-gb-optimizations-research.md) (register-content tracking between pattern rows, absolute addressing for owners at a fixed address, an SM83 peephole pass, `jr` with fallthrough layout, hot vars in HRAM, `rst` for hot runtime calls) join fallback (a) and may run before (b)–(e): they are compiler work, not kernel changes.
+
+## Ninety-third round: copying a local `text` hole (2026-11-15, fifty-second session)
+
+1. **Question 603: (a), copy the shown glyphs.** A stored template's hole of type `text` that names a local or a parameter takes the glyphs that text shows at the store, its own holes read then, so a stored text holds at most one level of template plus glyph runs, and `fn greet(name: text) -> text { return "HI {name}" }` works. A text place holding such a hole needs a glyph buffer as long as the longest text it can hold: the checker bounds it where it can, and the interpreter stops past a run-time length limit. This replaces the interim stop at 8 nested copies or 4,096 pieces (crates/ldh-interp/src/text_copies.rs). Ben: "a) sounds good".
