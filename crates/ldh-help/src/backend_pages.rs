@@ -116,12 +116,12 @@ ROM in gbcli for --logic-ticks ticks (default 600) under the key script,
 whose @N counts logic ticks from 0. A tick's cost is every M-cycle the CPU
 ran between the tick before ending and this one ending: its own work, the
 VBlank handler and the interrupt. Prints each scene's worst tick and its
-share of the 17,556 M-cycle frame. A tick that changes scene runs behind
-the display-off cut, so it is listed but never the worst. A tick over the
-frame is the warning W-TICK-OVERRAN, never an error. Choose keys that
-drive the costly paths: the figure covers only the ticks that ran. This
-is the authoritative cycle figure; gbcli measure FROM..TO times one
-address span.",
+share of the 17,556 M-cycle frame. A tick that starts a scene, a goto to
+the scene already running included, runs behind the display-off cut, so
+it is listed but never the worst. A tick over the frame is the warning
+W-TICK-OVERRAN, never an error. Choose keys that drive the costly paths:
+the figure covers only the ticks that ran. This is the authoritative
+cycle figure; gbcli measure FROM..TO times one address span.",
         class: Class::Act,
         needs: "reads the game; builds and runs a ROM in a temporary folder",
         flags: vec![
@@ -173,12 +173,12 @@ address span.",
             exit(
                 ExitCode::Unreadable,
                 "PATH is missing or unreadable, the game has errors (check_failed), or \
-                 gbcli could not build the ROM (build_failed)",
+                 gbcli could not build, load or read the ROM (build_failed)",
             ),
             exit(
                 ExitCode::Environment,
-                "unsupported: a construct the backend does not lower yet; or gbcli is \
-                 missing (toolchain_missing)",
+                "unsupported: a construct the backend does not lower yet; io_failed; or \
+                 gbcli is missing or failed (toolchain_missing)",
             ),
         ],
         example: Worked {

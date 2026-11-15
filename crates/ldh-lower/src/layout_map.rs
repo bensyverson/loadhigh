@@ -1,15 +1,15 @@
 //! The layout map (06 ▸ The target seam; `spikes/s2/trace.md` ▸ Layout
 //! file): each traced path at an absolute address with its type, the tick
-//! counter, the scene byte, each slot's kind byte, each pool's slots, each
-//! owner's trail records, and the paths that only some scenes' arms hold,
-//! scoped to those scenes. The oracle reads state through it, so nothing above the
-//! backend parses an assembler's symbols; `$ready` names the one word the
+//! counter, the scene byte, the scene-start counter (`$measured`), each
+//! slot's kind byte, each pool's slots, each owner's trail records, and
+//! the paths that only some scenes' arms hold, scoped to those scenes. The
+//! oracle reads state through it, so nothing above the backend parses an assembler's symbols; `$ready` names the one word the
 //! hardware layer sets, by symbol, as gbcli expressions take it.
 
 use ldh_ir::lir::{self, Shape};
 use ldh_ir::{
     Address, DisplayField, DisplayRead, FieldSpec, FieldType, Layout, LayoutItem, OrderedMap,
-    ScopedScenes, TrailAddresses,
+    SCENE_STARTS, ScopedScenes, TrailAddresses,
 };
 use ldh_tables::Scalar;
 
@@ -174,17 +174,24 @@ pub fn layout_map(p: &lir::Program) -> Layout {
     if !scoped.is_empty() {
         items.push(LayoutItem::Scoped(scoped));
     }
+    let mut measured = OrderedMap::default();
+    measured.push(SCENE_STARTS.to_owned(), abs(word(p, "wSceneStarts")));
     if p.queue.is_some() {
-        items.extend(display());
+        items.push(display());
+        measured.push(
+            "tear_unallowed".to_owned(),
+            Address::symbol("hTearUnallowed", 0),
+        );
     }
+    items.push(LayoutItem::Measured(measured));
     Layout { items }
 }
 
-/// `$display` and `$measured` of a program with a write queue (06 ▸ Trace
-/// format): the visible lane's backlog in charged bytes and the drain
-/// stops that tore, and the ROM's count of tears in groups not opted in,
-/// in the hardware layer's words (ldh-gb queue.asm).
-fn display() -> [LayoutItem; 2] {
+/// `$display` of a program with a write queue (06 ▸ Trace format): the
+/// visible lane's backlog in charged bytes and the drain stops that tore,
+/// in the hardware layer's words (ldh-gb queue.asm). Its `$measured`
+/// counts the tears in groups not opted in (`hTearUnallowed`).
+fn display() -> LayoutItem {
     let mut display = OrderedMap::default();
     for (name, symbol) in [("backlog.visible", "hBacklog"), ("tear", "hTear")] {
         display.push(
@@ -196,12 +203,7 @@ fn display() -> [LayoutItem; 2] {
             },
         );
     }
-    let mut measured = OrderedMap::default();
-    measured.push(
-        "tear_unallowed".to_owned(),
-        Address::symbol("hTearUnallowed", 0),
-    );
-    [LayoutItem::Display(display), LayoutItem::Measured(measured)]
+    LayoutItem::Display(display)
 }
 
 /// Whether a layout path is state of scene `scene`'s arm, or of no arm

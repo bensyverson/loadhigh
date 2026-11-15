@@ -7,9 +7,12 @@
 //! reads n + 1, from `run`'s frame budget: the tick's own work, the VBlank
 //! handler that ran in its frame, the interrupt's dispatch and the main
 //! loop's wake. It needs no label in the ROM, so a ROM made by `ldh build`
-//! and spike S7's hand-lowered ones are measured alike. A tick whose run
-//! sees the scene byte change applied a `goto`; it is reported apart and
-//! never gated (06 ▸ Budgets ▸ A scene-change tick is exempt).
+//! and spike S7's hand-lowered ones are measured alike. A tick in which a
+//! scene started applied a `goto`; it is reported apart and never gated
+//! (06 ▸ Budgets ▸ A scene-change tick is exempt). A scene started when
+//! the ROM's scene-start counter moved, which a `goto` to the current
+//! scene (a restart, 04 §3) does too, or, on a ROM that keeps none
+//! (S7's), when the scene byte changed.
 
 mod report;
 mod run;
@@ -18,7 +21,7 @@ pub use report::{Report, SceneChange, SceneReport, TickFigure, report};
 pub use run::measure_ticks;
 
 use gbcli_protocol::{KeyEvent, WriteArg};
-use ldh_ir::{Address, FieldType, Layout, LayoutItem};
+use ldh_ir::{Address, FieldType, Layout, LayoutItem, SCENE_STARTS};
 use serde::Serialize;
 
 use crate::HarnessError;
@@ -45,6 +48,11 @@ pub struct Probe {
     pub ready: Option<String>,
     pub counter: Counter,
     pub scene: Option<SceneByte>,
+    /// The u16 the ROM bumps at every scene start, a restart included
+    /// (the layout's `$measured.scene_starts`); a tick that moves it is a
+    /// scene change. None for a ROM that keeps none (S7's), whose scene
+    /// changes only the scene byte shows.
+    pub scene_starts: Option<u16>,
 }
 
 /// The input a measurement runs under, tick by tick from the ready stop.
@@ -66,6 +74,10 @@ pub struct TickCost {
     pub tick: u32,
     pub scene: Option<u8>,
     pub next: Option<u8>,
+    /// Whether a scene started in the tick: the scene-start counter moved,
+    /// as it does for a `goto` to the current scene, which leaves the
+    /// scene byte as it was (04 §3).
+    pub scene_started: bool,
     pub m: u64,
 }
 
@@ -126,6 +138,7 @@ impl Probe {
         let mut ready = None;
         let mut counter = None;
         let mut scene = None;
+        let mut scene_starts = None;
         for item in &layout.items {
             match item {
                 LayoutItem::Ready(r) => ready = Some(r.clone()),
@@ -153,6 +166,11 @@ impl Probe {
                         names: names.clone(),
                     });
                 }
+                LayoutItem::Measured(m) => {
+                    if let Some((_, a)) = m.iter().find(|(n, _)| *n == SCENE_STARTS) {
+                        scene_starts = Some(resolve(a)?);
+                    }
+                }
                 _ => {}
             }
         }
@@ -163,14 +181,19 @@ impl Probe {
             ready,
             counter,
             scene,
+            scene_starts,
         })
     }
 
-    /// What each stop reads: the counter, then the scene byte.
+    /// What each stop reads: the counter, the scene byte, then the
+    /// scene-start counter.
     fn reads(&self) -> Vec<String> {
         let mut out = self.counter.read_exprs();
         if let Some(s) = &self.scene {
             out.push(format!("[${:04X}]", s.at));
+        }
+        if let Some(a) = self.scene_starts {
+            out.push(format!("u16[${a:04X}]"));
         }
         out
     }

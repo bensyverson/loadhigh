@@ -119,6 +119,9 @@ impl Statics {
             ("wSuspend", suspend_bytes),
             ("wRng", 2),
             ("wSfxReq", 1),
+            // A u16 bumped at every scene start (ldh-gb's `SceneStart`),
+            // which `ldh measure` reads through `$measured`.
+            ("wSceneStarts", 2),
         ] {
             word(name.to_owned(), bytes, &mut at);
         }

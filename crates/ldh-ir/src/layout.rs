@@ -222,6 +222,12 @@ const SCOPED: &str = "$scoped";
 const DISPLAY: &str = "$display";
 const MEASURED: &str = "$measured";
 
+/// The `$measured` counter of scene starts, a u16 the ROM bumps each time
+/// a scene starts, a restart included: `ldh measure` exempts a tick that
+/// moves it (06 ▸ Budgets; review rv116 F1). Not a trace field, so the
+/// oracle reads nothing for it.
+pub const SCENE_STARTS: &str = "scene_starts";
+
 impl<'de> Deserialize<'de> for Layout {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         d.deserialize_map(LayoutVisitor)

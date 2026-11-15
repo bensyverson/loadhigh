@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use gbcli_protocol::{KeyEvent, RunArgs, WriteArg, WriteKind};
-use ldh_ir::{DisplayRead, FieldType, Layout, LayoutItem, Poke, TrailAddresses};
+use ldh_ir::{DisplayRead, FieldType, Layout, LayoutItem, Poke, SCENE_STARTS, TrailAddresses};
 
 use super::drain::{self, Counter, DisplayFieldRead};
 use super::{HarnessError, Symbols};
@@ -187,7 +187,8 @@ impl Plan {
                     }
                 }
                 LayoutItem::Measured(m) => {
-                    for (name, a) in m.iter() {
+                    // `scene_starts` is `ldh measure`'s, not a trace field.
+                    for (name, a) in m.iter().filter(|(n, _)| *n != SCENE_STARTS) {
                         measured.push((drain::counter(name)?, symbols.resolve(a)?));
                     }
                 }

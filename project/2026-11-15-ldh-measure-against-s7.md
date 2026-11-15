@@ -17,6 +17,8 @@ S7 had two figures (S7 ▸ Method: the whole tick):
 
 The S7 figures today come from `GBCLI=/Users/ben/git/gbcli/target/debug/gbcli python3 -B -I scripts/s7_reference.py WORKDIR plat:run-jump plat:coin8 soko:run600` (this leaf's script, built on `spikes/s7/s7.py`'s own functions). The gbcli was the debug build at `/Users/ben/git/gbcli/target/debug/gbcli`, built 2026-11-13. `ldh measure`'s figures come from `cargo test -p ldh --test it -- --ignored prerelease_measure_matches_s7 --nocapture` (`crates/ldh/tests/it/measure_s7.rs`). That file builds each ROM from a copy of `spikes/s7`, `s1/include` and `s3/include`. It boots to `wTicks == 8`, writes S7's pokes and runs 600 ticks. All M-cycles:
 
+> **Correction (2026-11-15, leaf `AN34EG`, review rv116 F3):** the two platformer tests shared one folder (`CARGO_TARGET_TMPDIR/measure-s7/plat`) and one gbcli session, so this command, which runs them in parallel, could collide. Each scenario now has a folder and a session of its own (`plat-run-jump`, `plat-coin8`, `soko-run600`), and the three pass run together; the figures above are unchanged.
+
 | scenario | S7 whole tick, recorded | S7 whole tick, today | S7 busiest frame, today | **`ldh measure` worst tick** | under today's whole tick |
 |---|---|---|---|---|---|
 | plat run-jump | 12,291 (70.0%) | 12,330 (70.2%) | 12,267 | **12,267** (69.9%), tick 27 | 63 M, 0.51% |
@@ -39,3 +41,5 @@ In all three scenarios the measured worst tick is the worst `TickBegin..TickDone
 - **No `ldh build` ROM is checked against a hand count.** The order programs' figures (`crates/ldh/tests/it/cli_measure.rs` pins r19-scenes: scene A's worst 737 M at tick 0, its `goto` tick 1,204 M) are as gbcli counts them. Nothing else reproduces them.
 - **The first tick's figure includes the tail of start-up** after the ready test (the last instructions before `ei`; 15 M on r19-scenes). It is not exempt.
 - **A scene-change tick is exempt by the scene byte changing across it.** That is right while every `goto` the backend builds is non-`seamless`: ldh-lower refuses `goto … seamless` (`crates/ldh-lower/src/code.rs`). When `seamless` is lowered, its tick must be gated (06 ▸ Budgets), and the exemption must tell the two apart.
+
+  > **Correction (2026-11-15, leaf `AN34EG`, review rv116 F1):** the scene byte alone missed a restart: a `goto` to the current scene leaves it unchanged, so its tick was gated. A built ROM now bumps a u16 `wSceneStarts` at every scene start and its layout lists it as `$measured.scene_starts`; a tick that moves it is exempt, and the scene byte decides only on a ROM with no such counter (S7's, so this finding's figures stand). The counter costs 9 M a scene start, so r19-scenes' `goto` tick above is now 1,213 M.

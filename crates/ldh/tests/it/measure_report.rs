@@ -25,6 +25,7 @@ fn tick(tick: u32, scene: u8, next: u8, m: u64) -> TickCost {
         tick,
         scene: Some(scene),
         next: Some(next),
+        scene_started: scene != next,
         m,
     }
 }
@@ -125,12 +126,14 @@ fn without_a_scene_byte_the_game_is_one_scene() {
             tick: 0,
             scene: None,
             next: None,
+            scene_started: false,
             m: 40,
         },
         TickCost {
             tick: 1,
             scene: None,
             next: None,
+            scene_started: false,
             m: 50,
         },
     ];
@@ -222,6 +225,7 @@ fn the_counter_names_the_boundary_a_tick_ends_on() {
         ready: None,
         counter: Counter::U16(0xC000),
         scene: None,
+        scene_starts: None,
     };
     assert_eq!(p16.counter.reads(9).unwrap(), "u16[$C000] == 9");
     assert!(p16.counter.reads(0x1_0000).is_err());

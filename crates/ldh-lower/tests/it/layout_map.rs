@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ldh_ir::{AddressBase, Layout, LayoutItem};
 
-use crate::support::{ORDER, lower, repo};
+use crate::support::{ORDER, lower, lower_text, repo};
 
 /// Each traced value path of a frozen trace, with whether it is an actor
 /// path (whose presence `$live` decides).
@@ -130,4 +130,45 @@ fn no_two_traced_values_of_one_scene_share_a_byte() {
             }
         }
     }
+}
+
+/// `ldh measure` exempts a tick that started a scene, a restart included
+/// (04 §3: `goto` the current scene restarts it), which the scene byte
+/// alone cannot show: every layout's one `$measured` names the
+/// scene-start counter, a u16 as `$measured` reads, beside a write
+/// queue's `tear_unallowed` when there is one (review rv116 F1).
+#[test]
+fn every_layout_names_the_scene_start_counter() {
+    let measured = |text: &str| {
+        let p = lower_text("p", text).unwrap();
+        let layout = ldh_lower::layout_map(&p);
+        let starts = p.memory.symbol("wSceneStarts").expect("wSceneStarts");
+        assert_eq!(starts.bytes, 2);
+        let all: Vec<_> = layout
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                LayoutItem::Measured(m) => Some(m.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(all.len(), 1, "one `$measured`");
+        let m = all.into_iter().next().unwrap();
+        let at = m
+            .iter()
+            .find(|(n, _)| *n == ldh_ir::SCENE_STARTS)
+            .map(|(_, a)| a.clone())
+            .expect("scene_starts");
+        assert_eq!(at.base, AddressBase::Absolute(starts.address));
+        m.iter().map(|(n, _)| n.to_owned()).collect::<Vec<String>>()
+    };
+    let head = "game P { target: dmg, edition: 1 }\n";
+    let quiet = measured(&format!(
+        "{head}scene S {{\n  loop {{ yield }}\n}}\nstart S\n"
+    ));
+    assert_eq!(quiet, [ldh_ir::SCENE_STARTS]);
+    let queued = measured(&format!(
+        "{head}scene S {{\n  text \"A\" at (0, 0)\n  loop {{ yield }}\n}}\nstart S\n"
+    ));
+    assert!(queued.iter().any(|n| n == "tear_unallowed"), "{queued:?}");
 }

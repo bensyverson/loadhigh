@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use ldh::measure::{overrun_warnings, scene_spans};
+use ldh::measure::overrun_warnings;
 use ldh_gbcli::measure::{TickCost, report};
 
 fn gbcli() -> Option<PathBuf> {
@@ -127,9 +127,9 @@ fn measure_prints_one_line_per_scene() {
         out,
         "measured fixtures/programs/r19-scenes.ldh on dmg: 30 logic ticks, frame 17,556 M-cycles
 scene A: worst tick 0, 737 M-cycles (4.2%), of 19 ticks
-  scene change at tick 10 to B: 1,204 M-cycles (6.9%), exempt
+  scene change at tick 10 to B: 1,213 M-cycles (6.9%), exempt
 scene B: worst tick 11, 591 M-cycles (3.4%), of 9 ticks
-  scene change at tick 20 to A: 1,140 M-cycles (6.5%), exempt
+  scene change at tick 20 to A: 1,149 M-cycles (6.5%), exempt
 "
     );
     assert!(err.is_empty(), "{err}");
@@ -251,6 +251,7 @@ fn an_overrun_is_one_warning_per_scene_at_its_declaration() {
         tick,
         scene: Some(scene),
         next: Some(next),
+        scene_started: scene != next,
         m,
     };
     let costs = [
@@ -260,8 +261,7 @@ fn an_overrun_is_one_warning_per_scene_at_its_declaration() {
         t(3, 1, 1, 1_000),
     ];
     let r = report(&costs, &names, 17_556);
-    let spans = scene_spans(std::slice::from_ref(&parse));
-    let w = overrun_warnings(&r, &spans);
+    let w = overrun_warnings(&r, std::slice::from_ref(&parse));
     assert_eq!(w.len(), 1);
     let d = &w[0];
     assert_eq!(d.code, ldh_diag::Code::TickOverran);

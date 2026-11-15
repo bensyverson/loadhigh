@@ -10,7 +10,7 @@
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use gbcli_protocol::WallGuardSeconds;
+use gbcli_protocol::{ErrorBody, WallGuardSeconds};
 use ldh_diag::text::{Color, render};
 use ldh_diag::{Code, Diagnostic};
 use ldh_gbcli::measure::{MeasureError, Probe, Report, Script, measure_ticks, report};
@@ -172,7 +172,7 @@ pub fn measure_verb(a: &MeasureArgs) -> Result<Output, CliError> {
     let names = probe.scene.as_ref().map_or(&[][..], |s| &s.names[..]);
     let frame_m = frame_m(g.target);
     let r = report(&costs, names, frame_m);
-    let warnings = overrun_warnings(&r, &scene_spans(&g.parses));
+    let warnings = overrun_warnings(&r, &g.parses);
     let unapplied: Vec<String> = keys.unapplied.iter().map(|e| e.to_string()).collect();
     let mut lines: Vec<String> = warnings
         .iter()
@@ -292,17 +292,20 @@ pub fn scene_spans(parses: &[Parse]) -> Vec<(String, ldh_diag::Span)> {
 }
 
 /// W-TICK-OVERRAN for each scene with a gated tick over the frame, on its
-/// worst tick, at the scene's declaration (the game's first file when it
-/// has none, as an unnamed scene byte has not).
-pub fn overrun_warnings(r: &Report, spans: &[(String, ldh_diag::Span)]) -> Vec<Diagnostic> {
+/// worst tick, at the scene's declaration; for a scene with none (a scene
+/// byte past the layout's names, or a ROM with no scene byte), at the
+/// game's declaration, else the start of its first file.
+pub fn overrun_warnings(r: &Report, parses: &[Parse]) -> Vec<Diagnostic> {
+    let spans = scene_spans(parses);
+    let fallback = game_span(parses);
     r.overruns()
         .into_iter()
         .filter_map(|(scene, w)| {
             let at = spans
                 .iter()
                 .find(|(n, _)| n == scene)
-                .or_else(|| spans.first())
-                .map(|(_, s)| s.clone())?;
+                .map(|(_, s)| s.clone())
+                .or_else(|| fallback.clone())?;
             Diagnostic::from_catalog(
                 Code::TickOverran,
                 at,
@@ -317,8 +320,22 @@ pub fn overrun_warnings(r: &Report, spans: &[(String, ldh_diag::Span)]) -> Vec<D
         .collect()
 }
 
+/// The game declaration's name, else the start of the first file.
+fn game_span(parses: &[Parse]) -> Option<ldh_diag::Span> {
+    let game = parses.iter().find_map(|p| {
+        p.file()
+            .items()
+            .find(|i| i.kind == ItemKind::Game)
+            .and_then(|i| i.name())
+            .map(|n| p.span(n.token.start, n.token.end()))
+    });
+    game.or_else(|| parses.first().map(|p| p.span(0, 0)))
+}
+
+const DEFECT: &str = "a compiler defect: report it with the game that shows it";
+
 /// A measurement that could not finish, as `ldh`'s own error.
-fn harness_error(path: &str, e: MeasureError) -> CliError {
+pub fn harness_error(path: &str, e: MeasureError) -> CliError {
     let h = match e {
         MeasureError::TickTooLong { tick, frames } => {
             return CliError::new(
@@ -332,24 +349,91 @@ fn harness_error(path: &str, e: MeasureError) -> CliError {
             return CliError::new(
                 ErrorCode::BudgetExhausted,
                 format!("the ROM of {path} did not become ready within {frames} frames"),
-                "a compiler defect: report it with the game that shows it",
+                DEFECT,
             );
         }
         MeasureError::Harness(h) => h,
     };
     match h {
-        HarnessError::Gbcli { error, .. } if error.code == gbcli_protocol::ErrorCode::WallGuard => {
-            CliError::new(ErrorCode::WallGuard, error.message, error.remedy)
-        }
+        HarnessError::Gbcli { ref error, .. } => gbcli_refusal(path, error, &h),
         HarnessError::Layout(why) => CliError::new(
             ErrorCode::BuildFailed,
             format!("the ROM of {path} cannot be measured: {why}"),
-            "a compiler defect: report it with the game that shows it",
+            DEFECT,
         ),
-        other => CliError::new(
+        HarnessError::Missing { .. } | HarnessError::ProtocolMismatch { .. } => CliError::new(
             ErrorCode::ToolchainMissing,
-            format!("ldh measure runs the ROM in gbcli: {other}"),
-            "LDH_GBCLI names the binary, else gbcli on PATH",
+            format!("ldh measure runs the ROM in gbcli: {h}"),
+            format!(
+                "{}; LDH_GBCLI names the binary, else gbcli on PATH",
+                h.remedy()
+            ),
+        ),
+        HarnessError::Pipe(_) => CliError::new(
+            ErrorCode::ToolchainMissing,
+            format!("ldh measure runs the ROM in gbcli: {h}"),
+            h.remedy(),
+        ),
+    }
+}
+
+/// gbcli's refusal of a request, as the `ldh` error of its kind, gbcli's
+/// code and message kept (07: never rewritten): the game's (a run that
+/// never ended), the ROM's (one gbcli cannot load or read as the layout
+/// says: a compiler defect), the machine's, or gbcli's own fault in the
+/// session `ldh measure` keeps to itself.
+fn gbcli_refusal(path: &str, error: &ErrorBody, h: &HarnessError) -> CliError {
+    use gbcli_protocol::ErrorCode as G;
+    let ran = format!("ldh measure ran the ROM of {path} in gbcli: {h}");
+    match error.code {
+        G::WallGuard => CliError::new(
+            ErrorCode::WallGuard,
+            error.message.clone(),
+            error.remedy.clone(),
+        ),
+        G::BudgetExhausted => CliError::new(ErrorCode::BudgetExhausted, ran, error.remedy.clone()),
+        // The CPU locked up (an illegal opcode, or a HALT or STOP nothing
+        // wakes): the run never ends, and the code is the compiler's.
+        G::TargetNotReached => CliError::new(ErrorCode::BudgetExhausted, ran, DEFECT),
+        G::Unsupported => CliError::new(ErrorCode::Unsupported, ran, error.remedy.clone()),
+        G::IoFailed => CliError::new(ErrorCode::IoFailed, ran, error.remedy.clone()),
+        G::ToolchainMissing | G::BootRomMissing => {
+            CliError::new(ErrorCode::ToolchainMissing, ran, error.remedy.clone())
+        }
+        G::BuildFailed
+        | G::RomUnreadable
+        | G::SymbolsUnreadable
+        | G::UnknownSymbol
+        | G::AmbiguousSymbol
+        | G::BadAddress
+        | G::BadExpression
+        | G::BadRequest
+        | G::Refused => CliError::new(
+            ErrorCode::BuildFailed,
+            format!("the ROM of {path} cannot be measured: {h}"),
+            DEFECT,
+        ),
+        G::PredicateFalse
+        | G::FrameNotNormal
+        | G::Interrupted
+        | G::RevMismatch
+        | G::SessionBusy
+        | G::RomChanged
+        | G::UninitializedRead
+        | G::CheckpointUnreadable
+        | G::CheckpointMismatch
+        | G::SessionUnreadable
+        | G::SongUnreadable
+        | G::PixelsUnreadable
+        | G::FontUnreadable
+        | G::NoSession
+        | G::Internal => CliError::new(
+            ErrorCode::ToolchainMissing,
+            format!("gbcli failed while ldh measure ran the ROM of {path}: {h}"),
+            format!(
+                "{}; run it again, and if it recurs, report it to gbcli",
+                error.remedy
+            ),
         ),
     }
 }

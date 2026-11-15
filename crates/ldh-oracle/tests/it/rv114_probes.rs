@@ -176,7 +176,8 @@ start S
 }
 
 #[test]
-fn rv114_wait_counts() {
+#[ignore = "pre-release: 600 ticks of gbcli requests, 1.4 s alone"]
+fn prerelease_rv114_wait_counts() {
     must_agree(
         "waits",
         r"game Waits { target: dmg, edition: 1 }
@@ -196,7 +197,8 @@ start S
 }
 
 #[test]
-fn rv114_wait_one_and_255() {
+#[ignore = "pre-release: 600 ticks of gbcli requests, 1.3 s alone"]
+fn prerelease_rv114_wait_one_and_255() {
     must_agree(
         "waits255",
         r"game Waits255 { target: dmg, edition: 1 }
@@ -222,9 +224,11 @@ start S
 /// `Idle::Timer(n)`; ldh-gb lifecycle.rs stores it) and fires one tick
 /// early: `every 1` at tick 0, `every 256` at tick 255; the rearm's period
 /// is right. Non-waiting `every N` bodies crashed the lowering before
-/// cad9713b, and no order case has an `every N`.
+/// cad9713b, and no order case has an `every N`. rv117_every_n_periods
+/// keeps `every 256` in the warm suite.
 #[test]
-fn rv114_every_256() {
+#[ignore = "pre-release: 600 ticks of gbcli requests, 1.3 s alone; rv117_every_n_periods covers every 256 warm"]
+fn prerelease_rv114_every_256() {
     must_agree(
         "every256",
         r"game Every256 { target: dmg, edition: 1 }

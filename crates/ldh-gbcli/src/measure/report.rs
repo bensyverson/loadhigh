@@ -15,7 +15,8 @@ pub struct TickFigure {
     pub per_mille: u64,
 }
 
-/// A tick that applied a `goto`: reported, never gated.
+/// A tick in which a scene started (a `goto`, to another scene or to its
+/// own): reported, never gated.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct SceneChange {
     pub tick: u32,
@@ -63,7 +64,8 @@ fn scene_name(id: Option<u8>, names: &[String]) -> String {
 /// included with no ticks, and any byte past the names after them by
 /// number. With no scene byte read, the game is one scene, `game`.
 pub fn report(costs: &[TickCost], names: &[String], frame_m: u64) -> Report {
-    let mut keys: Vec<Option<u8>> = if costs.iter().any(|c| c.scene.is_some()) {
+    let mut keys: Vec<Option<u8>> = if !names.is_empty() || costs.iter().any(|c| c.scene.is_some())
+    {
         (0..names.len()).map(|i| Some(i as u8)).collect()
     } else {
         vec![None]
@@ -94,7 +96,7 @@ fn scene(costs: &[TickCost], key: Option<u8>, names: &[String], frame_m: u64) ->
             m: c.m,
             per_mille: per_mille(c.m, frame_m),
         };
-        if c.next != c.scene {
+        if c.scene_started {
             s.changes.push(SceneChange {
                 tick: c.tick,
                 m: c.m,

@@ -109,7 +109,17 @@ pub fn program_init(a: &mut Asm, p: &Program) {
     a.op("ld a, [wScene]");
     scene_switch(a, p, "P5_");
 
+    // Every scene start, a restart included, bumps `wSceneStarts`, so
+    // `ldh measure` can exempt a tick the scene byte alone does not show
+    // (04 §3; review rv116 F1). `A` holds the scene; `HL` is free here.
     a.label("SceneStart");
+    let carried = a.fresh();
+    a.op("ld hl, wSceneStarts");
+    a.op("inc [hl]");
+    a.op(format!("jr nz, {carried}"));
+    a.op("inc hl");
+    a.op("inc [hl]");
+    a.label(carried);
     scene_switch(a, p, "SceneStart_");
 }
 

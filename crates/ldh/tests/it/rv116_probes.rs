@@ -6,7 +6,7 @@ use std::process::Command;
 use ldh_gbcli::Serve;
 use ldh_gbcli::measure::{Counter, MeasureError, Probe, SceneByte, Script, measure_ticks};
 
-fn gbcli() -> Option<PathBuf> {
+pub(crate) fn gbcli() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("LDH_GBCLI") {
         return Some(PathBuf::from(p));
     }
@@ -29,7 +29,6 @@ fn scratch(name: &str) -> PathBuf {
 /// the restart (union clear, the scene record's start) is charged to A's
 /// worst tick instead of being listed as an exempt change.
 #[test]
-#[ignore = "red probe: rv116 a goto to the current scene is gated, not exempt"]
 fn rv116_a_goto_to_the_current_scene_is_exempt() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
@@ -74,7 +73,7 @@ fn rv116_a_goto_to_the_current_scene_is_exempt() {
 /// last, a VBlank handler that only raises a flag, and a tick that spins
 /// `wWork` times (7 M an iteration) once, then clears it. `wTicks` starts
 /// at `start`.
-fn hand_rom(start: u32) -> String {
+pub(crate) fn hand_rom(start: u32) -> String {
     let b = start.to_le_bytes();
     format!(
         "SECTION \"header\", ROM0[$0100]
@@ -179,6 +178,7 @@ fn measure_hand(
             at: 0xC005,
             names: vec!["S".to_owned()],
         }),
+        scene_starts: None,
     };
     let script = Script {
         ticks,
@@ -208,7 +208,6 @@ fn work(n: u16) -> gbcli_protocol::WriteArg {
 /// and that the counter's carries at 255, 65,535 and 2^24 − 1 cost only
 /// their incs, 7 M each, and stop neither early nor late.)
 #[test]
-#[ignore = "red probe: rv116 a tick past 10 frames is a harness error, not TickTooLong"]
 fn rv116_a_tick_past_ten_frames_is_tick_too_long() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");

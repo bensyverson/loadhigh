@@ -44,11 +44,12 @@ fn copy_dir(from: &Path, to: &Path) {
 
 /// Builds S7's `rom` from a copy of the spikes it includes (gbcli writes
 /// its objects under the project, so the repo's tree is left alone), and
-/// starts a session on it.
-fn start(bin: &Path, rom: &str) -> (Serve, PathBuf) {
+/// starts a session on it. Each scenario (`case`, gbcli's `[a-z0-9-]`) has
+/// a folder and a session of its own, so the tests run in parallel.
+fn start(bin: &Path, rom: &str, case: &str) -> (Serve, PathBuf) {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("measure-s7")
-        .join(rom);
+        .join(case);
     let _ = fs::remove_dir_all(&root);
     for dir in ["s7/include", "s1/include", "s3/include"] {
         copy_dir(&spikes().join(dir), &root.join(dir));
@@ -73,7 +74,7 @@ fn start(bin: &Path, rom: &str) -> (Serve, PathBuf) {
         })
         .unwrap();
     drop(serve);
-    let serve = Serve::start(bin, &root, Some(("s7", &out))).unwrap();
+    let serve = Serve::start(bin, &root, Some((case, &out))).unwrap();
     (serve, out)
 }
 
@@ -105,8 +106,25 @@ fn poke(text: &str) -> WriteArg {
 /// is the vblank the first tick follows: logic tick 0 here, and `@N` is
 /// tick N − 1 (S7 runs one tick a frame and lags none). The worst gated
 /// tick of the scene Level.
-fn worst(bin: &Path, rom: &str, scenes: &[&str], keys: &str, pokes: &[&str], ticks: u32) -> u64 {
-    let (mut serve, out) = start(bin, rom);
+struct Scenario<'a> {
+    rom: &'a str,
+    case: &'a str,
+    scenes: &'a [&'a str],
+    keys: &'a str,
+    pokes: &'a [&'a str],
+    ticks: u32,
+}
+
+fn worst(bin: &Path, s: &Scenario) -> u64 {
+    let Scenario {
+        rom,
+        case,
+        scenes,
+        keys,
+        pokes,
+        ticks,
+    } = *s;
+    let (mut serve, out) = start(bin, rom, case);
     let probe = Probe {
         ready: Some(format!("u16[${:04X}] == 8", symbol(&out, "wTicks"))),
         counter: Counter::U16(symbol(&out, "wTicks")),
@@ -114,6 +132,7 @@ fn worst(bin: &Path, rom: &str, scenes: &[&str], keys: &str, pokes: &[&str], tic
             at: symbol(&out, "wScene"),
             names: scenes.iter().map(|s| (*s).to_owned()).collect(),
         }),
+        scene_starts: None,
     };
     let mut events = parse_keys(keys).unwrap();
     for e in &mut events {
@@ -180,11 +199,14 @@ fn prerelease_measure_matches_s7_on_the_platformers_run_and_jump() {
     };
     let m = worst(
         &bin,
-        "plat",
-        &["Level", "GameOver"],
-        RUN_JUMP,
-        &[HERO_AT_72, LIVES_99],
-        600,
+        &Scenario {
+            rom: "plat",
+            case: "plat-run-jump",
+            scenes: &["Level", "GameOver"],
+            keys: RUN_JUMP,
+            pokes: &[HERO_AT_72, LIVES_99],
+            ticks: 600,
+        },
     );
     agrees(m, 12_267, 12_291, 0.01, "plat run-jump");
 }
@@ -199,16 +221,19 @@ fn prerelease_measure_matches_s7_on_the_platformers_eighth_coin() {
     };
     let m = worst(
         &bin,
-        "plat",
-        &["Level", "GameOver"],
-        "RIGHT@1 -RIGHT@30",
-        &[
-            "$D012=$00,$3C,$00,$00,$6E,$00",
-            "$D01E=$80,$01,$00,$01",
-            "wCoins=$07",
-            LIVES_99,
-        ],
-        600,
+        &Scenario {
+            rom: "plat",
+            case: "plat-coin8",
+            scenes: &["Level", "GameOver"],
+            keys: "RIGHT@1 -RIGHT@30",
+            pokes: &[
+                "$D012=$00,$3C,$00,$00,$6E,$00",
+                "$D01E=$80,$01,$00,$01",
+                "wCoins=$07",
+                LIVES_99,
+            ],
+            ticks: 600,
+        },
     );
     agrees(m, 13_466, 13_571, 0.01, "plat coin8");
 }
@@ -224,6 +249,16 @@ fn prerelease_measure_matches_s7_on_sokobans_run() {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
     };
-    let m = worst(&bin, "soko", &["Level", "TheEnd"], SOKO_RUN, &[], 600);
+    let m = worst(
+        &bin,
+        &Scenario {
+            rom: "soko",
+            case: "soko-run600",
+            scenes: &["Level", "TheEnd"],
+            keys: SOKO_RUN,
+            pokes: &[],
+            ticks: 600,
+        },
+    );
     agrees(m, 7_306, 7_387, 0.012, "soko run600");
 }

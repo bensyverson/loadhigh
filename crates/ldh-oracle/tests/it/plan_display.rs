@@ -179,3 +179,18 @@ fn a_display_measured_or_scoped_entry_the_harness_cannot_read_is_refused() {
     let nowhere = LAYOUT.replace(r#""maps.level.": "Level""#, r#""maps.level.": "Lvl""#);
     assert!(layout_error(&nowhere).contains("Lvl"));
 }
+
+/// `$measured`'s `scene_starts` is `ldh measure`'s (review rv116 F1), not a
+/// trace field: the oracle accepts it and reads nothing for it.
+#[test]
+fn the_scene_start_counter_is_accepted_and_not_read() {
+    let with = LAYOUT.replace(
+        r#""$measured": {"vblanks": "wVBlanks","#,
+        r#""$measured": {"scene_starts": "$C00B", "vblanks": "wVBlanks","#,
+    );
+    assert_ne!(with, LAYOUT);
+    let p = plan(&with).unwrap();
+    assert_eq!(p.read_count(), plan(LAYOUT).unwrap().read_count());
+    let r = p.decode(&values()).unwrap();
+    assert_eq!(r, plan(LAYOUT).unwrap().decode(&values()).unwrap());
+}

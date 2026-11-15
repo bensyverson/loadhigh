@@ -9,7 +9,12 @@
 //! layout lists `$display`, as every program that writes does, so the
 //! lane's backlog and tears are compared too (they stay 0: Pong's writes
 //! outside a scene's first tick are one 25-byte group). One case a test,
-//! so the warm suite runs them side by side. Leaf rFk4FV, before the text
+//! so they run side by side. Each case is one gbcli request a tick, so
+//! the gate keeps the two cheapest that still cover the most (pong-score's
+//! two scene changes and their cuts, pong-mash's buttons) and the
+//! pre-release suite the rest (leaf CRY7Zd: the warm suite was past 30 s;
+//! a build is 0.14 s, the runs are the cost, so sharing one build would
+//! not help). Leaf rFk4FV, before the text
 //! was lowered, compared the same program with its text left out
 //! (`untexted`), kept in the pre-release suite.
 
@@ -72,12 +77,14 @@ fn agree(names: &[&str], strip: bool) {
 }
 
 #[test]
-fn pong_idle_agrees_with_the_built_rom() {
+#[ignore = "pre-release: 1,200 ticks of gbcli requests, 2.8 s alone; pong-score and pong-mash stay warm"]
+fn prerelease_pong_idle_agrees_with_the_built_rom() {
     agree(&["pong-idle"], false);
 }
 
 #[test]
-fn pong_track_agrees_with_the_built_rom() {
+#[ignore = "pre-release: 600 ticks of gbcli requests, 1.6 s alone; pong-score and pong-mash stay warm"]
+fn prerelease_pong_track_agrees_with_the_built_rom() {
     agree(&["pong-track"], false);
 }
 
@@ -86,9 +93,11 @@ fn pong_mash_agrees_with_the_built_rom() {
     agree(&["pong-mash"], false);
 }
 
-/// pong-rally returns the ball (phase 4's `on hit` and its binder).
+/// pong-rally returns the ball (phase 4's `on hit` and its binder; the
+/// order case r19-hit keeps `on hit` in the warm suite).
 #[test]
-fn pong_rally_agrees_with_the_built_rom() {
+#[ignore = "pre-release: 1,200 ticks of gbcli requests, 2.9 s alone; r19-hit keeps on hit warm"]
+fn prerelease_pong_rally_agrees_with_the_built_rom() {
     agree(&["pong-rally"], false);
 }
 

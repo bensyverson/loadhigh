@@ -1,7 +1,7 @@
 //! The run: to the ready test, then one `run` request per tick, each
 //! stopping where the counter reads one more, with the frame budget on.
 
-use gbcli_protocol::{Op, RunArgs, StopReason};
+use gbcli_protocol::{ErrorCode, Op, RunArgs, StopReason};
 
 use super::{MeasureError, Probe, Script, TickCost};
 use crate::{HarnessError, Serve};
@@ -14,10 +14,12 @@ const READY_FRAMES: u64 = 600;
 /// T-cycles per M-cycle at the DMG's single speed.
 const T_PER_M: u64 = 4;
 
-/// What one stop read: the counter's value and the scene byte.
+/// What one stop read: the counter's value, the scene byte and the
+/// scene-start counter.
 struct Stop {
     counter: u64,
     scene: Option<u8>,
+    starts: Option<u16>,
 }
 
 /// What one run found: its stop's reads, its active M-cycles, and whether
@@ -30,6 +32,16 @@ struct Ran {
 
 fn pipe(why: String) -> MeasureError {
     MeasureError::Harness(HarnessError::Pipe(why))
+}
+
+/// Whether gbcli refused a run because its frame budget ended first: it
+/// answers that with an error, not a stop.
+fn out_of_frames(e: &MeasureError) -> bool {
+    matches!(
+        e,
+        MeasureError::Harness(HarnessError::Gbcli { error, .. })
+            if error.code == ErrorCode::BudgetExhausted
+    )
 }
 
 fn run(serve: &mut Serve, probe: &Probe, args: RunArgs) -> Result<Ran, MeasureError> {
@@ -60,11 +72,16 @@ fn run(serve: &mut Serve, probe: &Probe, args: RunArgs) -> Result<Ran, MeasureEr
         .rev()
         .fold(0u64, |acc, v| (acc << 16) | (*v as u64 & 0xFFFF));
     let scene = probe.scene.as_ref().map(|_| values[halves] as u8);
+    let starts = probe.scene_starts.map(|_| values[want - 1] as u16);
     let active_t: u64 = made
         .frame_budget
         .map_or(0, |fb| fb.frames.iter().map(|f| f.active_t).sum());
     Ok(Ran {
-        stop: Stop { counter, scene },
+        stop: Stop {
+            counter,
+            scene,
+            starts,
+        },
         m: active_t / T_PER_M,
         reached,
     })
@@ -92,12 +109,16 @@ pub fn measure_ticks(
             read: probe.reads(),
             ..RunArgs::default()
         },
-    )?;
-    if !first.reached {
-        return Err(MeasureError::NotReady {
-            frames: READY_FRAMES,
-        });
-    }
+    );
+    let not_ready = MeasureError::NotReady {
+        frames: READY_FRAMES,
+    };
+    let first = match first {
+        Err(e) if out_of_frames(&e) => return Err(not_ready),
+        Err(e) => return Err(e),
+        Ok(r) if !r.reached => return Err(not_ready),
+        Ok(r) => r,
+    };
     let base = first.stop.counter;
     let mut at = first.stop;
     let mut costs = Vec::with_capacity(script.ticks as usize);
@@ -124,17 +145,26 @@ pub fn measure_ticks(
                 frame_budget: true,
                 ..RunArgs::default()
             },
-        )?;
-        if !ran.reached {
-            return Err(MeasureError::TickTooLong {
-                tick,
-                frames: TICK_FRAMES,
-            });
-        }
+        );
+        let too_long = MeasureError::TickTooLong {
+            tick,
+            frames: TICK_FRAMES,
+        };
+        let ran = match ran {
+            Err(e) if out_of_frames(&e) => return Err(too_long),
+            Err(e) => return Err(e),
+            Ok(r) if !r.reached => return Err(too_long),
+            Ok(r) => r,
+        };
+        let scene_started = match (at.starts, ran.stop.starts) {
+            (Some(before), Some(after)) => before != after,
+            _ => at.scene != ran.stop.scene,
+        };
         costs.push(TickCost {
             tick,
             scene: at.scene,
             next: ran.stop.scene,
+            scene_started,
             m: ran.m,
         });
         at = ran.stop;
