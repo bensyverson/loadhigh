@@ -54,6 +54,7 @@ pub fn legend_spawns<'a>(
         owner: OwnerId::Scene,
         label: None,
         running: crate::exec::Running::Trail,
+        tear: crate::trail::Opted::default(),
     };
     for s in &data.spawns {
         exec.legend_spawn(s, data.cell, at)?;

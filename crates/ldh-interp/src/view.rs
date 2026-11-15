@@ -48,7 +48,7 @@ pub fn origin() -> Val {
 pub fn drain(model: &Model<'_>, world: &mut World<'_>) -> R<()> {
     let b = &model.profile().write_budget;
     crate::change::before_drain(model, world);
-    if world.flush_through.is_some_and(|t| world.ticks <= t) {
+    if world.flushed() {
         world.queue.flush(&mut world.screen);
     } else {
         world.flush_through = None;

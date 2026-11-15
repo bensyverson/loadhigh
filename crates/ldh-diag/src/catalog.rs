@@ -881,7 +881,7 @@ catalog! {
     WordWiderThanBox = "L-WORD-WIDER-THAN-BOX", Never,
         "say at :{line}: the word {word} is {width} px wide and the box {room}; it breaks after the last glyph that fits",
         "shorten the word, or add a hyphen where it may break",
-        [("line", "30"), ("word", "Llanfairpwllgwyngyll"), ("width", "176"), ("room", "160")];
+        [("line", "30"), ("word", "Llanfairpwllgwyngyll"), ("width", "176"), ("room", "144")];
     ShadowsFrame = "L-SHADOWS-FRAME", Never,
         "{name} in actor {actor} names {what}, which hides {look} {name} of sprite {sprite}",
         "rename one of the two, or write the {look} as {sprite}.{name}",

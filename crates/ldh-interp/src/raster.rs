@@ -58,6 +58,7 @@ pub fn fill<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
         owner: OwnerId::Scene,
         label: None,
         running: Running::Body,
+        tear: crate::trail::Opted::default(),
     };
     let scene = &typed.scenes[exec.world.scene_index];
     for s in &scene.settings {

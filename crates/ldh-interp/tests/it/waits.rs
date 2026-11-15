@@ -207,6 +207,37 @@ test T \"budget\" in S {
     );
 }
 
+/// A tick flushed with the display off is unbudgeted (04 §7 ▸ Scene
+/// start: its writes "go straight to VRAM, unbudgeted"), so `speed max`
+/// draws the whole page there: tick 0, and a `goto`'s new scene's first
+/// tick (review rv97's suspicion).
+#[test]
+fn a_full_page_at_max_in_a_flushed_tick_draws_at_once() {
+    passes(
+        "\
+scene S {
+  messages rows 4 at row 14
+  await say \"AAAA BBBB CCCC DDDD EEEE FFFF GGGG HHHH IIII JJJJ KKKK LLLL\" speed max
+  goto R
+}
+scene R {
+  messages rows 4 at row 14
+  await say \"MMMM NNNN OOOO PPPP QQQQ RRRR SSSS TTTT UUUU VVVV WWWW XXXX\" speed max
+  wait 100
+}
+start S
+test T \"flushed\" in S {
+  tick 1
+  expect shown(\"JJJJ KKKK LLLL\")
+  expect shown(\"▼\")
+  press a
+  tick 1
+  expect shown(\"VVVV WWWW XXXX\")
+}
+",
+    );
+}
+
 /// An aborted say stops typing where it stood.
 #[test]
 fn a_race_that_ends_a_say_stops_its_typing() {

@@ -5,7 +5,7 @@ use crate::error::{DebugCheck, Fault, Limit, R, Unsupported};
 use crate::memory::{OwnerId, World};
 use crate::model::{Model, OwnerDef};
 use crate::race::RaceTurn;
-use crate::trail::{Env, ForOver, Frame, TrailLabel, Wait};
+use crate::trail::{Env, ForOver, Frame, Opted, TrailLabel, Wait};
 use crate::value::Val;
 
 /// The context a trail runs in: the program, the state, and whose trail.
@@ -19,6 +19,10 @@ pub struct Exec<'w, 'a> {
     /// killed actor's or an old scene's trails).
     pub label: Option<TrailLabel>,
     pub running: Running,
+    /// Whether the running code is inside an `allow tear { }` block: fresh
+    /// for a trail's turn, carried into a called body or a handler an
+    /// `emit` runs (trail.rs ▸ Opted).
+    pub tear: Opted,
 }
 
 /// Whose statements are running.
@@ -149,15 +153,15 @@ impl<'w, 'a> Exec<'w, 'a> {
         env: &mut Env,
         base: usize,
     ) -> R<Outcome<'a>> {
-        let opted = self.world.queue.opted.enter();
+        let opted = self.tear.enter();
         loop {
             self.world.steps += 1;
             if self.world.steps > self.world.step_budget {
-                self.world.queue.opted.restore(opted);
+                self.tear.restore(opted);
                 return Err(self.over_budget(frames));
             }
             if frames.is_empty() {
-                self.world.queue.opted.restore(opted);
+                self.tear.restore(opted);
                 return Ok(Outcome::Done);
             }
             self.note_tear(frames);
@@ -173,23 +177,23 @@ impl<'w, 'a> Exec<'w, 'a> {
                 Ok(flow) => flow,
                 Err(Fault::Stopped(_)) => Flow::Stop,
                 Err(e) => {
-                    self.world.queue.opted.restore(opted);
+                    self.tear.restore(opted);
                     return Err(e);
                 }
             };
             let applied = self.apply(flow, frames, env, base);
             if !matches!(applied, Ok(None)) {
-                self.world.queue.opted.restore(opted);
+                self.tear.restore(opted);
                 return applied.map(|out| out.expect("tested above"));
             }
         }
     }
 
     /// Whether the code about to run is inside an `allow tear { }` body:
-    /// `frames`, or the code that started their run (queue.rs ▸ Opted).
+    /// `frames`, or the code that started their run (trail.rs ▸ Opted).
     #[inline(never)]
     pub(crate) fn note_tear(&mut self, frames: &[Frame<'a>]) {
-        self.world.queue.opted.note(Frame::tear_allowed(frames));
+        self.tear.note(Frame::tear_allowed(frames));
     }
 
     /// Whether the running code's owner was killed this tick; out of line,

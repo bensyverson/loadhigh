@@ -82,8 +82,22 @@ impl<'a> Exec<'_, 'a> {
     /// each `finally` innermost first with the locals in scope where it is
     /// written, a losing branch's own locals included (04 ▸ 3, "in reverse
     /// nesting order"). Every `finally` runs once, even after one of them
-    /// stopped the trail, as at any stop.
+    /// stopped the trail, as at any stop. The abort is a run of `frames`:
+    /// whether its code is inside an `allow tear { }` is scoped to it
+    /// (trail.rs ▸ Opted), so it is as it was when the abort ends.
     pub fn abort(&mut self, frames: &mut Vec<Frame<'a>>, env: &mut Env, base: usize) -> R<Aborted> {
+        let saved = self.tear;
+        let out = self.abort_frames(frames, env, base);
+        self.tear.restore(saved);
+        out
+    }
+
+    fn abort_frames(
+        &mut self,
+        frames: &mut Vec<Frame<'a>>,
+        env: &mut Env,
+        base: usize,
+    ) -> R<Aborted> {
         let mut out = Aborted::default();
         while let Some(f) = frames.pop() {
             match f {
@@ -104,12 +118,9 @@ impl<'a> Exec<'_, 'a> {
                 } => {
                     // The branches, and then the `finally`, run as the
                     // frames left under the race are, inside an `allow
-                    // tear { }` or not (queue.rs ▸ Opted).
+                    // tear { }` or not (trail.rs ▸ Opted).
                     self.note_tear(frames);
-                    let opted = self.world.queue.opted.enter();
-                    let aborted = self.abort_branches(branches, prefix, env, base);
-                    self.world.queue.opted.restore(opted);
-                    out.add(aborted?);
+                    out.add(self.abort_branches(branches, prefix, env, base)?);
                     if let Some(body) = finally {
                         out.stopped |= self.run_finally(body, env, base)?;
                     }
@@ -122,7 +133,10 @@ impl<'a> Exec<'_, 'a> {
 
     /// Aborts each branch not done, its locals swapped in above `prefix`;
     /// weighed for the frames an abort of races nested in branches stacks
-    /// (depth.rs).
+    /// (depth.rs). Each branch's frames are a run started by the code
+    /// around the race, as when a branch runs (trail.rs ▸ Opted), so the
+    /// caller's `tear` must be the frames' around it, and is as it was
+    /// when this ends.
     pub(crate) fn abort_branches(
         &mut self,
         branches: Vec<Branch<'a>>,
@@ -131,6 +145,7 @@ impl<'a> Exec<'_, 'a> {
         base: usize,
     ) -> R<Aborted> {
         self.deeper(crate::depth::ABORT_WEIGHT, "race")?;
+        let saved = self.tear.enter();
         let mut total = Aborted::default();
         let mut out = Ok(());
         for mut b in branches.into_iter().filter(|b| !b.done) {
@@ -145,6 +160,7 @@ impl<'a> Exec<'_, 'a> {
             }
         }
         env.slots.truncate(prefix);
+        self.tear.restore(saved);
         self.shallower(crate::depth::ABORT_WEIGHT);
         out.map(|()| total)
     }

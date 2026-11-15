@@ -283,6 +283,7 @@ pub fn start_settings<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize
                     owner: OwnerId::Scene,
                     label: None,
                     running: crate::exec::Running::Trail,
+                    tear: crate::trail::Opted::default(),
                 };
                 let at = exec.text(&e.origin);
                 let Val::Asset(a) = exec.value(e, &mut Env::default(), 0)? else {

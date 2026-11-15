@@ -3,9 +3,10 @@
 //! owner; the armed tick (T, or T + N with a fade) is flushed with the
 //! display off; the body runs between that tick and the next, its writes
 //! landing at once; the cutting trail resumes at T + 1 (bare) or T + 2N,
-//! where the suspension lifts before phase 3. A `goto` in the body starts
-//! the new scene there: its first tick runs with the display off, and
-//! its next N ticks are fade-in ticks with every owner suspended.
+//! where the suspension lifts at the start of phase 3. A `goto` in the
+//! body starts the new scene there: its first tick runs with the display
+//! off, and its next N ticks are fade-in ticks with every owner
+//! suspended, a fade-in no later scene start keeps.
 //!
 //! A test's `tick k` runs k ticks, so after `tick k` ticks 0 to k − 1
 //! have run.

@@ -109,7 +109,7 @@ fn own_shape(e: &Expr<'_>, want: &Type) -> Option<Type> {
 }
 
 /// B - A for a rule whose bounds are integer literals, B no less than A.
-fn literal_len(lo: &Expr<'_>, hi: &Expr<'_>) -> Option<u32> {
+pub(super) fn literal_len(lo: &Expr<'_>, hi: &Expr<'_>) -> Option<u32> {
     let int = |e: &Expr<'_>| match e.kind {
         ExprKind::Lit(ldh_syntax::ast::LitKind::Int, text) => crate::expr::parse_int(text),
         _ => None,

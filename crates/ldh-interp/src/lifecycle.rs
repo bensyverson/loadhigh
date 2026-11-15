@@ -45,6 +45,7 @@ impl<'a> Exec<'_, 'a> {
             owner,
             label: None,
             running: crate::exec::Running::Trail,
+            tear: self.tear,
         };
         let mut killed = false;
         for f in &def.fields {
@@ -360,6 +361,10 @@ pub fn start_scene<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize) -
     world.spawn_order.clear();
     world.suspension = None;
     world.cut = None;
+    // A fade-in belongs to the scene a cut's `goto` handed it to (04 §7 ▸
+    // A `goto` in a cut body), so a later start drops it (review rv97 F3);
+    // cut.rs hands it on after this start.
+    world.fade_in = None;
     // The new scene's, with no fields yet, while its defaults are computed,
     // so a default cannot read the old scene's fields.
     world.scene = start_state(def, Vec::new());
@@ -378,6 +383,7 @@ pub fn start_scene<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize) -
         owner: OwnerId::Scene,
         label: None,
         running: crate::exec::Running::Trail,
+        tear: crate::trail::Opted::default(),
     }
     .start_fields(OwnerId::Scene, def)?;
     crate::assets::start_settings(model, world, index)
@@ -407,6 +413,7 @@ fn abort_trails<'a>(model: &Model<'a>, world: &mut World<'a>, owner: OwnerId) ->
             owner,
             label: None,
             running: crate::exec::Running::Trail,
+            tear: crate::trail::Opted::default(),
         };
         // The slot's death or the scene change ends any suspension here.
         exec.abort(&mut t.frames, &mut t.env, 0)?;

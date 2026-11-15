@@ -118,8 +118,7 @@ impl<'a> Exec<'_, 'a> {
     /// an `allow tear { }` block (question 518); `glyphs` are a text's, or
     /// None for tiles.
     pub(crate) fn queue_write(&mut self, w: Write, glyphs: Option<&[char]>) -> R<()> {
-        let allow = self.model.typed.scenes[self.world.scene_index].allow_tear
-            || self.world.queue.opted.now;
+        let allow = self.model.typed.scenes[self.world.scene_index].allow_tear || self.tear.now;
         let b = &self.model.profile().write_budget;
         self.world.queue.write(b, w, allow, glyphs);
         Ok(())

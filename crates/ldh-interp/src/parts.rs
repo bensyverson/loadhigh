@@ -68,8 +68,7 @@ pub fn set_started(model: &Model<'_>, world: &mut World<'_>, from: usize, to: us
 /// start's implicit cut they are written at once, and in any other scene
 /// nothing is queued.
 pub fn assigned(model: &Model<'_>, world: &mut World<'_>, sprite: usize, part: u16) {
-    let behind_cut = world.flush_through.is_some_and(|t| world.ticks <= t);
-    if behind_cut || !holds(model, world, world.scene_index, sprite) {
+    if world.flushed() || !holds(model, world, world.scene_index, sprite) {
         return;
     }
     let set = &mut world.in_set;

@@ -51,6 +51,7 @@ pub(crate) mod debug_body;
 pub(crate) mod debug_program;
 mod decl_types;
 mod decls;
+mod dialog_choice;
 mod emit_values;
 mod error_nodes;
 mod events;

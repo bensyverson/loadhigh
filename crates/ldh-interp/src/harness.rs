@@ -96,6 +96,7 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
             owner: OwnerId::Scene,
             label: None,
             running: Running::Body,
+            tear: crate::trail::Opted::default(),
         }
     }
 

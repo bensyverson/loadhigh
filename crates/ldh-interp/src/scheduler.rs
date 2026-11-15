@@ -33,6 +33,7 @@ impl<'w, 'a> Exec<'w, 'a> {
             owner,
             label: Some(label),
             running: crate::exec::Running::Trail,
+            tear: self.tear,
         }
     }
 
@@ -358,6 +359,7 @@ pub fn logic<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
         owner: OwnerId::Scene,
         label: None,
         running: crate::exec::Running::Trail,
+        tear: crate::trail::Opted::default(),
     };
     let mut owners = vec![OwnerId::Scene];
     owners.extend(exec.world.live());
@@ -385,7 +387,9 @@ pub fn logic<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
             }
         }
     }
-    // Phase 3: the scene, then its actors in slot order (04 ▸ 3).
+    // Phase 3: a cut's suspension lifts first (cut.rs), then the scene,
+    // then its actors in slot order (04 ▸ 3).
+    crate::cut::lift(exec.world);
     for o in owners {
         exec.turn(o)?;
     }

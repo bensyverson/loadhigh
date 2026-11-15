@@ -10,6 +10,42 @@ use ldh_tables::Scalar;
 
 use crate::value::Val;
 
+/// Whether the code running now is inside an `allow tear { }` block
+/// (question 518): `now` is true while the frames run innermost (a race
+/// branch's, a called body's, an `emit`'s handler's, a `finally`'s) hold
+/// the block's marker, or while the code that started that run was itself
+/// inside one (`outer`). It belongs to the running [`crate::exec::Exec`],
+/// so it starts false at every trail's turn and every phase 5 abort and
+/// ends with them; inside one, every run of frames and every abort is
+/// scoped by [`Opted::enter`] and [`Opted::restore`], so an opt-in ends
+/// with the frames that hold the marker however they are left (review
+/// rv97 F1). Outside any run both are false, so the runtime's own writes
+/// (a map draw, the stream) are not opted in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Opted {
+    outer: bool,
+    pub now: bool,
+}
+
+impl Opted {
+    /// A run of frames starts: what started it is its `outer`. Gives what
+    /// to [`Opted::restore`] when the run ends.
+    pub fn enter(&mut self) -> Opted {
+        let saved = *self;
+        self.outer = self.now;
+        saved
+    }
+
+    pub fn restore(&mut self, saved: Opted) {
+        *self = saved;
+    }
+
+    /// `now` for frames that hold the block's marker or not.
+    pub fn note(&mut self, inside: bool) {
+        self.now = self.outer || inside;
+    }
+}
+
 /// Which of its owner's trails: a handler by declaration index, or the
 /// main script.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]

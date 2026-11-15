@@ -300,11 +300,13 @@ test T \"seamless\" in A {
     );
 }
 
-/// A menu after a say, both in the box with no `at` (question 497 (a)):
-/// the menu draws over the say's first row without blanking it, so the
-/// say's letters past the item stay beside it. Passing documents it.
+/// A menu after a say, both in the box with no `at` (question 497 (a)).
+/// This probe held the behavior before the ruling, the say's letters past
+/// the item left beside it (`▶ALLO THERE`); rulings ▸ Eighty-seventh round
+/// 3 has a menu blank each box row its items take before drawing, so the
+/// say's letters on those rows are gone.
 #[test]
-fn a_menu_after_a_say_draws_over_the_says_text() {
+fn a_menu_after_a_say_blanks_the_says_text_on_its_rows() {
     all_pass(
         "\
 scene M {
@@ -318,7 +320,9 @@ test T \"overlap\" in M {
   tick 2
   press a
   tick 1
-  expect shown(\"▶ALLO THERE\")
+  expect shown(\"▶A\")
+  expect !shown(\"ALLO\")
+  expect !shown(\"THERE\")
 }
 ",
     );

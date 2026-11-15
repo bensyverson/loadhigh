@@ -112,12 +112,10 @@ impl<'a> Elab<'a, '_> {
                 // Part 12 ▸ Positions: text, as for `say` (review rv47 F4).
                 let text = operands.first().ok_or_else(parser)?;
                 let text = self.shown(text, "dialog");
+                // A list of texts (rulings ▸ Eighty-seventh round 3).
                 let choice = self
                     .operand_after(operands, &["choice"])
-                    .map(|c| {
-                        let v = self.synth(c);
-                        self.typed(v)
-                    })
+                    .map(|c| self.dialog_choice(c))
                     .transpose();
                 Ok(IrWait::Dialog {
                     text: text?,

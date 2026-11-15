@@ -122,3 +122,38 @@ fn an_emits_handlers_entered_inside_the_block_are_opted_in() {
     );
     assert_eq!(queue(&src, 3), [(0, 0), (65, 1), (0, 1)]);
 }
+
+// ---- an abort's `finally` (review rv97 F1) ----------------------------------
+
+/// A race inside the block whose actor is killed: phase 5 aborts it, and
+/// its `finally`, inside the block, is opted in.
+#[test]
+fn a_killed_actors_finally_inside_the_block_is_opted_in() {
+    let src = format!(
+        "{GAME}actor A 8x8 {{\n  allow tear {{\n    race {{ wait 99 }} with {{ wait 99 }} finally {{\n{}    }}\n  }}\n}}\nvar a: A? = none\nscene Level {{\n  a = spawn A\n  wait 2\n  if let q = a {{\n    kill q\n  }}\n  wait 9\n}}\nstart Level\n",
+        three_texts("      ")
+    );
+    assert_eq!(queue(&src, 4), [(0, 0), (0, 0), (65, 1), (0, 1)]);
+}
+
+/// A race inside the block whose losing branch holds a race of its own:
+/// that race's `finally`, run as the branch is aborted, is inside the
+/// block too, though no frame of the branch is the block's.
+#[test]
+fn a_losing_branchs_finally_inside_the_block_is_opted_in() {
+    let src = format!(
+        "{GAME}scene Level {{\n  wait 1\n  allow tear {{\n    race {{ yield }} with {{\n      race {{ wait 99 }} with {{ wait 99 }} finally {{\n{}      }}\n    }}\n  }}\n  wait 9\n}}\nstart Level\n",
+        three_texts("        ")
+    );
+    assert_eq!(queue(&src, 4), [(0, 0), (0, 0), (65, 1), (0, 1)]);
+}
+
+/// After that abort, the trail's own writes past the block are not.
+#[test]
+fn a_write_after_an_aborted_race_inside_the_block_is_not_opted_in() {
+    let src = format!(
+        "{GAME}scene Level {{\n  allow tear {{\n    race {{ yield }} with {{\n      race {{ wait 99 }} with {{ wait 99 }}\n    }}\n  }}\n{}  wait 9\n}}\nstart Level\n",
+        three_texts("  ")
+    );
+    torn_at_1(&src);
+}

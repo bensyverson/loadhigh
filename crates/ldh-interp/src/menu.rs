@@ -13,12 +13,20 @@
 //! picks the item under the cursor, else B backs out, else Down (Right
 //! across) moves to the next enabled item and Up (Left) to the previous,
 //! past an end only with `wrap`. What was drawn stays drawn.
+//!
+//! Before drawing, a menu blanks each row of the message box its items
+//! take, so a say's leftover letters never stand beside them (rulings ▸
+//! Eighty-seventh round 3): such a row is written whole, 20 cells from
+//! column 0, blank but for its items, one write for the row.
+
+use std::ops::Range;
 
 use ldh_ir::Button;
 use ldh_ir::ast::{Axis, Layer, Menu, MenuOption, MenuSource, SceneSetting};
 
 use crate::error::{R, Unsupported};
 use crate::exec::Exec;
+use crate::say::BOX_COLS;
 use crate::trail::Env;
 use crate::waits::{Step, back, pick};
 
@@ -41,6 +49,9 @@ pub(crate) struct MenuRun {
     layer: Layer,
     x: i64,
     y: i64,
+    /// The rows of the scene's message box, blanked where the items take
+    /// them; empty with no box.
+    boxed: Range<i64>,
 }
 
 impl<'a> Exec<'_, 'a> {
@@ -59,8 +70,13 @@ impl<'a> Exec<'_, 'a> {
         for e in es {
             items.push(self.glyphs(e, env, base)?);
         }
-        let (mut x, mut y) = self.menu_origin();
+        let boxed = self.box_rows();
+        let (mut x, mut y) = (1, boxed.start);
+        if boxed.is_empty() {
+            (x, y) = (0, 0);
+        }
         let mut run = MenuRun::new(items, self.text_layer(), (x, y));
+        run.boxed = boxed;
         let mut start = 0;
         for o in &m.options {
             match o {
@@ -89,18 +105,21 @@ impl<'a> Exec<'_, 'a> {
         Ok(run)
     }
 
-    /// Where a menu with no `at` is drawn: column 1 of the message box's
-    /// first row, or the layer's top left.
-    fn menu_origin(&self) -> (i64, i64) {
+    /// The rows of the scene's message box, or none. A menu with no `at`
+    /// is drawn from column 1 of its first row, or the layer's top left.
+    fn box_rows(&self) -> Range<i64> {
         let scene = &self.model.typed.scenes[self.world.scene_index];
         scene
             .settings
             .iter()
             .find_map(|s| match *s {
-                SceneSetting::Messages { at_row, .. } => Some((1, i64::from(at_row))),
+                SceneSetting::Messages { at_row, rows, .. } => {
+                    let top = i64::from(at_row);
+                    Some(top..top + i64::from(rows))
+                }
                 _ => None,
             })
-            .unwrap_or((0, 0))
+            .unwrap_or(0..0)
     }
 }
 
@@ -118,6 +137,7 @@ impl MenuRun {
             layer,
             x,
             y,
+            boxed: 0..0,
         }
     }
 
@@ -181,16 +201,7 @@ impl MenuRun {
             return Ok(Step::Wait);
         }
         if fresh {
-            for i in 0..self.items.len() {
-                let (c, r) = self.cell(i);
-                let mut g = vec![self.mark(i)];
-                g.extend_from_slice(&self.items[i]);
-                // Across, the cell between two items is drawn blank.
-                if self.across && i + 1 < self.items.len() {
-                    g.push(' ');
-                }
-                x.queue_text(Some(self.layer), c, r, &g, at)?;
-            }
+            self.draw(x, at)?;
             return Ok(Step::Wait);
         }
         let w = &x.world;
@@ -226,6 +237,41 @@ impl MenuRun {
             }
         }
         Ok(Step::Wait)
+    }
+
+    /// The menu's first drawing: each item at its cell, and each box row
+    /// an item takes written whole, blank but for its items.
+    fn draw(&self, x: &mut Exec<'_, '_>, at: &str) -> R<()> {
+        let mut whole: Vec<(i64, Vec<char>)> = Vec::new();
+        for i in 0..self.items.len() {
+            let (c, r) = self.cell(i);
+            let mut g = vec![self.mark(i)];
+            g.extend_from_slice(&self.items[i]);
+            // Across, the cell between two items is drawn blank.
+            if self.across && i + 1 < self.items.len() {
+                g.push(' ');
+            }
+            let Some(from) = usize::try_from(c).ok().filter(|_| self.boxed.contains(&r)) else {
+                x.queue_text(Some(self.layer), c, r, &g, at)?;
+                continue;
+            };
+            let k = match whole.iter().position(|(row, _)| *row == r) {
+                Some(k) => k,
+                None => {
+                    whole.push((r, vec![' '; BOX_COLS]));
+                    whole.len() - 1
+                }
+            };
+            let line = &mut whole[k].1;
+            if line.len() < from + g.len() {
+                line.resize(from + g.len(), ' ');
+            }
+            line[from..from + g.len()].copy_from_slice(&g);
+        }
+        for (r, line) in whole {
+            x.queue_text(Some(self.layer), 0, r, &line, at)?;
+        }
+        Ok(())
     }
 
     /// Where the cursor moves on a key, forward or back: the nearest

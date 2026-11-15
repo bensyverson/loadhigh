@@ -4374,3 +4374,4 @@
 {"v":1,"rep":"TExM6F","seq":4374,"ts":1794718142864,"actor":"fix97","type":"criterion_state","task":"PlcIYD","data":{"label":"each item built or written, with tests red first where behavior changes","state":"passed","prior":"pending","short_id":"SXy"}}
 {"v":1,"rep":"TExM6F","seq":4375,"ts":1794718152636,"actor":"fix97","type":"released","task":"SVqPki","data":{"was_claimed_by":"fix97","was_expires_at":1794730981}}
 {"v":1,"rep":"TExM6F","seq":4376,"ts":1794718152724,"actor":"fix97","type":"released","task":"PlcIYD","data":{"was_claimed_by":"fix97","was_expires_at":1794730981}}
+{"v":1,"rep":"TExM6F","seq":4377,"ts":1794718267166,"actor":"claude","type":"done","task":"3XJtOF","data":{"note":"Built by agent selfhold, committed 44217a19: item 1 D-TYPE-HOLDS-ITSELF; items 2, 3 to questions 530, 528 (not ruled). Unreviewed.","cascade":false,"criteria_waived":["each refused with a code 08 names, or its question ruled"],"was_status":"available"}}

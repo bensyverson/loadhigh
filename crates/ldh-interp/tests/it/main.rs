@@ -65,6 +65,7 @@ mod rv90_probes;
 mod rv91_probes;
 mod rv93_probes;
 mod rv95_probes;
+mod rv97_probes;
 mod saved;
 mod seamless;
 mod seamless_fade;

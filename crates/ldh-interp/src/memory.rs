@@ -325,6 +325,13 @@ impl<'a> World<'a> {
         out
     }
 
+    /// Whether this tick's drain is a display-off flush, unbudgeted: tick
+    /// 0, a `goto`'s tick and its new scene's first, a cut's armed tick
+    /// (04 §7 ▸ Scene start; cut.rs).
+    pub fn flushed(&self) -> bool {
+        self.flush_through.is_some_and(|t| self.ticks <= t)
+    }
+
     /// Whether trail `label` of `owner` is frozen now: a suspension is in
     /// force, this is not its issuer, and one of its levels freezes the
     /// owner (04 ▸ 5).

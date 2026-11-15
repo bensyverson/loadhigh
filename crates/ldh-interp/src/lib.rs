@@ -203,6 +203,7 @@ impl<'a> Interp<'a> {
                         owner: OwnerId::Scene,
                         label: None,
                         running: crate::exec::Running::Trail,
+                        tear: crate::trail::Opted::default(),
                     };
                     let at = exec.text(&e.origin);
                     exec.value(e, &mut Default::default(), 0)
@@ -228,7 +229,8 @@ impl<'a> Interp<'a> {
         self.world.steps = 0;
         self.world.wlog.clear();
         self.world.cur = None;
-        // A cut's body runs between ticks (cut.rs).
+        // A cut's body runs between ticks; its suspension lifts in phase 3
+        // (cut.rs).
         cut::between(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
         // Phase 1: the latch, opposing directions masked.
         self.world.prev = self.world.held;

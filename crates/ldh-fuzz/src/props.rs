@@ -83,7 +83,7 @@ pub const NOT_YET_BUILT: &[&str] = &[
     "a say or dialog in a scene with no message box, which the checker does not refuse (question 495)",
     "a message box in a declared font (whether it is fixed or variable is not in the typed AST)",
     "a `menu targets` list (a record's `name: text` field: the interpreter stores no text)",
-    "a dialog choice that is no list of texts",
+    "a dialog choice other than a list literal (a named list of texts, an array rule)",
     "this `match` pattern",
     "a `let` clause pattern other than a name",
     "a field of this type",

@@ -114,6 +114,7 @@ impl<'a> Exec<'_, 'a> {
             owner: self.owner,
             label: self.label,
             running: crate::exec::Running::Body,
+            tear: self.tear,
         };
         // A write after the call is the calling statement's (wlog.rs).
         let calling = inner.world.cur;
@@ -201,6 +202,7 @@ pub(crate) fn run_proc<'a>(
         owner: crate::memory::OwnerId::Scene,
         label: None,
         running: crate::exec::Running::Trail,
+        tear: crate::trail::Opted::default(),
     };
     exec.run_body(id, bound, &mut Env::default(), at)
         .map(|_| ())

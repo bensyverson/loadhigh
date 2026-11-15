@@ -15,7 +15,7 @@
 //!
 //! A write opts its group in when its scene is declared `allow tear`, or
 //! when it is made while the running code is inside an `allow tear { }`
-//! block ([`Opted`]; question 518).
+//! block (trail.rs ▸ Opted; question 518).
 //!
 //! Not built: the `double` lane, its flips and twins (no construct of the
 //! typed AST queues a flip: open question 450), so `pending`, `shown` and
@@ -79,39 +79,6 @@ pub struct Queue {
     /// What the open tick's group will count when a drain stops in it.
     open_tearing: Tearing,
     pub tear: u32,
-    /// Whether the code running now is inside an `allow tear { }` block.
-    pub opted: Opted,
-}
-
-/// Whether the code running now is inside an `allow tear { }` block
-/// (question 518): `now` is true while the frames of the trail run
-/// innermost (a race branch's, a called body's, an `emit`'s handler's)
-/// hold the block's marker, or while the code that started that run was
-/// itself inside one (`outer`). Outside any run both are false, so the
-/// runtime's own writes (a map draw, the stream) are not opted in.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Opted {
-    outer: bool,
-    pub now: bool,
-}
-
-impl Opted {
-    /// A run of frames starts: what started it is its `outer`. Gives what
-    /// to [`Opted::restore`] when the run ends.
-    pub fn enter(&mut self) -> Opted {
-        let saved = *self;
-        self.outer = self.now;
-        saved
-    }
-
-    pub fn restore(&mut self, saved: Opted) {
-        *self = saved;
-    }
-
-    /// `now` for frames that hold the block's marker or not.
-    pub fn note(&mut self, inside: bool) {
-        self.now = self.outer || inside;
-    }
 }
 
 impl Queue {

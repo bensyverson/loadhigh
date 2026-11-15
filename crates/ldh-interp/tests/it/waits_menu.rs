@@ -2,7 +2,9 @@
 //! read by `ldh test` blocks as waits.rs reads `say`: questions 497 (the
 //! menu's layout and keys) and 498 (the dialog's pages and choice).
 
-use crate::waits::passes;
+use ldh_interp::TestOutcome;
+
+use crate::waits::{outcomes, passes};
 
 // ---- menu --------------------------------------------------------------
 
@@ -157,6 +159,79 @@ test T \"axis\" in M {
     );
 }
 
+// ---- a menu after a say (rulings ▸ Eighty-seventh round 3) --------------
+
+/// A say of three lines, then a menu: the program, its `menu` call given.
+fn after_say(menu: &str) -> String {
+    format!(
+        "\
+scene M {{
+  messages rows 4 at row 14
+  await say \"AAAA BBBB CCCC DDDD EEEE FFFF GGGG HHHH IIII\" speed max
+  let c = {menu}
+  wait 100
+}}
+start M
+"
+    )
+}
+
+/// Before drawing, a menu blanks each box row its items take, so the
+/// say's letters there are gone; a box row it does not take keeps them.
+#[test]
+fn a_menu_blanks_each_box_row_its_items_take() {
+    passes(&format!(
+        "{}test T \"rows\" in M {{
+  tick 2
+  press a
+  tick 1
+  expect shown(\"▶X\")
+  expect shown(\" Y\")
+  expect !shown(\"AAAA\")
+  expect !shown(\"CCCC\")
+  expect !shown(\"DDDD\")
+  expect shown(\"GGGG HHHH IIII\")
+}}
+",
+        after_say("await menu [\"X\", \"Y\"]")
+    ));
+}
+
+/// Across, the one box row it takes is blanked whole.
+#[test]
+fn a_horizontal_menu_blanks_its_box_row() {
+    passes(&format!(
+        "{}test T \"across\" in M {{
+  tick 2
+  press a
+  tick 1
+  expect shown(\"▶X  Y\")
+  expect !shown(\"CCCC\")
+  expect shown(\"DDDD EEEE FFFF\")
+}}
+",
+        after_say("await menu [\"X\", \"Y\"] axis horizontal")
+    ));
+}
+
+/// A menu `at` the box's lower rows blanks those, not the rows above.
+#[test]
+fn a_menu_at_lower_box_rows_blanks_only_those() {
+    passes(&format!(
+        "{}test T \"lower\" in M {{
+  tick 2
+  press a
+  tick 1
+  expect shown(\"▶X\")
+  expect shown(\"AAAA BBBB CCCC\")
+  expect shown(\"DDDD EEEE FFFF\")
+  expect !shown(\"HHHH\")
+}}
+",
+        after_say("await menu [\"X\", \"Y\"] at (3, 16)")
+    ));
+}
+
 // ---- dialog ------------------------------------------------------------
 
 /// `dialog … choice […]`: the text typed as `say` types it, then the
@@ -212,6 +287,64 @@ test T \"plain\" in D {
   expect shown(\"▼\")
   press a
   expect picked == 0
+}
+",
+    );
+}
+
+// ---- a dialog's choice as the checker types it (rulings ▸ Eighty-seventh
+// round 3) ------------------------------------------------------------------
+
+/// A named list of texts checks (it is a list of texts), and the
+/// interpreter, which stores no text, stops at it as not yet built.
+#[test]
+fn a_named_list_of_texts_as_a_choice_stops_the_run_as_not_yet_built() {
+    let got = outcomes(
+        "\
+let opts = [\"YES\", \"NO\"]
+scene D {
+  messages rows 4 at row 14
+  let c = await dialog \"Key?\" choice opts
+  wait 100
+}
+start D
+test T \"named\" in D {
+  tick 2
+}
+",
+    );
+    match &got[0].1 {
+        TestOutcome::Stopped { error, .. } => {
+            assert!(format!("{error:?}").contains("list literal"), "{error:?}");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// `choice []` checks as a list of no texts (question 531); the dialog
+/// then offers no option, so only B answers it.
+#[test]
+fn an_empty_choice_is_answered_by_b_alone() {
+    passes(
+        "\
+var picked: u8 = 99
+scene D {
+  messages rows 4 at row 14
+  let c = await dialog \"Key?\" choice []
+  match c {
+    .Pick(i) => { picked = i }
+    .Back => { picked = 50 }
+  }
+  wait 100
+}
+start D
+test T \"empty\" in D {
+  tick 12
+  press a
+  expect picked == 99
+  tick 1
+  press b
+  expect picked == 50
 }
 ",
     );

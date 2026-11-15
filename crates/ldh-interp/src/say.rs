@@ -34,7 +34,7 @@ const TEXT_COL: i64 = 1;
 /// The column of ▼, on the box's last row.
 const MORE_COL: i64 = 19;
 /// A box row blanked, from column 0.
-const BOX_COLS: usize = 20;
+pub(crate) const BOX_COLS: usize = 20;
 const MORE: char = '\u{25BC}';
 /// The ticks a letter takes when the statement names no speed (05 ▸ Text
 /// and font: "a game-level constant … not yet fixed"; question 495).
@@ -47,7 +47,12 @@ const NO_BOX: &str = "a say or dialog in a scene with no message box, which the 
 /// which kind a declared font is.
 const BOX_FONT: &str =
     "a message box in a declared font (whether it is fixed or variable is not in the typed AST)";
-const CHOICE_LIST: &str = "a dialog choice that is no list of texts";
+/// The checker types a choice as a list of texts (rulings ▸ Eighty-seventh
+/// round 3), so a checked program reaches this only with a list that is no
+/// literal, whose texts the interpreter does not store; a hand-made tree
+/// with no list at all stops here too.
+const CHOICE_LIST: &str =
+    "a dialog choice other than a list literal (a named list of texts, an array rule)";
 
 /// A `say` or `dialog` in progress.
 pub(crate) struct SayRun {
@@ -160,7 +165,9 @@ impl<'a> Exec<'_, 'a> {
 /// (04 §7: `max` draws "as fast as the write budget allows"; question
 /// 495), so it never starves the tick's writes queued before its step (04
 /// §7 ▸ Speed). The scene's static W for writes queued after it is not
-/// computed anywhere yet, so it is 0 here (question 517).
+/// computed anywhere yet, so it is 0 here (question 517). A tick flushed
+/// with the display off has no budget (04 §7 ▸ Scene start), so there the
+/// share is unbounded (review rv97).
 struct Share {
     left: u32,
     entry: u32,
@@ -169,6 +176,12 @@ struct Share {
 impl Share {
     fn new(x: &Exec<'_, '_>) -> Self {
         let b = &x.model.profile().write_budget;
+        if x.world.flushed() {
+            return Share {
+                left: u32::MAX,
+                entry: b.entry,
+            };
+        }
         let queued = x.world.queue.open_charge(b);
         Share {
             left: b

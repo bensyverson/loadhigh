@@ -5,8 +5,10 @@
 //! Fifteenth round 3). The armed tick, T for a bare cut and T + N with a
 //! fade, publishes with the display off, so its drain is a flush; the
 //! body runs between it and the next tick as its trail's proc body, its
-//! writes landing at once; and the suspension lifts at the start of the
-//! tick the trail resumes in, T + 1 or T + 2N, before phase 3.
+//! writes landing at once; and the suspension lifts at the start of
+//! phase 3 of the tick the trail resumes in, T + 1 or T + 2N, as a
+//! `suspend others { wait 1 }` issued in tick T lifts at its issuer's turn
+//! there, so phase 2 of that tick is still frozen (review rv97 F2).
 //!
 //! A `goto` in the body starts the new scene between those ticks: the old
 //! scene's trails are aborted there, the new scene's first tick runs with
@@ -109,8 +111,7 @@ fn flush(world: &mut World<'_>, t: u32) {
 }
 
 /// Between ticks, before the tick `world.ticks` begins: a faded cut's
-/// armed tick is to be flushed; the body runs after the armed tick; the
-/// suspension lifts in the tick the trail resumes in.
+/// armed tick is to be flushed; the body runs after the armed tick.
 pub fn between<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
     let Some(cut) = world.cut else {
         return Ok(());
@@ -122,14 +123,20 @@ pub fn between<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
     if !cut.ran && now == cut.armed() + 1 {
         run_body(model, world, cut)?;
     }
+    Ok(())
+}
+
+/// At the start of phase 3: the suspension of a cut whose body has run
+/// lifts in the tick its trail resumes in (04 §7 ▸ `cut`, pacing and tick
+/// count).
+pub fn lift(world: &mut World<'_>) {
     if let Some(cut) = world.cut
         && cut.ran
-        && now >= cut.resumes()
+        && world.ticks >= cut.resumes()
     {
         world.release(cut.issuer, &OTHERS);
         world.cut = None;
     }
-    Ok(())
 }
 
 /// The body, with the trail's locals, after the armed tick's queued
@@ -160,6 +167,7 @@ fn run_body<'a>(model: &Model<'a>, world: &mut World<'a>, cut: Cutting<'a>) -> R
             owner,
             label: Some(label),
             running: Running::Body,
+            tear: crate::trail::Opted::default(),
         };
         out = exec.run(&mut frames, &mut trail.env, 0).map(|_| ());
     }
