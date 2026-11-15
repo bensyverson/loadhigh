@@ -1,84 +1,117 @@
-//! Question 603's interim bound on a stored text's copies (review rv115
-//! F1): a stored template copies a local's or a parameter's value, and a
-//! `text` local's value is itself a template, so `s = "{s}"` in a loop
-//! nested one template in the next at every store, without bound, until
-//! the interpreter overflowed its stack. Until question 603 rules what
-//! copying a `text` hole means, a store past these bounds stops by name.
+//! A text copied into a stored template (rulings ▸ Ninety-third round 1,
+//! question 603 (a)): a hole that names a local or a parameter takes its
+//! value when the template is stored (question 597 (1) (b)), and a text's
+//! value is the glyphs it shows, so every text in that value is copied as
+//! the glyphs it shows then, its own holes read at the store. A stored text
+//! so holds one level of template: glyph runs, its own holes, and copies
+//! that are glyph runs too, never a template inside a template (`s = "{s}"`
+//! in a loop nested one level a store until review rv115 F1).
+//!
+//! What a store copies lands in its text place's glyph buffer, which holds
+//! at most as many glyphs as the hardware's map has cells (1,024 on `dmg`),
+//! the most a text drawn whole can show (question 465): a store that would
+//! copy more is the debug check `text_too_long`.
 
-use crate::error::{R, Unsupported};
-use crate::text::{Source, Step, Text, TextPart};
+use ldh_ir::ast::{Glyph, Glyphs};
+
+use crate::error::{DebugCheck, R, Unsupported};
+use crate::exec::Exec;
+use crate::text::{HOLE_KIND, HoleKind, Source, Text, TextPart};
+use crate::text_format::{Sink, number};
+use crate::trail::Env;
 use crate::value::Val;
 
-/// A stored text that would copy texts more than [`MAX_COPIES`] deep, or
-/// hold more than [`MAX_PARTS`] pieces, which the interpreter stops by name
-/// until question 603 rules what copying a `text` hole means.
-const COPIES_TOO_DEEP: &str =
-    "a stored text nesting copied texts more than 8 deep or past 4,096 pieces (open question 603)";
-/// How many texts a stored text may nest through holes copied from a local
-/// or a parameter (question 603's interim bound): `s = "{s}"` in a loop
-/// nests one more at every store, without bound otherwise.
-const MAX_COPIES: usize = 8;
-/// How many pieces (glyph runs and holes) a stored text may hold through
-/// its copies: a template of 16 copies of a local grows 16 times a store.
-const MAX_PARTS: usize = 4_096;
-
-/// Stops the store of `text` at `at`, by name, when it is past the bounds.
-pub(crate) fn within_bounds(text: &Text, at: &str) -> R<()> {
-    if within_copy_bounds(text) {
+impl Exec<'_, '_> {
+    /// Value `v`, a local's or a parameter's taken into a stored template,
+    /// every text in it made the glyphs it shows now; `held` counts the
+    /// glyphs the store has copied so far, which stop past the map's cells.
+    pub(crate) fn copy_value(
+        &mut self,
+        v: &mut Val,
+        env: &mut Env,
+        at: &str,
+        held: &mut usize,
+    ) -> R<()> {
+        match v {
+            Val::Text(t) => {
+                let room = self.map_cells();
+                let mut out = Copied {
+                    parts: Vec::new(),
+                    held: *held,
+                    room,
+                };
+                self.render_into(t, env, at, &mut Vec::new(), &mut out)?;
+                if out.full() {
+                    let cells = u32::try_from(room).unwrap_or(u32::MAX);
+                    return Err(DebugCheck::TextTooLong { cells }.into());
+                }
+                *held = out.held;
+                *t = Text(out.parts);
+            }
+            // Bounded by the type's nesting, which the checker limits.
+            Val::Array(items) | Val::Ring(items) | Val::Record(items) | Val::Variant(_, items) => {
+                for item in items {
+                    self.copy_value(item, env, at, held)?;
+                }
+            }
+            _ => {}
+        }
         Ok(())
-    } else {
-        Err(Unsupported::new(COPIES_TOO_DEEP, at).into())
     }
 }
 
-/// Whether this text, as stored, nests copied texts at most
-/// [`MAX_COPIES`] deep and holds at most [`MAX_PARTS`] pieces through
-/// them. A worklist: what it walks is the copies' values, records and
-/// arrays included, whose nesting the stored bound and `MAX_NESTING`
-/// limit, not the stack.
-fn within_copy_bounds(text: &Text) -> bool {
-    let mut parts = 0usize;
-    let mut texts: Vec<(&Text, usize)> = vec![(text, 0)];
-    let mut sources: Vec<(&Source, usize)> = Vec::new();
-    let mut vals: Vec<(&Val, usize)> = Vec::new();
-    while let Some((t, depth)) = texts.pop() {
-        if depth > MAX_COPIES {
-            return false;
-        }
-        parts += t.0.len();
-        if parts > MAX_PARTS {
-            return false;
-        }
-        for p in &t.0 {
-            if let TextPart::Hole { source, .. } = p {
-                sources.push((source, depth));
-            }
-        }
-        while let Some((s, d)) = sources.pop() {
-            match s {
-                Source::Fixed(v) => vals.push((v, d)),
-                Source::Place { .. } | Source::Single(_) => {}
-                Source::ActorField { actor, .. } => sources.push((actor, d)),
-                Source::Row { index, .. } => sources.push((index, d)),
-                Source::Convert { value, .. } => sources.push((value, d)),
-                Source::Step { base, step } => {
-                    sources.push((base, d));
-                    if let Step::Index(i) = step {
-                        sources.push((i, d));
-                    }
-                }
-            }
-        }
-        while let Some((v, d)) = vals.pop() {
-            match v {
-                Val::Text(inner) => texts.push((inner, d + 1)),
-                Val::Array(items) | Val::Ring(items) | Val::Record(items) => {
-                    vals.extend(items.iter().map(|i| (i, d)));
-                }
-                Val::Variant(_, items) => vals.extend(items.iter().map(|i| (i, d))),
-                _ => {}
-            }
+/// A text being copied: the glyph runs it shows, and the holes the
+/// renderer does not draw yet (an enum's name, an undrawn format), each
+/// kept as the value it read at the store, to stop only where it is drawn,
+/// as it did uncopied.
+struct Copied {
+    parts: Vec<TextPart>,
+    /// The glyphs the store has copied, this text's so far included.
+    held: usize,
+    /// How many the store may copy.
+    room: usize,
+}
+
+impl Copied {
+    /// Glyphs `g`, joined to the run before them.
+    fn push(&mut self, g: impl IntoIterator<Item = Glyph>) {
+        let g: Vec<Glyph> = g.into_iter().collect();
+        self.held += g.len();
+        match self.parts.last_mut() {
+            Some(TextPart::Glyphs(run)) => run.0.extend(g),
+            _ => self.parts.push(TextPart::Glyphs(Glyphs(g))),
         }
     }
-    true
+}
+
+impl Sink for Copied {
+    fn full(&self) -> bool {
+        self.held > self.room
+    }
+
+    fn glyphs(&mut self, g: &Glyphs, _at: &str) -> R<()> {
+        self.push(g.0.iter().cloned());
+        Ok(())
+    }
+
+    fn value(&mut self, v: &Val, kind: HoleKind, format: Option<&str>, at: &str) -> R<()> {
+        match (kind, v) {
+            (HoleKind::Integer, Val::Num(n)) => {
+                if let Ok(s) = number(n.raw(), format, at) {
+                    self.push(s.chars().map(Glyph::Char));
+                    return Ok(());
+                }
+            }
+            // A formatted text hole, which D-HOLE-FORMAT refuses: kept, it
+            // would be a template inside a template.
+            (HoleKind::Text, _) => return Err(Unsupported::new(HOLE_KIND, at).into()),
+            _ => {}
+        }
+        self.parts.push(TextPart::Hole {
+            source: Source::Fixed(Box::new(v.clone())),
+            kind,
+            format: format.map(str::to_owned),
+        });
+        Ok(())
+    }
 }

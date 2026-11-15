@@ -233,10 +233,13 @@ test T \"inout\" in S {
     );
 }
 
-/// A local of type `text` holding a stored template is copied as that
-/// template: its own holes stay what they were, here a live `var`.
+/// A local of type `text` holding a stored template is copied as the
+/// glyphs it shows at the store, its own holes read then: here a live
+/// `var`, so the 3 written after the store is not shown. This expected
+/// `[HP 3]`, 03 ▸ Templates' reading before question 603 (a) (rulings ▸
+/// Ninety-third round 1), which copied the template with its holes live.
 #[test]
-fn a_text_local_copies_its_template_whose_holes_stay_live() {
+fn a_text_local_copies_the_glyphs_it_shows() {
     passes(
         "var hp: u8 = 1
 var t: text = \"\"
@@ -250,7 +253,7 @@ scene S {
 start S
 test T \"nested\" in S {
   tick 2
-  expect shown(\"[HP 3]\")
+  expect shown(\"[HP 1]\")
 }
 ",
     );

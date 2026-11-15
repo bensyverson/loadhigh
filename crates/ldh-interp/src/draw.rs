@@ -12,7 +12,7 @@ use ldh_target::Write;
 use crate::error::{DebugCheck, Fault, R, Unsupported};
 use crate::exec::{Exec, Flow};
 use crate::screen::Cell;
-use crate::text_format::{Shown, chars};
+use crate::text_format::{Shown, Sink};
 use crate::trail::Env;
 use crate::value::Val;
 
@@ -201,7 +201,11 @@ impl<'a> Exec<'_, 'a> {
     ) -> R<Vec<char>> {
         let at = self.text(&e.origin);
         let g = match &e.kind {
-            ExprKind::Text(s) => chars(s, at)?,
+            ExprKind::Text(s) => {
+                let mut g = Shown::new(room);
+                g.glyphs(s, at)?;
+                g.done()?
+            }
             // Pong's `center(if p1 == 5 { "YOU WIN" } else { "CPU WINS" }, 8)`.
             ExprKind::If {
                 cond,
@@ -226,13 +230,13 @@ impl<'a> Exec<'_, 'a> {
                         break;
                     }
                     match p {
-                        TemplatePart::Text(s) => g.extend(chars(s, at)?),
+                        TemplatePart::Text(s) => g.glyphs(s, at)?,
                         TemplatePart::Hole { value, format } => {
                             self.show_now(value, format.as_deref(), env, base, at, &mut g)?;
                         }
                     }
                 }
-                g.finish()
+                g.done()?
             }
             // A stored text: a name, a field, a call's result.
             _ => match self.value(e, env, base)? {

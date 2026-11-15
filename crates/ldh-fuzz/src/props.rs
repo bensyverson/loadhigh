@@ -86,9 +86,9 @@ pub const NOT_YET_BUILT: &[&str] = &[
     // Leaf LWnTB7: a stored text (03 ▸ Templates) runs; these are its
     // stops where the design is silent, and `any`/`all` over a set the
     // interpreter does not walk yet. A text that shows itself is a debug
-    // check since leaf 1D14qx (rulings ▸ Ninety-second round 2); copies of
-    // texts nested past the interim bound stop until question 603 rules.
-    "a stored text nesting copied texts more than 8 deep or past 4,096 pieces (open question 603)",
+    // check since leaf 1D14qx (rulings ▸ Ninety-second round 2), and so is
+    // a store copying past a text place's glyph buffer since leaf pfC81I
+    // (question 603 (a)).
     "a text hole's format the interpreter does not draw",
     "a dialog choice other than a list literal (a named list of texts, an array rule)",
     "this `match` pattern",

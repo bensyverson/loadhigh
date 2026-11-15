@@ -5,7 +5,9 @@
 //! evaluates its holes there; anywhere else it is stored. A stored
 //! template's hole that names a local or a parameter, directly or as an
 //! index, takes that value when stored (rulings ▸ Ninety-second round 1,
-//! question 597 (1) (b)); any other hole keeps its source and is read when
+//! question 597 (1) (b)), every text in it copied as the glyphs it shows
+//! then (Ninety-third round 1, question 603 (a); text_copies.rs); any other
+//! hole keeps its source and is read when
 //! the text is shown: a top-level `var`, an owner's field, an actor's
 //! field, a table cell, and every index that is not a local or a parameter
 //! (round 4, question 602 (b)). A constant or a member cannot change, so
@@ -18,7 +20,7 @@ use crate::error::{DebugCheck, R, Unsupported};
 use crate::exec::Exec;
 use crate::memory::OwnerId;
 use crate::place::{PlaceRef, Root, Seg};
-use crate::text_format::{HOLE_FORMAT, NAMED_GLYPH, Shown, chars, number};
+use crate::text_format::{HOLE_FORMAT, NAMED_GLYPH, Shown, Sink};
 use crate::trail::Env;
 use crate::value::{ActorRef, MISTYPED, Val};
 
@@ -41,7 +43,8 @@ pub enum TextPart {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Source {
     /// A value taken when the template was stored: a local's or a
-    /// parameter's, a constant's, a member's.
+    /// parameter's, every text in it its glyphs then (text_copies.rs), a
+    /// constant's, a member's.
     Fixed(Box<Val>),
     /// A stored place, read when shown; `tag` names the actor or scene an
     /// owner's field belongs to, so a read once it is gone stops the run.
@@ -143,27 +146,36 @@ impl<'a> Exec<'_, 'a> {
         at: &str,
     ) -> R<Val> {
         let mut out = Vec::with_capacity(parts.len());
+        // The glyphs this store copies from locals and parameters, which a
+        // text place's glyph buffer bounds (text_copies.rs).
+        let mut held = 0;
         for p in parts {
             out.push(match p {
                 TemplatePart::Text(g) => TextPart::Glyphs(g.clone()),
                 TemplatePart::Hole { value, format } => TextPart::Hole {
-                    source: self.hole_source(value, env, base, at)?,
+                    source: self.hole_source(value, env, base, at, &mut held)?,
                     kind: HoleKind::of(&value.ty),
                     format: format.clone(),
                 },
             });
         }
-        let text = Text(out);
-        crate::text_copies::within_bounds(&text, at)?;
-        Ok(Val::Text(text))
+        Ok(Val::Text(Text(out)))
     }
 
-    /// A stored hole's source: a local's or a parameter's value, a
-    /// constant's or a member's, taken now; any other place kept, with its
-    /// path, to be read when the text is shown (a top-level template may
-    /// name a `var` that starts after it, and an index out of range stops
-    /// there). Bounded by the hole's own nesting, which the parser limits.
-    fn hole_source(&mut self, e: &'a Expr, env: &mut Env, base: usize, at: &str) -> R<Source> {
+    /// A stored hole's source: a local's or a parameter's value, its texts
+    /// copied as glyphs and counted in `held`, a constant's or a member's,
+    /// taken now; any other place kept, with its path, to be read when the
+    /// text is shown (a top-level template may name a `var` that starts
+    /// after it, and an index out of range stops there). Bounded by the
+    /// hole's own nesting, which the parser limits.
+    fn hole_source(
+        &mut self,
+        e: &'a Expr,
+        env: &mut Env,
+        base: usize,
+        at: &str,
+        held: &mut usize,
+    ) -> R<Source> {
         match &e.kind {
             // Named before its scene is current, or after.
             ExprKind::Name(Name::SceneField(s, f)) => Ok(Source::Place {
@@ -171,12 +183,16 @@ impl<'a> Exec<'_, 'a> {
                 tag: Some(Tag::Scene(s.index())),
             }),
             // An `inout` parameter is read through to the caller's place.
-            ExprKind::Name(Name::Local(_) | Name::Param(_)) => self.fixed(e, env, base),
+            ExprKind::Name(Name::Local(_) | Name::Param(_)) => {
+                let mut v = self.value(e, env, base)?;
+                self.copy_value(&mut v, env, at, held)?;
+                Ok(Source::Fixed(Box::new(v)))
+            }
             ExprKind::Name(Name::Single(k)) => Ok(Source::Single(*k)),
             // A conversion of a live source stays live (round 4); one of a
             // copied value is applied now.
             ExprKind::Convert { conversion, value } => {
-                match self.hole_source(value, env, base, at)? {
+                match self.hole_source(value, env, base, at, held)? {
                     Source::Fixed(v) => Ok(Source::Fixed(Box::new(self.convert(
                         *conversion,
                         *v,
@@ -212,7 +228,7 @@ impl<'a> Exec<'_, 'a> {
                     Type::Record(_) => Step::Field(field.index()),
                     // A row reads its row record's field (03 ▸ Tables).
                     Type::Row(t, _) => {
-                        let index = Box::new(self.hole_source(b, env, base, at)?);
+                        let index = Box::new(self.hole_source(b, env, base, at, held)?);
                         return Ok(Source::Step {
                             base: Box::new(Source::Row { table: *t, index }),
                             step: Step::Field(field.index()),
@@ -223,23 +239,23 @@ impl<'a> Exec<'_, 'a> {
                             .actor_field_name(&b.ty, *field)
                             .ok_or_else(|| Unsupported::new("an actor field", at))?
                             .to_owned();
-                        let actor = Box::new(self.hole_source(b, env, base, at)?);
+                        let actor = Box::new(self.hole_source(b, env, base, at, held)?);
                         return Ok(Source::ActorField { actor, field });
                     }
                     _ => return self.fixed(e, env, base),
                 };
-                let b = Box::new(self.hole_source(b, env, base, at)?);
+                let b = Box::new(self.hole_source(b, env, base, at, held)?);
                 Ok(Source::Step { base: b, step })
             }
             // A table's subscript reads its one row (table.rs).
             ExprKind::Index { base: b, index } => match b.kind {
                 ExprKind::Name(Name::Table(t)) => Ok(Source::Row {
                     table: t,
-                    index: Box::new(self.hole_source(index, env, base, at)?),
+                    index: Box::new(self.hole_source(index, env, base, at, held)?),
                 }),
                 _ => {
-                    let b = Box::new(self.hole_source(b, env, base, at)?);
-                    let index = Box::new(self.hole_source(index, env, base, at)?);
+                    let b = Box::new(self.hole_source(b, env, base, at, held)?);
+                    let index = Box::new(self.hole_source(index, env, base, at, held)?);
                     Ok(Source::Step {
                         base: b,
                         step: Step::Index(index),
@@ -339,26 +355,26 @@ impl<'a> Exec<'_, 'a> {
     ) -> R<Vec<char>> {
         let mut out = Shown::new(room);
         self.render_into(t, env, at, &mut Vec::new(), &mut out)?;
-        Ok(out.finish())
+        out.done()
     }
 
-    /// [`Exec::render`], `open` the places whose texts are being shown, so
-    /// one reached again is the [`SHOWS_ITSELF`] stop. Nothing past
-    /// `out`'s room is read.
-    fn render_into(
+    /// Text `t`'s pieces onto `out`, its stored holes read now, `open` the
+    /// places whose texts are being read, so one reached again is the
+    /// `text_shows_itself` check. Nothing past `out`'s room is read.
+    pub(crate) fn render_into<S: Sink>(
         &mut self,
         t: &Text,
         env: &mut Env,
         at: &str,
         open: &mut Vec<PlaceRef>,
-        out: &mut Shown,
+        out: &mut S,
     ) -> R<()> {
         for part in &t.0 {
             if out.full() {
                 break;
             }
             match part {
-                TextPart::Glyphs(g) => out.extend(chars(g, at)?),
+                TextPart::Glyphs(g) => out.glyphs(g, at)?,
                 TextPart::Hole {
                     source,
                     kind,
@@ -371,7 +387,7 @@ impl<'a> Exec<'_, 'a> {
 
     /// A stored hole shown onto `out`: its source read now.
     #[allow(clippy::too_many_arguments)]
-    fn render_hole(
+    fn render_hole<S: Sink>(
         &mut self,
         source: &Source,
         kind: HoleKind,
@@ -379,7 +395,7 @@ impl<'a> Exec<'_, 'a> {
         env: &mut Env,
         at: &str,
         open: &mut Vec<PlaceRef>,
-        out: &mut Shown,
+        out: &mut S,
     ) -> R<()> {
         if out.full() {
             return Ok(());
@@ -425,7 +441,7 @@ impl<'a> Exec<'_, 'a> {
     /// A hole's value `v` shown by its kind and format onto `out`; a text
     /// is shown in turn, a level deeper.
     #[allow(clippy::too_many_arguments)]
-    fn show_hole(
+    fn show_hole<S: Sink>(
         &mut self,
         v: &Val,
         kind: HoleKind,
@@ -433,20 +449,16 @@ impl<'a> Exec<'_, 'a> {
         env: &mut Env,
         at: &str,
         open: &mut Vec<PlaceRef>,
-        out: &mut Shown,
+        out: &mut S,
     ) -> R<()> {
         match (kind, v) {
-            (HoleKind::Integer, Val::Num(n)) => {
-                out.extend(number(n.raw(), format, at)?.chars());
-                Ok(())
-            }
             (HoleKind::Text, Val::Text(t)) if format.is_none() => {
                 self.deeper(crate::depth::TEXT_WEIGHT, at)?;
                 let shown = self.render_into(t, env, at, open, out);
                 self.shallower(crate::depth::TEXT_WEIGHT);
                 shown
             }
-            _ => Err(Unsupported::new(HOLE_KIND, at).into()),
+            _ => out.value(v, kind, format, at),
         }
     }
 

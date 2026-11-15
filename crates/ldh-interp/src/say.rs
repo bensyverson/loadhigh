@@ -12,8 +12,11 @@
 //! bake-off's), its first letter in the tick it starts; `speed max`, or an
 //! A press while it types, draws the rest of the page as fast as the write
 //! budget allows, and the rest of the text so. A tick's writes keep to a
-//! share of B − H (box rows blanked first, then letters, then ▼), so they
-//! never tear the tick's group. A typed page shows ▼ and waits for A,
+//! share of B − H less the tick's open group (box rows blanked first, then
+//! letters, then ▼), so they never tear a group that starts on an empty
+//! queue; a backlog left by an earlier tick (an `allow tear { }` block's)
+//! is not subtracted, so the group can tear behind it (Share). A typed
+//! page shows ▼ and waits for A,
 //! taken once ▼ has landed (behind a backlog, ticks after it is queued):
 //! the next page starts in the tick of the press, and after the last the
 //! wait ends. A `dialog` with a choice shows no ▼ on its last page: its
@@ -173,7 +176,12 @@ impl<'a> Exec<'_, 'a> {
 /// as ldh-target's `shape` makes the entries, so a write crossing a page
 /// of the map is two (04 §7: `max` draws "as fast as the write budget
 /// allows"; question 495; leaf sxXUCw), so it never starves the tick's
-/// writes queued before its step, nor tears its group (04 §7 ▸ Speed). The scene's static W for writes queued after it is not
+/// writes queued before its step (04 §7 ▸ Speed). It tears no group that
+/// starts on an empty queue; a backlog an earlier tick left (an
+/// `allow tear { }` block's, which drains first) is not part of the open
+/// group, so it is not subtracted, and the group can then tear, which
+/// question 453 (a) counts (review rv120; rv120_probes.rs ▸
+/// rv120_a_say_behind_a_backlog_does_not_tear). The scene's static W for writes queued after it is not
 /// computed anywhere yet, so it is 0 here (question 517). A tick flushed
 /// with the display off has no budget (04 §7 ▸ Scene start), so there the
 /// share is unbounded (review rv97). A menu in the box draws within the

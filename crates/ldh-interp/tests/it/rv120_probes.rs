@@ -144,12 +144,12 @@ fn rv120_a_text_past_the_maps_cells_on_the_fixed_layer_names_its_row() {
 }
 
 /// A text past the map's cells with a named glyph (which no run without
-/// `display` draws, so such a text goes unqueued) stops or goes on by
-/// where the named glyph sits: after glyph 1,025 it is never rendered, so
-/// the run stops as `text_outside_map`; before it, the text is unqueued
-/// and the run goes on.
+/// `display` draws, so such a text goes unqueued) stopped or went on by
+/// where the named glyph sat: after glyph 1,025 it was never rendered, so
+/// the run stopped as `text_outside_map`; before it, the text was unqueued
+/// and the run went on. Both stop now: a piece the renderer does not draw
+/// yet is passed over only once the text's other glyphs are known to fit.
 #[test]
-#[ignore = "rv120 red probe: a text past the map's cells with an undrawn glyph stops or not by where the glyph sits"]
 fn rv120_an_undrawn_glyph_does_not_decide_whether_a_long_text_stops() {
     let after = stop(&texts("", "  text \"{a[10]}{a[0]}\\g{heart}\" at (0, 0)\n"));
     let before = stop(&texts("", "  text \"\\g{heart}{a[10]}!\" at (0, 0)\n"));
@@ -158,11 +158,24 @@ fn rv120_an_undrawn_glyph_does_not_decide_whether_a_long_text_stops() {
         before.is_ok(),
         "after: {after:?}, before: {before:?}"
     );
+    assert!(past_map(&before), "{before:?}");
+}
+
+/// Whether `r` stopped as `text_outside_map` past the map's cells.
+fn past_map(r: &Result<(), RunError>) -> bool {
+    matches!(
+        r,
+        Err(RunError::Debug {
+            check: DebugCheck::TextPastMap { .. },
+            ..
+        })
+    )
 }
 
 /// The same text in a run whose record carries `display` stops in both
-/// orders, but under different stops: Unsupported (named glyph) before,
-/// text_outside_map after.
+/// orders, and now under one stop, `text_outside_map`: this accepted any
+/// stop, and the named glyph's unsupported stop came first when it led
+/// the text (review rv120 F1).
 #[test]
 fn rv120_with_display_both_orders_stop() {
     let shape = TraceShape {
@@ -174,6 +187,7 @@ fn rv120_with_display_both_orders_stop() {
         "  text \"\\g{heart}{a[10]}!\" at (0, 0)\n",
     ] {
         let files = parse_clean("t.ldh", &format!("{GAME}{}", texts("", body)));
-        assert!(run_shaped(&files, &input(4, &[]), shape.clone()).is_err());
+        let r = run_shaped(&files, &input(4, &[]), shape.clone()).map(|_| ());
+        assert!(past_map(&r), "{body}: {r:?}");
     }
 }

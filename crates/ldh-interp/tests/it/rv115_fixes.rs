@@ -1,5 +1,5 @@
-//! Review rv115's fixes past its probes (rv115_probes.rs): the interim
-//! bound on copied texts (question 603), render's depth guard, a converted
+//! Review rv115's fixes past its probes (rv115_probes.rs): copied texts
+//! (question 603 (a); text_glyph_copies.rs), render's depth guard, a converted
 //! index kept live, `any` over a protocol after a kill, the ruled text stops
 //! as debug checks, and the stops `ldh test` no longer drops.
 
@@ -14,9 +14,11 @@ fn one(src: &str) -> TestOutcome {
     o.pop().unwrap().1
 }
 
-/// Whether `o` stopped as unsupported, naming question 603.
-fn stops_naming_603(o: &TestOutcome) -> bool {
-    matches!(o, TestOutcome::Stopped { error: RunError::Unsupported(u), .. } if u.what.contains("603"))
+/// Whether `o` stopped on the `text_too_long` debug check (question 603
+/// (a)), which replaced the interim stop naming the open question.
+fn stops_too_long(o: &TestOutcome) -> bool {
+    matches!(o, TestOutcome::Stopped { error, .. }
+        if error.debug_check().map(|c| c.name()) == Some("text_too_long"))
 }
 
 /// `s = "{s}"` run `n` times on a local `s` that starts `"a"`, then shown.
@@ -43,24 +45,26 @@ test T \"copies\" in S {{
     )
 }
 
-/// Eight copies of a local text into its own template nest and show.
+/// Eight copies of a local text into its own template show.
 #[test]
 fn eight_nested_copies_show() {
     assert_eq!(one(&copies(8)), TestOutcome::Passed);
 }
 
-/// A ninth stops by name, unsupported until question 603 is ruled.
+/// A ninth shows too. This stopped by name, unsupported, at the interim
+/// bound of 8 nested copies; copied as glyphs (question 603 (a)), the text
+/// never nests.
 #[test]
-fn a_ninth_nested_copy_stops_naming_question_603() {
-    let o = one(&copies(9));
-    assert!(stops_naming_603(&o), "{o:?}");
+fn a_ninth_copy_shows() {
+    assert_eq!(one(&copies(9)), TestOutcome::Passed);
 }
 
-/// A template of 16 copies of a local text grows 16 times at each store;
-/// it stops by name before it holds more parts than the bound, long before
-/// eight levels (16^8 parts) would exhaust the host.
+/// A template of 16 copies of a local text holds 16 times its glyphs at
+/// each store; the third would hold 4,096, past the map's 1,024 cells, and
+/// is the `text_too_long` debug check. This stopped by name at the interim
+/// bound of 4,096 pieces, unsupported until question 603 was ruled.
 #[test]
-fn wide_copies_stop_naming_question_603() {
+fn wide_copies_stop_past_the_maps_cells() {
     let holes = "{s}".repeat(16);
     let o = one(&format!(
         "scene S {{
@@ -76,18 +80,21 @@ test T \"wide\" in S {{
 }}
 "
     ));
-    assert!(stops_naming_603(&o), "{o:?}");
+    assert!(stops_too_long(&o), "{o:?}");
 }
 
 /// A stored template made inside a `fn` shown at once is still stopped in
 /// `ldh test`: only a hole the renderer cannot draw yet goes unqueued when
-/// the run has no `display` (draw.rs ▸ text_glyphs).
+/// the run has no `display` (draw.rs ▸ text_glyphs). This made `s = "{s}"`
+/// 12 times, past the interim bound of 8 nested copies; copied as glyphs
+/// that is `a` (question 603 (a)), so the stop is now 11 doublings, 2,048
+/// glyphs, past the map's cells.
 #[test]
 fn a_copy_stop_inside_a_shown_call_stops_a_test() {
     let o = one("fn deep() -> text {
   var s: text = \"a\"
-  repeat 12 {
-    s = \"{s}\"
+  repeat 11 {
+    s = \"{s}{s}\"
   }
   return s
 }
@@ -100,7 +107,7 @@ test T \"inside\" in S {
   tick 2
 }
 ");
-    assert!(stops_naming_603(&o), "{o:?}");
+    assert!(stops_too_long(&o), "{o:?}");
 }
 
 /// A chain of 1000 texts in a top-level array, each naming the one before

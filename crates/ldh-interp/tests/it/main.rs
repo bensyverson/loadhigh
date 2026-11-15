@@ -109,6 +109,7 @@ mod table_index;
 mod tables;
 mod template_snapshots;
 mod test_runner;
+mod text_glyph_copies;
 mod text_outside;
 mod trace_bands;
 mod trace_unions;

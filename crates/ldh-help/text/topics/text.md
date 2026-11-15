@@ -22,7 +22,11 @@ compute anything else into a let first. A stored hole that names a local
 or a parameter, or indexes by one, takes its value when stored, so
 fn label(x: u8) -> text { return "HP {x}" } works; every other hole is
 read when shown, so "HP {player.hp}" tracks the field. One template may
-mix both. A text whose holes reach itself stops the run.
+mix both. A text in a local or parameter is copied as the glyphs it
+shows when stored, its own holes read then, so
+fn greet(n: text) -> text { return "HI {n}" } works and s = "{s}" in a
+loop never nests. One store copies at most 1024 glyphs, the map's cells,
+or the run stops. A text whose holes reach itself stops the run.
 
 Text goes to the fixed layer when the scene has one (hud, messages), else
 to the background. say and dialog need a box: messages rows 4 at row 14.

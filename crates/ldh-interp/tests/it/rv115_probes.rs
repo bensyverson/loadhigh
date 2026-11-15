@@ -14,8 +14,9 @@ fn one(src: &str) -> TestOutcome {
 }
 
 /// `s = "{s}"`, `s` a local `text`, `n` × 23 times in one tick: each store
-/// copies the local's template into the new one (Revision 240), so the
-/// value nests `n * 23` deep; the test then shows it or not.
+/// copied the local's template into the new one (Revision 240), so the
+/// value nested `n * 23` deep; it now copies the glyphs `s` shows
+/// (question 603 (a)), so it never nests. The test then shows it or not.
 fn nested(n: u32, show: bool) -> String {
     format!(
         "var t: text = \"\"
@@ -42,27 +43,26 @@ test T \"deep\" in S {{
 
 /// rv115 F1: a local `text` copied into its own template nested without
 /// bound, and the clone or drop of a 2,300-deep text overflowed the 2 MiB
-/// test thread with no show at all (the process aborted). A checked program
-/// must never abort the interpreter: the store past text_copies.rs ▸ MAX_COPIES
-/// stops by name, naming question 603.
+/// test thread with no show at all (the process aborted). This accepted a
+/// stop too, the interim bound's (8 nested copies, open question 603); with
+/// the glyphs copied (question 603 (a)) every store runs, and the test
+/// fails only at its `expect`, since nothing is shown.
 #[test]
 fn rv115_f1_nested_text_copies_overflow_without_a_show() {
     let o = one(&nested(100, false));
-    assert!(
-        matches!(o, TestOutcome::Failed(_) | TestOutcome::Stopped { .. }),
-        "{o:?}"
-    );
+    assert!(matches!(o, TestOutcome::Failed(_)), "{o:?}");
 }
 
 /// rv115 F1 (b): shown, a 713-deep text overflowed the stack before
 /// render's depth guard (`FORM_WEIGHT` per level, text.rs ▸ show_hole)
-/// stopped it. The store stops first now; render's guard is weighed by
+/// stopped it. This expected a stop, the interim bound's at the store;
+/// with the glyphs copied (question 603 (a)) the text is `a` at one level
+/// and shows. Render's guard on texts nested through places is weighed by
 /// depth.rs ▸ TEXT_WEIGHT (rv115_fixes.rs ▸
 /// a_deep_text_chain_stops_at_the_guard_within_its_budget).
 #[test]
 fn rv115_f1b_render_overflows_before_its_depth_guard() {
-    let o = one(&nested(31, true));
-    assert!(matches!(o, TestOutcome::Stopped { .. }), "{o:?}");
+    assert_eq!(one(&nested(31, true)), TestOutcome::Passed);
 }
 
 /// rv115 F2: an index that is a top-level `var` is read when shown (round

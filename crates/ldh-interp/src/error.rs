@@ -98,6 +98,12 @@ pub enum DebugCheck {
     /// shown, which would show without end (rulings ▸ Ninety-second round
     /// 2, question 597 (2)).
     TextShowsItself,
+    /// A stored template whose holes copy more glyphs from locals and
+    /// parameters than its layer's hardware map has `cells` (on `dmg`
+    /// 1,024): a text place's glyph buffer holds at most what a text drawn
+    /// whole can show (rulings ▸ Ninety-third round 1, question 603 (a);
+    /// text_copies.rs).
+    TextTooLong { cells: u32 },
     /// A scene's field read while another scene runs, through a stored
     /// template's hole or a call the checker cannot follow, which
     /// D-SCENE-NOT-CURRENT refuses where it sees it (03 ▸ Naming a scene's
