@@ -98,6 +98,13 @@ pub(crate) struct Lower<'a> {
     pub item: Option<(u32, usize)>,
     pub for_head: Option<BlockId>,
     pub binders: Vec<u32>,
+    /// The kind an `on hit` handler's binder names.
+    pub hit_kind: Option<usize>,
+    /// Locals bound to a spawn of a single kind, by slot: each names that
+    /// kind's one slot (patterns.md K7).
+    pub single_refs: HashMap<u32, usize>,
+    /// The procs being inlined, innermost last.
+    pub inlining: Vec<usize>,
     pub emits: Vec<EmitSite>,
     pub sites: Vec<usize>,
     pub kills: bool,
@@ -136,6 +143,9 @@ impl<'a> Lower<'a> {
             item: None,
             for_head: None,
             binders: Vec::new(),
+            hit_kind: None,
+            single_refs: HashMap::new(),
+            inlining: Vec::new(),
             emits: Vec::new(),
             sites: Vec::new(),
             kills: false,
@@ -256,10 +266,7 @@ impl<'a> Lower<'a> {
                 self.expr_into(value, t.clone())?;
                 self.locals.insert(binder.slot.0, t);
             }
-            StmtKind::Assign { place, value } => {
-                let dst = self.place(place)?;
-                self.expr_into(value, dst)?;
-            }
+            StmtKind::Assign { place, value } => self.assign(o, place, value)?,
             StmtKind::If {
                 clauses,
                 then,
@@ -383,7 +390,20 @@ impl<'a> Lower<'a> {
             StmtKind::Spawn {
                 spawn,
                 otherwise: None,
-            } => self.spawn(o, spawn)?,
+            } => self.spawn(o, spawn, None)?,
+            StmtKind::Spawn {
+                spawn,
+                otherwise: Some(b),
+            } => self.spawn_else(o, spawn, b)?,
+            StmtKind::Guard { clauses, otherwise } => self.guard(o, clauses, otherwise)?,
+            StmtKind::Play(e) => self.play(o, e)?,
+            StmtKind::Call(c) => self.call_stmt(o, c)?,
+            StmtKind::Text(_) => {
+                return Err(self.unsupported(
+                    "a `text` (the write queue's visible lane, its drain and a font are not built)",
+                    o,
+                ));
+            }
             other => return Err(self.unsupported(stmt_name(other), o)),
         }
         Ok(())

@@ -5,7 +5,7 @@
 use ldh_ir::Button;
 use ldh_ir::ast::ButtonSet;
 use ldh_ir::lir::{
-    Arith, Block, BlockId, EmitVia, EndAction, Op, Operand, Program, Script, Shape, Term, Trail,
+    Block, BlockId, EmitVia, EndAction, Op, Operand, Program, Script, Shape, Term, Trail,
 };
 
 use crate::asm::{Asm, hex};
@@ -76,11 +76,27 @@ pub(crate) fn load_byte(a: &mut Asm, o: &Operand, i: u16) {
             a.op("ld a, [hl]");
         }
         Operand::Tmp { index, .. } => a.op(format!("ldh a, [hT0 + {}]", u16::from(*index) + i)),
+        Operand::Other { offset, .. } => {
+            other_hl(a, offset + i);
+            a.op("ld a, [hl]");
+        }
+        // ldh-lower resolves every one to `Abs`.
+        Operand::Single { .. } => a.op("FAIL \"an unresolved single-kind operand\""),
     }
 }
 
+/// `HL` = the hit's other slot + `k` (A4 from `hOther`; Errata 12): its
+/// fields never cross a page, so the offset adds to the low byte alone.
+pub(crate) fn other_hl(a: &mut Asm, k: u16) {
+    a.op("ldh a, [hOther + 1]");
+    a.op("ld h, a");
+    a.op("ldh a, [hOther]");
+    a.op(format!("add {k}"));
+    a.op("ld l, a");
+}
+
 /// F1's owner field through the saved base: `pop hl` / `push hl` + A4.
-fn saved_hl(a: &mut Asm, k: u16) {
+pub(crate) fn saved_hl(a: &mut Asm, k: u16) {
     a.op("pop hl");
     a.op("push hl");
     a.op("ld a, l");
@@ -89,7 +105,7 @@ fn saved_hl(a: &mut Asm, k: u16) {
 }
 
 /// `A` into byte `i` of `o` (S1–S4); `C` and `HL` die.
-fn store_byte(a: &mut Asm, o: &Operand, i: u16) -> Result<(), EmitError> {
+pub(crate) fn store_byte(a: &mut Asm, o: &Operand, i: u16) -> Result<(), EmitError> {
     match o {
         Operand::Imm { .. } => return Err(EmitError::Lir("a store to a constant".into())),
         Operand::Abs { address, .. } => a.op(format!("ld [{}], a", hex(address + i))),
@@ -104,6 +120,14 @@ fn store_byte(a: &mut Asm, o: &Operand, i: u16) -> Result<(), EmitError> {
             a.op("ld [hl], c");
         }
         Operand::Tmp { index, .. } => a.op(format!("ldh [hT0 + {}], a", u16::from(*index) + i)),
+        Operand::Other { offset, .. } => {
+            a.op("ld c, a");
+            other_hl(a, offset + i);
+            a.op("ld [hl], c");
+        }
+        Operand::Single { .. } => {
+            return Err(EmitError::Lir("an unresolved single-kind operand".into()));
+        }
     }
     Ok(())
 }
@@ -132,13 +156,16 @@ pub fn script(a: &mut Asm, cx: &ScriptCx<'_>) -> Result<(), EmitError> {
 
 fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
     match op {
-        Op::Copy { dst, src } | Op::Cast { dst, src } if width(dst) == width(src) => {
+        Op::Copy { dst, src } | Op::Cast { dst, src }
+            if width(dst) == width(src) && dst.ty().frac() == src.ty().frac() =>
+        {
             for i in 0..width(dst) {
                 load_byte(a, src, i);
                 store_byte(a, dst, i)?;
             }
         }
-        Op::Bin { op, dst, a: x, b } => bin(a, *op, dst, x, b)?,
+        Op::Cast { dst, src } => crate::wide::cast(a, dst, src)?,
+        Op::Bin { op, dst, a: x, b } => crate::arith::bin(a, *op, dst, x, b)?,
         Op::Kill => {
             a.op("ld a, [de]");
             a.op("or $40");
@@ -200,97 +227,16 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             a.op(format!("ld hl, wSuspend + {}", s.bit / 8));
             a.op(format!("res {}, [hl]", s.bit % 8));
         }
-        Op::Spawn { group, args, .. } => crate::calls::spawn(a, *group, args)?,
+        Op::Spawn {
+            group, args, ok, ..
+        } => crate::calls::spawn(a, *group, args, ok.as_ref())?,
+        Op::Set { dst, cond } => crate::calls::set(a, dst, cond)?,
+        Op::Rand { dst, lo, hi } => crate::calls::rand(a, dst, *lo, *hi)?,
+        Op::Play(id) => {
+            a.op(format!("ld a, {id}"));
+            a.op("ld [wSfxReq], a");
+        }
         other => return Err(EmitError::NoRow(format!("{other:?}"))),
-    }
-    Ok(())
-}
-
-fn arith_mnemonic(op: Arith, first: bool) -> Option<&'static str> {
-    Some(match (op, first) {
-        (Arith::Add, true) => "add",
-        (Arith::Add, false) => "adc",
-        (Arith::Sub, true) => "sub",
-        (Arith::Sub, false) => "sbc",
-        (Arith::And, _) => "and",
-        (Arith::Or, _) => "or",
-        (Arith::Xor, _) => "xor",
-        _ => return None,
-    })
-}
-
-/// §4: B1–B6 for one byte; W1, W2 and W7 for a wider value in place.
-fn bin(a: &mut Asm, op: Arith, dst: &Operand, x: &Operand, b: &Operand) -> Result<(), EmitError> {
-    let no_row = || EmitError::NoRow(format!("Bin {op:?} {dst:?} = {x:?}, {b:?}"));
-    let m = arith_mnemonic(op, true).ok_or_else(no_row)?;
-    let in_place = dst == x;
-    if width(dst) > 1 {
-        let Operand::Imm { value, .. } = b else {
-            return Err(no_row());
-        };
-        if !in_place || !matches!(op, Arith::Add | Arith::Sub) {
-            return Err(no_row());
-        }
-        match dst {
-            Operand::Base { offset, .. } => a1(a, *offset),
-            Operand::Abs { address, .. } => a.op(format!("ld hl, {}", hex(*address))),
-            _ => return Err(no_row()),
-        }
-        let n = width(dst);
-        for i in 0..n {
-            let m = arith_mnemonic(op, i == 0).ok_or_else(no_row)?;
-            a.op("ld a, [hl]");
-            a.op(format!("{m} {}", byte_of(*value, i)));
-            a.op(if i + 1 < n {
-                "ld [hl+], a"
-            } else {
-                "ld [hl], a"
-            });
-        }
-        return Ok(());
-    }
-    match (b, dst) {
-        (Operand::Imm { value: 1, .. }, Operand::Abs { address, .. })
-            if in_place && op == Arith::Add =>
-        {
-            a.op(format!("ld hl, {}", hex(*address)));
-            a.op("inc [hl]");
-        }
-        (Operand::Imm { value: 1, .. }, Operand::Base { offset, .. })
-            if in_place && op == Arith::Add =>
-        {
-            a1(a, *offset);
-            a.op("inc [hl]");
-        }
-        (Operand::Imm { value, .. }, Operand::Base { offset, .. }) if in_place => {
-            a1(a, *offset);
-            a.op("ld a, [hl]");
-            a.op(format!("{m} {}", byte_of(*value, 0)));
-            a.op("ld [hl], a");
-        }
-        (Operand::Imm { value, .. }, _) => {
-            load_byte(a, x, 0);
-            a.op(format!("{m} {}", byte_of(*value, 0)));
-            store_byte(a, dst, 0)?;
-        }
-        (Operand::Abs { address, .. }, _) => {
-            load_byte(a, x, 0);
-            a.op("ld b, a");
-            a.op(format!("ld a, [{}]", hex(*address)));
-            a.op("ld c, a");
-            a.op("ld a, b");
-            a.op(format!("{m} c"));
-            store_byte(a, dst, 0)?;
-        }
-        // The right operand waits in `C`, which a load leaves alone (it
-        // kills only `A` and `HL`); every `hT` byte may be a live `Tmp`.
-        (Operand::Base { .. } | Operand::Saved { .. } | Operand::Tmp { .. }, _) => {
-            load_byte(a, b, 0);
-            a.op("ld c, a");
-            load_byte(a, x, 0);
-            a.op(format!("{m} c"));
-            store_byte(a, dst, 0)?;
-        }
     }
     Ok(())
 }

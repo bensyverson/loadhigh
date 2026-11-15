@@ -52,15 +52,21 @@ pub fn build(bin: &Path, work: &Path, name: &str, asm: &str) -> Option<std::path
 
 /// The built ROM's trace of the case and the scope its layout compares,
 /// with the case shaped by the lowered layout; None when the test skips.
-type Built = Option<(Vec<TraceRecord>, Scope, Case)>;
+pub type Built = Option<(Vec<TraceRecord>, Scope, Case)>;
 
-fn built_trace(test: &str, c: &Case) -> Result<Built, ldh_gb::EmitError> {
+pub fn built_trace(test: &str, c: &Case) -> Result<Built, ldh_gb::EmitError> {
+    built_trace_of(test, c, &program_source(c))
+}
+
+/// [`built_trace`] of the ROM built from `source` in place of the case's
+/// program.
+pub fn built_trace_of(test: &str, c: &Case, source: &str) -> Result<Built, ldh_gb::EmitError> {
     let Some(bin) = gbcli() else {
         eprintln!("skipped {}: no gbcli (set LDH_GBCLI)", c.name);
         return Ok(None);
     };
     let file = format!("fixtures/programs/{}.ldh", c.program);
-    let (layout, asm) = lowered(&file, &program_source(c))?;
+    let (layout, asm) = lowered(&file, source)?;
     let work = workdir(test, &c.name);
     let Some(rom) = build(&bin, &work, &c.name, &asm) else {
         return Ok(None);

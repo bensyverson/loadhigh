@@ -1,0 +1,120 @@
+//! §4's arithmetic rows: B1–B7 for one byte, W1, W2 and W7 in place,
+//! and W3 generalized for the rest ([`crate::wide::bin`]).
+
+use ldh_ir::lir::{Arith, Operand};
+
+use crate::EmitError;
+use crate::asm::{Asm, hex};
+use crate::code::{a1, byte_of, load_byte, store_byte, width};
+
+fn arith_mnemonic(op: Arith, first: bool) -> Option<&'static str> {
+    Some(match (op, first) {
+        (Arith::Add, true) => "add",
+        (Arith::Add, false) => "adc",
+        (Arith::Sub, true) => "sub",
+        (Arith::Sub, false) => "sbc",
+        (Arith::And, _) => "and",
+        (Arith::Or, _) => "or",
+        (Arith::Xor, _) => "xor",
+        _ => return None,
+    })
+}
+
+/// §4: B1–B6 for one byte; W1, W2 and W7 for a wider value in place.
+pub(crate) fn bin(
+    a: &mut Asm,
+    op: Arith,
+    dst: &Operand,
+    x: &Operand,
+    b: &Operand,
+) -> Result<(), EmitError> {
+    let no_row = || EmitError::NoRow(format!("Bin {op:?} {dst:?} = {x:?}, {b:?}"));
+    if op == Arith::Rem
+        && width(dst) == 1
+        && !dst.ty().signed()
+        && let Operand::Imm { value, .. } = b
+        && *value > 0
+        && (*value & (*value - 1)) == 0
+    {
+        // B7: `x % 2^k` unsigned is `and 2^k - 1`.
+        load_byte(a, x, 0);
+        a.op(format!("and {}", value - 1));
+        return store_byte(a, dst, 0);
+    }
+    let m = arith_mnemonic(op, true).ok_or_else(no_row)?;
+    let in_place = dst == x;
+    if width(dst) > 1 {
+        let in_place_imm = in_place && matches!(op, Arith::Add | Arith::Sub);
+        let (Operand::Imm { value, .. }, true) = (b, in_place_imm) else {
+            return crate::wide::bin(a, op, dst, x, b).map_err(|_| no_row());
+        };
+        match dst {
+            Operand::Base { offset, .. } => a1(a, *offset),
+            Operand::Abs { address, .. } => a.op(format!("ld hl, {}", hex(*address))),
+            _ => return crate::wide::bin(a, op, dst, x, b).map_err(|_| no_row()),
+        }
+        let n = width(dst);
+        for i in 0..n {
+            let m = arith_mnemonic(op, i == 0).ok_or_else(no_row)?;
+            a.op("ld a, [hl]");
+            a.op(format!("{m} {}", byte_of(*value, i)));
+            a.op(if i + 1 < n {
+                "ld [hl+], a"
+            } else {
+                "ld [hl], a"
+            });
+        }
+        return Ok(());
+    }
+    match (b, dst) {
+        (Operand::Imm { value: 1, .. }, Operand::Abs { address, .. })
+            if in_place && op == Arith::Add =>
+        {
+            a.op(format!("ld hl, {}", hex(*address)));
+            a.op("inc [hl]");
+        }
+        (Operand::Imm { value: 1, .. }, Operand::Base { offset, .. })
+            if in_place && op == Arith::Add =>
+        {
+            a1(a, *offset);
+            a.op("inc [hl]");
+        }
+        (Operand::Imm { value, .. }, Operand::Base { offset, .. }) if in_place => {
+            a1(a, *offset);
+            a.op("ld a, [hl]");
+            a.op(format!("{m} {}", byte_of(*value, 0)));
+            a.op("ld [hl], a");
+        }
+        (Operand::Imm { value, .. }, _) => {
+            load_byte(a, x, 0);
+            a.op(format!("{m} {}", byte_of(*value, 0)));
+            store_byte(a, dst, 0)?;
+        }
+        (Operand::Abs { address, .. }, _) => {
+            load_byte(a, x, 0);
+            a.op("ld b, a");
+            a.op(format!("ld a, [{}]", hex(*address)));
+            a.op("ld c, a");
+            a.op("ld a, b");
+            a.op(format!("{m} c"));
+            store_byte(a, dst, 0)?;
+        }
+        // The right operand waits in `C`, which a load leaves alone (it
+        // kills only `A` and `HL`); every `hT` byte may be a live `Tmp`.
+        (
+            Operand::Base { .. }
+            | Operand::Saved { .. }
+            | Operand::Tmp { .. }
+            | Operand::Other { .. }
+            | Operand::Single { .. },
+            _,
+        ) => {
+            load_byte(a, b, 0);
+            a.op("ld c, a");
+            load_byte(a, x, 0);
+            a.op(format!("{m} c"));
+            store_byte(a, dst, 0)?;
+        }
+    }
+    Ok(())
+}

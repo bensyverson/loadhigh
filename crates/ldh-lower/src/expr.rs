@@ -7,6 +7,7 @@ use ldh_tables::{BinOp, SatOp, Scalar};
 
 use crate::LowerError;
 use crate::code::{Lower, TEMPS};
+use crate::compare::{holding, mixed};
 
 fn scalar(t: &ast::Type) -> Option<Scalar> {
     match t {
@@ -53,6 +54,48 @@ impl Lower<'_> {
         })
     }
 
+    /// The owner's `pos` field `f` as its two `px`s; None for another
+    /// field.
+    fn owner_pos(&self, f: ast::FieldIx, o: &Origin) -> Result<Option<Vec<Operand>>, LowerError> {
+        let ScriptOwner::Kind(k) = self.owner else {
+            return Ok(None);
+        };
+        let (offset, None) = self.statics.kind_field(k, f)? else {
+            return Ok(None);
+        };
+        let at = |offset| {
+            if self.item.is_some() {
+                Operand::Saved {
+                    offset,
+                    ty: Scalar::Px,
+                }
+            } else {
+                Operand::Base {
+                    offset,
+                    ty: Scalar::Px,
+                }
+            }
+        };
+        let _ = o;
+        Ok(Some(vec![at(offset), at(offset + 3)]))
+    }
+
+    /// A `v2`-typed actor field (`pos`, `b.pos`, `Ball.pos`) as its two
+    /// `px`s; None for a `v2` held elsewhere.
+    fn pos_parts(&mut self, e: &ast::Expr) -> Result<Option<Vec<Operand>>, LowerError> {
+        match &e.kind {
+            ExprKind::Name(Name::OwnerField(f)) => self.owner_pos(*f, &e.origin),
+            ExprKind::Field { base, field } if !matches!(base.ty, ast::Type::V2) => {
+                if let ExprKind::Name(Name::SelfActor) = base.kind {
+                    return self.owner_pos(*field, &e.origin);
+                }
+                let parts = self.actor_field(base, *field)?;
+                Ok((parts.len() == 2).then_some(parts))
+            }
+            _ => Ok(None),
+        }
+    }
+
     fn name(&mut self, n: &Name, o: &Origin) -> Result<Operand, LowerError> {
         match n {
             Name::Global(g) => match self.statics.vars.get(&g.0) {
@@ -89,27 +132,51 @@ impl Lower<'_> {
         }
     }
 
-    /// `base.field` where `base` is the `for` item or `self`.
+    /// `base.field` of one value: of the `for` item, `self`, a single
+    /// kind, an `on hit` binder or a reference to a single kind.
     fn field(
         &mut self,
         base: &ast::Expr,
         f: ast::FieldIx,
         o: &Origin,
     ) -> Result<Operand, LowerError> {
-        match &base.kind {
-            ExprKind::Name(Name::Local(slot)) if self.item.is_some_and(|(s, _)| s == slot.0) => {
-                let kind = self.item.map(|(_, k)| k).unwrap_or_default();
-                match self.statics.kind_field(kind, f)? {
-                    (offset, Some(ty)) => Ok(Operand::Base { offset, ty }),
-                    _ => Err(self.unsupported("a whole `pos`", o)),
-                }
-            }
-            ExprKind::Name(Name::SelfActor) => self.owner_field(f, o),
-            _ => Err(self.unsupported("a field of another actor", o)),
+        if let ExprKind::Name(Name::SelfActor) = base.kind {
+            return self.owner_field(f, o);
+        }
+        // `.x` or `.y` of a `pos`: one of its two `px`s.
+        if matches!(base.ty, ast::Type::V2)
+            && let Some(parts) = self.pos_parts(base)?
+        {
+            return parts
+                .into_iter()
+                .nth(f.index())
+                .ok_or_else(|| self.unsupported("this part of a `v2`", o));
+        }
+        let mut parts = self.actor_field(base, f)?;
+        match parts.len() {
+            1 => Ok(parts.remove(0)),
+            _ => Err(self.unsupported("a whole `pos`", o)),
         }
     }
 
     pub fn place(&mut self, p: &ast::Place) -> Result<Operand, LowerError> {
+        // `pos.x` or `pos.y` of an actor: one of the `pos`'s two `px`s.
+        if let [ast::PlaceSeg::Field { field, .. }] = p.segs.as_slice() {
+            let parts = match &p.base {
+                PlaceBase::Name(Name::OwnerField(f)) => self.owner_pos(*f, &p.origin)?,
+                PlaceBase::ActorField { actor, field: f } => {
+                    let parts = self.actor_field(actor, *f)?;
+                    (parts.len() == 2).then_some(parts)
+                }
+                _ => None,
+            };
+            if let Some(parts) = parts {
+                return parts
+                    .into_iter()
+                    .nth(field.index())
+                    .ok_or_else(|| self.unsupported("this part of a `v2`", &p.origin));
+            }
+        }
         if !p.segs.is_empty() {
             return Err(self.unsupported("a place with fields or indexes", &p.origin));
         }
@@ -130,6 +197,10 @@ impl Lower<'_> {
             }),
             ExprKind::Name(n) => self.name(n, o),
             ExprKind::Field { base, field } => self.field(base, *field, o),
+            ExprKind::Member(m) => Ok(Operand::Imm {
+                value: m.index() as i64,
+                ty: Scalar::U8,
+            }),
             _ => {
                 let t = self.temp(&e.ty, o)?;
                 self.expr_into(e, t.clone())?;
@@ -143,7 +214,23 @@ impl Lower<'_> {
         let o = &e.origin;
         match &e.kind {
             ExprKind::Binary { op, lhs, rhs, .. } if arith(*op).is_some() => {
-                let a = self.expr(lhs)?;
+                // A fresh temporary, which nothing else reads, takes the
+                // left side's value itself, saving one temporary's bytes.
+                let fresh = matches!(dst, Operand::Tmp { index, ty }
+                    if u16::from(index) + ty.bytes() as u16 == u16::from(self.next_temp));
+                let leaf = matches!(
+                    lhs.kind,
+                    ExprKind::Const(_)
+                        | ExprKind::Name(_)
+                        | ExprKind::Field { .. }
+                        | ExprKind::Member(_)
+                );
+                let a = if fresh && !leaf {
+                    self.expr_into(lhs, dst.clone())?;
+                    dst.clone()
+                } else {
+                    self.expr(lhs)?
+                };
                 let b = self.expr(rhs)?;
                 let op = arith(*op).unwrap_or(Arith::Add);
                 self.op(o, Op::Bin { op, dst, a, b });
@@ -166,7 +253,7 @@ impl Lower<'_> {
                 let src = self.expr(e)?;
                 self.op(o, Op::Copy { dst, src });
             }
-            _ => return Err(self.unsupported("this expression", o)),
+            _ => self.value_into(e, dst)?,
         }
         Ok(())
     }
@@ -227,7 +314,12 @@ impl Lower<'_> {
         Ok((a, b))
     }
 
-    fn widen(&mut self, v: Operand, ty: Scalar, o: &Origin) -> Result<Operand, LowerError> {
+    pub(crate) fn widen(
+        &mut self,
+        v: Operand,
+        ty: Scalar,
+        o: &Origin,
+    ) -> Result<Operand, LowerError> {
         Ok(match v {
             _ if v.ty() == ty => v,
             Operand::Imm { value, .. } => Operand::Imm { value, ty },
@@ -272,18 +364,14 @@ impl Lower<'_> {
                 self.finish(o, Term::Goto(if v.raw() != 0 { t } else { f }));
                 Ok(())
             }
+            ExprKind::Alive(base) => self.alive_branch(base, t, f),
             ExprKind::Binary {
                 op: BinaryOp::Arith(op),
                 lhs,
                 rhs,
                 ..
-            } if op.compares()
-                && matches!(
-                    (scalar(&lhs.ty), scalar(&rhs.ty)),
-                    (Some(Scalar::U8), Some(Scalar::I8)) | (Some(Scalar::I8), Some(Scalar::U8))
-                ) =>
-            {
-                self.byte_compare(compare(*op), lhs, rhs, t, f, o)
+            } if op.compares() && mixed(scalar(&lhs.ty), scalar(&rhs.ty)) => {
+                self.mixed_compare(compare(*op), lhs, rhs, t, f, o)
             }
             _ => {
                 let cond = self.cond(e)?;
@@ -299,93 +387,6 @@ impl Lower<'_> {
             }
         }
     }
-}
-
-impl Lower<'_> {
-    /// A branch on a `u8` against an `i8`, by value (04 §6) and in one
-    /// byte: a negative `i8` is below every `u8`, which decides it; else
-    /// both are `u8`s. One-byte rows only (C5, then C1–C7), where widening
-    /// both to `i16` would need a `Cast` and a two-byte compare the pattern
-    /// table has no row for (review rv114 F3).
-    fn byte_compare(
-        &mut self,
-        op: Compare,
-        lhs: &ast::Expr,
-        rhs: &ast::Expr,
-        t: BlockId,
-        f: BlockId,
-        o: &Origin,
-    ) -> Result<(), LowerError> {
-        let a = self.expr(lhs)?;
-        let b = self.expr(rhs)?;
-        let signed_right = b.ty() == Scalar::I8;
-        let signed = if signed_right { b.clone() } else { a.clone() };
-        // With the signed side negative, the unsigned side is the greater.
-        let negative_holds = match op {
-            Compare::Ne => true,
-            Compare::Gt | Compare::Ge => signed_right,
-            Compare::Lt | Compare::Le => !signed_right,
-            Compare::Eq => false,
-        };
-        let unsigned = self.new_block(o);
-        self.finish(
-            o,
-            Term::If {
-                cond: Cond::Compare {
-                    op: Compare::Lt,
-                    a: signed,
-                    b: Operand::Imm {
-                        value: 0,
-                        ty: Scalar::I8,
-                    },
-                },
-                then: if negative_holds { t } else { f },
-                otherwise: unsigned,
-            },
-        );
-        self.enter(unsigned);
-        let cond = Cond::Compare {
-            op,
-            a: retyped(a, Scalar::U8),
-            b: retyped(b, Scalar::U8),
-        };
-        self.finish(
-            o,
-            Term::If {
-                cond,
-                then: t,
-                otherwise: f,
-            },
-        );
-        Ok(())
-    }
-}
-
-/// `o` read as type `ty`, of the same width: the same bytes.
-fn retyped(o: Operand, ty: Scalar) -> Operand {
-    match o {
-        Operand::Imm { value, .. } => Operand::Imm {
-            value: value & 0xFF,
-            ty,
-        },
-        Operand::Base { offset, .. } => Operand::Base { offset, ty },
-        Operand::Saved { offset, .. } => Operand::Saved { offset, ty },
-        Operand::Abs { address, .. } => Operand::Abs { address, ty },
-        Operand::Tmp { index, .. } => Operand::Tmp { index, ty },
-    }
-}
-
-/// The narrowest type holding every value of the integer types `x` and
-/// `y`: the first of 04 §6's order whose range covers both.
-fn holding(x: Scalar, y: Scalar) -> Option<Scalar> {
-    use Scalar::*;
-    if !(x.integer() && y.integer()) {
-        return None;
-    }
-    let (lo, hi) = (x.lo().min(y.lo()), x.hi().max(y.hi()));
-    [U8, I8, U16, I16, U32, I32]
-        .into_iter()
-        .find(|t| t.lo() <= lo && hi <= t.hi())
 }
 
 fn arith(op: BinaryOp) -> Option<Arith> {

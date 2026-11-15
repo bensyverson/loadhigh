@@ -117,6 +117,8 @@ impl Statics {
             ("wSuspOwner", 2),
             ("wRaisedH", 2),
             ("wSuspend", suspend_bytes),
+            ("wRng", 2),
+            ("wSfxReq", 1),
         ] {
             word(name.to_owned(), bytes, &mut at);
         }
@@ -313,6 +315,28 @@ type GroupKey = (usize, Option<ast::PoolId>);
 /// kind its pools in declaration order, then its single slot; each with the
 /// scenes whose code can spawn into it (a scene's own scripts, and the
 /// scripts of every kind spawned there).
+/// The spawn a statement makes: a spawn statement's, or a `let`'s, an
+/// `if let`'s or a `guard let`'s whose value is a spawn.
+fn spawn_in(s: &ast::Stmt) -> Option<&ast::Spawn> {
+    fn of(e: &ast::Expr) -> Option<&ast::Spawn> {
+        match &e.kind {
+            ast::ExprKind::Spawn(sp) => Some(sp),
+            _ => None,
+        }
+    }
+    match &s.kind {
+        StmtKind::Spawn { spawn, .. } => Some(spawn),
+        StmtKind::Let { value, .. } => of(value),
+        StmtKind::Guard { clauses, .. } | StmtKind::If { clauses, .. } => {
+            clauses.iter().find_map(|c| match c {
+                ast::Clause::Let { value, .. } => of(value),
+                ast::Clause::Test(_) => None,
+            })
+        }
+        _ => None,
+    }
+}
+
 fn groups(m: &Model<'_>) -> Result<Vec<GroupSrc>, LowerError> {
     // (kind, pool) → scenes.
     let mut found: Vec<(GroupKey, Vec<usize>)> = Vec::new();
@@ -322,7 +346,7 @@ fn groups(m: &Model<'_>) -> Result<Vec<GroupSrc>, LowerError> {
         while let Some(b) = work.pop() {
             let mut spawned = Vec::new();
             visit(b, &mut |s| {
-                if let StmtKind::Spawn { spawn, .. } = &s.kind
+                if let Some(spawn) = spawn_in(s)
                     && let ast::Spawned::Kind(k) = spawn.kind
                 {
                     let pool = match spawn.into {

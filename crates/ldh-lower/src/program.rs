@@ -51,6 +51,9 @@ fn lower_trail(
     let o = t.origin;
     let mut l = Lower::new(m, statics, owner, end, site_count, site_pooled);
     l.binders = t.binders.iter().map(|b| b.0).collect();
+    if let Trigger::Hit(k) = t.trigger {
+        l.hit_kind = Some(k);
+    }
     if matches!(t.trigger, Trigger::Event(_) | Trigger::Hit(_)) {
         l.turn = Turn::NESTED;
     }
@@ -245,6 +248,17 @@ pub(crate) fn lower(checked: &ldh_check::Checked<'_>) -> Result<lir::Program, Lo
         page,
         profile.wram.end(),
     )?;
+    // K7: a single kind's field is at its one slot, placed only now.
+    for c in &mut code {
+        for b in &mut c.blocks {
+            crate::values::operands_mut(b, &mut |o| {
+                if let lir::Operand::Single { group, offset, ty } = *o {
+                    let address = union.slots[group][0] + offset;
+                    *o = lir::Operand::Abs { address, ty };
+                }
+            });
+        }
+    }
     let end = union.start + union.len;
     if u32::from(end) + u32::from(profile.stack_bytes) > u32::from(profile.wram.end()) + 1 {
         return Err(LowerError::Unsupported {

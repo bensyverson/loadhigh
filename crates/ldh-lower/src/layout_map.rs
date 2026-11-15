@@ -59,6 +59,12 @@ pub fn layout_map(p: &lir::Program) -> Layout {
         word(p, "wScene"),
         FieldType::Enum(scenes),
     ));
+    // The default rand stream (patterns.md K12), the one the backend keeps.
+    items.push(field(
+        "rng.default".into(),
+        word(p, "wRng"),
+        FieldType::Scalar(Scalar::U16),
+    ));
     for v in &p.vars {
         items.push(field(
             format!("vars.{}", v.name),
@@ -160,8 +166,8 @@ pub fn layout_map(p: &lir::Program) -> Layout {
         items.push(LayoutItem::At(at));
     }
     excluded.push(
-        "camera.*, rng.*".to_owned(),
-        "the backend keeps no camera and no rand streams yet".to_owned(),
+        "camera.*".to_owned(),
+        "the backend keeps no camera yet".to_owned(),
     );
     items.push(LayoutItem::Excluded(excluded));
     if !scoped.is_empty() {

@@ -1,6 +1,7 @@
 mod hitboxes;
 mod layout_map;
 mod lowers;
+mod pong_forms;
 mod rv112_probes;
 mod rv112_reach;
 mod rv113_lowering;

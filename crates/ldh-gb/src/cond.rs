@@ -38,7 +38,7 @@ pub fn cond_jump(a: &mut Asm, c: &Cond, when: bool, target: &str) -> Result<(), 
     Ok(())
 }
 
-/// C1–C7 on one-byte operands.
+/// C1–C7 on one-byte operands; wider ones by [`crate::wide::compare`].
 fn compare(
     a: &mut Asm,
     op: Compare,
@@ -48,8 +48,15 @@ fn compare(
     target: &str,
 ) -> Result<(), EmitError> {
     let ty = x.ty();
-    if width(x) != 1 || width(b) != 1 {
-        return Err(EmitError::NoRow(format!("a {} comparison", ty.name())));
+    if width(x) != width(b) {
+        return Err(EmitError::Lir(format!(
+            "a comparison of {} with {}",
+            ty.name(),
+            b.ty().name()
+        )));
+    }
+    if width(x) > 1 {
+        return crate::wide::compare(a, op, x, b, when, target);
     }
     let signed = ty == Scalar::I8;
     let bias = if signed { 0x80 } else { 0 };

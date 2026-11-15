@@ -480,8 +480,13 @@ start S
     assert_eq!(casts, vec![(Scalar::U8, Scalar::U16)]);
 }
 
+/// Leaf Vr7Xgz changed this test's expectation: no type holds `u32` and a
+/// signed integer, so the branch was refused; it now branches on the
+/// signed side's sign, then compares two `u32`s, which needs no such type.
+/// A compare whose value is stored, not branched on, has no such path and
+/// is still refused.
 #[test]
-fn a_u32_compared_with_a_signed_integer_is_refused() {
+fn a_u32_compared_with_a_signed_integer_branches_on_the_sign() {
     let text = "game P { target: dmg, edition: 1 }
 var a: i8 = -1
 var b: u32 = 200
@@ -489,6 +494,28 @@ var out: u8 = 0
 scene S {
   every frame {
     if a < b { out = 1 }
+  }
+  loop { yield }
+}
+start S
+";
+    let p = lower_text("p", text).unwrap_or_else(|e| panic!("{e}"));
+    let tys: Vec<(Scalar, Scalar)> = compares(&p).iter().map(|(a, b)| (a.ty(), b.ty())).collect();
+    assert_eq!(
+        tys,
+        vec![(Scalar::I8, Scalar::I8), (Scalar::U32, Scalar::U32)]
+    );
+}
+
+#[test]
+fn a_stored_u32_compare_with_a_signed_integer_is_refused() {
+    let text = "game P { target: dmg, edition: 1 }
+var a: i8 = -1
+var b: u32 = 200
+var out: bool = false
+scene S {
+  every frame {
+    out = a < b
   }
   loop { yield }
 }

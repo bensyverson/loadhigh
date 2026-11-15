@@ -2,7 +2,7 @@
 //! press`, `wait until`) and spawns (K3), split from code.rs.
 
 use ldh_ir::ast::{self, Origin, WaitFor};
-use ldh_ir::lir::{Cond, Op, Term};
+use ldh_ir::lir::{Cond, Op, Operand, Term};
 
 use crate::LowerError;
 use crate::code::Lower;
@@ -69,7 +69,14 @@ impl Lower<'_> {
         Ok(())
     }
 
-    pub(crate) fn spawn(&mut self, o: &Origin, spawn: &ast::Spawn) -> Result<(), LowerError> {
+    /// K3: the spawn, its arguments stored; with `ok`, whether it found a
+    /// slot is stored there.
+    pub(crate) fn spawn(
+        &mut self,
+        o: &Origin,
+        spawn: &ast::Spawn,
+        ok: Option<Operand>,
+    ) -> Result<(), LowerError> {
         let ast::Spawned::Kind(k) = spawn.kind else {
             return Err(self.unsupported("a spawn of a protocol", o));
         };
@@ -97,7 +104,15 @@ impl Lower<'_> {
                 _ => return Err(self.unsupported("this spawn argument", o)),
             }
         }
-        self.op(o, Op::Spawn { kind, group, args });
+        self.op(
+            o,
+            Op::Spawn {
+                kind,
+                group,
+                args,
+                ok,
+            },
+        );
         Ok(())
     }
 }

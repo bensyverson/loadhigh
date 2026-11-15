@@ -83,7 +83,7 @@ fn run(name: &str, source: &str, input: &str) -> Outcome {
 }
 
 /// The probe must build and agree; a refusal is reported as such.
-fn must_agree(name: &str, source: &str, input: &str) {
+pub fn must_agree(name: &str, source: &str, input: &str) {
     match run(name, source, input) {
         Outcome::Skipped => eprintln!("skipped {name}: no gbcli or RGBDS"),
         Outcome::Compared(v) => assert!(v.is_empty(), "{name} diverges:\n{v}"),
@@ -91,7 +91,7 @@ fn must_agree(name: &str, source: &str, input: &str) {
     }
 }
 
-fn ticks(n: u32) -> String {
+pub fn ticks(n: u32) -> String {
     format!(r#"{{"ticks": {n}, "keys": [], "pokes": []}}"#)
 }
 
@@ -125,11 +125,10 @@ start S
     );
 }
 
-/// The same for u16 with i8, widened to i32. Still red after leaf 37VvNc:
-/// ldh-gb has no row for any compare wider than a byte (`u16 > 3` is
-/// refused the same way), so a one-byte decomposition alone cannot carry it.
+/// The same for u16 with i8. Red after leaf 37VvNc, when ldh-gb had no row
+/// for any compare wider than a byte; leaf Vr7Xgz compares by the `i8`'s
+/// sign, then as two `u16`s (patterns.md Errata 11).
 #[test]
-#[ignore = "red probe: rv114 F3, ldh-gb has no row for a compare wider than a byte"]
 fn rv114_mixed_compare_u16_i8() {
     must_agree(
         "mixu16i8",

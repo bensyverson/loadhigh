@@ -43,6 +43,8 @@ hPressed:: db
 hReleased:: db
 hTickReady:: db         ; the VBlank handler's step 4
 hT0:: ds 8              ; expression temporaries, hT0-hT7 (patterns.md §1)
+hWide:: ds 4            ; a wide compare's or sum's first operand (patterns.md C11, W3; Errata 11, 12)
+hOther:: dw             ; phase 4: the other slot of an `on hit` (patterns.md §10, Errata 12)
 
 SECTION "runtime.asm:@LINE@:start-up", ROM0
 Start:
@@ -65,6 +67,8 @@ Start:
 	ld [hl+], a
 	dec b
 	jr nz, .clrh
+	ld a, 1                 ; 04 §6's rand stream, seed 1
+	ld [wRng], a
 	call ProgramInit
 	ld a, 1
 	ld [wReady], a
@@ -194,3 +198,71 @@ RaiseUnmark:
 	jr nz, .loop
 	ret
 ENDC
+
+; K12 (patterns.md §7): Rand0, one xorshift16 (7, 9, 8) step of the default
+; stream (04 §6), HL = next(), A = its low byte, BC and DE kept; Range,
+; A = C + HL mod B by 16 restoring steps (B = count, 0 meaning 256), DE
+; kept. Ported from spike S1's rt.inc.
+SECTION "runtime.asm:@LINE@:rand", ROM0
+Rand0:
+	push bc
+	push de
+	ld hl, wRng
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+	ld d, h
+	ld e, l
+	ld b, 7
+.s7
+	sla e
+	rl d
+	dec b
+	jr nz, .s7
+	ld a, l
+	xor e
+	ld l, a
+	ld a, h
+	xor d
+	ld h, a
+	ld a, h
+	srl a
+	xor l
+	ld l, a
+	ld a, l
+	xor h
+	ld h, a
+	ld a, l
+	ld [wRng], a
+	ld a, h
+	ld [wRng + 1], a
+	ld a, l
+	pop de
+	pop bc
+	ret
+
+Range:
+	ld a, b
+	and a
+	jr z, .whole
+	push de
+	xor a
+	ld d, 16
+.bit
+	add hl, hl
+	rla
+	jr c, .sub
+	cp b
+	jr c, .keep
+.sub
+	sub b
+.keep
+	dec d
+	jr nz, .bit
+	pop de
+	add c
+	ret
+.whole
+	ld a, l
+	add c
+	ret

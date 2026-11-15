@@ -61,6 +61,23 @@ pub enum Operand {
         #[serde(with = "scalar")]
         ty: ldh_tables::Scalar,
     },
+    /// In an `on hit` handler, the field at `offset` of the other actor,
+    /// whose slot phase 4 leaves in `hOther` (patterns.md `ref.f`, A4;
+    /// Errata 12).
+    Other {
+        offset: u16,
+        #[serde(with = "scalar")]
+        ty: ldh_tables::Scalar,
+    },
+    /// The field at `offset` of a single kind's one slot, in slot group
+    /// `group` (patterns.md K7): ldh-lower resolves it to an [`Operand::Abs`]
+    /// once the union places the slots, so no program it returns holds one.
+    Single {
+        group: usize,
+        offset: u16,
+        #[serde(with = "scalar")]
+        ty: ldh_tables::Scalar,
+    },
 }
 
 impl Operand {
@@ -70,7 +87,9 @@ impl Operand {
             | Operand::Base { ty, .. }
             | Operand::Saved { ty, .. }
             | Operand::Abs { ty, .. }
-            | Operand::Tmp { ty, .. } => *ty,
+            | Operand::Tmp { ty, .. }
+            | Operand::Other { ty, .. }
+            | Operand::Single { ty, .. } => *ty,
         }
     }
 }
@@ -129,7 +148,18 @@ pub enum Op {
         kind: KindIx,
         group: usize,
         args: Vec<(u16, Operand)>,
+        /// Where a spawn that can fail stores whether it made the actor (1)
+        /// or found no slot (0), for its `else` (K3's `HL` = 0).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ok: Option<Operand>,
     },
+    /// K12: `dst` = `lo` + the default stream's next value mod
+    /// (`hi` − `lo` + 1), one xorshift16 step (04 §6), `lo` and `hi`
+    /// constants of `dst`'s one-byte type.
+    Rand { dst: Operand, lo: u8, hi: u8 },
+    /// K11: request sound effect `id` (its index among the program's
+    /// `sfx`, from 1) for this tick.
+    Play(u8),
     /// Mark the current slot kill-pending (K4).
     Kill,
     /// `wEmitPos` = the place of the turn running this block (06 ▸ Resume).

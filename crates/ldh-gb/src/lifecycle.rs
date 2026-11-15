@@ -275,7 +275,8 @@ pub fn scene_start(a: &mut Asm, p: &Program, si: usize) {
 /// then the second's on the first, as the interpreter's `collisions` does,
 /// both slots tested again before each side and the owner's before each
 /// later handler of a side, each entry behind its freeze and idle tests,
-/// with `hT6` the other's slot index.
+/// with `hOther` the other's slot (Errata 12; it was `hT6` = the other's
+/// index, a temporary the handler's own expressions could overwrite).
 pub fn phase4(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError> {
     let s = &p.scenes[si];
     if s.hits.is_empty() {
@@ -332,8 +333,10 @@ pub fn phase4(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError> {
                         a.op("and a");
                         a.op(format!("jp nz, {skip}"));
                     }
-                    a.op(format!("ld a, {}", y.2));
-                    a.op("ldh [hT0 + 6], a");
+                    a.op(format!("ld a, LOW({})", hex(y.1)));
+                    a.op("ldh [hOther], a");
+                    a.op(format!("ld a, HIGH({})", hex(y.1)));
+                    a.op("ldh [hOther + 1], a");
                     let script = &p.scripts[trail.script];
                     a.op(format!("call {}", crate::label(trail.script, script.entry)));
                     a.label(skip);

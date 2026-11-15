@@ -19,6 +19,7 @@
     clippy::disallowed_types
 )]
 
+mod arith;
 mod asm;
 mod calls;
 mod code;
@@ -26,6 +27,7 @@ mod cond;
 mod dispatch;
 mod lifecycle;
 mod walk;
+mod wide;
 
 use std::fmt;
 

@@ -265,9 +265,11 @@ start A
 /// state reaches past $DF00.
 #[test]
 fn the_state_stays_below_the_stack() {
-    // Each P is a 14-byte record on a 16-byte stride from $C020, so 494
-    // slots end at $DEFE and 495 at $DF0E, inside WRAM but on the stack.
-    for (n, fits) in [(494u16, true), (495, false)] {
+    // Each P is a 14-byte record on a 16-byte stride from $C030 (the
+    // program words grew by wRng and wSfxReq in leaf rFk4FV, moving it from
+    // $C020 and this boundary down one slot), so 493
+    // slots end at $DEFE and 494 at $DF0E, inside WRAM but on the stack.
+    for (n, fits) in [(493u16, true), (494, false)] {
         let text = format!(
             "game P {{ target: dmg, edition: 1 }}
 var c: u8 = 0

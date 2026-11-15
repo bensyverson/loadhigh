@@ -21,6 +21,7 @@ mod analysis;
 mod code;
 mod code_flow;
 mod code_waits;
+mod compare;
 mod error;
 mod expr;
 mod fold;
@@ -29,6 +30,8 @@ mod memory;
 mod model;
 mod program;
 mod statics;
+mod stmts;
+mod values;
 mod waits;
 mod walk;
 
