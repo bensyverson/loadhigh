@@ -991,3 +991,16 @@ Leaves: the edition-1 plan's goal; `noCeEH` (detailing its path).
 1. **A program asks for a 32 KB build with `rom: 32k`** in its `game { … }` block, beside `sram:`, with MBC5 the default (Ben: "`rom: 32k` is fine"). Leaf `U88aro`.
 2. **Question 455 waits for the cart.** Ben: "Let's wait to judge it." Option (a), every DAC kept on, stays built until he has heard the app on his flash cart.
 3. **An agent draws the creatures first and Ben touches them up** (Ben: "Maybe I'll let you (or an agent more likely) take a first pass at the artwork, and I'll touch it up"). Leaf `ScqeEB`.
+
+## Eighty-sixth round: handoff 39's questions (2026-11-14, forty-sixth session)
+
+Ben, on handoff 39's list: "I agree with the recommendations all around. I'll retouch the artwork later."
+
+1. **Question 455: (a), the wave's DAC stays on.** Asked for the options again, Ben: "a) sounds good." No pop at a bass note; on a DMG, a note struck over a sounding one can occasionally change the wave's timbre until the next change of hat. Option (c), ending a legato wave note a tick early, stays available if the fault is heard on a DMG. This replaces the Eighty-fifth round 2's wait for the cart.
+2. **Question 470: (a), sixteen steps a part** for edition 1; a longer phrase chains bars.
+3. **The parts' cartridge cost is accepted**: a stored copy of each tile per combination of parts that draw in it, about 57 KB for the two poses the music app uses, since it is an MBC5 program (leaf `ScqeEB`).
+4. **The protocol `let` remedy suggests `for h in Hp { … }`**, not "write Hp for h", which leads to `Hp.hp`, D-UNKNOWN-NAME.
+5. **Question 475: (a)**, as built: the interpreter's host gives the placement's tables until ldh-lower makes them.
+6. **Question 476: (a)**: a part sheet's clear pixel is PNG alpha 0, and an opaque pixel the sprite's palette gives only to index 0 is refused.
+7. **Ben retouches the creatures' art later** (leaf `ScqeEB` waits for him).
+8. **Question 455 gains option (d), with (a)**: the sound step rewrites the wave's samples at the next tick the voice is idle after a strike over a sounding wave note, with the DAC left on, so a changed timbre heals at the next rest instead of the next change of hat. Ben: "Yes, d) works." It is checked on SameBoy first: that an idle rewrite makes no click, and that SameBoy has the DMG fault.
