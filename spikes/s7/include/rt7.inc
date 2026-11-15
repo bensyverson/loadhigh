@@ -713,7 +713,10 @@ SetTile::
 ; Phase 6: one 16x16 actor as two 8x16 objects, at 24-bit px less the camera.
 ; DE = the slot base, A = its first tile. Hidden when `visible` is false or
 ; the box is wholly off screen. Advances `anim` (two frames every 8 ticks:
-; frame = anim - 1 + (anim_t >> 3 & 1)). DE kept.
+; frame = anim - 1 + (anim_t >> 3 & 1)) with S7's counter: a u8 that a new
+; `anim` never resets and that steps while the actor is frozen. The scroll
+; and sokoban ROMs keep it; the platformer steps 04 §7 ▸ Animation's ruled
+; counter itself (PlatDraw16) and enters at DrawActor16Box. DE kept.
 DrawActor16::
 	ldh [hT6], a
 	ld h, d
@@ -725,7 +728,7 @@ DrawActor16::
 	ret z
 	ld a, [hl]              ; anim
 	and a
-	jr z, .noanim
+	jr z, DrawActor16Box
 	ld b, a
 	inc l
 	inc [hl]                ; anim_t
@@ -741,7 +744,9 @@ DrawActor16::
 	sub 5
 	ld l, a
 	ld [hl], b              ; frame
-.noanim
+; The draw alone, with no animation step: DE = the slot base, hT6 = its first
+; tile, `visible` already found true. DE kept.
+DrawActor16Box::
 	; screen x + 8 = pos.x int - camx + 8, as 16 bits; on screen if < 168
 	ld h, d
 	ld a, e

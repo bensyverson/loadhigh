@@ -86,9 +86,8 @@ fn das_agrees_with_its_rom_and_a_shorter_wait_diverges_at_tick_21() {
     );
 }
 
-/// Beyond the criterion: every frozen case but the platformer's agrees
-/// with its spike ROM (the platformer's are plat_roms.rs's, since S7's
-/// ROM keeps an animation counter the ruling replaced).
+/// Beyond the criterion: every frozen Pong and order case agrees with its
+/// spike ROM (the platformer's three are plat_roms.rs's).
 #[test]
 #[ignore = "pre-release: 24 ROM builds and about 4,000 gbcli requests"]
 fn prerelease_every_pong_and_order_case_agrees_with_its_rom() {

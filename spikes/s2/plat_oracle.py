@@ -22,10 +22,9 @@ and the first tick and count of every diverging path. Exits 1 on any
 divergence or tear_unallowed.
 
 Since 2026-11-14 (rulings ▸ Eighty-second round 7) interp.py's animation
-counter follows 04 §7 ▸ Animation and S7's DrawActor16 does not, so the base
-run diverges on an animating actor's `frame` until S7's ROM is rebuilt with
-the same counter; the calibration plat-cal-anim (S7's counter) is the one
-that matches it there.
+counter follows 04 §7 ▸ Animation, and so does S7's platformer ROM
+(PlatDraw16, leaf Hn3eEA); the calibration plat-cal-anim runs S7's old
+DrawActor16 counter, so it must diverge on an animating actor's `frame`.
 """
 
 import json

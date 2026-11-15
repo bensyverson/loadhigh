@@ -3,12 +3,12 @@
 //! `$measured` and `$scoped` read as `spikes/s2/plat_oracle.py` reads
 //! them, and its whole-pixel camera as `px` raw (question 452 (d)).
 //!
-//! The ROM's animation counter is S7's `DrawActor16`, which 04 §7 ▸
-//! Animation as ruled replaces (rulings ▸ Eighty-second round 7, question
-//! 436): until S7's ROM is rebuilt with the ruled counter, an animating
-//! actor's `frame` differs at 108, 34 and 21 actor-ticks of plat-run,
-//! plat-exit and plat-mash, the counts 436 records, and each case.json
-//! says so (`rom_agrees: false`). Every other compared field agrees.
+//! The ROM steps the animation counter 04 §7 ▸ Animation rules (rulings ▸
+//! Eighty-second round 7, question 436): a different animation restarts
+//! the cycle, a frozen actor's counter stops, and it wraps at the cycle's
+//! length (`PlatDraw16` in spikes/s7/rom/plat, since leaf Hn3eEA; before
+//! it, S7's `DrawActor16` counter put an animating actor's `frame` apart
+//! at 108, 34 and 21 actor-ticks of plat-run, plat-exit and plat-mash).
 
 use ldh_ir::TraceRecord;
 use ldh_oracle::{Comparison, Scope, compare};
@@ -56,33 +56,24 @@ fn plat_run_agrees_with_its_rom_through_tick_200() {
     assert_reads_the_platformers_keys(&v, &scope);
 }
 
-/// All three cases whole: the only divergences are an animating actor's
-/// `frame`, as many as question 436 counts; and plat-mash, which enters
-/// GameOver, diverges on its Level-only paths when `$scoped` is dropped.
+/// All three cases whole: every compared field agrees, and each case.json
+/// says so; and plat-mash, which enters GameOver, diverges on its
+/// Level-only paths when `$scoped` is dropped.
 #[test]
 #[ignore = "pre-release: three ROM builds and 1,800 gbcli requests, about 6 s"]
-fn prerelease_every_plat_case_agrees_with_its_rom_but_the_ruled_animation_counter() {
+fn prerelease_every_plat_case_agrees_with_its_rom() {
     let mut wrong = Vec::new();
-    for (name, frames) in [("plat-run", 108), ("plat-exit", 34), ("plat-mash", 21)] {
-        let (_, disagrees) = case_and_verdict(name);
-        let why = disagrees.unwrap_or_default();
-        assert!(why.contains("question 436"), "{name}: {why}");
+    for name in ["plat-run", "plat-exit", "plat-mash"] {
+        if let (_, Some(why)) = case_and_verdict(name) {
+            wrong.push(format!("{name}: case.json says the ROM disagrees: {why}"));
+        }
         let Some((ours, rom, scope)) = plat("platall", name, None) else {
             return;
         };
         let v = compare(&ours, &rom, &scope, "rom");
         assert_reads_the_platformers_keys(&v, &scope);
-        let others: Vec<&str> = v
-            .paths
-            .iter()
-            .map(|p| p.first.path.as_str())
-            .filter(|p| !(p.starts_with("actors.") && p.ends_with("].frame")))
-            .collect();
-        if !others.is_empty() || v.divergences != frames || v.interpreter_records != v.other_records
-        {
-            wrong.push(format!(
-                "{name}: {others:?}, {frames} frames expected:\n{v}"
-            ));
+        if !v.agrees() || v.interpreter_records != v.other_records {
+            wrong.push(format!("{name}:\n{v}"));
         }
         if name == "plat-mash" {
             let unscoped = Scope {

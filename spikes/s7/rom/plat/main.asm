@@ -4,6 +4,9 @@
 ; The suspension (LevelWalk, LevelWalkS) and phase 4 (LevelCollide) were
 ; re-lowered on 2026-11-09 from the table as amended by Errata 6 (leaf HwXQiq);
 ; Errata 7 dropped phase 4's dead freeze test (leaf mk5GSM).
+; The animation counter (PlatDraw16, and the restarts at the `anim` stores)
+; is 04 §7 ▸ Animation's as ruled (rulings ▸ Eighty-second round 7, question
+; 436), since 2026-11-14 (leaf Hn3eEA); it was rt7.inc's DrawActor16 counter.
 INCLUDE "rt7.inc"
 DEF KMAP_W EQU 20       ; Lever 1: the constant map's facts
 DEF KMAP_H EQU 18
@@ -410,6 +413,8 @@ Animate:
 	ret z
 	XRARG an_h
 	XS5R 12, A_RUN
+	XRARG an_h              ;   (a different animation restarts the cycle)
+	XS5R 13, 0
 	ret
 .idle
 	XRARG an_h              ; else { h.anim = none; h.frame = hero.idle }
@@ -602,7 +607,12 @@ WalkEF:
 
 ; main: anim walk; wait until squashed; anim none; frame = squashed; wait 30; kill
 WalkMain:
-	S5 12, A_WALK           ; anim walk
+	L3 12                   ; anim walk: the one playing is a no-op, a
+	C1 A_WALK               ;   different one restarts the cycle
+	jr z, .walking
+	S5 12, A_WALK
+	S5 13, 0
+.walking
 	T8 W_T + 2, WalkC1
 WalkC1:
 	L3 W_SQ
@@ -720,21 +730,64 @@ LevelDraw:
 	and a
 	jr z, .w0
 	ld a, 8
-	call DrawActor16
+	call PlatDraw16
 .w0
 	ld de, WALK0
 	ld a, [de]
 	and a
 	jr z, .w1
 	ld a, 32
-	call DrawActor16
+	call PlatDraw16
 .w1
 	ld de, WALK1
 	ld a, [de]
 	and a
 	ret z
 	ld a, 32
-	jp DrawActor16
+	jp PlatDraw16
+
+; One actor's animation step and draw (04 §7 ▸ Animation as ruled; question
+; 436): an actor playing an animation, visible and not frozen, steps its
+; counter `anim_t` (+13), which wraps at the cycle's length (every 8 ticks x 2
+; frames = 16), then shows frame anim - 1 + (anim_t >> 3 & 1) at +8. The
+; level scene is the only issuer of a suspension, so while one is active
+; (wSuspend) every actor is frozen and its counter stops. A different
+; animation restarts the cycle at its store (Animate, WalkMain); a store of
+; `none` need not, since the counter stands still under `none` and the next
+; animation's store restarts it. DE = the slot base, A = its first tile; DE kept.
+PlatDraw16:
+	ldh [hT6], a
+	ld h, d
+	ld a, e
+	add 11
+	ld l, a
+	ld a, [hl+]             ; visible
+	and a
+	ret z
+	ld a, [wSuspend]        ; frozen: the counter stops
+	and a
+	jp nz, DrawActor16Box
+	ld a, [hl]              ; anim
+	and a
+	jp z, DrawActor16Box
+	ld b, a
+	inc l
+	ld a, [hl]              ; anim_t + 1, mod 16
+	inc a
+	and 15
+	ld [hl], a
+	rrca
+	rrca
+	rrca
+	and 1
+	add b
+	dec a
+	ld b, a
+	ld a, l
+	sub 5
+	ld l, a
+	ld [hl], b              ; frame
+	jp DrawActor16Box
 
 ; ---- scene GameOver --------------------------------------------------------------
 GameOverInit:

@@ -120,12 +120,12 @@ PHASES = ["TickBegin..TickDone", "VBlankHandler..AudioTick", "Ph1..Ph3", "Ph3..P
 PLAT_SPANS = PHASES + ["KernelBegin..ControlEnd", "ControlEnd..KernelEnd",
                        "TouchBegin..TouchEnd", "WalkEF..WalkEF.go",
                        "LevelCollide.pair..LevelCollide.next"]
-PROFILE = ["PropsAt", "CellOf", "SolidAt", "Touch", "TouchRow", "StepBegin", "Control",
-           "MoveX", "MoveY", "WalkEF", "DrawActor16", "BoxBottom", "BoxRight", "BoxLeft",
-           "BoxTop", "ColBlocks", "RowBlocks", "HeroEF", "QWrite", "SetTile", "TakeCoin",
-           "GridPush", "Place", "Ahead", "Blocked", "Same", "PushableAt", "HeroStep", "At",
-           "SokoSolved", "OnTarget", "Undo", "SlidePx", "DivU16U8", "DirScale", "DrawHud",
-           "TextU16W3", "Face", "LiftUnder", "ScrollEF", "LiftMain"]
+PROFILE = ["PropsAt", "CellOf", "SolidAt", "Touch", "TouchRow", "StepBegin", "Control", "MoveX",
+           "MoveY", "WalkEF", "DrawActor16", "PlatDraw16", "BoxBottom",
+           "BoxRight", "BoxLeft", "BoxTop", "ColBlocks", "RowBlocks", "HeroEF", "QWrite",
+           "SetTile", "TakeCoin", "GridPush", "Place", "Ahead", "Blocked", "Same", "PushableAt",
+           "HeroStep", "At", "SokoSolved", "OnTarget", "Undo", "SlidePx", "DivU16U8", "DirScale",
+           "DrawHud", "TextU16W3", "Face", "LiftUnder", "ScrollEF", "LiftMain"]
 HERO_AT_72 = "$D012=$00,$48,$00"
 LIVES_99 = "wLives=$63"
 # (label, keys, pokes). The level as transcribed traps the hero at START (row
