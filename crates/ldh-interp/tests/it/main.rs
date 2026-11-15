@@ -25,6 +25,7 @@ mod race;
 mod rand_streams;
 mod rasters;
 mod record_equality;
+mod recycle_running;
 mod round51_chains;
 mod round52_wrapping;
 mod run_error_one_line;

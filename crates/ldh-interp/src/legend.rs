@@ -77,7 +77,11 @@ impl<'a> Exec<'_, 'a> {
             return Err(Unsupported::new("a pool of that kind", at).into());
         };
         let free = self.world.groups[g].slots.iter().position(Option::is_none);
-        let Some(slot) = free.map_or_else(|| self.recycle(g, at), |s| Ok(Some(s)))? else {
+        let taken = match free {
+            Some(s) => Some(s),
+            None => self.recycle(g, at)?.map(|r| r.slot),
+        };
+        let Some(slot) = taken else {
             return Ok(());
         };
         let def = &self.model.kinds[self.model.groups[g].kind];

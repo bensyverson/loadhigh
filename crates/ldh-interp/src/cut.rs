@@ -158,6 +158,7 @@ fn run_body<'a>(model: &Model<'a>, world: &mut World<'a>, cut: Cutting<'a>) -> R
         return Ok(());
     };
     let in_branch = matches!(trail.frames.last(), Some(Frame::Race { .. }));
+    let generation = crate::replaced::incarnation(world, owner);
     let mut out = Ok(());
     if !in_branch {
         let mut frames = vec![Frame::block(cut.body(), trail.env.slots.len())];
@@ -171,7 +172,21 @@ fn run_body<'a>(model: &Model<'a>, world: &mut World<'a>, cut: Cutting<'a>) -> R
         };
         out = exec.run(&mut frames, &mut trail.env, 0).map(|_| ());
     }
-    if let Some(o) = world.owner_mut(owner) {
+    if crate::replaced::swap_in(world, owner, generation) {
+        // The body's spawn replaced its own owner (replaced.rs): the trail
+        // dies here, its `finally` bodies with the old fields.
+        let mut exec = Exec {
+            model,
+            world: &mut *world,
+            owner,
+            label: Some(label),
+            running: Running::Trail,
+            tear: crate::trail::Opted::default(),
+        };
+        let aborted = exec.abort(&mut trail.frames, &mut trail.env, 0);
+        crate::replaced::put_back(world, owner, label, generation, TrailSlot::Idle);
+        out = out.and(aborted.map(|_| ()));
+    } else if let Some(o) = world.owner_mut(owner) {
         *o.trail(label) = TrailSlot::Active(trail);
     }
     let at = crate::model::origin_text(model.program, &cut.stmt.origin);

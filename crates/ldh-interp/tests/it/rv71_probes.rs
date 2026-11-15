@@ -104,17 +104,12 @@ fn rv71_f1_recycling_the_emitter_up_the_stack() {
                actor Shot 8x8 {\n  hp: u8 = 0\n  yield\n  if hp == 1 {\n    emit ping\n    seen = hp\n  }\n  loop { yield }\n}\n\
                pool shots: Shot[1] recycle\n\
                scene S {\n  on ping {\n    spawn Shot(hp: 9) in shots\n  }\n  spawn Shot(hp: 1) in shots\n  loop { yield }\n}\nstart S\n";
-    match outcome(src, 4) {
-        // The design's reading (question 430 (a)) stops the old trail at
-        // the statement; the interpreter's own for the spawner is to stop
-        // with Unsupported. Either way the old trail never reads hp 9.
-        Ok(r) => {
-            let x = r.last().expect("a record");
-            assert_eq!(x.vars["seen"], 0, "the old trail read the new member");
-        }
-        Err(RunError::Unsupported(_)) => {}
-        Err(e) => panic!("{e:?}"),
-    }
+    // Question 430 (a) (rulings ▸ Eighty-eighth round 3): the old trail
+    // stops at its `emit`, so it never reads the new member's hp 9.
+    let r = outcome(src, 4).unwrap_or_else(|e| panic!("{e:?}"));
+    let x = r.last().expect("a record");
+    assert_eq!(x.vars["seen"], 0, "the old trail read the new member");
+    assert_eq!(shot_hps(x), [(0, 1, 9)]);
 }
 
 /// rv71 F2, `emit`'s side: the emit walk also lists its owners by slot
@@ -227,12 +222,14 @@ fn oijvpj_a_hitbox_wider_than_its_sprite_centers_by_floor() {
     assert_eq!(r.last().expect("a record").vars["n"], 1);
 }
 
-/// rv71 F1's reading (leaf oijvPJ): a recycling spawn whose oldest member
-/// has a trail running, the spawner itself (question 430) or an emitter up
-/// the stack, stops the run naming it, since that trail's `finally` bodies
-/// cannot run at the statement with the old member's fields.
+/// A recycling spawn whose oldest member has a trail running, the spawner
+/// itself or an emitter up the stack, replaces it (question 430 (a),
+/// rulings ▸ Eighty-eighth round 3): the new member holds the slot at the
+/// next generation. Leaf oijvPJ stopped the run here with an Unsupported,
+/// which this test asserted until the ruling; recycle_running.rs tests
+/// the old trail's stop and its `finally`.
 #[test]
-fn oijvpj_recycling_a_running_member_stops_the_run() {
+fn oijvpj_recycling_a_running_member_replaces_it() {
     let emitter = "actor Shot 8x8 {\n  hp: u8 = 0\n  yield\n  emit ping\n  loop { yield }\n}\n\
                    pool shots: Shot[1] recycle\n\
                    scene S {\n  on ping {\n    spawn Shot(hp: 9) in shots\n  }\n  spawn Shot(hp: 1) in shots\n  loop { yield }\n}\nstart S\n";
@@ -240,13 +237,9 @@ fn oijvpj_recycling_a_running_member_stops_the_run() {
                    pool shots: Shot[1] recycle\n\
                    scene S {\n  spawn Shot(hp: 1) in shots\n  loop { yield }\n}\nstart S\n";
     for src in [emitter, spawner] {
-        match outcome(src, 3) {
-            Err(RunError::Unsupported(u)) => {
-                assert!(u.what.contains("whose trail is running"), "{u:?}");
-                assert_eq!(u.at, "spawn Shot(hp: 9) in shots");
-            }
-            other => panic!("{other:?}"),
-        }
+        let r = outcome(src, 3).unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(shot_hps(&r[1]), [(0, 0, 1)], "{src}");
+        assert_eq!(shot_hps(&r[2]), [(0, 1, 9)], "{src}");
     }
 }
 

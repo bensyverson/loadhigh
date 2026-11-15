@@ -51,6 +51,9 @@ impl<'w, 'a> Exec<'w, 'a> {
         let TrailSlot::Active(mut t) = std::mem::replace(slot, TrailSlot::Running) else {
             unreachable!("tested above");
         };
+        // The trail goes back to the member it ran as, which a recycling
+        // spawn may have replaced meanwhile (replaced.rs).
+        let generation = crate::replaced::incarnation(self.world, owner);
         let mut exec = self.other(owner, label);
         let due = !check || exec.due(&mut t)?;
         let after = if due {
@@ -62,18 +65,20 @@ impl<'w, 'a> Exec<'w, 'a> {
                 }
                 Ok(_) => TrailSlot::Idle,
                 Err(e) => {
-                    if let Some(o) = self.world.owner_mut(owner) {
-                        *o.trail(label) = TrailSlot::Idle;
-                    }
+                    crate::replaced::put_back(
+                        self.world,
+                        owner,
+                        label,
+                        generation,
+                        TrailSlot::Idle,
+                    );
                     return Err(e);
                 }
             }
         } else {
             TrailSlot::Active(t)
         };
-        if let Some(o) = self.world.owner_mut(owner) {
-            *o.trail(label) = after;
-        }
+        crate::replaced::put_back(self.world, owner, label, generation, after);
         Ok(due)
     }
 

@@ -244,6 +244,9 @@ pub struct World<'a> {
     /// The scanline a band's value is being evaluated for, which `line`
     /// reads (raster.rs).
     pub band_line: Option<u8>,
+    /// Members a recycling spawn replaced while a trail of theirs ran,
+    /// kept aside until it regains control (replaced.rs).
+    pub replaced: Vec<crate::replaced::Ghost<'a>>,
 }
 
 impl<'a> World<'a> {

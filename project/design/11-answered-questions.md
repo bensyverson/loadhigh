@@ -1442,6 +1442,8 @@ The grammar and the elaborator accept `suspend` with kind names (`Suspended::Kin
 
 > **Ruled by Ben, 2026-11-15 (rulings ▸ Eighty-eighth round 3):** (a), the replaced member dies at the statement and its trail stops there, its `finally` bodies run with its old fields; the interpreter defers the death until the trail regains control.
 
+> **Applied (2026-11-15, leaf `qBKjBJ`; 04 Revision 216):** built in the interpreter (crates/ldh-interp/src/replaced.rs): the old member is kept aside while the new one holds the slot, and is swapped back in for its running trails' `finally` bodies when each regains control; a spawner's arguments read its old fields. Tests: crates/ldh-interp/tests/it/recycle_running.rs. ldh-check needed no change.
+
 ### 431. May a pool parameter be subscripted? (found 2026-11-13, leaf `nGXwvM`) — ruled 2026-11-14 (rulings ▸ Eighty-second round 2: (a))
 
 03 ▸ Pool parameters lists what a `pool K` or `pool P` parameter allows and never lists `xs[i]`, yet both the elaborator and the walk type it, and the effects pass counts `xs[i]` among the pool's members. Since leaf `nGXwvM` it is `K?` or `P?`, as `xs.first` is (03 Revision 151), so a read or write through it must be unwrapped. Options: (a) allow it as built, optional like `first`, and list it in 03; (b) refuse it (D-TYPE-MISMATCH or a new code), leaving `first` and `for x in xs` as the ways in. **Recommendation: (a)**: a slot index is how a game names one member it already knows, and the optional keeps it safe.

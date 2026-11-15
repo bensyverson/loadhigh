@@ -73,7 +73,6 @@ pub const NOT_YET_BUILT: &[&str] = &[
     "a text hole of this type",
     "a map whose cells the typed AST does not hold",
     "a named point's map cell, which has no tile kind (question 434)",
-    "a recycling spawn that replaces an actor whose trail is running (the spawner, or an emitter whose handler spawns; question 430)",
     "a ring method",
     "a built-in with an inout argument",
     "a call statement of a ring",

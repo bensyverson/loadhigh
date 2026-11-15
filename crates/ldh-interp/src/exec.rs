@@ -154,6 +154,9 @@ impl<'w, 'a> Exec<'w, 'a> {
         base: usize,
     ) -> R<Outcome<'a>> {
         let opted = self.tear.enter();
+        // The member these frames run as, which a recycling spawn may
+        // replace mid-statement (replaced.rs).
+        let me = crate::replaced::incarnation(self.world, self.owner);
         loop {
             self.world.steps += 1;
             if self.world.steps > self.world.step_budget {
@@ -181,6 +184,10 @@ impl<'w, 'a> Exec<'w, 'a> {
                     return Err(e);
                 }
             };
+            // A slot a recycling spawn took during the step from the member
+            // these frames run as stops them there, the old member back in
+            // the slot for their `finally` bodies (question 430 (a)).
+            let flow = if self.replaced(me) { Flow::Stop } else { flow };
             let applied = self.apply(flow, frames, env, base);
             if !matches!(applied, Ok(None)) {
                 self.tear.restore(opted);
@@ -201,6 +208,16 @@ impl<'w, 'a> Exec<'w, 'a> {
     #[inline(never)]
     fn killed(&self) -> bool {
         self.world.killed(self.owner)
+    }
+
+    /// Whether the running code's member of generation `me` was replaced
+    /// by a recycling spawn, and is now swapped back into its slot to stop
+    /// (replaced.rs); out of line, off `run`'s frame.
+    #[inline(never)]
+    fn replaced(&mut self, me: u32) -> bool {
+        !self.world.replaced.is_empty()
+            && crate::replaced::incarnation(self.world, self.owner) != me
+            && crate::replaced::swap_in(self.world, self.owner, me)
     }
 
     /// One step of the frame on top of `frames`.

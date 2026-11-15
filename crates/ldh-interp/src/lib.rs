@@ -54,6 +54,7 @@ mod place;
 mod queue;
 mod race;
 mod raster;
+mod replaced;
 mod report;
 mod save;
 mod say;
@@ -188,6 +189,7 @@ impl<'a> Interp<'a> {
             sram: Default::default(),
             bands: Default::default(),
             band_line: None,
+            replaced: Vec::new(),
         };
         Ok(Interp { model, world })
     }

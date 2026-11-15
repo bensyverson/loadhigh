@@ -10,24 +10,12 @@ use crate::error::{Fault, Limit, R, Unsupported};
 use crate::exec::{Exec, Flow};
 use crate::memory::{Actor, Group, OwnerId, OwnerState, TrailSlot, World};
 use crate::model::{Model, OwnerDef, Trigger};
+use crate::replaced::Recycled;
 use crate::trail::{Env, ForOver, Frame, Key, Stmts, Trail};
 use crate::value::{ActorRef, Val};
 
 /// What a `for` over a protocol stops as.
 const NOT_BUILT_FOR_OVER: &str = "a `for` over a protocol";
-
-/// What a recycling spawn whose oldest member is running stops as
-/// (question 430).
-const RECYCLES_A_RUNNING_TRAIL: &str = "a recycling spawn that replaces an actor whose trail is running (the spawner, or an emitter whose handler spawns; question 430)";
-
-/// Whether one of `state`'s trails is running now, up the stack.
-fn running(state: &OwnerState<'_>) -> bool {
-    state
-        .handlers
-        .iter()
-        .chain(std::iter::once(&state.main))
-        .any(|t| matches!(t, TrailSlot::Running))
-}
 
 impl<'a> Exec<'_, 'a> {
     /// Sets the fields of `owner`, whose state starts with none, each to
@@ -97,7 +85,14 @@ impl<'a> Exec<'_, 'a> {
     ) -> R<Option<ActorRef>> {
         let g = self.spawn_group(s, env, base, at)?;
         let free = self.world.groups[g].slots.iter().position(Option::is_none);
-        let Some(slot) = free.map_or_else(|| self.recycle(g, at), |s| Ok(Some(s)))? else {
+        let taken = match free {
+            Some(slot) => Some(Recycled {
+                slot,
+                spawner: None,
+            }),
+            None => self.recycle(g, at)?,
+        };
+        let Some(Recycled { slot, spawner }) = taken else {
             return Ok(None);
         };
         let def = &self.model.kinds[self.model.groups[g].kind];
@@ -111,10 +106,16 @@ impl<'a> Exec<'_, 'a> {
         self.start_fields(id, def)?;
         for a in &s.args {
             // A stop here would leave the slot half made, reserved but in
-            // no walk order: kept the Unsupported it was.
-            let v = self
-                .value(&a.value, env, base)
-                .map_err(Fault::outside_trail)?;
+            // no walk order: kept the Unsupported it was. A spawner that
+            // replaced itself reads its own old fields (replaced.rs).
+            if let Some(old) = spawner {
+                crate::replaced::swap_in(self.world, self.owner, old);
+            }
+            let v = self.value(&a.value, env, base);
+            if let Some(old) = spawner {
+                crate::replaced::swap_out(self.world, self.owner, old);
+            }
+            let v = v.map_err(Fault::outside_trail)?;
             let field = match s.kind {
                 ast::Spawned::Kind(_) => def.position(a.field),
                 // A protocol's field, wherever the passed pool's kind
@@ -133,6 +134,13 @@ impl<'a> Exec<'_, 'a> {
             self.write(&place, v, env, at)?;
         }
         self.world.spawn_order.push((g, slot));
+        // The spawner was the member replaced: its trail stops at this
+        // statement, the rest of it unrun, as a call that stops its
+        // caller's trail does, its `finally` bodies with its old fields.
+        if let Some(old) = spawner {
+            crate::replaced::swap_in(self.world, self.owner, old);
+            return Err(Fault::Stopped(at.to_owned()));
+        }
         Ok(Some(self.world.reference(g, slot)))
     }
 
@@ -168,36 +176,6 @@ impl<'a> Exec<'_, 'a> {
             .iter()
             .position(|g| g.pool_id == Some(p))
             .ok_or_else(|| Unsupported::new("a pool", at).into())
-    }
-
-    /// The slot a spawn into full group `g` takes: none for a pool that
-    /// does not recycle; for a `recycle` pool its oldest member's, the one
-    /// whose spawn ran earliest (reserved or killed this tick counting like
-    /// any other), which dies at the statement: its trails' `finally`
-    /// bodies run, its generation is bumped and a suspension it issued
-    /// ends, and the slot is free for the new member (04 ▸ 3, Revision 21).
-    ///
-    /// An oldest member with a trail running now, up the stack of the code
-    /// that reached this spawn (the spawner itself, question 430, or an
-    /// emitter whose handler spawns, review rv71 F1), stops the run with an
-    /// Unsupported: that trail's frames are held by the call that runs it,
-    /// out of reach here, so its `finally` bodies could not run at this
-    /// statement with the old member's fields, as 04 says, and letting it
-    /// go on would run it as the new member.
-    pub(crate) fn recycle(&mut self, g: usize, at: &str) -> R<Option<usize>> {
-        if !self.model.groups[g].recycle {
-            return Ok(None);
-        }
-        let Some(&(_, slot)) = self.world.spawn_order.iter().find(|&&(x, _)| x == g) else {
-            return Ok(None);
-        };
-        let old = OwnerId::Actor { group: g, slot };
-        if self.owner == old || self.world.owner(old).is_some_and(running) {
-            return Err(Unsupported::new(RECYCLES_A_RUNNING_TRAIL, at).into());
-        }
-        abort_trails(self.model, self.world, old)?;
-        free_slot(self.world, g, slot);
-        Ok(Some(slot))
     }
 
     /// Marks an actor killed this tick; phase 5 frees it (04 ▸ 3).
@@ -387,7 +365,7 @@ pub fn start_scene<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize) -
 /// Aborts `owner`'s trails: each one's `finally` bodies run, innermost
 /// first, handlers in declaration order then the main script (04 ▸ 3 ▸
 /// Lifecycle; the order between trails is open question 243).
-fn abort_trails<'a>(model: &Model<'a>, world: &mut World<'a>, owner: OwnerId) -> R<()> {
+pub(crate) fn abort_trails<'a>(model: &Model<'a>, world: &mut World<'a>, owner: OwnerId) -> R<()> {
     let Some(state) = world.owner_mut(owner) else {
         return Ok(());
     };
@@ -397,7 +375,11 @@ fn abort_trails<'a>(model: &Model<'a>, world: &mut World<'a>, owner: OwnerId) ->
         .iter_mut()
         .chain(std::iter::once(&mut state.main))
     {
-        if let TrailSlot::Active(t) = std::mem::replace(slot, TrailSlot::Idle) {
+        // A trail running up the stack keeps its mark: it dies when it
+        // regains control (replaced.rs).
+        if matches!(slot, TrailSlot::Active(_))
+            && let TrailSlot::Active(t) = std::mem::replace(slot, TrailSlot::Idle)
+        {
             trails.push(t);
         }
     }
@@ -419,7 +401,7 @@ fn abort_trails<'a>(model: &Model<'a>, world: &mut World<'a>, owner: OwnerId) ->
 /// Frees slot `s` of group `g`: its generation bumped, out of the walk's
 /// spawn order, and a suspension it issued ended (04 ▸ 5; rulings ▸
 /// Fourteenth round 4).
-fn free_slot(world: &mut World<'_>, g: usize, s: usize) {
+pub(crate) fn free_slot(world: &mut World<'_>, g: usize, s: usize) {
     world.groups[g].slots[s] = None;
     world.groups[g].generations[s] = world.groups[g].generations[s].wrapping_add(1);
     world.spawn_order.retain(|&x| x != (g, s));
