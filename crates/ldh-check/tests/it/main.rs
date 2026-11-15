@@ -1,4 +1,5 @@
 mod arg_binding;
+mod array_equality;
 mod array_rule;
 mod bare_frames;
 mod brace_escapes;
@@ -143,6 +144,7 @@ mod round51_shifts;
 mod round52_wrapping;
 mod round79;
 mod rules;
+mod rv101_probes;
 mod rv10_probes;
 mod rv11_probes;
 mod rv12_fixes;

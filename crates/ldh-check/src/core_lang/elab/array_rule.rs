@@ -10,6 +10,16 @@ use super::super::tree::{Expr, ExprKind, Ident};
 use super::contextual::target;
 use super::{Elab, Reported, Site, Val, Want};
 
+/// How long an array rule is.
+#[derive(Clone, Copy)]
+pub(super) enum RuleLen {
+    /// Its place's length, which bounds that are constants must equal.
+    Place(u32),
+    /// Its bounds', B - A, which must be constants: a place that writes no
+    /// length (a `dialog`'s choice, dialog_choice.rs; review rv101 F5).
+    Bounds,
+}
+
 impl<'a> Elab<'a, '_> {
     /// `[for i in lo..hi: e]` against `want`.
     pub(super) fn rule(
@@ -30,8 +40,34 @@ impl<'a> Elab<'a, '_> {
             };
             return Val::unknown(origin, why);
         };
-        let (elem, n, site) = ((**elem).clone(), *n, site.clone());
+        let of = ((**elem).clone(), RuleLen::Place(*n));
+        self.rule_of(origin, binder, (lo, hi), body, of, site.clone())
+    }
+
+    /// `[for i in lo..hi: e]` of elements `elem`, `len` long, in the place
+    /// `site` names.
+    pub(super) fn rule_of(
+        &mut self,
+        origin: Origin,
+        binder: Option<Ident<'a>>,
+        (lo, hi): (&Expr<'a>, &Expr<'a>),
+        body: &Expr<'a>,
+        (elem, len): (Type, RuleLen),
+        site: Site,
+    ) -> Val {
         let bounds = self.range(origin, ldh_syntax::ast::BinOp::Range, lo, hi);
+        let n = match (len, &bounds) {
+            (RuleLen::Place(n), _) => n,
+            (RuleLen::Bounds, Some((from, to))) => match self.bounds_len(from, to) {
+                Some(n) => n,
+                None => {
+                    let why = self.bounds_not_constant(origin, (lo, hi), &elem);
+                    return Val::unknown(origin, why);
+                }
+            },
+            // `range` gives None only after it reported (operands.rs ▸ range).
+            (RuleLen::Bounds, None) => return Val::unknown(origin, Reported::issued()),
+        };
         let slot = binder.and_then(|b| self.rule_binder(lo.origin, b));
         if let (Some(s), Some((from, to))) = (slot, &bounds) {
             let ty = Self::range_binder_type(ldh_syntax::ast::BinOp::Range, from, to);
@@ -119,6 +155,34 @@ pub(super) fn literal_len(lo: &Expr<'_>, hi: &Expr<'_>) -> Option<u32> {
 }
 
 impl<'a> Elab<'a, '_> {
+    /// B - A for bounds `from` and `to` that are constants (none where B is
+    /// less), else None.
+    fn bounds_len(&self, from: &Typed, to: &Typed) -> Option<u32> {
+        let (a, b) = (self.constant_value(from)?, self.constant_value(to)?);
+        u32::try_from(b.saturating_sub(a).max(0)).ok()
+    }
+
+    /// D-ANNOTATION-NEEDED for a rule of elements `elem` at `origin` whose
+    /// length is its bounds', `lo..hi`, which are no constants: an
+    /// annotation gives it its length.
+    fn bounds_not_constant(
+        &mut self,
+        origin: Origin,
+        (lo, hi): (&Expr<'a>, &Expr<'a>),
+        elem: &Type,
+    ) -> Reported {
+        let text = self.text(origin);
+        let bounds = format!("{}..{}", self.text(lo.origin), self.text(hi.origin));
+        let why = format!("its length is its bounds', and {bounds} is no constant");
+        let example = format!("let a: {}[N] = {text}, N its length", self.decls.name(elem));
+        let d = self.catalog(
+            ldh_diag::Code::AnnotationNeeded,
+            origin,
+            &[("name", text), ("why", &why), ("example", &example)],
+        );
+        self.report(d)
+    }
+
     /// The slot the resolver gave array rule binder `b` (resolve/expr.rs ▸
     /// rule), keyed by a hidden origin at its span in `lo`'s file.
     fn rule_binder(&self, lo: Origin, b: Ident<'a>) -> Option<super::super::resolve::Slot> {

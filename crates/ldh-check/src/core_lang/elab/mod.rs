@@ -42,6 +42,7 @@ mod cast_refusals;
 mod casts;
 mod chain_links;
 mod chains;
+mod collection_compare;
 mod compound_report;
 mod constant_count;
 mod constructs;
@@ -206,6 +207,9 @@ pub(crate) struct Frame {
     pub callable: String,
     /// The actor or scene whose fields the body names bare.
     pub owner: Option<ldh_ir::ast::Owner>,
+    /// The names of the fields of the owner it was taken for, which every
+    /// remedy's fresh binder skips (never_none.rs ▸ each_binder_at).
+    pub owner_fields: Option<(Option<ldh_ir::ast::Owner>, HashSet<String>)>,
     /// Where the body stands, which a few built-ins depend on (rulings ▸
     /// Sixty-second round): `tear`, `lag` and `oam` only in a test, `line`
     /// only in a raster band.

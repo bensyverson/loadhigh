@@ -16,6 +16,7 @@ use ldh_ir::ast::{
 use ldh_syntax::ast::BinOp as SOp;
 use ldh_tables::{BinOp, SatOp, Scalar, one_type};
 
+use super::collection_compare::collection;
 use super::decls::int_ty;
 use super::fit::convert;
 use super::operands::{At, number};
@@ -172,7 +173,8 @@ impl<'a> Elab<'a, '_> {
 
     /// `==` or `!=` on two values that are not two numbers, two vectors or
     /// two `bool`s: equality of one type, an optional beside its value, two
-    /// actor references, two map handles; None to judge them as numbers.
+    /// actor references, two map handles, the refusal of two arrays or
+    /// rings; None to judge them as numbers.
     fn equality(&mut self, l: &Typed, r: &Typed) -> Option<Equal> {
         let plain =
             |t: &Type| matches!(t, Type::Scalar(_) | Type::V2 | Type::Vel2 | Type::Index(..));
@@ -182,6 +184,7 @@ impl<'a> Elab<'a, '_> {
         };
         match (&l.ty, &r.ty) {
             (a, b) if a == b && plain(a) => None,
+            (a, b) if collection(a) && collection(b) => Some(Equal::Collection),
             (Type::Union(_), _) | (_, Type::Union(_)) if l.ty == r.ty => Some(Equal::Union),
             (a, b) if a == b => Some(Equal::Of(a.clone())),
             (Type::Optional(g), b) if **g == *b => Some(Equal::SomeRight(l.ty.clone())),
@@ -237,6 +240,9 @@ enum Equal {
     Union,
     /// A union beside a value of another type.
     UnionBeside,
+    /// Two arrays or rings, which 04 §6 gives no row
+    /// (collection_compare.rs).
+    Collection,
 }
 
 impl Equal {
@@ -273,6 +279,7 @@ impl Equal {
                 let why = elab.union_beside(at, &l, &r);
                 return Val::unknown(at.whole, why);
             }
+            Equal::Collection => return elab.collection_compared(at, &l, &r),
         };
         Val::Typed(node(at, op, Operands::Equality(row), Type::BOOL, (l, r)))
     }

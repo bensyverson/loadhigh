@@ -95,11 +95,19 @@ impl<'a> Elab<'a, '_> {
     /// [`each_binder`]: crate::optional_flow::never::each_binder
     pub(super) fn each_binder_at(&mut self, origin: Origin, s: &str) -> String {
         let wanted = crate::optional_flow::never::each_binder(s);
-        let (fields, _) = self.body_names();
+        // Taken once per owner, not per remedy: copying the body's names
+        // per remedy was quadratic in a body of many (review rv101 F4).
+        let owner = self.frame.owner;
+        if !matches!(&self.frame.owner_fields, Some((o, _)) if *o == owner) {
+            let (fields, _) = self.body_names();
+            let names = fields.iter().map(|f| f.name.to_owned()).collect();
+            self.frame.owner_fields = Some((owner, names));
+        }
+        let fields = &self.frame.owner_fields.as_ref().expect("taken above").1;
         let syms = self.decls.syms;
         let free = |n: &str| {
             syms.def(n).is_none()
-                && !fields.iter().any(|f| f.name == n)
+                && !fields.contains(n)
                 && !crate::optional_flow::never::builtin_or_reserved(n)
         };
         let file = origin.file.0 as usize;

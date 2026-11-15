@@ -1,14 +1,15 @@
 //! A `dialog`'s `choice` (rulings ▸ Eighty-seventh round 3; question 498):
 //! a list of texts. A list literal, or an array rule of literal bounds, is
 //! checked `Exactly(text[N])`, N its own length, so each item is shown
-//! text, as a menu's is; any other value must be of a list-of-texts type,
-//! else D-TYPE-MISMATCH.
+//! text, as a menu's is, and an array rule of other bounds is as long as
+//! they are, constants (`0..N`), else D-ANNOTATION-NEEDED; any other value
+//! must be of a list-of-texts type, else D-TYPE-MISMATCH.
 
 use ldh_diag::Code;
 use ldh_ir::ast::{Expr as Typed, Type};
 
 use super::super::tree::{Expr, ExprKind};
-use super::array_rule::literal_len;
+use super::array_rule::{RuleLen, literal_len};
 use super::{Elab, Reported, Site, Want};
 
 /// What 08's message names as the place's type.
@@ -26,6 +27,20 @@ impl<'a> Elab<'a, '_> {
         if let Some(n) = len {
             let want = Type::Array(Box::new(Type::Text), n);
             return self.checked(c, Want::Exactly(want, site));
+        }
+        // A rule of other bounds is as long as they are, when they are
+        // constants (review rv101 F5).
+        if let ExprKind::Rule {
+            binder,
+            lo,
+            hi,
+            body,
+        } = &c.kind
+        {
+            let of = (Type::Text, RuleLen::Bounds);
+            let v = self.rule_of(c.origin, *binder, (lo, hi), body, of, site);
+            self.record(c.origin, &v.work());
+            return self.typed(v);
         }
         let v = self.synth(c);
         let e = self.typed(v)?;
