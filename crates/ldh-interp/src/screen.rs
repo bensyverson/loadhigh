@@ -194,6 +194,25 @@ pub fn fixed_rows(model: &Model<'_>, world: &World<'_>, h: u16) -> Vec<bool> {
     fixed
 }
 
+/// How many screen rows a top `hud` takes, 0 without one: the rows above
+/// the first split, where the cartridge keeps objects off so they never
+/// draw over the HUD (05 ▸ HUD; 06 ▸ Window and sprites at a split). A
+/// bottom `hud` and the `messages` box turn nothing off: a second window
+/// segment's entry writes only WX, and below a top HUD's split OBJ is on.
+pub fn top_hud_rows(model: &Model<'_>, world: &World<'_>) -> u16 {
+    model.typed.scenes[world.scene_index]
+        .settings
+        .iter()
+        .find_map(|s| match *s {
+            SceneSetting::Hud {
+                edge: Edge::Top,
+                rows,
+            } => Some(u16::from(rows)),
+            _ => None,
+        })
+        .unwrap_or(0)
+}
+
 /// The camera's top-left map cell, in whole tiles.
 fn camera_tiles(world: &World<'_>, tile_px: u16) -> (u16, u16) {
     let tile = |v: &ldh_tables::Value| {

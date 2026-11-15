@@ -1,20 +1,21 @@
-//! The `dmg` target's harness: gbcli, driven through `gbcli serve` in its
+//! The `dmg` target's harness: gbcli, driven through `gbcli serve` (ldh-gbcli) in its
 //! own protocol crate's types (07 ▸ How `ldh` talks to gbcli). `ldh` never
 //! defines a twin of a gbcli wire type. A ROM run becomes a trace whose
 //! records hold what the layout names, for [`crate::compare`].
 
 mod decode;
 mod drain;
-mod error;
 mod keys;
 mod plan;
-mod serve;
 mod symbols;
 
-pub use error::{FoundProtocol, HarnessError, check_protocol};
+// The process and the protocol framing are ldh-gbcli's (rulings ▸ Eighty-eighth
+// round 18); the harness re-exports them so a run needs one import.
 pub use keys::key_events;
+pub use ldh_gbcli::{
+    FoundProtocol, HarnessError, Serve, build_deadline, build_sources, check_protocol,
+};
 pub use plan::Plan;
-pub use serve::{Serve, build_deadline, build_sources};
 pub use symbols::Symbols;
 
 use gbcli_protocol::Op;

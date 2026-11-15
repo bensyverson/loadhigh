@@ -20,7 +20,7 @@ use gbcli_protocol::{
     BuildArgs, BuildMade, Op, Request, Response, ResultBody, VersionMade, WallGuardSeconds,
 };
 
-use super::{FoundProtocol, HarnessError, check_protocol};
+use crate::{FoundProtocol, HarnessError, check_protocol};
 
 /// gbcli's own wall guard when a request names none (gbcli
 /// crates/server/src/watchdog.rs `WALL_GUARD`): gbcli answers every
@@ -55,18 +55,21 @@ pub fn build_deadline(sources: usize) -> Duration {
     TOOL_RUN.saturating_mul(runs).saturating_add(ANSWER_MARGIN)
 }
 
-/// How many sources gbcli's `build` would assemble for `args`, read as
-/// gbcli reads its layout (crates/build/src/project/layout.rs): every
-/// `.asm` under each source directory (default `src`, relative to `dir`,
-/// itself default this process's working directory, which `serve`
-/// inherits), recursively, a directory reached twice walked once; every
-/// song directly under `assets/music`; and one for the images source gbcli
-/// generates when the project has images, always counted, since only a
-/// longer wait comes of counting it when there is none. A directory that
-/// cannot be read counts nothing: gbcli refuses the layout before any tool
-/// runs.
-pub fn build_sources(args: &BuildArgs) -> usize {
-    let project = PathBuf::from(args.dir.as_deref().unwrap_or("."));
+/// How many sources gbcli's `build` would assemble for `args`, sent to a
+/// `gbcli serve` started with `--dir serve_dir`, read as gbcli reads its
+/// layout (crates/build/src/project/layout.rs): every `.asm` under each
+/// source directory (default `src`, relative to `dir`, itself default `.`
+/// and relative to `serve_dir`, where `serve` anchors its working
+/// directory: gbcli crates/cli/src/lib.rs ▸ `Env::anchored`, server/src/
+/// handle/host.rs ▸ `resolve`; review rv102 F3), recursively, a directory
+/// reached twice walked once but each file path counted, as gbcli dedups
+/// paths, not the files they reach (rv102 F4); every song directly under
+/// `assets/music`; and one for the images source gbcli generates when the
+/// project has images, always counted, since only a longer wait comes of
+/// counting it when there is none. A directory that cannot be read counts
+/// nothing: gbcli refuses the layout before any tool runs.
+pub fn build_sources(serve_dir: &Path, args: &BuildArgs) -> usize {
+    let project = serve_dir.join(args.dir.as_deref().unwrap_or("."));
     let src: Vec<PathBuf> = if args.src.is_empty() {
         vec![PathBuf::from("src")]
     } else {
@@ -87,23 +90,24 @@ pub fn build_sources(args: &BuildArgs) -> usize {
     asm.len() + songs + 1
 }
 
-/// Adds every `.asm` under `dir` to `out`, recursively, canonical, each
-/// directory walked once.
+/// Adds every `.asm` path under `dir` to `out`, recursively, as gbcli's
+/// layout.rs ▸ `asm_files` does: each directory walked once by its
+/// canonical path, each file kept by the path it was reached by.
 fn asm_files(dir: &Path, out: &mut BTreeSet<PathBuf>, seen: &mut HashSet<PathBuf>) {
     let Ok(canonical) = fs::canonicalize(dir) else {
         return;
     };
-    if !seen.insert(canonical.clone()) {
+    if !seen.insert(canonical) {
         return;
     }
-    let Ok(entries) = fs::read_dir(&canonical) else {
+    let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     for path in entries.filter_map(Result::ok).map(|e| e.path()) {
         if path.is_dir() {
             asm_files(&path, out, seen);
         } else if has_extension(&path, &["asm"]) {
-            out.insert(fs::canonicalize(&path).unwrap_or(path));
+            out.insert(path);
         }
     }
 }
@@ -132,6 +136,9 @@ pub struct Serve {
     stderr_end: Receiver<()>,
     next_id: u64,
     wall_guard: Option<WallGuardSeconds>,
+    /// The `--dir` it was started with, where it resolves a request's
+    /// relative paths.
+    dir: PathBuf,
 }
 
 impl Serve {
@@ -200,6 +207,7 @@ impl Serve {
             stderr_end,
             next_id: 0,
             wall_guard: None,
+            dir: dir.to_owned(),
         };
         let made = serve.version()?;
         check_protocol(made.protocol)?;
@@ -302,7 +310,7 @@ impl Serve {
     /// Builds a ROM (gbcli's `build` op), waiting [`build_deadline`] of the
     /// sources it assembles.
     pub fn build(&mut self, args: BuildArgs) -> Result<BuildMade, HarnessError> {
-        let deadline = build_deadline(build_sources(&args));
+        let deadline = build_deadline(build_sources(&self.dir, &args));
         self.call_within(Op::Build(args), deadline)?
             .build
             .ok_or_else(|| HarnessError::Pipe("`build` answered no build".into()))

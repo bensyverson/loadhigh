@@ -76,6 +76,20 @@ pub(crate) fn host_dependencies(metadata: &Metadata) -> Vec<String> {
     problems
 }
 
+/// The normal dependencies of workspace package `name`, sorted.
+pub(crate) fn normal_dependencies(metadata: &Metadata, name: &str) -> Vec<String> {
+    let mut deps: Vec<String> = metadata
+        .packages
+        .iter()
+        .filter(|p| p.name == name)
+        .flat_map(|p| p.dependencies.iter())
+        .filter(|d| d.kind.is_none())
+        .map(|d| d.name.clone())
+        .collect();
+    deps.sort();
+    deps
+}
+
 /// A throwaway workspace under the test's temp directory holding the two
 /// host library crates and one core crate per `(name, manifest tail)` in
 /// `cores`, the tail being what follows `[package]`.

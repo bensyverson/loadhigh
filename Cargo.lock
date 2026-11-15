@@ -43,6 +43,7 @@ dependencies = [
  "ldh-fmt",
  "ldh-fuzz",
  "ldh-gb",
+ "ldh-gbcli",
  "ldh-help",
  "ldh-interp",
  "ldh-ir",
@@ -62,8 +63,8 @@ name = "ldh-assets"
 version = "0.1.0"
 dependencies = [
  "gbcli-protocol",
+ "ldh-gbcli",
  "ldh-interp",
- "ldh-oracle",
  "ldh-syntax",
 ]
 
@@ -121,6 +122,14 @@ name = "ldh-gb"
 version = "0.1.0"
 dependencies = [
  "ldh-ir",
+]
+
+[[package]]
+name = "ldh-gbcli"
+version = "0.1.0"
+dependencies = [
+ "gbcli-protocol",
+ "serde_json",
 ]
 
 [[package]]
@@ -183,6 +192,7 @@ dependencies = [
  "gbcli-protocol",
  "ldh-check",
  "ldh-diag",
+ "ldh-gbcli",
  "ldh-interp",
  "ldh-ir",
  "ldh-syntax",

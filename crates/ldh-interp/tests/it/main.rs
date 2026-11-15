@@ -30,6 +30,8 @@ mod round52_wrapping;
 mod run_error_one_line;
 mod run_session;
 mod rv100_probes;
+mod rv102_fixes;
+mod rv102_probes;
 mod rv22;
 mod rv25;
 mod rv25_probes;

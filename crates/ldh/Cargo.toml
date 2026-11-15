@@ -35,6 +35,7 @@ ldh-fix.workspace = true
 ldh-fmt.workspace = true
 ldh-assets.workspace = true
 ldh-oracle.workspace = true
+ldh-gbcli.workspace = true
 ldh-help.workspace = true
 serde.workspace = true
 serde_json.workspace = true

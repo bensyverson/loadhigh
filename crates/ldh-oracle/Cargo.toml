@@ -16,6 +16,8 @@ test = false
 [dependencies]
 ldh-ir.workspace = true
 ldh-tables.workspace = true
+# `gbcli serve`'s process and protocol framing (rulings ▸ Eighty-eighth round 18).
+ldh-gbcli.workspace = true
 # The harness speaks gbcli's own wire types (07 ▸ Shared types); serde_json
 # is the one the protocol crate brings.
 gbcli-protocol.workspace = true

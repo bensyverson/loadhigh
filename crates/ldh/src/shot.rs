@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ldh_assets::AssetError;
+use ldh_gbcli::HarnessError;
 use ldh_help::ErrorCode;
 use ldh_interp::Art;
-use ldh_oracle::gbcli::HarnessError;
 use ldh_syntax::Parse;
 use serde::Serialize;
 

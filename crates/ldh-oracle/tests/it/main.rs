@@ -6,6 +6,7 @@ mod plan;
 mod plan_display;
 mod plat_roms;
 mod roms;
+mod rv102_probes;
 mod rv83a_probes;
 mod rv84b_probes;
 mod rv94_probes;

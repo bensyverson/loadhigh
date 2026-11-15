@@ -7,6 +7,8 @@ mod cli_trace_unions_bands;
 mod fixtures;
 mod fuzz;
 mod review_probes;
+mod rv102_fixes;
+mod rv102_probes;
 mod rv72_fixes;
 mod rv72_probes;
 mod rv75b_fixes;

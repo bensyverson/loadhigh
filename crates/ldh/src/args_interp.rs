@@ -1,8 +1,7 @@
 //! The arguments of the verbs that run a game on the interpreter: `ldh
 //! run`, `ldh trace` and `ldh test` (07 ▸ Verbs). One flag means one thing
 //! on every verb that takes it; a flag 07 designs and this `ldh` has not
-//! built (`run --shot`, `test --on rom`) says so rather than reading as
-//! unknown.
+//! built (`test --on rom`) says so rather than reading as unknown.
 
 use std::num::NonZeroU16;
 

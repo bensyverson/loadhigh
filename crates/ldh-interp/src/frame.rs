@@ -9,7 +9,8 @@
 //! else the background at the line's scroll: a raster band's `scroll.x`
 //! and `scroll.y` where one names the line, else the camera's; a `show`
 //! band's false blanks the line, sprites and all, to shade 0 (question
-//! 79 (a)). Then the objects the profile lets the line show, the first
+//! 79 (a)). Then, below a top `hud`'s rows (above its split the cartridge
+//! has OBJ off, 05 ▸ HUD), the objects the profile lets the line show, the first
 //! `per_line` of the table that cover it, the profile's priority picking
 //! which draws where two overlap, a transparent pixel letting the next
 //! show through.
@@ -54,6 +55,8 @@ pub fn render(model: &Model<'_>, world: &World<'_>, art: &Art) -> Framebuffer {
     let p = model.profile();
     let (width, height) = (p.screen.width_px(), p.screen.height_px());
     let fixed = crate::screen::fixed_rows(model, world, p.screen.height_tiles);
+    // Above a top hud's split the cartridge has OBJ off.
+    let objects_from = crate::screen::top_hud_rows(model, world).saturating_mul(p.screen.tile_px);
     let font = font(model, art);
     let objects = table(model, world, art);
     let (cx, cy) = camera_px(&world.camera);
@@ -110,7 +113,9 @@ pub fn render(model: &Model<'_>, world: &World<'_>, art: &Art) -> Framebuffer {
                 None => 0,
             };
         }
-        draw_objects(&objects, p, i32::from(line), row);
+        if line >= objects_from {
+            draw_objects(&objects, p, i32::from(line), row);
+        }
         for px in row.iter_mut() {
             *px = px.saturating_sub(world.screen.shift);
         }

@@ -67,8 +67,7 @@ pub enum UsageError {
     UnknownTarget {
         given: String,
     },
-    /// A flag 07 designs that this `ldh` has not built (`run --shot`,
-    /// `test --on rom`).
+    /// A flag 07 designs that this `ldh` has not built (`test --on rom`).
     FlagNotBuilt {
         verb: Verb,
         flag: String,

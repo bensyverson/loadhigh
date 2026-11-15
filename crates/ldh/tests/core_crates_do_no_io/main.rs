@@ -48,11 +48,11 @@ mod deps;
 mod lexer;
 mod scan;
 
-use deps::{host_dependencies, metadata};
+use deps::{host_dependencies, metadata, normal_dependencies};
 use scan::{forbidden_uses, lint_forbids_missing};
 
 /// The crates allowed to touch files, gbcli and the clock.
-const HOST_CRATES: [&str; 3] = ["ldh", "ldh-assets", "ldh-oracle"];
+const HOST_CRATES: [&str; 4] = ["ldh", "ldh-assets", "ldh-gbcli", "ldh-oracle"];
 
 fn crates_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -132,6 +132,22 @@ fn core_crates_depend_on_no_host_crate() {
         "a core crate depends on a host crate:\n{}",
         problems.join("\n")
     );
+}
+
+/// Rulings ▸ Eighty-eighth round 18: one crate spawns and speaks to gbcli,
+/// and the converter reaches it directly, not through the oracle.
+#[test]
+fn ldh_assets_reaches_gbcli_through_the_driver_crate_not_the_oracle() {
+    let root = crates_dir()
+        .parent()
+        .expect("a workspace root")
+        .to_path_buf();
+    let metadata = metadata(&root);
+    let assets = normal_dependencies(&metadata, "ldh-assets");
+    assert!(assets.contains(&"ldh-gbcli".to_owned()), "{assets:?}");
+    assert!(!assets.contains(&"ldh-oracle".to_owned()), "{assets:?}");
+    let oracle = normal_dependencies(&metadata, "ldh-oracle");
+    assert!(oracle.contains(&"ldh-gbcli".to_owned()), "{oracle:?}");
 }
 
 #[test]

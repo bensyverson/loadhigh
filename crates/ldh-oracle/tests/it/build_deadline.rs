@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use gbcli_protocol::BuildArgs;
-use ldh_oracle::gbcli::{build_deadline, build_sources};
+use ldh_gbcli::{build_deadline, build_sources};
 
 /// A fresh, empty project directory under the test target's scratch.
 fn project(name: &str) -> PathBuf {
@@ -66,9 +66,9 @@ fn the_sources_are_every_asm_under_each_src_dir_each_song_and_the_images_source(
     touch(&dir.join("assets/music/readme.md"));
     touch(&dir.join("assets/music/nested/skipped.song"));
     // 3 .asm under src and more, 2 songs, 1 generated images source.
-    assert_eq!(build_sources(&args_for(&dir, &["src", "more"])), 6);
+    assert_eq!(build_sources(&dir, &args_for(&dir, &["src", "more"])), 6);
     // `src` is the default source directory.
-    assert_eq!(build_sources(&args_for(&dir, &[])), 5);
+    assert_eq!(build_sources(&dir, &args_for(&dir, &[])), 5);
 }
 
 #[test]
@@ -78,7 +78,7 @@ fn an_absolute_src_and_a_missing_one_are_counted_as_gbcli_reads_them() {
     touch(&elsewhere.join("x.asm"));
     touch(&elsewhere.join("y.asm"));
     let abs = elsewhere.display().to_string();
-    assert_eq!(build_sources(&args_for(&dir, &[&abs, "nope"])), 3);
+    assert_eq!(build_sources(&dir, &args_for(&dir, &[&abs, "nope"])), 3);
 }
 
 #[cfg(unix)]
@@ -87,5 +87,5 @@ fn a_directory_reached_twice_is_counted_once() {
     let dir = project("loop");
     touch(&dir.join("src/a.asm"));
     std::os::unix::fs::symlink(dir.join("src"), dir.join("src/again")).unwrap();
-    assert_eq!(build_sources(&args_for(&dir, &["src", "src"])), 2);
+    assert_eq!(build_sources(&dir, &args_for(&dir, &["src", "src"])), 2);
 }
