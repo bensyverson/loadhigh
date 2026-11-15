@@ -37,14 +37,34 @@ pub enum LayoutItem {
     /// `$excluded`: paths deliberately not compared, with why.
     Excluded(OrderedMap<String>),
     /// `$scoped`: a path, or a prefix ending in `.`, compared only while
-    /// both sides are in the named scene.
-    Scoped(OrderedMap<String>),
+    /// both sides are in the named scene, or in one scene of a list.
+    Scoped(OrderedMap<ScopedScenes>),
     /// `$display`: where the `display` fields live and how to read them.
     Display(OrderedMap<DisplayField>),
     /// `$measured`: the ROM's counters.
     Measured(OrderedMap<Address>),
     /// A key starting with `_`: a note for readers, ignored.
     Note { key: String, text: String },
+}
+
+/// The scenes a `$scoped` entry is compared in: one scene's name (S2's
+/// form), or a list of them, for state that several scenes' arms of the
+/// union hold and the others overlay (06 ▸ The target seam).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+pub enum ScopedScenes {
+    One(String),
+    Many(Vec<String>),
+}
+
+impl ScopedScenes {
+    /// The scenes, in the order written.
+    pub fn names(&self) -> &[String] {
+        match self {
+            ScopedScenes::One(s) => std::slice::from_ref(s),
+            ScopedScenes::Many(v) => v,
+        }
+    }
 }
 
 /// A compared value's address and type.

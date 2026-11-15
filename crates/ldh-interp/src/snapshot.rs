@@ -186,7 +186,9 @@ impl<'a> Snapshot<'a> {
                     // The ROM's 8-bit counter.
                     generation: a.generation as u8,
                     kind: def.name.to_owned(),
-                    slot: a.slot as u8,
+                    // Numbered across the kind's groups in walk order, as
+                    // LIR and the layout map number them (06 Revision 181).
+                    slot: (first_index(model, a.group) + a.slot) as u8,
                 }
             })
             .collect();
@@ -266,7 +268,7 @@ impl<'a> Snapshot<'a> {
                 let g = &model.groups[group];
                 let name = model.kinds[g.kind].name;
                 match g.pool {
-                    Some(_) => format!("{name}[{slot}]"),
+                    Some(_) => format!("{name}[{}]", first_index(model, group) + slot),
                     None => name.to_owned(),
                 }
             }
@@ -294,4 +296,15 @@ impl<'a> Snapshot<'a> {
         }
         Some(out)
     }
+}
+
+/// The trace index of group `group`'s first slot: the capacities of the
+/// earlier groups of its kind, in walk order, summed.
+pub(crate) fn first_index(model: &Model<'_>, group: usize) -> usize {
+    let kind = model.groups[group].kind;
+    model.groups[..group]
+        .iter()
+        .filter(|g| g.kind == kind)
+        .map(|g| g.capacity)
+        .sum()
 }

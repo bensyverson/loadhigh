@@ -565,8 +565,9 @@ start S
 }
 
 /// S5: a kind with a pool and a single slot, both with an actor in slot 0.
-/// `actors.P[0].hp` names either; the poke takes the first group's (the
-/// pool's), and the record lists both as kind P, slot 0.
+/// `actors.P[0].hp` names the pool's slot 0, and the record numbers the
+/// kind's slots across its groups in walk order, the pool's first, as LIR
+/// and the layout map do (06 Revision 181 (b)): the single P is P[2].
 #[test]
 fn s5_a_poke_at_a_kind_with_a_pool_and_a_single_slot_takes_the_pool() {
     let src = format!(
@@ -599,7 +600,7 @@ start S
         .map(|a| (a.kind.clone(), a.slot, a.fields["hp"]))
         .collect();
     // Spawn order: the single P first, then the pool's.
-    assert_eq!(who, [("P".into(), 0, 0), ("P".into(), 0, 7)]);
+    assert_eq!(who, [("P".into(), 2, 0), ("P".into(), 0, 7)]);
 }
 
 /// The emitter goes on after a handler it entered issued `suspend others`,

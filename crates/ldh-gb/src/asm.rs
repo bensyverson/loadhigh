@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 pub struct Asm {
     pub text: String,
     names: HashSet<String>,
-    /// F1's loop counts: one static byte each, placed in WRAM at the end.
+    /// F1's loop counts: one static byte each, placed in HRAM at the end.
     pub counters: Vec<String>,
     next_label: usize,
 }

@@ -127,6 +127,7 @@ impl Lower<'_> {
         let group = self.statics.pool_group(pid);
         let b = self.new_block(o);
         let done = self.new_block(o);
+        let head = self.here(o);
         self.finish(
             o,
             Term::ForPool {
@@ -136,6 +137,7 @@ impl Lower<'_> {
             },
         );
         self.item = Some((item.slot.0, kind));
+        self.for_head = Some(head);
         self.enter(b);
         self.loops.push(None);
         let lowered = self.block(body);
@@ -152,6 +154,7 @@ impl Lower<'_> {
             );
         }
         self.item = None;
+        self.for_head = None;
         self.enter(done);
         Ok(())
     }

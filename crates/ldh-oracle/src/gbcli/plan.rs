@@ -34,7 +34,8 @@ pub struct Plan {
     pub(super) display: Vec<DisplayFieldRead>,
     /// `$measured`'s counters.
     pub(super) measured: Vec<(Counter, u16)>,
-    /// `$scoped`: each path or prefix, and its scene.
+    /// `$scoped`: each path or prefix, and a scene it is compared in, once
+    /// per scene its entry lists.
     scoped: Vec<(String, String)>,
     pub(super) symbols: Symbols,
 }
@@ -191,12 +192,17 @@ impl Plan {
                     }
                 }
                 LayoutItem::Scoped(m) => {
-                    scoped.extend(m.iter().map(|(p, scene)| (p.to_owned(), scene.clone())));
+                    for (p, scenes) in m.iter() {
+                        if scenes.names().is_empty() {
+                            return Err(layout(format!("`$scoped` scopes `{p}` to no scene")));
+                        }
+                        scoped.extend(scenes.names().iter().map(|s| (p.to_owned(), s.clone())));
+                    }
                 }
             }
         }
         for (path, scene) in &scoped {
-            drain::check_scoped(path, scene, &fields)?;
+            drain::check_scoped(path, scene, &fields, &pools)?;
         }
         let ticks = match fields.iter().find(|f| f.path == "ticks") {
             None => {

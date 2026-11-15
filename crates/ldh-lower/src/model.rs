@@ -206,6 +206,18 @@ impl<'a> Model<'a> {
         // An `every N` handler's trail is timed by its trigger whether or
         // not its body waits (06 ▸ Handlers; patterns.md §9), as the
         // checker counts it.
+        // One T record holds both the trigger's timer and a body's wait,
+        // and `every N` keeps its phase while its body waits (04 §3,
+        // Revision 122): patterns.md has no row for the two, so such a
+        // trail is refused by name (review rv114 F2).
+        if matches!(trigger, Trigger::Every(_))
+            && body_waits(self.p, &body.block) != Some(Waits::Never)
+        {
+            return Err(LowerError::Unsupported {
+                what: "an `every N` whose body waits".into(),
+                at: self.at(origin),
+            });
+        }
         let own = body_waits(self.p, &body.block).map(|w| match trigger {
             Trigger::Every(_) => Waits::Timed,
             _ => w,
@@ -272,9 +284,10 @@ impl<'a> Model<'a> {
                 vec![],
             ),
             ast::Trigger::EveryFrame => ("every frame".into(), Trigger::EveryFrame, vec![]),
-            // A T record's timer is 16 bits (patterns.md §8).
-            ast::Trigger::Every(n) if *n > u32::from(u16::MAX) => {
-                return Err(unsupported("an `every` past 65,535 frames"));
+            // A T record's timer is 16 bits (patterns.md §8), and starts at
+            // N + 1 (program.rs ▸ idle_and_end).
+            ast::Trigger::Every(n) if *n >= u32::from(u16::MAX) => {
+                return Err(unsupported("an `every` past 65,534 frames"));
             }
             ast::Trigger::Every(n) => (format!("every {n}"), Trigger::Every(*n), vec![]),
             ast::Trigger::Event { event, binders } => {

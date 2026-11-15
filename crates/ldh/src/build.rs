@@ -93,8 +93,13 @@ fn default_out(path: &str) -> PathBuf {
     } else {
         p.file_stem().map(|n| n.to_string_lossy().into_owned())
     };
-    crate::shot::root(path)
-        .join("build")
+    let root = crate::shot::root(path);
+    let root = if root == Path::new(".") {
+        PathBuf::new()
+    } else {
+        root
+    };
+    root.join("build")
         .join(format!("{}.gb", name.unwrap_or_else(|| "game".to_owned())))
 }
 
@@ -103,20 +108,15 @@ pub fn build_verb(a: &BuildArgs) -> Result<Output, CliError> {
     let g = game::load(path, a.target)?;
     let checked = ldh_check::check(&g.parses);
     let lir = ldh_lower::lower(&checked).map_err(|e| crate::ir::lower_error(path, e))?;
-    let asm = ldh_gb::emit(&lir).map_err(|e| {
-        CliError::new(
-            ErrorCode::Unsupported,
-            e.to_string(),
-            format!(
-                "ldh run {path} runs it on the interpreter, which the backend is catching up to"
-            ),
-        )
-    })?;
-    let rom = a
+    let asm = ldh_gb::emit(&lir).map_err(|e| emit_error(path, e))?;
+    // Printed as given, or relative to the working directory (07 ▸ Files
+    // are named relative to the working directory); built absolute, since
+    // gbcli runs in its own working folder.
+    let named = a
         .out
         .as_ref()
         .map_or_else(|| default_out(path), PathBuf::from);
-    let rom = std::path::absolute(&rom).unwrap_or(rom);
+    let rom = std::path::absolute(&named).unwrap_or_else(|_| named.clone());
     if let Some(dir) = rom.parent() {
         std::fs::create_dir_all(dir).map_err(|e| io_error(dir, &e))?;
     }
@@ -132,9 +132,9 @@ pub fn build_verb(a: &BuildArgs) -> Result<Output, CliError> {
         .map_err(|e| io_error(&layout, &e))?;
     let built = Built {
         target: g.target.name(),
-        rom: a.out.clone().unwrap_or_else(|| rom.display().to_string()),
-        sym: sibling(a.out.as_deref(), &rom, "sym"),
-        layout: sibling(a.out.as_deref(), &rom, "layout.json"),
+        rom: named.display().to_string(),
+        sym: named.with_extension("sym").display().to_string(),
+        layout: named.with_extension("layout.json").display().to_string(),
     };
     let text = if a.json {
         envelope::ok(&built)
@@ -147,13 +147,20 @@ pub fn build_verb(a: &BuildArgs) -> Result<Output, CliError> {
     Ok(Output::stdout(text, ExitCode::Success))
 }
 
-/// A file beside the ROM, spelled as `--out` spelled the ROM.
-fn sibling(given: Option<&str>, rom: &Path, ext: &str) -> String {
-    given
-        .map_or_else(|| rom.to_owned(), PathBuf::from)
-        .with_extension(ext)
-        .display()
-        .to_string()
+/// ldh-gb's refusal of the game at `path`: exit 5, unsupported, either
+/// way. A construct with no pattern-table row is one the backend has yet
+/// to build; malformed LIR is a lowering defect, reported as such, as
+/// `ldh ir` reports a lowering's internal error (review rv113 F8).
+pub fn emit_error(path: &str, e: ldh_gb::EmitError) -> CliError {
+    let remedy = match e {
+        ldh_gb::EmitError::NoRow(_) => format!(
+            "ldh run {path} runs it on the interpreter, which the backend is catching up to"
+        ),
+        ldh_gb::EmitError::Lir(_) => {
+            "a compiler defect: report it with the game that shows it".to_owned()
+        }
+    };
+    CliError::new(ErrorCode::Unsupported, e.to_string(), remedy)
 }
 
 fn io_error(p: &Path, e: &std::io::Error) -> CliError {

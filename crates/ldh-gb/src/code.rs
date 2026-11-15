@@ -154,16 +154,31 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
                 a.op("ld [wEmitter + 1], a");
             }
         }
-        Op::Emit { event, via } => match via {
-            EmitVia::Direct(s) => a.op(format!("call {}", crate::dispatch_label(*s, *event))),
-            EmitVia::Vector => {
-                let name = format!("wEv_{}", cx.p.events[*event]);
-                if cx.p.memory.symbol(&name).is_none() {
-                    return Err(EmitError::Lir(format!("no vector {name}")));
-                }
-                a.op(format!("call {name}"));
+        Op::Emit {
+            event,
+            via,
+            live_temps,
+        } => {
+            if *live_temps > crate::TEMP_BYTES {
+                return Err(EmitError::Lir(format!(
+                    "an emit keeping {live_temps} bytes of {} temporaries",
+                    crate::TEMP_BYTES
+                )));
             }
-        },
+            crate::calls::save_temps(a, *live_temps);
+            match via {
+                EmitVia::Direct(s) => a.op(format!("call {}", crate::dispatch_label(*s, *event))),
+                EmitVia::Vector => {
+                    let name = format!("wEv_{}", cx.p.events[*event]);
+                    if cx.p.memory.symbol(&name).is_none() {
+                        return Err(EmitError::Lir(format!("no vector {name}")));
+                    }
+                    a.op(format!("call {name}"));
+                }
+            }
+            crate::calls::restore_temps(a, *live_temps);
+        }
+        Op::LeaveFor => a.op("pop de"),
         Op::SuspendSet(site) => {
             let s = &cx.p.suspend_sites[*site];
             if !s.others {
@@ -185,39 +200,9 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             a.op(format!("ld hl, wSuspend + {}", s.bit / 8));
             a.op(format!("res {}, [hl]", s.bit % 8));
         }
-        Op::Spawn { group, args, .. } => spawn(a, *group, args)?,
+        Op::Spawn { group, args, .. } => crate::calls::spawn(a, *group, args)?,
         other => return Err(EmitError::NoRow(format!("{other:?}"))),
     }
-    Ok(())
-}
-
-/// K3: the group's spawn routine leaves `HL` the slot, or 0 when full;
-/// each argument is then stored by `ref.f` rows, the base kept on the
-/// stack across the operand's load.
-fn spawn(a: &mut Asm, group: usize, args: &[(u16, Operand)]) -> Result<(), EmitError> {
-    a.op(format!("call Spawn_G{group}"));
-    if args.is_empty() {
-        return Ok(());
-    }
-    let full = a.fresh();
-    a.op("ld a, h");
-    a.op("or l");
-    a.op(format!("jr z, {full}"));
-    for (k, o) in args {
-        for i in 0..width(o) {
-            a.op("push hl");
-            load_byte(a, o, i);
-            a.op("pop hl");
-            a.op("push hl");
-            a.op("ld c, a");
-            a.op("ld a, l");
-            a.op(format!("add {}", k + i));
-            a.op("ld l, a");
-            a.op("ld [hl], c");
-            a.op("pop hl");
-        }
-    }
-    a.label(full);
     Ok(())
 }
 
@@ -297,14 +282,12 @@ fn bin(a: &mut Asm, op: Arith, dst: &Operand, x: &Operand, b: &Operand) -> Resul
             a.op(format!("{m} c"));
             store_byte(a, dst, 0)?;
         }
+        // The right operand waits in `C`, which a load leaves alone (it
+        // kills only `A` and `HL`); every `hT` byte may be a live `Tmp`.
         (Operand::Base { .. } | Operand::Saved { .. } | Operand::Tmp { .. }, _) => {
             load_byte(a, b, 0);
-            a.op("ldh [hT0 + 7], a");
-            load_byte(a, x, 0);
-            a.op("ld b, a");
-            a.op("ldh a, [hT0 + 7]");
             a.op("ld c, a");
-            a.op("ld a, b");
+            load_byte(a, x, 0);
             a.op(format!("{m} c"));
             store_byte(a, dst, 0)?;
         }

@@ -20,6 +20,7 @@
 )]
 
 mod asm;
+mod calls;
 mod code;
 mod cond;
 mod dispatch;
@@ -55,6 +56,9 @@ impl fmt::Display for EmitError {
 }
 
 impl std::error::Error for EmitError {}
+
+/// The bytes of `hT0` (runtime.asm), LIR's `Tmp` 0 to 7.
+pub(crate) const TEMP_BYTES: u8 = 8;
 
 /// A block's label: script `sid`, block `bid`.
 pub(crate) fn label(sid: usize, bid: usize) -> String {
@@ -100,7 +104,7 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
         .first()
         .map_or_else(|| "game.ldh".to_owned(), |s| lifecycle::origin(s).0);
     a.comment(format!("Emitted by ldh-gb from {file}'s LIR."));
-    memory(&mut a, p, &file);
+    memory(&mut a, p, &file)?;
     for (n, line) in RUNTIME.lines().enumerate() {
         a.text
             .push_str(&line.replace("@LINE@", &(n + 1).to_string()));
@@ -110,18 +114,41 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     Ok(a.text)
 }
 
+/// The first byte of WRAMX: without rgblink's `-w`, WRAM0 is `$C000–$CFFF`
+/// and the DMG's second 4 KB is WRAMX bank 1.
+const WRAMX: u16 = 0xD000;
+
+/// A WRAM section's type at `at`, which the caller keeps on one side of
+/// [`WRAMX`].
+fn wram(at: u16) -> String {
+    if at < WRAMX {
+        format!("WRAM0[{}]", hex(at))
+    } else {
+        format!("WRAMX[{}], BANK[1]", hex(at))
+    }
+}
+
 /// The state's labels at LIR's addresses: the program-fixed words in one
 /// section, and each union symbol in a piece of one `SECTION UNION`, since
-/// the scenes' arms overlay; then the hardware layer's own words.
-fn memory(a: &mut Asm, p: &Program, file: &str) {
+/// the scenes' arms overlay, each split at [`WRAMX`], which a record never
+/// crosses (no record crosses a page).
+fn memory(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
     let m = &p.memory;
-    let fixed: Vec<_> = m
+    if let Some(s) = m
         .symbols
         .iter()
-        .filter(|s| s.address < m.union_start)
-        .collect();
-    if let Some(first) = fixed.first() {
-        a.section(file, 1, "state", &format!("WRAM0[{}]", hex(first.address)));
+        .find(|s| s.address < WRAMX && s.address + s.bytes > WRAMX)
+    {
+        return Err(EmitError::Lir(format!("{} crosses {}", s.name, hex(WRAMX))));
+    }
+    for (bank, low) in [("state", true), ("state hi", false)] {
+        let fixed: Vec<_> = m
+            .symbols
+            .iter()
+            .filter(|s| s.address < m.union_start && (s.address < WRAMX) == low)
+            .collect();
+        let Some(first) = fixed.first() else { continue };
+        a.section(file, 1, bank, &wram(first.address));
         let mut at = first.address;
         for s in fixed {
             if s.address > at {
@@ -132,15 +159,21 @@ fn memory(a: &mut Asm, p: &Program, file: &str) {
             at = s.address + s.bytes;
         }
     }
+    let hi_start = m.union_start.max(WRAMX);
     for s in m.symbols.iter().filter(|s| s.address >= m.union_start) {
-        let kind = format!("WRAM0[{}]", hex(m.union_start));
-        a.union_section(file, 1, "scene union", &kind);
-        if s.address > m.union_start {
-            a.op(format!("ds {}", s.address - m.union_start));
+        let (name, start) = if s.address < WRAMX {
+            ("scene union", m.union_start)
+        } else {
+            ("scene union hi", hi_start)
+        };
+        a.union_section(file, 1, name, &wram(start));
+        if s.address > start {
+            a.op(format!("ds {}", s.address - start));
         }
         a.label(format!("{}:", s.name));
         a.op(format!("ds {}", s.bytes));
     }
+    Ok(())
 }
 
 fn code(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
@@ -210,9 +243,12 @@ fn code(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
             ));
         }
     }
+    // The backend's own words go in HRAM, which no state shares: in WRAM
+    // they could meet the state's sections or the stack under $E000, which
+    // the lowering keeps clear of state only (06 ▸ Memory layout).
     let counters = std::mem::take(&mut a.counters);
     if !counters.is_empty() || saves_emitter {
-        a.section(file, 1, "runtime words", "WRAM0");
+        a.section(file, 1, "runtime words", "HRAM");
         for c in counters {
             a.label(c);
             a.op("db");

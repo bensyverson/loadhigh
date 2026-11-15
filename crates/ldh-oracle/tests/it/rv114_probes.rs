@@ -99,8 +99,9 @@ fn ticks(n: u32) -> String {
 /// the type holding both (u8 with i8: i16), but ldh-gb has no widening
 /// `Cast` row, so every such compare is refused at emit ("no pattern-table
 /// row for Cast"): a program the lowering accepts does not build.
+/// Leaf 37VvNc: the lowering now compares a `u8` with an `i8` in one byte
+/// (a branch on the `i8`'s sign, then two `u8`s), with no `Cast`.
 #[test]
-#[ignore = "red probe: rv114 F3, ldh-gb has no widening Cast row for Revision 111's compares"]
 fn rv114_mixed_compare_u8_i8() {
     must_agree(
         "mixu8i8",
@@ -124,9 +125,11 @@ start S
     );
 }
 
-/// The same for u16 with i8, widened to i32.
+/// The same for u16 with i8, widened to i32. Still red after leaf 37VvNc:
+/// ldh-gb has no row for any compare wider than a byte (`u16 > 3` is
+/// refused the same way), so a one-byte decomposition alone cannot carry it.
 #[test]
-#[ignore = "red probe: rv114 F3, ldh-gb has no widening Cast row for Revision 111's compares"]
+#[ignore = "red probe: rv114 F3, ldh-gb has no row for a compare wider than a byte"]
 fn rv114_mixed_compare_u16_i8() {
     must_agree(
         "mixu16i8",
@@ -222,7 +225,6 @@ start S
 /// is right. Non-waiting `every N` bodies crashed the lowering before
 /// cad9713b, and no order case has an `every N`.
 #[test]
-#[ignore = "red probe: rv114 F1, every N fires one tick early on the ROM"]
 fn rv114_every_256() {
     must_agree(
         "every256",
@@ -327,11 +329,13 @@ start S
 /// differ in about 10: the period differs too. Inferred mechanism: the
 /// trail has one T record for both the body's `wait` and the trigger, and
 /// rearms only at the body's end (`EndAction::Rearm`), so the period is N
-/// plus the body's waits.
+/// plus the body's waits. Rewritten by leaf 37VvNc: one T record cannot
+/// hold the trigger's phase beside the body's wait and patterns.md has no
+/// row for two, so the lowering refuses such a trail by name; the probe
+/// asserts that refusal.
 #[test]
-#[ignore = "red probe: rv114 F2, a waiting every N body loses its phase on the ROM"]
 fn rv114_every_3_with_a_waiting_body() {
-    must_agree(
+    let out = run(
         "every3w",
         r"game Every3W { target: dmg, edition: 1 }
 var n: u8 = 0
@@ -348,6 +352,11 @@ start S
 ",
         &ticks(30),
     );
+    match out {
+        Outcome::Unlowered(why) => assert!(why.contains("whose body waits"), "{why}"),
+        Outcome::Skipped => eprintln!("skipped every3w: no gbcli or RGBDS"),
+        other => panic!("every3w: {other:?}"),
+    }
 }
 
 #[test]

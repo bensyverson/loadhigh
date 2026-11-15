@@ -458,9 +458,15 @@ start S
     let tys: Vec<(Scalar, Scalar)> = compares(&p).iter().map(|(a, b)| (a.ty(), b.ty())).collect();
     assert_eq!(
         tys,
+        // Leaf 37VvNc (review rv114 F3): an `i8` against a `u8` now
+        // branches on the `i8`'s sign, then compares two `u8`s, in one byte
+        // where the pattern table has rows; it widened both to `i16`. Its
+        // second compare is in a block made after the first `if`'s join,
+        // which holds the next `if`'s test, so it lists third.
         vec![
-            (Scalar::I16, Scalar::I16),
+            (Scalar::I8, Scalar::I8),
             (Scalar::U16, Scalar::U16),
+            (Scalar::U8, Scalar::U8),
             (Scalar::I8, Scalar::I8)
         ]
     );
@@ -471,14 +477,7 @@ start S
             _ => None,
         })
         .collect();
-    assert_eq!(
-        casts,
-        vec![
-            (Scalar::I8, Scalar::I16),
-            (Scalar::U8, Scalar::I16),
-            (Scalar::U8, Scalar::U16)
-        ]
-    );
+    assert_eq!(casts, vec![(Scalar::U8, Scalar::U16)]);
 }
 
 #[test]

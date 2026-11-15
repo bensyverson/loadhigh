@@ -1,13 +1,15 @@
 //! The layout map (06 ▸ The target seam; `spikes/s2/trace.md` ▸ Layout
 //! file): each traced path at an absolute address with its type, the tick
 //! counter, the scene byte, each slot's kind byte, each pool's slots, each
-//! owner's trail records, and the paths a scene's arm alone holds, scoped
-//! to that scene. The oracle reads state through it, so nothing above the
+//! owner's trail records, and the paths that only some scenes' arms hold,
+//! scoped to those scenes. The oracle reads state through it, so nothing above the
 //! backend parses an assembler's symbols; `$ready` names the one word the
 //! hardware layer sets, by symbol, as gbcli expressions take it.
 
 use ldh_ir::lir::{self, Shape};
-use ldh_ir::{Address, FieldSpec, FieldType, Layout, LayoutItem, OrderedMap, TrailAddresses};
+use ldh_ir::{
+    Address, FieldSpec, FieldType, Layout, LayoutItem, OrderedMap, ScopedScenes, TrailAddresses,
+};
 use ldh_tables::Scalar;
 
 fn abs(a: u16) -> Address {
@@ -84,7 +86,7 @@ pub fn layout_map(p: &lir::Program) -> Layout {
                 FieldType::Scalar(f.ty),
             ));
             if multi {
-                scoped.push(path, s.name.clone());
+                scoped.push(path, ScopedScenes::One(s.name.clone()));
             }
         }
     }
@@ -103,6 +105,16 @@ pub fn layout_map(p: &lir::Program) -> Layout {
     for g in &p.groups {
         let kind = &p.kinds[g.kind];
         let paths = slot_paths(p, g);
+        // Out of the scenes that hold it, a group's bytes are another
+        // scene's (or what the last scene left there): its actors and its
+        // count are compared only in its own scenes.
+        let held_by = (multi && g.scenes.len() < p.scenes.len()).then(|| {
+            let names: Vec<String> = g.scenes.iter().map(|&s| p.scenes[s].name.clone()).collect();
+            match names.as_slice() {
+                [one] => ScopedScenes::One(one.clone()),
+                _ => ScopedScenes::Many(names),
+            }
+        });
         for (path, &base) in paths.iter().zip(&g.slots) {
             live.push(path.clone(), abs(base));
             items.push(field(
@@ -127,11 +139,14 @@ pub fn layout_map(p: &lir::Program) -> Layout {
                 let key = path.trim_start_matches("actors.").to_owned();
                 at.push(key, TrailAddresses::List(records));
             }
-            if multi && g.scenes.len() == 1 {
-                scoped.push(format!("{path}."), p.scenes[g.scenes[0]].name.clone());
+            if let Some(scenes) = &held_by {
+                scoped.push(format!("{path}."), scenes.clone());
             }
         }
         if let Some(pool) = &g.pool {
+            if let Some(scenes) = held_by {
+                scoped.push(format!("pools.{pool}"), scenes);
+            }
             pools.push(pool.clone(), paths);
         }
     }

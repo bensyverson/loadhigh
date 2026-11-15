@@ -22,6 +22,10 @@ impl fmt::Display for LowerError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             LowerError::NotRunnable => f.write_str("the program does not check"),
+            // A whole-program refusal (the union past WRAM) has no line.
+            LowerError::Unsupported { what, at } if at.is_empty() => {
+                write!(f, "the backend does not lower {what} yet")
+            }
             LowerError::Unsupported { what, at } => {
                 write!(f, "{at}: the backend does not lower {what} yet")
             }

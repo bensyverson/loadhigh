@@ -135,7 +135,8 @@ pub fn poke(model: &Model<'_>, world: &mut World<'_>, p: &Poke) -> Result<(), Ru
             let slot: usize = slot.parse().map_err(|_| bad())?;
             let k = model.kind(kind).ok_or_else(bad)?;
             let found = world.live().into_iter().find(|o| {
-                matches!(o, OwnerId::Actor { group, slot: s } if model.groups[*group].kind == k && *s == slot)
+                matches!(o, OwnerId::Actor { group, slot: s } if model.groups[*group].kind == k
+                    && crate::snapshot::first_index(model, *group) + *s == slot)
             });
             let Some(o) = found else { return Ok(()) };
             let state = world.owner_mut(o).expect("a live actor");

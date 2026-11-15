@@ -72,12 +72,13 @@ pub(super) fn counter(name: &str) -> Result<Counter, HarnessError> {
     }
 }
 
-/// Checks a `$scoped` entry: it scopes at least one layout field, and
-/// names one of the `scene` field's scenes.
+/// Checks a `$scoped` entry: it scopes at least one layout field or one
+/// `$pools` count, and names one of the `scene` field's scenes.
 pub(super) fn check_scoped(
     path: &str,
     scene: &str,
     fields: &[FieldRead],
+    pools: &[(String, Vec<String>)],
 ) -> Result<(), HarnessError> {
     // `scene` and `ticks` guard every record: scoping either would hide
     // a scene divergence and every scoped path with it (review rv94 F2).
@@ -86,7 +87,10 @@ pub(super) fn check_scoped(
             "`$scoped` names `{path}`, which scopes `{guard}`, compared at every record"
         )));
     }
-    if !fields.iter().any(|f| scoped_by(&f.path, path)) {
+    let counts = pools
+        .iter()
+        .any(|(n, _)| scoped_by(&format!("pools.{n}"), path));
+    if !counts && !fields.iter().any(|f| scoped_by(&f.path, path)) {
         return Err(layout(format!(
             "`$scoped` names `{path}`, which scopes no field of the layout"
         )));

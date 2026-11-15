@@ -52,7 +52,10 @@ impl Turn {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct EmitSite {
     pub event: usize,
+    /// The block holding it, or for one in a `for` body (`in_loop`), the
+    /// block that starts the loop, where its place is stored.
     pub block: BlockId,
+    pub in_loop: bool,
     pub nested: bool,
     pub own: bool,
 }
@@ -90,8 +93,10 @@ pub(crate) struct Lower<'a> {
     /// Locals whose temporary a wait ended.
     pub dead: Vec<u32>,
     pub next_temp: u8,
-    /// The `for` item's slot and kind while lowering its body.
+    /// The `for` item's slot and kind while lowering its body, and the
+    /// block that starts the loop (ends in [`Term::ForPool`]).
     pub item: Option<(u32, usize)>,
+    pub for_head: Option<BlockId>,
     pub binders: Vec<u32>,
     pub emits: Vec<EmitSite>,
     pub sites: Vec<usize>,
@@ -103,7 +108,7 @@ pub(crate) struct Lower<'a> {
     pub site_pooled: &'a mut Vec<bool>,
 }
 
-/// The temporaries the backend has (patterns.md §1: `hT0`…`hT7`).
+/// The bytes of temporaries the backend has (patterns.md §1: `hT0`…`hT7`).
 pub(crate) const TEMPS: u8 = 8;
 
 impl<'a> Lower<'a> {
@@ -129,6 +134,7 @@ impl<'a> Lower<'a> {
             dead: Vec::new(),
             next_temp: 0,
             item: None,
+            for_head: None,
             binders: Vec::new(),
             emits: Vec::new(),
             sites: Vec::new(),
@@ -181,7 +187,7 @@ impl<'a> Lower<'a> {
 
     /// The current block, made if the one before ended (code after a
     /// `kill` or a `goto` is never reached, but still lowers).
-    fn here(&mut self, o: &Origin) -> BlockId {
+    pub(crate) fn here(&mut self, o: &Origin) -> BlockId {
         match self.cur {
             Some(b) => b,
             None => {
@@ -305,11 +311,21 @@ impl<'a> Lower<'a> {
                     ScriptOwner::Scene(sc) => EmitVia::Direct(sc),
                     ScriptOwner::Kind(_) => EmitVia::Vector,
                 };
-                let block = self.here(o);
-                self.op(o, Op::Emit { event, via });
+                let here = self.here(o);
+                // The `let`s before it hold the temporaries from 0 up to
+                // `next_temp` (block ▸ only a `let` keeps its temporary).
+                self.op(
+                    o,
+                    Op::Emit {
+                        event,
+                        via,
+                        live_temps: self.next_temp,
+                    },
+                );
                 self.emits.push(EmitSite {
                     event,
-                    block,
+                    block: self.for_head.unwrap_or(here),
+                    in_loop: self.for_head.is_some(),
                     nested: turn.nested,
                     own: turn.own,
                 });
@@ -327,6 +343,11 @@ impl<'a> Lower<'a> {
                 seamless: None,
             } => {
                 let scene = self.m.scene_ix(*scene);
+                // The trail ends here, inside the loop: F1's saved base
+                // comes back first, so the end's stores reach the owner.
+                if self.item.is_some() {
+                    self.op(o, Op::LeaveFor);
+                }
                 self.finish(
                     o,
                     Term::GotoScene {

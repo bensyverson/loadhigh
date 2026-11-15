@@ -26,9 +26,12 @@ fn idle_and_end(t: &TrailSrc<'_>) -> (Idle, EndAction) {
         Trigger::Main => (Idle::Block(0), EndAction::Null),
         Trigger::Event(_) | Trigger::Hit(_) => (Idle::Null, EndAction::Null),
         Trigger::Every(n) => {
-            // Model::trigger refuses an `every` past a u16.
-            let n = n.min(u32::from(u16::MAX)) as u16;
-            (Idle::Timer(n), EndAction::Rearm(n))
+            // Model::trigger refuses an `every` past 65,534. The walk counts
+            // the timer at the owner's first turn, and `every N` first fires
+            // N ticks after it (04 §3), so the first count is N + 1; each
+            // rearm, counted from the firing's own turn, is N (rv114 F1).
+            let n = n.min(u32::from(u16::MAX - 1)) as u16;
+            (Idle::Timer(n + 1), EndAction::Rearm(n))
         }
         Trigger::Press(_) | Trigger::Release(_) | Trigger::EveryFrame | Trigger::When => {
             (Idle::Block(0), EndAction::Idle(0))
@@ -92,17 +95,20 @@ fn lower_trail(
 /// (in a loop of an entry, or after a branch that waits on one path) has
 /// no one place in its block: the own turn's is stored at the start of
 /// every resume block instead, which each own path passes in this turn,
-/// and phase 4's at an `on hit` handler's entry.
+/// and phase 4's at an `on hit` handler's entry. An `emit` in a `for`
+/// body stores at the end of the block that starts the loop, where the
+/// base is still the owner's (K8 raise's slot compare reads it), since in
+/// the body it is the item.
 fn store_places(code: &mut ScriptCode, place: u8, phase4: Option<u8>) {
-    let store_at = |code: &mut ScriptCode, b: BlockId, p: u8, before_emit: bool| {
+    let store_at = |code: &mut ScriptCode, b: BlockId, p: u8, at: At| {
         let ops = &mut code.blocks[b].ops;
-        let at = if before_emit {
-            match ops.iter().position(|op| matches!(op, Op::Emit { .. })) {
+        let at = match at {
+            At::Start => 0,
+            At::End => ops.len(),
+            At::BeforeEmit => match ops.iter().position(|op| matches!(op, Op::Emit { .. })) {
                 Some(i) => i,
                 None => return,
-            }
-        } else {
-            0
+            },
         };
         if !ops[..at].contains(&Op::EmitPlace(p)) {
             ops.insert(at, Op::EmitPlace(p));
@@ -120,10 +126,10 @@ fn store_places(code: &mut ScriptCode, place: u8, phase4: Option<u8>) {
             })
             .collect();
         for b in resumes {
-            store_at(code, b, place, false);
+            store_at(code, b, place, At::Start);
         }
         if let Some(p4) = phase4 {
-            store_at(code, code.entry, p4, false);
+            store_at(code, code.entry, p4, At::Start);
         }
     }
     for site in code.emits.clone() {
@@ -132,8 +138,21 @@ fn store_places(code: &mut ScriptCode, place: u8, phase4: Option<u8>) {
             (true, false, Some(p4)) => p4,
             (true, _, _) => continue,
         };
-        store_at(code, site.block, p, true);
+        let at = if site.in_loop {
+            At::End
+        } else {
+            At::BeforeEmit
+        };
+        store_at(code, site.block, p, at);
     }
+}
+
+/// Where in a block a place store goes.
+#[derive(Clone, Copy)]
+enum At {
+    Start,
+    BeforeEmit,
+    End,
 }
 
 pub(crate) fn lower(checked: &ldh_check::Checked<'_>) -> Result<lir::Program, LowerError> {

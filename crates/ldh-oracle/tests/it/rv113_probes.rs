@@ -14,7 +14,7 @@ use crate::support::{Case, gbcli, interpret, workdir};
 // The refusal texts are read only through Debug, in a failing probe's message.
 #[derive(Debug)]
 #[allow(dead_code)]
-enum Outcome {
+pub(crate) enum Outcome {
     /// No gbcli or RGBDS here.
     Skipped,
     /// ldh-lower refused it.
@@ -25,7 +25,7 @@ enum Outcome {
     Compared(String),
 }
 
-fn run(name: &str, source: &str, input: &str) -> Outcome {
+pub(crate) fn run(name: &str, source: &str, input: &str) -> Outcome {
     let Some(bin) = gbcli() else {
         return Outcome::Skipped;
     };
@@ -83,7 +83,7 @@ fn run(name: &str, source: &str, input: &str) -> Outcome {
 }
 
 /// The probe must build and agree; a refusal is reported as such.
-fn must_agree(name: &str, source: &str, input: &str) {
+pub(crate) fn must_agree(name: &str, source: &str, input: &str) {
     match run(name, source, input) {
         Outcome::Skipped => eprintln!("skipped {name}: no gbcli or RGBDS"),
         Outcome::Compared(v) => assert!(v.is_empty(), "{name} diverges:\n{v}"),
@@ -99,13 +99,12 @@ fn agree_or_refuse(name: &str, source: &str, input: &str) {
     }
 }
 
-const TEN: &str = r#"{"ticks": 10, "keys": [], "pokes": []}"#;
-const PRESS_A: &str = r#"{"ticks": 12, "keys": [[3, ["a"]], [4, []]], "pokes": []}"#;
+pub(crate) const TEN: &str = r#"{"ticks": 10, "keys": [], "pokes": []}"#;
+pub(crate) const PRESS_A: &str = r#"{"ticks": 12, "keys": [[3, ["a"]], [4, []]], "pokes": []}"#;
 
 /// Bin's `hT0 + 7` scratch (code.rs ▸ bin, a Base/Saved/Tmp right
 /// operand) is also the eighth temporary, so `t7 + f` reads `f + f`.
 #[test]
-#[ignore = "red probe: review rv113, leaf 37VvNc"]
 fn rv113_eighth_temporary_survives_a_bin_with_an_addressed_operand() {
     must_agree(
         "t7",
@@ -127,7 +126,6 @@ start S
 /// uses the same temporaries (patterns.md §1: a tmp is never live across
 /// a call).
 #[test]
-#[ignore = "red probe: review rv113, leaf 37VvNc"]
 fn rv113_a_local_survives_an_emit() {
     must_agree(
         "letemit",
@@ -156,7 +154,6 @@ start S
 /// F1 pushes DE; a `goto` in the body ends the script with `ret`, which
 /// pops the pushed base as its return address.
 #[test]
-#[ignore = "red probe: review rv113, leaf 37VvNc"]
 fn rv113_goto_in_a_for_body() {
     agree_or_refuse(
         "forgoto",
@@ -183,11 +180,13 @@ start S
 }
 
 /// `break` in a `for` inside a `while`: lowering's loop stack has no
-/// entry for the `for`, and F1's pushed base is never popped.
+/// entry for the `for`, and F1's pushed base is never popped. Rewritten
+/// by leaf 37VvNc: since review rv112's fix (06 Revision 111 (4)) the
+/// lowering refuses a `break` or `continue` in a `for` body by name, so
+/// the probe asserts that refusal, which an agreeing build would also end.
 #[test]
-#[ignore = "red probe: review rv113, leaf 37VvNc"]
 fn rv113_break_in_a_for_body_inside_a_while() {
-    agree_or_refuse(
+    let out = run(
         "forbreak",
         r"game ForBreak { target: dmg, edition: 1 }
 var c: u8 = 0
@@ -212,13 +211,17 @@ start S
 ",
         TEN,
     );
+    match out {
+        Outcome::Unlowered(why) => assert!(why.contains("in a `for` body"), "{why}"),
+        Outcome::Skipped => eprintln!("skipped forbreak: no gbcli or RGBDS"),
+        other => panic!("forbreak: {other:?}"),
+    }
 }
 
 /// K3's spawn keeps the new slot on the stack across each argument's
 /// load, so an owner field read through the saved base (F1's `pop hl` /
 /// `push hl`) reads the new slot instead.
 #[test]
-#[ignore = "red probe: review rv113, leaf 37VvNc"]
 fn rv113_spawn_in_a_for_body_with_an_owner_field_argument() {
     must_agree(
         "forspawn",
@@ -308,7 +311,6 @@ start S
 /// layout numbers the second pool's slot `M[1]`: the comparison of such a
 /// program is meaningless either way (it diverges here on agreeing code).
 #[test]
-#[ignore = "red probe: review rv113, leaf 37VvNc"]
 fn rv113_two_pools_of_one_kind_compare() {
     must_agree(
         "twopools",
@@ -332,7 +334,6 @@ start S
 /// K8 raise's pooled compare reads `wEmitter`, which EmitPlace fills from
 /// `DE`; in a `for` body `DE` is the item, not the emitting owner.
 #[test]
-#[ignore = "red probe: review rv113, leaf 37VvNc"]
 fn rv113_raise_from_an_emit_in_a_for_body() {
     agree_or_refuse(
         "forraise",
@@ -432,25 +433,33 @@ start S
 /// State past $CFFF: ldh-lower places the union anywhere below $E000
 /// (memory.rs), and 06 ▸ Memory layout keeps the top 256 bytes for the
 /// stack, which runtime.asm starts at $E000; ldh-gb declares every state
-/// section `WRAM0[addr]`.
+/// section `WRAM0[addr]`. Reshaped by leaf 37VvNc: the review's program
+/// (two pools of 200 slots) now links its state, and then overflows ROM0
+/// with its per-slot code (code banking is not built, 06 ▸ Banking), a
+/// separate gap; 150 slots of a 32-byte record reach past $D000 in 2
+/// pools' worth less code.
 #[test]
-#[ignore = "red probe: review rv113, leaf 37VvNc"]
 fn rv113_state_past_the_first_wram_bank() {
     agree_or_refuse(
         "bigstate",
         r"game BigState { target: dmg, edition: 1 }
 var n: u8 = 0
 actor P 8x8 {
+  a: u16 = 1
+  b: u16 = 2
+  c: u16 = 3
+  d: u16 = 4
+  e: u16 = 5
+  f: u16 = 6
+  g: u16 = 7
+  h: u16 = 8
+  i: u16 = 9
   every frame { n += 1 }
 }
-actor Q 8x8 {
-  every frame { n += 1 }
-}
-pool ps: P[200]
-pool qs: Q[200]
+pool ps: P[150]
 scene S {
   spawn P in ps
-  spawn Q in qs
+  spawn P in ps
   loop { yield }
 }
 start S
@@ -464,7 +473,6 @@ start S
 /// owner is followed by the owner's next `on hit` handler on the same pair;
 /// a killed actor "is entered by nothing" (ldh-interp memory.rs ▸ Actor).
 #[test]
-#[ignore = "red probe: review rv113, leaf 37VvNc"]
 fn rv113_a_second_on_hit_after_the_first_kills() {
     must_agree(
         "hitkill",

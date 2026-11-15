@@ -273,8 +273,9 @@ pub fn scene_start(a: &mut Asm, p: &Program, si: usize) {
 /// `on hit` joins, both slots passing F1's slot test and their boxes
 /// overlapping strictly, enters the first side's handlers on the second,
 /// then the second's on the first, as the interpreter's `collisions` does,
-/// each entry behind its freeze and idle tests, with `hT6` the other's
-/// slot index.
+/// both slots tested again before each side and the owner's before each
+/// later handler of a side, each entry behind its freeze and idle tests,
+/// with `hT6` the other's slot index.
 pub fn phase4(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError> {
     let s = &p.scenes[si];
     if s.hits.is_empty() {
@@ -310,7 +311,15 @@ pub fn phase4(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError> {
             for (x, y) in [(first, second), (second, first)] {
                 slot_test(a, x.1, &next);
                 slot_test(a, y.1, &next);
-                for h in s.hits.iter().filter(|h| h.kind == x.0 && h.target == y.0) {
+                let handlers = s.hits.iter().filter(|h| h.kind == x.0 && h.target == y.0);
+                for (n, h) in handlers.enumerate() {
+                    // Nothing enters a slot killed this tick (04 §3): a
+                    // handler that kills its owner ends the owner's side,
+                    // and the pair with it, as the interpreter's
+                    // `enterable` tests each entry.
+                    if n > 0 {
+                        slot_test(a, x.1, &next);
+                    }
                     let skip = a.fresh();
                     let trail = &p.kinds[h.kind].trails[h.trail];
                     a.op(format!("ld de, {}", hex(x.1)));

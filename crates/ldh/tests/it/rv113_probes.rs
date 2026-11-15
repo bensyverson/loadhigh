@@ -17,7 +17,6 @@ fn gbcli() -> Option<PathBuf> {
 /// 07 ▸ "Files are named relative to the working directory": with no
 /// `--out`, the ROM's default path `build/<game>.gb` is printed absolute.
 #[test]
-#[ignore = "red probe: review rv113, leaf 37VvNc"]
 fn rv113_default_rom_path_is_named_from_the_working_directory() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli");

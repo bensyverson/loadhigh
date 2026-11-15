@@ -23,15 +23,18 @@ impl Lower<'_> {
         self.temp_of(ty, o)
     }
 
+    /// A temporary's index is its first byte, so a wide one takes as many
+    /// indexes as it has bytes.
     fn temp_of(&mut self, ty: Scalar, o: &Origin) -> Result<Operand, LowerError> {
-        if self.next_temp >= TEMPS {
-            return Err(self.unsupported("an expression needing more than 8 temporaries", o));
+        let index = self.next_temp;
+        let bytes = ty.bytes() as u8;
+        if u16::from(index) + u16::from(bytes) > u16::from(TEMPS) {
+            return Err(
+                self.unsupported("an expression needing more than 8 bytes of temporaries", o)
+            );
         }
-        self.next_temp += 1;
-        Ok(Operand::Tmp {
-            index: self.next_temp - 1,
-            ty,
-        })
+        self.next_temp += bytes;
+        Ok(Operand::Tmp { index, ty })
     }
 
     /// The owner's own field `f`, or a scene field of the current scene.
@@ -269,6 +272,19 @@ impl Lower<'_> {
                 self.finish(o, Term::Goto(if v.raw() != 0 { t } else { f }));
                 Ok(())
             }
+            ExprKind::Binary {
+                op: BinaryOp::Arith(op),
+                lhs,
+                rhs,
+                ..
+            } if op.compares()
+                && matches!(
+                    (scalar(&lhs.ty), scalar(&rhs.ty)),
+                    (Some(Scalar::U8), Some(Scalar::I8)) | (Some(Scalar::I8), Some(Scalar::U8))
+                ) =>
+            {
+                self.byte_compare(compare(*op), lhs, rhs, t, f, o)
+            }
             _ => {
                 let cond = self.cond(e)?;
                 self.finish(
@@ -282,6 +298,80 @@ impl Lower<'_> {
                 Ok(())
             }
         }
+    }
+}
+
+impl Lower<'_> {
+    /// A branch on a `u8` against an `i8`, by value (04 §6) and in one
+    /// byte: a negative `i8` is below every `u8`, which decides it; else
+    /// both are `u8`s. One-byte rows only (C5, then C1–C7), where widening
+    /// both to `i16` would need a `Cast` and a two-byte compare the pattern
+    /// table has no row for (review rv114 F3).
+    fn byte_compare(
+        &mut self,
+        op: Compare,
+        lhs: &ast::Expr,
+        rhs: &ast::Expr,
+        t: BlockId,
+        f: BlockId,
+        o: &Origin,
+    ) -> Result<(), LowerError> {
+        let a = self.expr(lhs)?;
+        let b = self.expr(rhs)?;
+        let signed_right = b.ty() == Scalar::I8;
+        let signed = if signed_right { b.clone() } else { a.clone() };
+        // With the signed side negative, the unsigned side is the greater.
+        let negative_holds = match op {
+            Compare::Ne => true,
+            Compare::Gt | Compare::Ge => signed_right,
+            Compare::Lt | Compare::Le => !signed_right,
+            Compare::Eq => false,
+        };
+        let unsigned = self.new_block(o);
+        self.finish(
+            o,
+            Term::If {
+                cond: Cond::Compare {
+                    op: Compare::Lt,
+                    a: signed,
+                    b: Operand::Imm {
+                        value: 0,
+                        ty: Scalar::I8,
+                    },
+                },
+                then: if negative_holds { t } else { f },
+                otherwise: unsigned,
+            },
+        );
+        self.enter(unsigned);
+        let cond = Cond::Compare {
+            op,
+            a: retyped(a, Scalar::U8),
+            b: retyped(b, Scalar::U8),
+        };
+        self.finish(
+            o,
+            Term::If {
+                cond,
+                then: t,
+                otherwise: f,
+            },
+        );
+        Ok(())
+    }
+}
+
+/// `o` read as type `ty`, of the same width: the same bytes.
+fn retyped(o: Operand, ty: Scalar) -> Operand {
+    match o {
+        Operand::Imm { value, .. } => Operand::Imm {
+            value: value & 0xFF,
+            ty,
+        },
+        Operand::Base { offset, .. } => Operand::Base { offset, ty },
+        Operand::Saved { offset, .. } => Operand::Saved { offset, ty },
+        Operand::Abs { address, .. } => Operand::Abs { address, ty },
+        Operand::Tmp { index, .. } => Operand::Tmp { index, ty },
     }
 }
 

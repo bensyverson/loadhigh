@@ -115,7 +115,10 @@ pub struct Scope {
     pub counted: BTreeMap<String, Vec<String>>,
     /// Paths, or prefixes ending in `.`, each compared only while both
     /// records are in its scene: a scene's fields and its map's cells,
-    /// which no other scene has (`spikes/s2/trace.md` ▸ `$scoped`).
+    /// which no other scene has (`spikes/s2/trace.md` ▸ `$scoped`), and a
+    /// slot group's actors and count, which only the scenes that hold it
+    /// have. A path several entries scope is compared while both records
+    /// are in any one of their scenes.
     pub scoped: Vec<(String, String)>,
     /// Compared paths the other side reports only as empty or not (the S3
     /// layer counts records left where the design charges bytes): each is
@@ -233,13 +236,21 @@ pub fn compare(
         let in_scene = |m: &BTreeMap<String, FieldValue>, scene: &str| {
             m.get("scene") == Some(&FieldValue::Name(scene.to_owned()))
         };
+        // Whether `path` is compared at this record: no entry scopes it,
+        // or both records are in a scene one of its entries names.
+        let in_scope = |path: &str| {
+            let mut scenes = scope
+                .scoped
+                .iter()
+                .filter(|(p, _)| scoped_by(path, p))
+                .peekable();
+            scenes.peek().is_none() || scenes.any(|(_, s)| in_scene(&a, s) && in_scene(&b, s))
+        };
         for owner in &scope.live {
-            // A slot in one scene's arm of the union is that scene's: out
-            // of it, its kind byte is another scene's data.
+            // A slot in some scenes' arms of the union is theirs: out of
+            // them, its kind byte is another scene's data.
             let live_path = format!("{owner}.live");
-            if let Some((_, scene)) = scope.scoped.iter().find(|(p, _)| scoped_by(&live_path, p))
-                && !(in_scene(&a, scene) && in_scene(&b, scene))
-            {
+            if !in_scope(&live_path) {
                 continue;
             }
             let (x, y) = (live_in(&a, owner), live_in(&b, owner));
@@ -255,9 +266,7 @@ pub fn compare(
             {
                 continue;
             }
-            if let Some((_, scene)) = scope.scoped.iter().find(|(p, _)| scoped_by(path, p))
-                && !(in_scene(&a, scene) && in_scene(&b, scene))
-            {
+            if !in_scope(path) {
                 continue;
             }
             let (x, y) = (a.get(path), b.get(path));
@@ -280,6 +289,9 @@ pub fn compare(
             lag = Some(m.lag);
         }
         for (name, owners) in &scope.counted {
+            if !in_scope(&format!("pools.{name}")) {
+                continue;
+            }
             let n = owners.iter().filter(|o| live_in(&b, o)).count();
             let x = a.get(&format!("pools.{name}"));
             let y = FieldValue::Int(n as RawValue);

@@ -136,12 +136,29 @@ pub enum Op {
     EmitPlace(u8),
     /// Call the event's dispatch: the scene's own, directly, from a scene's
     /// code; the event's vector from a kind's code (K8; Errata 8).
-    Emit { event: EventId, via: EmitVia },
+    /// `live_temps` is how many bytes of temporaries, from `Tmp` 0, hold
+    /// `let`s live across the call: the entered handlers use the same
+    /// temporaries, so the backend keeps those bytes around it (patterns.md
+    /// §1: no temporary is live across a call, so the caller saves them).
+    Emit {
+        event: EventId,
+        via: EmitVia,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        live_temps: u8,
+    },
     /// T16: OR in the site's bit; a pooled `others` site stores its slot
     /// in `wSuspOwner` first.
     SuspendSet(SiteIx),
     /// T16 at the body's end: clear the site's bit alone.
     SuspendClear(SiteIx),
+    /// F1's saved base restored, for a terminator that leaves a `for`
+    /// body other than by [`Term::ForNext`]: a `goto`, which ends the
+    /// script from inside the loop.
+    LeaveFor,
+}
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

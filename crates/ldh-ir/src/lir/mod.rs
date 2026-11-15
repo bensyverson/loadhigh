@@ -130,7 +130,9 @@ pub enum Idle {
     Null,
     /// Resume at this block of the trail's script, timer 0.
     Block(BlockId),
-    /// Resume at the entry with the timer at N (`every N`).
+    /// Resume at the entry with the timer at this count: N + 1 for `every
+    /// N`, since the walk counts it at the owner's first turn and the
+    /// first firing is N ticks after that turn (04 §3).
     Timer(u16),
 }
 
