@@ -131,7 +131,7 @@ actor Hero 16x16 hitbox 12x15 sprite hero {
 // One tick of physics: ride a lift first, so the order is explicit (scroller/S:25).
 proc control(h: Hero) {
   let l = lift_under(h)
-  if let l2 = l { platformer.ride(&h.pos, l2) }
+  if let l2 = l { h.pos += l2.vel }                   // rulings ▸ Ninety-first round 1: no std ride
   platformer.control(&h.vel, &h.body, HERO_BODY)
   let hit = platformer.step(&h.pos, &h.vel, &h.body, HERO_BODY, level())   // GAP G28: &h.pos through a parameter
   if hit.picked {

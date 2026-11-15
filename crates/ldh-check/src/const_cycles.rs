@@ -11,6 +11,11 @@
 //! (review rv28 F6); a cell read any other way (`foes[i].hp`) is not
 //! followed, since which cell it is is not known here. An array length or a
 //! pool's capacity is written as a literal, so neither can be in a cycle.
+//! A default a construction or call leaves out is evaluated with it
+//! (start_reach.rs), so it is on the graph too, read outside a stored
+//! template's holes: `let A: R = R()` with `R.x`'s default reading `A.x`
+//! is `let A reads itself via the default of R.x` (review rv111 F3; a
+//! cycle through a default with no `let` on it is default_cycles.rs's).
 
 use std::collections::HashMap;
 
@@ -18,7 +23,9 @@ use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Item, ItemKind, Node};
 
+use crate::const_let::descendants;
 use crate::program::{CheckedProgram, NodeKey, Resolution};
+use crate::start_reach::{Defaults, outside_holes};
 use crate::symbols::Def;
 use crate::ty::Ty;
 
@@ -28,6 +35,8 @@ const REMEDY: &str = "give one of them a value that reads none of the others";
 /// its name is, and the `let`s, `fn`s and cells it names, in source order.
 struct Decl {
     name: String,
+    /// How a message names it, when not by `name`: a default's.
+    shown: Option<String>,
     is_let: bool,
     file: usize,
     at: (usize, usize),
@@ -38,25 +47,28 @@ struct Decl {
 /// resolution, in source order; `row_valued` where `n` is a `let`'s value
 /// and the `let` is of no record type. A field of a `let` that names a row
 /// (`H.hp`, `aliases`) reads that row's cell.
-fn reads(
-    program: &CheckedProgram<'_>,
+fn reads<'a>(
+    program: &CheckedProgram<'a>,
+    defaults: &Defaults<'a>,
     file: usize,
-    n: Node<'_>,
+    nodes: impl Iterator<Item = Node<'a>>,
     row_valued: bool,
     aliases: &HashMap<String, String>,
 ) -> Vec<String> {
-    let source = n.source;
     let resolved = |d: Node<'_>| program.resolutions.get(&NodeKey::of(file, d)).cloned();
     let mut out = Vec::new();
     // The base of a cell's access, `foes.X` in `foes.X.hp`, which reads
     // that one cell, not its whole row.
     let mut bases = Vec::new();
-    for d in n
-        .node
-        .descendants()
-        .into_iter()
-        .map(|d| Node::new(d, source))
-    {
+    for d in nodes {
+        // A default a construction or call leaves out is evaluated with
+        // it (review rv111 F3).
+        out.extend(
+            defaults
+                .left_out(program, file, d)
+                .into_iter()
+                .map(default_key),
+        );
         match d.kind() {
             NodeKind::NameRef
                 if matches!(resolved(d), Some(Resolution::Item(Def::Const | Def::Fn))) =>
@@ -212,6 +224,7 @@ fn cells(
         // The row as a whole reads each of its cells.
         out.push(Decl {
             name: format!("{}.{}", table.text, label.text),
+            shown: None,
             is_let: false,
             file,
             at: (label.token.start, label.token.end()),
@@ -240,6 +253,7 @@ fn cells(
             }
             out.push(Decl {
                 name: format!("{}.{}.{}", table.text, label.text, column.text),
+                shown: None,
                 is_let: false,
                 file,
                 at: (label.token.start, label.token.end()),
@@ -249,9 +263,15 @@ fn cells(
     }
 }
 
+/// The key of default `i` among the [`Decl`]s, which no name can be.
+fn default_key(i: usize) -> String {
+    format!("#{i}")
+}
+
 /// Every top-level `let` and `fn`, and every named row's cell, of the
-/// program, in source order.
-fn decls(program: &CheckedProgram<'_>) -> Vec<Decl> {
+/// program, in source order, then every default (outside a stored
+/// template's holes, read where it is shown).
+fn decls<'a>(program: &CheckedProgram<'a>, defaults: &Defaults<'a>) -> Vec<Decl> {
     let aliases = row_aliases(program);
     let mut out = Vec::new();
     for (file, parse) in program.files.iter().enumerate() {
@@ -279,12 +299,37 @@ fn decls(program: &CheckedProgram<'_>) -> Vec<Decl> {
             };
             out.push(Decl {
                 name: name.text.to_owned(),
+                shown: None,
                 is_let,
                 file,
                 at: (name.token.start, name.token.end()),
-                reads: reads(program, file, body, row_valued, &aliases),
+                reads: reads(
+                    program,
+                    defaults,
+                    file,
+                    descendants(body),
+                    row_valued,
+                    &aliases,
+                ),
             });
         }
+    }
+    for (i, d) in defaults.list.iter().enumerate() {
+        out.push(Decl {
+            name: default_key(i),
+            shown: Some(d.describe()),
+            is_let: false,
+            file: d.file,
+            at: d.expr.range(),
+            reads: reads(
+                program,
+                defaults,
+                d.file,
+                outside_holes(d.expr),
+                false,
+                &aliases,
+            ),
+        });
     }
     out
 }
@@ -338,8 +383,8 @@ fn components(n: usize, edges: &[Vec<usize>]) -> Vec<usize> {
 }
 
 /// D-RECURSION at each cycle of top-level `let`s, through `fn`s or not.
-pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
-    let decls = decls(program);
+pub(crate) fn check<'a>(program: &CheckedProgram<'a>, defaults: &Defaults<'a>) -> Vec<Diagnostic> {
+    let decls = decls(program, defaults);
     let index: HashMap<&str, usize> = decls
         .iter()
         .enumerate()
@@ -378,7 +423,10 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
             &[
                 ("kind", "let"),
                 ("name", &d.name),
-                ("via", &decls[next].name),
+                (
+                    "via",
+                    decls[next].shown.as_ref().unwrap_or(&decls[next].name),
+                ),
             ],
         )
         .expect("08's second wording for D-RECURSION")

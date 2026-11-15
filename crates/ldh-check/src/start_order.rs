@@ -64,17 +64,11 @@ pub(crate) fn check<'a>(
         let read = node.text().trim();
         declared.get(read).map(|at| (read, *at))
     };
-    let summaries = reach.summaries(|_, file, node| read_at(file, node));
-    // Each summary's reads by where the `var` read is declared, the last
-    // first, so a start takes only those declared at or after it.
-    let by_decl: Vec<Vec<usize>> = summaries
-        .iter()
-        .map(|s| {
-            let mut order: Vec<usize> = (0..s.len()).collect();
-            order.sort_by_key(|&k| std::cmp::Reverse(s[k].key.1));
-            order
-        })
-        .collect();
+    let own = reach.own(|_, file, node| read_at(file, node));
+    // Where the latest `var` read each body reaches is declared, so a
+    // start enters only the bodies that reach one declared at or after it.
+    let latest = reach.reachable_max(|i| own[i].iter().map(|f| f.key.1).max());
+    let mut visits = reach.visits();
     let mut out = Vec::new();
     for (file, parse) in program.files.iter().enumerate() {
         for item in parse.file().items().filter(|i| i.kind == ItemKind::Var) {
@@ -87,6 +81,7 @@ pub(crate) fn check<'a>(
             // Each `var` read early, at its first place.
             let mut early: Vec<Early<'a>> = Vec::new();
             let mut seen: HashSet<&str> = HashSet::new();
+            visits.begin();
             for root in reach.roots(file, &item) {
                 if let Some(node) = root.node
                     && let Some((read, at)) = read_at(file, node)
@@ -95,16 +90,9 @@ pub(crate) fn check<'a>(
                 {
                     early.push((read, root.root, None));
                 }
-                for &b in &root.reached {
-                    let s = &summaries[b];
-                    let mut found: Vec<usize> = by_decl[b]
-                        .iter()
-                        .copied()
-                        .take_while(|&k| s[k].key.1 >= here)
-                        .collect();
-                    found.sort_unstable();
-                    for k in found {
-                        let f = &s[k];
+                let enter = |b: usize| latest[b].is_some_and(|at| at >= here);
+                reach.walk(&mut visits, &root.reached, enter, |b| {
+                    for f in own[b].iter().filter(|f| f.key.1 >= here) {
                         if seen.insert(f.key.0) {
                             early.push((
                                 f.key.0,
@@ -113,7 +101,7 @@ pub(crate) fn check<'a>(
                             ));
                         }
                     }
-                }
+                });
             }
             for (read, root, inner) in early {
                 let reader = if has_init {

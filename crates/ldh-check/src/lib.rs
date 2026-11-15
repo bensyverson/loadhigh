@@ -46,6 +46,7 @@ mod decl_calls;
 mod decl_checks;
 mod decl_items;
 mod declared_twice;
+mod default_cycles;
 mod early_exit;
 mod effects;
 mod events;
@@ -154,7 +155,8 @@ impl Checked<'_> {
 /// D-LET-NOT-CONSTANT and the calls in a top-level template's holes
 /// (const_let.rs), a proc call in a default, a top-level `var` or a band
 /// (decl_calls.rs), a `var` read before it starts (start_order.rs), a
-/// cycle of top-level `let`s (const_cycles.rs), a name
+/// cycle of top-level `let`s (const_cycles.rs), a call cycle through a
+/// default (default_cycles.rs), a name
 /// both declared and imported (imports.rs), a
 /// top-level name declared twice (declared_twice.rs), `tile_at` through a
 /// handle of two tilesets (tile_handles.rs), a stored template's holes
@@ -171,7 +173,8 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     let mut out = const_let::check(program, &defaults);
     out.extend(decl_calls::check(program, &defaults, &reach));
     out.extend(start_order::check(program, &defaults, &reach));
-    out.extend(const_cycles::check(program));
+    out.extend(const_cycles::check(program, &defaults));
+    out.extend(default_cycles::check(program, &defaults));
     out.extend(imports::declared_and_imported(
         program.files,
         &program.symbols,

@@ -162,7 +162,9 @@ catalog! {
         "use a loop with a bound, or a ring",
         [("kind", "task"), ("name", "walk"), ("via", "step")],
         also "{kind} {name} reads itself via {via}",
-        [("kind", "let"), ("name", "A"), ("via", "B")];
+        [("kind", "let"), ("name", "A"), ("via", "B")],
+        also "{default} reaches itself via {via}",
+        [("default", "the default of R.x"), ("via", "R()")];
     DivideByZero = "D-DIVIDE-BY-ZERO", Never,
         "{expr} divides by zero",
         "divide by a value that is never 0",

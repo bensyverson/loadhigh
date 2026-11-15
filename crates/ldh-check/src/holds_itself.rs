@@ -16,7 +16,7 @@
 //! so the pass is linear in the fields and needs no stack per declaration
 //! (project/gotchas.md: the checker's stack budget).
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{ItemKind, Param};
@@ -30,6 +30,7 @@ struct Decl {
     file: usize,
     /// How the diagnostic names it: `record Q`, `union U`.
     label: String,
+    name: String,
     holds: Vec<Edge>,
 }
 
@@ -71,6 +72,19 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
         out.push(diag);
     }
     out
+}
+
+/// The records and unions on a cycle of holding, each refused here, by
+/// name.
+pub(crate) fn holders(program: &CheckedProgram<'_>) -> HashSet<String> {
+    let decls = graph(program);
+    let comp = components(&decls);
+    decls
+        .iter()
+        .enumerate()
+        .filter(|(i, d)| d.holds.iter().any(|e| comp[e.to] == comp[*i]))
+        .map(|(_, d)| d.name.clone())
+        .collect()
 }
 
 /// The program's records and unions in source order, each with the fields
@@ -127,6 +141,7 @@ fn graph(program: &CheckedProgram<'_>) -> Vec<Decl> {
         decls.push(Decl {
             file,
             label: format!("{word} {name}"),
+            name: name.to_owned(),
             holds,
         });
     }

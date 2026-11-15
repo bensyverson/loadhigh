@@ -84,6 +84,7 @@ pub(crate) fn check<'a>(program: &CheckedProgram<'a>, defaults: &Defaults<'a>) -
                 seen: HashSet::new(),
                 seen_defaults: HashSet::new(),
                 memo: &mut memo,
+                cut: false,
             };
             let Some((at, state)) = walk.run_time(file, init.syntax()) else {
                 continue;
@@ -145,6 +146,7 @@ fn tables<'a>(
                     seen: HashSet::new(),
                     seen_defaults: HashSet::from([i]),
                     memo,
+                    cut: false,
                 };
                 let Some((read, state)) = walk.run_time(d.file, d.expr) else {
                     continue;
@@ -322,13 +324,21 @@ struct Walk<'p, 'a> {
     seen_defaults: HashSet<usize>,
     /// What each `fn` body and default searched for any `let` found.
     memo: &'p mut Memo<'a>,
+    /// Whether the search under way met a body already searched in this
+    /// walk and not memoized: one still being searched, on a cycle, or one
+    /// whose own search met such a body. What it reads is then known only
+    /// in part, so it is not memoized (review rv111 F1: a partial answer
+    /// stored for every later `let` made the verdict depend on the
+    /// declaration order).
+    cut: bool,
 }
 
 /// The first run-time state each `fn` body and default reads, found once
 /// for every `let` and table (review rv108 F1's shape: a search per `let`
 /// re-read a `fn` every `let` calls). Within a cycle, refused beside as
-/// D-RECURSION or D-TYPE-HOLDS-ITSELF, a body met again while it is
-/// searched counts as reading nothing.
+/// D-RECURSION, a body met again while it is searched counts as reading
+/// nothing in that walk, and the bodies whose search met it are not
+/// memoized.
 #[derive(Default)]
 struct Memo<'a> {
     fns: HashMap<&'a str, Option<String>>,
@@ -409,11 +419,16 @@ impl<'a> Walk<'_, 'a> {
                 }
             }
             if !self.seen_defaults.insert(i) {
+                self.cut = true;
                 continue;
             }
             let d = &defaults.list[i];
+            let outer = std::mem::take(&mut self.cut);
             let found = self.run_time(d.file, d.expr).map(|(_, state)| state);
-            self.memo.defaults.insert(i, found.clone());
+            if !self.cut {
+                self.memo.defaults.insert(i, found.clone());
+            }
+            self.cut |= outer;
             if found.is_some() {
                 return found;
             }
@@ -429,10 +444,15 @@ impl<'a> Walk<'_, 'a> {
             return found.clone();
         }
         if !self.seen.insert(key) {
+            self.cut = true;
             return None;
         }
+        let outer = std::mem::take(&mut self.cut);
         let found = self.run_time(file, item).map(|(_, state)| state);
-        self.memo.fns.insert(key, found.clone());
+        if !self.cut {
+            self.memo.fns.insert(key, found.clone());
+        }
+        self.cut |= outer;
         found
     }
 }

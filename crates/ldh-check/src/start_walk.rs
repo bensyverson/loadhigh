@@ -3,13 +3,18 @@
 //! reaches (start_reach.rs), and each `fn` body it calls.
 //!
 //! Each reached body, a default or a `fn`, is read once for the whole
-//! program and summarized once per rule: what it and the bodies it reaches
-//! hold that the rule picks, each key at its first place (review rv108
-//! F1: a walk per `var` re-read a `fn` every `var` calls, quadratic). A
-//! start combines the summaries of the bodies its initializer reaches.
+//! program, and once per rule for what it holds that the rule picks
+//! (review rv108 F1: a walk per `var` re-read a `fn` every `var` calls,
+//! quadratic). A start walks the graph of bodies from what its
+//! initializer reaches, each body once, entering only those from which
+//! something the start would report can be reached, which one pass over
+//! the graph's components finds for every body (review rv111 F2: a summary
+//! per body of every key it reaches was quadratic in a chain of bodies).
+//! So a start that reports nothing costs its roots alone; one that
+//! reports walks only the bodies on the way to what it reports, which a
+//! refused program can make long for many starts at once.
 
 use std::collections::{HashMap, HashSet};
-use std::hash::Hash;
 
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Item, ItemKind, Node};
@@ -180,17 +185,13 @@ impl<'p, 'a> Reach<'p, 'a> {
             .collect()
     }
 
-    /// For each body, what `pick` picks in it and in the bodies it
-    /// reaches: its own nodes first, in source order, then each body it
-    /// reaches in order of first reach, each key once at its first place.
-    /// A cycle (refused beside as D-RECURSION or D-TYPE-HOLDS-ITSELF) is
-    /// read whole: each body in it holds what any of them holds.
-    pub fn summaries<K: Copy + Eq + Hash>(
+    /// For each body, what `pick` picks among its own nodes, in source
+    /// order.
+    pub fn own<K>(
         &self,
         mut pick: impl FnMut(Body<'a>, usize, Node<'a>) -> Option<K>,
     ) -> Vec<Vec<Found<'a, K>>> {
-        let own: Vec<Vec<Found<'a, K>>> = self
-            .bodies
+        self.bodies
             .iter()
             .map(|b| {
                 b.nodes
@@ -205,53 +206,90 @@ impl<'p, 'a> Reach<'p, 'a> {
                     })
                     .collect()
             })
-            .collect();
+            .collect()
+    }
+
+    /// For each body, the greatest of `best` over it and every body it
+    /// reaches, `best(i)` being body `i`'s own: one pass over the
+    /// components, each after those it reaches, so linear in the graph.
+    pub fn reachable_max<V: Ord + Copy>(
+        &self,
+        best: impl Fn(usize) -> Option<V>,
+    ) -> Vec<Option<V>> {
         let edges: Vec<Vec<usize>> = self.bodies.iter().map(|b| b.edges.clone()).collect();
-        let comps = components(&edges);
-        let mut comp_of = vec![0; edges.len()];
-        for (c, comp) in comps.iter().enumerate() {
-            comp.iter().for_each(|&i| comp_of[i] = c);
-        }
-        let mut done: Vec<Vec<Found<'a, K>>> = vec![Vec::new(); edges.len()];
-        for comp in &comps {
-            let gather = |i: usize, whole: &[Found<'a, K>], done: &[Vec<Found<'a, K>>]| {
-                let mut out = Vec::new();
-                let mut seen = HashSet::new();
-                let mut add = |f: &Found<'a, K>| {
-                    if seen.insert(f.key) {
-                        out.push(*f);
-                    }
-                };
-                own[i].iter().for_each(&mut add);
+        let mut out: Vec<Option<V>> = vec![None; edges.len()];
+        for comp in components(&edges) {
+            let mut v = None;
+            for &i in &comp {
+                v = v.max(best(i));
                 for &j in &edges[i] {
-                    if comp_of[j] == comp_of[i] {
-                        whole.iter().for_each(&mut add);
-                    } else {
-                        done[j].iter().for_each(&mut add);
-                    }
+                    v = v.max(out[j]);
                 }
-                out
-            };
-            if let [i] = comp[..]
-                && !edges[i].contains(&i)
-            {
-                done[i] = gather(i, &[], &done);
+            }
+            comp.iter().for_each(|&i| out[i] = v);
+        }
+        out
+    }
+
+    /// Walks the bodies reachable from `starts`, depth first in order of
+    /// first reach, each once per `visits.begin()`, entering only those
+    /// `enter` accepts, calling `visit` on each as it is entered: a body's
+    /// own nodes come before what it reaches, as a start runs them. An
+    /// explicit stack, so a long chain costs heap, not stack.
+    pub fn walk(
+        &self,
+        visits: &mut Visits,
+        starts: &[usize],
+        enter: impl Fn(usize) -> bool,
+        mut visit: impl FnMut(usize),
+    ) {
+        for &start in starts {
+            if !enter(start) || !visits.first(start) {
                 continue;
             }
-            let mut whole = Vec::new();
-            let mut seen = HashSet::new();
-            for &i in comp {
-                for f in gather(i, &[], &done) {
-                    if seen.insert(f.key) {
-                        whole.push(f);
-                    }
+            visit(start);
+            let mut stack = vec![(start, 0)];
+            while let Some(&mut (b, ref mut next)) = stack.last_mut() {
+                let Some(&j) = self.bodies[b].edges.get(*next) else {
+                    stack.pop();
+                    continue;
+                };
+                *next += 1;
+                if enter(j) && visits.first(j) {
+                    visit(j);
+                    stack.push((j, 0));
                 }
             }
-            for &i in comp {
-                done[i] = gather(i, &whole, &done);
-            }
         }
-        done
+    }
+
+    /// A fresh set of visited bodies for [`Reach::walk`].
+    pub fn visits(&self) -> Visits {
+        Visits {
+            mark: vec![0; self.bodies.len()],
+            epoch: 0,
+        }
+    }
+}
+
+/// The bodies one walk has entered, cleared in constant time by
+/// [`Visits::begin`].
+pub(crate) struct Visits {
+    mark: Vec<u32>,
+    epoch: u32,
+}
+
+impl Visits {
+    /// Starts a new walk: no body is visited.
+    pub fn begin(&mut self) {
+        self.epoch += 1;
+    }
+
+    /// Marks body `b` visited, and says whether it was not yet.
+    fn first(&mut self, b: usize) -> bool {
+        let first = self.mark[b] != self.epoch;
+        self.mark[b] = self.epoch;
+        first
     }
 }
 

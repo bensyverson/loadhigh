@@ -141,6 +141,8 @@ A kernel is a module of records (configuration), procs (per-tick steps) and task
 
 **A kernel is general; the app composes it** (rulings ▸ Eighty-fourth round 8; Ben: "Kernels should provide general functionality, which apps can compose however they see fit. The sequencer should be able to do much simpler and much more sophisticated things based on how the user calls into it"). A kernel holds the mechanism a family of programs shares, never one program's screens, words or user-interface rules; its shape (sizes, counts) is the caller's to choose where RAM allows. One example program's behavior belongs in that program. `std.sequencer` is the first kernel revised to this (leaf `V0CEwC`).
 
+**A kernel grows from repeated need** (rulings ▸ Ninety-first round 2; **Revision 65 (2026-11-15):** new). A feature one game wants is written in that game; a kernel gains it only once other game implementations ask for something similar, and is iterated then. So the paper scroller carries its hero on a lift with its own line, `h.pos += l2.vel`, and std.platformer has no `ride` (round 1, question 599).
+
 ### `std.platformer` (edition 1)
 
 ```ldh

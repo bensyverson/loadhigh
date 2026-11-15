@@ -31,10 +31,6 @@ const CONTAINS_EXCEPTIONS: &[(&str, &str)] = &[(
 /// exactly as described, with where it is open. Removing one here is how a
 /// ruling that fixes it lands: one that no longer fires fails the test.
 const S4_FINDINGS: &[&str] = &[
-    // The paper scroller calls `platformer.ride`, which 05's std.platformer
-    // bodies (crates/ldh-std) do not declare; std members are typed since
-    // leaf 2mxZBI. Open question 64.
-    "scroller: 134:19: D-UNKNOWN-NAME: platformer.ride is not declared",
     // Test H6's `oam.drawn_within`, spike s4's gap G42: refused until a
     // drawn-object observable is designed (rulings ▸ Eightieth round 1;
     // the spike no longer checks clean), which the checker gives since the

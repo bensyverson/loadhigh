@@ -159,6 +159,8 @@ mod rv107_fixed_layer_fixes;
 mod rv108_fixes;
 mod rv108_probes;
 mod rv10_probes;
+mod rv111_fixes;
+mod rv111_probes;
 mod rv11_probes;
 mod rv12_fixes;
 mod rv12_probes;

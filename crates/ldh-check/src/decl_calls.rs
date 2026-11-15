@@ -42,13 +42,17 @@ use ldh_syntax::ast::{Item, ItemKind, Node};
 use crate::const_let::{TOP_PROC_REMEDY, descendants, hole_callee};
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::start_reach::{Defaults, Of};
-use crate::start_walk::{Body, Found, Reach};
+use crate::start_walk::{Body, Found, Reach, Visits};
 use crate::symbols::{Def, FieldSig};
 use crate::tile_handles::label;
 use crate::ty::Ty;
 
 /// A call in a default: its file and range.
 type Call = (usize, (usize, usize));
+
+/// Each body's own [`Call`]s, whether it reaches any, and the walks'
+/// visited set.
+type StartCalls<'a> = (Vec<Vec<Found<'a, Call>>>, Vec<Option<()>>, Visits);
 
 /// The longest declaration a message quotes before cutting it with an
 /// ellipsis, as hoist.rs quotes a statement's head.
@@ -86,27 +90,27 @@ pub(crate) fn check<'a>(
     reach: &Reach<'_, 'a>,
 ) -> Vec<Diagnostic> {
     let mut out = Vec::new();
-    // Each body's proc calls in a record's or payload's default, its own
-    // and those of what it reaches, found once (review rv108 F1).
-    let mut summaries = None;
+    // Each body's own proc calls in a record's or payload's default, and
+    // whether it reaches one, found once (review rv108 F1, rv111 F2).
+    let mut calls = None;
     for (file, parse) in program.files.iter().enumerate() {
         for item in parse.file().items() {
             for (decl, value, place) in values(&item) {
                 out.extend(calls_in(program, file, &item, decl, value, place));
             }
             if item.kind == ItemKind::Var {
-                let summaries = summaries.get_or_insert_with(|| {
-                    reach.summaries(|body, file, node| {
+                let calls = calls.get_or_insert_with(|| {
+                    let own = reach.own(|body, file, node| {
                         let Body::Default(i) = body else { return None };
                         (!matches!(defaults.list[i].of, Of::Param { .. })
                             && node.kind() == NodeKind::CallExpr
                             && writes_from_an_expression(program, file, node, &[]))
                         .then(|| (file, node.range()))
-                    })
+                    });
+                    let any = reach.reachable_max(|i| (!own[i].is_empty()).then_some(()));
+                    (own, any, reach.visits())
                 });
-                out.extend(start_calls(
-                    program, defaults, reach, summaries, file, &item,
-                ));
+                out.extend(start_calls(program, defaults, reach, calls, file, &item));
             }
         }
     }
@@ -124,7 +128,7 @@ fn start_calls<'a>(
     program: &CheckedProgram<'a>,
     defaults: &Defaults<'a>,
     reach: &Reach<'_, 'a>,
-    summaries: &[Vec<Found<'a, Call>>],
+    (own, any, visits): &mut StartCalls<'a>,
     file: usize,
     item: &Item<'a>,
 ) -> Vec<Diagnostic> {
@@ -133,15 +137,21 @@ fn start_calls<'a>(
     };
     let mut found = Vec::new();
     let mut seen = HashSet::new();
+    visits.begin();
     for root in reach.roots(file, item) {
-        for &b in &root.reached {
-            for f in &summaries[b] {
-                let Body::Default(i) = f.body else { continue };
-                if seen.insert(f.key) {
-                    found.push((root.root, f.key, (i, f.node)));
+        reach.walk(
+            visits,
+            &root.reached,
+            |b| any[b].is_some(),
+            |b| {
+                for f in &own[b] {
+                    let Body::Default(i) = f.body else { continue };
+                    if seen.insert(f.key) {
+                        found.push((root.root, f.key, (i, f.node)));
+                    }
                 }
-            }
-        }
+            },
+        );
     }
     let parse = &program.files[file];
     found
