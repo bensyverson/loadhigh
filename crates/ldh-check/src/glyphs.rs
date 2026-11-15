@@ -95,7 +95,8 @@ pub(crate) fn glyphs(written: &str) -> Glyphs {
 
 /// `s` with its escapes read; an escape with no character of its own (a
 /// `\g{name}` glyph) or one that does not read stays as written. Not
-/// composed: an asset's path names a file, not text drawn in a font.
+/// composed: a path (a test's `screen` file, an asset's `from` file or
+/// target sheet) names a file, not text drawn in a font.
 pub(crate) fn decoded(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;

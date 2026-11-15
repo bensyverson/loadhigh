@@ -33,6 +33,7 @@ mod bare_members;
 mod beside_literal;
 mod binder_annotation;
 mod binders;
+mod blit_bounds;
 mod bodies;
 mod builtin_calls;
 mod builtin_names;

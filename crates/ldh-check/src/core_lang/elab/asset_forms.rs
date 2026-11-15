@@ -3,20 +3,28 @@
 //! questions 520 and 541): a sprite's declared size and target sheets, a
 //! picture's size in tiles, a font's width, and an `animtiles`' tileset,
 //! frame lists and rate. ldh-assets reads these, never the parse. A form
-//! another check refuses (a frame no tileset declares, a rate out of
-//! range) leaves the declaration without data; what the typed AST cannot
-//! say is a gap, never a guess.
+//! another check refuses (a size of no whole tiles, D-ASSET-SIZE; a frame
+//! no one tileset declares, D-UNKNOWN-NAME or D-ANIMTILES-TILESET; a rate
+//! out of range) leaves the declaration without data; what the typed AST
+//! cannot say is a gap, never a guess.
 
 use ldh_ir::ast::{AnimTiles, AssetData, FontWidth, Size, TargetSheet};
-use ldh_syntax::ast::{Item, Node};
-use ldh_syntax::{NodeKind, TokenKind};
+use ldh_syntax::ast::{Item, ItemKind, Node};
+use ldh_syntax::{NodeKind, Token, TokenKind};
 
 use super::Decls;
 
 /// A sprite's declared frame size in pixels and its target sheets
 /// (`dmg "file"`, each a node of its own) in written order.
-pub(super) fn sprite(node: Node<'_>, name: &str) -> Result<(Size, Vec<TargetSheet>), String> {
-    let size = declared_size(node).ok_or_else(|| format!("a sprite with no size: {name}"))?;
+/// None where the size is refused (D-ASSET-SIZE, asset_checks.rs).
+pub(super) fn sprite(
+    node: Node<'_>,
+    name: &str,
+) -> Result<Option<(Size, Vec<TargetSheet>)>, String> {
+    let (_, size) = declared_size(node).ok_or_else(|| format!("a sprite with no size: {name}"))?;
+    if fitted(ItemKind::Sprite, size) != size32(size) {
+        return Ok(None);
+    }
     let sheets = node
         .children()
         .filter(|c| c.kind() == NodeKind::SpriteOverride)
@@ -29,37 +37,70 @@ pub(super) fn sprite(node: Node<'_>, name: &str) -> Result<(Size, Vec<TargetShee
             })
         })
         .collect();
-    Ok((size, sheets))
+    Ok(Some((size, sheets)))
 }
 
-/// `picture NAME WxH`: its size in tiles. A size of no whole tiles is a
-/// gap (question 573).
+/// `picture NAME WxH`: its size in tiles. A size of no whole tiles is
+/// D-ASSET-SIZE's (question 573 (a)) and leaves it without data.
 pub(super) fn picture(node: Node<'_>, name: &str) -> Result<AssetData, String> {
-    let px = declared_size(node).ok_or_else(|| format!("a picture with no size: {name}"))?;
-    if px.width % 8 != 0 || px.height % 8 != 0 || px.width == 0 || px.height == 0 {
-        return Err(format!("a picture whose size is not whole tiles: {name}"));
-    }
-    Ok(AssetData::Picture {
-        tiles: Size {
-            width: px.width / 8,
-            height: px.height / 8,
-        },
+    let (_, px) = declared_size(node).ok_or_else(|| format!("a picture with no size: {name}"))?;
+    Ok(picture_tiles(px).map_or(AssetData::None, |tiles| AssetData::Picture { tiles }))
+}
+
+/// Picture `node`'s size in tiles, when it declares one of whole tiles.
+pub(super) fn picture_tiles_of(node: Node<'_>) -> Option<Size> {
+    picture_tiles(declared_size(node)?.1)
+}
+
+/// A picture's size in tiles, when its declared size `px` is whole tiles.
+fn picture_tiles(px: Size) -> Option<Size> {
+    (fitted(ItemKind::Picture, px) == size32(px)).then_some(Size {
+        width: px.width / 8,
+        height: px.height / 8,
     })
 }
 
-/// `font NAME fixed` or `font NAME variable`.
-pub(super) fn font(node: Node<'_>) -> AssetData {
-    let width = if node.has_word("fixed") {
-        FontWidth::Fixed
-    } else {
-        FontWidth::Variable
+/// `font NAME fixed` or `font NAME variable`: its width word, never its
+/// name (review rv107 F2: `font fixed variable` is variable).
+pub(super) fn font(item: &Item<'_>) -> AssetData {
+    let width = match item.font_width().map(|w| w.text) {
+        Some("fixed") => FontWidth::Fixed,
+        _ => FontWidth::Variable,
     };
     AssetData::Font { width }
 }
 
+/// A declaration's refused size (D-ASSET-SIZE, question 573 (a)): the
+/// size token, the size as written, and the nearest allowed size at least
+/// as large. None where `kind` is no picture or sprite, has no size, or
+/// its size is allowed.
+pub(super) fn size_fault(node: Node<'_>, kind: ItemKind) -> Option<(Token, Size, (u32, u32))> {
+    let (at, size) = declared_size(node)?;
+    let fix = fitted(kind, size);
+    (fix != size32(size)).then_some((at, size, fix))
+}
+
+/// The nearest size at least `size` that a `kind` may declare: each side a
+/// whole number of tiles, 8 at least. A sprite's frame is rows 8 or 16
+/// tall, stacked (09 ▸ Metasprites), which any multiple of 8 is: Pong's
+/// `sprite paddle 8x24` is a row of 16 and one of 8. Any other kind's size
+/// is itself.
+fn fitted(kind: ItemKind, size: Size) -> (u32, u32) {
+    let up = |v: u32| v.div_ceil(8).max(1) * 8;
+    let (w, h) = size32(size);
+    match kind {
+        ItemKind::Picture | ItemKind::Sprite => (up(w), up(h)),
+        _ => (w, h),
+    }
+}
+
+fn size32(s: Size) -> (u32, u32) {
+    (u32::from(s.width), u32::from(s.height))
+}
+
 /// `animtiles NAME (a, b) (c, d) every N`: the one tileset that declares
 /// every frame, each list by its kinds' indices, and the rate. Frames no
-/// one tileset declares (D-UNKNOWN-NAME, D-ANIMTILES-TILESETS) or a rate
+/// one tileset declares (D-UNKNOWN-NAME, D-ANIMTILES-TILESET) or a rate
 /// out of range (counts.rs) leave it without data.
 pub(super) fn animtiles(decls: &Decls<'_, '_>, item: &Item<'_>, node: Node<'_>) -> AssetData {
     let lists: Vec<Vec<&str>> = item
@@ -101,24 +142,24 @@ fn rate(node: Node<'_>) -> Option<u16> {
     u16::try_from(v).ok().filter(|v| *v > 0)
 }
 
-/// The declaration's own `WxH`: a SIZE, or `0x16`, which lexes as hex.
-fn declared_size(node: Node<'_>) -> Option<Size> {
+/// The declaration's own `WxH` and its token: a SIZE, or `0x16`, which
+/// lexes as hex.
+fn declared_size(node: Node<'_>) -> Option<(Token, Size)> {
     node.tokens()
         .filter(|t| matches!(t.kind, TokenKind::Size | TokenKind::Hex))
         .find_map(|t| {
             let (w, h) = t.text(node.source).split_once(['x', 'X'])?;
-            Some(Size {
+            let size = Size {
                 width: w.parse().ok()?,
                 height: h.parse().ok()?,
-            })
+            };
+            Some((t, size))
         })
 }
 
-/// A string literal's text without its quotes, as written: a path needs no
-/// escape.
-fn unquote(s: &str) -> String {
-    s.strip_prefix('"')
-        .and_then(|s| s.strip_suffix('"'))
-        .unwrap_or(s)
-        .to_owned()
+/// A string literal's value: its quotes taken off and its escapes read, as
+/// in any string (02 ▸ Literals; review rv107 F6).
+pub(super) fn unquote(s: &str) -> String {
+    let inner = s.strip_prefix('"').unwrap_or(s);
+    crate::glyphs::decoded(inner.strip_suffix('"').unwrap_or(inner))
 }

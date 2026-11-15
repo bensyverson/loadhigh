@@ -46,6 +46,14 @@ impl<'a> Decls<'a, '_> {
         let mut members: HashMap<&'a str, Vec<&'a str>> = HashMap::new();
         for parse in files {
             for item in parse.file().items() {
+                if let (ItemKind::Picture, Some(name)) = (item.kind, item.name())
+                    && let Some(tiles) = super::asset_forms::picture_tiles_of(
+                        ldh_syntax::ast::Node::new(item.syntax(), item.source_text()),
+                    )
+                {
+                    // The first declaration's, as a sprite's frames are.
+                    self.picture_tiles.entry(name.text).or_insert(tiles);
+                }
                 if let (ItemKind::Sprite, Some(name)) = (item.kind, item.name()) {
                     // A name declared twice means its first declaration (03;
                     // review rv52 F3): a refused second sprite's frames never

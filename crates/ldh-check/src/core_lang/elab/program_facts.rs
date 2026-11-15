@@ -178,7 +178,7 @@ fn fact(
                 ItemKind::Sprite => super::asset_data::sprite(decls, node, name),
                 ItemKind::Map => super::asset_maps::map(decls, item, node, name),
                 ItemKind::Picture => super::asset_forms::picture(node, name),
-                ItemKind::Font => Ok(super::asset_forms::font(node)),
+                ItemKind::Font => Ok(super::asset_forms::font(item)),
                 ItemKind::Animtiles => Ok(super::asset_forms::animtiles(decls, item, node)),
                 _ => Ok(ldh_ir::ast::AssetData::None),
             };
@@ -228,10 +228,11 @@ fn int_after(node: Node<'_>, word: &str) -> Option<i64> {
     crate::expr::parse_int(token_after(node, word, TokenKind::Int)?)
 }
 
-/// The string right after word `word` among `node`'s own tokens, unquoted.
+/// The string right after word `word` among `node`'s own tokens, its
+/// quotes taken off and its escapes read (review rv107 F6).
 fn string_after(node: Node<'_>, word: &str) -> Option<String> {
     let s = token_after(node, word, TokenKind::String)?;
-    Some(s.trim_matches('"').to_owned())
+    Some(super::asset_forms::unquote(s))
 }
 
 /// An actor's `hitbox WxH at (x, y)`, from its header.

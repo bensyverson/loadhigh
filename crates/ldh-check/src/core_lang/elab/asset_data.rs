@@ -20,7 +20,10 @@ pub(super) fn sprite(
     node: Node<'_>,
     name: &str,
 ) -> Result<AssetData, String> {
-    let (size, sheets) = super::asset_forms::sprite(node, name)?;
+    // D-ASSET-SIZE's (asset_checks.rs).
+    let Some((size, sheets)) = super::asset_forms::sprite(node, name)? else {
+        return Ok(AssetData::None);
+    };
     let names = super::stmt_forms::anim_names(decls.syms, name);
     let frames_of = decls.members.get(name);
     let mut anims: Vec<Option<Animation>> = vec![None; names.len()];

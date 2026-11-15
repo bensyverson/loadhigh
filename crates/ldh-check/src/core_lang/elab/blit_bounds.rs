@@ -1,0 +1,141 @@
+//! D-BLIT-OUTSIDE-MAP (rulings ▸ Eighty-ninth round 5, question 573 (a)):
+//! a `blit(picture, col, row)` the checker can see runs past the hardware
+//! map's right or bottom edge. Each queue entry is one tile row, so a row
+//! that crosses the map's last column would run on into the next map row,
+//! and rows past the last row into the next map or out of video memory.
+//! For a named picture, a column or a row that is a constant from which
+//! the picture's width or height runs past the map is refused at that
+//! coordinate, each axis alone; a picture wider or taller than the map is
+//! refused at the picture, wherever it starts. What is not known until the
+//! run is the interpreter's debug check, `blit_outside_map`, as
+//! D-TEXT-OUTSIDE-MAP's is (text_bounds.rs).
+
+use ldh_diag::Code;
+use ldh_ir::ast::{
+    Arg as IrArg, Builtin, Call as IrCall, Callee as IrCallee, Expr as Typed, ExprKind as TKind,
+    Name as IrName, Origin, Type,
+};
+
+use super::{Elab, Reported, Val};
+
+impl Elab<'_, '_> {
+    /// `blit(…)` at `origin`, its arguments typed: the call, or its
+    /// refusal.
+    pub(super) fn blitted(&mut self, origin: Origin, ret: Type, args: Vec<IrArg>) -> Val {
+        if let [IrArg::Value(p), IrArg::Value(col), IrArg::Value(row)] = args.as_slice()
+            && let Err(why) = self.blit_bounds(p, col, row)
+        {
+            return Val::Typed(self.error_expr_of(origin, ret, why));
+        }
+        Val::Typed(Typed {
+            ty: ret,
+            origin,
+            kind: TKind::Call(IrCall {
+                callee: IrCallee::Builtin(Builtin::Blit),
+                args,
+            }),
+        })
+    }
+
+    /// Picture `p` blitted from (`col`, `row`): refused where the checker
+    /// can see it runs past the map.
+    fn blit_bounds(&mut self, p: &Typed, col: &Typed, row: &Typed) -> Result<(), Reported> {
+        let TKind::Name(IrName::Asset(id)) = p.kind else {
+            return Ok(());
+        };
+        let name = self.decls.assets.name(id.0);
+        let Some(tiles) = self.decls.picture_tiles.get(name).copied() else {
+            return Ok(());
+        };
+        let maps = &crate::check_sources::DEFAULT_TARGET.profile().maps;
+        for (axis, n, size, at) in [
+            (Axis::Column, tiles.width, maps.width_tiles, col),
+            (Axis::Row, tiles.height, maps.height_tiles, row),
+        ] {
+            let (n, size) = (u32::from(n), u32::from(size));
+            if n > size {
+                return Err(self.larger_than_map(p.origin, name, axis, n, size));
+            }
+            let Some(v) = self.constant_value(at).and_then(|v| u32::try_from(v).ok()) else {
+                continue;
+            };
+            if v + n > size {
+                let d = self.catalog(
+                    Code::BlitOutsideMap,
+                    at.origin,
+                    &[
+                        ("name", name),
+                        ("n", &n.to_string()),
+                        ("extent", axis.extent()),
+                        ("axis", axis.word()),
+                        ("value", &v.to_string()),
+                        ("target", target()),
+                        ("last", &(size - 1).to_string()),
+                        ("max", &(size - n).to_string()),
+                    ],
+                );
+                return Err(self.report(d));
+            }
+        }
+        Ok(())
+    }
+
+    /// A picture `n` tiles along `axis`, more than the map's `size`.
+    fn larger_than_map(
+        &mut self,
+        at: Origin,
+        name: &str,
+        axis: Axis,
+        n: u32,
+        size: u32,
+    ) -> Reported {
+        let d = self.catalog_also(
+            Code::BlitOutsideMap,
+            at,
+            &[
+                ("name", name),
+                ("n", &n.to_string()),
+                ("extent", axis.extent()),
+                ("axis", axis.word()),
+                ("target", target()),
+                ("size", &size.to_string()),
+                ("max", "0"),
+            ],
+        );
+        let d = d.with_remedy(format!(
+            "draw {name} at most {size} tiles {}, {} pixels, to blit it",
+            axis.extent(),
+            size * 8
+        ));
+        self.report(d)
+    }
+}
+
+/// A map coordinate's axis.
+#[derive(Clone, Copy)]
+enum Axis {
+    Column,
+    Row,
+}
+
+impl Axis {
+    fn word(self) -> &'static str {
+        match self {
+            Axis::Column => "column",
+            Axis::Row => "row",
+        }
+    }
+
+    /// The picture's extent along this axis.
+    fn extent(self) -> &'static str {
+        match self {
+            Axis::Column => "wide",
+            Axis::Row => "tall",
+        }
+    }
+}
+
+/// The name of the target the checker checks for.
+fn target() -> &'static str {
+    crate::check_sources::DEFAULT_TARGET.profile().target.name()
+}

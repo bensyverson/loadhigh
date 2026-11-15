@@ -3,9 +3,12 @@
 //! written twice (D-MEMBER-TWICE), a map that is both `ram` and `edits`,
 //! a `cell` other than 8 or 16, an `edits` count past a `u16` and a map of
 //! no cells (D-MAP-OPTION), a legend spawn entry naming no tile kind
-//! (D-LEGEND-NO-TILE), an animation with no `every` (D-ANIM-NO-EVERY), and
+//! (D-LEGEND-NO-TILE), an animation with no `every` (D-ANIM-NO-EVERY),
 //! an animation whose cycle passes the 2-byte counter (D-COUNT-RANGE at its
-//! `every`). Each is read from the CST, as the walk read its checks, and
+//! `every`), a picture's or sprite's size of no whole tiles (D-ASSET-SIZE,
+//! rulings ▸ Eighty-ninth round 5, question 573 (a)) and an `animtiles`
+//! whose frames span tilesets (D-ANIMTILES-TILESET, review rv107 F4).
+//! Each is read from the CST, as the walk read its checks, and
 //! kept whatever else the program reports (moved_checks.rs). asset_maps.rs
 //! and asset_data.rs ask the same functions here, so a refused map or
 //! sprite has no data and no gap.
@@ -188,12 +191,96 @@ impl Elab<'_, '_> {
                 let name = item.name().map_or("", |n| n.text);
                 match item.kind {
                     ItemKind::Map => self.map_refusals(parse, node, name),
-                    ItemKind::Sprite => self.anim_refusals(parse, node, name),
+                    ItemKind::Sprite => {
+                        self.size_refusal(parse, node, item.kind, name);
+                        self.anim_refusals(parse, node, name);
+                    }
+                    ItemKind::Picture => self.size_refusal(parse, node, item.kind, name),
+                    ItemKind::Animtiles => self.animtiles_tileset(parse, &item, name),
                     _ => {}
                 }
             }
         }
         self.label.clear();
+    }
+
+    /// D-ASSET-SIZE (question 573 (a)): a picture's or sprite's size of no
+    /// whole tiles, at its size.
+    fn size_refusal(&mut self, parse: &Parse, node: Node<'_>, kind: ItemKind, name: &str) {
+        let Some((at, size, (w, h))) = super::asset_forms::size_fault(node, kind) else {
+            return;
+        };
+        let kind_word = if kind == ItemKind::Sprite {
+            "sprite"
+        } else {
+            "picture"
+        };
+        let args = [
+            ("kind", kind_word),
+            ("name", name),
+            ("size", &format!("{}x{}", size.width, size.height)),
+            ("fix", &format!("{w}x{h}")),
+        ];
+        let d = catalog(parse, Code::AssetSize, at, &args);
+        self.label = format!("{kind_word} {name}");
+        self.report_moved(vec![d]);
+    }
+
+    /// D-ANIMTILES-TILESET (04 §7 ▸ Background tile animation; review
+    /// rv107 F4): an `animtiles` whose frames are each some tileset's kind
+    /// but not all one tileset's, at the first frame the first frame's
+    /// tileset lacks. A frame no tileset declares is D-UNKNOWN-NAME's.
+    fn animtiles_tileset(&mut self, parse: &Parse, item: &ldh_syntax::ast::Item<'_>, name: &str) {
+        let sets = &self.decls.syms.tilesets;
+        let members = &self.decls.members;
+        let set_of = |frame: &str| {
+            sets.iter()
+                .copied()
+                .find(|s| members.get(s).is_some_and(|ks| ks.contains(&frame)))
+        };
+        let lists = item.frame_lists();
+        let frames: Vec<_> = lists.iter().flat_map(|(_, ns)| ns.iter()).collect();
+        let holds_all = |set: &str| {
+            members
+                .get(set)
+                .is_some_and(|ks| frames.iter().all(|f| ks.contains(&f.text)))
+        };
+        if frames.iter().any(|f| set_of(f.text).is_none()) || sets.iter().any(|s| holds_all(s)) {
+            return;
+        }
+        let Some(first) = frames.first() else {
+            return;
+        };
+        let Some(b_set) = set_of(first.text) else {
+            return;
+        };
+        let lacks = |f: &str| !members.get(b_set).is_some_and(|ks| ks.contains(&f));
+        let Some(a) = frames.iter().find(|f| lacks(f.text)) else {
+            return;
+        };
+        let Some(a_set) = set_of(a.text) else {
+            return;
+        };
+        let list = lists
+            .iter()
+            .find(|(_, ns)| ns.iter().any(|n| n.token.start == a.token.start))
+            .map(|(_, ns)| ns.iter().map(|n| n.text).collect::<Vec<_>>().join(", "))
+            .unwrap_or_default();
+        let d = catalog(
+            parse,
+            Code::AnimtilesTileset,
+            a.token,
+            &[
+                ("name", name),
+                ("frames", &list),
+                ("a", a.text),
+                ("a_set", a_set),
+                ("b", first.text),
+                ("b_set", b_set),
+            ],
+        );
+        self.label = format!("animtiles {name}");
+        self.report_moved(vec![d]);
     }
 
     fn map_refusals(&mut self, parse: &Parse, node: Node<'_>, name: &str) {

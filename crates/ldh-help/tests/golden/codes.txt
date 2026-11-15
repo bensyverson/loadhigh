@@ -76,6 +76,7 @@ ldh help <CODE> shows one code's page:
   D-ASM-UNDECLARED-ACCESS          error    asm {asm} writes {symbol}, not in writes []
   D-ASSET-MISSING                  error    {kind} {name}: {path} not found
   D-ASSET-FRAME-COUNT              error    {file} has {have} frames; the declaration names {named}
+  D-ASSET-SIZE                     error    {kind} {name} is {size}; a {kind}'s sides are whole tiles, multiples of 8
   D-ASSET-PATH                     error    {kind} {name}: {path} is not in assets/bg/, assets/sprites/ or assets/tiles/
   D-PALETTE-NAME                   error    palette {name}: a palette name is lowercase letters, digits and _ (and not dmg)
   D-ORDER                          error    {first} at :{first_line} comes before {second} at :{second_line}
@@ -105,6 +106,7 @@ ldh help <CODE> shows one code's page:
   D-UNKNOWN-TARGET                 error    {kind} {name}: {target} is not a target; nearest: {nearest}
   D-UNKNOWN-EDITION                error    game {name}: edition {edition} is not an edition this ldh builds
   D-TEXT-OUTSIDE-MAP               error    a text of {glyphs} glyphs from cell ({col}, {row}) runs outside the {target} tile map, whose last cell is ({lastcol}, {lastrow})
+  D-BLIT-OUTSIDE-MAP               error    picture {name} is {n} tiles {extent}; blitted from {axis} {value} it runs past the {target} tile map's last {axis}, {last}
   D-ASM-NO-BODY-FOR-TARGET         error    asm proc {name} has no body for target {target} (it has {has})
   D-TARGET-ONLY                    error    {name} is in {module}; this build targets {target}
   D-ANIMTILES-TILESET              error    animtiles {name} ({frames}): {a} is a kind of tileset {a_set}, and {b} of tileset {b_set}

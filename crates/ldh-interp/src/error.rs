@@ -67,6 +67,18 @@ pub enum DebugCheck {
     /// would write past the map, into the next one or out of video memory
     /// (question 465; the checker refuses the constant case, D-TEXT-OUTSIDE-MAP).
     TextOutsideMap { col: i64, row: i64, glyphs: u32 },
+    /// A `blit` of a picture `width` by `height` tiles from cell (`col`,
+    /// `row`) that runs past the first hardware map's right or bottom edge:
+    /// a row crossing the last column would run on into the next map row,
+    /// and rows past the last row into the next map or out of video memory
+    /// (question 573 (a); the checker refuses the constant case,
+    /// D-BLIT-OUTSIDE-MAP).
+    BlitOutsideMap {
+        col: i64,
+        row: i64,
+        width: u16,
+        height: u16,
+    },
     /// A std.sound call (`call`, its proc's name) that acts on a voice
     /// the scene running does not declare in its `voices` (04 §7a ▸ A call
     /// on a voice the scene does not own; D-VOICE-NOT-OWNED). The ROM does

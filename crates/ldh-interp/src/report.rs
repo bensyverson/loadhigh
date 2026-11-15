@@ -53,6 +53,7 @@ impl DebugCheck {
             DebugCheck::UnallowedTear => "unallowed_tear",
             DebugCheck::WriteOverBudget { .. } => "write_over_budget",
             DebugCheck::TextOutsideMap { .. } => "text_outside_map",
+            DebugCheck::BlitOutsideMap { .. } => "blit_outside_map",
             DebugCheck::VoiceNotOwned { .. } => "voice_not_owned",
         }
     }
@@ -119,6 +120,15 @@ impl fmt::Display for DebugCheck {
             DebugCheck::TextOutsideMap { col, row, glyphs } => write!(
                 f,
                 "a text of {glyphs} glyphs from cell ({col}, {row}) runs outside the hardware's tile map"
+            ),
+            DebugCheck::BlitOutsideMap {
+                col,
+                row,
+                width,
+                height,
+            } => write!(
+                f,
+                "a blit of a {width}x{height}-tile picture from cell ({col}, {row}) runs past the hardware's tile map"
             ),
             DebugCheck::VoiceNotOwned {
                 ref scene,

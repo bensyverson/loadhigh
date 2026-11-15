@@ -37,7 +37,8 @@ impl<'a> Env<'a> {
                     continue;
                 };
                 match item.kind {
-                    ItemKind::Font if words.iter().any(|w| w.text == "variable") => {
+                    // The width word, never the name (review rv107 F2).
+                    ItemKind::Font if item.font_width().is_some_and(|w| w.text == "variable") => {
                         env.variable_fonts.insert(name);
                     }
                     ItemKind::Var if words.iter().any(|w| w.text == "saved") => {

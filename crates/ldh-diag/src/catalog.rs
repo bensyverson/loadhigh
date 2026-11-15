@@ -455,6 +455,10 @@ catalog! {
         "{file} has {have} frames; the declaration names {named}",
         "match the declaration to the sheet",
         [("file", "hero.png"), ("have", "4"), ("named", "5")];
+    AssetSize = "D-ASSET-SIZE", Never,
+        "{kind} {name} is {size}; a {kind}'s sides are whole tiles, multiples of 8",
+        "declare {name} {fix}, and draw its art to that size",
+        [("kind", "picture"), ("name", "odd"), ("size", "12x8"), ("fix", "16x8")];
     AssetPath = "D-ASSET-PATH", Never,
         "{kind} {name}: {path} is not in assets/bg/, assets/sprites/ or assets/tiles/",
         "move it to {suggested}",
@@ -582,6 +586,14 @@ catalog! {
         [("glyphs", "3"), ("col", "30"), ("row", "31"), ("target", "dmg"), ("lastcol", "31"), ("lastrow", "31")],
         also "{axis} {value} is outside the {target} tile map, whose {axis}s run from 0 to {last}",
         [("axis", "row"), ("value", "127"), ("target", "dmg"), ("last", "31"), ("lastcol", "31"), ("lastrow", "31")];
+    BlitOutsideMap = "D-BLIT-OUTSIDE-MAP", Never,
+        "picture {name} is {n} tiles {extent}; blitted from {axis} {value} it runs past the {target} tile map's last {axis}, {last}",
+        "blit it from {axis} 0 to {max}, so its {n} tiles fit",
+        [("name", "full"), ("n", "20"), ("extent", "wide"), ("axis", "column"), ("value", "13"),
+         ("target", "dmg"), ("last", "31"), ("max", "12")],
+        also "picture {name} is {n} tiles {extent}, more than the {target} tile map's {size}",
+        [("name", "huge"), ("n", "33"), ("extent", "wide"), ("axis", "column"), ("target", "dmg"),
+         ("size", "32"), ("max", "0")];
     AsmNoBodyForTarget = "D-ASM-NO-BODY-FOR-TARGET", Never,
         "asm proc {name} has no body for target {target} (it has {has})",
         r#"add a {target} """…""" body, or build for dmg"#,

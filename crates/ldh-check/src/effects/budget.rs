@@ -5,7 +5,8 @@
 //!
 //! What this stage can size: `blit` of a named picture at literal
 //! coordinates (one entry per tile row, its declared width in bytes, when
-//! the row does not cross the 32-tile map row), `settile` (one byte), and
+//! the row does not cross the map's last column, which is
+//! D-BLIT-OUTSIDE-MAP's), `settile` (one byte), and
 //! `clear` (rulings ▸ Eighty-eighth round 7 (c), question 520 (c)):
 //! `clear(bg)` the whole hardware map, `clear(fixed)` the declared rows of
 //! the body's scene (fixed_layer.rs), each as ldh-target shapes it, so in
@@ -200,9 +201,10 @@ impl<'a> Budget<'_, 'a> {
                 let (w, h) = picture_size(self.program, pic.text())?;
                 let col: u32 = col.text().parse().ok()?;
                 let (cols, rows) = (w / 8, h / 8);
-                // A row that crosses the map's 32-tile row is shaped by
-                // the queue function this stage does not have.
-                (col + cols <= 32).then_some(Size {
+                // A row that crosses the map's last column is
+                // D-BLIT-OUTSIDE-MAP's (elab/blit_bounds.rs).
+                let width = u32::from(DEFAULT_TARGET.profile().maps.width_tiles);
+                (col + cols <= width).then_some(Size {
                     bytes: cols * rows,
                     entries: rows,
                 })

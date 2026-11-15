@@ -8,7 +8,7 @@
 
 use ldh_ir::ast::{AnimTiles, AssetData, AssetDecl, FontWidth, Size, TargetSheet};
 
-use super::core_elab_stmts::{probe, typed};
+use super::core_elab_stmts::{refused, typed};
 
 #[track_caller]
 fn has(t: &str, want: &str) {
@@ -118,16 +118,12 @@ fn a_picture_carries_its_file_and_its_size_in_tiles() {
     );
 }
 
+/// Refused as D-ASSET-SIZE (question 573 (a)), so no longer a gap: the
+/// program is not typed, and nothing is a defect.
 #[test]
-fn a_picture_of_no_whole_tiles_is_a_defect_not_a_guess() {
-    let p = probe("picture odd 12x8 from \"o.png\"\n");
-    assert!(p.program.is_none(), "{p:?}");
-    assert!(
-        p.defects
-            .iter()
-            .any(|d| d.contains("a picture whose size is not whole tiles: odd")),
-        "{p:?}"
-    );
+fn a_picture_of_no_whole_tiles_is_refused_not_a_gap() {
+    let d = refused("picture odd 12x8 from \"o.png\"\n");
+    assert!(d.contains("D-ASSET-SIZE"), "{d}");
 }
 
 #[test]

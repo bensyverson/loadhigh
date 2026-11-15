@@ -265,6 +265,14 @@ impl<'a> Item<'a> {
             .collect()
     }
 
+    /// A `font` item's width word, `fixed` or `variable`, after its name:
+    /// a font may be named `fixed` (review rv107 F2).
+    pub fn font_width(&self) -> Option<Name<'a>> {
+        self.words()
+            .skip(2)
+            .find(|w| matches!(w.text, "fixed" | "variable"))
+    }
+
     /// An `animtiles` item's frame lists, each as its frame names, with the
     /// list's node (for its position).
     pub fn frame_lists(&self) -> Vec<(&'a SyntaxNode, Vec<Name<'a>>)> {

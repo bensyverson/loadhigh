@@ -111,6 +111,10 @@ pub(crate) struct Decls<'a, 's> {
     /// Each map's tileset, by name, where it is known (tiles.rs ▸
     /// TileIndex). Empty until [`Decls::with_assets`].
     pub map_sets: HashMap<&'a str, &'a str>,
+    /// Each picture's size in tiles, by name, where its declared size is
+    /// whole tiles (asset_forms.rs ▸ picture_tiles; `blit`'s bounds,
+    /// blit_bounds.rs). Empty until [`Decls::with_assets`].
+    pub picture_tiles: HashMap<&'a str, ldh_ir::ast::Size>,
     /// Each callable's pool parameters, by callable and parameter index
     /// (pool_params.rs). Empty until [`Decls::with_pool_params`].
     pub pool_params: HashMap<(&'a str, usize), super::pool_params::PoolParam>,
@@ -176,6 +180,7 @@ impl<'a, 's> Decls<'a, 's> {
             members: HashMap::new(),
             member_index: Default::default(),
             map_sets: HashMap::new(),
+            picture_tiles: HashMap::new(),
             pool_params: HashMap::new(),
             part_enums: super::sprite_parts::part_enums(syms),
         }
