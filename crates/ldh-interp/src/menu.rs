@@ -22,9 +22,12 @@
 //! The drawing keeps to a share of the write budget, as a say's does
 //! (say.rs ▸ Share), so it never tears the tick's group: its writes go in
 //! order while they fit, the rest in the ticks after, and its keys wait
-//! until the tick after its last write (question 546 (a), rulings ▸
-//! Eighty-eighth round 15). A write that does not fit even a tick with
-//! nothing else queued goes in alone, for the queue to judge.
+//! until the tick after its last write lands, which behind a backlog is
+//! later than the tick after it is queued (question 546 (a), rulings ▸
+//! Eighty-eighth round 15). A cursor move's two writes keep to the share
+//! too, and the keys wait for them the same way. A write that does not
+//! fit even a tick with nothing else queued goes in alone, for the queue
+//! to judge.
 
 use std::ops::Range;
 
@@ -59,9 +62,12 @@ pub(crate) struct MenuRun {
     /// The rows of the scene's message box, blanked where the items take
     /// them; empty with no box.
     boxed: Range<i64>,
-    /// The first drawing's writes not yet queued, in order: each from
-    /// its cell, `(col, row, glyphs)`.
+    /// The writes not yet queued, in order (the first drawing's, then a
+    /// cursor move's): each from its cell, `(col, row, glyphs)`.
     pending: Vec<(i64, i64, Vec<char>)>,
+    /// The queue group its latest write joined (queue.rs ▸
+    /// Queue::open_group), which must land before a key is taken.
+    last: Option<u64>,
 }
 
 impl<'a> Exec<'_, 'a> {
@@ -149,6 +155,7 @@ impl MenuRun {
             y,
             boxed: 0..0,
             pending: Vec::new(),
+            last: None,
         }
     }
 
@@ -207,9 +214,12 @@ impl MenuRun {
     }
 
     /// One tick of the menu: drawn from its first, as far as each tick's
-    /// share goes, then answering a key in each tick after the last write.
+    /// share goes, then answering a key in each tick after its last write
+    /// has landed.
     pub(crate) fn step(&mut self, x: &mut Exec<'_, '_>, fresh: bool, at: &str) -> R<Step> {
         if fresh && self.drawn {
+            // Its say queued the row in this tick's group.
+            self.last = Some(x.world.queue.open_group());
             return Ok(Step::Wait);
         }
         if fresh {
@@ -217,6 +227,9 @@ impl MenuRun {
         }
         if fresh || !self.pending.is_empty() {
             self.draw(x, at)?;
+            return Ok(Step::Wait);
+        }
+        if self.last.is_some_and(|g| !x.world.queue.landed(g)) {
             return Ok(Step::Wait);
         }
         let w = &x.world;
@@ -247,8 +260,9 @@ impl MenuRun {
             if self.glyph {
                 for i in [from, to] {
                     let (c, r) = self.cell(i);
-                    x.queue_text(Some(self.layer), c, r, &[self.mark(i)], at)?;
+                    self.pending.push((c, r, vec![self.mark(i)]));
                 }
+                self.draw(x, at)?;
             }
         }
         Ok(Step::Wait)
@@ -263,6 +277,7 @@ impl MenuRun {
                 break;
             }
             share.write_on(x, self.layer, (*c, *r), g, at)?;
+            self.last = Some(x.world.queue.open_group());
             done += 1;
         }
         self.pending.drain(..done);

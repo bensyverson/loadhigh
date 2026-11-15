@@ -206,6 +206,12 @@ impl<'w, 'a> Exec<'w, 'a> {
                 .is_some_and(|s| std::mem::take(&mut s.every_due[i]));
             if !self.world.owner(o).is_some_and(|s| s.handlers[i].is_idle()) {
                 self.resume(o, label, true)?;
+                // A handler that killed or replaced its own member leaves
+                // the slot to run nothing more this tick: a new member's
+                // `when` edges are its own, false until its first turn.
+                if !self.world.runs(o) {
+                    return Ok(());
+                }
                 // A waiting `when` handler still tracks its condition, so a
                 // rise while it waits is ignored, not queued (04 ▸ 2; open
                 // question 241).

@@ -52,13 +52,6 @@ pub struct Ghost<'a> {
     swapped_in: bool,
 }
 
-/// The slot a full pool's spawn takes, and, when the member it replaced
-/// is the spawner itself with a trail running, that member's generation.
-pub struct Recycled {
-    pub slot: usize,
-    pub spawner: Option<u32>,
-}
-
 /// Whether one of `state`'s trails is running now, up the stack.
 fn running(state: &OwnerState<'_>) -> bool {
     state
@@ -107,6 +100,22 @@ pub fn swap_in(world: &mut World<'_>, owner: OwnerId, generation: u32) -> bool {
         swap(world, i);
     }
     true
+}
+
+/// Puts `owner`'s member of `generation` back in its slot if a recycling
+/// spawn replaced it and the slot holds the member that replaced it;
+/// whether it did. The code that spawned runs as that member, however its
+/// spawn was reached (a default of the spawned member that spawns again,
+/// say): a spawner whose spawn replaced it reads its arguments from its
+/// own fields, and stops at the spawn (04 ▸ 3, Revision 216).
+pub fn swap_in_displaced(world: &mut World<'_>, owner: OwnerId, generation: u32) -> bool {
+    match find(world, owner, generation) {
+        Some(i) if !world.replaced[i].swapped_in => {
+            swap(world, i);
+            true
+        }
+        _ => false,
+    }
 }
 
 /// Takes `owner`'s replaced member of `generation` out of its slot again,
@@ -160,7 +169,7 @@ impl<'a> Exec<'_, 'a> {
     /// Revision 21). A trail of it running up the stack dies when it
     /// regains control, the member kept aside until then (this module's
     /// head; Revision 216).
-    pub(crate) fn recycle(&mut self, g: usize, at: &str) -> R<Option<Recycled>> {
+    pub(crate) fn recycle(&mut self, g: usize, at: &str) -> R<Option<usize>> {
         if !self.model.groups[g].recycle {
             return Ok(None);
         }
@@ -181,7 +190,6 @@ impl<'a> Exec<'_, 'a> {
             return Err(Unsupported::new(RECYCLES_OUTSIDE_TRAILS, at).into());
         }
         crate::lifecycle::abort_trails(self.model, self.world, old)?;
-        let mut spawner = None;
         if is_running {
             let generation = self.world.groups[g].generations[slot];
             let mut member = self.world.groups[g].slots[slot].take();
@@ -195,9 +203,8 @@ impl<'a> Exec<'_, 'a> {
                 aside: (member, generation),
                 swapped_in: false,
             });
-            spawner = (self.owner == old).then_some(generation);
         }
         crate::lifecycle::free_slot(self.world, g, slot);
-        Ok(Some(Recycled { slot, spawner }))
+        Ok(Some(slot))
     }
 }

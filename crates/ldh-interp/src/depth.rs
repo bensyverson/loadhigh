@@ -177,7 +177,11 @@ pub const SPAWN_WEIGHT: u32 = 6;
 pub const ABORT_WEIGHT: u32 = 3;
 
 /// How deep the types the interpreter runs may nest, each record, union,
-/// array, ring or optional a level: the value walks no guard charges
+/// array or ring a level, as their values nest: an optional is no level,
+/// since the only optionals a value holds (an actor reference `K?` or
+/// `P?`, an actor's `anim`) are flat leaves (value.rs ▸ Storage::of_type),
+/// and an optional of anything else is never stored. The value walks no
+/// guard charges
 /// (`Clone`, `Drop` and `PartialEq` on a value, `Storage::zero` and
 /// `reaches_a_default`, the trace's `flatten`, a test's `show`) recurse as
 /// deep as a value's type, so this bounds them. 256 matches the nesting
@@ -290,16 +294,18 @@ struct Depths<'p> {
     unions: Vec<Memo>,
 }
 
-/// The levels a type's own wrappers add (arrays, rings, optionals) and the
-/// record or union inside them, if any.
+/// The levels a type's own wrappers add (arrays and rings; an optional
+/// adds none, [`MAX_NESTING`]) and the record or union inside them, if
+/// any.
 fn peel(mut ty: &Type) -> (u32, Option<Nominal>) {
     let mut levels = 0;
     loop {
         match ty {
-            Type::Array(inner, _) | Type::Ring(inner, _) | Type::Optional(inner) => {
+            Type::Array(inner, _) | Type::Ring(inner, _) => {
                 levels += 1;
                 ty = inner;
             }
+            Type::Optional(inner) => ty = inner,
             Type::Record(id) => return (levels, Some(Nominal::Record(id.index()))),
             Type::Union(id) => return (levels, Some(Nominal::Union(id.index()))),
             _ => return (levels, None),

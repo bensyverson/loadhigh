@@ -79,7 +79,7 @@ impl<'a> Exec<'_, 'a> {
         let free = self.world.groups[g].slots.iter().position(Option::is_none);
         let taken = match free {
             Some(s) => Some(s),
-            None => self.recycle(g, at)?.map(|r| r.slot),
+            None => self.recycle(g, at)?,
         };
         let Some(slot) = taken else {
             return Ok(());

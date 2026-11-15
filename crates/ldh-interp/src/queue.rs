@@ -80,6 +80,9 @@ pub struct Queue {
     /// What the open tick's group will count when a drain stops in it.
     open_tearing: Tearing,
     pub tear: u32,
+    /// The groups closed so far, a flush's open entries counting as one:
+    /// the number the open group takes when it closes.
+    closed: u64,
 }
 
 impl Queue {
@@ -172,6 +175,9 @@ impl Queue {
     /// Each entry lands in order, the waiting groups' before the open
     /// tick's.
     pub fn flush(&mut self, screen: &mut Screen) {
+        if !self.open.is_empty() {
+            self.closed += 1;
+        }
         for g in self.groups.drain(..) {
             g.entries.iter().for_each(|l| l.land(screen));
         }
@@ -200,7 +206,20 @@ impl Queue {
             applied: 0,
             tearing,
         });
+        self.closed += 1;
         Ok(())
+    }
+
+    /// The number of the open tick's group, which a write queued now
+    /// joins, for [`Queue::landed`].
+    pub fn open_group(&self) -> u64 {
+        self.closed
+    }
+
+    /// Whether group `n` (an [`Queue::open_group`] of an earlier moment)
+    /// has landed whole: closed, and drained or flushed.
+    pub fn landed(&self, n: u64) -> bool {
+        n < self.closed - self.groups.len() as u64
     }
 
     /// What the queue is charged now: the closed groups' items still

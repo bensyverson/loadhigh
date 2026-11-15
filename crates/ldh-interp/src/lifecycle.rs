@@ -10,7 +10,6 @@ use crate::error::{Fault, Limit, R, Unsupported};
 use crate::exec::{Exec, Flow};
 use crate::memory::{Actor, Group, OwnerId, OwnerState, TrailSlot, World};
 use crate::model::{Model, OwnerDef, Trigger};
-use crate::replaced::Recycled;
 use crate::trail::{Env, ForOver, Frame, Key, Stmts, Trail};
 use crate::value::{ActorRef, Val};
 
@@ -83,16 +82,16 @@ impl<'a> Exec<'_, 'a> {
         base: usize,
         at: &str,
     ) -> R<Option<ActorRef>> {
+        // The member the spawner's code runs as, which this spawn, or a
+        // spawn its new member's defaults make, may replace (replaced.rs).
+        let me = crate::replaced::incarnation(self.world, self.owner);
         let g = self.spawn_group(s, env, base, at)?;
         let free = self.world.groups[g].slots.iter().position(Option::is_none);
         let taken = match free {
-            Some(slot) => Some(Recycled {
-                slot,
-                spawner: None,
-            }),
+            Some(slot) => Some(slot),
             None => self.recycle(g, at)?,
         };
-        let Some(Recycled { slot, spawner }) = taken else {
+        let Some(slot) = taken else {
             return Ok(None);
         };
         let def = &self.model.kinds[self.model.groups[g].kind];
@@ -107,13 +106,12 @@ impl<'a> Exec<'_, 'a> {
         for a in &s.args {
             // A stop here would leave the slot half made, reserved but in
             // no walk order: kept the Unsupported it was. A spawner that
-            // replaced itself reads its own old fields (replaced.rs).
-            if let Some(old) = spawner {
-                crate::replaced::swap_in(self.world, self.owner, old);
-            }
+            // was replaced, by this spawn or by one its defaults made,
+            // reads its own old fields (replaced.rs).
+            let back = crate::replaced::swap_in_displaced(self.world, self.owner, me);
             let v = self.value(&a.value, env, base);
-            if let Some(old) = spawner {
-                crate::replaced::swap_out(self.world, self.owner, old);
+            if back {
+                crate::replaced::swap_out(self.world, self.owner, me);
             }
             let v = v.map_err(Fault::outside_trail)?;
             let field = match s.kind {
@@ -135,10 +133,10 @@ impl<'a> Exec<'_, 'a> {
         }
         self.world.spawn_order.push((g, slot));
         // The spawner was the member replaced: its trail stops at this
-        // statement, the rest of it unrun, as a call that stops its
-        // caller's trail does, its `finally` bodies with its old fields.
-        if let Some(old) = spawner {
-            crate::replaced::swap_in(self.world, self.owner, old);
+        // statement, the rest of it unrun (an assignment of the spawn's
+        // reference included), as a call that stops its caller's trail
+        // does, its `finally` bodies with its old fields.
+        if crate::replaced::swap_in_displaced(self.world, self.owner, me) {
             return Err(Fault::Stopped(at.to_owned()));
         }
         Ok(Some(self.world.reference(g, slot)))

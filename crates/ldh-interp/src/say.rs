@@ -13,11 +13,12 @@
 //! A press while it types, draws the rest of the page as fast as the write
 //! budget allows, and the rest of the text so. A tick's writes keep to a
 //! share of B − H (box rows blanked first, then letters, then ▼), so they
-//! never tear the tick's group. A typed page shows ▼ and waits for A: the
-//! next page starts in the tick of the press, and after the last the wait
-//! ends. A `dialog` with a choice shows no ▼ on its last page: its options
-//! wait instead, on the box's last row (question 498), so a last page that
-//! fills the box is followed by one holding the options alone.
+//! never tear the tick's group. A typed page shows ▼ and waits for A,
+//! taken once ▼ has landed (behind a backlog, ticks after it is queued):
+//! the next page starts in the tick of the press, and after the last the
+//! wait ends. A `dialog` with a choice shows no ▼ on its last page: its
+//! options wait instead, on the box's last row (question 498), so a last
+//! page that fills the box is followed by one holding the options alone.
 
 use ldh_ir::Button;
 use ldh_ir::ast::{Expr, ExprKind, Layer, SceneSetting, Speed};
@@ -72,6 +73,9 @@ pub(crate) struct SayRun {
     cleared: u8,
     /// Whether the page is typed and waits for A.
     waiting: bool,
+    /// The queue group ▼ joined (queue.rs ▸ Queue::open_group): A answers
+    /// ▼ only once it has landed.
+    more: u64,
     rows: u8,
     at_row: u8,
     /// A `dialog`'s options, offered once its last page is typed.
@@ -137,6 +141,7 @@ impl<'a> Exec<'_, 'a> {
             countdown: 0,
             cleared: 0,
             waiting: false,
+            more: 0,
             rows,
             at_row,
             choice,
@@ -245,7 +250,10 @@ impl SayRun {
         if fresh {
             self.start_page();
         } else if self.waiting {
-            if !a {
+            // ▼, and the page before it, must have landed: a press while
+            // they wait behind a backlog answers nothing, as a menu's keys
+            // wait for its rows (04 §7, Revision 220).
+            if !a || !x.world.queue.landed(self.more) {
                 return Ok(Step::Wait);
             }
             if self.page + 1 == self.pages.len() {
@@ -280,6 +288,7 @@ impl SayRun {
             return Ok(Step::Wait);
         }
         share.write(x, (MORE_COL, last_row), &[MORE], at)?;
+        self.more = x.world.queue.open_group();
         self.waiting = true;
         Ok(Step::Wait)
     }
