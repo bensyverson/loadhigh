@@ -12,8 +12,11 @@
 //! entries, a spawn's defaults and arguments, and an abort of races nested
 //! in branches. Blocks and loops are frames in a trail's `Vec`, not host
 //! recursion, and a left-nested chain of operators is folded in a loop
-//! (arith.rs ▸ left_chain). One recursion charges nothing: race.rs ▸
-//! freeze_waits (a few dozen bytes a level, run from phase 3's top level).
+//! (arith.rs ▸ left_chain). Two recursions charge nothing: race.rs ▸
+//! freeze_waits (a few dozen bytes a level, run from phase 3's top level),
+//! and start.rs ▸ start_image, a level for each record or union nested in
+//! a place's type, as deep as `Storage::of_type` went when the model was
+//! read; the defaults it evaluates charge as any `eval` does.
 //! (A constant's first read through a `fn` charged nothing either until
 //! the typed-AST port, leaf 52Pfen; it charges `CONST_WEIGHT` now.)
 //!
@@ -53,6 +56,13 @@
 //! the deepest cases need 1,359,920 bytes (`stop_chain_expr_300`),
 //! 1,327,408 (`races_256`), 1,311,152 (`spawn_300`) and 1,278,640
 //! (`stop_chain_stmt_300`).
+//!
+//! Measured 2026-11-15 (leaf gmzbwX, a place's start at its type's
+//! defaults, start.rs) with the same bisection to 4 KiB: `spawn_300`
+//! needs 1,492,187 bytes with a field's start evaluated through
+//! `Exec::start_of`, and 1,507,812 with the default called directly from
+//! `start_fields` as before, so the change grew no frame; both are past
+//! the 1,311,152 above, which work since 2026-11-13 grew.
 
 use crate::error::{Fault, Limit, R};
 use crate::exec::Exec;

@@ -11,7 +11,7 @@ use ldh_ir::ast::{
 use ldh_tables::{Scalar, Value};
 
 use crate::error::Unsupported;
-use crate::value::{Storage, Val};
+use crate::value::Storage;
 
 /// How a field starts.
 #[derive(Clone, Copy)]
@@ -20,8 +20,21 @@ pub enum Init<'a> {
     Expr(&'a Expr),
     /// A built-in default.
     Value(Value),
-    /// Its storage's zero.
+    /// Its type's start, which no default reaches: its storage's zero.
     Zero,
+    /// Its type's start, which a default reaches (a record field's, or a
+    /// union payload field's), evaluated when its owner starts (start.rs).
+    Defaults,
+}
+
+/// How a place of storage `s` with no initializer starts (rulings ▸
+/// Eighty-eighth round 10).
+fn blank(s: &Storage, typed: &ast::Program) -> Init<'static> {
+    if crate::start::reaches_a_default(s, typed) {
+        Init::Defaults
+    } else {
+        Init::Zero
+    }
 }
 
 /// A field of an owner, or a program `var`.
@@ -205,10 +218,15 @@ impl<'a> Model<'a> {
                 continue;
             }
             m.global_vars[i] = Some(m.vars.len());
+            let storage = Storage::of_type(&g.ty, typed, text(&g.origin))?;
+            let init = g
+                .value
+                .as_ref()
+                .map_or_else(|| blank(&storage, typed), Init::Expr);
             m.vars.push(FieldDef {
                 name: g.name.as_str(),
-                storage: Storage::of_type(&g.ty, typed, text(&g.origin))?,
-                init: g.value.as_ref().map_or(Init::Zero, Init::Expr),
+                storage,
+                init,
             });
         }
         for r in &typed.rngs {
@@ -362,20 +380,21 @@ fn owner<'a>(
         } else {
             &mut fields
         })
-        .push((
-            i,
+        .push((i, {
+            let storage = field_storage(f, root, typed, name)?;
+            let init = match (&f.default, root) {
+                (Some(d), _) => Init::Expr(d),
+                // Every actor starts visible (04 ▸ 3), the one root field
+                // whose start is not its type's.
+                (None, Some(RootField::Visible)) => Init::Value(Value::bool(true)),
+                (None, _) => blank(&storage, typed),
+            };
             FieldDef {
                 name: f.name.as_str(),
-                storage: field_storage(f, root, typed, name)?,
-                init: match (&f.default, root) {
-                    (Some(d), _) => Init::Expr(d),
-                    // Every actor starts visible (04 ▸ 3), the one root field
-                    // whose start is not its zero.
-                    (None, Some(RootField::Visible)) => Init::Value(Value::bool(true)),
-                    (None, _) => Init::Zero,
-                },
-            },
-        ));
+                storage,
+                init,
+            }
+        }));
     }
     implied.append(&mut fields);
     let mut positions = vec![0; implied.len()];
@@ -402,13 +421,4 @@ fn owner<'a>(
         hitbox: (0, 0, 0, 0),
         sprite: None,
     })
-}
-
-/// A field's initial value when it has no expression to evaluate.
-pub fn plain_init<'a>(f: &FieldDef<'a>) -> Option<Val> {
-    match f.init {
-        Init::Expr(_) => None,
-        Init::Value(v) => Some(Val::Num(v)),
-        Init::Zero => Some(f.storage.zero()),
-    }
 }

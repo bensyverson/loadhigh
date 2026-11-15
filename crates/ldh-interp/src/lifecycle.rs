@@ -9,9 +9,9 @@ use ldh_ir::ast::{self, ForSource};
 use crate::error::{Fault, Limit, R, Unsupported};
 use crate::exec::{Exec, Flow};
 use crate::memory::{Actor, Group, OwnerId, OwnerState, TrailSlot, World};
-use crate::model::{Init, Model, OwnerDef, Trigger, plain_init};
+use crate::model::{Model, OwnerDef, Trigger};
 use crate::trail::{Env, ForOver, Frame, Key, Stmts, Trail};
-use crate::value::{ActorRef, Val, store_as};
+use crate::value::{ActorRef, Val};
 
 /// What a `for` over a protocol stops as.
 const NOT_BUILT_FOR_OVER: &str = "a `for` over a protocol";
@@ -31,7 +31,7 @@ fn running(state: &OwnerState<'_>) -> bool {
 
 impl<'a> Exec<'_, 'a> {
     /// Sets the fields of `owner`, whose state starts with none, each to
-    /// its default, else its zero, in declaration order. A default runs
+    /// its default, else its type's (start.rs), in declaration order. A default runs
     /// with `owner` as its owner, so a field it names (and `self`) is the
     /// new owner's, never the spawner's; a field below it has no value yet.
     /// A default that kills the new owner (`x: u8 = zap(self)`, a proc that
@@ -49,21 +49,16 @@ impl<'a> Exec<'_, 'a> {
         };
         let mut killed = false;
         for f in &def.fields {
-            let v = match (plain_init(f), f.init) {
-                _ if killed => f.storage.zero(),
-                (Some(v), _) => v,
-                (None, Init::Expr(e)) => match exec.value(e, &mut Env::default(), 0) {
+            let v = if killed {
+                f.storage.zero()
+            } else {
+                match exec.start_of(f) {
                     Err(Fault::Stopped(_)) if exec.world.killed(owner) => {
                         killed = true;
                         f.storage.zero()
                     }
-                    v => store_as(
-                        v.map_err(Fault::outside_trail)?,
-                        &f.storage,
-                        exec.text(&e.origin),
-                    )?,
-                },
-                (None, _) => unreachable!("plain_init covers every other start"),
+                    v => v.map_err(Fault::outside_trail)?,
+                }
             };
             // A default whose call killed the new owner without stopping
             // (through an `emit`'s handler, which a killed slot's later

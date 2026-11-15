@@ -134,8 +134,8 @@ if let .Heal(h) = keep {\n    n = h\n  }",
 }
 
 /// A union var written with no initializer starts as its first variant,
-/// its payload zeros, as zeroed memory reads (open question 526,
-/// provisional; a record var starts as zeros the same way, TG-2).
+/// a payload field with no default at its zero (question 526, ruled:
+/// start_defaults.rs has the payload defaults).
 #[test]
 fn a_union_var_with_no_initializer_starts_as_its_first_variant_zeroed() {
     let src = scene(

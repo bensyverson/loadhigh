@@ -62,6 +62,7 @@ mod screen;
 mod session;
 mod snapshot;
 mod sound;
+mod start;
 mod stmts;
 mod table;
 mod task;
@@ -97,8 +98,7 @@ use ldh_tables::RandStream;
 
 use crate::exec::Exec;
 use crate::memory::{Buttons, OwnerId, World};
-use crate::model::{Model, plain_init};
-use crate::value::store_as;
+use crate::model::Model;
 
 /// A program running: its tables and its state between ticks.
 pub struct Interp<'a> {
@@ -192,31 +192,23 @@ impl<'a> Interp<'a> {
         Ok(Interp { model, world })
     }
 
-    /// Power-on: every `var` at its initializer, then the start scene's
-    /// fields; a debug check here is tick 0's (04 ▸ Semantics the draft
-    /// didn't cover).
+    /// Power-on: every `var` at its initializer, or with none at its
+    /// type's defaults (start.rs), then the start scene's fields; a debug
+    /// check here is tick 0's (04 ▸ Semantics the draft didn't cover).
     pub(crate) fn power_on(self) -> Result<Self, RunError> {
         let Interp { model, mut world } = self;
         let start = world.scene_index;
         for v in &model.vars {
-            let value = match (plain_init(v), v.init) {
-                (Some(value), _) => value,
-                (None, model::Init::Expr(e)) => {
-                    let mut exec = Exec {
-                        model: &model,
-                        world: &mut world,
-                        owner: OwnerId::Scene,
-                        label: None,
-                        running: crate::exec::Running::Trail,
-                        tear: crate::trail::Opted::default(),
-                    };
-                    let at = exec.text(&e.origin);
-                    exec.value(e, &mut Default::default(), 0)
-                        .and_then(|x| store_as(x, &v.storage, at))
-                        .map_err(|f| f.at_tick(0))?
-                }
-                (None, _) => unreachable!("plain_init covers every other start"),
-            };
+            let value = Exec {
+                model: &model,
+                world: &mut world,
+                owner: OwnerId::Scene,
+                label: None,
+                running: crate::exec::Running::Trail,
+                tear: crate::trail::Opted::default(),
+            }
+            .start_of(v)
+            .map_err(|f| f.at_tick(0))?;
             world.vars.push(value);
         }
         lifecycle::start_scene(&model, &mut world, start)

@@ -183,9 +183,10 @@ impl Storage {
         out
     }
 
-    /// The value a place of this storage holds before anything is written:
-    /// a union's is its first variant, its payload zeros, as zeroed memory
-    /// reads (open question 526, provisional).
+    /// Every leaf zero, a union at its first variant: a place's start when
+    /// no default reaches it (a place with no initializer starts at its
+    /// type's defaults, start.rs), and what a field below a default that
+    /// killed its new owner keeps (lifecycle.rs ▸ start_fields).
     pub fn zero(&self) -> Val {
         match self {
             Storage::Scalar(s) => Val::Num(Value::new(0, *s)),

@@ -74,6 +74,7 @@ mod seamless;
 mod seamless_fade;
 mod semantics;
 mod sound;
+mod start_defaults;
 mod support;
 mod suspend_named;
 mod table_index;
