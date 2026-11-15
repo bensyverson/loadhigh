@@ -1,28 +1,79 @@
-//! Where actors and scenes name scene fields, directly or through the
-//! `proc`s, `task`s and `fn`s they call (rulings ▸ Forty-eighth round 6,
-//! question 222): a callable names the fields its body names and those its
-//! callees name, each with the place in the callable that names it.
+//! Where actors, scenes and top-level initializers name scene fields,
+//! directly or through what they run (rulings ▸ Forty-eighth round 6,
+//! question 222): a `proc`, `task` or `fn` names the fields its body names
+//! and those its callees name, each with the place that names it.
+//!
+//! Two more kinds of body are followed the same way. **A field default**
+//! (a record's or a union payload's) is evaluated where a construction
+//! leaves its field out, or where a top-level `var` with no initializer
+//! starts (question 558 (b); start_reach.rs). **A stored template**, a
+//! top-level `var`'s or `let`'s or a table row's, has its holes read where
+//! it is shown, not where it is stored (03 ▸ Templates; Revision 206,
+//! confirmed in rulings ▸ Eighty-ninth round 6), so its holes are named
+//! by the code that reads it: a body that reads such a `var`, `let` or
+//! row names what their holes name (review rv107 F3). A read that only
+//! copies the template elsewhere counts too, since the checker does not
+//! follow the copy to where it is shown; a top-level initializer's read
+//! stores it again, so it makes that initializer's own template name the
+//! fields instead.
+//!
+//! A default and an initializer therefore each have two layers: what runs
+//! when it is evaluated (outside its holes), and what its stored
+//! templates read when shown (inside its holes, and the stored templates
+//! it copies). A construction in a body counts both, since the body that
+//! builds a value is where it is most often shown (as question 578 counts
+//! a callee's holes at every call); a `var`'s start counts the first at
+//! power-on and keeps the second as the `var`'s stored template.
 
 use std::collections::{HashMap, HashSet};
 
-use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{Item, ItemKind, Node, Place};
+use ldh_syntax::ast::{Item, ItemKind, Node};
 
-use crate::program::{CheckedProgram, NodeKey, Resolution};
-use crate::symbols::Def;
+use crate::program::CheckedProgram;
+use crate::start_reach::{Defaults, Of};
 
-/// The place in a callable that names a field.
+#[path = "scene_current_steps.rs"]
+mod steps;
+use steps::{Index, Mode, Step, initializer, steps};
+
+/// A source range, `(start, end)`.
+pub(super) type Range = (usize, usize);
+
+/// What a body that names a field is, for the label at the naming.
+#[derive(Clone, Copy)]
+pub(super) enum Who<'a> {
+    /// A `proc`, `task` or `fn` (its keyword) and its name.
+    Callable(&'static str, &'a str),
+    /// A field default, by its index in [`Defaults::list`].
+    Default(usize),
+    /// A top-level `var`'s or `let`'s stored template: its keyword and name.
+    Stored(&'static str, &'a str),
+    /// A table's row: the table and the row's label, if it has one.
+    Row(&'a str, Option<&'a str>),
+}
+
+impl Who<'_> {
+    /// `fn seen`, `the default of E.b`, `let MSG`, `row A of table lines`.
+    pub fn describe(&self, defaults: &Defaults<'_>) -> String {
+        match *self {
+            Who::Callable(word, name) | Who::Stored(word, name) => format!("{word} {name}"),
+            Who::Default(i) => defaults.list[i].describe(),
+            Who::Row(table, Some(row)) => format!("row {row} of table {table}"),
+            Who::Row(table, None) => format!("a row of table {table}"),
+        }
+    }
+}
+
+/// The place in a body that names a field.
 #[derive(Clone, Copy)]
 pub(super) struct Via<'a> {
     pub file: usize,
-    pub node: Node<'a>,
-    /// `proc`, `task` or `fn`.
-    pub word: &'static str,
-    pub callable: &'a str,
+    pub at: Range,
+    pub who: Who<'a>,
 }
 
-/// A scene field named, and, when through a call, where the callee names
-/// it.
+/// A scene field named, and, when through what the naming runs, where
+/// that names it.
 #[derive(Clone, Copy)]
 pub(super) struct Named<'a> {
     pub scene: &'a str,
@@ -30,68 +81,139 @@ pub(super) struct Named<'a> {
     pub via: Option<Via<'a>>,
 }
 
-/// One place an actor or scene names a field: the naming itself, or a
-/// call of a callable that names it.
+/// One place an actor, scene or initializer names a field: the naming
+/// itself, or a call, construction or read of what names it.
 pub(super) struct Use<'a> {
     pub file: usize,
     pub item: Item<'a>,
-    pub node: Node<'a>,
+    pub at: Range,
     pub named: Named<'a>,
 }
 
-/// What a body names and calls, in source order.
-enum Step<'a> {
-    Names(Node<'a>, &'a str, &'a str),
-    Calls(Node<'a>, &'a str),
-}
-
-/// A callable's body: its file, its keyword and its steps.
-struct Callable<'a> {
+/// One body: its file, what it is and its steps.
+struct Body<'a> {
     file: usize,
-    word: &'static str,
+    who: Who<'a>,
     steps: Vec<Step<'a>>,
 }
 
-pub(super) struct Uses<'a> {
+pub(super) struct Uses<'a, 'd> {
+    defaults: &'d Defaults<'a>,
     /// Each actor's and scene's body, and each top-level `var`'s and
     /// `let`'s initializer, which runs when no scene is current (rulings ▸
     /// Eighty-eighth round 8, question 523).
     callers: Vec<(usize, Item<'a>, Vec<Step<'a>>)>,
-    callables: HashMap<&'a str, Callable<'a>>,
-    /// The callables' names in declaration order, each once.
-    order: Vec<&'a str>,
+    /// Every body: each default's two layers (`2i` runs, `2i + 1` is
+    /// shown), then the callables, the stored templates and the rows.
+    bodies: Vec<Body<'a>>,
+    /// The callables' bodies by name, the first of each name.
+    callables: HashMap<&'a str, usize>,
 }
 
-impl<'a> Uses<'a> {
-    pub fn collect(program: &CheckedProgram<'a>) -> Self {
+impl<'a, 'd> Uses<'a, 'd> {
+    pub fn collect(program: &CheckedProgram<'a>, defaults: &'d Defaults<'a>) -> Self {
         let mut uses = Uses {
+            defaults,
             callers: Vec::new(),
+            bodies: Vec::new(),
             callables: HashMap::new(),
-            order: Vec::new(),
         };
+        // Each body's place, before any steps that reach it are walked.
+        let mut index = Index {
+            stored: HashMap::new(),
+            rows: HashMap::new(),
+        };
+        let n_defaults = defaults.list.len();
+        let mut next = 2 * n_defaults;
+        let mut pending: Vec<(usize, Item<'a>, Who<'a>, Option<Node<'a>>)> = Vec::new();
         for (file, parse) in program.files.iter().enumerate() {
             for item in parse.file().items() {
+                let Some(name) = item.name().map(|n| n.text) else {
+                    continue;
+                };
                 let word = match item.kind {
-                    ItemKind::Actor | ItemKind::Scene | ItemKind::Var | ItemKind::Const => {
-                        let steps = steps(program, file, &item);
-                        uses.callers.push((file, item, steps));
-                        continue;
-                    }
                     ItemKind::Proc => "proc",
                     ItemKind::Task => "task",
                     ItemKind::Fn => "fn",
+                    ItemKind::Var | ItemKind::Const => {
+                        if let std::collections::hash_map::Entry::Vacant(e) =
+                            index.stored.entry(name)
+                        {
+                            e.insert(next);
+                            let word = if item.kind == ItemKind::Var {
+                                "var"
+                            } else {
+                                "let"
+                            };
+                            pending.push((file, item, Who::Stored(word, name), None));
+                            next += 1;
+                        }
+                        continue;
+                    }
+                    ItemKind::Table => {
+                        if index.rows.contains_key(name) {
+                            continue;
+                        }
+                        let mut rows = Vec::new();
+                        for row in item.table_rows() {
+                            let label = row.0.words().next().map(|w| w.text);
+                            rows.push((label, next));
+                            pending.push((file, item, Who::Row(name, label), Some(row.0)));
+                            next += 1;
+                        }
+                        index.rows.insert(name, rows);
+                        continue;
+                    }
                     _ => continue,
                 };
-                if let Some(name) = item.name().map(|n| n.text) {
-                    let steps = steps(program, file, &item);
-                    if uses
-                        .callables
-                        .insert(name, Callable { file, word, steps })
-                        .is_none()
-                    {
-                        uses.order.push(name);
-                    }
+                if let std::collections::hash_map::Entry::Vacant(e) = uses.callables.entry(name) {
+                    e.insert(next);
+                    pending.push((file, item, Who::Callable(word, name), None));
+                    next += 1;
                 }
+            }
+        }
+        let walk =
+            |file: usize, n: Node<'a>, mode: Mode| steps(program, defaults, &index, file, n, mode);
+        for (i, d) in defaults.list.iter().enumerate() {
+            let record = !matches!(d.of, Of::Param { .. });
+            for mode in [Mode::Run, Mode::Shown] {
+                let steps = if record {
+                    walk(d.file, d.expr, mode)
+                } else {
+                    Vec::new()
+                };
+                uses.bodies.push(Body {
+                    file: d.file,
+                    who: Who::Default(i),
+                    steps,
+                });
+            }
+        }
+        for (file, item, who, row) in pending {
+            let node = Node::new(item.syntax(), item.source_text());
+            let steps = match who {
+                Who::Callable(..) => walk(file, node, Mode::Body),
+                Who::Stored(..) => initializer(program, defaults, &index, file, &item, Mode::Shown),
+                Who::Row(..) => row.map_or_else(Vec::new, |r| walk(file, r, Mode::Shown)),
+                Who::Default(_) => Vec::new(),
+            };
+            uses.bodies.push(Body { file, who, steps });
+        }
+        for (file, parse) in program.files.iter().enumerate() {
+            for item in parse.file().items() {
+                let steps = match item.kind {
+                    ItemKind::Actor | ItemKind::Scene => walk(
+                        file,
+                        Node::new(item.syntax(), item.source_text()),
+                        Mode::Body,
+                    ),
+                    ItemKind::Var | ItemKind::Const => {
+                        initializer(program, defaults, &index, file, &item, Mode::Run)
+                    }
+                    _ => continue,
+                };
+                uses.callers.push((file, item, steps));
             }
         }
         uses
@@ -100,102 +222,102 @@ impl<'a> Uses<'a> {
     /// Whether any body names a scene's field: most programs' none does.
     pub fn any(&self) -> bool {
         let names = |s: &[Step<'_>]| s.iter().any(|s| matches!(s, Step::Names(..)));
-        self.callers.iter().any(|(_, _, s)| names(s))
-            || self.callables.values().any(|c| names(&c.steps))
+        self.callers.iter().any(|(_, _, s)| names(s)) || self.bodies.iter().any(|b| names(&b.steps))
     }
 
-    /// Every place an actor or scene names a field, in source order within
-    /// each body.
+    /// The defaults the bodies' labels describe.
+    pub fn defaults(&self) -> &'d Defaults<'a> {
+        self.defaults
+    }
+
+    /// Every place an actor, scene or initializer names a field, in source
+    /// order within each body.
     pub fn places(&self) -> Vec<Use<'a>> {
-        let names = self.callable_names();
+        let names = self.body_names();
         let mut out = Vec::new();
         for (file, item, steps) in &self.callers {
+            let mut push = |at: Range, named: Named<'a>| {
+                out.push(Use {
+                    file: *file,
+                    item: *item,
+                    at,
+                    named,
+                });
+            };
             for step in steps {
                 match *step {
-                    Step::Names(node, scene, field) => out.push(Use {
-                        file: *file,
-                        item: *item,
-                        node,
-                        named: Named {
+                    Step::Names(at, scene, field) => push(
+                        at,
+                        Named {
                             scene,
                             field,
                             via: None,
                         },
-                    }),
-                    Step::Calls(node, callee) => {
-                        for named in names.get(callee).into_iter().flatten() {
-                            out.push(Use {
-                                file: *file,
-                                item: *item,
-                                node,
-                                named: *named,
-                            });
-                        }
+                    ),
+                    Step::Calls(at, callee) => {
+                        let reached = self.callables.get(callee).map(|&b| &names[b]);
+                        reached.into_iter().flatten().for_each(|n| push(at, *n));
                     }
+                    Step::Reaches(at, b) => names[b].iter().for_each(|n| push(at, *n)),
                 }
             }
         }
         out
     }
 
-    /// The fields each callable names, its own and its callees', each once
-    /// at the first place found. The call graph is acyclic (D-RECURSION),
-    /// but a cycle beside that error is read whole: every callable in it
-    /// names what any of them names, so the result is the same whichever
-    /// callable is met first (review rv96 F2). The callables are taken in
-    /// declaration order, and the cycles found without native recursion,
-    /// so a long chain of calls costs no native stack.
-    fn callable_names(&self) -> HashMap<&'a str, Vec<Named<'a>>> {
-        let ix: HashMap<&'a str, usize> = self
-            .order
-            .iter()
-            .enumerate()
-            .map(|(i, n)| (*n, i))
-            .collect();
-        let body = |i: usize| &self.callables[self.order[i]];
-        let calls: Vec<Vec<usize>> = (0..self.order.len())
-            .map(|i| {
-                body(i)
-                    .steps
-                    .iter()
-                    .filter_map(|s| match *s {
-                        Step::Calls(_, callee) => ix.get(callee).copied(),
-                        Step::Names(..) => None,
-                    })
-                    .collect()
-            })
-            .collect();
-        let mut done: Vec<Option<Vec<Named<'a>>>> = vec![None; self.order.len()];
+    /// The bodies each step of body `i` reaches.
+    fn edges(&self, i: usize) -> impl Iterator<Item = usize> + '_ {
+        self.bodies[i].steps.iter().filter_map(|s| match *s {
+            Step::Calls(_, callee) => self.callables.get(callee).copied(),
+            Step::Reaches(_, b) => Some(b),
+            Step::Names(..) => None,
+        })
+    }
+
+    /// The fields each body names, its own and those of what it reaches,
+    /// each once at the first place found. The call graph is acyclic
+    /// (D-RECURSION, D-TYPE-HOLDS-ITSELF, D-RECURSION between `let`s), but
+    /// a cycle beside that error is read whole: every body in it names
+    /// what any of them names, so the result is the same whichever body is
+    /// met first (review rv96 F2). The bodies are taken in order, and the
+    /// cycles found without native recursion, so a long chain costs no
+    /// native stack.
+    fn body_names(&self) -> Vec<Vec<Named<'a>>> {
+        let n = self.bodies.len();
+        let calls: Vec<Vec<usize>> = (0..n).map(|i| self.edges(i).collect()).collect();
+        let mut done: Vec<Option<Vec<Named<'a>>>> = vec![None; n];
         let comps = components(&calls);
-        // Each callable's component, by its index in `comps`.
-        let mut comp_of = vec![0; self.order.len()];
+        let mut comp_of = vec![0; n];
         for (c, comp) in comps.iter().enumerate() {
             comp.iter().for_each(|&i| comp_of[i] = c);
         }
         for comp in &comps {
             let own = |i: usize, out: &mut Found<'a>, whole: &[Named<'a>]| {
-                let c = body(i);
-                for step in &c.steps {
+                let b = &self.bodies[i];
+                let reach = |j: usize, out: &mut Found<'a>| {
+                    if comp_of[j] == comp_of[i] {
+                        whole.iter().for_each(|n| out.push(*n));
+                    } else {
+                        done[j].iter().flatten().for_each(|n| out.push(*n));
+                    }
+                };
+                for step in &b.steps {
                     match *step {
-                        Step::Names(node, scene, field) => out.push(Named {
+                        Step::Names(at, scene, field) => out.push(Named {
                             scene,
                             field,
                             via: Some(Via {
-                                file: c.file,
-                                node,
-                                word: c.word,
-                                callable: self.order[i],
+                                file: b.file,
+                                at,
+                                who: b.who,
                             }),
                         }),
-                        Step::Calls(_, callee) => match ix.get(callee) {
-                            Some(&j) if comp_of[j] == comp_of[i] => {
-                                whole.iter().for_each(|n| out.push(*n));
+                        Step::Calls(_, callee) => {
+                            if let Some(&j) = self.callables.get(callee) {
+                                reach(j, out);
                             }
-                            Some(&j) => {
-                                done[j].iter().flatten().for_each(|n| out.push(*n));
-                            }
-                            None => {}
-                        },
+                        }
+                        Step::Reaches(_, j) => reach(j, out),
                     }
                 }
             };
@@ -217,18 +339,14 @@ impl<'a> Uses<'a> {
                 done[i] = Some(out);
             }
         }
-        self.order
-            .iter()
-            .zip(done)
-            .map(|(n, d)| (*n, d.unwrap_or_default()))
-            .collect()
+        done.into_iter().map(Option::unwrap_or_default).collect()
     }
 }
 
-/// The fields a callable names, each (scene, field) once, at the first
-/// place found, in the order found. The set makes each addition one hash:
-/// a scan of the list made a chain of callables each naming its own field
-/// cost the cube of its length (review rv98).
+/// The fields a body names, each (scene, field) once, at the first place
+/// found, in the order found. The set makes each addition one hash: a scan
+/// of the list made a chain of callables each naming its own field cost
+/// the cube of its length (review rv98).
 #[derive(Default)]
 struct Found<'a> {
     list: Vec<Named<'a>>,
@@ -298,58 +416,4 @@ fn components(edges: &[Vec<usize>]) -> Vec<Vec<usize>> {
         }
     }
     out
-}
-
-/// What `item`'s body names and calls, in source order. A top-level
-/// `var`'s or `let`'s template is stored, its holes read where it is shown
-/// (03 ▸ Templates; rulings ▸ Forty-third round 9), not at power-on, so
-/// its initializer's holes are passed over, as const_let.rs passes them.
-fn steps<'a>(program: &CheckedProgram<'a>, file: usize, item: &Item<'a>) -> Vec<Step<'a>> {
-    let node = Node::new(item.syntax(), item.source_text());
-    let stored = matches!(item.kind, ItemKind::Var | ItemKind::Const);
-    // The end of the hole being passed over: the nodes before it are in it.
-    let mut hole_end = 0;
-    let mut out = Vec::new();
-    for d in node.node.descendants() {
-        let n = Node::new(d, node.source);
-        if stored {
-            let (start, end) = n.range();
-            if start < hole_end {
-                continue;
-            }
-            if n.kind() == NodeKind::Hole {
-                hole_end = end;
-                continue;
-            }
-        }
-        if let Some((scene, field)) = super::scene_field(program, file, n) {
-            out.push(Step::Names(n, scene, field));
-        } else if let Some(callee) = callee(program, file, n) {
-            out.push(Step::Calls(n, callee));
-        }
-    }
-    out
-}
-
-/// The program's `proc`, `task` or `fn` that call `n` calls, bare or
-/// awaited: never a std module's member, which names no scene of the
-/// program.
-fn callee<'a>(program: &CheckedProgram<'a>, file: usize, n: Node<'a>) -> Option<&'a str> {
-    let at = match n.kind() {
-        NodeKind::CallExpr => n
-            .children()
-            .next()
-            .filter(|c| c.kind() == NodeKind::NameRef)?,
-        NodeKind::CallStmt | NodeKind::WaitExpr => {
-            let p = n.child(NodeKind::Place)?;
-            Place(p).segments().is_empty().then_some(p)?
-        }
-        _ => return None,
-    };
-    match program.resolutions.get(&NodeKey::of(file, at)) {
-        Some(Resolution::Item(Def::Proc | Def::Task | Def::Fn)) => {
-            at.words().next().map(|w| w.text)
-        }
-        _ => None,
-    }
 }

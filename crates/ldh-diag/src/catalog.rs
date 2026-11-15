@@ -130,7 +130,9 @@ catalog! {
     ProcInExpression = "D-PROC-IN-EXPRESSION", Sometimes,
         "{call} is a proc call inside the expression {expr}",
         "let {local} = {call} on the line before (fix hoists it); a proc is a statement or a whole right-hand side",
-        [("call", "rand(0, 1)"), ("expr", "if rand(0, 1) == 0 { … }"), ("local", "r")];
+        [("call", "rand(0, 1)"), ("expr", "if rand(0, 1) == 0 { … }"), ("local", "r")],
+        also "{call} in the default of {field} would run at power-on, when var {var} starts, outside every trail",
+        [("call", "bump()"), ("field", "Q.a"), ("var", "q"), ("local", "v")];
     InoutInTask = "D-INOUT-IN-TASK", Never,
         "task {task} takes inout {param}: {ty}; a task would hold the caller's address across a wait",
         "take the value, or pass the actor itself",
@@ -219,6 +221,12 @@ catalog! {
         "let {name} is evaluated at compile time, so it cannot read {state} ({expr})",
         "read only literals, top-level lets and fns over them, or make it a var set at run time",
         [("name", "SWAY"), ("state", "var bend"), ("expr", "sway_at(i)")];
+    VarNotStarted = "D-VAR-NOT-STARTED", Never,
+        "{reader} reads var {read}, which has not started: vars start in declaration order, and {read} is declared after {var}",
+        "declare var {read} before var {var}, or start {var} at a constant and set it in a script",
+        [("reader", "the initializer of var x"), ("read", "later"), ("var", "x")],
+        also "{reader} reads var {var} itself, which has not started",
+        [("reader", "the initializer of var x"), ("read", "x"), ("var", "x")];
     MixedTypes = "D-MIXED-TYPES", Never,
         "{expr} mixes {a_ty} {a} with {b_ty} {b}; two numbers that meet are one type",
         "write {fix}",

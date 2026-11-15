@@ -9,7 +9,10 @@
 //! tick (effects/storage.rs ▸ builtin_read). A template's holes are not
 //! searched: a stored template reads them where it is shown (question 154).
 //! A scene's field, named or read by a `fn`, is D-SCENE-NOT-CURRENT's
-//! (question 523; review rv104 F3).
+//! (question 523; review rv104 F3). A construction's left-out fields'
+//! defaults, and a call's left-out parameters' defaults, are evaluated
+//! with it, so their reads count at the construction or call (question
+//! 558 (b); start_reach.rs), there and in the `fn` bodies searched.
 //! Reported once per `let`, at the
 //! first such name or call. A trap during the evaluation is the evaluator's
 //! to report (the interpreter's and the backend's).
@@ -22,6 +25,7 @@ use ldh_syntax::ast::{Expr, ItemKind, Node};
 
 use crate::effects::{Target, Waits};
 use crate::program::{CheckedProgram, NodeKey, Resolution};
+use crate::start_reach::Defaults;
 use crate::symbols::Def;
 use crate::ty::Ty;
 
@@ -41,7 +45,7 @@ const RUN_TIME_BUILTINS: &[&str] = &[
 const RULE_REMEDY: &str = "read only literals, top-level lets and fns over them, or declare a var and fill it with a for loop at run time";
 
 /// The diagnostics of every top-level `let` in `program`.
-pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
+pub(crate) fn check<'a>(program: &CheckedProgram<'a>, defaults: &Defaults<'a>) -> Vec<Diagnostic> {
     let mut fns = HashMap::new();
     for (file, parse) in program.files.iter().enumerate() {
         for item in parse.file().items() {
@@ -75,7 +79,9 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
             let mut walk = Walk {
                 program,
                 fns: &fns,
+                defaults,
                 seen: HashSet::new(),
+                seen_defaults: HashSet::new(),
             };
             let Some((at, state)) = walk.run_time(file, init.syntax()) else {
                 continue;
@@ -240,9 +246,12 @@ struct Walk<'p, 'a> {
     program: &'p CheckedProgram<'a>,
     /// Each `fn` the program declares: its file and item.
     fns: &'p HashMap<&'a str, (usize, Node<'a>)>,
+    defaults: &'p Defaults<'a>,
     /// The `fn`s whose bodies were searched, so a recursion (D-RECURSION)
     /// ends.
     seen: HashSet<&'a str>,
+    /// The defaults searched, each once.
+    seen_defaults: HashSet<usize>,
 }
 
 impl<'a> Walk<'_, 'a> {
@@ -291,10 +300,30 @@ impl<'a> Walk<'_, 'a> {
                 if let Some(stream) = n.children().next().and_then(|c| stream_rand(program, c)) {
                     return Some((n, format!("rng {stream}")));
                 }
+                if let Some(state) = self.left_out(file, n) {
+                    return Some((n, state));
+                }
             }
             _ => {}
         }
         n.children().find_map(|c| self.run_time(file, c))
+    }
+
+    /// The first run-time state a default that call or construction `n`
+    /// leaves out reads, each default searched once.
+    fn left_out(&mut self, file: usize, n: Node<'_>) -> Option<String> {
+        let program = self.program;
+        let defaults = self.defaults;
+        for i in defaults.left_out(program, file, n) {
+            if !self.seen_defaults.insert(i) {
+                continue;
+            }
+            let d = &defaults.list[i];
+            if let Some((_, state)) = self.run_time(d.file, d.expr) {
+                return Some(state);
+            }
+        }
+        None
     }
 
     /// The first run-time state the body of `fn` `name` reads that its

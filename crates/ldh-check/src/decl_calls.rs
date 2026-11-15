@@ -17,6 +17,15 @@
 //! every trail (04 ▸ Power-on). There is no line before to hoist to, so
 //! no fix, and the remedy says where the call can go instead.
 //!
+//! A record's or a union payload's field default is a field's default
+//! too (03 ▸ Where a proc may be called): judged as an actor's, its whole
+//! call standing, set at each construction that leaves the field out. But
+//! a top-level `var`'s start, its initializer's left-out fields or with
+//! none its type's defaults, runs at power-on outside every trail, so a
+//! proc a default reaches there is refused even as the default's whole
+//! value, at the `var` (question 558 (b), rulings ▸ Eighty-ninth round 2;
+//! start_reach.rs), once per `var` and call, the call labeled.
+//!
 //! A top-level `let` is evaluated at compile time, so a proc there is
 //! D-LET-NOT-CONSTANT's, and a hole of a top-level `let`'s or `var`'s
 //! template is const_let.rs's; neither is reported here. A proc that
@@ -29,6 +38,8 @@ use ldh_syntax::ast::{Item, ItemKind, Node};
 
 use crate::const_let::{TOP_PROC_REMEDY, descendants, hole_callee};
 use crate::program::{CheckedProgram, NodeKey, Resolution};
+use crate::start_reach::{Defaults, Of};
+use crate::start_walk::{Body, walk_start};
 use crate::symbols::{Def, FieldSig};
 use crate::tile_handles::label;
 use crate::ty::Ty;
@@ -40,6 +51,9 @@ const QUOTE_MAX: usize = 60;
 const PARAM_REMEDY: &str =
     "drop the default and pass the value at each call, computed on the line before it";
 
+const RECORD_REMEDY: &str =
+    "drop the default and pass the value at each construction, computed on the line before it";
+
 const BAND_REMEDY: &str = "a band is fn-pure: compute the value in a script, keep it in a var, and name the var in the band";
 
 /// Where an expression no body holds stands.
@@ -49,6 +63,8 @@ enum Place<'a> {
     Field {
         name: &'a str,
     },
+    /// The default of a record's or a union payload's field.
+    RecordField,
     Param,
     /// The initializer of top-level `var` `name`.
     Global {
@@ -58,16 +74,70 @@ enum Place<'a> {
 }
 
 /// The diagnostics of every such expression in `program`.
-pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
+pub(crate) fn check<'a>(program: &CheckedProgram<'a>, defaults: &Defaults<'a>) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     for (file, parse) in program.files.iter().enumerate() {
         for item in parse.file().items() {
             for (decl, value, place) in values(&item) {
                 out.extend(calls_in(program, file, &item, decl, value, place));
             }
+            if item.kind == ItemKind::Var {
+                out.extend(start_calls(program, defaults, file, &item));
+            }
         }
     }
     out
+}
+
+/// D-PROC-IN-EXPRESSION at top-level `var` `item` in `file` for each proc
+/// call or ring pop in a record's or payload's default its start reaches:
+/// at the construction in the initializer that leaves the field out, or
+/// at the `var`'s name, the call labeled. A parameter's default is
+/// refused where it is declared, whatever reaches it.
+fn start_calls<'a>(
+    program: &CheckedProgram<'a>,
+    defaults: &Defaults<'a>,
+    file: usize,
+    item: &Item<'a>,
+) -> Vec<Diagnostic> {
+    let Some(var) = item.binding().and_then(|b| b.name()).map(|n| n.text) else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    walk_start(program, defaults, file, item, None, |v| {
+        let Body::Default(i) = v.body else { return };
+        let d = &defaults.list[i];
+        if matches!(d.of, Of::Param { .. })
+            || v.node.kind() != NodeKind::CallExpr
+            || !writes_from_an_expression(program, v.file, v.node, &[])
+        {
+            return;
+        }
+        let at = (v.file, v.node.range());
+        if !found.iter().any(|(_, f, _)| *f == at) {
+            found.push((v.root, at, (i, v.node)));
+        }
+    });
+    let parse = &program.files[file];
+    found
+        .into_iter()
+        .map(|(root, (call_file, (s, e)), (i, call))| {
+            let d = &defaults.list[i];
+            let field = d.field().unwrap_or_default();
+            Diagnostic::from_catalog_also(
+                Code::ProcInExpression,
+                parse.span(root.0, root.1),
+                &[("call", call.text()), ("field", &field), ("var", var), ("local", "v")],
+            )
+            .expect("08's second wording for D-PROC-IN-EXPRESSION")
+            .with_remedy(format!(
+                "give var {var} an initializer that sets {field} to a constant, and call {} in a script",
+                call.text()
+            ))
+            .with_label(program.files[call_file].span(s, e), d.describe())
+            .with_item(label(item, root.0))
+        })
+        .collect()
 }
 
 /// Each expression of `item` that no body holds: the declaration that
@@ -79,6 +149,22 @@ fn values<'a>(item: &Item<'a>) -> Vec<(Node<'a>, Node<'a>, Place<'a>)> {
             for f in item.fields() {
                 if let (Some(name), Some(d)) = (f.name(), f.default()) {
                     out.push((f.0, d.syntax(), Place::Field { name: name.text }));
+                }
+            }
+        }
+        ItemKind::Record => {
+            for f in item.record_fields() {
+                if let Some(d) = f.default() {
+                    out.push((f.0, d.syntax(), Place::RecordField));
+                }
+            }
+        }
+        ItemKind::Union => {
+            for v in item.variants() {
+                for f in v.fields() {
+                    if let Some(d) = f.default() {
+                        out.push((f.0, d.syntax(), Place::RecordField));
+                    }
                 }
             }
         }
@@ -135,7 +221,7 @@ fn calls_in<'a>(
         // A field default that is the call whole stands (question 413),
         // and so does one heading the `??` of the whole value (03 ▸
         // Optional chaining, Revision 82; review rv39 F1).
-        if matches!(place, Place::Field { .. }) && stands_whole(value, call) {
+        if matches!(place, Place::Field { .. } | Place::RecordField) && stands_whole(value, call) {
             continue;
         }
         if !writes_from_an_expression(program, file, call, owner_fields(program, item, place)) {
@@ -318,6 +404,7 @@ fn remedy(place: Place<'_>, value: &str) -> String {
         Place::Field { name } => {
             format!("drop the default and set the field in a script: {name} = {value}")
         }
+        Place::RecordField => RECORD_REMEDY.to_owned(),
         Place::Param => PARAM_REMEDY.to_owned(),
         Place::Global { name } => {
             format!("start {name} at a constant and set it in a script: {name} = {value}")

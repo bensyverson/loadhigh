@@ -95,6 +95,9 @@ mod scene_current;
 mod single_kind;
 mod sources;
 mod sprites_cycle;
+mod start_order;
+mod start_reach;
+mod start_walk;
 mod std_modules;
 mod stored_template_holes;
 mod stored_templates;
@@ -150,7 +153,8 @@ impl Checked<'_> {
 /// The rules on top-level declarations that read the checked program:
 /// D-LET-NOT-CONSTANT and the calls in a top-level template's holes
 /// (const_let.rs), a proc call in a default, a top-level `var` or a band
-/// (decl_calls.rs), a cycle of top-level `let`s (const_cycles.rs), a name
+/// (decl_calls.rs), a `var` read before it starts (start_order.rs), a
+/// cycle of top-level `let`s (const_cycles.rs), a name
 /// both declared and imported (imports.rs), a
 /// top-level name declared twice (declared_twice.rs), `tile_at` through a
 /// handle of two tilesets (tile_handles.rs), a stored template's holes
@@ -162,8 +166,10 @@ impl Checked<'_> {
 /// pass's recursion (project/gotchas.md).
 #[inline(never)]
 fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
-    let mut out = const_let::check(program);
-    out.extend(decl_calls::check(program));
+    let defaults = start_reach::Defaults::collect(program);
+    let mut out = const_let::check(program, &defaults);
+    out.extend(decl_calls::check(program, &defaults));
+    out.extend(start_order::check(program, &defaults));
     out.extend(const_cycles::check(program));
     out.extend(imports::declared_and_imported(
         program.files,
@@ -177,7 +183,7 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     ));
     out.extend(tile_handles::check(program));
     out.extend(stored_templates::check(program));
-    out.extend(scene_current::check(program));
+    out.extend(scene_current::check(program, &defaults));
     out.extend(single_kind::check(program));
     out.extend(optional_flow::check(program));
     out.extend(every_zero::check(program.files));

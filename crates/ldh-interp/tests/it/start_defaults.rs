@@ -6,14 +6,16 @@
 //! reaches top-level `var`s (a `saved` one too), actors' and scenes'
 //! fields with no default, at every spawn and scene start, and array
 //! elements. A local always has an initializer (02: `var x: T` alone is
-//! D-SYNTAX).
+//! D-SYNTAX). A top-level start is held to its initializer's rules
+//! (question 558 (b)): a default it reaches may not call a proc or read a
+//! `var` that starts after it.
 
 use std::collections::BTreeMap;
 
 use ldh_interp::RunError;
 use ldh_ir::TraceRecord;
 
-use crate::support::{input, parse_clean, run};
+use crate::support::{input, not_run, parse_clean, run};
 
 const HEAD: &str = "game T { target: dmg, edition: 1, sram: 8192 }\n";
 const R: &str = "record R { tempo: u8 = 120, step: u8 }\n";
@@ -137,40 +139,38 @@ fn a_default_naming_a_constant_or_an_earlier_var_reads_it() {
     assert_eq!([v["c.a"], v["c.b"]], [14, 5], "{v:?}");
 }
 
-/// A default naming a later `var` reads it before it starts, which the
-/// interpreter stops on as it does for the written `D()`.
+/// A default naming a later `var` would read it before it starts, as the
+/// written `D()` would: ldh-check refuses both (question 558 (b),
+/// D-VAR-NOT-STARTED), so neither runs. This test ran them and compared
+/// the interpreter's two stops ("a value read before it is initialized").
 #[test]
-fn a_default_naming_a_later_var_stops_as_the_written_construction_does() {
-    let blank = outcome(
-        &scene(
-            "record D { a: u8 = lvl }\nvar d: D\nvar lvl: u8 = 5\n",
+fn a_default_naming_a_later_var_is_refused_as_the_written_construction_is() {
+    for var in ["var d: D", "var d: D = D()"] {
+        let src = scene(
+            &format!("record D {{ a: u8 = lvl }}\n{var}\nvar lvl: u8 = 5\n"),
             "  yield",
-        ),
-        1,
-    );
-    let written = outcome(
-        &scene(
-            "record D { a: u8 = lvl }\nvar d: D = D()\nvar lvl: u8 = 5\n",
-            "  yield",
-        ),
-        1,
-    );
-    assert!(
-        matches!(written, Err(RunError::Unsupported(_))),
-        "{written:?}"
-    );
-    assert_eq!(format!("{blank:?}"), format!("{written:?}"));
+        );
+        not_run(
+            &parse_clean("t.ldh", &format!("{HEAD}{src}")),
+            "D-VAR-NOT-STARTED",
+        );
+    }
 }
 
-/// A default that calls a proc runs at power-on, as the written `Q()`
-/// does: the two starts read alike.
+/// A default that calls a proc would run it at power-on, outside every
+/// trail, as the written `Q()` would: ldh-check refuses both (question
+/// 558 (b), D-PROC-IN-EXPRESSION). This test ran them and found the two
+/// starts alike, the proc run once for each.
 #[test]
-fn a_default_that_calls_a_proc_runs_as_the_written_construction_does() {
+fn a_default_that_calls_a_proc_is_refused_as_the_written_construction_is() {
     let decls = "var cnt: u8 = 0\nproc bump() -> u8 {\n  cnt += 1\n  return cnt\n}\nrecord Q { a: u8 = bump() }\n";
-    let blank = vars(&scene(&format!("{decls}var q: Q\n"), "  yield"), 1);
-    let written = vars(&scene(&format!("{decls}var q: Q = Q()\n"), "  yield"), 1);
-    assert_eq!(blank, written);
-    assert_eq!([blank["q.a"], blank["cnt"]], [1, 1], "{blank:?}");
+    for var in ["var q: Q", "var q: Q = Q()"] {
+        let src = scene(&format!("{decls}{var}\n"), "  yield");
+        not_run(
+            &parse_clean("t.ldh", &format!("{HEAD}{src}")),
+            "D-PROC-IN-EXPRESSION",
+        );
+    }
 }
 
 /// A `saved` var with no initializer starts at its defaults, and a

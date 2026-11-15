@@ -18,7 +18,11 @@
 //! that names a scene's field, directly or through a callable, is refused
 //! outright (rulings ▸ Eighty-eighth round 8, question 523), except in a
 //! template's hole, which is read where the template is shown (03 ▸
-//! Templates; review rv104 F2).
+//! Templates; review rv104 F2), and that template's holes are named by
+//! the code that reads it (review rv107 F3; scene_current_calls.rs). A
+//! field default is named where it is evaluated: at a construction that
+//! leaves its field out, and at a top-level `var`'s start, its
+//! initializer's or with none its type's (question 558 (b)).
 //!
 //! Where a kind can be live is W-PARTS-SHARED's "can hold"
 //! (parts_shared.rs ▸ Facts::held, computed once per scene): the kinds a
@@ -36,6 +40,7 @@ use ldh_syntax::ast::{Expr, FieldExpr, Item, ItemKind, MapOf, Node, Place, Place
 
 use crate::parts_shared::Facts;
 use crate::program::{CheckedProgram, NodeKey, Resolution};
+use crate::start_reach::Defaults;
 use crate::symbols::Def;
 use crate::tile_handles::label;
 
@@ -95,8 +100,8 @@ fn scene_field<'a>(
 
 /// D-SCENE-NOT-CURRENT at each actor or scene naming a field of a scene
 /// it can run outside of.
-pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
-    let uses = Uses::collect(program);
+pub(crate) fn check<'a>(program: &CheckedProgram<'a>, defaults: &Defaults<'a>) -> Vec<Diagnostic> {
+    let uses = Uses::collect(program, defaults);
     if !uses.any() {
         return Vec::new();
     }
@@ -125,6 +130,7 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
         let (scene, field) = (u.named.scene, u.named.field);
         let other = match u.item.kind {
             ItemKind::Scene if caller != scene => Other::Current,
+            ItemKind::Var if u.item.binding().and_then(|b| b.init()).is_none() => Other::Start,
             ItemKind::Var => Other::Initializer("var"),
             ItemKind::Const => Other::Initializer("let"),
             ItemKind::Actor => match live
@@ -144,7 +150,7 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                 causes.push(Cause {
                     file: u.file,
                     item: u.item,
-                    n: u.node,
+                    at: u.at,
                     caller,
                     named: u.named,
                     other,
@@ -153,7 +159,10 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
             }
         }
     }
-    causes.into_iter().map(|c| c.diagnostic(program)).collect()
+    causes
+        .into_iter()
+        .map(|c| c.diagnostic(program, uses.defaults()))
+        .collect()
 }
 
 /// Where the field does not exist for the caller.
@@ -167,6 +176,9 @@ enum Other<'a> {
     /// A top-level `var`'s or `let`'s initializer (its keyword) names one:
     /// it runs at power-on, when no scene is current (question 523).
     Initializer(&'static str),
+    /// A top-level `var` with no initializer starts at its type's defaults,
+    /// at power-on too (question 558).
+    Start,
 }
 
 /// One actor or scene naming one scene's field: its first place and how
@@ -174,7 +186,7 @@ enum Other<'a> {
 struct Cause<'a> {
     file: usize,
     item: Item<'a>,
-    n: Node<'a>,
+    at: (usize, usize),
     caller: &'a str,
     named: Named<'a>,
     other: Other<'a>,
@@ -182,19 +194,23 @@ struct Cause<'a> {
 }
 
 impl Cause<'_> {
-    fn diagnostic(&self, program: &CheckedProgram<'_>) -> Diagnostic {
-        let (start, end) = self.n.range();
+    fn diagnostic(&self, program: &CheckedProgram<'_>, defaults: &Defaults<'_>) -> Diagnostic {
+        let (start, end) = self.at;
         let (scene, field) = (self.named.scene, self.named.field);
         let named = format!("{scene}.{field}");
         let span = program.files[self.file].span(start, end);
         let d = match self.other {
             Other::Spawned(other) => self.spawned(span, other, &named),
-            Other::Current | Other::Initializer(_) => {
+            Other::Current | Other::Initializer(_) | Other::Start => {
                 // 08's second wording for this code (question 222), with
                 // the row's remedy.
                 let (who, place) = match self.other {
                     Other::Initializer(word) => {
                         let who = format!("the initializer of {word} {}", self.caller);
+                        (who.clone(), who)
+                    }
+                    Other::Start => {
+                        let who = format!("the start of var {}", self.caller);
                         (who.clone(), who)
                     }
                     _ => (self.caller.to_owned(), format!("scene {}", self.caller)),
@@ -214,9 +230,9 @@ impl Cause<'_> {
         let d = d.with_item(label(&self.item, start));
         match self.named.via {
             Some(via) => {
-                let (s, e) = via.node.range();
+                let (s, e) = via.at;
                 let at = program.files[via.file].span(s, e);
-                d.with_label(at, format!("{} {} names {named}", via.word, via.callable))
+                d.with_label(at, format!("{} names {named}", via.who.describe(defaults)))
             }
             None => d,
         }
