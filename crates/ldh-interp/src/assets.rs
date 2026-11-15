@@ -12,6 +12,7 @@ use crate::error::{DebugCheck, Fault, R, Unsupported};
 use crate::exec::Exec;
 use crate::memory::{OwnerId, World};
 use crate::model::Model;
+use crate::screen::Cell;
 use crate::trail::{Env, TrailLabel};
 use crate::value::Val;
 
@@ -125,10 +126,7 @@ impl<'a> Exec<'_, 'a> {
     /// The cells `a` holds now: its shadow, once written or loaded, else
     /// its data.
     fn grid(&self, a: AssetId, at: &str) -> R<&Grid> {
-        match self.world.maps.get(a.index()).and_then(Option::as_ref) {
-            Some(g) => Ok(g),
-            None => Ok(&map_data(self.model, a, at)?.rows),
-        }
+        Ok(self.world.grid(a, map_data(self.model, a, at)?))
     }
 
     /// `props_at(m, cx, cy)`: the cell's tile's properties, a `TileProps`
@@ -215,7 +213,7 @@ impl<'a> Exec<'_, 'a> {
         {
             self.log_path(path);
         }
-        self.queue_cell(data.cell, cx, cy, at)
+        self.queue_cell(data, kind, cx, cy, at)
     }
 
     /// A map cell's write through the queue: one byte at a `cell 8` map's
@@ -223,8 +221,8 @@ impl<'a> Exec<'_, 'a> {
     /// entries of two bytes (open question 451). The map sits at the top
     /// left of the first hardware map; one larger than it needs the camera
     /// streamer's ring, which is not built.
-    fn queue_cell(&mut self, cell: u8, cx: i64, cy: i64, at: &str) -> R<()> {
-        let tiles = i64::from(cell / 8).max(1);
+    fn queue_cell(&mut self, data: &MapData, kind: u16, cx: i64, cy: i64, at: &str) -> R<()> {
+        let tiles = i64::from(data.cell / 8).max(1);
         let maps = self.model.profile().maps;
         for r in 0..tiles {
             let address = u16::try_from(cx * tiles)
@@ -233,12 +231,21 @@ impl<'a> Exec<'_, 'a> {
                 .and_then(|(c, row)| maps.cell_address(0, c, row))
                 .filter(|_| (cx + 1) * tiles <= i64::from(maps.width_tiles))
                 .ok_or_else(|| Unsupported::new(SETTILE_STREAMED, at))?;
+            let cells: Vec<Cell> = (0..tiles)
+                .map(|c| Cell::Tile {
+                    tiles: data.tileset,
+                    kind,
+                    cell16: tiles == 2,
+                    col: c as u8,
+                    row: r as u8,
+                })
+                .collect();
             self.queue_write(
                 ldh_target::Write {
                     address,
                     length: tiles as u16,
                 },
-                None,
+                Some(&cells),
             )?;
         }
         Ok(())

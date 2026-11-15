@@ -3,7 +3,8 @@
 //! measurements (04 ▸ 7, rulings ▸ Fourteenth round 2).
 
 use crate::{
-    FrameRate, Maps, Oam, Palettes, Profile, Region, Rom, Screen, Target, Voice, Vram, WriteBudget,
+    FrameRate, Maps, Oam, ObjectPriority, Palettes, Profile, Region, Rom, Screen, Target, Voice,
+    Vram, WriteBudget,
 };
 
 pub(crate) const PROFILE: Profile = Profile {
@@ -32,6 +33,9 @@ pub(crate) const PROFILE: Profile = Profile {
     oam: Oam {
         sprites: 40,
         per_line: 10,
+        object_width: 8,
+        // Pan Docs ▸ OAM ▸ Drawing priority (04 §7 ▸ Sprites).
+        priority: ObjectPriority::LeftmostThenTable,
     },
     wram: Region::fixed(0xC000, 8 * 1024),
     hram: Region::fixed(0xFF80, 127),

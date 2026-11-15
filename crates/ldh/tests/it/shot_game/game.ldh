@@ -1,0 +1,17 @@
+game Shot { target: dmg, edition: 1, font: main }
+sprite hero 8x16 from "assets/sprites/hero.png" (stand)
+tiles ts (empty, wall)
+font main fixed from "assets/fonts/main.yaff"
+map level cell 8 ram legend { '.': empty, '#': wall, '@': empty spawn Hero } """
+#.@.
+"""
+actor Hero 8x16 sprite hero {
+  wait 99
+}
+scene Level {
+  map level
+  hud bottom 1
+  text "HI" at (0, 17)
+  wait 99
+}
+start Level

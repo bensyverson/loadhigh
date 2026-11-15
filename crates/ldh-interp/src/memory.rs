@@ -215,7 +215,7 @@ pub struct World<'a> {
     pub fade_in: Option<(u32, u32)>,
     /// A `seamless` start's map draw, queued after the `goto`'s tick's
     /// drain as the head of the new scene's first group (view.rs).
-    pub seamless_draw: Option<Vec<ldh_target::Write>>,
+    pub seamless_draw: Option<Vec<(ldh_target::Write, Option<Vec<crate::screen::Cell>>)>>,
     /// `camera`, a `v2` of `px` (view.rs).
     pub camera: Val,
     /// What the record carries (wlog.rs).
@@ -323,6 +323,19 @@ impl<'a> World<'a> {
             }
         }
         out
+    }
+
+    /// The cells map `a` (whose data is `m`) holds now: its shadow, once
+    /// written or loaded, else its data.
+    pub fn grid<'m>(
+        &'m self,
+        a: ldh_ir::ast::AssetId,
+        m: &'m ldh_ir::ast::MapData,
+    ) -> &'m crate::assets::Grid {
+        match self.maps.get(a.index()).and_then(Option::as_ref) {
+            Some(g) => g,
+            None => &m.rows,
+        }
     }
 
     /// Whether this tick's drain is a display-off flush, unbudgeted: tick

@@ -16,6 +16,7 @@ pub mod error;
 pub mod game;
 pub mod play;
 pub mod rev;
+pub mod shot;
 pub mod sources;
 pub mod test_verb;
 

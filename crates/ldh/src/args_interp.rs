@@ -29,6 +29,8 @@ pub struct PlayArgs {
     pub allow_debug: bool,
     /// `run --trace FILE`.
     pub trace: Option<String>,
+    /// `run --shot FILE`.
+    pub shot: Option<String>,
     /// `run --state`.
     pub state: bool,
 }
@@ -201,6 +203,7 @@ pub fn play(verb: Verb, rest: &[String]) -> Result<PlayArgs, UsageError> {
             "--step-budget" => out.step_budget = Some(step_budget(args.value(flag)?)?),
             "--wall-guard" => out.wall_guard = Some(wall_guard(args.value(flag)?)?),
             "--trace" if run => out.trace = Some(args.value(flag)?.to_owned()),
+            "--shot" if run => out.shot = Some(args.value(flag)?.to_owned()),
             _ if verb.flags_not_built().contains(&flag) => return Err(args.not_built(flag)),
             _ => return Err(args.unknown(flag)),
         }

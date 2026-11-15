@@ -7,6 +7,7 @@ mod dir_sums;
 mod error_trees;
 mod exact_literals;
 mod fiftieth;
+mod framebuffer;
 mod games;
 mod kill366;
 mod long_runs;

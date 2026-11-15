@@ -5,22 +5,40 @@
 //! the same question is a read of the map's tile numbers at the text's
 //! cells (spike S1 lowering ▸ `shown(s)`, G12).
 //!
-//! A cell written by anything but text (a `settile`, a map draw) holds no
-//! glyph; one never written holds none either. Writes outside the maps
-//! (tile data) change no cell, so a glyph is its character whatever the
-//! tile data shows.
+//! Each cell also keeps what it shows, for the framebuffer (frame.rs): a
+//! glyph, or a tile of a tileset's kind. A cell written by anything but
+//! text holds no glyph; one never written holds nothing. Writes outside
+//! the maps (tile data) change no cell, so a glyph is its character
+//! whatever the tile data shows.
 
 use std::collections::HashMap;
 
-use ldh_ir::ast::{AssetData, Edge, SceneSetting};
+use ldh_ir::ast::{AssetData, AssetId, Edge, MapData, SceneSetting};
 
 use crate::memory::World;
 use crate::model::Model;
 
-/// The cells' glyphs by their VRAM address, and the fade.
+/// What one hardware map cell shows, as the write that landed there left
+/// it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cell {
+    /// A text's glyph, drawn in the game's font.
+    Glyph(char),
+    /// One tile of kind `kind` of tileset `tiles`: a `cell 16` kind's
+    /// tile (`col`, `row`) of its two by two, (0, 0) for a `cell 8` one.
+    Tile {
+        tiles: AssetId,
+        kind: u16,
+        cell16: bool,
+        col: u8,
+        row: u8,
+    },
+}
+
+/// The cells by their VRAM address, and the fade.
 #[derive(Clone, Debug, Default)]
 pub struct Screen {
-    glyphs: HashMap<u16, char>,
+    cells: HashMap<u16, Cell>,
     /// The palette shifts an `await fade` has left, 0 to 3; at 3 the
     /// screen is blank.
     pub shift: u8,
@@ -28,24 +46,53 @@ pub struct Screen {
 
 impl Screen {
     /// One queue entry landing: `length` bytes from `address`, each the
-    /// glyph `glyphs` gives it, or none for a write of tiles.
-    pub fn land(&mut self, address: u16, length: u16, glyphs: Option<&[char]>) {
+    /// cell `cells` gives it, or nothing known for a write without them.
+    pub fn land(&mut self, address: u16, length: u16, cells: Option<&[Cell]>) {
         for i in 0..length {
             let a = address.wrapping_add(i);
-            match glyphs.and_then(|g| g.get(usize::from(i))) {
+            match cells.and_then(|g| g.get(usize::from(i))) {
                 Some(&c) => {
-                    self.glyphs.insert(a, c);
+                    self.cells.insert(a, c);
                 }
                 None => {
-                    self.glyphs.remove(&a);
+                    self.cells.remove(&a);
                 }
             }
         }
     }
 
     fn at(&self, address: Option<u16>) -> Option<char> {
-        address.and_then(|a| self.glyphs.get(&a).copied())
+        match self.cell(address) {
+            Some(Cell::Glyph(c)) => Some(c),
+            _ => None,
+        }
     }
+
+    /// What the cell at `address` shows; None for one never written.
+    pub fn cell(&self, address: Option<u16>) -> Option<Cell> {
+        address.and_then(|a| self.cells.get(&a).copied())
+    }
+}
+
+/// Tile row `r` of map `m`'s cells, `grid` its cells as they stand: one
+/// [`Cell::Tile`] a hardware cell, a `cell 16` map cell two of them.
+pub fn map_row(m: &MapData, grid: &[Vec<Option<u16>>], r: usize) -> Vec<Cell> {
+    let tiles = usize::from(m.cell / 8).max(1);
+    let Some(cells) = grid.get(r / tiles) else {
+        return Vec::new();
+    };
+    cells
+        .iter()
+        .flat_map(|k| (0..tiles).map(move |c| (k, c)))
+        .map(|(k, c)| Cell::Tile {
+            tiles: m.tileset,
+            // No checked program has a cell without a kind (MapData).
+            kind: k.unwrap_or(0),
+            cell16: tiles == 2,
+            col: c as u8,
+            row: (r % tiles) as u8,
+        })
+        .collect()
 }
 
 /// A scene start's map draw behind its implicit cut, which lands at once
@@ -56,20 +103,27 @@ impl Screen {
 /// the old scene still had queued lands first.
 pub fn cut_draw(model: &Model<'_>, world: &mut World<'_>) {
     let maps = model.profile().maps;
-    let (cols, rows) = match world.scene_map.map(|a| &model.typed.assets[a.index()].data) {
-        Some(AssetData::Map(m)) => {
+    let map = world
+        .scene_map
+        .and_then(|a| match &model.typed.assets[a.index()].data {
+            AssetData::Map(m) => Some((a, m)),
+            _ => None,
+        });
+    let (cols, rows) = match map {
+        Some((_, m)) => {
             let tiles = usize::from(m.cell / 8).max(1);
             let cols = m.rows.first().map_or(0, Vec::len) * tiles;
             (cols, m.rows.len() * tiles)
         }
-        _ => (0, 0),
+        None => (0, 0),
     };
     world.queue.flush(&mut world.screen);
     let cols = cols.min(usize::from(maps.width_tiles)) as u16;
     let rows = rows.min(usize::from(maps.height_tiles)) as u16;
     for r in 0..rows {
+        let cells = map.map(|(a, m)| map_row(m, world.grid(a, m), usize::from(r)));
         if let Some(a) = maps.cell_address(0, 0, r) {
-            world.screen.land(a, cols, None);
+            world.screen.land(a, cols, cells.as_deref());
         }
     }
 }
@@ -114,7 +168,7 @@ fn holds(cells: &[Option<char>], t: &[char]) -> bool {
 
 /// Which screen rows the fixed layer covers: a top `hud`'s first rows, a
 /// bottom one's last, and the `messages` box's.
-fn fixed_rows(model: &Model<'_>, world: &World<'_>, h: u16) -> Vec<bool> {
+pub fn fixed_rows(model: &Model<'_>, world: &World<'_>, h: u16) -> Vec<bool> {
     let mut fixed = vec![false; usize::from(h)];
     let mut cover = |from: u16, n: u16| {
         for r in from..from.saturating_add(n).min(h) {

@@ -14,6 +14,17 @@ doctest = false
 test = false
 
 [dependencies]
+# The declarations are read from the parse (plan.rs).
+ldh-syntax.workspace = true
+# The converted art's type is the interpreter's input.
+ldh-interp.workspace = true
+# `gbcli serve`'s driver (the harness's; one per workspace).
+ldh-oracle.workspace = true
+# The manifest and the answer are gbcli's own types (07 ▸ Shared types).
+gbcli-protocol.workspace = true
+
+# Its tests are crates/ldh's (tests/it/assets_*.rs), so it adds no test
+# binary.
 
 [lints]
 workspace = true

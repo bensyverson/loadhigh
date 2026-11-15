@@ -179,9 +179,9 @@ fn error_codes_are_snake_case_and_bad_request_is_gbclis() {
 
 #[test]
 fn a_recipe_whose_command_is_not_built_says_so() {
-    let text = page(&["recipes", "countdown"]).text();
+    let text = page(&["recipes", "save"]).text();
     assert!(
-        text.contains("(ldh run --shot is not built yet; ldh run runs without it)"),
+        text.contains("(ldh run --sav is not built yet; ldh run runs without it)"),
         "{text}"
     );
 }

@@ -1,0 +1,102 @@
+//! `ldh run --shot FILE`'s host side (07 ▸ Portability): the game's art
+//! converted by gbcli before the run (ldh-assets), the interpreter's
+//! framebuffer after it (ldh-interp), and the PNG (ldh-assets' writer).
+//! This module finds gbcli, makes the conversion's working folder, and
+//! maps what fails to the CLI's errors.
+
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use ldh_assets::AssetError;
+use ldh_help::ErrorCode;
+use ldh_interp::Art;
+use ldh_oracle::gbcli::HarnessError;
+use ldh_syntax::Parse;
+use serde::Serialize;
+
+use crate::error::CliError;
+
+/// A shot written: its file and size.
+#[derive(Serialize)]
+pub struct ShotFile {
+    pub file: String,
+    pub width: u16,
+    pub height: u16,
+}
+
+/// The gbcli `ldh` converts with: `LDH_GBCLI`, else `gbcli` on PATH.
+fn gbcli() -> PathBuf {
+    std::env::var_os("LDH_GBCLI").map_or_else(|| PathBuf::from("gbcli"), PathBuf::from)
+}
+
+/// The folder a game's asset paths resolve against: PATH when it is a
+/// folder, else the file's.
+pub fn root(path: &str) -> PathBuf {
+    let p = Path::new(path);
+    if p.is_dir() {
+        p.to_owned()
+    } else {
+        p.parent()
+            .filter(|d| !d.as_os_str().is_empty())
+            .map_or_else(|| PathBuf::from("."), Path::to_owned)
+    }
+}
+
+/// The art of the game at `path`, converted by gbcli; a game with none
+/// needs no gbcli.
+pub fn art(path: &str, parses: &[Parse]) -> Result<Art, CliError> {
+    // Absolute, since gbcli reads a manifest's relative paths from its own
+    // working folder, not ours.
+    let root = root(path);
+    let root = std::path::absolute(&root).unwrap_or(root);
+    let plan = ldh_assets::plan(parses, &root);
+    if plan.is_empty() {
+        return Ok(Art::default());
+    }
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let work = std::env::temp_dir().join(format!("ldh-shot-{}-{nanos}", std::process::id()));
+    let art = ldh_assets::convert(&gbcli(), &plan, &work);
+    let _ = std::fs::remove_dir_all(&work);
+    art.map_err(error)
+}
+
+/// The CLI's error for a conversion that failed: gbcli's own refusal is
+/// `build_failed` with its message and remedy kept (07: never rewritten).
+fn error(e: AssetError) -> CliError {
+    match e {
+        AssetError::Gbcli(HarnessError::Gbcli { error, .. }) => CliError::new(
+            ErrorCode::BuildFailed,
+            format!(
+                "gbcli could not convert the art for --shot: {}: {}",
+                error.code, error.message
+            ),
+            error.remedy,
+        ),
+        AssetError::Gbcli(h) => CliError::new(
+            ErrorCode::ToolchainMissing,
+            format!("--shot converts the game's art with gbcli: {h}"),
+            format!(
+                "{}; LDH_GBCLI names the binary, else gbcli on PATH",
+                h.remedy()
+            ),
+        ),
+        AssetError::Unreadable { path, why } => CliError::new(
+            ErrorCode::IoFailed,
+            format!(
+                "cannot read gbcli's converted art at `{}`: {why}",
+                path.display()
+            ),
+            "check the temporary folder's free space and permissions",
+        ),
+        AssetError::Mismatch(why) => CliError::new(
+            ErrorCode::ToolchainMissing,
+            format!("gbcli's `assets` answer does not match the request: {why}"),
+            format!(
+                "install the gbcli whose protocol is {}",
+                gbcli_protocol::PROTOCOL_VERSION
+            ),
+        ),
+    }
+}

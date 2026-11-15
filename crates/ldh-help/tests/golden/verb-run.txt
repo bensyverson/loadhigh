@@ -1,7 +1,7 @@
 ldh run: run a game on the interpreter and say where it got to
 
 USAGE
-  ldh run [PATH] [--logic-ticks N] [--keys TOKENS] [--keys-file FILE] [--scene S] [--rand-seed N] [--trace FILE] [--state] [--allow-debug] [--step-budget N] [--wall-guard SECONDS] [--target T] [--json] [--]
+  ldh run [PATH] [--logic-ticks N] [--keys TOKENS] [--keys-file FILE] [--scene S] [--rand-seed N] [--trace FILE] [--shot FILE] [--state] [--allow-debug] [--step-budget N] [--wall-guard SECONDS] [--target T] [--json] [--]
 
 PATH is a game directory (default .) or a .ldh file. The game is checked
 first, and one with an error does not run. It starts at power-on in its
@@ -16,7 +16,9 @@ saying which. What ran before a stop prints at exit 3 and 5 too. --state
 prints the compared state at the end, one row per field, as raw values
 (px and fx in 256ths, a bool 0 or 1) under the names a trace uses. A
 key event at or past the last tick is never read; a warning on stderr
-names it.
+names it. --shot writes the screen after the last tick as a PNG of the
+four shades, its sprites, tiles and font converted by gbcli (LDH_GBCLI,
+else gbcli on PATH); a game with no art needs no gbcli.
 
 CLASS
   act: runs the game in memory; changes no file but --trace's
@@ -28,23 +30,27 @@ FLAGS
   --scene S             start in scene S instead of the game's start scene
   --rand-seed N         the default random stream's state at power-on, 1 to 65535
   --trace FILE          also write the trace there, one JSON record per tick
+  --shot FILE           also write the screen after the last tick there as a PNG
   --state               print the compared state at the end, one row per field
   --allow-debug         exit 0 even if a debug check stopped the run
   --step-budget N       the steps one tick may run before it stops (default 4194304)
   --wall-guard SECONDS  stop after this much host time, 1 to 3600 (default 60)
   --target T            the machine to run for (default: the game's target:); this ldh builds dmg
-  --json                print {ok, result: {target, logic_ticks, ran, scene, stopped, trace, state, unapplied_keys}, warnings} as one line; at exit 3 or 5, ok is false and error sits beside the result
+  --json                print {ok, result: {target, logic_ticks, ran, scene, stopped, trace, shot, state, unapplied_keys}, warnings} as one line; at exit 3 or 5, ok is false and error sits beside the result
 
 EXIT
   0  every tick ran, or a debug check stopped it and --allow-debug was given
   1  a debug check stopped the run
   2  an unknown flag; a bad value (--rand-seed 0, a key token, a scene the game
-     does not declare); or --shot or --sav, which are not built yet
+     does not declare); or --sav, which is not built yet
   3  budget_exhausted: a tick ran past --step-budget (reproducible); wall_guard:
      the run took longer than --wall-guard (not reproducible)
-  4  PATH or --keys-file is missing or unreadable, PATH holds no .ldh file, or
-     the game has errors (check_failed; ldh check lists them)
-  5  the game uses a construct the interpreter does not run yet
+  4  PATH or --keys-file is missing or unreadable, PATH holds no .ldh file, the
+     game has errors (check_failed; ldh check lists them), or gbcli refused its
+     art for --shot (build_failed)
+  5  the game uses a construct the interpreter does not run yet (unsupported);
+     --trace or --shot could not be written (io_failed); or --shot needs gbcli
+     and found none (toolchain_missing)
 
 EXAMPLE
   ldh run pong --logic-ticks 120 --keys 'START@30 -START@31' --state

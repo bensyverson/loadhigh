@@ -6,9 +6,9 @@
 //! tick gives the same values and the same debug faults, at the same
 //! tick.
 //!
-//! What a band moves is only the picture, and the interpreter has no
-//! framebuffer yet (leaf 58DLpY): [`Bands`] keeps each screen line's value
-//! for it, and the trace has no field for it (06 ▸ Trace format). Every
+//! What a band moves is only the picture: [`Bands`] keeps each screen
+//! line's value for it, which the framebuffer draws with (frame.rs), and
+//! the trace has no field for it (06 ▸ Trace format). Every
 //! line a band names is evaluated, those past the screen's last too, and
 //! only the screen's are kept (open question 528, provisional).
 

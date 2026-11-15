@@ -52,8 +52,8 @@ pub(crate) fn run_page() -> VerbPage {
         verb: "run",
         summary: "run a game on the interpreter and say where it got to",
         usage: "ldh run [PATH] [--logic-ticks N] [--keys TOKENS] [--keys-file FILE] [--scene S] \
-                [--rand-seed N] [--trace FILE] [--state] [--allow-debug] [--step-budget N] \
-                [--wall-guard SECONDS] [--target T] [--json] [--]",
+                [--rand-seed N] [--trace FILE] [--shot FILE] [--state] [--allow-debug] \
+                [--step-budget N] [--wall-guard SECONDS] [--target T] [--json] [--]",
         body: "\
 PATH is a game directory (default .) or a .ldh file. The game is checked
 first, and one with an error does not run. It starts at power-on in its
@@ -68,7 +68,9 @@ saying which. What ran before a stop prints at exit 3 and 5 too. --state
 prints the compared state at the end, one row per field, as raw values
 (px and fx in 256ths, a bool 0 or 1) under the names a trace uses. A
 key event at or past the last tick is never read; a warning on stderr
-names it.",
+names it. --shot writes the screen after the last tick as a PNG of the
+four shades, its sprites, tiles and font converted by gbcli (LDH_GBCLI,
+else gbcli on PATH); a game with no art needs no gbcli.",
         class: Class::Act,
         needs: "runs the game in memory; changes no file but --trace's",
         flags: vec![
@@ -85,6 +87,10 @@ names it.",
                 help: "also write the trace there, one JSON record per tick",
             },
             Flag {
+                name: "--shot FILE",
+                help: "also write the screen after the last tick there as a PNG",
+            },
+            Flag {
                 name: "--state",
                 help: "print the compared state at the end, one row per field",
             },
@@ -95,8 +101,8 @@ names it.",
             Flag {
                 name: "--json",
                 help: "print {ok, result: {target, logic_ticks, ran, scene, stopped, trace, \
-                       state, unapplied_keys}, warnings} as one line; at exit 3 or 5, ok is \
-                       false and error sits beside the result",
+                       shot, state, unapplied_keys}, warnings} as one line; at exit 3 or 5, \
+                       ok is false and error sits beside the result",
             },
         ],
         exits: vec![
@@ -108,15 +114,21 @@ names it.",
             exit(
                 ExitCode::Usage,
                 "an unknown flag; a bad value (--rand-seed 0, a key token, a scene the \
-                 game does not declare); or --shot or --sav, which are not built yet",
+                 game does not declare); or --sav, which is not built yet",
             ),
             exit(ExitCode::Conflict, BUDGETS),
             exit(
                 ExitCode::Unreadable,
                 "PATH or --keys-file is missing or unreadable, PATH holds no .ldh file, \
-                 or the game has errors (check_failed; ldh check lists them)",
+                 the game has errors (check_failed; ldh check lists them), or gbcli \
+                 refused its art for --shot (build_failed)",
             ),
-            exit(ExitCode::Environment, UNSUPPORTED),
+            exit(
+                ExitCode::Environment,
+                "the game uses a construct the interpreter does not run yet (unsupported); \
+                 --trace or --shot could not be written (io_failed); or --shot needs \
+                 gbcli and found none (toolchain_missing)",
+            ),
         ],
         example: Worked {
             command: "ldh run pong --logic-ticks 120 --keys 'START@30 -START@31' --state",

@@ -1,8 +1,8 @@
 //! Raster bands (04 §7 ▸ Raster bands): a scene shows a band by naming
 //! it, and each tick's phase 6 fills every shown band's lines, `line`
-//! being the scanline, as the ROM's band fill does (06 ▸ Band fill). The
-//! interpreter has no framebuffer yet (leaf 58DLpY), so what a band moves
-//! is read through [`Interp::bands`], each screen line's `scroll.x`,
+//! being the scanline, as the ROM's band fill does (06 ▸ Band fill). What
+//! a band moves is read here through [`Interp::bands`] (framebuffer.rs
+//! reads it as pixels), each screen line's `scroll.x`,
 //! `scroll.y` and `show` (None: the scene's own, the camera's); a band's
 //! debug fault stops the run at its tick.
 

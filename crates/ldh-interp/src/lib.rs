@@ -23,6 +23,7 @@
 )]
 
 mod arith;
+mod art;
 mod assets;
 mod builtins;
 mod call;
@@ -38,6 +39,7 @@ mod error;
 mod eval;
 mod exec;
 mod forms;
+mod frame;
 mod harness;
 mod harness_show;
 mod legend;
@@ -46,6 +48,7 @@ mod matching;
 mod memory;
 mod menu;
 mod model;
+mod oam;
 mod parts;
 mod place;
 mod queue;
@@ -70,9 +73,11 @@ mod view;
 mod waits;
 mod wlog;
 
+pub use art::{Art, ConvertedImage};
 pub use change::Placement;
 pub use error::{DebugCheck, Limit, OPTIONAL_VALUE, OverflowOp, REFUSED, RunError, Unsupported};
 pub use exec::STEPS_PER_TICK;
+pub use frame::Framebuffer;
 pub use raster::Bands;
 pub use session::{
     Control, DEFAULT_LOGIC_TICKS, Keys, RunEnd, RunOptions, Session, Verdict, drive, key_changes,
@@ -298,6 +303,13 @@ impl<'a> Interp<'a> {
     /// the last tick's phase 6 filled them (raster.rs).
     pub fn bands(&self) -> &Bands {
         &self.world.bands
+    }
+
+    /// The frame the screen shows now, drawn from `art` (frame.rs): what
+    /// the last tick's drain landed, at its scroll and bands, with its
+    /// objects. A host renders it (07 ▸ Portability).
+    pub fn frame(&self, art: &Art) -> Framebuffer {
+        frame::render(&self.model, &self.world, art)
     }
 
     /// The scene running now.

@@ -9,9 +9,10 @@
 //! everything queued, unbudgeted (04 §7 ▸ Scene start); a `seamless`
 //! scene's first tick is one group behind its map draw, which drains over
 //! as many ticks as it takes and never tears (04 §7 ▸ Tile data under
-//! `seamless` ▸ The order). Each entry carries the glyphs it writes, or
-//! none for tiles, and lands them in the screen's cells as it is applied
-//! (screen.rs), so a test's `shown` reads what the drains have landed.
+//! `seamless` ▸ The order). Each entry carries the cells it writes (a
+//! text's glyphs, a map's tiles), or none for tile data, and lands them in
+//! the screen's cells as it is applied (screen.rs), so a test's `shown`
+//! and the framebuffer read what the drains have landed.
 //!
 //! A write opts its group in when its scene is declared `allow tear`, or
 //! when it is made while the running code is inside an `allow tear { }`
@@ -28,20 +29,20 @@ use std::collections::VecDeque;
 use ldh_target::{Entry, Write, WriteBudget};
 
 use crate::error::DebugCheck;
-use crate::screen::Screen;
+use crate::screen::{Cell, Screen};
 
-/// One entry as it lands: where, how long, and its glyphs (one a byte),
-/// or None for a write of tiles.
+/// One entry as it lands: where, how long, and its cells (one a byte),
+/// or None for a write of tile data.
 #[derive(Clone, Debug)]
 struct Landing {
     entry: Entry,
-    glyphs: Option<Vec<char>>,
+    cells: Option<Vec<Cell>>,
 }
 
 impl Landing {
     fn land(&self, screen: &mut Screen) {
         let e = self.entry;
-        screen.land(e.address, e.length, self.glyphs.as_deref());
+        screen.land(e.address, e.length, self.cells.as_deref());
     }
 }
 
@@ -85,26 +86,27 @@ impl Queue {
     /// A write in this tick's group, as the entries the shared function
     /// shapes it into; `allow_tear` opts the group in (the header has one
     /// flag, so a write opted in opts in its whole group: open question
-    /// 451). `glyphs` are a text's, one a byte, or None for tiles.
-    pub fn write(&mut self, b: &WriteBudget, w: Write, allow_tear: bool, glyphs: Option<&[char]>) {
+    /// 451). `cells` are what it writes, one a byte, or None for tile
+    /// data.
+    pub fn write(&mut self, b: &WriteBudget, w: Write, allow_tear: bool, cells: Option<&[Cell]>) {
         if allow_tear && self.open_tearing == Tearing::Refused {
             self.open_tearing = Tearing::Allowed;
         }
-        self.push(b, w, glyphs);
+        self.push(b, w, cells);
     }
 
-    /// `w`'s entries, each with its share of `glyphs`.
-    fn push(&mut self, b: &WriteBudget, w: Write, glyphs: Option<&[char]>) {
+    /// `w`'s entries, each with its share of `cells`.
+    fn push(&mut self, b: &WriteBudget, w: Write, cells: Option<&[Cell]>) {
         for entry in b.shape(w) {
             let from = usize::from(entry.address.wrapping_sub(w.address));
-            let glyphs = glyphs.map(|g| {
+            let cells = cells.map(|g| {
                 g.iter()
                     .skip(from)
                     .take(usize::from(entry.length))
                     .copied()
                     .collect()
             });
-            self.open.push(Landing { entry, glyphs });
+            self.open.push(Landing { entry, cells });
         }
     }
 
@@ -113,10 +115,10 @@ impl Queue {
     /// exempt from tearing (04 §7 ▸ Tile data under `seamless` ▸ The
     /// order). Called between the `goto`'s tick's drain and the new
     /// scene's first tick, so the open group is empty.
-    pub fn seamless_draw(&mut self, b: &WriteBudget, draw: &[Write]) {
+    pub fn seamless_draw(&mut self, b: &WriteBudget, draw: &[(Write, Option<Vec<Cell>>)]) {
         self.open_tearing = Tearing::Exempt;
-        for &w in draw {
-            self.push(b, w, None);
+        for (w, cells) in draw {
+            self.push(b, *w, cells.as_deref());
         }
     }
 

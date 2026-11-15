@@ -23,6 +23,15 @@ fn oam_holds_40_sprites_and_10_per_line() {
 }
 
 #[test]
+fn an_object_is_8_wide_and_the_leftmost_draws_on_top() {
+    let o = dmg().oam;
+    assert_eq!(o.object_width, 8);
+    // Pan Docs ▸ OAM ▸ Drawing priority: on the DMG the smaller X wins,
+    // and the earlier in the table at the same X (04 §7 ▸ Sprites).
+    assert_eq!(o.priority, ldh_target::ObjectPriority::LeftmostThenTable);
+}
+
+#[test]
 fn the_write_budget_is_b_170_e_5_h_8_f_12_l_14() {
     let w = dmg().write_budget;
     assert_eq!(w.budget, 170, "B");

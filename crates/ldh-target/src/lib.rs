@@ -170,6 +170,20 @@ impl Vram {
 pub struct Oam {
     pub sprites: u8,
     pub per_line: u8,
+    /// An object's width in pixels; its height is the sheet's object size.
+    pub object_width: u8,
+    /// Which of two overlapping objects draws on top.
+    pub priority: ObjectPriority,
+}
+
+/// Which of two objects that overlap on a line draws on top.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ObjectPriority {
+    /// The one with the smaller X, and at the same X the earlier in the
+    /// table (the DMG's rule).
+    LeftmostThenTable,
+    /// The earlier in the table, wherever it is.
+    Table,
 }
 
 /// A RAM region: `len` bytes from `start`, at least one, ending at or

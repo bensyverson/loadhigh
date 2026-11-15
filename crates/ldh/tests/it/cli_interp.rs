@@ -524,10 +524,6 @@ fn run_refuses_its_usage_errors_with_exit_2() {
             "ldh: bad_request: the wall guard is whole seconds from 1 to 3600, not \"0\"\n",
         ),
         (
-            &["run", "pong.ldh", "--shot", "a.png"][..],
-            "ldh: not_built: ldh run --shot is not built yet\n",
-        ),
-        (
             &["run", "pong.ldh", "--frob"][..],
             "ldh: bad_request: `ldh run` has no flag --frob\n",
         ),

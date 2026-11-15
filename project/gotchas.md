@@ -209,3 +209,7 @@ The interpreter stops at a scene with a `voices` setting, and without one the ch
 ## 2026-11-14 — Comments in ldh-check cite files deleted with the walk
 
 Leaf `n3OK3g` (commit 71b66752) deleted the walk's typing: check.rs and 22 whole files (annotation.rs, args.rs, arith_refusals.rs, chain_misuse.rs, field_names.rs, fixed_operands.rs, items.rs, literal_fit.rs, literal_shift.rs, loop_binders.rs, member_types.rs, members.rs, none_places.rs, operator_rows.rs, optional_escapes.rs, returns.rs, std_members.rs, table.rs, test_set.rs, tuples.rs, union_eq.rs, variant_args.rs), and the `impl Checker` half of 35 more. Many comments still cite them (`tuples.rs ▸ destructuring_count`); `crates/ldh-check/src/members.rs` is not `core_lang/elab/members.rs`. Read a cited one at the commit before the deletion, `git show 978e8716:crates/ldh-check/src/<file>`.
+
+## 2026-11-14 — gbcli serve reads a manifest's relative paths from its --dir; assets keeps tiles, not the wire
+
+`assets` over `serve` resolved `./assets/fonts/main.yaff` against the `--dir` folder `ldh-assets` gave it (its session store), not the process's working directory, so send absolute paths (crates/ldh/src/shot.rs ▸ art). The answer's `ImageAsset` carries the tile map but no tile bytes: pass `keep` and read `<keep>/<kind>/<stem>.2bpp`. `AssetDecl::path` in the typed AST is always None (question 541); read `from` from the parse.

@@ -1,7 +1,7 @@
 //! The drawing statements as far as the trace's compared state needs them
 //! (04 ▸ 7): what reaches the record is the write queue's program-level
-//! state (06 ▸ Trace format ▸ `display`; queue.rs), never pixels, which are
-//! the framebuffer leaf's.
+//! state (06 ▸ Trace format ▸ `display`; queue.rs), never pixels, which
+//! frame.rs draws from the cells the queue lands.
 
 use ldh_ir::ast::{
     Arg, Builtin, Call, Expr, ExprKind, Layer, SceneSetting, TemplatePart, TextStmt,
@@ -10,6 +10,7 @@ use ldh_target::Write;
 
 use crate::error::{DebugCheck, Fault, R, Unsupported};
 use crate::exec::{Exec, Flow};
+use crate::screen::Cell;
 use crate::trail::Env;
 use crate::value::Val;
 
@@ -87,7 +88,8 @@ impl<'a> Exec<'_, 'a> {
             return Err(outside().into());
         }
         let length = u16::try_from(n).map_err(|_| outside())?;
-        self.queue_write(Write { address, length }, Some(glyphs))
+        let cells: Vec<Cell> = glyphs.iter().map(|&c| Cell::Glyph(c)).collect();
+        self.queue_write(Write { address, length }, Some(&cells))
     }
 
     /// The layer a text without `on` draws on: the fixed layer when the
@@ -115,12 +117,12 @@ impl<'a> Exec<'_, 'a> {
 
     /// A background write into this tick's group, opted in to tearing
     /// when the scene is declared `allow tear` or the write is made inside
-    /// an `allow tear { }` block (question 518); `glyphs` are a text's, or
-    /// None for tiles.
-    pub(crate) fn queue_write(&mut self, w: Write, glyphs: Option<&[char]>) -> R<()> {
+    /// an `allow tear { }` block (question 518); `cells` are what it
+    /// writes, or None for tile data.
+    pub(crate) fn queue_write(&mut self, w: Write, cells: Option<&[Cell]>) -> R<()> {
         let allow = self.model.typed.scenes[self.world.scene_index].allow_tear || self.tear.now;
         let b = &self.model.profile().write_budget;
-        self.world.queue.write(b, w, allow, glyphs);
+        self.world.queue.write(b, w, allow, cells);
         Ok(())
     }
 

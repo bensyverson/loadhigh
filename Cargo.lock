@@ -60,6 +60,12 @@ dependencies = [
 [[package]]
 name = "ldh-assets"
 version = "0.1.0"
+dependencies = [
+ "gbcli-protocol",
+ "ldh-interp",
+ "ldh-oracle",
+ "ldh-syntax",
+]
 
 [[package]]
 name = "ldh-check"

@@ -110,8 +110,8 @@ impl Verb {
     /// that passes one says so.
     pub const fn flags_not_built(self) -> &'static [&'static str] {
         match self {
-            // The framebuffer (leaf 58DLpY) and the battery save.
-            Verb::Run => &["--shot", "--sav"],
+            // The battery save.
+            Verb::Run => &["--sav"],
             // The backend, and the standard library's own tests.
             Verb::Test => &["--on rom", "--on both", "--std"],
             _ => &[],

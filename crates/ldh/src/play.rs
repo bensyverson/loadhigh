@@ -38,6 +38,8 @@ struct Played {
     /// The compared state at the end; None when power-on stopped it.
     last: Option<TraceRecord>,
     unapplied: Vec<String>,
+    /// `run --shot`'s frame, after a run that ran every tick.
+    frame: Option<ldh_interp::Framebuffer>,
     /// The verdict's exit (0, or 1 for a debug check without
     /// `--allow-debug`), or the exit-3 or exit-5 error the run ended
     /// with, which keeps what ran beside it (review rv75b).
@@ -47,6 +49,12 @@ struct Played {
 fn play(a: &PlayArgs, record_each: bool) -> Result<Played, CliError> {
     let path = a.path.as_deref().unwrap_or(".");
     let game = game::load(path, a.target)?;
+    // Converted before the run, so a gbcli that is missing or refuses the
+    // art stops it before any tick.
+    let art = match &a.shot {
+        Some(_) => Some(crate::shot::art(path, &game.parses)?),
+        None => None,
+    };
     let events = game::keys(&a.keys, a.keys_file.as_deref())?;
     let checked = ldh_check::check(&game.parses);
     let logic_ticks = a.logic_ticks.unwrap_or(DEFAULT_LOGIC_TICKS);
@@ -88,7 +96,12 @@ fn play(a: &PlayArgs, record_each: bool) -> Result<Played, CliError> {
         }),
         _ => None,
     };
+    let frame = match (&art, &session.interp, &session.end) {
+        (Some(art), Some(interp), Ok(_)) => Some(interp.frame(art)),
+        _ => None,
+    };
     Ok(Played {
+        frame,
         target: game.target.name(),
         logic_ticks,
         ran: session.ticks(),
@@ -173,6 +186,7 @@ struct RunResult<'a> {
     scene: &'a str,
     stopped: &'a Option<Stop>,
     trace: Option<TraceFile<'a>>,
+    shot: Option<crate::shot::ShotFile>,
     state: Option<&'a TraceRecord>,
     unapplied_keys: &'a [String],
 }
@@ -207,6 +221,7 @@ pub fn run_verb(a: &PlayArgs) -> Result<Output, CliError> {
             )),
         }
     }
+    let shot = write_shot(a, &p, &mut end, &mut warnings);
     let state = if a.state { p.last.as_ref() } else { None };
     let mut text = format!(
         "ran {} of {} logic ticks; scene {}\n",
@@ -221,6 +236,9 @@ pub fn run_verb(a: &PlayArgs) -> Result<Output, CliError> {
     }
     if let Some(t) = &trace {
         text.push_str(&format!("trace {}: {} records\n", t.file, t.records));
+    }
+    if let Some(s) = &shot {
+        text.push_str(&format!("shot {}: {}x{}\n", s.file, s.width, s.height));
     }
     if let Some(last) = state {
         text.push_str(&state_rows(last));
@@ -239,10 +257,58 @@ pub fn run_verb(a: &PlayArgs) -> Result<Output, CliError> {
         scene: &p.scene,
         stopped: &p.stopped,
         trace,
+        shot,
         state,
         unapplied_keys: &p.unapplied,
     };
     Ok(finish(a.json, &result, &warnings, text, stderr, &end))
+}
+
+/// `--shot FILE`: the frame after the last tick as a PNG. A run that
+/// stopped before it has no whole frame to show, and says so; a file that
+/// cannot be written is the trace file's case (07 Revision 34).
+fn write_shot(
+    a: &PlayArgs,
+    p: &Played,
+    end: &mut Result<ExitCode, CliError>,
+    warnings: &mut Vec<String>,
+) -> Option<crate::shot::ShotFile> {
+    let file = a.shot.as_ref()?;
+    let Some(f) = &p.frame else {
+        warnings.push(format!(
+            "no shot written to `{file}`: the run stopped before its last tick"
+        ));
+        return None;
+    };
+    if !f.missing_glyphs.is_empty() {
+        let chars: String = f.missing_glyphs.iter().collect();
+        warnings.push(format!(
+            "the shot draws {chars:?} blank: the game's font has no glyph for them, \
+             or the game names no fixed font (ldh-std ships no built-in font yet)"
+        ));
+    }
+    match fs::write(file, ldh_assets::png::encode(f.width, f.height, &f.shades)) {
+        Ok(()) => Some(crate::shot::ShotFile {
+            file: file.clone(),
+            width: f.width,
+            height: f.height,
+        }),
+        Err(e) if matches!(end, Ok(ExitCode::Success)) => {
+            *end = Err(CliError::new(
+                ErrorCode::IoFailed,
+                format!("cannot write the shot to `{file}`: {e}"),
+                "check that the folder exists and can be written",
+            ));
+            None
+        }
+        Err(e) => {
+            warnings.push(format!(
+                "cannot write the shot to `{file}` ({}): {e}",
+                ErrorCode::IoFailed.name()
+            ));
+            None
+        }
+    }
 }
 
 #[derive(Serialize)]

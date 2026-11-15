@@ -38,6 +38,13 @@ pub enum ErrorCode {
     /// A file `ldh` writes (`run --trace FILE`) could not be written.
     /// gbcli's code.
     IoFailed,
+    /// gbcli refused to convert the game's art (`run --shot`): an image or
+    /// font it could not read or that breaks a hardware limit. gbcli's
+    /// code, its message kept.
+    BuildFailed,
+    /// gbcli, the `dmg` target's converter and harness, is missing or
+    /// speaks another protocol. gbcli's code for a missing tool.
+    ToolchainMissing,
 }
 
 impl ErrorCode {
@@ -52,6 +59,8 @@ impl ErrorCode {
         ErrorCode::CheckFailed,
         ErrorCode::Unsupported,
         ErrorCode::IoFailed,
+        ErrorCode::BuildFailed,
+        ErrorCode::ToolchainMissing,
     ];
 
     /// The snake_case name printed after `ldh: `.
@@ -66,6 +75,8 @@ impl ErrorCode {
             ErrorCode::CheckFailed => "check_failed",
             ErrorCode::Unsupported => "unsupported",
             ErrorCode::IoFailed => "io_failed",
+            ErrorCode::BuildFailed => "build_failed",
+            ErrorCode::ToolchainMissing => "toolchain_missing",
         }
     }
 
@@ -75,8 +86,12 @@ impl ErrorCode {
             ErrorCode::DebugCheck => ExitCode::No,
             ErrorCode::BadRequest | ErrorCode::NotBuilt => ExitCode::Usage,
             ErrorCode::BudgetExhausted | ErrorCode::WallGuard => ExitCode::Conflict,
-            ErrorCode::SourceUnreadable | ErrorCode::CheckFailed => ExitCode::Unreadable,
-            ErrorCode::Unsupported | ErrorCode::IoFailed => ExitCode::Environment,
+            ErrorCode::SourceUnreadable | ErrorCode::CheckFailed | ErrorCode::BuildFailed => {
+                ExitCode::Unreadable
+            }
+            ErrorCode::Unsupported | ErrorCode::IoFailed | ErrorCode::ToolchainMissing => {
+                ExitCode::Environment
+            }
         }
     }
 
@@ -98,6 +113,10 @@ impl ErrorCode {
                 Some("the game uses a construct the interpreter does not run yet")
             }
             ErrorCode::IoFailed => Some("a file ldh writes could not be written"),
+            ErrorCode::BuildFailed => Some("gbcli refused to convert the game's art"),
+            ErrorCode::ToolchainMissing => {
+                Some("gbcli is missing or speaks another protocol; LDH_GBCLI names it")
+            }
         }
     }
 }

@@ -19,7 +19,12 @@ use ldh_target::Write;
 use crate::error::{R, Unsupported};
 use crate::memory::World;
 use crate::model::Model;
+use crate::screen::{Cell, map_row};
 use crate::value::Val;
+
+/// A `seamless` start's map draw: each row's write and the cells it
+/// lands, none for a scene with no map, which clears the hardware map.
+pub type SeamlessDraw = Vec<(Write, Option<Vec<Cell>>)>;
 
 /// What a camera write in a map larger than the hardware's stops as.
 const STREAMER: &str = "a camera move in a map larger than the hardware's (the camera streamer)";
@@ -68,10 +73,16 @@ pub fn drain(model: &Model<'_>, world: &mut World<'_>) -> R<()> {
 /// background, so its draw clears the hardware map whole. A map larger
 /// than the hardware's, or `double`, stops the run as Unsupported. `at`
 /// is the scene's name.
-pub fn seamless_draw(model: &Model<'_>, world: &World<'_>, at: &str) -> R<Vec<Write>> {
+pub fn seamless_draw(model: &Model<'_>, world: &World<'_>, at: &str) -> R<SeamlessDraw> {
     let maps = model.profile().maps;
-    let (cols, rows) = match world.scene_map.map(|a| &model.typed.assets[a.index()].data) {
-        Some(AssetData::Map(m)) => {
+    let map = world
+        .scene_map
+        .and_then(|a| match &model.typed.assets[a.index()].data {
+            AssetData::Map(m) => Some((a, m)),
+            _ => None,
+        });
+    let (cols, rows) = match map {
+        Some((_, m)) => {
             if m.storage.double {
                 return Err(Unsupported::new(DRAW_DOUBLE, at).into());
             }
@@ -84,16 +95,22 @@ pub fn seamless_draw(model: &Model<'_>, world: &World<'_>, at: &str) -> R<Vec<Wr
             // Both fit the hardware map's u16 sizes, checked above.
             (cols as u16, rows as u16)
         }
-        _ => (maps.width_tiles, maps.height_tiles),
+        None => (maps.width_tiles, maps.height_tiles),
     };
     if cols == 0 {
         return Ok(Vec::new());
     }
     Ok((0..rows)
-        .filter_map(|r| maps.cell_address(0, 0, r))
-        .map(|address| Write {
-            address,
-            length: cols,
+        .filter_map(|r| {
+            let address = maps.cell_address(0, 0, r)?;
+            let cells = map.map(|(a, m)| map_row(m, world.grid(a, m), usize::from(r)));
+            Some((
+                Write {
+                    address,
+                    length: cols,
+                },
+                cells,
+            ))
         })
         .collect())
 }

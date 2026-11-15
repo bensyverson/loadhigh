@@ -1,6 +1,8 @@
+mod assets_plan;
 mod cli;
 mod cli_flags;
 mod cli_interp;
+mod cli_shot;
 mod fixtures;
 mod fuzz;
 mod review_probes;
@@ -15,6 +17,7 @@ mod unit_args;
 mod unit_check;
 mod unit_envelope;
 mod unit_error;
+mod unit_png;
 mod unit_rev;
 mod unit_run;
 mod unit_sources;
