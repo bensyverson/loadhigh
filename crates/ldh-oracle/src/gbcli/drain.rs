@@ -79,6 +79,13 @@ pub(super) fn check_scoped(
     scene: &str,
     fields: &[FieldRead],
 ) -> Result<(), HarnessError> {
+    // `scene` and `ticks` guard every record: scoping either would hide
+    // a scene divergence and every scoped path with it (review rv94 F2).
+    if let Some(guard) = ["scene", "ticks"].into_iter().find(|g| scoped_by(g, path)) {
+        return Err(layout(format!(
+            "`$scoped` names `{path}`, which scopes `{guard}`, compared at every record"
+        )));
+    }
     if !fields.iter().any(|f| scoped_by(&f.path, path)) {
         return Err(layout(format!(
             "`$scoped` names `{path}`, which scopes no field of the layout"
