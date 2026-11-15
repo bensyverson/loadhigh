@@ -134,10 +134,7 @@ impl Lower<'_> {
                 self.inlining.pop();
                 done
             }
-            Callee::Builtin(ast::Builtin::Center) => Err(self.unsupported(
-                "a `center` (the write queue's visible lane, its drain and a font are not built)",
-                o,
-            )),
+            Callee::Builtin(ast::Builtin::Center) => self.center_stmt(o, c),
             _ => Err(self.unsupported("this call", o)),
         }
     }

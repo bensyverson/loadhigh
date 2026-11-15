@@ -328,11 +328,13 @@ start S
 
 /// An `on hit` binder read after the handler waits: `hOther` holds the
 /// other slot only while phase 4 is entering the handler; on the resume
-/// (phase 3's walk) it is whatever phase 4 set last.
+/// (phase 3's walk) it is whatever phase 4 set last. Leaf NT1btM refuses
+/// such a read by name (keeping the other slot in the trail record would
+/// change every `on hit` record's layout), so this probe, which asserted
+/// agreement, now asserts the refusal: the wrong code is no longer built.
 #[test]
-#[ignore = "red probe: rv117 F1, an `on hit` binder read after a wait reads a stale hOther"]
 fn rv117_hit_binder_after_a_wait() {
-    must_agree(
+    refused_by_name(
         "r117hitwait",
         r"game R117HitWait { target: dmg, edition: 1 }
 var hits: u8 = 0
@@ -362,14 +364,43 @@ scene S {
 }
 start S
 ",
-        &ticks(10),
+        "an `on hit` binder read after a wait",
+    );
+}
+
+/// The same read before the wait of a loop that waits: its second pass
+/// reads the binder after the first pass's wait.
+#[test]
+fn rv117_hit_binder_in_a_waiting_loop() {
+    refused_by_name(
+        "r117hitloop",
+        r"game R117HitLoop { target: dmg, edition: 1 }
+sprite dot 8x8 (d)
+actor B 8x8 sprite dot {
+  on hit C as c {
+    loop {
+      c.k += 1
+      wait 1
+    }
+  }
+}
+actor C 8x8 sprite dot {
+  k: u8 = 0
+}
+scene S {
+  spawn B(pos: (10, 10))
+  spawn C(pos: (12, 12))
+  loop { yield }
+}
+start S
+",
+        "an `on hit` binder read after a wait",
     );
 }
 
 /// `and` and `or` as a value, not a branch: `expr_into` hands a `bool`
 /// binary to `cond`, whose fallback is `Truthy(expr(e))`.
 #[test]
-#[ignore = "red probe: rv117 F2, `&&`/`||` as a value recurses until the temporaries run out"]
 fn rv117_and_as_a_value() {
     must_agree(
         "r117andval",
@@ -521,4 +552,16 @@ start S
 ",
         &ticks(8),
     );
+}
+
+/// `source` is refused by ldh-lower, the refusal naming `why`.
+fn refused_by_name(name: &str, source: &str, why: &str) {
+    let file = format!("{name}.ldh");
+    let parses = vec![ldh_syntax::check(&file, source)];
+    let checked = ldh_check::check(&parses);
+    assert!(checked.runnable().is_some(), "{name} does not check");
+    match ldh_lower::lower(&checked) {
+        Err(e) => assert!(e.to_string().contains(why), "{name}: {e}"),
+        Ok(_) => panic!("{name}: lowered, not refused for {why}"),
+    }
 }

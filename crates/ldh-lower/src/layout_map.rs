@@ -8,7 +8,8 @@
 
 use ldh_ir::lir::{self, Shape};
 use ldh_ir::{
-    Address, FieldSpec, FieldType, Layout, LayoutItem, OrderedMap, ScopedScenes, TrailAddresses,
+    Address, DisplayField, DisplayRead, FieldSpec, FieldType, Layout, LayoutItem, OrderedMap,
+    ScopedScenes, TrailAddresses,
 };
 use ldh_tables::Scalar;
 
@@ -173,7 +174,34 @@ pub fn layout_map(p: &lir::Program) -> Layout {
     if !scoped.is_empty() {
         items.push(LayoutItem::Scoped(scoped));
     }
+    if p.queue.is_some() {
+        items.extend(display());
+    }
     Layout { items }
+}
+
+/// `$display` and `$measured` of a program with a write queue (06 ▸ Trace
+/// format): the visible lane's backlog in charged bytes and the drain
+/// stops that tore, and the ROM's count of tears in groups not opted in,
+/// in the hardware layer's words (ldh-gb queue.asm).
+fn display() -> [LayoutItem; 2] {
+    let mut display = OrderedMap::default();
+    for (name, symbol) in [("backlog.visible", "hBacklog"), ("tear", "hTear")] {
+        display.push(
+            name.to_owned(),
+            DisplayField {
+                address: Address::symbol(symbol, 0),
+                ty: FieldType::Scalar(Scalar::U16),
+                how: DisplayRead::Exact,
+            },
+        );
+    }
+    let mut measured = OrderedMap::default();
+    measured.push(
+        "tear_unallowed".to_owned(),
+        Address::symbol("hTearUnallowed", 0),
+    );
+    [LayoutItem::Display(display), LayoutItem::Measured(measured)]
 }
 
 /// Whether a layout path is state of scene `scene`'s arm, or of no arm

@@ -1,0 +1,575 @@
+; The write queue's visible lane (04 §7; 06 ▸ Memory layout, ▸ Interrupts
+; steps 1 to 3), ported from spike S3's hardware layer
+; (spikes/s3/include/hwlayer.inc, where B = 170 and E = 5 were measured)
+; without its `double` lane, its shadow OAM and its register shadows,
+; which no construct the backend lowers needs yet. ldh-gb appends it to
+; runtime.asm in a program that writes, after defining QUEUE, DRAIN_B,
+; DRAIN_E, GROUP_CHARGE and QUEUE_END (and TEXT_U8 when a text has a u8
+; hole) from the LIR's write queue, the profile's figures.
+;
+; Records are word-aligned so the drain pops them with SP, and each begins
+; with the address of the routine that handles it, so `ret` dispatches
+; (S3's threaded code). Layouts, low byte first:
+;   group  dw GroupRec   ; db charge (H), flags
+;   entry  dw EntryCheck ; db charge (length + E), padlen ; dw dest
+;          dw copier ; data, padded to even
+; A tick's group header is appended with its first entry, so a tick that
+; writes nothing queues nothing (04 §7). `hBacklog` is the charges still
+; queued in published groups, the record's `display.backlog.visible`.
+
+DEF STOP_NONE EQU 0
+DEF STOP_ENTRY EQU 1
+DEF STOP_GROUP EQU 2
+DEF GROUP_ALLOW_TEAR EQU 1
+DEF LCDC_SHOWN EQU $91  ; LCD on, BG tile data at $8000, BG map $9800, BG on
+
+SECTION "queue.asm:@LINE@:hram", HRAM
+hFrameReady:: db        ; the one byte that publishes a frame (04 §7)
+hDrainCount:: db        ; published records not yet drained
+hLcdOff:: db            ; the VBlank's cut turned the LCD off
+hTickOff:: db           ; this tick began with the LCD off
+hCutPending:: db        ; a scene change armed the implicit cut
+hHdrDone:: db           ; this tick's group header is queued
+hTickFlags:: db         ; this tick's group flags
+hGroupFlags:: db        ; the drained group's flags
+hPendingCount:: db      ; records this tick queued
+hCommitCount:: db       ; records the published frame adds
+hQHead:: dw
+hQTail:: dw
+hPendingCharge:: dw
+hCommitCharge:: dw
+hBacklog:: dw
+hTear:: dw
+hTearUnallowed:: dw
+hGroupFirst:: dw        ; the record after the drained group's header
+hStopPos:: dw
+hSavedSP:: dw
+hTextPtr:: dw
+hAppendGroup:: dw       ; the queued header's flags byte
+
+SECTION "queue.asm:@LINE@:drain", ROM0
+; The budgeted drain of step 3: B = DRAIN_B, then the backlog and a tear,
+; a stop at an entry when an entry of its group was applied, in this
+; drain or an earlier one (04 §7 ▸ A group over B).
+DrainVisible:
+	ld b, DRAIN_B
+	call DrainCore
+	ld b, a
+	ld a, DRAIN_B
+	sub e
+	ld c, a
+	ldh a, [hBacklog]
+	sub c
+	ldh [hBacklog], a
+	ldh a, [hBacklog + 1]
+	sbc 0
+	ldh [hBacklog + 1], a
+	ld a, b
+	cp STOP_ENTRY
+	ret nz
+	ldh a, [hStopPos]
+	ld c, a
+	ldh a, [hGroupFirst]
+	cp c
+	jr nz, .tear
+	ldh a, [hStopPos + 1]
+	ld c, a
+	ldh a, [hGroupFirst + 1]
+	cp c
+	ret z
+.tear
+	ld hl, hTear
+	call Inc16
+	ldh a, [hGroupFlags]
+	and GROUP_ALLOW_TEAR
+	ret nz
+	ld hl, hTearUnallowed
+Inc16:
+	inc [hl]
+	ret nz
+	inc hl
+	inc [hl]
+	ret
+
+; In: B = the budget. Out: A = the stop class, E = the budget left.
+; Runs with interrupts off: SP walks the queue.
+DrainCore:
+	ldh a, [hDrainCount]
+	inc a
+	ld d, a                 ; D = records left + 1
+	ld e, b                 ; E = budget left
+	ld [hSavedSP], sp
+	ld hl, hQHead
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+	ld sp, hl
+DrainNext:
+	dec d
+	jr z, DrainDone
+	ret                     ; dispatch through the record's first word
+
+DrainDone:
+	ld [hQHead], sp
+	ld c, STOP_NONE
+DrainExit:
+	ld hl, hSavedSP
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+	ld sp, hl
+	ld a, d
+	ldh [hDrainCount], a
+	ld a, c
+	ret
+
+StopEntry:
+	ld c, STOP_ENTRY
+	jr DrainStop
+StopGroup:
+	ld c, STOP_GROUP
+DrainStop:
+	add sp, -4              ; un-pop the record's target and charge words
+	ld [hQHead], sp
+	ld [hStopPos], sp
+	jr DrainExit
+
+; An entry: charge it, load its destination, jump into its copier.
+EntryCheck:
+	pop bc
+	ld a, e
+	sub c
+	jr c, StopEntry
+	ld e, a
+	pop hl
+	ret
+
+GroupRec:
+	pop bc
+	ld a, e
+	sub c
+	jr c, StopGroup
+	ld e, a
+	ld a, b
+	ldh [hGroupFlags], a
+	ld [hGroupFirst], sp
+	dec d
+	jr z, .done
+	ret
+.done
+	jp DrainDone
+
+; The copiers: pop two bytes, store two, 4.5 M-cycles a byte. An entry
+; jumps in 5 bytes of code per pair above the end. An entry never crosses
+; a 256-byte page (TextQueue splits it there), so `inc l` suffices.
+CopyEvenTop:
+REPT 64
+	pop bc
+	ld [hl], c
+	inc l
+	ld [hl], b
+	inc l
+ENDR
+CopyEven0:
+	dec d
+	jr z, .done
+	ret
+.done
+	jp DrainDone
+
+CopyOddTop:
+REPT 63
+	pop bc
+	ld [hl], c
+	inc l
+	ld [hl], b
+	inc l
+ENDR
+CopyOdd0:
+	pop bc
+	ld [hl], c
+	dec d
+	jr z, .done
+	ret
+.done
+	jp DrainDone
+
+SECTION "queue.asm:@LINE@:main side", ROM0
+; Main code, the LCD off (06 ▸ Interrupts step 1's stand-in): a published
+; frame is consumed and everything queued lands, unbudgeted, so the
+; backlog empties and nothing tears (04 §7 ▸ Scene start).
+FlushPublished:
+	ldh a, [hFrameReady]
+	and a
+	jr z, .drain
+	ldh a, [hCommitCount]
+	ld b, a
+	ldh a, [hDrainCount]
+	add b
+	ldh [hDrainCount], a
+	xor a
+	ldh [hFrameReady], a
+.drain
+	di
+.again
+	ldh a, [hDrainCount]
+	and a
+	jr z, .done
+	ld b, 255
+	call DrainCore
+	jr .again
+.done
+	xor a
+	ldh [hBacklog], a
+	ldh [hBacklog + 1], a
+	ei
+	ret
+
+LcdOn:
+	ld a, LCDC_SHOWN
+	ldh [rLCDC], a
+	xor a
+	ldh [hLcdOff], a
+	ret
+
+; A tick's start: an empty queue starts over, so it never wraps (S3's
+; QTickBegin); no drain runs while nothing is published.
+QTickBegin:
+	ldh a, [hDrainCount]
+	and a
+	ret nz
+	ld a, LOW(wQueue)
+	ldh [hQHead], a
+	ldh [hQTail], a
+	ld a, HIGH(wQueue)
+	ldh [hQHead + 1], a
+	ldh [hQTail + 1], a
+	ret
+
+; The tick's end: its records and charges become the published frame's,
+; and `hFrameReady` is set last (04 §7 ▸ Commit groups).
+Publish:
+	ldh a, [hPendingCount]
+	ldh [hCommitCount], a
+	ldh a, [hPendingCharge]
+	ldh [hCommitCharge], a
+	ldh a, [hPendingCharge + 1]
+	ldh [hCommitCharge + 1], a
+	xor a
+	ldh [hPendingCount], a
+	ldh [hPendingCharge], a
+	ldh [hPendingCharge + 1], a
+	ldh [hHdrDone], a
+	ldh [hTickFlags], a
+	inc a
+	ldh [hFrameReady], a
+	ret
+
+; K9 (patterns.md Errata 13): TextStart, then each piece into wTextBuf,
+; then TextQueue. DE is kept throughout.
+TextStart:
+	ld a, LOW(wTextBuf)
+	ldh [hTextPtr], a
+	ld a, HIGH(wTextBuf)
+	ldh [hTextPtr + 1], a
+	ret
+
+; HL = a literal: its length, then its glyph numbers.
+TextLit:
+	push de
+	ldh a, [hTextPtr]
+	ld e, a
+	ldh a, [hTextPtr + 1]
+	ld d, a
+	ld a, [hl+]
+	and a
+	jr z, .end
+	ld b, a
+.copy
+	ld a, [hl+]
+	ld [de], a
+	inc de
+	dec b
+	jr nz, .copy
+.end
+	ld a, e
+	ldh [hTextPtr], a
+	ld a, d
+	ldh [hTextPtr + 1], a
+	pop de
+	ret
+
+IF DEF(TEXT_U8)
+; A in decimal, no padding, as the game font's digit glyphs.
+TextU8:
+	push de
+	ld b, a
+	ldh a, [hTextPtr]
+	ld e, a
+	ldh a, [hTextPtr + 1]
+	ld d, a
+	ld c, 0                 ; C = 1 once a digit is shown
+	ld h, 0
+.hundreds
+	ld a, b
+	cp 100
+	jr c, .h
+	sub 100
+	ld b, a
+	inc h
+	jr .hundreds
+.h
+	ld a, h
+	and a
+	call nz, .put
+	ld h, 0
+.tens
+	ld a, b
+	cp 10
+	jr c, .t
+	sub 10
+	ld b, a
+	inc h
+	jr .tens
+.t
+	ld a, h
+	or c
+	ld a, h
+	call nz, .put
+	ld a, b
+	call .put
+	ld a, e
+	ldh [hTextPtr], a
+	ld a, d
+	ldh [hTextPtr + 1], a
+	pop de
+	ret
+; A = a digit, stored as its glyph at DE.
+.put
+	push hl
+	ld hl, GlyphDigits
+	add l
+	ld l, a
+	adc h
+	sub l
+	ld h, a
+	ld a, [hl]
+	ld [de], a
+	inc de
+	pop hl
+	ld c, 1
+	ret
+ENDC
+
+; Queues wTextBuf's glyphs as a write from BC in video memory: one entry,
+; or two where it would cross a 256-byte page (ldh-target's
+; WriteBudget::shape); nothing for an empty text.
+TextQueue:
+	push de
+	ld d, b
+	ld e, c
+	ldh a, [hTextPtr]
+	sub LOW(wTextBuf)
+	jr z, .done
+	ld c, a                 ; C = glyphs left
+	ld hl, wTextBuf
+.piece
+	ld a, e
+	cpl
+	inc a                   ; the room left in the page; 0 is all 256
+	jr z, .whole
+	cp c
+	jr nc, .whole
+	ld b, a
+	jr .append
+.whole
+	ld b, c
+.append
+	push bc
+	call QAppendEntry
+	pop bc
+	ld a, c
+	sub b
+	ld c, a
+	jr nz, .piece
+.done
+	pop de
+	ret
+
+; A tick's write opted in to tearing opts in its whole group (question
+; 451): this tick's flags, and the header if it is queued already.
+TearOptIn:
+	ld a, GROUP_ALLOW_TEAR
+	ldh [hTickFlags], a
+	ldh a, [hHdrDone]
+	and a
+	ret z
+	ldh a, [hAppendGroup]
+	ld l, a
+	ldh a, [hAppendGroup + 1]
+	ld h, a
+	set 0, [hl]
+	ret
+
+; In: DE = destination, HL = source, B = length (1 to 128, within one
+; page). Out: DE and HL past the bytes queued; B kept.
+QAppendEntry:
+	ldh a, [hHdrDone]
+	and a
+	call z, AppendHeader
+	push hl                 ; the source
+	ld a, b
+	inc a
+	and $FE
+	ld c, a                 ; C = padlen
+	add 8
+	call QRoom              ; HL = the tail
+	ld a, LOW(EntryCheck)
+	ld [hl+], a
+	ld a, HIGH(EntryCheck)
+	ld [hl+], a
+	ld a, b
+	add DRAIN_E
+	ld [hl+], a             ; the charge
+	call AddCharge
+	ld a, c
+	ld [hl+], a
+	ld a, e
+	ld [hl+], a
+	ld a, d
+	ld [hl+], a             ; the destination
+	push de
+	push hl
+	; the copier: (CopyEven0 or CopyOdd0) - 5 * (length / 2)
+	ld a, b
+	srl a
+	ld e, a
+	ld d, 0
+	ld h, d
+	ld l, e
+	add hl, hl
+	add hl, hl
+	add hl, de
+	ld de, CopyEven0
+	bit 0, b
+	jr z, .even
+	ld de, CopyOdd0
+.even
+	ld a, e
+	sub l
+	ld e, a
+	ld a, d
+	sbc h
+	ld d, a
+	pop hl
+	ld a, e
+	ld [hl+], a
+	ld a, d
+	ld [hl+], a
+	pop de                  ; the destination; the stack holds the source
+	push de
+	ld d, h
+	ld e, l                 ; DE = where the data goes
+	ld hl, sp + 2
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a                 ; HL = the source
+	push bc
+.copy
+	ld a, [hl+]
+	ld [de], a
+	inc de
+	dec c
+	jr nz, .copy
+	pop bc
+	ld a, e
+	ldh [hQTail], a
+	ld a, d
+	ldh [hQTail + 1], a
+	ld hl, hPendingCount
+	inc [hl]
+	pop de                  ; the destination
+	pop hl                  ; the source
+	ld a, l
+	add b
+	ld l, a
+	adc h
+	sub l
+	ld h, a
+	ld a, e
+	add b
+	ld e, a
+	adc d
+	sub e
+	ld d, a
+	ret
+
+; The tick's group header, before its first entry; BC, DE and HL kept.
+AppendHeader:
+	push hl
+	ld a, 4
+	call QRoom
+	ld a, LOW(GroupRec)
+	ld [hl+], a
+	ld a, HIGH(GroupRec)
+	ld [hl+], a
+	ld a, GROUP_CHARGE
+	ld [hl+], a
+	call AddCharge
+	ld a, l
+	ldh [hAppendGroup], a
+	ld a, h
+	ldh [hAppendGroup + 1], a
+	ldh a, [hTickFlags]
+	ld [hl+], a
+	ld a, l
+	ldh [hQTail], a
+	ld a, h
+	ldh [hQTail + 1], a
+	ld hl, hPendingCount
+	inc [hl]
+	ld a, 1
+	ldh [hHdrDone], a
+	pop hl
+	ret
+
+; A = a charge, added to this tick's; BC, DE and HL kept.
+AddCharge:
+	push hl
+	ld hl, hPendingCharge
+	add [hl]
+	ld [hl+], a
+	jr nc, .n
+	inc [hl]
+.n
+	pop hl
+	ret
+
+; In: A = the bytes a record takes. Out: HL = the tail. A record that
+; would run past the queue stops the ROM here, at QFull: a full lane's
+; blocked append is not built (04 §7; question 520), and S3's queue
+; trapped the same way. BC and DE kept.
+QRoom:
+	push de
+	ld e, a
+	ldh a, [hQTail]
+	ld l, a
+	ldh a, [hQTail + 1]
+	ld h, a
+	ld a, l
+	add e
+	ld e, a
+	ld a, h
+	adc 0
+	cp HIGH(QUEUE_END)
+	jr c, .ok
+	jr nz, QFull
+	ld a, e
+	and a
+	jr nz, QFull
+.ok
+	pop de
+	ret
+QFull:
+	ld b, b
+	jr QFull

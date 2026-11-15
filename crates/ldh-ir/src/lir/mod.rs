@@ -16,7 +16,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::input::Button;
 
-pub use code::{Arith, Block, BlockId, Compare, Cond, EmitVia, EndAction, Op, Operand, Term};
+pub use code::{
+    Arith, Block, BlockId, Compare, Cond, EmitVia, EndAction, Op, Operand, Term, TextPiece,
+};
 
 /// A whole lowered program.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -44,6 +46,33 @@ pub struct Program {
     pub start: usize,
     /// The place `wEmitPos` holds while phase 4 runs: after every turn.
     pub phase4_place: u8,
+    /// Each text literal piece's glyph numbers in the game font (09 ▸
+    /// Subsetting and numbering), indexed by [`TextPiece::Lit`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub texts: Vec<Vec<u8>>,
+    /// The game font's used glyphs, glyph number `n` at index `n`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub font: Vec<char>,
+    /// The write queue, present when the program writes to video memory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<WriteQueue>,
+}
+
+/// The write queue's visible lane (04 §7; 06 ▸ Memory layout): the
+/// profile's drain figures, which are semantics, and where its bytes are
+/// (`queue` and `text_buf`, symbols of [`Memory`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WriteQueue {
+    /// B: what one drain may spend.
+    pub budget: u32,
+    /// E: each entry's charge beyond its length.
+    pub entry: u32,
+    /// H: a group header's charge.
+    pub header: u32,
+    /// An entry splits where it would cross a page of this size.
+    pub page: u32,
+    /// The most glyphs one text writes, which `text_buf` holds.
+    pub max_text: u16,
 }
 
 pub type EventId = usize;

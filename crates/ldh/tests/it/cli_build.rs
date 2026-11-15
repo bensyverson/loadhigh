@@ -91,12 +91,12 @@ fn build_refuses_a_game_the_backend_does_not_lower_yet() {
         return;
     };
     let dir = scratch("unsupported");
-    let rom = dir.join("pong.gb").display().to_string();
+    let rom = dir.join("plat.gb").display().to_string();
     let out = ldh(
         &bin,
         &[
             "build",
-            "fixtures/programs/pong.ldh",
+            "fixtures/programs/plat.ldh",
             "--out",
             &rom,
             "--json",

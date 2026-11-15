@@ -185,6 +185,30 @@ pub enum Op {
     /// body other than by [`Term::ForNext`]: a `goto`, which ends the
     /// script from inside the loop.
     LeaveFor,
+    /// K9 (patterns.md Errata 13): a fixed-font text's glyphs, piece by
+    /// piece, queued as one write from `address` in video memory on the
+    /// write queue's visible lane (04 §7), its tick's group opted in to
+    /// tearing when `allow_tear`.
+    Text {
+        address: u16,
+        pieces: Vec<TextPiece>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        allow_tear: bool,
+    },
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+/// One piece of a [`Op::Text`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextPiece {
+    /// A literal's glyphs: an index of [`super::Program::texts`].
+    Lit(usize),
+    /// A `u8` hole, in decimal with no padding (03 ▸ Templates).
+    U8(Operand),
 }
 
 fn is_zero(n: &u8) -> bool {

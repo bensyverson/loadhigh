@@ -9,6 +9,9 @@
 
 DEF rP1 EQU $FF00
 DEF rIF EQU $FF0F
+DEF rLCDC EQU $FF40
+DEF rLY EQU $FF44
+DEF rBGP EQU $FF47
 DEF rIE EQU $FFFF
 DEF RST_JPHL EQU $08
 
@@ -69,6 +72,32 @@ Start:
 	jr nz, .clrh
 	ld a, 1                 ; 04 §6's rand stream, seed 1
 	ld [wRng], a
+IF DEF(QUEUE)
+	; The start scene's tick 0 runs with the LCD off (04 §7 ▸ Scene
+	; start), which is turned off only in VBlank; video memory starts
+	; blank (the boot ROM leaves its logo there), and BGP shows each
+	; color index as its shade (09 ▸ Palettes).
+.vblank
+	ldh a, [rLY]
+	cp 144
+	jr c, .vblank
+	xor a
+	ldh [rLCDC], a
+	ld hl, $8000
+	ld bc, $2000
+.clrv
+	xor a
+	ld [hl+], a
+	dec bc
+	ld a, b
+	or c
+	jr nz, .clrv
+	ld a, $E4
+	ldh [rBGP], a
+	ld a, 1
+	ldh [hLcdOff], a
+	call QTickBegin
+ENDC
 	call ProgramInit
 	ld a, 1
 	ld [wReady], a
@@ -80,18 +109,62 @@ Start:
 
 ; One tick per frame (04 §3): phase 1 latches input, TickScene runs phases
 ; 3 and 4, Phase5 the lifecycle; then wTicks += 1, the tick's last write,
-; the boundary the oracle stops on (spikes/s2/trace.md).
+; the boundary the oracle stops on (spikes/s2/trace.md). With a write
+; queue the tick then publishes its frame (queue.asm); with the LCD off
+; (a scene's first tick, 04 §7 ▸ Scene start) no VBlank comes, so main
+; code stands in for steps 2 and 3, landing the published frame
+; unbudgeted before the tick and after it, then turns the LCD on (06 ▸
+; Interrupts step 1).
 MainLoop:
+IF DEF(QUEUE)
+	ldh a, [hLcdOff]
+	and a
+	jr nz, .off
+ENDC
 	halt
+IF DEF(QUEUE)
+	ldh a, [hLcdOff]
+	and a
+	jr nz, .off
+ENDC
 	ldh a, [hTickReady]
 	and a
 	jr z, MainLoop
+IF DEF(QUEUE)
+	jr .tick
+.off
+	call FlushPublished
+.tick
+	ldh a, [hLcdOff]
+	ldh [hTickOff], a
+	call QTickBegin
+ENDC
 	xor a
 	ldh [hTickReady], a
 	call Phase1
 	call TickScene
 	call Phase5
 	ld hl, wTicks
+IF DEF(QUEUE)
+	inc [hl]
+	jr nz, .ticked
+	inc hl
+	inc [hl]
+	jr nz, .ticked
+	inc hl
+	inc [hl]
+	jr nz, .ticked
+	inc hl
+	inc [hl]
+.ticked
+	call Publish
+	ldh a, [hTickOff]
+	and a
+	jr z, MainLoop
+	call FlushPublished
+	call LcdOn
+	jr MainLoop
+ELSE
 	inc [hl]
 	jr nz, MainLoop
 	inc hl
@@ -103,14 +176,58 @@ MainLoop:
 	inc hl
 	inc [hl]
 	jr MainLoop
+ENDC
 
-; 06 ▸ Interrupts ▸ VBlank handler, fixed order. Steps 1 to 3 (the cut,
-; the frame's publication and the drain) and 5a and 6 (sound) have nothing
-; to do in a program with no display, no cut and no sound, so this is
-; step 4, the tick-ready flag, and step 7.
+; 06 ▸ Interrupts ▸ VBlank handler, fixed order. With a write queue:
+; step 1, a scene change's cut turns the LCD off and skips to the end;
+; step 2, a published frame is taken (no shadow OAM or register shadows
+; are built yet); step 3, the budgeted drain, only when step 2 ran (the
+; drain is tick-locked, 04 §7). Then step 4, the tick-ready flag, and
+; step 7; 5 and 6 (sound) have nothing to do in a program without it.
 SECTION "runtime.asm:@LINE@:vblank", ROM0
 VBlank:
 	push af
+IF DEF(QUEUE)
+	ldh a, [hCutPending]
+	and a
+	jr z, .published
+	ldh a, [rLCDC]
+	res 7, a
+	ldh [rLCDC], a
+	xor a
+	ldh [hCutPending], a
+	inc a
+	ldh [hLcdOff], a
+	pop af
+	reti
+.published
+	ldh a, [hFrameReady]
+	and a
+	jr z, .ready
+	push bc
+	push de
+	push hl
+	ldh a, [hCommitCount]
+	ld b, a
+	ldh a, [hDrainCount]
+	add b
+	ldh [hDrainCount], a
+	ld hl, hCommitCharge
+	ldh a, [hBacklog]
+	add [hl]
+	ldh [hBacklog], a
+	inc l
+	ldh a, [hBacklog + 1]
+	adc [hl]
+	ldh [hBacklog + 1], a
+	xor a
+	ldh [hFrameReady], a
+	call DrainVisible
+	pop hl
+	pop de
+	pop bc
+.ready
+ENDC
 	ld a, 1
 	ldh [hTickReady], a
 	pop af

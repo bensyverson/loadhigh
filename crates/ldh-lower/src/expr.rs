@@ -121,6 +121,8 @@ impl Lower<'_> {
                 }
                 let why = if self.dead.contains(&slot.0) {
                     "a local live across a wait (frames are not built)"
+                } else if self.dead_binders.contains(&slot.0) {
+                    crate::values::BINDER_AFTER_WAIT
                 } else if self.binders.contains(&slot.0) {
                     "a use of an `on hit` binder"
                 } else {
@@ -234,6 +236,31 @@ impl Lower<'_> {
                 let b = self.expr(rhs)?;
                 let op = arith(*op).unwrap_or(Arith::Add);
                 self.op(o, Op::Bin { op, dst, a, b });
+            }
+            // `&&` and `||` as a value: their branches (T3) store 1 or 0,
+            // since `cond` has no flags form of them to `Set` from.
+            ExprKind::Binary {
+                op: BinaryOp::And | BinaryOp::Or,
+                ..
+            } => {
+                let (t, f, join) = (self.new_block(o), self.new_block(o), self.new_block(o));
+                self.branch(e, t, f)?;
+                for (b, v) in [(t, 1), (f, 0)] {
+                    self.enter(b);
+                    let src = Operand::Imm {
+                        value: v,
+                        ty: Scalar::Bool,
+                    };
+                    self.op(
+                        o,
+                        Op::Copy {
+                            dst: dst.clone(),
+                            src,
+                        },
+                    );
+                    self.finish(o, Term::Goto(join));
+                }
+                self.enter(join);
             }
             ExprKind::Binary { .. } | ExprKind::Button { .. } | ExprKind::Unary { .. }
                 if matches!(e.ty, ast::Type::Scalar(Scalar::Bool)) =>

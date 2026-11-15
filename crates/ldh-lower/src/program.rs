@@ -46,10 +46,11 @@ fn lower_trail(
     t: &TrailSrc<'_>,
     site_count: &mut usize,
     site_pooled: &mut Vec<bool>,
+    literals: &mut crate::text::Literals,
 ) -> Result<(ScriptCode, Idle), LowerError> {
     let (idle, end) = idle_and_end(t);
     let o = t.origin;
-    let mut l = Lower::new(m, statics, owner, end, site_count, site_pooled);
+    let mut l = Lower::new(m, statics, owner, end, site_count, site_pooled, literals);
     l.binders = t.binders.iter().map(|b| b.0).collect();
     if let Trigger::Hit(k) = t.trigger {
         l.hit_kind = Some(k);
@@ -168,13 +169,22 @@ pub(crate) fn lower(checked: &ldh_check::Checked<'_>) -> Result<lir::Program, Lo
 
     let mut site_count = 0;
     let mut site_pooled = Vec::new();
+    let mut literals = crate::text::Literals::default();
     let mut code = Vec::new();
     let mut idles = Vec::new();
     let mut owners = Vec::new();
     for (k, ts) in m.kind_trails.iter().enumerate() {
         for (j, t) in ts.iter().enumerate() {
             let owner = ScriptOwner::Kind(k);
-            let (c, idle) = lower_trail(&m, &statics, owner, t, &mut site_count, &mut site_pooled)?;
+            let (c, idle) = lower_trail(
+                &m,
+                &statics,
+                owner,
+                t,
+                &mut site_count,
+                &mut site_pooled,
+                &mut literals,
+            )?;
             code.push(c);
             idles.push(idle);
             owners.push((OwnerKey::Kind(k), j, kind_base[k] + j as u8, owner));
@@ -183,7 +193,15 @@ pub(crate) fn lower(checked: &ldh_check::Checked<'_>) -> Result<lir::Program, Lo
     for (s, ts) in m.scene_trails.iter().enumerate() {
         for (j, t) in ts.iter().enumerate() {
             let owner = ScriptOwner::Scene(s);
-            let (c, idle) = lower_trail(&m, &statics, owner, t, &mut site_count, &mut site_pooled)?;
+            let (c, idle) = lower_trail(
+                &m,
+                &statics,
+                owner,
+                t,
+                &mut site_count,
+                &mut site_pooled,
+                &mut literals,
+            )?;
             code.push(c);
             idles.push(idle);
             owners.push((OwnerKey::Scene(s), j, j as u8, owner));
@@ -379,6 +397,8 @@ pub(crate) fn lower(checked: &ldh_check::Checked<'_>) -> Result<lir::Program, Lo
         })
         .collect();
     symbols.extend(union.symbols.iter().cloned());
+    let (texts, font) = crate::glyphs::number(&literals, &code)?;
+    let (queue, end) = crate::glyphs::queue(&code, profile, &mut symbols, end)?;
     symbols.sort_by_key(|s| s.address);
     let groups = statics
         .groups
@@ -449,6 +469,9 @@ pub(crate) fn lower(checked: &ldh_check::Checked<'_>) -> Result<lir::Program, Lo
         suspend_sites,
         start: m.p.start.map_or(0, |s| m.scene_ix(s)),
         phase4_place: facts.phase4,
+        texts,
+        font,
+        queue,
     })
 }
 

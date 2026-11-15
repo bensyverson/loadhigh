@@ -1,0 +1,129 @@
+//! The game font's numbering and the write queue's bytes, once every
+//! script is lowered. Numbering (09 ▸ Subsetting and numbering): the
+//! glyphs the program's literals use, most-used first by how often they
+//! occur, each literal counted once, ties by code point; a glyph only a
+//! `u8` hole shows (a decimal digit) occurs in no literal, so it counts 0
+//! and comes after them (a reading of 09, which names only literals).
+//! The queue (06 ▸ Memory layout) is placed past the scene union, on a
+//! page, with the text buffer K9's pieces are copied into behind it.
+
+use std::collections::HashMap;
+
+use ldh_ir::lir::{Op, Symbol, TextPiece, WriteQueue};
+use ldh_target::Profile;
+
+use crate::LowerError;
+use crate::code::ScriptCode;
+use crate::text::{Literals, MAX_TEXT};
+
+/// The visible lane's bytes: spike S3's default queue, which no figure
+/// sizes yet (the checker's drain model does not compute one, question
+/// 520). S3's linear queue restarts whenever it is empty, which every
+/// drain leaves it unless a group is over B, so only an `allow tear`
+/// scene writing over B tick after tick can fill it.
+const QUEUE_BYTES: u16 = 1024;
+
+/// One byte a glyph while its number is at most 253; 09's `$FE`/`$FF`
+/// escapes are not built.
+const ONE_BYTE_GLYPHS: usize = 254;
+
+fn unsupported(what: &str) -> LowerError {
+    LowerError::Unsupported {
+        what: what.into(),
+        at: String::new(),
+    }
+}
+
+/// Each literal piece's glyph numbers and the font in number order;
+/// both empty for a program with no text.
+pub(crate) fn number(
+    literals: &Literals,
+    code: &[ScriptCode],
+) -> Result<(Vec<Vec<u8>>, Vec<char>), LowerError> {
+    let mut count: HashMap<char, u32> = HashMap::new();
+    for piece in &literals.pieces {
+        for &c in piece {
+            *count.entry(c).or_default() += 1;
+        }
+    }
+    if ops(code).any(|op| matches!(op, Op::Text { pieces, .. } if pieces.iter().any(|p| matches!(p, TextPiece::U8(_)))))
+    {
+        for d in '0'..='9' {
+            count.entry(d).or_default();
+        }
+    }
+    let mut font: Vec<(char, u32)> = count.into_iter().collect();
+    font.sort_by_key(|&(c, n)| (std::cmp::Reverse(n), c));
+    if font.len() > ONE_BYTE_GLYPHS {
+        return Err(unsupported(
+            "more than 254 glyphs in the game font (09's two-byte escapes are not built)",
+        ));
+    }
+    let font: Vec<char> = font.into_iter().map(|(c, _)| c).collect();
+    let number: HashMap<char, u8> = font
+        .iter()
+        .enumerate()
+        .map(|(i, &c)| (c, i as u8))
+        .collect();
+    let texts = literals
+        .pieces
+        .iter()
+        .map(|p| p.iter().map(|c| number[c]).collect())
+        .collect();
+    Ok((texts, font))
+}
+
+fn ops(code: &[ScriptCode]) -> impl Iterator<Item = &Op> {
+    code.iter().flat_map(|c| &c.blocks).flat_map(|b| &b.ops)
+}
+
+/// The write queue, when any script writes, its bytes added to `symbols`
+/// from `end` on; returns it and the new end.
+pub(crate) fn queue(
+    code: &[ScriptCode],
+    profile: &Profile,
+    symbols: &mut Vec<Symbol>,
+    end: u16,
+) -> Result<(Option<WriteQueue>, u16), LowerError> {
+    if !ops(code).any(|op| matches!(op, Op::Text { .. })) {
+        return Ok((None, end));
+    }
+    let page = profile.ram_page;
+    let wram = profile.wram;
+    // The emitter keeps a section on one side of WRAM's second 4 KB
+    // (rgblink's WRAM0 and WRAMX), so the queue does not cross it.
+    let half = wram.start() + wram.len() / 2;
+    let mut at = u32::from(end).div_ceil(u32::from(page)) * u32::from(page);
+    let bytes = u32::from(QUEUE_BYTES) + u32::from(MAX_TEXT);
+    if at < u32::from(half) && at + bytes > u32::from(half) {
+        at = u32::from(half);
+    }
+    let new_end = at + bytes;
+    if new_end + u32::from(profile.stack_bytes) > u32::from(wram.end()) + 1 {
+        return Err(unsupported(
+            "a program whose state and write queue overrun WRAM",
+        ));
+    }
+    let at = at as u16;
+    symbols.push(Symbol {
+        name: "wQueue".into(),
+        address: at,
+        bytes: QUEUE_BYTES,
+    });
+    symbols.push(Symbol {
+        name: "wTextBuf".into(),
+        address: at + QUEUE_BYTES,
+        bytes: MAX_TEXT,
+    });
+    let b = &profile.write_budget;
+    Ok((
+        Some(WriteQueue {
+            budget: b.budget,
+            entry: b.entry,
+            header: b.group_header,
+            page: b.page_bytes,
+            max_text: MAX_TEXT,
+        }),
+        new_end as u16,
+    ))
+}

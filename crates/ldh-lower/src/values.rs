@@ -24,6 +24,9 @@ enum ActorAt {
     Other,
 }
 
+/// Why an `on hit` binder read after a wait is refused.
+pub(crate) const BINDER_AFTER_WAIT: &str = "an `on hit` binder read after a wait (phase 4 keeps the other slot only while it enters the handler)";
+
 fn imm(value: i64, ty: Scalar) -> Operand {
     Operand::Imm { value, ty }
 }
@@ -315,6 +318,9 @@ impl Lower<'_> {
             ExprKind::Name(Name::Local(slot)) if self.single_refs.contains_key(&slot.0) => {
                 let k = self.single_refs[&slot.0];
                 (ActorAt::Single(self.single(k, o)?), Some(k))
+            }
+            ExprKind::Name(Name::Local(slot)) if self.dead_binders.contains(&slot.0) => {
+                return Err(self.unsupported(BINDER_AFTER_WAIT, o));
             }
             _ => return Err(self.unsupported("a field of another actor", o)),
         })

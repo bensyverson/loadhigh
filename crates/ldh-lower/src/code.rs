@@ -98,6 +98,10 @@ pub(crate) struct Lower<'a> {
     pub item: Option<(u32, usize)>,
     pub for_head: Option<BlockId>,
     pub binders: Vec<u32>,
+    /// `on hit` binders a wait ended: phase 4 keeps the other slot in
+    /// `hOther` only while it enters the handler (patterns.md Errata 12),
+    /// so a read after a wait would see whatever pair it entered last.
+    pub dead_binders: Vec<u32>,
     /// The kind an `on hit` handler's binder names.
     pub hit_kind: Option<usize>,
     /// Locals bound to a spawn of a single kind, by slot: each names that
@@ -113,6 +117,8 @@ pub(crate) struct Lower<'a> {
     /// The program's suspend sites, which this script's add to.
     pub site_count: &'a mut usize,
     pub site_pooled: &'a mut Vec<bool>,
+    /// The program's text literals, which this script's add to.
+    pub literals: &'a mut crate::text::Literals,
 }
 
 /// The bytes of temporaries the backend has (patterns.md §1: `hT0`…`hT7`).
@@ -126,6 +132,7 @@ impl<'a> Lower<'a> {
         end: EndAction,
         site_count: &'a mut usize,
         site_pooled: &'a mut Vec<bool>,
+        literals: &'a mut crate::text::Literals,
     ) -> Self {
         Lower {
             m,
@@ -143,6 +150,7 @@ impl<'a> Lower<'a> {
             item: None,
             for_head: None,
             binders: Vec::new(),
+            dead_binders: Vec::new(),
             hit_kind: None,
             single_refs: HashMap::new(),
             inlining: Vec::new(),
@@ -153,6 +161,7 @@ impl<'a> Lower<'a> {
             wait_ns: Vec::new(),
             site_count,
             site_pooled,
+            literals,
         }
     }
 
@@ -252,10 +261,11 @@ impl<'a> Lower<'a> {
         };
     }
 
-    /// Ends every local's temporary: a read of one after this is a local
-    /// live across a wait.
+    /// Ends every local's temporary, and every `on hit` binder: a read of
+    /// one after this is a local, or the other slot, live across a wait.
     pub(crate) fn kill_locals(&mut self) {
         self.dead.extend(self.locals.drain().map(|(k, _)| k));
+        self.dead_binders.append(&mut self.binders);
     }
 
     fn stmt(&mut self, s: &ast::Stmt) -> Result<(), LowerError> {
@@ -398,12 +408,7 @@ impl<'a> Lower<'a> {
             StmtKind::Guard { clauses, otherwise } => self.guard(o, clauses, otherwise)?,
             StmtKind::Play(e) => self.play(o, e)?,
             StmtKind::Call(c) => self.call_stmt(o, c)?,
-            StmtKind::Text(_) => {
-                return Err(self.unsupported(
-                    "a `text` (the write queue's visible lane, its drain and a font are not built)",
-                    o,
-                ));
-            }
+            StmtKind::Text(t) => self.text_stmt(o, t)?,
             other => return Err(self.unsupported(stmt_name(other), o)),
         }
         Ok(())

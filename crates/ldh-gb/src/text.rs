@@ -1,0 +1,141 @@
+//! K9, `Text` (patterns.md Errata 13), and what the write queue's
+//! hardware layer (queue.asm) takes from the LIR: the profile's drain
+//! figures as constants, each literal piece as its length and glyph
+//! numbers, and the digits' glyphs for a `u8` hole.
+
+use ldh_ir::lir::{Op, Program, TextPiece};
+
+use crate::EmitError;
+use crate::asm::{Asm, hex};
+use crate::code::load_byte;
+
+/// The page queue.asm's `TextQueue` splits an entry at (`inc l` in the
+/// copiers), which must be the profile's.
+const PAGE: u32 = 256;
+
+/// Literal piece `i`'s label.
+fn lit_label(i: usize) -> String {
+    format!("Glyphs{i}")
+}
+
+fn has_holes(p: &Program) -> bool {
+    p.scripts
+        .iter()
+        .flat_map(|s| &s.blocks)
+        .flat_map(|b| &b.ops)
+        .any(|op| matches!(op, Op::Text { pieces, .. } if pieces.iter().any(|x| matches!(x, TextPiece::U8(_)))))
+}
+
+/// The constants queue.asm reads, before the hardware layer.
+pub fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
+    let Some(q) = &p.queue else {
+        return Ok(());
+    };
+    let byte = |what: &str, v: u32| {
+        u8::try_from(v)
+            .map_err(|_| EmitError::NoRow(format!("a drain figure {what} = {v} past a byte")))
+    };
+    let budget = byte("B", q.budget)?;
+    let entry = byte("E", q.entry)?;
+    let header = byte("H", q.header)?;
+    if q.page != PAGE {
+        return Err(EmitError::NoRow(format!(
+            "an entry split at a page of {}",
+            q.page
+        )));
+    }
+    if u32::from(q.max_text) + q.entry > q.budget {
+        return Err(EmitError::Lir(format!(
+            "a {}-glyph text charged past B = {}",
+            q.max_text, q.budget
+        )));
+    }
+    let queue = p
+        .memory
+        .symbol("wQueue")
+        .ok_or_else(|| EmitError::Lir("a write queue with no wQueue".into()))?;
+    if p.memory
+        .symbol("wTextBuf")
+        .is_none_or(|t| t.bytes < q.max_text)
+    {
+        return Err(EmitError::Lir(
+            "no wTextBuf of the queue's longest text".into(),
+        ));
+    }
+    a.op("DEF QUEUE EQU 1");
+    a.op(format!("DEF DRAIN_B EQU {budget}"));
+    a.op(format!("DEF DRAIN_E EQU {entry}"));
+    a.op(format!("DEF GROUP_CHARGE EQU {header}"));
+    a.op(format!(
+        "DEF QUEUE_END EQU {}",
+        hex(queue.address + queue.bytes)
+    ));
+    if has_holes(p) {
+        a.op("DEF TEXT_U8 EQU 1");
+    }
+    Ok(())
+}
+
+/// Each literal piece, and the digits' glyphs where a hole shows them.
+pub fn data(a: &mut Asm, p: &Program, file: &str) {
+    if p.texts.is_empty() && !has_holes(p) {
+        return;
+    }
+    a.section(file, 1, "text", "ROM0");
+    for (i, t) in p.texts.iter().enumerate() {
+        a.label(format!("{}:", lit_label(i)));
+        let bytes: Vec<String> = std::iter::once(t.len())
+            .chain(t.iter().map(|&g| usize::from(g)))
+            .map(|b| b.to_string())
+            .collect();
+        a.op(format!("db {}", bytes.join(", ")));
+    }
+    if has_holes(p) {
+        let digits: Vec<String> = ('0'..='9')
+            .map(|d| {
+                p.font
+                    .iter()
+                    .position(|&c| c == d)
+                    .map_or_else(|| "0".to_owned(), |n| n.to_string())
+            })
+            .collect();
+        a.label("GlyphDigits:");
+        a.op(format!("db {}", digits.join(", ")));
+    }
+}
+
+/// K9: the pieces into `wTextBuf`, then one queued write from `address`.
+pub fn text(
+    a: &mut Asm,
+    p: &Program,
+    address: u16,
+    pieces: &[TextPiece],
+    allow_tear: bool,
+) -> Result<(), EmitError> {
+    if allow_tear {
+        a.op("call TearOptIn");
+    }
+    a.op("call TextStart");
+    for piece in pieces {
+        match piece {
+            TextPiece::Lit(i) => {
+                let glyphs = p
+                    .texts
+                    .get(*i)
+                    .ok_or_else(|| EmitError::Lir(format!("no text literal {i}")))?;
+                if glyphs.len() > 255 {
+                    return Err(EmitError::Lir(format!("a {}-glyph literal", glyphs.len())));
+                }
+                a.op(format!("ld hl, {}", lit_label(*i)));
+                a.op("call TextLit");
+            }
+            TextPiece::U8(o) => {
+                load_byte(a, o, 0);
+                a.op("call TextU8");
+            }
+        }
+    }
+    a.op(format!("ld bc, {}", hex(address)));
+    a.op("call TextQueue");
+    Ok(())
+}

@@ -232,6 +232,11 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
         } => crate::calls::spawn(a, *group, args, ok.as_ref())?,
         Op::Set { dst, cond } => crate::calls::set(a, dst, cond)?,
         Op::Rand { dst, lo, hi } => crate::calls::rand(a, dst, *lo, *hi)?,
+        Op::Text {
+            address,
+            pieces,
+            allow_tear,
+        } => crate::text::text(a, cx.p, *address, pieces, *allow_tear)?,
         Op::Play(id) => {
             a.op(format!("ld a, {id}"));
             a.op("ld [wSfxReq], a");

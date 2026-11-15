@@ -26,6 +26,7 @@ mod code;
 mod cond;
 mod dispatch;
 mod lifecycle;
+mod text;
 mod walk;
 mod wide;
 
@@ -37,6 +38,10 @@ use crate::asm::{Asm, hex};
 
 /// The hardware layer, ported from the spikes' runtime includes.
 const RUNTIME: &str = include_str!("runtime.asm");
+
+/// The write queue's visible lane, appended to the hardware layer in a
+/// program that writes (text.rs).
+const QUEUE: &str = include_str!("queue.asm");
 
 /// Why a program has no assembly.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -107,13 +112,23 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
         .map_or_else(|| "game.ldh".to_owned(), |s| lifecycle::origin(s).0);
     a.comment(format!("Emitted by ldh-gb from {file}'s LIR."));
     memory(&mut a, p, &file)?;
-    for (n, line) in RUNTIME.lines().enumerate() {
+    text::constants(&mut a, p)?;
+    embed(&mut a, RUNTIME);
+    if p.queue.is_some() {
+        embed(&mut a, QUEUE);
+    }
+    code(&mut a, p, &file)?;
+    text::data(&mut a, p, &file);
+    Ok(a.text)
+}
+
+/// An embedded asm file, each section's `@LINE@` its line.
+fn embed(a: &mut Asm, file: &str) {
+    for (n, line) in file.lines().enumerate() {
         a.text
             .push_str(&line.replace("@LINE@", &(n + 1).to_string()));
         a.text.push('\n');
     }
-    code(&mut a, p, &file)?;
-    Ok(a.text)
 }
 
 /// The first byte of WRAMX: without rgblink's `-w`, WRAM0 is `$C000–$CFFF`
@@ -161,8 +176,13 @@ fn memory(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
             at = s.address + s.bytes;
         }
     }
+    let union_end = m.union_start + m.union_len;
     let hi_start = m.union_start.max(WRAMX);
-    for s in m.symbols.iter().filter(|s| s.address >= m.union_start) {
+    for s in m
+        .symbols
+        .iter()
+        .filter(|s| s.address >= m.union_start && s.address < union_end)
+    {
         let (name, start) = if s.address < WRAMX {
             ("scene union", m.union_start)
         } else {
@@ -172,6 +192,18 @@ fn memory(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
         if s.address > start {
             a.op(format!("ds {}", s.address - start));
         }
+        a.label(format!("{}:", s.name));
+        a.op(format!("ds {}", s.bytes));
+    }
+    // The hardware layer's bytes past the union (the write queue), each
+    // in a section of its own at its address.
+    for s in m.symbols.iter().filter(|s| s.address >= union_end) {
+        a.section(
+            file,
+            1,
+            &format!("hardware layer {}", s.name),
+            &wram(s.address),
+        );
         a.label(format!("{}:", s.name));
         a.op(format!("ds {}", s.bytes));
     }

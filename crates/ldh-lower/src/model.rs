@@ -122,6 +122,15 @@ impl<'a> Model<'a> {
         Ok(m)
     }
 
+    /// The target's machine facts (06 ▸ The target seam).
+    pub fn profile(&self) -> &'static ldh_target::Profile {
+        self.p
+            .game
+            .as_ref()
+            .map_or(ast::Target::Dmg, |g| g.target)
+            .profile()
+    }
+
     /// The LIR kind index of a typed kind.
     pub fn kind_ix(&self, k: ast::KindId) -> usize {
         self.kinds.iter().position(|&x| x == k).expect("every kind")

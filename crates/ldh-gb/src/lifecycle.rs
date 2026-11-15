@@ -216,6 +216,13 @@ pub fn phase5(a: &mut Asm, p: &Program, si: usize) {
     a.op("ld c, a");
     a.op("xor a");
     a.op("ld [wNextScene], a");
+    if p.queue.is_some() {
+        // The scene start's implicit cut (04 §7 ▸ Scene start): the next
+        // VBlank turns the LCD off, and the new scene's first tick runs
+        // with it off (runtime.asm ▸ MainLoop).
+        a.op("ld a, 1");
+        a.op("ldh [hCutPending], a");
+    }
     a.op("ld a, c");
     a.op("jp SceneStart");
 }

@@ -7,3 +7,4 @@ mod rv112_reach;
 mod rv113_lowering;
 mod shapes;
 mod support;
+mod text;

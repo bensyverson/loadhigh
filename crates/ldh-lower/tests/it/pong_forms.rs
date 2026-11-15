@@ -44,22 +44,6 @@ sprite dot 8x8 (d)
 ";
 
 #[test]
-fn text_is_refused_by_name() {
-    refused(
-        &format!("{HEAD}scene S {{\n  text \"HI\" at (1, 0)\n  loop {{ yield }}\n}}\nstart S\n"),
-        "a `text` (the write queue's visible lane",
-    );
-}
-
-#[test]
-fn center_is_refused_by_name() {
-    refused(
-        &format!("{HEAD}scene S {{\n  center(\"HI\", 3)\n  loop {{ yield }}\n}}\nstart S\n"),
-        "a `center` (the write queue's visible lane",
-    );
-}
-
-#[test]
 fn rand_with_computed_bounds_is_refused() {
     refused(
         &format!(

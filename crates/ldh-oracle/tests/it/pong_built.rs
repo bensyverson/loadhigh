@@ -4,12 +4,14 @@
 //! case (fixtures/traces/pong-*), read through the layout map ldh-lower
 //! writes. Skipped, saying why, where gbcli or RGBDS is absent.
 //!
-//! The backend has no write queue, drain or font yet, so it refuses Pong's
-//! `text` and `center` by name, and the whole program does not build (the
-//! criterion's tests are red probes). Pong declares no display, so its text
-//! is neither charged nor traced: the same program with its text left out
-//! must leave every compared field as the interpreter's run of Pong itself
-//! does, which the `untexted` tests check.
+//! Leaf NT1btM lowered Pong's `text` and `center` (patterns.md K9, Errata
+//! 13) onto the write queue's visible lane, so Pong builds whole; its
+//! layout lists `$display`, as every program that writes does, so the
+//! lane's backlog and tears are compared too (they stay 0: Pong's writes
+//! outside a scene's first tick are one 25-byte group). One case a test,
+//! so the warm suite runs them side by side. Leaf rFk4FV, before the text
+//! was lowered, compared the same program with its text left out
+//! (`untexted`), kept in the pre-release suite.
 
 use ldh_oracle::compare;
 
@@ -70,23 +72,31 @@ fn agree(names: &[&str], strip: bool) {
 }
 
 #[test]
-#[ignore = "red probe: leaf rFk4FV, the backend refuses `text` (no write queue, drain or font)"]
-fn pong_idle_and_track_agree_with_the_built_rom() {
-    agree(&["pong-idle", "pong-track"], false);
+fn pong_idle_agrees_with_the_built_rom() {
+    agree(&["pong-idle"], false);
 }
 
 #[test]
-#[ignore = "red probe: leaf rFk4FV, the backend refuses `text` (no write queue, drain or font)"]
-fn pong_mash_rally_and_score_agree_with_the_built_rom() {
-    agree(&["pong-mash", "pong-rally", "pong-score"], false);
+fn pong_track_agrees_with_the_built_rom() {
+    agree(&["pong-track"], false);
 }
 
-/// The warm suite's two: pong-score reaches Result and back to Title (a
-/// scene change, `rand`, scoring), pong-rally returns the ball (phase 4's
-/// `on hit` and its binder).
 #[test]
-fn untexted_pong_score_and_rally_agree_with_pong() {
-    agree(&["pong-score", "pong-rally"], true);
+fn pong_mash_agrees_with_the_built_rom() {
+    agree(&["pong-mash"], false);
+}
+
+/// pong-rally returns the ball (phase 4's `on hit` and its binder).
+#[test]
+fn pong_rally_agrees_with_the_built_rom() {
+    agree(&["pong-rally"], false);
+}
+
+/// pong-score reaches Result and back to Title: two scene changes, each
+/// an implicit cut whose first tick's text lands with the LCD off.
+#[test]
+fn pong_score_agrees_with_the_built_rom() {
+    agree(&["pong-score"], false);
 }
 
 #[test]
