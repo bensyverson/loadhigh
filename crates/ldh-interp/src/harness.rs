@@ -88,6 +88,11 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
         }
     }
 
+    /// The test's run's warnings so far, a power cycle's included.
+    pub fn warnings(&self) -> &crate::warn::Warnings {
+        &self.interp.world.warnings
+    }
+
     /// The test's statements run as the scene's, outside any trail.
     fn exec(&mut self) -> Exec<'_, 'a> {
         Exec {
@@ -263,6 +268,9 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
                 };
                 let mut next = Interp::ready(self.checked, &start).map_err(Halt::Stop)?;
                 next.world.sram = std::mem::take(&mut self.interp.world.sram);
+                // The warnings so far are the run's, not the machine's: a
+                // copy, so a power-on that stops keeps them.
+                next.world.warnings = self.interp.world.warnings.clone();
                 self.interp = next.power_on().map_err(Halt::Stop)?;
                 Ok(())
             }

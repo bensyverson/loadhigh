@@ -1,7 +1,8 @@
 //! The run's warning list (rulings ▸ Eighty-eighth round 7 (e), question
 //! 520 (e)): what the interpreter notices and lets the run go on past, as
 //! 08's W- diagnostics, each at its statement and once per statement
-//! however often it runs. `ldh run` prints them on stderr and `ldh trace`
+//! however often it runs. `ldh run` and `ldh test` (once per site across
+//! all its tests, question 571 (c)) print them on stderr and `ldh trace`
 //! leaves them out (07 ▸ Verbs). The camera clamp is the first
 //! (W-CAMERA-CLAMPED, view.rs).
 

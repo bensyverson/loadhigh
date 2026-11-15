@@ -10,11 +10,12 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use gbcli_protocol::{AssetsArgs, BuildTarget, Op};
+use gbcli_protocol::{AssetManifest, AssetsArgs, BuildTarget, Op, PixelsArgs};
 use ldh_gbcli::{HarnessError, Serve};
 use ldh_interp::{Art, ConvertedImage};
 
-use crate::plan::Plan;
+use crate::pad::pad_text;
+use crate::plan::{Pad, Plan};
 
 /// What stopped a conversion.
 #[derive(Debug)]
@@ -22,15 +23,21 @@ pub enum AssetError {
     /// gbcli could not be started or talked to, or answered an error
     /// (gbcli's, passed through: an image it refused is `build_failed`).
     Gbcli(HarnessError),
-    /// A file the conversion kept could not be read.
+    /// A file the conversion kept could not be read, or a padded sheet
+    /// written.
     Unreadable { path: PathBuf, why: String },
     /// gbcli answered with other images or fonts than the plan named.
     Mismatch(String),
+    /// A sheet's frames could not be padded to 8x16 objects (question
+    /// 565): gbcli's pixel text of `path` was not a layout of rows the
+    /// padding moves, or the sheet is not whole frames.
+    Unpadded { path: String, why: String },
 }
 
 /// `plan` converted by the gbcli at `binary`, working in `work`: its
-/// session store (`work/.gbcli/`) and the data the conversion keeps
-/// (`work/keep/`). An empty plan starts no gbcli.
+/// session store (`work/.gbcli/`), the data the conversion keeps
+/// (`work/keep/`) and the padded sheets (`work/pad/`). An empty plan
+/// starts no gbcli.
 pub fn convert(binary: &Path, plan: &Plan, work: &Path) -> Result<Art, AssetError> {
     if plan.is_empty() {
         return Ok(Art::default());
@@ -45,10 +52,11 @@ pub fn convert(binary: &Path, plan: &Plan, work: &Path) -> Result<Art, AssetErro
     made_dir(&work.join(".gbcli"))?;
     made_dir(&keep)?;
     let mut serve = Serve::start(binary, work, None).map_err(AssetError::Gbcli)?;
+    let manifest = padded(&mut serve, plan, &work.join("pad"))?;
     let body = serve
         .call(Op::Assets(AssetsArgs {
             dir: None,
-            manifest: Some(plan.manifest.clone()),
+            manifest: Some(manifest),
             target: BuildTarget::default(),
             keep: Some(keep.display().to_string()),
             glyphs: Default::default(),
@@ -64,8 +72,8 @@ pub fn convert(binary: &Path, plan: &Plan, work: &Path) -> Result<Art, AssetErro
     let mut images = by_label(made.images.images, |a| &a.label, "images")?;
     let mut fonts = by_label(made.images.fonts, |f| &f.label, "fonts")?;
     let mut art = Art::default();
-    for (name, entry) in plan.images.iter().zip(&plan.manifest.images) {
-        let stem = stem(&entry.image);
+    for planned in &plan.images {
+        let (name, stem) = (&planned.name, planned.stem.as_str());
         let asset = take(&mut images, stem, "image")?;
         let path = keep.join(asset.kind.dir()).join(format!("{stem}.2bpp"));
         // A sheet whose every unit is transparent keeps no tile data.
@@ -92,6 +100,63 @@ pub fn convert(binary: &Path, plan: &Plan, work: &Path) -> Result<Art, AssetErro
         )));
     }
     Ok(art)
+}
+
+/// `plan`'s manifest with each sheet whose frames need padding (question
+/// 565) read from padded pixel text written under `dir`, its DMG sheet
+/// too: gbcli writes the sheet's canonical text, [`pad_text`] pads it, and
+/// gbcli reads the padded text by its content, as it reads a PNG.
+fn padded(serve: &mut Serve, plan: &Plan, dir: &Path) -> Result<AssetManifest, AssetError> {
+    let mut manifest = plan.manifest.clone();
+    for (planned, entry) in plan.images.iter().zip(&mut manifest.images) {
+        let Some(pad) = planned.pad else { continue };
+        if !dir.exists() {
+            fs::create_dir_all(dir).map_err(|e| AssetError::Unreadable {
+                path: dir.to_owned(),
+                why: e.to_string(),
+            })?;
+        }
+        entry.file = pad_one(serve, &entry.file, pad, dir, &planned.stem)?;
+        if let Some(dmg) = &entry.dmg {
+            let base = format!("{}-dmg", planned.stem);
+            entry.dmg = Some(pad_one(serve, dmg, pad, dir, &base)?);
+        }
+    }
+    Ok(manifest)
+}
+
+/// The image `file` padded by `pad`, written as `dir/<base>.pixels`
+/// (gbcli's canonical text of it beside, `<base>.canonical.pixels`); its
+/// path.
+fn pad_one(
+    serve: &mut Serve,
+    file: &str,
+    pad: Pad,
+    dir: &Path,
+    base: &str,
+) -> Result<String, AssetError> {
+    let canonical = dir.join(format!("{base}.canonical.pixels"));
+    serve
+        .call(Op::Pixels(PixelsArgs {
+            file: file.to_owned(),
+            text: Some(canonical.display().to_string()),
+            ..PixelsArgs::default()
+        }))
+        .map_err(AssetError::Gbcli)?;
+    let text = fs::read_to_string(&canonical).map_err(|e| AssetError::Unreadable {
+        path: canonical.clone(),
+        why: e.to_string(),
+    })?;
+    let out = pad_text(&text, pad).map_err(|why| AssetError::Unpadded {
+        path: file.to_owned(),
+        why,
+    })?;
+    let path = dir.join(format!("{base}.pixels"));
+    fs::write(&path, out).map_err(|e| AssetError::Unreadable {
+        path: path.clone(),
+        why: e.to_string(),
+    })?;
+    Ok(path.display().to_string())
 }
 
 /// Each of gbcli's answers by its label; two of one label are a mismatch.

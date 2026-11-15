@@ -94,6 +94,11 @@ fn error(e: AssetError) -> CliError {
             ),
             "check the temporary folder's free space and permissions",
         ),
+        AssetError::Unpadded { path, why } => CliError::new(
+            ErrorCode::BuildFailed,
+            format!("cannot pad the frames of `{path}` to 8x16 objects for --shot: {why}"),
+            "draw the sheet in whole frames of its declared size",
+        ),
         AssetError::Mismatch(why) => CliError::new(
             ErrorCode::ToolchainMissing,
             format!("gbcli's `assets` answer does not match the request: {why}"),

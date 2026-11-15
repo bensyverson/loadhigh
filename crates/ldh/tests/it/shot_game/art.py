@@ -11,6 +11,13 @@ expected pixels with it.
   indexed.rs), so these two take indices 1 and 2, whose OBP is the
   identity: the interpreter draws an object's index as its shade until
   gbcli's result carries a sheet's OBP (open question 540).
+- assets/sprites/dot.png, 8x8: columns 0-6 light gray, column 7
+  transparent; one frame whose height is no multiple of 16 (question 565).
+- assets/sprites/boss.png, 16x24: rows 0-7 light gray, 8-15 dark gray,
+  16-23 black, column 15 transparent; indices 1, 2 and 3.
+
+cli_shot.rs and assets_objects.rs read dot.png and boss.png only in games
+they write themselves, so shot_game's own game does not declare them.
 """
 
 import os
@@ -51,3 +58,13 @@ hero = [
     for x in range(8)
 ]
 png("assets/sprites/hero.png", 8, 16, hero)
+
+dot = [(0, 0, 0, 0) if x == 7 else gray(LIGHT) for y in range(8) for x in range(8)]
+png("assets/sprites/dot.png", 8, 8, dot)
+
+boss = [
+    (0, 0, 0, 0) if x == 15 else gray((LIGHT, DARK, BLACK)[y // 8])
+    for y in range(24)
+    for x in range(16)
+]
+png("assets/sprites/boss.png", 16, 24, boss)

@@ -1,8 +1,9 @@
 //! The run's warnings (rulings ▸ Eighty-eighth round 7 (e), question 520
 //! (e)): `ldh run` prints each on stderr as every diagnostic prints (08 ▸
 //! Style guide 7), once per site, and with `--json` puts the same text in
-//! the envelope's `warnings`; `ldh trace` leaves them out. The camera
-//! clamp, W-CAMERA-CLAMPED, is the first.
+//! the envelope's `warnings`; `ldh trace` leaves them out, and `ldh test`
+//! prints them as `ldh run` does, once per site across its tests (question
+//! 571 (c)). The camera clamp, W-CAMERA-CLAMPED, is the first.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -87,17 +88,66 @@ fn trace_leaves_the_warning_out() {
     assert_eq!(v["warnings"], serde_json::json!([]));
 }
 
-/// `ldh test` gives no warning list yet: the ruling names `ldh run` and
-/// `ldh trace` only, and whether a test's run prints its warnings is open
-/// question 571.
-#[test]
-fn test_prints_no_warning_until_question_571() {
-    let dir = scratch("test");
+/// Two tests whose runs reach the same clamp, the second after a power
+/// cycle (`power_cycle`), which starts a fresh interpreter.
+fn tests(dir: &Path) {
     fs::write(
         dir.join("t.ldh"),
-        format!("{GAME}test T \"clamp\" in S {{\n  tick 3\n  expect camera.x == 96\n}}\n"),
+        format!(
+            "{GAME}test A \"clamp\" in S {{\n  tick 3\n  expect camera.x == 96\n}}\n\
+             test B \"again\" in S {{\n  tick 2\n  power_cycle\n  tick 2\n  expect camera.x == 96\n}}\n"
+        ),
+    )
+    .unwrap();
+}
+
+/// `ldh test` prints its runs' warnings as `ldh run` does, once per site
+/// across the whole run, however many tests reach it (rulings ▸
+/// Eighty-ninth round 4, question 571 (c)). This replaced
+/// `test_prints_no_warning_until_question_571`, which pinned the silence
+/// while the question was open: a clamp a test's input reaches is as
+/// worth seeing as one a run's reaches.
+#[test]
+fn test_prints_each_warning_once_across_the_run() {
+    let dir = scratch("test");
+    tests(&dir);
+    let o = ldh(&dir, &["test", "t.ldh"]);
+    assert_eq!(text(&o.stderr), format!("{WARNING}\n"));
+    assert!(text(&o.stdout).ends_with("2 tests: 2 pass, 0 fail, 0 rom-only, 0 error\n"));
+}
+
+#[test]
+fn test_json_puts_the_warning_in_the_envelope_once() {
+    let dir = scratch("test-json");
+    tests(&dir);
+    let o = ldh(&dir, &["test", "t.ldh", "--json"]);
+    assert_eq!(text(&o.stderr), "");
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["warnings"], serde_json::json!([WARNING]));
+}
+
+/// A power cycle starts a fresh interpreter, but the warnings so far are
+/// the run's: the clamp a test's scene `S2` gave before its `power_cycle`
+/// is still printed, after the start scene's from the first test.
+#[test]
+fn test_keeps_a_warning_across_a_power_cycle() {
+    let dir = scratch("test-cycle");
+    fs::write(
+        dir.join("t.ldh"),
+        format!(
+            "{GAME}scene S2 {{\n  loop {{\n    camera.y = 300\n    yield\n  }}\n}}\n\
+             test A \"clamp\" in S {{\n  tick 3\n}}\n\
+             test B \"cycle\" in S2 {{\n  tick 2\n  power_cycle\n  tick 2\n}}\n"
+        ),
     )
     .unwrap();
     let o = ldh(&dir, &["test", "t.ldh"]);
-    assert_eq!(text(&o.stderr), "");
+    let err = text(&o.stderr);
+    let lines: Vec<&str> = err.lines().filter(|l| l.contains("warning[")).collect();
+    assert_eq!(lines.len(), 2, "{err}");
+    assert!(err.starts_with(&format!("{WARNING}\n")), "{err}");
+    assert!(
+        lines[1].starts_with("t.ldh:11:5: warning[W-CAMERA-CLAMPED]: camera.y = 300"),
+        "{err}"
+    );
 }

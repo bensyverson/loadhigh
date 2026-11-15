@@ -2,9 +2,11 @@
 //! `assets` op converts (09 ▸ Shared types across the seam): each `sprite`
 //! and `tiles` an image named as a project would hold it under `assets/`
 //! (`sprites/hero.16x16.png`, which sets a sheet's frame size; `tiles/
-//! level.png`), each `fixed` font a font. A declaration without `from`
-//! reads `assets/<kind>/<name>.png` (09 ▸ How the language references
-//! assets). Paths resolve against the game's folder.
+//! level.png`), each `fixed` font a font, each under a name of the plan's
+//! own ([`Stems`]), never the declaration's, so gbcli's labels never meet.
+//! A declaration without `from` reads `assets/<kind>/<name>.png` (09 ▸ How
+//! the language references assets). Paths resolve against the game's
+//! folder.
 //!
 //! The declarations are read from the typed AST alone (rulings ▸
 //! Eighty-eighth round 14, question 541): its path, a sprite's size and
@@ -12,17 +14,54 @@
 //! `animtiles` (no image of its own). A picture and a `variable` font are
 //! out of this leaf's scope and left out.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
-use gbcli_protocol::{AssetManifest, ManifestFont, ManifestImage};
+use gbcli_protocol::{AssetManifest, ManifestFont, ManifestImage, ObjectSize};
 use ldh_ir::ast::{AssetData, AssetDecl, AssetKind, FontWidth, Program};
+
+/// A sheet whose frame height is a multiple of 8 but not 16, converted
+/// with each frame padded by clear rows below it to `padded` high, so
+/// gbcli cuts it in 8x16 objects, edition 1's one object size (R14;
+/// rulings ▸ Eighty-ninth round 3, question 565 (a)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pad {
+    /// The declared frame size in pixels.
+    pub width: u32,
+    pub height: u32,
+    /// The frame's height once padded, the next multiple of 16.
+    pub padded: u32,
+}
+
+impl Pad {
+    /// The padding a sheet of `width` x `height` frames needs, if any.
+    fn of(width: u32, height: u32) -> Option<Pad> {
+        (height.is_multiple_of(8) && !height.is_multiple_of(16)).then_some(Pad {
+            width,
+            height,
+            padded: height.next_multiple_of(16),
+        })
+    }
+}
+
+/// One manifest image: its declaration, the name gbcli knows it by, and
+/// how its frames are padded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlannedImage {
+    /// The declaration's name, which the interpreter's art is keyed by.
+    pub name: String,
+    /// The file stem the manifest names it by, from which gbcli derives
+    /// its labels and its kept data's file (`<kind>/<stem>.2bpp`).
+    pub stem: String,
+    pub pad: Option<Pad>,
+}
 
 /// The manifest, and which declaration each of its entries is.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Plan {
     pub manifest: AssetManifest,
-    /// Each manifest image's declaration name, in the manifest's order.
-    pub images: Vec<String>,
+    /// Each manifest image's declaration, in the manifest's order.
+    pub images: Vec<PlannedImage>,
     /// Each manifest font's declaration name, in the manifest's order.
     pub fonts: Vec<String>,
 }
@@ -35,11 +74,14 @@ impl Plan {
 }
 
 /// The plan for `program`'s declarations, a game in folder `root`, in
-/// declaration order (the typed AST lists them by name).
+/// declaration order (the typed AST lists them by name). Every sheet is
+/// cut in 8x16 objects (`objects: 8x16`).
 pub fn plan(program: &Program, root: &Path) -> Plan {
     let mut assets: Vec<&AssetDecl> = program.assets.iter().collect();
     assets.sort_by_key(|a| (a.origin.file, a.origin.span.start));
     let mut plan = Plan::default();
+    plan.manifest.objects = Some(ObjectSize::Tall);
+    let mut stems = Stems::default();
     for a in assets {
         let name = &a.name;
         let file_of = |dir: &str, ext: &str| {
@@ -51,22 +93,34 @@ pub fn plan(program: &Program, root: &Path) -> Plan {
         };
         match (a.kind, &a.data) {
             (AssetKind::Sprite, AssetData::Sprite { size, sheets, .. }) => {
+                let (w, h) = (u32::from(size.width), u32::from(size.height));
+                let pad = Pad::of(w, h);
+                let stem = stems.take(name);
                 let dmg = sheets.iter().find(|s| s.target == "dmg");
                 plan.manifest.images.push(ManifestImage {
-                    image: format!("sprites/{name}.{}x{}.png", size.width, size.height),
+                    image: format!("sprites/{stem}.{w}x{}.png", pad.map_or(h, |p| p.padded)),
                     file: file_of("sprites", "png"),
                     dmg: dmg.map(|d| root.join(&d.path).display().to_string()),
                 });
-                plan.images.push(name.clone());
+                plan.images.push(PlannedImage {
+                    name: name.clone(),
+                    stem,
+                    pad,
+                });
             }
             (AssetKind::Tiles, AssetData::AnimTiles(_)) => {}
             (AssetKind::Tiles, _) => {
+                let stem = stems.take(name);
                 plan.manifest.images.push(ManifestImage {
-                    image: format!("tiles/{name}.png"),
+                    image: format!("tiles/{stem}.png"),
                     file: file_of("tiles", "png"),
                     dmg: None,
                 });
-                plan.images.push(name.clone());
+                plan.images.push(PlannedImage {
+                    name: name.clone(),
+                    stem,
+                    pad: None,
+                });
             }
             (
                 AssetKind::Font,
@@ -75,7 +129,7 @@ pub fn plan(program: &Program, root: &Path) -> Plan {
                 },
             ) => {
                 plan.manifest.fonts.push(ManifestFont {
-                    font: format!("fonts/{name}.yaff"),
+                    font: format!("fonts/{}.yaff", stems.take(name)),
                     file: file_of("fonts", "yaff"),
                 });
                 plan.fonts.push(name.clone());
@@ -84,4 +138,53 @@ pub fn plan(program: &Program, root: &Path) -> Plan {
         }
     }
     plan
+}
+
+/// The names sent to gbcli so far, images and fonts alike (gbcli refuses
+/// an image and a font of one label too).
+///
+/// gbcli makes an image's or a font's labels from the name the manifest
+/// gives it, its words between `_` and `-` each capitalized and joined,
+/// and its constants from the words upper-cased and joined by `_`; then
+/// adds suffixes, each starting upper case (`Tiles`, `FontGlyphs`) or `_`
+/// (`_TILES`) (gbcli crates/build/src/images/find.rs ▸ `stems`, emit.rs ▸
+/// `symbols`, fonts.rs ▸ `symbols`). It refuses two of one symbol and a
+/// name not starting with a letter. Each name sent here is one word, a
+/// lower-case letter then lower-case letters and digits, never sent
+/// twice: so its label is a capital and then lower case, and its constant
+/// all capitals and digits, and no label or constant of one is another's
+/// with a suffix added, since a suffix starts upper case or `_` where the
+/// longer name goes on lower case or in a digit or a capital. Hence
+/// unique and label-safe by construction (rulings ▸ Eighty-ninth round 3,
+/// question 564 (a)), and readable: a declaration's own letters and
+/// digits, lower-cased, with a number added only where an earlier
+/// declaration took the name (`hero_a`, `heroA` are `heroa`, `heroa2`).
+#[derive(Default)]
+struct Stems {
+    taken: BTreeSet<String>,
+}
+
+impl Stems {
+    /// The name for declaration `name`, now taken.
+    fn take(&mut self, name: &str) -> String {
+        let word: String = name
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .skip_while(|c| !c.is_ascii_alphabetic())
+            .map(|c| c.to_ascii_lowercase())
+            .collect();
+        let base = if word.is_empty() {
+            "asset".to_owned()
+        } else {
+            word
+        };
+        let mut stem = base.clone();
+        let mut n = 2u32;
+        while self.taken.contains(&stem) {
+            stem = format!("{base}{n}");
+            n += 1;
+        }
+        self.taken.insert(stem.clone());
+        stem
+    }
 }

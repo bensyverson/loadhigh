@@ -30,7 +30,7 @@ start S
     let typed = checked.runnable().expect("accepted, so a typed AST");
     let plan = ldh_assets::plan(typed, Path::new("game"));
     assert!(
-        !plan.images.iter().any(|n| n == "falls"),
+        !plan.images.iter().any(|i| i.name == "falls"),
         "{:#?}",
         plan.manifest.images
     );

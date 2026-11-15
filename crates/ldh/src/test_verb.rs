@@ -4,6 +4,7 @@
 //! this module keeps the wall guard's clock, maps the verdict to an exit,
 //! and renders one row per test.
 
+use ldh_diag::text::{Color, render};
 use ldh_help::{ErrorCode, ExitCode};
 use ldh_interp::{
     Located, STEPS_PER_TICK, TestCounts, TestOptions, TestOutcome, TestReport, TestRun, TestsError,
@@ -197,11 +198,18 @@ pub fn test_verb(a: &TestArgs) -> Result<Output, CliError> {
     let run =
         ldh_interp::run_tests(&checked, &options, &mut || guard.control()).map_err(tests_error)?;
     let counts = run.counts();
-    let warnings: Vec<String> = if run.reports.is_empty() {
-        vec![NO_TESTS.to_owned()]
-    } else {
-        Vec::new()
-    };
+    // The runs' warnings, each site's once across the tests (question 571
+    // (c)), printed as `ldh run` prints its own: a diagnostic, as `ldh
+    // check` prints one, ahead of the CLI's warnings.
+    let run_warnings: Vec<String> = run
+        .warnings
+        .iter()
+        .map(|d| render(d, Color::Never).trim_end().to_owned())
+        .collect();
+    let mut warnings = run_warnings.clone();
+    if run.reports.is_empty() {
+        warnings.push(NO_TESTS.to_owned());
+    }
     let verdict = verdict_exit(&run, &guard);
     let result = || TestResult {
         target: game.target.name(),
@@ -220,7 +228,10 @@ pub fn test_verb(a: &TestArgs) -> Result<Output, CliError> {
     };
     let mut stderr = String::new();
     if !a.json {
-        for w in &warnings {
+        for w in &run_warnings {
+            stderr.push_str(&format!("{w}\n"));
+        }
+        for w in &warnings[run_warnings.len()..] {
             stderr.push_str(&format!("warning: {w}\n"));
         }
     }

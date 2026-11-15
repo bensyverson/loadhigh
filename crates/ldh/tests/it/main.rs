@@ -1,3 +1,4 @@
+mod assets_objects;
 mod assets_plan;
 mod cli;
 mod cli_flags;

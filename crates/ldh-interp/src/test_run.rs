@@ -10,6 +10,7 @@ use crate::Interp;
 use crate::error::RunError;
 use crate::harness::{Guard, Harness};
 use crate::session::{Control, RunOptions, Verdict};
+use crate::warn::Warnings;
 
 /// Which tests to run, and the bound each tick runs under.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -119,6 +120,11 @@ pub struct TestReport {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TestRun {
     pub reports: Vec<TestReport>,
+    /// The tests' runs' warnings (warn.rs), each site's once across the
+    /// whole run however many tests reach it, in the order they first
+    /// warned (rulings ▸ Eighty-ninth round 4, question 571 (c)); a test
+    /// whose power-on stopped gives none, as `ldh run`'s does not.
+    pub warnings: Vec<ldh_diag::Diagnostic>,
 }
 
 impl TestRun {
@@ -202,22 +208,34 @@ pub fn run_tests(
     }
     let mut run = TestRun::default();
     let mut guard = Guard::new(guard);
+    let mut warnings = Warnings::default();
     for test in tests {
-        let report = one(checked, test, options.step_budget, &mut guard);
+        let report = one(
+            checked,
+            test,
+            options.step_budget,
+            &mut guard,
+            &mut warnings,
+        );
         let stop = report.outcome == TestOutcome::Interrupted;
         run.reports.push(report);
         if stop {
             break;
         }
     }
+    run.warnings = warnings.list().to_vec();
     Ok(run)
 }
 
+/// One test's report; `warnings` holds the run's so far, and gains this
+/// test's: each test's interpreter starts with them, so a site an earlier
+/// test warned at does not warn again.
 fn one<'a>(
     checked: &'a Checked<'a>,
     test: &'a TestDecl,
     step_budget: u32,
     guard: &mut Guard<'_>,
+    warnings: &mut Warnings,
 ) -> TestReport {
     let report = |ticks, outcome| TestReport {
         name: test.name.clone(),
@@ -232,12 +250,18 @@ fn one<'a>(
         rand_seed: None,
         step_budget,
     };
-    let interp = match Interp::start(checked, &start) {
+    // A copy, so a power-on that stops loses none of the earlier tests'.
+    let interp = Interp::ready(checked, &start).and_then(|mut i| {
+        i.world.warnings = warnings.clone();
+        i.power_on()
+    });
+    let interp = match interp {
         Ok(i) => i,
         Err(error) => return report(0, TestOutcome::Stopped { at: None, error }),
     };
     let mut h = Harness::new(checked, interp, step_budget, guard);
     let outcome = h.body(&test.body.block);
+    *warnings = h.warnings().clone();
     report(h.ticks, outcome)
 }
 
