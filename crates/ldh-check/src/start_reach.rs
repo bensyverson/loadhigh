@@ -7,7 +7,10 @@
 //! elements and a union's first variant's payload. A default is evaluated
 //! where it is reached, so what it names and calls counts there; a
 //! default's own constructions reach further defaults, and a call that
-//! leaves a parameter out reaches the parameter's default.
+//! leaves a parameter out reaches the parameter's default. A payload
+//! variant written bare (`.On`) is a construction that leaves every field
+//! out; a pattern's or an `is` test's variant constructs nothing, and
+//! none reaches a default here (tests/it/rv108_fixes.rs).
 //!
 //! A template's holes, in an initializer or a default, are read where the
 //! template is shown, not at the start (03 ▸ Templates; Revision 206), so
@@ -112,6 +115,9 @@ pub(crate) struct Defaults<'a> {
     callables: HashMap<&'a str, Slots>,
     /// What a place of a record or union type starts with, by its name.
     starts: RefCell<HashMap<String, Rc<[usize]>>>,
+    /// The file and range of every call's callee, when a union has a
+    /// payload: a variant there is not written bare.
+    callees: HashSet<(usize, (usize, usize))>,
 }
 
 impl<'a> Defaults<'a> {
@@ -122,10 +128,21 @@ impl<'a> Defaults<'a> {
             unions: HashMap::new(),
             callables: HashMap::new(),
             starts: RefCell::default(),
+            callees: HashSet::new(),
         };
         for (file, parse) in program.files.iter().enumerate() {
             for item in parse.file().items() {
                 d.item(file, &item);
+            }
+        }
+        if d.unions.values().flatten().any(|(_, f)| !f.is_empty()) {
+            for (file, parse) in program.files.iter().enumerate() {
+                let root = Node::new(parse.root(), parse.source());
+                for call in descendants(root).filter(|n| n.kind() == NodeKind::CallExpr) {
+                    if let Some(head) = call.children().next() {
+                        d.callees.insert((file, head.range()));
+                    }
+                }
             }
         }
         d
@@ -268,29 +285,67 @@ impl<'a> Defaults<'a> {
         out
     }
 
+    /// The defaults of record `record`'s fields that `given` (a table's
+    /// columns) leaves out, in declaration order. A field with no default
+    /// left out is D-ARG-COUNT's (03 ▸ Tables, Revision 195).
+    pub fn left_out_of_record(
+        &self,
+        program: &CheckedProgram<'a>,
+        record: &str,
+        given: &[&str],
+    ) -> Vec<usize> {
+        let (Some(slots), Some(sigs)) = (
+            self.records.get(record),
+            program.symbols.records.get(record),
+        ) else {
+            return Vec::new();
+        };
+        slots
+            .iter()
+            .zip(sigs)
+            .filter(|(_, sig)| !given.contains(&sig.name))
+            .filter_map(|(slot, _)| *slot)
+            .collect()
+    }
+
     /// The defaults call `call` in `file` reaches by leaving their fields
     /// or parameters out: a construction's (a record's or a union
     /// variant's), each left-out field at its default or with none at its
-    /// type's start; a call's left-out parameters' defaults. Empty for any
-    /// other node.
+    /// type's start; a call's left-out parameters' defaults. A payload
+    /// variant written bare (`.On`, `M.On`; 03 ▸ Unions, Revision 32) is a
+    /// construction that leaves every field out (review rv108 F2). Empty
+    /// for any other node.
     pub fn left_out(
         &self,
         program: &CheckedProgram<'a>,
         file: usize,
         call: Node<'a>,
     ) -> Vec<usize> {
-        if call.kind() != NodeKind::CallExpr {
-            return Vec::new();
-        }
+        let (head, bare) = match call.kind() {
+            NodeKind::CallExpr => match call.children().next() {
+                Some(head) => (head, false),
+                None => return Vec::new(),
+            },
+            NodeKind::ImplicitMember | NodeKind::FieldExpr
+                if !self.callees.contains(&(file, call.range())) =>
+            {
+                (call, true)
+            }
+            _ => return Vec::new(),
+        };
         let Some(Callee {
             slots: defaults,
             sigs,
             construction,
-        }) = self.callee(program, file, call)
+        }) = self.callee(program, file, head, call, bare)
         else {
             return Vec::new();
         };
-        let args: Vec<Arg<'_>> = CallExpr(call).args().collect();
+        let args: Vec<Arg<'_>> = if bare {
+            Vec::new()
+        } else {
+            CallExpr(call).args().collect()
+        };
         let mut given = vec![false; sigs.len()];
         for i in 0..args.len() {
             if let Some((p, _)) = param_for(sigs, &args, i) {
@@ -319,16 +374,19 @@ impl<'a> Defaults<'a> {
 
     /// What `call` calls, when it leaves anything out: its fields' or
     /// parameters' defaults and signatures, and whether it is a
-    /// construction.
+    /// construction. `head` is its callee, `call` itself when `bare` (a
+    /// variant written with no parentheses).
     fn callee<'s>(
         &'s self,
         program: &'s CheckedProgram<'a>,
         file: usize,
+        head: Node<'a>,
         call: Node<'a>,
+        bare: bool,
     ) -> Option<Callee<'s, 'a>> {
-        let callee = call.children().next()?;
+        let callee = head;
         let syms = &program.symbols;
-        if callee.kind() == NodeKind::NameRef {
+        if callee.kind() == NodeKind::NameRef && !bare {
             let name = callee.text().trim();
             return match program.resolutions.get(&NodeKey::of(file, callee)) {
                 Some(Resolution::Item(Def::Record)) => Some(Callee {
@@ -344,13 +402,23 @@ impl<'a> Defaults<'a> {
                 _ => None,
             };
         }
-        // A variant, `.On(…)` or `M.On(…)`, is typed as its union.
+        // A variant, `.On(…)` or `M.On(…)`, is typed as its union; bare,
+        // `M.On` names the union itself, not a field of a value.
         let Some(Ty::Union(union)) = program.expr_types.get(&NodeKey::of(file, call)) else {
             return None;
         };
         let member = match callee.kind() {
             NodeKind::ImplicitMember => callee.text().trim().trim_start_matches('.').trim(),
-            NodeKind::FieldExpr => callee.words().last()?.text,
+            NodeKind::FieldExpr
+                if !bare
+                    || callee.children().next().is_some_and(|base| {
+                        base.kind() == NodeKind::NameRef
+                            && program.resolutions.get(&NodeKey::of(file, base))
+                                == Some(&Resolution::Item(Def::Union))
+                    }) =>
+            {
+                callee.words().last()?.text
+            }
             _ => return None,
         };
         let (_, defaults) = self
@@ -358,6 +426,10 @@ impl<'a> Defaults<'a> {
             .get(union.as_str())?
             .iter()
             .find(|(v, _)| *v == member)?;
+        // A bare variant with no payload leaves nothing out.
+        if bare && defaults.is_empty() {
+            return None;
+        }
         let sigs = syms
             .unions
             .get(union.as_str())?

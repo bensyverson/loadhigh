@@ -227,6 +227,10 @@ catalog! {
         [("reader", "the initializer of var x"), ("read", "later"), ("var", "x")],
         also "{reader} reads var {var} itself, which has not started",
         [("reader", "the initializer of var x"), ("read", "x"), ("var", "x")];
+    TableNotConstant = "D-TABLE-NOT-CONSTANT", Never,
+        "table {table} is in ROM, built at compile time, so the default of {field} it leaves out cannot read {state} ({expr})",
+        "name {column} among the columns of table {table} and give each row a constant",
+        [("table", "foes"), ("field", "Foe.hp"), ("state", "var level"), ("expr", "level"), ("column", "hp")];
     MixedTypes = "D-MIXED-TYPES", Never,
         "{expr} mixes {a_ty} {a} with {b_ty} {b}; two numbers that meet are one type",
         "write {fix}",

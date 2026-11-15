@@ -21,8 +21,11 @@
 //! Templates; review rv104 F2), and that template's holes are named by
 //! the code that reads it (review rv107 F3; scene_current_calls.rs). A
 //! field default is named where it is evaluated: at a construction that
-//! leaves its field out, and at a top-level `var`'s start, its
-//! initializer's or with none its type's (question 558 (b)).
+//! leaves its field out, at a top-level `var`'s start, its initializer's
+//! or with none its type's (question 558 (b)), at an actor's or a scene's
+//! field with no default, which starts at its type's defaults, and at a
+//! table's rows, built at compile time, when no scene is current, with the
+//! defaults its columns leave out (review rv108 F3, F4).
 //!
 //! Where a kind can be live is W-PARTS-SHARED's "can hold"
 //! (parts_shared.rs ▸ Facts::held, computed once per scene): the kinds a
@@ -133,6 +136,7 @@ pub(crate) fn check<'a>(program: &CheckedProgram<'a>, defaults: &Defaults<'a>) -
             ItemKind::Var if u.item.binding().and_then(|b| b.init()).is_none() => Other::Start,
             ItemKind::Var => Other::Initializer("var"),
             ItemKind::Const => Other::Initializer("let"),
+            ItemKind::Table => Other::Table,
             ItemKind::Actor => match live
                 .get(caller)
                 .and_then(|scenes| scenes.iter().find(|s| **s != scene))
@@ -179,6 +183,9 @@ enum Other<'a> {
     /// A top-level `var` with no initializer starts at its type's defaults,
     /// at power-on too (question 558).
     Start,
+    /// A table is built at compile time, its rows taking the defaults its
+    /// columns leave out (review rv108 F3).
+    Table,
 }
 
 /// One actor or scene naming one scene's field: its first place and how
@@ -201,7 +208,7 @@ impl Cause<'_> {
         let span = program.files[self.file].span(start, end);
         let d = match self.other {
             Other::Spawned(other) => self.spawned(span, other, &named),
-            Other::Current | Other::Initializer(_) | Other::Start => {
+            Other::Current | Other::Initializer(_) | Other::Start | Other::Table => {
                 // 08's second wording for this code (question 222), with
                 // the row's remedy.
                 let (who, place) = match self.other {
@@ -211,6 +218,10 @@ impl Cause<'_> {
                     }
                     Other::Start => {
                         let who = format!("the start of var {}", self.caller);
+                        (who.clone(), who)
+                    }
+                    Other::Table => {
+                        let who = format!("table {}", self.caller);
                         (who.clone(), who)
                     }
                     _ => (self.caller.to_owned(), format!("scene {}", self.caller)),

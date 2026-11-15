@@ -11,7 +11,9 @@
 //! it is shown, not where it is stored (03 ▸ Templates; Revision 206,
 //! confirmed in rulings ▸ Eighty-ninth round 6), so its holes are named
 //! by the code that reads it: a body that reads such a `var`, `let` or
-//! row names what their holes name (review rv107 F3). A read that only
+//! row names what their holes name (review rv107 F3), unless what it reads
+//! holds no text, so cannot show the template (`r.n`; review rv108 F5).
+//! A read that only
 //! copies the template elsewhere counts too, since the checker does not
 //! follow the copy to where it is shown; a top-level initializer's read
 //! stores it again, so it makes that initializer's own template name the
@@ -31,10 +33,11 @@ use ldh_syntax::ast::{Item, ItemKind, Node};
 
 use crate::program::CheckedProgram;
 use crate::start_reach::{Defaults, Of};
+use crate::start_walk::components;
 
 #[path = "scene_current_steps.rs"]
 mod steps;
-use steps::{Index, Mode, Step, initializer, steps};
+use steps::{Index, Mode, Step, field_starts, initializer, steps, table_defaults};
 
 /// A source range, `(start, end)`.
 pub(super) type Range = (usize, usize);
@@ -195,7 +198,11 @@ impl<'a, 'd> Uses<'a, 'd> {
             let steps = match who {
                 Who::Callable(..) => walk(file, node, Mode::Body),
                 Who::Stored(..) => initializer(program, defaults, &index, file, &item, Mode::Shown),
-                Who::Row(..) => row.map_or_else(Vec::new, |r| walk(file, r, Mode::Shown)),
+                Who::Row(..) => {
+                    let mut steps = row.map_or_else(Vec::new, |r| walk(file, r, Mode::Shown));
+                    steps.extend(table_defaults(program, defaults, &item, Mode::Shown));
+                    steps
+                }
                 Who::Default(_) => Vec::new(),
             };
             uses.bodies.push(Body { file, who, steps });
@@ -203,13 +210,20 @@ impl<'a, 'd> Uses<'a, 'd> {
         for (file, parse) in program.files.iter().enumerate() {
             for item in parse.file().items() {
                 let steps = match item.kind {
-                    ItemKind::Actor | ItemKind::Scene => walk(
-                        file,
-                        Node::new(item.syntax(), item.source_text()),
-                        Mode::Body,
-                    ),
+                    ItemKind::Actor | ItemKind::Scene => {
+                        let node = Node::new(item.syntax(), item.source_text());
+                        let mut steps = walk(file, node, Mode::Body);
+                        steps.extend(field_starts(program, defaults, &item));
+                        steps.sort_by_key(|s| s.at().0);
+                        steps
+                    }
                     ItemKind::Var | ItemKind::Const => {
                         initializer(program, defaults, &index, file, &item, Mode::Run)
+                    }
+                    // Built at compile time, when no scene is current: what
+                    // its rows' left-out defaults run.
+                    ItemKind::Table if !item.table_rows().is_empty() => {
+                        table_defaults(program, defaults, &item, Mode::Run)
                     }
                     _ => continue,
                 };
@@ -360,60 +374,4 @@ impl<'a> Found<'a> {
             self.list.push(n);
         }
     }
-}
-
-/// The strongly connected components of the graph whose node `i` has the
-/// edges `edges[i]` (Tarjan's algorithm, with an explicit stack), each in
-/// ascending order, every component after those it reaches.
-fn components(edges: &[Vec<usize>]) -> Vec<Vec<usize>> {
-    const NONE: usize = usize::MAX;
-    let n = edges.len();
-    let (mut index, mut low) = (vec![NONE; n], vec![0; n]);
-    let mut on_stack = vec![false; n];
-    let (mut stack, mut out) = (Vec::new(), Vec::new());
-    let mut next = 0;
-    for root in 0..n {
-        if index[root] != NONE {
-            continue;
-        }
-        let mut frames = vec![(root, 0)];
-        index[root] = next;
-        low[root] = next;
-        next += 1;
-        stack.push(root);
-        on_stack[root] = true;
-        while let Some(&(v, e)) = frames.last() {
-            if let Some(&w) = edges[v].get(e) {
-                frames.last_mut().expect("a frame").1 += 1;
-                if index[w] == NONE {
-                    index[w] = next;
-                    low[w] = next;
-                    next += 1;
-                    stack.push(w);
-                    on_stack[w] = true;
-                    frames.push((w, 0));
-                } else if on_stack[w] {
-                    low[v] = low[v].min(index[w]);
-                }
-                continue;
-            }
-            frames.pop();
-            if let Some(&(u, _)) = frames.last() {
-                low[u] = low[u].min(low[v]);
-            }
-            if low[v] == index[v] {
-                let mut comp = Vec::new();
-                while let Some(w) = stack.pop() {
-                    on_stack[w] = false;
-                    comp.push(w);
-                    if w == v {
-                        break;
-                    }
-                }
-                comp.sort_unstable();
-                out.push(comp);
-            }
-        }
-    }
-    out
 }

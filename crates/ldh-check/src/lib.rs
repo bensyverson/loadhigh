@@ -167,9 +167,10 @@ impl Checked<'_> {
 #[inline(never)]
 fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     let defaults = start_reach::Defaults::collect(program);
+    let reach = start_walk::Reach::collect(program, &defaults);
     let mut out = const_let::check(program, &defaults);
-    out.extend(decl_calls::check(program, &defaults));
-    out.extend(start_order::check(program, &defaults));
+    out.extend(decl_calls::check(program, &defaults, &reach));
+    out.extend(start_order::check(program, &defaults, &reach));
     out.extend(const_cycles::check(program));
     out.extend(imports::declared_and_imported(
         program.files,

@@ -24,13 +24,16 @@
 //! none its type's defaults, runs at power-on outside every trail, so a
 //! proc a default reaches there is refused even as the default's whole
 //! value, at the `var` (question 558 (b), rulings ▸ Eighty-ninth round 2;
-//! start_reach.rs), once per `var` and call, the call labeled.
+//! start_reach.rs), directly or through a `fn` the start calls (review
+//! rv108 F6), once per `var` and call, the call labeled.
 //!
 //! A top-level `let` is evaluated at compile time, so a proc there is
 //! D-LET-NOT-CONSTANT's, and a hole of a top-level `let`'s or `var`'s
 //! template is const_let.rs's; neither is reported here. A proc that
 //! declares no result is D-NO-RESULT's alone (rulings ▸ Forty-seventh
 //! round 1). A task called in one of these places is not judged here.
+
+use std::collections::HashSet;
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
@@ -39,10 +42,13 @@ use ldh_syntax::ast::{Item, ItemKind, Node};
 use crate::const_let::{TOP_PROC_REMEDY, descendants, hole_callee};
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::start_reach::{Defaults, Of};
-use crate::start_walk::{Body, walk_start};
+use crate::start_walk::{Body, Found, Reach};
 use crate::symbols::{Def, FieldSig};
 use crate::tile_handles::label;
 use crate::ty::Ty;
+
+/// A call in a default: its file and range.
+type Call = (usize, (usize, usize));
 
 /// The longest declaration a message quotes before cutting it with an
 /// ellipsis, as hoist.rs quotes a statement's head.
@@ -74,15 +80,33 @@ enum Place<'a> {
 }
 
 /// The diagnostics of every such expression in `program`.
-pub(crate) fn check<'a>(program: &CheckedProgram<'a>, defaults: &Defaults<'a>) -> Vec<Diagnostic> {
+pub(crate) fn check<'a>(
+    program: &CheckedProgram<'a>,
+    defaults: &Defaults<'a>,
+    reach: &Reach<'_, 'a>,
+) -> Vec<Diagnostic> {
     let mut out = Vec::new();
+    // Each body's proc calls in a record's or payload's default, its own
+    // and those of what it reaches, found once (review rv108 F1).
+    let mut summaries = None;
     for (file, parse) in program.files.iter().enumerate() {
         for item in parse.file().items() {
             for (decl, value, place) in values(&item) {
                 out.extend(calls_in(program, file, &item, decl, value, place));
             }
             if item.kind == ItemKind::Var {
-                out.extend(start_calls(program, defaults, file, &item));
+                let summaries = summaries.get_or_insert_with(|| {
+                    reach.summaries(|body, file, node| {
+                        let Body::Default(i) = body else { return None };
+                        (!matches!(defaults.list[i].of, Of::Param { .. })
+                            && node.kind() == NodeKind::CallExpr
+                            && writes_from_an_expression(program, file, node, &[]))
+                        .then(|| (file, node.range()))
+                    })
+                });
+                out.extend(start_calls(
+                    program, defaults, reach, summaries, file, &item,
+                ));
             }
         }
     }
@@ -90,13 +114,17 @@ pub(crate) fn check<'a>(program: &CheckedProgram<'a>, defaults: &Defaults<'a>) -
 }
 
 /// D-PROC-IN-EXPRESSION at top-level `var` `item` in `file` for each proc
-/// call or ring pop in a record's or payload's default its start reaches:
-/// at the construction in the initializer that leaves the field out, or
-/// at the `var`'s name, the call labeled. A parameter's default is
-/// refused where it is declared, whatever reaches it.
+/// call or ring pop in a record's or payload's default its start reaches,
+/// directly or through the `fn`s it calls (review rv108 F6): at the
+/// construction or call in the initializer that reaches it, or at the
+/// `var`'s name, the call labeled. A parameter's default is refused where
+/// it is declared, whatever reaches it, and a `fn`'s own proc call is the
+/// `fn`'s D-FN-IMPURE.
 fn start_calls<'a>(
     program: &CheckedProgram<'a>,
     defaults: &Defaults<'a>,
+    reach: &Reach<'_, 'a>,
+    summaries: &[Vec<Found<'a, Call>>],
     file: usize,
     item: &Item<'a>,
 ) -> Vec<Diagnostic> {
@@ -104,20 +132,17 @@ fn start_calls<'a>(
         return Vec::new();
     };
     let mut found = Vec::new();
-    walk_start(program, defaults, file, item, None, |v| {
-        let Body::Default(i) = v.body else { return };
-        let d = &defaults.list[i];
-        if matches!(d.of, Of::Param { .. })
-            || v.node.kind() != NodeKind::CallExpr
-            || !writes_from_an_expression(program, v.file, v.node, &[])
-        {
-            return;
+    let mut seen = HashSet::new();
+    for root in reach.roots(file, item) {
+        for &b in &root.reached {
+            for f in &summaries[b] {
+                let Body::Default(i) = f.body else { continue };
+                if seen.insert(f.key) {
+                    found.push((root.root, f.key, (i, f.node)));
+                }
+            }
         }
-        let at = (v.file, v.node.range());
-        if !found.iter().any(|(_, f, _)| *f == at) {
-            found.push((v.root, at, (i, v.node)));
-        }
-    });
+    }
     let parse = &program.files[file];
     found
         .into_iter()

@@ -12,15 +12,15 @@
 //! `let` read is a constant, so neither is judged here. A proc's call is
 //! D-PROC-IN-EXPRESSION's at the `var`, so its body is not followed.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
-use ldh_syntax::ast::ItemKind;
+use ldh_syntax::ast::{ItemKind, Node};
 
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::start_reach::Defaults;
-use crate::start_walk::{Body, fn_bodies, walk_start};
+use crate::start_walk::{Body, Reach};
 use crate::symbols::Def;
 use crate::tile_handles::label;
 
@@ -34,7 +34,11 @@ type Early<'a> = (
 );
 
 /// The diagnostics of every top-level `var`'s start in `program`.
-pub(crate) fn check<'a>(program: &CheckedProgram<'a>, defaults: &Defaults<'a>) -> Vec<Diagnostic> {
+pub(crate) fn check<'a>(
+    program: &CheckedProgram<'a>,
+    defaults: &Defaults<'a>,
+    reach: &Reach<'_, 'a>,
+) -> Vec<Diagnostic> {
     // Where each `var` is declared, the first of a name (a second is
     // D-DECLARED-TWICE).
     let mut declared: HashMap<&str, (usize, usize)> = HashMap::new();
@@ -50,7 +54,27 @@ pub(crate) fn check<'a>(program: &CheckedProgram<'a>, defaults: &Defaults<'a>) -
     if declared.is_empty() {
         return Vec::new();
     }
-    let fns = fn_bodies(program);
+    let read_at = |file: usize, node: Node<'a>| -> Option<(&'a str, (usize, usize))> {
+        if node.kind() != NodeKind::NameRef
+            || program.resolutions.get(&NodeKey::of(file, node))
+                != Some(&Resolution::Item(Def::Var))
+        {
+            return None;
+        }
+        let read = node.text().trim();
+        declared.get(read).map(|at| (read, *at))
+    };
+    let summaries = reach.summaries(|_, file, node| read_at(file, node));
+    // Each summary's reads by where the `var` read is declared, the last
+    // first, so a start takes only those declared at or after it.
+    let by_decl: Vec<Vec<usize>> = summaries
+        .iter()
+        .map(|s| {
+            let mut order: Vec<usize> = (0..s.len()).collect();
+            order.sort_by_key(|&k| std::cmp::Reverse(s[k].key.1));
+            order
+        })
+        .collect();
     let mut out = Vec::new();
     for (file, parse) in program.files.iter().enumerate() {
         for item in parse.file().items().filter(|i| i.kind == ItemKind::Var) {
@@ -62,22 +86,35 @@ pub(crate) fn check<'a>(program: &CheckedProgram<'a>, defaults: &Defaults<'a>) -
             let has_init = item.binding().and_then(|b| b.init()).is_some();
             // Each `var` read early, at its first place.
             let mut early: Vec<Early<'a>> = Vec::new();
-            walk_start(program, defaults, file, &item, Some(&fns), |v| {
-                if v.node.kind() != NodeKind::NameRef
-                    || program.resolutions.get(&NodeKey::of(v.file, v.node))
-                        != Some(&Resolution::Item(Def::Var))
+            let mut seen: HashSet<&str> = HashSet::new();
+            for root in reach.roots(file, &item) {
+                if let Some(node) = root.node
+                    && let Some((read, at)) = read_at(file, node)
+                    && at >= here
+                    && seen.insert(read)
                 {
-                    return;
+                    early.push((read, root.root, None));
                 }
-                let read = v.node.text().trim();
-                if declared.get(read).is_none_or(|at| *at < here)
-                    || early.iter().any(|e| e.0 == read)
-                {
-                    return;
+                for &b in &root.reached {
+                    let s = &summaries[b];
+                    let mut found: Vec<usize> = by_decl[b]
+                        .iter()
+                        .copied()
+                        .take_while(|&k| s[k].key.1 >= here)
+                        .collect();
+                    found.sort_unstable();
+                    for k in found {
+                        let f = &s[k];
+                        if seen.insert(f.key.0) {
+                            early.push((
+                                f.key.0,
+                                root.root,
+                                Some((f.file, f.node.range(), f.body)),
+                            ));
+                        }
+                    }
                 }
-                let inner = (v.body != Body::Init).then(|| (v.file, v.node.range(), v.body));
-                early.push((read, v.root, inner));
-            });
+            }
             for (read, root, inner) in early {
                 let reader = if has_init {
                     format!("the initializer of var {var}")
@@ -99,7 +136,6 @@ pub(crate) fn check<'a>(program: &CheckedProgram<'a>, defaults: &Defaults<'a>) -
                         let who = match body {
                             Body::Default(i) => defaults.list[i].describe(),
                             Body::Fn(name) => format!("fn {name}"),
-                            Body::Init => String::new(),
                         };
                         d.with_label(program.files[f].span(s, e), format!("{who} reads {read}"))
                     }

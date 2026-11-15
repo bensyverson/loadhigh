@@ -2,15 +2,16 @@
 //! name and what they reach (callables, field defaults, stored templates),
 //! read in a [`Mode`].
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{Item, Node, Place};
+use ldh_syntax::ast::{Item, ItemKind, Node, Place};
 
 use super::Range;
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::start_reach::{Defaults, Of};
 use crate::symbols::Def;
+use crate::ty::Ty;
 
 /// What a body names and runs, in source order.
 pub(super) enum Step<'a> {
@@ -19,6 +20,15 @@ pub(super) enum Step<'a> {
     Calls(Range, &'a str),
     /// A construction, start or read that reaches the body at this index.
     Reaches(Range, usize),
+}
+
+impl Step<'_> {
+    /// Where the step stands.
+    pub fn at(&self) -> Range {
+        match *self {
+            Step::Names(at, ..) | Step::Calls(at, _) | Step::Reaches(at, _) => at,
+        }
+    }
 }
 
 /// How a walk reads the nodes it meets.
@@ -76,6 +86,69 @@ pub(super) fn initializer<'a>(
         .collect()
 }
 
+/// The steps of actor or scene `item`'s fields with no default: each
+/// starts at its type's defaults, "as if written `R()`" (03 ▸ Records;
+/// review rv108 F4), run and shown where the owner runs, through the
+/// field's name.
+pub(super) fn field_starts<'a>(
+    program: &CheckedProgram<'a>,
+    defaults: &Defaults<'a>,
+    item: &Item<'a>,
+) -> Vec<Step<'a>> {
+    let Some(owner) = item.name().map(|n| n.text) else {
+        return Vec::new();
+    };
+    let sigs = match item.kind {
+        ItemKind::Actor => program.symbols.kinds.get(owner).map(|k| &k.fields),
+        ItemKind::Scene => program.symbols.scenes.get(owner),
+        _ => None,
+    };
+    let Some(sigs) = sigs else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for f in item.fields().iter().filter(|f| f.default().is_none()) {
+        let Some(name) = f.name() else { continue };
+        let Some(sig) = sigs.iter().find(|s| s.name == name.text) else {
+            continue;
+        };
+        let at = (name.token.start, name.token.end());
+        for &i in defaults.of_type(program, &sig.ty).iter() {
+            out.push(Step::Reaches(at, 2 * i));
+            out.push(Step::Reaches(at, 2 * i + 1));
+        }
+    }
+    out
+}
+
+/// The steps of table `item`'s left-out defaults, which every row takes
+/// (review rv108 F3), in `mode`'s layer, through its column list: run
+/// when the table is built, at compile time, and shown where a row is
+/// read.
+pub(super) fn table_defaults<'a>(
+    program: &CheckedProgram<'a>,
+    defaults: &Defaults<'a>,
+    item: &Item<'a>,
+    mode: Mode,
+) -> Vec<Step<'a>> {
+    let Some(sig) = item.name().and_then(|n| program.symbols.tables.get(n.text)) else {
+        return Vec::new();
+    };
+    let columns = item.table_columns();
+    let at = match (columns.first(), columns.last(), item.name()) {
+        (Some(a), Some(b), _) => (a.token.start, b.token.end()),
+        (_, _, Some(n)) => (n.token.start, n.token.end()),
+        _ => return Vec::new(),
+    };
+    let given: Vec<&str> = columns.iter().map(|c| c.text).collect();
+    let layer = usize::from(mode == Mode::Shown);
+    defaults
+        .left_out_of_record(program, sig.row, &given)
+        .into_iter()
+        .map(|i| Step::Reaches(at, 2 * i + layer))
+        .collect()
+}
+
 /// What the nodes under `n` in `file` name and reach, in source order,
 /// read in `mode`.
 pub(super) fn steps<'a>(
@@ -90,6 +163,9 @@ pub(super) fn steps<'a>(
     let mut hole_end = 0;
     // A table read through a row's label, `lines.A`: its base is that row.
     let mut row_base: Option<Range> = None;
+    // The bases of field reads and subscripts whose value holds no text,
+    // so cannot show a stored template (review rv108 F5): `r` in `r.n`.
+    let mut quiet: HashSet<Range> = HashSet::new();
     let mut out = Vec::new();
     for d in n.node.descendants() {
         let n = Node::new(d, n.source);
@@ -130,10 +206,82 @@ pub(super) fn steps<'a>(
         // (in a body or a hole) or copied (into a template); a start's
         // copy is its stored template's.
         if mode != Mode::Run {
-            out.extend(stored_reads(program, index, file, n, &mut row_base));
+            if matches!(n.kind(), NodeKind::FieldExpr | NodeKind::IndexExpr)
+                && (quiet.contains(&at) || holds_no_text(program, file, n))
+                && let Some(base) = n.children().next()
+            {
+                quiet.insert(base.range());
+            }
+            if !quiet.contains(&at) {
+                out.extend(stored_reads(program, index, file, n, &mut row_base));
+            }
         }
     }
     out
+}
+
+/// Whether expression `n` in `file` has a type no text can be part of
+/// (a number, a flag, an enum), so reading it shows no template. A type
+/// the checker did not record may.
+fn holds_no_text(program: &CheckedProgram<'_>, file: usize, n: Node<'_>) -> bool {
+    let Some(ty) = program.expr_types.get(&NodeKey::of(file, n)) else {
+        return false;
+    };
+    let syms = &program.symbols;
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut todo = vec![ty];
+    while let Some(ty) = todo.pop() {
+        match ty {
+            Ty::Unit
+            | Ty::Bool
+            | Ty::Int(_)
+            | Ty::IntLit(_)
+            | Ty::FixedLit
+            | Ty::Fx
+            | Ty::Px
+            | Ty::V2
+            | Ty::Vel2
+            | Ty::Enum(_)
+            | Ty::Tile(_)
+            | Ty::Index(..)
+            | Ty::Frame(_)
+            | Ty::Anim(_) => {}
+            Ty::Optional(t) | Ty::Array(t, _) | Ty::Ring(t, _) => todo.push(t),
+            Ty::Record(r) => {
+                if seen.insert(r) {
+                    todo.extend(
+                        syms.records
+                            .get(r.as_str())
+                            .into_iter()
+                            .flatten()
+                            .map(|f| &f.ty),
+                    );
+                }
+            }
+            Ty::Union(u) => {
+                if seen.insert(u) {
+                    let variants = syms.unions.get(u.as_str()).into_iter().flatten();
+                    todo.extend(variants.flat_map(|v| v.fields.iter().map(|f| &f.ty)));
+                }
+            }
+            // A row stands for its record (03 ▸ Tables).
+            Ty::Row(t, _) => match syms.tables.get(t.as_str()) {
+                Some(sig) if seen.insert(sig.row) => {
+                    todo.extend(
+                        syms.records
+                            .get(sig.row)
+                            .into_iter()
+                            .flatten()
+                            .map(|f| &f.ty),
+                    );
+                }
+                Some(_) => {}
+                None => return false,
+            },
+            _ => return false,
+        }
+    }
+    true
 }
 
 /// The stored templates node `n` in `file` reads: a top-level `var` or

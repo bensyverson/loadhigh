@@ -59,7 +59,8 @@ pub(crate) fn check<'a>(program: &CheckedProgram<'a>, defaults: &Defaults<'a>) -
             }
         }
     }
-    let mut out = Vec::new();
+    let mut memo = Memo::default();
+    let mut out = tables(program, defaults, &fns, &mut memo);
     for (file, parse) in program.files.iter().enumerate() {
         for item in parse.file().items() {
             let decl = match item.kind {
@@ -82,6 +83,7 @@ pub(crate) fn check<'a>(program: &CheckedProgram<'a>, defaults: &Defaults<'a>) -
                 defaults,
                 seen: HashSet::new(),
                 seen_defaults: HashSet::new(),
+                memo: &mut memo,
             };
             let Some((at, state)) = walk.run_time(file, init.syntax()) else {
                 continue;
@@ -100,6 +102,72 @@ pub(crate) fn check<'a>(program: &CheckedProgram<'a>, defaults: &Defaults<'a>) -
                 d
             };
             out.push(d);
+        }
+    }
+    out
+}
+
+/// D-TABLE-NOT-CONSTANT at each table with a row whose columns leave out
+/// a field whose default reads run-time state, as a top-level `let` may
+/// not (review rv108 F3): a table is ROM, built at compile time (03 ▸
+/// Tables). Once per table and default, at the column list, the read
+/// labeled. A cell holds no construction: a union with a payload is no
+/// column's type (D-TABLE-PAYLOAD-UNION).
+/// A scene's field is D-SCENE-NOT-CURRENT's, as it is for a `let`.
+fn tables<'a>(
+    program: &CheckedProgram<'a>,
+    defaults: &Defaults<'a>,
+    fns: &HashMap<&'a str, (usize, Node<'a>)>,
+    memo: &mut Memo<'a>,
+) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    for parse in program.files {
+        for item in parse.file().items().filter(|i| i.kind == ItemKind::Table) {
+            let Some(name) = item.name() else { continue };
+            let Some(sig) = program.symbols.tables.get(name.text) else {
+                continue;
+            };
+            if item.table_rows().is_empty() {
+                continue;
+            }
+            let columns = item.table_columns();
+            let at = match (columns.first(), columns.last()) {
+                (Some(a), Some(b)) => (a.token.start, b.token.end()),
+                _ => (name.token.start, name.token.end()),
+            };
+            let given: Vec<&str> = columns.iter().map(|c| c.text).collect();
+            for i in defaults.left_out_of_record(program, sig.row, &given) {
+                let d = &defaults.list[i];
+                let mut walk = Walk {
+                    program,
+                    fns,
+                    defaults,
+                    seen: HashSet::new(),
+                    seen_defaults: HashSet::from([i]),
+                    memo,
+                };
+                let Some((read, state)) = walk.run_time(d.file, d.expr) else {
+                    continue;
+                };
+                let field = d.field().unwrap_or_default();
+                let column = field.rsplit('.').next().unwrap_or_default();
+                let (start, end) = read.range();
+                let diag = Diagnostic::from_catalog(
+                    Code::TableNotConstant,
+                    parse.span(at.0, at.1),
+                    &[
+                        ("table", name.text),
+                        ("field", &field),
+                        ("state", &state),
+                        ("expr", read.text()),
+                        ("column", column),
+                    ],
+                )
+                .expect("08's template for D-TABLE-NOT-CONSTANT")
+                .with_label(program.files[d.file].span(start, end), d.describe())
+                .with_item(format!("table {}", name.text));
+                out.push(diag);
+            }
         }
     }
     out
@@ -252,6 +320,19 @@ struct Walk<'p, 'a> {
     seen: HashSet<&'a str>,
     /// The defaults searched, each once.
     seen_defaults: HashSet<usize>,
+    /// What each `fn` body and default searched for any `let` found.
+    memo: &'p mut Memo<'a>,
+}
+
+/// The first run-time state each `fn` body and default reads, found once
+/// for every `let` and table (review rv108 F1's shape: a search per `let`
+/// re-read a `fn` every `let` calls). Within a cycle, refused beside as
+/// D-RECURSION or D-TYPE-HOLDS-ITSELF, a body met again while it is
+/// searched counts as reading nothing.
+#[derive(Default)]
+struct Memo<'a> {
+    fns: HashMap<&'a str, Option<String>>,
+    defaults: HashMap<usize, Option<String>>,
 }
 
 impl<'a> Walk<'_, 'a> {
@@ -304,6 +385,12 @@ impl<'a> Walk<'_, 'a> {
                     return Some((n, state));
                 }
             }
+            // A payload variant written bare is a construction too.
+            NodeKind::ImplicitMember | NodeKind::FieldExpr => {
+                if let Some(state) = self.left_out(file, n) {
+                    return Some((n, state));
+                }
+            }
             _ => {}
         }
         n.children().find_map(|c| self.run_time(file, c))
@@ -315,12 +402,20 @@ impl<'a> Walk<'_, 'a> {
         let program = self.program;
         let defaults = self.defaults;
         for i in defaults.left_out(program, file, n) {
+            if let Some(found) = self.memo.defaults.get(&i) {
+                match found {
+                    Some(state) => return Some(state.clone()),
+                    None => continue,
+                }
+            }
             if !self.seen_defaults.insert(i) {
                 continue;
             }
             let d = &defaults.list[i];
-            if let Some((_, state)) = self.run_time(d.file, d.expr) {
-                return Some(state);
+            let found = self.run_time(d.file, d.expr).map(|(_, state)| state);
+            self.memo.defaults.insert(i, found.clone());
+            if found.is_some() {
+                return found;
             }
         }
         None
@@ -330,10 +425,15 @@ impl<'a> Walk<'_, 'a> {
     /// effect facts do not give: a run-time built-in, its callees' included.
     fn fn_body(&mut self, name: &str) -> Option<String> {
         let (&key, &(file, item)) = self.fns.get_key_value(name)?;
+        if let Some(found) = self.memo.fns.get(key) {
+            return found.clone();
+        }
         if !self.seen.insert(key) {
             return None;
         }
-        self.run_time(file, item).map(|(_, state)| state)
+        let found = self.run_time(file, item).map(|(_, state)| state);
+        self.memo.fns.insert(key, found.clone());
+        found
     }
 }
 

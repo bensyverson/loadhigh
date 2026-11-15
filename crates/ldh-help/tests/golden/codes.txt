@@ -25,6 +25,7 @@ ldh help <CODE> shows one code's page:
   D-ARRAY-RULE-NOT-FILL            error    an array rule outside a top-level let is a fill, so it cannot use {what} ({expr})
   D-LET-NOT-CONSTANT               error    let {name} is evaluated at compile time, so it cannot read {state} ({expr})
   D-VAR-NOT-STARTED                error    {reader} reads var {read}, which has not started: vars start in declaration order, and {read} is declared after {var}
+  D-TABLE-NOT-CONSTANT             error    table {table} is in ROM, built at compile time, so the default of {field} it leaves out cannot read {state} ({expr})
   D-MIXED-TYPES                    error    {expr} mixes {a_ty} {a} with {b_ty} {b}; two numbers that meet are one type
   D-MATCH-NOT-EXHAUSTIVE           error    match on {ty} misses {missing}
   D-PATTERN-MISSING-PAYLOAD        error    pattern {written} matches no value: {ty}.{variant} carries a payload ({payload})
