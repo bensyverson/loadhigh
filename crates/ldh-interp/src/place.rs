@@ -173,8 +173,8 @@ impl<'a> Exec<'_, 'a> {
         if self.world.shape.lines {
             self.log_write(p, &value);
         }
-        // Only a part whose variant changes has tiles whose version
-        // changed (04 §7 ▸ Sprite parts; review rv90 F1).
+        // Only a part whose variant changes has slots whose composed
+        // unit changed (04 §7 ▸ Sprite parts; review rv90 F1).
         let before = match p.root {
             Root::Part(..) => Some(self.read(p, env, at)?),
             _ => None,

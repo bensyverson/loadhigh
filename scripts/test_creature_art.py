@@ -120,8 +120,8 @@ TRICKS = [dots(), dots((20, 9, 3)), dots((20, 9, 3))]
 
 
 class Store(unittest.TestCase):
-    """09 ▸ Sprite parts, Revision 25: each distinct composed 8 x 16 unit
-    once, and an index from (frame, unit, each part's variant) to it."""
+    """09 ▸ Sprite parts, Revisions 25 and 26: each distinct composed 8 x 16
+    unit once, and an index from (slot, each part's variant) to it."""
 
     def test_each_distinct_composed_unit_is_stored_once(self):
         # unit 0: one; unit 1: a unit a hat, the first the same as unit 0's
@@ -130,16 +130,39 @@ class Store(unittest.TestCase):
         # agree, and rest plain is blank): 1 + 1 + 5.
         self.assertEqual(art.store([POSES], [HATS], [TRICKS]).units, 7)
 
-    def test_the_index_has_an_entry_for_each_variant_of_the_parts_that_draw_in_a_cell(self):
+    def test_the_index_has_an_entry_for_each_variant_of_the_parts_that_draw_in_a_slot(self):
+        # Revision 26: the index is kept by slot, not by cell, since the
+        # cells that share a slot have the same entries; it was 9 cells and
+        # 18 entries.
         s = art.store([POSES], [HATS], [TRICKS])
-        self.assertEqual(s.cells, 9)                 # units 0, 1 and 5 of three poses
-        self.assertEqual(s.entries, 3 * 1 + 3 * 2 + 3 * 3)
-        self.assertEqual(s.index_bytes, 18 * 1 + 9 * 3)   # one-byte entries: at most 256 units
+        self.assertEqual(s.slots, 5)                 # unit 0's, unit 1's and unit 5's three
+        self.assertEqual(s.entries, 1 + 2 + 3 * 3)
+        self.assertEqual(s.index_bytes, 12 * 1 + 5 * 3)   # one-byte entries: at most 256 units
         self.assertEqual(s.unit_bytes, 7 * 32)
 
     def test_the_first_parts_variants_share_units_and_multiply_the_index(self):
         s = art.store([POSES, POSES], [HATS, HATS], [TRICKS, TRICKS])
-        self.assertEqual((s.units, s.cells, s.entries), (7, 9, 36))
+        self.assertEqual((s.units, s.slots, s.entries), (7, 5, 24))
+
+    def test_frames_share_a_slot_where_their_base_unit_is_the_same(self):
+        # 04 §7 ▸ Sprite parts, Revision 168: unit 0 is the same body on
+        # every pose (one slot); unit 1 is blank in every pose, the hats'
+        # (one slot); unit 5 is blank, the mouth and the mouth half open
+        # (three); the other units no look paints take none.
+        self.assertEqual(art.slots([POSES], [HATS], [TRICKS]), [1, 1, 0, 0, 0, 3, 0, 0])
+
+    def test_a_slot_is_shared_only_where_every_first_part_variant_agrees(self):
+        # A second creature whose sing pose moves its body pixel: unit 0's
+        # rest and change still agree for both creatures, sing does not.
+        other = [POSES[0], dots((1, 0, 1), (20, 8, 1)), POSES[2]]
+        self.assertEqual(art.slots([POSES, other], [HATS, HATS], [TRICKS, TRICKS])[0], 2)
+
+    def test_a_parts_tiles_are_two_for_each_slot_it_draws_in(self):
+        # who paints unit 0's slot and unit 5's sing and change slots, not
+        # the rest slot there (blank) nor unit 1's; the hats draw only in
+        # unit 1, the tricks in unit 5's three slots.
+        self.assertEqual(art.sprite_part_tiles([POSES], [HATS], [TRICKS]),
+                         {"who": 6, "hat": 2, "trick": 6})
 
     def test_check_prints_the_units_and_the_index(self):
         with tempfile.TemporaryDirectory() as d:
@@ -153,12 +176,25 @@ class Store(unittest.TestCase):
         # pixel in shades 1, 2 and 3: three a creature.
         self.assertIn("froggy: 3 distinct 8 x 16 units", out.getvalue())
         self.assertIn("all 15 creatures: 45 distinct 8 x 16 units", out.getvalue())
+        # Each frame marks its pixel in its own shade, so no two frames
+        # share a slot: pulse marks unit 0, wave units 0 and 1, noise unit 1.
+        self.assertIn("pulse sprite slots: 3, 6 tiles (who 6, hat 6, trick 6)", out.getvalue())
+        self.assertIn("wave sprite slots: 6, 12 tiles", out.getvalue())
+        self.assertIn("band (lead pulse, harmony pulse, bass wave, drums noise): 30 tiles", out.getvalue())
 
 
 class Committed(unittest.TestCase):
     def test_the_interpreters_music_app_sheets_are_assembled_from_the_current_art(self):
         self.assertEqual(art.cmd_assemble_check(ART, ASSEMBLED), 0,
                          f"run: python3 -I scripts/creature_art.py assemble {ART} {ASSEMBLED}")
+
+    def test_the_drawn_band_fits_the_128_object_tiles(self):
+        # Question 483: 16 slots for a pulse sprite, 12 for the bass and the
+        # drums, so 112 tiles for the band where a slot pair per cell took 192.
+        families = art._families(art.family_sheets(ART))
+        self.assertEqual({f: sum(art.slots(*families[f])) for f in families},
+                         {"pulse": 16, "wave": 12, "noise": 12})
+        self.assertEqual(art.band_tiles(ART), 112)
 
 
 if __name__ == "__main__":

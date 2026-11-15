@@ -34,7 +34,10 @@ distinct non-blank 8 x 8 tiles (no flips) and what the build stores for the
 poses the program declares (09 ▸ Sprite parts, Revision 25): per creature,
 the distinct composed 8 x 16 units under every hat and trick (`plain`
 counted as a trick variant; no flips; a blank unit takes none), their sum
-over the roster, and each family's sprite with its index's bytes.
+over the roster, and each family's sprite with its index's bytes; then each
+family sprite's video-memory slots (04 §7 ▸ Sprite parts, Revision 168:
+frames share a cell's slot where their base unit is the same for every
+creature), the tiles each part draws in, and the band's object tiles.
 
 `sheet` draws a contact sheet to review: a row per creature, its poses, then
 each hat and trick drawn over the rest pose, then the chooser picture.
@@ -74,6 +77,8 @@ HATS = {
     "noise": ["hiss", "buzz"],
 }
 TRICKS = ["shades", "phones", "bowtie", "feather", "patch"]
+# The app's sprites and the family sheets each reads; each has its own slots.
+SPRITES = {"lead": "pulse", "harmony": "pulse", "bass": "wave", "drums": "noise"}
 CLEAR = (255, 255, 255, 0)
 SHADES = {0: CLEAR, 1: (170, 170, 170, 255), 2: (85, 85, 85, 255), 3: (0, 0, 0, 255)}
 ALLOWED = set(SHADES.values())
@@ -270,43 +275,34 @@ def over(*layers):
 
 
 class Store:
-    """What the build stores for a parted sprite (09 ▸ Sprite parts, Revision 25)."""
+    """What the build stores for a parted sprite (09 ▸ Sprite parts, Revisions 25 and 26)."""
 
-    def __init__(self, units, cells, entries):
-        self.units, self.cells, self.entries = units, cells, entries
+    def __init__(self, units, slots, entries):
+        self.units, self.slots, self.entries = units, slots, entries
         self.unit_bytes = 32 * units
         width = 1 if units <= 256 else 2
-        self.index_bytes = width * entries + 3 * cells
+        self.index_bytes = width * entries + 3 * slots
 
 
 def store(rows, hats, tricks):
     """The distinct composed units and the index of a sprite whose parts are
     who (one row of pose frames per variant), hat and trick (per who
     variant, the trick's `plain` first): every pose under every look, each
-    unit kept once; a live cell (frame, unit) has one entry for each
-    combination of the variants of the parts that draw in it."""
-    kept, cells, entries = set(), 0, 0
-
-    def draws(frames, i):
-        return any(any(units(f)[i]) for f in frames)
-
+    unit kept once; a slot (`slots`) has one entry for each combination of
+    the variants of the parts that draw in it, since the cells that share
+    it have the same."""
+    kept = set()
     for p in range(len(rows[0])):
-        composed = [
-            units(over(row[p], h, t))
-            for row, hs, ts in zip(rows, hats, tricks)
-            for h in hs
-            for t in ts
-        ]
+        composed = [units(over(row[p], h, t)) for row, hs, ts in zip(rows, hats, tricks) for h in hs for t in ts]
         for i in range(len(composed[0])):
-            painted = {c[i] for c in composed if any(c[i])}
-            if not painted:
-                continue
-            kept |= painted
-            cells += 1
-            hat = draws([h for hs in hats for h in hs], i)
-            trick = draws([t for ts in tricks for t in ts], i)
-            entries += len(rows) * (len(hats[0]) if hat else 1) * (len(tricks[0]) if trick else 1)
-    return Store(len(kept), cells, entries)
+            kept |= {c[i] for c in composed if any(c[i])}
+    counts = slots(rows, hats, tricks)
+    hat, trick = _draws(hats), _draws(tricks)
+    entries = sum(
+        n * len(rows) * (len(hats[0]) if hat[i] else 1) * (len(tricks[0]) if trick[i] else 1)
+        for i, n in enumerate(counts)
+    )
+    return Store(len(kept), sum(counts), entries)
 
 
 def cmd_check(art_dir):
@@ -353,7 +349,16 @@ def cmd_check(art_dir):
         for family, names in FAMILIES.items():
             s = store(*([looks[n][k] for n in names] for k in range(3)))
             print(f"{family} sprite: {s.units} units, {s.unit_bytes} bytes; "
-                  f"index {s.cells} cells, {s.entries} entries, {s.index_bytes} bytes")
+                  f"index {s.slots} slots, {s.entries} entries, {s.index_bytes} bytes")
+        band = 0
+        for family, names in FAMILIES.items():
+            parts = [[looks[n][k] for n in names] for k in range(3)]
+            n, t = sum(slots(*parts)), sprite_part_tiles(*parts)
+            band += 2 * n * list(SPRITES.values()).count(family)
+            print(f"{family} sprite slots: {n}, {2 * n} tiles "
+                  f"(who {t['who']}, hat {t['hat']}, trick {t['trick']})")
+        sprites = ", ".join(f"{s} {f}" for s, f in SPRITES.items())
+        print(f"band ({sprites}): {band} tiles of the 128 objects have to themselves")
     for file in sorted(files - known):
         failures += 1
         print(f"FAIL {file}: not a sheet of any creature in the roster")
@@ -456,23 +461,55 @@ def read_rows(path):
     return [frames_of(width, FRAME, pixels[r * FRAME * width : (r + 1) * FRAME * width]) for r in range(height // FRAME)]
 
 
-def part_tiles(art_dir):
-    """For each family's sprite, the tiles of the 8 x 16 units of its frames
-    each part draws in, two a unit (04 §7 ▸ Sprite parts: a part draws in a
-    unit when any of its variants paints a pixel there; a hat or trick is
-    drawn over every pose; a unit streams whole): the most an assignment of
-    that part puts in the stream."""
-    out = {}
-    for family, (poses, hats, tricks) in _families(family_sheets(art_dir)).items():
-        def painted(frames):
-            return 2 * [any(any(u) for u in group) for group in zip(*[units(f) for f in frames])].count(True)
-        each_pose = len(SPRITE_POSES)
-        out[family] = {
-            "who": sum(painted([row[p] for row in poses]) for p in range(each_pose)),
-            "hat": painted([f for row in hats for f in row]) * each_pose,
-            "trick": painted([f for row in tricks for f in row]) * each_pose,
-        }
+def _slot_classes(rows, hats, tricks):
+    """For each unit position, the slots its frames take (04 §7 ▸ Sprite
+    parts, Revision 168): frames share a slot where their base unit there is
+    the same for every variant of the first part (`rows`), since the later
+    parts draw alike over every frame; a cell no look paints takes none.
+    Each slot is the tuple of its base units, one a first-part variant."""
+    later = [a or b for a, b in zip(_draws(hats), _draws(tricks))]
+    out = []
+    for i, drawn in enumerate(later):
+        bases = [tuple(units(row[p])[i] for row in rows) for p in range(len(rows[0]))]
+        out.append(sorted({b for b in bases if drawn or any(any(u) for u in b)}))
     return out
+
+
+def _draws(rows):
+    """For each unit position, whether any frame of `rows` paints there."""
+    frames = [f for row in rows for f in row]
+    return [any(group) for group in zip(*[[any(u) for u in units(f)] for f in frames])]
+
+
+def slots(rows, hats, tricks):
+    """How many video-memory slots (two tiles each) each unit position takes."""
+    return [len(c) for c in _slot_classes(rows, hats, tricks)]
+
+
+def sprite_part_tiles(rows, hats, tricks):
+    """Two tiles for each slot a part draws in (a part draws in a unit when
+    any of its variants paints a pixel there; a unit streams whole): the
+    most an assignment of that part puts in the stream (question 484 (a))."""
+    classes = _slot_classes(rows, hats, tricks)
+
+    def over(part):
+        return 2 * sum(len(c) for c, d in zip(classes, _draws(part)) if d)
+    return {
+        "who": 2 * sum(1 for c in classes for b in c if any(any(u) for u in b)),
+        "hat": over(hats),
+        "trick": over(tricks),
+    }
+
+
+def part_tiles(art_dir):
+    """`sprite_part_tiles` for each family's sprite."""
+    return {f: sprite_part_tiles(*parts) for f, parts in _families(family_sheets(art_dir)).items()}
+
+
+def band_tiles(art_dir):
+    """The object tiles the app's four sprites take, two a slot."""
+    families = _families(family_sheets(art_dir))
+    return sum(2 * sum(slots(*families[f])) for f in SPRITES.values())
 
 
 def _families(sheets):

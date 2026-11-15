@@ -62,6 +62,7 @@ section.sheet { margin-bottom: 14px; }
 .ground { display: inline-block; padding: 8px; border-radius: 6px; border: 1px solid var(--line); }
 .ground canvas { display: block; image-rendering: pixelated; }
 .scales { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.scales.quad { display: grid; grid-template-columns: repeat(2, max-content); justify-content: start; }
 .scales figure { margin: 0; text-align: center; font-size: 11px; color: var(--muted); }
 .big { font-size: 22px; font-weight: 600; }
 .units { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
@@ -760,13 +761,18 @@ function renderSide() {
   br.appendChild(slider); br.appendChild(lab);
   br.appendChild(el("button", { text: S.bop ? "Pause" : "Play", onclick: function () { S.bop = !S.bop; renderSide(); } }));
   bp.appendChild(br);
-  var bs = el("div", { class: "scales" });
+  var bs = el("div", { class: "scales quad" });
   POSES.forEach(function (n, i) {
     var cv = el("canvas", { width: 96, height: 96 + 3 }); bopCanvases.push([cv, composeFor(c, i)]);
     bs.appendChild(el("figure", {}, [ground(cv), el("figcaption", { text: n })]));
   });
+  // A fourth view sings as the app does: sing while its note sounds, then
+  // change for CLOSING ticks (05: 4 ticks, the mouth half closed), then rest.
+  var singCv = el("canvas", { width: 96, height: 96 + 3 });
+  bopCanvases.push([singCv, { cycle: POSES.map(function (n, i) { return composeFor(c, i); }) }]);
+  bs.appendChild(el("figure", {}, [ground(singCv), el("figcaption", { text: "singing" })]));
   bp.appendChild(bs);
-  bp.appendChild(el("p", { class: "muted", text: "One pixel down on the beat, back up half a beat later." }));
+  bp.appendChild(el("p", { class: "muted", text: "One pixel down on the beat, back up half a beat later. Singing: a note on every beat, sounding for half the beat, then the half-open mouth for 4 ticks (as the app shows it), then rest." }));
   side.appendChild(bp);
   bopFrame();
 
@@ -794,7 +800,8 @@ function renderSide() {
 function bopFrame() {
   if (!bopCanvases.length) return;
   var beat = 60000 / S.bpm, t = performance.now() % beat, down = S.bop && t < beat / 2 ? 1 : 0;
-  bopCanvases.forEach(function (b) { paintShades(b[0], b[1], 3, down); });
+  var tick = 1000 / 60, pose = !S.bop ? 0 : t < beat / 2 ? 1 : t < beat / 2 + 4 * tick ? 2 : 0;
+  bopCanvases.forEach(function (b) { paintShades(b[0], b[1].cycle ? b[1].cycle[pose] : b[1], 3, down); });
   bopRaf = requestAnimationFrame(S.bop ? bopFrame : function () {});
 }
 

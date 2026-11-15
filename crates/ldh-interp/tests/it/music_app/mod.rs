@@ -24,8 +24,10 @@ fn files() -> Vec<ldh_syntax::Parse> {
 
 /// The placement's tables as a host would give them. The parts' tiles are
 /// `python3 -I scripts/creature_art.py assemble examples/music/art …`'s
-/// counts on art-1 (three poses; two tiles for each 8 x 16 unit a part
-/// draws in, the most an assignment streams, 04 §7 ▸ Sprite parts); each stream set is the new screen's whole
+/// counts (three poses; two tiles for each video-memory slot a part draws
+/// in, frames sharing a cell's slot where their base unit is the same for
+/// every creature, 04 §7 ▸ Sprite parts, Revision 168: the most an
+/// assignment streams, question 484 (a)); each stream set is the new screen's whole
 /// tile count from spike S13's census (Stage 163, Chooser 197, Flair 156,
 /// Options 230), an upper bound, since tiles already in their slots are
 /// not streamed; Options shows no creature, so its tile set holds none.
@@ -44,7 +46,7 @@ fn placement() -> Placement {
             }
         }
     }
-    let parts = [(48, 18, 48), (48, 18, 48), (48, 12, 48), (48, 12, 48)];
+    let parts = [(32, 14, 32), (32, 14, 32), (24, 4, 24), (24, 4, 24)];
     for (sprite, (who, hat, trick)) in SPRITES.iter().zip(parts) {
         for (part, n) in [("who", who), ("hat", hat), ("trick", trick)] {
             p.part_tiles.insert(((*sprite).into(), part.into()), n);
@@ -270,8 +272,12 @@ fn walk(placement: Option<Placement>) {
     w.press(Button::Select);
     w.settle();
     assert_eq!(w.scene(), "Flair");
-    w.press(Button::Up);
+    // A pulse row's hat is 14 tiles since frames share slots (04 §7 ▸
+    // Sprite parts, Revision 168), which land within a press's two ticks,
+    // so `pending` is read on the tick Up is held.
+    w.step(&[Button::Up]);
     assert_eq!(w.pending("lead"), placed, "the hat part's tiles");
+    w.step(&[]);
     w.settle();
     w.press(Button::Right);
     assert_eq!(w.pending("lead"), placed, "the trick part's tiles");
@@ -334,7 +340,7 @@ fn a_key_script_walks_all_four_screens_with_the_hosts_placement() {
 
 /// With the placement, Chooser's `when !loading` drops a right pressed
 /// while its tiles stream, and a change of creature keeps `lead.pending`
-/// true for the who part's 48 tiles; with none, `loading` ends with the
+/// true for the who part's 32 tiles; with none, `loading` ends with the
 /// fade-out and the map clear (eleven ticks after Select, where the
 /// placement's 197 tiles still stream at twelve), and a right then lands
 /// with `pending` false.
@@ -362,13 +368,15 @@ fn choosers_right_waits_for_loading_and_its_look_for_the_stream() {
     assert_eq!(w.look("lead", "who"), "sophia");
     let looks = &w.stream().sprites;
     assert!(looks["lead"].pending);
-    // The press's two ticks and four more stream 42 of the 48 tiles at 7
-    // a tick, which 32 tiles (two poses) would not outlast.
-    w.tick(4);
+    // The press's two ticks and two more stream 28 of the 32 tiles at 7
+    // a tick (frames share a cell's slots, 04 §7 ▸ Sprite parts, Revision
+    // 168), and the next lands the rest, where a slot pair per cell, 48
+    // tiles, would take three more.
+    w.tick(2);
     let looks = &w.stream().sprites;
-    assert!(looks["lead"].pending, "48 tiles at 7 a tick take 7 ticks");
+    assert!(looks["lead"].pending, "32 tiles at 7 a tick take 5 ticks");
     let n = w.settle();
-    assert!((1..=2).contains(&n), "48 tiles at 7 a tick: 6 + {n}");
+    assert!((1..=2).contains(&n), "32 tiles at 7 a tick: 4 + {n}");
     let looks = &w.stream().sprites;
     assert!(!looks["lead"].pending);
 }
