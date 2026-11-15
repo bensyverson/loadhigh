@@ -4,9 +4,10 @@
 //! to a task, which the task copies at the call (rulings ▸ Thirty-third
 //! round 3). A by-value or `inout` argument naming a place the callee
 //! writes is refused from the effect facts (effects/by_value.rs), which
-//! skips a call refused here; an `inout` argument overlapping a place the
-//! callee only reads, and an actor argument overlapping a field the callee
-//! reads or writes, are not checked yet (open question 272). Each argument
+//! skips a call refused here, and so is an `inout` argument overlapping a
+//! place the callee reads while it writes through that parameter (question
+//! 272 (1), question 524); an actor argument overlapping a field the callee
+//! reads or writes is not checked yet (question 272 (2)). Each argument
 //! binds its parameter by label or else by position (arg_binding.rs ▸
 //! param_for).
 

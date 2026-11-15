@@ -266,6 +266,27 @@ start S
     );
 }
 
+/// An `inout` argument may overlap a global the callee reads when the
+/// callee never writes through its parameter (question 524 (b)): both
+/// names read the caller's one place.
+#[test]
+fn an_inout_the_callee_never_writes_reads_the_global_it_names() {
+    let src = format!(
+        "{HEAD}var a: u8 = 5\nvar g: u8 = 0
+proc p(inout r: u8) {{
+  g = a + r
+}}
+scene S {{
+  p(&a)
+  loop {{ yield }}
+}}
+start S
+"
+    );
+    let r = records(&src, 1, &[]);
+    assert_eq!((r[0].vars["a"], r[0].vars["g"]), (5, 10));
+}
+
 /// A kill bumps the slot's generation in phase 5 (04 ▸ 3 ▸ Lifecycle), so
 /// the next actor in the slot has generation 1. (The S2 prototype never
 /// bumps one; no frozen trace reuses a slot.)

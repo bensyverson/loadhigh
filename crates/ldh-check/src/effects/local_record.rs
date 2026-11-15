@@ -53,6 +53,12 @@ impl<'a> Walker<'_, 'a> {
     }
 
     pub(super) fn write(&mut self, t: Target, at: Node<'a>) {
+        if let Target::Param(n) = &t
+            && !self.forwarding
+            && !self.out.param_writes.contains(n)
+        {
+            self.out.param_writes.push(n.clone());
+        }
         if self.writes_mid_statement(at) {
             self.event(Event::Write(t.clone()));
         }

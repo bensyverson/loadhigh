@@ -9,8 +9,10 @@
 //! `inout` (D-INOUT-IN-TASK), so a task's call is never refused here.
 //! D-EXCLUSIVITY in its second wording, at the call. An `inout` argument
 //! overlapping a place the callee reads, its callees' reads included, and
-//! does not write is refused in the third wording (question 272 (1)): the
-//! callee would read its own writes through it. An actor argument against
+//! does not write is refused in the third wording (question 272 (1)) when
+//! the callee, or a callee of its, writes through that parameter (question
+//! 524 (b); facts.rs ▸ Effects::param_writes): the callee would read its
+//! own writes through it. An actor argument against
 //! the callee's facts is not checked (question 272 (2); the facts name an
 //! actor's field by kind, so a write through the callee's own parameter
 //! would overlap its argument). A call exclusivity.rs
@@ -71,7 +73,7 @@ pub(crate) fn check(
             )
             .expect("08's second wording for D-EXCLUSIVITY")
         } else if p.lent
-            && let Some(read) = callee_read(program, ctx, call.name, &p.target)
+            && let Some(read) = lent_read(program, ctx, call.name, p.param, &p.target)
         {
             Diagnostic::from_catalog_alternative(
                 Code::Exclusivity,
@@ -96,10 +98,11 @@ pub(crate) fn check(
 
 /// Each argument of a body's calls bound to an `inout` parameter without
 /// `&` (D-INOUT-UNMARKED) whose place the callee writes otherwise, with
-/// that write, or else reads, with that read: `&` before it would make the
-/// call D-EXCLUSIVITY by [`check`]'s rule, so the elaborator withholds the
-/// fix (review rv59 F1; 08 D-INOUT-UNMARKED, Revision 192). A task takes
-/// no `inout` (D-INOUT-IN-TASK).
+/// that write, or else reads while writing through that parameter, with
+/// that read: `&` before it would make the call D-EXCLUSIVITY by
+/// [`check`]'s rule, so the elaborator withholds the fix (review rv59 F1;
+/// 08 D-INOUT-UNMARKED, Revisions 192 and 216). A task takes no `inout`
+/// (D-INOUT-IN-TASK).
 pub(crate) fn lent_overlaps(
     program: &CheckedProgram<'_>,
     b: &Body<'_>,
@@ -112,7 +115,7 @@ pub(crate) fn lent_overlaps(
             let callee = l.calls[p.call].name;
             let lent = match callee_write(program, ctx, callee, &p.target) {
                 Some(w) => Lent::Written(w.clone()),
-                None => Lent::Read(callee_read(program, ctx, callee, &p.target)?.clone()),
+                None => Lent::Read(lent_read(program, ctx, callee, p.param, &p.target)?.clone()),
             };
             Some((SourceRange::of(b.file, p.arg), lent))
         })
@@ -125,27 +128,32 @@ pub(crate) fn lent_overlaps(
 pub enum Lent {
     /// A place the callee writes otherwise.
     Written(Target),
-    /// A place the callee reads and does not write otherwise.
+    /// A place the callee reads, and does not write otherwise, while it
+    /// writes through the parameter.
     Read(Target),
 }
 
 /// The first place callable `callee` reads, its callees' reads included,
-/// that overlaps `target`: the third wording's half (question 272 (1)).
-fn callee_read<'e>(
+/// that overlaps `target`, when `callee` writes through its parameter
+/// `param`, its callees' writes included: the third wording's half
+/// (question 272 (1), question 524 (b)).
+fn lent_read<'e>(
     program: &CheckedProgram<'_>,
     ctx: &'e Context<'_, '_>,
     callee: &str,
+    param: &str,
     target: &Target,
 ) -> Option<&'e Target> {
-    ctx.callable(callee)?
-        .reads
-        .iter()
-        .find(|r| overlaps(program, r, target))
+    let e = ctx.callable(callee)?;
+    if !e.param_writes.iter().any(|p| p == param) {
+        return None;
+    }
+    e.reads.iter().find(|r| overlaps(program, r, target))
 }
 
 /// The first place callable `callee` writes, its callees' writes included,
 /// that overlaps `target`: D-EXCLUSIVITY's half against the callee's own
-/// writes, which [`check`] reports and [`lent_written`] foresees. None for
+/// writes, which [`check`] reports and [`lent_overlaps`] foresees. None for
 /// a callee whose facts are unknown.
 fn callee_write<'e>(
     program: &CheckedProgram<'_>,

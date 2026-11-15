@@ -1,8 +1,9 @@
 //! An `inout` argument may not overlap a global or field its callee writes,
 //! its callees' writes included (03 ▸ Callables ▸ Parameters ▸
 //! Exclusivity; leaf `FsvTEA`): D-EXCLUSIVITY in its second wording, as for
-//! a by-value argument (by_value_exclusivity.rs). A callee that only reads
-//! the place is the third wording (question 272 (1)).
+//! a by-value argument (by_value_exclusivity.rs). A callee that reads
+//! the place and writes through its parameter is the third wording
+//! (question 272 (1); exclusivity_read_half.rs, question 524).
 
 fn parse_ok(src: &str) -> ldh_syntax::Parse {
     let parse = ldh_syntax::check("t.ldh", src);

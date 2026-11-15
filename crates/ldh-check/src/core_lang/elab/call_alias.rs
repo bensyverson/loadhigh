@@ -5,7 +5,7 @@
 //! rule (exclusivity.rs ▸ clashes), fed the Core's arguments. So is a
 //! place the callee writes otherwise, its callees' writes included (review
 //! rv59 F1): that half of D-EXCLUSIVITY is judged by the effect pass
-//! (effects/by_value.rs ▸ lent_written), whose verdict this reads.
+//! (effects/by_value.rs ▸ lent_overlaps), whose verdict this reads.
 
 use ldh_syntax::ast::LitKind;
 

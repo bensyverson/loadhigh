@@ -21,7 +21,10 @@ runs the same inputs on it.
 
 Test-only reads: scroll_x_at(line) and scroll_y_at(line) give the scroll a
 screen line was drawn with, so a raster band is tested by value:
-expect scroll_x_at(120) == ROAD[120]. Use them only in tests.
+expect scroll_x_at(120) == ROAD[120]. shown(t) is true while text t
+stands on one screen row (expect within 30: shown("GAME OVER")), and
+played(s) takes a sound effect (not run on the interpreter yet). Use
+them only in tests.
 
 A test may call game code (save(0), a proc). Such a test runs on the
 interpreter only, and --on rom reports it skipped, never passed. The rest

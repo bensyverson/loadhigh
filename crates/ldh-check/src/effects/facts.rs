@@ -129,6 +129,13 @@ pub struct Effects {
     /// `writes` and `reads` are then a lower bound, and a rule that needs
     /// the absence of an effect does not fire.
     pub complete: bool,
+    /// Each of the callable's own `inout` parameters it writes through, by
+    /// name: an assignment through it (a field or element of it included),
+    /// a method that changes it, or `&` passing it on to a parameter its
+    /// callee writes through, recursion included (D-EXCLUSIVITY's third
+    /// wording needs the write; question 524). A pass to a callee whose
+    /// parameters or facts are unknown counts as a write.
+    pub param_writes: Vec<String>,
 }
 
 impl Effects {
@@ -162,7 +169,8 @@ pub struct EffectFacts {
     /// narrowing a wait ends (question 282).
     pub(crate) killable: HashSet<String>,
     /// Each argument bound to an `inout` parameter without `&` whose place
-    /// the callee writes otherwise or reads, with that write or read
+    /// the callee writes otherwise, or reads while writing through that
+    /// parameter, with that write or read
     /// (by_value.rs ▸ lent_overlaps): D-INOUT-UNMARKED's fix is withheld
     /// there.
     pub(crate) lent_overlaps: HashMap<SourceRange, super::Lent>,

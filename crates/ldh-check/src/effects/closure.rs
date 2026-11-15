@@ -262,7 +262,31 @@ fn close_one(
         reads: reads.list,
         waits,
         complete,
+        param_writes: param_writes(g, i, done),
     }
+}
+
+/// Body `i`'s writes through its own `inout` parameters (facts.rs ▸
+/// Effects::param_writes): its own, and each forwarded to a parameter its
+/// callee writes through, or to a callee whose facts are unknown. A
+/// callee in the body's own cycle is left to [`close_cycle`]'s fixed
+/// point.
+fn param_writes(g: &Graph<'_, '_, '_>, i: usize, done: &[Option<Effects>]) -> Vec<String> {
+    let local = &g.locals[i];
+    let mut out = local.param_writes.clone();
+    for f in &local.forwards {
+        let call = &local.calls[f.call];
+        let closed = match g.callees[i][f.call] {
+            Some(j) if g.comp[j] == g.comp[i] => continue,
+            Some(j) => done[j].as_ref(),
+            None => g.external.get(call.name).copied(),
+        };
+        let written = closed.is_none_or(|e| e.param_writes.iter().any(|p| p == f.param));
+        if written && !out.contains(&f.own) {
+            out.push(f.own.clone());
+        }
+    }
+    out
 }
 
 /// The members of a cycle: each its own effects and the cycle's, waits
@@ -298,5 +322,27 @@ fn close_cycle(g: &Graph<'_, '_, '_>, members: &[usize], done: &mut [Option<Effe
         e.waits = Waits::Timed;
         e.complete = false;
         done[m] = Some(e);
+    }
+    // A write through a parameter forwarded around the cycle: grows until
+    // no member gains one, each pass adding at least one of the members'
+    // finitely many parameters.
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for &m in members {
+            for f in &g.locals[m].forwards {
+                let Some(j) = g.callees[m][f.call].filter(|&j| g.comp[j] == id) else {
+                    continue;
+                };
+                let written = done[j]
+                    .as_ref()
+                    .is_some_and(|e| e.param_writes.iter().any(|p| p == f.param));
+                let e = done[m].as_mut().expect("a member closed above");
+                if written && !e.param_writes.contains(&f.own) {
+                    e.param_writes.push(f.own.clone());
+                    grew = true;
+                }
+            }
+        }
     }
 }

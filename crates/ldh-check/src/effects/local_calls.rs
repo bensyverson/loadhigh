@@ -5,12 +5,13 @@
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Arg, Node, Place, PlaceSeg};
 
-use super::{Step, Walker};
+use super::{Forward, Step, Walker};
 use crate::arg_binding::param_for;
 use crate::builtins;
 use crate::effects::calls::{Call, Callee};
 use crate::effects::facts::{Device, Target, Waits};
 use crate::effects::site::{CallPos, Event, Site};
+use crate::effects::storage::Storage;
 use crate::effects::walk::id;
 use crate::symbols::Def;
 
@@ -106,7 +107,7 @@ impl<'a> Walker<'_, 'a> {
     pub(super) fn leave(&mut self, index: usize) {
         let c = self.out.calls[index];
         if matches!(c.callee, Callee::User(_) | Callee::Unknown) {
-            self.inout_args(&c);
+            self.inout_args(&c, index);
         }
         if matches!(c.callee, Callee::User(_)) {
             self.by_value_args(&c, index);
@@ -120,10 +121,14 @@ impl<'a> Walker<'_, 'a> {
         }
     }
 
-    /// The writes of call `c`'s `inout` arguments. An argument to an
-    /// `inout` parameter that is not marked `&` cannot be placed, so it
-    /// makes the facts incomplete.
-    fn inout_args(&mut self, c: &Call<'a>) {
+    /// The writes of call `c` (at `index`)'s `inout` arguments. An argument
+    /// to an `inout` parameter that is not marked `&` cannot be placed, so
+    /// it makes the facts incomplete. A `&` argument naming the body's own
+    /// `inout` parameter is still the body's write of that place, but a
+    /// write through the parameter only if the callee writes through the
+    /// one it binds (a [`Forward`]); to a callee whose parameters are not
+    /// known it counts as one.
+    fn inout_args(&mut self, c: &Call<'a>, index: usize) {
         let args = c
             .node
             .child(NodeKind::Args)
@@ -138,7 +143,19 @@ impl<'a> Walker<'_, 'a> {
             if a.is_ref() {
                 match a.place() {
                     Some(p) => {
+                        let bound = sig.and_then(|s| param_for(&s.params, &args, i));
+                        if let (Some((_, param)), (Storage::Target(Target::Param(own)), _)) =
+                            (bound, self.scope.place(p))
+                        {
+                            self.out.forwards.push(Forward {
+                                call: index,
+                                param: param.name,
+                                own,
+                            });
+                            self.forwarding = true;
+                        }
                         self.place_write(p, c.node);
+                        self.forwarding = false;
                     }
                     None => self.unplaced(c.node, a.0.text()),
                 }

@@ -156,7 +156,7 @@ Many ldh-check tests write `use std.<m>` and call made-up members to test what a
 
 ## 2026-11-13 — The elaborator sees no effect facts unless it is handed them
 
-D-EXCLUSIVITY's half against a callee's own writes lives only in the effect pass (effects/by_value.rs), so the elaborator cannot judge it from the Core alone. `core_lang::elaborate` takes `&EffectFacts` and reads the verdict by source range (`EffectFacts::lent_written`); a new elaborator rule that needs a callee's writes should do the same. The elaborator runs twice per `check`: once with no effect facts for the tables, then with them for its verdict (part 12 Revision 61).
+D-EXCLUSIVITY's half against a callee's own writes lives only in the effect pass (effects/by_value.rs), so the elaborator cannot judge it from the Core alone. `core_lang::elaborate` takes `&EffectFacts` and reads the verdict by source range (`EffectFacts::lent_overlaps`, once named `lent_written`); a new elaborator rule that needs a callee's writes should do the same. The elaborator runs twice per `check`: once with no effect facts for the tables, then with them for its verdict (part 12 Revision 61).
 
 ## 2026-11-13 — An `animtiles` is `Def::Asset(AssetKind::Tiles)`
 

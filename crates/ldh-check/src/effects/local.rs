@@ -47,6 +47,16 @@ pub(crate) struct Wait<'a> {
     pub waits: Waits,
 }
 
+/// The body's own `inout` parameter `own` passed on as `&` (whole, or a
+/// field or element of it) to parameter `param` of the callee of the call
+/// at index `call` of the body's calls.
+#[derive(Debug, Clone)]
+pub(crate) struct Forward<'a> {
+    pub call: usize,
+    pub param: &'a str,
+    pub own: String,
+}
+
 /// What a `kill` kills.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Killed {
@@ -72,8 +82,18 @@ pub(crate) struct Local<'a> {
     pub passed: Vec<args::Passed<'a>>,
     /// Each argument bound to an `inout` parameter without `&` that names
     /// such a place: D-INOUT-UNMARKED's fix would lend it (by_value.rs ▸
-    /// lent_written).
+    /// lent_overlaps).
     pub unmarked: Vec<args::Passed<'a>>,
+    /// Each of the body's own `inout` parameters it writes through itself
+    /// (an assignment through it, a field or element of it included, or a
+    /// method that changes it), by name, in first-write order; one it only
+    /// passes on as `&` to a declared callee is in `forwards` instead.
+    pub param_writes: Vec<String>,
+    /// Each `&` argument naming the body's own `inout` parameter, or a
+    /// field or element of it, bound to a declared callee's parameter: the
+    /// body writes through its own only if the callee writes through that
+    /// one (closure.rs ▸ param_writes; question 524).
+    pub forwards: Vec<Forward<'a>>,
     /// Every statement of the body, for the calls' sites.
     pub stmts: Vec<StmtSite<'a>>,
     /// The nodes of `waits`, so a later pass asks whether a statement is a
@@ -138,6 +158,7 @@ pub(crate) fn local<'a>(program: &CheckedProgram<'a>, body: &Body<'a>, env: &Env
         leaves: Vec::new(),
         written: HashSet::new(),
         read: HashSet::new(),
+        forwarding: false,
         cur: top,
     };
     // An explicit stack rather than recursion, so an expression as deep as
@@ -198,6 +219,10 @@ struct Walker<'p, 'a> {
     /// The targets in `out.writes` and `out.reads`, for a linear walk.
     written: HashSet<Target>,
     read: HashSet<Target>,
+    /// Set while a forwarded `&` argument's write is recorded, so it is
+    /// not taken for a write through the body's parameter (local_calls.rs
+    /// ▸ inout_args).
+    forwarding: bool,
     /// The frame of the node being visited.
     cur: Frame,
 }
