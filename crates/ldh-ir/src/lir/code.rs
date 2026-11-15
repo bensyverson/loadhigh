@@ -1,0 +1,268 @@
+//! LIR's code: blocks of ops ending in one terminator (06 ▸ LIR). Values
+//! are typed slots (an owner's field or frame local at an offset from the
+//! owner's base, an absolute `var`, a temporary, a constant); LIR has no
+//! registers or stack, and the backend picks register use per op from the
+//! pattern table.
+
+use serde::{Deserialize, Serialize};
+
+use super::{EventId, KindIx, SceneIx, SiteIx, scalar};
+use crate::ast::ButtonSet;
+use crate::input::Button;
+
+/// A block's index in its script.
+pub type BlockId = usize;
+
+/// Straight-line ops and one terminator. Every wait is a terminator that
+/// names its resume block.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Block {
+    /// The source line the block starts at, and its file's name: what the
+    /// backend names the block's section for (06 ▸ Stages 5).
+    pub file: String,
+    pub line: u32,
+    pub ops: Vec<Op>,
+    pub term: Term,
+}
+
+/// A typed value slot.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Operand {
+    Imm {
+        value: i64,
+        #[serde(with = "scalar")]
+        ty: ldh_tables::Scalar,
+    },
+    /// At `offset` from the current base (`DE`): the owner's field or frame
+    /// local, or in a `for` body the item's field (patterns.md `fld`, `loc`).
+    Base {
+        offset: u16,
+        #[serde(with = "scalar")]
+        ty: ldh_tables::Scalar,
+    },
+    /// The owner's field inside a `for` body, through the saved base
+    /// (patterns.md F1).
+    Saved {
+        offset: u16,
+        #[serde(with = "scalar")]
+        ty: ldh_tables::Scalar,
+    },
+    /// An absolute address: a `var`, a scene field, a single actor's field
+    /// (patterns.md `var`, K7).
+    Abs {
+        address: u16,
+        #[serde(with = "scalar")]
+        ty: ldh_tables::Scalar,
+    },
+    /// An expression temporary, never live across a wait or a call.
+    Tmp {
+        index: u8,
+        #[serde(with = "scalar")]
+        ty: ldh_tables::Scalar,
+    },
+}
+
+impl Operand {
+    pub fn ty(&self) -> ldh_tables::Scalar {
+        match self {
+            Operand::Imm { ty, .. }
+            | Operand::Base { ty, .. }
+            | Operand::Saved { ty, .. }
+            | Operand::Abs { ty, .. }
+            | Operand::Tmp { ty, .. } => *ty,
+        }
+    }
+}
+
+/// An arithmetic or bitwise operator. The wrapping spellings lower to the
+/// same op as the plain ones (06 ▸ LIR: the ROM's plain operators wrap).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Arith {
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Rem,
+    And,
+    Or,
+    Xor,
+    /// `+|`, `-|`: saturating.
+    SatAdd,
+    SatSub,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Compare {
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    Eq,
+    Ne,
+}
+
+/// One straight-line operation.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Op {
+    /// `dst = src`, both of one type.
+    Copy { dst: Operand, src: Operand },
+    /// `dst = a op b` in the operands' one type (04 §6).
+    Bin {
+        op: Arith,
+        dst: Operand,
+        a: Operand,
+        b: Operand,
+    },
+    /// `dst = src` converted between types: a widening, or a cast the ROM
+    /// does unchecked (06 ▸ LIR `Cast`; the checks are the interpreter's).
+    Cast { dst: Operand, src: Operand },
+    /// `dst = cond` as a bool (patterns.md `cmp→bool`).
+    Set { dst: Operand, cond: Cond },
+    /// Spawn a `kind` actor into a slot group (`group` indexes
+    /// [`super::Program::groups`]), then store each argument to
+    /// the new slot's field at its offset (K3).
+    Spawn {
+        kind: KindIx,
+        group: usize,
+        args: Vec<(u16, Operand)>,
+    },
+    /// Mark the current slot kill-pending (K4).
+    Kill,
+    /// `wEmitPos` = the place of the turn running this block (06 ▸ Resume).
+    EmitPlace(u8),
+    /// Call the event's dispatch: the scene's own, directly, from a scene's
+    /// code; the event's vector from a kind's code (K8; Errata 8).
+    Emit { event: EventId, via: EmitVia },
+    /// T16: OR in the site's bit; a pooled `others` site stores its slot
+    /// in `wSuspOwner` first.
+    SuspendSet(SiteIx),
+    /// T16 at the body's end: clear the site's bit alone.
+    SuspendClear(SiteIx),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EmitVia {
+    Direct(SceneIx),
+    Vector,
+}
+
+/// A branch condition: flags a terminator consumes directly.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cond {
+    /// A stored bool (or any integer) is non-zero (T3).
+    Truthy(Operand),
+    Compare {
+        op: Compare,
+        a: Operand,
+        b: Operand,
+    },
+    /// `held.x`, `pressed.x`, `released.x` (K14).
+    Button {
+        #[serde(with = "button_set")]
+        set: ButtonSet,
+        button: Button,
+    },
+    Not(Box<Cond>),
+}
+
+/// What the end of a trail's script stores (T10, T11).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EndAction {
+    /// A D handler: `ret`.
+    Ret,
+    /// The record's resume goes null.
+    Null,
+    /// The record goes back to its idle block.
+    Idle(BlockId),
+    /// `every N` re-arms its timer at N, resuming at its entry.
+    Rearm(u16),
+}
+
+/// A block's terminator.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Term {
+    Goto(BlockId),
+    If {
+        cond: Cond,
+        then: BlockId,
+        otherwise: BlockId,
+    },
+    /// `wait N` on a T record (T6).
+    WaitTicks {
+        n: u16,
+        resume: BlockId,
+    },
+    /// `wait until c`: the resume is `cond`'s pure block, entered at once
+    /// (T8); that block ends in an `If` to `resume` or [`Term::Return`].
+    WaitUntil {
+        cond: BlockId,
+        resume: BlockId,
+    },
+    /// `wait press b`, `wait release b` (T9): the resume is the edge block
+    /// `edge`, which tests the button and falls into `resume`.
+    WaitEdge {
+        edge: BlockId,
+        resume: BlockId,
+    },
+    /// T7.
+    Yield {
+        resume: BlockId,
+    },
+    /// `ret` from the block, the trail left as it is: a false `when`
+    /// guard, an untrue `wait until` or an untaken edge.
+    Return,
+    /// The script ends (T10, T11).
+    End(EndAction),
+    /// T15: `wNextScene` = the scene, then the issuing trail ends.
+    GotoScene {
+        scene: SceneIx,
+        end: EndAction,
+    },
+    /// F1's FOR_INIT: save the base, then visit each slot of the slot
+    /// group `group` that passes the slot test, with the item as the
+    /// base, running `body` (which ends in [`Term::ForNext`]); then `done`.
+    ForPool {
+        group: usize,
+        body: BlockId,
+        done: BlockId,
+    },
+    /// F1's FOR_STEP: the next slot of the loop `ForPool` began.
+    ForNext {
+        group: usize,
+        body: BlockId,
+        done: BlockId,
+    },
+}
+
+mod button_set {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    use crate::ast::ButtonSet;
+
+    pub fn serialize<S: Serializer>(set: &ButtonSet, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(match set {
+            ButtonSet::Held => "held",
+            ButtonSet::Pressed => "pressed",
+            ButtonSet::Released => "released",
+        })
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<ButtonSet, D::Error> {
+        match String::deserialize(d)?.as_str() {
+            "held" => Ok(ButtonSet::Held),
+            "pressed" => Ok(ButtonSet::Pressed),
+            "released" => Ok(ButtonSet::Released),
+            other => Err(serde::de::Error::custom(format!(
+                "`{other}` is not held, pressed or released"
+            ))),
+        }
+    }
+}

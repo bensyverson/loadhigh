@@ -1,0 +1,30 @@
+ldh ir: the compiler's LIR for a game: layout, trails, walks and code
+
+USAGE
+  ldh ir [PATH] [--target T] [--json] [--]
+
+Checks the game as ldh check does and lowers it to LIR, the compiler's
+intermediate form: every byte of state at its address, each owner's
+trails with their record shapes (D none, R 2 bytes, T 4), each scene's
+walk and emit dispatches, and every script as blocks. The text lists the
+memory and each owner's trails; --json prints the whole LIR. It is for
+inspection, not an interchange format, and changes as the backend grows.
+A construct the backend does not lower yet is exit 5, named.
+
+CLASS
+  read: reads the game; changes no file
+
+FLAGS
+  --target T  the machine to lower for (default the game's target:; dmg)
+  --json      print {ok, result: {target, lir}, warnings} as one line
+
+EXIT
+  0  the game lowered
+  2  an unknown flag, or --scene or --script (not built yet)
+  4  PATH is missing or unreadable, holds no .ldh file, or the game has errors
+     (check_failed; ldh check lists them)
+  5  unsupported: the game uses a construct the backend does not lower yet
+
+EXAMPLE
+  ldh ir --json fixtures/programs/r13-wait.ldh
+    the order case's LIR: Late's three T records at +14, +18 and +22

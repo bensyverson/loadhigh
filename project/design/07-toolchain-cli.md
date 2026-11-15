@@ -48,7 +48,7 @@ loadhigh/
 | Read | `check [path] [--target T] [--deny-warnings] [--color]` | parse, type, effects, budgets that need no build; prints diagnostics; **warnings never change the exit code** unless `--deny-warnings` | 0 no errors; 1 errors |
 | Read | `lint [path] [--only CODE] [--deny CODE]` | the lint catalog | 0 / 1 |
 | Read | `budget [path] [--wram] [--rom] [--oam] [--vram] [--writes] [--cycles]` | the static report (06-compilation ▸ Budgets); the cycle figure is labeled an **upper bound** and shown against 100% of the frame with a 60% headroom line (rulings ▸ Twelfth round 25), and OAM shows the spawn-derived worst beside the capacity bound (rulings ▸ Twelfth round 15) | 0; 1 if any budget is over, except the cycle bound, which never sets the exit code alone, since only `measure` can show an overrun |
-| Read | `ir [path] [--scene S] [--script T]` | the LIR, text or `--json` | 0 |
+| Read | `ir [path] [--scene S] [--script T]` | the LIR, text or `--json` (**Revision 56 (2026-11-15, leaf `j1kbwF`):** built as `ldh ir [PATH] [--target T] [--json]`: the text lists memory, each owner's trails with shape and record, and each slot group's addresses; `--json` is `{target, lir}`, the whole `ldh_ir::lir::Program`; a construct the backend does not lower yet is exit 5, `unsupported`, named; `--scene` and `--script` are not built, exit 2) | 0 |
 | Read | `fmt --check` | would the formatter change anything | 0 / 1 |
 | Read | `assets show <name> [--png out.png]` | the converted frames as text, or a contact sheet via gbcli's view | 0 |
 | Act | `new <name> [--kernel platformer|grid]` | a game that checks, runs and builds; one example per edition-1 genre ships here | 0 |

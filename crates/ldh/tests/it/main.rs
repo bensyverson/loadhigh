@@ -3,6 +3,7 @@ mod assets_plan;
 mod cli;
 mod cli_flags;
 mod cli_interp;
+mod cli_ir;
 mod cli_shot;
 mod cli_trace_fixtures;
 mod cli_trace_unions_bands;

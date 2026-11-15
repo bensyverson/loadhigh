@@ -3,7 +3,8 @@
 //! executors read. The trace types are a trace record, a case's inputs and
 //! the layout map, each one struct that both sides of the serialization
 //! seam import (the interpreter and `ldh trace` write traces; the oracle
-//! reads them and the layout). The LIR types are not written yet.
+//! reads them and the layout). The LIR types ([`lir`], design part 06 ▸
+//! LIR) are what `ldh-lower` makes and `ldh-gb` reads.
 //!
 //! A core crate: it does no I/O, spawns no processes, and assumes no threads
 //! and no wall clock (design part 07 ▸ Portability).
@@ -23,6 +24,7 @@ pub mod ast;
 mod input;
 mod json;
 mod layout;
+pub mod lir;
 mod ordered;
 mod trace;
 mod unique;

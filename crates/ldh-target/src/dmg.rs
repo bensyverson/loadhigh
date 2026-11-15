@@ -39,6 +39,9 @@ pub(crate) const PROFILE: Profile = Profile {
     },
     wram: Region::fixed(0xC000, 8 * 1024),
     hram: Region::fixed(0xFF80, 127),
+    // `inc l` steps within a 256-byte page (patterns.md §1).
+    ram_page: 256,
+    stack_bytes: 256,
     // MBC5, ruled (06 ▸ Banking).
     rom: Rom {
         bank_bytes: 16 * 1024,

@@ -88,6 +88,13 @@ pub struct Profile {
     pub oam: Oam,
     pub wram: Region,
     pub hram: Region,
+    /// The RAM page a record keeps to, so a field's bytes are reached by
+    /// stepping the address's low byte: no multi-byte value, owner record
+    /// or slot crosses one (06 ▸ Memory layout).
+    pub ram_page: u16,
+    /// The bytes the call stack takes at the top of WRAM (06 ▸ Memory
+    /// layout, the stack row).
+    pub stack_bytes: u16,
     pub rom: Rom,
     /// The save memory sizes a cartridge offers, in bytes: what `game {
     /// sram: N }` may name (rulings ▸ Forty-second round 2).

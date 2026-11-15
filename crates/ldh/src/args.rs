@@ -25,6 +25,7 @@ pub enum Command {
     Run(PlayArgs),
     Trace(PlayArgs),
     Test(TestArgs),
+    Ir(IrArgs),
     /// A verb of 07 that this `ldh` has not built.
     NotBuilt(Verb),
 }
@@ -36,6 +37,14 @@ pub struct CheckArgs {
     pub target: Option<Target>,
     pub deny_warnings: bool,
     pub color: bool,
+    pub json: bool,
+}
+
+/// `ldh ir [PATH] [--target T] [--json] [--]`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct IrArgs {
+    pub path: Option<String>,
+    pub target: Option<Target>,
     pub json: bool,
 }
 
@@ -138,6 +147,7 @@ pub fn parse(args: &[OsString]) -> Result<Command, UsageError> {
         Verb::Run => crate::args_interp::play(verb, rest).map(Command::Run),
         Verb::Trace => crate::args_interp::play(verb, rest).map(Command::Trace),
         Verb::Test => crate::args_interp::test(rest).map(Command::Test),
+        Verb::Ir => ir(rest),
         // Every built verb has an arm above; an unbuilt one returned early.
         _ => Ok(Command::NotBuilt(verb)),
     }
@@ -193,6 +203,51 @@ fn help(rest: &[String], json: bool) -> Result<Command, UsageError> {
         words.push(arg.clone());
     }
     Ok(Command::Help { words, json })
+}
+
+fn ir(rest: &[String]) -> Result<Command, UsageError> {
+    let mut out = IrArgs::default();
+    let mut args = rest.iter();
+    let mut flags_end = false;
+    while let Some(arg) = args.next() {
+        let positional = flags_end || !is_flag(arg);
+        match arg.as_str() {
+            _ if positional => {
+                if out.path.is_some() {
+                    return Err(UsageError::ExtraArgument {
+                        verb: Verb::Ir,
+                        arg: arg.clone(),
+                    });
+                }
+                out.path = Some(arg.clone());
+            }
+            END_OF_FLAGS => flags_end = true,
+            JSON => out.json = true,
+            TARGET => {
+                let value = args.next().ok_or_else(|| UsageError::MissingValue {
+                    verb: Verb::Ir,
+                    flag: TARGET.to_owned(),
+                })?;
+                let target = value.parse().map_err(|_| UsageError::UnknownTarget {
+                    given: value.clone(),
+                })?;
+                out.target = Some(target);
+            }
+            flag if Verb::Ir.flags_not_built().contains(&flag) => {
+                return Err(UsageError::FlagNotBuilt {
+                    verb: Verb::Ir,
+                    flag: arg.clone(),
+                });
+            }
+            _ => {
+                return Err(UsageError::UnknownFlag {
+                    verb: Verb::Ir,
+                    flag: arg.clone(),
+                });
+            }
+        }
+    }
+    Ok(Command::Ir(out))
 }
 
 fn check(rest: &[String]) -> Result<Command, UsageError> {

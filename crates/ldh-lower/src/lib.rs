@@ -1,5 +1,8 @@
-//! Lowers the typed AST to LIR: layouts, schedules, banks and the pattern
-//! table.
+//! Lowers the typed AST to LIR (design part 06 ▸ LIR): the static memory
+//! layout, trail shapes and records, the compiled walk per scene and per
+//! kind, `emit` dispatches with their raise rules, and each script as
+//! blocks; and the layout map the oracle reads (06 ▸ The target seam).
+//! Machine facts come from ldh-target's profile only.
 //!
 //! A core crate: it does no I/O, spawns no processes, and assumes no threads
 //! and no wall clock (design part 07 ▸ Portability).
@@ -13,3 +16,29 @@
     clippy::disallowed_methods,
     clippy::disallowed_types
 )]
+
+mod analysis;
+mod code;
+mod code_waits;
+mod error;
+mod expr;
+mod layout_map;
+mod memory;
+mod model;
+mod program;
+mod statics;
+mod waits;
+mod walk;
+
+pub use error::LowerError;
+pub use layout_map::{layout_map, path_in_scene};
+
+use ldh_ir::lir;
+
+/// Lowers a checked program to LIR (06 ▸ Stages 4): the static layout,
+/// each trail's shape and record, the compiled walk per scene and per
+/// kind, the dispatches and their raise rules, and every script as
+/// blocks. A program the checker refused is [`LowerError::NotRunnable`].
+pub fn lower(checked: &ldh_check::Checked<'_>) -> Result<lir::Program, LowerError> {
+    program::lower(checked)
+}

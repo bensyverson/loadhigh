@@ -1,0 +1,135 @@
+//! Trail records and the scene union (06 ▸ Memory layout; patterns.md
+//! §8): records in trail order after the fields, a 2-byte raise link
+//! before a record a raise can mark, each scene's owner record at the
+//! union's start, and each slot group first-fit at one address in every
+//! scene that holds it, each owner on a 16-byte boundary and no slot across
+//! a page (the pool stride rule of patterns.md §9).
+
+use ldh_ir::lir::{Shape, Symbol};
+
+use crate::LowerError;
+use crate::statics::Statics;
+
+/// Where an owner's records sit: per trail, the record's offset (None for
+/// D), and the record's end.
+pub(crate) struct Records {
+    pub offsets: Vec<Option<u16>>,
+    pub end: u16,
+}
+
+/// Lays out records after `fields_end`.
+pub(crate) fn records(fields_end: u16, shapes: &[Shape], links: &[bool]) -> Records {
+    let mut at = fields_end;
+    let mut offsets = Vec::new();
+    for (shape, link) in shapes.iter().zip(links) {
+        if *shape == Shape::D {
+            offsets.push(None);
+            continue;
+        }
+        if *link {
+            at += 2;
+        }
+        offsets.push(Some(at));
+        at += if *shape == Shape::T { 4 } else { 2 };
+    }
+    Records { offsets, end: at }
+}
+
+pub(crate) struct Union {
+    pub start: u16,
+    pub len: u16,
+    /// Per group: each slot's address.
+    pub slots: Vec<Vec<u16>>,
+    /// Per scene: the bytes its arm takes from the union's start.
+    pub arm_len: Vec<u16>,
+    pub symbols: Vec<Symbol>,
+}
+
+const OWNER_ALIGN: u16 = 16;
+
+/// Places each scene's owner record and every slot group.
+pub(crate) fn union(
+    statics: &Statics,
+    scene_sizes: &[u16],
+    kind_sizes: &[u16],
+    kind_names: &[String],
+    page: u16,
+) -> Result<Union, LowerError> {
+    let start = statics.union_start;
+    let biggest = scene_sizes.iter().copied().max().unwrap_or(1);
+    if start % page + biggest > page {
+        return Err(LowerError::Unsupported {
+            what: "a scene record that would cross a page".into(),
+            at: String::new(),
+        });
+    }
+    // Per scene, the intervals its arm uses.
+    let mut used: Vec<Vec<(u32, u32)>> = scene_sizes
+        .iter()
+        .map(|&n| vec![(u32::from(start), u32::from(start) + u32::from(n))])
+        .collect();
+    let mut slots = Vec::new();
+    let mut symbols = Vec::new();
+    for g in &statics.groups {
+        let size = kind_sizes[g.kind];
+        if size > page {
+            return Err(LowerError::Unsupported {
+                what: format!("an actor record of {size} bytes, past a page"),
+                at: String::new(),
+            });
+        }
+        let cap = g.capacity;
+        let (stride, align) = if u32::from(cap) * u32::from(size) <= u32::from(page) {
+            (size, OWNER_ALIGN)
+        } else {
+            let s = size.next_power_of_two();
+            (s, s.max(OWNER_ALIGN))
+        };
+        let extent = u32::from(stride) * u32::from(cap - 1) + u32::from(size);
+        let fits = |a: u32| {
+            let one_page = u32::from(cap) * u32::from(size) <= u32::from(page);
+            let page_ok = !one_page || a % u32::from(page) + extent <= u32::from(page);
+            page_ok
+                && g.scenes
+                    .iter()
+                    .all(|&s| used[s].iter().all(|&(lo, hi)| a + extent <= lo || a >= hi))
+        };
+        let mut a = u32::from(start).div_ceil(u32::from(align)) * u32::from(align);
+        while !fits(a) {
+            a += u32::from(align);
+            if a > 0xE000 {
+                return Err(LowerError::Unsupported {
+                    what: "a scene union past WRAM".into(),
+                    at: String::new(),
+                });
+            }
+        }
+        for &s in &g.scenes {
+            used[s].push((a, a + extent));
+        }
+        let addrs: Vec<u16> = (0..cap)
+            .map(|i| (a + u32::from(stride) * u32::from(i)) as u16)
+            .collect();
+        for (i, &addr) in addrs.iter().enumerate() {
+            symbols.push(Symbol {
+                name: format!("wSlot_{}_{}", kind_names[g.kind], g.first_index + i),
+                address: addr,
+                bytes: size,
+            });
+        }
+        slots.push(addrs);
+    }
+    let arm_len: Vec<u16> = used
+        .iter()
+        .map(|v| (v.iter().map(|&(_, hi)| hi).max().unwrap_or(0) - u32::from(start)) as u16)
+        .collect();
+    let len = arm_len.iter().copied().max().unwrap_or(0);
+    symbols.sort_by_key(|s| s.address);
+    Ok(Union {
+        start,
+        len,
+        slots,
+        arm_len,
+        symbols,
+    })
+}

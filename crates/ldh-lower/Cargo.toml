@@ -16,7 +16,12 @@ test = false
 [dependencies]
 ldh-check.workspace = true
 ldh-ir.workspace = true
+ldh-tables.workspace = true
 ldh-target.workspace = true
+
+[dev-dependencies]
+ldh-syntax.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

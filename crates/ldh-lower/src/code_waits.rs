@@ -1,0 +1,97 @@
+//! The wait terminators (patterns.md T6-T9: `wait N`, `yield`, `wait
+//! press`, `wait until`) and spawns (K3), split from code.rs.
+
+use ldh_ir::ast::{self, Origin, WaitFor};
+use ldh_ir::lir::{Cond, Op, Term};
+
+use crate::LowerError;
+use crate::code::{Lower, const_of};
+
+impl Lower<'_> {
+    pub(crate) fn wait(&mut self, o: &Origin, w: &WaitFor) -> Result<(), LowerError> {
+        if self.item.is_some() {
+            return Err(self.unsupported("a wait in a `for` body", o));
+        }
+        let resume = self.new_block(o);
+        match w {
+            WaitFor::Frames(n) => {
+                let Some(n) = const_of(n).filter(|&n| (0..=0xFFFF).contains(&n)) else {
+                    return Err(self.unsupported("a `wait` of a computed or wide count", o));
+                };
+                self.wait_ns.push(n as u32);
+                self.finish(
+                    o,
+                    Term::WaitTicks {
+                        n: n as u16,
+                        resume,
+                    },
+                );
+            }
+            WaitFor::Yield => self.finish(o, Term::Yield { resume }),
+            WaitFor::Press(b) | WaitFor::Release(b) => {
+                let edge = self.new_block(o);
+                let ret = self.ret_block(o);
+                self.finish(o, Term::WaitEdge { edge, resume });
+                let set = if matches!(w, WaitFor::Press(_)) {
+                    ast::ButtonSet::Pressed
+                } else {
+                    ast::ButtonSet::Released
+                };
+                self.enter(edge);
+                let cond = Cond::Button { set, button: *b };
+                self.finish(
+                    o,
+                    Term::If {
+                        cond,
+                        then: resume,
+                        otherwise: ret,
+                    },
+                );
+            }
+            WaitFor::Until(c) => {
+                let test = self.new_block(o);
+                let ret = self.ret_block(o);
+                self.finish(o, Term::WaitUntil { cond: test, resume });
+                self.until_blocks.push(test);
+                self.waited();
+                self.enter(test);
+                self.branch(c, resume, ret)?;
+            }
+        }
+        self.waited();
+        self.enter(resume);
+        Ok(())
+    }
+
+    pub(crate) fn spawn(&mut self, o: &Origin, spawn: &ast::Spawn) -> Result<(), LowerError> {
+        let ast::Spawned::Kind(k) = spawn.kind else {
+            return Err(self.unsupported("a spawn of a protocol", o));
+        };
+        let kind = self.m.kind_ix(k);
+        let group = match spawn.into {
+            ast::SpawnTarget::Single => self.statics.single_group(kind),
+            ast::SpawnTarget::Pool(p) => Some(self.statics.pool_group(p)),
+            ast::SpawnTarget::Param(_) => None,
+        }
+        .ok_or_else(|| self.unsupported("a spawn into a pool parameter", o))?;
+        let mut args = Vec::new();
+        for a in &spawn.args {
+            let (offset, ty) = self.statics.kind_field(kind, a.field)?;
+            match (&a.value.kind, ty) {
+                (ast::ExprKind::Vector { x, y }, None) => {
+                    let x = self.expr(x)?;
+                    let y = self.expr(y)?;
+                    args.push((offset, x));
+                    args.push((offset + 3, y));
+                }
+                (_, Some(_)) => {
+                    let v = self.expr(&a.value)?;
+                    args.push((offset, v));
+                }
+                _ => return Err(self.unsupported("this spawn argument", o)),
+            }
+        }
+        self.op(o, Op::Spawn { kind, group, args });
+        Ok(())
+    }
+}

@@ -1,0 +1,346 @@
+//! LIR, the compiler's intermediate representation (design part 06 ▸ LIR):
+//! a typed, flat, resumable program over static memory, which `ldh-lower`
+//! makes from the typed AST and `ldh-gb` turns into assembly. It is
+//! internal to the compiler; `ldh ir --json` prints it for inspection, and
+//! it is not an interchange format.
+//!
+//! Everything here is target-neutral: offsets, addresses, trail shapes,
+//! walk order, dispatch lists and raise rules follow from the typed AST and
+//! the target's profile, and the code that realizes them (patterns.md) is
+//! the backend's.
+
+mod code;
+mod scalar;
+
+use serde::{Deserialize, Serialize};
+
+use crate::input::Button;
+
+pub use code::{Arith, Block, BlockId, Compare, Cond, EmitVia, EndAction, Op, Operand, Term};
+
+/// A whole lowered program.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Program {
+    pub edition: u32,
+    /// The target's name, as `game { target: … }` spells it.
+    pub target: String,
+    pub memory: Memory,
+    /// The `var`s in declaration order, each `offset` an absolute address.
+    pub vars: Vec<Field>,
+    /// Event names; an event's index here is its [`EventId`].
+    pub events: Vec<String>,
+    /// Actor kinds in declaration order (the walk's order).
+    pub kinds: Vec<Kind>,
+    /// Scenes in declaration order.
+    pub scenes: Vec<Scene>,
+    /// Every pool and single actor's slots, kinds in declaration order;
+    /// a group sits at one address in every scene that holds it.
+    pub groups: Vec<SlotGroup>,
+    pub scripts: Vec<Script>,
+    /// Every suspend site, its bit its index (06 ▸ Resume: each site owns
+    /// one static bit; no two sites that can run in one scene share one).
+    pub suspend_sites: Vec<SuspendSite>,
+    /// The scene index start-up enters.
+    pub start: usize,
+    /// The place `wEmitPos` holds while phase 4 runs: after every turn.
+    pub phase4_place: u8,
+}
+
+pub type EventId = usize;
+pub type ScriptId = usize;
+pub type KindIx = usize;
+pub type SceneIx = usize;
+pub type SiteIx = usize;
+
+/// Static memory: every byte the program's state takes, with a symbolic
+/// name (06 ▸ Memory layout). The hardware layer's own WRAM is the
+/// backend's, from [`Memory::end`] on.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Memory {
+    /// Program words, `var`s, emit vectors and the scene union's records
+    /// and slots, in address order.
+    pub symbols: Vec<Symbol>,
+    /// The scene union: one arm per scene, overlaid.
+    pub union_start: u16,
+    pub union_len: u16,
+    /// The first byte past everything the lowering placed.
+    pub end: u16,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Symbol {
+    pub name: String,
+    pub address: u16,
+    pub bytes: u16,
+}
+
+impl Memory {
+    pub fn symbol(&self, name: &str) -> Option<&Symbol> {
+        self.symbols.iter().find(|s| s.name == name)
+    }
+}
+
+/// A value field of an owner record or a `var`, at a static offset.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Field {
+    /// The trace's name for it: `id`, `pos.x`.
+    pub name: String,
+    pub offset: u16,
+    #[serde(with = "scalar")]
+    pub ty: ldh_tables::Scalar,
+    /// The value the field starts with, raw.
+    pub start: i64,
+}
+
+/// A trail's record shape (06 ▸ Trails; patterns.md §8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Shape {
+    /// A handler whose body never waits: no record.
+    D,
+    /// No timed wait: 2 bytes `{ resume }`.
+    R,
+    /// 4 bytes `{ timer, resume }`, timer first.
+    T,
+}
+
+/// What starts a trail's script.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Trigger {
+    Main,
+    EveryFrame,
+    Every(u32),
+    Press(Button),
+    Release(Button),
+    /// A `when c` edge handler.
+    When,
+    Event(EventId),
+    /// `on hit K`: phase 4 enters it.
+    Hit(KindIx),
+}
+
+/// A trail's idle value: what its record holds when its owner starts and
+/// between triggers (patterns.md §8 ▸ Idle trail values).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Idle {
+    /// No record.
+    None,
+    /// Resume null (hi 0).
+    Null,
+    /// Resume at this block of the trail's script, timer 0.
+    Block(BlockId),
+    /// Resume at the entry with the timer at N (`every N`).
+    Timer(u16),
+}
+
+/// One trail of an owner: a handler or the main script.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Trail {
+    /// `main`, or the handler's trigger as written (`on press a`).
+    pub name: String,
+    pub trigger: Trigger,
+    pub shape: Shape,
+    /// The record's offset in the owner record; None for a D handler.
+    pub record: Option<u16>,
+    /// Whether 2 bytes of raise link sit directly before the record
+    /// (patterns.md §8 ▸ The raise link).
+    pub link: bool,
+    pub idle: Idle,
+    pub script: ScriptId,
+    /// Whether this trail can kill its own slot (CW_KILL follows it).
+    pub kills_self: bool,
+    /// The suspend sites its script holds itself.
+    pub sites: Vec<SiteIx>,
+    /// The suspend sites it can reach only through an `emit`.
+    pub sites_by_emit: Vec<SiteIx>,
+    /// The bits whose suspension freezes this trail, in the second walk
+    /// and at an `emit`'s entry (04 §5).
+    pub frozen_by: Vec<SiteIx>,
+    /// A pooled `others` site in this trail's script: the second walk's
+    /// owner test runs the script only in the issuing slot.
+    pub owner_test: Option<SiteIx>,
+    /// The trail's place in the walk, which `wEmitPos` holds at its turn.
+    pub place: u8,
+}
+
+/// An actor kind's one layout, shared by every scene it lives in.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Kind {
+    pub name: String,
+    /// The kind byte of a live slot, 1 to 63.
+    pub id: u8,
+    pub record_size: u16,
+    /// The root `Actor` fields and the kind's own, at their offsets.
+    pub fields: Vec<Field>,
+    pub trails: Vec<Trail>,
+    pub frame_offset: u16,
+    pub frame_size: u16,
+    /// The kind's walk (patterns.md §9 ▸ `<Kind>_walk`).
+    pub walk: Vec<KindStep>,
+}
+
+/// One step of a kind's walk.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KindStep {
+    /// The trail's shape at its offset: CW_D, CW_R or CW_T.
+    Trail(usize),
+    /// CW_KILL: leave the slot's walk once it is killed.
+    KillTest,
+    /// CW_SUSP at the statement: leave the walk when a bit is set, or
+    /// jump into the kind's second walk at the same point.
+    FreezeTest {
+        sites: Vec<SiteIx>,
+        into_second: bool,
+    },
+}
+
+/// A scene: its owner record, its slots, its walk and its dispatches.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Scene {
+    pub name: String,
+    /// The scene id byte, the record's `+0`.
+    pub id: u8,
+    /// The owner record's address (the union's start).
+    pub record: u16,
+    pub record_size: u16,
+    pub fields: Vec<Field>,
+    pub trails: Vec<Trail>,
+    pub frame_offset: u16,
+    pub frame_size: u16,
+    /// The slot groups this scene's arm holds ([`Program::groups`]), kinds
+    /// in declaration order.
+    pub groups: Vec<usize>,
+    /// Phase 3 (patterns.md §9 ▸ `Phase3_<scene>`).
+    pub walk: Vec<WalkStep>,
+    /// Whether a suspend site can run in this scene: phase 3 opens with
+    /// CW_SUSP and a second walk exists.
+    pub suspends: bool,
+    /// Whether any `emit` in this scene marks a raise, so RAISE_UNMARK
+    /// follows phase 3.
+    pub raise_marks: bool,
+    pub dispatches: Vec<Dispatch>,
+    /// Phase 4's `on hit` handlers, in walk order.
+    pub hits: Vec<HitEntry>,
+    /// The union bytes the scene change clears before this scene starts.
+    pub clear_len: u16,
+}
+
+/// A kind's slots: a pool, or a single actor's one slot.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SlotGroup {
+    pub kind: KindIx,
+    /// The pool's name; None for a single actor.
+    pub pool: Option<String>,
+    /// Each slot's address, in index order.
+    pub slots: Vec<u16>,
+    /// The trace's slot index of the first slot (a kind's slots number
+    /// from 0 across its pools in declaration order).
+    pub first_index: usize,
+    /// The scenes whose arm holds the group.
+    pub scenes: Vec<SceneIx>,
+}
+
+/// One step of a scene's phase 3.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WalkStep {
+    /// A trail of the scene's own record.
+    SceneTrail(usize),
+    /// Each slot of a group ([`Program::groups`]): the slot test, then the
+    /// kind's walk.
+    Slots(usize),
+    /// CW_SUSP at the statement after the step before (after each slot,
+    /// when that step is [`WalkStep::Slots`]).
+    FreezeTest {
+        sites: Vec<SiteIx>,
+        into_second: bool,
+    },
+}
+
+/// Where an owner's record is, for a dispatch entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OwnerAt {
+    Scene,
+    Slot { kind: KindIx, address: u16 },
+}
+
+/// One scene's dispatch of one event (06 ▸ Events): its entries in order.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Dispatch {
+    pub event: EventId,
+    pub entries: Vec<Entry>,
+}
+
+/// One handler entry of a dispatch.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Entry {
+    pub owner: OwnerAt,
+    /// The trail's index in its owner's trails.
+    pub trail: usize,
+    pub script: ScriptId,
+    /// The suspend bits whose suspension keeps this entry out.
+    pub freeze: Vec<SiteIx>,
+    pub raise: Raise,
+    /// Whether the raise pushes the record's link on the raise chain.
+    pub mark: bool,
+    /// The `wait until` blocks the raise must tell apart from a yield or
+    /// a `wait press`, when this entry can leave either.
+    pub until_blocks: Vec<BlockId>,
+}
+
+/// Whether an entry raises the record it leaves waiting (patterns.md ▸ K8
+/// raise; Errata 9).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Raise {
+    Never,
+    Always,
+    /// Ahead when `wEmitPos` is below `place`, or, in the same kind
+    /// (`wEmitPos` within `kind_places`), when the emitter's slot comes
+    /// before the entered one, or is it and `wEmitPos` is below `place`.
+    Compare {
+        place: u8,
+        kind_places: Option<(u8, u8)>,
+    },
+}
+
+/// One `on hit` handler phase 4 enters.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HitEntry {
+    pub kind: KindIx,
+    pub trail: usize,
+    pub target: KindIx,
+    pub freeze: Vec<SiteIx>,
+}
+
+/// A suspend site (T16).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SuspendSite {
+    /// `wSuspend`'s bit: byte `bit / 8`, bit `bit % 8`.
+    pub bit: u8,
+    pub others: bool,
+    pub script: ScriptId,
+    /// A pooled owner's `others` site stores its slot in `wSuspOwner`.
+    pub pooled: bool,
+}
+
+/// A lowered script: a handler body or a main script, as blocks.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Script {
+    /// `Kind.on ping`, `W.main`: unique across the program.
+    pub name: String,
+    pub owner: ScriptOwner,
+    pub trail: usize,
+    pub entry: BlockId,
+    pub blocks: Vec<Block>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScriptOwner {
+    Kind(KindIx),
+    Scene(SceneIx),
+}

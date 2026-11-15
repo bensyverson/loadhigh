@@ -100,7 +100,7 @@ impl Verb {
     pub const fn is_built(self) -> bool {
         matches!(
             self,
-            Verb::Help | Verb::Check | Verb::Run | Verb::Test | Verb::Trace
+            Verb::Help | Verb::Check | Verb::Run | Verb::Test | Verb::Trace | Verb::Ir
         )
     }
 
@@ -114,6 +114,8 @@ impl Verb {
             Verb::Run => &["--sav"],
             // The backend, and the standard library's own tests.
             Verb::Test => &["--on rom", "--on both", "--std"],
+            // One scene's or one script's LIR alone.
+            Verb::Ir => &["--scene", "--script"],
             _ => &[],
         }
     }
@@ -135,6 +137,7 @@ impl Verb {
             Verb::Run => Some(crate::interp_pages::run_page()),
             Verb::Trace => Some(crate::interp_pages::trace_page()),
             Verb::Test => Some(crate::interp_pages::test_page()),
+            Verb::Ir => Some(crate::backend_pages::ir_page()),
             _ => None,
         }
     }

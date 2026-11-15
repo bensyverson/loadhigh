@@ -383,6 +383,20 @@ fn run_trace_and_test_have_pages_with_one_worked_example() {
     }
 }
 
+/// `ldh ir --help`: the compiler's one Read verb so far.
+#[test]
+fn ir_has_a_page_with_one_worked_example() {
+    assert_eq!(page(&["ir"]).text(), golden("verb-ir.txt"));
+    let v = serde_json::to_value(page(&["ir"])).unwrap();
+    assert_eq!(v["class"], "read");
+    assert!(
+        v["example"]["command"]
+            .as_str()
+            .unwrap()
+            .starts_with("ldh ir ")
+    );
+}
+
 #[test]
 fn every_verb_is_built_or_says_it_is_not() {
     for verb in Verb::ALL {

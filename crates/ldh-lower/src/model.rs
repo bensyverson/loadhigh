@@ -1,0 +1,300 @@
+//! The typed AST in walk order: kinds, scenes, pools, `var`s and events in
+//! declaration order (the typed AST's lists are in name order), each
+//! owner's trails (handlers in declaration order, then the main script),
+//! and each trail's `waits` fact.
+
+use ldh_check::Waits;
+use ldh_ir::ast::{self, Origin};
+use ldh_ir::lir::Trigger;
+
+use crate::LowerError;
+use crate::waits::{FirstWaits, body_waits, first_waits};
+
+/// Declaration order: file, then byte offset.
+fn order_key(o: &Origin) -> (u32, u32) {
+    (o.file.0, o.span.start)
+}
+
+fn in_order<T>(items: &[T], origin: impl Fn(&T) -> &Origin) -> Vec<usize> {
+    let mut ix: Vec<usize> = (0..items.len()).collect();
+    ix.sort_by_key(|&i| order_key(origin(&items[i])));
+    ix
+}
+
+/// One trail's source.
+pub(crate) struct TrailSrc<'a> {
+    pub name: String,
+    pub trigger: Trigger,
+    pub body: &'a ast::Body,
+    pub when: Option<&'a ast::Expr>,
+    pub origin: &'a Origin,
+    /// The trigger's own binders (`on hit K as b`), which this slice does
+    /// not lower a use of.
+    pub binders: Vec<ast::LocalSlot>,
+    pub waits: Waits,
+    pub first: FirstWaits,
+}
+
+impl TrailSrc<'_> {
+    pub fn is_main(&self) -> bool {
+        self.trigger == Trigger::Main
+    }
+
+    /// Whether the trail has no record: a handler that never waits.
+    pub fn is_d(&self) -> bool {
+        !self.is_main() && self.waits == Waits::Never && !matches!(self.trigger, Trigger::Every(_))
+    }
+}
+
+/// The program in walk order.
+pub(crate) struct Model<'a> {
+    pub p: &'a ast::Program,
+    /// LIR kind index → typed id.
+    pub kinds: Vec<ast::KindId>,
+    pub scenes: Vec<ast::SceneId>,
+    pub events: Vec<ast::EventId>,
+    pub pools: Vec<ast::PoolId>,
+    /// The `var`s, in declaration order.
+    pub vars: Vec<ast::GlobalId>,
+    pub kind_trails: Vec<Vec<TrailSrc<'a>>>,
+    pub scene_trails: Vec<Vec<TrailSrc<'a>>>,
+    /// Each file's name and line starts, for block positions.
+    files: Vec<(String, Vec<u32>)>,
+}
+
+impl<'a> Model<'a> {
+    pub fn new(checked: &'a ldh_check::Checked<'_>) -> Result<Self, LowerError> {
+        let p = checked.runnable().ok_or(LowerError::NotRunnable)?;
+        let kinds = in_order(&p.kinds, |k| &k.origin)
+            .into_iter()
+            .map(|i| ast::KindId(i as u32))
+            .collect::<Vec<_>>();
+        let scenes = in_order(&p.scenes, |s| &s.origin)
+            .into_iter()
+            .map(|i| ast::SceneId(i as u32))
+            .collect();
+        let events = in_order(&p.events, |e| &e.origin)
+            .into_iter()
+            .map(|i| ast::EventId(i as u32))
+            .collect();
+        let pools = in_order(&p.pools, |e| &e.origin)
+            .into_iter()
+            .map(|i| ast::PoolId(i as u32))
+            .collect();
+        let vars = in_order(&p.globals, |g| &g.origin)
+            .into_iter()
+            .filter(|&i| p.globals[i].mutability == ast::Mutability::Var)
+            .map(|i| ast::GlobalId(i as u32))
+            .collect();
+        let files = checked
+            .program
+            .files
+            .iter()
+            .map(|f| {
+                let starts = std::iter::once(0)
+                    .chain(f.source().match_indices('\n').map(|(i, _)| i as u32 + 1))
+                    .collect();
+                (f.file_name().to_owned(), starts)
+            })
+            .collect();
+        let mut m = Model {
+            p,
+            kinds,
+            scenes,
+            events,
+            pools,
+            vars,
+            kind_trails: Vec::new(),
+            scene_trails: Vec::new(),
+            files,
+        };
+        let facts = &checked.program.effects;
+        for &k in &m.kinds.clone() {
+            let d = &p.kinds[k.index()];
+            let t = m.trails(&d.handlers, &d.script, &d.origin, facts)?;
+            m.kind_trails.push(t);
+        }
+        for &s in &m.scenes.clone() {
+            let d = &p.scenes[s.index()];
+            let t = m.trails(&d.handlers, &d.script, &d.origin, facts)?;
+            m.scene_trails.push(t);
+        }
+        Ok(m)
+    }
+
+    /// The LIR kind index of a typed kind.
+    pub fn kind_ix(&self, k: ast::KindId) -> usize {
+        self.kinds.iter().position(|&x| x == k).expect("every kind")
+    }
+
+    pub fn scene_ix(&self, s: ast::SceneId) -> usize {
+        self.scenes
+            .iter()
+            .position(|&x| x == s)
+            .expect("every scene")
+    }
+
+    pub fn event_ix(&self, e: ast::EventId) -> usize {
+        self.events
+            .iter()
+            .position(|&x| x == e)
+            .expect("every event")
+    }
+
+    /// `file:line` of an origin, and the file and line apart.
+    pub fn position(&self, o: &Origin) -> (String, u32) {
+        match self.files.get(o.file.0 as usize) {
+            Some((name, starts)) => {
+                let line = starts.partition_point(|&s| s <= o.span.start);
+                (name.clone(), line as u32)
+            }
+            None => ("<std>".to_owned(), 0),
+        }
+    }
+
+    pub fn at(&self, o: &Origin) -> String {
+        let (f, l) = self.position(o);
+        format!("{f}:{l}")
+    }
+
+    fn trails(
+        &self,
+        handlers: &'a [ast::Handler],
+        script: &'a ast::Body,
+        owner: &'a Origin,
+        facts: &ldh_check::EffectFacts,
+    ) -> Result<Vec<TrailSrc<'a>>, LowerError> {
+        let mut out = Vec::new();
+        for i in in_order(handlers, |h| &h.origin) {
+            let h = &handlers[i];
+            let (name, trigger, binders) = self.trigger(&h.trigger, &h.origin)?;
+            out.push(self.trail(
+                name,
+                trigger,
+                &h.body,
+                h.when.as_ref(),
+                &h.origin,
+                binders,
+                facts,
+            )?);
+        }
+        if !script.block.is_empty() {
+            out.push(self.trail(
+                "main".into(),
+                Trigger::Main,
+                script,
+                None,
+                owner,
+                vec![],
+                facts,
+            )?);
+        }
+        Ok(out)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn trail(
+        &self,
+        name: String,
+        trigger: Trigger,
+        body: &'a ast::Body,
+        when: Option<&'a ast::Expr>,
+        origin: &'a Origin,
+        binders: Vec<ast::LocalSlot>,
+        facts: &ldh_check::EffectFacts,
+    ) -> Result<TrailSrc<'a>, LowerError> {
+        let own = body_waits(self.p, &body.block);
+        // The checker's fact for the same body, which the lowering asserts
+        // (06 ▸ Trails): a disagreement is a compiler crash.
+        let checker = facts
+            .bodies
+            .iter()
+            .find(|(k, _)| {
+                k.file == origin.file.0 as usize
+                    && k.start == origin.span.start as usize
+                    && k.end == origin.span.end as usize
+            })
+            .map(|(_, e)| e.waits);
+        let waits = match (own, checker) {
+            (Some(w), Some(c)) if w == c => w,
+            // A construct the code lowering refuses by name: the checker's.
+            (None, Some(c)) => c,
+            (Some(w), Some(c)) => {
+                return Err(LowerError::Internal(format!(
+                    "{}: the checker's waits fact is {c:?}, the code's {w:?}",
+                    self.at(origin)
+                )));
+            }
+            (_, None) => {
+                return Err(LowerError::Internal(format!(
+                    "{}: the checker gave no waits fact for `{name}`",
+                    self.at(origin)
+                )));
+            }
+        };
+        let first = first_waits(&body.block);
+        Ok(TrailSrc {
+            name,
+            trigger,
+            body,
+            when,
+            origin,
+            binders,
+            waits,
+            first,
+        })
+    }
+
+    fn trigger(
+        &self,
+        t: &ast::Trigger,
+        o: &Origin,
+    ) -> Result<(String, Trigger, Vec<ast::LocalSlot>), LowerError> {
+        let unsupported = |what: &str| LowerError::Unsupported {
+            what: what.to_owned(),
+            at: self.at(o),
+        };
+        Ok(match t {
+            ast::Trigger::Press(b) => (
+                format!("on press {}", button(*b)),
+                Trigger::Press(*b),
+                vec![],
+            ),
+            ast::Trigger::Release(b) => (
+                format!("on release {}", button(*b)),
+                Trigger::Release(*b),
+                vec![],
+            ),
+            ast::Trigger::EveryFrame => ("every frame".into(), Trigger::EveryFrame, vec![]),
+            ast::Trigger::Every(n) => (format!("every {n}"), Trigger::Every(*n), vec![]),
+            ast::Trigger::Event { event, binders } => {
+                if !binders.is_empty() {
+                    return Err(unsupported("an event's payload"));
+                }
+                let name = &self.p.events[event.index()].name;
+                (
+                    format!("on {name}"),
+                    Trigger::Event(self.event_ix(*event)),
+                    vec![],
+                )
+            }
+            ast::Trigger::Hit { target, binder } => {
+                let ast::HitTarget::Kind(k) = target else {
+                    return Err(unsupported("`on hit` of a protocol"));
+                };
+                let name = &self.p.kinds[k.index()].name;
+                (
+                    format!("on hit {name}"),
+                    Trigger::Hit(self.kind_ix(*k)),
+                    binder.iter().map(|b| b.slot).collect(),
+                )
+            }
+            ast::Trigger::When(_) => return Err(unsupported("a `when` edge handler")),
+        })
+    }
+}
+
+/// A button's source name (`a`, `start`).
+fn button(b: ldh_ir::Button) -> String {
+    format!("{b:?}").to_lowercase()
+}

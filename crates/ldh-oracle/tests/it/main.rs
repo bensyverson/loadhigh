@@ -2,6 +2,7 @@ mod bands;
 mod build_deadline;
 mod compare;
 mod compare_display;
+mod lowered_layouts;
 mod plan;
 mod plan_display;
 mod plat_roms;

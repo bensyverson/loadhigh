@@ -182,7 +182,10 @@ version = "0.1.0"
 dependencies = [
  "ldh-check",
  "ldh-ir",
+ "ldh-syntax",
+ "ldh-tables",
  "ldh-target",
+ "serde_json",
 ]
 
 [[package]]
@@ -195,6 +198,7 @@ dependencies = [
  "ldh-gbcli",
  "ldh-interp",
  "ldh-ir",
+ "ldh-lower",
  "ldh-syntax",
  "ldh-tables",
  "serde_json",
