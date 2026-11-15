@@ -13,6 +13,7 @@ mod plat_roms;
 mod pong_built;
 mod pong_forms_rom;
 mod pong_sprites;
+mod queue_end;
 mod roms;
 mod rv102_probes;
 mod rv113_fixes;

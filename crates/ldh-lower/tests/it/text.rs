@@ -46,7 +46,7 @@ fn shown(p: &lir::Program, pieces: &[TextPiece]) -> String {
         .map(|piece| match piece {
             TextPiece::Lit(i) => p.texts[*i]
                 .iter()
-                .map(|&g| p.font[usize::from(g)])
+                .map(|&g| p.font[usize::from(g) - 1])
                 .collect(),
             TextPiece::U8(_) => "{}".to_owned(),
         })
@@ -85,6 +85,19 @@ fn pongs_glyphs_are_numbered_most_used_first() {
     let p = lower("pong");
     let font: String = p.font.iter().collect();
     assert_eq!(font, " PSNUCIORTW1AEGY023456789");
+}
+
+/// rv121 F1's ruling (06 ▸ Memory layout ▸ VRAM): tile 0 stays blank for
+/// the background map's never-written cells, so the font's first glyph is
+/// number 1 and no literal holds 0.
+#[test]
+fn glyphs_number_from_1_leaving_tile_0_blank() {
+    let p = lower("pong");
+    assert_eq!(p.font[0], ' ');
+    let space = p.texts.iter().flatten().copied().min();
+    assert_eq!(space, Some(1), "the most-used glyph, the space, is 1");
+    let last = p.texts.iter().flatten().copied().max().unwrap();
+    assert!(usize::from(last) <= p.font.len());
 }
 
 #[test]

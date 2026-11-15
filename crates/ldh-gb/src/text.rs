@@ -3,7 +3,7 @@
 //! figures as constants, each literal piece as its length and glyph
 //! numbers, and the digits' glyphs for a `u8` hole.
 
-use ldh_ir::lir::{Op, Program, TextPiece};
+use ldh_ir::lir::{BLANK_TILE, FIRST_GLYPH, Op, Program, TextPiece};
 
 use crate::EmitError;
 use crate::asm::{Asm, hex};
@@ -93,10 +93,10 @@ pub fn data(a: &mut Asm, p: &Program, file: &str) {
     if has_holes(p) {
         let digits: Vec<String> = ('0'..='9')
             .map(|d| {
-                p.font
-                    .iter()
-                    .position(|&c| c == d)
-                    .map_or_else(|| "0".to_owned(), |n| n.to_string())
+                p.font.iter().position(|&c| c == d).map_or_else(
+                    || BLANK_TILE.to_string(),
+                    |n| (usize::from(FIRST_GLYPH) + n).to_string(),
+                )
             })
             .collect();
         a.label("GlyphDigits:");

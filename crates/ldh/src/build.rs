@@ -2,7 +2,8 @@
 //! Verbs, the Act row): the game checked, lowered by ldh-lower, emitted by
 //! ldh-gb and built by gbcli's `build` op (ldh-gbcli), writing the ROM, the
 //! `.sym` beside it as gbcli's `--out FILE` does, and the layout map the
-//! oracle reads, `FILE.layout.json`. A link error names a section, which
+//! oracle reads, `FILE.layout.json`; a build that fails leaves none of
+//! them, an earlier build's removed first. A link error names a section, which
 //! ldh-gb names `file:line:owner`, so it is reported at that `.ldh` line.
 
 use std::path::{Path, PathBuf};
@@ -108,6 +109,7 @@ fn default_out(path: &str) -> PathBuf {
 /// the `.sym` beside it, and the layout map `ROM.layout.json`, which it
 /// also returns. `ldh build` and `ldh measure` both build through it.
 pub(crate) fn build_into(path: &str, g: &game::Game, rom: &Path) -> Result<Layout, CliError> {
+    remove_outputs(rom)?;
     let checked = ldh_check::check(&g.parses);
     // A game the backend refuses is refused before its art is converted,
     // which needs gbcli and the art's files.
@@ -143,6 +145,30 @@ pub(crate) fn build_into(path: &str, g: &game::Game, rom: &Path) -> Result<Layou
     let file = rom.with_extension("layout.json");
     std::fs::write(&file, layout.to_json()).map_err(|e| io_error(&file, &e))?;
     Ok(layout)
+}
+
+/// The files a build writes at `rom`: the ROM, and beside it its `.sym`,
+/// `.map` and layout map.
+fn outputs(rom: &Path) -> [PathBuf; 4] {
+    [
+        rom.to_path_buf(),
+        rom.with_extension("sym"),
+        rom.with_extension("map"),
+        rom.with_extension("layout.json"),
+    ]
+}
+
+/// An earlier build's outputs at `rom` removed before this one starts, so
+/// a build that fails leaves none to be read as this game's (review
+/// rv121; 07 ▸ Verbs, `ldh build`).
+fn remove_outputs(rom: &Path) -> Result<(), CliError> {
+    for f in outputs(rom) {
+        match std::fs::remove_file(&f) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(io_error(&f, &e)),
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 pub fn build_verb(a: &BuildArgs) -> Result<Output, CliError> {

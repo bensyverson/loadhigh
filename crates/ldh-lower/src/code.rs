@@ -113,6 +113,10 @@ pub(crate) struct Lower<'a> {
     pub single_refs: HashMap<u32, usize>,
     /// The procs being inlined, innermost last.
     pub inlining: Vec<usize>,
+    /// Each inlined proc's exit block, innermost last, and whether its
+    /// call was inside a `for` body (its `return` leaves only the loops
+    /// the proc opened).
+    pub inline_exits: Vec<(BlockId, bool)>,
     /// The callable whose routine this is (K1), None for a trail's code.
     pub routine: Option<usize>,
     /// The callables this code calls through K1, first call first.
@@ -163,6 +167,7 @@ impl<'a> Lower<'a> {
             hit_kind: None,
             single_refs: HashMap::new(),
             inlining: Vec::new(),
+            inline_exits: Vec::new(),
             routine: None,
             called: Vec::new(),
             emits: Vec::new(),

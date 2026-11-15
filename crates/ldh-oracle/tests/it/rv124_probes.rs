@@ -2,7 +2,8 @@
 //! through K1's static frames): small programs lowered, emitted, built
 //! through gbcli and compared with the interpreter, as rv114_probes.rs
 //! does. Each probe asserts what the language requires, so a red probe is
-//! a finding.
+//! a finding. Leaf XxhJ8c made the nine red ones pass; they stay as
+//! regressions.
 
 use crate::rv114_probes::{must_agree, ticks};
 
@@ -10,7 +11,6 @@ use crate::rv114_probes::{must_agree, ticks};
 /// slot itself, not a copy, so a second call of the same `fn` in the same
 /// expression overwrites it before the sum reads it.
 #[test]
-#[ignore = "rv124 red probe: a fn record value read by field is its ret slot, overwritten by a second call"]
 fn rv124_field_of_a_call_survives_a_second_call() {
     must_agree(
         "fieldcall",
@@ -38,7 +38,6 @@ start Main
 /// address (that `fn`'s `ret` slot), so the callee sees the second value
 /// twice.
 #[test]
-#[ignore = "rv124 red probe: two record arguments from one fn both point at its ret slot"]
 fn rv124_two_record_arguments_from_one_fn() {
     must_agree(
         "twoargs",
@@ -66,7 +65,6 @@ start Main
 /// A record argument that is a `fn`'s value points into that `fn`'s frame;
 /// the callee calling the same `fn` again overwrites its own argument.
 #[test]
-#[ignore = "rv124 red probe: a record argument pointing at a ret slot the callee overwrites"]
 fn rv124_record_argument_from_a_fn_the_callee_calls() {
     must_agree(
         "argret",
@@ -98,7 +96,6 @@ start Main
 /// leaf's address alone (calls.rs ▸ addressable looks at the first leaf
 /// only), so the callee reads the slot's neighbor for `.y`.
 #[test]
-#[ignore = "rv124 red probe: a construction passed by its first leaf address"]
 fn rv124_mixed_construction_passed_by_address() {
     must_agree(
         "mixedctor",
@@ -126,7 +123,6 @@ start Main
 /// Two slots out of order: `(gy, gx)` passes `gy`'s address, so the
 /// callee reads `gy` and whatever follows it.
 #[test]
-#[ignore = "rv124 red probe: a construction passed by its first leaf address"]
 fn rv124_reordered_slots_passed_by_address() {
     must_agree(
         "reorder",
@@ -296,7 +292,6 @@ start Main
 /// operand is an `Operand::Single` the union never resolves (values.rs ▸
 /// operands_mut does not visit `Op::Addr`).
 #[test]
-#[ignore = "rv124 red probe: Op::Addr of a single kind is never resolved (malformed LIR at emit)"]
 fn rv124_single_kind_passed_by_address() {
     must_agree(
         "singleaddr",
@@ -368,7 +363,6 @@ start Main
 /// A `let` of a record in a trail passed to a record parameter: its leaves
 /// are temporaries, which calls.rs ▸ addressable refuses.
 #[test]
-#[ignore = "rv124 red probe: a let record passed to a record parameter is refused"]
 fn rv124_let_record_passed_to_a_record_parameter() {
     must_agree(
         "letrec",
@@ -460,7 +454,6 @@ start Main
 /// the owner's base pushed on the stack (code.rs ▸ saved_hl), so the
 /// routine's `ret` must leave the loop's stack first.
 #[test]
-#[ignore = "rv124 red probe: return inside a for over a pool rets with the loop's pushed DE on the stack"]
 fn rv124_return_from_inside_a_pool_loop() {
     must_agree(
         "retfor",
@@ -512,7 +505,6 @@ start Main
 /// calls.rs ▸ return_stmt as the enclosing routine's `return`, skipping
 /// the rest of the caller.
 #[test]
-#[ignore = "rv124 red probe: an inlined proc's return ends the enclosing routine"]
 fn rv124_inlined_proc_return_inside_a_routine() {
     must_agree(
         "inlret",

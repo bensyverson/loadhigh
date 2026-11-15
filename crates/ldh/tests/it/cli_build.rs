@@ -177,3 +177,56 @@ fn pong_builds_with_its_sprites() {
         assert!(sym.contains(label), "no {label} in the .sym");
     }
 }
+
+/// Review rv121: a build that fails leaves no output of an earlier build
+/// at `--out`, so a stale ROM, `.sym`, `.map` or layout map is never read
+/// as this game's (07 ▸ Verbs, `ldh build`).
+#[test]
+fn a_failed_build_leaves_no_earlier_outputs_at_out() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = scratch("stale");
+    let game = dir.join("g.ldh");
+    let rom = dir.join("g.gb");
+    let (game_arg, rom_arg) = (game.display().to_string(), rom.display().to_string());
+    fs::write(
+        &game,
+        "game G { target: dmg, edition: 1 }\nvar x: u8 = 0\nscene S {\n  loop { x += 1\n wait 1 }\n}\nstart S\n",
+    )
+    .unwrap();
+    let out = ldh(&bin, &["build", &game_arg, "--out", &rom_arg]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let outputs = ["g.gb", "g.sym", "g.map", "g.layout.json"].map(|f| dir.join(f));
+    // gbcli may not write a `.map` beside the ROM; one there is stale too.
+    fs::write(&outputs[2], "stale").unwrap();
+    for f in &outputs {
+        assert!(f.exists(), "{}", f.display());
+    }
+    // The same game drawing a sprite whose art is missing fails to build.
+    fs::write(
+        &game,
+        "game G { target: dmg, edition: 1 }
+sprite dot 8x8 (d)
+actor B 8x8 sprite dot {
+  every frame { pos.x += 1 }
+}
+scene S {
+  spawn B(pos: (8, 8))
+  loop { wait 1 }
+}
+start S
+",
+    )
+    .unwrap();
+    let out = ldh(&bin, &["build", &game_arg, "--out", &rom_arg]);
+    assert_eq!(out.status.code(), Some(4));
+    for f in &outputs {
+        assert!(!f.exists(), "a stale {} stays", f.display());
+    }
+}

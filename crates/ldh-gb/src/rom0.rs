@@ -80,3 +80,28 @@ pub fn rom_bytes_used(map: &str) -> Option<u32> {
     }
     total
 }
+
+/// What a measured size says against ROM0's limit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rom0Size {
+    /// The whole game's bytes, past ROM0.
+    Past(u32),
+    /// The whole game's bytes, within ROM0: the build failed for where
+    /// its sections fall, not for their size.
+    Within(u32),
+    /// At least these bytes, past ROM0 (one section RGBDS stopped).
+    AtLeast(u32),
+    /// No size that says the game passes ROM0.
+    Unknown,
+}
+
+/// `measured`, the bytes a measuring build found (`true`: the whole game;
+/// `false`: at least that many), against [`ROM0_BYTES`].
+pub fn rom0_size(measured: Option<(u32, bool)>) -> Rom0Size {
+    match measured {
+        Some((n, true)) if n > ROM0_BYTES => Rom0Size::Past(n),
+        Some((n, true)) => Rom0Size::Within(n),
+        Some((n, false)) if n > ROM0_BYTES => Rom0Size::AtLeast(n),
+        _ => Rom0Size::Unknown,
+    }
+}

@@ -42,8 +42,8 @@ fn hero() -> SheetArt {
 /// where the interpreter shows shade 0 (ldh-interp frame.rs: "A cell never
 /// written shows shade 0"). Seen on the ROM: every 8x8 cell of a probe
 /// game's screen is the sprite's tile.
+/// Passes since leaf mMADUX: tile 0 stays blank, the sheets start at 2.
 #[test]
-#[ignore = "rv121 red probe: F1 sprite tiles start at tile 0, which the cleared background map shows everywhere"]
 fn rv121_sprites_without_text_leave_tile_0_to_the_background() {
     let parses = vec![ldh_syntax::check("notext.ldh", NO_TEXT)];
     let checked = ldh_check::check(&parses);

@@ -10,7 +10,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use ldh_gb::{ROM0_BYTES, Rom0Overflow, measuring_asm, rom_bytes_used, rom0_overflow};
+use ldh_gb::{
+    ROM0_BYTES, Rom0Overflow, Rom0Size, measuring_asm, rom_bytes_used, rom0_overflow, rom0_size,
+};
 
 use crate::rv102_probes::gbcli;
 
@@ -69,6 +71,19 @@ fn the_rom_bytes_used_are_rom0s_and_romxs() {
     let map = "SUMMARY:\n\tROM0: 336 bytes used / 16048 free\n\tROMX: 49601 bytes used / 16 free in 4 banks\n\tWRAM0: 30 bytes used / 4066 free\n";
     assert_eq!(rom_bytes_used(map), Some(49_937));
     assert_eq!(rom_bytes_used("SUMMARY:\n\tWRAM0: 1 bytes used\n"), None);
+}
+
+/// Review rv121: the refusal says "past ROM0" only of a size past it. A
+/// placement failure measured within ROM0 (fixed sections leaving no gap
+/// a section fits) is not a size past the limit.
+#[test]
+fn only_a_size_past_rom0_is_past_it() {
+    assert_eq!(rom0_size(Some((16_385, true))), Rom0Size::Past(16_385));
+    assert_eq!(rom0_size(Some((16_384, true))), Rom0Size::Within(16_384));
+    assert_eq!(rom0_size(Some((900, true))), Rom0Size::Within(900));
+    assert_eq!(rom0_size(Some((20_000, false))), Rom0Size::AtLeast(20_000));
+    assert_eq!(rom0_size(Some((16_384, false))), Rom0Size::Unknown);
+    assert_eq!(rom0_size(None), Rom0Size::Unknown);
 }
 
 fn scratch(name: &str) -> PathBuf {

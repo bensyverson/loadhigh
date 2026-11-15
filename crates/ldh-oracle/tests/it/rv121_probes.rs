@@ -296,8 +296,8 @@ fn prerelease_rv121_sprite_limits_and_kind_order_agree_with_the_interpreter() {
 /// F1 on the ROM: the same game with no `text`, so no glyphs, puts the
 /// sheet's tiles at tile 0, which every cell of the cleared background
 /// map shows; the interpreter shows those cells as shade 0.
+/// Passes since leaf mMADUX: tile 0 stays blank, the sheets start at 2.
 #[test]
-#[ignore = "rv121 red probe: F1 a game with sprites and no text shows its first sprite tile in every background cell"]
 fn rv121_sprites_without_text_leave_the_background_blank() {
     let source = EDGES.replace("  text \"Z\" at (0, 17)\n", "");
     assert_ne!(source, EDGES);

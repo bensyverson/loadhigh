@@ -4,12 +4,14 @@
 //! occur, each literal counted once, ties by code point; a glyph only a
 //! `u8` hole shows (a decimal digit) occurs in no literal, so it counts 0
 //! and comes after them (a reading of 09, which names only literals).
+//! Numbers start at 1: tile 0 stays blank for the background map's
+//! never-written cells (06 ▸ Memory layout ▸ VRAM).
 //! The queue (06 ▸ Memory layout) is placed past the scene union, on a
 //! page, with the text buffer K9's pieces are copied into behind it.
 
 use std::collections::HashMap;
 
-use ldh_ir::lir::{Op, Symbol, TextPiece, WriteQueue};
+use ldh_ir::lir::{FIRST_GLYPH, Op, Symbol, TextPiece, WriteQueue};
 use ldh_target::Profile;
 
 use crate::LowerError;
@@ -25,9 +27,9 @@ use crate::text::{Literals, MAX_TEXT};
 /// run with the LCD off lands what it holds when it fills (▸ FlushPending).
 const QUEUE_BYTES: u16 = 1024;
 
-/// One byte a glyph while its number is at most 253; 09's `$FE`/`$FF`
-/// escapes are not built.
-const ONE_BYTE_GLYPHS: usize = 254;
+/// One byte a glyph while its number is 1 to 253 (0 is the blank tile,
+/// `lir::BLANK_TILE`); 09's `$FE`/`$FF` escapes are not built.
+const ONE_BYTE_GLYPHS: usize = 253;
 
 fn unsupported(what: &str) -> LowerError {
     LowerError::Unsupported {
@@ -58,14 +60,14 @@ pub(crate) fn number(
     font.sort_by_key(|&(c, n)| (std::cmp::Reverse(n), c));
     if font.len() > ONE_BYTE_GLYPHS {
         return Err(unsupported(
-            "more than 254 glyphs in the game font (09's two-byte escapes are not built)",
+            "more than 253 glyphs in the game font (09's two-byte escapes are not built)",
         ));
     }
     let font: Vec<char> = font.into_iter().map(|(c, _)| c).collect();
     let number: HashMap<char, u8> = font
         .iter()
         .enumerate()
-        .map(|(i, &c)| (c, i as u8))
+        .map(|(i, &c)| (c, FIRST_GLYPH + i as u8))
         .collect();
     let texts = literals
         .pieces

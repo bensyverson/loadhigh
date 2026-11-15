@@ -144,6 +144,11 @@ impl Lower<'_> {
             }
             return self.actor_field(base, field);
         }
+        if let Some(c) = crate::calls::user_call(base) {
+            let range = field_range(self.m.p, &base.ty, field)
+                .ok_or_else(|| self.unsupported("this field of a record or vector", o))?;
+            return self.call_parts_in(o, c, Some(range));
+        }
         let all = self.parts(base)?;
         let range = field_range(self.m.p, &base.ty, field)
             .filter(|r| r.end <= all.len())
@@ -186,7 +191,11 @@ impl Lower<'_> {
         value: &ast::Expr,
     ) -> Result<(), LowerError> {
         let dst = self.place_parts(place)?;
-        let mut src = self.parts(value)?;
+        // A call's value straight from its `ret` slot, copied at once.
+        let mut src = match crate::calls::user_call(value) {
+            Some(c) => self.call_ret(o, c)?,
+            None => self.parts(value)?,
+        };
         if dst.len() != src.len() {
             return Err(LowerError::Internal(format!(
                 "a copy of {} leaves into {}",

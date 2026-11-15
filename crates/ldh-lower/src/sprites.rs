@@ -1,14 +1,14 @@
 //! The program's sprites (04 §7 ▸ Sprites; 09 ▸ Shared types across the
 //! seam: video-memory placement is the lowering's): each kind's sheet, from
 //! the art the host converted, its tiles placed past the game font's
-//! glyphs (a glyph's number is its tile, and the background and objects
-//! share the `$8000` block), and the shadow OAM phase 6 builds, 160 bytes
+//! glyphs (a glyph's number is its tile, tile 0 is kept blank, and the
+//! background and objects share the `$8000` block), and the shadow OAM phase 6 builds, 160 bytes
 //! on a page past the write queue, which DMA copies from (06 ▸ Memory
 //! layout). A kind whose sheet the host gave no art for draws nothing, as
 //! the interpreter draws nothing for an image it was not given (ldh-interp
 //! oam.rs ▸ table).
 
-use ldh_ir::lir::{Object, Sheet, SheetArt, Sprites, Symbol};
+use ldh_ir::lir::{FIRST_GLYPH, Object, Sheet, SheetArt, Sprites, Symbol};
 use ldh_target::Profile;
 
 use crate::LowerError;
@@ -56,7 +56,9 @@ pub(crate) fn place(
     }
     let block = usize::from(profile.vram.tiles_per_map);
     let tile_bytes = usize::from(profile.vram.tile_bytes);
-    let first = glyphs.next_multiple_of(2);
+    // Past the blank tile and the glyphs (1 to `glyphs`), on an even tile
+    // for 8x16 objects: 2 at the least.
+    let first = (usize::from(FIRST_GLYPH) + glyphs).next_multiple_of(2);
     let mut tiles = Vec::new();
     let mut placed = Vec::new();
     for s in &sheets {

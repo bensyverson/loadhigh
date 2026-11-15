@@ -6,9 +6,11 @@
 
 use ldh_ir::ast::{self, Arg, Callee, Name, Origin};
 use ldh_ir::lir::{Op, Operand, Term};
+use ldh_tables::Scalar;
 
 use crate::LowerError;
 use crate::code::Lower;
+use crate::composite::Leaf;
 use crate::frames::{Frame, Param};
 use crate::statics::Slot;
 
@@ -24,7 +26,7 @@ pub(crate) fn abs_leaves(slot: &Slot) -> Vec<Operand> {
 }
 
 /// A pointed-at value's leaves through the pointer at `ptr` (`rarg`).
-fn ind_leaves(ptr: u16, leaves: &[crate::composite::Leaf]) -> Vec<Operand> {
+fn ind_leaves(ptr: u16, leaves: &[Leaf]) -> Vec<Operand> {
     leaves
         .iter()
         .map(|l| Operand::Ind {
@@ -40,6 +42,62 @@ enum Store {
     Copy(Vec<Operand>, Vec<Operand>),
     Addr(u16, Operand),
     Data(u16, Vec<u8>),
+}
+
+/// `o` moved `k` bytes on, as type `ty`: the leaf `k` bytes past it in the
+/// same place; None for an operand that names no memory.
+fn shifted(o: &Operand, k: u16, ty: Scalar) -> Option<Operand> {
+    Some(match *o {
+        Operand::Abs { address, .. } => Operand::Abs {
+            address: address + k,
+            ty,
+        },
+        Operand::Base { offset, .. } => Operand::Base {
+            offset: offset + k,
+            ty,
+        },
+        Operand::Saved { offset, .. } => Operand::Saved {
+            offset: offset + k,
+            ty,
+        },
+        Operand::Other { offset, .. } => Operand::Other {
+            offset: offset + k,
+            ty,
+        },
+        Operand::Ind { ptr, offset, .. } => Operand::Ind {
+            ptr,
+            offset: offset + k,
+            ty,
+        },
+        Operand::Single { group, offset, .. } => Operand::Single {
+            group,
+            offset: offset + k,
+            ty,
+        },
+        Operand::Imm { .. } | Operand::Tmp { .. } => return None,
+    })
+}
+
+/// Whether `parts` are one place's leaves at `leaves`' offsets from the
+/// first, so the first's address is the value's (K2). Review rv124 F2: a
+/// construction of slots, or of slots out of order, is not.
+fn one_place(parts: &[Operand], leaves: &[Leaf]) -> bool {
+    let Some(first) = parts.first() else {
+        return false;
+    };
+    parts.len() == leaves.len()
+        && parts
+            .iter()
+            .zip(leaves)
+            .all(|(p, l)| shifted(first, l.rel, l.ty).as_ref() == Some(p))
+}
+
+/// The user `proc` or `fn` call `e` is, if it is one.
+pub(crate) fn user_call(e: &ast::Expr) -> Option<&ast::Call> {
+    match &e.kind {
+        ast::ExprKind::Call(c) if matches!(c.callee, Callee::Fn(_) | Callee::Proc(_)) => Some(c),
+        _ => None,
+    }
 }
 
 impl Lower<'_> {
@@ -74,8 +132,9 @@ impl Lower<'_> {
         // Every argument is evaluated, and any call in it made, before the
         // first store into this frame.
         let mut stores = Vec::new();
-        for (param, arg) in frame.params.iter().zip(&c.args) {
-            stores.push(match (param, arg) {
+        let last = c.args.len().saturating_sub(1);
+        for (n, (param, arg)) in frame.params.iter().zip(&c.args).enumerate() {
+            let store = match (param, arg) {
                 (Param::Value(slot), Arg::Value(e)) => {
                     Store::Copy(abs_leaves(slot), self.parts(e)?)
                 }
@@ -85,8 +144,24 @@ impl Lower<'_> {
                     },
                     Arg::Value(e),
                 ) => Store::Addr(*at, self.actor_address(e)?),
-                (Param::Ptr { at, .. }, Arg::Value(e)) => {
-                    let parts = self.parts(e)?;
+                (
+                    Param::Ptr {
+                        at,
+                        leaves,
+                        scratch,
+                        ..
+                    },
+                    Arg::Value(e),
+                ) => {
+                    // The last argument's call value is read straight from
+                    // its `ret` slot, which no later argument's call can
+                    // overwrite before the stores; any other is copied out
+                    // first (review rv124 F1).
+                    let parts = match user_call(e) {
+                        Some(call) if n == last => self.call_ret(&e.origin, call)?,
+                        _ => self.parts(e)?,
+                    };
+                    let from_call = user_call(e).is_some();
                     if parts.iter().all(|p| matches!(p, Operand::Imm { .. })) {
                         let mut bytes = Vec::new();
                         for p in &parts {
@@ -98,13 +173,30 @@ impl Lower<'_> {
                             }
                         }
                         Store::Data(*at, bytes)
+                    } else if !from_call && one_place(&parts, leaves) {
+                        Store::Addr(*at, parts[0].clone())
                     } else {
-                        Store::Addr(*at, self.addressable(parts, &e.origin)?)
+                        // A computed value, or a `fn`'s, whose `ret` slot
+                        // the callee may call that `fn` again over: copied
+                        // into the frame's scratch slot and passed by it.
+                        let scratch = scratch.as_ref().ok_or_else(|| {
+                            self.unsupported("a computed value passed by address", &e.origin)
+                        })?;
+                        let dst = abs_leaves(scratch);
+                        let of = dst[0].clone();
+                        stores.push(Store::Copy(dst, parts));
+                        Store::Addr(*at, of)
                     }
                 }
-                (Param::Ptr { at, .. }, Arg::Inout(p)) => {
+                (Param::Ptr { at, leaves, .. }, Arg::Inout(p)) => {
                     let parts = self.place_parts(p)?;
-                    Store::Addr(*at, self.addressable(parts, &p.origin)?)
+                    if !one_place(&parts, leaves) {
+                        return Err(self.unsupported(
+                            "an `&` argument whose leaves are not one place's",
+                            &p.origin,
+                        ));
+                    }
+                    Store::Addr(*at, parts[0].clone())
                 }
                 (Param::Value(_), Arg::Inout(p)) => {
                     return Err(LowerError::Internal(format!(
@@ -112,7 +204,8 @@ impl Lower<'_> {
                         self.m.at(&p.origin)
                     )));
                 }
-            });
+            };
+            stores.push(store);
         }
         for s in stores {
             match s {
@@ -138,27 +231,16 @@ impl Lower<'_> {
         Ok(frame.ret)
     }
 
-    /// A value's first leaf, whose address K2 passes: one held in memory
-    /// (a temporary dies at the callee's first expression).
-    fn addressable(&self, parts: Vec<Operand>, o: &Origin) -> Result<Operand, LowerError> {
-        match parts.into_iter().next() {
-            Some(Operand::Tmp { .. }) | Some(Operand::Imm { .. }) | None => Err(self.unsupported(
-                "a record or vector held in temporaries passed by address",
-                o,
-            )),
-            Some(p) => Ok(p),
-        }
-    }
-
     /// The address of the actor `e` names, as an operand at its slot's
     /// first byte.
     fn actor_address(&mut self, e: &ast::Expr) -> Result<Operand, LowerError> {
         self.actor_field_at(e, 0, ldh_tables::Scalar::U8)
     }
 
-    /// A `fn` call's value, a leaf at a time, copied from the callee's
-    /// `ret` slot.
-    pub(crate) fn call_parts(
+    /// A `fn` call's value as the callee's `ret` slot's leaves: valid only
+    /// until the next call, so read at once (an assignment's or a `let`'s
+    /// copy, a `return`'s).
+    pub(crate) fn call_ret(
         &mut self,
         o: &Origin,
         c: &ast::Call,
@@ -167,6 +249,46 @@ impl Lower<'_> {
             .call(o, c)?
             .ok_or_else(|| self.unsupported("the value of a call with none", o))?;
         Ok(abs_leaves(&ret))
+    }
+
+    /// A `fn` call's value, leaves `range` of it, copied from the callee's
+    /// `ret` slot into temporaries, so a second call of the same `fn`
+    /// (`mk(a).x + mk(3).x`) does not overwrite it (review rv124 F1;
+    /// patterns.md Errata 18: copied by the caller).
+    pub(crate) fn call_parts_in(
+        &mut self,
+        o: &Origin,
+        c: &ast::Call,
+        range: Option<std::ops::Range<usize>>,
+    ) -> Result<Vec<Operand>, LowerError> {
+        let ret = self.call_ret(o, c)?;
+        let range = range.unwrap_or(0..ret.len());
+        let ret = ret
+            .get(range)
+            .ok_or_else(|| self.unsupported("this field of a record or vector", o))?
+            .to_vec();
+        let mut out = Vec::new();
+        for r in ret {
+            let t = self.temp(&ast::Type::Scalar(r.ty()), o)?;
+            self.op(
+                o,
+                Op::Copy {
+                    dst: t.clone(),
+                    src: r,
+                },
+            );
+            out.push(t);
+        }
+        Ok(out)
+    }
+
+    /// A `fn` call's whole value, copied out (`call_parts_in`).
+    pub(crate) fn call_parts(
+        &mut self,
+        o: &Origin,
+        c: &ast::Call,
+    ) -> Result<Vec<Operand>, LowerError> {
+        self.call_parts_in(o, c, None)
     }
 
     /// A parameter's leaves in a routine: a copied scalar's frame slot, or
@@ -183,6 +305,7 @@ impl Lower<'_> {
                 at,
                 leaves,
                 kind: None,
+                ..
             } => Ok(ind_leaves(*at, leaves)),
             Param::Ptr { kind: Some(_), .. } => {
                 Err(self.unsupported("an actor parameter as a value", o))
@@ -244,7 +367,10 @@ impl Lower<'_> {
         {
             return self.expr_into(value, d.clone());
         }
-        let src = self.parts(value)?;
+        let src = match user_call(value) {
+            Some(c) => self.call_ret(o, c)?,
+            None => self.parts(value)?,
+        };
         for (d, s) in dst.into_iter().zip(src) {
             if d != s {
                 self.op(o, Op::Copy { dst: d, src: s });
@@ -253,12 +379,26 @@ impl Lower<'_> {
         Ok(())
     }
 
-    /// `return` in a routine (T5, its value into the frame's `ret` slot).
+    /// `return` in a routine (T5, its value into the frame's `ret` slot),
+    /// leaving a `for` over a pool first (its pushed base; review rv124
+    /// F3); in an inlined `proc`, the end of its body (F4).
     pub(crate) fn return_stmt(
         &mut self,
         o: &Origin,
         value: Option<&ast::Expr>,
     ) -> Result<(), LowerError> {
+        if let Some(&(exit, in_for)) = self.inline_exits.last() {
+            if value.is_some() {
+                return Err(LowerError::Internal(
+                    "a value returned from an inlined proc".into(),
+                ));
+            }
+            if self.item.is_some() && !in_for {
+                self.op(o, Op::LeaveFor);
+            }
+            self.finish(o, Term::Goto(exit));
+            return Ok(());
+        }
         if self.routine.is_none() {
             return Err(self.unsupported("`return` outside a proc or fn", o));
         }
@@ -267,6 +407,10 @@ impl Lower<'_> {
                 LowerError::Internal("a value returned from a proc with none".into())
             })?;
             self.copy_into(o, abs_leaves(&ret), v)?;
+        }
+        // The value, which may read the item, is stored first.
+        if self.item.is_some() {
+            self.op(o, Op::LeaveFor);
         }
         self.finish(o, Term::Return);
         Ok(())

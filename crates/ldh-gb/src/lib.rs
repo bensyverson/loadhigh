@@ -38,7 +38,9 @@ use ldh_ir::lir::{Program, Raise, ScriptOwner};
 
 use crate::asm::{Asm, hex};
 
-pub use rom0::{ROM0_BYTES, Rom0Overflow, measuring_asm, rom_bytes_used, rom0_overflow};
+pub use rom0::{
+    ROM0_BYTES, Rom0Overflow, Rom0Size, measuring_asm, rom_bytes_used, rom0_overflow, rom0_size,
+};
 
 /// The hardware layer, ported from the spikes' runtime includes.
 const RUNTIME: &str = include_str!("runtime.asm");

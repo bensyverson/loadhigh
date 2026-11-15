@@ -55,7 +55,7 @@ fn pong_art() -> Vec<SheetArt> {
 fn pong_with_its_art_places_each_sheet_past_the_font_on_even_tiles() {
     let p = checked_lower("pong", &source("pong"), &pong_art()).unwrap();
     let s = p.sprites.as_ref().expect("Pong draws sprites");
-    // 25 glyphs (tiles 0 to 24), so the sheets start at 26.
+    // 25 glyphs (tiles 1 to 25, tile 0 blank), so the sheets start at 26.
     assert_eq!(p.font.len(), 25);
     assert_eq!(s.first_tile, 26);
     assert_eq!(s.tiles.len(), 6 * 16);
@@ -123,10 +123,25 @@ fn a_program_that_draws_sprites_and_writes_no_text_gets_the_queue() {
     let p = checked_lower("g", NO_TEXT, &art).unwrap();
     assert!(p.queue.is_some(), "the frame's publication carries the OAM");
     let s = p.sprites.as_ref().unwrap();
-    // No glyphs: the sheet starts at tile 0, and two kinds share it.
-    assert_eq!(s.first_tile, 0);
+    // No glyphs: the sheet starts at tile 2, the first even tile past the
+    // blank tile 0 (rv121 F1's ruling), and two kinds share it.
+    assert_eq!(s.first_tile, 2);
     assert_eq!(s.sheets.len(), 1);
     assert_eq!(s.kinds, vec![Some(0), Some(0)]);
+}
+
+/// Two glyphs take tiles 1 and 2 (tile 0 blank), so the sheets start at
+/// the next even tile, 4.
+#[test]
+fn two_glyphs_put_the_sheets_at_tile_4() {
+    let art = vec![sheet("dot", 8, 16, 2, vec![object(0, 0, 0)])];
+    let text = NO_TEXT.replace(
+        "  loop { wait 1 }",
+        "  text \"AB\" at (0, 0)\n  loop { wait 1 }",
+    );
+    let p = checked_lower("g", &text, &art).unwrap();
+    assert_eq!(p.font.len(), 2);
+    assert_eq!(p.sprites.unwrap().first_tile, 4);
 }
 
 #[test]

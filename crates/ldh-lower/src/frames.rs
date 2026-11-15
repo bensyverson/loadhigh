@@ -19,11 +19,15 @@ pub(crate) enum Param {
     /// A scalar, copied into the frame.
     Value(Slot),
     /// The two bytes at `at` hold the argument's address: an `inout`
-    /// place's, an actor's slot (`kind`), or a record's or vector's.
+    /// place's, an actor's slot (`kind`), or a record's or vector's. A
+    /// record or vector passed by value has a `scratch` slot in the frame,
+    /// which an argument that is no one place's leaves is copied into and
+    /// passed by (review rv124 F2).
     Ptr {
         at: u16,
         leaves: Vec<Leaf>,
         kind: Option<usize>,
+        scratch: Option<Slot>,
     },
 }
 
@@ -84,7 +88,7 @@ fn frame(
     };
     enum P {
         Value(u16, Vec<Leaf>),
-        Ptr(u16, Vec<Leaf>, Option<usize>),
+        Ptr(u16, Vec<Leaf>, Option<usize>, Option<u16>),
     }
     let mut params = Vec::new();
     for p in &c.params {
@@ -92,14 +96,18 @@ fn frame(
         params.push(match &p.ty {
             ast::Type::Kind(k) => {
                 let kind = m.kinds.iter().position(|x| x == k);
-                P::Ptr(take(2), Vec::new(), kind)
+                P::Ptr(take(2), Vec::new(), kind, None)
             }
             t => {
                 let lv = leaves(m.p, t).ok_or_else(|| {
                     format!("a call passing `{}` of this type (K1's frame)", p.name)
                 })?;
-                if by_address {
-                    P::Ptr(take(2), lv, None)
+                if p.pass == Pass::Inout {
+                    P::Ptr(take(2), lv, None, None)
+                } else if by_address {
+                    let at = take(2);
+                    let scratch = take(size(&lv));
+                    P::Ptr(at, lv, None, Some(scratch))
                 } else {
                     let o = take(size(&lv));
                     P::Value(o, lv)
@@ -144,8 +152,9 @@ fn frame(
             .into_iter()
             .map(|p| match p {
                 P::Value(o, lv) => Param::Value(slot(o, lv)),
-                P::Ptr(o, leaves, kind) => Param::Ptr {
+                P::Ptr(o, leaves, kind, scratch) => Param::Ptr {
                     at: base + o,
+                    scratch: scratch.map(|s| slot(s, leaves.clone())),
                     leaves,
                     kind,
                 },

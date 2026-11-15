@@ -9,7 +9,7 @@
 
 use std::path::Path;
 
-use ldh_gb::{ROM0_BYTES, Rom0Overflow};
+use ldh_gb::{ROM0_BYTES, Rom0Overflow, Rom0Size};
 use ldh_gbcli::{BuildError, HarnessError};
 use ldh_help::ErrorCode;
 
@@ -68,17 +68,24 @@ pub(crate) fn refusal(
         Rom0Overflow::Placement { .. } => measure(gbcli, work, asm),
     };
     let limit = thousands(u64::from(ROM0_BYTES));
-    let message = match size {
-        Some((n, true)) => format!(
-            "{at}the game's code and data take {} bytes, past ROM0's {limit}: the backend places everything in ROM0 until it banks code",
+    let tail = "the backend places everything in ROM0 until it banks code";
+    let message = match ldh_gb::rom0_size(size) {
+        Rom0Size::Past(n) => format!(
+            "{at}the game's code and data take {} bytes, past ROM0's {limit}: {tail}",
             thousands(u64::from(n))
         ),
-        Some((n, false)) => format!(
-            "{at}this code takes at least {} bytes, past ROM0's {limit}: the backend places everything in ROM0 until it banks code",
+        Rom0Size::AtLeast(n) => format!(
+            "{at}this code takes at least {} bytes, past ROM0's {limit}: {tail}",
             thousands(u64::from(n))
         ),
-        None => format!(
-            "{at}the game's code and data pass ROM0's {limit} bytes (the measuring build failed too): the backend places everything in ROM0 until it banks code"
+        Rom0Size::Within(n) => format!(
+            "{at}the game's code and data take {} bytes of ROM0's {limit}, but the linker could place {} nowhere in it beside the sections fixed there: {tail}",
+            thousands(u64::from(n)),
+            overflowing(o)
+        ),
+        Rom0Size::Unknown => format!(
+            "{at}the linker could place {} nowhere in ROM0's {limit} bytes (the measuring build gave no size): {tail}",
+            overflowing(o)
         ),
     };
     CliError::new(
@@ -86,4 +93,13 @@ pub(crate) fn refusal(
         message,
         format!("ldh run {path} runs it on the interpreter; a game whose scripts fit ROM0 builds"),
     )
+}
+
+/// The section the overflow names, quoted for the refusal.
+fn overflowing(o: &Rom0Overflow) -> String {
+    match o {
+        Rom0Overflow::Placement { section } | Rom0Overflow::Section { section, .. } => {
+            format!("section `{section}`")
+        }
+    }
 }

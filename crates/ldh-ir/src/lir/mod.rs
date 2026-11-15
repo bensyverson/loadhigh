@@ -22,6 +22,15 @@ pub use code::{
 };
 pub use sprites::{ArtObject, Object, Sheet, SheetArt, Sprites};
 
+/// The tile a background map cell never written shows: kept blank (all
+/// shade 0) as the interpreter draws such a cell, so nothing else is
+/// placed there (06 ▸ Memory layout ▸ VRAM; review rv121 F1).
+pub const BLANK_TILE: u8 = 0;
+
+/// The game font's first glyph number, its tile: the one past
+/// [`BLANK_TILE`].
+pub const FIRST_GLYPH: u8 = BLANK_TILE + 1;
+
 /// A whole lowered program.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Program {
@@ -57,7 +66,8 @@ pub struct Program {
     /// Subsetting and numbering), indexed by [`TextPiece::Lit`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub texts: Vec<Vec<u8>>,
-    /// The game font's used glyphs, glyph number `n` at index `n`.
+    /// The game font's used glyphs, glyph number `FIRST_GLYPH + i` at
+    /// index `i`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub font: Vec<char>,
     /// The write queue, present when the program writes to video memory.

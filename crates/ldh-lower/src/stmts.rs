@@ -119,9 +119,17 @@ impl Lower<'_> {
                     return Err(self.unsupported("a recursive `proc` call", o));
                 }
                 self.inlining.push(id.index());
+                let exit = self.new_block(o);
+                self.inline_exits.push((exit, self.item.is_some()));
                 let done = self.block(&decl.body.block);
+                self.inline_exits.pop();
                 self.inlining.pop();
-                done
+                done?;
+                if self.is_open() {
+                    self.finish(o, Term::Goto(exit));
+                }
+                self.enter(exit);
+                Ok(())
             }
             Callee::Builtin(ast::Builtin::Center) => self.center_stmt(o, c),
             _ => Err(self.unsupported("this call", o)),

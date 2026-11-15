@@ -106,7 +106,7 @@ impl Lower<'_> {
 
     fn builtin_into(&mut self, c: &ast::Call, dst: Operand, o: &Origin) -> Result<(), LowerError> {
         let Callee::Builtin(b) = c.callee else {
-            let mut parts = self.call_parts(o, c)?;
+            let mut parts = self.call_ret(o, c)?;
             if parts.len() != 1 {
                 return Err(self.unsupported("a whole record or vector here", o));
             }
@@ -466,6 +466,7 @@ pub(crate) fn operands_mut(b: &mut ldh_ir::lir::Block, f: &mut dyn FnMut(&mut Op
                 }
             }
             Op::Rand { dst, .. } | Op::Shift { dst, .. } => f(dst),
+            Op::Addr { of, .. } => f(of),
             _ => {}
         }
     }

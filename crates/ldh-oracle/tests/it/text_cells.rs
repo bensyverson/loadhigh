@@ -8,7 +8,7 @@
 //! glyph for each character spells the character's code in its top row.
 
 use gbcli_protocol::{FontAsset, FontGlyph, GlyphOrigin, Op, ReadArgs};
-use ldh_ir::Input;
+use ldh_ir::{Input, lir};
 use ldh_oracle::gbcli::{Plan, Serve, Symbols, run_rom};
 
 use crate::built_roms::build;
@@ -67,23 +67,30 @@ fn interp_cells(shades: &[u8], width: usize, cols: usize, rows: usize) -> Vec<Op
 
 #[test]
 fn the_roms_map_cells_hold_the_glyphs_the_interpreter_shows() {
-    let Some(bin) = gbcli() else {
-        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+    let Some(differ) = cell_differences("cells", TEXTS, 6) else {
         return;
     };
-    let parses = vec![ldh_syntax::check("cells.ldh", TEXTS)];
+    assert!(differ.is_empty(), "{}", differ.join("\n"));
+}
+
+/// Each visible map cell where `source`'s built ROM, after `ticks` ticks,
+/// holds another glyph than the interpreter shows; None when the test
+/// skips (no gbcli or no RGBDS).
+pub fn cell_differences(name: &str, source: &str, ticks: u32) -> Option<Vec<String>> {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return None;
+    };
+    let parses = vec![ldh_syntax::check(&format!("{name}.ldh"), source)];
     let checked = ldh_check::check(&parses);
     let lir = ldh_lower::lower(&checked).expect("lowers");
     let asm = ldh_gb::emit(&lir).expect("emits");
-    let work = workdir("text-cells", "main");
-    let Some(rom) = build(&bin, &work, "cells", &asm) else {
-        return;
-    };
+    let work = workdir("text-cells", name);
+    let rom = build(&bin, &work, name, &asm)?;
     let layout = ldh_lower::layout_map(&lir);
     let sym = std::fs::read_to_string(rom.with_extension("sym")).unwrap();
     let plan = Plan::new(&layout, &Symbols::parse(&sym)).unwrap();
-    let ticks = 6;
-    let mut serve = Serve::start(&bin, &work, Some(("cells", &rom))).unwrap();
+    let mut serve = Serve::start(&bin, &work, Some((name, &rom))).unwrap();
     let input = Input {
         ticks,
         keys: Vec::new(),
@@ -118,10 +125,13 @@ fn the_roms_map_cells_hold_the_glyphs_the_interpreter_shows() {
     assert!(shown.iter().flatten().count() > 30, "the texts show");
     let mut differ = Vec::new();
     for (i, (&got, want)) in rom_cells.iter().zip(&shown).enumerate() {
-        // A cell never written holds tile 0 on the ROM.
+        // A cell never written holds the blank tile on the ROM; glyph
+        // numbers start past it.
         let want_number = match want {
-            Some(c) => lir.font.iter().position(|f| f == c).expect("a font glyph") as u8,
-            None => 0,
+            Some(c) => {
+                lir::FIRST_GLYPH + lir.font.iter().position(|f| f == c).expect("a font glyph") as u8
+            }
+            None => lir::BLANK_TILE,
         };
         if got != want_number {
             differ.push(format!(
@@ -131,5 +141,5 @@ fn the_roms_map_cells_hold_the_glyphs_the_interpreter_shows() {
             ));
         }
     }
-    assert!(differ.is_empty(), "{}", differ.join("\n"));
+    Some(differ)
 }
