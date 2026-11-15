@@ -58,6 +58,7 @@ mod rv118_fixes;
 mod rv118_probes;
 mod rv120_probes;
 mod rv122_probes;
+mod rv125_probes;
 mod rv22;
 mod rv25;
 mod rv25_probes;

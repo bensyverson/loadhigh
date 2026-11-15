@@ -20,6 +20,7 @@ mod recovery;
 mod rev92_probes;
 mod review_cli_probes;
 mod review_r24_probes;
+mod rv125_probes;
 mod rv15_probes;
 mod rv31_fixes;
 mod rv31_probes;
