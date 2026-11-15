@@ -15,9 +15,12 @@
 //! 558 (b); start_reach.rs), there and in the `fn` bodies searched.
 //! Reported once per `let`, at the
 //! first such name or call. A trap during the evaluation is the evaluator's
-//! to report (the interpreter's and the backend's).
+//! to report (the interpreter's and the backend's). Each `fn` body and
+//! default is searched once for every `let` and table (const_let/reads.rs).
 
-use std::collections::{HashMap, HashSet};
+mod reads;
+
+use std::collections::HashMap;
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
@@ -28,6 +31,7 @@ use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::start_reach::Defaults;
 use crate::symbols::Def;
 use crate::ty::Ty;
+use reads::Reads;
 
 /// The built-in values that are run-time state, so a top-level `let` may not
 /// read them: the buttons (03 ▸ Arrays names "a button"), sampled each tick,
@@ -59,8 +63,8 @@ pub(crate) fn check<'a>(program: &CheckedProgram<'a>, defaults: &Defaults<'a>) -
             }
         }
     }
-    let mut memo = Memo::default();
-    let mut out = tables(program, defaults, &fns, &mut memo);
+    let mut reads = Reads::new(program, &fns, defaults);
+    let mut out = tables(program, defaults, &mut reads);
     for (file, parse) in program.files.iter().enumerate() {
         for item in parse.file().items() {
             let decl = match item.kind {
@@ -77,16 +81,7 @@ pub(crate) fn check<'a>(program: &CheckedProgram<'a>, defaults: &Defaults<'a>) -
             if item.kind != ItemKind::Const {
                 continue;
             }
-            let mut walk = Walk {
-                program,
-                fns: &fns,
-                defaults,
-                seen: HashSet::new(),
-                seen_defaults: HashSet::new(),
-                memo: &mut memo,
-                cut: false,
-            };
-            let Some((at, state)) = walk.run_time(file, init.syntax()) else {
+            let Some((at, state)) = reads.first(file, init.syntax()) else {
                 continue;
             };
             let (start, end) = at.range();
@@ -118,8 +113,7 @@ pub(crate) fn check<'a>(program: &CheckedProgram<'a>, defaults: &Defaults<'a>) -
 fn tables<'a>(
     program: &CheckedProgram<'a>,
     defaults: &Defaults<'a>,
-    fns: &HashMap<&'a str, (usize, Node<'a>)>,
-    memo: &mut Memo<'a>,
+    reads: &mut Reads<'_, 'a>,
 ) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     for parse in program.files {
@@ -139,16 +133,7 @@ fn tables<'a>(
             let given: Vec<&str> = columns.iter().map(|c| c.text).collect();
             for i in defaults.left_out_of_record(program, sig.row, &given) {
                 let d = &defaults.list[i];
-                let mut walk = Walk {
-                    program,
-                    fns,
-                    defaults,
-                    seen: HashSet::new(),
-                    seen_defaults: HashSet::from([i]),
-                    memo,
-                    cut: false,
-                };
-                let Some((read, state)) = walk.run_time(d.file, d.expr) else {
+                let Some((read, state)) = reads.first(d.file, d.expr) else {
                     continue;
                 };
                 let field = d.field().unwrap_or_default();
@@ -309,152 +294,6 @@ pub(crate) fn descendants<'n>(n: Node<'n>) -> impl Iterator<Item = Node<'n>> {
         .descendants()
         .into_iter()
         .map(move |d| Node::new(d, source))
-}
-
-/// One `let`'s search for run-time state.
-struct Walk<'p, 'a> {
-    program: &'p CheckedProgram<'a>,
-    /// Each `fn` the program declares: its file and item.
-    fns: &'p HashMap<&'a str, (usize, Node<'a>)>,
-    defaults: &'p Defaults<'a>,
-    /// The `fn`s whose bodies were searched, so a recursion (D-RECURSION)
-    /// ends.
-    seen: HashSet<&'a str>,
-    /// The defaults searched, each once.
-    seen_defaults: HashSet<usize>,
-    /// What each `fn` body and default searched for any `let` found.
-    memo: &'p mut Memo<'a>,
-    /// Whether the search under way met a body already searched in this
-    /// walk and not memoized: one still being searched, on a cycle, or one
-    /// whose own search met such a body. What it reads is then known only
-    /// in part, so it is not memoized (review rv111 F1: a partial answer
-    /// stored for every later `let` made the verdict depend on the
-    /// declaration order).
-    cut: bool,
-}
-
-/// The first run-time state each `fn` body and default reads, found once
-/// for every `let` and table (review rv108 F1's shape: a search per `let`
-/// re-read a `fn` every `let` calls). Within a cycle, refused beside as
-/// D-RECURSION, a body met again while it is searched counts as reading
-/// nothing in that walk, and the bodies whose search met it are not
-/// memoized.
-#[derive(Default)]
-struct Memo<'a> {
-    fns: HashMap<&'a str, Option<String>>,
-    defaults: HashMap<usize, Option<String>>,
-}
-
-impl<'a> Walk<'_, 'a> {
-    /// The first name or call under `n` that reads run-time state, and what
-    /// it reads.
-    fn run_time<'n>(&mut self, file: usize, n: Node<'n>) -> Option<(Node<'n>, String)> {
-        let program = self.program;
-        let resolution = |n: Node<'_>| program.resolutions.get(&NodeKey::of(file, n));
-        match n.kind() {
-            // A template's holes are read where it is shown, not where it
-            // is stored (03 ▸ Templates; question 154); a proc or a task
-            // in one is reported by [`calls_in_holes`] (question 156).
-            NodeKind::Hole => return None,
-            NodeKind::NameRef => {
-                let text = n.text();
-                return match resolution(n)? {
-                    Resolution::Item(Def::Var) => Some((n, format!("var {text}"))),
-                    Resolution::Builtin if RUN_TIME_BUILTINS.contains(&text) => {
-                        Some((n, text.to_owned()))
-                    }
-                    _ => None,
-                };
-            }
-            NodeKind::CallExpr => {
-                if let Some(callee) = n
-                    .children()
-                    .next()
-                    .filter(|c| c.kind() == NodeKind::NameRef)
-                {
-                    let text = callee.text();
-                    let state = match resolution(callee) {
-                        Some(Resolution::Item(Def::Proc)) => Some(format!("proc {text}")),
-                        Some(Resolution::Item(Def::Task)) => Some(format!("task {text}")),
-                        Some(Resolution::Item(Def::Fn)) => {
-                            fn_reads(program, text).or_else(|| self.fn_body(text))
-                        }
-                        _ if text == "rand" && program.symbols.def(text).is_none() => {
-                            Some("proc rand".into())
-                        }
-                        _ => None,
-                    };
-                    if let Some(state) = state {
-                        return Some((n, state));
-                    }
-                }
-                if let Some(stream) = n.children().next().and_then(|c| stream_rand(program, c)) {
-                    return Some((n, format!("rng {stream}")));
-                }
-                if let Some(state) = self.left_out(file, n) {
-                    return Some((n, state));
-                }
-            }
-            // A payload variant written bare is a construction too.
-            NodeKind::ImplicitMember | NodeKind::FieldExpr => {
-                if let Some(state) = self.left_out(file, n) {
-                    return Some((n, state));
-                }
-            }
-            _ => {}
-        }
-        n.children().find_map(|c| self.run_time(file, c))
-    }
-
-    /// The first run-time state a default that call or construction `n`
-    /// leaves out reads, each default searched once.
-    fn left_out(&mut self, file: usize, n: Node<'_>) -> Option<String> {
-        let program = self.program;
-        let defaults = self.defaults;
-        for i in defaults.left_out(program, file, n) {
-            if let Some(found) = self.memo.defaults.get(&i) {
-                match found {
-                    Some(state) => return Some(state.clone()),
-                    None => continue,
-                }
-            }
-            if !self.seen_defaults.insert(i) {
-                self.cut = true;
-                continue;
-            }
-            let d = &defaults.list[i];
-            let outer = std::mem::take(&mut self.cut);
-            let found = self.run_time(d.file, d.expr).map(|(_, state)| state);
-            if !self.cut {
-                self.memo.defaults.insert(i, found.clone());
-            }
-            self.cut |= outer;
-            if found.is_some() {
-                return found;
-            }
-        }
-        None
-    }
-
-    /// The first run-time state the body of `fn` `name` reads that its
-    /// effect facts do not give: a run-time built-in, its callees' included.
-    fn fn_body(&mut self, name: &str) -> Option<String> {
-        let (&key, &(file, item)) = self.fns.get_key_value(name)?;
-        if let Some(found) = self.memo.fns.get(key) {
-            return found.clone();
-        }
-        if !self.seen.insert(key) {
-            self.cut = true;
-            return None;
-        }
-        let outer = std::mem::take(&mut self.cut);
-        let found = self.run_time(file, item).map(|(_, state)| state);
-        if !self.cut {
-            self.memo.fns.insert(key, found.clone());
-        }
-        self.cut |= outer;
-        found
-    }
 }
 
 /// The first run-time state `fn` `name` reads, its callees' reads included,
