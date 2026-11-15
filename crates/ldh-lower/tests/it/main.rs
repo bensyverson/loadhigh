@@ -5,6 +5,7 @@ mod pong_forms;
 mod rv112_probes;
 mod rv112_reach;
 mod rv113_lowering;
+mod rv121_probes;
 mod shapes;
 mod sprites;
 mod support;
