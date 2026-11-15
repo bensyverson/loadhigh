@@ -108,6 +108,7 @@ section.sheet { margin-bottom: 14px; }
     <tr><td><kbd>Cmd/Ctrl</kbd>+<kbd>S</kbd></td><td>save the sheets that changed</td></tr>
     <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>previous, next creature</td></tr>
     <tr><td><kbd>B</kbd></td><td>start or stop the bop preview</td></tr>
+    <tr><td><kbd>O</kbd></td><td>onion skin: show the rest pose faintly behind the hats and tricks</td></tr>
     <tr><td><kbd>?</kbd> <kbd>Esc</kbd></td><td>show or hide this panel</td></tr>
   </table>
   <p class="muted">Copy a frame with its Copy button, then press Paste on another frame of the same size. A frame's margin outline is drawn two pixels inside its edge: it turns red when something crosses it.</p>
@@ -229,6 +230,12 @@ function composite(pose, parts) {
   return out;
 }
 
+// The onion skin under a part's frame: for each pixel, the rest pose's shade where the part is clear and
+// the pose paints, else null (the part's own pixel, or nothing to show).
+function onionShades(part, rest) {
+  return part.map(function (s, i) { return s === 0 && rest[i] ? rest[i] : null; });
+}
+
 // The 8 wide x 16 tall units of a 32 x 32 frame, left to right then top to bottom, as strings of shades.
 function unitKeysOf(frame) {
   var keys = [];
@@ -320,6 +327,12 @@ function selfTestsUnits() {
   var d = unitDiff(["a", "b"], ["b", "c"]);
   eq("unit diff", d, { added: ["c"], removed: ["a"] });
   eq("unit bytes", unitBytes(885), 28320);
+  var onion = onionShades(hat.map(function (s, i) { return i === 6 ? 1 : s; }), pose.map(function (s, i) { return i === 6 ? 2 : s; }));
+  eq("onion shows the pose under a clear pixel", onionShades(blank(), pose)[5 * 32 + 5], 3);
+  eq("onion hides the pose under the hat's painted pixel", onion[5 * 32 + 5], null);
+  eq("onion hides the pose under a painted pixel", onion[6], null);
+  eq("onion is empty where the pose is white", onion[7], null);
+  eq("onion count", onionShades(blank(), pose).filter(function (s) { return s !== null; }).length, 1);
   return bad;
 }
 </script>
@@ -349,7 +362,7 @@ var CLEAR_TIP = "A part cannot paint white. White is the ground showing through 
 // ---- state ----
 var S = {
   dir: null, creatures: {}, current: null, tool: "pencil", ink: 2, zoom: 10, grid: 0,
-  clip: null, palette: "green", pose: 0, hat: -1, trick: -1, bpm: 100, bop: true
+  clip: null, palette: "green", pose: 0, hat: -1, trick: -1, bpm: 100, bop: true, onion: false
 };
 try { var savedPal = localStorage.getItem("ldh-editor-palette"); if (savedPal === "gray" || savedPal === "green") S.palette = savedPal; } catch (e) {}
 
@@ -588,6 +601,16 @@ function drawFrame(cv, l, f) {
     ctx.fillStyle = (s === 0 && l.part) ? ((x + y) % 2 ? ca : cb) : pal[s];
     ctx.fillRect(x * z, y * z, z, z);
   }
+  // Onion skin (O): the creature's rest pose, faint, where the part is clear.
+  var c = cur(), rest = l.part && S.onion && c && c.sheets.poses.frames[0];
+  if (rest) {
+    var onion = onionShades(Array.from(g), Array.from(rest));
+    ctx.globalAlpha = 0.3;
+    for (var i = 0; i < onion.length; i++) if (onion[i] !== null) {
+      ctx.fillStyle = pal[onion[i]]; ctx.fillRect((i % n) * z, Math.floor(i / n) * z, z, z);
+    }
+    ctx.globalAlpha = 1;
+  }
   if (S.grid) {
     ctx.strokeStyle = css("--gridline"); ctx.lineWidth = 1; ctx.beginPath();
     var uw = 8, uh = S.grid === 1 ? 8 : 16;
@@ -656,6 +679,8 @@ function renderTools() {
   var grid = el("select", { title: "Unit grid overlay (G)", onchange: function (e) { S.grid = +e.target.value; redrawFrames(); } }, [
     el("option", { value: "0", text: "no unit grid" }), el("option", { value: "1", text: "8 x 8 units" }), el("option", { value: "2", text: "8 x 16 units" })]);
   grid.value = String(S.grid); t.appendChild(grid);
+  t.appendChild(el("button", { class: S.onion ? "on" : "", text: "Onion (O)", title: "Show the rest pose faintly behind the hats and tricks",
+    onclick: function () { S.onion = !S.onion; renderTools(); redrawFrames(); } }));
   var zoom = el("input", { type: "range", min: "5", max: "20", value: String(S.zoom), title: "Zoom (- and =)", oninput: function (e) { S.zoom = +e.target.value; renderMain(); } });
   t.appendChild(el("span", { class: "group" }, [el("span", { class: "muted", text: "zoom" }), zoom]));
 }
@@ -830,6 +855,7 @@ document.addEventListener("keydown", function (e) {
   else if (k === "g") { S.grid = (S.grid + 1) % 3; renderTools(); redrawFrames(); }
   else if (k === "-" || k === "=" || k === "+") { S.zoom = Math.max(5, Math.min(20, S.zoom + (k === "-" ? -1 : 1))); renderMain(); }
   else if (k === "b") { S.bop = !S.bop; renderSide(); }
+  else if (k === "o") { S.onion = !S.onion; renderTools(); redrawFrames(); }
   else if (k === "[" || k === "]") {
     var names = ROSTER.filter(function (n) { return S.creatures[n] && S.creatures[n].found; }), i = names.indexOf(S.current);
     if (i >= 0) { S.current = names[(i + (k === "]" ? 1 : names.length - 1)) % names.length]; S.hat = -1; S.trick = -1; renderAll(); }
