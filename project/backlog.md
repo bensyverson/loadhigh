@@ -194,3 +194,11 @@ Ben asked whether the music app separates its voices in stereo; it does not: `st
 **Why it's parked:** Ben, 2026-11-14: once the walk's typing was deleted (leaf `n3OK3g`, 71b66752), the checker takes findings only, and the port is parked unless the measurement makes a strong case. The measurement after the deletion: ldh-check's src fell from 63,797 to 56,955 lines (handoff 39), the elaborator is the only typing, and the remaining CST passes report through it with no known defect class that a port alone would fix. That is not a strong case for a rewrite during stages 3 and 4.
 
 **What would un-park it:** a run of defects whose cause is the CST passes' own view diverging from the typed AST's (the class review rv89 found once), the backend needing per-callable effect summaries the passes cannot give (question 272 (2) is the first candidate), or the checker's size or speed becoming a problem the port would solve.
+
+## 2026-11-14 — Count a length-1 wave note after a stop as ending at once
+
+**What it is:** after any stop the wave voice's length bit is on, so a wave note of length 1 struck then ends within 1/256 s (S16: 3.64 ms), but the sound step's idle account (05-kernel-sequencer ▸ The sound step, Revision 47) counts length 1 as 256 and holds the voice active about 60 ticks. In that second a hat change takes the DAC switch (a click) and a strike is marked damaged and gets a heal it does not need (review rv93 L2; pinned by `crates/ldh-target/tests/it/rv93_probes.rs` ▸ `rv93_a_length_1_note_after_a_stop_is_counted_61_ticks`).
+
+**Why it's parked:** it errs late, never early, so it never heals over a playing voice; SameBoy gives such a note 1/256 s or 255/256 s by the divider's phase, so counting it short needs the phase or a measurement on a cart; and no program strikes the wave with length 1 (the music app's wave length is 40).
+
+**What would un-park it:** a program that strikes short wave notes after rests and clicks on a hat change, or a cart measurement of the length-1 case.

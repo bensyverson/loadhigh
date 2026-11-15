@@ -1,6 +1,6 @@
 //! The wave voice's idle account, its length stop, the heal and the idle
 //! load (05-kernel-sequencer.md ▸ The module ▸ The sound step, Revision
-//! 46; questions 455 (d), 477 (a), 487 (a), 488; spike S16). The step
+//! 47; questions 455 (d), 477 (a), 487 (a), 488; spike S16). The step
 //! keeps its own account of whether the wave voice is idle, counted in
 //! published ticks: a note of length L is idle ceil((L + 1) · 15 / 64)
 //! ticks after its strike (L = 1 counts as 256), a stopped note one tick

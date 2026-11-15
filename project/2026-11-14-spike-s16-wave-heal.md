@@ -4,7 +4,7 @@ Question 455's option (d) ([11-answered-questions.md ▸ 455](design/11-answered
 
 > **Added 2026-11-14 (phase 2; ▸ The length stop, measured):** question 477 (a)'s fix, a stop that also writes a length of 1/256 s, is itself silent: sample-identical to the volume-0 stop at 32 phases, and the voice idle within 2.2 ms. But it changes the *next* note. Struck from idle, a wave note on SameBoy's DMG-B opens with one sample at full scale. Struck over a silent but active voice, it opens with the waveform's current sample instead. So after the length stop, every wave note that follows a rest starts with a larger transient than it does today: about 2.1 times the level after the high-pass, in all 32 trials. The build is held for Ben ([question 487](design/11-open-questions.md)).
 
-> **Added 2026-11-14 (phase 2, built; ▸ The idle load and the account):** Ben ruled question 487 (a), and the length stop, the heal and question 488's idle load are built in the sound step's model and 05 (Revision 46). Part 5 shows that a different shape written while the voice is idle, its DAC on, lands and makes no step, where today's load with the DAC switched makes one. It also checks the step's idle account against measured note ends, and finds one case the account must widen: a note of length 1/256 s can sound for 255/256 s.
+> **Added 2026-11-14 (phase 2, built; ▸ The idle load and the account):** Ben ruled question 487 (a), and the length stop, the heal and question 488's idle load are built in the sound step's model and 05 (Revision 47). Part 5 shows that a different shape written while the voice is idle, its DAC on, lands and makes no step, where today's load with the DAC switched makes one. It also checks the step's idle account against measured note ends, and finds one case the account must widen: a note of length 1/256 s can sound for 255/256 s.
 
 Evidence markers as in the design set: **[V]** verified against the source named, **[R]** recollection, **[I]** inference with the reasoning shown.
 
@@ -181,13 +181,13 @@ Both branches take the same cycles, so the three runs strike and stop at the sam
 
 ## The idle load and the account (2026-11-14, leaf `KVLqXe` phase 2, question 488)
 
-Ben ruled question 487 (a), build the length stop (rulings ▸ Eighty-sixth round 17), and question 488 yes, load a shape while the voice is idle with no DAC switch, once one more run confirms it (round 16). The build also needed the step's own account of when the voice is idle, since neither the Rust model nor the ROM reads NR52 for it (05 ▸ The sound step, Revision 46). Part 5 of the ROM (`IdleLoad` and `Lengths` in `heal/src/main.asm`; `idle_load` in `render.py`) checks both. **The idle load lands and makes no step. The account holds at every length measured but one: a note of length 1 can run 255/256 s.**
+Ben ruled question 487 (a), build the length stop (rulings ▸ Eighty-sixth round 17), and question 488 yes, load a shape while the voice is idle with no DAC switch, once one more run confirms it (round 16). The build also needed the step's own account of when the voice is idle, since neither the Rust model nor the ROM reads NR52 for it (05 ▸ The sound step, Revision 47). Part 5 of the ROM (`IdleLoad` and `Lengths` in `heal/src/main.asm`; `idle_load` in `render.py`) checks both. **The idle load lands and makes no step. The account holds at every length measured but one: a note of length 1 can run 255/256 s.**
 
 **Method.** `IdleLoad` runs from a checkpoint at its start, three times.
 
 1. Turn the DAC off and on and load `Pattern`, then strike a note from idle (period 1792, full volume, no length) and let it sound 8 frames.
 2. Stop it with the length stop (NR32 0, NR31 $FF, NR34 $47) and poll NR52 until the wave bit clears. Wait 10 frames.
-3. Write `Other`, every bit of `Pattern` flipped, to $FF30–$FF3F with the DAC on (as built, `LoadFlag` 1). The control (`LoadFlag` 0) sends the same 16 writes to WRAM. A third run (`SwitchFlag` 1) also writes NR30 $00 before the bytes and $80 after them, as the step's load did before Revision 46. With `SwitchFlag` 0 those two writes go to WRAM. Every branch takes the same cycles.
+3. Write `Other`, every bit of `Pattern` flipped, to $FF30–$FF3F with the DAC on (as built, `LoadFlag` 1). The control (`LoadFlag` 0) sends the same 16 writes to WRAM. A third run (`SwitchFlag` 1) also writes NR30 $00 before the bytes and $80 after them, as the step's load did before Revision 47. With `SwitchFlag` 0 those two writes go to WRAM. Every branch takes the same cycles.
 4. Read wave RAM back, wait 10 frames, strike the next note from idle with no DAC switch, and wait 10 frames.
 
 **The load** [V]:
