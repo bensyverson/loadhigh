@@ -14,6 +14,11 @@
 //! across) moves to the next enabled item and Up (Left) to the previous,
 //! past an end only with `wrap`. What was drawn stays drawn.
 //!
+//! `menu targets arr` (question 596) is the menu of the names of `arr`'s
+//! entries whose `hp` is above 0, in index order, the down ones left out;
+//! its `.Pick(i)` is the entry's index in `arr`, and its `start` and
+//! `disabled` name `arr`'s indexes.
+//!
 //! Before drawing, a menu blanks each row of the message box its items
 //! take, so a say's leftover letters never stand beside them (rulings ▸
 //! Eighty-seventh round 3): such a row is written whole, 20 cells from
@@ -32,17 +37,16 @@
 use std::ops::Range;
 
 use ldh_ir::Button;
-use ldh_ir::ast::{Axis, Layer, Menu, MenuOption, MenuSource, SceneSetting};
+use ldh_ir::ast::{Axis, Expr, Layer, Menu, MenuOption, MenuSource, SceneSetting, Type};
 
 use crate::error::{R, Unsupported};
 use crate::exec::Exec;
 use crate::say::{BOX_COLS, Share};
 use crate::trail::Env;
+use crate::value::{MISTYPED, Val};
 use crate::waits::{Step, back, pick};
 
 const CURSOR: char = '\u{25B6}';
-const TARGETS: &str =
-    "a `menu targets` list (a record's `name: text` field: the interpreter stores no text)";
 
 /// A menu in progress.
 pub(crate) struct MenuRun {
@@ -68,6 +72,8 @@ pub(crate) struct MenuRun {
     /// The queue group its latest write joined (queue.rs ▸
     /// Queue::open_group), which must land before a key is taken.
     last: Option<u64>,
+    /// A `targets` menu's entries' indexes in its array, an item each.
+    indexes: Option<Vec<usize>>,
 }
 
 impl<'a> Exec<'_, 'a> {
@@ -79,13 +85,28 @@ impl<'a> Exec<'_, 'a> {
         base: usize,
         at: &str,
     ) -> R<MenuRun> {
-        let MenuSource::Items(es) = &m.source else {
-            return Err(Unsupported::new(TARGETS, at).into());
+        let (items, indexes) = match &m.source {
+            MenuSource::Items(es) => {
+                let mut items = Vec::with_capacity(es.len());
+                for e in es {
+                    items.push(self.glyphs(e, env, base)?);
+                }
+                (items, None)
+            }
+            MenuSource::Targets(arr) => {
+                let (items, indexes) = self.targets(arr, env, base, at)?;
+                (items, Some(indexes))
+            }
         };
-        let mut items = Vec::with_capacity(es.len());
-        for e in es {
-            items.push(self.glyphs(e, env, base)?);
-        }
+        // An index `start` or `disabled` names: a targets menu's names
+        // its array's entry, whose item may not be shown.
+        let item_of = |i: i64| -> Option<usize> {
+            let i = usize::try_from(i).ok()?;
+            match &indexes {
+                Some(ix) => ix.iter().position(|&k| k == i),
+                None => Some(i),
+            }
+        };
         let boxed = self.box_rows();
         let (mut x, mut y) = (1, boxed.start);
         if boxed.is_empty() {
@@ -105,9 +126,7 @@ impl<'a> Exec<'_, 'a> {
                 MenuOption::Disabled(es) => {
                     for e in es {
                         let i = self.value(e, env, base)?.int(at)?;
-                        if let Some(slot) =
-                            usize::try_from(i).ok().and_then(|i| run.enabled.get_mut(i))
-                        {
+                        if let Some(slot) = item_of(i).and_then(|i| run.enabled.get_mut(i)) {
                             *slot = false;
                         }
                     }
@@ -117,8 +136,59 @@ impl<'a> Exec<'_, 'a> {
             }
         }
         (run.x, run.y) = (x, y);
-        run.cursor = run.first_from(usize::try_from(start).unwrap_or(0));
+        // A targets menu starting on a down entry starts on the next one
+        // shown.
+        let first = match &indexes {
+            Some(ix) => {
+                let s = usize::try_from(start).unwrap_or(0);
+                ix.iter().position(|&k| k >= s).unwrap_or(0)
+            }
+            None => usize::try_from(start).unwrap_or(0),
+        };
+        run.cursor = run.first_from(first);
+        run.indexes = indexes;
         Ok(run)
+    }
+
+    /// A `targets` menu's items: the `name` of each entry of `arr` whose
+    /// `hp` is above 0, shown now, and each one's index in `arr`.
+    fn targets(
+        &mut self,
+        arr: &'a Expr,
+        env: &mut Env,
+        base: usize,
+        at: &str,
+    ) -> R<(Vec<Vec<char>>, Vec<usize>)> {
+        let mistyped = || Unsupported::new(MISTYPED, at);
+        let Type::Array(elem, _) = &arr.ty else {
+            return Err(mistyped().into());
+        };
+        let Type::Record(id) = &**elem else {
+            return Err(mistyped().into());
+        };
+        let fields = &self.model.typed.records[id.index()].fields;
+        let field = |name: &str| fields.iter().position(|f| f.name == name);
+        let (Some(name), Some(hp)) = (field("name"), field("hp")) else {
+            return Err(mistyped().into());
+        };
+        let Val::Array(entries) = self.value(arr, env, base)? else {
+            return Err(mistyped().into());
+        };
+        let (mut items, mut indexes) = (Vec::new(), Vec::new());
+        for (i, entry) in entries.iter().enumerate() {
+            let Val::Record(vals) = entry else {
+                return Err(mistyped().into());
+            };
+            if vals.get(hp).ok_or_else(mistyped)?.int(at)? == 0 {
+                continue;
+            }
+            let Some(Val::Text(t)) = vals.get(name) else {
+                return Err(mistyped().into());
+            };
+            items.push(self.render(t, env, at)?);
+            indexes.push(i);
+        }
+        Ok((items, indexes))
     }
 
     /// The rows of the scene's message box, or none. A menu with no `at`
@@ -156,6 +226,7 @@ impl MenuRun {
             boxed: 0..0,
             pending: Vec::new(),
             last: None,
+            indexes: None,
         }
     }
 
@@ -241,6 +312,7 @@ impl MenuRun {
         if w.pressed(Button::A)
             && let Some(i) = self.cursor
         {
+            let i = self.indexes.as_ref().map_or(i, |ix| ix[i]);
             return Ok(Step::Done(pick(i)));
         }
         if w.pressed(Button::B) {

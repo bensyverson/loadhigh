@@ -296,7 +296,8 @@ test T \"plain\" in D {
 // round 3) ------------------------------------------------------------------
 
 /// A named list of texts checks (it is a list of texts), and the
-/// interpreter, which stores no text, stops at it as not yet built.
+/// interpreter, whose dialog reads a list literal's items only, stops at
+/// it as not yet built.
 #[test]
 fn a_named_list_of_texts_as_a_choice_stops_the_run_as_not_yet_built() {
     let got = outcomes(

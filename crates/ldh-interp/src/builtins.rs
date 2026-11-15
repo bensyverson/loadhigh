@@ -15,6 +15,34 @@ use crate::trail::Env;
 use crate::value::{MISTYPED, Val};
 
 impl<'a> Exec<'_, 'a> {
+    /// `any(set, pred)` (`any` true) or `all(set, pred)` over an array:
+    /// `pred` with `it` each element in index order, as `for x in arr`
+    /// binds it, stopping at the first element that settles the answer (03
+    /// ▸ A protocol as the set of its live conformers, Revision 115). A
+    /// pool or a protocol as the set is not run yet.
+    pub(crate) fn any_all(
+        &mut self,
+        any: bool,
+        set: &'a Expr,
+        pred: &'a Expr,
+        env: &mut Env,
+        base: usize,
+        at: &str,
+    ) -> R<Val> {
+        let Val::Array(items) = self.value(set, env, base)? else {
+            return Err(Unsupported::new("`any` or `all` over a pool or a protocol", at).into());
+        };
+        for item in items {
+            self.world.it.push(item);
+            let held = self.value(pred, env, base).and_then(|v| v.truth(at));
+            self.world.it.pop();
+            if held? == any {
+                return Ok(Val::Num(Value::bool(any)));
+            }
+        }
+        Ok(Val::Num(Value::bool(!any)))
+    }
+
     /// A built-in's value from its arguments' values; `ty` is the call's.
     pub(crate) fn builtin_apply(
         &mut self,

@@ -269,6 +269,9 @@ impl<'a> Exec<'_, 'a> {
             (x @ (Val::Record(_) | Val::Array(_)), y @ (Val::Record(_) | Val::Array(_))) => {
                 stored_equal(self.world, &x, &y, at)?
             }
+            (Val::Text(_), Val::Text(_)) => {
+                return Err(Unsupported::new(TEXT_COMPARED, at).into());
+            }
             _ => {
                 return Err(Unsupported::new("this equality", at).into());
             }
@@ -306,6 +309,9 @@ fn stored_equal(world: &World<'_>, a: &Val, b: &Val, at: &str) -> R<bool> {
             (Val::Variant(..), Val::Variant(..)) => {
                 return Err(Unsupported::new(UNION_COMPARED, at).into());
             }
+            (Val::Text(_), Val::Text(_)) => {
+                return Err(Unsupported::new(TEXT_COMPARED, at).into());
+            }
             _ => return Err(Unsupported::new(MISTYPED, at).into()),
         };
     }
@@ -314,3 +320,9 @@ fn stored_equal(world: &World<'_>, a: &Val, b: &Val, at: &str) -> R<bool> {
 
 /// A union inside a record or array compared with `==` or `!=`.
 const UNION_COMPARED: &str = "a union compared with == inside a record or an array, which the checker refuses (D-UNION-EQUALITY)";
+
+/// Two texts compared with `==` or `!=`, alone or inside a record or an
+/// array: 04 §6 gives `text` with `text` a row, but not whether it
+/// compares the glyphs shown or the stored template.
+const TEXT_COMPARED: &str =
+    "a text compared with == or != (whether it compares glyphs or templates is not stated)";

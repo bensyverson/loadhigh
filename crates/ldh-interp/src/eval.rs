@@ -136,6 +136,10 @@ impl<'a> Exec<'_, 'a> {
                 self.world.change.is_some_and(|c| c.loading()),
             ))),
             Name::Builtin(BuiltinValue::Line) => crate::raster::line(self.world, at),
+            Name::Builtin(BuiltinValue::It) => match self.world.it.last() {
+                Some(v) => Ok(v.clone()),
+                None => Err(Unsupported::new("`it` outside an any or all", at).into()),
+            },
             Name::Table(t) => self.table(t, at),
             Name::SceneField(..)
             | Name::Register(_)
@@ -143,7 +147,6 @@ impl<'a> Exec<'_, 'a> {
             | Name::Builtin(
                 BuiltinValue::Tear
                 | BuiltinValue::Lag
-                | BuiltinValue::It
                 | BuiltinValue::OamMaxPerLine
                 | BuiltinValue::BgPal,
             ) => Err(Unsupported::new("a read of this name", at).into()),

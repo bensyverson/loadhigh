@@ -104,8 +104,9 @@ pub enum ForOver {
     /// skipped when the loop reaches it (04 ▸ 3, kill during iteration).
     Pool,
     /// An array's elements, every one visited; a reference to a killed or
-    /// freed actor is visited as it reads.
-    Array,
+    /// freed actor is visited as it reads. `for (i, x) in arr` binds `i`
+    /// to each element's index, an integer of this scalar (03 ▸ Arrays).
+    Array(Option<(Key, ldh_tables::Scalar)>),
     /// A table's rows' records, every one visited; `for (k, r) in t` binds
     /// `k` to each row, an integer of this scalar (03 ▸ Tables).
     Table(Option<(Key, ldh_tables::Scalar)>),

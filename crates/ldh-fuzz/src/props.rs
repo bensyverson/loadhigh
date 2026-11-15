@@ -84,7 +84,14 @@ pub const NOT_YET_BUILT: &[&str] = &[
     // (questions 495 and 498).
     "a say or dialog in a scene with no message box, which the checker does not refuse (question 495)",
     "a message box in a declared font (whether it is fixed or variable is not in the typed AST)",
-    "a `menu targets` list (a record's `name: text` field: the interpreter stores no text)",
+    // Leaf LWnTB7: a stored text (03 ▸ Templates) runs; these are its
+    // stops where the design is silent, and `any`/`all` over a set the
+    // interpreter does not walk yet.
+    "a stored template shown after the local or parameter in its hole ended",
+    "a text that shows itself through its holes",
+    "a text hole's format the interpreter does not draw",
+    "a text compared with == or != (whether it compares glyphs or templates is not stated)",
+    "`any` or `all` over a pool or a protocol",
     "a dialog choice other than a list literal (a named list of texts, an array rule)",
     "this `match` pattern",
     "a `let` clause pattern other than a name",

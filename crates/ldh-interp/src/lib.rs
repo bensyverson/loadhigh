@@ -70,6 +70,7 @@ mod stmts;
 mod table;
 mod task;
 mod test_run;
+mod text;
 mod trace;
 mod trail;
 mod value;
@@ -196,6 +197,7 @@ impl<'a> Interp<'a> {
             bands: Default::default(),
             band_line: None,
             replaced: Vec::new(),
+            it: Vec::new(),
         };
         Ok(Interp { model, world })
     }

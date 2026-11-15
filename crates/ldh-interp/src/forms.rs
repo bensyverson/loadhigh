@@ -313,10 +313,13 @@ impl<'a> Exec<'_, 'a> {
                 let d = self.need(d, at)?;
                 self.value(d, &mut Env::default(), 0)
             }
-            ExprKind::Text(_)
-            | ExprKind::Template(_)
-            | ExprKind::Frames(_)
-            | ExprKind::ArrayRule { .. } => Err(Unsupported::new("this expression", at).into()),
+            ExprKind::Text(g) => Ok(Val::Text(crate::text::Text::literal(g))),
+            // Stored: a template shown at once never reaches here
+            // (draw.rs ▸ glyphs).
+            ExprKind::Template(parts) => self.store_template(parts, env, base, at),
+            ExprKind::Frames(_) | ExprKind::ArrayRule { .. } => {
+                Err(Unsupported::new("this expression", at).into())
+            }
             // `value` and `form` send these elsewhere.
             ExprKind::Const(_)
             | ExprKind::Name(_)

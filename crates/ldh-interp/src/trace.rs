@@ -17,10 +17,10 @@ use crate::value::{Storage, Val};
 /// a `v2` as `name.x` and `name.y`, a record's fields as `name.field`
 /// (the frozen traces' `body.hurt`), a union as `name`, its variant's
 /// index, and the current variant's payload fields as `name.field`
-/// (question 527 (b)), whatever the place holds. An actor reference or an
-/// array has no raw form in ldh-ir's `RawValue` and is left out (06 ▸
-/// Trace format spells a reference `{"slot", "gen"}`, which `RawValue`
-/// cannot hold).
+/// (question 527 (b)), whatever the place holds. An actor reference, an
+/// array or a text has no raw form in ldh-ir's `RawValue` and is left out
+/// (06 ▸ Trace format spells a reference `{"slot", "gen"}`, which
+/// `RawValue` cannot hold, and spells no text).
 fn flatten(
     typed: &ast::Program,
     name: &str,

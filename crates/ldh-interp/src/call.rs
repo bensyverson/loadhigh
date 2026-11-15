@@ -162,6 +162,14 @@ impl<'a> Exec<'_, 'a> {
         if let (ast::Builtin::Shown, [Arg::Value(t)]) = (b, c.args.as_slice()) {
             return self.shown_call(t, env, base);
         }
+        if let (ast::Builtin::Any | ast::Builtin::All, [Arg::Value(set), Arg::Value(pred)]) =
+            (b, c.args.as_slice())
+        {
+            self.deeper(BUILTIN_WEIGHT, at)?;
+            let v = self.any_all(b == ast::Builtin::Any, set, pred, env, base, at);
+            self.shallower(BUILTIN_WEIGHT);
+            return v;
+        }
         self.deeper(BUILTIN_WEIGHT, at)?;
         let vals = self.eval_args(&c.args, env, base, at);
         self.shallower(BUILTIN_WEIGHT);

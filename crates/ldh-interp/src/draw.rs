@@ -4,20 +4,17 @@
 //! frame.rs draws from the cells the queue lands.
 
 use ldh_ir::ast::{
-    Arg, Builtin, Call, Expr, ExprKind, Glyph, Glyphs, Layer, TemplatePart, TextStmt,
-    default_text_layer, fixed_layer,
+    Arg, Builtin, Call, Expr, ExprKind, Layer, TemplatePart, TextStmt, default_text_layer,
+    fixed_layer,
 };
 use ldh_target::Write;
 
 use crate::error::{DebugCheck, Fault, R, Unsupported};
 use crate::exec::{Exec, Flow};
 use crate::screen::Cell;
+use crate::text::chars;
 use crate::trail::Env;
 use crate::value::Val;
-
-/// What a named glyph stops as: the interpreter's cells hold characters,
-/// and no font's names reach it yet.
-const NAMED_GLYPH: &str = "a named glyph (`\\g{name}`)";
 
 /// What a text on a `double` map's background stops as: its writes go to
 /// the `double` lane, which queue.rs does not build (question 450).
@@ -149,9 +146,9 @@ impl<'a> Exec<'_, 'a> {
         Ok(())
     }
 
-    /// The glyphs text `e` renders to: a literal's characters, and a
-    /// template's text with each integer hole in decimal. Another hole is
-    /// not rendered yet.
+    /// The glyphs text `e` renders to: a literal's characters, a
+    /// template's with each hole shown now (text.rs ▸ show_now), and a
+    /// stored text's with its holes read now (text.rs ▸ render).
     pub(crate) fn glyphs(&mut self, e: &'a Expr, env: &mut Env, base: usize) -> R<Vec<char>> {
         let at = self.text(&e.origin);
         let g = match &e.kind {
@@ -178,25 +175,18 @@ impl<'a> Exec<'_, 'a> {
                 for p in parts {
                     match p {
                         TemplatePart::Text(s) => g.extend(chars(s, at)?),
-                        TemplatePart::Hole {
-                            value,
-                            format: None,
-                        } => match self.value(value, env, base)? {
-                            Val::Num(v) if v.ty().integer() => {
-                                g.extend(v.raw().to_string().chars())
-                            }
-                            _ => {
-                                return Err(Unsupported::new("a text hole of this type", at).into());
-                            }
-                        },
-                        TemplatePart::Hole { .. } => {
-                            return Err(Unsupported::new("a text hole of this type", at).into());
+                        TemplatePart::Hole { value, format } => {
+                            self.show_now(value, format.as_deref(), env, base, at, &mut g)?;
                         }
                     }
                 }
                 g
             }
-            _ => return Err(Unsupported::new("a text hole of this type", at).into()),
+            // A stored text: a name, a field, a call's result.
+            _ => match self.value(e, env, base)? {
+                Val::Text(t) => self.render(&t, env, at)?,
+                _ => return Err(Unsupported::new(crate::value::MISTYPED, at).into()),
+            },
         };
         Ok(g)
     }
@@ -253,15 +243,4 @@ impl<'a> Exec<'_, 'a> {
             _ => Err(Unsupported::new("a built-in called as a statement", at).into()),
         }
     }
-}
-
-/// The characters glyphs `g` draw, one a glyph, its escapes already read
-/// by the checker; a named glyph is not drawn yet.
-fn chars(g: &Glyphs, at: &str) -> R<Vec<char>> {
-    g.0.iter()
-        .map(|g| match g {
-            Glyph::Char(c) => Ok(*c),
-            Glyph::Named(_) => Err(Unsupported::new(NAMED_GLYPH, at).into()),
-        })
-        .collect()
 }

@@ -249,6 +249,9 @@ pub struct World<'a> {
     /// Members a recycling spawn replaced while a trail of theirs ran,
     /// kept aside until it regains control (replaced.rs).
     pub replaced: Vec<crate::replaced::Ghost<'a>>,
+    /// `it` of each `any` or `all` whose predicate is being evaluated,
+    /// innermost last (builtins.rs ▸ any_all).
+    pub it: Vec<Val>,
 }
 
 impl<'a> World<'a> {

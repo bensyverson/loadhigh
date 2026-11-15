@@ -330,7 +330,7 @@ impl<'w, 'a> Exec<'w, 'a> {
             *next += 1;
         }
         if *next < items.len() {
-            if let ForOver::Table(Some((row, s))) = *over {
+            if let ForOver::Table(Some((row, s))) | ForOver::Array(Some((row, s))) = *over {
                 env.push(row, Val::Num(ldh_tables::Value::new(*next as i64, s)));
             }
             env.push(*binder, items[*next].clone());

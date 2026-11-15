@@ -245,14 +245,24 @@ impl<'a> Exec<'_, 'a> {
                 (item, items, ForOver::Pool)
             }
             ForSource::Elements {
-                index: None,
+                index,
                 item,
                 source,
             } => match self.value(source, env, base)? {
-                Val::Array(items) => (item, items, ForOver::Array),
+                // The index is `arr.Index`'s integer, a `u8` for up to 256
+                // elements (the elaborator's flow.rs ▸ pair_index).
+                Val::Array(items) => {
+                    let s = if items.len() <= 256 {
+                        ldh_tables::Scalar::U8
+                    } else {
+                        ldh_tables::Scalar::U16
+                    };
+                    let index = index.map(|b| (Key::Local(b.slot), s));
+                    (item, items, ForOver::Array(index))
+                }
                 _ => return Err(Unsupported::new(crate::value::MISTYPED, at).into()),
             },
-            ForSource::Pool { index: Some(_), .. } | ForSource::Elements { index: Some(_), .. } => {
+            ForSource::Pool { index: Some(_), .. } => {
                 return Err(Unsupported::new("a `for` pattern other than a name", at).into());
             }
             ForSource::Table { row, item, table } => {

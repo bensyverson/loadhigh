@@ -29,7 +29,11 @@ pub fn reaches_a_default(s: &Storage, typed: &Program) -> bool {
             Storage::Union(id, variants) => {
                 (&typed.unions[id.index()].variants[0].fields, &variants[0])
             }
-            Storage::Scalar(_) | Storage::Vec2(_) | Storage::Actor | Storage::Asset => continue,
+            Storage::Scalar(_)
+            | Storage::Vec2(_)
+            | Storage::Actor
+            | Storage::Asset
+            | Storage::Text => continue,
         };
         if decls.iter().any(|d| d.default.is_some()) {
             return true;
@@ -81,7 +85,11 @@ impl<'a> Exec<'_, 'a> {
                         tasks.push(Start::Variant(variants[0].len()));
                         push_fields(&mut tasks, decls, &variants[0]);
                     }
-                    Storage::Scalar(_) | Storage::Vec2(_) | Storage::Actor | Storage::Asset => {
+                    Storage::Scalar(_)
+                    | Storage::Vec2(_)
+                    | Storage::Actor
+                    | Storage::Asset
+                    | Storage::Text => {
                         out.push(s.zero());
                     }
                 },

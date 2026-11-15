@@ -43,6 +43,9 @@ pub enum Val {
     Asset(ldh_ir::ast::AssetId),
     /// What a proc without a result gives.
     Unit,
+    /// A `text`: a literal, or a stored template whose holes are read
+    /// where it is shown (text.rs).
+    Text(crate::text::Text),
     /// A union's value, its variant's index and its payload in field
     /// order: a declared union's (03 ▸ Unions), or the built-in `Choice`'s,
     /// the result of a `menu` or `dialog` (04 §9).
@@ -64,6 +67,8 @@ pub enum Storage {
     Asset,
     /// A declared union, each variant's payload storages in field order.
     Union(ldh_ir::ast::UnionId, Vec<Vec<Storage>>),
+    /// A `text`; its zero is the empty text.
+    Text,
 }
 
 /// A record or union whose storage is being built, so one that holds
@@ -162,6 +167,7 @@ impl Storage {
                     out.push(Storage::Scalar(Scalar::U8));
                 }
                 T::Asset(_) | T::Map(_) => out.push(Storage::Asset),
+                T::Text => out.push(Storage::Text),
                 T::Array(elem, n) => {
                     tasks.push(Task::Array(*n as usize));
                     tasks.push(Task::Visit(elem));
@@ -194,7 +200,6 @@ impl Storage {
                 }
                 T::Error
                 | T::Unit
-                | T::Text
                 | T::Choice
                 | T::TileProps
                 | T::Optional(_)
@@ -234,6 +239,7 @@ impl Storage {
                     Storage::Vec2(s) => out.push(Val::Vec2(Value::new(0, *s), Value::new(0, *s))),
                     Storage::Actor => out.push(Val::Actor(None)),
                     Storage::Asset => out.push(Val::Asset(ldh_ir::ast::AssetId(0))),
+                    Storage::Text => out.push(Val::Text(crate::text::Text::default())),
                     Storage::Array(elem, n) => {
                         tasks.push(Task::Array(*n));
                         tasks.push(Task::Zero(elem));
@@ -272,7 +278,9 @@ impl Storage {
             let fits = match pair {
                 (Storage::Scalar(s), Val::Num(n)) => n.ty() == *s,
                 (Storage::Vec2(s), Val::Vec2(x, y)) => x.ty() == *s && y.ty() == *s,
-                (Storage::Actor, Val::Actor(_)) | (Storage::Asset, Val::Asset(_)) => true,
+                (Storage::Actor, Val::Actor(_))
+                | (Storage::Asset, Val::Asset(_))
+                | (Storage::Text, Val::Text(_)) => true,
                 (Storage::Array(elem, n), Val::Array(items)) => {
                     pairs.extend(items.iter().map(|i| (&**elem, i)));
                     items.len() == *n
@@ -333,7 +341,9 @@ fn same_type(a: &Val, b: &Val) -> bool {
         let same = match pair {
             (Val::Num(x), Val::Num(y)) => x.ty() == y.ty(),
             (Val::Vec2(x, _), Val::Vec2(y, _)) => x.ty() == y.ty(),
-            (Val::Actor(_), Val::Actor(_)) | (Val::Asset(_), Val::Asset(_)) => true,
+            (Val::Actor(_), Val::Actor(_))
+            | (Val::Asset(_), Val::Asset(_))
+            | (Val::Text(_), Val::Text(_)) => true,
             (Val::Array(xs), Val::Array(ys)) | (Val::Record(xs), Val::Record(ys)) => {
                 pairs.extend(xs.iter().zip(ys));
                 xs.len() == ys.len()
