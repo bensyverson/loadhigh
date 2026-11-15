@@ -13,6 +13,7 @@ mod review_probes;
 mod rv102_fixes;
 mod rv102_probes;
 mod rv107_fixes;
+mod rv109_probes;
 mod rv72_fixes;
 mod rv72_probes;
 mod rv75b_fixes;
