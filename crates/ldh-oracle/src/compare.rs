@@ -65,8 +65,21 @@ pub fn flatten(rec: &TraceRecord) -> BTreeMap<String, FieldValue> {
             int(format!("maps.{m}.{k}"), *v);
         }
     }
+    if let Some(d) = &rec.display {
+        int("display.backlog.double".into(), d.backlog.double.into());
+        int("display.backlog.visible".into(), d.backlog.visible.into());
+        int("display.pending".into(), d.pending.into());
+        int("display.shown".into(), d.shown.into());
+        int("display.tear".into(), d.tear.into());
+    }
     out.insert("scene".into(), FieldValue::Name(rec.scene.clone()));
     out
+}
+
+/// Whether `entry` of [`Scope::scoped`] (a path, or a prefix ending in
+/// `.`) scopes `path`.
+pub fn scoped_by(path: &str, entry: &str) -> bool {
+    path == entry || (entry.ends_with('.') && path.starts_with(entry))
 }
 
 /// The actor a path belongs to, `actors.Kind[slot]`, if it is an actor's.
@@ -92,6 +105,14 @@ pub struct Scope {
     /// counts: the interpreter's `pools.<n>` is compared with that count
     /// too, as the path `pools.<n>.$live`.
     pub counted: BTreeMap<String, Vec<String>>,
+    /// Paths, or prefixes ending in `.`, each compared only while both
+    /// records are in its scene: a scene's fields and its map's cells,
+    /// which no other scene has (`spikes/s2/trace.md` ▸ `$scoped`).
+    pub scoped: Vec<(String, String)>,
+    /// Compared paths the other side reports only as empty or not (the S3
+    /// layer counts records left where the design charges bytes): each is
+    /// compared as `<path>.empty`, 1 for empty.
+    pub empty: BTreeSet<String>,
 }
 
 /// One field that differs at one record.
@@ -134,6 +155,12 @@ pub struct Comparison {
     /// Paths the interpreter traces that the other side cannot see: never
     /// compared, so listed, so that a sparse layout cannot pass silently.
     pub not_compared: Vec<String>,
+    /// The first record at which the other side's `measured` counts an
+    /// unallowed tear: never compared, but it fails the run (06 ▸ Trace
+    /// format; 04 §7).
+    pub tear_unallowed: Option<u32>,
+    /// The other side's lag frames over the compared records, reported.
+    pub lag: Option<u32>,
 }
 
 impl Comparison {
@@ -142,10 +169,12 @@ impl Comparison {
         self.paths.first().map(|p| &p.first)
     }
 
-    /// True when every compared field agrees at every record and both runs
-    /// have as many records.
+    /// True when every compared field agrees at every record, both runs
+    /// have as many records, and the other side counts no unallowed tear.
     pub fn agrees(&self) -> bool {
-        self.divergences == 0 && self.interpreter_records == self.other_records
+        self.divergences == 0
+            && self.interpreter_records == self.other_records
+            && self.tear_unallowed.is_none()
     }
 }
 
@@ -161,6 +190,8 @@ pub fn compare(
     let mut index: BTreeMap<String, usize> = BTreeMap::new();
     let mut divergences = 0;
     let mut traced = BTreeSet::new();
+    let mut tear_unallowed = None;
+    let mut lag = None;
     for (ours, theirs) in interpreter.iter().zip(other) {
         let a = flatten(ours);
         let b = flatten(theirs);
@@ -198,6 +229,9 @@ pub fn compare(
                 diverge(format!("{owner}.live"), bit(x), bit(y));
             }
         }
+        let in_scene = |m: &BTreeMap<String, FieldValue>, scene: &str| {
+            m.get("scene") == Some(&FieldValue::Name(scene.to_owned()))
+        };
         for path in &scope.fields {
             if let Some(owner) = owner_of(path)
                 && scope.live.contains(owner)
@@ -205,10 +239,29 @@ pub fn compare(
             {
                 continue;
             }
+            if let Some((_, scene)) = scope.scoped.iter().find(|(p, _)| scoped_by(path, p))
+                && !(in_scene(&a, scene) && in_scene(&b, scene))
+            {
+                continue;
+            }
             let (x, y) = (a.get(path), b.get(path));
-            if x != y {
+            if scope.empty.contains(path) {
+                let empty = |v: Option<&FieldValue>| {
+                    v.map(|v| FieldValue::Int((v == &FieldValue::Int(0)).into()))
+                };
+                let (x, y) = (empty(x), empty(y));
+                if x != y {
+                    diverge(format!("{path}.empty"), x, y);
+                }
+            } else if x != y {
                 diverge(path.clone(), x.cloned(), y.cloned());
             }
+        }
+        if tear_unallowed.is_none() && theirs.measured.is_some_and(|m| m.tear_unallowed > 0) {
+            tear_unallowed = Some(tick);
+        }
+        if let Some(m) = theirs.measured {
+            lag = Some(m.lag);
         }
         for (name, owners) in &scope.counted {
             let n = owners.iter().filter(|o| live_in(&b, o)).count();
@@ -237,6 +290,8 @@ pub fn compare(
         divergences,
         paths,
         not_compared,
+        tear_unallowed,
+        lag,
     }
 }
 
@@ -298,6 +353,18 @@ impl fmt::Display for Comparison {
                     p.records
                 )?;
             }
+        }
+        if let Some(tick) = self.tear_unallowed {
+            writeln!(
+                f,
+                "{other} tear_unallowed: first at tick {tick}, a budget violation"
+            )?;
+        }
+        if let Some(lag) = self.lag {
+            writeln!(
+                f,
+                "{other} measured: lag frames {lag} (reported, not compared)"
+            )?;
         }
         if !self.not_compared.is_empty() {
             writeln!(f, "not compared: {}", self.not_compared.join(", "))?;

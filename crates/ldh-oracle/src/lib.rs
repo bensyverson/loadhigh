@@ -11,4 +11,5 @@ pub mod gbcli;
 
 pub use compare::{
     Comparison, Divergence, FieldValue, PathDivergence, Scope, compare, flatten, owner_of,
+    scoped_by,
 };

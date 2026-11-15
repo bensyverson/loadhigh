@@ -4,6 +4,7 @@
 //! records hold what the layout names, for [`crate::compare`].
 
 mod decode;
+mod drain;
 mod error;
 mod keys;
 mod plan;
@@ -25,14 +26,24 @@ use ldh_ir::{Input, TraceRecord};
 /// next tick and reading every byte the layout names
 /// (`spikes/s2/trace.md` ▸ Boundary protocol). Record k is the state
 /// after tick k − 1.
+///
+/// A layout with `$display` reads one boundary more: the drain that
+/// applies tick k − 1's frame runs after record k's stop, so record k's
+/// `display` and `measured` are the next boundary's reads (06 ▸ Trace
+/// format; `spikes/s0/compare.py`). `measured.lag` is the frames the run
+/// has lost since the first boundary.
 pub fn run_rom(
     serve: &mut Serve,
     plan: &Plan,
     input: &Input,
 ) -> Result<Vec<TraceRecord>, HarnessError> {
     serve.call(Op::Run(plan.ready()))?;
-    let mut records = Vec::with_capacity(input.ticks as usize);
-    for (tick, keys) in (0..input.ticks).zip(key_events(input)) {
+    let late = u32::from(plan.reads_after_drain());
+    let mut records = Vec::with_capacity((input.ticks + late) as usize);
+    let events = key_events(input)
+        .into_iter()
+        .chain(std::iter::repeat(Vec::new()));
+    for (tick, keys) in (0..input.ticks + late).zip(events) {
         let pokes = input
             .pokes
             .iter()
@@ -54,6 +65,19 @@ pub fn run_rom(
             })
             .collect::<Result<Vec<i64>, _>>()?;
         records.push(plan.decode(&values)?);
+    }
+    let base = records.first().and_then(|r| r.measured).map(|m| m.lag);
+    for r in &mut records {
+        if let (Some(m), Some(base)) = (r.measured.as_mut(), base) {
+            m.lag = u32::from((m.lag as u16).wrapping_sub(base as u16));
+        }
+    }
+    if late == 1 {
+        for k in 0..input.ticks as usize {
+            records[k].display = records[k + 1].display;
+            records[k].measured = records[k + 1].measured;
+        }
+        records.pop();
     }
     Ok(records)
 }

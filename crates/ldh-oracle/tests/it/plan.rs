@@ -227,7 +227,7 @@ fn the_scope_is_the_layouts_fields_its_pools_and_its_live_actors() {
         .map(String::from)
         .into(),
         live: ["actors.Ball[0]".to_owned()].into(),
-        counted: Default::default(),
+        ..Default::default()
     };
     assert_eq!(p.scope(), want);
     assert_eq!(
@@ -240,12 +240,7 @@ fn the_scope_is_the_layouts_fields_its_pools_and_its_live_actors() {
 }
 
 #[test]
-fn a_layout_the_harness_cannot_read_yet_is_refused_by_its_key() {
-    for key in ["$scoped", "$display", "$measured"] {
-        let text = LAYOUT.replacen('{', &format!("{{\"{key}\": {{}},"), 1);
-        let why = layout_error(&text);
-        assert!(why.contains(key), "{why}");
-    }
+fn a_layout_the_harness_cannot_read_is_refused_naming_what() {
     let why = layout_error(&LAYOUT.replace("wP1", "wGone"));
     assert!(why.contains("wGone"), "{why}");
     let no_ticks = LAYOUT.replace(r#""ticks""#, r#""vars.t""#);

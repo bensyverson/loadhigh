@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ldh_ir::{ActorRecord, Camera, FieldType, RawValue, TraceRecord};
 
 use super::HarnessError;
+use super::drain;
 use super::plan::{FieldRead, Plan, actor_parts, layout, owner_parts, width};
 use crate::owner_of;
 
@@ -119,8 +120,17 @@ impl Plan {
                     let i = int()?;
                     rec.tick = u32::try_from(i).map_err(|_| narrow(i))?;
                 }
-                "camera.x" => rec.camera.x = int()?,
-                "camera.y" => rec.camera.y = int()?,
+                "camera.x" | "camera.y" => {
+                    let FieldType::Scalar(s) = &f.ty else {
+                        unreachable!("checked by Plan::new")
+                    };
+                    let v = drain::camera_raw(*s, int()?);
+                    if path == "camera.x" {
+                        rec.camera.x = v;
+                    } else {
+                        rec.camera.y = v;
+                    }
+                }
                 _ => {
                     let (group, name) = path.split_once('.').expect("checked by Plan::new");
                     let i = int()?;
@@ -194,6 +204,14 @@ impl Plan {
                     .or_default()
                     .insert(t.key.clone(), label);
             }
+        }
+        if !self.display.is_empty() {
+            rec.display = Some(drain::decode_display(&self.display, |n| take(n).to_vec()));
+        }
+        if !self.measured.is_empty() {
+            rec.measured = Some(drain::decode_measured(&self.measured, rec.tick, |n| {
+                take(n).to_vec()
+            }));
         }
         Ok(rec)
     }

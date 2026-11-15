@@ -52,20 +52,31 @@ pub struct Case {
 }
 
 pub fn case(name: &str) -> Case {
+    let (c, disagrees) = case_and_verdict(name);
+    assert_eq!(disagrees, None, "{name}: the spike's ROM must agree");
+    c
+}
+
+/// The case, and its case.json's reason the spike's ROM disagrees when
+/// `rom_agrees` is false.
+pub fn case_and_verdict(name: &str) -> (Case, Option<String>) {
     let dir = repo().join("fixtures/traces").join(name);
     let read = |f: &str| fs::read_to_string(dir.join(f)).expect(f);
     let meta: serde_json::Value = serde_json::from_str(&read("case.json")).unwrap();
-    assert_eq!(
-        meta["rom_agrees"], true,
-        "{name}: the spike's ROM must agree"
-    );
-    Case {
+    let disagrees = (meta["rom_agrees"] != true).then(|| {
+        meta["rom_disagrees"]
+            .as_str()
+            .unwrap_or("case.json gives no reason")
+            .to_owned()
+    });
+    let c = Case {
         name: name.into(),
         program: meta["program"].as_str().unwrap().into(),
         input: Input::from_json(&read("input.json")).unwrap(),
         layout: Layout::from_json(&read("layout.json")).unwrap(),
         rom: meta["rom"].as_str().unwrap().into(),
-    }
+    };
+    (c, disagrees)
 }
 
 /// Copies the folder `from` to `to`, files and subfolders.
@@ -83,16 +94,18 @@ fn copy_dir(from: &Path, to: &Path) {
 }
 
 /// Builds the case's spike ROM into `work` as the spike's own script does
-/// (spikes/s1 as `pong_oracle.py`, spikes/s2 as `run_all.py`), through
+/// (spikes/s1 as `pong_oracle.py`, spikes/s2 as `run_all.py`, spikes/s7 as
+/// `s7.py` and `spikes/s2/plat_oracle.py`), through
 /// gbcli's `build` op; None when RGBDS is missing, so the caller skips.
 /// It builds a copy of the sources under `work`: gbcli writes object files
 /// under the project's build/ whatever `out` says (gotchas, 2026-11-07),
 /// which parallel builds of one spike would otherwise share.
 pub fn build_rom(bin: &Path, work: &Path, c: &Case) -> Option<PathBuf> {
     let (spike, src) = c.rom.split_once("/rom/").expect("spikes/<s>/rom/<name>");
-    let sibling = match spike {
-        "spikes/s1" => "s3",
-        "spikes/s2" => "s1",
+    let siblings: &[&str] = match spike {
+        "spikes/s1" => &["s3"],
+        "spikes/s2" => &["s1"],
+        "spikes/s7" => &["s1", "s3"],
         other => panic!("{}: no build recipe for {other}", c.name),
     };
     let spike_name = spike.strip_prefix("spikes/").expect("spikes/<s>");
@@ -104,16 +117,20 @@ pub fn build_rom(bin: &Path, work: &Path, c: &Case) -> Option<PathBuf> {
         &original.join("rom").join(src),
         &project.join("rom").join(src),
     );
-    copy_dir(
-        &repo().join("spikes").join(sibling).join("include"),
-        &sources.join(sibling).join("include"),
-    );
+    for sibling in siblings {
+        copy_dir(
+            &repo().join("spikes").join(sibling).join("include"),
+            &sources.join(sibling).join("include"),
+        );
+    }
     let rom = work.join(format!("{}.gb", c.name));
     let mut serve = Serve::start(bin, work, None).expect("gbcli serve, its protocol checked");
     let built = serve.build(BuildArgs {
         dir: Some(project.display().to_string()),
         src: vec![format!("rom/{src}")],
-        include: vec!["include".into(), format!("../{sibling}/include")],
+        include: std::iter::once("include".to_owned())
+            .chain(siblings.iter().map(|s| format!("../{s}/include")))
+            .collect(),
         out: Some(rom.display().to_string()),
         ..BuildArgs::default()
     });

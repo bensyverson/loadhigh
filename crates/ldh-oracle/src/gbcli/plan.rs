@@ -6,8 +6,9 @@
 use std::collections::BTreeSet;
 
 use gbcli_protocol::{KeyEvent, RunArgs, WriteArg, WriteKind};
-use ldh_ir::{FieldType, Layout, LayoutItem, Poke, TrailAddresses};
+use ldh_ir::{DisplayRead, FieldType, Layout, LayoutItem, Poke, TrailAddresses};
 
+use super::drain::{self, Counter, DisplayFieldRead};
 use super::{HarnessError, Symbols};
 use crate::{Scope, owner_of};
 
@@ -28,6 +29,13 @@ pub struct Plan {
     pub(super) pools: Vec<(String, Vec<String>)>,
     pub(super) trails: Vec<TrailRead>,
     excluded: Vec<(String, String)>,
+    /// `$display`'s fields, read after the drain that applies the tick's
+    /// frame.
+    pub(super) display: Vec<DisplayFieldRead>,
+    /// `$measured`'s counters.
+    pub(super) measured: Vec<(Counter, u16)>,
+    /// `$scoped`: each path or prefix, and its scene.
+    scoped: Vec<(String, String)>,
     pub(super) symbols: Symbols,
 }
 
@@ -35,7 +43,7 @@ pub struct Plan {
 pub(super) struct FieldRead {
     pub(super) path: String,
     pub(super) ty: FieldType,
-    at: u16,
+    pub(super) at: u16,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -48,10 +56,11 @@ enum TickCounter {
 #[derive(Clone, Debug)]
 pub(super) struct TrailRead {
     pub(super) owner: String,
-    /// The trail's key in the record's `at`: its index in a list, or the
-    /// scene it belongs to (`*` for any other) in a scene's map.
+    /// The trail's key in the record's `at`: its index in a list, its
+    /// name in a named map (S0's form), or in the owner `scene`'s map the
+    /// scene it belongs to (`*` for any other; S2's form).
     pub(super) key: String,
-    /// For a scene's map: whether the key names a scene, read only while
+    /// For the owner `scene`'s map: the key names a scene, read only while
     /// that scene runs, or is `*`.
     pub(super) by_scene: bool,
     at: u16,
@@ -104,11 +113,20 @@ impl Plan {
         let mut pools = Vec::new();
         let mut trails = Vec::new();
         let mut excluded = Vec::new();
+        let mut display = Vec::new();
+        let mut measured = Vec::new();
+        let mut scoped = Vec::new();
         for item in &layout_map.items {
             match item {
                 LayoutItem::Field { path, spec } => {
                     if !known_path(path) {
                         return Err(layout(format!("`{path}` is not a trace path")));
+                    }
+                    if path.starts_with("camera.") && !drain::camera_type(&spec.ty) {
+                        return Err(layout(format!(
+                            "`{path}` is {}; the camera holds a number",
+                            spec.ty
+                        )));
                     }
                     fields.push(FieldRead {
                         path: path.clone(),
@@ -144,11 +162,13 @@ impl Plan {
                                 }
                             }
                             TrailAddresses::Named(named) => {
-                                for (scene, a) in named.iter() {
+                                // S2's form keys the owner `scene`'s map by
+                                // scene; S0's, any other owner's, by trail.
+                                for (key, a) in named.iter() {
                                     trails.push(TrailRead {
                                         owner: owner.to_owned(),
-                                        key: scene.to_owned(),
-                                        by_scene: true,
+                                        key: key.to_owned(),
+                                        by_scene: owner == "scene",
                                         at: symbols.resolve(a)?,
                                     });
                                 }
@@ -160,17 +180,23 @@ impl Plan {
                     excluded.extend(m.iter().map(|(p, why)| (p.to_owned(), why.clone())));
                 }
                 LayoutItem::Note { .. } => {}
-                LayoutItem::Scoped(_) | LayoutItem::Display(_) | LayoutItem::Measured(_) => {
-                    let key = match item {
-                        LayoutItem::Scoped(_) => "$scoped",
-                        LayoutItem::Display(_) => "$display",
-                        _ => "$measured",
-                    };
-                    return Err(layout(format!(
-                        "the harness does not read `{key}` yet (the platformer's layout, which waits on the camera)"
-                    )));
+                LayoutItem::Display(m) => {
+                    for (name, spec) in m.iter() {
+                        display.push(drain::display_field(name, spec, symbols)?);
+                    }
+                }
+                LayoutItem::Measured(m) => {
+                    for (name, a) in m.iter() {
+                        measured.push((drain::counter(name)?, symbols.resolve(a)?));
+                    }
+                }
+                LayoutItem::Scoped(m) => {
+                    scoped.extend(m.iter().map(|(p, scene)| (p.to_owned(), scene.clone())));
                 }
             }
+        }
+        for (path, scene) in &scoped {
+            drain::check_scoped(path, scene, &fields)?;
         }
         let ticks = match fields.iter().find(|f| f.path == "ticks") {
             None => {
@@ -203,6 +229,9 @@ impl Plan {
             pools,
             trails,
             excluded,
+            display,
+            measured,
+            scoped,
             symbols: symbols.clone(),
         })
     }
@@ -262,6 +291,9 @@ impl Plan {
                         ))
                     })?;
                 let bytes = match &f.ty {
+                    FieldType::Scalar(s) if f.path.starts_with("camera.") => {
+                        s.to_le_bytes(drain::camera_poke(&f.path, *s, p.raw)?)
+                    }
                     FieldType::Scalar(s) => s.to_le_bytes(p.raw),
                     FieldType::Enum(_) => vec![p.raw as u8],
                 };
@@ -292,7 +324,20 @@ impl Plan {
         for t in &self.trails {
             out.extend([byte(t.at), byte(t.at + 1)]);
         }
+        for d in &self.display {
+            out.extend((0..d.width() as u16).map(|i| byte(d.at + i)));
+        }
+        for (_, a) in &self.measured {
+            out.extend([byte(*a), byte(a + 1)]);
+        }
         out
+    }
+
+    /// Whether a record's `display` is read at the next boundary, after
+    /// the drain that applies its tick's frame, so a run reads one
+    /// boundary more than it has records (06 ▸ Trace format).
+    pub fn reads_after_drain(&self) -> bool {
+        !self.display.is_empty()
     }
 
     /// How many values a boundary's reads answer.
@@ -300,6 +345,12 @@ impl Plan {
         self.fields.iter().map(|f| width(&f.ty)).sum::<usize>()
             + self.live.len()
             + 2 * self.trails.len()
+            + self
+                .display
+                .iter()
+                .map(DisplayFieldRead::width)
+                .sum::<usize>()
+            + 2 * self.measured.len()
     }
 
     /// Whether the layout maps `path` to memory.
@@ -314,6 +365,7 @@ impl Plan {
     pub fn scope(&self) -> Scope {
         let mut fields: BTreeSet<String> = self.fields.iter().map(|f| f.path.clone()).collect();
         fields.extend(self.pools.iter().map(|(n, _)| format!("pools.{n}")));
+        fields.extend(self.display.iter().map(|d| d.path.clone()));
         Scope {
             fields,
             live: self.live.iter().map(|(o, _)| o.clone()).collect(),
@@ -322,6 +374,13 @@ impl Plan {
                 .iter()
                 .filter(|(n, _)| self.maps(&format!("pools.{n}")))
                 .map(|(n, owners)| (n.clone(), owners.clone()))
+                .collect(),
+            scoped: self.scoped.clone(),
+            empty: self
+                .display
+                .iter()
+                .filter(|d| d.how == DisplayRead::Empty)
+                .map(|d| d.path.clone())
                 .collect(),
         }
     }

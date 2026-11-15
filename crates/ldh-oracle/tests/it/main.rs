@@ -1,5 +1,8 @@
 mod compare;
+mod compare_display;
 mod plan;
+mod plan_display;
+mod plat_roms;
 mod roms;
 mod rv83a_probes;
 mod rv84b_probes;

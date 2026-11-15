@@ -16,7 +16,7 @@ use crate::support::{Case, build_rom, case, gbcli, interpret, mutate, program_so
 /// None when the test must skip. `test` names the calling test, whose
 /// workdir, session store and session are its own, so tests run in
 /// parallel.
-fn rom_trace(test: &str, c: &Case) -> Option<(Vec<TraceRecord>, Scope)> {
+pub fn rom_trace(test: &str, c: &Case) -> Option<(Vec<TraceRecord>, Scope)> {
     let Some(bin) = gbcli() else {
         eprintln!(
             "skipped {}: no gbcli (set LDH_GBCLI, or run `cargo build` in a gbcli checkout beside this one)",
@@ -86,8 +86,9 @@ fn das_agrees_with_its_rom_and_a_shorter_wait_diverges_at_tick_21() {
     );
 }
 
-/// Beyond the criterion: every frozen case but the platformer's (whose
-/// layout waits on the camera) agrees with its spike ROM.
+/// Beyond the criterion: every frozen case but the platformer's agrees
+/// with its spike ROM (the platformer's are plat_roms.rs's, since S7's
+/// ROM keeps an animation counter the ruling replaced).
 #[test]
 #[ignore = "pre-release: 24 ROM builds and about 4,000 gbcli requests"]
 fn prerelease_every_pong_and_order_case_agrees_with_its_rom() {
