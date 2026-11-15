@@ -21,10 +21,12 @@
 use std::fmt;
 use std::str::FromStr;
 
+mod clear;
 mod dmg;
 mod queue;
 pub mod sound;
 
+pub use clear::FixedLayer;
 pub use queue::{Entry, Write};
 
 /// A machine a program builds for, keyed by target and region.

@@ -167,19 +167,24 @@ impl<'a> Exec<'_, 'a> {
 /// §7 ▸ Speed). The scene's static W for writes queued after it is not
 /// computed anywhere yet, so it is 0 here (question 517). A tick flushed
 /// with the display off has no budget (04 §7 ▸ Scene start), so there the
-/// share is unbounded (review rv97).
-struct Share {
+/// share is unbounded (review rv97). A menu in the box draws within the
+/// same share (question 546 (a), menu.rs).
+pub(crate) struct Share {
     left: u32,
     entry: u32,
+    /// Whether nothing is queued in the tick's group yet, by this share
+    /// or before it.
+    whole: bool,
 }
 
 impl Share {
-    fn new(x: &Exec<'_, '_>) -> Self {
+    pub(crate) fn new(x: &Exec<'_, '_>) -> Self {
         let b = &x.model.profile().write_budget;
         if x.world.flushed() {
             return Share {
                 left: u32::MAX,
                 entry: b.entry,
+                whole: true,
             };
         }
         let queued = x.world.queue.open_charge(b);
@@ -189,12 +194,19 @@ impl Share {
                 .saturating_sub(b.group_header)
                 .saturating_sub(queued),
             entry: b.entry,
+            whole: queued == 0,
         }
     }
 
     /// How many of `n` glyphs one write may hold now.
-    fn fits(&self, n: usize) -> usize {
+    pub(crate) fn fits(&self, n: usize) -> usize {
         (self.left.saturating_sub(self.entry) as usize).min(n)
+    }
+
+    /// Whether nothing is queued in the tick's group yet: a write that
+    /// does not fit even then never will.
+    pub(crate) fn whole(&self) -> bool {
+        self.whole
     }
 
     /// One write of `n` glyphs, through the queue.
@@ -205,8 +217,21 @@ impl Share {
         glyphs: &[char],
         at: &str,
     ) -> R<()> {
+        self.write_on(x, Layer::Fixed, (col, row), glyphs, at)
+    }
+
+    /// One write of `n` glyphs on `layer`, through the queue.
+    pub(crate) fn write_on(
+        &mut self,
+        x: &mut Exec<'_, '_>,
+        layer: Layer,
+        (col, row): (i64, i64),
+        glyphs: &[char],
+        at: &str,
+    ) -> R<()> {
         self.left = self.left.saturating_sub(glyphs.len() as u32 + self.entry);
-        x.queue_text(Some(Layer::Fixed), col, row, glyphs, at)
+        self.whole = false;
+        x.queue_text(Some(layer), col, row, glyphs, at)
     }
 }
 

@@ -18,6 +18,13 @@
 //! take, so a say's leftover letters never stand beside them (rulings ▸
 //! Eighty-seventh round 3): such a row is written whole, 20 cells from
 //! column 0, blank but for its items, one write for the row.
+//!
+//! The drawing keeps to a share of the write budget, as a say's does
+//! (say.rs ▸ Share), so it never tears the tick's group: its writes go in
+//! order while they fit, the rest in the ticks after, and its keys wait
+//! until the tick after its last write (question 546 (a), rulings ▸
+//! Eighty-eighth round 15). A write that does not fit even a tick with
+//! nothing else queued goes in alone, for the queue to judge.
 
 use std::ops::Range;
 
@@ -26,7 +33,7 @@ use ldh_ir::ast::{Axis, Layer, Menu, MenuOption, MenuSource, SceneSetting};
 
 use crate::error::{R, Unsupported};
 use crate::exec::Exec;
-use crate::say::BOX_COLS;
+use crate::say::{BOX_COLS, Share};
 use crate::trail::Env;
 use crate::waits::{Step, back, pick};
 
@@ -52,6 +59,9 @@ pub(crate) struct MenuRun {
     /// The rows of the scene's message box, blanked where the items take
     /// them; empty with no box.
     boxed: Range<i64>,
+    /// The first drawing's writes not yet queued, in order: each from
+    /// its cell, `(col, row, glyphs)`.
+    pending: Vec<(i64, i64, Vec<char>)>,
 }
 
 impl<'a> Exec<'_, 'a> {
@@ -138,6 +148,7 @@ impl MenuRun {
             x,
             y,
             boxed: 0..0,
+            pending: Vec::new(),
         }
     }
 
@@ -195,12 +206,16 @@ impl MenuRun {
         }
     }
 
-    /// One tick of the menu: drawn in its first, then answering a key.
+    /// One tick of the menu: drawn from its first, as far as each tick's
+    /// share goes, then answering a key in each tick after the last write.
     pub(crate) fn step(&mut self, x: &mut Exec<'_, '_>, fresh: bool, at: &str) -> R<Step> {
         if fresh && self.drawn {
             return Ok(Step::Wait);
         }
         if fresh {
+            self.pending = self.writes();
+        }
+        if fresh || !self.pending.is_empty() {
             self.draw(x, at)?;
             return Ok(Step::Wait);
         }
@@ -239,9 +254,25 @@ impl MenuRun {
         Ok(Step::Wait)
     }
 
+    /// The pending writes the tick's share holds, in order.
+    fn draw(&mut self, x: &mut Exec<'_, '_>, at: &str) -> R<()> {
+        let mut share = Share::new(x);
+        let mut done = 0;
+        for (c, r, g) in &self.pending {
+            if share.fits(g.len()) < g.len() && !share.whole() {
+                break;
+            }
+            share.write_on(x, self.layer, (*c, *r), g, at)?;
+            done += 1;
+        }
+        self.pending.drain(..done);
+        Ok(())
+    }
+
     /// The menu's first drawing: each item at its cell, and each box row
-    /// an item takes written whole, blank but for its items.
-    fn draw(&self, x: &mut Exec<'_, '_>, at: &str) -> R<()> {
+    /// an item takes written whole, blank but for its items, after them.
+    fn writes(&self) -> Vec<(i64, i64, Vec<char>)> {
+        let mut out = Vec::new();
         let mut whole: Vec<(i64, Vec<char>)> = Vec::new();
         for i in 0..self.items.len() {
             let (c, r) = self.cell(i);
@@ -252,7 +283,7 @@ impl MenuRun {
                 g.push(' ');
             }
             let Some(from) = usize::try_from(c).ok().filter(|_| self.boxed.contains(&r)) else {
-                x.queue_text(Some(self.layer), c, r, &g, at)?;
+                out.push((c, r, g));
                 continue;
             };
             let k = match whole.iter().position(|(row, _)| *row == r) {
@@ -268,10 +299,8 @@ impl MenuRun {
             }
             line[from..from + g.len()].copy_from_slice(&g);
         }
-        for (r, line) in whole {
-            x.queue_text(Some(self.layer), 0, r, &line, at)?;
-        }
-        Ok(())
+        out.extend(whole.into_iter().map(|(r, line)| (0, r, line)));
+        out
     }
 
     /// Where the cursor moves on a key, forward or back: the nearest

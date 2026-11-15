@@ -50,7 +50,7 @@ scene Battle {
   wait press a
   await flash(3)
   await fade out 16
-  clear(bg)
+  cut { clear(bg) }
   await fade in 16
   wait press start
   goto Battle

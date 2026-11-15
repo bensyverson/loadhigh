@@ -29,6 +29,7 @@ mod builtins;
 mod call;
 mod chain;
 mod change;
+mod clear;
 mod consts;
 mod control;
 mod cut;
@@ -73,6 +74,7 @@ mod trail;
 mod value;
 mod view;
 mod waits;
+mod warn;
 mod wlog;
 
 pub use art::{Art, ConvertedImage};
@@ -177,6 +179,7 @@ impl<'a> Interp<'a> {
             fade_in: None,
             seamless_draw: None,
             camera: view::origin(),
+            warnings: Default::default(),
             shape: TraceShape::default(),
             sound_step: Default::default(),
             sound: Vec::new(),
@@ -304,6 +307,13 @@ impl<'a> Interp<'a> {
     /// objects. A host renders it (07 ▸ Portability).
     pub fn frame(&self, art: &Art) -> Framebuffer {
         frame::render(&self.model, &self.world, art)
+    }
+
+    /// The run's warnings so far, 08's W- diagnostics, each site's once,
+    /// in the order they first warned (warn.rs): what `ldh run` prints
+    /// beside its result and `ldh trace` leaves out.
+    pub fn warnings(&self) -> &[ldh_diag::Diagnostic] {
+        self.world.warnings.list()
     }
 
     /// The scene running now.

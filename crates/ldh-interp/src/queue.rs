@@ -115,10 +115,10 @@ impl Queue {
     /// exempt from tearing (04 §7 ▸ Tile data under `seamless` ▸ The
     /// order). Called between the `goto`'s tick's drain and the new
     /// scene's first tick, so the open group is empty.
-    pub fn seamless_draw(&mut self, b: &WriteBudget, draw: &[(Write, Option<Vec<Cell>>)]) {
+    pub fn seamless_draw(&mut self, b: &WriteBudget, draw: &[(Write, Vec<Cell>)]) {
         self.open_tearing = Tearing::Exempt;
         for (w, cells) in draw {
-            self.push(b, *w, cells.as_deref());
+            self.push(b, *w, Some(cells));
         }
     }
 

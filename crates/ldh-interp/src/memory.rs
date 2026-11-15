@@ -215,7 +215,9 @@ pub struct World<'a> {
     pub fade_in: Option<(u32, u32)>,
     /// A `seamless` start's map draw, queued after the `goto`'s tick's
     /// drain as the head of the new scene's first group (view.rs).
-    pub seamless_draw: Option<Vec<(ldh_target::Write, Option<Vec<crate::screen::Cell>>)>>,
+    pub seamless_draw: Option<crate::view::SeamlessDraw>,
+    /// The run's warnings so far (warn.rs).
+    pub warnings: crate::warn::Warnings,
     /// `camera`, a `v2` of `px` (view.rs).
     pub camera: Val,
     /// What the record carries (wlog.rs).

@@ -9,8 +9,8 @@
 //! less the screen's, or the hardware background map's for a scene with
 //! no map. A map larger than the hardware's needs the camera streamer
 //! (05 ▸ Camera and streaming), which is not built: a camera write there
-//! stops the run. A clamped write's warning (04 §7) has no channel in the
-//! interpreter yet.
+//! stops the run. A clamped write warns, W-CAMERA-CLAMPED, once per
+//! statement (04 §7 ▸ Camera; question 520 (e), warn.rs).
 
 use ldh_ir::ast::AssetData;
 use ldh_tables::{Scalar, Value};
@@ -23,8 +23,8 @@ use crate::screen::{Cell, map_row};
 use crate::value::Val;
 
 /// A `seamless` start's map draw: each row's write and the cells it
-/// lands, none for a scene with no map, which clears the hardware map.
-pub type SeamlessDraw = Vec<(Write, Option<Vec<Cell>>)>;
+/// lands; empty for a scene with no map.
+pub type SeamlessDraw = Vec<(Write, Vec<Cell>)>;
 
 /// What a camera write in a map larger than the hardware's stops as.
 const STREAMER: &str = "a camera move in a map larger than the hardware's (the camera streamer)";
@@ -69,8 +69,9 @@ pub fn drain(model: &Model<'_>, world: &mut World<'_>) -> R<()> {
 /// A `seamless` start's map draw (question 456): every tile row of the
 /// scene's map from the first hardware map's top left, one write a row of
 /// the map's width in tiles (a `cell 16` cell row is two), so each row is
-/// shaped by the shared function; a scene with no map shows a blank
-/// background, so its draw clears the hardware map whole. A map larger
+/// shaped by the shared function; a scene with no map draws nothing, as
+/// the plain start does: the screen is not cleared (question 456 (b),
+/// rulings ▸ Eighty-eighth round 5; 04 §3 ▸ Lifecycle). A map larger
 /// than the hardware's, or `double`, stops the run as Unsupported. `at`
 /// is the scene's name.
 pub fn seamless_draw(model: &Model<'_>, world: &World<'_>, at: &str) -> R<SeamlessDraw> {
@@ -81,29 +82,27 @@ pub fn seamless_draw(model: &Model<'_>, world: &World<'_>, at: &str) -> R<Seamle
             AssetData::Map(m) => Some((a, m)),
             _ => None,
         });
-    let (cols, rows) = match map {
-        Some((_, m)) => {
-            if m.storage.double {
-                return Err(Unsupported::new(DRAW_DOUBLE, at).into());
-            }
-            let tiles = usize::from(m.cell / 8).max(1);
-            let cols = m.rows.first().map_or(0, Vec::len) * tiles;
-            let rows = m.rows.len() * tiles;
-            if cols > usize::from(maps.width_tiles) || rows > usize::from(maps.height_tiles) {
-                return Err(Unsupported::new(DRAW_STREAMER, at).into());
-            }
-            // Both fit the hardware map's u16 sizes, checked above.
-            (cols as u16, rows as u16)
-        }
-        None => (maps.width_tiles, maps.height_tiles),
+    let Some((a, m)) = map else {
+        return Ok(Vec::new());
     };
+    if m.storage.double {
+        return Err(Unsupported::new(DRAW_DOUBLE, at).into());
+    }
+    let tiles = usize::from(m.cell / 8).max(1);
+    let cols = m.rows.first().map_or(0, Vec::len) * tiles;
+    let rows = m.rows.len() * tiles;
+    if cols > usize::from(maps.width_tiles) || rows > usize::from(maps.height_tiles) {
+        return Err(Unsupported::new(DRAW_STREAMER, at).into());
+    }
+    // Both fit the hardware map's u16 sizes, checked above.
+    let (cols, rows) = (cols as u16, rows as u16);
     if cols == 0 {
         return Ok(Vec::new());
     }
     Ok((0..rows)
         .filter_map(|r| {
             let address = maps.cell_address(0, 0, r)?;
-            let cells = map.map(|(a, m)| map_row(m, world.grid(a, m), usize::from(r)));
+            let cells = map_row(m, world.grid(a, m), usize::from(r));
             Some((
                 Write {
                     address,
@@ -138,9 +137,33 @@ pub fn clamp_camera(model: &Model<'_>, world: &mut World<'_>, at: &str) -> R<()>
     };
     let max_x = (w - i64::from(p.screen.width_px())).max(0) << 8;
     let max_y = (h - i64::from(p.screen.height_px())).max(0) << 8;
-    if let Val::Vec2(x, y) = &mut world.camera {
-        *x = Value::new(x.raw().clamp(0, max_x), Scalar::Px);
-        *y = Value::new(y.raw().clamp(0, max_y), Scalar::Px);
+    let Val::Vec2(x, y) = &mut world.camera else {
+        return Ok(());
+    };
+    let mut held = None;
+    for (axis, v, max) in [("x", x, max_x), ("y", y, max_y)] {
+        let raw = v.raw().clamp(0, max);
+        if raw != v.raw() && held.is_none() {
+            held = Some((axis, *v, max, raw));
+        }
+        *v = Value::new(raw, Scalar::Px);
+    }
+    if let Some((axis, value, max, raw)) = held {
+        let scene = model.scenes[world.scene_index].name;
+        let n = |r| crate::report::number(r, Scalar::Px);
+        let site = world.cur.map(|s| &s.origin);
+        world.warnings.warn(
+            model.program,
+            ldh_diag::Code::CameraClamped,
+            site,
+            &[
+                ("axis", axis),
+                ("value", &crate::report::value(value)),
+                ("max", &n(max)),
+                ("scene", scene),
+                ("held", &n(raw)),
+            ],
+        );
     }
     Ok(())
 }

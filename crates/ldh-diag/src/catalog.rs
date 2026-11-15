@@ -803,6 +803,10 @@ catalog! {
         "ldh measure: scene {scene}, tick {tick} took {cost} M-cycles, over the frame (17,556); the previous frame showed twice",
         "see the tick's top statements in the report",
         [("scene", "Level"), ("tick", "412"), ("cost", "18,940")];
+    CameraClamped = "W-CAMERA-CLAMPED", Never,
+        "camera.{axis} = {value} is outside 0 to {max} in scene {scene}, so the camera holds at {held}",
+        "keep camera.{axis} within 0 to {max}, or ignore this where the hold is meant",
+        [("axis", "x"), ("value", "300"), ("max", "96"), ("scene", "Stage"), ("held", "96")];
     FontComposedOverlap = "W-FONT-COMPOSED-OVERLAP", Never,
         "{glyph} in font {font} is composed from {base} and {mark}, and gbcli reports: {gbcli}",
         "draw {glyph} by hand in {file} (gbcli font edit)",

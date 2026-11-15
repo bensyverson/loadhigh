@@ -18,6 +18,8 @@ ldh-check.workspace = true
 ldh-tables.workspace = true
 ldh-target.workspace = true
 ldh-ir.workspace = true
+# The run's warnings are 08's W- diagnostics (warn.rs).
+ldh-diag.workspace = true
 # The key script's events: gbcli's own grammar (07 ▸ Shared types).
 gbcli-protocol.workspace = true
 
@@ -27,5 +29,4 @@ workspace = true
 [dev-dependencies]
 # Tests parse their programs; the library reads the typed AST alone.
 ldh-syntax.workspace = true
-ldh-diag.workspace = true
 serde_json.workspace = true

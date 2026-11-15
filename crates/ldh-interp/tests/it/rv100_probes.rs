@@ -170,7 +170,6 @@ fn a_reference_to_a_reused_slot_is_not_the_new_occupant_inside_a_record() {
 /// (20 + 5) + 8 = 183 > B = 170, in its first tick, with nothing else
 /// queued: does the menu's own drawing tear the tick?
 #[test]
-#[ignore = "red probe: question 546, a menu's blanked box rows take no share of the write budget"]
 fn a_menu_filling_a_seven_row_box_does_not_tear() {
     let src = format!(
         "{GAME}scene M {{\n  messages rows 7 at row 11\n  wait 1\n  let c = await menu [\"A\", \"B\", \"C\", \"D\", \"E\", \"F\", \"G\"]\n  wait 9\n}}\nstart M\n"
@@ -192,7 +191,6 @@ test T \"wide\" in M {\n  tick 2\n  expect shown(\"BBBBBB\")\n}\n",
 /// is 65 and the menu's four whole rows 4 x 25, behind a header of 8,
 /// 173 > B = 170. The control draws the same items outside the box.
 #[test]
-#[ignore = "red probe: question 546, a menu's blanked box rows take no share of the write budget"]
 fn a_four_item_menu_after_a_text_in_its_tick_does_not_tear() {
     let prog = |at: &str| {
         format!(

@@ -243,7 +243,12 @@ fn one<'a>(
 
 /// Where `o` is in the program's sources.
 pub(crate) fn locate(checked: &Checked<'_>, o: &Origin) -> Located {
-    let Some(file) = checked.program.files.get(o.file.0 as usize) else {
+    locate_in(&checked.program, o)
+}
+
+/// Where `o` is in `program`'s sources.
+pub(crate) fn locate_in(program: &ldh_check::CheckedProgram<'_>, o: &Origin) -> Located {
+    let Some(file) = program.files.get(o.file.0 as usize) else {
         return Located {
             file: String::new(),
             line: 0,
@@ -259,6 +264,6 @@ pub(crate) fn locate(checked: &Checked<'_>, o: &Origin) -> Located {
         file: file.file_name().to_owned(),
         line: before.matches('\n').count() as u32 + 1,
         col: source[line_start..start].chars().count() as u32 + 1,
-        text: crate::model::origin_text(&checked.program, o).to_owned(),
+        text: crate::model::origin_text(program, o).to_owned(),
     }
 }

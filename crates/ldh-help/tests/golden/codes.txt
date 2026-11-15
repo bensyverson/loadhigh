@@ -156,6 +156,7 @@ ldh help <CODE> shows one code's page:
   W-SONG-SETS-MIX                  warning  scene {scene} declares voices and plays song {song}, whose effect {effect} rewrites the {setting} that std.sound sets
   W-TASK-COPIES-ARG                warning  task {task} copies {param}: {ty}, {bytes} bytes, at each call
   W-TICK-OVERRAN                   warning  ldh measure: scene {scene}, tick {tick} took {cost} M-cycles, over the frame (17,556); the previous frame showed twice
+  W-CAMERA-CLAMPED                 warning  camera.{axis} = {value} is outside 0 to {max} in scene {scene}, so the camera holds at {held}
   W-FONT-COMPOSED-OVERLAP          warning  {glyph} in font {font} is composed from {base} and {mark}, and gbcli reports: {gbcli}
   L-VAR-NEVER-MUTATED              lint     var {name} is never written after its initializer
   L-COUNTER-WRAP                   lint     {field} -= 1 in {handler} can wrap {ty} {field} past 0 while {trigger} is waiting

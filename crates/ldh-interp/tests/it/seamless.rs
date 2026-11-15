@@ -78,15 +78,18 @@ fn a_cell_16_map_draws_by_tile_rows() {
     assert_eq!(queue(&src, 5), [(0, 0), (0, 0), (300, 0), (150, 0), (0, 0)]);
 }
 
-/// A scene with no map shows a blank background, so its draw clears the
-/// hardware map whole: 32 rows of 32, 32 × 37 + 8 = 1,192, of which the
-/// first drain applies 8 + 4 × 37.
+/// A scene with no map draws nothing, as the plain start does: the screen
+/// is not cleared (question 456 (b), rulings ▸ Eighty-eighth round 5).
+///
+/// (Leaf iceFHK: this was `a_scene_with_no_map_clears_the_hardware_map`,
+/// expecting the hardware map cleared whole, 8 + 32 × 37 over seven ticks,
+/// `[(0, 0), (0, 0), (1036, 0), (888, 0)]`; the ruling reversed that.)
 #[test]
-fn a_scene_with_no_map_clears_the_hardware_map() {
+fn a_scene_with_no_map_draws_nothing() {
     let src = format!(
         "{GAME}scene A {{\n  wait 1\n  goto B seamless\n}}\nscene B {{\n  wait 20\n}}\nstart A\n"
     );
-    assert_eq!(queue(&src, 4), [(0, 0), (0, 0), (1036, 0), (888, 0)]);
+    assert_eq!(queue(&src, 4), [(0, 0), (0, 0), (0, 0), (0, 0)]);
 }
 
 /// The tick's own writes queue behind the draw in the same group, and the

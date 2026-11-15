@@ -3,6 +3,7 @@ mod array_equality;
 mod array_rule;
 mod bare_frames;
 mod brace_escapes;
+mod budget_clear;
 mod by_value_exclusivity;
 mod cfg;
 mod collection_index;

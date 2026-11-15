@@ -5,7 +5,11 @@
 //!
 //! What this stage can size: `blit` of a named picture at literal
 //! coordinates (one entry per tile row, its declared width in bytes, when
-//! the row does not cross the 32-tile map row) and `settile` (one byte).
+//! the row does not cross the 32-tile map row), `settile` (one byte), and
+//! `clear` (rulings ▸ Eighty-eighth round 7 (c), question 520 (c)):
+//! `clear(bg)` the whole hardware map, `clear(fixed)` the declared rows of
+//! the body's scene (fixed_layer.rs), each as ldh-target shapes it, so in
+//! an actor's body, which knows no scene, `clear(fixed)` is not sized.
 //! A tick runs from one wait to the next in one body; the first tick of a
 //! scene's script is behind the scene's implicit cut, and `cut { }`,
 //! `allow tear { }` and `scene … allow tear` are not budgeted.
@@ -24,6 +28,7 @@ use ldh_target::WriteBudget;
 
 use super::body::{Body, BodyKind};
 use super::callables::head;
+use super::fixed_layer;
 use super::local::Local;
 use crate::check_sources::DEFAULT_TARGET;
 use crate::program::CheckedProgram;
@@ -200,6 +205,25 @@ impl<'a> Budget<'_, 'a> {
                 (col + cols <= 32).then_some(Size {
                     bytes: cols * rows,
                     entries: rows,
+                })
+            }
+            "clear" => {
+                let [layer] = args.as_slice() else {
+                    return None;
+                };
+                let p = DEFAULT_TARGET.profile();
+                let writes = match layer.text().trim() {
+                    "bg" => p.clear_bg(),
+                    "fixed" => {
+                        let l = fixed_layer::of_scene(self.program, self.body.scene?)?;
+                        p.clear_fixed(&l.rows(&p.screen))
+                    }
+                    _ => return None,
+                };
+                let entries: Vec<_> = writes.iter().flat_map(|w| figures().shape(*w)).collect();
+                Some(Size {
+                    bytes: entries.iter().map(|e| u32::from(e.length)).sum(),
+                    entries: u32::try_from(entries.len()).ok()?,
                 })
             }
             _ => None,

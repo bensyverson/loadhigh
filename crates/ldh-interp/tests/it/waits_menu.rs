@@ -352,3 +352,39 @@ test T \"empty\" in D {
     );
     crate::support::not_run(&files, "D-TYPE-MISMATCH");
 }
+
+/// A menu filling a seven-row box draws over two ticks (question 546
+/// (a)): six whole rows of 25 fit the tick's share of B − H = 162, the
+/// seventh lands in the next tick, and its keys wait until then, so an A
+/// held in the tick the last row is queued picks nothing.
+#[test]
+fn a_menu_whose_rows_overrun_the_share_waits_for_its_last_row() {
+    passes(
+        "\
+var picked: u8 = 99
+scene M {
+  messages rows 7 at row 11
+  wait 1
+  let c = await menu [\"A\", \"B\", \"C\", \"D\", \"E\", \"F\", \"G\"]
+  match c {
+    .Pick(i) => { picked = i }
+    .Back => { picked = 50 }
+  }
+  wait 100
+}
+start M
+test T \"rows\" in M {
+  tick 2
+  expect shown(\"▶A\")
+  expect shown(\" F\")
+  expect !shown(\" G\")
+  press a
+  expect shown(\" G\")
+  expect picked == 99
+  tick 1
+  press a
+  expect picked == 0
+}
+",
+    );
+}

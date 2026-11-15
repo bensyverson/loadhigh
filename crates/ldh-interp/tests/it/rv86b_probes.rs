@@ -215,7 +215,9 @@ fn rv86b_ok_goto_in_tick_0() {
 /// before the seamless map draw was queued. C has no map, so its first
 /// tick, 3, queues the hardware map's clear, 8 + 32 × 37, of which 156
 /// drains; tick 4 drains 148 more and queues C's three texts (8 + 195)
-/// behind it, not started, so no tear.)
+/// behind it, not started, so no tear. Leaf iceFHK: question 456 (b) was
+/// ruled, a scene with no map draws nothing, so tick 3 queues nothing and
+/// tick 4's three texts tear inside C's `allow tear`, as before 3677ry.)
 #[test]
 fn rv86b_ok_plain_then_seamless() {
     let src = format!(
@@ -224,8 +226,5 @@ fn rv86b_ok_plain_then_seamless() {
         texts(3, 60, 0),
         texts(3, 60, 0),
     );
-    assert_eq!(
-        queue(&src, 5),
-        [(0, 0), (0, 0), (0, 0), (1036, 0), (1091, 0)]
-    );
+    assert_eq!(queue(&src, 5), [(0, 0), (0, 0), (0, 0), (0, 0), (65, 1)]);
 }

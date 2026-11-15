@@ -1,6 +1,7 @@
 mod allow_tear;
 mod bool_fixed_casts;
 mod chain_writes;
+mod clear;
 mod cut;
 mod debug_checks;
 mod dir_sums;
@@ -93,3 +94,4 @@ mod unions;
 mod view;
 mod waits;
 mod waits_menu;
+mod warnings;

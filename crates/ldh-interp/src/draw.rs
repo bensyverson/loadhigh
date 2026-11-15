@@ -105,7 +105,7 @@ impl<'a> Exec<'_, 'a> {
 
     /// Whether the scene's map is `double`, whose writes go to the lane
     /// queue.rs does not build.
-    fn scene_map_is_double(&self) -> bool {
+    pub(crate) fn scene_map_is_double(&self) -> bool {
         self.world
             .scene_map
             .and_then(|a| match &self.model.typed.assets[a.index()].data {
@@ -209,6 +209,10 @@ impl<'a> Exec<'_, 'a> {
                     self.value(t, env, base)?,
                 ];
                 self.settile(&vals, at)?;
+                Ok(Flow::Next)
+            }
+            (Builtin::Clear(layer), []) => {
+                self.clear(layer, at)?;
                 Ok(Flow::Next)
             }
             (Builtin::Save | Builtin::Restore, [Arg::Value(slot)]) => {

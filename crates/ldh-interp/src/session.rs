@@ -118,6 +118,12 @@ impl<'a> Session<'a> {
         run_verdict(&self.end, allow_debug)
     }
 
+    /// The run's warnings, whatever ended it ([`Interp::warnings`]); none
+    /// when power-on stopped it.
+    pub fn warnings(&self) -> &[ldh_diag::Diagnostic] {
+        self.interp.as_ref().map_or(&[], Interp::warnings)
+    }
+
     /// The ticks that ran to their end.
     pub fn ticks(&self) -> u32 {
         self.interp.as_ref().map_or(0, Interp::ticks)

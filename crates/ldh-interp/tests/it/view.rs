@@ -130,13 +130,15 @@ mod queue {
         // order: that tick's group is the map draw (B has no map, so the
         // hardware map cleared, 32 × 37) ahead of its texts, and it drains
         // over as many ticks as it takes counting no tear (review rv86b F1;
-        // tests/it/seamless.rs). Items 8, 32 × 37, 3 × 65: 8 + 4 × 37, then
-        // 4 × 37.
+        // tests/it/seamless.rs). Leaf iceFHK: it drew the hardware map's
+        // clear first, 32 × 37, `[.., (1231, 0), (1083, 0)]`; a scene with
+        // no map now draws nothing (question 456 (b)), so the group is 8 +
+        // 3 × 65, still exempt: 8 + 2 × 65 drains, then the last 65.
         let src = format!(
             "{GAME}scene A {{\n  wait 1\n  goto B seamless\n}}\nscene B allow tear {{\n{}  wait 9\n}}\nstart A\n",
             three_texts()
         );
-        assert_eq!(queue(&src, 4), [(0, 0), (0, 0), (1231, 0), (1083, 0)]);
+        assert_eq!(queue(&src, 4), [(0, 0), (0, 0), (65, 0), (0, 0)]);
     }
 
     #[test]

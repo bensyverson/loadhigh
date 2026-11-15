@@ -6,6 +6,7 @@
 
 use std::fs;
 
+use ldh_diag::text::{Color, render};
 use ldh_help::{ErrorCode, ExitCode};
 use ldh_interp::{DEFAULT_LOGIC_TICKS, RunError, RunOptions, STEPS_PER_TICK, Verdict};
 use ldh_ir::{Input, TraceRecord};
@@ -38,6 +39,10 @@ struct Played {
     /// The compared state at the end; None when power-on stopped it.
     last: Option<TraceRecord>,
     unapplied: Vec<String>,
+    /// The run's warnings (ldh-interp's `Session::warnings`), each in
+    /// ldh-diag's text form without its last newline: `ldh run` prints
+    /// them, `ldh trace` leaves them out (question 520 (e)).
+    run_warnings: Vec<String>,
     /// `run --shot`'s frame, after a run that ran every tick.
     frame: Option<ldh_interp::Framebuffer>,
     /// The verdict's exit (0, or 1 for a debug check without
@@ -111,6 +116,11 @@ fn play(a: &PlayArgs, record_each: bool) -> Result<Played, CliError> {
         records,
         last: session.record().cloned(),
         unapplied: keys.unapplied.iter().map(|e| e.to_string()).collect(),
+        run_warnings: session
+            .warnings()
+            .iter()
+            .map(|d| render(d, Color::Never).trim_end().to_owned())
+            .collect(),
         end,
     })
 }
@@ -243,13 +253,15 @@ pub fn run_verb(a: &PlayArgs) -> Result<Output, CliError> {
     if let Some(last) = state {
         text.push_str(&state_rows(last));
     }
-    // The CLI's warnings go where `ldh trace` puts them: stderr, or the
-    // envelope's warnings with --json.
-    let stderr = if a.json {
-        String::new()
-    } else {
-        warnings.iter().map(|w| format!("warning: {w}\n")).collect()
-    };
+    // The run's warnings, then the CLI's, which go where `ldh trace` puts
+    // them: stderr, or the envelope's warnings with --json. A run's
+    // warning is a diagnostic, printed as `ldh check` prints one.
+    let mut stderr = String::new();
+    if !a.json {
+        stderr.extend(p.run_warnings.iter().map(|w| format!("{w}\n")));
+        stderr.extend(warnings.iter().map(|w| format!("warning: {w}\n")));
+    }
+    warnings.splice(0..0, p.run_warnings.iter().cloned());
     let result = RunResult {
         target: p.target,
         logic_ticks: p.logic_ticks,
