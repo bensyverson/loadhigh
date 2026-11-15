@@ -322,17 +322,15 @@ scene S {\n  raster r\n  loop { yield }\n}\nstart S\n";
     assert_eq!(b.scroll_x[143], Some(143));
 }
 
-/// A band past the screen's last line (question 528 as built: evaluated,
-/// not kept) neither panics nor keeps a value.
+/// A band past the screen's last line is refused (rulings ▸ Eighty-eighth
+/// round 1, questions 426 and 528), so the interpreter's fill never meets
+/// one: raster.rs ▸ fill still drops a line past the screen, unreachable.
+/// Until then it was evaluated and dropped, which this probe ran.
 #[test]
-fn a_band_past_the_screen_is_evaluated_and_dropped_without_panicking() {
+fn a_band_past_the_screen_is_refused() {
     let src = "raster r scroll.x {\n  lines 140..255: line\n}\n\
 scene S {\n  raster r\n  loop { yield }\n}\nstart S\n";
-    if errors(src).is_empty() {
-        let b = &bands_after(src, 1).unwrap()[0];
-        assert_eq!(b.scroll_x.len(), 144);
-        assert_eq!(b.scroll_x[143], Some(143));
-    }
+    assert_eq!(errors(src), ["D-LITERAL-RANGE"]);
 }
 
 /// A band reads the state the tick left: a write in phase 3 of the same

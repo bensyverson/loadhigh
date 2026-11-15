@@ -5,9 +5,9 @@
 //! expression is parsed by the ordinary expression parser over the hole's
 //! own tokens, placed by their bytes in the file.
 //!
-//! A string elsewhere (an asset's file, a test's name, a pattern, a table
-//! cell) is no template and stays one token. So does a string that did not
-//! lex: its lex error is its one error.
+//! A string elsewhere (an asset's file, a test's name, a pattern) is no
+//! template and stays one token; a table cell's is one (question 522). So
+//! does a string that did not lex: its lex error is its one error.
 //!
 //! **Recovery.** A malformed hole is a syntax error at the hole, and the
 //! hole's own brackets contain it: after the error the parser skips to the

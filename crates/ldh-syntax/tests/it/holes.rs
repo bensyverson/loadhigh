@@ -269,19 +269,36 @@ fn a_string_with_a_bad_escape_keeps_its_one_error() {
 /// Guard: green before holes were parsed.
 #[test]
 fn a_string_that_is_no_expression_has_no_holes() {
-    // An asset's file, a test's name, a pattern and a table cell are not
-    // templates: a brace there is a character of the string.
+    // An asset's file, a test's name and a pattern are not templates: a
+    // brace there is a character of the string.
     clean("sprite hero 8x8 from \"a{b}.png\" (idle)\n");
     clean("test t \"x {y\" {\n  tick 1\n}\n");
     clean(
         "fn f(s: text) -> u8 {\n  match s {\n    \"{a}\" => 1,\n    _ => 0\n  }\n  return 0\n}\n",
     );
-    let p = clean("record R { s: text }\ntable T: R (s) {\n  A: \"{n\"\n}\n");
+}
+
+/// A table cell's string is a template (rulings ▸ Eighty-eighth round 8,
+/// question 522): its holes are parsed, and an unclosed one is the hole's
+/// syntax error. Until then a cell was no template, a brace a character.
+#[test]
+fn a_table_cells_string_is_a_template() {
+    let p = clean("record R { s: text }\ntable T: R (s) {\n  A: \"HI {n:3}\"\n}\n");
     assert!(
         p.root()
             .descendants()
             .iter()
-            .all(|n| n.kind != NodeKind::Hole)
+            .any(|n| n.kind == NodeKind::Hole)
+    );
+    let p = check(
+        "t.ldh",
+        "record R { s: text }\ntable T: R (s) {\n  A: \"{n\"\n}\n",
+    );
+    assert_eq!(p.errors().len(), 1, "{:?}", p.errors());
+    assert!(
+        p.errors()[0].message.contains("a `}` closing the hole"),
+        "{:?}",
+        p.errors()
     );
 }
 

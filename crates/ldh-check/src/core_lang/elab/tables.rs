@@ -79,7 +79,7 @@ impl<'a> Elab<'a, '_> {
             types.push(ty);
         }
         let mut done = Vec::new();
-        let mut failed = None;
+        let mut failed = self.columns_left_out(origin, name, record, &fields, columns);
         for r in rows {
             if r.cells.len() != columns.len() {
                 failed = Some(self.row_count(r, name, columns));
@@ -114,6 +114,63 @@ impl<'a> Elab<'a, '_> {
         Ok(())
     }
 
+    /// D-ARG-COUNT over the column list of table `name`, whose row record
+    /// is `record` with `fields`, for each field with no default that no
+    /// column names, as `R(a: 1)` names `c` (question 530 (b)).
+    fn columns_left_out(
+        &mut self,
+        origin: Origin,
+        name: &str,
+        record: ldh_ir::ast::RecordId,
+        fields: &[crate::symbols::FieldSig<'_>],
+        columns: &[Ident<'a>],
+    ) -> Option<Reported> {
+        let missing: Vec<&crate::symbols::FieldSig<'_>> = fields
+            .iter()
+            .filter(|f| !f.defaulted && !columns.iter().any(|c| c.text == f.name))
+            .collect();
+        if missing.is_empty() {
+            return None;
+        }
+        let params: Vec<String> = missing
+            .iter()
+            .map(|f| match f.ty {
+                crate::ty::Ty::Unknown => f.name.to_owned(),
+                _ => format!("{}: {}", f.name, f.ty),
+            })
+            .collect();
+        let at = match (columns.first(), columns.last()) {
+            (Some(a), Some(b)) => Origin {
+                span: ldh_ir::ast::Span {
+                    start: a.span.start,
+                    end: b.span.end,
+                },
+                ..super::members::ident_origin(origin, a.span)
+            },
+            _ => origin,
+        };
+        let names: Vec<&str> = missing.iter().map(|f| f.name).collect();
+        let record = self.decls.records.name(record.0).to_owned();
+        let remedy = match names.as_slice() {
+            [one] => {
+                format!("add a column for {one}, or declare it with a default in record {record}")
+            }
+            more => format!(
+                "add a column for each of {}, or declare them with defaults in record {record}",
+                more.join(", ")
+            ),
+        };
+        let callee = format!("table {name}");
+        let d = self
+            .catalog_also(
+                ldh_diag::Code::ArgCount,
+                at,
+                &[("callee", &callee), ("params", &params.join(", "))],
+            )
+            .with_remedy(remedy);
+        Some(self.report(d))
+    }
+
     /// Raster `name`: what it moves, and each band's lines and value.
     pub(super) fn raster(
         &mut self,
@@ -137,11 +194,16 @@ impl<'a> Elab<'a, '_> {
         self.frame.region = Region::Band;
         let mut done = Vec::new();
         let mut failed = None;
+        let height = i64::from(screen_lines());
         for b in bands {
-            let line = |v: Option<i64>| v.and_then(|v| u8::try_from(v).ok());
+            // `A..B` is half-open: A a line of the screen, B at most its
+            // height (questions 426 and 528).
+            let line = |v: Option<i64>, end: i64| {
+                v.filter(|v| *v <= end).and_then(|v| u8::try_from(v).ok())
+            };
             let site = Site::named("band", name, b.origin.span);
             let value = self.checked(&b.value, Want::Exactly(ty.clone(), site));
-            match (line(b.from), line(b.to), value) {
+            match (line(b.from, height - 1), line(b.to, height), value) {
                 (Some(from), Some(to), Ok(value)) => done.push(IrBand {
                     origin: b.origin,
                     from,
@@ -166,29 +228,37 @@ impl<'a> Elab<'a, '_> {
     }
 
     /// D-LITERAL-RANGE at the first of band `b`'s lines past a `u8`, the
-    /// scanline's type (part 12 Revision 48); a gap where neither is.
+    /// scanline's type (part 12 Revision 48), else past the screen: its
+    /// first line at or past the screen's height, its end past it
+    /// (questions 426 and 528); a gap where none is.
     fn band_lines(&mut self, raster: &str, b: &Band<'a>) -> Reported {
-        let past = [b.from, b.to]
-            .into_iter()
-            .zip(b.lines_at)
-            .find_map(|(v, at)| Some((v?, at?)).filter(|(v, _)| u8::try_from(*v).is_err()));
-        let Some((_, span)) = past else {
-            return self.gap(b.origin, "a band's lines past a u8".to_owned());
+        let height = i64::from(screen_lines());
+        let ends = [height - 1, height];
+        let lines = || [b.from, b.to].into_iter().zip(b.lines_at).zip(ends);
+        let past_u8 = lines()
+            .find_map(|((v, at), _)| Some((v?, at?)).filter(|(v, _)| u8::try_from(*v).is_err()));
+        let past_screen =
+            lines().find_map(|((v, at), end)| Some((v?, at?, end)).filter(|(v, _, end)| v > end));
+        let (span, ty, max) = match (past_u8, past_screen) {
+            (Some((_, span)), _) => (span, "u8", 255),
+            (None, Some((_, span, end))) => (span, "the screen's lines", end),
+            (None, None) => return self.gap(b.origin, "a band's lines past a u8".to_owned()),
         };
         let at = Origin { span, ..b.origin };
         let place = format!("the lines of raster {raster}");
+        let max = max.to_string();
         let d = self
             .catalog(
                 ldh_diag::Code::LiteralRange,
                 at,
                 &[
                     ("value", self.text(at)),
-                    ("ty", "u8"),
-                    ("max", "255"),
+                    ("ty", ty),
+                    ("max", &max),
                     ("place", &place),
                 ],
             )
-            .with_remedy("write a line from 0 to 144, the screen's");
+            .with_remedy(format!("write a line from 0 to {height}, the screen's"));
         self.report(d)
     }
 }
@@ -214,4 +284,13 @@ pub(super) fn rasters(core: &super::super::stmt::Program<'_>) -> Vec<RasterDecl>
     out.sort_by(|a, b| a.name.cmp(&b.name));
     out.dedup_by(|a, b| a.name == b.name);
     out
+}
+
+/// The lines of the screen of the target the checker checks for (as
+/// voices.rs and effects/budget.rs read its profile): 144 on `dmg`.
+pub(super) fn screen_lines() -> u16 {
+    crate::check_sources::DEFAULT_TARGET
+        .profile()
+        .screen
+        .height_px()
 }

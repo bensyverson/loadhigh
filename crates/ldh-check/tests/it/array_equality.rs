@@ -1,34 +1,11 @@
 //! `==` and `!=` on two arrays or two rings (leaf `LpVVNJ`; 04 §6
-//! Revision 202): a pair with no row, refused.
+//! Revision 202): two rings are a pair with no row, refused, and arrays
+//! holding a union are D-UNION-EQUALITY. Two arrays of one type compare
+//! element by element since the Eighty-eighth round 16 (question 547; 04
+//! §6 Revision 204; round88_rules.rs), so the tests that refused them are
+//! gone and one says they compare.
 
 use super::rv101_probes::{HEAD, all, diags_files, scene};
-
-/// 04 §6 has no row for two arrays or two rings: a pair with no row is
-/// D-TYPE-MISMATCH (question 547 asks whether arrays should compare).
-#[test]
-fn a_two_arrays_of_numbers_are_refused() {
-    let got = all(&scene(
-        "var p: u8[2] = [1, 2]\nvar q: u8[2] = [1, 2]\n",
-        "  b = p == q",
-    ));
-    assert_eq!(
-        got,
-        [
-            "t.ldh:5:7 D-TYPE-MISMATCH: expected a value, not an array, in operand of ==, found u8[2] (p)"
-        ]
-    );
-    let d = diags_files(&[(
-        "t.ldh",
-        &scene(
-            "var p: u8[2] = [1, 2]\nvar q: u8[2] = [1, 2]\n",
-            "  b = p == q",
-        ),
-    )]);
-    assert_eq!(
-        d[0].remedy.as_deref(),
-        Some("== takes no array: compare the elements one by one, p[i] == q[i] in a for loop")
-    );
-}
 
 #[test]
 fn a_two_rings_are_refused() {
@@ -82,32 +59,10 @@ fn a_two_arrays_of_records_holding_a_union_are_one_union_equality() {
     );
 }
 
-/// A nested array, an array of records with no union, an array through an
-/// actor's chain: each is one refusal.
+/// A condition and a test's `expect` compare two arrays as a value does
+/// (rulings ▸ Eighty-eighth round 16; until then each was refused).
 #[test]
-fn a_other_arrays_are_refused_once() {
-    for (decls, e) in [
-        ("var p: u8[2][2]\n", "p == p"),
-        ("record C { x: u8 }\nvar p: C[2]\n", "p != p"),
-        ("var p: u8[2]\nvar q: u8[3]\n", "p == q"),
-        ("var p: u8[2]\n", "p == [1, 2]"),
-        ("var p: u8[2]\n", "[1, 2] != p"),
-        (
-            "actor K 8x8 {\n  xs: u8[2] = [1, 2]\n  loop { yield }\n}\nvar k: K? = none\n",
-            "k?.xs == k?.xs",
-        ),
-    ] {
-        let got = all(&scene(decls, &format!("  b = {e}")));
-        assert!(
-            got.len() == 1 && got[0].contains("D-TYPE-MISMATCH"),
-            "{e} over {decls:?}: {got:#?}"
-        );
-    }
-}
-
-/// A condition and a test's `expect` are refused as a value is.
-#[test]
-fn a_arrays_compared_in_a_condition_or_an_expect_are_refused() {
+fn a_arrays_compared_in_a_condition_or_an_expect_compare() {
     let decls = "var p: u8[2] = [1, 2]\nvar q: u8[2] = [1, 2]\n";
     for src in [
         format!("{decls}scene S {{\n  if p != q {{\n    wait 1\n  }}\n  loop {{ yield }}\n}}\n"),
@@ -115,11 +70,7 @@ fn a_arrays_compared_in_a_condition_or_an_expect_are_refused() {
             "{decls}scene S {{\n  loop {{ yield }}\n}}\ntest T \"t\" {{\n  expect p == q\n}}\n"
         ),
     ] {
-        let got = all(&src);
-        assert!(
-            got.len() == 1 && got[0].contains("D-TYPE-MISMATCH: expected a value, not an array"),
-            "{src}\n{got:#?}"
-        );
+        assert_eq!(all(&src), Vec::<String>::new(), "{src}");
     }
 }
 

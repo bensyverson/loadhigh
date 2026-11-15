@@ -22,6 +22,7 @@ use ldh_syntax::ast::{BinOp as SOp, LitKind};
 
 use super::super::resolve::Res;
 use super::super::tree::{Callee, Expr, ExprKind};
+use super::compare_barrier::Barrier;
 use super::operands::At;
 use super::{Elab, Reported, Val};
 use crate::symbols::Def;
@@ -130,8 +131,10 @@ impl<'a> Elab<'a, '_> {
     /// both sides typed as one record (optional through a chain) that
     /// holds a union in a field, a nested record's or an array or ring
     /// field's elements (review rv99 F1, rv101 F3; 03 ▸ Records: a record
-    /// compares when every field is comparable): the comparison's value, as
-    /// [`Self::union_compared`] gives it. None for any other comparison.
+    /// compares when every field is comparable), else D-TYPE-MISMATCH where
+    /// it holds a ring so (rulings ▸ Eighty-eighth round 16; review rv103
+    /// F1): the comparison's value, as [`Self::union_compared`] gives it.
+    /// None for any other comparison.
     pub(super) fn record_union_compared(&mut self, at: &At, lv: &Val, rv: &Val) -> Option<Val> {
         let (Val::Typed(l), Val::Typed(r)) = (lv, rv) else {
             return None;
@@ -146,7 +149,11 @@ impl<'a> Elab<'a, '_> {
         if !at.equality() || right != Ty::Record(name.clone()) {
             return None;
         }
-        let (field, union) = held_union(self.decls.syms, &name)?;
+        let Some((field, union)) = self.barrier(&name, Barrier::Union) else {
+            let (field, _) = self.barrier(&name, Barrier::Ring)?;
+            let why = self.ring_field_compared(at, l, &field);
+            return Some(Val::unknown(at.whole, why));
+        };
         let d = self
             .catalog_also(
                 Code::UnionEquality,
@@ -311,71 +318,6 @@ impl<'a> Elab<'a, '_> {
             _ => None,
         }
     }
-}
-
-/// Where a value of some type holds a union.
-pub(super) enum Held {
-    /// The value, or its arrays' and rings' elements, are of union `0`.
-    Elements(String),
-    /// Record `record`, the value or its elements, holds union `union` in
-    /// the field at `path` (`i.m`).
-    Field {
-        record: String,
-        path: String,
-        union: String,
-    },
-}
-
-/// Where a value of type `t` holds a union: itself or its arrays' and
-/// rings' elements, or a field of the record they are ([`held_union`]).
-pub(super) fn union_within(syms: &crate::symbols::Symbols<'_>, t: &Ty) -> Option<Held> {
-    match elements(t) {
-        Ty::Union(u) => Some(Held::Elements(u.clone())),
-        Ty::Record(r) => held_union(syms, r).map(|(path, union)| Held::Field {
-            record: r.clone(),
-            path,
-            union,
-        }),
-        _ => None,
-    }
-}
-
-/// `t`'s elements, through every array and ring around them.
-fn elements(mut t: &Ty) -> &Ty {
-    while let Ty::Array(inner, _) | Ty::Ring(inner, _) = t {
-        t = inner;
-    }
-    t
-}
-
-/// The first field of record `name`, in declaration order and depth
-/// first, that holds a union, itself, in a nested record's field (`i.m`)
-/// or as an array's or a ring's elements: its path and the union's name.
-/// An actor reference is never followed, and a record already searched is
-/// not searched again, which stops one that holds itself (its declaration
-/// refuses it). A worklist, not a recursion, so a chain of records as deep
-/// as a program may write cannot exhaust the stack (review rv101 F1).
-fn held_union(syms: &crate::symbols::Symbols<'_>, name: &str) -> Option<(String, String)> {
-    let fields = |r: &str| syms.records.get(r).map_or(&[][..], Vec::as_slice);
-    let mut seen = std::collections::HashSet::from([name]);
-    // Each record being searched, outermost first, with its next field.
-    let mut stack: Vec<(&str, usize)> = vec![(name, 0)];
-    while let Some(&(record, i)) = stack.last() {
-        let Some(f) = fields(record).get(i) else {
-            stack.pop();
-            continue;
-        };
-        stack.last_mut().expect("a record being searched").1 += 1;
-        match elements(&f.ty) {
-            Ty::Union(u) => {
-                let path: Vec<&str> = stack.iter().map(|&(r, n)| fields(r)[n - 1].name).collect();
-                return Some((path.join("."), u.clone()));
-            }
-            Ty::Record(r) if seen.insert(r.as_str()) => stack.push((r.as_str(), 0)),
-            _ => {}
-        }
-    }
-    None
 }
 
 /// Whether `e` is `none`, whose comparison with a union is

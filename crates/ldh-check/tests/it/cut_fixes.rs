@@ -156,10 +156,12 @@ fn a_protocol_pool_parameter_subscript_reaches_the_typed_ast() {
 
 /// `edition:` folds an integer operation on constants, a typed top-level
 /// `let` among them, as a shift count does (04 §6 ▸ Shifts, Revision 77;
-/// part 12 Revision 62): `edition: N + 1` is edition 3.
+/// part 12 Revision 62): `edition: N - 1` is edition 1. (These folded to 3,
+/// 5 and 6 until edition 1 became the only one this ldh builds, rulings ▸
+/// Eighty-eighth round 2.)
 #[test]
 fn an_edition_folds_an_operation_on_a_typed_let() {
-    for (edition, want) in [("N + 1", 3), ("N * 2 + 1", 5), ("(N + 1) << 1", 6)] {
+    for (edition, want) in [("N - 1", 1), ("N * 2 - 3", 1), ("(N + 2) >> 2", 1)] {
         let src = format!(
             "let N: u8 = 2\ngame G {{ target: dmg, edition: {edition} }}\nscene S {{\n  wait 1\n}}\nstart S\n"
         );

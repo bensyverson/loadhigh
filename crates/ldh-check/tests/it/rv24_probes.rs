@@ -351,7 +351,6 @@ fn an_inexact_literals_neighbor_fits_its_type() {
 /// author cannot rename a field the protocol requires. The protocol's
 /// declaration is where the program can be fixed.
 #[test]
-#[ignore = "rv24 F7, question 521: a protocol may require a field no kind may declare (D-SHADOWS-BUILTIN only at the kind)"]
 fn a_protocol_field_no_kind_may_declare_is_refused_at_the_protocol() {
     let got =
         all("protocol Timed {\n  ticks: u16\n}\nactor Clock: Timed 8x8 {\n  ticks: u16 = 0\n}\n");

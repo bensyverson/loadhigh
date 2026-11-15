@@ -15,7 +15,8 @@
 //! (rulings ▸ Forty-third round 9: its holes are read where it is shown), a
 //! parameter of the callable an argument is passed to, a field of the
 //! record built or the actor spawned, a callable's result, and, for an
-//! array's element or an `if`'s branch, the place the whole is stored in.
+//! array's element or an `if`'s branch, the place the whole is stored in,
+//! and a table's cell, its column (rulings ▸ Eighty-eighth round 8).
 //!
 //! Which holes have no address is stored_template_holes.rs's.
 
@@ -151,7 +152,7 @@ impl<'a> Pass<'_, 'a> {
         for c in n.children() {
             let is_value = value(c);
             let cat = match n.kind() {
-                N::ParenExpr | N::Arg => at.clone(),
+                N::ParenExpr | N::Arg | N::Cell => at.clone(),
                 N::IfExpr if is_value && exprs > 0 => at.clone(),
                 N::ListExpr | N::MenuSrc => match at {
                     At::ShownItems => At::Shown,
@@ -336,6 +337,19 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                             At::Stored(name.text.to_owned()),
                             false,
                         );
+                    }
+                }
+                // A table's cells are stored, each in its column, worded as
+                // the cell's type is (rulings ▸ Eighty-eighth round 8,
+                // question 522).
+                ItemKind::Table => {
+                    let table = item.name().map_or("", |n| n.text);
+                    let columns = item.table_columns();
+                    for row in item.table_rows() {
+                        for (cell, column) in row.cells().zip(&columns) {
+                            let place = format!("column {} of {table}", column.text);
+                            pass.walk(&item, cell.0, At::Stored(place), false);
+                        }
                     }
                 }
                 _ => {

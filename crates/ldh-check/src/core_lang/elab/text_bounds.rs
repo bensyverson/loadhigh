@@ -1,0 +1,207 @@
+//! D-TEXT-OUTSIDE-MAP (rulings ▸ Eighty-eighth round 6, question 465): a
+//! `text … at (c, r)` or `center(t, r)` the checker can see runs outside
+//! the hardware's tile map. A column or a row that is a constant at or past
+//! the map's size is refused at the coordinate; a text of known width from
+//! a constant cell whose last glyph lands past the map's last cell is
+//! refused at the text. A text runs on from the map's last column into the
+//! next row, as its bytes do (question 451 (c)), so only the map's last
+//! cell bounds it. Rows past the screen stay legal: the camera can scroll
+//! them into view. What is not known until the run is the interpreter's
+//! debug check, `text_outside_map`.
+//!
+//! A text's width is known when it is a literal, or a template whose every
+//! hole is an integer with a width no value of its type passes (`{n:3}` on
+//! a `u8`); a template's other holes have widths of their values.
+
+use ldh_diag::Code;
+use ldh_ir::ast::{
+    Arg as IrArg, Builtin, Call as IrCall, Callee as IrCallee, Expr as Typed, ExprKind as TKind,
+    Origin, TemplatePart, Type,
+};
+use ldh_tables::Scalar;
+
+use super::{Elab, Reported, Val};
+
+impl Elab<'_, '_> {
+    /// `text t at (x, y)`, typed: its refusal when it runs outside the map.
+    pub(super) fn text_bounds(&mut self, t: &Typed, x: &Typed, y: &Typed) -> Result<(), Reported> {
+        let col = self.map_coordinate(x, Axis::Column)?;
+        let row = self.map_coordinate(y, Axis::Row)?;
+        match (col, row) {
+            (Some(c), Some(r)) => self.text_past_last_cell(t, c, r),
+            _ => Ok(()),
+        }
+    }
+
+    /// `center(t, row)`, typed: centered on the screen's width, from column
+    /// 0 when it is wider (question 451).
+    pub(super) fn center_bounds(&mut self, t: &Typed, row: &Typed) -> Result<(), Reported> {
+        let Some(r) = self.map_coordinate(row, Axis::Row)? else {
+            return Ok(());
+        };
+        let Some(n) = glyph_width(t) else {
+            return Ok(());
+        };
+        let width = u32::from(profile().screen.width_tiles);
+        let c = width.saturating_sub(n) / 2;
+        self.text_past_last_cell(t, c, r)
+    }
+
+    /// `center(…)` at `origin`, its arguments typed: the call, or its
+    /// refusal.
+    pub(super) fn centered(&mut self, origin: Origin, ret: Type, args: Vec<IrArg>) -> Val {
+        if let [IrArg::Value(t), IrArg::Value(row)] = args.as_slice()
+            && let Err(why) = self.center_bounds(t, row)
+        {
+            return Val::Typed(self.error_expr_of(origin, ret, why));
+        }
+        Val::Typed(Typed {
+            ty: ret,
+            origin,
+            kind: TKind::Call(IrCall {
+                callee: IrCallee::Builtin(Builtin::Center),
+                args,
+            }),
+        })
+    }
+
+    /// Coordinate `e` on `axis`, when it is a constant: refused at or past
+    /// the map's size.
+    fn map_coordinate(&mut self, e: &Typed, axis: Axis) -> Result<Option<u32>, Reported> {
+        let Some(v) = self.constant_value(e) else {
+            return Ok(None);
+        };
+        let Ok(v) = u32::try_from(v) else {
+            return Ok(None);
+        };
+        let size = axis.size();
+        if v < size {
+            return Ok(Some(v));
+        }
+        let (last, value) = ((size - 1).to_string(), v.to_string());
+        let (lastcol, lastrow) = last_cell();
+        let d = self.catalog_also(
+            Code::TextOutsideMap,
+            e.origin,
+            &[
+                ("axis", axis.word()),
+                ("value", &value),
+                ("target", profile().target.name()),
+                ("last", &last),
+                ("lastcol", &lastcol),
+                ("lastrow", &lastrow),
+            ],
+        );
+        Err(self.report(d))
+    }
+
+    /// Text `t` from cell (`c`, `r`), each within the map: refused when its
+    /// width is known and its last glyph lands past the map's last cell.
+    fn text_past_last_cell(&mut self, t: &Typed, c: u32, r: u32) -> Result<(), Reported> {
+        let Some(n) = glyph_width(t) else {
+            return Ok(());
+        };
+        let maps = &profile().maps;
+        let (w, h) = (u32::from(maps.width_tiles), u32::from(maps.height_tiles));
+        if r * w + c + n <= w * h {
+            return Ok(());
+        }
+        let (lastcol, lastrow) = last_cell();
+        let d = self.catalog(
+            Code::TextOutsideMap,
+            text_origin(t),
+            &[
+                ("glyphs", &n.to_string()),
+                ("col", &c.to_string()),
+                ("row", &r.to_string()),
+                ("target", profile().target.name()),
+                ("lastcol", &lastcol),
+                ("lastrow", &lastrow),
+            ],
+        );
+        Err(self.report(d))
+    }
+}
+
+/// A map coordinate's axis.
+#[derive(Clone, Copy)]
+enum Axis {
+    Column,
+    Row,
+}
+
+impl Axis {
+    fn word(self) -> &'static str {
+        match self {
+            Axis::Column => "column",
+            Axis::Row => "row",
+        }
+    }
+
+    /// The map's cells along this axis.
+    fn size(self) -> u32 {
+        let maps = &profile().maps;
+        u32::from(match self {
+            Axis::Column => maps.width_tiles,
+            Axis::Row => maps.height_tiles,
+        })
+    }
+}
+
+/// The profile of the target the checker checks for (as voices.rs and
+/// effects/budget.rs read it): a 32 by 32 cell map on `dmg`.
+fn profile() -> &'static ldh_target::Profile {
+    crate::check_sources::DEFAULT_TARGET.profile()
+}
+
+/// The map's last cell's column and row, as text.
+fn last_cell() -> (String, String) {
+    (
+        (Axis::Column.size() - 1).to_string(),
+        (Axis::Row.size() - 1).to_string(),
+    )
+}
+
+/// Where text `t` is written: the expression a conversion wraps.
+fn text_origin(t: &Typed) -> Origin {
+    match &t.kind {
+        TKind::Convert { value, .. } => text_origin(value),
+        _ => t.origin,
+    }
+}
+
+/// The glyphs text `t` shows, when every value of it shows as many.
+fn glyph_width(t: &Typed) -> Option<u32> {
+    let count = |s: &str| u32::try_from(s.chars().count()).ok();
+    match &t.kind {
+        TKind::Text(s) => count(s),
+        TKind::Template(parts) => parts.iter().try_fold(0u32, |n, p| {
+            let w = match p {
+                TemplatePart::Text(s) => count(s)?,
+                TemplatePart::Hole { value, format } => hole_width(&value.ty, format.as_deref()?)?,
+            };
+            n.checked_add(w)
+        }),
+        TKind::Convert { value, .. } => glyph_width(value),
+        _ => None,
+    }
+}
+
+/// A hole's width: its format's, `3` or `03`, when no value of integer
+/// type `ty` prints wider.
+fn hole_width(ty: &Type, format: &str) -> Option<u32> {
+    let width: u32 = format
+        .parse()
+        .ok()
+        .filter(|_| format.bytes().all(|b| b.is_ascii_digit()))?;
+    let widest = match ty {
+        Type::Scalar(Scalar::U8) => 3,
+        Type::Scalar(Scalar::I8) => 4,
+        Type::Scalar(Scalar::U16) => 5,
+        Type::Scalar(Scalar::I16) => 6,
+        Type::Scalar(Scalar::U32) => 10,
+        Type::Scalar(Scalar::I32) => 11,
+        _ => return None,
+    };
+    (widest <= width).then_some(width)
+}

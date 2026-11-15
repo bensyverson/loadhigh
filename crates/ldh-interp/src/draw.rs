@@ -80,7 +80,7 @@ impl<'a> Exec<'_, 'a> {
             .and_then(|(c, r)| maps.cell_address(map, c, r))
             .ok_or_else(outside)?;
         // Its glyphs run on from column 31 into the next row, as its bytes
-        // do, but not past the map's last cell (open question 465).
+        // do, but not past the map's last cell (question 465; the checker refuses the constant case, D-TEXT-OUTSIDE-MAP).
         let cells = u32::from(maps.width_tiles) * u32::from(maps.height_tiles);
         let first = u32::try_from(row).unwrap_or(0) * u32::from(maps.width_tiles)
             + u32::try_from(col).unwrap_or(0);

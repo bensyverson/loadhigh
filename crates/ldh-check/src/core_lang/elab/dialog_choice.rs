@@ -1,12 +1,14 @@
 //! A `dialog`'s `choice` (rulings ▸ Eighty-seventh round 3; question 498):
-//! a list of texts. A list literal, or an array rule of literal bounds, is
-//! checked `Exactly(text[N])`, N its own length, so each item is shown
+//! an array of texts, never a ring (question 548 (a)), and never an empty
+//! one (question 531 (b): `menu []` is refused, and a choice only B could
+//! answer is a slip). A list literal, or an array rule of literal bounds,
+//! is checked `Exactly(text[N])`, N its own length, so each item is shown
 //! text, as a menu's is, and an array rule of other bounds is as long as
 //! they are, constants (`0..N`), else D-ANNOTATION-NEEDED; any other value
 //! must be of a list-of-texts type, else D-TYPE-MISMATCH.
 
 use ldh_diag::Code;
-use ldh_ir::ast::{Expr as Typed, Type};
+use ldh_ir::ast::{Expr as Typed, Origin, Type};
 
 use super::super::tree::{Expr, ExprKind};
 use super::array_rule::{RuleLen, literal_len};
@@ -18,6 +20,14 @@ const WANT: &str = "a list of texts";
 impl<'a> Elab<'a, '_> {
     /// `choice c` of a `dialog`.
     pub(super) fn dialog_choice(&mut self, c: &Expr<'a>) -> Result<Typed, Reported> {
+        let e = self.choice_typed(c)?;
+        if matches!(e.ty, Type::Array(_, 0)) {
+            return Err(self.empty_choice(c.origin));
+        }
+        Ok(e)
+    }
+
+    fn choice_typed(&mut self, c: &Expr<'a>) -> Result<Typed, Reported> {
         let site = Site::argument("choice", "dialog");
         let len = match &c.kind {
             ExprKind::List(items) => u32::try_from(items.len()).ok(),
@@ -62,5 +72,24 @@ impl<'a> Elab<'a, '_> {
             )
             .with_remedy("write a list of texts, as choice [\"YES\", \"NO\"]");
         Err(self.report(d))
+    }
+
+    /// D-TYPE-MISMATCH at choice `at`, a list of no texts: a literal, a
+    /// rule whose bounds meet, or a value of such a type.
+    fn empty_choice(&mut self, at: Origin) -> Reported {
+        let place = Site::argument("choice", "dialog").place;
+        let d = self
+            .catalog(
+                Code::TypeMismatch,
+                at,
+                &[
+                    ("want", "a list of one text or more"),
+                    ("place", &place),
+                    ("got", "an empty list"),
+                    ("expr", self.text(at)),
+                ],
+            )
+            .with_remedy("write one option or more, as choice [\"YES\", \"NO\"]");
+        self.report(d)
     }
 }

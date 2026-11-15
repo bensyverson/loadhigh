@@ -120,3 +120,47 @@ start S
     let v = &r.last().expect("a record").vars;
     assert_eq!([v["b"], v["c"]], [1, 0], "{v:?}");
 }
+
+/// Two arrays of one type compare element by element (rulings ▸
+/// Eighty-eighth round 16, question 547): equal arrays, arrays that differ
+/// in one element, nested arrays and arrays of records, and a chain's
+/// array, none against a present one.
+#[test]
+fn two_arrays_compare_element_by_element() {
+    let src = "game T { target: dmg, edition: 1 }
+record C { x: u8 = 1 }
+actor K 8x8 {
+  xs: u8[2] = [1, 2]
+  loop { yield }
+}
+pool ks: K[2]
+var p: u8[2] = [1, 2]
+var q: u8[2] = [1, 3]
+var m: u8[2][2] = [[1, 2], [3, 4]]
+var cs: C[2] = [C(), C()]
+var a: bool = false
+var b: bool = true
+var c: bool = false
+var d: bool = false
+var e: bool = false
+var f: bool = true
+scene S {
+  spawn K in ks
+  yield
+  a = p == [1, 2]
+  b = p == q
+  c = p != q
+  d = m == [[1, 2], [3, 4]] && cs == [C(), C()]
+  e = ks[0]?.xs == ks[0]?.xs
+  f = ks[0]?.xs == ks[1]?.xs
+  loop { yield }
+}
+start S
+";
+    let files = parse_clean("t.ldh", src);
+    let r = run(&files, &input(3, &[])).map(|r| r.last().cloned().expect("a record"));
+    let got = r
+        .map(|r| ["a", "b", "c", "d", "e", "f"].map(|k| r.vars[k]))
+        .map_err(|e| format!("{e:?}"));
+    assert_eq!(got, Ok([1, 0, 1, 1, 1, 0]));
+}

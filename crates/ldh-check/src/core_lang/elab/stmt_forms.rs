@@ -177,8 +177,10 @@ impl<'a> Elab<'a, '_> {
             None => None,
         };
         let (x, y) = pos?;
+        let text = text?;
+        self.text_bounds(&text, &x, &y)?;
         Ok(TextStmt {
-            text: text?,
+            text,
             x,
             y,
             layer,

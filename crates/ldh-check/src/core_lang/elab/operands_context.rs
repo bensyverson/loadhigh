@@ -37,6 +37,11 @@ fn compared_by_partner(e: &Expr<'_>) -> bool {
         ExprKind::If(_, a, b) => [a, b]
             .iter()
             .any(|v| needs_context(v) || compared_by_partner(v)),
+        // `xs == [.A, .B]`: a list of such values is an array of the
+        // partner's type, as two arrays compare (review rv103 F3).
+        ExprKind::List(items) => items
+            .iter()
+            .any(|v| needs_context(v) || compared_by_partner(v)),
         _ => false,
     }
 }

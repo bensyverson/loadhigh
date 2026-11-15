@@ -414,6 +414,7 @@ impl<'a> Elab<'a, '_> {
                 );
                 Val::unknown(c.origin, why)
             }
+            (Ok(args), Some(ret)) if b == Builtin::Center => self.centered(c.origin, ret, args),
             (Ok(args), Some(ret)) => Val::Typed(Typed {
                 ty: ret,
                 origin: c.origin,

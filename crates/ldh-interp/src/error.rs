@@ -65,7 +65,7 @@ pub enum DebugCheck {
     /// A `text` or `center` of `glyphs` glyphs from cell (`col`, `row`)
     /// whose glyphs its layer's hardware map has no cells for: the ROM
     /// would write past the map, into the next one or out of video memory
-    /// (open question 465).
+    /// (question 465; the checker refuses the constant case, D-TEXT-OUTSIDE-MAP).
     TextOutsideMap { col: i64, row: i64, glyphs: u32 },
     /// A std.sound call (`call`, its proc's name) that acts on a voice
     /// the scene running does not declare in its `voices` (04 §7a ▸ A call

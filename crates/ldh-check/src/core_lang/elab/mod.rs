@@ -43,6 +43,7 @@ mod casts;
 mod chain_links;
 mod chains;
 mod collection_compare;
+mod compare_barrier;
 mod compound_report;
 mod constant_count;
 mod constructs;
@@ -128,6 +129,7 @@ mod temp_want;
 mod template;
 #[cfg(test)]
 mod tests;
+mod text_bounds;
 mod tile_calls;
 mod unchecked;
 mod union_compare;
@@ -402,6 +404,8 @@ pub(crate) struct Elab<'a, 's> {
     /// union with a payload, where a payload variant written bare is that
     /// refusal's error, not its own (union_compare.rs).
     pub payload_quiet: HashSet<Origin>,
+    /// Each record's barriers to `==`, found once (compare_barrier.rs).
+    pub compare_memo: compare_barrier::Memo,
     pub out: Output,
 }
 
@@ -439,6 +443,7 @@ impl<'a, 's> Elab<'a, 's> {
             errors: 0,
             arm_statement: None,
             payload_quiet: HashSet::new(),
+            compare_memo: Default::default(),
             out: Output::default(),
         }
     }

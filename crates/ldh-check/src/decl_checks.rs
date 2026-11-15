@@ -113,6 +113,19 @@ impl<'a> Decls<'a, '_> {
                     .filter_map(|f| f.name())
                     .collect();
                 self.names_twice(&fields, &format!("protocol {name}"));
+                // A protocol's field exists only to be declared by a kind,
+                // so it obeys the kind's rule (question 521 (a)).
+                for n in &fields {
+                    if guards(n.text, true) {
+                        let decl = format!("field {}", n.text);
+                        self.report(
+                            Code::ShadowsBuiltin,
+                            n.token.start,
+                            n.token.end(),
+                            &[("decl", &decl), ("name", n.text)],
+                        );
+                    }
+                }
             }
             ItemKind::Table => {
                 self.label = format!("table {name}");
@@ -267,13 +280,24 @@ impl<'a> Decls<'a, '_> {
     /// its fields bare, so `ticks: u16 = 0` hides the global `ticks` there,
     /// and in an actor (`actor`) `pos: v2` its own `pos` (rulings ▸
     /// Twenty-ninth round 10). A record's field is reached through a dot
-    /// and hides nothing (question 271).
+    /// and hides nothing (question 271). A field a protocol the kind
+    /// conforms to requires is that protocol's D-SHADOWS-BUILTIN, seen
+    /// again (question 521 (a)).
     fn owner_fields(&mut self, item: &Item<'a>, actor: bool) {
         let fields: Vec<_> = item.fields().iter().filter_map(|f| f.name()).collect();
         let label = self.label.clone();
         self.names_twice(&fields, &label);
+        let required = |field: &str| {
+            item.conforms().iter().any(|p| {
+                let named = self.syms.imported_type(p.text).unwrap_or(p.text);
+                self.syms
+                    .protocols
+                    .get(named)
+                    .is_some_and(|fs| fs.iter().any(|f| f.name == field))
+            })
+        };
         for n in &fields {
-            if guards(n.text, actor) {
+            if guards(n.text, actor) && !required(n.text) {
                 let decl = format!("field {}", n.text);
                 self.report(
                     Code::ShadowsBuiltin,

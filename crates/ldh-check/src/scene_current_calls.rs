@@ -53,7 +53,9 @@ struct Callable<'a> {
 }
 
 pub(super) struct Uses<'a> {
-    /// Each actor's and scene's body.
+    /// Each actor's and scene's body, and each top-level `var`'s and
+    /// `let`'s initializer, which runs when no scene is current (rulings ▸
+    /// Eighty-eighth round 8, question 523).
     callers: Vec<(usize, Item<'a>, Vec<Step<'a>>)>,
     callables: HashMap<&'a str, Callable<'a>>,
     /// The callables' names in declaration order, each once.
@@ -70,7 +72,7 @@ impl<'a> Uses<'a> {
         for (file, parse) in program.files.iter().enumerate() {
             for item in parse.file().items() {
                 let word = match item.kind {
-                    ItemKind::Actor | ItemKind::Scene => {
+                    ItemKind::Actor | ItemKind::Scene | ItemKind::Var | ItemKind::Const => {
                         let steps = steps(program, file, &item);
                         uses.callers.push((file, item, steps));
                         continue;

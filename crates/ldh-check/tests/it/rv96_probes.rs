@@ -394,7 +394,6 @@ fn h_negated_signed_name_has_no_address() {
 /// a template (assets.rs ▸ cell bumps its tokens), so its holes are
 /// neither resolved nor judged: `{nosuch + 1}` checks clean.
 #[test]
-#[ignore = "rv96 S1, question 522: whether a table cell may hold a template is unstated; its holes are unchecked"]
 fn t_table_cell_hole_is_never_checked() {
     let src = with(
         "table lines: Line (t, n) {\n  A: \"{nosuch + 1}\" 1\n}\nscene S {\n  said = lines.A.t\n}\n",
@@ -406,7 +405,6 @@ fn t_table_cell_hole_is_never_checked() {
 /// current, yet naming a scene's field there, directly or through a fn,
 /// checks clean (03 ▸ Naming a scene's field does not name this place).
 #[test]
-#[ignore = "rv96 S2, question 523: whether a top-level var initializer may name a scene field is unstated"]
 fn f_global_initializer_names_a_scene_field() {
     let direct = format!("{SCENES}var g: bool = Level.won\n");
     let via =

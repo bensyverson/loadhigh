@@ -75,6 +75,9 @@ fn cell(p: &mut Parser) {
             p.comma_list(T::RParen, true, false, cell);
             p.expect(T::RParen, "`)`");
         }
+        // A string cell is a template, its holes parsed (rulings ▸
+        // Eighty-eighth round 8, question 522).
+        Some(T::String) => super::template::string_literal(p),
         Some(T::Ident) if matches!(p.text(), "true" | "false" | "none" | "back") => p.bump(),
         Some(T::Ident) => path(p),
         Some(T::Dot) => node(p, N::ImplicitMember, |p| {

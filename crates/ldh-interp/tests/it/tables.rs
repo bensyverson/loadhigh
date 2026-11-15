@@ -72,17 +72,18 @@ px = tb.X.p.x\n  py = tb.X.p.y + tb.Y.p.y",
     );
 }
 
-/// A field no column names and with no default reads as its zero (open
-/// question 530, provisional: the checker accepts such a table, where a
-/// construction leaving the field out is D-ARG-COUNT).
+/// A table whose columns leave out a field with no default is D-ARG-COUNT
+/// (rulings ▸ Eighty-eighth round 12, question 530), so the interpreter
+/// never runs one: table.rs ▸ row_record's zero for such a field is
+/// unreachable, kept beside the default it gives a field that has one.
+/// Until then the field read as its zero, which this test ran.
 #[test]
-fn a_left_out_field_with_no_default_reads_as_its_zero() {
+fn a_left_out_field_with_no_default_is_not_run() {
     let src = scene(
         "record R { a: u8, c: u8 }\ntable tb: R (a) {\n  X: 1\n}\nvar n: u8 = 7\nvar a: u8 = 0\n",
         "  n = tb.X.c\n  a = tb.X.a",
     );
-    let v = vars(&src, 1);
-    assert_eq!([v["n"], v["a"]], [0, 1], "{v:?}");
+    crate::support::not_run(&parse_clean("t.ldh", &src), "D-ARG-COUNT");
 }
 
 /// `for r in t` visits every row's record in order; `for (k, r) in t`

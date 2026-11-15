@@ -36,7 +36,9 @@ impl<'a> Exec<'_, 'a> {
     }
 
     /// The record row `r` of table `t` holds: each field its column's
-    /// cell, or, for a field no column names, its default, else its zero.
+    /// cell, or, for a field no column names, its default, else its zero
+    /// (unreachable: the checker refuses a table whose columns leave out a
+    /// field with no default, rulings ▸ Eighty-eighth round 12, question 530).
     fn row_record(&mut self, t: TableId, r: usize, at: &str) -> R<Val> {
         let typed = self.model.typed;
         let decl = &typed.tables[t.index()];

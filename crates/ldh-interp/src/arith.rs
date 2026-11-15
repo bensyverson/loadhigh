@@ -252,17 +252,23 @@ impl<'a> Exec<'_, 'a> {
             (Val::Num(x), Val::Num(y)) if x.ty() == y.ty() => x.raw() == y.raw(),
             (Val::Vec2(ax, ay), Val::Vec2(bx, by)) => ax == bx && ay == by,
             // A chain's none against a present value of its optional type.
-            (Val::Actor(None), Val::Num(_) | Val::Vec2(..) | Val::Record(_) | Val::Asset(_))
-            | (Val::Num(_) | Val::Vec2(..) | Val::Record(_) | Val::Asset(_), Val::Actor(None))
-                if matches!(ty, Type::Optional(_)) =>
-            {
-                false
-            }
+            (
+                Val::Actor(None),
+                Val::Num(_) | Val::Vec2(..) | Val::Record(_) | Val::Array(_) | Val::Asset(_),
+            )
+            | (
+                Val::Num(_) | Val::Vec2(..) | Val::Record(_) | Val::Array(_) | Val::Asset(_),
+                Val::Actor(None),
+            ) if matches!(ty, Type::Optional(_)) => false,
             // An asset handle by identity, whatever its tileset (rulings ▸
             // Sixty-eighth round 1).
             (Val::Asset(x), Val::Asset(y)) => x == y,
-            // Two records of one type, field by field (03 ▸ Records).
-            (x @ Val::Record(_), y @ Val::Record(_)) => stored_equal(self.world, &x, &y, at)?,
+            // Two records of one type, field by field (03 ▸ Records), and
+            // two arrays of one type, element by element (04 §6; rulings ▸
+            // Eighty-eighth round 16).
+            (x @ (Val::Record(_) | Val::Array(_)), y @ (Val::Record(_) | Val::Array(_))) => {
+                stored_equal(self.world, &x, &y, at)?
+            }
             _ => {
                 return Err(Unsupported::new("this equality", at).into());
             }

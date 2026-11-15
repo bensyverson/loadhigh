@@ -44,7 +44,8 @@ pub(crate) fn judge_owned(code: Code) -> bool {
 /// D-ARG-ORDER and D-ARG-TWICE, whose call half is the desugarer's;
 /// Revision 83: D-AMBIGUOUS-NAME and L-SHADOWS-FRAME, the resolver's,
 /// and D-HOLE-FORMAT; Revision 86: D-BARE-MEMBER and D-UNION-EQUALITY; Revision 87:
-/// D-NESTING-TOO-DEEP, the desugarer's depth limit). The rest are the
+/// D-NESTING-TOO-DEEP, the desugarer's depth limit; Revisions 93 and 94:
+/// D-UNKNOWN-EDITION and D-TEXT-OUTSIDE-MAP, new). The rest are the
 /// walk's last codes, whose typing was deleted (part 12 Revision 90): its
 /// reports of them are the elaborator's, the desugarer's and the
 /// resolver's now, each kept whatever else is reported. A CST post-pass
@@ -82,6 +83,8 @@ pub(crate) fn elaborator_only(code: Code) -> bool {
             | Code::TypeAsValue
             | Code::PoolTypePlace
             | Code::UnknownFrame
+            | Code::UnknownEdition
+            | Code::TextOutsideMap
     )
 }
 

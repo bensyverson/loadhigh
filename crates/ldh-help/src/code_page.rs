@@ -58,6 +58,14 @@ const EXAMPLES: &[(&str, &str)] = &[
         include_str!("../text/codes/D-UNKNOWN-TARGET.md"),
     ),
     (
+        "D-UNKNOWN-EDITION",
+        include_str!("../text/codes/D-UNKNOWN-EDITION.md"),
+    ),
+    (
+        "D-TEXT-OUTSIDE-MAP",
+        include_str!("../text/codes/D-TEXT-OUTSIDE-MAP.md"),
+    ),
+    (
         "D-STATEMENT-IN-ARM",
         include_str!("../text/codes/D-STATEMENT-IN-ARM.md"),
     ),

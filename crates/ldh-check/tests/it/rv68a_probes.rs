@@ -367,17 +367,18 @@ fn every_menu_option_reaches_the_typed_ast() {
 
 // ---- F8: an edition of a typed top-level let ---------------------------
 
-/// Revision 49: `edition:` takes a constant. `let N = 2` with `N + 1`
+/// Revision 49: `edition:` takes a constant (1, the one edition this ldh
+/// builds, since rulings ▸ Eighty-eighth round 2; these were 2 and 3). `let N = 2` with `N + 1`
 /// types; `let N: u8 = 2` with `N` is the defect "a game edition that is
 /// no constant: N", though a top-level `let` is a constant.
 #[test]
 fn an_edition_of_a_typed_let_types() {
-    types("let N: u8 = 2\ngame G { target: dmg, edition: N }\nscene S {\n  wait 1\n}\nstart S\n");
+    types("let N: u8 = 1\ngame G { target: dmg, edition: N }\nscene S {\n  wait 1\n}\nstart S\n");
     let p = probe(
-        "let N: u16 = 3\ngame G { target: dmg, edition: N }\nscene S {\n  wait 1\n}\nstart S\n",
+        "let N: u16 = 1\ngame G { target: dmg, edition: N }\nscene S {\n  wait 1\n}\nstart S\n",
     );
     let t = p.program.expect("a typed AST");
-    assert!(t.contains("game G { target: dmg, edition: 3 }"), "{t}");
+    assert!(t.contains("game G { target: dmg, edition: 1 }"), "{t}");
 }
 
 // ---- checked and sound ---------------------------------------------------

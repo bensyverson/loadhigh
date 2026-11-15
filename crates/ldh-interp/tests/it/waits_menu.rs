@@ -321,11 +321,13 @@ test T \"named\" in D {
     }
 }
 
-/// `choice []` checks as a list of no texts (question 531); the dialog
-/// then offers no option, so only B answers it.
+/// `choice []` is refused, as `menu []` is (rulings ▸ Eighty-eighth round
+/// 12, question 531), so the interpreter never runs it: say.rs's dialog of
+/// no option, which only B answered and this test ran, is unreachable.
 #[test]
-fn an_empty_choice_is_answered_by_b_alone() {
-    passes(
+fn an_empty_choice_is_not_run() {
+    let files = crate::support::parse_clean(
+        "t.ldh",
         "\
 var picked: u8 = 99
 scene D {
@@ -348,4 +350,5 @@ test T \"empty\" in D {
 }
 ",
     );
+    crate::support::not_run(&files, "D-TYPE-MISMATCH");
 }

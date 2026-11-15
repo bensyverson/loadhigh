@@ -63,6 +63,10 @@ impl<'a> Desugarer<'a, '_> {
         if let Some(p) = c.0.child(NodeKind::Path) {
             return self.cell_path(p);
         }
+        // A string, a template whose holes are expressions (question 522).
+        if let Some(lit) = c.0.child(NodeKind::Literal).and_then(SExpr::cast) {
+            return self.expr(lit);
+        }
         let mut tokens = c.0.tokens();
         let (first, second) = (tokens.next(), tokens.next());
         let text = c.0.text().trim();

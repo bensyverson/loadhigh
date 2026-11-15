@@ -13,7 +13,10 @@
 //! the callables it calls (question 222): each caller is judged at its
 //! call by the scenes it can run in, the field's place in the callable
 //! labeled. Tests stay free, since a test chooses its scene, and a
-//! callable no actor or scene calls is not judged.
+//! callable no actor or scene calls is not judged. A top-level `var`'s or
+//! `let`'s initializer runs at power-on, when no scene is current, so one
+//! that names a scene's field, directly or through a callable, is refused
+//! outright (rulings ▸ Eighty-eighth round 8, question 523).
 //!
 //! Where a kind can be live is W-PARTS-SHARED's "can hold"
 //! (parts_shared.rs ▸ Facts::held, computed once per scene): the kinds a
@@ -120,6 +123,8 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
         let (scene, field) = (u.named.scene, u.named.field);
         let other = match u.item.kind {
             ItemKind::Scene if caller != scene => Other::Current,
+            ItemKind::Var => Other::Initializer("var"),
+            ItemKind::Const => Other::Initializer("let"),
             ItemKind::Actor => match live
                 .get(caller)
                 .and_then(|scenes| scenes.iter().find(|s| **s != scene))
@@ -157,6 +162,9 @@ enum Other<'a> {
     /// A scene names another's field, which exists only while that one is
     /// current.
     Current,
+    /// A top-level `var`'s or `let`'s initializer (its keyword) names one:
+    /// it runs at power-on, when no scene is current (question 523).
+    Initializer(&'static str),
 }
 
 /// One actor or scene naming one scene's field: its first place and how
@@ -179,16 +187,21 @@ impl Cause<'_> {
         let span = program.files[self.file].span(start, end);
         let d = match self.other {
             Other::Spawned(other) => self.spawned(span, other, &named),
-            Other::Current => {
+            Other::Current | Other::Initializer(_) => {
                 // 08's second wording for this code (question 222), with
                 // the row's remedy.
-                let mut message = format!(
-                    "{} names {named}, which exists only while {scene} is current",
-                    self.caller
-                );
+                let (who, place) = match self.other {
+                    Other::Initializer(word) => {
+                        let who = format!("the initializer of {word} {}", self.caller);
+                        (who.clone(), who)
+                    }
+                    _ => (self.caller.to_owned(), format!("scene {}", self.caller)),
+                };
+                let mut message =
+                    format!("{who} names {named}, which exists only while {scene} is current");
                 if self.more > 0 {
                     let more = more_places(self.more);
-                    message.push_str(&format!("; and {more} in scene {}", self.caller));
+                    message.push_str(&format!("; and {more} in {place}"));
                 }
                 let remedy = Code::SceneNotCurrent
                     .remedy_template()

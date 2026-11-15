@@ -572,6 +572,16 @@ catalog! {
         [("kind", "sprite"), ("name", "boss"), ("target", "nez"), ("nearest", "nes"), ("valid", "dmg")],
         also "{kind} {name}: {target} is not a target this ldh builds",
         [("kind", "game"), ("name", "Demo"), ("target", "nes"), ("valid", "dmg")];
+    UnknownEdition = "D-UNKNOWN-EDITION", Never,
+        "game {name}: edition {edition} is not an edition this ldh builds",
+        "use an edition this ldh builds: {valid}",
+        [("name", "Demo"), ("edition", "2"), ("valid", "1")];
+    TextOutsideMap = "D-TEXT-OUTSIDE-MAP", Never,
+        "a text of {glyphs} glyphs from cell ({col}, {row}) runs outside the {target} tile map, whose last cell is ({lastcol}, {lastrow})",
+        "start the text at a cell from (0, 0) to ({lastcol}, {lastrow}), with room for its glyphs",
+        [("glyphs", "3"), ("col", "30"), ("row", "31"), ("target", "dmg"), ("lastcol", "31"), ("lastrow", "31")],
+        also "{axis} {value} is outside the {target} tile map, whose {axis}s run from 0 to {last}",
+        [("axis", "row"), ("value", "127"), ("target", "dmg"), ("last", "31"), ("lastcol", "31"), ("lastrow", "31")];
     AsmNoBodyForTarget = "D-ASM-NO-BODY-FOR-TARGET", Never,
         "asm proc {name} has no body for target {target} (it has {has})",
         r#"add a {target} """…""" body, or build for dmg"#,

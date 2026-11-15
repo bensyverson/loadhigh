@@ -18,6 +18,10 @@ use super::super::stmt::Program as Core;
 use super::{Decls, Elab, Reported};
 use crate::check_sources::{DEFAULT_TARGET, field_names, field_value};
 
+/// The editions of the language this toolchain builds (rulings ▸
+/// Eighty-eighth round 2).
+pub(crate) const EDITIONS: [u32; 1] = [1];
+
 /// Fills `prog.game` from manifest `item`, named `name`, unless an earlier
 /// manifest filled it; the gap, if one.
 pub(super) fn game(
@@ -102,6 +106,22 @@ impl<'a> Elab<'a, '_> {
             let t = self.text(e.origin).to_owned();
             return Err(self.gap(e.origin, format!("a game edition that is no constant: {t}")));
         };
+        // D-UNKNOWN-EDITION, naming the editions this ldh builds, as
+        // D-UNKNOWN-TARGET names the targets (question 427 (b)).
+        if !EDITIONS.contains(&edition) {
+            let name = prog.game.as_ref().map_or("", |g| g.name.as_str());
+            let valid: Vec<String> = EDITIONS.iter().map(u32::to_string).collect();
+            let d = self.catalog(
+                Code::UnknownEdition,
+                e.origin,
+                &[
+                    ("name", name),
+                    ("edition", &edition.to_string()),
+                    ("valid", &valid.join(", ")),
+                ],
+            );
+            return Err(self.report(d));
+        }
         if let Some(g) = prog.game.as_mut() {
             g.edition = Some(edition);
         }

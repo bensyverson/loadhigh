@@ -10,8 +10,9 @@
 //! line's value for it, which the framebuffer draws with (frame.rs), and
 //! the trace records it as `bands` (06 ▸ Trace format; question 529 (b)).
 //! Every line a band names is evaluated, those past the screen's last too,
-//! and only the screen's are kept (question 528 (c) has the checker
-//! refuse a line past the screen).
+//! and only the screen's are kept. The checker refuses a band line past the
+//! screen (rulings ▸ Eighty-eighth round 1, questions 426 and 528), so
+//! that drop is unreachable, kept as a guard.
 
 use std::collections::BTreeMap;
 

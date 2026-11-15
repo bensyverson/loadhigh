@@ -279,7 +279,7 @@ impl Equal {
                 let why = elab.union_beside(at, &l, &r);
                 return Val::unknown(at.whole, why);
             }
-            Equal::Collection => return elab.collection_compared(at, &l, &r),
+            Equal::Collection => return elab.collection_compared(at, l, r),
         };
         Val::Typed(node(at, op, Operands::Equality(row), Type::BOOL, (l, r)))
     }
