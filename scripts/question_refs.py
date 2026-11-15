@@ -3,15 +3,15 @@
 Part 11 is two files: `project/design/11-open-questions.md` holds the open
 questions, and `project/design/11-answered-questions.md` the ruled, decided,
 settled or withdrawn ones, moved there whole (rulings ▸ Fifty-second round 7).
-The open file keeps a one-line stub per moved question, so every number stays
-visible there. This script checks that:
+Since rulings ▸ Eighty-eighth round the open file keeps no stub for a moved
+question, so it lists only what is open. This script checks that:
 
-- every question number has exactly one full section across the two files;
-- the open file lists every number once, as a section or a stub, and every
-  stub points to the answered file's section of the same number;
-- the answered file holds sections only, in number order;
+- every question number has exactly one section across the two files;
+- neither file holds a stub (`### N. … — answered, see …`);
+- the answered file's sections are in number order;
 - every markdown link with an anchor to either file, from anywhere in the
-  repo's docs, code and scripts, names a heading that exists.
+  repo's docs, code and scripts, names a heading that exists, and a link to a
+  moved question's old place in the open file says where it went.
 
 Numbers are handed out in ranges, so gaps between them are expected.
 
@@ -150,42 +150,13 @@ def check_split(open_text: str, answered_text: str) -> list[str]:
         if len(places) > 1:
             problems.append(f"question {n} has {len(places)} sections: {', '.join(places)}")
 
-    listed: dict[int, list[int]] = {}
-    for q in opens:
-        listed.setdefault(q.number, []).append(q.line)
-    for n, lines in sorted(listed.items()):
-        if len(lines) > 1:
-            where = ", ".join(f"{o_name}:{x}" for x in lines)
-            problems.append(f"question {n} is listed {len(lines)} times in the open file: {where}")
-
-    anchor_at = {h.line: h.anchor for h in headings(answered_text)}
-    answered_anchor = {
-        q.number: anchor_at[q.line] for q in answered if q.stub_anchor is None
-    }
-    for q in opens:
-        if q.stub_anchor is None:
-            continue
-        if q.number not in answered_anchor:
-            problems.append(
-                f"{o_name}:{q.line}: question {q.number}'s stub has no section in {a_name}"
-            )
-        elif q.stub_anchor != answered_anchor[q.number]:
-            problems.append(
-                f"{o_name}:{q.line}: question {q.number}'s stub points to "
-                f"#{q.stub_anchor}, not #{answered_anchor[q.number]}"
-            )
-
-    stubbed = {q.number for q in opens if q.stub_anchor is not None}
-    for q in answered:
-        if q.stub_anchor is not None:
-            problems.append(
-                f"{a_name}:{q.line}: question {q.number} is a stub; "
-                "the answered file holds sections only"
-            )
-        elif q.number not in stubbed:
-            problems.append(
-                f"{a_name}:{q.line}: question {q.number} has no stub in {o_name}"
-            )
+    for name, qs in ((o_name, opens), (a_name, answered)):
+        for q in qs:
+            if q.stub_anchor is not None:
+                problems.append(
+                    f"{name}:{q.line}: question {q.number} is a stub; "
+                    "a moved question leaves nothing in the open file"
+                )
 
     numbers = [q.number for q in answered if q.stub_anchor is None]
     for prev, cur in zip(numbers, numbers[1:]):
@@ -204,6 +175,11 @@ def check_links(sources: dict[Path, str], targets: dict[Path, str]) -> list[str]
     Paths are relative to one root; a link resolves relative to its source.
     """
     known = {_norm(p): anchors(t) for p, t in targets.items()}
+    open_key = next((_norm(p) for p in targets if p.name == OPEN_FILE.name), None)
+    answered_text = next((t for p, t in targets.items() if p.name == ANSWERED_FILE.name), "")
+    moved = {
+        q.number for q in parse(answered_text) if q.stub_anchor is None
+    }
     problems = []
     for source, text in sources.items():
         for i, line in enumerate(text.split("\n"), start=1):
@@ -213,7 +189,11 @@ def check_links(sources: dict[Path, str], targets: dict[Path, str]) -> list[str]
                 if target not in known:
                     continue
                 if frag not in known[target]:
-                    problems.append(f"{source}:{i}: no heading #{frag} in {target}")
+                    where = ""
+                    n = re.match(r"(\d+)-", frag)
+                    if target == open_key and n and int(n.group(1)) in moved:
+                        where = f"; question {n.group(1)} is in {ANSWERED_FILE.name}"
+                    problems.append(f"{source}:{i}: no heading #{frag} in {target}{where}")
     return problems
 
 
