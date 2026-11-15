@@ -226,6 +226,8 @@ pub struct World<'a> {
     pub looks: Vec<Vec<Val>>,
     /// The tiles of each (sprite, part) still to stream.
     pub part_waiting: std::collections::BTreeMap<(usize, u16), u32>,
+    /// The parted sprites whose tiles the stream set carries (parts.rs).
+    pub in_set: crate::parts::InSet,
     /// Save memory: each slot saved to, its `saved` vars' values (save.rs).
     pub sram: std::collections::BTreeMap<u8, Vec<Val>>,
 }

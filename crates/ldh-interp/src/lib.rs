@@ -167,6 +167,7 @@ impl<'a> Interp<'a> {
             placement: Default::default(),
             looks: parts::power_on(typed),
             part_waiting: Default::default(),
+            in_set: Default::default(),
             sram: Default::default(),
         };
         Ok(Interp { model, world })

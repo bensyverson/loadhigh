@@ -9,6 +9,7 @@ mod kill366;
 mod long_runs;
 mod map_equality;
 mod maps_anims;
+mod music_app;
 mod overflow;
 mod parts;
 mod plat_lines;

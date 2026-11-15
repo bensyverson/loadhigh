@@ -4,6 +4,7 @@ Usage:
   python3 -I scripts/creature_art.py grids GRID_DIR ART_DIR
   python3 -I scripts/creature_art.py check ART_DIR
   python3 -I scripts/creature_art.py sheet ART_DIR OUT_PNG [SCALE]
+  python3 -I scripts/creature_art.py assemble [--check] ART_DIR OUT_DIR
 
 Each creature NAME has four sheets in ART_DIR, each a row of frames:
   NAME.png          32 x 32 frames: rest, sing, change (the mouth half open)
@@ -36,6 +37,16 @@ parts that draw in it, `plain` counted as a trick variant).
 
 `sheet` draws a contact sheet to review: a row per creature, its poses, then
 each hat and trick drawn over the rest pose, then the chooser picture.
+
+`assemble` writes the sheets the music app's sprites read: a parted
+sprite's sheet is its first part's variants down and its frames across, and
+each later part's sheet is the first part's variants down and its own across
+(09 ▸ Sprite parts). The app's first part is `who`, the creatures of a
+family, so OUT_DIR gets FAMILY.png (each creature's rest and sing, the poses
+the program declares), FAMILY-hats.png, and FAMILY-tricks.png with a clear
+`plain` cell first, for the families pulse, wave and noise; the two pulse
+rows share the pulse sheets. With --check it writes nothing and fails if
+OUT_DIR's sheets are not what it would write, so a retouch is re-assembled.
 """
 
 import os
@@ -46,6 +57,8 @@ import zlib
 FRAME = 32
 CHOOSER = 16
 POSES = ["rest", "sing", "change"]
+# The poses the music app's sprites declare (05 ▸ What it looks like in a program), which `assemble` keeps.
+SPRITE_POSES = POSES[:2]
 FAMILIES = {
     "pulse": ["froggy", "big-miss-amelia", "sophia", "breadcat", "huggy", "zoey"],
     "wave": ["floppy", "cinnamon", "snowy", "sunny", "beijo"],
@@ -358,7 +371,82 @@ def cmd_sheet(art_dir, out_png, scale=3):
     print(f"wrote {out_png} ({width} x {height})")
 
 
+def family_sheets(art_dir):
+    """Each family's three sheets as `assemble` writes them: {file: rows of frames}."""
+    sheets = {}
+    for family, names in FAMILIES.items():
+        poses, hats, tricks = [], [], []
+        for name in names:
+            poses.append(frames_of(*read_png(os.path.join(art_dir, f"{name}.png")))[: len(SPRITE_POSES)])
+            hats.append(frames_of(*read_png(os.path.join(art_dir, f"{name}-hats.png"))))
+            plain = [[0] * FRAME for _ in range(FRAME)]
+            tricks.append([plain] + frames_of(*read_png(os.path.join(art_dir, f"{name}-tricks.png"))))
+        sheets[f"{family}.png"] = poses
+        sheets[f"{family}-hats.png"] = hats
+        sheets[f"{family}-tricks.png"] = tricks
+    return sheets
+
+
+def write_rows(path, rows):
+    """Writes rows of 32 x 32 frames as one sheet: the rows down, the frames across."""
+    width, height = FRAME * len(rows[0]), FRAME * len(rows)
+    pixels = [SHADES[rows[y // FRAME][x // FRAME][y % FRAME][x % FRAME]] for y in range(height) for x in range(width)]
+    write_png(path, width, height, pixels)
+
+
+def read_rows(path):
+    width, height, pixels = read_png(path)
+    return [frames_of(width, FRAME, pixels[r * FRAME * width : (r + 1) * FRAME * width]) for r in range(height // FRAME)]
+
+
+def part_tiles(art_dir):
+    """For each family's sprite, the tiles of its frames each part draws in
+    (04 §7 ▸ Sprite parts: a part draws in a tile when any of its variants
+    paints a pixel there; a hat or trick is drawn over every pose): the
+    tiles an assignment of that part puts in the stream."""
+    out = {}
+    for family, (poses, hats, tricks) in _families(family_sheets(art_dir)).items():
+        def painted(frames):
+            return [any(any(t) for t in group) for group in zip(*[tiles(f) for f in frames])]
+        who = sum(painted([row[p] for row in poses]).count(True) for p in range(len(SPRITE_POSES)))
+        each_pose = len(SPRITE_POSES)
+        out[family] = {
+            "who": who,
+            "hat": painted([f for row in hats for f in row]).count(True) * each_pose,
+            "trick": painted([f for row in tricks for f in row]).count(True) * each_pose,
+        }
+    return out
+
+
+def _families(sheets):
+    return {f: (sheets[f"{f}.png"], sheets[f"{f}-hats.png"], sheets[f"{f}-tricks.png"]) for f in FAMILIES}
+
+
+def cmd_assemble(art_dir, out_dir):
+    os.makedirs(out_dir, exist_ok=True)
+    for file, rows in family_sheets(art_dir).items():
+        write_rows(os.path.join(out_dir, file), rows)
+        print(f"{file}  {len(rows)} creatures x {len(rows[0])} frames")
+    for family, counts in part_tiles(art_dir).items():
+        print(f"{family}: who draws in {counts['who']} tiles, a hat in {counts['hat']}, a trick in {counts['trick']}")
+
+
+def cmd_assemble_check(art_dir, out_dir):
+    stale = 0
+    for file, rows in family_sheets(art_dir).items():
+        path = os.path.join(out_dir, file)
+        if not os.path.exists(path) or read_rows(path) != rows:
+            stale += 1
+            print(f"STALE {path}: not what `assemble {art_dir} {out_dir}` writes")
+    return 1 if stale else 0
+
+
 def main(argv):
+    if len(argv) == 3 and argv[0] == "assemble":
+        cmd_assemble(argv[1], argv[2])
+        return 0
+    if len(argv) == 4 and argv[:2] == ["assemble", "--check"]:
+        return cmd_assemble_check(argv[2], argv[3])
     if len(argv) == 3 and argv[0] == "grids":
         cmd_grids(argv[1], argv[2])
         return 0

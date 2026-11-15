@@ -87,11 +87,13 @@ impl Change {
 
     /// The fade as the record traces it (04: after tick i of the fade-out
     /// s = ⌊3i ÷ N⌋, 3 while `loading`, after tick j of the fade-in
-    /// s = 3 − ⌊3j ÷ N⌋).
+    /// s = 3 − ⌊3j ÷ N⌋). The fade-out is the N ticks after the `goto`'s,
+    /// so the `goto`'s own tick, none of them done, traces no fade.
     pub fn traced(&self) -> Option<Fade> {
         let n = u32::from(self.fade?);
         let third = |k: u16| (3 * u32::from(k) / n) as u8;
         Some(match self.stage {
+            Stage::Out { done: 0, .. } => return None,
             Stage::Out { done, .. } => Fade {
                 shifts: third(done),
                 phase: FadePhase::Out,
@@ -135,6 +137,7 @@ pub fn started(model: &Model<'_>, world: &mut World<'_>, from: usize, to: usize)
         model.scenes[to].name.to_owned(),
     );
     world.stream_left = world.placement.stream_sets.get(&key).copied().unwrap_or(0);
+    crate::parts::set_started(model, world, from, to);
     if world.change.is_none_or(|c| !c.blocks()) {
         world.change = Some(Change {
             fade: None,
@@ -147,6 +150,7 @@ pub fn started(model: &Model<'_>, world: &mut World<'_>, from: usize, to: usize)
 pub fn cut(world: &mut World<'_>) {
     world.change = None;
     world.stream_left = 0;
+    world.in_set = Default::default();
 }
 
 /// Phase 6, before the drain: the change moves on a stage, and while it is

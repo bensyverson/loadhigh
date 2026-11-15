@@ -118,23 +118,24 @@ use std.sound
 use std.sequencer
 
 // A row of the band: who stands there, the hat (the wave's shape) and the trick's accessory,
-// each a part drawn over both poses.
-sprite lead 32x32 from "lead.png" (rest, sing)
+// each a part drawn over both poses. A family's sheets are its creatures down (09 ▸ Sprite parts),
+// so the two pulse rows share theirs.
+sprite lead 32x32 from "art/pulse.png" (rest, sing)
   part who (froggy, amelia, sophia, breadcat, huggy, zoey)
-  part hat from "lead-hats.png" (eighth, quarter, half)
-  part trick from "lead-tricks.png" (plain, shades, phones, bowtie, feather, patch)
-sprite harmony 32x32 from "harmony.png" (rest, sing)
+  part hat from "art/pulse-hats.png" (eighth, quarter, half)
+  part trick from "art/pulse-tricks.png" (plain, shades, phones, bowtie, feather, patch)
+sprite harmony 32x32 from "art/pulse.png" (rest, sing)
   part who (froggy, amelia, sophia, breadcat, huggy, zoey)
-  part hat from "harmony-hats.png" (eighth, quarter, half)
-  part trick from "harmony-tricks.png" (plain, shades, phones, bowtie, feather, patch)
-sprite bass 32x32 from "bass.png" (rest, sing)
+  part hat from "art/pulse-hats.png" (eighth, quarter, half)
+  part trick from "art/pulse-tricks.png" (plain, shades, phones, bowtie, feather, patch)
+sprite bass 32x32 from "art/wave.png" (rest, sing)
   part who (floppy, cinnamon, snowy, sunny, beijo)
-  part hat from "bass-hats.png" (triangle, saw, round, square)
-  part trick from "bass-tricks.png" (plain, shades, phones, bowtie, feather, patch)
-sprite drums 32x32 from "drums.png" (rest, sing)
+  part hat from "art/wave-hats.png" (triangle, saw, round, square)
+  part trick from "art/wave-tricks.png" (plain, shades, phones, bowtie, feather, patch)
+sprite drums 32x32 from "art/noise.png" (rest, sing)
   part who (stripey, chocolate, jizo, ketchup)
-  part hat from "drums-hats.png" (hiss, buzz)
-  part trick from "drums-tricks.png" (plain, shades, phones, bowtie, feather, patch)
+  part hat from "art/noise-hats.png" (hiss, buzz)
+  part trick from "art/noise-tricks.png" (plain, shades, phones, bowtie, feather, patch)
 
 // ---- the song: eight patterns of sixteen steps, one part a voice (std.sequencer's sizes are ours) ----
 
@@ -520,13 +521,15 @@ scene Chooser {
 
 // ---- Flair: the pattern's hat and trick for the picked row --------------------------------------
 
+let HATS: u8[4] = [3, 3, 4, 2]               // each row's hats: its part's variants
+
 scene Flair {
   voices all
   hat: u8 = 0                                // the hat and trick being tried, typed as the song stores them
   trick: sequencer.Trick = .plain
   every frame { run() }
   on press up when !loading {
-    hat = (hat + 1) % 4
+    hat = (hat + 1) % HATS[pick & 3]         // round the row's own hats, so each press is a new one
     dress(pick, hat, trick)
     wear(pick)                               // the row's sprite shows it as soon as the tiles land
   }
@@ -586,6 +589,8 @@ Every effect is visible where it happens: `&clock` and `&tracks[i]` are what the
 **What the parts cost the program to write.** A song keeps a hat and the lineup as numbers, and each becomes a row's variant with `as`, `min(pt.timbre, 2) as lead.Hat`, where `min` keeps it below the part's count as the earlier `match`es' last arms did (an `as` past the count stops the interpreter). The kernel's `Trick` and a row's accessories are different enums, so that `match` stays, six arms in each `wear` proc. Flair keeps the trick it is trying as a `sequencer.Trick`, the type the song stores, and starts from the pattern's own. Each part stands on its own line (**Revision 6 (2026-11-10, leaf `loCO0j`; rulings ▸ Thirty-ninth round 2 to 4, [questions 95 to 97](11-open-questions.md), option b each):** the sprites wrapped inside their variant lists, since a line break before `part` ended the declaration; a part's enum could not be written, so `wear` turned each number into a variant with a `match` of up to four arms and Flair turned its trick's number into a `Trick` with a `fn` of six; Flair also started its trick at `plain` whatever the pattern held, so the first press of up re-dressed the row with no trick).
 
 **The cast.** The program's `CAST` holds the fifteen creatures' `Inst`s in the roster's order ([the interface](../2026-11-10-music-app-interface.md) ▸ Flair, the tricks and the band, 5): six pulse, five wave, four noise. `Song.lineup` is each row's creature counted within its family, and `cast_in` copies its `Inst` into `Song.insts`, at a new song and whenever Chooser changes the row's creature; Chooser's right steps through the family, and the two pulse rows never hold the same creature (rulings ▸ Thirty-sixth round 35). The values are spike S15's as Ben heard them (rulings ▸ Eighty-fourth round 7; [the finding](../2026-11-14-spike-s15-audition.md) ▸ The cast), in the kernel's units: S15's octave is `low` (pulse from C4, 36; the wave from C2, 12), and a wave creature's three levels and stage ticks are its envelope's level, way and pace. Ketchup's hits are 16, 16 and 6 256ths of a second, lengthened from 6, 6 and 2 after Ben listened. (**Revision 37 (2026-11-14, leaf `ynf9wH`):** the program named three placeholder creatures a row, Froggy, Mimi and Moss and so on, stepped `lineup` modulo 3, and only said in a comment that it copies an `Inst` from its own cast, which did not exist.)
+
+**It runs.** The program above is `crates/ldh-interp/tests/it/music_app/music.ldh`, word for word but for a header comment, with fourteen test blocks of its own after `start Begin`; ldh-interp's tests check it clean, pass its test blocks, and walk the four scenes pressing every button each gives, with and without the placement's tables (`music_app/mod.rs`). `python3 -I scripts/music_s12_compare.py` plays spike S12's song into it through the creature view and compares it with S12's ROM by behavior: the same notes start on the same steps on the same voices in the same places over the first 61 steps and after a pause, with down, A, B, up and Start pressed on the same steps on both; the harmony sounds an octave above S12's and the bass an octave below, the cast's `low` (▸ The cast), and steps begin up to a frame apart, since `sequencer.resume` keeps the remainder of the step it paused in where S12 resets it. Where they differ by design: up and down go round the four rows here and stop at the ends in S12; A on an awake creature opens its view here and does nothing in S12; left, right and Select do nothing in S12. Every scene change clears the whole hardware map, since no scene declares a map ([question 456](11-open-questions.md#456-how-a-seamless-starts-map-draw-is-shaped-found-2026-11-14-leaf-3677ry) (b)): about eight ticks of `loading` before any stream set, so a Select pressed in Begin's change, the first eight ticks after power-on, changes nothing. (**Revision 43 (2026-11-14, leaf `cCaLig`):** the sprites named a sheet per row, `lead.png`, `lead-hats.png` and so on, which did not exist; the art is a set of sheets per creature (`examples/music/art/`), and a parted sprite's sheet holds its first part's variants down (09 ▸ Sprite parts), so the sprites now name a sheet per family, which `python3 -I scripts/creature_art.py assemble` writes from the creatures' sheets, keeping the two poses the sprites declare and putting a clear `plain` cell before the five tricks; [question 481](11-open-questions.md#481-the-art-is-drawn-a-sheet-per-creature-a-parted-sprite-reads-a-sheet-per-family-found-2026-11-14-leaf-ccalig) and [question 482](11-open-questions.md#482-the-art-draws-three-poses-the-program-declares-two-found-2026-11-14-leaf-ccalig).) (**Revision 44 (2026-11-14, leaf `cCaLig`):** Flair's up went round four hats on every row, `(hat + 1) % 4`, so a pulse row's fourth press stored timbre 3, which `wear` and the sound both clamp to the half hat it already wore, and a drum row's third and fourth pressed nothing new; it now goes round the row's own hats, `HATS`, three, three, four and two (the interpreter's test M14).)
 
 ## The module, `std.sound`
 
@@ -786,7 +791,7 @@ proc master(left: u8, right: u8) {           // 0 to 7 each
 
 > **Revision 36 (2026-11-14, leaf `ynf9wH`; rulings ▸ Eighty-fourth round 4 and 7, spike [S15](../2026-11-14-spike-s15-audition.md) ▸ Ben's ear).** Ben heard pops at notes' starts and ends in S15, which switched the wave voice's DAC off and on before every bass note and turned a voice off with a zero envelope at each rest; on the DMG a DAC switched off falls to the middle of its range, and switched on jumps back to the level for 0, a full-scale step [R: Pan Docs ▸ Audio details ▸ DACs]. So the step keeps every DAC on: a stop wrote 0 to the envelope byte or to the wave's on byte, and now restarts the voice silent ($08) or zeroes the wave's volume; a wave strike turned the voice off and on every time, and now does so only to load a new shape. At power-on the hardware layer writes $08 to the three envelopes and turns the wave voice on at volume 0, once. A tune wrote the two period bytes alone; it now writes pulse one's sweep or the wave's volume first, for the slide-in and the stepped level (`sound.glide`, `sound.volume`, ▸ The module).
 >
-> **What remains, and cannot be avoided by the step.** (1) A wave strike over a sounding wave note can corrupt the wave's samples on the DMG, which is why the off-and-on was there [V the driver's `play_ch3_note`, with that comment; R: Pan Docs ▸ Audio details: a start while the voice reads a sample byte rewrites the first four bytes of wave RAM]. A strike after a rest, or after a note that ended by its length, cannot, since the voice is idle; a note struck straight over another can. If the window is one beat of the voice's 2,097,152 Hz timer, that is about 1 strike in (2,048 − period) [I]: 1 in 1,000 at C2, 1 in 500 at C3, 1 in 125 near C5. The damage lasts until the next shape is loaded, at the next change of hat. The Game Boy Color does not have the fault [R]. Ben accepted it ([question 455](11-answered-questions.md) (a); rulings ▸ Eighty-sixth round 1). (2) A loaded shape still switches the wave's DAC, a click at a change of hat, and so does power-on. (3) A note's own start and cut are steps in the signal, and the wave voice has only four volumes, so its stepped level moves in steps. (4) What S15's WAVs carried and a Game Boy does not: gbcli runs SameBoy with its high-pass filter off, so a DC step reaches the WAV raw; `scripts/wav_highpass.py` applies the hardware's filter to a render, and a render is judged after it.
+> **What remains, and cannot be avoided by the step.** (1) A wave strike over a sounding wave note can corrupt the wave's samples on the DMG, which is why the off-and-on was there [V the driver's `play_ch3_note`, with that comment; R: Pan Docs ▸ Audio details: a start while the voice reads a sample byte rewrites the first four bytes of wave RAM]. A strike after a rest, or after a note that ended by its length, cannot, since the voice is idle; a note struck straight over another can. *Corrected 2026-11-14 by spike S16 ([finding](../2026-11-14-spike-s16-wave-heal.md)): a strike after a rest can, since the stop writes only volume 0 and leaves the voice active; only a note ended by its length, or a shape load, leaves it idle. Question 477 (a) makes the wave's stop also idle the voice (leaf `KVLqXe`, not built).* If the window is one beat of the voice's 2,097,152 Hz timer, that is about 1 strike in (2,048 − period) [I]: 1 in 1,000 at C2, 1 in 500 at C3, 1 in 125 near C5. The damage lasts until the next shape is loaded, at the next change of hat. The Game Boy Color does not have the fault [R]. Ben accepted it ([question 455](11-answered-questions.md) (a); rulings ▸ Eighty-sixth round 1). (2) A loaded shape still switches the wave's DAC, a click at a change of hat, and so does power-on. (3) A note's own start and cut are steps in the signal, and the wave voice has only four volumes, so its stepped level moves in steps. (4) What S15's WAVs carried and a Game Boy does not: gbcli runs SameBoy with its high-pass filter off, so a DC step reaches the WAV raw; `scripts/wav_highpass.py` applies the hardware's filter to a render, and a render is judged after it.
 
 > **Revision 40 (2026-11-14, leaf `wTXM7d`).** The step's model is `ldh_target::sound::SoundStep`, whose writes are the trace's `sound`. Where this list was open it reads as [question 466](11-open-questions.md) records: a wave strike with a shape waiting writes NR30 $00, the 16 samples to $FF30–$FF3F, NR30 $80, then the voice's five bytes, NR30 again among them; a shape published without a strike waits in the hardware layer until the wave's next strike loads it; voices are written pulse one, pulse two, wave, noise, then the mix, NR50 before NR51; a mix change alone writes the mix.
 

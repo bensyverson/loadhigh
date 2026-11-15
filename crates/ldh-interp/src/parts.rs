@@ -9,7 +9,7 @@
 //! counted under each, which the placement's union would not (open
 //! question 475).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ldh_ir::{SpriteLook, ast};
 use ldh_tables::{Scalar, Value};
@@ -31,13 +31,50 @@ pub fn power_on(typed: &ast::Program) -> Vec<Vec<Val>> {
         .collect()
 }
 
+/// The parted sprites a seamless change's stream set carries: those the
+/// new scene holds and the old did not, so their tiles are not yet in
+/// their slots. Until the first of the set is queued every one of their
+/// tiles waits in it, and an assignment retargets them (04 §7 ▸ Sprite
+/// parts); once some of the set has gone, which of them went is the
+/// placement's slot order, which the host does not give (open question
+/// 480), and an assignment queues the part's tiles on top.
+#[derive(Clone, Debug, Default)]
+pub struct InSet {
+    sprites: BTreeSet<usize>,
+    /// The set's whole count, to tell that none of it is queued yet.
+    whole: u32,
+    /// Sprites assigned while their tiles wait in the set: `pending` until
+    /// the set is queued.
+    retargeted: BTreeSet<usize>,
+}
+
+/// A seamless start from `from` to `to`: the sprites whose tiles the new
+/// stream set carries.
+pub fn set_started(model: &Model<'_>, world: &mut World<'_>, from: usize, to: usize) {
+    let sprites = (0..model.typed.assets.len())
+        .filter(|&s| !model.typed.assets[s].parts.is_empty())
+        .filter(|&s| holds(model, world, to, s) && !holds(model, world, from, s))
+        .collect();
+    world.in_set = InSet {
+        sprites,
+        whole: world.stream_left,
+        retargeted: BTreeSet::new(),
+    };
+}
+
 /// After `sprite.part` was assigned: in a scene that holds the sprite,
 /// the part's tiles wait in the stream, a part already waiting retargeted
-/// rather than queued twice; behind a scene start's implicit cut they are
-/// written at once, and in any other scene nothing is queued.
+/// rather than queued twice, the stream set's included; behind a scene
+/// start's implicit cut they are written at once, and in any other scene
+/// nothing is queued.
 pub fn assigned(model: &Model<'_>, world: &mut World<'_>, sprite: usize, part: u16) {
     let behind_cut = world.flush_through.is_some_and(|t| world.ticks <= t);
     if behind_cut || !holds(model, world, world.scene_index, sprite) {
+        return;
+    }
+    let set = &mut world.in_set;
+    if world.stream_left > 0 && world.stream_left == set.whole && set.sprites.contains(&sprite) {
+        set.retargeted.insert(sprite);
         return;
     }
     let a = &model.typed.assets[sprite];
@@ -92,9 +129,11 @@ pub fn waiting(world: &World<'_>) -> u32 {
     world.part_waiting.values().sum()
 }
 
-/// `sprite.pending`: its parts' tiles have not all landed.
+/// `sprite.pending`: its parts' tiles have not all landed, in the stream
+/// set when they were retargeted there.
 pub fn pending(world: &World<'_>, sprite: usize) -> bool {
     world.part_waiting.keys().any(|&(s, _)| s == sprite)
+        || (world.stream_left > 0 && world.in_set.retargeted.contains(&sprite))
 }
 
 /// Each parted sprite's look as the record traces it.

@@ -133,7 +133,8 @@ fn rv90_ok_a_goto_during_the_fade_out_changes_nothing() {
     }
 }
 
-/// `fade 3`: 04's formula gives 1, 2, 3 out and 2, 1, 0 in.
+/// `fade 3`: 04's formula gives 1, 2, 3 out and 2, 1, 0 in, and the
+/// `goto`'s tick traces no fade (leaf cCaLig; it traced `(0, out)`).
 #[test]
 fn rv90_ok_fade_3_follows_04s_formula() {
     use FadePhase::{Blank, In, Out};
@@ -150,7 +151,7 @@ fn rv90_ok_fade_3_follows_04s_formula() {
         f,
         [
             None,
-            Some((0, Out)),
+            None,
             Some((1, Out)),
             Some((2, Out)),
             Some((3, Out)),
@@ -194,4 +195,47 @@ fn rv90_ok_an_array_saved_var_restores_whole() {
     let files = parse_clean("t.ldh", src);
     let rs = run(&files, &input(1, &[])).unwrap();
     assert_eq!(rs[0].vars["s"], 1 + 9 + 3);
+}
+
+// ---- suspected reading 2, confirmed by leaf cCaLig ----------------------
+
+/// A seamless change from A, which holds no `lead`, to B, which does, so
+/// B's stream set carries lead's tiles; B's first tick assigns its hat
+/// while the map draw still holds the whole set back.
+fn into_holder(holders: &[&str]) -> Vec<TraceRecord> {
+    let row = ".".repeat(20);
+    let rows = vec![row; 18].join("\n");
+    let src = format!(
+        "game G {{ target: dmg, edition: 1 }}\ntiles ts (empty, wall)\n\
+         sprite lead 16x16 (rest) part hat (bare, narrow, wide)\n\
+         actor Singer 16x16 sprite lead {{ }}\n\
+         map m cell 8 ram legend {{ '.': empty }} \"\"\"\n{rows}\n\"\"\"\n\
+         scene A {{\n  wait 1\n  goto B seamless\n}}\n\
+         scene B {{\n  map m\n  spawn Singer\n  lead.hat = .wide\n  wait 40\n}}\nstart A\n"
+    );
+    let mut p = hat_placement(8, holders);
+    p.stream_sets.insert(("A".into(), "B".into()), 20);
+    go(&src, 4, p)
+}
+
+/// 04 §7 ▸ Sprite parts: "A tile already waiting in the stream, from an
+/// earlier assignment or from a seamless change still `loading`, is
+/// retargeted to the new version rather than queued twice." None of the
+/// set has been queued, so lead's tiles all wait in it and the hat queues
+/// nothing more: 20, not 28.
+#[test]
+fn rv90_s2_a_part_assigned_while_its_tiles_wait_in_the_stream_set_is_retargeted() {
+    let rs = into_holder(&["B"]);
+    assert_eq!(rs[1].scene, "B");
+    assert!(rs[1].stream.as_ref().unwrap().loading);
+    assert_eq!(tiles(&rs)[1..4], [20, 20, 20]);
+    assert!(rs[3].stream.as_ref().unwrap().sprites["lead"].pending);
+}
+
+/// The control: A holds lead too, so its tiles are in their slots and not
+/// in the set, and the hat's 8 are queued on top of it.
+#[test]
+fn rv90_ok_a_part_whose_tiles_are_not_in_the_set_queues_on_top() {
+    let rs = into_holder(&["A", "B"]);
+    assert_eq!(tiles(&rs)[1..4], [20, 28, 28]);
 }

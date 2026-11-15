@@ -1,0 +1,727 @@
+// The music app, design part 05-kernel-sequencer ▸ What it looks like in a program, run by
+// ldh-interp's tests (music_app/mod.rs). The program and 05's block are kept the same; the test
+// blocks at the end are this copy's own. art/ is assembled from examples/music/art by
+// `python3 -I scripts/creature_art.py assemble examples/music/art crates/ldh-interp/tests/it/music_app/art`.
+use std.sound
+use std.sequencer
+
+// A row of the band: who stands there, the hat (the wave's shape) and the trick's accessory,
+// each a part drawn over both poses. A family's sheets are its creatures down (09 ▸ Sprite parts),
+// so the two pulse rows share theirs.
+sprite lead 32x32 from "art/pulse.png" (rest, sing)
+  part who (froggy, amelia, sophia, breadcat, huggy, zoey)
+  part hat from "art/pulse-hats.png" (eighth, quarter, half)
+  part trick from "art/pulse-tricks.png" (plain, shades, phones, bowtie, feather, patch)
+sprite harmony 32x32 from "art/pulse.png" (rest, sing)
+  part who (froggy, amelia, sophia, breadcat, huggy, zoey)
+  part hat from "art/pulse-hats.png" (eighth, quarter, half)
+  part trick from "art/pulse-tricks.png" (plain, shades, phones, bowtie, feather, patch)
+sprite bass 32x32 from "art/wave.png" (rest, sing)
+  part who (floppy, cinnamon, snowy, sunny, beijo)
+  part hat from "art/wave-hats.png" (triangle, saw, round, square)
+  part trick from "art/wave-tricks.png" (plain, shades, phones, bowtie, feather, patch)
+sprite drums 32x32 from "art/noise.png" (rest, sing)
+  part who (stripey, chocolate, jizo, ketchup)
+  part hat from "art/noise-hats.png" (hiss, buzz)
+  part trick from "art/noise-tricks.png" (plain, shades, phones, bowtie, feather, patch)
+
+// ---- the song: eight patterns of sixteen steps, one part a voice (std.sequencer's sizes are ours) ----
+
+record Pattern { parts: sequencer.Part[4], own: bool = false }   // not own: it plays the pattern it was arrived at from
+record Song {
+  key: sequencer.Key = sequencer.Key(),
+  tempo: u8 = 6,                             // which of the kernel's TICKS: 60 to 180 beats a minute by tens; 6 is 120
+  lineup: u8[4],                             // who plays each row, counted within its family
+  insts: sequencer.Inst[4],
+  patterns: Pattern[8],
+}
+
+var piece: Song saved                        // the song: 1,211 bytes, in the save record
+var clock: sequencer.Clock
+var tracks: sequencer.Track[4]               // row i plays voice i: pulse one, pulse two, the wave, noise
+var shown: u8 = 0                            // the pattern on screen and under the keys, 0 to 7
+var source: u8 = 0                           // the pattern heard: `shown`, or the one it plays for
+var asked: u8 = 0                            // the pattern to turn to at the next bar, plus 1
+var pick: u8 = 0                             // the row picked, 0 to 3
+var close: bool = false                      // the Stage's mode: false the band view, true the creature view
+var place: u8 = 7                            // the row of notes picked in the creature view, 0 to 13
+var worn: u8 = 8                             // the pattern the band is dressed for; 8: none yet
+
+proc reset() {                               // an empty song in C major at 120
+  piece.key = sequencer.Key()
+  piece.tempo = 6
+  for i in 0..4 { piece.insts[i] = sequencer.Inst() }
+  piece.insts[2].low = 12                    // the bass sits two octaves down, at C2
+  for n in 0..8 { piece.patterns[n].own = false }
+  for i in 0..4 { sequencer.blank(&piece.patterns[0].parts[i]) }
+  piece.patterns[0].own = true
+}
+
+proc pause() {                               // silence the band and keep the place
+  sequencer.halt(&clock)
+  asked = 0                                  // a pattern asked for and not yet reached is forgotten
+  for i in 0..4 { sequencer.hush(&tracks[i], i as sound.Voice) }
+}
+
+proc rewind() {                              // after `reset` or loading a song: stopped, on pattern 1, step 1
+  pause()
+  shown = 0
+  source = 0
+  clock.step = 0
+  clock.frac = 0
+}
+
+// ---- an untouched pattern plays the one it was arrived at from ---------------------------------
+
+proc turn_to(n: u8) {
+  shown = min(n, 7)
+  if piece.patterns[shown].own { source = shown }
+  for i in 0..4 {                            // a key held across the turn stops writing: its note stays where it was tapped
+    if tracks[i].rec != 0 {
+      if clock.playing { tracks[i].left = 1 } else { sequencer.hush(&tracks[i], i as sound.Voice) }
+    }
+    tracks[i].rec = 0
+    tracks[i].skip = false
+  }
+}
+
+proc claim() {                               // before any change: make the pattern shown its own
+  if piece.patterns[shown].own { return }
+  piece.patterns[shown] = piece.patterns[source]
+  piece.patterns[shown].own = true
+  source = shown
+}
+
+proc shift(forward: bool) {                  // right or left: a pattern while playing, a step while paused
+  var at = shown
+  if clock.playing {
+    if asked != 0 { at = asked -| 1 }
+    at = if forward { (at + 1) & 7 } else { (at + 7) & 7 }
+    asked = at + 1                           // it turns at the next bar
+    return
+  }
+  if forward {
+    if clock.step < 15 {
+      clock.step += 1
+      return
+    }
+    clock.step = 0
+    turn_to((at + 1) & 7)
+  } else {
+    if clock.step > 0 {
+      clock.step -= 1
+      return
+    }
+    clock.step = 15
+    turn_to((at + 7) & 7)
+  }
+}
+
+// ---- playing in: each change claims the pattern shown first ------------------------------------
+
+proc tap_in(i: u8, row: u8) {                // the note at `row` now, kept on the nearest step
+  let r = i & 3
+  claim()
+  let key = piece.key
+  let who = piece.insts[r]
+  sequencer.tap(&piece.patterns[shown].parts[r], &tracks[r], clock, key, who, r as sound.Voice, min(row, 13))
+}
+
+proc take_out(i: u8, k: u8) {                // empty a step, or end the note that reaches it; claims nothing if there is none
+  let r = i & 3
+  if sequencer.cover(piece.patterns[source].parts[r], k, 16) == 0 { return }
+  claim()
+  sequencer.clear(&piece.patterns[shown].parts[r], 16, k)
+}
+
+proc sit_out(i: u8, resting: bool) {         // a creature sits this pattern out, or comes back
+  let r = i & 3
+  if piece.patterns[source].parts[r].resting == resting { return }
+  claim()
+  sequencer.sit(&piece.patterns[shown].parts[r], &tracks[r], r as sound.Voice, resting)
+}
+
+proc dress(i: u8, hat: u8, trick: sequencer.Trick) {   // a row's flair for this pattern: its hat is the part's timbre
+  claim()
+  piece.patterns[shown].parts[i & 3].timbre = hat
+  piece.patterns[shown].parts[i & 3].trick = trick
+}
+
+fn awake(i: u8) -> bool { return !piece.patterns[source].parts[i & 3].resting }
+
+// ---- the cast: each creature's sound (spike S15, as Ben ruled it by ear) --------------------------
+
+// A creature is an Inst with its family's handles: pulse an envelope, a length, a wobble and a
+// slide-in (pulse one's alone); wave a stepped level (its envelope's way and pace, a stage every
+// pace ticks); noise a kit. `Song.lineup` is each row's creature, counted within its family.
+let FIRST: u8[4] = [0, 0, 6, 11]             // where each row's family starts in CAST: pulse, pulse, wave, noise
+let SIZE: u8[4] = [6, 6, 5, 4]
+let CAST: sequencer.Inst[15] = [
+  sequencer.Inst(env: sound.Env(level: 15, way: .down, pace: 1), length: 24),   // Froggy: a short, bright pluck
+  sequencer.Inst(env: sound.Env(level: 6, way: .down, pace: 5), low: 48),       // Big Miss Amelia: soft and high
+  sequencer.Inst(env: sound.Env(level: 10, way: .down, pace: 6), wobble: 2),    // Sophia: a watery waver
+  sequencer.Inst(env: sound.Env(level: 2, way: .up, pace: 2)),                  // Breadcat: a swell, rising like dough
+  sequencer.Inst(env: sound.Env(level: 12, pace: 0), wobble: 3,                 // Huggy: held, wavering, sliding down into each note
+    slide: sound.Sweep(pace: 2, way: .down, shift: 7), land: 5),
+  sequencer.Inst(env: sound.Env(level: 15, way: .down, pace: 3),                // Zoey: a bark, chirping up into each note
+    slide: sound.Sweep(pace: 1, way: .up, shift: 6), land: 2),
+  sequencer.Inst(env: sound.Env(level: 15, way: .down, pace: 2), length: 40, low: 12),   // Floppy: full, half, a quarter; springy
+  sequencer.Inst(env: sound.Env(level: 8), low: 12),                            // Cinnamon: half, held; soft and round
+  sequencer.Inst(env: sound.Env(level: 15), low: 0),                            // Snowy: full, held, an octave below the rest
+  sequencer.Inst(env: sound.Env(level: 15, way: .down, pace: 5), low: 24),      // Sunny: a plucked start, an octave up
+  sequencer.Inst(env: sound.Env(level: 4, way: .up, pace: 4), wobble: 2, low: 12),   // Beijo: a quarter, half, full; a purr
+  sequencer.Inst(env: sound.Env(level: 15), kit: [                              // Stripey: punchy
+    sequencer.Drum(rate: 36, pace: 1, length: 24), sequencer.Drum(rate: 46, pace: 2, length: 0), sequencer.Drum(rate: 56, pace: 1, length: 6),
+  ]),
+  sequencer.Inst(env: sound.Env(level: 10), kit: [                              // Chocolate: deep, soft thumps, long fades
+    sequencer.Drum(rate: 32, pace: 4, length: 0), sequencer.Drum(rate: 40, pace: 5, length: 0), sequencer.Drum(rate: 48, pace: 3, length: 0),
+  ]),
+  sequencer.Inst(env: sound.Env(level: 8), kit: [                               // Jizo: light, brushed, short hats
+    sequencer.Drum(rate: 37, pace: 1, length: 12), sequencer.Drum(rate: 50, pace: 3, length: 0), sequencer.Drum(rate: 58, pace: 1, length: 3),
+  ]),
+  sequencer.Inst(env: sound.Env(level: 15), kit: [                              // Ketchup: splats, short and bright
+    sequencer.Drum(rate: 40, pace: 1, length: 16), sequencer.Drum(rate: 52, pace: 1, length: 16), sequencer.Drum(rate: 59, pace: 1, length: 6),
+  ]),
+]
+
+proc cast_in(i: u8) {                        // row i's creature, copied from the cast into the song
+  let r = i & 3
+  piece.insts[r] = CAST[FIRST[r] + min(piece.lineup[r], SIZE[r] -| 1)]
+}
+
+fn next_of(i: u8) -> u8 {                    // the next creature of row i's family; the two pulse rows never share one
+  let r = i & 3
+  var w = (piece.lineup[r] + 1) % SIZE[r]
+  if r < 2 && w == piece.lineup[1 -| r] { w = (w + 1) % SIZE[r] }
+  return w
+}
+
+// ---- the band ---------------------------------------------------------------------------------
+
+fn bop() -> bool { return clock.playing && (clock.step & 3) < 2 }   // down for the first half of every beat
+
+fn high(i: u8) -> px {                       // a row's height on screen, one pixel down on the beat
+  var y: px = 16 + 32 * (i as px)
+  if bop() && awake(i) { y += 1 }
+  return y
+}
+
+fn singing(i: u8) -> bool { return sequencer.sounding(tracks[i & 3]) && awake(i) }
+
+actor Lead 32x32 sprite lead {
+  every frame {
+    pos = (0, high(0))
+    if singing(0) { frame = lead.sing } else { frame = lead.rest }
+  }
+}
+
+actor Harmony 32x32 sprite harmony {
+  every frame {
+    pos = (0, high(1))
+    if singing(1) { frame = harmony.sing } else { frame = harmony.rest }
+  }
+}
+
+actor Bass 32x32 sprite bass {
+  every frame {
+    pos = (0, high(2))
+    if singing(2) { frame = bass.sing } else { frame = bass.rest }
+  }
+}
+
+actor Drums 32x32 sprite drums {
+  every frame {
+    pos = (0, high(3))
+    if singing(3) { frame = drums.sing } else { frame = drums.rest }
+  }
+}
+
+proc show(i: u8) {                           // one row's creature, for a scene that shows only the picked row
+  match i & 3 {
+    0 => { spawn Lead(pos: (64, 48)) }
+    1 => { spawn Harmony(pos: (64, 48)) }
+    2 => { spawn Bass(pos: (64, 48)) }
+    _ => { spawn Drums(pos: (64, 48)) }
+  }
+}
+
+// ---- dressing the band: a part's variant from what the song stores ---------------------------
+
+proc wear(i: u8) {                           // row i shows who plays it and the flair of the pattern shown
+  let pt = piece.patterns[shown].parts[i & 3]
+  let who = piece.lineup[i & 3]
+  match i & 3 {
+    0 => { wear_lead(who, pt) }
+    1 => { wear_harmony(who, pt) }
+    2 => { wear_bass(who, pt) }
+    _ => { wear_drums(who, pt) }
+  }
+}
+
+// A number becomes a part's variant with `as`, kept below the part's count with `min` as the
+// `match`es' last arms did; the kernel's Trick and a row's accessories are different enums.
+proc wear_lead(who: u8, pt: sequencer.Part) {
+  lead.who = min(who, 5) as lead.Who
+  lead.hat = min(pt.timbre, 2) as lead.Hat
+  match pt.trick {
+    .plain => { lead.trick = .plain }
+    .arp => { lead.trick = .shades }
+    .echo => { lead.trick = .phones }
+    .swing => { lead.trick = .bowtie }
+    .bend => { lead.trick = .feather }
+    .sync => { lead.trick = .patch }
+  }
+}
+
+proc wear_harmony(who: u8, pt: sequencer.Part) {
+  harmony.who = min(who, 5) as harmony.Who
+  harmony.hat = min(pt.timbre, 2) as harmony.Hat
+  match pt.trick {
+    .plain => { harmony.trick = .plain }
+    .arp => { harmony.trick = .shades }
+    .echo => { harmony.trick = .phones }
+    .swing => { harmony.trick = .bowtie }
+    .bend => { harmony.trick = .feather }
+    .sync => { harmony.trick = .patch }
+  }
+}
+
+proc wear_bass(who: u8, pt: sequencer.Part) {
+  bass.who = min(who, 4) as bass.Who
+  bass.hat = min(pt.timbre, 3) as bass.Hat
+  match pt.trick {
+    .plain => { bass.trick = .plain }
+    .arp => { bass.trick = .shades }
+    .echo => { bass.trick = .phones }
+    .swing => { bass.trick = .bowtie }
+    .bend => { bass.trick = .feather }
+    .sync => { bass.trick = .patch }
+  }
+}
+
+proc wear_drums(who: u8, pt: sequencer.Part) {
+  drums.who = min(who, 3) as drums.Who
+  drums.hat = min(pt.timbre, 1) as drums.Hat
+  match pt.trick {
+    .plain => { drums.trick = .plain }
+    .arp => { drums.trick = .shades }
+    .echo => { drums.trick = .phones }
+    .swing => { drums.trick = .bowtie }
+    .bend => { drums.trick = .feather }
+    .sync => { drums.trick = .patch }
+  }
+}
+
+proc run() {                                 // every scene, every tick: the song goes on, dressed for its pattern
+  clock.tempo = sequencer.TICKS[min(piece.tempo, 12)]
+  sequencer.step(&clock)
+  if clock.fresh && clock.at == 0 && asked != 0 {   // a bar begins: the pattern asked for
+    let n = asked -| 1
+    asked = 0
+    turn_to(n)
+  }
+  let src = source
+  for i in 0..4 { sequencer.perform(&tracks[i], clock, piece.key, piece.insts[i], piece.patterns[src].parts[i], i as sound.Voice) }
+  if shown != worn {
+    worn = shown
+    for i in 0..4 { wear(i) }
+  }
+}
+
+// ---- Stage: the band view and the creature view -------------------------------------------------
+
+proc label(row: u8) {                        // a row of the creature view: its note's name, "C4" or "F#5"
+  let n = sequencer.tone(piece.key, piece.insts[pick].low, 13 -| row)
+  text "{sequencer.keys[sequencer.key_of(n)].name}{sequencer.octave_of(n)}" at (0, 4 + row)
+}
+
+scene Stage {
+  voices all                                 // each scene plays all four voices itself
+  every frame {
+    run()
+    if close && held.a {
+      sequencer.hold(&piece.patterns[shown].parts[pick], tracks[pick], clock)   // the pattern its tap claimed
+    } else {
+      sequencer.lift(&tracks[pick], clock, pick as sound.Voice)
+    }
+    if close && held.b && clock.playing {    // B held while playing: clear under the playhead
+      take_out(pick, clock.at)
+      if tracks[pick].note != 0 { sequencer.hush(&tracks[pick], pick as sound.Voice) }
+    }
+  }
+  on press start {
+    if clock.playing {
+      pause()
+      save(0)                                // the band remembers
+    } else {
+      sequencer.resume(&clock)
+    }
+  }
+  on press right { shift(true) }             // a pattern while playing, a step while paused
+  on press left { shift(false) }
+  on press up {
+    if close { place = min(place + 1, 13) } else { pick = (pick + 3) & 3 }
+  }
+  on press down {
+    if close { place = place -| 1 } else { pick = (pick + 1) & 3 }
+  }
+  on press a {                               // the band view: wake the creature, then open its view; the creature view: a note
+    if close {
+      tap_in(pick, place)
+    } else if !awake(pick) {
+      sit_out(pick, false)
+    } else {
+      close = true
+      for r in 0..14 { label(r) }
+    }
+  }
+  on press b {                               // take out
+    let k = clock.step
+    if !close { sit_out(pick, true) }
+    if close && !clock.playing { take_out(pick, k) }
+  }
+  on press select {
+    if close { close = false } else { goto Chooser seamless fade 4 }
+  }
+  spawn Lead(pos: (0, 16))
+  spawn Harmony(pos: (0, 48))
+  spawn Bass(pos: (0, 80))
+  spawn Drums(pos: (0, 112))
+  loop { yield }
+}
+
+// ---- Chooser: who plays the picked row ----------------------------------------------------------
+
+scene Chooser {
+  voices all
+  every frame { run() }
+  on press right when !loading {             // the next creature of the row's family; the look changes in view
+    piece.lineup[pick] = next_of(pick)
+    cast_in(pick)                            // heard from the row's next note
+    wear(pick)
+  }
+  on press a { goto Stage seamless fade 4 }
+  on press b { goto Stage seamless fade 4 }
+  on press select { goto Flair seamless fade 4 }
+  show(pick)
+  loop { yield }
+}
+
+// ---- Flair: the pattern's hat and trick for the picked row --------------------------------------
+
+let HATS: u8[4] = [3, 3, 4, 2]               // each row's hats: its part's variants
+
+scene Flair {
+  voices all
+  hat: u8 = 0                                // the hat and trick being tried, typed as the song stores them
+  trick: sequencer.Trick = .plain
+  every frame { run() }
+  on press up when !loading {
+    hat = (hat + 1) % HATS[pick & 3]         // round the row's own hats, so each press is a new one
+    dress(pick, hat, trick)
+    wear(pick)                               // the row's sprite shows it as soon as the tiles land
+  }
+  on press right when !loading {
+    trick = ((trick as u8 + 1) % 6) as sequencer.Trick
+    dress(pick, hat, trick)
+    wear(pick)
+  }
+  on press b { goto Stage seamless fade 4 }
+  on press select { goto Options seamless fade 4 }
+  hat = piece.patterns[shown].parts[pick].timbre
+  trick = piece.patterns[shown].parts[pick].trick
+  show(pick)
+  loop { yield }
+}
+
+// ---- Options: the song's key and tempo -------------------------------------------------------
+
+proc options() {
+  text "KEY {sequencer.keys[piece.key.root].name}  " at (2, 4)
+  text "TEMPO {piece.tempo}  " at (2, 6)
+}
+
+scene Options {
+  voices all
+  every frame { run() }
+  on press right { piece.key.root = (piece.key.root + 1) % 12; options() }
+  on press left { piece.key.root = (piece.key.root + 11) % 12; options() }
+  on press up { piece.tempo = min(piece.tempo + 1, 12); options() }
+  on press down { piece.tempo = piece.tempo -| 1; options() }
+  on press b { goto Stage seamless fade 4 }
+  on press select { goto Stage seamless fade 4 }
+  options()
+  loop { yield }
+}
+
+scene Begin {                                // power-on: the song comes back, and the band starts playing
+  voices all
+  let loaded = restore(0)
+  if !loaded {
+    reset()
+    piece.lineup[1] = 1                      // Froggy leads and Big Miss Amelia sings harmony; each other row its family's first
+    for i in 0..4 { cast_in(i) }
+  }
+  rewind()                                   // pattern 1, step 1, whatever song came back
+  sequencer.resume(&clock)
+  goto Stage seamless
+}
+
+start Begin
+
+// ---- tests: each scene and every button the app gives it ---------------------------------------
+
+test M1 "power-on: the band plays pattern 1 from step 1, Froggy leading and Big Miss Amelia singing harmony" {
+  tick 2
+  expect clock.playing
+  expect shown == 0 && source == 0 && clock.at == 0
+  expect piece.lineup[0] == 0 && piece.lineup[1] == 1 && piece.lineup[2] == 0 && piece.lineup[3] == 0
+  expect piece.insts[1].low == 48
+  expect lead.who == .froggy && harmony.who == .amelia
+}
+
+test M2 "Start pauses where the band is and plays on from there" {
+  tick 20
+  press start
+  tick 1
+  expect !clock.playing
+  expect clock.step == 2
+  tick 30
+  expect clock.step == 2
+  press start
+  tick 1
+  expect clock.playing && clock.at == 2
+}
+
+test M3 "up and down pick a row, round the four" {
+  tick 2
+  press down
+  tick 1
+  expect pick == 1
+  press up
+  tick 1
+  press up
+  tick 1
+  expect pick == 3
+}
+
+test M4 "B sits the picked creature out and A brings it back" {
+  tick 2
+  press down
+  tick 1
+  press b
+  tick 1
+  expect piece.patterns[0].parts[1].resting
+  expect !awake(1)
+  press a
+  tick 1
+  expect awake(1) && !close
+}
+
+test M5 "A opens an awake creature's view, and Select closes it" {
+  tick 2
+  press a
+  tick 1
+  expect close
+  press select
+  tick 1
+  expect !close
+}
+
+test M6 "paused in the creature view, A plays a note in at the place picked, and holding it while right steps lengthens it" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  press up
+  tick 1
+  press up
+  tick 1
+  expect place == 9
+  hold a until piece.patterns[0].parts[0].steps[0].note == 10 within 3
+  expect sequencer.sounding(tracks[0])
+  tick 2
+  press right
+  tick 2
+  release a
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].note == 10
+  expect piece.patterns[0].parts[0].steps[0].len == 2
+  expect clock.step == 1
+  expect !sequencer.sounding(tracks[0])
+}
+
+test M7 "paused in the creature view, B takes out the note under the step" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  press a
+  tick 1
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].note == 8
+  press b
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].note == 0
+}
+
+test M8 "right while playing turns to the next pattern at the bar, which plays pattern 1's notes until it is changed" {
+  tick 2
+  press right
+  tick 1
+  expect asked == 2
+  expect within 130: shown == 1
+  expect source == 0 && asked == 0
+  expect !piece.patterns[1].own
+}
+
+test M9 "paused, left and right move the step, and past the bar's ends turn the pattern" {
+  tick 2
+  press start
+  tick 1
+  press left
+  tick 1
+  expect clock.step == 15 && shown == 7
+  press right
+  tick 1
+  expect clock.step == 0 && shown == 0
+  press right
+  tick 1
+  expect clock.step == 1 && shown == 0
+}
+
+test M10 "Chooser: right steps the row's creature, never to the other pulse row's, and it is heard from the next note" {
+  tick 10
+  press select
+  tick 25
+  press right
+  tick 1
+  expect piece.lineup[0] == 2
+  expect piece.insts[0].wobble == 2
+  expect lead.who == .sophia
+  press right
+  tick 1
+  expect piece.lineup[0] == 3 && lead.who == .breadcat
+  press a
+  tick 25
+  press select
+  tick 25
+  press b
+  tick 25
+  press select
+  tick 25
+  press right
+  tick 1
+  expect piece.lineup[0] == 4
+}
+
+test M11 "Flair: up tries the next hat and right the next trick on the pattern shown, and the row wears them" {
+  tick 10
+  press select
+  tick 25
+  press select
+  tick 25
+  press up
+  tick 1
+  expect piece.patterns[0].parts[0].timbre == 1 && lead.hat == .quarter
+  press right
+  tick 1
+  expect piece.patterns[0].parts[0].trick == .arp && lead.trick == .shades
+  press b
+  tick 25
+  press down
+  tick 1
+  press select
+  tick 25
+  press select
+  tick 25
+  press up
+  tick 1
+  expect piece.patterns[0].parts[1].timbre == 1 && harmony.hat == .quarter
+}
+
+test M12 "Options: right and left the key round the twelve, up and down the tempo within the thirteen; B and Select go back" {
+  tick 10
+  press select
+  tick 25
+  press select
+  tick 25
+  press select
+  tick 25
+  press left
+  tick 1
+  expect piece.key.root == 11
+  press right
+  tick 1
+  press right
+  tick 1
+  expect piece.key.root == 1
+  press down
+  tick 1
+  expect piece.tempo == 5
+  expect within 10: clock.tempo == sequencer.TICKS[5]
+  press up
+  tick 1
+  press up
+  tick 1
+  expect piece.tempo == 7
+  press b
+  tick 25
+  press select
+  tick 25
+  press select
+  tick 25
+  press select
+  tick 25
+  press select
+  tick 25
+  press a
+  tick 1
+  expect close
+}
+
+test M13 "pausing saves the song, and it comes back at power-on" {
+  tick 2
+  press down
+  tick 1
+  press b
+  tick 1
+  press start
+  tick 1
+  power_cycle
+  tick 2
+  expect piece.patterns[0].parts[1].resting
+  expect clock.playing && clock.at == 0
+}
+
+test M14 "Flair: up goes round the row's own hats, so every press shows and plays a different one" {
+  tick 10
+  press select
+  tick 25
+  press select
+  tick 25
+  press up
+  tick 1
+  press up
+  tick 1
+  expect lead.hat == .half
+  press up
+  tick 1
+  expect piece.patterns[0].parts[0].timbre == 0 && lead.hat == .eighth
+  press b
+  tick 25
+  press up
+  tick 1
+  press select
+  tick 25
+  press select
+  tick 25
+  press up
+  tick 1
+  expect drums.hat == .buzz
+  press up
+  tick 1
+  expect piece.patterns[0].parts[3].timbre == 0 && drums.hat == .hiss
+}

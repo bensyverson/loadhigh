@@ -33,6 +33,29 @@ fn a_saved_variable_survives_a_scene_change_through_its_slot() {
     assert_eq!(v["empty"], 0, "slot 1 held none");
 }
 
+/// A test's `power_cycle` keeps the save memory and nothing else (`ldh
+/// help tests`: "restart; only the save memory survives"), so a song saved
+/// before it is restored after it; the plain var starts over. Found by
+/// the music app's test M13 (leaf cCaLig): the harness started a fresh
+/// interpreter with the slots empty.
+#[test]
+fn a_power_cycle_keeps_the_save_memory_and_nothing_else() {
+    let src = format!(
+        "{GAME}var best: u8 = 1 saved\nvar plain: u8 = 1\nvar got: bool = false\n\
+         scene A {{\n  got = restore(0)\n  wait 100\n}}\nstart A\n\
+         test T \"x\" {{\n  tick 1\n  expect !got\n  set best = 7\n  set plain = 7\n  save(0)\n  power_cycle\n  \
+         expect best == 1 && plain == 1\n  tick 1\n  expect got && best == 7 && plain == 1\n}}\n"
+    );
+    let files = parse_clean("t.ldh", &src);
+    let checked = crate::support::check(&files);
+    let options = ldh_interp::TestOptions {
+        only: None,
+        step_budget: ldh_interp::STEPS_PER_TICK,
+    };
+    let r = ldh_interp::run_tests(&checked, &options, &mut || ldh_interp::Control::Go).unwrap();
+    assert_eq!(r.reports[0].outcome, ldh_interp::TestOutcome::Passed);
+}
+
 /// A restore from an empty slot leaves the `saved` vars as they are, and
 /// each slot keeps its own save.
 #[test]

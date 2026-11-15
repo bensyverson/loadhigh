@@ -252,14 +252,17 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
             )),
             TestStmt::PowerCycle => {
                 // Power-on in the start scene, whatever scene the test
-                // began in. The interpreter keeps no save memory yet, so
-                // nothing survives; the buttons the test holds stay held,
-                // as a power cycle lifts no finger (07 ▸ `ldh test`).
+                // began in. Only the save memory survives, there before
+                // power-on as a battery keeps it; the buttons the test
+                // holds stay held, as a power cycle lifts no finger (07 ▸
+                // `ldh test`).
                 let start = RunOptions {
                     step_budget: self.step_budget,
                     ..RunOptions::default()
                 };
-                self.interp = Interp::start(self.checked, &start).map_err(Halt::Stop)?;
+                let mut next = Interp::ready(self.checked, &start).map_err(Halt::Stop)?;
+                next.world.sram = std::mem::take(&mut self.interp.world.sram);
+                self.interp = next.power_on().map_err(Halt::Stop)?;
                 Ok(())
             }
         }

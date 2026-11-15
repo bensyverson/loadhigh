@@ -1,0 +1,339 @@
+//! The music app (design part 05-kernel-sequencer ▸ What it looks like in
+//! a program; leaf cCaLig) run end to end: `music.ldh` beside this file is
+//! 05's program with its sprite sheets named for art/, which
+//! `scripts/creature_art.py assemble` makes from examples/music/art, and
+//! test blocks of its own. It checks clean, its test blocks pass, and a
+//! key script walks the four scenes pressing every button each gives,
+//! with the placement's tables given by the host as `ldh run` gives none
+//! (question 475). The band view's notes against spike S12's ROM are
+//! `scripts/music_s12_compare.py`'s, since S12's side needs gbcli.
+
+use ldh_interp::{
+    Control, Interp, Placement, STEPS_PER_TICK, TestOptions, TestOutcome, TraceShape,
+};
+use ldh_ir::{Button, TraceRecord};
+
+use crate::support::{check, parse_clean};
+
+const SOURCE: &str = include_str!("music.ldh");
+const SPRITES: [&str; 4] = ["lead", "harmony", "bass", "drums"];
+
+fn files() -> Vec<ldh_syntax::Parse> {
+    parse_clean("music.ldh", SOURCE)
+}
+
+/// The placement's tables as a host would give them. The parts' tiles are
+/// `python3 -I scripts/creature_art.py assemble examples/music/art …`'s
+/// counts on art-1 (two poses); each stream set is the new screen's whole
+/// tile count from spike S13's census (Stage 163, Chooser 197, Flair 156,
+/// Options 230), an upper bound, since tiles already in their slots are
+/// not streamed; Options shows no creature, so its tile set holds none.
+fn placement() -> Placement {
+    let mut p = Placement::default();
+    let screens = [
+        ("Stage", 163),
+        ("Chooser", 197),
+        ("Flair", 156),
+        ("Options", 230),
+    ];
+    for (from, _) in [("Begin", 0)].iter().chain(&screens) {
+        for (to, tiles) in &screens {
+            if from != to {
+                p.stream_sets.insert(((*from).into(), (*to).into()), *tiles);
+            }
+        }
+    }
+    let parts = [(32, 12, 28), (32, 12, 28), (32, 8, 28), (32, 8, 26)];
+    for (sprite, (who, hat, trick)) in SPRITES.iter().zip(parts) {
+        for (part, n) in [("who", who), ("hat", hat), ("trick", trick)] {
+            p.part_tiles.insert(((*sprite).into(), part.into()), n);
+        }
+        for scene in ["Stage", "Chooser", "Flair"] {
+            p.holds.insert((scene.into(), (*sprite).into()));
+        }
+    }
+    p
+}
+
+/// The program is 05's block word for word: what follows the header
+/// comment up to `start Begin` is the `ldh` block under ▸ What it looks
+/// like in a program, so a change to either shows here.
+#[test]
+fn the_program_is_05s_block() {
+    let design = include_str!("../../../../../project/design/05-kernel-sequencer.md");
+    let section = design
+        .split("## What it looks like in a program")
+        .nth(1)
+        .expect("05's section");
+    let block = section
+        .split("```ldh\n")
+        .nth(1)
+        .and_then(|b| b.split("\n```").next())
+        .expect("its ldh block");
+    let body = SOURCE
+        .split_once("use std.sound")
+        .map(|(_, rest)| format!("use std.sound{rest}"))
+        .unwrap();
+    let program = body.split("\n\n// ---- tests").next().unwrap();
+    assert_eq!(program.trim_end(), block.trim_end());
+}
+
+/// `ldh check` gives the program no diagnostic at all.
+#[test]
+fn the_app_checks_clean() {
+    let files = files();
+    let checked = check(&files);
+    let all: Vec<String> = checked
+        .diagnostics
+        .iter()
+        .map(|d| format!("{} {}", d.code.name(), d.message))
+        .collect();
+    assert!(all.is_empty(), "{all:#?}");
+    assert!(checked.runnable().is_some());
+}
+
+/// `ldh test` on the app: every test block passes.
+#[test]
+fn its_test_blocks_pass() {
+    let files = files();
+    let checked = check(&files);
+    let options = TestOptions {
+        only: None,
+        step_budget: STEPS_PER_TICK,
+    };
+    let run = ldh_interp::run_tests(&checked, &options, &mut || Control::Go).unwrap();
+    let failed: Vec<_> = run
+        .reports
+        .iter()
+        .filter(|r| r.outcome != TestOutcome::Passed)
+        .map(|r| (r.name.clone(), r.outcome.clone()))
+        .collect();
+    assert!(failed.is_empty(), "{failed:#?}");
+    assert_eq!(run.reports.len(), 14);
+}
+
+/// A player at the buttons: each press is one tick held and one let go.
+struct Walk<'a> {
+    interp: Interp<'a>,
+    last: Option<TraceRecord>,
+    scenes: Vec<String>,
+}
+
+impl<'a> Walk<'a> {
+    fn new(checked: &'a ldh_check::Checked<'a>, placement: Option<Placement>) -> Self {
+        let mut interp = Interp::new(checked).unwrap();
+        interp.set_shape(TraceShape {
+            stream: true,
+            ..TraceShape::default()
+        });
+        if let Some(p) = placement {
+            interp.set_placement(p);
+        }
+        Walk {
+            interp,
+            last: None,
+            scenes: Vec::new(),
+        }
+    }
+
+    fn step(&mut self, held: &[Button]) {
+        let t = self.interp.ticks();
+        self.interp
+            .tick(held)
+            .unwrap_or_else(|e| panic!("tick {t}: {e:?}"));
+        let r = self.interp.record();
+        if self.scenes.last() != Some(&r.scene) {
+            self.scenes.push(r.scene.clone());
+        }
+        self.last = Some(r);
+    }
+
+    fn tick(&mut self, n: u32) {
+        for _ in 0..n {
+            self.step(&[]);
+        }
+    }
+
+    fn press(&mut self, b: Button) {
+        self.step(&[b]);
+        self.step(&[]);
+    }
+
+    /// Ticks until no scene change is in progress: `loading` false and no
+    /// fade, and no part's tiles waiting.
+    fn settle(&mut self) -> u32 {
+        for n in 1..=200 {
+            self.step(&[]);
+            let s = self.stream();
+            if !s.loading && s.fade.is_none() && s.tiles == 0 {
+                return n;
+            }
+        }
+        panic!("the change did not settle in 200 ticks");
+    }
+
+    fn stream(&self) -> &ldh_ir::Stream {
+        self.last.as_ref().unwrap().stream.as_ref().unwrap()
+    }
+
+    fn var(&self, name: &str) -> i64 {
+        self.last.as_ref().unwrap().vars[name]
+    }
+
+    fn look(&self, sprite: &str, part: &str) -> String {
+        let looks = &self.stream().sprites;
+        looks[sprite].variants[part].clone()
+    }
+
+    fn scene(&self) -> &str {
+        &self.last.as_ref().unwrap().scene
+    }
+}
+
+/// Walks Stage, Chooser, Flair and Options and back with Select, presses
+/// every button each scene gives, and leaves each of the other three by
+/// B and Chooser by A too, with no stop of any kind.
+fn walk(placement: Option<Placement>) {
+    let files = files();
+    let checked = check(&files);
+    let mut w = Walk::new(&checked, placement);
+    w.settle();
+    assert_eq!(w.scene(), "Stage");
+    // Stage, the band view.
+    w.press(Button::Down);
+    assert_eq!(w.var("pick"), 1);
+    w.press(Button::B);
+    w.press(Button::A);
+    w.press(Button::Up);
+    w.press(Button::Up);
+    assert_eq!(w.var("pick"), 3);
+    w.press(Button::Down);
+    w.press(Button::Right);
+    assert_eq!(w.var("asked"), 2, "right while playing asks for pattern 2");
+    w.press(Button::Left);
+    assert_eq!(w.var("asked"), 1);
+    // The creature view: a note played in, held, taken out; paused.
+    w.press(Button::A);
+    assert_eq!(w.var("close"), 1);
+    w.press(Button::Up);
+    w.press(Button::Down);
+    w.press(Button::Down);
+    assert_eq!(w.var("place"), 6);
+    w.step(&[Button::A]);
+    w.tick(1);
+    w.step(&[Button::A, Button::B]);
+    w.step(&[]);
+    w.press(Button::Start);
+    assert_eq!(w.var("clock.playing"), 0);
+    w.press(Button::Right);
+    w.press(Button::Left);
+    w.press(Button::A);
+    w.press(Button::B);
+    w.press(Button::Start);
+    assert_eq!(w.var("clock.playing"), 1);
+    w.press(Button::Select);
+    assert_eq!(w.var("close"), 0);
+    // Chooser.
+    w.press(Button::Select);
+    w.settle();
+    assert_eq!(w.scene(), "Chooser");
+    w.press(Button::Right);
+    w.settle();
+    assert_eq!(w.look("lead", "who"), "sophia");
+    w.press(Button::A);
+    w.settle();
+    assert_eq!(w.scene(), "Stage");
+    w.press(Button::Select);
+    w.settle();
+    w.press(Button::B);
+    w.settle();
+    assert_eq!(w.scene(), "Stage");
+    w.press(Button::Select);
+    w.settle();
+    // Flair.
+    w.press(Button::Select);
+    w.settle();
+    assert_eq!(w.scene(), "Flair");
+    w.press(Button::Up);
+    w.settle();
+    w.press(Button::Right);
+    w.settle();
+    assert_eq!(w.look("lead", "hat"), "quarter");
+    assert_eq!(w.look("lead", "trick"), "shades");
+    w.press(Button::B);
+    w.settle();
+    assert_eq!(w.scene(), "Stage");
+    w.press(Button::Select);
+    w.settle();
+    w.press(Button::Select);
+    w.settle();
+    // Options.
+    w.press(Button::Select);
+    w.settle();
+    assert_eq!(w.scene(), "Options");
+    w.press(Button::Right);
+    w.press(Button::Left);
+    w.press(Button::Left);
+    assert_eq!(w.var("piece.key.root"), 11);
+    w.press(Button::Up);
+    w.press(Button::Down);
+    w.press(Button::Down);
+    assert_eq!(w.var("piece.tempo"), 5);
+    w.press(Button::B);
+    w.settle();
+    assert_eq!(w.scene(), "Stage");
+    for _ in 0..3 {
+        w.press(Button::Select);
+        w.settle();
+    }
+    w.press(Button::Select);
+    w.settle();
+    w.tick(240);
+    assert_eq!(
+        w.scenes,
+        [
+            "Stage", "Chooser", "Stage", "Chooser", "Stage", "Chooser", "Flair", "Stage",
+            "Chooser", "Flair", "Options", "Stage", "Chooser", "Flair", "Options", "Stage"
+        ]
+    );
+}
+
+/// With no placement, as `ldh run` gives: no stream set and no part tiles,
+/// so a change is the map clear alone and a part's `pending` never reads
+/// true.
+#[test]
+fn a_key_script_walks_all_four_screens_with_no_placement() {
+    walk(None);
+}
+
+/// With the host's placement: each change streams its set before the
+/// fade-in, and a part's tiles are pending until they land.
+#[test]
+fn a_key_script_walks_all_four_screens_with_the_hosts_placement() {
+    walk(Some(placement()));
+}
+
+/// With the placement, Chooser's `when !loading` drops a right pressed
+/// while its tiles stream, and a change of creature keeps `lead.pending`
+/// true for the who part's 32 tiles; with none, the same press lands.
+#[test]
+fn choosers_right_waits_for_loading_and_its_look_for_the_stream() {
+    let files = files();
+    let checked = check(&files);
+    let mut w = Walk::new(&checked, Some(placement()));
+    w.settle();
+    w.press(Button::Select);
+    w.tick(10);
+    assert!(w.stream().loading, "197 tiles stream behind the map clear");
+    w.press(Button::Right);
+    assert_eq!(w.look("lead", "who"), "froggy", "dropped while loading");
+    w.settle();
+    w.press(Button::Right);
+    assert_eq!(w.look("lead", "who"), "sophia");
+    let looks = &w.stream().sprites;
+    assert!(looks["lead"].pending);
+    let n = w.settle();
+    assert!((3..=6).contains(&n), "32 tiles at 7 or 8 a tick: {n}");
+    let looks = &w.stream().sprites;
+    assert!(!looks["lead"].pending);
+}

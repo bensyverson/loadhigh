@@ -2,23 +2,24 @@ use std.sound
 use std.sequencer
 
 // A row of the band: who stands there, the hat (the wave's shape) and the trick's accessory,
-// each a part drawn over both poses.
-sprite lead 32x32 from "lead.png" (rest, sing)
+// each a part drawn over both poses. A family's sheets are its creatures down (09 ▸ Sprite parts),
+// so the two pulse rows share theirs.
+sprite lead 32x32 from "art/pulse.png" (rest, sing)
   part who (froggy, amelia, sophia, breadcat, huggy, zoey)
-  part hat from "lead-hats.png" (eighth, quarter, half)
-  part trick from "lead-tricks.png" (plain, shades, phones, bowtie, feather, patch)
-sprite harmony 32x32 from "harmony.png" (rest, sing)
+  part hat from "art/pulse-hats.png" (eighth, quarter, half)
+  part trick from "art/pulse-tricks.png" (plain, shades, phones, bowtie, feather, patch)
+sprite harmony 32x32 from "art/pulse.png" (rest, sing)
   part who (froggy, amelia, sophia, breadcat, huggy, zoey)
-  part hat from "harmony-hats.png" (eighth, quarter, half)
-  part trick from "harmony-tricks.png" (plain, shades, phones, bowtie, feather, patch)
-sprite bass 32x32 from "bass.png" (rest, sing)
+  part hat from "art/pulse-hats.png" (eighth, quarter, half)
+  part trick from "art/pulse-tricks.png" (plain, shades, phones, bowtie, feather, patch)
+sprite bass 32x32 from "art/wave.png" (rest, sing)
   part who (floppy, cinnamon, snowy, sunny, beijo)
-  part hat from "bass-hats.png" (triangle, saw, round, square)
-  part trick from "bass-tricks.png" (plain, shades, phones, bowtie, feather, patch)
-sprite drums 32x32 from "drums.png" (rest, sing)
+  part hat from "art/wave-hats.png" (triangle, saw, round, square)
+  part trick from "art/wave-tricks.png" (plain, shades, phones, bowtie, feather, patch)
+sprite drums 32x32 from "art/noise.png" (rest, sing)
   part who (stripey, chocolate, jizo, ketchup)
-  part hat from "drums-hats.png" (hiss, buzz)
-  part trick from "drums-tricks.png" (plain, shades, phones, bowtie, feather, patch)
+  part hat from "art/noise-hats.png" (hiss, buzz)
+  part trick from "art/noise-tricks.png" (plain, shades, phones, bowtie, feather, patch)
 
 // ---- the song: eight patterns of sixteen steps, one part a voice (std.sequencer's sizes are ours) ----
 
@@ -404,13 +405,15 @@ scene Chooser {
 
 // ---- Flair: the pattern's hat and trick for the picked row --------------------------------------
 
+let HATS: u8[4] = [3, 3, 4, 2]               // each row's hats: its part's variants
+
 scene Flair {
   voices all
   hat: u8 = 0                                // the hat and trick being tried, typed as the song stores them
   trick: sequencer.Trick = .plain
   every frame { run() }
   on press up when !loading {
-    hat = (hat + 1) % 4
+    hat = (hat + 1) % HATS[pick & 3]         // round the row's own hats, so each press is a new one
     dress(pick, hat, trick)
     wear(pick)                               // the row's sprite shows it as soon as the tiles land
   }

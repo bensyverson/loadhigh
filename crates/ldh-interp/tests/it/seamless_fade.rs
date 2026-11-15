@@ -73,7 +73,12 @@ fn loading(rs: &[TraceRecord]) -> Vec<bool> {
 }
 
 /// `fade 4` is 0, 1, 2, 3 out, 3 while `loading`, then 3, 2, 1, 0 in
-/// (04's own figure); the map draw is 458 charged, so it lands in the
+/// (04's own figure), the fade-out being the N ticks after the `goto`'s:
+/// the `goto`'s own tick is no fade tick, so its record has no fade (06:
+/// absent outside a seamless fade; leaf cCaLig, review rv90's suspected
+/// reading 1: this test pinned it as a fifth out record, `(0, out)`, so
+/// the fade-out traced N + 1 records and the fade-in N). The map draw is
+/// 458 charged, so it lands in the
 /// drain of B's third tick, tick 8, and B's script reads `loading` false
 /// in tick 9, the first fade-in tick. Every tick runs a handler.
 #[test]
@@ -93,7 +98,7 @@ fn a_faded_change_runs_every_tick_and_clears_loading_when_the_draw_lands() {
         fades(&rs),
         [
             None,
-            Some((0, Out)),
+            None,
             Some((0, Out)),
             Some((1, Out)),
             Some((2, Out)),
