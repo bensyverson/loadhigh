@@ -69,6 +69,10 @@ pub const NOT_YET_BUILT: &[&str] = &[
     "a `settile` on a map that declares neither `ram` nor `edits`",
     "a `settile` on an `edits` map (its edit log)",
     "a `settile` on a `double` map (the `double` lane)",
+    // Leaf AbmTcU: a blit past the hardware map's edge, whose ROM writes
+    // are open (question 573), and one on a `double` map (question 450).
+    "a blit past the hardware map's edge",
+    "a blit on a `double` map (the `double` lane)",
     "a legend spawn in a map larger than the screen (its points are the camera streamer's)",
     "a text hole of this type",
     "a map whose cells the typed AST does not hold",
