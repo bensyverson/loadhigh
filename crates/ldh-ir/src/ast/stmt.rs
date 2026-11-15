@@ -3,6 +3,7 @@
 
 use super::call::{Call, Spawn, Speed, Wait};
 use super::expr::Expr;
+use super::glyphs::Glyphs;
 use super::origin::Origin;
 use super::place::Place;
 use super::ty::{
@@ -185,8 +186,8 @@ pub enum PatternKind {
     Bind(Binder),
     /// A number or `bool`, fitted to the matched type.
     Const(ldh_tables::Value),
-    /// A text literal.
-    Text(String),
+    /// A text literal, as its glyphs.
+    Text(Glyphs),
     Member(MemberIx),
     Row(TableId, RowIx),
     /// A union variant, one sub-pattern per payload field.

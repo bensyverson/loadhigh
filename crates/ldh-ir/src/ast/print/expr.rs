@@ -64,12 +64,12 @@ impl Printer<'_> {
     pub(super) fn write_expr(&self, e: &Expr) -> String {
         match &e.kind {
             ExprKind::Const(v) => constant(*v),
-            ExprKind::Text(s) => format!("{s:?}"),
+            ExprKind::Text(s) => format!("\"{s}\""),
             ExprKind::Template(parts) => {
                 let body: String = parts
                     .iter()
                     .map(|part| match part {
-                        TemplatePart::Text(s) => s.clone(),
+                        TemplatePart::Text(s) => s.to_string(),
                         TemplatePart::Hole {
                             value,
                             format: None,
@@ -449,7 +449,7 @@ impl Printer<'_> {
             PatternKind::Wild => "_".into(),
             PatternKind::Bind(b) => self.local(b.slot),
             PatternKind::Const(v) => constant(*v),
-            PatternKind::Text(s) => format!("{s:?}"),
+            PatternKind::Text(s) => format!("\"{s}\""),
             PatternKind::Member(m) => format!(".{}", self.member(&pattern.ty, *m)),
             PatternKind::Row(t, r) => {
                 let row = self

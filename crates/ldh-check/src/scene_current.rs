@@ -16,7 +16,9 @@
 //! callable no actor or scene calls is not judged. A top-level `var`'s or
 //! `let`'s initializer runs at power-on, when no scene is current, so one
 //! that names a scene's field, directly or through a callable, is refused
-//! outright (rulings ▸ Eighty-eighth round 8, question 523).
+//! outright (rulings ▸ Eighty-eighth round 8, question 523), except in a
+//! template's hole, which is read where the template is shown (03 ▸
+//! Templates; review rv104 F2).
 //!
 //! Where a kind can be live is W-PARTS-SHARED's "can hold"
 //! (parts_shared.rs ▸ Facts::held, computed once per scene): the kinds a

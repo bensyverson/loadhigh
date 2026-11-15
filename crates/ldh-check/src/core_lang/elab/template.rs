@@ -25,7 +25,7 @@ impl<'a> Elab<'a, '_> {
         for p in parts {
             let (expr, format) = match p {
                 TemplatePart::Text(t) => {
-                    out.push(TPart::Text((*t).to_owned()));
+                    out.push(TPart::Text(crate::glyphs::glyphs(t)));
                     continue;
                 }
                 TemplatePart::Hole { expr, format } => (expr, format),

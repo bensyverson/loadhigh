@@ -150,6 +150,8 @@ mod round88_rules;
 mod rules;
 mod rv101_probes;
 mod rv103_probes;
+mod rv104_fixes;
+mod rv104_probes;
 mod rv10_probes;
 mod rv11_probes;
 mod rv12_fixes;

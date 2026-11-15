@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::{NodeKind, Parse};
 
+use crate::glyphs::{Escape, escape};
 use crate::nfc::{self, Unjoined};
 
 /// The most characters of the string before the mark the message quotes.
@@ -106,7 +107,10 @@ fn units(source: &str, start: usize, end: usize, holes: &HashMap<usize, usize>) 
     let mut i = 1;
     while i < stop {
         let (unit, len) = match bytes[i] {
-            b'\\' => escape(&text[i..stop]),
+            b'\\' => match escape(&text[i..stop]) {
+                (Escape::Char(c), len) => (Some(c), len),
+                (Escape::Named(_) | Escape::Bad, len) => (None, len),
+            },
             b'{' => match holes.get(&(start + i)) {
                 Some(&e) if e > start + i => (None, e - (start + i)),
                 _ => (Some('{'), 1),
@@ -120,36 +124,4 @@ fn units(source: &str, start: usize, end: usize, holes: &HashMap<usize, usize>) 
         i += len;
     }
     out
-}
-
-/// The escape at the start of `rest` and its length in bytes: a character,
-/// or `None` for a named glyph (`\g{…}`), a code point that is no character
-/// (D-LITERAL-RANGE's) or an escape that does not lex (D-SYNTAX's).
-fn escape(rest: &str) -> (Option<char>, usize) {
-    let b = rest.as_bytes();
-    match b.get(1) {
-        Some(b'"') => (Some('"'), 2),
-        Some(b'\\') => (Some('\\'), 2),
-        Some(b'n') => (Some('\n'), 2),
-        Some(b'{') => (Some('{'), 2),
-        Some(b'}') => (Some('}'), 2),
-        Some(k @ (b'u' | b'g')) if b.get(2) == Some(&b'{') => {
-            let body = b[3..]
-                .iter()
-                .position(|c| !(c.is_ascii_alphanumeric() || *c == b'_'))
-                .unwrap_or(b.len() - 3);
-            let closed = b.get(3 + body) == Some(&b'}');
-            let len = 3 + body + usize::from(closed);
-            let c = (*k == b'u' && closed)
-                .then(|| u32::from_str_radix(&rest[3..3 + body], 16).ok())
-                .flatten()
-                .and_then(char::from_u32);
-            (c, len)
-        }
-        Some(_) => {
-            let width = rest[1..].chars().next().map_or(1, char::len_utf8);
-            (None, 1 + width)
-        }
-        None => (None, 1),
-    }
 }

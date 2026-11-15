@@ -60,7 +60,7 @@ pub fn u8c(raw: i64) -> Expr {
 }
 
 pub fn text(s: &str) -> Expr {
-    ex(Type::Text, ExprKind::Text(s.to_owned()))
+    ex(Type::Text, ExprKind::Text(Glyphs::plain(s)))
 }
 
 pub fn name(ty: Type, n: Name) -> Expr {

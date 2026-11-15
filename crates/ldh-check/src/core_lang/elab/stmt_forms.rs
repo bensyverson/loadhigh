@@ -388,41 +388,5 @@ fn token_of<'a>(node: Node<'a>, kind: TokenKind) -> Option<&'a str> {
 fn token_string(node: Node<'_>) -> String {
     let text = token_of(node, TokenKind::String).unwrap_or_default();
     let inner = text.strip_prefix('"').unwrap_or(text);
-    decoded(inner.strip_suffix('"').unwrap_or(inner))
-}
-
-/// `s` with the escapes the lexer accepts read (`\" \\ \n \{ \} \u{hex}`);
-/// `\g{name}`, a glyph, has no character of its own and stays as written.
-fn decoded(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut rest = s;
-    while let Some(i) = rest.find('\\') {
-        out.push_str(&rest[..i]);
-        let after = &rest[i + 1..];
-        let mut chars = after.chars();
-        let (value, len) = match chars.next() {
-            Some(c @ ('"' | '\\' | '{' | '}')) => (Some(c), 1),
-            Some('n') => (Some('\n'), 1),
-            Some('u') => match after[1..].strip_prefix('{').and_then(|h| h.split_once('}')) {
-                Some((hex, _)) => (
-                    u32::from_str_radix(hex, 16).ok().and_then(char::from_u32),
-                    hex.len() + 3,
-                ),
-                None => (None, 0),
-            },
-            _ => (None, 0),
-        };
-        match value {
-            Some(c) => {
-                out.push(c);
-                rest = &after[len..];
-            }
-            None => {
-                out.push('\\');
-                rest = after;
-            }
-        }
-    }
-    out.push_str(rest);
-    out
+    crate::glyphs::decoded(inner.strip_suffix('"').unwrap_or(inner))
 }

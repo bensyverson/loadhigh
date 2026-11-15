@@ -31,12 +31,12 @@ fn constants_print_their_value_and_type() {
 fn text_template_and_none() {
     assert_eq!(show(&text("hi")), "\"hi\"");
     let parts = vec![
-        TemplatePart::Text("hp ".into()),
+        TemplatePart::Text(Glyphs::plain("hp ")),
         TemplatePart::Hole {
             value: x(),
             format: None,
         },
-        TemplatePart::Text(" / ".into()),
+        TemplatePart::Text(Glyphs::plain(" / ")),
         TemplatePart::Hole {
             value: local(1, Type::U16),
             format: Some("3".into()),
@@ -47,6 +47,27 @@ fn text_template_and_none() {
         "f\"hp {x} / {n:3}\""
     );
     assert_eq!(show(&ex(opt_foe(), ExprKind::None)), "none");
+}
+
+/// A text holds its glyphs, escapes read (review rv104 F1), and prints
+/// them back escaped, so the printed literal reads as the same glyphs.
+#[test]
+fn a_text_prints_its_glyphs_escaped() {
+    let g = Glyphs(vec![
+        Glyph::Char('"'),
+        Glyph::Char('\\'),
+        Glyph::Char('{'),
+        Glyph::Char('}'),
+        Glyph::Char('\n'),
+        Glyph::Char('\u{7}'),
+        Glyph::Named("btn_a".into()),
+        Glyph::Char('é'),
+    ]);
+    assert_eq!(g.len(), 8);
+    assert_eq!(
+        show(&ex(Type::Text, ExprKind::Text(g))),
+        r#""\"\\\{\}\n\u{7}\g{btn_a}é""#
+    );
 }
 
 #[test]

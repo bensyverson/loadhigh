@@ -36,6 +36,8 @@ mod run_session;
 mod rv100_probes;
 mod rv102_fixes;
 mod rv102_probes;
+mod rv104_fixes;
+mod rv104_probes;
 mod rv105_probes;
 mod rv22;
 mod rv25;

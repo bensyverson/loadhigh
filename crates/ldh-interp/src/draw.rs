@@ -4,7 +4,7 @@
 //! frame.rs draws from the cells the queue lands.
 
 use ldh_ir::ast::{
-    Arg, Builtin, Call, Expr, ExprKind, Layer, SceneSetting, TemplatePart, TextStmt,
+    Arg, Builtin, Call, Expr, ExprKind, Glyph, Glyphs, Layer, SceneSetting, TemplatePart, TextStmt,
 };
 use ldh_target::Write;
 
@@ -13,6 +13,10 @@ use crate::exec::{Exec, Flow};
 use crate::screen::Cell;
 use crate::trail::Env;
 use crate::value::Val;
+
+/// What a named glyph stops as: the interpreter's cells hold characters,
+/// and no font's names reach it yet.
+const NAMED_GLYPH: &str = "a named glyph (`\\g{name}`)";
 
 /// What a text on a `double` map's background stops as: its writes go to
 /// the `double` lane, which queue.rs does not build (question 450).
@@ -132,7 +136,7 @@ impl<'a> Exec<'_, 'a> {
     pub(crate) fn glyphs(&mut self, e: &'a Expr, env: &mut Env, base: usize) -> R<Vec<char>> {
         let at = self.text(&e.origin);
         let g = match &e.kind {
-            ExprKind::Text(s) => s.chars().collect(),
+            ExprKind::Text(s) => chars(s, at)?,
             // Pong's `center(if p1 == 5 { "YOU WIN" } else { "CPU WINS" }, 8)`.
             ExprKind::If {
                 cond,
@@ -154,7 +158,7 @@ impl<'a> Exec<'_, 'a> {
                 let mut g = Vec::new();
                 for p in parts {
                     match p {
-                        TemplatePart::Text(s) => g.extend(s.chars()),
+                        TemplatePart::Text(s) => g.extend(chars(s, at)?),
                         TemplatePart::Hole {
                             value,
                             format: None,
@@ -230,4 +234,15 @@ impl<'a> Exec<'_, 'a> {
             _ => Err(Unsupported::new("a built-in called as a statement", at).into()),
         }
     }
+}
+
+/// The characters glyphs `g` draw, one a glyph, its escapes already read
+/// by the checker; a named glyph is not drawn yet.
+fn chars(g: &Glyphs, at: &str) -> R<Vec<char>> {
+    g.0.iter()
+        .map(|g| match g {
+            Glyph::Char(c) => Ok(*c),
+            Glyph::Named(_) => Err(Unsupported::new(NAMED_GLYPH, at).into()),
+        })
+        .collect()
 }

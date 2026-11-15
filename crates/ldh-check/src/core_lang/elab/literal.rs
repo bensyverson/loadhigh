@@ -4,7 +4,7 @@
 //! typed its default (03:17).
 
 use ldh_diag::Code;
-use ldh_ir::ast::{Expr as Typed, ExprKind as TKind, Origin, Type};
+use ldh_ir::ast::{Expr as Typed, ExprKind as TKind, Glyphs, Origin, Type};
 use ldh_syntax::ast::LitKind;
 use ldh_tables::{Scalar, Value};
 
@@ -32,7 +32,7 @@ impl<'a> Elab<'a, '_> {
                 Type::BOOL,
                 TKind::Const(Value::new(i64::from(kind == LitKind::True), Scalar::Bool)),
             ),
-            LitKind::String | LitKind::Char => typed(Type::Text, TKind::Text(unquoted(text))),
+            LitKind::String | LitKind::Char => typed(Type::Text, TKind::Text(text_glyphs(text))),
             LitKind::Back => self.not_yet_back(origin),
         }
     }
@@ -112,12 +112,17 @@ pub(super) fn int_holding(x: i64, unsigned: bool) -> Option<Scalar> {
         .find(|s| (s.lo()..=s.hi()).contains(&x))
 }
 
-/// A string or character literal's text without its quotes.
-fn unquoted(text: &str) -> String {
+/// A string or character literal's glyphs: its quotes off and its escapes
+/// read (glyphs.rs). A raw `"""…"""` string has no escapes and is not
+/// composed (02 ▸ Literals).
+fn text_glyphs(text: &str) -> Glyphs {
     let t = text.trim();
+    if let Some(raw) = t.strip_prefix("\"\"\"") {
+        return Glyphs::plain(raw.strip_suffix("\"\"\"").unwrap_or(raw));
+    }
     let inner = t
         .strip_prefix(['"', '\''])
         .and_then(|t| t.strip_suffix(['"', '\'']))
         .unwrap_or(t);
-    inner.to_owned()
+    crate::glyphs::glyphs(inner)
 }

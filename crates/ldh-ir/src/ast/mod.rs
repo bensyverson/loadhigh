@@ -31,6 +31,7 @@ mod asset;
 mod call;
 mod decl;
 mod expr;
+mod glyphs;
 mod origin;
 mod place;
 mod print;
@@ -56,6 +57,7 @@ pub use expr::{
     BinaryOp, BuiltinValue, ButtonSet, Cast, Check, Conversion, Expr, ExprKind, Name, Operands,
     TemplatePart, UnaryOp, Vector, WrapOp,
 };
+pub use glyphs::{Glyph, Glyphs};
 pub use ldh_target::Target;
 pub use origin::{CstKey, CstKind, FileId, Hidden, Link, Origin, Span, Sugar};
 pub use place::{Place, PlaceBase, PlaceSeg};

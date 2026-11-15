@@ -8,6 +8,8 @@
 //! included, which the effect facts leave out since none changes within a
 //! tick (effects/storage.rs ▸ builtin_read). A template's holes are not
 //! searched: a stored template reads them where it is shown (question 154).
+//! A scene's field, named or read by a `fn`, is D-SCENE-NOT-CURRENT's
+//! (question 523; review rv104 F3).
 //! Reported once per `let`, at the
 //! first such name or call. A trap during the evaluation is the evaluator's
 //! to report (the interpreter's and the backend's).
@@ -312,6 +314,9 @@ fn fn_reads(program: &CheckedProgram<'_>, name: &str) -> Option<String> {
     let effects = program.effects.callable(name)?;
     effects.reads.iter().find_map(|t| match t {
         Target::Global(g) if program.symbols.def(g) == Some(Def::Var) => Some(format!("var {g}")),
+        // A scene's field is D-SCENE-NOT-CURRENT's, which follows the same
+        // calls (question 523), as it is when the `let` names it itself.
+        Target::Field { owner, .. } if program.symbols.scenes.contains_key(owner.as_str()) => None,
         Target::Field { .. } | Target::ProtocolField { .. } => Some(format!("field {t}")),
         Target::Device(_) => Some(t.to_string()),
         _ => None,

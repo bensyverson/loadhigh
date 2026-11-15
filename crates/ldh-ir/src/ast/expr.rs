@@ -9,6 +9,7 @@
 use ldh_tables::{BinOp, SatOp, Scalar, Value};
 
 use super::call::{Call, DefaultOf, Spawn, Wait};
+use super::glyphs::Glyphs;
 use super::origin::Origin;
 use super::ty::{
     AnimIx, AssetId, FieldIx, GlobalId, KindId, LocalSlot, MemberIx, ParamIx, PoolId, ProtocolId,
@@ -36,8 +37,8 @@ pub enum ExprKind {
     /// (guarantee 2): the value's scalar is the type's, or an `Index`'s
     /// integer for an index made from a literal.
     Const(Value),
-    /// A string literal, or a character literal's text.
-    Text(String),
+    /// A string literal, or a character literal's text, as its glyphs.
+    Text(Glyphs),
     /// A template string, its holes evaluated when shown (03:57).
     Template(Vec<TemplatePart>),
     /// `none`, of an optional type.
@@ -177,12 +178,10 @@ pub enum ExprKind {
 /// One piece of a template string.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TemplatePart {
-    Text(String),
+    /// A run of text between holes, as its glyphs.
+    Text(Glyphs),
     /// `{e}` or `{e:fmt}`.
-    Hole {
-        value: Expr,
-        format: Option<String>,
-    },
+    Hole { value: Expr, format: Option<String> },
 }
 
 /// What a name resolves to (guarantee 3).

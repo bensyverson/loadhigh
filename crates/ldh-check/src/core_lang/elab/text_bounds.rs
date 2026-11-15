@@ -11,12 +11,14 @@
 //!
 //! A text's width is known when it is a literal, or a template whose every
 //! hole is an integer with a width no value of its type passes (`{n:3}` on
-//! a `u8`); a template's other holes have widths of their values.
+//! a `u8`); a template's other holes have widths of their values. A width
+//! counts glyphs, escapes read and marks composed (glyphs.rs; review
+//! rv104 F1).
 
 use ldh_diag::Code;
 use ldh_ir::ast::{
     Arg as IrArg, Builtin, Call as IrCall, Callee as IrCallee, Expr as Typed, ExprKind as TKind,
-    Origin, TemplatePart, Type,
+    Glyphs, Origin, TemplatePart, Type,
 };
 use ldh_tables::Scalar;
 
@@ -170,9 +172,11 @@ fn text_origin(t: &Typed) -> Origin {
     }
 }
 
-/// The glyphs text `t` shows, when every value of it shows as many.
+/// The glyphs text `t` shows, when every value of it shows as many: a
+/// literal's glyphs, its escapes read (glyphs.rs), not its characters as
+/// written.
 fn glyph_width(t: &Typed) -> Option<u32> {
-    let count = |s: &str| u32::try_from(s.chars().count()).ok();
+    let count = |g: &Glyphs| u32::try_from(g.len()).ok();
     match &t.kind {
         TKind::Text(s) => count(s),
         TKind::Template(parts) => parts.iter().try_fold(0u32, |n, p| {

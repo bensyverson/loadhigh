@@ -300,12 +300,28 @@ fn components(edges: &[Vec<usize>]) -> Vec<Vec<usize>> {
     out
 }
 
-/// What `item`'s body names and calls, in source order.
+/// What `item`'s body names and calls, in source order. A top-level
+/// `var`'s or `let`'s template is stored, its holes read where it is shown
+/// (03 ▸ Templates; rulings ▸ Forty-third round 9), not at power-on, so
+/// its initializer's holes are passed over, as const_let.rs passes them.
 fn steps<'a>(program: &CheckedProgram<'a>, file: usize, item: &Item<'a>) -> Vec<Step<'a>> {
     let node = Node::new(item.syntax(), item.source_text());
+    let stored = matches!(item.kind, ItemKind::Var | ItemKind::Const);
+    // The end of the hole being passed over: the nodes before it are in it.
+    let mut hole_end = 0;
     let mut out = Vec::new();
     for d in node.node.descendants() {
         let n = Node::new(d, node.source);
+        if stored {
+            let (start, end) = n.range();
+            if start < hole_end {
+                continue;
+            }
+            if n.kind() == NodeKind::Hole {
+                hole_end = end;
+                continue;
+            }
+        }
         if let Some((scene, field)) = super::scene_field(program, file, n) {
             out.push(Step::Names(n, scene, field));
         } else if let Some(callee) = callee(program, file, n) {

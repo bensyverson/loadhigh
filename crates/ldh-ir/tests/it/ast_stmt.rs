@@ -153,7 +153,10 @@ fn every_pattern_kind() {
             ),
             "3u8",
         ),
-        (pat(Type::Text, PatternKind::Text("a".into())), "\"a\""),
+        (
+            pat(Type::Text, PatternKind::Text(Glyphs::plain("a"))),
+            "\"a\"",
+        ),
         (pat(Type::Dir, PatternKind::Member(MemberIx(0))), ".up"),
         (
             pat(Type::Enum(EnumId(0)), PatternKind::Member(MemberIx(1))),
