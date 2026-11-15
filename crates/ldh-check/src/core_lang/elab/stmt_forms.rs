@@ -179,7 +179,7 @@ impl<'a> Elab<'a, '_> {
         let (x, y) = pos?;
         let text = text?;
         self.text_bounds(&text, &x, &y)?;
-        self.text_fixed_row(&y, layer)?;
+        self.text_fixed_row(&text, &x, &y, layer)?;
         Ok(TextStmt {
             text,
             x,

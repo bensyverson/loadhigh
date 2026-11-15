@@ -40,13 +40,12 @@ test T \"deep\" in S {{
     )
 }
 
-/// rv115 F1: a local `text` copied into its own template nests without
-/// bound, and the clone or drop of a 2,300-deep text overflows the 2 MiB
-/// test thread with no show at all: the process aborts (SIGABRT), so this
-/// probe takes the whole binary down; run it alone. A checked program must
-/// never abort the interpreter.
+/// rv115 F1: a local `text` copied into its own template nested without
+/// bound, and the clone or drop of a 2,300-deep text overflowed the 2 MiB
+/// test thread with no show at all (the process aborted). A checked program
+/// must never abort the interpreter: the store past text_copies.rs ▸ MAX_COPIES
+/// stops by name, naming question 603.
 #[test]
-#[ignore = "red probe: rv115 F1, aborts the test binary (stack overflow); run alone"]
 fn rv115_f1_nested_text_copies_overflow_without_a_show() {
     let o = one(&nested(100, false));
     assert!(
@@ -55,12 +54,12 @@ fn rv115_f1_nested_text_copies_overflow_without_a_show() {
     );
 }
 
-/// rv115 F1 (b): shown, a 713-deep text overflows the stack before
+/// rv115 F1 (b): shown, a 713-deep text overflowed the stack before
 /// render's depth guard (`FORM_WEIGHT` per level, text.rs ▸ show_hole)
-/// stops it; on a 256 MiB thread the same run stops with `Limit Depth` at
-/// the `text`. 690 levels show fine. Aborts the binary too.
+/// stopped it. The store stops first now; render's guard is weighed by
+/// depth.rs ▸ TEXT_WEIGHT (rv115_fixes.rs ▸
+/// a_deep_text_chain_stops_at_the_guard_within_its_budget).
 #[test]
-#[ignore = "red probe: rv115 F1, aborts the test binary (stack overflow); run alone"]
 fn rv115_f1b_render_overflows_before_its_depth_guard() {
     let o = one(&nested(31, true));
     assert!(matches!(o, TestOutcome::Stopped { .. }), "{o:?}");
@@ -72,7 +71,6 @@ fn rv115_f1b_render_overflows_before_its_depth_guard() {
 /// to an integer), which falls to `fixed` and is read at the store: the
 /// text shows `1`, the element `i` named then, not `3`.
 #[test]
-#[ignore = "red probe: rv115 F2, a converted index hole is read when stored"]
 fn rv115_f2_converted_index_is_read_when_shown() {
     let o = outcomes(
         "var xs: u8[4]
@@ -106,7 +104,6 @@ test U \"read when stored\" in S {
 /// take sets.rs ▸ group_members, which filters only `live`, so the killed
 /// member still counts: `any` is true, `all` false.
 #[test]
-#[ignore = "red probe: rv115 F3, any/all over a pool count a member killed this tick"]
 fn rv115_f3_any_over_a_pool_skips_a_member_killed_this_tick() {
     passes(
         "actor B 8x8 {
@@ -144,7 +141,6 @@ test T \"killed\" in S {
 /// has no `display`, as `ldh test`'s has not: the text is skipped, the run
 /// goes on, and only an `expect shown` notices.
 #[test]
-#[ignore = "red probe: rv115 F4, the shows-itself stop is dropped in ldh test"]
 fn rv115_f4a_two_texts_naming_each_other_stop_in_a_test() {
     let o = one("var a: text = \"\"
 var b: text = \"\"
@@ -165,7 +161,6 @@ test T \"cycle\" in S {
 /// rv115 F4 (b): the same for a stored scene field shown after its scene
 /// ended (text.rs ▸ still_there's SCENE_GONE, an `Unsupported`).
 #[test]
-#[ignore = "red probe: rv115 F4, the scene-gone stop is dropped in ldh test"]
 fn rv115_f4b_scene_field_hole_shown_in_another_scene_stops_in_a_test() {
     let o = one("var t: text = \"\"
 scene A {
@@ -192,7 +187,6 @@ test T \"gone\" {
 /// actor's field "keeps a reference to that source and reads it when
 /// shown" (03 ▸ Templates) and `P.hp` anywhere else names the new single.
 #[test]
-#[ignore = "red probe: rv115 F5, a single kind's field hole is pinned to the actor at the store"]
 fn rv115_f5_single_field_hole_after_respawn() {
     passes(
         "actor P 8x8 {

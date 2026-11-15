@@ -733,7 +733,9 @@ catalog! {
         "compare what the text stands for instead: keep it in a number or an enum",
         [("expr", "t == \"YES\""), ("op", "==")],
         also "{expr} compares record {record}, whose field {field} holds text, with {op}; a text is shown, not compared",
-        [("expr", "p == q"), ("record", "M"), ("field", "name"), ("op", "==")];
+        [("expr", "p == q"), ("record", "M"), ("field", "name"), ("op", "==")],
+        also "{decl} pattern {pattern} compares text as == does; a text is shown, not compared",
+        [("decl", "match"), ("pattern", "\"YES\"")];
     TestOnly = "D-TEST-ONLY", Never,
         "{name} is read only in a test block",
         "move the expect into a test, or keep the value in a var the test reads",
@@ -919,8 +921,8 @@ catalog! {
         [("slot", "0"), ("scene", "Title"), ("line", "274")];
     TextOnBgScrolling = "L-TEXT-ON-BG-SCROLLING", Never,
         "{stmt} on bg in scene {scene}, whose camera moves; the text scrolls away",
-        "draw it with on fixed (below a top HUD, declare its row on the hud: hud top 1 overlay 8)",
-        [("stmt", "text \"PAUSE\" at (7, 8)"), ("scene", "Stage")];
+        "draw it with on fixed in a row scene {scene} declares, such as row {row}",
+        [("stmt", "text \"PAUSE\" at (7, 8)"), ("scene", "Stage"), ("row", "16")];
     HardcodedMap = "L-HARDCODED-MAP", Never,
         "{owner} passes map {map} at :{line}, where its scene's current map is meant",
         "pass map, the current scene's map",

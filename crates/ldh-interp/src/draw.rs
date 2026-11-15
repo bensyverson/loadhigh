@@ -12,7 +12,7 @@ use ldh_target::Write;
 use crate::error::{DebugCheck, Fault, R, Unsupported};
 use crate::exec::{Exec, Flow};
 use crate::screen::Cell;
-use crate::text::chars;
+use crate::text_format::chars;
 use crate::trail::Env;
 use crate::value::Val;
 
@@ -29,21 +29,25 @@ impl<'a> Exec<'_, 'a> {
         let col = self.value(&t.x, env, base)?.int(at)?;
         let row = self.value(&t.y, env, base)?.int(at)?;
         // Judged here too, as a text the renderer cannot draw yet is not
-        // queued.
-        self.fixed_row_shown(t.layer.unwrap_or(self.text_layer()), row)?;
+        // queued: at its first row only when its glyphs are not drawn.
+        let layer = t.layer.unwrap_or(self.text_layer());
+        let n = glyphs.as_ref().map_or(0, Vec::len);
+        self.fixed_rows_shown(layer, col, row, n)?;
         if let Some(g) = glyphs {
             self.queue_text(t.layer, col, row, &g, at)?;
         }
         Ok(Flow::Next)
     }
 
-    /// Text `e`'s glyphs. A text the renderer cannot render yet stops
-    /// only a run whose record carries `display`; elsewhere it is not
-    /// queued (None), so such a run goes on without its charge.
+    /// Text `e`'s glyphs. A text the renderer cannot draw yet (a hole of
+    /// a type or format it does not draw, a named glyph) stops only a run
+    /// whose record carries `display`; elsewhere it is not queued (None),
+    /// so such a run goes on without its charge. Every other stop stops
+    /// every run, `ldh test`'s included (review rv115 F4).
     fn text_glyphs(&mut self, e: &'a Expr, env: &mut Env, base: usize) -> R<Option<Vec<char>>> {
         match self.glyphs(e, env, base) {
             Ok(g) => Ok(Some(g)),
-            Err(Fault::Unsupported(_)) if !self.world.shape.display => Ok(None),
+            Err(Fault::Unsupported(u)) if !self.world.shape.display && undrawn(&u) => Ok(None),
             Err(f) => Err(f),
         }
     }
@@ -66,7 +70,7 @@ impl<'a> Exec<'_, 'a> {
     ) -> R<()> {
         let n = u32::try_from(glyphs.len()).unwrap_or(u32::MAX);
         let layer = layer.unwrap_or(self.text_layer());
-        self.fixed_row_shown(layer, row)?;
+        self.fixed_rows_shown(layer, col, row, glyphs.len())?;
         let map = match layer {
             Layer::Bg => {
                 if self.scene_map_is_double() {
@@ -106,21 +110,31 @@ impl<'a> Exec<'_, 'a> {
         default_text_layer(&self.model.typed.scenes[self.world.scene_index].settings)
     }
 
-    /// A draw on `layer` at `row`: a debug check when it is on the fixed
-    /// layer of a scene that has one, in none of the rows the scene
-    /// declares, which the fixed layer does not show (rulings ▸
-    /// Ninety-second round 6, question 579 (b); the checker refuses the
-    /// constant row in the scene's own bodies, D-FIXED-ROW-UNDECLARED).
-    fn fixed_row_shown(&self, layer: Layer, row: i64) -> R<()> {
+    /// A draw of `n` glyphs on `layer` from cell (`col`, `row`): a debug
+    /// check when it is on the fixed layer and a row it reaches, running
+    /// on from the map's last column into the next (question 451 (c)), is
+    /// none of the rows the scene declares, which the fixed layer does not
+    /// show (rulings ▸ Ninety-second round 6, question 579 (b)); a scene
+    /// with no fixed layer declares none (leaf o3jjsG). The checker refuses
+    /// the constant case in the scene's own bodies, D-FIXED-ROW-UNDECLARED.
+    /// A cell outside the map is the caller's TextOutsideMap.
+    fn fixed_rows_shown(&self, layer: Layer, col: i64, row: i64, n: usize) -> R<()> {
         if layer != Layer::Fixed {
             return Ok(());
         }
         let settings = &self.model.typed.scenes[self.world.scene_index].settings;
         let rows = fixed_layer(settings).rows(&self.model.profile().screen);
-        if rows.is_empty() || u16::try_from(row).is_ok_and(|r| rows.contains(&r)) {
-            return Ok(());
+        let width = i64::from(self.model.profile().maps.width_tiles);
+        let reach = match (col, i64::try_from(n)) {
+            (0.., Ok(n @ 1..)) if col < width => (col + n - 1) / width,
+            _ => 0,
+        };
+        for r in row..=row.saturating_add(reach) {
+            if !u16::try_from(r).is_ok_and(|r| rows.contains(&r)) {
+                return Err(DebugCheck::FixedRowUndeclared { row: r }.into());
+            }
         }
-        Err(DebugCheck::FixedRowUndeclared { row }.into())
+        Ok(())
     }
 
     /// Whether the scene's map is `double`, whose writes go to the lane
@@ -243,4 +257,10 @@ impl<'a> Exec<'_, 'a> {
             _ => Err(Unsupported::new("a built-in called as a statement", at).into()),
         }
     }
+}
+
+/// Whether `u` is a text the renderer cannot draw yet, rather than a stop
+/// met evaluating it.
+fn undrawn(u: &Unsupported) -> bool {
+    crate::text::UNDRAWN.contains(&u.what)
 }

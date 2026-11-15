@@ -79,12 +79,22 @@ pub enum DebugCheck {
         width: u16,
         height: u16,
     },
-    /// A draw on the fixed layer (a `text`, a `menu`'s, a `say`'s) at
-    /// `row`, in a scene with a fixed layer and in none of the rows the
-    /// scene declares, which the fixed layer does not show (rulings ▸
-    /// Ninety-second round 6, question 579 (b); the checker refuses the
-    /// constant row in a scene's own bodies, D-FIXED-ROW-UNDECLARED).
+    /// A draw on the fixed layer (a `text`, a `menu`'s, a `say`'s) that
+    /// reaches `row`, its first or one it runs on into, in none of the rows
+    /// the scene declares, which the fixed layer does not show (rulings ▸
+    /// Ninety-second round 6, question 579 (b)); a scene with no fixed layer
+    /// declares none (leaf o3jjsG). The checker refuses the constant case in
+    /// a scene's own bodies, D-FIXED-ROW-UNDECLARED.
     FixedRowUndeclared { row: i64 },
+    /// A stored text whose holes reach its own place again while it is
+    /// shown, which would show without end (rulings ▸ Ninety-second round
+    /// 2, question 597 (2)).
+    TextShowsItself,
+    /// A scene's field read while another scene runs, through a stored
+    /// template's hole or a call the checker cannot follow, which
+    /// D-SCENE-NOT-CURRENT refuses where it sees it (03 ▸ Naming a scene's
+    /// field, Revisions 206 and 208).
+    SceneNotCurrent,
     /// A std.sound call (`call`, its proc's name) that acts on a voice
     /// the scene running does not declare in its `voices` (04 §7a ▸ A call
     /// on a voice the scene does not own; D-VOICE-NOT-OWNED). The ROM does

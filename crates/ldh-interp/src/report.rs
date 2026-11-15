@@ -55,6 +55,8 @@ impl DebugCheck {
             DebugCheck::TextOutsideMap { .. } => "text_outside_map",
             DebugCheck::BlitOutsideMap { .. } => "blit_outside_map",
             DebugCheck::FixedRowUndeclared { .. } => "fixed_row_undeclared",
+            DebugCheck::TextShowsItself => "text_shows_itself",
+            DebugCheck::SceneNotCurrent => "scene_not_current",
             DebugCheck::VoiceNotOwned { .. } => "voice_not_owned",
         }
     }
@@ -135,6 +137,12 @@ impl fmt::Display for DebugCheck {
                 f,
                 "a draw at row {row} is on the fixed layer, outside every row the scene declares, so it never shows"
             ),
+            DebugCheck::TextShowsItself => {
+                f.write_str("a stored text reaches its own place through its holes, so it would show without end")
+            }
+            DebugCheck::SceneNotCurrent => {
+                f.write_str("a scene's field is read while another scene runs, where it does not exist")
+            }
             DebugCheck::VoiceNotOwned {
                 ref scene,
                 voice,

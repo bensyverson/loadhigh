@@ -2,8 +2,9 @@
 //! round 6, question 579 (b)): a draw on the fixed layer outside every row
 //! the scene declares, which the checker cannot judge (a proc's, a row
 //! known at run time, a `menu targets`), stops the run with the debug check
-//! `fixed_row_undeclared` (draw.rs ▸ queue_text), in any scene with a
-//! fixed layer, a `text`, a `menu` and a `say` alike.
+//! `fixed_row_undeclared` (draw.rs ▸ queue_text), at every row it reaches,
+//! in any scene, one with no fixed layer declaring none (leaf o3jjsG): a
+//! `text`, a `menu` and a `say` alike.
 
 use ldh_interp::{DebugCheck, RunError, TraceShape};
 
@@ -81,4 +82,32 @@ fn draws_in_declared_rows_run() {
         );
         assert_eq!(stops(&src, 3), Ok(()), "{body}");
     }
+}
+
+/// A scene with no fixed layer declares no rows: a proc's text written
+/// `on fixed` there never shows, and stops (leaf o3jjsG).
+#[test]
+fn a_procs_text_on_fixed_in_a_scene_with_no_fixed_layer_stops() {
+    stops_at(
+        "proc banner() { text \"X\" at (0, 3) on fixed }\nscene S {\n  banner()\n  wait 9\n}\nstart S\n",
+        3,
+    );
+}
+
+/// A text runs on from the map's last column into the next row (question
+/// 451 (c)): judged at every row it reaches, it stops at the first
+/// undeclared one.
+#[test]
+fn a_text_running_on_into_an_undeclared_row_stops() {
+    stops_at(
+        "scene S {\n  hud top 2\n  c: u8 = 28\n  text \"ABCDEFGH\" at (c, 1)\n  wait 9\n}\nstart S\n",
+        2,
+    );
+}
+
+/// Running on into a declared row runs on.
+#[test]
+fn a_text_running_on_into_a_declared_row_runs() {
+    let src = "scene S {\n  hud bottom 2\n  c: u8 = 28\n  text \"ABCDEFGH\" at (c, 16)\n  wait 9\n}\nstart S\n";
+    assert_eq!(stops(src, 3), Ok(()));
 }

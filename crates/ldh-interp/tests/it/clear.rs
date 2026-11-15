@@ -41,10 +41,12 @@ fn long_text() -> String {
     long_text_at(0)
 }
 
-/// [`long_text`] from row `row`, a declared row of the scene's fixed
-/// layer, which shows only those (question 579 (b)).
+/// [`long_text`] from row `row`, on the background: 150 glyphs run on over
+/// five rows (question 451 (c)), more than the fixed layer declares, which
+/// shows only its declared rows and stops a draw on any other (leaf
+/// o3jjsG); a write's charge is the same on either layer.
 fn long_text_at(row: u8) -> String {
-    format!("  text \"{}\" at (0, {row}) on fixed\n", "x".repeat(150))
+    format!("  text \"{}\" at (0, {row}) on bg\n", "x".repeat(150))
 }
 
 /// The shmup's PAUSE: a one-row top HUD and its overlay row, 2 × 25.

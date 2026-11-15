@@ -12,12 +12,13 @@
 //! its value is kept. A hole of type `text` shows that text; a number
 //! shows in decimal, by its format.
 
-use ldh_ir::ast::{Expr, ExprKind, Glyph, Glyphs, Name, TableId, TemplatePart, Type};
+use ldh_ir::ast::{Conversion, Expr, ExprKind, Glyphs, KindId, Name, TableId, TemplatePart, Type};
 
 use crate::error::{DebugCheck, R, Unsupported};
 use crate::exec::Exec;
 use crate::memory::OwnerId;
 use crate::place::{PlaceRef, Root, Seg};
+use crate::text_format::{HOLE_FORMAT, NAMED_GLYPH, chars, number};
 use crate::trail::Env;
 use crate::value::{ActorRef, MISTYPED, Val};
 
@@ -50,6 +51,20 @@ pub enum Source {
     /// Row `index` of table `table`, its index read when shown: the row's
     /// record, made from ROM.
     Row { table: TableId, index: Box<Source> },
+    /// The one actor of a single kind alive when shown: `P` in `"{P.hp}"`
+    /// names the single spawned since, as `P.hp` does anywhere (03 ▸
+    /// Templates).
+    Single(KindId),
+    /// What `value` gives when shown, converted as `conversion` says from
+    /// type `from` to `to`: the checker's inserted conversions (an index
+    /// fitted to an integer, chains.rs ▸ index_value) keep a live source
+    /// live.
+    Convert {
+        conversion: Conversion,
+        from: Box<Type>,
+        to: Box<Type>,
+        value: Box<Source>,
+    },
     /// A step into what `base` gives, an index read when shown.
     Step { base: Box<Source>, step: Step },
 }
@@ -101,17 +116,10 @@ impl HoleKind {
 
 /// What a hole the interpreter does not draw yet stops with.
 pub const HOLE_KIND: &str = "a text hole of this type";
-const HOLE_FORMAT: &str = "a text hole's format the interpreter does not draw";
-/// A stored template whose hole names a scene's field, shown while
-/// another scene runs, which D-SCENE-NOT-CURRENT refuses where the checker
-/// sees it (03 ▸ Naming a scene's field, Revision 208).
-const SCENE_GONE: &str = "a scene's field while another scene runs";
-/// A text whose holes reach its own place again, which would show without
-/// end (rulings ▸ Ninety-second round 2, question 597 (2)).
-pub const SHOWS_ITSELF: &str = "a text that shows itself through its holes";
-/// What a named glyph stops as: the interpreter's cells hold characters,
-/// and no font's names reach it yet.
-const NAMED_GLYPH: &str = "a named glyph (`\\g{name}`)";
+/// The stops of a text the renderer cannot draw yet, which a run with no
+/// `display` in its record does not queue rather than stop on (draw.rs ▸
+/// text_glyphs).
+pub(crate) const UNDRAWN: [&str; 3] = [HOLE_KIND, HOLE_FORMAT, NAMED_GLYPH];
 
 impl Text {
     pub fn literal(g: &Glyphs) -> Text {
@@ -145,7 +153,9 @@ impl<'a> Exec<'_, 'a> {
                 },
             });
         }
-        Ok(Val::Text(Text(out)))
+        let text = Text(out);
+        crate::text_copies::within_bounds(&text, at)?;
+        Ok(Val::Text(text))
     }
 
     /// A stored hole's source: a local's or a parameter's value, a
@@ -162,6 +172,26 @@ impl<'a> Exec<'_, 'a> {
             }),
             // An `inout` parameter is read through to the caller's place.
             ExprKind::Name(Name::Local(_) | Name::Param(_)) => self.fixed(e, env, base),
+            ExprKind::Name(Name::Single(k)) => Ok(Source::Single(*k)),
+            // A conversion of a live source stays live (round 4); one of a
+            // copied value is applied now.
+            ExprKind::Convert { conversion, value } => {
+                match self.hole_source(value, env, base, at)? {
+                    Source::Fixed(v) => Ok(Source::Fixed(Box::new(self.convert(
+                        *conversion,
+                        *v,
+                        &value.ty,
+                        &e.ty,
+                        at,
+                    )?))),
+                    live => Ok(Source::Convert {
+                        conversion: *conversion,
+                        from: Box::new(value.ty.clone()),
+                        to: Box::new(e.ty.clone()),
+                        value: Box::new(live),
+                    }),
+                }
+            }
             ExprKind::Name(n) => match self.name_place(*n, env, base, at)? {
                 Some(p) => {
                     let tag = match p.root {
@@ -232,7 +262,7 @@ impl<'a> Exec<'_, 'a> {
             Source::Fixed(v) => Got::Value((**v).clone()),
             Source::Place { root, tag } => {
                 if let Some(tag) = tag {
-                    self.still_there(tag, at)?;
+                    self.still_there(tag)?;
                 }
                 Got::Place(PlaceRef {
                     root: *root,
@@ -250,6 +280,16 @@ impl<'a> Exec<'_, 'a> {
             Source::Row { table, index } => {
                 let i = self.source_value(index, env, at)?.int(at)?;
                 Got::Value(self.table_row(*table, i, at)?)
+            }
+            Source::Single(k) => Got::Value(Val::Actor(Some(self.single(k.index())?))),
+            Source::Convert {
+                conversion,
+                from,
+                to,
+                value,
+            } => {
+                let v = self.source_value(value, env, at)?;
+                Got::Value(self.convert(*conversion, v, from, to, at)?)
             }
             Source::Step { base, step } => {
                 let got = self.resolve(base, env, at)?;
@@ -330,11 +370,16 @@ impl<'a> Exec<'_, 'a> {
         open: &mut Vec<PlaceRef>,
         out: &mut Vec<char>,
     ) -> R<()> {
+        // A copied value is shown where it is kept, not cloned: a clone of
+        // a nested text at every level costs its whole depth again.
+        if let Source::Fixed(v) = source {
+            return self.show_hole(v, kind, format, env, at, open, out);
+        }
         match self.resolve(source, env, at)? {
             Got::Value(v) => self.show_hole(&v, kind, format, env, at, open, out),
             Got::Place(place) => {
                 if open.contains(&place) {
-                    return Err(Unsupported::new(SHOWS_ITSELF, at).into());
+                    return Err(DebugCheck::TextShowsItself.into());
                 }
                 let v = self.read(&place, env, at)?;
                 open.push(place);
@@ -348,7 +393,7 @@ impl<'a> Exec<'_, 'a> {
     /// Whether an owner's field is still what `tag` says it was stored
     /// as: an actor still in its slot, a scene's field while its scene
     /// runs.
-    fn still_there(&self, tag: &Tag, at: &str) -> R<()> {
+    fn still_there(&self, tag: &Tag) -> R<()> {
         match *tag {
             Tag::Actor(r) => {
                 if self.world.resolve(r)?.is_none() {
@@ -356,7 +401,7 @@ impl<'a> Exec<'_, 'a> {
                 }
             }
             Tag::Scene(k) if k != self.world.scene_index => {
-                return Err(Unsupported::new(SCENE_GONE, at).into());
+                return Err(DebugCheck::SceneNotCurrent.into());
             }
             Tag::Scene(_) => {}
         }
@@ -382,9 +427,9 @@ impl<'a> Exec<'_, 'a> {
                 Ok(())
             }
             (HoleKind::Text, Val::Text(t)) if format.is_none() => {
-                self.deeper(crate::depth::FORM_WEIGHT, at)?;
+                self.deeper(crate::depth::TEXT_WEIGHT, at)?;
                 let shown = self.render_into(t, env, at, open, out);
-                self.shallower(crate::depth::FORM_WEIGHT);
+                self.shallower(crate::depth::TEXT_WEIGHT);
                 shown
             }
             _ => Err(Unsupported::new(HOLE_KIND, at).into()),
@@ -420,40 +465,4 @@ impl PlaceRef {
         self.path.push(seg);
         self
     }
-}
-
-/// An integer in decimal by its format (03 ▸ Templates ▸ Formats): none
-/// for its digits, `+` signed, `N` right-aligned in N cells, `0N`
-/// zero-padded to N after its sign; a wider number keeps every digit.
-fn number(raw: i64, format: Option<&str>, at: &str) -> R<String> {
-    let Some(f) = format else {
-        return Ok(raw.to_string());
-    };
-    if f == "+" {
-        return Ok(format!("{raw:+}"));
-    }
-    let width = |s: &str| {
-        s.parse::<usize>()
-            .ok()
-            .filter(|_| s.bytes().all(|b| b.is_ascii_digit()))
-    };
-    match (f.strip_prefix('0'), width(f)) {
-        (Some(rest), _) if !rest.is_empty() => match width(rest) {
-            Some(w) => Ok(format!("{raw:0w$}")),
-            None => Err(Unsupported::new(HOLE_FORMAT, at).into()),
-        },
-        (_, Some(w)) => Ok(format!("{raw:>w$}")),
-        _ => Err(Unsupported::new(HOLE_FORMAT, at).into()),
-    }
-}
-
-/// The characters glyphs `g` draw, one a glyph, its escapes already read
-/// by the checker; a named glyph is not drawn yet.
-pub(crate) fn chars(g: &Glyphs, at: &str) -> R<Vec<char>> {
-    g.0.iter()
-        .map(|g| match g {
-            Glyph::Char(c) => Ok(*c),
-            Glyph::Named(_) => Err(Unsupported::new(NAMED_GLYPH, at).into()),
-        })
-        .collect()
 }

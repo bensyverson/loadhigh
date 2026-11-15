@@ -232,7 +232,8 @@ start S
 }
 
 /// A text whose hole names its own place would show without end: the run
-/// stops instead.
+/// stops instead, with the debug check the ruling makes it (question 597
+/// (2); an `Unsupported` until review rv115 F4, which `ldh test` dropped).
 #[test]
 fn a_text_that_shows_itself_stops() {
     let src = "game G { target: dmg, edition: 1 }
@@ -244,8 +245,12 @@ scene S {
 }
 start S
 ";
-    let what = stop(src);
-    assert!(what.contains("itself"), "{what}");
+    let files = parse_clean("t.ldh", src);
+    let got = run_shaped(&files, &input(2, &[]), ldh_interp::TraceShape::default());
+    assert_eq!(
+        got.err().as_ref().and_then(RunError::debug_check),
+        Some(&ldh_interp::DebugCheck::TextShowsItself)
+    );
 }
 
 /// An enum's hole shows its member's name (03 ▸ Templates ▸ Formats),

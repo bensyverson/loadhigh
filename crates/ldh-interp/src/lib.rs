@@ -73,6 +73,8 @@ mod table;
 mod task;
 mod test_run;
 mod text;
+mod text_copies;
+mod text_format;
 mod trace;
 mod trail;
 mod value;

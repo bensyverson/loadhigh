@@ -39,6 +39,13 @@ impl<'a> Exec<'_, 'a> {
             },
         };
         for item in items {
+            // A member killed while the walk runs (by a predicate's call) is
+            // skipped when reached, as `for` skips it (exec.rs ▸ for_step).
+            if let Val::Actor(Some(r)) = &item
+                && self.world.resolve(*r)?.is_none_or(|a| a.killed)
+            {
+                continue;
+            }
             self.world.it.push(item);
             let held = self.value(pred, env, base).and_then(|v| v.truth(at));
             self.world.it.pop();

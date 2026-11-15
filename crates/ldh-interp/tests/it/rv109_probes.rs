@@ -50,12 +50,18 @@ fn rv109_a_dialog_whose_choice_row_outgrows_the_share_ends() {
 }
 
 /// The boundary: a row of exactly 157 glyphs (1 + 77 + 1 + 1 + 77) fits
-/// the share and A picks.
+/// the share and A picks. The row runs on from the box's last row, 11,
+/// through row 15 (question 451 (c)), so a top HUD's overlay declares the
+/// rows below the box: the fixed layer shows only its declared rows, and a
+/// draw on any other stops (leaf o3jjsG; the box was rows 14 to 17, and the
+/// row ran on into row 18). Rows 11 to 15 keep the write in one 256-byte
+/// page of the map; one crossing a page is shaped into two entries, an E
+/// more than the say's share counts, and tears.
 #[test]
 fn rv109_a_dialog_whose_choice_row_just_fits_the_share_ends() {
     let a = "A".repeat(77);
     let src = format!(
-        "var picked: u8 = 0\nscene S {{\n  messages rows 4 at row 14\n  let c = await dialog \"HI\" choice [\"{a}\", \"{a}\"]\n  match c {{\n    .Pick(i) => {{ picked = i + 1 }}\n    .Back => {{ picked = 50 }}\n  }}\n  loop {{ yield }}\n}}\nstart S\n"
+        "var picked: u8 = 0\nscene S {{\n  hud top 1 overlay 12..16\n  messages rows 4 at row 8\n  let c = await dialog \"HI\" choice [\"{a}\", \"{a}\"]\n  match c {{\n    .Pick(i) => {{ picked = i + 1 }}\n    .Back => {{ picked = 50 }}\n  }}\n  loop {{ yield }}\n}}\nstart S\n"
     );
     let r = outcome(&src, 45, PRESSES).unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(var(&r, "picked"), 1);

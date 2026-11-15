@@ -9,8 +9,9 @@
 //! the cycle: `eval` (with `binary`'s right operand, the nesting forms, and
 //! user and built-in calls), a callable's body run (from an expression or a
 //! statement), a race branch's run, a `finally` run, an `emit`'s handler
-//! entries, a spawn's defaults and arguments, and an abort of races nested
-//! in branches. Blocks and loops are frames in a trail's `Vec`, not host
+//! entries, a spawn's defaults and arguments, an abort of races nested
+//! in branches, and a stored text's hole shown in turn (text.rs ▸
+//! show_hole). Blocks and loops are frames in a trail's `Vec`, not host
 //! recursion, and a left-nested chain of operators is folded in a loop
 //! (arith.rs ▸ left_chain). One recursion charges nothing: race.rs ▸
 //! freeze_waits (a few dozen bytes a level, run from phase 3's top level).
@@ -127,6 +128,20 @@ pub const CONST_WEIGHT: u32 = 4;
 /// A cast, index, `if` or tuple, past its `eval`: 3,780 bytes a level in
 /// all (a cast).
 pub const FORM_WEIGHT: u32 = 3;
+
+/// A stored text's hole shown in turn (text.rs ▸ show_hole, render_into
+/// and render_hole on the stack, with resolve's and read's frames below
+/// them): a chain of texts each naming the one before as an element of a
+/// top-level array takes 2,948 bytes a level, charged 4 units (3,400).
+/// Measured 2026-11-15 (leaf 1D14qx) as `BODY_WEIGHT`'s figures are, the
+/// smallest passing thread stack for 100 and 500 levels (312,764 and
+/// 1,492,152 bytes; `rv28::stack::measure`, `text_chain_100` and
+/// `text_chain_500`); before this weight it was 2,915 (100 and 600 levels,
+/// 1,770,136 at 600). Weighed as a cast (`FORM_WEIGHT`, 2,550), the guard
+/// let some 690 levels nest, within about 50 KB of a 2 MiB thread, and a
+/// copied text, cloned again at every level, overflowed one at 713 (review
+/// rv115 F1).
+pub const TEXT_WEIGHT: u32 = 4;
 
 /// A binary operator's right operand: 2,651 bytes a level in all.
 pub const RHS_WEIGHT: u32 = 2;

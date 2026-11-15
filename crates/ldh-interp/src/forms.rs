@@ -154,7 +154,14 @@ impl<'a> Exec<'_, 'a> {
 
     /// `v`, of type `from`, converted to `to` as conversion `c` says
     /// (design part 12 ▸ The typed AST 2; 04 ▸ 6 for `as` and `as!`).
-    fn convert(&mut self, c: Conversion, v: Val, from: &Type, to: &Type, at: &str) -> R<Val> {
+    pub(crate) fn convert(
+        &mut self,
+        c: Conversion,
+        v: Val,
+        from: &Type,
+        to: &Type,
+        at: &str,
+    ) -> R<Val> {
         let target = || scalar(to).ok_or_else(|| Fault::from(Unsupported::new(MISTYPED, at)));
         Ok(match (c, v) {
             // A row where its record is expected: a copy out of ROM.

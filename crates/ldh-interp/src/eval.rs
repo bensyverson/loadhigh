@@ -86,11 +86,7 @@ impl<'a> Exec<'_, 'a> {
                 crate::memory::OwnerId::Scene,
                 self.model.scenes[s.index()].position(f),
             ),
-            Name::SceneField(..) => {
-                return Err(
-                    Unsupported::new("a scene's field while another scene runs", at).into(),
-                );
-            }
+            Name::SceneField(..) => return Err(crate::error::DebugCheck::SceneNotCurrent.into()),
             Name::Global(g) => match self.model.var_of(g) {
                 Some(v) => Root::Var(v),
                 None => return Ok(None),

@@ -165,7 +165,7 @@ fn last_cell() -> (String, String) {
 }
 
 /// Where text `t` is written: the expression a conversion wraps.
-fn text_origin(t: &Typed) -> Origin {
+pub(super) fn text_origin(t: &Typed) -> Origin {
     match &t.kind {
         TKind::Convert { value, .. } => text_origin(value),
         _ => t.origin,
@@ -175,7 +175,7 @@ fn text_origin(t: &Typed) -> Origin {
 /// The glyphs text `t` shows, when every value of it shows as many: a
 /// literal's glyphs, its escapes read (glyphs.rs), not its characters as
 /// written.
-fn glyph_width(t: &Typed) -> Option<u32> {
+pub(super) fn glyph_width(t: &Typed) -> Option<u32> {
     let count = |g: &Glyphs| u32::try_from(g.len()).ok();
     match &t.kind {
         TKind::Text(s) => count(s),

@@ -10,11 +10,17 @@ use crate::exec::Exec;
 use crate::value::Val;
 
 impl Exec<'_, '_> {
-    /// The live members of walk group `g`, in slot order.
+    /// The live members of walk group `g` not killed this tick, in slot
+    /// order (04 §3 ▸ Kill during iteration: a member killed this tick reads
+    /// as not alive, and every walk skips it).
     pub(crate) fn group_members(&self, g: usize) -> Vec<Val> {
         let w = &self.world;
         (0..w.groups[g].slots.len())
-            .filter(|&s| w.groups[g].slots[s].as_ref().is_some_and(|a| a.live))
+            .filter(|&s| {
+                w.groups[g].slots[s]
+                    .as_ref()
+                    .is_some_and(|a| a.live && !a.killed)
+            })
             .map(|s| Val::Actor(Some(w.reference(g, s))))
             .collect()
     }

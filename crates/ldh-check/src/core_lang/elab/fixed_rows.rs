@@ -3,7 +3,11 @@
 //! `menu` that draws on the fixed layer at a constant row outside every
 //! row the scene declares (`FixedLayer::rows`: a top HUD's and its
 //! overlay's, a bottom HUD's, the message box's), in the scene's own
-//! script and handlers, in any scene with a fixed layer. What the checker
+//! script and handlers. A scene with no fixed layer declares no rows, so a
+//! `text … on fixed` there is refused at any constant row (leaf o3jjsG). A
+//! text of known width from a constant cell runs on from the map's last
+//! column into the next row (question 451 (c)), and is judged at every row
+//! it reaches, at the text, by its first glyph there. What the checker
 //! cannot see (a draw in a proc, task or actor, a row known at run time, a
 //! `menu targets`, whose items are counted as it opens) is the
 //! interpreter's debug check `fixed_row_undeclared`, as D-TEXT-OUTSIDE-MAP
@@ -13,11 +17,18 @@
 use ldh_diag::Code;
 use ldh_ir::ast::{Axis, Expr as Typed, Layer, Menu, MenuOption, MenuSource, Origin};
 
+use super::text_bounds::{glyph_width, text_origin};
 use super::{Elab, Reported};
 
 /// What draws at the undeclared row.
 enum Drawn {
     Text,
+    /// A text's glyph `glyph` (1-based), the first it draws on a row past
+    /// its first, `from`, running on from the map's last column.
+    RunOn {
+        glyph: i64,
+        from: i64,
+    },
     /// A menu's item (1-based, None for its first row) at its `at` row
     /// (`at`) or where it draws with none.
     Menu {
@@ -27,18 +38,40 @@ enum Drawn {
 }
 
 impl<'a> Elab<'a, '_> {
-    /// `text … at (x, y)` with layer `layer`, `y` typed: refused when it
+    /// `text t at (x, y)` with layer `layer`, typed: refused when it
     /// draws on the fixed layer at a constant row the scene does not
-    /// declare.
+    /// declare, its first or, of known width from a constant column, one it
+    /// runs on into. D-TEXT-OUTSIDE-MAP has refused a text past the map.
     pub(super) fn text_fixed_row(
         &mut self,
+        t: &Typed,
+        x: &Typed,
         y: &Typed,
         layer: Option<Layer>,
     ) -> Result<(), Reported> {
         let Some(row) = self.constant_value(y) else {
             return Ok(());
         };
-        self.fixed_row(row, layer, y.origin, Drawn::Text)
+        self.fixed_row(row, layer, y.origin, Drawn::Text)?;
+        let (Some(col), Some(n)) = (self.constant_value(x), glyph_width(t)) else {
+            return Ok(());
+        };
+        let width = i64::from(
+            crate::check_sources::DEFAULT_TARGET
+                .profile()
+                .maps
+                .width_tiles,
+        );
+        if col < 0 || row < 0 || n == 0 {
+            return Ok(());
+        }
+        let last = col + i64::from(n) - 1;
+        for j in 1..=last / width {
+            let glyph = j * width - col + 1;
+            let drawn = Drawn::RunOn { glyph, from: row };
+            self.fixed_row(row + j, layer, text_origin(t), drawn)?;
+        }
+        Ok(())
     }
 
     /// `menu [ … ]`, typed as `menu`, at `origin`: refused at its `at`
@@ -100,15 +133,23 @@ impl<'a> Elab<'a, '_> {
         }
         let screen = &crate::check_sources::DEFAULT_TARGET.profile().screen;
         let rows = scene.layer.rows(screen);
-        if rows.is_empty() || u16::try_from(row).is_ok_and(|r| rows.contains(&r)) {
+        if u16::try_from(row).is_ok_and(|r| rows.contains(&r)) {
             return Ok(());
         }
         let hud = scene.layer.hud_top;
         let name = scene.name.clone();
         let what = match drawn {
             Drawn::Text => "text".to_owned(),
+            Drawn::RunOn { glyph, .. } => format!("glyph {glyph} of the text"),
             Drawn::Menu { item: Some(i), .. } => format!("menu item {i}"),
             Drawn::Menu { item: None, .. } => "menu".to_owned(),
+        };
+        // No fixed layer, no rows: only a text written `on fixed` gets here.
+        let none = rows.is_empty();
+        let named = if none {
+            "none: it has no hud or messages".to_owned()
+        } else {
+            rows_named(&rows)
         };
         let (row_text, hud_text) = (row.to_string(), hud.to_string());
         let d = self.catalog(
@@ -118,17 +159,23 @@ impl<'a> Elab<'a, '_> {
                 ("what", &what),
                 ("row", &row_text),
                 ("scene", &name),
-                ("rows", &rows_named(&rows)),
+                ("rows", &named),
                 ("hud", &hud_text),
             ],
         );
         // An overlay is a top HUD's, and holds rows on the screen only.
         let overlay = hud > 0 && row < i64::from(screen.height_tiles);
         let d = match (drawn, overlay) {
-            (Drawn::Text, true) => d,
+            _ if none => d.with_remedy(format!(
+                "draw the text on bg, or give the scene a hud or messages that holds row {row}"
+            )),
+            (Drawn::Text | Drawn::RunOn { .. }, true) => d,
             (Drawn::Text, false) => {
                 d.with_remedy("move it into a declared row, or draw the text on bg")
             }
+            (Drawn::RunOn { from, .. }, false) => d.with_remedy(format!(
+                "shorten it, or move it left, to end in row {from}, or draw the text on bg"
+            )),
             (Drawn::Menu { at, .. }, overlay) => {
                 let mut r = if at {
                     "move it into a declared row with at".to_owned()

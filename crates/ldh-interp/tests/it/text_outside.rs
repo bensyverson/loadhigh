@@ -72,16 +72,28 @@ fn a_text_that_runs_past_the_maps_last_cell_stops() {
     // Cells (30, 31) and (31, 31) are the background map's last two; a
     // third glyph would land in the fixed layer's map.
     assert_eq!(stop("  text \"AB{n}\" at (30, 31)\n"), outside(30, 31, 3));
-    assert_eq!(
-        stop("  text \"AB{n}\" at (30, 31) on fixed\n"),
-        outside(30, 31, 3)
-    );
+}
+
+/// The fixed layer's row 31 is past the screen, so no scene declares it,
+/// and a scene with no fixed layer declares none: a text on fixed there is
+/// D-FIXED-ROW-UNDECLARED at its constant row (leaf o3jjsG), and ran to
+/// its map's last cell before.
+#[test]
+fn a_text_on_fixed_at_row_31_is_refused_by_its_row() {
+    for body in [
+        "  text \"AB{n}\" at (30, 31) on fixed\n",
+        "  text \"AB\" at (30, 31) on fixed\n",
+    ] {
+        not_run(
+            &parse_clean("t.ldh", &source(body)),
+            "D-FIXED-ROW-UNDECLARED",
+        );
+    }
 }
 
 #[test]
 fn a_text_that_ends_on_the_maps_last_cell_runs() {
     assert_eq!(stop("  text \"AB\" at (30, 31)\n"), Ok(()));
-    assert_eq!(stop("  text \"AB\" at (30, 31) on fixed\n"), Ok(()));
 }
 
 #[test]

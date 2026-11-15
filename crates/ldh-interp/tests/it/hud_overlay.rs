@@ -36,8 +36,11 @@ fn queue(src: &str, ticks: u32) -> Vec<(u32, u32)> {
 
 /// A 150-glyph text (155) queued first in the tick, so that no clear
 /// entry of 25 drains behind it and the backlog is the clear's.
+/// On the background: 150 glyphs run on over five rows (question 451 (c)),
+/// more than the fixed layer declares (leaf o3jjsG); a write's charge is the
+/// same on either layer.
 fn long_text() -> String {
-    format!("  text \"{}\" at (0, 0) on fixed\n", "x".repeat(150))
+    format!("  text \"{}\" at (0, 0) on bg\n", "x".repeat(150))
 }
 
 /// The declared rows are cleared, drawn on or not: the HUD's and three

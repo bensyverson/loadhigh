@@ -28,6 +28,8 @@ Text goes to the fixed layer when the scene has one (hud, messages), else
 to the background. say and dialog need a box: messages rows 4 at row 14.
 The fixed layer shows only its declared rows, for text and menu alike:
 hud top 1 overlay 9 for a PAUSE banner on row 9 (D-FIXED-ROW-UNDECLARED).
+A scene with neither has none, so on fixed shows nothing there, and a text
+running on past column 31 must stay in declared rows too.
 
 menu gives a Choice: .Pick(index) or .Back (B pressed). Options: at (c, r),
 wrap, axis horizontal, disabled [1], start i. menu targets foes lists the
@@ -43,7 +45,9 @@ every N ticks; speed max as fast as the tick's write budget allows.
 
 Traps: text in a fixed font draws at once and costs write budget: a long
 redraw every tick can go over it. A template too long for its box warns.
-A Choice is a union: test it with is .Back or match, never ==.
+A Choice is a union: test it with is .Back or match, never ==. A text is
+shown, never compared: == on one, or a text pattern in a match, is
+D-TEXT-EQUALITY; keep what it stands for in an enum.
 
 ```ldh
 game Words { target: dmg, edition: 1 }

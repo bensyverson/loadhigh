@@ -124,10 +124,18 @@ impl<'a> Elab<'a, '_> {
         let text = text.trim();
         if text.starts_with('"') || text.starts_with('\'') {
             return match self.literal(LitKind::String, text, at) {
-                Val::Typed(e) if *ty == Type::Text => match e.kind {
-                    ldh_ir::ast::ExprKind::Text(t) => Ok(PK::Text(t)),
-                    _ => Err(self.defect(at, "a text pattern".to_owned())),
-                },
+                // A text pattern compares texts as `==` does: D-TEXT-EQUALITY
+                // (rulings ▸ Ninety-second round 3, leaf o3jjsG).
+                Val::Typed(_) if *ty == Type::Text => {
+                    let d = ldh_diag::Diagnostic::from_catalog_alternative(
+                        Code::TextEquality,
+                        1,
+                        self.span(at.file.0, at.span),
+                        &[("decl", decl), ("pattern", text)],
+                    )
+                    .expect("08's third template, filled with its holes");
+                    Err(self.report(d))
+                }
                 Val::Unknown { why, .. } => Err(why),
                 _ => Err(self.pattern_mismatch(ty, "text", text, (at, decl))),
             };

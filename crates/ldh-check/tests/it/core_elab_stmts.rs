@@ -75,11 +75,11 @@ fn check_gives_the_typed_ast_only_for_a_program_with_no_error() {
 
 #[test]
 fn a_match_arm_written_as_a_pure_value_drops_it() {
-    // fixtures/parse/checker/TemplateHoles.a_string_that_is_no_expression_has_no_holes.3.ldh
-    let t = typed(
-        "fn g(s: text) -> u8 {\n  match s {\n    \"a\" => 1,\n    _ => 0\n  }\n  return 0\n}",
-    );
-    assert!(t.contains("\"a\" => {\n        }"), "{t}");
+    // From fixtures/parse/checker/TemplateHoles.a_string_that_is_no_expression_has_no_holes.3.ldh,
+    // whose text pattern is D-TEXT-EQUALITY since leaf o3jjsG: an integer
+    // pattern keeps the arm's shape.
+    let t = typed("fn g(s: u8) -> u8 {\n  match s {\n    7 => 1,\n    _ => 0\n  }\n  return 0\n}");
+    assert!(t.contains("7u8 => {\n        }"), "{t}");
 }
 
 /// `every frame` fires in its owner's first tick and `every 1` one tick

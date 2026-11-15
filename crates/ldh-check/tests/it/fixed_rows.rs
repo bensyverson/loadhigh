@@ -199,3 +199,73 @@ fn a_say_in_a_box_beside_a_top_hud_is_clean() {
         "  await say \"HELLO\"\n",
     ));
 }
+
+// ---- no fixed layer (leaf o3jjsG) ----------------------------------------
+
+/// A scene with no fixed layer declares no rows: a text written `on fixed`
+/// there never shows, and its constant row is refused.
+#[test]
+fn a_text_on_fixed_in_a_scene_with_no_fixed_layer_is_refused() {
+    let src = scene("", "  text \"X\" at (0, 3) on fixed\n");
+    assert_eq!(
+        all(&src),
+        [
+            "t.ldh:3:19 D-FIXED-ROW-UNDECLARED: text at row 3 is on the fixed layer, outside the rows scene S declares (none: it has no hud or messages), so it never shows"
+        ]
+    );
+    assert_eq!(
+        remedy(&src).as_deref(),
+        Some("draw the text on bg, or give the scene a hud or messages that holds row 3")
+    );
+}
+
+/// A row known at run time is the debug check's.
+#[test]
+fn a_text_on_fixed_at_a_run_time_row_with_no_fixed_layer_is_left_to_the_debug_check() {
+    clean(&scene("  r: u8 = 3\n", "  text \"X\" at (0, r) on fixed\n"));
+}
+
+// ---- a text running on (leaf o3jjsG) -------------------------------------
+
+/// A text runs on from the map's last column into the next row (question
+/// 451 (c)), so it is judged at every row it reaches: its first glyph on an
+/// undeclared row is refused, at the text.
+#[test]
+fn a_text_running_on_into_an_undeclared_row_is_refused() {
+    let src = scene("  hud top 2\n", "  text \"ABCDEFGH\" at (28, 1)\n");
+    assert_eq!(
+        all(&src),
+        [
+            "t.ldh:4:8 D-FIXED-ROW-UNDECLARED: glyph 5 of the text at row 2 is on the fixed layer, outside the rows scene S declares (rows 0 to 1), so it never shows"
+        ]
+    );
+    assert_eq!(
+        remedy(&src).as_deref(),
+        Some("declare row 2 in the HUD's overlay, hud top 2 overlay 2, or draw the text on bg")
+    );
+}
+
+/// Past a bottom HUD's last row, the remedy shortens or moves the text.
+#[test]
+fn a_text_running_on_past_a_bottom_hud_is_refused() {
+    let src = scene("  hud bottom 2\n", "  text \"ABCDEFGH\" at (28, 17)\n");
+    let got = all(&src);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert!(
+        got[0].contains("glyph 5 of the text at row 18 is on the fixed layer"),
+        "{got:?}"
+    );
+    assert_eq!(
+        remedy(&src).as_deref(),
+        Some("shorten it, or move it left, to end in row 17, or draw the text on bg")
+    );
+}
+
+/// Running on into a declared row is clean.
+#[test]
+fn a_text_running_on_into_a_declared_row_is_clean() {
+    clean(&scene(
+        "  hud bottom 2\n",
+        "  text \"ABCDEFGH\" at (28, 16)\n",
+    ));
+}

@@ -231,6 +231,11 @@ fn case(name: &str) -> (String, u32) {
         // Leaf iwIdHS's report: past depth.rs ▸ MAX_NESTING, so the run
         // stops before power-on; `RV28_PHASE=check` measures the checker.
         "nest_2500" => (nested_place(2_500, false, ""), 1),
+        // A stored text shown through `n` texts, each naming the one before
+        // as an element of a top-level array (text.rs ▸ render; depth.rs ▸
+        // TEXT_WEIGHT).
+        "text_chain_100" => (text_chain(100), 1),
+        "text_chain_500" => (text_chain(500), 1),
         other => panic!("no case {other}"),
     }
 }
@@ -344,6 +349,15 @@ fn nested_place(levels: usize, default: bool, body: &str) -> String {
         "record N{levels} {{ v: u8{d} }}\nvar g: N0\nvar h: N0\nvar b: bool = false\nscene S {{\n{body}  loop {{ yield }}\n}}\nstart S\n"
     ));
     src
+}
+
+/// `n` texts in a top-level array, each a template naming the one before,
+/// the last shown.
+fn text_chain(n: usize) -> String {
+    format!(
+        "var ts: text[{n}]\nscene S {{\n  ts[0] = \"x\"\n  for i in 1..{n} {{\n    let j = i - 1\n    ts[i] = \"{{ts[j]}}\"\n  }}\n  text ts[{}] at (0, 0)\n  loop {{ yield }}\n}}\nstart S\n",
+        n - 1
+    )
 }
 
 fn const_chain(n: usize) -> String {

@@ -132,11 +132,13 @@ fn rv88a_a_finally_at_a_goto_is_checked_against_the_old_scene() {
     );
 }
 
-/// A text ending exactly on the map's last cell, one wrapping from column
-/// 31 on a row past the screen, and a fixed-layer text on row 31 all run.
+/// A text ending exactly on the map's last cell, and one wrapping from
+/// column 31 on a row past the screen, run. A fixed-layer text on row 31
+/// ran too until leaf o3jjsG: a scene with no fixed layer declares no rows,
+/// so it is D-FIXED-ROW-UNDECLARED (text_outside.rs).
 #[test]
 fn rv88a_text_at_the_last_cell_and_rows_18_to_31() {
-    let src = "game G { target: dmg, edition: 1 }\nscene Room {\n  text \"A\" at (31, 31)\n  text \"ABC\" at (31, 18)\n  text \"AB\" at (0, 31) on fixed\n  wait 3\n}\nstart Room\n";
+    let src = "game G { target: dmg, edition: 1 }\nscene Room {\n  text \"A\" at (31, 31)\n  text \"ABC\" at (31, 18)\n  wait 3\n}\nstart Room\n";
     let files = parse_clean("t.ldh", src);
     assert!(run(&files, &input(2, &[])).is_ok());
 }

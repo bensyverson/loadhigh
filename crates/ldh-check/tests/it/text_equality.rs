@@ -269,3 +269,72 @@ fn a_record_holding_a_text_and_a_ring_is_this_code() {
     let src = scene(decls, "  b = p == p");
     assert_eq!(codes(&src), ["D-TEXT-EQUALITY"], "{:#?}", all(&src));
 }
+
+// ---- a text pattern (leaf o3jjsG) -----------------------------------------
+
+/// A text pattern compares texts as `==` does: refused at the pattern
+/// (rulings ▸ Ninety-second round 3), where it checked clean and the
+/// interpreter stopped at the arm.
+#[test]
+fn a_text_pattern_in_a_match_is_refused() {
+    let src = scene(
+        TEXTS,
+        "  match t {\n    \"YES\" => { b = true }\n    _ => { b = false }\n  }",
+    );
+    assert_eq!(
+        all(&src),
+        [format!(
+            "D-TEXT-EQUALITY 6:5: match pattern \"YES\" compares text as == does; a text is shown, not compared | {REMEDY}"
+        )]
+    );
+}
+
+/// Every text pattern of a match is refused, each once.
+#[test]
+fn each_text_pattern_is_refused() {
+    let src = scene(
+        TEXTS,
+        "  match t {\n    \"YES\" => { b = true }\n    \"NO\" => { b = false }\n    _ => { }\n  }",
+    );
+    assert_eq!(
+        codes(&src),
+        ["D-TEXT-EQUALITY", "D-TEXT-EQUALITY"],
+        "{:#?}",
+        all(&src)
+    );
+}
+
+/// A text in a variant's payload, matched by a text sub-pattern.
+#[test]
+fn a_text_sub_pattern_is_refused() {
+    let src = scene(
+        "union M { Say(s: text), Quit }\nvar m: M = .Quit\n",
+        "  match m {\n    .Say(\"HI\") => { b = true }\n    _ => { }\n  }",
+    );
+    assert_eq!(codes(&src), ["D-TEXT-EQUALITY"], "{:#?}", all(&src));
+}
+
+/// A binder or a wildcard compares nothing.
+#[test]
+fn a_match_on_a_text_without_a_text_pattern_is_clean() {
+    let src = scene(
+        TEXTS,
+        "  match t {\n    s => { u = s }\n  }\n  match t {\n    _ => { b = true }\n  }",
+    );
+    assert_eq!(all(&src), Vec::<String>::new());
+}
+
+/// Refused beside another error, as every elaborator refusal must be.
+#[test]
+fn a_text_pattern_is_refused_beside_another_error() {
+    let src = scene(
+        TEXTS,
+        "  match t {\n    \"YES\" => { b = 300 }\n    _ => { }\n  }",
+    );
+    let got = codes(&src);
+    assert!(
+        got.contains(&"D-TEXT-EQUALITY".to_owned()),
+        "{:#?}",
+        all(&src)
+    );
+}
