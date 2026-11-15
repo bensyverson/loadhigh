@@ -58,6 +58,13 @@ impl<'a> Elab<'a, '_> {
             Some(Ok(t)) => Ok((t.ty.clone(), Some(t))),
             // Past px: the quiet pass reported nothing, and none is due.
             Some(Err(_)) => Ok((Type::PX, None)),
+            // `rand` is run-time state, D-LET-NOT-CONSTANT's (const_let.rs),
+            // the value's one fault: typed for its own faults, never asked
+            // for the type no `rand` of literals has (review rv89 F2).
+            None if reads_rand(e) => {
+                self.judged_alone(e);
+                Err(self.elsewhere(e.origin, "a top-level let reading rand"))
+            }
             // Anything else is typed by its value, loudly.
             None => self.untyped_value(e, name).map(|t| (t.ty.clone(), Some(t))),
         }
@@ -162,5 +169,27 @@ impl<'a> Elab<'a, '_> {
             return None;
         }
         self.decls.globals.id(name).map(ldh_ir::ast::GlobalId)
+    }
+}
+
+/// Whether `e` calls `rand`, outside a template's holes (which a stored
+/// template reads where it is shown: const_let.rs).
+fn reads_rand(e: &Expr<'_>) -> bool {
+    use super::super::tree::ExprKind as K;
+    match &e.kind {
+        K::Call(c) => {
+            c.callee.is_rand()
+                || c.args
+                    .iter()
+                    .chain(&c.unbound)
+                    .filter_map(super::call_args::written_value)
+                    .any(reads_rand)
+        }
+        K::Unary(_, a) | K::Cast(_, a, _) | K::Field(a, _) | K::OptField(a, _) => reads_rand(a),
+        K::Binary(_, a, b) | K::Index(a, b) | K::Coalesce(a, b) => reads_rand(a) || reads_rand(b),
+        K::If(c, a, b) => reads_rand(c) || reads_rand(a) || reads_rand(b),
+        K::Tuple(xs) | K::List(xs) => xs.iter().any(reads_rand),
+        K::Rule { lo, hi, body, .. } => reads_rand(lo) || reads_rand(hi) || reads_rand(body),
+        _ => false,
     }
 }

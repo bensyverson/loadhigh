@@ -30,33 +30,9 @@ fn program(goto: &str, b_extra: &str) -> String {
     )
 }
 
-/// The elaborator drops `fade N` from `goto X seamless fade N` (it gives
-/// `Seamless { fade: None }`; the probe below), so until it is fixed in
-/// ldh-check this gives the `fade` the source wrote to every seamless
-/// `goto` at the top of scene A's script.
-fn stand_in_for_fade(checked: &mut ldh_check::Checked<'_>, src: &str) {
-    let Some(n) = src
-        .split("seamless fade ")
-        .nth(1)
-        .and_then(|rest| rest.split_whitespace().next())
-        .and_then(|n| n.parse::<u16>().ok())
-    else {
-        return;
-    };
-    for st in &mut checked.typed.scenes[0].script.block {
-        if let StmtKind::Goto {
-            seamless: Some(s), ..
-        } = &mut st.kind
-        {
-            s.fade = Some(n);
-        }
-    }
-}
-
 fn run(src: &str, ticks: u32, streams: Placement) -> Vec<TraceRecord> {
     let files = parse_clean("t.ldh", src);
-    let mut checked = check(&files);
-    stand_in_for_fade(&mut checked, src);
+    let checked = check(&files);
     let mut i = Interp::new(&checked).unwrap();
     i.set_shape(TraceShape {
         display: true,
@@ -231,10 +207,9 @@ fn the_fade_out_runs_the_old_scenes_other_trails() {
     assert_eq!(rs[5].scene, "B", "the record after the change tick");
 }
 
-/// The typed AST carries `fade N` (part 12 ▸ The typed AST). Red: the
-/// elaborator reads N as an operand, and the parser leaves it a token.
+/// The typed AST carries `fade N` (part 12 ▸ The typed AST): the parser
+/// leaves N a token, not an operand.
 #[test]
-#[ignore = "red probe: the elaborator drops `fade N` from a seamless goto (ldh-check)"]
 fn the_typed_ast_keeps_the_fade() {
     let src = program("goto B seamless fade 4", "");
     let files = parse_clean("t.ldh", &src);
@@ -249,4 +224,21 @@ fn the_typed_ast_keeps_the_fade() {
         })
         .and_then(|s| s.fade);
     assert_eq!(fade, Some(4));
+}
+
+/// So does `cut fade N { … }`, whose N is a token too.
+#[test]
+fn the_typed_ast_keeps_a_cuts_fade() {
+    let src = program("cut fade 3 {\n    goto B\n  }", "");
+    let files = parse_clean("t.ldh", &src);
+    let checked = check(&files);
+    let fade = checked.typed.scenes[0]
+        .script
+        .block
+        .iter()
+        .find_map(|st| match &st.kind {
+            StmtKind::Cut { fade, .. } => Some(*fade),
+            _ => None,
+        });
+    assert_eq!(fade, Some(Some(3)));
 }

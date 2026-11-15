@@ -328,9 +328,15 @@ impl<'a> Elab<'a, '_> {
     pub(super) fn loose_arg(&mut self, a: &Arg<'a>) -> Option<Reported> {
         match a {
             // A form only its parameter could type (`.one`, a tuple, a
-            // list) is no fault of its own where no parameter takes it
+            // list, `none`) is no fault of its own where no parameter takes it
             // (one fault, one error).
             Arg::Value(e) if super::error_nodes::needs_its_place(e) => {
+                Some(super::stmts::refused_type())
+            }
+            // `rand(a, b)`: its bounds judged alone, never asked for the
+            // type no parameter gives (review rv89 F2).
+            Arg::Value(e) if super::operands::needs_context(e) => {
+                self.judged_alone(e);
                 Some(super::stmts::refused_type())
             }
             Arg::Value(e) => match self.synth(e) {

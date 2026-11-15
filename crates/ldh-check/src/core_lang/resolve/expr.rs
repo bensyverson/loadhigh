@@ -128,13 +128,31 @@ impl<'a> Resolver<'a, '_> {
     /// unrecorded, as an unknown one is.
     fn resolved(&mut self, n: &'a str, origin: Origin, res: Res) {
         if res == Res::Unknown {
-            self.unknown(n, origin.span);
+            self.unknown(n, self.name_span(n, origin.span));
             return;
         }
         if self.ambiguous(n, origin.span) {
             return;
         }
         self.record(n, origin, res);
+    }
+
+    /// The name `n` itself where `span`, a name's, starts with it: a chain
+    /// write's link spans the path before its `?.` (`bs[0]` of `bs[0]?.hp
+    /// = 1`; desugar/chain_write.rs), and what names `bs` points at it
+    /// (review rv89 F5).
+    fn name_span(&self, n: &str, span: ldh_ir::ast::Span) -> ldh_ir::ast::Span {
+        let start = span.start as usize;
+        let named = self.parse.source().get(start..).is_some_and(|s| {
+            s.starts_with(n) && !s[n.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_')
+        });
+        if !named || (span.end as usize) < start + n.len() {
+            return span;
+        }
+        ldh_ir::ast::Span {
+            start: span.start,
+            end: (start + n.len()) as u32,
+        }
     }
 
     /// D-AMBIGUOUS-NAME at `span`, a use of `n` no local or field hides,

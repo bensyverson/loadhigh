@@ -1,7 +1,7 @@
 //! The resolver over Core (design part 12 ▸ The typed AST, guarantee 3):
 //! every name's slot or declaration, hidden temporaries included, and
-//! today's name diagnostics in today's code, span and wording, compared
-//! with today's checker on the same program.
+//! the name diagnostics, code, span and wording, frozen from the walk's
+//! (`resolves_with`).
 
 use ldh_check::core_lang::debug::resolved;
 
@@ -60,12 +60,17 @@ fn checker_diags(src: &str) -> Vec<String> {
     out
 }
 
-/// Asserts the resolver reports what today's checker reports, and that
-/// this is not nothing.
-fn same_as_today(src: &str) {
-    let ours = diags(src);
-    assert!(!ours.is_empty(), "no diagnostic for\n{src}");
-    assert_eq!(ours, checker_diags(src), "{src}");
+/// Asserts the resolver reports `want` for `src`, and the checker those
+/// as its name diagnostics. `want` is frozen from the walk's name checks,
+/// which this compared the resolver with until 71b66752 deleted them (the
+/// checker's name codes are the resolver's since, so comparing with them
+/// alone compared the resolver with itself: review rv89 F6). Each was the
+/// walk's report at 978e8716, `ldh check --json`, but for the guard
+/// binder bound twice, which 71b66752 made D-MEMBER-TWICE alone (one
+/// fault, one error; resolve/stmt.rs ▸ clause_binding).
+fn resolves_with(src: &str, want: &[&str]) {
+    assert_eq!(diags(src), want, "{src}");
+    assert_eq!(checker_diags(src), want, "{src}");
 }
 
 // ---- slots ----------------------------------------------------------------------
@@ -154,70 +159,124 @@ fn a_destructuring_let_reads_its_values_before_it_binds_a_swap() {
     let src = "proc f() {\n  let gx = 1\n  let gy = 2\n  if true {\n    let (gx, gy) = (gy, gx)\n  }\n}\n";
     // The values are the outer locals, slots 1 and 0, not the new 2 and 3.
     assert_eq!(names(src), ["gy -> local 1", "gx -> local 0"]);
-    same_as_today(src);
+    resolves_with(
+        src,
+        &[
+            "D-SHADOWS-LOCAL 58:60 local gx hides the outer local gx",
+            "D-SHADOWS-LOCAL 62:64 local gy hides the outer local gy",
+        ],
+    );
 }
 
 #[test]
 fn a_destructuring_let_cannot_see_its_own_binders() {
-    same_as_today("proc f() {\n  let (p, q) = (1, p)\n}\n");
+    resolves_with(
+        "proc f() {\n  let (p, q) = (1, p)\n}\n",
+        &["D-UNKNOWN-NAME 30:31 p is not declared; nearest: f"],
+    );
 }
 
-// ---- today's name diagnostics ---------------------------------------------------
+// ---- the name diagnostics -------------------------------------------------------
 
 #[test]
 fn an_unknown_name_is_reported_with_the_nearest() {
-    same_as_today("var score: u8 = 0\nproc f() {\n  let x = scor\n}\n");
+    resolves_with(
+        "var score: u8 = 0\nproc f() {\n  let x = scor\n}\n",
+        &["D-UNKNOWN-NAME 39:43 scor is not declared; nearest: score"],
+    );
 }
 
 #[test]
 fn an_unknown_name_with_none_near() {
-    same_as_today("proc f() {\n  let x = zzzzzz\n}\n");
+    resolves_with(
+        "proc f() {\n  let x = zzzzzz\n}\n",
+        &["D-UNKNOWN-NAME 21:27 zzzzzz is not declared"],
+    );
 }
 
 #[test]
 fn an_unknown_place_and_callee() {
-    same_as_today("proc f() {\n  nothere = 1\n}\n");
-    same_as_today("proc f() {\n  nothere(1)\n}\n");
-    same_as_today("proc f() {\n  let x = nothere(1)\n}\n");
+    let not = ["D-UNKNOWN-NAME 13:20 nothere is not declared"];
+    resolves_with("proc f() {\n  nothere = 1\n}\n", &not);
+    resolves_with("proc f() {\n  nothere(1)\n}\n", &not);
+    resolves_with(
+        "proc f() {\n  let x = nothere(1)\n}\n",
+        &["D-UNKNOWN-NAME 21:28 nothere is not declared"],
+    );
 }
 
 #[test]
 fn an_unknown_kind_spawned() {
-    same_as_today("proc f() {\n  spawn Nope()\n}\n");
+    resolves_with(
+        "proc f() {\n  spawn Nope()\n}\n",
+        &["D-UNKNOWN-NAME 19:23 Nope is not declared"],
+    );
 }
 
 #[test]
 fn a_local_shadowing_a_field() {
-    same_as_today("actor A 8x8 {\n  hp: u8 = 1\n  let hp = 2\n}\n");
+    resolves_with(
+        "actor A 8x8 {\n  hp: u8 = 1\n  let hp = 2\n}\n",
+        &["D-SHADOWS-FIELD 33:35 local hp shadows field hp"],
+    );
 }
 
 #[test]
 fn a_local_shadowing_a_builtin() {
-    same_as_today("proc f() {\n  let ticks = 1\n}\n");
-    same_as_today("actor A 8x8 {\n  let pos = 1\n}\n");
+    resolves_with(
+        "proc f() {\n  let ticks = 1\n}\n",
+        &["D-SHADOWS-BUILTIN 17:22 let ticks shadows the built-in ticks"],
+    );
+    resolves_with(
+        "actor A 8x8 {\n  let pos = 1\n}\n",
+        &["D-SHADOWS-BUILTIN 20:23 let pos shadows the built-in pos"],
+    );
 }
 
 #[test]
 fn a_local_shadowing_an_outer_local_or_parameter() {
-    same_as_today("proc f(a: u8) {\n  if true {\n    let a = 1\n  }\n}\n");
-    same_as_today("proc f(i: u8) {\n  for i in 0..3 {\n  }\n}\n");
-    same_as_today("proc f(i: u8) {\n  let a: u8[3] = [for i in 0..3: i]\n}\n");
+    resolves_with(
+        "proc f(a: u8) {\n  if true {\n    let a = 1\n  }\n}\n",
+        &["D-SHADOWS-LOCAL 36:37 local a hides the parameter a"],
+    );
+    resolves_with(
+        "proc f(i: u8) {\n  for i in 0..3 {\n  }\n}\n",
+        &["D-SHADOWS-LOCAL 22:23 local i hides the parameter i"],
+    );
+    resolves_with(
+        "proc f(i: u8) {\n  let a: u8[3] = [for i in 0..3: i]\n}\n",
+        &["D-SHADOWS-LOCAL 38:39 local i hides the parameter i"],
+    );
 }
 
 #[test]
 fn a_local_bound_twice_in_one_scope() {
-    same_as_today("proc f() {\n  let a = 1\n  let a = 2\n}\n");
+    resolves_with(
+        "proc f() {\n  let a = 1\n  let a = 2\n}\n",
+        &["D-MEMBER-TWICE 29:30 a is named twice in one scope of proc f"],
+    );
 }
 
 #[test]
 fn a_guard_binder_bound_twice() {
-    same_as_today(
+    resolves_with(
         "var o: u8? = none\nproc f() {\n  let v = 1\n  guard let v = o else {\n    return\n  }\n}\n",
+        &["D-MEMBER-TWICE 53:54 v is named twice in one scope of proc f"],
     );
 }
 
 #[test]
 fn an_unwrap_in_place_of_a_field_or_a_var() {
-    same_as_today("var o: u8? = none\nproc f() {\n  if let o {\n  }\n}\n");
-    same_as_today("actor A 8x8 {\n  t: A? = none\n  if let t {\n  }\n}\n");
+    resolves_with(
+        "var o: u8? = none\nproc f() {\n  if let o {\n  }\n}\n",
+        &[
+            "D-UNWRAP-NOT-LOCAL 38:39 let o unwraps a top-level var, which anything may write between statements",
+        ],
+    );
+    resolves_with(
+        "actor A 8x8 {\n  t: A? = none\n  if let t {\n  }\n}\n",
+        &[
+            "D-UNWRAP-NOT-LOCAL 38:39 let t unwraps a field, which anything may write between statements",
+        ],
+    );
 }

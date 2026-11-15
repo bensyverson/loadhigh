@@ -87,7 +87,7 @@ impl<'a> Elab<'a, '_> {
                 // A declared field's failed type: poison (members.rs ▸
                 // untyped_field).
                 Some(found) if found.declared => {
-                    let _ = self.synth(e);
+                    let _ = self.against_error(e);
                     Err(super::stmts::refused_type())
                 }
                 Some(_) => {
@@ -104,9 +104,11 @@ impl<'a> Elab<'a, '_> {
                     Err(super::stmts::refused_type())
                 }
                 // No field: its error was reported (the desugarer's
-                // D-ARG-COUNT or the resolver's D-UNKNOWN-NAME).
+                // D-ARG-COUNT or the resolver's D-UNKNOWN-NAME), and a value
+                // only the field could type (`(8, 8)`, `.up`) is no fault of
+                // its own (review rv89 F2).
                 None => {
-                    let _ = self.synth(e);
+                    let _ = self.against_error(e);
                     Err(self.elsewhere(e.origin, "a spawn argument binding no field"))
                 }
             };

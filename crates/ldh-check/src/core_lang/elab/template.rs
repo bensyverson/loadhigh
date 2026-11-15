@@ -79,15 +79,22 @@ impl<'a> Elab<'a, '_> {
     /// A hole's value, typed alone. `rand(…)` there is D-PROC-IN-EXPRESSION,
     /// a proc call in an expression (const_let.rs, effects), its one
     /// report: its bounds, which nothing gives a type, are not asked for
-    /// one (one fault, one error).
+    /// one (one fault, one error), though each is judged for its own
+    /// faults, `rand(0, true)`'s `bool` (review rv89 F3).
     #[inline(never)]
     fn hole_value(&mut self, e: &Expr<'a>) -> Val {
+        let ExprKind::Call(c) = &e.kind else {
+            return self.synth(e);
+        };
         if !self.builtin_rand(e) {
             return self.synth(e);
         }
         let quiet = std::mem::replace(&mut self.quiet, true);
         let v = self.synth(e);
         self.quiet = quiet;
+        if !matches!(v, Val::Typed(_)) {
+            self.rand_alone(c);
+        }
         v
     }
 

@@ -85,6 +85,27 @@ impl<'a> Elab<'a, '_> {
             },
             ..p.origin
         };
+        // A chain write's link optional by its own type (`b?.m.hp = 1`, `m:
+        // B?`): chained, as a read's is (chain_links.rs ▸ unchecked_link;
+        // review rv89 F4).
+        if p.origin.sugar == Some(ldh_ir::ast::Sugar::ChainWrite)
+            && path.contains("?.")
+            && !path.ends_with(']')
+        {
+            let rest = &src[field as usize..];
+            let member = &rest[..rest
+                .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .unwrap_or(rest.len())];
+            let reason = format!("its type is {}?", self.decls.name(r));
+            let d = self
+                .catalog(
+                    Code::OptionalUnchecked,
+                    at,
+                    &[("name", path), ("reason", &reason)],
+                )
+                .with_remedy(format!("chain it: {path}?.{member}"));
+            return self.report(d);
+        }
         let through = if path.ends_with(']') {
             Through::Subscript(path)
         } else {

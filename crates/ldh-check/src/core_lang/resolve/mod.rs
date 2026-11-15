@@ -211,7 +211,10 @@ pub(crate) fn resolve_at<'a>(
     // (declared_twice.rs), and the symbols hold the first's members, so
     // the later's own names would read as undeclared: its body is
     // resolved quietly (rulings ▸ Fifty-eighth round: one fault, one
-    // error; review rv19 L2).
+    // error; review rv19 L2). Only a declaration counts: `start S` or
+    // `tileprops T` reuses a name without declaring it (review rv89 F1).
+    // Not the symbols' refusal, which a declaration named like a `use`'s
+    // reach also gets: that body is read against no other declaration.
     let mut declared: HashSet<&str> = HashSet::new();
     for (i, (parse, items)) in files.iter().zip(&program.files).enumerate() {
         let file = first as usize + i;
@@ -237,8 +240,12 @@ pub(crate) fn resolve_at<'a>(
             shadowed_frames: HashSet::new(),
             out: &mut out,
         };
-        for item in items {
-            let again = item.name.is_some_and(|n| !declared.insert(n.text));
+        // The Core holds one item per CST item, in order (desugar/mod.rs).
+        for (cst, item) in parse.file().items().zip(items) {
+            let mut again = false;
+            for name in crate::symbols::declared_names(&cst) {
+                again |= !declared.insert(name.text);
+            }
             let (diags, kept) = (r.out.diags.len(), r.out.kept.len());
             r.item(item);
             if again {

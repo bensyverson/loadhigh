@@ -15,7 +15,7 @@ use ldh_syntax::ast::{Node, StmtKind as Syn};
 
 use super::super::resolve::Res;
 use super::super::stmt::{Block, played_name, played_origin};
-use super::super::tree::{Expr, ExprKind, Ident};
+use super::super::tree::{Expr, Ident};
 use super::stmts::parser;
 use super::{Elab, Reported, Site, Val, Want};
 use crate::symbols::Def;
@@ -35,12 +35,12 @@ impl<'a> Elab<'a, '_> {
             Some(Syn::Goto) => {
                 let scene = self.scene_named(word(1), at)?;
                 let seamless = node.has_word("seamless").then(|| Seamless {
-                    fade: self.operand_after(operands, &["fade"]).and_then(const_u16),
+                    fade: fade_count(node),
                 });
                 Ok(SK::Goto { scene, seamless })
             }
             Some(Syn::Cut) => {
-                let fade = self.operand_after(operands, &["fade"]).and_then(const_u16);
+                let fade = fade_count(node);
                 let body = blocks.first().ok_or_else(parser)?;
                 Ok(SK::Cut {
                     fade,
@@ -364,13 +364,13 @@ pub(super) fn anim_names<'a>(syms: &crate::symbols::Symbols<'a>, sprite: &str) -
     out
 }
 
-/// A number written as a literal or a folded constant, as a `u16`.
-fn const_u16(e: &Expr<'_>) -> Option<u16> {
-    match &e.kind {
-        ExprKind::Lit(_, text) => crate::expr::parse_int(text).and_then(|v| u16::try_from(v).ok()),
-        ExprKind::Folded(crate::core_lang::tree::Folded::Int(v)) => u16::try_from(*v).ok(),
-        _ => None,
-    }
+/// The `fade N` count of a `goto … seamless fade N` or a `cut fade N`, a
+/// token the parser keeps in the statement's own node, not an operand;
+/// None past a `u16`, which D-COUNT-RANGE refuses.
+fn fade_count(node: Node<'_>) -> Option<u16> {
+    token_of(node, TokenKind::Int)
+        .and_then(crate::expr::parse_int)
+        .and_then(|v| u16::try_from(v).ok())
 }
 
 /// The text of the node's own first token of `kind`.

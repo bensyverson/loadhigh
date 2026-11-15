@@ -247,6 +247,8 @@ mod rv83b_probes;
 mod rv84a_probes;
 mod rv85_probes;
 mod rv86a_probes;
+mod rv89_fixes;
+mod rv89_probes;
 mod rv8_fixes;
 mod rv8_probes;
 mod rv9_fixes;

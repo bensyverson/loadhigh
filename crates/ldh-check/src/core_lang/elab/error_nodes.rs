@@ -11,12 +11,13 @@ use super::{Elab, Reported, Val, stmts};
 impl<'a> Elab<'a, '_> {
     /// `e` meeting a place whose type failed (Revision 65): typed alone,
     /// so its own faults are reported and the side tables filled, unless
-    /// only its place could type it (a `.member`, a tuple, a list), and
-    /// then Unknown, judged against nothing.
+    /// only its place could type it (a `.member`, a tuple, a list, `none`),
+    /// and then Unknown, judged against nothing; `rand(a, b)` has its
+    /// bounds judged (stmts.rs ▸ judged_alone).
     #[inline(never)]
     pub(super) fn against_error(&mut self, e: &Expr<'a>) -> Val {
         if !needs_its_place(e) {
-            let _ = self.synth(e);
+            self.judged_alone(e);
         }
         Val::unknown(e.origin, stmts::refused_type())
     }
@@ -83,10 +84,14 @@ impl<'a> Elab<'a, '_> {
 }
 
 /// Whether only its place could type `e`: a `.member`, a tuple, a list, an
-/// array rule.
+/// array rule, `none`.
 pub(super) fn needs_its_place(e: &Expr<'_>) -> bool {
     matches!(
         e.kind,
-        ExprKind::Member(_) | ExprKind::Tuple(_) | ExprKind::List(_) | ExprKind::Rule { .. }
+        ExprKind::Member(_)
+            | ExprKind::Tuple(_)
+            | ExprKind::List(_)
+            | ExprKind::Rule { .. }
+            | ExprKind::Lit(ldh_syntax::ast::LitKind::None, _)
     )
 }
