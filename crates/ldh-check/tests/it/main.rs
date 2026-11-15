@@ -76,6 +76,7 @@ mod hard_line;
 mod hoist_aliasing;
 mod hoist_moves;
 mod hoist_once;
+mod holds_itself;
 mod holes;
 mod let_reserved;
 mod linear;

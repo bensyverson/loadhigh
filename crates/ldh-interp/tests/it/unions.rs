@@ -193,20 +193,17 @@ fn the_write_log_leaves_a_union_out() {
     assert_eq!(paths, ["vars.s.n"]);
 }
 
-/// A union or record that holds itself has no size; ldh-check accepts one
-/// (a checker defect, this leaf's report), and the interpreter refuses it
-/// rather than recurse without end building its storage.
+/// A union or record that holds itself has no size: ldh-check refuses it
+/// (D-TYPE-HOLDS-ITSELF, 08 Revision 197), so the interpreter never builds
+/// its storage. The interpreter's own stop (value.rs ▸ HOLDS_ITSELF) stays
+/// behind the checker.
 #[test]
 fn a_type_that_holds_itself_is_refused_not_a_stack_overflow() {
     for decls in [
         "union U { A(x: U), B }\nvar u: U = .B\n",
         "record Q { r: Q[1], n: u8 }\nvar q: Q\n",
     ] {
-        match outcome(&scene(decls, "  yield"), 1) {
-            Err(RunError::Unsupported(u)) => {
-                assert!(u.what.contains("holds itself"), "{decls}: {u:?}");
-            }
-            other => panic!("{decls}: {other:?}"),
-        }
+        let files = parse_clean("t.ldh", &format!("{HEAD}{}", scene(decls, "  yield")));
+        crate::support::not_run(&files, "D-TYPE-HOLDS-ITSELF");
     }
 }

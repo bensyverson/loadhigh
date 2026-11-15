@@ -709,6 +709,10 @@ catalog! {
         "animation {anim} of sprite {sprite} has no every, and an animation has no default rate",
         "write the ticks each frame shows: {anim}: [{frames}] every 8",
         [("anim", "run"), ("sprite", "hero"), ("frames", "run1, run2")];
+    TypeHoldsItself = "D-TYPE-HOLDS-ITSELF", Never,
+        "{decl} holds itself via {via}, so it has no size",
+        "hold an index into an array of them, or an actor reference, instead",
+        [("decl", "record Q"), ("via", "Q.r")];
     CheckerGap = "D-CHECKER-GAP", Never,
         "the checker cannot type this yet: {what}",
         "write it another way for now: this is a gap in ldh check, not a rule of the language",

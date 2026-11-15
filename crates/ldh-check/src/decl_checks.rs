@@ -8,6 +8,8 @@
 //! D-TABLE-PAYLOAD-UNION, D-RNG-SEED-ZERO and D-UNKNOWN-FRAME for a
 //! sprite's animation list (looks.rs ▸ anim_frames); a sprite's part names are
 //! decl_items.rs's, with a manifest's. Each keeps the walk's wording, span and item.
+//! D-TYPE-HOLDS-ITSELF reads the whole program's records and unions at
+//! once, since a cycle may cross files (holds_itself.rs).
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::Parse;
@@ -40,6 +42,7 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
             }
         }
     }
+    out.extend(crate::holds_itself::check(program));
     out
 }
 

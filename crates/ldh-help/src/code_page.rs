@@ -164,6 +164,10 @@ const EXAMPLES: &[(&str, &str)] = &[
         "D-OPTIONAL-RESULT",
         include_str!("../text/codes/D-OPTIONAL-RESULT.md"),
     ),
+    (
+        "D-TYPE-HOLDS-ITSELF",
+        include_str!("../text/codes/D-TYPE-HOLDS-ITSELF.md"),
+    ),
 ];
 
 /// The page of `code`.

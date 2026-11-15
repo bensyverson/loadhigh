@@ -52,6 +52,7 @@ mod events;
 mod every_zero;
 mod exclusivity;
 mod expr;
+mod holds_itself;
 mod holes;
 mod implicit;
 mod imports;

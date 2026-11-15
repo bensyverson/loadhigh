@@ -75,8 +75,8 @@ enum Nominal {
 }
 
 /// What a place of a type that holds itself stops with: it has no size,
-/// so the checker should refuse it (it accepts `union U { A(x: U), B }`
-/// and `record Q { r: Q[1] }`, a checker defect).
+/// which the checker refuses (D-TYPE-HOLDS-ITSELF); this stop guards a
+/// hand-edited tree.
 pub const HOLDS_ITSELF: &str =
     "a record or union that holds itself, which has no size (a checker defect)";
 
