@@ -248,6 +248,18 @@ def expected(steps, muted_spans):
     return out
 
 
+def bar_steps(places, steps):
+    """The bar steps a run of `steps` steps could begin on, by the notes it plays: each offset
+    whose song as written ({(step, row): place}, over the rows heard) gives exactly `places`."""
+    rows = {r for (_, r) in places}
+    out = []
+    for o in range(16):
+        song = expected(o + steps, [])
+        if {(k - o, r): v for (k, r), v in song.items() if k >= o and r in rows} == places:
+            out.append(o)
+    return out
+
+
 def show(title, s12, app, steps, base_s12, base_app):
     print(title)
     print("  step  " + "  ".join(f"{r:>17}" for r in ROWS))
@@ -351,10 +363,10 @@ def compare(args, work):
     if sw != want:
         ok = False
         print(f"S12's run is not its song as written with those buttons: {len(set(sw.items()) ^ set(want.items()))} differ")
-    resumed_s12 = sorted({k for (k, _) in s2})[:1]
-    resumed_app = sorted({k for (k, _) in a2})[:1]
-    print(f"after Start: S12 plays bar step {(PAUSE_STEP + (resumed_s12 or [0])[0]) % 16} first, "
-          f"the app bar step {(PAUSE_STEP + (resumed_app or [0])[0]) % 16}")
+    def resumed(d):
+        found = bar_steps(places(d), after)
+        return str(found[0]) if len(found) == 1 else f"unknown (could be {found})"
+    print(f"after Start: S12 plays bar step {resumed(s2)} first, the app bar step {resumed(a2)}")
     for label, stray in (("app", a_stray + a2_stray), ("S12", s_stray + s2_stray)):
         if stray:
             ok = False

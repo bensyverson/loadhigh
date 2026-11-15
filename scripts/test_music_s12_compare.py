@@ -64,6 +64,14 @@ class Expected(unittest.TestCase):
         self.assertFalse(any(r == 1 for (_, r) in want))
         self.assertEqual(want[(6, 3)], 2, "the hat, written after the kick on step 6, is heard")
 
+    def test_a_resume_is_placed_by_the_song_it_plays(self):
+        # rv91 L3: the after-Start line read S12's bar step off a grid anchored
+        # on its own first note, so it always printed the pause's step.
+        song = cmp.expected(16 + 13, [])
+        heard = {(k - 13, r): v for (k, r), v in song.items() if k >= 13 and r != 1}
+        self.assertEqual(cmp.bar_steps(heard, 16), [13])
+        self.assertEqual(cmp.bar_steps({(0, 0): 99}, 16), [])
+
     def test_a_semitone_offset_is_its_place_in_c_major(self):
         self.assertEqual([cmp.degree(o) for o in (0, 4, 16, 1)], [0, 2, 9, None])
 
