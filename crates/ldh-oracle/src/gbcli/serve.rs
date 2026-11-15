@@ -3,11 +3,14 @@
 //! checks its protocol through the `version` op before anything relies on
 //! it (07 ▸ How `ldh` talks to gbcli). Every wait on it is bounded: an
 //! answer by the request's wall guard plus [`ANSWER_MARGIN`] (a `build`'s by
-//! [`BUILD_DEADLINE`], since the guard does not apply to it), its exit by
+//! [`build_deadline`] of its sources, since the guard does not apply to
+//! it), its exit by
 //! [`EXIT_GRACE`], after which the child is killed.
 
+use std::collections::{BTreeSet, HashSet};
+use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
@@ -27,11 +30,89 @@ const GBCLI_WALL_GUARD: Duration = Duration::from_secs(60);
 /// emulator's poll of it and the answer's line. A healthy gbcli needs
 /// milliseconds of it; past it gbcli is wedged.
 const ANSWER_MARGIN: Duration = Duration::from_secs(2);
-/// How long a `build` may take: gbcli's wall guard does not apply to it,
-/// only its per-tool timeout (gbcli crates/build/src/project.rs
-/// `TOOL_TIMEOUT`, 120 s) for each of rgbasm, rgblink and rgbfix, so three
-/// of those plus [`ANSWER_MARGIN`] (review rv84b F1).
-const BUILD_DEADLINE: Duration = Duration::from_secs(3 * 120 + 2);
+/// How long one build tool may run in gbcli: its per-tool timeout (gbcli
+/// crates/build/src/project.rs `TOOL_TIMEOUT`, 120 s), then up to twice
+/// its stderr grace (crates/build/src/project/tool.rs `GRACE`, 0.5 s).
+/// gbcli's wall guard does not apply to a `build` (review rv84b F1).
+const TOOL_RUN: Duration = Duration::from_secs(121);
+/// The tool runs a build makes past its sources: rgblink and rgbfix, and
+/// both again when the first link spills past bank 1 (project.rs ▸
+/// `build`'s second `link`).
+const LINK_RUNS: u32 = 4;
+/// Where gbcli finds songs, each assembled as a source of its own (gbcli
+/// crates/build/src/music.rs `MUSIC_DIR`), and their extensions.
+const MUSIC_DIR: &str = "assets/music";
+const SONG_EXTENSIONS: [&str; 2] = ["song", "uge"];
+
+/// How long a `build` of `sources` sources may take: gbcli runs rgbasm on
+/// every source, timed-out ones included, then the link runs, each at most
+/// [`TOOL_RUN`], plus [`ANSWER_MARGIN`] (review rv85 F6: this was three
+/// tool runs whatever the sources).
+pub fn build_deadline(sources: usize) -> Duration {
+    let runs = u32::try_from(sources)
+        .unwrap_or(u32::MAX)
+        .saturating_add(LINK_RUNS);
+    TOOL_RUN.saturating_mul(runs).saturating_add(ANSWER_MARGIN)
+}
+
+/// How many sources gbcli's `build` would assemble for `args`, read as
+/// gbcli reads its layout (crates/build/src/project/layout.rs): every
+/// `.asm` under each source directory (default `src`, relative to `dir`,
+/// itself default this process's working directory, which `serve`
+/// inherits), recursively, a directory reached twice walked once; every
+/// song directly under `assets/music`; and one for the images source gbcli
+/// generates when the project has images, always counted, since only a
+/// longer wait comes of counting it when there is none. A directory that
+/// cannot be read counts nothing: gbcli refuses the layout before any tool
+/// runs.
+pub fn build_sources(args: &BuildArgs) -> usize {
+    let project = PathBuf::from(args.dir.as_deref().unwrap_or("."));
+    let src: Vec<PathBuf> = if args.src.is_empty() {
+        vec![PathBuf::from("src")]
+    } else {
+        args.src.iter().map(PathBuf::from).collect()
+    };
+    let mut asm = BTreeSet::new();
+    let mut seen = HashSet::new();
+    for dir in &src {
+        asm_files(&project.join(dir), &mut asm, &mut seen);
+    }
+    let songs = fs::read_dir(project.join(MUSIC_DIR)).map_or(0, |entries| {
+        entries
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| p.is_file() && has_extension(p, &SONG_EXTENSIONS))
+            .count()
+    });
+    asm.len() + songs + 1
+}
+
+/// Adds every `.asm` under `dir` to `out`, recursively, canonical, each
+/// directory walked once.
+fn asm_files(dir: &Path, out: &mut BTreeSet<PathBuf>, seen: &mut HashSet<PathBuf>) {
+    let Ok(canonical) = fs::canonicalize(dir) else {
+        return;
+    };
+    if !seen.insert(canonical.clone()) {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(&canonical) else {
+        return;
+    };
+    for path in entries.filter_map(Result::ok).map(|e| e.path()) {
+        if path.is_dir() {
+            asm_files(&path, out, seen);
+        } else if has_extension(&path, &["asm"]) {
+            out.insert(fs::canonicalize(&path).unwrap_or(path));
+        }
+    }
+}
+
+fn has_extension(path: &Path, extensions: &[&str]) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| extensions.contains(&e))
+}
 /// How long gbcli may take to exit once its stdin closes before it is
 /// killed: `serve` ends at EOF, its last request already answered.
 const EXIT_GRACE: Duration = Duration::from_secs(3);
@@ -218,9 +299,11 @@ impl Serve {
         }
     }
 
-    /// Builds a ROM (gbcli's `build` op).
+    /// Builds a ROM (gbcli's `build` op), waiting [`build_deadline`] of the
+    /// sources it assembles.
     pub fn build(&mut self, args: BuildArgs) -> Result<BuildMade, HarnessError> {
-        self.call_within(Op::Build(args), BUILD_DEADLINE)?
+        let deadline = build_deadline(build_sources(&args));
+        self.call_within(Op::Build(args), deadline)?
             .build
             .ok_or_else(|| HarnessError::Pipe("`build` answered no build".into()))
     }

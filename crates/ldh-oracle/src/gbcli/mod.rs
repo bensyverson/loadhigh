@@ -14,7 +14,7 @@ mod symbols;
 pub use error::{FoundProtocol, HarnessError, check_protocol};
 pub use keys::key_events;
 pub use plan::Plan;
-pub use serve::Serve;
+pub use serve::{Serve, build_deadline, build_sources};
 pub use symbols::Symbols;
 
 use gbcli_protocol::Op;
