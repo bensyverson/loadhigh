@@ -289,11 +289,11 @@ impl<'a> Elab<'a, '_> {
                 self.checked(n, Want::Unsigned(Site::count("speed")))?,
             )));
         }
-        let words: Vec<&str> = node.words().map(|w| w.text).collect();
-        Ok(words
-            .windows(2)
-            .any(|w| w == ["speed", "max"])
-            .then_some(Speed::Max))
+        // `speed max` is the `Speed` node's own words, not the statement's.
+        let max = node
+            .child(ldh_syntax::NodeKind::Speed)
+            .is_some_and(|n| n.words().any(|w| w.text == "max"));
+        Ok(max.then_some(Speed::Max))
     }
 
     /// The operand right after one of `words`.

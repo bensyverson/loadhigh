@@ -390,9 +390,27 @@ fn the_tests_help_pages_example_passes() {
     }
 }
 
+/// Leaf OJJ2C7's criterion: the platformer's F6 and F7 reach their
+/// `shown` asserts and pass (`shown`, question 132).
+#[test]
+fn the_platformers_f6_and_f7_pass() {
+    let source = fs::read_to_string(fixtures().join("programs/plat.ldh")).unwrap();
+    let files = parse_clean("plat.ldh", &source);
+    let checked = check(&files);
+    for id in ["F6", "F7"] {
+        let options = TestOptions {
+            only: Some(id.to_owned()),
+            step_budget: STEPS_PER_TICK,
+        };
+        let run = run_tests(&checked, &options, &mut || Control::Go).unwrap();
+        let got: Vec<_> = run.reports.iter().map(|r| (&r.name, &r.outcome)).collect();
+        assert_eq!(got, [(&id.to_owned(), &TestOutcome::Passed)], "{id}");
+    }
+}
+
 /// Criterion lRt: the platformer's F1–F8 pass under `ldh test`.
 #[test]
-#[ignore = "F2, F3, F4 and F8 pass; F1 and F5 stop at `set walkers[0]?.…` (optional chaining, leaf 8vsKcW), F6 and F7 at `shown` (not built)"]
+#[ignore = "F2, F3, F4, F6, F7 and F8 pass; F1 and F5 stop at `set walkers[0]?.…` (optional chaining, leaf 8vsKcW)"]
 fn the_platformers_f1_to_f8_pass() {
     let source = fs::read_to_string(fixtures().join("programs/plat.ldh")).unwrap();
     let files = parse_clean("plat.ldh", &source);

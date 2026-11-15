@@ -199,6 +199,7 @@ impl<'w, 'a> Exec<'w, 'a> {
                 Ok(Flow::Next)
             }
             Some(Frame::Issue { .. }) => self.try_issue(frames, env),
+            Some(Frame::Builtin(_)) => self.builtin_step(frames, env, base),
             None => unreachable!("run steps only a trail with frames"),
         }
     }

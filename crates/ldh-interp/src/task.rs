@@ -30,9 +30,8 @@ pub enum TaskEnd<'a> {
 }
 
 impl<'a> Exec<'_, 'a> {
-    /// `await w`, its result going to `end`. Only a task call is run; the
-    /// built-in waits (`say`, `fade`, `menu`, `dialog`) are the drawing
-    /// leaf's.
+    /// `await w`, its result going to `end`: a task call, or a built-in
+    /// wait (`say`, `fade`, `menu`, `dialog`; waits.rs).
     pub(crate) fn await_stmt(
         &mut self,
         w: &'a Wait,
@@ -42,7 +41,7 @@ impl<'a> Exec<'_, 'a> {
         at: &str,
     ) -> R<Flow<'a>> {
         let Wait::Task(call) = w else {
-            return Err(Unsupported::new("an `await` of a built-in wait", at).into());
+            return self.await_builtin(w, end, env, base, at);
         };
         let Callee::Task(id) = call.callee else {
             return Err(Unsupported::new(crate::value::MISTYPED, at).into());

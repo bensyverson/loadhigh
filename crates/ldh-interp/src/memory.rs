@@ -202,6 +202,8 @@ pub struct World<'a> {
     pub wlog: Vec<(String, &'a ldh_ir::ast::Stmt)>,
     /// The write queue's visible lane (queue.rs).
     pub queue: crate::queue::Queue,
+    /// The glyphs the visible lane has landed, and the fade (screen.rs).
+    pub screen: crate::screen::Screen,
     /// The last tick whose drain is a scene start's display-off flush:
     /// the `goto`'s tick and the new scene's first (04 §7 ▸ Scene start).
     pub flush_through: Option<u32>,

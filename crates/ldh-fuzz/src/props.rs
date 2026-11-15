@@ -80,7 +80,12 @@ pub const NOT_YET_BUILT: &[&str] = &[
     "a built-in with an inout argument",
     "a call statement of a ring",
     "a built-in called as a statement",
-    "an `await` of a built-in wait",
+    // Leaf OJJ2C7: the built-in waits run; these are their stops
+    // (questions 495 and 498).
+    "a say or dialog in a scene with no message box, which the checker does not refuse (question 495)",
+    "a message box in a declared font (whether it is fixed or variable is not in the typed AST)",
+    "a `menu targets` list (a record's `name: text` field: the interpreter stores no text)",
+    "a dialog choice that is no list of texts",
     "this `match` pattern",
     "a `let` clause pattern other than a name",
     "`none` of a type that is no reference",

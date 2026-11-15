@@ -22,39 +22,42 @@ impl<'a> Exec<'_, 'a> {
     /// layer's map, one byte a glyph, through the write queue (04 §7).
     pub(crate) fn text_stmt(&mut self, t: &'a TextStmt, env: &mut Env, base: usize) -> R<Flow<'a>> {
         let at = self.text(&t.text.origin);
-        let n = self.text_glyphs(&t.text, env, base)?;
+        let glyphs = self.text_glyphs(&t.text, env, base)?;
         let col = self.value(&t.x, env, base)?.int(at)?;
         let row = self.value(&t.y, env, base)?.int(at)?;
-        if let Some(n) = n {
-            self.queue_text(t.layer, col, row, n, at)?;
+        if let Some(g) = glyphs {
+            self.queue_text(t.layer, col, row, &g, at)?;
         }
         Ok(Flow::Next)
     }
 
-    /// Text `e`'s glyph count. A text the renderer cannot count yet stops
+    /// Text `e`'s glyphs. A text the renderer cannot render yet stops
     /// only a run whose record carries `display`; elsewhere it is not
     /// queued (None), so such a run goes on without its charge.
-    fn text_glyphs(&mut self, e: &'a Expr, env: &mut Env, base: usize) -> R<Option<u32>> {
+    fn text_glyphs(&mut self, e: &'a Expr, env: &mut Env, base: usize) -> R<Option<Vec<char>>> {
         match self.glyphs(e, env, base) {
-            Ok(n) => Ok(Some(n)),
+            Ok(g) => Ok(Some(g)),
             Err(Fault::Unsupported(_)) if !self.world.shape.display => Ok(None),
             Err(f) => Err(f),
         }
     }
 
-    /// `n` glyphs from cell (`col`, `row`) of `layer`'s map: the fixed
+    /// `glyphs` from cell (`col`, `row`) of `layer`'s map: the fixed
     /// layer when the scene declares a `hud`, else the background, unless
     /// the text names one (04 §7). The background is the first hardware
     /// map and the fixed layer the second, a row of either at its row
     /// (open question 451). A text whose glyphs the map has no cells for
     /// is a debug check (question 465).
-    fn queue_text(&mut self, layer: Option<Layer>, col: i64, row: i64, n: u32, at: &str) -> R<()> {
-        let scene = &self.model.typed.scenes[self.world.scene_index];
-        let has_fixed = scene
-            .settings
-            .iter()
-            .any(|s| matches!(s, SceneSetting::Hud { .. } | SceneSetting::Messages { .. }));
-        let layer = layer.unwrap_or(if has_fixed { Layer::Fixed } else { Layer::Bg });
+    pub(crate) fn queue_text(
+        &mut self,
+        layer: Option<Layer>,
+        col: i64,
+        row: i64,
+        glyphs: &[char],
+        at: &str,
+    ) -> R<()> {
+        let n = u32::try_from(glyphs.len()).unwrap_or(u32::MAX);
+        let layer = layer.unwrap_or(self.text_layer());
         let map = match layer {
             Layer::Bg => {
                 if self.scene_map_is_double() {
@@ -84,7 +87,18 @@ impl<'a> Exec<'_, 'a> {
             return Err(outside().into());
         }
         let length = u16::try_from(n).map_err(|_| outside())?;
-        self.queue_write(Write { address, length })
+        self.queue_write(Write { address, length }, Some(glyphs))
+    }
+
+    /// The layer a text without `on` draws on: the fixed layer when the
+    /// scene declares one (a `hud` or `messages`), else the background.
+    pub(crate) fn text_layer(&self) -> Layer {
+        let scene = &self.model.typed.scenes[self.world.scene_index];
+        let has_fixed = scene
+            .settings
+            .iter()
+            .any(|s| matches!(s, SceneSetting::Hud { .. } | SceneSetting::Messages { .. }));
+        if has_fixed { Layer::Fixed } else { Layer::Bg }
     }
 
     /// Whether the scene's map is `double`, whose writes go to the lane
@@ -100,21 +114,22 @@ impl<'a> Exec<'_, 'a> {
     }
 
     /// A background write into this tick's group, opted in to tearing
-    /// when the scene is declared `allow tear`.
-    pub(crate) fn queue_write(&mut self, w: Write) -> R<()> {
+    /// when the scene is declared `allow tear`; `glyphs` are a text's, or
+    /// None for tiles.
+    pub(crate) fn queue_write(&mut self, w: Write, glyphs: Option<&[char]>) -> R<()> {
         let allow = self.model.typed.scenes[self.world.scene_index].allow_tear;
         let b = &self.model.profile().write_budget;
-        self.world.queue.write(b, w, allow);
+        self.world.queue.write(b, w, allow, glyphs);
         Ok(())
     }
 
-    /// How many glyphs text `e` renders to: a literal's characters, and a
+    /// The glyphs text `e` renders to: a literal's characters, and a
     /// template's text with each integer hole in decimal. Another hole is
     /// not rendered yet.
-    fn glyphs(&mut self, e: &'a Expr, env: &mut Env, base: usize) -> R<u32> {
+    pub(crate) fn glyphs(&mut self, e: &'a Expr, env: &mut Env, base: usize) -> R<Vec<char>> {
         let at = self.text(&e.origin);
-        let n = match &e.kind {
-            ExprKind::Text(s) => s.chars().count(),
+        let g = match &e.kind {
+            ExprKind::Text(s) => s.chars().collect(),
             // Pong's `center(if p1 == 5 { "YOU WIN" } else { "CPU WINS" }, 8)`.
             ExprKind::If {
                 cond,
@@ -133,15 +148,17 @@ impl<'a> Exec<'_, 'a> {
                 return n;
             }
             ExprKind::Template(parts) => {
-                let mut n = 0;
+                let mut g = Vec::new();
                 for p in parts {
-                    n += match p {
-                        TemplatePart::Text(s) => s.chars().count(),
+                    match p {
+                        TemplatePart::Text(s) => g.extend(s.chars()),
                         TemplatePart::Hole {
                             value,
                             format: None,
                         } => match self.value(value, env, base)? {
-                            Val::Num(v) if v.ty().integer() => v.raw().to_string().len(),
+                            Val::Num(v) if v.ty().integer() => {
+                                g.extend(v.raw().to_string().chars())
+                            }
                             _ => {
                                 return Err(Unsupported::new("a text hole of this type", at).into());
                             }
@@ -149,13 +166,13 @@ impl<'a> Exec<'_, 'a> {
                         TemplatePart::Hole { .. } => {
                             return Err(Unsupported::new("a text hole of this type", at).into());
                         }
-                    };
+                    }
                 }
-                n
+                g
             }
             _ => return Err(Unsupported::new("a text hole of this type", at).into()),
         };
-        Ok(u32::try_from(n).unwrap_or(u32::MAX))
+        Ok(g)
     }
 
     /// A built-in called as a statement: `center(s, row)`, which draws as
@@ -170,14 +187,14 @@ impl<'a> Exec<'_, 'a> {
     ) -> R<Flow<'a>> {
         match (b, c.args.as_slice()) {
             (Builtin::Center, [Arg::Value(text), Arg::Value(row)]) => {
-                let n = self.text_glyphs(text, env, base)?;
+                let glyphs = self.text_glyphs(text, env, base)?;
                 let row = self.value(row, env, base)?.int(at)?;
-                if let Some(n) = n {
+                if let Some(g) = glyphs {
                     // A background row, the text centered on the screen's
                     // width, from column 0 when it is wider (question 451).
                     let width = i64::from(self.model.profile().screen.width_tiles);
-                    let col = ((width - i64::from(n)) / 2).max(0);
-                    self.queue_text(Some(Layer::Bg), col, row, n, at)?;
+                    let col = ((width - g.len() as i64) / 2).max(0);
+                    self.queue_text(Some(Layer::Bg), col, row, &g, at)?;
                 }
                 Ok(Flow::Next)
             }

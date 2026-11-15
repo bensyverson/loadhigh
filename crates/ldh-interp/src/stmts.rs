@@ -238,6 +238,9 @@ impl<'a> Exec<'_, 'a> {
         match &p.kind {
             PatternKind::Wild => {}
             PatternKind::Bind(b) => env.push(Key::Local(b.slot), v),
+            // `if let .Pick(i) = c`: a `Choice` (or union) value, matched
+            // as a `match` arm's pattern is.
+            PatternKind::Variant { .. } => return self.pattern(p, &v, env, at),
             _ => {
                 return Err(
                     Unsupported::new("a `let` clause pattern other than a name", at).into(),

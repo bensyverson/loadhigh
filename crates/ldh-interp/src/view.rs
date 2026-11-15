@@ -49,10 +49,10 @@ pub fn drain(model: &Model<'_>, world: &mut World<'_>) -> R<()> {
     let b = &model.profile().write_budget;
     crate::change::before_drain(model, world);
     if world.flush_through.is_some_and(|t| world.ticks <= t) {
-        world.queue.flush();
+        world.queue.flush(&mut world.screen);
     } else {
         world.flush_through = None;
-        world.queue.drain(b)?;
+        world.queue.drain(b, &mut world.screen)?;
     }
     crate::change::after_drain(world);
     if let Some(draw) = world.seamless_draw.take() {

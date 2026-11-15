@@ -1,0 +1,251 @@
+//! `await menu [items…]` and a `dialog`'s choice (04 §9; 05 ▸ Menus): a
+//! cursor over texts, giving the built-in `Choice`, `.Pick(i)` or `.Back`.
+//!
+//! The layout and the keys (question 497): the items are drawn in the
+//! game font on the layer a `text` without `on` takes, from `at (x, y)`,
+//! or from column 1 of the message box's first row, or (0, 0) with no box.
+//! Down the screen one an item (`axis vertical`, the default), each item's
+//! cell x holding the cursor and its glyphs from x + 1; across it for
+//! `axis horizontal`, the items one cell apart. The cursor is ▶ (U+25B6,
+//! 09 ▸ Fonts), or nothing drawn when `cursor NAME` names a sprite, which
+//! the record does not compare. It starts on `start i`, or 0, moved on to
+//! the next enabled item, and skips `disabled` ones. In each later tick: A
+//! picks the item under the cursor, else B backs out, else Down (Right
+//! across) moves to the next enabled item and Up (Left) to the previous,
+//! past an end only with `wrap`. What was drawn stays drawn.
+
+use ldh_ir::Button;
+use ldh_ir::ast::{Axis, Layer, Menu, MenuOption, MenuSource, SceneSetting};
+
+use crate::error::{R, Unsupported};
+use crate::exec::Exec;
+use crate::trail::Env;
+use crate::waits::{Step, back, pick};
+
+const CURSOR: char = '\u{25B6}';
+const TARGETS: &str =
+    "a `menu targets` list (a record's `name: text` field: the interpreter stores no text)";
+
+/// A menu in progress.
+pub(crate) struct MenuRun {
+    items: Vec<Vec<char>>,
+    enabled: Vec<bool>,
+    cursor: Option<usize>,
+    wrap: bool,
+    across: bool,
+    /// Whether ▶ is drawn (no `cursor NAME`).
+    glyph: bool,
+    /// Whether its items are on the screen already (a `dialog`'s choice,
+    /// which its say draws within its share of the budget).
+    drawn: bool,
+    layer: Layer,
+    x: i64,
+    y: i64,
+}
+
+impl<'a> Exec<'_, 'a> {
+    /// The menu `m`, its items rendered and its options read now.
+    pub(crate) fn menu_run(
+        &mut self,
+        m: &'a Menu,
+        env: &mut Env,
+        base: usize,
+        at: &str,
+    ) -> R<MenuRun> {
+        let MenuSource::Items(es) = &m.source else {
+            return Err(Unsupported::new(TARGETS, at).into());
+        };
+        let mut items = Vec::with_capacity(es.len());
+        for e in es {
+            items.push(self.glyphs(e, env, base)?);
+        }
+        let (mut x, mut y) = self.menu_origin();
+        let mut run = MenuRun::new(items, self.text_layer(), (x, y));
+        let mut start = 0;
+        for o in &m.options {
+            match o {
+                MenuOption::At { x: ex, y: ey } => {
+                    x = self.value(ex, env, base)?.int(at)?;
+                    y = self.value(ey, env, base)?.int(at)?;
+                }
+                MenuOption::Wrap => run.wrap = true,
+                MenuOption::Axis(a) => run.across = *a == Axis::Horizontal,
+                MenuOption::Disabled(es) => {
+                    for e in es {
+                        let i = self.value(e, env, base)?.int(at)?;
+                        if let Some(slot) =
+                            usize::try_from(i).ok().and_then(|i| run.enabled.get_mut(i))
+                        {
+                            *slot = false;
+                        }
+                    }
+                }
+                MenuOption::Cursor(_) => run.glyph = false,
+                MenuOption::Start(e) => start = self.value(e, env, base)?.int(at)?,
+            }
+        }
+        (run.x, run.y) = (x, y);
+        run.cursor = run.first_from(usize::try_from(start).unwrap_or(0));
+        Ok(run)
+    }
+
+    /// Where a menu with no `at` is drawn: column 1 of the message box's
+    /// first row, or the layer's top left.
+    fn menu_origin(&self) -> (i64, i64) {
+        let scene = &self.model.typed.scenes[self.world.scene_index];
+        scene
+            .settings
+            .iter()
+            .find_map(|s| match *s {
+                SceneSetting::Messages { at_row, .. } => Some((1, i64::from(at_row))),
+                _ => None,
+            })
+            .unwrap_or((0, 0))
+    }
+}
+
+impl MenuRun {
+    fn new(items: Vec<Vec<char>>, layer: Layer, (x, y): (i64, i64)) -> Self {
+        let enabled = vec![true; items.len()];
+        MenuRun {
+            items,
+            enabled,
+            cursor: None,
+            wrap: false,
+            across: false,
+            glyph: true,
+            drawn: false,
+            layer,
+            x,
+            y,
+        }
+    }
+
+    /// A `dialog`'s options: across the box's last row from `x`, on the
+    /// fixed layer, starting on the first (question 498).
+    pub(crate) fn choice(options: Vec<Vec<char>>, x: i64, y: i64) -> Self {
+        let mut run = MenuRun::new(options, Layer::Fixed, (x, y));
+        run.across = true;
+        run.cursor = run.first_from(0);
+        run
+    }
+
+    /// The row an across menu draws from its `x`: each item's cursor cell
+    /// and glyphs, one blank cell between items.
+    pub(crate) fn row(&self) -> Vec<char> {
+        let mut g = Vec::new();
+        for (i, item) in self.items.iter().enumerate() {
+            if i > 0 {
+                g.push(' ');
+            }
+            g.push(self.mark(i));
+            g.extend_from_slice(item);
+        }
+        g
+    }
+
+    /// The menu with its items already drawn.
+    pub(crate) fn drawn(mut self) -> Self {
+        self.drawn = true;
+        self
+    }
+
+    /// The first enabled item at or after `i`, else the first at all.
+    fn first_from(&self, i: usize) -> Option<usize> {
+        (i..self.items.len())
+            .chain(0..i.min(self.items.len()))
+            .find(|&k| self.enabled[k])
+    }
+
+    /// Item `i`'s cursor cell.
+    fn cell(&self, i: usize) -> (i64, i64) {
+        if self.across {
+            let before: usize = self.items[..i].iter().map(|t| t.len() + 2).sum();
+            (self.x + before as i64, self.y)
+        } else {
+            (self.x, self.y + i as i64)
+        }
+    }
+
+    fn mark(&self, i: usize) -> char {
+        if self.glyph && self.cursor == Some(i) {
+            CURSOR
+        } else {
+            ' '
+        }
+    }
+
+    /// One tick of the menu: drawn in its first, then answering a key.
+    pub(crate) fn step(&mut self, x: &mut Exec<'_, '_>, fresh: bool, at: &str) -> R<Step> {
+        if fresh && self.drawn {
+            return Ok(Step::Wait);
+        }
+        if fresh {
+            for i in 0..self.items.len() {
+                let (c, r) = self.cell(i);
+                let mut g = vec![self.mark(i)];
+                g.extend_from_slice(&self.items[i]);
+                // Across, the cell between two items is drawn blank.
+                if self.across && i + 1 < self.items.len() {
+                    g.push(' ');
+                }
+                x.queue_text(Some(self.layer), c, r, &g, at)?;
+            }
+            return Ok(Step::Wait);
+        }
+        let w = &x.world;
+        let (next, prev) = if self.across {
+            (Button::Right, Button::Left)
+        } else {
+            (Button::Down, Button::Up)
+        };
+        if w.pressed(Button::A)
+            && let Some(i) = self.cursor
+        {
+            return Ok(Step::Done(pick(i)));
+        }
+        if w.pressed(Button::B) {
+            return Ok(Step::Done(back()));
+        }
+        let to = if w.pressed(next) {
+            self.moved(true)
+        } else if w.pressed(prev) {
+            self.moved(false)
+        } else {
+            None
+        };
+        if let (Some(to), Some(from)) = (to, self.cursor)
+            && to != from
+        {
+            self.cursor = Some(to);
+            if self.glyph {
+                for i in [from, to] {
+                    let (c, r) = self.cell(i);
+                    x.queue_text(Some(self.layer), c, r, &[self.mark(i)], at)?;
+                }
+            }
+        }
+        Ok(Step::Wait)
+    }
+
+    /// Where the cursor moves on a key, forward or back: the nearest
+    /// enabled item that way, past an end only with `wrap`.
+    fn moved(&self, forward: bool) -> Option<usize> {
+        let from = self.cursor?;
+        let n = self.items.len();
+        let order: Vec<usize> = if forward {
+            let mut v: Vec<usize> = (from + 1..n).collect();
+            if self.wrap {
+                v.extend(0..from);
+            }
+            v
+        } else {
+            let mut v: Vec<usize> = (0..from).rev().collect();
+            if self.wrap {
+                v.extend((from + 1..n).rev());
+            }
+            v
+        };
+        order.into_iter().find(|&k| self.enabled[k])
+    }
+}

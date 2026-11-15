@@ -251,13 +251,14 @@ impl<'a> Model<'a> {
             m.kinds.push(owner);
         }
         for sc in &typed.scenes {
-            // `map` and `hud` run (assets.rs ▸ start_settings), and
-            // `voices` (sound.rs).
+            // `map`, `hud` and `messages` run (assets.rs ▸
+            // start_settings, say.rs), and `voices` (sound.rs).
             if sc.settings.iter().any(|s| {
                 !matches!(
                     s,
                     ast::SceneSetting::Map(_)
                         | ast::SceneSetting::Hud { .. }
+                        | ast::SceneSetting::Messages { .. }
                         | ast::SceneSetting::Voices(_)
                 )
             }) {

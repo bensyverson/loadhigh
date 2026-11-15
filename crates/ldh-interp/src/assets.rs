@@ -233,10 +233,13 @@ impl<'a> Exec<'_, 'a> {
                 .and_then(|(c, row)| maps.cell_address(0, c, row))
                 .filter(|_| (cx + 1) * tiles <= i64::from(maps.width_tiles))
                 .ok_or_else(|| Unsupported::new(SETTILE_STREAMED, at))?;
-            self.queue_write(ldh_target::Write {
-                address,
-                length: tiles as u16,
-            })?;
+            self.queue_write(
+                ldh_target::Write {
+                    address,
+                    length: tiles as u16,
+                },
+                None,
+            )?;
         }
         Ok(())
     }
@@ -291,7 +294,9 @@ pub fn start_settings<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize
                 }
                 crate::legend::legend_spawns(model, world, data, at)?;
             }
-            SceneSetting::Hud { .. } | SceneSetting::Voices(_) => {}
+            // The box `say` and `dialog` draw into (waits.rs), and the
+            // rows the screen shows of the fixed layer (screen.rs).
+            SceneSetting::Hud { .. } | SceneSetting::Messages { .. } | SceneSetting::Voices(_) => {}
             _ => {
                 let at = crate::model::origin_text(model.program, &decl.origin);
                 return Err(Unsupported::new("a scene setting (part 2)", at).into());

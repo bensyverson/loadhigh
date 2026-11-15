@@ -37,7 +37,7 @@ impl<'a> Exec<'_, 'a> {
     }
 
     /// Whether `v` matches `p`, binding `p`'s binders as it goes.
-    fn pattern(&self, p: &'a Pattern, v: &Val, env: &mut Env, at: &str) -> R<bool> {
+    pub(crate) fn pattern(&self, p: &'a Pattern, v: &Val, env: &mut Env, at: &str) -> R<bool> {
         Ok(match (&p.kind, v) {
             (PatternKind::Wild, _) => true,
             (PatternKind::Bind(b), _) => {
@@ -47,6 +47,17 @@ impl<'a> Exec<'_, 'a> {
             (PatternKind::Const(c), Val::Num(n)) => c.raw() == n.raw(),
             (PatternKind::Member(m), Val::Num(n)) => i64::from(m.0) == n.raw(),
             (PatternKind::None, Val::Actor(r)) => self.world.present(*r)?.is_none(),
+            (PatternKind::Variant { variant, fields }, Val::Variant(v, payload)) => {
+                if variant.0 != *v || fields.len() != payload.len() {
+                    return Ok(false);
+                }
+                for (f, x) in fields.iter().zip(payload) {
+                    if !self.pattern(f, x, env, at)? {
+                        return Ok(false);
+                    }
+                }
+                true
+            }
             (PatternKind::Tuple(ps), Val::Vec2(x, y)) if ps.len() == 2 => {
                 self.pattern(&ps[0], &Val::Num(*x), env, at)?
                     && self.pattern(&ps[1], &Val::Num(*y), env, at)?

@@ -273,14 +273,20 @@ impl<'a> Exec<'_, 'a> {
                 Err(Unsupported::new(crate::error::OPTIONAL_CHAIN, at).into())
             }
             ExprKind::Await(_) => Err(Unsupported::new("an `await` (stage C)", at).into()),
+            ExprKind::Variant { variant, payload } => {
+                Ok(Val::Variant(variant.0, self.values(payload, env, base)?))
+            }
+            ExprKind::Is { value, variant } => {
+                let is =
+                    matches!(self.value(value, env, base)?, Val::Variant(v, _) if v == variant.0);
+                Ok(Val::Num(Value::new(i64::from(is), Scalar::Bool)))
+            }
             ExprKind::Text(_)
             | ExprKind::Template(_)
             | ExprKind::Row(..)
             | ExprKind::Frames(_)
             | ExprKind::OptAlive(_)
-            | ExprKind::Variant { .. }
             | ExprKind::ArrayRule { .. }
-            | ExprKind::Is { .. }
             | ExprKind::Default(DefaultOf::Payload(..)) => {
                 Err(Unsupported::new("this expression", at).into())
             }

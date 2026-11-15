@@ -43,6 +43,10 @@ pub enum Val {
     Asset(ldh_ir::ast::AssetId),
     /// What a proc without a result gives.
     Unit,
+    /// A union's value, its variant's index and its payload in field
+    /// order. Only the built-in `Choice` reaches it, the result of a
+    /// `menu` or `dialog` (04 §9): model.rs refuses declared unions.
+    Variant(u32, Vec<Val>),
 }
 
 /// The type a place stores, from the typed AST's type of its declaration.

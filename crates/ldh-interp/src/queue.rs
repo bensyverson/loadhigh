@@ -9,7 +9,9 @@
 //! everything queued, unbudgeted (04 §7 ▸ Scene start); a `seamless`
 //! scene's first tick is one group behind its map draw, which drains over
 //! as many ticks as it takes and never tears (04 §7 ▸ Tile data under
-//! `seamless` ▸ The order).
+//! `seamless` ▸ The order). Each entry carries the glyphs it writes, or
+//! none for tiles, and lands them in the screen's cells as it is applied
+//! (screen.rs), so a test's `shown` reads what the drains have landed.
 //!
 //! Not built: the `double` lane, its flips and twins (no construct of the
 //! typed AST queues a flip: open question 450), so `pending`, `shown` and
@@ -18,15 +20,33 @@
 
 use std::collections::VecDeque;
 
-use ldh_target::{Write, WriteBudget};
+use ldh_target::{Entry, Write, WriteBudget};
 
 use crate::error::DebugCheck;
+use crate::screen::Screen;
 
-/// A closed group: its items' charges still to apply, how many were
-/// applied, and what a drain that stops inside it counts.
+/// One entry as it lands: where, how long, and its glyphs (one a byte),
+/// or None for a write of tiles.
+#[derive(Clone, Debug)]
+struct Landing {
+    entry: Entry,
+    glyphs: Option<Vec<char>>,
+}
+
+impl Landing {
+    fn land(&self, screen: &mut Screen) {
+        let e = self.entry;
+        screen.land(e.address, e.length, self.glyphs.as_deref());
+    }
+}
+
+/// A closed group: its items' charges still to apply (the header, then
+/// one an entry, as `entries` lists them), how many were applied, and
+/// what a drain that stops inside it counts.
 #[derive(Clone, Debug)]
 struct Group {
     items: VecDeque<u32>,
+    entries: VecDeque<Landing>,
     applied: u32,
     tearing: Tearing,
 }
@@ -50,7 +70,7 @@ enum Tearing {
 #[derive(Clone, Debug, Default)]
 pub struct Queue {
     groups: VecDeque<Group>,
-    open: Vec<ldh_target::Entry>,
+    open: Vec<Landing>,
     /// What the open tick's group will count when a drain stops in it.
     open_tearing: Tearing,
     pub tear: u32,
@@ -60,12 +80,27 @@ impl Queue {
     /// A write in this tick's group, as the entries the shared function
     /// shapes it into; `allow_tear` opts the group in (the header has one
     /// flag, so a write opted in opts in its whole group: open question
-    /// 451).
-    pub fn write(&mut self, b: &WriteBudget, w: Write, allow_tear: bool) {
+    /// 451). `glyphs` are a text's, one a byte, or None for tiles.
+    pub fn write(&mut self, b: &WriteBudget, w: Write, allow_tear: bool, glyphs: Option<&[char]>) {
         if allow_tear && self.open_tearing == Tearing::Refused {
             self.open_tearing = Tearing::Allowed;
         }
-        self.open.extend(b.shape(w));
+        self.push(b, w, glyphs);
+    }
+
+    /// `w`'s entries, each with its share of `glyphs`.
+    fn push(&mut self, b: &WriteBudget, w: Write, glyphs: Option<&[char]>) {
+        for entry in b.shape(w) {
+            let from = usize::from(entry.address.wrapping_sub(w.address));
+            let glyphs = glyphs.map(|g| {
+                g.iter()
+                    .skip(from)
+                    .take(usize::from(entry.length))
+                    .copied()
+                    .collect()
+            });
+            self.open.push(Landing { entry, glyphs });
+        }
     }
 
     /// A `seamless` scene's map draw, queued whole as the start of its
@@ -76,7 +111,7 @@ impl Queue {
     pub fn seamless_draw(&mut self, b: &WriteBudget, draw: &[Write]) {
         self.open_tearing = Tearing::Exempt;
         for &w in draw {
-            self.open.extend(b.shape(w));
+            self.push(b, w, None);
         }
     }
 
@@ -85,7 +120,7 @@ impl Queue {
     /// and an entry charged more than B, which no drain could apply, is an
     /// error here, where the tick is drained against B, and not in a tick
     /// a scene start flushes (question 453 (b)).
-    pub fn drain(&mut self, b: &WriteBudget) -> Result<(), DebugCheck> {
+    pub fn drain(&mut self, b: &WriteBudget, screen: &mut Screen) -> Result<(), DebugCheck> {
         self.close(b)?;
         let mut budget = b.budget;
         while let Some(g) = self.groups.front_mut() {
@@ -95,6 +130,13 @@ impl Queue {
                 }
                 budget -= first;
                 g.items.pop_front();
+                // The header is the group's first item; each one after it
+                // is an entry.
+                if g.applied > 0
+                    && let Some(l) = g.entries.pop_front()
+                {
+                    l.land(screen);
+                }
                 g.applied += 1;
             }
             if !g.items.is_empty() {
@@ -120,10 +162,14 @@ impl Queue {
     /// The display-off drain of a scene start's implicit cut: the tick's
     /// group closes and everything queued is applied, unbudgeted, so the
     /// backlog empties and nothing tears (04 §7 ▸ Scene start; 05 ▸ Cuts).
-    pub fn flush(&mut self) {
-        self.open.clear();
+    /// Each entry lands in order, the waiting groups' before the open
+    /// tick's.
+    pub fn flush(&mut self, screen: &mut Screen) {
+        for g in self.groups.drain(..) {
+            g.entries.iter().for_each(|l| l.land(screen));
+        }
+        self.open.drain(..).for_each(|l| l.land(screen));
         self.open_tearing = Tearing::Refused;
-        self.groups.clear();
     }
 
     fn close(&mut self, b: &WriteBudget) -> Result<(), DebugCheck> {
@@ -131,7 +177,7 @@ impl Queue {
         if let Some(charge) = self
             .open
             .iter()
-            .map(|&e| b.charge(e))
+            .map(|l| b.charge(l.entry))
             .find(|&c| c > b.budget)
         {
             return Err(DebugCheck::WriteOverBudget { charge });
@@ -139,10 +185,11 @@ impl Queue {
         if self.open.is_empty() {
             return Ok(());
         }
-        let items = b.group(&self.open).into();
-        self.open.clear();
+        let entries: Vec<Entry> = self.open.iter().map(|l| l.entry).collect();
+        let items = b.group(&entries).into();
         self.groups.push_back(Group {
             items,
+            entries: self.open.drain(..).collect(),
             applied: 0,
             tearing,
         });
@@ -152,7 +199,7 @@ impl Queue {
     /// What the queue is charged now: the closed groups' items still
     /// waiting and the open tick's entries, its header not counted.
     pub fn charged(&self, b: &WriteBudget) -> u32 {
-        self.backlog() + self.open.iter().map(|&e| b.charge(e)).sum::<u32>()
+        self.backlog() + self.open.iter().map(|l| b.charge(l.entry)).sum::<u32>()
     }
 
     /// Whether a `seamless` scene's map draw has not all landed: its

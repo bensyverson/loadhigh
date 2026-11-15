@@ -73,3 +73,5 @@ pub(crate) mod traces;
 mod typed_decls;
 mod typed_stmts;
 mod view;
+mod waits;
+mod waits_menu;

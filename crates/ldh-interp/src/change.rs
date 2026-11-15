@@ -197,7 +197,7 @@ pub fn before_drain(model: &Model<'_>, world: &mut World<'_>) {
                 address,
                 length: p.vram.tile_bytes,
             };
-            world.queue.write(b, w, false);
+            world.queue.write(b, w, false, None);
         }
     }
 }

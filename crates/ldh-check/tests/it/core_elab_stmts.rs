@@ -49,6 +49,14 @@ fn say_and_text_on_a_layer_are_typed() {
     assert!(t.contains("say"), "{t}");
 }
 
+/// `speed max` is a word of the `Speed` node, not of its statement's, so
+/// it was dropped and the say typed at the default speed (leaf OJJ2C7).
+#[test]
+fn speed_max_reaches_the_typed_ast() {
+    let t = typed("scene S {\n  messages rows 4 at row 14\n  await say \"Hello\" speed max\n}");
+    assert!(t.contains("speed max"), "{t}");
+}
+
 #[test]
 fn check_gives_the_typed_ast_only_for_a_program_with_no_error() {
     let clean = [ldh_syntax::check(

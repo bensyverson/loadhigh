@@ -42,6 +42,7 @@ mod legend;
 mod lifecycle;
 mod matching;
 mod memory;
+mod menu;
 mod model;
 mod parts;
 mod place;
@@ -49,7 +50,9 @@ mod queue;
 mod race;
 mod report;
 mod save;
+mod say;
 mod scheduler;
+mod screen;
 mod session;
 mod snapshot;
 mod sound;
@@ -60,6 +63,7 @@ mod trace;
 mod trail;
 mod value;
 mod view;
+mod waits;
 mod wlog;
 
 pub use change::Placement;
@@ -156,6 +160,7 @@ impl<'a> Interp<'a> {
             cur: None,
             wlog: Vec::new(),
             queue: Default::default(),
+            screen: Default::default(),
             flush_through: None,
             seamless_draw: None,
             camera: view::origin(),
@@ -204,6 +209,7 @@ impl<'a> Interp<'a> {
             .map_err(|f| f.at_tick(0))?;
         // Tick 0 runs with the display off, as a `goto`'s new scene does.
         world.flush_through = Some(0);
+        screen::cut_draw(&model, &mut world);
         Ok(Interp { model, world })
     }
 

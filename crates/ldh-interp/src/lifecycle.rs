@@ -360,6 +360,9 @@ pub fn start_scene<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize) -
     world.maps = vec![None; model.typed.assets.len()];
     world.scene_map = None;
     world.camera = crate::view::origin();
+    // A scene's palettes start as the identity (04 §7 ▸ The background's
+    // palette), and an `await fade`'s shifts with them (question 496).
+    world.screen.shift = 0;
     Exec {
         model,
         world: &mut *world,
@@ -462,6 +465,7 @@ pub fn phase5<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
         } else {
             world.flush_through = Some(world.ticks + 1);
             crate::change::cut(world);
+            crate::screen::cut_draw(model, world);
         }
     }
     Ok(())

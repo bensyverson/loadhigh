@@ -158,6 +158,9 @@ impl<'a> Exec<'_, 'a> {
         {
             return self.pool_builtin(b, pool, &e.ty, (env, base), at);
         }
+        if let (ast::Builtin::Shown, [Arg::Value(t)]) = (b, c.args.as_slice()) {
+            return self.shown_call(t, env, base);
+        }
         self.deeper(BUILTIN_WEIGHT, at)?;
         let vals = self.eval_args(&c.args, env, base, at);
         self.shallower(BUILTIN_WEIGHT);

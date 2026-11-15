@@ -136,6 +136,9 @@ pub enum Frame<'a> {
     Suspend {
         which: &'a Suspended,
     },
+    /// A built-in wait (`say`, `fade`, `menu`, `dialog`) in progress,
+    /// stepped once a tick (waits.rs).
+    Builtin(Box<crate::waits::Builtin<'a>>),
     /// A `suspend` not yet issued (Wait::Issue): its body runs once it
     /// issues.
     Issue {

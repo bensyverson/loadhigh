@@ -1,0 +1,305 @@
+//! `await say e [speed s]` and `await dialog e [choice c]` (04 §7 ▸ Fonts
+//! in text; 05 ▸ Text and font; the bake-off spec's Dialogue, which 05
+//! names for `dialog`). Both type into the scene's message box, `messages
+//! rows R at row Y`, on the fixed layer, in the game font.
+//!
+//! The box (question 495): rows Y to Y + R − 1, each holding 18 glyphs
+//! from column 1 (08 ▸ W-TEXT-OVERFLOWS: "messages rows 2 holds 36"), ▼
+//! (U+25BC, 09 ▸ Fonts) in column 19 of its last row. The text is wrapped
+//! by ldh-tables' line breaker at 144 px, 8 px a glyph, and shown a page
+//! of R lines at a time, each page starting on a blanked box. A page types
+//! a letter every `speed` ticks (2 when the statement names none, the
+//! bake-off's), its first letter in the tick it starts; `speed max`, or an
+//! A press while it types, draws the rest of the page as fast as the write
+//! budget allows, and the rest of the text so. A tick's writes keep to a
+//! share of B − H (box rows blanked first, then letters, then ▼), so they
+//! never tear the tick's group. A typed page shows ▼ and waits for A: the
+//! next page starts in the tick of the press, and after the last the wait
+//! ends. A `dialog` with a choice shows no ▼ on its last page: its options
+//! wait instead, on the box's last row (question 498), so a last page that
+//! fills the box is followed by one holding the options alone.
+
+use ldh_ir::Button;
+use ldh_ir::ast::{Expr, ExprKind, Layer, SceneSetting, Speed};
+
+use crate::error::{R, Unsupported};
+use crate::exec::Exec;
+use crate::menu::MenuRun;
+use crate::trail::Env;
+use crate::waits::{Run, Step};
+
+/// The glyphs a box row holds, from column [`TEXT_COL`].
+const ROW_GLYPHS: u32 = 18;
+const TEXT_COL: i64 = 1;
+/// The column of ▼, on the box's last row.
+const MORE_COL: i64 = 19;
+/// A box row blanked, from column 0.
+const BOX_COLS: usize = 20;
+const MORE: char = '\u{25BC}';
+/// The ticks a letter takes when the statement names no speed (05 ▸ Text
+/// and font: "a game-level constant … not yet fixed"; question 495).
+pub const DEFAULT_TICKS: u32 = 2;
+
+/// `ldh help text`: "say and dialog need a box" (`messages rows R at row
+/// Y`); the checker does not refuse one without.
+const NO_BOX: &str = "a say or dialog in a scene with no message box, which the checker does not refuse (question 495)";
+/// A variable font's renderer is not built, and the typed AST does not say
+/// which kind a declared font is.
+const BOX_FONT: &str =
+    "a message box in a declared font (whether it is fixed or variable is not in the typed AST)";
+const CHOICE_LIST: &str = "a dialog choice that is no list of texts";
+
+/// A `say` or `dialog` in progress.
+pub(crate) struct SayRun {
+    /// Each page's lines, each line its glyphs.
+    pages: Vec<Vec<Vec<char>>>,
+    page: usize,
+    /// The next letter: its line of the page, and its place in the line.
+    line: usize,
+    col: usize,
+    /// Ticks a letter, or None for `max`.
+    every: Option<u32>,
+    /// The steps to wait before the next letter, counted in the ticks the
+    /// trail runs, so a frozen trail's draw stands still (05 ▸ Text and
+    /// font: "a countdown … in the drawing trail's frame").
+    countdown: u32,
+    /// The page's box rows blanked so far.
+    cleared: u8,
+    /// Whether the page is typed and waits for A.
+    waiting: bool,
+    rows: u8,
+    at_row: u8,
+    /// A `dialog`'s options, offered once its last page is typed.
+    choice: Option<MenuRun>,
+}
+
+impl<'a> Exec<'_, 'a> {
+    /// A `say` or `dialog` of `text`, typed at `speed`, with `choice`'s
+    /// options for a `dialog` that has them.
+    pub(crate) fn say_run(
+        &mut self,
+        text: &'a Expr,
+        speed: Option<&'a Speed>,
+        choice: Option<&'a Expr>,
+        env: &mut Env,
+        base: usize,
+        at: &str,
+    ) -> R<SayRun> {
+        let (rows, at_row) = self.message_box(at)?;
+        let every = match speed {
+            None => Some(DEFAULT_TICKS),
+            Some(Speed::Max) => None,
+            // A count of 0 cannot pace letters: it draws as `max` does.
+            Some(Speed::Frames(e)) => {
+                let n = self.value(e, env, base)?.int(at)?;
+                u32::try_from(n).ok().filter(|&n| n > 0)
+            }
+        };
+        let glyphs = self.glyphs(text, env, base)?;
+        let lines: Vec<Vec<char>> = ldh_tables::wrap(&glyphs, |_| 8, ROW_GLYPHS * 8)
+            .into_iter()
+            .map(|l| glyphs[l.start..l.end].to_vec())
+            .collect();
+        let rows_n = usize::from(rows.max(1));
+        let mut pages: Vec<Vec<Vec<char>>> = lines.chunks(rows_n).map(<[_]>::to_vec).collect();
+        let choice = match choice {
+            None => None,
+            Some(c) => {
+                let ExprKind::Array(items) = &c.kind else {
+                    return Err(Unsupported::new(CHOICE_LIST, at).into());
+                };
+                let mut options = Vec::with_capacity(items.len());
+                for i in items {
+                    options.push(self.glyphs(i, env, base)?);
+                }
+                // The options take the box's last row.
+                if pages.last().is_some_and(|p| p.len() == rows_n) {
+                    pages.push(Vec::new());
+                }
+                let last_row = i64::from(at_row) + rows_n as i64 - 1;
+                Some(MenuRun::choice(options, TEXT_COL, last_row))
+            }
+        };
+        if pages.is_empty() {
+            pages.push(Vec::new());
+        }
+        Ok(SayRun {
+            pages,
+            page: 0,
+            line: 0,
+            col: 0,
+            every,
+            countdown: 0,
+            cleared: 0,
+            waiting: false,
+            rows,
+            at_row,
+            choice,
+        })
+    }
+
+    /// The current scene's message box, as (rows, first row).
+    fn message_box(&self, at: &str) -> R<(u8, u8)> {
+        let scene = &self.model.typed.scenes[self.world.scene_index];
+        let found = scene.settings.iter().find_map(|s| match *s {
+            SceneSetting::Messages {
+                rows, at_row, font, ..
+            } => Some((rows, at_row, font)),
+            _ => None,
+        });
+        match found {
+            None => Err(Unsupported::new(NO_BOX, at).into()),
+            Some((_, _, Some(_))) => Err(Unsupported::new(BOX_FONT, at).into()),
+            Some((rows, at_row, None)) => Ok((rows, at_row)),
+        }
+    }
+}
+
+/// What a say may queue in one tick: B less the group header H, each entry
+/// charged `length + E` (04 §7: `max` draws "as fast as the write budget
+/// allows"; question 495), so its own writes never tear a tick's group.
+struct Share {
+    left: u32,
+    entry: u32,
+}
+
+impl Share {
+    fn new(x: &Exec<'_, '_>) -> Self {
+        let b = &x.model.profile().write_budget;
+        Share {
+            left: b.budget.saturating_sub(b.group_header),
+            entry: b.entry,
+        }
+    }
+
+    /// How many of `n` glyphs one write may hold now.
+    fn fits(&self, n: usize) -> usize {
+        (self.left.saturating_sub(self.entry) as usize).min(n)
+    }
+
+    /// One write of `n` glyphs, through the queue.
+    fn write(
+        &mut self,
+        x: &mut Exec<'_, '_>,
+        (col, row): (i64, i64),
+        glyphs: &[char],
+        at: &str,
+    ) -> R<()> {
+        self.left = self.left.saturating_sub(glyphs.len() as u32 + self.entry);
+        x.queue_text(Some(Layer::Fixed), col, row, glyphs, at)
+    }
+}
+
+impl SayRun {
+    /// One tick of the say: in its first, the first page starts; later,
+    /// an A press rushes the page being typed or answers ▼. Each tick the
+    /// page's clearing goes first, then its letters, then ▼ or the
+    /// choice, as far as the tick's share of the budget goes.
+    pub(crate) fn step(&mut self, x: &mut Exec<'_, '_>, fresh: bool, at: &str) -> R<Step> {
+        let a = !fresh && x.world.pressed(Button::A);
+        if fresh {
+            self.start_page();
+        } else if self.waiting {
+            if !a {
+                return Ok(Step::Wait);
+            }
+            if self.page + 1 == self.pages.len() {
+                return Ok(Step::Done(crate::value::Val::Unit));
+            }
+            self.page += 1;
+            self.start_page();
+        } else if a {
+            self.every = None;
+        }
+        let mut share = Share::new(x);
+        if !self.clear_rows(x, &mut share, at)? {
+            return Ok(Step::Wait);
+        }
+        self.type_letters(x, &mut share, at)?;
+        if self.line < self.pages[self.page].len() {
+            return Ok(Step::Wait);
+        }
+        let last_row = i64::from(self.at_row) + i64::from(self.rows.max(1)) - 1;
+        if self.page + 1 == self.pages.len()
+            && let Some(menu) = &self.choice
+        {
+            let row = menu.row();
+            if share.fits(row.len()) < row.len() {
+                return Ok(Step::Wait);
+            }
+            share.write(x, (TEXT_COL, last_row), &row, at)?;
+            let menu = self.choice.take().expect("tested above");
+            return Ok(Step::Then(Run::Menu(menu.drawn())));
+        }
+        if share.fits(1) == 0 {
+            return Ok(Step::Wait);
+        }
+        share.write(x, (MORE_COL, last_row), &[MORE], at)?;
+        self.waiting = true;
+        Ok(Step::Wait)
+    }
+
+    /// A page starts: its box to blank and its first letter due.
+    fn start_page(&mut self) {
+        self.cleared = 0;
+        self.line = 0;
+        self.col = 0;
+        self.waiting = false;
+        self.countdown = 0;
+    }
+
+    /// The box's rows still to blank, whole rows as the share allows;
+    /// whether all are.
+    fn clear_rows(&mut self, x: &mut Exec<'_, '_>, share: &mut Share, at: &str) -> R<bool> {
+        while self.cleared < self.rows {
+            if share.fits(BOX_COLS) < BOX_COLS {
+                return Ok(false);
+            }
+            let row = i64::from(self.at_row) + i64::from(self.cleared);
+            share.write(x, (0, row), &[' '; BOX_COLS], at)?;
+            self.cleared += 1;
+        }
+        Ok(true)
+    }
+
+    /// This step's letters: at `max`, the rest of the page, each line's
+    /// rest in one write, as far as the share goes; else the next letter,
+    /// once its countdown has run out (and it waits for a tick with room).
+    fn type_letters(&mut self, x: &mut Exec<'_, '_>, share: &mut Share, at: &str) -> R<()> {
+        let lines = &self.pages[self.page];
+        while self.line < lines.len() {
+            let line = &lines[self.line];
+            if self.col >= line.len() {
+                self.line += 1;
+                self.col = 0;
+                continue;
+            }
+            let n = match self.every {
+                None => share.fits(line.len() - self.col),
+                Some(_) if self.countdown > 0 => {
+                    self.countdown -= 1;
+                    return Ok(());
+                }
+                Some(_) => share.fits(1),
+            };
+            if n == 0 {
+                return Ok(());
+            }
+            if let Some(k) = self.every {
+                self.countdown = k - 1;
+            }
+            let row = i64::from(self.at_row) + self.line as i64;
+            let col = TEXT_COL + self.col as i64;
+            share.write(x, (col, row), &line[self.col..self.col + n], at)?;
+            self.col += n;
+            if self.col >= line.len() {
+                self.line += 1;
+                self.col = 0;
+            }
+            if self.every.is_some() {
+                return Ok(());
+            }
+        }
+        Ok(())
+    }
+}
