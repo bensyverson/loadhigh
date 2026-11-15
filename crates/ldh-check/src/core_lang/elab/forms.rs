@@ -307,10 +307,20 @@ impl<'a> Elab<'a, '_> {
             .find(|e| words.contains(&self.word_before(e)))
     }
 
-    /// The word just before expression `e` in its source.
+    /// The word just before expression `e` in its source, outside any
+    /// parentheses written around it: the Core drops them, so `e` starts
+    /// inside them (`say ("hi")` is `say`'s operand).
     pub(super) fn word_before(&self, e: &Expr<'a>) -> &'a str {
         let src = self.files[e.origin.file.0 as usize].source();
-        let before = src[..e.origin.span.start as usize].trim_end();
+        let mut o = e.origin;
+        loop {
+            let out = self.parenthesized_origin(o);
+            if out.span == o.span {
+                break;
+            }
+            o = out;
+        }
+        let before = src[..o.span.start as usize].trim_end();
         let start = before
             .rfind(|c: char| !(c.is_alphanumeric() || c == '_'))
             .map_or(0, |i| i + 1);

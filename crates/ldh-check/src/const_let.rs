@@ -138,9 +138,9 @@ fn calls_in_holes<'a>(
             let (start, end) = call.range();
             let span = parse.span(start, end);
             let d = match def {
-                // A proc with no result is D-NO-RESULT alone (rulings ▸
-                // Forty-seventh round 1).
-                Def::Proc
+                // A proc or task with no result is D-NO-RESULT alone
+                // (rulings ▸ Forty-seventh round 1, Forty-eighth round 18).
+                Def::Proc | Def::Task
                     if program.expr_types.get(&NodeKey::of(file, call)) == Some(&Ty::Unit) =>
                 {
                     continue;

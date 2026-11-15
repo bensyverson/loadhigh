@@ -15,6 +15,10 @@ Holes: {n} digits, {n:3} width 3, {n:03} zero-padded, {n:+} signed, {v:fx}
 one decimal of an fx, {e} an enum value's or table row's name, {s.name} a
 text field. A hole may hold any expression when shown at once, but no proc
 call (rand included): bind it to a let first. A literal brace is \{ or \}.
+A template is stored wherever it is not the operand of say, text ... at or
+a menu item (a let, a field, an argument, a result), and a stored
+template's holes must be names, field paths, cells, constants or members:
+compute anything else into a let first.
 
 Text goes to the fixed layer when the scene has one (hud, messages), else
 to the background. say and dialog need a box: messages rows 4 at row 14.

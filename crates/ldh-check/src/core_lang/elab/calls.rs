@@ -95,7 +95,7 @@ impl<'a> Elab<'a, '_> {
                 self.drop_args(c);
                 Val::unknown(c.origin, Reported::upstream(Upstream::Resolver))
             }
-            Res::Item(Def::Task) => self.not_callable(c, "a task called outside await"),
+            Res::Item(Def::Task) => self.bare_task_call(c, n),
             _ => match self.not_a_callee(c, n, res) {
                 Some(v) => v,
                 None => self.not_callable(c, "a call of this callee"),

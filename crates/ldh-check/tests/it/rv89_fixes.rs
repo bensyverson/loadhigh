@@ -91,9 +91,12 @@ fn a_top_level_let_reading_rand_is_let_not_constant_alone() {
 /// D-ANNOTATION-NEEDED.
 #[test]
 fn a_comprehension_no_place_types_still_needs_its_annotation() {
+    // The template is stored in A, and an array rule's element is no place
+    // (rulings ▸ Forty-eighth round 5, question 221), a fault of its own
+    // beside the annotation: this was D-ANNOTATION-NEEDED alone.
     assert_eq!(
         codes("let A = \"{[for i in 0..2: i][0]:2}\"\n"),
-        ["D-ANNOTATION-NEEDED"]
+        ["D-TEMPLATE-HOLE-NOT-ADDRESSABLE", "D-ANNOTATION-NEEDED"]
     );
 }
 

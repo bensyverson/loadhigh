@@ -21,7 +21,9 @@ script. Settings are fixed facts, written with no = or :.
 
 A scene's fields reset at every start, and its pools start empty. A
 top-level var keeps its value across scenes. Inside the scene, name a field
-bare (won); elsewhere write Play.won, legal only while Play is current.
+bare (won); elsewhere write Play.won, legal only while Play is current:
+an actor that can live in another scene may not name it, nor may a proc,
+task or fn it calls, nor another scene. Tests may.
 
 Every scene start is a cut: the first tick runs with the screen off, so its
 map and first draws cost nothing. After that a tick may write only about

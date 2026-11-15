@@ -1,8 +1,9 @@
 //! D-TEMPLATE-HOLE-NOT-ADDRESSABLE (03 ▸ Templates; 08; checker gap audit
-//! unit 6, leaf `6rUrBq`): a template that is stored (in a local, a `var`,
-//! a field, a top-level `let`) or passed to a task keeps its holes'
-//! sources, so a hole with a call or arithmetic is refused there; a
-//! template shown at once may hold any expression.
+//! unit 6, leaf `6rUrBq`; rulings ▸ Forty-eighth round 5): a template that
+//! is stored (anywhere but the operand of `say`, `text … at` or a menu
+//! item) keeps its holes' sources, so a hole that is no name, field path,
+//! cell, constant or member is refused there; a template shown at once may
+//! hold any expression. More in round48_templates.rs.
 
 fn all(src: &str) -> Vec<String> {
     let parse = ldh_syntax::check("t.ldh", src);
@@ -144,19 +145,40 @@ fn pin_a_stored_template_of_places_and_constants_checks_clean() {
 }
 
 #[test]
-fn pin_a_template_passed_to_a_proc_or_fn_is_not_stored() {
-    clean(&with(
+fn a_template_passed_to_a_proc_or_fn_is_stored() {
+    // It was a pin of the opposite until rulings ▸ Forty-eighth round 5
+    // (question 221): a template is stored wherever it is not shown at
+    // once, so a proc's or fn's parameter stores it as a task's does.
+    let src = with(
         "proc show(t: text) { }\nfn same(t: text) -> text { return t }\nproc p() {\n  show(\"{atk * 2}\")\n  let s = same(\"{atk + 1}\")\n}\n",
-    ));
+    );
+    assert_eq!(
+        all(&src),
+        vec![
+            refused("11:10", "parameter t of proc show", "atk * 2"),
+            refused("12:18", "parameter t of fn same", "atk + 1"),
+        ]
+    );
 }
 
 #[test]
-fn pin_holes_this_rule_leaves_to_the_open_question() {
-    // Casts, comparisons, logic and bit operations are neither a call nor
-    // arithmetic in 03's words; question 221.
-    clean(&with(
+fn casts_comparisons_logic_and_bit_operations_have_no_address() {
+    // A pin of the opposite until rulings ▸ Forty-eighth round 5 (question
+    // 221): a hole has an address only as a name, a field path, a cell, a
+    // constant or a member.
+    let src = with(
         "proc p() {\n  let a = \"{atk as u16} {atk == 3} {flag && flag} {atk & 1} {!flag}\"\n}\n",
-    ));
+    );
+    assert_eq!(
+        all(&src),
+        vec![
+            refused("9:13", "a", "atk as u16"),
+            refused("9:26", "a", "atk == 3"),
+            refused("9:37", "a", "flag && flag"),
+            refused("9:52", "a", "atk & 1"),
+            refused("9:62", "a", "!flag"),
+        ]
+    );
 }
 
 #[test]

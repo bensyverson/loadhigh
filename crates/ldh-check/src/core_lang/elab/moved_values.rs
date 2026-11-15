@@ -33,6 +33,45 @@ impl<'a> Elab<'a, '_> {
         }
     }
 
+    /// Task `n` called without `await`. One that declares no result is
+    /// typed as its call, `()`, so where a value stands it is D-NO-RESULT
+    /// alone (rulings ▸ Forty-eighth round 18; fit_typed.rs), and the CST
+    /// passes leave out D-TASK-WITHOUT-AWAIT there (effects/callables.rs ▸
+    /// call_kind); a call statement of it is theirs
+    /// ([`Self::call_statement`]), as is any bare call of a task with a
+    /// result.
+    pub(super) fn bare_task_call(
+        &mut self,
+        c: &super::super::tree::Call<'a>,
+        n: &str,
+    ) -> super::Val {
+        let unit = self
+            .decls
+            .syms
+            .callable(n)
+            .is_some_and(|s| s.ret == crate::ty::Ty::Unit);
+        if unit {
+            self.declared_call(c, n, crate::symbols::Def::Task)
+        } else {
+            self.not_callable(c, "a task called outside await")
+        }
+    }
+
+    /// `call` standing as a statement (a call statement, a match arm's
+    /// whole expression): a task's, outside `await`, is the CST passes'
+    /// D-TASK-WITHOUT-AWAIT, since a task is called only under `await`
+    /// ([`Self::bare_task_call`]).
+    pub(super) fn call_statement(
+        &mut self,
+        call: ldh_ir::ast::Call,
+        at: Origin,
+    ) -> Result<ldh_ir::ast::StmtKind, super::Reported> {
+        match call.callee {
+            ldh_ir::ast::Callee::Task(_) => Err(self.elsewhere(at, "a task called outside await")),
+            _ => Ok(ldh_ir::ast::StmtKind::Call(call)),
+        }
+    }
+
     /// D-TYPE-AS-VALUE for `sprite.m`, a part's enum named alone where a
     /// value or a place stands (`lead.Hat`), spanning from `at`'s start to
     /// `m`'s end, as the walk spanned it (parts.rs ▸ part_enum_as_value).

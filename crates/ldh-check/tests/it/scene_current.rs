@@ -2,7 +2,8 @@
 //! 2; checker gap audit unit 6, leaf `6rUrBq`): an actor that names a
 //! scene's field from outside (`Level.won`, `Level.map`) must only ever be
 //! live in that scene; a map legend's spawns, an actor's spawns and the
-//! spawns of the procs and tasks a scene calls count.
+//! spawns of the procs and tasks a scene calls count. Callables and
+//! scenes (rulings ▸ Forty-eighth round 6): round48_scene_fields.rs.
 
 fn all(src: &str) -> Vec<String> {
     let parse = ldh_syntax::check("t.ldh", src);
@@ -136,12 +137,21 @@ fn pin_an_actor_in_two_scenes_may_name_vars_and_its_own_fields() {
 }
 
 #[test]
-fn pin_procs_tests_and_scenes_are_not_judged() {
-    // 03 names an actor that can live in another scene; a proc the actor
-    // calls, and a scene naming another's field, are question 222.
-    clean(&format!(
+fn procs_an_actor_calls_and_scenes_naming_another_scenes_field_are_judged() {
+    // This pinned both as not judged until rulings ▸ Forty-eighth round 6
+    // (question 222): a callable names what its body names, so the actor
+    // is judged at its call, and a scene naming another scene's field is
+    // refused outright. Tests stay free (round48_scene_fields.rs).
+    let src = format!(
         "actor Coin 8x8 {{\n  every frame {{\n    win()\n  }}\n}}\nproc win() {{\n  Level.won = true\n}}\n{LEVEL}scene Bonus {{\n  spawn Coin(pos: (8, 8))\n  if Level.won {{ wait 1 }}\n}}\n"
-    ));
+    );
+    assert_eq!(
+        all(&src),
+        vec![
+            refused("3:5", "Coin", "Bonus", "Level.won", "Level"),
+            "15:6 D-SCENE-NOT-CURRENT: Bonus names Level.won, which exists only while Level is current | move the field to a program-wide var, or read it only from Level's own code".to_owned(),
+        ]
+    );
 }
 
 /// The fastest of three checks of `src`.

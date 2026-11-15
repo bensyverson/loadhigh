@@ -285,6 +285,13 @@ fn no_result(ctx: &Context<'_, '_>, file: usize, c: &Call<'_>) -> bool {
     ctx.expr_types.get(&key) == Some(&crate::ty::Ty::Unit)
 }
 
+/// Whether call `c` gives `()` where a value stands: an expression (a
+/// whole right-hand side included), not a call statement or a match arm's
+/// whole expression, which stand as statements.
+fn bare_value(ctx: &Context<'_, '_>, file: usize, c: &Call<'_>) -> bool {
+    c.pos != CallPos::Arm && c.node.kind() == NodeKind::CallExpr && no_result(ctx, file, c)
+}
+
 pub(crate) fn is_proc_call(c: &Call<'_>) -> bool {
     matches!(c.callee, Callee::User(Def::Proc)) || (c.callee == Callee::Builtin && c.name == "rand")
 }
@@ -293,6 +300,9 @@ pub(crate) fn is_proc_call(c: &Call<'_>) -> bool {
 fn call_kind(ctx: &Context<'_, '_>, body: &Body<'_>, call: &Call<'_>) -> Option<Diagnostic> {
     let text = call.node.text();
     match (call.callee, call.await_kw) {
+        // A task with no result where a value stands is D-NO-RESULT alone
+        // (rulings ▸ Forty-eighth round 18): the elaborator's.
+        (Callee::User(Def::Task), None) if bare_value(ctx, body.file, call) => None,
         // A task that never waits gets D-TASK-NEVER-WAITS, whose fix makes
         // it a proc, after which a bare call of it is right: this rule
         // stays quiet there, so the two fixes compose.

@@ -3,8 +3,9 @@
 //! or a clause. A pattern's shape is no judge's rule: where it does not fit
 //! its type, today's checker reports it (patterns.rs, qualified_pattern.rs),
 //! so the elaborator reports nothing of its own there ([`Elab::elsewhere`]),
-//! except a `none` arm, which rulings ▸ Sixty-first round 1 refuses and
-//! today's checker accepts, and a keyword or text pattern of another type,
+//! except a `none` arm on an optional, which rulings ▸ Sixty-first round 1
+//! refuses (on a name unwrapped and then waited on, the flow walk's), and
+//! a keyword or text pattern of another type,
 //! which no check of the walk reports (review rv75a F2): D-TYPE-MISMATCH,
 //! worded by where the pattern stands, as a qualified pattern of another
 //! type is (pattern_rules.rs).
@@ -104,6 +105,10 @@ impl<'a> Elab<'a, '_> {
                 None => Err(self.defect(at, "Choice has no Back".to_owned())),
             },
             ("true" | "false", t) => Err(self.pattern_mismatch(t, "bool", k, (at, decl))),
+            // `none` against a name a `let` clause unwrapped, typed here as
+            // the plain reference: D-NEVER-NONE where the unwrapping holds,
+            // and this refusal where a wait ended it, are the flow walk's,
+            // which alone knows which (optional_never.rs ▸ judge_none_arm).
             _ => Err(self.elsewhere(at, "a keyword pattern of another type")),
         }
     }

@@ -94,6 +94,7 @@ mod single_kind;
 mod sources;
 mod sprites_cycle;
 mod std_modules;
+mod stored_template_holes;
 mod stored_templates;
 mod strings;
 mod symbols;

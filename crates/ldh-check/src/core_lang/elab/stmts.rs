@@ -491,7 +491,7 @@ impl<'a> Elab<'a, '_> {
         let v = self.call(c, &Want::Nothing);
         let e = self.typed(v)?;
         match e.kind {
-            ldh_ir::ast::ExprKind::Call(call) => Ok(SK::Call(call)),
+            ldh_ir::ast::ExprKind::Call(call) => self.call_statement(call, c.origin),
             // A call whose argument was refused (calls.rs ▸ declared_call).
             ldh_ir::ast::ExprKind::Error => Err(Reported::issued()),
             _ => Err(self.defect(c.origin, "a call statement that is no call".to_owned())),

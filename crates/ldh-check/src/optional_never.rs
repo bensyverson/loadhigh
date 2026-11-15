@@ -90,11 +90,45 @@ impl<'a> Walk<'_, 'a> {
         }
     }
 
-    /// A `none =>` arm, pattern `p`, of a `match` on `s`, when `s` is a
-    /// name known to exist (question 311).
+    /// A `none =>` arm, pattern `p`, of a `match` on `s`: D-NEVER-NONE when
+    /// `s` is a name known to exist (question 311). A name a `let` clause
+    /// unwrapped in a scope open here, whose unwrapping a wait ended, is
+    /// optional again, and a `none =>` arm on an optional is refused
+    /// (rulings ▸ Sixty-first round 1): the elaborator types the name as
+    /// the plain reference there, so that refusal is this walk's, worded
+    /// as the elaborator's on a plain optional (elab/patterns.rs ▸
+    /// keyword_pattern; leaf `UASDw9`).
     pub(super) fn judge_none_arm(&mut self, p: Node<'a>, s: Expr<'a>) {
-        if let Expr::Name(_) = s {
+        let Expr::Name(_) = s else { return };
+        let Some(key) = self.key_of(s) else { return };
+        if self.never_none(s.syntax(), key).is_some() {
             self.judge_subject(p, s, Form::NoneArm);
+            return;
+        }
+        let typed = self
+            .program
+            .expr_types
+            .get(&NodeKey::of(self.file, s.syntax()));
+        if let Some(Ty::Optional(inner)) = typed
+            && self.state.is_some()
+            && self.is_unwrapped_let(key)
+        {
+            let (start, end) = p.range();
+            let want = inner.to_string();
+            let place = crate::pattern_rules::pattern_place("match");
+            let d = Diagnostic::from_catalog(
+                Code::TypeMismatch,
+                self.program.files[self.file].span(start, end),
+                &[
+                    ("want", &want),
+                    ("place", &place),
+                    ("got", "none"),
+                    ("expr", "none"),
+                ],
+            )
+            .expect("08's template, filled with its holes")
+            .with_item(label(&self.item, start));
+            self.out.push(d);
         }
     }
 

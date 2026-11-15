@@ -221,7 +221,7 @@ impl<'a> Elab<'a, '_> {
         self.arm_statement = outer;
         let e = self.typed(e)?;
         let kind = match e.kind {
-            ldh_ir::ast::ExprKind::Call(call) => SK::Call(call),
+            ldh_ir::ast::ExprKind::Call(call) => self.call_statement(call, v.origin)?,
             ldh_ir::ast::ExprKind::Spawn(spawn) => SK::Spawn {
                 spawn,
                 otherwise: None,
