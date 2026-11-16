@@ -797,6 +797,10 @@ catalog! {
         "{decl} holds itself via {via}, so it has no size",
         "hold an index into an array of them, or an actor reference, instead",
         [("decl", "record Q"), ("via", "Q.r")];
+    SavedReference = "D-SAVED-REFERENCE", Never,
+        "{place}: a saved var cannot hold an actor reference, which always reads none",
+        "save what identifies the actor instead: an index, or a field of its kind",
+        [("place", "var target: Ball?")];
     CheckerGap = "D-CHECKER-GAP", Never,
         "the checker cannot type this yet: {what}",
         "write it another way for now: this is a gap in ldh check, not a rule of the language",

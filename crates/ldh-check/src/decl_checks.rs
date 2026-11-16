@@ -5,16 +5,17 @@
 //! fields and a callable's parameters), D-SHADOWS-BUILTIN for a top-level
 //! binding or an owner's field, D-INOUT-IN-TASK, W-TASK-COPIES-ARG,
 //! D-PROTOCOL-FIELD-MISSING, D-UNKNOWN-TARGET, D-SRAM-SIZE,
-//! D-TABLE-PAYLOAD-UNION, D-RNG-SEED-ZERO and D-UNKNOWN-FRAME for a
-//! sprite's animation list (looks.rs ▸ anim_frames); a sprite's part names are
-//! decl_items.rs's, with a manifest's. Each keeps the walk's wording, span and item.
+//! D-TABLE-PAYLOAD-UNION, D-RNG-SEED-ZERO, D-SAVED-REFERENCE and
+//! D-UNKNOWN-FRAME for a sprite's animation list (looks.rs ▸ anim_frames);
+//! a sprite's part names are decl_items.rs's, with a manifest's. Each keeps
+//! the walk's wording, span and item.
 //! D-TYPE-HOLDS-ITSELF reads the whole program's records and unions at
 //! once, since a cycle may cross files (holds_itself.rs).
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::Parse;
 use ldh_syntax::TokenKind;
-use ldh_syntax::ast::{Item, ItemKind, Name, Node};
+use ldh_syntax::ast::{Binding, Item, ItemKind, Name, Node};
 
 use crate::builtins;
 use crate::program::CheckedProgram;
@@ -310,7 +311,8 @@ impl<'a> Decls<'a, '_> {
     }
 
     /// D-SHADOWS-BUILTIN at a top-level `var` or `let` named like a
-    /// global built-in.
+    /// global built-in, and D-SAVED-REFERENCE at a `var … saved` whose
+    /// written type holds an actor reference anywhere.
     fn top_binding(&mut self, item: &Item<'a>, name: &str) {
         let keyword = if item.kind == ItemKind::Var {
             "var"
@@ -318,7 +320,10 @@ impl<'a> Decls<'a, '_> {
             "let"
         };
         self.label = format!("{keyword} {name}");
-        let Some(n) = item.binding().and_then(|b| b.name()) else {
+        let Some(binding) = item.binding() else {
+            return;
+        };
+        let Some(n) = binding.name() else {
             return;
         };
         if guards(n.text, false) {
@@ -330,6 +335,33 @@ impl<'a> Decls<'a, '_> {
                 &[("decl", &decl), ("name", n.text)],
             );
         }
+        if item.kind == ItemKind::Var && binding.is_saved() {
+            self.saved_reference(binding, n);
+        }
+    }
+
+    /// D-SAVED-REFERENCE at a `var … saved` whose written type is or
+    /// holds an actor reference anywhere (question 727 (a)): a reference
+    /// made before a scene start reads `none` (04 §3 ▸ Lifecycle,
+    /// Revision 560), and a power-on is one, so a reference brought back
+    /// by `restore` or kept across a power cycle is always `none`.
+    fn saved_reference(&mut self, binding: Binding<'a>, name: Name<'a>) {
+        let Some(written) = binding.ty() else {
+            return;
+        };
+        let Ok(ty) = self.syms.resolve_type(written) else {
+            return;
+        };
+        if !holds_ref(self.syms, &ty) {
+            return;
+        }
+        let place = format!("var {}: {}", name.text, written.syntax().text());
+        self.report(
+            Code::SavedReference,
+            name.token.start,
+            name.token.end(),
+            &[("place", &place)],
+        );
     }
 
     /// D-TABLE-PAYLOAD-UNION at each column of a union with a payload,
@@ -399,6 +431,40 @@ impl<'a> Decls<'a, '_> {
 /// anywhere, an actor's own only in an actor (`actor`).
 fn guards(name: &str, actor: bool) -> bool {
     builtins::GLOBAL_GUARDED.contains(&name) || (actor && builtins::OWNER_GUARDED.contains(&name))
+}
+
+/// Whether a value of type `ty` is or holds an actor reference anywhere:
+/// itself, an optional, an array's or a ring's element, a record's field
+/// at any depth, or a union's variant payload. An explicit stack, as the
+/// checker's recursions have a stack budget, and a set of the records and
+/// unions already read, since one may hold itself (D-TYPE-HOLDS-ITSELF).
+fn holds_ref<'p, 's>(syms: &'s Symbols<'p>, ty: &'s Ty) -> bool {
+    let mut seen = std::collections::HashSet::new();
+    let mut work = vec![ty];
+    while let Some(ty) = work.pop() {
+        match ty {
+            Ty::Kind(_) | Ty::Protocol(_) => return true,
+            Ty::Optional(inner) | Ty::Array(inner, _) | Ty::Ring(inner, _) => work.push(inner),
+            Ty::Record(name) => {
+                if seen.insert(name.as_str())
+                    && let Some(fields) = syms.records.get(name.as_str())
+                {
+                    work.extend(fields.iter().map(|f| &f.ty));
+                }
+            }
+            Ty::Union(name) => {
+                if seen.insert(name.as_str())
+                    && let Some(variants) = syms.unions.get(name.as_str())
+                {
+                    for v in variants {
+                        work.extend(v.fields.iter().map(|f| &f.ty));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 /// Whether union `u` has a variant with a payload.

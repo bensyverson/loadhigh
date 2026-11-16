@@ -5,7 +5,7 @@
 //! an actor into the same walk group and slot, whose generation starts
 //! over at the scene's start (leaf `RZBxRI`).
 
-use crate::support::{input, parse_clean, run};
+use crate::support::{input, not_run, parse_clean, run};
 
 const GAME: &str = "game G { target: dmg, edition: 1 }\n";
 
@@ -106,12 +106,13 @@ fn a_scene_fields_reference_starts_over_at_a_restart() {
 
 const SAVING: &str = "game G { target: dmg, edition: 1, sram: 8192 }\n";
 
-/// The checker accepts a reference in a `saved` var (no rule refuses
-/// one), so a `restore` in the next scene brings back a reference to an
-/// actor that ended with its scene: it reads none, though the new scene
-/// spawned into its slot.
+/// A reference in a `saved` var is refused (D-SAVED-REFERENCE, question
+/// 727 (a)): since leaf `RZBxRI` a reference made before a scene start
+/// reads `none` (04 §3 ▸ Lifecycle, Revision 560), and a power-on is one,
+/// so a `restore` in the next scene can bring back only `none`. The probe
+/// keeps its refusal, as a program the checker refuses has no typed AST.
 #[test]
-fn a_saved_reference_restored_after_a_goto_reads_none() {
+fn a_saved_reference_restored_after_a_goto_is_refused() {
     let src = format!(
         "{SAVING}actor Ball 8x8 {{\n  loop {{ yield }}\n}}\n\
          var r: Ball? = none saved\nvar got: bool = false\nvar after: u8 = 9\n\
@@ -119,16 +120,15 @@ fn a_saved_reference_restored_after_a_goto_reads_none() {
          scene T {{\n  r = none\n  spawn Ball\n  wait 1\n  got = restore(0)\n  \
          if let x = r {{ after = 1 }} else {{ after = 0 }}\n  wait 10\n}}\nstart S\n"
     );
-    let v = last(&src, 6);
-    assert_eq!(v["got"], 1);
-    assert_eq!(v["after"], 0);
+    let files = parse_clean("t.ldh", &src);
+    not_run(&files, "D-SAVED-REFERENCE");
 }
 
 /// Across a test's `power_cycle` too: the save memory survives, the
-/// actor its reference named does not, and the power-on's spawn into the
-/// same slot is another actor.
+/// actor its reference named does not, so the checker refuses the
+/// declaration (question 727 (a)).
 #[test]
-fn a_saved_reference_restored_after_a_power_cycle_reads_none() {
+fn a_saved_reference_restored_after_a_power_cycle_is_refused() {
     let src = format!(
         "{SAVING}actor Ball 8x8 {{\n  loop {{ yield }}\n}}\n\
          var r: Ball? = none saved\nvar live: bool = false\n\
@@ -137,13 +137,7 @@ fn a_saved_reference_restored_after_a_power_cycle_reads_none() {
          tick 3\n  expect live\n  expect restore(0)\n  expect r == none\n}}\n"
     );
     let files = parse_clean("t.ldh", &src);
-    let checked = crate::support::check(&files);
-    let options = ldh_interp::TestOptions {
-        only: None,
-        step_budget: ldh_interp::STEPS_PER_TICK,
-    };
-    let r = ldh_interp::run_tests(&checked, &options, &mut || ldh_interp::Control::Go).unwrap();
-    assert_eq!(r.reports[0].outcome, ldh_interp::TestOutcome::Passed);
+    not_run(&files, "D-SAVED-REFERENCE");
 }
 
 /// A stored template naming an actor's field, shown in the next scene

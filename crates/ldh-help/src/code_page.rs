@@ -189,6 +189,10 @@ const EXAMPLES: &[(&str, &str)] = &[
         include_str!("../text/codes/D-TYPE-HOLDS-ITSELF.md"),
     ),
     (
+        "D-SAVED-REFERENCE",
+        include_str!("../text/codes/D-SAVED-REFERENCE.md"),
+    ),
+    (
         "D-LEGEND-SPAWN-SINGLE",
         include_str!("../text/codes/D-LEGEND-SPAWN-SINGLE.md"),
     ),
