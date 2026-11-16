@@ -41,6 +41,7 @@ use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Expr, FieldExpr, Item, ItemKind, MapOf, Node, Place, PlaceSeg};
 
+use crate::global_writes::Writes;
 use crate::parts_shared::Facts;
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::shown_params::ShownParams;
@@ -108,8 +109,9 @@ pub(crate) fn check<'a>(
     program: &CheckedProgram<'a>,
     defaults: &Defaults<'a>,
     shown: &ShownParams<'a>,
+    writes: &Writes<'a>,
 ) -> Vec<Diagnostic> {
-    let uses = Uses::collect(program, defaults, shown);
+    let uses = Uses::collect(program, defaults, shown, writes);
     if !uses.any() {
         return Vec::new();
     }

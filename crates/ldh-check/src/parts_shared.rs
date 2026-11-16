@@ -6,10 +6,11 @@
 //! 106): the kinds the scene's own body spawns (its script and handlers),
 //! the kinds its map's legend spawns, and, transitively, the kinds those
 //! actors' bodies spawn and the kinds spawned by the program's procs and
-//! tasks that any of them calls. A kind's pool counts only where a spawn
-//! the scene reaches names it (or a body it reaches passes it to a callee
-//! that may spawn into it), as its size up to two (a literal size or a
-//! top-level `let` of one), however many `spawn` statements name it; its
+//! tasks that any of them calls. Each of a kind's pools counts only where
+//! a spawn the scene reaches names it (or a body it reaches passes it to a
+//! callee that may spawn into it), as its size up to two (a literal size
+//! or a top-level `let` of one), however many `spawn` statements name it,
+//! every pool of the kind so counted adding up (review rv136 F2); its
 //! single slot counts one where a spawn the scene reaches names no pool,
 //! a pooled kind's included (question 632 (a); 03 ▸ Single kinds). A map
 //! chosen from a set (`map LEVELS[i]`) and a pool sized by anything else
@@ -424,6 +425,17 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
             let Some(name) = scene.name() else { continue };
             let mut counts: HashMap<&str, u64> = HashMap::new();
             let (pools, singles) = (facts.pools(&scene), facts.singles(&scene));
+            // What every pool of each kind the scene can spawn into holds,
+            // each counting up to two (04 Revision 141: "every pool of its
+            // kind"; review rv136 F2: `KindSig::pool` is only the last
+            // declared).
+            let mut pooled: HashMap<&str, u64> = HashMap::new();
+            for &p in &pools {
+                if let Some(sig) = syms.pools.get(p) {
+                    let size = facts.pool_sizes.get(p).map_or(1, |&n| n.min(2));
+                    *pooled.entry(sig.kind).or_default() += size;
+                }
+            }
             for kind in facts.held(&scene) {
                 let Some((Some(sprite), _)) = facts.actors.get(kind) else {
                     continue;
@@ -436,13 +448,8 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                 // fills it (question 632 (a)).
                 let slots = match syms.kinds.get(kind).and_then(|k| k.pool) {
                     None => 1,
-                    Some(p) => {
-                        let pool = if pools.contains(p) {
-                            facts.pool_sizes.get(p).map_or(1, |&n| n.min(2))
-                        } else {
-                            0
-                        };
-                        pool + u64::from(singles.contains(kind))
+                    Some(_) => {
+                        pooled.get(kind).copied().unwrap_or(0) + u64::from(singles.contains(kind))
                     }
                 };
                 *counts.entry(sprite).or_default() += slots;

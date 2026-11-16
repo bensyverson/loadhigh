@@ -172,14 +172,13 @@ fn a_parameter_written_through_an_inout_and_returned_whole_is_not_shown() {
     ));
 }
 
-/// Red (found by fix133, outside rv133 F1): a parameter's default left
-/// out of a call is read as a shown argument only where its own `fn`
-/// shows the parameter (template_walk.rs ▸ Walker::passed), so one its
-/// `fn` writes into an `inout` place the caller shows escapes; the
-/// interpreter stops at power-on ("a value read before it is
-/// initialized").
+/// Found by fix133, outside rv133 F1: a parameter's default left out of
+/// a call was read as a shown argument only where its own `fn` showed the
+/// parameter, so one its `fn` wrote into an `inout` place the caller
+/// shows escaped, and the interpreter stopped at power-on ("a value read
+/// before it is initialized"). A body leaving out a text default reads
+/// its holes (question 726 (a)).
 #[test]
-#[ignore = "red probe: fix133, a left-out default written through an inout"]
 fn a_left_out_default_written_through_an_inout_into_a_shown_local_reads_a_later_var() {
     has(
         "fn put(inout o: text, s: text = \"<{later}>\") {\n  o = s\n}\nfn g() -> text {\n  var out: text = \"\"\n  put(&out)\n  return \"{out}\"\n}\nvar W: text = g()\nvar later: u8 = 3\n",
@@ -187,10 +186,10 @@ fn a_left_out_default_written_through_an_inout_into_a_shown_local_reads_a_later_
     );
 }
 
-/// Red (found by fix133, not about `inout`): the same through a return:
-/// `k` returns its left-out default whole and `g` shows it.
+/// Found by fix133, not about `inout`: the same through a return: `k`
+/// returns its left-out default whole and `g` shows it (question 726
+/// (a)).
 #[test]
-#[ignore = "red probe: fix133, a left-out default returned and shown"]
 fn a_left_out_default_returned_into_a_shown_local_reads_a_later_var() {
     has(
         "fn k(s: text = \"<{later}>\") -> text {\n  return s\n}\nfn g() -> text {\n  let t: text = k()\n  return \"{t}\"\n}\nvar W: text = g()\nvar later: u8 = 3\n",

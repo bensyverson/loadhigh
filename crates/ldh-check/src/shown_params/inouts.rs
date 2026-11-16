@@ -3,8 +3,37 @@
 
 use std::collections::HashMap;
 
-use super::Body;
 use super::scopes::Name;
+use super::{Body, ShownParams};
+
+impl ShownParams<'_> {
+    /// Each pair `(o, q)` of `fn` `name`'s parameters such that `inout`
+    /// parameter `o` may hold, when it returns, what `q` held when it was
+    /// called (global_writes.rs).
+    pub(crate) fn fills(&self, name: &str) -> &[(usize, usize)] {
+        self.fills.get(name).map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether any `fn` fills an `inout` parameter from another.
+    pub(crate) fn writes_back(&self) -> bool {
+        !self.fills.is_empty()
+    }
+}
+
+/// Each `fn`'s fills, in a fixed order, for those with any.
+pub(super) fn fills<'a>(
+    bodies: &HashMap<&'a str, Body<'a>>,
+) -> HashMap<&'a str, Vec<(usize, usize)>> {
+    bodies
+        .iter()
+        .filter(|(_, b)| !b.fills.is_empty())
+        .map(|(&name, b)| {
+            let mut pairs: Vec<(usize, usize)> = b.fills.iter().copied().collect();
+            pairs.sort_unstable();
+            (name, pairs)
+        })
+        .collect()
+}
 
 impl Body<'_> {
     /// The pairs `(o, q)` of [`Body::fills`] its flow now gives that it

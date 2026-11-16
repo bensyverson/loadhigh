@@ -73,6 +73,23 @@ fn rv133_f1_a_let_copying_a_var_through_an_inout_is_not_constant() {
     );
 }
 
+/// Question 726 (a): a left-out text default returned whole and shown by
+/// the body that called it, which power-on would stop on; and the same
+/// default stored by one initializer and shown by a later one (found by
+/// fix136).
+#[test]
+fn q726_a_left_out_text_default_shown_by_its_caller_or_a_later_initializer_is_refused() {
+    let k = "fn k(s: text = \"<{later}>\") -> text {\n  return s\n}\n";
+    let returned = verdict(&format!(
+        "{k}fn g() -> text {{\n  let t: text = k()\n  return \"{{t}}\"\n}}\nvar W: text = g()\nvar later: u8 = 3\n"
+    ));
+    assert!(returned.contains("D-VAR-NOT-STARTED"), "{returned}");
+    let stored = verdict(&format!(
+        "{k}var W: text = k()\nfn sh(t: text) -> text {{\n  return \"{{t}}\"\n}}\nvar B: text = sh(W)\nvar later: u8 = 3\n"
+    ));
+    assert!(stored.contains("D-VAR-NOT-STARTED"), "{stored}");
+}
+
 /// Exploration: every candidate's verdict, printed.
 #[test]
 #[ignore = "exploration: rv133"]

@@ -6,7 +6,11 @@
 //! table row's, reads its holes as it runs, and so does an initializer or
 //! a default that passes one to a parameter its `fn` shows in a hole, or
 //! leaves out such a parameter whose default holds one (03 Revision 300;
-//! shown_params.rs; review rv130 F3).
+//! shown_params.rs; review rv130 F3), and a body that leaves out a `fn`'s
+//! text default reads it whether or not the `fn` shows it (question 726
+//! (a)). A `var` shown holds its own template and those written into it
+//! through `inout` parameters before the read, in declaration order, or by
+//! a default (global_writes.rs; review rv136 F1).
 //!
 //! Each reached body, a default, a `fn` or a stored template, is read
 //! once for the whole program, and once per rule for what it holds that
@@ -20,12 +24,13 @@
 //! that reports walks only the bodies on the way to what it reports,
 //! which a refused program can make long for many starts at once.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Item, ItemKind, Node};
 
 use crate::components::components;
+use crate::global_writes::Writes;
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::shown_params::ShownParams;
 use crate::start_reach::{Defaults, Of};
@@ -33,7 +38,9 @@ use crate::symbols::Def;
 use crate::template_walk::{Layer, Met, Mode, Stored, Walker};
 
 mod visits;
+mod wrote;
 pub(crate) use visits::Visits;
+use wrote::Gathered;
 
 /// A body a start reaches.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -56,6 +63,9 @@ pub(crate) enum Body<'a> {
     /// body between its readers and its rows, so `n` readers of `n` rows
     /// cost `2n` edges, not `n²` (review rv133 F2). It has no nodes.
     Table(&'a str),
+    /// What the write at this index of [`Writes::list`] stores into its
+    /// `var`, and what the `var` held before it.
+    Wrote(usize),
 }
 
 /// Each `fn` the program declares: its file and its body.
@@ -118,6 +128,7 @@ pub(crate) struct Reach<'p, 'a> {
     program: &'p CheckedProgram<'a>,
     defaults: &'p Defaults<'a>,
     shown: &'p ShownParams<'a>,
+    writes: &'p Writes<'a>,
     /// Each body's index in `bodies`.
     ids: HashMap<Body<'a>, usize>,
     /// Each top-level `var` and `let`, the first of each name: its file
@@ -133,11 +144,13 @@ impl<'p, 'a> Reach<'p, 'a> {
         program: &'p CheckedProgram<'a>,
         defaults: &'p Defaults<'a>,
         shown: &'p ShownParams<'a>,
+        writes: &'p Writes<'a>,
     ) -> Self {
         let mut reach = Reach {
             program,
             defaults,
             shown,
+            writes,
             ids: HashMap::new(),
             stored: HashMap::new(),
             rows: HashMap::new(),
@@ -186,6 +199,7 @@ impl<'p, 'a> Reach<'p, 'a> {
                 }
             }
         }
+        keys.extend((0..writes.list.len()).map(Body::Wrote));
         reach.ids = keys.iter().enumerate().map(|(k, b)| (*b, k)).collect();
         let fns: HashMap<&'a str, (usize, Node<'a>)> = named.into_iter().collect();
         let bodies = keys
@@ -225,30 +239,14 @@ impl<'p, 'a> Reach<'p, 'a> {
                     edges,
                 };
             }
+            Body::Wrote(k) => return self.wrote(k),
         };
-        let mut nodes = Vec::new();
-        let mut edges = Vec::new();
-        let mut seen = HashSet::new();
-        let mut add = |j: usize, edges: &mut Vec<usize>| {
-            if seen.insert(j) {
-                edges.push(j);
-            }
-        };
+        let mut got = Gathered::default();
+        // A `var`'s initializer reads the others as they stand at its
+        // start; any other body may run anywhere.
+        let dated = matches!(body, Body::Stored(_));
         if let Some(n) = n {
-            self.walker().walk(
-                file,
-                n,
-                mode,
-                |t, l| self.has_row(t, l),
-                |m| {
-                    for j in self.edges(file, &m) {
-                        add(j, &mut edges);
-                    }
-                    if m.live {
-                        nodes.push(m.node);
-                    }
-                },
-            );
+            self.gather(file, n, mode, dated, &mut got);
         }
         // The templates a value starts with when its declaration gives
         // none: a `var`'s type's defaults with no initializer, a table's
@@ -279,14 +277,20 @@ impl<'p, 'a> Reach<'p, 'a> {
         };
         for i in held {
             if let Some(&j) = self.ids.get(&Body::Shown(i)) {
-                add(j, &mut edges);
+                got.add(j);
+            }
+        }
+        // What defaults write into the `var`, wherever they run.
+        if let Body::Stored(name) = body {
+            for &k in self.writes.unordered(name) {
+                got.add(self.ids[&Body::Wrote(k)]);
             }
         }
         Reached {
             body,
             file,
-            nodes,
-            edges,
+            nodes: got.nodes,
+            edges: got.edges,
         }
     }
 
@@ -306,8 +310,9 @@ impl<'p, 'a> Reach<'p, 'a> {
     }
 
     /// The bodies node `m` in `file` reaches: the defaults it leaves out,
-    /// the `fn` it calls, and the stored template it reads.
-    fn edges(&self, file: usize, m: &Met<'a>) -> Vec<usize> {
+    /// the `fn` it calls, and the stored template it reads, a `var`'s as
+    /// it stands at `m` when `dated`.
+    fn edges(&self, file: usize, m: &Met<'a>, dated: bool) -> Vec<usize> {
         let program = self.program;
         let mut out: Vec<usize> = Vec::new();
         for &(i, layer) in &m.defaults {
@@ -329,7 +334,10 @@ impl<'p, 'a> Reach<'p, 'a> {
             out.extend(self.ids.get(&Body::Fn(callee.text().trim())));
         }
         match m.stored {
-            Some(Stored::Global(name, _)) => out.extend(self.ids.get(&Body::Stored(name))),
+            Some(Stored::Global(name, _)) => {
+                let at = dated.then_some((file, node.range().0));
+                out.extend(self.global(name, at));
+            }
             Some(Stored::Rows(table)) => {
                 if let Some((&key, _)) = self.rows.get_key_value(table) {
                     out.extend(self.ids.get(&Body::Table(key)));
@@ -362,6 +370,7 @@ impl<'p, 'a> Reach<'p, 'a> {
                 None => format!("a row of table {table}"),
             },
             Body::Table(table) => format!("table {table}"),
+            Body::Wrote(k) => format!("var {}", self.writes.list[k].global),
         }
     }
 
@@ -404,7 +413,7 @@ impl<'p, 'a> Reach<'p, 'a> {
                 out.push(Root {
                     root: m.node.range(),
                     node: Some(m.node),
-                    reached: self.edges(file, &m),
+                    reached: self.edges(file, &m, true),
                 });
             },
         );

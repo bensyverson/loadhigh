@@ -8,6 +8,7 @@ use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Item, ItemKind, Node, Place};
 
 use super::Range;
+use crate::global_writes::{When, Writes};
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::shown_params::ShownParams;
 use crate::start_reach::Defaults;
@@ -35,14 +36,29 @@ impl Step<'_> {
 
 /// Where the bodies of each kind are: the stored templates by name, the
 /// rows by table (each row's label and body), each labeled row by its
-/// table and label (the first of each), and each table's body that
-/// reaches all its rows; and the parameters each `fn` shows.
+/// table and label (the first of each), each table's body that reaches
+/// all its rows, and the first write's body, the others after it in
+/// order; the parameters each `fn` shows, and the writes into `var`s.
 pub(super) struct Index<'s, 'a> {
     pub stored: HashMap<&'a str, usize>,
     pub rows: HashMap<&'a str, Vec<(Option<&'a str>, usize)>>,
     pub labels: HashMap<(&'a str, &'a str), usize>,
     pub tables: HashMap<&'a str, usize>,
+    pub wrote: usize,
     pub shown: &'s ShownParams<'a>,
+    pub writes: &'s Writes<'a>,
+}
+
+impl<'a> Index<'_, 'a> {
+    /// The body `var` `name` is read through at `at` in declaration order,
+    /// or with none anywhere: the latest write into it there
+    /// (global_writes.rs; review rv136 F1), else its stored template.
+    pub fn global(&self, name: &str, at: Option<When>) -> Option<usize> {
+        match self.writes.as_of(name, at) {
+            Some(k) => Some(self.wrote + k),
+            None => self.stored.get(name).copied(),
+        }
+    }
 }
 
 /// The steps of top-level `var` or `let` `item`'s initializer in `mode`
@@ -61,7 +77,7 @@ pub(super) fn initializer<'a>(
         return Vec::new();
     };
     if let Some(init) = b.init() {
-        return steps(program, defaults, index, file, init.syntax(), mode);
+        return steps(program, defaults, index, file, init.syntax(), mode, true);
     }
     let Some(name) = b.name() else {
         return Vec::new();
@@ -141,8 +157,48 @@ pub(super) fn table_defaults<'a>(
         .collect()
 }
 
+/// The steps of write `k` into a `var` (global_writes.rs; review rv136
+/// F1): the arguments it stores, read as a stored template is, each `var`
+/// passed by place as it stands at the call, the parameter defaults it
+/// stores as shown arguments, and, for a write in a top-level
+/// initializer, what the `var` held before it, through the call.
+pub(super) fn wrote<'a>(
+    program: &CheckedProgram<'a>,
+    defaults: &Defaults<'a>,
+    index: &Index<'_, 'a>,
+    k: usize,
+) -> Vec<Step<'a>> {
+    let w = &index.writes.list[k];
+    let at = w.when.map(|_| (w.file, w.at.0));
+    let mut out = Vec::new();
+    for &arg in &w.args {
+        out.extend(steps(
+            program,
+            defaults,
+            index,
+            w.file,
+            arg,
+            Mode::Shown,
+            at.is_some(),
+        ));
+    }
+    for &place in &w.places {
+        out.extend(index.global(place, at).map(|b| Step::Reaches(w.at, b)));
+    }
+    out.extend(w.defaults.iter().map(|&i| Step::Reaches(w.at, 2 * i + 1)));
+    if at.is_some() {
+        let before = match w.before {
+            Some(j) => Some(index.wrote + j),
+            None => index.stored.get(w.global).copied(),
+        };
+        out.extend(before.map(|b| Step::Reaches(w.at, b)));
+    }
+    out
+}
+
 /// What the nodes under `n` in `file` name and reach, in source order,
-/// read in `mode` (template_walk.rs).
+/// read in `mode` (template_walk.rs); `dated` when they run at a
+/// top-level initializer, so read each `var` as it stands there.
 pub(super) fn steps<'a>(
     program: &CheckedProgram<'a>,
     defaults: &Defaults<'a>,
@@ -150,6 +206,7 @@ pub(super) fn steps<'a>(
     file: usize,
     n: Node<'a>,
     mode: Mode,
+    dated: bool,
 ) -> Vec<Step<'a>> {
     let walker = Walker {
         program,
@@ -183,7 +240,8 @@ pub(super) fn steps<'a>(
         // copy is its stored template's.
         match m.stored {
             Some(Stored::Global(name, _)) => {
-                out.extend(index.stored.get(name).map(|&b| Step::Reaches(at, b)));
+                let when = dated.then_some((file, at.0));
+                out.extend(index.global(name, when).map(|b| Step::Reaches(at, b)));
             }
             // Every row, through the table's one body (review rv133 F2).
             Some(Stored::Rows(table)) => {

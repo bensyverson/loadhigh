@@ -22,13 +22,13 @@ use std::collections::HashMap;
 
 use ldh_syntax::NodeKind;
 use ldh_syntax::Parse;
-use ldh_syntax::ast::{Arg, ItemKind, Node, Place};
+use ldh_syntax::ast::{Arg, ItemKind, Node};
 
 use super::body::{Body, BodyKind};
 use crate::arg_binding::param_for;
-use crate::program::{CheckedProgram, NodeKey, Resolution};
+use crate::program::{CheckedProgram, NodeKey};
 use crate::start_reach::{Defaults, Of};
-use crate::symbols::{Def, FieldSig};
+use crate::symbols::FieldSig;
 
 pub(crate) struct Starts<'a> {
     defaults: Defaults<'a>,
@@ -117,31 +117,10 @@ impl<'a> Starts<'a> {
     /// when it calls a callable the program declares by its bare name:
     /// the callee is a place there, resolved at the place.
     fn stated(&self, program: &CheckedProgram<'a>, file: usize, n: Node<'a>) -> Vec<usize> {
-        let Some(place) = n.child(NodeKind::Place) else {
-            return Vec::new();
-        };
-        let p = Place(place);
-        let (Some(base), true) = (p.base(), p.segments().is_empty()) else {
-            return Vec::new();
-        };
-        if !matches!(
-            program.resolutions.get(&NodeKey::of(file, place)),
-            Some(Resolution::Item(Def::Fn | Def::Proc | Def::Task))
-        ) {
-            return Vec::new();
-        }
-        let (Some(slots), Some(sig)) = (
-            self.defaults.params(base.text),
-            program.symbols.callable(base.text),
-        ) else {
-            return Vec::new();
-        };
-        let given = given(&sig.params, &args_of(n));
-        slots
-            .iter()
-            .zip(given)
-            .filter(|(_, given)| !given)
-            .filter_map(|(slot, _)| slot.map(|i| self.base + i))
+        self.defaults
+            .stated(program, file, n)
+            .into_iter()
+            .map(|i| self.base + i)
             .collect()
     }
 

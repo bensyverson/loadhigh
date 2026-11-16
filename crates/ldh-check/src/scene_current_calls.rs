@@ -19,7 +19,10 @@
 //! stores it again, so it makes that initializer's own template name the
 //! fields instead, unless it passes the template to a parameter the `fn`
 //! shows in a hole, which copies its glyphs as the initializer runs (08 ▸
-//! D-SCENE-NOT-CURRENT ▸ Revision 451; shown_params.rs).
+//! D-SCENE-NOT-CURRENT ▸ Revision 451; shown_params.rs). A `var` holds
+//! the templates written into it through `inout` parameters too, each a
+//! body of its own: an initializer reads those written before it, any
+//! other body all of them (global_writes.rs; Revision 541).
 //!
 //! A default and an initializer therefore each have two layers: what runs
 //! when it is evaluated (outside its holes), and what its stored
@@ -34,13 +37,14 @@ use std::collections::{HashMap, HashSet};
 use ldh_syntax::ast::{Item, ItemKind, Node};
 
 use crate::components::components;
+use crate::global_writes::Writes;
 use crate::program::CheckedProgram;
 use crate::shown_params::ShownParams;
 use crate::start_reach::{Defaults, Of};
 
 #[path = "scene_current_steps.rs"]
 mod steps;
-use steps::{Index, Mode, Step, field_starts, initializer, steps, table_defaults};
+use steps::{Index, Mode, Step, field_starts, initializer, steps, table_defaults, wrote};
 
 /// A source range, `(start, end)`.
 pub(super) type Range = (usize, usize);
@@ -126,6 +130,7 @@ impl<'a, 'd> Uses<'a, 'd> {
         program: &CheckedProgram<'a>,
         defaults: &'d Defaults<'a>,
         shown: &ShownParams<'a>,
+        writes: &Writes<'a>,
     ) -> Self {
         let mut uses = Uses {
             defaults,
@@ -139,7 +144,9 @@ impl<'a, 'd> Uses<'a, 'd> {
             rows: HashMap::new(),
             labels: HashMap::new(),
             tables: HashMap::new(),
+            wrote: 0,
             shown,
+            writes,
         };
         let n_defaults = defaults.list.len();
         let mut next = 2 * n_defaults;
@@ -197,8 +204,10 @@ impl<'a, 'd> Uses<'a, 'd> {
                 }
             }
         }
-        let walk =
-            |file: usize, n: Node<'a>, mode: Mode| steps(program, defaults, &index, file, n, mode);
+        index.wrote = next;
+        let walk = |file: usize, n: Node<'a>, mode: Mode| {
+            steps(program, defaults, &index, file, n, mode, false)
+        };
         for (i, d) in defaults.list.iter().enumerate() {
             // A parameter's second layer is its default read as a shown
             // argument, where its `fn` shows the parameter (review rv130
@@ -223,7 +232,16 @@ impl<'a, 'd> Uses<'a, 'd> {
                     .callable()
                     .and_then(|c| c.body())
                     .map_or_else(Vec::new, |b| walk(file, b.0, Mode::Body)),
-                Who::Stored(..) => initializer(program, defaults, &index, file, &item, Mode::Shown),
+                Who::Stored(_, name) => {
+                    let mut steps =
+                        initializer(program, defaults, &index, file, &item, Mode::Shown);
+                    // What defaults write into the `var`, wherever they
+                    // run (review rv136 F1).
+                    for &k in writes.unordered(name) {
+                        steps.push(Step::Reaches(writes.list[k].at, index.wrote + k));
+                    }
+                    steps
+                }
                 Who::Row(..) => {
                     let mut steps = row.map_or_else(Vec::new, |r| walk(file, r, Mode::Shown));
                     steps.extend(table_defaults(program, defaults, &item, Mode::Shown));
@@ -239,6 +257,13 @@ impl<'a, 'd> Uses<'a, 'd> {
                 Who::Default(_) => Vec::new(),
             };
             uses.bodies.push(Body { file, who, steps });
+        }
+        for k in 0..writes.list.len() {
+            uses.bodies.push(Body {
+                file: writes.list[k].file,
+                who: Who::Stored("var", writes.list[k].global),
+                steps: wrote(program, defaults, &index, k),
+            });
         }
         for (file, parse) in program.files.iter().enumerate() {
             for item in parse.file().items() {

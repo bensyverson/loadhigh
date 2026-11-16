@@ -17,14 +17,20 @@
 //! (Revision 213). An argument passed to a parameter its `fn` shows in a
 //! hole is read as a body, since the `fn` copies the glyphs of the text it
 //! holds as it runs (03 Revision 300; shown_params.rs), and so is the
-//! default of such a parameter left out (review rv130 F2).
+//! default of such a parameter left out (review rv130 F2). A body that
+//! leaves out a `fn`'s text default reads it as a shown argument whether
+//! or not the `fn` shows the parameter, since what the `fn` returns or
+//! writes through an `inout` parameter may hold it, and the checker does
+//! not follow it there (rulings ▸ Ninety-sixth round 5, question 726
+//! (a)); a top-level initializer that leaves one out stores what the
+//! `fn` gives again, so its stored template holds the default too.
 
 use std::collections::HashSet;
 
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::Node;
 
-use crate::holds_text::holds_no_text;
+use crate::holds_text::{holds_no_text, type_holds_no_text};
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::shown_params::{ShownArgs, ShownParams};
 use crate::start_reach::{Defaults, Of};
@@ -59,7 +65,8 @@ pub(crate) enum Layer {
     /// The template a record's or a payload's default holds, in
     /// [`Mode::Shown`].
     Shown,
-    /// A parameter's default whose `fn` shows the parameter, read as a
+    /// A parameter's default whose `fn` shows the parameter, or a `fn`'s
+    /// text default a body or a stored template leaves out, read as a
     /// shown argument, in [`Mode::Body`].
     Passed,
 }
@@ -139,10 +146,21 @@ impl<'a> Walker<'_, 'a> {
             let live = mode != Mode::Shown || in_hole;
             let shows = mode != Mode::Run;
             let mut defaults = Vec::new();
-            for i in self.defaults.left_out(program, file, n) {
+            let mut left_out = self.defaults.left_out(program, file, n);
+            left_out.extend(self.defaults.stated(program, file, n));
+            for i in left_out {
                 let param = matches!(self.defaults.list[i].of, Of::Param { .. });
-                if live {
-                    let passed = param && self.passed(i);
+                // A top-level initializer runs a parameter's default as
+                // a body only where its `fn` shows it, and stores what
+                // the `fn` gives; a body or a stored template reads a
+                // text default whole (question 726 (a)).
+                let passed = param
+                    && if mode == Mode::Run {
+                        self.passed(i)
+                    } else {
+                        self.text_default(i)
+                    };
+                if live || passed {
                     defaults.push((i, if passed { Layer::Passed } else { Layer::Run }));
                 }
                 if shows && !param {
@@ -180,6 +198,21 @@ impl<'a> Walker<'_, 'a> {
             } => self.shown.shows(self.program, callable, param),
             _ => false,
         }
+    }
+
+    /// Whether default `i` is a `fn`'s parameter's whose type holds text.
+    fn text_default(&self, i: usize) -> bool {
+        let Of::Param {
+            word: "fn",
+            callable,
+            param,
+        } = self.defaults.list[i].of
+        else {
+            return false;
+        };
+        let sig = self.program.symbols.callables.get(callable);
+        let p = sig.and_then(|s| s.params.iter().find(|p| p.name == param));
+        p.is_some_and(|p| !type_holds_no_text(self.program, &p.ty))
     }
 
     /// The stored template node `n` in `file` reads: a top-level `var` or

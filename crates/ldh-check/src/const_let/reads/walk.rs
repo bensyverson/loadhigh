@@ -12,7 +12,9 @@
 //! scene's field), unless what it reads holds no text (Revision 213). So
 //! does a `let` or a default that passes one to a parameter the `fn` shows
 //! in a hole, or leaves out such a parameter whose default holds one (08
-//! ▸ D-LET-NOT-CONSTANT ▸ Revisions 450 and 480; shown_params.rs). A
+//! ▸ D-LET-NOT-CONSTANT ▸ Revisions 450 and 480; shown_params.rs); a body
+//! that leaves out a `fn`'s text default reads it whether or not the `fn`
+//! shows it (Revision 543, question 726 (a)). A
 //! proc or a task in a hole is reported by const_let.rs ▸ calls_in_holes
 //! (question 156).
 

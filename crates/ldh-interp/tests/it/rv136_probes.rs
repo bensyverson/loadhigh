@@ -67,7 +67,6 @@ const GLOBAL_PUT: &str = "var G: text = \"\"\nfn put(inout o: text, s: text) -> 
 /// `put`'s `inout` parameter; `B`'s shows `G` through `sh`, reading
 /// `later` before it starts. The checker accepts; power-on stops.
 #[test]
-#[ignore = "red probe: rv136 F1"]
 fn rv136_f1_a_template_stored_into_a_global_through_an_inout_then_shown_is_refused() {
     let v = verdict(&format!(
         "{GLOBAL_PUT}var A: u8 = put(&G, \"<{{later}}>\")\nvar B: text = sh(G)\nvar later: u8 = 3\n"
@@ -78,7 +77,6 @@ fn rv136_f1_a_template_stored_into_a_global_through_an_inout_then_shown_is_refus
 /// F1, a global record's field as the place, and the default left out:
 /// the same fault.
 #[test]
-#[ignore = "red probe: rv136 F1"]
 fn rv136_f1_variants_through_a_field_and_a_left_out_default_are_refused() {
     let field = verdict(
         "record R { t: text }\nvar Q: R = R(t: \"\")\nfn put(inout o: text, s: text) -> u8 {\n  o = s\n  return 1\n}\nvar A: u8 = put(&Q.t, \"<{later}>\")\nfn sh(t: text) -> text {\n  return \"{t}\"\n}\nvar B: text = sh(Q.t)\nvar later: u8 = 3\n",
@@ -88,6 +86,35 @@ fn rv136_f1_variants_through_a_field_and_a_left_out_default_are_refused() {
         "var G: text = \"\"\nfn put(inout o: text, s: text = \"<{later}>\") -> u8 {\n  o = s\n  return 1\n}\nvar A: u8 = put(&G)\nfn sh(t: text) -> text {\n  return \"{t}\"\n}\nvar B: text = sh(G)\nvar later: u8 = 3\n",
     );
     assert!(default.contains("D-VAR-NOT-STARTED"), "{default}");
+}
+
+/// F1 through a default (found by fix136): a record field's default that
+/// writes into the global runs at `Q`'s start, so `B` shows the template
+/// before `later` starts; and a write followed by a copy of the global.
+/// Before the fix both were accepted and power-on stopped.
+#[test]
+fn rv136_f1_a_default_writing_a_global_and_a_copy_are_refused() {
+    let field_default = verdict(&format!(
+        "{GLOBAL_PUT}record R {{ n: u8 = put(&G, \"<{{later}}>\") }}\nvar Q: R = R()\nvar B: text = sh(G)\nvar later: u8 = 3\n"
+    ));
+    assert!(
+        field_default.contains("D-VAR-NOT-STARTED"),
+        "{field_default}"
+    );
+    let copy = verdict(&format!(
+        "{GLOBAL_PUT}var A: u8 = put(&G, \"<{{later}}>\")\nvar H: text = G\nvar B: text = sh(H)\nvar later: u8 = 3\n"
+    ));
+    assert!(copy.contains("D-VAR-NOT-STARTED"), "{copy}");
+}
+
+/// A copy of the global taken before the write runs: the write does not
+/// reach it, so the checker accepts and power-on runs.
+#[test]
+fn rv136_f1_control_a_copy_before_the_write_runs() {
+    let v = verdict(&format!(
+        "{GLOBAL_PUT}var H: text = G\nvar A: u8 = put(&G, \"<{{later}}>\")\nvar B: text = sh(H)\nvar later: u8 = 3\n"
+    ));
+    assert_eq!(v, "accepted, runs");
 }
 
 /// F1's control: `later` started before `B`, accepted and runs.

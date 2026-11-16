@@ -31,6 +31,8 @@ use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::symbols::{Def, FieldSig};
 use crate::ty::Ty;
 
+mod stated;
+
 /// Where a default is declared.
 #[derive(Clone, Copy)]
 pub(crate) enum Of<'a> {

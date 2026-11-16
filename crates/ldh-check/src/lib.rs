@@ -54,6 +54,7 @@ mod events;
 mod every_zero;
 mod exclusivity;
 mod expr;
+mod global_writes;
 mod glyphs;
 mod holds_itself;
 mod holds_text;
@@ -174,7 +175,8 @@ impl Checked<'_> {
 fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     let defaults = start_reach::Defaults::collect(program);
     let shown = shown_params::ShownParams::new(program);
-    let reach = start_walk::Reach::collect(program, &defaults, &shown);
+    let writes = global_writes::Writes::collect(program, &defaults, &shown);
+    let reach = start_walk::Reach::collect(program, &defaults, &shown, &writes);
     let mut out = const_let::check(program, &defaults, &shown);
     out.extend(decl_calls::check(program, &defaults, &reach));
     out.extend(start_order::check(program, &reach));
@@ -192,7 +194,7 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     ));
     out.extend(tile_handles::check(program));
     out.extend(stored_templates::check(program));
-    out.extend(scene_current::check(program, &defaults, &shown));
+    out.extend(scene_current::check(program, &defaults, &shown, &writes));
     out.extend(single_kind::check(program));
     out.extend(optional_flow::check(program));
     out.extend(every_zero::check(program.files));

@@ -57,6 +57,8 @@ type Param<'a> = (&'a str, usize);
 /// The text parameters each `fn` shows, by index.
 pub(crate) struct ShownParams<'a> {
     shown: HashMap<&'a str, HashSet<usize>>,
+    /// Each `fn`'s [`Body::fills`], where it has any.
+    fills: HashMap<&'a str, Vec<(usize, usize)>>,
 }
 
 /// What one `fn`'s body does with its text parameters.
@@ -106,6 +108,7 @@ impl<'a> ShownParams<'a> {
             }
         }
         fill_through_inouts(&mut bodies);
+        let fills = inouts::fills(&bodies);
         // Each parameter passed on, by the parameter it is passed to.
         let mut callers: HashMap<Param<'a>, Vec<Param<'a>>> = HashMap::new();
         let mut todo: Vec<Param<'a>> = Vec::new();
@@ -126,7 +129,7 @@ impl<'a> ShownParams<'a> {
             }
             todo.extend(callers.get(&(name, p)).into_iter().flatten().copied());
         }
-        ShownParams { shown }
+        ShownParams { shown, fills }
     }
 
     /// Whether the program's `fn` `callable` shows its parameter `param`.
@@ -191,7 +194,7 @@ impl ShownArgs {
 
 /// The program's `fn` call `n` calls by a bare name, and its arguments:
 /// a call expression, or a call statement (`put(&out, s)`).
-fn fn_call<'a>(
+pub(crate) fn fn_call<'a>(
     program: &CheckedProgram<'a>,
     file: usize,
     n: Node<'a>,

@@ -39,10 +39,10 @@ const GLOBAL_PUT: &str = "var G: text = \"\"\nfn put(inout o: text, s: text) -> 
 /// F1: `A`'s initializer stores the template `"<{later}>"` into `G`
 /// through `put`'s `inout` parameter, and `B`'s initializer shows `G`
 /// through `sh`, reading `later` before it starts; power-on stops (the
-/// interpreter probe rv136_probes::rv136_f1_*). The walk takes `G` to hold
-/// only its own initializer's template.
+/// interpreter probe rv136_probes::rv136_f1_*). The walk took `G` to hold
+/// only its own initializer's template (global_writes.rs now follows the
+/// write).
 #[test]
-#[ignore = "red probe: rv136 F1"]
 fn rv136_f1_a_template_stored_into_a_global_through_an_inout_then_shown_reads_a_later_var() {
     let e = errors(&format!(
         "{GLOBAL_PUT}var A: u8 = put(&G, \"<{{later}}>\")\nvar B: text = sh(G)\nvar later: u8 = 3\n"
@@ -55,7 +55,6 @@ fn rv136_f1_a_template_stored_into_a_global_through_an_inout_then_shown_reads_a_
 
 /// F1, D-SCENE-NOT-CURRENT: the same with a scene field in the hole.
 #[test]
-#[ignore = "red probe: rv136 F1"]
 fn rv136_f1_a_template_stored_into_a_global_through_an_inout_names_a_scene_field() {
     let e = errors(&format!(
         "{GLOBAL_PUT}var A: u8 = put(&G, \"<{{S.level}}>\")\nvar B: text = sh(G)\n"
@@ -95,12 +94,11 @@ fn rv136_a_pool_passed_to_a_proc_that_only_reads_it_is_counted_by_design() {
 }
 
 /// F2: two pools of one kind, each of one, each spawned into: two actors
-/// show sprite lead, but parts_shared.rs ▸ check reads only
+/// show sprite lead, but parts_shared.rs ▸ check read only
 /// `KindSig::pool`, the last pool declared of the kind (symbols/fill.rs
-/// overwrites it), so `b1` is never counted. sprites_cycle.rs counts
-/// every pool of the kind.
+/// overwrites it), so `b1` was never counted. It counts every pool of the
+/// kind now, as sprites_cycle.rs does.
 #[test]
-#[ignore = "red probe: rv136 F2"]
 fn rv136_f2_two_pools_of_one_kind_each_filled_hold_two() {
     let src = "sprite lead 32x32 (rest) part hat (bare, wide)
 actor A 32x32 sprite lead { }
@@ -116,9 +114,8 @@ scene Stage {
 
 /// F2: one pool of four filled, another of the kind declared after it and
 /// never filled: the filled pool alone holds two, but only the last
-/// pool's slots are read, and none since nothing spawns into it.
+/// pool's slots were read, and none since nothing spawns into it.
 #[test]
-#[ignore = "red probe: rv136 F2"]
 fn rv136_f2_a_filled_pool_declared_before_another_of_its_kind_counts() {
     let src = "sprite lead 32x32 (rest) part hat (bare, wide)
 actor A 32x32 sprite lead { }
@@ -142,6 +139,22 @@ scene Stage {
 }
 ";
     assert_eq!(shared(src).len(), 1, "{:?}", all(src));
+}
+
+/// F2's control against counting every pool of the kind whether or not
+/// the scene fills it: the pool of four is never spawned into, the pool
+/// of one is, so the scene holds one actor showing lead.
+#[test]
+fn rv136_f2_control_an_unfilled_pool_of_the_kind_does_not_count() {
+    let src = "sprite lead 32x32 (rest) part hat (bare, wide)
+actor A 32x32 sprite lead { }
+pool b1: A[4]
+pool b2: A[1]
+scene Stage {
+  spawn A(pos: (0, 0)) in b2 else { return }
+}
+";
+    assert_eq!(shared(src), Vec::<String>::new(), "{:?}", all(src));
 }
 
 /// A pool filled through a chain of procs passing it on counts once.
