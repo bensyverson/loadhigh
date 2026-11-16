@@ -31,6 +31,7 @@ use std::collections::{HashMap, HashSet};
 use ldh_syntax::ast::{ItemKind, Node};
 
 use crate::program::CheckedProgram;
+use crate::shown_params::ShownParams;
 use crate::start_reach::Defaults;
 use walk::Mode;
 
@@ -79,6 +80,8 @@ pub(super) struct Reads<'p, 'a> {
     rows: HashMap<&'a str, Rows<'a>>,
     /// The first run-time state each solved body reads.
     solved: HashMap<Body<'a>, Option<String>>,
+    /// The text parameters each `fn` shows in a hole.
+    shown: ShownParams<'a>,
 }
 
 /// A body on the explicit stack of [`Reads::solve`]'s search.
@@ -152,6 +155,7 @@ impl<'p, 'a> Reads<'p, 'a> {
             stored,
             rows,
             solved: HashMap::new(),
+            shown: ShownParams::new(program),
         }
     }
 

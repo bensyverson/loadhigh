@@ -10,6 +10,7 @@ use ldh_syntax::ast::{Item, ItemKind, Node, Place};
 use super::Range;
 use crate::holds_text::holds_no_text;
 use crate::program::{CheckedProgram, NodeKey, Resolution};
+use crate::shown_params::{ShownArgs, ShownParams};
 use crate::start_reach::{Defaults, Of};
 use crate::symbols::Def;
 
@@ -38,7 +39,9 @@ pub(super) enum Mode {
     Body,
     /// What runs when a default or a top-level initializer is evaluated:
     /// outside its holes, a construction's defaults' first layer; a read
-    /// of a stored template copies it, and counts in [`Mode::Shown`].
+    /// of a stored template copies it, and counts in [`Mode::Shown`]. An
+    /// argument passed to a parameter its `fn` shows is read as a body:
+    /// the `fn` copies the text it holds as it runs (shown_params.rs).
     Run,
     /// What a stored template reads when shown: inside its holes as a
     /// body, and outside them only the stored templates it copies and the
@@ -47,10 +50,12 @@ pub(super) enum Mode {
 }
 
 /// Where the bodies of each kind are: the stored templates by name, the
-/// rows by table (each row's label and body).
+/// rows by table (each row's label and body); and the parameters each
+/// `fn` shows.
 pub(super) struct Index<'a> {
     pub stored: HashMap<&'a str, usize>,
     pub rows: HashMap<&'a str, Vec<(Option<&'a str>, usize)>>,
+    pub shown: ShownParams<'a>,
 }
 
 /// The steps of top-level `var` or `let` `item`'s initializer in `mode`
@@ -166,6 +171,10 @@ pub(super) fn steps<'a>(
     // The bases of field reads and subscripts whose value holds no text,
     // so cannot show a stored template (review rv108 F5): `r` in `r.n`.
     let mut quiet: HashSet<Range> = HashSet::new();
+    // The arguments met in [`Mode::Run`] that the `fn` they are passed to
+    // shows: read as a body, since it copies their text as it runs
+    // (shown_params.rs).
+    let mut args = ShownArgs::default();
     let mut out = Vec::new();
     for d in n.node.descendants() {
         let n = Node::new(d, n.source);
@@ -175,8 +184,12 @@ pub(super) fn steps<'a>(
             hole_end = at.1;
             continue;
         }
+        let mode = if args.inside(at.0) { Mode::Body } else { mode };
         if mode == Mode::Run && in_hole {
             continue;
+        }
+        if mode == Mode::Run {
+            args.push(index.shown.args(program, file, n));
         }
         // Whether the node runs where this body runs: not one a stored
         // template holds outside its holes.

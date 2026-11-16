@@ -89,6 +89,7 @@ mod if_var;
 mod legend_single;
 mod let_reserved;
 mod let_stored_copy;
+mod let_template_args;
 mod linear;
 mod literal_local_fix;
 mod literals;

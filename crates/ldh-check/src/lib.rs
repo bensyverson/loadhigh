@@ -94,6 +94,7 @@ mod raster;
 mod recycle;
 mod ring_method;
 mod scene_current;
+mod shown_params;
 mod single_kind;
 mod sources;
 mod sprites_cycle;

@@ -1,7 +1,8 @@
 //! Whether a read can show a stored template: only a value whose type can
 //! hold text (03 ▸ Naming a scene's field, Revision 213; review rv108 F5),
 //! for D-SCENE-NOT-CURRENT (scene_current_steps.rs) and
-//! D-LET-NOT-CONSTANT (const_let/reads/walk.rs).
+//! D-LET-NOT-CONSTANT (const_let/reads/walk.rs), and for the parameters
+//! a `fn` shows (shown_params.rs).
 
 use std::collections::HashSet;
 
@@ -14,9 +15,14 @@ use crate::ty::Ty;
 /// (a number, a flag, an enum), so reading it shows no template. A type
 /// the checker did not record may.
 pub(crate) fn holds_no_text(program: &CheckedProgram<'_>, file: usize, n: Node<'_>) -> bool {
-    let Some(ty) = program.expr_types.get(&NodeKey::of(file, n)) else {
-        return false;
-    };
+    program
+        .expr_types
+        .get(&NodeKey::of(file, n))
+        .is_some_and(|ty| type_holds_no_text(program, ty))
+}
+
+/// Whether no text can be part of a value of type `ty`.
+pub(crate) fn type_holds_no_text(program: &CheckedProgram<'_>, ty: &Ty) -> bool {
     let syms = &program.symbols;
     let mut seen: HashSet<&str> = HashSet::new();
     let mut todo = vec![ty];

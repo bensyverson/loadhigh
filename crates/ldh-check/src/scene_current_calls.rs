@@ -17,7 +17,9 @@
 //! copies the template elsewhere counts too, since the checker does not
 //! follow the copy to where it is shown; a top-level initializer's read
 //! stores it again, so it makes that initializer's own template name the
-//! fields instead.
+//! fields instead, unless it passes the template to a parameter the `fn`
+//! shows in a hole, which copies its glyphs as the initializer runs (08 ▸
+//! D-SCENE-NOT-CURRENT ▸ Revision 451; shown_params.rs).
 //!
 //! A default and an initializer therefore each have two layers: what runs
 //! when it is evaluated (outside its holes), and what its stored
@@ -32,6 +34,7 @@ use std::collections::{HashMap, HashSet};
 use ldh_syntax::ast::{Item, ItemKind, Node};
 
 use crate::program::CheckedProgram;
+use crate::shown_params::ShownParams;
 use crate::start_reach::{Defaults, Of};
 use crate::start_walk::components;
 
@@ -125,6 +128,7 @@ impl<'a, 'd> Uses<'a, 'd> {
         let mut index = Index {
             stored: HashMap::new(),
             rows: HashMap::new(),
+            shown: ShownParams::new(program),
         };
         let n_defaults = defaults.list.len();
         let mut next = 2 * n_defaults;

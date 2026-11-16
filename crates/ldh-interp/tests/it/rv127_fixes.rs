@@ -5,7 +5,7 @@
 
 use ldh_diag::Severity;
 
-use crate::support::{check, input, parse_clean};
+use crate::support::{check, input, not_run, parse_clean};
 
 /// The checker's errors for `src`, by code name.
 fn errors(src: &str) -> Vec<String> {
@@ -76,26 +76,35 @@ fn rv127_fix_a_constant_copying_a_single_actors_field_through_a_local_is_refused
     }
 }
 
-/// A constant that passes such a template to a `fn` that copies its
-/// parameter into a hole reads the field at power-on, before any actor is
-/// live: the run stops there, and `ldh check` reports it in the same words
-/// (the constants-only model had no groups: a panic at place.rs ▸
-/// single). The checker does not follow the template into the parameter
-/// (D-SCENE-NOT-CURRENT does not either), so this shape still reaches the
-/// constant pass.
+/// A constant that passes such a template to a `fn` that shows its
+/// parameter in a hole reads the field at compile time, before any actor
+/// is live (the constants-only model had no groups: a panic at place.rs ▸
+/// single). The checker now refuses it as D-LET-NOT-CONSTANT (leaf
+/// `IztAHQ`), and every shape of a constant that reads a single actor's
+/// field at compile time with it, so `ldh check` evaluates no such
+/// constant and the interpreter does not run it. A `var`'s initializer
+/// of the same shape, which no rule refuses, reads the field at power-on:
+/// the run stops there.
 #[test]
 fn rv127_fix_a_constant_copying_a_single_actors_field_faults_as_the_run_stops() {
     let dead = "a field read or written through an actor that is no longer live";
     for hole in ["P.hp", "P"] {
-        let src = program(&format!(
-            "actor P 8x8 {{\n  hp: u8 = 3\n  loop {{ yield }}\n}}\nlet V: text = \"P {{{hole}}}\"\nfn f(s: text) -> text {{\n  return \"{{s}}\"\n}}\nlet T: text = f(V)\n"
-        ));
-        assert_eq!(errors(&src), Vec::<String>::new(), "{hole}");
+        let decls = |word: &str| {
+            program(&format!(
+                "actor P 8x8 {{\n  hp: u8 = 3\n  loop {{ yield }}\n}}\nlet V: text = \"P {{{hole}}}\"\nfn f(s: text) -> text {{\n  return \"{{s}}\"\n}}\n{word} T: text = f(V)\n"
+            ))
+        };
+        let src = decls("let");
         assert_eq!(
-            faults(&src),
-            [format!("let T cannot be computed: {dead}")],
+            errors(&src),
+            [
+                "D-LET-NOT-CONSTANT let T is evaluated at compile time, so it cannot read actor slots (V)"
+            ],
             "{hole}"
         );
+        not_run(&parse_clean("t.ldh", &src), "D-LET-NOT-CONSTANT");
+        let src = decls("var");
+        assert_eq!(errors(&src), Vec::<String>::new(), "{hole}");
         let r = run(&src, 2);
         assert!(r.as_ref().is_err_and(|e| e.contains(dead)), "{hole}: {r:?}");
     }
