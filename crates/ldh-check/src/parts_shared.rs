@@ -8,8 +8,9 @@
 //! actors' bodies spawn and the kinds spawned by the program's procs and
 //! tasks that any of them calls. A kind counts twice when its pool holds
 //! two or more (a literal size or a top-level `let` of one), however many
-//! `spawn` statements name it; a single kind has one slot (03 ▸ Single
-//! kinds). A map chosen from a set (`map LEVELS[i]`) and a pool sized by
+//! `spawn` statements name it, or one and a spawn the scene reaches names
+//! no pool, which fills the kind's single slot too (question 632 (a)); a
+//! single kind has one slot (03 ▸ Single kinds). A map chosen from a set (`map LEVELS[i]`) and a pool sized by
 //! anything else are not followed, so the warning can be missed there.
 
 use std::collections::{BTreeSet, HashMap};
@@ -420,6 +421,7 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
         for scene in parse.file().items().filter(|i| i.kind == ItemKind::Scene) {
             let Some(name) = scene.name() else { continue };
             let mut counts: HashMap<&str, u64> = HashMap::new();
+            let singles = facts.singles(&scene);
             for kind in facts.held(&scene) {
                 let Some((Some(sprite), _)) = facts.actors.get(kind) else {
                     continue;
@@ -427,12 +429,15 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                 if !syms.sprite_parts.contains_key(sprite) {
                     continue;
                 }
-                let slots = syms
-                    .kinds
-                    .get(kind)
-                    .and_then(|k| k.pool)
-                    .and_then(|p| facts.pool_sizes.get(p))
-                    .map_or(1, |&n| n.min(2));
+                // A pooled kind's single slot holds one more where a spawn
+                // naming no pool fills it (question 632 (a)).
+                let slots = match syms.kinds.get(kind).and_then(|k| k.pool) {
+                    None => 1,
+                    Some(p) => {
+                        facts.pool_sizes.get(p).map_or(1, |&n| n.min(2))
+                            + u64::from(singles.contains(kind))
+                    }
+                };
                 *counts.entry(sprite).or_default() += slots;
             }
             let mut shared: Vec<&str> = counts

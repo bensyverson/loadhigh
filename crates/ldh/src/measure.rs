@@ -215,7 +215,7 @@ pub fn measure_verb(a: &MeasureArgs) -> Result<Output, CliError> {
 
 /// The frame in M-cycles: the target's T-cycles a frame, four to an
 /// M-cycle at single speed.
-fn frame_m(target: Target) -> u64 {
+pub fn frame_m(target: Target) -> u64 {
     u64::from(target.profile().frame_rate.cycles_per_frame) / 4
 }
 
@@ -237,7 +237,8 @@ fn share(per_mille: u64) -> String {
     format!("{}.{}%", per_mille / 10, per_mille % 10)
 }
 
-/// One line per scene, its scene changes indented under it.
+/// One line per scene, its exempt ticks (scene changes and display-off
+/// ticks) indented under it in tick order.
 fn text(path: &str, target: &str, logic_ticks: u32, r: &Report) -> String {
     let mut out = format!(
         "measured {path} on {target}: {logic_ticks} logic ticks, frame {} M-cycles\n",
@@ -259,14 +260,33 @@ fn text(path: &str, target: &str, logic_ticks: u32, r: &Report) -> String {
             out.push_str(&format!("; {} over the frame", s.overran));
         }
         out.push('\n');
-        for c in &s.changes {
-            out.push_str(&format!(
-                "  scene change at tick {} to {}: {} M-cycles ({}), exempt\n",
+        let changes = s.changes.iter().map(|c| {
+            (
                 c.tick,
-                c.to,
-                thousands(c.m),
-                share(c.per_mille)
-            ));
+                format!(
+                    "  scene change at tick {} to {}: {} M-cycles ({}), exempt\n",
+                    c.tick,
+                    c.to,
+                    thousands(c.m),
+                    share(c.per_mille)
+                ),
+            )
+        });
+        let off = s.display_off.iter().map(|f| {
+            (
+                f.tick,
+                format!(
+                    "  display-off tick {}: {} M-cycles ({}), exempt\n",
+                    f.tick,
+                    thousands(f.m),
+                    share(f.per_mille)
+                ),
+            )
+        });
+        let mut apart: Vec<(u32, String)> = changes.chain(off).collect();
+        apart.sort_by_key(|(tick, _)| *tick);
+        for (_, line) in apart {
+            out.push_str(&line);
         }
     }
     out

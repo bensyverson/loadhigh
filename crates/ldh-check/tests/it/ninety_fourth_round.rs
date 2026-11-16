@@ -125,3 +125,45 @@ fn a_pool_parameters_spawn_counts_the_pool_passed() {
         "{s}\n{d:?}"
     );
 }
+
+// ---- W-PARTS-SHARED: a pooled kind's single slot counts ---------------------
+
+const LEAD: &str = "sprite lead 32x32 (rest) part hat (bare, wide)
+actor A 32x32 sprite lead { }
+pool band: A[1]
+";
+
+fn shared(src: &str) -> Vec<String> {
+    all(src)
+        .into_iter()
+        .filter(|d| d.starts_with("W-PARTS-SHARED"))
+        .collect()
+}
+
+/// A pool of one plus a spawn naming no pool, which fills the kind's
+/// single slot: two actors show sprite lead.
+#[test]
+fn a_pool_of_one_and_the_single_slot_hold_two() {
+    let src = format!(
+        "{LEAD}scene Stage {{\n  spawn A(pos: (0, 0)) in band\n  spawn A(pos: (40, 0))\n}}\n"
+    );
+    assert_eq!(
+        shared(&src),
+        [
+            "W-PARTS-SHARED [Stage] scene Stage can hold two actors showing sprite lead, which has parts: both show one look | give each actor its own sprite, or drop the parts"
+        ],
+        "{src}"
+    );
+}
+
+/// The single slot filled by a proc the scene calls counts too.
+#[test]
+fn a_single_slot_a_called_proc_fills_counts() {
+    let src = format!(
+        "{LEAD}proc more() {{\n  spawn A(pos: (40, 0))\n}}\nscene Stage {{\n  spawn A(pos: (0, 0)) in band\n  more()\n}}\n"
+    );
+    assert_eq!(shared(&src).len(), 1, "{src}");
+}
+// The pool of one alone and the single slot alone stay clean:
+// thirty_seventh_round.rs ▸ a_pool_of_one_is_clean and
+// a_single_kind_spawned_twice_is_clean.

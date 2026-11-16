@@ -8,7 +8,9 @@
 //! sits beside it and LAYOUT is the `.layout.json` `ldh build` wrote;
 //! INPUT is a case's `input.json` (fixtures/README.md ▸ traces), its
 //! pokes by layout path. Prints one JSON object: `ticks`, each tick's
-//! `[tick, scene, m, scene_started]`, and with PROFILE_TICK `profile`,
+//! `[tick, scene, m, exempt]`, `exempt` being why the verb lists the tick
+//! apart and never gates it (`"scene change"` or `"display off"`) or null,
+//! and with PROFILE_TICK `profile`,
 //! that tick's routines `[label, calls, inclusive_t, exclusive_t]`, most
 //! inclusive first.
 
@@ -16,9 +18,10 @@ use std::path::{Path, PathBuf};
 
 use gbcli_protocol::{Op, ProfileArgs};
 use ldh_gbcli::Serve;
-use ldh_gbcli::measure::{Probe, Script, measure_ticks};
+use ldh_gbcli::measure::{Probe, Script, measure_ticks, report};
 use ldh_ir::{Input, Layout};
 use ldh_oracle::gbcli::{Plan, Symbols, key_events};
+use ldh_target::Target;
 
 fn fail(why: String) -> ! {
     eprintln!("tick_costs: {why}");
@@ -78,9 +81,24 @@ fn main() {
     let costs =
         measure_ticks(&mut serve, &probe, &script).unwrap_or_else(|e| fail(format!("{e:?}")));
     drop(serve);
+    // Which ticks the verb exempts, by the verb's own report: its scene
+    // changes and display-off ticks (06 ▸ Budgets; question 640 (a)).
+    let names = probe.scene.as_ref().map_or(&[][..], |s| &s.names[..]);
+    let r = report(&costs, names, ldh::measure::frame_m(Target::Dmg));
+    let why = |tick: u32| {
+        r.scenes.iter().find_map(|s| {
+            if s.changes.iter().any(|c| c.tick == tick) {
+                Some("scene change")
+            } else if s.display_off.iter().any(|f| f.tick == tick) {
+                Some("display off")
+            } else {
+                None
+            }
+        })
+    };
     let ticks: Vec<serde_json::Value> = costs
         .iter()
-        .map(|c| serde_json::json!([c.tick, c.scene, c.m, c.scene_started]))
+        .map(|c| serde_json::json!([c.tick, c.scene, c.m, why(c.tick)]))
         .collect();
     let mut out = serde_json::json!({ "ticks": ticks });
     if let Some(t) = profile_tick {

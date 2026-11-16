@@ -14,12 +14,14 @@ const READY_FRAMES: u64 = 600;
 /// T-cycles per M-cycle at the DMG's single speed.
 const T_PER_M: u64 = 4;
 
-/// What one stop read: the counter's value, the scene byte and the
-/// scene-start counter.
+/// What one stop read: the counter's value, the scene byte, the
+/// scene-start counter and the display-off byte, which at a tick's end
+/// stop still holds that tick's.
 struct Stop {
     counter: u64,
     scene: Option<u8>,
     starts: Option<u16>,
+    tick_off: Option<bool>,
 }
 
 /// What one run found: its stop's reads, its active M-cycles, and whether
@@ -72,7 +74,12 @@ fn run(serve: &mut Serve, probe: &Probe, args: RunArgs) -> Result<Ran, MeasureEr
         .rev()
         .fold(0u64, |acc, v| (acc << 16) | (*v as u64 & 0xFFFF));
     let scene = probe.scene.as_ref().map(|_| values[halves] as u8);
-    let starts = probe.scene_starts.map(|_| values[want - 1] as u16);
+    let mut at = halves + usize::from(probe.scene.is_some());
+    let starts = probe.scene_starts.map(|_| {
+        at += 1;
+        values[at - 1] as u16
+    });
+    let tick_off = probe.tick_off.map(|_| values[at] != 0);
     let active_t: u64 = made
         .frame_budget
         .map_or(0, |fb| fb.frames.iter().map(|f| f.active_t).sum());
@@ -81,6 +88,7 @@ fn run(serve: &mut Serve, probe: &Probe, args: RunArgs) -> Result<Ran, MeasureEr
             counter,
             scene,
             starts,
+            tick_off,
         },
         m: active_t / T_PER_M,
         reached,
@@ -165,6 +173,7 @@ pub fn measure_ticks(
             scene: at.scene,
             next: ran.stop.scene,
             scene_started,
+            display_off: ran.stop.tick_off,
             m: ran.m,
         });
         at = ran.stop;

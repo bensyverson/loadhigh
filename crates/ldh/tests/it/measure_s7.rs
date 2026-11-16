@@ -133,6 +133,7 @@ fn worst(bin: &Path, s: &Scenario) -> u64 {
             names: scenes.iter().map(|s| (*s).to_owned()).collect(),
         }),
         scene_starts: None,
+        tick_off: None,
     };
     let mut events = parse_keys(keys).unwrap();
     for e in &mut events {

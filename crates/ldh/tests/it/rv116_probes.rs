@@ -179,6 +179,7 @@ fn measure_hand(
             names: vec!["S".to_owned()],
         }),
         scene_starts: None,
+        tick_off: None,
     };
     let script = Script {
         ticks,

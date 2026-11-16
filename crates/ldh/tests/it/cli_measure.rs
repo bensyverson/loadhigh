@@ -252,6 +252,7 @@ fn an_overrun_is_one_warning_per_scene_at_its_declaration() {
         scene: Some(scene),
         next: Some(next),
         scene_started: scene != next,
+        display_off: None,
         m,
     };
     let costs = [

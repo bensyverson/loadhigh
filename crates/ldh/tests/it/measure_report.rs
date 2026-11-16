@@ -8,11 +8,13 @@ use ldh_ir::Layout;
 
 const FRAME_M: u64 = 17_556;
 
-/// A resolver for layouts that name absolute addresses only.
+/// A resolver for layouts that name absolute addresses only; it has no
+/// symbols.
 fn absolute(a: &ldh_ir::Address) -> Result<u16, ldh_gbcli::HarnessError> {
     match a.base {
         ldh_ir::AddressBase::Absolute(n) => Ok(n + a.offset as u16),
-        ldh_ir::AddressBase::Symbol(_) => unreachable!("absolute addresses only"),
+        // `hTickOff`, which the probe asks for by symbol: a ROM with none.
+        ldh_ir::AddressBase::Symbol(_) => Err(ldh_gbcli::HarnessError::Layout("no symbols".into())),
     }
 }
 
@@ -26,6 +28,7 @@ fn tick(tick: u32, scene: u8, next: u8, m: u64) -> TickCost {
         scene: Some(scene),
         next: Some(next),
         scene_started: scene != next,
+        display_off: None,
         m,
     }
 }
@@ -127,6 +130,7 @@ fn without_a_scene_byte_the_game_is_one_scene() {
             scene: None,
             next: None,
             scene_started: false,
+            display_off: None,
             m: 40,
         },
         TickCost {
@@ -134,6 +138,7 @@ fn without_a_scene_byte_the_game_is_one_scene() {
             scene: None,
             next: None,
             scene_started: false,
+            display_off: None,
             m: 50,
         },
     ];
@@ -183,7 +188,7 @@ fn a_symbol_address_resolves_through_the_callers_symbols() {
     let probe = Probe::from_layout(&layout, |a| match &a.base {
         ldh_ir::AddressBase::Symbol(s) if s == "wTicks" => Ok(0xC000),
         ldh_ir::AddressBase::Symbol(s) if s == "wScene" => Ok(0xC002),
-        _ => unreachable!(),
+        _ => Err(ldh_gbcli::HarnessError::Layout("no such symbol".into())),
     })
     .unwrap();
     assert_eq!(probe.counter, Counter::U16(0xC000));
@@ -226,6 +231,7 @@ fn the_counter_names_the_boundary_a_tick_ends_on() {
         counter: Counter::U16(0xC000),
         scene: None,
         scene_starts: None,
+        tick_off: None,
     };
     assert_eq!(p16.counter.reads(9).unwrap(), "u16[$C000] == 9");
     assert!(p16.counter.reads(0x1_0000).is_err());

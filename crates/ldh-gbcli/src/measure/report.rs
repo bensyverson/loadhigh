@@ -1,7 +1,8 @@
 //! Each tick's cost folded into the worst tick per scene against the frame
-//! (06 ▸ Budgets): a scene-change tick reported apart and never gated, a
-//! tick over the frame counted as an overrun, a warning and never an error
-//! (rulings ▸ Twelfth round 25). Pure: no gbcli.
+//! (06 ▸ Budgets): a scene-change tick behind the cut and a display-off
+//! tick reported apart and never gated, a tick over the frame counted as
+//! an overrun, a warning and never an error (rulings ▸ Twelfth round 25).
+//! Pure: no gbcli.
 
 use serde::Serialize;
 
@@ -16,7 +17,8 @@ pub struct TickFigure {
 }
 
 /// A tick in which a scene started (a `goto`, to another scene or to its
-/// own): reported, never gated.
+/// own) behind the display-off cut: reported, never gated. A seamless
+/// change is a gated tick.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct SceneChange {
     pub tick: u32,
@@ -29,10 +31,14 @@ pub struct SceneChange {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct SceneReport {
     pub scene: String,
-    /// The gated ticks it ran: every tick in it but its scene changes.
+    /// The gated ticks it ran: every tick in it but its exempt scene
+    /// changes and its display-off ticks.
     pub ticks: u32,
     pub worst: Option<TickFigure>,
     pub changes: Vec<SceneChange>,
+    /// Its ticks that ran with the display off (power-on's first, a cut
+    /// scene start's first): reported, never gated (question 640 (a)).
+    pub display_off: Vec<TickFigure>,
     /// Its gated ticks over the frame.
     pub overran: u32,
 }
@@ -75,35 +81,85 @@ pub fn report(costs: &[TickCost], names: &[String], frame_m: u64) -> Report {
             keys.push(c.scene);
         }
     }
+    let classes = classes(costs);
     let scenes = keys
         .into_iter()
-        .map(|key| scene(costs, key, names, frame_m))
+        .map(|key| scene(costs, &classes, key, names, frame_m))
         .collect();
     Report { frame_m, scenes }
 }
 
-fn scene(costs: &[TickCost], key: Option<u8>, names: &[String], frame_m: u64) -> SceneReport {
+/// How a tick counts against the budget.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Class {
+    Gated,
+    /// A scene change behind the display-off cut.
+    Change,
+    /// A tick that ran with the display off.
+    DisplayOff,
+}
+
+/// Each tick's class. A scene change is exempt unless the ROM shows the
+/// tick after it ran with the display on: a `goto X seamless`, whose
+/// change 06 charges to its tick. A ROM that keeps no `hTickOff` turns
+/// the display off for no tick, so every change it makes stays exempt,
+/// and so does a change on the last tick measured, which no later tick
+/// shows.
+fn classes(costs: &[TickCost]) -> Vec<Class> {
+    costs
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            let seamless = c.display_off.is_some()
+                && costs
+                    .get(i + 1)
+                    .is_some_and(|n| n.display_off == Some(false));
+            match (c.scene_started, c.display_off) {
+                (true, _) if seamless => Class::Gated,
+                (true, _) => Class::Change,
+                (false, Some(true)) => Class::DisplayOff,
+                (false, _) => Class::Gated,
+            }
+        })
+        .collect()
+}
+
+fn scene(
+    costs: &[TickCost],
+    classes: &[Class],
+    key: Option<u8>,
+    names: &[String],
+    frame_m: u64,
+) -> SceneReport {
     let mut s = SceneReport {
         scene: scene_name(key, names),
         ticks: 0,
         worst: None,
         changes: Vec::new(),
+        display_off: Vec::new(),
         overran: 0,
     };
-    for c in costs.iter().filter(|c| c.scene == key) {
+    for (c, class) in costs.iter().zip(classes).filter(|(c, _)| c.scene == key) {
         let figure = TickFigure {
             tick: c.tick,
             m: c.m,
             per_mille: per_mille(c.m, frame_m),
         };
-        if c.scene_started {
-            s.changes.push(SceneChange {
-                tick: c.tick,
-                m: c.m,
-                per_mille: figure.per_mille,
-                to: scene_name(c.next, names),
-            });
-            continue;
+        match class {
+            Class::Change => {
+                s.changes.push(SceneChange {
+                    tick: c.tick,
+                    m: c.m,
+                    per_mille: figure.per_mille,
+                    to: scene_name(c.next, names),
+                });
+                continue;
+            }
+            Class::DisplayOff => {
+                s.display_off.push(figure);
+                continue;
+            }
+            Class::Gated => {}
         }
         s.ticks += 1;
         if c.m > frame_m {

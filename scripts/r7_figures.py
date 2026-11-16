@@ -13,9 +13,10 @@ Needs `cargo build -p ldh --example tick_costs` (it runs both). For each scenari
   calls `ldh measure`'s own measure_ticks with them): S7 boots to tick 8, pokes
   its state and runs its keys from there, so the input here holds S7's pokes at
   tick 8 and its keys 8 ticks on, and runs 608 ticks. The gameplay worst is over
-  ticks 8 to 607 that are neither a scene-change tick (exempt, 06 ▸ Budgets) nor
-  the first tick of a scene, which runs with the display off and holds the
-  scene-start picture (open question 640); those are listed apart.
+  ticks 8 to 607 that the verb gates: it leaves out the ticks the verb lists apart
+  and exempts (06 ▸ Budgets), each scene change behind the cut and each tick that
+  ran with the display off, a scene's first with its picture (question 640 (a)),
+  as the example reports them by the verb's own report.
 - a cycle profile of the gameplay worst tick: each phase and routine, inclusive.
 
 Prints a Markdown report on stdout and writes WORKDIR/r7-figures.json.
@@ -153,12 +154,9 @@ def main():
         example = os.path.join(ROOT, "target", "debug", "examples", "tick_costs")
         ticks = json.loads(run(example, rom, layout, path, env=env))["ticks"]
         apart, gameplay = [], []
-        after_start = {0}
-        for tick, scene, m, started in ticks:
-            if started:
-                after_start.add(tick + 1)
-            if started or tick in after_start:
-                apart.append((tick, scene, m, "scene change" if started else "display-off first tick"))
+        for tick, scene, m, exempt in ticks:
+            if exempt:
+                apart.append((tick, scene, m, exempt))
             elif tick >= START_TICK:
                 gameplay.append((tick, scene, m))
         worst = max(gameplay, key=lambda x: x[2])

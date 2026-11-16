@@ -12,7 +12,12 @@
 //! (06 ▸ Budgets ▸ A scene-change tick is exempt). A scene started when
 //! the ROM's scene-start counter moved, which a `goto` to the current
 //! scene (a restart, 04 §3) does too, or, on a ROM that keeps none
-//! (S7's), when the scene byte changed.
+//! (S7's), when the scene byte changed. A tick that ran with the display
+//! off (the ROM's [`TICK_OFF`]: power-on's first tick, and a scene's first
+//! tick after the cut, which draws its picture) is reported apart and
+//! never gated too (question 640 (a)); a `goto X seamless` keeps the
+//! display on, so its change tick and the new scene's first tick are gated
+//! (06 ▸ Budgets, Revision 460).
 
 mod report;
 mod run;
@@ -25,6 +30,12 @@ use ldh_ir::{Address, FieldType, Layout, LayoutItem, SCENE_STARTS};
 use serde::Serialize;
 
 use crate::HarnessError;
+
+/// The byte ldh-gb's runtime sets as each tick begins, nonzero when the
+/// tick runs with the LCD off (queue.asm's `hTickOff`, a `::` label, so
+/// the `.sym` carries it). A ROM with no write queue keeps none, and its
+/// display never goes off for a tick.
+pub const TICK_OFF: &str = "hTickOff";
 
 /// The ROM's tick counter: where it is and how wide.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,6 +64,9 @@ pub struct Probe {
     /// scene change. None for a ROM that keeps none (S7's), whose scene
     /// changes only the scene byte shows.
     pub scene_starts: Option<u16>,
+    /// [`TICK_OFF`]'s address; a tick it reads nonzero after ran with the
+    /// display off. None for a ROM that keeps none.
+    pub tick_off: Option<u16>,
 }
 
 /// The input a measurement runs under, tick by tick from the ready stop.
@@ -78,6 +92,9 @@ pub struct TickCost {
     /// as it does for a `goto` to the current scene, which leaves the
     /// scene byte as it was (04 §3).
     pub scene_started: bool,
+    /// Whether the tick ran with the display off; None on a ROM that
+    /// keeps no [`TICK_OFF`].
+    pub display_off: Option<bool>,
     pub m: u64,
 }
 
@@ -129,8 +146,10 @@ impl Counter {
 }
 
 impl Probe {
-    /// The probe a layout map names: its `$ready`, its `ticks` (u16 or u32)
-    /// and its `scene` (an enum), each address resolved by `resolve`.
+    /// The probe a layout map names: its `$ready`, its `ticks` (u16 or u32),
+    /// its `scene` (an enum) and its `$measured.scene_starts`, each address
+    /// resolved by `resolve`, and [`TICK_OFF`] by `resolve` as a symbol,
+    /// None when `resolve` cannot (a ROM that keeps none).
     pub fn from_layout(
         layout: &Layout,
         resolve: impl Fn(&Address) -> Result<u16, HarnessError>,
@@ -177,16 +196,18 @@ impl Probe {
         let counter = counter.ok_or_else(|| {
             HarnessError::Layout("the layout names no tick counter `ticks`".to_owned())
         })?;
+        let tick_off = resolve(&Address::symbol(TICK_OFF, 0)).ok();
         Ok(Probe {
             ready,
             counter,
             scene,
             scene_starts,
+            tick_off,
         })
     }
 
-    /// What each stop reads: the counter, the scene byte, then the
-    /// scene-start counter.
+    /// What each stop reads: the counter, the scene byte, the scene-start
+    /// counter, then the display-off byte.
     fn reads(&self) -> Vec<String> {
         let mut out = self.counter.read_exprs();
         if let Some(s) = &self.scene {
@@ -194,6 +215,9 @@ impl Probe {
         }
         if let Some(a) = self.scene_starts {
             out.push(format!("u16[${a:04X}]"));
+        }
+        if let Some(a) = self.tick_off {
+            out.push(format!("[${a:04X}]"));
         }
         out
     }

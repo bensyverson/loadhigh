@@ -26,6 +26,7 @@ fn a_restart_is_listed_as_a_change_and_never_gated() {
         scene: Some(0),
         next: Some(0),
         scene_started,
+        display_off: None,
         m,
     };
     let costs = [t(0, false, 700), t(1, true, 9_000), t(2, false, 650)];
@@ -48,7 +49,7 @@ fn a_layout_names_the_scene_start_counter() {
     let layout = Layout::from_json(text).unwrap();
     let probe = Probe::from_layout(&layout, |a| match a.base {
         ldh_ir::AddressBase::Absolute(n) => Ok(n),
-        ldh_ir::AddressBase::Symbol(_) => unreachable!(),
+        ldh_ir::AddressBase::Symbol(_) => Err(ldh_gbcli::HarnessError::Layout("no symbols".into())),
     })
     .unwrap();
     assert_eq!(probe.scene_starts, Some(0xC006));
@@ -134,6 +135,7 @@ fn an_overrun_with_no_scene_declaration_still_warns() {
         scene: Some(3),
         next: Some(3),
         scene_started: false,
+        display_off: None,
         m,
     };
     let r = report(&[t(0, 20_000)], &names(&["A"]), FRAME_M);
@@ -174,6 +176,7 @@ fn a_rom_never_ready_is_not_ready() {
         counter: Counter::U32(0xC000),
         scene: None,
         scene_starts: None,
+        tick_off: None,
     };
     let script = Script {
         ticks: 1,
