@@ -230,15 +230,21 @@ ObjAxis:
 	scf
 	ret
 
-; The table's end: every entry past it hidden (Y = 0).
+; The table's end: every entry past it hidden. An object at Y = 0 sits
+; above the screen, so its Y alone hides it and the other three bytes are
+; never seen; `hOamPtr` moves by four an entry, so the loop steps by four
+; (06 ▸ Optimization passes lever (c); project/2026-11-15-gb-optimizations-
+; research.md item 8).
 OamRest:
 	ldh a, [hOamPtr]
+	cp OAM_BYTES
+	ret nc
 	ld l, a
 	ld h, HIGH(wOAM)
 .clear
-	ld a, l
-	cp OAM_BYTES
-	ret nc
 	ld [hl], 0
-	inc l
-	jr .clear
+	add 4
+	ld l, a
+	cp OAM_BYTES
+	jr c, .clear
+	ret
