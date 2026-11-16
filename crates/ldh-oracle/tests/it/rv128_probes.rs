@@ -30,7 +30,6 @@ start S
 "#;
 
 #[test]
-#[ignore = "red probe: rv128 F1"]
 fn rv128_a_race_reentered_from_a_later_winner_agrees() {
     must_agree("rv128-reenter", REENTER, &ticks(20));
 }
@@ -89,7 +88,6 @@ start S
 "#;
 
 #[test]
-#[ignore = "red probe: rv128 F1"]
 fn rv128_two_races_in_sequence_in_a_loop_agree() {
     must_agree("rv128-seq", SEQ, &ticks(30));
 }
@@ -120,7 +118,6 @@ start S
 "#;
 
 #[test]
-#[ignore = "red probe: rv128 F1"]
 fn rv128_an_inner_race_reentered_from_its_later_winner_agrees() {
     must_agree("rv128-inner", INNER, &ticks(30));
 }
@@ -160,7 +157,6 @@ start S
 "#;
 
 #[test]
-#[ignore = "red probe: rv128 F2"]
 fn rv128_a_race_in_a_suspend_body_agrees() {
     must_agree("rv128-susp", SUSPENDED, &ticks(16));
 }
@@ -295,7 +291,6 @@ start S
 "#;
 
 #[test]
-#[ignore = "red probe: rv128 F2"]
 fn rv128_an_actors_race_in_its_suspend_body_agrees() {
     must_agree("rv128-kind-susp", KIND_SUSPENDED, &ticks(16));
 }

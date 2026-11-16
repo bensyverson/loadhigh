@@ -233,6 +233,151 @@ scene S {
 start S
 "#;
 
+/// A join reached after a later branch won, which suspends the others at
+/// once: the interpreter runs the join in the parent's turn, so the actor
+/// after the scene's trails is frozen in that same tick; and the suspend
+/// body's end after another later winner, so the actor runs again in the
+/// tick the body ends.
+const JOIN_SUSPENDS: &str = r#"game Races { target: dmg, edition: 1 }
+var x: u8 = 0
+var other: u8 = 0
+var won: u8 = 0
+actor A 8x8 {
+  loop {
+    other += 1
+    yield
+  }
+}
+scene S {
+  spawn A()
+  loop {
+    race {
+      wait 9
+    } with {
+      wait 2
+    }
+    suspend others {
+      race {
+        wait 9
+      } with {
+        wait 3
+        won += 1
+      }
+    }
+    x += 1
+    yield
+  }
+}
+start S
+"#;
+
+#[test]
+fn a_join_after_a_later_winner_that_suspends_agrees_with_the_interpreter() {
+    must_agree("race-join-suspends", JOIN_SUSPENDS, &ticks(24));
+}
+
+/// Wins that return the walk to the parent's turn twice in one tick: an
+/// inner race's later branch wins on the outer race's later branch's
+/// record, whose join then wins the outer race on the main trail's, whose
+/// join loops back into both races.
+const CHAIN: &str = r#"game Races { target: dmg, edition: 1 }
+var i: u8 = 0
+var o: u8 = 0
+var j: u8 = 0
+scene S {
+  loop {
+    race {
+      wait 40
+    } with {
+      race {
+        wait 9
+      } with {
+        wait 2
+        i += 1
+      }
+      o += 1
+    }
+    j += 1
+  }
+}
+start S
+"#;
+
+#[test]
+fn a_chain_of_later_winners_in_one_tick_agrees_with_the_interpreter() {
+    must_agree("race-chain", CHAIN, &ticks(16));
+}
+
+/// Later winners in actors: in an `on` handler the scene raises again
+/// while the race runs, whose join emits to the scene; in a pooled actor
+/// whose join kills it before its later trail; and in a pooled actor's
+/// `suspend others` body, where the walk goes back to the parent in the
+/// kind's second walk and the owner test keeps the other slot frozen.
+const ACTORS: &str = r#"game Races { target: dmg, edition: 1 }
+var won: u8 = 0
+var hits: u8 = 0
+var heard: u8 = 0
+var after: u8 = 0
+var spun: u8 = 0
+actor H 8x8 {
+  on ping {
+    yield
+    race {
+      wait 9
+    } with {
+      wait 2
+      won += 1
+    }
+    hits += 1
+    emit pong
+  }
+}
+actor K 8x8 {
+  race {
+    wait 9
+  } with {
+    wait 3
+  }
+  kill
+  every frame { after += 1 }
+}
+actor F 8x8 {
+  n: u8 = 0
+  wait 12
+  suspend others {
+    while n < 3 {
+      race {
+        wait 9
+      } with {
+        wait 2
+        spun += 1
+        n += 1
+      }
+    }
+  }
+  loop { yield }
+}
+pool ks: K[1]
+pool fs: F[2]
+scene S {
+  spawn H()
+  spawn F() in fs else { }
+  spawn F() in fs else { }
+  on pong { heard += 1 }
+  loop {
+    spawn K() in ks else { }
+    emit ping
+    wait 3
+  }
+}
+start S
+"#;
+
+#[test]
+fn later_winners_in_actors_agree_with_the_interpreter() {
+    must_agree("race-actors", ACTORS, &ticks(40));
+}
+
 #[test]
 fn branches_waiting_on_buttons_agree_with_the_interpreter() {
     let input = r#"{"ticks": 40, "keys": [[3, ["a"]], [5, []], [9, ["b"]], [12, []], [15, ["a", "b"]], [18, []], [24, ["a"]], [26, []]], "pokes": []}"#;

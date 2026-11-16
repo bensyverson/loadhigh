@@ -36,7 +36,8 @@ pub(crate) fn store_places(code: &mut ScriptCode, place: u8, phase4: Option<u8>)
             .filter_map(|b| match b.term {
                 Term::WaitTicks { resume, .. }
                 | Term::Yield { resume }
-                | Term::WaitEdge { resume, .. } => Some(resume),
+                | Term::WaitEdge { resume, .. }
+                | Term::Rejoin { join: resume, .. } => Some(resume),
                 _ => None,
             })
             .collect();

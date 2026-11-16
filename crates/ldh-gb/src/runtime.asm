@@ -57,6 +57,7 @@ hTickReady:: db         ; the VBlank handler's step 4
 hT0:: ds 8              ; expression temporaries, hT0-hT7 (patterns.md §1)
 hWide:: ds 4            ; a wide compare's or sum's first operand (patterns.md C11, W3; Errata 11, 12)
 hOther:: dw             ; phase 4: the other slot of an `on hit` (patterns.md §10, Errata 12)
+hRejoin:: db            ; a later `race` branch won: the walk goes back to the parent's turn (patterns.md Errata 35)
 
 SECTION "runtime.asm:@LINE@:start-up", ROM0
 Start:

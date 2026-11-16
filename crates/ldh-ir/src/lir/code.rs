@@ -366,6 +366,16 @@ pub enum Term {
     Return,
     /// The script ends (T10, T11).
     End(EndAction),
+    /// A `race` branch after the first has won (T13, patterns.md Errata
+    /// 35): the parent trail `trail`'s record resumes at `join` (a T
+    /// record's timer zeroed), `hRejoin` is set and the turn ends, so the
+    /// walk goes back to that trail's turn ([`super::Trail::rejoin`]) and
+    /// the join runs there, as the interpreter runs every branch and the
+    /// join in the parent's turn.
+    Rejoin {
+        trail: usize,
+        join: BlockId,
+    },
     /// T15: `wNextScene` = the scene, then the issuing trail ends.
     GotoScene {
         scene: SceneIx,

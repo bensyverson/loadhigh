@@ -52,6 +52,17 @@ impl Walks<'_, '_> {
         )
     }
 
+    /// Whether `race` branch records of trail `j`'s script follow it: the
+    /// suspension `j` issues does not freeze them, so a freeze test after
+    /// `j` must go into the second walk rather than end the walk.
+    fn branches_after(&self, owner: OwnerKey, j: usize, len: usize) -> bool {
+        let script = self.trail(owner, j).script;
+        (j + 1..len).any(|x| {
+            let t = self.trail(owner, x);
+            t.src.is_branch() && t.script == script
+        })
+    }
+
     pub fn kind_walk(&self, k: usize) -> Vec<KindStep> {
         let owner = OwnerKey::Kind(k);
         let ts = &self.m.kind_trails[k];
@@ -71,7 +82,7 @@ impl Walks<'_, '_> {
                 sites.extend(by_emit);
                 steps.push(KindStep::FreezeTest {
                     sites,
-                    into_second: own.is_empty() || later,
+                    into_second: own.is_empty() || later || self.branches_after(owner, j, ts.len()),
                 });
             }
         }
@@ -109,14 +120,17 @@ impl Walks<'_, '_> {
                 })
         };
         let mut steps = Vec::new();
-        for j in 0..self.m.scene_trails[s].len() {
+        let len = self.m.scene_trails[s].len();
+        for j in 0..len {
             steps.push(WalkStep::SceneTrail(j));
             let (own, by) = self.sites(owner, j);
             let (sites, only_by_emit) = reach(&own, &by);
             if !sites.is_empty() {
                 steps.push(WalkStep::FreezeTest {
                     sites,
-                    into_second: only_by_emit || raisable_from(j + 1, 0),
+                    into_second: only_by_emit
+                        || raisable_from(j + 1, 0)
+                        || self.branches_after(owner, j, len),
                 });
             }
         }

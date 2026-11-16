@@ -209,7 +209,8 @@ impl<'a> Model<'a> {
                 binders,
                 facts,
             )?);
-            self.branch_trails(&h.body.block, &mut out, &mut races)?;
+            let parent = out.len() - 1;
+            self.branch_trails(&h.body.block, parent, &mut out, &mut races)?;
         }
         if !script.block.is_empty() {
             out.push(self.trail(
@@ -221,7 +222,8 @@ impl<'a> Model<'a> {
                 vec![],
                 facts,
             )?);
-            self.branch_trails(&script.block, &mut out, &mut races)?;
+            let parent = out.len() - 1;
+            self.branch_trails(&script.block, parent, &mut out, &mut races)?;
         }
         Ok((out, races))
     }

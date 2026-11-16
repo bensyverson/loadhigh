@@ -1,7 +1,8 @@
 //! Phase 3, the compiled walk (patterns.md §9): each scene's first and
 //! second walks, and each kind's walk and second walk, from LIR's walk
 //! steps; CW_D, CW_R, CW_T, CW_SLOT, CW_KILL, CW_SUSP and its guards, the
-//! owner test and the raise take-back on every skip path.
+//! owner test, the raise take-back on every skip path, and the return to
+//! a `race`'s parent trail after a later branch won (Errata 35).
 
 use ldh_ir::lir::{KindStep, Program, Scene, Shape, SiteIx, Trail, Trigger, WalkStep};
 
@@ -35,8 +36,56 @@ fn entry_label(p: &Program, t: &Trail) -> String {
     crate::label(t.script, p.scripts[t.script].entry)
 }
 
-/// One trail's turn: CW_D (by its trigger), CW_R or CW_T.
-fn shape(a: &mut Asm, p: &Program, t: &Trail) -> Result<(), EmitError> {
+/// Where the walk's steps are labeled for a `race`'s return to its
+/// parent's turn: `prefix` followed by the trail's index.
+#[derive(Clone, Copy)]
+struct Rejoins<'s> {
+    trails: &'s [Trail],
+    prefix: &'s str,
+}
+
+impl Rejoins<'_> {
+    /// The label of trail `j`'s step.
+    fn label(&self, j: usize) -> String {
+        format!("{}{j}", self.prefix)
+    }
+
+    /// Labels trail `j`'s step when a branch's win returns to it.
+    fn mark(&self, a: &mut Asm, j: usize) {
+        if self.trails.iter().any(|t| t.rejoin == Some(j)) {
+            a.label(self.label(j));
+        }
+    }
+
+    /// The label a win of trail `t`'s branch returns to.
+    fn target(&self, t: &Trail) -> Option<String> {
+        t.rejoin.map(|j| self.label(j))
+    }
+}
+
+/// After a `race` branch's turn: when it won (`hRejoin`, set by
+/// races.rs ▸ rejoin), clear the flag and go back to the parent's step,
+/// whose turn runs the join; else on to `next`.
+fn rejoin_test(a: &mut Asm, to: Option<&str>, next: &str) {
+    if let Some(to) = to {
+        a.op("ldh a, [hRejoin]");
+        a.op("and a");
+        a.op(format!("jr z, {next}"));
+        a.op("xor a");
+        a.op("ldh [hRejoin], a");
+        a.op(format!("jp {to}"));
+    }
+}
+
+/// One trail's turn: CW_D (by its trigger), CW_R or CW_T; for a `race`
+/// branch, the return to its parent's step `rejoin` when it won.
+fn shape(a: &mut Asm, p: &Program, t: &Trail, rejoin: Option<&str>) -> Result<(), EmitError> {
+    if rejoin.is_some() && t.shape == Shape::D {
+        return Err(EmitError::Lir(format!(
+            "{}: a race branch with no record",
+            t.name
+        )));
+    }
     let k = t.record.unwrap_or(0);
     match t.shape {
         Shape::D => match t.trigger {
@@ -67,6 +116,7 @@ fn shape(a: &mut Asm, p: &Program, t: &Trail) -> Result<(), EmitError> {
             a.op("ld l, [hl]");
             a.op("ld h, a");
             a.op("rst RST_JPHL");
+            rejoin_test(a, rejoin, &n);
             a.label(n);
         }
         Shape::T => {
@@ -93,6 +143,7 @@ fn shape(a: &mut Asm, p: &Program, t: &Trail) -> Result<(), EmitError> {
             a.op("ld l, [hl]");
             a.op("ld h, a");
             a.op("rst RST_JPHL");
+            rejoin_test(a, rejoin, &n);
             a.label(n);
         }
     }
@@ -120,10 +171,10 @@ pub fn raise_take(a: &mut Asm, k: u16) {
 /// A trail's turn in a second walk: the CW_SUSP guard on the bits that
 /// freeze it, the CW_SUSP owner test, then its shape; the skip path takes
 /// back this tick's raise of a raisable record.
-fn guarded(a: &mut Asm, p: &Program, t: &Trail) -> Result<(), EmitError> {
+fn guarded(a: &mut Asm, p: &Program, t: &Trail, rejoin: Option<&str>) -> Result<(), EmitError> {
     let guards = !t.frozen_by.is_empty() || !t.owner_test.is_empty();
     if !guards {
-        return shape(a, p, t);
+        return shape(a, p, t, rejoin);
     }
     let (skip, after) = (a.fresh(), a.fresh());
     bits_test(a, p, &t.frozen_by, &format!("jp nz, {skip}"));
@@ -147,7 +198,7 @@ fn guarded(a: &mut Asm, p: &Program, t: &Trail) -> Result<(), EmitError> {
         a.op(format!("jp nz, {skip}"));
         a.label(run);
     }
-    shape(a, p, t)?;
+    shape(a, p, t, rejoin)?;
     a.op(format!("jp {after}"));
     a.label(skip);
     if t.link {
@@ -160,9 +211,18 @@ fn guarded(a: &mut Asm, p: &Program, t: &Trail) -> Result<(), EmitError> {
 pub fn kind_walk(a: &mut Asm, p: &Program, k: usize) -> Result<(), EmitError> {
     let kind = &p.kinds[k];
     a.label(format!("K{k}_walk"));
+    let prefix = format!("K{k}_walk_t");
+    let r = Rejoins {
+        trails: &kind.trails,
+        prefix: &prefix,
+    };
     for (j, step) in kind.walk.iter().enumerate() {
         match step {
-            KindStep::Trail(i) => shape(a, p, &kind.trails[*i])?,
+            KindStep::Trail(i) => {
+                let t = &kind.trails[*i];
+                r.mark(a, *i);
+                shape(a, p, t, r.target(t).as_deref())?;
+            }
             KindStep::KillTest => kill_test(a),
             KindStep::FreezeTest { sites, into_second } => {
                 let then = if *into_second {
@@ -183,9 +243,18 @@ pub fn kind_walk(a: &mut Asm, p: &Program, k: usize) -> Result<(), EmitError> {
 pub fn kind_walk_second(a: &mut Asm, p: &Program, k: usize) -> Result<(), EmitError> {
     let kind = &p.kinds[k];
     a.label(format!("K{k}_walkS"));
+    let prefix = format!("K{k}_walkS_t");
+    let r = Rejoins {
+        trails: &kind.trails,
+        prefix: &prefix,
+    };
     for (j, step) in kind.walk.iter().enumerate() {
         match step {
-            KindStep::Trail(i) => guarded(a, p, &kind.trails[*i])?,
+            KindStep::Trail(i) => {
+                let t = &kind.trails[*i];
+                r.mark(a, *i);
+                guarded(a, p, t, r.target(t).as_deref())?;
+            }
             KindStep::KillTest => kill_test(a),
             KindStep::FreezeTest { .. } => a.label(format!("K{k}_walkS_{j}")),
         }
@@ -235,6 +304,11 @@ pub fn scene_walks(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError>
         a.op("and a");
         a.op(format!("jp nz, P3S_{si}"));
     }
+    let prefix = format!("P3_{si}_t");
+    let r = Rejoins {
+        trails: &s.trails,
+        prefix: &prefix,
+    };
     for (j, step) in s.walk.iter().enumerate() {
         let test = |a: &mut Asm, point: String| {
             if let Some((sites, into)) = freeze_after(s, j) {
@@ -244,8 +318,10 @@ pub fn scene_walks(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError>
         };
         match step {
             WalkStep::SceneTrail(i) => {
+                let t = &s.trails[*i];
+                r.mark(a, *i);
                 a.op(format!("ld de, {}", hex(s.record)));
-                shape(a, p, &s.trails[*i])?;
+                shape(a, p, t, r.target(t).as_deref())?;
                 test(a, format!("P3S_{si}_{j}"));
             }
             WalkStep::Slots(g) => {
@@ -264,12 +340,19 @@ pub fn scene_walks(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError>
         return Ok(());
     }
     a.label(format!("P3S_{si}"));
+    let prefix = format!("P3S_{si}_t");
+    let r = Rejoins {
+        trails: &s.trails,
+        prefix: &prefix,
+    };
     for (j, step) in s.walk.iter().enumerate() {
         let point = freeze_after(s, j).is_some();
         match step {
             WalkStep::SceneTrail(i) => {
+                let t = &s.trails[*i];
+                r.mark(a, *i);
                 a.op(format!("ld de, {}", hex(s.record)));
-                guarded(a, p, &s.trails[*i])?;
+                guarded(a, p, t, r.target(t).as_deref())?;
                 if point {
                     a.label(format!("P3S_{si}_{j}"));
                 }

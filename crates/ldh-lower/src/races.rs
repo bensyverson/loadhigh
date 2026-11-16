@@ -7,8 +7,11 @@
 //! is nested in it), then each later one in textual order. The fork
 //! stores each later branch's resume and falls into the first; the
 //! winner nulls the records of every branch of the race and of every race
-//! nested in one (the parent's too when a later branch wins, since the
-//! join's waits store there), then jumps to the join.
+//! nested in one. The first branch then jumps to the join; a later one
+//! stores the join in the parent's record and the walk goes back to the
+//! parent's turn to run it (Term::Rejoin; patterns.md Errata 35), since
+//! the interpreter runs the join in the parent's turn, and a fork the
+//! join reaches must store records the walk has yet to visit.
 
 use ldh_check::Waits;
 use ldh_ir::ast::{self, Origin, StmtKind, WaitFor};
@@ -24,6 +27,8 @@ use crate::waits::first_waits;
 pub(crate) struct RaceTrails {
     /// The `race` statement's file and start.
     pub at: (u32, u32),
+    /// The trail running the code around it, whose turn the join runs at.
+    pub parent: usize,
     /// The trail of each branch after the first.
     pub branches: Vec<usize>,
     /// Every trail of the race's branches and of every race nested in
@@ -128,34 +133,37 @@ fn inner_blocks(s: &ast::Stmt) -> Vec<&ast::Block> {
 
 impl<'a> Model<'a> {
     /// Appends the trails of the `race`s in `block` (run by the trail
-    /// last in `out`, or by a branch there) in walk order, and each
-    /// race's trails to `races`.
+    /// `parent` of `out`) in walk order, and each race's trails to
+    /// `races`.
     pub(crate) fn branch_trails(
         &self,
         block: &'a ast::Block,
+        parent: usize,
         out: &mut Vec<TrailSrc<'a>>,
         races: &mut Vec<RaceTrails>,
     ) -> Result<(), LowerError> {
         for s in block {
             let StmtKind::Race { branches, .. } = &s.kind else {
                 for b in inner_blocks(s) {
-                    self.branch_trails(b, out, races)?;
+                    self.branch_trails(b, parent, out, races)?;
                 }
                 continue;
             };
             let start = out.len();
             if let Some(first) = branches.first() {
-                self.branch_trails(first, out, races)?;
+                self.branch_trails(first, parent, out, races)?;
             }
             let (_, line) = self.position(&s.origin);
             let mut ids = Vec::new();
             for (i, b) in branches.iter().enumerate().skip(1) {
-                ids.push(out.len());
+                let id = out.len();
+                ids.push(id);
                 out.push(self.branch(s, b, format!("race@{line} branch {}", i + 1))?);
-                self.branch_trails(b, out, races)?;
+                self.branch_trails(b, id, out, races)?;
             }
             races.push(RaceTrails {
                 at: (s.origin.file.0, s.origin.span.start),
+                parent,
                 branches: ids,
                 nested: (start..out.len()).collect(),
             });
@@ -184,6 +192,15 @@ impl<'a> Model<'a> {
             record_waits: waits,
             first: first_waits(block),
         })
+    }
+
+    /// The parent trail of the `race` whose later branch is `owner`'s
+    /// trail `j`: where the walk goes back to when that branch wins.
+    pub(crate) fn branch_parent(&self, owner: ldh_ir::lir::ScriptOwner, j: usize) -> Option<usize> {
+        self.races
+            .iter()
+            .find(|(w, r)| *w == owner && r.branches.contains(&j))
+            .map(|(_, r)| r.parent)
     }
 
     /// The trails of the `race` at `o` in `owner`'s code.
@@ -239,6 +256,13 @@ impl Lower<'_> {
         );
         let join = self.new_block(o);
         let parent = self.cur_trail;
+        if parent != trails.parent {
+            return Err(LowerError::Internal(format!(
+                "{}: a `race` run by trail {parent}, modeled under {}",
+                self.m.at(o),
+                trails.parent
+            )));
+        }
         let end = self.end;
         self.end = EndAction::Null;
         self.in_race.push((self.loops.len(), trails.nested.clone()));
@@ -265,17 +289,29 @@ impl Lower<'_> {
             self.waited(false);
             out = self.block(b);
             if out.is_ok() && self.is_open() {
-                let mut nulled = vec![parent];
-                nulled.extend(trails.nested.iter().copied());
-                self.op(o, Op::Abort { trails: nulled });
-                self.finish(o, Term::Goto(join));
+                // Not the parent's record: Rejoin stores the join there,
+                // zeroing the timer a first branch's `wait N` may count.
+                self.op(
+                    o,
+                    Op::Abort {
+                        trails: trails.nested.clone(),
+                    },
+                );
+                self.finish(
+                    o,
+                    Term::Rejoin {
+                        trail: parent,
+                        join,
+                    },
+                );
             }
         }
         self.in_race.pop();
         self.cur_trail = parent;
         self.end = end;
         out?;
-        // The join runs at the winner's turn, after a wait or not.
+        // The join runs at the parent's turn: the first branch's, or the
+        // walk's return to it after a later branch won.
         self.enter(join);
         self.waited(false);
         self.turn = Turn::OWN;

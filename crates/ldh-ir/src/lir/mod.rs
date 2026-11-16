@@ -228,6 +228,11 @@ pub struct Trail {
     pub owner_test: Vec<SiteIx>,
     /// The trail's place in the walk, which `wEmitPos` holds at its turn.
     pub place: u8,
+    /// For a `race` branch's trail, its race's parent trail: when the
+    /// branch wins ([`super::Term::Rejoin`]), the walk goes back to that
+    /// trail's turn, where the join runs (patterns.md Errata 35).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rejoin: Option<usize>,
 }
 
 /// An actor kind's one layout, shared by every scene it lives in.

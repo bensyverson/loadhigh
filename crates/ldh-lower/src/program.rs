@@ -275,6 +275,15 @@ pub(crate) fn lower(
                 },
                 sites: if branch { Vec::new() } else { own },
                 place: t.place,
+                rejoin: if branch {
+                    let owner = match o {
+                        OwnerKey::Kind(k) => ScriptOwner::Kind(k),
+                        OwnerKey::Scene(s) => ScriptOwner::Scene(s),
+                    };
+                    m.branch_parent(owner, j)
+                } else {
+                    None
+                },
             }
         };
     let walks = Walks {

@@ -1,5 +1,6 @@
-//! `race`'s rows (patterns.md T12, T13; Errata 24): the fork stores each
-//! later branch's resume, the winner nulls the losers' records.
+//! `race`'s rows (patterns.md T12, T13; Errata 24, 35): the fork stores
+//! each later branch's resume, the winner nulls the losers' records, and a
+//! later winner sends the walk back to the parent's turn for the join.
 
 use ldh_ir::lir::{BlockId, Shape, Trail};
 
@@ -50,5 +51,34 @@ pub(crate) fn abort(a: &mut Asm, cx: &ScriptCx<'_>, trails: &[usize]) -> Result<
             a.op("ld [hl], 0");
         }
     }
+    Ok(())
+}
+
+/// Errata 35: a later branch won. The parent trail's record resumes at
+/// `join` (a T record's timer zeroed, as T13 nulls it), `hRejoin` is set,
+/// and the turn ends; the walk's test after the branch's turn sees the
+/// flag and goes back to the parent's turn (walk.rs ▸ rejoin_test).
+pub(crate) fn rejoin(
+    a: &mut Asm,
+    cx: &ScriptCx<'_>,
+    trail: usize,
+    join: &str,
+) -> Result<(), EmitError> {
+    let t = owner_trail(cx, trail)?;
+    let rec = t
+        .record
+        .ok_or_else(|| EmitError::Lir(format!("{}: a race parent with no record", cx.name)))?;
+    a1(a, rec);
+    if t.shape == Shape::T {
+        a.op("xor a");
+        a.op("ld [hl+], a");
+        a.op("ld [hl+], a");
+    }
+    a.op(format!("ld [hl], HIGH({join})"));
+    a.op("inc l");
+    a.op(format!("ld [hl], LOW({join})"));
+    a.op("ld a, 1");
+    a.op("ldh [hRejoin], a");
+    a.op("ret");
     Ok(())
 }
