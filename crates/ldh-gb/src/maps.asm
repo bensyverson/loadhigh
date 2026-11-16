@@ -41,45 +41,93 @@ MapTileAt::
 ; picture (origin + 32 cy + cx). A cell off the map, which the
 ; interpreter's bounds check stops, does nothing; one past the hardware
 ; map's 32 columns or rows, which the interpreter stops as the camera
-; streamer's (not built), stops the ROM at MapPastHardware. DE kept.
+; streamer's (not built), stops the ROM at MapPastHardware. It reads the
+; cell as MapCell does, but keeps the descriptor in DE as it goes, since
+; the tile it queues needs its first tile and the picture's origin: two
+; reads of it, and of the cell, are one. DE kept.
 IF DEF(QUEUE)
 MapSetTile::
 	push de
 	ldh [hMapH], a
-	call MapCell
-	jr c, .done
-	ldh a, [hMapX]          ; on the map, so hMapX + 1 and hMapY + 1 are 0
-	cp 32
-	jr nc, MapPastHardware
+	ldh a, [hMapX + 1]
+	and a
+	jr nz, .done            ; a column below 0 or past 255 is off the map
+	ldh a, [hMapX]
+	ld c, a                 ; C = the cell's column
+	ldh a, [hMapY + 1]
+	and a
+	jr nz, .done            ; a row below 0 or past 255 is off the map
 	ldh a, [hMapY]
+	ld b, a                 ; B = its row
+	ldh a, [hMapH]
+	call MapDesc            ; HL = the descriptor
+	ld d, h
+	ld e, l                 ; DE = the descriptor
+	ld a, c
+	cp [hl]
+	jr nc, .done            ; cx >= the map's width
+	inc hl
+	ld a, b
+	cp [hl]
+	jr nc, .done            ; cy >= its height
+	inc hl
+	inc hl                  ; the row table's word
+	ld a, c
 	cp 32
-	jr nc, MapPastHardware
+	jp nc, MapPastHardware
+	ld a, b
+	cp 32
+	jp nc, MapPastHardware
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a                 ; HL = the row table
+	ld a, b
+	add l
+	ld l, a
+	adc h
+	sub l
+	ld h, a
+	ld a, b
+	add l
+	ld l, a
+	adc h
+	sub l
+	ld h, a                 ; HL = the row table + 2 cy
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a                 ; HL = the row's first cell
+	ld a, c
+	add l
+	ld l, a
+	adc h
+	sub l
+	ld h, a                 ; HL = the cell
 	ldh a, [hMapT]
 	ld [hl], a              ; the shadow cell
-	ldh a, [hMapH]
-	call MapDesc
+	ld h, d
+	ld l, e                 ; HL = the descriptor
 	ld a, l
 	add 5
 	ld l, a
 	adc h
 	sub l
-	ld h, a
+	ld h, a                 ; its first tile
 	ldh a, [hMapT]
 	add [hl]                ; + the map's first tile
 	ldh [hMapT], a
 	inc hl
-	ld e, [hl]
-	inc hl
-	ld d, [hl]              ; the picture's origin
-	ldh a, [hMapY]
+	ld a, [hl+]
+	ld e, a
+	ld d, [hl]              ; DE = the picture's origin
+	ld a, b
 	ld l, a
 	ld h, 0
 	add hl, hl
 	add hl, hl
 	add hl, hl
 	add hl, hl
-	add hl, hl
-	ldh a, [hMapX]
+	add hl, hl              ; 32 rows
+	ld a, c
 	add l
 	ld l, a
 	adc h
@@ -88,9 +136,8 @@ MapSetTile::
 	add hl, de
 	ld d, h
 	ld e, l
-	ld hl, hMapT
-	ld b, 1
-	call QAppendEntry
+	ldh a, [hMapT]
+	call QAppendTile
 .done
 	pop de
 	ret

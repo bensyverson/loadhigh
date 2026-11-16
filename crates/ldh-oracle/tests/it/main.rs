@@ -20,6 +20,7 @@ mod pong_built;
 mod pong_forms_rom;
 mod pong_sprites;
 mod pong_tones;
+mod queue_charges;
 mod queue_end;
 mod races;
 mod roms;

@@ -17,12 +17,15 @@ use crate::support::{gbcli, workdir};
 const TEXTS: &str = r#"game TextCells { target: dmg, edition: 1 }
 var a: u8 = 7
 var b: u8 = 250
+var nines: u8 = 99
+var zero_tens: u8 = 108
 scene Main {
   text "HELLO, PONG" at (1, 1)
   wait 1
   text "A{a} B{b}" at (2, 3)
   center("MIDDLE ROW", 6)
   text "XYZ" at (17, 17)
+  text "C{nines} D{zero_tens}" at (1, 5)
   wait 1
   a += 40
   text "A{a}" at (2, 4)

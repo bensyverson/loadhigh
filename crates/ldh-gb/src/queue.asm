@@ -53,6 +53,7 @@ hSavedSP:: dw
 hTextPtr:: dw
 hAppendGroup:: dw       ; the queued header's flags byte
 hRoomNeed:: db          ; the entry QReserve makes room for
+hRoom:: db              ; the queue's room this tick, saturated at 255
 
 SECTION "queue.asm:@LINE@:drain", ROM0
 ; The budgeted drain of step 3: B = DRAIN_B, then the backlog and a tear,
@@ -261,17 +262,67 @@ ENDC
 
 ; A tick's start: an empty queue starts over at its first byte (S3's
 ; QTickBegin), so a queue the drains keep emptying never wraps; no drain
-; runs while nothing is published.
+; runs while nothing is published. hRoom is the tick's room, the bytes an
+; append may use without a wrap record: from an empty queue, all of it;
+; from a backlog, what lies between the tail and the queue's end or the
+; head, whichever is nearer. A drain during the tick only ever moves the
+; head on, so this is a lower bound the appends may subtract from
+; (QReserve), and QFits is left for the append that needs a wrap record.
 QTickBegin:
 	ldh a, [hDrainCount]
 	and a
-	ret nz
+	jr nz, .room
 	ld a, LOW(wQueue)
 	ldh [hQHead], a
 	ldh [hQTail], a
 	ld a, HIGH(wQueue)
 	ldh [hQHead + 1], a
 	ldh [hQTail + 1], a
+	ld a, 255
+	ldh [hRoom], a
+	ret
+.room
+	ldh a, [hQHead + 1]     ; the drain moves the head in VBlank: read it
+	ld d, a                 ; until its high byte holds still
+	ldh a, [hQHead]
+	ld e, a
+	ldh a, [hQHead + 1]
+	cp d
+	jr nz, .room
+	ldh a, [hQTail]
+	ld l, a
+	ldh a, [hQTail + 1]
+	ld h, a
+	ld a, h
+	cp d
+	jr nz, .order
+	ld a, l
+	cp e
+.order
+	jr c, .below
+	ld a, LOW(QUEUE_END - 2) ; the tail at or past the head: to the end
+	sub l
+	ld c, a
+	ld a, HIGH(QUEUE_END - 2)
+	sbc h
+	ld b, a
+	jr .sat
+.below
+	ld a, e                 ; the tail below the head: up to it
+	sub l
+	ld c, a
+	ld a, d
+	sbc h
+	ld b, a
+	dec bc
+.sat
+	ld a, b
+	and a
+	ld a, c
+	jr z, .put
+	ld a, 255
+.put
+	ldh [hRoom], a
 	ret
 
 ; The tick's end: its records and charges become the published frame's,
@@ -328,7 +379,9 @@ TextLit:
 	ret
 
 IF DEF(TEXT_U8)
-; A in decimal, no padding, as the game font's digit glyphs.
+; A in decimal, no padding, as the game font's digit glyphs. Each digit
+; is found in a fixed number of steps (0..2 hundreds; 50 then 20 twice
+; then 10 for the tens) rather than a subtraction a count.
 TextU8:
 	push de
 	ld b, a
@@ -338,28 +391,46 @@ TextU8:
 	ld d, a
 	ld c, 0                 ; C = 1 once a digit is shown
 	ld h, 0
-.hundreds
 	ld a, b
 	cp 100
-	jr c, .h
+	jr c, .tens
 	sub 100
 	ld b, a
-	inc h
-	jr .hundreds
-.h
+	ld h, 1
+	cp 100
+	jr c, .hundreds
+	sub 100
+	ld b, a
+	ld h, 2
+.hundreds
 	ld a, h
-	and a
-	call nz, .put
+	call .put
 	ld h, 0
 .tens
 	ld a, b
+	cp 50
+	jr c, .t20
+	sub 50
+	ld h, 5
+.t20
+	cp 20
+	jr c, .t20b
+	sub 20
+	inc h
+	inc h
+.t20b
+	cp 20
+	jr c, .t10
+	sub 20
+	inc h
+	inc h
+.t10
 	cp 10
 	jr c, .t
 	sub 10
-	ld b, a
 	inc h
-	jr .tens
 .t
+	ld b, a                 ; the units digit
 	ld a, h
 	or c
 	ld a, h
@@ -372,9 +443,8 @@ TextU8:
 	ldh [hTextPtr + 1], a
 	pop de
 	ret
-; A = a digit, stored as its glyph at DE.
+; A = a digit, stored as its glyph at DE; A, HL and C clobbered.
 .put
-	push hl
 	ld hl, GlyphDigits
 	add l
 	ld l, a
@@ -384,7 +454,6 @@ TextU8:
 	ld a, [hl]
 	ld [de], a
 	inc de
-	pop hl
 	ld c, 1
 	ret
 ENDC
@@ -437,6 +506,51 @@ TearOptIn:
 	ldh a, [hAppendGroup + 1]
 	ld h, a
 	set 0, [hl]
+	ret
+
+; A one-byte entry — every `settile` — without the general path's copier
+; arithmetic and copy loop; the record is QAppendEntry's for length 1, but
+; for its pad byte, which the copier pops and never stores. In: A = the
+; byte, DE = its destination. Out: A, BC, DE and HL clobbered.
+QAppendTile:
+	push de
+	ld c, a                 ; the data
+	ld a, 8 + 2
+	call QReserve           ; HL = the tail
+	ld a, LOW(EntryCheck)
+	ld [hl+], a
+	ld a, HIGH(EntryCheck)
+	ld [hl+], a
+	ld a, 1 + DRAIN_E
+	ld [hl+], a             ; the charge
+	ldh a, [hPendingCharge]
+	add 1 + DRAIN_E
+	ldh [hPendingCharge], a
+	jr nc, .noCarry
+	ldh a, [hPendingCharge + 1]
+	inc a
+	ldh [hPendingCharge + 1], a
+.noCarry
+	ld a, 2
+	ld [hl+], a             ; padlen
+	pop de
+	ld a, e
+	ld [hl+], a
+	ld a, d
+	ld [hl+], a             ; the destination
+	ld a, LOW(CopyOdd0)
+	ld [hl+], a
+	ld a, HIGH(CopyOdd0)
+	ld [hl+], a             ; the copier, which copies this one byte
+	ld a, c
+	ld [hl+], a             ; the byte, then the pad it never copies
+	ld [hl+], a
+	ld a, l
+	ldh [hQTail], a
+	ld a, h
+	ldh [hQTail + 1], a
+	ld hl, hPendingCount
+	inc [hl]
 	ret
 
 ; In: DE = destination, HL = source, B = length (1 to 128, within one
@@ -500,7 +614,13 @@ QAppendEntry:
 	ld h, [hl]
 	ld l, a                 ; HL = the source
 	push bc
+	ld a, c
+	srl a
+	ld c, a                 ; padlen is even: copy it a pair at a time
 .copy
+	ld a, [hl+]
+	ld [de], a
+	inc de
 	ld a, [hl+]
 	ld [de], a
 	inc de
@@ -529,19 +649,25 @@ QAppendEntry:
 	ld d, a
 	ret
 
-; The tick's group header, before its first entry; BC, DE and HL kept.
+; The tick's group header, before its first entry; BC and DE kept.
+; In: HL = the tail QReserve left. QReserve has already made room for
+; the header and the entry it precedes, so this only writes it; HL is
+; clobbered, and QReserve reads hQTail after.
 AppendHeader:
-	push hl
-	ld a, 4
-	call QFits
-	jp nc, QFull            ; QReserve made room for it and its entry
 	ld a, LOW(GroupRec)
 	ld [hl+], a
 	ld a, HIGH(GroupRec)
 	ld [hl+], a
 	ld a, GROUP_CHARGE
 	ld [hl+], a
-	call AddCharge
+	ldh a, [hPendingCharge]
+	add GROUP_CHARGE
+	ldh [hPendingCharge], a
+	jr nc, .noCharge
+	ldh a, [hPendingCharge + 1]
+	inc a
+	ldh [hPendingCharge + 1], a
+.noCharge
 	ld a, l
 	ldh [hAppendGroup], a
 	ld a, h
@@ -556,7 +682,6 @@ AppendHeader:
 	inc [hl]
 	ld a, 1
 	ldh [hHdrDone], a
-	pop hl
 	ret
 
 ; A = a charge, added to this tick's; BC, DE and HL kept.
@@ -581,6 +706,35 @@ AddCharge:
 ; §7; questions 520 and 549). Out: HL = the tail. BC and DE kept.
 QReserve:
 	ldh [hRoomNeed], a
+	ld l, a                 ; L = the room this append wants
+	ldh a, [hHdrDone]
+	and a
+	jr nz, .need
+	ld a, l
+	add 4                   ; the tick's header, before its first entry
+	ld l, a
+.need
+	ldh a, [hRoom]          ; the tick's room: enough for these, no wrap
+	cp l
+	jr c, .slow
+	sub l
+	ldh [hRoom], a
+	ldh a, [hHdrDone]
+	and a
+	jr nz, .tail
+	ldh a, [hQTail]
+	ld l, a
+	ldh a, [hQTail + 1]
+	ld h, a
+	call AppendHeader
+.tail
+	ldh a, [hQTail]
+	ld l, a
+	ldh a, [hQTail + 1]
+	ld h, a
+	ret
+.slow
+	ldh a, [hRoomNeed]
 .try
 	ldh a, [hHdrDone]
 	and a
@@ -596,6 +750,8 @@ QReserve:
 	call FlushPending
 	jr .try
 .fits
+	xor a
+	ldh [hRoom], a          ; this append may have wrapped
 	ldh a, [hHdrDone]
 	and a
 	ret nz

@@ -237,3 +237,7 @@ ldh-gb's multi-byte rows (add, subtract, compare) walk a value's bytes in a carr
 ## 2026-11-15 — An interpreter poke reaches a scalar or a `v2`'s axis, not a record's leaf
 
 `Input` pokes by layout path, and the layout lists a record field's leaves (`actors.Crate[0].cell.x`), so the ROM side takes such a poke, but ldh-interp trace.rs ▸ poke splits the path once and accepts only a scalar or `x`/`y` of a `v2`, so the interpreter stops with `BadPoke("actors.Crate[0].cell.x")` (leaf `nKrsTG`: Sokoban's S6 sets each crate's `cell`, so its scenario has no input). Poke a scalar field instead, or drive the state there by keys. A lowering error in a std body prints `<std>:0` (Model::position knows no std file); to find the statement, panic with the origin's span for a moment and read the module's source at that offset, which lands within a few characters.
+
+## 2026-11-16 — Any change to the hardware layer's asm moves `measure_display_off`'s goldens
+
+`crates/ldh/tests/it/measure_display_off.rs` holds `ldh measure`'s exact output for `fixtures/programs/plat.ldh` with `--passes none`, tick by tick (a gameplay worst of 15,872 and a display-off tick of 20,435 M-cycles on 2026-11-16), so a change to `crates/ldh-gb/src/*.asm` — even one that only makes it cheaper — fails the warm suite there, and the fix is to re-run `ldh measure` and update both the JSON asserts and the text golden. It read as a behavioral break the first time (leaf `tsDkvT`).
