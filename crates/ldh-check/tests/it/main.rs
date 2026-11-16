@@ -170,6 +170,7 @@ mod rv11_probes;
 mod rv120_probes;
 mod rv123_fixes;
 mod rv123_probes;
+mod rv127_probes;
 mod rv12_fixes;
 mod rv12_probes;
 mod rv13_probes;
