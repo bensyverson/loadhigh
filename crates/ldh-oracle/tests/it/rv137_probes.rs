@@ -52,7 +52,6 @@ fn record_of_two_calls() -> String {
 }
 
 #[test]
-#[ignore = "red probe: rv137 F1"]
 fn rv137_f1_a_record_of_two_reference_calls_keeps_both() {
     must_agree("rv137-rec2", &record_of_two_calls(), &ticks(5));
 }
@@ -77,7 +76,6 @@ fn proc_of_two_calls() -> String {
 }
 
 #[test]
-#[ignore = "red probe: rv137 F1"]
 fn rv137_f1_a_proc_passed_two_reference_calls_keeps_both() {
     must_agree("rv137-proc2", &proc_of_two_calls(), &ticks(5));
 }
@@ -105,9 +103,41 @@ scene S {
 }
 
 #[test]
-#[ignore = "red probe: rv137 F1"]
 fn rv137_f1_a_spawn_passed_two_reference_calls_keeps_both() {
     must_agree("rv137-spawn2", &spawn_of_two_calls(), &ticks(5));
+}
+
+/// F1's other consumers of a call's reference (fix137): a record of two
+/// calls passed by pointer to a `proc`, kept in a routine's `let`, and
+/// returned from a `fn`; and two calls compared with each other.
+fn other_consumers_of_two_calls() -> String {
+    program(
+        &format!(
+            "record Two {{ a: Shot?, b: Shot? }}\nvar t: Two = Two(a: none, b: none)\nvar as_: u8 = 0\nvar bs: u8 = 0\nvar ls: u8 = 0\nvar rs: u8 = 0\nvar ds: u8 = 0\n{PICK}proc see(x: Two) {{\n  if x.a != none {{ as_ += 1 }}\n  if x.b != none {{ bs += 1 }}\n}}\nproc keep() {{\n  let y = Two(a: pick(1), b: pick(0))\n  if y.a != none {{ ls += 1 }}\n}}\nfn two() -> Two {{\n  return Two(a: pick(1), b: pick(0))\n}}\n"
+        ),
+        r#"scene S {
+  n: u8 = 0
+  loop {
+    n += 1
+    if n == 1 { spawn Shot() in shots }
+    if n >= 2 {
+      see(Two(a: pick(1), b: pick(0)))
+      keep()
+      t = two()
+      if t.a != none { rs += 1 }
+      if pick(1) != pick(0) { ds += 1 }
+    }
+    yield
+  }
+}
+"#,
+    )
+}
+
+#[test]
+#[ignore = "pre-release: built ROM"]
+fn prerelease_rv137_f1_other_consumers_of_two_reference_calls() {
+    must_agree("rv137-others", &other_consumers_of_two_calls(), &ticks(5));
 }
 
 /// The record of two calls where no actor can end (the two-byte form):
@@ -353,7 +383,6 @@ start S
 "#;
 
 #[test]
-#[ignore = "red probe: rv137 F2"]
 fn rv137_f2_a_reference_whose_slot_generation_wrapped_reads_none_while_free() {
     must_agree("rv137-wrap", WRAP, &ticks(769));
 }
@@ -386,7 +415,6 @@ fn let_record() -> String {
 /// Today: "internal lowering error: a copy of 2 leaves into 3" (parts.rs
 /// folds the `let` in the two-byte form).
 #[test]
-#[ignore = "red probe: rv137 F3"]
 fn rv137_f3_a_let_record_holding_a_reference_copies_in_the_checked_form() {
     must_agree("rv137-letrec", &let_record(), &ticks(6));
 }
@@ -394,10 +422,39 @@ fn rv137_f3_a_let_record_holding_a_reference_copies_in_the_checked_form() {
 /// The `let` record passed to a `proc` alone (no assignment, whose copy
 /// refuses with an internal error).
 #[test]
-#[ignore = "red probe: rv137 F3"]
 fn rv137_f3_a_let_record_holding_a_reference_passed_to_a_proc() {
     let text = let_record().replace("      h = EMPTY\n", "");
     must_agree("rv137-letarg", &text, &ticks(6));
+}
+
+/// F3's other consumers of a `let` record holding a reference (fix137): a
+/// routine's `let` of it, a spawn argument, and its field read.
+fn let_record_elsewhere() -> String {
+    program(
+        "record Hold { who: Shot?, n: u8 }\nlet EMPTY: Hold = Hold(who: none, n: 7)\nvar ln: u8 = 0\nvar ls: u8 = 0\nvar kn: u8 = 0\nvar fn_: u8 = 0\nproc keep() {\n  let z = EMPTY\n  ln = z.n\n  if z.who != none { ls += 1 }\n}\n",
+        r#"actor Keeper 8x8 {
+  h: Hold = Hold(who: none, n: 0)
+  every frame { kn = h.n }
+}
+scene S {
+  n: u8 = 0
+  spawn Shot() in shots
+  spawn Keeper(h: EMPTY)
+  loop {
+    n += 1
+    keep()
+    fn_ = EMPTY.n
+    yield
+  }
+}
+"#,
+    )
+}
+
+#[test]
+#[ignore = "pre-release: built ROM"]
+fn prerelease_rv137_f3_a_let_record_holding_a_reference_elsewhere() {
+    must_agree("rv137-letelse", &let_record_elsewhere(), &ticks(6));
 }
 
 /// References through references and from base-relative code: an `Eye`

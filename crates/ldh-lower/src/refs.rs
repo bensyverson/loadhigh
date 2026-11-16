@@ -10,7 +10,8 @@
 //! temporary, an actor parameter's pointer, a `for` item) is the address
 //! alone, of an actor live now: storing one copies its slot's generation
 //! beside it, a copy between places moves all three bytes, and every
-//! test of a stored one compares its generation with its slot's first.
+//! test of a stored one compares its generation with its slot's first,
+//! then finds the slot occupied.
 //! Elsewhere a reference is the address alone, as before.
 
 use ldh_ir::ast::{self, BinaryOp, ExprKind, Origin};
@@ -43,6 +44,9 @@ impl RefForm {
 
 /// The slot's generation byte (patterns.md §8: `+1 gen`).
 const SLOT_GEN: u16 = 1;
+
+/// The slot's kind byte, 0 while it is free (patterns.md §8: `+0`).
+const SLOT_KIND: u16 = 0;
 
 /// The program word a reference's address goes through when the place
 /// holding it is not at a fixed address (`rarg` reads through a pointer
@@ -102,6 +106,16 @@ impl Held {
     }
 }
 
+/// Where [`Lower::held`] leaves a `fn` call's reference.
+#[derive(Clone, Copy)]
+enum CallValue {
+    /// In the callee's `ret` slot, for a consumer that reads it before
+    /// any other call (a test).
+    InRet,
+    /// Copied into temporaries.
+    Copied,
+}
+
 fn zero(ty: Scalar) -> Operand {
     Operand::Imm { value: 0, ty }
 }
@@ -129,17 +143,24 @@ impl Lower<'_> {
             })
     }
 
-    /// `e`, a reference, as the lowering finds it.
+    /// `e`, a reference, as the lowering finds it; a call's value read in
+    /// its `ret` slot, so valid only until the next call (a test's).
     pub(crate) fn held(&mut self, e: &ast::Expr) -> Result<Held, LowerError> {
+        self.held_as(e, CallValue::InRet)
+    }
+
+    fn held_as(&mut self, e: &ast::Expr, call: CallValue) -> Result<Held, LowerError> {
         let o = &e.origin;
         match &e.kind {
             ExprKind::None => return Ok(Held::Value(zero(Scalar::U16))),
             ExprKind::Default(d) => {
                 let d = crate::composite::default_of(self.m.p, d)
                     .ok_or_else(|| self.unsupported("this left-out argument", o))?;
-                return self.held(d);
+                return self.held_as(d, call);
             }
-            ExprKind::Convert { value, .. } if is_ref(&value.ty) => return self.held(value),
+            ExprKind::Convert { value, .. } if is_ref(&value.ty) => {
+                return self.held_as(value, call);
+            }
             _ => {}
         }
         // A `for` item is the base (patterns.md Errata 39): its address
@@ -178,10 +199,12 @@ impl Lower<'_> {
         let parts = match &e.kind {
             ExprKind::Name(n) => self.name_parts(n, &e.ty, o)?,
             ExprKind::Field { base, field } => self.field_parts(base, *field, o)?,
-            // Its `ret` slot, read at once by the copy or test it is for.
             _ if crate::calls::user_call(e).is_some() => {
                 let c = crate::calls::user_call(e).expect("a call");
-                self.call_ret(o, c)?
+                match call {
+                    CallValue::InRet => self.call_ret(o, c)?,
+                    CallValue::Copied => self.call_parts(o, c)?,
+                }
             }
             _ => return Ok(Held::Value(self.expr(e)?)),
         };
@@ -190,9 +213,12 @@ impl Lower<'_> {
 
     /// `e`, a reference of the checked form, as a place's two leaves: a
     /// stored one's own, or a live one's address and its slot's
-    /// generation now.
+    /// generation now. A call's are copied out of its `ret` slot, since
+    /// the consumer may evaluate other values, calling the same `fn`
+    /// again, before it stores these (a record's fields, a call's or a
+    /// spawn's arguments; review rv137 F1, as rv124 F1 for other values).
     pub(crate) fn ref_parts(&mut self, e: &ast::Expr) -> Result<Vec<Operand>, LowerError> {
-        Ok(match self.held(e)? {
+        Ok(match self.held_as(e, CallValue::Copied)? {
             Held::Place { addr, generation } => vec![addr, generation],
             Held::Value(v) => {
                 let generation = self.stamp(&v, &e.origin)?;
@@ -285,6 +311,7 @@ impl Lower<'_> {
                 );
                 self.enter(mid);
                 let ptr = self.ref_ptr(&addr, o)?;
+                let occupied = self.new_block(o);
                 self.finish(
                     o,
                     Term::If {
@@ -296,6 +323,27 @@ impl Lower<'_> {
                                 ty: Scalar::U8,
                             },
                             b: generation,
+                        },
+                        then: occupied,
+                        otherwise: f,
+                    },
+                );
+                // A free slot reads `none` whatever its generation: after a
+                // multiple of 256 frees the byte has come round to the one
+                // the reference saw, where the interpreter's count has not
+                // (ldh-interp memory.rs ▸ resolve; review rv137 F2).
+                self.enter(occupied);
+                self.finish(
+                    o,
+                    Term::If {
+                        cond: Cond::Compare {
+                            op: Compare::Ne,
+                            a: Operand::Ind {
+                                ptr,
+                                offset: SLOT_KIND,
+                                ty: Scalar::U8,
+                            },
+                            b: zero(Scalar::U8),
                         },
                         then: t,
                         otherwise: f,

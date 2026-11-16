@@ -8,7 +8,7 @@ use ldh_ir::lir::{Op, Operand, ScriptOwner};
 
 use crate::LowerError;
 use crate::code::Lower;
-use crate::composite::{array_of, field_range, fold_leaves, is_composite};
+use crate::composite::{array_of, field_range, fold_leaves_in, is_composite};
 use crate::statics::Slot;
 
 impl Lower<'_> {
@@ -82,7 +82,7 @@ impl Lower<'_> {
                     let values = d
                         .value
                         .as_ref()
-                        .and_then(|v| fold_leaves(self.m.p, v))
+                        .and_then(|v| fold_leaves_in(self.m.p, v, self.m.refs))
                         .ok_or_else(|| self.unsupported("a top-level `let` it cannot fold", o))?;
                     values
                         .into_iter()

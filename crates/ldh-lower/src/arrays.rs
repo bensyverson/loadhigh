@@ -49,7 +49,7 @@ impl Lower<'_> {
         let d = &self.m.p.globals[g.index()];
         d.value
             .as_ref()
-            .and_then(|v| crate::composite::fold_leaves(self.m.p, v))
+            .and_then(|v| crate::composite::fold_leaves_in(self.m.p, v, self.m.refs))
             .map(|_| ArrayAt::Rom(g.index()))
             .ok_or_else(|| self.unsupported("a top-level `let` it cannot fold", o))
     }
@@ -154,9 +154,11 @@ impl Lower<'_> {
 
 /// The constant arrays the code reads at a computed index, each its
 /// elements' bytes, low byte first, in first-read order; each `LoadAt` of
-/// one renumbered from its global's id to its table's index.
+/// one renumbered from its global's id to its table's index; folded in
+/// the program's reference form `refs`.
 pub(crate) fn number_tables(
     p: &ast::Program,
+    refs: crate::refs::RefForm,
     code: &mut [crate::code::ScriptCode],
 ) -> Result<Vec<Vec<u8>>, LowerError> {
     let mut globals: Vec<usize> = Vec::new();
@@ -177,7 +179,7 @@ pub(crate) fn number_tables(
                         let values = p.globals[*g]
                             .value
                             .as_ref()
-                            .and_then(|v| crate::composite::fold_leaves(p, v))
+                            .and_then(|v| crate::composite::fold_leaves_in(p, v, refs))
                             .ok_or_else(|| LowerError::Internal("a table it cannot fold".into()))?;
                         let mut bytes = Vec::new();
                         for v in values {

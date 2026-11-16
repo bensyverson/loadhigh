@@ -186,7 +186,7 @@ pub(crate) fn lower(
         &mut literals,
     )?;
     let mut player = player_tables.map(|t| (code.remove(owners.len()), t));
-    let mut tables = crate::arrays::number_tables(m.p, &mut code)?;
+    let mut tables = crate::arrays::number_tables(m.p, m.refs, &mut code)?;
     if let Some((c, own)) = player.as_mut() {
         crate::arrays::move_tables(c, tables.len());
         tables.append(own);
