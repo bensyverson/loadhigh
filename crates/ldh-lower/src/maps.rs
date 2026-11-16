@@ -34,7 +34,9 @@ pub(crate) fn maps(
     shadows: &[(AssetId, u16)],
     glyphs: usize,
 ) -> Result<(Vec<lir::Map>, usize), LowerError> {
-    let mut tilesets: Vec<(AssetId, usize)> = Vec::new();
+    // Each tileset's first tile and its maps' cell size: a `cell 16`
+    // map's kind takes four tiles (patterns.md Errata 36).
+    let mut tilesets: Vec<(AssetId, usize, u8)> = Vec::new();
     let mut tiles = 0;
     if p.tile_props.len() > 8 {
         return Err(unsupported(format!(
@@ -63,18 +65,25 @@ pub(crate) fn maps(
             .assets
             .get(m.tileset.index())
             .map_or(0, |t| t.members.len());
-        let base = match tilesets.iter().find(|(t, _)| *t == m.tileset) {
-            Some(&(_, b)) => b,
+        let per_kind = usize::from((m.cell / 8).max(1)).pow(2);
+        let base = match tilesets.iter().find(|(t, _, _)| *t == m.tileset) {
+            Some(&(_, _, c)) if c != m.cell => {
+                return Err(unsupported(format!(
+                    "map `{}`'s tileset drawn by maps of two cell sizes",
+                    d.name
+                )));
+            }
+            Some(&(_, b, _)) => b,
             None => {
                 let b = usize::from(lir::FIRST_GLYPH) + glyphs + tiles;
-                tilesets.push((m.tileset, b));
-                tiles += kinds;
+                tilesets.push((m.tileset, b, m.cell));
+                tiles += kinds * per_kind;
                 b
             }
         };
         let first_tile = u8::try_from(base)
             .ok()
-            .filter(|&b| usize::from(b) + kinds <= 256)
+            .filter(|&b| usize::from(b) + kinds * per_kind <= 256)
             .ok_or_else(|| {
                 unsupported(format!(
                     "map `{}`'s tiles past the 256 one background map indexes",
@@ -128,6 +137,58 @@ pub(crate) fn maps(
 }
 
 impl Lower<'_> {
+    /// The map a scene shows as a value: `Level.map` (`scene`), or `map`,
+    /// the running scene's (None: every scene the code can run in). A
+    /// map every such scene names is its handle; one chosen at a scene's
+    /// start is `wMapShown`, which the scene's start stores (patterns.md
+    /// Errata 36).
+    pub(crate) fn scene_map_value(
+        &self,
+        scene: Option<usize>,
+        o: &Origin,
+    ) -> Result<Operand, LowerError> {
+        let scenes = match (scene, &self.run_scenes) {
+            (Some(s), _) => vec![s],
+            (None, Some(v)) => v.clone(),
+            // A routine lowered only to find its callees keeps nothing.
+            (None, None) => {
+                return Ok(Operand::Imm {
+                    value: 0,
+                    ty: Scalar::U8,
+                });
+            }
+        };
+        let named: Vec<Option<AssetId>> = scenes
+            .iter()
+            .map(|&s| crate::scene_maps::named(self.m, s).map(|(a, _)| a))
+            .collect();
+        if let Some(Some(a)) = named.first()
+            && named.iter().all(|n| *n == Some(*a))
+        {
+            let h = handle(self.m.p, *a)
+                .ok_or_else(|| LowerError::Internal("a shown map with no handle".into()))?;
+            return Ok(Operand::Imm {
+                value: h as i64,
+                ty: Scalar::U8,
+            });
+        }
+        match self
+            .statics
+            .words
+            .iter()
+            .find(|w| w.name == crate::statics::MAP_SHOWN)
+        {
+            Some(w) if named.iter().all(Option::is_none) => Ok(Operand::Abs {
+                address: w.address,
+                ty: Scalar::U8,
+            }),
+            _ => Err(self.unsupported(
+                "the scene's map read from code that scenes showing other maps run",
+                o,
+            )),
+        }
+    }
+
     /// A `props_at`, `tile_at` or `settile` call's (`what`'s) first three
     /// operands: the map handle and the cell's column and row as `i16`s;
     /// refused by name where the handle can name a `ram` map a scene the

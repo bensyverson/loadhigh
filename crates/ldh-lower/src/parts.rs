@@ -112,6 +112,9 @@ impl Lower<'_> {
         if !is_composite(&e.ty) {
             return Ok(vec![self.expr(e)?]);
         }
+        if let Some(v) = self.vector_parts(e) {
+            return v;
+        }
         match &e.kind {
             ExprKind::Name(n) => self.name_parts(n, &e.ty, o),
             ExprKind::Field { base, field } => self.field_parts(base, *field, o),

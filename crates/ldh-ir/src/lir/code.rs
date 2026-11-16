@@ -192,6 +192,12 @@ pub enum Op {
     /// K11: request sound effect `id` (its index among the program's
     /// `sfx`, from 1) for this tick.
     Play(u8),
+    /// `r.push(v)` (patterns.md Errata 37): the item in the ring's buffer
+    /// goes on top; a full ring first drops its oldest item.
+    RingPush { ring: Ring },
+    /// `r.pop()`: `ok` = 1 and the top item taken off into the ring's
+    /// buffer, or `ok` = 0 when the ring is empty (its `none`).
+    RingPop { ring: Ring, ok: Operand },
     /// `props_at(map, cx, cy)` (05 ▸ std.platformer ▸ The one map read;
     /// patterns.md Errata 19): `dst`, a `u8`, = the flag byte of the cell's
     /// tile kind, bit `i` the program's tile property `i`; a column off the
@@ -275,6 +281,20 @@ fn is_false(b: &bool) -> bool {
     !*b
 }
 
+/// Where a `ring<T, N>` is (patterns.md Errata 37): two header bytes, the
+/// index of its oldest item then its count, which a scene's start clears
+/// with its record; its `capacity` items of `size` bytes from `items`,
+/// on one page; and the buffer an item moves through, `size` bytes at
+/// `buf`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ring {
+    pub head: u16,
+    pub items: u16,
+    pub capacity: u8,
+    pub size: u8,
+    pub buf: u16,
+}
+
 /// One piece of a [`Op::Text`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -283,6 +303,10 @@ pub enum TextPiece {
     Lit(usize),
     /// A `u8` hole, in decimal with no padding (03 ▸ Templates).
     U8(Operand),
+    /// A `u16` hole in decimal, right-aligned in `width` cells by spaces
+    /// (a `{v:N}` format; 0 for none), a wider number keeping every digit
+    /// (03 ▸ Templates ▸ Formats; patterns.md Errata 41).
+    U16 { value: Operand, width: u8 },
 }
 
 fn is_zero(n: &u8) -> bool {

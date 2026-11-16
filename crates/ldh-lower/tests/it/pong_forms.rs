@@ -63,6 +63,18 @@ fn a_guard_let_reference_a_kill_can_end_is_refused() {
     );
 }
 
+/// Leaf nKrsTG: a `kill` in a kind's main script ends an actor too; the
+/// search for one looked at handlers and scenes only.
+#[test]
+fn a_guard_let_reference_a_main_scripts_kill_can_end_is_refused() {
+    refused(
+        &format!(
+            "{HEAD}actor B 8x8 sprite dot {{\n  wait 5\n  kill\n}}\nscene S {{\n  guard let b = spawn B(pos: (1, 2)) else {{ goto S }}\n  b.pos = (3, 4)\n  loop {{ yield }}\n}}\nstart S\n"
+        ),
+        "a reference to an actor a `kill` can end",
+    );
+}
+
 #[test]
 fn a_single_kinds_field_is_its_slots_address_once_placed() {
     let text = format!(

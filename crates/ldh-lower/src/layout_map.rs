@@ -251,7 +251,9 @@ pub fn path_in_scene(p: &lir::Program, path: &str, scene: usize) -> bool {
 
 /// The scene showing map `h`, the one whose arm holds its shadow.
 fn shown_by(p: &lir::Program, h: usize) -> Option<usize> {
-    p.scenes
-        .iter()
-        .position(|s| s.map.as_ref().is_some_and(|m| usize::from(m.map) == h))
+    p.scenes.iter().position(|s| {
+        s.map
+            .as_ref()
+            .is_some_and(|m| m.options.iter().any(|o| usize::from(o.map) == h))
+    })
 }

@@ -19,9 +19,9 @@ use serde::{Deserialize, Serialize};
 use crate::input::Button;
 
 pub use code::{
-    Arith, Block, BlockId, Compare, Cond, EmitVia, EndAction, Op, Operand, Term, TextPiece,
+    Arith, Block, BlockId, Compare, Cond, EmitVia, EndAction, Op, Operand, Ring, Term, TextPiece,
 };
-pub use maps::{LegendSpawn, Map, SceneMap};
+pub use maps::{LegendSpawn, Map, SceneMap, ShownMap};
 pub use sprites::{Anim, ArtObject, Object, Sheet, SheetArt, Sprites};
 
 /// The tile a background map cell never written shows: kept blank (all
@@ -313,7 +313,7 @@ pub struct Scene {
     pub clear_len: u16,
     /// The scene's `map` setting, shown and spawned from at its start.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub map: Option<SceneMap>,
+    pub map: Option<ShownMap>,
     /// `hud top N`'s N: the window shows the fixed layer's top rows,
     /// split at line 8N − 1 (06 ▸ Window and sprites at a split); 0 for a
     /// scene with no HUD.

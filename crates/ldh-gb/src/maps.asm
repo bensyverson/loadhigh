@@ -180,3 +180,21 @@ MapPictureRow::
 	dec b
 	jr nz, MapPictureRow
 	ret
+
+; One tile row of a `cell 16` map's row in a scene's picture, with the
+; display off (patterns.md Errata 36): B cells from HL to the hardware map
+; at DE, each two tiles, kind k showing C + 4k and C + 4k + 1 (C the map's
+; first tile, plus 2 for the bottom row).
+MapPictureRow16::
+	ld a, [hl+]
+	add a
+	add a
+	add c
+	ld [de], a
+	inc de
+	inc a
+	ld [de], a
+	inc de
+	dec b
+	jr nz, MapPictureRow16
+	ret

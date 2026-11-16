@@ -82,6 +82,18 @@ fn push(
                 push(p, &f.ty, &format!("{path}.{}", f.name), at, out)?;
             }
         }
+        // A reference to an actor is its slot's address, `none` 0 (06 ▸
+        // Data layout: "a protocol-typed reference is then the slot
+        // address alone"; patterns.md Errata 39), which the trace leaves
+        // out (ldh-interp value.rs ▸ Storage::Actor).
+        ast::Type::Kind(_) | ast::Type::Protocol(_) => {
+            leaf(Scalar::U16, path.to_owned(), at, false)
+        }
+        ast::Type::Optional(inner)
+            if matches!(**inner, ast::Type::Kind(_) | ast::Type::Protocol(_)) =>
+        {
+            leaf(Scalar::U16, path.to_owned(), at, false)
+        }
         _ => return None,
     }
     Some(())

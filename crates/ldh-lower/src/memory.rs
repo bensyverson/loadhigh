@@ -189,7 +189,7 @@ pub(crate) fn union(
 pub(crate) fn place_singles(code: &mut [crate::code::ScriptCode], slots: &[Vec<u16>]) {
     for c in code {
         for b in &mut c.blocks {
-            crate::values::operands_mut(b, &mut |o| {
+            crate::operands::operands_mut(b, &mut |o| {
                 if let ldh_ir::lir::Operand::Single { group, offset, ty } = *o {
                     let address = slots[group][0] + offset;
                     *o = ldh_ir::lir::Operand::Abs { address, ty };

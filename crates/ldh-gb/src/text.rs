@@ -18,13 +18,33 @@ fn lit_label(i: usize) -> String {
     format!("Glyphs{i}")
 }
 
-fn has_holes(p: &Program) -> bool {
+fn has_piece(p: &Program, u16_hole: bool) -> bool {
     p.scripts
         .iter()
         .flat_map(|s| &s.blocks)
+        .chain(p.routines.iter().flat_map(|r| &r.blocks))
         .flat_map(|b| &b.ops)
-        .any(|op| matches!(op, Op::Text { pieces, .. } if pieces.iter().any(|x| matches!(x, TextPiece::U8(_)))))
+        .any(|op| {
+            matches!(op, Op::Text { pieces, .. } if pieces.iter().any(|x| match x {
+                TextPiece::U8(_) => !u16_hole,
+                TextPiece::U16 { .. } => true,
+                TextPiece::Lit(_) => false,
+            }))
+        })
 }
+
+/// Whether a hole shows digits.
+fn has_holes(p: &Program) -> bool {
+    has_piece(p, false)
+}
+
+/// Whether a `u16` hole is shown (text16.asm).
+pub(crate) fn has_u16_holes(p: &Program) -> bool {
+    has_piece(p, true)
+}
+
+/// `TextU16`'s routine, embedded where a `u16` hole is shown.
+pub(crate) const TEXT16: &str = include_str!("text16.asm");
 
 /// The constants queue.asm reads, before the hardware layer.
 pub fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
@@ -72,6 +92,16 @@ pub fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     ));
     if has_holes(p) {
         a.op("DEF TEXT_U8 EQU 1");
+    }
+    if has_u16_holes(p) {
+        // A right-aligned hole's padding: the font's space, else the
+        // blank tile.
+        let space = p
+            .font
+            .iter()
+            .position(|&c| c == ' ')
+            .map_or_else(|| usize::from(BLANK_TILE), |n| usize::from(FIRST_GLYPH) + n);
+        a.op(format!("DEF GLYPH_SPACE EQU {space}"));
     }
     Ok(())
 }
@@ -132,6 +162,14 @@ pub fn text(
             TextPiece::U8(o) => {
                 load_byte(a, o, 0);
                 a.op("call TextU8");
+            }
+            TextPiece::U16 { value, width } => {
+                load_byte(a, value, 1);
+                a.op("ld b, a");
+                load_byte(a, value, 0);
+                a.op("ld c, a");
+                a.op(format!("ld a, {width}"));
+                a.op("call TextU16");
             }
         }
     }

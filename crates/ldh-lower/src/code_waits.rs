@@ -102,7 +102,17 @@ impl Lower<'_> {
                     let v = self.expr(&a.value)?;
                     args.push((offset, v));
                 }
-                _ => return Err(self.unsupported("this spawn argument", o)),
+                // A record, a leaf at a time into its field's leaves.
+                (_, None) => {
+                    let slot = self.statics.kind_slot(kind, a.field)?.clone();
+                    let parts = self.parts(&a.value)?;
+                    if parts.len() != slot.leaves.len() {
+                        return Err(self.unsupported("this spawn argument", o));
+                    }
+                    for (l, p) in slot.leaves.iter().zip(parts) {
+                        args.push((slot.offset + l.rel, p));
+                    }
+                }
             }
         }
         self.op(

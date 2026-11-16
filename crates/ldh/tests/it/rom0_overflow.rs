@@ -1,7 +1,8 @@
-//! Leaf CcoFoi: until the backend banks code (06 ▸ Banking, leaf
-//! `U88aro`), a game whose code and data pass ROM0 is refused by name with
-//! its size and the limit, `unsupported` (exit 5), not relayed as RGBDS's
-//! link error under `build_failed`, "a compiler defect". ldh-gb reads
+//! Leaf CcoFoi: until the backend switches banks (06 ▸ Banking, leaf
+//! `U88aro`), a game whose code and data pass ROM0 and bank 1 (scripts in
+//! bank 1, the rest in ROM0: patterns.md Errata 44, leaf nKrsTG) is refused
+//! by name with its size and the limit, `unsupported` (exit 5), not relayed
+//! as RGBDS's link error under `build_failed`, "a compiler defect". ldh-gb reads
 //! RGBDS's refusal and the measuring build's `.map`; `ldh build` runs that
 //! build only after a build failed so. The builds need gbcli: without one
 //! they say so and pass.
@@ -11,14 +12,29 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use ldh_gb::{
-    ROM0_BYTES, Rom0Overflow, Rom0Size, measuring_asm, rom_bytes_used, rom0_overflow, rom0_size,
+    FIXED_BYTES, ROM0_BYTES, Rom0Overflow, Rom0Size, measuring_asm, rom_bytes_used, rom0_overflow,
+    rom0_size,
 };
 
 use crate::rv102_probes::gbcli;
 
 #[test]
-fn rom0_is_16_kb() {
+fn rom0_is_16_kb_and_the_fixed_banks_32() {
     assert_eq!(ROM0_BYTES, 16_384);
+    assert_eq!(FIXED_BYTES, 32_768);
+}
+
+/// Leaf nKrsTG: a script that bank 1 cannot hold beside the others is an
+/// overflow too, since scripts go there (Errata 44).
+#[test]
+fn a_link_that_places_a_section_nowhere_in_bank_1_is_an_overflow() {
+    let m = "the build failed with 1 error: Unable to place \"g.ldh:3:S0.main\" (ROMX section) in bank $01 (rgblink)";
+    assert_eq!(
+        rom0_overflow(m),
+        Some(Rom0Overflow::Placement {
+            section: "g.ldh:3:S0.main".into()
+        })
+    );
 }
 
 #[test]
@@ -58,11 +74,11 @@ fn other_build_errors_are_no_overflow() {
 }
 
 #[test]
-fn the_measuring_build_floats_every_rom0_section_in_romx() {
-    let asm = "SECTION \"g.ldh:1:start-up\", ROM0\n\tnop\nSECTION \"runtime.asm:20:header\", ROM0[$0100]\n\tnop\nSECTION \"g.ldh:1:state\", WRAM0[$C000]\n\tds 1\n";
+fn the_measuring_build_floats_every_rom0_and_bank_1_section_in_romx() {
+    let asm = "SECTION \"g.ldh:1:start-up\", ROM0\n\tnop\nSECTION \"g.ldh:3:S.main\", ROMX, BANK[1]\n\tnop\nSECTION \"runtime.asm:20:header\", ROM0[$0100]\n\tnop\nSECTION \"g.ldh:1:state\", WRAM0[$C000]\n\tds 1\n";
     assert_eq!(
         measuring_asm(asm),
-        "SECTION \"g.ldh:1:start-up\", ROMX\n\tnop\nSECTION \"runtime.asm:20:header\", ROM0[$0100]\n\tnop\nSECTION \"g.ldh:1:state\", WRAM0[$C000]\n\tds 1\n"
+        "SECTION \"g.ldh:1:start-up\", ROMX\n\tnop\nSECTION \"g.ldh:3:S.main\", ROMX\n\tnop\nSECTION \"runtime.asm:20:header\", ROM0[$0100]\n\tnop\nSECTION \"g.ldh:1:state\", WRAM0[$C000]\n\tds 1\n"
     );
 }
 
@@ -73,16 +89,18 @@ fn the_rom_bytes_used_are_rom0s_and_romxs() {
     assert_eq!(rom_bytes_used("SUMMARY:\n\tWRAM0: 1 bytes used\n"), None);
 }
 
-/// Review rv121: the refusal says "past ROM0" only of a size past it. A
-/// placement failure measured within ROM0 (fixed sections leaving no gap
-/// a section fits) is not a size past the limit.
+/// Review rv121: the refusal says "past" only of a size past the limit,
+/// now ROM0 and bank 1 (Errata 44). A placement failure measured within
+/// them (fixed sections leaving no gap a section fits, or scripts that
+/// bank 1 alone cannot hold) is not a size past the limit.
 #[test]
-fn only_a_size_past_rom0_is_past_it() {
-    assert_eq!(rom0_size(Some((16_385, true))), Rom0Size::Past(16_385));
-    assert_eq!(rom0_size(Some((16_384, true))), Rom0Size::Within(16_384));
+fn only_a_size_past_the_fixed_banks_is_past_them() {
+    assert_eq!(rom0_size(Some((32_769, true))), Rom0Size::Past(32_769));
+    assert_eq!(rom0_size(Some((32_768, true))), Rom0Size::Within(32_768));
+    assert_eq!(rom0_size(Some((16_385, true))), Rom0Size::Within(16_385));
     assert_eq!(rom0_size(Some((900, true))), Rom0Size::Within(900));
-    assert_eq!(rom0_size(Some((20_000, false))), Rom0Size::AtLeast(20_000));
-    assert_eq!(rom0_size(Some((16_384, false))), Rom0Size::Unknown);
+    assert_eq!(rom0_size(Some((40_000, false))), Rom0Size::AtLeast(40_000));
+    assert_eq!(rom0_size(Some((32_768, false))), Rom0Size::Unknown);
     assert_eq!(rom0_size(None), Rom0Size::Unknown);
 }
 
@@ -129,12 +147,15 @@ fn a_game_whose_scenes_together_pass_rom0_is_refused_with_its_size() {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
     };
-    let (code, v, dir) = build(&bin, "together", &long_game(2, 400));
+    let (code, v, dir) = build(&bin, "together", &long_game(4, 400));
     assert_eq!(code, Some(5), "{v}");
     assert_eq!(v["error"]["code"], "unsupported", "{v}");
     let msg = v["error"]["message"].as_str().unwrap();
     assert!(msg.starts_with("the game's code and data take "), "{msg}");
-    assert!(msg.contains(" bytes, past ROM0's 16,384"), "{msg}");
+    assert!(
+        msg.contains(" bytes, past the 32,768 of ROM0 and bank 1"),
+        "{msg}"
+    );
     let n: u32 = msg["the game's code and data take ".len()..]
         .split(' ')
         .next()
@@ -142,7 +163,7 @@ fn a_game_whose_scenes_together_pass_rom0_is_refused_with_its_size() {
         .replace(',', "")
         .parse()
         .unwrap();
-    assert!(n > ROM0_BYTES, "{msg}");
+    assert!(n > FIXED_BYTES, "{msg}");
     assert!(
         v["error"]["remedy"]
             .as_str()
@@ -165,5 +186,5 @@ fn a_script_too_big_by_itself_is_refused_at_its_line() {
         msg.starts_with("g.ldh:3: in S0.main: this code takes at least "),
         "{msg}"
     );
-    assert!(msg.contains("past ROM0's 16,384"), "{msg}");
+    assert!(msg.contains("past the 32,768 of ROM0 and bank 1"), "{msg}");
 }

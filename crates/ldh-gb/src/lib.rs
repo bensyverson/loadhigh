@@ -31,6 +31,7 @@ mod hud;
 mod lifecycle;
 mod maps;
 mod races;
+mod rings;
 mod rom0;
 mod sprites;
 mod text;
@@ -44,7 +45,8 @@ use ldh_ir::lir::{Program, Raise, ScriptOwner};
 use crate::asm::{Asm, hex};
 
 pub use rom0::{
-    ROM0_BYTES, Rom0Overflow, Rom0Size, measuring_asm, rom_bytes_used, rom0_overflow, rom0_size,
+    BANK1, FIXED_BYTES, ROM0_BYTES, Rom0Overflow, Rom0Size, measuring_asm, rom_bytes_used,
+    rom0_overflow, rom0_size,
 };
 
 /// The hardware layer, ported from the spikes' runtime includes.
@@ -145,7 +147,17 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     if !p.maps.is_empty() {
         embed(&mut a, maps::MAPS);
     }
+    if rings::any(p) {
+        embed(&mut a, rings::RINGS);
+    }
+    if text::has_u16_holes(p) {
+        embed(&mut a, text::TEXT16);
+    }
+    if divides(p) {
+        embed(&mut a, arith::DIV);
+    }
     code(&mut a, p, &file)?;
+    rings::data(&mut a, p, &file)?;
     maps::data(&mut a, p, &file)?;
     maps::picture(&mut a, p, &file);
     anims::step(&mut a, p, &file)?;
@@ -153,6 +165,25 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     sprites::data(&mut a, p, &file)?;
     sprites::phase6(&mut a, p, &file);
     Ok(a.text)
+}
+
+/// Whether the program divides (a `Div` or a `Rem` other than B7's
+/// power of two), so needs div.asm.
+fn divides(p: &Program) -> bool {
+    p.scripts
+        .iter()
+        .flat_map(|s| &s.blocks)
+        .chain(p.routines.iter().flat_map(|r| &r.blocks))
+        .flat_map(|b| &b.ops)
+        .any(|op| {
+            matches!(
+                op,
+                ldh_ir::lir::Op::Bin {
+                    op: ldh_ir::lir::Arith::Div | ldh_ir::lir::Arith::Rem,
+                    ..
+                }
+            )
+        })
 }
 
 /// An embedded asm file, each section's `@LINE@` its line.
@@ -163,6 +194,13 @@ fn embed(a: &mut Asm, file: &str) {
         a.text.push('\n');
     }
 }
+
+/// Where scripts and routines go: bank 1, which MBC5 maps at `$4000` from
+/// power-on and a 32 KB cartridge with no MBC always maps, so with no bank
+/// switched nothing changes for a call or a resume (patterns.md Errata
+/// 44); ROM0 keeps the hardware layer and the generated walks. A program
+/// past both is refused with its size (rom0.rs).
+const SCRIPT_BANK: &str = rom0::BANK1;
 
 /// The first byte of WRAMX: without rgblink's `-w`, WRAM0 is `$C000–$CFFF`
 /// and the DMG's second 4 KB is WRAMX bank 1.
@@ -294,7 +332,7 @@ fn code(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
     });
     for (sid, script) in p.scripts.iter().enumerate() {
         let (f, line) = lifecycle::origin(script);
-        a.section(&f, line, &script.name, "ROM0");
+        a.section(&f, line, &script.name, SCRIPT_BANK);
         let cx = code::ScriptCx {
             p,
             sid,
@@ -319,7 +357,7 @@ fn code(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
             .blocks
             .get(r.entry)
             .map_or(file.to_owned(), |b| b.file.clone());
-        a.section(&file, line, &r.name, "ROM0");
+        a.section(&file, line, &r.name, SCRIPT_BANK);
         let cx = code::ScriptCx {
             p,
             sid: p.scripts.len() + ri,

@@ -172,9 +172,12 @@ fn a_linker_error_on_a_section_maps_back_to_its_ldh_line() {
     let file = "fixtures/programs/r13-wait.ldh";
     let source = std::fs::read_to_string(repo().join(file)).unwrap();
     let (_, asm) = lowered(file, &source).unwrap();
-    let section = format!("SECTION \"{file}:25:Late.on ping\", ROM0");
+    // Scripts float in bank 1 (patterns.md Errata 44); pinned at $0100 in
+    // ROM0, the script's section clashes with the header's.
+    let name = format!("SECTION \"{file}:25:Late.on ping\"");
+    let section = format!("{name}, {}", ldh_gb::BANK1);
     assert!(asm.contains(&section), "the emitter names the section");
-    let pinned = asm.replace(&section, &format!("{section}[$0100]"));
+    let pinned = asm.replace(&section, &format!("{name}, ROM0[$0100]"));
     let work = workdir("linker", "r13-wait");
     let rom = work.join("r13-wait.gb");
     let err = match ldh_gbcli::build_asm(&bin, &work, &pinned, &rom) {

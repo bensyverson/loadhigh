@@ -19,6 +19,39 @@ fn arith_mnemonic(op: Arith, first: bool) -> Option<&'static str> {
         _ => return None,
     })
 }
+/// The division routine's assembly, embedded where a `Div` or `Rem` is.
+pub(crate) const DIV: &str = include_str!("div.asm");
+
+/// Unsigned `x / b` or `x % b` of one or two bytes through div.asm's
+/// `DivU16` (patterns.md Errata 43): both into its words, the high byte 0
+/// for one byte, then the quotient or the remainder into `dst`.
+fn div(
+    a: &mut Asm,
+    quotient: bool,
+    dst: &Operand,
+    x: &Operand,
+    b: &Operand,
+) -> Result<(), EmitError> {
+    let n = width(dst);
+    for (o, word) in [(x, "hDivN"), (b, "hDivD")] {
+        for i in 0..2 {
+            if i < n {
+                load_byte(a, o, i);
+            } else {
+                a.op("xor a");
+            }
+            a.op(format!("ldh [{word} + {i}], a"));
+        }
+    }
+    a.op("call DivU16");
+    let from = if quotient { "hDivN" } else { "hDivR" };
+    for i in 0..n {
+        a.op(format!("ldh a, [{from} + {i}]"));
+        store_byte(a, dst, i)?;
+    }
+    Ok(())
+}
+
 /// §4: B1–B6 for one byte; W1, W2 and W7 for a wider value in place.
 /// Errata 18 (S7's X13 in memory): `dst` shifted `n` bits in place, each
 /// bit across its bytes through `HL` (`sla`/`rl` up from the low byte,
@@ -75,6 +108,9 @@ pub(crate) fn bin(
         load_byte(a, x, 0);
         a.op(format!("and {}", value - 1));
         return store_byte(a, dst, 0);
+    }
+    if matches!(op, Arith::Div | Arith::Rem) && !dst.ty().signed() && width(dst) <= 2 {
+        return div(a, op == Arith::Div, dst, x, b);
     }
     let m = arith_mnemonic(op, true).ok_or_else(no_row)?;
     let in_place = dst == x;

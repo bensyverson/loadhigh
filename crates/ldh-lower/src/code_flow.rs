@@ -27,15 +27,17 @@ impl Lower<'_> {
             join
         };
         for (i, c) in clauses.iter().enumerate() {
-            let ast::Clause::Test(e) = c else {
-                return Err(self.unsupported("an `if let` clause", o));
-            };
             let next = if i + 1 == clauses.len() {
                 t
             } else {
                 self.new_block(o)
             };
-            self.branch(e, next, f)?;
+            match c {
+                ast::Clause::Test(e) => self.branch(e, next, f)?,
+                ast::Clause::Let { pattern, value } => {
+                    self.if_let(o, pattern, value, next, f)?;
+                }
+            }
             self.enter(next);
         }
         let before = self.turn;
@@ -55,6 +57,53 @@ impl Lower<'_> {
         }
         self.turn = self.turn.join(after_then);
         self.enter(join);
+        Ok(())
+    }
+
+    /// `if let b = r`, `r` an optional reference (patterns.md Errata 39):
+    /// `b` (a frame local) = `r`'s address, then a branch on its being
+    /// none (0).
+    fn if_let(
+        &mut self,
+        o: &Origin,
+        pattern: &ast::Pattern,
+        value: &ast::Expr,
+        t: ldh_ir::lir::BlockId,
+        f: ldh_ir::lir::BlockId,
+    ) -> Result<(), LowerError> {
+        let ast::PatternKind::Bind(b) = &pattern.kind else {
+            return Err(self.unsupported("an `if let` of this pattern", o));
+        };
+        if crate::calls::ref_ty(self.m, &value.ty).is_none() {
+            return Err(self.unsupported("an `if let` of a value other than a reference", o));
+        }
+        if !self.framed() {
+            return Err(self.unsupported(
+                "an `if let` outside a proc, fn or task (its local in a frame)",
+                o,
+            ));
+        }
+        let dst = self.frame_local(b.slot, o)?;
+        let [d] = dst.as_slice() else {
+            return Err(LowerError::Internal("a reference of other leaves".into()));
+        };
+        self.copy_into(o, dst.clone(), value)?;
+        let cond = ldh_ir::lir::Cond::Compare {
+            op: ldh_ir::lir::Compare::Ne,
+            a: d.clone(),
+            b: ldh_ir::lir::Operand::Imm {
+                value: 0,
+                ty: ldh_tables::Scalar::U16,
+            },
+        };
+        self.finish(
+            o,
+            Term::If {
+                cond,
+                then: t,
+                otherwise: f,
+            },
+        );
         Ok(())
     }
 
@@ -109,22 +158,79 @@ impl Lower<'_> {
         source: &ast::ForSource,
         body: &ast::Block,
     ) -> Result<(), LowerError> {
-        let ast::ForSource::Pool {
-            index: None,
-            item,
-            pool,
-        } = source
-        else {
-            return Err(self.unsupported("this `for` (only `for k in pool`)", o));
-        };
-        let ast::ExprKind::Name(ast::Name::Pool(pid)) = pool.kind else {
-            return Err(self.unsupported("a `for` over a pool parameter", o));
+        let (item, groups) = match source {
+            ast::ForSource::Pool {
+                index: None,
+                item,
+                pool,
+            } => {
+                let ast::ExprKind::Name(ast::Name::Pool(pid)) = pool.kind else {
+                    return Err(self.unsupported("a `for` over a pool parameter", o));
+                };
+                (item, vec![self.statics.pool_group(pid)])
+            }
+            ast::ForSource::Protocol { item, protocol } => {
+                let kinds = crate::protocols::conformers(self.m, *protocol);
+                (item, self.walk_groups(&kinds, o)?)
+            }
+            _ => {
+                return Err(self.unsupported(
+                    "this `for` (only `for k in pool` and `for k in Protocol`)",
+                    o,
+                ));
+            }
         };
         if self.item.is_some() {
             return Err(self.unsupported("a nested `for` over a pool", o));
         }
-        let kind = self.m.kind_ix(self.m.p.pools[pid.index()].kind);
-        let group = self.statics.pool_group(pid);
+        // A protocol's walk: each conforming group's loop in turn, the
+        // body lowered once for each (patterns.md F1, Errata 39).
+        for group in groups {
+            self.for_group(o, item.slot.0, group, body)?;
+        }
+        Ok(())
+    }
+
+    /// The slot groups of `kinds` that a walk from the code being lowered
+    /// visits, in walk order (ldh-interp sets.rs): those its scenes hold. A
+    /// group held by some of the scenes the code can run in and not others
+    /// sits on another scene's bytes in those, so it is refused by name.
+    pub(crate) fn walk_groups(
+        &self,
+        kinds: &[usize],
+        o: &Origin,
+    ) -> Result<Vec<usize>, LowerError> {
+        let mut out = Vec::new();
+        for (gi, g) in self.statics.groups.iter().enumerate() {
+            if !kinds.contains(&g.kind) {
+                continue;
+            }
+            if let Some(scenes) = &self.run_scenes {
+                let held = scenes.iter().filter(|s| g.scenes.contains(s)).count();
+                if held == 0 {
+                    continue;
+                }
+                if held < scenes.len() {
+                    return Err(self.unsupported(
+                        "a walk over a group some of the code's scenes hold and others do not",
+                        o,
+                    ));
+                }
+            }
+            out.push(gi);
+        }
+        Ok(out)
+    }
+
+    /// F1 over slot group `group`, `item` (a local slot) naming each slot.
+    fn for_group(
+        &mut self,
+        o: &Origin,
+        item: u32,
+        group: usize,
+        body: &ast::Block,
+    ) -> Result<(), LowerError> {
+        let kind = self.statics.groups[group].kind;
         let b = self.new_block(o);
         let done = self.new_block(o);
         let head = self.here(o);
@@ -136,7 +242,7 @@ impl Lower<'_> {
                 done,
             },
         );
-        self.item = Some((item.slot.0, kind));
+        self.item = Some((item, kind));
         self.for_head = Some(head);
         self.enter(b);
         self.loops.push(None);

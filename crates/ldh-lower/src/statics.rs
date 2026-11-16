@@ -6,12 +6,15 @@
 use std::collections::HashMap;
 
 use ldh_ir::ast::{self, StmtKind};
-use ldh_ir::lir::{Field, Symbol};
+use ldh_ir::lir::{self, Field, Symbol};
 use ldh_tables::Scalar;
 
 use crate::LowerError;
 use crate::composite::{Leaf, leaves, size};
 use crate::model::Model;
+
+/// The word holding a chosen scene map's handle.
+pub(crate) const MAP_SHOWN: &str = "wMapShown";
 
 /// The actor base's size (patterns.md §8: kind, gen, pos, frame, flip,
 /// pal, visible, anim, anim_t).
@@ -100,10 +103,14 @@ pub(crate) struct Statics {
     pub pooled: Vec<bool>,
     /// By callable: its K1 frame, or why it has none (frames.rs).
     pub frames: Vec<Result<crate::frames::Frame, String>>,
+    /// Each task call site's frame, by the `await`s that reach it.
+    pub task_frames: HashMap<crate::frames::TaskPath, Result<crate::frames::Frame, String>>,
+    /// Each scene's ring fields, by (scene, field index).
+    pub rings: HashMap<(usize, usize), lir::Ring>,
 }
 
 /// Places `bytes` at `*at`, never across a page, and moves past it.
-fn place(at: &mut u16, bytes: u16, page: u16) -> u16 {
+pub(crate) fn place(at: &mut u16, bytes: u16, page: u16) -> u16 {
     if bytes > 1 && *at / page != (*at + bytes - 1) / page {
         *at = (*at / page + 1) * page;
     }
@@ -188,6 +195,11 @@ impl Statics {
         ] {
             word(name.to_owned(), bytes, &mut at);
         }
+        // The handle of the map a scene chose at its start (patterns.md
+        // Errata 36), which a read of the scene's map loads.
+        if crate::scene_maps::any_chosen(m) {
+            word(MAP_SHOWN.to_owned(), 1, &mut at);
+        }
         for &e in &m.events {
             word(format!("wEv_{}", p.events[e.index()].name), 3, &mut at);
         }
@@ -206,6 +218,8 @@ impl Statics {
             vars.insert(g.0, slot);
         }
         let frames = crate::frames::frames(m, &mut at, page, &mut words);
+        let task_frames = crate::frames::task_frames(m, &mut at, page, &mut words);
+        let mut rings = crate::rings::place(m, &mut at, page, &mut words)?;
         let union_start = at.div_ceil(16) * 16;
 
         let mut kind_fields = Vec::new();
@@ -250,8 +264,14 @@ impl Statics {
             let mut next = 1;
             let mut slots = Vec::new();
             let mut lir = Vec::new();
-            for f in &d.fields {
-                let lv = leaves_of(&f.ty, "a field of this type", &f.origin)?;
+            for (fi, f) in d.fields.iter().enumerate() {
+                let lv = match rings.get_mut(&(scene_fields.len(), fi)) {
+                    Some(r) => {
+                        r.head = union_start + next;
+                        crate::rings::header()
+                    }
+                    None => leaves_of(&f.ty, "a field of this type", &f.origin)?,
+                };
                 let slot = Slot {
                     offset: next,
                     leaves: lv,
@@ -282,6 +302,8 @@ impl Statics {
             groups,
             pooled,
             frames,
+            task_frames,
+            rings,
         })
     }
 

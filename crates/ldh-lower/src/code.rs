@@ -132,6 +132,10 @@ pub(crate) struct Lower<'a> {
     pub routine: Option<usize>,
     /// The callables this code calls through K1, first call first.
     pub called: Vec<usize>,
+    /// The frames of the tasks being lowered inline (T18), innermost
+    /// last, and the `await`s that reached each (frames.rs ▸ TaskPath).
+    pub tasks: Vec<crate::frames::Frame>,
+    pub task_path: crate::frames::TaskPath,
     /// The scenes this code can run in (run_scenes.rs); None while a
     /// routine is lowered only to find what it calls.
     pub run_scenes: Option<Vec<usize>>,
@@ -187,6 +191,8 @@ impl<'a> Lower<'a> {
             inline_exits: Vec::new(),
             routine: None,
             called: Vec::new(),
+            tasks: Vec::new(),
+            task_path: Vec::new(),
             run_scenes: Some(crate::run_scenes::of_owner(statics, owner)),
             emits: Vec::new(),
             sites: Vec::new(),
@@ -274,7 +280,9 @@ impl<'a> Lower<'a> {
         for s in stmts {
             let keep = self.next_temp;
             self.stmt(s)?;
-            if self.next_temp > keep && !matches!(s.kind, StmtKind::Let { .. }) {
+            // A `let` keeps its temporaries, which hold its local, unless
+            // the local is a frame's.
+            if self.next_temp > keep && (!matches!(s.kind, StmtKind::Let { .. }) || self.framed()) {
                 self.next_temp = keep;
             }
         }
@@ -331,7 +339,7 @@ impl<'a> Lower<'a> {
             ));
         }
         match &s.kind {
-            StmtKind::Let { binder, value } if self.routine.is_some() => {
+            StmtKind::Let { binder, value } if self.framed() => {
                 self.let_in_frame(o, binder.slot, value)?;
             }
             StmtKind::Return(_) if !self.in_race.is_empty() && self.inline_exits.is_empty() => {
@@ -450,6 +458,7 @@ impl<'a> Lower<'a> {
             StmtKind::Call(c) => self.call_stmt(o, c)?,
             StmtKind::Text(t) => self.text_stmt(o, t)?,
             StmtKind::Anim(a) => self.anim_stmt(o, *a)?,
+            StmtKind::Await(ast::Wait::Task(call)) => self.await_task(o, call)?,
             other => return Err(self.unsupported(stmt_name(other), o)),
         }
         Ok(())

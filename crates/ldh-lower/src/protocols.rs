@@ -1,0 +1,173 @@
+//! Protocols and sets as the lowering reads them (03 ▸ Protocols;
+//! patterns.md F1, Errata 39): which kinds conform, where a protocol's
+//! field is, and `any` and `all` over a pool or a protocol, whose slot
+//! groups a walk visits in the interpreter's order (ldh-interp sets.rs:
+//! kinds in declaration order, each kind's pools then its single slot,
+//! slots in index order; code_flow.rs ▸ walk_groups).
+
+use ldh_ir::ast::{self, ExprKind, Name, Origin};
+use ldh_ir::lir::{Op, Operand, Term};
+
+use crate::LowerError;
+use crate::code::Lower;
+use crate::frames::ActorTy;
+use crate::model::Model;
+
+/// The item slot `it` stands for in `any`'s and `all`'s predicate, which
+/// no local has.
+const IT: u32 = u32::MAX;
+
+fn imm(value: i64, ty: ldh_tables::Scalar) -> Operand {
+    Operand::Imm { value, ty }
+}
+
+/// The kinds (walk indexes) conforming to protocol `p`; every kind
+/// conforms to the root protocol `Actor`.
+pub(crate) fn conformers(m: &Model<'_>, p: ast::ProtocolId) -> Vec<usize> {
+    let root = m.p.protocols[p.index()].name == "Actor";
+    (0..m.kinds.len())
+        .filter(|&k| {
+            root || m.p.kinds[m.kinds[k].index()]
+                .conforms
+                .iter()
+                .any(|c| c.protocol == p)
+        })
+        .collect()
+}
+
+impl Lower<'_> {
+    /// `any(set, pred)` or `all(set, pred)` into `dst` (patterns.md F1;
+    /// ldh-interp builtins.rs): F1 over each group of the pool or the
+    /// protocol, `it` each live slot in turn, left on the first slot that
+    /// settles the answer.
+    pub(crate) fn any_all(
+        &mut self,
+        any: bool,
+        set: &ast::Expr,
+        pred: &ast::Expr,
+        dst: Operand,
+        o: &Origin,
+    ) -> Result<(), LowerError> {
+        let groups = match set.kind {
+            ExprKind::Name(Name::Pool(pid)) => vec![self.statics.pool_group(pid)],
+            ExprKind::Name(Name::Protocol(p)) => {
+                let kinds = crate::protocols::conformers(self.m, p);
+                self.walk_groups(&kinds, o)?
+            }
+            _ => return Err(self.unsupported("an `any` or `all` over a pool parameter", o)),
+        };
+        if self.item.is_some() {
+            return Err(self.unsupported("an `any` or `all` inside a `for` body", o));
+        }
+        let ty = dst.ty();
+        self.op(
+            o,
+            Op::Copy {
+                dst: dst.clone(),
+                src: imm(i64::from(!any), ty),
+            },
+        );
+        let out = self.new_block(o);
+        for group in groups {
+            let kind = self.statics.groups[group].kind;
+            let (body, done) = (self.new_block(o), self.new_block(o));
+            let head = self.here(o);
+            self.finish(o, Term::ForPool { group, body, done });
+            self.item = Some((IT, kind));
+            self.for_head = Some(head);
+            self.enter(body);
+            let (yes, no) = (self.new_block(o), self.new_block(o));
+            let lowered = self.branch(pred, yes, no);
+            let (settles, next) = if any { (yes, no) } else { (no, yes) };
+            if lowered.is_ok() {
+                self.enter(settles);
+                self.op(
+                    o,
+                    Op::Copy {
+                        dst: dst.clone(),
+                        src: imm(i64::from(any), ty),
+                    },
+                );
+                self.op(o, Op::LeaveFor);
+                self.finish(o, Term::Goto(out));
+                self.enter(next);
+                self.finish(o, Term::ForNext { group, body, done });
+            }
+            self.item = None;
+            self.for_head = None;
+            lowered?;
+            self.enter(done);
+        }
+        self.finish(o, Term::Goto(out));
+        self.enter(out);
+        Ok(())
+    }
+
+    /// Where field `f` of an actor of static type `base_ty` is, in an
+    /// actor of type `who` (None: the owner's kind): a kind's field, or a
+    /// protocol's, by name, at the one offset it has in every conforming
+    /// kind the code can meet (06 ▸ Data layout; the per-kind offset table
+    /// is not built, so differing offsets are refused by name).
+    pub(crate) fn field_slot(
+        &self,
+        base_ty: &ast::Type,
+        who: Option<ActorTy>,
+        f: ast::FieldIx,
+        o: &Origin,
+    ) -> Result<crate::statics::Slot, LowerError> {
+        let base_ty = match base_ty {
+            ast::Type::Optional(inner) => inner,
+            t => t,
+        };
+        if let ast::Type::Protocol(p) = base_ty {
+            let name = &self.m.p.protocols[p.index()]
+                .fields
+                .get(f.index())
+                .ok_or_else(|| LowerError::Internal("a protocol field out of range".into()))?
+                .name;
+            let kinds = match who {
+                Some(ActorTy::Kind(k)) => vec![k],
+                _ => crate::protocols::conformers(self.m, *p),
+            };
+            let mut found: Option<crate::statics::Slot> = None;
+            for k in kinds {
+                let decl = &self.m.p.kinds[self.m.kinds[k].index()];
+                let fi = decl
+                    .fields
+                    .iter()
+                    .position(|d| d.decl.name == *name)
+                    .ok_or_else(|| self.unsupported("a protocol field a kind lacks", o))?;
+                let slot = self.statics.kind_slot(k, ast::FieldIx(fi as u32))?.clone();
+                match &found {
+                    Some(s) if s.offset != slot.offset || s.leaves != slot.leaves => {
+                        return Err(self.unsupported(
+                            &format!(
+                                "protocol field `{name}` at two offsets in its kinds (the per-kind offset table)"
+                            ),
+                            o,
+                        ));
+                    }
+                    Some(_) => {}
+                    None => found = Some(slot),
+                }
+            }
+            return found
+                .ok_or_else(|| self.unsupported("a field of a protocol no kind conforms to", o));
+        }
+        let k = match who {
+            Some(ActorTy::Kind(k)) => k,
+            Some(ActorTy::Protocol(_)) => {
+                return Err(LowerError::Internal(
+                    "a protocol actor of a kind's type".into(),
+                ));
+            }
+            None => match self.owner {
+                ldh_ir::lir::ScriptOwner::Kind(k) => k,
+                ldh_ir::lir::ScriptOwner::Scene(_) => {
+                    return Err(self.unsupported("`self` in a scene", o));
+                }
+            },
+        };
+        Ok(self.statics.kind_slot(k, f)?.clone())
+    }
+}

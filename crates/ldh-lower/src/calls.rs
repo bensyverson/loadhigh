@@ -92,6 +92,14 @@ fn one_place(parts: &[Operand], leaves: &[Leaf]) -> bool {
             .all(|(p, l)| shifted(first, l.rel, l.ty).as_ref() == Some(p))
 }
 
+/// The actor type a reference of type `t` (or an optional one) names.
+pub(crate) fn ref_ty(m: &crate::model::Model<'_>, t: &ast::Type) -> Option<crate::frames::ActorTy> {
+    match t {
+        ast::Type::Optional(inner) => crate::frames::actor_ty(m, inner),
+        t => crate::frames::actor_ty(m, t),
+    }
+}
+
 /// The user `proc` or `fn` call `e` is, if it is one.
 pub(crate) fn user_call(e: &ast::Expr) -> Option<&ast::Call> {
     match &e.kind {
@@ -107,12 +115,22 @@ impl Lower<'_> {
             .map_err(|why| self.unsupported(&why, o))
     }
 
-    /// The routine's own frame, in a routine.
+    /// The frame the code being lowered names its parameters and locals
+    /// in: the innermost task's being lowered, else the routine's own.
     fn own_frame(&self, o: &Origin) -> Result<Frame, LowerError> {
+        if let Some(f) = self.tasks.last() {
+            return Ok(f.clone());
+        }
         let id = self
             .routine
             .ok_or_else(|| self.unsupported("a parameter outside a proc or fn", o))?;
         self.frame_of(id, o)
+    }
+
+    /// Whether the code being lowered keeps its parameters and locals in
+    /// a frame: a routine's, or a task's.
+    pub(crate) fn framed(&self) -> bool {
+        self.routine.is_some() || !self.tasks.is_empty()
     }
 
     /// K1: a call of a `proc` or `fn` through its frame; its `ret` slot.
@@ -122,25 +140,49 @@ impl Lower<'_> {
         };
         let id = id.index();
         let frame = self.frame_of(id, o)?;
-        if frame.params.len() != c.args.len() {
+        self.store_args(&frame, &c.args, o)?;
+        self.op(
+            o,
+            Op::Call {
+                routine: id,
+                live_temps: self.next_temp,
+            },
+        );
+        if !self.called.contains(&id) {
+            self.called.push(id);
+        }
+        Ok(frame.ret)
+    }
+
+    /// Each argument into its parameter's place in `frame` (K1, K2): every
+    /// argument evaluated, and any call in it made, before the first
+    /// store.
+    pub(crate) fn store_args(
+        &mut self,
+        frame: &Frame,
+        args: &[Arg],
+        o: &Origin,
+    ) -> Result<(), LowerError> {
+        let c = args;
+        if frame.params.len() != c.len() {
             return Err(LowerError::Internal(format!(
                 "a call with {} arguments of {} parameters",
-                c.args.len(),
+                c.len(),
                 frame.params.len()
             )));
         }
         // Every argument is evaluated, and any call in it made, before the
         // first store into this frame.
         let mut stores = Vec::new();
-        let last = c.args.len().saturating_sub(1);
-        for (n, (param, arg)) in frame.params.iter().zip(&c.args).enumerate() {
+        let last = c.len().saturating_sub(1);
+        for (n, (param, arg)) in frame.params.iter().zip(c).enumerate() {
             let store = match (param, arg) {
                 (Param::Value(slot), Arg::Value(e)) => {
                     Store::Copy(abs_leaves(slot), self.parts(e)?)
                 }
                 (
                     Param::Ptr {
-                        at, kind: Some(_), ..
+                        at, actor: Some(_), ..
                     },
                     Arg::Value(e),
                 ) => Store::Addr(*at, self.actor_address(e)?),
@@ -218,17 +260,7 @@ impl Lower<'_> {
                 Store::Data(dst, bytes) => self.op(o, Op::AddrData { dst, bytes }),
             }
         }
-        self.op(
-            o,
-            Op::Call {
-                routine: id,
-                live_temps: self.next_temp,
-            },
-        );
-        if !self.called.contains(&id) {
-            self.called.push(id);
-        }
-        Ok(frame.ret)
+        Ok(())
     }
 
     /// The address of the actor `e` names, as an operand at its slot's
@@ -304,26 +336,51 @@ impl Lower<'_> {
             Param::Ptr {
                 at,
                 leaves,
-                kind: None,
+                actor: None,
                 ..
             } => Ok(ind_leaves(*at, leaves)),
-            Param::Ptr { kind: Some(_), .. } => {
-                Err(self.unsupported("an actor parameter as a value", o))
-            }
+            // A reference is its slot's address, which the pointer holds.
+            Param::Ptr {
+                at, actor: Some(_), ..
+            } => Ok(vec![Operand::Abs {
+                address: *at,
+                ty: Scalar::U16,
+            }]),
         }
     }
 
-    /// An actor parameter's pointer and kind, in a routine.
+    /// An actor parameter's pointer and type, in a routine or task; or a
+    /// reference parameter's place, which holds the address the same way.
     pub(crate) fn actor_param(
         &self,
         i: ast::ParamIx,
+        ty: &ast::Type,
         o: &Origin,
-    ) -> Result<(u16, usize), LowerError> {
+    ) -> Result<(u16, crate::frames::ActorTy), LowerError> {
         match &self.own_frame(o)?.params[i.index()] {
             Param::Ptr {
-                at, kind: Some(k), ..
-            } => Ok((*at, *k)),
+                at, actor: Some(a), ..
+            } => Ok((*at, *a)),
+            Param::Value(slot) => {
+                let a = ref_ty(self.m, ty)
+                    .ok_or_else(|| self.unsupported("this parameter as an actor", o))?;
+                Ok((slot.offset, a))
+            }
             _ => Err(self.unsupported("this parameter as an actor", o)),
+        }
+    }
+
+    /// A frame local holding a reference: its place and the actor type.
+    pub(crate) fn actor_local(
+        &self,
+        slot: ast::LocalSlot,
+        ty: &ast::Type,
+        o: &Origin,
+    ) -> Result<(u16, crate::frames::ActorTy), LowerError> {
+        let a = ref_ty(self.m, ty).ok_or_else(|| self.unsupported("this local as an actor", o))?;
+        match self.frame_local(slot, o)?.as_slice() {
+            [Operand::Abs { address, .. }] => Ok((*address, a)),
+            _ => Err(self.unsupported("this local as an actor", o)),
         }
     }
 
@@ -356,7 +413,7 @@ impl Lower<'_> {
 
     /// `dst = value`, a leaf at a time; a scalar computed straight into
     /// its slot.
-    fn copy_into(
+    pub(crate) fn copy_into(
         &mut self,
         o: &Origin,
         dst: Vec<Operand>,
@@ -418,6 +475,6 @@ impl Lower<'_> {
 
     /// Whether a name is a routine's parameter or frame local.
     pub(crate) fn in_frame(&self, n: &Name) -> bool {
-        self.routine.is_some() && matches!(n, Name::Param(_) | Name::Local(_))
+        self.framed() && matches!(n, Name::Param(_) | Name::Local(_))
     }
 }

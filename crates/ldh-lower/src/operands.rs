@@ -1,8 +1,9 @@
 //! A binary operator's two operands, deeper tree first (patterns.md §1's
-//! eight temporary bytes; Errata 24).
+//! eight temporary bytes; Errata 24), and every operand of a block, for a
+//! rewrite.
 
 use ldh_ir::ast::{self, ExprKind};
-use ldh_ir::lir::Operand;
+use ldh_ir::lir::{Cond, Op, Operand, Term};
 
 use crate::LowerError;
 use crate::code::Lower;
@@ -43,5 +44,65 @@ fn depth(e: &ast::Expr) -> u32 {
         }
         ExprKind::Const(_) | ExprKind::Name(_) | ExprKind::Field { .. } | ExprKind::Member(_) => 0,
         _ => 1,
+    }
+}
+
+/// Every operand of a block, for a rewrite.
+pub(crate) fn operands_mut(b: &mut ldh_ir::lir::Block, f: &mut dyn FnMut(&mut Operand)) {
+    fn cond(c: &mut Cond, f: &mut dyn FnMut(&mut Operand)) {
+        match c {
+            Cond::Truthy(o) => f(o),
+            Cond::Compare { a, b, .. } => {
+                f(a);
+                f(b);
+            }
+            Cond::Button { .. } => {}
+            Cond::Not(c) => cond(c, f),
+        }
+    }
+    for op in &mut b.ops {
+        match op {
+            Op::Copy { dst, src } | Op::Cast { dst, src } => {
+                f(dst);
+                f(src);
+            }
+            Op::Bin { dst, a, b, .. } => {
+                f(dst);
+                f(a);
+                f(b);
+            }
+            Op::Set { dst, cond: c } => {
+                f(dst);
+                cond(c, f);
+            }
+            Op::Spawn { args, ok, .. } => {
+                for (_, o) in args {
+                    f(o);
+                }
+                if let Some(o) = ok {
+                    f(o);
+                }
+            }
+            Op::Rand { dst, .. } | Op::Shift { dst, .. } | Op::RingPop { ok: dst, .. } => f(dst),
+            Op::Addr { of, .. } => f(of),
+            Op::SetTile {
+                map, cx, cy, tile, ..
+            } => {
+                f(map);
+                f(cx);
+                f(cy);
+                f(tile);
+            }
+            Op::PropsAt { dst, map, cx, cy } | Op::TileAt { dst, map, cx, cy } => {
+                f(dst);
+                f(map);
+                f(cx);
+                f(cy);
+            }
+            _ => {}
+        }
+    }
+    if let Term::If { cond: c, .. } = &mut b.term {
+        cond(c, f);
     }
 }

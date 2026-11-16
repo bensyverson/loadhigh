@@ -1,9 +1,15 @@
 """R7's compiled figures for the platformer: fixtures/programs/plat.ldh built by
 `ldh build` and measured under spike S7's five scenarios (spikes/s7/s7.py ▸
 PLAT_SCENARIOS), beside S7's hand-lowered figures
-(project/2026-11-07-spike-s7-kernels.md).
+(project/2026-11-07-spike-s7-kernels.md); and with `sokoban`, for Sokoban:
+spikes/s4/sokoban.ldh, copied into WORKDIR with placeholder art (plat_art.py's
+figures: hero's three frames, the crate, the three cell kinds), measured on
+level 3 under S7's Sokoban scenarios (spikes/s7/s7.py ▸ SOKO_PATHS: run600 and
+the one-press paths S7 sets up without raw pokes). Level 3 is reached as S2 to
+S6's tests reach their level: `level_no` poked to 2 at tick 8 and Select
+pressed there, so the scene starts again on level 3; S7's keys run from tick 16.
 
-    LDH_GBCLI=../gbcli/target/debug/gbcli python3 -I -B scripts/r7_figures.py WORKDIR
+    LDH_GBCLI=../gbcli/target/debug/gbcli python3 -I -B scripts/r7_figures.py WORKDIR [sokoban]
 
 Needs `cargo build -p ldh --example tick_costs` (it runs both). For each scenario:
 
@@ -109,6 +115,49 @@ def shifted_tokens(keys, offset):
     )
 
 
+# (label, S7's keys from level 3's start, pokes): spikes/s7/s7.py ▸ SOKO_PATHS,
+# less p-crate-crate and p-crate-wall, whose raw pokes are S7's own layout's.
+SOKO_RUN = ("UP@10 -UP@12 UP@30 -UP@32 UP@50 -UP@52 LEFT@70 -LEFT@72 LEFT@90 -LEFT@92 "
+            "LEFT@110 -LEFT@112 DOWN@130 -DOWN@132 B@150 -B@152 B@170 -B@172 B@190 -B@192 "
+            "RIGHT@210 -RIGHT@212 DOWN@230 -DOWN@232 DOWN@250 -DOWN@252 LEFT@270 -LEFT@272 "
+            "LEFT@290 -LEFT@292 LEFT@310 -LEFT@312 LEFT@330 -LEFT@332 UP@350 -UP@352 "
+            "B@370 -B@372 B@390 -B@392 B@410 -B@412 RIGHT@450 -RIGHT@452 UP@470 -UP@472 "
+            "UP@490 -UP@492 LEFT@510 -LEFT@512 LEFT@530 -LEFT@532 DOWN@550 -DOWN@552 "
+            "B@570 -B@572")
+SOKO_SCENARIOS = [
+    ("run600", SOKO_RUN, []),
+    ("p-wall", "RIGHT@1 -RIGHT@3", []),
+    ("p-free", "LEFT@1 -LEFT@3", []),
+    ("p-shove", "UP@1 -UP@3", []),
+    ("undo-shove", "UP@1 -UP@3 B@20 -B@22", []),
+]
+# Sokoban: level 3 by a poke and Select at START_TICK, S7's keys from here.
+SOKO_KEYS_AT = 16
+
+
+def sokoban_program(work):
+    """spikes/s4/sokoban.ldh in WORKDIR/sokoban, with placeholder art."""
+    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    import plat_art  # noqa: E402  (scripts/ is not on an isolated path)
+
+    folder = os.path.join(work, "sokoban")
+    sprites = os.path.join(folder, "assets", "sprites")
+    tiles = os.path.join(folder, "assets", "tiles")
+    os.makedirs(sprites, exist_ok=True)
+    os.makedirs(tiles, exist_ok=True)
+    plat_art.OUT = sprites
+    plat_art.sheet("hero.png", 3)
+    plat_art.sheet("crate.png", 1)
+    shades = [plat_art.BLACK, plat_art.WHITE, plat_art.LIGHT]
+    w = 16 * len(shades)
+    plat_art.png(os.path.join(tiles, "cells.png"), w, 16,
+                 [shades[x // 16] for _ in range(16) for x in range(w)])
+    program = os.path.join(folder, "sokoban.ldh")
+    with open(os.path.join(ROOT, "spikes", "s4", "sokoban.ldh")) as src, open(program, "w") as dst:
+        dst.write(src.read())
+    return program
+
+
 def names(work):
     """Block label prefix (S<script>) to the script's or routine's name."""
     lir = json.loads(run("target/debug/ldh", "ir", PROGRAM, "--json"))["result"]["lir"]
@@ -128,26 +177,41 @@ def label_name(label, by_sid):
 
 
 def main():
-    if len(sys.argv) != 2:
+    global PROGRAM
+    if len(sys.argv) not in (2, 3) or sys.argv[2:] not in ([], ["sokoban"]):
         sys.exit(__doc__)
+    soko = sys.argv[2:] == ["sokoban"]
     work = os.path.abspath(sys.argv[1])
     os.makedirs(work, exist_ok=True)
     env = dict(os.environ)
-    rom = os.path.join(work, "plat.gb")
+    if soko:
+        PROGRAM = sokoban_program(work)
+    rom = os.path.join(work, "sokoban.gb" if soko else "plat.gb")
     run("cargo", "build", "-q", "-p", "ldh", "--bin", "ldh", "--example", "tick_costs")
     run("target/debug/ldh", "build", PROGRAM, "--out", rom, env=env)
     layout = rom[:-3] + ".layout.json"
     by_sid = names(work)
     report = {}
-    for label, keys, pokes in SCENARIOS:
-        verb = run("target/debug/ldh", "measure", PROGRAM, "--logic-ticks", str(START_TICK + RUN_TICKS),
-                   *(["--keys", shifted_tokens(keys, START_TICK)] if keys else []), "--json",
-                   env=env)
-        inp = {
-            "ticks": START_TICK + RUN_TICKS,
-            "keys": held_changes(keys, START_TICK),
-            "pokes": [[START_TICK, [[p, v] for p, v in pokes]]],
-        }
+    for label, keys, pokes in SOKO_SCENARIOS if soko else SCENARIOS:
+        if soko:
+            # `ldh measure` takes no pokes, so it cannot reach level 3.
+            verb = '{"result": {"scenes": []}}'
+            inp = {
+                "ticks": SOKO_KEYS_AT + RUN_TICKS,
+                "keys": [[START_TICK, ["select"]], [START_TICK + 1, []]]
+                + held_changes(keys, SOKO_KEYS_AT),
+                "pokes": [[START_TICK, [["vars.level_no", 2]]]],
+            }
+        else:
+            verb = run("target/debug/ldh", "measure", PROGRAM, "--logic-ticks",
+                       str(START_TICK + RUN_TICKS),
+                       *(["--keys", shifted_tokens(keys, START_TICK)] if keys else []), "--json",
+                       env=env)
+            inp = {
+                "ticks": START_TICK + RUN_TICKS,
+                "keys": held_changes(keys, START_TICK),
+                "pokes": [[START_TICK, [[p, v] for p, v in pokes]]],
+            }
         path = os.path.join(work, f"{label}.input.json")
         with open(path, "w") as f:
             json.dump(inp, f)
@@ -157,7 +221,7 @@ def main():
         for tick, scene, m, exempt in ticks:
             if exempt:
                 apart.append((tick, scene, m, exempt))
-            elif tick >= START_TICK:
+            elif tick >= (SOKO_KEYS_AT if soko else START_TICK):
                 gameplay.append((tick, scene, m))
         worst = max(gameplay, key=lambda x: x[2])
         mean = sum(m for _, _, m in gameplay) / len(gameplay)

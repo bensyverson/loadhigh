@@ -5,13 +5,31 @@
 //! address, a two-byte `rarg` (S7's std.platformer: "Body and v2 arrive by
 //! address", spikes/s7/include/platformer.inc). The call graph is acyclic
 //! (04 §5), so one frame per callable holds every activation.
+//!
+//! A task (T18) is lowered once per call site, so each `await` of one has
+//! a frame of its own, laid out as a callable's, which holds its
+//! parameters and locals across its waits (patterns.md Errata 38): one
+//! frame for every activation of that call site, which holds while the
+//! awaiting owner has one instance (a scene, or a kind with a single
+//! slot; code.rs refuses a pooled one).
 
-use ldh_ir::ast::{self, CallableKind, Pass};
+use std::collections::HashMap;
+
+use ldh_ir::ast::{self, CallableKind, Origin, Pass, StmtKind};
 use ldh_ir::lir::Symbol;
 
 use crate::composite::{Leaf, is_composite, leaves, size};
 use crate::model::Model;
-use crate::statics::Slot;
+use crate::statics::{Slot, visit};
+
+/// The static type of an actor a parameter names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ActorTy {
+    /// A kind, by its walk index.
+    Kind(usize),
+    /// Any kind conforming to the protocol.
+    Protocol(ast::ProtocolId),
+}
 
 /// Where a callee finds one parameter.
 #[derive(Clone, Debug)]
@@ -19,14 +37,14 @@ pub(crate) enum Param {
     /// A scalar, copied into the frame.
     Value(Slot),
     /// The two bytes at `at` hold the argument's address: an `inout`
-    /// place's, an actor's slot (`kind`), or a record's or vector's. A
+    /// place's, an actor's slot (`actor`), or a record's or vector's. A
     /// record or vector passed by value has a `scratch` slot in the frame,
     /// which an argument that is no one place's leaves is copied into and
     /// passed by (review rv124 F2).
     Ptr {
         at: u16,
         leaves: Vec<Leaf>,
-        kind: Option<usize>,
+        actor: Option<ActorTy>,
         scratch: Option<Slot>,
     },
 }
@@ -61,24 +79,86 @@ pub(crate) fn frames(
     m.p.callables
         .iter()
         .enumerate()
-        .map(|(i, c)| frame(m, i, c, at, page, words))
+        .map(|(i, c)| {
+            if c.kind == CallableKind::Task {
+                return Err("a call of a task (only `await` runs one)".into());
+            }
+            if inlined(c) {
+                return Err("an inlined proc".into());
+            }
+            frame(m, c, at, page, words, format!("wFr{i}_{}", c.name))
+        })
         .collect()
+}
+
+/// The path of `await`s that reaches a task's call site: each `await`
+/// statement's origin, outermost first.
+pub(crate) type TaskPath = Vec<Origin>;
+
+/// A frame for every task call site, by the `await`s that reach it from a
+/// trail's code (each task's body lowered once per site, its own `await`s
+/// sites below it), placed from `*at`.
+pub(crate) fn task_frames(
+    m: &Model<'_>,
+    at: &mut u16,
+    page: u16,
+    words: &mut Vec<Symbol>,
+) -> HashMap<TaskPath, Result<Frame, String>> {
+    let mut out = HashMap::new();
+    let mut work: Vec<(TaskPath, &ast::Block)> = m
+        .kind_trails
+        .iter()
+        .chain(&m.scene_trails)
+        .flatten()
+        .filter(|t| !t.is_branch())
+        .map(|t| (Vec::new(), t.block))
+        .collect();
+    while let Some((path, block)) = work.pop() {
+        let mut found = Vec::new();
+        visit(block, &mut |s| {
+            if let StmtKind::Await(ast::Wait::Task(call)) = &s.kind
+                && let ast::Callee::Task(id) = call.callee
+            {
+                found.push((s.origin, id));
+            }
+        });
+        for (o, id) in found {
+            let mut p = path.clone();
+            p.push(o);
+            if out.contains_key(&p) || p.len() > 16 {
+                continue;
+            }
+            let c = &m.p.callables[id.index()];
+            let name = format!("wTask{}_{}", out.len(), c.name);
+            let f = if c.returns != ast::Type::Unit {
+                Err("an `await` of a task with a value".to_owned())
+            } else {
+                frame(m, c, at, page, words, name)
+            };
+            out.insert(p.clone(), f);
+            work.push((p, &c.body.block));
+        }
+    }
+    out
+}
+
+/// The actor type a parameter of type `t` names, if it names one.
+pub(crate) fn actor_ty(m: &Model<'_>, t: &ast::Type) -> Option<ActorTy> {
+    match t {
+        ast::Type::Kind(k) => m.kinds.iter().position(|x| x == k).map(ActorTy::Kind),
+        ast::Type::Protocol(p) => Some(ActorTy::Protocol(*p)),
+        _ => None,
+    }
 }
 
 fn frame(
     m: &Model<'_>,
-    i: usize,
     c: &ast::CallableDecl,
     at: &mut u16,
     page: u16,
     words: &mut Vec<Symbol>,
+    name: String,
 ) -> Result<Frame, String> {
-    if c.kind == CallableKind::Task {
-        return Err("a call of a task (T18 is not built)".into());
-    }
-    if inlined(c) {
-        return Err("an inlined proc".into());
-    }
     // Offsets from the frame's start first; addresses once it is placed.
     let mut next: u16 = 0;
     let mut take = |bytes: u16| {
@@ -88,18 +168,15 @@ fn frame(
     };
     enum P {
         Value(u16, Vec<Leaf>),
-        Ptr(u16, Vec<Leaf>, Option<usize>, Option<u16>),
+        Ptr(u16, Vec<Leaf>, Option<ActorTy>, Option<u16>),
     }
     let mut params = Vec::new();
     for p in &c.params {
         let by_address = p.pass == Pass::Inout || is_composite(&p.ty);
-        params.push(match &p.ty {
-            ast::Type::Kind(k) => {
-                let kind = m.kinds.iter().position(|x| x == k);
-                P::Ptr(take(2), Vec::new(), kind, None)
-            }
-            t => {
-                let lv = leaves(m.p, t).ok_or_else(|| {
+        params.push(match actor_ty(m, &p.ty) {
+            Some(actor) => P::Ptr(take(2), Vec::new(), Some(actor), None),
+            None => {
+                let lv = leaves(m.p, &p.ty).ok_or_else(|| {
                     format!("a call passing `{}` of this type (K1's frame)", p.name)
                 })?;
                 if p.pass == Pass::Inout {
@@ -139,7 +216,7 @@ fn frame(
     let base = *at;
     *at += bytes;
     words.push(Symbol {
-        name: format!("wFr{i}_{}", c.name),
+        name,
         address: base,
         bytes,
     });
@@ -152,11 +229,11 @@ fn frame(
             .into_iter()
             .map(|p| match p {
                 P::Value(o, lv) => Param::Value(slot(o, lv)),
-                P::Ptr(o, leaves, kind, scratch) => Param::Ptr {
+                P::Ptr(o, leaves, actor, scratch) => Param::Ptr {
                     at: base + o,
                     scratch: scratch.map(|s| slot(s, leaves.clone())),
                     leaves,
-                    kind,
+                    actor,
                 },
             })
             .collect(),

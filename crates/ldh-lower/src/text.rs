@@ -22,6 +22,9 @@ pub(crate) const MAX_TEXT: u16 = 128;
 /// The glyphs a `u8` hole can show: up to three decimal digits.
 const U8_DIGITS: u16 = 3;
 
+/// The digits a `u16` hole can show.
+const U16_DIGITS: u16 = 5;
+
 /// The text literal pieces lowered so far, each once by where it is
 /// written (a literal in a proc inlined twice is one piece), in the
 /// order first met: [`TextPiece::Lit`] indexes them.
@@ -220,8 +223,35 @@ impl Lower<'_> {
                             out.push(TextPiece::Lit(self.literals.index(*o, i, chars)));
                         }
                         TemplatePart::Hole { value, format } => {
-                            if format.is_some() {
-                                return Err(self.unsupported("a text hole with a format", o));
+                            let width = match format.as_deref() {
+                                None => None,
+                                Some(f)
+                                    if !f.starts_with('0')
+                                        && f.bytes().all(|b| b.is_ascii_digit()) =>
+                                {
+                                    f.parse::<u8>().ok()
+                                }
+                                Some(_) => None,
+                            };
+                            let wide =
+                                matches!(value.ty, ast::Type::Scalar(Scalar::U8 | Scalar::U16));
+                            if format.is_some() && (width.is_none() || !wide) {
+                                return Err(self.unsupported(
+                                    "a text hole with a format other than a width (`{v:N}`)",
+                                    o,
+                                ));
+                            }
+                            if width.is_some() || value.ty == ast::Type::Scalar(Scalar::U16) {
+                                // Right-aligned, or a `u16`: five digits at most.
+                                let w = width.unwrap_or(0);
+                                holes = true;
+                                len = len.saturating_add(u16::from(w).max(U16_DIGITS));
+                                let mut v = self.expr(value)?;
+                                if v.ty() != Scalar::U16 {
+                                    v = self.widen(v, Scalar::U16, o)?;
+                                }
+                                out.push(TextPiece::U16 { value: v, width: w });
+                                continue;
                             }
                             if value.ty != ast::Type::Scalar(Scalar::U8) {
                                 let ty = match &value.ty {

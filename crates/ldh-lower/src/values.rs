@@ -11,6 +11,7 @@ use ldh_tables::Scalar;
 
 use crate::LowerError;
 use crate::code::Lower;
+use crate::frames::ActorTy;
 
 /// Where an actor's fields are, for a field access.
 enum ActorAt {
@@ -270,6 +271,9 @@ impl Lower<'_> {
                 }
                 self.op(o, Op::Rand { dst, lo, hi });
             }
+            (Builtin::Any | Builtin::All, [set, pred]) => {
+                self.any_all(b == Builtin::Any, set, pred, dst, o)?;
+            }
             (Builtin::Rand(Some(_)), _) => {
                 return Err(self.unsupported("a `rand` of a named stream", o));
             }
@@ -345,13 +349,17 @@ impl Lower<'_> {
             .ok_or_else(|| self.unsupported("a field of a kind with no single slot", o))
     }
 
-    /// Where the actor `base` names keeps its fields, and its kind (None:
+    /// Where the actor `base` names keeps its fields, and its type (None:
     /// the owner's own).
-    fn actor_at(&self, base: &ast::Expr) -> Result<(ActorAt, Option<usize>), LowerError> {
+    fn actor_at(&self, base: &ast::Expr) -> Result<(ActorAt, Option<ActorTy>), LowerError> {
         let o = &base.origin;
+        let item = |s: &Self| s.item.map(|(_, k)| ActorTy::Kind(k));
         Ok(match &base.kind {
             ExprKind::Name(Name::Local(slot)) if self.item.is_some_and(|(s, _)| s == slot.0) => {
-                (ActorAt::Base, self.item.map(|(_, k)| k))
+                (ActorAt::Base, item(self))
+            }
+            ExprKind::Name(Name::Builtin(ast::BuiltinValue::It)) if self.item.is_some() => {
+                (ActorAt::Base, item(self))
             }
             ExprKind::Name(Name::SelfActor) => {
                 let at = if self.item.is_some() {
@@ -363,24 +371,28 @@ impl Lower<'_> {
             }
             ExprKind::Name(Name::Single(k)) => {
                 let k = self.m.kind_ix(*k);
-                (ActorAt::Single(self.single(k, o)?), Some(k))
+                (ActorAt::Single(self.single(k, o)?), Some(ActorTy::Kind(k)))
             }
             ExprKind::Name(Name::Local(slot)) if self.binders.contains(&slot.0) => {
                 let k = self
                     .hit_kind
                     .ok_or_else(|| self.unsupported("a binder of this trigger", o))?;
-                (ActorAt::Other, Some(k))
+                (ActorAt::Other, Some(ActorTy::Kind(k)))
             }
             ExprKind::Name(Name::Local(slot)) if self.single_refs.contains_key(&slot.0) => {
                 let k = self.single_refs[&slot.0];
-                (ActorAt::Single(self.single(k, o)?), Some(k))
+                (ActorAt::Single(self.single(k, o)?), Some(ActorTy::Kind(k)))
             }
             ExprKind::Name(Name::Local(slot)) if self.dead_binders.contains(&slot.0) => {
                 return Err(self.unsupported(BINDER_AFTER_WAIT, o));
             }
+            ExprKind::Name(Name::Local(slot)) if self.framed() => {
+                let (ptr, a) = self.actor_local(*slot, &base.ty, o)?;
+                (ActorAt::Ind(ptr), Some(a))
+            }
             ExprKind::Name(Name::Param(i)) => {
-                let (ptr, k) = self.actor_param(*i, o)?;
-                (ActorAt::Ind(ptr), Some(k))
+                let (ptr, a) = self.actor_param(*i, &base.ty, o)?;
+                (ActorAt::Ind(ptr), Some(a))
             }
             _ => return Err(self.unsupported("a field of another actor", o)),
         })
@@ -392,16 +404,8 @@ impl Lower<'_> {
         base: &ast::Expr,
         f: ast::FieldIx,
     ) -> Result<Vec<Operand>, LowerError> {
-        let (at, kind) = self.actor_at(base)?;
-        let slot = match kind {
-            Some(k) => self.statics.kind_slot(k, f)?,
-            None => match self.owner {
-                ldh_ir::lir::ScriptOwner::Kind(k) => self.statics.kind_slot(k, f)?,
-                ldh_ir::lir::ScriptOwner::Scene(_) => {
-                    return Err(self.unsupported("`self` in a scene", &base.origin));
-                }
-            },
-        };
+        let (at, who) = self.actor_at(base)?;
+        let slot = self.field_slot(&base.ty, who, f, &base.origin)?;
         let parts: Vec<(u16, Scalar)> = slot
             .leaves
             .iter()
@@ -434,65 +438,5 @@ impl Lower<'_> {
             ActorAt::Other => Operand::Other { offset, ty },
             ActorAt::Ind(ptr) => Operand::Ind { ptr, offset, ty },
         })
-    }
-}
-
-/// Every operand of a block, for a rewrite.
-pub(crate) fn operands_mut(b: &mut ldh_ir::lir::Block, f: &mut dyn FnMut(&mut Operand)) {
-    fn cond(c: &mut Cond, f: &mut dyn FnMut(&mut Operand)) {
-        match c {
-            Cond::Truthy(o) => f(o),
-            Cond::Compare { a, b, .. } => {
-                f(a);
-                f(b);
-            }
-            Cond::Button { .. } => {}
-            Cond::Not(c) => cond(c, f),
-        }
-    }
-    for op in &mut b.ops {
-        match op {
-            Op::Copy { dst, src } | Op::Cast { dst, src } => {
-                f(dst);
-                f(src);
-            }
-            Op::Bin { dst, a, b, .. } => {
-                f(dst);
-                f(a);
-                f(b);
-            }
-            Op::Set { dst, cond: c } => {
-                f(dst);
-                cond(c, f);
-            }
-            Op::Spawn { args, ok, .. } => {
-                for (_, o) in args {
-                    f(o);
-                }
-                if let Some(o) = ok {
-                    f(o);
-                }
-            }
-            Op::Rand { dst, .. } | Op::Shift { dst, .. } => f(dst),
-            Op::Addr { of, .. } => f(of),
-            Op::SetTile {
-                map, cx, cy, tile, ..
-            } => {
-                f(map);
-                f(cx);
-                f(cy);
-                f(tile);
-            }
-            Op::PropsAt { dst, map, cx, cy } | Op::TileAt { dst, map, cx, cy } => {
-                f(dst);
-                f(map);
-                f(cx);
-                f(cy);
-            }
-            _ => {}
-        }
-    }
-    if let Term::If { cond: c, .. } = &mut b.term {
-        cond(c, f);
     }
 }

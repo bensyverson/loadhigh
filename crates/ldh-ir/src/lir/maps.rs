@@ -30,10 +30,24 @@ pub struct Map {
     pub first_tile: u8,
 }
 
-/// A scene's `map` setting: at the scene's start the shadow is loaded
-/// from ROM and the legend spawns made; the picture lands on the first
-/// hardware map, unqueued, with the display off, before the scene's
-/// first tick (04 §7 ▸ Scene start).
+/// A scene's `map` setting (04 §7 ▸ Scene start): the map it shows,
+/// one of `options`, chosen at the scene's start by `pick`'s value (a
+/// `var` or a constant: `map LEVELS[level_no]`, patterns.md Errata 36),
+/// or the one option when `pick` is None.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ShownMap {
+    /// The index of the option shown, read at the scene's start; the
+    /// chosen handle is then kept in `wMapShown`, which a read of the
+    /// scene's map (`map`, `Level.map`) loads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pick: Option<Operand>,
+    pub options: Vec<SceneMap>,
+}
+
+/// One map a scene's `map` setting can show: at the scene's start the
+/// shadow is loaded from ROM and the legend spawns made; the picture
+/// lands on the first hardware map, unqueued, with the display off,
+/// before the scene's first tick (04 §7 ▸ Scene start).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SceneMap {
     /// The map's handle ([`super::Program::maps`]).
@@ -47,6 +61,19 @@ pub struct SceneMap {
     pub rows: u8,
     /// The legend's spawns in reading order.
     pub spawns: Vec<LegendSpawn>,
+    /// Hardware tiles a cell is on a side: 1 for a `cell 8` map, 2 for a
+    /// `cell 16` one, whose cell of kind `k` shows tiles `first_tile + 4k`
+    /// to `+ 3`, left to right, then top to bottom (patterns.md Errata 36).
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub tiles: u8,
+}
+
+fn one() -> u8 {
+    1
+}
+
+fn is_one(n: &u8) -> bool {
+    *n == 1
 }
 
 /// One legend spawn (05 ▸ Spawn points in maps): a slot of `group` taken

@@ -50,11 +50,16 @@ pub(crate) fn number(
             *count.entry(c).or_default() += 1;
         }
     }
-    if ops(code).any(|op| matches!(op, Op::Text { pieces, .. } if pieces.iter().any(|p| matches!(p, TextPiece::U8(_)))))
+    if ops(code).any(|op| matches!(op, Op::Text { pieces, .. } if pieces.iter().any(|p| matches!(p, TextPiece::U8(_) | TextPiece::U16 { .. }))))
     {
         for d in '0'..='9' {
             count.entry(d).or_default();
         }
+    }
+    // A right-aligned hole's padding (patterns.md Errata 41).
+    if ops(code).any(|op| matches!(op, Op::Text { pieces, .. } if pieces.iter().any(|p| matches!(p, TextPiece::U16 { width, .. } if *width > 0))))
+    {
+        count.entry(' ').or_default();
     }
     let mut font: Vec<(char, u32)> = count.into_iter().collect();
     font.sort_by_key(|&(c, n)| (std::cmp::Reverse(n), c));

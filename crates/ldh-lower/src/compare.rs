@@ -3,13 +3,61 @@
 //! widened to the type holding both.
 
 use ldh_ir::ast::{self, Origin};
-use ldh_ir::lir::{BlockId, Compare, Cond, Operand, Term};
+use ldh_ir::lir::{BlockId, Compare, Cond, Op, Operand, Term};
 use ldh_tables::Scalar;
 
 use crate::LowerError;
 use crate::code::Lower;
 
 impl Lower<'_> {
+    /// A comparison's operands in one type, so LIR's `Compare` never meets
+    /// two (06 ▸ LIR): integers of two types compare by value (04 §6), the
+    /// one pair the checker leaves unconverted, so each widens to the
+    /// narrowest type holding both ranges. A constant is retyped, any other
+    /// operand cast into a temporary. A pair no type holds (`u32` with a
+    /// signed integer) is refused by name.
+    pub(crate) fn one_type(
+        &mut self,
+        a: Operand,
+        b: Operand,
+        o: &Origin,
+    ) -> Result<(Operand, Operand), LowerError> {
+        let (x, y) = (a.ty(), b.ty());
+        if x == y {
+            return Ok((a, b));
+        }
+        let Some(ty) = holding(x, y) else {
+            let what = format!("a meeting of {} and {}", x.name(), y.name());
+            return Err(self.unsupported(&what, o));
+        };
+        let a = self.widen(a, ty, o)?;
+        let b = self.widen(b, ty, o)?;
+        Ok((a, b))
+    }
+
+    pub(crate) fn widen(
+        &mut self,
+        v: Operand,
+        ty: Scalar,
+        o: &Origin,
+    ) -> Result<Operand, LowerError> {
+        Ok(match v {
+            _ if v.ty() == ty => v,
+            Operand::Imm { value, .. } => Operand::Imm { value, ty },
+            src => {
+                let dst = self.temp_of(ty, o)?;
+                self.op(
+                    o,
+                    Op::Cast {
+                        dst: dst.clone(),
+                        src,
+                    },
+                );
+                dst
+            }
+        })
+    }
+
     /// A branch on an unsigned integer against a signed one, by value
     /// (04 §6): a negative signed side is below every unsigned value,
     /// which decides it; else both compare as unsigned at the wider width,

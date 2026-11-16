@@ -69,6 +69,11 @@ impl Lower<'_> {
         let [Clause::Let { pattern, value }] = clauses else {
             return Err(self.unsupported("this `guard`", o));
         };
+        if let (PatternKind::Bind(b), ExprKind::Call(c)) = (&pattern.kind, &value.kind)
+            && c.callee == Callee::Ring(ast::RingOp::Pop)
+        {
+            return self.ring_pop_guard(o, b.slot, c, otherwise);
+        }
         let (PatternKind::Bind(b), ExprKind::Spawn(spawn)) = (&pattern.kind, &value.kind) else {
             return Err(self.unsupported("a `guard let` of this value", o));
         };
@@ -136,6 +141,7 @@ impl Lower<'_> {
                 Ok(())
             }
             Callee::Builtin(ast::Builtin::Center) => self.center_stmt(o, c),
+            Callee::Ring(ast::RingOp::Push) => self.ring_push(o, c),
             Callee::Builtin(ast::Builtin::Settile) => self.settile(o, c),
             _ => Err(self.unsupported("this call", o)),
         }
@@ -143,7 +149,7 @@ impl Lower<'_> {
 }
 
 /// Whether any `kill` statement is in the program.
-fn kills_anywhere(p: &ast::Program) -> bool {
+pub(crate) fn kills_anywhere(p: &ast::Program) -> bool {
     let mut found = false;
     let mut see = |b: &ast::Block| {
         visit(b, &mut |s| found |= matches!(s.kind, StmtKind::Kill(_)));
@@ -152,6 +158,7 @@ fn kills_anywhere(p: &ast::Program) -> bool {
         for h in &k.handlers {
             see(&h.body.block);
         }
+        see(&k.script.block);
     }
     for s in &p.scenes {
         for h in &s.handlers {

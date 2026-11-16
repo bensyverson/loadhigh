@@ -1,20 +1,28 @@
-//! Code past ROM0 (06 ▸ Banking), until the backend banks (leaf `U88aro`):
-//! every section ldh-gb emits floats in ROM0, the cartridge's fixed 16 KB,
-//! so a program whose code and data pass it does not link. These read
-//! RGBDS's refusal of such a build, make the measuring build that gives
-//! the size (the same sections floating in ROMX, which links where ROM0
-//! could not), and read the size from that build's `.map`, so `ldh build`
+//! Code past the two banks the backend places in (06 ▸ Banking), until it
+//! switches banks (leaf `U88aro`): scripts and routines float in bank 1,
+//! which both cartridge layouts map at `$4000` with nothing switched, and
+//! every other section in ROM0 (patterns.md Errata 44), so a program whose
+//! code and data pass them does not link. These read RGBDS's refusal of
+//! such a build, make the measuring build that gives the size (the same
+//! sections floating in any ROMX bank, which links where the two could
+//! not), and read the size from that build's `.map`, so `ldh build`
 //! refuses the program by name with its size and the limit. They hold the
 //! decisions; the host only runs the builds.
 
-/// ROM0's bytes: `$0000–$3FFF`, the one bank the backend places in.
+/// ROM0's bytes: `$0000–$3FFF`.
 pub const ROM0_BYTES: u32 = 0x4000;
+
+/// The bytes the backend places in: ROM0 and bank 1, `$0000–$7FFF`.
+pub const FIXED_BYTES: u32 = 2 * ROM0_BYTES;
+
+/// A section's type in bank 1, where scripts and routines go.
+pub const BANK1: &str = "ROMX, BANK[1]";
 
 /// Why RGBDS refused a build for ROM0's size.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Rom0Overflow {
-    /// rgblink could place section `section` nowhere in ROM0: the sections
-    /// together pass it.
+    /// rgblink could place section `section` nowhere in ROM0, or nowhere in
+    /// bank 1: the sections together pass it.
     Placement { section: String },
     /// rgbasm stopped section `section` at `bytes`, past what any section
     /// may hold.
@@ -26,7 +34,8 @@ pub enum Rom0Overflow {
 pub fn rom0_overflow(message: &str) -> Option<Rom0Overflow> {
     let quoted = |m: &str| m.split('"').nth(1).map(str::to_owned);
     if let Some(at) = message.find("Unable to place \"")
-        && message[at..].contains("(ROM0 section) anywhere")
+        && (message[at..].contains("(ROM0 section) anywhere")
+            || message[at..].contains("(ROMX section) in bank $01"))
     {
         return Some(Rom0Overflow::Placement {
             section: quoted(&message[at..])?,
@@ -46,12 +55,17 @@ pub fn rom0_overflow(message: &str) -> Option<Rom0Overflow> {
     })
 }
 
-/// `asm` with every floating ROM0 section floating in ROMX instead, for
-/// the build that measures it; sections at a fixed address stay.
+/// `asm` with every floating ROM0 or bank 1 section floating in any ROMX
+/// bank instead, for the build that measures it; sections at a fixed
+/// address stay.
 pub fn measuring_asm(asm: &str) -> String {
+    let bank1 = format!(", {BANK1}");
     let mut out = String::with_capacity(asm.len());
     for line in asm.lines() {
-        match line.strip_suffix(", ROM0") {
+        match line
+            .strip_suffix(", ROM0")
+            .or_else(|| line.strip_suffix(bank1.as_str()))
+        {
             Some(head) if line.starts_with("SECTION ") => {
                 out.push_str(head);
                 out.push_str(", ROMX");
@@ -81,27 +95,28 @@ pub fn rom_bytes_used(map: &str) -> Option<u32> {
     total
 }
 
-/// What a measured size says against ROM0's limit.
+/// What a measured size says against the limit of ROM0 and bank 1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rom0Size {
-    /// The whole game's bytes, past ROM0.
+    /// The whole game's bytes, past ROM0 and bank 1.
     Past(u32),
-    /// The whole game's bytes, within ROM0: the build failed for where
-    /// its sections fall, not for their size.
+    /// The whole game's bytes, within ROM0 and bank 1: the build failed
+    /// for where its sections fall, not for their size.
     Within(u32),
-    /// At least these bytes, past ROM0 (one section RGBDS stopped).
+    /// At least these bytes, past ROM0 and bank 1 (one section RGBDS
+    /// stopped).
     AtLeast(u32),
-    /// No size that says the game passes ROM0.
+    /// No size that says the game passes them.
     Unknown,
 }
 
 /// `measured`, the bytes a measuring build found (`true`: the whole game;
-/// `false`: at least that many), against [`ROM0_BYTES`].
+/// `false`: at least that many), against [`FIXED_BYTES`].
 pub fn rom0_size(measured: Option<(u32, bool)>) -> Rom0Size {
     match measured {
-        Some((n, true)) if n > ROM0_BYTES => Rom0Size::Past(n),
+        Some((n, true)) if n > FIXED_BYTES => Rom0Size::Past(n),
         Some((n, true)) => Rom0Size::Within(n),
-        Some((n, false)) if n > ROM0_BYTES => Rom0Size::AtLeast(n),
+        Some((n, false)) if n > FIXED_BYTES => Rom0Size::AtLeast(n),
         _ => Rom0Size::Unknown,
     }
 }

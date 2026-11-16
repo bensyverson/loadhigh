@@ -6,7 +6,7 @@
 //! `.off`, after the old scene's queued writes land, as the interpreter's
 //! `cut_draw` lands it, unqueued).
 
-use ldh_ir::lir::{Operand, Program};
+use ldh_ir::lir::{Operand, Program, SceneMap};
 
 use crate::EmitError;
 use crate::asm::{Asm, hex};
@@ -53,6 +53,7 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
             .scenes
             .iter()
             .filter_map(|s| s.map.as_ref())
+            .flat_map(|s| &s.options)
             .find(|s| usize::from(s.map) == h);
         if shown.is_some_and(|s| s.stride != 32) {
             return Err(EmitError::NoRow("a hardware map not 32 cells wide".into()));
@@ -147,12 +148,48 @@ pub(crate) fn settile(
     Ok(())
 }
 
-/// Scene `si`'s map at its start, after its record: the `ram` map's
-/// shadow loaded from ROM, then each legend spawn made live at once.
+/// Scene `si`'s map at its start, after its record: the option its
+/// index picks (patterns.md Errata 36), its handle into `wMapShown` when
+/// the map is chosen, the `ram` map's shadow loaded from ROM, then each
+/// legend spawn made live at once.
 pub(crate) fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError> {
-    let Some(sm) = &p.scenes[si].map else {
+    let Some(shown) = &p.scenes[si].map else {
         return Ok(());
     };
+    let Some(pick) = &shown.pick else {
+        let [one] = shown.options.as_slice() else {
+            return Err(EmitError::Lir(
+                "a scene map of several options and no pick".into(),
+            ));
+        };
+        return option_start(a, p, one);
+    };
+    let done = a.fresh();
+    let labels: Vec<String> = shown.options.iter().map(|_| a.fresh()).collect();
+    let Some(last) = labels.last().cloned() else {
+        return Err(EmitError::Lir("a chosen scene map of no options".into()));
+    };
+    load_byte(a, pick, 0);
+    for (i, l) in labels.iter().enumerate() {
+        a.op(format!("cp {i}"));
+        a.op(format!("jp z, {l}"));
+    }
+    // An index past the array, which the interpreter's bounds check
+    // stops: the ROM shows the last option.
+    a.op(format!("jp {last}"));
+    for (o, l) in shown.options.iter().zip(&labels) {
+        a.label(l.clone());
+        a.op(format!("ld a, {}", o.map));
+        a.op("ld [wMapShown], a");
+        option_start(a, p, o)?;
+        a.op(format!("jp {done}"));
+    }
+    a.label(done);
+    Ok(())
+}
+
+/// One option's start: its shadow, the picture's flag, its spawns.
+fn option_start(a: &mut Asm, p: &Program, sm: &SceneMap) -> Result<(), EmitError> {
     let h = usize::from(sm.map);
     let m = p
         .maps
@@ -195,7 +232,8 @@ pub(crate) fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), Emi
 /// `ScenePicture`: once a scene with a map has started (`hPicture`), its
 /// map on the first hardware map, with the display off; a `cut` draws
 /// none, and a scene with no map draws nothing (the screen keeps
-/// what the last scene left, 04 §3 ▸ Lifecycle).
+/// what the last scene left, 04 §3 ▸ Lifecycle). A chosen map's picture
+/// is the option `wMapShown` names.
 pub(crate) fn picture(a: &mut Asm, p: &Program, file: &str) {
     if !p.scenes.iter().any(|s| s.map.is_some()) {
         return;
@@ -216,16 +254,39 @@ pub(crate) fn picture(a: &mut Asm, p: &Program, file: &str) {
     }
     a.op("ret");
     for (si, s) in p.scenes.iter().enumerate() {
-        let Some(sm) = &s.map else { continue };
-        let h = usize::from(sm.map);
-        let Some(m) = p.maps.get(h) else { continue };
+        let Some(shown) = &s.map else { continue };
         a.label(format!("Picture_{si}:"));
-        for r in 0..u16::from(sm.rows) {
-            a.op(format!("ld hl, MapCells{h} + {}", r * u16::from(m.width)));
-            a.op(format!("ld de, {}", hex(sm.at + r * sm.stride)));
-            a.op(format!("ld bc, ({} << 8) | {}", sm.cols, m.first_tile));
-            a.op("call MapPictureRow");
+        if shown.pick.is_some() {
+            a.op("ld a, [wMapShown]");
+            for (i, o) in shown.options.iter().enumerate() {
+                a.op(format!("cp {}", o.map));
+                a.op(format!("jp z, Picture_{si}_{i}"));
+            }
+            a.op("ret");
         }
-        a.op("ret");
+        for (i, sm) in shown.options.iter().enumerate() {
+            let h = usize::from(sm.map);
+            let Some(m) = p.maps.get(h) else { continue };
+            if shown.pick.is_some() {
+                a.label(format!("Picture_{si}_{i}:"));
+            }
+            let t = u16::from(sm.tiles.max(1));
+            for r in 0..u16::from(sm.rows) {
+                for sub in 0..t {
+                    a.op(format!("ld hl, MapCells{h} + {}", r * u16::from(m.width)));
+                    a.op(format!("ld de, {}", hex(sm.at + (r * t + sub) * sm.stride)));
+                    if t == 1 {
+                        a.op(format!("ld bc, ({} << 8) | {}", sm.cols, m.first_tile));
+                        a.op("call MapPictureRow");
+                    } else {
+                        // A `cell 16` row's top tiles, then its bottom ones.
+                        let first = (u16::from(m.first_tile) + 2 * sub) & 0xFF;
+                        a.op(format!("ld bc, ({} << 8) | {first}", sm.cols));
+                        a.op("call MapPictureRow16");
+                    }
+                }
+            }
+            a.op("ret");
+        }
     }
 }
