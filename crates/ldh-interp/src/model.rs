@@ -205,19 +205,9 @@ impl<'a> Model<'a> {
             start: 0,
             sound: None,
         };
-        // The typed AST lists declarations by id (names sorted), not as
-        // written; `var`s start in declaration order, and the walk visits
-        // kinds and pools in it (04 ▸ 3), which their origins give.
-        let written = |o: &ast::Origin| (o.file, o.span.start);
-        m.global_vars = vec![None; typed.globals.len()];
-        let mut globals: Vec<usize> = (0..typed.globals.len()).collect();
-        globals.sort_by_key(|&g| written(&typed.globals[g].origin));
-        for i in globals {
+        m.global_vars = var_indexes(typed);
+        for i in vars_as_written(typed) {
             let g = &typed.globals[i];
-            if g.mutability != Mutability::Var {
-                continue;
-            }
-            m.global_vars[i] = Some(m.vars.len());
             let storage = Storage::of_type(&g.ty, typed, text(&g.origin))?;
             let init = g
                 .value
@@ -274,31 +264,7 @@ impl<'a> Model<'a> {
                 &sc.script.block,
             )?);
         }
-        let mut kinds: Vec<usize> = (0..typed.kinds.len()).collect();
-        kinds.sort_by_key(|&k| written(&typed.kinds[k].origin));
-        let mut pools: Vec<usize> = (0..typed.pools.len()).collect();
-        pools.sort_by_key(|&p| written(&typed.pools[p].origin));
-        for k in kinds {
-            for i in pools.iter().copied() {
-                let p = &typed.pools[i];
-                if p.kind.index() == k {
-                    m.groups.push(GroupDef {
-                        kind: k,
-                        pool: Some(p.name.as_str()),
-                        pool_id: Some(PoolId(i as u32)),
-                        capacity: usize::from(p.capacity),
-                        recycle: p.recycle,
-                    });
-                }
-            }
-            m.groups.push(GroupDef {
-                kind: k,
-                pool: None,
-                pool_id: None,
-                capacity: 1,
-                recycle: false,
-            });
-        }
+        m.groups = walk_groups(typed);
         let start = typed
             .start
             .ok_or_else(|| Unsupported::new("a program without `start`", ""))?;
@@ -307,33 +273,47 @@ impl<'a> Model<'a> {
         Ok(m)
     }
 
-    /// The tables a constant's evaluation reads, whatever else the program
-    /// holds: the typed AST, and one empty scene for the world to stand in
-    /// (lib.rs ▸ blank_world), since a constant reads no field, `var`,
-    /// actor, stream or sound (the checker refuses one that could vary).
-    /// So `ldh check` evaluates the constants of a program a run cannot
-    /// set up (no `start`, a construct [`Model::new`] refuses): only the
+    /// The tables a constant's evaluation reads: the typed AST and the
+    /// places [`Model::new`] names (`var` indexes, field positions,
+    /// groups), not their storage or code, which no constant reads; so a
+    /// top-level template stores a run's sources (review rv127 F1). The
+    /// world stands in one more scene, no program's, as none is current
+    /// before tick 0 (04 ▸ Power-on), and no actor is live. So `ldh check`
+    /// evaluates the constants of a program a run cannot set up: only the
     /// checker's refusal skips them (08 ▸ D-LET-FAULTS; review rv125 F1).
     pub fn for_constants(program: &'a CheckedProgram<'a>, typed: &'a ast::Program) -> Self {
+        let named = |name: &'a str, positions: Vec<usize>| OwnerDef {
+            name,
+            fields: Vec::new(),
+            positions,
+            handlers: Vec::new(),
+            script: &[],
+            size: (0, 0),
+            hitbox: (0, 0, 0, 0),
+            sprite: None,
+        };
+        let mut scenes: Vec<OwnerDef<'a>> = typed
+            .scenes
+            .iter()
+            .map(|sc| named(&sc.name, positions(sc.fields.iter())))
+            .collect();
+        let start = scenes.len();
+        scenes.push(named("", Vec::new()));
+        let kinds = typed
+            .kinds
+            .iter()
+            .map(|k| named(&k.name, positions(k.fields.iter().map(|f| &f.decl))))
+            .collect();
         Model {
             program,
             typed,
             vars: Vec::new(),
-            global_vars: vec![None; typed.globals.len()],
-            scenes: vec![OwnerDef {
-                name: "",
-                fields: Vec::new(),
-                positions: Vec::new(),
-                handlers: Vec::new(),
-                script: &[],
-                size: (0, 0),
-                hitbox: (0, 0, 0, 0),
-                sprite: None,
-            }],
-            kinds: Vec::new(),
-            groups: Vec::new(),
+            global_vars: var_indexes(typed),
+            scenes,
+            kinds,
+            groups: walk_groups(typed),
             rngs: Vec::new(),
-            start: 0,
+            start,
             sound: None,
         }
     }
@@ -353,6 +333,77 @@ impl<'a> Model<'a> {
     pub fn var_of(&self, g: GlobalId) -> Option<usize> {
         self.global_vars.get(g.index()).copied().flatten()
     }
+}
+
+/// Where a declaration was written: the typed AST lists them by id (names
+/// sorted), and `var`s start, and the walk goes, as written (04 ▸ 3).
+fn written(o: &ast::Origin) -> (ast::FileId, u32) {
+    (o.file, o.span.start)
+}
+
+/// The typed globals that are `var`s, in declaration order.
+fn vars_as_written(typed: &ast::Program) -> Vec<usize> {
+    let mut vars: Vec<usize> = (0..typed.globals.len())
+        .filter(|&g| typed.globals[g].mutability == Mutability::Var)
+        .collect();
+    vars.sort_by_key(|&g| written(&typed.globals[g].origin));
+    vars
+}
+
+/// For each typed global, its index among the `var`s when it is one.
+fn var_indexes(typed: &ast::Program) -> Vec<Option<usize>> {
+    let mut out = vec![None; typed.globals.len()];
+    for (v, g) in vars_as_written(typed).into_iter().enumerate() {
+        out[g] = Some(v);
+    }
+    out
+}
+
+/// The walk's groups: each kind's pools in declaration order, then its
+/// single slot, kinds in declaration order.
+fn walk_groups(typed: &ast::Program) -> Vec<GroupDef<'_>> {
+    let mut kinds: Vec<usize> = (0..typed.kinds.len()).collect();
+    kinds.sort_by_key(|&k| written(&typed.kinds[k].origin));
+    let mut pools: Vec<usize> = (0..typed.pools.len()).collect();
+    pools.sort_by_key(|&p| written(&typed.pools[p].origin));
+    let mut groups = Vec::new();
+    for k in kinds {
+        for i in pools.iter().copied() {
+            let p = &typed.pools[i];
+            if p.kind.index() == k {
+                groups.push(GroupDef {
+                    kind: k,
+                    pool: Some(p.name.as_str()),
+                    pool_id: Some(PoolId(i as u32)),
+                    capacity: usize::from(p.capacity),
+                    recycle: p.recycle,
+                });
+            }
+        }
+        groups.push(GroupDef {
+            kind: k,
+            pool: None,
+            pool_id: None,
+            capacity: 1,
+            recycle: false,
+        });
+    }
+    groups
+}
+
+/// Each typed field's position among its owner's fields as they start:
+/// the implied root `Actor` fields, then the declared ones (04 ▸ 3).
+fn positions<'f>(fields: impl Iterator<Item = &'f FieldDecl>) -> Vec<usize> {
+    let implied: Vec<bool> = fields
+        .map(|f| f.origin.link == ast::Link::Hidden(ast::Hidden::Implied))
+        .collect();
+    let mut out = vec![0; implied.len()];
+    let n = implied.len();
+    let order = (0..n).filter(|&i| implied[i]);
+    for (pos, i) in order.chain((0..n).filter(|&i| !implied[i])).enumerate() {
+        out[i] = pos;
+    }
+    out
 }
 
 /// A kind's collision box in a sprite of `size`: the declared one at its
@@ -402,37 +453,30 @@ fn owner<'a>(
     handlers: &'a [ast::Handler],
     script: &'a [Stmt],
 ) -> Result<OwnerDef<'a>, Unsupported> {
-    let mut fields = Vec::new();
-    let mut implied = Vec::new();
-    for (i, (f, root)) in typed_fields.enumerate() {
-        let is_implied = f.origin.link == ast::Link::Hidden(ast::Hidden::Implied);
-        (if is_implied {
-            &mut implied
-        } else {
-            &mut fields
-        })
-        .push((i, {
-            let storage = field_storage(f, root, typed, name)?;
-            let init = match (&f.default, root) {
-                (Some(d), _) => Init::Expr(d),
-                // Every actor starts visible (04 ▸ 3), the one root field
-                // whose start is not its type's.
-                (None, Some(RootField::Visible)) => Init::Value(Value::bool(true)),
-                (None, _) => blank(&storage, typed),
-            };
+    let typed_fields: Vec<_> = typed_fields.collect();
+    let positions = positions(typed_fields.iter().map(|&(f, _)| f));
+    let mut placed = Vec::with_capacity(typed_fields.len());
+    for (i, (f, root)) in typed_fields.into_iter().enumerate() {
+        let storage = field_storage(f, root, typed, name)?;
+        let init = match (&f.default, root) {
+            (Some(d), _) => Init::Expr(d),
+            // Every actor starts visible (04 ▸ 3), the one root field
+            // whose start is not its type's.
+            (None, Some(RootField::Visible)) => Init::Value(Value::bool(true)),
+            (None, _) => blank(&storage, typed),
+        };
+        let name = f.name.as_str();
+        placed.push((
+            positions[i],
             FieldDef {
-                name: f.name.as_str(),
+                name,
                 storage,
                 init,
-            }
-        }));
+            },
+        ));
     }
-    implied.append(&mut fields);
-    let mut positions = vec![0; implied.len()];
-    for (pos, (i, _)) in implied.iter().enumerate() {
-        positions[*i] = pos;
-    }
-    let fields = implied.into_iter().map(|(_, f)| f).collect();
+    placed.sort_by_key(|&(pos, _)| pos);
+    let fields = placed.into_iter().map(|(_, f)| f).collect();
     let handlers = handlers
         .iter()
         .map(|h| HandlerDef {

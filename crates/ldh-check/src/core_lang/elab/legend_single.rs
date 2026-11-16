@@ -184,10 +184,18 @@ fn lower_first(kind: &str) -> String {
     format!("{first}{}", cs.as_str())
 }
 
-/// The English plural of `word`: `es` after a hissing ending, else `s`.
+/// The English plural of `word`: `ies` for a `y` after a consonant
+/// (`enemies`), `es` after a hissing ending, else `s`.
 fn plural(word: &str) -> String {
     let hissing = ["s", "x", "z", "ch", "sh"];
-    if hissing.iter().any(|e| word.ends_with(e)) {
+    if let Some(stem) = word.strip_suffix('y')
+        && stem
+            .chars()
+            .last()
+            .is_some_and(|c| c.is_ascii_alphabetic() && !"aeiouAEIOU".contains(c))
+    {
+        format!("{stem}ies")
+    } else if hissing.iter().any(|e| word.ends_with(e)) {
         format!("{word}es")
     } else {
         format!("{word}s")

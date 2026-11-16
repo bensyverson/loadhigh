@@ -163,9 +163,31 @@ fn remedy_pool(kind: &str) -> String {
 /// ending in a consonant and `y` gets `ys` (`enemys`). Cosmetic: the name
 /// is still a legal one a program may declare.
 #[test]
-#[ignore = "red probe: rv127 F2"]
 fn rv127_f2_the_remedys_plural_of_a_y_kind() {
     assert_eq!(remedy_pool("Enemy"), "enemies");
+}
+
+/// The fix's siblings: `ies` only after a consonant, `es` after a hissing
+/// ending, `s` otherwise, the first letter alone lowercased.
+#[test]
+fn rv127_fix_the_remedys_plurals_by_ending() {
+    for (kind, pool) in [
+        ("Spy", "spies"),
+        ("BigEnemy", "bigEnemies"),
+        ("Key", "keys"),
+        ("Toy", "toys"),
+        ("Guy", "guys"),
+        ("Y", "ys"),
+        ("K2y", "k2ys"),
+        ("Boss", "bosses"),
+        ("Box", "boxes"),
+        ("Witch", "witches"),
+        ("Fish", "fishes"),
+        ("Buzz", "buzzes"),
+        ("Dot", "dots"),
+    ] {
+        assert_eq!(remedy_pool(kind), pool, "{kind}");
+    }
 }
 
 /// Two maps, each with one cell of the single kind: each map is its own

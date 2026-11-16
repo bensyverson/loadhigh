@@ -104,7 +104,6 @@ fn rv127_no_start_gap_chain_is_clean() {
 /// `model.scenes[s]`'s positions, empty in Model::for_constants (model.rs
 /// ▸ position); with no `start` too. The run itself shows `L 1`.
 #[test]
-#[ignore = "red probe: rv127 F1"]
 fn rv127_f1_constant_templates_on_the_constants_only_model() {
     let cases = [
         ("var", "var hp: u8 = 3\nlet T: text = \"HP {hp}\"\n"),
