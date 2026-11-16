@@ -24,9 +24,11 @@ mod arith;
 mod arrays;
 mod asm;
 mod calls;
+mod chain;
 mod code;
 mod cond;
 mod dispatch;
+mod flow;
 mod for_pool;
 mod hud;
 mod lifecycle;
@@ -38,6 +40,7 @@ mod rom0;
 mod sound;
 mod sprites;
 mod text;
+mod track;
 mod walk;
 mod wide;
 
@@ -124,6 +127,13 @@ pub fn section_source(message: &str) -> Option<SectionSource> {
 
 /// The program's assembly: one RGBDS source holding its state's labels,
 /// the hardware layer and its code.
+/// The register tracker (track.rs) over hand-written code, for its tests:
+/// only sections in the scripts' bank are rewritten.
+#[doc(hidden)]
+pub fn track_code(code: &str) -> String {
+    track::run(code)
+}
+
 pub fn emit(p: &Program) -> Result<String, EmitError> {
     let mut a = Asm::default();
     let file = p
@@ -166,7 +176,7 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     let start = a.text.len();
     code(&mut a, p, &file)?;
     let code_text = a.text.split_off(start);
-    a.text.push_str(&peep::run(&code_text));
+    a.text.push_str(&track::run(&peep::run(&code_text)));
     arrays::data(&mut a, p, &file);
     sound::code(&mut a, p, &file);
     rings::data(&mut a, p, &file)?;

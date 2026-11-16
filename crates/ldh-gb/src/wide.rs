@@ -152,6 +152,26 @@ fn less(a: &mut Asm, x: &Operand, b: &Operand) {
         }
         return;
     }
+    if crate::chain::flat(x) && crate::chain::flat(b) {
+        // C11 on flat bytes (Errata 71): both biased high bytes wait in
+        // `H` and `B`, and the lower bytes are loaded straight into the
+        // chain, since no load of a flat byte touches the borrow.
+        load_byte(a, x, hi);
+        biased(a, bias);
+        a.op("ld h, a");
+        load_byte(a, b, hi);
+        biased(a, bias);
+        a.op("ld b, a");
+        for i in 0..hi {
+            load_byte(a, b, i);
+            a.op("ld c, a");
+            load_byte(a, x, i);
+            a.op(format!("{} c", op_at(i)));
+        }
+        a.op("ld a, h");
+        a.op(format!("{} b", op_at(hi)));
+        return;
+    }
     // C11: x's bytes to hWide (its high byte biased), b's biased high byte
     // in `B`, then b's lower bytes into `C` one by one through `HL`, whose
     // `inc l` keeps the borrow.
@@ -189,7 +209,7 @@ fn biased(a: &mut Asm, bias: u8) {
 /// Byte `i` of `o` into `A`; if `o` is reached through `HL` (A1, F1), `HL`
 /// is pointed at byte `i` and this returns true, so later bytes follow by
 /// `inc l` (A2), which leaves carry alone, where A1's `add` would not.
-fn addressed(a: &mut Asm, o: &Operand, i: u16) -> bool {
+pub(crate) fn addressed(a: &mut Asm, o: &Operand, i: u16) -> bool {
     match o {
         Operand::Base { offset, .. } => {
             a1(a, offset + i);
@@ -302,6 +322,9 @@ pub fn bin(
     };
     if m(0).is_none() {
         return Err(EmitError::NoRow(format!("a wide {op:?}")));
+    }
+    if crate::chain::direct(a, op, dst, x, b, saturated)? {
+        return Ok(());
     }
     for i in 0..n {
         load_byte(a, x, i);

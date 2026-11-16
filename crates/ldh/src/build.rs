@@ -121,23 +121,7 @@ pub(crate) fn build_into(
     passes: &ldh_opt::Passes,
 ) -> Result<Layout, CliError> {
     remove_outputs(rom)?;
-    let checked = ldh_check::check(&g.parses);
-    // A game the backend refuses is refused before its art is converted,
-    // which needs gbcli and the art's files.
-    let lir = ldh_lower::lower(&checked).map_err(|e| crate::ir::lower_error(path, e))?;
-    // The sprites' art, converted by gbcli as `--shot` converts it, so the
-    // ROM draws what the interpreter's shot draws (09 ▸ How the language
-    // references assets: a sprite without `from` reads
-    // assets/sprites/<name>.png, and a missing file stops the build).
-    let art = crate::shot::art_for(path, checked.runnable(), "ldh build")?;
-    let sheets = ldh_assets::sheets(&art);
-    let mut lir = if sheets.is_empty() {
-        lir
-    } else {
-        ldh_lower::lower_with_art(&checked, &sheets).map_err(|e| crate::ir::lower_error(path, e))?
-    };
-    ldh_opt::optimize(&mut lir, passes);
-    let asm = ldh_gb::emit(&lir).map_err(|e| emit_error(path, e))?;
+    let (lir, asm) = lower_and_emit(path, g, passes)?;
     if let Some(dir) = rom.parent() {
         std::fs::create_dir_all(dir).map_err(|e| io_error(dir, &e))?;
     }
@@ -157,6 +141,34 @@ pub(crate) fn build_into(
     let file = rom.with_extension("layout.json");
     std::fs::write(&file, layout.to_json()).map_err(|e| io_error(&file, &e))?;
     Ok(layout)
+}
+
+/// The game at `path`, loaded as `g`, lowered, rewritten by `passes` and
+/// emitted: its LIR and the RGBDS assembly ldh-gb wrote for it, which
+/// `crates/ldh/examples/emit_asm.rs` prints.
+pub fn lower_and_emit(
+    path: &str,
+    g: &game::Game,
+    passes: &ldh_opt::Passes,
+) -> Result<(ldh_ir::lir::Program, String), CliError> {
+    let checked = ldh_check::check(&g.parses);
+    // A game the backend refuses is refused before its art is converted,
+    // which needs gbcli and the art's files.
+    let lir = ldh_lower::lower(&checked).map_err(|e| crate::ir::lower_error(path, e))?;
+    // The sprites' art, converted by gbcli as `--shot` converts it, so the
+    // ROM draws what the interpreter's shot draws (09 ▸ How the language
+    // references assets: a sprite without `from` reads
+    // assets/sprites/<name>.png, and a missing file stops the build).
+    let art = crate::shot::art_for(path, checked.runnable(), "ldh build")?;
+    let sheets = ldh_assets::sheets(&art);
+    let mut lir = if sheets.is_empty() {
+        lir
+    } else {
+        ldh_lower::lower_with_art(&checked, &sheets).map_err(|e| crate::ir::lower_error(path, e))?
+    };
+    ldh_opt::optimize(&mut lir, passes);
+    let asm = ldh_gb::emit(&lir).map_err(|e| emit_error(path, e))?;
+    Ok((lir, asm))
 }
 
 /// The files a build writes at `rom`: the ROM, and beside it its `.sym`,

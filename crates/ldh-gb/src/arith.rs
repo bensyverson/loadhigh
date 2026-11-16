@@ -121,30 +121,63 @@ pub(crate) fn shift(a: &mut Asm, dst: &Operand, left: bool, n: u8) -> Result<(),
     if n == 0 {
         return Ok(());
     }
+    let m = |i: u16| match (left, i, dst.ty().signed()) {
+        (true, 0, _) => "sla",
+        (true, _, _) => "rl",
+        (false, 0, true) => "sra",
+        (false, 0, false) => "srl",
+        (false, _, _) => "rr",
+    };
+    if w == 2 && n > 3 && crate::chain::flat(dst) {
+        // Errata 71: both bytes in `B` (high) and `C`, shifted there,
+        // 4 M a bit against the memory loop's 14.
+        load_byte(a, dst, 0);
+        a.op("ld c, a");
+        load_byte(a, dst, 1);
+        a.op("ld b, a");
+        for _ in 0..n {
+            if left {
+                a.op(format!("{} c", m(0)));
+                a.op("rl b");
+            } else {
+                a.op(format!("{} b", m(0)));
+                a.op("rr c");
+            }
+        }
+        a.op("ld a, c");
+        store_byte(a, dst, 0)?;
+        a.op("ld a, b");
+        return store_byte(a, dst, 1);
+    }
     let first = if left { 0 } else { w - 1 };
     crate::code::hl_at(a, dst, first)?;
+    // Errata 71: up to three bits unrolled, each walking the bytes and
+    // back, with no counter.
+    let unrolled = n <= 3;
     let count = a.fresh();
-    a.op(format!("ld b, {n}"));
-    a.label(&count);
-    for i in 0..w {
-        let m = match (left, i, dst.ty().signed()) {
-            (true, 0, _) => "sla",
-            (true, _, _) => "rl",
-            (false, 0, true) => "sra",
-            (false, 0, false) => "srl",
-            (false, _, _) => "rr",
-        };
-        if i > 0 {
-            a.op(if left { "inc l" } else { "dec l" });
+    if !unrolled {
+        a.op(format!("ld b, {n}"));
+        a.label(&count);
+    }
+    let bits = if unrolled { n } else { 1 };
+    for bit in 0..bits {
+        for i in 0..w {
+            if i > 0 {
+                a.op(if left { "inc l" } else { "dec l" });
+            }
+            a.op(format!("{} [hl]", m(i)));
         }
-        a.op(format!("{m} [hl]"));
+        // Back to the first byte for the next bit.
+        if !unrolled || bit + 1 < bits {
+            for _ in 1..w {
+                a.op(if left { "dec l" } else { "inc l" });
+            }
+        }
     }
-    // Back to the first byte for the next bit.
-    for _ in 1..w {
-        a.op(if left { "dec l" } else { "inc l" });
+    if !unrolled {
+        a.op("dec b");
+        a.op(format!("jr nz, {count}"));
     }
-    a.op("dec b");
-    a.op(format!("jr nz, {count}"));
     Ok(())
 }
 
