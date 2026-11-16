@@ -50,6 +50,9 @@ pub fn origin() -> Val {
 /// first tick's group (queue.rs ▸ seamless_draw).
 pub fn drain(model: &Model<'_>, world: &mut World<'_>) -> R<()> {
     let b = &model.profile().write_budget;
+    // The camera streamer's lines, then tile streaming, each in the room
+    // what came before leaves (stream_lines.rs; question 729 (b)).
+    crate::stream_lines::catch_up(model, world, world.flushed());
     crate::change::before_drain(model, world);
     if world.flushed() {
         world.queue.flush(&mut world.screen);
@@ -57,6 +60,7 @@ pub fn drain(model: &Model<'_>, world: &mut World<'_>) -> R<()> {
         world.flush_through = None;
         world.queue.drain(b, &mut world.screen)?;
     }
+    crate::stream_lines::check_landed(model, world)?;
     crate::change::after_drain(world);
     if let Some(draw) = world.seamless_draw.take() {
         world.queue.seamless_draw(b, &draw);

@@ -3,7 +3,8 @@
 //! map wider than the hardware's 32 columns is kept as a ring, each column
 //! the camera's move brings into it written from the map's data patched by
 //! its edit log, one one-byte entry a row through the write queue, so
-//! every frame the camera shows matches the map; a `settile` on an `edits`
+//! every frame the camera shows matches the map (the catch-up schedule is
+//! streamer_catchup.rs's); a `settile` on an `edits`
 //! map is logged, read back, kept across scene starts, and drawn when its
 //! column comes into the ring; a log past its capacity is
 //! D-MAP-EDITS-OVERFLOW, a debug error. Spawn points are
@@ -163,18 +164,10 @@ fn every_frame_shows_the_map_at_a_column_a_tick() {
     assert!(cams.contains(&352), "{cams:?}");
 }
 
-#[test]
-fn two_columns_in_one_tick_tear() {
-    // At 16 px a tick the ring gains two columns a tick from camera 64:
-    // 2 × 17 × (1 + E) + H = 212, past B = 170.
-    match error_of(&program(4, &scroll(16)), 20) {
-        RunError::Debug {
-            check: DebugCheck::UnallowedTear,
-            ..
-        } => {}
-        e => panic!("expected an unallowed tear, got {e:?}"),
-    }
-}
+// Two columns a tick tore here until question 729 (b) was ruled: the
+// streamer now splits what does not fit over later ticks, and a move too
+// fast for the lead is the camera-speed check
+// (streamer_catchup.rs ▸ three_columns_a_tick_outruns_the_lead).
 
 /// The tick the camera moves to 48 gains column 32, charged H + 17 × 6 =
 /// 110, and the scene's `n` settiles in resident columns 6 each.
@@ -202,16 +195,10 @@ fn a_column_with_ten_settiles_fits_the_budget() {
     }
 }
 
-#[test]
-fn a_column_with_eleven_settiles_tears() {
-    match error_of(&column_and_settiles(11), 6) {
-        RunError::Debug {
-            check: DebugCheck::UnallowedTear,
-            tick: 2,
-        } => {}
-        e => panic!("expected an unallowed tear in tick 2, got {e:?}"),
-    }
-}
+// Eleven settiles beside the column tore here until question 729 (b):
+// the column now takes the room they leave and lands its last row the
+// next tick (streamer_catchup.rs ▸
+// a_column_beside_eleven_settiles_lands_over_two_ticks_and_never_tears).
 
 #[test]
 fn an_edit_off_the_ring_is_drawn_when_its_column_streams_in() {
@@ -251,17 +238,25 @@ fn a_camera_jump_in_a_cut_body_redraws_the_ring() {
 }
 
 #[test]
-fn a_camera_jump_outside_a_cut_tears() {
+fn a_camera_jump_outside_a_cut_is_the_camera_speed_check() {
+    // This was a tear until question 729 (b) was ruled: the streamer no
+    // longer queues more than fits, so the move lags, and the screen
+    // showing column 37 before it lands is the camera-speed check. One
+    // tick's room draws the gained column 32 and ten rows of 33.
     let src = program(
         4,
         "scene Level {\n  map wide\n  wait 2\n  camera.x = 300\n  wait 99\n}\nstart Level\n",
     );
     match error_of(&src, 6) {
         RunError::Debug {
-            check: DebugCheck::UnallowedTear,
-            ..
+            check:
+                DebugCheck::CameraTooFast {
+                    axis: ldh_target::stream::Axis::X,
+                    line: 37,
+                },
+            tick: 2,
         } => {}
-        e => panic!("expected an unallowed tear, got {e:?}"),
+        e => panic!("expected the camera-speed check at column 37 in tick 2, got {e:?}"),
     }
 }
 

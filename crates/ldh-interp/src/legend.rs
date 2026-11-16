@@ -2,9 +2,8 @@
 //! maps; 04 §7 ▸ A scene resets itself): each at its cell, with `pos` the
 //! cell's top-left pixel and std.grid's `cell` its coordinates, then the
 //! entry's arguments; a full `recycle` pool replaces its oldest member in
-//! legend order (04 §3 ▸ Recycling pools). A map wider than the screen
-//! has spawn points the camera streamer arms (stream.rs), and one taller
-//! than it stops, since no part settles a vertical band.
+//! legend order (04 §3 ▸ Recycling pools). A map wider or taller than
+//! the screen has spawn points the camera streamer arms (stream.rs).
 
 use ldh_ir::ast::{self, MapData};
 
@@ -16,16 +15,11 @@ use crate::model::Model;
 use crate::trail::Env;
 use crate::value::{Storage, Val, store_as};
 
-/// What a legend spawn of a map taller than the screen stops as: such a
-/// map's points are the camera streamer's (05 ▸ Spawn points in maps),
-/// whose band 05 gives for columns alone (question 728).
-pub const STREAMED_SPAWNS: &str = "a legend spawn in a map taller than the screen (the camera streamer's band has no rows: question 728)";
-
 /// The legend's spawns in reading order, live at once (04 §7 ▸ A scene
 /// resets itself), each made by `Exec::legend_spawn`, for a map no larger
-/// than the target's screen. A taller one stops (question 728); a wider
-/// one's points are the camera streamer's (stream.rs ▸ start), and making
-/// every one at the start would be another meaning.
+/// than the target's screen; a larger one's points are the camera
+/// streamer's (stream.rs ▸ start), and making every one at the start
+/// would be another meaning.
 pub fn legend_spawns<'a>(
     model: &Model<'a>,
     world: &mut World<'a>,
@@ -34,18 +28,6 @@ pub fn legend_spawns<'a>(
 ) -> R<()> {
     if data.spawns.is_empty() {
         return Ok(());
-    }
-    let target = model
-        .typed
-        .game
-        .as_ref()
-        .map_or(ldh_ir::ast::Target::Dmg, |g| g.target);
-    let screen = target.profile().screen;
-    let cell = u64::from(data.cell);
-    let width = data.rows.first().map_or(0, Vec::len) as u64 * cell;
-    let height = data.rows.len() as u64 * cell;
-    if width > u64::from(screen.width_px()) || height > u64::from(screen.height_px()) {
-        return Err(Unsupported::new(STREAMED_SPAWNS, at).into());
     }
     let mut exec = Exec {
         model,

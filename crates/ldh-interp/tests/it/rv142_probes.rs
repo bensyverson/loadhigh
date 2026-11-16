@@ -427,7 +427,10 @@ fn a_spent_points_slot_reused_by_another_point_keeps_both_states() {
     // Two slots. Column 2's actor (slot 0) is killed: spent. Column 30's
     // spawns into slot 0 at camera 80, is despawned at 300 (armed), spawns
     // again as its cell re-enters at 150; at 0 column 2 enters with a slot
-    // free and must not spawn. (Moves stay within the write budget.)
+    // free and must not spawn, and column 30's actor, 4 tiles past the
+    // right edge, is despawned (question 728, ruled after this probe was
+    // written: it expected the actor to stay), to spawn again at 80.
+    // (Moves stay within the write budget.)
     all_pass(&spawns(
         &["..w...........................w"],
         "W[2]",
@@ -450,6 +453,9 @@ fn a_spent_points_slot_reused_by_another_point_keeps_both_states() {
   set cx = 0
   tick 1
   expect !any(ws, it.pos.x == 16)
+  expect !any(ws, true)
+  set cx = 80
+  tick 1
   expect ws[0]?.pos.x == 240
 }
 ",
@@ -521,31 +527,46 @@ test T \"edge\" in Level {
 
 // ---- tearing ----
 
-#[test]
-#[ignore = "red: rv142 F3 (suspected, spec unsettled): a camera jump inside `allow tear { }` still tears"]
-fn a_camera_jump_inside_allow_tear_does_not_stop_the_run() {
-    let src = format!(
-        "{HEAD}{}scene Level {{\n  map wide\n  wait 2\n  allow tear {{ camera.x = 300 }}\n  wait 99\n}}\nstart Level\n",
-        map_decl("wide", "", &pattern(64))
-    );
-    if let Some(e) = error_of(&src, 6) {
-        panic!("{e:?}");
+/// The camera-speed check's tick and column, or a panic naming what
+/// stopped the run instead.
+fn camera_too_fast(e: Option<RunError>) -> (u32, u16) {
+    match e {
+        Some(RunError::Debug {
+            check:
+                DebugCheck::CameraTooFast {
+                    axis: ldh_target::stream::Axis::X,
+                    line,
+                },
+            tick,
+        }) => (tick, line),
+        e => panic!("expected the camera-speed check, got {e:?}"),
     }
 }
 
 #[test]
-fn a_leftward_jump_of_two_columns_tears() {
+fn a_camera_jump_inside_allow_tear_is_the_camera_speed_check() {
+    // rv142 F3 asked that this not stop the run, when the jump tore. Under
+    // question 729 (b) nothing tears: the gained columns lag, and the
+    // screen showing column 37 before it lands is the camera-speed check,
+    // which is not a tear, so `allow tear` does not excuse it (the
+    // ruling names no exemption).
+    let src = format!(
+        "{HEAD}{}scene Level {{\n  map wide\n  wait 2\n  allow tear {{ camera.x = 300 }}\n  wait 99\n}}\nstart Level\n",
+        map_decl("wide", "", &pattern(64))
+    );
+    assert_eq!(camera_too_fast(error_of(&src, 6)), (2, 37));
+}
+
+#[test]
+fn a_leftward_jump_past_the_lead_is_the_camera_speed_check() {
+    // This tore until question 729 (b). From 300 (ring 32..63) to 200 the
+    // ring gains 31 down to 20, nearest the screen first; one tick's room
+    // draws 31 and ten rows of 30, and the screen shows 25 to 45.
     let src = format!(
         "{HEAD}{}scene Level {{\n  map wide\n  cut {{ camera.x = 300 }}\n  wait 2\n  camera.x = 200\n  wait 99\n}}\nstart Level\n",
         map_decl("wide", "", &pattern(64))
     );
-    match error_of(&src, 8) {
-        Some(RunError::Debug {
-            check: DebugCheck::UnallowedTear,
-            ..
-        }) => {}
-        e => panic!("expected an unallowed tear, got {e:?}"),
-    }
+    assert_eq!(camera_too_fast(error_of(&src, 8)), (3, 30));
 }
 
 // ---- a settile on a map the scene does not show (question 80 (3)) ----
@@ -562,14 +583,12 @@ fn unshown(storage: &str) -> String {
 }
 
 #[test]
-#[ignore = "red: rv142 F1: a settile on an `edits` map the scene does not show draws on the screen (question 80 (3))"]
 fn a_settile_on_an_unshown_edits_map_queues_nothing() {
     let empty = vec![vec![false; 20]; 17];
     frames_match(&unshown("edits 4"), 4, 0, &|_| Some(empty.clone()));
 }
 
 #[test]
-#[ignore = "red: rv142 F1 (before 4f228803): a settile on a `ram` map the scene does not show draws on the screen (question 80 (3))"]
 fn a_settile_on_an_unshown_ram_map_queues_nothing() {
     let empty = vec![vec![false; 20]; 17];
     frames_match(&unshown("ram"), 4, 0, &|_| Some(empty.clone()));

@@ -280,6 +280,11 @@ impl<'a> Exec<'_, 'a> {
                 self.settile(&vals, at)?;
                 Ok(Flow::Next)
             }
+            (Builtin::ClearEdits, [Arg::Value(m)]) => {
+                let m = self.value(m, env, base)?;
+                self.clear_edits(&m, at)?;
+                Ok(Flow::Next)
+            }
             (Builtin::Clear(layer), []) => {
                 self.clear(layer, at)?;
                 Ok(Flow::Next)

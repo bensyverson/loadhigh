@@ -16,8 +16,14 @@ copy in RAM, edits 64 keeps a log of 64 changes for a big map.
 
   props_at(field, x, y).solid    a cell's tileprops; tile_at reads its kind
   settile(field, x, y, garden.seed)   change one cell (a ram or edits map)
+  clear_edits(level)             put back every cell an edits map logged
   blit(title_art, 0, 2)          draw a picture as background tiles
   camera = (x, y)                scroll a map larger than the screen
+
+An edits map's log lasts across scenes, so a level keeps its collected
+coins until clear_edits. The map streams in behind the camera within the
+write budget: a jump of five columns, or a screen-high map scrolled a column
+and a half a tick, keeps up; showing a column before it is drawn stops ldh run.
 
 On an actor: frame = stand picks a frame of its sprite (hero.stand from
 elsewhere); anim walk plays an animation (the one already playing goes on;

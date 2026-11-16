@@ -463,6 +463,7 @@ fn builtin_of(name: &str) -> Option<Builtin> {
         "tile_at" => Builtin::TileAt,
         "props_at" => Builtin::PropsAt,
         "settile" => Builtin::Settile,
+        "clear_edits" => Builtin::ClearEdits,
         "blit" => Builtin::Blit,
         "save" => Builtin::Save,
         "restore" => Builtin::Restore,

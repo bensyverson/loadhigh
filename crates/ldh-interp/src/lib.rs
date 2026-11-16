@@ -73,6 +73,7 @@ mod sound;
 mod start;
 mod stmts;
 mod stream;
+mod stream_lines;
 mod table;
 mod task;
 mod test_run;

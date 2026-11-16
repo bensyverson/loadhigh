@@ -72,14 +72,16 @@ pub const NOT_YET_BUILT: &[&str] = &[
     // hardware map's edge is a debug check (question 573 (a)).
     "a blit on a `double` map (the `double` lane)",
     // Leaf 2fr9u5 built the camera streamer and the `edits` log; these
-    // are its stops (questions 80 (4), 728 and 729).
-    "a legend spawn in a map taller than the screen (the camera streamer's band has no rows: question 728)",
-    "the camera streamer's ring for a `ram` map wider than the hardware's, drawn from its shadow (question 80 (4))",
-    "the camera streamer's spawn points in a `ram` map wider than the screen, which it does not stream (question 80 (4))",
+    // are its stops (question 80 (4)). Leaf bYN2dj built rows, taller
+    // maps and the split (questions 728 and 729), and `clear_edits`, whose
+    // stops beside `settile`'s are D-MAP-NEEDS-STORAGE's and the `double`
+    // lane's.
+    "the camera streamer's ring for a `ram` map larger than the hardware's, drawn from its shadow (question 80 (4))",
+    "the camera streamer's spawn points in a `ram` map larger than the screen, which it does not stream (question 80 (4))",
     "the camera streamer's ring for a `double` map",
     "the camera streamer's ring for a `cell 16` map",
-    "the camera streamer's rows, for a map taller than the hardware's (question 728)",
-    "the camera streamer's column split over two frames, for a map whose column does not fit the write budget (question 729)",
+    "a `clear_edits` on a map that declares no `edits N` log",
+    "a `clear_edits` on a `double` map (the `double` lane)",
     "a text hole of this type",
     "a map whose cells the typed AST does not hold",
     "a named point's map cell, which has no tile kind (question 434)",

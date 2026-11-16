@@ -220,6 +220,8 @@ scene GameOver {
   lives = 3
   coins = 0
   level_no = 0
+  clear_edits(level1)                              // a new game's coins are back (question 730 (b),
+  clear_edits(level2)                              // applied provisionally, not yet ruled)
   goto Play
 }
 
@@ -236,6 +238,18 @@ test X1 "the camera holds until the hero passes x 96, then keeps it at 96" in Pl
 }
 
 test X2 "running level 1 at full speed, no frame shows a column that disagrees with the map" in Play {
+  // Rewritten to survive (rulings ▸ Ninety-ninth round 3): 99 lives, as spike S7's
+  // scenarios poke (spikes/s7/s7.py ▸ SCROLL_SCENARIOS), and a jump at each hazard the
+  // hero can clear, where it was held right with no jump and the first walker killed it.
+  // The 10-tile pool at columns 90 to 99 is wider than any jump, so the hero never
+  // reaches x 1000 (question 731).
+  set lives = 99
+  hold right until Hero.pos.x >= 109.75 within 200 // over the column-12 walker, off it over the pool
+  hold a for 20
+  hold right until Hero.pos.x >= 415.75 within 400 // over the spikes at columns 56 to 59
+  hold a for 20
+  hold right until Hero.pos.x >= 664.75 within 400 // over the column-83 walker
+  hold a for 20
   hold right until Hero.pos.x >= 1000 within 1200
   // GAP G46: X2 is a per-frame screenshot diff against the map; the test form compares
   // one image, so the run is sampled and the tear count stands for the rest (ROM-only).
@@ -254,22 +268,47 @@ test X3 "a collected coin stays gone after running 40 tiles right and back" in P
 }
 
 test X4 "a walker removed by distance reappears; a squashed one does not" in Play {
+  // Rewritten to survive (rulings ▸ Ninety-ninth round 3): 99 lives, and the camera carried
+  // past the walker and back by the hero's own respawn, `respawn` set and a death, whose cut
+  // moves the camera at once, where it held right and left 400 ticks each. No run gets past
+  // the walker alive without stomping it, which spends its point: the only jump over the
+  // pool beside it lands on it, and none crosses that pool going left (question 731).
+  set lives = 99
   tick 2
   expect any(walkers, it.pos.x == 97)              // the spawn at column 12 (x 96), 0.5 px a tick from tick 0
-  hold right for 400                               // well past it: despawned by distance
-  expect !any(walkers, it.pos.x <= 96)
-  hold left for 400
-  expect within 30: any(walkers, it.pos.x <= 104)
+  set Hero.respawn = (320, 88)                     // short of the checkpoint, which would take respawn over
+  set Hero.killed = true
+  expect within 140: !Hero.dead && camera.x == 248 // well past it: despawned by distance
+  tick 1
+  expect !any(walkers, it.pos.x <= 160)            // its whole beat, 0 to 144
+  set Hero.respawn = (16, 72)
+  set Hero.killed = true
+  expect within 140: any(walkers, it.pos.x <= 104)
   for w in walkers { if w.pos.x <= 104 { w.squashed = true } }
   tick 40
-  hold right for 400
-  hold left for 400
-  expect !any(walkers, it.pos.x <= 104)
+  set Hero.respawn = (320, 88)
+  set Hero.killed = true
+  expect within 140: !Hero.dead && camera.x == 248
+  set Hero.respawn = (16, 72)
+  set Hero.killed = true
+  expect within 140: !Hero.dead && camera.x == 0
+  tick 2
+  expect !any(walkers, it.pos.x <= 160)
 }
 
 test X5 "standing on a moving lift for 120 frames keeps the hero on it" in Play {
+  // Rewritten to survive (rulings ▸ Ninety-ninth round 3): 99 lives, a jump over the first
+  // walker and pool, and the hero set onto the lift once it has run up to it, so the camera
+  // moves a column or two, inside the streamer's lead (question 729 (b)); it was set there
+  // from wherever the lift came on screen, about 9 columns, and Right stayed held. The lift
+  // does not hold the hero: platformer.step knows only the map, so the hero sinks off it in
+  // a tick (question 732).
+  set lives = 99
   tick 2
-  hold right until any(lifts, it.pos.x > camera.x && it.pos.x < camera.x + 160) within 600
+  hold right until Hero.pos.x >= 109.75 within 200 // over the column-12 walker, off it over the pool
+  hold a for 20
+  hold right until !Hero.dead && any(lifts, it.pos.x <= Hero.pos.x + 16) within 600
+  release right
   set Hero.pos = (lifts[0]?.pos ?? (0, 0)) - (0, 16)            // GAP G18
   set Hero.vel = (0, 0)
   tick 2
@@ -280,15 +319,30 @@ test X5 "standing on a moving lift for 120 frames keeps the hero on it" in Play 
 }
 
 test X6 "dying after touching the checkpoint respawns the hero there" in Play {
+  // Rewritten to survive (rulings ▸ Ninety-ninth round 3): 99 lives, and a run to the
+  // checkpoint with a jump over the first walker and pool, where `set Hero.pos = (344, 72)`
+  // moved the camera 32 columns in a tick, past the streamer's lead (question 729 (b));
+  // Right is let go before the death, as it was not held before.
+  set lives = 99
   tick 2
-  set Hero.pos = (344, 72)                         // the checkpoint at column 43
-  tick 2
-  expect Hero.respawn == (344, 88)
+  hold right until Hero.pos.x >= 109.75 within 200 // over the column-12 walker, off it over the pool
+  hold a for 20
+  hold right until Hero.respawn == (344, 88) within 400   // the checkpoint at column 43
+  release right
   set Hero.killed = true
   expect within 160: !Hero.dead && Hero.pos == (344, 88)
 }
 
 test X7 "no frame writes more tiles than the per-frame budget" in Play {
+  // Rewritten as X2 is (rulings ▸ Ninety-ninth round 3); it stops at the same pool
+  // (question 731).
+  set lives = 99
+  hold right until Hero.pos.x >= 109.75 within 200
+  hold a for 20
+  hold right until Hero.pos.x >= 415.75 within 400
+  hold a for 20
+  hold right until Hero.pos.x >= 664.75 within 400
+  hold a for 20
   hold right until Hero.pos.x >= 1000 within 1200
   expect lag == 0                                  // ROM-only measurements (07 ▸ ldh test)
   expect tear == 0

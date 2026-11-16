@@ -143,6 +143,40 @@ fn settile_takes_the_map_and_four_arguments() {
     );
 }
 
+// clear_edits(m) (question 730 (b), applied provisionally, Ben leaning
+// (b), not yet ruled): one map argument and no result, as settile's map.
+
+#[test]
+fn clear_edits_takes_a_map_and_has_no_result() {
+    assert!(all(&with("proc p() {\n  clear_edits(level)\n}\n")).is_empty());
+}
+
+#[test]
+fn clear_edits_of_a_number_is_a_mismatch() {
+    one(
+        &with("proc p() {\n  clear_edits(3)\n}\n"),
+        "D-TYPE-MISMATCH: expected map in argument m of clear_edits",
+    );
+}
+
+#[test]
+fn clear_edits_writes_the_background_so_a_fn_may_not_call_it() {
+    // It puts the map's logged cells back, on the screen too where the
+    // scene shows the map: settile's effect.
+    one(
+        &with("fn f() -> u8 {\n  clear_edits(level)\n  return 1\n}\n"),
+        "D-FN-IMPURE: fn f writes field background",
+    );
+}
+
+#[test]
+fn clear_edits_takes_one_argument() {
+    one(
+        &with("proc p() {\n  clear_edits(level, cave)\n}\n"),
+        "D-ARG-COUNT: clear_edits takes 1 argument",
+    );
+}
+
 #[test]
 fn settiles_tile_is_of_the_maps_tileset() {
     one(

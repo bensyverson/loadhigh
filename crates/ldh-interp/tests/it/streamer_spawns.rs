@@ -2,8 +2,9 @@
 //! maps; specs ▸ 6, X4): each point is armed, live or spent. A point
 //! spawns when its cell enters the activation band, 2 tiles past either
 //! edge of the screen, as the camera moves (the band at camera 0 at the
-//! scene's start); its actor is despawned once wholly 4 tiles behind the
-//! left edge, the point armed again; a `kill` by the game spends it. The
+//! scene's start); its actor is despawned once wholly 4 tiles past the
+//! left or the right edge (question 728), the point armed again; a `kill`
+//! by the game spends it. The
 //! points entering in one tick spawn in legend order, a full pool makes
 //! none and leaves the point armed, and a scene start makes a new table.
 
@@ -116,6 +117,32 @@ fn a_despawned_point_spawns_again_when_the_camera_returns() {
   set cx = 39
   tick 1
   expect any(ws, it.pos.x == 16)
+}
+",
+    ));
+}
+
+#[test]
+fn an_actor_wholly_four_tiles_past_the_right_edge_is_despawned_and_spawns_again() {
+    // Question 728 (2) (a), ruled: the despawn line is on both sides. The
+    // actor at column 40 (320..328) is made at camera 145, gone once 320 >=
+    // camera + 160 + 32, and made again as its cell re-enters the band.
+    all_pass(&program(
+        &[ROW],
+        4,
+        "test T \"right\" in Level {
+  set cx = 145
+  tick 1
+  expect any(ws, it.pos.x == 320)
+  set cx = 129
+  tick 1
+  expect any(ws, it.pos.x == 320)
+  set cx = 128
+  tick 1
+  expect !any(ws, it.pos.x == 320)
+  set cx = 145
+  tick 1
+  expect any(ws, it.pos.x == 320)
 }
 ",
     ));

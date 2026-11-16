@@ -101,6 +101,9 @@ pub enum Builtin {
     TileAt,
     PropsAt,
     Settile,
+    /// `clear_edits(m)`: empties an `edits` map's log, putting its logged
+    /// cells back (question 730 (b), applied provisionally).
+    ClearEdits,
     Blit,
     /// `clear(fixed)` or `clear(bg)`: the layer is the built-in's operand,
     /// a word and no value, so the call has no arguments and no result.

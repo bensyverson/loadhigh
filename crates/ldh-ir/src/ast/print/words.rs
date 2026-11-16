@@ -68,6 +68,7 @@ impl Builtin {
             Builtin::TileAt => "tile_at",
             Builtin::PropsAt => "props_at",
             Builtin::Settile => "settile",
+            Builtin::ClearEdits => "clear_edits",
             Builtin::Blit => "blit",
             Builtin::Clear(_) => "clear",
             Builtin::Save => "save",

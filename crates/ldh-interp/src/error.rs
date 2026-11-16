@@ -131,6 +131,16 @@ pub enum DebugCheck {
     /// Logic-readable maps; 05 ▸ Camera and streaming: reported, never
     /// silent). The ROM's log has no room for it.
     MapEditsOverflow { map: Box<str>, capacity: u16 },
+    /// The camera showed map line `line` on `axis` (a column on x, a row
+    /// on y) before the camera streamer's writes of it had all landed:
+    /// the camera moved faster than B streams, past the ring's lead (04 §7
+    /// ▸ Camera's run-time check of the camera's speed; question 729 (b),
+    /// rulings ▸ Ninety-ninth round 2). Not a tear, so `allow tear` does
+    /// not excuse it.
+    CameraTooFast {
+        axis: ldh_target::stream::Axis,
+        line: u16,
+    },
 }
 
 /// The operator of a [`DebugCheck::Overflow`], compound forms included

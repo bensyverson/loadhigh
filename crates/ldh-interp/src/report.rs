@@ -62,6 +62,7 @@ impl DebugCheck {
             DebugCheck::SceneNotCurrent => "scene_not_current",
             DebugCheck::VoiceNotOwned { .. } => "voice_not_owned",
             DebugCheck::MapEditsOverflow { .. } => "map_edits_overflow",
+            DebugCheck::CameraTooFast { .. } => "camera_too_fast",
         }
     }
 }
@@ -174,6 +175,16 @@ impl fmt::Display for DebugCheck {
                 "map {map} recorded {} edits; capacity {capacity}",
                 u32::from(capacity) + 1
             ),
+            DebugCheck::CameraTooFast { axis, line } => {
+                let what = match axis {
+                    ldh_target::stream::Axis::X => "column",
+                    ldh_target::stream::Axis::Y => "row",
+                };
+                write!(
+                    f,
+                    "the screen showed map {what} {line} before the camera streamer had drawn it: the camera moved faster than the write budget streams"
+                )
+            }
         }
     }
 }

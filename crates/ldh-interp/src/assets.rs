@@ -220,14 +220,15 @@ impl<'a> Exec<'_, 'a> {
 
     /// A map cell's write through the queue: one byte at a `cell 8` map's
     /// cell, and a `cell 16` map's cell as its two rows of two tiles, two
-    /// entries of two bytes (open question 451). The map sits at the top
-    /// left of the first hardware map; one wider than it is the camera
-    /// streamer's ring, where a cell is written at its column's ring
-    /// column while the ring holds it, and not at all otherwise
-    /// (stream.rs ▸ ring_column); a `ram` map past the hardware map is not
-    /// streamed (question 80 (4)).
+    /// entries of two bytes (open question 451). A map the scene does not
+    /// show queues nothing (question 80 (3)). The map sits at the top left
+    /// of the first hardware map; one longer than it is the camera
+    /// streamer's ring, where a cell is written at its ring cell while the
+    /// ring holds it, and not at all otherwise (stream_lines.rs ▸
+    /// ring_cell); a `ram` map past the hardware map is not streamed
+    /// (question 80 (4)).
     #[inline(never)]
-    fn queue_cell(
+    pub(crate) fn queue_cell(
         &mut self,
         a: AssetId,
         data: &MapData,
@@ -235,22 +236,26 @@ impl<'a> Exec<'_, 'a> {
         (cx, cy): (i64, i64),
         at: &str,
     ) -> R<()> {
+        if self.world.scene_map != Some(a) {
+            return Ok(());
+        }
         let tiles = i64::from(data.cell / 8).max(1);
         let maps = self.model.profile().maps;
-        let col = if crate::stream::ring_needed(self.model, data) == Ok(true) {
-            // A ring-held map is `cell 8`, its column within its u16 width.
-            let ring = crate::stream::ring_column(self.world, a, cx as u16, maps.width_tiles);
+        let (col, row) = if crate::stream::ring_needed(self.model, data) == Ok(true) {
+            // A ring-held map is `cell 8`, its cell within its u16 size.
+            let ring =
+                crate::stream_lines::ring_cell(self.model, self.world, a, cx as u16, cy as u16);
             match ring {
-                Some(c) => i64::from(c),
+                Some((c, r)) => (i64::from(c), i64::from(r)),
                 None => return Ok(()),
             }
         } else {
-            cx * tiles
+            (cx * tiles, cy * tiles)
         };
         for r in 0..tiles {
             let address = u16::try_from(col)
                 .ok()
-                .zip(u16::try_from(cy * tiles + r).ok())
+                .zip(u16::try_from(row + r).ok())
                 .and_then(|(c, row)| maps.cell_address(0, c, row))
                 .filter(|_| col + tiles <= i64::from(maps.width_tiles))
                 .ok_or_else(|| Unsupported::new(SETTILE_STREAMED, at))?;
