@@ -299,3 +299,57 @@ fn rv129_a_scene_handler_raced_and_pressed_again_agrees() {
     let input = r#"{"ticks": 30, "keys": [[2, ["a"]], [3, []], [4, ["a"]], [5, []], [7, ["a"]], [8, []]], "pokes": []}"#;
     must_agree("rv129-scene-repress", SCENE_REPRESS, input);
 }
+
+/// Two levels, each showing its own `ram` map of one tileset, calling one
+/// `proc` (and one that passes its parameter on) with their own map: each
+/// read is of the running scene's shadow, `Level`'s after its `settile`
+/// (question 725 (b); patterns.md Errata 62; ldh-lower's
+/// rv129_probes.rs ▸ `rv129_a_proc_called_from_two_levels_with_each_ones_map_lowers`).
+const TWO_LEVELS: &str = r#"game TwoLevels { target: dmg, edition: 1 }
+tiles tt (empty, wall)
+tileprops tt { solid: [wall] }
+map lv cell 8 ram legend { '.': empty, '#': wall } """
+##
+##
+"""
+map lw cell 8 ram legend { '.': empty, '#': wall } """
+.#
+..
+"""
+var seen: bool = false
+var a: u8 = 0
+var b: u8 = 0
+var c: u8 = 0
+proc peek(m: map, x: i16) {
+  seen = props_at(m, x, 0).solid
+  if seen { a += 1 } else { b += 1 }
+  if tile_at(m, x, 0) == tt.wall { c += 1 }
+}
+proc look(m: map) {
+  peek(m, 0)
+}
+scene Level {
+  map lv
+  peek(lv, 1)
+  settile(lv, 1, 0, tt.empty)
+  peek(lv, 1)
+  look(lv)
+  wait 3
+  goto Away
+}
+scene Away {
+  map lw
+  loop {
+    peek(lw, 1)
+    look(lw)
+    yield
+  }
+}
+start Level
+"#;
+
+#[test]
+#[ignore = "pre-release: built ROM"]
+fn prerelease_rv129_a_proc_called_from_two_levels_with_each_ones_map_agrees() {
+    must_agree("rv129-two-levels", TWO_LEVELS, &ticks(9));
+}

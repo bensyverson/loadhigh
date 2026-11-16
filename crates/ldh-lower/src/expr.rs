@@ -317,14 +317,20 @@ impl Lower<'_> {
                 let op = arith(*op).unwrap_or(Arith::Add);
                 self.op(o, Op::Bin { op, dst, a, b });
             }
-            // `&&` and `||` as a value, and `==` or `!=` of records: their
-            // branches (T3) store 1 or 0, since `cond` has no flags form of
-            // them to `Set` from.
+            // `&&` and `||` as a value, `==` or `!=` of records, and of
+            // references that keep a generation (refs.rs), maybe under
+            // `not`: their branches (T3) store 1 or 0, since `cond` has no
+            // flags form of them to `Set` from.
             ExprKind::Binary {
                 op: BinaryOp::And | BinaryOp::Or,
                 ..
             } => self.bool_by_branch(e, dst)?,
             _ if composite_equality(e).is_some() => self.bool_by_branch(e, dst)?,
+            _ if self.checked_compare(e) => self.bool_by_branch(e, dst)?,
+            ExprKind::Unary {
+                op: UnaryOp::Not,
+                operand,
+            } if self.checked_compare(operand) => self.bool_by_branch(e, dst)?,
             ExprKind::Binary { .. } | ExprKind::Button { .. } | ExprKind::Unary { .. }
                 if matches!(e.ty, ast::Type::Scalar(Scalar::Bool)) =>
             {
@@ -418,6 +424,7 @@ impl Lower<'_> {
             }
             ExprKind::Alive(base) => self.alive_branch(base, t, f),
             _ if composite_equality(e).is_some() => self.composite_branch(e, t, f),
+            _ if self.checked_compare(e) => self.ref_branch(e, t, f),
             ExprKind::Binary {
                 op: BinaryOp::Arith(op),
                 lhs,

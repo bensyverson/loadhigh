@@ -11,6 +11,7 @@ use ldh_ir::ast::{self, ExprKind, Name};
 use ldh_tables::{Scalar, Value};
 
 use crate::fold::fold;
+use crate::refs::RefForm;
 
 /// One scalar of a composite value: its offset from the value's first
 /// byte, its type, and its path below the value (`.x`, `.body.grounded`;
@@ -24,12 +25,14 @@ pub(crate) struct Leaf {
     pub traced: bool,
 }
 
-/// The leaves of a value of type `t`, or None for a type this edition's
-/// lowering keeps in no slot (text, references, optionals, rings).
-pub(crate) fn leaves(p: &ast::Program, t: &ast::Type) -> Option<Vec<Leaf>> {
+/// The leaves of a value of type `t`, a reference's in the form `refs`,
+/// or None for a type this edition's lowering keeps in no slot (text,
+/// optionals other than references, rings; an array of references in the
+/// checked form).
+pub(crate) fn leaves(p: &ast::Program, t: &ast::Type, refs: RefForm) -> Option<Vec<Leaf>> {
     let mut out = Vec::new();
     let mut at = 0;
-    push(p, t, "", &mut at, &mut out)?;
+    push(p, t, "", refs, &mut at, &mut out)?;
     Some(out)
 }
 
@@ -37,6 +40,7 @@ fn push(
     p: &ast::Program,
     t: &ast::Type,
     path: &str,
+    refs: RefForm,
     at: &mut u16,
     out: &mut Vec<Leaf>,
 ) -> Option<()> {
@@ -79,24 +83,29 @@ fn push(
         }
         ast::Type::Record(r) => {
             for f in &p.records[r.index()].fields {
-                push(p, &f.ty, &format!("{path}.{}", f.name), at, out)?;
+                push(p, &f.ty, &format!("{path}.{}", f.name), refs, at, out)?;
             }
         }
         // A reference to an actor is its slot's address, `none` 0 (06 ▸
         // Data layout: "a protocol-typed reference is then the slot
-        // address alone"; patterns.md Errata 39), which the trace leaves
-        // out (ldh-interp value.rs ▸ Storage::Actor).
-        ast::Type::Kind(_) | ast::Type::Protocol(_) => {
-            leaf(Scalar::U16, path.to_owned(), at, false)
-        }
-        ast::Type::Optional(inner)
-            if matches!(**inner, ast::Type::Kind(_) | ast::Type::Protocol(_)) =>
-        {
-            leaf(Scalar::U16, path.to_owned(), at, false)
+        // address alone"; patterns.md Errata 39), and in the checked form
+        // the slot's generation it saw after it (refs.rs; Errata 61), both
+        // of which the trace leaves out (ldh-interp value.rs ▸
+        // Storage::Actor).
+        t if crate::refs::is_ref(t) => {
+            leaf(Scalar::U16, path.to_owned(), at, false);
+            if refs == RefForm::Checked {
+                leaf(Scalar::U8, format!("{path}.gen"), at, false);
+            }
         }
         // An array of scalars, its elements one after another (patterns.md
         // Errata 46), which the trace leaves out: the record has no form
-        // for an array (06 ▸ Trace format ▸ Sound in the trace).
+        // for an array (06 ▸ Trace format ▸ Sound in the trace). Its
+        // elements are one scalar apart, with no room for a reference's
+        // generation.
+        ast::Type::Array(elem, _) if refs == RefForm::Checked && crate::refs::is_ref(elem) => {
+            return None;
+        }
         ast::Type::Array(elem, n) => {
             let ty = crate::expr::scalar(elem)?;
             for i in 0..*n {
@@ -135,6 +144,7 @@ pub(crate) fn field_range(
     p: &ast::Program,
     t: &ast::Type,
     f: ast::FieldIx,
+    refs: RefForm,
 ) -> Option<Range<usize>> {
     match t {
         ast::Type::V2 | ast::Type::Vel2 => (f.index() < 2).then(|| f.index()..f.index() + 1),
@@ -143,7 +153,7 @@ pub(crate) fn field_range(
             let fields = &p.records[r.index()].fields;
             let mut start = 0;
             for (i, fd) in fields.iter().enumerate() {
-                let n = leaves(p, &fd.ty)?.len();
+                let n = leaves(p, &fd.ty, refs)?.len();
                 if i == f.index() {
                     return Some(start..start + n);
                 }
@@ -168,16 +178,26 @@ pub(crate) fn default_of<'p>(p: &'p ast::Program, d: &ast::DefaultOf) -> Option<
 /// A constant composite (or scalar) value as its leaves' values: a record
 /// construction or a vector of constants, or a top-level `let` of one.
 pub(crate) fn fold_leaves(p: &ast::Program, e: &ast::Expr) -> Option<Vec<Value>> {
-    fold_leaves_at(p, e, 16)
+    fold_leaves_in(p, e, RefForm::Address)
 }
 
-fn fold_leaves_at(p: &ast::Program, e: &ast::Expr, depth: u8) -> Option<Vec<Value>> {
+/// [`fold_leaves`] where a reference's `none` takes the leaves of the
+/// form `refs`: its address 0, and in the checked form a generation 0.
+pub(crate) fn fold_leaves_in(p: &ast::Program, e: &ast::Expr, refs: RefForm) -> Option<Vec<Value>> {
+    fold_leaves_at(p, e, refs, 16)
+}
+
+fn fold_leaves_at(p: &ast::Program, e: &ast::Expr, refs: RefForm, depth: u8) -> Option<Vec<Value>> {
     let depth = depth.checked_sub(1)?;
     match &e.kind {
+        ExprKind::None if crate::refs::is_ref(&e.ty) => Some(match refs {
+            RefForm::Address => vec![Value::new(0, Scalar::U16)],
+            RefForm::Checked => vec![Value::new(0, Scalar::U16), Value::new(0, Scalar::U8)],
+        }),
         ExprKind::Record { fields, .. } => {
             let mut out = Vec::new();
             for f in fields {
-                out.extend(fold_leaves_at(p, f, depth)?);
+                out.extend(fold_leaves_at(p, f, refs, depth)?);
             }
             Some(out)
         }
@@ -185,13 +205,13 @@ fn fold_leaves_at(p: &ast::Program, e: &ast::Expr, depth: u8) -> Option<Vec<Valu
         ExprKind::Array(items) if array_of(&e.ty).is_some() => {
             items.iter().map(|i| fold(p, i)).collect()
         }
-        ExprKind::Default(d) => fold_leaves_at(p, default_of(p, d)?, depth),
+        ExprKind::Default(d) => fold_leaves_at(p, default_of(p, d)?, refs, depth),
         ExprKind::Name(Name::Global(g)) if is_composite(&e.ty) || array_of(&e.ty).is_some() => {
             let d = &p.globals[g.index()];
             if d.mutability == ast::Mutability::Var {
                 return None;
             }
-            fold_leaves_at(p, d.value.as_ref()?, depth)
+            fold_leaves_at(p, d.value.as_ref()?, refs, depth)
         }
         _ if is_composite(&e.ty) || array_of(&e.ty).is_some() => None,
         _ => fold(p, e).map(|v| vec![v]),

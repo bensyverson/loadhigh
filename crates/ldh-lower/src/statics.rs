@@ -130,13 +130,13 @@ impl Statics {
         // (never 0).
         let starts = |e: Option<&ast::Expr>, n: usize| -> Result<Vec<i64>, LowerError> {
             let Some(e) = e else { return Ok(vec![0; n]) };
-            crate::composite::fold_leaves(p, e)
+            crate::composite::fold_leaves_in(p, e, m.refs)
                 .filter(|v| v.len() == n)
                 .map(|v| v.iter().map(|v| v.raw()).collect())
                 .ok_or_else(|| unsupported("a start value it cannot fold to a number", &e.origin))
         };
         let leaves_of = |t: &ast::Type, what: &str, o: &ast::Origin| {
-            leaves(p, t).ok_or_else(|| unsupported(what, o))
+            leaves(p, t, m.refs).ok_or_else(|| unsupported(what, o))
         };
         // The LIR fields of a slot, one a leaf, named by the field's path.
         let lir_fields = |name: &str, slot: &Slot, start: &[i64]| -> Vec<Field> {
@@ -201,6 +201,11 @@ impl Statics {
         // Errata 36), which a read of the scene's map loads.
         if crate::scene_maps::any_chosen(m) {
             word(MAP_SHOWN.to_owned(), 1, &mut at);
+        }
+        // The pointer a stored reference's generation test reads through
+        // when its place is not at a fixed address (refs.rs).
+        if m.refs == crate::refs::RefForm::Checked {
+            word(crate::refs::REF_AT.to_owned(), 2, &mut at);
         }
         for &e in &m.events {
             word(format!("wEv_{}", p.events[e.index()].name), 3, &mut at);

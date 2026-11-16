@@ -84,11 +84,11 @@ fn rv129_a_kind_spawned_from_an_inlined_proc_reading_a_ram_map_elsewhere_is_refu
 
 /// Two levels, each showing its own `ram` map of one tileset, both calling
 /// one proc with their own map: each read is of the showing scene's map.
-/// The ruling (Errata 23's correction) counts a read through a map value
-/// as a read of every shown `ram` map of its tileset, so this is refused;
-/// the probe records that the refusal fires on a program that is fine.
+/// Errata 23's correction counted a read through a map value as a read of
+/// every shown `ram` map of its tileset, so this was refused; question 725
+/// (b) tracks which maps the value can name in each scene the proc runs
+/// in, so it lowers (patterns.md Errata 62).
 #[test]
-#[ignore = "suspected (by ruling): rv129 F3, over-refusal of a proc called from two levels with each one's own map"]
 fn rv129_a_proc_called_from_two_levels_with_each_ones_map_lowers() {
     lower(
         "proc peek(m: map, x: i16) {\n  seen = props_at(m, x, 0).solid\n}\n\

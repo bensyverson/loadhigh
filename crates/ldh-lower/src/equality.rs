@@ -24,6 +24,15 @@ impl Lower<'_> {
         let Some((eq, lhs, rhs)) = composite_equality(e) else {
             return Err(LowerError::Internal("no record compare".into()));
         };
+        // Leaf by leaf would compare two references' generations, where
+        // the interpreter compares what each reads (refs.rs).
+        if self.m.refs == crate::refs::RefForm::Checked && crate::ends::holds_ref(self.m.p, &lhs.ty)
+        {
+            return Err(self.unsupported(
+                "`==` or `!=` of records holding a reference to an actor where an actor can end (patterns.md Errata 61)",
+                o,
+            ));
+        }
         // C14 a leaf at a time (patterns.md Errata 11, 40): the
         // first unequal leaf decides.
         let (same, differ) = if eq { (t, f) } else { (f, t) };

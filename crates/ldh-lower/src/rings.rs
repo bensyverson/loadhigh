@@ -38,7 +38,8 @@ pub(crate) fn place(
                 what: what.to_owned(),
                 at: m.at(&f.origin),
             };
-            let lv = leaves(m.p, elem).ok_or_else(|| refuse("a ring of items of this type"))?;
+            let lv =
+                leaves(m.p, elem, m.refs).ok_or_else(|| refuse("a ring of items of this type"))?;
             let bytes = size(&lv);
             let total = u32::from(bytes) * n;
             if *n == 0 || *n > 128 || bytes == 0 || total > u32::from(page) {
@@ -127,8 +128,8 @@ impl Lower<'_> {
         elem: &ast::Type,
         o: &Origin,
     ) -> Result<Vec<Operand>, LowerError> {
-        let lv =
-            leaves(self.m.p, elem).ok_or_else(|| self.unsupported("a ring of this type", o))?;
+        let lv = leaves(self.m.p, elem, self.m.refs)
+            .ok_or_else(|| self.unsupported("a ring of this type", o))?;
         Ok(lv
             .iter()
             .map(|l| Operand::Abs {
@@ -198,8 +199,20 @@ impl Lower<'_> {
             ));
         }
         self.enter(got);
+        let held = crate::refs::is_ref(elem)
+            .then(|| crate::refs::Held::of_leaves(&dst))
+            .transpose()?;
         for (d, s) in dst.into_iter().zip(buf) {
             self.op(o, Op::Copy { dst: d, src: s });
+        }
+        // A reference item that reads `none` (a `none` pushed, or one whose
+        // actor ended) leaves by the `else` too: the interpreter's `pop`
+        // gives the item, and `let … else` tests it as any optional
+        // (ldh-interp stmts.rs ▸ unwrap_into).
+        if let Some(h) = held {
+            let some = self.new_block(o);
+            self.live_branch(h, o, some, empty)?;
+            self.enter(some);
         }
         Ok(())
     }

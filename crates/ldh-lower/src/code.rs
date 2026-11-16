@@ -77,6 +77,8 @@ pub(crate) struct ScriptCode {
     /// The scenes it can run in (run_scenes.rs); None for a routine
     /// lowered only to find what it calls.
     pub run_scenes: Option<Vec<usize>>,
+    /// Its K1 calls' map arguments (map_args.rs).
+    pub map_calls: Vec<crate::map_args::MapCall>,
 }
 
 /// One script being lowered.
@@ -133,6 +135,10 @@ pub(crate) struct Lower<'a> {
     pub routine: Option<usize>,
     /// The callables this code calls through K1, first call first.
     pub called: Vec<usize>,
+    /// Its K1 calls' map arguments, and in a routine what each map
+    /// parameter can name by scene (map_args.rs); None while unknown.
+    pub map_calls: Vec<crate::map_args::MapCall>,
+    pub param_maps: Option<HashMap<usize, crate::map_args::Names>>,
     /// The frames of the tasks being lowered inline (T18), innermost
     /// last, and the `await`s that reached each (frames.rs ▸ TaskPath).
     pub tasks: Vec<crate::frames::Frame>,
@@ -192,6 +198,8 @@ impl<'a> Lower<'a> {
             inline_exits: Vec::new(),
             routine: None,
             called: Vec::new(),
+            map_calls: Vec::new(),
+            param_maps: None,
             tasks: Vec::new(),
             task_path: Vec::new(),
             run_scenes: Some(crate::run_scenes::of_owner(statics, owner)),
@@ -217,6 +225,7 @@ impl<'a> Lower<'a> {
             wait_ns: self.wait_ns,
             called: self.called,
             run_scenes: self.run_scenes,
+            map_calls: self.map_calls,
         }
     }
 
@@ -355,7 +364,9 @@ impl<'a> Lower<'a> {
                     self.unsupported(&format!("{} in a `race` branch", stmt_name(&s.kind)), o)
                 );
             }
-            StmtKind::Let { binder, value } if crate::composite::is_composite(&value.ty) => {
+            StmtKind::Let { binder, value }
+                if crate::composite::is_composite(&value.ty) || self.checked_ref(&value.ty) =>
+            {
                 self.let_parts(o, binder.slot, value)?;
             }
             StmtKind::Let { binder, value } => {

@@ -2,6 +2,8 @@
 //! (frames.rs), each lowered once, after the trails' code, in first-call
 //! order, and each `Op::Call` renumbered from its callable to its routine.
 
+use std::collections::HashMap;
+
 use ldh_ir::lir::{self, EndAction, Op, ScriptOwner, Term};
 
 use crate::LowerError;
@@ -83,14 +85,20 @@ pub(crate) fn lower_all(
         }
     }
     let scenes = routine_scenes(code, trails, &routine_ids);
+    let maps = crate::map_args::routine_maps(m, code, trails, &routine_ids, &scenes);
     code.truncate(trails);
     (*site_count, *site_pooled) = sites;
     for (&id, scenes) in routine_ids.iter().zip(scenes) {
+        let params = maps
+            .iter()
+            .filter(|((r, _), _)| *r == id)
+            .map(|((_, i), n)| (*i, n.clone()))
+            .collect();
         code.push(lower_routine(
             m,
             statics,
             id,
-            Some(scenes),
+            Some((scenes, params)),
             site_count,
             site_pooled,
             literals,
@@ -144,12 +152,14 @@ fn routine_scenes(code: &[ScriptCode], trails: usize, routine_ids: &[usize]) -> 
     scenes
 }
 
-/// A `proc` or `fn` as K1's routine: its body, ending in `ret` (T5).
+/// A `proc` or `fn` as K1's routine: its body, ending in `ret` (T5);
+/// `known`, the scenes its callers run in and what each map parameter can
+/// name in each (map_args.rs), None while the call graph is being found.
 fn lower_routine(
     m: &Model<'_>,
     statics: &Statics,
     id: usize,
-    run_scenes: Option<Vec<usize>>,
+    known: Option<(Vec<usize>, HashMap<usize, crate::map_args::Names>)>,
     site_count: &mut usize,
     site_pooled: &mut Vec<bool>,
     literals: &mut crate::text::Literals,
@@ -169,7 +179,12 @@ fn lower_routine(
         literals,
     );
     l.routine = Some(id);
-    l.run_scenes = run_scenes;
+    if let Some((scenes, params)) = known {
+        l.run_scenes = Some(scenes);
+        l.param_maps = Some(params);
+    } else {
+        l.run_scenes = None;
+    }
     l.turn = Turn::NESTED;
     let entry = l.new_block(o);
     l.enter(entry);

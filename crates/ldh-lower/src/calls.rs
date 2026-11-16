@@ -141,6 +141,7 @@ impl Lower<'_> {
         let id = id.index();
         let frame = self.frame_of(id, o)?;
         self.store_args(&frame, &c.args, o, false)?;
+        self.record_map_call(id, &c.args);
         self.op(
             o,
             Op::Call {
@@ -384,7 +385,8 @@ impl Lower<'_> {
     ) -> Result<(u16, crate::frames::ActorTy), LowerError> {
         let a = ref_ty(self.m, ty).ok_or_else(|| self.unsupported("this local as an actor", o))?;
         match self.frame_local(slot, o)?.as_slice() {
-            [Operand::Abs { address, .. }] => Ok((*address, a)),
+            // Its address leaf, before any generation (refs.rs).
+            [Operand::Abs { address, .. }, ..] => Ok((*address, a)),
             _ => Err(self.unsupported("this local as an actor", o)),
         }
     }

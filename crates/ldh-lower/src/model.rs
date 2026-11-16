@@ -81,6 +81,8 @@ pub(crate) struct Model<'a> {
     pub scene_trails: Vec<Vec<TrailSrc<'a>>>,
     /// Every `race`'s trails, by its owner (races.rs).
     pub races: Vec<(ScriptOwner, crate::races::RaceTrails)>,
+    /// How a stored reference to an actor is kept (refs.rs).
+    pub refs: crate::refs::RefForm,
     /// Each file's name and line starts, for block positions.
     files: Vec<(String, Vec<u32>)>,
 }
@@ -130,6 +132,7 @@ impl<'a> Model<'a> {
             kind_trails: Vec::new(),
             scene_trails: Vec::new(),
             races: Vec::new(),
+            refs: crate::refs::RefForm::of(p),
             files,
         };
         let facts = &checked.program.effects;

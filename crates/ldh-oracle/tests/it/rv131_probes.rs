@@ -33,8 +33,9 @@ fn rv131_a_record_passed_to_a_task_is_its_value_at_the_await() {
 }
 
 /// A scene field holding an optional reference, read by `if let` after
-/// the actor was killed: the interpreter finds it dead (none); the ROM's
-/// reference is the slot's address, with no generation check.
+/// the actor was killed: the interpreter finds it dead (none). The ROM's
+/// reference was the slot's address alone; since question 710 (a) it keeps
+/// the slot's generation too, and must agree (patterns.md Errata 61).
 const FIELD_REF_KILLED: &str = r#"game FieldRef { target: dmg, edition: 1 }
 var hits: u8 = 0
 var lifes: u8 = 0
@@ -72,12 +73,7 @@ start S
 
 #[test]
 fn rv131_a_scene_field_reference_to_a_killed_actor_agrees() {
-    agrees_or_is_refused(
-        "rv131-field-ref",
-        FIELD_REF_KILLED,
-        &ticks(10),
-        "a reference to an actor kept in a scene field",
-    );
+    must_agree("rv131-field-ref", FIELD_REF_KILLED, &ticks(10));
 }
 
 /// A task holding a reference across its wait in a program with no

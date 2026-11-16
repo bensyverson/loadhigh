@@ -15,19 +15,6 @@ fn refused(text: &str, why: &str) {
 
 const HEAD: &str = "game P { target: dmg, edition: 1 }\n";
 
-/// A reference in a task's frame has no generation check (Errata 39); the
-/// checker refuses a plain one held across a wait where a `kill` can end
-/// it, and an optional one, read by `if let` after the wait, reaches here.
-#[test]
-fn a_task_holding_a_reference_in_a_program_that_kills_is_refused() {
-    refused(
-        &format!(
-            "{HEAD}actor M 8x8 {{\n  on press b {{ kill }}\n}}\nactor R 8x8 {{\n  on press a {{ await ride(none) }}\n}}\ntask ride(m: M?) {{\n  wait 3\n  if let x = m {{ x.pos.x += 1 }}\n}}\nscene S {{\n  spawn M()\n  spawn R()\n  loop {{ yield }}\n}}\nstart S\n"
-        ),
-        "K5's generation check",
-    );
-}
-
 /// A static frame per call site holds one activation (Errata 38).
 #[test]
 fn an_await_in_a_pooled_kinds_code_is_refused() {

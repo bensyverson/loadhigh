@@ -95,11 +95,13 @@ impl Lower<'_> {
 
     /// Refuses a `what` (`props_at`, `tile_at`, `settile`) of map `map`
     /// from code that can run in a scene that does not show a `ram` map
-    /// the handle can name: the ROM's rows of a `ram` map are its shadow,
-    /// in the showing scene's arm of the scene memory union, which another
-    /// scene's memory overlays (review rv126 F1). A handle held in a
-    /// place can name any shadowed map of its tileset (any at all for a
-    /// bare `map`).
+    /// the handle can name there: the ROM's rows of a `ram` map are its
+    /// shadow, in the showing scene's arm of the scene memory union, which
+    /// another scene's memory overlays (review rv126 F1). A routine's map
+    /// parameter names, in each scene, the maps its callers pass there
+    /// (map_args.rs; question 725 (b)); any other handle held in a place
+    /// can name any shadowed map of its tileset (any at all for a bare
+    /// `map`).
     pub(crate) fn ram_map_reach(
         &self,
         map: &ast::Expr,
@@ -117,21 +119,37 @@ impl Lower<'_> {
             ExprKind::Name(Name::Asset(a)) => Some(a),
             _ => None,
         };
-        let candidates = (0..self.m.p.assets.len() as u32)
-            .map(AssetId)
-            .filter(|&a| crate::scene_maps::ram_shown(self.m, a))
-            .filter(|&a| match (named, &map.ty) {
-                (Some(n), _) => a == n,
-                (None, ast::Type::Map(ts)) => tileset(a) == Some(*ts),
-                (None, _) => true,
-            });
-        for a in candidates {
-            let Some(&away) = scenes
-                .iter()
-                .find(|&&s| shown_by_scene(self.m, s) != Some(a))
-            else {
-                continue;
+        let param = match map.kind {
+            ExprKind::Name(Name::Param(i)) if self.routine.is_some() && self.tasks.is_empty() => {
+                Some(i.index())
+            }
+            _ => None,
+        };
+        // The shown `ram` maps a handle that can name `n` (None: any) may
+        // be, in one scene.
+        let candidates = |n: Option<AssetId>| {
+            (0..self.m.p.assets.len() as u32)
+                .map(AssetId)
+                .filter(|&a| crate::scene_maps::ram_shown(self.m, a))
+                .filter(move |&a| match (n, &map.ty) {
+                    (Some(n), _) => a == n,
+                    (None, ast::Type::Map(ts)) => tileset(a) == Some(*ts),
+                    (None, _) => true,
+                })
+        };
+        for &s in scenes {
+            let names: Vec<Option<AssetId>> = match (named, param) {
+                (Some(n), _) => vec![Some(n)],
+                (None, Some(i)) => self
+                    .param_names(i, s)
+                    .map_or_else(|| vec![None], |n| n.iter().copied().collect()),
+                (None, None) => vec![None],
             };
+            let away = names
+                .into_iter()
+                .flat_map(candidates)
+                .find(|&a| shown_by_scene(self.m, s) != Some(a));
+            let Some(a) = away else { continue };
             let name = &self.m.p.assets[a.index()].name;
             let through = if named.is_some() {
                 String::new()
@@ -141,7 +159,7 @@ impl Lower<'_> {
             return Err(self.unsupported(
                 &format!(
                     "a `{what}` of `ram` map `{name}`{through} from code that can run in scene `{}`, which does not show it (its shadow is the showing scene's memory)",
-                    self.scene_name(away)
+                    self.scene_name(s)
                 ),
                 o,
             ));

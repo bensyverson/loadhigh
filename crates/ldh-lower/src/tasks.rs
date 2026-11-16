@@ -40,27 +40,12 @@ impl Lower<'_> {
             }
         };
         let decl = &self.m.p.callables[id.index()];
-        // A reference held across a wait is its slot's address alone, with
-        // no generation check (patterns.md Errata 39, 54): sound only while
-        // nothing can end the actor before the reference is read again. A
-        // reference inside a record parameter or local counts too (review
-        // rv131 F3), and a `recycle` pool ends actors with no `kill` (F6).
-        let holds_ref = decl
-            .params
-            .iter()
-            .map(|p| &p.ty)
-            .chain(decl.body.locals.iter().map(|l| &l.ty))
-            .any(|t| crate::ends::holds_ref(self.m.p, t));
-        if holds_ref && crate::ends::actors_end(self.m.p) {
-            return Err(self.unsupported(
-                "a task holding a reference to an actor across its waits in a program where an actor can end (a `kill` or a `recycle` pool; K5's generation check)",
-                o,
-            ));
-        }
-        // A record or vector passed by value is copied into the frame: the
-        // task reads it across its waits, while other trails may write the
-        // argument's place (review rv131 F1; the interpreter copies at the
-        // `await`).
+        // A reference held in the frame across a wait keeps its slot's
+        // generation where an actor can end (refs.rs; patterns.md Errata
+        // 61). A record or vector passed by value is copied into the
+        // frame: the task reads it across its waits, while other trails
+        // may write the argument's place (review rv131 F1; the interpreter
+        // copies at the `await`).
         self.store_args(&frame, &call.args, o, true)?;
         let exit = self.new_block(o);
         self.task_path = path;

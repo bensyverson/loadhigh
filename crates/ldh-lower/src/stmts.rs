@@ -17,7 +17,7 @@ impl Lower<'_> {
         place: &ast::Place,
         value: &ast::Expr,
     ) -> Result<(), LowerError> {
-        if crate::composite::is_composite(&place.ty) {
+        if crate::composite::is_composite(&place.ty) || self.checked_ref(&place.ty) {
             return self.assign_parts(o, place, value);
         }
         if self.assign_at(o, place, value)? {

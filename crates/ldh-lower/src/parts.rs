@@ -52,7 +52,7 @@ impl Lower<'_> {
                 _ => unreachable!("in_frame names a parameter or local"),
             };
         }
-        if !is_composite(ty) && array_of(ty).is_none() {
+        if !is_composite(ty) && array_of(ty).is_none() && !self.checked_ref(ty) {
             return Ok(vec![self.name_operand(n, o)?]);
         }
         Ok(match n {
@@ -109,6 +109,10 @@ impl Lower<'_> {
                 .ok_or_else(|| self.unsupported("this left-out argument", o))?;
             return self.parts(d);
         }
+        // A reference's address and generation (refs.rs).
+        if self.checked_ref(&e.ty) {
+            return self.ref_parts(e);
+        }
         if !is_composite(&e.ty) {
             return Ok(vec![self.expr(e)?]);
         }
@@ -151,7 +155,7 @@ impl Lower<'_> {
             return self.actor_field(base, field);
         }
         if let Some(c) = crate::calls::user_call(base) {
-            let range = field_range(self.m.p, &base.ty, field)
+            let range = field_range(self.m.p, &base.ty, field, self.m.refs)
                 .ok_or_else(|| self.unsupported("this field of a record or vector", o))?;
             return self.call_parts_in(o, c, Some(range));
         }
@@ -161,7 +165,7 @@ impl Lower<'_> {
             return Ok(vec![self.props_field(c, field, o)?]);
         }
         let all = self.parts(base)?;
-        let range = field_range(self.m.p, &base.ty, field)
+        let range = field_range(self.m.p, &base.ty, field, self.m.refs)
             .filter(|r| r.end <= all.len())
             .ok_or_else(|| self.unsupported("this field of a record or vector", o))?;
         Ok(all[range].to_vec())
@@ -196,7 +200,7 @@ impl Lower<'_> {
             let PlaceSeg::Field { base_ty, field } = seg else {
                 return Err(self.unsupported("a place with an index", o));
             };
-            let range = field_range(self.m.p, base_ty, *field)
+            let range = field_range(self.m.p, base_ty, *field, self.m.refs)
                 .filter(|r| r.end <= parts.len())
                 .ok_or_else(|| self.unsupported("this field of a record or vector", o))?;
             parts = parts[range].to_vec();

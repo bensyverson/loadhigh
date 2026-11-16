@@ -195,7 +195,7 @@ fn frame(
         params.push(match actor_ty(m, &p.ty) {
             Some(actor) => P::Ptr(take(2), Vec::new(), Some(actor), None),
             None => {
-                let lv = leaves(m.p, &p.ty).ok_or_else(|| {
+                let lv = leaves(m.p, &p.ty, m.refs).ok_or_else(|| {
                     format!("a call passing `{}` of this type (K1's frame)", p.name)
                 })?;
                 if p.pass == Pass::Inout {
@@ -214,7 +214,7 @@ fn frame(
     let ret = match &c.returns {
         ast::Type::Unit => None,
         t => {
-            let lv = leaves(m.p, t)
+            let lv = leaves(m.p, t, m.refs)
                 .ok_or_else(|| "a call of a callable returning this type".to_owned())?;
             Some((take(size(&lv)), lv))
         }
@@ -223,7 +223,7 @@ fn frame(
         .body
         .locals
         .iter()
-        .map(|l| leaves(m.p, &l.ty).map(|lv| (take(size(&lv)), lv)))
+        .map(|l| leaves(m.p, &l.ty, m.refs).map(|lv| (take(size(&lv)), lv)))
         .collect();
     let bytes = next.max(1);
     if bytes > page {

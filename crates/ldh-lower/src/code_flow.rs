@@ -61,8 +61,8 @@ impl Lower<'_> {
     }
 
     /// `if let b = r`, `r` an optional reference (patterns.md Errata 39):
-    /// `b` (a frame local) = `r`'s address, then a branch on its being
-    /// none (0).
+    /// `b` (a frame local) = `r`'s address (and its generation, where the
+    /// reference keeps one: refs.rs), then a branch on its being none.
     fn if_let(
         &mut self,
         o: &Origin,
@@ -84,26 +84,9 @@ impl Lower<'_> {
             ));
         }
         let dst = self.frame_local(b.slot, o)?;
-        let [d] = dst.as_slice() else {
-            return Err(LowerError::Internal("a reference of other leaves".into()));
-        };
-        self.copy_into(o, dst.clone(), value)?;
-        let cond = ldh_ir::lir::Cond::Compare {
-            op: ldh_ir::lir::Compare::Ne,
-            a: d.clone(),
-            b: ldh_ir::lir::Operand::Imm {
-                value: 0,
-                ty: ldh_tables::Scalar::U16,
-            },
-        };
-        self.finish(
-            o,
-            Term::If {
-                cond,
-                then: t,
-                otherwise: f,
-            },
-        );
+        let held = crate::refs::Held::of_leaves(&dst)?;
+        self.copy_into(o, dst, value)?;
+        self.live_branch(held, o, t, f)?;
         Ok(())
     }
 
