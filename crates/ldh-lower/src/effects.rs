@@ -55,20 +55,10 @@ pub(crate) fn sounds(p: &ast::Program, id: ast::AssetId) -> bool {
     matches!(p.assets[id.index()].data, AssetData::Tone(_))
 }
 
-/// Tone `t`'s pitch at step `k`, in std.sound's 256ths of a semitone
-/// above C1, as ldh-interp effects.rs ▸ pitch_at computes it.
-fn pitch_at(t: Tone, k: u8) -> u16 {
-    let from = i32::from(t.from) << 8;
-    let span = (i32::from(t.to) - i32::from(t.from)) << 8;
-    let steps = i32::from(t.ticks.max(2)) - 1;
-    let p = from + span * i32::from(k) / steps;
-    u16::try_from(p).unwrap_or(0)
-}
-
 /// Each step's pitch, low byte first: the tone's table.
 fn table(t: Tone) -> Vec<u8> {
     (0..t.ticks)
-        .flat_map(|k| pitch_at(t, k).to_le_bytes())
+        .flat_map(|k| t.pitch_at(k).to_le_bytes())
         .collect()
 }
 

@@ -167,3 +167,55 @@ fn a_single_slot_a_called_proc_fills_counts() {
 // The pool of one alone and the single slot alone stay clean:
 // thirty_seventh_round.rs ▸ a_pool_of_one_is_clean and
 // a_single_kind_spawned_twice_is_clean.
+
+// ---- W-PARTS-SHARED: a pool counts only where a reached spawn names it -----
+
+const PAIR: &str = "sprite lead 32x32 (rest) part hat (bare, wide)
+actor A 32x32 sprite lead { }
+pool band: A[2]
+";
+
+/// No spawn names pool band, so A's only member is its single slot.
+#[test]
+fn a_pool_no_spawn_names_is_not_counted() {
+    let src = format!("{PAIR}scene Stage {{\n  spawn A(pos: (0, 0))\n}}\n");
+    assert_eq!(shared(&src), Vec::<String>::new(), "{src}");
+}
+
+/// A map legend's spawn names no pool, so it fills the single slot only.
+#[test]
+fn a_legend_spawn_of_a_pooled_kind_counts_the_single_slot_only() {
+    let src = format!(
+        "{PAIR}map stage1 legend {{ '.': floor, 'a': floor spawn A }} \"\"\"\n.a\n\"\"\"\nscene Stage {{\n  map stage1\n}}\n"
+    );
+    assert_eq!(shared(&src), Vec::<String>::new(), "{src}");
+}
+
+/// Another scene's spawn into the pool does not count here.
+#[test]
+fn a_pool_only_another_scene_spawns_into_is_not_counted() {
+    let src = format!(
+        "{PAIR}scene One {{\n  spawn A(pos: (0, 0)) in band\n}}\nscene Two {{\n  spawn A(pos: (0, 0))\n}}\n"
+    );
+    let got = shared(&src);
+    assert_eq!(got.len(), 1, "{src}\n{got:?}");
+    assert!(got[0].starts_with("W-PARTS-SHARED [One]"), "{got:?}");
+}
+
+/// The pool passed to a proc that spawns into its parameter counts.
+#[test]
+fn a_pool_passed_to_a_spawning_proc_counts() {
+    let src = format!(
+        "{PAIR}proc fill(into: pool A) {{\n  spawn A(pos: (0, 0)) in into else {{ return }}\n}}\nscene Stage {{\n  fill(band)\n}}\n"
+    );
+    assert_eq!(shared(&src).len(), 1, "{src}");
+}
+
+/// A pool named by a spawn in a proc the scene calls counts.
+#[test]
+fn a_pool_a_called_proc_spawns_into_counts() {
+    let src = format!(
+        "{PAIR}proc more() {{\n  spawn A(pos: (0, 0)) in band else {{ return }}\n}}\nscene Stage {{\n  more()\n}}\n"
+    );
+    assert_eq!(shared(&src).len(), 1, "{src}");
+}

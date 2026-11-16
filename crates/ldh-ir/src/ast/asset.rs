@@ -59,6 +59,21 @@ pub struct Tone {
     pub ticks: u8,
 }
 
+impl Tone {
+    /// The pitch at step `k`, in std.sound's 256ths of a semitone above
+    /// C1: the start note's plus (end − start) × k ÷ (N − 1), truncated
+    /// toward the start, so the last sounding step is the end note. The
+    /// interpreter plays it and the lowering tabulates it, so both read
+    /// this one definition.
+    pub fn pitch_at(self, k: u8) -> u16 {
+        let from = i32::from(self.from) << 8;
+        let span = (i32::from(self.to) - i32::from(self.from)) << 8;
+        let steps = i32::from(self.ticks.max(2)) - 1;
+        let p = from + span * i32::from(k) / steps;
+        u16::try_from(p).unwrap_or(0)
+    }
+}
+
 /// `dmg "art/hero.dmg.png"`: a sprite's sheet for one target, the file as
 /// written.
 #[derive(Clone, Debug, PartialEq, Eq)]

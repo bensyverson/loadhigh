@@ -49,17 +49,6 @@ pub(crate) fn start(model: &Model<'_>, world: &mut World<'_>, id: AssetId) {
     }
 }
 
-/// Tone `t`'s pitch at step `k`, in std.sound's 256ths of a semitone above
-/// C1: the start note's plus (end − start) × k ÷ (N − 1), truncated toward
-/// the start, so the last sounding step is the end note.
-fn pitch_at(t: Tone, k: u8) -> u16 {
-    let from = i32::from(t.from) << 8;
-    let span = (i32::from(t.to) - i32::from(t.from)) << 8;
-    let steps = i32::from(t.ticks.max(2)) - 1;
-    let p = from + span * i32::from(k) / steps;
-    u16::try_from(p).unwrap_or(0)
-}
-
 fn num(v: i64) -> Val {
     Val::Num(Value::new(v, Scalar::U8))
 }
@@ -79,7 +68,7 @@ pub(crate) fn step<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
         }
         return Ok(());
     }
-    let pitch = pitch_at(tone, p.step);
+    let pitch = tone.pitch_at(p.step);
     let pv = Val::Num(Value::new(i64::from(pitch), Scalar::U16));
     if !dropped {
         if p.step == 0 {

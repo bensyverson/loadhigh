@@ -6,12 +6,14 @@
 //! 106): the kinds the scene's own body spawns (its script and handlers),
 //! the kinds its map's legend spawns, and, transitively, the kinds those
 //! actors' bodies spawn and the kinds spawned by the program's procs and
-//! tasks that any of them calls. A kind counts twice when its pool holds
-//! two or more (a literal size or a top-level `let` of one), however many
-//! `spawn` statements name it, or one and a spawn the scene reaches names
-//! no pool, which fills the kind's single slot too (question 632 (a)); a
-//! single kind has one slot (03 ▸ Single kinds). A map chosen from a set (`map LEVELS[i]`) and a pool sized by
-//! anything else are not followed, so the warning can be missed there.
+//! tasks that any of them calls. A kind's pool counts only where a spawn
+//! the scene reaches names it (or a body it reaches passes it to a callee
+//! that may spawn into it), as its size up to two (a literal size or a
+//! top-level `let` of one), however many `spawn` statements name it; its
+//! single slot counts one where a spawn the scene reaches names no pool,
+//! a pooled kind's included (question 632 (a); 03 ▸ Single kinds). A map
+//! chosen from a set (`map LEVELS[i]`) and a pool sized by anything else
+//! are not followed, so the warning can be missed there.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -421,7 +423,7 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
         for scene in parse.file().items().filter(|i| i.kind == ItemKind::Scene) {
             let Some(name) = scene.name() else { continue };
             let mut counts: HashMap<&str, u64> = HashMap::new();
-            let singles = facts.singles(&scene);
+            let (pools, singles) = (facts.pools(&scene), facts.singles(&scene));
             for kind in facts.held(&scene) {
                 let Some((Some(sprite), _)) = facts.actors.get(kind) else {
                     continue;
@@ -429,13 +431,18 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                 if !syms.sprite_parts.contains_key(sprite) {
                     continue;
                 }
-                // A pooled kind's single slot holds one more where a spawn
-                // naming no pool fills it (question 632 (a)).
+                // A pooled kind's pool counts where a reached spawn names
+                // it, and its single slot where a spawn naming no pool
+                // fills it (question 632 (a)).
                 let slots = match syms.kinds.get(kind).and_then(|k| k.pool) {
                     None => 1,
                     Some(p) => {
-                        facts.pool_sizes.get(p).map_or(1, |&n| n.min(2))
-                            + u64::from(singles.contains(kind))
+                        let pool = if pools.contains(p) {
+                            facts.pool_sizes.get(p).map_or(1, |&n| n.min(2))
+                        } else {
+                            0
+                        };
+                        pool + u64::from(singles.contains(kind))
                     }
                 };
                 *counts.entry(sprite).or_default() += slots;
