@@ -24,7 +24,10 @@ fn element(a: &mut Asm, base: &str, index: &Operand, w: u16) {
     load_byte(a, index, 0);
     a.op("ld l, a");
     a.op("ld h, 0");
-    for _ in 1..w {
+    // Elements are 1, 2 or 4 bytes (scalars), so the offset is a shift
+    // (review rv132 F1: this doubled `w - 1` times, eight bytes a `u32`).
+    debug_assert!(w.is_power_of_two());
+    for _ in 0..w.trailing_zeros() {
         a.op("add hl, hl");
     }
     a.op(format!("ld bc, {base}"));

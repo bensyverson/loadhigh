@@ -289,6 +289,11 @@ impl Lower<'_> {
                         o,
                     ));
                 }
+                // ldh-gb multiplies one- and two-byte integers (Errata 47);
+                // a four-byte product has no row (review rv132 F2).
+                if matches!(op, BinaryOp::Arith(BinOp::Mul)) && dst.ty().bytes() > 2 {
+                    return Err(self.unsupported("a `*` product wider than two bytes", o));
+                }
                 // A fresh temporary, which nothing else reads, takes the
                 // left side's value itself, saving one temporary's bytes.
                 let fresh = matches!(dst, Operand::Tmp { index, ty }
