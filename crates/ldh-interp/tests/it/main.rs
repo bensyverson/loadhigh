@@ -17,6 +17,7 @@ mod framebuffer;
 mod games;
 mod hud_overlay;
 mod kill366;
+mod kpool_probes;
 mod long_runs;
 mod map_equality;
 mod maps_anims;

@@ -406,7 +406,7 @@ impl<'a> Elab<'a, '_> {
         if f.text == "alive" {
             return None;
         }
-        let pool = self.decls.syms.kinds.get(k).and_then(|s| s.pool)?;
+        let pool = self.decls.syms.kinds.get(k).and_then(|s| s.named_pool())?;
         // A ring method's receiver is the place without its method.
         let origin = match p.segs.get(n - 1) {
             Some(Seg::Field(last) | Seg::OptField(last)) if n < p.segs.len() => Origin {

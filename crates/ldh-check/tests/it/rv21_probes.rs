@@ -132,7 +132,7 @@ fn a_field_read_in_an_if_condition_is_unchecked() {
     let got = all(&with(
         "proc a() {\n  let s = spawn Shot(pos: (8, 8))\n  if s.vx > 0 {\n    g = 1\n  }\n}\n",
     ));
-    assert_eq!(got, vec![unchecked("s", "spawn in shots can fail", 12)]);
+    assert_eq!(got, vec![unchecked("s", "spawn of Shot can fail", 12)]);
 }
 
 /// The same silencing hides every later access: `s` was never tested, so
@@ -146,8 +146,8 @@ fn a_field_read_in_a_condition_does_not_check_later_accesses() {
     assert_eq!(
         got,
         vec![
-            unchecked("s", "spawn in shots can fail", 12),
-            unchecked("s", "spawn in shots can fail", 15),
+            unchecked("s", "spawn of Shot can fail", 12),
+            unchecked("s", "spawn of Shot can fail", 15),
         ]
     );
 }
@@ -182,7 +182,7 @@ fn a_spawn_bound_in_a_match_arm_is_still_judged() {
     let got = all(&with(
         "proc m() {\n  match g {\n    0 => {\n      let b = spawn Shot(pos: (8, 8))\n      b.vx = 1\n    }\n    _ => { }\n  }\n}\n",
     ));
-    assert_eq!(got, vec![unchecked("b", "spawn in shots can fail", 14)]);
+    assert_eq!(got, vec![unchecked("b", "spawn of Shot can fail", 14)]);
 }
 
 /// Two sibling blocks may each bind `b` (only a nested one is
@@ -200,7 +200,7 @@ fn a_test_of_one_local_does_not_check_a_sibling_of_the_same_name() {
 
 /// The reason names how *this* local may be none. `reasons` is keyed by
 /// name and `bound` never clears an entry (optional_flow.rs lines 207 to
-/// 213), so a sibling block's spawn into `shots` is blamed for a `b` that
+/// 213), so a sibling block's spawn of `Shot` is blamed for a `b` that
 /// holds the parameter `c`.
 #[test]
 fn the_reason_belongs_to_the_local_that_is_read() {

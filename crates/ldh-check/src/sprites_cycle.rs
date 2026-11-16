@@ -149,11 +149,7 @@ impl<'a> Decls<'a> {
                 continue;
             }
             seen.push(kind);
-            let single = program
-                .symbols
-                .kinds
-                .get(kind)
-                .is_none_or(|k| k.pool.is_none());
+            let single = program.symbols.kinds.get(kind).is_none_or(|k| !k.pooled());
             if let Some((n, t)) = self.count(kind, single, room) {
                 total += n;
                 terms.extend(t);

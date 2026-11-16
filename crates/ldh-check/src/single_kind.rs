@@ -419,7 +419,7 @@ impl<'a> Pass<'a, '_> {
         }
         let name = n.words().next()?.text;
         let sig = self.program.symbols.kinds.get(name)?;
-        sig.pool.is_none().then_some(name)
+        (!sig.pooled()).then_some(name)
     }
 
     /// Records the single kinds whose `alive` `e`, or a conjunct of it,

@@ -88,7 +88,7 @@ fn the_audit_probe_a_declared_optional_written_unchecked_is_refused() {
 
 #[test]
 fn a_spawn_into_a_pool_names_the_pool() {
-    let src = with("scene Main {\n  let s = spawn Shot(pos: (8, 8))\n  let v = s.vx\n}\n");
+    let src = with("scene Main {\n  let s = spawn Shot(pos: (8, 8)) in shots\n  let v = s.vx\n}\n");
     assert_eq!(
         all(&src),
         vec![refused(

@@ -267,7 +267,7 @@ impl Qualifier {
             let k = KindSig {
                 fields: self.fields(&k.fields),
                 conforms: k.conforms.iter().map(q).collect(),
-                pool: k.pool.as_ref().map(q),
+                pools: k.pools.iter().map(q).collect(),
                 sprite: k.sprite.as_ref().map(q),
             };
             out.kinds.insert(q(n), k);

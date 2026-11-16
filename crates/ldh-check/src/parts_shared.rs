@@ -427,8 +427,7 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
             let (pools, singles) = (facts.pools(&scene), facts.singles(&scene));
             // What every pool of each kind the scene can spawn into holds,
             // each counting up to two (04 Revision 141: "every pool of its
-            // kind"; review rv136 F2: `KindSig::pool` is only the last
-            // declared).
+            // kind"; review rv136 F2).
             let mut pooled: HashMap<&str, u64> = HashMap::new();
             for &p in &pools {
                 if let Some(sig) = syms.pools.get(p) {
@@ -446,11 +445,10 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                 // A pooled kind's pool counts where a reached spawn names
                 // it, and its single slot where a spawn naming no pool
                 // fills it (question 632 (a)).
-                let slots = match syms.kinds.get(kind).and_then(|k| k.pool) {
-                    None => 1,
-                    Some(_) => {
-                        pooled.get(kind).copied().unwrap_or(0) + u64::from(singles.contains(kind))
-                    }
+                let slots = if syms.kinds.get(kind).is_some_and(|k| k.pooled()) {
+                    pooled.get(kind).copied().unwrap_or(0) + u64::from(singles.contains(kind))
+                } else {
+                    1
                 };
                 *counts.entry(sprite).or_default() += slots;
             }

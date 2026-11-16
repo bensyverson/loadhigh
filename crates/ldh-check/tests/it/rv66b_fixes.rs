@@ -225,7 +225,7 @@ fn f5_a_script_without_a_block_keeps_the_guard_remedy() {
     both(
         "scene Two {\n  let b = spawn Ball()\n  if b == none { goto Two }\n  b.hp = 2\n  yield\n}\n",
         &[
-            "D-OPTIONAL-UNCHECKED b may be none here (spawn in bs can fail) | unwrap it: guard let b else { goto Two }, or use spawn … else { }, or chain it, skipped when none: b?.hp = 2",
+            "D-OPTIONAL-UNCHECKED b may be none here (spawn of Ball can fail) | unwrap it: guard let b else { goto Two }, or use spawn … else { }, or chain it, skipped when none: b?.hp = 2",
         ],
     );
 }

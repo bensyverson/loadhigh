@@ -255,7 +255,7 @@ impl<'a> Elab<'a, '_> {
             format!("let {} = {kind}", self.text(pattern.origin))
         };
         // A pooled kind's name has no one slot to test (review rv83b F2).
-        if let Some(pool) = self.decls.syms.kinds.get(kind).and_then(|s| s.pool) {
+        if let Some(pool) = self.decls.syms.kinds.get(kind).and_then(|s| s.named_pool()) {
             let written = self.text(clause);
             let d = self.catalog_also(
                 Code::NotSingleKind,

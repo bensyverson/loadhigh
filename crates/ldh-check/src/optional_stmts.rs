@@ -240,7 +240,7 @@ impl<'a> Walk<'_, 'a> {
             }
         }
         if let Some(Expr::Spawn(s)) = v {
-            let reason = spawn_reason(self.program, s);
+            let reason = spawn_reason(s);
             self.reasons.insert(decl, reason);
         }
     }

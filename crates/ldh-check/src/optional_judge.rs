@@ -404,21 +404,17 @@ pub(crate) fn diagnostic(
     }
 }
 
-/// "spawn in shots can fail", or "spawn of Ball can fail" for a kind with
-/// no pool.
-pub(crate) fn spawn_reason(program: &CheckedProgram<'_>, s: SpawnExpr<'_>) -> String {
+/// "spawn in shots can fail", or "spawn of Ball can fail" for a spawn
+/// that names no pool: it fills the kind's single slot, a pooled kind's
+/// included (question 632 (a)).
+pub(crate) fn spawn_reason(s: SpawnExpr<'_>) -> String {
     let kind = s.kind_name().map_or("", |k| k.text);
-    spawn_reason_of(&program.symbols, kind, s.pool().map(|p| p.text))
+    spawn_reason_of(kind, s.pool().map(|p| p.text))
 }
 
 /// [`spawn_reason`] of a spawn of `kind` into `pool` as written, for the
 /// elaborator too (elab/unchecked.rs).
-pub(crate) fn spawn_reason_of(
-    symbols: &crate::symbols::Symbols<'_>,
-    kind: &str,
-    pool: Option<&str>,
-) -> String {
-    let pool = pool.or_else(|| symbols.kinds.get(kind).and_then(|k| k.pool));
+pub(crate) fn spawn_reason_of(kind: &str, pool: Option<&str>) -> String {
     match pool {
         Some(p) => format!("spawn in {p} can fail"),
         None => format!("spawn of {kind} can fail"),

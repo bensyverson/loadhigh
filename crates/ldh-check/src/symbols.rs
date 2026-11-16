@@ -75,18 +75,30 @@ pub struct VariantSig<'a> {
 pub struct KindSig<'a> {
     pub fields: Vec<FieldSig<'a>>,
     pub conforms: Vec<&'a str>,
-    /// The pool that holds the kind; None for a single kind.
-    pub pool: Option<&'a str>,
+    /// Every pool of the kind, in declaration order; empty for a kind
+    /// with no pool. A kind may have several (04 Revision 141), and every
+    /// kind has a single slot besides (question 632 (a)).
+    pub pools: Vec<&'a str>,
     /// The sprite it is drawn with (`sprite hero`), whose frames and
     /// animations its body names bare (03 ▸ Asset handles).
     pub sprite: Option<&'a str>,
 }
 
-impl KindSig<'_> {
+impl<'a> KindSig<'a> {
     /// Whether the kind conforms to `protocol`: one its `conforms` lists,
     /// or the root `Actor`, which every kind conforms to and none lists.
     pub fn conforms_to(&self, protocol: &str) -> bool {
         protocol == "Actor" || self.conforms.contains(&protocol)
+    }
+
+    /// Whether the kind has a pool, so its name names no one actor (03:44).
+    pub fn pooled(&self) -> bool {
+        !self.pools.is_empty()
+    }
+
+    /// The pool a message names for the kind: its first declared.
+    pub fn named_pool(&self) -> Option<&'a str> {
+        self.pools.first().copied()
     }
 }
 

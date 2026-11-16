@@ -339,8 +339,7 @@ impl<'a> Elab<'a, '_> {
         };
         let Spawn { kind, pool, .. } = &**s;
         let kind = kind.map_or("", |k| k.text);
-        let reason =
-            crate::optional_judge::spawn_reason_of(self.decls.syms, kind, pool.map(|p| p.text));
+        let reason = crate::optional_judge::spawn_reason_of(kind, pool.map(|p| p.text));
         if let Some(slot) = self.binder_slot(id) {
             self.frame.spawned.insert(slot, reason);
         }

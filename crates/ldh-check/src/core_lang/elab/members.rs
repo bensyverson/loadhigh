@@ -313,7 +313,7 @@ impl<'a> Elab<'a, '_> {
             kind: TKind::Name(Name::Single(id)),
         };
         if m.text != "alive"
-            && let Some(pool) = self.decls.syms.kinds.get(k).and_then(|s| s.pool)
+            && let Some(pool) = self.decls.syms.kinds.get(k).and_then(|s| s.named_pool())
         {
             // Spanning the kind, as today (members.rs ▸ single_kind).
             let d = self.catalog(

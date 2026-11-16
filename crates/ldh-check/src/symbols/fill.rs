@@ -155,7 +155,7 @@ impl<'a> Symbols<'a> {
                         _ => false,
                     };
                     if is_kind {
-                        self.kinds.entry(kind.text).or_default().pool = Some(name);
+                        self.kinds.entry(kind.text).or_default().pools.push(name);
                     }
                 }
             }
