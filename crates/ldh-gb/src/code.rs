@@ -307,6 +307,8 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             a.op("ld [wSfxReq], a");
         }
         Op::Addr { dst, of } => crate::calls::addr(a, *dst, of)?,
+        Op::LoadAt { dst, array, index } => crate::arrays::load(a, dst, *array, index)?,
+        Op::StoreAt { array, index, src } => crate::arrays::store(a, *array, index, src)?,
         Op::Shift { dst, left, n } => crate::arith::shift(a, dst, *left, *n)?,
         Op::AddrData { dst, bytes } => {
             let n = match a.data.iter().position(|d| d == bytes) {

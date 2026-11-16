@@ -21,6 +21,9 @@ impl Lower<'_> {
         if crate::composite::is_composite(&place.ty) {
             return self.assign_parts(o, place, value);
         }
+        if self.assign_at(o, place, value)? {
+            return Ok(());
+        }
         let dst = self.place(place)?;
         if is_anim(&place.ty) {
             let v = self.anim_value(value)?;
@@ -107,7 +110,9 @@ impl Lower<'_> {
             .count()
             + 1;
         let n = u8::try_from(n).map_err(|_| self.unsupported("a 256th sound effect", o))?;
-        self.op(o, Op::Play(n));
+        if crate::effects::sounds(self.m.p, id) {
+            self.op(o, Op::Play(n));
+        }
         Ok(())
     }
 

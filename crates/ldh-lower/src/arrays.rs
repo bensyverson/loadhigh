@@ -1,0 +1,214 @@
+//! Arrays of scalars (patterns.md Errata 46): a `var` array's elements
+//! one after another in WRAM, a constant one's (a top-level `let`) in ROM
+//! as a table. An element at a constant index is the leaf at that index,
+//! a place like any other; at a computed one it is read by `LoadAt` and
+//! written by `StoreAt`, the index one byte. std.sound's image and its
+//! period table are such arrays (04 §7a).
+
+use ldh_ir::ast::{self, ExprKind, Name, Origin, PlaceBase, PlaceSeg};
+use ldh_ir::lir::{ArrayAt, Op, Operand};
+
+use crate::LowerError;
+use crate::code::Lower;
+use crate::composite::array_of;
+
+/// Whether an operand can be `LoadAt`'s destination or `StoreAt`'s
+/// source as it is: its byte moves through `A` alone.
+fn direct(o: &Operand) -> bool {
+    matches!(o, Operand::Tmp { .. } | Operand::Abs { .. })
+}
+
+impl Lower<'_> {
+    /// The constant index of `index`, where it folds, checked against the
+    /// array's length.
+    fn constant_index(
+        &self,
+        index: &ast::Expr,
+        len: u32,
+        o: &Origin,
+    ) -> Result<Option<usize>, LowerError> {
+        let Some(v) = crate::fold::fold(self.m.p, index) else {
+            return Ok(None);
+        };
+        match usize::try_from(v.raw()) {
+            Ok(i) if (i as u64) < u64::from(len) => Ok(Some(i)),
+            _ => Err(self.unsupported("an index past its array", o)),
+        }
+    }
+
+    /// Where the array `base` names is, for a computed index: a `var`'s
+    /// address, or a constant's table (a global's id until program.rs
+    /// numbers the tables).
+    fn array_at(&self, base: &ast::Expr, o: &Origin) -> Result<ArrayAt, LowerError> {
+        let ExprKind::Name(Name::Global(g)) = base.kind else {
+            return Err(self.unsupported("an index into this array", o));
+        };
+        if let Some(slot) = self.statics.vars.get(&g.0) {
+            return Ok(ArrayAt::Ram(slot.offset));
+        }
+        let d = &self.m.p.globals[g.index()];
+        d.value
+            .as_ref()
+            .and_then(|v| crate::composite::fold_leaves(self.m.p, v))
+            .map(|_| ArrayAt::Rom(g.index()))
+            .ok_or_else(|| self.unsupported("a top-level `let` it cannot fold", o))
+    }
+
+    /// The one-byte index operand.
+    fn index_operand(&mut self, index: &ast::Expr, o: &Origin) -> Result<Operand, LowerError> {
+        let i = self.expr(index)?;
+        if i.ty().bytes() != 1 {
+            return Err(self.unsupported("an index wider than a byte", o));
+        }
+        Ok(i)
+    }
+
+    /// `dst = base[index]`.
+    pub(crate) fn index_into(
+        &mut self,
+        base: &ast::Expr,
+        index: &ast::Expr,
+        dst: Operand,
+        o: &Origin,
+    ) -> Result<(), LowerError> {
+        let (_, len) =
+            array_of(&base.ty).ok_or_else(|| self.unsupported("an index into this value", o))?;
+        if let Some(i) = self.constant_index(index, len, o)? {
+            let ExprKind::Name(n) = &base.kind else {
+                return Err(self.unsupported("an index into this array", o));
+            };
+            let parts = self.name_parts(n, &base.ty, o)?;
+            let src = parts
+                .get(i)
+                .cloned()
+                .ok_or_else(|| LowerError::Internal("an array's leaves".into()))?;
+            self.op(o, Op::Copy { dst, src });
+            return Ok(());
+        }
+        let array = self.array_at(base, o)?;
+        let mark = self.next_temp;
+        let index = self.index_operand(index, o)?;
+        if direct(&dst) {
+            self.op(o, Op::LoadAt { dst, array, index });
+        } else {
+            let t = self.temp_of(dst.ty(), o)?;
+            self.op(
+                o,
+                Op::LoadAt {
+                    dst: t.clone(),
+                    array,
+                    index,
+                },
+            );
+            self.op(o, Op::Copy { dst, src: t });
+        }
+        self.next_temp = mark;
+        Ok(())
+    }
+
+    /// `place = value` where the place is a `var` array's element at a
+    /// computed index; false, doing nothing, for any other place.
+    pub(crate) fn assign_at(
+        &mut self,
+        o: &Origin,
+        place: &ast::Place,
+        value: &ast::Expr,
+    ) -> Result<bool, LowerError> {
+        let [PlaceSeg::Index { base_ty, index }] = place.segs.as_slice() else {
+            return Ok(false);
+        };
+        let Some((_, len)) = array_of(base_ty) else {
+            return Ok(false);
+        };
+        if self.constant_index(index, len, o)?.is_some() {
+            return Ok(false);
+        }
+        let PlaceBase::Name(Name::Global(g)) = place.base else {
+            return Err(self.unsupported("an index into this array", o));
+        };
+        let array = self
+            .statics
+            .vars
+            .get(&g.0)
+            .map(|s| s.offset)
+            .ok_or_else(|| self.unsupported("an index into this array", o))?;
+        let mark = self.next_temp;
+        let mut src = self.expr(value)?;
+        if !direct(&src) && !matches!(src, Operand::Imm { .. }) {
+            let t = self.temp_of(src.ty(), o)?;
+            self.op(
+                o,
+                Op::Copy {
+                    dst: t.clone(),
+                    src,
+                },
+            );
+            src = t;
+        }
+        let index = self.index_operand(index, o)?;
+        self.op(o, Op::StoreAt { array, index, src });
+        self.next_temp = mark;
+        Ok(true)
+    }
+}
+
+/// The constant arrays the code reads at a computed index, each its
+/// elements' bytes, low byte first, in first-read order; each `LoadAt` of
+/// one renumbered from its global's id to its table's index.
+pub(crate) fn number_tables(
+    p: &ast::Program,
+    code: &mut [crate::code::ScriptCode],
+) -> Result<Vec<Vec<u8>>, LowerError> {
+    let mut globals: Vec<usize> = Vec::new();
+    let mut tables = Vec::new();
+    for c in code.iter_mut() {
+        for b in &mut c.blocks {
+            for op in &mut b.ops {
+                let Op::LoadAt {
+                    array: ArrayAt::Rom(g),
+                    ..
+                } = op
+                else {
+                    continue;
+                };
+                let n = match globals.iter().position(|x| x == g) {
+                    Some(n) => n,
+                    None => {
+                        let values = p.globals[*g]
+                            .value
+                            .as_ref()
+                            .and_then(|v| crate::composite::fold_leaves(p, v))
+                            .ok_or_else(|| LowerError::Internal("a table it cannot fold".into()))?;
+                        let mut bytes = Vec::new();
+                        for v in values {
+                            for i in 0..v.ty().bytes() {
+                                bytes.push(((v.raw() >> (8 * i)) & 0xFF) as u8);
+                            }
+                        }
+                        globals.push(*g);
+                        tables.push(bytes);
+                        globals.len() - 1
+                    }
+                };
+                *g = n;
+            }
+        }
+    }
+    Ok(tables)
+}
+
+/// The effect player's tables follow the constant arrays: each of its
+/// `LoadAt`s of table k reads table `first + k`.
+pub(crate) fn move_tables(code: &mut crate::code::ScriptCode, first: usize) {
+    for b in &mut code.blocks {
+        for op in &mut b.ops {
+            if let Op::LoadAt {
+                array: ArrayAt::Rom(k),
+                ..
+            } = op
+            {
+                *k += first;
+            }
+        }
+    }
+}

@@ -161,6 +161,22 @@ pub(crate) fn lower(
             owners.push((OwnerKey::Scene(s), j, j as u8, owner));
         }
     }
+    // The effect player is lowered with the trails, so the std.sound
+    // procs it calls are lowered as routines, then taken out (effects.rs).
+    let player = crate::effects::player(
+        &m,
+        &statics,
+        &mut site_count,
+        &mut site_pooled,
+        &mut literals,
+    )?;
+    let player_tables = match player {
+        Some((c, tables)) => {
+            code.push(c);
+            Some(tables)
+        }
+        None => None,
+    };
     let routine_ids = crate::routines::lower_all(
         &m,
         &statics,
@@ -169,6 +185,13 @@ pub(crate) fn lower(
         &mut site_pooled,
         &mut literals,
     )?;
+    let mut player = player_tables.map(|t| (code.remove(owners.len()), t));
+    let mut tables = crate::arrays::number_tables(m.p, &mut code)?;
+    if let Some((c, own)) = player.as_mut() {
+        crate::arrays::move_tables(c, tables.len());
+        tables.append(own);
+    }
+    let mut sound = crate::effects::sound(m.p, &statics)?;
     let src = |o: OwnerKey, j: usize| match o {
         OwnerKey::Kind(k) => &m.kind_trails[k][j],
         OwnerKey::Scene(s) => &m.scene_trails[s][j],
@@ -402,7 +425,15 @@ pub(crate) fn lower(
             pooled: site_pooled[i],
         })
         .collect();
-    let routines = crate::routines::finish(&m, code.split_off(owners.len()), &routine_ids);
+    let mut routines = crate::routines::finish(&m, code.split_off(owners.len()), &routine_ids);
+    if let (Some(s), Some((c, _))) = (sound.as_mut(), player) {
+        s.effects = Some(routines.len());
+        routines.push(lir::Routine {
+            name: "sound effects".into(),
+            entry: c.entry,
+            blocks: c.blocks,
+        });
+    }
     let scripts = code
         .into_iter()
         .zip(&owners)
@@ -458,5 +489,7 @@ pub(crate) fn lower(
         queue,
         sprites,
         maps,
+        tables,
+        sound,
     })
 }

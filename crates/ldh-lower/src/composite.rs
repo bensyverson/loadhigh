@@ -94,9 +94,27 @@ fn push(
         {
             leaf(Scalar::U16, path.to_owned(), at, false)
         }
+        // An array of scalars, its elements one after another (patterns.md
+        // Errata 46), which the trace leaves out: the record has no form
+        // for an array (06 ▸ Trace format ▸ Sound in the trace).
+        ast::Type::Array(elem, n) => {
+            let ty = crate::expr::scalar(elem)?;
+            for i in 0..*n {
+                leaf(ty, format!("{path}[{i}]"), at, false);
+            }
+        }
         _ => return None,
     }
     Some(())
+}
+
+/// An array type's element scalar and length, where its elements are
+/// scalars (or enums).
+pub(crate) fn array_of(t: &ast::Type) -> Option<(Scalar, u32)> {
+    match t {
+        ast::Type::Array(elem, n) => Some((crate::expr::scalar(elem)?, *n)),
+        _ => None,
+    }
 }
 
 /// The bytes a value of these leaves takes.
@@ -164,15 +182,18 @@ fn fold_leaves_at(p: &ast::Program, e: &ast::Expr, depth: u8) -> Option<Vec<Valu
             Some(out)
         }
         ExprKind::Vector { x, y } => Some(vec![fold(p, x)?, fold(p, y)?]),
+        ExprKind::Array(items) if array_of(&e.ty).is_some() => {
+            items.iter().map(|i| fold(p, i)).collect()
+        }
         ExprKind::Default(d) => fold_leaves_at(p, default_of(p, d)?, depth),
-        ExprKind::Name(Name::Global(g)) if is_composite(&e.ty) => {
+        ExprKind::Name(Name::Global(g)) if is_composite(&e.ty) || array_of(&e.ty).is_some() => {
             let d = &p.globals[g.index()];
             if d.mutability == ast::Mutability::Var {
                 return None;
             }
             fold_leaves_at(p, d.value.as_ref()?, depth)
         }
-        _ if is_composite(&e.ty) => None,
+        _ if is_composite(&e.ty) || array_of(&e.ty).is_some() => None,
         _ => fold(p, e).map(|v| vec![v]),
     }
 }

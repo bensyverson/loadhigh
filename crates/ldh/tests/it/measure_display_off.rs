@@ -402,7 +402,10 @@ fn a_seamless_start_is_gated_and_a_cut_start_is_listed_apart_on_a_rom() {
 }
 
 /// wCw: `ldh measure` on the built platformer reports its gameplay worst,
-/// not power-on's display-off tick 0, which it lists apart.
+/// not power-on's display-off tick 0, which it lists apart. Tick 0 was
+/// 20,845 M until leaf a640Bz: the platformer's sfx are declared with no
+/// tone, so its `play`s are silent and now lower to nothing (patterns.md
+/// Errata 48), saving tick 0's one `play`'s K11 store, 6 M.
 #[test]
 fn measure_of_the_platformer_reports_its_gameplay_worst() {
     let Some(bin) = gbcli() else {
@@ -432,11 +435,11 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
     let level = &v["result"]["scenes"][0];
     assert_eq!(level["scene"], "Level", "{out}");
     assert_eq!(level["display_off"][0]["tick"], 0, "{out}");
-    assert_eq!(level["display_off"][0]["m"], 20_845, "{out}");
+    assert_eq!(level["display_off"][0]["m"], 20_839, "{out}");
     assert_eq!(level["ticks"], 19, "{out}");
     assert_ne!(level["worst"]["tick"], 0, "{out}");
     assert!(
-        level["worst"]["m"].as_u64().unwrap() < 20_845,
+        level["worst"]["m"].as_u64().unwrap() < 20_839,
         "the gameplay worst, not the picture: {out}"
     );
     assert_eq!(level["overran"], 0, "{out}");
@@ -468,7 +471,7 @@ fn measure_prints_a_display_off_tick_under_its_scene() {
         out,
         "measured fixtures/programs/plat.ldh on dmg: 4 logic ticks, frame 17,556 M-cycles
 scene Level: worst tick 1, 16,091 M-cycles (91.7%), of 3 ticks
-  display-off tick 0: 20,845 M-cycles (118.7%), exempt
+  display-off tick 0: 20,839 M-cycles (118.7%), exempt
 scene GameOver: not reached
 "
     );

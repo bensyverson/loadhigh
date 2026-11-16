@@ -52,6 +52,32 @@ fn div(
     Ok(())
 }
 
+/// The multiplication routine's assembly, embedded where a `Mul` is.
+pub(crate) const MUL: &str = include_str!("mul.asm");
+
+/// `x * b` of one or two integer bytes through mul.asm's `MulU16`
+/// (patterns.md Errata 47): the product's low bytes, which are the
+/// wrapped product of signed and unsigned values alike.
+fn mul(a: &mut Asm, dst: &Operand, x: &Operand, b: &Operand) -> Result<(), EmitError> {
+    let n = width(dst);
+    for (o, word) in [(x, "hMulA"), (b, "hMulB")] {
+        for i in 0..2 {
+            if i < n {
+                load_byte(a, o, i);
+            } else {
+                a.op("xor a");
+            }
+            a.op(format!("ldh [{word} + {i}], a"));
+        }
+    }
+    a.op("call MulU16");
+    for i in 0..n {
+        a.op(format!("ldh a, [hMulA + {i}]"));
+        store_byte(a, dst, i)?;
+    }
+    Ok(())
+}
+
 /// §4: B1–B6 for one byte; W1, W2 and W7 for a wider value in place.
 /// Errata 18 (S7's X13 in memory): `dst` shifted `n` bits in place, each
 /// bit across its bytes through `HL` (`sla`/`rl` up from the low byte,
@@ -111,6 +137,12 @@ pub(crate) fn bin(
     }
     if matches!(op, Arith::Div | Arith::Rem) && !dst.ty().signed() && width(dst) <= 2 {
         return div(a, op == Arith::Div, dst, x, b);
+    }
+    if op == Arith::Mul && !dst.ty().fixed() && width(dst) <= 2 {
+        return mul(a, dst, x, b);
+    }
+    if matches!(op, Arith::SatAdd | Arith::SatSub) {
+        return crate::wide::bin(a, op, dst, x, b);
     }
     let m = arith_mnemonic(op, true).ok_or_else(no_row)?;
     let in_place = dst == x;

@@ -112,6 +112,9 @@ ENDC
 	call QTickBegin
 ENDC
 	call ProgramInit
+IF DEF(SOUND)
+	call SoundInit
+ENDC
 	ld a, 1
 	ld [wReady], a
 	xor a
@@ -172,6 +175,9 @@ ENDC
 IF DEF(SPRITES)
 	call Phase6     ; the shadow OAM (04 §7 ▸ Sprites), which no state reads
 ENDC
+IF DEF(SOUND)
+	call SoundPublish       ; the effect player, then the marks to the latch (04 §7a)
+ENDC
 	ld hl, wTicks
 IF DEF(QUEUE)
 	inc [hl]
@@ -210,8 +216,9 @@ ENDC
 ; step 1, a scene change's cut turns the LCD off and skips to the end;
 ; step 2, a published frame is taken, its shadow OAM copied by DMA in a
 ; program that draws sprites (no register shadows are built yet); step 3, the budgeted drain, only when step 2 ran (the
-; drain is tick-locked, 04 §7). Then step 4, the tick-ready flag, and
-; step 7; 5 and 6 (sound) have nothing to do in a program without it.
+; drain is tick-locked, 04 §7). Then step 4, the tick-ready flag; in a
+; program with sound, step 5 and 5a, the sound step, which a cut's step 1
+; goes to as well; and step 7. Step 6, the music driver, is not built.
 SECTION "runtime.asm:@LINE@:vblank", ROM0
 VBlank:
 	push af
@@ -226,6 +233,10 @@ IF DEF(QUEUE)
 	ldh [hCutPending], a
 	inc a
 	ldh [hLcdOff], a
+IF DEF(SOUND)
+	ei
+	call SoundStep
+ENDC
 	pop af
 	reti
 .published
@@ -264,6 +275,10 @@ ENDC
 ENDC
 	ld a, 1
 	ldh [hTickReady], a
+IF DEF(SOUND)
+	ei
+	call SoundStep  ; step 5a (06 ▸ Interrupts)
+ENDC
 	pop af
 	reti
 

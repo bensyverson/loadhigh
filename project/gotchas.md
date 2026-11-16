@@ -232,7 +232,7 @@ ldh-gb's multi-byte rows (add, subtract, compare) walk a value's bytes in a carr
 
 ## 2026-11-15 — Two Pongs: the frozen traces' twin is silent, 01's plays tones
 
-`fixtures/programs/pong.ldh` is spike S2's twin: the five frozen `fixtures/traces/pong-*` cases are reproduced from it byte for byte (ldh-interp's traces.rs, ldh's cli_trace_fixtures.rs) and every built-ROM Pong test builds it, and S2 made no sound. 01 ▸ game 1's Pong (copied to `spikes/s4/pong.ldh` and `fixtures/parse/s4/pong.ldh`) declares inline tones (leaf `a640Bz`), and a program with a tone reaches std.sound, so its trace gains `sound` writes and the `sound.*` scalars. Giving the twin its tones breaks all five frozen traces and needs the ROM's effect player; until then `ldh build` of a program with a tone stops at `<std>:0: the backend does not lower a var of this type yet` (std.sound's arrays), not at the tone by name.
+`fixtures/programs/pong.ldh` is spike S2's twin: the five frozen `fixtures/traces/pong-*` cases are reproduced from it byte for byte (ldh-interp's traces.rs, ldh's cli_trace_fixtures.rs) and every built-ROM Pong test builds it, and S2 made no sound. 01 ▸ game 1's Pong (copied to `spikes/s4/pong.ldh` and `fixtures/parse/s4/pong.ldh`) declares inline tones (leaf `a640Bz`), and a program with a tone reaches std.sound, so its trace gains `sound` writes and the `sound.*` scalars. Giving the twin its tones breaks all five frozen traces, so the ROM's sound is tested on 01's Pong instead (crates/ldh-oracle/tests/it/pong_tones.rs, under the twin's cases' keys and the lowered layout).
 
 ## 2026-11-15 — An interpreter poke reaches a scalar or a `v2`'s axis, not a record's leaf
 

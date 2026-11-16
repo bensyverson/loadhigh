@@ -76,19 +76,33 @@ pub(crate) fn frames(
     page: u16,
     words: &mut Vec<Symbol>,
 ) -> Vec<Result<Frame, String>> {
-    m.p.callables
-        .iter()
-        .enumerate()
-        .map(|(i, c)| {
-            if c.kind == CallableKind::Task {
-                return Err("a call of a task (only `await` runs one)".into());
-            }
-            if inlined(c) {
-                return Err("an inlined proc".into());
-            }
-            frame(m, c, at, page, words, format!("wFr{i}_{}", c.name))
-        })
-        .collect()
+    let frames =
+        m.p.callables
+            .iter()
+            .enumerate()
+            .map(|(i, c)| {
+                if c.kind == CallableKind::Task {
+                    return Err("a call of a task (only `await` runs one)".into());
+                }
+                if inlined(c) {
+                    return Err("an inlined proc".into());
+                }
+                frame(m, c, at, page, words, format!("wFr{i}_{}", c.name))
+            })
+            .collect();
+    // The effect player's state, a static frame of its own that every
+    // tick keeps (effects.rs).
+    if crate::effects::any_tone(m.p) {
+        for (name, bytes) in crate::effects::WORDS {
+            let address = crate::statics::place(at, bytes, page);
+            words.push(Symbol {
+                name: name.to_owned(),
+                address,
+                bytes,
+            });
+        }
+    }
+    frames
 }
 
 /// The path of `await`s that reaches a task's call site: each `await`

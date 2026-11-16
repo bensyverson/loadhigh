@@ -21,6 +21,7 @@
 
 mod anims;
 mod arith;
+mod arrays;
 mod asm;
 mod calls;
 mod code;
@@ -33,6 +34,7 @@ mod maps;
 mod races;
 mod rings;
 mod rom0;
+mod sound;
 mod sprites;
 mod text;
 mod walk;
@@ -134,6 +136,7 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     maps::constants(&mut a, p)?;
     hud::constants(&mut a, p)?;
     anims::constants(&mut a, p);
+    sound::constants(&mut a, p);
     embed(&mut a, RUNTIME);
     if p.queue.is_some() {
         embed(&mut a, QUEUE);
@@ -156,7 +159,12 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     if divides(p) {
         embed(&mut a, arith::DIV);
     }
+    if multiplies(p) {
+        embed(&mut a, arith::MUL);
+    }
     code(&mut a, p, &file)?;
+    arrays::data(&mut a, p, &file);
+    sound::code(&mut a, p, &file);
     rings::data(&mut a, p, &file)?;
     maps::data(&mut a, p, &file)?;
     maps::picture(&mut a, p, &file);
@@ -180,6 +188,24 @@ fn divides(p: &Program) -> bool {
                 op,
                 ldh_ir::lir::Op::Bin {
                     op: ldh_ir::lir::Arith::Div | ldh_ir::lir::Arith::Rem,
+                    ..
+                }
+            )
+        })
+}
+
+/// Whether the program multiplies (a `Mul`), so needs mul.asm.
+fn multiplies(p: &Program) -> bool {
+    p.scripts
+        .iter()
+        .flat_map(|s| &s.blocks)
+        .chain(p.routines.iter().flat_map(|r| &r.blocks))
+        .flat_map(|b| &b.ops)
+        .any(|op| {
+            matches!(
+                op,
+                ldh_ir::lir::Op::Bin {
+                    op: ldh_ir::lir::Arith::Mul,
                     ..
                 }
             )

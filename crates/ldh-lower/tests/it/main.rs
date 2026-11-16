@@ -13,6 +13,7 @@ mod rv129_probes;
 mod rv131_probes;
 mod shapes;
 mod sok_refusals;
+mod sound;
 mod sprites;
 mod support;
 mod text;

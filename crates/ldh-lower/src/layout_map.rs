@@ -9,7 +9,7 @@
 use ldh_ir::lir::{self, Shape};
 use ldh_ir::{
     Address, DisplayField, DisplayRead, FieldSpec, FieldType, Layout, LayoutItem, OrderedMap,
-    SCENE_STARTS, ScopedScenes, TrailAddresses,
+    SCENE_STARTS, ScopedScenes, SoundWriter, TrailAddresses,
 };
 use ldh_tables::Scalar;
 
@@ -202,6 +202,14 @@ pub fn layout_map(p: &lir::Program) -> Layout {
         );
     }
     items.push(LayoutItem::Measured(measured));
+    // The sound step's code, by the labels ldh-gb gives its bounds (06 ▸
+    // Trace format ▸ Sound in the trace).
+    if p.sound.is_some() {
+        items.push(LayoutItem::Sound(SoundWriter {
+            from: Address::symbol("SoundStep", 0),
+            to: Address::symbol("SoundStepEnd", 0),
+        }));
+    }
     Layout { items }
 }
 

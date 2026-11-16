@@ -32,8 +32,8 @@ impl fmt::Display for FieldValue {
 /// A record's compared part as `{path: value}`, the paths a layout names:
 /// `ticks`, `scene`, `vars.<n>`, `scene_fields.<n>`,
 /// `actors.<Kind>[<slot>].gen` and `.<field>`, `pools.<n>`, `camera.x|y`,
-/// `rng.<stream>`, `maps.<map>.<cell>`, `bands.<target>.<line>`, and
-/// `display.…`. A union field is its `vars` (or other) entries as the
+/// `rng.<stream>`, `maps.<map>.<cell>`, `bands.<target>.<line>`,
+/// `display.…`, and `sound`, a tick's sound writes as one value. A union field is its `vars` (or other) entries as the
 /// record holds them: `<name>` its variant, `<name>.<field>` the current
 /// variant's payload.
 pub fn flatten(rec: &TraceRecord) -> BTreeMap<String, FieldValue> {
@@ -79,6 +79,16 @@ pub fn flatten(rec: &TraceRecord) -> BTreeMap<String, FieldValue> {
         int("display.pending".into(), d.pending.into());
         int("display.shown".into(), d.shown.into());
         int("display.tear".into(), d.tear.into());
+    }
+    // The sound step's writes for the tick, in order, as one value: a
+    // tick that wrote nothing has none (06 ▸ Trace format ▸ Sound in the
+    // trace).
+    if let Some(writes) = rec.sound.as_ref().filter(|w| !w.is_empty()) {
+        let text: Vec<String> = writes
+            .iter()
+            .map(|(a, v)| format!("${a:04X}=${v:02X}"))
+            .collect();
+        out.insert("sound".into(), FieldValue::Name(text.join(" ")));
     }
     out.insert("scene".into(), FieldValue::Name(rec.scene.clone()));
     out

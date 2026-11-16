@@ -85,6 +85,14 @@ pub(crate) fn operands_mut(b: &mut ldh_ir::lir::Block, f: &mut dyn FnMut(&mut Op
             }
             Op::Rand { dst, .. } | Op::Shift { dst, .. } | Op::RingPop { ok: dst, .. } => f(dst),
             Op::Addr { of, .. } => f(of),
+            Op::LoadAt { dst, index, .. } => {
+                f(dst);
+                f(index);
+            }
+            Op::StoreAt { index, src, .. } => {
+                f(index);
+                f(src);
+            }
             Op::SetTile {
                 map, cx, cy, tile, ..
             } => {

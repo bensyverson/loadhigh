@@ -233,6 +233,22 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "is_false")]
         allow_tear: bool,
     },
+    /// `dst = array[index]` (patterns.md Errata 46): element `index`, a
+    /// one-byte value, of an array of `dst`'s type, its elements `dst`'s
+    /// width apart. `dst` is a `Tmp` or an `Abs`. The ROM does not check
+    /// the index, which the interpreter does.
+    LoadAt {
+        dst: Operand,
+        array: ArrayAt,
+        index: Operand,
+    },
+    /// `array[index] = src`, the array in WRAM at `array`, its elements
+    /// `src`'s width apart; `src` is a `Tmp`, an `Abs` or a constant.
+    StoreAt {
+        array: u16,
+        index: Operand,
+        src: Operand,
+    },
     /// Mark the current slot kill-pending (K4).
     Kill,
     /// `wEmitPos` = the place of the turn running this block (06 ▸ Resume).
@@ -279,6 +295,16 @@ pub enum Op {
 
 fn is_false(b: &bool) -> bool {
     !*b
+}
+
+/// Where an array a computed index reads is (patterns.md Errata 46).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ArrayAt {
+    /// A `var`'s, at this WRAM address.
+    Ram(u16),
+    /// A constant's, an index of [`super::Program::tables`].
+    Rom(usize),
 }
 
 /// Where a `ring<T, N>` is (patterns.md Errata 37): two header bytes, the

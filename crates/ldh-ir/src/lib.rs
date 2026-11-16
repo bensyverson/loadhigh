@@ -34,7 +34,7 @@ pub use input::{Button, Input, KeyChange, Poke, PokeGroup};
 pub use json::JsonError;
 pub use layout::{
     BadFieldType, DisplayField, DisplayRead, FieldSpec, FieldType, Layout, LayoutItem,
-    SCENE_STARTS, ScopedScenes, TrailAddresses,
+    SCENE_STARTS, ScopedScenes, SoundWriter, TrailAddresses,
 };
 pub use ordered::OrderedMap;
 pub use trace::{

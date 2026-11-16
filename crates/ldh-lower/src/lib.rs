@@ -19,12 +19,14 @@
 
 mod analysis;
 mod anims;
+mod arrays;
 mod calls;
 mod code;
 mod code_flow;
 mod code_waits;
 mod compare;
 mod composite;
+mod effects;
 mod equality;
 mod error;
 mod expr;

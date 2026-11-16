@@ -19,7 +19,8 @@ use serde::{Deserialize, Serialize};
 use crate::input::Button;
 
 pub use code::{
-    Arith, Block, BlockId, Compare, Cond, EmitVia, EndAction, Op, Operand, Ring, Term, TextPiece,
+    Arith, ArrayAt, Block, BlockId, Compare, Cond, EmitVia, EndAction, Op, Operand, Ring, Term,
+    TextPiece,
 };
 pub use maps::{LegendSpawn, Map, SceneMap, ShownMap};
 pub use sprites::{Anim, ArtObject, Object, Sheet, SheetArt, Sprites};
@@ -82,6 +83,34 @@ pub struct Program {
     /// The program's maps, a map value (a handle, a `u8`) indexing them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub maps: Vec<Map>,
+    /// Constant arrays (a top-level `let` of one) a computed index reads,
+    /// each kept in ROM as its elements' bytes, low byte first
+    /// ([`ArrayAt::Rom`]; patterns.md Errata 46).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tables: Vec<Vec<u8>>,
+    /// The sound service, when the program reaches std.sound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound: Option<Sound>,
+}
+
+/// The sound service on the ROM (04 §7a; 06 ▸ Interrupts step 5a;
+/// patterns.md Errata 48): where std.sound's image is, which the
+/// hardware layer's handoff and sound step read, and the effect player.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sound {
+    /// `image`'s 18 bytes, `cells`' 16, `pending`'s 4 marks, and the
+    /// bytes `fresh`, `mix_master` and `mix_pan`.
+    pub image: u16,
+    pub cells: u16,
+    pub pending: u16,
+    pub fresh: u16,
+    pub master: u16,
+    pub pan: u16,
+    /// The effect player, an index of [`Program::routines`], when the
+    /// program declares an inline tone: called as each tick publishes,
+    /// before the marks move to the latch (04 §7a ▸ An inline tone).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effects: Option<usize>,
 }
 
 /// The write queue's visible lane (04 §7; 06 ▸ Memory layout): the

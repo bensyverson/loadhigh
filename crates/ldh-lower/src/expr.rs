@@ -82,6 +82,11 @@ impl Lower<'_> {
                         address: slot.offset,
                         ty,
                     }),
+                    None if crate::composite::array_of(&self.m.p.globals[g.index()].ty)
+                        .is_some() =>
+                    {
+                        Err(self.unsupported("a whole array here", o))
+                    }
                     None => Err(self.unsupported("a whole record or vector here", o)),
                 },
                 // A top-level `let` of a number is its folded value.

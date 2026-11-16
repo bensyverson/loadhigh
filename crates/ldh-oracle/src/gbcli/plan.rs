@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 
-use gbcli_protocol::{KeyEvent, RunArgs, WriteArg, WriteKind};
+use gbcli_protocol::{ApuWriteLine, AudioArgs, KeyEvent, RunArgs, WriteArg, WriteKind};
 use ldh_ir::{DisplayRead, FieldType, Layout, LayoutItem, Poke, SCENE_STARTS, TrailAddresses};
 
 use super::drain::{self, Counter, DisplayFieldRead};
@@ -34,6 +34,9 @@ pub struct Plan {
     pub(super) display: Vec<DisplayFieldRead>,
     /// `$measured`'s counters.
     pub(super) measured: Vec<(Counter, u16)>,
+    /// `$sound`: the sound step's code, from and up to, whose writes are
+    /// a record's `sound`.
+    pub(super) sound: Option<(u16, u16)>,
     /// `$scoped`: each path or prefix, and a scene it is compared in, once
     /// per scene its entry lists.
     scoped: Vec<(String, String)>,
@@ -116,6 +119,7 @@ impl Plan {
         let mut excluded = Vec::new();
         let mut display = Vec::new();
         let mut measured = Vec::new();
+        let mut sound = None;
         let mut scoped = Vec::new();
         for item in &layout_map.items {
             match item {
@@ -192,6 +196,9 @@ impl Plan {
                         measured.push((drain::counter(name)?, symbols.resolve(a)?));
                     }
                 }
+                LayoutItem::Sound(w) => {
+                    sound = Some((symbols.resolve(&w.from)?, symbols.resolve(&w.to)?));
+                }
                 LayoutItem::Scoped(m) => {
                     for (p, scenes) in m.iter() {
                         if scenes.names().is_empty() {
@@ -238,6 +245,7 @@ impl Plan {
             excluded,
             display,
             measured,
+            sound,
             scoped,
             symbols: symbols.clone(),
         })
@@ -317,6 +325,12 @@ impl Plan {
             read: self.reads(),
             keys,
             writes,
+            audio: self.sound.map(|_| {
+                Box::new(AudioArgs {
+                    log: true,
+                    ..AudioArgs::default()
+                })
+            }),
             ..RunArgs::default()
         })
     }
@@ -341,10 +355,23 @@ impl Plan {
     }
 
     /// Whether a record's `display` is read at the next boundary, after
-    /// the drain that applies its tick's frame, so a run reads one
-    /// boundary more than it has records (06 ▸ Trace format).
+    /// the drain that applies its tick's frame, or its `sound` logged
+    /// there, by the sound step in the VBlank after the tick publishes; so
+    /// a run reads one boundary more than it has records (06 ▸ Trace
+    /// format).
     pub fn reads_after_drain(&self) -> bool {
-        !self.display.is_empty()
+        !self.display.is_empty() || self.sound.is_some()
+    }
+
+    /// The sound step's writes among a boundary's audio log, in order.
+    pub fn sound_writes(&self, log: &[ApuWriteLine]) -> Option<Vec<(u16, u8)>> {
+        let (from, to) = self.sound?;
+        Some(
+            log.iter()
+                .filter(|w| (from..to).contains(&w.pc))
+                .map(|w| (w.addr, w.value))
+                .collect(),
+        )
     }
 
     /// How many values a boundary's reads answer.
@@ -373,6 +400,9 @@ impl Plan {
         let mut fields: BTreeSet<String> = self.fields.iter().map(|f| f.path.clone()).collect();
         fields.extend(self.pools.iter().map(|(n, _)| format!("pools.{n}")));
         fields.extend(self.display.iter().map(|d| d.path.clone()));
+        if self.sound.is_some() {
+            fields.insert("sound".into());
+        }
         Scope {
             fields,
             live: self.live.iter().map(|(o, _)| o.clone()).collect(),

@@ -216,6 +216,9 @@ SECTION "queue.asm:@LINE@:main side", ROM0
 ; frame is consumed and everything queued lands, unbudgeted, so the
 ; backlog empties and nothing tears (04 §7 ▸ Scene start).
 FlushPublished:
+IF DEF(SOUND)
+	call SoundStep          ; step 5a, which no VBlank runs with the LCD off
+ENDC
 	ldh a, [hFrameReady]
 	and a
 	jr z, .drain

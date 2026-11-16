@@ -43,6 +43,9 @@ pub enum LayoutItem {
     Display(OrderedMap<DisplayField>),
     /// `$measured`: the ROM's counters.
     Measured(OrderedMap<Address>),
+    /// `$sound`: the hardware layer's sound step, whose register writes
+    /// are a record's `sound` (06 ▸ Trace format ▸ Sound in the trace).
+    Sound(SoundWriter),
     /// A key starting with `_`: a note for readers, ignored.
     Note { key: String, text: String },
 }
@@ -91,6 +94,18 @@ pub struct DisplayField {
     #[serde(rename = "type")]
     pub ty: FieldType,
     pub how: DisplayRead,
+}
+
+/// The sound step's code, `from` up to but not including `to`: the
+/// audio log's rows whose writer's PC lies there are the step's writes,
+/// told apart from a music driver's (06 ▸ Trace format ▸ Sound in the
+/// trace). A tick's writes land in the VBlank after it publishes, so a
+/// record's are read at the next boundary, as `$display`'s are.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SoundWriter {
+    pub from: Address,
+    pub to: Address,
 }
 
 /// How a `display` field is read (`spikes/s0/compare.py`).
@@ -206,6 +221,7 @@ impl Serialize for Layout {
                 LayoutItem::Scoped(m) => map.serialize_entry(SCOPED, m)?,
                 LayoutItem::Display(m) => map.serialize_entry(DISPLAY, m)?,
                 LayoutItem::Measured(m) => map.serialize_entry(MEASURED, m)?,
+                LayoutItem::Sound(w) => map.serialize_entry(SOUND, w)?,
                 LayoutItem::Note { key, text } => map.serialize_entry(key, text)?,
             }
         }
@@ -221,6 +237,7 @@ const EXCLUDED: &str = "$excluded";
 const SCOPED: &str = "$scoped";
 const DISPLAY: &str = "$display";
 const MEASURED: &str = "$measured";
+const SOUND: &str = "$sound";
 
 /// The `$measured` counter of scene starts, a u16 the ROM bumps each time
 /// a scene starts, a restart included: `ldh measure` exempts a tick that
@@ -259,6 +276,7 @@ impl<'de> Visitor<'de> for LayoutVisitor {
                 SCOPED => LayoutItem::Scoped(access.next_value()?),
                 DISPLAY => LayoutItem::Display(access.next_value()?),
                 MEASURED => LayoutItem::Measured(access.next_value()?),
+                SOUND => LayoutItem::Sound(access.next_value()?),
                 k if k.starts_with('$') => {
                     return Err(A::Error::custom(format!("unknown layout key `{k}`")));
                 }

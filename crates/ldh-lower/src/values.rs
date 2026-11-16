@@ -91,6 +91,7 @@ impl Lower<'_> {
                 self.enter(join);
             }
             ExprKind::Call(c) => self.builtin_into(c, dst, o)?,
+            ExprKind::Index { base, index } => self.index_into(base, index, dst, o)?,
             _ => return Err(self.unsupported("this expression", o)),
         }
         Ok(())

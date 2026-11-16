@@ -31,7 +31,10 @@ use ldh_ir::{Input, TraceRecord};
 /// A layout with `$display` reads one boundary more: the drain that
 /// applies tick k − 1's frame runs after record k's stop, so record k's
 /// `display` and `measured` are the next boundary's reads (06 ▸ Trace
-/// format; `spikes/s0/compare.py`). `measured.lag` is the frames the run
+/// format; `spikes/s0/compare.py`). A layout with `$sound` does the same:
+/// a tick's sound step runs in the VBlank after it publishes, so record
+/// k's `sound` is the sound step's writes in the next boundary's audio
+/// log. `measured.lag` is the frames the run
 /// has lost since the first boundary.
 pub fn run_rom(
     serve: &mut Serve,
@@ -52,6 +55,8 @@ pub fn run_rom(
             .flat_map(|g| g.pokes.iter().cloned())
             .collect::<Vec<_>>();
         let result = serve.call(Op::Run(plan.boundary(tick, keys, &pokes)?))?;
+        let log = result.audio.as_ref().and_then(|a| a.log.as_deref());
+        let sound = plan.sound_writes(log.unwrap_or_default());
         let values = result
             .reads
             .unwrap_or_default()
@@ -65,7 +70,9 @@ pub fn run_rom(
                 })
             })
             .collect::<Result<Vec<i64>, _>>()?;
-        records.push(plan.decode(&values)?);
+        let mut record = plan.decode(&values)?;
+        record.sound = sound.filter(|w| !w.is_empty());
+        records.push(record);
     }
     let base = records.first().and_then(|r| r.measured).map(|m| m.lag);
     for r in &mut records {
@@ -77,6 +84,7 @@ pub fn run_rom(
         for k in 0..input.ticks as usize {
             records[k].display = records[k + 1].display;
             records[k].measured = records[k + 1].measured;
+            records[k].sound = records[k + 1].sound.take();
         }
         records.pop();
     }

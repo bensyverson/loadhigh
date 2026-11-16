@@ -280,11 +280,21 @@ pub fn bin(
     if width(x) != n || width(b) != n {
         return Err(EmitError::Lir("a wide Bin of mixed widths".into()));
     }
+    // `+|` and `-|` of an unsigned value (patterns.md Errata 47): the
+    // chain's sum or difference, then on its carry every byte the bound.
+    let saturated = match op {
+        Arith::SatAdd | Arith::SatSub if dst.ty().signed() => {
+            return Err(EmitError::NoRow(format!("a signed {op:?}")));
+        }
+        Arith::SatAdd => Some("$FF"),
+        Arith::SatSub => Some("0"),
+        _ => None,
+    };
     let m = |i: u16| match (op, i) {
-        (Arith::Add, 0) => Some("add"),
-        (Arith::Add, _) => Some("adc"),
-        (Arith::Sub, 0) => Some("sub"),
-        (Arith::Sub, _) => Some("sbc"),
+        (Arith::Add | Arith::SatAdd, 0) => Some("add"),
+        (Arith::Add | Arith::SatAdd, _) => Some("adc"),
+        (Arith::Sub | Arith::SatSub, 0) => Some("sub"),
+        (Arith::Sub | Arith::SatSub, _) => Some("sbc"),
         (Arith::And, _) => Some("and"),
         (Arith::Or, _) => Some("or"),
         (Arith::Xor, _) => Some("xor"),
@@ -316,6 +326,15 @@ pub fn bin(
             }
         }
         a.op(format!("ldh [hWide + {i}], a"));
+    }
+    if let Some(bound) = saturated {
+        let ok = a.fresh();
+        a.op(format!("jr nc, {ok}"));
+        a.op(format!("ld a, {bound}"));
+        for i in 0..n {
+            a.op(format!("ldh [hWide + {i}], a"));
+        }
+        a.label(&ok);
     }
     for i in 0..n {
         a.op(format!("ldh a, [hWide + {i}]"));

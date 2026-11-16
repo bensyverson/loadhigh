@@ -8,7 +8,7 @@ use ldh_ir::lir::{Op, Operand, ScriptOwner};
 
 use crate::LowerError;
 use crate::code::Lower;
-use crate::composite::{field_range, fold_leaves, is_composite};
+use crate::composite::{array_of, field_range, fold_leaves, is_composite};
 use crate::statics::Slot;
 
 impl Lower<'_> {
@@ -39,7 +39,7 @@ impl Lower<'_> {
     }
 
     /// The leaves of the value name `n` holds, any type with leaves.
-    fn name_parts(
+    pub(crate) fn name_parts(
         &mut self,
         n: &Name,
         ty: &ast::Type,
@@ -52,7 +52,7 @@ impl Lower<'_> {
                 _ => unreachable!("in_frame names a parameter or local"),
             };
         }
-        if !is_composite(ty) {
+        if !is_composite(ty) && array_of(ty).is_none() {
             return Ok(vec![self.name_operand(n, o)?]);
         }
         Ok(match n {
@@ -181,6 +181,18 @@ impl Lower<'_> {
             PlaceBase::ActorField { actor, field } => self.field_parts(actor, *field, o)?,
         };
         for seg in &p.segs {
+            // An array's element at a constant index is its leaf there
+            // (arrays.rs); a computed index is `assign_at`'s.
+            if let PlaceSeg::Index { base_ty, index } = seg
+                && let Some((_, len)) = array_of(base_ty)
+                && parts.len() == len as usize
+                && let Some(i) = crate::fold::fold(self.m.p, index)
+                    .and_then(|v| usize::try_from(v.raw()).ok())
+                    .filter(|&i| i < parts.len())
+            {
+                parts = vec![parts[i].clone()];
+                continue;
+            }
             let PlaceSeg::Field { base_ty, field } = seg else {
                 return Err(self.unsupported("a place with an index", o));
             };
