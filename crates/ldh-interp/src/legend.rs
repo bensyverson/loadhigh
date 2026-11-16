@@ -2,8 +2,9 @@
 //! maps; 04 §7 ▸ A scene resets itself): each at its cell, with `pos` the
 //! cell's top-left pixel and std.grid's `cell` its coordinates, then the
 //! entry's arguments; a full `recycle` pool replaces its oldest member in
-//! legend order (04 §3 ▸ Recycling pools); a map past one screen stops,
-//! since the camera streamer that would arm its points is not built.
+//! legend order (04 §3 ▸ Recycling pools). A map wider than the screen
+//! has spawn points the camera streamer arms (stream.rs), and one taller
+//! than it stops, since no part settles a vertical band.
 
 use ldh_ir::ast::{self, MapData};
 
@@ -15,18 +16,16 @@ use crate::model::Model;
 use crate::trail::Env;
 use crate::value::{Storage, Val, store_as};
 
-/// What a legend spawn of a map past one screen stops as: such a map's
-/// points are armed by the camera streamer as their columns come into
-/// view (05 ▸ Spawn points in maps), and only a one-screen map's spawn at
-/// the scene's start.
-const STREAMED_SPAWNS: &str =
-    "a legend spawn in a map larger than the screen (its points are the camera streamer's)";
+/// What a legend spawn of a map taller than the screen stops as: such a
+/// map's points are the camera streamer's (05 ▸ Spawn points in maps),
+/// whose band 05 gives for columns alone (question 728).
+pub const STREAMED_SPAWNS: &str = "a legend spawn in a map taller than the screen (the camera streamer's band has no rows: question 728)";
 
 /// The legend's spawns in reading order, live at once (04 §7 ▸ A scene
-/// resets itself), each made by `Exec::legend_spawn`. A map larger
-/// than the target's screen in either direction stops: its points are the
-/// camera streamer's to arm (05 ▸ Spawn points in maps), which is not
-/// built, and making every one at the start would be another meaning.
+/// resets itself), each made by `Exec::legend_spawn`, for a map no larger
+/// than the target's screen. A taller one stops (question 728); a wider
+/// one's points are the camera streamer's (stream.rs ▸ start), and making
+/// every one at the start would be another meaning.
 pub fn legend_spawns<'a>(
     model: &Model<'a>,
     world: &mut World<'a>,
@@ -70,9 +69,15 @@ impl<'a> Exec<'_, 'a> {
     /// full pool making none; the defaults; `pos` the cell's top-left
     /// pixel and, where the kind has a `cell: Cell`, `cell` the cell's
     /// coordinates; then the entry's arguments, which override both. The
-    /// actor is live at once, and its writes are the scene start's, so none
-    /// is in the write log.
-    pub(crate) fn legend_spawn(&mut self, s: &'a ast::LegendSpawn, cell: u8, at: &str) -> R<()> {
+    /// actor is live at once, and its writes are the scene start's (or the
+    /// streamer's in phase 5), so none is in the write log. Gives the
+    /// actor made, None for a full pool.
+    pub(crate) fn legend_spawn(
+        &mut self,
+        s: &'a ast::LegendSpawn,
+        cell: u8,
+        at: &str,
+    ) -> R<Option<OwnerId>> {
         let Some(g) = self.model.group(s.kind.index(), s.pool) else {
             return Err(Unsupported::new("a pool of that kind", at).into());
         };
@@ -82,7 +87,7 @@ impl<'a> Exec<'_, 'a> {
             None => self.recycle(g, at)?,
         };
         let Some(slot) = taken else {
-            return Ok(());
+            return Ok(None);
         };
         let def = &self.model.kinds[self.model.groups[g].kind];
         self.world.groups[g].slots[slot] = Some(Actor {
@@ -124,7 +129,7 @@ impl<'a> Exec<'_, 'a> {
             a.live = true;
         }
         self.world.spawn_order.push((g, slot));
-        Ok(())
+        Ok(Some(id))
     }
 
     /// The legend's value of a field stored as `storage` named `cell`, at

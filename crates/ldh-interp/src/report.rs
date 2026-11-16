@@ -61,6 +61,7 @@ impl DebugCheck {
             DebugCheck::TextTooLong { .. } | DebugCheck::SayTooLong { .. } => "text_too_long",
             DebugCheck::SceneNotCurrent => "scene_not_current",
             DebugCheck::VoiceNotOwned { .. } => "voice_not_owned",
+            DebugCheck::MapEditsOverflow { .. } => "map_edits_overflow",
         }
     }
 }
@@ -166,6 +167,12 @@ impl fmt::Display for DebugCheck {
                 f,
                 "scene {scene} does not own {}, which sound.{call} plays",
                 voice_name(voice)
+            ),
+            // 08's D-MAP-EDITS-OVERFLOW wording.
+            DebugCheck::MapEditsOverflow { ref map, capacity } => write!(
+                f,
+                "map {map} recorded {} edits; capacity {capacity}",
+                u32::from(capacity) + 1
             ),
         }
     }

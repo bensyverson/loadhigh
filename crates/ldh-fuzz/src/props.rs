@@ -60,19 +60,26 @@ pub const NOT_YET_BUILT: &[&str] = &[
     "a task call (stage C)",
     "an `await` (stage C)",
     "a scene setting (part 2)",
-    // Leaf JOXGM2: an `edits N` or `double` map's `settile`, a text hole
+    // Leaf JOXGM2: a `double` map's `settile`, a text hole
     // other than an integer, a bare map's cells, and a named point's cell,
     // which no part gives a tile (question 434; 435's stop went with
     // D-ANIM-NO-EVERY). Leaf x8F39B split the `settile` stop in three, and added a streamed map's legend spawns:
     // a ROM map's `settile` is D-MAP-NEEDS-STORAGE's, which the checker
     // does not build yet.
     "a `settile` on a map that declares neither `ram` nor `edits`",
-    "a `settile` on an `edits` map (its edit log)",
     "a `settile` on a `double` map (the `double` lane)",
     // Leaf AbmTcU: a blit on a `double` map (question 450). One past the
     // hardware map's edge is a debug check (question 573 (a)).
     "a blit on a `double` map (the `double` lane)",
-    "a legend spawn in a map larger than the screen (its points are the camera streamer's)",
+    // Leaf 2fr9u5 built the camera streamer and the `edits` log; these
+    // are its stops (questions 80 (4), 728 and 729).
+    "a legend spawn in a map taller than the screen (the camera streamer's band has no rows: question 728)",
+    "the camera streamer's ring for a `ram` map wider than the hardware's, drawn from its shadow (question 80 (4))",
+    "the camera streamer's spawn points in a `ram` map wider than the screen, which it does not stream (question 80 (4))",
+    "the camera streamer's ring for a `double` map",
+    "the camera streamer's ring for a `cell 16` map",
+    "the camera streamer's rows, for a map taller than the hardware's (question 728)",
+    "the camera streamer's column split over two frames, for a map whose column does not fit the write budget (question 729)",
     "a text hole of this type",
     "a map whose cells the typed AST does not hold",
     "a named point's map cell, which has no tile kind (question 434)",

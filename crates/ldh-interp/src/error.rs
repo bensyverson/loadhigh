@@ -126,6 +126,11 @@ pub enum DebugCheck {
         voice: ldh_ir::ast::Voice,
         call: &'static str,
     },
+    /// A `settile` on an `edits N` map that would log a cell past the
+    /// log's `capacity` N, D-MAP-EDITS-OVERFLOW at run time (04 §7 ▸
+    /// Logic-readable maps; 05 ▸ Camera and streaming: reported, never
+    /// silent). The ROM's log has no room for it.
+    MapEditsOverflow { map: Box<str>, capacity: u16 },
 }
 
 /// The operator of a [`DebugCheck::Overflow`], compound forms included

@@ -244,6 +244,7 @@ test X2 "running level 1 at full speed, no frame shows a column that disagrees w
 }
 
 test X3 "a collected coin stays gone after running 40 tiles right and back" in Play {
+  tick 2                                           // Hero is spawned by tick 0, live from tick 1
   set Hero.pos = (80, 40)                          // on the coins of row 6
   expect within 4: coins >= 1
   hold right for 220                               // ≈ 40 tiles at 1.5 px a tick
@@ -254,7 +255,7 @@ test X3 "a collected coin stays gone after running 40 tiles right and back" in P
 
 test X4 "a walker removed by distance reappears; a squashed one does not" in Play {
   tick 2
-  expect any(walkers, it.pos.x == 96)              // the spawn at column 12
+  expect any(walkers, it.pos.x == 97)              // the spawn at column 12 (x 96), 0.5 px a tick from tick 0
   hold right for 400                               // well past it: despawned by distance
   expect !any(walkers, it.pos.x <= 96)
   hold left for 400

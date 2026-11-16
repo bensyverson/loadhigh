@@ -46,14 +46,11 @@ fn at_cell(grid: &Grid, cx: i64, cy: i64) -> Option<Option<u16>> {
 /// as: D-MAP-NEEDS-STORAGE's to refuse.
 const SETTILE_ROM: &str = "a `settile` on a map that declares neither `ram` nor `edits`";
 
-/// What `settile` on an `edits` map stops as.
-const SETTILE_EDITS: &str = "a `settile` on an `edits` map (its edit log)";
-
 /// What `settile` past the hardware map stops as.
 const SETTILE_STREAMED: &str =
     "a `settile` past the hardware's tile map (the camera streamer's ring)";
 
-/// What `settile` on a `ram double` map stops as: its writes go to the
+/// What `settile` on a `double` map stops as: its writes go to the
 /// `double` lane (04 §7 ▸ A back buffer), which queue.rs does not build.
 const SETTILE_DOUBLE: &str = "a `settile` on a `double` map (the `double` lane)";
 
@@ -179,9 +176,9 @@ impl<'a> Exec<'_, 'a> {
         Ok(Val::Num(Value::new(i64::from(kind), Scalar::U8)))
     }
 
-    /// `settile(m, cx, cy, tile)`: the cell of a `ram` map's shadow, its
-    /// write logged where the record traces the cell, and one visible-lane
-    /// entry of one byte (04 §7).
+    /// `settile(m, cx, cy, tile)`: the cell of a `ram` map's shadow, or of
+    /// an `edits` map's log (edits.rs), its write logged where the record
+    /// traces the cell, and one visible-lane entry of one byte (04 §7).
     pub(crate) fn settile(&mut self, vals: &[Val], at: &str) -> R<()> {
         let [Val::Asset(a), cx, cy, Val::Num(tile)] = vals else {
             return Err(Unsupported::new(crate::value::MISTYPED, at).into());
@@ -190,9 +187,8 @@ impl<'a> Exec<'_, 'a> {
         let data = map_data(self.model, a, at)?;
         let not_built = match (data.storage.cells, data.storage.double) {
             (MapCells::Rom, _) => Some(SETTILE_ROM),
-            (MapCells::Edits(_), _) => Some(SETTILE_EDITS),
-            (MapCells::Ram, true) => Some(SETTILE_DOUBLE),
-            (MapCells::Ram, false) => None,
+            (_, true) => Some(SETTILE_DOUBLE),
+            (MapCells::Ram | MapCells::Edits(_), false) => None,
         };
         if let Some(what) = not_built {
             return Err(Unsupported::new(what, at).into());
@@ -200,9 +196,15 @@ impl<'a> Exec<'_, 'a> {
         outside(&data.rows, cx, cy)?;
         let kind =
             u16::try_from(tile.raw()).map_err(|_| Unsupported::new(crate::value::MISTYPED, at))?;
-        let shadow = self.world.maps[a.index()].get_or_insert_with(|| data.rows.clone());
-        shadow[cy as usize][cx as usize] = Some(kind);
         let name = &self.model.typed.assets[a.index()].name;
+        if let MapCells::Edits(n) = data.storage.cells {
+            // Inside the map, checked above.
+            let cell = (cx as u16, cy as u16);
+            crate::edits::log(self.world, (a, name, &data.rows), n, cell, kind)?;
+        } else {
+            let shadow = self.world.maps[a.index()].get_or_insert_with(|| data.rows.clone());
+            shadow[cy as usize][cx as usize] = Some(kind);
+        }
         let path = format!("maps.{name}.r{cy}c{cx}");
         if self
             .world
@@ -213,23 +215,44 @@ impl<'a> Exec<'_, 'a> {
         {
             self.log_path(path);
         }
-        self.queue_cell(data, kind, cx, cy, at)
+        self.queue_cell(a, data, kind, (cx, cy), at)
     }
 
     /// A map cell's write through the queue: one byte at a `cell 8` map's
     /// cell, and a `cell 16` map's cell as its two rows of two tiles, two
     /// entries of two bytes (open question 451). The map sits at the top
-    /// left of the first hardware map; one larger than it needs the camera
-    /// streamer's ring, which is not built.
-    fn queue_cell(&mut self, data: &MapData, kind: u16, cx: i64, cy: i64, at: &str) -> R<()> {
+    /// left of the first hardware map; one wider than it is the camera
+    /// streamer's ring, where a cell is written at its column's ring
+    /// column while the ring holds it, and not at all otherwise
+    /// (stream.rs ▸ ring_column); a `ram` map past the hardware map is not
+    /// streamed (question 80 (4)).
+    #[inline(never)]
+    fn queue_cell(
+        &mut self,
+        a: AssetId,
+        data: &MapData,
+        kind: u16,
+        (cx, cy): (i64, i64),
+        at: &str,
+    ) -> R<()> {
         let tiles = i64::from(data.cell / 8).max(1);
         let maps = self.model.profile().maps;
+        let col = if crate::stream::ring_needed(self.model, data) == Ok(true) {
+            // A ring-held map is `cell 8`, its column within its u16 width.
+            let ring = crate::stream::ring_column(self.world, a, cx as u16, maps.width_tiles);
+            match ring {
+                Some(c) => i64::from(c),
+                None => return Ok(()),
+            }
+        } else {
+            cx * tiles
+        };
         for r in 0..tiles {
-            let address = u16::try_from(cx * tiles)
+            let address = u16::try_from(col)
                 .ok()
                 .zip(u16::try_from(cy * tiles + r).ok())
                 .and_then(|(c, row)| maps.cell_address(0, c, row))
-                .filter(|_| (cx + 1) * tiles <= i64::from(maps.width_tiles))
+                .filter(|_| col + tiles <= i64::from(maps.width_tiles))
                 .ok_or_else(|| Unsupported::new(SETTILE_STREAMED, at))?;
             let cells: Vec<Cell> = (0..tiles)
                 .map(|c| Cell::Tile {
@@ -301,7 +324,7 @@ pub fn start_settings<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize
                 if data.storage.cells == MapCells::Ram {
                     world.maps[a.index()] = Some(data.rows.clone());
                 }
-                crate::legend::legend_spawns(model, world, data, at)?;
+                crate::stream::start(model, world, a, data, at)?;
             }
             // The box `say` and `dialog` draw into (waits.rs), and the
             // rows the screen shows of the fixed layer (screen.rs); a

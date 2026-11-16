@@ -38,6 +38,7 @@ mod cut;
 mod depth;
 mod dir_vec;
 mod draw;
+mod edits;
 mod effects;
 mod error;
 mod eval;
@@ -71,6 +72,7 @@ mod snapshot;
 mod sound;
 mod start;
 mod stmts;
+mod stream;
 mod table;
 mod task;
 mod test_run;
@@ -386,5 +388,7 @@ pub(crate) fn blank_world<'a>(
         band_line: None,
         replaced: Vec::new(),
         it: Vec::new(),
+        edit_logs: Default::default(),
+        stream: None,
     }
 }

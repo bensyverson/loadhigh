@@ -261,6 +261,12 @@ pub struct World<'a> {
     /// `it` of each `any` or `all` whose predicate is being evaluated,
     /// innermost last (builtins.rs ▸ any_all).
     pub it: Vec<Val>,
+    /// Each `edits N` map's log by asset index, kept for the program's
+    /// life (edits.rs).
+    pub edit_logs: std::collections::BTreeMap<usize, crate::edits::EditLog>,
+    /// The camera streamer of the scene's map, when it is wider than the
+    /// screen (stream.rs).
+    pub stream: Option<crate::stream::Stream>,
 }
 
 impl<'a> World<'a> {

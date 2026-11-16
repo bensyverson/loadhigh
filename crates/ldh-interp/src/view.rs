@@ -7,10 +7,11 @@
 //! The camera is a `v2` of `px`, at (0, 0) at every scene start, and held
 //! to the scene's map at every write: each axis from 0 to the map's size
 //! less the screen's, or the hardware background map's for a scene with
-//! no map. A map larger than the hardware's needs the camera streamer
-//! (05 ▸ Camera and streaming), which is not built: a camera write there
-//! stops the run. A clamped write warns, W-CAMERA-CLAMPED, once per
-//! statement (04 §7 ▸ Camera; question 520 (e), warn.rs).
+//! no map. A map wider than the hardware's is the camera streamer's ring
+//! (05 ▸ Camera and streaming; stream.rs), and a camera write in one the
+//! streamer does not run stops the run. A clamped write warns,
+//! W-CAMERA-CLAMPED, once per statement (04 §7 ▸ Camera; question 520
+//! (e), warn.rs).
 
 use ldh_ir::ast::AssetData;
 use ldh_tables::{Scalar, Value};
@@ -25,9 +26,6 @@ use crate::value::Val;
 /// A `seamless` start's map draw: each row's write and the cells it
 /// lands; empty for a scene with no map.
 pub type SeamlessDraw = Vec<(Write, Vec<Cell>)>;
-
-/// What a camera write in a map larger than the hardware's stops as.
-const STREAMER: &str = "a camera move in a map larger than the hardware's (the camera streamer)";
 
 /// What a `seamless` start's draw of a map larger than the hardware's
 /// stops as.
@@ -126,7 +124,7 @@ pub fn clamp_camera(model: &Model<'_>, world: &mut World<'_>, at: &str) -> R<()>
             if cols * cell > i64::from(p.maps.width_tiles) * tile
                 || rows * cell > i64::from(p.maps.height_tiles) * tile
             {
-                return Err(Unsupported::new(STREAMER, at).into());
+                crate::stream::ring_needed(model, m).map_err(|what| Unsupported::new(what, at))?;
             }
             (cols * cell, rows * cell)
         }

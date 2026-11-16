@@ -359,7 +359,10 @@ pub fn start_scene<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize) -
     // A `ram` map's shadow is the showing scene's, loaded again at every
     // start (04 §7 ▸ A scene resets itself at every start).
     world.maps = vec![None; model.typed.assets.len()];
+    // An `edits` map's log outlives the scene (edits.rs).
+    crate::edits::restore(model, world);
     world.scene_map = None;
+    world.stream = None;
     world.camera = crate::view::origin();
     // A scene's palettes start as the identity (04 §7 ▸ The background's
     // palette), and an `await fade`'s shifts with them (question 496).
@@ -432,16 +435,20 @@ pub(crate) fn free_slot(world: &mut World<'_>, g: usize, s: usize) {
 /// issuer's suspension ended), then this tick's spawns go live, then a
 /// `goto` starts its scene (04 ▸ 3, 04 ▸ 5).
 pub fn phase5<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
+    // The camera streamer's despawns are kills (stream.rs).
+    crate::stream::despawn(model, world);
     for g in 0..world.groups.len() {
         for s in 0..world.groups[g].slots.len() {
             if world.groups[g].slots[s].as_ref().is_some_and(|a| a.killed) {
                 // A killed actor's trails are aborted as it is freed (open
                 // question 243).
+                crate::stream::freed(world, g, s);
                 abort_trails(model, world, OwnerId::Actor { group: g, slot: s })?;
                 free_slot(world, g, s);
             }
         }
     }
+    crate::stream::advance(model, world)?;
     for g in &mut world.groups {
         for a in g.slots.iter_mut().flatten() {
             a.live = true;

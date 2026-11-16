@@ -6,4 +6,5 @@ mod rv86b_probes;
 mod rv88a_probes;
 mod rv93_probes;
 mod sound;
+mod stream;
 mod wave_account;

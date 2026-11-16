@@ -25,6 +25,7 @@ mod clear;
 mod dmg;
 mod queue;
 pub mod sound;
+pub mod stream;
 
 pub use clear::FixedLayer;
 pub use queue::{Entry, Write};

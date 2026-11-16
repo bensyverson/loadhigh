@@ -241,3 +241,7 @@ ldh-gb's multi-byte rows (add, subtract, compare) walk a value's bytes in a carr
 ## 2026-11-16 — Any change to the hardware layer's asm moves `measure_display_off`'s goldens
 
 `crates/ldh/tests/it/measure_display_off.rs` holds `ldh measure`'s exact output for `fixtures/programs/plat.ldh` with `--passes none`, tick by tick (a gameplay worst of 15,872 and a display-off tick of 20,435 M-cycles on 2026-11-16), so a change to `crates/ldh-gb/src/*.asm` — even one that only makes it cheaper — fails the warm suite there, and the fix is to re-run `ldh measure` and update both the JSON asserts and the text golden. It read as a behavioral break the first time (leaf `tsDkvT`).
+
+## 2026-11-16 — The scroller's `hold right` tests kill their hero at the first walker
+
+`spikes/s4/scroller.ldh`'s X2, X4, X5 and X7 hold Right with no jump, so the hero walks into the column-12 walker at x ≈ 123 (tick 77), and later deaths end in `GameOver` at tick 467, after which reading `Hero` is a dead-actor error; spike S7 pokes 99 lives and jumps every 40 ticks for the same reason (`spikes/s7/s7.py` ▸ SCROLL_SCENARIOS). X1 passes only because the dead hero stands still: alive, the camera trails it by one tick's 1.5 px, the scene's `every frame` running before the hero's in the walk. X5 and X6 teleport the hero with `set Hero.pos`, which moves the camera 8 and 32 columns in one tick, a tear on the streamed map (question 729). To exercise the streamer on the real level, make its hazards solid and its walkers harmless (crates/ldh-interp/tests/it/streamer_corpus.rs).

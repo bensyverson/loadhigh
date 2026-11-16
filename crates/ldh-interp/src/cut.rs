@@ -194,6 +194,9 @@ fn run_body<'a>(model: &Model<'a>, world: &mut World<'a>, cut: Cutting<'a>) -> R
         return Err(Unsupported::new(IN_BRANCH, at).into());
     }
     out?;
+    // A camera move in the body has the ring's columns written with its
+    // own writes, at once (stream.rs).
+    crate::stream::columns(model, world);
     world.queue.flush(&mut world.screen);
     if let Some(c) = &mut world.cut {
         c.ran = true;
