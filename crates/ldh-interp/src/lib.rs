@@ -380,6 +380,7 @@ pub(crate) fn blank_world<'a>(
         looks: parts::power_on(model.typed),
         part_waiting: Default::default(),
         in_set: Default::default(),
+        epoch: 0,
         sram: Default::default(),
         bands: Default::default(),
         band_line: None,

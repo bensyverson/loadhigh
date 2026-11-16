@@ -10,14 +10,20 @@ use ldh_tables::{Scalar, Value};
 
 use crate::error::{Fault, R, Unsupported};
 
-/// A live actor's identity: its walk group, its slot there and the slot's
-/// generation when the reference was made (04 ▸ 3; 06 ▸ Trace).
+/// A live actor's identity: its walk group, its slot there, the slot's
+/// generation when the reference was made (04 ▸ 3; 06 ▸ Trace), and the
+/// scene start it was made in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ActorRef {
     pub group: usize,
     pub slot: usize,
     /// Every reuse counted, unwrapped (memory.rs ▸ Group).
     pub generation: u32,
+    /// The scene start the actor lived in (memory.rs ▸ World::epoch): every
+    /// actor ends with its scene (04 §3 ▸ Lifecycle), and a scene's start
+    /// counts generations from 0 again, so the generation alone would
+    /// read the next scene's actor in that slot as this one.
+    pub epoch: u32,
 }
 
 /// A value as evaluation produces it.

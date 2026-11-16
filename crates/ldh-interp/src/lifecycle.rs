@@ -340,6 +340,10 @@ pub fn empty_groups<'a>(model: &Model<'a>) -> Vec<Group<'a>> {
 /// spawns is the new scene's (review rv25 F6).
 pub fn start_scene<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize) -> R<()> {
     let def = &model.scenes[index];
+    // The old scene's actors end here, so a reference to one kept in a
+    // `var` reads `none` from now on (03 ▸ Optional references), though
+    // this start counts the slots' generations from 0 again.
+    world.epoch = world.epoch.wrapping_add(1);
     world.groups = empty_groups(model);
     world.spawn_order.clear();
     world.suspension = None;

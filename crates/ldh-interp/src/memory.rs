@@ -243,6 +243,10 @@ pub struct World<'a> {
     pub part_waiting: std::collections::BTreeMap<(usize, u16), u32>,
     /// The parted sprites whose tiles the stream set carries (parts.rs).
     pub in_set: crate::parts::InSet,
+    /// Scene starts since power-on, a power cycle's included (lifecycle.rs
+    /// ▸ start_scene): a reference made under another epoch names an actor
+    /// that ended with its scene, so it reads `none`. Never traced.
+    pub epoch: u32,
     /// Save memory: each slot saved to, its `saved` vars' values (save.rs).
     pub sram: std::collections::BTreeMap<u8, Vec<Val>>,
     /// What the current scene's bands gave each line at the last phase 6
@@ -296,6 +300,9 @@ impl<'a> World<'a> {
     /// low 8 bits, so a reference that differs from its slot past them
     /// would read as live there: a debug check (03 ▸ Actor references).
     pub fn resolve(&self, r: ActorRef) -> Result<Option<&Actor<'a>>, DebugCheck> {
+        if r.epoch != self.epoch {
+            return Ok(None);
+        }
         let g = &self.groups[r.group];
         let now = g.generations[r.slot];
         if now == r.generation {
@@ -321,6 +328,7 @@ impl<'a> World<'a> {
             group,
             slot,
             generation: self.groups[group].generations[slot],
+            epoch: self.epoch,
         }
     }
 

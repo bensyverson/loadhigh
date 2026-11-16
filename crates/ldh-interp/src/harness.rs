@@ -268,6 +268,9 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
                 };
                 let mut next = Interp::ready(self.checked, &start).map_err(Halt::Stop)?;
                 next.world.sram = std::mem::take(&mut self.interp.world.sram);
+                // A reference a `saved` var kept names an actor that ended
+                // at power-off, so the count of scene starts goes on.
+                next.world.epoch = self.interp.world.epoch;
                 // The warnings so far are the run's, not the machine's: a
                 // copy, so a power-on that stops keeps them.
                 next.world.warnings = self.interp.world.warnings.clone();

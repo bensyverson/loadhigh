@@ -106,6 +106,7 @@ mod rv99_probes;
 mod saved;
 mod say_length;
 mod say_share;
+mod scene_refs;
 mod seamless;
 mod seamless_fade;
 mod semantics;
