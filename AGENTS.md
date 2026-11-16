@@ -15,6 +15,8 @@ The toolchain is the Cargo workspace at the repo root, one crate per job under `
 
 Review baseline: 2026-11-09T00:00:00-06:00
 
+**Where the checker stops** (rulings ▸ Ninety-seventh round): the interpreter and the ROM agree exactly, and a divergence is a bug. The checker refuses what is common or cheap to prove; a new escape path in the start-order and scene-current rules goes to project/backlog.md, not a fix, unless a real program meets it.
+
 ## Briefing builders
 
 Two local additions to delegation.md's briefing template (not overrides).
