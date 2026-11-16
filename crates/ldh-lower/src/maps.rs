@@ -128,12 +128,20 @@ pub(crate) fn maps(
 }
 
 impl Lower<'_> {
-    /// A `props_at` or `tile_at` call's three operands: the map handle and
-    /// the cell's column and row as `i16`s.
-    fn cell_args(&mut self, args: &[Arg], o: &Origin) -> Result<[Operand; 3], LowerError> {
+    /// A `props_at`, `tile_at` or `settile` call's (`what`'s) first three
+    /// operands: the map handle and the cell's column and row as `i16`s;
+    /// refused by name where the handle can name a `ram` map a scene the
+    /// code runs in does not show (run_scenes.rs ▸ ram_map_reach).
+    fn cell_args(
+        &mut self,
+        args: &[Arg],
+        what: &str,
+        o: &Origin,
+    ) -> Result<[Operand; 3], LowerError> {
         let [Arg::Value(m), Arg::Value(cx), Arg::Value(cy)] = args else {
             return Err(LowerError::Internal("a map read of other arguments".into()));
         };
+        self.ram_map_reach(m, what, o)?;
         let map = self.expr(m)?;
         let mut xy = Vec::new();
         for v in [cx, cy] {
@@ -167,7 +175,7 @@ impl Lower<'_> {
         c: &ast::Call,
         o: &Origin,
     ) -> Result<Vec<Operand>, LowerError> {
-        let [map, cx, cy] = self.cell_args(&c.args, o)?;
+        let [map, cx, cy] = self.cell_args(&c.args, "props_at", o)?;
         let flags = self.temp(&ast::Type::Scalar(Scalar::U8), o)?;
         self.op(
             o,
@@ -195,7 +203,7 @@ impl Lower<'_> {
         f: ast::FieldIx,
         o: &Origin,
     ) -> Result<Operand, LowerError> {
-        let [map, cx, cy] = self.cell_args(&c.args, o)?;
+        let [map, cx, cy] = self.cell_args(&c.args, "props_at", o)?;
         let flags = self.temp(&ast::Type::Scalar(Scalar::U8), o)?;
         self.op(
             o,
@@ -266,9 +274,51 @@ impl Lower<'_> {
                 o,
             ));
         }
-        let [map, cx, cy] = self.cell_args(&c.args[..3], o)?;
+        self.settile_in_hardware(m, &c.args[1..3], o)?;
+        let allow_tear = self.allow_tear("`settile`", o)?;
+        let [map, cx, cy] = self.cell_args(&c.args[..3], "settile", o)?;
         let tile = self.expr(t)?;
-        self.op(o, Op::SetTile { map, cx, cy, tile });
+        self.op(
+            o,
+            Op::SetTile {
+                map,
+                cx,
+                cy,
+                tile,
+                allow_tear,
+            },
+        );
+        Ok(())
+    }
+
+    /// Refuses a `settile` at a constant cell of the map past the hardware
+    /// map's columns or rows, which the interpreter stops (the camera
+    /// streamer's ring; ldh-interp assets.rs ▸ queue_cell); one known only
+    /// at run time stops the ROM there (ldh-gb maps.asm ▸ MapSetTile).
+    fn settile_in_hardware(&self, m: &ast::Expr, xy: &[Arg], o: &Origin) -> Result<(), LowerError> {
+        let ast::ExprKind::Name(ast::Name::Asset(a)) = m.kind else {
+            return Ok(());
+        };
+        let Some(AssetData::Map(d)) = self.m.p.assets.get(a.index()).map(|d| &d.data) else {
+            return Ok(());
+        };
+        let hw = self.m.profile().maps;
+        let bounds = [
+            (d.rows.first().map_or(0, Vec::len), hw.width_tiles),
+            (d.rows.len(), hw.height_tiles),
+        ];
+        for (arg, (cells, hw)) in xy.iter().zip(bounds) {
+            let Arg::Value(e) = arg else { continue };
+            let Some(v) = crate::fold::fold(self.m.p, e).map(|v| v.raw()) else {
+                continue;
+            };
+            if v >= i64::from(hw) && usize::try_from(v).is_ok_and(|v| v < cells) {
+                return Err(self.unsupported(
+                    "a `settile` past the hardware's tile map (the camera streamer's ring)",
+                    o,
+                ));
+            }
+        }
         Ok(())
     }
 
@@ -279,7 +329,7 @@ impl Lower<'_> {
         dst: Operand,
         o: &Origin,
     ) -> Result<(), LowerError> {
-        let [map, cx, cy] = self.cell_args(&c.args, o)?;
+        let [map, cx, cy] = self.cell_args(&c.args, "tile_at", o)?;
         self.op(o, Op::TileAt { dst, map, cx, cy });
         Ok(())
     }

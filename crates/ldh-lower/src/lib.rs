@@ -40,6 +40,7 @@ mod places;
 mod program;
 mod races;
 mod routines;
+mod run_scenes;
 mod scene_maps;
 mod settings;
 mod sprites;

@@ -73,6 +73,9 @@ pub(crate) struct ScriptCode {
     pub wait_ns: Vec<u32>,
     /// The callables it calls through K1.
     pub called: Vec<usize>,
+    /// The scenes it can run in (run_scenes.rs); None for a routine
+    /// lowered only to find what it calls.
+    pub run_scenes: Option<Vec<usize>>,
 }
 
 /// One script being lowered.
@@ -129,6 +132,9 @@ pub(crate) struct Lower<'a> {
     pub routine: Option<usize>,
     /// The callables this code calls through K1, first call first.
     pub called: Vec<usize>,
+    /// The scenes this code can run in (run_scenes.rs); None while a
+    /// routine is lowered only to find what it calls.
+    pub run_scenes: Option<Vec<usize>>,
     pub emits: Vec<EmitSite>,
     pub sites: Vec<usize>,
     pub kills: bool,
@@ -181,6 +187,7 @@ impl<'a> Lower<'a> {
             inline_exits: Vec::new(),
             routine: None,
             called: Vec::new(),
+            run_scenes: Some(crate::run_scenes::of_owner(statics, owner)),
             emits: Vec::new(),
             sites: Vec::new(),
             kills: false,
@@ -202,6 +209,7 @@ impl<'a> Lower<'a> {
             until_blocks: self.until_blocks,
             wait_ns: self.wait_ns,
             called: self.called,
+            run_scenes: self.run_scenes,
         }
     }
 
@@ -467,6 +475,7 @@ fn stmt_name(s: &StmtKind) -> &'static str {
         StmtKind::Destructure { .. } => "a destructuring `let`",
         StmtKind::Spawn { .. } => "a spawn with `else`",
         StmtKind::Goto { .. } => "`goto … seamless`",
+        StmtKind::Kill(ast::KillTarget::SelfActor) => "`kill`",
         StmtKind::Kill(_) => "a `kill` of another actor",
         StmtKind::Play(_) | StmtKind::Music(_) => "sound",
         StmtKind::Text(_) => "text",

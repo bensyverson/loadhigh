@@ -39,13 +39,21 @@ MapTileAt::
 ; patterns.md Errata 23): the shadow cell = the kind, then one byte, the
 ; kind's tile, queued on the visible lane at the cell's place in the
 ; picture (origin + 32 cy + cx). A cell off the map, which the
-; interpreter's bounds check stops, does nothing. DE kept.
+; interpreter's bounds check stops, does nothing; one past the hardware
+; map's 32 columns or rows, which the interpreter stops as the camera
+; streamer's (not built), stops the ROM at MapPastHardware. DE kept.
 IF DEF(QUEUE)
 MapSetTile::
 	push de
 	ldh [hMapH], a
 	call MapCell
 	jr c, .done
+	ldh a, [hMapX]          ; on the map, so hMapX + 1 and hMapY + 1 are 0
+	cp 32
+	jr nc, MapPastHardware
+	ldh a, [hMapY]
+	cp 32
+	jr nc, MapPastHardware
 	ldh a, [hMapT]
 	ld [hl], a              ; the shadow cell
 	ldh a, [hMapH]
@@ -86,6 +94,10 @@ MapSetTile::
 .done
 	pop de
 	ret
+
+MapPastHardware:
+	ld b, b
+	jr MapPastHardware
 ENDC
 
 ; HL = map A's descriptor.

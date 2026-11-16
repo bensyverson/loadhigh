@@ -36,6 +36,7 @@ fn root_leaves(r: ast::RootField) -> Vec<Leaf> {
             rel: 0,
             ty,
             path: String::new(),
+            traced: true,
         }]
     };
     match r {
@@ -46,6 +47,7 @@ fn root_leaves(r: ast::RootField) -> Vec<Leaf> {
                 rel: 3 * i as u16,
                 ty: Scalar::Px,
                 path: format!(".{axis}"),
+                traced: true,
             })
             .collect(),
         ast::RootField::Flip | ast::RootField::Visible => one(Scalar::Bool),
@@ -139,6 +141,7 @@ impl Statics {
                     offset: slot.offset + l.rel,
                     ty: l.ty,
                     start,
+                    traced: l.traced,
                 })
                 .collect()
         };
@@ -290,6 +293,19 @@ impl Statics {
     ) -> Result<(u16, Option<Scalar>), LowerError> {
         let s = self.kind_slot(kind, f)?;
         Ok((s.offset, s.scalar()))
+    }
+
+    /// The offsets of a vector kind field's `x` and `y`: `pos`'s are 3
+    /// apart (a `px` and its subpixel), any other's as its leaves fall.
+    pub fn kind_vector(&self, kind: usize, f: ast::FieldIx) -> Result<[u16; 2], LowerError> {
+        let s = self.kind_slot(kind, f)?;
+        match s.leaves.as_slice() {
+            [x, y] if x.path == ".x" && y.path == ".y" => Ok([s.offset + x.rel, s.offset + y.rel]),
+            _ => Err(LowerError::Internal(format!(
+                "kind {kind}'s field {} is not a vector",
+                f.index()
+            ))),
+        }
     }
 
     /// Where a kind keeps field `f`.

@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 
 use ldh_ir::ast::{self, Arg, ExprKind, Glyph, Layer, Origin, TemplatePart};
-use ldh_ir::lir::{Op, ScriptOwner, Term, TextPiece};
+use ldh_ir::lir::{Compare, Cond, Op, Operand, Term, TextPiece};
 use ldh_tables::Scalar;
 
 use crate::LowerError;
@@ -63,17 +63,67 @@ impl Lower<'_> {
         if t.speed.is_some() {
             return Err(self.unsupported("a `text … speed` (a variable font's wait)", o));
         }
-        let fixed = match t.layer {
-            Some(l) => l == Layer::Fixed,
-            None => self
-                .owner_scenes()
-                .iter()
-                .any(|s| ast::default_text_layer(&s.settings) == Layer::Fixed),
-        };
         let col = self.position(&t.x, o)?;
         let row = self.position(&t.y, o)?;
-        let map = u8::from(fixed);
-        self.text_to(o, &t.text, Place::At { col, row, map })
+        let at = |fixed: bool| Place::At {
+            col,
+            row,
+            map: u8::from(fixed),
+        };
+        if let Some(l) = t.layer {
+            return self.text_to(o, &t.text, at(l == Layer::Fixed));
+        }
+        let (fixed, of) = self.fixed_default_scenes().unwrap_or_default();
+        if fixed.is_empty() || fixed.len() == of {
+            return self.text_to(o, &t.text, at(!fixed.is_empty()));
+        }
+        // Code that runs in scenes of both defaults (a kind that a scene
+        // with a `hud` and one without both hold): the running scene's,
+        // by a test of the scene byte (review rv126 F2).
+        let scene = self
+            .statics
+            .words
+            .iter()
+            .find(|w| w.name == "wScene")
+            .map(|w| w.address)
+            .ok_or_else(|| LowerError::Internal("no wScene".into()))?;
+        let (to_fixed, to_back, join) = (self.new_block(o), self.new_block(o), self.new_block(o));
+        for (i, &s) in fixed.iter().enumerate() {
+            let next = if i + 1 < fixed.len() {
+                self.new_block(o)
+            } else {
+                to_back
+            };
+            let cond = Cond::Compare {
+                op: Compare::Eq,
+                a: Operand::Abs {
+                    address: scene,
+                    ty: Scalar::U8,
+                },
+                b: Operand::Imm {
+                    value: s as i64,
+                    ty: Scalar::U8,
+                },
+            };
+            self.finish(
+                o,
+                Term::If {
+                    cond,
+                    then: to_fixed,
+                    otherwise: next,
+                },
+            );
+            if next != to_back {
+                self.enter(next);
+            }
+        }
+        for (b, fixed) in [(to_fixed, true), (to_back, false)] {
+            self.enter(b);
+            self.text_to(o, &t.text, at(fixed))?;
+            self.finish(o, Term::Goto(join));
+        }
+        self.enter(join);
+        Ok(())
     }
 
     /// `center(s, row)`: a background row, from column (width − n) ÷ 2,
@@ -84,29 +134,6 @@ impl Lower<'_> {
         };
         let row = self.position(row, o)?;
         self.text_to(o, text, Place::Center { row })
-    }
-
-    /// The scenes the code being lowered can run in.
-    fn owner_scenes(&self) -> Vec<&ast::SceneDecl> {
-        let scenes: Vec<usize> = match self.owner {
-            ScriptOwner::Scene(s) => vec![s],
-            ScriptOwner::Kind(k) => {
-                let mut v: Vec<usize> = self
-                    .statics
-                    .groups
-                    .iter()
-                    .filter(|g| g.kind == k)
-                    .flat_map(|g| g.scenes.iter().copied())
-                    .collect();
-                v.sort_unstable();
-                v.dedup();
-                v
-            }
-        };
-        scenes
-            .into_iter()
-            .map(|s| &self.m.p.scenes[self.m.scenes[s].index()])
-            .collect()
     }
 
     fn position(&self, e: &ast::Expr, o: &Origin) -> Result<i64, LowerError> {
@@ -133,14 +160,7 @@ impl Lower<'_> {
             self.enter(join);
             return Ok(());
         }
-        let scenes = self.owner_scenes();
-        let allow_tear = scenes.first().is_some_and(|s| s.allow_tear);
-        if scenes.iter().any(|s| s.allow_tear != allow_tear) {
-            return Err(self.unsupported(
-                "a text in a kind whose scenes differ in `allow tear` (the group's flag at run time)",
-                o,
-            ));
-        }
+        let allow_tear = self.allow_tear("text", o)?;
         let (pieces, len, holes) = self.pieces(e)?;
         if len > MAX_TEXT {
             return Err(self.unsupported("a text of more than 128 glyphs (the drain's copier)", o));

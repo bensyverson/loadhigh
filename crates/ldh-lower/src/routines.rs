@@ -22,7 +22,10 @@ pub(crate) fn finish(m: &Model<'_>, code: Vec<ScriptCode>, ids: &[usize]) -> Vec
 }
 
 /// Lowers every routine the code calls, appending each to `code`; the
-/// callables' ids in routine order.
+/// callables' ids in routine order. Twice: first to find the call graph,
+/// each routine lowered with its scenes unknown, then each lowered for
+/// the scenes its callers run in (run_scenes.rs), the program's suspend
+/// sites as the trails left them.
 pub(crate) fn lower_all(
     m: &Model<'_>,
     statics: &Statics,
@@ -31,6 +34,8 @@ pub(crate) fn lower_all(
     site_pooled: &mut Vec<bool>,
     literals: &mut crate::text::Literals,
 ) -> Result<Vec<usize>, LowerError> {
+    let trails = code.len();
+    let sites = (*site_count, site_pooled.clone());
     let mut routine_ids: Vec<usize> = Vec::new();
     let mut next = 0;
     loop {
@@ -52,11 +57,26 @@ pub(crate) fn lower_all(
                 m,
                 statics,
                 id,
+                None,
                 site_count,
                 site_pooled,
                 literals,
             )?);
         }
+    }
+    let scenes = routine_scenes(code, trails, &routine_ids);
+    code.truncate(trails);
+    (*site_count, *site_pooled) = sites;
+    for (&id, scenes) in routine_ids.iter().zip(scenes) {
+        code.push(lower_routine(
+            m,
+            statics,
+            id,
+            Some(scenes),
+            site_count,
+            site_pooled,
+            literals,
+        )?);
     }
     for c in code.iter_mut() {
         for b in &mut c.blocks {
@@ -73,19 +93,54 @@ pub(crate) fn lower_all(
     Ok(routine_ids)
 }
 
+/// Each routine's scenes (in `routine_ids`' order): every scene a script
+/// that calls it can run in, through any chain of calls. The call graph is
+/// acyclic (04 §5), so this settles within as many rounds as routines.
+fn routine_scenes(code: &[ScriptCode], trails: usize, routine_ids: &[usize]) -> Vec<Vec<usize>> {
+    let mut scenes: Vec<Vec<usize>> = vec![Vec::new(); routine_ids.len()];
+    let at = |id: usize| routine_ids.iter().position(|&r| r == id);
+    loop {
+        let mut changed = false;
+        for (i, c) in code.iter().enumerate() {
+            let from: Vec<usize> = if i < trails {
+                c.run_scenes.clone().unwrap_or_default()
+            } else {
+                scenes[i - trails].clone()
+            };
+            for r in c.called.iter().filter_map(|&id| at(id)) {
+                for &s in &from {
+                    if !scenes[r].contains(&s) {
+                        scenes[r].push(s);
+                        changed = true;
+                    }
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    for s in &mut scenes {
+        s.sort_unstable();
+    }
+    scenes
+}
+
 /// A `proc` or `fn` as K1's routine: its body, ending in `ret` (T5).
 fn lower_routine(
     m: &Model<'_>,
     statics: &Statics,
     id: usize,
+    run_scenes: Option<Vec<usize>>,
     site_count: &mut usize,
     site_pooled: &mut Vec<bool>,
     literals: &mut crate::text::Literals,
 ) -> Result<ScriptCode, LowerError> {
     let decl = &m.p.callables[id];
     let o = &decl.origin;
-    // The owner is never read: a routine's names are its frame's, and a
-    // scene field is at its absolute address (calls.rs).
+    // The owner names no scene: a routine's names are its frame's, a
+    // scene field is at its absolute address (calls.rs), and the scenes it
+    // runs in are its callers' (`run_scenes`).
     let mut l = Lower::new(
         m,
         statics,
@@ -96,6 +151,7 @@ fn lower_routine(
         literals,
     );
     l.routine = Some(id);
+    l.run_scenes = run_scenes;
     l.turn = Turn::NESTED;
     let entry = l.new_block(o);
     l.enter(entry);

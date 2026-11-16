@@ -92,10 +92,11 @@ impl Lower<'_> {
             let (offset, ty) = self.statics.kind_field(kind, a.field)?;
             match (&a.value.kind, ty) {
                 (ast::ExprKind::Vector { x, y }, None) => {
+                    let [at_x, at_y] = self.statics.kind_vector(kind, a.field)?;
                     let x = self.expr(x)?;
                     let y = self.expr(y)?;
-                    args.push((offset, x));
-                    args.push((offset + 3, y));
+                    args.push((at_x, x));
+                    args.push((at_y, y));
                 }
                 (_, Some(_)) => {
                     let v = self.expr(&a.value)?;

@@ -555,7 +555,7 @@ start S
 }
 
 /// `source` is refused by ldh-lower, the refusal naming `why`.
-fn refused_by_name(name: &str, source: &str, why: &str) {
+pub(crate) fn refused_by_name(name: &str, source: &str, why: &str) {
     let file = format!("{name}.ldh");
     let parses = vec![ldh_syntax::check(&file, source)];
     let checked = ldh_check::check(&parses);

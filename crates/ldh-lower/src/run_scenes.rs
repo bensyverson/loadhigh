@@ -1,0 +1,151 @@
+//! The scenes the code being lowered can run in, and what hangs on them:
+//! a scene's own code runs in it; a kind's in every scene that holds or
+//! spawns it (its slot groups' scenes); a K1 routine's in every scene its
+//! callers run in (routines.rs). A `text` with no layer takes the running
+//! scene's default (ldh-interp draw.rs ▸ text), a write opts its group in
+//! to tearing by the running scene's `allow tear`, and a `ram` map's
+//! shadow is the showing scene's (patterns.md Errata 23): what differs
+//! between those scenes, the ROM cannot follow, so it is refused by name.
+
+use ldh_ir::ast::{self, AssetData, AssetId, ExprKind, Layer, Name, Origin};
+use ldh_ir::lir::ScriptOwner;
+
+use crate::LowerError;
+use crate::code::Lower;
+use crate::model::Model;
+use crate::statics::Statics;
+
+/// The scenes (walk order) code of `owner` can run in.
+pub(crate) fn of_owner(statics: &Statics, owner: ScriptOwner) -> Vec<usize> {
+    match owner {
+        ScriptOwner::Scene(s) => vec![s],
+        ScriptOwner::Kind(k) => {
+            let mut v: Vec<usize> = statics
+                .groups
+                .iter()
+                .filter(|g| g.kind == k)
+                .flat_map(|g| g.scenes.iter().copied())
+                .collect();
+            v.sort_unstable();
+            v.dedup();
+            v
+        }
+    }
+}
+
+/// The map asset scene `si` shows, if its `map` setting names one.
+fn shown_by_scene(m: &Model<'_>, si: usize) -> Option<AssetId> {
+    crate::scene_maps::named(m, si).map(|(a, _)| a)
+}
+
+impl Lower<'_> {
+    /// The scenes the code being lowered can run in; None while a
+    /// routine's callers are still being found (routines.rs), when nothing
+    /// that hangs on them is kept.
+    fn scene_decls(&self) -> Option<Vec<&ast::SceneDecl>> {
+        let scenes = self.run_scenes.as_ref()?;
+        Some(
+            scenes
+                .iter()
+                .map(|&s| &self.m.p.scenes[self.m.scenes[s].index()])
+                .collect(),
+        )
+    }
+
+    fn scene_name(&self, s: usize) -> &str {
+        &self.m.p.scenes[self.m.scenes[s].index()].name
+    }
+
+    /// The scenes the code can run in whose default text layer is the
+    /// fixed layer (a `hud`'s): where a `text` with no layer goes to the
+    /// window's map, the running scene's default (ldh-interp draw.rs ▸
+    /// text), and the number of scenes it can run in. None while the
+    /// scenes are unknown.
+    pub(crate) fn fixed_default_scenes(&self) -> Option<(Vec<usize>, usize)> {
+        let scenes = self.run_scenes.as_ref()?;
+        let fixed = scenes
+            .iter()
+            .copied()
+            .filter(|&s| {
+                let d = &self.m.p.scenes[self.m.scenes[s].index()];
+                ast::default_text_layer(&d.settings) == Layer::Fixed
+            })
+            .collect();
+        Some((fixed, scenes.len()))
+    }
+
+    /// Whether a write (`what`) opts its tick's group in to tearing: the
+    /// running scene's `allow tear`, the same in every scene the code can
+    /// run in, or refused by name.
+    pub(crate) fn allow_tear(&self, what: &str, o: &Origin) -> Result<bool, LowerError> {
+        let Some(scenes) = self.scene_decls() else {
+            return Ok(false);
+        };
+        let allow = scenes.first().is_some_and(|s| s.allow_tear);
+        if scenes.iter().any(|s| s.allow_tear != allow) {
+            return Err(self.unsupported(
+                &format!(
+                    "a {what} in code that runs in scenes that differ in `allow tear` (the group's flag at run time)"
+                ),
+                o,
+            ));
+        }
+        Ok(allow)
+    }
+
+    /// Refuses a `what` (`props_at`, `tile_at`, `settile`) of map `map`
+    /// from code that can run in a scene that does not show a `ram` map
+    /// the handle can name: the ROM's rows of a `ram` map are its shadow,
+    /// in the showing scene's arm of the scene memory union, which another
+    /// scene's memory overlays (review rv126 F1). A handle held in a
+    /// place can name any shadowed map of its tileset (any at all for a
+    /// bare `map`).
+    pub(crate) fn ram_map_reach(
+        &self,
+        map: &ast::Expr,
+        what: &str,
+        o: &Origin,
+    ) -> Result<(), LowerError> {
+        let Some(scenes) = self.run_scenes.as_ref() else {
+            return Ok(());
+        };
+        let tileset = |a: AssetId| match self.m.p.assets.get(a.index()).map(|d| &d.data) {
+            Some(AssetData::Map(d)) => Some(d.tileset),
+            _ => None,
+        };
+        let named = match map.kind {
+            ExprKind::Name(Name::Asset(a)) => Some(a),
+            _ => None,
+        };
+        let candidates = (0..self.m.p.assets.len() as u32)
+            .map(AssetId)
+            .filter(|&a| crate::scene_maps::ram_shown(self.m, a))
+            .filter(|&a| match (named, &map.ty) {
+                (Some(n), _) => a == n,
+                (None, ast::Type::Map(ts)) => tileset(a) == Some(*ts),
+                (None, _) => true,
+            });
+        for a in candidates {
+            let Some(&away) = scenes
+                .iter()
+                .find(|&&s| shown_by_scene(self.m, s) != Some(a))
+            else {
+                continue;
+            };
+            let name = &self.m.p.assets[a.index()].name;
+            let through = if named.is_some() {
+                String::new()
+            } else {
+                " (through a map value that can name it)".to_owned()
+            };
+            return Err(self.unsupported(
+                &format!(
+                    "a `{what}` of `ram` map `{name}`{through} from code that can run in scene `{}`, which does not show it (its shadow is the showing scene's memory)",
+                    self.scene_name(away)
+                ),
+                o,
+            ));
+        }
+        Ok(())
+    }
+}

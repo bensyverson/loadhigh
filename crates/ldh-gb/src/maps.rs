@@ -116,14 +116,19 @@ pub(crate) fn read(
 }
 
 /// `settile`: the column, row and kind into hMapX, hMapY and hMapT, the
-/// handle into A, then `MapSetTile`.
+/// handle into A, then `MapSetTile`; first, with `allow_tear`, the tick's
+/// group opted in to tearing, as a text's is (text.rs ▸ text).
 pub(crate) fn settile(
     a: &mut Asm,
     map: &Operand,
     cx: &Operand,
     cy: &Operand,
     tile: &Operand,
+    allow_tear: bool,
 ) -> Result<(), EmitError> {
+    if allow_tear {
+        a.op("call TearOptIn");
+    }
     for (o, word) in [(cx, "hMapX"), (cy, "hMapY")] {
         if o.ty().bytes() != 2 {
             return Err(EmitError::Lir(

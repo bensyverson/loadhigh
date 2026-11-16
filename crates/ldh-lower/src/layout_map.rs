@@ -66,7 +66,7 @@ pub fn layout_map(p: &lir::Program) -> Layout {
         word(p, "wRng"),
         FieldType::Scalar(Scalar::U16),
     ));
-    for v in &p.vars {
+    for v in p.vars.iter().filter(|v| v.traced) {
         items.push(field(
             format!("vars.{}", v.name),
             v.offset,
@@ -77,7 +77,7 @@ pub fn layout_map(p: &lir::Program) -> Layout {
     let mut excluded = OrderedMap::default();
     let multi = p.scenes.len() > 1;
     for s in &p.scenes {
-        for f in &s.fields {
+        for f in s.fields.iter().filter(|f| f.traced) {
             let path = format!("scene_fields.{}", f.name);
             let elsewhere = p
                 .scenes
@@ -147,7 +147,7 @@ pub fn layout_map(p: &lir::Program) -> Layout {
                 base + 1,
                 FieldType::Scalar(Scalar::U8),
             ));
-            for f in &kind.fields {
+            for f in kind.fields.iter().filter(|f| f.traced) {
                 items.push(field(
                     format!("{path}.{}", f.name),
                     base + f.offset,

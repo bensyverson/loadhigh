@@ -215,13 +215,17 @@ pub enum Op {
     /// `settile(map, cx, cy, tile)` (K10; patterns.md Errata 23): the
     /// `ram` map's shadow cell = `tile` (a `u8` kind), and one byte, the
     /// kind's tile, queued on the visible lane at the cell's place in the
-    /// scene's picture. `map` is a handle, `cx` and `cy` `i16`s in range
-    /// (the interpreter's bounds check).
+    /// scene's picture, its tick's group opted in to tearing when
+    /// `allow_tear`. `map` is a handle, `cx` and `cy` `i16`s in range
+    /// (the interpreter's bounds check); a cell past the hardware map's
+    /// columns or rows stops the ROM, as the interpreter stops it.
     SetTile {
         map: Operand,
         cx: Operand,
         cy: Operand,
         tile: Operand,
+        #[serde(default, skip_serializing_if = "is_false")]
+        allow_tear: bool,
     },
     /// Mark the current slot kill-pending (K4).
     Kill,

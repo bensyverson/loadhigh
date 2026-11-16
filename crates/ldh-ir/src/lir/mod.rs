@@ -145,6 +145,10 @@ pub struct Field {
     pub ty: ldh_tables::Scalar,
     /// The value the field starts with, raw.
     pub start: i64,
+    /// Whether the trace carries it: a map value (an asset) has no raw
+    /// form in the trace, so the interpreter leaves it out (ldh-interp
+    /// trace.rs ▸ flatten) and the layout map does too.
+    pub traced: bool,
 }
 
 /// A trail's record shape (06 ▸ Trails; patterns.md §8).

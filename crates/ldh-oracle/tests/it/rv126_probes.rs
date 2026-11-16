@@ -4,17 +4,18 @@
 //! with the interpreter. A red probe is a finding.
 
 use crate::rv114_probes::{must_agree, ticks};
+use crate::rv117_probes::refused_by_name;
 
 /// A `ram` map read by `props_at` from a scene that does not show it: the
 /// interpreter reloads every shadow at each scene start and reads the
 /// map's data in a scene with none (ldh-interp lifecycle.rs ▸ start_scene),
 /// but the ROM's row table points at the shadow in the showing scene's arm
 /// whatever scene runs (ldh-gb maps.rs ▸ data), so Away reads what Level
-/// left there.
+/// left there. Leaf b4Y4JK: refused by name (the integrator's ruling;
+/// patterns.md Errata 23), so the probe expects the refusal.
 #[test]
-#[ignore = "red probe: rv126 F1"]
 fn rv126_props_at_of_a_ram_map_from_another_scene() {
-    must_agree(
+    refused_by_name(
         "rv126-other-read",
         r#"game OtherRead { target: dmg, edition: 1 }
 tiles tt (empty, wall)
@@ -40,17 +41,17 @@ scene Away {
 }
 start Level
 "#,
-        &ticks(12),
+        "a `props_at` of `ram` map `lv` from code that can run in scene `Away`, which does not show it",
     );
 }
 
 /// `settile` on a `ram` map from a scene that does not show it: the ROM
 /// writes the shadow's bytes in the showing scene's arm, which belong to
-/// the running scene's memory, and reads back the stale shadow.
+/// the running scene's memory, and reads back the stale shadow. Leaf
+/// b4Y4JK: refused by name, as the read above is.
 #[test]
-#[ignore = "red probe: rv126 F1"]
 fn rv126_settile_of_a_ram_map_from_another_scene() {
-    must_agree(
+    refused_by_name(
         "rv126-other-set",
         r#"game OtherSet { target: dmg, edition: 1 }
 tiles tt (empty, wall)
@@ -77,14 +78,13 @@ scene Away {
 }
 start Level
 "#,
-        &ticks(12),
+        "a `settile` of `ram` map `lv` from code that can run in scene `Away`, which does not show it",
     );
 }
 
 /// Legend spawn arguments of several field types: a `px`, an `i16`, a
 /// negative `i8`, a `bool` and a vector.
 #[test]
-#[ignore = "red probe: rv126 F4"]
 fn rv126_legend_spawn_argument_types() {
     must_agree(
         "rv126-legend-args",
@@ -124,7 +124,6 @@ start Level
 /// Many `settile`s in one tick back the visible lane up: the backlog the
 /// interpreter charges and the ROM's are compared (`display`).
 #[test]
-#[ignore = "red probe: rv126 F5"]
 fn rv126_settile_backs_the_lane_up() {
     must_agree(
         "rv126-set-backlog",
@@ -168,7 +167,6 @@ start Level
 /// Map cells read with `u8` and negative `i8` coordinates (the lowering's
 /// widening `Cast`), and a map held in a `var` and swapped.
 #[test]
-#[ignore = "red probe: rv126 F6"]
 fn rv126_map_reads_of_narrow_coordinates_and_a_map_var() {
     must_agree(
         "rv126-map-narrow",
@@ -258,7 +256,6 @@ start S
 /// queue_cell), but ldh-lower and ldh-gb build it, and MapSetTile's
 /// origin + 32 cy + cx lands the write on the next row.
 #[test]
-#[ignore = "red probe: rv126 F3"]
 fn rv126_settile_past_the_hardware_map_is_refused() {
     let wide = "#".repeat(48);
     let src = format!(
@@ -314,7 +311,6 @@ start Level
 /// a build that is right either refuses or writes the background's cell
 /// ($9821, column 1 row 1) somewhere.
 #[test]
-#[ignore = "red probe: rv126 F2"]
 fn rv126_text_default_layer_of_a_kind_in_two_scenes() {
     let src = r#"game TwoLayers { target: dmg, edition: 1 }
 var n: u8 = 0
@@ -471,7 +467,6 @@ start Level
 /// A spawn statement with as many argument bytes as the legend's above:
 /// whether the `jr` out of range is the legend's or every spawn's.
 #[test]
-#[ignore = "red probe: rv126 F4"]
 fn rv126_spawn_statement_many_arguments() {
     must_agree(
         "rv126-spawn-many",
@@ -495,5 +490,96 @@ scene Level {
 start Level
 "#,
         &ticks(6),
+    );
+}
+
+/// Leaf b4Y4JK: rv126_text_default_layer_of_a_kind_in_two_scenes's
+/// program, built and run: the kind's text goes to the window's map in
+/// Level and the background's in Away by a test of the scene byte, and
+/// the lane's backlog agrees in both.
+#[test]
+fn rv126_text_default_layer_of_a_kind_in_two_scenes_runs() {
+    must_agree(
+        "rv126-two-layers",
+        r#"game TwoLayersRun { target: dmg, edition: 1 }
+var n: u8 = 0
+actor Sign 8x8 {
+  every frame {
+    n +%= 1
+    if n == 5 || n == 40 { text "HI" at (1, 1) }
+  }
+}
+scene Level {
+  hud top 2
+  spawn Sign()
+  wait 20
+  goto Away
+}
+scene Away {
+  spawn Sign()
+  loop { yield }
+}
+start Level
+"#,
+        &ticks(50),
+    );
+}
+
+/// Leaf b4Y4JK: a spawn's vector argument other than `pos` lands on its
+/// field's two leaves (a `vel2`'s `fx`s, two bytes apart); before, every
+/// vector took `pos`'s three-byte stride, so `vel.y` missed by a byte.
+#[test]
+fn rv126_spawn_of_a_vector_field() {
+    must_agree(
+        "rv126-spawn-vec",
+        r#"game SpawnVec { target: dmg, edition: 1 }
+actor Walker 8x8 {
+  vel: vel2 = (0, 0)
+  every frame { pos.x += 1 }
+}
+pool walkers: Walker[2]
+scene Level {
+  spawn Walker(vel: (1, -2)) in walkers
+  spawn Walker(pos: (8, 16), vel: (-3, 2)) in walkers
+  loop { yield }
+}
+start Level
+"#,
+        &ticks(4),
+    );
+}
+
+/// Leaf b4Y4JK: a `settile` on a map wider than the hardware's at its
+/// last hardware column (31), with a run-time column, builds and agrees:
+/// MapSetTile's stop past the hardware map leaves the cells inside alone.
+#[test]
+fn rv126_settile_at_the_last_hardware_column() {
+    let wide = "#".repeat(40);
+    must_agree(
+        "rv126-set-col31",
+        &format!(
+            r#"game SetCol31 {{ target: dmg, edition: 1 }}
+tiles tt (empty, wall)
+tileprops tt {{ solid: [wall] }}
+map lv cell 8 ram legend {{ '.': empty, '#': wall }} """
+{wide}
+{wide}
+"""
+var c: i16 = 29
+var s: bool = true
+scene Level {{
+  map lv
+  loop {{
+    if c < 32 {{ settile(lv, c, 1, tt.empty) }}
+    s = props_at(lv, 30, 1).solid
+    c += 1
+    if c > 31 {{ c = 31 }}
+    yield
+  }}
+}}
+start Level
+"#
+        ),
+        &ticks(8),
     );
 }

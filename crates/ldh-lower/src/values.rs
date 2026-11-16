@@ -475,7 +475,9 @@ pub(crate) fn operands_mut(b: &mut ldh_ir::lir::Block, f: &mut dyn FnMut(&mut Op
             }
             Op::Rand { dst, .. } | Op::Shift { dst, .. } => f(dst),
             Op::Addr { of, .. } => f(of),
-            Op::SetTile { map, cx, cy, tile } => {
+            Op::SetTile {
+                map, cx, cy, tile, ..
+            } => {
                 f(map);
                 f(cx);
                 f(cy);

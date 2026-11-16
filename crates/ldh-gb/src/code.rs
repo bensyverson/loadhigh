@@ -342,7 +342,13 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
         }
         Op::PropsAt { dst, map, cx, cy } => crate::maps::read(a, true, dst, map, cx, cy)?,
         Op::TileAt { dst, map, cx, cy } => crate::maps::read(a, false, dst, map, cx, cy)?,
-        Op::SetTile { map, cx, cy, tile } => crate::maps::settile(a, map, cx, cy, tile)?,
+        Op::SetTile {
+            map,
+            cx,
+            cy,
+            tile,
+            allow_tear,
+        } => crate::maps::settile(a, map, cx, cy, tile, *allow_tear)?,
         Op::Fork { branches } => crate::races::fork(a, cx, branches)?,
         Op::Abort { trails } => crate::races::abort(a, cx, trails)?,
         other => return Err(EmitError::NoRow(format!("{other:?}"))),

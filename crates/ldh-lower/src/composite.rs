@@ -20,6 +20,8 @@ pub(crate) struct Leaf {
     pub rel: u16,
     pub ty: Scalar,
     pub path: String,
+    /// False for a map value, which the trace leaves out (layout_map.rs).
+    pub traced: bool,
 }
 
 /// The leaves of a value of type `t`, or None for a type this edition's
@@ -38,19 +40,28 @@ fn push(
     at: &mut u16,
     out: &mut Vec<Leaf>,
 ) -> Option<()> {
-    let mut one = |ty: Scalar, path: String, at: &mut u16| {
-        out.push(Leaf { rel: *at, ty, path });
+    let mut leaf = |ty: Scalar, path: String, at: &mut u16, traced: bool| {
+        out.push(Leaf {
+            rel: *at,
+            ty,
+            path,
+            traced,
+        });
         *at += ty.bytes() as u16;
     };
+    let mut one = |ty: Scalar, path: String, at: &mut u16| leaf(ty, path, at, true);
     match t {
         ast::Type::Scalar(s) => one(*s, path.to_owned(), at),
         ast::Type::Enum(_)
         | ast::Type::Dir
         | ast::Type::Tile(_)
-        | ast::Type::Map(_)
         | ast::Type::Frame(_)
-        | ast::Type::Anim(_)
-        | ast::Type::Asset(ast::AssetKind::Map) => one(Scalar::U8, path.to_owned(), at),
+        | ast::Type::Anim(_) => one(Scalar::U8, path.to_owned(), at),
+        // A map value is an asset, which the trace leaves out (ldh-interp
+        // value.rs ▸ Storage::Asset; trace.rs ▸ flatten).
+        ast::Type::Map(_) | ast::Type::Asset(ast::AssetKind::Map) => {
+            leaf(Scalar::U8, path.to_owned(), at, false)
+        }
         // `props_at`'s result: a `bool` a tile property (maps.rs).
         ast::Type::TileProps => {
             for name in &p.tile_props {

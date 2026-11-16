@@ -42,7 +42,9 @@ pub(crate) fn spawn(
     a.op("ld c, l");
     a.op("ld a, h");
     a.op("or l");
-    a.op(format!("jr z, {full}"));
+    // `jp`: the stores take 8 bytes or more an argument byte, past `jr`'s
+    // reach once a spawn has 15 or so (review rv126 F4).
+    a.op(format!("jp z, {full}"));
     for (k, o) in args {
         for i in 0..width(o) {
             load_byte(a, o, i);

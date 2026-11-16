@@ -16,7 +16,7 @@ use crate::statics::Statics;
 
 /// The map asset scene `si` (walk order) shows, if its `map` setting
 /// names one by name; [`shown`] refuses any other value.
-fn named<'a>(m: &Model<'a>, si: usize) -> Option<(AssetId, &'a ast::Expr)> {
+pub(crate) fn named<'a>(m: &Model<'a>, si: usize) -> Option<(AssetId, &'a ast::Expr)> {
     let d = &m.p.scenes[m.scenes[si].index()];
     d.settings.iter().find_map(|s| match s {
         SceneSetting::Map(e) => match e.kind {
@@ -195,15 +195,15 @@ pub(crate) fn scene_map(
             .iter()
             .position(|f| f.root == Some(RootField::Pos))
             .ok_or_else(|| LowerError::Internal("a kind with no `pos`".into()))?;
-        let (offset, _) = statics.kind_field(kind, ast::FieldIx(pos as u32))?;
+        let [at_x, at_y] = statics.kind_vector(kind, ast::FieldIx(pos as u32))?;
         let cell = i64::from(map.cell);
         let px = |v: i64| Operand::Imm {
             value: v << 8,
             ty: Scalar::Px,
         };
         let mut args = vec![
-            (offset, px(i64::from(s.col) * cell)),
-            (offset + 3, px(i64::from(s.row) * cell)),
+            (at_x, px(i64::from(s.col) * cell)),
+            (at_y, px(i64::from(s.row) * cell)),
         ];
         for arg in &s.args {
             let (offset, ty) = statics.kind_field(kind, arg.field)?;
@@ -214,10 +214,11 @@ pub(crate) fn scene_map(
             };
             match (&arg.value.kind, ty) {
                 (ExprKind::Vector { x, y }, None) => {
-                    for (i, v) in [x.as_ref(), y.as_ref()].into_iter().enumerate() {
+                    let at = statics.kind_vector(kind, arg.field)?;
+                    for (at, v) in at.into_iter().zip([x.as_ref(), y.as_ref()]) {
                         let v = fold(v)?;
                         args.push((
-                            offset + 3 * i as u16,
+                            at,
                             Operand::Imm {
                                 value: v.raw(),
                                 ty: v.ty(),
