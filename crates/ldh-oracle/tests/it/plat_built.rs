@@ -13,13 +13,17 @@
 
 use ldh_oracle::compare;
 
-use crate::built_roms::built_trace;
+use crate::built_roms::built_trace_with;
 use crate::support::{case, interpret, program_source};
 
 fn agree(name: &str) {
+    agree_with(name, "plat-built", &ldh_opt::Passes::all());
+}
+
+fn agree_with(name: &str, test: &str, passes: &ldh_opt::Passes) {
     let c = case(name);
     let source = program_source(&c);
-    let (rom, scope, shaped) = match built_trace("plat-built", &c) {
+    let (rom, scope, shaped) = match built_trace_with(test, &c, &source, passes) {
         Ok(Some(built)) => built,
         Ok(None) => return,
         Err(e) => panic!("{name}: {e}"),
@@ -48,4 +52,14 @@ fn prerelease_plat_run_agrees_with_the_built_rom() {
 #[ignore = "pre-release: 600 ticks of gbcli requests; races.rs keeps race warm"]
 fn prerelease_plat_exit_agrees_with_the_built_rom() {
     agree("plat-exit");
+}
+
+/// The ROM built with no optimization pass (`--passes none`), whose
+/// figures R7's findings give beside the optimized ones, agrees too: every
+/// other built ROM here is optimized (review rv134's coverage gap; leaf
+/// FBSMPU, r7pass2).
+#[test]
+#[ignore = "pre-release: 600 ticks of gbcli requests"]
+fn prerelease_plat_run_agrees_with_the_rom_built_with_no_passes() {
+    agree_with("plat-run", "plat-built-none", &ldh_opt::Passes::none());
 }

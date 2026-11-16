@@ -12,15 +12,19 @@ pub enum Loc {
     Mem(u16),
 }
 
-/// The routines' frames that nothing reaches but direct operands: no
-/// `Addr` takes an address inside one, and no array or ring lies in one.
-/// Such a frame is read only by its routine's body (and the copies
-/// inlining made of it) and by its callers' stores of arguments and reads
-/// of `ret`; every call stores its arguments first, so nothing in it
-/// outlives an activation (06 ▸ Frames; patterns.md Errata 18, 19).
+/// The bytes of the routines' frames that nothing reaches but direct
+/// operands: each frame up to the first byte an `Addr` takes the address
+/// of, or an array or ring starts at. What a pointer or an index reaches
+/// from such a byte lies at or above it, within the frame (a record, an
+/// array, a ring's words; the frames are separate words, frames.rs), so
+/// the bytes below it are read only by their routine's body (and the
+/// copies inlining made of it) and by its callers' stores of arguments and
+/// reads of `ret`; every call stores its arguments first, so nothing in
+/// them outlives an activation (06 ▸ Frames; patterns.md Errata 18, 19).
 #[derive(Clone, Debug, Default)]
 pub struct Private {
-    /// By routine index: its frame, when private.
+    /// By routine index: its frame's private bytes, from its start, when
+    /// there are any.
     frames: Vec<Option<FrameSpan>>,
 }
 
@@ -29,8 +33,13 @@ impl Private {
         let mut frames: Vec<Option<FrameSpan>> = p.routines.iter().map(|r| r.frame).collect();
         let mut expose = |a: u16| {
             for f in frames.iter_mut() {
-                if f.is_some_and(|s| within(s, a)) {
-                    *f = None;
+                if let Some(s) = f
+                    && within(*s, a)
+                {
+                    s.bytes = a - s.address;
+                    if s.bytes == 0 {
+                        *f = None;
+                    }
                 }
             }
         };
@@ -67,7 +76,7 @@ impl Private {
         self.frames.iter().flatten().any(|s| within(*s, a))
     }
 
-    /// Routine `r`'s frame, when private.
+    /// Routine `r`'s frame's private bytes, when it has any.
     pub fn frame(&self, r: usize) -> Option<FrameSpan> {
         self.frames.get(r).copied().flatten()
     }
@@ -75,6 +84,24 @@ impl Private {
 
 fn within(s: FrameSpan, a: u16) -> bool {
     a >= s.address && u32::from(a) < u32::from(s.address) + u32::from(s.bytes)
+}
+
+/// The bytes `o` names, when its address is fixed: a temporary's or an
+/// absolute place's, as (is a temporary, first, count).
+fn span(o: &Operand) -> Option<(bool, u32, u32)> {
+    match o {
+        Operand::Tmp { index, ty } => Some((true, u32::from(*index), ty.bytes() as u32)),
+        Operand::Abs { address, ty } => Some((false, u32::from(*address), ty.bytes() as u32)),
+        _ => None,
+    }
+}
+
+/// Whether two places of fixed bytes share one.
+pub fn overlap(a: &Operand, b: &Operand) -> bool {
+    match (span(a), span(b)) {
+        (Some((ta, a0, an)), Some((tb, b0, bn))) => ta == tb && a0 < b0 + bn && b0 < a0 + an,
+        _ => false,
+    }
 }
 
 pub fn width(o: &Operand) -> u16 {
@@ -199,18 +226,19 @@ pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
         }
         Op::Set { cond, .. } => cond_reads_mut(cond, f),
         Op::Spawn { args, .. } => args.iter_mut().for_each(|(_, o)| f(o, Slot::Other)),
+        // The map rows load each operand a byte at a time (ldh-gb maps.rs).
         Op::PropsAt { map, cx, cy, .. } | Op::TileAt { map, cx, cy, .. } => {
-            f(map, Slot::Other);
-            f(cx, Slot::Other);
-            f(cy, Slot::Other);
+            f(map, Slot::Source);
+            f(cx, Slot::Source);
+            f(cy, Slot::Source);
         }
         Op::SetTile {
             map, cx, cy, tile, ..
         } => {
-            f(map, Slot::Other);
-            f(cx, Slot::Other);
-            f(cy, Slot::Other);
-            f(tile, Slot::Other);
+            f(map, Slot::Source);
+            f(cx, Slot::Source);
+            f(cy, Slot::Source);
+            f(tile, Slot::Source);
         }
         Op::LoadAt { index, .. } => f(index, Slot::Other),
         Op::StoreAt { index, src, .. } => {
@@ -231,8 +259,8 @@ pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
 
 /// Where a read operand sits, which says whether a constant may stand in
 /// for it: the backend takes an immediate as a copy's source, a binary
-/// op's second operand and a compare's second operand, as the lowering
-/// makes them.
+/// op's second operand, a compare's second operand, as the lowering
+/// makes them, and any operand of a map read or `settile`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Slot {
     Source,

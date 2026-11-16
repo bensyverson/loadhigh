@@ -10,6 +10,7 @@ mod composites;
 mod hud;
 mod lowered_layouts;
 mod maps;
+mod opt_peep;
 mod phase4_kill;
 mod plan;
 mod plan_display;

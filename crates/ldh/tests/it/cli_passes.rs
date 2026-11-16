@@ -49,6 +49,9 @@ fn a_name_that_is_no_pass_is_a_usage_error() {
         assert_eq!(o.status.code(), Some(2), "{verb}: {o:?}");
         let err = String::from_utf8_lossy(&o.stderr);
         assert!(err.contains("`unroll` is not a pass"), "{verb}: {err}");
-        assert!(err.contains("inline, forward"), "{verb}: {err}");
+        assert!(
+            err.contains("absolute, inline, specialize, fold, forward"),
+            "{verb}: {err}"
+        );
     }
 }

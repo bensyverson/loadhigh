@@ -344,8 +344,18 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             ));
             crate::calls::restore_temps(a, *live_temps);
         }
-        Op::PropsAt { dst, map, cx, cy } => crate::maps::read(a, true, dst, map, cx, cy)?,
-        Op::TileAt { dst, map, cx, cy } => crate::maps::read(a, false, dst, map, cx, cy)?,
+        Op::PropsAt {
+            dst,
+            map,
+            cx: col,
+            cy: row,
+        } => crate::maps::read(a, cx.p, true, dst, map, col, row)?,
+        Op::TileAt {
+            dst,
+            map,
+            cx: col,
+            cy: row,
+        } => crate::maps::read(a, cx.p, false, dst, map, col, row)?,
         Op::SetTile {
             map,
             cx,

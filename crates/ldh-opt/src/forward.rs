@@ -18,29 +18,40 @@ use ldh_ir::lir::{Block, Op, Operand, Program};
 use ldh_tables::Scalar;
 
 use crate::live;
-use crate::ops::{self, Effect, Private, memory};
+use crate::ops::{self, Effect, Private, memory, overlap};
 
 /// The most rounds of forwarding and cleaning a unit gets.
 const ROUNDS: usize = 6;
 
+/// Each unit cleaned callers first, so a routine's frame bytes live at its
+/// `return` are those some call of it reads after it returns (its `ret`,
+/// where a caller reads it), not the whole frame.
 pub(crate) fn run(p: &mut Program) {
     let private = Private::of(p);
+    // Cleaning only removes reads, so what each routine reads at its entry,
+    // found once here, stays true of it.
+    let calls = live::Calls::of(p, &private);
+    let mut exits = vec![live::Live::new(); p.routines.len()];
+    let none = live::Live::new();
     for s in &mut p.scripts {
-        unit(&mut s.blocks, None, &private);
+        unit(&mut s.blocks, &none, &private, &calls);
+        live::call_exits(&s.blocks, &none, &private, &calls, &mut exits);
     }
-    for r in &mut p.routines {
-        let own = r.frame;
-        unit(&mut r.blocks, own, &private);
+    for r in crate::inline::callee_first(p).into_iter().rev() {
+        let exit = std::mem::take(&mut exits[r]);
+        unit(&mut p.routines[r].blocks, &exit, &private, &calls);
+        live::call_exits(&p.routines[r].blocks, &exit, &private, &calls, &mut exits);
     }
 }
 
-fn unit(blocks: &mut [Block], own: Option<ldh_ir::lir::FrameSpan>, private: &Private) {
+fn unit(blocks: &mut [Block], exit: &live::Live, private: &Private, calls: &live::Calls) {
     for _ in 0..ROUNDS {
         let mut changed = false;
         for b in blocks.iter_mut() {
             changed |= propagate(b, private);
         }
-        changed |= live::clean(blocks, own, private);
+        changed |= live::clean(blocks, exit, private, calls);
+        changed |= live::truthy_only(blocks, exit, private, calls);
         if !changed {
             break;
         }
@@ -93,23 +104,6 @@ fn shifted(place: &Operand, offset: u16, ty: Scalar) -> Option<Operand> {
         },
         _ => return None,
     })
-}
-
-/// The bytes `o` names, when its address is fixed: a temporary's or an
-/// absolute place's, as (is a temporary, first, count).
-fn span(o: &Operand) -> Option<(bool, u32, u32)> {
-    match o {
-        Operand::Tmp { index, ty } => Some((true, u32::from(*index), ty.bytes() as u32)),
-        Operand::Abs { address, ty } => Some((false, u32::from(*address), ty.bytes() as u32)),
-        _ => None,
-    }
-}
-
-fn overlap(a: &Operand, b: &Operand) -> bool {
-    match (span(a), span(b)) {
-        (Some((ta, a0, an)), Some((tb, b0, bn))) => ta == tb && a0 < b0 + bn && b0 < a0 + an,
-        _ => false,
-    }
 }
 
 fn ptr_place(ptr: u16) -> Operand {

@@ -7,34 +7,183 @@
 //!
 //! At the end of a script's turn nothing tracked is live (no temporary
 //! lives across a wait, and a routine's frame never outlives its call);
-//! at a routine's `return`, its own frame is (its caller reads `ret`). A
-//! call reads its callee's frame, and nothing else tracked: a routine
-//! stores into each frame it calls before the call reads it.
+//! at a routine's `return`, the bytes of its frame some call of it reads
+//! after it returns ([`call_exits`]: its `ret`, where a caller reads it).
+//! A call reads what its callee reads before writing it ([`Calls`]: its
+//! arguments), and nothing else tracked: a routine stores into each frame
+//! it calls before the call reads it.
 
 use std::collections::BTreeSet;
 
-use ldh_ir::lir::{Block, FrameSpan, Op, Operand, Term};
+use ldh_ir::lir::{Block, Cond, FrameSpan, Op, Operand, Program, Term};
 
 use crate::ops::{self, Effect, Loc, Private, memory, tracked};
 
-type Live = BTreeSet<Loc>;
+pub(crate) type Live = BTreeSet<Loc>;
 
-/// One cleaning of `blocks`; whether anything changed.
-pub(crate) fn clean(blocks: &mut [Block], own: Option<FrameSpan>, private: &Private) -> bool {
-    let exit = own_bytes(own, private);
-    let live_in = live_ins(blocks, &exit, private);
+/// One cleaning of `blocks`, `exit` live at a `return`; whether anything
+/// changed.
+pub(crate) fn clean(blocks: &mut [Block], exit: &Live, private: &Private, calls: &Calls) -> bool {
+    let live_in = live_ins(blocks, exit, private, calls);
     let mut changed = false;
     for b in blocks.iter_mut() {
-        let out = live_out(&b.term, &live_in, &exit);
-        changed |= sweep(b, out.clone(), private);
-        let after = afters(b, out, private);
+        let out = live_out(&b.term, &live_in, exit);
+        changed |= sweep(b, out.clone(), private, calls);
+        let after = afters(b, out, private, calls);
         changed |= coalesce(b, &after, private);
     }
     changed
 }
 
-fn own_bytes(own: Option<FrameSpan>, private: &Private) -> Live {
-    own.map(|f| frame_locs(f, private)).unwrap_or_default()
+/// What each call in `blocks` (`exit` live at a `return`) reads of its
+/// callee's frame after it returns, added to `exits` by callee: the bytes
+/// the callee's `return`s must leave.
+pub(crate) fn call_exits(
+    blocks: &[Block],
+    exit: &Live,
+    private: &Private,
+    calls: &Calls,
+    exits: &mut [Live],
+) {
+    let live_in = live_ins(blocks, exit, private, calls);
+    for b in blocks {
+        let after = afters(b, live_out(&b.term, &live_in, exit), private, calls);
+        for (op, live) in b.ops.iter().zip(&after) {
+            if let Op::Call { routine, .. } = op
+                && let Some(f) = private.frame(*routine)
+                && let Some(e) = exits.get_mut(*routine)
+            {
+                e.extend(frame_locs(f, private).intersection(live));
+            }
+        }
+    }
+}
+
+/// A `bool` set from a byte's truth (`d = s != 0`) that only tests of its
+/// truth read becomes a copy of the byte: `if d` holds when `s` is not 0
+/// either way. Only a temporary or a private frame byte that no call
+/// reads as an argument and no caller reads after a `return`, so the
+/// byte's other value is seen by those tests alone. Whether anything
+/// changed.
+pub(crate) fn truthy_only(
+    blocks: &mut [Block],
+    exit: &Live,
+    private: &Private,
+    calls: &Calls,
+) -> bool {
+    let mut changed = false;
+    for b in 0..blocks.len() {
+        for i in 0..blocks[b].ops.len() {
+            let Op::Set {
+                dst,
+                cond: Cond::Truthy(s),
+            } = &blocks[b].ops[i]
+            else {
+                continue;
+            };
+            if s.ty().bytes() != 1 || dst.ty().bytes() != 1 {
+                continue;
+            }
+            let Some(locs) = tracked(dst, private) else {
+                continue;
+            };
+            let [loc] = locs[..] else {
+                continue;
+            };
+            if exit.contains(&loc)
+                || called(blocks, calls, loc)
+                || !only_tested(blocks, (b, i), dst, loc, private)
+            {
+                continue;
+            }
+            let (d, s) = (dst.clone(), s.clone());
+            blocks[b].ops[i] = Op::Copy {
+                dst: retyped(&d, s.ty()),
+                src: s,
+            };
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// `o` read as `ty`, a type of its width.
+fn retyped(o: &Operand, ty: ldh_tables::Scalar) -> Operand {
+    match *o {
+        Operand::Tmp { index, .. } => Operand::Tmp { index, ty },
+        Operand::Abs { address, .. } => Operand::Abs { address, ty },
+        ref other => other.clone(),
+    }
+}
+
+/// Whether a call in `blocks` reads `loc` as an argument.
+fn called(blocks: &[Block], calls: &Calls, loc: Loc) -> bool {
+    blocks.iter().flat_map(|b| &b.ops).any(|op| match op {
+        Op::Call { routine, .. } => calls
+            .entries
+            .get(*routine)
+            .and_then(Option::as_ref)
+            .is_none_or(|e| e.contains(&loc)),
+        _ => false,
+    })
+}
+
+/// Whether every read of `loc` in `blocks`, but op `at`'s (the set
+/// itself), is a test of `d`'s truth.
+fn only_tested(
+    blocks: &[Block],
+    at: (usize, usize),
+    d: &Operand,
+    loc: Loc,
+    private: &Private,
+) -> bool {
+    let reads_loc = |o: &Operand| tracked(o, private).is_some_and(|l| l.contains(&loc));
+    let cond_ok = |c: &Cond| -> bool {
+        fn walk(c: &Cond, d: &Operand, f: &dyn Fn(&Operand) -> bool) -> bool {
+            match c {
+                Cond::Truthy(o) => o == d || !f(o),
+                Cond::Compare { a, b, .. } => !f(a) && !f(b),
+                Cond::Button { .. } => true,
+                Cond::Not(c) => walk(c, d, f),
+            }
+        }
+        walk(c, d, &reads_loc)
+    };
+    blocks.iter().enumerate().all(|(bi, b)| {
+        let term_ok = match &b.term {
+            Term::If { cond, .. } => cond_ok(cond),
+            _ => true,
+        };
+        term_ok
+            && b.ops.iter().enumerate().all(|(i, op)| {
+                (bi, i) == at
+                    || match op {
+                        Op::Set { cond, .. } => cond_ok(cond),
+                        _ => !ops::reads(op).into_iter().any(reads_loc),
+                    }
+            })
+    })
+}
+
+/// What each routine reads of the tracked bytes before it writes them:
+/// live at its entry with nothing live at its `return`s (no routine
+/// reads its own `ret`), each found with its callees' already known.
+pub(crate) struct Calls {
+    entries: Vec<Option<Live>>,
+}
+
+impl Calls {
+    pub(crate) fn of(p: &Program, private: &Private) -> Calls {
+        let mut calls = Calls {
+            entries: vec![None; p.routines.len()],
+        };
+        for r in crate::inline::callee_first(p) {
+            let routine = &p.routines[r];
+            let live_in = live_ins(&routine.blocks, &Live::new(), private, &calls);
+            calls.entries[r] = live_in.get(routine.entry).cloned();
+        }
+        calls
+    }
 }
 
 fn frame_locs(f: FrameSpan, private: &Private) -> Live {
@@ -88,11 +237,16 @@ fn uses(o: &Operand, private: &Private, live: &mut Live) {
 }
 
 /// Live before `op`, from live after it.
-fn step(op: &Op, live: &mut Live, private: &Private) {
+fn step(op: &Op, live: &mut Live, private: &Private, calls: &Calls) {
     match op {
         Op::Call { routine, .. } => {
-            if let Some(f) = private.frame(*routine) {
-                live.extend(frame_locs(f, private));
+            match calls.entries.get(*routine).and_then(Option::as_ref) {
+                Some(reads) => live.extend(reads.iter().copied()),
+                None => {
+                    if let Some(f) = private.frame(*routine) {
+                        live.extend(frame_locs(f, private));
+                    }
+                }
             }
             return;
         }
@@ -114,7 +268,7 @@ fn step(op: &Op, live: &mut Live, private: &Private) {
     }
 }
 
-fn live_ins(blocks: &[Block], exit: &Live, private: &Private) -> Vec<Live> {
+fn live_ins(blocks: &[Block], exit: &Live, private: &Private, calls: &Calls) -> Vec<Live> {
     let mut live_in = vec![Live::new(); blocks.len()];
     loop {
         let mut changed = false;
@@ -122,7 +276,7 @@ fn live_ins(blocks: &[Block], exit: &Live, private: &Private) -> Vec<Live> {
             let mut live = live_out(&blocks[b].term, &live_in, exit);
             term_uses(&blocks[b].term, private, &mut live);
             for op in blocks[b].ops.iter().rev() {
-                step(op, &mut live, private);
+                step(op, &mut live, private, calls);
             }
             if live != live_in[b] {
                 live_in[b] = live;
@@ -136,20 +290,20 @@ fn live_ins(blocks: &[Block], exit: &Live, private: &Private) -> Vec<Live> {
 }
 
 /// Live after each op of `b`, given live after its last.
-fn afters(b: &Block, mut out: Live, private: &Private) -> Vec<Live> {
+fn afters(b: &Block, mut out: Live, private: &Private, calls: &Calls) -> Vec<Live> {
     term_uses(&b.term, private, &mut out);
     let mut v = vec![Live::new(); b.ops.len()];
     for (i, op) in b.ops.iter().enumerate().rev() {
         v[i] = out.clone();
-        step(op, &mut out, private);
+        step(op, &mut out, private, calls);
     }
     v
 }
 
 /// The dead stores of `b` removed, and each call's kept temporaries cut
 /// to the live ones; whether anything changed.
-fn sweep(b: &mut Block, out: Live, private: &Private) -> bool {
-    let after = afters(b, out, private);
+fn sweep(b: &mut Block, out: Live, private: &Private, calls: &Calls) -> bool {
+    let after = afters(b, out, private, calls);
     let mut changed = false;
     let mut keep = Vec::with_capacity(b.ops.len());
     for (op, live) in b.ops.drain(..).zip(after) {

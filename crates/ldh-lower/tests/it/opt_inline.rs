@@ -261,3 +261,48 @@ fn what_inlining_leaves_as_a_call() {
     assert_eq!(calls, vec![call(0, 0), call(1, 4), call(2, 0)]);
     assert_eq!(p.routines.len(), 3);
 }
+
+#[test]
+fn forwarding_first_lets_a_call_keeping_dead_temporaries_be_inlined() {
+    // The call keeps T0 to T3, which nothing reads after it, and `wide`
+    // needs T4 and T5: 4 + 6 bytes do not fit LIR's 8 until forwarding,
+    // run before inlining too, cuts the kept ones to none.
+    let wide = routine(
+        "wide",
+        vec![block(
+            vec![
+                copy(tmp(4, I16), abs(0xC000, I16)),
+                Op::Shift {
+                    dst: tmp(4, I16),
+                    left: false,
+                    n: 1,
+                },
+                copy(abs(0xC002, I16), tmp(4, I16)),
+                copy(abs(0xC004, I16), tmp(4, I16)),
+            ],
+            Term::Return,
+        )],
+        0xC110,
+        1,
+    );
+    let mut p = program(
+        vec![block(
+            vec![
+                copy(tmp(0, I16), abs(0xC006, I16)),
+                copy(abs(0xC008, I16), tmp(0, I16)),
+                call(0, 4),
+            ],
+            Term::Return,
+        )],
+        vec![wide],
+    );
+    optimize(&mut p, &Passes::all());
+    assert!(
+        !script_ops(&p)
+            .iter()
+            .any(|op| matches!(op, Op::Call { .. })),
+        "{:?}",
+        script_ops(&p)
+    );
+    assert!(p.routines.is_empty());
+}

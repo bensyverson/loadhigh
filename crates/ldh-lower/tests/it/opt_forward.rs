@@ -8,7 +8,7 @@
 
 use ldh_ir::lir::{Op, Operand, Program, Term};
 use ldh_opt::{Pass, Passes, optimize};
-use ldh_tables::Scalar::{I16, Px, U8};
+use ldh_tables::Scalar::{Bool, I16, Px, U8};
 
 use crate::opt_support::*;
 
@@ -134,7 +134,17 @@ fn a_call_keeps_only_its_live_temporaries_and_its_arguments() {
             ],
             Term::Return,
         )],
-        vec![framed(0xC100, 4)],
+        // The callee reads its argument (a callee that reads none would let
+        // the store go: a call reads only what its callee reads first).
+        vec![routine(
+            "f",
+            vec![block(
+                vec![copy(abs(0xC008, U8), abs(0xC100, U8))],
+                Term::Return,
+            )],
+            0xC100,
+            4,
+        )],
     );
     forward(&mut p);
     assert_eq!(
@@ -149,6 +159,144 @@ fn a_call_keeps_only_its_live_temporaries_and_its_arguments() {
                 hi: 3,
             },
             copy(abs(0xC004, U8), tmp(0, U8)),
+        ]
+    );
+}
+
+#[test]
+fn a_routine_leaves_at_its_return_only_what_a_caller_reads_after() {
+    // The routine stores a local no read needs and its `ret`, which the
+    // caller reads after the call: the local's store goes, `ret`'s stays.
+    let body = block(
+        vec![
+            copy(abs(0xC101, U8), imm(1, U8)),
+            copy(abs(0xC102, U8), imm(2, U8)),
+        ],
+        Term::Return,
+    );
+    let mut p = program(
+        vec![block(
+            vec![call(0, 0), copy(abs(0xC000, U8), abs(0xC102, U8))],
+            Term::Return,
+        )],
+        vec![routine("f", vec![body], 0xC100, 4)],
+    );
+    forward(&mut p);
+    assert_eq!(
+        p.routines[0].blocks[0].ops,
+        vec![copy(abs(0xC102, U8), imm(2, U8))]
+    );
+}
+
+#[test]
+fn a_call_in_a_loop_reads_only_what_its_callee_reads_first() {
+    // The call reads its argument, not the local its callee stores and
+    // never reads, so the next turn of the loop does not keep that store.
+    let body = block(
+        vec![
+            copy(abs(0xC101, U8), imm(1, U8)),
+            copy(abs(0xC000, U8), abs(0xC100, U8)),
+        ],
+        Term::Return,
+    );
+    let mut p = program(
+        vec![
+            block(vec![], goto(1)),
+            block(
+                vec![copy(abs(0xC100, U8), abs(0xC002, U8)), call(0, 0)],
+                Term::If {
+                    cond: ldh_ir::lir::Cond::Truthy(abs(0xC003, U8)),
+                    then: 1,
+                    otherwise: 2,
+                },
+            ),
+            block(vec![], Term::Return),
+        ],
+        vec![routine("f", vec![body], 0xC100, 4)],
+    );
+    forward(&mut p);
+    assert_eq!(
+        p.routines[0].blocks[0].ops,
+        vec![copy(abs(0xC000, U8), abs(0xC100, U8))]
+    );
+}
+
+#[test]
+fn a_bool_only_tested_for_truth_is_the_byte_it_tests() {
+    // T1 is set from the mask's truth and only tested (by a branch and by
+    // a var's set): the set goes. T2's is copied to a var, so it stays,
+    // moved into the var's set.
+    let mask = |dst| Op::Bin {
+        op: ldh_ir::lir::Arith::And,
+        dst,
+        a: abs(0xC000, U8),
+        b: imm(4, U8),
+    };
+    let set = |dst, s| Op::Set {
+        dst,
+        cond: ldh_ir::lir::Cond::Truthy(s),
+    };
+    let tested = ldh_ir::lir::Cond::Truthy(tmp(1, Bool));
+    let mut p = program(
+        vec![
+            block(
+                vec![
+                    mask(tmp(1, U8)),
+                    set(tmp(1, Bool), tmp(1, U8)),
+                    mask(tmp(2, U8)),
+                    set(tmp(2, Bool), tmp(2, U8)),
+                    copy(abs(0xC001, Bool), tmp(2, Bool)),
+                    set(abs(0xC002, Bool), tmp(1, Bool)),
+                ],
+                Term::If {
+                    cond: tested.clone(),
+                    then: 1,
+                    otherwise: 1,
+                },
+            ),
+            block(vec![], Term::Return),
+        ],
+        vec![framed(0xC100, 4)],
+    );
+    forward(&mut p);
+    assert_eq!(
+        p.scripts[0].blocks[0].ops,
+        vec![
+            mask(tmp(1, U8)),
+            mask(tmp(2, U8)),
+            set(abs(0xC001, Bool), tmp(2, U8)),
+            set(abs(0xC002, Bool), tmp(1, Bool)),
+        ]
+    );
+}
+
+#[test]
+fn a_frame_is_private_below_the_first_byte_an_addr_exposes() {
+    // `Addr` exposes the frame from `$C104` up: a store below it no read
+    // needs goes, a store above it stays (a pointer may read it).
+    let mut p = program(
+        vec![block(
+            vec![
+                copy(abs(0xC101, U8), imm(1, U8)),
+                Op::Addr {
+                    dst: 0xC002,
+                    of: abs(0xC104, U8),
+                },
+                copy(abs(0xC105, U8), imm(2, U8)),
+            ],
+            Term::Return,
+        )],
+        vec![framed(0xC100, 8)],
+    );
+    forward(&mut p);
+    assert_eq!(
+        script_ops(&p),
+        vec![
+            Op::Addr {
+                dst: 0xC002,
+                of: abs(0xC104, U8),
+            },
+            copy(abs(0xC105, U8), imm(2, U8)),
         ]
     );
 }

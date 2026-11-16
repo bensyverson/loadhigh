@@ -92,7 +92,7 @@ fn measure_reports_the_worst_tick_per_scene_of_a_built_rom() {
     );
     assert_eq!(
         scenes[1]["worst"],
-        serde_json::json!({"tick": 11, "m": 591, "per_mille": 34}),
+        serde_json::json!({"tick": 11, "m": 585, "per_mille": 33}),
         "{out}"
     );
     for s in scenes {
@@ -128,8 +128,8 @@ fn measure_prints_one_line_per_scene() {
         "measured fixtures/programs/r19-scenes.ldh on dmg: 30 logic ticks, frame 17,556 M-cycles
 scene A: worst tick 0, 737 M-cycles (4.2%), of 19 ticks
   scene change at tick 10 to B: 1,213 M-cycles (6.9%), exempt
-scene B: worst tick 11, 591 M-cycles (3.4%), of 9 ticks
-  scene change at tick 20 to A: 1,149 M-cycles (6.5%), exempt
+scene B: worst tick 11, 585 M-cycles (3.3%), of 9 ticks
+  scene change at tick 20 to A: 1,143 M-cycles (6.5%), exempt
 "
     );
     assert!(err.is_empty(), "{err}");

@@ -46,7 +46,7 @@ pub(crate) fn run(p: &mut Program) {
 
 /// The routines in an order where each comes after every routine it calls
 /// (the call graph is acyclic, 04 §5).
-fn callee_first(p: &Program) -> Vec<usize> {
+pub(crate) fn callee_first(p: &Program) -> Vec<usize> {
     let n = p.routines.len();
     let mut done = vec![false; n];
     let mut order = Vec::with_capacity(n);

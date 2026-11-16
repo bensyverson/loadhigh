@@ -87,15 +87,28 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
 }
 
 /// `props_at` (`flags`) or `tile_at` into `dst`: the column and row into
-/// hMapX and hMapY, the handle into A, then the routine.
+/// hMapX and hMapY, the handle into A, then the routine; or, for a
+/// `props_at` on a constant map (ldh-opt's specialization), the routine's
+/// steps inline with the map's size, row table and flag table as
+/// constants (06 ▸ Optimization passes, pass 2).
 pub(crate) fn read(
     a: &mut Asm,
+    p: &Program,
     flags: bool,
     dst: &Operand,
     map: &Operand,
     cx: &Operand,
     cy: &Operand,
 ) -> Result<(), EmitError> {
+    if flags
+        && let Operand::Imm { value, .. } = *map
+        && let Some(m) = usize::try_from(value).ok().and_then(|h| p.maps.get(h))
+        && m.height <= 128
+        && cx.ty().bytes() == 2
+        && cy.ty().bytes() == 2
+    {
+        return props_known(a, value, m.width, m.height, dst, cx, cy);
+    }
     for (o, word) in [(cx, "hMapX"), (cy, "hMapY")] {
         if o.ty().bytes() != 2 {
             return Err(EmitError::Lir(
@@ -113,6 +126,57 @@ pub(crate) fn read(
     } else {
         "call MapTileAt"
     });
+    store_byte(a, dst, 0)
+}
+
+/// `props_at` on map `h` (`width` by `height`, at most 128 rows, so twice
+/// a row fits a byte): MapPropsAt's steps with the descriptor's fields as
+/// constants, the column kept in C. A column off the map gives
+/// MAP_OFF_COLUMN, a row off it 0, as MapCell does. DE kept.
+fn props_known(
+    a: &mut Asm,
+    h: i64,
+    width: u8,
+    height: u8,
+    dst: &Operand,
+    cx: &Operand,
+    cy: &Operand,
+) -> Result<(), EmitError> {
+    let (col, row, done) = (a.fresh(), a.fresh(), a.fresh());
+    for (o, size, off, keep) in [(cx, width, &col, true), (cy, height, &row, false)] {
+        load_byte(a, o, 1);
+        a.op("and a");
+        a.op(format!("jr nz, {off}"));
+        load_byte(a, o, 0);
+        a.op(format!("cp {size}"));
+        a.op(format!("jr nc, {off}"));
+        if keep {
+            a.op("ld c, a");
+        }
+    }
+    a.op("add a");
+    a.op(format!("add LOW(MapRows{h})"));
+    a.op("ld l, a");
+    a.op(format!("adc HIGH(MapRows{h})"));
+    a.op("sub l");
+    a.op("ld h, a");
+    a.op("ld a, [hl+]");
+    a.op("ld h, [hl]");
+    a.op("add c");
+    a.op("ld l, a");
+    a.op("adc h");
+    a.op("sub l");
+    a.op("ld h, a");
+    a.op("ld l, [hl]");
+    a.op(format!("ld h, HIGH(MapFlags{h})"));
+    a.op("ld a, [hl]");
+    a.op(format!("jr {done}"));
+    a.label(&col);
+    a.op("ld a, MAP_OFF_COLUMN");
+    a.op(format!("jr {done}"));
+    a.label(&row);
+    a.op("xor a");
+    a.label(&done);
     store_byte(a, dst, 0)
 }
 

@@ -417,7 +417,8 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
             "measure",
             "fixtures/programs/plat.ldh",
             // The figures are the lowering's own ROM's, before ldh-opt's passes
-            // (2026-11-15-r7-passes.md has the optimized ones).
+            // (2026-11-15-r7-passes.md has the optimized ones); ldh-gb's
+            // peephole, the backend's, runs on it too (2026-11-16-r7-passes-2.md).
             "--passes",
             "none",
             "--logic-ticks",
@@ -439,11 +440,11 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
     let level = &v["result"]["scenes"][0];
     assert_eq!(level["scene"], "Level", "{out}");
     assert_eq!(level["display_off"][0]["tick"], 0, "{out}");
-    assert_eq!(level["display_off"][0]["m"], 20_839, "{out}");
+    assert_eq!(level["display_off"][0]["m"], 20_615, "{out}");
     assert_eq!(level["ticks"], 19, "{out}");
     assert_ne!(level["worst"]["tick"], 0, "{out}");
     assert!(
-        level["worst"]["m"].as_u64().unwrap() < 20_839,
+        level["worst"]["m"].as_u64().unwrap() < 20_615,
         "the gameplay worst, not the picture: {out}"
     );
     assert_eq!(level["overran"], 0, "{out}");
@@ -463,7 +464,8 @@ fn measure_prints_a_display_off_tick_under_its_scene() {
             "measure",
             "fixtures/programs/plat.ldh",
             // The figures are the lowering's own ROM's, before ldh-opt's passes
-            // (2026-11-15-r7-passes.md has the optimized ones).
+            // (2026-11-15-r7-passes.md has the optimized ones); ldh-gb's
+            // peephole, the backend's, runs on it too (2026-11-16-r7-passes-2.md).
             "--passes",
             "none",
             "--logic-ticks",
@@ -478,8 +480,8 @@ fn measure_prints_a_display_off_tick_under_its_scene() {
     assert_eq!(
         out,
         "measured fixtures/programs/plat.ldh on dmg: 4 logic ticks, frame 17,556 M-cycles
-scene Level: worst tick 1, 16,091 M-cycles (91.7%), of 3 ticks
-  display-off tick 0: 20,839 M-cycles (118.7%), exempt
+scene Level: worst tick 1, 15,867 M-cycles (90.4%), of 3 ticks
+  display-off tick 0: 20,615 M-cycles (117.4%), exempt
 scene GameOver: not reached
 "
     );

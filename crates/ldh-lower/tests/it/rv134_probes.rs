@@ -102,6 +102,21 @@ impl Rng {
 struct Spec {
     nargs: u16,
     ptr: bool,
+    /// The constant every call passes as argument 0, when it has one: what
+    /// specialization reads as a constant (r7pass2).
+    konst: Option<u8>,
+    /// Its pointer points at a ROM record every call passes (`AddrData`),
+    /// read and never written: a top-level `let` record (r7pass2).
+    rom: bool,
+}
+
+/// Routine `r`'s ROM record, which every call of it passes when its spec
+/// says `rom`; at least eight bytes, so a read through a pointer two bytes
+/// in reaches no further than its end.
+fn rom_of(r: usize) -> Vec<u8> {
+    (0..8)
+        .map(|i| (r as u8).wrapping_mul(31).wrapping_add(i * 7))
+        .collect()
 }
 
 /// What the code being made may read: its arguments, the locals and `ret`
@@ -249,6 +264,7 @@ impl Maker<'_> {
                 4 => {
                     if let (Some(f), Some((_, spec))) = (self.own_frame(), self.own)
                         && spec.ptr
+                        && !spec.rom
                     {
                         let off = if ty == U16 {
                             2 * self.rng.below(2)
@@ -294,8 +310,12 @@ impl Maker<'_> {
         let a = self.src(ty, s, false);
         let b = self.src(ty, s, true);
         let other_ty = if ty == U8 { U16 } else { U8 };
-        let other = self.src(other_ty, s, false);
-        let a8 = self.src(U8, s, false);
+        // A constant where the backend takes none (a cast's source, a
+        // compare's first operand, an expression temporary's start), as
+        // inlining and specialization leave them for folding (r7pass2).
+        let other = self.src(other_ty, s, true);
+        let a8 = self.src(U8, s, true);
+        let start = self.src(ty, s, true);
         let b8 = self.src(U8, s, true);
         let pattern = self.rng.below(5);
         let d = self.dst(ty, s);
@@ -309,7 +329,7 @@ impl Maker<'_> {
             2 => {
                 // Through an expression temporary, updated in place.
                 let op = self.arith();
-                self.push(copy(t.clone(), a));
+                self.push(copy(t.clone(), start));
                 self.push(Op::Bin {
                     op,
                     dst: t.clone(),
@@ -341,13 +361,20 @@ impl Maker<'_> {
             }
             _ => {
                 let t8 = tmp(t_index(&t), U8);
-                self.push(Op::Set {
-                    dst: t8.clone(),
-                    cond: Cond::Compare {
+                // A truth test too, whose set forwarding may make a copy
+                // when only truth tests read it (r7pass2).
+                let cond = if self.rng.chance(40) {
+                    Cond::Truthy(b8)
+                } else {
+                    Cond::Compare {
                         op: Compare::Lt,
                         a: a8,
                         b: b8,
-                    },
+                    }
+                };
+                self.push(Op::Set {
+                    dst: t8.clone(),
+                    cond,
                 });
                 if ty == U8 {
                     if d != t8 {
@@ -384,17 +411,39 @@ impl Maker<'_> {
         let f = frame_of(c);
         // Every argument evaluated before the first store (calls.rs).
         let mut args = Vec::new();
-        for _ in 0..spec.nargs {
-            args.push(self.src(U8, s, true));
+        for i in 0..spec.nargs {
+            args.push(match spec.konst {
+                Some(k) if i == 0 => imm(i64::from(k), U8),
+                _ => self.src(U8, s, true),
+            });
         }
-        let place = if spec.ptr {
-            let own_ptr = self.own.filter(|(_, sp)| sp.ptr).map(|(r, _)| frame_of(r));
+        let own = self.own;
+        let place = if spec.rom {
+            // The record itself, or the caller's own record passed on.
+            Some(match own {
+                Some((r, sp)) if sp.rom && self.rng.chance(40) => Operand::Ind {
+                    ptr: frame_of(r) + PTR,
+                    offset: 0,
+                    ty: U8,
+                },
+                _ => Operand::Imm { value: 0, ty: U8 },
+            })
+        } else if spec.ptr {
+            let own_ptr = own
+                .filter(|(_, sp)| sp.ptr && !sp.rom)
+                .map(|(r, _)| frame_of(r));
             Some(match own_ptr {
                 Some(p) if self.rng.chance(50) => Operand::Ind {
                     ptr: p + PTR,
                     offset: 2 * self.rng.below(2) as u16,
                     ty: U8,
                 },
+                // A local of the caller's own frame, already written, by
+                // address: the frame is exposed from it up (r7pass2).
+                _ if !s.loc8.is_empty() && own.is_some() && self.rng.chance(30) => {
+                    let l = s.loc8[self.rng.below(s.loc8.len())];
+                    abs(self.own_frame().unwrap_or(0) + l, U8)
+                }
                 _ if self.rng.chance(30) => Operand::Base {
                     offset: self.rng.below(12) as u16,
                     ty: U8,
@@ -407,8 +456,13 @@ impl Maker<'_> {
         for (i, a) in args.into_iter().enumerate() {
             self.push(copy(abs(f + ARG + i as u16, U8), a));
         }
-        if let Some(of) = place {
-            self.push(Op::Addr { dst: f + PTR, of });
+        match place {
+            Some(Operand::Imm { .. }) => self.push(Op::AddrData {
+                dst: f + PTR,
+                bytes: rom_of(c),
+            }),
+            Some(of) => self.push(Op::Addr { dst: f + PTR, of }),
+            None => {}
         }
         self.push(call(c, s.let_bytes));
         if self.rng.chance(70) {
@@ -422,10 +476,14 @@ impl Maker<'_> {
         let b = self.src(U8, s, true);
         let (then, other, join) = (self.new_block(), self.new_block(), self.new_block());
         self.blocks[self.cur].term = Term::If {
-            cond: Cond::Compare {
-                op: Compare::Lt,
-                a,
-                b,
+            cond: if self.rng.chance(30) {
+                Cond::Truthy(a)
+            } else {
+                Cond::Compare {
+                    op: Compare::Lt,
+                    a,
+                    b,
+                }
             },
             then,
             otherwise: other,
@@ -506,9 +564,13 @@ fn random_program(seed: u64) -> Program {
     let mut specs = Vec::new();
     let mut routines = Vec::new();
     for r in 0..nroutines {
+        let nargs = rng.below(4) as u16;
+        let ptr = rng.chance(50);
         let spec = Spec {
-            nargs: rng.below(4) as u16,
-            ptr: rng.chance(50),
+            nargs,
+            ptr,
+            konst: (nargs > 0 && rng.chance(50)).then(|| rng.below(256) as u8),
+            rom: ptr && rng.chance(40),
         };
         let callees = specs.clone();
         let mut m = Maker {
@@ -591,6 +653,9 @@ fn random_program(seed: u64) -> Program {
     h.stmts(&mut hs, n, 0);
     let handler = h.blocks;
     let mut p = program(blocks, routines);
+    // The scripts are the scene's, whose base the machine puts at the `var`s:
+    // the scene record is there, as absolute addressing reads it (r7pass2).
+    p.scenes[0].record = VARS;
     let mut script = p.scripts[0].clone();
     script.name = "handler".into();
     script.blocks = handler;
@@ -603,7 +668,12 @@ fn random_program(seed: u64) -> Program {
 struct Machine {
     mem: Vec<u8>,
     t: [u8; 8],
+    /// Each ROM record's address (from `ROM`), by its bytes.
+    roms: Vec<(Vec<u8>, u16)>,
 }
+
+/// Where the machine keeps the ROM records `AddrData` points at.
+const ROM: u16 = 0xD000;
 
 impl Machine {
     fn addr(&self, o: &Operand) -> u16 {
@@ -743,6 +813,19 @@ impl Machine {
                 self.mem[*dst as usize] = a as u8;
                 self.mem[*dst as usize + 1] = (a >> 8) as u8;
             }
+            Op::AddrData { dst, bytes } => {
+                let at = match self.roms.iter().find(|(b, _)| b == bytes) {
+                    Some((_, at)) => *at,
+                    None => {
+                        let at = ROM + 16 * self.roms.len() as u16;
+                        self.mem[at as usize..at as usize + bytes.len()].copy_from_slice(bytes);
+                        self.roms.push((bytes.clone(), at));
+                        at
+                    }
+                };
+                self.mem[*dst as usize] = at as u8;
+                self.mem[*dst as usize + 1] = (at >> 8) as u8;
+            }
             Op::StoreAt { array, index, src } => {
                 // The index kept within the array, before and after alike.
                 let i = (self.get(index) & 7) as u16;
@@ -784,6 +867,7 @@ fn state_after(p: &Program, init: &[u8]) -> Vec<u8> {
     let mut m = Machine {
         mem: vec![0; 0x10000],
         t: [0; 8],
+        roms: Vec::new(),
     };
     m.mem[VARS as usize..(VARS + NVARS) as usize].copy_from_slice(init);
     let s = &p.scripts[0];
@@ -860,6 +944,44 @@ fn rv134_random_programs_run_the_same_after_inlining_alone() {
         bad.len(),
         seeds(),
         bad[0]
+    );
+}
+
+#[test]
+fn rv134_random_programs_run_the_same_after_specialization_and_folding() {
+    let passes = Passes::only(&[ldh_opt::Pass::Specialize, ldh_opt::Pass::Fold]);
+    let bad = differ(&passes, 0..seeds());
+    assert!(
+        bad.is_empty(),
+        "{} of {} differ; first:\n{}",
+        bad.len(),
+        seeds(),
+        bad[0]
+    );
+}
+
+/// A check of the check (r7pass2): the generator makes constants and ROM
+/// records every call agrees on, and constants folding computes, so the
+/// green tests exercise specialization and folding.
+#[test]
+fn rv134_the_random_programs_reach_specialization_and_folding() {
+    let (mut specialized, mut folded) = (0, 0);
+    for seed in 0..300 {
+        let p = random_program(seed);
+        let mut q = p.clone();
+        optimize(&mut q, &Passes::only(&[ldh_opt::Pass::Specialize]));
+        if q != p {
+            specialized += 1;
+        }
+        let mut f = p.clone();
+        optimize(&mut f, &Passes::only(&[ldh_opt::Pass::Fold]));
+        if f != p {
+            folded += 1;
+        }
+    }
+    assert!(
+        specialized > 60 && folded > 60,
+        "specialized {specialized}, folded {folded} of 300"
     );
 }
 

@@ -31,6 +31,7 @@ mod for_pool;
 mod hud;
 mod lifecycle;
 mod maps;
+mod peep;
 mod races;
 mod rings;
 mod rom0;
@@ -162,7 +163,10 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     if multiplies(p) {
         embed(&mut a, arith::MUL);
     }
+    let start = a.text.len();
     code(&mut a, p, &file)?;
+    let code_text = a.text.split_off(start);
+    a.text.push_str(&peep::run(&code_text));
     arrays::data(&mut a, p, &file);
     sound::code(&mut a, p, &file);
     rings::data(&mut a, p, &file)?;

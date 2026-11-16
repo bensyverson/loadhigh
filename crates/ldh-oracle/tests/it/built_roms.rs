@@ -35,9 +35,19 @@ pub fn optimized(mut lir: ldh_ir::lir::Program) -> ldh_ir::lir::Program {
 
 /// The program's LIR, [`optimized`], its layout map and its assembly.
 pub fn lowered(name: &str, source: &str) -> Result<(Layout, String), ldh_gb::EmitError> {
+    lowered_with(name, source, &ldh_opt::Passes::all())
+}
+
+/// [`lowered`] with only `passes` run on the LIR (`--passes`).
+pub fn lowered_with(
+    name: &str,
+    source: &str,
+    passes: &ldh_opt::Passes,
+) -> Result<(Layout, String), ldh_gb::EmitError> {
     let parses = vec![ldh_syntax::check(name, source)];
     let checked = ldh_check::check(&parses);
-    let lir = optimized(ldh_lower::lower(&checked).unwrap_or_else(|e| panic!("{name}: {e}")));
+    let mut lir = ldh_lower::lower(&checked).unwrap_or_else(|e| panic!("{name}: {e}"));
+    ldh_opt::optimize(&mut lir, passes);
     let asm = ldh_gb::emit(&lir)?;
     Ok((ldh_lower::layout_map(&lir), asm))
 }
@@ -68,12 +78,22 @@ pub fn built_trace(test: &str, c: &Case) -> Result<Built, ldh_gb::EmitError> {
 /// [`built_trace`] of the ROM built from `source` in place of the case's
 /// program.
 pub fn built_trace_of(test: &str, c: &Case, source: &str) -> Result<Built, ldh_gb::EmitError> {
+    built_trace_with(test, c, source, &ldh_opt::Passes::all())
+}
+
+/// [`built_trace_of`] with only `passes` run on the LIR.
+pub fn built_trace_with(
+    test: &str,
+    c: &Case,
+    source: &str,
+    passes: &ldh_opt::Passes,
+) -> Result<Built, ldh_gb::EmitError> {
     let Some(bin) = gbcli() else {
         eprintln!("skipped {}: no gbcli (set LDH_GBCLI)", c.name);
         return Ok(None);
     };
     let file = format!("fixtures/programs/{}.ldh", c.program);
-    let (layout, asm) = lowered(&file, source)?;
+    let (layout, asm) = lowered_with(&file, source, passes)?;
     let work = workdir(test, &c.name);
     let Some(rom) = build(&bin, &work, &c.name, &asm) else {
         return Ok(None);
