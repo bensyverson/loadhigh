@@ -262,6 +262,10 @@ impl State {
             ("rlca" | "rla" | "rrca" | "rra" | "cpl" | "daa", (None, None)) => {
                 self.r[A] = self.fresh();
             }
+            // A jump to `@+n` lands inside the straight line with no label to
+            // reset at, so what only the fall-through computed is not known
+            // after it (review rv143 F1).
+            ("jp" | "jr", (Some(_), Some(t))) if t.starts_with('@') => self.reset(),
             // A conditional jump or return leaves the line's contents as
             // they are where it falls through.
             ("jp" | "jr", (Some(_), Some(_))) | ("ret", (Some(_), None)) => {}

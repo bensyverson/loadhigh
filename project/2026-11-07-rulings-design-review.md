@@ -1127,3 +1127,9 @@ Ben asked whether the system overshot on complexity (a checker, an interpreter t
 ## Ninety-eighth round: question 727 (2026-11-16, fifty-eighth session)
 
 1. **Question 727: (a), as built provisionally in the fifty-seventh session** (leaf `cvdNub`; D-SAVED-REFERENCE, 08 Revision 547, 03 Revision 472, 04 Revision 561). Ben: "That would make sense; you don't want to have a stale reference, right?" — and, on the workaround (a plain `var` or a parameter while the game runs; save what identifies the actor and look it up again at scene start), "Yes, that all sounds good."
+
+## Ninety-ninth round: the camera streamer and the scroller's tests (2026-11-16, fifty-eighth session)
+
+1. **Question 728: both axes, both sides.** Ben: "It feels like the platform kernel should be able to handle either or both." The camera streamer streams a map wider than the screen, taller than it, or both; the activation band and the despawn line exist on every axis the map scrolls and on both sides of it; rows stream as columns do. (The integrator's reading of "either or both"; Ben to correct it if it is wrong.)
+2. **Question 729: (b), catch up within B.** As recommended: the streamer queues what room the tick leaves, last in phase 6, splitting a column or row where the room ends; the lead stays five; a column shown before it lands is a debug error.
+3. **The scroller's corpus tests are rewritten to survive** (asked as: may the tests be rewritten, since four hold Right without jumping and the first walker kills the hero at tick 77, and two teleport the hero): the tests jump on a schedule and start with extra lives, as spike S7's scenarios did, so the hero runs the whole level; each keeps its stated intent and every change is noted, in both copies (spikes/s4/scroller.ldh and fixtures/parse/s4/scroller.ldh).
