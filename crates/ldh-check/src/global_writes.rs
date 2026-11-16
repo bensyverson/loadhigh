@@ -179,6 +179,20 @@ fn writes_under<'a>(
         let bound: Vec<Option<usize>> = (0..args.len())
             .map(|i| param_for(&sig.params, &args, i).map(|(q, _)| q))
             .collect();
+        // Indexed so one call costs its fill pairs, not their product
+        // with the arguments (review rv138 F2).
+        let mut fills_to: Vec<Vec<usize>> = vec![Vec::new(); sig.params.len()];
+        for &(to, q) in fills {
+            if let Some(v) = fills_to.get_mut(to) {
+                v.push(q);
+            }
+        }
+        let mut args_of: Vec<Vec<usize>> = vec![Vec::new(); sig.params.len()];
+        for (j, b) in bound.iter().enumerate() {
+            if let Some(v) = b.and_then(|q| args_of.get_mut(q)) {
+                v.push(j);
+            }
+        }
         for (i, arg) in args.iter().enumerate() {
             let Some(o) = bound[i] else { continue };
             if !sig.params[o].marked || !arg.is_ref() {
@@ -197,13 +211,9 @@ fn writes_under<'a>(
                 places: Vec::new(),
                 defaults: Vec::new(),
             };
-            for &(_, q) in fills.iter().filter(|(to, _)| *to == o) {
+            for &q in &fills_to[o] {
                 let mut given = false;
-                for (_, from) in args
-                    .iter()
-                    .enumerate()
-                    .filter(|(j, _)| bound[*j] == Some(q))
-                {
+                for from in args_of[q].iter().map(|&j| &args[j]) {
                     given = true;
                     if from.is_ref() {
                         w.places
