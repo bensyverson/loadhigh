@@ -35,6 +35,7 @@ mod rv128_probes;
 mod rv129_probes;
 mod rv131_probes;
 mod rv132_probes;
+mod rv135_probes;
 mod rv83a_probes;
 mod rv84b_probes;
 mod rv94_probes;
