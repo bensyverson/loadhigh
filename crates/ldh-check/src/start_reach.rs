@@ -14,7 +14,8 @@
 //!
 //! A template's holes, in an initializer or a default, are read where the
 //! template is shown, not at the start (03 ▸ Templates; Revision 206), so
-//! they are passed over. Only the program's own declarations are indexed:
+//! they are passed over, unless a `fn` the start runs shows the template
+//! (template_walk.rs). Only the program's own declarations are indexed:
 //! a std module's record names none of the program's places.
 
 use std::cell::RefCell;

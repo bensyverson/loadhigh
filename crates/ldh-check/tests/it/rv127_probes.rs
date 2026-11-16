@@ -146,7 +146,7 @@ fn map(entry: &str, rows: &str, extra: &str) -> String {
     )
 }
 
-fn remedy_pool(kind: &str) -> String {
+pub(super) fn remedy_pool(kind: &str) -> String {
     let src = map("empty spawn Dot", "@.@\n...\n", "").replace("Dot", kind);
     let d = diags_files(&[("t.ldh", &src)]);
     let remedy = d

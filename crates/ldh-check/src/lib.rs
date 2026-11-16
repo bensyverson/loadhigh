@@ -34,6 +34,7 @@ mod builtins;
 mod call_facts;
 mod check_sources;
 mod complement;
+mod components;
 mod conditions;
 mod const_cycles;
 mod const_let;
@@ -108,6 +109,7 @@ mod strings;
 mod symbols;
 mod table_types;
 mod task_copy;
+mod template_walk;
 mod test_seed_zero;
 mod test_seeds;
 mod tile_handles;
@@ -171,10 +173,11 @@ impl Checked<'_> {
 #[inline(never)]
 fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     let defaults = start_reach::Defaults::collect(program);
-    let reach = start_walk::Reach::collect(program, &defaults);
-    let mut out = const_let::check(program, &defaults);
+    let shown = shown_params::ShownParams::new(program);
+    let reach = start_walk::Reach::collect(program, &defaults, &shown);
+    let mut out = const_let::check(program, &defaults, &shown);
     out.extend(decl_calls::check(program, &defaults, &reach));
-    out.extend(start_order::check(program, &defaults, &reach));
+    out.extend(start_order::check(program, &reach));
     out.extend(const_cycles::check(program, &defaults));
     out.extend(default_cycles::check(program, &defaults));
     out.extend(imports::declared_and_imported(
@@ -189,7 +192,7 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     ));
     out.extend(tile_handles::check(program));
     out.extend(stored_templates::check(program));
-    out.extend(scene_current::check(program, &defaults));
+    out.extend(scene_current::check(program, &defaults, &shown));
     out.extend(single_kind::check(program));
     out.extend(optional_flow::check(program));
     out.extend(every_zero::check(program.files));

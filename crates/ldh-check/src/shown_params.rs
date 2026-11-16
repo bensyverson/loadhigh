@@ -1,7 +1,8 @@
-//! Which text parameters each `fn` shows in a hole of its own, for
-//! D-LET-NOT-CONSTANT (const_let/reads/walk.rs) and D-SCENE-NOT-CURRENT
-//! (scene_current_steps.rs) at a top-level initializer or a default that
-//! passes a stored template to the `fn` (leaf `IztAHQ`).
+//! Which text parameters each `fn` shows in a hole of its own, for the
+//! rules that follow a stored template to where its holes are read
+//! (template_walk.rs): D-LET-NOT-CONSTANT, D-SCENE-NOT-CURRENT and
+//! D-VAR-NOT-STARTED, at a top-level initializer or a default that passes
+//! a stored template to the `fn` (leaf `IztAHQ`; review rv130 F3).
 //!
 //! A hole naming a parameter copies the glyphs its text shows when the
 //! template is stored, the text's own holes read then (03 ▸ Templates,
@@ -10,14 +11,15 @@
 //! template passed to such a parameter then. A parameter counts when a
 //! hole in the `fn`'s body names it, or a local of the body filled from
 //! it by any binding or assignment (`let t: text = s`, then `"{t}"`; a
-//! `for`'s, `match`'s or `if let`'s binders too), matched by name, or when
-//! the body passes it to a parameter of another `fn` that counts.
-//! The other uses, a parameter only copied into a local, returned whole
-//! (the caller then stores it again: 03 ▸ Naming a scene's field,
-//! Revision 208; rv104_fixes.rs), or never read, count for none of the
-//! rules yet: question 655 (project/design/11-open-questions.md)
-//! asks whether they should. A hole whose value holds no text shows no
-//! template (Revision 213).
+//! `for`'s, `match`'s, `if let`'s or `guard let`'s binders too), each name
+//! read as the binder its scope gives it (review rv130 F1), or when the
+//! body passes it to a parameter of another `fn` that counts. Only such a
+//! parameter makes an initializer read the holes of a template it passes
+//! (rulings ▸ Ninety-fifth round 2, question 655): one never read, only
+//! copied into a local never shown, or returned whole (the caller then
+//! stores it again: 03 ▸ Naming a scene's field, Revision 208;
+//! rv104_fixes.rs) reads no hole. A hole whose value holds no text shows
+//! no template (Revision 213).
 //!
 //! Each `fn` is walked once, and the counting parameters are found from
 //! the holes by a worklist over the calls, so a chain of `fn`s passing a
@@ -32,6 +34,9 @@ use crate::arg_binding::param_for;
 use crate::holds_text::{holds_no_text, type_holds_no_text};
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::symbols::Def;
+
+mod scopes;
+use scopes::{Name, Scopes};
 
 /// A source range, `(start, end)`.
 type Range = (usize, usize);
@@ -88,6 +93,20 @@ impl<'a> ShownParams<'a> {
             todo.extend(callers.get(&(name, p)).into_iter().flatten().copied());
         }
         ShownParams { shown }
+    }
+
+    /// Whether the program's `fn` `callable` shows its parameter `param`.
+    pub(crate) fn shows(&self, program: &CheckedProgram<'a>, callable: &str, param: &str) -> bool {
+        let (Some(shown), Some(sig)) = (
+            self.shown.get(callable),
+            program.symbols.callables.get(callable),
+        ) else {
+            return false;
+        };
+        sig.params
+            .iter()
+            .position(|p| p.name == param)
+            .is_some_and(|i| shown.contains(&i))
     }
 
     /// The arguments of call `n` in `file` passed to a parameter the
@@ -165,26 +184,50 @@ fn fn_uses<'a>(
     let sig = program.symbols.callables.get(name)?;
     // What each name of the body may hold of the text parameters: each
     // parameter itself, and each local filled from one.
-    let mut holds: HashMap<&'a str, HashSet<usize>> = HashMap::new();
+    let mut holds: HashMap<Name, HashSet<usize>> = HashMap::new();
     for (i, p) in sig.params.iter().enumerate() {
         if !type_holds_no_text(program, &p.ty) {
-            holds.entry(p.name).or_default().insert(i);
+            holds.entry(i).or_default().insert(i);
         }
     }
     if holds.is_empty() {
         return None;
     }
-    let body = Node::new(item.syntax(), item.source_text());
+    let body = item.callable().and_then(|c| c.body())?.0;
+    let mut scopes = Scopes {
+        params: sig
+            .params
+            .iter()
+            .enumerate()
+            .map(|(i, p)| (p.name, i))
+            .collect(),
+        open: Vec::new(),
+        pending: Vec::new(),
+        next: sig.params.len(),
+    };
     // Each local filled, and the names its value reads; each hole's
     // names; each argument passed to another `fn`'s parameter, and its
     // names.
-    let mut fills: Vec<(&'a str, Vec<&'a str>)> = Vec::new();
-    let mut holes: Vec<Vec<&'a str>> = Vec::new();
-    let mut passes: Vec<(Param<'a>, Vec<&'a str>)> = Vec::new();
+    let mut fills: Vec<(Name, Vec<Name>)> = Vec::new();
+    let mut holes: Vec<Vec<Name>> = Vec::new();
+    let mut passes: Vec<(Param<'a>, Vec<Name>)> = Vec::new();
+    // Each open `match`'s end and its scrutinee's names, which its arms'
+    // binders are filled from.
+    let mut matches: Vec<(usize, Vec<Name>)> = Vec::new();
     let mut hole_end = 0;
     for d in body.node.descendants() {
         let n = Node::new(d, body.source);
         let at = n.range();
+        scopes.advance(at.0);
+        while matches.last().is_some_and(|(end, _)| *end <= at.0) {
+            matches.pop();
+        }
+        let read = |scopes: &Scopes<'a>, sources: Vec<Node<'a>>| -> Vec<Name> {
+            sources
+                .into_iter()
+                .flat_map(|s| names(program, file, scopes, s))
+                .collect()
+        };
         match n.kind() {
             NodeKind::Hole if at.0 >= hole_end => {
                 hole_end = at.1;
@@ -193,22 +236,43 @@ fn fn_uses<'a>(
                     .next()
                     .is_none_or(|e| !holds_no_text(program, file, e));
                 if shows {
-                    holes.push(names(program, file, n));
+                    holes.push(names(program, file, &scopes, n));
                 }
             }
-            NodeKind::LetStmt
-            | NodeKind::VarStmt
-            | NodeKind::Assign
-            | NodeKind::IfLet
-            | NodeKind::LetClause
-            | NodeKind::ForStmt
-            | NodeKind::MatchStmt => {
+            NodeKind::Block | NodeKind::IfStmt | NodeKind::IfLet => {
+                scopes.open.push((at.1, HashMap::new()));
+            }
+            NodeKind::LetStmt | NodeKind::VarStmt | NodeKind::Assign | NodeKind::ForStmt => {
                 let (binders, sources) = filled(n);
-                let read: Vec<&'a str> = sources
-                    .into_iter()
-                    .flat_map(|s| names(program, file, s))
-                    .collect();
-                fills.extend(binders.into_iter().map(|b| (b, read.clone())));
+                let from = read(&scopes, sources);
+                let base = (n.kind() == NodeKind::Assign)
+                    .then(|| binders.first().and_then(|b| scopes.lookup(b)))
+                    .flatten();
+                let ids: Vec<Name> = match n.kind() {
+                    NodeKind::Assign => base.into_iter().collect(),
+                    NodeKind::ForStmt => {
+                        scopes.open.push((at.1, HashMap::new()));
+                        binders.iter().map(|b| scopes.bind(b, None)).collect()
+                    }
+                    _ => binders.iter().map(|b| scopes.bind(b, Some(at.1))).collect(),
+                };
+                fills.extend(ids.into_iter().map(|id| (id, from.clone())));
+            }
+            NodeKind::MatchStmt => {
+                let (_, sources) = filled(n);
+                matches.push((at.1, read(&scopes, sources)));
+            }
+            NodeKind::Arm => {
+                scopes.open.push((at.1, HashMap::new()));
+                let from = matches.last().map(|(_, m)| m.clone()).unwrap_or_default();
+                for b in pattern_words(n) {
+                    fills.push((scopes.bind(b, None), from.clone()));
+                }
+            }
+            // A `guard`'s clauses bind in the block it stands in, its
+            // `else` included, which can only read more.
+            NodeKind::LetClause | NodeKind::UnwrapClause => {
+                fills.extend(clause(&mut scopes, program, file, n));
             }
             NodeKind::CallExpr => {
                 let Some((callee, args)) = fn_call(program, file, n) else {
@@ -219,7 +283,7 @@ fn fn_uses<'a>(
                 };
                 for i in 0..args.len() {
                     if let Some((q, _)) = param_for(&to.params, &args, i) {
-                        passes.push(((callee, q), names(program, file, args[i].0)));
+                        passes.push(((callee, q), names(program, file, &scopes, args[i].0)));
                     }
                 }
             }
@@ -227,7 +291,7 @@ fn fn_uses<'a>(
         }
     }
     fill_locals(&mut holds, &fills);
-    let held = |names: &[&'a str]| -> HashSet<usize> {
+    let held = |names: &[Name]| -> HashSet<usize> {
         names
             .iter()
             .filter_map(|n| holds.get(n))
@@ -245,22 +309,54 @@ fn fn_uses<'a>(
     Some(uses)
 }
 
+/// The fills of condition clause `c`: a `let PATTERN = e`'s binders from
+/// `e`'s names, a `let NAME`'s unwrapped name from the name it unwraps,
+/// each bound from here in the innermost scope.
+fn clause<'a>(
+    scopes: &mut Scopes<'a>,
+    program: &CheckedProgram<'a>,
+    file: usize,
+    c: Node<'a>,
+) -> Vec<(Name, Vec<Name>)> {
+    if c.kind() == NodeKind::UnwrapClause {
+        let Some(name) = c.words().last().map(|w| w.text) else {
+            return Vec::new();
+        };
+        let from = scopes.lookup(name).into_iter().collect();
+        return vec![(scopes.bind(name, None), from)];
+    }
+    let (binders, sources) = filled(c);
+    let from: Vec<Name> = sources
+        .into_iter()
+        .flat_map(|s| names(program, file, scopes, s))
+        .collect();
+    binders
+        .into_iter()
+        .map(|b| (scopes.bind(b, None), from.clone()))
+        .collect()
+}
+
+/// Every name in pattern children of `n`, a variant's too, which no hole
+/// names as a local.
+fn pattern_words<'a>(n: Node<'a>) -> Vec<&'a str> {
+    n.children()
+        .filter(|c| c.kind() == NodeKind::Pattern)
+        .flat_map(|p| {
+            p.node
+                .descendants()
+                .into_iter()
+                .map(move |d| Node::new(d, p.source))
+                .filter(|m| m.kind() == NodeKind::Path)
+                .flat_map(|m| m.words().map(|w| w.text).collect::<Vec<_>>())
+        })
+        .collect()
+}
+
 /// The locals statement or clause `n` binds or assigns, and the nodes
-/// whose names it fills them from: a `let`'s, `var`'s, `if let`'s or
-/// clause's value, an assignment's (into its place's base), a `for`'s
-/// sequence, a `match`'s scrutinee (into each arm's binders). A pattern's
-/// every name counts as a binder, a variant's too, which no hole names
-/// as a local.
+/// whose names it fills them from: a `let`'s, `var`'s or clause's value,
+/// an assignment's (into its place's base), a `for`'s sequence, a
+/// `match`'s scrutinee (its arms bind).
 fn filled<'a>(n: Node<'a>) -> (Vec<&'a str>, Vec<Node<'a>>) {
-    let words = |p: Node<'a>| -> Vec<&'a str> {
-        p.node
-            .descendants()
-            .into_iter()
-            .map(|d| Node::new(d, p.source))
-            .filter(|m| m.kind() == NodeKind::Path)
-            .flat_map(|m| m.words().map(|w| w.text).collect::<Vec<_>>())
-            .collect()
-    };
     let is = |c: &Node<'_>, k: NodeKind| c.kind() == k;
     match n.kind() {
         NodeKind::VarStmt => {
@@ -275,23 +371,13 @@ fn filled<'a>(n: Node<'a>) -> (Vec<&'a str>, Vec<Node<'a>>) {
             (base.into_iter().collect(), value.into_iter().collect())
         }
         NodeKind::MatchStmt => {
-            let arms = n.children().filter(|c| is(c, NodeKind::Arm));
-            let binders = arms
-                .flat_map(|a| a.children().filter(|c| is(c, NodeKind::Pattern)))
-                .flat_map(words)
-                .collect();
             let scrutinee = n
                 .children()
                 .filter(|c| !is(c, NodeKind::Arm) && !is(c, NodeKind::Block))
                 .collect();
-            (binders, scrutinee)
+            (Vec::new(), scrutinee)
         }
         _ => {
-            let binders = n
-                .children()
-                .filter(|c| is(c, NodeKind::Pattern))
-                .flat_map(words)
-                .collect();
             let sources = n
                 .children()
                 .filter(|c| {
@@ -301,7 +387,7 @@ fn filled<'a>(n: Node<'a>) -> (Vec<&'a str>, Vec<Node<'a>>) {
                     )
                 })
                 .collect();
-            (binders, sources)
+            (pattern_words(n), sources)
         }
     }
 }
@@ -309,22 +395,19 @@ fn filled<'a>(n: Node<'a>) -> (Vec<&'a str>, Vec<Node<'a>>) {
 /// Spreads what each name holds to the locals filled from it, until no
 /// local holds more: a worklist by name, so each name is revisited only
 /// when what it holds grows.
-fn fill_locals<'a>(
-    holds: &mut HashMap<&'a str, HashSet<usize>>,
-    fills: &[(&'a str, Vec<&'a str>)],
-) {
-    let mut readers: HashMap<&'a str, Vec<usize>> = HashMap::new();
+fn fill_locals(holds: &mut HashMap<Name, HashSet<usize>>, fills: &[(Name, Vec<Name>)]) {
+    let mut readers: HashMap<Name, Vec<usize>> = HashMap::new();
     for (k, (_, reads)) in fills.iter().enumerate() {
         for &r in reads {
             readers.entry(r).or_default().push(k);
         }
     }
-    let mut todo: Vec<&'a str> = holds.keys().copied().collect();
+    let mut todo: Vec<Name> = holds.keys().copied().collect();
     while let Some(name) = todo.pop() {
-        let Some(from) = holds.get(name).cloned() else {
+        let Some(from) = holds.get(&name).cloned() else {
             continue;
         };
-        for &k in readers.get(name).into_iter().flatten() {
+        for &k in readers.get(&name).into_iter().flatten() {
             let target = fills[k].0;
             let into = holds.entry(target).or_default();
             let before = into.len();
@@ -336,8 +419,14 @@ fn fill_locals<'a>(
     }
 }
 
-/// The locals and parameters named under `n` in `file`.
-fn names<'a>(program: &CheckedProgram<'a>, file: usize, n: Node<'a>) -> Vec<&'a str> {
+/// The locals and parameters named under `n` in `file`, each as the
+/// binder `scopes` sees it as.
+fn names<'a>(
+    program: &CheckedProgram<'a>,
+    file: usize,
+    scopes: &Scopes<'a>,
+    n: Node<'a>,
+) -> Vec<Name> {
     let local = |m: Node<'a>| {
         matches!(
             program.resolutions.get(&NodeKey::of(file, m)),
@@ -348,8 +437,11 @@ fn names<'a>(program: &CheckedProgram<'a>, file: usize, n: Node<'a>) -> Vec<&'a 
     // `descendants` starts at `n` itself.
     for d in n.node.descendants() {
         let m = Node::new(d, n.source);
-        if m.kind() == NodeKind::NameRef && local(m) {
-            out.push(m.text().trim());
+        if m.kind() == NodeKind::NameRef
+            && local(m)
+            && let Some(id) = scopes.lookup(m.text().trim())
+        {
+            out.push(id);
         }
     }
     out

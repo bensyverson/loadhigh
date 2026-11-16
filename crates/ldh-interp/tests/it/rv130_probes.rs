@@ -67,7 +67,6 @@ fn a_constant_template_shown_by_a_fn_is_copied() {
 /// a later `var`, through a `fn` that shows it, checks clean, and the run
 /// then stops at power-on.
 #[test]
-#[ignore = "red probe: rv130 F3"]
 fn a_var_start_copying_a_later_vars_hole_through_a_fn_is_refused_or_runs() {
     let mut bad = Vec::new();
     for f in [

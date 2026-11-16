@@ -31,6 +31,7 @@ use ldh_syntax::ast::{Expr, ItemKind, Node};
 
 use crate::effects::{Target, Waits};
 use crate::program::{CheckedProgram, NodeKey, Resolution};
+use crate::shown_params::ShownParams;
 use crate::start_reach::Defaults;
 use crate::symbols::Def;
 use crate::ty::Ty;
@@ -52,21 +53,25 @@ const RUN_TIME_BUILTINS: &[&str] = &[
 const RULE_REMEDY: &str = "read only literals, top-level lets and fns over them, or declare a var and fill it with a for loop at run time";
 
 /// The diagnostics of every top-level `let` in `program`.
-pub(crate) fn check<'a>(program: &CheckedProgram<'a>, defaults: &Defaults<'a>) -> Vec<Diagnostic> {
+pub(crate) fn check<'a>(
+    program: &CheckedProgram<'a>,
+    defaults: &Defaults<'a>,
+    shown: &ShownParams<'a>,
+) -> Vec<Diagnostic> {
+    // Each `fn`'s body, not its parameters' defaults, which a call runs
+    // only when it leaves the parameter out (review rv130 F2).
     let mut fns = HashMap::new();
     for (file, parse) in program.files.iter().enumerate() {
         for item in parse.file().items() {
             if item.kind == ItemKind::Fn
                 && let Some(name) = item.name()
+                && let Some(body) = item.callable().and_then(|c| c.body())
             {
-                fns.insert(
-                    name.text,
-                    (file, Node::new(item.syntax(), item.source_text())),
-                );
+                fns.insert(name.text, (file, body.0));
             }
         }
     }
-    let mut reads = Reads::new(program, &fns, defaults);
+    let mut reads = Reads::new(program, &fns, defaults, shown);
     let mut out = tables(program, defaults, &mut reads);
     for (file, parse) in program.files.iter().enumerate() {
         for item in parse.file().items() {

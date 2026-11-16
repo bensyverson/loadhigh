@@ -1,34 +1,54 @@
 //! The walk over what a top-level place's start runs (question 558 (b)):
 //! its initializer outside a stored template's holes, each default it
-//! reaches (start_reach.rs), and each `fn` body it calls.
+//! reaches (start_reach.rs), each `fn` body it calls, and the holes of
+//! each stored template those copy, read in template_walk.rs's modes: a
+//! `fn` that reads a stored template, a top-level `var`'s or `let`'s or a
+//! table row's, reads its holes as it runs, and so does an initializer or
+//! a default that passes one to a parameter its `fn` shows in a hole, or
+//! leaves out such a parameter whose default holds one (03 Revision 300;
+//! shown_params.rs; review rv130 F3).
 //!
-//! Each reached body, a default or a `fn`, is read once for the whole
-//! program, and once per rule for what it holds that the rule picks
-//! (review rv108 F1: a walk per `var` re-read a `fn` every `var` calls,
-//! quadratic). A start walks the graph of bodies from what its
-//! initializer reaches, each body once, entering only those from which
-//! something the start would report can be reached, which one pass over
-//! the graph's components finds for every body (review rv111 F2: a summary
-//! per body of every key it reaches was quadratic in a chain of bodies).
-//! So a start that reports nothing costs its roots alone; one that
-//! reports walks only the bodies on the way to what it reports, which a
-//! refused program can make long for many starts at once.
+//! Each reached body, a default, a `fn` or a stored template, is read
+//! once for the whole program, and once per rule for what it holds that
+//! the rule picks (review rv108 F1: a walk per `var` re-read a `fn` every
+//! `var` calls, quadratic). A start walks the graph of bodies from what
+//! its initializer reaches, each body once, entering only those from
+//! which something the start would report can be reached, which one pass
+//! over the graph's components finds for every body (review rv111 F2: a
+//! summary per body of every key it reaches was quadratic in a chain of
+//! bodies). So a start that reports nothing costs its roots alone; one
+//! that reports walks only the bodies on the way to what it reports,
+//! which a refused program can make long for many starts at once.
 
 use std::collections::{HashMap, HashSet};
 
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Item, ItemKind, Node};
 
-use crate::const_let::descendants;
+use crate::components::components;
 use crate::program::{CheckedProgram, NodeKey, Resolution};
-use crate::start_reach::{Defaults, outside_holes};
+use crate::shown_params::ShownParams;
+use crate::start_reach::{Defaults, Of};
 use crate::symbols::Def;
+use crate::template_walk::{Layer, Met, Mode, Stored, Walker};
 
-/// A body a start reaches: a default, or the body of a `fn` it calls.
+/// A body a start reaches.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Body<'a> {
+    /// What the default at this index of [`Defaults::list`] runs.
     Default(usize),
+    /// The parameter default at this index, left out of a call to a `fn`
+    /// that shows the parameter: read as a shown argument, a body.
+    Passed(usize),
+    /// The template the record's or payload's default at this index
+    /// holds, read where shown.
+    Shown(usize),
+    /// The body of the `fn` of this name.
     Fn(&'a str),
+    /// The stored template of the top-level `var` or `let` of this name.
+    Stored(&'a str),
+    /// The row at this position of the table of this name.
+    Row(&'a str, usize),
 }
 
 /// Each `fn` the program declares: its file and its body.
@@ -77,54 +97,157 @@ pub(crate) struct Root<'a> {
     pub reached: Vec<usize>,
 }
 
-/// Every default and `fn` body of the program and what each reaches.
-/// Indices `0..defaults.list.len()` are the defaults, the `fn`s follow.
+/// A table's rows: its file, its item and each row's label and node.
+type Rows<'a> = (usize, Item<'a>, Vec<(Option<&'a str>, Node<'a>)>);
+
+/// Every body of the program a start can reach and what each reaches.
 pub(crate) struct Reach<'p, 'a> {
     program: &'p CheckedProgram<'a>,
     defaults: &'p Defaults<'a>,
-    fns: HashMap<&'a str, usize>,
+    shown: &'p ShownParams<'a>,
+    /// Each body's index in `bodies`.
+    ids: HashMap<Body<'a>, usize>,
+    /// Each top-level `var` and `let`, the first of each name: its file
+    /// and item.
+    stored: HashMap<&'a str, (usize, Item<'a>)>,
+    /// Each table's rows, the first of each name.
+    rows: HashMap<&'a str, Rows<'a>>,
     bodies: Vec<Reached<'a>>,
 }
 
 impl<'p, 'a> Reach<'p, 'a> {
-    pub fn collect(program: &'p CheckedProgram<'a>, defaults: &'p Defaults<'a>) -> Self {
+    pub fn collect(
+        program: &'p CheckedProgram<'a>,
+        defaults: &'p Defaults<'a>,
+        shown: &'p ShownParams<'a>,
+    ) -> Self {
         let mut reach = Reach {
             program,
             defaults,
-            fns: HashMap::new(),
+            shown,
+            ids: HashMap::new(),
+            stored: HashMap::new(),
+            rows: HashMap::new(),
             bodies: Vec::new(),
         };
-        let fn_bodies = fn_bodies(program);
-        let n = defaults.list.len();
-        // A fixed order, so the summaries do not depend on hashing.
-        let mut named: Vec<(&'a str, (usize, Node<'a>))> = fn_bodies.into_iter().collect();
-        named.sort_unstable_by_key(|(_, (file, b))| (*file, b.range().0));
-        for (k, (name, _)) in named.iter().enumerate() {
-            reach.fns.insert(name, n + k);
-        }
-        let mut bodies = Vec::with_capacity(n + named.len());
+        // Every body, in a fixed order, so the summaries do not depend on
+        // hashing; each one's index is known before any is walked.
+        let mut keys: Vec<Body<'a>> = Vec::new();
         for (i, d) in defaults.list.iter().enumerate() {
-            let nodes: Vec<Node<'a>> = outside_holes(d.expr).collect();
-            bodies.push(reach.body(Body::Default(i), d.file, nodes));
+            keys.push(Body::Default(i));
+            keys.push(match d.of {
+                Of::Param { .. } => Body::Passed(i),
+                _ => Body::Shown(i),
+            });
         }
-        for (name, (file, b)) in named {
-            // A callee's holes count for every caller (rulings ▸
-            // Eighty-ninth round 6, question 578).
-            let nodes: Vec<Node<'a>> = descendants(b).collect();
-            bodies.push(reach.body(Body::Fn(name), file, nodes));
+        let mut named: Vec<(&'a str, (usize, Node<'a>))> = fn_bodies(program).into_iter().collect();
+        named.sort_unstable_by_key(|(_, (file, b))| (*file, b.range().0));
+        keys.extend(named.iter().map(|(name, _)| Body::Fn(name)));
+        for (file, parse) in program.files.iter().enumerate() {
+            for item in parse.file().items() {
+                let Some(name) = item.name().map(|n| n.text) else {
+                    continue;
+                };
+                match item.kind {
+                    ItemKind::Var | ItemKind::Const if !reach.stored.contains_key(name) => {
+                        reach.stored.insert(name, (file, item));
+                        keys.push(Body::Stored(name));
+                    }
+                    ItemKind::Table if !reach.rows.contains_key(name) => {
+                        let rows: Vec<_> = item
+                            .table_rows()
+                            .into_iter()
+                            .map(|r| (r.0.words().next().map(|w| w.text), r.0))
+                            .collect();
+                        keys.extend((0..rows.len()).map(|k| Body::Row(name, k)));
+                        reach.rows.insert(name, (file, item, rows));
+                    }
+                    _ => {}
+                }
+            }
         }
+        reach.ids = keys.iter().enumerate().map(|(k, b)| (*b, k)).collect();
+        let fns: HashMap<&'a str, (usize, Node<'a>)> = named.into_iter().collect();
+        let bodies = keys
+            .into_iter()
+            .map(|body| reach.reached(body, &fns))
+            .collect();
         reach.bodies = bodies;
         reach
     }
 
-    fn body(&self, body: Body<'a>, file: usize, nodes: Vec<Node<'a>>) -> Reached<'a> {
+    /// What body `body` holds and reaches; `fns` are the `fn`s' bodies.
+    fn reached(&self, body: Body<'a>, fns: &HashMap<&'a str, (usize, Node<'a>)>) -> Reached<'a> {
+        let default = |i: usize| (self.defaults.list[i].file, self.defaults.list[i].expr);
+        let (file, n, mode) = match body {
+            Body::Default(i) => (default(i).0, Some(default(i).1), Mode::Run),
+            Body::Passed(i) => (default(i).0, Some(default(i).1), Mode::Body),
+            Body::Shown(i) => (default(i).0, Some(default(i).1), Mode::Shown),
+            Body::Fn(name) => (fns[name].0, Some(fns[name].1), Mode::Body),
+            Body::Stored(name) => {
+                let (file, item) = self.stored[name];
+                let init = item.binding().and_then(|b| b.init()).map(|e| e.syntax());
+                (file, init, Mode::Shown)
+            }
+            Body::Row(table, k) => {
+                let (file, _, rows) = &self.rows[table];
+                (*file, Some(rows[k].1), Mode::Shown)
+            }
+        };
+        let mut nodes = Vec::new();
         let mut edges = Vec::new();
         let mut seen = HashSet::new();
-        for node in &nodes {
-            for j in self.reaches(file, *node) {
-                if seen.insert(j) {
-                    edges.push(j);
-                }
+        let mut add = |j: usize, edges: &mut Vec<usize>| {
+            if seen.insert(j) {
+                edges.push(j);
+            }
+        };
+        if let Some(n) = n {
+            self.walker().walk(
+                file,
+                n,
+                mode,
+                |t, l| self.has_row(t, l),
+                |m| {
+                    for j in self.edges(file, &m) {
+                        add(j, &mut edges);
+                    }
+                    if m.live {
+                        nodes.push(m.node);
+                    }
+                },
+            );
+        }
+        // The templates a value starts with when its declaration gives
+        // none: a `var`'s type's defaults with no initializer, a table's
+        // columns' left out of every row.
+        let held: Vec<usize> = match body {
+            Body::Stored(name) if n.is_none() => {
+                let (_, item) = self.stored[name];
+                let ty = item
+                    .binding()
+                    .and_then(|b| b.name())
+                    .and_then(|v| self.program.symbols.globals.get(v.text));
+                ty.map_or_else(Vec::new, |ty| {
+                    self.defaults.of_type(self.program, ty).to_vec()
+                })
+            }
+            Body::Row(table, _) => {
+                let (_, item, _) = &self.rows[table];
+                let sig = item
+                    .name()
+                    .and_then(|t| self.program.symbols.tables.get(t.text));
+                let given: Vec<&str> = item.table_columns().iter().map(|c| c.text).collect();
+                sig.map_or_else(Vec::new, |sig| {
+                    self.defaults
+                        .left_out_of_record(self.program, sig.row, &given)
+                })
+            }
+            _ => Vec::new(),
+        };
+        for i in held {
+            if let Some(&j) = self.ids.get(&Body::Shown(i)) {
+                add(j, &mut edges);
             }
         }
         Reached {
@@ -135,27 +258,85 @@ impl<'p, 'a> Reach<'p, 'a> {
         }
     }
 
-    /// The bodies node `node` in `file` reaches: the defaults a call or
-    /// construction leaves out, and the `fn` it calls.
-    fn reaches(&self, file: usize, node: Node<'a>) -> Vec<usize> {
+    fn walker(&self) -> Walker<'p, 'a> {
+        Walker {
+            program: self.program,
+            defaults: self.defaults,
+            shown: self.shown,
+        }
+    }
+
+    /// Whether table `table` has a row labeled `label`.
+    fn has_row(&self, table: &str, label: &str) -> bool {
+        self.rows
+            .get(table)
+            .is_some_and(|(_, _, rows)| rows.iter().any(|(l, _)| *l == Some(label)))
+    }
+
+    /// The bodies node `m` in `file` reaches: the defaults it leaves out,
+    /// the `fn` it calls, and the stored template it reads.
+    fn edges(&self, file: usize, m: &Met<'a>) -> Vec<usize> {
         let program = self.program;
-        let mut out = self.defaults.left_out(program, file, node);
-        if node.kind() == NodeKind::CallExpr
+        let mut out: Vec<usize> = Vec::new();
+        for &(i, layer) in &m.defaults {
+            let body = match layer {
+                Layer::Run => Body::Default(i),
+                Layer::Passed => Body::Passed(i),
+                Layer::Shown => Body::Shown(i),
+            };
+            out.extend(self.ids.get(&body));
+        }
+        let node = m.node;
+        if m.live
+            && node.kind() == NodeKind::CallExpr
             && let Some(callee) = node.children().next()
             && callee.kind() == NodeKind::NameRef
             && program.resolutions.get(&NodeKey::of(file, callee))
                 == Some(&Resolution::Item(Def::Fn))
-            && let Some(&j) = self.fns.get(callee.text().trim())
         {
-            out.push(j);
+            out.extend(self.ids.get(&Body::Fn(callee.text().trim())));
+        }
+        match m.stored {
+            Some(Stored::Global(name, _)) => out.extend(self.ids.get(&Body::Stored(name))),
+            Some(Stored::Rows(table)) => {
+                if let Some((&key, (_, _, rows))) = self.rows.get_key_value(table) {
+                    out.extend((0..rows.len()).filter_map(|k| self.ids.get(&Body::Row(key, k))));
+                }
+            }
+            Some(Stored::Row(table, label)) => {
+                if let Some((&key, (_, _, rows))) = self.rows.get_key_value(table)
+                    && let Some(k) = rows.iter().position(|(l, _)| *l == Some(label))
+                {
+                    out.extend(self.ids.get(&Body::Row(key, k)));
+                }
+            }
+            None => {}
         }
         out
     }
 
+    /// `the default of Q.a`, `fn g`, `let V`, `row A of table lines`: what
+    /// body `body` is, for a label.
+    pub fn describe(&self, body: Body<'a>) -> String {
+        match body {
+            Body::Default(i) | Body::Passed(i) | Body::Shown(i) => self.defaults.list[i].describe(),
+            Body::Fn(name) => format!("fn {name}"),
+            Body::Stored(name) => match self.stored.get(name) {
+                Some((_, item)) if item.kind == ItemKind::Var => format!("var {name}"),
+                _ => format!("let {name}"),
+            },
+            Body::Row(table, k) => match self.rows.get(table).and_then(|r| r.2[k].0) {
+                Some(row) => format!("row {row} of table {table}"),
+                None => format!("a row of table {table}"),
+            },
+        }
+    }
+
     /// The steps of top-level `var` or `let` `item` in `file`: each node
-    /// of its initializer outside its holes, in source order, with the
-    /// bodies it reaches; a `var` with no initializer runs its type's
-    /// defaults, through its name.
+    /// of its initializer that runs at its start, outside its holes but
+    /// inside an argument its `fn` shows, in source order, with the bodies
+    /// it reaches; a `var` with no initializer runs its type's defaults,
+    /// through its name.
     pub fn roots(&self, file: usize, item: &Item<'a>) -> Vec<Root<'a>> {
         let Some(b) = item.binding() else {
             return Vec::new();
@@ -170,19 +351,31 @@ impl<'p, 'a> Reach<'p, 'a> {
             let Some(ty) = self.program.symbols.globals.get(name.text) else {
                 return Vec::new();
             };
+            let defaults = self.defaults.of_type(self.program, ty);
             return vec![Root {
                 root: (name.token.start, name.token.end()),
                 node: None,
-                reached: self.defaults.of_type(self.program, ty).to_vec(),
+                reached: defaults
+                    .iter()
+                    .filter_map(|&i| self.ids.get(&Body::Default(i)).copied())
+                    .collect(),
             }];
         };
-        outside_holes(init.syntax())
-            .map(|node| Root {
-                root: node.range(),
-                node: Some(node),
-                reached: self.reaches(file, node),
-            })
-            .collect()
+        let mut out = Vec::new();
+        self.walker().walk(
+            file,
+            init.syntax(),
+            Mode::Run,
+            |t, l| self.has_row(t, l),
+            |m| {
+                out.push(Root {
+                    root: m.node.range(),
+                    node: Some(m.node),
+                    reached: self.edges(file, &m),
+                });
+            },
+        );
+        out
     }
 
     /// For each body, what `pick` picks among its own nodes, in source
@@ -291,60 +484,4 @@ impl Visits {
         self.mark[b] = self.epoch;
         first
     }
-}
-
-/// The strongly connected components of the graph whose node `i` has the
-/// edges `edges[i]` (Tarjan's algorithm, with an explicit stack), each in
-/// ascending order, every component after those it reaches.
-pub(crate) fn components(edges: &[Vec<usize>]) -> Vec<Vec<usize>> {
-    const NONE: usize = usize::MAX;
-    let n = edges.len();
-    let (mut index, mut low) = (vec![NONE; n], vec![0; n]);
-    let mut on_stack = vec![false; n];
-    let (mut stack, mut out) = (Vec::new(), Vec::new());
-    let mut next = 0;
-    for root in 0..n {
-        if index[root] != NONE {
-            continue;
-        }
-        let mut frames = vec![(root, 0)];
-        index[root] = next;
-        low[root] = next;
-        next += 1;
-        stack.push(root);
-        on_stack[root] = true;
-        while let Some(&(v, e)) = frames.last() {
-            if let Some(&w) = edges[v].get(e) {
-                frames.last_mut().expect("a frame").1 += 1;
-                if index[w] == NONE {
-                    index[w] = next;
-                    low[w] = next;
-                    next += 1;
-                    stack.push(w);
-                    on_stack[w] = true;
-                    frames.push((w, 0));
-                } else if on_stack[w] {
-                    low[v] = low[v].min(index[w]);
-                }
-                continue;
-            }
-            frames.pop();
-            if let Some(&(u, _)) = frames.last() {
-                low[u] = low[u].min(low[v]);
-            }
-            if low[v] == index[v] {
-                let mut comp = Vec::new();
-                while let Some(w) = stack.pop() {
-                    on_stack[w] = false;
-                    comp.push(w);
-                    if w == v {
-                        break;
-                    }
-                }
-                comp.sort_unstable();
-                out.push(comp);
-            }
-        }
-    }
-    out
 }

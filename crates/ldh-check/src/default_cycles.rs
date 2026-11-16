@@ -28,11 +28,11 @@ use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{ItemKind, Node};
 
+use crate::components::components;
 use crate::const_let::descendants;
 use crate::holds_itself::holders;
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::start_reach::{Defaults, Of, outside_holes};
-use crate::start_walk::components;
 use crate::symbols::Def;
 
 const REMEDY: &str = "pass the value where the default is left out, or give the default a value that reaches none of them";

@@ -23,7 +23,6 @@ fn errors(decls: &str) -> Vec<String> {
 /// block make the parameter count as shown, though it never reaches a
 /// hole (question 655: such a parameter reads no hole).
 #[test]
-#[ignore = "red probe: rv130 F1"]
 fn a_local_of_the_same_name_in_a_sibling_block_does_not_show_the_parameter() {
     let src = format!(
         "{HP}fn g(s: text, k: u8) -> text {{\n  if k == 0 {{\n    let t: text = s\n    return t\n  }}\n  let t: text = \"z\"\n  return \"{{t}}\"\n}}\nlet T: text = g(V, 1)\n"
@@ -46,7 +45,6 @@ fn a_parameter_default_holding_a_template_counts_only_when_left_out() {
 }
 
 #[test]
-#[ignore = "red probe: rv130 F2"]
 fn a_parameter_default_not_run_is_not_read() {
     let k = "fn k(s: text = V) -> text {\n  return \"{s}\"\n}\n";
     let passed = format!("{HP}{k}let T: text = k(\"x\")\n");
@@ -56,7 +54,6 @@ fn a_parameter_default_not_run_is_not_read() {
 /// The scene rule's sibling: a `var`'s initializer passing the argument
 /// runs no default naming a scene's field.
 #[test]
-#[ignore = "red probe: rv130 F2"]
 fn a_parameter_default_not_run_names_no_scene_field() {
     let k = "let U: text = \"{S.level}\"\nfn k(s: text = U) -> text {\n  return \"{s}\"\n}\n";
     let passed = format!("{k}var W: text = k(\"x\")\n");
@@ -218,7 +215,6 @@ fn a_say_counts_a_composed_mark_as_one_glyph() {
 /// to a `fn` that shows it reads that `var` at power-on, before it has
 /// started (the run stops: "a value read before it is initialized").
 #[test]
-#[ignore = "red probe: rv130 F3"]
 fn a_var_start_copying_a_template_through_a_fn_reads_a_later_var() {
     let mut bad = Vec::new();
     // A `fn` whose own hole names `V` keeps it as a reference (the run

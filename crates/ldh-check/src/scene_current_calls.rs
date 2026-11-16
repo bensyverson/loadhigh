@@ -33,10 +33,10 @@ use std::collections::{HashMap, HashSet};
 
 use ldh_syntax::ast::{Item, ItemKind, Node};
 
+use crate::components::components;
 use crate::program::CheckedProgram;
 use crate::shown_params::ShownParams;
 use crate::start_reach::{Defaults, Of};
-use crate::start_walk::components;
 
 #[path = "scene_current_steps.rs"]
 mod steps;
@@ -117,7 +117,11 @@ pub(super) struct Uses<'a, 'd> {
 }
 
 impl<'a, 'd> Uses<'a, 'd> {
-    pub fn collect(program: &CheckedProgram<'a>, defaults: &'d Defaults<'a>) -> Self {
+    pub fn collect(
+        program: &CheckedProgram<'a>,
+        defaults: &'d Defaults<'a>,
+        shown: &ShownParams<'a>,
+    ) -> Self {
         let mut uses = Uses {
             defaults,
             callers: Vec::new(),
@@ -128,7 +132,7 @@ impl<'a, 'd> Uses<'a, 'd> {
         let mut index = Index {
             stored: HashMap::new(),
             rows: HashMap::new(),
-            shown: ShownParams::new(program),
+            shown,
         };
         let n_defaults = defaults.list.len();
         let mut next = 2 * n_defaults;
@@ -183,24 +187,29 @@ impl<'a, 'd> Uses<'a, 'd> {
         let walk =
             |file: usize, n: Node<'a>, mode: Mode| steps(program, defaults, &index, file, n, mode);
         for (i, d) in defaults.list.iter().enumerate() {
-            let record = !matches!(d.of, Of::Param { .. });
-            for mode in [Mode::Run, Mode::Shown] {
-                let steps = if record {
-                    walk(d.file, d.expr, mode)
-                } else {
-                    Vec::new()
-                };
+            // A parameter's second layer is its default read as a shown
+            // argument, where its `fn` shows the parameter (review rv130
+            // F2).
+            let second = match d.of {
+                Of::Param { .. } => Mode::Body,
+                _ => Mode::Shown,
+            };
+            for mode in [Mode::Run, second] {
                 uses.bodies.push(Body {
                     file: d.file,
                     who: Who::Default(i),
-                    steps,
+                    steps: walk(d.file, d.expr, mode),
                 });
             }
         }
         for (file, item, who, row) in pending {
-            let node = Node::new(item.syntax(), item.source_text());
             let steps = match who {
-                Who::Callable(..) => walk(file, node, Mode::Body),
+                // Its body: a parameter's default runs at a call that
+                // leaves the parameter out (review rv130 F2).
+                Who::Callable(..) => item
+                    .callable()
+                    .and_then(|c| c.body())
+                    .map_or_else(Vec::new, |b| walk(file, b.0, Mode::Body)),
                 Who::Stored(..) => initializer(program, defaults, &index, file, &item, Mode::Shown),
                 Who::Row(..) => {
                     let mut steps = row.map_or_else(Vec::new, |r| walk(file, r, Mode::Shown));

@@ -33,15 +33,19 @@ use ldh_syntax::ast::{ItemKind, Node};
 use crate::program::CheckedProgram;
 use crate::shown_params::ShownParams;
 use crate::start_reach::Defaults;
-use walk::Mode;
+use crate::template_walk::Mode;
 
 /// A body searched for run-time state.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Body<'a> {
-    /// The `fn` of this name: its whole item.
+    /// The `fn` of this name: its body. A parameter's default is the
+    /// call's that leaves it out (review rv130 F2).
     Fn(&'a str),
     /// The default at this index of [`Defaults::list`]: what it runs.
     Default(usize),
+    /// The parameter default at this index, left out of a call to a `fn`
+    /// that shows the parameter: read as a shown argument, a body.
+    Passed(usize),
     /// The template the default at this index holds, read where shown.
     Shown(usize),
     /// The top-level `let` of this name's stored template.
@@ -70,7 +74,7 @@ enum Event<'a> {
 /// The answers of the bodies solved so far, and what solving needs.
 pub(super) struct Reads<'p, 'a> {
     program: &'p CheckedProgram<'a>,
-    /// Each `fn` the program declares: its file and item.
+    /// Each `fn` the program declares: its file and body.
     fns: &'p HashMap<&'a str, (usize, Node<'a>)>,
     defaults: &'p Defaults<'a>,
     /// Each top-level `let`'s initializer, the first of each name: its
@@ -81,7 +85,7 @@ pub(super) struct Reads<'p, 'a> {
     /// The first run-time state each solved body reads.
     solved: HashMap<Body<'a>, Option<String>>,
     /// The text parameters each `fn` shows in a hole.
-    shown: ShownParams<'a>,
+    shown: &'p ShownParams<'a>,
 }
 
 /// A body on the explicit stack of [`Reads::solve`]'s search.
@@ -106,6 +110,7 @@ impl<'p, 'a> Reads<'p, 'a> {
         program: &'p CheckedProgram<'a>,
         fns: &'p HashMap<&'a str, (usize, Node<'a>)>,
         defaults: &'p Defaults<'a>,
+        shown: &'p ShownParams<'a>,
     ) -> Self {
         let mut stored = HashMap::new();
         let mut rows = HashMap::new();
@@ -155,7 +160,7 @@ impl<'p, 'a> Reads<'p, 'a> {
             stored,
             rows,
             solved: HashMap::new(),
-            shown: ShownParams::new(program),
+            shown,
         }
     }
 
@@ -189,6 +194,7 @@ impl<'p, 'a> Reads<'p, 'a> {
         let ((file, n), mode) = match body {
             Body::Fn(name) => (self.fns[name], Mode::Body),
             Body::Default(i) => (default(i), Mode::Run),
+            Body::Passed(i) => (default(i), Mode::Body),
             Body::Shown(i) => (default(i), Mode::Shown),
             Body::Stored(name) => (self.stored[name], Mode::Shown),
             // A row's cells, and the templates of the defaults its
@@ -361,7 +367,7 @@ impl<'p, 'a> Reads<'p, 'a> {
                 let (file, item) = self.fns[name];
                 (file, item.range().0)
             }
-            Body::Default(i) | Body::Shown(i) => {
+            Body::Default(i) | Body::Passed(i) | Body::Shown(i) => {
                 let d = &self.defaults.list[i];
                 (d.file, d.expr.range().0)
             }

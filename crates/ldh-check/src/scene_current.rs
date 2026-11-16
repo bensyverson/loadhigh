@@ -43,6 +43,7 @@ use ldh_syntax::ast::{Expr, FieldExpr, Item, ItemKind, MapOf, Node, Place, Place
 
 use crate::parts_shared::Facts;
 use crate::program::{CheckedProgram, NodeKey, Resolution};
+use crate::shown_params::ShownParams;
 use crate::start_reach::Defaults;
 use crate::symbols::Def;
 use crate::tile_handles::label;
@@ -103,8 +104,12 @@ fn scene_field<'a>(
 
 /// D-SCENE-NOT-CURRENT at each actor or scene naming a field of a scene
 /// it can run outside of.
-pub(crate) fn check<'a>(program: &CheckedProgram<'a>, defaults: &Defaults<'a>) -> Vec<Diagnostic> {
-    let uses = Uses::collect(program, defaults);
+pub(crate) fn check<'a>(
+    program: &CheckedProgram<'a>,
+    defaults: &Defaults<'a>,
+    shown: &ShownParams<'a>,
+) -> Vec<Diagnostic> {
+    let uses = Uses::collect(program, defaults, shown);
     if !uses.any() {
         return Vec::new();
     }

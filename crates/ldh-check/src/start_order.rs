@@ -3,8 +3,10 @@
 //! file in the program's order (04 ▸ Power-on), so a `var`'s start that
 //! reads a `var` declared at or after it reads a value that does not exist
 //! yet. Its start is its initializer outside a stored template's holes,
-//! the defaults it reaches, and the bodies of the `fn`s either calls
-//! (start_reach.rs); with no initializer, its type's defaults. Once per
+//! the defaults it reaches, the bodies of the `fn`s either calls
+//! (start_reach.rs), and the holes of each stored template those copy or
+//! pass to a parameter a `fn` shows (start_walk.rs; review rv130 F3);
+//! with no initializer, its type's defaults. Once per
 //! `var` and `var` read, at the first place, the read labeled when it is
 //! not in the initializer itself.
 //!
@@ -19,7 +21,6 @@ use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{ItemKind, Node};
 
 use crate::program::{CheckedProgram, NodeKey, Resolution};
-use crate::start_reach::Defaults;
 use crate::start_walk::{Body, Reach};
 use crate::symbols::Def;
 use crate::tile_handles::label;
@@ -34,11 +35,7 @@ type Early<'a> = (
 );
 
 /// The diagnostics of every top-level `var`'s start in `program`.
-pub(crate) fn check<'a>(
-    program: &CheckedProgram<'a>,
-    defaults: &Defaults<'a>,
-    reach: &Reach<'_, 'a>,
-) -> Vec<Diagnostic> {
+pub(crate) fn check<'a>(program: &CheckedProgram<'a>, reach: &Reach<'_, 'a>) -> Vec<Diagnostic> {
     // Where each `var` is declared, the first of a name (a second is
     // D-DECLARED-TWICE).
     let mut declared: HashMap<&str, (usize, usize)> = HashMap::new();
@@ -121,10 +118,7 @@ pub(crate) fn check<'a>(
                 .expect("08's template for D-VAR-NOT-STARTED");
                 let d = match inner {
                     Some((f, (s, e), body)) => {
-                        let who = match body {
-                            Body::Default(i) => defaults.list[i].describe(),
-                            Body::Fn(name) => format!("fn {name}"),
-                        };
+                        let who = reach.describe(body);
                         d.with_label(program.files[f].span(s, e), format!("{who} reads {read}"))
                     }
                     None => d,
