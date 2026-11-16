@@ -169,3 +169,59 @@ fn an_emit_looping_past_a_tasks_wait_until_is_refused_as_the_direct_one_is() {
         );
     }
 }
+
+/// A diamond `depth` deep of `fn`s (each calling the next twice) and one
+/// of K1 routines (procs with a parameter, likewise), both called from
+/// the scene and from a kind: lowered once each, so reach.rs must enter
+/// each body once, not once per one of the 2^depth paths to it.
+fn diamond(depth: usize) -> String {
+    let mut s = String::from(HEAD);
+    for i in 0..depth {
+        let (f, p) = if i + 1 < depth {
+            (
+                format!("return f{0}(x) +% f{0}(x)", i + 1),
+                format!("  p{0}(x)\n  p{0}(x)\n", i + 1),
+            )
+        } else {
+            ("return x".to_owned(), "  n +%= x\n".to_owned())
+        };
+        s.push_str(&format!(
+            "fn f{i}(x: u8) -> u8 {{ {f} }}\nproc p{i}(x: u8) {{\n{p}}}\n"
+        ));
+    }
+    s.push_str(
+        "actor K 8x8 {\n  loop {\n    n = f0(1)\n    p0(1)\n    yield\n  }\n}\n\
+         scene S {\n  spawn K()\n  loop {\n    n = f0(2)\n    p0(2)\n    yield\n  }\n}\nstart S\n",
+    );
+    s
+}
+
+#[test]
+fn a_twenty_deep_diamond_of_calls_lowers() {
+    let p = lower_text("p", &diamond(20)).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(p.routines.len(), 40);
+}
+
+/// The best of three lowerings of an already checked program.
+fn best_lowering(text: &str) -> std::time::Duration {
+    let parses = vec![ldh_syntax::check("p.ldh", text)];
+    let checked = ldh_check::check(&parses);
+    assert!(checked.runnable().is_some(), "the diamond does not check");
+    (0..3)
+        .map(|_| {
+            let t = std::time::Instant::now();
+            ldh_lower::lower(&checked).expect("the diamond lowers");
+            t.elapsed()
+        })
+        .min()
+        .expect("three runs")
+}
+
+#[test]
+#[ignore = "pre-release: linearity"]
+fn prerelease_a_diamond_of_calls_lowers_in_linear_time() {
+    let a = best_lowering(&diamond(10)).max(std::time::Duration::from_millis(2));
+    let b = best_lowering(&diamond(20));
+    eprintln!("depth 10 {a:?}, depth 20 {b:?}");
+    assert!(b.as_secs_f64() <= a.as_secs_f64() * 8.0, "{a:?} then {b:?}");
+}

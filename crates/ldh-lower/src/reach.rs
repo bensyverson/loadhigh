@@ -7,36 +7,57 @@
 //! the trails reach through calls, not only what they hold (review rv129
 //! F1).
 
-use ldh_ir::ast::{self, Arg, CallableId, Callee, Clause, ExprKind, StmtKind, TemplatePart};
+use ldh_ir::ast::{
+    self, Arg, CallableId, CallableKind, Callee, Clause, ExprKind, StmtKind, TemplatePart,
+};
 
 use crate::statics::visit;
 
-/// Every statement `block` can run, each callee's once per call site, as
-/// the lowering inlines a proc and lowers a task once per call site. The
-/// call graph is acyclic (04 §5); a callee already on the chain of calls
-/// is not entered again.
+/// Every statement `block` can run, as the lowering lowers them: an
+/// inlined proc's and a task's body once per call site (each copy's
+/// suspend site is its own bit), a K1 routine's or a `fn`'s once in all,
+/// since each is lowered once (routines.rs), so a diamond of routines
+/// costs a walk per routine, not one per path to it. A routine or `fn`
+/// holds no suspend site (code.rs refuses a `suspend` in one, and a `fn`
+/// is pure), so nothing counted per site comes from a body entered once.
+/// The call graph is acyclic (04 §5); a callee already on the chain of
+/// calls is not entered again.
 pub(crate) fn visit_reach(p: &ast::Program, block: &ast::Block, f: &mut dyn FnMut(&ast::Stmt)) {
-    reach(p, block, f, &mut Vec::new());
+    let mut w = Walk {
+        chain: Vec::new(),
+        entered: vec![false; p.callables.len()],
+    };
+    reach(p, block, f, &mut w);
 }
 
-fn reach(
-    p: &ast::Program,
-    block: &ast::Block,
-    f: &mut dyn FnMut(&ast::Stmt),
-    chain: &mut Vec<CallableId>,
-) {
+struct Walk {
+    /// The callables whose bodies the walk is inside.
+    chain: Vec<CallableId>,
+    /// By callable: a routine or `fn` already entered.
+    entered: Vec<bool>,
+}
+
+fn reach(p: &ast::Program, block: &ast::Block, f: &mut dyn FnMut(&ast::Stmt), w: &mut Walk) {
     let mut callees = Vec::new();
     visit(block, &mut |s| {
         f(s);
         stmt_calls(s, &mut callees);
     });
     for id in callees {
-        if chain.contains(&id) {
+        if w.chain.contains(&id) {
             continue;
         }
-        chain.push(id);
-        reach(p, &p.callables[id.index()].body.block, f, chain);
-        chain.pop();
+        let decl = &p.callables[id.index()];
+        let per_site = decl.kind == CallableKind::Task || crate::frames::inlined(decl);
+        if !per_site {
+            if w.entered[id.index()] {
+                continue;
+            }
+            w.entered[id.index()] = true;
+        }
+        w.chain.push(id);
+        reach(p, &decl.body.block, f, w);
+        w.chain.pop();
     }
 }
 
