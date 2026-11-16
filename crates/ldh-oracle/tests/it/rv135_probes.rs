@@ -13,7 +13,9 @@ use crate::rv114_probes::{agrees_or_is_refused, must_agree, ticks};
 /// A `for` over a pool that only scene A spawns into, run in scene B,
 /// whose own actors may sit on A's bytes (memory.rs places a group only
 /// against the scenes that hold it). The interpreter's `shots` is empty
-/// in B (every actor ends with A); the ROM's walk reads B's bytes.
+/// in B (every actor ends with A); the ROM's walk read B's bytes until
+/// leaf DAUc4P, which refuses a walk from code (`census`, a routine) that
+/// runs both in a scene holding the pool and in one not (Errata 65).
 const FOR_IN_OTHER_SCENE: &str = r#"game ForOther { target: dmg, edition: 1 }
 var n: u8 = 0
 var tot: u8 = 0
@@ -48,17 +50,17 @@ start A
 "#;
 
 #[test]
-#[ignore = "red probe: rv135 F1"]
 fn rv135_a_for_over_a_pool_another_scene_holds_agrees_or_is_refused() {
     agrees_or_is_refused(
         "rv135-for-other",
         FOR_IN_OTHER_SCENE,
         &ticks(8),
-        "a walk over",
+        "a walk over a group some of the code's scenes hold and others do not",
     );
 }
 
-/// `any` over the same pool, from scene B's own code (protocols.rs).
+/// `any` over the same pool, from scene B's own code (protocols.rs):
+/// since leaf DAUc4P it walks nothing there, as the interpreter does.
 const ANY_IN_OTHER_SCENE: &str = r#"game AnyOther { target: dmg, edition: 1 }
 var seen: bool = false
 var k: u8 = 0
@@ -88,13 +90,12 @@ start A
 "#;
 
 #[test]
-#[ignore = "red probe: rv135 F1"]
 fn rv135_any_over_a_pool_another_scene_holds_agrees_or_is_refused() {
     agrees_or_is_refused(
         "rv135-any-other",
         ANY_IN_OTHER_SCENE,
         &ticks(8),
-        "a walk over",
+        "a walk over a group some of the code's scenes hold and others do not",
     );
 }
 

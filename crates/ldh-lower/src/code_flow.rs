@@ -167,9 +167,7 @@ impl Lower<'_> {
                 let ast::ExprKind::Name(ast::Name::Pool(pid)) = pool.kind else {
                     return Err(self.unsupported("a `for` over a pool parameter", o));
                 };
-                // A pool no code spawns into is always empty, so its
-                // `for` walks nothing (review rv131 F4).
-                (item, self.statics.pool_group(pid).into_iter().collect())
+                (item, self.pool_walk(pid, o)?.into_iter().collect())
             }
             ast::ForSource::Protocol { item, protocol } => {
                 let kinds = crate::protocols::conformers(self.m, *protocol);
@@ -204,24 +202,49 @@ impl Lower<'_> {
     ) -> Result<Vec<usize>, LowerError> {
         let mut out = Vec::new();
         for (gi, g) in self.statics.groups.iter().enumerate() {
-            if !kinds.contains(&g.kind) {
-                continue;
+            if kinds.contains(&g.kind) && self.walked(gi, o)? {
+                out.push(gi);
             }
-            if let Some(scenes) = &self.run_scenes {
-                let held = scenes.iter().filter(|s| g.scenes.contains(s)).count();
-                if held == 0 {
-                    continue;
-                }
-                if held < scenes.len() {
-                    return Err(self.unsupported(
-                        "a walk over a group some of the code's scenes hold and others do not",
-                        o,
-                    ));
-                }
-            }
-            out.push(gi);
         }
         Ok(out)
+    }
+
+    /// Pool `pid`'s slot group, if a walk over the pool from the code
+    /// being lowered visits it (walked): none for a pool no code spawns
+    /// into, which is always empty (review rv131 F4), or one no scene the
+    /// code runs in holds, whose bytes there are another scene's and whose
+    /// pool the interpreter has emptied (review rv135 F1).
+    pub(crate) fn pool_walk(
+        &self,
+        pid: ast::PoolId,
+        o: &Origin,
+    ) -> Result<Option<usize>, LowerError> {
+        match self.statics.pool_group(pid) {
+            Some(gi) if self.walked(gi, o)? => Ok(Some(gi)),
+            _ => Ok(None),
+        }
+    }
+
+    /// Whether a walk from the code being lowered visits slot group `gi`:
+    /// yes when every scene the code can run in holds it, no when none
+    /// does (there its bytes are another scene's); refused by name when
+    /// only some do. Yes while the scenes are unknown (routines.rs).
+    fn walked(&self, gi: usize, o: &Origin) -> Result<bool, LowerError> {
+        let Some(scenes) = &self.run_scenes else {
+            return Ok(true);
+        };
+        let g = &self.statics.groups[gi];
+        let held = scenes.iter().filter(|s| g.scenes.contains(s)).count();
+        if held == 0 {
+            return Ok(false);
+        }
+        if held < scenes.len() {
+            return Err(self.unsupported(
+                "a walk over a group some of the code's scenes hold and others do not",
+                o,
+            ));
+        }
+        Ok(true)
     }
 
     /// F1 over slot group `group`, `item` (a local slot) naming each slot.

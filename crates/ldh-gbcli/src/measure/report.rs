@@ -99,18 +99,20 @@ enum Class {
     DisplayOff,
 }
 
-/// Each tick's class. A scene change is exempt unless the ROM shows the
-/// tick after it ran with the display on: a `goto X seamless`, whose
-/// change 06 charges to its tick. A ROM that keeps no `hTickOff` turns
-/// the display off for no tick, so every change it makes stays exempt,
-/// and so does a change on the last tick measured, which no later tick
-/// shows.
+/// Each tick's class. A scene change is exempt unless it ran with the
+/// display on and the ROM shows the tick after it with the display on: a
+/// `goto X seamless`, whose change 06 charges to its tick. A ROM that
+/// keeps no `hTickOff` turns the display off for no tick, so every change
+/// it makes stays exempt, and so does a change on the last tick measured,
+/// which no later tick shows.
 fn classes(costs: &[TickCost]) -> Vec<Class> {
     costs
         .iter()
         .enumerate()
         .map(|(i, c)| {
-            let seamless = c.display_off.is_some()
+            // A change on a tick that ran with the display off is behind
+            // a cut whatever the next tick shows (question 640 (a)).
+            let seamless = c.display_off == Some(false)
                 && costs
                     .get(i + 1)
                     .is_some_and(|n| n.display_off == Some(false));

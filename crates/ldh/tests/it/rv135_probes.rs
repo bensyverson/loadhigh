@@ -16,13 +16,13 @@ fn t(tick: u32, scene: u8, next: u8, off: bool, m: u64) -> TickCost {
     }
 }
 
-/// SUSPECTED (S1): a tick that ran with the display off and made a
-/// seamless change (the next tick has the display on) is classed `Gated`
-/// by the seamless arm before the display-off arm is read, though 640 (a)
-/// exempts every display-off tick. Unreachable on a built ROM today
-/// (ldh-lower refuses `goto … seamless`).
+/// S1: a tick that ran with the display off and made a seamless change
+/// (the next tick has the display on) was classed `Gated` by the seamless
+/// arm, though 640 (a) exempts every display-off tick; since leaf DAUc4P
+/// the seamless arm needs the change's own tick to run with the display
+/// on. Unreachable on a built ROM today (ldh-lower refuses `goto …
+/// seamless`), so tested on the report alone.
 #[test]
-#[ignore = "red probe: rv135 S1 (suspected; unreachable while seamless is refused)"]
 fn rv135_a_display_off_tick_making_a_seamless_change_is_exempt() {
     let costs = [t(0, 0, 1, true, 20_000), t(1, 1, 1, false, 3_000)];
     let r = report(&costs, &["A".to_owned(), "B".to_owned()], FRAME_M);
