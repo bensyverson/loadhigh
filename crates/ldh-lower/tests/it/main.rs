@@ -15,6 +15,7 @@ mod rv126_fixes;
 mod rv129_probes;
 mod rv131_fixes;
 mod rv131_probes;
+mod rv134_probes;
 mod rv135_fixes;
 mod rv135_probes;
 mod shapes;

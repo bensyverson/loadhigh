@@ -294,6 +294,15 @@ fn in_range_ok(op: &Op, s: &Operand, d: &Operand, private: &Private) -> bool {
             | Op::PropsAt { .. }
             | Op::TileAt { .. }
     );
+    // An indexed load and a map read take bytes no operand names, so a
+    // store to memory may not move past one (review rv134 F1).
+    let hidden_read = matches!(
+        op,
+        Op::LoadAt { .. } | Op::PropsAt { .. } | Op::TileAt { .. }
+    );
+    if hidden_read && memory(d, private) {
+        return false;
+    }
     for o in &operands {
         if o == s {
             if !any_place {
