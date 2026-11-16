@@ -237,7 +237,7 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
                 if j.holds {
                     return Ok(());
                 }
-                let sides = sides(&self.interp.model, &j.sides);
+                let sides = sides(&self.interp.model, &self.interp.world, &j.sides);
                 Err(Halt::Fail(format!("{} is false{sides}", self.text(cond))))
             }
             TestStmt::ExpectWithin { frames, cond } => {
@@ -318,7 +318,7 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
             last = Some(j);
         }
         let read = last.map(|j| j.sides).unwrap_or_default();
-        let sides = sides(&self.interp.model, &read);
+        let sides = sides(&self.interp.model, &self.interp.world, &read);
         let s = if n == 1 { "" } else { "s" };
         Err(Halt::Fail(format!(
             "{} is still false after {n} tick{s}{sides}",

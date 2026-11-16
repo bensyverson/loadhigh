@@ -86,12 +86,10 @@ test X "same scene" {
 }
 
 /// A stale reference's failing `expect` message shows what the language
-/// reads — `none` — not the actor that now sits in its slot. The read is
-/// `World::resolve`, which this leaf made read `none` past the reference's
-/// scene; the message's `show` (harness_show.rs) does not resolve, so it
-/// still names the new scene's actor.
+/// reads — `none` — not the actor that now sits in its slot: the message's
+/// `show` (harness_show.rs) resolves each reference as `World::resolve`
+/// does. Red before rv140 F1's fix, which named the new scene's actor.
 #[test]
-#[ignore = "red probe: rv140 F2 (a stale reference's message reads none)"]
 fn a_stale_references_failing_message_reads_none() {
     let mut o = crate::waits::outcomes(
         r#"actor Ball 8x8 {

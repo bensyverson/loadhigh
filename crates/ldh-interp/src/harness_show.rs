@@ -4,18 +4,19 @@
 
 use ldh_ir::ast::{Arg, BuiltinValue, Expr, ExprKind, Name, TemplatePart, Type};
 
+use crate::memory::World;
 use crate::model::{Model, origin_text};
 use crate::value::Val;
 
 /// `: lhs is 15, rhs is 3` for the sides a condition evaluated, each with
 /// the value it had then; a side whose text is its value (a literal) is
 /// left out.
-pub(crate) fn sides(model: &Model<'_>, read: &[(&Expr, Val)]) -> String {
+pub(crate) fn sides(model: &Model<'_>, world: &World<'_>, read: &[(&Expr, Val)]) -> String {
     let parts: Vec<String> = read
         .iter()
         .filter_map(|(side, v)| {
             let text = origin_text(model.program, &side.origin);
-            let shown = show(model, v, &side.ty);
+            let shown = show(model, world, v, &side.ty);
             (shown != text).then(|| format!("{text} is {shown}"))
         })
         .collect();
@@ -26,8 +27,11 @@ pub(crate) fn sides(model: &Model<'_>, read: &[(&Expr, Val)]) -> String {
     }
 }
 
-/// A value as the source writes it.
-fn show(model: &Model<'_>, v: &Val, ty: &Type) -> String {
+/// A value as the source writes it: a reference by its kind and slot while
+/// it is live, `none` once it is not (`World::resolve`, the one test of
+/// whether it reads as `none`), so a message never names an actor the
+/// language has ended.
+fn show(model: &Model<'_>, world: &World<'_>, v: &Val, ty: &Type) -> String {
     match (v, ty) {
         (Val::Num(n), Type::Enum(id)) => {
             let e = &model.typed.enums[id.index()];
@@ -54,12 +58,15 @@ fn show(model: &Model<'_>, v: &Val, ty: &Type) -> String {
             crate::report::value(*y)
         ),
         (Val::Actor(None), _) => "none".to_owned(),
-        (Val::Actor(Some(r)), _) => {
-            let kind = model.kinds[model.groups[r.group].kind].name;
-            format!("{kind}[{}]", r.slot)
-        }
+        (Val::Actor(Some(r)), _) => match world.resolve(*r) {
+            Ok(Some(_)) => {
+                let kind = model.kinds[model.groups[r.group].kind].name;
+                format!("{kind}[{}]", r.slot)
+            }
+            _ => "none".to_owned(),
+        },
         (Val::Array(xs), Type::Array(elem, _)) => {
-            let items: Vec<String> = xs.iter().map(|x| show(model, x, elem)).collect();
+            let items: Vec<String> = xs.iter().map(|x| show(model, world, x, elem)).collect();
             format!("[{}]", items.join(", "))
         }
         _ => "a value".to_owned(),

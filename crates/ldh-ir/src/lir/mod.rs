@@ -477,10 +477,13 @@ pub struct Routine {
     pub name: String,
     pub entry: BlockId,
     pub blocks: Vec<Block>,
-    /// Its static frame (06 ▸ Frames), which only its own body and its
-    /// callers' stores and `ret` reads touch: None for a routine whose
-    /// state is not such a frame (the effect player's words, kept across
-    /// ticks).
+    /// Its static frame (06 ▸ Frames), which its own body and its callers'
+    /// stores and `ret` reads touch, and which a callee's body may also
+    /// write by name where specialization renamed its stores through an
+    /// `inout` pointer into this frame (ldh-opt specialize.rs ▸ place, and
+    /// live.rs ▸ call_exits, which leaves every frame's live byte alive at
+    /// any routine's `return`): None for a routine whose state is not such
+    /// a frame (the effect player's words, kept across ticks).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame: Option<FrameSpan>,
 }
