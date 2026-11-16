@@ -74,7 +74,6 @@ fn with_callee(callee: Vec<Block>) -> Program {
 /// the call. std.platformer's `touch_row` writing `&hit` loses `hit.exit`
 /// and `hit.pickup` this way under `--passes specialize,forward`.
 #[test]
-#[ignore = "red probe: rv139 F1"]
 fn rv139_a_callees_write_through_a_pointer_at_its_callers_local_stays() {
     let mut body = filler();
     body.push(copy(ind(CALLEE, U8), imm(7, U8)));
@@ -103,7 +102,6 @@ fn rv139_a_callees_write_through_a_pointer_at_its_callers_local_stays() {
 /// holds its own frame's bytes alone) and stores the byte it tested, 4,
 /// where the `bool` is 1; the caller copies 4 out.
 #[test]
-#[ignore = "red probe: rv139 F1"]
 fn rv139_a_bool_set_through_a_pointer_at_its_callers_local_stays_0_or_1() {
     let mut body = filler();
     body.push(Op::Set {
@@ -137,6 +135,61 @@ fn rv139_a_bool_set_through_a_pointer_at_its_callers_local_stays_0_or_1() {
         "the `bool` the caller reads is not 0 or 1: {:#?}",
         q.routines
     );
+}
+
+/// F1 down a chain (fix139): the caller passes `&local` to a kept middle
+/// routine, which passes its own pointer on to the kept callee that
+/// writes through it. Specialization renames both pointers as the
+/// caller's local, forwarding drops both `Addr`s, and the callee's store
+/// must still be live at its `return`, through the middle routine's.
+#[test]
+fn rv139_a_write_through_a_pointer_passed_on_to_a_callers_local_stays() {
+    const MIDDLE: u16 = 0xC120;
+    let mut inner = filler();
+    inner.push(copy(ind(CALLEE, U8), imm(7, U8)));
+    let mut middle = filler();
+    middle.extend([
+        Op::Addr {
+            dst: CALLEE,
+            of: ind(MIDDLE, U8),
+        },
+        call(0, 0),
+    ]);
+    let top = vec![
+        copy(abs(LOCAL, U8), imm(0, U8)),
+        Op::Addr {
+            dst: MIDDLE,
+            of: abs(LOCAL, U8),
+        },
+        call(1, 0),
+        copy(abs(RET, U8), abs(LOCAL, U8)),
+    ];
+    let p = program(
+        vec![block(
+            vec![call(2, 0), copy(abs(VARS, U8), abs(RET, U8))],
+            Term::Return,
+        )],
+        vec![
+            routine("callee", vec![block(inner, Term::Return)], CALLEE, 16),
+            routine("middle", vec![block(middle, Term::Return)], MIDDLE, 16),
+            routine("caller", vec![block(top, Term::Return)], CALLER, 16),
+        ],
+    );
+    let init = [0u8; 16];
+    assert_eq!(state_after(&p, &init)[0], 7, "the check itself");
+    for passes in [
+        Passes::all(),
+        Passes::only(&[ldh_opt::Pass::Specialize, ldh_opt::Pass::Forward]),
+    ] {
+        let mut q = p.clone();
+        optimize(&mut q, &passes);
+        assert_eq!(
+            state_after(&q, &init)[0],
+            7,
+            "{passes:?}: the store through the pointer passed on is gone: {:#?}",
+            q.routines
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------

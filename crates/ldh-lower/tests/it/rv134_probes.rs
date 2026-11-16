@@ -108,6 +108,12 @@ struct Spec {
     /// Its pointer points at a ROM record every call passes (`AddrData`),
     /// read and never written: a top-level `let` record (r7pass2).
     rom: bool,
+    /// Every call of it, all from routine `r + 1`, points its pointer at
+    /// that caller's four `u8` locals, a record it writes whole before
+    /// the call (as `var hit = Hit()` does), and it is past the inliner's
+    /// ops, so it stays a call: specialization makes its writes through
+    /// the pointer stores into its caller's frame (rv139 F1).
+    pinned: bool,
 }
 
 /// Routine `r`'s ROM record, which every call of it passes when its spec
@@ -406,9 +412,29 @@ impl Maker<'_> {
         if self.callees.is_empty() {
             return self.assign(s);
         }
-        let c = self.rng.below(self.callees.len());
+        // A pinned callee is called only by the routine just after it.
+        let me = self.own.map(|(r, _)| r);
+        let eligible: Vec<usize> = (0..self.callees.len())
+            .filter(|&c| !self.callees[c].pinned || me == Some(c + 1))
+            .collect();
+        if eligible.is_empty() {
+            return self.assign(s);
+        }
+        let c = eligible[self.rng.below(eligible.len())];
         let spec = self.callees[c];
         let f = frame_of(c);
+        // The pinned record, written whole first: the callee may read any
+        // byte of it.
+        let pinned = self.own_frame().filter(|_| spec.pinned).map(|own| {
+            for l in LOC8..LOC8 + 4 {
+                let v = self.src(U8, s, true);
+                self.push(copy(abs(own + l, U8), v));
+                if !s.loc8.contains(&l) {
+                    s.loc8.push(l);
+                }
+            }
+            own + LOC8
+        });
         // Every argument evaluated before the first store (calls.rs).
         let mut args = Vec::new();
         for i in 0..spec.nargs {
@@ -418,7 +444,9 @@ impl Maker<'_> {
             });
         }
         let own = self.own;
-        let place = if spec.rom {
+        let place = if let Some(record) = pinned {
+            Some(abs(record, U8))
+        } else if spec.rom {
             // The record itself, or the caller's own record passed on.
             Some(match own {
                 Some((r, sp)) if sp.rom && self.rng.chance(40) => Operand::Ind {
@@ -468,6 +496,14 @@ impl Maker<'_> {
         if self.rng.chance(70) {
             let d = self.dst(U16, s);
             self.push(copy(d, abs(f + RET, U16)));
+        }
+        // What the callee left in the pinned record, read back.
+        if let Some(record) = pinned
+            && self.rng.chance(70)
+        {
+            let d = self.var(U8);
+            let at = record + self.rng.below(4) as u16;
+            self.push(copy(d, abs(at, U8)));
         }
     }
 
@@ -566,11 +602,15 @@ fn random_program(seed: u64) -> Program {
     for r in 0..nroutines {
         let nargs = rng.below(4) as u16;
         let ptr = rng.chance(50);
+        let konst = (nargs > 0 && rng.chance(50)).then(|| rng.below(256) as u8);
+        let rom = ptr && rng.chance(40);
+        let pinned = ptr && !rom && r + 1 < nroutines && rng.chance(50);
         let spec = Spec {
             nargs,
             ptr,
-            konst: (nargs > 0 && rng.chance(50)).then(|| rng.below(256) as u8),
-            rom: ptr && rng.chance(40),
+            konst,
+            rom,
+            pinned,
         };
         let callees = specs.clone();
         let mut m = Maker {
@@ -593,6 +633,30 @@ fn random_program(seed: u64) -> Program {
         };
         let n = 1 + m.rng.below(5);
         m.stmts(&mut s, n, 0);
+        if spec.pinned {
+            // Past the inliner's ops, then often a store through the
+            // pointer, a copy or a `bool` set from a byte's truth.
+            while m.ops <= ldh_opt::INLINE_OPS {
+                m.assign(&mut s);
+            }
+            if m.rng.chance(70) {
+                let at = |ty| Operand::Ind {
+                    ptr: frame_of(r) + PTR,
+                    offset: 0,
+                    ty,
+                };
+                if m.rng.chance(50) {
+                    let b8 = m.src(U8, &s, true);
+                    m.push(Op::Set {
+                        dst: at(Scalar::Bool),
+                        cond: Cond::Truthy(b8),
+                    });
+                } else {
+                    let v = m.src(U8, &s, true);
+                    m.push(copy(at(U8), v));
+                }
+            }
+        }
         // `ret` written on every path last, so a caller's read has a value.
         let v = m.src(U16, &s, true);
         m.push(copy(abs(frame_of(r) + RET, U16), v));
@@ -958,6 +1022,48 @@ fn rv134_random_programs_run_the_same_after_specialization_and_folding() {
         seeds(),
         bad[0]
     );
+}
+
+/// Specialization with forwarding alone, the pair that loses a kept
+/// callee's stores into its caller's frame when nothing inlines (rv139
+/// F1).
+#[test]
+fn rv134_random_programs_run_the_same_after_specialization_and_forwarding() {
+    let passes = Passes::only(&[ldh_opt::Pass::Specialize, ldh_opt::Pass::Forward]);
+    let bad = differ(&passes, 0..seeds());
+    assert!(
+        bad.is_empty(),
+        "{} of {} differ; first:\n{}",
+        bad.len(),
+        seeds(),
+        bad[0]
+    );
+}
+
+/// A check of the check (rv139 F1): the generator makes kept callees
+/// whose every call points their pointer at one local of their caller,
+/// which specialization turns into places in that caller's frame (a
+/// routine names a frame of a routine after it, which only calls it).
+#[test]
+fn rv134_the_random_programs_reach_stores_into_a_callers_frame() {
+    let mut reached = 0;
+    for seed in 0..300 {
+        let mut q = random_program(seed);
+        optimize(&mut q, &Passes::only(&[ldh_opt::Pass::Specialize]));
+        let names_a_callers_frame = q.routines.iter().any(|r| {
+            let own = r.frame.map_or(0, |f| f.address);
+            r.blocks.iter().flat_map(|b| &b.ops).any(|op| {
+                ldh_opt::ops::writes(op).iter().any(|w| {
+                    matches!(w, Operand::Abs { address, .. }
+                        if *address > own + 15 && *address < FRAMES + 16 * 8)
+                })
+            })
+        });
+        if names_a_callers_frame {
+            reached += 1;
+        }
+    }
+    assert!(reached > 20, "reached {reached} of 300");
 }
 
 /// A check of the check (r7pass2): the generator makes constants and ROM

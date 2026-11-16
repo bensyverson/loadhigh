@@ -17,10 +17,16 @@ pub enum Loc {
 /// of, or an array or ring starts at. What a pointer or an index reaches
 /// from such a byte lies at or above it, within the frame (a record, an
 /// array, a ring's words; the frames are separate words, frames.rs), so
-/// the bytes below it are read only by their routine's body (and the
-/// copies inlining made of it) and by its callers' stores of arguments and
-/// reads of `ret`; every call stores its arguments first, so nothing in
-/// them outlives an activation (06 ▸ Frames; patterns.md Errata 18, 19).
+/// the bytes below it are named only by direct operands: their routine's
+/// body (and the copies inlining made of it), its callers' stores of
+/// arguments and reads of `ret`, and, once specialization has renamed a
+/// store through an `inout` pointer that always points at a local as that
+/// local, the callee that stores there (review rv139 F1). That a byte is
+/// private says no pointer reaches it, not that its routine alone names
+/// it: so a routine's `return` leaves live every byte a caller reads
+/// after the call, in whatever frame (live.rs ▸ call_exits). Every call
+/// stores its arguments first, so nothing in them outlives an activation
+/// (06 ▸ Frames; patterns.md Errata 18, 19).
 #[derive(Clone, Debug, Default)]
 pub struct Private {
     /// By routine index: its frame's private bytes, from its start, when

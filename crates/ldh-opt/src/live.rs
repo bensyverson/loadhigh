@@ -7,11 +7,14 @@
 //!
 //! At the end of a script's turn nothing tracked is live (no temporary
 //! lives across a wait, and a routine's frame never outlives its call);
-//! at a routine's `return`, the bytes of its frame some call of it reads
-//! after it returns ([`call_exits`]: its `ret`, where a caller reads it).
-//! A call reads what its callee reads before writing it ([`Calls`]: its
-//! arguments), and nothing else tracked: a routine stores into each frame
-//! it calls before the call reads it.
+//! at a routine's `return`, every frame byte live after some call of it
+//! ([`call_exits`]): its `ret`, where a caller reads it, and any other
+//! frame's byte it may write, as when specialization renames its store
+//! through an `inout` pointer as a store to its caller's local (review
+//! rv139 F1). A call reads what its callee reads before writing it
+//! ([`Calls`]: its arguments, and such a local), and nothing else
+//! tracked: a routine stores into each frame it calls before the call
+//! reads it.
 
 use std::collections::BTreeSet;
 
@@ -35,9 +38,14 @@ pub(crate) fn clean(blocks: &mut [Block], exit: &Live, private: &Private, calls:
     changed
 }
 
-/// What each call in `blocks` (`exit` live at a `return`) reads of its
-/// callee's frame after it returns, added to `exits` by callee: the bytes
-/// the callee's `return`s must leave.
+/// The frame bytes live after each call in `blocks` (`exit` live at a
+/// `return`), added to `exits` by callee: the bytes the callee's
+/// `return`s must leave. Not only its own frame's: a callee may write
+/// another frame's bytes by name (specialization renames a store through
+/// a pointer that always points at the caller's local as that local,
+/// and forwarding then drops the `Addr` that exposed it), so a byte its
+/// caller reads after the call must stay live at its `return` whatever
+/// frame it lies in. A byte it never writes costs it nothing there.
 pub(crate) fn call_exits(
     blocks: &[Block],
     exit: &Live,
@@ -50,10 +58,10 @@ pub(crate) fn call_exits(
         let after = afters(b, live_out(&b.term, &live_in, exit), private, calls);
         for (op, live) in b.ops.iter().zip(&after) {
             if let Op::Call { routine, .. } = op
-                && let Some(f) = private.frame(*routine)
                 && let Some(e) = exits.get_mut(*routine)
             {
-                e.extend(frame_locs(f, private).intersection(live));
+                // Not temporaries: the call saves those read after it.
+                e.extend(live.iter().filter(|l| matches!(l, Loc::Mem(_))));
             }
         }
     }
@@ -62,8 +70,9 @@ pub(crate) fn call_exits(
 /// A `bool` set from a byte's truth (`d = s != 0`) that only tests of its
 /// truth read becomes a copy of the byte: `if d` holds when `s` is not 0
 /// either way. Only a temporary or a private frame byte that no call
-/// reads as an argument and no caller reads after a `return`, so the
-/// byte's other value is seen by those tests alone. Whether anything
+/// reads as an argument and no caller reads after a `return` (`exit`,
+/// which holds a caller's local the routine sets by name, [`call_exits`]),
+/// so the byte's other value is seen by those tests alone. Whether anything
 /// changed.
 pub(crate) fn truthy_only(
     blocks: &mut [Block],

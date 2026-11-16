@@ -56,7 +56,6 @@ start S
 ";
 
 #[test]
-#[ignore = "red probe: rv139 F1"]
 fn rv139_a_callees_stores_through_inout_to_its_callers_local_agree() {
     must_agree("rv139f1", F1, &ticks(10));
 }
