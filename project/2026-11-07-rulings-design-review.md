@@ -1123,3 +1123,7 @@ Ben asked whether the system overshot on complexity (a checker, an interpreter t
 1. **The interpreter and the ROM stay in exact agreement**; a divergence is always a bug, fixed at the source (on whichever side is wrong).
 2. **The checker refuses statically what is common or cheap to prove; rare dynamic stops are the interpreter's debug checks.** In particular, a newly found escape path in the start-order and scene-current rules (D-VAR-NOT-STARTED, D-LET-NOT-CONSTANT, D-SCENE-NOT-CURRENT through templates, defaults, `inout` or globals) is filed in project/backlog.md, not fixed, unless a real program (the corpus, a game, std, a help example) meets it; the interpreter's power-on stop already names it. Reviews report such paths as low, and say whether any program reaches them.
 3. **The interpreter is also the path to playing games in a browser without the emulator** (backlog ▸ A web-based LoadHigh editor and player), so it keeps the core crates' portability (07 ▸ Portability).
+
+## Ninety-eighth round: question 727 (2026-11-16, fifty-eighth session)
+
+1. **Question 727: (a), as built provisionally in the fifty-seventh session** (leaf `cvdNub`; D-SAVED-REFERENCE, 08 Revision 547, 03 Revision 472, 04 Revision 561). Ben: "That would make sense; you don't want to have a stale reference, right?" — and, on the workaround (a plain `var` or a parameter while the game runs; save what identifies the actor and look it up again at scene start), "Yes, that all sounds good."
