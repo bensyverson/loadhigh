@@ -11,6 +11,7 @@ mod composites;
 mod gb_rows;
 mod gb_track;
 mod gb_track_rules;
+mod halt_windows;
 mod hud;
 mod hud_lag;
 mod lowered_layouts;

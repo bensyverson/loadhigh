@@ -127,7 +127,7 @@ ELSE
 	inc a
 ENDC
 	ldh [rIE], a    ; VBlank, and STAT for a HUD (06 ▸ Interrupts ▸ Enabled sources)
-	ei
+	jr MainLoop     ; IME stays off: MainLoop's test is made with it off
 
 ; One tick per frame (04 §3): phase 1 latches input, TickScene runs phases
 ; 3 and 4, Phase5 the lifecycle; then wTicks += 1, the tick's last write,
@@ -141,36 +141,48 @@ ENDC
 ; that tick's published frame: a tick never starts while a frame is
 ; untaken (04 §7, the tick-locked drain), though a HUD's split also
 ; wakes the halt, and a VBlank during a tick that overran is forgotten,
-; as the interpreter's lag frame is (review rv141 F1).
-MainLoop:
-IF DEF(QUEUE)
-	ldh a, [hLcdOff]
-	and a
-	jr nz, .off
-ENDC
+; as the interpreter's lag frame is (review rv141 F1). Without a queue
+; the tick's end clears the flag, for the same reason.
+;
+; The wait tests the flags with interrupts off and halts with them still
+; off (leaf WcEyHo): with IME on, a VBlank between the test and the
+; `halt` would set hTickReady, or (a cut) turn the display off, and the
+; `halt` would then sleep to the next VBlank (a lag frame only the ROM
+; has) or, the display off, for ever. With IME off, `halt` ends as soon
+; as an enabled interrupt is pending without dispatching it, and the
+; `ei` lets it in one instruction later, before the next test. If one is
+; already pending at the `halt`, the halt bug runs the `ei` twice, which
+; is harmless. hTickReady is tested first: it is never set with hLcdOff
+; (a cut clears it, and no VBlank comes with the display off), so a set
+; flag is a tick with the display on.
+MainSleep:
 	halt
-IF DEF(QUEUE)
-	ldh a, [hLcdOff]
-	and a
-	jr nz, .off
-ENDC
+	ei
+	nop             ; the instruction `ei` waits for; the interrupt runs after it
+MainLoop:
+	di
 	ldh a, [hTickReady]
 	and a
-	jr z, MainLoop
 IF DEF(QUEUE)
-	jr .tick
-.off
-	call FlushPublished
+	jr nz, .tick
+	ldh a, [hLcdOff]
+	and a
+	jr z, MainSleep
+	call FlushPublished     ; turns IME on
 IF DEF(MAPS)
 	call ScenePicture       ; the scene's map, unqueued (patterns.md Errata 20)
 ENDC
+	ld a, 1
+	jr .begin
 .tick
-	ldh a, [hLcdOff]
+	ei
+	xor a
+.begin
 	ldh [hTickOff], a
 	call QTickBegin
 ELSE
-	xor a
-	ldh [hTickReady], a
+	jr z, MainSleep
+	ei
 ENDC
 	call Phase1
 	call TickScene
@@ -206,15 +218,18 @@ IF DEF(QUEUE)
 	jr MainLoop
 ELSE
 	inc [hl]
-	jr nz, MainLoop
+	jr nz, .ticked
 	inc hl
 	inc [hl]
-	jr nz, MainLoop
+	jr nz, .ticked
 	inc hl
 	inc [hl]
-	jr nz, MainLoop
+	jr nz, .ticked
 	inc hl
 	inc [hl]
+.ticked
+	xor a
+	ldh [hTickReady], a     ; a VBlank during the tick is forgotten, as with a queue
 	jr MainLoop
 ENDC
 
@@ -237,6 +252,7 @@ IF DEF(QUEUE)
 	ldh [rLCDC], a
 	xor a
 	ldh [hCutPending], a
+	ldh [hTickReady], a     ; MainLoop reads a set flag as the display on
 	inc a
 	ldh [hLcdOff], a
 IF DEF(SOUND)

@@ -87,12 +87,12 @@ fn measure_reports_the_worst_tick_per_scene_of_a_built_rom() {
     assert_eq!(scenes[1]["changes"][0]["to"], "A", "{out}");
     assert_eq!(
         scenes[0]["worst"],
-        serde_json::json!({"tick": 0, "m": 737, "per_mille": 42}),
+        serde_json::json!({"tick": 0, "m": 747, "per_mille": 43}),
         "{out}"
     );
     assert_eq!(
         scenes[1]["worst"],
-        serde_json::json!({"tick": 11, "m": 585, "per_mille": 33}),
+        serde_json::json!({"tick": 11, "m": 600, "per_mille": 34}),
         "{out}"
     );
     for s in scenes {
@@ -126,10 +126,10 @@ fn measure_prints_one_line_per_scene() {
     assert_eq!(
         out,
         "measured fixtures/programs/r19-scenes.ldh on dmg: 30 logic ticks, frame 17,556 M-cycles
-scene A: worst tick 0, 737 M-cycles (4.2%), of 19 ticks
-  scene change at tick 10 to B: 1,213 M-cycles (6.9%), exempt
-scene B: worst tick 11, 585 M-cycles (3.3%), of 9 ticks
-  scene change at tick 20 to A: 1,143 M-cycles (6.5%), exempt
+scene A: worst tick 0, 747 M-cycles (4.3%), of 19 ticks
+  scene change at tick 10 to B: 1,228 M-cycles (7.0%), exempt
+scene B: worst tick 11, 600 M-cycles (3.4%), of 9 ticks
+  scene change at tick 20 to A: 1,158 M-cycles (6.6%), exempt
 "
     );
     assert!(err.is_empty(), "{err}");

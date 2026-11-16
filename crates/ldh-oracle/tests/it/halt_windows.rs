@@ -1,0 +1,161 @@
+//! Leaf WcEyHo: MainLoop's wait (ldh-gb runtime.asm) tests hTickReady
+//! and hLcdOff with interrupts off and halts with them still off, so no
+//! VBlank can land between the test and the `halt`. Before, one landing
+//! there either set hTickReady and the `halt` slept to the next VBlank (a
+//! lag frame only the ROM had; with a HUD, the split's STAT wake started
+//! the tick mid-frame), or, a scene change's cut, turned the display off
+//! and the `halt` never woke.
+//!
+//! The windows were a few M-cycles wide, so each probe here is pinned:
+//! its start values put a tick's end in the window on the ROM as built
+//! before the fix (found by the sweeps at the bottom, which reach them
+//! from far off). The invariant they check is the fix's own: the `halt`
+//! (`MainSleep`) never begins with IME on, a tick ready or the display
+//! off. The pinned timing drifts as the lowering changes; the invariant
+//! does not, which is why the sweeps run it over many tick lengths.
+
+use gbcli_protocol::{ErrorCode, Op, RunArgs};
+use ldh_oracle::gbcli::{HarnessError, Serve};
+
+use crate::built_roms::build;
+use crate::rv114_probes::{must_agree, ticks};
+use crate::support::{gbcli, workdir};
+
+/// What MainLoop must never do: halt with IME on, with a tick ready, or
+/// with the display off.
+const BAD_HALT: &str = "pc == MainSleep && (ime || [hTickReady] != 0 || [hLcdOff] != 0)";
+/// The same in a program with no write queue, whose display never goes off.
+const BAD_HALT_NO_QUEUE: &str = "pc == MainSleep && (ime || [hTickReady] != 0)";
+
+/// Each tick busy-waits one loop pass longer than the last, from `lim`, and
+/// draws a text, so ticks end all over the frame. `hud` is a line in the
+/// scene; `text` false leaves the program with no write queue.
+fn lag_sweep(n: u8, lim: u16, hud: &str, text: bool) -> String {
+    let (first, every) = if text {
+        (
+            "  text \"AB\" at (0, 1) on bg\n",
+            "    text \"N{n}\" at (0, 2) on bg\n",
+        )
+    } else {
+        ("", "")
+    };
+    format!(
+        r#"game LagSweep {{ target: dmg, edition: 1 }}
+var n: u8 = {n}
+var i: u16 = 0
+var lim: u16 = {lim}
+scene S {{
+{hud}{first}  loop {{
+    n += 1
+    lim += 1
+    i = 0
+    while i < lim max 4000 {{ i += 1 }}
+{every}    yield
+  }}
+}}
+start S
+"#
+    )
+}
+
+/// Each start of S busy-waits one pass longer than the last, from `n`, then
+/// restarts S, so each start's cut lands at another point after its tick.
+fn cut_sweep(n: u16) -> String {
+    format!(
+        r#"game CutSweep {{ target: dmg, edition: 1 }}
+var n: u16 = {n}
+var i: u16 = 0
+scene S {{
+  text "AB" at (0, 1) on bg
+  yield
+  n += 1
+  i = 0
+  while i < n max 4000 {{ i += 1 }}
+  goto S
+}}
+start S
+"#
+    )
+}
+
+/// Builds `source` and runs it `frames` frames from boot, stopping if
+/// [`BAD_HALT`] ever holds; panics with the stop if it does.
+fn never_halts_badly(name: &str, source: &str, frames: u64) {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped {name}: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let parses = vec![ldh_syntax::check(&format!("{name}.ldh"), source)];
+    let checked = ldh_check::check(&parses);
+    let lir = crate::built_roms::optimized(ldh_lower::lower(&checked).expect("lowers"));
+    let asm = ldh_gb::emit(&lir).expect("emits");
+    let work = workdir("halt-windows", name);
+    let Some(rom) = build(&bin, &work, name, &asm) else {
+        return;
+    };
+    let sym = std::fs::read_to_string(rom.with_extension("sym")).expect("the ROM's .sym");
+    let bad = if sym.lines().any(|l| l.ends_with(" hLcdOff")) {
+        BAD_HALT
+    } else {
+        BAD_HALT_NO_QUEUE
+    };
+    let mut serve = Serve::start(&bin, &work, Some((name, &rom))).expect("gbcli serve");
+    let ran = serve.call(Op::Run(RunArgs {
+        until: Some(bad.to_owned()),
+        frames: Some(frames),
+        read: vec!["u16[wTicks]".to_owned(), "ly".to_owned()],
+        ..RunArgs::default()
+    }));
+    match ran {
+        Err(HarnessError::Gbcli { error, .. }) if error.code == ErrorCode::BudgetExhausted => {}
+        Err(e) => panic!("{name}: {e}"),
+        Ok(made) => panic!(
+            "{name}: halted with IME on, a tick ready or the display off: {:?} {:?}",
+            made.stop, made.reads
+        ),
+    }
+}
+
+/// The pre-fix ROM halted at tick 10, VBlank's line 146, with the frame
+/// taken and hTickReady set.
+#[test]
+fn a_tick_that_ends_just_before_vblank_does_not_halt_past_it() {
+    never_halts_badly("lagpin", &lag_sweep(123, 759, "", true), 36);
+}
+
+/// With a HUD the pre-fix ROM, halted there, woke at the split and began
+/// the tick mid-frame.
+#[test]
+fn a_hud_tick_that_ends_just_before_vblank_does_not_halt_past_it() {
+    never_halts_badly("laghudpin", &lag_sweep(117, 753, "  hud top 1\n", true), 36);
+}
+
+/// The pre-fix ROM halted at tick 10 (n = 1980) with the cut's display
+/// off, for ever.
+#[test]
+fn a_cut_that_lands_just_before_the_halt_does_not_hang() {
+    never_halts_badly("cutpin", &cut_sweep(1975), 45);
+}
+
+/// The same program through the oracle: a hang is a ROM that stops
+/// ticking, which the comparison reports.
+#[test]
+fn a_cut_that_lands_just_before_the_halt_agrees() {
+    must_agree("haltcut", &cut_sweep(1975), &ticks(24));
+}
+
+/// The sweeps that found the pins, from far off: a tick's end crosses the
+/// frame's end three times, with and without a HUD and a queue, and the
+/// cut's point moves through 100 scene starts.
+#[test]
+#[ignore = "pre-release: sweeps tick lengths at gbcli's every-instruction stop test (about 90 s)"]
+fn prerelease_halt_windows_sweep() {
+    never_halts_badly("lagsweep", &lag_sweep(0, 380, "", true), 900);
+    never_halts_badly(
+        "laghudsweep",
+        &lag_sweep(0, 380, "  hud top 1\n", true),
+        900,
+    );
+    never_halts_badly("lagnoqueue", &lag_sweep(0, 380, "", false), 900);
+    never_halts_badly("cutsweep", &cut_sweep(1890), 700);
+}
