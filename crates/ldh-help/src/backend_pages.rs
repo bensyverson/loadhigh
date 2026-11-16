@@ -93,7 +93,7 @@ is exit 5, named.",
             exit(
                 ExitCode::Environment,
                 "unsupported: a construct the backend does not lower yet; or gbcli is \
-                 missing (toolchain_missing), or a file could not be written",
+                 missing or failed (toolchain_missing), or a file could not be written",
             ),
         ],
         example: Worked {

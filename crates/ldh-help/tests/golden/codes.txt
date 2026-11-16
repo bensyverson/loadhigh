@@ -39,7 +39,7 @@ ldh help <CODE> shows one code's page:
   D-OPTIONAL-RESULT                error    {value} may be none, so it cannot be {use}
   D-REF-ACROSS-WAIT                error    {name}: {kind} is held across {wait}, and {kind} can be killed ({site})
   D-SINGLE-KIND-UNGUARDED          error    {access} in {owner}, which neither spawns {kind} nor tests {kind}.alive
-  D-NOT-SINGLE-KIND                error    {kind}.{field}: {kind} has pool {pool}, so there is no single slot
+  D-NOT-SINGLE-KIND                error    {kind}.{field}: {kind} has pool {pool}, so {kind} names no one actor
   D-PROTOCOL-FIELD-MISSING         error    actor {actor} conforms to {protocol} but has no field {field}: {ty}
   D-POOL-TYPE-PLACE                error    {place} {name}: pool {kind}: a pool can be a parameter's type only
   D-CYCLE-KEEP-OVER                error    scene {scene} keeps {count} objects ({sum}); the object table holds 40
@@ -110,6 +110,7 @@ ldh help <CODE> shows one code's page:
   D-UNKNOWN-TARGET                 error    {kind} {name}: {target} is not a target; nearest: {nearest}
   D-UNKNOWN-EDITION                error    game {name}: edition {edition} is not an edition this ldh builds
   D-TEXT-OUTSIDE-MAP               error    a text of {glyphs} glyphs from cell ({col}, {row}) runs outside the {target} tile map, whose last cell is ({lastcol}, {lastrow})
+  D-TEXT-TOO-LONG                  error    {form} shows a text of {glyphs} glyphs; a shown text holds at most {limit}, the {target} tile map's cells
   D-BLIT-OUTSIDE-MAP               error    picture {name} is {n} tiles {extent}; blitted from {axis} {value} it runs past the {target} tile map's last {axis}, {last}
   D-FIXED-ROW-UNDECLARED           error    {what} at row {row} is on the fixed layer, outside the rows scene {scene} declares ({rows}), so it never shows
   D-HUD-OVERLAY                    error    overlay {rows} overlaps {other}'s rows

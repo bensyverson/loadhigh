@@ -230,13 +230,13 @@ fn a_pooled_kind_let_clause_is_not_single_kind() {
     with_and_beside(
         &format!("{head}proc p() {{\n  if let s = Shot {{\n    return\n  }}\n}}\n"),
         &[
-            "D-NOT-SINGLE-KIND [let s = Shot] let s = Shot: Shot has pool shots, so there is no single slot | iterate the pool, or use shots.first",
+            "D-NOT-SINGLE-KIND [let s = Shot] let s = Shot: Shot has pool shots, so Shot names no one actor | iterate the pool, or use shots.first",
         ],
     );
     with_and_beside(
         &format!("{head}proc p() {{\n  guard let Shot else {{\n    return\n  }}\n}}\n"),
         &[
-            "D-NOT-SINGLE-KIND [let Shot] let Shot: Shot has pool shots, so there is no single slot | iterate the pool, or use shots.first",
+            "D-NOT-SINGLE-KIND [let Shot] let Shot: Shot has pool shots, so Shot names no one actor | iterate the pool, or use shots.first",
         ],
     );
 }

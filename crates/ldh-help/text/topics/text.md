@@ -25,8 +25,8 @@ read when shown, so "HP {player.hp}" tracks the field. One template may
 mix both. A text in a local or parameter is copied as the glyphs it
 shows when stored, its own holes read then, so
 fn greet(n: text) -> text { return "HI {n}" } works and s = "{s}" in a
-loop never nests. One store copies at most 1024 glyphs, the map's cells,
-or the run stops. A text whose holes reach itself stops the run.
+loop never nests. A text shown (a say's too) or copied past 1024 glyphs,
+the map's cells, stops the run, as does one whose holes reach itself.
 
 Text goes to the fixed layer when the scene has one (hud, messages), else
 to the background. say and dialog need a box: messages rows 4 at row 14.
@@ -78,5 +78,5 @@ scene Shop {
 start Shop
 ```
 
-Codes: D-TEMPLATE-HOLE-NOT-ADDRESSABLE, D-PROC-IN-EXPRESSION, D-VARIABLE-FONT-NO-WAIT, D-VARIABLE-FONT-FIXED-ONLY, D-SPEED-FIXED-FONT, D-TARGETS-SHAPE, D-FONT-MISSING-GLYPH, W-TEXT-OVERFLOWS, L-WORD-WIDER-THAN-BOX
+Codes: D-TEMPLATE-HOLE-NOT-ADDRESSABLE, D-PROC-IN-EXPRESSION, D-VARIABLE-FONT-NO-WAIT, D-VARIABLE-FONT-FIXED-ONLY, D-SPEED-FIXED-FONT, D-TARGETS-SHAPE, D-FONT-MISSING-GLYPH, D-TEXT-TOO-LONG, W-TEXT-OVERFLOWS, L-WORD-WIDER-THAN-BOX
 See also: drawing, scenes, saving

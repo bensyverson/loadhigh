@@ -231,18 +231,28 @@ fn a_dialogs_choice_stops_rendering_past_the_maps_cells() {
     );
 }
 
-/// A say pages a text longer than its box (04 §7 ▸ Wrapping), so a say's
-/// text is not bounded by the map: 2,048 glyphs page on.
+/// A say pages a text longer than its box (04 §7 ▸ Wrapping), but since
+/// rulings ▸ Ninety-fourth round 1 (question 604 (a)) no text shows more
+/// than a text place holds, the map's cells: 2,048 glyphs stop as
+/// `text_too_long` (this test said they paged on, before the ruling; the
+/// limit's own tests are say_length.rs).
 #[test]
-fn a_say_longer_than_the_maps_cells_pages_on() {
-    assert_eq!(
-        stop(&source(
-            "",
-            "  messages rows 4 at row 14\n",
-            "  await say a[11] speed max\n",
-            ""
-        )),
-        Ok(())
+fn a_say_longer_than_the_maps_cells_stops() {
+    let r = stop(&source(
+        "",
+        "  messages rows 4 at row 14\n",
+        "  await say a[11] speed max\n",
+        "",
+    ));
+    assert!(
+        matches!(
+            r,
+            Err(RunError::Debug {
+                check: DebugCheck::SayTooLong { cells: CELLS },
+                ..
+            })
+        ),
+        "{r:?}"
     );
 }
 

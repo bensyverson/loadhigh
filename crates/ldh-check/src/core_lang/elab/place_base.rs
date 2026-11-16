@@ -389,7 +389,8 @@ impl<'a> Elab<'a, '_> {
 
     /// D-NOT-SINGLE-KIND where place `p`, up to its first `n` segments,
     /// is a field of kind `k` through the kind's name and `k` has a pool:
-    /// there is no single slot to read or write (03:44). It spans the
+    /// the name names no one actor to read or write (03:44), though the
+    /// kind has a single slot a spawn with no `in` fills (question 632 (a)). It spans the
     /// place, as the walk's did (write.rs ▸ place, before 8086af14); a
     /// read in an expression spans the kind (members.rs ▸ single_member).
     #[inline(never)]

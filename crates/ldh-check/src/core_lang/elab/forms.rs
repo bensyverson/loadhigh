@@ -91,7 +91,9 @@ impl<'a> Elab<'a, '_> {
         match first {
             "say" => {
                 let text = self.operand_after(operands, &["say"]).ok_or_else(parser)?;
-                let text = self.shown(text, "say");
+                let text = self
+                    .shown(text, "say")
+                    .and_then(|t| self.say_length(t, "say"));
                 let speed = self.speed(node, operands);
                 Ok(IrWait::Say {
                     text: text?,
@@ -111,7 +113,9 @@ impl<'a> Elab<'a, '_> {
             "dialog" => {
                 // Part 12 ▸ Positions: text, as for `say` (review rv47 F4).
                 let text = operands.first().ok_or_else(parser)?;
-                let text = self.shown(text, "dialog");
+                let text = self
+                    .shown(text, "dialog")
+                    .and_then(|t| self.say_length(t, "dialog"));
                 // A list of texts (rulings ▸ Eighty-seventh round 3).
                 let choice = self
                     .operand_after(operands, &["choice"])

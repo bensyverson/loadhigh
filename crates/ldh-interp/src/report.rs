@@ -58,7 +58,7 @@ impl DebugCheck {
             DebugCheck::BlitOutsideMap { .. } => "blit_outside_map",
             DebugCheck::FixedRowUndeclared { .. } => "fixed_row_undeclared",
             DebugCheck::TextShowsItself => "text_shows_itself",
-            DebugCheck::TextTooLong { .. } => "text_too_long",
+            DebugCheck::TextTooLong { .. } | DebugCheck::SayTooLong { .. } => "text_too_long",
             DebugCheck::SceneNotCurrent => "scene_not_current",
             DebugCheck::VoiceNotOwned { .. } => "voice_not_owned",
         }
@@ -150,6 +150,10 @@ impl fmt::Display for DebugCheck {
             DebugCheck::TextTooLong { cells } => write!(
                 f,
                 "a stored text copies more than {cells} glyphs from locals and parameters, more than a text place holds (the hardware's tile map has {cells} cells)"
+            ),
+            DebugCheck::SayTooLong { cells } => write!(
+                f,
+                "a say or dialog shows a text of more than {cells} glyphs, more than a text place holds (the hardware's tile map has {cells} cells)"
             ),
             DebugCheck::SceneNotCurrent => {
                 f.write_str("a scene's field is read while another scene runs, where it does not exist")

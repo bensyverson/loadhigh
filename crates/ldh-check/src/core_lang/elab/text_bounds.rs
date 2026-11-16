@@ -9,6 +9,12 @@
 //! them into view. What is not known until the run is the interpreter's
 //! debug check, `text_outside_map`.
 //!
+//! D-TEXT-TOO-LONG (rulings ▸ Ninety-fourth round 1, question 604 (a)):
+//! a `say`'s or `dialog`'s text of known width past the map's cells, the
+//! most a text place's glyph buffer holds, wherever it starts, since a say
+//! pages through its box. What is not known until the run is the
+//! interpreter's `text_too_long`.
+//!
 //! A text's width is known when it is a literal, or a template whose every
 //! hole is an integer with a width no value of its type passes (`{n:3}` on
 //! a `u8`); a template's other holes have widths of their values. A width
@@ -119,6 +125,32 @@ impl Elab<'_, '_> {
                 ("target", profile().target.name()),
                 ("lastcol", &lastcol),
                 ("lastrow", &lastrow),
+            ],
+        );
+        Err(self.report(d))
+    }
+
+    /// The text of a `say` or `dialog` (`form`), typed: refused when its
+    /// width is known and past the most a text place holds, the map's
+    /// cells (D-TEXT-TOO-LONG; rulings ▸ Ninety-fourth round 1, question
+    /// 604 (a)). A say pages through its box, so no cell bounds it.
+    pub(super) fn say_length(&mut self, t: Typed, form: &str) -> Result<Typed, Reported> {
+        let Some(n) = glyph_width(&t) else {
+            return Ok(t);
+        };
+        let maps = &profile().maps;
+        let limit = u32::from(maps.width_tiles) * u32::from(maps.height_tiles);
+        if n <= limit {
+            return Ok(t);
+        }
+        let d = self.catalog(
+            Code::TextTooLong,
+            text_origin(&t),
+            &[
+                ("form", form),
+                ("glyphs", &n.to_string()),
+                ("limit", &limit.to_string()),
+                ("target", profile().target.name()),
             ],
         );
         Err(self.report(d))

@@ -42,8 +42,10 @@ pub enum ErrorCode {
     /// font it could not read or that breaks a hardware limit. gbcli's
     /// code, its message kept.
     BuildFailed,
-    /// gbcli, the `dmg` target's converter and harness, is missing or
-    /// speaks another protocol. gbcli's code for a missing tool.
+    /// gbcli, the `dmg` target's converter and harness, is missing, speaks
+    /// another protocol, or failed (its own fault, such as `internal` or a
+    /// session code, kept in the message; question 612 (a)). gbcli's code
+    /// for a missing tool.
     ToolchainMissing,
 }
 
@@ -117,7 +119,7 @@ impl ErrorCode {
                 Some("gbcli refused to build the ROM or convert the game's art")
             }
             ErrorCode::ToolchainMissing => {
-                Some("gbcli is missing or speaks another protocol; LDH_GBCLI names it")
+                Some("gbcli is missing, speaks another protocol, or failed; LDH_GBCLI names it")
             }
         }
     }

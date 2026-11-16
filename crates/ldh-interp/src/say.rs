@@ -27,7 +27,7 @@ use ldh_ir::Button;
 use ldh_ir::ast::{Expr, ExprKind, Layer, SceneSetting, Speed};
 use ldh_target::{Write, WriteBudget};
 
-use crate::error::{R, Unsupported};
+use crate::error::{DebugCheck, R, Unsupported};
 use crate::exec::Exec;
 use crate::menu::MenuRun;
 use crate::trail::Env;
@@ -108,9 +108,15 @@ impl<'a> Exec<'_, 'a> {
                 u32::try_from(n).ok().filter(|&n| n > 0)
             }
         };
-        // A say pages a text longer than its box (04 §7 ▸ Wrapping), so
-        // the map's cells do not bound it.
-        let glyphs = self.glyphs_within(text, env, base, usize::MAX)?;
+        // A say pages a text longer than its box (04 §7 ▸ Wrapping), but
+        // no text shows more than a text place holds, the map's cells
+        // (question 604 (a)): the render stops one glyph past them.
+        let room = self.map_cells();
+        let glyphs = self.glyphs_within(text, env, base, room)?;
+        if glyphs.len() > room {
+            let cells = u32::try_from(room).unwrap_or(u32::MAX);
+            return Err(DebugCheck::SayTooLong { cells }.into());
+        }
         let lines: Vec<Vec<char>> = ldh_tables::wrap(&glyphs, |_| 8, ROW_GLYPHS * 8)
             .into_iter()
             .map(|l| glyphs[l.start..l.end].to_vec())

@@ -127,7 +127,7 @@ else gbcli on PATH); a game with no art needs no gbcli.",
                 ExitCode::Environment,
                 "the game uses a construct the interpreter does not run yet (unsupported); \
                  --trace or --shot could not be written (io_failed); or --shot needs \
-                 gbcli and found none (toolchain_missing)",
+                 gbcli and found none, or gbcli failed (toolchain_missing)",
             ),
         ],
         example: Worked {

@@ -50,7 +50,7 @@ EXIT
      art for --shot (build_failed)
   5  the game uses a construct the interpreter does not run yet (unsupported);
      --trace or --shot could not be written (io_failed); or --shot needs gbcli
-     and found none (toolchain_missing)
+     and found none, or gbcli failed (toolchain_missing)
 
 EXAMPLE
   ldh run pong --logic-ticks 120 --keys 'START@30 -START@31' --state

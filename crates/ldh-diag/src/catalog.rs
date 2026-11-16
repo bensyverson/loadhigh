@@ -289,10 +289,10 @@ catalog! {
         "wrap it in if {kind}.alive { … }, or spawn {kind} in this owner first",
         [("access", "Ball.pos.y read (or Ball.rest written)"), ("owner", "actor Paddle"), ("kind", "Ball")];
     NotSingleKind = "D-NOT-SINGLE-KIND", Never,
-        "{kind}.{field}: {kind} has pool {pool}, so there is no single slot",
+        "{kind}.{field}: {kind} has pool {pool}, so {kind} names no one actor",
         "iterate the pool, or use {pool}.first",
         [("kind", "Paddle"), ("field", "pos"), ("pool", "paddles")],
-        also "{test}: {kind} has pool {pool}, so there is no single slot",
+        also "{test}: {kind} has pool {pool}, so {kind} names no one actor",
         [("test", "let Paddle"), ("kind", "Paddle"), ("pool", "paddles")];
     ProtocolFieldMissing = "D-PROTOCOL-FIELD-MISSING", Never,
         "actor {actor} conforms to {protocol} but has no field {field}: {ty}",
@@ -610,6 +610,10 @@ catalog! {
         [("glyphs", "3"), ("col", "30"), ("row", "31"), ("target", "dmg"), ("lastcol", "31"), ("lastrow", "31")],
         also "{axis} {value} is outside the {target} tile map, whose {axis}s run from 0 to {last}",
         [("axis", "row"), ("value", "127"), ("target", "dmg"), ("last", "31"), ("lastcol", "31"), ("lastrow", "31")];
+    TextTooLong = "D-TEXT-TOO-LONG", Never,
+        "{form} shows a text of {glyphs} glyphs; a shown text holds at most {limit}, the {target} tile map's cells",
+        "shorten the text, or split it across two {form}s",
+        [("form", "say"), ("glyphs", "1025"), ("limit", "1024"), ("target", "dmg")];
     BlitOutsideMap = "D-BLIT-OUTSIDE-MAP", Never,
         "picture {name} is {n} tiles {extent}; blitted from {axis} {value} it runs past the {target} tile map's last {axis}, {last}",
         "blit it from {axis} 0 to {max}, so its {n} tiles fit",

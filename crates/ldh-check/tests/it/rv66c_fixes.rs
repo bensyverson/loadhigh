@@ -252,17 +252,17 @@ fn a_pool_parameter_named_like_a_pool_spawns_into_the_pool_passed() {
 }
 
 #[test]
-fn a_spawn_naming_no_pool_counts_every_pool_of_its_kind() {
-    // `spawn Dot()` names no pool, so either could hold it: 8.
+fn a_spawn_naming_no_pool_counts_the_kinds_single_slot() {
+    // `spawn Dot()` names no pool, so it fills Dot's single slot (rulings
+    // ▸ Ninety-fourth round 4, question 632 (a)): the keep takes 1, and
+    // Tall's 33 fit. This test read "counts every pool of its kind" and
+    // expected `kept kinds take 8 of 40`, Revision 141's reading before
+    // the ruling.
     let s = stage(
         "  sprites cycle keep Dot\n  spawn Dot()\n  spawn Tall() in talls else { return }",
         "",
     );
-    let d = today(&s);
-    assert!(
-        d.iter().any(|d| d.contains("kept kinds take 8 of 40")),
-        "{s}\n{d:?}"
-    );
+    assert_eq!(today(&s), Vec::<String>::new(), "{s}");
 }
 
 #[test]

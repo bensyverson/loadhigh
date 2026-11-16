@@ -46,9 +46,11 @@ pub(crate) struct Facts<'a> {
     /// The declared pools each item's body passes as an argument to a
     /// callee that may spawn into it.
     passed: HashMap<Caller<'a>, Vec<&'a str>>,
-    /// The declared pools each item's body spawns into by name, and every
-    /// pool of a pooled kind its body spawns naming no pool.
+    /// The declared pools each item's body spawns into by name.
     spawns_into: HashMap<Caller<'a>, Vec<&'a str>>,
+    /// The kinds each item's body spawns naming no pool, which fill the
+    /// kind's single slot even where it has a pool (question 632 (a)).
+    spawns_single: HashMap<Caller<'a>, Vec<&'a str>>,
 }
 
 /// Whether `call`, in file `file`, is a call of a `fn` or a built-in,
@@ -161,14 +163,20 @@ fn spawned<'a>(n: Node<'a>) -> Vec<&'a str> {
         .collect()
 }
 
-/// The declared pools the spawns under `n` put a member in: the pool a
-/// spawn names (`dots` in `spawn Dot() in dots`), and, for a spawn naming
-/// none (a legend's entry, or `spawn Dot()` of a pooled kind), every pool
-/// of its kind, since either could hold it. A name among `params`, the
-/// enclosing callable's, is its pool parameter, whose pool is the one
-/// passed at each call ([`passed_pools`]).
-fn spawn_pools<'a>(program: &CheckedProgram<'a>, n: Node<'a>, params: &[&str]) -> Vec<&'a str> {
+/// Where the spawns under `n` put a member: the declared pool a spawn
+/// names (`dots` in `spawn Dot() in dots`), and, for a spawn naming none
+/// (a legend's entry, or `spawn Dot()`), its kind's single slot, which
+/// every kind has, a pooled one included (rulings ▸ Ninety-fourth round 4,
+/// question 632 (a)). A name among `params`, the enclosing callable's, is
+/// its pool parameter, whose pool is the one passed at each call
+/// ([`passed_pools`]). The pools, then the kinds whose single slot.
+fn spawn_targets<'a>(
+    program: &CheckedProgram<'a>,
+    n: Node<'a>,
+    params: &[&str],
+) -> (Vec<&'a str>, Vec<&'a str>) {
     let mut out = Vec::new();
+    let mut singles = Vec::new();
     for d in n.node.descendants() {
         if !matches!(
             d.kind,
@@ -195,17 +203,10 @@ fn spawn_pools<'a>(program: &CheckedProgram<'a>, n: Node<'a>, params: &[&str]) -
                     out.push(name);
                 }
             }
-            None => out.extend(
-                program
-                    .symbols
-                    .pools
-                    .iter()
-                    .filter(|(_, s)| s.kind == kind)
-                    .map(|(&name, _)| name),
-            ),
+            None => singles.push(kind),
         }
     }
-    out
+    (out, singles)
 }
 
 fn item_node<'a>(item: &Item<'a>) -> Node<'a> {
@@ -247,10 +248,9 @@ impl<'a> Facts<'a> {
                         .unwrap_or_default(),
                     _ => Vec::new(),
                 };
-                f.spawns_into.insert(
-                    (item.kind, name),
-                    spawn_pools(program, item_node(&item), &params),
-                );
+                let (into, single) = spawn_targets(program, item_node(&item), &params);
+                f.spawns_into.insert((item.kind, name), into);
+                f.spawns_single.insert((item.kind, name), single);
                 match item.kind {
                     ItemKind::Proc | ItemKind::Task => {
                         f.callables
@@ -345,6 +345,18 @@ impl<'a> Facts<'a> {
         for caller in self.reach(scene).1 {
             out.extend(self.spawns_into.get(&caller).into_iter().flatten());
             out.extend(self.passed.get(&caller).into_iter().flatten());
+        }
+        out
+    }
+
+    /// The kinds whose single slot can hold a member in scene `scene`: those
+    /// the bodies it reaches spawn naming no pool (question 632 (a)). A
+    /// kind with no pool has only that slot, and counts it wherever it is
+    /// kept or shown; this matters for a kind that has a pool too.
+    pub(crate) fn singles(&self, scene: &Item<'a>) -> BTreeSet<&'a str> {
+        let mut out = BTreeSet::new();
+        for caller in self.reach(scene).1 {
+            out.extend(self.spawns_single.get(&caller).into_iter().flatten());
         }
         out
     }

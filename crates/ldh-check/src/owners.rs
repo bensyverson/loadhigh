@@ -46,7 +46,8 @@ pub(crate) fn judge_owned(code: Code) -> bool {
 /// and D-HOLE-FORMAT; Revision 86: D-BARE-MEMBER and D-UNION-EQUALITY; Revision 87:
 /// D-NESTING-TOO-DEEP, the desugarer's depth limit; Revisions 93 and 94:
 /// D-UNKNOWN-EDITION and D-TEXT-OUTSIDE-MAP, new; Revision 104:
-/// D-BLIT-OUTSIDE-MAP, new; 08 Revision 240: D-TEXT-EQUALITY, new). The rest are the
+/// D-BLIT-OUTSIDE-MAP, new; 08 Revision 240: D-TEXT-EQUALITY, new; 08 Revision 430:
+/// D-TEXT-TOO-LONG, new). The rest are the
 /// walk's last codes, whose typing was deleted (part 12 Revision 90): its
 /// reports of them are the elaborator's, the desugarer's and the
 /// resolver's now, each kept whatever else is reported. A CST post-pass
@@ -87,6 +88,7 @@ pub(crate) fn elaborator_only(code: Code) -> bool {
             | Code::UnknownFrame
             | Code::UnknownEdition
             | Code::TextOutsideMap
+            | Code::TextTooLong
             | Code::BlitOutsideMap
             | Code::FixedRowUndeclared
             | Code::HudOverlay

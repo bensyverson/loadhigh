@@ -104,6 +104,14 @@ pub enum DebugCheck {
     /// whole can show (rulings ▸ Ninety-third round 1, question 603 (a);
     /// text_copies.rs).
     TextTooLong { cells: u32 },
+    /// A `say` or `dialog` whose text shows more glyphs than its layer's
+    /// hardware map has `cells` (on `dmg` 1,024), the limit a text place's
+    /// glyph buffer has: one length limit for every rendered text (rulings
+    /// ▸ Ninety-fourth round 1, question 604 (a); the checker refuses the
+    /// known-width case, D-TEXT-TOO-LONG). Raised as the text renders, one
+    /// glyph past the limit, so a chain of stored texts each showing the
+    /// one before twice is never rendered whole.
+    SayTooLong { cells: u32 },
     /// A scene's field read while another scene runs, through a stored
     /// template's hole or a call the checker cannot follow, which
     /// D-SCENE-NOT-CURRENT refuses where it sees it (03 ▸ Naming a scene's

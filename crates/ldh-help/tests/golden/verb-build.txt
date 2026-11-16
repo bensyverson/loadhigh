@@ -26,7 +26,7 @@ EXIT
   4  PATH is missing or unreadable, the game has errors (check_failed), or gbcli
      could not build the ROM (build_failed, at the .ldh line)
   5  unsupported: a construct the backend does not lower yet; or gbcli is
-     missing (toolchain_missing), or a file could not be written
+     missing or failed (toolchain_missing), or a file could not be written
 
 EXAMPLE
   ldh build fixtures/programs/r13-wait.ldh --out build/wait.gb

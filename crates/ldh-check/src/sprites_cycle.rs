@@ -13,7 +13,8 @@
 //!
 //! A sprite `W`x`H` is ⌈W/8⌉ × ⌈H/16⌉ objects (09 ▸ Metasprites: rows of 8
 //! or 16 stacked); a kind with no sprite shows none. A single kind has one
-//! slot; a pool sized by anything but a literal or a top-level `let` of
+//! slot, and so does a pooled kind, which counts it where a spawn naming no
+//! pool can fill it in the scene (question 632 (a)); a pool sized by anything but a literal or a top-level `let` of
 //! one is not counted, so a warning can be missed there, as W-PARTS-SHARED
 //! misses it. A pool counts in a scene only where the scene can spawn into
 //! it (parts_shared.rs ▸ Facts::pools): a scene starts with its pools
@@ -45,6 +46,13 @@ struct Decls<'a> {
     kinds: Vec<&'a str>,
     /// The pools and their kinds, in declaration order.
     pools: Vec<(&'a str, &'a str)>,
+}
+
+/// The slots that can hold members in a scene: the declared pools, and
+/// the pooled kinds whose single slot a spawn naming no pool fills.
+struct Room<'s> {
+    pools: &'s BTreeSet<&'s str>,
+    singles: &'s BTreeSet<&'s str>,
 }
 
 /// The objects of a sprite `W`x`H`, written as one size token.
@@ -94,14 +102,11 @@ impl<'a> Decls<'a> {
     /// Kind `kind`'s objects at once and their terms (`Boss 8`, `pool
     /// guards 18 × 2`): its sprite's objects in each of its slots, a pool's
     /// counted where its size is known and it is among `pools`, those that
-    /// can hold members in the scene (parts_shared.rs ▸ Facts::pools). None
-    /// for a kind that shows none.
-    fn count(
-        &self,
-        kind: &str,
-        single: bool,
-        pools: &BTreeSet<&str>,
-    ) -> Option<(u64, Vec<String>)> {
+    /// can hold members in the scene (parts_shared.rs ▸ Facts::pools), and
+    /// a pooled kind's single slot where it is among `singles`, the kinds
+    /// a spawn naming no pool fills there (question 632 (a)). None for a
+    /// kind that shows none.
+    fn count(&self, kind: &str, single: bool, room: &Room<'_>) -> Option<(u64, Vec<String>)> {
         let per = *self.objects.get(self.facts.sprite_of(kind)?)?;
         if per == 0 {
             return None;
@@ -109,8 +114,13 @@ impl<'a> Decls<'a> {
         if single {
             return Some((per, vec![format!("{kind} {per}")]));
         }
+        let (pools, singles) = (room.pools, room.singles);
         let mut total = 0;
         let mut terms = Vec::new();
+        if singles.contains(kind) {
+            total += per;
+            terms.push(format!("{kind} {per}"));
+        }
         let here = |(p, k): &&(&str, &str)| *k == kind && pools.contains(p);
         for (pool, _) in self.pools.iter().filter(here) {
             let Some(cap) = self.facts.pool_size(pool) else {
@@ -122,14 +132,14 @@ impl<'a> Decls<'a> {
         (!terms.is_empty()).then_some((total, terms))
     }
 
-    /// The sum of `kinds`' objects in a scene whose pools that can hold
-    /// members are `pools`, and its terms, each kind once, in the order
+    /// The sum of `kinds`' objects in a scene whose slots that can hold
+    /// members are `room`'s, and its terms, each kind once, in the order
     /// given.
     fn sum(
         &self,
         program: &CheckedProgram<'a>,
         kinds: &[&'a str],
-        pools: &BTreeSet<&str>,
+        room: &Room<'_>,
     ) -> (u64, String) {
         let mut total = 0;
         let mut terms = Vec::new();
@@ -144,7 +154,7 @@ impl<'a> Decls<'a> {
                 .kinds
                 .get(kind)
                 .is_none_or(|k| k.pool.is_none());
-            if let Some((n, t)) = self.count(kind, single, pools) {
+            if let Some((n, t)) = self.count(kind, single, room) {
                 total += n;
                 terms.extend(t);
             }
@@ -182,7 +192,11 @@ fn scene_sprites<'a>(
             .with_item(label.clone())
     };
     let mut out = Vec::new();
-    let pools = decls.facts.pools(scene);
+    let (pools, singles) = (decls.facts.pools(scene), decls.facts.singles(scene));
+    let room = Room {
+        pools: &pools,
+        singles: &singles,
+    };
     // A second line is D-SETTING-TWICE (voices.rs); the first rules.
     let Some(cycle) = scene.sprites_setting() else {
         let mut shown: Vec<&str> = decls
@@ -191,7 +205,7 @@ fn scene_sprites<'a>(
             .into_iter()
             .collect();
         shown.sort_by_key(|k| decls.kinds.iter().position(|d| d == k));
-        let (count, sum) = decls.sum(program, &shown, &pools);
+        let (count, sum) = decls.sum(program, &shown, &room);
         if count > TABLE {
             let (start, end) = (name.token.start, name.token.end());
             let n = count.to_string();
@@ -214,7 +228,7 @@ fn scene_sprites<'a>(
         let near = closest(k.text, decls.kinds.iter().copied()).join(", ");
         out.push(crate::raster::unknown(k.text, &near, span).with_item(label.clone()));
     }
-    let (count, sum) = decls.sum(program, &kept, &pools);
+    let (count, sum) = decls.sum(program, &kept, &room);
     let (start, end) = cycle.0.range();
     let code = match count {
         n if n > TABLE => Some(Code::CycleKeepOver),
