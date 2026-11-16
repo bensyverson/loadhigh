@@ -5,7 +5,7 @@
 //! and compared with the interpreter tick by tick. A red probe is a
 //! finding.
 
-use crate::rv114_probes::{must_agree, ticks};
+use crate::rv114_probes::{agrees_or_is_refused, must_agree, ticks};
 
 /// An actor spawned from a parameterless `proc` (inlined, ldh-lower
 /// frames.rs ▸ inlined) in a second scene: statics.rs ▸ groups does not
@@ -35,7 +35,6 @@ start Level
 "#;
 
 #[test]
-#[ignore = "red probe: rv129 F1"]
 fn rv129_an_actor_spawned_from_an_inlined_proc_in_another_scene_agrees() {
     must_agree("rv129-inlined-spawn", INLINED_SPAWN, &ticks(12));
 }
@@ -76,9 +75,13 @@ start Level
 "#;
 
 #[test]
-#[ignore = "red probe: rv129 F1"]
 fn rv129_a_ram_map_read_by_an_actor_spawned_from_an_inlined_proc_agrees_or_is_refused() {
-    must_agree("rv129-inlined-peek", INLINED_PEEK, &ticks(12));
+    agrees_or_is_refused(
+        "rv129-inlined-peek",
+        INLINED_PEEK,
+        &ticks(12),
+        "from code that can run in scene `Away`, which does not show it",
+    );
 }
 
 /// A later branch with no wait wins in the tick the race forks, in a loop
@@ -106,7 +109,6 @@ start S
 /// refuses the LIR as malformed ("a race branch with no record"), though
 /// the checker and the lowering accept the program.
 #[test]
-#[ignore = "red probe: rv129 F2"]
 fn rv129_a_later_branch_that_wins_in_the_forks_tick_agrees() {
     must_agree("rv129-same-tick", SAME_TICK, &ticks(16));
 }

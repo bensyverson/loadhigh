@@ -152,6 +152,8 @@ impl Statics {
                 })
                 .collect()
         };
+        // One suspend site per `suspend` each time the code lowering
+        // lowers it: an inlined proc's and a task's once per call site.
         let mut sites: u16 = 0;
         for t in m
             .kind_trails
@@ -160,7 +162,7 @@ impl Statics {
             .flatten()
             .filter(|t| !t.is_branch())
         {
-            visit(t.block, &mut |s| {
+            crate::reach::visit_reach(p, t.block, &mut |s| {
                 if matches!(s.kind, StmtKind::Suspend { .. }) {
                     sites += 1;
                 }
@@ -389,10 +391,6 @@ pub(crate) fn visit(block: &ast::Block, f: &mut dyn FnMut(&ast::Stmt)) {
 /// A slot group by kind and pool (None: a single actor).
 type GroupKey = (usize, Option<ast::PoolId>);
 
-/// The slot groups in walk order: kinds in declaration order, and within a
-/// kind its pools in declaration order, then its single slot; each with the
-/// scenes whose code can spawn into it (a scene's own scripts, and the
-/// scripts of every kind spawned there).
 /// The spawn a statement makes: a spawn statement's, or a `let`'s, an
 /// `if let`'s or a `guard let`'s whose value is a spawn.
 fn spawn_in(s: &ast::Stmt) -> Option<&ast::Spawn> {
@@ -415,6 +413,11 @@ fn spawn_in(s: &ast::Stmt) -> Option<&ast::Spawn> {
     }
 }
 
+/// The slot groups in walk order: kinds in declaration order, and within a
+/// kind its pools in declaration order, then its single slot; each with the
+/// scenes whose code can spawn into it (a scene's own scripts, and the
+/// scripts of every kind spawned there, each through every call it makes:
+/// reach.rs).
 fn groups(m: &Model<'_>) -> Result<Vec<GroupSrc>, LowerError> {
     // (kind, pool) → scenes.
     let mut found: Vec<(GroupKey, Vec<usize>)> = Vec::new();
@@ -448,7 +451,7 @@ fn groups(m: &Model<'_>) -> Result<Vec<GroupSrc>, LowerError> {
             let Some(b) = work.pop() else {
                 break;
             };
-            visit(b, &mut |s| {
+            crate::reach::visit_reach(m.p, b, &mut |s| {
                 if let Some(spawn) = spawn_in(s)
                     && let ast::Spawned::Kind(k) = spawn.kind
                 {

@@ -180,3 +180,40 @@ fn is_anim(t: &ast::Type) -> bool {
         _ => false,
     }
 }
+
+/// A statement's name in a refusal.
+pub(crate) fn stmt_name(s: &StmtKind) -> &'static str {
+    match s {
+        StmtKind::Race { .. } => "`race`",
+        StmtKind::Par { .. } => "`par`",
+        StmtKind::Await(_) => "`await`",
+        StmtKind::Call(_) => "a call",
+        StmtKind::Cut { .. } => "`cut`",
+        StmtKind::Suspend {
+            which: ast::Suspended::Others,
+            ..
+        } => "`suspend others`",
+        StmtKind::Suspend { .. } => "a named `suspend`",
+        StmtKind::Emit { .. } => "`emit`",
+        StmtKind::Match { .. } => "`match`",
+        StmtKind::Repeat { .. } => "`repeat`",
+        StmtKind::Guard { .. } => "`guard`",
+        StmtKind::Destructure { .. } => "a destructuring `let`",
+        StmtKind::Spawn {
+            otherwise: Some(_), ..
+        } => "a spawn with `else`",
+        StmtKind::Spawn { .. } => "a spawn",
+        StmtKind::Goto {
+            seamless: Some(_), ..
+        } => "`goto … seamless`",
+        StmtKind::Goto { .. } => "`goto`",
+        StmtKind::Kill(ast::KillTarget::SelfActor) => "`kill`",
+        StmtKind::Kill(_) => "a `kill` of another actor",
+        StmtKind::Play(_) | StmtKind::Music(_) => "sound",
+        StmtKind::Text(_) => "text",
+        StmtKind::Anim(_) => "`anim`",
+        StmtKind::AllowTear(_) => "`allow tear`",
+        StmtKind::Test(_) => "a test statement",
+        _ => "this statement",
+    }
+}

@@ -91,6 +91,17 @@ pub fn must_agree(name: &str, source: &str, input: &str) {
     }
 }
 
+/// The probe must build and agree, or be refused by the lowering with a
+/// reason holding `why`.
+pub fn agrees_or_is_refused(name: &str, source: &str, input: &str, why: &str) {
+    match run(name, source, input) {
+        Outcome::Skipped => eprintln!("skipped {name}: no gbcli or RGBDS"),
+        Outcome::Compared(v) => assert!(v.is_empty(), "{name} diverges:\n{v}"),
+        Outcome::Unlowered(e) if e.contains(why) => eprintln!("refused {name}: {e}"),
+        other => panic!("{name}: {other:?}"),
+    }
+}
+
 pub fn ticks(n: u32) -> String {
     format!(r#"{{"ticks": {n}, "keys": [], "pokes": []}}"#)
 }

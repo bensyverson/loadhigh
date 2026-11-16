@@ -52,9 +52,15 @@ impl TrailSrc<'_> {
         self.trigger == Trigger::Branch
     }
 
-    /// Whether the trail has no record: a handler that never waits.
+    /// Whether the trail has no record: a handler that never waits. A
+    /// `race` branch after the first always has one, waits or not: the
+    /// fork stores its resume there and the walk first runs it at that
+    /// record's turn, later in the fork's tick (review rv129 F2).
     pub fn is_d(&self) -> bool {
-        !self.is_main() && self.waits == Waits::Never && !matches!(self.trigger, Trigger::Every(_))
+        !self.is_main()
+            && !self.is_branch()
+            && self.waits == Waits::Never
+            && !matches!(self.trigger, Trigger::Every(_))
     }
 }
 

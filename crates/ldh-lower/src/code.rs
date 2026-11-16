@@ -11,6 +11,7 @@ use ldh_ir::lir::{Block, BlockId, EmitVia, EndAction, Op, Operand, ScriptOwner, 
 use crate::LowerError;
 use crate::model::Model;
 use crate::statics::Statics;
+use crate::stmts::stmt_name;
 
 /// Which turns code can run at, over every path to it: inside the entry of
 /// an event or `on hit` handler before any wait (`nested`: at its
@@ -462,35 +463,5 @@ impl<'a> Lower<'a> {
             other => return Err(self.unsupported(stmt_name(other), o)),
         }
         Ok(())
-    }
-}
-
-fn stmt_name(s: &StmtKind) -> &'static str {
-    match s {
-        StmtKind::Race { .. } => "`race`",
-        StmtKind::Par { .. } => "`par`",
-        StmtKind::Await(_) => "`await`",
-        StmtKind::Call(_) => "a call",
-        StmtKind::Cut { .. } => "`cut`",
-        StmtKind::Suspend {
-            which: ast::Suspended::Others,
-            ..
-        } => "`suspend others`",
-        StmtKind::Suspend { .. } => "a named `suspend`",
-        StmtKind::Emit { .. } => "`emit`",
-        StmtKind::Match { .. } => "`match`",
-        StmtKind::Repeat { .. } => "`repeat`",
-        StmtKind::Guard { .. } => "`guard`",
-        StmtKind::Destructure { .. } => "a destructuring `let`",
-        StmtKind::Spawn { .. } => "a spawn with `else`",
-        StmtKind::Goto { .. } => "`goto … seamless`",
-        StmtKind::Kill(ast::KillTarget::SelfActor) => "`kill`",
-        StmtKind::Kill(_) => "a `kill` of another actor",
-        StmtKind::Play(_) | StmtKind::Music(_) => "sound",
-        StmtKind::Text(_) => "text",
-        StmtKind::Anim(_) => "`anim`",
-        StmtKind::AllowTear(_) => "`allow tear`",
-        StmtKind::Test(_) => "a test statement",
-        _ => "this statement",
     }
 }

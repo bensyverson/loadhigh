@@ -65,7 +65,6 @@ fn rv129_a_kind_spawned_from_a_proc_reading_a_ram_map_elsewhere_is_refused() {
 /// so `Peek`'s group's scenes are `Level`'s alone and its read of `lv`
 /// passes ram_map_reach, though `Away` spawns it too.
 #[test]
-#[ignore = "red probe: rv129 F1"]
 fn rv129_a_kind_spawned_from_an_inlined_proc_reading_a_ram_map_elsewhere_is_refused() {
     let r = lower(
         "actor Peek 8x8 {\n  every frame { seen = props_at(lv, 0, 0).solid }\n}\n\

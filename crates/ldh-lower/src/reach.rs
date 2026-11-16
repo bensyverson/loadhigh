@@ -1,0 +1,143 @@
+//! The statements a block's code can run: its own (statics.rs ▸ visit),
+//! and those of every `proc`, `fn` and task body it calls, through any
+//! chain of calls. An inlined proc's body runs as the caller's own
+//! statements (stmts.rs ▸ call_stmt), a K1 routine's in the caller's
+//! scenes (routines.rs), and a task's at its `await` (tasks.rs), so what
+//! code can do in a scene (spawn a kind, reach a suspend site) is what
+//! the trails reach through calls, not only what they hold (review rv129
+//! F1).
+
+use ldh_ir::ast::{self, Arg, CallableId, Callee, Clause, ExprKind, StmtKind, TemplatePart};
+
+use crate::statics::visit;
+
+/// Every statement `block` can run, each callee's once per call site, as
+/// the lowering inlines a proc and lowers a task once per call site. The
+/// call graph is acyclic (04 §5); a callee already on the chain of calls
+/// is not entered again.
+pub(crate) fn visit_reach(p: &ast::Program, block: &ast::Block, f: &mut dyn FnMut(&ast::Stmt)) {
+    reach(p, block, f, &mut Vec::new());
+}
+
+fn reach(
+    p: &ast::Program,
+    block: &ast::Block,
+    f: &mut dyn FnMut(&ast::Stmt),
+    chain: &mut Vec<CallableId>,
+) {
+    let mut callees = Vec::new();
+    visit(block, &mut |s| {
+        f(s);
+        stmt_calls(s, &mut callees);
+    });
+    for id in callees {
+        if chain.contains(&id) {
+            continue;
+        }
+        chain.push(id);
+        reach(p, &p.callables[id.index()].body.block, f, chain);
+        chain.pop();
+    }
+}
+
+/// The callables a statement's own expressions call (not its nested
+/// blocks', which `visit` reaches as statements).
+fn stmt_calls(s: &ast::Stmt, out: &mut Vec<CallableId>) {
+    let mut roots: Vec<&ast::Expr> = Vec::new();
+    match &s.kind {
+        StmtKind::Let { value, .. } | StmtKind::Assign { value, .. } => roots.push(value),
+        StmtKind::Destructure { bindings } => roots.extend(bindings.iter().map(|(_, v)| v)),
+        StmtKind::Call(c) => call_calls(c, out),
+        StmtKind::If { clauses, .. } | StmtKind::Guard { clauses, .. } => {
+            roots.extend(clauses.iter().map(|c| match c {
+                Clause::Test(x) | Clause::Let { value: x, .. } => x,
+            }));
+        }
+        StmtKind::Match { scrutinee, arms } => {
+            roots.push(scrutinee);
+            roots.extend(arms.iter().filter_map(|a| a.guard.as_ref()));
+        }
+        StmtKind::While { cond, max, .. } => {
+            roots.push(cond);
+            roots.extend(max);
+        }
+        StmtKind::Repeat { count, .. } => roots.push(count),
+        StmtKind::Return(Some(x)) | StmtKind::Play(x) => roots.push(x),
+        StmtKind::Await(w) => wait_calls(w, out),
+        StmtKind::Spawn { spawn, .. } => roots.extend(spawn.args.iter().map(|a| &a.value)),
+        StmtKind::Emit { args, .. } => roots.extend(args),
+        StmtKind::Wait(ast::WaitFor::Frames(x) | ast::WaitFor::Until(x)) => roots.push(x),
+        StmtKind::Text(t) => roots.extend([&t.text, &t.x, &t.y]),
+        _ => {}
+    }
+    for x in roots {
+        expr_calls(x, out);
+    }
+}
+
+fn call_calls(c: &ast::Call, out: &mut Vec<CallableId>) {
+    if let Callee::Fn(id) | Callee::Proc(id) | Callee::Task(id) = c.callee {
+        out.push(id);
+    }
+    for a in &c.args {
+        if let Arg::Value(x) = a {
+            expr_calls(x, out);
+        }
+    }
+}
+
+fn wait_calls(w: &ast::Wait, out: &mut Vec<CallableId>) {
+    if let ast::Wait::Task(c) = w {
+        call_calls(c, out);
+    }
+}
+
+fn expr_calls(e: &ast::Expr, out: &mut Vec<CallableId>) {
+    let subs: Vec<&ast::Expr> = match &e.kind {
+        ExprKind::Call(c) | ExprKind::ChainCall(c) => {
+            call_calls(c, out);
+            Vec::new()
+        }
+        ExprKind::Await(w) => {
+            wait_calls(w, out);
+            Vec::new()
+        }
+        ExprKind::Spawn(sp) => sp.args.iter().map(|a| &a.value).collect(),
+        ExprKind::Template(parts) => parts
+            .iter()
+            .filter_map(|p| match p {
+                TemplatePart::Hole { value, .. } => Some(value),
+                TemplatePart::Text(_) => None,
+            })
+            .collect(),
+        ExprKind::Field { base, .. }
+        | ExprKind::OptField { base, .. }
+        | ExprKind::Alive(base)
+        | ExprKind::OptAlive(base)
+        | ExprKind::Unary { operand: base, .. }
+        | ExprKind::Convert { value: base, .. }
+        | ExprKind::Is { value: base, .. } => vec![base],
+        ExprKind::Index { base: a, index: b }
+        | ExprKind::Coalesce {
+            value: a,
+            default: b,
+        }
+        | ExprKind::Binary { lhs: a, rhs: b, .. }
+        | ExprKind::Vector { x: a, y: b } => vec![a, b],
+        ExprKind::If {
+            cond,
+            then,
+            otherwise,
+        } => vec![cond, then, otherwise],
+        ExprKind::Record { fields: xs, .. }
+        | ExprKind::Variant { payload: xs, .. }
+        | ExprKind::Array(xs) => xs.iter().collect(),
+        ExprKind::ArrayRule {
+            from, to, element, ..
+        } => vec![from, to, element],
+        _ => Vec::new(),
+    };
+    for x in subs {
+        expr_calls(x, out);
+    }
+}

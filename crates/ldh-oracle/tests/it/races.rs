@@ -383,3 +383,80 @@ fn branches_waiting_on_buttons_agree_with_the_interpreter() {
     let input = r#"{"ticks": 40, "keys": [[3, ["a"]], [5, []], [9, ["b"]], [12, []], [15, ["a", "b"]], [18, []], [24, ["a"]], [26, []]], "pokes": []}"#;
     must_agree("race-press", PRESS, input);
 }
+
+/// Later branches that never wait (review rv129 F2): each still runs on a
+/// record of its own, first at that record's turn in the fork's tick, so
+/// in an actor's main trail the second of three wins there and the third
+/// never runs; in a handler, the join runs at the handler's turn; one
+/// whose branch nests a race of its own wins with it; and one that leaves
+/// by `goto` while the first counts a wait.
+const NEVER_WAITS: &str = r#"game NeverWaits { target: dmg, edition: 1 }
+var a: u8 = 0
+var b: u8 = 0
+var c: u8 = 0
+var d: u8 = 0
+var e: u8 = 0
+var h: u8 = 0
+var n: u8 = 0
+var trips: u8 = 0
+actor A 8x8 {
+  loop {
+    race {
+      wait 3
+      a += 1
+    } with {
+      b += 1
+    } with {
+      c += 1
+    }
+    d += 1
+    yield
+  }
+  on press a {
+    race {
+      wait 4
+    } with {
+      h += 1
+    }
+    e += 1
+  }
+}
+scene S {
+  trips += 1
+  spawn A()
+  wait 2
+  race {
+    loop {
+      n += 1
+      yield
+    }
+  } with {
+    race {
+      wait 6
+    } with {
+      n += 10
+    }
+    n += 100
+  }
+  wait 12
+  race {
+    wait 30
+  } with {
+    goto T
+  }
+  n += 50
+}
+scene T {
+  wait 3
+  if trips < 2 { goto S }
+  loop { yield }
+}
+start S
+"#;
+
+#[test]
+fn later_branches_that_never_wait_agree_with_the_interpreter() {
+    let input =
+        r#"{"ticks": 60, "keys": [[4, ["a"]], [5, []], [9, ["a"]], [10, []]], "pokes": []}"#;
+    must_agree("race-never-waits", NEVER_WAITS, input);
+}

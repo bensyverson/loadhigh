@@ -174,3 +174,92 @@ fn a_sum_whose_right_side_is_deeper_agrees_with_the_interpreter() {
 fn top_level_lets_of_numbers_agree_with_the_interpreter() {
     must_agree("consts", CONSTS, &ticks(30));
 }
+
+/// Kinds spawned only through calls (review rv129 F1): `C` from an
+/// inlined proc, `D` from an awaited task, `E` from an inlined proc that
+/// kind `B`'s code calls, all in the second scene: each is held by the
+/// scene whose code makes the call, and walked there.
+const SPAWN_CALLS: &str = r"game SpawnCalls { target: dmg, edition: 1 }
+var c: u8 = 0
+var d: u8 = 0
+var e: u8 = 0
+actor C 8x8 {
+  loop {
+    c += 1
+    yield
+  }
+}
+actor D 8x8 {
+  every frame { d += 1 }
+}
+actor E 8x8 {
+  loop {
+    e += 2
+    yield
+  }
+}
+proc make_c() {
+  spawn C()
+}
+proc make_e() {
+  spawn E()
+}
+task make_d() {
+  wait 2
+  spawn D()
+}
+actor B 8x8 {
+  wait 1
+  make_e()
+  loop { yield }
+}
+scene Level {
+  wait 3
+  goto Away
+}
+scene Away {
+  make_c()
+  spawn B()
+  await make_d()
+  loop { yield }
+}
+start Level
+";
+
+#[test]
+fn kinds_spawned_through_calls_agree_with_the_interpreter() {
+    must_agree("spawn-calls", SPAWN_CALLS, &ticks(16));
+}
+
+/// A `guard let` spawn in a K1 routine (a proc with a parameter), which
+/// the routine's refusal of a spawn statement does not cover: the kind is
+/// held by the caller's scene, and the routine writes through the
+/// reference.
+const ROUTINE_GUARD: &str = r"game RoutineGuard { target: dmg, edition: 1 }
+var c: u8 = 0
+actor C 8x8 {
+  k: u8 = 0
+  loop {
+    c += k
+    yield
+  }
+}
+proc make(by: u8) {
+  guard let r = spawn C() else { return }
+  r.k = by
+}
+scene Level {
+  wait 3
+  goto Away
+}
+scene Away {
+  make(3)
+  loop { yield }
+}
+start Level
+";
+
+#[test]
+fn a_guard_let_spawn_in_a_routine_agrees_with_the_interpreter() {
+    must_agree("routine-guard", ROUTINE_GUARD, &ticks(12));
+}

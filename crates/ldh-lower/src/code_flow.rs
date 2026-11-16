@@ -8,7 +8,7 @@ use ldh_ir::lir::{Op, Term};
 
 use crate::LowerError;
 use crate::code::{Lower, Turn};
-use crate::statics::visit;
+use crate::reach::visit_reach;
 use crate::waits;
 
 impl Lower<'_> {
@@ -122,7 +122,7 @@ impl Lower<'_> {
         if waits {
             self.kill_locals();
             let mut until = false;
-            visit(body, &mut |s| {
+            visit_reach(self.m.p, body, &mut |s| {
                 until |= matches!(s.kind, StmtKind::Wait(ast::WaitFor::Until(_)));
             });
             self.turn = self.turn.join(Turn {

@@ -127,20 +127,52 @@ fn a_kinds_default_layer_text_follows_the_running_scene() {
     let mut at = text_addresses(&p);
     at.sort_unstable();
     assert_eq!(at, vec![0x9821, 0x9C21]);
-    let tests_scene = p.scripts.iter().flat_map(|s| &s.blocks).any(|b| {
-        matches!(
-            &b.term,
+    // Level (walk-order scene 0) shows the `hud`, so the test that the
+    // scene byte is 0 leads to the window's map, and its other way to the
+    // background's.
+    let scene = p.memory.symbol("wScene").expect("wScene").address;
+    let sign = p
+        .scripts
+        .iter()
+        .find(|s| s.name == "Sign.every frame")
+        .expect("Sign.every frame");
+    let (then, otherwise) = sign
+        .blocks
+        .iter()
+        .find_map(|b| match &b.term {
             Term::If {
-                cond: Cond::Compare {
-                    a: Operand::Abs { .. },
-                    b: Operand::Imm { value: 0, .. },
-                    ..
-                },
-                ..
-            }
-        )
-    });
-    assert!(tests_scene, "no test of the scene byte");
+                cond:
+                    Cond::Compare {
+                        a: Operand::Abs { address, .. },
+                        b: Operand::Imm { value: 0, .. },
+                        ..
+                    },
+                then,
+                otherwise,
+            } if *address == scene => Some((*then, *otherwise)),
+            _ => None,
+        })
+        .expect("a test of the scene byte");
+    assert_eq!(first_text(sign, then), Some(0x9C21), "Level's way");
+    assert_eq!(first_text(sign, otherwise), Some(0x9821), "Away's way");
+}
+
+/// The address of the first `Text` from block `b` on, through `Goto`s.
+fn first_text(s: &lir::Script, mut b: usize) -> Option<u16> {
+    for _ in 0..s.blocks.len() {
+        let block = &s.blocks[b];
+        if let Some(a) = block.ops.iter().find_map(|op| match op {
+            Op::Text { address, .. } => Some(*address),
+            _ => None,
+        }) {
+            return Some(a);
+        }
+        match block.term {
+            Term::Goto(next) => b = next,
+            _ => return None,
+        }
+    }
+    None
 }
 
 /// A routine's scenes are its callers': a proc's layer-less `text` called

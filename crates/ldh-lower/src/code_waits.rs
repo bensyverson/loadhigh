@@ -82,11 +82,19 @@ impl Lower<'_> {
         };
         let kind = self.m.kind_ix(k);
         let group = match spawn.into {
-            ast::SpawnTarget::Single => self.statics.single_group(kind),
-            ast::SpawnTarget::Pool(p) => Some(self.statics.pool_group(p)),
-            ast::SpawnTarget::Param(_) => None,
-        }
-        .ok_or_else(|| self.unsupported("a spawn into a pool parameter", o))?;
+            // Every spawn the code lowering meets is one a scene's code
+            // reaches, through its calls too (statics.rs ▸ groups).
+            ast::SpawnTarget::Single => self.statics.single_group(kind).ok_or_else(|| {
+                LowerError::Internal(format!(
+                    "{}: a spawn into a single slot no scene holds",
+                    self.m.at(o)
+                ))
+            })?,
+            ast::SpawnTarget::Pool(p) => self.statics.pool_group(p),
+            ast::SpawnTarget::Param(_) => {
+                return Err(self.unsupported("a spawn into a pool parameter", o));
+            }
+        };
         let mut args = Vec::new();
         for a in &spawn.args {
             let (offset, ty) = self.statics.kind_field(kind, a.field)?;
