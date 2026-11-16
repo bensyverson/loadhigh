@@ -246,11 +246,17 @@ pub fn catch_up(model: &Model<'_>, world: &mut World<'_>, unbudgeted: bool) {
 pub fn check_landed(model: &Model<'_>, world: &mut World<'_>) -> Result<(), DebugCheck> {
     let cam = camera(world);
     let p = model.profile();
+    // A screen faded blank shows no line (screen.rs ▸ shown; review rv145
+    // F1), so a teleport behind a fade is not caught early.
+    let blank = world.screen.shift >= 3;
     let World { stream, queue, .. } = world;
     let Some(ring) = stream.as_mut().and_then(|s| s.ring.as_mut()) else {
         return Ok(());
     };
     ring.landing.retain(|&(_, _, g)| !queue.landed(g));
+    if blank {
+        return Ok(());
+    }
     let shown = |axis: Axis| {
         let c = match axis {
             Axis::X => cam.0,
