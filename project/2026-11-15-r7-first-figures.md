@@ -1,0 +1,65 @@
+# R7's first compiled figures: the platformer (2026-11-15)
+
+**The platformer compiled by `ldh build`, with no optimization pass, runs its worst gameplay tick at 20,930 to 22,577 M-cycles under spike S7's scenarios, 119% to 129% of the frame, against S7's hand-lowered 12,251 to 13,571 (69.8% to 77.3%).** Its mean tick is 78% of the frame while the hero moves (S7's run-jump mean in its frozen table: 45.0%), and in run-jump 327 of 600 ticks overran the frame. This is the no-pass baseline the next leaf works from, not a verdict: the leaf's risk note expected a scene over 60%. It meets nKrsTG's criterion eWN **for the platformer only**; Sokoban does not build yet (rings, tasks with waits, protocol walks, optional references, record equality), so it has no figure.
+
+Job leaf `nKrsTG`. The program is `fixtures/programs/plat.ldh` (the program the frozen `plat-*` traces are of: `spikes/s4/platformer.ldh` with walker 0 one row up, and F1–F8 as tests), reaching `std.platformer`'s bodies (`crates/ldh-std/std/platformer.ldh`) with `use std.platformer`; ldh-lower compiles each body once as its own routine with a static frame (K1/K2, patterns.md Errata 18 and 19), so the figure prices them as user code. The built ROM agrees with the interpreter at every tick boundary of all three frozen platformer cases (`crates/ldh-oracle/tests/it/plat_built.rs`, pre-release suite: 600 ticks each, 406 fields and 3 liveness tests a record).
+
+## How it was measured
+
+```
+python3 -I -B scripts/plat_art.py                 # the placeholder sprite and tile art (committed)
+LDH_GBCLI=../gbcli/target/debug/gbcli python3 -I -B scripts/r7_figures.py WORKDIR
+```
+
+gbcli `0.1.0 (SameBoy ea667ad+patches.1637b0eb)`; Apple M1; the tree of this leaf. The script builds the ROM with `ldh build fixtures/programs/plat.ldh`, then for each of S7's five scenarios (`spikes/s7/s7.py` ▸ `PLAT_SCENARIOS`, keys and pokes unchanged):
+
+- **`ldh measure`** itself, `--logic-ticks 608` with S7's keys 8 ticks on. The verb takes no pokes, so its scenarios start the hero at START with 3 lives, not where S7 put it.
+- **The same measurement with S7's pokes**, through `crates/ldh/examples/tick_costs.rs`, which calls `ldh measure`'s own `ldh_gbcli::measure::measure_ticks` with them: a tick costs every active M-cycle from the stop where the tick counter reads n to the one where it reads n + 1 (the tick, the VBlank and STAT handlers, the main loop's wake). S7 booted to tick 8, poked its state there and ran 600 frames of keys from there; here the pokes land as tick 8 begins, the keys count from tick 8, and 608 ticks run. The **gameplay worst** is over ticks 8 to 607, leaving out each scene-change tick (exempt, 06 ▸ Budgets) and each scene's first tick, which runs with the display off and holds the scene-start picture ([question 640](design/11-open-questions.md)); those are listed apart.
+- **A cycle profile of the gameplay worst tick**: the run replayed to that tick, then the tick alone under `gbcli run --profile`, each routine's calls and inclusive cycles, block labels named from `ldh ir --json`.
+
+Each scenario takes about 10 s (three ROM runs of 608 ticks). The script writes `WORKDIR/r7-figures.json` with every figure below and the full profiles.
+
+## The figures
+
+| scenario (S7's keys and pokes) | gameplay worst (tick) | % frame | mean | ticks over the frame | S7 `plat` (base build) |
+|---|---|---|---|---|---|
+| run-jump: from x 72, Right/Left with 10 jumps | 20,930 (36) | **119.2%** | 13,660 (77.8%) | 327 | 12,291 (70.0%) |
+| stand: from START, walkers active | 16,365 (293) | **93.2%** | 14,663 (83.5%) | 0 | 9,715 (55.3%) |
+| ceiling: a rising jump into row 7's block, running right | 21,018 (12) | **119.7%** | 13,744 (78.3%) | 25 | 12,251 (69.8%) |
+| coin8: the 8th coin opens the door | 22,577 (8) | **128.6%** | 13,697 (78.0%) | 35 | 13,571 (77.3%) |
+| goto: the last life lost on the spikes, `goto GameOver`, Start back | 19,466 (31) | **110.9%** | 11,661 (66.4%) | 23 | 15,964 (90.9%, the change itself) |
+
+S7's column is its base build after its Update 2 (project/2026-11-07-spike-s7-kernels.md ▸ Update 2: run-jump 70.0, stand 55.3, ceiling 69.8, coin8 77.3; its frozen table's figures plus Update 1's 20 M and Update 2's 16, or 24 for stand). S7's goto figure is its scene-change tick, which 06 exempts; here that tick and the restart's are listed apart: tick 121 (the `goto GameOver`, 7,961), 122 (GameOver's first tick, 3,510), 208 (Start's `goto Level`, 14,574) and 209 (Level's first tick, 21,127, the picture). Every scenario's tick 0, Level's first tick at power-on, is 20,845.
+
+**`ldh measure` itself** (keys only, START, 3 lives): run-jump's worst is tick 27, 20,981 M (119.5%), 205 ticks over the frame (the hero dies on the spikes and respawns); stand, ceiling, coin8 and goto all report tick 0, 20,845 M (118.7%), as the worst, which is the display-off picture (question 640).
+
+## Where the cycles go
+
+The worst ticks are alike: one hero's `every frame` running `platformer.step`, two walkers, and phase 6. Inclusive M-cycles of the ceiling scenario's worst tick (tick 12), against S7's breakdown of its ceiling worst (its frozen table's, before its updates' 20 + 16 M):
+
+| part | compiled | S7 hand-lowered |
+|---|---|---|
+| phase 3 (`P3_0`, the scene's walk) | 17,127 | 9,610 |
+| — the hero's walk (`K0_walk`: `every frame`, its main trail, the race branch record) | 13,507 | — |
+| —— `platformer.step` | 12,312 | 6,913 |
+| ——— `touch` (3 rows, `touch_row`, 19 `props_at`) | 5,932 | |
+| ——— `move_y` / `move_x` | 3,436 / 2,593 | |
+| —— `platformer.control` | 748 | 615 |
+| —— `animate` | 118 | |
+| — the two walkers (`K1_walk`, 4 `solid_at`) | 3,514 | 1,536 |
+| phase 4 and the scene dispatch (`TickScene` less phase 3) | 154 | 203 |
+| phase 6 (`Phase6`: shadow OAM, 3 `ObjActor`) | 2,815 | 1,650 |
+| phase 6's animation step (`AnimStep`) | 223 | |
+| phase 1 / phase 5 | 83 / 62 | 89 / 115 |
+| VBlank handler (2 entries) / STAT split (2) | 468 / 178 | 406 |
+
+Across the tick, `props_at` is 19 calls of `MapPropsAt` (2,147 M with `MapCell` and `MapDesc`), and the box helpers are routines called 2 to 18 times each: `cell_of` 18 calls (1,188), `box_bottom` 4 (1,364), `box_right` 3 (1,017), `solid_at` 4 (2,102). On the coin8 tick, `take_coin` adds 2,868: three `settile`s through `MapSetTile` (1,718 with their queue appends, `QAppendEntry` 4 calls 1,461 in all with the HUD's text).
+
+**Why it is dearer than S7.** S7 lowered by hand from the same table but inlined the small helpers, kept values in registers across statements and computed `props_at`'s cell once per row; the compiled code calls every `fn` through its static frame (copying each scalar argument and the result through memory), keeps no value in a register past its statement (patterns.md §1: temporaries in HRAM), and evaluates `props_at` per cell. These are exactly 05's levers and the optimization passes R7 leaves for later (inlining the box helpers and `cell_of`, which are one or two operations each, would remove most of the 18 + 4 + 3 + 4 calls). The figure is a baseline for them, measured before any.
+
+## Caveats
+
+- **The art is a placeholder.** The program declares sprites and a tileset with no files, so `scripts/plat_art.py` writes `fixtures/programs/assets/sprites/{hero,walker}.png` (every 16x16 frame paints both 8x16 units, so each actor draws two objects, as S7's ROM does) and `assets/tiles/level_tiles.png`. ldh-gb loads no tileset art yet, so the map's tiles are blank on screen; phase 6's cost does not depend on the pictures.
+- **The scenario's setup is a poke, as S7's was.** The pokes write the hero's position and velocity, `lives` and `coins` at tick 8 by layout path, so the first measured tick runs from the poked state; the coin8 worst is that tick (the landing on the coin).
+- **The first tick of a scene is left out of the gameplay worst** pending question 640, and listed. `ldh measure` today gates it, so its own figure for four scenarios is that tick's.
+- The program's own `test` blocks (F1–F8) have no ROM path (`ldh test --on rom` is not built); the agreement is on the frozen traces' inputs.

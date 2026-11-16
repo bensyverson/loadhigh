@@ -23,6 +23,11 @@ pub struct Block {
     pub line: u32,
     pub ops: Vec<Op>,
     pub term: Term,
+    /// The owner's trail whose record the block's waits store to, when it
+    /// is not its script's own: a `race` branch after the first runs on a
+    /// record of its own (patterns.md T12, §8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trail: Option<usize>,
 }
 
 /// A typed value slot.
@@ -239,6 +244,13 @@ pub enum Op {
     SuspendSet(SiteIx),
     /// T16 at the body's end: clear the site's bit alone.
     SuspendClear(SiteIx),
+    /// T12: each later branch's record (an index in the owner's trails)
+    /// set to resume at its first block; the first branch falls in on the
+    /// parent trail.
+    Fork { branches: Vec<(usize, BlockId)> },
+    /// T13: each record named nulled, a T record's timer zeroed too: the
+    /// losers of a `race` its winner ends.
+    Abort { trails: Vec<usize> },
     /// F1's saved base restored, for a terminator that leaves a `for`
     /// body other than by [`Term::ForNext`]: a `goto`, which ends the
     /// script from inside the loop.

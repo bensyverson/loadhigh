@@ -90,7 +90,15 @@ pub(crate) struct Lower<'a> {
     pub loops: Vec<Option<(BlockId, BlockId)>>,
     /// The `suspend others` bodies being lowered, innermost last: each
     /// one's site, and how many loops enclosed it.
-    suspends: Vec<(usize, usize)>,
+    pub(crate) suspends: Vec<(usize, usize)>,
+    /// The trail this script lowers, as an index in its owner's trails.
+    pub own_trail: usize,
+    /// The trail whose record the code being lowered stores to: a `race`
+    /// branch's after the first (races.rs).
+    pub cur_trail: usize,
+    /// The `race` branches being lowered, innermost last: how many loops
+    /// enclosed each, and every record of its race (what a stop nulls).
+    pub in_race: Vec<(usize, Vec<usize>)>,
     pub locals: HashMap<u32, Operand>,
     /// Record- and vector-typed locals, as their leaves (parts.rs).
     pub local_parts: HashMap<u32, Vec<Operand>>,
@@ -156,6 +164,9 @@ impl<'a> Lower<'a> {
             cur: None,
             loops: Vec::new(),
             suspends: Vec::new(),
+            own_trail: 0,
+            cur_trail: 0,
+            in_race: Vec::new(),
             locals: HashMap::new(),
             local_parts: HashMap::new(),
             dead: Vec::new(),
@@ -209,6 +220,7 @@ impl<'a> Lower<'a> {
             line,
             ops: Vec::new(),
             term: Term::Return,
+            trail: (self.cur_trail != self.own_trail).then_some(self.cur_trail),
         });
         self.blocks.len() - 1
     }
@@ -314,7 +326,18 @@ impl<'a> Lower<'a> {
             StmtKind::Let { binder, value } if self.routine.is_some() => {
                 self.let_in_frame(o, binder.slot, value)?;
             }
+            StmtKind::Return(_) if !self.in_race.is_empty() && self.inline_exits.is_empty() => {
+                return Err(self.unsupported("a `return` out of a `race`", o));
+            }
             StmtKind::Return(v) => self.return_stmt(o, v.as_ref())?,
+            StmtKind::Race { branches, finally } => {
+                self.race_stmt(o, branches, finally.as_ref())?;
+            }
+            StmtKind::Emit { .. } | StmtKind::Suspend { .. } if !self.in_race.is_empty() => {
+                return Err(
+                    self.unsupported(&format!("{} in a `race` branch", stmt_name(&s.kind)), o)
+                );
+            }
             StmtKind::Let { binder, value } if crate::composite::is_composite(&value.ty) => {
                 self.let_parts(o, binder.slot, value)?;
             }
@@ -332,31 +355,7 @@ impl<'a> Lower<'a> {
             StmtKind::While { cond, body, .. } => self.while_stmt(o, cond, body)?,
             StmtKind::For { source, body } => self.for_stmt(o, source, body)?,
             StmtKind::Break | StmtKind::Continue => {
-                let Some(&inner) = self.loops.last() else {
-                    return Err(self.unsupported("`break` outside a loop", o));
-                };
-                let Some((head, exit)) = inner else {
-                    return Err(self.unsupported("a `break` or `continue` in a `for` body", o));
-                };
-                let to = if matches!(s.kind, StmtKind::Break) {
-                    exit
-                } else {
-                    head
-                };
-                // Leaving a `suspend others` body ends its suspension at the
-                // statement (04 §5, Revision 48), innermost first.
-                let depth = self.loops.len();
-                let left: Vec<usize> = self
-                    .suspends
-                    .iter()
-                    .rev()
-                    .filter(|&&(_, loops)| loops >= depth)
-                    .map(|&(site, _)| site)
-                    .collect();
-                for site in left {
-                    self.op(o, Op::SuspendClear(site));
-                }
-                self.finish(o, Term::Goto(to));
+                self.break_stmt(o, matches!(s.kind, StmtKind::Break))?;
             }
             StmtKind::Wait(w) => self.wait(o, w)?,
             StmtKind::Emit { event, args } => {
@@ -405,21 +404,7 @@ impl<'a> Lower<'a> {
             StmtKind::Goto {
                 scene,
                 seamless: None,
-            } => {
-                let scene = self.m.scene_ix(*scene);
-                // The trail ends here, inside the loop: F1's saved base
-                // comes back first, so the end's stores reach the owner.
-                if self.item.is_some() {
-                    self.op(o, Op::LeaveFor);
-                }
-                self.finish(
-                    o,
-                    Term::GotoScene {
-                        scene,
-                        end: self.end,
-                    },
-                );
-            }
+            } => self.goto_stmt(o, *scene),
             StmtKind::Suspend {
                 which: ast::Suspended::Others,
                 body,
@@ -470,7 +455,12 @@ fn stmt_name(s: &StmtKind) -> &'static str {
         StmtKind::Await(_) => "`await`",
         StmtKind::Call(_) => "a call",
         StmtKind::Cut { .. } => "`cut`",
+        StmtKind::Suspend {
+            which: ast::Suspended::Others,
+            ..
+        } => "`suspend others`",
         StmtKind::Suspend { .. } => "a named `suspend`",
+        StmtKind::Emit { .. } => "`emit`",
         StmtKind::Match { .. } => "`match`",
         StmtKind::Repeat { .. } => "`repeat`",
         StmtKind::Guard { .. } => "`guard`",

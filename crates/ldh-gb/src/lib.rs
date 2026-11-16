@@ -26,9 +26,11 @@ mod calls;
 mod code;
 mod cond;
 mod dispatch;
+mod for_pool;
 mod hud;
 mod lifecycle;
 mod maps;
+mod races;
 mod rom0;
 mod sprites;
 mod text;
@@ -300,6 +302,7 @@ fn code(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
             entry: script.entry,
             blocks: &script.blocks,
             trail: Some(code::trail_of(p, script)),
+            owner_trails: code::owner_trails(p, script),
             saves_emitter,
         };
         code::script(a, &cx)?;
@@ -324,6 +327,7 @@ fn code(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
             entry: r.entry,
             blocks: &r.blocks,
             trail: None,
+            owner_trails: &[],
             saves_emitter: false,
         };
         code::script(a, &cx)?;

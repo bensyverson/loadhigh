@@ -111,3 +111,66 @@ start Main
 fn box_arithmetic_in_routines_agrees_with_the_interpreter() {
     must_agree("boxes", BOXES, &ticks(20));
 }
+
+/// A typed top-level `let` of a number read where a value is: the
+/// platformer's `coins == COINS` in a proc, and in a script's compare and
+/// sum.
+const CONSTS: &str = "game Consts { target: dmg, edition: 1 }
+let COINS: u8 = 8
+let STEP: fx = 0.5
+var coins: u8 = 0
+var done: u8 = 0
+var x: fx = 0
+proc take(n: u8) {
+  coins += n
+  if coins == COINS { done += 1 }
+}
+scene Main {
+  loop {
+    take(1)
+    x += STEP
+    if coins > COINS { coins = 0 }
+    yield
+  }
+}
+start Main
+";
+
+/// std.platformer's `move_x` stores
+/// `ceil(pos.x) - ((edge - cell_start(c) + 1) as px)` through an `inout`
+/// place: the right side needs more of the eight temporary bytes than the
+/// left, so it is computed first.
+const DEEP: &str = "game Deep { target: dmg, edition: 1 }
+var edge: i16 = 21
+var c: i16 = 1
+var y: px = 0
+fn cell_start(n: i16) -> i16 { return n << 3 }
+proc snap(inout pos: v2, e: i16, at: i16) {
+  pos.x = ceil(pos.x) - ((e - cell_start(at) + 1) as px)
+  y = floor(pos.y) + ((cell_start(at + 1) - e) as px)
+}
+actor A 8x8 {
+  every frame {
+    pos.x += 0.75
+    pos.y += 0.5
+    snap(&self.pos, edge, c)
+    edge += 1
+    if edge > 40 { edge = 21 }
+  }
+}
+scene Main {
+  spawn A()
+  loop { yield }
+}
+start Main
+";
+
+#[test]
+fn a_sum_whose_right_side_is_deeper_agrees_with_the_interpreter() {
+    must_agree("deep", DEEP, &ticks(30));
+}
+
+#[test]
+fn top_level_lets_of_numbers_agree_with_the_interpreter() {
+    must_agree("consts", CONSTS, &ticks(30));
+}

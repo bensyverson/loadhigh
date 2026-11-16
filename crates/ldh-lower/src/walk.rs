@@ -42,6 +42,10 @@ impl Walks<'_, '_> {
     /// The sites a trail holds, then those it reaches only by `emit`.
     fn sites(&self, owner: OwnerKey, j: usize) -> (Vec<usize>, Vec<usize>) {
         let t = self.trail(owner, j);
+        // A `race` branch's sites are its parent trail's, tested there.
+        if t.src.is_branch() {
+            return (Vec::new(), Vec::new());
+        }
         (
             self.code[t.script].sites.clone(),
             self.facts.sites_by_emit[t.script].clone(),

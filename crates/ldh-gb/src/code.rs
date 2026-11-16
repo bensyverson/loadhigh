@@ -19,6 +19,14 @@ pub fn trail_of<'p>(p: &'p Program, s: &Script) -> &'p Trail {
     }
 }
 
+/// The trails of the script's owner.
+pub fn owner_trails<'p>(p: &'p Program, s: &Script) -> &'p [Trail] {
+    match s.owner {
+        ldh_ir::lir::ScriptOwner::Kind(k) => &p.kinds[k].trails,
+        ldh_ir::lir::ScriptOwner::Scene(sc) => &p.scenes[sc].trails,
+    }
+}
+
 /// A trail's resume-hi offset in its owner's record (T7, T10).
 pub fn resume_at(t: &Trail) -> Option<u16> {
     let r = t.record?;
@@ -182,6 +190,9 @@ pub struct ScriptCx<'p> {
     /// The trail whose record the waits store to; None in a routine,
     /// which never waits.
     pub trail: Option<&'p Trail>,
+    /// The owner's trails, which a `race`'s blocks name (patterns.md T12,
+    /// T13): empty in a routine.
+    pub owner_trails: &'p [Trail],
     /// Whether some raise compares the emitter's slot (K8 raise's pooled
     /// compare), so a position store saves the base too.
     pub saves_emitter: bool,
@@ -190,6 +201,14 @@ pub struct ScriptCx<'p> {
 pub fn script(a: &mut Asm, cx: &ScriptCx<'_>) -> Result<(), EmitError> {
     for (bid, b) in cx.blocks.iter().enumerate() {
         a.label(label(cx.sid, bid));
+        // A later `race` branch's blocks store to its own record.
+        let trail = match b.trail {
+            Some(j) => Some(cx.owner_trails.get(j).ok_or_else(|| {
+                EmitError::Lir(format!("{}: block {bid} names no trail {j}", cx.name))
+            })?),
+            None => cx.trail,
+        };
+        let cx = &ScriptCx { trail, ..*cx };
         for op in &b.ops {
             self::op(a, cx, op)?;
         }
@@ -324,6 +343,8 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
         Op::PropsAt { dst, map, cx, cy } => crate::maps::read(a, true, dst, map, cx, cy)?,
         Op::TileAt { dst, map, cx, cy } => crate::maps::read(a, false, dst, map, cx, cy)?,
         Op::SetTile { map, cx, cy, tile } => crate::maps::settile(a, map, cx, cy, tile)?,
+        Op::Fork { branches } => crate::races::fork(a, cx, branches)?,
+        Op::Abort { trails } => crate::races::abort(a, cx, trails)?,
         other => return Err(EmitError::NoRow(format!("{other:?}"))),
     }
     Ok(())
@@ -427,7 +448,9 @@ fn term(a: &mut Asm, cx: &ScriptCx<'_>, bid: BlockId, b: &Block) -> Result<(), E
             a.op("ld [wNextScene], a");
             end(a, cx, *action)?;
         }
-        Term::ForPool { group, body, .. } => for_pool(a, cx, bid, *group, *body, b)?,
+        Term::ForPool { group, body, .. } => {
+            crate::for_pool::for_pool(a, cx, bid, *group, *body, b)?
+        }
         Term::ForNext { body, done, .. } => {
             let start = cx
                 .blocks
@@ -437,57 +460,5 @@ fn term(a: &mut Asm, cx: &ScriptCx<'_>, bid: BlockId, b: &Block) -> Result<(), E
             a.op(format!("jp {}_step", l(start)));
         }
     }
-    Ok(())
-}
-
-/// F1: FOR_INIT, the slot test and FOR_STEP, emitted with the loop's
-/// first block; each `ForNext` jumps to the step.
-fn for_pool(
-    a: &mut Asm,
-    cx: &ScriptCx<'_>,
-    bid: BlockId,
-    group: usize,
-    body: BlockId,
-    b: &Block,
-) -> Result<(), EmitError> {
-    let Term::ForPool { done, .. } = b.term else {
-        unreachable!()
-    };
-    let slots = &cx.p.groups[group].slots;
-    let stride = match slots.as_slice() {
-        [_] => 0,
-        [s0, s1, ..] => s1 - s0,
-        [] => return Err(EmitError::Lir("an empty slot group".into())),
-    };
-    if slots.windows(2).any(|w| w[1] - w[0] != stride) || stride > 255 {
-        return Err(EmitError::Lir(format!(
-            "group {group}: slots not one stride"
-        )));
-    }
-    let me = label(cx.sid, bid);
-    let count = format!("{me}_count");
-    a.op("push de");
-    a.op(format!("ld de, {}", hex(slots[0])));
-    a.op(format!("ld a, {}", slots.len()));
-    a.op(format!("ld [{count}], a"));
-    a.label(format!("{me}_test"));
-    a.op("ld a, [de]");
-    a.op("dec a");
-    a.op("cp $3F");
-    a.op(format!("jp c, {}", label(cx.sid, body)));
-    a.label(format!("{me}_step"));
-    a.op("ld a, e");
-    a.op(format!("add {stride}"));
-    a.op("ld e, a");
-    let nc = a.fresh();
-    a.op(format!("jr nc, {nc}"));
-    a.op("inc d");
-    a.label(nc);
-    a.op(format!("ld hl, {count}"));
-    a.op("dec [hl]");
-    a.op(format!("jp nz, {me}_test"));
-    a.op("pop de");
-    a.op(format!("jp {}", label(cx.sid, done)));
-    a.counters.push(count);
     Ok(())
 }

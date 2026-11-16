@@ -5,7 +5,7 @@
 
 use ldh_check::Waits;
 use ldh_ir::ast::{self, Origin};
-use ldh_ir::lir::Trigger;
+use ldh_ir::lir::{ScriptOwner, Trigger};
 
 use crate::LowerError;
 use crate::waits::{FirstWaits, body_waits, first_waits};
@@ -25,13 +25,19 @@ fn in_order<T>(items: &[T], origin: impl Fn(&T) -> &Origin) -> Vec<usize> {
 pub(crate) struct TrailSrc<'a> {
     pub name: String,
     pub trigger: Trigger,
-    pub body: &'a ast::Body,
+    /// The statements it runs: a handler's or the main script's body, or
+    /// for a `race` branch's trail ([`Trigger::Branch`]) the branch.
+    pub block: &'a ast::Block,
     pub when: Option<&'a ast::Expr>,
     pub origin: &'a Origin,
     /// The trigger's own binders (`on hit K as b`), which this slice does
     /// not lower a use of.
     pub binders: Vec<ast::LocalSlot>,
     pub waits: Waits,
+    /// The waits that store to this trail's own record: `waits` less the
+    /// `race` branches after the first, which have records of their own
+    /// (patterns.md §8). It decides the record's shape.
+    pub record_waits: Waits,
     pub first: FirstWaits,
 }
 
@@ -40,11 +46,20 @@ impl TrailSrc<'_> {
         self.trigger == Trigger::Main
     }
 
+    /// Whether this is a `race` branch's trail, whose code is its parent
+    /// trail's script's.
+    pub fn is_branch(&self) -> bool {
+        self.trigger == Trigger::Branch
+    }
+
     /// Whether the trail has no record: a handler that never waits.
     pub fn is_d(&self) -> bool {
         !self.is_main() && self.waits == Waits::Never && !matches!(self.trigger, Trigger::Every(_))
     }
 }
+
+/// An owner's trails in walk order, and its `race`s' trails.
+type OwnerTrails<'a> = (Vec<TrailSrc<'a>>, Vec<crate::races::RaceTrails>);
 
 /// The program in walk order.
 pub(crate) struct Model<'a> {
@@ -58,6 +73,8 @@ pub(crate) struct Model<'a> {
     pub vars: Vec<ast::GlobalId>,
     pub kind_trails: Vec<Vec<TrailSrc<'a>>>,
     pub scene_trails: Vec<Vec<TrailSrc<'a>>>,
+    /// Every `race`'s trails, by its owner (races.rs).
+    pub races: Vec<(ScriptOwner, crate::races::RaceTrails)>,
     /// Each file's name and line starts, for block positions.
     files: Vec<(String, Vec<u32>)>,
 }
@@ -106,17 +123,22 @@ impl<'a> Model<'a> {
             vars,
             kind_trails: Vec::new(),
             scene_trails: Vec::new(),
+            races: Vec::new(),
             files,
         };
         let facts = &checked.program.effects;
         for &k in &m.kinds.clone() {
             let d = &p.kinds[k.index()];
-            let t = m.trails(&d.handlers, &d.script, &d.origin, facts)?;
+            let (t, races) = m.trails(&d.handlers, &d.script, &d.origin, facts)?;
+            let owner = ScriptOwner::Kind(m.kind_trails.len());
+            m.races.extend(races.into_iter().map(|r| (owner, r)));
             m.kind_trails.push(t);
         }
         for &s in &m.scenes.clone() {
             let d = &p.scenes[s.index()];
-            let t = m.trails(&d.handlers, &d.script, &d.origin, facts)?;
+            let (t, races) = m.trails(&d.handlers, &d.script, &d.origin, facts)?;
+            let owner = ScriptOwner::Scene(m.scene_trails.len());
+            m.races.extend(races.into_iter().map(|r| (owner, r)));
             m.scene_trails.push(t);
         }
         Ok(m)
@@ -172,8 +194,9 @@ impl<'a> Model<'a> {
         script: &'a ast::Body,
         owner: &'a Origin,
         facts: &ldh_check::EffectFacts,
-    ) -> Result<Vec<TrailSrc<'a>>, LowerError> {
+    ) -> Result<OwnerTrails<'a>, LowerError> {
         let mut out = Vec::new();
+        let mut races = Vec::new();
         for i in in_order(handlers, |h| &h.origin) {
             let h = &handlers[i];
             let (name, trigger, binders) = self.trigger(&h.trigger, &h.origin)?;
@@ -186,6 +209,7 @@ impl<'a> Model<'a> {
                 binders,
                 facts,
             )?);
+            self.branch_trails(&h.body.block, &mut out, &mut races)?;
         }
         if !script.block.is_empty() {
             out.push(self.trail(
@@ -197,8 +221,9 @@ impl<'a> Model<'a> {
                 vec![],
                 facts,
             )?);
+            self.branch_trails(&script.block, &mut out, &mut races)?;
         }
-        Ok(out)
+        Ok((out, races))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -260,14 +285,18 @@ impl<'a> Model<'a> {
             }
         };
         let first = first_waits(&body.block);
+        // A construct `record_waits` cannot read: the whole trail's fact,
+        // which is never less.
+        let record_waits = crate::races::record_waits(self.p, &body.block).unwrap_or(waits);
         Ok(TrailSrc {
             name,
             trigger,
-            body,
+            block: &body.block,
             when,
             origin,
             binders,
             waits,
+            record_waits,
             first,
         })
     }

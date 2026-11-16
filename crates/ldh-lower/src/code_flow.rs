@@ -4,7 +4,7 @@
 
 use ldh_check::Waits;
 use ldh_ir::ast::{self, Origin, StmtKind};
-use ldh_ir::lir::Term;
+use ldh_ir::lir::{Op, Term};
 
 use crate::LowerError;
 use crate::code::{Lower, Turn};
@@ -156,6 +156,40 @@ impl Lower<'_> {
         self.item = None;
         self.for_head = None;
         self.enter(done);
+        Ok(())
+    }
+
+    /// `break` or `continue`: a jump to the innermost loop's exit or
+    /// head, ending the `suspend others` bodies it leaves.
+    pub(crate) fn break_stmt(&mut self, o: &Origin, is_break: bool) -> Result<(), LowerError> {
+        let Some(&inner) = self.loops.last() else {
+            return Err(self.unsupported("`break` outside a loop", o));
+        };
+        let Some((head, exit)) = inner else {
+            return Err(self.unsupported("a `break` or `continue` in a `for` body", o));
+        };
+        if self
+            .in_race
+            .last()
+            .is_some_and(|(d, _)| self.loops.len() <= *d)
+        {
+            return Err(self.unsupported("a `break` or `continue` out of a `race`", o));
+        }
+        let to = if is_break { exit } else { head };
+        // Leaving a `suspend others` body ends its suspension at the
+        // statement (04 §5, Revision 48), innermost first.
+        let depth = self.loops.len();
+        let left: Vec<usize> = self
+            .suspends
+            .iter()
+            .rev()
+            .filter(|&&(_, loops)| loops >= depth)
+            .map(|&(site, _)| site)
+            .collect();
+        for site in left {
+            self.op(o, Op::SuspendClear(site));
+        }
+        self.finish(o, Term::Goto(to));
         Ok(())
     }
 }

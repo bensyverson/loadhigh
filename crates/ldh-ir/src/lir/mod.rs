@@ -172,6 +172,10 @@ pub enum Trigger {
     Event(EventId),
     /// `on hit K`: phase 4 enters it.
     Hit(KindIx),
+    /// A `race` branch after the first, on its own record (patterns.md
+    /// §8): null until its fork sets it (T12); its code is its parent
+    /// trail's script's.
+    Branch,
 }
 
 /// A trail's idle value: what its record holds when its owner starts and

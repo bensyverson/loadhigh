@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use ldh_ir::ast::{self, Arg, ExprKind, Glyph, Layer, Origin, SceneSetting, TemplatePart};
+use ldh_ir::ast::{self, Arg, ExprKind, Glyph, Layer, Origin, TemplatePart};
 use ldh_ir::lir::{Op, ScriptOwner, Term, TextPiece};
 use ldh_tables::Scalar;
 
@@ -134,12 +134,6 @@ impl Lower<'_> {
             return Ok(());
         }
         let scenes = self.owner_scenes();
-        if scenes
-            .iter()
-            .any(|s| s.settings.iter().any(|x| matches!(x, SceneSetting::Map(_))))
-        {
-            return Err(self.unsupported("a text in a scene with a map (maps are not built)", o));
-        }
         let allow_tear = scenes.first().is_some_and(|s| s.allow_tear);
         if scenes.iter().any(|s| s.allow_tear != allow_tear) {
             return Err(self.unsupported(

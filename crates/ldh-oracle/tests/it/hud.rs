@@ -37,3 +37,40 @@ start Level
 fn a_hud_and_its_fixed_text_agree_with_the_interpreter() {
     must_agree("hud", HUD, &ticks(80));
 }
+
+/// The platformer's screen: a `ram` map shown under a one-row HUD, the
+/// fixed layer's text over the map's top row, `center` on the background
+/// over the map's cells, and a `settile` beside them. The scene-start
+/// picture lands before the first tick's text, as the interpreter's cut
+/// draws it.
+const OVER_MAP: &str = r#"game Hud { target: dmg, edition: 1 }
+tiles t (empty, wall, coin)
+tileprops t { solid: [wall] }
+map level cell 8 ram legend { '.': empty, '#': wall, 'o': coin } """
+#####
+#.o.#
+#...#
+#####
+"""
+var lives: u8 = 3
+proc draw_hud() { text "L{lives}" at (0, 0) on fixed }
+scene Level {
+  hud top 1
+  map level
+  draw_hud()
+  center("HI", 2)
+  wait 3
+  settile(level, 2, 1, t.empty)
+  lives -= 1
+  draw_hud()
+  wait 3
+  center("BYE", 1)
+  loop { yield }
+}
+start Level
+"#;
+
+#[test]
+fn text_over_a_map_agrees_with_the_interpreter() {
+    must_agree("hud-over-map", OVER_MAP, &ticks(20));
+}

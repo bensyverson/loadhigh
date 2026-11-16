@@ -285,7 +285,7 @@ pub(crate) fn analyze(
     let shape = |o: OwnerKey, j: usize, t: &TrailSrc<'_>| {
         if t.is_d() {
             Shape::D
-        } else if t.waits == Waits::Timed
+        } else if t.record_waits == Waits::Timed
             || matches!(t.trigger, Trigger::Every(_))
             // The raise needs a timer to lift a yield or a `wait press`.
             || (raisable_anywhere(o, j) && (t.first.yields || t.first.edge))

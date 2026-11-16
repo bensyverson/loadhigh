@@ -3,8 +3,8 @@
 //! then the walks and dispatches (lib.rs ▸ [`crate::lower`]).
 
 use ldh_ir::lir::{
-    self, BlockId, EndAction, Idle, Kind, Op, Scene, ScriptOwner, Shape, SlotGroup, SuspendSite,
-    Symbol, Term, Trail, Trigger,
+    self, EndAction, Idle, Kind, Scene, ScriptOwner, Shape, SlotGroup, SuspendSite, Symbol, Term,
+    Trail, Trigger,
 };
 use ldh_ir::{Button, ast};
 
@@ -24,7 +24,7 @@ fn idle_and_end(t: &TrailSrc<'_>) -> (Idle, EndAction) {
     }
     match t.trigger {
         Trigger::Main => (Idle::Block(0), EndAction::Null),
-        Trigger::Event(_) | Trigger::Hit(_) => (Idle::Null, EndAction::Null),
+        Trigger::Event(_) | Trigger::Hit(_) | Trigger::Branch => (Idle::Null, EndAction::Null),
         Trigger::Every(n) => {
             // Model::trigger refuses an `every` past 65,534. The walk counts
             // the timer at the owner's first turn, and `every N` first fires
@@ -42,7 +42,7 @@ fn idle_and_end(t: &TrailSrc<'_>) -> (Idle, EndAction) {
 fn lower_trail(
     m: &Model<'_>,
     statics: &Statics,
-    owner: ScriptOwner,
+    (owner, trail): (ScriptOwner, usize),
     t: &TrailSrc<'_>,
     site_count: &mut usize,
     site_pooled: &mut Vec<bool>,
@@ -51,6 +51,8 @@ fn lower_trail(
     let (idle, end) = idle_and_end(t);
     let o = t.origin;
     let mut l = Lower::new(m, statics, owner, end, site_count, site_pooled, literals);
+    l.own_trail = trail;
+    l.cur_trail = trail;
     l.binders = t.binders.iter().map(|b| b.0).collect();
     if let Trigger::Hit(k) = t.trigger {
         l.hit_kind = Some(k);
@@ -86,77 +88,11 @@ fn lower_trail(
         l.branch(when, body, ret)?;
         l.enter(body);
     }
-    l.block(&t.body.block)?;
+    l.block(t.block)?;
     if l.is_open() {
         l.finish(o, Term::End(end));
     }
     Ok((l.finish_script(entry), idle))
-}
-
-/// `wEmitPos` = the turn's place before the first `emit` of each block
-/// that runs at its trail's own turn, or in phase 4 (06 ▸ Resume). An
-/// `emit` that runs nested on one path and at the own turn on another
-/// (in a loop of an entry, or after a branch that waits on one path) has
-/// no one place in its block: the own turn's is stored at the start of
-/// every resume block instead, which each own path passes in this turn,
-/// and phase 4's at an `on hit` handler's entry. An `emit` in a `for`
-/// body stores at the end of the block that starts the loop, where the
-/// base is still the owner's (K8 raise's slot compare reads it), since in
-/// the body it is the item.
-fn store_places(code: &mut ScriptCode, place: u8, phase4: Option<u8>) {
-    let store_at = |code: &mut ScriptCode, b: BlockId, p: u8, at: At| {
-        let ops = &mut code.blocks[b].ops;
-        let at = match at {
-            At::Start => 0,
-            At::End => ops.len(),
-            At::BeforeEmit => match ops.iter().position(|op| matches!(op, Op::Emit { .. })) {
-                Some(i) => i,
-                None => return,
-            },
-        };
-        if !ops[..at].contains(&Op::EmitPlace(p)) {
-            ops.insert(at, Op::EmitPlace(p));
-        }
-    };
-    if code.emits.iter().any(|s| s.nested && s.own) {
-        let resumes: Vec<BlockId> = code
-            .blocks
-            .iter()
-            .filter_map(|b| match b.term {
-                Term::WaitTicks { resume, .. }
-                | Term::Yield { resume }
-                | Term::WaitEdge { resume, .. } => Some(resume),
-                _ => None,
-            })
-            .collect();
-        for b in resumes {
-            store_at(code, b, place, At::Start);
-        }
-        if let Some(p4) = phase4 {
-            store_at(code, code.entry, p4, At::Start);
-        }
-    }
-    for site in code.emits.clone() {
-        let p = match (site.nested, site.own, phase4) {
-            (false, _, _) => place,
-            (true, false, Some(p4)) => p4,
-            (true, _, _) => continue,
-        };
-        let at = if site.in_loop {
-            At::End
-        } else {
-            At::BeforeEmit
-        };
-        store_at(code, site.block, p, at);
-    }
-}
-
-/// Where in a block a place store goes.
-#[derive(Clone, Copy)]
-enum At {
-    Start,
-    BeforeEmit,
-    End,
 }
 
 pub(crate) fn lower(
@@ -178,13 +114,20 @@ pub(crate) fn lower(
     let mut code = Vec::new();
     let mut idles = Vec::new();
     let mut owners = Vec::new();
+    let mut branches = Vec::new();
     for (k, ts) in m.kind_trails.iter().enumerate() {
         for (j, t) in ts.iter().enumerate() {
             let owner = ScriptOwner::Kind(k);
+            // A `race` branch's code is its parent trail's script's, the
+            // last one lowered (races.rs).
+            if t.is_branch() {
+                branches.push((OwnerKey::Kind(k), j, kind_base[k] + j as u8, code.len() - 1));
+                continue;
+            }
             let (c, idle) = lower_trail(
                 &m,
                 &statics,
-                owner,
+                (owner, j),
                 t,
                 &mut site_count,
                 &mut site_pooled,
@@ -198,10 +141,16 @@ pub(crate) fn lower(
     for (s, ts) in m.scene_trails.iter().enumerate() {
         for (j, t) in ts.iter().enumerate() {
             let owner = ScriptOwner::Scene(s);
+            // A `race` branch's code is its parent trail's script's, the
+            // last one lowered (races.rs).
+            if t.is_branch() {
+                branches.push((OwnerKey::Scene(s), j, j as u8, code.len() - 1));
+                continue;
+            }
             let (c, idle) = lower_trail(
                 &m,
                 &statics,
-                owner,
+                (owner, j),
                 t,
                 &mut site_count,
                 &mut site_pooled,
@@ -227,7 +176,9 @@ pub(crate) fn lower(
     let trails: Vec<TrailRef<'_, '_>> = owners
         .iter()
         .enumerate()
-        .map(|(script, &(owner, index, place, _))| TrailRef {
+        .map(|(script, &(owner, index, place, _))| (owner, index, place, script))
+        .chain(branches.iter().copied())
+        .map(|(owner, index, place, script)| TrailRef {
             owner,
             index,
             src: src(owner, index),
@@ -237,9 +188,9 @@ pub(crate) fn lower(
         .collect();
     let facts = analyze(&m, &statics, &trails, &code)?;
     if facts.compares {
-        for t in &trails {
+        for t in trails.iter().filter(|t| !t.src.is_branch()) {
             let p4 = matches!(t.src.trigger, Trigger::Hit(_)).then_some(facts.phase4);
-            store_places(&mut code[t.script], t.place, p4);
+            crate::places::store_places(&mut code[t.script], t.place, p4);
         }
     }
 
@@ -299,13 +250,16 @@ pub(crate) fn lower(
                 .expect("trail");
             let own = code[t.script].sites.clone();
             let pooled = matches!(o, OwnerKey::Kind(k) if statics.pooled[k]);
+            // A branch is its parent trail's: frozen and owner-tested as it
+            // is, null until its fork, and holding no site of its own.
+            let branch = t.src.is_branch();
             Trail {
                 name: t.src.name.clone(),
                 trigger: t.src.trigger.clone(),
                 shape,
                 record,
                 link,
-                idle: idles[t.script],
+                idle: if branch { Idle::Null } else { idles[t.script] },
                 script: t.script,
                 kills_self: kills,
                 frozen_by: all_sites
@@ -314,8 +268,12 @@ pub(crate) fn lower(
                     .filter(|s| !own.contains(s))
                     .collect(),
                 owner_test: if pooled { own.clone() } else { Vec::new() },
-                sites_by_emit: facts.sites_by_emit[t.script].clone(),
-                sites: own,
+                sites_by_emit: if branch {
+                    Vec::new()
+                } else {
+                    facts.sites_by_emit[t.script].clone()
+                },
+                sites: if branch { Vec::new() } else { own },
                 place: t.place,
             }
         };

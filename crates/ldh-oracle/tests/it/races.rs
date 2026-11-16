@@ -1,0 +1,240 @@
+//! Leaf nKrsTG: `race` (patterns.md T12, T13 and §8; 06 ▸ Trails): each
+//! branch after the first runs on its own trail record, R or T by its own
+//! waits, after its parent's in the walk; the fork stores each one's
+//! resume, the first branch falls in on the parent trail, the winner nulls
+//! every other branch's record (a T loser's timer too) and jumps to the
+//! join, whose waits store to the parent trail whichever branch won. Built
+//! through gbcli and compared with the interpreter tick by tick.
+
+use crate::rv114_probes::{must_agree, ticks};
+
+/// The platformer's death: a looping first branch that yields, a second
+/// that waits a count and wins, the whole race again on every pass of the
+/// loop around it; and a first branch that wins on a timed wait of its
+/// own, so the parent trail is a T record; and a second branch that wins
+/// while the first counts a long wait, whose timer the join's `yield`
+/// must not inherit.
+const DEATH: &str = r#"game Races { target: dmg, edition: 1 }
+var deaths: u8 = 0
+var fell: u8 = 0
+var quick: u8 = 0
+actor Hero 8x8 {
+  vy: u8 = 0
+  loop {
+    wait 3
+    vy = 0
+    race {
+      loop {
+        vy += 1
+        fell += 1
+        yield
+      }
+    } with {
+      wait 9
+    }
+    deaths += 1
+    race {
+      wait 2
+      quick += 1
+    } with {
+      wait 20
+      quick += 100
+    }
+    race {
+      wait 40
+      quick += 1
+    } with {
+      wait 5
+    }
+    yield
+    quick += 10
+  }
+}
+scene S {
+  spawn Hero()
+  loop { yield }
+}
+start S
+"#;
+
+#[test]
+fn a_race_whose_second_branch_wins_agrees_with_the_interpreter() {
+    must_agree("race-death", DEATH, &ticks(80));
+}
+
+/// Four branches in a scene's script: a `wait until` winner, a race
+/// nested in it whose later branch's record the walk must reach before the
+/// next branch's (the third branch reads what it writes in the same tick),
+/// and a join that waits on the parent trail after a later branch won;
+/// then a first branch that wins while a race nested in the second still
+/// runs, whose records the win nulls too.
+const NESTED: &str = r#"game Races { target: dmg, edition: 1 }
+var n: u8 = 0
+var a: u8 = 0
+var b: u8 = 0
+var c: u8 = 0
+var d: u8 = 0
+var joins: u8 = 0
+var next: u8 = 7
+scene S {
+  loop {
+    race {
+      loop {
+        n += 1
+        yield
+      }
+    } with {
+      race {
+        wait 4
+        b += 1
+      } with {
+        loop {
+          c += 1
+          yield
+        }
+      }
+      wait until n >= next
+      next += 7
+      a += 1
+    } with {
+      loop {
+        d = c
+        yield
+      }
+    } with {
+      wait 30
+    }
+    joins += 1
+    wait 2
+    n += 1
+    race {
+      wait 3
+    } with {
+      race {
+        wait 50
+      } with {
+        loop {
+          b += 1
+          yield
+        }
+      }
+    }
+  }
+}
+start S
+"#;
+
+#[test]
+fn nested_races_of_four_branches_agree_with_the_interpreter() {
+    must_agree("race-nested", NESTED, &ticks(90));
+}
+
+/// A race in a pooled actor that kills its own slot from a later branch,
+/// so a slot reused by the next spawn starts with its branch records null;
+/// and the scene's `suspend others`, which freezes a branch's timer as it
+/// does the parent's.
+const POOLED: &str = r#"game Races { target: dmg, edition: 1 }
+var made: u8 = 0
+var ran: u8 = 0
+var frozen: u8 = 0
+actor Blip 8x8 {
+  t: u8 = 0
+  race {
+    loop {
+      t += 1
+      ran += 1
+      yield
+    }
+  } with {
+    wait 6
+    kill
+  }
+}
+pool blips: Blip[2]
+scene S {
+  loop {
+    spawn Blip() in blips else { }
+    made += 1
+    wait 4
+    if made == 5 {
+      suspend others {
+        wait 5
+        frozen += 1
+      }
+    }
+  }
+}
+start S
+"#;
+
+#[test]
+fn a_race_in_a_pooled_actor_that_kills_itself_agrees_with_the_interpreter() {
+    must_agree("race-pooled", POOLED, &ticks(70));
+}
+
+/// A `goto` in the first branch stops the trail there, so the later
+/// branches do not run in that tick (ldh-interp race.rs ▸ race_turn: a
+/// stop ends the race), though their records come later in the walk; the
+/// same from inside a nested race.
+const GOTO: &str = r#"game Races { target: dmg, edition: 1 }
+var n: u8 = 0
+var m: u8 = 0
+var trips: u8 = 0
+scene S {
+  trips += 1
+  race {
+    wait 3
+    race {
+      wait 2
+      goto T
+    } with {
+      loop {
+        m += 1
+        yield
+      }
+    }
+  } with {
+    loop {
+      n += 1
+      yield
+    }
+  }
+}
+scene T {
+  wait 2
+  if trips < 3 { goto S }
+  loop { yield }
+}
+start S
+"#;
+
+#[test]
+fn a_goto_in_a_branch_stops_the_later_branches_agrees_with_the_interpreter() {
+    must_agree("race-goto", GOTO, &ticks(30));
+}
+
+/// A branch waiting on a button: the second branch's `wait press` on an R
+/// record of its own, and the first's `wait release`.
+const PRESS: &str = r#"game Races { target: dmg, edition: 1 }
+var won_a: u8 = 0
+var won_b: u8 = 0
+scene S {
+  loop {
+    race {
+      wait release b
+      won_b += 1
+    } with {
+      wait press a
+      won_a += 1
+    }
+    yield
+  }
+}
+start S
+"#;
+
+#[test]
+fn branches_waiting_on_buttons_agree_with_the_interpreter() {
+    let input = r#"{"ticks": 40, "keys": [[3, ["a"]], [5, []], [9, ["b"]], [12, []], [15, ["a", "b"]], [18, []], [24, ["a"]], [26, []]], "pokes": []}"#;
+    must_agree("race-press", PRESS, input);
+}

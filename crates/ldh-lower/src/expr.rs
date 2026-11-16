@@ -76,7 +76,18 @@ impl Lower<'_> {
                     }),
                     None => Err(self.unsupported("a whole record or vector here", o)),
                 },
-                None => Err(self.unsupported("a top-level `let`", o)),
+                // A top-level `let` of a number is its folded value.
+                None => {
+                    let d = &self.m.p.globals[g.index()];
+                    d.value
+                        .as_ref()
+                        .and_then(|v| crate::fold::fold(self.m.p, v))
+                        .map(|v| Operand::Imm {
+                            value: v.raw(),
+                            ty: v.ty(),
+                        })
+                        .ok_or_else(|| self.unsupported("a top-level `let` it cannot fold", o))
+                }
             },
             Name::OwnerField(_) if self.routine.is_some() => {
                 Err(self.unsupported("an owner's field in a proc or fn", o))
@@ -238,13 +249,12 @@ impl Lower<'_> {
                         | ExprKind::Frame { .. }
                         | ExprKind::Anim { .. }
                 );
-                let a = if fresh && !leaf {
+                let (a, b) = if fresh && !leaf {
                     self.expr_into(lhs, dst.clone())?;
-                    dst.clone()
+                    (dst.clone(), self.expr(rhs)?)
                 } else {
-                    self.expr(lhs)?
+                    self.operands(lhs, rhs)?
                 };
-                let b = self.expr(rhs)?;
                 let op = arith(*op).unwrap_or(Arith::Add);
                 self.op(o, Op::Bin { op, dst, a, b });
             }
@@ -306,8 +316,7 @@ impl Lower<'_> {
                 rhs,
                 ..
             } if op.compares() => {
-                let a = self.expr(lhs)?;
-                let b = self.expr(rhs)?;
+                let (a, b) = self.operands(lhs, rhs)?;
                 let (a, b) = self.one_type(a, b, &e.origin)?;
                 Cond::Compare {
                     op: compare(*op),

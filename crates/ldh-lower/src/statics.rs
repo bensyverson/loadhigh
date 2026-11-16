@@ -143,8 +143,14 @@ impl Statics {
                 .collect()
         };
         let mut sites: u16 = 0;
-        for t in m.kind_trails.iter().chain(&m.scene_trails).flatten() {
-            visit(&t.body.block, &mut |s| {
+        for t in m
+            .kind_trails
+            .iter()
+            .chain(&m.scene_trails)
+            .flatten()
+            .filter(|t| !t.is_branch())
+        {
+            visit(t.block, &mut |s| {
                 if matches!(s.kind, StmtKind::Suspend { .. }) {
                     sites += 1;
                 }
@@ -376,7 +382,11 @@ fn groups(m: &Model<'_>) -> Result<Vec<GroupSrc>, LowerError> {
     let mut found: Vec<(GroupKey, Vec<usize>)> = Vec::new();
     for si in 0..m.scenes.len() {
         let mut kinds_seen: Vec<usize> = Vec::new();
-        let mut work: Vec<&ast::Block> = m.scene_trails[si].iter().map(|t| &t.body.block).collect();
+        let mut work: Vec<&ast::Block> = m.scene_trails[si]
+            .iter()
+            .filter(|t| !t.is_branch())
+            .map(|t| t.block)
+            .collect();
         // The scene's legend spawns first, then every spawn its code and
         // its actors' code can make.
         let mut spawned = crate::scene_maps::legend_keys(m, si);
@@ -389,7 +399,12 @@ fn groups(m: &Model<'_>) -> Result<Vec<GroupSrc>, LowerError> {
                 }
                 if !kinds_seen.contains(&key.0) {
                     kinds_seen.push(key.0);
-                    work.extend(m.kind_trails[key.0].iter().map(|t| &t.body.block));
+                    work.extend(
+                        m.kind_trails[key.0]
+                            .iter()
+                            .filter(|t| !t.is_branch())
+                            .map(|t| t.block),
+                    );
                 }
             }
             let Some(b) = work.pop() else {
