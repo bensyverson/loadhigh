@@ -245,7 +245,8 @@ fn constant_chain(n: usize) -> String {
 }
 
 #[test]
-fn the_constant_chain_programs_check_clean() {
+#[ignore = "pre-release: about 0.7 s alone; a constant-chain scale probe; rv25::constants chains stay warm"]
+fn prerelease_the_constant_chain_programs_check_clean() {
     assert!(checks_clean(&constant_chain(1030)));
     assert!(checks_clean(&constant_chain(1500)));
 }

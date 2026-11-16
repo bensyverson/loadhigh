@@ -292,7 +292,8 @@ fn listed_keys(path: &str) -> Vec<&'static str> {
 }
 
 #[test]
-fn every_clean_corpus_program_yields_a_typed_ast() {
+#[ignore = "pre-release: about 3 s alone; a scan of the whole corpus; fixtures::the_s4_corpus_checks_clean and the interpreter's runs keep the corpus warm"]
+fn prerelease_every_clean_corpus_program_yields_a_typed_ast() {
     let mut failures = Vec::new();
     let mut known_failing = Vec::new();
     let mut typed = 0;

@@ -396,7 +396,8 @@ fn each_spelling_of_a_named_constant_is_followed() {
 /// A long chain of lets folds without stack, and a cycle has no value and
 /// one D-RECURSION.
 #[test]
-fn a_long_chain_of_lets_folds_and_a_cycle_has_no_value() {
+#[ignore = "pre-release: about 1.3 s alone; a depth probe; rv114 and rv123 keep long chains warm"]
+fn prerelease_a_long_chain_of_lets_folds_and_a_cycle_has_no_value() {
     let mut src = String::from("let C0 = 0\n");
     for i in 1..3000 {
         src.push_str(&format!("let C{i} = C{}\n", i - 1));
@@ -447,7 +448,8 @@ fn a_deeply_parenthesized_named_divisor_is_followed() {
 /// deepest nested calls the parser accepts, and past it (recovered trees):
 /// no stack overflow (tests/it/depth.rs's shapes).
 #[test]
-fn the_constant_rules_at_the_leaf_of_the_deepest_nested_calls_check() {
+#[ignore = "pre-release: about 0.6 s alone; a depth probe; rv24_depth keeps nested chains warm"]
+fn prerelease_the_constant_rules_at_the_leaf_of_the_deepest_nested_calls_check() {
     let make = |n: usize, leaf: &str| {
         format!(
             "let Z = 0\nlet SH = 9\nfn g(x: u8) -> u8 {{ return x }}\nproc f(a: u8, k: i8) {{\n  let x = {}{leaf}{}\n}}\n",

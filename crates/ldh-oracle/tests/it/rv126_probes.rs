@@ -393,7 +393,8 @@ start S
 /// operand), by a pool member on itself, compared, and a 256-tick cycle
 /// (the step's `cp` dropped at the byte's wrap).
 #[test]
-fn rv126_anims_through_references_and_a_long_cycle() {
+#[ignore = "pre-release: about 0.8 s alone; a 256-tick cycle on a ROM; rv126_anim_of_a_reused_slot and anims.rs keep animations warm"]
+fn prerelease_rv126_anims_through_references_and_a_long_cycle() {
     must_agree(
         "rv126-anims-ref",
         r#"game AnimsRef { target: dmg, edition: 1 }

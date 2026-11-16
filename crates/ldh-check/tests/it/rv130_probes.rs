@@ -169,7 +169,8 @@ fn prerelease_rv130_many_lets_calling_one_shown_fn_are_linear() {
 /// A deep chain of `fn`s passing a parameter on, the last showing it:
 /// no stack overflow (shown_params.rs is a worklist).
 #[test]
-fn a_deep_chain_of_fns_passing_a_parameter_does_not_overflow() {
+#[ignore = "pre-release: about 0.8 s alone; a depth probe; rv123 keeps deep chains warm"]
+fn prerelease_a_deep_chain_of_fns_passing_a_parameter_does_not_overflow() {
     let n = 3000;
     let mut s = format!("{HP}fn f0(s: text) -> text {{\n  return \"{{s}}\"\n}}\n");
     for i in 1..n {

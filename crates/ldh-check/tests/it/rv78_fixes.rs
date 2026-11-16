@@ -48,7 +48,8 @@ const IMPORTED: [(&str, &str, &str); 9] = [
 /// F1: every use of a pool of an imported name that is no actor kind is
 /// poison, leaving the pool's declaration the program's one report.
 #[test]
-fn every_use_of_a_pool_of_an_imported_non_kind_is_poison() {
+#[ignore = "pre-release: about 1.9 s alone; a 12-body by import matrix; the sibling rv78 tests stay warm"]
+fn prerelease_every_use_of_a_pool_of_an_imported_non_kind_is_poison() {
     let bodies = [
         "  for p in ps {\n    p.F = 3\n  }\n",
         "  for p in ps {\n    let y = p.F\n  }\n",

@@ -89,7 +89,8 @@ fn prerelease_pong_track_agrees_with_the_built_rom() {
 }
 
 #[test]
-fn pong_mash_agrees_with_the_built_rom() {
+#[ignore = "pre-release: about 4 s alone; 1,200 ticks of gbcli requests; pong_score keeps Pong's ROM warm"]
+fn prerelease_pong_mash_agrees_with_the_built_rom() {
     agree(&["pong-mash"], false);
 }
 

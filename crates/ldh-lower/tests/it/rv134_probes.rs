@@ -976,7 +976,8 @@ fn differ(passes: &Passes, seeds: std::ops::Range<u64>) -> Vec<String> {
 /// right after, pointers point at `var`s, temporaries kept across a call
 /// are `let`s below `live_temps`).
 #[test]
-fn rv134_random_programs_run_the_same_after_every_pass() {
+#[ignore = "pre-release: about 1 s alone; random-program sweep; the per-pass sweeps stay warm"]
+fn prerelease_rv134_random_programs_run_the_same_after_every_pass() {
     let bad = differ(&Passes::all(), 0..seeds());
     assert!(
         bad.is_empty(),
@@ -1028,7 +1029,8 @@ fn rv134_random_programs_run_the_same_after_specialization_and_folding() {
 /// callee's stores into its caller's frame when nothing inlines (rv139
 /// F1).
 #[test]
-fn rv134_random_programs_run_the_same_after_specialization_and_forwarding() {
+#[ignore = "pre-release: about 0.7 s alone; random-program sweep; the single-pass and spec+fold sweeps stay warm"]
+fn prerelease_rv134_random_programs_run_the_same_after_specialization_and_forwarding() {
     let passes = Passes::only(&[ldh_opt::Pass::Specialize, ldh_opt::Pass::Forward]);
     let bad = differ(&passes, 0..seeds());
     assert!(

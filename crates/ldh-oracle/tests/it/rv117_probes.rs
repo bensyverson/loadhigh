@@ -178,7 +178,8 @@ start S
 /// `rand` over many ranges and many calls: the whole byte, a die, one
 /// value, a range one short of the byte, a power of two.
 #[test]
-fn rv117_rand_ranges() {
+#[ignore = "pre-release: about 0.6 s alone; many rand calls on a ROM; rv117_every_n_periods keeps rv117 warm"]
+fn prerelease_rv117_rand_ranges() {
     must_agree(
         "r117rand",
         r"game R117Rand { target: dmg, edition: 1 }

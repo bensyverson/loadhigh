@@ -327,7 +327,8 @@ fn walk(placement: Option<Placement>) {
 /// so a change is the map clear alone and a part's `pending` never reads
 /// true.
 #[test]
-fn a_key_script_walks_all_four_screens_with_no_placement() {
+#[ignore = "pre-release: about 1 s alone; the walk with the host's placement stays warm"]
+fn prerelease_a_key_script_walks_all_four_screens_with_no_placement() {
     walk(None);
 }
 
@@ -386,7 +387,8 @@ fn choosers_right_waits_for_loading_and_its_look_for_the_stream() {
 /// then change, then rest or the next note's sing; never rest straight
 /// from sing, and never change but after sing.
 #[test]
-fn a_row_half_closes_its_mouth_between_notes() {
+#[ignore = "pre-release: about 3.5 s alone; four rows over 480 ticks each; the key-script walks and the app's own test blocks keep the music app warm"]
+fn prerelease_a_row_half_closes_its_mouth_between_notes() {
     const REST: i64 = 0;
     const SING: i64 = 1;
     const CHANGE: i64 = 2;

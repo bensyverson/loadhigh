@@ -57,7 +57,8 @@ fn idle() -> Input {
 }
 
 #[test]
-fn every_traced_program_runs_1200_ticks_idle_and_mashed() {
+#[ignore = "pre-release: about 1.7 s alone; 1,200 ticks of every program; plat_lines and the trace tests keep the programs warm"]
+fn prerelease_every_traced_program_runs_1200_ticks_idle_and_mashed() {
     let mut paths: Vec<_> = fs::read_dir(fixtures().join("programs"))
         .unwrap()
         .map(|e| e.unwrap().path())

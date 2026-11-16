@@ -169,7 +169,8 @@ fn deep_types_and_patterns_are_an_error() {
 
 /// A long left-associative chain builds a tree as deep as it is long.
 #[test]
-fn long_chains_are_an_error() {
+#[ignore = "pre-release: about 1 s alone; a long-chain scale probe; each_construct_nests_exactly_256_deep keeps the limit warm"]
+fn prerelease_long_chains_are_an_error() {
     assert_too_deep(format!("let x = {}1\n", "1 + ".repeat(N)));
     assert_too_deep(format!("let x = {}1\n", "a || ".repeat(N)));
     assert_too_deep(format!("let x = a{}\n", ".b".repeat(N)));
@@ -328,7 +329,8 @@ fn each_construct_nests_exactly_256_deep() {
 /// The review of be52467's adversarial shapes, unclosed and unbalanced
 /// ones included: none overflows the stack, and each tree reprints.
 #[test]
-fn adversarial_shapes_do_not_overflow() {
+#[ignore = "pre-release: about 0.7 s alone; adversarial depth shapes; the deep_* tests keep each construct's limit warm"]
+fn prerelease_adversarial_shapes_do_not_overflow() {
     on_small_stack(|| {
         let n = NEST * 2;
         for src in [

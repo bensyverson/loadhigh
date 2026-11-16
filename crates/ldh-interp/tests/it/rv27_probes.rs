@@ -762,7 +762,8 @@ fn deepest_abort(races: usize, kill: bool) -> String {
 
 /// The abort inside the trail: run alone, an overflow aborts the binary.
 #[test]
-fn depth_an_abort_of_nested_races_with_a_deep_finally() {
+#[ignore = "pre-release: about 0.9 s alone; a depth probe; races tests keep aborts warm"]
+fn prerelease_depth_an_abort_of_nested_races_with_a_deep_finally() {
     for races in [10, 40, 80, 120] {
         runs_or_stops_at_the_guard(&deepest_abort(races, false), 3, &[]);
     }
@@ -770,7 +771,8 @@ fn depth_an_abort_of_nested_races_with_a_deep_finally() {
 
 /// Phase 5's abort of a killed actor's nested races, from the top level.
 #[test]
-fn depth_a_phase5_abort_of_nested_races_with_a_deep_finally() {
+#[ignore = "pre-release: about 1 s alone; a depth probe; races tests keep aborts warm"]
+fn prerelease_depth_a_phase5_abort_of_nested_races_with_a_deep_finally() {
     for races in [10, 40, 80, 120] {
         runs_or_stops_at_the_guard(&deepest_abort(races, true), 4, &[]);
     }
@@ -794,7 +796,8 @@ fn const_fn_chain(n: usize) -> String {
 }
 
 #[test]
-fn depth_a_chain_of_constants_through_fns() {
+#[ignore = "pre-release: about 1 s alone; a depth probe; rv25 and rv22 limits keep constant chains warm"]
+fn prerelease_depth_a_chain_of_constants_through_fns() {
     for n in [100, 400, 1500] {
         runs_or_stops_at_the_guard(&const_fn_chain(n), 1, &[]);
     }

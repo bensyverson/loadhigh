@@ -121,7 +121,8 @@ fn settile_on_a_ram_double_map_stops_at_the_double_lane() {
 /// ticks, shows its last frame to its end and then its first: a counter
 /// wrapped at 65,536 would show the last frame one tick too long.
 #[test]
-fn the_longest_animation_cycle_wraps_at_65535_ticks() {
+#[ignore = "pre-release: about 0.7 s alone; 65,535 ticks; the other rv74 animation tests stay warm"]
+fn prerelease_the_longest_animation_cycle_wraps_at_65535_ticks() {
     let src = "game G { target: dmg, edition: 1 }
 sprite hero 8x8 (idle, a1, a2) {
   slow: [idle, a1, a2] every 21845

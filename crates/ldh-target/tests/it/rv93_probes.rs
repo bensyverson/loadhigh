@@ -286,7 +286,8 @@ fn std_stop(img: &mut Image) {
 /// voice is active, and a strike over the active voice is always healed
 /// once it stops.
 #[test]
-fn rv93_the_account_is_never_early_against_a_length_counter_model() {
+#[ignore = "pre-release: about 1.6 s alone; a model sweep; rv93_short_notes_against_the_model keeps the model warm"]
+fn prerelease_rv93_the_account_is_never_early_against_a_length_counter_model() {
     let mut tally = Tally::default();
     for seed in 0..3000 {
         run(

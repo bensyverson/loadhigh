@@ -129,6 +129,11 @@ that would take another 300 M and that this leaf did not make:
   store at `QTickBegin` that starts a tick's room at "all of it". It is why
   `stand`, `run-jump`, `ceiling` and `goto` each measure 5 M more than they
   did; 0.03% of the frame, and `stand` still clears the gate.
+
+  > **Correction (2026-11-16, review rv141):** 5 M holds only for a tick
+  > that starts with the queue empty. A tick that starts with a backlog
+  > runs `QTickBegin`'s `.room` computation instead, which costs a few
+  > dozen M-cycles; not measured per tick here.
 - **`TextU8` costs 2 M more for a one-digit value than the subtraction loop
   did**, since it takes the same four steps whatever the value. The two
   `TextU8` calls on `coin8`'s tick are 99 and 8 and gain 81 M together.

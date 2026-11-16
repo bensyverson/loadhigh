@@ -94,7 +94,8 @@ fn a_stored_template_in_a_top_level_let_may_name_a_var() {
 /// `template`) sit under the same walk. No overflow, and no diagnostic but
 /// the checker's own depth limit.
 #[test]
-fn the_deepest_expression_a_hole_accepts_checks() {
+#[ignore = "pre-release: about 0.8 s alone; a depth probe; depth.rs keeps the limit warm"]
+fn prerelease_the_deepest_expression_a_hole_accepts_checks() {
     let mk = |n: usize, open: &str, close: &str| {
         let (open, close) = (open.repeat(n), close.repeat(n));
         format!(

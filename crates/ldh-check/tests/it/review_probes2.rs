@@ -379,7 +379,8 @@ fn deep_nested_proc_calls_in_a_task_do_not_overflow() {
 }
 
 #[test]
-fn deep_expression_beyond_the_guard_gives_no_false_error() {
+#[ignore = "pre-release: about 0.8 s alone; a depth probe; depth.rs keeps the limit warm"]
+fn prerelease_deep_expression_beyond_the_guard_gives_no_false_error() {
     // 300 nested calls of a fn over a local: past MAX_EXPR_DEPTH but within
     // the parser's limit.
     let mk = |n: usize, open: &str, close: &str| {

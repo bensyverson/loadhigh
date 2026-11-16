@@ -29,7 +29,8 @@ fn let_chain(lets: usize, terms: usize) -> String {
 /// with a stack overflow while the shifted literal was a Contextual tree.
 /// Typed, each step is one `u16`.
 #[test]
-fn a_chain_of_untyped_lets_on_a_shifted_value_runs() {
+#[ignore = "pre-release: about 0.9 s alone; a depth probe; its sibling written_shifts tests stay warm"]
+fn prerelease_a_chain_of_untyped_lets_on_a_shifted_value_runs() {
     let r = records(&let_chain(30, 1000), 1, &[]);
     assert_eq!(var(&r, "y"), [256 + 30_000]);
 }

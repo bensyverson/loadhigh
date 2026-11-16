@@ -272,7 +272,8 @@ fn corpus() -> Vec<String> {
 /// Deleting, duplicating or swapping in a token anywhere in a real program
 /// never panics or hangs, and the tree still holds every byte.
 #[test]
-fn damaged_programs_still_reprint_exactly() {
+#[ignore = "pre-release: about 1.8 s alone; a damage scan of real programs; the other recovery tests stay warm"]
+fn prerelease_damaged_programs_still_reprint_exactly() {
     let mut rng = Lcg(11);
     let junk = [
         "}", "{", "(", "else", "\n", "=", "and", "\"", "fn x", ";", "let", ",", "\"\"\"",
