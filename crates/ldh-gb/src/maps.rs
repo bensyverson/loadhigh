@@ -6,7 +6,7 @@
 //! `.off`, after the old scene's queued writes land, as the interpreter's
 //! `cut_draw` lands it, unqueued).
 
-use ldh_ir::lir::{Operand, Program, SceneMap};
+use ldh_ir::lir::{Op, Operand, Program, SceneMap};
 
 use crate::EmitError;
 use crate::asm::{Asm, hex};
@@ -33,7 +33,36 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
         }
         a.op("DEF MAPS EQU 1");
     }
+    if has_settile16(p) {
+        a.op("DEF SETTILE16 EQU 1");
+    }
     Ok(())
+}
+
+/// The handles of the maps shown as `cell 16` maps, two tiles a cell side.
+fn cell16_maps(p: &Program) -> impl Iterator<Item = u8> + '_ {
+    p.scenes
+        .iter()
+        .filter_map(|s| s.map.as_ref())
+        .flat_map(|s| &s.options)
+        .filter(|o| o.tiles == 2)
+        .map(|o| o.map)
+}
+
+/// Whether map `h` is shown as a `cell 16` map.
+fn cell16(p: &Program, h: i64) -> bool {
+    cell16_maps(p).any(|m| i64::from(m) == h)
+}
+
+/// Whether a `settile` writes a `cell 16` map (maps.asm ▸ MapSetTile16,
+/// queue.asm ▸ QAppendPair).
+fn has_settile16(p: &Program) -> bool {
+    p.scripts
+        .iter()
+        .flat_map(|s| &s.blocks)
+        .chain(p.routines.iter().flat_map(|r| &r.blocks))
+        .flat_map(|b| &b.ops)
+        .any(|op| matches!(op, Op::SetTile { map: Operand::Imm { value, .. }, .. } if cell16(p, *value)))
 }
 
 /// The map table, and each map's descriptor, rows, cells and flags.
@@ -181,10 +210,13 @@ fn props_known(
 }
 
 /// `settile`: the column, row and kind into hMapX, hMapY and hMapT, the
-/// handle into A, then `MapSetTile`; first, with `allow_tear`, the tick's
-/// group opted in to tearing, as a text's is (text.rs ▸ text).
+/// handle into A, then `MapSetTile`, or `MapSetTile16` for a `cell 16`
+/// map; first, with `allow_tear`, the tick's group opted in to tearing, as
+/// a text's is (text.rs ▸ text). The lowering names the map (ldh-lower
+/// maps.rs ▸ settile), so its handle is a constant.
 pub(crate) fn settile(
     a: &mut Asm,
+    p: &Program,
     map: &Operand,
     cx: &Operand,
     cy: &Operand,
@@ -207,8 +239,21 @@ pub(crate) fn settile(
     }
     load_byte(a, tile, 0);
     a.op("ldh [hMapT], a");
+    let wide = match *map {
+        Operand::Imm { value, .. } => cell16(p, value),
+        _ if cell16_maps(p).next().is_some() => {
+            return Err(EmitError::Lir(
+                "a `settile` of a map not constant beside a `cell 16` map".into(),
+            ));
+        }
+        _ => false,
+    };
     load_byte(a, map, 0);
-    a.op("call MapSetTile");
+    a.op(if wide {
+        "call MapSetTile16"
+    } else {
+        "call MapSetTile"
+    });
     Ok(())
 }
 

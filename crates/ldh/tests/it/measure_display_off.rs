@@ -442,12 +442,14 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
     assert_eq!(level["display_off"][0]["tick"], 0, "{out}");
     // Levers (c), the OAM tail clear, and (d), the cheaper appends
     // (2026-11-16, leaves rLOhJN and tsDkvT; the lowering's own ROM, so
-    // the figures move with any runtime change: project/gotchas.md).
-    assert_eq!(level["display_off"][0]["m"], 19_176, "{out}");
+    // the figures move with any runtime change: project/gotchas.md;
+    // 19,176 until leaf xuQDza moved MainLoop's hTickReady clear into
+    // Publish, which took 4 M-cycles off tick 0).
+    assert_eq!(level["display_off"][0]["m"], 19_172, "{out}");
     assert_eq!(level["ticks"], 19, "{out}");
     assert_ne!(level["worst"]["tick"], 0, "{out}");
     assert!(
-        level["worst"]["m"].as_u64().unwrap() < 19_176,
+        level["worst"]["m"].as_u64().unwrap() < 19_172,
         "the gameplay worst, not the picture: {out}"
     );
     assert_eq!(level["overran"], 0, "{out}");
@@ -483,8 +485,8 @@ fn measure_prints_a_display_off_tick_under_its_scene() {
     assert_eq!(
         out,
         "measured fixtures/programs/plat.ldh on dmg: 4 logic ticks, frame 17,556 M-cycles
-scene Level: worst tick 1, 14,613 M-cycles (83.2%), of 3 ticks
-  display-off tick 0: 19,176 M-cycles (109.2%), exempt
+scene Level: worst tick 1, 14,615 M-cycles (83.2%), of 3 ticks
+  display-off tick 0: 19,172 M-cycles (109.2%), exempt
 scene GameOver: not reached
 "
     );

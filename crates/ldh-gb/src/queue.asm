@@ -326,7 +326,14 @@ QTickBegin:
 	ret
 
 ; The tick's end: its records and charges become the published frame's,
-; and `hFrameReady` is set last (04 §7 ▸ Commit groups).
+; and `hFrameReady` is set last (04 §7 ▸ Commit groups). With it,
+; hTickReady is cleared, so only a VBlank after both, which takes this
+; frame, starts the next tick (runtime.asm ▸ MainLoop). The two stores
+; are one step, interrupts off (IME is on here: main code turns it off
+; only around its own drains): cleared first, a VBlank between them would
+; set it with the frame untaken; cleared after, a VBlank between them
+; would take the frame and set it, and the clear would lose that frame,
+; a lag the interpreter does not have.
 Publish:
 	ldh a, [hPendingCount]
 	ldh [hCommitCount], a
@@ -341,7 +348,11 @@ Publish:
 	ldh [hHdrDone], a
 	ldh [hTickFlags], a
 	inc a
+	di
 	ldh [hFrameReady], a
+	dec a
+	ldh [hTickReady], a
+	ei
 	ret
 
 ; K9 (patterns.md Errata 13): TextStart, then each piece into wTextBuf,
@@ -552,6 +563,44 @@ QAppendTile:
 	ld hl, hPendingCount
 	inc [hl]
 	ret
+
+IF DEF(SETTILE16)
+; A two-byte entry — a `cell 16` settile's tile row — as QAppendEntry
+; queues one of length 2, without its copier arithmetic and copy loop.
+; In: B = the byte for DE, C = the byte after it, DE = the destination
+; (within one page). Out: A and HL clobbered; BC and DE kept.
+QAppendPair:
+	ld a, 8 + 2
+	call QReserve           ; HL = the tail
+	ld a, LOW(EntryCheck)
+	ld [hl+], a
+	ld a, HIGH(EntryCheck)
+	ld [hl+], a
+	ld a, 2 + DRAIN_E
+	ld [hl+], a             ; the charge
+	call AddCharge
+	ld a, 2
+	ld [hl+], a             ; padlen
+	ld a, e
+	ld [hl+], a
+	ld a, d
+	ld [hl+], a             ; the destination
+	ld a, LOW(CopyEven0 - 5)
+	ld [hl+], a
+	ld a, HIGH(CopyEven0 - 5)
+	ld [hl+], a             ; the copier's last pair
+	ld a, b
+	ld [hl+], a
+	ld a, c
+	ld [hl+], a             ; the two bytes
+	ld a, l
+	ldh [hQTail], a
+	ld a, h
+	ldh [hQTail + 1], a
+	ld hl, hPendingCount
+	inc [hl]
+	ret
+ENDC
 
 ; In: DE = destination, HL = source, B = length (1 to 128, within one
 ; page). Out: DE and HL past the bytes queued; B kept.

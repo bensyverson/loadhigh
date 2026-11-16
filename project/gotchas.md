@@ -240,7 +240,7 @@ ldh-gb's multi-byte rows (add, subtract, compare) walk a value's bytes in a carr
 
 ## 2026-11-16 — Any change to the hardware layer's asm moves `measure_display_off`'s goldens
 
-`crates/ldh/tests/it/measure_display_off.rs` holds `ldh measure`'s exact output for `fixtures/programs/plat.ldh` with `--passes none`, tick by tick (a gameplay worst of 15,872 and a display-off tick of 20,435 M-cycles on 2026-11-16), so a change to `crates/ldh-gb/src/*.asm` — even one that only makes it cheaper — fails the warm suite there, and the fix is to re-run `ldh measure` and update both the JSON asserts and the text golden. It read as a behavioral break the first time (leaf `tsDkvT`).
+`crates/ldh/tests/it/measure_display_off.rs` holds `ldh measure`'s exact output for `fixtures/programs/plat.ldh` with `--passes none`, tick by tick, and those figures move with every change to the hardware layer, so a change to `crates/ldh-gb/src/*.asm` — even one that only makes it cheaper — fails the warm suite there, and the fix is to re-run `ldh measure` and update both the JSON asserts and the text golden. It read as a behavioral break the first time (leaf `tsDkvT`).
 
 ## 2026-11-16 — The scroller's `hold right` tests kill their hero at the first walker
 

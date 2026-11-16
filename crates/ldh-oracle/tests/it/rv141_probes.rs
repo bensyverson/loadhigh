@@ -4,9 +4,9 @@
 //! red probe is a finding. The green ones pin what the oracle's other
 //! cases do not reach: the whole ldh-oracle suite stayed green with
 //! QTickBegin's room to the end two bytes too large, which the first
-//! probe's cells catch. The red ones, ignored as `red: rv141 …`, are
-//! older than 3d199c32 (each is red on its parent's queue.asm and
-//! maps.asm too).
+//! probe's cells catch. The ones that were red, older than 3d199c32
+//! (each red on its parent's queue.asm and maps.asm too), are green since
+//! leaves xuQDza (F1) and BO2BZy (F2).
 
 use crate::rv114_probes::{must_agree, ticks};
 use crate::text_cells::cell_differences;
@@ -139,7 +139,6 @@ start Level
 "#;
 
 #[test]
-#[ignore = "red: rv141 F2: MapSetTile queues one cell-8 byte for a cell-16 map's settile (pre-existing)"]
 fn rv141_settile_on_a_cell16_map_agrees() {
     must_agree("r141cell16", CELL16_SETTILE, &ticks(8));
 }
@@ -195,13 +194,11 @@ fn rv141_a_lagging_tick_without_a_hud_agrees() {
 }
 
 #[test]
-#[ignore = "red: rv141 F1: with a HUD, STAT wakes MainLoop's halt and a tick starts before the VBlank takes the published frame (pre-existing)"]
 fn rv141_a_lagging_tick_with_a_hud_agrees() {
     must_agree("r141lag", &lagging_hud(), &ticks(120));
 }
 
 #[test]
-#[ignore = "red: rv141 F1: with a HUD, STAT wakes MainLoop's halt and a tick starts before the VBlank takes the published frame (pre-existing)"]
 fn rv141_a_lagging_tick_with_a_hud_draws_what_the_interpreter_draws() {
     let Some(differ) = cell_differences("r141-lag", &lagging_hud(), 120) else {
         return;

@@ -136,7 +136,12 @@ ENDC
 ; (a scene's first tick, 04 §7 ▸ Scene start) no VBlank comes, so main
 ; code stands in for steps 2 and 3, landing the published frame
 ; unbudgeted before the tick and after it, then turns the LCD on (06 ▸
-; Interrupts step 1).
+; Interrupts step 1). With a write queue, Publish clears hTickReady, so a
+; tick starts only on a VBlank since its predecessor ended, which took
+; that tick's published frame: a tick never starts while a frame is
+; untaken (04 §7, the tick-locked drain), though a HUD's split also
+; wakes the halt, and a VBlank during a tick that overran is forgotten,
+; as the interpreter's lag frame is (review rv141 F1).
 MainLoop:
 IF DEF(QUEUE)
 	ldh a, [hLcdOff]
@@ -163,9 +168,10 @@ ENDC
 	ldh a, [hLcdOff]
 	ldh [hTickOff], a
 	call QTickBegin
-ENDC
+ELSE
 	xor a
 	ldh [hTickReady], a
+ENDC
 	call Phase1
 	call TickScene
 	call Phase5

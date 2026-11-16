@@ -364,9 +364,11 @@ impl Lower<'_> {
             return Ok(());
         };
         let hw = self.m.profile().maps;
+        // A `cell 16` map's cell is two hardware tiles a side.
+        let side = u16::from(d.cell / 8).max(1);
         let bounds = [
-            (d.rows.first().map_or(0, Vec::len), hw.width_tiles),
-            (d.rows.len(), hw.height_tiles),
+            (d.rows.first().map_or(0, Vec::len), hw.width_tiles / side),
+            (d.rows.len(), hw.height_tiles / side),
         ];
         for (arg, (cells, hw)) in xy.iter().zip(bounds) {
             let Arg::Value(e) = arg else { continue };

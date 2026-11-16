@@ -44,19 +44,24 @@ MapTileAt::
 ; streamer's (not built), stops the ROM at MapPastHardware. It reads the
 ; cell as MapCell does, but keeps the descriptor in DE as it goes, since
 ; the tile it queues needs its first tile and the picture's origin: two
-; reads of it, and of the cell, are one. DE kept.
+; reads of it, and of the cell, are one. DE kept. A `cell 16` map's
+; settile is MapSetTile16's (below), which the emitter calls for one.
 IF DEF(QUEUE)
-MapSetTile::
+; The steps both settiles share: the bounds, the shadow cell, then HL = the descriptor's first
+; tile, DE = the descriptor, B = cy and C = cx; \1 is the hardware map's
+; cells a side (32 tiles over the cell's tiles a side), \2 the exit a
+; cell off the map takes (`pop de`, `ret`), within a `jr`.
+MACRO MAP_SET_SHADOW
 	push de
 	ldh [hMapH], a
 	ldh a, [hMapX + 1]
 	and a
-	jr nz, .done            ; a column below 0 or past 255 is off the map
+	jr nz, \2               ; a column below 0 or past 255 is off the map
 	ldh a, [hMapX]
 	ld c, a                 ; C = the cell's column
 	ldh a, [hMapY + 1]
 	and a
-	jr nz, .done            ; a row below 0 or past 255 is off the map
+	jr nz, \2               ; a row below 0 or past 255 is off the map
 	ldh a, [hMapY]
 	ld b, a                 ; B = its row
 	ldh a, [hMapH]
@@ -65,18 +70,18 @@ MapSetTile::
 	ld e, l                 ; DE = the descriptor
 	ld a, c
 	cp [hl]
-	jr nc, .done            ; cx >= the map's width
+	jr nc, \2               ; cx >= the map's width
 	inc hl
 	ld a, b
 	cp [hl]
-	jr nc, .done            ; cy >= its height
+	jr nc, \2               ; cy >= its height
 	inc hl
 	inc hl                  ; the row table's word
 	ld a, c
-	cp 32
+	cp \1
 	jp nc, MapPastHardware
 	ld a, b
-	cp 32
+	cp \1
 	jp nc, MapPastHardware
 	ld a, [hl+]
 	ld h, [hl]
@@ -112,6 +117,10 @@ MapSetTile::
 	adc h
 	sub l
 	ld h, a                 ; its first tile
+ENDM
+
+MapSetTile::
+	MAP_SET_SHADOW 32, .done
 	ldh a, [hMapT]
 	add [hl]                ; + the map's first tile
 	ldh [hMapT], a
@@ -141,6 +150,63 @@ MapSetTile::
 .done
 	pop de
 	ret
+
+IF DEF(SETTILE16)
+; settile on a `cell 16` map: the shadow cell = the kind, then the cell's
+; two tile rows, each a two-byte entry, top first, as the interpreter
+; queues them (ldh-interp assets.rs ▸ queue_cell): kind k shows C + 4k
+; and C + 4k + 1 at origin + 64 cy + 2 cx, C + 4k + 2 and + 3 a row
+; below (C the map's first tile; MapPictureRow16). One past the hardware
+; map's 16 cells a side stops the ROM at MapPastHardware. DE kept.
+MapSetTile16::
+	MAP_SET_SHADOW 16, MapSetTile.done
+	ldh a, [hMapT]
+	add a
+	add a
+	add [hl]                ; C + 4k
+	ldh [hMapT], a
+	inc hl
+	ld a, [hl+]
+	ld e, a
+	ld d, [hl]              ; DE = the picture's origin
+	ld l, b
+	ld h, 0
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	add hl, hl              ; 64 cy: two hardware rows a cell
+	ld a, c
+	add a                   ; 2 cx, below 32
+	add l
+	ld l, a
+	adc h
+	sub l
+	ld h, a
+	add hl, de
+	ld d, h
+	ld e, l                 ; DE = the cell's top-left tile
+	ldh a, [hMapT]
+	ld b, a
+	inc a
+	ld c, a
+	call QAppendPair
+	ld a, e
+	add 32
+	ld e, a
+	adc d
+	sub e
+	ld d, a                 ; a row below
+	ldh a, [hMapT]
+	add 2
+	ld b, a
+	inc a
+	ld c, a
+	call QAppendPair
+	pop de
+	ret
+ENDC
 
 MapPastHardware:
 	ld b, b
