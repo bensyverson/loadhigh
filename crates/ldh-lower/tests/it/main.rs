@@ -9,6 +9,7 @@ mod rv113_lowering;
 mod rv121_probes;
 mod rv126_fixes;
 mod rv129_probes;
+mod rv131_probes;
 mod shapes;
 mod sok_refusals;
 mod sprites;
