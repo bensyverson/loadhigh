@@ -80,6 +80,17 @@ impl Lower<'_> {
         let ast::Spawned::Kind(k) = spawn.kind else {
             return Err(self.unsupported("a spawn of a protocol", o));
         };
+        if let ast::SpawnTarget::Pool(p) = spawn.into
+            && self.m.p.pools[p.index()].recycle
+        {
+            // 04 ▸ 3: a full `recycle` pool's spawn replaces its oldest
+            // member at the statement (its `finally` bodies, its generation,
+            // the spawn order), none of which the ROM keeps (review rv131 F6).
+            return Err(self.unsupported(
+                "a spawn into a `recycle` pool (its replacement of the oldest member when full)",
+                o,
+            ));
+        }
         let kind = self.m.kind_ix(k);
         let group = match spawn.into {
             // Every spawn the code lowering meets is one a scene's code
@@ -90,7 +101,12 @@ impl Lower<'_> {
                     self.m.at(o)
                 ))
             })?,
-            ast::SpawnTarget::Pool(p) => self.statics.pool_group(p),
+            ast::SpawnTarget::Pool(p) => self.statics.pool_group(p).ok_or_else(|| {
+                LowerError::Internal(format!(
+                    "{}: a spawn into a pool no scene holds",
+                    self.m.at(o)
+                ))
+            })?,
             ast::SpawnTarget::Param(_) => {
                 return Err(self.unsupported("a spawn into a pool parameter", o));
             }

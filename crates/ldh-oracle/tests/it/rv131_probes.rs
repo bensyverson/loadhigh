@@ -3,7 +3,7 @@
 //! division, cell-16 maps): small programs built through gbcli and
 //! compared with the interpreter tick by tick. A red probe is a finding.
 
-use crate::rv114_probes::{must_agree, ticks};
+use crate::rv114_probes::{agrees_or_is_refused, must_agree, ticks};
 
 /// A record passed by value to a task arrives by its place's address
 /// (calls.rs ▸ store_args, `one_place`), so a change to that place
@@ -28,7 +28,6 @@ start S
 "#;
 
 #[test]
-#[ignore = "red probe: rv131 F1"]
 fn rv131_a_record_passed_to_a_task_is_its_value_at_the_await() {
     must_agree("rv131-task-alias", TASK_RECORD_ALIAS, &ticks(8));
 }
@@ -72,9 +71,13 @@ start S
 "#;
 
 #[test]
-#[ignore = "red probe: rv131 F2"]
 fn rv131_a_scene_field_reference_to_a_killed_actor_agrees() {
-    must_agree("rv131-field-ref", FIELD_REF_KILLED, &ticks(10));
+    agrees_or_is_refused(
+        "rv131-field-ref",
+        FIELD_REF_KILLED,
+        &ticks(10),
+        "a reference to an actor kept in a scene field",
+    );
 }
 
 /// A task holding a reference across its wait in a program with no
@@ -112,9 +115,13 @@ start S
 "#;
 
 #[test]
-#[ignore = "red probe: rv131 F6"]
 fn rv131_a_task_reference_replaced_by_a_recycle_spawn_agrees() {
-    must_agree("rv131-task-recycle", TASK_REF_RECYCLED, &ticks(8));
+    agrees_or_is_refused(
+        "rv131-task-recycle",
+        TASK_REF_RECYCLED,
+        &ticks(8),
+        "`recycle` pool",
+    );
 }
 
 /// One handler's `await` site entered again while the first is still in
@@ -316,9 +323,13 @@ start S
 "#;
 
 #[test]
-#[ignore = "red probe: rv131 F6"]
 fn rv131_a_recycle_spawn_when_full_agrees() {
-    must_agree("rv131-recycle", RECYCLE, &ticks(6));
+    agrees_or_is_refused(
+        "rv131-recycle",
+        RECYCLE,
+        &ticks(6),
+        "a spawn into a `recycle` pool",
+    );
 }
 
 /// A walk over a protocol with three groups (a pool, a single kind,
@@ -627,7 +638,6 @@ start S
 "#;
 
 #[test]
-#[ignore = "red probe: rv131 F5"]
 fn rv131_signed_division_agrees_or_is_refused() {
     must_agree("rv131-signed-div", SIGNED_DIV, &ticks(5));
 }
@@ -651,7 +661,6 @@ start S
 "#;
 
 #[test]
-#[ignore = "red probe: rv131 F5"]
 fn rv131_a_signed_remainder_by_a_power_of_two_agrees() {
     must_agree("rv131-signed-rem", SIGNED_REM, &ticks(6));
 }
@@ -755,7 +764,64 @@ start S
 "#;
 
 #[test]
-#[ignore = "red probe: rv131 F3"]
 fn rv131_a_task_holding_a_reference_in_a_record_agrees_or_is_refused() {
-    must_agree("rv131-task-rec-ref", TASK_RECORD_REF, &ticks(10));
+    agrees_or_is_refused(
+        "rv131-task-rec-ref",
+        TASK_RECORD_REF,
+        &ticks(10),
+        "a task holding a reference to an actor",
+    );
+}
+
+/// Leaf Xzv78R: a `v2` passed by value to a task is its value at the
+/// `await` too (F1's vector case).
+const TASK_VECTOR_ALIAS: &str = r#"game TaskVec { target: dmg, edition: 1 }
+var cur: v2 = (1, 2)
+var out: px = 0
+task show(p: v2) {
+  wait 2
+  out = p.x + p.y
+}
+scene S {
+  every frame { cur.x += 1 }
+  await show(cur)
+  loop { yield }
+}
+start S
+"#;
+
+#[test]
+fn rv131_a_vector_passed_to_a_task_is_its_value_at_the_await() {
+    must_agree("rv131-task-vec", TASK_VECTOR_ALIAS, &ticks(6));
+}
+
+/// Leaf Xzv78R: signed `i16` `/` and `%` with negative divisors, and
+/// `-128 / 1`.
+const SIGNED_DIV16: &str = r#"game SignedDiv16 { target: dmg, edition: 1 }
+var s: i16 = -1000
+var d: i16 = -7
+var q: i16 = 0
+var r: i16 = 0
+var m: i8 = -128
+var q8: i8 = 0
+var r8: i8 = 0
+scene S {
+  every frame {
+    q = s / d
+    r = s % d
+    q8 = m / 1
+    r8 = m % -3
+    s += 377
+    d += 3
+    if d == 0 { d = 1 }
+    m +%= 41
+  }
+  loop { yield }
+}
+start S
+"#;
+
+#[test]
+fn rv131_signed_i16_division_agrees() {
+    must_agree("rv131-signed-div16", SIGNED_DIV16, &ticks(8));
 }

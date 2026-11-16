@@ -205,6 +205,7 @@ impl Statics {
         for &e in &m.events {
             word(format!("wEv_{}", p.events[e.index()].name), 3, &mut at);
         }
+        crate::ends::refuse_stored_refs(m)?;
         let mut vars = HashMap::new();
         let mut var_fields = Vec::new();
         for &g in &m.vars {
@@ -339,11 +340,10 @@ impl Statics {
             .ok_or_else(|| LowerError::Internal(format!("kind {kind} has no field {}", f.index())))
     }
 
-    pub fn pool_group(&self, p: ast::PoolId) -> usize {
-        self.groups
-            .iter()
-            .position(|g| g.pool == Some(p))
-            .expect("every pool a spawn names has a group")
+    /// Pool `p`'s slot group: None for a pool no scene's code spawns
+    /// into, whose every walk is empty.
+    pub fn pool_group(&self, p: ast::PoolId) -> Option<usize> {
+        self.groups.iter().position(|g| g.pool == Some(p))
     }
 
     pub fn single_group(&self, kind: usize) -> Option<usize> {

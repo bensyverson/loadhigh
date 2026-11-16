@@ -291,7 +291,9 @@ pub(crate) fn scene_map(
     for s in &map.spawns {
         let kind = m.kind_ix(s.kind);
         let group = match s.pool {
-            Some(p) => statics.pool_group(p),
+            Some(p) => statics
+                .pool_group(p)
+                .ok_or_else(|| LowerError::Internal("a legend pool with no group".into()))?,
             None => statics
                 .single_group(kind)
                 .ok_or_else(|| LowerError::Internal("a legend kind with no slot".into()))?,

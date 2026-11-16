@@ -49,7 +49,9 @@ impl Lower<'_> {
         o: &Origin,
     ) -> Result<(), LowerError> {
         let groups = match set.kind {
-            ExprKind::Name(Name::Pool(pid)) => vec![self.statics.pool_group(pid)],
+            // A pool no code spawns into is always empty: the answer is
+            // its start value (review rv131 F4).
+            ExprKind::Name(Name::Pool(pid)) => self.statics.pool_group(pid).into_iter().collect(),
             ExprKind::Name(Name::Protocol(p)) => {
                 let kinds = crate::protocols::conformers(self.m, p);
                 self.walk_groups(&kinds, o)?

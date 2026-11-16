@@ -27,6 +27,7 @@ mod code_waits;
 mod compare;
 mod composite;
 mod effects;
+mod ends;
 mod equality;
 mod error;
 mod expr;

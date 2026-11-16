@@ -167,7 +167,9 @@ impl Lower<'_> {
                 let ast::ExprKind::Name(ast::Name::Pool(pid)) = pool.kind else {
                     return Err(self.unsupported("a `for` over a pool parameter", o));
                 };
-                (item, vec![self.statics.pool_group(pid)])
+                // A pool no code spawns into is always empty, so its
+                // `for` walks nothing (review rv131 F4).
+                (item, self.statics.pool_group(pid).into_iter().collect())
             }
             ast::ForSource::Protocol { item, protocol } => {
                 let kinds = crate::protocols::conformers(self.m, *protocol);

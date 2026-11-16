@@ -277,6 +277,18 @@ impl Lower<'_> {
                 );
             }
             ExprKind::Binary { op, lhs, rhs, .. } if arith(*op).is_some() => {
+                // ldh-gb divides one- and two-byte integers (patterns.md
+                // Errata 43, 55); a fixed-point quotient shifts its dividend
+                // by the fraction bits first (ldh-tables arith.rs), which
+                // has no row.
+                if matches!(op, BinaryOp::Arith(BinOp::Div | BinOp::Rem))
+                    && (dst.ty().fixed() || dst.ty().bytes() > 2)
+                {
+                    return Err(self.unsupported(
+                        "`/` or `%` of a fixed-point value or one wider than two bytes",
+                        o,
+                    ));
+                }
                 // A fresh temporary, which nothing else reads, takes the
                 // left side's value itself, saving one temporary's bytes.
                 let fresh = matches!(dst, Operand::Tmp { index, ty }

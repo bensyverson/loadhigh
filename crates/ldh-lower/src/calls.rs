@@ -140,7 +140,7 @@ impl Lower<'_> {
         };
         let id = id.index();
         let frame = self.frame_of(id, o)?;
-        self.store_args(&frame, &c.args, o)?;
+        self.store_args(&frame, &c.args, o, false)?;
         self.op(
             o,
             Op::Call {
@@ -156,12 +156,17 @@ impl Lower<'_> {
 
     /// Each argument into its parameter's place in `frame` (K1, K2): every
     /// argument evaluated, and any call in it made, before the first
-    /// store.
+    /// store. A record or vector that is one place's leaves is passed by
+    /// that place's address, which the checker's exclusivity rule keeps a
+    /// callee that cannot wait from writing; `copied` (a task's frame,
+    /// read across waits while other trails may write that place) copies
+    /// it into the frame's scratch slot instead (review rv131 F1).
     pub(crate) fn store_args(
         &mut self,
         frame: &Frame,
         args: &[Arg],
         o: &Origin,
+        copied: bool,
     ) -> Result<(), LowerError> {
         let c = args;
         if frame.params.len() != c.len() {
@@ -215,7 +220,7 @@ impl Lower<'_> {
                             }
                         }
                         Store::Data(*at, bytes)
-                    } else if !from_call && one_place(&parts, leaves) {
+                    } else if !copied && !from_call && one_place(&parts, leaves) {
                         Store::Addr(*at, parts[0].clone())
                     } else {
                         // A computed value, or a `fn`'s, whose `ret` slot

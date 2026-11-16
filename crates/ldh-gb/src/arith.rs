@@ -44,6 +44,40 @@ fn div(
         }
     }
     a.op("call DivU16");
+    div_result(a, quotient, dst)
+}
+
+/// Errata 55: a signed integer `Div` or `Rem` of one or two bytes, both
+/// operands sign-extended to two bytes, then `DivS16` (div.asm: the
+/// quotient truncated toward zero, the remainder of the dividend's sign,
+/// as ldh-tables arith.rs ▸ trunc_div).
+fn div_signed(
+    a: &mut Asm,
+    quotient: bool,
+    dst: &Operand,
+    x: &Operand,
+    b: &Operand,
+) -> Result<(), EmitError> {
+    let n = width(dst);
+    for (o, word) in [(x, "hDivN"), (b, "hDivD")] {
+        load_byte(a, o, 0);
+        a.op(format!("ldh [{word}], a"));
+        if n > 1 {
+            load_byte(a, o, 1);
+        } else {
+            // The sign bit into carry, then 0 or $FF.
+            a.op("add a");
+            a.op("sbc a");
+        }
+        a.op(format!("ldh [{word} + 1], a"));
+    }
+    a.op("call DivS16");
+    div_result(a, quotient, dst)
+}
+
+/// The quotient (`hDivN`) or the remainder (`hDivR`) into `dst`.
+fn div_result(a: &mut Asm, quotient: bool, dst: &Operand) -> Result<(), EmitError> {
+    let n = width(dst);
     let from = if quotient { "hDivN" } else { "hDivR" };
     for i in 0..n {
         a.op(format!("ldh a, [{from} + {i}]"));
@@ -143,6 +177,9 @@ pub(crate) fn bin(
     }
     if matches!(op, Arith::SatAdd | Arith::SatSub) {
         return crate::wide::bin(a, op, dst, x, b);
+    }
+    if matches!(op, Arith::Div | Arith::Rem) && dst.ty().integer() && width(dst) <= 2 {
+        return div_signed(a, op == Arith::Div, dst, x, b);
     }
     let m = arith_mnemonic(op, true).ok_or_else(no_row)?;
     let in_place = dst == x;

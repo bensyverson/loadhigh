@@ -8,7 +8,6 @@ use ldh_tables::Scalar;
 
 use crate::LowerError;
 use crate::code::Lower;
-use crate::statics::visit;
 
 impl Lower<'_> {
     /// `place = value`; a record or vector a leaf at a time (parts.rs).
@@ -83,9 +82,9 @@ impl Lower<'_> {
         let (ast::Spawned::Kind(k), ast::SpawnTarget::Single) = (spawn.kind, spawn.into) else {
             return Err(self.unsupported("a reference to a pooled actor", o));
         };
-        if kills_anywhere(self.m.p) {
+        if crate::ends::actors_end(self.m.p) {
             return Err(self.unsupported(
-                "a reference to an actor a `kill` can end (K5's generation check)",
+                "a reference to an actor a `kill` can end (or a `recycle` pool; K5's generation check)",
                 o,
             ));
         }
@@ -151,30 +150,6 @@ impl Lower<'_> {
             _ => Err(self.unsupported("this call", o)),
         }
     }
-}
-
-/// Whether any `kill` statement is in the program.
-pub(crate) fn kills_anywhere(p: &ast::Program) -> bool {
-    let mut found = false;
-    let mut see = |b: &ast::Block| {
-        visit(b, &mut |s| found |= matches!(s.kind, StmtKind::Kill(_)));
-    };
-    for k in &p.kinds {
-        for h in &k.handlers {
-            see(&h.body.block);
-        }
-        see(&k.script.block);
-    }
-    for s in &p.scenes {
-        for h in &s.handlers {
-            see(&h.body.block);
-        }
-        see(&s.script.block);
-    }
-    for c in &p.callables {
-        see(&c.body.block);
-    }
-    found
 }
 
 /// Whether a place holds an actor's animation (`anim`, which may be none).
