@@ -81,6 +81,7 @@ ldh help <CODE> shows one code's page:
   D-ASSET-MISSING                  error    {kind} {name}: {path} not found
   D-ASSET-FRAME-COUNT              error    {file} has {have} frames; the declaration names {named}
   D-ASSET-SIZE                     error    {kind} {name} is {size}; a {kind}'s sides are whole tiles, multiples of 8
+  D-TONE-NOTE                      error    sfx {name}: {note} is no note from C2 to C8 (a letter A to G, s for a sharp, then the octave)
   D-ASSET-PATH                     error    {kind} {name}: {path} is not in assets/bg/, assets/sprites/ or assets/tiles/
   D-PALETTE-NAME                   error    palette {name}: a palette name is lowercase letters, digits and _ (and not dmg)
   D-ORDER                          error    {first} at :{first_line} comes before {second} at :{second_line}

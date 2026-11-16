@@ -191,6 +191,10 @@ pub(super) fn asset(p: &mut Parser) -> bool {
             }
             N::Sfx => {
                 p.name();
+                if p.eat(T::Colon) {
+                    sfx_tone(p);
+                    return;
+                }
                 while p.at(T::Ident) && !p.at_word("from") {
                     p.name();
                 }
@@ -221,6 +225,29 @@ pub(super) fn asset(p: &mut Parser) -> bool {
         }
     });
     true
+}
+
+/// `tone NOTE (to NOTE)? for INT`, after an inline `sfx`'s `:` (rulings ▸
+/// Ninety-fourth round 5): a note is any word not reserved, which the
+/// checker reads (D-TONE-NOTE).
+fn sfx_tone(p: &mut Parser) {
+    node(p, N::SfxTone, |p| {
+        p.expect_word("tone");
+        note(p);
+        if p.eat_word("to") {
+            note(p);
+        }
+        p.expect_word("for");
+        p.expect(T::Int, "an integer");
+    });
+}
+
+fn note(p: &mut Parser) {
+    if p.at(T::Ident) && !crate::keyword::is_reserved(p.text()) {
+        p.bump();
+    } else {
+        p.error("a note such as E6");
+    }
 }
 
 fn from_clause(p: &mut Parser) {

@@ -12,3 +12,4 @@ palette brown (#fff, #ca8, #864, #000)
 picture title_pic 160x144 from "assets/bg/title.png"
 song overworld from "assets/music/overworld.uge"
 sfx jump coin hurt from "assets/sfx/game.sfx"
+sfx blip: tone E6 to A6 for 4                    // one tone written here, gliding up: no file

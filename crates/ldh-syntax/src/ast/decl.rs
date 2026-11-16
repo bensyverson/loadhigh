@@ -32,6 +32,33 @@ views! {
     HudOverlay = HudOverlay;
     /// `messages rows 4 at row 14`, a scene setting.
     MessagesDecl = MessagesDecl;
+    /// `tone E6 to A6 for 4`, an `sfx` declared inline (rulings ▸
+    /// Ninety-fourth round 5, question 608).
+    SfxTone = SfxTone;
+}
+
+impl<'a> SfxTone<'a> {
+    /// The note it starts on, as written.
+    pub fn from(&self) -> Option<Name<'a>> {
+        self.0.words().nth(1)
+    }
+
+    /// The note it glides to, as written; None without `to`.
+    pub fn to(&self) -> Option<Name<'a>> {
+        let mut words = self.0.words().skip(2);
+        words.next().filter(|w| w.text == "to")?;
+        words.next()
+    }
+
+    /// Its length in ticks, as written.
+    pub fn length(&self) -> Option<&'a str> {
+        int_texts(self.0).next()
+    }
+
+    /// The length's token.
+    pub fn length_token(&self) -> Option<crate::Token> {
+        self.0.tokens().find(|t| t.kind == TokenKind::Int)
+    }
 }
 
 impl<'a> MessagesDecl<'a> {
@@ -265,6 +292,12 @@ impl<'a> Item<'a> {
 
     fn view(&self) -> Node<'a> {
         Node::new(self.node, self.source)
+    }
+
+    /// An `sfx` declared inline, its tone; None for the file form and for
+    /// other items.
+    pub fn sfx_tone(&self) -> Option<SfxTone<'a>> {
+        self.view().children().find_map(SfxTone::cast)
     }
 
     pub fn callable(&self) -> Option<Callable<'a>> {

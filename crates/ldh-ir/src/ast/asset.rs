@@ -3,8 +3,9 @@
 //! tileset's tile properties, and a map's cells and legend spawns; and
 //! what the asset pipeline and `blit` read from the declaration (questions
 //! 520 and 541): a sprite's size and target sheets, a picture's size, a
-//! font's width and an `animtiles`' frame lists. The pixels and sounds are
-//! the asset pipeline's and are not here.
+//! font's width and an `animtiles`' frame lists; and an inline `sfx`'s one
+//! tone. The pixels and the sounds of files are the asset pipeline's and
+//! are not here.
 
 use super::call::SpawnArg;
 use super::decl::Size;
@@ -42,6 +43,20 @@ pub enum AssetData {
         props: Vec<TileProp>,
     },
     Map(MapData),
+    /// An `sfx` declared inline as one tone (03 ▸ An `sfx` declared
+    /// inline; 04 §7a ▸ An inline tone).
+    Tone(Tone),
+}
+
+/// `tone E6 to A6 for 4`: the note it starts on and the note it glides
+/// to, each in semitones above C1 (std.sound's `pitch(note)`; C2 to C8,
+/// 12 to 84), the same note where no `to` is written; and its length in
+/// ticks, 1 to 255.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tone {
+    pub from: u8,
+    pub to: u8,
+    pub ticks: u8,
 }
 
 /// `dmg "art/hero.dmg.png"`: a sprite's sheet for one target, the file as

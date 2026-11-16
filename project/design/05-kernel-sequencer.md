@@ -79,7 +79,7 @@ The declaration is for a program that plays a voice directly and continuously: t
 
 What an effect does (it starts with the next published frame, holds the voices it uses for its length, lets the music keep its time, goes through the same image, and is dropped on a voice the scene owns) is normative in 04 §7a ▸ Effects since Revision 7, and two effects at once are still the integrator's, not ruled. The player drops a strike on an owned voice before it makes the call, which is why the interpreter's stop (▸ Who owns a voice) is the program's alone.
 
-This replaces the first version's "an effect borrows one voice". What the `sfx` text looks like is 09's (▸ Where it lands), and who reads it is [question 109](11-open-questions.md).
+This replaces the first version's "an effect borrows one voice". What the `sfx` text looks like is 09's (▸ Where it lands), and who reads it is [question 109](11-open-questions.md). (**Revision 476 (2026-11-15, rulings ▸ Ninety-fourth round 5, [question 608](11-answered-questions.md), leaf `a640Bz`):** an effect may also be one tone declared in the source, `sfx blip: tone E6 to A6 for 4`, which the player strikes, tunes as it slides and stops on `pulse2` through this module's own calls; 04 §7a ▸ An inline tone is normative.)
 
 ## Timing and the oracle
 

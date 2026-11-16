@@ -9,7 +9,8 @@
 //! an animation whose cycle passes the 2-byte counter (D-COUNT-RANGE at its
 //! `every`), a picture's or sprite's size of no whole tiles (D-ASSET-SIZE,
 //! rulings ▸ Eighty-ninth round 5, question 573 (a)) and an `animtiles`
-//! whose frames span tilesets (D-ANIMTILES-TILESET, review rv107 F4).
+//! whose frames span tilesets (D-ANIMTILES-TILESET, review rv107 F4), and
+//! an inline `sfx`'s note or length out of range (asset_tones.rs).
 //! Each is read from the CST, as the walk read its checks, and
 //! kept whatever else the program reports (moved_checks.rs). asset_maps.rs
 //! and asset_data.rs ask the same functions here, so a refused map or
@@ -199,6 +200,7 @@ impl Elab<'_, '_> {
                     }
                     ItemKind::Picture => self.size_refusal(parse, node, item.kind, name),
                     ItemKind::Animtiles => self.animtiles_tileset(parse, &item, name),
+                    ItemKind::Sfx => self.tone_refusals(parse, &item, name),
                     _ => {}
                 }
             }

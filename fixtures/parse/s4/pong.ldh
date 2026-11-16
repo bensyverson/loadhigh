@@ -6,7 +6,10 @@ game Pong { target: dmg, edition: 1 }
 
 sprite paddle 8x24 (bar)
 sprite ball 8x8 (dot)
-sfx blip bloop point
+sfx blip: tone E6 to A6 for 4                 // the player's paddle: a slide up, "doo-ee"
+sfx blip_cpu: tone A5 to D6 for 4             // the CPU's, a fifth lower
+sfx bloop: tone G5 for 3                      // a wall
+sfx point: tone C5 to C6 for 15               // a point, an octave up
 
 enum Side { player, cpu }
 
@@ -42,7 +45,7 @@ actor Ball 8x8 sprite ball {
       vx = -vx
       hits += 1
       if hits % 4 == 0 && abs(vx) < 3 { vx += sign(vx) }
-      play blip
+      if p.cpu { play blip_cpu } else { play blip }
     }
   }
   every frame when moving {

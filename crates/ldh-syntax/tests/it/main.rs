@@ -15,6 +15,7 @@ mod forty_seventh_round;
 mod holes;
 mod if_var;
 mod lexer;
+mod ninety_fourth_round;
 mod node_range;
 mod recovery;
 mod rev92_probes;

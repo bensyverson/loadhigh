@@ -41,6 +41,9 @@ pub enum NodeKind {
     Picture,
     Font,
     Sfx,
+    /// `tone E6 to A6 for 4`, an `sfx` declared inline (rulings ▸
+    /// Ninety-fourth round 5, question 608).
+    SfxTone,
     Song,
     Palette,
     Tilepal,

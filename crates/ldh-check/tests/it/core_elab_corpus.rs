@@ -82,7 +82,7 @@ const KNOWN: &[(&str, &str)] = &[
 /// wrong (a name no declaration gives) or that the typed AST cannot say.
 /// Kept apart from `KNOWN` so the two lists change apart.
 const ALSO_KNOWN: &[(&str, &str)] = &[
-    // 01-language.L154.ldh (a union payload of type `foes.Index` with no
+    // 01-language.L157.ldh (a union payload of type `foes.Index` with no
     // `foes`), Parse.protocol_declaration.1.ldh and
     // Parse.protocol_field_marked_let_is_read_only.ldh (a protocol field
     // of a type no declaration gives) left when both checkers resolved

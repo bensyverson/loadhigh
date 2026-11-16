@@ -29,7 +29,10 @@ game Pong { target: dmg, edition: 1 }
 
 sprite paddle 8x24 (bar)
 sprite ball 8x8 (dot)
-sfx blip bloop point
+sfx blip: tone E6 to A6 for 4                 // the player's paddle: a slide up, "doo-ee"
+sfx blip_cpu: tone A5 to D6 for 4             // the CPU's, a fifth lower
+sfx bloop: tone G5 for 3                      // a wall
+sfx point: tone C5 to C6 for 15               // a point, an octave up
 
 enum Side { player, cpu }
 
@@ -65,7 +68,7 @@ actor Ball 8x8 sprite ball {
       vx = -vx
       hits += 1
       if hits % 4 == 0 && abs(vx) < 3 { vx += sign(vx) }
-      play blip
+      if p.cpu { play blip_cpu } else { play blip }
     }
   }
   every frame when moving {
@@ -118,7 +121,7 @@ scene Title {
 start Title
 ```
 
-That is game 1 as specified: 91 lines including comments and blanks, 806 tokens by `python3 -I scripts/tokcount.py` on the extracted block (the regex approximation; the header of its output names the method, and it overcounts symbol-heavy text; **Revision 2:** was 87 lines and 733 tokens before the fixes below, which added the pool, the guard, the hoisted `rand` and three comments). Acceptance P1–P7 become `test` blocks beside it ([07-toolchain-cli.md](07-toolchain-cli.md) ▸ ldh test). What the types say about it ([03-types.md](03-types.md), [04-semantics.md](04-semantics.md)): the hitbox defaults to the sprite's size; the two paddles are a `pool`, because a kind without one has a single slot and the second spawn would fail; `Ball` is a single kind, so `Ball.pos.y` in the CPU paddle is read under `Ball.alive`, the guard the single-kind rule requires of an owner that did not spawn it; `b` may live across the waits because `Ball` is never killed and not map-spawned; `rand` is a proc-level effect, so it is called as a statement of its own and never inside an expression; `every frame when moving` is a level guard, so the ball moves on every tick in which `moving` holds; `goto` diverges, so the `else { goto Title }` keeps `b` non-optional (without it `b` would be a `Ball?`, legal and narrowable) even though this spawn cannot fail. The scoring test `<= -8 || >= 160` is "fully past" an edge for an 8-pixel ball, and the serve at y 72 centers an 8-pixel ball on the field's rows 8–143.
+That is game 1 as specified: 91 lines including comments and blanks, 806 tokens by `python3 -I scripts/tokcount.py` on the extracted block (the regex approximation; the header of its output names the method, and it overcounts symbol-heavy text; **Revision 2:** was 87 lines and 733 tokens before the fixes below, which added the pool, the guard, the hoisted `rand` and three comments). (**Revision 475 (2026-11-15, rulings ▸ Ninety-fourth round 5, [question 608](11-answered-questions.md), leaf `a640Bz`):** now 94 lines and 908 tokens by the same command: the three effects named with no file became four inline tones ([03-types.md](03-types.md) ▸ An `sfx` declared inline), a paddle hit playing its own side's, `blip` for the player and `blip_cpu` for the CPU; the pitches are the builder's pick, not tuned by ear ([question 680](11-open-questions.md)). `fixtures/programs/pong.ldh`, spike S2's twin that the frozen traces and the built ROM run, keeps the three silent effects until the ROM plays tones.) Acceptance P1–P7 become `test` blocks beside it ([07-toolchain-cli.md](07-toolchain-cli.md) ▸ ldh test). What the types say about it ([03-types.md](03-types.md), [04-semantics.md](04-semantics.md)): the hitbox defaults to the sprite's size; the two paddles are a `pool`, because a kind without one has a single slot and the second spawn would fail; `Ball` is a single kind, so `Ball.pos.y` in the CPU paddle is read under `Ball.alive`, the guard the single-kind rule requires of an owner that did not spawn it; `b` may live across the waits because `Ball` is never killed and not map-spawned; `rand` is a proc-level effect, so it is called as a statement of its own and never inside an expression; `every frame when moving` is a level guard, so the ball moves on every tick in which `moving` holds; `goto` diverges, so the `else { goto Title }` keeps `b` non-optional (without it `b` would be a `Ball?`, legal and narrowable) even though this spawn cannot fail. The scoring test `<= -8 || >= 160` is "fully past" an edge for an 8-pixel ball, and the serve at y 72 centers an 8-pixel ball on the field's rows 8–143.
 
 > **Revision 1 (2026-11-07).** The example that stood here (8×16 paddles, fractional velocities, first to 7, no Result screen, no rally speed-up) was not game 1 and said it was (review F18). Its size claim ("the whole of game 1", with no figure) is withdrawn with it.
 >

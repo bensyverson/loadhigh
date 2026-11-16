@@ -191,8 +191,9 @@ impl<'a> Exec<'_, 'a> {
         Ok(Val::Num(Value::new(i64::from(is), Scalar::Bool)))
     }
 
-    /// `play s`: the request, which a test's `played` reads; the sound
-    /// itself is std.sound's, through the program's own procs.
+    /// `play s`: the request, which a test's `played` reads, and an
+    /// inline tone's start, which the effect player makes through
+    /// std.sound as the tick publishes (effects.rs).
     pub(crate) fn play_stmt(
         &mut self,
         s: &'a ldh_ir::ast::Expr,
@@ -204,6 +205,7 @@ impl<'a> Exec<'_, 'a> {
             return Err(crate::error::Unsupported::new(crate::value::MISTYPED, at).into());
         };
         self.world.played.push(id);
+        crate::effects::start(self.model, self.world, id);
         Ok(crate::exec::Flow::Next)
     }
 

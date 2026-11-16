@@ -118,6 +118,7 @@ mod template_snapshots;
 mod test_runner;
 mod text_glyph_copies;
 mod text_outside;
+mod tones;
 mod trace_bands;
 mod trace_unions;
 pub(crate) mod traces;

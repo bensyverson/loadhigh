@@ -38,6 +38,7 @@ mod cut;
 mod depth;
 mod dir_vec;
 mod draw;
+mod effects;
 mod error;
 mod eval;
 mod exec;
@@ -224,7 +225,9 @@ impl<'a> Interp<'a> {
         assets::anim_step(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
         raster::fill(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
         view::drain(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
-        // The tick publishes, and its sound with it (04 §7a).
+        // The tick publishes, and its sound with it (04 §7a), an inline
+        // tone's call made first (effects.rs).
+        effects::step(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
         sound::publish(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
         self.world.ticks += 1;
         Ok(())
@@ -370,6 +373,7 @@ pub(crate) fn blank_world<'a>(
         shape: TraceShape::default(),
         sound_step: Default::default(),
         sound: Vec::new(),
+        effect: None,
         change: None,
         stream_left: 0,
         placement: Default::default(),

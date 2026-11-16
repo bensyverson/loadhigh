@@ -483,6 +483,10 @@ catalog! {
         "{kind} {name} is {size}; a {kind}'s sides are whole tiles, multiples of 8",
         "declare {name} {fix}, and draw its art to that size",
         [("kind", "picture"), ("name", "odd"), ("size", "12x8"), ("fix", "16x8")];
+    ToneNote = "D-TONE-NOTE", Never,
+        "sfx {name}: {note} is no note from C2 to C8 (a letter A to G, s for a sharp, then the octave)",
+        "write a note from C2 to C8, such as E6 or Fs5",
+        [("name", "blip"), ("note", "H5")];
     AssetPath = "D-ASSET-PATH", Never,
         "{kind} {name}: {path} is not in assets/bg/, assets/sprites/ or assets/tiles/",
         "move it to {suggested}",

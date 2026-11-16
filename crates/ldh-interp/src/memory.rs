@@ -229,6 +229,8 @@ pub struct World<'a> {
     pub sound_step: ldh_target::sound::SoundStep,
     /// The sound step's writes for the tick just run, the record's `sound`.
     pub sound: Vec<(u16, u8)>,
+    /// The inline tone sounding, if one is (effects.rs).
+    pub effect: Option<crate::effects::Playing>,
     /// The seamless change in progress, if one is (change.rs).
     pub change: Option<crate::change::Change>,
     /// The stream set's tiles not yet queued.

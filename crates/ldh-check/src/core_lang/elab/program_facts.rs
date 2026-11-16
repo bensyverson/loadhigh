@@ -180,6 +180,7 @@ fn fact(
                 ItemKind::Picture => super::asset_forms::picture(node, name),
                 ItemKind::Font => Ok(super::asset_forms::font(item)),
                 ItemKind::Animtiles => Ok(super::asset_forms::animtiles(decls, item, node)),
+                ItemKind::Sfx => Ok(super::asset_tones::data(item).unwrap_or_default()),
                 _ => Ok(ldh_ir::ast::AssetData::None),
             };
             let a = named(&mut prog.assets, &index.assets, name)?;

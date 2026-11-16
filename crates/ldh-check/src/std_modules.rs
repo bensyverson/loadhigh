@@ -294,7 +294,27 @@ impl Qualifier {
     }
 }
 
+/// The key std.sound is kept under when a program reaches it through an
+/// inline tone and not a `use`: no `use` writes it, so `sound.x` resolves
+/// only in a program that uses the module.
+const IMPLIED_SOUND: &str = "std.sound";
+
 impl<'a> Symbols<'a> {
+    /// Brings in std.sound, which an inline tone's effect player calls (04
+    /// §7a ▸ An inline tone), without putting `sound` in the program's
+    /// scope: its items are the program's under their qualified names, as a
+    /// `use` gives them, but the module's own name is not declared.
+    pub(crate) fn reach_std_sound(&mut self) {
+        if self
+            .modules
+            .values()
+            .any(|m| m.module == ldh_std::Module::Sound)
+        {
+            return;
+        }
+        self.import(IMPLIED_SOUND, std_module(ldh_std::Module::Sound));
+    }
+
     /// Brings in std module `m`'s items as `name.item`.
     pub(crate) fn import(&mut self, name: &'a str, m: &'static StdModule) {
         self.modules.insert(name, m);

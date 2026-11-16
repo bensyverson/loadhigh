@@ -86,6 +86,7 @@ mod holds_itself;
 mod holes;
 mod hud_overlay;
 mod if_var;
+mod inline_tones;
 mod legend_single;
 mod let_reserved;
 mod let_stored_copy;

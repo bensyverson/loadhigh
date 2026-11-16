@@ -1,7 +1,8 @@
 //! An asset's data, printed as lines under its declaration: a sprite's
 //! size, sheets and animations, a picture's size in tiles, a font's width,
 //! an `animtiles`' frame lists and rate, a tileset's properties, a map's
-//! options, its rows (runs of one kind as `kind*n`) and its legend spawns.
+//! options, its rows (runs of one kind as `kind*n`) and its legend spawns,
+//! and an inline `sfx`'s tone (its notes in semitones above C1).
 
 use super::super::asset::{AnimTiles, AssetData, FontWidth, MapCells, MapData};
 use super::super::call::{Spawn, SpawnTarget, Spawned};
@@ -65,6 +66,10 @@ impl Printer<'_> {
             }
             AssetData::AnimTiles(a) => self.animtiles(out, a),
             AssetData::Map(m) => self.map_data(out, m),
+            AssetData::Tone(t) => {
+                let text = format!("tone {} to {} for {}", t.from, t.to, t.ticks);
+                self.line(out, 1, &text, None);
+            }
         }
     }
 

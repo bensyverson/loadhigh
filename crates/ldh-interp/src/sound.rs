@@ -36,6 +36,8 @@ pub struct SoundModel {
     /// proc that acts on one.
     acts: Vec<Option<(&'static str, Acts)>>,
     stop: CallableId,
+    pulse: CallableId,
+    tune: CallableId,
     image: usize,
     cells: usize,
     pending: usize,
@@ -71,7 +73,7 @@ impl SoundModel {
                 .std_source(o.file)
                 .is_some_and(|(m, _)| m == "sound")
         };
-        let mut stop = None;
+        let (mut stop, mut pulse, mut tune) = (None, None, None);
         let acts = typed
             .callables
             .iter()
@@ -81,13 +83,17 @@ impl SoundModel {
                     return None;
                 }
                 let a = acts_of(c.name.strip_prefix("sound.").unwrap_or(&c.name))?;
-                if a.0 == "stop" {
-                    stop = Some(CallableId(i as u32));
+                let id = Some(CallableId(i as u32));
+                match a.0 {
+                    "stop" => stop = id,
+                    "pulse" => pulse = id,
+                    "tune" => tune = id,
+                    _ => {}
                 }
                 Some(a)
             })
             .collect();
-        let Some(stop) = stop else {
+        let (Some(stop), Some(pulse), Some(tune)) = (stop, pulse, tune) else {
             return Ok(None);
         };
         let var = |name: &str| {
@@ -101,6 +107,8 @@ impl SoundModel {
         Ok(Some(SoundModel {
             acts,
             stop,
+            pulse,
+            tune,
             image: var("image")?,
             cells: var("cells")?,
             pending: var("pending")?,
@@ -108,6 +116,41 @@ impl SoundModel {
             master: var("mix_master")?,
             pan: var("mix_pan")?,
         }))
+    }
+
+    /// std.sound's `stop(v: Voice)`.
+    pub(crate) fn stop(&self) -> CallableId {
+        self.stop
+    }
+
+    /// std.sound's `pulse(which: Pulse, t: Tone, p: u16)`.
+    pub(crate) fn pulse(&self) -> CallableId {
+        self.pulse
+    }
+
+    /// std.sound's `tune(v: Voice, p: u16)`.
+    pub(crate) fn tune(&self) -> CallableId {
+        self.tune
+    }
+
+    /// `sound.Tone()`: the type of `pulse`'s timbre, every field its
+    /// default, as a construction that names none builds it.
+    pub(crate) fn default_tone<'a>(&self, model: &Model<'a>, world: &mut World<'a>) -> R<Val> {
+        let at = "std.sound's Tone()";
+        let param = model.typed.callables[self.pulse.index()]
+            .params
+            .get(1)
+            .ok_or_else(|| Unsupported::new(MISTYPED, at))?;
+        let storage = crate::value::Storage::of_type(&param.ty, model.typed, at)?;
+        crate::exec::Exec {
+            model,
+            world,
+            owner: crate::memory::OwnerId::Scene,
+            label: None,
+            running: crate::exec::Running::Trail,
+            tear: crate::trail::Opted::default(),
+        }
+        .start_image(&storage)
     }
 
     /// The stop for a call of callable `id` whose first argument is
@@ -151,7 +194,7 @@ impl SoundModel {
 }
 
 /// Whether scene `scene` declares `voice` in its `voices`.
-fn owns(model: &Model<'_>, scene: usize, voice: Voice) -> bool {
+pub(crate) fn owns(model: &Model<'_>, scene: usize, voice: Voice) -> bool {
     model.typed.scenes[scene].settings.iter().any(|s| match s {
         SceneSetting::Voices(None) => true,
         SceneSetting::Voices(Some(vs)) => vs.contains(&voice),

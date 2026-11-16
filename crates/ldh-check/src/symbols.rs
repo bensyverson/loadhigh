@@ -331,6 +331,9 @@ impl<'a> Symbols<'a> {
         let Some(def) = item_def(item) else {
             return true;
         };
+        if item.sfx_tone().is_some() {
+            self.reach_std_sound();
+        }
         let mut first = false;
         for name in declared_names(item) {
             if matches!(self.defs.get(name.text), None | Some(Def::Imported)) {

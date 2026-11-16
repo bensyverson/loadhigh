@@ -41,7 +41,7 @@ mod ty;
 
 pub use asset::{
     AnimTiles, Animation, AssetData, FontWidth, LegendSpawn, MapCells, MapData, MapStorage,
-    TargetSheet, TileProp,
+    TargetSheet, TileProp, Tone,
 };
 pub use call::{
     Arg, Axis, Builtin, Call, Callee, DefaultOf, FadeDirection, Menu, MenuOption, MenuSource,

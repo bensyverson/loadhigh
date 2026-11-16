@@ -29,6 +29,7 @@ mod asset_data;
 mod asset_forms;
 mod asset_maps;
 mod asset_members;
+mod asset_tones;
 mod bare_members;
 mod beside_literal;
 mod binder_annotation;

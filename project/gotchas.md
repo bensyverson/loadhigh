@@ -229,3 +229,7 @@ Since leaf `Tm5MuV` the effect pass appends a `BodyKind::Default` body per field
 ## 2026-11-15 — A new LIR operand class must join ldh-gb's `wide.rs ▸ addressed`
 
 ldh-gb's multi-byte rows (add, subtract, compare) walk a value's bytes in a carry chain, reaching the next byte with `inc l` from `addressed`; an operand class `addressed` does not list falls back to `load_byte` per byte, whose addressing `add` clears the carry. Leaf `nKrsTG` added `Operand::Ind` (`rarg`) to `load_byte` and `store_byte` only, and a 2-byte `fx` sum through a pointer lost its carry at 1.0 (`vel.x` stuck at 0 on the ROM), which read like a call bug. List the class in `addressed` too, and test a sum that carries.
+
+## 2026-11-15 — Two Pongs: the frozen traces' twin is silent, 01's plays tones
+
+`fixtures/programs/pong.ldh` is spike S2's twin: the five frozen `fixtures/traces/pong-*` cases are reproduced from it byte for byte (ldh-interp's traces.rs, ldh's cli_trace_fixtures.rs) and every built-ROM Pong test builds it, and S2 made no sound. 01 ▸ game 1's Pong (copied to `spikes/s4/pong.ldh` and `fixtures/parse/s4/pong.ldh`) declares inline tones (leaf `a640Bz`), and a program with a tone reaches std.sound, so its trace gains `sound` writes and the `sound.*` scalars. Giving the twin its tones breaks all five frozen traces and needs the ROM's effect player; until then `ldh build` of a program with a tone stops at `<std>:0: the backend does not lower a var of this type yet` (std.sound's arrays), not at the tone by name.
