@@ -33,10 +33,9 @@ fn verdict(decls: &str) -> String {
 const PUT: &str = "fn put(inout o: text, s: text) {\n  o = s\n}\nfn g(s: text) -> text {\n  var out: text = \"\"\n  put(&out, s)\n  return \"{out}\"\n}\n";
 
 /// F1, D-VAR-NOT-STARTED: the start of `W` reads `later` through `put`'s
-/// `inout` parameter. Today the checker accepts it and power-on stops ("a
-/// value read before it is initialized").
+/// `inout` parameter, where power-on would stop ("a value read before it
+/// is initialized").
 #[test]
-#[ignore = "red probe: rv133 F1"]
 fn rv133_f1_a_parameter_written_through_an_inout_into_a_shown_local_reads_a_later_var() {
     let v = verdict(&format!(
         "{PUT}var W: text = g(\"<{{later}}>\")\nvar later: u8 = 3\n"
@@ -45,18 +44,16 @@ fn rv133_f1_a_parameter_written_through_an_inout_into_a_shown_local_reads_a_late
 }
 
 /// F1, D-SCENE-NOT-CURRENT: the same route naming a scene's field at
-/// power-on, where no scene is current. Today accepted; power-on stops.
+/// power-on, where no scene is current.
 #[test]
-#[ignore = "red probe: rv133 F1"]
 fn rv133_f1_a_parameter_written_through_an_inout_names_a_scene_field_at_power_on() {
     let v = verdict(&format!("{PUT}var W: text = g(\"<{{S.level}}>\")\n"));
     assert!(v.contains("D-SCENE-NOT-CURRENT"), "{v}");
 }
 
 /// F1, D-LET-NOT-CONSTANT: a `let` evaluated at compile time copies the
-/// glyphs of `{hp}`, a `var`. Today accepted.
+/// glyphs of `{hp}`, a `var`.
 #[test]
-#[ignore = "red probe: rv133 F1"]
 fn rv133_f1_a_let_copying_a_var_through_an_inout_is_not_constant() {
     let v = verdict(&format!(
         "var hp: u8 = 3\n{PUT}let W: text = g(\"<{{hp}}>\")\n"

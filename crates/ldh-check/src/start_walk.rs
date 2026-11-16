@@ -32,6 +32,9 @@ use crate::start_reach::{Defaults, Of};
 use crate::symbols::Def;
 use crate::template_walk::{Layer, Met, Mode, Stored, Walker};
 
+mod visits;
+pub(crate) use visits::Visits;
+
 /// A body a start reaches.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Body<'a> {
@@ -49,6 +52,10 @@ pub(crate) enum Body<'a> {
     Stored(&'a str),
     /// The row at this position of the table of this name.
     Row(&'a str, usize),
+    /// Every row of the table of this name, read by its name alone: one
+    /// body between its readers and its rows, so `n` readers of `n` rows
+    /// cost `2n` edges, not `n²` (review rv133 F2). It has no nodes.
+    Table(&'a str),
 }
 
 /// Each `fn` the program declares: its file and its body.
@@ -97,8 +104,14 @@ pub(crate) struct Root<'a> {
     pub reached: Vec<usize>,
 }
 
-/// A table's rows: its file, its item and each row's label and node.
-type Rows<'a> = (usize, Item<'a>, Vec<(Option<&'a str>, Node<'a>)>);
+/// A table's rows: its file, its item, each row's label and node, and
+/// each label's row, the first of each label.
+type Rows<'a> = (
+    usize,
+    Item<'a>,
+    Vec<(Option<&'a str>, Node<'a>)>,
+    HashMap<&'a str, usize>,
+);
 
 /// Every body of the program a start can reach and what each reaches.
 pub(crate) struct Reach<'p, 'a> {
@@ -159,8 +172,15 @@ impl<'p, 'a> Reach<'p, 'a> {
                             .into_iter()
                             .map(|r| (r.0.words().next().map(|w| w.text), r.0))
                             .collect();
+                        let mut labels = HashMap::new();
+                        for (k, (label, _)) in rows.iter().enumerate() {
+                            if let Some(l) = label {
+                                labels.entry(*l).or_insert(k);
+                            }
+                        }
+                        keys.push(Body::Table(name));
                         keys.extend((0..rows.len()).map(|k| Body::Row(name, k)));
-                        reach.rows.insert(name, (file, item, rows));
+                        reach.rows.insert(name, (file, item, rows, labels));
                     }
                     _ => {}
                 }
@@ -190,8 +210,20 @@ impl<'p, 'a> Reach<'p, 'a> {
                 (file, init, Mode::Shown)
             }
             Body::Row(table, k) => {
-                let (file, _, rows) = &self.rows[table];
+                let (file, _, rows, _) = &self.rows[table];
                 (*file, Some(rows[k].1), Mode::Shown)
+            }
+            Body::Table(table) => {
+                let (file, _, rows, _) = &self.rows[table];
+                let edges = (0..rows.len())
+                    .filter_map(|k| self.ids.get(&Body::Row(table, k)).copied())
+                    .collect();
+                return Reached {
+                    body,
+                    file: *file,
+                    nodes: Vec::new(),
+                    edges,
+                };
             }
         };
         let mut nodes = Vec::new();
@@ -233,7 +265,7 @@ impl<'p, 'a> Reach<'p, 'a> {
                 })
             }
             Body::Row(table, _) => {
-                let (_, item, _) = &self.rows[table];
+                let (_, item, _, _) = &self.rows[table];
                 let sig = item
                     .name()
                     .and_then(|t| self.program.symbols.tables.get(t.text));
@@ -270,7 +302,7 @@ impl<'p, 'a> Reach<'p, 'a> {
     fn has_row(&self, table: &str, label: &str) -> bool {
         self.rows
             .get(table)
-            .is_some_and(|(_, _, rows)| rows.iter().any(|(l, _)| *l == Some(label)))
+            .is_some_and(|(_, _, _, labels)| labels.contains_key(label))
     }
 
     /// The bodies node `m` in `file` reaches: the defaults it leaves out,
@@ -299,13 +331,13 @@ impl<'p, 'a> Reach<'p, 'a> {
         match m.stored {
             Some(Stored::Global(name, _)) => out.extend(self.ids.get(&Body::Stored(name))),
             Some(Stored::Rows(table)) => {
-                if let Some((&key, (_, _, rows))) = self.rows.get_key_value(table) {
-                    out.extend((0..rows.len()).filter_map(|k| self.ids.get(&Body::Row(key, k))));
+                if let Some((&key, _)) = self.rows.get_key_value(table) {
+                    out.extend(self.ids.get(&Body::Table(key)));
                 }
             }
             Some(Stored::Row(table, label)) => {
-                if let Some((&key, (_, _, rows))) = self.rows.get_key_value(table)
-                    && let Some(k) = rows.iter().position(|(l, _)| *l == Some(label))
+                if let Some((&key, (_, _, _, labels))) = self.rows.get_key_value(table)
+                    && let Some(&k) = labels.get(label)
                 {
                     out.extend(self.ids.get(&Body::Row(key, k)));
                 }
@@ -329,6 +361,7 @@ impl<'p, 'a> Reach<'p, 'a> {
                 Some(row) => format!("row {row} of table {table}"),
                 None => format!("a row of table {table}"),
             },
+            Body::Table(table) => format!("table {table}"),
         }
     }
 
@@ -422,66 +455,5 @@ impl<'p, 'a> Reach<'p, 'a> {
             comp.iter().for_each(|&i| out[i] = v);
         }
         out
-    }
-
-    /// Walks the bodies reachable from `starts`, depth first in order of
-    /// first reach, each once per `visits.begin()`, entering only those
-    /// `enter` accepts, calling `visit` on each as it is entered: a body's
-    /// own nodes come before what it reaches, as a start runs them. An
-    /// explicit stack, so a long chain costs heap, not stack.
-    pub fn walk(
-        &self,
-        visits: &mut Visits,
-        starts: &[usize],
-        enter: impl Fn(usize) -> bool,
-        mut visit: impl FnMut(usize),
-    ) {
-        for &start in starts {
-            if !enter(start) || !visits.first(start) {
-                continue;
-            }
-            visit(start);
-            let mut stack = vec![(start, 0)];
-            while let Some(&mut (b, ref mut next)) = stack.last_mut() {
-                let Some(&j) = self.bodies[b].edges.get(*next) else {
-                    stack.pop();
-                    continue;
-                };
-                *next += 1;
-                if enter(j) && visits.first(j) {
-                    visit(j);
-                    stack.push((j, 0));
-                }
-            }
-        }
-    }
-
-    /// A fresh set of visited bodies for [`Reach::walk`].
-    pub fn visits(&self) -> Visits {
-        Visits {
-            mark: vec![0; self.bodies.len()],
-            epoch: 0,
-        }
-    }
-}
-
-/// The bodies one walk has entered, cleared in constant time by
-/// [`Visits::begin`].
-pub(crate) struct Visits {
-    mark: Vec<u32>,
-    epoch: u32,
-}
-
-impl Visits {
-    /// Starts a new walk: no body is visited.
-    pub fn begin(&mut self) {
-        self.epoch += 1;
-    }
-
-    /// Marks body `b` visited, and says whether it was not yet.
-    fn first(&mut self, b: usize) -> bool {
-        let first = self.mark[b] != self.epoch;
-        self.mark[b] = self.epoch;
-        first
     }
 }

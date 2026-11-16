@@ -52,13 +52,19 @@ enum Body<'a> {
     Stored(&'a str),
     /// The table of this name's row at this position.
     Row(&'a str, usize),
+    /// Every row of the table of this name, read by its name alone: one
+    /// body between its readers and its rows (review rv133 F2).
+    Table(&'a str),
 }
 
-/// A table's rows: its file, each row's label and node, and the defaults
-/// its columns leave out.
+/// A table's rows: its file and start, each row's label and node, each
+/// label's row (the first of each), and the defaults its columns leave
+/// out.
 struct Rows<'a> {
     file: usize,
+    at: usize,
     rows: Vec<(Option<&'a str>, Node<'a>)>,
+    labels: HashMap<&'a str, usize>,
     defaults: Vec<usize>,
 }
 
@@ -135,16 +141,24 @@ impl<'p, 'a> Reads<'p, 'a> {
                             .map_or_else(Vec::new, |sig| {
                                 defaults.left_out_of_record(program, sig.row, &given)
                             });
-                        let table_rows = item
+                        let table_rows: Vec<_> = item
                             .table_rows()
                             .into_iter()
                             .map(|r| (r.0.words().next().map(|w| w.text), r.0))
                             .collect();
+                        let mut labels = HashMap::new();
+                        for (k, (label, _)) in table_rows.iter().enumerate() {
+                            if let Some(l) = label {
+                                labels.entry(*l).or_insert(k);
+                            }
+                        }
                         rows.insert(
                             name,
                             Rows {
                                 file,
+                                at: item.name().map_or(0, |n| n.token.start),
                                 rows: table_rows,
+                                labels,
                                 defaults,
                             },
                         );
@@ -205,6 +219,12 @@ impl<'p, 'a> Reads<'p, 'a> {
                 let mut out: Vec<Event<'a>> = cells.into_iter().map(|(_, e)| e).collect();
                 out.extend(rows.defaults.iter().map(|&i| Event::Calls(Body::Shown(i))));
                 return out;
+            }
+            Body::Table(table) => {
+                let rows = &self.rows[table].rows;
+                return (0..rows.len())
+                    .map(|k| Event::Calls(Body::Row(table, k)))
+                    .collect();
             }
         };
         self.events(file, n, mode)
@@ -378,6 +398,10 @@ impl<'p, 'a> Reads<'p, 'a> {
             Body::Row(table, k) => {
                 let rows = &self.rows[table];
                 (rows.file, rows.rows[k].1.range().0)
+            }
+            Body::Table(table) => {
+                let rows = &self.rows[table];
+                (rows.file, rows.at)
             }
         }
     }

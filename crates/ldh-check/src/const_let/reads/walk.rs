@@ -43,7 +43,7 @@ impl<'a> Reads<'_, 'a> {
         let has_row = |table: &str, label: &str| {
             self.rows
                 .get(table)
-                .is_some_and(|r| r.rows.iter().any(|(l, _)| *l == Some(label)))
+                .is_some_and(|r| r.labels.contains_key(label))
         };
         let mut out = Vec::new();
         walker.walk(file, n, mode, has_row, |m| {
@@ -76,16 +76,16 @@ impl<'a> Reads<'_, 'a> {
                         out.push((n, Event::Calls(Body::Stored(key))));
                     }
                 }
+                // Every row, through the table's one body (review rv133
+                // F2).
                 Some(Stored::Rows(table)) => {
-                    if let Some((&key, rows)) = self.rows.get_key_value(table) {
-                        for k in 0..rows.rows.len() {
-                            out.push((n, Event::Calls(Body::Row(key, k))));
-                        }
+                    if let Some((&key, _)) = self.rows.get_key_value(table) {
+                        out.push((n, Event::Calls(Body::Table(key))));
                     }
                 }
                 Some(Stored::Row(table, label)) => {
                     if let Some((&key, rows)) = self.rows.get_key_value(table)
-                        && let Some(k) = rows.rows.iter().position(|(l, _)| *l == Some(label))
+                        && let Some(&k) = rows.labels.get(label)
                     {
                         out.push((n, Event::Calls(Body::Row(key, k))));
                     }

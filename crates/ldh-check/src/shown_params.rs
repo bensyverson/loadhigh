@@ -12,8 +12,12 @@
 //! hole in the `fn`'s body names it, or a local of the body filled from
 //! it by any binding or assignment (`let t: text = s`, then `"{t}"`; a
 //! `for`'s, `match`'s, `if let`'s or `guard let`'s binders too), each name
-//! read as the binder its scope gives it (review rv130 F1), or when the
-//! body passes it to a parameter of another `fn` that counts. Only such a
+//! read as the binder its scope gives it (review rv130 F1), or a local or
+//! parameter a call writes it into through an `inout` parameter (`put(&out,
+//! s)` where `put` sets its `inout` parameter from the one `s` is passed
+//! to, through any chain of such `fn`s, a record's field included; review
+//! rv133 F1), or when the body passes it to a parameter of another `fn`
+//! that counts, by a call expression or statement. Only such a
 //! parameter makes an initializer read the holes of a template it passes
 //! (rulings ▸ Ninety-fifth round 2, question 655): one never read, only
 //! copied into a local never shown, or returned whole (the caller then
@@ -21,21 +25,27 @@
 //! rv104_fixes.rs) reads no hole. A hole whose value holds no text shows
 //! no template (Revision 213).
 //!
-//! Each `fn` is walked once, and the counting parameters are found from
-//! the holes by a worklist over the calls, so a chain of `fn`s passing a
-//! parameter on costs time in proportion to its length.
+//! Each `fn` is walked once; what each one writes into its `inout`
+//! parameters is carried to its callers by a worklist over the calls
+//! (fill_through_inouts), and the counting parameters are found from the
+//! holes by another, so a chain of `fn`s passing a parameter on costs time
+//! in proportion to its length.
 
 use std::collections::{HashMap, HashSet};
 
 use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{Arg, AssignStmt, CallExpr, Item, ItemKind, Node, VarStmt};
+use ldh_syntax::ast::{Arg, AssignStmt, CallExpr, CallStmt, Item, ItemKind, Node, VarStmt};
 
 use crate::arg_binding::param_for;
 use crate::holds_text::{holds_no_text, type_holds_no_text};
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::symbols::Def;
 
+mod flow;
+mod inouts;
 mod scopes;
+use flow::Flow;
+use inouts::fill_through_inouts;
 use scopes::{Name, Scopes};
 
 /// A source range, `(start, end)`.
@@ -50,17 +60,36 @@ pub(crate) struct ShownParams<'a> {
 }
 
 /// What one `fn`'s body does with its text parameters.
-#[derive(Default)]
-struct Uses<'a> {
-    /// The parameters its holes name.
-    shown: HashSet<usize>,
-    /// Each parameter it passes to another `fn`'s parameter.
-    passed: Vec<(usize, Param<'a>)>,
+struct Body<'a> {
+    /// What each of its names may hold of them.
+    flow: Flow,
+    /// Each hole's names.
+    holes: Vec<Vec<Name>>,
+    /// Each argument passed to another `fn`'s parameter, and its names.
+    passes: Vec<(Param<'a>, Vec<Name>)>,
+    /// Each call that passes a place to an `inout` parameter.
+    calls: Vec<Call<'a>>,
+    /// Its `inout` parameters that may hold text, by index.
+    inouts: Vec<usize>,
+    /// Each pair `(o, q)` of its parameters such that `inout` parameter
+    /// `o` may hold, when the `fn` returns, what `q` held when it was
+    /// called.
+    fills: HashSet<(usize, usize)>,
+}
+
+/// A call of a `fn` that passes a place to one of its `inout` parameters.
+struct Call<'a> {
+    callee: &'a str,
+    /// Each `inout` parameter's index, and the name of the place passed
+    /// to it.
+    outs: Vec<(usize, Name)>,
+    /// Each parameter's index, and the names of the argument passed to it.
+    ins: Vec<(usize, Vec<Name>)>,
 }
 
 impl<'a> ShownParams<'a> {
     pub(crate) fn new(program: &CheckedProgram<'a>) -> Self {
-        let mut uses: HashMap<&'a str, Uses<'a>> = HashMap::new();
+        let mut bodies: HashMap<&'a str, Body<'a>> = HashMap::new();
         for (file, parse) in program.files.iter().enumerate() {
             for item in parse.file().items() {
                 if item.kind != ItemKind::Fn {
@@ -69,20 +98,25 @@ impl<'a> ShownParams<'a> {
                 let Some(name) = item.name().map(|n| n.text) else {
                     continue;
                 };
-                if !uses.contains_key(name)
-                    && let Some(u) = fn_uses(program, file, name, &item)
+                if !bodies.contains_key(name)
+                    && let Some(b) = fn_body(program, file, name, &item)
                 {
-                    uses.insert(name, u);
+                    bodies.insert(name, b);
                 }
             }
         }
+        fill_through_inouts(&mut bodies);
         // Each parameter passed on, by the parameter it is passed to.
         let mut callers: HashMap<Param<'a>, Vec<Param<'a>>> = HashMap::new();
         let mut todo: Vec<Param<'a>> = Vec::new();
-        for (&name, u) in &uses {
-            todo.extend(u.shown.iter().map(|&p| (name, p)));
-            for &(p, to) in &u.passed {
-                callers.entry(to).or_default().push((name, p));
+        for (&name, b) in &bodies {
+            for h in &b.holes {
+                todo.extend(b.flow.held(h).into_iter().map(|p| (name, p)));
+            }
+            for (to, ns) in &b.passes {
+                for p in b.flow.held(ns) {
+                    callers.entry(*to).or_default().push((name, p));
+                }
             }
         }
         let mut shown: HashMap<&'a str, HashSet<usize>> = HashMap::new();
@@ -155,32 +189,44 @@ impl ShownArgs {
     }
 }
 
-/// The program's `fn` call `n` calls by a bare name, and its arguments.
+/// The program's `fn` call `n` calls by a bare name, and its arguments:
+/// a call expression, or a call statement (`put(&out, s)`).
 fn fn_call<'a>(
     program: &CheckedProgram<'a>,
     file: usize,
     n: Node<'a>,
 ) -> Option<(&'a str, Vec<Arg<'a>>)> {
-    if n.kind() != NodeKind::CallExpr {
-        return None;
-    }
-    let head = n.children().next()?;
+    let (head, name, args) = match n.kind() {
+        NodeKind::CallExpr => {
+            let head = n.children().next()?;
+            if head.kind() != NodeKind::NameRef {
+                return None;
+            }
+            (head, head.text().trim(), CallExpr(n).args().collect())
+        }
+        NodeKind::CallStmt => {
+            let place = CallStmt(n).callee()?;
+            if !place.segments().is_empty() {
+                return None;
+            }
+            let name = place.0.words().next()?.text;
+            (place.0, name, CallStmt(n).args().collect())
+        }
+        _ => return None,
+    };
     let res = program.resolutions.get(&NodeKey::of(file, head));
-    if head.kind() != NodeKind::NameRef || res != Some(&Resolution::Item(Def::Fn)) {
-        return None;
-    }
-    let name = head.text().trim();
-    Some((name, CallExpr(n).args().collect()))
+    (res == Some(&Resolution::Item(Def::Fn))).then_some((name, args))
 }
 
 /// What `fn` `name`, item `item` in `file`, does with its text
-/// parameters; none when it has none.
-fn fn_uses<'a>(
+/// parameters, before the fills its calls' `inout` parameters make
+/// (fill_through_inouts); none when it has none.
+fn fn_body<'a>(
     program: &CheckedProgram<'a>,
     file: usize,
     name: &'a str,
     item: &Item<'a>,
-) -> Option<Uses<'a>> {
+) -> Option<Body<'a>> {
     let sig = program.symbols.callables.get(name)?;
     // What each name of the body may hold of the text parameters: each
     // parameter itself, and each local filled from one.
@@ -211,6 +257,7 @@ fn fn_uses<'a>(
     let mut fills: Vec<(Name, Vec<Name>)> = Vec::new();
     let mut holes: Vec<Vec<Name>> = Vec::new();
     let mut passes: Vec<(Param<'a>, Vec<Name>)> = Vec::new();
+    let mut calls: Vec<Call<'a>> = Vec::new();
     // Each open `match`'s end and its scrutinee's names, which its arms'
     // binders are filled from.
     let mut matches: Vec<(usize, Vec<Name>)> = Vec::new();
@@ -274,39 +321,68 @@ fn fn_uses<'a>(
             NodeKind::LetClause | NodeKind::UnwrapClause => {
                 fills.extend(clause(&mut scopes, program, file, n));
             }
-            NodeKind::CallExpr => {
+            NodeKind::CallExpr | NodeKind::CallStmt => {
                 let Some((callee, args)) = fn_call(program, file, n) else {
                     continue;
                 };
                 let Some(to) = program.symbols.callables.get(callee) else {
                     continue;
                 };
+                let mut call = Call {
+                    callee,
+                    outs: Vec::new(),
+                    ins: Vec::new(),
+                };
+                let writes_back = to.params.iter().any(|p| p.marked);
                 for i in 0..args.len() {
-                    if let Some((q, _)) = param_for(&to.params, &args, i) {
-                        passes.push(((callee, q), names(program, file, &scopes, args[i].0)));
+                    let Some((q, param)) = param_for(&to.params, &args, i) else {
+                        continue;
+                    };
+                    let mut ns = names(program, file, &scopes, args[i].0);
+                    // The place an `inout` parameter writes back to, and
+                    // reads: the local or parameter at its base (`&r.t`
+                    // writes `r`).
+                    if param.marked
+                        && args[i].is_ref()
+                        && let Some(base) = args[i].place().and_then(|p| p.0.words().next())
+                        && let Some(id) = scopes.lookup(base.text)
+                    {
+                        call.outs.push((q, id));
+                        ns.push(id);
                     }
+                    if writes_back {
+                        call.ins.push((q, ns.clone()));
+                    }
+                    passes.push(((callee, q), ns));
+                }
+                if !call.outs.is_empty() {
+                    calls.push(call);
                 }
             }
             _ => {}
         }
     }
-    fill_locals(&mut holds, &fills);
-    let held = |names: &[Name]| -> HashSet<usize> {
-        names
-            .iter()
-            .filter_map(|n| holds.get(n))
-            .flatten()
-            .copied()
-            .collect()
+    let mut flow = Flow::new(holds);
+    for (target, from) in fills {
+        flow.fill(target, from);
+    }
+    let inouts = sig
+        .params
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.marked && !type_holds_no_text(program, &p.ty))
+        .map(|(i, _)| i)
+        .collect();
+    let mut body = Body {
+        flow,
+        holes,
+        passes,
+        calls,
+        inouts,
+        fills: HashSet::new(),
     };
-    let mut uses = Uses::default();
-    for h in &holes {
-        uses.shown.extend(held(h));
-    }
-    for (to, ns) in &passes {
-        uses.passed.extend(held(ns).into_iter().map(|p| (p, *to)));
-    }
-    Some(uses)
+    body.grown_fills();
+    Some(body)
 }
 
 /// The fills of condition clause `c`: a `let PATTERN = e`'s binders from
@@ -388,33 +464,6 @@ fn filled<'a>(n: Node<'a>) -> (Vec<&'a str>, Vec<Node<'a>>) {
                 })
                 .collect();
             (pattern_words(n), sources)
-        }
-    }
-}
-
-/// Spreads what each name holds to the locals filled from it, until no
-/// local holds more: a worklist by name, so each name is revisited only
-/// when what it holds grows.
-fn fill_locals(holds: &mut HashMap<Name, HashSet<usize>>, fills: &[(Name, Vec<Name>)]) {
-    let mut readers: HashMap<Name, Vec<usize>> = HashMap::new();
-    for (k, (_, reads)) in fills.iter().enumerate() {
-        for &r in reads {
-            readers.entry(r).or_default().push(k);
-        }
-    }
-    let mut todo: Vec<Name> = holds.keys().copied().collect();
-    while let Some(name) = todo.pop() {
-        let Some(from) = holds.get(&name).cloned() else {
-            continue;
-        };
-        for &k in readers.get(&name).into_iter().flatten() {
-            let target = fills[k].0;
-            let into = holds.entry(target).or_default();
-            let before = into.len();
-            into.extend(from.iter().copied());
-            if into.len() > before {
-                todo.push(target);
-            }
         }
     }
 }

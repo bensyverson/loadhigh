@@ -17,7 +17,8 @@ pub(super) struct Scopes<'a> {
     /// The open scopes, the innermost last: each one's end and its names.
     pub open: Vec<(usize, HashMap<&'a str, Name>)>,
     /// The binders seen once their statement ends: its end, the number of
-    /// scopes open at it, and the binder's name and [`Name`].
+    /// scopes open at it, and the binder's name and [`Name`]; the soonest
+    /// to end last, so closing them pops only what ends (review rv133 F3).
     pub pending: Vec<(usize, usize, &'a str, Name)>,
     pub next: Name,
 }
@@ -26,17 +27,13 @@ impl<'a> Scopes<'a> {
     /// Closes what ends before `start`: binders first, into the scope
     /// their statement stands in, then the scopes.
     pub fn advance(&mut self, start: usize) {
-        let mut k = 0;
-        while k < self.pending.len() {
-            let (end, depth, name, id) = self.pending[k];
-            if end <= start {
-                if let Some((_, names)) = depth.checked_sub(1).and_then(|d| self.open.get_mut(d)) {
-                    names.insert(name, id);
-                }
-                self.pending.swap_remove(k);
-            } else {
-                k += 1;
+        while let Some(&(end, depth, name, id)) = self.pending.last()
+            && end <= start
+        {
+            if let Some((_, names)) = depth.checked_sub(1).and_then(|d| self.open.get_mut(d)) {
+                names.insert(name, id);
             }
+            self.pending.pop();
         }
         while self.open.last().is_some_and(|(end, _)| *end <= start) {
             self.open.pop();
@@ -55,7 +52,15 @@ impl<'a> Scopes<'a> {
         let id = self.next;
         self.next += 1;
         match after {
-            Some(end) => self.pending.push((end, self.open.len(), name, id)),
+            // Statements nest, and a walk in source order closes those
+            // ended before it binds, so a new binder's statement ends no
+            // later than any pending: it goes on top, past a search from
+            // the top in case it does not.
+            Some(end) => {
+                let at = self.pending.len()
+                    - self.pending.iter().rev().take_while(|p| p.0 < end).count();
+                self.pending.insert(at, (end, self.open.len(), name, id));
+            }
             None => {
                 if let Some((_, names)) = self.open.last_mut() {
                     names.insert(name, id);

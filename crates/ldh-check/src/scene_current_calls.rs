@@ -56,6 +56,10 @@ pub(super) enum Who<'a> {
     Stored(&'static str, &'a str),
     /// A table's row: the table and the row's label, if it has one.
     Row(&'a str, Option<&'a str>),
+    /// Every row of the table of this name, read by its name alone: one
+    /// body between its readers and its rows (review rv133 F2), which
+    /// names nothing itself.
+    Table(&'a str),
 }
 
 impl Who<'_> {
@@ -66,6 +70,7 @@ impl Who<'_> {
             Who::Default(i) => defaults.list[i].describe(),
             Who::Row(table, Some(row)) => format!("row {row} of table {table}"),
             Who::Row(table, None) => format!("a row of table {table}"),
+            Who::Table(table) => format!("table {table}"),
         }
     }
 }
@@ -132,6 +137,8 @@ impl<'a, 'd> Uses<'a, 'd> {
         let mut index = Index {
             stored: HashMap::new(),
             rows: HashMap::new(),
+            labels: HashMap::new(),
+            tables: HashMap::new(),
             shown,
         };
         let n_defaults = defaults.list.len();
@@ -165,10 +172,16 @@ impl<'a, 'd> Uses<'a, 'd> {
                         if index.rows.contains_key(name) {
                             continue;
                         }
+                        index.tables.insert(name, next);
+                        pending.push((file, item, Who::Table(name), None));
+                        next += 1;
                         let mut rows = Vec::new();
                         for row in item.table_rows() {
                             let label = row.0.words().next().map(|w| w.text);
                             rows.push((label, next));
+                            if let Some(l) = label {
+                                index.labels.entry((name, l)).or_insert(next);
+                            }
                             pending.push((file, item, Who::Row(name, label), Some(row.0)));
                             next += 1;
                         }
@@ -215,6 +228,13 @@ impl<'a, 'd> Uses<'a, 'd> {
                     let mut steps = row.map_or_else(Vec::new, |r| walk(file, r, Mode::Shown));
                     steps.extend(table_defaults(program, defaults, &item, Mode::Shown));
                     steps
+                }
+                Who::Table(table) => {
+                    let at = item
+                        .name()
+                        .map_or((0, 0), |n| (n.token.start, n.token.end()));
+                    let rows = index.rows.get(table).into_iter().flatten();
+                    rows.map(|&(_, b)| Step::Reaches(at, b)).collect()
                 }
                 Who::Default(_) => Vec::new(),
             };

@@ -34,11 +34,14 @@ impl Step<'_> {
 }
 
 /// Where the bodies of each kind are: the stored templates by name, the
-/// rows by table (each row's label and body); and the parameters each
-/// `fn` shows.
+/// rows by table (each row's label and body), each labeled row by its
+/// table and label (the first of each), and each table's body that
+/// reaches all its rows; and the parameters each `fn` shows.
 pub(super) struct Index<'s, 'a> {
     pub stored: HashMap<&'a str, usize>,
     pub rows: HashMap<&'a str, Vec<(Option<&'a str>, usize)>>,
+    pub labels: HashMap<(&'a str, &'a str), usize>,
+    pub tables: HashMap<&'a str, usize>,
     pub shown: &'s ShownParams<'a>,
 }
 
@@ -153,12 +156,7 @@ pub(super) fn steps<'a>(
         defaults,
         shown: index.shown,
     };
-    let has_row = |table: &str, label: &str| {
-        index
-            .rows
-            .get(table)
-            .is_some_and(|r| r.iter().any(|(l, _)| *l == Some(label)))
-    };
+    let has_row = |table: &str, label: &str| index.labels.contains_key(&(table, label));
     let mut out = Vec::new();
     walker.walk(file, n, mode, has_row, |m| {
         let n = m.node;
@@ -187,14 +185,13 @@ pub(super) fn steps<'a>(
             Some(Stored::Global(name, _)) => {
                 out.extend(index.stored.get(name).map(|&b| Step::Reaches(at, b)));
             }
+            // Every row, through the table's one body (review rv133 F2).
             Some(Stored::Rows(table)) => {
-                let rows = index.rows.get(table).into_iter().flatten();
-                out.extend(rows.map(|&(_, b)| Step::Reaches(at, b)));
+                out.extend(index.tables.get(table).map(|&b| Step::Reaches(at, b)));
             }
             Some(Stored::Row(table, label)) => {
-                let rows = index.rows.get(table).into_iter().flatten();
-                let row = rows.filter(|(l, _)| *l == Some(label)).take(1);
-                out.extend(row.map(|&(_, b)| Step::Reaches(at, b)));
+                let row = index.labels.get(&(table, label));
+                out.extend(row.map(|&b| Step::Reaches(at, b)));
             }
             None => {}
         }

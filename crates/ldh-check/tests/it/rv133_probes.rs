@@ -126,15 +126,15 @@ fn wide_let_else(n: usize) -> String {
     s
 }
 
-/// F2 (red): `n` `fn`s each reading a table of `n` text rows by index.
-/// start_walk.rs ▸ Reach::edges gives every body that reads the table by
-/// its name an edge to each of its rows, at Reach::collect for every
-/// program, so `n` readers of `n` rows cost `n²` (twelve times the time
-/// for four times the program on 2026-11-15; with a `u8` column, which
-/// reads no stored template, seven).
+/// F2: `n` `fn`s each reading a table of `n` text rows by index. When
+/// start_walk.rs ▸ Reach::edges gave every body that read the table by
+/// its name an edge to each of its rows, `n` readers of `n` rows cost
+/// `n²` (twelve times the time for four times the program on 2026-11-15);
+/// the readers now reach the rows through one table body, in all three
+/// rules.
 #[test]
-#[ignore = "red probe: rv133 F2 (measures time; rename prerelease_ once fixed)"]
-fn rv133_f2_many_fns_reading_a_text_table_by_index_are_linear() {
+#[ignore = "pre-release: measures time"]
+fn prerelease_rv133_f2_many_fns_reading_a_text_table_by_index_are_linear() {
     assert_eq!(errors(&rows_and_readers(3)), Vec::<String>::new());
     let small = millis(&rows_and_readers(500)).max(20);
     let big = millis(&rows_and_readers(2000));
@@ -142,13 +142,14 @@ fn rv133_f2_many_fns_reading_a_text_table_by_index_are_linear() {
     assert!(big <= small * 8, "500: {small} ms, 2000: {big} ms");
 }
 
-/// F3 (red): one `let`-`else` binding `n` text fields. shown_params/
-/// scopes.rs ▸ Scopes::advance scans every pending binder at each node,
-/// and a `let`'s binders stay pending through its own nodes (its pattern,
-/// its value, its `else` block), so `n` binders cost `n²`.
+/// F3: one `let`-`else` binding `n` text fields. A `let`'s binders stay
+/// pending through its own nodes (its pattern, its value, its `else`
+/// block), so when shown_params/scopes.rs ▸ Scopes::advance scanned every
+/// pending binder at each node, `n` binders cost `n²`; pending is now a
+/// stack ordered by the statement's end.
 #[test]
-#[ignore = "red probe: rv133 F3 (measures time; rename prerelease_ once fixed)"]
-fn rv133_f3_a_let_else_with_many_binders_is_linear() {
+#[ignore = "pre-release: measures time"]
+fn prerelease_rv133_f3_a_let_else_with_many_binders_is_linear() {
     assert_eq!(errors(&wide_let_else(3)), Vec::<String>::new());
     let small = millis(&wide_let_else(2000)).max(20);
     let big = millis(&wide_let_else(8000));
