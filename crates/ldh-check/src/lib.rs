@@ -55,6 +55,7 @@ mod exclusivity;
 mod expr;
 mod glyphs;
 mod holds_itself;
+mod holds_text;
 mod holes;
 mod implicit;
 mod imports;

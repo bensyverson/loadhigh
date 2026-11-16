@@ -8,10 +8,10 @@ use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Item, ItemKind, Node, Place};
 
 use super::Range;
+use crate::holds_text::holds_no_text;
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::start_reach::{Defaults, Of};
 use crate::symbols::Def;
-use crate::ty::Ty;
 
 /// What a body names and runs, in source order.
 pub(super) enum Step<'a> {
@@ -218,70 +218,6 @@ pub(super) fn steps<'a>(
         }
     }
     out
-}
-
-/// Whether expression `n` in `file` has a type no text can be part of
-/// (a number, a flag, an enum), so reading it shows no template. A type
-/// the checker did not record may.
-fn holds_no_text(program: &CheckedProgram<'_>, file: usize, n: Node<'_>) -> bool {
-    let Some(ty) = program.expr_types.get(&NodeKey::of(file, n)) else {
-        return false;
-    };
-    let syms = &program.symbols;
-    let mut seen: HashSet<&str> = HashSet::new();
-    let mut todo = vec![ty];
-    while let Some(ty) = todo.pop() {
-        match ty {
-            Ty::Unit
-            | Ty::Bool
-            | Ty::Int(_)
-            | Ty::IntLit(_)
-            | Ty::FixedLit
-            | Ty::Fx
-            | Ty::Px
-            | Ty::V2
-            | Ty::Vel2
-            | Ty::Enum(_)
-            | Ty::Tile(_)
-            | Ty::Index(..)
-            | Ty::Frame(_)
-            | Ty::Anim(_) => {}
-            Ty::Optional(t) | Ty::Array(t, _) | Ty::Ring(t, _) => todo.push(t),
-            Ty::Record(r) => {
-                if seen.insert(r) {
-                    todo.extend(
-                        syms.records
-                            .get(r.as_str())
-                            .into_iter()
-                            .flatten()
-                            .map(|f| &f.ty),
-                    );
-                }
-            }
-            Ty::Union(u) => {
-                if seen.insert(u) {
-                    let variants = syms.unions.get(u.as_str()).into_iter().flatten();
-                    todo.extend(variants.flat_map(|v| v.fields.iter().map(|f| &f.ty)));
-                }
-            }
-            // A row stands for its record (03 ▸ Tables).
-            Ty::Row(t, _) => match syms.tables.get(t.as_str()) {
-                Some(sig) if seen.insert(sig.row) => {
-                    todo.extend(
-                        syms.records
-                            .get(sig.row)
-                            .into_iter()
-                            .flatten()
-                            .map(|f| &f.ty),
-                    );
-                }
-                Some(_) => {}
-                None => return false,
-            },
-            _ => return false,
-        }
-    }
-    true
 }
 
 /// The stored templates node `n` in `file` reads: a top-level `var` or

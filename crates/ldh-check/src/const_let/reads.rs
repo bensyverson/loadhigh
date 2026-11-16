@@ -1,7 +1,10 @@
 //! The run-time state a top-level `let`'s initializer, a table's left-out
-//! default, and each `fn` body and default they reach read (const_let.rs).
+//! default, and each `fn` body, default and stored template they reach
+//! read (const_let.rs; what a body reads is walk.rs's).
 //!
-//! Each body (a `fn`'s item, a default's expression) is reduced once to
+//! Each body (a `fn`'s item, a default's expression or the template it
+//! holds, a top-level `let`'s stored template, a table's row) is reduced
+//! once to
 //! what it reads and calls, in source order, and each body's answer is
 //! found once for every `let` and table (review rv108 F1: a search per
 //! `let` re-read a `fn` every `let` calls). The bodies and their calls
@@ -21,23 +24,37 @@
 //! closes; otherwise its own first read, past the calls into the cycle;
 //! otherwise the cycle's first read in source order.
 
+mod walk;
+
 use std::collections::{HashMap, HashSet};
 
-use ldh_syntax::NodeKind;
-use ldh_syntax::ast::Node;
+use ldh_syntax::ast::{ItemKind, Node};
 
-use super::{RUN_TIME_BUILTINS, fn_reads, stream_rand};
-use crate::program::{CheckedProgram, NodeKey, Resolution};
+use crate::program::CheckedProgram;
 use crate::start_reach::Defaults;
-use crate::symbols::Def;
+use walk::Mode;
 
 /// A body searched for run-time state.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Body<'a> {
     /// The `fn` of this name: its whole item.
     Fn(&'a str),
-    /// The default at this index of [`Defaults::list`].
+    /// The default at this index of [`Defaults::list`]: what it runs.
     Default(usize),
+    /// The template the default at this index holds, read where shown.
+    Shown(usize),
+    /// The top-level `let` of this name's stored template.
+    Stored(&'a str),
+    /// The table of this name's row at this position.
+    Row(&'a str, usize),
+}
+
+/// A table's rows: its file, each row's label and node, and the defaults
+/// its columns leave out.
+struct Rows<'a> {
+    file: usize,
+    rows: Vec<(Option<&'a str>, Node<'a>)>,
+    defaults: Vec<usize>,
 }
 
 /// What a node reads or calls.
@@ -55,6 +72,11 @@ pub(super) struct Reads<'p, 'a> {
     /// Each `fn` the program declares: its file and item.
     fns: &'p HashMap<&'a str, (usize, Node<'a>)>,
     defaults: &'p Defaults<'a>,
+    /// Each top-level `let`'s initializer, the first of each name: its
+    /// file and node.
+    stored: HashMap<&'a str, (usize, Node<'a>)>,
+    /// Each table's rows, the first of each name.
+    rows: HashMap<&'a str, Rows<'a>>,
     /// The first run-time state each solved body reads.
     solved: HashMap<Body<'a>, Option<String>>,
 }
@@ -82,10 +104,53 @@ impl<'p, 'a> Reads<'p, 'a> {
         fns: &'p HashMap<&'a str, (usize, Node<'a>)>,
         defaults: &'p Defaults<'a>,
     ) -> Self {
+        let mut stored = HashMap::new();
+        let mut rows = HashMap::new();
+        for (file, parse) in program.files.iter().enumerate() {
+            for item in parse.file().items() {
+                let Some(name) = item.name().map(|n| n.text) else {
+                    continue;
+                };
+                match item.kind {
+                    ItemKind::Const => {
+                        if let Some(init) = item.binding().and_then(|b| b.init()) {
+                            stored.entry(name).or_insert((file, init.syntax()));
+                        }
+                    }
+                    ItemKind::Table if !rows.contains_key(name) => {
+                        let given: Vec<&str> =
+                            item.table_columns().iter().map(|c| c.text).collect();
+                        let defaults = program
+                            .symbols
+                            .tables
+                            .get(name)
+                            .map_or_else(Vec::new, |sig| {
+                                defaults.left_out_of_record(program, sig.row, &given)
+                            });
+                        let table_rows = item
+                            .table_rows()
+                            .into_iter()
+                            .map(|r| (r.0.words().next().map(|w| w.text), r.0))
+                            .collect();
+                        rows.insert(
+                            name,
+                            Rows {
+                                file,
+                                rows: table_rows,
+                                defaults,
+                            },
+                        );
+                    }
+                    _ => {}
+                }
+            }
+        }
         Reads {
             program,
             fns,
             defaults,
+            stored,
+            rows,
             solved: HashMap::new(),
         }
     }
@@ -94,7 +159,7 @@ impl<'p, 'a> Reads<'p, 'a> {
     /// state, its callees' reads and its left-out defaults' included, and
     /// what it reads.
     pub(super) fn first(&mut self, file: usize, n: Node<'a>) -> Option<(Node<'a>, String)> {
-        for (at, event) in self.events(file, n) {
+        for (at, event) in self.events(file, n, Mode::Run) {
             let state = match event {
                 Event::Reads(state) => Some(state),
                 Event::Calls(body) => self.answer(body),
@@ -114,94 +179,28 @@ impl<'p, 'a> Reads<'p, 'a> {
         self.solved.get(&body).cloned().flatten()
     }
 
-    /// What each node under `n`, in `file`, reads or calls, in source
-    /// order. A template's holes are read where it is shown, not where it
-    /// is stored (03 ▸ Templates; question 154); a proc or a task in one
-    /// is reported by const_let.rs ▸ calls_in_holes (question 156).
-    fn events(&self, file: usize, n: Node<'a>) -> Vec<(Node<'a>, Event<'a>)> {
-        let mut out = Vec::new();
-        let mut stack = vec![n];
-        while let Some(n) = stack.pop() {
-            match n.kind() {
-                NodeKind::Hole => continue,
-                NodeKind::NameRef => {
-                    if let Some(state) = self.name(file, n) {
-                        out.push((n, Event::Reads(state)));
-                    }
-                    continue;
-                }
-                NodeKind::CallExpr => {
-                    if let Some(event) = self.call(file, n) {
-                        out.push((n, event));
-                    }
-                    self.left_out(file, n, &mut out);
-                }
-                // A payload variant written bare is a construction too.
-                NodeKind::ImplicitMember | NodeKind::FieldExpr => self.left_out(file, n, &mut out),
-                _ => {}
-            }
-            let start = stack.len();
-            stack.extend(n.children());
-            stack[start..].reverse();
-        }
-        out
-    }
-
-    /// What name `n` reads, when it is run-time state.
-    fn name(&self, file: usize, n: Node<'a>) -> Option<String> {
-        let text = n.text();
-        match self.program.resolutions.get(&NodeKey::of(file, n))? {
-            Resolution::Item(Def::Var) => Some(format!("var {text}")),
-            Resolution::Builtin if RUN_TIME_BUILTINS.contains(&text) => Some(text.to_owned()),
-            _ => None,
-        }
-    }
-
-    /// What call `n` reads by what it calls: a proc, a task, a `fn` by
-    /// its effect facts or else its body, `rand` on any stream.
-    fn call(&self, file: usize, n: Node<'a>) -> Option<Event<'a>> {
-        let program = self.program;
-        let head = n.children().next()?;
-        if head.kind() == NodeKind::NameRef {
-            let text = head.text();
-            let reads = |state: String| Some(Event::Reads(state));
-            match program.resolutions.get(&NodeKey::of(file, head)) {
-                Some(Resolution::Item(Def::Proc)) => return reads(format!("proc {text}")),
-                Some(Resolution::Item(Def::Task)) => return reads(format!("task {text}")),
-                Some(Resolution::Item(Def::Fn)) => {
-                    if let Some(state) = fn_reads(program, text) {
-                        return reads(state);
-                    }
-                    if let Some((&key, _)) = self.fns.get_key_value(text) {
-                        return Some(Event::Calls(Body::Fn(key)));
-                    }
-                }
-                _ if text == "rand" && program.symbols.def(text).is_none() => {
-                    return reads("proc rand".into());
-                }
-                _ => {}
-            }
-        }
-        stream_rand(program, head).map(|stream| Event::Reads(format!("rng {stream}")))
-    }
-
-    /// Each default call or construction `n` leaves out.
-    fn left_out(&self, file: usize, n: Node<'a>, out: &mut Vec<(Node<'a>, Event<'a>)>) {
-        for i in self.defaults.left_out(self.program, file, n) {
-            out.push((n, Event::Calls(Body::Default(i))));
-        }
-    }
-
     /// What body `body` reads.
     fn events_of(&self, body: Body<'a>) -> Vec<Event<'a>> {
-        let (file, n) = match body {
-            Body::Fn(name) => self.fns[name],
-            Body::Default(i) => {
-                let d = &self.defaults.list[i];
-                (d.file, d.expr)
+        let default = |i: usize| (self.defaults.list[i].file, self.defaults.list[i].expr);
+        let ((file, n), mode) = match body {
+            Body::Fn(name) => (self.fns[name], Mode::Body),
+            Body::Default(i) => (default(i), Mode::Run),
+            Body::Shown(i) => (default(i), Mode::Shown),
+            Body::Stored(name) => (self.stored[name], Mode::Shown),
+            // A row's cells, and the templates of the defaults its
+            // table's columns leave out, which every row takes.
+            Body::Row(table, k) => {
+                let rows = &self.rows[table];
+                let cells = self.events(rows.file, rows.rows[k].1, Mode::Shown);
+                let mut out: Vec<Event<'a>> = cells.into_iter().map(|(_, e)| e).collect();
+                out.extend(rows.defaults.iter().map(|&i| Event::Calls(Body::Shown(i))));
+                return out;
             }
         };
-        self.events(file, n).into_iter().map(|(_, e)| e).collect()
+        self.events(file, n, mode)
+            .into_iter()
+            .map(|(_, e)| e)
+            .collect()
     }
 
     /// Solves `root` and every unsolved body it reaches, a strongly
@@ -358,9 +357,17 @@ impl<'p, 'a> Reads<'p, 'a> {
                 let (file, item) = self.fns[name];
                 (file, item.range().0)
             }
-            Body::Default(i) => {
+            Body::Default(i) | Body::Shown(i) => {
                 let d = &self.defaults.list[i];
                 (d.file, d.expr.range().0)
+            }
+            Body::Stored(name) => {
+                let (file, init) = self.stored[name];
+                (file, init.range().0)
+            }
+            Body::Row(table, k) => {
+                let rows = &self.rows[table];
+                (rows.file, rows.rows[k].1.range().0)
             }
         }
     }

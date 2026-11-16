@@ -154,3 +154,40 @@ fn check_reports_a_faulting_constant_in_a_file_without_start() {
         stdout(&o)
     );
 }
+
+/// A constant that copies a single actor's field through a `fn`'s local
+/// reads it at compile time, when no actor is live: the checker refuses
+/// it as D-LET-NOT-CONSTANT, so the constants are not evaluated and the
+/// one cause is reported once, not again as D-LET-FAULTS (leaf `NtXRvA`).
+#[test]
+fn a_constant_copying_an_actors_field_through_a_local_is_reported_once() {
+    let dir = scratch("copied_field");
+    let src = "\
+game Demo { target: dmg, edition: 1 }
+actor P 8x8 {
+  hp: u8 = 3
+  loop { yield }
+}
+let V: text = \"P {P.hp}\"
+fn f() -> text {
+  let s: text = V
+  return \"{s}\"
+}
+let T: text = f()
+scene Play {
+  text T at (0, 0)
+  loop { yield }
+}
+start Play
+";
+    fs::write(dir.join("game.ldh"), src).unwrap();
+    let o = ldh(&dir, &["check", "game.ldh"]);
+    assert_eq!(o.status.code(), Some(1));
+    let out = stdout(&o);
+    assert!(
+        out.contains("game.ldh:11:15 in let T: error[D-LET-NOT-CONSTANT]: let T is evaluated at compile time, so it cannot read actor slots (f())"),
+        "{out}"
+    );
+    assert!(!out.contains("D-LET-FAULTS"), "{out}");
+    assert_eq!(out.matches("error[").count(), 1, "{out}");
+}

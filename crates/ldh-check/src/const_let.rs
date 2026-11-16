@@ -6,8 +6,11 @@
 //! reads its effect facts give, which is why this runs after the effect
 //! analysis, and by the run-time built-ins its body reads, its callees'
 //! included, which the effect facts leave out since none changes within a
-//! tick (effects/storage.rs ▸ builtin_read). A template's holes are not
-//! searched: a stored template reads them where it is shown (question 154).
+//! tick (effects/storage.rs ▸ builtin_read). The `let`'s own holes are not
+//! searched: a stored template reads them where it is shown (question 154);
+//! but a `fn` it calls that reads a stored template (a `let`'s, a table
+//! row's, a default's), to show or only to copy it, reads its holes then
+//! (08 ▸ D-LET-NOT-CONSTANT ▸ Revision 425; const_let/reads/walk.rs).
 //! A scene's field, named or read by a `fn`, is D-SCENE-NOT-CURRENT's
 //! (question 523; review rv104 F3). A construction's left-out fields'
 //! defaults, and a call's left-out parameters' defaults, are evaluated

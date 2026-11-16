@@ -58,15 +58,37 @@ fn rv127_fix_a_template_naming_the_first_scenes_field_checks_clean() {
 }
 
 /// A constant that copies a kept single actor's field through a `fn`'s
-/// local reads it at power-on, before any actor is live: the run stops
-/// there, and `ldh check` reports it in the same words (the constants-only
-/// model had no groups: a panic at place.rs ▸ single).
+/// local is D-LET-NOT-CONSTANT (leaf `NtXRvA`), so the checker refuses it
+/// and `ldh check` evaluates no constant: the fault is reported once.
+#[test]
+fn rv127_fix_a_constant_copying_a_single_actors_field_through_a_local_is_refused() {
+    for hole in ["P.hp", "P"] {
+        let src = program(&format!(
+            "actor P 8x8 {{\n  hp: u8 = 3\n  loop {{ yield }}\n}}\nlet V: text = \"P {{{hole}}}\"\nfn f() -> text {{\n  let s: text = V\n  return \"{{s}}\"\n}}\nlet T: text = f()\n"
+        ));
+        assert_eq!(
+            errors(&src),
+            [
+                "D-LET-NOT-CONSTANT let T is evaluated at compile time, so it cannot read actor slots (f())"
+            ],
+            "{hole}"
+        );
+    }
+}
+
+/// A constant that passes such a template to a `fn` that copies its
+/// parameter into a hole reads the field at power-on, before any actor is
+/// live: the run stops there, and `ldh check` reports it in the same words
+/// (the constants-only model had no groups: a panic at place.rs ▸
+/// single). The checker does not follow the template into the parameter
+/// (D-SCENE-NOT-CURRENT does not either), so this shape still reaches the
+/// constant pass.
 #[test]
 fn rv127_fix_a_constant_copying_a_single_actors_field_faults_as_the_run_stops() {
     let dead = "a field read or written through an actor that is no longer live";
     for hole in ["P.hp", "P"] {
         let src = program(&format!(
-            "actor P 8x8 {{\n  hp: u8 = 3\n  loop {{ yield }}\n}}\nlet V: text = \"P {{{hole}}}\"\nfn f() -> text {{\n  let s: text = V\n  return \"{{s}}\"\n}}\nlet T: text = f()\n"
+            "actor P 8x8 {{\n  hp: u8 = 3\n  loop {{ yield }}\n}}\nlet V: text = \"P {{{hole}}}\"\nfn f(s: text) -> text {{\n  return \"{{s}}\"\n}}\nlet T: text = f(V)\n"
         ));
         assert_eq!(errors(&src), Vec::<String>::new(), "{hole}");
         assert_eq!(
@@ -81,11 +103,13 @@ fn rv127_fix_a_constant_copying_a_single_actors_field_faults_as_the_run_stops() 
 
 /// A `var` hole is kept as the `var`'s place, as a run keeps it, not
 /// evaluated as a constant (the interpreter's gap, which hid a later
-/// fault in a constant that reads the text).
+/// fault in a constant that reads the text). `K` reads the text as an
+/// argument: a `fn` that reads it in its body reads its holes, and is
+/// D-LET-NOT-CONSTANT (leaf `NtXRvA`).
 #[test]
 fn rv127_fix_a_var_hole_is_kept_so_a_later_fault_is_reported() {
     let src = program(
-        "var hp: u8 = 3\nlet T: text = \"HP {hp}\"\nfn f() -> u8 {\n  let s: text = T\n  return 10 / zero()\n}\nlet K: u8 = f()\n",
+        "var hp: u8 = 3\nlet T: text = \"HP {hp}\"\nfn f(s: text) -> u8 {\n  return 10 / zero()\n}\nlet K: u8 = f(T)\n",
     );
     assert_eq!(errors(&src), Vec::<String>::new());
     assert_eq!(faults(&src), ["let K cannot be computed: division by zero"]);
