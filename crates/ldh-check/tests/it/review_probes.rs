@@ -359,23 +359,6 @@ fn bin_src(n: usize) -> String {
     )
 }
 
-/// The largest chain the parser accepts with no error (about 505 terms;
-/// 511 is D-NESTING-TOO-DEEP) must check without a stack overflow on the
-/// test harness's 2 MiB thread stack. Overflows in a debug build; passes in
-/// release.
-#[test]
-fn probe_check_largest_accepted_binary_chain() {
-    let mut n = 300;
-    while ldh_syntax::check("t.ldh", &bin_src(n + 1))
-        .errors()
-        .is_empty()
-        && n < 5000
-    {
-        n += 1;
-    }
-    let _ = all(&bin_src(n));
-}
-
 #[test]
 fn env_check_binary_chain() {
     let Ok(n) = std::env::var("PROBE_N") else {

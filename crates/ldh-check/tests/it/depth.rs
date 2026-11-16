@@ -28,16 +28,16 @@ fn check_any(src: &str) -> usize {
 
 #[test]
 fn the_largest_accepted_binary_chain_checks() {
-    let mut n = 300;
-    while ldh_syntax::check("t.ldh", &bin_src(n + 1))
-        .errors()
-        .is_empty()
-        && n < 5000
-    {
-        n += 1;
+    // Binary search for the largest chain that parses clean: a linear walk
+    // from 300 parsed some 200 chains and took 1.5 s.
+    let parses = |n: usize| ldh_syntax::check("t.ldh", &bin_src(n)).errors().is_empty();
+    let (mut lo, mut hi) = (300, 5000);
+    assert!(parses(lo) && !parses(hi));
+    while hi - lo > 1 {
+        let mid = (lo + hi) / 2;
+        if parses(mid) { lo = mid } else { hi = mid }
     }
-    assert!(ldh_syntax::check("t.ldh", &bin_src(n)).errors().is_empty());
-    check_any(&bin_src(n));
+    check_any(&bin_src(lo));
 }
 
 #[test]
