@@ -83,7 +83,7 @@ pub fn cell_differences(name: &str, source: &str, ticks: u32) -> Option<Vec<Stri
     };
     let parses = vec![ldh_syntax::check(&format!("{name}.ldh"), source)];
     let checked = ldh_check::check(&parses);
-    let lir = ldh_lower::lower(&checked).expect("lowers");
+    let lir = crate::built_roms::optimized(ldh_lower::lower(&checked).expect("lowers"));
     let asm = ldh_gb::emit(&lir).expect("emits");
     let work = workdir("text-cells", name);
     let rom = build(&bin, &work, name, &asm)?;

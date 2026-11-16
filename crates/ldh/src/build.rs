@@ -24,6 +24,8 @@ pub struct BuildArgs {
     pub path: Option<String>,
     pub out: Option<String>,
     pub target: Option<ldh_target::Target>,
+    /// The optimization passes run between lowering and emission.
+    pub passes: ldh_opt::Passes,
     pub json: bool,
 }
 
@@ -60,6 +62,9 @@ pub fn parse(rest: &[String]) -> Result<BuildArgs, UsageError> {
                         .parse()
                         .map_err(|_| UsageError::UnknownTarget { given })?,
                 );
+            }
+            crate::args::PASSES => {
+                out.passes = crate::args::passes(&value(&mut args, crate::args::PASSES)?)?;
             }
             _ => {
                 return Err(UsageError::UnknownFlag {
@@ -107,8 +112,14 @@ fn default_out(path: &str) -> PathBuf {
 
 /// The game at `path`, loaded as `g`, built into `rom` (absolute): the ROM,
 /// the `.sym` beside it, and the layout map `ROM.layout.json`, which it
-/// also returns. `ldh build` and `ldh measure` both build through it.
-pub(crate) fn build_into(path: &str, g: &game::Game, rom: &Path) -> Result<Layout, CliError> {
+/// also returns, its LIR rewritten by `passes` before emission. `ldh
+/// build` and `ldh measure` both build through it.
+pub(crate) fn build_into(
+    path: &str,
+    g: &game::Game,
+    rom: &Path,
+    passes: &ldh_opt::Passes,
+) -> Result<Layout, CliError> {
     remove_outputs(rom)?;
     let checked = ldh_check::check(&g.parses);
     // A game the backend refuses is refused before its art is converted,
@@ -120,11 +131,12 @@ pub(crate) fn build_into(path: &str, g: &game::Game, rom: &Path) -> Result<Layou
     // assets/sprites/<name>.png, and a missing file stops the build).
     let art = crate::shot::art_for(path, checked.runnable(), "ldh build")?;
     let sheets = ldh_assets::sheets(&art);
-    let lir = if sheets.is_empty() {
+    let mut lir = if sheets.is_empty() {
         lir
     } else {
         ldh_lower::lower_with_art(&checked, &sheets).map_err(|e| crate::ir::lower_error(path, e))?
     };
+    ldh_opt::optimize(&mut lir, passes);
     let asm = ldh_gb::emit(&lir).map_err(|e| emit_error(path, e))?;
     if let Some(dir) = rom.parent() {
         std::fs::create_dir_all(dir).map_err(|e| io_error(dir, &e))?;
@@ -182,7 +194,7 @@ pub fn build_verb(a: &BuildArgs) -> Result<Output, CliError> {
         .as_ref()
         .map_or_else(|| default_out(path), PathBuf::from);
     let rom = std::path::absolute(&named).unwrap_or_else(|_| named.clone());
-    build_into(path, &g, &rom)?;
+    build_into(path, &g, &rom, &a.passes)?;
     let built = Built {
         target: g.target.name(),
         rom: named.display().to_string(),

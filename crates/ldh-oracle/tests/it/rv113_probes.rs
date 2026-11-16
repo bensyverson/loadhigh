@@ -45,7 +45,7 @@ pub(crate) fn run(name: &str, source: &str, input: &str) -> Outcome {
         .collect();
     assert!(errs.is_empty(), "{name}: checker errors {errs:?}");
     let lir = match ldh_lower::lower(&checked) {
-        Ok(l) => l,
+        Ok(l) => crate::built_roms::optimized(l),
         Err(e) => return Outcome::Unlowered(e.to_string()),
     };
     let asm = match ldh_gb::emit(&lir) {

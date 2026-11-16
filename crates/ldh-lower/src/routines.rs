@@ -9,14 +9,32 @@ use crate::code::{Lower, ScriptCode, Turn};
 use crate::model::Model;
 use crate::statics::Statics;
 
-/// The routines' code, split off the trails', as LIR.
-pub(crate) fn finish(m: &Model<'_>, code: Vec<ScriptCode>, ids: &[usize]) -> Vec<lir::Routine> {
+/// The routines' code, split off the trails', as LIR, each with its
+/// static frame's span (frames.rs ▸ frames names it `wFr<id>_<name>`).
+pub(crate) fn finish(
+    m: &Model<'_>,
+    statics: &Statics,
+    code: Vec<ScriptCode>,
+    ids: &[usize],
+) -> Vec<lir::Routine> {
     code.into_iter()
         .zip(ids)
-        .map(|(c, &id)| lir::Routine {
-            name: m.p.callables[id].name.clone(),
-            entry: c.entry,
-            blocks: c.blocks,
+        .map(|(c, &id)| {
+            let name = &m.p.callables[id].name;
+            let frame = crate::frames::frame_symbol(id, name);
+            lir::Routine {
+                name: name.clone(),
+                entry: c.entry,
+                blocks: c.blocks,
+                frame: statics
+                    .words
+                    .iter()
+                    .find(|s| s.name == frame)
+                    .map(|s| lir::FrameSpan {
+                        address: s.address,
+                        bytes: s.bytes,
+                    }),
+            }
         })
         .collect()
 }

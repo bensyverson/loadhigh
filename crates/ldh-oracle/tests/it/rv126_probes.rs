@@ -293,6 +293,7 @@ start Level
     let stop = format!("{:?}", interp.expect_err("the interpreter stops it"));
     assert!(stop.contains("hardware"), "{stop}");
     let built = ldh_lower::lower(&checked)
+        .map(crate::built_roms::optimized)
         .map_err(|e| e.to_string())
         .and_then(|l| ldh_gb::emit(&l).map_err(|e| e.to_string()));
     assert!(
@@ -345,6 +346,7 @@ start Level
     let input = ldh_ir::Input::from_json(&ticks(80)).unwrap();
     ldh_interp::trace(&checked, &input).expect("the interpreter runs it");
     let built = ldh_lower::lower(&checked)
+        .map(crate::built_roms::optimized)
         .map_err(|e| e.to_string())
         .and_then(|l| ldh_gb::emit(&l).map_err(|e| e.to_string()));
     if let Ok(asm) = built {

@@ -1,7 +1,7 @@
 ldh measure: the worst tick per scene on the built ROM, in M-cycles
 
 USAGE
-  ldh measure [PATH] [--logic-ticks N] [--keys "A@10 -A@12 …"] [--keys-file f] [--target T] [--deny-warnings] [--wall-guard SECONDS] [--json] [--]
+  ldh measure [PATH] [--logic-ticks N] [--keys "A@10 -A@12 …"] [--keys-file f] [--target T] [--passes LIST] [--deny-warnings] [--wall-guard SECONDS] [--json] [--]
 
 Builds the game as ldh build does, into a folder of its own, and runs the
 ROM in gbcli for --logic-ticks ticks (default 600) under the key script,
@@ -26,6 +26,7 @@ FLAGS
   --keys "…"            key events, [-]BUTTON@TICK; repeatable
   --keys-file f         key events from a file, after --keys
   --target T            the machine to build for (default the game's target:; dmg)
+  --passes LIST         the optimization passes run on the LIR: all (default), none, or names joined by commas (inline,forward)
   --deny-warnings       exit 1 when a tick overran the frame
   --wall-guard SECONDS  gbcli's host-time guard on each request, 1-3600 (default 60)
   --json                print {ok, result: {target, logic_ticks, frame_m, scenes, unapplied_keys}, warnings} as one line

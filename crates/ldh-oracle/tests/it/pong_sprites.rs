@@ -68,7 +68,8 @@ fn art() -> Vec<SheetArt> {
 
 fn emitted(art: &[SheetArt]) -> String {
     let checked = checked_of(&program_source(&case("pong-idle")));
-    let lir = ldh_lower::lower_with_art(&checked, art).expect("lowers");
+    let lir =
+        crate::built_roms::optimized(ldh_lower::lower_with_art(&checked, art).expect("lowers"));
     ldh_gb::emit(&lir).expect("emits")
 }
 
@@ -157,7 +158,9 @@ fn pong_rom_asm(bin: &Path, work: &Path) -> (ldh_ir::Layout, String, ldh_interp:
         &repo().join("fixtures/programs"),
     );
     let art = ldh_assets::convert(bin, &plan, &work.join("art")).expect("Pong's art converts");
-    let lir = ldh_lower::lower_with_art(&checked, &ldh_assets::sheets(&art)).expect("lowers");
+    let lir = crate::built_roms::optimized(
+        ldh_lower::lower_with_art(&checked, &ldh_assets::sheets(&art)).expect("lowers"),
+    );
     assert!(lir.sprites.is_some(), "Pong draws its sheets");
     let asm = ldh_gb::emit(&lir).expect("emits");
     (ldh_lower::layout_map(&lir), asm, art)

@@ -34,6 +34,11 @@ pub const BLANK_TILE: u8 = 0;
 /// [`BLANK_TILE`].
 pub const FIRST_GLYPH: u8 = BLANK_TILE + 1;
 
+/// The bytes of expression temporaries, [`Operand::Tmp`] 0 to 7
+/// (patterns.md §1): what the lowering allocates from and the backend
+/// keeps in HRAM.
+pub const TEMP_BYTES: u8 = 8;
+
 /// A whole lowered program.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Program {
@@ -472,6 +477,19 @@ pub struct Routine {
     pub name: String,
     pub entry: BlockId,
     pub blocks: Vec<Block>,
+    /// Its static frame (06 ▸ Frames), which only its own body and its
+    /// callers' stores and `ret` reads touch: None for a routine whose
+    /// state is not such a frame (the effect player's words, kept across
+    /// ticks).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame: Option<FrameSpan>,
+}
+
+/// A routine's static frame: `bytes` bytes from `address`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FrameSpan {
+    pub address: u16,
+    pub bytes: u16,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

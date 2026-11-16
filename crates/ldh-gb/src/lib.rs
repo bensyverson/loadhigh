@@ -84,7 +84,7 @@ impl fmt::Display for EmitError {
 impl std::error::Error for EmitError {}
 
 /// The bytes of `hT0` (runtime.asm), LIR's `Tmp` 0 to 7.
-pub(crate) const TEMP_BYTES: u8 = 8;
+pub(crate) const TEMP_BYTES: u8 = ldh_ir::lir::TEMP_BYTES;
 
 /// A block's label: script `sid`, block `bid`.
 pub(crate) fn label(sid: usize, bid: usize) -> String {

@@ -9,7 +9,12 @@ the one-press paths S7 sets up without raw pokes). Level 3 is reached as S2 to
 S6's tests reach their level: `level_no` poked to 2 at tick 8 and Select
 pressed there, so the scene starts again on level 3; S7's keys run from tick 16.
 
-    LDH_GBCLI=../gbcli/target/debug/gbcli python3 -I -B scripts/r7_figures.py WORKDIR [sokoban]
+    LDH_GBCLI=../gbcli/target/debug/gbcli python3 -I -B scripts/r7_figures.py WORKDIR [sokoban] [--passes LIST]
+
+`--passes LIST` builds with those optimization passes (crates/ldh-opt: `all`, the
+default as for `ldh build`, `none`, or names joined by commas), passed to `ldh
+build`, `ldh ir` and `ldh measure`, so each pass's gain is measured against the
+build without it.
 
 Needs `cargo build -p ldh --example tick_costs` (it runs both). For each scenario:
 
@@ -158,9 +163,9 @@ def sokoban_program(work):
     return program
 
 
-def names(work):
+def names(work, passes):
     """Block label prefix (S<script>) to the script's or routine's name."""
-    lir = json.loads(run("target/debug/ldh", "ir", PROGRAM, "--json"))["result"]["lir"]
+    lir = json.loads(run("target/debug/ldh", "ir", PROGRAM, "--json", "--passes", passes))["result"]["lir"]
     out = {}
     for i, s in enumerate(lir["scripts"]):
         out[f"S{i}"] = s["name"]
@@ -178,19 +183,27 @@ def label_name(label, by_sid):
 
 def main():
     global PROGRAM
-    if len(sys.argv) not in (2, 3) or sys.argv[2:] not in ([], ["sokoban"]):
+    argv = sys.argv[1:]
+    passes = "all"
+    if "--passes" in argv:
+        at = argv.index("--passes")
+        if at + 1 >= len(argv):
+            sys.exit(__doc__)
+        passes = argv[at + 1]
+        del argv[at:at + 2]
+    if len(argv) not in (1, 2) or argv[1:] not in ([], ["sokoban"]):
         sys.exit(__doc__)
-    soko = sys.argv[2:] == ["sokoban"]
-    work = os.path.abspath(sys.argv[1])
+    soko = argv[1:] == ["sokoban"]
+    work = os.path.abspath(argv[0])
     os.makedirs(work, exist_ok=True)
     env = dict(os.environ)
     if soko:
         PROGRAM = sokoban_program(work)
     rom = os.path.join(work, "sokoban.gb" if soko else "plat.gb")
     run("cargo", "build", "-q", "-p", "ldh", "--bin", "ldh", "--example", "tick_costs")
-    run("target/debug/ldh", "build", PROGRAM, "--out", rom, env=env)
+    run("target/debug/ldh", "build", PROGRAM, "--out", rom, "--passes", passes, env=env)
     layout = rom[:-3] + ".layout.json"
-    by_sid = names(work)
+    by_sid = names(work, passes)
     report = {}
     for label, keys, pokes in SOKO_SCENARIOS if soko else SCENARIOS:
         if soko:
@@ -206,7 +219,7 @@ def main():
             verb = run("target/debug/ldh", "measure", PROGRAM, "--logic-ticks",
                        str(START_TICK + RUN_TICKS),
                        *(["--keys", shifted_tokens(keys, START_TICK)] if keys else []), "--json",
-                       env=env)
+                       "--passes", passes, env=env)
             inp = {
                 "ticks": START_TICK + RUN_TICKS,
                 "keys": held_changes(keys, START_TICK),

@@ -68,6 +68,11 @@ pub(crate) fn inlined(c: &ast::CallableDecl) -> bool {
         && c.returns == ast::Type::Unit
 }
 
+/// The symbol of callable `id`'s static frame.
+pub(crate) fn frame_symbol(id: usize, name: &str) -> String {
+    format!("wFr{id}_{name}")
+}
+
 /// One frame per callable K1 calls, placed from `*at`: each callable's
 /// frame, or why it has none.
 pub(crate) fn frames(
@@ -87,7 +92,7 @@ pub(crate) fn frames(
                 if inlined(c) {
                     return Err("an inlined proc".into());
                 }
-                frame(m, c, at, page, words, format!("wFr{i}_{}", c.name))
+                frame(m, c, at, page, words, frame_symbol(i, &c.name))
             })
             .collect();
     // The effect player's state, a static frame of its own that every

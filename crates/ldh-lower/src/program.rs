@@ -425,13 +425,15 @@ pub(crate) fn lower(
             pooled: site_pooled[i],
         })
         .collect();
-    let mut routines = crate::routines::finish(&m, code.split_off(owners.len()), &routine_ids);
+    let mut routines =
+        crate::routines::finish(&m, &statics, code.split_off(owners.len()), &routine_ids);
     if let (Some(s), Some((c, _))) = (sound.as_mut(), player) {
         s.effects = Some(routines.len());
         routines.push(lir::Routine {
             name: "sound effects".into(),
             entry: c.entry,
             blocks: c.blocks,
+            frame: None,
         });
     }
     let scripts = code

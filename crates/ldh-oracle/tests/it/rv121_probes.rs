@@ -220,7 +220,9 @@ fn differences(
     let checked = ldh_check::check(parses);
     let plan = ldh_assets::plan(checked.runnable().expect("checks"), &work);
     let art = ldh_assets::convert(&bin, &plan, &work.join("art")).expect("art converts");
-    let lir = ldh_lower::lower_with_art(&checked, &ldh_assets::sheets(&art)).expect("lowers");
+    let lir = crate::built_roms::optimized(
+        ldh_lower::lower_with_art(&checked, &ldh_assets::sheets(&art)).expect("lowers"),
+    );
     let asm = ldh_gb::emit(&lir).expect("emits");
     let rom = build(&bin, &work, name, &asm)?;
     let mut interp = ldh_interp::Interp::new(&checked).unwrap();

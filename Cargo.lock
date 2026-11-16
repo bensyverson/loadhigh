@@ -49,6 +49,7 @@ dependencies = [
  "ldh-ir",
  "ldh-lint",
  "ldh-lower",
+ "ldh-opt",
  "ldh-oracle",
  "ldh-std",
  "ldh-syntax",
@@ -186,10 +187,19 @@ version = "0.1.0"
 dependencies = [
  "ldh-check",
  "ldh-ir",
+ "ldh-opt",
  "ldh-syntax",
  "ldh-tables",
  "ldh-target",
  "serde_json",
+]
+
+[[package]]
+name = "ldh-opt"
+version = "0.1.0"
+dependencies = [
+ "ldh-ir",
+ "ldh-tables",
 ]
 
 [[package]]
@@ -205,6 +215,7 @@ dependencies = [
  "ldh-interp",
  "ldh-ir",
  "ldh-lower",
+ "ldh-opt",
  "ldh-syntax",
  "ldh-tables",
  "serde_json",

@@ -27,6 +27,7 @@ ldh-target.workspace = true
 ldh-interp.workspace = true
 ldh-lower.workspace = true
 ldh-ir.workspace = true
+ldh-opt.workspace = true
 ldh-gb.workspace = true
 ldh-std.workspace = true
 ldh-diag.workspace = true

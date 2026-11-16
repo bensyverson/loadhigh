@@ -26,11 +26,18 @@ pub fn order_cases() -> Vec<String> {
     names
 }
 
-/// The program's LIR, its layout map and its assembly.
+/// `lir` rewritten by every optimization pass, as `ldh build` rewrites
+/// it, so a built ROM here is the one `ldh build` makes.
+pub fn optimized(mut lir: ldh_ir::lir::Program) -> ldh_ir::lir::Program {
+    ldh_opt::optimize(&mut lir, &ldh_opt::Passes::all());
+    lir
+}
+
+/// The program's LIR, [`optimized`], its layout map and its assembly.
 pub fn lowered(name: &str, source: &str) -> Result<(Layout, String), ldh_gb::EmitError> {
     let parses = vec![ldh_syntax::check(name, source)];
     let checked = ldh_check::check(&parses);
-    let lir = ldh_lower::lower(&checked).unwrap_or_else(|e| panic!("{name}: {e}"));
+    let lir = optimized(ldh_lower::lower(&checked).unwrap_or_else(|e| panic!("{name}: {e}")));
     let asm = ldh_gb::emit(&lir)?;
     Ok((ldh_lower::layout_map(&lir), asm))
 }

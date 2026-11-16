@@ -416,6 +416,10 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
         .args([
             "measure",
             "fixtures/programs/plat.ldh",
+            // The figures are the lowering's own ROM's, before ldh-opt's passes
+            // (2026-11-15-r7-passes.md has the optimized ones).
+            "--passes",
+            "none",
             "--logic-ticks",
             "20",
             "--json",
@@ -458,6 +462,10 @@ fn measure_prints_a_display_off_tick_under_its_scene() {
         .args([
             "measure",
             "fixtures/programs/plat.ldh",
+            // The figures are the lowering's own ROM's, before ldh-opt's passes
+            // (2026-11-15-r7-passes.md has the optimized ones).
+            "--passes",
+            "none",
             "--logic-ticks",
             "4",
         ])

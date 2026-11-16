@@ -1,22 +1,25 @@
 ldh ir: the compiler's LIR for a game: layout, trails, walks and code
 
 USAGE
-  ldh ir [PATH] [--target T] [--json] [--]
+  ldh ir [PATH] [--target T] [--passes LIST] [--json] [--]
 
 Checks the game as ldh check does and lowers it to LIR, the compiler's
 intermediate form: every byte of state at its address, each owner's
 trails with their record shapes (D none, R 2 bytes, T 4), each scene's
-walk and emit dispatches, and every script as blocks. The text lists the
-memory and each owner's trails; --json prints the whole LIR. It is for
-inspection, not an interchange format, and changes as the backend grows.
-A construct the backend does not lower yet is exit 5, named.
+walk and emit dispatches, and every script as blocks, after the
+optimization passes ldh build runs (--passes none shows the lowering's
+own). The text lists the memory and each owner's trails; --json prints
+the whole LIR. It is for inspection, not an interchange format, and
+changes as the backend grows. A construct the backend does not lower yet
+is exit 5, named.
 
 CLASS
   read: reads the game; changes no file
 
 FLAGS
-  --target T  the machine to lower for (default the game's target:; dmg)
-  --json      print {ok, result: {target, lir}, warnings} as one line
+  --target T     the machine to lower for (default the game's target:; dmg)
+  --passes LIST  the optimization passes run on the LIR: all (default), none, or names joined by commas (inline,forward)
+  --json         print {ok, result: {target, lir}, warnings} as one line
 
 EXIT
   0  the game lowered

@@ -1,0 +1,359 @@
+//! What an op reads, writes and touches besides, as the passes need it:
+//! which bytes a pass may track exactly (temporaries, and private frames),
+//! and which ops have effects beyond their operands.
+
+use ldh_ir::lir::{Arith, Cond, FrameSpan, Op, Operand, Program, Term, TextPiece};
+use ldh_tables::Scalar;
+
+/// A byte the passes track exactly: a temporary's, or a private frame's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Loc {
+    Tmp(u8),
+    Mem(u16),
+}
+
+/// The routines' frames that nothing reaches but direct operands: no
+/// `Addr` takes an address inside one, and no array or ring lies in one.
+/// Such a frame is read only by its routine's body (and the copies
+/// inlining made of it) and by its callers' stores of arguments and reads
+/// of `ret`; every call stores its arguments first, so nothing in it
+/// outlives an activation (06 ▸ Frames; patterns.md Errata 18, 19).
+#[derive(Clone, Debug, Default)]
+pub struct Private {
+    /// By routine index: its frame, when private.
+    frames: Vec<Option<FrameSpan>>,
+}
+
+impl Private {
+    pub fn of(p: &Program) -> Private {
+        let mut frames: Vec<Option<FrameSpan>> = p.routines.iter().map(|r| r.frame).collect();
+        let mut expose = |a: u16| {
+            for f in frames.iter_mut() {
+                if f.is_some_and(|s| within(s, a)) {
+                    *f = None;
+                }
+            }
+        };
+        let units = p
+            .scripts
+            .iter()
+            .flat_map(|s| &s.blocks)
+            .chain(p.routines.iter().flat_map(|r| &r.blocks));
+        for b in units {
+            for op in &b.ops {
+                match op {
+                    Op::Addr {
+                        of: Operand::Abs { address, .. },
+                        ..
+                    } => expose(*address),
+                    Op::LoadAt {
+                        array: ldh_ir::lir::ArrayAt::Ram(a),
+                        ..
+                    }
+                    | Op::StoreAt { array: a, .. } => expose(*a),
+                    Op::RingPush { ring } | Op::RingPop { ring, .. } => {
+                        expose(ring.head);
+                        expose(ring.items);
+                        expose(ring.buf);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Private { frames }
+    }
+
+    pub fn contains(&self, a: u16) -> bool {
+        self.frames.iter().flatten().any(|s| within(*s, a))
+    }
+
+    /// Routine `r`'s frame, when private.
+    pub fn frame(&self, r: usize) -> Option<FrameSpan> {
+        self.frames.get(r).copied().flatten()
+    }
+}
+
+fn within(s: FrameSpan, a: u16) -> bool {
+    a >= s.address && u32::from(a) < u32::from(s.address) + u32::from(s.bytes)
+}
+
+pub fn width(o: &Operand) -> u16 {
+    o.ty().bytes() as u16
+}
+
+/// The bytes of `o` when a pass tracks them exactly: a temporary, or an
+/// absolute place in a private frame.
+pub fn tracked(o: &Operand, private: &Private) -> Option<Vec<Loc>> {
+    match o {
+        Operand::Tmp { index, ty } => Some(
+            (0..ty.bytes() as u8)
+                .map(|i| Loc::Tmp(index.wrapping_add(i)))
+                .collect(),
+        ),
+        Operand::Abs { address, ty } if private.contains(*address) => Some(
+            (0..ty.bytes() as u16)
+                .map(|i| Loc::Mem(address.wrapping_add(i)))
+                .collect(),
+        ),
+        _ => None,
+    }
+}
+
+/// Whether `o` is state no pass tracks: a place in memory other than a
+/// private frame (an owner's field, a `var`, a slot, a pointer's target).
+pub fn memory(o: &Operand, private: &Private) -> bool {
+    match o {
+        Operand::Imm { .. } | Operand::Tmp { .. } => false,
+        Operand::Abs { address, .. } => !private.contains(*address),
+        _ => true,
+    }
+}
+
+/// The two bytes of a `rarg` pointer at `ptr`, when tracked.
+pub fn ptr_locs(ptr: u16, private: &Private) -> Vec<Loc> {
+    tracked(
+        &Operand::Abs {
+            address: ptr,
+            ty: Scalar::U16,
+        },
+        private,
+    )
+    .unwrap_or_default()
+}
+
+/// What an op does beyond its explicit operands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Effect {
+    /// Nothing: it computes its destination from its sources.
+    None,
+    /// It writes state no operand names (a slot, the queue, the RNG, a
+    /// record), but no temporary and no private frame.
+    State,
+    /// It runs other code (a routine, an event's handlers) or moves the
+    /// base: any temporary past the saved ones, any frame and any state may
+    /// change.
+    Barrier,
+}
+
+pub fn effect(op: &Op) -> Effect {
+    match op {
+        Op::Copy { .. }
+        | Op::Bin { .. }
+        | Op::Cast { .. }
+        | Op::Set { .. }
+        | Op::Shift { .. }
+        | Op::Addr { .. }
+        | Op::AddrData { .. }
+        | Op::PropsAt { .. }
+        | Op::TileAt { .. }
+        | Op::LoadAt { .. } => Effect::None,
+        Op::Call { .. } | Op::Emit { .. } | Op::LeaveFor | Op::Fork { .. } | Op::Abort { .. } => {
+            Effect::Barrier
+        }
+        _ => Effect::State,
+    }
+}
+
+/// Each operand `op` reads as a value (not `Addr`'s place, whose address
+/// alone it takes, nor a destination it writes).
+pub fn reads(op: &Op) -> Vec<&Operand> {
+    let mut v = Vec::new();
+    match op {
+        Op::Copy { src, .. } | Op::Cast { src, .. } => v.push(src),
+        Op::Bin { a, b, .. } => v.extend([a, b]),
+        Op::Set { cond, .. } => cond_reads(cond, &mut v),
+        Op::Spawn { args, .. } => v.extend(args.iter().map(|(_, o)| o)),
+        Op::Shift { dst, .. } => v.push(dst),
+        Op::PropsAt { map, cx, cy, .. } | Op::TileAt { map, cx, cy, .. } => v.extend([map, cx, cy]),
+        Op::SetTile {
+            map, cx, cy, tile, ..
+        } => v.extend([map, cx, cy, tile]),
+        Op::LoadAt { index, .. } => v.push(index),
+        Op::StoreAt { index, src, .. } => v.extend([index, src]),
+        Op::Text { pieces, .. } => {
+            for p in pieces {
+                match p {
+                    TextPiece::Lit(_) => {}
+                    TextPiece::U8(o) | TextPiece::U16 { value: o, .. } => v.push(o),
+                }
+            }
+        }
+        _ => {}
+    }
+    v
+}
+
+/// [`reads`], mutable, for rewriting, each with its [`Slot`]; not a
+/// shift's destination, which it reads in place.
+pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
+    match op {
+        Op::Copy { src, .. } => f(src, Slot::Source),
+        Op::Cast { src, .. } => f(src, Slot::Other),
+        Op::Bin { op, a, b, .. } => {
+            f(a, Slot::Other);
+            let slot = match op {
+                Arith::Add | Arith::Sub | Arith::And | Arith::Or | Arith::Xor => Slot::Source,
+                _ => Slot::Other,
+            };
+            f(b, slot);
+        }
+        Op::Set { cond, .. } => cond_reads_mut(cond, f),
+        Op::Spawn { args, .. } => args.iter_mut().for_each(|(_, o)| f(o, Slot::Other)),
+        Op::PropsAt { map, cx, cy, .. } | Op::TileAt { map, cx, cy, .. } => {
+            f(map, Slot::Other);
+            f(cx, Slot::Other);
+            f(cy, Slot::Other);
+        }
+        Op::SetTile {
+            map, cx, cy, tile, ..
+        } => {
+            f(map, Slot::Other);
+            f(cx, Slot::Other);
+            f(cy, Slot::Other);
+            f(tile, Slot::Other);
+        }
+        Op::LoadAt { index, .. } => f(index, Slot::Other),
+        Op::StoreAt { index, src, .. } => {
+            f(index, Slot::Other);
+            f(src, Slot::Other);
+        }
+        Op::Text { pieces, .. } => {
+            for p in pieces {
+                match p {
+                    TextPiece::Lit(_) => {}
+                    TextPiece::U8(o) | TextPiece::U16 { value: o, .. } => f(o, Slot::Other),
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Where a read operand sits, which says whether a constant may stand in
+/// for it: the backend takes an immediate as a copy's source, a binary
+/// op's second operand and a compare's second operand, as the lowering
+/// makes them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Slot {
+    Source,
+    Other,
+}
+
+fn cond_reads<'a>(c: &'a Cond, v: &mut Vec<&'a Operand>) {
+    match c {
+        Cond::Truthy(o) => v.push(o),
+        Cond::Compare { a, b, .. } => v.extend([a, b]),
+        Cond::Button { .. } => {}
+        Cond::Not(c) => cond_reads(c, v),
+    }
+}
+
+fn cond_reads_mut(c: &mut Cond, f: &mut dyn FnMut(&mut Operand, Slot)) {
+    match c {
+        Cond::Truthy(o) => f(o, Slot::Other),
+        Cond::Compare { a, b, .. } => {
+            f(a, Slot::Other);
+            f(b, Slot::Source);
+        }
+        Cond::Button { .. } => {}
+        Cond::Not(c) => cond_reads_mut(c, f),
+    }
+}
+
+/// The operands a terminator reads.
+pub fn term_reads(t: &Term) -> Vec<&Operand> {
+    let mut v = Vec::new();
+    if let Term::If { cond, .. } = t {
+        cond_reads(cond, &mut v);
+    }
+    v
+}
+
+pub fn term_reads_mut(t: &mut Term, f: &mut dyn FnMut(&mut Operand, Slot)) {
+    if let Term::If { cond, .. } = t {
+        cond_reads_mut(cond, f);
+    }
+}
+
+/// The destinations `op` writes: its `dst` or `ok`, and `Addr`'s two
+/// pointer bytes as a `u16` place.
+pub fn writes(op: &Op) -> Vec<Operand> {
+    match op {
+        Op::Copy { dst, .. }
+        | Op::Bin { dst, .. }
+        | Op::Cast { dst, .. }
+        | Op::Set { dst, .. }
+        | Op::Rand { dst, .. }
+        | Op::Shift { dst, .. }
+        | Op::PropsAt { dst, .. }
+        | Op::TileAt { dst, .. }
+        | Op::LoadAt { dst, .. } => vec![dst.clone()],
+        Op::Spawn { ok: Some(ok), .. } | Op::RingPop { ok, .. } => vec![ok.clone()],
+        Op::Addr { dst, .. } | Op::AddrData { dst, .. } => vec![Operand::Abs {
+            address: *dst,
+            ty: Scalar::U16,
+        }],
+        _ => Vec::new(),
+    }
+}
+
+/// The one destination an op of [`Effect::None`] writes whole, mutable.
+pub fn dst_mut(op: &mut Op) -> Option<&mut Operand> {
+    match op {
+        Op::Copy { dst, .. }
+        | Op::Bin { dst, .. }
+        | Op::Cast { dst, .. }
+        | Op::Set { dst, .. }
+        | Op::Shift { dst, .. }
+        | Op::PropsAt { dst, .. }
+        | Op::TileAt { dst, .. }
+        | Op::LoadAt { dst, .. } => Some(dst),
+        _ => None,
+    }
+}
+
+/// Every operand of `op` whose address (not value) it uses: a `rarg`
+/// destination or place reads its pointer's bytes.
+pub fn pointers(op: &Op) -> Vec<u16> {
+    let mut v = Vec::new();
+    let mut add = |o: &Operand| {
+        if let Operand::Ind { ptr, .. } = o {
+            v.push(*ptr);
+        }
+    };
+    for o in reads(op) {
+        add(o);
+    }
+    for o in writes(op) {
+        add(&o);
+    }
+    if let Op::Addr { of, .. } = op {
+        add(of);
+    }
+    v
+}
+
+/// Every operand of `op`, places and values, mutable: for a rewrite that
+/// renames a place everywhere (address forwarding, temporary shifts).
+pub fn all_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand)) {
+    reads_mut(op, &mut |o, _| f(o));
+    match op {
+        Op::Copy { dst, .. }
+        | Op::Bin { dst, .. }
+        | Op::Cast { dst, .. }
+        | Op::Set { dst, .. }
+        | Op::Rand { dst, .. }
+        | Op::Shift { dst, .. }
+        | Op::PropsAt { dst, .. }
+        | Op::TileAt { dst, .. }
+        | Op::LoadAt { dst, .. } => f(dst),
+        Op::Spawn { ok: Some(ok), .. } | Op::RingPop { ok, .. } => f(ok),
+        Op::Addr { of, .. } => f(of),
+        _ => {}
+    }
+}
+
+/// Every operand a terminator names, mutable.
+pub fn term_all_mut(t: &mut Term, f: &mut dyn FnMut(&mut Operand)) {
+    term_reads_mut(t, &mut |o, _| f(o));
+}

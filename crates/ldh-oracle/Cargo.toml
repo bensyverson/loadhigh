@@ -31,7 +31,9 @@ ldh-diag.workspace = true
 ldh-interp.workspace = true
 # The layout maps ldh-lower writes, read by the run plan.
 ldh-lower.workspace = true
-# The built ROMs: ldh-gb emits the assembly gbcli builds.
+# The built ROMs: ldh-opt's passes run on the LIR as `ldh build` runs them,
+# and ldh-gb emits the assembly gbcli builds.
+ldh-opt.workspace = true
 ldh-gb.workspace = true
 # Pong's sprite art, converted as `ldh build` converts it.
 ldh-assets.workspace = true

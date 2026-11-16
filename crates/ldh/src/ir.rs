@@ -23,7 +23,8 @@ pub fn ir_verb(a: &IrArgs) -> Result<Output, CliError> {
     let path = a.path.as_deref().unwrap_or(".");
     let g = game::load(path, a.target)?;
     let checked = ldh_check::check(&g.parses);
-    let p = ldh_lower::lower(&checked).map_err(|e| lower_error(path, e))?;
+    let mut p = ldh_lower::lower(&checked).map_err(|e| lower_error(path, e))?;
+    ldh_opt::optimize(&mut p, &a.passes);
     let text = if a.json {
         envelope::ok(&IrResult {
             target: g.target.name(),

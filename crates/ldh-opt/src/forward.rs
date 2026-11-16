@@ -1,0 +1,243 @@
+//! The `forward` pass: within each block, a value copied into a place is
+//! read from where it came from while both are unchanged, and a `rarg`
+//! read through a pointer an `Addr` just stored reads the place itself;
+//! then live.rs removes the stores no read needs and computes values
+//! straight into the places they were copied to. Run to a fixed point,
+//! a few rounds at most.
+//!
+//! A read is replaced only by one no dearer on the backend's rows
+//! ([`rank`]: a constant, a temporary in HRAM, an absolute address, a
+//! base-relative field, a pointer's target), and by a constant only where
+//! the backend takes one ([`ops::Slot`]). What may have changed a place is
+//! read off the op: a write to it, a write through any pointer or to any
+//! state (which may reach a field or a `var`, never a temporary or a
+//! private frame), or a call, an `emit` or a change of base, after which
+//! nothing is assumed.
+
+use ldh_ir::lir::{Block, Op, Operand, Program};
+use ldh_tables::Scalar;
+
+use crate::live;
+use crate::ops::{self, Effect, Private, memory};
+
+/// The most rounds of forwarding and cleaning a unit gets.
+const ROUNDS: usize = 6;
+
+pub(crate) fn run(p: &mut Program) {
+    let private = Private::of(p);
+    for s in &mut p.scripts {
+        unit(&mut s.blocks, None, &private);
+    }
+    for r in &mut p.routines {
+        let own = r.frame;
+        unit(&mut r.blocks, own, &private);
+    }
+}
+
+fn unit(blocks: &mut [Block], own: Option<ldh_ir::lir::FrameSpan>, private: &Private) {
+    for _ in 0..ROUNDS {
+        let mut changed = false;
+        for b in blocks.iter_mut() {
+            changed |= propagate(b, private);
+        }
+        changed |= live::clean(blocks, own, private);
+        if !changed {
+            break;
+        }
+    }
+}
+
+/// What the block's code so far says: `dst` holds `src`'s value; the
+/// pointer at `ptr` holds `place`'s address.
+#[derive(Default)]
+struct Facts {
+    copies: Vec<(Operand, Operand)>,
+    addrs: Vec<(u16, Operand)>,
+}
+
+/// How dear a read of the operand is on the backend's rows, cheapest 0.
+fn rank(o: &Operand) -> u8 {
+    match o {
+        Operand::Imm { .. } => 0,
+        Operand::Tmp { .. } => 1,
+        Operand::Abs { .. } => 2,
+        Operand::Base { .. } | Operand::Saved { .. } | Operand::Other { .. } => 3,
+        Operand::Ind { .. } => 4,
+        Operand::Single { .. } => 5,
+    }
+}
+
+/// `place` + `offset`, read as `ty`: a field of the place's record.
+fn shifted(place: &Operand, offset: u16, ty: Scalar) -> Option<Operand> {
+    Some(match *place {
+        Operand::Abs { address, .. } => Operand::Abs {
+            address: address.checked_add(offset)?,
+            ty,
+        },
+        Operand::Base { offset: o, .. } => Operand::Base {
+            offset: o.checked_add(offset)?,
+            ty,
+        },
+        Operand::Saved { offset: o, .. } => Operand::Saved {
+            offset: o.checked_add(offset)?,
+            ty,
+        },
+        Operand::Other { offset: o, .. } => Operand::Other {
+            offset: o.checked_add(offset)?,
+            ty,
+        },
+        Operand::Ind { ptr, offset: o, .. } => Operand::Ind {
+            ptr,
+            offset: o.checked_add(offset)?,
+            ty,
+        },
+        _ => return None,
+    })
+}
+
+/// The bytes `o` names, when its address is fixed: a temporary's or an
+/// absolute place's, as (is a temporary, first, count).
+fn span(o: &Operand) -> Option<(bool, u32, u32)> {
+    match o {
+        Operand::Tmp { index, ty } => Some((true, u32::from(*index), ty.bytes() as u32)),
+        Operand::Abs { address, ty } => Some((false, u32::from(*address), ty.bytes() as u32)),
+        _ => None,
+    }
+}
+
+fn overlap(a: &Operand, b: &Operand) -> bool {
+    match (span(a), span(b)) {
+        (Some((ta, a0, an)), Some((tb, b0, bn))) => ta == tb && a0 < b0 + bn && b0 < a0 + an,
+        _ => false,
+    }
+}
+
+fn ptr_place(ptr: u16) -> Operand {
+    Operand::Abs {
+        address: ptr,
+        ty: Scalar::U16,
+    }
+}
+
+/// Whether `o`'s value or address could change when `w` is written.
+fn touched_by(o: &Operand, w: &Operand, private: &Private) -> bool {
+    if overlap(o, w) {
+        return true;
+    }
+    if let Operand::Ind { ptr, .. } = o
+        && (overlap(&ptr_place(*ptr), w)
+            || (aliasing(w, private) && memory(&ptr_place(*ptr), private)))
+    {
+        return true;
+    }
+    // A write whose place is not known exactly may reach any state.
+    (aliasing(w, private) && memory(o, private)) || (memory(w, private) && aliasing(o, private))
+}
+
+/// Whether `o` is a place whose bytes are not known exactly.
+fn aliasing(o: &Operand, private: &Private) -> bool {
+    memory(o, private) && !matches!(o, Operand::Abs { .. })
+}
+
+impl Facts {
+    fn value_of(&self, o: &Operand) -> Option<&Operand> {
+        self.copies.iter().find(|(d, _)| d == o).map(|(_, s)| s)
+    }
+
+    fn place_at(&self, ptr: u16) -> Option<&Operand> {
+        self.addrs.iter().find(|(p, _)| *p == ptr).map(|(_, x)| x)
+    }
+
+    fn written(&mut self, w: &Operand, private: &Private) {
+        self.copies
+            .retain(|(d, s)| !touched_by(d, w, private) && !touched_by(s, w, private));
+        // A place's address changes only with a pointer it is read through.
+        self.addrs.retain(|(p, x)| {
+            !touched_by(&ptr_place(*p), w, private)
+                && !matches!(x, Operand::Ind { ptr, .. } if touched_by(&ptr_place(*ptr), w, private))
+        });
+    }
+
+    /// Any state may have changed: a field, a `var`, a slot, a record.
+    fn state_changed(&mut self, private: &Private) {
+        self.copies.retain(|(d, s)| {
+            !memory(d, private)
+                && !memory(s, private)
+                && !via_state(d, private)
+                && !via_state(s, private)
+        });
+        self.addrs
+            .retain(|(p, x)| !memory(&ptr_place(*p), private) && !via_state(x, private));
+    }
+}
+
+/// Whether `o` reads its address through a pointer kept in state.
+fn via_state(o: &Operand, private: &Private) -> bool {
+    matches!(o, Operand::Ind { ptr, .. } if memory(&ptr_place(*ptr), private))
+}
+
+/// The block rewritten by its own facts; whether it changed.
+fn propagate(b: &mut Block, private: &Private) -> bool {
+    let mut facts = Facts::default();
+    let mut changed = false;
+    let mut dead = Vec::new();
+    for (i, op) in b.ops.iter_mut().enumerate() {
+        let before = op.clone();
+        ops::all_mut(op, &mut |o| forward_address(o, &facts));
+        ops::reads_mut(op, &mut |o, slot| replace(o, slot, &facts));
+        if let Op::Copy { dst, src } = op
+            && dst == src
+        {
+            dead.push(i);
+        }
+        changed |= *op != before;
+        match ops::effect(op) {
+            Effect::Barrier => facts = Facts::default(),
+            Effect::State => facts.state_changed(private),
+            Effect::None => {}
+        }
+        for w in ops::writes(op) {
+            facts.written(&w, private);
+        }
+        match op {
+            Op::Copy { dst, src }
+                if matches!(dst, Operand::Tmp { .. } | Operand::Abs { .. })
+                    && !overlap(dst, src)
+                    && !matches!(src, Operand::Single { .. }) =>
+            {
+                facts.copies.push((dst.clone(), src.clone()));
+            }
+            Op::Addr { dst, of } if !matches!(of, Operand::Imm { .. } | Operand::Tmp { .. }) => {
+                facts.addrs.push((*dst, of.clone()));
+            }
+            _ => {}
+        }
+    }
+    let before = b.term.clone();
+    ops::term_all_mut(&mut b.term, &mut |o| forward_address(o, &facts));
+    ops::term_reads_mut(&mut b.term, &mut |o, slot| replace(o, slot, &facts));
+    changed |= b.term != before;
+    for i in dead.into_iter().rev() {
+        b.ops.remove(i);
+        changed = true;
+    }
+    changed
+}
+
+fn forward_address(o: &mut Operand, facts: &Facts) {
+    if let Operand::Ind { ptr, offset, ty } = *o
+        && let Some(place) = facts.place_at(ptr)
+        && let Some(at) = shifted(place, offset, ty)
+    {
+        *o = at;
+    }
+}
+
+fn replace(o: &mut Operand, slot: ops::Slot, facts: &Facts) {
+    if let Some(s) = facts.value_of(o)
+        && rank(s) <= rank(o)
+        && (!matches!(s, Operand::Imm { .. }) || slot == ops::Slot::Source)
+    {
+        *o = s.clone();
+    }
+}

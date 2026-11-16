@@ -153,7 +153,7 @@ pub(crate) struct Lower<'a> {
 }
 
 /// The bytes of temporaries the backend has (patterns.md §1: `hT0`…`hT7`).
-pub(crate) const TEMPS: u8 = 8;
+pub(crate) const TEMPS: u8 = ldh_ir::lir::TEMP_BYTES;
 
 impl<'a> Lower<'a> {
     pub fn new(

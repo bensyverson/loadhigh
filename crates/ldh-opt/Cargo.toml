@@ -1,0 +1,22 @@
+[package]
+name = "ldh-opt"
+description = "R7's optimization passes over LIR, between lowering and emission"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# No doc examples: skipping rustdoc's scan saves about 2.7 s a crate on
+# every suite run (doc tests are off workspace-wide; test in tests/it/).
+# `test = false`: its tests are in ldh-lower's tests/it/ (opt_*.rs), which
+# lowers the programs they run on, so this crate adds no test binary.
+[lib]
+doctest = false
+test = false
+
+[dependencies]
+ldh-ir.workspace = true
+ldh-tables.workspace = true
+
+[lints]
+workspace = true

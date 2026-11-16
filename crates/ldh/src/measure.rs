@@ -38,6 +38,8 @@ pub struct MeasureArgs {
     pub keys_file: Option<String>,
     pub deny_warnings: bool,
     pub wall_guard: Option<WallGuardSeconds>,
+    /// The optimization passes the ROM is built with.
+    pub passes: ldh_opt::Passes,
 }
 
 /// 07's flags this `ldh` has not built: one scene's figures alone.
@@ -78,6 +80,9 @@ pub fn parse(rest: &[String]) -> Result<MeasureArgs, UsageError> {
                 })?);
             }
             "--keys" => out.keys.push(value(&mut args, "--keys")?),
+            crate::args::PASSES => {
+                out.passes = crate::args::passes(&value(&mut args, crate::args::PASSES)?)?;
+            }
             "--keys-file" => out.keys_file = Some(value(&mut args, "--keys-file")?),
             "--wall-guard" => {
                 let v = value(&mut args, "--wall-guard")?;
@@ -151,7 +156,7 @@ pub fn measure_verb(a: &MeasureArgs) -> Result<Output, CliError> {
     };
     let work = Work::new();
     let rom = work.0.join("game.gb");
-    let layout = build::build_into(path, &g, &rom)?;
+    let layout = build::build_into(path, &g, &rom, &a.passes)?;
     let store = work.0.join(".gbcli");
     std::fs::create_dir_all(&store).map_err(|e| build::io_error(&store, &e))?;
     let sym = rom.with_extension("sym");

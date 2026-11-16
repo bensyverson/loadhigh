@@ -4,19 +4,31 @@
 use crate::exit_codes::ExitCode;
 use crate::verb::{Class, Flag, VerbPage, Worked, exit};
 
+/// `--passes LIST`: ldh-opt's passes over the LIR, for `ldh ir`, `ldh
+/// build` and `ldh measure` alike.
+fn passes_flag() -> Flag {
+    Flag {
+        name: "--passes LIST",
+        help: "the optimization passes run on the LIR: all (default), none, or \
+               names joined by commas (inline,forward)",
+    }
+}
+
 pub(crate) fn ir_page() -> VerbPage {
     VerbPage {
         verb: "ir",
         summary: "the compiler's LIR for a game: layout, trails, walks and code",
-        usage: "ldh ir [PATH] [--target T] [--json] [--]",
+        usage: "ldh ir [PATH] [--target T] [--passes LIST] [--json] [--]",
         body: "\
 Checks the game as ldh check does and lowers it to LIR, the compiler's
 intermediate form: every byte of state at its address, each owner's
 trails with their record shapes (D none, R 2 bytes, T 4), each scene's
-walk and emit dispatches, and every script as blocks. The text lists the
-memory and each owner's trails; --json prints the whole LIR. It is for
-inspection, not an interchange format, and changes as the backend grows.
-A construct the backend does not lower yet is exit 5, named.",
+walk and emit dispatches, and every script as blocks, after the
+optimization passes ldh build runs (--passes none shows the lowering's
+own). The text lists the memory and each owner's trails; --json prints
+the whole LIR. It is for inspection, not an interchange format, and
+changes as the backend grows. A construct the backend does not lower yet
+is exit 5, named.",
         class: Class::Read,
         needs: "reads the game; changes no file",
         flags: vec![
@@ -24,6 +36,7 @@ A construct the backend does not lower yet is exit 5, named.",
                 name: "--target T",
                 help: "the machine to lower for (default the game's target:; dmg)",
             },
+            passes_flag(),
             Flag {
                 name: "--json",
                 help: "print {ok, result: {target, lir}, warnings} as one line",
@@ -56,16 +69,16 @@ pub(crate) fn build_page() -> VerbPage {
     VerbPage {
         verb: "build",
         summary: "the game as a Game Boy ROM, built by gbcli",
-        usage: "ldh build [PATH] [--out FILE.gb] [--target T] [--json] [--]",
+        usage: "ldh build [PATH] [--out FILE.gb] [--target T] [--passes LIST] [--json] [--]",
         body: "\
-Checks the game as ldh check does, lowers it to LIR, emits RGBDS assembly
-and has gbcli build it. Writes the ROM (default build/<game>.gb in the
-game's folder), its .sym beside it as gbcli's --out FILE does, and
-FILE.layout.json, the map of every traced field's address that the
-oracle reads. A link error names an assembly section; each is named for
-its .ldh line, so the error is reported there. LDH_GBCLI names the gbcli
-binary, else gbcli on PATH. A construct the backend does not lower yet
-is exit 5, named.",
+Checks the game as ldh check does, lowers it to LIR, runs the optimization
+passes over it, emits RGBDS assembly and has gbcli build it. Writes the
+ROM (default build/<game>.gb in the game's folder), its .sym beside it as
+gbcli's --out FILE does, and FILE.layout.json, the map of every traced
+field's address that the oracle reads. A link error names an assembly
+section; each is named for its .ldh line, so the error is reported there.
+LDH_GBCLI names the gbcli binary, else gbcli on PATH. A construct the
+backend does not lower yet is exit 5, named.",
         class: Class::Act,
         needs: "reads the game; writes the ROM, its .sym and its layout map",
         flags: vec![
@@ -77,6 +90,7 @@ is exit 5, named.",
                 name: "--target T",
                 help: "the machine to build for (default the game's target:; dmg)",
             },
+            passes_flag(),
             Flag {
                 name: "--json",
                 help: "print {ok, result: {target, rom, sym, layout}, warnings} as one line",
@@ -108,8 +122,8 @@ pub(crate) fn measure_page() -> VerbPage {
         verb: "measure",
         summary: "the worst tick per scene on the built ROM, in M-cycles",
         usage: "ldh measure [PATH] [--logic-ticks N] [--keys \"A@10 -A@12 …\"] \
-                [--keys-file f] [--target T] [--deny-warnings] [--wall-guard SECONDS] \
-                [--json] [--]",
+                [--keys-file f] [--target T] [--passes LIST] [--deny-warnings] \
+                [--wall-guard SECONDS] [--json] [--]",
         body: "\
 Builds the game as ldh build does, into a folder of its own, and runs the
 ROM in gbcli for --logic-ticks ticks (default 600) under the key script,
@@ -144,6 +158,7 @@ cycle figure; gbcli measure FROM..TO times one address span.",
                 name: "--target T",
                 help: "the machine to build for (default the game's target:; dmg)",
             },
+            passes_flag(),
             Flag {
                 name: "--deny-warnings",
                 help: "exit 1 when a tick overran the frame",

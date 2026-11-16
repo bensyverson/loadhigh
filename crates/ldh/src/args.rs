@@ -42,12 +42,25 @@ pub struct CheckArgs {
     pub json: bool,
 }
 
-/// `ldh ir [PATH] [--target T] [--json] [--]`.
+/// `ldh ir [PATH] [--target T] [--passes LIST] [--json] [--]`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct IrArgs {
     pub path: Option<String>,
     pub target: Option<Target>,
+    pub passes: ldh_opt::Passes,
     pub json: bool,
+}
+
+/// `--passes`: the optimization passes to run over LIR (ldh-opt), `all`
+/// (the default), `none`, or names joined by commas.
+pub(crate) const PASSES: &str = "--passes";
+
+/// `--passes`'s value, read.
+pub(crate) fn passes(given: &str) -> Result<ldh_opt::Passes, UsageError> {
+    ldh_opt::Passes::parse(given).map_err(|message| UsageError::BadValue {
+        flag: PASSES.into(),
+        message,
+    })
 }
 
 /// An invocation `ldh` cannot run.
@@ -236,6 +249,13 @@ fn ir(rest: &[String]) -> Result<Command, UsageError> {
                     given: value.clone(),
                 })?;
                 out.target = Some(target);
+            }
+            PASSES => {
+                let value = args.next().ok_or_else(|| UsageError::MissingValue {
+                    verb: Verb::Ir,
+                    flag: PASSES.to_owned(),
+                })?;
+                out.passes = passes(value)?;
             }
             flag if Verb::Ir.flags_not_built().contains(&flag) => {
                 return Err(UsageError::FlagNotBuilt {
