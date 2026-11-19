@@ -237,3 +237,41 @@ test T \"branch\" in S {
         if format!("{error:?}").contains("a `cut` in a `race` branch"));
     assert!(stopped, "{got:?}");
 }
+
+/// A faded cut issued in the first tick of a scene a cut's `goto` faded in
+/// stands still through the fade-in freeze (rulings ▸ Hundred-third round
+/// 2): reached in tick 8, Play's first, it waits out ticks 9 to 13, fades
+/// out in 14 and 15, runs its body before 16 and resumes in 17, where the
+/// suspension lifts. The cut kept absolute ticks before, so its body ran
+/// before tick 11, inside the freeze (review rv153 F2).
+#[test]
+fn a_cut_in_a_faded_in_scenes_first_tick_stands_still_through_the_freeze() {
+    all_pass(
+        "\
+var b: u8 = 0
+var m: u8 = 0
+scene Title {
+  wait 2
+  cut fade 5 { goto Play }
+}
+scene Play {
+  every frame { b += 1 }
+  cut fade 2 { m = b }
+  m += 10
+  wait 99
+}
+start Title
+test T \"stands still\" in Title {
+  tick 16
+  expect m == 0
+  expect b == 1
+  tick 1
+  expect m == 1
+  expect b == 1
+  tick 1
+  expect m == 11
+  expect b == 2
+}
+",
+    );
+}

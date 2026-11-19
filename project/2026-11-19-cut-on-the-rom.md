@@ -2,6 +2,8 @@
 
 > **Built 2026-11-19 (leaves `wvFel9`, `kbgTrL`, `qSWJH8`, agent `cut60`): `cut` runs on the ROM**, in a scene and in an actor's script, pooled or not, bare or faded, with a `goto` in its body; every step below is built (the blocks under ▸ What a build would then be). What follows was written before it.
 
+> **Corrected 2026-11-19 (leaf `hHFjRo`, review rv153):** four faults found after the build are fixed, spikes/patterns.md Errata 85 to 87. The lift's `every N` compensation (step 3 below) was right only for trails walked before the cutter; the cut's issue now counts the rest. A cut issued in a faded-in scene's first tick now stands still through the freeze, its fade out held (rulings ▸ Hundred-third round 2; 04 §7 Revision 601). A scene start drops a handed fade-in and its palette. `break` and `continue` that would leave a cut body are refused (08 Revision 600). A cut armed in a display-off tick keeps the LCD off for its body.
+
 Leaf `ueUfmv` was to lower `cut fade N { body }` and bare `cut { body }`, in a scene and in an actor's script, as the scroller uses them (`cut fade 16 { goto Play }`, and the Hero's respawn cut). **It stopped before writing code.** The ROM has less of a cut than the brief assumed. Building it means three new runtime mechanisms and one LIR shape, and two of those are choices that are hard to undo. Leaves `lhXfi7`, `iR9IiD` and `CF81Kl` from the same brief are built ([the scroller's list](2026-11-19-r7-scroller.md), rows 3, 6 and 7).
 
 ## What the ROM has and lacks

@@ -112,3 +112,45 @@ fn a_break_in_a_branch_or_block_inside_a_loop_is_legal() {
     );
     assert_eq!(report(&src), Vec::<String>::new());
 }
+
+// ---- a cut body (review rv153 F3) --------------------------------------------------
+
+/// A cut's body is a proc body too (04 §7 ▸ `cut`), so a `break` or
+/// `continue` in it that would leave it for a loop around the `cut` is
+/// refused: the interpreter ended the body, the ROM left the loop between
+/// ticks.
+#[test]
+fn a_break_or_continue_that_leaves_a_cut_body_is_refused() {
+    let src = scene(
+        "  loop {\n    wait 1\n    cut fade 2 {\n      m += 1\n      if m == 1 {\n        continue\n      }\n      if m == 2 {\n        break\n      }\n    }\n  }\n",
+    );
+    assert_eq!(
+        report(&src),
+        [
+            "D-BREAK-OUTSIDE-LOOP :8 continue in a cut body would leave it for the loop around the cut; a cut body is a proc body, with no loop outside it | set a flag in the body and test it after the cut: if flag { continue }",
+            "D-BREAK-OUTSIDE-LOOP :11 break in a cut body would leave it for the loop around the cut; a cut body is a proc body, with no loop outside it | set a flag in the body and test it after the cut: if flag { break }"
+        ]
+    );
+}
+
+/// With no loop around the `cut`, the first wording says what is true.
+#[test]
+fn a_break_in_a_cut_body_with_no_loop_around_it_is_outside_any_loop() {
+    let src = scene("  cut {\n    break\n  }\n");
+    assert_eq!(
+        report(&src),
+        [
+            "D-BREAK-OUTSIDE-LOOP :4 break is outside any loop | delete the break, or write it inside the loop it should leave"
+        ]
+    );
+}
+
+/// A loop written inside the cut body is the body's own to leave, and a
+/// `break` after the `cut` leaves the loop around it.
+#[test]
+fn a_break_of_a_loop_inside_a_cut_body_is_legal() {
+    let src = scene(
+        "  loop {\n    wait 1\n    cut {\n      while m < 9 max 9 {\n        m += 1\n        if m == 4 {\n          break\n        }\n        continue\n      }\n    }\n    break\n  }\n",
+    );
+    assert_eq!(report(&src), Vec::<String>::new());
+}

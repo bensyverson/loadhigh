@@ -13,7 +13,10 @@
 //! A `goto` in the body starts the new scene between those ticks: the old
 //! scene's trails are aborted there, the new scene's first tick runs with
 //! the display off, and its next N ticks are fade-in ticks in which every
-//! owner is suspended (04 §7 ▸ A `goto` in a cut body).
+//! owner is suspended (04 §7 ▸ A `goto` in a cut body). A cut issued in
+//! that first tick stands still through the freeze, as its trail's wait
+//! does: its fade-out, its armed tick and its resume come the freeze's
+//! length later (rulings ▸ Hundred-third round 2).
 //!
 //! The fade's palette steps are not in the record (06 ▸ Trace format),
 //! and the interpreter has no palettes to step. A cut in a `race` branch
@@ -34,12 +37,18 @@ static OTHERS: Suspended = Suspended::Others;
 const IN_BRANCH: &str = "a `cut` in a `race` branch or a task";
 const SEAMLESS: &str = "a `seamless` `goto` in a cut's body";
 
-/// A cut that has issued: whose, the statement, and the tick it issued.
+/// A cut that has issued: whose, the statement, the tick it issued, and
+/// the ticks its clock has stood still.
 #[derive(Clone, Copy, Debug)]
 pub struct Cutting<'a> {
     issuer: (OwnerId, TrailLabel),
     stmt: &'a Stmt,
     reached: u32,
+    /// Ticks up to the armed one in which the cutting trail was frozen:
+    /// the fade-in a cut's `goto` handed the scene, for a cut issued in its
+    /// first tick (rulings ▸ Hundred-third round 2). Its fade-out and its
+    /// waits begin once the freeze ends, as its trail's wait does.
+    paused: u32,
     ran: bool,
 }
 
@@ -60,12 +69,13 @@ impl<'a> Cutting<'a> {
 
     /// The tick whose frame is flushed before the body.
     fn armed(&self) -> u32 {
-        self.reached + self.fade()
+        self.reached + self.paused + self.fade()
     }
 
-    /// The tick the cutting trail resumes in: T + 1, or T + 2N.
+    /// The tick the cutting trail resumes in: T + 1, or T + 2N, later by
+    /// the ticks its clock stood still.
     fn resumes(&self) -> u32 {
-        self.reached + (2 * self.fade()).max(1)
+        self.reached + self.paused + (2 * self.fade()).max(1)
     }
 }
 
@@ -92,6 +102,7 @@ impl<'a> Exec<'_, 'a> {
             issuer: (self.owner, label),
             stmt,
             reached: now,
+            paused: 0,
             ran: false,
         };
         if cut.armed() == now {
@@ -110,13 +121,20 @@ fn flush(world: &mut World<'_>, t: u32) {
     world.flush_through = Some(world.flush_through.map_or(t, |f| f.max(t)));
 }
 
-/// Between ticks, before the tick `world.ticks` begins: a faded cut's
-/// armed tick is to be flushed; the body runs after the armed tick.
+/// Between ticks, before the tick `world.ticks` begins: a cut whose trail
+/// is frozen in this tick, up to its armed tick, stands still for it; a
+/// faded cut's armed tick is to be flushed; the body runs after the armed
+/// tick.
 pub fn between<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
-    let Some(cut) = world.cut else {
+    let Some(mut cut) = world.cut else {
         return Ok(());
     };
     let now = world.ticks;
+    let (owner, label) = cut.issuer;
+    if !cut.ran && now > cut.reached && now <= cut.armed() && world.frozen(owner, label) {
+        cut.paused += 1;
+        world.cut = Some(cut);
+    }
     if !cut.ran && now == cut.armed() {
         flush(world, now);
     }

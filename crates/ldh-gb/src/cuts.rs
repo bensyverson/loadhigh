@@ -1,12 +1,13 @@
-//! A `cut` on the ROM (cut.asm; patterns.md Errata 82 to 84): `CUT`,
-//! which runtime.asm reads, the between-ticks path and the lift, and
+//! A `cut` on the ROM (cut.asm; patterns.md Errata 82 to 87): `CUT`,
+//! which runtime.asm reads, the between-ticks path, the issue's count and
+//! the lift (cut_timers.rs), the scene start's reset, and
 //! [`Term::WaitBetween`]'s arming, in a program whose LIR holds one. A
 //! program with none emits none of it, so its bytes are what they were.
 
-use ldh_ir::lir::{Program, Shape, SiteIx, Term, Trail, Trigger};
+use ldh_ir::lir::{Program, SiteIx, Term};
 
 use crate::EmitError;
-use crate::asm::{Asm, hex};
+use crate::asm::Asm;
 use crate::code::ScriptCx;
 
 /// The between-ticks path's assembly.
@@ -42,15 +43,22 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     Ok(())
 }
 
-/// The between-ticks path with each site's lift, and the fade step, each
-/// where it is used.
+/// The between-ticks path with each site's count and lift, and the fade
+/// step, each where it is used.
 pub(crate) fn layers(a: &mut Asm, p: &Program, file: &str) {
-    if any(p) {
-        crate::embed(a, CUT);
-        lifts(a, p, file);
-    }
+    // fade.asm first: cut.asm's held fade out reads its constants.
     if crate::fade::any(p) {
         crate::embed(a, crate::fade::FADE);
+    }
+    if any(p) {
+        crate::embed(a, CUT);
+        a.section(file, 1, "cut lifts", "ROM0");
+        for site in sites(p) {
+            crate::cut_timers::lift(a, p, site);
+            if crate::cut_timers::counts_any(p, site) {
+                crate::cut_timers::count(a, p, site);
+            }
+        }
     }
 }
 
@@ -89,83 +97,31 @@ pub(crate) fn arm(
     Ok(())
 }
 
-/// Each cut site's lift, `CutLift_<site>`, which cut.asm ▸ CutTick jumps
-/// to at the start of phase 3 of the tick its trail resumes in: the
-/// site's bit cleared, and, since ldh-interp counts `every N` down in
-/// phase 2, before the lift (scheduler.rs ▸ logic), every `every N`
-/// timer of the current scene the site froze that is not at 0 takes 1
-/// more, which its turn in this tick's walk takes back (Errata 83). `HL`
-/// and `A` die.
-fn lifts(a: &mut Asm, p: &Program, file: &str) {
-    let sites = sites(p);
-    if sites.is_empty() {
-        return;
-    }
-    a.section(file, 1, "cut lifts", "ROM0");
-    for site in sites {
-        a.label(format!("CutLift_{site}"));
-        for (byte, mask) in crate::walk::site_bytes(p, &[site]) {
-            a.op(format!("ld hl, wSuspend + {byte}"));
-            a.op(format!("res {}, [hl]", mask.trailing_zeros()));
-        }
-        let frozen = |t: &Trail| {
-            matches!(t.trigger, Trigger::Every(_))
-                && t.shape == Shape::T
-                && t.frozen_by.contains(&site)
-        };
-        for (si, scene) in p.scenes.iter().enumerate() {
-            let records: Vec<u16> = scene
-                .trails
-                .iter()
-                .filter(|t| frozen(t))
-                .filter_map(|t| t.record.map(|r| scene.record + r))
-                .collect();
-            let mut slotted: Vec<(u16, u16)> = Vec::new();
-            for &g in &scene.groups {
-                let group = &p.groups[g];
-                for t in p.kinds[group.kind].trails.iter().filter(|t| frozen(t)) {
-                    if let Some(r) = t.record {
-                        slotted.extend(group.slots.iter().map(|&slot| (slot, r)));
-                    }
-                }
-            }
-            if records.is_empty() && slotted.is_empty() {
-                continue;
-            }
-            let other = a.fresh();
-            a.op("ld a, [wScene]");
-            a.op(format!("cp {si}"));
-            a.op(format!("jr nz, {other}"));
-            for r in records {
-                more(a, r);
-            }
-            for (slot, r) in slotted {
-                let dead = a.fresh();
-                a.op(format!("ld a, [{}]", hex(slot)));
-                a.op("dec a");
-                a.op("cp $3F");
-                a.op(format!("jr nc, {dead}"));
-                more(a, slot + r);
-                a.label(dead);
-            }
-            a.label(other);
-        }
-        a.op("and a"); // carry clear: CutTick's caller runs the tick
-        a.op("ret");
+/// Before a cut's `Op::SuspendSet` at its issue: `CutCount_<site>`
+/// (cut_timers.rs), where the site has a timer to count. `DE` is the
+/// owner's base; A and HL die.
+pub(crate) fn issue(a: &mut Asm, p: &Program, site: SiteIx) {
+    if sites(p).contains(&site) && crate::cut_timers::counts_any(p, site) {
+        a.op(format!("call CutCount_{site}"));
     }
 }
 
-/// The 16-bit timer at `at` takes 1 more unless it is 0.
-fn more(a: &mut Asm, at: u16) {
-    let done = a.fresh();
-    a.op(format!("ld hl, {}", hex(at)));
-    a.op("ld a, [hl+]");
-    a.op("or [hl]");
-    a.op(format!("jr z, {done}"));
-    a.op("dec l");
-    a.op("inc [hl]");
-    a.op(format!("jr nz, {done}"));
-    a.op("inc l");
-    a.op("inc [hl]");
-    a.label(done);
+/// A scene start, in a program with a cut: no fade-in freeze, held
+/// fade-out or lift outlives it, and its palettes start as the identity
+/// (cut.asm ▸ CutSceneStart).
+pub(crate) fn scene_start(a: &mut Asm, p: &Program) {
+    if any(p) {
+        a.op("call CutSceneStart");
+    }
+}
+
+/// [`Op::Fade`] out in a program with a cut: N to `hFadeNext`, and
+/// `CutFadeOut` starts it, or holds it while a fade-in freeze is to come
+/// (cut.asm). A and HL die.
+pub(crate) fn fade_out(a: &mut Asm, n: u16) {
+    a.op(format!("ld a, {}", n & 0xFF));
+    a.op("ldh [hFadeNext], a");
+    a.op(format!("ld a, {}", n >> 8));
+    a.op("ldh [hFadeNext + 1], a");
+    a.op("call CutFadeOut");
 }

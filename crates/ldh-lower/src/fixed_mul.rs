@@ -1,4 +1,4 @@
-//! A scalar fixed-point `*` (patterns.md Errata 85): ldh-gb has no
+//! A scalar fixed-point `*` (patterns.md Errata 88): ldh-gb has no
 //! fixed-point product, so only a product by a constant 2^-n lowers, as an
 //! arithmetic right shift by n, which floors as the product does
 //! (ldh-tables arith.rs: `(x × y) >> 8`).

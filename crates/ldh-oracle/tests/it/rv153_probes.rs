@@ -86,7 +86,6 @@ start S
 "#;
 
 #[test]
-#[ignore = "rv153 F1: an `every N` walked after the cutter loses the cut tick's count on the ROM"]
 fn rv153_every_timers_walked_after_the_cutter() {
     must_agree("rv153-every-after", EVERY_AFTER, &ticks(30));
 }
@@ -163,7 +162,6 @@ start S
 "#;
 
 #[test]
-#[ignore = "rv153 F1: the slot walked after the pooled cutter loses the cut tick's `every` count"]
 fn rv153_every_timers_in_the_cutters_pool() {
     must_agree("rv153-every-pooled", EVERY_POOLED, &ticks(24));
 }
@@ -226,7 +224,6 @@ start Title
 "#;
 
 #[test]
-#[ignore = "rv153 F2: a faded cut in a faded-in scene's first tick: the ROM's fade-out wait pauses for the freeze"]
 fn rv153_a_faded_cut_in_the_first_tick_of_a_faded_in_scene() {
     must_agree("rv153-first-tick", FIRST_TICK, &ticks(30));
 }
@@ -396,10 +393,18 @@ scene S {
 start S
 "#;
 
+/// Refused by the checker since the fix (08 ▸ D-BREAK-OUTSIDE-LOOP's third
+/// wording): the body is a proc body, with no loop outside it. Before it,
+/// the interpreter ended the body and the ROM left the loop.
 #[test]
-#[ignore = "rv153 F3: `break`/`continue` in a cut body leave or restart the loop between ticks on the ROM; the interpreter only ends the body"]
 fn rv153_a_cut_body_that_breaks_or_continues() {
-    must_agree("rv153-break", BREAK, &ticks(24));
+    let parses = vec![ldh_syntax::check("rv153-break.ldh", BREAK)];
+    let codes: Vec<&str> = ldh_check::check(&parses)
+        .diagnostics
+        .iter()
+        .map(|d| d.code.name())
+        .collect();
+    assert_eq!(codes, ["D-BREAK-OUTSIDE-LOOP", "D-BREAK-OUTSIDE-LOOP"]);
 }
 
 /// A cut body that spawns an actor, which counts each tick it runs, and
@@ -455,7 +460,6 @@ start Title
 "#;
 
 #[test]
-#[ignore = "rv153 F4: the ROM keeps a cut's fade-in freeze (hFadeIn) across the next scene start"]
 fn rv153_a_fade_in_is_dropped_by_the_next_scene_start() {
     must_agree("rv153-handed-on", HANDED_ON, &ticks(24));
 }

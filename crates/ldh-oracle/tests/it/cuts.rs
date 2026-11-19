@@ -8,7 +8,7 @@ use ldh_ir::lir::{Fading, Op, Program, Term};
 use crate::rv114_probes::{must_agree, ticks};
 
 /// What `name` lowers to, optimized as `ldh build` does.
-fn lowered(name: &str, source: &str) -> Program {
+pub(crate) fn lowered(name: &str, source: &str) -> Program {
     let parses = Box::leak(Box::new(vec![ldh_syntax::check(
         Box::leak(format!("{name}.ldh").into_boxed_str()),
         source,
@@ -21,7 +21,7 @@ fn lowered(name: &str, source: &str) -> Program {
 /// None with no gbcli or RGBDS. Record k is read where tick k's
 /// `wTicks` write ends it (it shows what tick k wrote), before
 /// that tick's frame is taken, so the register holds tick k − 1's frame.
-fn register_trace(name: &str, lir: &Program, at: u16, n: u32) -> Option<Vec<i64>> {
+pub(crate) fn register_trace(name: &str, lir: &Program, at: u16, n: u32) -> Option<Vec<i64>> {
     use ldh_ir::{Address, FieldSpec, FieldType, LayoutItem};
     use ldh_oracle::gbcli::{Plan, Serve, Symbols, run_rom};
     use ldh_tables::Scalar;
@@ -49,7 +49,7 @@ fn register_trace(name: &str, lir: &Program, at: u16, n: u32) -> Option<Vec<i64>
     Some(records.iter().map(|r| r.vars["reg"]).collect())
 }
 
-const RBGP: u16 = 0xFF47;
+pub(crate) const RBGP: u16 = 0xFF47;
 
 const WAITS: &str = r#"game Faded { target: dmg, edition: 1 }
 var n: u8 = 0

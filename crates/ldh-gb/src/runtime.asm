@@ -252,6 +252,16 @@ IF DEF(QUEUE)
 	and a
 	jr z, MainLoop
 	call FlushPublished
+IF DEF(CUT)
+	ldh a, [hCutBody]
+	and a
+	jr z, .on
+	xor a                   ; a cut armed in a display-off tick: its body runs
+	ldh [hCutPending], a    ; with the LCD still off (cut.asm; Errata 87)
+	call CutBetween
+	jp MainLoop
+.on
+ENDC
 	call LcdOn
 	jr MainLoop
 ELSE

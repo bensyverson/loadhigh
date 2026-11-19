@@ -10,6 +10,7 @@ mod cell16_settile;
 mod compare;
 mod compare_display;
 mod composites;
+mod cut_fixes;
 mod cuts;
 mod edits_maps;
 mod gb_rows;

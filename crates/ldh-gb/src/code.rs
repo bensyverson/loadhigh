@@ -5,7 +5,7 @@
 use ldh_ir::Button;
 use ldh_ir::ast::ButtonSet;
 use ldh_ir::lir::{
-    Block, BlockId, EmitVia, EndAction, Op, Operand, Program, Script, Shape, Term, Trail,
+    Block, BlockId, EmitVia, EndAction, Fading, Op, Operand, Program, Script, Shape, Term, Trail,
 };
 
 use crate::asm::{Asm, hex};
@@ -277,6 +277,7 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
                     "T16 for `suspend <pools or kinds>`: LIR carries no activation count".into(),
                 ));
             }
+            crate::cuts::issue(a, cx.p, *site);
             if s.pooled {
                 a.op("ld hl, wSuspOwner");
                 a.op("ld [hl], e");
@@ -365,6 +366,10 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             allow_tear,
         } => crate::maps::settile(a, cx.p, map, col, row, tile, *allow_tear)?,
         Op::ClearEdits { map, allow_tear } => crate::maps::clear_edits(a, map, *allow_tear),
+        Op::Fade {
+            way: Fading::Out,
+            n,
+        } if crate::cuts::any(cx.p) => crate::cuts::fade_out(a, *n),
         Op::Fade { way, n } => crate::fade::start(a, *way, *n),
         Op::Fork { branches } => crate::races::fork(a, cx, branches)?,
         Op::Abort { trails } => crate::races::abort(a, cx, trails)?,

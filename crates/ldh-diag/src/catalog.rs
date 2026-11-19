@@ -430,7 +430,9 @@ catalog! {
         "delete the {word}, or write it inside the loop it should leave",
         [("word", "break")],
         also "{word} in a finally would leave it for the loop around its {stmt}; a finally is a proc body, with no loop outside it",
-        [("word", "break"), ("stmt", "race")];
+        [("word", "break"), ("stmt", "race")],
+        also "{word} in a cut body would leave it for the loop around the cut; a cut body is a proc body, with no loop outside it",
+        [("word", "break")];
     RomWrite = "D-ROM-WRITE", Never,
         "{place} is in ROM",
         "copy the row into a record first",
