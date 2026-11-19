@@ -1138,3 +1138,7 @@ Ben asked whether the system overshot on complexity (a checker, an interpreter t
 
 1. **Question 731: (a).** Level 1's pools are narrowed to 4 tiles (32 px, inside the hero's 48-px jump) in both copies of the scroller, and X4's run past the column-12 walker is restored. Not yet applied.
 2. **Question 732: (a), with a path to std.** Asked for the session's take ("Is this something the kernel should offer? Is it difficult for the game to balance stuff the kernel does automatically vs customizing the behavior?"), Ben accepted it ("ok that sounds good"): the scroller lands the hero on a lift itself now; a second game wanting moving platforms promotes the helper into std.platformer as a landing primitive, not an automatic ride, so a game never fights behavior it cannot see.
+
+## Hundred-first round: question 730 (2026-11-19, fifty-ninth session)
+
+1. **Question 730: (b), as built provisionally in the fifty-eighth session** (leaf `bYN2dj`; 05 Revision 570, 04 Revision 571, 08 Revision 572). Asked whether (b) was the most flexible, the session answered that it contains (a), a game that never calls it, and (c), a game that calls it at each scene start; Ben: "Cool, so (b) sounds good". An `edits N` log outlives its scene until `clear_edits(m)` empties it, each cell it held put back to the map's data and queued as a `settile` where the scene shows the map. The name and the screen effect stand.

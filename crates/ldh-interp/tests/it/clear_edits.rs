@@ -1,5 +1,4 @@
-//! `clear_edits(m)` (question 730 (b), applied provisionally, Ben leaning
-//! (b), not yet ruled): an `edits` map's log, which outlives its scene, is
+//! `clear_edits(m)` (question 730 (b)): an `edits` map's log, which outlives its scene, is
 //! emptied, and each cell it held reads its map data again; where the
 //! scene shows the map, each such cell the ring holds is queued as a
 //! `settile` of its data's kind would be, and a cell off the ring is drawn

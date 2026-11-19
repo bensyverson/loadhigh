@@ -143,8 +143,7 @@ fn settile_takes_the_map_and_four_arguments() {
     );
 }
 
-// clear_edits(m) (question 730 (b), applied provisionally, Ben leaning
-// (b), not yet ruled): one map argument and no result, as settile's map.
+// clear_edits(m) (question 730 (b)): one map argument and no result, as settile's map.
 
 #[test]
 fn clear_edits_takes_a_map_and_has_no_result() {

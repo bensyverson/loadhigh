@@ -221,7 +221,7 @@ scene GameOver {
   coins = 0
   level_no = 0
   clear_edits(level1)                              // a new game's coins are back (question 730 (b),
-  clear_edits(level2)                              // applied provisionally, not yet ruled)
+  clear_edits(level2)                              // ruled 2026-11-19)
   goto Play
 }
 

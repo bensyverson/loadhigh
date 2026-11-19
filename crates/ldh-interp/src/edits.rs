@@ -7,8 +7,7 @@
 //! the scene: 04 §7 ▸ A scene resets itself names `edits N` as how a game
 //! keeps a level's edits across entries (05 Revision 563's readings).
 //!
-//! `clear_edits(m)` empties the log (question 730 (b), applied
-//! provisionally, Ben leaning (b), not yet ruled): each logged cell reads
+//! `clear_edits(m)` empties the log (question 730 (b)): each logged cell reads
 //! the map's data again, and where the scene shows the map it is queued
 //! as a `settile` of that kind would be (assets.rs ▸ queue_cell), so a
 //! cell off the ring is drawn from the data when its line comes in.
