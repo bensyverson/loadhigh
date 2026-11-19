@@ -69,6 +69,7 @@ mod sok_rings;
 mod sok_tasks;
 mod sound_plan;
 mod stored_refs;
+mod streamer;
 mod support;
 mod text_cells;
 mod text_drain;

@@ -226,22 +226,27 @@ start S
     }
 }
 
-/// A camera over a map larger than the hardware map needs the camera
-/// streamer, which the backend does not build.
+/// A camera over a `cell 8` map larger than the hardware map is the camera
+/// streamer's, which the backend builds now (leaf PScoJV; streamer.rs);
+/// over a `cell 16` one, which neither executor streams, it is refused by
+/// name. (Until the streamer, this test refused the `cell 8` map.)
 #[test]
-fn a_camera_over_a_map_past_the_hardware_map_is_refused() {
-    let row = format!("#{}#", ".".repeat(38));
-    let mut rows = vec!["#".repeat(40)];
-    rows.extend(std::iter::repeat_n(row, 16));
-    rows.push("#".repeat(40));
+fn a_camera_over_a_cell_16_map_past_the_hardware_map_is_refused() {
+    let row = format!("#{}#", ".".repeat(18));
+    let mut rows = vec!["#".repeat(20)];
+    rows.extend(std::iter::repeat_n(row, 7));
+    rows.push("#".repeat(20));
     let source = format!(
-        "game Cam {{ target: dmg, edition: 1 }}\ntiles t (empty, wall)\nmap big cell 8 legend {{ '.': empty, '#': wall }} \"\"\"\n{}\n\"\"\"\nscene S {{\n  map big\n  loop {{\n    camera.x += 1\n    yield\n  }}\n}}\nstart S\n",
+        "game Cam {{ target: dmg, edition: 1 }}\ntiles t (empty, wall)\nmap big cell 16 legend {{ '.': empty, '#': wall }} \"\"\"\n{}\n\"\"\"\nscene S {{\n  map big\n  loop {{\n    camera.x += 1\n    yield\n  }}\n}}\nstart S\n",
         rows.join("\n")
     );
     let parses = Box::leak(Box::new(vec![ldh_syntax::check("cam.ldh", &source)]));
     let checked = ldh_check::check(parses);
     let e = ldh_lower::lower(&checked).expect_err("refused").to_string();
-    assert!(e.contains("camera streamer"), "{e}");
+    assert!(
+        e.contains("`cell 16` map") && e.contains("camera streamer"),
+        "{e}"
+    );
 }
 
 /// A sprite over a map wider than the screen, under a one-row HUD, the

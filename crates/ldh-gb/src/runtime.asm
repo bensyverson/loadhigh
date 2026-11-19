@@ -204,6 +204,9 @@ ENDC
 IF DEF(ANIMS)
 	call AnimStep   ; phase 6's animation step (patterns.md Errata 22)
 ENDC
+IF DEF(STREAM)
+	call StreamStep ; the camera streamer, last of the tick's writes (stream.asm)
+ENDC
 IF DEF(SPRITES)
 	call Phase6     ; the shadow OAM (04 §7 ▸ Sprites), which no state reads
 ENDC

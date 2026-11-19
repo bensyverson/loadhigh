@@ -1,9 +1,9 @@
 //! The camera streamer's ring (05 ▸ Camera and streaming; rulings ▸
 //! Ninety-ninth round, questions 728 and 729 (b)): the map lines a scene's
 //! map longer than the hardware map holds there, and the schedule that
-//! draws the lines a camera move brings in. The ROM's streamer keeps the
-//! same state and runs the same schedule (job Qn8LS8); the geometry is
-//! ldh-target's stream.rs.
+//! draws the lines a camera move brings in. The ROM's streamer (ldh-gb
+//! stream.asm) keeps the same state and runs the same schedule; the
+//! geometry is ldh-target's stream.rs.
 //!
 //! - **The ring.** On each axis the map is longer than the hardware map
 //!   along, the ring holds 32 lines from `Profile::ring_start` of the

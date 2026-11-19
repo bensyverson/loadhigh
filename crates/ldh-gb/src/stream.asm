@@ -1,0 +1,698 @@
+; The camera streamer (05 ▸ Camera and streaming, Revision 567; leaf
+; PScoJV): ldh-gb embeds this in a program whose LIR keeps one, having
+; defined STREAM, RING_LEN, RING_BEHIND, TILE_SHIFT, DUE_CAP and
+; STREAM_MAP0 from the LIR, which the lowering takes from ldh-target's
+; stream.rs, and StreamMaps, each map's last ring start on each axis by
+; handle ($FF on an axis the map is not ringed along). It runs the
+; interpreter's schedule (crates/ldh-interp/src/stream_lines.rs) step for
+; step, with no landing list and no camera-speed check (a debug check the
+; ROM does not make):
+;
+; - The ring. On each axis a scene's map is longer than the hardware map
+;   along, the hardware map holds 32 of its lines, from s = clamp(camera
+;   ÷ 8 − 5, 0, length − 32), map line i at hardware line i mod 32; at the
+;   scene's start lines 0 to 31, which its picture draws.
+; - Due lines. Last in phase 6 (StreamStep), the ring follows the camera:
+;   the lines it gives up leave the due list and those it gains join its
+;   end in the order the camera meets them, columns before rows.
+; - Catching up. Then the due lines are queued front first, each from its
+;   next cell to the end of what the ring holds across it, from the map's
+;   cells patched by its log, in the room the tick's other writes leave
+;   (B less the backlog, the tick's charges and its header), split where
+;   the room ends: a column as one-byte entries charged 1 + E each, a row
+;   as a run, two where the hardware row wraps, the last cut to the room
+;   less E. A display-off tick, or the `goto`'s that arms the cut, queues
+;   every due line whole.
+;
+; wStream's bytes, by offset (ldh-ir lir::Stream):
+DEF ST_MAP EQU 0        ; the shown map's handle, $FF when it is not streamed
+DEF ST_TEAR EQU 1       ; the scene's `allow tear`
+DEF ST_RX EQU 2         ; the ring's first column
+DEF ST_RY EQU 3         ; and row
+DEF ST_LASTX EQU 4      ; their last, $FF on an axis not ringed
+DEF ST_LASTY EQU 5
+DEF ST_W EQU 6          ; the map's columns
+DEF ST_H EQU 7          ; and rows
+DEF ST_ROOM EQU 8       ; the room left this tick
+DEF ST_FREE EQU 9       ; this tick queues unbudgeted
+DEF ST_HEAD EQU 10      ; the due list's first entry, a byte offset
+DEF ST_COUNT EQU 11     ; its lines
+DEF ST_AT EQU 12        ; the line's next cell to queue
+DEF ST_END EQU 13       ; past its last held
+DEF ST_LINE EQU 14      ; the line
+DEF ST_AXIS EQU 15      ; its axis
+DEF ST_K EQU 16         ; a run's cells
+DEF ST_TILE EQU 17      ; the map's first tile
+DEF ST_DST EQU 18       ; a column's next hardware cell, a word
+DEF ST_AT0 EQU 20       ; the gathered run's first cell
+DEF ST_DUE EQU 21       ; DUE_CAP entries of { axis, line, next cell }
+DEF ST_BUF EQU ST_DUE + 3 * DUE_CAP ; the run: a line's tiles, gathered
+DEF AXIS_X EQU 0
+DEF AXIS_Y EQU 1
+	ASSERT RING_LEN == 32   ; StreamAddr's five doublings, `and RING_LEN - 1`
+
+SECTION "stream.asm:@LINE@:stream", ROM0
+
+; A scene's start, after the camera's: A = the handle of the map it
+; shows ($FF for none), B its `allow tear` (0 or 1). The ring starts at
+; line 0 on both axes, nothing due. DE kept.
+StreamStart:
+	ld c, a
+	ld a, b
+	ld [wStream + ST_TEAR], a
+	xor a
+	ld [wStream + ST_RX], a
+	ld [wStream + ST_RY], a
+	ld [wStream + ST_HEAD], a
+	ld [wStream + ST_COUNT], a
+	ld a, c
+	cp $FF
+	jr z, .none
+	ld l, a
+	ld h, 0
+	add hl, hl
+	ld a, LOW(StreamMaps)
+	add l
+	ld l, a
+	ld a, HIGH(StreamMaps)
+	adc h
+	ld h, a
+	ld a, [hl+]
+	ld [wStream + ST_LASTX], a
+	ld b, a
+	ld a, [hl]
+	ld [wStream + ST_LASTY], a
+	and b
+	inc a
+	jr z, .none             ; ringed on neither axis: not streamed
+	ld a, c
+	ld [wStream + ST_MAP], a
+	call MapDesc
+	ld a, [hl+]
+	ld [wStream + ST_W], a
+	ld a, [hl+]
+	ld [wStream + ST_H], a
+	inc hl
+	inc hl
+	inc hl
+	ld a, [hl]
+	ld [wStream + ST_TILE], a ; the descriptor's first tile
+	ret
+.none
+	ld a, $FF
+	ld [wStream + ST_MAP], a
+	ret
+
+; Phase 6, after the tick's other writes: the ring follows the camera,
+; then the due lines are queued in the room left. Every register dies.
+StreamStep:
+	ld a, [wStream + ST_MAP]
+	inc a
+	ret z
+	ld a, [wStream + ST_LASTX]
+	cp $FF
+	jr z, .rows
+	ld b, a
+	ld hl, wCamera + 1      ; x's whole pixels
+	call RingStart
+	ld hl, wStream + ST_RX
+	ld c, AXIS_X
+	call RingFollow
+.rows
+	ld a, [wStream + ST_LASTY]
+	cp $FF
+	jr z, .room
+	ld b, a
+	ld hl, wCamera + 4      ; y's
+	call RingStart
+	ld hl, wStream + ST_RY
+	ld c, AXIS_Y
+	call RingFollow
+.room
+	ldh a, [hTickOff]
+	ld b, a
+	ldh a, [hCutPending]
+	or b
+	ld [wStream + ST_FREE], a
+	jr nz, .lines
+	ldh a, [hBacklog]       ; the backlog, the tick's charges, and its
+	ld l, a                 ; header's H unless they hold it already
+	ldh a, [hBacklog + 1]
+	ld h, a
+	ldh a, [hPendingCharge]
+	ld e, a
+	ldh a, [hPendingCharge + 1]
+	ld d, a
+	add hl, de
+	ldh a, [hHdrDone]
+	and a
+	jr nz, .charged
+	ld de, GROUP_CHARGE
+	add hl, de
+.charged
+	ld a, h
+	and a
+	jr nz, .full
+	ld a, DRAIN_B
+	sub l
+	jr nc, .put
+.full
+	xor a
+.put
+	ld [wStream + ST_ROOM], a
+.lines
+	ld a, [wStream + ST_COUNT]
+	and a
+	ret z
+	call DueFront
+	ld a, [hl+]
+	ld [wStream + ST_AXIS], a
+	ld c, a
+	ld a, [hl+]
+	ld [wStream + ST_LINE], a
+	ld b, [hl]              ; B = its next cell
+	ld a, c
+	and a
+	jr nz, .row
+	ld a, [wStream + ST_LASTY] ; a column's cells are rows
+	ld e, a
+	ld a, [wStream + ST_RY]
+	ld d, a
+	ld a, [wStream + ST_H]
+	jr .held
+.row
+	ld a, [wStream + ST_LASTX]
+	ld e, a
+	ld a, [wStream + ST_RX]
+	ld d, a
+	ld a, [wStream + ST_W]
+.held
+	inc e
+	jr z, .whole            ; not ringed across: all of its length
+	ld a, d
+	add RING_LEN
+	jr .ends
+.whole
+	ld d, 0
+.ends
+	ld [wStream + ST_END], a
+	ld a, b
+	cp d
+	jr nc, .from
+	ld a, d                 ; from the first cell the ring holds
+.from
+	ld [wStream + ST_AT], a
+	ld b, a
+	ld a, [wStream + ST_END]
+	cp b
+	jr c, .queued
+	jr z, .queued           ; nothing of it held
+	call StreamGather
+	ld a, [wStream + ST_AXIS]
+	and a
+	jr nz, .runs
+	call StreamColumn
+	jr .queued
+.runs
+	call StreamRow
+.queued
+	ld a, [wStream + ST_END]
+	ld b, a
+	ld a, [wStream + ST_AT]
+	cp b
+	jr c, .part
+	ld hl, wStream + ST_HEAD ; queued to its end: off the list
+	ld a, [hl]
+	add 3
+	ld [hl+], a
+	dec [hl]                ; ST_COUNT
+	jr .lines
+.part
+	ld c, a                 ; the room ended in it: its next cell kept
+	call DueFront
+	inc hl
+	inc hl
+	ld [hl], c
+	ret
+
+; HL = the due list's front entry.
+DueFront:
+	ld a, [wStream + ST_HEAD]
+	add LOW(wStream + ST_DUE)
+	ld l, a
+	adc HIGH(wStream + ST_DUE)
+	sub l
+	ld h, a
+	ret
+
+; A = the ring's first line on an axis: HL = the camera's whole pixels
+; on it (a u16, held within the map), B = the last first line.
+RingStart:
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+REPT TILE_SHIFT
+	srl h
+	rr l
+ENDR
+	ld a, l                 ; the camera's first tile, below 256
+	sub RING_BEHIND
+	jr nc, .held
+	xor a
+.held
+	cp b
+	ret c
+	ld a, b
+	ret
+
+; The ring on axis C follows to first line A from the one at HL: the
+; lines it gives up leave the due list, then the lines it gains join it,
+; in the order the camera meets them (ldh-target's Profile::ring_gains).
+RingFollow:
+	cp [hl]
+	ret z
+	ld b, [hl]              ; B = from
+	ld [hl], a
+	ld d, a                 ; D = to
+	ld a, c
+	ld [wStream + ST_AXIS], a
+	push bc
+	push de
+	ld c, d
+	call DueCompact
+	pop de
+	pop bc
+	ld a, d
+	cp b
+	jr c, .back
+	ld a, b                 ; a move on: max(from + 32, to) to to + 31
+	add RING_LEN
+	cp d
+	jr nc, .first
+	ld a, d
+.first
+	ld e, a
+	ld a, d
+	add RING_LEN
+	ld b, a
+.on
+	ld a, e
+	cp b
+	ret nc
+	call DuePush
+	inc e
+	jr .on
+.back
+	ld a, d                 ; a move back: min(from, to + 32) − 1 down to to
+	add RING_LEN
+	cp b
+	jr c, .past
+	ld a, b
+.past
+	ld e, a
+.down
+	ld a, e
+	cp d
+	ret z
+	dec e
+	ld a, e
+	call DuePush
+	jr .down
+
+; The due list kept to the lines of the other axis than ST_AXIS and those
+; of ST_AXIS the ring from line C holds, in order, from its start. C kept.
+DueCompact:
+	call DueFront
+	ld de, wStream + ST_DUE
+	ld a, [wStream + ST_COUNT]
+	ld b, a
+	xor a
+	ld [wStream + ST_HEAD], a
+	ld [wStream + ST_COUNT], a
+	inc b
+.next
+	dec b
+	ret z
+	ld a, [wStream + ST_AXIS]
+	cp [hl]
+	jr nz, .keep
+	inc hl
+	ld a, [hl]
+	dec hl
+	sub c
+	cp RING_LEN
+	jr c, .keep
+	inc hl
+	inc hl
+	inc hl
+	jr .next
+.keep
+REPT 3
+	ld a, [hl+]
+	ld [de], a
+	inc de
+ENDR
+	push hl
+	ld hl, wStream + ST_COUNT
+	inc [hl]
+	pop hl
+	jr .next
+
+; Line A of axis C onto the due list's end, nothing of it queued. BC, DE
+; and HL kept.
+DuePush:
+	push hl
+	push af
+	ld a, [wStream + ST_COUNT]
+	ld l, a
+	add a
+	add l
+	ld l, a
+	ld a, [wStream + ST_HEAD]
+	add l
+	add LOW(wStream + ST_DUE)
+	ld l, a
+	adc HIGH(wStream + ST_DUE)
+	sub l
+	ld h, a
+	ld [hl], c
+	inc hl
+	pop af
+	ld [hl+], a
+	ld [hl], 0
+	ld hl, wStream + ST_COUNT
+	inc [hl]
+	pop hl
+	ret
+
+; The run's bytes: the tiles of the line's cells from ST_AT to ST_END,
+; the map's kinds patched by its log, each plus the map's first tile;
+; ST_AT0 = ST_AT, the run's first cell. ST_AT < ST_END.
+StreamGather:
+	ld a, [wStream + ST_AT]
+	ld [wStream + ST_AT0], a
+	ld e, a
+	ld a, [wStream + ST_LINE]
+	ld d, a
+	ld a, [wStream + ST_AXIS]
+	and a
+	jr z, .column
+	ld b, d                 ; a row: cells along it are columns
+	ld c, e
+	ld e, 1                 ; one byte apart
+	jr .from
+.column
+	ld b, e
+	ld c, d
+	ld a, [wStream + ST_W]
+	ld e, a                 ; a map row apart
+.from
+	ld a, [wStream + ST_MAP]
+	call MapDesc
+	inc hl
+	inc hl
+	inc hl                  ; the row table's word
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+	ld a, b
+	add l                   ; HL += 2 B, a byte at a time
+	ld l, a
+	adc h
+	sub l
+	ld h, a
+	ld a, b
+	add l
+	ld l, a
+	adc h
+	sub l
+	ld h, a
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a                 ; row B's first cell
+	ld a, c
+	add l
+	ld l, a
+	adc h
+	sub l
+	ld h, a                 ; HL = cell (C, B)
+	ld a, [wStream + ST_AT]
+	ld b, a
+	ld a, [wStream + ST_END]
+	sub b
+	ld b, a                 ; B = the cells
+	ld c, e                 ; C = the step
+	push bc
+	ld de, wStream + ST_BUF
+.kind
+	ld a, [hl]
+	ld [de], a
+	inc de
+	ld a, l
+	add c
+	ld l, a
+	jr nc, .stepped
+	inc h
+.stepped
+	dec b
+	jr nz, .kind
+IF DEF(EDITS)
+	call StreamLog
+ENDC
+	pop bc
+	ld a, [wStream + ST_TILE]
+	ld c, a
+	ld hl, wStream + ST_BUF
+.tile
+	ld a, [hl]
+	add c
+	ld [hl+], a
+	dec b
+	jr nz, .tile
+	ret
+
+IF DEF(EDITS)
+; The gathered kinds patched by the streamed map's log: each entry
+; logging a cell of the line from ST_AT0 to ST_END puts its kind there,
+; as the interpreter reads the map's cells patched by the log (ldh-interp
+; edits.rs); the log holds a cell once.
+StreamLog:
+	ld a, [wStream + ST_MAP]
+	call MapDesc
+	ld a, l
+	add 9
+	ld l, a
+	adc h
+	sub l
+	ld h, a                 ; the log's word
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+	or h
+	ret z                   ; no log
+	ld a, [hl+]
+	and a
+	ret z                   ; an empty one
+	ld b, a
+.entry
+	ld a, [hl+]
+	ld d, a                 ; D = the column
+	ld a, [hl+]
+	ld e, a                 ; E = the row
+	ld a, [hl+]
+	ld c, a                 ; C = the kind
+	push hl
+	ld a, [wStream + ST_AXIS]
+	and a
+	jr z, .along
+	ld a, d                 ; a row's line is the row, its cells columns
+	ld d, e
+	ld e, a
+.along
+	ld a, [wStream + ST_LINE]
+	cp d
+	jr nz, .skip
+	ld a, [wStream + ST_AT0]
+	ld d, a
+	ld a, e
+	sub d
+	ld e, a                 ; E = the cell's place in the run
+	ld a, [wStream + ST_END]
+	sub d
+	ld d, a
+	ld a, e
+	cp d
+	jr nc, .skip
+	add LOW(wStream + ST_BUF)
+	ld l, a
+	adc HIGH(wStream + ST_BUF)
+	sub l
+	ld h, a
+	ld [hl], c
+.skip
+	pop hl
+	dec b
+	jr nz, .entry
+	ret
+ENDC
+
+; The run's byte for cell A of the line: HL = its address.
+RunByte:
+	ld hl, wStream + ST_AT0
+	sub [hl]
+	add LOW(wStream + ST_BUF)
+	ld l, a
+	adc HIGH(wStream + ST_BUF)
+	sub l
+	ld h, a
+	ret
+
+; Column ST_LINE's cells from row ST_AT to ST_END, each a one-byte entry
+; charged 1 + E, while the room holds one; ST_AT left at the first not
+; queued.
+StreamColumn:
+	ld a, [wStream + ST_AT]
+	ld b, a
+	ld a, [wStream + ST_LINE]
+	ld c, a
+	call StreamAddr
+	ld a, e
+	ld [wStream + ST_DST], a
+	ld a, d
+	ld [wStream + ST_DST + 1], a
+.cell
+	ld a, [wStream + ST_END]
+	ld b, a
+	ld a, [wStream + ST_AT]
+	cp b
+	ret nc
+	ld a, [wStream + ST_FREE]
+	and a
+	jr nz, .take
+	ld a, [wStream + ST_ROOM]
+	sub 1 + DRAIN_E
+	ret c
+	ld [wStream + ST_ROOM], a
+.take
+	call StreamTear
+	ld a, [wStream + ST_AT]
+	call RunByte
+	ld c, [hl]              ; C = the tile
+	ld hl, wStream + ST_DST
+	ld a, [hl+]
+	ld e, a
+	ld d, [hl]
+	ld a, c
+	call QAppendTile
+	ld hl, wStream + ST_AT
+	inc [hl]
+	ld a, [hl]
+	and RING_LEN - 1
+	ld hl, wStream + ST_DST
+	jr z, .top
+	ld a, [hl]              ; the next hardware row
+	add RING_LEN
+	ld [hl+], a
+	jr nc, .cell
+	inc [hl]
+	jr .cell
+.top
+	ld a, [hl]              ; past the ring's last row: its first
+	sub LOW((RING_LEN - 1) * RING_LEN)
+	ld [hl+], a
+	ld a, [hl]
+	sbc HIGH((RING_LEN - 1) * RING_LEN)
+	ld [hl], a
+	jr .cell
+
+; Row ST_LINE's cells from column ST_AT to ST_END, a run to each hardware
+; row's end, charged its length + E: whole while the room holds it, then
+; the part the room less E holds, and no more. ST_AT left at the first
+; not queued.
+StreamRow:
+	ld a, [wStream + ST_END]
+	ld b, a
+	ld a, [wStream + ST_AT]
+	cp b
+	ret nc
+	ld c, a                 ; C = the run's first cell
+	and RING_LEN - 1
+	ld d, a
+	ld a, RING_LEN
+	sub d
+	ld e, a                 ; E = the cells to the hardware row's end
+	ld a, b
+	sub c
+	cp e
+	jr nc, .wrap
+	ld e, a                 ; or to the line's
+.wrap
+	ld a, [wStream + ST_FREE]
+	and a
+	jr nz, .take
+	ld a, [wStream + ST_ROOM]
+	sub DRAIN_E
+	ret c
+	ret z                   ; the room holds no cell
+	cp e
+	jr nc, .whole
+	ld e, a                 ; the part it holds, the room spent
+	xor a
+	ld [wStream + ST_ROOM], a
+	jr StreamRun
+.whole
+	sub e
+	ld [wStream + ST_ROOM], a
+.take
+	call StreamRun
+	jr StreamRow
+
+; E cells of row ST_LINE from column C (= ST_AT), one entry of the run's
+; bytes; ST_AT moved past them.
+StreamRun:
+	ld a, e
+	ld [wStream + ST_K], a
+	ld a, [wStream + ST_LINE]
+	ld b, a
+	call StreamAddr
+	call StreamTear
+	ld a, [wStream + ST_AT]
+	call RunByte
+	ld a, [wStream + ST_K]
+	ld b, a
+	call QAppendEntry
+	ld a, [wStream + ST_K]
+	ld b, a
+	ld a, [wStream + ST_AT]
+	add b
+	ld [wStream + ST_AT], a
+	ret
+
+; DE = the hardware cell of map cell (C, B) in the ring: column C mod 32,
+; row B mod 32. BC kept; A and HL die.
+StreamAddr:
+	ld a, b
+	and RING_LEN - 1
+	ld l, a
+	ld h, 0
+REPT 5
+	add hl, hl
+ENDR
+	ld a, c
+	and RING_LEN - 1
+	or l
+	ld l, a
+	ld de, STREAM_MAP0
+	add hl, de
+	ld d, h
+	ld e, l
+	ret
+
+; A write of a scene that allows tearing opts its group in (queue.asm ▸
+; TearOptIn), as each of the streamer's does on the interpreter. A and
+; HL die; BC and DE kept.
+StreamTear:
+	ld a, [wStream + ST_TEAR]
+	and a
+	ret z
+	jp TearOptIn

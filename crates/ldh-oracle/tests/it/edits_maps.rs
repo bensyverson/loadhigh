@@ -294,9 +294,12 @@ fn an_edits_map_no_scene_shows_agrees() {
 }
 
 /// A shown `edits` map wider than the hardware map is the camera
-/// streamer's (leaf PScoJV): refused by name.
+/// streamer's, which the backend builds now (leaf PScoJV; streamer.rs
+/// compares it with the interpreter): it lowers, the map streamed along x
+/// alone, keeping the camera though no code names it. (Until the
+/// streamer, this test refused it by name.)
 #[test]
-fn an_edits_map_past_the_hardware_map_names_the_streamer() {
+fn an_edits_map_past_the_hardware_map_is_streamed() {
     let row = ".".repeat(40);
     let src = format!(
         r#"game EditsWide {{ target: dmg, edition: 1 }}
@@ -314,6 +317,8 @@ start Level
     );
     let parses = vec![ldh_syntax::check("editswide.ldh", &src)];
     let checked = ldh_check::check(&parses);
-    let e = ldh_lower::lower(&checked).expect_err("refused").to_string();
-    assert!(e.contains("streamer"), "{e}");
+    let lir = ldh_lower::lower(&checked).expect("lowers");
+    let stream = lir.camera.and_then(|c| c.stream).expect("a streamer");
+    assert_eq!(stream.maps, vec![Some([Some(40 - 32), None])]);
+    assert_eq!(stream.due, 32, "one ring of 32 columns");
 }

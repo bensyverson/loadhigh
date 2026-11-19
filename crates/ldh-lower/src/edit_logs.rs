@@ -10,11 +10,11 @@ use crate::model::Model;
 use crate::statics::Statics;
 
 /// Each `edits N` map of the program and its N, in declaration order,
-/// refusing what the backend does not build: a map past the hardware map
-/// (the camera streamer's ring, leaf PScoJV), a `cell 16` or `double`
-/// one, and a log past 255 cells (its count is a byte).
+/// refusing what the backend does not build: a `cell 16` or `double`
+/// one, and a log past 255 cells (its count is a byte). One past the
+/// hardware map is the camera streamer's ring where a scene shows it
+/// (stream.rs).
 pub(crate) fn edit_logs(m: &Model<'_>) -> Result<Vec<(AssetId, u8)>, LowerError> {
-    let hw = m.profile().maps;
     let mut out = Vec::new();
     for (i, d) in m.p.assets.iter().enumerate() {
         let AssetData::Map(map) = &d.data else {
@@ -27,13 +27,6 @@ pub(crate) fn edit_logs(m: &Model<'_>) -> Result<Vec<(AssetId, u8)>, LowerError>
             what,
             at: m.at(&d.origin),
         };
-        let (w, h) = (map.rows.first().map_or(0, Vec::len), map.rows.len());
-        if w > usize::from(hw.width_tiles) || h > usize::from(hw.height_tiles) {
-            return Err(refuse(format!(
-                "an `edits` map larger than the hardware's tile map (`{}`, {w}x{h}: the camera streamer's)",
-                d.name
-            )));
-        }
         if map.cell != 8 {
             return Err(refuse(format!("a `cell {}` `edits` map", map.cell)));
         }

@@ -253,13 +253,50 @@ IF DEF(QUEUE)
 ; Where the scene shows map hMapH (wMapShown), the tile of kind hMapT
 ; queued on the visible lane at cell (C, B)'s place in the picture
 ; (origin + 32 B + C), as MapSetTile queues it; elsewhere nothing
-; (question 80 (3)). A, BC, DE and HL clobbered.
+; (question 80 (3)). On a map the camera streamer holds as a ring
+; (stream.asm), only while the ring holds the cell, at its ring cell
+; (column C mod 32, row B mod 32), as the interpreter's queue_cell
+; queues it; a cell the ring does not hold is drawn from the log when its
+; line comes in. A, BC, DE and HL clobbered.
 MapEditQueue:
 	ld a, [wMapShown]
 	ld e, a
 	ldh a, [hMapH]
 	cp e
 	ret nz
+IF DEF(STREAM)
+	ld a, [wStream + ST_MAP]
+	cp e
+	jr nz, .flat
+	ld a, [wStream + ST_LASTX]
+	inc a
+	jr z, .rows             ; not ringed on x: every column held
+	ld a, [wStream + ST_RX]
+	ld d, a
+	ld a, c
+	sub d
+	cp RING_LEN
+	ret nc
+.rows
+	ld a, [wStream + ST_LASTY]
+	inc a
+	jr z, .held
+	ld a, [wStream + ST_RY]
+	ld d, a
+	ld a, b
+	sub d
+	cp RING_LEN
+	ret nc
+.held
+	ld a, c
+	and RING_LEN - 1
+	ld c, a
+	ld a, b
+	and RING_LEN - 1
+	ld b, a
+.flat
+	ldh a, [hMapH]
+ENDC
 	call MapDesc
 	ld a, l
 	add 5
@@ -296,7 +333,9 @@ ENDC
 
 ; With the display off, map A's logged cells written over its picture
 ; (MapPictureRow's), as the interpreter's scene start draws the map's
-; cells patched by the log (ldh-interp edits.rs ▸ restore).
+; cells patched by the log (ldh-interp edits.rs ▸ restore); with the
+; camera streamer, only the cells in the hardware map's 32 columns and
+; rows, the ring's lines at the scene's start.
 MapPictureEdits::
 	ldh [hMapH], a
 	call MapDesc
@@ -328,6 +367,13 @@ MapPictureEdits::
 	ld a, [hl+]
 	ld c, a                 ; the column
 	ld a, [hl+]
+IF DEF(STREAM)
+	ld b, a
+	or c
+	and -RING_LEN           ; a column or row past the ring's first
+	ld a, b
+	jr nz, .skip
+ENDC
 	push hl
 	ld l, a
 	ld h, 0
@@ -350,11 +396,19 @@ MapPictureEdits::
 	add [hl]
 	inc hl
 	ld [de], a
+IF DEF(STREAM)
+.next
+ENDC
 	pop de
 	pop bc
 	dec b
 	jr nz, .cell
 	ret
+IF DEF(STREAM)
+.skip
+	inc hl                  ; past its kind
+	jr .next
+ENDC
 
 MapNoLog:
 	ld b, b

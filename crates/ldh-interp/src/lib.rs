@@ -290,6 +290,17 @@ impl<'a> Interp<'a> {
         &self.world.bands
     }
 
+    /// The tile kind of the map tile the video memory cell at `address`
+    /// holds, as the drains so far have landed it; None for a cell never
+    /// written or holding something else (a glyph, a picture's tile). The
+    /// oracle compares it with the ROM's bytes (ldh-oracle streamer.rs).
+    pub fn tile_kind_at(&self, address: u16) -> Option<u16> {
+        match self.world.screen.cell(Some(address)) {
+            Some(screen::Cell::Tile { kind, .. }) => Some(kind),
+            _ => None,
+        }
+    }
+
     /// The frame the screen shows now, drawn from `art` (frame.rs): what
     /// the last tick's drain landed, at its scroll and bands, with its
     /// objects. A host renders it (07 ▸ Portability).

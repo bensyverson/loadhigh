@@ -60,6 +60,7 @@ mod spills;
 mod sprites;
 mod statics;
 mod stmts;
+mod stream;
 mod tasks;
 mod text;
 mod values;

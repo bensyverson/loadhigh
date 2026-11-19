@@ -404,11 +404,16 @@ impl Lower<'_> {
     /// Refuses a `settile` at a constant cell of the map past the hardware
     /// map's columns or rows, which the interpreter stops (the camera
     /// streamer's ring; ldh-interp assets.rs ▸ queue_cell); one known only
-    /// at run time stops the ROM there (ldh-gb maps.asm ▸ MapSetTile).
+    /// at run time stops the ROM there (ldh-gb maps.asm ▸ MapSetTile). An
+    /// `edits` map's cell past it is logged, and drawn while the ring
+    /// holds it (ldh-gb maps.asm ▸ MapEditQueue).
     fn settile_in_hardware(&self, m: &ast::Expr, xy: &[Arg], o: &Origin) -> Result<(), LowerError> {
         let ast::ExprKind::Name(ast::Name::Asset(a)) = m.kind else {
             return Ok(());
         };
+        if crate::edit_logs::is_edits(self.m, a) {
+            return Ok(());
+        }
         let Some(AssetData::Map(d)) = self.m.p.assets.get(a.index()).map(|d| &d.data) else {
             return Ok(());
         };

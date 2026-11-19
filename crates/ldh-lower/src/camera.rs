@@ -5,12 +5,13 @@
 //! holds each axis between 0 and the bound the scene's start stores: the
 //! shown map's size less the screen's, or the hardware background map's
 //! in a scene with no map, as the interpreter's view.rs ▸ clamp_camera
-//! holds it. A map past the hardware map is the camera streamer's, which
-//! the backend does not build.
+//! holds it. A map past the hardware map is the camera streamer's
+//! (stream.rs), which keeps the camera even where no code names it.
 
 use ldh_ir::ast::{self, AssetData, BuiltinValue, ExprKind, Name, PlaceBase, StmtKind};
 use ldh_ir::lir;
 use ldh_target::Profile;
+use ldh_target::stream::Axis;
 
 use crate::LowerError;
 use crate::model::Model;
@@ -32,12 +33,16 @@ pub(crate) fn is_camera(place: &ast::Place) -> bool {
 }
 
 /// The camera's place among the program words, made by `word` (a name
-/// and a size to an address), when code names it; no words otherwise, so
+/// and a size to an address), when code names it or a scene shows a map
+/// the streamer runs, then the streamer's state; no words otherwise, so
 /// no other program's addresses move. x, then y, each a `px`.
 pub(crate) fn place(m: &Model<'_>, word: &mut dyn FnMut(String, u16) -> u16) -> Option<Slot> {
-    named(m).then(|| {
+    (named(m) || crate::stream::any(m)).then(|| {
         let offset = word(CAMERA.to_owned(), 6);
         word(CAMERA_MAX.to_owned(), 4);
+        for (name, bytes) in crate::stream::words(m) {
+            word(name, bytes);
+        }
         Slot {
             offset,
             leaves: root_leaves(ast::RootField::Pos),
@@ -77,8 +82,9 @@ fn names(e: &ast::Expr) -> bool {
         || expr_children(e).into_iter().any(names)
 }
 
-/// The camera's bounds: each map's by handle, and a scene with no map's.
-/// Refuses a scene showing a map past the hardware map.
+/// The camera's bounds, each map's by handle and a scene with no map's,
+/// and the streamer. Refuses a scene showing a map past the hardware map
+/// that the streamer does not run (stream.rs ▸ ringed).
 pub(crate) fn camera(
     m: &Model<'_>,
     profile: &Profile,
@@ -101,8 +107,7 @@ pub(crate) fn camera(
             let AssetData::Map(map) = &m.p.assets[a.index()].data else {
                 continue;
             };
-            let (w, h) = px(map);
-            if w > hw.0 || h > hw.1 {
+            if let Err(what) = crate::stream::ringed(profile, map) {
                 let at = m.p.scenes[m.scenes[si].index()]
                     .settings
                     .iter()
@@ -112,25 +117,31 @@ pub(crate) fn camera(
                     })
                     .unwrap_or_default();
                 return Err(LowerError::Unsupported {
-                    what: "a camera over a map larger than the hardware's (the camera streamer's)"
-                        .into(),
+                    what: format!("a camera over {what}"),
                     at,
                 });
             }
         }
     }
-    // A map no scene shows (read only by `tile_at`) keeps a bound no
-    // scene's start stores; past the hardware map, the hardware map's.
+    if profile.ring_len(Axis::X) != profile.ring_len(Axis::Y) {
+        return Err(LowerError::Internal(
+            "a hardware map that is not square (the streamer's ring)".into(),
+        ));
+    }
+    // A map the streamer runs is held to its whole size; one no scene
+    // shows (read only by `tile_at`) keeps a bound no scene's start
+    // stores, past the hardware map the hardware map's.
     let map_max =
         m.p.assets
             .iter()
             .filter_map(|d| match &d.data {
                 AssetData::Map(map) => {
                     let (w, h) = px(map);
-                    Some([
-                        bound(w.min(hw.0), s.width_px()),
-                        bound(h.min(hw.1), s.height_px()),
-                    ])
+                    let (w, h) = match crate::stream::ringed(profile, map) {
+                        Ok(true) => (w, h),
+                        _ => (w.min(hw.0), h.min(hw.1)),
+                    };
+                    Some([bound(w, s.width_px()), bound(h, s.height_px())])
                 }
                 _ => None,
             })
@@ -138,5 +149,6 @@ pub(crate) fn camera(
     Ok(lir::Camera {
         map_max,
         bare_max: [bound(hw.0, s.width_px()), bound(hw.1, s.height_px())],
+        stream: crate::stream::stream(m),
     })
 }

@@ -285,6 +285,7 @@ pub fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError>
     crate::maps::scene_start(a, p, si)?;
     crate::hud::scene_start(a, p, si);
     crate::camera::scene_start(a, p, si);
+    crate::stream::scene_start(a, p, si);
     a.op("ret");
     Ok(())
 }

@@ -42,6 +42,7 @@ mod rom0;
 mod shadows;
 mod sound;
 mod sprites;
+mod stream;
 mod text;
 mod track;
 mod walk;
@@ -155,6 +156,7 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     cartridge::constants(&mut a, p)?;
     camera::constants(&mut a, p);
     shadows::constants(&mut a, p);
+    stream::constants(&mut a, p)?;
     embed(&mut a, RUNTIME);
     if p.queue.is_some() {
         embed(&mut a, QUEUE);
@@ -164,6 +166,9 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     }
     if p.sprites.is_some() {
         embed(&mut a, SPRITES);
+    }
+    if stream::stream(p).is_some() {
+        embed(&mut a, stream::STREAM);
     }
     if !p.maps.is_empty() {
         embed(&mut a, maps::MAPS);
@@ -197,6 +202,7 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     sound::code(&mut a, p, &file);
     rings::data(&mut a, p, &file)?;
     camera::data(&mut a, p, &file);
+    stream::data(&mut a, p, &file);
     maps::data(&mut a, p, &file)?;
     maps::picture(&mut a, p, &file);
     anims::step(&mut a, p, &file)?;
