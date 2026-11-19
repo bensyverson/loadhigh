@@ -170,6 +170,7 @@ CutSceneStart:
 	ldh [hFadeNext + 1], a
 	ldh [hCutLift], a
 	ldh [hCutLift + 1], a
+	ldh [hCutBody], a       ; a cut armed in a goto's tick is dropped (rv155 F1)
 IF DEF(FADE)
 	ldh [hFadeWay], a
 	ld a, $E4
