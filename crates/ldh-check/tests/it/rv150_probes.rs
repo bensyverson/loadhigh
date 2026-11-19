@@ -207,8 +207,8 @@ fn saved_on_a_scene_or_actor_var_is_refused() {
 }
 
 /// A save call only in a `test` block is refused under MBC5 with no
-/// `sram:` (the game itself never saves on the ROM); recorded, as rv146
-/// recorded it, for Ben's eyes, not as a finding.
+/// `sram:`, though the game itself never saves on the ROM: every save
+/// needs an explicit `sram:` (rulings ▸ Hundred-third round 1).
 #[test]
 fn a_save_only_in_a_test_needs_sram() {
     let src = "game G { target: dmg, edition: 1 }\nscene S {\n  wait 1\n}\nstart S\ntest \"t\" {\n  tick 1\n  save(0)\n}\n";

@@ -46,7 +46,7 @@ enum Store {
 
 /// `o` moved `k` bytes on, as type `ty`: the leaf `k` bytes past it in the
 /// same place; None for an operand that names no memory.
-fn shifted(o: &Operand, k: u16, ty: Scalar) -> Option<Operand> {
+pub(crate) fn shifted(o: &Operand, k: u16, ty: Scalar) -> Option<Operand> {
     Some(match *o {
         Operand::Abs { address, .. } => Operand::Abs {
             address: address + k,

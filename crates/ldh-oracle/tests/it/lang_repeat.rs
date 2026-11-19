@@ -190,3 +190,41 @@ fn a_repeat_first_in_an_emitted_handler_agrees_with_the_interpreter() {
         r#"{"ticks": 20, "keys": [[3, ["a"]], [4, []], [5, ["a"]], [6, []], [12, ["a"]], [13, []]], "pokes": []}"#,
     );
 }
+
+/// Calls never wait (a `proc` that reaches a wait is D-PROC-WAITS), so a
+/// loop whose body calls one counts as one that never waits (review rv148,
+/// ldh-lower waits.rs): a `repeat` and a `while` around calls in a `proc`,
+/// a call's value assigned and bound in one, and an `every N` whose body
+/// is a call, which was refused as a body that waits.
+const CALLS: &str = r#"game RepCalls { target: dmg, edition: 1 }
+var n: u8 = 0
+var w: u8 = 0
+var e: u8 = 0
+proc inc() { n +%= 1 }
+fn dbl(x: u8) -> u8 { return x + x }
+proc twice(k: u8) {
+  var i: u8 = 0
+  repeat k {
+    inc()
+    i = dbl(i) + 1
+    let j = dbl(i)
+    w +%= j
+  }
+  while i > 2 max 8 {
+    inc()
+    i = i / 2
+  }
+  w +%= i
+}
+proc tick_e() { e += 1 }
+scene S {
+  every frame { twice(3) }
+  every 3 { tick_e() }
+}
+start S
+"#;
+
+#[test]
+fn loops_around_calls_never_wait() {
+    must_agree("rep-calls", CALLS, &ticks(10));
+}

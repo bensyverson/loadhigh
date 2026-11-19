@@ -338,8 +338,12 @@ pub(crate) fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), Emi
     Ok(())
 }
 
-/// `clear_edits(map)`: the handle into A, then `MapClearEdits`.
-pub(crate) fn clear_edits(a: &mut Asm, map: &Operand) {
+/// `clear_edits(map)`: the handle into A, then `MapClearEdits`; first,
+/// in an `allow tear` scene, the group opted in, as `settile`'s is.
+pub(crate) fn clear_edits(a: &mut Asm, map: &Operand, allow_tear: bool) {
+    if allow_tear {
+        a.op("call TearOptIn");
+    }
     load_byte(a, map, 0);
     a.op("call MapClearEdits");
 }

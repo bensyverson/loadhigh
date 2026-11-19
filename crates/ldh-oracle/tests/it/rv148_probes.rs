@@ -20,7 +20,6 @@ start S
 "#;
 
 #[test]
-#[ignore = "rv148 red probe: a repeat whose body only calls a proc is refused in a proc as one that waits"]
 fn rv148_repeat_with_a_call_in_a_proc() {
     must_agree("rep-in-fn", REP_IN_FN, &ticks(4));
 }
@@ -45,7 +44,6 @@ start S
 "#;
 
 #[test]
-#[ignore = "rv148 red probe: in-place vector sum reads a component it wrote, through a pool walk's item"]
 fn rv148_vector_in_place_aliased_through_a_pool_walk() {
     must_agree("alias-for", ALIAS_FOR, &ticks(4));
 }
@@ -69,7 +67,6 @@ start S
 "#;
 
 #[test]
-#[ignore = "rv148 red probe: a swap through a pool walk's item reads a leaf it wrote (pre-existing)"]
 fn rv148_vector_copy_aliased_through_a_pool_walk() {
     must_agree("swap-for", SWAP_FOR, &ticks(4));
 }

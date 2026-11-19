@@ -322,3 +322,47 @@ start Level
     assert_eq!(stream.maps, vec![Some([Some(40 - 32), None])]);
     assert_eq!(stream.due, 32, "one ring of 32 columns");
 }
+
+/// A `settile` of an `edits` map from a scene showing another map logs
+/// the cell and queues nothing (MapEditQueue's `wMapShown` test, review
+/// rv147's gap): the hardware map keeps the shown map's tile there.
+const AWAY: &str = r#"game EditsAway { target: dmg, edition: 1 }
+tiles t (empty, coin, wall)
+map lv cell 8 edits 2 legend { '.': empty, 'o': coin, '#': wall } """
+oooo
+"""
+map ot cell 8 legend { '.': empty, 'o': coin, '#': wall } """
+....
+"""
+var n: u8 = 0
+var k0: t.Tile = t.empty
+scene Level {
+  map lv
+  every frame {
+    n += 1
+    if n == 2 { goto Other }
+  }
+}
+scene Other {
+  map ot
+  every frame {
+    n += 1
+    if n == 4 { settile(lv, 0, 0, t.wall) }
+    k0 = tile_at(lv, 0, 0)
+  }
+}
+start Level
+"#;
+
+#[test]
+fn a_settile_of_a_map_another_scene_shows_queues_nothing() {
+    must_agree("editsaway", AWAY, &ticks(8));
+    let mut reads = top_row();
+    reads.push("wVar_k0".to_owned());
+    let Some((bytes, first)) = rom_bytes("editsawayvram", AWAY, 8, &reads) else {
+        return;
+    };
+    let empty: Vec<u8> = [0, 0, 0, 0].iter().map(|k| first + k).collect();
+    assert_eq!(bytes[..4], empty[..], "map ot's tiles, not lv's wall");
+    assert_eq!(bytes[4], 2, "tile_at reads the logged wall");
+}

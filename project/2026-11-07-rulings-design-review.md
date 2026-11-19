@@ -1146,3 +1146,7 @@ Ben asked whether the system overshot on complexity (a checker, an interpreter t
 ## Hundred-second round: saving without `sram:` (2026-11-19, fifty-ninth session)
 
 1. **Question 733 (leaf `U88aro`): refuse.** A `var … saved`, or a call of `save`, `restore` or `has_save`, in a game whose manifest declares no `sram:` is a coded error, so save RAM is always an explicit choice that matches the board (his 512 KB MBC5 boards carry no FRAM). Ben chose the recommended option over inferring `sram:` from use (a game built for a board without FRAM would silently ask for RAM) and over a warning (the interpreter would keep the slot and the ROM would not, a divergence).
+
+## Hundred-third round: saving only in a test (2026-11-19, sixtieth session)
+
+1. **A `save`, `restore` or `has_save` that appears only in a `test` block still needs `sram:` (reviews rv146 and rv150).** Ben: "the game itself should declare sram explicitly (never implicitly), and any `save` in a game without sram should be a compile-time error". So D-SAVE-NEEDS-SRAM and D-NO-SAVE-RAM look at every saving site in the game's files, tests included, as built; no exemption for test-only saving. The probe `crates/ldh-check/tests/it/rv150_probes.rs ▸ a_save_only_in_a_test_needs_sram` holds it.

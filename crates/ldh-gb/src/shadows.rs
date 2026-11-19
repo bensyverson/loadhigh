@@ -6,6 +6,7 @@
 
 use ldh_ir::lir::Program;
 
+use crate::EmitError;
 use crate::asm::Asm;
 
 /// The block's assembly.
@@ -16,9 +17,18 @@ pub(crate) fn any(p: &Program) -> bool {
     p.camera.is_some()
 }
 
-/// `SHADOWS`, before the hardware layer.
-pub(crate) fn constants(a: &mut Asm, p: &Program) {
+/// `SHADOWS`, before the hardware layer. Both of the block's callers
+/// (runtime.asm's VBlank step 2, queue.asm ▸ FlushPublished) are the
+/// write queue's, so a shadowed register in a program with no queue would
+/// never be written: refused (review rv147 F2, rv149 F2).
+pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     if any(p) {
+        if p.queue.is_none() {
+            return Err(EmitError::Lir(
+                "a register shadow (a camera) with no write queue to publish it".into(),
+            ));
+        }
         a.op("DEF SHADOWS EQU 1");
     }
+    Ok(())
 }

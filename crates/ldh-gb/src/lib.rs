@@ -95,6 +95,34 @@ impl std::error::Error for EmitError {}
 /// The bytes of `hT0` (runtime.asm), LIR's `Tmp` 0 to 7.
 pub(crate) const TEMP_BYTES: u8 = ldh_ir::lir::TEMP_BYTES;
 
+/// Refuses a temporary any byte of which is past `hT7`: the lowering
+/// moves those into a spill area (ldh-lower spills.rs), so one here is a
+/// lowering defect, never an address past the eight bytes of `hT0`
+/// (review rv148: code lowered outside the spills' reach).
+fn temporaries_fit(p: &Program) -> Result<(), EmitError> {
+    let blocks = (p.scripts.iter().map(|s| (&s.name, &s.blocks)))
+        .chain(p.routines.iter().map(|r| (&r.name, &r.blocks)));
+    for (name, blocks) in blocks {
+        for b in blocks {
+            let mut past = None;
+            b.operands(&mut |o| {
+                if let ldh_ir::lir::Operand::Tmp { index, ty } = *o
+                    && u16::from(index) + ty.bytes() as u16 > u16::from(TEMP_BYTES)
+                {
+                    past.get_or_insert((index, ty));
+                }
+            });
+            if let Some((index, ty)) = past {
+                return Err(EmitError::Lir(format!(
+                    "{name}: temporary {index} ({}) is past hT7, unspilled",
+                    ty.name()
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// A block's label: script `sid`, block `bid`.
 pub(crate) fn label(sid: usize, bid: usize) -> String {
     format!("S{sid}_B{bid}")
@@ -140,6 +168,7 @@ pub fn track_code(code: &str) -> String {
 }
 
 pub fn emit(p: &Program) -> Result<String, EmitError> {
+    temporaries_fit(p)?;
     let mut a = Asm::default();
     let file = p
         .scripts
@@ -155,7 +184,7 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     sound::constants(&mut a, p);
     cartridge::constants(&mut a, p)?;
     camera::constants(&mut a, p);
-    shadows::constants(&mut a, p);
+    shadows::constants(&mut a, p)?;
     stream::constants(&mut a, p)?;
     embed(&mut a, RUNTIME);
     if p.queue.is_some() {

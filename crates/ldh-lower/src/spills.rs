@@ -22,7 +22,7 @@ use crate::statics::place;
 fn temp_bytes(c: &mut ScriptCode) -> u16 {
     let mut n = 0u16;
     for b in &mut c.blocks {
-        crate::operands::operands_mut(b, &mut |o| {
+        b.operands_mut(&mut |o| {
             if let Operand::Tmp { index, ty } = *o {
                 n = n.max(u16::from(index) + ty.bytes() as u16);
             }
@@ -53,7 +53,7 @@ pub(crate) fn place_spills(
             bytes: spill,
         });
         for b in &mut c.blocks {
-            crate::operands::operands_mut(b, &mut |o| {
+            b.operands_mut(&mut |o| {
                 if let Operand::Tmp { index, ty } = *o
                     && index >= TEMP_BYTES
                 {

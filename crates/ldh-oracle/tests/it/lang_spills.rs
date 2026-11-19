@@ -60,3 +60,82 @@ start S
 fn an_expression_past_eight_bytes_of_temporaries_agrees_with_the_interpreter() {
     must_agree("spill-walker", WALKER, &ticks(40));
 }
+
+/// A temporary past `hT7` that reached ldh-gb unspilled (review rv148: the
+/// effect player's code is taken out before spills are placed) is refused
+/// at emit, never addressed past the eight HRAM bytes, wherever it is: a
+/// script's op, a routine's, a text hole, a two-byte one ending past them.
+#[test]
+fn ldh_gb_refuses_a_temporary_past_the_eight_bytes() {
+    use ldh_ir::lir::{Op, Operand, TEMP_BYTES, TextPiece};
+    use ldh_tables::Scalar;
+
+    const SRC: &str = r#"game Unspilled { target: dmg, edition: 1 }
+var n: u8 = 0
+fn twice(x: u8) -> u8 {
+  return x +% x
+}
+scene S {
+  every frame {
+    n +%= 1
+    text "N{twice(n)}" at (1, 1)
+  }
+}
+start S
+"#;
+    let parses = vec![ldh_syntax::check("unspilled.ldh", SRC)];
+    let checked = ldh_check::check(&parses);
+    // The lowering's own LIR: the passes inline `twice`, leaving no routine.
+    let lir = ldh_lower::lower(&checked).expect("lowers");
+    ldh_gb::emit(&lir).expect("the program as lowered emits");
+    let past = |index: u8, ty: Scalar| Operand::Tmp { index, ty };
+    let store = |o: Operand| Op::Copy {
+        dst: o,
+        src: Operand::Imm {
+            value: 1,
+            ty: Scalar::U8,
+        },
+    };
+    let mut cases = Vec::new();
+    let mut script = lir.clone();
+    script.scripts[0].blocks[0]
+        .ops
+        .push(store(past(TEMP_BYTES, Scalar::U8)));
+    cases.push(("a script's op", script));
+    let mut routine = lir.clone();
+    routine.routines[0].blocks[0]
+        .ops
+        .insert(0, store(past(TEMP_BYTES + 3, Scalar::U8)));
+    cases.push(("a routine's op", routine));
+    let mut wide = lir.clone();
+    wide.scripts[0].blocks[0]
+        .ops
+        .push(store(past(TEMP_BYTES - 1, Scalar::U16)));
+    cases.push(("a two-byte one from hT7", wide));
+    let mut hole = lir.clone();
+    let mut found = false;
+    for s in &mut hole.scripts {
+        for b in &mut s.blocks {
+            for op in &mut b.ops {
+                if let Op::Text { pieces, .. } = op {
+                    for p in pieces {
+                        if let TextPiece::U8(o) = p {
+                            *o = past(TEMP_BYTES, Scalar::U8);
+                            found = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(found, "a u8 hole");
+    cases.push(("a text hole", hole));
+    for (what, p) in cases {
+        match ldh_gb::emit(&p) {
+            Err(ldh_gb::EmitError::Lir(why)) => {
+                assert!(why.contains("past hT7"), "{what}: {why}")
+            }
+            other => panic!("{what}: {:?}", other.map(|_| "emitted")),
+        }
+    }
+}

@@ -212,8 +212,8 @@ impl Lower<'_> {
     }
 
     /// `place = value` for a record or vector: every source leaf read
-    /// (into a temporary where it is a leaf the copy overwrites first)
-    /// before the stores, a leaf at a time.
+    /// (into a temporary where it may share a byte with a leaf the copy
+    /// overwrites first, alias.rs) before the stores, a leaf at a time.
     pub(crate) fn assign_parts(
         &mut self,
         o: &Origin,
@@ -236,8 +236,9 @@ impl Lower<'_> {
                 dst.len()
             )));
         }
+        let read_late = crate::alias::reads_written(&dst, &src, self.statics.union_start);
         for i in 0..src.len() {
-            if dst[..i].contains(&src[i]) {
+            if read_late[i] {
                 let t = self.temp(&ast::Type::Scalar(src[i].ty()), o)?;
                 self.op(
                     o,

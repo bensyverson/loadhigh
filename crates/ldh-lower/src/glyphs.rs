@@ -88,8 +88,10 @@ fn ops(code: &[ScriptCode]) -> impl Iterator<Item = &Op> {
 
 /// The write queue, when any script writes or `draws` (sprites, whose
 /// frame's publication carries the shadow OAM, 06 ▸ Interrupts step 2; a
-/// scene's map, drawn at the display-off scene start the queue's layer
-/// stands in for, 04 §7 ▸ Scene start), its bytes added to `symbols` from `end` on; returns it and the new end.
+/// camera, whose publication carries SCX and SCY; a scene's map, drawn at
+/// the display-off scene start the queue's layer stands in for, 04 §7 ▸
+/// Scene start), its bytes added to `symbols` from `end` on; returns it
+/// and the new end.
 pub(crate) fn queue(
     code: &[ScriptCode],
     profile: &Profile,

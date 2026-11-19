@@ -396,8 +396,9 @@ impl Lower<'_> {
                 o,
             ));
         }
+        let allow_tear = self.allow_tear("`clear_edits`", o)?;
         let map = self.expr(m)?;
-        self.op(o, Op::ClearEdits { map });
+        self.op(o, Op::ClearEdits { map, allow_tear });
         Ok(())
     }
 

@@ -135,7 +135,6 @@ fn rv149_a_settile_burst_past_b_starves_the_streamer_as_the_interpreter() {
 /// whatever the block does; a camera program it would exercise needs a
 /// queue.
 #[test]
-#[ignore = "rv149 F2: shadows_timer.rs's camera program has no queue, so its ShadowsPublish is never called"]
 fn rv149_the_shadow_tests_camera_program_reaches_its_shadow_block() {
     let src = "game Cam { target: dmg, edition: 1 }
 var seen: px = 0

@@ -127,3 +127,70 @@ fn an_inout_argument_is_not_this_rule() {
         "{STATS}proc p(inout r: Stats) {{\n  r.hp = 0\n}}\nproc q() {{\n  p(&stats)\n}}\n"
     ));
 }
+
+// `camera` is a place as a `var` is (04 §7 ▸ Camera), so passing it by
+// value to a callee that writes it is refused as `p(stats)` is (review
+// rv147 F1: the interpreter copied the argument, the ROM passed its
+// address, and they disagreed).
+
+#[test]
+fn passing_the_camera_to_a_callee_that_writes_it_is_refused() {
+    let src = "var seen: px = 0\nproc shift(v: v2) {\n  camera.x = 50\n  seen = v.x\n}\nproc q() {\n  shift(camera)\n}\n";
+    refused(
+        src,
+        7,
+        3,
+        "shift(camera): camera is written by shift, and camera is passed beside it",
+    );
+}
+
+#[test]
+fn passing_a_camera_axis_to_a_callee_that_writes_the_camera_is_refused() {
+    let src = "proc set(x: px) {\n  camera = (x, 0)\n}\nproc q() {\n  set(camera.y)\n}\n";
+    refused(
+        src,
+        5,
+        3,
+        "set(camera.y): camera is written by set, and camera.y is passed beside it",
+    );
+}
+
+#[test]
+fn lending_the_camera_to_a_callee_that_writes_it_otherwise_is_refused() {
+    let src = "proc nudge(inout v: v2) {\n  camera.y = 1\n  v.x = 2\n}\nproc q() {\n  nudge(&camera)\n}\n";
+    refused(
+        src,
+        6,
+        3,
+        "nudge(&camera): camera is written by nudge, and camera is passed beside it",
+    );
+}
+
+#[test]
+fn passing_the_camera_to_a_callee_that_only_reads_it_is_accepted() {
+    clean(
+        "var seen: px = 0\nproc look(v: v2) {\n  seen = v.x + camera.y\n}\nproc q() {\n  look(camera)\n}\n",
+    );
+}
+
+#[test]
+fn the_camera_unmarked_beside_a_callee_that_writes_it_is_not_offered_its_mark() {
+    // D-INOUT-UNMARKED's `&` would make the call D-EXCLUSIVITY above, so
+    // its fix is withheld, as for a `var` (rv59 F1).
+    let src =
+        "proc nudge(inout v: v2) {\n  camera.y = 1\n  v.x = 2\n}\nproc q() {\n  nudge(camera)\n}\n";
+    let parses = [parse_ok(src)];
+    let checked = ldh_check::check(&parses);
+    let d = checked
+        .diagnostics
+        .iter()
+        .find(|d| d.code.name() == "D-INOUT-UNMARKED")
+        .expect("D-INOUT-UNMARKED");
+    assert!(d.fixes.is_empty(), "{d:?}");
+    assert_eq!(
+        d.remedy.as_deref(),
+        Some(
+            "pass a place nudge does not write itself: nudge writes camera, and inout may not overlap it"
+        )
+    );
+}

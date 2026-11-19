@@ -17,6 +17,7 @@
     clippy::disallowed_types
 )]
 
+mod alias;
 mod analysis;
 mod anims;
 mod arrays;
@@ -63,6 +64,7 @@ mod stmts;
 mod stream;
 mod tasks;
 mod text;
+mod trail_code;
 mod values;
 mod vectors;
 mod waits;

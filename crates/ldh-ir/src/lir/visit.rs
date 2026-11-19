@@ -1,0 +1,118 @@
+//! Every operand of a block, its ops' (text holes included) and its
+//! terminator's. The matches name every op, so a new one with an operand
+//! must be added here, where the lowering's rewrites (spills, single
+//! slots) and the emitter's checks all read them.
+
+use super::{Block, Cond, Op, Operand, Term, TextPiece};
+
+macro_rules! visit {
+    ($name:ident, $cond:ident, $($m:tt)?) => {
+        fn $cond(c: & $($m)? Cond, f: &mut dyn FnMut(& $($m)? Operand)) {
+            match c {
+                Cond::Truthy(o) => f(o),
+                Cond::Compare { a, b, .. } => {
+                    f(a);
+                    f(b);
+                }
+                Cond::Button { .. } => {}
+                Cond::Not(c) => $cond(c, f),
+            }
+        }
+
+        impl Block {
+            /// Calls `f` on every operand of the block's ops and terminator.
+            pub fn $name(& $($m)? self, f: &mut dyn FnMut(& $($m)? Operand)) {
+                for op in & $($m)? self.ops {
+                    match op {
+                        Op::Copy { dst, src } | Op::Cast { dst, src } => {
+                            f(dst);
+                            f(src);
+                        }
+                        Op::Bin { dst, a, b, .. } => {
+                            f(dst);
+                            f(a);
+                            f(b);
+                        }
+                        Op::Set { dst, cond } => {
+                            f(dst);
+                            $cond(cond, f);
+                        }
+                        Op::Spawn { args, ok, .. } => {
+                            for (_, o) in args {
+                                f(o);
+                            }
+                            if let Some(o) = ok {
+                                f(o);
+                            }
+                        }
+                        Op::Rand { dst, .. } | Op::Shift { dst, .. } | Op::RingPop { ok: dst, .. } => {
+                            f(dst)
+                        }
+                        Op::Addr { of, .. } => f(of),
+                        Op::LoadAt { dst, index, .. } => {
+                            f(dst);
+                            f(index);
+                        }
+                        Op::StoreAt { index, src, .. } => {
+                            f(index);
+                            f(src);
+                        }
+                        Op::SetTile {
+                            map, cx, cy, tile, ..
+                        } => {
+                            f(map);
+                            f(cx);
+                            f(cy);
+                            f(tile);
+                        }
+                        Op::ClearEdits { map, .. } => f(map),
+                        Op::PropsAt { dst, map, cx, cy } | Op::TileAt { dst, map, cx, cy } => {
+                            f(dst);
+                            f(map);
+                            f(cx);
+                            f(cy);
+                        }
+                        Op::Text { pieces, .. } => {
+                            for p in pieces {
+                                match p {
+                                    TextPiece::Lit(_) => {}
+                                    TextPiece::U8(o) | TextPiece::U16 { value: o, .. } => f(o),
+                                }
+                            }
+                        }
+                        Op::AddrData { .. }
+                        | Op::Call { .. }
+                        | Op::Play(_)
+                        | Op::RingPush { .. }
+                        | Op::Kill
+                        | Op::CameraClamp
+                        | Op::EmitPlace(_)
+                        | Op::Emit { .. }
+                        | Op::SuspendSet(_)
+                        | Op::SuspendClear(_)
+                        | Op::Fork { .. }
+                        | Op::Abort { .. }
+                        | Op::LeaveFor => {}
+                    }
+                }
+                match & $($m)? self.term {
+                    Term::If { cond, .. } => $cond(cond, f),
+                    Term::Goto(_)
+                    | Term::WaitTicks { .. }
+                    | Term::WaitUntil { .. }
+                    | Term::WaitEdge { .. }
+                    | Term::Yield { .. }
+                    | Term::Return
+                    | Term::End(_)
+                    | Term::Rejoin { .. }
+                    | Term::GotoScene { .. }
+                    | Term::ForPool { .. }
+                    | Term::ForNext { .. } => {}
+                }
+            }
+        }
+    };
+}
+
+visit!(operands, cond_operands,);
+visit!(operands_mut, cond_operands_mut, mut);

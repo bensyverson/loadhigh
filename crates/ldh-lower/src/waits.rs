@@ -19,8 +19,12 @@ fn max(a: Waits, b: Waits) -> Waits {
 }
 
 /// The fact for a body, or None where it holds a construct this slice
-/// does not read (a call, an `await`, a `cut`), which the code lowering
-/// refuses by name; the checker's fact stands there.
+/// does not read (an `await`, a `cut`), which the code lowering refuses
+/// by name; the checker's fact stands there. A call never waits: a
+/// `proc` that reaches a wait is D-PROC-WAITS, a `fn` cannot, a task is
+/// called only under `await`, and the built-in waits are `await`s too
+/// (races.rs ▸ record_waits reads it so; review rv148 counted a call as a
+/// wait, which refused a `repeat` around one in a `proc`).
 pub(crate) fn body_waits(p: &ast::Program, block: &ast::Block) -> Option<Waits> {
     let mut w = Waits::Never;
     for s in block {
@@ -40,9 +44,9 @@ fn stmt_waits(p: &ast::Program, s: &ast::Stmt) -> Option<Waits> {
     Some(match &s.kind {
         StmtKind::Wait(WaitFor::Frames(_)) => Waits::Timed,
         StmtKind::Wait(_) => Waits::Untimed,
-        StmtKind::Await(_) | StmtKind::Cut { .. } | StmtKind::Call(_) => return None,
+        StmtKind::Await(_) | StmtKind::Cut { .. } => return None,
         StmtKind::Let { value, .. } | StmtKind::Assign { value, .. }
-            if matches!(value.kind, ast::ExprKind::Await(_) | ast::ExprKind::Call(_)) =>
+            if matches!(value.kind, ast::ExprKind::Await(_)) =>
         {
             return None;
         }

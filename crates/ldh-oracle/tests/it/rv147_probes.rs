@@ -6,11 +6,15 @@
 use crate::rv114_probes::{agrees_or_is_refused, must_agree, ticks};
 
 /// `camera` passed by value as a whole `v2` to a proc that writes
-/// `camera`: the parameter is a copy taken at the call (the interpreter's
-/// call.rs), so `v.x` reads the camera before the write. The lowering
-/// passes a record or vector that is one place's leaves by that place's
-/// address (calls.rs ▸ store_args), and nothing keeps the callee from
-/// writing `camera`, so on the ROM `v.x` reads the camera after it.
+/// `camera`: the interpreter's parameter was a copy taken at the call
+/// (call.rs), so `v.x` read the camera before the write, while the
+/// lowering passes a record or vector that is one place's leaves by that
+/// place's address (calls.rs ▸ store_args), so on the ROM `v.x` read it
+/// after. Fixed as a `var` is (the control below): the checker refuses the
+/// call by D-EXCLUSIVITY, `camera` being a place the callee writes (03 ▸
+/// Parameters, Revision 587). This probe first accepted a build that
+/// agreed or a lowering refusal; the refusal is the checker's, before
+/// either side runs.
 const ALIAS: &str = r#"game Cam { target: dmg, edition: 1 }
 var seen: px = 0
 proc shift(v: v2) {
@@ -25,9 +29,15 @@ start S
 "#;
 
 #[test]
-#[ignore = "rv147 red probe: a by-value `camera` argument aliases the camera a proc writes"]
 fn rv147_camera_passed_by_value_to_a_proc_writing_it() {
-    agrees_or_is_refused("rv147-alias", ALIAS, &ticks(4), "camera");
+    let parses = vec![ldh_syntax::check("rv147-alias.ldh", ALIAS)];
+    let checked = ldh_check::check(&parses);
+    assert!(
+        checked.diagnostics.iter().any(|d| d.message
+            == "shift(camera): camera is written by shift, and camera is passed beside it"),
+        "{:?}",
+        checked.diagnostics
+    );
 }
 
 /// The control: the same aliasing through a `var` is refused by the
@@ -72,7 +82,6 @@ start S
 "#;
 
 #[test]
-#[ignore = "rv147 red probe: a camera program with no write queue never writes SCX/SCY"]
 fn rv147_scroll_registers_without_a_queue() {
     use ldh_ir::{Address, FieldSpec, FieldType, LayoutItem};
     use ldh_oracle::gbcli::{Plan, Serve, Symbols, run_rom};
@@ -154,7 +163,6 @@ start Level
 }
 
 #[test]
-#[ignore = "rv147 red probe: clear_edits never opts its group in to tearing"]
 fn rv147_clear_edits_in_an_allow_tear_scene() {
     must_agree("rv147-edtear", &tear_source(), &ticks(14));
 }

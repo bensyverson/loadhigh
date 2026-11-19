@@ -16,6 +16,7 @@ mod maps;
 mod scalar;
 mod sound;
 mod sprites;
+mod visit;
 
 use serde::{Deserialize, Serialize};
 

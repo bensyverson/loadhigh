@@ -364,7 +364,7 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             tile,
             allow_tear,
         } => crate::maps::settile(a, cx.p, map, col, row, tile, *allow_tear)?,
-        Op::ClearEdits { map } => crate::maps::clear_edits(a, map),
+        Op::ClearEdits { map, allow_tear } => crate::maps::clear_edits(a, map, *allow_tear),
         Op::Fork { branches } => crate::races::fork(a, cx, branches)?,
         Op::Abort { trails } => crate::races::abort(a, cx, trails)?,
         other => return Err(EmitError::NoRow(format!("{other:?}"))),

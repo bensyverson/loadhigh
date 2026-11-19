@@ -88,8 +88,8 @@ impl Lower<'_> {
     /// `x = x op e` for a vector place `x` and a sum `op` (`x op= e`, 04
     /// §6 ▸ Compound assignment), in place a component at a time, as the
     /// scalar `x.c op= e.c` is: no temporaries for the result, and none
-    /// for `e`'s leaves unless one is a component of `x` written before
-    /// it is read. Whether it applied.
+    /// for `e`'s leaves unless one may share a byte with a component of
+    /// `x` written before it is read (alias.rs). Whether it applied.
     pub(crate) fn vector_in_place(
         &mut self,
         o: &Origin,
@@ -129,8 +129,9 @@ impl Lower<'_> {
                 dst.len()
             )));
         }
+        let read_late = crate::alias::reads_written(dst, &b, self.statics.union_start);
         for i in 0..b.len() {
-            if dst[..i].contains(&b[i]) {
+            if read_late[i] {
                 let t = self.temp_of(b[i].ty(), o)?;
                 self.op(
                     o,

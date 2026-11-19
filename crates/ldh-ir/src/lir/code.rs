@@ -237,8 +237,14 @@ pub enum Op {
     /// `clear_edits(map)` (05 ▸ std.platformer's map read, Revision 570):
     /// the `edits` map's log emptied, and where the scene shows the map,
     /// each cell it held queued back to its data's tile, in the order the
-    /// cells were first logged. `map` is a handle.
-    ClearEdits { map: Operand },
+    /// cells were first logged. `map` is a handle. `allow_tear`: the
+    /// scene's `allow tear` opts the tick's group in to tearing, as a
+    /// `SetTile`'s does (review rv147 F3).
+    ClearEdits {
+        map: Operand,
+        #[serde(default, skip_serializing_if = "is_false")]
+        allow_tear: bool,
+    },
     /// `dst = array[index]` (patterns.md Errata 46): element `index`, a
     /// one-byte value, of an array of `dst`'s type, its elements `dst`'s
     /// width apart. `dst` is a `Tmp` or an `Abs`. The ROM does not check

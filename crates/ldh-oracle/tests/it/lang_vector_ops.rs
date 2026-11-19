@@ -92,3 +92,29 @@ start S
 fn a_ride_through_references_agrees_with_the_interpreter() {
     must_agree("vec-ride", RIDE, &ticks(12));
 }
+
+/// A single actor reading its own vectors through its kind's name while
+/// it writes them, a component at a time: its own field is a place from
+/// its base, the named one an absolute place, the same bytes (review
+/// rv148 F1's rule, ldh-lower alias.rs). A swap, an in-place sum and a
+/// whole copy.
+const SINGLE_SELF: &str = r#"game VecSingle { target: dmg, edition: 1 }
+actor Hero 8x8 {
+  home: v2 = (3, 4)
+  every frame {
+    pos = (Hero.pos.y, Hero.pos.x)
+    home += (1, Hero.home.x)
+    home = Hero.home
+  }
+}
+scene S {
+  spawn Hero(pos: (10, 20))
+  loop { yield }
+}
+start S
+"#;
+
+#[test]
+fn a_single_actor_reading_its_own_vector_through_its_name_agrees() {
+    must_agree("vec-single-self", SINGLE_SELF, &ticks(4));
+}

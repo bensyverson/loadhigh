@@ -11,7 +11,7 @@ use ldh_syntax::ast::{Arg, Node};
 use super::Walker;
 use crate::arg_binding::param_for;
 use crate::effects::calls::Call;
-use crate::effects::facts::Target;
+use crate::effects::facts::{Device, Target};
 use crate::effects::storage::Storage;
 
 /// An argument naming `target`, at `arg`, of the call at index `call` of
@@ -89,10 +89,18 @@ impl<'a> Walker<'_, 'a> {
 /// Argument `arg` of call `call`, bound to the callee's parameter `param`
 /// and landing at `to`, where that is a place beyond the body: not a
 /// local, not the body's own `inout` parameter (its caller passed that
-/// place), not the language's state.
+/// place), not the language's state other than `camera`, the one device
+/// that is a value place, passed and written as a `var` is (review rv147
+/// F1: `shift(camera)` with `shift` writing it checked clean, and the
+/// interpreter's copy and the ROM's address disagreed).
 fn beyond<'a>(call: usize, arg: Node<'a>, to: Storage, param: &'a str) -> Option<Passed<'a>> {
+    let place = |t: &Target| match t {
+        Target::Param(_) => false,
+        Target::Device(d) => *d == Device::Camera,
+        _ => true,
+    };
     match to {
-        Storage::Target(t) if !matches!(t, Target::Param(_) | Target::Device(_)) => Some(Passed {
+        Storage::Target(t) if place(&t) => Some(Passed {
             call,
             arg,
             target: t,
