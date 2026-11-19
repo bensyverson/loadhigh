@@ -187,10 +187,11 @@ impl<'a> Elab<'a, '_> {
         if let Some(why) = item.name.and_then(|n| self.pool_global(word, n, &ty)) {
             return Err(why);
         }
+        // The parser's `saved` word, as save_ram.rs reads it: a comment or a
+        // string in the initializer that says "saved" is not it (rv150 F1).
         let saved = self
-            .text(item.origin)
-            .split_whitespace()
-            .any(|w| w == "saved");
+            .cst_node(item.origin)
+            .is_some_and(|n| ldh_syntax::ast::Binding(n).is_saved());
         if let Some(slot) = prog.globals.get_mut(id as usize) {
             *slot = GlobalDecl {
                 name: name.to_owned(),
