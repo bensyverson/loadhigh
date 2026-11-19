@@ -9,6 +9,7 @@ use ldh_ir::ast::{self, Origin, StmtKind};
 use ldh_ir::lir::{Block, BlockId, EmitVia, EndAction, Op, Operand, ScriptOwner, Term};
 
 use crate::LowerError;
+use crate::code_flow::LoopExits;
 use crate::model::Model;
 use crate::statics::Statics;
 use crate::stmts::stmt_name;
@@ -91,9 +92,11 @@ pub(crate) struct Lower<'a> {
     pub turn: Turn,
     pub blocks: Vec<Block>,
     cur: Option<BlockId>,
-    /// The enclosing loops' heads and exits, innermost last; None for a
-    /// `for` body, which `break` and `continue` do not leave yet.
-    pub loops: Vec<Option<(BlockId, BlockId)>>,
+    /// The enclosing loops' heads and exits, innermost last.
+    pub loops: Vec<LoopExits>,
+    /// Each enclosing `for` walk's `break` jumps, innermost last: the
+    /// blocks whose `Goto` is aimed at the walk's end when it is lowered.
+    pub(crate) walk_breaks: Vec<Vec<BlockId>>,
     /// The `suspend others` bodies being lowered, innermost last: each
     /// one's site, and how many loops enclosed it.
     pub(crate) suspends: Vec<(usize, usize)>,
@@ -181,6 +184,7 @@ impl<'a> Lower<'a> {
             blocks: Vec::new(),
             cur: None,
             loops: Vec::new(),
+            walk_breaks: Vec::new(),
             suspends: Vec::new(),
             own_trail: 0,
             cur_trail: 0,

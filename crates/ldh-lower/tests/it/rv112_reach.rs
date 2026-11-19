@@ -351,8 +351,11 @@ start S
     assert_eq!(clears, vec![&Op::SuspendClear(1), &Op::SuspendClear(0)]);
 }
 
+/// Rewritten by leaf s0NPO7: a `break` in a `for` body was refused by
+/// name; it lowers now (the scroller's `control` breaks out of its walk of
+/// the lifts), restoring F1's saved base and jumping to the walk's end.
 #[test]
-fn a_break_in_a_for_body_is_refused() {
+fn a_break_in_a_for_body_restores_the_base_and_leaves_the_loop() {
     let text = "game P { target: dmg, edition: 1 }
 var n: u8 = 0
 actor W 8x8 {
@@ -371,7 +374,22 @@ scene S {
 }
 start S
 ";
-    refused(lower_text("p", text), "in a `for` body");
+    let p = lower_text("p", text).unwrap_or_else(|e| panic!("{e}"));
+    let main = script(&p, "S.main");
+    let done = main
+        .blocks
+        .iter()
+        .find_map(|b| match b.term {
+            Term::ForPool { done, .. } => Some(done),
+            _ => None,
+        })
+        .expect("the walk");
+    let brk = main
+        .blocks
+        .iter()
+        .find(|b| b.ops.last() == Some(&Op::LeaveFor))
+        .expect("the break's block");
+    assert_eq!(brk.term, Term::Goto(done), "{main:#?}");
 }
 
 // F6: start values.

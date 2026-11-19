@@ -182,11 +182,13 @@ start S
 /// `break` in a `for` inside a `while`: lowering's loop stack has no
 /// entry for the `for`, and F1's pushed base is never popped. Rewritten
 /// by leaf 37VvNc: since review rv112's fix (06 Revision 111 (4)) the
-/// lowering refuses a `break` or `continue` in a `for` body by name, so
-/// the probe asserts that refusal, which an agreeing build would also end.
+/// lowering refused a `break` or `continue` in a `for` body by name, and
+/// the probe asserted that refusal. Leaf s0NPO7 lowers it (the break
+/// restores the saved base, then leaves the walk), so the probe asserts
+/// agreement again.
 #[test]
 fn rv113_break_in_a_for_body_inside_a_while() {
-    let out = run(
+    must_agree(
         "forbreak",
         r"game ForBreak { target: dmg, edition: 1 }
 var c: u8 = 0
@@ -211,11 +213,6 @@ start S
 ",
         TEN,
     );
-    match out {
-        Outcome::Unlowered(why) => assert!(why.contains("in a `for` body"), "{why}"),
-        Outcome::Skipped => eprintln!("skipped forbreak: no gbcli or RGBDS"),
-        other => panic!("forbreak: {other:?}"),
-    }
 }
 
 /// K3's spawn keeps the new slot on the stack across each argument's

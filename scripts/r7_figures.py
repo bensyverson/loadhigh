@@ -8,8 +8,17 @@ level 3 under S7's Sokoban scenarios (spikes/s7/s7.py ▸ SOKO_PATHS: run600 and
 the one-press paths S7 sets up without raw pokes). Level 3 is reached as S2 to
 S6's tests reach their level: `level_no` poked to 2 at tick 8 and Select
 pressed there, so the scene starts again on level 3; S7's keys run from tick 16.
+With `scroller`, R7's acceptance program: spike S4's scroller
+(spikes/s4/scroller.ldh, its art checked in by plat_art.py), measured under
+its own tests' key scripts X1 to X6 (X7's is X2's) as ldh-oracle's
+scroller_rom.rs plays them on the interpreter and records them (held sets
+and pokes from tick 0, frozen here): the dead zone, level 1 run at full
+speed (a column streamed every five or six ticks, walkers and lifts spawned
+into the band), a coin collected and run back over, a walker despawned and
+spawned again, a lift ride, and the respawn `cut fade 16` with its camera
+jump. R7's gate for it is 85% of the frame.
 
-    LDH_GBCLI=../gbcli/target/debug/gbcli python3 -I -B scripts/r7_figures.py WORKDIR [sokoban] [--passes LIST]
+    LDH_GBCLI=../gbcli/target/debug/gbcli python3 -I -B scripts/r7_figures.py WORKDIR [sokoban|scroller] [--passes LIST]
 
 `--passes LIST` builds with those optimization passes (crates/ldh-opt: `all`, the
 default as for `ldh build`, `none`, or names joined by commas), passed to `ldh
@@ -139,6 +148,46 @@ SOKO_SCENARIOS = [
 # Sokoban: level 3 by a poke and Select at START_TICK, S7's keys from here.
 SOKO_KEYS_AT = 16
 
+SCROLLER = os.path.join(ROOT, "spikes", "s4", "scroller.ldh")
+# (label, input): the scroller's tests' scripts as crates/ldh-oracle/tests/it/
+# scroller_rom.rs records them (pinned to level 1, as the tests are:
+# project/gotchas.md ▸ The scroller's tests run on a jump schedule).
+SCROLL_SCENARIOS = [
+    ("x1-dead-zone", {"ticks": 85, "keys": [[0, ["right"]]], "pokes": []}),
+    ("x2-run-level1", {"ticks": 842, "keys": [
+        [0, ["right"]], [59, ["a", "right"]], [79, ["right"]], [274, ["a", "right"]],
+        [294, ["right"]], [403, []], [579, ["right"]], [580, ["a", "right"]],
+        [600, ["right"]], [646, ["a", "right"]], [666, ["right"]],
+        [787, ["a", "right"]], [807, ["right"]]], "pokes": []}),
+    ("x3-coin-back", {"ticks": 443, "keys": [[3, ["right"]], [223, ["left"]]], "pokes": [
+        [2, [["actors.Hero[0].pos.x", 20480], ["actors.Hero[0].pos.y", 10240]]]]}),
+    ("x4-despawn", {"ticks": 955, "keys": [
+        [97, ["right"]], [146, ["a", "right"]], [166, ["right"]], [186, ["a", "right"]],
+        [206, ["right"]], [317, ["left"]], [435, ["a", "left"]], [455, ["left"]],
+        [529, ["right"]], [610, ["a", "right"]], [630, ["right"]], [741, ["left"]],
+        [859, ["a", "left"]], [879, ["left"]]],
+        "pokes": [[456, [["actors.Walker[0].squashed", 1]]]]}),
+    ("x5-lift", {"ticks": 607, "keys": [[2, ["right"]], [70, ["a", "right"]],
+                                         [90, ["right"]], [485, []]], "pokes": [
+        [0, [["vars.lives", 99]]],
+        [485, [["actors.Hero[0].pos.x", 116096], ["actors.Hero[0].pos.y", 8192],
+               ["actors.Hero[0].vel.x", 0], ["actors.Hero[0].vel.y", 0]]]]}),
+    ("x6-respawn-cut", {"ticks": 341, "keys": [[2, ["right"]], [70, ["a", "right"]],
+                                                [90, ["right"]], [218, []]], "pokes": [
+        [0, [["vars.lives", 99]]], [218, [["actors.Hero[0].killed", 1]]]]}),
+]
+
+
+def tokens_of(changes):
+    """Held-set changes as `ldh measure`'s key tokens."""
+    held, out = set(), []
+    for tick, now in changes:
+        now = set(now)
+        out += [f"-{b}@{tick}" for b in sorted(held - now)]
+        out += [f"{b}@{tick}" for b in sorted(now - held)]
+        held = now
+    return " ".join(out)
+
 
 def sokoban_program(work):
     """spikes/s4/sokoban.ldh in WORKDIR/sokoban, with placeholder art."""
@@ -191,22 +240,38 @@ def main():
             sys.exit(__doc__)
         passes = argv[at + 1]
         del argv[at:at + 2]
-    if len(argv) not in (1, 2) or argv[1:] not in ([], ["sokoban"]):
+    if len(argv) not in (1, 2) or argv[1:] not in ([], ["sokoban"], ["scroller"]):
         sys.exit(__doc__)
     soko = argv[1:] == ["sokoban"]
+    scroll = argv[1:] == ["scroller"]
     work = os.path.abspath(argv[0])
     os.makedirs(work, exist_ok=True)
     env = dict(os.environ)
     if soko:
         PROGRAM = sokoban_program(work)
-    rom = os.path.join(work, "sokoban.gb" if soko else "plat.gb")
+    if scroll:
+        PROGRAM = SCROLLER
+    rom = os.path.join(work, "sokoban.gb" if soko else "scroller.gb" if scroll else "plat.gb")
     run("cargo", "build", "-q", "-p", "ldh", "--bin", "ldh", "--example", "tick_costs")
     run("target/debug/ldh", "build", PROGRAM, "--out", rom, "--passes", passes, env=env)
     layout = rom[:-3] + ".layout.json"
     by_sid = names(work, passes)
     report = {}
-    for label, keys, pokes in SOKO_SCENARIOS if soko else SCENARIOS:
-        if soko:
+    if scroll:
+        scenarios = [(label, inp, None) for label, inp in SCROLL_SCENARIOS]
+    else:
+        scenarios = SOKO_SCENARIOS if soko else SCENARIOS
+    first = SOKO_KEYS_AT if soko else 0 if scroll else START_TICK
+    for label, keys, pokes in scenarios:
+        if scroll:
+            inp = keys
+            # `ldh measure` takes no pokes: the verb runs the key-only scripts.
+            verb = '{"result": {"scenes": []}}'
+            if not inp["pokes"]:
+                verb = run("target/debug/ldh", "measure", PROGRAM, "--logic-ticks",
+                           str(inp["ticks"]), "--keys", tokens_of(inp["keys"]), "--json",
+                           "--passes", passes, env=env)
+        elif soko:
             # `ldh measure` takes no pokes, so it cannot reach level 3.
             verb = '{"result": {"scenes": []}}'
             inp = {
@@ -234,12 +299,25 @@ def main():
         for tick, scene, m, exempt in ticks:
             if exempt:
                 apart.append((tick, scene, m, exempt))
-            elif tick >= (SOKO_KEYS_AT if soko else START_TICK):
+            elif tick >= first:
                 gameplay.append((tick, scene, m))
-        worst = max(gameplay, key=lambda x: x[2])
+        cuts = []
+        while True:
+            worst = max(gameplay, key=lambda x: x[2])
+            prof = json.loads(run(example, rom, layout, path, str(worst[0]), env=env))["profile"]
+            cut = next((r for r in prof if r[0] == "CutBetween"), None)
+            if not scroll or cut is None:
+                break
+            # The scroller's `cut fade 16` runs its body, and the streamer's
+            # catch-up to the camera it moves, with the display off between
+            # two ticks, which the issuing tick's figure carries; listed
+            # apart (06 ▸ Budgets keys its exemption on the display), with
+            # what the cut's wait itself took.
+            cuts.append((worst[0], worst[2], cut[2] // 4))
+            gameplay.remove(worst)
         mean = sum(m for _, _, m in gameplay) / len(gameplay)
-        prof = json.loads(run(example, rom, layout, path, str(worst[0]), env=env))["profile"]
         report[label] = {
+            "cuts": cuts,
             "ldh_measure": json.loads(verb)["result"]["scenes"],
             "worst": {"tick": worst[0], "scene": worst[1], "m": worst[2]},
             "mean": round(mean),
@@ -254,6 +332,7 @@ def main():
     for label, r in report.items():
         w = r["worst"]
         apart = "; ".join(f"{t}: {m:,} ({why})" for t, _, m, why in r["apart"])
+        apart += "".join(f"; {t}: {m:,} (a `cut`, its wait {c:,})" for t, m, c in r["cuts"])
         print(f"| {label} | {w['m']:,} ({w['tick']}) | {100 * w['m'] / FRAME_M:.1f}% | "
               f"{r['mean']:,} ({100 * r['mean'] / FRAME_M:.1f}%) | {r['over_frame']} | {apart} |")
     print()

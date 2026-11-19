@@ -282,6 +282,14 @@ impl Lower<'_> {
                     },
                 );
             }
+            ExprKind::Binary {
+                op: BinaryOp::Arith(BinOp::Mul),
+                lhs,
+                rhs,
+                ..
+            } if dst.ty().fixed() && dst.ty().bytes() <= 2 => {
+                self.fixed_product(o, lhs, rhs, dst)?
+            }
             ExprKind::Binary { op, lhs, rhs, .. } if arith(*op).is_some() => {
                 // ldh-gb divides one- and two-byte integers (patterns.md
                 // Errata 43, 55); a fixed-point quotient shifts its dividend

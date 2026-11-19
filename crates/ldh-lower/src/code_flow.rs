@@ -4,12 +4,28 @@
 
 use ldh_check::Waits;
 use ldh_ir::ast::{self, Origin, StmtKind};
-use ldh_ir::lir::{Op, Term};
+use ldh_ir::lir::{BlockId, Op, Term};
 
 use crate::LowerError;
 use crate::code::{Lower, Turn};
 use crate::reach::visit_reach;
 use crate::waits;
+
+/// Where `break` and `continue` go from an enclosing loop's body.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum LoopExits {
+    /// A `loop`, `while` or `repeat`: its head and its exit.
+    Plain { head: BlockId, exit: BlockId },
+    /// One slot group's loop of a `for` walk (F1): `continue` steps to
+    /// the group's next slot; `break` restores the saved base and leaves
+    /// the whole walk, past every group of a protocol's, by a jump
+    /// [`Lower::walk_breaks`] aims once the last group's end is known.
+    For {
+        group: usize,
+        body: BlockId,
+        done: BlockId,
+    },
+}
 
 impl Lower<'_> {
     pub(crate) fn if_stmt(
@@ -121,7 +137,7 @@ impl Lower<'_> {
         let exit = self.new_block(o);
         self.enter(head);
         self.branch(cond, b, exit)?;
-        self.loops.push(Some((head, exit)));
+        self.loops.push(LoopExits::Plain { head, exit });
         self.enter(b);
         self.block(body)?;
         if self.is_open() {
@@ -167,9 +183,24 @@ impl Lower<'_> {
             return Err(self.unsupported("a nested `for` over a pool", o));
         }
         // A protocol's walk: each conforming group's loop in turn, the
-        // body lowered once for each (patterns.md F1, Errata 39).
+        // body lowered once for each (patterns.md F1, Errata 39); a
+        // `break` in any of them leaves the walk at the last one's end.
+        self.walk_breaks.push(Vec::new());
+        let mut end = None;
         for group in groups {
-            self.for_group(o, item.slot.0, group, body)?;
+            match self.for_group(o, item.slot.0, group, body) {
+                Ok(done) => end = Some(done),
+                Err(e) => {
+                    self.walk_breaks.pop();
+                    return Err(e);
+                }
+            }
+        }
+        let breaks = self.walk_breaks.pop().unwrap_or_default();
+        if let Some(end) = end {
+            for b in breaks {
+                self.blocks[b].term = Term::Goto(end);
+            }
         }
         Ok(())
     }
@@ -237,7 +268,7 @@ impl Lower<'_> {
         item: u32,
         group: usize,
         body: &ast::Block,
-    ) -> Result<(), LowerError> {
+    ) -> Result<BlockId, LowerError> {
         let kind = self.statics.groups[group].kind;
         let b = self.new_block(o);
         let done = self.new_block(o);
@@ -253,7 +284,11 @@ impl Lower<'_> {
         self.item = Some((item, kind));
         self.for_head = Some(head);
         self.enter(b);
-        self.loops.push(None);
+        self.loops.push(LoopExits::For {
+            group,
+            body: b,
+            done,
+        });
         let lowered = self.block(body);
         self.loops.pop();
         lowered?;
@@ -270,7 +305,7 @@ impl Lower<'_> {
         self.item = None;
         self.for_head = None;
         self.enter(done);
-        Ok(())
+        Ok(done)
     }
 
     /// `break` or `continue`: a jump to the innermost loop's exit or
@@ -279,9 +314,6 @@ impl Lower<'_> {
         let Some(&inner) = self.loops.last() else {
             return Err(self.unsupported("`break` outside a loop", o));
         };
-        let Some((head, exit)) = inner else {
-            return Err(self.unsupported("a `break` or `continue` in a `for` body", o));
-        };
         if self
             .in_race
             .last()
@@ -289,7 +321,6 @@ impl Lower<'_> {
         {
             return Err(self.unsupported("a `break` or `continue` out of a `race`", o));
         }
-        let to = if is_break { exit } else { head };
         // Leaving a `suspend others` body ends its suspension at the
         // statement (04 §5, Revision 48), innermost first.
         let depth = self.loops.len();
@@ -303,7 +334,22 @@ impl Lower<'_> {
         for site in left {
             self.op(o, Op::SuspendClear(site));
         }
-        self.finish(o, Term::Goto(to));
+        match inner {
+            LoopExits::Plain { head, exit } => {
+                self.finish(o, Term::Goto(if is_break { exit } else { head }))
+            }
+            LoopExits::For { group, body, done } if !is_break => {
+                self.finish(o, Term::ForNext { group, body, done })
+            }
+            LoopExits::For { done, .. } => {
+                self.op(o, Op::LeaveFor);
+                let at = self.here(o);
+                self.finish(o, Term::Goto(done));
+                if let Some(breaks) = self.walk_breaks.last_mut() {
+                    breaks.push(at);
+                }
+            }
+        }
         Ok(())
     }
 }

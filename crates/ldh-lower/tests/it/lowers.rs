@@ -126,3 +126,31 @@ fn a_vector_scaled_by_a_number_is_refused_by_name() {
         assert!(e.to_string().contains(what), "{line}: {e}");
     }
 }
+
+/// A scalar fixed-point `*` lowers only by a constant power of two at most
+/// 1 (a right shift, which floors as the product's does; leaf s0NPO7,
+/// the scroller's `(sign(dx) as fx) * 0.5`); any other is refused by name
+/// rather than reaching ldh-gb, which has no row for it.
+#[test]
+fn a_fixed_point_product_lowers_only_by_a_power_of_two_at_most_one() {
+    let program = |line: &str| {
+        format!(
+            "game G {{ target: dmg, edition: 1 }}\n\
+             var f: fx = 1.5\n\
+             var g: fx = 0.75\n\
+             scene S {{\n  every frame {{ {line} }}\n}}\n\
+             start S\n"
+        )
+    };
+    for line in ["f = f * 0.5", "f = 0.25 * f", "f = f * 1.0"] {
+        let text = program(line);
+        if let Err(e) = lower_text("halved", &text) {
+            panic!("{line}: {e}");
+        }
+    }
+    for line in ["f = f * g", "f = f * 0.75", "f = f * 2.0"] {
+        let text = program(line);
+        let e = lower_text("product", &text).expect_err(line);
+        assert!(e.to_string().contains("a fixed-point `*`"), "{line}: {e}");
+    }
+}

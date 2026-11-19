@@ -16,6 +16,7 @@ use ldh_tables::Scalar;
 
 use crate::LowerError;
 use crate::code::{Lower, Turn};
+use crate::code_flow::LoopExits;
 use crate::reach::visit_reach;
 use crate::statics::visit;
 
@@ -122,7 +123,7 @@ impl Lower<'_> {
                 otherwise: exit,
             },
         );
-        self.loops.push(Some((head, exit)));
+        self.loops.push(LoopExits::Plain { head, exit });
         self.enter(b);
         self.op(
             o,

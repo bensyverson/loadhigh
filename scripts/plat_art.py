@@ -12,6 +12,12 @@ tileset art yet, so the map's tiles show blank on the built ROM either way.
 Each sprite frame is a 16x16 figure with a clear rim and both of its 8x16 units painted, so every actor
 draws two objects as S7's ROM does; the frames differ by a band whose row is the
 frame's index, so no two frames share their tiles.
+
+It also writes spike S4's scroller's art (spikes/s4/scroller.ldh, R7's
+acceptance program) into spikes/s4/assets/, where that game's sprites read
+it: sprites/hero.png and walker.png as above, lift.png (24x8: plate) and
+flag.png (16x16: down, up, two 8x16 frames), and tiles/level_tiles.png (80x8:
+empty, wall, ledge, spike, coin, door, water1 to water4), drawn the same way.
 """
 
 import os
@@ -21,6 +27,7 @@ import zlib
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(ROOT, "fixtures", "programs", "assets")
 OUT = os.path.join(ASSETS, "sprites")
+SCROLLER_ASSETS = os.path.join(ROOT, "spikes", "s4", "assets")
 CLEAR = (0, 0, 0, 0)
 WHITE = (255, 255, 255, 255)
 LIGHT, DARK, BLACK = (170, 170, 170, 255), (85, 85, 85, 255), (0, 0, 0, 255)
@@ -47,57 +54,85 @@ def png(path, w, h, pixels):
         f.write(chunk(b"IEND", b""))
 
 
-def frame(index):
-    """A 16x16 figure: a dark outline, light inside, and a black band at row
-    2 + index (so each frame is its own picture)."""
+def frame(index, fw=16, fh=16):
+    """An fw by fh figure: a dark outline, light inside, and a black band at
+    row 2 + index (so each frame is its own picture); a figure 8 tall puts
+    its band in column 2 + index instead."""
     px = []
-    for y in range(16):
-        for x in range(16):
-            if x in (0, 15) or y == 0:
+    for y in range(fh):
+        for x in range(fw):
+            if x in (0, fw - 1) or y == 0:
                 px.append(CLEAR)
-            elif x in (1, 14) or y in (1, 15):
+            elif x in (1, fw - 2) or y in (1, fh - 1):
                 px.append(DARK)
-            elif y == 2 + index:
+            elif (y == 2 + index) if fh > 8 else (x == 2 + index):
                 px.append(BLACK)
             else:
                 px.append(LIGHT)
     return px
 
 
-def sheet(name, frames):
-    w = 16 * frames
-    pixels = [CLEAR] * (w * 16)
+def sheet(name, frames, fw=16, fh=16, out=None):
+    w = fw * frames
+    pixels = [CLEAR] * (w * fh)
     for f in range(frames):
-        fp = frame(f)
-        for y in range(16):
-            for x in range(16):
-                pixels[y * w + 16 * f + x] = fp[y * 16 + x]
-    png(os.path.join(OUT, name), w, 16, pixels)
+        fp = frame(f, fw, fh)
+        for y in range(fh):
+            for x in range(fw):
+                pixels[y * w + fw * f + x] = fp[y * fw + x]
+    png(os.path.join(out or OUT, name), w, fh, pixels)
 
 
-def tiles():
-    """empty, wall, ledge, spike, coin, door, door_open."""
-    looks = [
-        (WHITE, WHITE),
-        (BLACK, BLACK),
-        (DARK, WHITE),
-        (BLACK, WHITE),
-        (LIGHT, WHITE),
-        (DARK, DARK),
-        (LIGHT, LIGHT),
-    ]
+# Each tile kind's two shades, checkered.
+TILE_LOOKS = {
+    "empty": (WHITE, WHITE),
+    "wall": (BLACK, BLACK),
+    "ledge": (DARK, WHITE),
+    "spike": (BLACK, WHITE),
+    "coin": (LIGHT, WHITE),
+    "door": (DARK, DARK),
+    "door_open": (LIGHT, LIGHT),
+    "water1": (LIGHT, DARK),
+    "water2": (DARK, LIGHT),
+    "water3": (LIGHT, WHITE),
+    "water4": (WHITE, LIGHT),
+}
+PLAT_TILES = ("empty", "wall", "ledge", "spike", "coin", "door", "door_open")
+SCROLLER_TILES = ("empty", "wall", "ledge", "spike", "coin", "door",
+                  "water1", "water2", "water3", "water4")
+
+
+def tiles(kinds=PLAT_TILES, assets=ASSETS):
+    """One 8x8 tile per kind, side by side, as assets/tiles/level_tiles.png."""
+    looks = [TILE_LOOKS[k] for k in kinds]
     w = 8 * len(looks)
     pixels = []
     for y in range(8):
         for x in range(w):
             a, b = looks[x // 8]
             pixels.append(a if (x + y) % 2 == 0 else b)
-    os.makedirs(os.path.join(ASSETS, "tiles"), exist_ok=True)
-    png(os.path.join(ASSETS, "tiles", "level_tiles.png"), w, 8, pixels)
+    os.makedirs(os.path.join(assets, "tiles"), exist_ok=True)
+    png(os.path.join(assets, "tiles", "level_tiles.png"), w, 8, pixels)
+
+
+def platformer_art(assets=ASSETS):
+    out = os.path.join(assets, "sprites")
+    os.makedirs(out, exist_ok=True)
+    sheet("hero.png", 6, out=out)
+    sheet("walker.png", 3, out=out)
+    tiles(PLAT_TILES, assets)
+
+
+def scroller_art(assets=SCROLLER_ASSETS):
+    out = os.path.join(assets, "sprites")
+    os.makedirs(out, exist_ok=True)
+    sheet("hero.png", 6, out=out)
+    sheet("walker.png", 3, out=out)
+    sheet("lift.png", 1, 24, 8, out=out)
+    sheet("flag.png", 2, 8, 16, out=out)
+    tiles(SCROLLER_TILES, assets)
 
 
 if __name__ == "__main__":
-    os.makedirs(OUT, exist_ok=True)
-    sheet("hero.png", 6)
-    sheet("walker.png", 3)
-    tiles()
+    platformer_art()
+    scroller_art()
