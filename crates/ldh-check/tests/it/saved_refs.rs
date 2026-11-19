@@ -8,7 +8,10 @@
 //! or record of integers is clean.
 
 fn diags(src: &str) -> Vec<ldh_diag::Diagnostic> {
-    let parse = ldh_syntax::check("t.ldh", src);
+    // A program that saves declares its save RAM (D-SAVE-NEEDS-SRAM); the
+    // game goes after the source so its lines keep their numbers.
+    let src = format!("{src}game G {{ target: dmg, edition: 1, sram: 8192 }}\n");
+    let parse = ldh_syntax::check("t.ldh", &src);
     assert!(parse.errors().is_empty(), "{:?}\n{src}", parse.errors());
     ldh_check::check(&[parse]).diagnostics.clone()
 }

@@ -204,7 +204,7 @@ fn a_saved_var_with_no_sram_is_refused_at_the_manifest() {
     assert_eq!(
         all(&src),
         vec![
-            "D-SAVE-NEEDS-SRAM: game G saves at :6 but declares no sram: | declare save RAM in game G: sram: 8192 for 8 KiB, or 32768 t.ldh:1:6"
+            "D-SAVE-NEEDS-SRAM: game G saves at :6 but declares no sram: | declare save RAM in a game block: sram: 8192 for 8 KiB, or 32768 t.ldh:1:6"
         ]
     );
 }
@@ -215,7 +215,7 @@ fn a_save_call_with_no_sram_is_refused_too() {
     assert_eq!(
         all(src),
         vec![
-            "D-SAVE-NEEDS-SRAM: game G saves at :4 but declares no sram: | declare save RAM in game G: sram: 8192 for 8 KiB, or 32768 t.ldh:1:6"
+            "D-SAVE-NEEDS-SRAM: game G saves at :4 but declares no sram: | declare save RAM in a game block: sram: 8192 for 8 KiB, or 32768 t.ldh:1:6"
         ]
     );
 }
@@ -232,7 +232,7 @@ fn a_save_in_another_file_is_named_by_its_file() {
     assert_eq!(
         got,
         vec![
-            "D-SAVE-NEEDS-SRAM: game G saves at more.ldh:1 but declares no sram: | declare save RAM in game G: sram: 8192 for 8 KiB, or 32768 main.ldh:1:6"
+            "D-SAVE-NEEDS-SRAM: game G saves at more.ldh:1 but declares no sram: | declare save RAM in a game block: sram: 8192 for 8 KiB, or 32768 main.ldh:1:6"
         ]
     );
 }

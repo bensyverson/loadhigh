@@ -138,6 +138,7 @@ impl<'a> Decls<'a, '_> {
             ItemKind::Game => {
                 self.label = format!("game {name}");
                 self.game_target(item, name);
+                self.game_edition_unit(item, name);
                 self.game_rom(item);
                 self.game_sram(item);
                 let fields = crate::check_sources::field_names(item);

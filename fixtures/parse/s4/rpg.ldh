@@ -2,7 +2,7 @@
 // spike S4 (job OdINx8). Gaps are marked `// GAP Gn` and listed in
 // project/2026-11-07-spike-s4-transcription.md ▸ Transcription log.
 
-game Rpg { target: dmg, edition: 1, sram: 8192 }    // GAP G1: 05 writes `sram: 8k`, which does not lex
+game Rpg { target: dmg, edition: 1, sram: 8192 }    // GAP G1: 05 wrote `sram: 8k`, which lexes now and is D-SRAM-SIZE; the byte count is the form
 
 use std.grid { Cell, Gridded }
 

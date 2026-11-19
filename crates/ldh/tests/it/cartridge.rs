@@ -230,6 +230,7 @@ fn sections_class_as_code_tables_or_tiles() {
         "g.ldh:1:constant arrays",
         "g.ldh:1:constant records",
         "g.ldh:1:ring descriptors",
+        "g.ldh:1:animation tables",
     ] {
         assert_eq!(class(t), RomClass::Tables, "{t}");
     }

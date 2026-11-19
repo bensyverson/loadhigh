@@ -472,7 +472,9 @@ catalog! {
         "shrink the largest; a rom: 32k cartridge has no banks to spill into",
         [("total", "33,120"), ("limit", "32,768"), ("code", "24,100"), ("tables", "5,000"), ("tiles", "4,020")],
         also "{section} takes at least {bytes} bytes by itself, past the {limit} of rom: 32k",
-        [("section", "S0.main"), ("bytes", "40,596"), ("limit", "32,768")];
+        [("section", "S0.main"), ("bytes", "40,596"), ("limit", "32,768")],
+        also "{section} takes {bytes} bytes, and with the rest of the game passes the {limit} of rom: 32k",
+        [("section", "constant arrays"), ("bytes", "31,000"), ("limit", "32,768")];
     AsmUndeclaredAccess = "D-ASM-UNDECLARED-ACCESS", Never,
         "asm {asm} writes {symbol}, not in writes []",
         "add it to writes",
@@ -796,8 +798,10 @@ catalog! {
         [("call", "save(0)")];
     SaveNeedsSram = "D-SAVE-NEEDS-SRAM", Never,
         "game {game} saves at {at} but declares no sram:",
-        "declare save RAM in game {game}: sram: 8192 for 8 KiB, or 32768",
-        [("game", "Demo"), ("at", ":12")];
+        "declare save RAM in a game block: sram: 8192 for 8 KiB, or 32768",
+        [("game", "Demo"), ("at", ":12")],
+        also "the program saves here but declares no game with sram:",
+        [];
     MapOption = "D-MAP-OPTION", Never,
         "map {map} {problem}",
         "{fix}",

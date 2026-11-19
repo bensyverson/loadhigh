@@ -63,6 +63,7 @@ pub(crate) fn step(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
         }
         a.op("ret");
     }
+    let mut tables: Vec<(String, String)> = Vec::new();
     for (k, kind) in p.kinds.iter().enumerate() {
         if kind.anims.is_empty() {
             continue;
@@ -110,10 +111,15 @@ pub(crate) fn step(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
             a.op("pop hl");
             a.op("ld [hl], a");
             a.op("ret");
-            a.label(format!("AnimTicks_{k}_{i}"));
             let bytes: Vec<String> = an.ticks.iter().map(|t| t.to_string()).collect();
-            a.op(format!("db {}", bytes.join(", ")));
+            tables.push((format!("AnimTicks_{k}_{i}"), bytes.join(", ")));
         }
+    }
+    // Their own section, so the ROM's bytes by class count them as tables.
+    a.section(file, 1, "animation tables", "ROM0");
+    for (label, bytes) in tables {
+        a.label(label);
+        a.op(format!("db {bytes}"));
     }
     Ok(())
 }

@@ -37,6 +37,35 @@ impl<'a> Decls<'a, '_> {
         self.push(d);
     }
 
+    /// D-UNKNOWN-EDITION: manifest `game`'s `edition:` is a count of
+    /// kibibytes (`1k`), which the parser keeps for any setting and no
+    /// edition is; the elaborator sees no expression there and judges
+    /// nothing (rv146 F3), so the number's own refusal is given here.
+    pub(crate) fn game_edition_unit(&mut self, game: &Item<'a>, name: &str) {
+        let Some(value) = crate::check_sources::field_value(game, "edition") else {
+            return;
+        };
+        if value.kind() != ldh_syntax::NodeKind::Kilobytes {
+            return;
+        }
+        let (start, end) = value.range();
+        let valid: Vec<String> = crate::core_lang::elab::EDITIONS
+            .iter()
+            .map(u32::to_string)
+            .collect();
+        let d = Diagnostic::from_catalog(
+            Code::UnknownEdition,
+            self.parse.span(start, end),
+            &[
+                ("name", name),
+                ("edition", value.text().trim()),
+                ("valid", &valid.join(", ")),
+            ],
+        )
+        .expect("08's template, filled with its holes");
+        self.push(d);
+    }
+
     /// D-ROM-LAYOUT: manifest `game`'s `rom:` names no cartridge layout of
     /// its target's (rulings ▸ Eighty-fifth round 1): `32k` is the one
     /// spelled, MBC5 the default and unspelled. A value the parser stopped

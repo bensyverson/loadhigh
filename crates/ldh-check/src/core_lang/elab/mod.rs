@@ -69,6 +69,7 @@ mod fixed_rows;
 mod flow;
 mod forms;
 mod game_decl;
+pub(crate) use game_decl::EDITIONS;
 mod gap_decls;
 mod gap_refusals;
 mod handlers;

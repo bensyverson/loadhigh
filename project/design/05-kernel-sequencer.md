@@ -116,6 +116,7 @@ The music app as four scenes (rulings ▸ Thirty-seventh round 1; 04 §7 ▸ Til
 ```ldh
 use std.sound
 use std.sequencer
+game Music { target: dmg, edition: 1, sram: 8192 }
 
 // A row of the band: who stands there, the hat (the wave's shape) and the trick's accessory,
 // each a part drawn over all three poses. A family's sheets are its creatures down (09 ▸ Sprite parts),

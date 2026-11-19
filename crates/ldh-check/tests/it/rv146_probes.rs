@@ -29,7 +29,6 @@ const SAVES: &str = "var best: u8 = 0 saved\nscene S {\n  wait 1\n}\nstart S\n";
 /// would name no RAM for a program that saves, which D-SAVE-NEEDS-SRAM
 /// exists to prevent (rulings ▸ Hundred-second round 1).
 #[test]
-#[ignore = "rv146 red probe: a program with no manifest saves with no sram: unrefused"]
 fn a_program_with_no_manifest_that_saves_is_refused() {
     let got = one(SAVES);
     assert!(
@@ -41,19 +40,12 @@ fn a_program_with_no_manifest_that_saves_is_refused() {
 
 /// The same with a save call and no saved var.
 #[test]
-#[ignore = "rv146 red probe: a program with no manifest calls save with no sram: unrefused"]
 fn a_program_with_no_manifest_that_calls_save_is_refused() {
     let got = one("scene S {\n  wait 1\n  save(0)\n}\nstart S\n");
     assert!(
         got.iter().any(|d| d.starts_with("D-SAVE-NEEDS-SRAM")),
         "{got:#?}"
     );
-}
-
-/// Green: what the checker does today, for the record.
-#[test]
-fn no_manifest_saving_is_accepted_today() {
-    assert_eq!(one(SAVES), Vec::<String>::new());
 }
 
 /// `32k` in every other manifest setting gives a diagnostic, no panic, and
@@ -88,7 +80,6 @@ fn kilobytes_in_font_and_undesigned_settings_are_refused() {
 /// expression, so game_decl.rs ▸ game_edition sees None and returns, and
 /// the game checks clean with no edition.
 #[test]
-#[ignore = "rv146 red probe: edition: 1k is accepted silently"]
 fn kilobytes_in_edition_are_refused() {
     let src = "game G { target: dmg, edition: 1k }\nscene S {\n  wait 1\n}\nstart S\n";
     assert!(!one(src).is_empty(), "edition: 1k accepted silently");
@@ -165,5 +156,39 @@ fn save_calls_anywhere_in_an_item_count() {
             got.iter().any(|d| d.starts_with("D-NO-SAVE-RAM")),
             "{body}: {got:#?}"
         );
+    }
+}
+
+/// With no `game`, every kind of place that saves is found (the built-in
+/// call's resolution is always `Builtin`, so save_ram.rs needs no arm for
+/// a call with none).
+#[test]
+fn a_program_with_no_manifest_finds_every_kind_of_save_call() {
+    for body in [
+        "fn f() -> bool {\n  return has_save(0)\n}\nscene S {\n  wait 1\n}\nstart S\n",
+        "scene S {\n  let ok = restore(0)\n  wait 1\n}\nstart S\n",
+        "actor A {\n  on press a {\n    save(0)\n  }\n}\nscene S {\n  wait 1\n}\nstart S\n",
+    ] {
+        let got = one(body);
+        assert!(
+            got.iter().any(|d| d.starts_with("D-SAVE-NEEDS-SRAM")),
+            "{body}: {got:#?}"
+        );
+    }
+}
+
+/// `edition: 1k` is D-UNKNOWN-EDITION once, as `edition: 2` is.
+#[test]
+fn kilobytes_in_edition_are_d_unknown_edition_once() {
+    for value in ["1k", "2"] {
+        let src = format!(
+            "game G {{ target: dmg, edition: {value} }}\nscene S {{\n  wait 1\n}}\nstart S\n"
+        );
+        let got = one(&src);
+        let n = got
+            .iter()
+            .filter(|d| d.starts_with("D-UNKNOWN-EDITION"))
+            .count();
+        assert_eq!(n, 1, "{value}: {got:#?}");
     }
 }

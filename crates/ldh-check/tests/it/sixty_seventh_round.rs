@@ -135,7 +135,7 @@ fn a_period_of_32_is_written_as_a_shift() {
 #[test]
 fn save_restore_and_has_save_take_a_u8_slot() {
     let t = typed(
-        "var hp: u8 = 0 saved\nproc p() {\n  save(0)\n  if has_save(1) {\n    let ok = restore(1)\n    if ok { hp = 1 }\n  }\n}\n",
+        "var hp: u8 = 0 saved\nproc p() {\n  save(0)\n  if has_save(1) {\n    let ok = restore(1)\n    if ok { hp = 1 }\n  }\n}\ngame G { target: dmg, edition: 1, sram: 8192 }\n",
     );
     has(&t, "save(0u8)");
     has(&t, "has_save(1u8)");
@@ -144,14 +144,14 @@ fn save_restore_and_has_save_take_a_u8_slot() {
 
 #[test]
 fn a_save_slot_is_no_bool() {
-    let src = "var hp: u8 = 0 saved\nproc p() {\n  save(true)\n}\n";
+    let src = "var hp: u8 = 0 saved\nproc p() {\n  save(true)\n}\ngame G { target: dmg, edition: 1, sram: 8192 }\n";
     one_code(&diags(src), "D-TYPE-MISMATCH");
     one_code(&elab_diags(src), "D-TYPE-MISMATCH");
 }
 
 #[test]
 fn save_takes_one_slot() {
-    let src = "var hp: u8 = 0 saved\nproc p() {\n  save(0, 1)\n}\n";
+    let src = "var hp: u8 = 0 saved\nproc p() {\n  save(0, 1)\n}\ngame G { target: dmg, edition: 1, sram: 8192 }\n";
     one_code(&diags(src), "D-ARG-COUNT");
     one_code(&elab_diags(src), "D-ARG-COUNT");
 }

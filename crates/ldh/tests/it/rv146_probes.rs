@@ -33,7 +33,6 @@ fn build(bin: &Path, name: &str, source: &str) -> (Option<i32>, serde_json::Valu
 /// and its header names no save RAM: a ROM whose header names a cartridge
 /// different from what the program asked for.
 #[test]
-#[ignore = "rv146 red probe: a manifest-less program that saves builds with no RAM in its header"]
 fn a_manifest_less_program_that_saves_is_not_built_without_ram() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli");
@@ -85,7 +84,6 @@ fn a_32k_game_with_one_section_past_a_bank_that_fits_builds() {
 /// is the cartridge's D-ROM-32K-OVERFLOW (exit 4), not the backend's
 /// one-bank refusal (exit 5), which names banks a 32k cartridge lacks.
 #[test]
-#[ignore = "rv146 red probe: a too-big 32k game with a section past a bank gets the backend's refusal"]
 fn a_32k_game_too_big_with_a_section_past_a_bank_is_d_rom_32k_overflow() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli");

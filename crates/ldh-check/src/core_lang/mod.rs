@@ -6,7 +6,7 @@
 //! [`debug`] is the test hook.
 
 mod desugar;
-mod elab;
+pub(crate) mod elab;
 mod print;
 mod print_stmt;
 mod resolve;

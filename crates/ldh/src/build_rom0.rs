@@ -105,7 +105,27 @@ pub(crate) fn refusal(
         Rom0Overflow::Bank { bytes, .. } => {
             // ROMX banks hold no more than ROM0, so this one links flat.
             let flat = measure(gbcli, work, &ldh_gb::flat_measuring_asm(asm));
-            return bank_refusal(path, section.as_ref(), *bytes, &flat);
+            if layout != RomLayout::Plain32k {
+                return bank_refusal(path, section.as_ref(), *bytes, &flat);
+            }
+            // A `rom: 32k` cartridge has no banks: the flat build's total
+            // is the game's, judged against the cartridge's 32,768 below.
+            // Where the flat build did not link either, gbcli's one-bank
+            // link could not hold the game: no total, but this section
+            // alone takes `bytes` and the rest does not fit beside it.
+            if flat.size.is_none() && flat.by_class.is_none() {
+                let (place, owner) = section.as_ref().map_or_else(
+                    || (at.0.clone(), "a section".to_owned()),
+                    |s| (format!("{}:{}", s.file, s.line), s.owner.clone()),
+                );
+                let args = [
+                    ("section", owner),
+                    ("bytes", thousands(u64::from(*bytes))),
+                    ("limit", thousands(u64::from(FIXED_BYTES))),
+                ];
+                return cartridge_full(&place, Code::Rom32kOverflow.also_templates()[1], &args);
+            }
+            flat
         }
         Rom0Overflow::Placement { .. } => measure(gbcli, work, &ldh_gb::measuring_asm(asm)),
     };

@@ -6,8 +6,8 @@
 //! while the interpreter would. The manifest is the program's first
 //! `game`, files in order (game_decl.rs); a later one is D-MEMBER-TWICE.
 //!
-//! D-SAVE-NEEDS-SRAM: an MBC5 game that saves (a `saved` var or one of
-//! those calls) declares its save RAM with `sram:`, so the header names
+//! D-SAVE-NEEDS-SRAM: an MBC5 game, or a program with no `game` at all,
+//! that saves (a `saved` var or one of those calls) declares its save RAM with `sram:`, so the header names
 //! exactly what the program asked for and no board's RAM is assumed
 //! (rulings ▸ Hundred-second round 1).
 
@@ -26,6 +26,7 @@ const SAVE_CALLS: [&str; 3] = ["save", "restore", "has_save"];
 pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let Some((parse, game)) = manifest(program.files) else {
+        out.extend(no_game(program));
         return out;
     };
     let game_label = format!("game {}", game.name().map_or("", |n| n.text));
@@ -97,6 +98,17 @@ fn needs_sram(
     )
 }
 
+/// D-SAVE-NEEDS-SRAM for a program with no `game` at all, which builds for
+/// MBC5 with a header naming no save RAM: at the first place that saves.
+fn no_game(program: &CheckedProgram<'_>) -> Option<Diagnostic> {
+    let first = save_sites(program).into_iter().next()?;
+    let mut d =
+        Diagnostic::from_catalog_alternative(Code::SaveNeedsSram, 0, first.primary.clone(), &[])
+            .expect("08's template, filled with its holes");
+    d.item = first.item;
+    Some(d)
+}
+
 /// The program's manifest: its first `game`, files in order.
 fn manifest(files: &[Parse]) -> Option<(&Parse, Item<'_>)> {
     files.iter().find_map(|p| {
@@ -141,9 +153,10 @@ fn saved_var(parse: &Parse, item: &Item<'_>, out: &mut Vec<Diagnostic>) {
 }
 
 /// D-NO-SAVE-RAM at each call in `item` of a built-in that reads or
-/// writes save memory. A built-in's call may record no resolution
-/// (parts_shared.rs ▸ reads_only); a user callable so named is
-/// D-SHADOWS-BUILTIN's, and resolves to its item.
+/// writes save memory. The checker records every such call as a built-in
+/// (a statement's, an expression's, in a test, a `fn` or a default alike:
+/// save_calls_anywhere_in_an_item_count); a user callable so named is
+/// D-SHADOWS-BUILTIN's and resolves to its item, a local to itself.
 fn save_calls(
     program: &CheckedProgram<'_>,
     file: usize,
@@ -170,7 +183,7 @@ fn save_calls(
         }
         if !matches!(
             program.resolutions.get(&NodeKey::of(file, callee)),
-            Some(Resolution::Builtin) | None
+            Some(Resolution::Builtin)
         ) {
             continue;
         }
