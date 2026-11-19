@@ -365,6 +365,7 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             allow_tear,
         } => crate::maps::settile(a, cx.p, map, col, row, tile, *allow_tear)?,
         Op::ClearEdits { map, allow_tear } => crate::maps::clear_edits(a, map, *allow_tear),
+        Op::Fade { way, n } => crate::fade::start(a, *way, *n),
         Op::Fork { branches } => crate::races::fork(a, cx, branches)?,
         Op::Abort { trails } => crate::races::abort(a, cx, trails)?,
         other => return Err(EmitError::NoRow(format!("{other:?}"))),
@@ -373,7 +374,7 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
 }
 
 /// T7's stores of `resume` into the trail's record, without the `ret`.
-fn store_resume(a: &mut Asm, cx: &ScriptCx<'_>, resume: &str) -> Result<(), EmitError> {
+pub(crate) fn store_resume(a: &mut Asm, cx: &ScriptCx<'_>, resume: &str) -> Result<(), EmitError> {
     let at = cx
         .trail
         .and_then(resume_at)
@@ -462,6 +463,9 @@ fn term(a: &mut Asm, cx: &ScriptCx<'_>, bid: BlockId, b: &Block) -> Result<(), E
         Term::Yield { resume } => {
             store_resume(a, cx, &l(*resume))?;
             a.op("ret");
+        }
+        Term::WaitBetween { site, fade, resume } => {
+            crate::cuts::arm(a, cx, *site, *fade, &l(*resume))?
         }
         Term::Return => a.op("ret"),
         Term::End(action) => end(a, cx, *action)?,

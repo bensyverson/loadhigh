@@ -38,6 +38,7 @@ fn every_terminator_names_a_block_and_every_wait_fits_its_trail() {
                     } => vec![*then, *otherwise],
                     Term::WaitTicks { resume, .. }
                     | Term::Yield { resume }
+                    | Term::WaitBetween { resume, .. }
                     | Term::Rejoin { join: resume, .. } => vec![*resume],
                     Term::WaitUntil { cond, resume } => vec![*cond, *resume],
                     Term::WaitEdge { edge, resume } => vec![*edge, *resume],

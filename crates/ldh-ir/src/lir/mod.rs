@@ -16,6 +16,7 @@ mod maps;
 mod scalar;
 mod sound;
 mod sprites;
+mod term;
 mod visit;
 
 use serde::{Deserialize, Serialize};
@@ -25,12 +26,12 @@ use crate::input::Button;
 pub use camera::{Camera, Stream};
 pub use cartridge::{Cartridge, RomLayout};
 pub use code::{
-    Arith, ArrayAt, Block, BlockId, Compare, Cond, EmitVia, EndAction, Op, Operand, Ring, Term,
-    TextPiece,
+    Arith, ArrayAt, Block, BlockId, Compare, Cond, EmitVia, Fading, Op, Operand, Ring, TextPiece,
 };
 pub use maps::{EditLog, LegendSpawn, Map, Point, Points, SceneMap, ShownMap};
 pub use sound::Sound;
 pub use sprites::{Anim, ArtObject, Object, Sheet, SheetArt, Sprites};
+pub use term::{EndAction, Term};
 
 /// The tile a background map cell never written shows: kept blank (all
 /// shade 0) as the interpreter draws such a cell, so nothing else is

@@ -90,6 +90,7 @@ macro_rules! visit {
                         | Op::Emit { .. }
                         | Op::SuspendSet(_)
                         | Op::SuspendClear(_)
+                        | Op::Fade { .. }
                         | Op::Fork { .. }
                         | Op::Abort { .. }
                         | Op::LeaveFor => {}
@@ -102,6 +103,7 @@ macro_rules! visit {
                     | Term::WaitUntil { .. }
                     | Term::WaitEdge { .. }
                     | Term::Yield { .. }
+                    | Term::WaitBetween { .. }
                     | Term::Return
                     | Term::End(_)
                     | Term::Rejoin { .. }

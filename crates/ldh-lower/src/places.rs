@@ -37,6 +37,7 @@ pub(crate) fn store_places(code: &mut ScriptCode, place: u8, phase4: Option<u8>)
                 Term::WaitTicks { resume, .. }
                 | Term::Yield { resume }
                 | Term::WaitEdge { resume, .. }
+                | Term::WaitBetween { resume, .. }
                 | Term::Rejoin { join: resume, .. } => Some(resume),
                 _ => None,
             })

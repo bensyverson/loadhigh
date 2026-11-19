@@ -27,7 +27,7 @@ use crate::flow::{self, Args, Line};
 
 /// Runs the tracker over the scripts' and routines' sections of `code`,
 /// leaving every other section as it is.
-pub(crate) fn run(code: &str) -> String {
+pub fn run(code: &str) -> String {
     let lines: Vec<&str> = code.lines().collect();
     let mut out: Vec<String> = Vec::with_capacity(lines.len());
     let mut i = 0;

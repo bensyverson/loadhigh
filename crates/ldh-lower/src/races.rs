@@ -71,7 +71,8 @@ fn stmt_waits(p: &ast::Program, s: &ast::Stmt) -> Option<Waits> {
     Some(match &s.kind {
         StmtKind::Wait(WaitFor::Frames(_)) => Waits::Timed,
         StmtKind::Wait(_) => Waits::Untimed,
-        StmtKind::Await(_) | StmtKind::Cut { .. } => return None,
+        StmtKind::Cut { body, .. } => max(Waits::Timed, blocks(&[body])?),
+        StmtKind::Await(_) => return None,
         StmtKind::Let { value, .. } | StmtKind::Assign { value, .. }
             if matches!(value.kind, ast::ExprKind::Await(_)) =>
         {

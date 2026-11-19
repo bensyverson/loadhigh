@@ -172,7 +172,7 @@ impl Statics {
             .filter(|t| !t.is_branch())
         {
             crate::reach::visit_reach(p, t.block, &mut |s| {
-                if matches!(s.kind, StmtKind::Suspend { .. }) {
+                if matches!(s.kind, StmtKind::Suspend { .. } | StmtKind::Cut { .. }) {
                     sites += 1;
                 }
             });

@@ -19,7 +19,7 @@ fn max(a: Waits, b: Waits) -> Waits {
 }
 
 /// The fact for a body, or None where it holds a construct this slice
-/// does not read (an `await`, a `cut`), which the code lowering refuses
+/// does not read (an `await`), which the code lowering refuses
 /// by name; the checker's fact stands there. A call never waits: a
 /// `proc` that reaches a wait is D-PROC-WAITS, a `fn` cannot, a task is
 /// called only under `await`, and the built-in waits are `await`s too
@@ -44,7 +44,9 @@ fn stmt_waits(p: &ast::Program, s: &ast::Stmt) -> Option<Waits> {
     Some(match &s.kind {
         StmtKind::Wait(WaitFor::Frames(_)) => Waits::Timed,
         StmtKind::Wait(_) => Waits::Untimed,
-        StmtKind::Await(_) | StmtKind::Cut { .. } => return None,
+        // A cut waits N ticks, or 1 (cuts.rs); its body may not wait.
+        StmtKind::Cut { body, .. } => max(Waits::Timed, blocks(&[body])?),
+        StmtKind::Await(_) => return None,
         StmtKind::Let { value, .. } | StmtKind::Assign { value, .. }
             if matches!(value.kind, ast::ExprKind::Await(_)) =>
         {
@@ -148,6 +150,13 @@ fn stmt_first(s: &ast::Stmt) -> FirstWaits {
             falls: false,
         },
         StmtKind::Kill(ast::KillTarget::SelfActor) | StmtKind::Goto { .. } => ends,
+        // A cut's first wait is its fade's, or its arming, which no raise
+        // reaches: every other owner is frozen until it lifts (cuts.rs).
+        StmtKind::Cut { .. } => FirstWaits {
+            timed: true,
+            falls: false,
+            ..FirstWaits::default()
+        },
         StmtKind::If {
             then, otherwise, ..
         } => {

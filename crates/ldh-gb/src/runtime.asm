@@ -118,6 +118,9 @@ IF DEF(QUEUE)
 	jr nz, .clrv
 	ld a, $E4
 	ldh [rBGP], a
+IF DEF(FADE)
+	ldh [hPal], a   ; the palettes' shadow, unshifted (fade.asm)
+ENDC
 IF DEF(SPRITES)
 	call SpritesInit
 ENDC
@@ -183,6 +186,14 @@ IF DEF(QUEUE)
 	and a
 	jr z, MainSleep
 	call FlushPublished     ; turns IME on
+IF DEF(CUT)
+	ldh a, [hCutBody]
+	and a
+	jr z, .picture
+	call CutBetween         ; a cut's body, between ticks (cut.asm)
+	jr MainLoop
+.picture
+ENDC
 IF DEF(MAPS)
 	call ScenePicture       ; the scene's map, unqueued (patterns.md Errata 20)
 ENDC
@@ -198,8 +209,18 @@ ELSE
 	jr z, MainSleep
 	ei
 ENDC
+IF DEF(FADE)
+	call FadeStep   ; the palette shadows' step for this tick's frame (fade.asm)
+ENDC
 	call Phase1
+IF DEF(CUT)
+	call CutTick    ; a cut's lift at the start of phase 3, or a fade-in tick (cut.asm)
+	jr c, .frozen
 	call TickScene
+.frozen
+ELSE
+	call TickScene
+ENDC
 	call Phase5
 IF DEF(ANIMS)
 	call AnimStep   ; phase 6's animation step (patterns.md Errata 22)

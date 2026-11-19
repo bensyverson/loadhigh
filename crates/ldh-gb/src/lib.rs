@@ -29,7 +29,9 @@ mod cartridge;
 mod chain;
 mod code;
 mod cond;
+mod cuts;
 mod dispatch;
+mod fade;
 mod flow;
 mod for_pool;
 mod hud;
@@ -159,15 +161,13 @@ pub fn section_source(message: &str) -> Option<SectionSource> {
     })
 }
 
-/// The program's assembly: one RGBDS source holding its state's labels,
-/// the hardware layer and its code.
 /// The register tracker (track.rs) over hand-written code, for its tests:
 /// only sections in the scripts' bank are rewritten.
 #[doc(hidden)]
-pub fn track_code(code: &str) -> String {
-    track::run(code)
-}
+pub use track::run as track_code;
 
+/// The program's assembly: one RGBDS source holding its state's labels,
+/// the hardware layer and its code.
 pub fn emit(p: &Program) -> Result<String, EmitError> {
     temporaries_fit(p)?;
     let mut a = Asm::default();
@@ -185,6 +185,7 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     sound::constants(&mut a, p);
     cartridge::constants(&mut a, p)?;
     camera::constants(&mut a, p);
+    cuts::constants(&mut a, p)?;
     shadows::constants(&mut a, p)?;
     stream::constants(&mut a, p)?;
     points::constants(&mut a, p);
@@ -213,6 +214,7 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     if p.camera.is_some() {
         embed(&mut a, camera::CAMERA);
     }
+    cuts::layers(&mut a, p, &file);
     if shadows::any(p) {
         embed(&mut a, shadows::SHADOWS);
     }
@@ -285,7 +287,7 @@ fn multiplies(p: &Program) -> bool {
 }
 
 /// An embedded asm file, each section's `@LINE@` its line.
-fn embed(a: &mut Asm, file: &str) {
+pub(crate) fn embed(a: &mut Asm, file: &str) {
     for (n, line) in file.lines().enumerate() {
         a.text
             .push_str(&line.replace("@LINE@", &(n + 1).to_string()));

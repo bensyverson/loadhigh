@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{EventId, KindIx, SceneIx, SiteIx, scalar};
+use super::{EventId, KindIx, SceneIx, SiteIx, Term, scalar};
 use crate::ast::ButtonSet;
 use crate::input::Button;
 
@@ -286,6 +286,11 @@ pub enum Op {
     SuspendSet(SiteIx),
     /// T16 at the body's end: clear the site's bit alone.
     SuspendClear(SiteIx),
+    /// A fade's start (05 ▸ Fades and flicker, Revision 55; patterns.md
+    /// Errata 81): from the next tick on, the runtime's fade step shifts
+    /// the palette shadows by ⌊3i ÷ n⌋ after the i-th tick (`Out`), or
+    /// back from 3 (`In`); `n` is at least 1.
+    Fade { way: Fading, n: u16 },
     /// T12: each later branch's record (an index in the owner's trails)
     /// set to resume at its first block; the first branch falls in on the
     /// parent trail.
@@ -311,6 +316,14 @@ pub enum Op {
 
 fn is_false(b: &bool) -> bool {
     !*b
+}
+
+/// Which way a fade shifts the palettes: toward the blank color, or back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Fading {
+    Out,
+    In,
 }
 
 /// Where an array a computed index reads is (patterns.md Errata 46).
@@ -380,87 +393,6 @@ pub enum Cond {
         button: Button,
     },
     Not(Box<Cond>),
-}
-
-/// What the end of a trail's script stores (T10, T11).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum EndAction {
-    /// A D handler: `ret`.
-    Ret,
-    /// The record's resume goes null.
-    Null,
-    /// The record goes back to its idle block.
-    Idle(BlockId),
-    /// `every N` re-arms its timer at N, resuming at its entry.
-    Rearm(u16),
-}
-
-/// A block's terminator.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Term {
-    Goto(BlockId),
-    If {
-        cond: Cond,
-        then: BlockId,
-        otherwise: BlockId,
-    },
-    /// `wait N` on a T record (T6).
-    WaitTicks {
-        n: u16,
-        resume: BlockId,
-    },
-    /// `wait until c`: the resume is `cond`'s pure block, entered at once
-    /// (T8); that block ends in an `If` to `resume` or [`Term::Return`].
-    WaitUntil {
-        cond: BlockId,
-        resume: BlockId,
-    },
-    /// `wait press b`, `wait release b` (T9): the resume is the edge block
-    /// `edge`, which tests the button and falls into `resume`.
-    WaitEdge {
-        edge: BlockId,
-        resume: BlockId,
-    },
-    /// T7.
-    Yield {
-        resume: BlockId,
-    },
-    /// `ret` from the block, the trail left as it is: a false `when`
-    /// guard, an untrue `wait until` or an untaken edge.
-    Return,
-    /// The script ends (T10, T11).
-    End(EndAction),
-    /// A `race` branch after the first has won (T13, patterns.md Errata
-    /// 35): the parent trail `trail`'s record resumes at `join` (a T
-    /// record's timer zeroed), `hRejoin` is set and the turn ends, so the
-    /// walk goes back to that trail's turn ([`super::Trail::rejoin`]) and
-    /// the join runs there, as the interpreter runs every branch and the
-    /// join in the parent's turn.
-    Rejoin {
-        trail: usize,
-        join: BlockId,
-    },
-    /// T15: `wNextScene` = the scene, then the issuing trail ends.
-    GotoScene {
-        scene: SceneIx,
-        end: EndAction,
-    },
-    /// F1's FOR_INIT: save the base, then visit each slot of the slot
-    /// group `group` that passes the slot test, with the item as the
-    /// base, running `body` (which ends in [`Term::ForNext`]); then `done`.
-    ForPool {
-        group: usize,
-        body: BlockId,
-        done: BlockId,
-    },
-    /// F1's FOR_STEP: the next slot of the loop `ForPool` began.
-    ForNext {
-        group: usize,
-        body: BlockId,
-        done: BlockId,
-    },
 }
 
 mod button_set {

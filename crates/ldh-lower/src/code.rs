@@ -394,6 +394,7 @@ impl<'a> Lower<'a> {
                 self.break_stmt(o, matches!(s.kind, StmtKind::Break))?;
             }
             StmtKind::Wait(w) => self.wait(o, w)?,
+            StmtKind::Cut { fade, body } => self.cut_stmt(o, fade.unwrap_or(0), body)?,
             StmtKind::Emit { event, args } => {
                 if !args.is_empty() {
                     return Err(self.unsupported("an `emit` with a payload", o));

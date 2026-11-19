@@ -129,10 +129,8 @@ StreamStep:
 	ld c, AXIS_Y
 	call RingFollow
 .room
-	ldh a, [hTickOff]
-	ld b, a
-	ldh a, [hCutPending]
-	or b
+	ldh a, [hTickOff]       ; the display off: unbudgeted (an armed cut's tick, the
+	and a                   ; LCD on, is budgeted: cut.asm lands what it leaves due)
 	ld [wStream + ST_FREE], a
 	jr nz, .lines
 	ldh a, [hBacklog]       ; the backlog, the tick's charges, and its

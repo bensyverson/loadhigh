@@ -167,6 +167,7 @@ pub(crate) fn stmt_name(s: &StmtKind) -> &'static str {
     match s {
         StmtKind::Race { .. } => "`race`",
         StmtKind::Par { .. } => "`par`",
+        StmtKind::Await(ast::Wait::Fade { .. }) => "`await fade`",
         StmtKind::Await(_) => "`await`",
         StmtKind::Call(_) => "a call",
         StmtKind::Cut { .. } => "`cut`",

@@ -6,8 +6,9 @@
 ; picture holds. ldh-gb embeds it, and defines SHADOWS, only in a program
 ; with a shadowed register, and each register is behind its own IF DEF:
 ; SCX and SCY with a camera, from hCamScx and hCamScy, which queue.asm ▸
-; Publish latches from wCamera (camera.asm). The palettes (BGP, OBP0,
-; OBP1) a fade shifts join here (project/2026-11-19-cut-on-the-rom.md).
+; Publish latches from wCamera (camera.asm); and BGP and OBP0 with a
+; fade, from hPal, which the fade step writes at a tick's start (fade.asm).
+; OBP1 is not shadowed: nothing on the ROM writes it.
 
 SECTION "shadows.asm:@LINE@:publish", ROM0
 ; A dies.
@@ -17,5 +18,12 @@ IF DEF(CAMERA)
 	ldh [rSCX], a
 	ldh a, [hCamScy]
 	ldh [rSCY], a
+ENDC
+IF DEF(FADE)
+	ldh a, [hPal]
+	ldh [rBGP], a
+IF DEF(SPRITES)
+	ldh [rOBP0], a
+ENDC
 ENDC
 	ret

@@ -250,3 +250,8 @@ ldh-gb's multi-byte rows (add, subtract, compare) walk a value's bytes in a carr
 ## 2026-11-19 — ldh-oracle's must_agree shares its work folder by program name across modules
 
 `rv114_probes::must_agree(name, …)` builds in `target/tmp/ldh-oracle/rv114/<name>`, whichever module calls it, so two tests in different modules that pass the same name (`chosen` in sok_maps.rs and streamer.rs) race on one folder under the parallel suite and fail at random with `rgblink exited 0 but didn't write …/chosen.gb`, passing alone. Give each module's names a prefix (streamer.rs uses `stream-`).
+
+
+## 2026-11-19 — A long cut body fails ldh-oracle's boundary as a hang
+
+ldh-oracle gives each tick boundary 10 frames (crates/ldh-oracle/src/gbcli/plan.rs ▸ BOUNDARY_FRAMES), and a `cut` keeps the LCD off for as long as its body and the landing take, which 04 §7 allows. A body whose camera move makes the streamer catch up 16 columns of a 32-row ring kept the LCD off about 7 frames, so with the blank frame after LCD-on the boundary failed as `budget_exhausted … never held`, which reads like a hang; the ROM was in MainSleep, running (leaf `qSWJH8`). Read `wTicks` and LCDC frame by frame with `gbcli run --frames 1` before hunting a loop, and keep a cut test's body small.
