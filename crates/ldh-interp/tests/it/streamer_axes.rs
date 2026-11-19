@@ -28,7 +28,8 @@ start Level
 }
 
 #[test]
-fn a_64_row_map_streams_down_and_back_at_three_px_a_tick() {
+#[ignore = "pre-release: about 5 s alone; a_64_row_map_streams_down_and_back_a_row_a_tick keeps the row streamer warm"]
+fn prerelease_a_64_row_map_streams_down_and_back_at_three_px_a_tick() {
     let g = pattern(20, 64);
     let src = mover(&map_decl("m", "", &g), 0, 3, 123);
     let cams = frames_match(&src, 246, 18, &|_| Some(g.clone()));
@@ -45,7 +46,8 @@ fn a_64_row_map_streams_down_and_back_a_row_a_tick() {
 }
 
 #[test]
-fn a_64_by_64_map_streams_diagonally_and_back() {
+#[ignore = "pre-release: about 4.7 s alone; ldh-oracle's streamer::a_map_wide_and_tall_streams_both_axes_as_the_interpreter keeps both axes warm"]
+fn prerelease_a_64_by_64_map_streams_diagonally_and_back() {
     // Each row of a map wider than the hardware map is two runs where the
     // ring wraps; a diagonal move gains a column and a row in a tick.
     let g = pattern(64, 64);

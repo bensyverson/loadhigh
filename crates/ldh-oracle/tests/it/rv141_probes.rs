@@ -189,7 +189,8 @@ fn lagging_hud() -> String {
 /// The control: the same program without a HUD, whose `halt` only a
 /// VBlank wakes.
 #[test]
-fn rv141_a_lagging_tick_without_a_hud_agrees() {
+#[ignore = "pre-release: about 0.8 s alone, the control without a HUD; rv141_a_lagging_tick_with_a_hud_agrees stays warm"]
+fn prerelease_rv141_a_lagging_tick_without_a_hud_agrees() {
     must_agree("r141lagnohud", &lagging(""), &ticks(120));
 }
 
@@ -199,7 +200,8 @@ fn rv141_a_lagging_tick_with_a_hud_agrees() {
 }
 
 #[test]
-fn rv141_a_lagging_tick_with_a_hud_draws_what_the_interpreter_draws() {
+#[ignore = "pre-release: about 0.8 s alone; rv141_a_lagging_tick_with_a_hud_agrees and hud_lag.rs stay warm"]
+fn prerelease_rv141_a_lagging_tick_with_a_hud_draws_what_the_interpreter_draws() {
     let Some(differ) = cell_differences("r141-lag", &lagging_hud(), 120) else {
         return;
     };

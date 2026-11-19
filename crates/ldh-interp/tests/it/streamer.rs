@@ -152,7 +152,8 @@ start Level
 }
 
 #[test]
-fn every_frame_shows_the_map_scrolling_right_and_back_at_three_px() {
+#[ignore = "pre-release: about 5.8 s alone; every_frame_shows_the_map_at_a_column_a_tick keeps the column streamer warm"]
+fn prerelease_every_frame_shows_the_map_scrolling_right_and_back_at_three_px() {
     let cams = frames_match(&program(4, &scroll(3)), 240, 0, &pattern());
     assert!(cams.contains(&352), "reached the map's end: {cams:?}");
     assert_eq!(cams.last(), Some(&0));

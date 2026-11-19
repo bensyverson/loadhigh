@@ -129,14 +129,16 @@ fn a_tick_that_ends_just_before_vblank_does_not_halt_past_it() {
 /// With a HUD the pre-fix ROM, halted there, woke at the split and began
 /// the tick mid-frame.
 #[test]
-fn a_hud_tick_that_ends_just_before_vblank_does_not_halt_past_it() {
+#[ignore = "pre-release: about 0.9 s alone; a_tick_that_ends_just_before_vblank_does_not_halt_past_it stays warm, and the sweep covers the hud"]
+fn prerelease_a_hud_tick_that_ends_just_before_vblank_does_not_halt_past_it() {
     never_halts_badly("laghudpin", &lag_sweep(117, 753, "  hud top 1\n", true), 36);
 }
 
 /// The pre-fix ROM halted at tick 10 (n = 1980) with the cut's display
 /// off, for ever.
 #[test]
-fn a_cut_that_lands_just_before_the_halt_does_not_hang() {
+#[ignore = "pre-release: about 1.2 s alone; a_cut_that_lands_just_before_the_halt_agrees stays warm"]
+fn prerelease_a_cut_that_lands_just_before_the_halt_does_not_hang() {
     never_halts_badly("cutpin", &cut_sweep(1975), 45);
 }
 

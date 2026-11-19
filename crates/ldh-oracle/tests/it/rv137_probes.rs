@@ -383,7 +383,8 @@ start S
 "#;
 
 #[test]
-fn rv137_f2_a_reference_whose_slot_generation_wrapped_reads_none_while_free() {
+#[ignore = "pre-release: about 1.6 s alone, running ticks until a generation wraps; rv137's other probes stay warm"]
+fn prerelease_rv137_f2_a_reference_whose_slot_generation_wrapped_reads_none_while_free() {
     must_agree("rv137-wrap", WRAP, &ticks(769));
 }
 

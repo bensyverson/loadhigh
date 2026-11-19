@@ -136,7 +136,8 @@ start Level
 ";
 
 #[test]
-fn spawn_points_scrolled_down_and_up_agree() {
+#[ignore = "pre-release: about 1 s alone; spawn_points_scrolled_right_and_left_agree keeps spawn points warm"]
+fn prerelease_spawn_points_scrolled_down_and_up_agree() {
     let mut first = vec!["..w", "", "", "", "", ".....k"];
     first.extend(std::iter::repeat_n("", 16));
     first.push("w...w");

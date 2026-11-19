@@ -164,7 +164,8 @@ start Level
 ";
 
 #[test]
-fn a_wide_rom_map_scrolled_right_and_back_streams_as_the_interpreter() {
+#[ignore = "pre-release: about 1.2 s alone; a_map_wide_and_tall_streams_both_axes_as_the_interpreter keeps columns warm"]
+fn prerelease_a_wide_rom_map_scrolled_right_and_back_streams_as_the_interpreter() {
     let src = program(64, 18, "", WIDE_SCROLL);
     streams_as_the_interpreter("wide", &src, 210, &every(15, 210, &[1, 2, 3, 124, 126]));
 }
@@ -183,7 +184,8 @@ start Level
 ";
 
 #[test]
-fn a_tall_map_streams_its_rows_as_the_interpreter() {
+#[ignore = "pre-release: about 1.3 s alone; a_map_wide_and_tall_streams_both_axes_as_the_interpreter keeps rows warm"]
+fn prerelease_a_tall_map_streams_its_rows_as_the_interpreter() {
     let src = program(20, 64, "", TALL_SCROLL);
     streams_as_the_interpreter("tall", &src, 240, &every(15, 240, &[1, 2, 131]));
 }
@@ -249,7 +251,8 @@ start Level
 ";
 
 #[test]
-fn an_edits_map_streams_its_log_as_the_interpreter() {
+#[ignore = "pre-release: about 1.6 s alone; an_edits_maps_picture_draws_the_logged_cells_the_ring_holds keeps a streamed edits log warm"]
+fn prerelease_an_edits_map_streams_its_log_as_the_interpreter() {
     let src = program(64, 18, "edits 8", EDITS_SCROLL);
     let at = every(20, 290, &[3, 4, 71, 72, 141, 211, 212, 289]);
     streams_as_the_interpreter("edits", &src, 290, &at);

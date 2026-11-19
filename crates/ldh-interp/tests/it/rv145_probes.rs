@@ -56,7 +56,8 @@ fn wander(cols: i64, rows: i64, step: i64, n: usize, seed: u64) -> Vec<(i64, i64
 }
 
 #[test]
-fn a_wandering_camera_on_a_64_by_64_map_always_shows_the_map() {
+#[ignore = "pre-release: about 2 s alone; the row and column streamer tests and rv145's 32-by-40 map stay warm"]
+fn prerelease_a_wandering_camera_on_a_64_by_64_map_always_shows_the_map() {
     // Both axes ringed; reversals within the lead, a column and a row
     // gained in one tick, and 32-row columns that split over two ticks.
     let g = pattern(64, 64);
@@ -66,7 +67,8 @@ fn a_wandering_camera_on_a_64_by_64_map_always_shows_the_map() {
 }
 
 #[test]
-fn a_33_by_33_map_scrolls_to_its_far_corner_and_back() {
+#[ignore = "pre-release: about 1.7 s alone; rv142's 33-column map and rv145's 32-by-40 map stay warm"]
+fn prerelease_a_33_by_33_map_scrolls_to_its_far_corner_and_back() {
     // The ring's smallest moves: start 0 or 1 on each axis, column 32 and
     // row 32 at hardware column and row 0.
     let g = pattern(33, 33);

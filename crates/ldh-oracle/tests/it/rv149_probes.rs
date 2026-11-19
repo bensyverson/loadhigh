@@ -30,7 +30,8 @@ start Level
 ";
 
 #[test]
-fn rv149_a_map_one_past_the_hardware_map_streams_at_its_edges() {
+#[ignore = "pre-release: about 1 s alone; the streamer's warm tests stay warm"]
+fn prerelease_rv149_a_map_one_past_the_hardware_map_streams_at_its_edges() {
     let src = program(33, 33, "", EDGE);
     let at = every(9, 150, &[1, 2, 104, 105, 106, 111, 112, 113, 136]);
     streams_as_the_interpreter("rv149-edge33", &src, 150, &at);
@@ -80,7 +81,8 @@ start Level
 ";
 
 #[test]
-fn rv149_a_tall_edits_map_streams_its_logged_rows_as_the_interpreter() {
+#[ignore = "pre-release: about 1.7 s alone; streamer.rs's an_edits_maps_picture_draws_the_logged_cells_the_ring_holds keeps a streamed edits log warm"]
+fn prerelease_rv149_a_tall_edits_map_streams_its_logged_rows_as_the_interpreter() {
     let src = program(20, 64, "edits 8", TALL_EDITS);
     let at = every(
         15,
@@ -120,7 +122,8 @@ start Level
 ";
 
 #[test]
-fn rv149_a_settile_burst_past_b_starves_the_streamer_as_the_interpreter() {
+#[ignore = "pre-release: about 1.4 s alone; the streamer's warm tests and rv149_two_scenes_with_maps_build stay warm"]
+fn prerelease_rv149_a_settile_burst_past_b_starves_the_streamer_as_the_interpreter() {
     let src = program(64, 18, "edits 100", BURST);
     let at: Vec<u32> = (1..110).collect();
     streams_as_the_interpreter("rv149-burst", &src, 110, &at);
