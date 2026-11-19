@@ -225,7 +225,9 @@ impl Lower<'_> {
             return Ok(());
         }
         // A call's value straight from its `ret` slot, copied at once.
-        let mut src = match crate::calls::user_call(value) {
+        let call = crate::calls::user_call(value);
+        let one_place = call.is_some() || crate::vectors::is_place(value);
+        let mut src = match call {
             Some(c) => self.call_ret(o, c)?,
             None => self.parts(value)?,
         };
@@ -236,7 +238,8 @@ impl Lower<'_> {
                 dst.len()
             )));
         }
-        let read_late = crate::alias::reads_written(&dst, &src, self.statics.union_start);
+        let read_late =
+            crate::alias::reads_written(&dst, &src, one_place, self.statics.union_start);
         for i in 0..src.len() {
             if read_late[i] {
                 let t = self.temp(&ast::Type::Scalar(src[i].ty()), o)?;

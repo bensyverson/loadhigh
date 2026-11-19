@@ -9,7 +9,10 @@
 //! One case needs no temporary however the places lie: a whole place
 //! read into a whole place of the same shape (`mover.cell = to`). Places
 //! nest or are apart, so two of one size either coincide, where leaf i
-//! reads only leaf i, or share no byte.
+//! reads only leaf i, or share no byte. Only a value that is a place
+//! expression is one place: a construction's leaves are separate places
+//! that may line up one leaf below the destination (`v = V(x: a, y: v.x)`
+//! with `a` just before `v`; review rv151 F1), so the caller says which.
 
 use ldh_ir::lir::Operand;
 
@@ -78,9 +81,16 @@ pub(crate) fn may_alias(a: &Operand, b: &Operand, union_start: u16) -> bool {
 /// Whether writing `dst`'s leaves in order, each from the same leaf of
 /// `src`, may read a leaf of `src` after a write to its bytes: some
 /// `src[i]` may share a byte with an earlier `dst[j]`, and the two are
-/// not whole places of one shape.
-pub(crate) fn reads_written(dst: &[Operand], src: &[Operand], union_start: u16) -> Vec<bool> {
-    let whole = same_shape(dst, src);
+/// not whole places of one shape. `src_is_place` says the value is one
+/// place's leaves (a name or a field path, or a call's `ret` slot), not
+/// a construction of several.
+pub(crate) fn reads_written(
+    dst: &[Operand],
+    src: &[Operand],
+    src_is_place: bool,
+    union_start: u16,
+) -> Vec<bool> {
+    let whole = src_is_place && same_shape(dst, src);
     (0..src.len())
         .map(|i| {
             !whole

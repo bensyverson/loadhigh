@@ -129,7 +129,8 @@ impl Lower<'_> {
                 dst.len()
             )));
         }
-        let read_late = crate::alias::reads_written(dst, &b, self.statics.union_start);
+        let read_late =
+            crate::alias::reads_written(dst, &b, is_place(rhs), self.statics.union_start);
         for i in 0..b.len() {
             if read_late[i] {
                 let t = self.temp_of(b[i].ty(), o)?;
@@ -390,7 +391,7 @@ fn sum_op(op: BinaryOp) -> Option<Arith> {
 
 /// Whether `e` reads a place (a name or a field path), whose leaves are
 /// operands the reading computes nothing into.
-fn is_place(e: &ast::Expr) -> bool {
+pub(crate) fn is_place(e: &ast::Expr) -> bool {
     match &e.kind {
         ExprKind::Name(_) => true,
         ExprKind::Field { base, .. } => is_place(base),
