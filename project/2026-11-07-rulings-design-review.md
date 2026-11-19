@@ -1142,3 +1142,7 @@ Ben asked whether the system overshot on complexity (a checker, an interpreter t
 ## Hundred-first round: question 730 (2026-11-19, fifty-ninth session)
 
 1. **Question 730: (b), as built provisionally in the fifty-eighth session** (leaf `bYN2dj`; 05 Revision 570, 04 Revision 571, 08 Revision 572). Asked whether (b) was the most flexible, the session answered that it contains (a), a game that never calls it, and (c), a game that calls it at each scene start; Ben: "Cool, so (b) sounds good". An `edits N` log outlives its scene until `clear_edits(m)` empties it, each cell it held put back to the map's data and queued as a `settile` where the scene shows the map. The name and the screen effect stand.
+
+## Hundred-second round: saving without `sram:` (2026-11-19, fifty-ninth session)
+
+1. **Question 733 (a placeholder 925 in leaf `U88aro`'s branch until it merges): refuse.** A `var … saved`, or a call of `save`, `restore` or `has_save`, in a game whose manifest declares no `sram:` is a coded error, so save RAM is always an explicit choice that matches the board (his 512 KB MBC5 boards carry no FRAM). Ben chose the recommended option over inferring `sram:` from use (a game built for a board without FRAM would silently ask for RAM) and over a warning (the interpreter would keep the slot and the ROM would not, a divergence).
