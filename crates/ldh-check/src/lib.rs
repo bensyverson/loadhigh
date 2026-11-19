@@ -126,7 +126,8 @@ mod wait_forms;
 mod write;
 
 pub use check_sources::{
-    CheckOptions, DEFAULT_TARGET, SourceFile, SourcesReport, TargetError, check_sources,
+    CheckOptions, DEFAULT_TARGET, GameCheck, ParsedGame, SourceFile, SourcesReport, TargetError,
+    check_sources, parse_game,
 };
 pub use effects::{Device, EffectFacts, Effects, Target, Waits};
 pub use program::{CheckedProgram, NodeKey, Resolution};

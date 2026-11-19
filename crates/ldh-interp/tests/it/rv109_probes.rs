@@ -2,7 +2,7 @@
 //! landing before keys, nesting), 149f25e6 (overlay rows) and 52ab975e
 //! (blit's debug check).
 
-use ldh_interp::RunError;
+use ldh_interp::{DebugCheck, RunError};
 use ldh_ir::{Button, TraceRecord};
 
 use crate::support::{input, parse_clean, run};
@@ -32,25 +32,59 @@ const PRESSES: &[(u32, &[Button])] = &[
 
 /// A `dialog` whose choice row is longer than a tick's share can hold
 /// (B − H − E = 157 glyphs on dmg; here 1 + 80 + 1 + 1 + 80 = 163). The
-/// say writes the row only when `share.fits(row.len())` holds it whole
-/// (say.rs ▸ step), with no escape for a tick where nothing else is
-/// queued, as the menu's own drawing and the queue's lone-write rule have
-/// (menu.rs ▸ draw, `share.whole()`): so the say waits forever, every A
-/// press answering nothing. The checker accepts the program. The run-on
-/// rule (leaf o3jjsG) does not reach it: the row would run on into row
-/// 18, which no scene declares, but a row never written is never judged
-/// (leaf sxXUCw). Since the share counts an E per entry `shape` makes
-/// (leaf sxXUCw), a row that crosses a page outgrows it 5 glyphs sooner.
+/// say wrote the row only when the share held it whole (say.rs ▸ step), so
+/// it waited forever, every A press answering nothing (rv109 F1). It now
+/// goes in alone in a tick with nothing else queued, as a menu's write
+/// does (menu.rs ▸ draw, `share.whole()`), for the queue to judge. Here
+/// that is the run-on rule (leaf o3jjsG): the row runs on past the box's
+/// last row, 17, into row 18, which no scene declares, so the run stops
+/// there rather than wait.
 #[test]
-#[ignore = "rv109 F1: a dialog choice row longer than the tick's share is never written, so the dialog waits forever"]
 fn rv109_a_dialog_whose_choice_row_outgrows_the_share_ends() {
     let a = "A".repeat(80);
     let b = "B".repeat(80);
     let src = format!(
         "var picked: u8 = 0\nscene S {{\n  messages rows 4 at row 14\n  let c = await dialog \"HI\" choice [\"{a}\", \"{b}\"]\n  match c {{\n    .Pick(i) => {{ picked = i + 1 }}\n    .Back => {{ picked = 50 }}\n  }}\n  loop {{ yield }}\n}}\nstart S\n"
     );
+    match outcome(&src, 45, PRESSES) {
+        Err(RunError::Debug {
+            check: DebugCheck::FixedRowUndeclared { row: 18 },
+            ..
+        }) => {}
+        other => panic!("expected fixed_row_undeclared at row 18, got {other:?}"),
+    }
+}
+
+/// The overlong row of F1 where every row it runs on through is declared
+/// (from (1, 11) through row 16, crossing a page at $9E00): written alone,
+/// its group is over B, so it tears, which outside `allow tear` is the
+/// debug error `tear_unallowed` (04 §7: a group over B is an error by
+/// default), not a wait.
+#[test]
+fn rv109_a_dialog_whose_declared_choice_row_outgrows_the_share_tears() {
+    let a = "A".repeat(80);
+    let src = format!(
+        "var picked: u8 = 0\nscene S {{\n  hud top 1 overlay 12..17\n  messages rows 4 at row 8\n  let c = await dialog \"HI\" choice [\"{a}\", \"{a}\"]\n  match c {{\n    .Pick(i) => {{ picked = i + 1 }}\n    .Back => {{ picked = 50 }}\n  }}\n  loop {{ yield }}\n}}\nstart S\n"
+    );
+    match outcome(&src, 45, PRESSES) {
+        Err(RunError::Debug {
+            check: DebugCheck::UnallowedTear,
+            ..
+        }) => {}
+        other => panic!("expected tear_unallowed, got {other:?}"),
+    }
+}
+
+/// The same inside `allow tear { }`: the row's group may tear, so it
+/// drains over the ticks it takes and A picks.
+#[test]
+fn rv109_a_dialog_whose_choice_row_outgrows_the_share_tears_when_allowed() {
+    let a = "A".repeat(80);
+    let src = format!(
+        "var picked: u8 = 0\nscene S {{\n  hud top 1 overlay 12..17\n  messages rows 4 at row 8\n  allow tear {{\n    let c = await dialog \"HI\" choice [\"{a}\", \"{a}\"]\n    match c {{\n      .Pick(i) => {{ picked = i + 1 }}\n      .Back => {{ picked = 50 }}\n    }}\n  }}\n  loop {{ yield }}\n}}\nstart S\n"
+    );
     let r = outcome(&src, 45, PRESSES).unwrap_or_else(|e| panic!("{e:?}"));
-    assert_ne!(var(&r, "picked"), 0, "the dialog never took a press");
+    assert_eq!(var(&r, "picked"), 1);
 }
 
 /// The boundary: a row of exactly 157 glyphs (1 + 77 + 1 + 1 + 77) fits

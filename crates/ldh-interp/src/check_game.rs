@@ -1,0 +1,40 @@
+//! `ldh check`'s whole answer (07 ▸ Verbs ▸ `ldh check`): the sources
+//! parsed and checked once, then, when the checker found no error of its
+//! own, every top-level constant computed (rulings ▸ Fifty-first round 1,
+//! question 351). It lives here, not in ldh-check, because ldh-check holds
+//! no evaluator and this crate depends on it; the verb only renders.
+
+use ldh_check::{CheckOptions, SourceFile, SourcesReport, TargetError, parse_game};
+
+use crate::const_check::constant_faults;
+
+/// Checks `sources` as one game, as `ldh_check::check_sources` does, and
+/// adds a D-LET-FAULTS for each top-level constant whose evaluation faults
+/// once the checker found no error: a warning `--deny-warnings` promoted
+/// is none, and a file with syntax errors has nothing checked. The faults
+/// join the other diagnostics in file order (the order `sources` gives)
+/// and then source order.
+pub fn check_game(
+    sources: &[SourceFile],
+    options: &CheckOptions,
+) -> Result<SourcesReport, TargetError> {
+    let game = parse_game(sources, options)?;
+    let check = game.check();
+    let mut report = check.report;
+    let Some(checked) = check.checked else {
+        return Ok(report);
+    };
+    // Computes nothing for a program the checker refused (with an error
+    // of its own, before `--deny-warnings` promotes any): its typed AST is
+    // not runnable.
+    let faults = constant_faults(&checked);
+    if faults.is_empty() {
+        return Ok(report);
+    }
+    report.diagnostics.extend(faults);
+    let file_order = |name: &str| sources.iter().position(|s| s.name == name);
+    report
+        .diagnostics
+        .sort_by_key(|d| (file_order(&d.primary.file), d.primary.start));
+    Ok(report)
+}

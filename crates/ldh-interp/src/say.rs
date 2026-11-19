@@ -15,7 +15,9 @@
 //! share of B − H less the tick's open group (box rows blanked first, then
 //! letters, then ▼), so they never tear a group that starts on an empty
 //! queue; a backlog left by an earlier tick (an `allow tear { }` block's)
-//! is not subtracted, so the group can tear behind it (Share). A typed
+//! is not subtracted, so the group can tear behind it (Share). A choice
+//! row no share holds goes in alone, in a tick with nothing else queued,
+//! for the queue to judge, as a menu's write does. A typed
 //! page shows ▼ and waits for A,
 //! taken once ▼ has landed (behind a backlog, ticks after it is queued):
 //! the next page starts in the tick of the press, and after the last the
@@ -326,7 +328,12 @@ impl SayRun {
             && let Some(menu) = &self.choice
         {
             let row = menu.row();
-            if share.fits(x, Layer::Fixed, (TEXT_COL, last_row), row.len()) < row.len() {
+            // A row no share holds goes in alone, in a tick with nothing
+            // else queued, for the queue to judge, as a menu's write does
+            // (menu.rs ▸ draw): waiting for room would wait forever.
+            if share.fits(x, Layer::Fixed, (TEXT_COL, last_row), row.len()) < row.len()
+                && !share.whole()
+            {
                 return Ok(Step::Wait);
             }
             share.write(x, (TEXT_COL, last_row), &row, at)?;

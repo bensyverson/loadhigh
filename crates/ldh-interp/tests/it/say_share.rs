@@ -66,8 +66,8 @@ fn a_menu_item_crossing_a_page_does_not_tear() {
 
 /// A choice row the share holds but its row does not runs on past the
 /// box's last row, 17, into row 18, which no scene declares, and stops
-/// there (the run-on rule, leaf o3jjsG). One the share never holds is
-/// never written, so never judged: rv109_probes ▸ F1 still waits.
+/// there (the run-on rule, leaf o3jjsG). One the share never holds goes
+/// in alone and is judged the same way (rv109_probes ▸ F1).
 #[test]
 fn a_dialog_choice_row_running_on_past_the_box_stops() {
     let a = "A".repeat(20);

@@ -3,6 +3,7 @@ mod any_all;
 mod blit;
 mod bool_fixed_casts;
 mod chain_writes;
+mod check_game;
 mod clear;
 mod clear_edits;
 mod const_faults;

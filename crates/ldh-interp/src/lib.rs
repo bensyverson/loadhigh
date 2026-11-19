@@ -30,6 +30,7 @@ mod builtins;
 mod call;
 mod chain;
 mod change;
+mod check_game;
 mod clear;
 mod const_check;
 mod consts;
@@ -91,6 +92,7 @@ mod wlog;
 
 pub use art::{Art, ConvertedImage, FrameObject};
 pub use change::Placement;
+pub use check_game::check_game;
 pub use const_check::{constant_faults, constant_faults_within};
 pub use error::{DebugCheck, Limit, OPTIONAL_VALUE, OverflowOp, REFUSED, RunError, Unsupported};
 pub use exec::STEPS_PER_TICK;

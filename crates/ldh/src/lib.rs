@@ -79,8 +79,7 @@ fn check_verb(a: &CheckArgs) -> Result<Output, CliError> {
         target: a.target,
         deny_warnings: a.deny_warnings,
     };
-    let mut report = ldh_check::check_sources(&sources, &options)?;
-    check::add_constant_faults(&sources, &mut report);
+    let report = ldh_interp::check_game(&sources, &options)?;
     let files = check::revs(&sources);
     let color = if a.color { Color::Always } else { Color::Never };
     let text = if a.json {

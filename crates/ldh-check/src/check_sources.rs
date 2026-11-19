@@ -53,6 +53,76 @@ pub enum TargetError {
     NotDeclared { given: Target, declared: Target },
 }
 
+/// A game's sources parsed for one target, kept so that the check's typed
+/// AST can be read by a caller above the checker (ldh-interp's constant
+/// pass, for `ldh check`) without parsing or checking the game again.
+pub struct ParsedGame {
+    /// One parse per source, in the order given.
+    pub parses: Vec<ldh_syntax::Parse>,
+    /// The target the game is checked for.
+    pub target: Target,
+    deny_warnings: bool,
+}
+
+/// What [`ParsedGame::check`] found: [`check_sources`]' report, and the
+/// checked program when every file parsed and the checker ran.
+pub struct GameCheck<'a> {
+    pub report: SourcesReport,
+    /// The checker's own result, its severities unpromoted; `None` when a
+    /// file has syntax errors, which then report alone.
+    pub checked: Option<crate::Checked<'a>>,
+}
+
+/// Parses `sources` and settles the target, as [`check_sources`] does;
+/// [`ParsedGame::check`] then checks them.
+pub fn parse_game(
+    sources: &[SourceFile],
+    options: &CheckOptions,
+) -> Result<ParsedGame, TargetError> {
+    let parses: Vec<ldh_syntax::Parse> = sources
+        .iter()
+        .map(|s| ldh_syntax::check(&s.name, &s.text))
+        .collect();
+    let target = resolve_target(&parses, options.target)?;
+    Ok(ParsedGame {
+        parses,
+        target,
+        deny_warnings: options.deny_warnings,
+    })
+}
+
+impl ParsedGame {
+    /// Checks the game once: a file with syntax errors reports those, and
+    /// the checker runs only when every file parses.
+    pub fn check(&self) -> GameCheck<'_> {
+        let syntax: Vec<Diagnostic> = self
+            .parses
+            .iter()
+            .flat_map(|p| p.errors().to_vec())
+            .collect();
+        let (mut diagnostics, checked) = if syntax.is_empty() {
+            let checked = crate::check(&self.parses);
+            (checked.diagnostics.clone(), Some(checked))
+        } else {
+            (syntax, None)
+        };
+        if self.deny_warnings {
+            for d in &mut diagnostics {
+                if d.severity == Severity::Warning {
+                    d.severity = Severity::Error;
+                }
+            }
+        }
+        GameCheck {
+            report: SourcesReport {
+                target: self.target,
+                diagnostics,
+            },
+            checked,
+        }
+    }
+}
+
 /// Checks `sources` as one game. A file with syntax errors reports those;
 /// the checker runs only when every file parses, so a broken parse never
 /// cascades into type errors. The target is the manifest's `target:`
@@ -63,28 +133,7 @@ pub fn check_sources(
     sources: &[SourceFile],
     options: &CheckOptions,
 ) -> Result<SourcesReport, TargetError> {
-    let parses: Vec<ldh_syntax::Parse> = sources
-        .iter()
-        .map(|s| ldh_syntax::check(&s.name, &s.text))
-        .collect();
-    let target = resolve_target(&parses, options.target)?;
-    let syntax: Vec<Diagnostic> = parses.iter().flat_map(|p| p.errors().to_vec()).collect();
-    let mut diagnostics = if syntax.is_empty() {
-        crate::check(&parses).diagnostics
-    } else {
-        syntax
-    };
-    if options.deny_warnings {
-        for d in &mut diagnostics {
-            if d.severity == Severity::Warning {
-                d.severity = Severity::Error;
-            }
-        }
-    }
-    Ok(SourcesReport {
-        target,
-        diagnostics,
-    })
+    Ok(parse_game(sources, options)?.check().report)
 }
 
 fn resolve_target(
