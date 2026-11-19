@@ -35,7 +35,7 @@ fn pattern(cols: usize, rows: usize) -> String {
 
 /// A program of map `big`, `cols` × `rows`, `storage` (`""` or `edits
 /// N`), then `rest`.
-fn program(cols: usize, rows: usize, storage: &str, rest: &str) -> String {
+pub(crate) fn program(cols: usize, rows: usize, storage: &str, rest: &str) -> String {
     format!(
         "game Stream {{ target: dmg, edition: 1 }}\ntiles ts (a, b, c, d)\nmap big cell 8 {storage} legend {{ 'a': a, 'b': b, 'c': c, 'd': d }} \"\"\"\n{}\n\"\"\"\n{rest}",
         pattern(cols, rows)
@@ -105,7 +105,7 @@ fn rom_maps(name: &str, source: &str, input: &Input, at: &[u32]) -> Option<(Vec<
 /// `source` agrees with the interpreter by trace for `n` ticks, and its
 /// hardware tile map with the interpreter's at each tick of `at`: every
 /// cell the interpreter has drawn a map tile in holds that tile.
-fn streams_as_the_interpreter(name: &str, source: &str, n: u32, at: &[u32]) {
+pub(crate) fn streams_as_the_interpreter(name: &str, source: &str, n: u32, at: &[u32]) {
     // must_agree's work folder is shared by name across the oracle's modules.
     must_agree(&format!("stream-{name}"), source, &ticks(n));
     let input = Input::from_json(&ticks(n)).unwrap();
@@ -139,7 +139,7 @@ fn streams_as_the_interpreter(name: &str, source: &str, n: u32, at: &[u32]) {
 }
 
 /// Every `step`th tick below `n`, and `extra`.
-fn every(step: u32, n: u32, extra: &[u32]) -> Vec<u32> {
+pub(crate) fn every(step: u32, n: u32, extra: &[u32]) -> Vec<u32> {
     let mut v: Vec<u32> = (1..n).filter(|t| t % step == 0).collect();
     v.extend_from_slice(extra);
     v.sort_unstable();

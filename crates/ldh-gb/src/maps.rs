@@ -405,7 +405,7 @@ pub(crate) fn picture(a: &mut Asm, p: &Program, file: &str) {
     for (si, s) in p.scenes.iter().enumerate() {
         if s.map.is_some() {
             a.op(format!("cp {si}"));
-            a.op(format!("jr z, Picture_{si}"));
+            a.op(format!("jp z, Picture_{si}"));
         }
     }
     a.op("ret");
