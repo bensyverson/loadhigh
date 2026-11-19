@@ -34,13 +34,17 @@ pub(crate) fn is_camera(place: &ast::Place) -> bool {
 
 /// The camera's place among the program words, made by `word` (a name
 /// and a size to an address), when code names it or a scene shows a map
-/// the streamer runs, then the streamer's state; no words otherwise, so
+/// the streamer runs or one with spawn points (points.rs), whose despawns
+/// read it, then the streamer's state and the points'; no words otherwise, so
 /// no other program's addresses move. x, then y, each a `px`.
 pub(crate) fn place(m: &Model<'_>, word: &mut dyn FnMut(String, u16) -> u16) -> Option<Slot> {
-    (named(m) || crate::stream::any(m)).then(|| {
+    (named(m) || crate::stream::any(m) || crate::points::any(m)).then(|| {
         let offset = word(CAMERA.to_owned(), 6);
         word(CAMERA_MAX.to_owned(), 4);
-        for (name, bytes) in crate::stream::words(m) {
+        for (name, bytes) in crate::stream::words(m)
+            .into_iter()
+            .chain(crate::points::words(m))
+        {
             word(name, bytes);
         }
         Slot {

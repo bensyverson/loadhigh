@@ -70,6 +70,7 @@ mod sok_refs;
 mod sok_rings;
 mod sok_tasks;
 mod sound_plan;
+mod spawns;
 mod stored_refs;
 mod streamer;
 mod support;

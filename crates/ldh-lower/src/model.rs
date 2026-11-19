@@ -132,9 +132,10 @@ impl<'a> Model<'a> {
             kind_trails: Vec::new(),
             scene_trails: Vec::new(),
             races: Vec::new(),
-            refs: crate::refs::RefForm::of(p),
+            refs: crate::refs::RefForm::Address,
             files,
         };
+        m.refs = crate::refs::RefForm::of(&m);
         let facts = &checked.program.effects;
         for &k in &m.kinds.clone() {
             let d = &p.kinds[k.index()];

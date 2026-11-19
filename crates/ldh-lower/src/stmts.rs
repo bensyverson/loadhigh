@@ -82,9 +82,9 @@ impl Lower<'_> {
         let (ast::Spawned::Kind(k), ast::SpawnTarget::Single) = (spawn.kind, spawn.into) else {
             return Err(self.unsupported("a reference to a pooled actor", o));
         };
-        if crate::ends::actors_end(self.m.p) {
+        if crate::ends::actors_end(self.m) {
             return Err(self.unsupported(
-                "a reference to an actor a `kill` can end (or a `recycle` pool; K5's generation check)",
+                "a reference to an actor a `kill` can end (or a `recycle` pool, or a spawn point's despawn; K5's generation check)",
                 o,
             ));
         }

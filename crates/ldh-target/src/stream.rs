@@ -161,21 +161,33 @@ impl Profile {
         took
     }
 
-    /// Whether a span `len` pixels long from `at` on `axis` lies in the
-    /// activation band with the camera at `camera` on that axis: it
-    /// overlaps the screen widened by [`BAND_TILES`] on each side.
-    fn in_band_on(&self, axis: Axis, camera: i64, at: i64, len: i64) -> bool {
+    /// The camera positions on `axis`, whole pixels, with which a span
+    /// `len` pixels long from `at` lies in the activation band: it overlaps
+    /// the screen widened by [`BAND_TILES`] on each side. The ROM's spawn
+    /// points read the band so (leaf wahleh).
+    pub fn band_span(&self, axis: Axis, at: i64, len: i64) -> Range<i64> {
         let reach = i64::from(BAND_TILES * self.screen.tile_px);
-        let end = camera + self.screen_px(axis) + reach;
-        at < end && at + len > camera - reach
+        // at < camera + screen + reach, and at + len > camera − reach.
+        at - self.screen_px(axis) - reach + 1..at + len + reach
     }
 
-    /// Whether a span `len` pixels long from `at` on `axis` lies wholly
-    /// [`DESPAWN_TILES`] or more past either edge of the screen with the
-    /// camera at `camera` on that axis.
-    fn past_on(&self, axis: Axis, camera: i64, at: i64, len: i64) -> bool {
+    /// The despawn line on `axis` for a span `len` pixels long, as offsets
+    /// from the camera, behind then ahead: the span lies wholly
+    /// [`DESPAWN_TILES`] or more past either edge of the screen when its
+    /// start is at or below camera − behind, or at or past camera + ahead.
+    /// The ROM's spawn points read the line so (leaf wahleh).
+    pub fn despawn_reach(&self, axis: Axis, len: i64) -> (i64, i64) {
         let reach = i64::from(DESPAWN_TILES * self.screen.tile_px);
-        at + len <= camera - reach || at >= camera + self.screen_px(axis) + reach
+        (reach + len, self.screen_px(axis) + reach)
+    }
+
+    fn in_band_on(&self, axis: Axis, camera: i64, at: i64, len: i64) -> bool {
+        self.band_span(axis, at, len).contains(&camera)
+    }
+
+    fn past_on(&self, axis: Axis, camera: i64, at: i64, len: i64) -> bool {
+        let (behind, ahead) = self.despawn_reach(axis, len);
+        at <= camera - behind || at >= camera + ahead
     }
 
     /// Whether a box at `at`, `size` pixels, lies in the activation band

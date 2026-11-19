@@ -180,6 +180,9 @@ pub fn spawn(a: &mut Asm, p: &Program, g: usize) {
 /// live, then a pending `goto` applied.
 pub fn phase5(a: &mut Asm, p: &Program, si: usize) {
     a.label(format!("P5_{si}"));
+    // Spawn points' despawns are kills, marked before they apply, and the
+    // points entering the band spawn after (points.rs).
+    crate::points::phase5_despawn(a, p, si);
     for &g in &p.scenes[si].groups {
         let group = &p.groups[g];
         let sites: Vec<usize> = (0..p.suspend_sites.len())
@@ -219,6 +222,7 @@ pub fn phase5(a: &mut Asm, p: &Program, si: usize) {
             a.label(d);
         }
     }
+    crate::points::phase5_advance(a, p, si);
     a.op("ld a, [wNextScene]");
     a.op("and a");
     a.op("ret z");

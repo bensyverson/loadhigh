@@ -90,6 +90,57 @@ pub struct SceneMap {
     /// to `+ 3`, left to right, then top to bottom (patterns.md Errata 36).
     #[serde(default = "one", skip_serializing_if = "is_one")]
     pub tiles: u8,
+    /// For a map larger than the screen, its legend spawns as spawn points,
+    /// one per entry of [`SceneMap::spawns`], each made as its cell enters
+    /// the activation band rather than all at the scene's start; None for
+    /// a map no larger than the screen, whose spawns the start makes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub points: Option<Points>,
+}
+
+/// A map larger than the screen's spawn points (05 ▸ Spawn points in
+/// maps, Revisions 565 and 568; leaf wahleh): each armed, live or spent,
+/// its state 3 bytes in the program word `wPoints` after its header
+/// ([`Points::HEADER`]): its actor's slot, high byte 0 while armed and
+/// $FF once spent, then the slot's generation it saw. Every figure is
+/// ldh-target's stream.rs's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Points {
+    /// The axes the map scrolls on (is larger than the screen along), x
+    /// then y: the band and the despawn line lie on these alone.
+    pub scrolls: [bool; 2],
+    /// Each legend spawn's point, in legend order.
+    pub points: Vec<Point>,
+}
+
+impl Points {
+    /// `wPoints`' header bytes: the shown table's address (0 for none),
+    /// the camera the band was last taken at (x, then y, each a `u16` of
+    /// whole pixels), and scratch.
+    pub const HEADER: u16 = 16;
+
+    /// `wPoints`' bytes for `points` points at most in a map.
+    pub fn bytes(points: usize) -> u16 {
+        Self::HEADER + 3 * points as u16
+    }
+}
+
+/// One spawn point's figures.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Point {
+    /// The camera positions, whole pixels, with which its cell lies in the
+    /// band, on x then y: from the first to before the second; 0 to
+    /// `u16::MAX` on an axis the map does not scroll on.
+    pub band: [[u16; 2]; 2],
+    /// Whether its cell lies in the band with the camera at the scene's
+    /// start, (0, 0), so the start makes it.
+    pub at_start: bool,
+    /// The offsets in its actor's slot of `pos`'s x and y, each a `px`.
+    pub pos: [u16; 2],
+    /// The despawn line on x, then y, for its kind's size: its actor is
+    /// despawned on an axis the map scrolls on with `pos`'s whole pixels
+    /// at or below camera − the first, or at or past camera + the second.
+    pub despawn: [[u16; 2]; 2],
 }
 
 fn one() -> u8 {

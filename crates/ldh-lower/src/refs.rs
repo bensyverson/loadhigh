@@ -33,8 +33,8 @@ pub(crate) enum RefForm {
 }
 
 impl RefForm {
-    pub(crate) fn of(p: &ast::Program) -> RefForm {
-        if crate::ends::actors_end(p) && crate::ends::stores_ref(p) {
+    pub(crate) fn of(m: &crate::model::Model<'_>) -> RefForm {
+        if crate::ends::actors_end(m) && crate::ends::stores_ref(m.p) {
             RefForm::Checked
         } else {
             RefForm::Address

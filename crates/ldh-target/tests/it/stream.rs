@@ -216,3 +216,50 @@ fn the_screen_shows_the_lines_from_its_first_pixel_to_its_last() {
     assert_eq!(p.shown_lines(Axis::Y, 8, 64), 1..19);
     assert_eq!(p.shown_lines(Axis::X, 864, 128), 108..128);
 }
+
+/// The ROM's spawn points read the band as a range of camera positions
+/// and the despawn line as two offsets from the camera (leaf wahleh):
+/// both say what `in_band` and `despawns` say, at every camera and
+/// coordinate near them.
+#[test]
+fn the_band_as_camera_positions_and_the_despawn_line_as_offsets_agree_with_the_tests() {
+    let p = dmg();
+    for (axis, scrolls, len) in [
+        (Axis::X, ACROSS, 8),
+        (Axis::Y, BOTH, 16),
+        (Axis::X, BOTH, 24),
+    ] {
+        for at in [0i64, 8, 96, 168, 176, 400] {
+            let span = p.band_span(axis, at, len);
+            for cam in 0..600 {
+                let (c, a) = match axis {
+                    Axis::X => ((cam, 0), (at, 0)),
+                    Axis::Y => ((0, cam), (0, at)),
+                };
+                assert_eq!(
+                    span.contains(&cam),
+                    p.in_band(scrolls, c, a, (len, len)),
+                    "{axis:?} band: camera {cam}, at {at}, len {len}"
+                );
+            }
+        }
+        let (behind, ahead) = p.despawn_reach(axis, len);
+        for cam in [0i64, 50, 300] {
+            for at in -400..800 {
+                let (c, a) = match axis {
+                    Axis::X => ((cam, 0), (at, 0)),
+                    Axis::Y => ((0, cam), (0, at)),
+                };
+                let only = Scrolls {
+                    x: axis == Axis::X,
+                    y: axis == Axis::Y,
+                };
+                assert_eq!(
+                    at <= cam - behind || at >= cam + ahead,
+                    p.despawns(only, c, a, (len, len)),
+                    "{axis:?} despawn: camera {cam}, at {at}, len {len}"
+                );
+            }
+        }
+    }
+}

@@ -45,6 +45,7 @@ mod model;
 mod operands;
 mod parts;
 mod places;
+mod points;
 mod program;
 mod protocols;
 mod races;

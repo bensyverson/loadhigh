@@ -35,12 +35,16 @@ fn anywhere(p: &ast::Program, f: &dyn Fn(&StmtKind) -> bool) -> bool {
     found
 }
 
-/// Whether an actor can end while its scene runs: a `kill` anywhere, or a
+/// Whether an actor can end while its scene runs: a `kill` anywhere, a
 /// `recycle` pool, whose spawn replaces its oldest member with no `kill`
-/// (04 ▸ 3 ▸ Recycling pools; 03 ▸ Actor references, Revision 23).
-/// Streaming despawns are refused elsewhere (scene_maps.rs).
-pub(crate) fn actors_end(p: &ast::Program) -> bool {
-    p.pools.iter().any(|x| x.recycle) || anywhere(p, &|s| matches!(s, StmtKind::Kill(_)))
+/// (04 ▸ 3 ▸ Recycling pools; 03 ▸ Actor references, Revision 23), or a
+/// scene's map with spawn points, whose despawn is a kill without a
+/// `kill` (05 ▸ Spawn points in maps; points.rs).
+pub(crate) fn actors_end(m: &Model<'_>) -> bool {
+    let p = m.p;
+    p.pools.iter().any(|x| x.recycle)
+        || anywhere(p, &|s| matches!(s, StmtKind::Kill(_)))
+        || crate::points::any(m)
 }
 
 /// Whether a scene can end, every actor with it: a `goto` anywhere.

@@ -5,8 +5,10 @@
 //! scene's arm, and the legend's spawns, each a slot taken as a spawn
 //! statement takes one, live at once, its `pos` the cell's top left pixel,
 //! a std.grid `cell: Cell` its column and row, and its arguments
-//! constants. The interpreter's twin is ldh-interp assets.rs ▸
-//! start_settings and legend.rs.
+//! constants; in a map larger than the screen each is a spawn point,
+//! made as its cell enters the activation band (points.rs). The
+//! interpreter's twin is ldh-interp assets.rs ▸ start_settings, legend.rs
+//! and stream.rs.
 
 use ldh_ir::ast::{
     self, AssetData, AssetId, ExprKind, MapCells, Mutability, Name, RootField, SceneSetting,
@@ -117,17 +119,8 @@ pub(crate) fn shown<'a>(
         if map.storage.double {
             return Err(refuse("a scene's `map` of a `double` map"));
         }
-        let cell = u64::from(map.cell);
-        let (w, h) = (map.rows.first().map_or(0, Vec::len), map.rows.len());
-        let s = profile.screen;
-        if !map.spawns.is_empty()
-            && (w as u64 * cell > u64::from(s.width_px())
-                || h as u64 * cell > u64::from(s.height_px()))
-        {
-            // The interpreter stops here too (ldh-interp legend.rs).
-            return Err(refuse(
-                "a legend spawn in a map larger than the screen (the camera streamer's)",
-            ));
+        if let Some(what) = crate::points::refused(profile, map) {
+            return Err(refuse(&what));
         }
         if pick.is_some() && map.storage.cells == MapCells::Ram && ram_shown(m, a) {
             // Its shadow is the naming scene's memory, which its row table
@@ -283,8 +276,13 @@ pub(crate) fn scene_map(
         what,
         at: at.clone(),
     };
+    // A map larger than the screen's spawns are points, each made as its
+    // cell enters the band (points.rs), so every one is kept, a full pool
+    // being met then.
+    let points = crate::points::has_points(profile, map);
     let mut taken = vec![0u16; statics.groups.len()];
     let mut spawns = Vec::new();
+    let mut spawned = Vec::new();
     for s in &map.spawns {
         let kind = m.kind_ix(s.kind);
         let group = match s.pool {
@@ -296,8 +294,9 @@ pub(crate) fn scene_map(
                 .ok_or_else(|| LowerError::Internal("a legend kind with no slot".into()))?,
         };
         let g = &statics.groups[group];
-        if taken[group] == g.capacity {
-            if s.pool.is_some_and(|p| m.p.pools[p.index()].recycle) {
+        let recycle = s.pool.is_some_and(|p| m.p.pools[p.index()].recycle);
+        if !points && taken[group] == g.capacity {
+            if recycle {
                 return Err(refuse(
                     "more legend spawns than a `recycle` pool holds".into(),
                 ));
@@ -313,6 +312,12 @@ pub(crate) fn scene_map(
             .position(|f| f.root == Some(RootField::Pos))
             .ok_or_else(|| LowerError::Internal("a kind with no `pos`".into()))?;
         let [at_x, at_y] = statics.kind_vector(kind, ast::FieldIx(pos as u32))?;
+        spawned.push(crate::points::Spawned {
+            group,
+            recycle,
+            size: (decl.size.width, decl.size.height),
+            pos: [at_x, at_y],
+        });
         let cell = i64::from(map.cell);
         let px = |v: i64| Operand::Imm {
             value: v << 8,
@@ -384,6 +389,10 @@ pub(crate) fn scene_map(
         }
         spawns.push(LegendSpawn { group, args });
     }
+    let points = points
+        .then(|| crate::points::table(profile, statics, map, &spawned))
+        .transpose()
+        .map_err(refuse)?;
     let hw = profile.maps;
     let at = hw
         .cell_address(0, 0, 0)
@@ -406,6 +415,7 @@ pub(crate) fn scene_map(
         rows: rows as u8,
         spawns,
         tiles,
+        points,
     })
 }
 

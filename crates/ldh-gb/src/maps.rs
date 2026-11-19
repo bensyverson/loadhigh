@@ -312,7 +312,7 @@ pub(crate) fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), Emi
             a.op(format!("ld a, {}", one.map));
             a.op("ld [wMapShown], a");
         }
-        return option_start(a, p, one);
+        return option_start(a, p, (si, 0), one);
     };
     let done = a.fresh();
     let labels: Vec<String> = shown.options.iter().map(|_| a.fresh()).collect();
@@ -327,11 +327,11 @@ pub(crate) fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), Emi
     // An index past the array, which the interpreter's bounds check
     // stops: the ROM shows the last option.
     a.op(format!("jp {last}"));
-    for (o, l) in shown.options.iter().zip(&labels) {
+    for (oi, (o, l)) in shown.options.iter().zip(&labels).enumerate() {
         a.label(l.clone());
         a.op(format!("ld a, {}", o.map));
         a.op("ld [wMapShown], a");
-        option_start(a, p, o)?;
+        option_start(a, p, (si, oi), o)?;
         a.op(format!("jp {done}"));
     }
     a.label(done);
@@ -349,7 +349,12 @@ pub(crate) fn clear_edits(a: &mut Asm, map: &Operand, allow_tear: bool) {
 }
 
 /// One option's start: its shadow, the picture's flag, its spawns.
-fn option_start(a: &mut Asm, p: &Program, sm: &SceneMap) -> Result<(), EmitError> {
+fn option_start(
+    a: &mut Asm,
+    p: &Program,
+    (si, oi): (usize, usize),
+    sm: &SceneMap,
+) -> Result<(), EmitError> {
     let h = usize::from(sm.map);
     let m = p
         .maps
@@ -373,6 +378,11 @@ fn option_start(a: &mut Asm, p: &Program, sm: &SceneMap) -> Result<(), EmitError
     }
     a.op("ld a, 1");
     a.op("ldh [hPicture], a");
+    // A map larger than the screen's spawns are points (points.rs).
+    crate::points::option_start(a, p, si, oi, sm);
+    if sm.points.is_some() {
+        return Ok(());
+    }
     for s in &sm.spawns {
         // A slot taken as a spawn statement takes one (K3), then live at
         // once rather than at phase 5 (04 §7 ▸ A scene resets itself).

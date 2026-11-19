@@ -36,6 +36,7 @@ mod hud;
 mod lifecycle;
 mod maps;
 mod peep;
+mod points;
 mod races;
 mod rings;
 mod rom0;
@@ -186,6 +187,7 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     camera::constants(&mut a, p);
     shadows::constants(&mut a, p)?;
     stream::constants(&mut a, p)?;
+    points::constants(&mut a, p);
     embed(&mut a, RUNTIME);
     if p.queue.is_some() {
         embed(&mut a, QUEUE);
@@ -198,6 +200,9 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     }
     if stream::stream(p).is_some() {
         embed(&mut a, stream::STREAM);
+    }
+    if points::any(p) {
+        embed(&mut a, points::POINTS);
     }
     if !p.maps.is_empty() {
         embed(&mut a, maps::MAPS);
@@ -232,6 +237,7 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     rings::data(&mut a, p, &file)?;
     camera::data(&mut a, p, &file);
     stream::data(&mut a, p, &file);
+    points::data(&mut a, p, &file)?;
     maps::data(&mut a, p, &file)?;
     maps::picture(&mut a, p, &file);
     anims::step(&mut a, p, &file)?;
