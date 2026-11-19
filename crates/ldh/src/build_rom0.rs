@@ -1,18 +1,24 @@
 //! `ldh build`'s refusal of a program whose code and data pass ROM0 and
 //! bank 1, the banks the backend places in until it switches banks (06 ▸
-//! Banking; leaf `U88aro`; patterns.md Errata 44): RGBDS's refusal read by
-//! ldh-gb ([`ldh_gb::rom0_overflow`]),
-//! the size measured by a second build with the sections in ROMX
-//! ([`ldh_gb::measuring_asm`], [`ldh_gb::rom_bytes_used`]), and the error,
-//! `unsupported` (exit 5), naming the size and the limit, and the `.ldh`
-//! line of a section too big by itself. The measuring build runs only after a
-//! build failed so.
+//! Banking; patterns.md Errata 44): RGBDS's refusal read by ldh-gb
+//! ([`ldh_gb::rom0_overflow`]), the size measured by a second build with
+//! the sections in ROMX ([`ldh_gb::measuring_asm`], [`ldh_gb::rom_use`]),
+//! and the error naming the size, its bytes by class (code, tables, tiles)
+//! and the limit, and the `.ldh` line of a section too big by itself. The
+//! measuring build runs only after a build failed so.
+//!
+//! Under MBC5 the limit is the backend's, `unsupported` (exit 5). Under
+//! `rom: 32k` it is the cartridge's, so a size past it is the program's
+//! D-ROM-32K-OVERFLOW, `build_failed` (exit 4), at the manifest (leaf
+//! U88aro; rulings ▸ Eighty-fourth round 6).
 
 use std::path::Path;
 
-use ldh_gb::{FIXED_BYTES, Rom0Overflow, Rom0Size};
+use ldh_diag::Code;
+use ldh_gb::{FIXED_BYTES, Rom0Overflow, Rom0Size, RomUse};
 use ldh_gbcli::{BuildError, HarnessError};
 use ldh_help::ErrorCode;
+use ldh_ir::lir::RomLayout;
 
 use crate::error::CliError;
 use crate::measure::thousands;
@@ -29,50 +35,191 @@ pub(crate) fn overflow(
     }
 }
 
-/// The bytes `asm` takes, measured by building it with its sections in
-/// ROMX in `work`, or at least the bytes of a section RGBDS stopped; None
-/// when the measuring build fails otherwise.
-fn measure(gbcli: &Path, work: &Path, asm: &str) -> Option<(u32, bool)> {
+/// What the measuring build found: the bytes `asm` takes (`true`: the
+/// whole game; `false`: at least that many, a section RGBDS stopped), and
+/// the whole game's bytes by class where it linked.
+struct Measured {
+    size: Option<(u32, bool)>,
+    by_class: Option<RomUse>,
+}
+
+/// The measuring build of `measuring` (an assembly ldh-gb rewrote for
+/// it) in `work`.
+fn measure(gbcli: &Path, work: &Path, measuring: &str) -> Measured {
     let rom = work.join("measure.gb");
-    let made = ldh_gbcli::build_asm(gbcli, work, &ldh_gb::measuring_asm(asm), &rom);
+    let made = ldh_gbcli::build_asm(gbcli, work, measuring, &rom);
+    let none = Measured {
+        size: None,
+        by_class: None,
+    };
     match made {
         Ok(_) => {
-            let map = std::fs::read_to_string(rom.with_extension("map")).ok()?;
-            ldh_gb::rom_bytes_used(&map).map(|n| (n, true))
+            let Ok(map) = std::fs::read_to_string(rom.with_extension("map")) else {
+                return none;
+            };
+            let by_class = ldh_gb::rom_use(&map);
+            let total = by_class
+                .map(|u| u.total())
+                .or_else(|| ldh_gb::rom_bytes_used(&map));
+            Measured {
+                size: total.map(|n| (n, true)),
+                by_class,
+            }
         }
-        Err(_) => match overflow(&made)? {
-            Rom0Overflow::Section { bytes, .. } => Some((bytes, false)),
-            Rom0Overflow::Placement { .. } => None,
+        Err(_) => match overflow(&made) {
+            Some(Rom0Overflow::Section { bytes, .. }) => Measured {
+                size: Some((bytes, false)),
+                by_class: None,
+            },
+            _ => none,
         },
     }
 }
 
+/// Where the program's diagnostic about its cartridge stands: its
+/// manifest, `file:line:col`, or the first file's start.
+pub(crate) struct ManifestAt(pub String);
+
 /// The refusal of the game at `path`, whose assembly `asm` overflowed ROM0
-/// as `o` says; the measuring build, if one is needed, runs in `work`.
+/// as `o` says, for cartridge `layout` declared at `at`; the measuring
+/// build, if one is needed, runs in `work`.
 pub(crate) fn refusal(
     path: &str,
+    (layout, at): (RomLayout, &ManifestAt),
     gbcli: &Path,
     work: &Path,
     asm: &str,
     o: &Rom0Overflow,
 ) -> CliError {
-    // One section too big is at its line; sections that together pass
-    // ROM0 are the whole game's, wherever the linker gave up.
-    let at = match o {
-        Rom0Overflow::Section { section, .. } => ldh_gb::section_source(&format!("\"{section}\""))
-            .map(|s| format!("{}:{}: in {}: ", s.file, s.line, s.owner))
-            .unwrap_or_default(),
-        Rom0Overflow::Placement { .. } => String::new(),
+    let section = match o {
+        Rom0Overflow::Section { section, .. } | Rom0Overflow::Bank { section, .. } => {
+            ldh_gb::section_source(&format!("\"{section}\""))
+        }
+        Rom0Overflow::Placement { .. } => None,
     };
-    let size = match o {
-        Rom0Overflow::Section { bytes, .. } => Some((*bytes, false)),
-        Rom0Overflow::Placement { .. } => measure(gbcli, work, asm),
+    let measured = match o {
+        Rom0Overflow::Section { bytes, .. } => Measured {
+            size: Some((*bytes, false)),
+            by_class: None,
+        },
+        Rom0Overflow::Bank { bytes, .. } => {
+            // ROMX banks hold no more than ROM0, so this one links flat.
+            let flat = measure(gbcli, work, &ldh_gb::flat_measuring_asm(asm));
+            return bank_refusal(path, section.as_ref(), *bytes, &flat);
+        }
+        Rom0Overflow::Placement { .. } => measure(gbcli, work, &ldh_gb::measuring_asm(asm)),
     };
     let limit = thousands(u64::from(FIXED_BYTES));
+    let size = ldh_gb::rom0_size(measured.size);
+    if layout == RomLayout::Plain32k {
+        match (size, measured.by_class) {
+            (Rom0Size::Past(n), Some(u)) => {
+                let args = [
+                    ("total", thousands(u64::from(n))),
+                    ("limit", limit),
+                    ("code", thousands(u64::from(u.code))),
+                    ("tables", thousands(u64::from(u.tables))),
+                    ("tiles", thousands(u64::from(u.tiles))),
+                ];
+                return cartridge_full(&at.0, Code::Rom32kOverflow.message_template(), &args);
+            }
+            (Rom0Size::AtLeast(n), _) => {
+                let (place, owner) = section.as_ref().map_or_else(
+                    || (at.0.clone(), String::new()),
+                    |s| (format!("{}:{}", s.file, s.line), s.owner.clone()),
+                );
+                let args = [
+                    ("section", owner),
+                    ("bytes", thousands(u64::from(n))),
+                    ("limit", limit),
+                ];
+                return cartridge_full(&place, Code::Rom32kOverflow.also_templates()[0], &args);
+            }
+            // Within the limit, or unmeasured: the backend's placement.
+            _ => {}
+        }
+    }
+    backend_refusal(path, section.as_ref(), size, measured.by_class, o)
+}
+
+/// D-ROM-32K-OVERFLOW at `place`, its message `template` filled with
+/// `args`, as `build_failed` (exit 4).
+fn cartridge_full(place: &str, template: &str, args: &[(&str, String)]) -> CliError {
+    let args: Vec<(&str, &str)> = args.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let fill = |t: &str| ldh_diag::fill(t, &args).unwrap_or_else(|_| t.to_owned());
+    CliError::new(
+        ErrorCode::BuildFailed,
+        format!(
+            "{place}: {}: {}",
+            Code::Rom32kOverflow.name(),
+            fill(template)
+        ),
+        fill(Code::Rom32kOverflow.remedy_template()),
+    )
+}
+
+/// The backend's refusal of one section of `bytes` bigger than a 16 KB
+/// bank, `unsupported` (exit 5), with the whole game's bytes by class
+/// where the flat measuring build gave them.
+fn bank_refusal(
+    path: &str,
+    section: Option<&ldh_gb::SectionSource>,
+    bytes: u32,
+    flat: &Measured,
+) -> CliError {
+    let at = section
+        .map(|s| format!("{}:{}: in {}: ", s.file, s.line, s.owner))
+        .unwrap_or_default();
+    let game = match (flat.size, flat.by_class) {
+        (Some((n, true)), Some(u)) => format!(
+            "; the game's code and data take {} bytes (code {}, tables {}, tiles {})",
+            thousands(u64::from(n)),
+            thousands(u64::from(u.code)),
+            thousands(u64::from(u.tables)),
+            thousands(u64::from(u.tiles))
+        ),
+        _ => String::new(),
+    };
+    CliError::new(
+        ErrorCode::Unsupported,
+        format!(
+            "{at}this section takes {} bytes, past the {} one bank holds{game}: the backend places each section in one bank until it switches banks",
+            thousands(u64::from(bytes)),
+            thousands(u64::from(ldh_gb::ROM0_BYTES))
+        ),
+        format!(
+            "ldh run {path} runs it on the interpreter; a game whose sections each fit a bank builds"
+        ),
+    )
+}
+
+/// The backend's refusal, `unsupported` (exit 5): the program passes the
+/// banks it places in until it switches banks.
+fn backend_refusal(
+    path: &str,
+    section: Option<&ldh_gb::SectionSource>,
+    size: Rom0Size,
+    by_class: Option<RomUse>,
+    o: &Rom0Overflow,
+) -> CliError {
+    // One section too big is at its line; sections that together pass
+    // ROM0 are the whole game's, wherever the linker gave up.
+    let at = section
+        .map(|s| format!("{}:{}: in {}: ", s.file, s.line, s.owner))
+        .unwrap_or_default();
+    let limit = thousands(u64::from(FIXED_BYTES));
+    let classes = by_class.map_or_else(String::new, |u| {
+        format!(
+            " (code {}, tables {}, tiles {})",
+            thousands(u64::from(u.code)),
+            thousands(u64::from(u.tables)),
+            thousands(u64::from(u.tiles))
+        )
+    });
     let tail = "the backend places scripts in bank 1 and the rest in ROM0 until it switches banks";
-    let message = match ldh_gb::rom0_size(size) {
+    let message = match size {
         Rom0Size::Past(n) => format!(
-            "{at}the game's code and data take {} bytes, past the {limit} of ROM0 and bank 1: {tail}",
+            "{at}the game's code and data take {} bytes, past the {limit} of ROM0 and bank 1{classes}: {tail}",
             thousands(u64::from(n))
         ),
         Rom0Size::AtLeast(n) => format!(
@@ -80,7 +227,7 @@ pub(crate) fn refusal(
             thousands(u64::from(n))
         ),
         Rom0Size::Within(n) => format!(
-            "{at}the game's code and data take {} bytes of the {limit} of ROM0 and bank 1, but the linker could place {} nowhere in its bank beside the sections there: {tail}",
+            "{at}the game's code and data take {} bytes of the {limit} of ROM0 and bank 1{classes}, but the linker could place {} nowhere in its bank beside the sections there: {tail}",
             thousands(u64::from(n)),
             overflowing(o)
         ),
@@ -101,7 +248,9 @@ pub(crate) fn refusal(
 /// The section the overflow names, quoted for the refusal.
 fn overflowing(o: &Rom0Overflow) -> String {
     match o {
-        Rom0Overflow::Placement { section } | Rom0Overflow::Section { section, .. } => {
+        Rom0Overflow::Placement { section }
+        | Rom0Overflow::Section { section, .. }
+        | Rom0Overflow::Bank { section, .. } => {
             format!("section `{section}`")
         }
     }

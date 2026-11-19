@@ -1,4 +1,4 @@
-game Depths { target: dmg, edition: 1 }
+game Depths { target: dmg, edition: 1, sram: 8192 }
 
 use std.grid { Cell, Gridded }
 use std.wipes

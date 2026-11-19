@@ -136,6 +136,18 @@ const EXAMPLES: &[(&str, &str)] = &[
     ),
     ("D-SRAM-SIZE", include_str!("../text/codes/D-SRAM-SIZE.md")),
     (
+        "D-ROM-LAYOUT",
+        include_str!("../text/codes/D-ROM-LAYOUT.md"),
+    ),
+    (
+        "D-NO-SAVE-RAM",
+        include_str!("../text/codes/D-NO-SAVE-RAM.md"),
+    ),
+    (
+        "D-SAVE-NEEDS-SRAM",
+        include_str!("../text/codes/D-SAVE-NEEDS-SRAM.md"),
+    ),
+    (
         "D-EMIT-MISMATCH",
         include_str!("../text/codes/D-EMIT-MISMATCH.md"),
     ),

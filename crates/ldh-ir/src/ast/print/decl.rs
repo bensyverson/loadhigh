@@ -17,6 +17,9 @@ impl Printer<'_> {
             if let Some(e) = game.edition {
                 settings.push(format!("edition: {e}"));
             }
+            if let Some(r) = game.rom.spelling() {
+                settings.push(format!("rom: {r}"));
+            }
             if let Some(s) = game.sram {
                 settings.push(format!("sram: {s}"));
             }

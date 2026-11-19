@@ -9,20 +9,24 @@
 //! the target's profile, and the code that realizes them (patterns.md) is
 //! the backend's.
 
+mod cartridge;
 mod code;
 mod maps;
 mod scalar;
+mod sound;
 mod sprites;
 
 use serde::{Deserialize, Serialize};
 
 use crate::input::Button;
 
+pub use cartridge::{Cartridge, RomLayout};
 pub use code::{
     Arith, ArrayAt, Block, BlockId, Compare, Cond, EmitVia, EndAction, Op, Operand, Ring, Term,
     TextPiece,
 };
 pub use maps::{LegendSpawn, Map, SceneMap, ShownMap};
+pub use sound::Sound;
 pub use sprites::{Anim, ArtObject, Object, Sheet, SheetArt, Sprites};
 
 /// The tile a background map cell never written shows: kept blank (all
@@ -96,26 +100,9 @@ pub struct Program {
     /// The sound service, when the program reaches std.sound.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<Sound>,
-}
-
-/// The sound service on the ROM (04 §7a; 06 ▸ Interrupts step 5a;
-/// patterns.md Errata 48): where std.sound's image is, which the
-/// hardware layer's handoff and sound step read, and the effect player.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Sound {
-    /// `image`'s 18 bytes, `cells`' 16, `pending`'s 4 marks, and the
-    /// bytes `fresh`, `mix_master` and `mix_pan`.
-    pub image: u16,
-    pub cells: u16,
-    pub pending: u16,
-    pub fresh: u16,
-    pub master: u16,
-    pub pan: u16,
-    /// The effect player, an index of [`Program::routines`], when the
-    /// program declares an inline tone: called as each tick publishes,
-    /// before the marks move to the latch (04 §7a ▸ An inline tone).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub effects: Option<usize>,
+    /// The cartridge its header names.
+    #[serde(default, skip_serializing_if = "Cartridge::is_default")]
+    pub cartridge: Cartridge,
 }
 
 /// The write queue's visible lane (04 §7; 06 ▸ Memory layout): the

@@ -3,8 +3,8 @@
 //! measurements (04 ▸ 7, rulings ▸ Fourteenth round 2).
 
 use crate::{
-    FrameRate, Maps, Oam, ObjectPriority, Palettes, Profile, Region, Rom, Screen, Target, Voice,
-    Vram, WriteBudget,
+    FrameRate, Maps, Oam, ObjectPriority, Palettes, Profile, Region, Rom, RomLayout, Screen,
+    Target, Voice, Vram, WriteBudget,
 };
 
 pub(crate) const PROFILE: Profile = Profile {
@@ -47,6 +47,8 @@ pub(crate) const PROFILE: Profile = Profile {
         bank_bytes: 16 * 1024,
         max_bytes: 8 * 1024 * 1024,
     },
+    // MBC5, or 32 KB with no mapper (rulings ▸ Eighty-fifth round 1).
+    rom_layouts: &[RomLayout::Mbc5, RomLayout::Plain32k],
     // MBC5 save RAM: one 8 KiB bank, or four (05 ▸ Save/SRAM).
     sram_sizes: &[8 * 1024, 32 * 1024],
     // BGP, OBP0 and OBP1.

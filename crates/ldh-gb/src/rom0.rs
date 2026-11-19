@@ -27,6 +27,9 @@ pub enum Rom0Overflow {
     /// rgbasm stopped section `section` at `bytes`, past what any section
     /// may hold.
     Section { section: String, bytes: u32 },
+    /// rgblink refused section `section`, of `bytes`, as bigger than one
+    /// 16 KB bank, the most a ROM0 or ROMX section may hold.
+    Bank { section: String, bytes: u32 },
 }
 
 /// The ROM0 overflow `message` (gbcli's build error, RGBDS's words in it)
@@ -43,6 +46,18 @@ pub fn rom0_overflow(message: &str) -> Option<Rom0Overflow> {
     }
     let at = message.find("Section \"")?;
     let rest = &message[at..];
+    if let Some(big) = rest.find("is bigger than the max size for that type: $") {
+        let hex: String = rest[big..]
+            .split('$')
+            .nth(1)?
+            .chars()
+            .take_while(char::is_ascii_hexdigit)
+            .collect();
+        return Some(Rom0Overflow::Bank {
+            section: quoted(rest)?,
+            bytes: u32::from_str_radix(&hex, 16).ok()?,
+        });
+    }
     let grew = rest.find("grew too big")?;
     let reached = rest[grew..].split("reached 0x").nth(1)?;
     let hex: String = reached
@@ -55,13 +70,34 @@ pub fn rom0_overflow(message: &str) -> Option<Rom0Overflow> {
     })
 }
 
+/// `asm` unchanged but for its header, which names no MBC, so gbcli links
+/// it as one flat 32 KB bank (`rgblink -t`), where a section may pass
+/// 16 KB: the build that measures a game with one section bigger than a
+/// bank ([`Rom0Overflow::Bank`]), which [`measuring_asm`]'s ROMX banks
+/// could not hold either.
+pub fn flat_measuring_asm(asm: &str) -> String {
+    asm.lines()
+        .map(|line| crate::cartridge::flat_header(line).unwrap_or_else(|| line.to_owned()))
+        .fold(String::with_capacity(asm.len()), |mut out, line| {
+            out.push_str(&line);
+            out.push('\n');
+            out
+        })
+}
+
 /// `asm` with every floating ROM0 or bank 1 section floating in any ROMX
-/// bank instead, for the build that measures it; sections at a fixed
-/// address stay.
+/// bank instead, for the build that measures it, and its header naming
+/// MBC5, which switches those banks, whatever the game's layout; sections
+/// at a fixed address stay.
 pub fn measuring_asm(asm: &str) -> String {
     let bank1 = format!(", {BANK1}");
     let mut out = String::with_capacity(asm.len());
     for line in asm.lines() {
+        if let Some(header) = crate::cartridge::measuring_header(line) {
+            out.push_str(&header);
+            out.push('\n');
+            continue;
+        }
         match line
             .strip_suffix(", ROM0")
             .or_else(|| line.strip_suffix(bank1.as_str()))

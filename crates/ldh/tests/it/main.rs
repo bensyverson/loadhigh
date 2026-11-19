@@ -1,5 +1,6 @@
 mod assets_objects;
 mod assets_plan;
+mod cartridge;
 mod cli;
 mod cli_build;
 mod cli_constants;

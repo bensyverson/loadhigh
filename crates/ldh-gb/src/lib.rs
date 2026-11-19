@@ -24,6 +24,7 @@ mod arith;
 mod arrays;
 mod asm;
 mod calls;
+mod cartridge;
 mod chain;
 mod code;
 mod cond;
@@ -50,9 +51,10 @@ use ldh_ir::lir::{Program, Raise, ScriptOwner};
 
 use crate::asm::{Asm, hex};
 
+pub use cartridge::{RomClass, RomUse, rom_class, rom_use};
 pub use rom0::{
-    BANK1, FIXED_BYTES, ROM0_BYTES, Rom0Overflow, Rom0Size, measuring_asm, rom_bytes_used,
-    rom0_overflow, rom0_size,
+    BANK1, FIXED_BYTES, ROM0_BYTES, Rom0Overflow, Rom0Size, flat_measuring_asm, measuring_asm,
+    rom_bytes_used, rom0_overflow, rom0_size,
 };
 
 /// The hardware layer, ported from the spikes' runtime includes.
@@ -148,6 +150,7 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     hud::constants(&mut a, p)?;
     anims::constants(&mut a, p);
     sound::constants(&mut a, p);
+    cartridge::constants(&mut a, p)?;
     embed(&mut a, RUNTIME);
     if p.queue.is_some() {
         embed(&mut a, QUEUE);

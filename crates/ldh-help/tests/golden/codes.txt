@@ -77,6 +77,7 @@ ldh help <CODE> shows one code's page:
   D-BAND-NOT-TABLE                 error    band lines {lines} computes {expr} per line (≈ {cost} M-cycles)
   D-WRAM-OVERFLOW                  error    scene {scene} needs {need} bytes; {available} available. Largest: {largest}
   D-ROM-OVERFLOW                   error    bank {bank} overflows by {over} bytes: {contents}
+  D-ROM-32K-OVERFLOW               error    the game takes {total} bytes, past the {limit} of rom: 32k: code {code}, tables {tables}, tiles {tiles}
   D-ASM-UNDECLARED-ACCESS          error    asm {asm} writes {symbol}, not in writes []
   D-ASSET-MISSING                  error    {kind} {name}: {path} not found
   D-ASSET-FRAME-COUNT              error    {file} has {have} frames; the declaration names {named}
@@ -145,6 +146,9 @@ ldh help <CODE> shows one code's page:
   D-SETTING-TWICE                  error    scene {scene} has a second {setting} line; the first is at :{line}
   D-TYPE-AS-VALUE                  error    {name} is the {kind} {name}, a type, not a value
   D-SRAM-SIZE                      error    sram: {value} is no size a {target} cartridge offers
+  D-ROM-LAYOUT                     error    rom: {value} is no layout a {target} cartridge offers
+  D-NO-SAVE-RAM                    error    var {name} is saved, but a rom: 32k cartridge has no save RAM
+  D-SAVE-NEEDS-SRAM                error    game {game} saves at {at} but declares no sram:
   D-MAP-OPTION                     error    map {map} {problem}
   D-LEGEND-NO-TILE                 error    legend entry {ch} of map {map} names no tile kind, so no part says what its cells show
   D-LEGEND-SPAWN-SINGLE            error    legend entry {ch} of map {map} spawns {kind} on {cells} cells, but {kind} with no pool is one actor, so only one cell would make it

@@ -20,7 +20,7 @@ Evidence markers are the design set's: **[V]** verified against a named source, 
 A boss lair: the floor opens with a wipe, two torches burn, water ripples, and an ogre three cells square stands on the background. The hero moves on `std.grid`.
 
 ```ldh
-game Depths { target: dmg, edition: 1 }
+game Depths { target: dmg, edition: 1, sram: 8192 }
 
 use std.grid { Cell, Gridded }
 use std.wipes

@@ -71,12 +71,14 @@ fn a_manifest_field_written_twice_is_refused_at_the_later_one() {
     );
 }
 
-/// `sram: 8k` is a syntax error at `k`; the checker, run on that tree,
+/// `sram: 8 k` is a syntax error at `k`; the checker, run on that tree,
 /// must not add `sram: 8 is no size` for the half it parsed (review rv15
-/// H1).
+/// H1). This was `sram: 8k` until `8k` became one token (leaf U88aro,
+/// rulings ▸ Eighty-fifth round 1), which the checker now judges whole
+/// (cartridge.rs ▸ sram_8k_is_no_size).
 #[test]
 fn a_size_the_parser_refused_gets_no_second_diagnostic() {
-    let parse = ldh_syntax::check("t.ldh", "game G { target: dmg, edition: 1, sram: 8k }\n");
+    let parse = ldh_syntax::check("t.ldh", "game G { target: dmg, edition: 1, sram: 8 k }\n");
     assert!(!parse.errors().is_empty());
     let parses = [parse];
     let got: Vec<String> = ldh_check::check(&parses)

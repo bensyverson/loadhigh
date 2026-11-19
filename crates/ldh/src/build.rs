@@ -130,8 +130,17 @@ pub(crate) fn build_into(
         .map_or(0, |d| d.as_nanos());
     let work = std::env::temp_dir().join(format!("ldh-build-{}-{nanos}", std::process::id()));
     let made = ldh_gbcli::build_asm(&gbcli(), &work, &asm, rom);
-    let refused = crate::build_rom0::overflow(&made)
-        .map(|o| crate::build_rom0::refusal(path, &gbcli(), &work.join("measure"), &asm, &o));
+    let refused = crate::build_rom0::overflow(&made).map(|o| {
+        let at = manifest_at(g);
+        crate::build_rom0::refusal(
+            path,
+            (lir.cartridge.layout, &at),
+            &gbcli(),
+            &work.join("measure"),
+            &asm,
+            &o,
+        )
+    });
     let _ = std::fs::remove_dir_all(&work);
     if let Some(e) = refused {
         return Err(e);
@@ -141,6 +150,26 @@ pub(crate) fn build_into(
     let file = rom.with_extension("layout.json");
     std::fs::write(&file, layout.to_json()).map_err(|e| io_error(&file, &e))?;
     Ok(layout)
+}
+
+/// Where game `g`'s manifest stands, `file:line:col`, which a diagnostic
+/// about its cartridge names; the first file's start where it has none.
+fn manifest_at(g: &game::Game) -> crate::build_rom0::ManifestAt {
+    let checked = ldh_check::check(&g.parses);
+    let at = checked.typed.game.as_ref().and_then(|game| {
+        let parse = g.parses.get(game.origin.file.0 as usize)?;
+        let span = parse.span(
+            game.origin.span.start as usize,
+            game.origin.span.end as usize,
+        );
+        Some(format!("{}:{}:{}", span.file, span.line, span.col))
+    });
+    let first = || {
+        g.parses
+            .first()
+            .map_or_else(String::new, |p| format!("{}:1:1", p.file_name()))
+    };
+    crate::build_rom0::ManifestAt(at.unwrap_or_else(first))
 }
 
 /// The game at `path`, loaded as `g`, lowered, rewritten by `passes` and

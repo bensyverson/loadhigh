@@ -97,6 +97,9 @@ pub struct Profile {
     /// layout, the stack row).
     pub stack_bytes: u16,
     pub rom: Rom,
+    /// The cartridge layouts a program may build for, the default first
+    /// (06 ▸ Banking; rulings ▸ Eighty-fifth round 1).
+    pub rom_layouts: &'static [RomLayout],
     /// The save memory sizes a cartridge offers, in bytes: what `game {
     /// sram: N }` may name (rulings ▸ Forty-second round 2).
     pub sram_sizes: &'static [u32],
@@ -237,6 +240,54 @@ impl Region {
     pub const fn end(self) -> u16 {
         // `new` keeps start + len - 1 within u16.
         self.start + (self.len - 1)
+    }
+}
+
+/// A cartridge layout (06 ▸ Banking; rulings ▸ Eighty-fourth round 6,
+/// Eighty-fifth round 1): MBC5, the default, or a plain 32 KB ROM with no
+/// mapper and no save RAM, which `game { rom: 32k }` asks for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum RomLayout {
+    /// MBC5, what a manifest with no `rom:` builds for.
+    #[default]
+    Mbc5,
+    /// `rom: 32k`: banks 0 and 1, always mapped, and no RAM.
+    Plain32k,
+}
+
+impl RomLayout {
+    /// How `rom:` spells it; the default has no spelling.
+    pub const fn spelling(self) -> Option<&'static str> {
+        match self {
+            RomLayout::Mbc5 => None,
+            RomLayout::Plain32k => Some("32k"),
+        }
+    }
+
+    /// The layout `rom:` names by `s`, if any.
+    pub fn from_spelling(s: &str) -> Option<Self> {
+        [RomLayout::Mbc5, RomLayout::Plain32k]
+            .into_iter()
+            .find(|l| l.spelling() == Some(s))
+    }
+
+    /// Whether a mapper switches banks.
+    pub const fn has_mapper(self) -> bool {
+        matches!(self, RomLayout::Mbc5)
+    }
+
+    /// Whether the cartridge can carry save RAM (`sram:`).
+    pub const fn has_save_ram(self) -> bool {
+        matches!(self, RomLayout::Mbc5)
+    }
+
+    /// The most ROM the layout holds, where it is fixed by the layout and
+    /// not by the mapper ([`Rom::max_bytes`]).
+    pub const fn max_bytes(self) -> Option<u32> {
+        match self {
+            RomLayout::Mbc5 => None,
+            RomLayout::Plain32k => Some(32 * 1024),
+        }
     }
 }
 

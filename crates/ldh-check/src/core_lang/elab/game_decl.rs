@@ -1,8 +1,8 @@
 //! The manifest `game` into the typed AST (07 ▸ the manifest; 05 ▸ Text
-//! and font): `target:`, `edition:`, `sram:` and `font:`, each as the
-//! checker validated it (items.rs: D-UNKNOWN-TARGET, D-SRAM-SIZE). A
-//! setting no part designs (spike s4's `type_ticks`, gap G33) or a value
-//! the typed field cannot hold is a gap.
+//! and font): `target:`, `edition:`, `rom:`, `sram:` and `font:`, each as
+//! the checker validated it (items.rs: D-UNKNOWN-TARGET, D-SRAM-SIZE,
+//! D-ROM-LAYOUT). A setting no part designs (spike s4's `type_ticks`, gap
+//! G33) or a value the typed field cannot hold is a gap.
 //!
 //! A game has one manifest (rulings ▸ Sixty-sixth round 1; 07 ▸ `--target
 //! T`, Revision 29): each `game` after the program's first, in source order
@@ -13,6 +13,7 @@
 use ldh_diag::Code;
 use ldh_ir::ast::{AssetKind, Game, Origin, Program, Span};
 use ldh_syntax::ast::{Item, ItemKind, Node};
+use ldh_target::RomLayout;
 
 use super::super::stmt::Program as Core;
 use super::{Decls, Elab, Reported};
@@ -45,7 +46,7 @@ pub(super) fn game(
         }
     };
     for f in field_names(item) {
-        if !matches!(f.text, "target" | "edition" | "sram" | "font") {
+        if !matches!(f.text, "target" | "edition" | "rom" | "sram" | "font") {
             return Some(format!("a game setting no part designs: {}", f.text));
         }
     }
@@ -57,6 +58,14 @@ pub(super) fn game(
         },
     };
     // The edition is typed with the items, a position (game_edition).
+    let rom = match text("rom") {
+        None => RomLayout::default(),
+        Some(r) => match RomLayout::from_spelling(&r) {
+            Some(l) => l,
+            // D-ROM-LAYOUT (decl_items.rs ▸ game_rom).
+            None => return Some(format!("a game rom that is no layout: {r}")),
+        },
+    };
     let sram = match int("sram") {
         Ok(s) => s,
         Err(why) => return Some(why),
@@ -75,6 +84,7 @@ pub(super) fn game(
         origin,
         target,
         edition: None,
+        rom,
         sram,
         font,
     });

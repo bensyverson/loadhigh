@@ -4,6 +4,7 @@ mod bands;
 mod build_deadline;
 mod built_roms;
 mod calls;
+mod cartridge;
 mod cell16_settile;
 mod compare;
 mod compare_display;

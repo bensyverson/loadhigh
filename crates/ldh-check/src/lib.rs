@@ -95,6 +95,7 @@ mod program;
 mod raster;
 mod recycle;
 mod ring_method;
+mod save_ram;
 mod scene_current;
 mod shown_params;
 mod single_kind;

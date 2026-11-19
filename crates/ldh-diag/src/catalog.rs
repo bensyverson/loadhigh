@@ -467,6 +467,12 @@ catalog! {
         "bank {bank} overflows by {over} bytes: {contents}",
         "put the map in its own bank group (bank {group}), or split the scene",
         [("bank", "3"), ("over", "1,200"), ("contents", "map level2 (9,000) …"), ("group", "level2_data")];
+    Rom32kOverflow = "D-ROM-32K-OVERFLOW", Never,
+        "the game takes {total} bytes, past the {limit} of rom: 32k: code {code}, tables {tables}, tiles {tiles}",
+        "shrink the largest; a rom: 32k cartridge has no banks to spill into",
+        [("total", "33,120"), ("limit", "32,768"), ("code", "24,100"), ("tables", "5,000"), ("tiles", "4,020")],
+        also "{section} takes at least {bytes} bytes by itself, past the {limit} of rom: 32k",
+        [("section", "S0.main"), ("bytes", "40,596"), ("limit", "32,768")];
     AsmUndeclaredAccess = "D-ASM-UNDECLARED-ACCESS", Never,
         "asm {asm} writes {symbol}, not in writes []",
         "add it to writes",
@@ -776,6 +782,22 @@ catalog! {
         "sram: {value} is no size a {target} cartridge offers",
         "write one of {sizes}, a byte count",
         [("value", "8000"), ("target", "dmg"), ("sizes", "8192, 32768")];
+    RomLayout = "D-ROM-LAYOUT", Never,
+        "rom: {value} is no layout a {target} cartridge offers",
+        "write rom: 32k for 32 KB with no mapper, or leave rom: out for MBC5",
+        [("value", "64k"), ("target", "dmg")];
+    NoSaveRam = "D-NO-SAVE-RAM", Never,
+        "var {name} is saved, but a rom: 32k cartridge has no save RAM",
+        "delete rom: 32k to build for MBC5, which can carry save RAM, or save nothing",
+        [("name", "best")],
+        also "sram: {value} asks for save RAM, which a rom: 32k cartridge has none of",
+        [("value", "8192")],
+        also "{call} reads or writes save RAM, which a rom: 32k cartridge has none of",
+        [("call", "save(0)")];
+    SaveNeedsSram = "D-SAVE-NEEDS-SRAM", Never,
+        "game {game} saves at {at} but declares no sram:",
+        "declare save RAM in game {game}: sram: 8192 for 8 KiB, or 32768",
+        [("game", "Demo"), ("at", ":12")];
     MapOption = "D-MAP-OPTION", Never,
         "map {map} {problem}",
         "{fix}",

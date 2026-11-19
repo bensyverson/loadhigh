@@ -4,13 +4,14 @@
 //! (a record's, union's, variant's, protocol's, enum's, owner's, game's
 //! fields and a callable's parameters), D-SHADOWS-BUILTIN for a top-level
 //! binding or an owner's field, D-INOUT-IN-TASK, W-TASK-COPIES-ARG,
-//! D-PROTOCOL-FIELD-MISSING, D-UNKNOWN-TARGET, D-SRAM-SIZE,
+//! D-PROTOCOL-FIELD-MISSING, D-UNKNOWN-TARGET, D-SRAM-SIZE, D-ROM-LAYOUT,
 //! D-TABLE-PAYLOAD-UNION, D-RNG-SEED-ZERO, D-SAVED-REFERENCE and
 //! D-UNKNOWN-FRAME for a sprite's animation list (looks.rs ▸ anim_frames);
 //! a sprite's part names are decl_items.rs's, with a manifest's. Each keeps
 //! the walk's wording, span and item.
 //! D-TYPE-HOLDS-ITSELF reads the whole program's records and unions at
-//! once, since a cycle may cross files (holds_itself.rs).
+//! once, since a cycle may cross files (holds_itself.rs), and
+//! D-NO-SAVE-RAM the manifest's `rom:` against every file (save_ram.rs).
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::Parse;
@@ -44,6 +45,7 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
         }
     }
     out.extend(crate::holds_itself::check(program));
+    out.extend(crate::save_ram::check(program));
     out
 }
 
@@ -136,6 +138,7 @@ impl<'a> Decls<'a, '_> {
             ItemKind::Game => {
                 self.label = format!("game {name}");
                 self.game_target(item, name);
+                self.game_rom(item);
                 self.game_sram(item);
                 let fields = crate::check_sources::field_names(item);
                 self.names_twice(&fields, &format!("game {name}"));

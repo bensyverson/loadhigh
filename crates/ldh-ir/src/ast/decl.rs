@@ -72,6 +72,9 @@ pub struct Game {
     pub target: Target,
     /// `edition:`, where written.
     pub edition: Option<u32>,
+    /// `rom:`, the cartridge layout, or MBC5 where the manifest names none
+    /// (06 ▸ Banking; rulings ▸ Eighty-fifth round 1).
+    pub rom: ldh_target::RomLayout,
     /// `sram:`, a byte count from the target's cartridge sizes.
     pub sram: Option<u32>,
     /// `font:`, the fixed font that replaces the built-in one.

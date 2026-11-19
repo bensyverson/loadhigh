@@ -169,5 +169,8 @@ pub enum NodeKind {
     Args,
     Arg,
     FieldInit,
+    /// `32k`: a manifest setting's value in kibibytes (rulings ▸
+    /// Eighty-fifth round 1).
+    Kilobytes,
     Type,
 }

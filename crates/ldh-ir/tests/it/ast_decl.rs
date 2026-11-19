@@ -82,6 +82,7 @@ fn extras() -> Program {
         origin: at(),
         target: Target::Dmg,
         edition: Some(1),
+        rom: ldh_target::RomLayout::Mbc5,
         sram: Some(8192),
         font: Some(AssetId(3)),
     });

@@ -493,5 +493,6 @@ pub(crate) fn lower(
         maps,
         tables,
         sound,
+        cartridge: lir::Cartridge::of(m.p.game.as_ref()),
     })
 }

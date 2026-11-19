@@ -257,6 +257,12 @@ impl Lexer<'_> {
             self.eat_while(|b| b.is_ascii_digit());
             return TokenKind::Fixed;
         }
+        // `32k`, unless the `k` starts a longer word (`32kb`).
+        let next = self.peek(1);
+        if self.peek(0) == b'k' && !(next.is_ascii_alphanumeric() || next == b'_') {
+            self.pos += 1;
+            return TokenKind::Kilobytes;
+        }
         TokenKind::Int
     }
 

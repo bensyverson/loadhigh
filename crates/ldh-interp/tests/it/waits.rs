@@ -15,7 +15,8 @@ use ldh_interp::{Control, STEPS_PER_TICK, TestOptions, TestOutcome, run_tests};
 
 use crate::support::{check, parse_clean};
 
-const HEAD: &str = "game Waits { target: dmg, edition: 1 }\n";
+// `sram:` lets a test save (D-SAVE-NEEDS-SRAM); the interpreter ignores it.
+const HEAD: &str = "game Waits { target: dmg, edition: 1, sram: 8192 }\n";
 
 /// Each test of `source` (after `HEAD`) and how it ended, by name.
 pub(crate) fn outcomes(source: &str) -> Vec<(String, TestOutcome)> {

@@ -1,7 +1,7 @@
 //! The declaration-level checks of a manifest `game` and a sprite's part
 //! names, in the post-pass after the walk (decl_checks.rs): D-UNKNOWN-TARGET,
-//! D-SRAM-SIZE, D-PART-NAME-TAKEN, and D-MEMBER-TWICE for a variant named
-//! twice in one part.
+//! D-ROM-LAYOUT, D-SRAM-SIZE, D-PART-NAME-TAKEN, and D-MEMBER-TWICE for a
+//! variant named twice in one part.
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{Item, Name};
@@ -37,9 +37,39 @@ impl<'a> Decls<'a, '_> {
         self.push(d);
     }
 
+    /// D-ROM-LAYOUT: manifest `game`'s `rom:` names no cartridge layout of
+    /// its target's (rulings ▸ Eighty-fifth round 1): `32k` is the one
+    /// spelled, MBC5 the default and unspelled. A value the parser stopped
+    /// inside is its syntax error's.
+    pub(crate) fn game_rom(&mut self, game: &Item<'a>) {
+        let Some(value) = crate::check_sources::field_value(game, "rom") else {
+            return;
+        };
+        if !crate::check_sources::field_closed(game, "rom") {
+            return;
+        }
+        let written = value.text().trim();
+        let target = crate::check_sources::target_value(game)
+            .and_then(|v| v.text().trim().parse::<ldh_target::Target>().ok())
+            .unwrap_or(crate::check_sources::DEFAULT_TARGET);
+        let profile = target.profile();
+        if ldh_target::RomLayout::from_spelling(written)
+            .is_some_and(|l| profile.rom_layouts.contains(&l))
+        {
+            return;
+        }
+        let (start, end) = value.range();
+        self.report(
+            Code::RomLayout,
+            start,
+            end,
+            &[("value", written), ("target", profile.target.name())],
+        );
+    }
+
     /// D-SRAM-SIZE: manifest `game`'s `sram:` is not a byte count from the
     /// sizes its target's cartridge offers (rulings ▸ Forty-second round 2).
-    /// A value the parser stopped inside (`sram: 8k`, a syntax error at
+    /// A value the parser stopped inside (`sram: 8 k`, a syntax error at
     /// `k`) is not judged: its syntax error is the one diagnostic.
     pub(crate) fn game_sram(&mut self, game: &Item<'a>) {
         let Some(value) = crate::check_sources::field_value(game, "sram") else {

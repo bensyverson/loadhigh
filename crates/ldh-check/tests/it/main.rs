@@ -5,6 +5,7 @@ mod bare_frames;
 mod brace_escapes;
 mod budget_clear;
 mod by_value_exclusivity;
+mod cartridge;
 mod cfg;
 mod collection_index;
 mod compound_core_code;

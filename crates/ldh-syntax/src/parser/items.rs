@@ -24,7 +24,7 @@ fn item(p: &mut Parser) {
         "game" => node(p, N::Game, |p| {
             p.bump();
             p.name();
-            braced_commas(p, true, field_init);
+            braced_commas(p, true, manifest_setting);
         }),
         "use" => node(p, N::Use, |p| {
             p.bump();
@@ -233,11 +233,17 @@ pub(super) fn bracket_names(p: &mut Parser) {
     p.expect(T::RBrack, "`]`");
 }
 
-pub(super) fn field_init(p: &mut Parser) {
+/// A `game` manifest's setting: a field initializer whose value may also
+/// be a count of kibibytes, `rom: 32k` (rulings ▸ Eighty-fifth round 1).
+fn manifest_setting(p: &mut Parser) {
     node(p, N::FieldInit, |p| {
         p.name();
         p.expect(T::Colon, "`:`");
-        expr(p);
+        if p.at(T::Kilobytes) {
+            node(p, N::Kilobytes, |p| p.bump());
+        } else {
+            expr(p);
+        }
     });
 }
 

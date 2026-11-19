@@ -14,6 +14,9 @@ pub enum TokenKind {
     Fixed,
     /// `16x16`, one token.
     Size,
+    /// `32k`, a byte count in kibibytes, one token; only a manifest
+    /// setting's value takes it (rulings ▸ Eighty-fifth round 1).
+    Kilobytes,
     String,
     /// A quote of a string literal with holes, which the parser splits
     /// into quotes, text and holes (template.rs); never lexed.

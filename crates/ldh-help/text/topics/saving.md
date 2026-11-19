@@ -9,6 +9,7 @@ until the game calls restore.
   restore(0)                load slot 0; true if it held a good save
   has_save(0)               does slot 0 hold one?
   game Hi { target: dmg, edition: 1, sram: 8192 }   a battery cartridge
+  game Toy { target: dmg, edition: 1, rom: 32k }    32 KB, no mapper, no RAM
 
 The record is laid out for you and carries a check value, so a blank or
 damaged slot reads as no save: has_save and restore give false.
@@ -25,7 +26,8 @@ To test a save, a test block can load a save file and cut the power:
 ldh run takes --sav f the same way.
 
 Traps: restore without has_save first is flagged; check its bool. A saved
-var changed but never passed to save is lost at power-off.
+var changed but never passed to save is lost at power-off. Only a game with
+sram: gets a battery cartridge; a rom: 32k one can save nothing.
 
 ```ldh
 game Saving { target: dmg, edition: 1, sram: 8192 }
@@ -57,5 +59,5 @@ test S1 "a save survives the power" in Title {
 }
 ```
 
-Codes: L-SAVE-WITHOUT-HAS
+Codes: L-SAVE-WITHOUT-HAS, D-SAVE-NEEDS-SRAM, D-NO-SAVE-RAM, D-SRAM-SIZE
 See also: tests, types
