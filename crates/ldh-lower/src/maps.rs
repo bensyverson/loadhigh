@@ -26,12 +26,14 @@ pub(crate) fn handle(p: &ast::Program, a: AssetId) -> Option<usize> {
 }
 
 /// Every map asset of `p`, in declaration order, as LIR data, with the
-/// `shadows` of the `ram` maps scenes show; and the tiles the maps'
+/// `shadows` of the `ram` maps scenes show and the `logs` of the `edits`
+/// maps; and the tiles the maps'
 /// tilesets take past the font's `glyphs` (each tileset's kinds in order,
 /// from the first tile past the glyphs; tile 0 stays blank).
 pub(crate) fn maps(
     p: &ast::Program,
     shadows: &[(AssetId, u16)],
+    logs: &[(AssetId, lir::EditLog)],
     glyphs: usize,
 ) -> Result<(Vec<lir::Map>, usize), LowerError> {
     // Each tileset's first tile and its maps' cell size: a `cell 16`
@@ -94,6 +96,7 @@ pub(crate) fn maps(
             .iter()
             .find(|(a, _)| a.index() == ai)
             .map(|&(_, s)| s);
+        let edits = logs.iter().find(|(a, _)| a.index() == ai).map(|&(_, l)| l);
         let mut props = vec![0u8; kinds];
         if let Some(AssetData::Tiles { props: set }) =
             p.assets.get(m.tileset.index()).map(|t| &t.data)
@@ -128,6 +131,7 @@ pub(crate) fn maps(
             off_column: solid,
             shadow,
             first_tile,
+            edits,
         });
     }
     if out.len() > 128 {
@@ -318,7 +322,12 @@ impl Lower<'_> {
     }
 
     /// `settile(m, cx, cy, t)` of a `ram` map a scene shows, `m` a
-    /// constant; the shadow's place is the emitter's (the map's rows).
+    /// constant, whose shadow's place is the emitter's (the map's rows);
+    /// or of an `edits` map, named or any handle in a program with no
+    /// `ram` map, whose log the emitter finds through the handle (ldh-gb
+    /// maps.asm ▸ MapSetTileEdits, which stops at a map with no log, as
+    /// the interpreter stops a `settile` on a map with neither `ram` nor
+    /// `edits`).
     pub(crate) fn settile(&mut self, o: &Origin, c: &ast::Call) -> Result<(), LowerError> {
         let [Arg::Value(m), _, _, Arg::Value(t)] = c.args.as_slice() else {
             return Err(LowerError::Internal(
@@ -326,12 +335,14 @@ impl Lower<'_> {
             ));
         };
         let shown = match m.kind {
-            ast::ExprKind::Name(ast::Name::Asset(a)) => crate::scene_maps::ram_shown(self.m, a),
-            _ => false,
+            ast::ExprKind::Name(ast::Name::Asset(a)) => {
+                crate::scene_maps::ram_shown(self.m, a) || crate::edit_logs::is_edits(self.m, a)
+            }
+            _ => self.any_handle_logs(),
         };
         if !shown {
             return Err(self.unsupported(
-                "a `settile` on a map not named, or no scene's `ram` map (its shadow)",
+                "a `settile` on a map not named beside a `ram` map, or on a map with no `edits` log and no scene's `ram` map (its shadow)",
                 o,
             ));
         }
@@ -349,6 +360,44 @@ impl Lower<'_> {
                 allow_tear,
             },
         );
+        Ok(())
+    }
+
+    /// Whether a `settile` or `clear_edits` of a map handle not named can
+    /// go through the `edits` routines: the program has an `edits` map
+    /// and no `ram` map, whose shadow those routines do not write.
+    fn any_handle_logs(&self) -> bool {
+        let maps = || {
+            self.m.p.assets.iter().filter_map(|d| match &d.data {
+                AssetData::Map(m) => Some(m),
+                _ => None,
+            })
+        };
+        maps().any(|m| matches!(m.storage.cells, ast::MapCells::Edits(_)))
+            && !maps().any(|m| m.storage.cells == ast::MapCells::Ram)
+    }
+
+    /// `clear_edits(m)` (question 730 (b)) of an `edits` map, named or any
+    /// handle where [`Self::any_handle_logs`]; one naming a map with no
+    /// log, which the interpreter stops, is refused.
+    pub(crate) fn clear_edits(&mut self, o: &Origin, c: &ast::Call) -> Result<(), LowerError> {
+        let [Arg::Value(m)] = c.args.as_slice() else {
+            return Err(LowerError::Internal(
+                "a `clear_edits` of other arguments".into(),
+            ));
+        };
+        let logs = match m.kind {
+            ast::ExprKind::Name(ast::Name::Asset(a)) => crate::edit_logs::is_edits(self.m, a),
+            _ => self.any_handle_logs(),
+        };
+        if !logs {
+            return Err(self.unsupported(
+                "a `clear_edits` on a map with no `edits N` log, or of a handle beside a `ram` map",
+                o,
+            ));
+        }
+        let map = self.expr(m)?;
+        self.op(o, Op::ClearEdits { map });
         Ok(())
     }
 

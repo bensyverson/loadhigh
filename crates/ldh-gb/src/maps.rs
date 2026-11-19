@@ -36,7 +36,26 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     if has_settile16(p) {
         a.op("DEF SETTILE16 EQU 1");
     }
+    if any_edits(p) {
+        a.op("DEF EDITS EQU 1");
+    }
     Ok(())
+}
+
+/// Whether some map keeps an `edits N` log (maps.asm ▸ MapPatch).
+fn any_edits(p: &Program) -> bool {
+    p.maps.iter().any(|m| m.edits.is_some())
+}
+
+/// Whether map handle `map` is a constant naming a map with a log.
+fn logs(p: &Program, map: &Operand) -> bool {
+    match *map {
+        Operand::Imm { value, .. } => usize::try_from(value)
+            .ok()
+            .and_then(|h| p.maps.get(h))
+            .is_some_and(|m| m.edits.is_some()),
+        _ => false,
+    }
 }
 
 /// The handles of the maps shown as `cell 16` maps, two tiles a cell side.
@@ -92,6 +111,11 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
         a.op(format!("dw MapRows{h}"));
         a.op(format!("db {}", m.first_tile));
         a.op(format!("dw {}", hex(shown.map_or(0, |s| s.at))));
+        if any_edits(p) {
+            let (n, log) = m.edits.map_or((0, 0), |l| (l.capacity, l.at));
+            a.op(format!("db {n}"));
+            a.op(format!("dw {}", hex(log)));
+        }
         a.label(format!("MapRows{h}:"));
         for r in 0..u16::from(m.height) {
             let at = r * u16::from(m.width);
@@ -135,6 +159,7 @@ pub(crate) fn read(
         && m.height <= 128
         && cx.ty().bytes() == 2
         && cy.ty().bytes() == 2
+        && m.edits.is_none()
     {
         return props_known(a, value, m.width, m.height, dst, cx, cy);
     }
@@ -239,6 +264,13 @@ pub(crate) fn settile(
     }
     load_byte(a, tile, 0);
     a.op("ldh [hMapT], a");
+    if logs(p, map) || (any_edits(p) && !matches!(map, Operand::Imm { .. })) {
+        // A handle not named reaches here only in a program with no
+        // `ram` map (ldh-lower maps.rs ▸ any_handle_logs).
+        load_byte(a, map, 0);
+        a.op("call MapSetTileEdits");
+        return Ok(());
+    }
     let wide = match *map {
         Operand::Imm { value, .. } => cell16(p, value),
         _ if cell16_maps(p).next().is_some() => {
@@ -263,6 +295,11 @@ pub(crate) fn settile(
 /// legend spawn made live at once.
 pub(crate) fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError> {
     let Some(shown) = &p.scenes[si].map else {
+        if any_edits(p) {
+            // No map shown: a `settile` of an `edits` map queues nothing.
+            a.op("ld a, $FF");
+            a.op("ld [wMapShown], a");
+        }
         return Ok(());
     };
     let Some(pick) = &shown.pick else {
@@ -271,6 +308,10 @@ pub(crate) fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), Emi
                 "a scene map of several options and no pick".into(),
             ));
         };
+        if any_edits(p) {
+            a.op(format!("ld a, {}", one.map));
+            a.op("ld [wMapShown], a");
+        }
         return option_start(a, p, one);
     };
     let done = a.fresh();
@@ -295,6 +336,12 @@ pub(crate) fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), Emi
     }
     a.label(done);
     Ok(())
+}
+
+/// `clear_edits(map)`: the handle into A, then `MapClearEdits`.
+pub(crate) fn clear_edits(a: &mut Asm, map: &Operand) {
+    load_byte(a, map, 0);
+    a.op("call MapClearEdits");
 }
 
 /// One option's start: its shadow, the picture's flag, its spawns.
@@ -394,6 +441,10 @@ pub(crate) fn picture(a: &mut Asm, p: &Program, file: &str) {
                         a.op("call MapPictureRow16");
                     }
                 }
+            }
+            if m.edits.is_some() {
+                a.op(format!("ld a, {h}"));
+                a.op("call MapPictureEdits");
             }
             a.op("ret");
         }

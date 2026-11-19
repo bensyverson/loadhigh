@@ -1,5 +1,6 @@
 mod call_reach;
 mod composites;
+mod edits_maps;
 mod hitboxes;
 mod layout_map;
 mod lowers;

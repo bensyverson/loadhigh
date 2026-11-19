@@ -117,9 +117,6 @@ pub(crate) fn shown<'a>(
         if map.storage.double {
             return Err(refuse("a scene's `map` of a `double` map"));
         }
-        if let MapCells::Edits(_) = map.storage.cells {
-            return Err(refuse("a scene's `map` of an `edits` map"));
-        }
         let cell = u64::from(map.cell);
         let (w, h) = (map.rows.first().map_or(0, Vec::len), map.rows.len());
         let s = profile.screen;

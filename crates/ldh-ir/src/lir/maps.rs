@@ -28,6 +28,30 @@ pub struct Map {
     /// The tile its tile kind 0 shows; kind `k` shows tile `first_tile +
     /// k`, past the font's glyphs (tile 0 stays blank).
     pub first_tile: u8,
+    /// An `edits N` map's log; None for a map with none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edits: Option<EditLog>,
+}
+
+/// An `edits N` map's log (04 §7 ▸ Logic-readable maps; 05 ▸ Camera and
+/// streaming, Revision 563 (c)): in WRAM outside every scene's memory,
+/// since it outlives its scene, a count byte and then `capacity` entries
+/// of three bytes each, the cell's column, its row and the kind it holds,
+/// in the order the cells were first logged. A read of the map is its
+/// ROM cell patched by the log; `clear_edits` empties it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EditLog {
+    /// The count byte's address; the entries follow it.
+    pub at: u16,
+    /// N, the cells the log holds.
+    pub capacity: u8,
+}
+
+impl EditLog {
+    /// The log's bytes: the count, then three per entry.
+    pub fn bytes(capacity: u8) -> u16 {
+        1 + 3 * u16::from(capacity)
+    }
 }
 
 /// A scene's `map` setting (04 §7 ▸ Scene start): the map it shows,

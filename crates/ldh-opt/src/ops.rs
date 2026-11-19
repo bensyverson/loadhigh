@@ -201,6 +201,7 @@ pub fn reads(op: &Op) -> Vec<&Operand> {
         Op::SetTile {
             map, cx, cy, tile, ..
         } => v.extend([map, cx, cy, tile]),
+        Op::ClearEdits { map } => v.push(map),
         Op::LoadAt { index, .. } => v.push(index),
         Op::StoreAt { index, src, .. } => v.extend([index, src]),
         Op::Text { pieces, .. } => {
@@ -246,6 +247,7 @@ pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
             f(cy, Slot::Source);
             f(tile, Slot::Source);
         }
+        Op::ClearEdits { map } => f(map, Slot::Source),
         Op::LoadAt { index, .. } => f(index, Slot::Other),
         Op::StoreAt { index, src, .. } => {
             f(index, Slot::Other);

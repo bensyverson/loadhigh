@@ -26,6 +26,7 @@ mod code_flow;
 mod code_waits;
 mod compare;
 mod composite;
+mod edit_logs;
 mod effects;
 mod ends;
 mod equality;

@@ -16,6 +16,9 @@ use crate::model::Model;
 /// The word holding a chosen scene map's handle.
 pub(crate) const MAP_SHOWN: &str = "wMapShown";
 
+/// The prefix of an `edits` map's log's word, before the map's name.
+pub(crate) const EDIT_LOG: &str = "wEdits_";
+
 /// The actor base's size (patterns.md §8: kind, gen, pos, frame, flip,
 /// pal, visible, anim, anim_t).
 pub(crate) const ACTOR_BASE: u16 = 14;
@@ -197,10 +200,9 @@ impl Statics {
         ] {
             word(name.to_owned(), bytes, &mut at);
         }
-        // The handle of the map a scene chose at its start (patterns.md
-        // Errata 36), which a read of the scene's map loads.
-        if crate::scene_maps::any_chosen(m) {
-            word(MAP_SHOWN.to_owned(), 1, &mut at);
+        // The shown map's handle and the `edits` maps' logs.
+        for (name, bytes) in crate::edit_logs::map_words(m)? {
+            word(name, bytes, &mut at);
         }
         // The pointer a stored reference's generation test reads through
         // when its place is not at a fixed address (refs.rs).

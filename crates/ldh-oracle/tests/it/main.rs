@@ -9,6 +9,7 @@ mod cell16_settile;
 mod compare;
 mod compare_display;
 mod composites;
+mod edits_maps;
 mod gb_rows;
 mod gb_track;
 mod gb_track_rules;

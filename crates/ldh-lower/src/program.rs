@@ -399,7 +399,8 @@ pub(crate) fn lower(
     symbols.extend(union.symbols.iter().cloned());
     let (texts, font) = crate::glyphs::number(&literals, &code)?;
     let shadows = crate::scene_maps::shadows(&shown, &union.shadows);
-    let (maps, map_tiles) = crate::maps::maps(m.p, &shadows, font.len())?;
+    let logs = crate::edit_logs::placed_logs(&m, &statics)?;
+    let (maps, map_tiles) = crate::maps::maps(m.p, &shadows, &logs, font.len())?;
     let sprites = crate::sprites::place(&m, art, font.len() + map_tiles, profile)?;
     let draws = sprites.is_some() || shown.iter().any(Option::is_some);
     let (queue, end) = crate::glyphs::queue(&code, profile, &mut symbols, end, draws)?;

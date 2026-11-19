@@ -22,8 +22,15 @@ SECTION "maps.asm:@LINE@:map reads", ROM0
 ; is MAP_OFF_COLUMN (`solid`'s bit); a row off it, the column in range, 0.
 ; DE kept.
 MapPropsAt::
+IF DEF(EDITS)
+	ldh [hMapH], a
 	call MapCell
 	ret c
+	call MapPatch
+ELSE
+	call MapCell
+	ret c
+ENDC
 	ld l, a
 	ld h, b
 	ld a, [hl]
@@ -32,8 +39,327 @@ MapPropsAt::
 ; tile_at(A, hMapX, hMapY): A = the cell's tile kind; a cell off the map
 ; is a precondition this does not check (05). DE kept.
 MapTileAt::
+IF DEF(EDITS)
+	ldh [hMapH], a
+	call MapCell
+	jp MapPatch
+ELSE
 	call MapCell
 	ret
+ENDC
+
+IF DEF(EDITS)
+; `edits N` maps (04 §7 ▸ Logic-readable maps; 05 ▸ Camera and streaming,
+; Revision 563 (c), and the map read's Revision 570): a program with one
+; gives every descriptor three more bytes, { db N; dw the log }, the log 0
+; for a map with none; a log is a count byte, then N entries of { db
+; column, row, kind } in the order their cells were first logged, in WRAM
+; outside every scene's memory, so it outlives its scene. A read is the
+; ROM cell patched by a scan of the log (04 §7); the interpreter's twin is
+; ldh-interp edits.rs.
+
+; A = map hMapH's cell (hMapX, hMapY) as its log has it, given A, the ROM
+; cell's kind: the kind of the entry logging that cell, else A. B and DE
+; kept.
+MapPatch:
+	push bc
+	ld c, a                 ; C = the ROM's kind
+	ldh a, [hMapH]
+	call MapDesc
+	ld a, l
+	add 9
+	ld l, a
+	adc h
+	sub l
+	ld h, a                 ; the log's word
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+	or h
+	jr z, .done             ; no log
+	ld a, [hl+]
+	and a
+	jr z, .done             ; an empty one
+	ld b, a
+.scan
+	ldh a, [hMapX]
+	cp [hl]
+	inc hl
+	jr nz, .row
+	ldh a, [hMapY]
+	cp [hl]
+	inc hl
+	jr nz, .kind
+	ld c, [hl]              ; logged: its kind
+	jr .done
+.row
+	inc hl
+.kind
+	inc hl
+	dec b
+	jr nz, .scan
+.done
+	ld a, c
+	pop bc
+	ret
+
+; settile(A, hMapX, hMapY, hMapT) on an `edits` map: the cell logged (one
+; already logged takes its new kind in place), then queued where the
+; scene shows the map (MapEditQueue). A cell off the map does nothing, as
+; MapSetTile's does; a new cell past N, D-MAP-EDITS-OVERFLOW on the
+; interpreter, a debug check the ROM does not make, is dropped: neither
+; logged nor queued. A map with no log, which the interpreter stops,
+; stops the ROM at MapNoLog. The lowering refuses an `edits` map past the
+; hardware map (the camera streamer's), so a cell in the map is in it.
+; DE kept.
+MapSetTileEdits::
+	push de
+	ldh [hMapH], a
+	ldh a, [hMapX + 1]
+	and a
+	jr nz, .done            ; a column below 0 or past 255 is off the map
+	ldh a, [hMapX]
+	ld c, a                 ; C = the cell's column
+	ldh a, [hMapY + 1]
+	and a
+	jr nz, .done
+	ldh a, [hMapY]
+	ld b, a                 ; B = its row
+	ldh a, [hMapH]
+	call MapDesc
+	ld a, c
+	cp [hl]
+	jr nc, .done            ; cx >= the map's width
+	inc hl
+	ld a, b
+	cp [hl]
+	jr nc, .done            ; cy >= its height
+	ld a, l
+	add 7
+	ld l, a
+	adc h
+	sub l
+	ld h, a                 ; the descriptor's N
+	ld a, [hl+]
+	ld e, a                 ; E = N
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a                 ; HL = the log
+	or h
+	jp z, MapNoLog
+	ld a, [hl]              ; its count
+	cp e
+	push af                 ; carry: room for a new cell
+	ld d, a
+	push hl
+	inc hl
+	inc d
+.scan
+	dec d
+	jr z, .new
+	ld a, c
+	cp [hl]
+	inc hl
+	jr nz, .row
+	ld a, b
+	cp [hl]
+	inc hl
+	jr nz, .kind
+	ldh a, [hMapT]
+	ld [hl], a              ; logged already: its new kind in place
+	pop hl
+	pop af
+	jr .queue
+.row
+	inc hl
+.kind
+	inc hl
+	jr .scan
+.new
+	pop de                  ; DE = the log
+	pop af
+	jr nc, .done            ; past N: dropped
+	ld a, c
+	ld [hl+], a
+	ld a, b
+	ld [hl+], a
+	ldh a, [hMapT]
+	ld [hl], a
+	ld a, [de]
+	inc a
+	ld [de], a
+.queue
+IF DEF(QUEUE)
+	call MapEditQueue
+ENDC
+.done
+	pop de
+	ret
+
+; clear_edits(A): map A's log emptied, then, where the scene shows the
+; map, each cell it held queued back to the ROM's kind, in the order the
+; cells were first logged. A map with no log stops the ROM at MapNoLog.
+; DE kept.
+MapClearEdits::
+	push de
+	ldh [hMapH], a
+	call MapDesc
+	ld a, l
+	add 9
+	ld l, a
+	adc h
+	sub l
+	ld h, a
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a                 ; HL = the log
+	or h
+	jp z, MapNoLog
+	ld a, [hl]
+	and a
+	jr z, .done
+	ld b, a                 ; B = the cells logged
+	xor a
+	ld [hl+], a             ; the log emptied
+IF DEF(QUEUE)
+	ldh [hMapX + 1], a
+	ldh [hMapY + 1], a
+.cell
+	ld a, [hl+]
+	ldh [hMapX], a
+	ld a, [hl+]
+	ldh [hMapY], a
+	inc hl
+	push bc
+	push hl
+	ldh a, [hMapH]
+	call MapCell            ; A = the ROM's kind
+	ldh [hMapT], a
+	ldh a, [hMapY]
+	ld b, a
+	ldh a, [hMapX]
+	ld c, a
+	call MapEditQueue
+	pop hl
+	pop bc
+	dec b
+	jr nz, .cell
+ENDC
+.done
+	pop de
+	ret
+
+IF DEF(QUEUE)
+; Where the scene shows map hMapH (wMapShown), the tile of kind hMapT
+; queued on the visible lane at cell (C, B)'s place in the picture
+; (origin + 32 B + C), as MapSetTile queues it; elsewhere nothing
+; (question 80 (3)). A, BC, DE and HL clobbered.
+MapEditQueue:
+	ld a, [wMapShown]
+	ld e, a
+	ldh a, [hMapH]
+	cp e
+	ret nz
+	call MapDesc
+	ld a, l
+	add 5
+	ld l, a
+	adc h
+	sub l
+	ld h, a                 ; the first tile
+	ldh a, [hMapT]
+	add [hl]
+	ldh [hMapT], a
+	inc hl
+	ld a, [hl+]
+	ld e, a
+	ld d, [hl]              ; DE = the picture's origin
+	ld l, b
+	ld h, 0
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	add hl, hl              ; 32 rows
+	ld a, c
+	add l
+	ld l, a
+	adc h
+	sub l
+	ld h, a
+	add hl, de
+	ld d, h
+	ld e, l
+	ldh a, [hMapT]
+	jp QAppendTile
+ENDC
+
+; With the display off, map A's logged cells written over its picture
+; (MapPictureRow's), as the interpreter's scene start draws the map's
+; cells patched by the log (ldh-interp edits.rs ▸ restore).
+MapPictureEdits::
+	ldh [hMapH], a
+	call MapDesc
+	ld a, l
+	add 5
+	ld l, a
+	adc h
+	sub l
+	ld h, a
+	ld a, [hl+]
+	ldh [hMapT], a          ; the first tile
+	ld a, [hl+]
+	ld e, a
+	ld a, [hl+]
+	ld d, a                 ; DE = the picture's origin
+	inc hl                  ; past N
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a                 ; HL = the log
+	or h
+	ret z
+	ld a, [hl+]
+	and a
+	ret z
+	ld b, a
+.cell
+	push bc
+	push de
+	ld a, [hl+]
+	ld c, a                 ; the column
+	ld a, [hl+]
+	push hl
+	ld l, a
+	ld h, 0
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	add hl, hl              ; 32 rows
+	ld a, c
+	add l
+	ld l, a
+	adc h
+	sub l
+	ld h, a
+	add hl, de
+	ld d, h
+	ld e, l                 ; DE = the cell's tile
+	pop hl
+	ldh a, [hMapT]
+	add [hl]
+	inc hl
+	ld [de], a
+	pop de
+	pop bc
+	dec b
+	jr nz, .cell
+	ret
+
+MapNoLog:
+	ld b, b
+	jr MapNoLog
+ENDC
 
 ; settile(A, hMapX, hMapY, hMapT) on a `ram` map a scene shows (K10;
 ; patterns.md Errata 23): the shadow cell = the kind, then one byte, the

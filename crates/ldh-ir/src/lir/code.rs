@@ -219,7 +219,8 @@ pub enum Op {
         cy: Operand,
     },
     /// `settile(map, cx, cy, tile)` (K10; patterns.md Errata 23): the
-    /// `ram` map's shadow cell = `tile` (a `u8` kind), and one byte, the
+    /// `ram` map's shadow cell = `tile` (a `u8` kind), or the cell logged
+    /// in an `edits` map's log (Errata 980), and one byte, the
     /// kind's tile, queued on the visible lane at the cell's place in the
     /// scene's picture, its tick's group opted in to tearing when
     /// `allow_tear`. `map` is a handle, `cx` and `cy` `i16`s in range
@@ -233,6 +234,11 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "is_false")]
         allow_tear: bool,
     },
+    /// `clear_edits(map)` (05 ▸ std.platformer's map read, Revision 570):
+    /// the `edits` map's log emptied, and where the scene shows the map,
+    /// each cell it held queued back to its data's tile, in the order the
+    /// cells were first logged. `map` is a handle.
+    ClearEdits { map: Operand },
     /// `dst = array[index]` (patterns.md Errata 46): element `index`, a
     /// one-byte value, of an array of `dst`'s type, its elements `dst`'s
     /// width apart. `dst` is a `Tmp` or an `Abs`. The ROM does not check

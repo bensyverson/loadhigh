@@ -147,6 +147,7 @@ impl Lower<'_> {
             Callee::Builtin(ast::Builtin::Center) => self.center_stmt(o, c),
             Callee::Ring(ast::RingOp::Push) => self.ring_push(o, c),
             Callee::Builtin(ast::Builtin::Settile) => self.settile(o, c),
+            Callee::Builtin(ast::Builtin::ClearEdits) => self.clear_edits(o, c),
             _ => Err(self.unsupported("this call", o)),
         }
     }

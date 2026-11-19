@@ -25,7 +25,7 @@ pub use code::{
     Arith, ArrayAt, Block, BlockId, Compare, Cond, EmitVia, EndAction, Op, Operand, Ring, Term,
     TextPiece,
 };
-pub use maps::{LegendSpawn, Map, SceneMap, ShownMap};
+pub use maps::{EditLog, LegendSpawn, Map, SceneMap, ShownMap};
 pub use sound::Sound;
 pub use sprites::{Anim, ArtObject, Object, Sheet, SheetArt, Sprites};
 

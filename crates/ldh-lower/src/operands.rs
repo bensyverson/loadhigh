@@ -101,6 +101,7 @@ pub(crate) fn operands_mut(b: &mut ldh_ir::lir::Block, f: &mut dyn FnMut(&mut Op
                 f(cy);
                 f(tile);
             }
+            Op::ClearEdits { map } => f(map),
             Op::PropsAt { dst, map, cx, cy } | Op::TileAt { dst, map, cx, cy } => {
                 f(dst);
                 f(map);
