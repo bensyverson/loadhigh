@@ -21,6 +21,7 @@ mod analysis;
 mod anims;
 mod arrays;
 mod calls;
+mod camera;
 mod code;
 mod code_flow;
 mod code_waits;

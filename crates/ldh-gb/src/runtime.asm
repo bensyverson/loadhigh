@@ -237,7 +237,7 @@ ENDC
 ; 06 ▸ Interrupts ▸ VBlank handler, fixed order. With a write queue:
 ; step 1, a scene change's cut turns the LCD off and skips to the end;
 ; step 2, a published frame is taken, its shadow OAM copied by DMA in a
-; program that draws sprites (no register shadows are built yet); step 3, the budgeted drain, only when step 2 ran (the
+; program that draws sprites, and SCX and SCY in one with a camera (camera.asm; no other register shadows are built yet); step 3, the budgeted drain, only when step 2 ran (the
 ; drain is tick-locked, 04 §7). Then step 4, the tick-ready flag; in a
 ; program with sound, step 5 and 5a, the sound step, which a cut's step 1
 ; goes to as well; and step 7. Step 6, the music driver, is not built.
@@ -289,6 +289,9 @@ ENDC
 	ldh [hFrameReady], a
 IF DEF(SPRITES)
 	call hDMA       ; the published frame's shadow OAM
+ENDC
+IF DEF(CAMERA)
+	call CameraScroll       ; the published frame's SCX and SCY
 ENDC
 	call DrainVisible
 	pop hl

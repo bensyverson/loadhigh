@@ -24,6 +24,7 @@ mod arith;
 mod arrays;
 mod asm;
 mod calls;
+mod camera;
 mod cartridge;
 mod chain;
 mod code;
@@ -151,6 +152,7 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     anims::constants(&mut a, p);
     sound::constants(&mut a, p);
     cartridge::constants(&mut a, p)?;
+    camera::constants(&mut a, p);
     embed(&mut a, RUNTIME);
     if p.queue.is_some() {
         embed(&mut a, QUEUE);
@@ -166,6 +168,9 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     }
     if rings::any(p) {
         embed(&mut a, rings::RINGS);
+    }
+    if p.camera.is_some() {
+        embed(&mut a, camera::CAMERA);
     }
     if text::has_u16_holes(p) {
         embed(&mut a, text::TEXT16);
@@ -183,6 +188,7 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     arrays::data(&mut a, p, &file);
     sound::code(&mut a, p, &file);
     rings::data(&mut a, p, &file)?;
+    camera::data(&mut a, p, &file);
     maps::data(&mut a, p, &file)?;
     maps::picture(&mut a, p, &file);
     anims::step(&mut a, p, &file)?;

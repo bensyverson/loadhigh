@@ -9,6 +9,7 @@
 //! the target's profile, and the code that realizes them (patterns.md) is
 //! the backend's.
 
+mod camera;
 mod cartridge;
 mod code;
 mod maps;
@@ -20,6 +21,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::input::Button;
 
+pub use camera::Camera;
 pub use cartridge::{Cartridge, RomLayout};
 pub use code::{
     Arith, ArrayAt, Block, BlockId, Compare, Cond, EmitVia, EndAction, Op, Operand, Ring, Term,
@@ -100,6 +102,9 @@ pub struct Program {
     /// The sound service, when the program reaches std.sound.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<Sound>,
+    /// `camera`, when the program names it (04 §7 ▸ Camera).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera: Option<Camera>,
     /// The cartridge its header names.
     #[serde(default, skip_serializing_if = "Cartridge::is_default")]
     pub cartridge: Cartridge,

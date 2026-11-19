@@ -104,6 +104,31 @@ ObjActor:
 	ld l, a
 	ld a, [hl]
 	ldh [hT0 + 5], a
+IF DEF(CAMERA)
+	; floor(pos) - floor(camera) (04 §7 ▸ Sprites; camera.asm), the
+	; whole pixels' two bytes on each axis
+	ld hl, hT0
+	ld a, [wCamera + 1]
+	ld b, a
+	ld a, [hl]
+	sub b
+	ld [hl+], a
+	ld a, [wCamera + 2]
+	ld b, a
+	ld a, [hl]
+	sbc b
+	ld [hl+], a
+	ld a, [wCamera + 4]
+	ld b, a
+	ld a, [hl]
+	sub b
+	ld [hl+], a
+	ld a, [wCamera + 5]
+	ld b, a
+	ld a, [hl]
+	sbc b
+	ld [hl], a
+ENDC
 	ld h, d
 	ld l, e                 ; HL = the sheet
 	ldh a, [hT0]

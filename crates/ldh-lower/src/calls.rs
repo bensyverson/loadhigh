@@ -237,6 +237,11 @@ impl Lower<'_> {
                     }
                 }
                 (Param::Ptr { at, leaves, .. }, Arg::Inout(p)) => {
+                    // A write through the pointer is not followed by the
+                    // camera's clamp (camera.rs).
+                    if crate::camera::is_camera(p) {
+                        return Err(self.unsupported("an `&camera` argument", &p.origin));
+                    }
                     let parts = self.place_parts(p)?;
                     if !one_place(&parts, leaves) {
                         return Err(self.unsupported(

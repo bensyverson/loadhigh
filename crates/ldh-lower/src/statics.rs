@@ -36,7 +36,7 @@ fn root_offset(r: ast::RootField) -> u16 {
 }
 
 /// A root `Actor` field's leaves in the base: `pos` two `px`.
-fn root_leaves(r: ast::RootField) -> Vec<Leaf> {
+pub(crate) fn root_leaves(r: ast::RootField) -> Vec<Leaf> {
     let one = |ty| {
         vec![Leaf {
             rel: 0,
@@ -110,6 +110,8 @@ pub(crate) struct Statics {
     pub task_frames: HashMap<crate::frames::TaskPath, Result<crate::frames::Frame, String>>,
     /// Each scene's ring fields, by (scene, field index).
     pub rings: HashMap<(usize, usize), lir::Ring>,
+    /// `camera`, when code names it (camera.rs).
+    pub camera: Option<Slot>,
 }
 
 /// Places `bytes` at `*at`, never across a page, and moves past it.
@@ -212,6 +214,7 @@ impl Statics {
         for &e in &m.events {
             word(format!("wEv_{}", p.events[e.index()].name), 3, &mut at);
         }
+        let camera = crate::camera::place(m, &mut |n, b| word(n, b, &mut at));
         crate::ends::refuse_stored_refs(m)?;
         let mut vars = HashMap::new();
         let mut var_fields = Vec::new();
@@ -314,6 +317,7 @@ impl Statics {
             frames,
             task_frames,
             rings,
+            camera,
         })
     }
 

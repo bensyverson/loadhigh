@@ -233,6 +233,9 @@ ENDC
 IF DEF(SPRITES)
 	call hDMA               ; the frame's shadow OAM, as step 2 copies it
 ENDC
+IF DEF(CAMERA)
+	call CameraScroll
+ENDC
 .drain
 	di
 .again
@@ -336,6 +339,12 @@ QTickBegin:
 ; would take the frame and set it, and the clear would lose that frame,
 ; a lag the interpreter does not have.
 Publish:
+IF DEF(CAMERA)
+	ld a, [wCamera + 1]     ; the frame's scroll: the camera's whole pixels' low bytes
+	ldh [hCamScx], a
+	ld a, [wCamera + 4]
+	ldh [hCamScy], a
+ENDC
 	ldh a, [hPendingCount]
 	ldh [hCommitCount], a
 	ldh a, [hPendingCharge]

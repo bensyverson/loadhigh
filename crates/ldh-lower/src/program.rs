@@ -106,6 +106,9 @@ pub(crate) fn lower(
     let page = profile.ram_page;
     let shown = crate::scene_maps::shown_all(&m, profile)?;
     let statics = Statics::new(&m, page, profile.wram.start())?;
+    let camera = (statics.camera.as_ref())
+        .map(|_| crate::camera::camera(&m, profile, &shown))
+        .transpose()?;
     let kind_base = analysis::kind_bases(&m)?;
 
     let mut site_count = 0;
@@ -494,6 +497,7 @@ pub(crate) fn lower(
         maps,
         tables,
         sound,
+        camera,
         cartridge: lir::Cartridge::of(m.p.game.as_ref()),
     })
 }

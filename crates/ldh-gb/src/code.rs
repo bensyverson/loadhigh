@@ -229,6 +229,7 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
         }
         Op::Cast { dst, src } => crate::wide::cast(a, dst, src)?,
         Op::Bin { op, dst, a: x, b } => crate::arith::bin(a, *op, dst, x, b)?,
+        Op::CameraClamp => a.op("call CameraClamp"),
         Op::Kill => {
             a.op("ld a, [de]");
             a.op("or $40");

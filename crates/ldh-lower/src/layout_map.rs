@@ -184,10 +184,23 @@ pub fn layout_map(p: &lir::Program) -> Layout {
     if !at.is_empty() {
         items.push(LayoutItem::At(at));
     }
-    excluded.push(
-        "camera.*".to_owned(),
-        "the backend keeps no camera yet".to_owned(),
-    );
+    match p.memory.symbol(crate::camera::CAMERA) {
+        Some(c) => {
+            for (i, axis) in ["x", "y"].iter().enumerate() {
+                items.push(field(
+                    format!("camera.{axis}"),
+                    c.address + 3 * i as u16,
+                    FieldType::Scalar(Scalar::Px),
+                ));
+            }
+        }
+        None => {
+            excluded.push(
+                "camera.*".to_owned(),
+                "the program never names `camera`, which stays at (0, 0)".to_owned(),
+            );
+        }
+    }
     items.push(LayoutItem::Excluded(excluded));
     if !scoped.is_empty() {
         items.push(LayoutItem::Scoped(scoped));

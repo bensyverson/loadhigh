@@ -257,6 +257,10 @@ pub enum Op {
     },
     /// Mark the current slot kill-pending (K4).
     Kill,
+    /// Hold `camera` to the showing scene's bounds after a write to it
+    /// (04 §7 ▸ Camera): each axis between 0 and [`super::Program::camera`]'s
+    /// bound for the scene's map, which its start stores.
+    CameraClamp,
     /// `wEmitPos` = the place of the turn running this block (06 ▸ Resume).
     EmitPlace(u8),
     /// Call the event's dispatch: the scene's own, directly, from a scene's

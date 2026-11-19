@@ -64,11 +64,25 @@ fn reach(p: &ast::Program, block: &ast::Block, f: &mut dyn FnMut(&ast::Stmt), w:
 /// The callables a statement's own expressions call (not its nested
 /// blocks', which `visit` reaches as statements).
 fn stmt_calls(s: &ast::Stmt, out: &mut Vec<CallableId>) {
+    match &s.kind {
+        StmtKind::Call(c) => call_calls(c, out),
+        StmtKind::Await(w) => wait_calls(w, out),
+        _ => {
+            for x in stmt_roots(s) {
+                expr_calls(x, out);
+            }
+        }
+    }
+}
+
+/// A statement's own expressions (not its nested blocks'): a call
+/// statement's by-value arguments and an `await`ed task's included.
+pub(crate) fn stmt_roots(s: &ast::Stmt) -> Vec<&ast::Expr> {
     let mut roots: Vec<&ast::Expr> = Vec::new();
     match &s.kind {
         StmtKind::Let { value, .. } | StmtKind::Assign { value, .. } => roots.push(value),
         StmtKind::Destructure { bindings } => roots.extend(bindings.iter().map(|(_, v)| v)),
-        StmtKind::Call(c) => call_calls(c, out),
+        StmtKind::Call(c) => roots.extend(call_args(c)),
         StmtKind::If { clauses, .. } | StmtKind::Guard { clauses, .. } => {
             roots.extend(clauses.iter().map(|c| match c {
                 Clause::Test(x) | Clause::Let { value: x, .. } => x,
@@ -84,26 +98,30 @@ fn stmt_calls(s: &ast::Stmt, out: &mut Vec<CallableId>) {
         }
         StmtKind::Repeat { count, .. } => roots.push(count),
         StmtKind::Return(Some(x)) | StmtKind::Play(x) => roots.push(x),
-        StmtKind::Await(w) => wait_calls(w, out),
+        StmtKind::Await(ast::Wait::Task(c)) => roots.extend(call_args(c)),
         StmtKind::Spawn { spawn, .. } => roots.extend(spawn.args.iter().map(|a| &a.value)),
         StmtKind::Emit { args, .. } => roots.extend(args),
         StmtKind::Wait(ast::WaitFor::Frames(x) | ast::WaitFor::Until(x)) => roots.push(x),
         StmtKind::Text(t) => roots.extend([&t.text, &t.x, &t.y]),
         _ => {}
     }
-    for x in roots {
-        expr_calls(x, out);
-    }
+    roots
+}
+
+/// A call's by-value arguments.
+fn call_args(c: &ast::Call) -> impl Iterator<Item = &ast::Expr> {
+    c.args.iter().filter_map(|a| match a {
+        Arg::Value(x) => Some(x),
+        Arg::Inout(_) => None,
+    })
 }
 
 fn call_calls(c: &ast::Call, out: &mut Vec<CallableId>) {
     if let Callee::Fn(id) | Callee::Proc(id) | Callee::Task(id) = c.callee {
         out.push(id);
     }
-    for a in &c.args {
-        if let Arg::Value(x) = a {
-            expr_calls(x, out);
-        }
+    for x in call_args(c) {
+        expr_calls(x, out);
     }
 }
 
@@ -114,15 +132,26 @@ fn wait_calls(w: &ast::Wait, out: &mut Vec<CallableId>) {
 }
 
 fn expr_calls(e: &ast::Expr, out: &mut Vec<CallableId>) {
-    let subs: Vec<&ast::Expr> = match &e.kind {
-        ExprKind::Call(c) | ExprKind::ChainCall(c) => {
-            call_calls(c, out);
-            Vec::new()
+    match &e.kind {
+        ExprKind::Call(c) | ExprKind::ChainCall(c) => call_calls(c, out),
+        ExprKind::Await(w) => wait_calls(w, out),
+        _ => {
+            for x in expr_children(e) {
+                expr_calls(x, out);
+            }
         }
-        ExprKind::Await(w) => {
-            wait_calls(w, out);
-            Vec::new()
-        }
+    }
+}
+
+/// An expression's operands: a call's by-value arguments, an `await`ed
+/// task's, a template's holes, and every subexpression.
+pub(crate) fn expr_children(e: &ast::Expr) -> Vec<&ast::Expr> {
+    match &e.kind {
+        ExprKind::Call(c) | ExprKind::ChainCall(c) => call_args(c).collect(),
+        ExprKind::Await(w) => match &**w {
+            ast::Wait::Task(c) => call_args(c).collect(),
+            _ => Vec::new(),
+        },
         ExprKind::Spawn(sp) => sp.args.iter().map(|a| &a.value).collect(),
         ExprKind::Template(parts) => parts
             .iter()
@@ -157,8 +186,5 @@ fn expr_calls(e: &ast::Expr, out: &mut Vec<CallableId>) {
             from, to, element, ..
         } => vec![from, to, element],
         _ => Vec::new(),
-    };
-    for x in subs {
-        expr_calls(x, out);
     }
 }

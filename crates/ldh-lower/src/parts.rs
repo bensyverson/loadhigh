@@ -97,6 +97,9 @@ impl Lower<'_> {
                 Some(parts) => parts.clone(),
                 None => return Err(self.unsupported("this record- or vector-typed local", o)),
             },
+            Name::Builtin(ast::BuiltinValue::Camera) if self.statics.camera.is_some() => {
+                Self::abs_leaves(0, self.statics.camera.as_ref().expect("kept"))
+            }
             _ => return Err(self.unsupported("this name of a record or vector", o)),
         })
     }

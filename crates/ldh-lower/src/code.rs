@@ -374,7 +374,13 @@ impl<'a> Lower<'a> {
                 self.expr_into(value, t.clone())?;
                 self.locals.insert(binder.slot.0, t);
             }
-            StmtKind::Assign { place, value } => self.assign(o, place, value)?,
+            StmtKind::Assign { place, value } => {
+                self.assign(o, place, value)?;
+                // The interpreter holds the camera after each write to it.
+                if crate::camera::is_camera(place) {
+                    self.op(o, Op::CameraClamp);
+                }
+            }
             StmtKind::If {
                 clauses,
                 then,
