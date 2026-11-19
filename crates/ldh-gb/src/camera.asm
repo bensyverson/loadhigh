@@ -55,13 +55,3 @@ CameraClamp:
 	CAMERA_AXIS wCamera, wCamMax
 	CAMERA_AXIS wCamera + 3, wCamMax + 2
 	ret
-
-; Step 2's register shadows (06 ▸ Interrupts), from a published frame:
-; SCX and SCY. A lag frame leaves them as they were, so the picture
-; holds. A dies.
-CameraScroll:
-	ldh a, [hCamScx]
-	ldh [rSCX], a
-	ldh a, [hCamScy]
-	ldh [rSCY], a
-	ret

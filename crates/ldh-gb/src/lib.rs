@@ -39,6 +39,7 @@ mod peep;
 mod races;
 mod rings;
 mod rom0;
+mod shadows;
 mod sound;
 mod sprites;
 mod text;
@@ -153,6 +154,7 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     sound::constants(&mut a, p);
     cartridge::constants(&mut a, p)?;
     camera::constants(&mut a, p);
+    shadows::constants(&mut a, p);
     embed(&mut a, RUNTIME);
     if p.queue.is_some() {
         embed(&mut a, QUEUE);
@@ -171,6 +173,12 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     }
     if p.camera.is_some() {
         embed(&mut a, camera::CAMERA);
+    }
+    if shadows::any(p) {
+        embed(&mut a, shadows::SHADOWS);
+    }
+    if sound::timed(p) {
+        embed(&mut a, sound::TIMER);
     }
     if text::has_u16_holes(p) {
         embed(&mut a, text::TEXT16);

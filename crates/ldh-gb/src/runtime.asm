@@ -43,11 +43,24 @@ SECTION "runtime.asm:@LINE@:guard 2", ROM0[$0043]
 	ds $48 - $43, 0
 SECTION "runtime.asm:@LINE@:stat vector", ROM0[$0048]
 	jp HudSplit
+IF DEF(TIMER)
+SECTION "runtime.asm:@LINE@:guard 3", ROM0[$004B]
+	ds $50 - $4B, 0
+ELSE
 SECTION "runtime.asm:@LINE@:guard 3", ROM0[$004B]
 	ds $100 - $4B, 0
+ENDC
+ELIF DEF(TIMER)
+SECTION "runtime.asm:@LINE@:guard 2", ROM0[$0043]
+	ds $50 - $43, 0
 ELSE
 SECTION "runtime.asm:@LINE@:guard 2", ROM0[$0043]
 	ds $100 - $43, 0
+ENDC
+IF DEF(TIMER)
+; timer.asm's vector is at $0050
+SECTION "runtime.asm:@LINE@:guard 4", ROM0[$0053]
+	ds $100 - $53, 0
 ENDC
 
 SECTION "runtime.asm:@LINE@:hram", HRAM
@@ -237,7 +250,7 @@ ENDC
 ; 06 ▸ Interrupts ▸ VBlank handler, fixed order. With a write queue:
 ; step 1, a scene change's cut turns the LCD off and skips to the end;
 ; step 2, a published frame is taken, its shadow OAM copied by DMA in a
-; program that draws sprites, and SCX and SCY in one with a camera (camera.asm; no other register shadows are built yet); step 3, the budgeted drain, only when step 2 ran (the
+; program that draws sprites, and the register shadows in one that has them (shadows.asm: SCX and SCY with a camera); step 3, the budgeted drain, only when step 2 ran (the
 ; drain is tick-locked, 04 §7). Then step 4, the tick-ready flag; in a
 ; program with sound, step 5 and 5a, the sound step, which a cut's step 1
 ; goes to as well; and step 7. Step 6, the music driver, is not built.
@@ -256,6 +269,9 @@ IF DEF(QUEUE)
 	ldh [hTickReady], a     ; MainLoop reads a set flag as the display on
 	inc a
 	ldh [hLcdOff], a
+IF DEF(TIMER)
+	call TimerStart         ; the timer paces the sound until the next VBlank (timer.asm)
+ENDC
 IF DEF(SOUND)
 	ei
 	call SoundStep
@@ -263,6 +279,11 @@ ENDC
 	pop af
 	reti
 .published
+IF DEF(TIMER)
+	ldh a, [rTAC]
+	bit 2, a        ; TAC_4096's enable bit: the LCD was off since the last VBlank
+	call nz, TimerStop
+ENDC
 IF DEF(HUD)
 	call HudFrame
 ENDC
@@ -290,8 +311,8 @@ ENDC
 IF DEF(SPRITES)
 	call hDMA       ; the published frame's shadow OAM
 ENDC
-IF DEF(CAMERA)
-	call CameraScroll       ; the published frame's SCX and SCY
+IF DEF(SHADOWS)
+	call ShadowsPublish     ; the published frame's register shadows (shadows.asm)
 ENDC
 	call DrainVisible
 	pop hl

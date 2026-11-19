@@ -47,7 +47,20 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) {
     if p.sound.is_some() {
         a.op("DEF SOUND EQU 1");
     }
+    if timed(p) {
+        a.op("DEF TIMER EQU 1");
+    }
 }
+
+/// Whether the timer paces the sound while the LCD is off (timer.asm): a
+/// program with sound and a write queue, the only one whose LCD goes off
+/// after start-up.
+pub(crate) fn timed(p: &Program) -> bool {
+    p.sound.is_some() && p.queue.is_some()
+}
+
+/// timer.asm, embedded where [`timed`].
+pub(crate) const TIMER: &str = include_str!("timer.asm");
 
 /// The handoff and the sound step, and the latch in HRAM.
 pub(crate) fn code(a: &mut Asm, p: &Program, file: &str) {
@@ -106,6 +119,14 @@ fn publish(a: &mut Asm, p: &Program, s: &Sound) {
     a.op(format!("ld [{}], a", hex(s.fresh)));
     a.op("inc a");
     a.op("ldh [hSndSet], a");
+    if timed(p) {
+        // With the LCD off, interrupts stay off until Publish's `ei`, past
+        // the tick's boundary, so the timer's step never takes this latch
+        // inside the tick that made it (timer.asm).
+        a.op("ldh a, [hLcdOff]");
+        a.op("and a");
+        a.op("ret nz");
+    }
     a.op("ei");
     a.op("ret");
 }

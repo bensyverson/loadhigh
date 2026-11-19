@@ -217,6 +217,9 @@ SECTION "queue.asm:@LINE@:main side", ROM0
 ; frame is consumed and everything queued lands, unbudgeted, so the
 ; backlog empties and nothing tears (04 §7 ▸ Scene start).
 FlushPublished:
+IF DEF(TIMER)
+	di                      ; the timer's step nests in neither this step nor the OAM DMA (timer.asm)
+ENDC
 IF DEF(SOUND)
 	call SoundStep          ; step 5a, which no VBlank runs with the LCD off
 ENDC
@@ -233,8 +236,8 @@ ENDC
 IF DEF(SPRITES)
 	call hDMA               ; the frame's shadow OAM, as step 2 copies it
 ENDC
-IF DEF(CAMERA)
-	call CameraScroll
+IF DEF(SHADOWS)
+	call ShadowsPublish     ; step 2's register shadows (shadows.asm)
 ENDC
 .drain
 	di

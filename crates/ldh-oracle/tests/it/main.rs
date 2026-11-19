@@ -59,6 +59,7 @@ mod rv144_probes;
 mod rv83a_probes;
 mod rv84b_probes;
 mod rv94_probes;
+mod shadows_timer;
 mod sok_built;
 mod sok_maps;
 mod sok_refs;
