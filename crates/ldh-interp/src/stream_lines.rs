@@ -24,7 +24,12 @@
 //!   the due list and waits for its group to land.
 //! - **The camera-speed check.** After the drain, a line the screen shows
 //!   that is still due, or queued in a group not landed, stops the run
-//!   (`DebugCheck::CameraTooFast`; 04 §7 ▸ Camera), in due order.
+//!   (`DebugCheck::CameraTooFast`; 04 §7 ▸ Camera), in due order. The
+//!   landing list is always empty by then (review rv145 N1): the lines are
+//!   queued only in the room the tick's drain has, so the drain lands
+//!   them all, and a display-off tick's queue lands whole. It stays here as
+//!   a guard on that arithmetic; the ROM's streamer keeps no landing list
+//!   and checks the due list alone.
 //!
 //! A display-off tick (tick 0, a `goto`'s, a cut's armed tick) and a cut's
 //! body queue every due line whole, since everything queued then lands.

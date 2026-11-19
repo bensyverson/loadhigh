@@ -1136,7 +1136,7 @@ Ben asked whether the system overshot on complexity (a checker, an interpreter t
 
 ## Hundredth round: the scroller's level (2026-11-16, fifty-eighth session)
 
-1. **Question 731: (a).** Level 1's pools are narrowed to 4 tiles (32 px, inside the hero's 48-px jump) in both copies of the scroller, and X4's run past the column-12 walker is restored. Not yet applied.
+1. **Question 731: (a).** Level 1's pools are narrowed to 4 tiles (32 px, inside the hero's 48-px jump) in both copies of the scroller, and X4's run past the column-12 walker is restored. Applied 2026-11-19 (leaf `madTPb`): X2, X4 and X7 run the level on a jump schedule, X2 and X7 waiting once for the column-84 walker, which patrols the second pool's edge.
 2. **Question 732: (a), with a path to std.** Asked for the session's take ("Is this something the kernel should offer? Is it difficult for the game to balance stuff the kernel does automatically vs customizing the behavior?"), Ben accepted it ("ok that sounds good"): the scroller lands the hero on a lift itself now; a second game wanting moving platforms promotes the helper into std.platformer as a landing primitive, not an automatic ride, so a game never fights behavior it cannot see.
 
 ## Hundred-first round: question 730 (2026-11-19, fifty-ninth session)

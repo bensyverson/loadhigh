@@ -330,7 +330,8 @@ QTickBegin:
 ; hTickReady is cleared, so only a VBlank after both, which takes this
 ; frame, starts the next tick (runtime.asm ▸ MainLoop). The two stores
 ; are one step, interrupts off (IME is on here: main code turns it off
-; only around its own drains): cleared first, a VBlank between them would
+; only in short windows, its own drains, SoundPublish's latch and
+; MainLoop's test before its halt): cleared first, a VBlank between them would
 ; set it with the frame untaken; cleared after, a VBlank between them
 ; would take the frame and set it, and the clear would lose that frame,
 ; a lag the interpreter does not have.

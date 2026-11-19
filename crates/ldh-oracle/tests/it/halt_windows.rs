@@ -10,8 +10,8 @@
 //! its start values put a tick's end in the window on the ROM as built
 //! before the fix (found by the sweeps at the bottom, which reach them
 //! from far off). The invariant they check is the fix's own: the `halt`
-//! (`MainSleep`) never begins with IME on, a tick ready or the display
-//! off. The pinned timing drifts as the lowering changes; the invariant
+//! (`MainSleep`) never begins with a tick ready or the display off. The
+//! pinned timing drifts as the lowering changes; the invariant
 //! does not, which is why the sweeps run it over many tick lengths.
 
 use gbcli_protocol::{ErrorCode, Op, RunArgs};
@@ -21,11 +21,14 @@ use crate::built_roms::build;
 use crate::rv114_probes::{must_agree, ticks};
 use crate::support::{gbcli, workdir};
 
-/// What MainLoop must never do: halt with IME on, with a tick ready, or
-/// with the display off.
-const BAD_HALT: &str = "pc == MainSleep && (ime || [hTickReady] != 0 || [hLcdOff] != 0)";
+/// What MainLoop must never do: halt with a tick ready or with the display
+/// off. IME is not tested: every jump to `MainSleep` follows MainLoop's
+/// `di`, so it is off there by construction (review rv144); the harm of
+/// halting with it on, a VBlank between the test and the `halt`, is what
+/// the flags catch.
+const BAD_HALT: &str = "pc == MainSleep && ([hTickReady] != 0 || [hLcdOff] != 0)";
 /// The same in a program with no write queue, whose display never goes off.
-const BAD_HALT_NO_QUEUE: &str = "pc == MainSleep && (ime || [hTickReady] != 0)";
+const BAD_HALT_NO_QUEUE: &str = "pc == MainSleep && [hTickReady] != 0";
 
 /// Each tick busy-waits one loop pass longer than the last, from `lim`, and
 /// draws a text, so ticks end all over the frame. `hud` is a line in the

@@ -130,8 +130,9 @@ impl<'a> Exec<'_, 'a> {
         if rec.name != "grid.Cell" || names != ["x", "y"] {
             return Ok(None);
         }
-        // A one-screen map's cells are within an `i8` (legend_spawns), so
-        // this holds wherever a legend spawn is made today.
+        // A one-screen map's cells are within `Cell`'s `i8`s (legend_spawns),
+        // but a streamed map's spawn points reach here too (review rv145), and
+        // there a column or row of 128 or more is Unsupported.
         let coord = |v: u16, scalar: ldh_tables::Scalar| {
             let c = ldh_tables::Value::new(i64::from(v), scalar);
             (c.raw() == i64::from(v))

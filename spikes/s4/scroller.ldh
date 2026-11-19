@@ -39,7 +39,7 @@ map level1 cell 8 bank world1 edits 64 legend {
 {.*128}
 {.*12}w{.*30}C{.*40}w{.*30}w{.*11}D
 {.*127}D
-{#*20}{~*6}{#*30}{^*4}{#*30}{~*10}{#*28}
+{#*20}{~*4}{#*32}{^*4}{#*30}{~*4}{#*34}
 {#*128}
 {#*128}
 {#*128}
@@ -128,12 +128,18 @@ actor Hero 16x16 hitbox 12x15 sprite hero {
   }
 }
 
-// One tick of physics: ride a lift first, so the order is explicit (scroller/S:25).
+// One tick of physics: ride a lift first, so the order is explicit (scroller/S:25), then
+// land on one after the map's step (rulings ▸ Hundredth round 2).
 proc control(h: Hero) {
   let l = lift_under(h)
   if let l2 = l { h.pos += l2.vel }                   // rulings ▸ Ninety-first round 1: no std ride
   platformer.control(&h.vel, &h.body, HERO_BODY)
+  let was = h.pos.y
   let hit = platformer.step(&h.pos, &h.vel, &h.body, HERO_BODY, level())   // GAP G28: &h.pos through a parameter
+  for l3 in lifts {
+    let landed = land(&h.pos, &h.vel, &h.body, HERO_BODY, was, l3.pos.y, l3.pos.x, l3.pos.x + 24)
+    if landed { break }
+  }
   if hit.picked {
     settile(level(), hit.pickup.x, hit.pickup.y, level_tiles.empty)       // logged in the map's edits
     coins += 1
@@ -142,11 +148,31 @@ proc control(h: Hero) {
   if hit.exit { exit_level() }                     // GAP G29
 }
 
+// The lift the hero stood on at the end of last tick: `land` put its feet on the lift's
+// top then, before the lift's own move, which is `vel` whichever of the two ran first.
 fn lift_under(h: Hero) -> Lift? {
   for l in lifts {
-    if h.pos.y + 16 == l.pos.y && h.pos.x + 12 > l.pos.x && h.pos.x < l.pos.x + 24 { return l }
+    if h.pos.y + 16 == l.pos.y - l.vel.y && h.pos.x + 12 > l.pos.x - l.vel.x && h.pos.x < l.pos.x - l.vel.x + 24 { return l }
   }
   return none
+}
+
+// Lands a falling body on a one-way platform the map does not hold, its top at y `top`
+// and its span x `x0` to `x1`; `was` is pos.y before this tick's step. Gives whether it
+// landed. The game's own for now, shaped as std.platformer's landing primitive would be
+// when a second game wants moving platforms (rulings ▸ Hundredth round 2): the game keeps
+// the order and the carrying.
+proc land(inout pos: v2, inout vel: vel2, inout body: platformer.State, k: platformer.Body,
+          was: px, top: px, x0: px, x1: px) -> bool {
+  let feet = (k.box_y as px) + (k.box_h as px)
+  let left = pos.x + (k.box_x as px)
+  if vel.y <= 0 || was + feet > top || pos.y + feet < top { return false }
+  if left + (k.box_w as px) <= x0 || left >= x1 { return false }
+  pos.y = top - feet
+  vel.y = 0
+  body.grounded = true
+  body.coyote_left = k.coyote
+  return true
 }
 
 proc exit_level() {
@@ -238,19 +264,26 @@ test X1 "the camera holds until the hero passes x 96, then keeps it at 96" in Pl
 }
 
 test X2 "running level 1 at full speed, no frame shows a column that disagrees with the map" in Play {
-  // Rewritten to survive (rulings ▸ Ninety-ninth round 3): 99 lives, as spike S7's
-  // scenarios poke (spikes/s7/s7.py ▸ SCROLL_SCENARIOS), and a jump at each hazard the
-  // hero can clear, where it was held right with no jump and the first walker killed it.
-  // The 10-tile pool at columns 90 to 99 is wider than any jump, so the hero never
-  // reaches x 1000 (question 731).
-  set lives = 99
-  hold right until Hero.pos.x >= 109.75 within 200 // over the column-12 walker, off it over the pool
+  // Rewritten to survive (rulings ▸ Ninety-ninth round 3; question 731 (a)): a jump at each
+  // hazard, where it was held right with no jump and the first walker killed it. The
+  // column-84 walker patrols the pool's edge, too near it to clear both in one jump, so
+  // the hero waits for it to walk back, then jumps it and the pool apart: the one stop in
+  // a run otherwise at full speed.
+  hold right until Hero.pos.x >= 94.75 within 200  // onto the column-12 walker, off it over the pool
   hold a for 20
-  hold right until Hero.pos.x >= 415.75 within 400 // over the spikes at columns 56 to 59
+  hold right until Hero.pos.x >= 417.25 within 400 // over the spikes at columns 56 to 59
   hold a for 20
-  hold right until Hero.pos.x >= 664.75 within 400 // over the column-83 walker
-  hold a for 20
-  hold right until Hero.pos.x >= 1000 within 1200
+  hold right until Hero.pos.x >= 610 within 400    // short of the column-84 walker, which has spawned
+  release right
+  expect within 400: any(walkers, it.dir < 0 && it.pos.x <= 640)   // back from the pool's edge
+  hold right until any(walkers, it.pos.x > Hero.pos.x && it.pos.x <= Hero.pos.x + 30) within 60
+  hold a for 20                                    // over it
+  hold right until Hero.pos.x >= 706.75 within 200
+  hold a for 20                                    // over the pool at columns 90 to 93
+  hold right until any(walkers, it.pos.x > Hero.pos.x && it.pos.x <= Hero.pos.x + 30) within 300
+  hold a for 20                                    // onto the column-115 walker, ahead
+  hold right until Hero.pos.x >= 1000 within 200
+  expect lives == 3                                // run whole, no death
   // GAP G46: X2 is a per-frame screenshot diff against the map; the test form compares
   // one image, so the run is sampled and the tear count stands for the rest (ROM-only).
   screen "x2-level1-end.png" masking sprites, hud
@@ -268,41 +301,44 @@ test X3 "a collected coin stays gone after running 40 tiles right and back" in P
 }
 
 test X4 "a walker removed by distance reappears; a squashed one does not" in Play {
-  // Rewritten to survive (rulings ▸ Ninety-ninth round 3): 99 lives, and the camera carried
-  // past the walker and back by the hero's own respawn, `respawn` set and a death, whose cut
-  // moves the camera at once, where it held right and left 400 ticks each. No run gets past
-  // the walker alive without stomping it, which spends its point: the only jump over the
-  // pool beside it lands on it, and none crosses that pool going left (question 731).
-  set lives = 99
+  // The hero runs past the walker and back, as it held right and left 400 ticks each before
+  // rulings ▸ Ninety-ninth round 3, now with jumps: over the walker as it walks back from
+  // the pool's edge, so it is not stomped, and over the 4-tile pool at columns 20 to 23 each
+  // way (question 731 (a)).
   tick 2
   expect any(walkers, it.pos.x == 97)              // the spawn at column 12 (x 96), 0.5 px a tick from tick 0
-  set Hero.respawn = (320, 88)                     // short of the checkpoint, which would take respawn over
-  set Hero.killed = true
-  expect within 140: !Hero.dead && camera.x == 248 // well past it: despawned by distance
-  tick 1
-  expect !any(walkers, it.pos.x <= 160)            // its whole beat, 0 to 144
-  set Hero.respawn = (16, 72)
-  set Hero.killed = true
-  expect within 140: any(walkers, it.pos.x <= 104)
+  expect within 100: any(walkers, it.dir < 0)      // turned at the pool's edge
+  hold right until any(walkers, it.pos.x > Hero.pos.x && it.pos.x <= Hero.pos.x + 38) within 100
+  hold a for 20                                    // over it
+  hold right until Hero.pos.x >= 140 within 100
+  hold a for 20                                    // over the pool
+  hold right until camera.x >= 248 within 300      // well past it: despawned by distance
+  expect !Hero.dead && !any(walkers, it.pos.x <= 160)   // its whole beat, 0 to 144
+  release right
+  hold left until Hero.pos.x <= 196 within 300
+  hold a for 20                                    // back over the pool
+  hold left until any(walkers, it.pos.x <= 104) within 100   // back in the band: spawned again
   for w in walkers { if w.pos.x <= 104 { w.squashed = true } }
-  tick 40
-  set Hero.respawn = (320, 88)
-  set Hero.killed = true
-  expect within 140: !Hero.dead && camera.x == 248
-  set Hero.respawn = (16, 72)
-  set Hero.killed = true
-  expect within 140: !Hero.dead && camera.x == 0
+  hold left until camera.x == 0 within 200
+  release left
+  hold right until Hero.pos.x >= 140 within 100
+  hold a for 20                                    // over the pool
+  hold right until camera.x >= 248 within 300      // well past it again
+  release right
+  hold left until Hero.pos.x <= 196 within 200
+  hold a for 20
+  hold left until camera.x == 0 within 200
   tick 2
-  expect !any(walkers, it.pos.x <= 160)
+  expect !Hero.dead && !any(walkers, it.pos.x <= 160)
+  expect lives == 3                                // the hero ran it: no death moved the camera
 }
 
 test X5 "standing on a moving lift for 120 frames keeps the hero on it" in Play {
   // Rewritten to survive (rulings ▸ Ninety-ninth round 3): 99 lives, a jump over the first
   // walker and pool, and the hero set onto the lift once it has run up to it, so the camera
   // moves a column or two, inside the streamer's lead (question 729 (b)); it was set there
-  // from wherever the lift came on screen, about 9 columns, and Right stayed held. The lift
-  // does not hold the hero: platformer.step knows only the map, so the hero sinks off it in
-  // a tick (question 732).
+  // from wherever the lift came on screen, about 9 columns, and Right stayed held. The game
+  // lands the hero on the lift itself, `land` after platformer.step (question 732 (a)).
   set lives = 99
   tick 2
   hold right until Hero.pos.x >= 109.75 within 200 // over the column-12 walker, off it over the pool
@@ -334,16 +370,22 @@ test X6 "dying after touching the checkpoint respawns the hero there" in Play {
 }
 
 test X7 "no frame writes more tiles than the per-frame budget" in Play {
-  // Rewritten as X2 is (rulings ▸ Ninety-ninth round 3); it stops at the same pool
-  // (question 731).
-  set lives = 99
-  hold right until Hero.pos.x >= 109.75 within 200
+  // Rewritten as X2 is (rulings ▸ Ninety-ninth round 3; question 731 (a)).
+  hold right until Hero.pos.x >= 94.75 within 200
   hold a for 20
-  hold right until Hero.pos.x >= 415.75 within 400
+  hold right until Hero.pos.x >= 417.25 within 400
   hold a for 20
-  hold right until Hero.pos.x >= 664.75 within 400
+  hold right until Hero.pos.x >= 610 within 400
+  release right
+  expect within 400: any(walkers, it.dir < 0 && it.pos.x <= 640)
+  hold right until any(walkers, it.pos.x > Hero.pos.x && it.pos.x <= Hero.pos.x + 30) within 60
   hold a for 20
-  hold right until Hero.pos.x >= 1000 within 1200
-  expect lag == 0                                  // ROM-only measurements (07 ▸ ldh test)
+  hold right until Hero.pos.x >= 706.75 within 200
+  hold a for 20
+  hold right until any(walkers, it.pos.x > Hero.pos.x && it.pos.x <= Hero.pos.x + 30) within 300
+  hold a for 20
+  hold right until Hero.pos.x >= 1000 within 200
+  expect lives == 3
+  expect lag == 0                                 // ROM-only measurements (07 ▸ ldh test)
   expect tear == 0
 }
