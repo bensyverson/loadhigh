@@ -146,29 +146,6 @@ start S
     );
 }
 
-/// `repeat` is refused by the code lowering; check the shape facts never
-/// see it lowered (control for first_waits' blind spots).
-#[test]
-fn repeat_is_refused_by_name() {
-    let text = "game P { target: dmg, edition: 1 }
-var n: u8 = 0
-scene S {
-  on press a { emit go }
-  on go {
-    repeat 2 { yield }
-    n +%= 1
-  }
-  loop { yield }
-}
-start S
-";
-    let r = lower_text("p", text);
-    assert!(
-        matches!(r, Err(ldh_lower::LowerError::Unsupported { .. })),
-        "{r:?}"
-    );
-}
-
 /// 04 §3 and the interpreter (crates/ldh-interp/src/model.rs ▸ groups:
 /// "each kind's pools in declaration order, then its single slot") walk a
 /// kind's pools before its single slot; the interpreter's trace of this

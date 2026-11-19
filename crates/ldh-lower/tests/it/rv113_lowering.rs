@@ -58,9 +58,12 @@ start S
     assert_eq!(tmps, [(0, 2), (2, 1)], "{s:#?}");
 }
 
-/// Eight bytes of temporaries, not eight values: a ninth byte is refused.
+/// Eight bytes of HRAM temporaries, not eight values: a ninth byte goes
+/// to the script's spill area (leaf CF81Kl; this test held it refused
+/// until the spill area lifted the limit), and no temporary is left
+/// numbered past the eight.
 #[test]
-fn a_ninth_temporary_byte_is_refused() {
+fn a_ninth_temporary_byte_goes_to_the_spill_area() {
     let text = "game P { target: dmg, edition: 1 }
 var a: u16 = 1
 var w: u16 = 0
@@ -77,12 +80,28 @@ scene S {
 }
 start S
 ";
-    match lower_text("p", text) {
-        Err(LowerError::Unsupported { what, .. }) => {
-            assert!(what.contains("temporar"), "{what}");
+    let p = lower_text("p", text).expect("a ninth byte lowers");
+    let spill = p
+        .memory
+        .symbols
+        .iter()
+        .find(|s| s.name.starts_with("wSpill"))
+        .expect("a spill area");
+    assert_eq!(spill.bytes, 1, "{spill:?}");
+    let mut spilled = 0;
+    for s in &p.scripts {
+        for b in &s.blocks {
+            for op in &b.ops {
+                let text = format!("{op:?}");
+                assert!(
+                    !text.contains("Tmp { index: 8") && !text.contains("Tmp { index: 9"),
+                    "{op:?}"
+                );
+                spilled += usize::from(text.contains(&format!("address: {}", spill.address)));
+            }
         }
-        other => panic!("not refused: {other:?}"),
     }
+    assert!(spilled > 0, "nothing reads or writes the spill area");
 }
 
 /// An `emit` is a call, whose handlers use the temporaries too: it names

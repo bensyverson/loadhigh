@@ -56,6 +56,9 @@ pub(crate) struct Frame {
     pub locals: Vec<Option<Slot>>,
     /// The value a `fn` (or a `proc` with a result) returns into.
     pub ret: Option<Slot>,
+    /// A task's counters of its `repeat`s that can wait, at their
+    /// addresses (repeats.rs).
+    pub repeats: crate::repeats::Counters,
 }
 
 /// Whether calls of `c` run its body in place (a `proc` with no
@@ -225,6 +228,11 @@ fn frame(
         .iter()
         .map(|l| leaves(m.p, &l.ty, m.refs).map(|lv| (take(size(&lv)), lv)))
         .collect();
+    let repeats = if c.kind == CallableKind::Task {
+        crate::repeats::place(m.p, [&c.body.block], &mut next)
+    } else {
+        crate::repeats::Counters::new()
+    };
     let bytes = next.max(1);
     if bytes > page {
         return Err("a callable whose frame passes one page".into());
@@ -261,5 +269,9 @@ fn frame(
             .map(|l| l.map(|(o, lv)| slot(o, lv)))
             .collect(),
         ret: ret.map(|(o, lv)| slot(o, lv)),
+        repeats: repeats
+            .into_iter()
+            .map(|(o, (at, ty))| (o, (base + at, ty)))
+            .collect(),
     })
 }

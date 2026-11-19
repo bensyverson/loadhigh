@@ -1,0 +1,173 @@
+//! `repeat N { … }` (04 §5; ldh-interp's `Frame::Repeat`): N is read once,
+//! at entry, into a counter, and the body runs while the counter is above
+//! 0, each pass taking one off first, so an N at or below 0 runs it no
+//! time. A body that never waits counts in a temporary; one that can wait
+//! counts where its owner keeps state across waits: a hidden field of the
+//! owner's slot (each slot of a pool its own) or of the task frame the
+//! repeat runs in, untraced, since the interpreter keeps the count in its
+//! trail's frame stack.
+
+use std::collections::HashMap;
+
+use ldh_check::Waits;
+use ldh_ir::ast::{self, Origin, StmtKind};
+use ldh_ir::lir::{Arith, Compare, Cond, Op, Operand, Term};
+use ldh_tables::Scalar;
+
+use crate::LowerError;
+use crate::code::{Lower, Turn};
+use crate::reach::visit_reach;
+use crate::statics::visit;
+
+/// Where each `repeat` whose body can wait keeps its counter, keyed by
+/// the statement's origin.
+pub(crate) type Counters = HashMap<Origin, (u16, Scalar)>;
+
+/// Whether a `repeat`'s body can wait (an unread construct counts as one,
+/// as `while` takes it: code_flow.rs ▸ while_stmt).
+fn body_can_wait(p: &ast::Program, body: &ast::Block) -> bool {
+    crate::waits::body_waits(p, body) != Some(Waits::Never)
+}
+
+/// The counters of the `repeat`s in `blocks` (not in the tasks or
+/// callables they call, which keep their own) whose bodies can wait,
+/// placed from `*next` on in statement order.
+pub(crate) fn place<'b>(
+    p: &ast::Program,
+    blocks: impl IntoIterator<Item = &'b ast::Block>,
+    next: &mut u16,
+) -> Counters {
+    let mut out = Counters::new();
+    for b in blocks {
+        visit(b, &mut |s| {
+            if let StmtKind::Repeat { count, body } = &s.kind
+                && body_can_wait(p, body)
+                && !out.contains_key(&s.origin)
+                && let Some(ty) = crate::expr::scalar(&count.ty)
+            {
+                out.insert(s.origin, (*next, ty));
+                *next += ty.bytes() as u16;
+            }
+        });
+    }
+    out
+}
+
+/// The untraced LIR fields of `counters`, one per counter.
+pub(crate) fn fields(counters: &Counters) -> Vec<ldh_ir::lir::Field> {
+    let mut v: Vec<_> = counters.values().copied().collect();
+    v.sort_by_key(|&(o, _)| o);
+    v.into_iter()
+        .map(|(offset, ty)| ldh_ir::lir::Field {
+            name: format!("repeat@{offset}"),
+            offset,
+            ty,
+            start: 0,
+            traced: false,
+        })
+        .collect()
+}
+
+impl Lower<'_> {
+    pub(crate) fn repeat_stmt(
+        &mut self,
+        o: &Origin,
+        count: &ast::Expr,
+        body: &ast::Block,
+    ) -> Result<(), LowerError> {
+        let waits = body_can_wait(self.m.p, body);
+        let counter = if waits {
+            self.repeat_counter(o)?
+        } else {
+            self.temp(&count.ty, o)?
+        };
+        let ty = counter.ty();
+        self.expr_into(count, counter.clone())?;
+        // As `while`'s (code_flow.rs): a body that waits reaches its head
+        // again past the wait, so no local before the loop is live in it,
+        // and the head runs at the trail's own turn too.
+        if waits {
+            self.kill_locals();
+            let mut until = false;
+            visit_reach(self.m.p, body, &mut |s| {
+                until |= matches!(s.kind, StmtKind::Wait(ast::WaitFor::Until(_)));
+            });
+            self.turn = self.turn.join(Turn {
+                nested: false,
+                own: true,
+                unstored: until,
+            });
+        }
+        let head_turn = self.turn;
+        let head = self.new_block(o);
+        self.finish(o, Term::Goto(head));
+        let b = self.new_block(o);
+        let exit = self.new_block(o);
+        self.enter(head);
+        let zero = Operand::Imm { value: 0, ty };
+        let op = if ty.signed() {
+            Compare::Gt
+        } else {
+            Compare::Ne
+        };
+        self.finish(
+            o,
+            Term::If {
+                cond: Cond::Compare {
+                    op,
+                    a: counter.clone(),
+                    b: zero,
+                },
+                then: b,
+                otherwise: exit,
+            },
+        );
+        self.loops.push(Some((head, exit)));
+        self.enter(b);
+        self.op(
+            o,
+            Op::Bin {
+                op: Arith::Sub,
+                dst: counter.clone(),
+                a: counter,
+                b: Operand::Imm { value: 1, ty },
+            },
+        );
+        let lowered = self.block(body);
+        self.loops.pop();
+        lowered?;
+        if self.is_open() {
+            self.finish(o, Term::Goto(head));
+        }
+        if waits {
+            self.turn = head_turn;
+        }
+        self.enter(exit);
+        Ok(())
+    }
+
+    /// The counter of the `repeat` at `o`, whose body can wait: its task
+    /// frame's, or its owner's hidden field.
+    fn repeat_counter(&self, o: &Origin) -> Result<Operand, LowerError> {
+        if let Some(f) = self.tasks.last() {
+            let &(address, ty) = f
+                .repeats
+                .get(o)
+                .ok_or_else(|| self.unsupported("this `repeat` (its task frame's counter)", o))?;
+            return Ok(Operand::Abs { address, ty });
+        }
+        if self.routine.is_some() {
+            return Err(self.unsupported("a `repeat` that waits in a proc or fn", o));
+        }
+        let &(offset, ty) = self
+            .statics
+            .repeats(self.owner)
+            .get(o)
+            .ok_or_else(|| self.unsupported("this `repeat` (its owner's counter)", o))?;
+        Ok(if self.item.is_some() {
+            Operand::Saved { offset, ty }
+        } else {
+            Operand::Base { offset, ty }
+        })
+    }
+}

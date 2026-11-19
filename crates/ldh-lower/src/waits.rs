@@ -154,7 +154,9 @@ fn stmt_first(s: &ast::Stmt) -> FirstWaits {
             }
         }
         // A loop's body may run no time, or run and fall back to its head.
-        StmtKind::While { body, .. } | StmtKind::For { body, .. } => first_waits(body).union(FALLS),
+        StmtKind::While { body, .. }
+        | StmtKind::Repeat { body, .. }
+        | StmtKind::For { body, .. } => first_waits(body).union(FALLS),
         StmtKind::Suspend { body, .. } | StmtKind::AllowTear(body) => first_waits(body),
         _ => FALLS,
     }

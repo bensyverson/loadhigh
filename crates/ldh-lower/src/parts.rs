@@ -221,6 +221,9 @@ impl Lower<'_> {
         value: &ast::Expr,
     ) -> Result<(), LowerError> {
         let dst = self.place_parts(place)?;
+        if self.vector_in_place(o, &dst, value)? {
+            return Ok(());
+        }
         // A call's value straight from its `ret` slot, copied at once.
         let mut src = match crate::calls::user_call(value) {
             Some(c) => self.call_ret(o, c)?,

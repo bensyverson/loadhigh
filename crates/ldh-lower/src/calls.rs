@@ -146,7 +146,7 @@ impl Lower<'_> {
             o,
             Op::Call {
                 routine: id,
-                live_temps: self.next_temp,
+                live_temps: self.next_temp.min(crate::code::TEMPS),
             },
         );
         if !self.called.contains(&id) {

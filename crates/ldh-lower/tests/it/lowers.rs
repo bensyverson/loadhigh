@@ -103,3 +103,25 @@ fn a_construct_this_slice_does_not_lower_is_refused_by_name() {
     let e = lower_text("par", text).expect_err("par is not lowered yet");
     assert!(e.to_string().contains("par"), "{e}");
 }
+
+/// A vector times or divided by a scalar other than a `Dir`'s unit is a
+/// fixed-point `*` or `/` per component, which ldh-gb has no row for:
+/// refused by name, compound or not (leaf iR9IiD).
+#[test]
+fn a_vector_scaled_by_a_number_is_refused_by_name() {
+    for (line, what) in [
+        ("vel *= 2", "a fixed-point `*`"),
+        ("vel *%= 2", "a fixed-point `*`"),
+        ("vel /= 2", "a fixed-point `/`"),
+        ("vel = vel * 0.5", "a fixed-point `*`"),
+    ] {
+        let text = format!(
+            "game G {{ target: dmg, edition: 1 }}\n\
+             var vel: vel2 = (1.0, 2.0)\n\
+             scene S {{\n  every frame {{ {line} }}\n}}\n\
+             start S\n"
+        );
+        let e = lower_text("scaled", &text).expect_err(line);
+        assert!(e.to_string().contains(what), "{line}: {e}");
+    }
+}

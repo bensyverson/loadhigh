@@ -44,15 +44,21 @@ impl Lower<'_> {
 
     /// A temporary's index is its first byte, so a wide one takes as many
     /// indexes as it has bytes.
+    /// Past the HRAM bytes, a temporary is numbered on into its script's
+    /// or routine's spill area (spills.rs), never split across the two.
     pub(crate) fn temp_of(&mut self, ty: Scalar, o: &Origin) -> Result<Operand, LowerError> {
-        let index = self.next_temp;
         let bytes = ty.bytes() as u8;
-        if u16::from(index) + u16::from(bytes) > u16::from(TEMPS) {
-            return Err(
-                self.unsupported("an expression needing more than 8 bytes of temporaries", o)
-            );
+        let mut index = self.next_temp;
+        if index < TEMPS && index + bytes > TEMPS {
+            index = TEMPS;
         }
-        self.next_temp += bytes;
+        if u16::from(index) + u16::from(bytes) > u16::from(u8::MAX) {
+            return Err(self.unsupported(
+                "an expression needing more than 255 bytes of temporaries",
+                o,
+            ));
+        }
+        self.next_temp = index + bytes;
         Ok(Operand::Tmp { index, ty })
     }
 

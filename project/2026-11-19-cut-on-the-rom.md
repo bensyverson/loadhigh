@@ -1,0 +1,35 @@
+# `cut` on the ROM: what it needs, and the choices before building it (2026-11-19)
+
+Leaf `ueUfmv` was to lower `cut fade N { body }` and bare `cut { body }`, in a scene and in an actor's script, as the scroller uses them (`cut fade 16 { goto Play }`, and the Hero's respawn cut). **It stopped before writing code.** The ROM has less of a cut than the brief assumed. Building it means three new runtime mechanisms and one LIR shape, and two of those are choices that are hard to undo. Leaves `lhXfi7`, `iR9IiD` and `CF81Kl` from the same brief are built ([the scroller's list](2026-11-19-r7-scroller.md), rows 3, 6 and 7).
+
+## What the ROM has and lacks
+
+The spec is 04 §7 ▸ `cut [fade N] { body }` and its table. ldh-interp builds it in `crates/ldh-interp/src/cut.rs`.
+
+- **Has.** The scene change's implicit cut. `hCutPending` makes the next VBlank turn the LCD off (runtime.asm ▸ VBlank, step 1). With `hLcdOff` set, MainLoop calls `FlushPublished`, draws the scene's map, runs one tick with the display off, and then calls `LcdOn` (runtime.asm ▸ MainLoop). It also has the `suspend others` sites (`Op::SuspendSet` and `Op::SuspendClear`, and each trail's `frozen_by`).
+- **Lacks: a fade.** No `fade` exists on the ROM, as a wait or inside a cut. There are no palette shadows: BGP is written once at start-up, and the VBlank handler says "no register shadows are built yet". A fade steps the palette shadows four times over N ticks, and each step lands at that tick's VBlank (05 ▸ Fades and flicker). So the ROM first needs BGP/OBP shadows, published in VBlank step 2. That is the same step and the same block of runtime.asm where agent `camera` is now adding the SCX/SCY shadows.
+- **Lacks: code that runs between ticks.** The body runs after the armed tick's frame is flushed and before the next tick's phase 1. It runs as the cutting trail's code, with its owner's fields: the owner's slot base in `DE`, which is one slot of a pool in an actor's cut. While it runs, no tick runs, `ticks` does not advance and no owner runs. Today only MainLoop's display-off tick runs code with the LCD off, and that is a whole tick.
+- **Lacks: a lift at the start of phase 3.** A cut's suspension lifts at the start of phase 3 of tick T+2N, not at the issuer's turn, which is where a `suspend others { wait 1 }` lifts (review rv97 F2, cut.rs ▸ lift). Lifting with `SuspendClear` at the trail's turn would leave the scene's trails, and every slot walked before the cutting actor, frozen for one more tick. In the respawn cut that difference shows in the trace.
+- **Lacks: the fade-in freeze after a `goto` in the body.** The new scene's first tick runs with the display off. Then every owner of the new scene is frozen for N ticks (`World::fade_in`), and no site covers that freeze.
+- **Lacks: the Timer audio tick.** While the LCD is off there is no VBlank, so 04 §7 paces the sound with the timer (TAC 4,096 Hz, TMA = 188). Nothing on the ROM sets TAC, and the scene-change cut does not have this either. The oracle does not see it, but a song would stall through every cut.
+
+## Choices that are not two-way doors
+
+1. **How LIR represents the body.**
+   - (a) A new terminator, a wait "until between ticks", after which the body blocks follow in the trail's own script. MainLoop's display-off path then resumes that one trail record outside the walk: the slot base from a saved word, its record's resume address, and a `ret` back into MainLoop.
+   - (b) The body as a separate routine-like code list, reached only through a new `Op::CutArm { body }` that stores its address. The body's blocks are then reachable from no terminator, which every ldh-opt pass assumes they are: inline and forward walk the CFG, and unreachable blocks are dropped.
+   - **Recommendation: (a).** The body stays in its trail's CFG and its liveness, and the passes see one more wait kind, as they saw `WaitEdge` added. The cost is MainLoop resuming one record by hand. That needs the walk's calling convention for a resume (`DE`, and the record pointer the store at the next wait uses), which ldh-gb's walk.rs owns.
+2. **The register shadows.** The palette shadows and the camera's SCX/SCY shadows are one mechanism: 06 ▸ Interrupts step 2 publishes "the register shadows" with the frame. **Recommendation:** whichever agent lands first builds the shadow block, and the other adds its registers to it. Two hand-built publishes in VBlank step 2 should not land side by side. This needs the integrator to order the camera leaf (`hvUY9C`) against the cut.
+3. **The phase-3 lift and the fade-in freeze.** Both are runtime state that patterns.md has no row for: Errata 4 already noted that "a `cut` beside" a second `others` issuer had none. **Recommendation:** add one byte, `wCutLift`, holding the site to clear and the tick to clear it at. `TickScene` tests it at the start of phase 3. Add one more, `wFadeIn`, a countdown that makes the walk skip every trail while it is non-zero, in the new scene after a body's `goto`. Each needs a patterns.md erratum (E-lang-1 and E-lang-2, placeholders) before the code.
+
+## What a build would then be, in order
+
+1. Palette shadows published in VBlank step 2 (after choice 2), and a fade step op. The fade levels are the seamless fade's: the screen shifts by ⌊3i ÷ N⌋ after the i-th tick (05 Revision 55). The steps fall at T+1+⌊kN/4⌋ for k = 0 to 3, as 04 §7's table gives them.
+2. The lowering of `cut` (stmts.rs refuses it now). It issues the suspension (a site, as `suspend others` does); waits through the fade-out steps; arms at T+N, with `hCutPending`, the saved slot base, and the trail's record marked; waits between ticks (choice 1 (a)); runs the body; and waits through the fade-in steps to T+2N. The lift comes from `wCutLift` at the start of phase 3. Every place that reads waits learns the new wait: waits.rs ▸ stmt_waits and stmt_first, races.rs ▸ record_waits, code_waits.rs, analysis.rs's record shapes, and ldh-opt.
+3. MainLoop's between-ticks path: `FlushPublished`, resume the marked record, `LcdOn`, and wait for the next VBlank, with no tick run. A `goto` in the body goes to the scene change instead: the LCD stays off, the new scene's first tick runs as the implicit cut's, and then `wFadeIn` = N.
+4. Timer audio during a cut: TAC and TMA set when the LCD goes off, and `SoundStep` from the timer interrupt until the next VBlank.
+5. Oracle tests in `crates/ldh-oracle/tests/it/`: a bare cut in a scene; `cut fade 4` in an actor of a pool, with an owner walked before it, so the phase-3 lift shows in the trace; a cut whose body writes fields and draws text; `cut fade 16 { goto Play }`, the scroller's shape; and a cut in a program with sound. The Hero's respawn cut also moves the camera, so it waits on agent `camera`'s leaf `hvUY9C`.
+
+## Figures
+
+No generated code changed for a cut. The figures in leaf `CF81Kl`'s report are the session's: the platformer's coin8 is 10,490 M-cycles (59.8%) and Sokoban's run600 7,337 (41.8%) before and after. Both come from `LDH_GBCLI=/Users/ben/git/gbcli/target/debug/gbcli python3 -I -B scripts/r7_figures.py WORKDIR [sokoban]`.

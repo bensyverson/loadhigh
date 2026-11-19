@@ -158,7 +158,8 @@ pub(crate) struct Lower<'a> {
     pub literals: &'a mut crate::text::Literals,
 }
 
-/// The bytes of temporaries the backend has (patterns.md §1: `hT0`…`hT7`).
+/// The bytes of HRAM temporaries the backend has (patterns.md §1:
+/// `hT0`…`hT7`); the lowering numbers more on into a spill area (spills.rs).
 pub(crate) const TEMPS: u8 = ldh_ir::lir::TEMP_BYTES;
 
 impl<'a> Lower<'a> {
@@ -388,6 +389,7 @@ impl<'a> Lower<'a> {
             } => self.if_stmt(o, clauses, then, otherwise.as_ref())?,
             StmtKind::While { cond, body, .. } => self.while_stmt(o, cond, body)?,
             StmtKind::For { source, body } => self.for_stmt(o, source, body)?,
+            StmtKind::Repeat { count, body } => self.repeat_stmt(o, count, body)?,
             StmtKind::Break | StmtKind::Continue => {
                 self.break_stmt(o, matches!(s.kind, StmtKind::Break))?;
             }
@@ -416,7 +418,7 @@ impl<'a> Lower<'a> {
                     Op::Emit {
                         event,
                         via,
-                        live_temps: self.next_temp,
+                        live_temps: self.next_temp.min(TEMPS),
                     },
                 );
                 self.emits.push(EmitSite {
