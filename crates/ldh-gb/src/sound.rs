@@ -112,7 +112,19 @@ fn init(a: &mut Asm, s: &Sound) {
 /// `SoundPublish`: the effect player, then each voice's mark into the
 /// latch where it has one (a latch the step has not yet taken keeps the
 /// marks this tick leaves idle), `fresh` ORed in, both cleared in the
-/// image; interrupts off throughout, so the step never sees half of it.
+/// image, then `hSndSet`, one store, which hands the latch to the step.
+///
+/// The step never sees half of it. With `hSndSet` clear the step takes
+/// nothing, and only this routine sets it, so the copy runs with
+/// interrupts on: an interrupts-off window here held a raster band's
+/// HBlank handler past its line (review rv196 F4, 55 to 85 M against a
+/// 22 M HBlank). Only a latch the step has not yet taken, or a copy with
+/// the display off, where the timer steps (timer.asm), runs with
+/// interrupts off, as before: a step between the test and the merge has
+/// emptied the latch, and merging into an empty latch is a fresh copy.
+/// With the display on a latch is always taken by then, since each
+/// VBlank runs the step before main code resumes and one comes between
+/// two ticks' publications (runtime.asm ▸ MainLoop).
 fn publish(a: &mut Asm, p: &Program, s: &Sound) {
     a.label("SoundPublish");
     if let Some(r) = s.effects {
@@ -121,7 +133,17 @@ fn publish(a: &mut Asm, p: &Program, s: &Sound) {
         // Errata 100).
         a.op(format!("call {}", crate::banks::routine_target(a, p, r)));
     }
-    a.op("di");
+    let (copy, shut) = (a.fresh(), a.fresh());
+    a.op("ldh a, [hSndSet]");
+    if timed(p) {
+        a.op("ld b, a");
+        a.op("ldh a, [hLcdOff]");
+        a.op("or b");
+    } else {
+        a.op("and a");
+    }
+    a.op(format!("jr nz, {shut}"));
+    a.label(&copy);
     for v in 0..4u16 {
         let keep = a.fresh();
         a.op(format!("ld a, [{}]", hex(s.pending + v)));
@@ -141,10 +163,18 @@ fn publish(a: &mut Asm, p: &Program, s: &Sound) {
     a.op(format!("ld [{}], a", hex(s.fresh)));
     a.op("inc a");
     a.op("ldh [hSndSet], a");
+    // A display turned off during an open copy (a cut's VBlank step 1,
+    // after the test above) returns with interrupts on: the timer that
+    // step started first overflows 68 counts later, about 16.6 ms, long
+    // past the tick's boundary.
+    a.op("ret");
+    a.label(&shut);
+    a.op("di");
+    a.op(format!("call {copy}"));
     if timed(p) {
-        // With the LCD off, interrupts stay off until Publish's `ei`, past
-        // the tick's boundary, so the timer's step never takes this latch
-        // inside the tick that made it (timer.asm).
+        // With the LCD off, interrupts stay off until Publish turns them
+        // on, past the tick's boundary, so the timer's step never takes
+        // this latch inside the tick that made it (timer.asm).
         a.op("ldh a, [hLcdOff]");
         a.op("and a");
         a.op("ret nz");

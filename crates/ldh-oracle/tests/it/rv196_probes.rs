@@ -279,9 +279,10 @@ fn rv196_a_drain_past_the_budget_beside_bands_a_hud_and_a_fade_agrees() {
 /// holds a line's HBlank request past the HBlank (22 to 51 M). The same
 /// program with the sfx never played fails as often (42 of 91 frames);
 /// without the sfx, or with a HUD and no bands, it agrees. Not a full
-/// drain's case: one short text a tick.
+/// drain's case: one short text a tick. Confirmed and fixed by leaf
+/// EtzuIG: with SoundPublish's `di` removed in a scratch build both F4
+/// probes agree; the copy now runs with interrupts on (ldh-gb sound.rs).
 #[test]
-#[ignore = "red: rv196 F4"]
 fn rv196_bands_by_line_beside_a_sound_agree() {
     let body = "    if t & 15 == 0 { play beep }\n";
     frames_agree("rv196-snd", &drain_source(SFX, "", body, ""), 100);
@@ -290,10 +291,61 @@ fn rv196_bands_by_line_beside_a_sound_agree() {
 /// F4 beside Errata 328's worst case and a drain past the budget: the
 /// same divergence (34 to 37 of 91 frames), mid-screen, not at line 1.
 #[test]
-#[ignore = "red: rv196 F4"]
 fn rv196_a_drain_past_the_budget_beside_bands_a_hud_a_fade_and_sound_agrees() {
     let body = format!("    if t & 15 == 0 {{ play beep }}\n{}", past_budget());
     frames_agree("rv196-stop-snd", &drain_source(SFX, HUD, &body, FADE), 100);
+}
+
+/// F4 with every voice marked each tick (leaf EtzuIG): strikes on all
+/// four, then tunes on the three pitched ones and a stop on the noise, so
+/// SoundPublish moves four marks every tick, its longest copy (about 85 M
+/// with interrupts off before the fix).
+#[test]
+fn rv196_bands_by_line_beside_four_voices_sounding_agree() {
+    let body = r"    if t & 1 == 0 {
+      sound.pulse(.one, sound.Tone(), sound.pitch(36 + (t & 7)))
+      sound.pulse(.two, sound.Tone(), sound.pitch(40))
+      sound.wave(.full, sound.pitch(36))
+      sound.noise(.short, sound.Env(), 40)
+    } else {
+      sound.tune(.pulse1, sound.pitch(38))
+      sound.tune(.pulse2, sound.pitch(42))
+      sound.tune(.wave, sound.pitch(31))
+      sound.stop(.noise)
+    }
+";
+    let src = drain_source("use std.sound\n", "  voices all\n", body, "");
+    frames_agree("rv196-snd4", &src, 100);
+}
+
+/// The four voices beside bands by line, with the ten objects on one line
+/// that moves down a pixel a tick from line 96 (leaf EtzuIG), so the
+/// tick's end, where main code's remaining interrupts-off windows run
+/// (Publish's two stores, MainLoop's test before its `halt`), lands on
+/// lines whose HBlank ten objects shorten to about 22 to 30 M. Green on
+/// its first run and red on the old SoundPublish. A tick ends at nearly
+/// the same phase of its line every time, so this catches a long window
+/// (Publish padded to 56 M fails, to 28 M passes), not one a few M past
+/// the shortest HBlank's slack: those are bounded by count in 06 ▸ VBlank
+/// handler (Revision 1026).
+#[test]
+fn rv196_bands_by_line_beside_four_voices_and_ten_objects_on_a_moving_line_agree() {
+    let body = r"    sound.pulse(.one, sound.Tone(), sound.pitch(36 + (t & 7)))
+    sound.pulse(.two, sound.Tone(), sound.pitch(40))
+    sound.wave(.full, sound.pitch(36))
+    sound.noise(.short, sound.Env(), 40)
+";
+    let src = drain_source("use std.sound\n", "  voices all\n", body, "")
+        .replace(
+            "actor Ball 8x8 sprite ball {}",
+            "actor Ball 8x8 sprite ball {\n  every frame {\n    pos.y += 1\n    if pos.y > 140 { pos.y = 96 }\n  }\n}",
+        )
+        .replace("* 12 + 8, 48)", "* 12 + 8, 96)");
+    assert!(
+        src.contains("pos.y += 1") && src.contains(", 96))"),
+        "{src}"
+    );
+    frames_agree("rv196-snd4-sweep", &src, 240);
 }
 
 /// The emitted program of the probe above carries what it claims: TIMER

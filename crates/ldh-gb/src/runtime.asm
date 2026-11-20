@@ -367,7 +367,7 @@ ENDC
 	jr z, .request
 IF DEF(RASTER)
 ; A frame taken beside bands keeps only AF: main code holds no register
-; while a frame waits to be taken (from Publish's `ei` it only returns to
+; while a frame waits to be taken (from Publish's `reti` it only returns to
 ; MainLoop's wait, queue.asm ▸ Publish), and every M-cycle before the
 ; reti delays line 0's HBlank handler (patterns.md Errata 328). The
 ; backlog's charge is added in main code too (raster.asm ▸ RasterSettle).

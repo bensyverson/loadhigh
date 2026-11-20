@@ -420,11 +420,11 @@ QTickBegin:
 ; hTickReady is cleared, so only a VBlank after both, which takes this
 ; frame, starts the next tick (runtime.asm ▸ MainLoop). The two stores
 ; are one step, interrupts off (IME is on here: main code turns it off
-; only in short windows, its own drains, SoundPublish's latch and
-; MainLoop's test before its halt): cleared first, a VBlank between them would
+; only in short windows, its own drains, SoundPublish's merge of a latch
+; not yet taken and MainLoop's test before its halt): cleared first, a VBlank between them would
 ; set it with the frame untaken; cleared after, a VBlank between them
 ; would take the frame and set it, and the clear would lose that frame,
-; a lag the interpreter does not have. From the `ei` until a VBlank takes
+; a lag the interpreter does not have. From the `reti` until a VBlank takes
 ; the frame, main code keeps no register (it returns to MainLoop's wait,
 ; or with the LCD off to FlushPublished): a VBlank taking a frame beside
 ; raster bands saves only AF (runtime.asm ▸ VBlank).
@@ -456,13 +456,13 @@ ENDC
 	ldh [hPendingCharge + 1], a
 	ldh [hHdrDone], a
 	ldh [hTickFlags], a
-	inc a
+	ld c, LOW(hTickReady)   ; so the window is 10 M, under the shortest band HBlank's
+	inc a                   ; 12.75 M of slack (06 ▸ VBlank handler ▸ IME discipline)
 	di
 	ldh [hFrameReady], a
 	dec a
-	ldh [hTickReady], a
-	ei
-	ret
+	ldh [c], a
+	reti                    ; `ei` and `ret` with no M between them
 
 ; K9 (patterns.md Errata 13): TextStart, then each piece into wTextBuf,
 ; then TextQueue. DE is kept throughout.
