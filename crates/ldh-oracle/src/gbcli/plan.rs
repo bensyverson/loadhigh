@@ -41,6 +41,9 @@ pub struct Plan {
     /// per scene its entry lists.
     scoped: Vec<(String, String)>,
     pub(super) symbols: Symbols,
+    /// A banked ROM's bank shadow, read last, so each trail's resume
+    /// point is named in the bank mapped at the boundary.
+    pub(super) bank: Option<u16>,
 }
 
 #[derive(Clone, Debug)]
@@ -248,6 +251,7 @@ impl Plan {
             sound,
             scoped,
             symbols: symbols.clone(),
+            bank: symbols.address(super::symbols::CUR_BANK),
         })
     }
 
@@ -351,6 +355,7 @@ impl Plan {
         for (_, a) in &self.measured {
             out.extend([byte(*a), byte(a + 1)]);
         }
+        out.extend(self.bank.map(byte));
         out
     }
 
@@ -385,6 +390,7 @@ impl Plan {
                 .map(DisplayFieldRead::width)
                 .sum::<usize>()
             + 2 * self.measured.len()
+            + usize::from(self.bank.is_some())
     }
 
     /// Whether the layout maps `path` to memory.

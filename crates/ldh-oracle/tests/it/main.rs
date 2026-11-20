@@ -1,6 +1,7 @@
 mod anims;
 mod arrays;
 mod bands;
+mod banked_symbols;
 mod banks_plan;
 mod banks_rom;
 mod build_deadline;
@@ -40,6 +41,7 @@ mod pong_built;
 mod pong_forms_rom;
 mod pong_sprites;
 mod pong_tones;
+mod px_arrays;
 mod queue_charges;
 mod queue_end;
 mod r7_levers;

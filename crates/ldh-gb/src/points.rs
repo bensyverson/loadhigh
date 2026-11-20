@@ -12,7 +12,26 @@ use crate::EmitError;
 use crate::asm::{Asm, hex};
 
 /// The points' assembly, embedded in a program with some.
-pub(crate) const POINTS: &str = include_str!("points.asm");
+const POINTS: &str = include_str!("points.asm");
+
+/// points.asm embedded: its code in bank 1 beside the scripts in the
+/// unbanked layout, whose bytes stay what they were, and in ROM0 in a
+/// banked one, which maps bank 1 only while a scene the plan put there is
+/// current, though phase 5 and every scene start with points call it
+/// (patterns.md Errata 100 and 119). The plan charges it to ROM0 either
+/// way: it is no movable unit (bank_plan.rs).
+pub(crate) fn embed(a: &mut Asm) {
+    if a.bank.banked() {
+        let banked = POINTS.replace(
+            &format!(":points\", {}\n", crate::rom0::BANK1),
+            ":points\", ROM0\n",
+        );
+        debug_assert_ne!(banked, POINTS, "points.asm's code section moved");
+        crate::embed(a, &banked);
+    } else {
+        crate::embed(a, POINTS);
+    }
+}
 
 /// A table entry's bytes (points.asm ▸ PE_*).
 const ENTRY: u16 = 20;
@@ -122,8 +141,9 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
     if !any(p) {
         return Ok(());
     }
-    // Bank 1 is not always mapped in a banked program, so there they stay
-    // in ROM0 with the routines that read them (patterns.md Errata 100).
+    // Bank 1 is not always mapped in a banked program, so there they go to
+    // ROM0 with the routines that read them (embed; patterns.md Errata 100
+    // and 119).
     let kind = if a.bank.banked() {
         "ROM0"
     } else {

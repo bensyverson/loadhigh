@@ -26,6 +26,8 @@ impl Plan {
                 u8::try_from(v).map_err(|_| HarnessError::Pipe(format!("read {v}, not a byte")))
             })
             .collect::<Result<_, _>>()?;
+        // The bank shadow is read last (Plan::reads).
+        let bank = self.bank.and_then(|_| bytes.last()).map(|&b| u16::from(b));
         let mut rest = bytes.as_slice();
         let mut take = |n: usize| {
             let (head, tail) = rest.split_at(n);
@@ -199,7 +201,7 @@ impl Plan {
                 continue;
             }
             seen.insert(&t.owner);
-            if let Some(label) = self.symbols.label(b[0], b[1]) {
+            if let Some(label) = self.symbols.label_in(bank, b[0], b[1]) {
                 rec.at
                     .entry(t.owner.clone())
                     .or_default()

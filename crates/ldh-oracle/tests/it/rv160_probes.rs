@@ -95,9 +95,9 @@ fn plan_all(p: &Program, script_bank: u16, routine_bank: u16, table_bank: u16) -
 /// is current; its tables moved to ROM0 (points.rs ▸ data) but the code
 /// that reads them did not. A scene in bank 2 with spawn points then
 /// calls PointsDespawn and PointsAdvance into whatever bank 2 holds at
-/// those addresses. The same plan with the scene in bank 1 agrees.
+/// those addresses. The same plan with the scene in bank 1 agrees. Red
+/// before points.rs ▸ embed put that code in ROM0 in a banked game.
 #[test]
-#[ignore = "rv160 red probe: points.asm stays in BANK[1] in a banked game"]
 fn rv160_spawn_points_in_a_scene_banked_past_bank_1_agree() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");

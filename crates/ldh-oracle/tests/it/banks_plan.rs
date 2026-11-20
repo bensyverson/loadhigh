@@ -345,3 +345,111 @@ fn only_a_routines_trampoline_names_its_entry_in_a_banked_game() {
         }
     }
 }
+
+/// Every script in bank 2, every routine in bank 3, every table in bank
+/// 4, every scene's bank 2: a plan under which bank 1 is never mapped.
+fn past_bank_1(p: &Program) -> ldh_gb::BankPlan {
+    let mut places = std::collections::BTreeMap::new();
+    for s in 0..p.scripts.len() {
+        places.insert(Unit::Script(s), Place::Bank(2));
+    }
+    for r in 0..p.routines.len() {
+        places.insert(Unit::Routine(r), Place::Bank(3));
+    }
+    for t in 0..p.tables.len() {
+        places.insert(Unit::Table(t), Place::Bank(4));
+    }
+    ldh_gb::BankPlan {
+        scene_banks: vec![2; p.scenes.len()],
+        places,
+        used: Vec::new(),
+    }
+}
+
+/// The section lines of `asm` pinned to bank 1.
+fn in_bank_1(asm: &str) -> Vec<&str> {
+    asm.lines()
+        .filter(|l| l.starts_with("SECTION ") && l.ends_with(", ROMX, BANK[1]"))
+        .collect()
+}
+
+/// A banked game maps bank 1 only while a scene the plan put there is
+/// current, so nothing it calls from every scene may sit there: placed
+/// past bank 1, the corpus's banked assembly pins no section to it (rv160
+/// F1: the scroller's spawn-points code, points.asm, stayed there, and
+/// the plan charged it to ROM0). The unbanked layout keeps it in bank 1,
+/// its bytes unchanged.
+#[test]
+fn banked_assembly_pins_no_section_to_bank_1() {
+    for (name, p) in corpus() {
+        let asm = ldh_gb::emit_banked(&p, &past_bank_1(&p)).unwrap();
+        let pinned = in_bank_1(&asm);
+        assert!(pinned.is_empty(), "{name}: {pinned:?}");
+        let measuring = ldh_gb::emit_measuring(&p).unwrap().asm;
+        let pinned = in_bank_1(&measuring);
+        assert!(pinned.is_empty(), "{name} measuring: {pinned:?}");
+        if name == "scroller" {
+            let plain = ldh_gb::emit(&p).unwrap();
+            assert!(
+                plain.contains("\nSECTION \"points.asm:44:points\", ROMX, BANK[1]\n"),
+                "the unbanked scroller's spawn-points code stays in bank 1"
+            );
+            assert!(
+                asm.contains("\nSECTION \"points.asm:44:points\", ROM0\n"),
+                "the banked scroller's spawn-points code goes to ROM0"
+            );
+        }
+    }
+}
+
+/// TWO's measuring build sized so that ROM0 has `free` bytes left after
+/// its fixed sections, headroom and alignment, before any trampoline:
+/// every unit 200 bytes but its routine, `routine` bytes.
+fn rom0_with_free(free: u32, routine: u32) -> Result<ldh_gb::BankPlan, ldh_gb::RomOverflow> {
+    let p = lowered(TWO);
+    let banked = ldh_gb::emit_measuring(&p).unwrap();
+    let fixed: Vec<&str> = banked
+        .asm
+        .lines()
+        .filter(|l| l.starts_with("SECTION ") && !l.contains("RAM"))
+        .filter(|l| {
+            let name = l.split('"').nth(1).unwrap();
+            unit(&banked, name).is_none() && !name.ends_with(":trampolines")
+        })
+        .collect();
+    let aligned = fixed.iter().filter(|l| l.contains("ALIGN[")).count() as u32;
+    let start_up = fixed
+        .iter()
+        .find(|l| l.starts_with("SECTION \"p.ldh:1:start-up\""))
+        .and_then(|l| l.split('"').nth(1))
+        .unwrap()
+        .to_owned();
+    let fill = BANK_BYTES - free - (fixed.len() as u32 - 1) - 255 * aligned - 256;
+    let size = |name: &str| match unit(&banked, name) {
+        Some(Unit::Routine(_)) => routine,
+        Some(_) => 200,
+        None if name == start_up => fill,
+        None => 1,
+    };
+    ldh_gb::plan_banks(&p, &banked, &map(&banked, size))
+}
+
+/// rv160 S1: a routine smaller than its trampoline costs ROM0 less where
+/// it is than behind one, so ROM0 with room for it but not for a
+/// trampoline is no overflow: the routine goes there.
+#[test]
+fn a_routine_smaller_than_a_trampoline_fits_rom0_with_no_room_for_one() {
+    let plan = rom0_with_free(10, 5).unwrap();
+    assert_eq!(plan.place(Unit::Routine(0)), Place::Rom0, "{plan:?}");
+    assert!(plan.used[0] <= BANK_BYTES, "{plan:?}");
+}
+
+/// rv160 S1: a routine placed in ROM0 needs no trampoline, so the bytes
+/// reserved for its trampoline are room for it.
+#[test]
+fn a_routine_may_use_its_own_trampolines_reserve_in_rom0() {
+    let plan = rom0_with_free(40, 30).unwrap();
+    assert_eq!(plan.place(Unit::Routine(0)), Place::Rom0, "{plan:?}");
+    assert!(!plan.far(0));
+    assert!(plan.used[0] <= BANK_BYTES, "{plan:?}");
+}

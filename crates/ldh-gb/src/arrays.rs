@@ -1,8 +1,9 @@
 //! Patterns.md Errata 46: an array's element at a computed index. `HL` =
 //! the array's first byte + index × the element's width (the index one
-//! byte, so the sum is `add hl, bc`), then the element's bytes through
-//! `[hl+]`, the other operand moving through `A` alone (LIR keeps it a
-//! `Tmp`, an `Abs` or a constant), so no row here needs `HL` twice.
+//! byte, so the sum is `add hl, bc`; Errata 120 for a `px`'s 3 bytes),
+//! then the element's bytes through `[hl+]`, the other operand moving
+//! through `A` alone (LIR keeps it a `Tmp`, an `Abs` or a constant), so
+//! no row here needs `HL` twice.
 //! Constant arrays are tables in ROM, `Table<n>`.
 
 use ldh_ir::lir::{ArrayAt, Operand, Program};
@@ -24,11 +25,19 @@ fn element(a: &mut Asm, base: &str, index: &Operand, w: u16) {
     load_byte(a, index, 0);
     a.op("ld l, a");
     a.op("ld h, 0");
-    // Elements are 1, 2 or 4 bytes (scalars), so the offset is a shift
-    // (review rv132 F1: this doubled `w - 1` times, eight bytes a `u32`).
-    debug_assert!(w.is_power_of_two());
-    for _ in 0..w.trailing_zeros() {
+    // index × w by its bits, high to low: a shift for 1, 2 or 4 bytes
+    // (review rv132 F1: this doubled `w - 1` times, eight bytes a `u32`),
+    // and for a `px`'s 3, index × 2 + index (review rv160 S2: a shift
+    // alone took 3 as 1).
+    if !w.is_power_of_two() {
+        a.op("ld c, l");
+        a.op("ld b, h");
+    }
+    for bit in (0..15 - w.leading_zeros()).rev() {
         a.op("add hl, hl");
+        if w & (1 << bit) != 0 {
+            a.op("add hl, bc");
+        }
     }
     a.op(format!("ld bc, {base}"));
     a.op("add hl, bc");

@@ -158,17 +158,19 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             }
         }
     }
+    // Each routine needs ROM0 bytes wherever it goes: its own there, or
+    // its trampoline's beside a bank; the least of the two is reserved
+    // now (a routine smaller than a trampoline never needs one; rv160 S1).
+    let reserve = |r: usize| size(Unit::Routine(r)).min(TRAMPOLINE_BYTES);
+    let reserved: u32 = (0..p.routines.len()).map(reserve).sum();
     let rom0_fixed: u32 = fixed.iter().map(|(_, b)| b).sum::<u32>()
         + 255 * aligned_sections
         + ROM0_HEADROOM
-        + TRAMPOLINE_BYTES * p.routines.len() as u32;
+        + reserved;
     if rom0_fixed > BANK_BYTES {
         let mut contents = largest(fixed);
         if !p.routines.is_empty() {
-            contents.push((
-                TRAMPOLINES.to_owned(),
-                TRAMPOLINE_BYTES * p.routines.len() as u32,
-            ));
+            contents.push((TRAMPOLINES.to_owned(), reserved));
         }
         return Err(RomOverflow {
             bank: 0,
@@ -309,15 +311,16 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
         }
     }
 
-    // Routines: ROM0 while it has room (a ROM0 routine needs no
-    // trampoline, so it gives its trampoline's bytes back), else a bank.
+    // Routines: ROM0 while it has room, its reserve counted as room (a
+    // ROM0 routine needs no trampoline), else a bank, whose trampoline
+    // takes the reserve (a routine past a trampoline's bytes reserved one).
     let mut routines: Vec<usize> = (0..p.routines.len()).collect();
     routines.sort_by_key(|&r| (std::cmp::Reverse(size(Unit::Routine(r))), r));
     for r in routines {
         let u = Unit::Routine(r);
         let bytes = size(u);
-        if bytes <= rom0_free {
-            rom0_free = rom0_free - bytes + TRAMPOLINE_BYTES;
+        if bytes <= rom0_free + reserve(r) {
+            rom0_free = rom0_free + reserve(r) - bytes;
             places.insert(u, Place::Rom0);
         } else {
             let bank = banks.fit(None, &name_of(u), bytes)?;

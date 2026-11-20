@@ -239,7 +239,7 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
         embed(&mut a, stream::STREAM);
     }
     if points::any(p) {
-        embed(&mut a, points::POINTS);
+        points::embed(&mut a);
     }
     if !p.maps.is_empty() {
         embed(&mut a, maps::MAPS);
