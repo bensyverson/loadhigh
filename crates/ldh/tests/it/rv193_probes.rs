@@ -101,7 +101,6 @@ fn repeated_cycles_and_tests_in_other_scenes_agree() {
 /// the first, `A`'s `m`, though the record holds `B`, whose `m` is a byte
 /// further.
 #[test]
-#[ignore = "red probe: review rv193 F2"]
 fn a_nested_union_named_in_two_variants_is_placed_by_the_outer_variant() {
     let Some(v) = both(
         "nested",
@@ -120,6 +119,71 @@ test N \"set\" {
   set o = Out.B(pad: 2, m: In.P(x: 9))
   tick 2
   expect t == 4
+}
+",
+    ) else {
+        eprintln!("skipped: no gbcli");
+        return;
+    };
+    let t = &v["result"]["tests"][0];
+    assert_eq!(t["status"], "pass", "{v}");
+    assert_eq!(t["rom"]["status"], "pass", "{v}");
+}
+
+/// The same, three unions deep, the inner one named under two variants at
+/// each level: a poke lands on the variant every enclosing union holds.
+#[test]
+fn a_union_three_deep_named_in_two_variants_at_each_level_is_placed_by_all_of_them() {
+    let Some(v) = both(
+        "three-deep",
+        "game G { target: dmg, edition: 1 }
+union C { P(x: u8), R }
+union B { A(m: C), D(pad: u8, m: C) }
+union T { L(m: B), M(pad: u8, m: B) }
+var o: T = T.M(pad: 1, m: B.D(pad: 2, m: C.P(x: 3)))
+var t: u8 = 0
+scene S {
+  every frame { t += 1 }
+  loop { yield }
+}
+start S
+test N \"set\" {
+  tick 2
+  set o = T.M(pad: 5, m: B.D(pad: 6, m: C.P(x: 9)))
+  tick 2
+  expect t == 4
+}
+",
+    ) else {
+        eprintln!("skipped: no gbcli");
+        return;
+    };
+    let t = &v["result"]["tests"][0];
+    assert_eq!(t["status"], "pass", "{v}");
+    assert_eq!(t["rom"]["status"], "pass", "{v}");
+}
+
+/// The decode side: the trace reader keeps a payload field only while
+/// every tag above it holds, so a held `A` is not read again through
+/// `B`'s view of `m.x` (the inner tag's path is the same under both).
+#[test]
+fn a_held_variant_of_the_outer_union_is_not_read_through_the_other_variants_view() {
+    let Some(v) = both(
+        "decode",
+        "game G { target: dmg, edition: 1 }
+union In { P(x: u8), R }
+union Out { A(m: In), B(pad: u8, m: In) }
+var o: Out = Out.A(m: In.P(x: 3))
+var after: u8 = 77
+var t: u8 = 0
+scene S {
+  every frame { t += 1 }
+  loop { yield }
+}
+start S
+test N \"read\" {
+  tick 2
+  expect t == 2
 }
 ",
     ) else {

@@ -87,11 +87,28 @@ pub struct FieldSpec {
 /// tag and the variant's index, which that path must read for the field
 /// to be in the record. A nested union's tag has its own `when`, so a
 /// field deeper down is read only while every tag above it holds.
+///
+/// `above` names those enclosing variants, outermost first, so a field is
+/// told from its twin under another variant of an outer union (two
+/// variants may each hold a union of one type at one name: the inner tag's
+/// path and variant alone are then the same for both).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FieldWhen {
     pub field: String,
     pub is: u8,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub above: Vec<FieldWhen>,
+}
+
+impl FieldWhen {
+    /// Every variant the field waits on, outermost first, this one last.
+    pub fn chain(&self) -> impl Iterator<Item = (&str, u8)> {
+        self.above
+            .iter()
+            .map(|w| (w.field.as_str(), w.is))
+            .chain(std::iter::once((self.field.as_str(), self.is)))
+    }
 }
 
 /// A layout type: a scalar, or `enum:A,B,…` listing the members in order.
@@ -341,13 +358,27 @@ mod tests {
             spec.when,
             Some(FieldWhen {
                 field: "vars.u".into(),
-                is: 1
+                is: 1,
+                above: Vec::new()
             })
         );
         assert_eq!(layout.to_json(), text);
         let plain =
             "{\n  \"vars.n\": {\n    \"address\": \"$C011\",\n    \"type\": \"u8\"\n  }\n}\n";
         assert_eq!(Layout::from_json(plain).unwrap().to_json(), plain);
+    }
+
+    #[test]
+    fn enclosing_variants_round_trip_outermost_first() {
+        let text = "{\n  \"vars.o.m.x\": {\n    \"address\": \"$C012\",\n    \"type\": \"u8\",\n    \"when\": {\n      \"field\": \"vars.o.m\",\n      \"is\": 0,\n      \"above\": [\n        {\n          \"field\": \"vars.o\",\n          \"is\": 1\n        }\n      ]\n    }\n  }\n}\n";
+        let layout = Layout::from_json(text).unwrap();
+        let (_, spec) = layout.fields().next().unwrap();
+        let w = spec.when.as_ref().unwrap();
+        assert_eq!(
+            w.chain().collect::<Vec<_>>(),
+            [("vars.o", 1), ("vars.o.m", 0)]
+        );
+        assert_eq!(layout.to_json(), text);
     }
 
     #[test]

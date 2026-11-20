@@ -60,9 +60,11 @@ impl Plan {
                 Decoded::Name(_) => None,
             };
             let keep = f.when.as_ref().is_none_or(|w| {
-                present
-                    .get(w.field.as_str())
-                    .is_some_and(|t| *t == Some(i64::from(w.is)))
+                w.chain().all(|(field, is)| {
+                    present
+                        .get(field)
+                        .is_some_and(|t| *t == Some(i64::from(is)))
+                })
             });
             // Only a tag some field waits on is looked up (a record of an
             // array's thousands of leaves holds few).

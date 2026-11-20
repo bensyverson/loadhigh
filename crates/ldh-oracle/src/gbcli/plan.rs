@@ -167,13 +167,15 @@ impl Plan {
                         )));
                     }
                     if let Some(w) = &spec.when {
-                        let Some(tag) = fields.iter_mut().rev().find(|f| f.path == w.field) else {
-                            return Err(layout(format!(
-                                "`{path}` waits on `{}`, which no field before it names",
-                                w.field
-                            )));
-                        };
-                        tag.tag = true;
+                        for (field, _) in w.chain() {
+                            let Some(tag) = fields.iter_mut().rev().find(|f| f.path == field)
+                            else {
+                                return Err(layout(format!(
+                                    "`{path}` waits on `{field}`, which no field before it names"
+                                )));
+                            };
+                            tag.tag = true;
+                        }
                     }
                     fields.push(FieldRead {
                         path: path.clone(),
@@ -355,9 +357,10 @@ impl Plan {
             .into_iter()
             .chain(named)
             .find(|f| {
-                f.when
-                    .as_ref()
-                    .is_none_or(|w| tags.get(&w.field) == Some(RawValue::from(w.is)))
+                f.when.as_ref().is_none_or(|w| {
+                    w.chain()
+                        .all(|(field, is)| tags.get(field) == Some(RawValue::from(is)))
+                })
             })
             .ok_or_else(|| {
                 layout(format!(

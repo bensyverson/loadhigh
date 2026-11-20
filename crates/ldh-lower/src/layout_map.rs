@@ -37,11 +37,16 @@ fn owned(prefix: &str, f: &lir::Field, address: u16) -> LayoutItem {
         spec: FieldSpec {
             address: abs(address),
             ty: FieldType::Scalar(f.ty),
-            when: f.when.as_ref().map(|w| FieldWhen {
-                field: format!("{prefix}{}", w.field),
-                is: w.is,
-            }),
+            when: f.when.as_ref().map(|w| prefixed(prefix, w)),
         },
+    }
+}
+
+fn prefixed(prefix: &str, w: &FieldWhen) -> FieldWhen {
+    FieldWhen {
+        field: format!("{prefix}{}", w.field),
+        is: w.is,
+        above: w.above.iter().map(|a| prefixed(prefix, a)).collect(),
     }
 }
 

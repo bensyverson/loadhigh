@@ -251,14 +251,16 @@ pub(crate) fn is_composite(t: &ast::Type) -> bool {
 
 /// A traced value inside a union's payload, seen through its variant:
 /// its offset from the value's first byte, its type, its path, and the
-/// tag it waits on (that tag's path below the value, and the variant).
+/// tags it waits on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct View {
     pub rel: u16,
     pub ty: Scalar,
     pub path: String,
-    pub tag: String,
-    pub variant: u8,
+    /// Every enclosing variant, outermost first (each tag's path below the
+    /// value, and the variant): an inner union's tag path and variant alone
+    /// are the same under two variants of an outer union.
+    pub when: Vec<(String, u8)>,
 }
 
 /// The payload fields of every union inside a value of type `t`, for the
@@ -277,7 +279,7 @@ pub(crate) fn views(p: &ast::Program, t: &ast::Type, refs: RefForm) -> Vec<View>
         ty: ast::Type,
         path: String,
         at: u16,
-        when: Option<(String, u8)>,
+        when: Vec<(String, u8)>,
         levels: usize,
     }
     let most = p.records.len() + p.unions.len();
@@ -286,7 +288,7 @@ pub(crate) fn views(p: &ast::Program, t: &ast::Type, refs: RefForm) -> Vec<View>
         ty: t.clone(),
         path: String::new(),
         at: 0,
-        when: None,
+        when: Vec::new(),
         levels: 0,
     }];
     while let Some(Item {
@@ -298,13 +300,12 @@ pub(crate) fn views(p: &ast::Program, t: &ast::Type, refs: RefForm) -> Vec<View>
     }) = work.pop()
     {
         let mut push = |rel: u16, ty: Scalar, path: String| {
-            if let Some((tag, variant)) = &when {
+            if !when.is_empty() {
                 out.push(View {
                     rel,
                     ty,
                     path,
-                    tag: tag.clone(),
-                    variant: *variant,
+                    when: when.clone(),
                 });
             }
         };
@@ -337,12 +338,14 @@ pub(crate) fn views(p: &ast::Program, t: &ast::Type, refs: RefForm) -> Vec<View>
                 };
                 for (v, fields) in variants.iter().enumerate() {
                     let mut rel = at + 1;
+                    let mut inner = when.clone();
+                    inner.push((path.clone(), v as u8));
                     for (name, ty) in fields {
                         children.push(Item {
                             ty: ty.clone(),
                             path: format!("{path}.{name}"),
                             at: rel,
-                            when: Some((path.clone(), v as u8)),
+                            when: inner.clone(),
                             levels: levels + 1,
                         });
                         rel += leaves(p, ty, refs).map_or(0, |l| size(&l));

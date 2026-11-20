@@ -231,6 +231,18 @@ fn the_layout_names_each_payload_field_with_its_variant() {
         Some(Some(FieldWhen {
             field: field.into(),
             is,
+            above: Vec::new(),
+        }))
+    };
+    let within = |above: (&str, u8), field: &str, is: u8| {
+        Some(Some(FieldWhen {
+            field: field.into(),
+            is,
+            above: vec![FieldWhen {
+                field: above.0.into(),
+                is: above.1,
+                above: Vec::new(),
+            }],
         }))
     };
     assert_eq!(when("vars.s"), Some(None));
@@ -241,7 +253,7 @@ fn the_layout_names_each_payload_field_with_its_variant() {
     assert_eq!(when("vars.s.p.hp"), on("vars.s", 3));
     assert_eq!(when("vars.s.p.at.y"), on("vars.s", 3));
     assert_eq!(when("vars.s.m"), on("vars.s", 4));
-    assert_eq!(when("vars.s.m.k"), on("vars.s.m", 1));
+    assert_eq!(when("vars.s.m.k"), within(("vars.s", 4), "vars.s.m", 1));
     assert_eq!(when("vars.hold.sh"), Some(None));
     assert_eq!(when("vars.hold.sh.w"), on("vars.hold.sh", 1));
     assert_eq!(when("vars.lamp.level"), on("vars.lamp", 0));
@@ -259,7 +271,8 @@ fn the_layout_names_each_payload_field_with_its_variant() {
         actor,
         Some(Some(FieldWhen {
             field: "actors.Bug[0].plan".into(),
-            is: 0
+            is: 0,
+            above: Vec::new()
         }))
     );
 }

@@ -210,21 +210,30 @@ impl Statics {
                     when: None,
                 })
                 .collect();
-            out.extend(
-                crate::composite::views(p, t, m.refs)
-                    .into_iter()
-                    .map(|v| Field {
-                        name: format!("{name}{}", v.path),
-                        offset: slot.offset + v.rel,
-                        ty: v.ty,
-                        start: 0,
-                        traced: true,
-                        when: Some(ldh_ir::FieldWhen {
-                            field: format!("{name}{}", v.tag),
-                            is: v.variant,
-                        }),
-                    }),
-            );
+            out.extend(crate::composite::views(p, t, m.refs).into_iter().map(|v| {
+                let mut whens: Vec<ldh_ir::FieldWhen> = v
+                    .when
+                    .iter()
+                    .map(|(tag, is)| ldh_ir::FieldWhen {
+                        field: format!("{name}{tag}"),
+                        is: *is,
+                        above: Vec::new(),
+                    })
+                    .collect();
+                // `views` gives a payload view at least one variant.
+                let mut last = whens.pop();
+                if let Some(l) = &mut last {
+                    l.above = whens;
+                }
+                Field {
+                    name: format!("{name}{}", v.path),
+                    offset: slot.offset + v.rel,
+                    ty: v.ty,
+                    start: 0,
+                    traced: true,
+                    when: last,
+                }
+            }));
             out
         };
         // One suspend site per `suspend` each time the code lowering
