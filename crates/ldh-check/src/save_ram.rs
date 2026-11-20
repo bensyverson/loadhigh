@@ -110,7 +110,7 @@ fn no_game(program: &CheckedProgram<'_>) -> Option<Diagnostic> {
 }
 
 /// The program's manifest: its first `game`, files in order.
-fn manifest(files: &[Parse]) -> Option<(&Parse, Item<'_>)> {
+pub(crate) fn manifest(files: &[Parse]) -> Option<(&Parse, Item<'_>)> {
     files.iter().find_map(|p| {
         p.file()
             .items()

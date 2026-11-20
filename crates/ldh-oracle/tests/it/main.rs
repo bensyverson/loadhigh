@@ -105,6 +105,7 @@ mod rv168_probes;
 mod rv83a_probes;
 mod rv84b_probes;
 mod rv94_probes;
+mod save_slots_rom;
 mod saves;
 mod scroller_rom;
 mod seamless;

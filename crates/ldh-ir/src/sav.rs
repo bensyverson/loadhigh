@@ -15,15 +15,33 @@
 //! that adds or removes a `saved` var keeps the others' saves, and a var
 //! whose type changed is never read as its new type.
 //!
-//! The layout follows the build's saved set: the stride is its records,
-//! and the slot count what of the first bank the header leaves divided by
-//! it. A reader takes the layout the header names, so a save made under
-//! another build still restores; a save under a layout other than the
-//! header's starts the header over, every other slot emptied.
+//! The layout is the build's: under `game { save_slots: N }` the stride
+//! is what of the first bank the header leaves divided by N, so a rebuild
+//! that keeps N keeps every slot where it was (rulings ▸ Hundred-ninth
+//! round 1); with no count the stride is the saved set's records and the
+//! slot count what of the bank the header leaves divided by it. A reader
+//! takes the layout the header names, so a save made under another build
+//! still restores; a save under a layout other than the header's starts
+//! the header over, every other slot emptied.
+//!
+//! A slot's checksum covers its records through the end tag, which may
+//! fall short of its stride; a reader finds them by walking the records
+//! (a slot whose records reach no end tag within the stride holds no
+//! save). A save writes in an order that makes a save cut off anywhere
+//! read as the old save, the new one or none (review rv165 F4;
+//! [`Image::writes`]): the slot's checksum zeroed first, the records, then
+//! the checksum; a header started over zeroes its checksums before it
+//! writes its own bytes. The ROM's save code writes in the same order.
+//!
+//! Which types a `saved` var may hold, and the bytes each takes, is
+//! [`image_len`]: the one rule both executors read.
 
 use std::ops::Range;
 
-use crate::ast::{Program, Type};
+use crate::ast::{AssetData, AssetKind, Program, Type};
+
+mod saveable;
+pub use saveable::{Unsaveable, handle_map, image_len, map_handle};
 
 /// The image's first bytes.
 pub const MAGIC: [u8; 4] = *b"LDHS";
@@ -107,6 +125,18 @@ pub fn type_form(p: &Program, t: &Type) -> String {
         }
         Type::Array(elem, n) => format!("{}[{n}]", type_form(p, elem)),
         Type::Optional(inner) => format!("{}?", type_form(p, inner)),
+        // A map handle's image is its map's place among the program's
+        // maps ([`map_handle`]), so its form names them in order
+        // (`map(level1,level2)`): a rebuild that adds, drops or reorders a
+        // map gives the var another tag, and its old record is skipped
+        // rather than read as another map.
+        Type::Map(_) | Type::Asset(AssetKind::Map) => {
+            let maps: Vec<&str> = (p.assets.iter())
+                .filter(|d| matches!(d.data, AssetData::Map(_)))
+                .map(|d| d.name.as_str())
+                .collect();
+            format!("{}({})", printer.ty(t), maps.join(","))
+        }
         other => printer.ty(other),
     }
 }
@@ -124,7 +154,8 @@ pub fn checksum(region: &[u8]) -> u16 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Layout {
     pub slots: u8,
-    /// Each slot's bytes: its records and the end tag.
+    /// Each slot's bytes: with no `save_slots`, its records and the end
+    /// tag; with one, the first bank past the header divided by the count.
     pub stride: u16,
 }
 
@@ -143,6 +174,44 @@ impl Layout {
             slots: u8::try_from(slots).ok().filter(|&n| n > 0)?,
             stride: u16::try_from(stride).ok()?,
         })
+    }
+
+    /// The layout of a saved set whose values take `lens` bytes each in a
+    /// save RAM of `sram` bytes, under `game { save_slots: N }`'s `slots`:
+    /// N slots, each the first bank past the header divided by N; with no
+    /// count, [`Layout::new`]'s. None when the records and the end tag
+    /// pass the stride, or for 0 slots.
+    pub fn of(sram: u32, slots: Option<u8>, lens: &[u16]) -> Option<Layout> {
+        let Some(slots) = slots else {
+            return Layout::new(sram, lens);
+        };
+        let stride = Layout::fixed_stride(sram, slots)?;
+        (Layout::used(lens)? <= stride).then_some(Layout { slots, stride })
+    }
+
+    /// Each slot's bytes under `save_slots: slots`: what of the first bank
+    /// the header of `slots` checksums leaves, divided by `slots`; None
+    /// for 0 slots.
+    pub fn fixed_stride(sram: u32, slots: u8) -> Option<u16> {
+        let header = u32::from(HEADER_FIXED) + 2 * u32::from(slots);
+        let room = sram.min(BANK).checked_sub(header)?;
+        u16::try_from(room.checked_div(u32::from(slots))?).ok()
+    }
+
+    /// The most slots whose fixed stride holds a saved set of `lens`: the
+    /// count [`Layout::new`] derives, 0 when not one fits.
+    pub fn most_slots(sram: u32, lens: &[u16]) -> u8 {
+        Layout::new(sram, lens).map_or(0, |l| l.slots)
+    }
+
+    /// A slot's records and the end tag, the bytes a save writes; None past
+    /// a `u16`.
+    pub fn used(lens: &[u16]) -> Option<u16> {
+        let records: u32 = lens
+            .iter()
+            .map(|&n| u32::from(RECORD_HEAD) + u32::from(n))
+            .sum();
+        u16::try_from(records + 2).ok()
     }
 
     /// The header's bytes: the fixed part and the checksums.
@@ -206,40 +275,57 @@ impl Image {
 
     /// `save(slot)`: the records into slot `slot` under `layout`, the
     /// header started over first when it names another layout; false, and
-    /// nothing written, for a slot past the count or records that are not
-    /// the layout's stride.
+    /// nothing written, for a slot past the count or records past the
+    /// layout's stride.
     pub fn save(&mut self, layout: Layout, slot: u8, records: &[Record]) -> bool {
-        let Some(at) = layout.slot_at(slot) else {
+        let Some(writes) = self.writes(layout, slot, records) else {
             return false;
         };
-        let mut region = Vec::with_capacity(usize::from(layout.stride));
-        for (tag, value) in records {
-            region.extend(tag.to_le_bytes());
-            region.extend((value.len() as u16).to_le_bytes());
-            region.extend(value);
+        for (at, b) in writes {
+            self.bytes[at] = b;
         }
-        region.extend(END.to_le_bytes());
-        if region.len() != usize::from(layout.stride)
-            || self.bytes.len() < usize::from(at) + region.len()
-        {
-            return false;
-        }
-        if self.bytes[..usize::from(HEADER_FIXED)] != layout.header() {
-            self.bytes[..usize::from(HEADER_FIXED)].copy_from_slice(&layout.header());
-            let sums = usize::from(HEADER_FIXED)..usize::from(layout.header_len());
-            self.bytes[sums].fill(0);
-        }
-        let at = usize::from(at);
-        self.bytes[at..at + region.len()].copy_from_slice(&region);
-        let sum = checksum(&region).to_le_bytes();
-        let s = usize::from(HEADER_FIXED) + 2 * usize::from(slot);
-        self.bytes[s..s + 2].copy_from_slice(&sum);
         true
     }
 
-    /// Slot `slot`'s region under the header's layout, when it holds a
-    /// good save: the header is this format's, the slot within its count
-    /// and the first bank, and its checksum the region's.
+    /// The bytes `save(slot)` writes, each address and byte in the order
+    /// written, the order the ROM's save code writes them in (ldh-gb
+    /// saves.asm): where the header is not `layout`'s, its checksums zeroed
+    /// and then its fixed bytes; then the slot's checksum zeroed, its
+    /// records and end tag, and its checksum. So a save cut off after any
+    /// of them leaves each slot holding its old save, the new one or none
+    /// (review rv165 F4). None where `save` writes nothing.
+    pub fn writes(&self, layout: Layout, slot: u8, records: &[Record]) -> Option<Vec<(usize, u8)>> {
+        let at = usize::from(layout.slot_at(slot)?);
+        let mut region = Vec::with_capacity(usize::from(layout.stride));
+        for (tag, value) in records {
+            region.extend(tag.to_le_bytes());
+            region.extend(u16::try_from(value.len()).ok()?.to_le_bytes());
+            region.extend(value);
+        }
+        region.extend(END.to_le_bytes());
+        if region.len() > usize::from(layout.stride)
+            || self.bytes.len() < at + usize::from(layout.stride)
+        {
+            return None;
+        }
+        let fixed = usize::from(HEADER_FIXED);
+        let mut out = Vec::new();
+        if self.bytes[..fixed] != layout.header() {
+            out.extend((fixed..usize::from(layout.header_len())).map(|i| (i, 0)));
+            out.extend(layout.header().into_iter().enumerate());
+        }
+        let s = fixed + 2 * usize::from(slot);
+        out.extend([(s, 0), (s + 1, 0)]);
+        out.extend(region.iter().enumerate().map(|(i, &b)| (at + i, b)));
+        let [lo, hi] = checksum(&region).to_le_bytes();
+        out.extend([(s, lo), (s + 1, hi)]);
+        Some(out)
+    }
+
+    /// Slot `slot`'s records and end tag under the header's layout, when
+    /// it holds a good save: the header is this format's, the slot within
+    /// its count and the first bank, its records reach an end tag within
+    /// its stride, and its checksum is theirs.
     fn good_slot(&self, slot: u8) -> Option<Range<usize>> {
         let l = self.header_layout()?;
         if slot >= l.slots {
@@ -250,7 +336,8 @@ impl Image {
         if end > (self.bytes.len() as u32).min(BANK) {
             return None;
         }
-        let region = at as usize..end as usize;
+        let (at, end) = (at as usize, end as usize);
+        let region = at..at + used(&self.bytes[at..end])?;
         let s = usize::from(HEADER_FIXED) + 2 * usize::from(slot);
         let stored = u16::from_le_bytes([self.bytes[s], self.bytes[s + 1]]);
         (stored == checksum(&self.bytes[region.clone()])).then_some(region)
@@ -283,5 +370,23 @@ impl Image {
             at = start + len;
         }
         Some(out)
+    }
+}
+
+/// The bytes of a slot's records through the end tag, walking them from
+/// the slot's start; None when they reach no end tag within `stride`, the
+/// slot's bytes. The ROM's walk is the same (ldh-gb saves.asm ▸ SavFind).
+fn used(stride: &[u8]) -> Option<usize> {
+    let mut at = 0;
+    loop {
+        let tag = stride.get(at..at + 2)?;
+        if tag == END.to_le_bytes() {
+            return Some(at + 2);
+        }
+        let len = stride.get(at + 2..at + 4)?;
+        at += usize::from(RECORD_HEAD) + usize::from(u16::from_le_bytes([len[0], len[1]]));
+        if at > stride.len() {
+            return None;
+        }
     }
 }

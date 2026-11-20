@@ -11,5 +11,6 @@ mod roundtrip;
 mod rv165_probes;
 mod rv43_place_depth;
 mod sav_format;
+mod sav_slots;
 mod tone_pitch;
 mod trace_bands;

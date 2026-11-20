@@ -144,9 +144,13 @@ fn an_image_round_trips_through_its_bytes() {
 }
 
 #[test]
-fn a_record_running_past_its_slot_ends_the_walk() {
+fn a_record_running_past_its_slot_holds_no_save() {
     // A foreign writer's slot whose checksum holds but whose record claims
-    // more bytes than the slot has: the reader stops before it.
+    // more bytes than the slot has. The reader once stopped before it and
+    // restored the records ahead; since the checksum covers the records
+    // through the end tag, found by walking them (save_slots, rulings ▸
+    // Hundred-ninth round 1), a slot whose records reach no end tag
+    // within its stride holds no save.
     let l = layout(&[1, 1]);
     let mut img = Image::blank(SRAM);
     img.save(l, 0, &[rec(9, &[1]), rec(10, &[2])]);
@@ -158,7 +162,8 @@ fn a_record_running_past_its_slot_ends_the_walk() {
     bytes[8] = sum[0];
     bytes[9] = sum[1];
     let img = Image::from_bytes(bytes);
-    assert_eq!(img.restore(0), Some(vec![rec(9, &[1])]));
+    assert_eq!(img.restore(0), None);
+    assert!(!img.has_save(0));
 }
 
 #[test]

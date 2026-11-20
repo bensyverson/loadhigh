@@ -15,7 +15,7 @@ use crate::support::{gbcli, workdir};
 
 /// `source` built and run on the ROM and on the interpreter for `input`;
 /// each side's battery after (the ROM's as gbcli's `.sav`).
-fn batteries(name: &str, source: &str, input: &str) -> Option<(Vec<u8>, Vec<u8>)> {
+pub(crate) fn batteries(name: &str, source: &str, input: &str) -> Option<(Vec<u8>, Vec<u8>)> {
     let bin = gbcli()?;
     let parses = vec![ldh_syntax::check("p.ldh", source)];
     let checked = ldh_check::check(&parses);
@@ -92,7 +92,6 @@ start S
 /// has no image for `Storage::Asset`), so the two `.sav` files differ:
 /// another stride, another slot count, another header.
 #[test]
-#[ignore = "rv165 red probe: a saved map var is in the ROM's .sav record but not the interpreter's"]
 fn rv165_saved_map_var_sav_bytes_agree() {
     let src = r#"game SavMap { target: dmg, edition: 1, sram: 8192 }
 tiles tt (empty, wall)

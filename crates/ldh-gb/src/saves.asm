@@ -8,6 +8,19 @@
 ; tag 0. saves.rs writes the constants, SaveHeader (this build's 8 header
 ; bytes) and SaveTable (per var: dw tag, dw bytes, dw WRAM address).
 ; Each routine takes the slot in A and keeps DE, the owner's base.
+;
+; A slot's checksum covers its records through the end tag (SAV_USED bytes
+; for this build's records), which may fall short of its stride under
+; `game { save_slots: N }`; a reader finds them by walking the records.
+; A save writes in sav.rs's order (Image::writes; review rv165 F4), so a
+; save cut off anywhere leaves each slot its old save, the new one or none:
+; a header started over has its checksums zeroed before its own bytes, and
+; the slot's checksum is zeroed before its records and written after them.
+;
+; Interrupts stay on (review rv165 F6, not taken): no handler writes the
+; MBC's RAM registers or reads SRAM, and a `di` across a save of many bytes
+; would hold the VBlank handler past its window, so its drain would write
+; VRAM outside VBlank and its sound step land in another tick.
 
 DEF SAV_RAMG EQU $0000          ; MBC5's RAM enable: $0A on, $00 off
 DEF SAV_RAMB EQU $4000          ; its RAM bank
@@ -45,6 +58,14 @@ SaveSlot::
 	jr nz, .same
 	jr .slot
 .fresh
+	ld hl, SAV_SRAM + SAV_FIXED
+	ld b, SAV_SLOTS
+	xor a
+.unsaved
+	ld [hl+], a             ; every checksum 0 before the header names them
+	ld [hl+], a
+	dec b
+	jr nz, .unsaved
 	ld hl, SaveHeader
 	ld de, SAV_SRAM
 	ld b, SAV_FIXED
@@ -54,16 +75,14 @@ SaveSlot::
 	inc de
 	dec b
 	jr nz, .header
-	ld h, d
-	ld l, e
-	ld b, SAV_SLOTS
-	xor a
-.unsaved
-	ld [hl+], a
-	ld [hl+], a
-	dec b
-	jr nz, .unsaved
 .slot
+	ld b, 0
+	ld hl, SAV_SRAM + SAV_FIXED
+	add hl, bc
+	add hl, bc
+	xor a
+	ld [hl+], a             ; the slot's checksum 0 before its records
+	ld [hl], a
 	push bc                 ; C = the slot
 	ld a, c
 	ld hl, SAV_BASE
@@ -130,8 +149,8 @@ SaveSlot::
 	ld [hl+], a
 	ld [hl+], a             ; tag 0
 	pop hl
-	ld bc, SAV_STRIDE
-	call SavSum             ; DE = the slot's checksum
+	ld bc, SAV_USED
+	call SavSum             ; DE = the records' checksum
 	pop bc
 	ld b, 0
 	ld hl, SAV_SRAM + SAV_FIXED
@@ -275,8 +294,10 @@ RestoreSlot::
 
 ; The slot hSavSlot under the header's own layout: carry clear
 ; when it holds a good save (this format's magic and edition, the slot
-; within the header's count and $A000-$BFFF, its checksum the region's),
-; HL = its first byte and BC = the stride; carry set otherwise.
+; within the header's count and $A000-$BFFF, its records reaching an end
+; tag within its stride, their checksum the stored one), HL = its first
+; byte and BC = its records' bytes through the end tag; carry set
+; otherwise. The walk is sav.rs's `used`.
 SavFind:
 	ldh a, [hSavSlot]
 	ld c, a
@@ -286,7 +307,7 @@ SavFind:
 .id
 	ld a, [de]
 	cp [hl]
-	jr nz, .no
+	jp nz, .no
 	inc hl
 	inc de
 	dec b
@@ -295,7 +316,7 @@ SavFind:
 	ld b, a                 ; B = the header's slot count
 	ld a, c
 	cp b
-	jr nc, .no
+	jp nc, .no
 	inc de
 	ld a, [de]
 	ldh [hSavStride], a
@@ -316,26 +337,80 @@ SavFind:
 	jr z, .at
 .times
 	add hl, de
-	jr c, .no
+	jp c, .no
 	dec a
 	jr nz, .times
 .at
 	push hl
 	add hl, de              ; the slot's end, at most $C000
-	jr c, .pop
+	jp c, .pop
 	ld a, h
 	cp HIGH(SAV_SRAM + SAV_BANK)
 	jr c, .inside
-	jr nz, .pop
+	jp nz, .pop
 	ld a, l
 	or a
-	jr nz, .pop
+	jp nz, .pop
 .inside
 	pop hl
 	push hl
-	ld b, d
-	ld c, e
-	call SavSum             ; DE = the region's checksum
+	add hl, de
+	ld a, l
+	ldh [hSavEnd], a
+	ld a, h
+	ldh [hSavEnd + 1], a    ; the stride's end
+	pop hl
+	push hl
+.walk
+	call SavLeft            ; BC = the bytes left
+	ld a, b
+	or a
+	jr nz, .tag
+	ld a, c
+	cp 2
+	jr c, .pop              ; no room for a tag
+.tag
+	ld a, [hl+]
+	ld e, a
+	ld a, [hl+]
+	or e
+	jr z, .ended
+	call SavLeft
+	ld a, b
+	or a
+	jr nz, .length
+	ld a, c
+	cp 2
+	jr c, .pop              ; no room for a length
+.length
+	ld a, [hl+]
+	ld e, a
+	ld a, [hl+]
+	ld d, a
+	add hl, de              ; past the value
+	jr c, .pop
+	call SavLeft
+	bit 7, b
+	jr nz, .pop             ; the value runs past the stride
+	jr .walk
+.ended
+	pop de
+	push de                 ; the slot's first byte
+	ld a, l
+	sub e
+	ld c, a
+	ld a, h
+	sbc d
+	ld b, a                 ; BC = the records through the end tag
+	ld h, d
+	ld l, e
+	push bc
+	call SavSum             ; DE = their checksum
+	pop bc
+	ld a, c
+	ldh [hSavStride], a
+	ld a, b
+	ldh [hSavStride + 1], a ; the checked bytes, for the restore's walk
 	ldh a, [hSavSlot]
 	ld l, a
 	ld h, 0

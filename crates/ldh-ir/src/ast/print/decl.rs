@@ -23,6 +23,9 @@ impl Printer<'_> {
             if let Some(s) = game.sram {
                 settings.push(format!("sram: {s}"));
             }
+            if let Some(n) = game.save_slots {
+                settings.push(format!("save_slots: {n}"));
+            }
             if let Some(f) = game.font {
                 settings.push(format!("font: {}", self.asset(f.0 as usize)));
             }

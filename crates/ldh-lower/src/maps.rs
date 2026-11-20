@@ -19,10 +19,10 @@ fn unsupported(what: String) -> LowerError {
     }
 }
 
-/// The handle of map asset `a`: its index among the program's maps.
+/// The handle of map asset `a`: its index among the program's maps, the
+/// byte a saved map handle's record holds too (ldh-ir's `sav::map_handle`).
 pub(crate) fn handle(p: &ast::Program, a: AssetId) -> Option<usize> {
-    let map = |d: &ast::AssetDecl| matches!(d.data, AssetData::Map(_));
-    map(p.assets.get(a.index())?).then(|| p.assets[..a.index()].iter().filter(|d| map(d)).count())
+    ldh_ir::sav::map_handle(p, a)
 }
 
 /// Every map asset of `p`, in declaration order, as LIR data, with the

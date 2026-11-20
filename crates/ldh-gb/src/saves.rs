@@ -44,8 +44,15 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     let vars = u8::try_from(s.vars.len())
         .map_err(|_| EmitError::Lir(format!("{} `saved` vars", s.vars.len())))?;
     let base = 0xA000 + s.layout().header_len();
+    // The bytes a save writes and its checksum covers: the records and the
+    // end tag, at most the stride.
+    let lens: Vec<u16> = s.vars.iter().map(|v| v.bytes).collect();
+    let used = sav::Layout::used(&lens)
+        .filter(|&n| n <= s.stride)
+        .ok_or_else(|| EmitError::Lir("a save record past its slot's stride".into()))?;
     a.op(format!("DEF SAV_SLOTS EQU {}", s.slots));
     a.op(format!("DEF SAV_STRIDE EQU {}", s.stride));
+    a.op(format!("DEF SAV_USED EQU {used}"));
     a.op(format!("DEF SAV_BASE EQU {}", hex(base)));
     a.op(format!("DEF SAV_VARS EQU {vars}"));
     a.op(format!("DEF SAV_FIXED EQU {}", sav::HEADER_FIXED));

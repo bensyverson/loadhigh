@@ -124,3 +124,37 @@ start S
         "the lowering builds it"
     );
 }
+
+/// `game { save_slots: N }` (rulings ▸ Hundred-ninth round 1): the save
+/// record lays N slots, each the first bank past the header divided by N,
+/// whatever the saved set.
+#[test]
+fn save_slots_fixes_the_slot_count_and_stride() {
+    let text = SAVED.replace("sram: 8192 }", "sram: 8192, save_slots: 4 }");
+    let p = lower_text("slots", &text).expect("lowers");
+    let s = p.saves.expect("a save record");
+    assert_eq!(s.layout(), sav::Layout::of(8192, Some(4), &[1, 3]).unwrap());
+    assert_eq!(s.slots, 4);
+    assert_eq!(u32::from(s.stride), (8192 - 8 - 8) / 4);
+}
+
+/// A saved map handle's record is its map's place among the maps (the
+/// ROM's handle byte; review rv165 F2), and its type form names the maps.
+#[test]
+fn a_saved_map_handle_is_one_byte_tagged_with_the_maps() {
+    let text = "game P { target: dmg, edition: 1, sram: 8192 }
+tiles tt (empty, wall)
+map m cell 8 legend { '.': empty, '#': wall } \"\"\"
+#.
+\"\"\"
+var cur: map = m saved
+scene S {
+  loop { yield }
+}
+start S
+";
+    let p = lower_text("maps", text).expect("lowers");
+    let s = p.saves.expect("a save record");
+    assert_eq!(s.vars[0].bytes, 1);
+    assert_eq!(s.vars[0].tag, sav::tag("cur", "tt.Map(m)"));
+}

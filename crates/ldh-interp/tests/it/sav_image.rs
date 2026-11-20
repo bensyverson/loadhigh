@@ -11,19 +11,19 @@ use ldh_ir::sav::{self, Image, Layout};
 
 use crate::support::{check, parse_clean};
 
-const GAME: &str = "game G { target: dmg, edition: 1, sram: 8192 }\n";
+pub(crate) const GAME: &str = "game G { target: dmg, edition: 1, sram: 8192 }\n";
 
-fn typed<'c>(c: &'c ldh_check::Checked<'_>) -> &'c Program {
+pub(crate) fn typed<'c>(c: &'c ldh_check::Checked<'_>) -> &'c Program {
     c.runnable().expect("a typed AST")
 }
 
-fn tag_of(p: &Program, name: &str) -> u16 {
+pub(crate) fn tag_of(p: &Program, name: &str) -> u16 {
     let g = p.globals.iter().find(|g| g.name == name).unwrap();
     sav::tag(name, &sav::type_form(p, &g.ty))
 }
 
 /// The battery after `ticks` ticks from `options`.
-fn battery_after(src: &str, options: &RunOptions, ticks: u32) -> Option<Vec<u8>> {
+pub(crate) fn battery_after(src: &str, options: &RunOptions, ticks: u32) -> Option<Vec<u8>> {
     let files = parse_clean("t.ldh", src);
     let checked = check(&files);
     let mut i = Interp::start(&checked, options).unwrap();
@@ -33,7 +33,7 @@ fn battery_after(src: &str, options: &RunOptions, ticks: u32) -> Option<Vec<u8>>
     i.battery().map(<[u8]>::to_vec)
 }
 
-fn vars_after(
+pub(crate) fn vars_after(
     src: &str,
     options: &RunOptions,
     ticks: u32,
@@ -73,7 +73,7 @@ fn a_save_writes_each_saved_var_as_its_layout_image_in_the_format() {
 }
 
 /// `got` and `want` equal, else the first byte where they part.
-fn same_bytes(got: &[u8], want: &[u8]) {
+pub(crate) fn same_bytes(got: &[u8], want: &[u8]) {
     assert_eq!(got.len(), want.len());
     if let Some(i) = (0..got.len()).find(|&i| got[i] != want[i]) {
         let to = (i + 24).min(got.len());

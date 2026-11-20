@@ -84,6 +84,7 @@ fn extras() -> Program {
         edition: Some(1),
         rom: ldh_target::RomLayout::Mbc5,
         sram: Some(8192),
+        save_slots: None,
         font: Some(AssetId(3)),
     });
     p.globals.push(GlobalDecl {

@@ -847,6 +847,12 @@ catalog! {
         "saved var {name} has the save tag of {other} at {at} ({tag}), so a restore cannot tell them apart",
         "rename {name} or {other}: a saved var's tag comes from its name and its type",
         [("name", "v401"), ("other", "v328"), ("at", ":1"), ("tag", "0xEA70")];
+    SaveSlots = "D-SAVE-SLOTS", Never,
+        "save_slots: {slots} leaves each slot {stride} bytes, fewer than the {need} the saved vars take",
+        "write save_slots as 1 to {most}, or save fewer or smaller vars",
+        [("slots", "255"), ("stride", "30"), ("need", "46"), ("most", "170")],
+        also "save_slots: {value} is no slot count from 1 to 255",
+        [("value", "0"), ("most", "255")];
     CheckerGap = "D-CHECKER-GAP", Never,
         "the checker cannot type this yet: {what}",
         "write it another way for now: this is a gap in ldh check, not a rule of the language",

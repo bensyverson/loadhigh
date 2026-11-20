@@ -77,6 +77,10 @@ pub struct Game {
     pub rom: ldh_target::RomLayout,
     /// `sram:`, a byte count from the target's cartridge sizes.
     pub sram: Option<u32>,
+    /// `save_slots:`, the save RAM's slot count, 1 to 255 (05 ▸ Save/SRAM;
+    /// rulings ▸ Hundred-ninth round 1); none where unwritten, the build
+    /// then deriving the count from its saved set ([`crate::sav::Layout`]).
+    pub save_slots: Option<u8>,
     /// `font:`, the fixed font that replaces the built-in one.
     pub font: Option<AssetId>,
 }

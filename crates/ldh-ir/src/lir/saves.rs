@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 pub struct Saves {
     /// The slots this build lays out ([`crate::sav::Layout`]).
     pub slots: u8,
-    /// Each slot's bytes: the records and the end tag.
+    /// Each slot's bytes: the records and the end tag, or under `game {
+    /// save_slots: N }` the first bank past the header divided by N.
     pub stride: u16,
     /// Each `saved` var, in declaration order: the order its records take
     /// in a slot.

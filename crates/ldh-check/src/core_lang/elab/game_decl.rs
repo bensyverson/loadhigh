@@ -1,7 +1,7 @@
 //! The manifest `game` into the typed AST (07 ▸ the manifest; 05 ▸ Text
-//! and font): `target:`, `edition:`, `rom:`, `sram:` and `font:`, each as
-//! the checker validated it (items.rs: D-UNKNOWN-TARGET, D-SRAM-SIZE,
-//! D-ROM-LAYOUT). A setting no part designs (spike s4's `type_ticks`, gap
+//! and font): `target:`, `edition:`, `rom:`, `sram:`, `save_slots:` and
+//! `font:`, each as the checker validated it (items.rs: D-UNKNOWN-TARGET,
+//! D-SRAM-SIZE, D-ROM-LAYOUT; save_slots.rs: D-SAVE-SLOTS). A setting no part designs (spike s4's `type_ticks`, gap
 //! G33) or a value the typed field cannot hold is a gap.
 //!
 //! A game has one manifest (rulings ▸ Sixty-sixth round 1; 07 ▸ `--target
@@ -46,7 +46,10 @@ pub(super) fn game(
         }
     };
     for f in field_names(item) {
-        if !matches!(f.text, "target" | "edition" | "rom" | "sram" | "font") {
+        if !matches!(
+            f.text,
+            "target" | "edition" | "rom" | "sram" | "save_slots" | "font"
+        ) {
             return Some(format!("a game setting no part designs: {}", f.text));
         }
     }
@@ -70,6 +73,13 @@ pub(super) fn game(
         Ok(s) => s,
         Err(why) => return Some(why),
     };
+    // A count outside 1 to 255 is D-SAVE-SLOTS (save_slots.rs), so it is
+    // left out here rather than a gap.
+    let save_slots = int("save_slots")
+        .ok()
+        .flatten()
+        .and_then(|n| u8::try_from(n).ok())
+        .filter(|&n| n > 0);
     let font = match text("font") {
         None => None,
         // A font naming nothing is D-UNKNOWN-NAME (manifest_fonts).
@@ -86,6 +96,7 @@ pub(super) fn game(
         edition: None,
         rom,
         sram,
+        save_slots,
         font,
     });
     None

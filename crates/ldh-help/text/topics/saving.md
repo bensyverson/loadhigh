@@ -10,9 +10,12 @@ until the game calls restore.
   has_save(0)               does slot 0 hold one?
   game Hi { target: dmg, edition: 1, sram: 8192 }   a battery cartridge
   game Toy { target: dmg, edition: 1, rom: 32k }    32 KB, no mapper, no RAM
+  game Hi { …, sram: 8192, save_slots: 3 }         3 slots that stay put
 
 The record is laid out for you and carries a check value, so a blank or
 damaged slot reads as no save: has_save and restore give false.
+With save_slots: N each slot keeps its place when an update adds saved
+vars; without it the slot count follows the saved vars.
 A slot is a u8. save and restore are procs: call them as statements
 or as the whole right side, let ok = restore(0).
 
@@ -59,5 +62,5 @@ test S1 "a save survives the power" in Title {
 }
 ```
 
-Codes: L-SAVE-WITHOUT-HAS, D-SAVE-NEEDS-SRAM, D-NO-SAVE-RAM, D-SRAM-SIZE
+Codes: L-SAVE-WITHOUT-HAS, D-SAVE-NEEDS-SRAM, D-NO-SAVE-RAM, D-SRAM-SIZE, D-SAVE-SLOTS
 See also: tests, types

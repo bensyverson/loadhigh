@@ -2,17 +2,18 @@
 
 use ldh_ir::sav::{self, Image, Layout};
 
-/// Both writers (Image::save and ldh-gb saves.asm ▸ SaveSlot) write a
+/// Both writers (Image::save and ldh-gb saves.asm ▸ SaveSlot) wrote a
 /// slot's region first and its checksum last, with no invalidation
 /// between, and the checksum is a plain byte sum. A save cut off by power
-/// loss after some of its bytes leaves the old checksum, which passes
+/// loss after some of its bytes left the old checksum, which passed
 /// whenever the bytes written so far changed the sum by nothing: here the
 /// first var's two bytes swap (u16 1 to 256) and the second var changes
 /// after them, and the save is cut between the two. The slot then
-/// restores a mix of the new first var and the old second, as a good
-/// save.
+/// restored a mix of the new first var and the old second, as a good
+/// save. (The cut is now taken from the writes themselves, in the order
+/// both writers make them, `Image::writes`; it was the region's first six
+/// bytes laid over the old image, the order before the fix.)
 #[test]
-#[ignore = "rv165 red probe: a torn save passes the checksum and restores a mix of two saves"]
 fn rv165_a_torn_save_is_not_a_good_save() {
     let lens = [2u16, 1];
     let layout = Layout::new(8192, &lens).unwrap();
@@ -20,13 +21,14 @@ fn rv165_a_torn_save_is_not_a_good_save() {
     let new = vec![(0x1111, vec![0, 1]), (0x2222, vec![6])];
     let mut before = Image::blank(8192);
     assert!(before.save(layout, 0, &old));
-    let mut after = before.clone();
-    assert!(after.save(layout, 0, &new));
-    // The write order: the region's bytes from its start, then the
-    // checksum. Cut after the first record (4 head bytes + 2 value bytes).
+    // Cut after the first record (4 head bytes + 2 value bytes).
     let at = usize::from(layout.slot_at(0).unwrap());
+    let writes = before.writes(layout, 0, &new).unwrap();
+    let n = 1 + writes.iter().position(|w| w.0 == at + 5).unwrap();
     let mut torn = before.bytes().to_vec();
-    torn[at..at + 6].copy_from_slice(&after.bytes()[at..at + 6]);
+    for &(a, b) in &writes[..n] {
+        torn[a] = b;
+    }
     let torn = Image::from_bytes(torn);
     let got = torn.restore(0);
     assert!(
