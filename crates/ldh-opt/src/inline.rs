@@ -211,7 +211,13 @@ fn shifted(b: &Block, by: u8) -> Block {
     };
     for op in &mut b.ops {
         ops::all_mut(op, &mut up);
-        if let Op::Call { live_temps, .. } | Op::Emit { live_temps, .. } = op {
+        if let Op::Call { live_temps, .. }
+        | Op::Emit { live_temps, .. }
+        | Op::Spawn {
+            live_temps: Some(live_temps),
+            ..
+        } = op
+        {
             *live_temps += by;
         }
     }
@@ -227,6 +233,7 @@ pub(crate) fn drop_uncalled(p: &mut Program) {
     let hardware: Vec<usize> = (p.sound.iter())
         .flat_map(|s| s.called_by_hardware())
         .chain(p.power_on)
+        .chain(p.field_defaults.iter().map(|d| d.routine))
         .collect();
     let mut live = vec![false; n];
     let mut work: Vec<usize> = p
@@ -269,6 +276,9 @@ pub(crate) fn drop_uncalled(p: &mut Program) {
         }
     }
     p.power_on = p.power_on.map(|r| new_index[r]);
+    for d in &mut p.field_defaults {
+        d.routine = new_index[d.routine];
+    }
     if let Some(s) = p.sound.as_mut() {
         s.effects = s.effects.map(|r| new_index[r]);
         s.voices = s.voices.map(|r| new_index[r]);

@@ -171,6 +171,12 @@ pub enum Op {
         /// when it found no slot: a `u16` temporary (K3's `HL`).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at: Option<Operand>,
+        /// Some when the kind's spawn runs code, its computed field
+        /// defaults ([`super::Program::field_defaults`]): the bytes of
+        /// temporaries the spawner keeps across it, as an [`Op::Call`]'s
+        /// `live_temps`; the passes treat such a spawn as a call.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        live_temps: Option<u8>,
     },
     /// Before a spawn into a `recycle` pool's group (one with a
     /// [`super::SlotGroup::order`]) and its arguments: when every slot is
@@ -179,6 +185,17 @@ pub enum Op {
     /// dropped from the order, so the spawn that follows takes its slot
     /// (04 ▸ 3 ▸ Recycling pools).
     Recycle { group: usize },
+    /// `dst`, a `u16`, = the address of slot `index` (a one-byte value)
+    /// of slot group `group` when its member is live (spawned before this
+    /// tick and not killed this tick, as F1's walk tests it), else 0: a
+    /// pool's subscript as a reference (03 ▸ Pool parameters; patterns.md
+    /// Errata 250). An index past the group's slots reads 0 (the
+    /// interpreter's bounds check stops there).
+    SlotOf {
+        dst: Operand,
+        group: usize,
+        index: Operand,
+    },
     /// K12: `dst` = `lo` + the default stream's next value mod
     /// (`hi` − `lo` + 1), one xorshift16 step (04 §6), `lo` and `hi`
     /// constants of `dst`'s one-byte type; `stream`, a named stream's

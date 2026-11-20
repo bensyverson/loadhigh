@@ -189,6 +189,15 @@ pub fn spawn(a: &mut Asm, p: &Program, g: usize) {
         a.op(format!("jr nz, {z}"));
         store_inits(a, slot, &inits);
         crate::recycle::append(a, group, i);
+        // The defaults the lowering could not fold, run as the new slot
+        // (its base in DE), before the spawner stores its arguments (04 ▸
+        // 3 ▸ Spawn at the statement). The caller keeps its temporaries.
+        if let Some(r) = p.defaults_of(ScriptOwner::Kind(group.kind)) {
+            a.op("push de");
+            a.op(format!("ld de, {}", hex(slot)));
+            a.op(format!("call {}", crate::banks::routine_target(a, p, r)));
+            a.op("pop de");
+        }
         a.op(format!("ld hl, {}", hex(slot)));
         a.op("ret");
     }
@@ -373,6 +382,21 @@ pub fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError>
     a.op(format!("ld a, {}", s.id));
     a.op(format!("ld [{}], a", hex(s.record)));
     store_inits(a, s.record, &record_init(p, &s.fields, &s.trails));
+    // The camera at (0, 0) before the scene's fields start, so a default
+    // reads it so (ldh-interp lifecycle.rs ▸ start_scene); its bound is
+    // set after the map is chosen, below.
+    if p.defaults_of(ScriptOwner::Scene(si)).is_some() {
+        crate::camera::reset(a, p);
+    }
+    // The defaults the lowering could not fold, before the map's legend
+    // spawns (ldh-interp lifecycle.rs ▸ start_scene). Its base in DE is
+    // the record, as a scene's scripts' is.
+    if let Some(r) = p.defaults_of(ScriptOwner::Scene(si)) {
+        a.op("push de");
+        a.op(format!("ld de, {}", hex(s.record)));
+        a.op(format!("call {}", crate::banks::routine_target(a, p, r)));
+        a.op("pop de");
+    }
     crate::recycle::scene_start(a, p, si);
     crate::maps::scene_start(a, p, si)?;
     crate::hud::scene_start(a, p, si);

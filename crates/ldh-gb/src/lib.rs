@@ -57,6 +57,7 @@ mod seamless;
 
 mod saves;
 mod shadows;
+mod slots;
 mod sound;
 mod sprites;
 mod stream;

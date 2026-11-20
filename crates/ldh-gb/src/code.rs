@@ -332,8 +332,18 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             args,
             ok,
             at,
+            live_temps,
             ..
-        } => crate::calls::spawn(a, *group, args, ok.as_ref(), at.as_ref())?,
+        } => {
+            let live = live_temps.unwrap_or(0);
+            if live > crate::TEMP_BYTES {
+                return Err(EmitError::Lir(format!(
+                    "a spawn keeping {live} bytes of {} temporaries",
+                    crate::TEMP_BYTES
+                )));
+            }
+            crate::calls::spawn(a, *group, args, ok.as_ref(), at.as_ref(), live)?;
+        }
         Op::Set { dst, cond } => crate::calls::set(a, dst, cond)?,
         Op::Rand {
             dst,
@@ -361,6 +371,7 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
         Op::RingPush { ring } => crate::rings::push(a, ring),
         Op::RingPop { ring, ok } => crate::rings::pop(a, ring, ok)?,
         Op::Recycle { group } => a.op(format!("call Recycle_G{group}")),
+        Op::SlotOf { dst, group, index } => crate::slots::slot_of(a, cx.p, dst, *group, index)?,
         Op::Play(id) => {
             a.op(format!("ld a, {id}"));
             a.op("ld [wSfxReq], a");

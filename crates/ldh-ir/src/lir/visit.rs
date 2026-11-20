@@ -70,7 +70,7 @@ macro_rules! visit {
                             f(index);
                         }
                         Op::Addr { of, .. } => f(of),
-                        Op::LoadAt { dst, index, .. } => {
+                        Op::LoadAt { dst, index, .. } | Op::SlotOf { dst, index, .. } => {
                             f(dst);
                             f(index);
                         }

@@ -124,6 +124,11 @@ pub(crate) struct Statics {
     /// wait, hidden fields after its declared ones (repeats.rs).
     pub kind_repeats: Vec<crate::repeats::Counters>,
     pub scene_repeats: Vec<crate::repeats::Counters>,
+    /// Per kind and per scene, the fields (by index) whose default does
+    /// not fold: their image holds zero, and code computes them at the
+    /// spawn or the scene's start (field_defaults.rs).
+    pub kind_defaults: Vec<Vec<usize>>,
+    pub scene_defaults: Vec<Vec<usize>>,
     /// The two pointers a computed index into an array of records,
     /// unions or arrays sets: a place's, then a value's (indexed.rs).
     pub cursors: Option<(u16, u16)>,
@@ -148,6 +153,11 @@ impl Statics {
         let unsupported = |what: &str, o: &ast::Origin| LowerError::Unsupported {
             what: what.to_owned(),
             at: m.at(o),
+        };
+        // Whether a field default folds to its slot's `n` leaves' numbers;
+        // one that does not is computed by code (field_defaults.rs).
+        let folds = |e: &ast::Expr, n: usize| {
+            crate::composite::fold_leaves_in(p, e, m.refs).is_some_and(|v| v.len() == n)
         };
         // A start value folded to its leaves' numbers, or refused by name
         // (never 0).
@@ -339,12 +349,14 @@ impl Statics {
         let mut kind_lir_fields = Vec::new();
         let walk_slots = |src: &ast::ForSource| crate::repeats::walk_slots(m, &groups, src);
         let mut kind_repeats = Vec::new();
+        let mut kind_defaults = Vec::new();
         for (ki, &k) in m.kinds.iter().enumerate() {
             let d = &p.kinds[k.index()];
             let mut next = ACTOR_BASE;
             let mut slots = Vec::new();
             let mut lir = Vec::new();
-            for f in &d.fields {
+            let mut computed = Vec::new();
+            for (fi, f) in d.fields.iter().enumerate() {
                 // A root field's storage is the base's (patterns.md §8),
                 // whatever its declared type (`anim`, `frame`).
                 let (offset, lv) = match f.root {
@@ -362,6 +374,11 @@ impl Statics {
                 // whose start is not its type's zero.
                 let start = match (default, f.root) {
                     (None, Some(ast::RootField::Visible)) => vec![1],
+                    // Computed at the spawn (field_defaults.rs).
+                    (Some(e), _) if !folds(e, slot.leaves.len()) => {
+                        computed.push(fi);
+                        vec![0; slot.leaves.len()]
+                    }
                     _ => starts(default, &f.decl.ty, slot.leaves.len(), &f.decl.origin)?,
                 };
                 // A root field's type is its declared one, never a union.
@@ -372,6 +389,7 @@ impl Statics {
                 crate::repeats::place(p, trail_blocks(&m.kind_trails[ki]), &walk_slots, &mut next);
             lir.extend(crate::repeats::fields(&counters));
             kind_repeats.push(counters);
+            kind_defaults.push(computed);
             lir.sort_by_key(|f| f.offset);
             kind_fields.push(slots);
             kind_lir_fields.push(lir);
@@ -380,11 +398,13 @@ impl Statics {
         let mut scene_fields = Vec::new();
         let mut scene_lir_fields = Vec::new();
         let mut scene_repeats = Vec::new();
+        let mut scene_defaults = Vec::new();
         for (si, &s) in m.scenes.iter().enumerate() {
             let d = &p.scenes[s.index()];
             let mut next = 1;
             let mut slots = Vec::new();
             let mut lir = Vec::new();
+            let mut computed = Vec::new();
             for (fi, f) in d.fields.iter().enumerate() {
                 let lv = match rings.get_mut(&(scene_fields.len(), fi)) {
                     Some(r) => {
@@ -398,7 +418,14 @@ impl Statics {
                     leaves: lv,
                 };
                 next += size(&slot.leaves);
-                let start = starts(f.default.as_ref(), &f.ty, slot.leaves.len(), &f.origin)?;
+                let start = match &f.default {
+                    // Computed at the scene's start (field_defaults.rs).
+                    Some(e) if !folds(e, slot.leaves.len()) => {
+                        computed.push(fi);
+                        vec![0; slot.leaves.len()]
+                    }
+                    _ => starts(f.default.as_ref(), &f.ty, slot.leaves.len(), &f.origin)?,
+                };
                 lir.extend(lir_fields(&f.name, &slot, &start, &f.ty));
                 slots.push(slot);
             }
@@ -406,6 +433,7 @@ impl Statics {
                 crate::repeats::place(p, trail_blocks(&m.scene_trails[si]), &walk_slots, &mut next);
             lir.extend(crate::repeats::fields(&counters));
             scene_repeats.push(counters);
+            scene_defaults.push(computed);
             scene_fields.push(slots);
             scene_lir_fields.push(lir);
         }
@@ -432,6 +460,8 @@ impl Statics {
             camera,
             kind_repeats,
             scene_repeats,
+            kind_defaults,
+            scene_defaults,
             cursors,
             named_suspends,
         })

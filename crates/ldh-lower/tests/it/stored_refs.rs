@@ -167,17 +167,15 @@ fn record_equality_over_a_reference_where_an_actor_can_end_is_refused() {
     );
 }
 
-/// The tests of a stored reference the lowering does not build are
-/// refused by name, never lowered without the generation: `??`, `?.` and
-/// `guard let` of a field.
+/// Leaf 2pEmZm (actors65): `??` and `?.` of a stored reference lower,
+/// its generation tested as each link is made (chains.rs; patterns.md
+/// Errata 251); before, both were refused by name. The ROM's agreement
+/// is ldh-oracle's lang_pool_chains.rs ▸ `a_chain_through_a_stored_reference`.
 #[test]
-fn coalesce_of_a_stored_reference_is_refused() {
-    refused(
-        &format!(
-            "{HEAD}{SHOTS}var n: u8 = 0\nscene S {{\n  last: Shot?\n  spawn Shot() in shots\n  every frame {{\n    last = first_shot()\n    n = last?.life ?? 0\n  }}\n  loop {{ yield }}\n}}\nstart S\n"
-        ),
-        "a `??` as a value",
-    );
+fn coalesce_of_a_stored_reference_lowers() {
+    lowers(&format!(
+        "{HEAD}{SHOTS}var n: u8 = 0\nscene S {{\n  last: Shot?\n  spawn Shot() in shots\n  every frame {{\n    last = first_shot()\n    n = last?.life ?? 0\n  }}\n  loop {{ yield }}\n}}\nstart S\n"
+    ));
 }
 
 /// Leaf 2pEmZm (actors65): a `guard let` of a reference other than a

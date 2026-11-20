@@ -29,10 +29,7 @@ pub(crate) fn scene_start(a: &mut Asm, p: &Program, si: usize) {
     let Some(cam) = &p.camera else {
         return;
     };
-    a.op("xor a");
-    for i in 0..6 {
-        a.op(format!("ld [wCamera + {i}], a"));
-    }
+    reset(a, p);
     let bound = match &p.scenes[si].map {
         None => Some(cam.bare_max),
         Some(m) if m.pick.is_none() => m
@@ -63,6 +60,17 @@ pub(crate) fn scene_start(a: &mut Asm, p: &Program, si: usize) {
                 a.op(format!("ld [wCamMax + {i}], a"));
             }
         }
+    }
+}
+
+/// The camera at (0, 0), its bound left alone; `A` dies.
+pub(crate) fn reset(a: &mut Asm, p: &Program) {
+    if p.camera.is_none() {
+        return;
+    }
+    a.op("xor a");
+    for i in 0..6 {
+        a.op(format!("ld [wCamera + {i}], a"));
     }
 }
 

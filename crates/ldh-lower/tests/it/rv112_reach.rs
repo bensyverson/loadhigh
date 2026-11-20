@@ -418,8 +418,13 @@ start S
     assert_eq!(mode.start, 2);
 }
 
+/// Leaf IH2f7A (actors65): a field default that does not fold, refused
+/// by name before ("cannot fold"), is computed at the spawn by the kind's
+/// defaults routine (ldh-lower field_defaults.rs; patterns.md Errata 254),
+/// its image zero; the ROM's agreement is ldh-oracle's
+/// lang_field_defaults.rs.
 #[test]
-fn a_start_value_from_a_var_is_refused() {
+fn a_start_value_from_a_var_is_computed_at_the_spawn() {
     let text = "game P { target: dmg, edition: 1 }
 var a: u8 = 3
 actor W 8x8 {
@@ -438,7 +443,14 @@ start S
         // The checker refuses a default that reads a `var`: nothing to lower.
         return;
     }
-    refused(ldh_lower::lower(&checked), "cannot fold");
+    let p = ldh_lower::lower(&checked).unwrap_or_else(|e| panic!("refused: {e}"));
+    let k = p.kinds.iter().position(|k| k.name == "W").expect("W");
+    let r = p
+        .defaults_of(lir::ScriptOwner::Kind(k))
+        .expect("W's defaults routine");
+    assert!(p.routines[r].name.contains("W defaults"));
+    let c = p.kinds[k].fields.iter().find(|f| f.name == "c").expect("c");
+    assert_eq!(c.start, 0, "its image holds zero");
 }
 
 // F9: one type at a compare and an arithmetic op.

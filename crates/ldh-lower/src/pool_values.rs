@@ -6,7 +6,7 @@
 //! adds one a member; `first` takes the first member's slot address
 //! through the scratch word (refs.rs's `wRefAt`) and leaves the walk.
 
-use ldh_ir::ast::{self, ExprKind, Name, Origin};
+use ldh_ir::ast::{self, ExprKind, Origin};
 use ldh_ir::lir::{Arith, Op, Operand, Term};
 use ldh_tables::Scalar;
 
@@ -25,7 +25,18 @@ pub(crate) fn needs_scratch(p: &ast::Program) -> bool {
     let mut see = |e: &ast::Expr| {
         let first = matches!(&e.kind, ExprKind::Call(c)
             if c.callee == ast::Callee::Builtin(ast::Builtin::First));
-        found |= first || matches!(e.kind, ExprKind::Spawn(_));
+        // An optional chain reads each link through the word (chains.rs).
+        // So does a pool's subscript (chains.rs).
+        let subscript = matches!(&e.kind, ExprKind::Index { base, .. }
+            if crate::pool_params::is_pool(&base.ty)
+                || matches!(base.kind, ExprKind::Name(ast::Name::Pool(_))));
+        // And `alive` of a reference (values.rs ▸ alive_branch).
+        let alive = matches!(&e.kind, ExprKind::Alive(b)
+            if !matches!(b.kind, ExprKind::Name(ast::Name::Single(_))));
+        found |= first
+            || subscript
+            || alive
+            || matches!(e.kind, ExprKind::Spawn(_) | ExprKind::OptField { .. });
     };
     let bodies = p
         .kinds
@@ -65,10 +76,6 @@ impl Lower<'_> {
         o: &Origin,
     ) -> Result<(), LowerError> {
         let what = if first { "first" } else { "count" };
-        let ExprKind::Name(Name::Pool(pid)) = pool.kind else {
-            let w = format!("the built-in `{what}` of a pool parameter");
-            return Err(self.unsupported(&w, o));
-        };
         if self.item.is_some() {
             let w = format!("the built-in `{what}` inside a `for` body");
             return Err(self.unsupported(&w, o));
@@ -85,10 +92,26 @@ impl Lower<'_> {
                 src: zero,
             },
         );
-        let Some(group) = self.pool_walk(pid, o)? else {
-            self.op(o, Op::Copy { dst, src: acc });
-            return Ok(());
-        };
+        // A pool parameter's walk is the group its byte names
+        // (pool_params.rs ▸ per_group).
+        self.per_group(pool, o, &mut |l, group| match group {
+            Some(group) => l.count_first_walk(first, group, &acc, o),
+            None => Ok(()),
+        })?;
+        self.op(o, Op::Copy { dst, src: acc });
+        Ok(())
+    }
+
+    /// The walk of `group` adding one to `acc` a member (`first` false),
+    /// or setting it to the first member's address and leaving.
+    fn count_first_walk(
+        &mut self,
+        first: bool,
+        group: usize,
+        acc: &Operand,
+        o: &Origin,
+    ) -> Result<(), LowerError> {
+        let ty = acc.ty();
         let at = if first {
             Some(self.scratch_word(o)?)
         } else {
@@ -152,7 +175,6 @@ impl Lower<'_> {
         self.rebase_trail_locals(false);
         self.for_head = None;
         self.enter(done);
-        self.op(o, Op::Copy { dst, src: acc });
         Ok(())
     }
 

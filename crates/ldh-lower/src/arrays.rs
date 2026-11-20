@@ -77,6 +77,12 @@ impl Lower<'_> {
         dst: Operand,
         o: &Origin,
     ) -> Result<(), LowerError> {
+        // A declared pool's subscript: a reference (chains.rs).
+        if crate::pool_params::is_pool(&base.ty)
+            || matches!(base.kind, ExprKind::Name(ast::Name::Pool(_)))
+        {
+            return self.pool_index(base, index, dst, o);
+        }
         // Below a field or an index, or into an array of records, unions
         // or arrays: a chain (indexed.rs).
         if !matches!(base.kind, ExprKind::Name(_)) || array_of(&base.ty).is_none() {

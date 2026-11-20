@@ -34,7 +34,7 @@ enum ActorAt {
 /// Why an `on hit` binder read after a wait is refused.
 pub(crate) const BINDER_AFTER_WAIT: &str = "an `on hit` binder read after a wait (phase 4 keeps the other slot only while it enters the handler)";
 
-fn imm(value: i64, ty: Scalar) -> Operand {
+pub(crate) fn imm(value: i64, ty: Scalar) -> Operand {
     Operand::Imm { value, ty }
 }
 
@@ -121,6 +121,7 @@ impl Lower<'_> {
             ExprKind::Call(c) => self.builtin_into(c, dst, o)?,
             ExprKind::Index { base, index } => self.index_into(base, index, dst, o)?,
             ExprKind::Spawn(spawn) => self.spawn_value(o, spawn, dst)?,
+            ExprKind::Coalesce { value, default } => self.coalesce_into(value, default, dst, o)?,
             _ => {
                 let what = format!("{} as a value", crate::naming::expr_kind(&e.kind));
                 return Err(self.unsupported(&what, o));
@@ -312,51 +313,7 @@ impl Lower<'_> {
         );
     }
 
-    /// K6: ends the block in a branch on whether single kind `k`'s slot
-    /// passes F1's slot test (its byte 1 to 63: live, not kill-pending).
-    pub(crate) fn alive_branch(
-        &mut self,
-        base: &ast::Expr,
-        t: BlockId,
-        f: BlockId,
-    ) -> Result<(), LowerError> {
-        let o = &base.origin;
-        let ExprKind::Name(Name::Single(k)) = base.kind else {
-            return Err(self.unsupported("`alive` of a reference", o));
-        };
-        let group = self.single(self.m.kind_ix(k), o)?;
-        let byte = Operand::Single {
-            group,
-            offset: 0,
-            ty: Scalar::U8,
-        };
-        let mid = self.new_block(o);
-        let test = |op, n| Cond::Compare {
-            op,
-            a: byte.clone(),
-            b: imm(n, Scalar::U8),
-        };
-        self.finish(
-            o,
-            Term::If {
-                cond: test(Compare::Lt, 1),
-                then: f,
-                otherwise: mid,
-            },
-        );
-        self.enter(mid);
-        self.finish(
-            o,
-            Term::If {
-                cond: test(Compare::Le, 63),
-                then: t,
-                otherwise: f,
-            },
-        );
-        Ok(())
-    }
-
-    fn single(&self, kind: usize, o: &Origin) -> Result<usize, LowerError> {
+    pub(crate) fn single(&self, kind: usize, o: &Origin) -> Result<usize, LowerError> {
         self.statics
             .single_group(kind)
             .ok_or_else(|| self.unsupported("a field of a kind with no single slot", o))

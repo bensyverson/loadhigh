@@ -1,0 +1,140 @@
+//! Field defaults the lowering cannot fold (leaf IH2f7A): a default that
+//! calls a `fn` or a `proc`, reads an earlier field or `self`, or holds a
+//! reference. The owner's start image holds zero for each such field
+//! (statics.rs), and a routine per owner computes them in declaration
+//! order, as the interpreter's `start_fields` does (ldh-interp
+//! lifecycle.rs): a kind's spawn routine calls it with the new slot as its
+//! base, after the image and before the spawner's arguments are stored, so
+//! a default reads the new actor's earlier fields and never an argument
+//! (04 ▸ 3 ▸ Spawn at the statement: defaults, then the arguments); a
+//! scene's start calls it after the record's image and before its map's
+//! legend spawns (ldh-interp lifecycle.rs ▸ start_scene). Like power-on's
+//! starts (power_on.rs), the code is lowered with the trails, so the
+//! callables it calls are lowered as routines, then taken out as the
+//! owner's routine (program.rs; lir::Program::field_defaults).
+//!
+//! A default whose code can kill, spawn, emit or go to a scene, directly
+//! or through any call, is refused by name: such a default ends the
+//! defaults where it kills its own actor, and stops the spawner's trail
+//! where it kills the spawner (04 ▸ 3; question 366), neither of which a
+//! routine run inside the spawn routine can do.
+
+use ldh_ir::ast::{self, ExprKind, Name, PlaceBase, StmtKind};
+use ldh_ir::lir::{EndAction, ScriptOwner, Term};
+
+use crate::LowerError;
+use crate::code::{Lower, ScriptCode, Turn};
+use crate::model::Model;
+use crate::statics::Statics;
+
+/// Each owner with computed defaults and its code: kinds in walk order,
+/// then scenes. A kind no slot group holds is never spawned, so it has
+/// none.
+pub(crate) fn code(
+    m: &Model<'_>,
+    statics: &Statics,
+    site_count: &mut usize,
+    site_pooled: &mut Vec<bool>,
+    literals: &mut crate::text::Literals,
+) -> Result<Vec<(ScriptOwner, ScriptCode)>, LowerError> {
+    let p = m.p;
+    let mut out = Vec::new();
+    let kinds = statics
+        .kind_defaults
+        .iter()
+        .enumerate()
+        .filter_map(|(ki, fs)| {
+            let spawned = statics.groups.iter().any(|g| g.kind == ki);
+            (spawned && !fs.is_empty()).then_some((ScriptOwner::Kind(ki), fs))
+        });
+    let scenes = (statics.scene_defaults.iter().enumerate())
+        .filter(|(_, fs)| !fs.is_empty())
+        .map(|(si, fs)| (ScriptOwner::Scene(si), fs));
+    for (owner, fields) in kinds.chain(scenes).collect::<Vec<_>>() {
+        let decls: Vec<&ast::FieldDecl> = match owner {
+            ScriptOwner::Kind(k) => p.kinds[m.kinds[k].index()]
+                .fields
+                .iter()
+                .map(|f| &f.decl)
+                .collect(),
+            ScriptOwner::Scene(s) => p.scenes[m.scenes[s].index()].fields.iter().collect(),
+        };
+        let stmts: ast::Block = fields
+            .iter()
+            .map(|&fi| assign(decls[fi], fi))
+            .collect::<Result<_, _>>()
+            .map_err(|o| LowerError::Internal(format!("{}: a computed default", m.at(&o))))?;
+        refuse_effects(m, &stmts)?;
+        let o = stmts[0].origin;
+        let mut l = Lower::new(
+            m,
+            statics,
+            owner,
+            EndAction::Ret,
+            site_count,
+            site_pooled,
+            literals,
+        );
+        l.turn = Turn::NESTED;
+        let entry = l.new_block(&o);
+        l.enter(entry);
+        l.block(&stmts)?;
+        if l.is_open() {
+            l.finish(&o, Term::Return);
+        }
+        out.push((owner, l.finish_script(entry)));
+    }
+    Ok(out)
+}
+
+/// `field = its default`, the statement the owner's start runs for it;
+/// the field's origin when it has no default (never, for a field
+/// statics.rs found computed).
+fn assign(d: &ast::FieldDecl, fi: usize) -> Result<ast::Stmt, ast::Origin> {
+    let value = d.default.clone().ok_or(d.origin)?;
+    let name = Name::OwnerField(ast::FieldIx(fi as u32));
+    Ok(ast::Stmt {
+        origin: value.origin,
+        kind: StmtKind::Assign {
+            place: ast::Place::base(d.ty.clone(), d.origin, PlaceBase::Name(name)),
+            value,
+        },
+    })
+}
+
+/// Refuses defaults whose code can kill, spawn, emit or go to a scene,
+/// through any chain of calls (the module's doc says why).
+fn refuse_effects(m: &Model<'_>, stmts: &ast::Block) -> Result<(), LowerError> {
+    for d in stmts {
+        let mut effect = false;
+        crate::reach::visit_reach(m.p, &vec![d.clone()], &mut |s| {
+            effect |= matches!(
+                s.kind,
+                StmtKind::Kill(_)
+                    | StmtKind::Spawn { .. }
+                    | StmtKind::Emit { .. }
+                    | StmtKind::Goto { .. }
+                    | StmtKind::Cut { .. }
+            ) || crate::reach::stmt_roots(s).into_iter().any(spawns);
+        });
+        if effect {
+            return Err(LowerError::Unsupported {
+                what: "a field default whose code can kill, spawn, emit or go to a scene (its stops at the spawn statement)".into(),
+                at: m.at(&d.origin),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Whether `e` holds a spawn or an `await`.
+fn spawns(e: &ast::Expr) -> bool {
+    let mut stack = vec![e];
+    while let Some(e) = stack.pop() {
+        if matches!(e.kind, ExprKind::Spawn(_) | ExprKind::Await(_)) {
+            return true;
+        }
+        stack.extend(crate::reach::expr_children(e));
+    }
+    false
+}

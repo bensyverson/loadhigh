@@ -180,7 +180,15 @@ pub fn effect(op: &Op) -> Effect {
         | Op::PropsAt { .. }
         | Op::TileAt { .. }
         | Op::LoadAt { .. } => Effect::None,
-        Op::Call { .. } | Op::Emit { .. } | Op::Fork { .. } | Op::Abort { .. } => Effect::Barrier,
+        Op::Call { .. }
+        | Op::Emit { .. }
+        | Op::LeaveFor
+        | Op::Fork { .. }
+        | Op::Abort { .. }
+        | Op::Spawn {
+            live_temps: Some(_),
+            ..
+        } => Effect::Barrier,
         op if op.walks() => Effect::Barrier,
         _ => Effect::State,
     }
@@ -203,7 +211,7 @@ pub fn reads(op: &Op) -> Vec<&Operand> {
         Op::ClearEdits { map, .. } => v.push(map),
         Op::Save { slot } | Op::Restore { slot, .. } | Op::HasSave { slot, .. } => v.push(slot),
         Op::PartSet { value, .. } => v.push(value),
-        Op::LoadAt { index, .. } => v.push(index),
+        Op::LoadAt { index, .. } | Op::SlotOf { index, .. } => v.push(index),
         Op::StoreAt { index, src, .. } => v.extend([index, src]),
         Op::Text { pieces, .. } => {
             for p in pieces {
@@ -258,7 +266,7 @@ pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
         // The part's routine loads the value a byte at a time (ldh-gb
         // parts.rs).
         Op::PartSet { value, .. } => f(value, Slot::Source),
-        Op::LoadAt { index, .. } => f(index, Slot::Other),
+        Op::LoadAt { index, .. } | Op::SlotOf { index, .. } => f(index, Slot::Other),
         Op::StoreAt { index, src, .. } => {
             f(index, Slot::Other);
             f(src, Slot::Other);
@@ -339,7 +347,8 @@ pub fn writes(op: &Op) -> Vec<Operand> {
         | Op::Shift { dst, .. }
         | Op::PropsAt { dst, .. }
         | Op::TileAt { dst, .. }
-        | Op::LoadAt { dst, .. } => vec![dst.clone()],
+        | Op::LoadAt { dst, .. }
+        | Op::SlotOf { dst, .. } => vec![dst.clone()],
         Op::Spawn { ok, at, .. } => ok.iter().chain(at).cloned().collect(),
         Op::RingPop { ok, .. }
         | Op::Restore { ok: Some(ok), .. }
@@ -404,7 +413,8 @@ pub fn all_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand)) {
         | Op::Shift { dst, .. }
         | Op::PropsAt { dst, .. }
         | Op::TileAt { dst, .. }
-        | Op::LoadAt { dst, .. } => f(dst),
+        | Op::LoadAt { dst, .. }
+        | Op::SlotOf { dst, .. } => f(dst),
         Op::Spawn { ok, at, .. } => {
             for o in ok.iter_mut().chain(at.iter_mut()) {
                 f(o);

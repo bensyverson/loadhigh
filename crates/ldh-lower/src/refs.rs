@@ -359,9 +359,13 @@ impl Lower<'_> {
     }
 
     /// `e`, a reference, as an address: 0 where it reads `none`.
-    fn ref_value(&mut self, e: &ast::Expr) -> Result<Operand, LowerError> {
-        let o = &e.origin;
+    pub(crate) fn ref_value(&mut self, e: &ast::Expr) -> Result<Operand, LowerError> {
         let h = self.held(e)?;
+        self.held_value(h, &e.origin)
+    }
+
+    /// The reference `h` as an address: 0 where it reads `none`.
+    pub(crate) fn held_value(&mut self, h: Held, o: &Origin) -> Result<Operand, LowerError> {
         let Held::Place { addr, .. } = &h else {
             let Held::Value(v) = h else { unreachable!() };
             return Ok(v);

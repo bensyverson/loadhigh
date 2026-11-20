@@ -6,7 +6,7 @@
 //! slots in index order; code_flow.rs ▸ walk_groups).
 
 use ldh_ir::ast::{self, ExprKind, Name, Origin};
-use ldh_ir::lir::{Op, Operand, Term};
+use ldh_ir::lir::{BlockId, Op, Operand, Term};
 
 use crate::LowerError;
 use crate::code::Lower;
@@ -48,70 +48,96 @@ impl Lower<'_> {
         dst: Operand,
         o: &Origin,
     ) -> Result<(), LowerError> {
-        let groups = match set.kind {
-            // A pool the walk does not visit is empty: the answer is its
-            // start value (code_flow.rs ▸ pool_walk).
-            ExprKind::Name(Name::Pool(pid)) => self.pool_walk(pid, o)?.into_iter().collect(),
-            ExprKind::Name(Name::Protocol(p)) => {
-                let kinds = crate::protocols::conformers(self.m, p);
-                self.walk_groups(&kinds, o)?
-            }
-            _ => return Err(self.unsupported("an `any` or `all` over a pool parameter", o)),
-        };
         if self.item.is_some() {
             return Err(self.unsupported("an `any` or `all` inside a `for` body", o));
         }
+        // The answer is kept in a temporary while a walk runs, and copied
+        // to `dst` after: a destination in the owner's record would be
+        // written through the base the walk moves (patterns.md Errata 252).
         let ty = dst.ty();
+        let acc = self.temp_of(ty, o)?;
         self.op(
             o,
             Op::Copy {
-                dst: dst.clone(),
+                dst: acc.clone(),
                 src: imm(i64::from(!any), ty),
             },
         );
+        if crate::composite::array_of(&set.ty).is_some() {
+            return Err(self.unsupported("an `any` or `all` over an array", o));
+        }
         let out = self.new_block(o);
-        for group in groups {
-            let kind = self.statics.groups[group].kind;
-            let (body, done) = (self.new_block(o), self.new_block(o));
-            let head = self.here(o);
-            self.finish(
-                o,
-                Term::ForPool {
-                    group,
-                    body,
-                    done,
-                    snap: None,
-                },
-            );
-            self.item = Some((IT, kind));
-            self.rebase_trail_locals(true);
-            self.for_head = Some(head);
-            self.enter(body);
-            let (yes, no) = (self.new_block(o), self.new_block(o));
-            let lowered = self.branch(pred, yes, no);
-            let (settles, next) = if any { (yes, no) } else { (no, yes) };
-            if lowered.is_ok() {
-                self.enter(settles);
-                self.op(
-                    o,
-                    Op::Copy {
-                        dst: dst.clone(),
-                        src: imm(i64::from(any), ty),
-                    },
-                );
-                self.op(o, Op::LeaveFor);
-                self.finish(o, Term::Goto(out));
-                self.enter(next);
-                self.finish(o, Term::ForNext { group, body, done });
+        match set.kind {
+            ExprKind::Name(Name::Protocol(p)) => {
+                let kinds = crate::protocols::conformers(self.m, p);
+                for group in self.walk_groups(&kinds, o)? {
+                    self.any_all_walk(any, group, pred, &acc, out, o)?;
+                }
             }
-            self.item = None;
-            self.rebase_trail_locals(false);
-            self.for_head = None;
-            lowered?;
-            self.enter(done);
+            // A pool the walk does not visit is empty: the answer is its
+            // start value (code_flow.rs ▸ pool_walk); a pool parameter
+            // walks the group its byte names (pool_params.rs ▸ per_group).
+            _ => self.per_group(set, o, &mut |l, group| match group {
+                Some(group) => l.any_all_walk(any, group, pred, &acc, out, o),
+                None => Ok(()),
+            })?,
         }
         self.finish(o, Term::Goto(out));
         self.enter(out);
+        self.op(o, Op::Copy { dst, src: acc });
+        Ok(())
+    }
+
+    /// F1 over `group`, `it` each live slot: `acc` set to the answer and
+    /// a jump to `out` on the first slot that settles it.
+    fn any_all_walk(
+        &mut self,
+        any: bool,
+        group: usize,
+        pred: &ast::Expr,
+        acc: &Operand,
+        out: BlockId,
+        o: &Origin,
+    ) -> Result<(), LowerError> {
+        let ty = acc.ty();
+        let kind = self.statics.groups[group].kind;
+        let (body, done) = (self.new_block(o), self.new_block(o));
+        let head = self.here(o);
+        self.finish(
+            o,
+            Term::ForPool {
+                group,
+                body,
+                done,
+                snap: None,
+            },
+        );
+        self.item = Some((IT, kind));
+        self.rebase_trail_locals(true);
+        self.for_head = Some(head);
+        self.enter(body);
+        let (yes, no) = (self.new_block(o), self.new_block(o));
+        let lowered = self.branch(pred, yes, no);
+        let (settles, next) = if any { (yes, no) } else { (no, yes) };
+        if lowered.is_ok() {
+            self.enter(settles);
+            self.op(
+                o,
+                Op::Copy {
+                    dst: acc.clone(),
+                    src: imm(i64::from(any), ty),
+                },
+            );
+            self.op(o, Op::LeaveFor);
+            self.finish(o, Term::Goto(out));
+            self.enter(next);
+            self.finish(o, Term::ForNext { group, body, done });
+        }
+        self.item = None;
+        self.rebase_trail_locals(false);
+        self.for_head = None;
+        lowered?;
+        self.enter(done);
         Ok(())
     }
 

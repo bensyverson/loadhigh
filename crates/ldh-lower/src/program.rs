@@ -152,6 +152,17 @@ fn lower_once(
     )?;
     let has_power_on = power_on.is_some();
     code.extend(power_on);
+    // Each owner's computed field defaults, likewise (field_defaults.rs).
+    let (default_owners, default_code): (Vec<ScriptOwner>, Vec<_>) = crate::field_defaults::code(
+        &m,
+        &statics,
+        &mut site_count,
+        &mut site_pooled,
+        &mut literals,
+    )?
+    .into_iter()
+    .unzip();
+    code.extend(default_code);
     let routine_ids = crate::routines::lower_all(
         &m,
         &statics,
@@ -164,7 +175,9 @@ fn lower_once(
     let voices = has_voices.then(|| code.remove(owners.len()));
     // The power-on code goes last, past the routines, so the passes over
     // all code (tables, spills, glyphs) reach it, until it is a routine.
-    if has_power_on {
+    // So do the defaults' codes, after it.
+    let lifted = usize::from(has_power_on) + default_owners.len();
+    for _ in 0..lifted {
         let c = code.remove(owners.len());
         code.push(c);
     }
@@ -444,6 +457,7 @@ fn lower_once(
             pooled: site_pooled[i],
         })
         .collect();
+    let defaults_code = code.split_off(code.len() - default_owners.len());
     let power_on = if has_power_on { code.pop() } else { None };
     let mut routines =
         crate::routines::finish(&m, &statics, code.split_off(owners.len()), &routine_ids);
@@ -456,6 +470,23 @@ fn lower_once(
         });
         routines.len() - 1
     });
+    let mut field_defaults = Vec::new();
+    for (owner, c) in default_owners.into_iter().zip(defaults_code) {
+        let name = match owner {
+            ScriptOwner::Kind(k) => &kind_names[k],
+            ScriptOwner::Scene(s) => &m.p.scenes[m.scenes[s].index()].name,
+        };
+        field_defaults.push(lir::FieldDefaults {
+            owner,
+            routine: routines.len(),
+        });
+        routines.push(lir::Routine {
+            name: format!("{name} defaults"),
+            entry: c.entry,
+            blocks: c.blocks,
+            frame: None,
+        });
+    }
     if let (Some(s), Some((c, _))) = (sound.as_mut(), player) {
         s.effects = Some(routines.len());
         routines.push(lir::Routine {
@@ -539,6 +570,7 @@ fn lower_once(
         saves: crate::saves::saves(&m, &statics)?,
         scene_clears: crate::ends::scene_clears(&m, &statics),
         crossing: Vec::new(),
+        field_defaults,
     };
     program.crossing = crate::crossing::crossing(&program, &statics);
     Ok(program)

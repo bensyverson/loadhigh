@@ -8,9 +8,10 @@
 //! over a parameter tests the byte against each group the parameter's
 //! type admits (its kind's pools, or every pool of a kind conforming to
 //! its protocol) and walks the one it names, the body lowered once for
-//! each as a protocol's walk lowers it (Errata 39). A spawn into a
-//! parameter, its `count`, `first`, subscript, `any` and `all` are still
-//! refused by name.
+//! each as a protocol's walk lowers it (Errata 39). Its `count`,
+//! `first`, subscript, `any` and `all` choose their group the same way
+//! ([`Lower::per_group`]; Errata 250, 252); a spawn into a parameter is
+//! still refused by name.
 
 use ldh_ir::ast::{self, ExprKind, Name, Origin};
 use ldh_ir::lir::{Compare, Cond, Operand, Term};
@@ -19,6 +20,9 @@ use ldh_tables::Scalar;
 use crate::LowerError;
 use crate::code::Lower;
 use crate::composite::Leaf;
+
+/// The code [`Lower::per_group`] lowers for one group (None: none).
+pub(crate) type PerGroup<'f, L> = dyn FnMut(&mut L, Option<usize>) -> Result<(), LowerError> + 'f;
 
 /// The byte of a pool with no group the walk visits.
 pub(crate) const NO_GROUP: u8 = 0xFF;
@@ -69,6 +73,56 @@ impl Lower<'_> {
             .filter(|(_, g)| g.pool.is_some() && kinds.contains(&g.kind))
             .map(|(gi, _)| gi)
             .collect()
+    }
+
+    /// Lowers `f` once for each slot group `pool` can name (None for a
+    /// pool with no group the code's walk visits, empty there), choosing
+    /// at run time where `pool` is a parameter: its byte tested against
+    /// each group its type admits, as [`Self::pool_param_for`] does. A
+    /// declared pool names one group, chosen here.
+    pub(crate) fn per_group(
+        &mut self,
+        pool: &ast::Expr,
+        o: &Origin,
+        f: &mut PerGroup<'_, Self>,
+    ) -> Result<(), LowerError> {
+        match pool.kind {
+            ExprKind::Name(Name::Pool(pid)) => {
+                let g = self.pool_walk(pid, o)?;
+                f(self, g)
+            }
+            ExprKind::Name(Name::Param(_)) if is_pool(&pool.ty) => {
+                let byte = self.expr(pool)?;
+                let join = self.new_block(o);
+                for group in self.admitted(&pool.ty) {
+                    let (arm, next) = (self.new_block(o), self.new_block(o));
+                    self.finish(
+                        o,
+                        Term::If {
+                            cond: Cond::Compare {
+                                op: Compare::Eq,
+                                a: byte.clone(),
+                                b: Operand::Imm {
+                                    value: group as i64,
+                                    ty: Scalar::U8,
+                                },
+                            },
+                            then: arm,
+                            otherwise: next,
+                        },
+                    );
+                    self.enter(arm);
+                    f(self, Some(group))?;
+                    self.finish(o, Term::Goto(join));
+                    self.enter(next);
+                }
+                f(self, None)?;
+                self.finish(o, Term::Goto(join));
+                self.enter(join);
+                Ok(())
+            }
+            _ => Err(self.unsupported("a pool given this way", o)),
+        }
     }
 
     /// `for item in pool`, `pool` a pool parameter (or any value of a

@@ -237,6 +237,10 @@ impl Lower<'_> {
                 }
             }
         }
+        // A kind whose defaults are code (field_defaults.rs): the spawn
+        // calls it, so the temporaries held are kept as a call's.
+        let live_temps = (!self.statics.kind_defaults[kind].is_empty())
+            .then(|| self.next_temp.min(crate::code::TEMPS));
         self.op(
             o,
             Op::Spawn {
@@ -245,6 +249,7 @@ impl Lower<'_> {
                 args,
                 ok,
                 at,
+                live_temps,
             },
         );
         Ok(())

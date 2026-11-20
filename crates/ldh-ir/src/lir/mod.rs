@@ -148,6 +148,32 @@ pub struct Program {
     /// adds it to the low byte alone (patterns.md Errata 172).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub crossing: Vec<u16>,
+    /// Each owner whose field defaults the lowering cannot fold, with the
+    /// routine that computes them (04 ▸ 3 ▸ Spawn at the statement: the
+    /// slot's fields set, defaults then arguments): a kind's spawn routine
+    /// calls it with the new slot as its base, after the folded image and
+    /// before the spawner's arguments are stored; a scene's start calls it
+    /// after the record's image, before its map's legend spawns.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub field_defaults: Vec<FieldDefaults>,
+}
+
+/// An owner's computed field defaults: [`Program::field_defaults`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FieldDefaults {
+    pub owner: ScriptOwner,
+    /// An index of [`Program::routines`].
+    pub routine: usize,
+}
+
+impl Program {
+    /// The routine computing `owner`'s field defaults, if it has one.
+    pub fn defaults_of(&self, owner: ScriptOwner) -> Option<usize> {
+        self.field_defaults
+            .iter()
+            .find(|d| d.owner == owner)
+            .map(|d| d.routine)
+    }
 }
 
 /// The write queue's visible lane (04 §7; 06 ▸ Memory layout): the

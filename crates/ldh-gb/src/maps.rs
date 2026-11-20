@@ -340,7 +340,7 @@ fn option_start(
     for s in &sm.spawns {
         // A slot taken as a spawn statement takes one (K3), then live at
         // once rather than at phase 5 (04 §7 ▸ A scene resets itself).
-        crate::calls::spawn(a, s.group, &s.args, None, None)?;
+        crate::calls::spawn(a, s.group, &s.args, None, None, 0)?;
         let full = a.fresh();
         a.op("ld a, b");
         a.op("or c");

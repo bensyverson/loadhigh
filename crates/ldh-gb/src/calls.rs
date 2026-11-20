@@ -11,15 +11,21 @@ use crate::code::{load_byte, width};
 /// each argument is then stored by `ref.f` rows. The new slot waits in
 /// `BC` across each operand's load, which kills only `A` and `HL`: not on
 /// the stack, where a `for` body's owner fields are read (F1's `pop hl` /
-/// `push hl`). `H` holds the byte while `L` is made.
+/// `push hl`). `H` holds the byte while `L` is made. A spawn whose kind
+/// computes its defaults (`live_temps`) keeps that many bytes of
+/// temporaries on the stack around the routine's call, as an `Op::Call`
+/// does, taken back before an argument is read.
 pub(crate) fn spawn(
     a: &mut Asm,
     group: usize,
     args: &[(u16, Operand)],
     ok: Option<&Operand>,
     at: Option<&Operand>,
+    live_temps: u8,
 ) -> Result<(), EmitError> {
+    save_temps(a, live_temps);
     a.op(format!("call Spawn_G{group}"));
+    restore_temps(a, live_temps);
     if let Some(at) = at {
         // A spawn as a value: the new slot's address, or 0.
         a.op("ld a, l");
