@@ -36,6 +36,11 @@ pub use convert::{Narrowing, bit_not, ceil, checked_as, convert, floor, neg, rou
 /// `wTextBuf`, one entry of the drain's copier. One source for both
 /// executors.
 pub const MAX_TEXT_GLYPHS: u16 = 128;
+/// The most levels a shown text may nest, the outermost stored text shown
+/// the first and each text place its holes name, read when shown, one more
+/// (rulings ▸ Hundred-seventeenth round 3; 04 §7): the ROM's TEXT_DEPTH
+/// (ldh-gb textstore.asm), which ldh-gb's tests hold to this.
+pub const MAX_TEXT_DEPTH: u8 = 8;
 
 pub use decimal::{MAX_DECIMALS, fixed_places, fixed_shortest, shortest_places};
 pub use linebreak::{BreakClass, Gap, PAIR_CLASSES, PAIR_TABLE, break_allowed, break_class};

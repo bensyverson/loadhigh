@@ -2,7 +2,7 @@
 //! template as the glyphs it shows, question 603 (a); review rv120 F1's
 //! undrawn pieces).
 
-use ldh_interp::{Limit, RunError, TestOutcome};
+use ldh_interp::{DebugCheck, RunError, TestOutcome};
 
 use crate::waits::{outcomes, passes};
 
@@ -149,7 +149,10 @@ test T \"field\" in S {
 /// the one before, copied through a local: the copy renders through
 /// Copied, whose frames depth.rs's TEXT_WEIGHT was not measured on. It
 /// should stop at the depth guard (or copy), never overflow the budgeted
-/// stack.
+/// stack. Since rulings ▸ Hundred-seventeenth round 3 the copy stops at
+/// the chain's ninth level, as `text_too_deep`, a check a show makes and
+/// the store makes for it (text_depth.rs); this allowed the depth guard's
+/// stop or a pass until then.
 #[test]
 fn rv122_copying_a_deep_chain_stays_within_the_stack() {
     let src = "var ts: text[1000]
@@ -173,14 +176,13 @@ test T \"deep\" in S {
     assert!(
         matches!(
             o,
-            TestOutcome::Passed
-                | TestOutcome::Stopped {
-                    error: RunError::Limit {
-                        limit: Limit::Depth,
-                        ..
-                    },
+            TestOutcome::Stopped {
+                error: RunError::Debug {
+                    check: DebugCheck::TextTooDeep { limit: 8 },
                     ..
-                }
+                },
+                ..
+            }
         ),
         "{o:?}"
     );

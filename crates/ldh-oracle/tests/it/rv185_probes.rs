@@ -193,8 +193,8 @@ fn rv185_fixed_holes_in_each_format_fill_128() {
 }
 
 /// `depth` stored texts, each showing a letter and the one before it, the
-/// innermost a fixed hole after `pad` glyphs; the outermost shown.
-fn nested(name: &str, depth: usize, pad: usize) {
+/// innermost a fixed hole after `pad` glyphs, declared as `var`s.
+fn nested_vars(depth: usize, pad: usize) -> String {
     let mut vars = format!(
         "var f: fx = 1.5\nvar t1: text = \"{}{{f}}\"\n",
         glyphs(pad, 0)
@@ -202,7 +202,12 @@ fn nested(name: &str, depth: usize, pad: usize) {
     for k in 2..=depth {
         vars += &format!("var t{k}: text = \"{}{{t{}}}\"\n", glyphs(1, k), k - 1);
     }
-    text_agrees(name, &vars, &format!("{{t{depth}}}"));
+    vars
+}
+
+/// [`nested_vars`], the outermost shown: both sides agree.
+fn nested(name: &str, depth: usize, pad: usize) {
+    text_agrees(name, &nested_vars(depth, pad), &format!("{{t{depth}}}"));
 }
 
 /// Eight deep (textstore.asm's TEXT_DEPTH), the fixed hole shown through
@@ -212,13 +217,60 @@ fn rv185_eight_nested_texts_with_a_dry_fixed_hole_fill_128() {
     nested("rv185-nest8", 8, 118);
 }
 
-/// Nine deep: past TEXT_DEPTH the ROM shows nothing more, while the
-/// interpreter has no depth bound but `text_shows_itself` (ldh-interp
-/// text.rs ▸ render_hole). 51 glyphs in all.
+/// The ROM's TEXT_DEPTH is the language's limit, which the interpreter
+/// reads from ldh-tables.
 #[test]
-#[ignore = "red probe: review rv185 F1, nine nested stored texts pass TEXT_DEPTH"]
-fn rv185_nine_nested_texts_are_drawn_whole() {
-    nested("rv185-nest9", 9, 40);
+fn rv185_the_roms_text_depth_is_the_languages_limit() {
+    let asm = include_str!("../../../ldh-gb/src/textstore.asm");
+    let line = format!("DEF TEXT_DEPTH EQU {}", ldh_tables::MAX_TEXT_DEPTH);
+    assert!(asm.lines().any(|l| l == line), "{line}");
+}
+
+/// Eight deep, 47 glyphs: the limit, shown whole on both sides.
+#[test]
+fn rv185_eight_nested_texts_are_drawn_whole() {
+    nested("rv185-nest8w", 8, 40);
+}
+
+/// Nine deep, 48 glyphs: 8 levels is the language's limit (rulings ▸
+/// Hundred-seventeenth round 3), so the interpreter stops with the debug
+/// check `text_too_deep` (ldh-interp text.rs ▸ render_hole). The ROM, past
+/// TEXT_DEPTH, shows nothing more and runs on; past a debug check its
+/// behavior is a debug-check divergence, as a stored text cut past 128
+/// glyphs is, so nothing is compared: the program builds unchanged. This
+/// probe asserted that both drew the text whole until the ruling.
+#[test]
+fn rv185_nine_nested_texts_stop_the_interpreter() {
+    let src = format!(
+        "game Rv185Text {{ target: dmg, edition: 1 }}\n{}\n\
+         scene S {{\n  wait 1\n  text \"{{t9}}\" at (0, 0)\n  loop {{ yield }}\n}}\n\
+         start S\n",
+        nested_vars(9, 40)
+    );
+    let parses = vec![ldh_syntax::check("rv185-nest9.ldh", &src)];
+    let checked = ldh_check::check(&parses);
+    let errors: Vec<_> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == ldh_diag::Severity::Error)
+        .map(|d| d.code)
+        .collect();
+    assert!(errors.is_empty(), "checker errors {errors:?}");
+    let mut interp = ldh_interp::Interp::new(&checked).unwrap();
+    let stop = (0..5).find_map(|_| interp.tick(&[]).err());
+    assert_eq!(
+        stop.as_ref().and_then(ldh_interp::RunError::debug_check),
+        Some(&ldh_interp::DebugCheck::TextTooDeep { limit: 8 }),
+        "{stop:?}"
+    );
+    let Some(bin) = crate::support::gbcli() else {
+        eprintln!("skipped the build: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let lir = crate::built_roms::optimized(ldh_lower::lower(&checked).expect("lowers"));
+    let asm = ldh_gb::emit(&lir).expect("emits");
+    let work = crate::support::workdir("rv185", "rv185-nest9");
+    crate::built_roms::build(&bin, &work, "rv185-nest9", &asm);
 }
 
 /// Every hole kind in one stored template (TEXT_U8, TEXT_U16 and

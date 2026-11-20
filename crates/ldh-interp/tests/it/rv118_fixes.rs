@@ -6,7 +6,7 @@
 
 use ldh_interp::{DebugCheck, RunError, TestOutcome};
 
-use crate::support::{input, parse_clean, run};
+use crate::support::{doubling_texts, input, parse_clean, run};
 use crate::waits::outcomes;
 
 fn one(src: &str) -> TestOutcome {
@@ -92,15 +92,13 @@ const GAME: &str = "game G { target: dmg, edition: 1 }\n";
 /// The background map's cells on `dmg`: 32 × 32.
 const CELLS: u32 = 1024;
 
-/// A chain of `n` stored texts in a top-level array, each naming the one
-/// before twice, so `a[n - 1]` shows 2^(n − 1) glyphs; `top` shows
-/// `a[n - 1]` and then `a[k]`, an index past the array that stops the run
-/// (`bounds`) if the render ever reaches it.
+/// A chain of `n` stored texts in a top-level array, `a[k]` showing 2^k
+/// glyphs within the 8 levels a shown text may nest
+/// ([`doubling_texts`]); `top` shows `a[n - 1]` and then `a[k]`, an index
+/// past the array that stops the run (`bounds`) if the render ever
+/// reaches it.
 fn chain(n: usize) -> String {
-    let mut body = String::from("  a[0] = \"x\"\n");
-    for i in 1..n {
-        body.push_str(&format!("  a[{i}] = \"{{a[{0}]}}{{a[{0}]}}\"\n", i - 1));
-    }
+    let mut body = doubling_texts(n);
     body.push_str(&format!("  top = \"{{a[{}]}}{{a[k]}}\"\n", n - 1));
     body
 }

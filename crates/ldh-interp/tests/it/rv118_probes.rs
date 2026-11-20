@@ -54,7 +54,8 @@ test T \"array\" in S {
 /// A chain of stored texts, each naming the one before twice through a
 /// top-level array's element (a place, read when shown, so question 603's
 /// copy bound never sees it), shows 2^n glyphs: rendering is exponential
-/// in the program's length and unbounded, with no stop by name or limit.
+/// in the program's length. `n` past 8 nests past the 8 levels a shown
+/// text may nest (rulings ▸ Hundred-seventeenth round 3).
 fn doubling(n: usize) -> String {
     let mut body = String::from("  a[0] = \"x\"\n");
     for i in 1..n {
@@ -64,6 +65,12 @@ fn doubling(n: usize) -> String {
             i - 1
         ));
     }
+    shown(n, &body)
+}
+
+/// A program that runs `body`, filling `a`, `n` stored texts, then shows
+/// `a[n - 1]`.
+fn shown(n: usize, body: &str) -> String {
     format!(
         "var a: text[{n}]
 scene S {{
@@ -79,6 +86,12 @@ test T \"doubling\" in S {{
     )
 }
 
+/// `a[7]` shows 2^21 glyphs, as `doubling(22)`'s last text does, through 8
+/// levels (support.rs ▸ eightfold_texts).
+fn eightfold() -> String {
+    shown(8, &crate::support::eightfold_texts())
+}
+
 /// 22 stored texts, the last showing 2^21 glyphs, took about 4.7 s
 /// (debug, M1), four times as long for each 2 more: 40 lines would run for
 /// days and exhaust memory before TextOutsideMap, judged on the finished
@@ -86,9 +99,12 @@ test T \"doubling\" in S {{
 /// map's 1,024 cells, as `TextPastMap`, which only a stop as it renders
 /// raises for a text this long (a finished 2^21 glyphs was
 /// `TextOutsideMap`). The time it takes is the pre-release test below's.
+/// The 2^21 glyphs are shown through 8 levels, each naming the one before 8
+/// times: the 22 levels this probe nested now stop as `text_too_deep`
+/// first (below).
 #[test]
 fn a_doubling_chain_of_stored_texts_stops_before_rendering_millions_of_glyphs() {
-    let o = one(&doubling(22));
+    let o = one(&eightfold());
     assert!(
         matches!(
             &o,
@@ -104,13 +120,33 @@ fn a_doubling_chain_of_stored_texts_stops_before_rendering_millions_of_glyphs() 
     );
 }
 
+/// The 22-level chain stops at its ninth level, before a glyph is rendered
+/// (rulings ▸ Hundred-seventeenth round 3).
+#[test]
+fn a_doubling_chain_22_deep_stops_as_text_too_deep() {
+    let o = one(&doubling(22));
+    assert!(
+        matches!(
+            &o,
+            TestOutcome::Stopped {
+                error: RunError::Debug {
+                    check: DebugCheck::TextTooDeep { limit: 8 },
+                    ..
+                },
+                ..
+            }
+        ),
+        "{o:?}"
+    );
+}
+
 /// The same stop, in milliseconds rather than seconds: a time bound, so
 /// pre-release only (AGENTS.md).
 #[test]
 #[ignore = "pre-release: measures wall time"]
 fn prerelease_a_doubling_chain_of_stored_texts_stops_in_milliseconds() {
     let t = std::time::Instant::now();
-    let o = one(&doubling(22));
+    let o = one(&eightfold());
     assert!(matches!(o, TestOutcome::Stopped { .. }), "{o:?}");
     assert!(
         t.elapsed() < std::time::Duration::from_millis(500),

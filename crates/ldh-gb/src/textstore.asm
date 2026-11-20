@@ -27,8 +27,11 @@ hTextTail:: db          ; the cells a text's parked tail takes (TextPark)
 
 SECTION "textstore.asm:@LINE@:stored text", ROM0
 
-; Texts a stored text's place holes may nest; past it a text that shows
-; itself (the interpreter's `text_shows_itself`) shows nothing more.
+; Texts a stored text's place holes may nest, the language's limit
+; (ldh-tables MAX_TEXT_DEPTH; rulings ▸ Hundred-seventeenth round 3); past
+; it a text shows nothing more, where the interpreter stops with the debug
+; check `text_too_deep`, or `text_shows_itself` for a text that shows
+; itself.
 DEF TEXT_DEPTH EQU 8
 
 ; HL = a text value. A, BC and HL die; DE kept.
@@ -340,8 +343,12 @@ DEF DRY_CELLS EQU 32
 ; A = its widest cells: its glyphs shown at hTextPtr if all fit before
 ; hTextEnd, else carry and nothing shown. They are written into the stack
 ; first, so that a hole showing less than its widest is drawn whole near
-; the end of the buffer; one whose widest passes DRY_CELLS cells is
-; refused (carry) when it does not fit as its widest. A, BC, DE, HL die.
+; the end of the buffer. One whose widest passes DRY_CELLS cells is
+; refused (carry) unread, which is no divergence: only a `{x:W}` or
+; `{x:0W}` with W of 33 or more is that wide (a `{x:.N}`'s widest is at
+; most 15, N being at most MAX_DECIMALS 8, and a bare one's 10), and it
+; always shows exactly W cells, so it does not fit at all. A, BC, DE, HL
+; die.
 TsDry:
 	cp DRY_CELLS + 1
 	jr c, .count

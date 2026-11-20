@@ -3,7 +3,7 @@
 //! index kept live, `any` over a protocol after a kill, the ruled text stops
 //! as debug checks, and the stops `ldh test` no longer drops.
 
-use ldh_interp::{DebugCheck, Limit, RunError, TestOutcome};
+use ldh_interp::{DebugCheck, RunError, TestOutcome};
 
 use crate::waits::{outcomes, passes};
 
@@ -115,6 +115,9 @@ test T \"inside\" in S {
 /// budgets (depth.rs ▸ BUDGET_BYTES, 1,768,000 bytes, plus the tick's
 /// frames): weighed as a cast (3 units a level) it took 2,915 bytes a
 /// level and overflowed such a thread. Aborts the binary if it overflows.
+/// Since rulings ▸ Hundred-seventeenth round 3 it stops sooner, at its
+/// ninth level, as `text_too_deep` (text_depth.rs); this asserted the
+/// depth guard's stop until then.
 #[test]
 fn a_deep_text_chain_stops_at_the_guard_within_its_budget() {
     let src = "var ts: text[1000]
@@ -144,8 +147,8 @@ test T \"deep\" in S {
         matches!(
             o,
             TestOutcome::Stopped {
-                error: RunError::Limit {
-                    limit: Limit::Depth,
+                error: RunError::Debug {
+                    check: DebugCheck::TextTooDeep { limit: 8 },
                     ..
                 },
                 ..

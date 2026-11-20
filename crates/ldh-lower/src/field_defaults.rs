@@ -22,8 +22,9 @@
 //! kill zero (04 ▸ 3), and a kill of the spawner is seen by the spawner's
 //! own code at the end of its statement holding the spawn (kills.rs ▸
 //! stop_after_spawn; question 366). One that goes to a scene, runs a
-//! `cut` or awaits a task is D-DEFAULT-NEEDS-TRAIL (question 952 (a)); the
-//! refusal by name here stays behind the checker, as defense in depth.
+//! `cut`, awaits a task or suspends is D-DEFAULT-NEEDS-TRAIL (question 952
+//! (a); rulings ▸ Hundred-seventeenth round 1); the refusal by name here
+//! stays behind the checker, as defense in depth.
 
 use ldh_ir::ast::{self, ExprKind, Name, PlaceBase, StmtKind};
 use ldh_ir::lir::{EndAction, ScriptOwner, Term};
@@ -136,22 +137,27 @@ pub(crate) fn assign(d: &ast::FieldDecl, fi: usize) -> Result<ast::Stmt, ast::Or
     })
 }
 
-/// Refuses defaults whose code can go to a scene, run a `cut` or `await` a
-/// task, through any chain of calls: the checker refuses them
-/// (D-DEFAULT-NEEDS-TRAIL, question 952 (a)), so only a tree whose verdict
-/// was forced reaches this, and the interpreter stops the run at them (a
-/// stop outside any trail, ldh-interp error.rs ▸ outside_trail), so there
-/// is nothing to agree with.
+/// Refuses defaults whose code can go to a scene, run a `cut`, `await` a
+/// task or `suspend`, through any chain of calls: the checker refuses them
+/// (D-DEFAULT-NEEDS-TRAIL, question 952 (a); rulings ▸ Hundred-seventeenth
+/// round 1), so only a tree whose verdict was forced reaches this, and the
+/// interpreter stops the run at them (a stop outside any trail, ldh-interp
+/// error.rs ▸ outside_trail; a `suspend` with no trail to issue as,
+/// control.rs ▸ suspend_stmt), so there is nothing to agree with. A
+/// `suspend` lowered here took a site numbered for the defaults' routine,
+/// which is no script, and ldh-gb read past its scripts (review rv186 F3).
 fn refuse_effects(m: &Model<'_>, stmts: &ast::Block) -> Result<(), LowerError> {
     for d in stmts {
         let mut effect = false;
         crate::reach::visit_reach(m, &vec![d.clone()], &mut |s| {
-            effect |= matches!(s.kind, StmtKind::Goto { .. } | StmtKind::Cut { .. })
-                || crate::reach::stmt_roots(s).into_iter().any(awaits);
+            effect |= matches!(
+                s.kind,
+                StmtKind::Goto { .. } | StmtKind::Cut { .. } | StmtKind::Suspend { .. }
+            ) || crate::reach::stmt_roots(s).into_iter().any(awaits);
         });
         if effect {
             return Err(LowerError::Unsupported {
-                what: "a field default whose code can go to a scene, run a `cut` or await a task (D-DEFAULT-NEEDS-TRAIL: the checker refuses it)".into(),
+                what: "a field default whose code can go to a scene, run a `cut`, await a task or suspend (D-DEFAULT-NEEDS-TRAIL: the checker refuses it)".into(),
                 at: m.at(&d.origin),
             });
         }

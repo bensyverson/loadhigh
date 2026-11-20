@@ -361,7 +361,44 @@ start A
 
 #[test]
 fn a_default_that_goes_to_a_scene_is_refused_by_the_checker_and_by_name() {
-    let parses = [ldh_syntax::check("dstop-goto.ldh", GOES)];
+    refused_by_the_checker_and_by_name("dstop-goto.ldh", GOES, "go to a scene");
+}
+
+/// A default whose proc suspends (rulings ▸ Hundred-seventeenth round 1;
+/// review rv186 F3): a `suspend` issues as the trail it runs on, and a
+/// default runs on none. The forced tree once panicked in ldh-gb
+/// (lifecycle.rs ▸ kind_sites: the suspend site was numbered for the
+/// defaults' routine, which is no script).
+const SUSPENDS: &str = r#"game DefaultSuspends { target: dmg, edition: 1 }
+var n: u8 = 0
+var a: u8 = 0
+proc frz() -> u8 {
+  suspend others { a = n }
+  return 3
+}
+actor K 8x8 {
+  x: u8 = frz()
+  loop {
+    n += 1
+    yield
+  }
+}
+scene S {
+  spawn K
+  loop { yield }
+}
+start S
+"#;
+
+#[test]
+fn a_default_that_suspends_is_refused_by_the_checker_and_by_name() {
+    refused_by_the_checker_and_by_name("dstop-suspend.ldh", SUSPENDS, "suspend");
+}
+
+/// `source` is D-DEFAULT-NEEDS-TRAIL alone, and with its verdict forced the
+/// lowering refuses it by name, the reason holding `what`.
+fn refused_by_the_checker_and_by_name(file: &str, source: &str, what: &str) {
+    let parses = [ldh_syntax::check(file, source)];
     let mut checked = ldh_check::check(&parses);
     let errors: Vec<&str> = checked
         .diagnostics
@@ -372,9 +409,9 @@ fn a_default_that_goes_to_a_scene_is_refused_by_the_checker_and_by_name() {
     assert_eq!(errors, ["D-DEFAULT-NEEDS-TRAIL"]);
     checked.typed.verdict = ldh_ir::ast::Verdict::Accepted;
     match ldh_lower::lower(&checked) {
-        Err(ldh_lower::LowerError::Unsupported { what, .. }) => assert!(
-            what.contains("a field default whose code can go to a scene"),
-            "{what}"
+        Err(ldh_lower::LowerError::Unsupported { what: why, .. }) => assert!(
+            why.contains("a field default whose code can") && why.contains(what),
+            "{why}"
         ),
         other => panic!("{other:?}"),
     }

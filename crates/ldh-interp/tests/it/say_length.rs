@@ -11,7 +11,7 @@
 
 use ldh_interp::{DebugCheck, RunError, TestOutcome};
 
-use crate::support::{input, parse_clean, run};
+use crate::support::{doubling_texts, eightfold_texts, input, parse_clean, run};
 use crate::waits::outcomes;
 
 const GAME: &str = "game G { target: dmg, edition: 1 }\n";
@@ -19,23 +19,26 @@ const GAME: &str = "game G { target: dmg, edition: 1 }\n";
 /// The most glyphs a say or dialog shows (ldh_tables::MAX_TEXT_GLYPHS).
 const LIMIT: u32 = 128;
 
-/// A chain of `n` stored texts in a top-level array, each naming the one
-/// before twice, so `a[n - 1]` shows 2^(n − 1) glyphs.
-fn chain(n: usize) -> String {
-    let mut body = String::from("  a[0] = \"x\"\n");
-    for i in 1..n {
-        body.push_str(&format!("  a[{i}] = \"{{a[{0}]}}{{a[{0}]}}\"\n", i - 1));
-    }
-    body
+/// A scene with a message box that builds a chain of `n` links, `a[k]`
+/// showing 2^k glyphs ([`doubling_texts`]), and then runs `body`; `k` is an
+/// index past the array, which stops the run (`bounds`) if a render ever
+/// reads `a[k]`.
+fn source(n: usize, body: &str) -> String {
+    built(n, &doubling_texts(n), body)
 }
 
-/// A scene with a message box that builds a chain of `n` links and then
-/// runs `body`; `k` is an index past the array, which stops the run
-/// (`bounds`) if a render ever reads `a[k]`.
-fn source(n: usize, body: &str) -> String {
+/// A scene with a message box whose `a[7]` shows 2^21 glyphs, about two
+/// million, through the 8 levels a shown text may nest
+/// ([`eightfold_texts`]), and then runs `body`. A 22-link doubling chain
+/// did, until rulings ▸ Hundred-seventeenth round 3 made 8 levels the
+/// limit.
+fn eightfold(body: &str) -> String {
+    built(8, &eightfold_texts(), body)
+}
+
+fn built(n: usize, chain: &str, body: &str) -> String {
     format!(
-        "{GAME}var a: text[{n}]\nvar k: u8 = 99\nscene S {{\n  messages rows 4 at row 14\n{}{body}  wait 9\n}}\nstart S\n",
-        chain(n)
+        "{GAME}var a: text[{n}]\nvar k: u8 = 99\nscene S {{\n  messages rows 4 at row 14\n{chain}{body}  wait 9\n}}\nstart S\n"
     )
 }
 
@@ -57,12 +60,12 @@ fn too_long(r: Result<(), RunError>) {
     );
 }
 
-/// 22 links through `say`: about two million glyphs, which took 4.7 s to
+/// About two million glyphs through `say`, which as 22 links took 4.7 s to
 /// render before the first page (leaf `c4T2Fc`). The time is the
 /// pre-release test's below.
 #[test]
 fn a_say_of_a_doubling_chain_stops_as_text_too_long() {
-    too_long(stop(&source(22, "  await say a[21] speed max\n")));
+    too_long(stop(&eightfold("  await say a[7] speed max\n")));
 }
 
 #[test]
@@ -113,8 +116,8 @@ fn the_check_is_named_text_too_long() {
 #[test]
 fn ldh_test_stops_at_it() {
     let src = format!(
-        "var a: text[22]\nscene S {{\n  messages rows 4 at row 14\n{}  await say a[21] speed max\n  wait 9\n}}\nstart S\ntest T \"long\" in S {{\n  tick 2\n}}\n",
-        chain(22)
+        "var a: text[8]\nscene S {{\n  messages rows 4 at row 14\n{}  await say a[7] speed max\n  wait 9\n}}\nstart S\ntest T \"long\" in S {{\n  tick 2\n}}\n",
+        eightfold_texts()
     );
     let mut o = outcomes(&src);
     assert_eq!(o.len(), 1, "{o:?}");
@@ -140,7 +143,7 @@ fn ldh_test_stops_at_it() {
 #[ignore = "pre-release: measures wall time"]
 fn prerelease_a_say_of_a_doubling_chain_stops_within_a_second() {
     let t = std::time::Instant::now();
-    too_long(stop(&source(22, "  await say a[21] speed max\n")));
+    too_long(stop(&eightfold("  await say a[7] speed max\n")));
     assert!(
         t.elapsed() < std::time::Duration::from_secs(1),
         "{:?}",

@@ -4,7 +4,7 @@
 use ldh_interp::{DebugCheck, RunError, TraceShape};
 use ldh_ir::{Button, TraceRecord};
 
-use crate::support::{input, parse_clean, run, run_shaped};
+use crate::support::{doubling_texts, input, parse_clean, run, run_shaped};
 
 const GAME: &str = "game G { target: dmg, edition: 1 }\n";
 
@@ -70,19 +70,12 @@ fn rv120_a_say_behind_a_backlog_does_not_tear() {
     assert!(r.is_ok(), "{:?}", r.err());
 }
 
-fn chain(n: usize) -> String {
-    let mut body = String::from("  a[0] = \"x\"\n");
-    for i in 1..n {
-        body.push_str(&format!("  a[{i}] = \"{{a[{0}]}}{{a[{0}]}}\"\n", i - 1));
-    }
-    body
-}
-
-/// `a[k]` holds 2^k glyphs.
+/// `a[k]` holds 2^k glyphs, within the 8 levels a shown text may nest
+/// ([`doubling_texts`]).
 fn texts(settings: &str, body: &str) -> String {
     format!(
         "var a: text[12]\nscene S {{\n{settings}{}{body}  wait 9\n}}\nstart S\n",
-        chain(12)
+        doubling_texts(12)
     )
 }
 

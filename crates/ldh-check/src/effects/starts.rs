@@ -1,7 +1,8 @@
 //! The defaults a construction runs (03 ▸ Records; question 558 (b);
 //! start_reach.rs): a record's or a payload variant's left-out fields, a
-//! call's left-out parameters, and a spawn's left-out fields, each at its
-//! default or, with none, at its type's defaults. Each default is a body
+//! call's left-out parameters, and every field of a spawn's kind, given
+//! or not (rulings ▸ Fifty-fifth round 3), each at its default or, with
+//! none, at its type's defaults. Each default is a body
 //! of its own ([`BodyKind::Default`]), walked once like any body, and a
 //! construction records a call of each default it leaves out
 //! ([`Callee::Default`]), so the building body's facts, and its callers',
@@ -22,13 +23,11 @@ use std::collections::HashMap;
 
 use ldh_syntax::NodeKind;
 use ldh_syntax::Parse;
-use ldh_syntax::ast::{Arg, ItemKind, Node};
+use ldh_syntax::ast::{ItemKind, Node};
 
 use super::body::{Body, BodyKind};
-use crate::arg_binding::param_for;
 use crate::program::{CheckedProgram, NodeKey};
 use crate::start_reach::{Defaults, Of};
-use crate::symbols::FieldSig;
 
 pub(crate) struct Starts<'a> {
     defaults: Defaults<'a>,
@@ -111,8 +110,8 @@ impl<'a> Starts<'a> {
 
     /// The default bodies construction or call `n`, in `file`, runs by
     /// leaving fields or parameters out (start_reach.rs ▸ left_out); a
-    /// spawn's, by the kind's fields it leaves out. Empty for any other
-    /// node.
+    /// spawn's, every field of its kind ([`Starts::spawned`]). Empty for
+    /// any other node.
     pub fn left_out(&self, program: &CheckedProgram<'a>, file: usize, n: Node<'a>) -> Vec<usize> {
         match n.kind() {
             NodeKind::SpawnStmt | NodeKind::SpawnExpr => self.spawned(program, n),
@@ -138,24 +137,24 @@ impl<'a> Starts<'a> {
             .collect()
     }
 
-    /// The defaults spawn `n` runs: each field of its kind it does not
-    /// give, at its default, or with none at its type's defaults.
+    /// The defaults spawn `n` runs: every field of its kind, at its
+    /// default, or with none at its type's defaults. A spawn runs them all,
+    /// the ones its arguments give included, before it sets the arguments
+    /// (rulings ▸ Fifty-fifth round 3; ldh-interp lifecycle.rs ▸
+    /// start_fields), unlike a record's construction, which runs only the
+    /// defaults it leaves out (review rv186 F6).
     fn spawned(&self, program: &CheckedProgram<'a>, n: Node<'a>) -> Vec<usize> {
         let Some(kind) = n.words().nth(1).map(|w| w.text) else {
             return Vec::new();
         };
-        let (Some((_, fields)), Some(sig)) =
-            (self.actors.get(kind), program.symbols.kinds.get(kind))
-        else {
+        let Some((_, fields)) = self.actors.get(kind) else {
             return Vec::new();
         };
-        let given = given(&sig.fields, &args_of(n));
         let mut out = Vec::new();
-        for ((field, given), i) in fields.iter().zip(given).zip(0..) {
-            match (given, field.default) {
-                (true, _) => {}
-                (false, Some(j)) => out.push(j),
-                (false, None) => {
+        for (field, i) in fields.iter().zip(0..) {
+            match field.default {
+                Some(j) => out.push(j),
+                None => {
                     for j in self.implied(program, kind, i) {
                         if !out.contains(&j) {
                             out.push(j);
@@ -216,25 +215,6 @@ pub(super) fn scene_default<'a>(
         scene: Some(scene),
         ..body(parse, file, expr, scene, None, label)
     }
-}
-
-/// Whether `args` give each of `sigs`, the fields or parameters bound.
-fn given(sigs: &[FieldSig<'_>], args: &[Arg<'_>]) -> Vec<bool> {
-    let mut given = vec![false; sigs.len()];
-    for i in 0..args.len() {
-        if let Some((p, _)) = param_for(sigs, args, i) {
-            given[p] = true;
-        }
-    }
-    given
-}
-
-/// The arguments of call, wait form or spawn `n`.
-fn args_of(n: Node<'_>) -> Vec<Arg<'_>> {
-    n.child(NodeKind::Args)
-        .into_iter()
-        .flat_map(|a| a.children().filter_map(Arg::cast))
-        .collect()
 }
 
 /// The body of default `expr`, of declaration `name`, in `file`.

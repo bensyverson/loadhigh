@@ -442,8 +442,10 @@ catalog! {
         [("field", "Shot.k"), ("call", "more()"), ("kind", "Shot"), ("line", "8"), ("proc", "proc more")];
     DefaultNeedsTrail = "D-DEFAULT-NEEDS-TRAIL", Never,
         "the default of {field} runs {call}, which reaches {stmt} at :{line} in {proc}; a default runs outside every trail",
-        "give {field} a default that reaches no goto, cut or await, and write {stmt} in {owner}'s script instead",
-        [("field", "Coin.k"), ("call", "leave()"), ("stmt", "goto Won"), ("line", "3"), ("proc", "proc leave"), ("owner", "Coin")];
+        "give {field} a default that reaches no goto, cut, await or suspend, and write {stmt} in {owner}'s script instead",
+        [("field", "Coin.k"), ("call", "leave()"), ("stmt", "goto Won"), ("line", "3"), ("proc", "proc leave"), ("owner", "Coin")],
+        also "{call} in the argument {field} of spawn {kind} reaches {stmt} at :{line} in {proc}; a spawn's arguments run outside every trail",
+        [("call", "Q()"), ("field", "q"), ("kind", "Coin"), ("stmt", "goto Won"), ("line", "3"), ("proc", "proc leave"), ("owner", "Coin")];
     BreakOutsideLoop = "D-BREAK-OUTSIDE-LOOP", Never,
         "{word} is outside any loop",
         "delete the {word}, or write it inside the loop it should leave",

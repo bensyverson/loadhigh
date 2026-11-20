@@ -59,6 +59,7 @@ impl DebugCheck {
             DebugCheck::BlitOutsideMap { .. } => "blit_outside_map",
             DebugCheck::FixedRowUndeclared { .. } => "fixed_row_undeclared",
             DebugCheck::TextShowsItself => "text_shows_itself",
+            DebugCheck::TextTooDeep { .. } => "text_too_deep",
             DebugCheck::TextTooLong { .. }
             | DebugCheck::SayTooLong { .. }
             | DebugCheck::DrawnTooLong { .. } => "text_too_long",
@@ -156,6 +157,10 @@ impl fmt::Display for DebugCheck {
             DebugCheck::TextShowsItself => {
                 f.write_str("a stored text reaches its own place through its holes, so it would show without end")
             }
+            DebugCheck::TextTooDeep { limit } => write!(
+                f,
+                "a stored text is shown within stored texts more than {limit} deep, past the {limit} levels a shown text may nest"
+            ),
             DebugCheck::TextTooLong { cells } => write!(
                 f,
                 "a stored text copies more than {cells} glyphs from locals and parameters, more than a text place holds (the hardware's tile map has {cells} cells)"

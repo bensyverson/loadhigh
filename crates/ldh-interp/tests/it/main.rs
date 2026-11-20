@@ -150,6 +150,7 @@ mod tables;
 mod template_snapshots;
 mod test_runner;
 mod text66_long;
+mod text_depth;
 mod text_glyph_copies;
 mod text_outside;
 mod tones;

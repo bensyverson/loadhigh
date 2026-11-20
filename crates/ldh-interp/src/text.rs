@@ -305,6 +305,15 @@ impl<'a> Exec<'_, 'a> {
                     return Err(DebugCheck::TextShowsItself.into());
                 }
                 let v = self.read(&place, env, at)?;
+                // `open` holds the text places read above this one, each a
+                // level below the outermost text shown, which no place
+                // names: a text read here is level `open.len() + 2`.
+                let limit = ldh_tables::MAX_TEXT_DEPTH;
+                let nests =
+                    matches!((kind, &v), (HoleKind::Text, Val::Text(_))) && format.is_none();
+                if nests && open.len() + 2 > usize::from(limit) {
+                    return Err(DebugCheck::TextTooDeep { limit }.into());
+                }
                 open.push(place);
                 let shown = self.show_hole(&v, kind, format, env, at, open, out);
                 open.pop();

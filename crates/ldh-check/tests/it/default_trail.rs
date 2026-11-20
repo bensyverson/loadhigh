@@ -1,13 +1,16 @@
 //! D-DEFAULT-NEEDS-TRAIL (rulings ▸ Hundred-sixteenth round 3, question
-//! 952 (a)): an actor's field defaults run at the spawn that makes it and
-//! a scene's at the scene's start, outside every trail, so a default may
-//! not reach a `goto` (which stops a trail), a `cut` or an `await` (which
-//! wait in one), through any depth of procs, record, payload and parameter
-//! defaults, and other kinds' spawns that leave a default out. A default
-//! holds no statement itself, so every report names the call or
-//! construction in the default that leads to one (or the field, for a
-//! default it is written without), the statement and the callable that
-//! holds it. A `cut` or an `await` in a proc is D-PROC-WAITS there too.
+//! 952 (a); Hundred-seventeenth round 1 and 2): an actor's field defaults
+//! run at the spawn that makes it and a scene's at the scene's start, and
+//! a spawn's arguments inside the spawn, all outside every trail, so none
+//! may reach a `goto` (which stops a trail), a `cut`, an `await` (which
+//! wait in one) or a `suspend` (which issues as one), through any depth of
+//! procs, record, payload and parameter defaults, and other kinds' spawns,
+//! which run every default of their own. A default holds no statement
+//! itself, so every report names the call or construction in the default
+//! that leads to one (or the field, for a default it is written without),
+//! the statement and the callable that holds it; a spawn's argument's,
+//! the call or construction in the argument. A `cut` or an `await` in a
+//! proc is D-PROC-WAITS there too.
 
 use ldh_diag::Diagnostic;
 
@@ -60,7 +63,7 @@ fn clean(decls: &str) {
 /// A refusal of `{owner}.k`, its default reaching `proc leave`'s `goto B`.
 fn refused(line: u32, col: u32, owner: &str, call: &str) -> String {
     format!(
-        "{line}:{col} D-DEFAULT-NEEDS-TRAIL: the default of {owner}.k runs {call}, which reaches goto B at :13 in proc leave; a default runs outside every trail | give {owner}.k a default that reaches no goto, cut or await, and write goto B in {owner}'s script instead"
+        "{line}:{col} D-DEFAULT-NEEDS-TRAIL: the default of {owner}.k runs {call}, which reaches goto B at :13 in proc leave; a default runs outside every trail | give {owner}.k a default that reaches no goto, cut, await or suspend, and write goto B in {owner}'s script instead"
     )
 }
 
@@ -114,8 +117,8 @@ fn a_parameter_default_the_default_leaves_out_is_followed() {
     );
 }
 
-/// `E.k` spawns an `F`, leaving out `F.j`, whose default goes to a scene:
-/// both defaults reach the `goto`.
+/// `E.k` spawns an `F`, whose default `F.j` goes to a scene: both
+/// defaults reach the `goto`.
 #[test]
 fn another_kinds_left_out_default_is_followed() {
     let src = format!(
@@ -169,6 +172,216 @@ fn an_await_a_default_reaches_is_refused() {
         "{got:?}"
     );
     assert_eq!(codes(&src), ["D-PROC-WAITS", "D-DEFAULT-NEEDS-TRAIL"]);
+}
+
+/// `proc frz` (lines 17 to 22), whose `suspend others` is on line 18.
+const FRZ: &str = "proc frz() -> u8 {\n  suspend others {\n    n = 1\n  }\n  return 1\n}\n";
+
+/// A `suspend` issues as the trail it runs on, and a default runs on none
+/// (rulings ▸ Hundred-seventeenth round 1; review rv186 F3).
+#[test]
+fn a_suspend_a_default_reaches_is_refused() {
+    let src = format!("{FRZ}{}", actor("k: u8 = frz()"));
+    assert_eq!(
+        all(&src),
+        [
+            "24:11 D-DEFAULT-NEEDS-TRAIL: the default of E.k runs frz(), which reaches suspend others at :18 in proc frz; a default runs outside every trail | give E.k a default that reaches no goto, cut, await or suspend, and write suspend others in E's script instead"
+        ]
+    );
+}
+
+#[test]
+fn a_suspend_a_scenes_default_reaches_is_refused() {
+    let src = format!("{FRZ}scene P {{\n  k: u8 = frz()\n  loop {{ yield }}\n}}\n");
+    assert_eq!(
+        messages(&src),
+        [
+            "24:11 the default of P.k runs frz(), which reaches suspend others at :18 in proc frz; a default runs outside every trail"
+        ]
+    );
+}
+
+#[test]
+fn a_suspend_through_a_record_default_is_refused() {
+    let src = format!("{FRZ}record Q {{ b: u8 = frz() }}\n{}", actor("k: Q"));
+    assert_eq!(
+        messages(&src),
+        [
+            "25:3 the default of E.k runs Q(), which reaches suspend others at :18 in proc frz; a default runs outside every trail"
+        ]
+    );
+}
+
+/// A spawn runs every default of the kind it makes, the ones its
+/// arguments give included, before it sets the arguments (rulings ▸
+/// Fifty-fifth round 3; ldh-interp lifecycle.rs ▸ start_fields): the `F`
+/// the default spawns gives `j`, and `F.j`'s default still runs there
+/// (review rv186 F6).
+#[test]
+fn another_kinds_default_the_spawn_gives_is_followed() {
+    let src = format!(
+        "proc launch() -> u8 {{\n  spawn F(j: 1)\n  return 1\n}}\nactor F 8x8 {{\n  j: u8 = leave()\n  loop {{ yield }}\n}}\n{}",
+        actor("k: u8 = launch()")
+    );
+    assert_eq!(
+        messages(&src),
+        [
+            "22:11 the default of F.j runs leave(), which reaches goto B at :13 in proc leave; a default runs outside every trail",
+            "26:11 the default of E.k runs launch(), which reaches goto B at :13 in proc leave; a default runs outside every trail",
+        ]
+    );
+}
+
+// ---- A spawn's arguments ----------------------------------------------------------
+
+/// A spawn's arguments, and the defaults they leave out, run inside the
+/// spawn, after the new actor's defaults and outside the spawner's trail
+/// (rulings ▸ Hundred-seventeenth round 2; review rv186 F4).
+///
+/// `record Q` (line 17), whose default goes to a scene, and `actor K`
+/// (lines 18 to 23), whose own defaults are clean; a test's spawner starts
+/// on line 24.
+const KQ: &str = "record Q { b: u8 = leave() }\nactor K 8x8 {\n  q: Q = Q(b: 1)\n  qs: Q[2] = [Q(b: 1), Q(b: 1)]\n  x: u8 = 0\n  loop { yield }\n}\n";
+
+/// `scene P` (lines 24 to 27) running `stmt` (line 25).
+fn spawner(stmt: &str) -> String {
+    format!("{KQ}scene P {{\n  {stmt}\n  loop {{ yield }}\n}}\n")
+}
+
+/// A refusal of the argument `field`'s `call`, at line 25, column `col`,
+/// its default reaching `proc leave`'s `goto B`; the remedy lets `value`.
+fn argument(col: u32, call: &str, field: &str, value: &str) -> String {
+    format!(
+        "25:{col} D-DEFAULT-NEEDS-TRAIL: {call} in the argument {field} of spawn K reaches goto B at :13 in proc leave; a spawn's arguments run outside every trail | write let v = {value} on the line before, where it runs on the trail, and pass {field}: v"
+    )
+}
+
+#[test]
+fn a_record_default_a_spawns_argument_constructs_is_refused() {
+    assert_eq!(
+        all(&spawner("spawn K(q: Q())")),
+        [argument(14, "Q()", "q", "Q()")]
+    );
+}
+
+#[test]
+fn a_record_default_in_an_array_argument_is_refused() {
+    assert_eq!(
+        all(&spawner("spawn K(qs: [Q(b: 2), Q()])")),
+        [argument(25, "Q()", "qs", "[Q(b: 2), Q()]")]
+    );
+}
+
+#[test]
+fn a_record_default_in_a_spawn_a_let_holds_is_refused() {
+    assert_eq!(
+        all(&spawner("let k = spawn K(x: 2, q: Q())")),
+        [argument(28, "Q()", "q", "Q()")]
+    );
+}
+
+/// The construction is an argument of a `fn` call in the spawn's argument.
+#[test]
+fn a_record_default_in_a_calls_argument_inside_the_spawn_is_refused() {
+    let src = format!("fn pick(q: Q) -> u8 {{\n  return q.b\n}}\n{}", spawner(""))
+        .replace("  \n  loop", "  spawn K(x: pick(Q()))\n  loop");
+    assert_eq!(
+        messages(&src),
+        [
+            "28:19 Q() in the argument x of spawn K reaches goto B at :13 in proc leave; a spawn's arguments run outside every trail"
+        ]
+    );
+}
+
+#[test]
+fn a_nested_records_left_out_default_is_refused() {
+    let src = format!(
+        "record O {{ q: Q = Q() }}\n{KQ}actor L 8x8 {{\n  o: O = O(q: Q(b: 1))\n  loop {{ yield }}\n}}\nscene P {{\n  spawn L(o: O())\n  loop {{ yield }}\n}}\n"
+    );
+    assert_eq!(
+        messages(&src),
+        [
+            "30:14 O() in the argument o of spawn L reaches goto B at :13 in proc leave; a spawn's arguments run outside every trail"
+        ]
+    );
+}
+
+#[test]
+fn a_unions_left_out_payload_default_is_refused() {
+    let src = "union U { A(b: u8 = leave()), C }\nactor K 8x8 {\n  u: U = .C\n  loop { yield }\n}\nscene P {\n  spawn K(u: U.A())\n  loop { yield }\n}\n";
+    assert_eq!(
+        messages(src),
+        [
+            "23:14 U.A() in the argument u of spawn K reaches goto B at :13 in proc leave; a spawn's arguments run outside every trail"
+        ]
+    );
+}
+
+/// The spawn stands in a proc the scene's script calls: its arguments run
+/// outside the trail all the same.
+#[test]
+fn a_spawn_in_a_proc_is_refused_at_its_argument() {
+    let src = format!(
+        "{KQ}proc mk() {{\n  spawn K(q: Q())\n}}\nscene P {{\n  mk()\n  loop {{ yield }}\n}}\n"
+    );
+    assert_eq!(
+        messages(&src),
+        [
+            "25:14 Q() in the argument q of spawn K reaches goto B at :13 in proc leave; a spawn's arguments run outside every trail"
+        ]
+    );
+}
+
+#[test]
+fn a_suspend_a_spawns_argument_reaches_is_refused() {
+    let src = format!(
+        "{FRZ}record R {{ b: u8 = frz() }}\nactor K 8x8 {{\n  r: R = R(b: 1)\n  loop {{ yield }}\n}}\nscene P {{\n  spawn K(r: R())\n  loop {{ yield }}\n}}\n"
+    );
+    assert_eq!(
+        messages(&src),
+        [
+            "29:14 R() in the argument r of spawn K reaches suspend others at :18 in proc frz; a spawn's arguments run outside every trail"
+        ]
+    );
+}
+
+/// A proc called in an argument is D-PROC-IN-EXPRESSION, whose fix lets it
+/// on the line before, on the trail, as this code's remedy does: it is
+/// refused once, by that code.
+#[test]
+fn a_proc_called_in_a_spawns_argument_is_d_proc_in_expression_alone() {
+    let src = spawner("spawn K(x: leave())");
+    assert_eq!(codes(&src), ["D-PROC-IN-EXPRESSION"]);
+}
+
+/// A proc called in an argument whose parameter default it leaves out goes
+/// to a scene: the left-out default runs in the spawn.
+#[test]
+fn a_parameter_default_a_call_in_an_argument_leaves_out_is_refused() {
+    let src = format!(
+        "fn pick(q: Q = Q()) -> u8 {{\n  return q.b\n}}\n{}",
+        spawner("")
+    )
+    .replace("  \n  loop", "  spawn K(x: pick())\n  loop");
+    assert!(
+        messages(&src).contains(&"28:14 pick() in the argument x of spawn K reaches goto B at :13 in proc leave; a spawn's arguments run outside every trail".to_owned()),
+        "{:?}",
+        all(&src)
+    );
+}
+
+/// The remedy: the construction let on the line before runs on the trail
+/// (question 352).
+#[test]
+fn a_record_let_before_the_spawn_and_passed_is_clean() {
+    clean(&spawner("let v = Q()\n  spawn K(q: v)"));
+}
+
+#[test]
+fn a_spawns_argument_that_gives_every_field_is_clean() {
+    clean(&spawner(
+        "spawn K(q: Q(b: 2), qs: [Q(b: 3), Q(b: 4)], x: n + 1)",
+    ));
 }
 
 // ---- Implied defaults -------------------------------------------------------------
@@ -239,21 +452,6 @@ fn a_default_whose_procs_stay_put_is_clean() {
         "proc bump() -> u8 {{\n  n += 1\n  return n\n}}\n{}",
         actor("k: u8 = bump()")
     ));
-}
-
-/// The `F` the default spawns gives `j`, so `F.j`'s default never runs
-/// there; `F.j` itself is still refused, where `F` is spawned elsewhere.
-#[test]
-fn another_kinds_default_the_spawn_gives_is_not_followed() {
-    let src = format!(
-        "proc launch() -> u8 {{\n  spawn F(j: 1)\n  return 1\n}}\nactor F 8x8 {{\n  j: u8 = leave()\n  loop {{ yield }}\n}}\n{}",
-        actor("k: u8 = launch()")
-    );
-    let got: Vec<String> = diags(&src)
-        .iter()
-        .map(|d| format!("{}:{} {}", d.primary.line, d.primary.col, d.code.name()))
-        .collect();
-    assert_eq!(got, ["22:11 D-DEFAULT-NEEDS-TRAIL"]);
 }
 
 /// The field's own default gives `b`, so `Q.b`'s never runs there.

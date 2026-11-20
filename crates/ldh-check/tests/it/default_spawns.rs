@@ -3,7 +3,8 @@
 //! while the actor they belong to is half made, holding its slot but not
 //! yet in its pool's spawn order, so a default may not spawn another actor
 //! of the same kind, through any depth of procs, record and parameter
-//! defaults, and other kinds' spawns that leave a default out. Every pool
+//! defaults, and other kinds' spawns, which run every default of their
+//! own, given or not. Every pool
 //! counts: a `recycle` pool (whose only slot may be the half-made one, so
 //! the spawn had no member to replace), a fixed pool, a pool parameter,
 //! and a kind with no pool (its one slot). A spawn cannot be written in a
@@ -185,18 +186,43 @@ fn a_default_spawning_another_kind_is_clean() {
     );
 }
 
-/// The `Jet` the default spawns gives `j`, so `Jet.j`'s default, which
-/// would spawn a `Shot`, never runs there.
+/// The `Jet` the default spawns gives `j`, and `Jet.j`'s default, which
+/// spawns a `Shot`, still runs there: a spawn runs every default of its
+/// kind before it sets the arguments (rulings ▸ Fifty-fifth round 3;
+/// review rv186 F6).
 #[test]
-fn another_kinds_default_the_spawn_gives_is_not_followed() {
+fn another_kinds_default_the_spawn_gives_is_followed() {
     let src = "proc more() -> u8 {\n  spawn Shot() in shots\n  return 3\n}\nproc launch() -> u8 {\n  spawn Jet(j: 1) in jets\n  return 1\n}\nactor Jet 8x8 {\n  j: u8 = more()\n  loop { yield }\n}\nactor Shot 8x8 {\n  hp: u8 = 0\n  k: u8 = launch()\n  loop { yield }\n}\npool shots: Shot[2]\npool jets: Jet[2]\n";
     let got: Vec<String> = diags(src)
         .iter()
         .map(|d| format!("{}:{} {}", d.primary.line, d.primary.col, d.code.name()))
         .collect();
-    // Only Jet's own default reaches a spawn of its kind: more() spawns a
-    // Shot, leaving Shot.k out, whose launch() spawns a Jet.
-    assert_eq!(got, ["16:11 D-DEFAULT-SPAWNS-OWN-KIND"]);
+    // Jet.j's more() spawns a Shot, whose Shot.k's launch() spawns a Jet;
+    // Shot.k's launch() spawns a Jet, whose Jet.j's more() spawns a Shot.
+    assert_eq!(
+        got,
+        [
+            "16:11 D-DEFAULT-SPAWNS-OWN-KIND",
+            "21:11 D-DEFAULT-SPAWNS-OWN-KIND"
+        ]
+    );
+}
+
+/// Two kinds whose defaults spawn each other, every spawn giving the field
+/// whose default spawns: each default still runs, so `Shot.k` spawns a
+/// `Jet`, whose `Jet.j` spawns a `Shot` before the first is made. Before,
+/// a spawn followed only the defaults it left out, and the program checked
+/// clean (review rv186 F6).
+#[test]
+fn defaults_that_spawn_each_other_through_given_fields_are_refused() {
+    let src = "proc more() -> u8 {\n  spawn Shot(k: 1) in shots\n  return 3\n}\nproc launch() -> u8 {\n  spawn Jet(j: 1) in jets\n  return 1\n}\nactor Jet 8x8 {\n  j: u8 = more()\n  loop { yield }\n}\nactor Shot 8x8 {\n  hp: u8 = 0\n  k: u8 = launch()\n  loop { yield }\n}\npool shots: Shot[2]\npool jets: Jet[2]\n";
+    assert_eq!(
+        all(src),
+        [
+            "16:11 D-DEFAULT-SPAWNS-OWN-KIND: the default of Jet.j runs more(), which spawns another Jet at :12 in proc launch before this one is made | give Jet.j a default that spawns nothing, and spawn the other Jet from Jet's script, which runs once this one is made",
+            "21:11 D-DEFAULT-SPAWNS-OWN-KIND: the default of Shot.k runs launch(), which spawns another Shot at :8 in proc more before this one is made | give Shot.k a default that spawns nothing, and spawn the other Shot from Shot's script, which runs once this one is made",
+        ]
+    );
 }
 
 #[test]

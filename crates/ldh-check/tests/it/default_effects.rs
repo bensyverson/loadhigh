@@ -132,19 +132,23 @@ fn a_fn_that_calls_such_a_fn_is_impure_too() {
     );
 }
 
+/// The spawning proc's closed facts write what the default's proc writes,
+/// so passing that place to it by value is refused. A spawn runs every
+/// default of its kind, the ones its arguments give included, before it
+/// sets the arguments (rulings ▸ Fifty-fifth round 3), so `spawn A(hp: 1)`
+/// runs `bump()` too: this test held it clean until review rv186 F6.
 #[test]
-fn a_spawn_runs_the_kinds_left_out_field_defaults() {
-    // The spawning proc's closed facts write what the default's proc
-    // writes, so passing that place to it by value is refused.
-    let src = "actor A 8x8 {\n  hp: u8 = bump()\n  loop { yield }\n}\nproc s(x: u8) {\n  spawn A\n}\nproc u() {\n  s(cnt)\n}\n";
-    let shown = all(src);
-    assert!(
-        shown.iter().any(|d| d.starts_with("19:3 D-EXCLUSIVITY")),
-        "{shown:?}"
-    );
-    clean(
-        "actor A 8x8 {\n  hp: u8 = bump()\n  loop { yield }\n}\nproc s(x: u8) {\n  spawn A(hp: 1)\n}\nproc u() {\n  s(cnt)\n}\n",
-    );
+fn a_spawn_runs_every_field_default_of_the_kind() {
+    for spawn in ["spawn A", "spawn A(hp: 1)"] {
+        let src = format!(
+            "actor A 8x8 {{\n  hp: u8 = bump()\n  loop {{ yield }}\n}}\nproc s(x: u8) {{\n  {spawn}\n}}\nproc u() {{\n  s(cnt)\n}}\n"
+        );
+        let shown = all(&src);
+        assert!(
+            shown.iter().any(|d| d.starts_with("19:3 D-EXCLUSIVITY")),
+            "{spawn}: {shown:?}"
+        );
+    }
 }
 
 // ---- D-FINALLY-EFFECT ---------------------------------------------------------

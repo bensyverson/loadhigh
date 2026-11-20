@@ -134,6 +134,40 @@ pub fn no_typed_ast(files: &[Parse]) -> Vec<String> {
     ldh_check::core_lang::debug::elaborated(files).diags
 }
 
+/// Statements that fill `a[0]` to `a[n - 1]`, a top-level array of stored
+/// texts, so that `a[k]` shows 2^k glyphs: `a[0]` to `a[5]` are literals
+/// and each later one names the one before twice. So `a[n - 1]`, for `n`
+/// up to 12, nests at most 7 deep, and a text naming it one level more
+/// stays within the 8 levels a shown text may nest (rulings ▸
+/// Hundred-seventeenth round 3; text_depth.rs): the chains of the length
+/// tests nested 12 deep, past it, until that ruling.
+pub fn doubling_texts(n: usize) -> String {
+    let mut body = String::new();
+    for i in 0..n {
+        let shown = if i <= 5 {
+            "x".repeat(1 << i)
+        } else {
+            format!("{{a[{0}]}}{{a[{0}]}}", i - 1)
+        };
+        body.push_str(&format!("  a[{i}] = \"{shown}\"\n"));
+    }
+    body
+}
+
+/// Statements that fill `a[0]` to `a[7]`, a top-level array of stored
+/// texts, `a[0]` holding one glyph and each later one naming the one
+/// before 8 times: `a[7]` shows 8^7 = 2^21 glyphs (about two million), as
+/// a 22-link doubling chain did, through the 8 levels a shown text may
+/// nest.
+pub fn eightfold_texts() -> String {
+    let mut body = String::from("  a[0] = \"x\"\n");
+    for i in 1..8 {
+        let hole = format!("{{a[{}]}}", i - 1);
+        body.push_str(&format!("  a[{i}] = \"{}\"\n", hole.repeat(8)));
+    }
+    body
+}
+
 /// An input of `ticks` ticks with `keys` (tick, held) and no pokes.
 pub fn input(ticks: u32, keys: &[(u32, &[ldh_ir::Button])]) -> Input {
     Input {

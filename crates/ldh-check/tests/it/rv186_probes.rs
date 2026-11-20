@@ -16,7 +16,6 @@ fn errors(src: &str) -> Vec<String> {
 /// suspend_stmt) and `ldh build` panics in ldh-gb lifecycle.rs (index
 /// out of bounds); the checker accepts it.
 #[test]
-#[ignore = "red probe: review rv186 F3"]
 fn rv186_f3_a_suspend_a_default_reaches_is_refused() {
     let src = "game T { target: dmg, edition: 1 }\nvar n: u8 = 0\nvar a: u8 = 0\nproc frz() -> u8 {\n  suspend others { a = n }\n  return 3\n}\nactor K 8x8 {\n  x: u8 = frz()\n  loop {\n    n += 1\n    yield\n  }\n}\nscene S {\n  spawn K\n  loop { yield }\n}\nstart S\n";
     assert_ne!(errors(src), Vec::<String>::new());
@@ -29,7 +28,6 @@ fn rv186_f3_a_suspend_a_default_reaches_is_refused() {
 /// spawn_in: `map_err(Fault::outside_trail)`), and the interpreter stops
 /// the run; the checker accepts it.
 #[test]
-#[ignore = "red probe: review rv186 F4"]
 fn rv186_f4_a_goto_in_a_spawn_arguments_record_default_is_refused() {
     let src = "game T { target: dmg, edition: 1 }\nscene S {\n  spawn K(q: Q())\n  loop { yield }\n}\nscene B {\n  loop { yield }\n}\nstart S\nvar go: bool = true\nproc leave() -> u8 {\n  if go {\n    goto B\n  }\n  return 1\n}\nrecord Q { b: u8 = leave() }\nactor K 8x8 {\n  q: Q = Q(b: 1)\n  loop { yield }\n}\n";
     assert_ne!(errors(src), Vec::<String>::new());

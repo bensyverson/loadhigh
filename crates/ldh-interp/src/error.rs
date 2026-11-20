@@ -103,6 +103,13 @@ pub enum DebugCheck {
     /// shown, which would show without end (rulings ▸ Ninety-second round
     /// 2, question 597 (2)).
     TextShowsItself,
+    /// A stored text shown within stored texts more than `limit` deep (8,
+    /// ldh-tables `MAX_TEXT_DEPTH`), the language's limit (rulings ▸
+    /// Hundred-seventeenth round 3; review rv185 F1): the outermost stored
+    /// text shown is the first level, and each text place a hole names,
+    /// read when shown, one more. The ROM shows 8 levels and nothing past
+    /// them (textstore.asm ▸ TEXT_DEPTH), a debug-check divergence.
+    TextTooDeep { limit: u8 },
     /// A stored template whose holes copy more glyphs from locals and
     /// parameters than its layer's hardware map has `cells` (on `dmg`
     /// 1,024): a text place's glyph buffer holds at most what a text drawn
