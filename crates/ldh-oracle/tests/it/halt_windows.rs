@@ -26,7 +26,12 @@ use crate::support::{gbcli, workdir};
 /// `di`, so it is off there by construction (review rv144); the harm of
 /// halting with it on, a VBlank between the test and the `halt`, is what
 /// the flags catch.
-const BAD_HALT: &str = "pc == MainSleep && ([hTickReady] != 0 || [hLcdOff] != 0)";
+/// With a write queue the main loop tests one byte (leaf nm5d5K):
+/// `hTickReady` is 2 exactly while `hLcdOff` is set, so at MainLoop the
+/// two must agree.
+const BAD_HALT: &str = "(pc == MainSleep && ([hTickReady] != 0 || [hLcdOff] != 0)) \
+     || (pc == MainLoop && [hLcdOff] != 0 && [hTickReady] != 2) \
+     || (pc == MainLoop && [hLcdOff] == 0 && [hTickReady] == 2)";
 /// The same in a program with no write queue, whose display never goes off.
 const BAD_HALT_NO_QUEUE: &str = "pc == MainSleep && [hTickReady] != 0";
 
@@ -113,7 +118,7 @@ fn never_halts_badly(name: &str, source: &str, frames: u64) {
         Err(HarnessError::Gbcli { error, .. }) if error.code == ErrorCode::BudgetExhausted => {}
         Err(e) => panic!("{name}: {e}"),
         Ok(made) => panic!(
-            "{name}: halted with IME on, a tick ready or the display off: {:?} {:?}",
+            "{name}: halted with a tick ready or the display off, or hTickReady and hLcdOff disagreed: {:?} {:?}",
             made.stop, made.reads
         ),
     }
@@ -147,6 +152,102 @@ fn prerelease_a_cut_that_lands_just_before_the_halt_does_not_hang() {
 #[test]
 fn a_cut_that_lands_just_before_the_halt_agrees() {
     must_agree("haltcut", &cut_sweep(1975), &ticks(24));
+}
+
+const RUNTIME_ASM: &str = include_str!("../../../ldh-gb/src/runtime.asm");
+const QUEUE_ASM: &str = include_str!("../../../ldh-gb/src/queue.asm");
+
+/// Pan Docs' shortest HBlank (87 dots: ten objects, fine scroll) leaves a
+/// band line's handler 12.75 M for a request's delay (06 ▸ VBlank handler,
+/// Revision 1026), so every interrupts-off window main code runs with the
+/// display on must end within it.
+const SLACK_QUARTERS: u32 = 51;
+
+/// M-cycles from the `di` after `label` to the earliest dispatch, as 06 ▸
+/// VBlank handler counts them: the instructions after the `di` along the
+/// path that sleeps (a conditional `jr` to `MainSleep` taken, any other
+/// not), then 3 for the `halt` and the halt bug's two `ei`, or 4 for a
+/// `reti`. `IF DEF(sym)` blocks are read with `defined` defined.
+fn window(src: &str, label: &str, defined: &[&str]) -> u32 {
+    let lines: Vec<&str> = src
+        .lines()
+        .map(|l| l.split(';').next().unwrap_or("").trim())
+        .collect();
+    let find = |name: &str| {
+        lines
+            .iter()
+            .position(|l| *l == format!("{name}:") || *l == name)
+            .unwrap_or_else(|| panic!("no label {name}"))
+    };
+    let mut at = find(label) + 1;
+    let mut skip: Vec<bool> = Vec::new();
+    let mut started = false;
+    let mut m = 0;
+    loop {
+        let l = lines[at];
+        at += 1;
+        if let Some(sym) = l.strip_prefix("IF DEF(").and_then(|s| s.strip_suffix(')')) {
+            skip.push(!defined.contains(&sym));
+            continue;
+        }
+        if l.starts_with("IF ") {
+            skip.push(true);
+            continue;
+        }
+        if l == "ELSE" {
+            let top = skip.pop().expect("an ELSE in an IF");
+            skip.push(!top);
+            continue;
+        }
+        if l == "ENDC" {
+            skip.pop();
+            continue;
+        }
+        if l.is_empty() || l.ends_with(':') || l.starts_with('.') || skip.iter().any(|s| *s) {
+            continue;
+        }
+        if !started {
+            started = l == "di";
+            continue;
+        }
+        let ins: String = l.split_whitespace().collect::<Vec<_>>().join(" ");
+        if let Some(target) = ins.strip_prefix("jr ").and_then(|j| j.split_once(", ")) {
+            if target.1 == "MainSleep" {
+                m += 3;
+                at = find(target.1) + 1;
+            } else {
+                m += 2;
+            }
+            continue;
+        }
+        m += match ins.as_str() {
+            "halt" => return m + 3,
+            "reti" => return m + 4,
+            "and a" | "dec a" | "inc a" | "nop" => 1,
+            "ldh [c], a" | "ldh a, [c]" | "ld [hl], a" => 2,
+            "res 0, [hl]" => 4,
+            i if i.starts_with("ldh ") => 3,
+            other => panic!("{label}: no cost for `{other}`"),
+        };
+    }
+}
+
+/// nm5d5K: MainLoop's test before its `halt` was 16 M and QBlock's wait
+/// 15 M; one byte tested before each `halt` brings them under 12.75 M,
+/// beside Publish's two stores.
+#[test]
+fn main_codes_interrupts_off_windows_fit_the_shortest_band_hblank() {
+    let q = ["QUEUE"];
+    let found = [
+        ("MainLoop", window(RUNTIME_ASM, "MainLoop", &q)),
+        ("QBlock", window(QUEUE_ASM, ".wait", &q)),
+        ("Publish", window(QUEUE_ASM, "Publish", &q)),
+    ];
+    let over: Vec<_> = found
+        .iter()
+        .filter(|(_, m)| m * 4 > SLACK_QUARTERS)
+        .collect();
+    assert!(over.is_empty(), "over 12.75 M: {over:?} (all: {found:?})");
 }
 
 /// The sweeps that found the pins, from far off: a tick's end crosses the

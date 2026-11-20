@@ -113,18 +113,23 @@ fn init(a: &mut Asm, s: &Sound) {
 /// latch where it has one (a latch the step has not yet taken keeps the
 /// marks this tick leaves idle), `fresh` ORed in, both cleared in the
 /// image, then `hSndSet`, one store, which hands the latch to the step.
+/// A tick's latch must not be stepped before its wTicks write, where the
+/// oracle files each tick's sound, nor before its frame on hardware (04
+/// §7a). With a write queue that store is here, before that write, and
+/// the VBlank steps a latch only beside a published frame; without one
+/// MainLoop's tick end makes it, after the write (06 ▸ VBlank handler,
+/// Revision 1029).
 ///
 /// The step never sees half of it. With `hSndSet` clear the step takes
-/// nothing, and only this routine sets it, so the copy runs with
-/// interrupts on: an interrupts-off window here held a raster band's
+/// nothing, and the copy runs before it is set, so with interrupts on: an interrupts-off window here held a raster band's
 /// HBlank handler past its line (review rv196 F4, 55 to 85 M against a
 /// 22 M HBlank). Only a latch the step has not yet taken, or a copy with
 /// the display off, where the timer steps (timer.asm), runs with
 /// interrupts off, as before: a step between the test and the merge has
 /// emptied the latch, and merging into an empty latch is a fresh copy.
-/// With the display on a latch is always taken by then, since each
-/// VBlank runs the step before main code resumes and one comes between
-/// two ticks' publications (runtime.asm ▸ MainLoop).
+/// With the display on a latch is always taken by then, since the VBlank
+/// that lets the next tick start runs the step before main code resumes
+/// (runtime.asm ▸ MainLoop).
 fn publish(a: &mut Asm, p: &Program, s: &Sound) {
     a.label("SoundPublish");
     if let Some(r) = s.effects {
@@ -161,8 +166,12 @@ fn publish(a: &mut Asm, p: &Program, s: &Sound) {
     a.op("ldh [hSndFresh], a");
     a.op("xor a");
     a.op(format!("ld [{}], a", hex(s.fresh)));
-    a.op("inc a");
-    a.op("ldh [hSndSet], a");
+    if p.queue.is_some() {
+        // Before the tick's wTicks write, but the VBlank steps a latch
+        // only beside a published frame (runtime.asm ▸ VBlank).
+        a.op("inc a");
+        a.op("ldh [hSndSet], a");
+    }
     // A display turned off during an open copy (a cut's VBlank step 1,
     // after the test above) returns with interrupts on: the timer that
     // step started first overflows 68 counts later, about 16.6 ms, long

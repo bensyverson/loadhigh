@@ -333,6 +333,7 @@ ENDC
 	ldh [rLCDC], a
 	xor a
 	ldh [hLcdOff], a
+	ldh [hTickReady], a     ; its 2 with hLcdOff: the next tick waits for a VBlank
 	ret
 
 ; A tick's start: an empty queue starts over at its first byte (S3's
@@ -417,7 +418,8 @@ QTickBegin:
 
 ; The tick's end: its records and charges become the published frame's,
 ; and `hFrameReady` is set last (04 §7 ▸ Commit groups). With it,
-; hTickReady is cleared, so only a VBlank after both, which takes this
+; hTickReady's 1 is cleared (its 2, the display turned off by a cut
+; during the tick, stays for MainLoop), so only a VBlank after both, which takes this
 ; frame, starts the next tick (runtime.asm ▸ MainLoop). The two stores
 ; are one step, interrupts off (IME is on here: main code turns it off
 ; only in short windows, its own drains, SoundPublish's merge of a latch
@@ -456,12 +458,11 @@ ENDC
 	ldh [hPendingCharge + 1], a
 	ldh [hHdrDone], a
 	ldh [hTickFlags], a
-	ld c, LOW(hTickReady)   ; so the window is 10 M, under the shortest band HBlank's
+	ld hl, hTickReady       ; so the window is 11 M, under the shortest band HBlank's
 	inc a                   ; 12.75 M of slack (06 ▸ VBlank handler ▸ IME discipline)
 	di
 	ldh [hFrameReady], a
-	dec a
-	ldh [c], a
+	res 0, [hl]             ; a VBlank's 1 cleared; a cut's 2 (the display off) kept
 	reti                    ; `ei` and `ret` with no M between them
 
 ; K9 (patterns.md Errata 13): TextStart, then each piece into wTextBuf,
@@ -1107,7 +1108,10 @@ ENDC
 ; queue holds lands then. With nothing published and no cut armed, no
 ; drain can make room: the tick's own records pass the ring, and the ROM
 ; stops at QFull (the interpreter's queue_full; question 549).
-; BC, DE and HL kept.
+; The wait tests one byte, hTickReady, so its window is 9 M (06 ▸ VBlank
+; handler, Revision 1031): its 1, cleared before the ask (Publish clears
+; it anyway), comes back with the next VBlank, which serves a request
+; set by then; its 2 is a cut's step 1. BC, DE and HL kept.
 QBlock:
 	ldh a, [hLcdOff]
 	and a
@@ -1119,27 +1123,27 @@ QBlock:
 	and a
 	jr z, QFull
 .ask
+	push hl
+	ld hl, hTickReady
+	res 0, [hl]             ; one instruction, so a cut's 2 is never lost
+	pop hl
 	ld a, 1
 	ldh [hDrainReq], a
 .wait
 	di                      ; tested and halted with IME off, as MainLoop does
-	ldh a, [hLcdOff]
+	ldh a, [hTickReady]
 	and a
-	jr nz, .off
-	ldh a, [hDrainReq]
-	and a
-	jr z, .served
+	jr nz, .woke
 	halt
 	ei
 	nop
 	jr .wait
-.served
+.woke
 	ei
-	ret
-.off
-	xor a
+	dec a
+	ret z                   ; 1: a VBlank since the clear (QReserve tries again)
+	xor a                   ; 2: a cut's step 1 turned the display off
 	ldh [hDrainReq], a
-	ei
 	jp FlushPending
 
 QFull:

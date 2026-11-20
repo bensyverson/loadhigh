@@ -82,7 +82,7 @@ SECTION "runtime.asm:@LINE@:hram", HRAM
 hHeld:: db              ; phase 1's latch (patterns.md K14, §10)
 hPressed:: db
 hReleased:: db
-hTickReady:: db         ; the VBlank handler's step 4
+hTickReady:: db         ; the VBlank handler's step 4: 1 a tick, 2 the display off (MainLoop)
 hT0:: ds 8              ; expression temporaries, hT0-hT7 (patterns.md §1)
 hWide:: ds 4            ; a wide compare's or sum's first operand (patterns.md C11, W3; Errata 11, 12)
 hOther:: dw             ; phase 4: the other slot of an `on hit` (patterns.md §10, Errata 12)
@@ -147,6 +147,8 @@ IF DEF(RASTER)
 ENDC
 	ld a, 1
 	ldh [hLcdOff], a
+	inc a
+	ldh [hTickReady], a     ; 2: the display off, as MainLoop reads it
 	call QTickBegin
 ENDC
 	call ProgramInit
@@ -194,9 +196,12 @@ ENDC
 ; as an enabled interrupt is pending without dispatching it, and the
 ; `ei` lets it in one instruction later, before the next test. If one is
 ; already pending at the `halt`, the halt bug runs the `ei` twice, which
-; is harmless. hTickReady is tested first: it is never set with hLcdOff
-; (a cut clears it, and no VBlank comes with the display off), so a set
-; flag is a tick with the display on.
+; is harmless. The test is one byte, so the window from the `di` to the
+; dispatch is 10 M, under the shortest band HBlank's 12.75 M of slack
+; (06 ▸ VBlank handler, Revision 1031): hTickReady is 1 for a tick with
+; the display on, set by a VBlank, and 2 while hLcdOff is set, written
+; where the display goes off (start-up, a cut's step 1) and cleared by
+; LcdOn; Publish clears only its 1, so a cut during the tick keeps the 2.
 MainSleep:
 	halt
 	ei
@@ -205,11 +210,10 @@ MainLoop:
 	di
 	ldh a, [hTickReady]
 	and a
-IF DEF(QUEUE)
-	jr nz, .tick
-	ldh a, [hLcdOff]
-	and a
 	jr z, MainSleep
+IF DEF(QUEUE)
+	dec a
+	jr z, .tick             ; 1: a tick, the display on; 2: the display off
 	call FlushPublished     ; turns IME on
 IF DEF(PARTS)
 	call PartsReload        ; parted sprites loaded whole with the display off (parts.asm)
@@ -243,7 +247,6 @@ IF DEF(SEAMLESS)
 	call SeamTick   ; a seamless change moved on, or its map draw queued (seamless.asm)
 ENDC
 ELSE
-	jr z, MainSleep
 	ei
 ENDC
 IF DEF(FADE)
@@ -319,6 +322,14 @@ ELSE
 	inc hl
 	inc [hl]
 .ticked
+IF DEF(SOUND)
+	; The latch handed to step 5a after the wTicks write, as one step with
+	; the clear (MainLoop's test runs with interrupts off as well), so the
+	; next VBlank both steps it and starts the next tick (Revision 1029).
+	ld a, 1
+	di
+	ldh [hSndSet], a
+ENDC
 	xor a
 	ldh [hTickReady], a     ; a VBlank during the tick is forgotten, as with a queue
 	jr MainLoop
@@ -332,6 +343,11 @@ ENDC
 ; a blocked append asked for one (04 §7 ▸ A full queue stalls the tick). Then step 4, the tick-ready flag; in a
 ; program with sound, step 5 and 5a, the sound step, which a cut's step 1
 ; goes to as well; and step 7. Step 6, the music driver, is not built.
+; With a write queue step 5a runs only beside a published frame (the take,
+; or a cut's step 1 with one waiting), so a tick's latch goes out with its
+; frame and never before its wTicks write: SoundPublish hands the latch
+; over before that write (06 ▸ VBlank handler, Revision 1029). Without a
+; queue the tick's end hands it over (MainLoop ▸ .ticked).
 SECTION "runtime.asm:@LINE@:vblank", ROM0
 VBlank:
 	push af
@@ -344,15 +360,20 @@ IF DEF(QUEUE)
 	ldh [rLCDC], a
 	xor a
 	ldh [hCutPending], a
-	ldh [hTickReady], a     ; MainLoop reads a set flag as the display on
 	inc a
 	ldh [hLcdOff], a
+	inc a
+	ldh [hTickReady], a     ; 2: the display off, in the byte MainLoop and QBlock test
 IF DEF(TIMER)
 	call TimerStart         ; the timer paces the sound until the next VBlank (timer.asm)
 ENDC
 IF DEF(SOUND)
+	ldh a, [hFrameReady]    ; step 5a only with a frame published: one cut
+	and a                   ; mid-tick leaves the latch to FlushPublished
+	jr z, .cut
 	ei
 	call SoundStep
+.cut
 ENDC
 	pop af
 	reti
@@ -440,7 +461,17 @@ ENDC
 IF DEF(HUD)
 	call HudTakeArm         ; its window's scene and first split (hud.asm)
 ENDC
-	jr .armed
+	pop hl
+	pop de
+	pop bc
+	ld a, 1                 ; step 4
+	ldh [hTickReady], a
+IF DEF(SOUND)
+	ei
+	call SoundStep          ; step 5a, with the frame taken
+ENDC
+	pop af
+	reti
 ENDC
 .request
 IF DEF(FRAME_REGS)
@@ -475,7 +506,6 @@ IF DEF(RASTER)
 ELIF DEF(HUD)
 	call HudArm             ; the first split (hud.asm)
 ENDC
-.armed
 	pop hl
 	pop de
 	pop bc
@@ -484,8 +514,10 @@ ENDC
 	ld a, 1
 	ldh [hTickReady], a
 IF DEF(SOUND)
+IF !DEF(QUEUE)
 	ei
 	call SoundStep  ; step 5a (06 ▸ Interrupts)
+ENDC
 ENDC
 	pop af
 	reti
