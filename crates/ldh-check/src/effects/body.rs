@@ -61,6 +61,8 @@ pub(crate) struct Body<'a> {
     pub head: (usize, usize),
     /// A callable that declares a result (`-> u8`).
     pub returns: bool,
+    /// A callable's parameter names, in order, for a call that shows them.
+    pub params: Vec<&'a str>,
 }
 
 impl Body<'_> {
@@ -141,6 +143,7 @@ fn collect<'a>(file: usize, parse: &'a Parse, item: &Item<'a>, out: &mut Vec<Bod
         conds: Vec::new(),
         head,
         returns: false,
+        params: Vec::new(),
     };
     match item.kind {
         ItemKind::Fn | ItemKind::Proc | ItemKind::Task => {
@@ -154,6 +157,10 @@ fn collect<'a>(file: usize, parse: &'a Parse, item: &Item<'a>, out: &mut Vec<Bod
             out.push(Body {
                 stmts,
                 returns: c.ret().is_some(),
+                params: c
+                    .params()
+                    .filter_map(|p| p.name().map(|n| n.text))
+                    .collect(),
                 ..base(kind, format!("{word} {name}"))
             });
         }

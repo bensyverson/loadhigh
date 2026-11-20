@@ -82,7 +82,6 @@ fn rv201_let_fix_is_not_offered_through_a_doc_comment() {
 }
 
 #[test]
-#[ignore = "red probe: the remedy's :line names no file, so it points into the wrong one"]
 fn rv201_let_fix_in_another_file() {
     let a = "let TOP: u8 = 3\n";
     let b = "scene Main {\n  TOP = 4\n}\n";
@@ -143,7 +142,6 @@ fn rv201_value_slips_at_top_level_and_args() {
 }
 
 #[test]
-#[ignore = "red probe: Takes::Type's built-ins lack Actor (symbols/resolve.rs named_type has it)"]
 fn rv201_actor_is_offered_in_a_type_position() {
     let src = "scene Main {\n  var a: Actr? = none\n}\n";
     let d = one(src, "D-UNKNOWN-NAME");
@@ -305,7 +303,6 @@ fn rv201_survey_nearest_positions() {
 }
 
 #[test]
-#[ignore = "red probe: D-PROC-WAITS's remedy shows the call with no arguments"]
 fn rv201_proc_waits_remedy_call_checks_when_followed() {
     let src = "proc hurt(n: u8) {\n  wait 3\n}\nscene Main { hurt(1) }\n";
     let d = one(src, "D-PROC-WAITS");
@@ -314,7 +311,6 @@ fn rv201_proc_waits_remedy_call_checks_when_followed() {
 }
 
 #[test]
-#[ignore = "red probe: D-LOOP-UNBOUNDED's head keeps a line comment from inside the condition"]
 fn rv201_loop_head_drops_comments() {
     let src = "proc f() {\n  var a: bool = true\n  while a && // keep going\n    a {\n    a = false\n  }\n}\nscene Main { f() }\n";
     let d = one(src, "D-LOOP-UNBOUNDED");

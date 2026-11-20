@@ -406,8 +406,26 @@ fn bounded_head(s: Stmt<'_>) -> String {
     };
     let (start, _) = n.range();
     let (end, _) = block.syntax().range();
-    let head = n.source.get(start..end).unwrap_or("while c");
-    head.split_whitespace().collect::<Vec<_>>().join(" ")
+    // Tokens, not the raw text, so a comment inside the condition is left
+    // out; any run of trivia reads as one space.
+    let mut head = String::new();
+    for t in n.node.tokens() {
+        if t.start < start || t.end() > end {
+            continue;
+        }
+        if t.kind.is_trivia() {
+            if !head.ends_with(' ') {
+                head.push(' ');
+            }
+        } else {
+            head.push_str(t.text(n.source));
+        }
+    }
+    let head = head.trim();
+    if head.is_empty() {
+        return "while c".to_owned();
+    }
+    head.to_owned()
 }
 
 fn has_text(n: Node<'_>, text: &str) -> bool {

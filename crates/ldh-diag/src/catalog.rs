@@ -123,10 +123,10 @@ catalog! {
         [("form", "say")];
     ProcWaits = "D-PROC-WAITS", Never,
         "proc {proc} waits at :{line} ({via}); a proc finishes within one tick",
-        "declare it task, and call it with await: await {proc}()",
-        [("proc", "hurt"), ("line", "3"), ("via", "wait 3")],
+        "declare it task, and call it with await: await {call}",
+        [("proc", "hurt"), ("line", "3"), ("via", "wait 3"), ("call", "hurt()")],
         also "proc {proc} waits at :{line} through its call of {callee}",
-        [("proc", "hurt"), ("line", "3"), ("callee", "step")];
+        [("proc", "hurt"), ("line", "3"), ("callee", "step"), ("call", "hurt()")];
     FnImpure = "D-FN-IMPURE", Sometimes,
         "fn {fn_name} writes field {field} at :{line}",
         "make it a proc, or return the value; a proc call must be a statement or a whole right-hand side: let t = {fn_name}()",

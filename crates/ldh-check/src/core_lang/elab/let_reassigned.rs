@@ -64,13 +64,21 @@ impl Elab<'_, '_> {
             return self.let_reassigned_with(name, at, "declare it with var".to_owned());
         };
         let line = line.to_string();
-        self.catalog(
-            Code::LetReassigned,
-            at,
-            &[("name", name), ("line", &line), ("decl", &shown)],
-        )
-        .with_fix(span, "let", "var")
-        .expect("D-LET-REASSIGNED is fixable at a let of one name")
+        let d = self
+            .catalog(
+                Code::LetReassigned,
+                at,
+                &[("name", name), ("line", &line), ("decl", &shown)],
+            )
+            .with_fix(span.clone(), "let", "var")
+            .expect("D-LET-REASSIGNED is fixable at a let of one name");
+        // The catalog's `:line` reads in the diagnostic's own file; a `let`
+        // in another names its file, as an event's declaration does.
+        if decl.is_some_and(|d| d.file != at.file.0) {
+            let remedy = format!("declare it with var at {}:{line}: {shown}", span.file);
+            return d.with_remedy(remedy);
+        }
+        d
     }
 
     /// D-LET-REASSIGNED at `at` for `name` with its own `remedy` and no

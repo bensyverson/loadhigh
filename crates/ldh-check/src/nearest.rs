@@ -61,7 +61,7 @@ pub(crate) enum Takes {
 /// The built-in types a written type may name (symbols/resolve.rs ▸
 /// named_type).
 const BUILTIN_TYPES: &[&str] = &[
-    "u8", "i8", "u16", "i16", "u32", "i32", "bool", "fx", "px", "v2", "vel2", "text",
+    "u8", "i8", "u16", "i16", "u32", "i32", "bool", "fx", "px", "v2", "vel2", "text", "Actor",
 ];
 
 impl Takes {

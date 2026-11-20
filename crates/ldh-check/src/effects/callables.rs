@@ -233,11 +233,17 @@ fn proc_waits(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Opti
         .flatten()
         .min_by_key(|((s, _), ..)| *s)?;
     let line = body.line(start).to_string();
+    let call = format!("{}({})", body.name, body.params.join(", "));
     let d = if through_call {
         Diagnostic::from_catalog_also(
             Code::ProcWaits,
             body.parse.span(start, end),
-            &[("proc", body.name), ("line", &line), ("callee", &via)],
+            &[
+                ("proc", body.name),
+                ("line", &line),
+                ("callee", &via),
+                ("call", &call),
+            ],
         )
         .expect("08's second wording for D-PROC-WAITS")
         .with_item(body.label.clone())
@@ -246,7 +252,12 @@ fn proc_waits(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Opti
             Code::ProcWaits,
             start,
             end,
-            &[("proc", body.name), ("line", &line), ("via", &via)],
+            &[
+                ("proc", body.name),
+                ("line", &line),
+                ("via", &via),
+                ("call", &call),
+            ],
         )
     };
     Some(d)

@@ -312,5 +312,6 @@ fn body<'a>(
         conds: vec![expr],
         head: (start, end),
         returns: false,
+        params: Vec::new(),
     }
 }
