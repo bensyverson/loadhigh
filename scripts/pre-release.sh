@@ -5,4 +5,4 @@
 # ignored tests here are red probes waiting on a ruling or a fix.
 set -eu
 cd "$(dirname "$0")/.."
-cargo test --quiet --workspace -- --ignored prerelease --test-threads=1
+cargo test --quiet --workspace --no-fail-fast -- --ignored prerelease --test-threads=1
