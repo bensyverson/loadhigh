@@ -482,6 +482,7 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
         Op::Fade { way, n } => crate::fade::start(a, *way, *n),
         Op::Shade(s) => crate::text_waits::shade(a, *s)?,
         Op::TextWaitStart(site) => crate::text_waits::start(a, cx.p, *site)?,
+        Op::TextWaitFormat { site, pieces } => crate::text_waits::format(a, cx.p, *site, pieces)?,
         Op::TextWaitStep { site, done } => crate::text_waits::step(a, cx.p, *site, done)?,
         Op::TextWaitResult { site, tag, index } => {
             crate::text_waits::result(a, cx.p, *site, tag, index)?

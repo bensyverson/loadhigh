@@ -215,6 +215,17 @@ pub fn reads(op: &Op) -> Vec<&Operand> {
         Op::PartSet { value, .. } => v.push(value),
         Op::LoadAt { index, .. } | Op::SlotOf { index, .. } => v.push(index),
         Op::StoreAt { index, src, .. } => v.extend([index, src]),
+        Op::TextWaitFormat { pieces, .. } => {
+            for p in pieces {
+                match p {
+                    TextPiece::Lit(_) | TextPiece::Stored { .. } => {}
+                    TextPiece::U8(o)
+                    | TextPiece::U16 { value: o, .. }
+                    | TextPiece::Fixed { value: o, .. }
+                    | TextPiece::Name { value: o, .. } => v.push(o),
+                }
+            }
+        }
         Op::Text { pieces, run, .. } => {
             for p in pieces {
                 match p {
@@ -291,6 +302,17 @@ pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
         Op::StoreAt { index, src, .. } => {
             f(index, Slot::Other);
             f(src, Slot::Other);
+        }
+        Op::TextWaitFormat { pieces, .. } => {
+            for p in pieces {
+                match p {
+                    TextPiece::Lit(_) | TextPiece::Stored { .. } => {}
+                    TextPiece::U8(o)
+                    | TextPiece::U16 { value: o, .. }
+                    | TextPiece::Fixed { value: o, .. }
+                    | TextPiece::Name { value: o, .. } => f(o, Slot::Other),
+                }
+            }
         }
         Op::Text { pieces, run, .. } => {
             for p in pieces {

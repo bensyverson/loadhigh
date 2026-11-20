@@ -33,6 +33,7 @@ pub(crate) fn lower(
         let next = crate::text_store::Layout {
             copy: layout.copy.max(need.copy),
             staged: layout.staged || need.staged,
+            wrapped: layout.wrapped || need.wrapped,
         };
         if next == layout {
             return lowered;

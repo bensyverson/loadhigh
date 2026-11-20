@@ -6,6 +6,14 @@
 use super::{Block, Cond, Op, Operand, Term, TextCol, TextPiece};
 
 impl Op {
+    /// The pieces of a text this op formats: a `Text`'s or a say's.
+    pub fn text_pieces(&self) -> Option<&[TextPiece]> {
+        match self {
+            Op::Text { pieces, .. } | Op::TextWaitFormat { pieces, .. } => Some(pieces),
+            _ => None,
+        }
+    }
+
     /// Whether this is one of F1's ops on the base a walk saved, which
     /// a pass may not move or treat as the owner's base.
     pub fn walks(&self) -> bool {
@@ -109,6 +117,17 @@ macro_rules! visit {
                             f(map);
                             f(cx);
                             f(cy);
+                        }
+                        Op::TextWaitFormat { pieces, .. } => {
+                            for p in pieces {
+                                match p {
+                                    TextPiece::Lit(_) | TextPiece::Stored { .. } => {}
+                                    TextPiece::U8(o)
+                                    | TextPiece::U16 { value: o, .. }
+                                    | TextPiece::Fixed { value: o, .. }
+                                    | TextPiece::Name { value: o, .. } => f(o),
+                                }
+                            }
                         }
                         Op::Text { pieces, run, .. } => {
                             for p in pieces {

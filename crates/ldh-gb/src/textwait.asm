@@ -45,7 +45,7 @@ DEF TW_INDEX EQU 19
 DEF TW_STATE EQU 20
 
 ; A say's descriptor.
-DEF SD_FLAGS EQU 1      ; bit 0 its writes opt in to tearing
+DEF SD_FLAGS EQU 1      ; bit 0 its writes opt in to tearing, bit 1 its pages are found at run time
 DEF SD_EVERY EQU 2
 DEF SD_ROWS EQU 3
 DEF SD_ROWP EQU 4       ; dw each box row's first cell
@@ -55,6 +55,16 @@ DEF SD_MORELIT EQU 10   ; dw ▼'s literal
 DEF SD_PAGES EQU 12
 DEF SD_PAGEP EQU 13     ; dw each page: db lines, then dw cell, dw literal a line
 DEF SD_CHOICE EQU 15    ; dw 0, or a dialog's choice: dw cell, dw literal, its menu
+DEF SD_DYN EQU 17       ; a say wrapped at run time: dw its page block
+DEF SD_BUF EQU 19       ; dw its glyph buffer
+DEF SD_TEXTROWS EQU 21  ; dw each box row's first text cell (column 1)
+
+; A page block, in work RAM (ldh-ir lir::DYN_HEAD, DynSay).
+DEF DY_LEN EQU 0        ; the text's glyphs
+DEF DY_RESUME EQU 1     ; where the next page starts
+DEF DY_N EQU 2          ; the lines on the current page
+DEF DY_LAST EQU 3       ; 1 when the current page is the last
+DEF DY_LINES EQU 4      ; a start in the buffer and a length, a line
 
 ; A menu's descriptor.
 DEF MD_FLAGS EQU 1      ; bit 0 tear, 1 wrap, 2 across, 3 ▶ drawn, 4 drawn by its say
@@ -508,10 +518,30 @@ SayStartPage:
 	ld [wTwCur + TW_COL], a
 	ld [wTwCur + TW_WAITING], a
 	ld [wTwCur + TW_COUNT], a
+IF DEF(TEXT_WRAP)
+	call TwFlags
+	bit 1, a
+	ret z
+	jp SayWrapPage
+ELSE
 	ret
+ENDC
 
 ; z when the page is the last.
 SayLastPage:
+IF DEF(TEXT_WRAP)
+	call TwFlags
+	bit 1, a
+	jr z, .fixed
+	call TwBlock
+	inc hl
+	inc hl
+	inc hl
+	ld a, [hl]              ; DY_LAST
+	xor 1
+	ret
+.fixed
+ENDC
 	ld a, SD_PAGES
 	call TwD
 	ld a, [wTwCur + TW_PAGE]
@@ -519,8 +549,20 @@ SayLastPage:
 	cp [hl]
 	ret
 
-; HL = the page's first line, A = its lines.
+; HL = the page's first line, A = its lines (a say wrapped at run time:
+; A alone).
 SayPage:
+IF DEF(TEXT_WRAP)
+	call TwFlags
+	bit 1, a
+	jr z, .fixed
+	call TwBlock
+	inc hl
+	inc hl
+	ld a, [hl]              ; DY_N
+	ret
+.fixed
+ENDC
 	ld a, SD_PAGEP
 	call TwD
 	ld a, [hl+]
@@ -582,15 +624,17 @@ SayClear:
 	scf
 	ret
 
-; This step's letters: at `max` the rest of the page, each line's rest in
-; one write, as far as the share goes; else the next letter once its
-; countdown has run out.
-SayType:
+; A = a line's index on the page: BC = its first cell, HL = its glyphs, E =
+; how many. A and D die.
+SayLine:
+	ld d, a
+IF DEF(TEXT_WRAP)
+	call TwFlags
+	bit 1, a
+	jr nz, .wrapped
+ENDC
 	call SayPage
-	ld b, a
-	ld a, [wTwCur + TW_LINE]
-	cp b
-	ret nc
+	ld a, d
 	add a
 	add a
 	add l
@@ -601,12 +645,68 @@ SayType:
 	ld a, [hl+]
 	ld c, a
 	ld a, [hl+]
-	ld b, a                 ; BC = the line's first cell
+	ld b, a
 	ld a, [hl+]
 	ld h, [hl]
-	ld l, a                 ; HL = its literal
+	ld l, a
+	ld a, [hl+]
+	ld e, a
+	ret
+IF DEF(TEXT_WRAP)
+.wrapped
+	ld a, SD_TEXTROWS
+	call TwD
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+	ld a, d
+	add a
+	add l
+	ld l, a
+	adc h
+	sub l
+	ld h, a
+	ld a, [hl+]
+	ld c, a
+	ld b, [hl]              ; BC = the row's first text cell
+	call TwBlock
+	ld a, d
+	add a
+	add DY_LINES
+	add l
+	ld l, a
+	adc h
+	sub l
+	ld h, a
+	ld a, [hl+]
+	ld d, a                 ; D = the line's start in the buffer
+	ld e, [hl]              ; E = its glyphs
+	ld a, SD_BUF
+	call TwD
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+	ld a, d
+	add l
+	ld l, a
+	adc h
+	sub l
+	ld h, a                 ; HL = the line's glyphs
+	ret
+ENDC
+
+; This step's letters: at `max` the rest of the page, each line's rest in
+; one write, as far as the share goes; else the next letter once its
+; countdown has run out.
+SayType:
+	call SayPage
+	ld b, a
+	ld a, [wTwCur + TW_LINE]
+	cp b
+	ret nc
+	call SayLine            ; BC = the line's first cell, HL = its glyphs, E = how many
 	ld a, [wTwCur + TW_COL]
-	cp [hl]
+	cp e
 	jr c, .letters
 	ld hl, wTwCur + TW_LINE ; the line is typed: the next
 	inc [hl]
@@ -614,9 +714,7 @@ SayType:
 	ld [wTwCur + TW_COL], a
 	jr SayType
 .letters
-	ld e, [hl]
-	ld d, a                 ; D = the column, E = the line's glyphs
-	inc hl
+	ld d, a                 ; D = the column
 	add l
 	ld l, a
 	adc h
@@ -684,6 +782,266 @@ SayType:
 	and a
 	ret nz
 	jp SayType
+
+IF DEF(TEXT_WRAP)
+; ---- a say wrapped at its await (ldh-tables wrap.rs ▸ next_line, over the
+; game font: 8 px a glyph, 18 glyphs a box row) ----
+
+DEF WRAP_GLYPHS EQU 18  ; a box row's glyphs: 144 px
+DEF CL_SPACE EQU 6      ; the break classes are PAIR_CLASSES' indexes, then a space
+
+; The breaker's variables, twelve bytes after the scratch block's fixed ones.
+DEF TWW_N EQU wTwWrap       ; the text's glyphs
+DEF TWW_S EQU wTwWrap + 1   ; where the line being found starts
+DEF TWW_G EQU wTwWrap + 2   ; dw the glyph buffer
+DEF TWW_E EQU wTwWrap + 4   ; where that line ends
+DEF TWW_R EQU wTwWrap + 5   ; where the next starts
+DEF TWW_STOP EQU wTwWrap + 6 ; the buffer's low byte at the line's start
+DEF TWW_END EQU wTwWrap + 7  ; and at the text's end
+DEF TWW_SLOT EQU wTwWrap + 8 ; dw the page block's next line slot
+DEF TWW_LEFT EQU wTwWrap + 10 ; the lines the page may still take
+DEF TWW_ROWS EQU wTwWrap + 11 ; the lines a page holds
+
+; HL = a wrapped say's page block. A dies; BC, DE kept.
+TwBlock:
+	ld a, SD_DYN
+	call TwD
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+	ret
+
+; A = the lines a page holds: the box's rows, at least one. HL dies; BC, DE
+; kept.
+TwRows:
+	ld a, SD_ROWS
+	call TwD
+	ld a, [hl]
+	and a
+	ret nz
+	inc a
+	ret
+
+; The line that starts at TWW_S in the text of TWW_N glyphs at TWW_G: where
+; it ends in TWW_E and where the next starts in TWW_R (the next_line of
+; ldh-tables' wrap.rs). The rest of the text if it fits; else the last
+; break opportunity that fits, which is a pair of touching glyphs the pair
+; table lets break (it ends before the second) or the start of a run of
+; spaces that is not after an opening glyph nor before a closing or dash
+; one (it ends before the run and the next starts after it); else, a word
+; wider than the box, the last glyph that fits. The glyphs' classes are
+; looked up in GlyphClass and PairBreak, each on a page of its own, so a
+; lookup is a load of the glyph, of the low byte and of the entry; the
+; scan goes back from the last glyph that fits, so a text with a space near
+; the edge stops after a few. A, BC, DE, HL die.
+TwNextLine:
+	ld a, [TWW_N]
+	ld b, a
+	ld a, [TWW_S]
+	ld c, a
+	ld a, b
+	sub c                   ; the glyphs left
+	cp WRAP_GLYPHS + 1
+	jr nc, .long
+	ld a, b                 ; they all fit: the rest is the line
+	ld [TWW_E], a
+	ld [TWW_R], a
+	ret
+.long
+	ld a, c
+	add WRAP_GLYPHS         ; no break before it: the line ends after the last glyph that fits
+	ld [TWW_E], a
+	ld [TWW_R], a
+	ld b, a                 ; B = the last glyph that fits
+	ld hl, TWW_G
+	ld a, [hl+]
+	ld e, a
+	ld d, [hl]              ; DE = the buffer
+	ld a, e
+	add c
+	ld [TWW_STOP], a        ; the low byte at the start, where the scan stops
+	ld a, e
+	add b
+	ld e, a
+	ld a, d
+	adc 0
+	ld d, a                 ; DE = the last glyph that fits
+	ld a, [de]
+	ld l, a
+	ld h, HIGH(GlyphClass)
+	ld c, [hl]              ; C = its class
+.scan                       ; DE at a glyph, C its class: may the line end before it?
+	dec de
+	ld a, [de]
+	ld l, a
+	ld h, HIGH(GlyphClass)
+	ld b, [hl]              ; B = the class of the glyph before
+	ld a, c
+	cp CL_SPACE
+	jr z, .gap
+	ld a, b
+	cp CL_SPACE
+	jr z, .next             ; touching glyphs only: a space before is a run's end
+	add a
+	add a
+	add a
+	add c                   ; the pair table's row of 8, and its column
+	ld l, a
+	ld h, HIGH(PairBreak)
+	ld a, [hl]
+	and a
+	jr z, .next
+	ld a, e                 ; touching glyphs that may break: the next starts at the second
+	inc a
+	ld hl, TWW_G
+	sub [hl]
+	ld [TWW_E], a
+	ld [TWW_R], a
+	ret
+.gap                        ; a space after the glyph at DE: a run starts here unless a space is just before
+	ld a, b
+	cp CL_SPACE
+	jr z, .next
+	push de
+	inc de
+	ld hl, TWW_END
+.run
+	inc de                  ; the next glyph after the run, or the text's end
+	ld a, e
+	cp [hl]
+	jr z, .take
+	ld a, [de]
+	ld l, a
+	ld h, HIGH(GlyphClass)
+	ld a, [hl]
+	ld hl, TWW_END
+	cp CL_SPACE
+	jr z, .run
+	ld c, a                 ; C = the class after the run
+	ld a, b
+	cp 1
+	jr z, .refuse           ; after an opening glyph
+	ld a, c
+	and a
+	jr z, .refuse           ; before a closing one
+	cp 3
+	jr z, .refuse           ; before a dash
+.take
+	ld a, e
+	ld hl, TWW_G
+	sub [hl]
+	ld [TWW_R], a           ; the next starts at the glyph after the run
+	pop de
+	ld a, e
+	inc a
+	sub [hl]
+	ld [TWW_E], a           ; this line ends before the run
+	ret
+.refuse
+	pop de
+.next
+	ld c, b                 ; the glyph before is the next to ask about
+	ld a, [TWW_STOP]
+	cp e
+	jr nz, .scan            ; the start is not reached: another candidate
+	ret
+
+; The page that starts at the block's DY_RESUME: its lines, as many as the box
+; has rows while text is left, each a start and a length in the block, then
+; where the next page starts and whether this is the last. A page that ends
+; the text with its rows full is not the last when a choice follows: the
+; choice takes a page of its own, as in say.rs. A, BC, DE, HL die.
+SayWrapPage:
+	ld a, SD_BUF
+	call TwD
+	ld a, [hl+]
+	ld [TWW_G], a
+	ld a, [hl]
+	ld [TWW_G + 1], a
+	call TwBlock
+	ld a, [hl+]             ; DY_LEN
+	ld [TWW_N], a
+	ld a, [hl]              ; DY_RESUME
+	ld [TWW_S], a
+	inc hl
+	inc hl
+	inc hl                  ; DY_LINES
+	ld a, l
+	ld [TWW_SLOT], a
+	ld a, h
+	ld [TWW_SLOT + 1], a
+	ld a, [TWW_G]
+	ld hl, TWW_N
+	add [hl]
+	ld [TWW_END], a         ; the buffer's low byte at the text's end
+	call TwRows
+	ld [TWW_LEFT], a
+	ld [TWW_ROWS], a
+.line
+	ld a, [TWW_N]
+	ld b, a
+	ld a, [TWW_S]
+	cp b
+	jr nc, .done            ; the text is used up
+	ld a, [TWW_LEFT]
+	and a
+	jr z, .done             ; the page is full
+	call TwNextLine
+	ld hl, TWW_SLOT
+	ld a, [hl+]
+	ld e, a
+	ld d, [hl]              ; DE = this line's slot
+	ld a, [TWW_S]
+	ld [de], a              ; its start
+	inc de
+	ld b, a
+	ld a, [TWW_E]
+	sub b
+	ld [de], a              ; its length
+	inc de
+	ld a, d
+	ld [hl-], a
+	ld [hl], e              ; the next slot
+	ld a, [TWW_R]
+	ld [TWW_S], a           ; the next line starts where this one let go
+	ld hl, TWW_LEFT
+	dec [hl]
+	jr .line
+.done
+	ld a, [TWW_LEFT]
+	ld b, a
+	ld a, [TWW_ROWS]
+	sub b
+	ld c, a                 ; C = the page's lines
+	call TwBlock
+	inc hl
+	ld a, [TWW_S]
+	ld [hl+], a             ; DY_RESUME
+	ld [hl], c              ; DY_N
+	ld e, 0                 ; E = whether this is the last page
+	ld a, [TWW_N]
+	ld b, a
+	ld a, [TWW_S]
+	cp b
+	jr c, .store            ; text is left
+	inc e
+	ld a, SD_CHOICE
+	call TwD
+	ld a, [hl+]
+	or [hl]
+	jr z, .store            ; no choice
+	ld a, [TWW_ROWS]
+	cp c
+	jr nz, .store
+	dec e                   ; the full page's choice goes on a page of its own
+.store
+	call TwBlock
+	inc hl
+	inc hl
+	inc hl
+	ld [hl], e              ; DY_LAST
+	ret
+ENDC
 
 ; ---- menu (ldh-interp menu.rs ▸ MenuRun::step) ----
 

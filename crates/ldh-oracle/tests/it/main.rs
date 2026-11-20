@@ -141,6 +141,7 @@ mod rv84b_probes;
 mod rv94_probes;
 mod save_slots_rom;
 mod saves;
+mod say_wrap66;
 mod scroller_rom;
 mod seamless;
 mod sfx_handles;

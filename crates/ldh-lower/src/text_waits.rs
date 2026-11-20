@@ -9,15 +9,15 @@
 //! (say.rs), a menu's first cursor, its disabled items and its first
 //! drawing (menu.rs); so the texts are literals and the options
 //! constants, and what is not is refused by name (the menu's part is
-//! text_menus.rs). A `messages` box down to the screen's last row shows
+//! text_menus.rs). A say's text known only at the `await` is wrapped
+//! there instead, by the ROM (dyn_says.rs). A `messages` box down to the screen's last row shows
 //! through the window from line 8Y (patterns.md Errata 112), so the fixed
 //! layer's cells are placed in the window's map accordingly
 //! ([`Lower::fixed_cell`]).
 
-use ldh_ir::ast::{self, ExprKind, Glyph, Layer, Origin, SceneSetting, Speed, TemplatePart};
+use ldh_ir::ast::{self, ExprKind, Glyph, Layer, Origin, SceneSetting, TemplatePart};
 use ldh_ir::lir::{
-    Cond, MenuWait, Op, SayWait, ScriptOwner, StoredSay, Symbol, TEXT_WAIT_STATE, Term, TextWait,
-    TextWaitRun,
+    Cond, Op, ScriptOwner, StoredSay, Symbol, TEXT_WAIT_STATE, Term, TextWait, TextWaitRun,
 };
 use ldh_tables::Scalar;
 use ldh_target::Profile;
@@ -31,16 +31,16 @@ use crate::text::MAX_TEXT;
 pub(crate) const ROW_GLYPHS: u32 = 18;
 pub(crate) const TEXT_COL: i64 = 1;
 /// ▼'s column, on the box's last row.
-const MORE_COL: i64 = 19;
+pub(crate) const MORE_COL: i64 = 19;
 /// A box row blanked, from column 0.
 pub(crate) const BOX_COLS: usize = 20;
-const MORE: char = '\u{25BC}';
+pub(crate) const MORE: char = '\u{25BC}';
 pub(crate) const CURSOR: char = '\u{25B6}';
 /// Ticks a letter when a `say` names no speed (ldh-interp say.rs).
-const DEFAULT_TICKS: u8 = 2;
+pub(crate) const DEFAULT_TICKS: u8 = 2;
 /// The bytes past the sites' states: the step's own copy of the state it
 /// runs and its pointers (ldh-gb textwait.asm ▸ the scratch block).
-const SCRATCH: u16 = 34;
+const SCRATCH: u16 = 40;
 
 /// Whether `value` is a built-in wait's result, a `Choice`, kept.
 pub(crate) fn kept_choice(value: &ast::Expr) -> bool {
@@ -59,7 +59,9 @@ pub(crate) fn place(
         return Ok(end);
     }
     let latches = waits.iter().filter(|w| stored_say(w).is_some()).count() as u16;
-    let bytes = SCRATCH + TEXT_WAIT_STATE * waits.len() as u16 + 2 * latches;
+    let trails = crate::dyn_says::trails(waits);
+    let dyn_bytes: u16 = trails.iter().map(|t| t.bytes()).sum();
+    let bytes = SCRATCH + TEXT_WAIT_STATE * waits.len() as u16 + 2 * latches + dyn_bytes;
     // One side of WRAM's second 4 KB, as the queue keeps (glyphs.rs).
     let half = profile.wram.start() + profile.wram.len() / 2;
     let mut at = u32::from(end);
@@ -80,14 +82,18 @@ pub(crate) fn place(
         bytes,
     });
     let mut latch = at + SCRATCH + TEXT_WAIT_STATE * waits.len() as u16;
+    let dynamic = latch + 2 * latches;
+    let placed = crate::dyn_says::place_trails(&trails, dynamic);
     for (i, w) in waits.iter_mut().enumerate() {
         w.state = at + SCRATCH + TEXT_WAIT_STATE * i as u16;
-        if let TextWaitRun::Say(SayWait {
-            stored: Some(st), ..
-        }) = &mut w.run
-        {
-            st.latch = latch;
-            latch += 2;
+        if let TextWaitRun::Say(say) = &mut w.run {
+            if let Some(st) = &mut say.stored {
+                st.latch = latch;
+                latch += 2;
+            }
+            if let Some(d) = &mut say.dynamic {
+                crate::dyn_says::assign(d, &trails, &placed)?;
+            }
         }
     }
     Ok(new_end as u16)
@@ -126,15 +132,20 @@ impl Lower<'_> {
                 o,
             ));
         }
+        let mut format = None;
         let run = match w {
             ast::Wait::Fade { direction, frames } => {
                 return self.await_fade(o, *direction, frames);
             }
             ast::Wait::Say { text, speed } => {
-                TextWaitRun::Say(self.say_wait(o, text, speed.as_ref(), None)?)
+                let (say, f) = self.say_wait(o, text, speed.as_ref(), None)?;
+                format = f;
+                TextWaitRun::Say(say)
             }
             ast::Wait::Dialog { text, choice } => {
-                TextWaitRun::Say(self.say_wait(o, text, None, choice.as_ref())?)
+                let (say, f) = self.say_wait(o, text, None, choice.as_ref())?;
+                format = f;
+                TextWaitRun::Say(say)
             }
             ast::Wait::Menu(m) => TextWaitRun::Menu(self.menu_wait(o, m)?),
             ast::Wait::Task(_) => return Err(LowerError::Internal("a task's await".into())),
@@ -146,6 +157,9 @@ impl Lower<'_> {
             allow_tear,
             run,
         });
+        if let Some(pieces) = format {
+            self.op(o, Op::TextWaitFormat { site, pieces });
+        }
         self.op(o, Op::TextWaitStart(site));
         self.waited(false);
         let step = self.new_block(o);
@@ -214,7 +228,7 @@ impl Lower<'_> {
 
     /// The message box the code's scenes declare, as (rows, first row):
     /// the same in each, or refused by name.
-    fn message_box(&self, o: &Origin) -> Result<(u8, u8), LowerError> {
+    pub(crate) fn message_box(&self, o: &Origin) -> Result<(u8, u8), LowerError> {
         let scenes = self.run_scenes.clone().unwrap_or_default();
         let mut found = None;
         for s in scenes {
@@ -301,7 +315,7 @@ impl Lower<'_> {
                         TemplatePart::Text(g) => out.extend(chars(g)?),
                         TemplatePart::Hole { .. } => {
                             return Err(self.unsupported(
-                                "a say, dialog or menu text with holes (wrapped and drawn at compile time)",
+                                "a dialog choice or menu item with holes (its row is laid out at compile time)",
                                 o,
                             ));
                         }
@@ -326,169 +340,5 @@ impl Lower<'_> {
             .filter(|v| v.ty().frac() == 0)
             .map(|v| v.raw())
             .ok_or_else(|| self.unsupported(&format!("a {what} not known at compile time"), o))
-    }
-
-    /// A `say` (`choice` None) or `dialog`, as ldh-interp say.rs ▸
-    /// say_run reads it at the `await`.
-    fn say_wait(
-        &mut self,
-        o: &Origin,
-        text: &ast::Expr,
-        speed: Option<&Speed>,
-        choice: Option<&ast::Expr>,
-    ) -> Result<SayWait, LowerError> {
-        let (rows, at_row) = self.message_box(o)?;
-        let every = match speed {
-            None => DEFAULT_TICKS,
-            Some(Speed::Max) => 0,
-            Some(Speed::Frames(e)) => {
-                let n = self.constant(e, "`say … speed`", o)?;
-                if n <= 0 {
-                    0
-                } else {
-                    u8::try_from(n).map_err(|_| {
-                        self.unsupported("a `say … speed` past 255 ticks a letter", o)
-                    })?
-                }
-            }
-        };
-        // A stored text's pages are chosen by its descriptor at the
-        // `await` (stored_says.rs).
-        let stored = match choice {
-            None => self.stored_say(text, rows, at_row, o)?,
-            Some(_) => None,
-        };
-        let glyphs = match stored {
-            Some(_) => Vec::new(),
-            None => self.shown_glyphs(text, o)?,
-        };
-        let cells = self.m.profile().maps.width_tiles as usize
-            * self.m.profile().maps.height_tiles as usize;
-        if glyphs.len() > cells {
-            return Err(self.unsupported(
-                "a say longer than the map's cells (the interpreter stops it)",
-                o,
-            ));
-        }
-        let lines: Vec<Vec<char>> = ldh_tables::wrap(&glyphs, |_| 8, ROW_GLYPHS * 8)
-            .into_iter()
-            .map(|l| glyphs[l.start..l.end].to_vec())
-            .collect();
-        let rows_n = usize::from(rows.max(1));
-        let mut pages: Vec<Vec<Vec<char>>> = lines.chunks(rows_n).map(<[_]>::to_vec).collect();
-        let last_row = i64::from(at_row) + rows_n as i64 - 1;
-        let mut part = 1000;
-        let mut next = || {
-            part += 1;
-            part
-        };
-        let choice = match choice {
-            None => None,
-            Some(c) => {
-                let ExprKind::Array(items) = &c.kind else {
-                    return Err(self.unsupported("a dialog choice other than a list literal", o));
-                };
-                let mut options = Vec::with_capacity(items.len());
-                for i in items {
-                    options.push(self.shown_glyphs(i, o)?);
-                }
-                if pages.last().is_some_and(|p| p.len() == rows_n) {
-                    pages.push(Vec::new());
-                }
-                Some(options)
-            }
-        };
-        if pages.is_empty() {
-            pages.push(Vec::new());
-        }
-        let blank = self.literals.index(*o, next(), vec![' '; BOX_COLS]);
-        let mut row_cells = Vec::new();
-        for r in 0..i64::from(rows) {
-            row_cells.push(self.fixed_cell(0, i64::from(at_row) + r, o)?);
-        }
-        let more = self.run_lit(
-            o,
-            next(),
-            Run {
-                layer: Layer::Fixed,
-                col: MORE_COL,
-                row: last_row,
-                glyphs: vec![MORE],
-            },
-        )?;
-        let mut laid = Vec::with_capacity(pages.len());
-        for page in pages {
-            let mut ls = Vec::with_capacity(page.len());
-            for (i, line) in page.into_iter().enumerate() {
-                ls.push(self.run_lit(
-                    o,
-                    next(),
-                    Run {
-                        layer: Layer::Fixed,
-                        col: TEXT_COL,
-                        row: i64::from(at_row) + i as i64,
-                        glyphs: line,
-                    },
-                )?);
-            }
-            laid.push(ls);
-        }
-        let choice = match choice {
-            None => None,
-            Some(options) => {
-                // ldh-interp menu.rs ▸ MenuRun::choice: across the box's
-                // last row from column 1, on the fixed layer, starting on
-                // the first; its row each item's cursor cell and glyphs,
-                // one blank cell between items.
-                let cursor = (!options.is_empty()).then_some(0usize);
-                let mut row = Vec::new();
-                let mut cells = Vec::new();
-                let mut col = TEXT_COL;
-                for (i, item) in options.iter().enumerate() {
-                    if i > 0 {
-                        row.push(' ');
-                    }
-                    row.push(if cursor == Some(i) { CURSOR } else { ' ' });
-                    row.extend_from_slice(item);
-                    cells.push(self.fixed_cell(col, last_row, o)?);
-                    col += item.len() as i64 + 2;
-                }
-                let (cell, lit) = self.run_lit(
-                    o,
-                    next(),
-                    Run {
-                        layer: Layer::Fixed,
-                        col: TEXT_COL,
-                        row: last_row,
-                        glyphs: row,
-                    },
-                )?;
-                let mark = self.literals.index(*o, next(), vec![CURSOR]);
-                let space = self.literals.index(*o, next(), vec![' ']);
-                let n = options.len();
-                Some((
-                    cell,
-                    lit,
-                    MenuWait {
-                        cells,
-                        enabled: vec![true; n],
-                        start: cursor.map(|c| c as u8),
-                        wrap: false,
-                        across: true,
-                        cursor: Some((mark, space)),
-                        writes: Vec::new(),
-                    },
-                ))
-            }
-        };
-        Ok(SayWait {
-            every,
-            rows: row_cells,
-            blank,
-            more,
-            pages: laid,
-            choice,
-            stored,
-        })
     }
 }

@@ -28,19 +28,25 @@ fn has_piece(p: &Program, u16_hole: bool) -> bool {
         _ => false,
     });
     in_desc
-        || p.scripts
-            .iter()
-            .flat_map(|s| &s.blocks)
-            .chain(p.routines.iter().flat_map(|r| &r.blocks))
-            .flat_map(|b| &b.ops)
-            .any(|op| {
-                matches!(op, Op::Text { pieces, .. } if pieces.iter().any(|x| match x {
+        || ops(p).any(|op| {
+            op.text_pieces().is_some_and(|ps| {
+                ps.iter().any(|x| match x {
                     TextPiece::U8(_) => !u16_hole,
                     TextPiece::U16 { .. } => true,
                     TextPiece::Fixed { .. } => !u16_hole,
                     TextPiece::Lit(_) | TextPiece::Name { .. } | TextPiece::Stored { .. } => false,
-                }))
+                })
             })
+        })
+}
+
+/// Every op of every script and routine.
+pub(crate) fn ops(p: &Program) -> impl Iterator<Item = &Op> {
+    p.scripts
+        .iter()
+        .flat_map(|s| &s.blocks)
+        .chain(p.routines.iter().flat_map(|r| &r.blocks))
+        .flat_map(|b| &b.ops)
 }
 
 /// Whether a hole shows digits.
@@ -65,15 +71,10 @@ pub(crate) fn has_fixed_holes(p: &Program) -> bool {
         .iter()
         .flatten()
         .any(|d| matches!(d, DescPiece::Fixed { .. } | DescPiece::CopyFixed { .. }))
-        || p.scripts
-            .iter()
-            .flat_map(|s| &s.blocks)
-            .chain(p.routines.iter().flat_map(|r| &r.blocks))
-            .flat_map(|b| &b.ops)
-            .any(|op| {
-                matches!(op, Op::Text { pieces, .. }
-                    if pieces.iter().any(|x| matches!(x, TextPiece::Fixed { .. })))
-            })
+        || ops(p).any(|op| {
+            op.text_pieces()
+                .is_some_and(|ps| ps.iter().any(|x| matches!(x, TextPiece::Fixed { .. })))
+        })
 }
 
 /// A fixed-point format as textfixed.asm's kind and number.
@@ -222,7 +223,35 @@ pub fn text(
     if allow_tear {
         a.op("call TearOptIn");
     }
-    a.op("call TextStart");
+    format(a, p, pieces, None)?;
+    match run {
+        None => {
+            a.op(format!("ld bc, {}", hex(address)));
+            a.op("call TextQueue");
+        }
+        Some(run) => place(a, address, run)?,
+    }
+    Ok(())
+}
+
+/// The pieces into `wTextBuf`, or into the buffer at `into`, ending at
+/// `hTextPtr`.
+pub fn format(
+    a: &mut Asm,
+    p: &Program,
+    pieces: &[TextPiece],
+    into: Option<u16>,
+) -> Result<(), EmitError> {
+    match into {
+        None => a.op("call TextStart"),
+        Some(buf) => {
+            a.op(format!("ld a, LOW({})", hex(buf)));
+            a.op("ldh [hTextPtr], a");
+            a.op(format!("ld a, HIGH({})", hex(buf)));
+            a.op("ldh [hTextPtr + 1], a");
+        }
+    }
+    let base = into.map_or_else(|| "wTextBuf".to_owned(), hex);
     let max = p.queue.as_ref().map_or(0, |q| u32::from(q.max_text));
     for (k, piece) in pieces.iter().enumerate() {
         if let TextPiece::Stored { .. } = piece {
@@ -234,7 +263,7 @@ pub fn text(
             let room = max
                 .checked_sub(after)
                 .ok_or_else(|| EmitError::Lir("a text's pieces past its buffer".into()))?;
-            a.op(format!("ld hl, wTextBuf + {room}"));
+            a.op(format!("ld hl, {base} + {room}"));
             a.op("ld a, l");
             a.op("ldh [hTextEnd], a");
             a.op("ld a, h");
@@ -293,13 +322,6 @@ pub fn text(
                 a.op("call TextFixed");
             }
         }
-    }
-    match run {
-        None => {
-            a.op(format!("ld bc, {}", hex(address)));
-            a.op("call TextQueue");
-        }
-        Some(run) => place(a, address, run)?,
     }
     Ok(())
 }

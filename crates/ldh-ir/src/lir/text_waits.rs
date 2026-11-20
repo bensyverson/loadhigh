@@ -58,6 +58,38 @@ pub struct SayWait {
     /// one the text holds at the `await` chosen then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stored: Option<StoredSay>,
+    /// A `say` whose text is known only at the `await`: wrapped into
+    /// pages there, not at compile time ([`DynSay`]); `pages` is empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dynamic: Option<Box<DynSay>>,
+}
+
+/// The bytes before a [`DynSay`] block's lines in work RAM: the text's
+/// glyphs, where the next page starts, the lines on the current page,
+/// and whether it is the last (ldh-gb textwait.asm ▸ DY_LEN).
+pub const DYN_HEAD: u16 = 4;
+
+/// A `say` or `dialog` wrapped on the ROM at its `await` (question 863
+/// (a); ldh-gb textwait.asm ▸ TwNextLine): the formatted text kept in a
+/// buffer of its own, and each page's lines found, as ldh-tables'
+/// line breaker finds them, when the page starts.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DynSay {
+    /// The script and trail the say awaits in: a trail awaits one wait at
+    /// a time, so the says of one trail share a block and a buffer
+    /// (sized for the widest), and two trails' say apart.
+    pub owner: super::ScriptOwner,
+    pub trail: usize,
+    /// The most glyphs the text shows (at most 128): its buffer's bytes.
+    pub cap: u16,
+    /// Each box row's first text cell (column 1), top first, as many as
+    /// a page holds lines.
+    pub lines: Vec<u16>,
+    /// The page block (`DYN_HEAD` bytes, then a start and a length for
+    /// each of the most lines a page of the trail's says holds) and the
+    /// glyph buffer after it, in work RAM; set when the sites are placed.
+    pub block: u16,
+    pub buf: u16,
 }
 
 /// A `say` of a stored text (patterns.md Errata 213): every descriptor a

@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use ldh_ir::lir::{DescPiece, Op, Program, TextPiece};
+use ldh_ir::lir::{DescPiece, Program, TextPiece};
 
 use crate::EmitError;
 use crate::asm::{Asm, hex};
@@ -14,15 +14,7 @@ use crate::text::lit_label;
 pub(crate) const STORE: &str = include_str!("textstore.asm");
 
 fn pieces(p: &Program) -> impl Iterator<Item = &TextPiece> {
-    p.scripts
-        .iter()
-        .flat_map(|s| &s.blocks)
-        .chain(p.routines.iter().flat_map(|r| &r.blocks))
-        .flat_map(|b| &b.ops)
-        .flat_map(|op| match op {
-            Op::Text { pieces, .. } => pieces.as_slice(),
-            _ => &[],
-        })
+    crate::text::ops(p).flat_map(|op| op.text_pieces().unwrap_or(&[]))
 }
 
 /// Whether the program shows a stored text or a name.

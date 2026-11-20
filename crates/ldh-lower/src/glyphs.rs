@@ -42,24 +42,26 @@ pub(crate) fn number(
         }
     }
     let descs = literals.descs.iter().flatten();
-    if ops(code).any(|op| matches!(op, Op::Text { pieces, .. } if pieces.iter().any(|p| matches!(p, TextPiece::U8(_) | TextPiece::U16 { .. }))))
-        || descs.clone().any(|d| {
-            matches!(
-                d,
-                DescPiece::U8 { .. }
-                    | DescPiece::U16 { .. }
-                    | DescPiece::CopyU8 { .. }
-                    | DescPiece::CopyU16 { .. }
-            )
+    if ops(code).any(|op| {
+        has_piece(op, |p| {
+            matches!(p, TextPiece::U8(_) | TextPiece::U16 { .. })
         })
-    {
+    }) || descs.clone().any(|d| {
+        matches!(
+            d,
+            DescPiece::U8 { .. }
+                | DescPiece::U16 { .. }
+                | DescPiece::CopyU8 { .. }
+                | DescPiece::CopyU16 { .. }
+        )
+    }) {
         for d in '0'..='9' {
             count.entry(d).or_default();
         }
     }
     // A fixed-point hole's glyphs, whatever its format (patterns.md
     // Errata 241; ldh-gb textfixed.asm ▸ GlyphFixed).
-    if ops(code).any(|op| matches!(op, Op::Text { pieces, .. } if pieces.iter().any(|p| matches!(p, TextPiece::Fixed { .. }))))
+    if ops(code).any(|op| has_piece(op, |p| matches!(p, TextPiece::Fixed { .. })))
         || descs
             .clone()
             .any(|d| matches!(d, DescPiece::Fixed { .. } | DescPiece::CopyFixed { .. }))
@@ -73,7 +75,7 @@ pub(crate) fn number(
         count.entry(' ').or_default();
     }
     // A right-aligned hole's padding (patterns.md Errata 41).
-    if ops(code).any(|op| matches!(op, Op::Text { pieces, .. } if pieces.iter().any(|p| matches!(p, TextPiece::U16 { width, .. } if *width > 0))))
+    if ops(code).any(|op| has_piece(op, |p| matches!(p, TextPiece::U16 { width, .. } if *width > 0)))
         || descs.clone().any(|d| {
             matches!(d, DescPiece::U16 { width, .. } | DescPiece::CopyU16 { width, .. } if *width > 0)
         })
@@ -99,6 +101,12 @@ pub(crate) fn number(
         .map(|p| p.iter().map(|c| number[c]).collect())
         .collect();
     Ok((texts, font))
+}
+
+/// Whether `op` formats a text with a piece `f` names (a `text`'s or a
+/// `say`'s).
+fn has_piece(op: &Op, f: impl Fn(&TextPiece) -> bool) -> bool {
+    op.text_pieces().is_some_and(|ps| ps.iter().any(f))
 }
 
 fn ops(code: &[ScriptCode]) -> impl Iterator<Item = &Op> {

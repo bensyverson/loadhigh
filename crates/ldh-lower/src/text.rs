@@ -71,6 +71,7 @@ impl Literals {
         if let Some(&n) = self.desc_at.get(&o) {
             return Ok(n);
         }
+        crate::text_store::note_holes(&desc);
         self.descs.push(desc);
         let n = self.descs.len();
         if n > usize::from(u16::MAX) {
@@ -281,7 +282,10 @@ impl Lower<'_> {
 
     /// A text's pieces, the most glyphs they show, and whether its length
     /// is known only at run time (a hole, or a stored text).
-    fn pieces(&mut self, e: &ast::Expr) -> Result<(Vec<TextPiece>, u16, bool), LowerError> {
+    pub(crate) fn pieces(
+        &mut self,
+        e: &ast::Expr,
+    ) -> Result<(Vec<TextPiece>, u16, bool), LowerError> {
         let o = &e.origin;
         let mut out = Vec::new();
         let mut len: u16 = 0;

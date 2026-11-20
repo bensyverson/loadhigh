@@ -44,7 +44,9 @@ pub use sprite_parts::{PartSlot, PartsArt, SlotObject, SpriteParts, UNIT_BYTES};
 pub use sprites::{Anim, ArtObject, Object, Sheet, SheetArt, Sprites};
 pub use term::{EndAction, Seamless, Term};
 pub use text_store::{DescPiece, TextDesc};
-pub use text_waits::{MenuWait, SayWait, StoredSay, TEXT_WAIT_STATE, TextWait, TextWaitRun};
+pub use text_waits::{
+    DYN_HEAD, DynSay, MenuWait, SayWait, StoredSay, TEXT_WAIT_STATE, TextWait, TextWaitRun,
+};
 
 /// The tile a background map cell never written shows: kept blank (all
 /// shade 0) as the interpreter draws such a cell, so nothing else is

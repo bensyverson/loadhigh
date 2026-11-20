@@ -30,6 +30,10 @@ thread_local! {
     static STAGED: Cell<bool> = const { Cell::new(false) };
     /// Whether some text met so far needed a staging value.
     static WANT_STAGE: Cell<bool> = const { Cell::new(false) };
+    /// Whether this lowering wraps a `say` of a stored text on the ROM.
+    static WRAPPED: Cell<bool> = const { Cell::new(false) };
+    /// Whether some descriptor met so far holds more than literal runs.
+    static WANT_WRAP: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The texts a statement may build with copies at once (a record or an
@@ -55,6 +59,10 @@ pub(crate) fn text_bytes() -> u16 {
 pub(crate) struct Layout {
     pub copy: u16,
     pub staged: bool,
+    /// Whether the program stores a text that is more than literal runs,
+    /// so no compile-time wrap knows what a `say` of a stored text shows
+    /// (it wraps at the `await`, question 863 (a)).
+    pub wrapped: bool,
 }
 
 /// Lays text values out by `l`, from now on in this thread, and forgets
@@ -62,8 +70,10 @@ pub(crate) struct Layout {
 pub(crate) fn set_layout(l: Layout) {
     COPY.with(|c| c.set(l.copy));
     STAGED.with(|c| c.set(l.staged));
+    WRAPPED.with(|c| c.set(l.wrapped));
     NEED.with(|c| c.set(0));
     WANT_STAGE.with(|c| c.set(false));
+    WANT_WRAP.with(|c| c.set(false));
 }
 
 /// The layout the lowering since [`set_layout`] asked for.
@@ -71,6 +81,20 @@ pub(crate) fn needed() -> Layout {
     Layout {
         copy: NEED.with(Cell::get),
         staged: WANT_STAGE.with(Cell::get),
+        wrapped: WANT_WRAP.with(Cell::get),
+    }
+}
+
+/// Whether a `say` of a stored text wraps on the ROM, not at compile time.
+pub(crate) fn wrapped() -> bool {
+    WRAPPED.with(Cell::get)
+}
+
+/// A descriptor of more than literal runs was met: the next pass wraps a
+/// `say` of a stored text at the `await`.
+pub(crate) fn note_holes(desc: &TextDesc) {
+    if desc.iter().any(|d| !matches!(d, DescPiece::Lit(_))) {
+        WANT_WRAP.with(|c| c.set(true));
     }
 }
 

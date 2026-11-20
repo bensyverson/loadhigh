@@ -325,6 +325,18 @@ pub(crate) fn box_differences(
     ticks: u32,
     top: usize,
 ) -> Option<Vec<String>> {
+    box_series(name, source, presses, &[ticks], top)
+}
+
+/// [`box_differences`] at each of `at` ticks, the ROM built once; each
+/// difference names its tick. None when the test skips.
+pub(crate) fn box_series(
+    name: &str,
+    source: &str,
+    presses: &[(u32, &[&str])],
+    at: &[u32],
+    top: usize,
+) -> Option<Vec<String>> {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return None;
@@ -333,63 +345,65 @@ pub(crate) fn box_differences(
     let checked = ldh_check::check(&parses);
     let lir = crate::built_roms::optimized(ldh_lower::lower(&checked).expect("lowers"));
     let asm = ldh_gb::emit(&lir).expect("emits");
-    let case = format!("{name}-{ticks}");
-    let work = workdir("text-waits", &case);
-    let rom = build(&bin, &work, &case, &asm)?;
+    let work = workdir("text-waits", name);
+    let rom = build(&bin, &work, name, &asm)?;
     let layout = ldh_lower::layout_map(&lir);
     let sym = std::fs::read_to_string(rom.with_extension("sym")).unwrap();
     let plan = Plan::new(&layout, &Symbols::parse(&sym)).unwrap();
-    let mut serve = Serve::start(&bin, &work, Some((&case, &rom))).unwrap();
-    let input = Input::from_json(&input(ticks, presses)).unwrap();
-    run_rom(&mut serve, &plan, &input).unwrap();
     let (cols, rows) = (20usize, 18 - top);
-    let reads = (0..rows)
-        .flat_map(|r| (0..cols).map(move |c| format!("u8[${:04X}]", 0x9C00 + 32 * r + c)))
-        .collect();
-    let body = serve
-        .call(Op::Read(ReadArgs {
-            reads,
-            since: None,
-            allow_uninit: false,
-        }))
-        .unwrap();
-    let rom_cells: Vec<u8> = body
-        .reads
-        .unwrap()
-        .into_iter()
-        .map(|r| r.value.expect("a map byte") as u8)
-        .collect();
-    let mut interp = ldh_interp::Interp::new(&checked).unwrap();
-    for t in 0..ticks {
-        let held = held_at(&input, t);
-        interp.tick(&held).unwrap();
-    }
-    let mut art = ldh_interp::Art::default();
-    art.fonts.insert("coded".into(), coded_font(&lir.font));
-    let frame = interp.frame(&art);
-    let width = usize::from(frame.width);
     let mut differ = Vec::new();
-    for r in 0..rows {
-        for c in 0..cols {
-            let px = |x: usize, y: usize| frame.shades[((top + r) * 8 + y) * width + c * 8 + x];
-            let byte = (0..8).fold(0u8, |acc, x| (acc << 1) | u8::from(px(x, 0) == 3));
-            let marked = (0..8).all(|x| px(x, 1) == 3);
-            let want = if marked {
-                let i = lir
-                    .font
-                    .iter()
-                    .position(|&f| (f as u32 & 0xFF) as u8 == byte)
-                    .expect("a font glyph");
-                lir::FIRST_GLYPH + i as u8
-            } else {
-                lir::BLANK_TILE
-            };
-            let got = rom_cells[r * cols + c];
-            if got != want {
-                differ.push(format!(
-                    "cell ({c}, {}): ROM glyph {got}, interpreter glyph {want}",
-                    top + r
-                ));
+    for &ticks in at {
+        let case = format!("{name}-{ticks}");
+        let mut serve = Serve::start(&bin, &work, Some((&case, &rom))).unwrap();
+        let input = Input::from_json(&input(ticks, presses)).unwrap();
+        run_rom(&mut serve, &plan, &input).unwrap();
+        let reads = (0..rows)
+            .flat_map(|r| (0..cols).map(move |c| format!("u8[${:04X}]", 0x9C00 + 32 * r + c)))
+            .collect();
+        let body = serve
+            .call(Op::Read(ReadArgs {
+                reads,
+                since: None,
+                allow_uninit: false,
+            }))
+            .unwrap();
+        let rom_cells: Vec<u8> = body
+            .reads
+            .unwrap()
+            .into_iter()
+            .map(|r| r.value.expect("a map byte") as u8)
+            .collect();
+        let mut interp = ldh_interp::Interp::new(&checked).unwrap();
+        for t in 0..ticks {
+            let held = held_at(&input, t);
+            interp.tick(&held).unwrap();
+        }
+        let mut art = ldh_interp::Art::default();
+        art.fonts.insert("coded".into(), coded_font(&lir.font));
+        let frame = interp.frame(&art);
+        let width = usize::from(frame.width);
+        for r in 0..rows {
+            for c in 0..cols {
+                let px = |x: usize, y: usize| frame.shades[((top + r) * 8 + y) * width + c * 8 + x];
+                let byte = (0..8).fold(0u8, |acc, x| (acc << 1) | u8::from(px(x, 0) == 3));
+                let marked = (0..8).all(|x| px(x, 1) == 3);
+                let want = if marked {
+                    let i = lir
+                        .font
+                        .iter()
+                        .position(|&f| (f as u32 & 0xFF) as u8 == byte)
+                        .expect("a font glyph");
+                    lir::FIRST_GLYPH + i as u8
+                } else {
+                    lir::BLANK_TILE
+                };
+                let got = rom_cells[r * cols + c];
+                if got != want {
+                    differ.push(format!(
+                        "tick {ticks}: cell ({c}, {}): ROM glyph {got}, interpreter glyph {want}",
+                        top + r
+                    ));
+                }
             }
         }
     }

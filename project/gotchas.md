@@ -279,3 +279,11 @@ After the 2026-11-19 move, `git config core.hooksPath` was unset in the main che
 ## 2026-11-20 — A new expression position must reach `stmt_roots` and `expr_children`, or the spawn index misses it
 
 The spawn index (ldh-ir spawns.rs) and the lowering's walks read a statement's expressions only through ldh-ir reach.rs ▸ `stmt_roots` and an expression's operands only through `expr_children`; a position they omit (rv179 F1: a `for` source, an index inside an assigned or `&` place, a `kill` or `await say/fade/menu/dialog` operand, a `text` speed) hides every default and spawn in it (a proc call reaches such a position only through a default, D-PROC-IN-EXPRESSION). A handler's `when` and a scene's `map` index stand outside any block: spawns_build.rs ▸ `owner` reads them. `stmt_roots` now matches every `StmtKind` without a wildcard, so a new statement form is a compile error there. A test's `TestStmt`s are left out on purpose (not scene code), and `music NAME` and `play NAME` take names, so they hold no call.
+
+## 2026-11-20 — text_waits.rs's box readers take the window map's first row as the scene's box top
+
+`box_differences` and `box_series` (crates/ldh-oracle/tests/it/text_waits.rs) read the window map from `$9C00` and match its row 0 to screen row `top`, so a sample taken after a `goto` into a scene whose `messages … at row` differs reads the wrong rows and reports every cell of the box as different (leaf `bYBZJg`: a scene with its box at row 15 sampled with `top` 16). Sample each scene with its own top.
+
+## 2026-11-20 — A program of about 40 stored templates fills ROM0
+
+Each stored template adds literals and a descriptor to ROM0, and past about 40 the build fails with `Unable to place "hud.asm:37:hud" (ROM0 section) anywhere (rgblink)`, which names a section that has nothing to do with text (leaf `bYBZJg`, a 72-text corpus; two ROMs of 36 build). Split a corpus across ROMs. Mutating `textwait.asm` with a `sed` of a bare `cp 2` rewrote another routine's `cp 2` too: target a line number (`sed -i '' '956s/…/…/'`) and diff after.

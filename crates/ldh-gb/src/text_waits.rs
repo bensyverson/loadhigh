@@ -4,7 +4,9 @@
 //! writes as it publishes), and the start and step ops. A program with no
 //! text wait emits none of it.
 
-use ldh_ir::lir::{MenuWait, Operand, Program, SayWait, StoredSay, TextWait, TextWaitRun};
+use ldh_ir::lir::{
+    DynSay, MenuWait, Operand, Program, SayWait, StoredSay, TextPiece, TextWait, TextWaitRun,
+};
 
 use crate::EmitError;
 use crate::asm::{Asm, hex};
@@ -22,6 +24,8 @@ const DESC: u16 = 20;
 const MENU: u16 = 22;
 const STATE: u16 = 24;
 const SRC: u16 = 26;
+/// The line breaker's variables (textwait.asm ▸ TWW_N), twelve bytes.
+const WRAP: u16 = 28;
 
 /// The palettes' shadow for an `await fade`'s shift (fade.asm ▸
 /// FadePalettes).
@@ -29,6 +33,18 @@ const SHADES: [u8; 4] = [0xE4, 0x90, 0x40, 0x00];
 
 pub(crate) fn any(p: &Program) -> bool {
     !p.text_waits.is_empty()
+}
+
+/// Whether some say wraps at run time (textwait.asm's line breaker).
+fn wraps(p: &Program) -> bool {
+    p.text_waits.iter().any(|w| dynamic(w).is_some())
+}
+
+fn dynamic(w: &TextWait) -> Option<&DynSay> {
+    match &w.run {
+        TextWaitRun::Say(s) => s.dynamic.as_deref(),
+        TextWaitRun::Menu(_) => None,
+    }
 }
 
 /// `TEXT_WAITS` and the scratch block's addresses, before the hardware
@@ -52,9 +68,37 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
         ("wTwMenu", MENU),
         ("wTwState", STATE),
         ("wTwSrc", SRC),
+        ("wTwWrap", WRAP),
     ] {
         a.op(format!("DEF {name} EQU {}", hex(base + off)));
     }
+    if wraps(p) {
+        a.op("DEF TEXT_WRAP EQU 1");
+    }
+    Ok(())
+}
+
+/// [`ldh_ir::lir::Op::TextWaitFormat`]: the say's text formatted, as K9's
+/// pieces are, and kept in its buffer for the steps to wrap.
+pub(crate) fn format(
+    a: &mut Asm,
+    p: &Program,
+    site: usize,
+    pieces: &[TextPiece],
+) -> Result<(), EmitError> {
+    let Some(d) = dynamic(wait(p, site)?) else {
+        return Err(EmitError::Lir(format!(
+            "a format of site {site}, which wraps at compile time"
+        )));
+    };
+    // The pieces go straight into the buffer; the text's glyphs are how
+    // far they got, and its first page starts at the first.
+    crate::text::format(a, p, pieces, Some(d.buf))?;
+    a.op("ldh a, [hTextPtr]");
+    a.op(format!("sub LOW({})", hex(d.buf)));
+    a.op(format!("ld [{}], a", hex(d.block)));
+    a.op("xor a");
+    a.op(format!("ld [{}], a", hex(d.block + 1)));
     Ok(())
 }
 
@@ -185,7 +229,41 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
             }
         }
     }
+    if wraps(p) {
+        classes(a, p);
+    }
     marks(a, p);
+}
+
+/// The break classes of the game font's glyphs and the pair table the
+/// line breaker reads (textwait.asm ▸ TwClass, TwNextLine): ldh-tables'
+/// `break_class` and `PAIR_TABLE`, so the ROM breaks where the interpreter
+/// does. A class is its index in `PAIR_CLASSES`, and 6 is a space; glyph 0
+/// (the blank tile) is `other`.
+fn classes(a: &mut Asm, p: &Program) {
+    use ldh_tables::{BreakClass, PAIR_TABLE, break_class};
+    let class = |c: char| match break_class(c) {
+        BreakClass::Space => 6,
+        other => other.pair_index().unwrap_or(5),
+    };
+    let row: Vec<String> = std::iter::once(5)
+        .chain(p.font.iter().map(|&c| class(c)))
+        .map(|c| c.to_string())
+        .collect();
+    // Each on a page of its own, so a lookup is a load of the low byte.
+    a.section("text waits", 1, "glyph classes", "ROM0, ALIGN[8]");
+    a.label("GlyphClass:");
+    for chunk in row.chunks(16) {
+        a.op(format!("db {}", chunk.join(", ")));
+    }
+    // A row of eight: the class before, then the class after.
+    a.section("text waits", 1, "pair breaks", "ROM0, ALIGN[8]");
+    a.label("PairBreak:");
+    for r in PAIR_TABLE {
+        let mut cells: Vec<String> = r.iter().map(|&b| u8::from(b).to_string()).collect();
+        cells.extend(["0".to_owned(), "0".to_owned()]);
+        a.op(format!("db {}", cells.join(", ")));
+    }
 }
 
 fn word(cell: u16) -> String {
@@ -193,6 +271,8 @@ fn word(cell: u16) -> String {
 }
 
 fn say(a: &mut Asm, i: &str, tear: u8, s: &SayWait) {
+    // Flag bit 1: the pages are found at run time (textwait.asm ▸ SD_FLAGS).
+    let tear = tear | u8::from(s.dynamic.is_some()) << 1;
     a.label(format!("TwDesc{i}"));
     a.op(format!("db 0, {tear}, {}, {}", s.every, s.rows.len()));
     a.op(format!("dw TwRows{i}, {}", lit_label(s.blank)));
@@ -204,16 +284,26 @@ fn say(a: &mut Asm, i: &str, tear: u8, s: &SayWait) {
         "0".into()
     };
     a.op(format!("dw TwPages{i}, {choice}"));
+    if let Some(d) = &s.dynamic {
+        a.op(format!("dw {}, {}, TwText{i}", word(d.block), word(d.buf)));
+    }
     a.label(format!("TwRows{i}"));
     if !s.rows.is_empty() {
         let rows: Vec<String> = s.rows.iter().map(|&r| word(r)).collect();
         a.op(format!("dw {}", rows.join(", ")));
     }
+    if let Some(d) = &s.dynamic {
+        a.label(format!("TwText{i}"));
+        let cells: Vec<String> = d.lines.iter().map(|&c| word(c)).collect();
+        a.op(format!("dw {}", cells.join(", ")));
+    }
     a.label(format!("TwPages{i}"));
-    let pages: Vec<String> = (0..s.pages.len())
-        .map(|p| format!("TwPage{i}_{p}"))
-        .collect();
-    a.op(format!("dw {}", pages.join(", ")));
+    if !s.pages.is_empty() {
+        let pages: Vec<String> = (0..s.pages.len())
+            .map(|p| format!("TwPage{i}_{p}"))
+            .collect();
+        a.op(format!("dw {}", pages.join(", ")));
+    }
     for (p, lines) in s.pages.iter().enumerate() {
         a.label(format!("TwPage{i}_{p}"));
         a.op(format!("db {}", lines.len()));

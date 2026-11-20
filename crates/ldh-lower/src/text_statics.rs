@@ -119,6 +119,7 @@ pub(crate) fn register_statics(
             _ => return Err(LowerError::Internal("a static text of no text".into())),
         }
         desc.retain(|d| !matches!(d, DescPiece::Lit(l) if lits.pieces[*l].is_empty()));
+        crate::text_store::note_holes(&desc);
         lits.descs.push(desc);
         lits.desc_at.insert(*o, lits.descs.len());
     }

@@ -44,8 +44,11 @@ impl Lower<'_> {
 /// Each `say` of a stored text's pages for every descriptor, once every
 /// text is lowered (patterns.md Errata 213): a descriptor of literal runs
 /// alone wraps as a literal does, so the say shows exactly what the
-/// interpreter's does; a program that stores a template with holes has a
-/// text no compile-time wrap knows, and is refused by name.
+/// interpreter's does. A program that stores a template with holes has a
+/// text no compile-time wrap knows: its says wrap at the `await` instead
+/// (dyn_says.rs), so none is laid out here once the lowering has found the
+/// holes (text_store.rs ▸ `Layout::wrapped`); the pass that finds them is
+/// lowered again, and its refusal below is never kept.
 pub(crate) fn fill_stored_says(
     m: &crate::model::Model<'_>,
     lits: &mut crate::text::Literals,

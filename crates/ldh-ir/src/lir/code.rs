@@ -244,6 +244,12 @@ pub enum Op {
     /// A built-in text wait's start: its state set for its first step
     /// ([`super::Program::text_waits`]'s index).
     TextWaitStart(usize),
+    /// A `say` or `dialog` whose text is known only at its `await` (holes,
+    /// or a stored text in a program that stores a template with holes),
+    /// before its [`Op::TextWaitStart`]: `pieces` formatted into the
+    /// site's glyph buffer ([`super::DynSay`]), which the step wraps into
+    /// pages at run time (ldh-gb textwait.asm ▸ TwNextLine).
+    TextWaitFormat { site: usize, pieces: Vec<TextPiece> },
     /// One step of a text wait, in the tick of its start and each later
     /// tick its trail runs: `done` = 1 when it ended in this step, else 0.
     TextWaitStep { site: usize, done: Operand },
