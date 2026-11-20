@@ -119,7 +119,6 @@ Ben accepted the main thread's recommendations.
 3. **R16: the compiler names every section for its source and maps linker messages through that name**, and guards `$0000–$00FF` (S1 5Q9 and its silent null-trail case). Applied to 06. R16 is a FAIL with this fallback adopted.
 4. **Process for the two open design decisions** (the scheduler's cost and the `double` flip delay): if the recommendation and its independent breaker agree, the main thread applies the change, marked as approved under this rule pending Ben's read; a disagreement waits for Ben in plain terms.
 
-
 ## Twelfth round: S4(2)'s gaps, the kernels' gaps, and the FAILs (2026-11-08, fifth session)
 
 Ben accepted the main thread's recommendations, including the places where they break from the findings' (marked *against the finding*). Sources: [S4(2)](2026-11-07-spike-s4-typecheck.md) ▸ Design gaps, 05 ▸ std.platformer and std.grid ▸ The bodies, [S7](2026-11-07-spike-s7-kernels.md), [S5](2026-11-07-spike-s5-budgets.md), [S0](2026-11-07-spike-s0-e2e.md), the [portability audit](2026-11-07-portability-audit.md).
@@ -302,7 +301,6 @@ Raised by `ldh-check` part 1 (leaf `YMuyXe`); [11-open-questions.md](design/11-o
 6. **Question 24: a nested `repeat n` or `for` body's wait counts for loop-must-wait,** as recommended. The loops are read as running at least once, so the static check reports only what is certainly wrong, and a zero-count spin is left to the interpreter's tick watchdog. S4's scroller stays legal.
 7. **Question 25: D-WRITES-EXCEED-BUDGET charges the group header H and prints it,** as recommended (360 + 18 × E + H = 458 for a full-screen `blit`). 08's template and S6's program 08 text are revised, with no S6 re-run.
 8. **Question 26: `cut` and the awaited `say`, `dialog`, `menu` and `fade` count as timed waits** until the lowering places their counters, as recommended. A spare timer costs 2 bytes, and a missing one would crash the compiler.
-
 
 ## Twenty-sixth round: the help layer, the invented names, open questions 27–29 (2026-11-09, twelfth session)
 
@@ -718,7 +716,6 @@ Ruled in conversation, from the mixed-arithmetic survey (`project/2026-11-11-mix
 9. **Both sides of `??` are one type,** a bare number adapting: `b?.hp ?? 0` is fine, and with `hp: u8` and `w: u16`, `b?.hp ?? w` is an error whose remedy casts (`(b?.hp ?? 0) as u16`, or `w as u8` where it fits). This replaces the integrator's wording in Fifty-first round 15 ("it is `b`'s type"); as built by leaf `5MZetN`, `d` is held to `a`'s value type. Ben: "both sides of ?? must be the same type. Otherwise we get into trouble."
 10. **Question 384 is ruled whole** by items 1 to 4 (item 4 holds the comparison exception); the plan is leaf `POnmeh`.
 
-
 ## Fifty-third round: questions 407 and 408 (2026-11-12, thirty-first session)
 
 Ruled in conversation, from the survey for question 368 (leaf `6BdOqA`). Ben first asked whether 407 allows type mixing; told it is an exact conversion 03 already states (a `Dir` is a unit `v2` in arithmetic), not a mix of number types, and that the strict alternative would be `pos + (d as v2)`. He asked what `frame` and `lit` are in 408; told they are an actor's current frame and a frame its sprite declares, one type, so the gap is only 04's equality table.
@@ -772,7 +769,6 @@ Asked at the session's end, each with a recommendation.
 ## Fifty-eighth round: Unknown as poison (2026-11-12, thirty-second session)
 
 1. **A type the checker cannot work out is never a silent Unknown.** It is an error in the program (a diagnostic is reported, and Unknown then silences the checks that follow, so one fault gives one error), an error in the checker (a defect the tests fail on), or an expression too indirect to type in one pass, which is its own diagnostic (D-ANNOTATION-NEEDED where a type is left open, D-NESTING-TOO-DEEP past the depth limit). Ben: "If we can't work out what a type is in the checker, that sounds like either an error in the program, an error in the checker, or a sign that the type is too indirect to check, which is its own error (Swift has 'this expression cannot be type-checked in a timely manner. Please break it up' or however they phrase it)." This rules the core-language plan's question 1 as recommended, and reads 03 ▸ Inference rule 4 so (03 Revision 101; part 12 ▸ Typing). The 633 Unknown expressions in clean corpus programs are the elaborator's work.
-
 
 ## Fifty-ninth round: fit's conversions and literal defaults (2026-11-12, thirty-third session)
 
@@ -971,7 +967,6 @@ The integrator put three questions to Ben with its recommendations (handoff 37);
 Also: `qNbiK8` (the camera and the drawing model) comes next, to unblock the platformer's half of the oracle (the edition-1 plan's direction note).
 
 Leaves: `c5GAGs` (1), `k54fE2` (2), `a2iggP` (3).
-
 
 ## Eighty-fourth round: the music app joins edition 1 (2026-11-14, forty-fourth session)
 
@@ -1234,7 +1229,6 @@ Ben: "920 (a), 921 (c), 952 (a): go with your recommendations".
 2. **Question 921 (c)**: a `dialog` choice's or a `menu`'s item with holes stays refused by name until a real program needs it.
 3. **Question 952 (a)**: the checker refuses a field default whose code can go to a scene, run a `cut` or await a task.
 
-
 ## Hundred-seventeenth round: suspend in a default, a spawn's arguments, and nested stored texts (2026-11-20, sixty-seventh session)
 
 Ben chose the recommended option of each, put by the main thread from reviews rv185 and rv186.
@@ -1267,4 +1261,4 @@ On [project/2026-11-20-diagnostics-audit.md](2026-11-20-diagnostics-audit.md), l
 6. **`ldh fix --only CODE` only filters** (Question 7, (a)): suggestions still need `--all`, under `--only` too (Hundred-ninth round 4); 08 rule 5 and 08 ▸ `ldh fix` take the audit's Part 2 edits.
 7. **L-INEXACT-DEFAULT-FIELD is retired** (Question 8): W-INEXACT-LITERAL already fires at a field default, with a fix.
 
-Question 5 (the 33 rewordings) is open: Ben asked to see them first.
+8. **The 33 rewordings are accepted as a batch** (Question 5, (a)), with three amendments from the main thread's review, which Ben agreed: D-RASTER-TARGET's nearest target is a suggestion, not the proposed fix (item 1); the rename codes name the collision and invent no name in the message ("this local hides field cpu; give it its own name"), a placeholder appearing only in the suggestion; D-SYNTAX's `func`/`def`/`function` slip names both `fn` (no side effects) and `proc`. D-PROC-WAITS keeps its proposed default fix (`proc` → `task` and `await` at each call), safe because the program did not compile before. Filed under Stage 5 as "Apply the diagnostics audit", one leaf per family, the four wrong rows first.
