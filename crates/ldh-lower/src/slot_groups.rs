@@ -56,10 +56,17 @@ pub(crate) fn groups(m: &Model<'_>) -> Result<Vec<GroupSrc>, LowerError> {
     for ((kind, pool), mut scenes) in found {
         scenes.sort();
         let capacity = pool.map_or(1, |p| m.p.pools[p.index()].capacity);
-        let first_index = out
+        // The trace numbers a kind's slots across all its declared pools,
+        // then its single slot, as the interpreter does (ldh-interp
+        // model.rs ▸ walk_groups), so a pool no scene spawns into still
+        // takes its numbers (review rv174 F2).
+        let rank = pool_rank(pool);
+        let first_index = m
+            .pools
             .iter()
-            .filter(|g| g.kind == kind)
-            .map(|g| g.capacity as usize)
+            .enumerate()
+            .filter(|&(i, &p)| m.kind_ix(m.p.pools[p.index()].kind) == kind && i < rank)
+            .map(|(_, &p)| usize::from(m.p.pools[p.index()].capacity))
             .sum();
         out.push(GroupSrc {
             kind,

@@ -10,7 +10,9 @@ fn unsupported(what: &'static str) -> Result<(), RunError> {
 fn the_constructs_not_built_yet_are_named_one_by_one() {
     assert!(!not_yet_built(&Unsupported::new(OPTIONAL_VALUE, "")));
     assert!(not_yet_built(&Unsupported::new("an `await` (stage C)", "")));
-    assert!(not_yet_built(&Unsupported::new(
+    // Every scene setting runs since `sprites cycle` (question 875), so
+    // the interpreter no longer stops on one.
+    assert!(!not_yet_built(&Unsupported::new(
         "a scene setting (part 2)",
         ""
     )));
@@ -90,8 +92,12 @@ fn a_program_that_does_not_parse_is_not_judged() {
 
 #[test]
 fn a_construct_not_built_yet_stops_the_run_and_breaks_nothing() {
-    // `hud` runs since leaf JOXGM2; `sprites cycle` does not yet.
-    let src = RUNS.replace("scene A {\n", "scene A {\n  sprites cycle\n");
+    // `hud` runs since leaf JOXGM2 and `sprites cycle` since leaf jGCy30;
+    // a `say` in a scene with no message box does not.
+    let src = RUNS.replace(
+        "  loop { yield }\n",
+        "  await say(\"HI\")\n  loop { yield }\n",
+    );
     let j = judge(&src);
     assert!(j.accepted && j.typed && !j.ran, "{j:?}");
     assert_eq!(j.failures, []);

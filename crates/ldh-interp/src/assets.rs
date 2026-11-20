@@ -321,10 +321,13 @@ fn outside(grid: &Grid, cx: i64, cy: i64) -> R<Option<u16>> {
 /// tick (04 §7 ▸ A scene resets itself at every start); `hud` reserves rows
 /// that only drawing reads, and `voices` the voices std.sound's calls may
 /// act on (sound.rs), and `raster` the bands phase 6 fills (raster.rs).
-/// `sprites cycle` is not run yet.
+/// `sprites cycle`'s state resets, for every scene (cycle.rs).
 pub fn start_settings<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize) -> R<()> {
     let typed = model.typed;
     let decl = &typed.scenes[index];
+    // `sprites cycle`'s state resets at each scene start (04 §7 ▸ Sprites),
+    // and a scene with none has none.
+    world.cycling = crate::cycle::start(model, index);
     for s in &decl.settings {
         match s {
             SceneSetting::Map(e) => {
@@ -354,10 +357,8 @@ pub fn start_settings<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize
             | SceneSetting::Messages { .. }
             | SceneSetting::Voices(_)
             | SceneSetting::Raster(_) => {}
-            _ => {
-                let at = crate::model::origin_text(model.program, &decl.origin);
-                return Err(Unsupported::new("a scene setting (part 2)", at).into());
-            }
+            // Its state is reset above, and phase 6 runs it (cycle.rs).
+            SceneSetting::SpritesCycle { .. } => {}
         }
     }
     Ok(())

@@ -6,8 +6,10 @@
 //! sprite's frame is its slot objects, each showing the unit its slot's
 //! entry gives under the look its tiles were loaded at (parts.rs ▸
 //! Loaded), a blank entry still an object, so the table counts alike on
-//! both executors (question 783 (a)). Not built: `sprites cycle`'s order, which the interpreter does not run yet
-//! (assets.rs ▸ start_settings), so a cycled scene draws in table order.
+//! both executors (question 783 (a)). A scene with `sprites cycle` places
+//! its actors in the order its last phase 6 gave (cycle.rs).
+
+use std::collections::BTreeMap;
 
 use ldh_ir::ast::AssetData;
 use ldh_ir::lir::PartsArt;
@@ -50,17 +52,96 @@ impl Object<'_> {
     }
 }
 
-/// The table, in order.
+/// One visible actor this tick, by its place in the walk, and its
+/// objects' count: what `sprites cycle`'s order reads (cycle.rs).
+pub struct Seen {
+    pub group: usize,
+    pub slot: usize,
+    pub objects: usize,
+}
+
+/// One visible actor and the objects its frame places.
+struct Shown<'g> {
+    group: usize,
+    slot: usize,
+    objects: Vec<Object<'g>>,
+}
+
+/// The table, in order: in a scene with `sprites cycle`, the actors its
+/// last phase 6 placed (cycle.rs ▸ step), else every visible actor in the
+/// walk's order up to the first whose objects do not all fit.
 pub fn table<'g>(model: &Model<'_>, world: &'g World<'_>, art: &'g Art) -> Vec<Object<'g>> {
+    let mut all = shown(model, world, &art.images);
+    if let Some(cycle) = &world.cycling.cycle {
+        let placed = match &world.cycling.placed {
+            Some(p) => p.clone(),
+            // No phase 6 has run in this scene, or the run was given no
+            // sheets: the order the state gives now, the state kept.
+            None => {
+                let seen = all.iter().map(Shown::seen).collect::<Vec<_>>();
+                crate::cycle::arrange(model, world, &mut cycle.clone(), &seen)
+            }
+        };
+        return placed
+            .iter()
+            .filter_map(|&(g, s)| all.iter().position(|a| (a.group, a.slot) == (g, s)))
+            .collect::<Vec<_>>()
+            .into_iter()
+            .flat_map(|i| std::mem::take(&mut all[i].objects))
+            .collect();
+    }
+    let room = usize::from(model.profile().oam.sprites);
+    let mut objects = Vec::new();
+    for a in all {
+        if objects.len() + a.objects.len() > room {
+            break;
+        }
+        objects.extend(a.objects);
+    }
+    objects
+}
+
+/// Each visible actor's objects' count, in the walk's order, drawn from
+/// `images` (a sheet by its sprite's name) or a parted sprite's art.
+pub fn visible(
+    model: &Model<'_>,
+    world: &World<'_>,
+    images: &BTreeMap<String, ConvertedImage>,
+) -> Vec<Seen> {
+    shown(model, world, images)
+        .iter()
+        .map(Shown::seen)
+        .collect()
+}
+
+impl Shown<'_> {
+    fn seen(&self) -> Seen {
+        Seen {
+            group: self.group,
+            slot: self.slot,
+            objects: self.objects.len(),
+        }
+    }
+}
+
+/// Every visible actor with a sprite placed whole at `floor(pos) −
+/// floor(camera)`, kinds in declaration order and slots in index order;
+/// an actor off the screen, not `visible`, or whose sprite has no art is
+/// left out.
+fn shown<'g>(
+    model: &Model<'_>,
+    world: &'g World<'_>,
+    images: &'g BTreeMap<String, ConvertedImage>,
+) -> Vec<Shown<'g>> {
     let p = model.profile();
     let (w, h) = (
         i32::from(p.screen.width_px()),
         i32::from(p.screen.height_px()),
     );
     let (cx, cy) = camera_px(&world.camera);
-    let mut objects = Vec::new();
+    let mut out = Vec::new();
     let ow = i32::from(p.oam.object_width);
-    for group in &world.groups {
+    for (gi, group) in world.groups.iter().enumerate() {
         let def = &model.kinds[group.kind];
         let Some(sprite) = def.sprite else {
             continue;
@@ -72,12 +153,15 @@ pub fn table<'g>(model: &Model<'_>, world: &'g World<'_>, art: &'g Art) -> Vec<O
         };
         let source = match world.placement.parts.get(&asset.name) {
             Some(parts) => Source::Parts(sprite.index(), parts),
-            None => match art.images.get(&asset.name) {
+            None => match images.get(&asset.name) {
                 Some(image) => Source::Sheet(image, image.frame_px(declared, ow)),
                 None => continue,
             },
         };
-        for actor in group.slots.iter().flatten().filter(|a| a.live && !a.killed) {
+        for (si, actor) in group.slots.iter().enumerate() {
+            let Some(actor) = actor.as_ref().filter(|a| a.live && !a.killed) else {
+                continue;
+            };
             let field = |name: &str| def.field(name).map(|i| &actor.state.fields[i]);
             if let Some(Val::Num(v)) = field("visible")
                 && v.raw() == 0
@@ -94,17 +178,17 @@ pub fn table<'g>(model: &Model<'_>, world: &'g World<'_>, art: &'g Art) -> Vec<O
             let flip = matches!(field("flip"), Some(Val::Num(f)) if f.raw() != 0);
             let at = (floor(px) - cx, floor(py) - cy);
             let (fw, fh) = source.frame_px();
-            let placed = source.objects(world, frame, at, flip, ow);
             if at.0 + fw <= 0 || at.0 >= w || at.1 + fh <= 0 || at.1 >= h {
                 continue;
             }
-            if objects.len() + placed.len() > usize::from(p.oam.sprites) {
-                return objects;
-            }
-            objects.extend(placed);
+            out.push(Shown {
+                group: gi,
+                slot: si,
+                objects: source.objects(world, frame, at, flip, ow),
+            });
         }
     }
-    objects
+    out
 }
 
 /// Where a kind's frames come from: a converted sheet and its frame

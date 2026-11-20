@@ -92,6 +92,7 @@ mod shifts;
 mod slot_groups;
 mod spawn_values;
 mod spills;
+mod sprite_cycle;
 mod sprite_looks;
 mod sprites;
 mod statics;

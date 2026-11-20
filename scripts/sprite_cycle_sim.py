@@ -8,6 +8,7 @@ quote this script; the runtime's build must reproduce `Cycle.order`.
 
     python3 -B -I scripts/sprite_cycle_sim.py          # the report
     python3 -B -I scripts/sprite_cycle_sim.py --json   # the same, as JSON
+    python3 -B -I scripts/sprite_cycle_sim.py --fixture > crates/ldh-interp/tests/it/sprite_cycle/sequences.json
 
 Hardware (Pan Docs ▸ Object Attribute Memory, read 2026-11-09): the table holds
 40 objects; on each line the PPU scans the table in order and selects the first
@@ -210,6 +211,56 @@ def trace(at, q, ticks):
     return out
 
 
+def fixture(ticks=48):
+    """`Cycle.order`'s sequences, frozen for the interpreter's test
+    (crates/ldh-interp/tests/it/sprite_cycle/sequences.json): per scenario
+    its Q and D, and per tick the kept actors' objects, each visible cycled
+    actor as [ordinal, objects] (null when the same as the tick before), the ordinals placed in table order (null
+    for the empty table a keep over the table gives) and the state after."""
+    scenarios = [(name, sc) for name, sc, _ in family()
+                 if name in FIXTURE_SCENARIOS]
+    big = [Actor(-1, 0, 8, cols=6, rows=6, kept=True), Actor(0, 0, 60, cols=4, rows=2)]
+    big += [Actor(i, 8 * i, 60) for i in range(1, 7)]
+    scenarios.append(("an actor larger than the kept kinds leave", ((lambda t: big), 7)))
+    over = [Actor(-1, 0, 8, cols=8, rows=6, kept=True)] + [Actor(i, 8 * i, 60) for i in range(3)]
+    scenarios.append(("a keep over the table", ((lambda t: over), 3)))
+    out = []
+    for name, (at, q) in scenarios:
+        cyc, rows, last = Cycle(q), [], None
+        for t in range(ticks):
+            actors = at(t)
+            kept = sum(a.objects for a in actors if a.kept)
+            cycled = sorted([a.ordinal, a.objects] for a in actors if not a.kept)
+            placed = cyc.order(actors)
+            rows.append({
+                "kept": kept,
+                "actors": None if cycled == last else cycled,
+                "placed": None if kept > TABLE else [a.ordinal for a in placed if not a.kept],
+                "state": list(cyc.state()),
+            })
+            last = cycled
+        out.append({"name": name, "q": q, "d": cyc.d, "ticks": rows})
+    return {"_generated_by": "python3 -B -I scripts/sprite_cycle_sim.py --fixture",
+            "table": TABLE, "scenarios": out}
+
+
+# The family's scenarios the fixture freezes: under and over the table, kept
+# actors on and off the line, wide and tall actors, and actors that come and go.
+FIXTURE_SCENARIOS = (
+    "H6: 12 on a line, ship kept",
+    "H6 with ordinals 3 apart",
+    "paper shmup's fullest tick (darts on the bullets' line)",
+    "20 on one line",
+    "40 on one line",
+    "over: 80 on 2 lines, ship on one",
+    "over: 120 on 6 lines",
+    "mixed 1/2/8-object, seed 0",
+    "mixed 1/2/8-object, seed 3",
+    "churn, seed 0",
+    "heaven: 100 drifting, seed 1",
+)
+
+
 def h6_condition(actors, d):
     """True if every line L holds n + K + h <= 2r + 1: n its cycled objects, K the
     most of them any d consecutive ordinals hold, h its widest actor, r its room.
@@ -357,7 +408,12 @@ def report(ticks=2000):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--fixture", action="store_true",
+                    help="print Cycle.order's sequences, the interpreter's test fixture")
     args = ap.parse_args()
+    if args.fixture:
+        print(json.dumps(fixture(), separators=(",", ":")))
+        return
     rows = report()
     h6 = check_h6_condition(trials=300, seed=1)
     if args.json:

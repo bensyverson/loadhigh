@@ -389,11 +389,12 @@ fn lower_once(
                 map: scene_maps[s].take(),
                 hud_rows: windows[s].hud_top,
                 window_rows: windows[s].rows,
+                cycle: None,
                 groups,
             }
         })
         .collect();
-    let scenes: Vec<Scene> = scenes
+    let mut scenes: Vec<Scene> = scenes
         .into_iter()
         .map(|mut s| {
             s.raise_marks = s.dispatches.iter().flat_map(|d| &d.entries).any(|e| e.mark);
@@ -418,6 +419,8 @@ fn lower_once(
         || crate::seamless::any(&m);
     let (queue, end) = crate::glyphs::queue(&code, profile, &mut symbols, end, draws)?;
     let end = crate::sprites::shadow_oam(sprites.as_ref(), profile, &mut symbols, end)?;
+    crate::sprite_cycle::attach(&m, &statics, sprites.as_ref(), &mut scenes)?;
+    let end = crate::sprite_cycle::place(&scenes, &mut symbols, end);
     let end = crate::text_waits::place(&mut literals.waits, profile, &mut symbols, end)?;
     symbols.sort_by_key(|s| s.address);
     let groups = statics

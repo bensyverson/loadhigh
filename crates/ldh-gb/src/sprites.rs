@@ -5,7 +5,7 @@
 //! declaration order and slots in index order (04 §7 ▸ Sprites), calling
 //! `ObjActor` for each slot of a kind that draws.
 
-use ldh_ir::lir::{Object, Program, Sheet, Sprites};
+use ldh_ir::lir::{Object, Program, Sheet, SpriteCycle, Sprites};
 use ldh_tables::Scalar;
 
 use crate::EmitError;
@@ -103,6 +103,12 @@ pub fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     a.op(format!("DEF OAM_BYTES EQU {}", u16::from(s.objects) * 4));
     let vram = TILE_BLOCK + u32::from(s.first_tile) * TILE_BYTES;
     a.op(format!("DEF SPRITE_VRAM EQU {}", hex(vram as u16)));
+    if cycles(p) {
+        if p.memory.symbol("wCycle").is_none() {
+            return Err(EmitError::Lir("a sprites cycle with no wCycle".into()));
+        }
+        a.op("DEF CYCLE EQU 1");
+    }
     Ok(())
 }
 
@@ -200,6 +206,11 @@ pub fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
     Ok(())
 }
 
+/// Whether some scene has a `sprites cycle` the program draws.
+pub fn cycles(p: &Program) -> bool {
+    p.sprites.is_some() && p.scenes.iter().any(|s| s.cycle.is_some())
+}
+
 /// `Phase6`, the switch on the scene, and each scene's `P6_<scene>`.
 pub fn phase6(a: &mut Asm, p: &Program, file: &str) {
     let Some(s) = &p.sprites else {
@@ -210,6 +221,10 @@ pub fn phase6(a: &mut Asm, p: &Program, file: &str) {
     a.op("ld a, [wScene]");
     crate::lifecycle::scene_switch(a, p, "P6_");
     for (si, scene) in p.scenes.iter().enumerate() {
+        if let Some(cycle) = &scene.cycle {
+            cycled_phase6(a, p, s, si, cycle);
+            continue;
+        }
         a.label(format!("P6_{si}"));
         a.op("xor a");
         a.op("ldh [hOamPtr], a");
@@ -228,5 +243,51 @@ pub fn phase6(a: &mut Asm, p: &Program, file: &str) {
         }
         a.label(done);
         a.op("jp OamRest");
+    }
+}
+
+/// A cycled scene's `P6_<scene>` (04 §7 ▸ Sprites): its kept kinds'
+/// actors in slot order, then sprites.asm ▸ CycleOrder over its
+/// `Cycle_<scene>` table; kept actors past the table empty it and leave
+/// the state as it was, as the interpreter's (ldh-interp cycle.rs). The
+/// table: db Q, D; then per ordinal dw its slot's base and its kind's
+/// sheet, both 0 for a kind whose sheet has no art.
+fn cycled_phase6(a: &mut Asm, p: &Program, s: &Sprites, si: usize, cycle: &SpriteCycle) {
+    a.label(format!("P6_{si}"));
+    a.op("xor a");
+    a.op("ldh [hOamPtr], a");
+    let empty = a.fresh();
+    for &g in &cycle.kept {
+        let group = &p.groups[g];
+        let Some(sheet) = s.kinds.get(group.kind).copied().flatten() else {
+            continue;
+        };
+        for &slot in &group.slots {
+            a.op(format!("ld hl, {}", hex(slot)));
+            a.op(format!("ld de, {}", sheet_label(sheet)));
+            a.op("call ObjActor");
+            a.op(format!("jp c, {empty}"));
+        }
+    }
+    if cycle.ordinals > 0 {
+        a.op(format!("ld hl, Cycle_{si}"));
+        a.op("call CycleOrder");
+    }
+    a.op("jp OamRest");
+    a.label(&empty);
+    a.op("xor a");
+    a.op("ldh [hOamPtr], a");
+    a.op("jp OamRest");
+    a.label(format!("Cycle_{si}"));
+    a.op(format!("db {}, {}", cycle.ordinals, cycle.step));
+    for &(g, _) in &cycle.cycled {
+        let group = &p.groups[g];
+        let sheet = s.kinds.get(group.kind).copied().flatten();
+        for &slot in &group.slots {
+            match sheet {
+                Some(sh) => a.op(format!("dw {}, {}", hex(slot), sheet_label(sh))),
+                None => a.op("dw 0, 0"),
+            }
+        }
     }
 }

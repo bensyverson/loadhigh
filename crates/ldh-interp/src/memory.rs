@@ -272,6 +272,9 @@ pub struct World<'a> {
     /// The camera streamer of the scene's map, when it is wider than the
     /// screen (stream.rs).
     pub stream: Option<crate::stream::Stream>,
+    /// The scene's `sprites cycle` state and its last order (cycle.rs),
+    /// reset at each scene start. Never traced yet.
+    pub cycling: crate::cycle::Cycling,
 }
 
 impl<'a> World<'a> {

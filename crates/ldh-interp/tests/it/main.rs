@@ -129,6 +129,8 @@ mod seamless;
 mod seamless_fade;
 mod semantics;
 mod sound;
+mod sprite_cycle;
+mod sprite_cycle_world;
 mod start_defaults;
 mod std_start_order;
 mod stored_text;

@@ -329,6 +329,14 @@ pub fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError>
     }
     a.op(format!("ld a, {si}"));
     a.op("ld [wScene], a");
+    if s.cycle.is_some() && p.sprites.is_some() {
+        // `sprites cycle`'s state resets at each scene start (04 §7 ▸
+        // Sprites): the anchor, the cut, the flag and the distance.
+        a.op("xor a");
+        for i in 0..4 {
+            a.op(format!("ld [wCycle + {i}], a"));
+        }
+    }
     if s.clear_len > 0 {
         let c = a.fresh();
         a.op(format!("ld hl, {}", hex(p.memory.union_start)));

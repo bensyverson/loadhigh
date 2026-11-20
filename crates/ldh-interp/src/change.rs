@@ -36,6 +36,11 @@ pub struct Placement {
     /// `parts`): its slots, which a part's streamed tiles land in, in slot
     /// order, and what each shows under a look (oam.rs; question 783 (a)).
     pub parts: BTreeMap<String, ldh_ir::lir::PartsArt>,
+    /// Each sprite sheet's converted art, by the sprite's name, which a
+    /// `sprites cycle` scene's order counts objects from each tick
+    /// (cycle.rs): the art a host draws with (`--shot`); without it a
+    /// cycled scene's order does not move.
+    pub sheets: BTreeMap<String, crate::art::ConvertedImage>,
 }
 
 /// A seamless change in progress.

@@ -4,6 +4,8 @@ bound, and determinism.
     python3 -B -m unittest discover -s scripts -p 'test_sprite_cycle_sim.py'
 """
 
+import json
+import os
 import unittest
 
 import sprite_cycle_sim as sim
@@ -113,6 +115,26 @@ class Determinism(unittest.TestCase):
             cyc.order(at(t))
             self.assertEqual(len(cyc.state()), 4)
             self.assertTrue(all(0 <= v < 256 for v in cyc.state()))
+
+
+FIXTURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "crates", "ldh-interp",
+                       "tests", "it", "sprite_cycle", "sequences.json")
+
+
+class FixtureIsCurrent(unittest.TestCase):
+    """The interpreter's test reads `Cycle.order`'s sequences from a frozen
+    file; it must be what the model gives now."""
+
+    def test_the_frozen_sequences_are_the_models(self):
+        with open(FIXTURE) as f:
+            frozen = json.load(f)
+        self.assertEqual(frozen, json.loads(json.dumps(sim.fixture())),
+                         "re-run python3 -B -I scripts/sprite_cycle_sim.py --fixture > " + FIXTURE)
+
+    def test_the_fixture_covers_both_sides_of_the_table_and_its_edges(self):
+        names = [s["name"] for s in sim.fixture()["scenarios"]]
+        self.assertEqual(len(names), len(sim.FIXTURE_SCENARIOS) + 2, names)
+        self.assertIn("a keep over the table", names)
 
 
 if __name__ == "__main__":

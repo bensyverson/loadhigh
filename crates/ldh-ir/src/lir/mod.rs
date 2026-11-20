@@ -16,6 +16,7 @@ mod maps;
 mod saves;
 mod scalar;
 mod sound;
+mod sprite_cycle;
 mod sprite_parts;
 mod sprites;
 mod term;
@@ -35,6 +36,7 @@ pub use code::{
 pub use maps::{EditLog, LegendSpawn, Map, Point, Points, SceneMap, ShownMap};
 pub use saves::{SavedVar, Saves};
 pub use sound::Sound;
+pub use sprite_cycle::{SpriteCycle, cycle_step};
 pub use sprite_parts::{PartSlot, PartsArt, SlotObject, SpriteParts, UNIT_BYTES};
 pub use sprites::{Anim, ArtObject, Object, Sheet, SheetArt, Sprites};
 pub use term::{EndAction, Seamless, Term};
@@ -426,6 +428,10 @@ pub struct Scene {
     /// 112, 229); 0 for none.
     #[serde(default, skip_serializing_if = "is_zero32")]
     pub window_rows: u32,
+    /// The scene's `sprites cycle`, when it declares one and the program
+    /// draws sprites; None otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cycle: Option<SpriteCycle>,
 }
 
 fn is_zero(n: &u8) -> bool {

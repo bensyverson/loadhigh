@@ -59,7 +59,6 @@ pub struct Failure {
 pub const NOT_YET_BUILT: &[&str] = &[
     "a task call (stage C)",
     "an `await` (stage C)",
-    "a scene setting (part 2)",
     // Leaf JOXGM2: a `double` map's `settile`, a text hole
     // other than an integer, a bare map's cells, and a named point's cell,
     // which no part gives a tile (question 434; 435's stop went with

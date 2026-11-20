@@ -1,6 +1,6 @@
 # Waiting callees on the ROM: no callee waits; some stop their caller
 
-2026-11-20, leaf `XfwjIa` (designer callees65), under stage 4 (`1n5eTd`); a design doc, no product code. The question for Ben is [question 908](design/11-open-questions.md#908-how-should-the-rom-lower-a-proc-that-can-stop-its-callers-trail-found-2026-11-20-leaf-xfwjia).
+2026-11-20, leaf `XfwjIa` (designer callees65), under stage 4 (`1n5eTd`); a design doc, no product code. The question for Ben is [question 908](design/11-answered-questions.md#908-how-should-the-rom-lower-a-proc-that-can-stop-its-callers-trail-found-2026-11-20-leaf-xfwjia--ruled-2026-11-20).
 
 **Finding: the leaf's premise is wrong.** No `proc` or `fn` can wait in the language: 03 ▸ Callables says a proc "may wait: no", and the checker refuses one that does (D-PROC-WAITS). A waiting callee is a `task`, and the ROM already lowers each `await` by putting the task's body in place at the call site, with a frame per call site (T18, crates/ldh-lower/src/tasks.rs). `emit`, `goto`, a `kill` that can name the caller's own actor, `spawn` and `suspend` inside a proc need no suspension. What they need is a **non-local stop**: the statement can stop the caller's trail (04 §3), so the proc's body stops at that statement, its caller stops at the call, and the caller's `finally` bodies run there. The ROM can already do this for a proc with no parameters, locals or value: it puts the body in place (crates/ldh-lower/src/frames.rs ▸ `inlined`), and the same `emit`/`goto` lowers there.
 

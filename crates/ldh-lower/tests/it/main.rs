@@ -47,6 +47,7 @@ mod shapes;
 mod sok_refusals;
 mod sound;
 mod spawn_points;
+mod sprite_cycle;
 mod sprite_parts;
 mod sprites;
 mod stored_refs;

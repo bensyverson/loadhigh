@@ -237,24 +237,9 @@ impl<'a> Model<'a> {
             m.kinds.push(owner);
         }
         for sc in &typed.scenes {
-            // `map`, `hud` and `messages` run (assets.rs ▸
-            // start_settings, say.rs), `voices` (sound.rs) and `raster`
-            // (raster.rs).
-            if sc.settings.iter().any(|s| {
-                !matches!(
-                    s,
-                    ast::SceneSetting::Map(_)
-                        | ast::SceneSetting::Hud { .. }
-                        | ast::SceneSetting::Messages { .. }
-                        | ast::SceneSetting::Voices(_)
-                        | ast::SceneSetting::Raster(_)
-                )
-            }) {
-                return Err(Unsupported::new(
-                    "a scene setting (part 2)",
-                    text(&sc.origin),
-                ));
-            }
+            // Every scene setting runs: `map`, `hud` and `messages`
+            // (assets.rs ▸ start_settings, say.rs), `voices` (sound.rs),
+            // `raster` (raster.rs) and `sprites cycle` (cycle.rs).
             let fields = sc.fields.iter().map(|f| (f, None));
             m.scenes.push(owner(
                 typed,

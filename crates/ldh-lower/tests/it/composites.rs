@@ -91,12 +91,13 @@ fn the_root_fields_keep_the_bases_bytes() {
 /// before leaf nKrsTG a `hud` or `map` scene lowered as if it had none.
 /// `map` and `hud top N` are built now (patterns.md Errata 20, 21),
 /// `voices` (Errata 108), and every `hud` and `messages` form (Errata
-/// 229, leaf VP90fG), so `sprites cycle` stands for the unbuilt ones.
+/// 229, leaf VP90fG), and `sprites cycle` (question 875; sprite_cycle.rs),
+/// so `raster` stands for the unbuilt ones.
 #[test]
 fn an_unbuilt_scene_setting_is_refused_by_name() {
-    let (setting, named) = ("sprites cycle", "a scene's `sprites cycle`");
+    let (setting, named) = ("raster water", "a scene's `raster`");
     let src = format!(
-        "game Settings {{ target: dmg, edition: 1 }}\nscene Main {{\n  {setting}\n  loop {{ yield }}\n}}\nstart Main\n"
+        "game Settings {{ target: dmg, edition: 1 }}\nraster water scroll.x {{\n  lines 0..144: 0\n}}\nscene Main {{\n  {setting}\n  loop {{ yield }}\n}}\nstart Main\n"
     );
     match lower_text("settings", &src) {
         Err(ldh_lower::LowerError::Unsupported { what, .. }) => {

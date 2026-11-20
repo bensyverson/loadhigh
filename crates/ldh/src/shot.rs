@@ -125,6 +125,7 @@ pub fn placement_for(
         return Ok(ldh_interp::Placement::default());
     };
     let converted;
+    let shot = art.is_some();
     let (art, purpose) = match art {
         Some(art) => (art, "--shot"),
         None if typed.assets.iter().any(|a| !a.parts.is_empty()) => {
@@ -134,7 +135,18 @@ pub fn placement_for(
         None => return Ok(ldh_interp::Placement::default()),
     };
     let parts = parts_for(Some(typed), art, purpose)?;
-    Ok(placement(checked, typed, parts))
+    let mut p = placement(checked, typed, parts);
+    // A `sprites cycle` scene's order counts the objects of the sheets the
+    // shot draws (ldh-interp cycle.rs).
+    if shot {
+        p.sheets = art
+            .images
+            .iter()
+            .filter(|(_, i)| i.asset.kind == gbcli_protocol::ImageKind::Sprites)
+            .map(|(name, i)| (name.clone(), i.clone()))
+            .collect();
+    }
+    Ok(p)
 }
 
 /// What a run converts the game's art for when it has a parted sprite,

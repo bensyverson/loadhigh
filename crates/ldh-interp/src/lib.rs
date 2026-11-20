@@ -37,6 +37,7 @@ mod const_check;
 mod consts;
 mod control;
 mod cut;
+mod cycle;
 mod depth;
 mod dir_vec;
 mod draw;
@@ -98,6 +99,7 @@ pub use change::Placement;
 pub use check_game::check_game;
 pub use companion::{Cmp, Companion, Measure, Observation, RomOutcome};
 pub use const_check::{constant_faults, constant_faults_within};
+pub use cycle::Cycle;
 pub use error::{DebugCheck, Limit, OPTIONAL_VALUE, OverflowOp, REFUSED, RunError, Unsupported};
 pub use exec::STEPS_PER_TICK;
 pub use frame::Framebuffer;
@@ -242,9 +244,11 @@ impl<'a> Interp<'a> {
         self.world.held = Buttons::latch(held);
         scheduler::logic(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
         lifecycle::phase5(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
-        // Phase 6: the animation step, then the tick's group closes and one
-        // drain runs (04 ▸ 3, 04 §7); drawing pixels is the framebuffer's.
+        // Phase 6: the animation step and `sprites cycle`'s order, then the
+        // tick's group closes and one drain runs (04 ▸ 3, 04 §7); drawing
+        // pixels is the framebuffer's.
         assets::anim_step(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
+        cycle::step(&self.model, &mut self.world);
         raster::fill(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
         view::drain(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
         // The tick publishes, and its sound with it (04 §7a), an inline
@@ -323,6 +327,16 @@ impl<'a> Interp<'a> {
     /// objects. A host renders it (07 ▸ Portability).
     pub fn frame(&self, art: &Art) -> Framebuffer {
         frame::render(&self.model, &self.world, art)
+    }
+
+    /// The object table the screen shows now, drawn from `art` (oam.rs):
+    /// each entry's screen position, in table order, what a ROM's shadow
+    /// OAM holds less OAM's origin (ldh-oracle compares the two).
+    pub fn object_positions(&self, art: &Art) -> Vec<(i32, i32)> {
+        oam::table(&self.model, &self.world, art)
+            .iter()
+            .map(|o| (o.x, o.y))
+            .collect()
     }
 
     /// The run's warnings so far, 08's W- diagnostics, each site's once,
@@ -423,5 +437,6 @@ pub(crate) fn blank_world<'a>(
         it: Vec::new(),
         edit_logs: Default::default(),
         stream: None,
+        cycling: crate::cycle::Cycling::default(),
     }
 }

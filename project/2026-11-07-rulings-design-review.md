@@ -1207,3 +1207,12 @@ Ben took every recommendation (asked through the session's question dialog).
 1. **Question 875**: the interpreter builds `sprites cycle`'s order first (oam.rs, tested against scripts/sprite_cycle_sim.py), then ldh-gb's sprite phase; the backend keeps its refusal until both exist.
 2. **Question 862 (b)**: 128 glyphs is the language's limit for a text drawn whole; the interpreter stops past it with a debug check (`text_too_long`), so the ROM's cut becomes a debug-check divergence like every other.
 3. **Question 863 (a)**: the ROM wraps a say whose text is known only at run time with ldh-tables' line breaker ported to SM83 assembly for the game font, its page table built in WRAM at the `await`; 04's wrapping rule stands.
+
+## Hundred-twelfth round: procs that stop their caller, on the ROM (2026-11-20, sixty-fifth session)
+
+1. **Question 908 (a)**, as recommended ([finding](2026-11-20-waiting-callees.md)): no callable waits (D-PROC-WAITS), so the ROM lowers in place, at each call, every `proc` that holds at any depth a `goto`, a `kill` that can name its caller's own actor, an `emit`, a `spawn` or a `suspend`; its parameters, locals and value stay in its one static frame. 0 cycles and 0 WRAM; ROM grows by the body at each call site.
+
+## Hundred-thirteenth round: window leftovers across a scene change, and an unseeded `rng` (2026-11-20, sixty-fifth session)
+
+1. **Question 917**, a combination of (a) and (b) the integrator proposed (Ben: "I'm good with 1 as long as it doesn't surprise people. Semantically I expect a scene change to change the scene, and it would be odd to see leftovers. At the same time, I don't want to force an expensive refresh on every scene change, because we have `seamless`"; then "That sounds right"): a scene start with its display-off gap (every `goto` but `goto … seamless`) blanks the fixed-layer rows the new scene's window shows, on both executors, a few rows' fill in time the screen is already off; a seamless start blanks nothing, and the interpreter keeps the fixed layer in the window map's rows as the ROM does, so leftovers show where the hardware shows them. The background is unchanged (each scene draws its own; W-SCENE-INHERITS-SCREEN).
+2. **Question 918 (a)**: `seeded N` is required; an `rng` with no seed is an error in both checkers, with a fix that inserts `seeded 1`.
