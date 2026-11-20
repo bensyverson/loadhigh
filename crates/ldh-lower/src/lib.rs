@@ -109,6 +109,7 @@ mod tear;
 mod text;
 mod text_box;
 mod text_menus;
+mod text_run;
 mod text_statics;
 mod text_store;
 mod text_waits;

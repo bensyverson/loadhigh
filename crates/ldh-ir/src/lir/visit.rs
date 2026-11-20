@@ -3,7 +3,7 @@
 //! must be added here, where the lowering's rewrites (spills, single
 //! slots) and the emitter's checks all read them.
 
-use super::{Block, Cond, Op, Operand, Term, TextPiece};
+use super::{Block, Cond, Op, Operand, Term, TextCol, TextPiece};
 
 impl Op {
     /// Whether this is one of F1's ops on the base a walk saved, which
@@ -110,7 +110,7 @@ macro_rules! visit {
                             f(cx);
                             f(cy);
                         }
-                        Op::Text { pieces, .. } => {
+                        Op::Text { pieces, run, .. } => {
                             for p in pieces {
                                 match p {
                                     TextPiece::Lit(_) | TextPiece::Stored { .. } => {}
@@ -119,6 +119,12 @@ macro_rules! visit {
                                     | TextPiece::Fixed { value: o, .. }
                                     | TextPiece::Name { value: o, .. } => f(o),
                                 }
+                            }
+                            if let Some(run) = run {
+                                if let TextCol::At(col) = & $($m)? run.col {
+                                    f(col);
+                                }
+                                f(& $($m)? run.row);
                             }
                         }
                         Op::AddrData { .. }

@@ -29,6 +29,7 @@ fn texts(p: &lir::Program) -> Vec<(u16, Vec<TextPiece>, bool)> {
                     address,
                     pieces,
                     allow_tear,
+                    ..
                 } = op
                 {
                     out.push((*address, pieces.clone(), *allow_tear));
@@ -168,11 +169,80 @@ fn a_program_that_writes_lists_its_display() {
     assert!(p.memory.symbol("wTextBuf").is_some());
 }
 
+/// Every `Text` op's run-time placement, in script and block order.
+fn runs(p: &lir::Program) -> Vec<lir::TextRun> {
+    p.scripts
+        .iter()
+        .flat_map(|s| &s.blocks)
+        .flat_map(|b| &b.ops)
+        .filter_map(|op| match op {
+            Op::Text { run, .. } => run.clone(),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A column or a row computed at run time is the op's own: its address is
+/// the map's base and the cell is found when it runs (leaf Ka1lLz; before
+/// it, the lowering refused by name).
 #[test]
-fn a_text_at_a_computed_position_is_refused_by_name() {
+fn a_text_at_a_computed_position_is_placed_when_it_runs() {
+    let text =
+        format!("{HEAD}scene S {{\n  text \"A\" at (n, 0)\n  loop {{ yield }}\n}}\nstart S\n");
+    let p = lower_text("p", &text).unwrap();
+    let t = texts(&p);
+    assert_eq!(t.len(), 1);
+    assert_eq!(t[0].0, 0x9800, "the background map's base");
+    let r = runs(&p);
+    assert_eq!(r.len(), 1);
+    assert!(matches!(r[0].col, lir::TextCol::At(_)));
+    assert!(matches!(r[0].row, Operand::Imm { value: 0, .. }));
+    assert_eq!((r[0].first_row, r[0].rows), (0, 32));
+}
+
+/// A cell known at compile time keeps its fixed address and no `run`.
+#[test]
+fn a_text_at_a_known_position_has_no_run_time_placement() {
+    let text =
+        format!("{HEAD}scene S {{\n  text \"A\" at (2, 3)\n  loop {{ yield }}\n}}\nstart S\n");
+    let p = lower_text("p", &text).unwrap();
+    assert_eq!(texts(&p)[0].0, 0x9800 + 3 * 32 + 2);
+    assert!(runs(&p).is_empty());
+}
+
+/// On the fixed layer a run-time row is checked against the rows the
+/// scene's window shows: a bottom HUD's rows 16 and 17 of the screen are
+/// window rows 0 and 1.
+#[test]
+fn a_fixed_text_at_a_computed_row_carries_its_window_rows() {
+    let text = format!(
+        "{HEAD}scene S {{\n  hud bottom 2\n  text \"A\" at (1, 16 + n)\n  loop {{ yield }}\n}}\nstart S\n"
+    );
+    let p = lower_text("p", &text).unwrap();
+    assert_eq!(texts(&p)[0].0, 0x9C00, "the window map's base");
+    let r = runs(&p);
+    assert_eq!((r[0].first_row, r[0].rows), (16, 2));
+}
+
+/// One routine run in two scenes whose windows differ places a row by
+/// either, which a single `first_row` and `rows` cannot be.
+#[test]
+fn a_fixed_text_at_a_computed_row_in_scenes_with_different_windows_is_refused_by_name() {
     refused(
-        "scene S {\n  text \"A\" at (n, 0)\n  loop { yield }\n}\nstart S\n",
-        "a `text` at a position not known at compile time",
+        "proc put(c: u8) {\n  text \"A\" at (c, 0)\n}\n\
+         scene A {\n  hud top 1\n  put(n)\n  loop { yield }\n}\n\
+         scene B {\n  hud top 2\n  put(n)\n  loop { yield }\n}\nstart A\n",
+        "in code that runs in scenes whose windows differ",
+    );
+}
+
+/// A window of two segments (a top HUD and its overlay) places a row by a
+/// count of the rows above it, which the ROM does not compute.
+#[test]
+fn a_fixed_text_at_a_computed_row_on_a_split_window_is_refused_by_name() {
+    refused(
+        "scene S {\n  hud top 1 overlay 9\n  text \"A\" at (1, n)\n  loop { yield }\n}\nstart S\n",
+        "a fixed-layer `text` at a run-time position in a window of several segments",
     );
 }
 
@@ -192,12 +262,17 @@ fn a_hole_with_a_format_is_refused_by_name() {
     );
 }
 
+/// A `center` of a text with holes finds its column when it runs, from
+/// the glyphs the holes showed (question 451).
 #[test]
-fn a_center_of_a_template_with_holes_is_refused_by_name() {
-    refused(
-        "scene S {\n  center(\"N{n}\", 3)\n  loop { yield }\n}\nstart S\n",
-        "a `center` of a text with holes",
-    );
+fn a_center_of_a_template_with_holes_finds_its_column_when_it_runs() {
+    let text =
+        format!("{HEAD}scene S {{\n  center(\"N{{n}}\", 3)\n  loop {{ yield }}\n}}\nstart S\n");
+    let p = lower_text("p", &text).unwrap();
+    let r = runs(&p);
+    assert_eq!(r.len(), 1);
+    assert!(matches!(r[0].col, lir::TextCol::Center { width: 20 }));
+    assert!(matches!(r[0].row, Operand::Imm { value: 3, .. }));
 }
 
 /// A text on the fixed layer, by `on fixed` or by a `hud` scene's default,

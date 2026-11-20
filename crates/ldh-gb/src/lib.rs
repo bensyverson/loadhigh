@@ -306,6 +306,9 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     if sound::timed(p) {
         embed(&mut a, sound::TIMER);
     }
+    if text::has_placed(p) {
+        embed(&mut a, text::TEXTPLACE);
+    }
     if text::has_u16_holes(p) {
         embed(&mut a, text::TEXT16);
     }

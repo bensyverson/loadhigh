@@ -375,7 +375,8 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             address,
             pieces,
             allow_tear,
-        } => crate::text::text(a, cx.p, *address, pieces, *allow_tear)?,
+            run,
+        } => crate::text::text(a, cx.p, *address, pieces, *allow_tear, run.as_ref())?,
         Op::FillRows {
             address,
             length,

@@ -3,7 +3,9 @@
 //! figures as constants, each literal piece as its length and glyph
 //! numbers, and the digits' glyphs for a `u8` hole.
 
-use ldh_ir::lir::{BLANK_TILE, DescPiece, FIRST_GLYPH, FixedShow, Op, Program, TextPiece};
+use ldh_ir::lir::{
+    BLANK_TILE, DescPiece, FIRST_GLYPH, FixedShow, Op, Program, TextCol, TextPiece, TextRun,
+};
 
 use crate::EmitError;
 use crate::asm::{Asm, hex};
@@ -215,6 +217,7 @@ pub fn text(
     address: u16,
     pieces: &[TextPiece],
     allow_tear: bool,
+    run: Option<&TextRun>,
 ) -> Result<(), EmitError> {
     if allow_tear {
         a.op("call TearOptIn");
@@ -291,9 +294,57 @@ pub fn text(
             }
         }
     }
-    a.op(format!("ld bc, {}", hex(address)));
-    a.op("call TextQueue");
+    match run {
+        None => {
+            a.op(format!("ld bc, {}", hex(address)));
+            a.op("call TextQueue");
+        }
+        Some(run) => place(a, address, run)?,
+    }
     Ok(())
+}
+
+/// A text at a column and a row known when it runs (textplace.asm).
+fn place(a: &mut Asm, base: u16, run: &TextRun) -> Result<(), EmitError> {
+    if base & 0xFF != 0 {
+        return Err(EmitError::Lir(format!(
+            "a text placed at run time on a map at {}",
+            hex(base)
+        )));
+    }
+    load_byte(a, &run.row, 0);
+    match &run.col {
+        TextCol::At(col) => {
+            a.op("push af");
+            load_byte(a, col, 0);
+            a.op("ld c, a");
+            a.op("pop af");
+            a.op("ld b, a");
+            a.op(format!("ld hl, {}", hex(base | u16::from(run.first_row))));
+            a.op(format!("ld a, {}", run.rows));
+            a.op("call TextQueueAt");
+        }
+        TextCol::Center { width } => {
+            a.op("ld b, a");
+            a.op(format!("ld c, {width}"));
+            a.op(format!("ld h, {}", hex(base >> 8)));
+            a.op("call TextQueueCenter");
+        }
+    }
+    Ok(())
+}
+
+/// textplace.asm, embedded where a text is placed at run time.
+pub(crate) const TEXTPLACE: &str = include_str!("textplace.asm");
+
+/// Whether some text is placed at run time.
+pub(crate) fn has_placed(p: &Program) -> bool {
+    p.scripts
+        .iter()
+        .flat_map(|s| &s.blocks)
+        .chain(p.routines.iter().flat_map(|r| &r.blocks))
+        .flat_map(|b| &b.ops)
+        .any(|op| matches!(op, Op::Text { run: Some(_), .. }))
 }
 
 /// The most cells a piece other than a stored text takes.

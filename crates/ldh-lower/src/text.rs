@@ -14,6 +14,7 @@ use ldh_tables::Scalar;
 
 use crate::LowerError;
 use crate::code::Lower;
+use crate::text_run::Pos;
 use crate::text_store::Shape;
 
 /// The most glyphs one text writes: one entry of the drain's copier
@@ -88,15 +89,15 @@ impl Literals {
 
 /// Where a text goes: from a cell, or centered on a background row.
 #[derive(Clone, Copy)]
-enum Place {
+enum Place<'e> {
     /// `map` 0 the background, 1 the fixed layer (the window's map).
     At {
-        col: i64,
-        row: i64,
+        col: Pos<'e>,
+        row: Pos<'e>,
         map: u8,
     },
     Center {
-        row: i64,
+        row: Pos<'e>,
     },
 }
 
@@ -194,14 +195,7 @@ impl Lower<'_> {
         self.text_to(o, text, Place::Center { row })
     }
 
-    fn position(&self, e: &ast::Expr, o: &Origin) -> Result<i64, LowerError> {
-        crate::fold::fold(self.m.p, e)
-            .filter(|v| v.ty().frac() == 0)
-            .map(|v| v.raw())
-            .ok_or_else(|| self.unsupported("a `text` at a position not known at compile time", o))
-    }
-
-    fn text_to(&mut self, o: &Origin, e: &ast::Expr, place: Place) -> Result<(), LowerError> {
+    fn text_to(&mut self, o: &Origin, e: &ast::Expr, place: Place<'_>) -> Result<(), LowerError> {
         if let ExprKind::If {
             cond,
             then,
@@ -224,18 +218,36 @@ impl Lower<'_> {
             return Err(self.unsupported("a text of more than 128 glyphs (the drain's copier)", o));
         }
         let profile = self.m.profile();
-        let (col, row, map) = match place {
-            Place::At { col, row, map } => (col, row, map),
-            Place::Center { row } => {
-                if holes {
-                    return Err(self.unsupported(
-                        "a `center` of a text with holes (its column at run time)",
-                        o,
-                    ));
-                }
-                let width = i64::from(profile.screen.width_tiles);
-                (((width - i64::from(len)) / 2).max(0), row, 0)
-            }
+        let width = i64::from(profile.screen.width_tiles);
+        let known = match place {
+            Place::At {
+                col: Pos::Known(col),
+                row: Pos::Known(row),
+                map,
+            } => Some((col, row, map)),
+            Place::Center {
+                row: Pos::Known(row),
+            } if !holes => Some((((width - i64::from(len)) / 2).max(0), row, 0)),
+            _ => None,
+        };
+        let Some((col, row, map)) = known else {
+            let (col, row, map) = match place {
+                Place::At { col, row, map } => (Some(col), row, map),
+                Place::Center { row } => (None, row, 0),
+            };
+            let width = u8::try_from(width)
+                .map_err(|_| LowerError::Internal("a screen wider than 255 tiles".into()))?;
+            let (address, run) = self.text_run(o, col, row, map, width)?;
+            self.op(
+                o,
+                Op::Text {
+                    address,
+                    pieces,
+                    allow_tear,
+                    run: Some(run),
+                },
+            );
+            return Ok(());
         };
         if map == 1
             && self.fixed_moved()
@@ -261,6 +273,7 @@ impl Lower<'_> {
                 address,
                 pieces,
                 allow_tear,
+                run: None,
             },
         );
         Ok(())

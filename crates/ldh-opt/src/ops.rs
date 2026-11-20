@@ -2,7 +2,7 @@
 //! which bytes a pass may track exactly (temporaries, and private frames),
 //! and which ops have effects beyond their operands.
 
-use ldh_ir::lir::{Arith, Cond, FrameSpan, Op, Operand, Program, Term, TextPiece};
+use ldh_ir::lir::{Arith, Cond, FrameSpan, Op, Operand, Program, Term, TextCol, TextPiece};
 use ldh_tables::Scalar;
 
 /// A byte the passes track exactly: a temporary's, or a private frame's.
@@ -214,7 +214,7 @@ pub fn reads(op: &Op) -> Vec<&Operand> {
         Op::PartSet { value, .. } => v.push(value),
         Op::LoadAt { index, .. } | Op::SlotOf { index, .. } => v.push(index),
         Op::StoreAt { index, src, .. } => v.extend([index, src]),
-        Op::Text { pieces, .. } => {
+        Op::Text { pieces, run, .. } => {
             for p in pieces {
                 match p {
                     TextPiece::Lit(_) | TextPiece::Stored { .. } => {}
@@ -223,6 +223,12 @@ pub fn reads(op: &Op) -> Vec<&Operand> {
                     | TextPiece::Fixed { value: o, .. }
                     | TextPiece::Name { value: o, .. } => v.push(o),
                 }
+            }
+            if let Some(run) = run {
+                if let TextCol::At(col) = &run.col {
+                    v.push(col);
+                }
+                v.push(&run.row);
             }
         }
         _ => {}
@@ -273,7 +279,7 @@ pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
             f(index, Slot::Other);
             f(src, Slot::Other);
         }
-        Op::Text { pieces, .. } => {
+        Op::Text { pieces, run, .. } => {
             for p in pieces {
                 match p {
                     TextPiece::Lit(_) | TextPiece::Stored { .. } => {}
@@ -282,6 +288,12 @@ pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
                     | TextPiece::Fixed { value: o, .. }
                     | TextPiece::Name { value: o, .. } => f(o, Slot::Other),
                 }
+            }
+            if let Some(run) = run {
+                if let TextCol::At(col) = &mut run.col {
+                    f(col, Slot::Other);
+                }
+                f(&mut run.row, Slot::Other);
             }
         }
         _ => {}

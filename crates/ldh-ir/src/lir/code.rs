@@ -406,12 +406,15 @@ pub enum Op {
     /// K9 (patterns.md Errata 13): a fixed-font text's glyphs, piece by
     /// piece, queued as one write from `address` in video memory on the
     /// write queue's visible lane (04 §7), its tick's group opted in to
-    /// tearing when `allow_tear`.
+    /// tearing when `allow_tear`. With `run`, `address` is the map's base
+    /// and the cell is found when the text runs.
     Text {
         address: u16,
         pieces: Vec<TextPiece>,
         #[serde(default, skip_serializing_if = "is_false")]
         allow_tear: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        run: Option<TextRun>,
     },
     /// `clear(bg)` and `clear(fixed)` (04 §7; question 812 (b); patterns.md
     /// Errata 230): `rows` rows of the hardware map from `address`, a map
@@ -477,6 +480,33 @@ pub struct Ring {
     pub capacity: u8,
     pub size: u8,
     pub buf: u16,
+}
+
+/// Where a [`Op::Text`] whose column or row is known only when it runs
+/// goes (04 §7; question 451): from cell (column, `row`) of the map at
+/// the op's `address`, the interpreter's debug checks kept as stops on
+/// the ROM. `row` is a screen row; the cell's map row is `row` less
+/// `first_row`, and a row outside `first_row..first_row + rows`, or a
+/// text running on past the last of those rows, stops (the background's
+/// are the map's 32 rows from 0; a fixed layer's the rows its window
+/// shows, which it shows from the map's first).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TextRun {
+    pub col: TextCol,
+    pub row: Operand,
+    pub first_row: u8,
+    pub rows: u8,
+}
+
+/// A [`TextRun`]'s column.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextCol {
+    /// A `u8` computed or known.
+    At(Operand),
+    /// `center`: (`width` − the glyphs the pieces wrote) ÷ 2, or 0 when
+    /// they are wider (question 451).
+    Center { width: u8 },
 }
 
 /// One piece of a [`Op::Text`].
