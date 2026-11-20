@@ -287,3 +287,11 @@ The spawn index (ldh-ir spawns.rs) and the lowering's walks read a statement's e
 ## 2026-11-20 — A program of about 40 stored templates fills ROM0
 
 Each stored template adds literals and a descriptor to ROM0, and past about 40 the build fails with `Unable to place "hud.asm:37:hud" (ROM0 section) anywhere (rgblink)`, which names a section that has nothing to do with text (leaf `bYBZJg`, a 72-text corpus; two ROMs of 36 build). Split a corpus across ROMs. Mutating `textwait.asm` with a `sed` of a bare `cp 2` rewrote another routine's `cp 2` too: target a line number (`sed -i '' '956s/…/…/'`) and diff after.
+
+## 2026-11-20 — An executor guard the checker pre-empts is tested on a forced verdict
+
+When a checker rule makes an interpreter stop or a lowering refusal unreachable, the guard stays as defense in depth but no checked program reaches it. Its test sets `checked.typed.verdict = ldh_ir::ast::Verdict::Accepted` on the refused program and asserts the guard (rv27/expr_stop.rs, ldh-oracle default_stops.rs). A drawn-frame compare from gbcli's raster timeline must skip the first frame after LCD-on, which gbcli lists with stale registers.
+
+## 2026-11-20 — SM83 `jr` range breaks silently as hand-written asm grows
+
+Adding code to textstore.asm and saves.asm pushed `jr` targets past ±127 bytes; the error names a line only in the generated main.asm. Prefer `jp` in a routine's dispatch and in branches that skip over growing blocks. To see the measuring (banked) build's assembly, which is the only one that showed an HRAM overflow, `emit_asm` has no switch yet.
