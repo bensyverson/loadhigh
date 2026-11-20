@@ -120,7 +120,7 @@ impl Verb {
             // The battery save.
             Verb::Run => &["--sav"],
             // The backend, and the standard library's own tests.
-            Verb::Test => &["--on rom", "--on both", "--std"],
+            Verb::Test => &["--std"],
             // One scene's or one script's LIR alone.
             Verb::Ir => &["--scene", "--script"],
             _ => &[],

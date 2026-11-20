@@ -1,6 +1,7 @@
 mod call_reach;
 mod composites;
 mod edits_maps;
+mod fail_closed;
 mod hitboxes;
 mod layout_map;
 mod lowers;

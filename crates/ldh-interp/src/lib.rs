@@ -32,6 +32,7 @@ mod chain;
 mod change;
 mod check_game;
 mod clear;
+mod companion;
 mod const_check;
 mod consts;
 mod control;
@@ -63,6 +64,7 @@ mod raster;
 mod replaced;
 mod report;
 mod ring;
+mod rom_reads;
 mod save;
 mod say;
 mod scheduler;
@@ -93,18 +95,20 @@ mod wlog;
 pub use art::{Art, ConvertedImage, FrameObject};
 pub use change::Placement;
 pub use check_game::check_game;
+pub use companion::{Companion, RomOutcome};
 pub use const_check::{constant_faults, constant_faults_within};
 pub use error::{DebugCheck, Limit, OPTIONAL_VALUE, OverflowOp, REFUSED, RunError, Unsupported};
 pub use exec::STEPS_PER_TICK;
 pub use frame::Framebuffer;
 pub use raster::Bands;
+pub use rom_reads::rom_refusal;
 pub use session::{
     Control, DEFAULT_LOGIC_TICKS, Keys, RunEnd, RunOptions, Session, Verdict, drive, key_changes,
     play, run_verdict,
 };
 pub use test_run::{
     Located, TestCounts, TestFailure, TestOptions, TestOutcome, TestReport, TestRun, TestStatus,
-    TestsError, run_tests,
+    TestsError, run_tests, run_tests_on,
 };
 pub use value::MISTYPED;
 pub use wlog::TraceShape;

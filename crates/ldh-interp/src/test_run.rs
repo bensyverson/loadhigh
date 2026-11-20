@@ -7,6 +7,7 @@ use ldh_check::Checked;
 use ldh_ir::ast::{Origin, TestDecl};
 
 use crate::Interp;
+use crate::companion::{Companion, RomOutcome};
 use crate::error::RunError;
 use crate::harness::{Guard, Harness};
 use crate::session::{Control, RunOptions, Verdict};
@@ -113,6 +114,9 @@ pub struct TestReport {
     /// The ticks the test ran.
     pub ticks: u32,
     pub outcome: TestOutcome,
+    /// How it ended on the companion, when one ran beside the interpreter
+    /// (companion.rs).
+    pub rom: Option<RomOutcome>,
 }
 
 /// Every test run, in source order; the run ends at the first
@@ -192,6 +196,18 @@ pub fn run_tests(
     options: &TestOptions,
     guard: &mut dyn FnMut() -> Control,
 ) -> Result<TestRun, TestsError> {
+    run_tests_on(checked, options, guard, None)
+}
+
+/// [`run_tests`] with `rom` run beside the interpreter in lockstep, each
+/// test it can run on it from a fresh power-on (companion.rs), and each
+/// it cannot reported [`RomOutcome::Skipped`] with why (rom_reads.rs).
+pub fn run_tests_on(
+    checked: &Checked<'_>,
+    options: &TestOptions,
+    guard: &mut dyn FnMut() -> Control,
+    mut rom: Option<&mut dyn Companion>,
+) -> Result<TestRun, TestsError> {
     let typed = checked.runnable().ok_or(TestsError::Refused)?;
     // The typed AST lists declarations by name, not as written.
     let mut tests: Vec<&TestDecl> = typed.tests.iter().collect();
@@ -214,7 +230,10 @@ pub fn run_tests(
             checked,
             test,
             options.step_budget,
-            &mut guard,
+            (
+                &mut guard,
+                rom.as_mut().map(|c| &mut **c as &mut dyn Companion),
+            ),
             &mut warnings,
         );
         let stop = report.outcome == TestOutcome::Interrupted;
@@ -234,15 +253,16 @@ fn one<'a>(
     checked: &'a Checked<'a>,
     test: &'a TestDecl,
     step_budget: u32,
-    guard: &mut Guard<'_>,
+    (guard, rom): (&mut Guard<'_>, Option<&mut dyn Companion>),
     warnings: &mut Warnings,
 ) -> TestReport {
-    let report = |ticks, outcome| TestReport {
+    let report = |ticks, outcome, rom| TestReport {
         name: test.name.clone(),
         description: test.description.clone(),
         at: locate(checked, &test.origin),
         ticks,
         outcome,
+        rom,
     };
     let typed = checked.runnable().expect("run_tests checked it");
     let start = RunOptions {
@@ -257,12 +277,31 @@ fn one<'a>(
     });
     let interp = match interp {
         Ok(i) => i,
-        Err(error) => return report(0, TestOutcome::Stopped { at: None, error }),
+        Err(error) => {
+            let rom = rom.map(|_| RomOutcome::Error("the interpreter's power-on stopped".into()));
+            return report(0, TestOutcome::Stopped { at: None, error }, rom);
+        }
     };
+    let mut interp = interp;
+    let mut skipped = None;
+    if let Some(c) = &rom {
+        interp.set_shape(crate::TraceShape::from_layout(c.layout()));
+        skipped = crate::rom_reads::rom_refusal(checked, test, c.layout())
+            .map(|(at, why)| RomOutcome::Skipped { at: Some(at), why });
+    }
+    let power_on = rom.is_some().then(|| interp.record());
     let mut h = Harness::new(checked, interp, step_budget, guard);
+    let mut rom_end = skipped;
+    if let (Some(c), Some(power_on), None) = (rom, power_on, &rom_end) {
+        match c.begin(&power_on) {
+            Ok(()) => h.with_companion(c),
+            Err(end) => rom_end = Some(end),
+        }
+    }
     let outcome = h.body(&test.body.block);
     *warnings = h.warnings().clone();
-    report(h.ticks, outcome)
+    let rom = rom_end.or_else(|| h.finish_rom());
+    report(h.ticks, outcome, rom)
 }
 
 /// Where `o` is in the program's sources.

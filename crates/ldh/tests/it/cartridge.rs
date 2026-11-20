@@ -53,13 +53,10 @@ fn header_of(name: &str, manifest: &str) -> Option<(u8, u8)> {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return None;
     };
-    // Only a game that declares `sram:` may save (D-NO-SAVE-RAM under
-    // `rom: 32k`, D-SAVE-NEEDS-SRAM under MBC5).
-    let body = if manifest.contains("sram:") {
-        BODY.to_owned()
-    } else {
-        BODY.replace(" saved", "")
-    };
+    // The backend refuses a `saved` var until the save record is built
+    // (leaf wSNmon), and the header follows `sram:` alone, so no build
+    // here saves.
+    let body = BODY.replace(" saved", "");
     let (code, v, dir) = build(&bin, name, &format!("{manifest}\n{body}"));
     assert_eq!(code, Some(0), "{v}");
     Some(header(&dir))

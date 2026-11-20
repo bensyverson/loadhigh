@@ -41,6 +41,7 @@ mod rasters;
 mod record_equality;
 mod recycle_running;
 mod ring_store;
+mod rom_reads;
 mod round51_chains;
 mod round52_wrapping;
 mod run_error_one_line;

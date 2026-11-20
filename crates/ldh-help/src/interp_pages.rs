@@ -201,8 +201,8 @@ warning on stderr names it.",
 pub(crate) fn test_page() -> VerbPage {
     VerbPage {
         verb: "test",
-        summary: "run the game's test blocks on the interpreter",
-        usage: "ldh test [PATH] [--only ID] [--on interp] [--step-budget N] \
+        summary: "run the game's test blocks on the interpreter, or on the ROM too",
+        usage: "ldh test [PATH] [--only ID] [--on interp|rom|both] [--step-budget N] \
                 [--wall-guard SECONDS] [--target T] [--json] [--]",
         body: "\
 Runs each test block from power-on, in its scene when it names one
@@ -213,9 +213,17 @@ the ROM measures (expect lag, expect tear, screen), which the
 interpreter skips, so the test is not passed; under an error, what
 stopped it (a debug check, or a construct the interpreter does not run
 yet). The last line counts them; a game with no test block passes, with
-a warning on stderr. ldh help tests shows what a test can say. --on rom
-and --on both, which run the same inputs on the ROM, and --std are not
-built yet.",
+a warning on stderr. ldh help tests shows what a test can say.
+--on rom builds the game as ldh build does and runs each test on the
+ROM in gbcli, the interpreter beside it tick by tick: the test's writes
+reach the ROM as pokes, and while the two agree on every field the
+layout names, the expects read the same values on both. The first
+field that differs ends the test as diverged, with its tick and both
+values. A test that reads what the layout does not place (shown,
+played, a var it leaves out), uses screen, lag or tear, calls game
+code or a fn, or starts in another scene than start is skipped on the
+ROM with why, never passed; one the backend cannot build is an error.
+--on both prints both statuses. --std is not built yet.",
         class: Class::Act,
         needs: "runs the game in memory; changes no file",
         flags: vec![
@@ -224,26 +232,33 @@ built yet.",
                 help: "run only the test of that name",
             },
             Flag {
-                name: "--on interp",
-                help: "where to run the tests; interp is the only one built",
+                name: "--on interp|rom|both",
+                help: "where to run the tests: the interpreter (the default), the built \
+                       ROM, or both",
             },
             STEP_BUDGET,
             WALL_GUARD,
             TARGET,
             Flag {
                 name: "--json",
-                help: "print {ok, result: {target, tests, pass, fail, rom_only, error}, \
-                       warnings} as one line; at exit 3, ok is false and error sits \
-                       beside the result",
+                help: "print {ok, result: {target, on, tests, pass, fail, rom_only, error}, \
+                       warnings} as one line, with skipped, diverged and each test's rom \
+                       on the ROM; at exit 3, ok is false and error sits beside the result",
             },
         ],
         exits: vec![
-            exit(ExitCode::Success, "every test passed or is rom-only"),
-            exit(ExitCode::No, "a test failed, or an error stopped one"),
+            exit(
+                ExitCode::Success,
+                "every test passed, or is rom-only, or was skipped on the ROM",
+            ),
+            exit(
+                ExitCode::No,
+                "a test failed, diverged on the ROM, or an error stopped one",
+            ),
             exit(
                 ExitCode::Usage,
-                "an unknown flag, an --only that names no test, or --on rom, --on both \
-                 or --std, which are not built yet",
+                "an unknown flag, an --only that names no test, or --std, which is not \
+                 built yet",
             ),
             exit(
                 ExitCode::Conflict,
@@ -255,7 +270,8 @@ built yet.",
             exit(
                 ExitCode::Environment,
                 "the interpreter cannot run the game at all (unsupported); a construct \
-                 it does not run inside one test is that test's error",
+                 it does not run inside one test is that test's error; on the ROM, no \
+                 gbcli (toolchain_missing)",
             ),
         ],
         example: Worked {

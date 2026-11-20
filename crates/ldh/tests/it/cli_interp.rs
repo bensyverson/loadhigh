@@ -655,18 +655,11 @@ fn test_json_lists_each_test() {
     assert_eq!(r["tests"][3]["error"]["check"], "overflow");
 }
 
+/// `--on rom` and `--on both` are built (leaf CLMZta; test_on_rom.rs).
 #[test]
-fn test_on_rom_and_std_are_not_built() {
+fn test_std_is_not_built() {
     let dir = scratch("test-on-rom", &[("shop.ldh", SHOP)]);
     for (args, line) in [
-        (
-            &["test", "shop.ldh", "--on", "rom"][..],
-            "ldh: not_built: ldh test --on rom is not built yet\n",
-        ),
-        (
-            &["test", "shop.ldh", "--on", "both"][..],
-            "ldh: not_built: ldh test --on both is not built yet\n",
-        ),
         (
             &["test", "shop.ldh", "--std"][..],
             "ldh: not_built: ldh test --std is not built yet\n",

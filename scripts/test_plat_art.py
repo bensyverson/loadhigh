@@ -28,6 +28,12 @@ PLATFORMER = {
     "sprites/walker.png": (16 * 3, 16),
     "tiles/level_tiles.png": (8 * 7, 8),
 }
+# Sokoban's own (spikes/s4/sokoban.ldh), beside the scroller's; its hero
+# reads the scroller's hero.png.
+SOKOBAN = {
+    "sprites/crate.png": (16, 16),
+    "tiles/cells.png": (8 * 3, 8),
+}
 
 
 def read_png(path):
@@ -68,6 +74,9 @@ class ArtTest(unittest.TestCase):
 
     def test_the_scrollers_art(self):
         self.check(plat_art.scroller_art, os.path.join(ROOT, "spikes", "s4", "assets"), SCROLLER)
+
+    def test_sokobans_art(self):
+        self.check(plat_art.sokoban_art, os.path.join(ROOT, "spikes", "s4", "assets"), SOKOBAN)
 
     def test_the_platformers_art(self):
         self.check(plat_art.platformer_art, plat_art.ASSETS, PLATFORMER)

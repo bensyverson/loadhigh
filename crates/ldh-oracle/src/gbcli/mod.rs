@@ -7,6 +7,7 @@ mod decode;
 mod drain;
 mod keys;
 mod plan;
+mod steps;
 mod symbols;
 
 // The process and the protocol framing are ldh-gbcli's (rulings ▸ Eighty-eighth
@@ -16,6 +17,7 @@ pub use ldh_gbcli::{
     FoundProtocol, HarnessError, Serve, build_deadline, build_sources, check_protocol,
 };
 pub use plan::Plan;
+pub use steps::{Steps, pokes_between};
 pub use symbols::Symbols;
 
 use gbcli_protocol::Op;
@@ -54,25 +56,7 @@ pub fn run_rom(
             .filter(|g| g.tick == tick)
             .flat_map(|g| g.pokes.iter().cloned())
             .collect::<Vec<_>>();
-        let result = serve.call(Op::Run(plan.boundary(tick, keys, &pokes)?))?;
-        let log = result.audio.as_ref().and_then(|a| a.log.as_deref());
-        let sound = plan.sound_writes(log.unwrap_or_default());
-        let values = result
-            .reads
-            .unwrap_or_default()
-            .into_iter()
-            .map(|r| {
-                r.value.ok_or_else(|| {
-                    HarnessError::Pipe(format!(
-                        "tick {tick}: `{}` read no value: {:?}",
-                        r.expr, r.error
-                    ))
-                })
-            })
-            .collect::<Result<Vec<i64>, _>>()?;
-        let mut record = plan.decode(&values)?;
-        record.sound = sound.filter(|w| !w.is_empty());
-        records.push(record);
+        records.push(boundary_record(serve, plan, tick, keys, &pokes)?);
     }
     let base = records.first().and_then(|r| r.measured).map(|m| m.lag);
     for r in &mut records {
@@ -89,4 +73,34 @@ pub fn run_rom(
         records.pop();
     }
     Ok(records)
+}
+
+/// Tick `tick`'s boundary run with its key changes and pokes, decoded:
+/// the state after the tick, its `sound` the audio log of this boundary.
+pub(super) fn boundary_record(
+    serve: &mut Serve,
+    plan: &Plan,
+    tick: u32,
+    keys: Vec<gbcli_protocol::KeyEvent>,
+    pokes: &[ldh_ir::Poke],
+) -> Result<TraceRecord, HarnessError> {
+    let result = serve.call(Op::Run(plan.boundary(tick, keys, pokes)?))?;
+    let log = result.audio.as_ref().and_then(|a| a.log.as_deref());
+    let sound = plan.sound_writes(log.unwrap_or_default());
+    let values = result
+        .reads
+        .unwrap_or_default()
+        .into_iter()
+        .map(|r| {
+            r.value.ok_or_else(|| {
+                HarnessError::Pipe(format!(
+                    "tick {tick}: `{}` read no value: {:?}",
+                    r.expr, r.error
+                ))
+            })
+        })
+        .collect::<Result<Vec<i64>, _>>()?;
+    let mut record = plan.decode(&values)?;
+    record.sound = sound.filter(|w| !w.is_empty());
+    Ok(record)
 }

@@ -30,7 +30,8 @@ A test may call game code (save(0), a proc). Such a test runs on the
 interpreter only, and --on rom reports it skipped, never passed. The rest
 runs on both. These are measured on the ROM only, and the interpreter
 reports them rom-only: expect lag == 0, expect tear == 0, and screen
-"file.png" masking sprites (compare a screenshot).
+"file.png" masking sprites (compare a screenshot). The ROM side does not
+read these, shown or played yet, so --on rom skips a test using them.
 
 In a test, read a single kind's fields directly (Ball.pos.x): its key
 script made the spawn, so no Ball.alive guard is needed.

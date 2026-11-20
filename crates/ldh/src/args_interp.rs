@@ -1,7 +1,7 @@
 //! The arguments of the verbs that run a game on the interpreter: `ldh
 //! run`, `ldh trace` and `ldh test` (07 ▸ Verbs). One flag means one thing
 //! on every verb that takes it; a flag 07 designs and this `ldh` has not
-//! built (`test --on rom`) says so rather than reading as unknown.
+//! built (`test --std`) says so rather than reading as unknown.
 
 use std::num::NonZeroU16;
 
@@ -43,6 +43,30 @@ pub struct TestArgs {
     pub only: Option<String>,
     pub step_budget: Option<u32>,
     pub wall_guard: Option<WallGuardSeconds>,
+    pub on: On,
+}
+
+/// Where `ldh test` runs the tests (07 ▸ `ldh test`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum On {
+    #[default]
+    Interp,
+    /// The built ROM, the interpreter beside it as the judge of its
+    /// `expect`s while the two agree (ldh-interp companion.rs).
+    Rom,
+    /// Both, each test's two outcomes reported.
+    Both,
+}
+
+impl On {
+    /// The word `--on` takes.
+    pub const fn word(self) -> &'static str {
+        match self {
+            On::Interp => "interp",
+            On::Rom => "rom",
+            On::Both => "both",
+        }
+    }
 }
 
 const END_OF_FLAGS: &str = "--";
@@ -234,8 +258,9 @@ pub fn test(rest: &[String]) -> Result<TestArgs, UsageError> {
             "--step-budget" => out.step_budget = Some(step_budget(args.value(flag)?)?),
             "--wall-guard" => out.wall_guard = Some(wall_guard(args.value(flag)?)?),
             "--on" => match args.value(flag)? {
-                "interp" => {}
-                on @ ("rom" | "both") => return Err(args.not_built(&format!("--on {on}"))),
+                "interp" => out.on = On::Interp,
+                "rom" => out.on = On::Rom,
+                "both" => out.on = On::Both,
                 other => {
                     return Err(bad(
                         "--on",

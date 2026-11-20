@@ -35,18 +35,23 @@ pub fn key_events(input: &Input) -> Vec<Vec<KeyEvent>> {
                 Some(k) => k.held.iter().copied().collect(),
                 None => held.clone(),
             };
-            let event = |b: &Button, action| KeyEvent {
-                at: 0,
-                button: gbcli_button(*b),
-                action,
-            };
-            let events = now
-                .difference(&held)
-                .map(|b| event(b, KeyAction::Press))
-                .chain(held.difference(&now).map(|b| event(b, KeyAction::Release)))
-                .collect();
+            let events = changes(&held, &now);
             held = now;
             events
         })
+        .collect()
+}
+
+/// The events that take the buttons held from `from` to `to`, at frame 0:
+/// presses before releases, each in button order.
+pub(super) fn changes(from: &BTreeSet<Button>, to: &BTreeSet<Button>) -> Vec<KeyEvent> {
+    let event = |b: &Button, action| KeyEvent {
+        at: 0,
+        button: gbcli_button(*b),
+        action,
+    };
+    to.difference(from)
+        .map(|b| event(b, KeyAction::Press))
+        .chain(from.difference(to).map(|b| event(b, KeyAction::Release)))
         .collect()
 }

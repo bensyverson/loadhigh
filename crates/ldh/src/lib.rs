@@ -22,6 +22,7 @@ pub mod play;
 pub mod rev;
 pub mod shot;
 pub mod sources;
+pub mod test_rom;
 pub mod test_verb;
 
 use std::ffi::OsString;

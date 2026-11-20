@@ -1,0 +1,270 @@
+//! Leaf CLMZta: `ldh test --on rom` and `--on both` (07 ▸ `ldh test`).
+//! The reference games' tests run on the ROM `ldh build` makes beside the
+//! interpreter, every test either passing on both or reported skipped on
+//! the ROM by name, never passed silently; a ROM that differs from the
+//! interpreter (a mutant, built from another source) is reported as a
+//! divergence with its tick and field. The builds need gbcli: without
+//! one they say so and pass.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use ldh::args_interp::On;
+use ldh_interp::{Control, RomOutcome, STEPS_PER_TICK, TestOptions, run_tests_on};
+
+use crate::rv102_probes::gbcli;
+
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn ldh_test(bin: &Path, game: &str, on: &str) -> (Output, serde_json::Value) {
+    let out = Command::new(env!("CARGO_BIN_EXE_ldh"))
+        .args(["test", game, "--on", on, "--json"])
+        .current_dir(repo())
+        .env("LDH_GBCLI", bin)
+        .output()
+        .unwrap();
+    let v = serde_json::from_str(String::from_utf8_lossy(&out.stdout).trim())
+        .unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&out.stderr)));
+    (out, v)
+}
+
+/// `ldh test GAME --on both` exits 0, and each test's ROM status is the
+/// one given: `pass`, or `skipped` with the form named.
+fn passes_on_both(game: &str, want: &[(&str, &str, &str)]) {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let (out, v) = ldh_test(&bin, game, "both");
+    assert_eq!(out.status.code(), Some(0), "{v}");
+    let r = &v["result"];
+    assert_eq!(r["on"], "both", "{v}");
+    let tests = r["tests"].as_array().unwrap();
+    assert_eq!(tests.len(), want.len(), "{v}");
+    for (t, (name, status, why)) in tests.iter().zip(want) {
+        assert_eq!(t["name"], *name, "{t}");
+        assert_eq!(t["rom"]["status"], *status, "{t}");
+        let msg = t["rom"]["message"].as_str().unwrap_or("");
+        assert!(msg.contains(why), "{name}: {msg}");
+    }
+    assert_eq!(
+        (
+            r["fail"].as_u64(),
+            r["diverged"].as_u64(),
+            r["error"].as_u64()
+        ),
+        (Some(0), Some(0), Some(0)),
+        "{v}"
+    );
+}
+
+const SHOWN: &str = "`shown`";
+
+#[test]
+fn the_frozen_pong_has_no_tests_and_builds() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let (out, v) = ldh_test(&bin, "fixtures/programs/pong.ldh", "both");
+    assert_eq!(out.status.code(), Some(0), "{v}");
+    assert_eq!(
+        v["result"]["tests"].as_array().map(Vec::len),
+        Some(0),
+        "{v}"
+    );
+}
+
+#[test]
+fn the_platformer_passes_on_both() {
+    passes_on_both(
+        "spikes/s4/platformer.ldh",
+        &[
+            ("F1", "pass", ""),
+            ("F2", "pass", ""),
+            ("F3", "pass", ""),
+            ("F4", "pass", ""),
+            ("F5", "pass", ""),
+            ("F6", "skipped", SHOWN),
+            ("F7", "skipped", SHOWN),
+            ("F8", "pass", ""),
+        ],
+    );
+}
+
+#[test]
+fn sokoban_passes_on_both() {
+    passes_on_both(
+        "spikes/s4/sokoban.ldh",
+        &[
+            ("S1", "skipped", SHOWN),
+            ("S2", "pass", ""),
+            ("S3", "skipped", "`played`"),
+            ("S4", "pass", ""),
+            ("S5", "pass", ""),
+            ("S6", "skipped", SHOWN),
+        ],
+    );
+}
+
+/// About five seconds of gbcli: X2 to X7 run a thousand ticks and more.
+#[test]
+#[ignore = "pre-release: the scroller's tests run about five seconds on gbcli"]
+fn prerelease_the_scroller_passes_on_both() {
+    passes_on_both(
+        "spikes/s4/scroller.ldh",
+        &[
+            ("X1", "pass", ""),
+            ("X2", "skipped", "`screen`"),
+            ("X3", "skipped", "map level1's cells"),
+            ("X4", "pass", ""),
+            ("X5", "pass", ""),
+            ("X6", "pass", ""),
+            ("X7", "skipped", "`lag`"),
+        ],
+    );
+}
+
+const COUNTER: &str = "game G { target: dmg, edition: 1 }
+var n: u8 = 0
+scene S {
+  every frame { n +%= 1 }
+  loop { yield }
+}
+start S
+test T \"n counts the ticks\" {
+  tick 5
+  expect n == 5
+}
+";
+
+/// The ROM is built from a mutant whose third tick adds 2, the
+/// interpreter runs the original: the run reports the divergence at the
+/// state after that tick, `vars.n`, 3 against 4, and fails.
+#[test]
+fn a_mutant_rom_is_reported_as_a_divergence_with_its_tick_and_field() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let work = Path::new(env!("CARGO_TARGET_TMPDIR")).join("test-on-rom-mutant");
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).unwrap();
+    let parse = |text: &str| vec![ldh_syntax::check("g.ldh", text)];
+    let mutant = COUNTER.replace("n +%= 1", "if n == 2 { n +%= 2 } else { n +%= 1 }");
+    let mparses = parse(&mutant);
+    let mchecked = ldh_check::check(&mparses);
+    assert!(mchecked.runnable().is_some());
+    let (lir, asm) =
+        ldh::build::lower_and_emit("g.ldh", &mchecked, &ldh_opt::Passes::default()).unwrap();
+    let rom = work.join("g.gb");
+    if let Err(e) = ldh_gbcli::build_asm(&bin, &work.join("build"), &asm, &rom) {
+        panic!("{e:?}");
+    }
+    let layout = ldh_lower::layout_map(&lir);
+    let mut companion =
+        ldh::test_rom::RomCompanion::new("g.ldh", &bin, &work, &rom, layout).unwrap();
+    let parses = parse(COUNTER);
+    let checked = ldh_check::check(&parses);
+    let options = TestOptions {
+        only: None,
+        step_budget: STEPS_PER_TICK,
+    };
+    let run = run_tests_on(
+        &checked,
+        &options,
+        &mut || Control::Go,
+        Some(&mut companion),
+    )
+    .unwrap();
+    let r = &run.reports[0];
+    assert_eq!(r.outcome, ldh_interp::TestOutcome::Passed);
+    match &r.rom {
+        Some(RomOutcome::Diverged {
+            tick,
+            path,
+            interpreter,
+            rom,
+        }) => {
+            assert_eq!((*tick, path.as_str()), (3, "vars.n"));
+            assert_eq!((interpreter.as_str(), rom.as_str()), ("3", "4"));
+        }
+        other => panic!("{other:?}"),
+    }
+    let text = ldh::test_verb::report_text(&run, On::Both);
+    assert!(
+        text.starts_with("T diverged \"n counts the ticks\"\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("  rom: at tick 3, vars.n is 3 on the interpreter and 4 on the ROM\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("1 test on both: 0 pass, 0 fail, 1 diverged"),
+        "{text}"
+    );
+}
+
+/// The unmutated ROM agrees: the mutant's divergence is the ROM's own.
+#[test]
+fn the_same_counter_on_its_own_rom_passes_on_both() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("test-on-rom-counter");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("g.ldh"), COUNTER).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_ldh"))
+        .args(["test", "g.ldh", "--on", "rom"])
+        .current_dir(&dir)
+        .env("LDH_GBCLI", &bin)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    assert_eq!(
+        text,
+        "T pass \"n counts the ticks\"\n1 test on rom: 1 pass, 0 fail, 0 diverged, 0 skipped, 0 rom-only, 0 error\n"
+    );
+}
+
+/// A program the backend refuses builds no ROM: each test is reported on
+/// the ROM as an error naming the refusal, never a pass, and the run
+/// answers no. The refusal comes before gbcli is needed.
+#[test]
+fn a_program_the_backend_refuses_is_reported_test_by_test() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("test-on-rom-refused");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let src = "game G { target: dmg, edition: 1, sram: 8192 }
+var best: u8 = 0 saved
+scene S {
+  loop { yield }
+}
+start S
+test A \"best starts at 0\" {
+  expect best == 0
+}
+";
+    std::fs::write(dir.join("g.ldh"), src).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_ldh"))
+        .args(["test", "g.ldh", "--on", "both"])
+        .current_dir(&dir)
+        .env("LDH_GBCLI", "/nonexistent/gbcli")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert!(
+        text.starts_with("A error \"best starts at 0\"\n  interp: pass, rom: error\n"),
+        "{text}"
+    );
+    let why = "  rom: the backend does not build the program: g.ldh:2: the backend does not \
+               lower a `saved` var (05 ▸ Save/SRAM) yet\n";
+    assert!(text.contains(why), "{text}");
+}

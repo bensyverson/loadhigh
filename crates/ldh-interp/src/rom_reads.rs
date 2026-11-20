@@ -1,0 +1,428 @@
+//! What a test needs of the ROM it runs on beside the interpreter (07 ▸
+//! `ldh test`, `--on rom`): its inputs, its writes as pokes, and its
+//! conditions judged on the compared state, which the layout map names. A
+//! test that reads or does anything else is refused by name before it
+//! runs, never judged on the interpreter's state alone: a read of what
+//! the layout does not place (an untraced var, an array's element, a
+//! ring), a test-only observer the ROM side does not read yet (`shown`,
+//! `played`, `scroll_x_at`), the ROM's measurements (`lag`, `tear`),
+//! `screen`, `sav` and `power_cycle`, a call of game code (07: those run
+//! on the interpreter only), a `fn` call (whose reads are not checked
+//! against the layout), a draw from a random stream, and a test that
+//! starts in another scene than `start`, where the ROM powers on.
+
+use ldh_check::Checked;
+use ldh_ir::ast::{
+    Arg, AssetData, Builtin, BuiltinValue, Callee, Clause, Expr, ExprKind, ForSource, MapCells,
+    Mutability, Name, Place, PlaceBase, PlaceSeg, Program, Stmt, StmtKind, TemplatePart, TestDecl,
+    TestStmt, Type,
+};
+use ldh_ir::{Layout, LayoutItem};
+
+use crate::test_run::{Located, locate};
+
+/// The first statement of `test` the ROM side cannot run, and why; None
+/// when the whole test runs there.
+pub fn rom_refusal(
+    checked: &Checked<'_>,
+    test: &TestDecl,
+    layout: &Layout,
+) -> Option<(Located, String)> {
+    let p = checked.runnable()?;
+    let r = Reads {
+        p,
+        paths: layout
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                LayoutItem::Field { path, .. } => Some(path.as_str()),
+                _ => None,
+            })
+            .collect(),
+    };
+    if let (Some(s), Some(start)) = (test.scene, p.start)
+        && s != start
+    {
+        let why = format!(
+            "it starts in scene {}, and the ROM powers on in {}",
+            p.scenes[s.index()].name,
+            p.scenes[start.index()].name
+        );
+        return Some((locate(checked, &test.origin), why));
+    }
+    test.body
+        .block
+        .iter()
+        .find_map(|s| r.stmt(s).map(|why| (locate(checked, &s.origin), why)))
+}
+
+struct Reads<'p> {
+    p: &'p Program,
+    paths: Vec<&'p str>,
+}
+
+/// A refusal's reason.
+type Why = Option<String>;
+
+impl Reads<'_> {
+    /// Whether the layout names `path` or a field under it.
+    fn placed(&self, path: &str) -> bool {
+        self.paths
+            .iter()
+            .any(|p| *p == path || p.strip_prefix(path).is_some_and(|r| r.starts_with('.')))
+    }
+
+    /// Whether the layout names `suffix` (or a field under it) of any
+    /// actor of kind `kind`.
+    fn actor_placed(&self, kind: &str, suffix: &str) -> bool {
+        let head = format!("actors.{kind}[");
+        self.paths.iter().any(|p| {
+            p.strip_prefix(&head)
+                .and_then(|r| r.split_once("]."))
+                .is_some_and(|(_, f)| {
+                    f == suffix || f.strip_prefix(suffix).is_some_and(|r| r.starts_with('.'))
+                })
+        })
+    }
+
+    fn block(&self, b: &[Stmt]) -> Why {
+        b.iter().find_map(|s| self.stmt(s))
+    }
+
+    fn stmt(&self, s: &Stmt) -> Why {
+        match &s.kind {
+            StmtKind::Test(t) => self.test_stmt(t),
+            StmtKind::Let { value, .. } => self.expr(value),
+            StmtKind::Destructure { bindings } => bindings.iter().find_map(|(_, v)| self.expr(v)),
+            StmtKind::Assign { place, value } => self.place(place).or_else(|| self.expr(value)),
+            StmtKind::If {
+                clauses,
+                then,
+                otherwise,
+            } => clauses
+                .iter()
+                .find_map(|c| self.clause(c))
+                .or_else(|| self.block(then))
+                .or_else(|| otherwise.as_deref().and_then(|b| self.block(b))),
+            StmtKind::While { cond, max, body } => self
+                .expr(cond)
+                .or_else(|| max.as_ref().and_then(|m| self.expr(m)))
+                .or_else(|| self.block(body)),
+            StmtKind::Repeat { count, body } => self.expr(count).or_else(|| self.block(body)),
+            StmtKind::For { source, body } => self.source(source).or_else(|| self.block(body)),
+            StmtKind::Break | StmtKind::Continue => None,
+            StmtKind::Call(c) => Some(format!(
+                "it calls {}, game code, which runs on the interpreter only",
+                self.callee(c.callee)
+            )),
+            _ => Some("a statement only the interpreter runs".into()),
+        }
+    }
+
+    fn test_stmt(&self, t: &TestStmt) -> Why {
+        match t {
+            TestStmt::Set { place, value } => self.place(place).or_else(|| self.expr(value)),
+            TestStmt::Press(_) | TestStmt::Release(_) | TestStmt::Seed(_) => None,
+            TestStmt::HoldFor { frames, .. } | TestStmt::Tick(frames) => self.expr(frames),
+            TestStmt::HoldUntil { cond, within, .. } => {
+                self.expr(within).or_else(|| self.expr(cond))
+            }
+            TestStmt::Expect(cond) => self.expr(cond),
+            TestStmt::ExpectWithin { frames, cond } => {
+                self.expr(frames).or_else(|| self.expr(cond))
+            }
+            TestStmt::Screen { .. } => {
+                Some("`screen`, whose ROM side (a screenshot diff) is not built".into())
+            }
+            TestStmt::Sav(_) => {
+                Some("`sav`, a battery save, which the ROM side does not load yet".into())
+            }
+            TestStmt::PowerCycle => {
+                Some("`power_cycle`, which the ROM side does not run yet".into())
+            }
+        }
+    }
+
+    fn clause(&self, c: &Clause) -> Why {
+        match c {
+            Clause::Test(e) | Clause::Let { value: e, .. } => self.expr(e),
+        }
+    }
+
+    fn source(&self, s: &ForSource) -> Why {
+        match s {
+            ForSource::Range { from, to, .. } => self.expr(from).or_else(|| self.expr(to)),
+            ForSource::Elements { source, .. } => self.expr(source),
+            ForSource::Pool { pool, .. } => self.expr(pool),
+            ForSource::Protocol { .. } | ForSource::Table { .. } => None,
+        }
+    }
+
+    /// A written place: a var's array element is not traced, so a write
+    /// there could not reach the ROM; any other write reaches it as a
+    /// poke, or is refused as the run finds it (a path the layout leaves
+    /// out).
+    fn place(&self, pl: &Place) -> Why {
+        let indexes = pl.segs.iter().find_map(|s| match s {
+            PlaceSeg::Index { index, .. } => Some(index),
+            PlaceSeg::Field { .. } => None,
+        });
+        if let PlaceBase::Name(Name::Global(g)) = &pl.base
+            && indexes.is_some()
+        {
+            let d = &self.p.globals[g.index()];
+            return Some(format!(
+                "it writes an element of var {}, which the trace does not carry",
+                d.name
+            ));
+        }
+        if let PlaceBase::ActorField { actor, .. } = &pl.base
+            && let Some(why) = self.expr(actor)
+        {
+            return Some(why);
+        }
+        pl.segs.iter().find_map(|s| match s {
+            PlaceSeg::Index { index, .. } => self.expr(index),
+            PlaceSeg::Field { .. } => None,
+        })
+    }
+
+    fn callee(&self, c: Callee) -> String {
+        match c {
+            Callee::Fn(id) | Callee::Proc(id) | Callee::Task(id) => {
+                format!("`{}`", self.p.callables[id.index()].name)
+            }
+            Callee::Builtin(b) => format!("`{}`", builtin_word(b)),
+            _ => "a built-in".into(),
+        }
+    }
+
+    fn exprs<'e>(&self, es: impl IntoIterator<Item = &'e Expr>) -> Why {
+        es.into_iter().find_map(|e| self.expr(e))
+    }
+
+    fn expr(&self, e: &Expr) -> Why {
+        match &e.kind {
+            ExprKind::Name(n) => self.name(n),
+            ExprKind::Field { base, .. } | ExprKind::OptField { base, .. } => self.field(e, base),
+            ExprKind::Index { base, index } => self.index(base).or_else(|| self.expr(index)),
+            ExprKind::Call(c) | ExprKind::ChainCall(c) => self.call(c),
+            ExprKind::Spawn(_) | ExprKind::Await(_) => {
+                Some("a spawn or an `await` in a test".into())
+            }
+            ExprKind::Unary { operand: x, .. }
+            | ExprKind::Convert { value: x, .. }
+            | ExprKind::Alive(x)
+            | ExprKind::OptAlive(x)
+            | ExprKind::Is { value: x, .. } => self.expr(x),
+            ExprKind::Binary { lhs, rhs, .. } => self.expr(lhs).or_else(|| self.expr(rhs)),
+            ExprKind::Coalesce {
+                value: a,
+                default: b,
+            }
+            | ExprKind::Vector { x: a, y: b } => self.expr(a).or_else(|| self.expr(b)),
+            ExprKind::If {
+                cond,
+                then,
+                otherwise,
+            } => self.exprs([&**cond, &**then, &**otherwise]),
+            ExprKind::Record { fields: xs, .. }
+            | ExprKind::Variant { payload: xs, .. }
+            | ExprKind::Array(xs) => self.exprs(xs),
+            ExprKind::ArrayRule {
+                from, to, element, ..
+            } => self.exprs([&**from, &**to, &**element]),
+            ExprKind::Template(parts) => parts.iter().find_map(|p| match p {
+                TemplatePart::Hole { value, .. } => self.expr(value),
+                TemplatePart::Text(_) => None,
+            }),
+            _ => None,
+        }
+    }
+
+    fn name(&self, n: &Name) -> Why {
+        match n {
+            Name::Global(g) => {
+                let d = &self.p.globals[g.index()];
+                let path = format!("vars.{}", d.name);
+                (d.mutability == Mutability::Var && !self.placed(&path))
+                    .then(|| format!("it reads var {}, which the layout does not place", d.name))
+            }
+            Name::SceneField(s, f) => {
+                let name = &self.p.scenes[s.index()].fields[f.index()].name;
+                let path = format!("scene_fields.{name}");
+                (!self.placed(&path)).then(|| {
+                    format!(
+                        "it reads {}.{name}, which the layout does not place",
+                        self.p.scenes[s.index()].name
+                    )
+                })
+            }
+            Name::Builtin(BuiltinValue::Camera) => (!self.placed("camera"))
+                .then(|| "it reads `camera`, which the layout does not place".into()),
+            Name::Builtin(b @ (BuiltinValue::Lag | BuiltinValue::Tear)) => Some(format!(
+                "it reads `{}`, the ROM's measurement, which `--on rom` does not read yet",
+                if *b == BuiltinValue::Lag {
+                    "lag"
+                } else {
+                    "tear"
+                }
+            )),
+            Name::Builtin(BuiltinValue::Ticks | BuiltinValue::It | BuiltinValue::Map) => None,
+            Name::Builtin(_) => Some("it reads a built-in value the layout does not place".into()),
+            Name::Register(_) => {
+                Some("it reads a hardware register, which the layout does not place".into())
+            }
+            Name::Part { .. } | Name::Pending(_) => {
+                Some("it reads a sprite's part, which the layout does not place".into())
+            }
+            _ => None,
+        }
+    }
+
+    /// A chain of fields read from an actor: the layout must name it for
+    /// the actor's kind; any other chain is read through its root.
+    fn field(&self, e: &Expr, base: &Expr) -> Why {
+        match self.actor_chain(e) {
+            Some((kind, suffix, root)) => {
+                if !self.actor_placed(kind, &suffix) {
+                    return Some(format!(
+                        "it reads {kind}'s {suffix}, which the layout does not place"
+                    ));
+                }
+                self.expr(root)
+            }
+            None => self.expr(base),
+        }
+    }
+
+    /// `e`, a field chain, as its actor kind's name, the fields' path
+    /// below the actor (`pos.x`) and the chain's root expression.
+    fn actor_chain<'e>(&self, e: &'e Expr) -> Option<(&str, String, &'e Expr)> {
+        let mut names = Vec::new();
+        let mut at = e;
+        loop {
+            let (ExprKind::Field { base, field } | ExprKind::OptField { base, field }) = &at.kind
+            else {
+                return None;
+            };
+            let ix = field.index();
+            let ty = match &base.ty {
+                Type::Optional(t) => &**t,
+                t => t,
+            };
+            match ty {
+                Type::Kind(k) => {
+                    let kind = &self.p.kinds[k.index()];
+                    names.push(kind.fields.get(ix)?.decl.name.as_str());
+                    names.reverse();
+                    return Some((kind.name.as_str(), names.join("."), base));
+                }
+                Type::Record(r) => {
+                    names.push(self.p.records[r.index()].fields.get(ix)?.name.as_str())
+                }
+                Type::V2 | Type::Vel2 => names.push(if ix == 0 { "x" } else { "y" }),
+                _ => return None,
+            }
+            at = base;
+        }
+    }
+
+    /// An element read: a pool's actor or a constant's element is
+    /// compared state or no state; a var's array or ring is not traced.
+    fn index(&self, base: &Expr) -> Why {
+        match &base.kind {
+            ExprKind::Name(Name::Global(g)) => {
+                let d = &self.p.globals[g.index()];
+                (d.mutability == Mutability::Var).then(|| {
+                    format!(
+                        "it reads an element of var {}, which the trace does not carry",
+                        d.name
+                    )
+                })
+            }
+            _ => self.expr(base),
+        }
+    }
+
+    fn call(&self, c: &ldh_ir::ast::Call) -> Why {
+        let args = || {
+            c.args.iter().find_map(|a| match a {
+                Arg::Value(x) => self.expr(x),
+                Arg::Inout(p) => self.place(p),
+            })
+        };
+        match c.callee {
+            Callee::Builtin(b) => match b {
+                Builtin::Shown | Builtin::Played | Builtin::ScrollXAt | Builtin::ScrollYAt => {
+                    Some(format!(
+                        "it reads `{}`, which the ROM side does not observe yet",
+                        builtin_word(b)
+                    ))
+                }
+                Builtin::TileAt | Builtin::PropsAt => self.map_arg(c).or_else(args),
+                Builtin::Rand(_)
+                | Builtin::Center
+                | Builtin::Settile
+                | Builtin::ClearEdits
+                | Builtin::Blit
+                | Builtin::Clear(_)
+                | Builtin::Save
+                | Builtin::Restore
+                | Builtin::HasSave => Some(format!(
+                    "it calls `{}`, which runs on the interpreter only",
+                    builtin_word(b)
+                )),
+                _ => args(),
+            },
+            Callee::Ring(_) => Some("it reads a ring, which the trace does not carry".into()),
+            other => Some(format!(
+                "it calls {}, whose reads ldh does not check against the layout yet",
+                self.callee(other)
+            )),
+        }
+    }
+
+    /// `tile_at`'s map: a ROM map's cells are constants; a RAM map's must
+    /// be traced.
+    fn map_arg(&self, c: &ldh_ir::ast::Call) -> Why {
+        let Some(Arg::Value(m)) = c.args.first() else {
+            return None;
+        };
+        let ExprKind::Name(Name::Asset(a)) = m.kind else {
+            return Some(
+                "it reads a map chosen at run time, which the layout does not place".into(),
+            );
+        };
+        let d = &self.p.assets[a.index()];
+        let rom = matches!(&d.data, AssetData::Map(m) if m.storage.cells == MapCells::Rom);
+        (!rom && !self.placed(&format!("maps.{}", d.name))).then(|| {
+            format!(
+                "it reads map {}'s cells, which the layout does not place",
+                d.name
+            )
+        })
+    }
+}
+
+/// A built-in's name as a test writes it.
+fn builtin_word(b: Builtin) -> &'static str {
+    match b {
+        Builtin::Shown => "shown",
+        Builtin::Played => "played",
+        Builtin::ScrollXAt => "scroll_x_at",
+        Builtin::ScrollYAt => "scroll_y_at",
+        Builtin::TileAt => "tile_at",
+        Builtin::PropsAt => "props_at",
+        Builtin::Rand(_) => "rand",
+        Builtin::Center => "center",
+        Builtin::Settile => "settile",
+        Builtin::ClearEdits => "clear_edits",
+        Builtin::Blit => "blit",
+        Builtin::Clear(_) => "clear",
+        Builtin::Save => "save",
+        Builtin::Restore => "restore",
+        Builtin::HasSave => "has_save",
+        _ => "a built-in",
+    }
+}

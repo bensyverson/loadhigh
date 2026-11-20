@@ -18,6 +18,12 @@ acceptance program) into spikes/s4/assets/, where that game's sprites read
 it: sprites/hero.png and walker.png as above, lift.png (24x8: plate) and
 flag.png (16x16: down, up, two 8x16 frames), and tiles/level_tiles.png (80x8:
 empty, wall, ledge, spike, coin, door, water1 to water4), drawn the same way.
+
+And spike S4's Sokoban's (spikes/s4/sokoban.ldh), beside the scroller's in
+spikes/s4/assets/: sprites/crate.png (16x16: box) and tiles/cells.png (24x8:
+wall, floor, target), so `ldh build` and `ldh test --on rom` build it. Its
+`sprite hero 16x16 (down, up, side)` reads the scroller's hero.png, whose
+first three frames it takes.
 """
 
 import os
@@ -96,14 +102,19 @@ TILE_LOOKS = {
     "water2": (DARK, LIGHT),
     "water3": (LIGHT, WHITE),
     "water4": (WHITE, LIGHT),
+    "floor": (WHITE, WHITE),
+    "target": (LIGHT, WHITE),
 }
 PLAT_TILES = ("empty", "wall", "ledge", "spike", "coin", "door", "door_open")
 SCROLLER_TILES = ("empty", "wall", "ledge", "spike", "coin", "door",
                   "water1", "water2", "water3", "water4")
 
 
-def tiles(kinds=PLAT_TILES, assets=ASSETS):
-    """One 8x8 tile per kind, side by side, as assets/tiles/level_tiles.png."""
+SOKOBAN_TILES = ("wall", "floor", "target")
+
+
+def tiles(kinds=PLAT_TILES, assets=ASSETS, name="level_tiles.png"):
+    """One 8x8 tile per kind, side by side, as assets/tiles/<name>."""
     looks = [TILE_LOOKS[k] for k in kinds]
     w = 8 * len(looks)
     pixels = []
@@ -112,7 +123,7 @@ def tiles(kinds=PLAT_TILES, assets=ASSETS):
             a, b = looks[x // 8]
             pixels.append(a if (x + y) % 2 == 0 else b)
     os.makedirs(os.path.join(assets, "tiles"), exist_ok=True)
-    png(os.path.join(assets, "tiles", "level_tiles.png"), w, 8, pixels)
+    png(os.path.join(assets, "tiles", name), w, 8, pixels)
 
 
 def platformer_art(assets=ASSETS):
@@ -133,6 +144,14 @@ def scroller_art(assets=SCROLLER_ASSETS):
     tiles(SCROLLER_TILES, assets)
 
 
+def sokoban_art(assets=SCROLLER_ASSETS):
+    out = os.path.join(assets, "sprites")
+    os.makedirs(out, exist_ok=True)
+    sheet("crate.png", 1, out=out)
+    tiles(SOKOBAN_TILES, assets, "cells.png")
+
+
 if __name__ == "__main__":
     platformer_art()
     scroller_art()
+    sokoban_art()

@@ -18,6 +18,7 @@ use ldh_ir::ast::{Expr, ExprKind, Stmt, StmtKind, TestStmt};
 use ldh_tables::RandStream;
 
 use crate::Interp;
+use crate::companion::{Companion, RomOutcome};
 use crate::error::{Fault, Limit, RunError, Unsupported};
 use crate::exec::{Exec, Outcome, Running};
 use crate::harness_show::{reads_rom_only, sides};
@@ -68,6 +69,10 @@ pub(crate) struct Harness<'g, 'f, 'a> {
     /// The ticks run, across a `power_cycle`.
     pub ticks: u32,
     guard: &'g mut Guard<'f>,
+    /// The machine running beside the interpreter, while it runs.
+    rom: Option<&'g mut dyn Companion>,
+    /// How the companion's run ended, once it did.
+    pub rom_end: Option<RomOutcome>,
 }
 
 impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
@@ -85,7 +90,24 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
             rom_only: Vec::new(),
             ticks: 0,
             guard,
+            rom: None,
+            rom_end: None,
         }
+    }
+
+    /// Runs `rom` beside the interpreter from here on (companion.rs).
+    pub fn with_companion(&mut self, rom: &'g mut dyn Companion) {
+        self.rom = Some(rom);
+    }
+
+    /// How the companion's run ended: its stop, or agreement to the end of
+    /// a test it ran whole; None when none ran.
+    pub fn finish_rom(&mut self) -> Option<RomOutcome> {
+        if let Some(rom) = self.rom.take() {
+            rom.end();
+            return Some(RomOutcome::Agreed);
+        }
+        self.rom_end.take()
     }
 
     /// The test's run's warnings so far, a power cycle's included.
@@ -340,8 +362,17 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
             return Err(Halt::Interrupted);
         }
         let held: Vec<Button> = self.held.iter().copied().collect();
+        let before = self.rom.is_some().then(|| self.interp.record());
         self.interp.tick(&held).map_err(Halt::Stop)?;
         self.ticks += 1;
+        if let (Some(rom), Some(before)) = (self.rom.as_deref_mut(), before) {
+            let after = self.interp.record();
+            if let Err(end) = rom.tick(&held, &before, &after) {
+                rom.end();
+                self.rom = None;
+                self.rom_end = Some(end);
+            }
+        }
         self.guard.stopped = (self.guard.ask)() == Control::Stop;
         Ok(())
     }
