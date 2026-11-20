@@ -4,7 +4,9 @@ Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md). This file lists
 
 ## Open
 
-### 925. How does `ldh test --on rom` judge a test that reads an element of an array? (found 2026-11-20, leaf `h22o4w`)
+### 925. How does `ldh test --on rom` judge a test that reads an element of an array? (found 2026-11-20, leaf `h22o4w`) — ruled 2026-11-20
+
+> **Ruled 2026-11-20** ([rulings ▸ Hundred-eighteenth round](../2026-11-07-rulings-design-review.md)): (a), array leaves traced where the layout places some; an unplaced element read refused by name.
 
 The music app's M6 reads `sequencer.sounding(tracks[0])`, an element of `var tracks: sequencer.Track[4]`, and is skipped on the ROM side ("an element of var tracks, which the trace does not carry"); Stage 4's gate wants every reference program's tests on both. [Question 247](11-answered-questions.md) was ruled (a) (rulings ▸ Forty-eighth round 16): the trace gains `name[i]` array leaves "when a program the oracle runs first stores one", and the music app is that program; but 06 ▸ Data layout (Revision 750) and 06 ▸ Trace format still say the record has no form for an array, and nothing traces one: ldh-interp trace.rs ▸ `flatten` leaves arrays out, and ldh-lower composite.rs marks every array leaf untraced. **A related hole, found here:** ldh-interp rom_reads.rs refuses an element read only when the array is a var itself (`tracks[0]`, `log[1]`); an element below a var's field (`piece.patterns[0].parts[1].resting`, `piece.lineup[0]`) is admitted, though it is no more traced, so those `expect`s are judged on the interpreter's state alone while the test reports a ROM pass. The music app's M1, M4, M7, M10, M11, M13 and M14 each read such an element (`crates/ldh-interp/tests/it/rom_reads.rs` ▸ `an_element_below_a_vars_field_is_refused`, an ignored red probe); the per-tick comparison of their other state still runs, so a ROM that gets the song wrong is caught only where it shows in a traced field. Options:
 
