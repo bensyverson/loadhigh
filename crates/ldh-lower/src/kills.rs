@@ -19,6 +19,22 @@ use crate::code::Lower;
 use crate::model::Model;
 use crate::refs::Held;
 
+/// What stopping a trail at the owner's own kill involves beyond ending it.
+#[derive(Default)]
+pub(crate) struct StopState {
+    /// The statements being lowered, outermost first, counted.
+    depth: usize,
+    /// The depths of the statements a spawn (whose defaults' code may have
+    /// killed the spawner) was lowered in, outermost first: the trail
+    /// stops at that statement's end, not at the spawn, as the interpreter
+    /// stops it at a step's end (ldh-interp exec.rs ▸ run).
+    spawned_in: Vec<usize>,
+    /// Fields a defaults routine zeroes when its own `kill` of the new
+    /// actor ends it: those below the field being computed (ldh-interp
+    /// lifecycle.rs ▸ start_fields).
+    pub zero: Vec<(u16, Scalar)>,
+}
+
 /// The kind byte's kill-pending bit (patterns.md §8).
 const KILL_PENDING: i64 = 0x40;
 
@@ -102,6 +118,16 @@ fn kind_calls(m: &Model<'_>, id: usize, kinds: &[usize]) -> bool {
                     .iter()
                     .any(|c| c.index() == id)
             })
+            // A field's default runs as the new actor too (field_defaults.rs).
+            || {
+                let defaults: ast::Block = (d.fields.iter().enumerate())
+                    .filter(|(_, f)| f.decl.default.is_some())
+                    .filter_map(|(fi, f)| crate::field_defaults::assign(&f.decl, fi).ok())
+                    .collect();
+                crate::reach::reached_callables(m.p, &defaults)
+                    .iter()
+                    .any(|c| c.index() == id)
+            }
     })
 }
 
@@ -214,6 +240,66 @@ impl Lower<'_> {
         Ok(())
     }
 
+    /// A spawn's defaults' code may have killed the spawner: the trail stops
+    /// at the end of the statement holding the spawn, after any store of
+    /// its value (04 ▸ 3; question 366).
+    pub(crate) fn stop_after_spawn(&mut self) {
+        let ScriptOwner::Kind(k) = self.owner else {
+            return;
+        };
+        let depth = self.stops.depth;
+        if self.m.killable[k] && self.stops.spawned_in.last() != Some(&depth) {
+            self.stops.spawned_in.push(depth);
+        }
+    }
+
+    /// A statement is about to be lowered: one nested in a statement whose
+    /// spawn is waiting for its stop (a body after the condition that
+    /// spawned) tests first.
+    pub(crate) fn enter_stmt(&mut self, o: &Origin) -> Result<(), LowerError> {
+        self.stops.depth += 1;
+        if self
+            .stops
+            .spawned_in
+            .last()
+            .is_some_and(|&d| d < self.stops.depth)
+            && self.is_open()
+        {
+            self.stop_if_emit_killed(o)?;
+        }
+        Ok(())
+    }
+
+    /// A statement is lowered: the stop its own spawns wait for.
+    pub(crate) fn leave_stmt(&mut self, o: &Origin) -> Result<(), LowerError> {
+        if self.stops.spawned_in.last() == Some(&self.stops.depth) {
+            self.stops.spawned_in.pop();
+            if self.is_open() {
+                self.stop_if_emit_killed(o)?;
+            }
+        }
+        self.stops.depth -= 1;
+        Ok(())
+    }
+
+    /// The zeroing a stop on the owner's own kill does first.
+    pub(crate) fn zero_for_kill(&mut self, o: &Origin) {
+        for (offset, ty) in self.stops.zero.clone() {
+            let dst = if self.item.is_some() {
+                Operand::Saved { offset, ty }
+            } else {
+                Operand::Base { offset, ty }
+            };
+            self.op(
+                o,
+                Op::Copy {
+                    dst,
+                    src: Operand::Imm { value: 0, ty },
+                },
+            );
+        }
+    }
+
     /// After an `emit` in an actor's code: its handlers may have killed
     /// the emitter's own slot.
     pub(crate) fn stop_if_emit_killed(&mut self, o: &Origin) -> Result<(), LowerError> {
@@ -242,18 +328,30 @@ impl Lower<'_> {
                 ty: byte0(),
             }
         };
+        // Bit 6 alone: while a slot's defaults run, its kind byte also
+        // holds the reserved bit 7 (lifecycle.rs ▸ spawn), which is no
+        // kill. Nothing else reads this byte with bit 7 set, since a
+        // trail runs only in a live slot.
+        let mark = self.next_temp;
+        let bit = self.temp_of(Scalar::U8, o)?;
+        self.next_temp = mark;
+        self.op(
+            o,
+            Op::Bin {
+                op: Arith::And,
+                dst: bit.clone(),
+                a: byte,
+                b: Operand::Imm {
+                    value: KILL_PENDING,
+                    ty: byte0(),
+                },
+            },
+        );
         let (dead, on) = (self.new_block(o), self.new_block(o));
         self.finish(
             o,
             Term::If {
-                cond: Cond::Compare {
-                    op: Compare::Ge,
-                    a: byte,
-                    b: Operand::Imm {
-                        value: KILL_PENDING,
-                        ty: byte0(),
-                    },
-                },
+                cond: Cond::Truthy(bit),
                 then: dead,
                 otherwise: on,
             },
@@ -263,6 +361,7 @@ impl Lower<'_> {
             self.op(o, Op::LeaveFor);
         }
         self.leave_races(o, 0, true)?;
+        self.zero_for_kill(o);
         self.kills = true;
         self.finish(o, Term::End(self.end));
         self.enter(on);

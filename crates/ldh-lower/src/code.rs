@@ -212,6 +212,8 @@ pub(crate) struct Lower<'a> {
     pub literals: &'a mut crate::text::Literals,
     /// The `allow tear` blocks around the code (tear.rs).
     pub tear: crate::tear::Tear,
+    /// What a stop on the owner's own kill involves (kills.rs).
+    pub stops: crate::kills::StopState,
 }
 
 /// The bytes of HRAM temporaries the backend has (patterns.md §1:
@@ -283,6 +285,7 @@ impl<'a> Lower<'a> {
             site_pooled,
             literals,
             tear: crate::tear::Tear::default(),
+            stops: crate::kills::StopState::default(),
         }
     }
 
@@ -370,7 +373,9 @@ impl<'a> Lower<'a> {
         self.written.extend(crate::written::written_locals(stmts));
         for s in stmts {
             let keep = self.next_temp;
+            self.enter_stmt(&s.origin)?;
             self.stmt(s)?;
+            self.leave_stmt(&s.origin)?;
             // A `let` keeps its temporaries, which hold its local, unless
             // the local is a frame's or its owner's storage's (a union's
             // `guard let` and a destructuring `let` too).
@@ -568,6 +573,7 @@ impl<'a> Lower<'a> {
                 // (04 ▸ 4): a walk of its pool there skips this actor.
                 self.op(o, Op::Kill);
                 self.leave_races(o, 0, true)?;
+                self.zero_for_kill(o);
                 self.kills = true;
                 self.finish(o, Term::End(self.end));
             }

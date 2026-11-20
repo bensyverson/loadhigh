@@ -21,7 +21,11 @@ var fin: u8 = 0
 var g: u8 = 5
 var v: u8 = 0
 var other: u8 = 0
+var kref: K? = none
 pool es: E[1]
+proc take(k: K?) {
+  v = 7
+}
 proc doom() -> u8 {
   for e in es {
     kill e
@@ -38,6 +42,11 @@ proc mk() -> u8 {
   return 1
 }
 actor K 8x8 {
+  x: u8 = doom()
+  loop { yield }
+}
+actor N 8x8 {
+  a: u8
   x: u8 = doom()
   loop { yield }
 }
@@ -62,7 +71,12 @@ scene S {
     }
   }
   spawn E in es
-  loop { yield }
+  loop {
+    if let k = kref {
+      v = k.x + 20
+    }
+    yield
+  }
 }
 start S
 "#;
@@ -111,6 +125,28 @@ fn a_proc_whose_spawn_kills_its_caller_stops_both() {
 #[test]
 fn a_proc_on_a_right_hand_side_whose_spawn_kills_its_caller_is_not_assigned() {
     must_agree("dstop-proc-rhs", &killer("v = mk()\n    after = 1"), PRESS);
+}
+
+/// The statement forms that hold a spawn stop the spawner at their end
+/// (04 ▸ 3; ldh-interp exec.rs ▸ run), after what they store.
+#[test]
+fn a_spawn_whose_default_kills_the_spawner_finishes_its_statement() {
+    for (name, body) in [
+        ("assign", "kref = spawn K\n    after = 1"),
+        ("let", "let k = spawn K\n    after = 1"),
+        ("else", "spawn K else { other = 1 }\n    after = 1"),
+        ("late", "kref = spawn K\n    spawn N(a: 3)\n    after = 1"),
+        (
+            "if-let",
+            "if let k = spawn K {\n      v = 2\n    }\n    after = 1",
+        ),
+        (
+            "if-let-else",
+            "if let k = spawn K {\n      v = 2\n    } else {\n      other = 3\n    }\n    after = 1",
+        ),
+    ] {
+        must_agree(&format!("dstop-form-{name}"), &killer(body), PRESS);
+    }
 }
 
 #[test]

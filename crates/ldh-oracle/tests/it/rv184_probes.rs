@@ -40,7 +40,6 @@ start S
 "#;
 
 #[test]
-#[ignore = "red probe: review rv184 F1"]
 fn rv184_f1_killable_kinds_default_that_emits_runs_its_later_defaults() {
     must_agree("rv184-emit-killable", EMIT_KILLABLE, &ticks(5));
 }
@@ -127,7 +126,6 @@ start S
 "#;
 
 #[test]
-#[ignore = "red probe: review rv184 F1"]
 fn rv184_f1_default_that_spawns_a_computed_kind_runs_its_later_defaults() {
     must_agree("rv184-spawn-in-default", SPAWN_IN_DEFAULT, &ticks(5));
 }
@@ -159,7 +157,6 @@ start S
 "#;
 
 #[test]
-#[ignore = "red probe: review rv184 F2"]
 fn rv184_self_killing_default_leaves_folded_fields_below_it_as_the_interpreter_does() {
     must_agree("rv184-self-kill-folded", SELF_KILL_FOLDED, &ticks(3));
 }
@@ -204,7 +201,6 @@ start S
 "#;
 
 #[test]
-#[ignore = "red probe: review rv184 F3"]
 fn rv184_f3_assigned_spawn_whose_default_kills_the_spawner_still_assigns() {
     must_agree(
         "rv184-assigned-spawn",
@@ -265,4 +261,174 @@ start S
 #[test]
 fn rv184_assigned_u16_fill_of_256_elements() {
     must_agree("rv184-fill-u16-256", FILL_U16_256, &ticks(4));
+}
+
+/// F1 at the other two callers of a kind's spawn routine: a spawn point's
+/// actor made at phase 5 as the band reaches it, and a spawn a scene's own
+/// default makes at its start. The kind is killable and its defaults emit.
+fn point_emits() -> String {
+    let rows = crate::spawns::rows(&["..e......................e........."], 40, 18);
+    r#"game Rv184PointEmits { target: dmg, edition: 1 }
+tiles ts (empty)
+var t: u8 = 0
+var heard: u8 = 0
+var got: u8 = 0
+proc shout() -> u8 {
+  emit ping
+  return 1
+}
+fn seven() -> u8 {
+  return 7
+}
+actor Em 8x8 {
+  a: u8 = shout()
+  b: u8 = seven()
+  loop {
+    got = a * 10 + b
+    yield
+  }
+}
+pool ems: Em[3]
+map wide cell 8 legend { '.': empty, 'e': empty spawn Em in ems } """
+@ROWS@
+"""
+scene Level {
+  map wide
+  on ping {
+    heard += 1
+  }
+  every frame {
+    t += 1
+    if t <= 40 {
+      camera.x += 4
+    }
+    if t == 45 {
+      for e in ems {
+        kill e
+      }
+    }
+  }
+  wait 9999
+}
+start Level
+"#
+    .replace("@ROWS@", &rows)
+}
+
+#[test]
+fn rv184_f1_spawn_points_of_a_killable_kind_with_emitting_defaults() {
+    must_agree("rv184-point-emits", &point_emits(), &ticks(50));
+}
+
+const SCENE_START_SPAWNS: &str = r#"game Rv184SceneStart { target: dmg, edition: 1 }
+var heard: u8 = 0
+var got: u8 = 0
+proc shout() -> u8 {
+  emit ping
+  return 1
+}
+proc go() -> u8 {
+  spawn Z in zs
+  return 1
+}
+fn seven() -> u8 {
+  return 7
+}
+actor Z 8x8 {
+  a: u8 = shout()
+  b: u8 = seven()
+  loop {
+    got = a * 10 + b
+    yield
+  }
+}
+pool zs: Z[2]
+scene S {
+  n: u8 = go()
+  on ping {
+    heard += 1
+  }
+  wait 3
+  for z in zs {
+    kill z
+  }
+  loop { yield }
+}
+start S
+"#;
+
+#[test]
+fn rv184_f1_scene_start_that_spawns_a_killable_kind_with_emitting_defaults() {
+    must_agree("rv184-scene-start", SCENE_START_SPAWNS, &ticks(5));
+}
+
+/// A default whose `emit`'s handler kills the new actor itself: the
+/// interpreter stores that default's value (the call did not stop) and
+/// zeroes every field below it.
+const EMIT_KILLS_NEW: &str = r#"game Rv184EmitKillsNew { target: dmg, edition: 1 }
+var seen: u8 = 0
+var heard: u8 = 0
+proc shout() -> u8 {
+  emit ping
+  return 5
+}
+actor Z 8x8 {
+  a: u8 = shout()
+  b: u8 = 9
+  loop { yield }
+}
+pool zs: Z[2]
+scene S {
+  on ping {
+    for z in zs {
+      kill z
+    }
+  }
+  let r = spawn Z in zs
+  if let z = r {
+    seen = z.a * 16 + z.b
+  }
+  loop { yield }
+}
+start S
+"#;
+
+#[test]
+fn rv184_f2_default_whose_emit_kills_the_new_actor_zeroes_the_fields_below() {
+    must_agree("rv184-emit-kills-new", EMIT_KILLS_NEW, &ticks(3));
+}
+
+/// `kill self` straight in a placed proc, with folded fields below the
+/// computed one and a computed one after it.
+const SELF_KILL_MORE: &str = r#"game Rv184SelfKillMore { target: dmg, edition: 1 }
+var seen: u8 = 0
+var ran: u8 = 0
+pool zs: Z[2]
+proc zap(z: Z) -> u8 {
+  kill z
+  return 1
+}
+fn two() -> u8 {
+  return 2
+}
+actor Z 8x8 {
+  p: u8 = 4
+  x: u8 = zap(self)
+  y: u8 = 9
+  w: u8 = two()
+  loop { yield }
+}
+scene S {
+  let b = spawn Z in zs
+  if let z = b {
+    seen = z.p * 20 + z.y + z.w + 1
+  }
+  loop { yield }
+}
+start S
+"#;
+
+#[test]
+fn rv184_f2_kill_self_in_a_default_zeroes_the_folded_fields_below_it_only() {
+    must_agree("rv184-self-kill-more", SELF_KILL_MORE, &ticks(3));
 }

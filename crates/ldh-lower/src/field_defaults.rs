@@ -16,9 +16,12 @@
 //!
 //! A default whose code kills, spawns or emits is lowered like any code of
 //! the owner (procs that do are placed in it, placed.rs), `Base` the new
-//! slot: a kill of the new actor ends the routine, as it ends the defaults
-//! (04 ▸ 3), and a kill of the spawner is seen by the spawner's own code
-//! after `Op::Spawn` (code_waits.rs ▸ spawn_at; question 366). One that
+//! slot: a kill of the new actor ends the routine after zeroing the folded
+//! fields below the field being computed (those it computed are zero
+//! already), as the interpreter's defaults leave every field below the
+//! kill zero (04 ▸ 3), and a kill of the spawner is seen by the spawner's
+//! own code at the end of its statement holding the spawn (kills.rs ▸
+//! stop_after_spawn; question 366). One that
 //! goes to a scene, runs a `cut` or awaits a task is refused by name:
 //! 04 is silent on it and the interpreter stops the run there (open
 //! question 952).
@@ -82,7 +85,10 @@ pub(crate) fn code(
         l.turn = Turn::NESTED;
         let entry = l.new_block(&o);
         l.enter(entry);
-        l.block(&stmts)?;
+        for (&fi, stmt) in fields.iter().zip(&stmts) {
+            l.stops.zero = zeroed_below(statics, owner, fi);
+            l.block(&vec![stmt.clone()])?;
+        }
         if l.is_open() {
             l.finish(&o, Term::Return);
         }
@@ -91,10 +97,35 @@ pub(crate) fn code(
     Ok(out)
 }
 
+/// The leaves of the folded fields below field `fi` of a kind: the start
+/// image holds their defaults, which a kill of the new actor must undo
+/// (ldh-interp lifecycle.rs ▸ start_fields zeroes every field below it).
+/// A computed field's image is zero already.
+fn zeroed_below(
+    statics: &Statics,
+    owner: ScriptOwner,
+    fi: usize,
+) -> Vec<(u16, ldh_tables::Scalar)> {
+    let ScriptOwner::Kind(k) = owner else {
+        return Vec::new();
+    };
+    let computed = &statics.kind_defaults[k];
+    (fi + 1..)
+        .map_while(|i| {
+            statics
+                .kind_slot(k, ast::FieldIx(i as u32))
+                .ok()
+                .map(|s| (i, s))
+        })
+        .filter(|(i, _)| !computed.contains(i))
+        .flat_map(|(_, slot)| slot.leaves.iter().map(|l| (slot.offset + l.rel, l.ty)))
+        .collect()
+}
+
 /// `field = its default`, the statement the owner's start runs for it;
 /// the field's origin when it has no default (never, for a field
 /// statics.rs found computed).
-fn assign(d: &ast::FieldDecl, fi: usize) -> Result<ast::Stmt, ast::Origin> {
+pub(crate) fn assign(d: &ast::FieldDecl, fi: usize) -> Result<ast::Stmt, ast::Origin> {
     let value = d.default.clone().ok_or(d.origin)?;
     let name = Name::OwnerField(ast::FieldIx(fi as u32));
     Ok(ast::Stmt {
