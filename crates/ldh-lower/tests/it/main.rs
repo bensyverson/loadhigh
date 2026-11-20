@@ -46,6 +46,7 @@ mod rv146_probes;
 mod rv158_probes;
 mod rv163_fixes;
 mod rv173_probes;
+mod rv197_probes;
 
 mod rv180_opt_probes;
 mod seamless;

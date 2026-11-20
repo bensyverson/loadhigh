@@ -308,3 +308,7 @@ ldh-oracle stops a run at the `wTicks` write, but a short tick ends in VBlank, a
 ## 2026-11-20 — gbcli's raster ticks are 8 to an M-cycle, and a write at a line's very start reads as HBlank
 
 `ticks_into_line` in gbcli's raster timeline counts 2^23 Hz ticks, 912 to a line: 2 a dot, 8 an M-cycle, not 4 (leaf `Z0fLkr` timed an entry's latency off by half before seeing it). And STAT reads mode 0 for the first few dots of every line, so a write that lands just after a line begins reports `mode` `hblank` on the new line, though that line is drawn with it; drawn_frames.rs keys a write to the line it lands on when `ticks_into_line` is under 160 (the object scan), else to the next. An entry whose wait for mode 0 starts late in its line can exit on that quirk at the next line's start.
+
+## 2026-11-20 — The plan's Pong has no tests; the gate's Pong is spikes/s4/pong.ldh
+
+The edition-1 plan and the testrom leaf name `fixtures/programs/pong.ldh` for Pong, but that copy has no `test` blocks, so `ldh test --on both` on it passes with "0 tests" (exit 0, a warning). The copy with tests is `spikes/s4/pong.ldh` (7). The music app is `crates/ldh-interp/tests/it/music_app/music.ldh`, not under `examples/` (which holds only its art). `scripts/r7_figures.py` takes a WORKDIR argument and LDH_GBCLI; given `--help` it treats it as the WORKDIR and writes a `--help/` folder into the repo root.
