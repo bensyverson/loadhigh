@@ -107,9 +107,28 @@ fn push(
             return None;
         }
         ast::Type::Array(elem, n) => {
-            let ty = crate::expr::scalar(elem)?;
+            if let Some(ty) = crate::expr::scalar(elem) {
+                for i in 0..*n {
+                    leaf(ty, format!("{path}[{i}]"), at, false);
+                }
+                return Some(());
+            }
+            // An array of records, unions or arrays: each element's leaves
+            // after the last's, the element's size apart, none traced
+            // (patterns.md Errata 171).
+            let mut one = Vec::new();
+            let mut size = 0;
+            push(p, elem, "", refs, &mut size, &mut one)?;
             for i in 0..*n {
-                leaf(ty, format!("{path}[{i}]"), at, false);
+                for l in &one {
+                    out.push(Leaf {
+                        rel: *at + l.rel,
+                        ty: l.ty,
+                        path: format!("{path}[{i}]{}", l.path),
+                        traced: false,
+                    });
+                }
+                *at += size;
             }
         }
         // A union is its tag, the variant's index, then the largest
@@ -134,6 +153,23 @@ pub(crate) fn array_of(t: &ast::Type) -> Option<(Scalar, u32)> {
     match t {
         ast::Type::Array(elem, n) => Some((crate::expr::scalar(elem)?, *n)),
         _ => None,
+    }
+}
+
+/// Whether a type is an array, of any element type.
+pub(crate) fn is_array(t: &ast::Type) -> bool {
+    matches!(t, ast::Type::Array(..))
+}
+
+/// Whether a type is an array whose elements are records, unions or
+/// arrays (patterns.md Errata 171), or holds one.
+pub(crate) fn has_compound_array(t: &ast::Type) -> bool {
+    match t {
+        ast::Type::Array(elem, _) => {
+            crate::expr::scalar(elem).is_none() || has_compound_array(elem)
+        }
+        ast::Type::Optional(t) => has_compound_array(t),
+        _ => false,
     }
 }
 
@@ -301,6 +337,17 @@ fn start_at(p: &ast::Program, t: &ast::Type, refs: RefForm, depth: u8) -> Option
             }
             crate::unions::folded(p, t, 0, &fields, refs)
         }
+        // Each element as its type starts (04 ▸ Power-on).
+        ast::Type::Array(elem, n) if crate::expr::scalar(elem).is_none() => {
+            let one = start_at(p, elem, refs, depth)?;
+            Some(
+                one.iter()
+                    .cycle()
+                    .take(one.len() * *n as usize)
+                    .cloned()
+                    .collect(),
+            )
+        }
         _ => Some(
             leaves(p, t, refs)?
                 .iter()
@@ -340,6 +387,13 @@ fn fold_leaves_at(p: &ast::Program, e: &ast::Expr, refs: RefForm, depth: u8) -> 
         ExprKind::Array(items) if array_of(&e.ty).is_some() => {
             items.iter().map(|i| fold(p, i)).collect()
         }
+        ExprKind::Array(items) if is_array(&e.ty) => {
+            let mut out = Vec::new();
+            for i in items {
+                out.extend(fold_leaves_at(p, i, refs, depth)?);
+            }
+            Some(out)
+        }
         ExprKind::Default(d) => fold_leaves_at(p, default_of(p, d)?, refs, depth),
         ExprKind::Variant { variant, payload } if crate::unions::is_union(&e.ty) => {
             let mut fields = Vec::new();
@@ -348,14 +402,14 @@ fn fold_leaves_at(p: &ast::Program, e: &ast::Expr, refs: RefForm, depth: u8) -> 
             }
             crate::unions::folded(p, &e.ty, variant.index(), &fields, refs)
         }
-        ExprKind::Name(Name::Global(g)) if is_composite(&e.ty) || array_of(&e.ty).is_some() => {
+        ExprKind::Name(Name::Global(g)) if is_composite(&e.ty) || is_array(&e.ty) => {
             let d = &p.globals[g.index()];
             if d.mutability == ast::Mutability::Var {
                 return None;
             }
             fold_leaves_at(p, d.value.as_ref()?, refs, depth)
         }
-        _ if is_composite(&e.ty) || array_of(&e.ty).is_some() => None,
+        _ if is_composite(&e.ty) || is_array(&e.ty) => None,
         _ => fold(p, e).map(|v| vec![v]),
     }
 }

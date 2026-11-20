@@ -65,8 +65,9 @@ pub fn tag(name: &str, form: &str) -> u16 {
 }
 
 /// A type's form for its tag: as an annotation writes it, with a record's
-/// fields (`Name{a:u8,b:fx}`) and an enum's members (`Name(a,b)`) spelled
-/// out, so a change to either changes the tag.
+/// fields (`Name{a:u8,b:fx}`), an enum's members (`Name(a,b)`) and a union's
+/// variants and payloads (`Name(A,B{x:u8})`) spelled out, so a change to
+/// any changes the tag.
 pub fn type_form(p: &Program, t: &Type) -> String {
     let printer = crate::ast::Printer::new(p);
     match t {
@@ -82,6 +83,27 @@ pub fn type_form(p: &Program, t: &Type) -> String {
         Type::Enum(id) => {
             let d = &p.enums[id.index()];
             format!("{}({})", d.name, d.members.join(","))
+        }
+        // A union's variants, each with its payload's fields as a record's
+        // (`Name(Dot,Box{w:u8,h:u8})`; Revision 751).
+        Type::Union(id) => {
+            let d = &p.unions[id.index()];
+            let variants: Vec<String> = d
+                .variants
+                .iter()
+                .map(|v| {
+                    if v.fields.is_empty() {
+                        return v.name.clone();
+                    }
+                    let fields: Vec<String> = v
+                        .fields
+                        .iter()
+                        .map(|f| format!("{}:{}", f.name, type_form(p, &f.ty)))
+                        .collect();
+                    format!("{}{{{}}}", v.name, fields.join(","))
+                })
+                .collect();
+            format!("{}({})", d.name, variants.join(","))
         }
         Type::Array(elem, n) => format!("{}[{n}]", type_form(p, elem)),
         Type::Optional(inner) => format!("{}?", type_form(p, inner)),

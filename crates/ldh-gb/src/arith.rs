@@ -163,14 +163,14 @@ pub(crate) fn shift(a: &mut Asm, dst: &Operand, left: bool, n: u8) -> Result<(),
     for bit in 0..bits {
         for i in 0..w {
             if i > 0 {
-                a.op(if left { "inc l" } else { "dec l" });
+                a.op(crate::code::step_hl(a, dst, left));
             }
             a.op(format!("{} [hl]", m(i)));
         }
         // Back to the first byte for the next bit.
         if !unrolled || bit + 1 < bits {
             for _ in 1..w {
-                a.op(if left { "dec l" } else { "inc l" });
+                a.op(crate::code::step_hl(a, dst, !left));
             }
         }
     }

@@ -20,7 +20,20 @@ impl Lower<'_> {
         if let ast::PlaceBase::Name(ast::Name::Part { sprite, part }) = place.base {
             return self.part_set(o, sprite, part, value);
         }
-        if crate::composite::is_composite(&place.ty) || self.checked_ref(&place.ty) {
+        // A place below a computed index, or a whole value read below one
+        // (indexed.rs); a `var` array of scalars' element is `StoreAt`'s.
+        let simple = matches!(place.base, ast::PlaceBase::Name(Name::Global(_)))
+            && matches!(place.segs.as_slice(), [ast::PlaceSeg::Index { base_ty, .. }]
+                if crate::composite::array_of(base_ty).is_some());
+        let whole = crate::composite::is_composite(&place.ty)
+            || crate::composite::is_array(&place.ty)
+            || self.checked_ref(&place.ty);
+        let value_computed =
+            whole && crate::indexed::chain(value).is_some_and(|(_, segs)| self.computed(&segs));
+        if !is_anim(&place.ty) && ((self.place_computed(place) && !simple) || value_computed) {
+            return self.assign_chain(o, place, value);
+        }
+        if whole {
             return self.assign_parts(o, place, value);
         }
         if self.assign_at(o, place, value)? {

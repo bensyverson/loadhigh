@@ -17,6 +17,9 @@ pub struct Asm {
     pub bank: crate::banks::Mode,
     /// The banked layout's movable sections, by name.
     pub units: Vec<(String, crate::banks::Unit)>,
+    /// The pointers an `Ind` through which may cross a page
+    /// ([`ldh_ir::lir::Program::crossing`]).
+    pub crossing: std::collections::BTreeSet<u16>,
     next_label: usize,
 }
 

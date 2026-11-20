@@ -124,16 +124,51 @@ pub(crate) fn hl_at(a: &mut Asm, o: &Operand, i: u16) -> Result<(), EmitError> {
 }
 
 /// `rarg` (patterns.md §1): `HL` = the address held at `ptr` + `k`. What
-/// it points at never crosses a page (a slot, a frame, a ROM record), so
-/// the offset adds to the low byte alone.
+/// most pointers point at never crosses a page (a slot, a frame, a ROM
+/// record), so the offset adds to the low byte alone; through a pointer
+/// that may hold a value across one (an element of a `var` past 256
+/// bytes, or a field of one: [`ldh_ir::lir::Program::crossing`];
+/// patterns.md Errata 172) the sum carries into the high byte.
 pub(crate) fn ind_hl(a: &mut Asm, ptr: u16, k: u16) {
     a.op(format!("ld hl, {}", hex(ptr)));
     a.op("ld a, [hl+]");
     a.op("ld h, [hl]");
-    if k != 0 {
+    if k == 0 {
+        a.op("ld l, a");
+    } else if !a.crossing.contains(&ptr) {
         a.op(format!("add {k}"));
+        a.op("ld l, a");
+    } else if k > 0xFF {
+        a.op(format!("add {}", k & 0xFF));
+        a.op("ld l, a");
+        a.op("ld a, h");
+        a.op(format!("adc {}", k >> 8));
+        a.op("ld h, a");
+    } else {
+        a.op(format!("add {k}"));
+        a.op("ld l, a");
+        a.op("jr nc, @+3");
+        a.op("inc h");
     }
-    a.op("ld l, a");
+}
+
+/// HL's step to the next byte of `o`, which [`hl_at`] or
+/// [`crate::wide::addressed`] pointed it at: `inc l` where its bytes lie on
+/// one page, `inc hl` where they may cross (an absolute place that does,
+/// or a place through a pointer that may: patterns.md Errata 172). Neither
+/// touches carry.
+pub(crate) fn step_hl(a: &Asm, o: &Operand, up: bool) -> &'static str {
+    let crosses = match o {
+        Operand::Ind { ptr, .. } => a.crossing.contains(ptr),
+        Operand::Abs { address, ty } => (address & 0xFF) + ty.bytes() as u16 > 0x100,
+        _ => false,
+    };
+    match (crosses, up) {
+        (true, true) => "inc hl",
+        (true, false) => "dec hl",
+        (false, true) => "inc l",
+        (false, false) => "dec l",
+    }
 }
 
 /// F1's owner field through the saved base: `pop hl` / `push hl` + A4.

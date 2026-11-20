@@ -3,12 +3,12 @@
 //! field path into one, a record construction or a vector, and the copy
 //! that assigns one (patterns.md M1, a leaf at a time).
 
-use ldh_ir::ast::{self, ExprKind, Name, Origin, PlaceBase, PlaceSeg};
+use ldh_ir::ast::{self, ExprKind, Name, Origin, PlaceSeg};
 use ldh_ir::lir::{Op, Operand, ScriptOwner};
 
 use crate::LowerError;
 use crate::code::Lower;
-use crate::composite::{array_of, field_range, fold_leaves_in, is_composite};
+use crate::composite::{field_range, fold_leaves_in, is_array, is_composite};
 use crate::statics::Slot;
 
 impl Lower<'_> {
@@ -52,7 +52,7 @@ impl Lower<'_> {
                 _ => unreachable!("in_frame names a parameter or local"),
             };
         }
-        if !is_composite(ty) && array_of(ty).is_none() && !self.checked_ref(ty) {
+        if !is_composite(ty) && !is_array(ty) && !self.checked_ref(ty) {
             return Ok(vec![self.name_operand(n, o)?]);
         }
         Ok(match n {
@@ -121,6 +121,22 @@ impl Lower<'_> {
         if self.checked_ref(&e.ty) {
             return self.ref_parts(e);
         }
+        // A record, union or array below an index (indexed.rs).
+        if (is_composite(&e.ty) || is_array(&e.ty))
+            && let Some((root, segs)) = crate::indexed::chain(e)
+        {
+            return self.chain_value(root, &segs, None, o);
+        }
+        if let (ExprKind::Array(items), true) = (&e.kind, is_array(&e.ty)) {
+            let mut out = Vec::new();
+            for i in items {
+                out.extend(self.parts(i)?);
+            }
+            return Ok(out);
+        }
+        if let (ExprKind::Name(n), true) = (&e.kind, is_array(&e.ty)) {
+            return self.name_parts(n, &e.ty, o);
+        }
         if !is_composite(&e.ty) {
             return Ok(vec![self.expr(e)?]);
         }
@@ -175,6 +191,10 @@ impl Lower<'_> {
         {
             return Ok(vec![self.props_field(c, field, o)?]);
         }
+        if let Some((root, mut segs)) = crate::indexed::chain(base) {
+            segs.push(crate::indexed::Seg::Field(&base.ty, field));
+            return self.chain_value(root, &segs, None, o);
+        }
         let all = self.parts(base)?;
         let range = field_range(self.m.p, &base.ty, field, self.m.refs)
             .filter(|r| r.end <= all.len())
@@ -185,29 +205,13 @@ impl Lower<'_> {
     /// The leaves of a place: one operand for a scalar.
     pub(crate) fn place_parts(&mut self, p: &ast::Place) -> Result<Vec<Operand>, LowerError> {
         let o = &p.origin;
-        let base_ty = match p.segs.first() {
-            Some(PlaceSeg::Field { base_ty, .. } | PlaceSeg::Index { base_ty, .. }) => {
-                base_ty.clone()
-            }
-            None => p.ty.clone(),
-        };
-        let mut parts = match &p.base {
-            PlaceBase::Name(n) => self.name_parts(n, &base_ty, o)?,
-            PlaceBase::ActorField { actor, field } => self.field_parts(actor, *field, o)?,
-        };
+        // An array's element: its leaves at a constant index, through the
+        // place cursor at a computed one (indexed.rs).
+        if p.segs.iter().any(|s| matches!(s, PlaceSeg::Index { .. })) {
+            return self.chain_place(p);
+        }
+        let mut parts = self.place_root(p)?;
         for seg in &p.segs {
-            // An array's element at a constant index is its leaf there
-            // (arrays.rs); a computed index is `assign_at`'s.
-            if let PlaceSeg::Index { base_ty, index } = seg
-                && let Some((_, len)) = array_of(base_ty)
-                && parts.len() == len as usize
-                && let Some(i) = crate::fold::fold(self.m.p, index)
-                    .and_then(|v| usize::try_from(v.raw()).ok())
-                    .filter(|&i| i < parts.len())
-            {
-                parts = vec![parts[i].clone()];
-                continue;
-            }
             let PlaceSeg::Field { base_ty, field } = seg else {
                 return Err(self.unsupported("a place with an index", o));
             };

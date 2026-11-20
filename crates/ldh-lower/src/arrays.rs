@@ -73,6 +73,14 @@ impl Lower<'_> {
         dst: Operand,
         o: &Origin,
     ) -> Result<(), LowerError> {
+        // Below a field or an index, or into an array of records, unions
+        // or arrays: a chain (indexed.rs).
+        if !matches!(base.kind, ExprKind::Name(_)) || array_of(&base.ty).is_none() {
+            let (root, mut segs) = crate::indexed::walk(base);
+            segs.push(crate::indexed::Seg::Index(&base.ty, index));
+            self.chain_value(root, &segs, Some(dst), o)?;
+            return Ok(());
+        }
         let (_, len) =
             array_of(&base.ty).ok_or_else(|| self.unsupported("an index into this value", o))?;
         if let Some(i) = self.constant_index(index, len, o)? {

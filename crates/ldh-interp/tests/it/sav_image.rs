@@ -153,3 +153,78 @@ fn a_slot_past_the_count_saves_nothing() {
     assert_eq!(v["has"], 0);
     assert_eq!(v["ok"], 0);
 }
+
+const UNIONS: &str = "union Shape { Dot, Box(w: u8, h: u8), Tone(f: u16) }\n\
+     record Slot { hp: u8 = 3, shape: Shape = .Dot }\n\
+     var s: Shape = .Tone(f: 4660) saved\nvar r: Slot = Slot(shape: .Box(w: 7, h: 9)) saved\n\
+     var cells: Slot[2] saved\n";
+
+/// Leaf deEv0H: a saved union's record is its layout image, as the ROM's
+/// WRAM copy holds it (patterns.md Errata 126, 173): the tag, the variant's
+/// index, then the largest payload's bytes, zero past the variant's fields;
+/// a record and an array holding one the same within theirs. The image
+/// holds it, not a store beside it, so a `.sav` carries it.
+#[test]
+fn a_saved_union_is_its_layout_image_in_the_sav() {
+    let src = format!("{GAME}{UNIONS}scene S {{\n  save(0)\n  wait 10\n}}\nstart S\n");
+    let files = parse_clean("t.ldh", &src);
+    let checked = check(&files);
+    let p = typed(&checked);
+    let image = |name: &str| match name {
+        "s" => vec![2, 0x34, 0x12],
+        "r" => vec![3, 1, 7, 9],
+        _ => vec![3, 0, 0, 0, 3, 0, 0, 0],
+    };
+    // In the typed AST's order, which save.rs follows.
+    let records: Vec<(u16, Vec<u8>)> = (p.globals.iter())
+        .filter(|g| g.saved)
+        .map(|g| (tag_of(p, &g.name), image(&g.name)))
+        .collect();
+    assert_eq!(records.len(), 3);
+    let lens: Vec<u16> = records.iter().map(|(_, b)| b.len() as u16).collect();
+    let mut want = Image::blank(8192);
+    assert!(want.save(Layout::new(8192, &lens).unwrap(), 0, &records));
+    let got = battery_after(&src, &RunOptions::default(), 1).expect("a battery after a save");
+    same_bytes(&got, want.bytes());
+}
+
+/// A saved union restores from a `.sav` given at power-on: the image is
+/// what carries it across runs.
+#[test]
+fn a_saved_union_restores_from_a_given_battery() {
+    let saver = format!("{GAME}{UNIONS}scene S {{\n  save(0)\n  wait 10\n}}\nstart S\n");
+    let battery = battery_after(&saver, &RunOptions::default(), 1).unwrap();
+    let src = format!(
+        "{GAME}{}var kind: u8 = 9\nvar f: u16 = 0\nvar w: u8 = 0\n\
+         scene S {{\n  s = .Dot\n  r = Slot()\n  restore(0)\n  match s {{\n    .Tone(tf) => {{ f = tf }}\n    _ => {{ f = 1 }}\n  }}\n  match r.shape {{\n    .Box(bw, bh) => {{ w = bw + bh }}\n    _ => {{ w = 1 }}\n  }}\n  wait 10\n}}\nstart S\n",
+        UNIONS
+            .replace(".Tone(f: 4660)", ".Dot")
+            .replace("Slot(shape: .Box(w: 7, h: 9))", "Slot()")
+    );
+    let options = RunOptions {
+        battery: Some(battery),
+        ..RunOptions::default()
+    };
+    let v = vars_after(&src, &options, 1);
+    assert_eq!(v["f"], 4660);
+    assert_eq!(v["w"], 16);
+}
+
+/// A union's tag form spells its variants and their payloads, so a change
+/// to either gives the var another tag (05 ▸ Save/SRAM, Revision 751).
+#[test]
+fn a_unions_type_form_spells_its_variants_and_payloads() {
+    let src = format!("{GAME}{UNIONS}scene S {{\n  wait 10\n}}\nstart S\n");
+    let files = parse_clean("t.ldh", &src);
+    let checked = check(&files);
+    let p = typed(&checked);
+    let ty = |name: &str| &p.globals.iter().find(|g| g.name == name).unwrap().ty;
+    assert_eq!(
+        sav::type_form(p, ty("s")),
+        "Shape(Dot,Box{w:u8,h:u8},Tone{f:u16})"
+    );
+    assert_eq!(
+        sav::type_form(p, ty("cells")),
+        "Slot{hp:u8,shape:Shape(Dot,Box{w:u8,h:u8},Tone{f:u16})}[2]"
+    );
+}

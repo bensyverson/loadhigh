@@ -123,7 +123,7 @@ pub(crate) fn direct(
                     if i == 0 {
                         addressed(a, x, 0);
                     } else {
-                        a.op("inc l");
+                        a.op(crate::code::step_hl(a, x, true));
                         a.op("ld a, [hl]");
                     }
                 } else if !cleared {
@@ -134,7 +134,7 @@ pub(crate) fn direct(
                 if i == 0 {
                     addressed(a, b, 0);
                 } else {
-                    a.op("inc l");
+                    a.op(crate::code::step_hl(a, b, true));
                     a.op("ld a, [hl]");
                 }
                 a.op("ld c, a");

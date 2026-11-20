@@ -427,7 +427,7 @@ pub(crate) fn lower(
             }
         })
         .collect();
-    Ok(lir::Program {
+    let mut program = lir::Program {
         edition: m.p.game.as_ref().and_then(|g| g.edition).unwrap_or(1),
         target: target.name().to_owned(),
         memory: lir::Memory {
@@ -462,5 +462,8 @@ pub(crate) fn lower(
         text_waits: literals.waits,
         saves: crate::saves::saves(&m, &statics)?,
         scene_clears: crate::ends::scene_clears(&m, &statics),
-    })
+        crossing: Vec::new(),
+    };
+    program.crossing = crate::indexed::crossing(&program, &statics);
+    Ok(program)
 }

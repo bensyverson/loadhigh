@@ -8,10 +8,12 @@
 //! initializer until `restore` is called (04 ▸ Power-on). A look (04 §7 ▸
 //! Sprite parts) is not in the record.
 //!
-//! A var whose type has no layout image here (a text, a union, a ring, an
-//! asset handle) is kept beside the image, by slot and tag, for this run
-//! and its power cycles alone; the ROM refuses such a var (ldh-lower
-//! saves.rs), and a `.sav` file does not carry it (question 772).
+//! A union's image is its layout's, the tag then the largest payload's
+//! bytes (Revision 751; patterns.md Errata 173). A var whose type has no
+//! layout image here (a text, a ring, an asset handle) is kept beside the
+//! image, by slot and tag, for this run and its power cycles alone; the ROM
+//! refuses such a var (ldh-lower saves.rs), and a `.sav` file does not
+//! carry it (question 772).
 
 use std::collections::BTreeMap;
 
@@ -170,6 +172,18 @@ fn image_len(s: &Storage) -> Option<u16> {
         Storage::Record(_, fields) => fields
             .iter()
             .try_fold(0u16, |acc, f| acc.checked_add(image_len(f)?)),
+        // A union: its tag byte, then its largest payload's bytes (06 ▸ Data
+        // layout; patterns.md Errata 126, 173).
+        Storage::Union(_, variants) => {
+            let mut most = 0u16;
+            for fields in variants {
+                let n = fields
+                    .iter()
+                    .try_fold(0u16, |acc, f| acc.checked_add(image_len(f)?))?;
+                most = most.max(n);
+            }
+            most.checked_add(1)
+        }
         _ => None,
     }
 }
@@ -185,6 +199,18 @@ fn image(v: &Val, s: &Storage, out: &mut Vec<u8>) {
         (Val::Array(vs), Storage::Array(e, _)) => vs.iter().for_each(|v| image(v, e, out)),
         (Val::Record(vs), Storage::Record(_, fs)) => {
             vs.iter().zip(fs).for_each(|(v, f)| image(v, f, out));
+        }
+        // The tag, the variant's fields, then zeros to the largest payload,
+        // as the ROM's construction leaves them (ldh-lower unions.rs).
+        (Val::Variant(tag, payload), Storage::Union(_, variants))
+            if (*tag as usize) < variants.len() =>
+        {
+            let start = out.len();
+            out.push(*tag as u8);
+            let fs = &variants[*tag as usize];
+            payload.iter().zip(fs).for_each(|(v, f)| image(v, f, out));
+            let len = image_len(s).map_or(0, usize::from);
+            out.resize(start + len, 0);
         }
         // A value and storage that disagree are a mistyped tree, which the
         // run would have stopped at before; its image is zeros.
@@ -224,6 +250,23 @@ fn from_image<'b>(bytes: &'b [u8], s: &Storage) -> (Val, &'b [u8]) {
                 rest = r;
             }
             (Val::Record(vs), rest)
+        }
+        // The variant the tag names, its fields from the bytes after it, the
+        // rest of the payload skipped. A tag past the variants, which only
+        // another writer leaves, reads as the first variant.
+        Storage::Union(_, variants) => {
+            let len = image_len(s).map_or(0, usize::from).min(bytes.len());
+            let (head, past) = bytes.split_at(len);
+            let tag = head.first().map_or(0, |&t| usize::from(t));
+            let tag = if tag < variants.len() { tag } else { 0 };
+            let mut rest = head.get(1..).unwrap_or(&[]);
+            let mut vs = Vec::new();
+            for f in variants.get(tag).map_or(&[][..], |v| v) {
+                let (v, r) = from_image(rest, f);
+                vs.push(v);
+                rest = r;
+            }
+            (Val::Variant(tag as u32, vs), past)
         }
         // image_len refuses every other storage, so no record is read as it.
         _ => (Val::Unit, bytes),

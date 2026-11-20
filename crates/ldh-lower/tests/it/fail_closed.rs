@@ -82,17 +82,20 @@ start S
     refused_at("party", text, "a `saved` var holding text", "3");
 }
 
+/// A saved union lowers as its layout's bytes (leaf deEv0H, Revision 751;
+/// crates/ldh-oracle/tests/it/saves.rs; this refused every saved union
+/// before), so the refusal now reaches only a text in a payload.
 #[test]
-fn a_saved_union_is_refused_by_name() {
+fn a_saved_union_holding_text_is_refused_by_name() {
     let text = "game P { target: dmg, edition: 1, sram: 8192 }
-union U { A, B(n: u8) }
+union U { A, B(name: text) }
 var u: U = U.A saved
 scene S {
   loop { yield }
 }
 start S
 ";
-    refused_at("union", text, "a `saved` var holding a union", "3");
+    refused_at("union", text, "a `saved` var holding text", "3");
 }
 
 /// Two `saved` vars whose tags collide (`vgc` and `vji` as `u8`s) cannot

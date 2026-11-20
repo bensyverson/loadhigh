@@ -407,7 +407,9 @@ impl<'a> Lower<'a> {
                 );
             }
             StmtKind::Let { binder, value }
-                if crate::composite::is_composite(&value.ty) || self.checked_ref(&value.ty) =>
+                if crate::composite::is_composite(&value.ty)
+                    || crate::composite::is_array(&value.ty)
+                    || self.checked_ref(&value.ty) =>
             {
                 self.let_parts(o, binder.slot, value)?;
             }

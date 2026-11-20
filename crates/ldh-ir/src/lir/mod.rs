@@ -128,6 +128,13 @@ pub struct Program {
     /// interpreter (patterns.md Errata 161).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scene_clears: Vec<u16>,
+    /// The pointers, by their first byte's address, that may hold the
+    /// address of a value lying across a 256-byte page (an element of a
+    /// `var` past 256 bytes, or a field of one): an [`Operand::Ind`]
+    /// through one carries its offset into the high byte, where any other
+    /// adds it to the low byte alone (patterns.md Errata 172).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub crossing: Vec<u16>,
 }
 
 /// The write queue's visible lane (04 §7; 06 ▸ Memory layout): the

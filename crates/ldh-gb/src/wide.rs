@@ -137,7 +137,7 @@ fn less(a: &mut Asm, x: &Operand, b: &Operand) {
         a.op("ld b, a");
         if addr {
             for _ in 0..hi {
-                a.op("dec l");
+                a.op(crate::code::step_hl(a, x, false));
             }
         }
         for i in 0..n {
@@ -243,7 +243,7 @@ pub(crate) fn addressed(a: &mut Asm, o: &Operand, i: u16) -> bool {
 fn read(a: &mut Asm, o: &Operand, i: u16, through_hl: bool) {
     if through_hl {
         a.op("ld a, [hl]");
-        a.op("inc l");
+        a.op(crate::code::step_hl(a, o, true));
     } else {
         load_byte(a, o, i);
     }

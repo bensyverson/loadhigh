@@ -42,6 +42,7 @@ mod fold;
 mod frames;
 mod glyphs;
 mod kills;
+mod indexed;
 mod layout_map;
 mod map_args;
 mod maps;

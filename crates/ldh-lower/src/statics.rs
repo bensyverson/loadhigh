@@ -121,6 +121,9 @@ pub(crate) struct Statics {
     /// wait, hidden fields after its declared ones (repeats.rs).
     pub kind_repeats: Vec<crate::repeats::Counters>,
     pub scene_repeats: Vec<crate::repeats::Counters>,
+    /// The two pointers a computed index into an array of records,
+    /// unions or arrays sets: a place's, then a value's (indexed.rs).
+    pub cursors: Option<(u16, u16)>,
 }
 
 /// Places `bytes` at `*at`, never across a page, and moves past it.
@@ -278,6 +281,12 @@ impl Statics {
             var_fields.extend(lir_fields(&d.name, &slot, &start, &d.ty));
             vars.insert(g.0, slot);
         }
+        let cursors = crate::indexed::needs_cursors(p).then(|| {
+            (
+                word(crate::indexed::CURSOR_PLACE.to_owned(), 2, &mut at),
+                word(crate::indexed::CURSOR_VALUE.to_owned(), 2, &mut at),
+            )
+        });
         let frames = crate::frames::frames(m, &mut at, page, &mut words);
         let task_frames = crate::frames::task_frames(m, &mut at, page, &mut words);
         let mut rings = crate::rings::place(m, &mut at, page, &mut words)?;
@@ -381,6 +390,7 @@ impl Statics {
             camera,
             kind_repeats,
             scene_repeats,
+            cursors,
         })
     }
 

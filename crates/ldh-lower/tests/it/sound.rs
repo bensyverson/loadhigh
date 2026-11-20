@@ -123,12 +123,16 @@ start S
     assert!(e.contains("an index wider than a byte"), "{e}");
 }
 
-/// An array is read an element at a time; a whole one assigned has no
-/// row. (Leaf pxkDP6: this passed a whole array to a `fn`, which now
-/// lowers by its address, crates/ldh-oracle/tests/it/lang_array_args.rs.)
+/// A whole array assigned copies leaf by leaf, as a record does (leaf
+/// nyj38v, patterns.md Errata 171: arrays of records copy whole elements,
+/// and a whole array is the same copy; this was refused by name before,
+/// and earlier still passed a whole array to a `fn`, which lowers by its
+/// address, crates/ldh-oracle/tests/it/lang_array_args.rs). The ROM's
+/// agreement is crates/ldh-oracle/tests/it/lang_record_arrays.rs's.
 #[test]
-fn a_whole_array_as_a_value_is_refused_by_name() {
-    let e = refusal(
+fn a_whole_array_assigned_copies_leaf_by_leaf() {
+    let p = lower_text(
+        "copied",
         r"game P { target: dmg, edition: 1 }
 var a: u8[4]
 var b: u8[4]
@@ -138,10 +142,10 @@ scene S {
 }
 start S
 ",
-    );
-    // Refused as a whole composite (parts.rs's wording names a record or
-    // vector).
-    assert!(e.contains("a whole"), "{e}");
+    )
+    .unwrap();
+    let copies = ops(&p).filter(|op| matches!(op, Op::Copy { .. })).count();
+    assert!(copies >= 4, "each element copied: {copies}");
 }
 
 /// Leaf pxkDP6 refused a `for` over a range whose body can wait outside a

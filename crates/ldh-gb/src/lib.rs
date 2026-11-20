@@ -227,6 +227,7 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     temporaries_fit(p)?;
     let mut a = Asm::default();
     a.bank = mode;
+    a.crossing = p.crossing.iter().copied().collect();
     let file = p
         .scripts
         .first()

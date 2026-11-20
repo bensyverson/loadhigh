@@ -16,14 +16,19 @@ use crate::model::Model;
 use crate::statics::Statics;
 
 /// What of a `saved` var's type the save record cannot hold yet, by name;
-/// None when it can. A text has no layout on the ROM, and a union's is
-/// another leaf's (question 772).
+/// None when it can. A text has no layout on the ROM (question 772). A
+/// union's record is its layout's bytes, the tag then the largest payload
+/// (Revision 751; patterns.md Errata 173), its payload's fields checked as
+/// a record's; the built-in `Choice` is no var's type.
 fn unsaveable(p: &ast::Program, t: &Type) -> Option<&'static str> {
     match t {
         Type::Text => Some("a `saved` var holding text (05 ▸ Save/SRAM)"),
-        Type::Union(_) | Type::Choice => Some("a `saved` var holding a union (05 ▸ Save/SRAM)"),
+        Type::Choice => Some("a `saved` var holding a union (05 ▸ Save/SRAM)"),
         Type::Array(e, _) | Type::Optional(e) => unsaveable(p, e),
         Type::Record(r) => (p.records[r.index()].fields.iter()).find_map(|f| unsaveable(p, &f.ty)),
+        Type::Union(u) => (p.unions[u.index()].variants.iter())
+            .flat_map(|v| &v.fields)
+            .find_map(|f| unsaveable(p, &f.ty)),
         _ => None,
     }
 }
