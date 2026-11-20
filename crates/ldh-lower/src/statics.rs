@@ -152,7 +152,7 @@ const PAST_END: u16 = u16::MAX;
 /// a section on one side of it (ldh-gb's WRAMX), so nothing is placed
 /// across it either.
 #[derive(Clone, Copy)]
-pub(crate) struct Pages {
+pub struct Pages {
     pub size: u16,
     pub half: u16,
 }
@@ -193,6 +193,34 @@ pub(crate) fn place(at: &mut u16, bytes: u16, pages: Pages) -> u16 {
     let a = off_half(a, bytes, pages.half);
     *at = u16::try_from(a + bytes).unwrap_or(PAST_END);
     u16::try_from(a).unwrap_or(PAST_END)
+}
+
+/// [`place`] for an item whose bytes the caller addresses by an offset
+/// from its start (a frame's slots, a spill area's temporaries): `None`
+/// when any byte would fall past $FFFF, or `*at` is already
+/// [`PAST_END`], so no offset added in u16 overflows. `*at` is then
+/// [`PAST_END`], and the program is refused as an [`overrun`].
+pub fn place_whole(at: &mut u16, bytes: u16, pages: Pages) -> Option<u16> {
+    if *at == PAST_END {
+        return None;
+    }
+    let base = place(at, bytes, pages);
+    let fits = base != PAST_END && u32::from(base) + u32::from(bytes) <= 0x1_0000;
+    if !fits {
+        *at = PAST_END;
+    }
+    fits.then_some(base)
+}
+
+/// What [`overrun`] refuses.
+pub(crate) const OVERRUN: &str = "a program whose state overruns WRAM";
+
+/// The refusal of a program whose placements run past WRAM.
+pub(crate) fn overrun() -> LowerError {
+    LowerError::Unsupported {
+        what: OVERRUN.into(),
+        at: String::new(),
+    }
 }
 
 impl Statics {
@@ -309,10 +337,6 @@ impl Statics {
         }
         let suspend_bytes = sites.div_ceil(8).max(1);
         let mut at = wram.start();
-        let overrun = || LowerError::Unsupported {
-            what: "a program whose state overruns WRAM".into(),
-            at: String::new(),
-        };
         let mut words = Vec::new();
         let mut word = |name: String, bytes: u16, at: &mut u16| {
             let address = place(at, bytes, page);

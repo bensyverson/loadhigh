@@ -15,8 +15,9 @@
 
 use ldh_ir::lir::{Operand, Symbol, TEMP_BYTES};
 
+use crate::LowerError;
 use crate::code::ScriptCode;
-use crate::statics::place;
+use crate::statics::{overrun, place_whole};
 
 /// The bytes of temporaries `c` numbers, from `Tmp` 0.
 fn temp_bytes(c: &mut ScriptCode) -> u16 {
@@ -34,19 +35,19 @@ fn temp_bytes(c: &mut ScriptCode) -> u16 {
 /// Gives each of `code`'s scripts and routines that numbers temporaries
 /// past [`TEMP_BYTES`] a spill area from `*at` (never across a `page`),
 /// named in `symbols` by its index in `code`, and rewrites those
-/// temporaries into it.
+/// temporaries into it. An area past the address space is an overrun.
 pub(crate) fn place_spills(
     code: &mut [ScriptCode],
     at: &mut u16,
     page: crate::statics::Pages,
     symbols: &mut Vec<Symbol>,
-) {
+) -> Result<(), LowerError> {
     for (i, c) in code.iter_mut().enumerate() {
         let bytes = temp_bytes(c);
         let Some(spill) = bytes.checked_sub(u16::from(TEMP_BYTES)).filter(|&n| n > 0) else {
             continue;
         };
-        let base = place(at, spill, page);
+        let base = place_whole(at, spill, page).ok_or_else(overrun)?;
         symbols.push(Symbol {
             name: format!("wSpill{i}"),
             address: base,
@@ -63,4 +64,5 @@ pub(crate) fn place_spills(
             });
         }
     }
+    Ok(())
 }

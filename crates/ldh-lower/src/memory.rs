@@ -67,6 +67,11 @@ pub(crate) fn union(
     let limit = u32::from(wram_end) + 1;
     let start = statics.union_start;
     let biggest = scene_sizes.iter().copied().max().unwrap_or(1);
+    // A union that would end past WRAM is the state before it overrunning
+    // WRAM, whatever page its record would cross.
+    if u32::from(start) + u32::from(biggest) > limit {
+        return Err(crate::statics::overrun());
+    }
     if start % page + biggest > page {
         return Err(LowerError::Unsupported {
             what: "a scene record that would cross a page".into(),

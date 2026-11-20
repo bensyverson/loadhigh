@@ -265,7 +265,8 @@ fn frame(
     if bytes > page.size {
         return Err("a callable whose frame passes one page".into());
     }
-    let base = crate::statics::place(at, bytes, page);
+    let base = crate::statics::place_whole(at, bytes, page)
+        .ok_or_else(|| crate::statics::OVERRUN.to_owned())?;
     words.push(Symbol {
         name,
         address: base,

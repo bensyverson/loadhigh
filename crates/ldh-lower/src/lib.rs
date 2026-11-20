@@ -135,6 +135,9 @@ mod written;
 pub use error::LowerError;
 pub use layout_map::{layout_map, path_in_scene};
 pub use sprite_looks::holds;
+/// WRAM's placement, for its tests (rv197_probes.rs).
+#[doc(hidden)]
+pub use statics::{Pages, place_whole};
 /// Whether a field default can run a proc, and what a block's calls
 /// reach, for their tests (pinned.rs; reach.rs).
 #[doc(hidden)]

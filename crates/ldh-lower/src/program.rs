@@ -290,12 +290,9 @@ fn lower_once(
         &mut end,
         crate::statics::Pages::of(page, profile.wram),
         &mut spill_symbols,
-    );
+    )?;
     if u32::from(end) + u32::from(profile.stack_bytes) > u32::from(profile.wram.end()) + 1 {
-        return Err(LowerError::Unsupported {
-            what: "a program whose state overruns WRAM".into(),
-            at: String::new(),
-        });
+        return Err(crate::statics::overrun());
     }
 
     let all_sites: Vec<usize> = (0..site_count).collect();

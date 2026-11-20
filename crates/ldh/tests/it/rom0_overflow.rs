@@ -194,3 +194,55 @@ fn a_script_too_big_by_itself_is_refused_at_its_line() {
     // Leaf GjOO2A: one script's limit is one bank now, not ROM0 and bank 1.
     assert!(msg.contains("past the 16,384 one bank holds"), "{msg}");
 }
+
+/// One scene holding a pool of `slots` sprite-drawn `Dot`s, twelve live
+/// (review rv177's `big_pools(false, n)`).
+fn big_pool(slots: u32) -> String {
+    let dot =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/shot_game/assets/sprites/dot.png");
+    format!(
+        "game G {{ target: dmg, edition: 1 }}
+sprite dot 8x8 from \"{}\" (a)
+actor Dot 8x8 sprite dot {{
+  loop {{ yield }}
+}}
+pool dots: Dot[{slots}]
+scene Field {{
+  for i in 0..12 {{
+    spawn Dot(pos: ((i * 12) as px, 40)) in dots
+  }}
+  loop {{ yield }}
+}}
+start Field
+",
+        dot.display()
+    )
+}
+
+/// Leaf LkHFdo (review rv177, suspected): a pool of 200 slots failed at
+/// link, "Unable to place runtime.asm:…:vblank (ROM0 section)", in a
+/// harness that ran RGBDS on the emitted assembly directly. `ldh build`
+/// refuses it by name: each slot of a group is unrolled in ROM0 (about 41
+/// bytes in the group's spawn and 15, 12 and 12 in the scene's lifecycle,
+/// its walk and phase 6), so a twin spawning by `repeat 12` builds at 169 slots and is
+/// refused at 170 (a sweep of 160 to 176, each one or the other). A pool of
+/// twelve still builds.
+#[test]
+fn a_pool_past_rom0s_room_is_d_rom_overflow_naming_its_spawn() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let (code, v, dir) = build(&bin, "pool200", &big_pool(200));
+    assert_eq!(code, Some(4), "{v}");
+    assert_eq!(v["error"]["code"], "build_failed", "{v}");
+    let msg = v["error"]["message"].as_str().unwrap();
+    assert!(
+        msg.starts_with("g.ldh:1:1: D-ROM-OVERFLOW: bank 0 overflows by "),
+        "{msg}"
+    );
+    assert!(msg.contains("g.ldh:3:dots spawn ("), "{msg}");
+    assert!(!dir.join("g.gb").exists());
+    let (code, v, _) = build(&bin, "pool12", &big_pool(12));
+    assert_eq!(code, Some(0), "{v}");
+}
