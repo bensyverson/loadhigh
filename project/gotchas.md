@@ -58,10 +58,6 @@ Under `-I` the current directory is not on `sys.path`, so `python -I -m unittest
 
 Writing a Rust test with the literal `r#"♥"#` through the Write tool put the heart character itself in the file, so a test meant to hold a bad escape held a plain string and failed for the wrong reason (`crates/ldh-syntax/tests/it/lexer.rs`). The braced form `\u{2665}` survived. After writing escape-heavy text, grep the file for the escape before trusting a red or green; fix it with `sed`.
 
-## 2026-11-09 — Use gbcli's debug build
-
-`gbcli` is not on `PATH` in agent shells; use `../gbcli/target/debug/gbcli`, and run `cargo build` in `../gbcli` first if it is missing (on 2026-11-13 `../gbcli` had no `target/`, so leaf 7qQnUn never ran its vectors on the ROM). ldh-oracle's tests find it through `LDH_GBCLI` or that path.
-
 ## 2026-11-09 — rule: parallel agents collide on numbers
 
 Two agents appending to `design/11-open-questions.md` in parallel both took numbers 30–32 (the second's were cited in thirteen files by merge time); two agents editing one design part each took the next "Revision N" (03, 07, 08 all got two Revision 20s; again 2026-11-13); two agents adding a help code page each bumped `examples_check`'s page count to the same number. Give each parallel agent its own number range per file in the brief, or renumber at integration, and grep each part's `Revision N (` for duplicates after every squash.
@@ -266,7 +262,7 @@ Importing project/2026-11-19-breadth-pass-plan.md (written with the Write tool, 
 
 ## 2026-11-19 — Two ldh CLI tests find gbcli two ways
 
-crates/ldh/tests/it/cli_budget.rs finds gbcli beside the repo (an ancestor's `gbcli/target/debug/gbcli`), but test_on_rom_reads.rs only through `LDH_GBCLI` or PATH, so in a worktree with neither its two tests fail with ToolchainMissing (exit 5) while cli_budget runs; run the workspace suite with `LDH_GBCLI=/Users/ben/git/gbcli/target/debug/gbcli` (leaf `dv2YXW`). cli_budget also pins Pong's bank-1 byte count, which any lowering change moves.
+crates/ldh/tests/it/cli_budget.rs finds gbcli beside the repo (an ancestor's `gbcli/target/debug/gbcli`), but test_on_rom_reads.rs only through `LDH_GBCLI` or PATH, so in a worktree with neither its two tests fail with ToolchainMissing (exit 5) while cli_budget runs; run the workspace suite with `LDH_GBCLI=/Users/ben/git/gbcli/target/debug/gbcli` (leaf `dv2YXW`). `gbcli` is not on `PATH` in agent shells; if `../gbcli/target/debug/gbcli` is missing, run `cargo build` in `../gbcli` first. cli_budget also pins Pong's bank-1 byte count, which any lowering change moves.
 
 ## 2026-11-20 — The pre-commit hook's `agents check` fails in an agent's worktree
 

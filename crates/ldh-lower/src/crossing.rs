@@ -12,8 +12,10 @@ use crate::composite::size;
 /// 172): one written with the address of a place inside a `var` that
 /// crosses a page (an `Addr` of it, or a sum or copy from its address as a
 /// constant: a cursor's start), or from a pointer that may, found until
-/// nothing changes. Any other pointer points at a slot, a frame or a ROM
-/// record, which never crosses one.
+/// nothing changes. A cursor pointed at a constant table (`TableAddr`)
+/// always may: the linker does not align a table, so a record of it may lie
+/// across a page whatever its size. Any other pointer points at a slot or a
+/// frame, which never crosses one.
 pub(crate) fn crossing(p: &ldh_ir::lir::Program, statics: &crate::statics::Statics) -> Vec<u16> {
     use std::collections::BTreeSet;
     let regions: Vec<(u16, u16)> = statics
@@ -22,9 +24,6 @@ pub(crate) fn crossing(p: &ldh_ir::lir::Program, statics: &crate::statics::Stati
         .map(|s| (s.offset, size(&s.leaves)))
         .filter(|&(at, n)| n > 1 && at / 256 != (at + n - 1) / 256)
         .collect();
-    if regions.is_empty() {
-        return Vec::new();
-    }
     let inside = |a: i64| {
         regions
             .iter()
@@ -73,6 +72,7 @@ pub(crate) fn crossing(p: &ldh_ir::lir::Program, statics: &crate::statics::Stati
                         };
                         hit.then_some(Holder::Word(*dst))
                     }
+                    Op::TableAddr { dst, .. } => Some(Holder::Word(*dst)),
                     Op::Bin { dst, a, b, .. } if from(a, code, &set) || from(b, code, &set) => {
                         held(dst, code)
                     }

@@ -56,6 +56,7 @@ mod sprite_parts;
 mod sprites;
 mod stored_refs;
 mod support;
+mod table_cursor_crossing;
 mod text;
 mod text_waits;
 mod trail_frames;

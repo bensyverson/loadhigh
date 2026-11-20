@@ -197,7 +197,6 @@ fn rv188_constant_leaf_types_and_two_dimensions() {
 /// A constant past 256 bytes (120 records of 3 bytes), indexed by a byte
 /// and by a 16-bit counter: the cursor's offset passes a byte.
 #[test]
-#[ignore = "red probe: review rv188 F1 (a 16-bit leaf across a page)"]
 fn rv188_constant_past_256_bytes_at_a_computed_index() {
     let rows: Vec<String> = (0..120)
         .map(|i| format!("Pair(a: {}, b: {})", i * 7 % 256, i * 601 % 65536))
@@ -214,7 +213,6 @@ fn rv188_constant_past_256_bytes_at_a_computed_index() {
 /// pointer, so a 16-bit leaf lying across a page boundary reads its high
 /// byte from the wrong page.
 #[test]
-#[ignore = "red probe: review rv188 F1 (pre-existing for tables)"]
 fn rv188_table_rows_past_a_page_boundary() {
     let rows: Vec<String> = (0..120)
         .map(|i| format!("  R{i}: {} {}", i * 7 % 256, i * 601 % 65536))
@@ -240,9 +238,22 @@ fn small_table(pad: usize) -> String {
     )
 }
 
+/// Pad 30 put a record's 16-bit leaf across a page when this was written; the
+/// full sweep is the pre-release test below.
 #[test]
-#[ignore = "red probe: review rv188 F1 (a constant's 16-bit leaf across a page reads the wrong high byte)"]
 fn rv188_f1_small_constant_across_a_page_boundary() {
+    for pad in 28..33 {
+        must_agree(
+            &format!("rv188-small-{pad}"),
+            &small_table(pad),
+            &crate::rv114_probes::ticks(8),
+        );
+    }
+}
+
+#[test]
+#[ignore = "pre-release: 256 builds, about 35 s"]
+fn prerelease_rv188_f1_small_constant_at_every_pad() {
     for pad in 0..256 {
         must_agree(
             &format!("rv188-small-{pad}"),
