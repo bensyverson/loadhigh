@@ -23,7 +23,7 @@ use crate::rv114_probes::{must_agree, ticks};
 /// `recycle` pool of 2, which they cannot fill; each walks left 3 pixels a
 /// tick, so the despawn reads the actor's position, past 0 too, the camera
 /// held at 0 for the last 80 ticks.
-const WIDE: &str = "game Spawns { target: dmg, edition: 1 }
+pub(crate) const WIDE: &str = "game Spawns { target: dmg, edition: 1 }
 tiles ts (empty)
 var cull: bool = false
 var t: u16 = 0
@@ -63,7 +63,7 @@ scene Level {
 start Level
 ";
 
-fn rows(first: &[&str], cols: usize, n: usize) -> String {
+pub(crate) fn rows(first: &[&str], cols: usize, n: usize) -> String {
     let mut grid: Vec<String> = first.iter().map(|r| format!("{r:.<cols$}")).collect();
     while grid.len() < n {
         grid.push(".".repeat(cols));

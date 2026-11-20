@@ -23,18 +23,115 @@ SECTION "maps.asm:@LINE@:map reads", ROM0
 ; DE kept.
 MapPropsAt::
 IF DEF(EDITS)
-	ldh [hMapH], a
-	call MapCell
-	ret c
-	call MapPatch
+; With `edits` maps, MapCell's read and MapPatch's scan are one routine
+; (patterns.md Errata 90): the descriptor is found once, and the log is
+; scanned only when it holds a cell. B, C and HL clobbered.
+	add a
+	add LOW(MapTable)
+	ld l, a
+	adc HIGH(MapTable)
+	sub l
+	ld h, a
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a                 ; HL = the descriptor
+	ldh a, [hMapX + 1]
+	and a
+	jr nz, .outx            ; cx < 0 or cx >= 256
+	ldh a, [hMapX]
+	cp [hl]
+	jr nc, .outx            ; cx >= width
+	inc hl
+	ldh a, [hMapY + 1]
+	and a
+	jr nz, .outy
+	ldh a, [hMapY]
+	cp [hl]
+	jr nc, .outy
+	push de
+	inc hl
+	ld b, [hl]              ; B = the flag table's page
+	inc hl
+	ld e, l
+	ld d, h                 ; DE = the descriptor's row table word
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a                 ; the row table
+	ldh a, [hMapY]
+	ld c, a
+	add l                   ; HL += 2 cy, a byte at a time
+	ld l, a
+	adc h
+	sub l
+	ld h, a
+	ld a, c
+	add l
+	ld l, a
+	adc h
+	sub l
+	ld h, a
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a                 ; the row's first cell
+	ldh a, [hMapX]
+	add l
+	ld l, a
+	adc h
+	sub l
+	ld h, a
+	ld c, [hl]              ; C = the ROM's kind
+	ld a, e
+	add 6
+	ld l, a
+	adc d
+	sub l
+	ld h, a                 ; the log's word, 6 bytes on
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+	or h
+	jr z, .flags            ; no log
+	ld a, [hl+]
+	and a
+	jr z, .flags            ; an empty one
+	ld d, a                 ; D = its cells
+.scan
+	ldh a, [hMapX]
+	cp [hl]
+	inc hl
+	jr nz, .row
+	ldh a, [hMapY]
+	cp [hl]
+	inc hl
+	jr nz, .kind
+	ld c, [hl]              ; logged: its kind
+	jr .flags
+.row
+	inc hl
+.kind
+	inc hl
+	dec d
+	jr nz, .scan
+.flags
+	pop de
+	ld l, c
+	ld h, b
+	ld a, [hl]
+	ret
+.outx
+	ld a, MAP_OFF_COLUMN
+	ret
+.outy
+	xor a
+	ret
 ELSE
 	call MapCell
 	ret c
-ENDC
 	ld l, a
 	ld h, b
 	ld a, [hl]
 	ret
+ENDC
 
 ; tile_at(A, hMapX, hMapY): A = the cell's tile kind; a cell off the map
 ; is a precondition this does not check (05). DE kept.

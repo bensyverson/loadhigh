@@ -25,7 +25,7 @@ DEF PT_TABLE EQU 0      ; the shown option's table, 0 for none
 DEF PT_PREV EQU 2       ; the camera the band was last taken at: x, y
 DEF PT_LEFT EQU 6       ; the walk's points left
 DEF PT_SCROLLS EQU 7    ; the map's axes: bit 0 x, bit 1 y
-DEF PT_ST EQU 8         ; the walk's point's state, a word
+DEF PT_ST EQU 8         ; unused since Errata 91 (the walk's state is HL)
 DEF PT_EN EQU 10        ; and its table entry
 DEF PT_CAM EQU 12       ; a camera coordinate
 DEF PT_STATE EQU 16     ; 3 bytes a point
@@ -40,12 +40,29 @@ DEF PE_LINEY EQU 16     ; y's
 
 SECTION "points.asm:@LINE@:points", ROMX, BANK[1]
 
+; The walk on to the next point's entry (Errata 91: the state's pointer is
+; the walk's register, HL, not a word the walk reloads); Z when none is
+; left. HL, BC and DE kept.
+MACRO PT_NEXT
+	ld a, [wPoints + PT_EN]
+	add PT_ENTRY
+	ld [wPoints + PT_EN], a
+	jr nc, .en\@
+	ld a, [wPoints + PT_EN + 1]
+	inc a
+	ld [wPoints + PT_EN + 1], a
+.en\@
+	ld a, [wPoints + PT_LEFT]
+	dec a
+	ld [wPoints + PT_LEFT], a
+ENDM
+
 ; Phase 5, before the kills apply. Every register dies.
 PointsDespawn:
 	call PtFirst
 	ret z
+	ld hl, wPoints + PT_STATE
 .point
-	call PtState
 	ld a, [hl+]
 	ld c, a
 	ld a, [hl+]
@@ -61,21 +78,25 @@ PointsDespawn:
 	jr z, .same
 	dec hl                  ; the slot was freed: a `kill` spent it
 	ld [hl], $FF
+	inc hl
 	jr .next
 .same
 	ld a, [bc]
 	bit 6, a
 	jr nz, .next            ; killed this tick: spent once freed
+	push hl
 	call PtPast
+	pop hl
 	jr nc, .next
 	ld a, [bc]
 	or $40
 	ld [bc], a              ; a kill without `kill`
-	call PtState
-	inc hl
+	dec hl
 	ld [hl], 0              ; armed again
+	inc hl
 .next
-	call PtStep
+	inc hl                  ; the next point's state
+	PT_NEXT
 	jr nz, .point
 	ret
 
@@ -86,25 +107,26 @@ PointsAdvance:
 	ld hl, wPoints + PT_PREV
 	ld a, [wCamera + 1]
 	cp [hl]
-	jr nz, .point
+	jr nz, .walk
 	inc hl
 	ld a, [wCamera + 2]
 	cp [hl]
-	jr nz, .point
+	jr nz, .walk
 	inc hl
 	ld a, [wCamera + 4]
 	cp [hl]
-	jr nz, .point
+	jr nz, .walk
 	inc hl
 	ld a, [wCamera + 5]
 	cp [hl]
 	ret z                   ; the band has not moved: nothing enters it
+.walk
+	ld hl, wPoints + PT_STATE + 1
 .point
-	call PtState
-	inc hl
 	ld a, [hl]
 	and a
 	jr nz, .next            ; live or spent
+	push hl
 	ld a, [wCamera + 1]
 	ld c, a
 	ld a, [wCamera + 2]
@@ -114,7 +136,7 @@ PointsAdvance:
 	ld a, [wCamera + 5]
 	ld d, a
 	call PtInBand
-	jr nc, .next
+	jr nc, .skip
 	ld hl, wPoints + PT_PREV
 	ld a, [hl+]
 	ld c, a
@@ -124,7 +146,7 @@ PointsAdvance:
 	ld e, a
 	ld d, [hl]
 	call PtInBand
-	jr c, .next             ; in the band already
+	jr c, .skip             ; in the band already
 	ld a, PE_SPAWN
 	call PtField
 	ld a, [hl+]
@@ -133,20 +155,30 @@ PointsAdvance:
 	call PtCall             ; HL = the slot made, 0 for a full pool
 	ld a, h
 	or l
-	jr z, .next             ; none made: it stays armed
+	jr z, .skip             ; none made: it stays armed
 	res 7, [hl]             ; live, as phase 5 has made the tick's spawns
 	ld b, h
 	ld c, l
 	inc hl
 	ld e, [hl]              ; E = the slot's generation
-	call PtState
+	pop hl                  ; the state's high byte
+	dec hl
 	ld [hl], c
 	inc hl
 	ld [hl], b
 	inc hl
 	ld [hl], e
+	inc hl
+	inc hl                  ; the next point's high byte
+	jr .step
+.skip
+	pop hl
 .next
-	call PtStep
+	inc hl
+	inc hl
+	inc hl
+.step
+	PT_NEXT
 	jr nz, .point
 	ld hl, wPoints + PT_PREV
 	ld a, [wCamera + 1]
@@ -163,7 +195,7 @@ PtCall:
 	jp hl
 
 ; Z when the shown option has no points; else the walk at its first:
-; PT_LEFT its points, PT_SCROLLS its axes, PT_ST and PT_EN its first.
+; PT_LEFT its points, PT_SCROLLS its axes, PT_EN its first entry.
 PtFirst:
 	ld hl, wPoints + PT_TABLE
 	ld a, [hl+]
@@ -181,39 +213,7 @@ PtFirst:
 	ld [wPoints + PT_EN], a
 	ld a, h
 	ld [wPoints + PT_EN + 1], a
-	ld a, LOW(wPoints + PT_STATE)
-	ld [wPoints + PT_ST], a
-	ld a, HIGH(wPoints + PT_STATE)
-	ld [wPoints + PT_ST + 1], a
-	or a                    ; NZ: work RAM's high byte
-	ret
-
-; The walk on to the next point; Z when none is left.
-PtStep:
-	ld hl, wPoints + PT_ST
-	ld a, [hl]
-	add 3
-	ld [hl+], a
-	jr nc, .st
-	inc [hl]
-.st
-	ld hl, wPoints + PT_EN
-	ld a, [hl]
-	add PT_ENTRY
-	ld [hl+], a
-	jr nc, .en
-	inc [hl]
-.en
-	ld hl, wPoints + PT_LEFT
-	dec [hl]
-	ret
-
-; HL = the walk's point's state. A dies.
-PtState:
-	ld hl, wPoints + PT_ST
-	ld a, [hl+]
-	ld h, [hl]
-	ld l, a
+	or a                    ; NZ: the table's high byte, never 0
 	ret
 
 ; HL = the walk's point's entry + A. A dies.

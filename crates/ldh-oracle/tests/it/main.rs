@@ -38,6 +38,7 @@ mod pong_sprites;
 mod pong_tones;
 mod queue_charges;
 mod queue_end;
+mod r7_levers;
 mod races;
 mod roms;
 mod rv102_probes;

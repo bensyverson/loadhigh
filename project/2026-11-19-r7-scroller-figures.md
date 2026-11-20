@@ -1,5 +1,7 @@
 # R7's acceptance test: the scroller builds and agrees, and runs at 125% of the frame against 85% (2026-11-19)
 
+> **Corrected 2026-11-19 (leaf `euQLVc`, [r7-scroller-levers](2026-11-19-r7-scroller-levers.md)):** three runtime levers (a streamed column as compact records reserved at once, `props_at` on an `edits` map as one routine, the spawn points' walks register-held) bring the worst gameplay tick to 17,294 M, **98.5%** of the frame (x2's tick 602), with no tick over the frame. R7's 85% still fails, by 2,371 M, most of it the compiled game code; the 125% below is the figure before them.
+
 Leaf `s0NPO7`. **Spike S4's scroller (`spikes/s4/scroller.ldh`) now builds with `ldh build`, and its ROM agrees with the interpreter at every tick boundary under the key scripts of all its tests (X1 to X6; X7's script is X2's). Its worst gameplay tick is 21,952 M-cycles, 125.0% of the 17,556 M frame, against R7's 85% for the scroller. That is the run of level 1 at full speed (X2's script, tick 602), and 65 of that run's ticks overrun the frame. So R7's acceptance test fails as measured.** No pass was tried to close the gap, since this leaf measures and does not optimize. Below is where the cycles go.
 
 ## What it took to build

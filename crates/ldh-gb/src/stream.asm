@@ -19,7 +19,8 @@
 ;   next cell to the end of what the ring holds across it, from the map's
 ;   cells patched by its log, in the room the tick's other writes leave
 ;   (B less the backlog, the tick's charges and its header), split where
-;   the room ends: a column as one-byte entries charged 1 + E each, a row
+;   the room ends: a column as a ColumnRec a cell, each charged 1 + E as
+;   a one-byte entry is (patterns.md Errata 89), a row
 ;   as a run, two where the hardware row wraps, the last cut to the room
 ;   less E. A display-off tick, or the `goto`'s that arms the cut, queues
 ;   every due line whole.
@@ -545,63 +546,183 @@ RunByte:
 	ld h, a
 	ret
 
-; Column ST_LINE's cells from row ST_AT to ST_END, each a one-byte entry
-; charged 1 + E, while the room holds one; ST_AT left at the first not
-; queued.
+; A column's cell in the queue (patterns.md Errata 89): a record of six
+; bytes, { dw ColumnRec; db charge (1 + E), the tile; dw the destination },
+; charged as a one-byte entry is (04 §7), so the drain stops before it
+; where an entry would stop (StopEntry un-pops its two words).
+ColumnRec:
+	pop bc                  ; C = the charge, B = the tile
+	ld a, e
+	sub c
+	jp c, StopEntry
+	ld e, a
+	pop hl
+	ld [hl], b
+	dec d
+	jr z, .done
+	ret
+.done
+	jp DrainDone
+
+	ASSERT LOW(STREAM_MAP0) == 0 ; a column's wrap to the ring's first row is D's
+	ASSERT RING_LEN * (1 + DRAIN_E) < 256 ; a column's charges in a byte
+
+SECTION "stream.asm:@LINE@:hram", HRAM
+hColumnN: db            ; a column's records still to write
+
+SECTION "stream.asm:@LINE@:column", ROM0
+
+; One ColumnRec at HL, the tile from BC (then BC on), the destination DE
+; (then a hardware row down, back to the ring's first past its last).
+MACRO COLUMN_REC
+	ld a, LOW(ColumnRec)
+	ld [hl+], a
+	ld a, HIGH(ColumnRec)
+	ld [hl+], a
+	ld a, 1 + DRAIN_E
+	ld [hl+], a
+	ld a, [bc]
+	inc bc
+	ld [hl+], a
+	ld a, e
+	ld [hl+], a
+	ld a, d
+	ld [hl+], a
+	ld a, e
+	add RING_LEN
+	ld e, a
+	jr nc, .row\@
+	inc d
+	ld a, d
+	cp HIGH(STREAM_MAP0) + 4
+	jr nz, .row\@
+	ld d, HIGH(STREAM_MAP0)
+.row\@
+ENDM
+
+; Column ST_LINE's cells from row ST_AT to ST_END, as many as the room
+; holds at 1 + E each (every one on an unbudgeted tick), each a ColumnRec:
+; all reserved at once where the tick's room in the queue holds them, as
+; S3's batched appends are, else one at a time through QReserve, which
+; wraps the queue or lands it. ST_AT left at the first not queued.
 StreamColumn:
 	ld a, [wStream + ST_AT]
 	ld b, a
-	ld a, [wStream + ST_LINE]
-	ld c, a
-	call StreamAddr
-	ld a, e
-	ld [wStream + ST_DST], a
-	ld a, d
-	ld [wStream + ST_DST + 1], a
-.cell
 	ld a, [wStream + ST_END]
-	ld b, a
-	ld a, [wStream + ST_AT]
-	cp b
-	ret nc
+	sub b
+	ld c, a                 ; C = the cells left, at least 1
 	ld a, [wStream + ST_FREE]
 	and a
-	jr nz, .take
-	ld a, [wStream + ST_ROOM]
-	sub 1 + DRAIN_E
-	ret c
-	ld [wStream + ST_ROOM], a
-.take
-	call StreamTear
-	ld a, [wStream + ST_AT]
-	call RunByte
-	ld c, [hl]              ; C = the tile
-	ld hl, wStream + ST_DST
-	ld a, [hl+]
-	ld e, a
-	ld d, [hl]
+	jr nz, .all
 	ld a, c
-	call QAppendTile
+REPT DRAIN_E
+	add c
+ENDR
+	ld b, a                 ; B = all of them charged
+	ld a, [wStream + ST_ROOM]
+	sub b
+	jr c, .part
+	ld [wStream + ST_ROOM], a
+	jr .all                 ; the room holds them all
+.part
+	ld a, [wStream + ST_ROOM]
+	ld b, 0                 ; B = the cells the room holds
+.fit
+	cp 1 + DRAIN_E
+	jr c, .fitted
+	sub 1 + DRAIN_E
+	inc b
+	dec c
+	jr nz, .fit
+.fitted
+	ld [wStream + ST_ROOM], a
+	ld a, b
+	and a
+	ret z
+	jr .take
+.all
+	ld b, c
+.take
+	ld a, b
+	ldh [hColumnN], a
 	ld hl, wStream + ST_AT
-	inc [hl]
 	ld a, [hl]
-	and RING_LEN - 1
-	ld hl, wStream + ST_DST
-	jr z, .top
-	ld a, [hl]              ; the next hardware row
-	add RING_LEN
-	ld [hl+], a
-	jr nc, .cell
+	add b
+	ld [hl], a              ; ST_AT past them
+	sub b
+	push af
+	call StreamTear
+	pop af
+	ld b, a
+	ld a, [wStream + ST_LINE]
+	ld c, a
+	call StreamAddr         ; DE = the first cell's place in the ring
+	ld a, b
+	call RunByte
+	ld b, h
+	ld c, l                 ; BC = its tile
+	ldh a, [hColumnN]
+	ld l, a
+	add a
+	add l
+	add a
+	ld l, a                 ; L = the records' bytes, 6 a cell
+	ldh a, [hHdrDone]
+	and a
+	ld a, l
+	jr nz, .headed
+	add 4                   ; and the tick's header
+.headed
+	ld h, a
+	ldh a, [hRoom]
+	cp h
+	jr c, .slow
+	ldh a, [hColumnN]       ; the charges and records, all at once
+	ld h, a
+	ldh a, [hPendingCount]
+	add h
+	ldh [hPendingCount], a
+	ld a, h
+REPT DRAIN_E
+	add h
+ENDR
+	call AddCharge          ; (1 + E) a cell
+	ldh a, [hColumnN]
+	ld l, a
+	add a
+	add l
+	add a
+	call QReserve           ; the room holds them: HL = the tail
+.fast
+	COLUMN_REC
+	ldh a, [hColumnN]
+	dec a
+	ldh [hColumnN], a
+	jr nz, .fast
+	jr .tail
+.slow
+	ld a, 6
+	call QReserve           ; HL = the tail; BC and DE kept
+	COLUMN_REC
+	ld a, l
+	ldh [hQTail], a
+	ld a, h
+	ldh [hQTail + 1], a
+	ld hl, hPendingCount
 	inc [hl]
-	jr .cell
-.top
-	ld a, [hl]              ; past the ring's last row: its first
-	sub LOW((RING_LEN - 1) * RING_LEN)
-	ld [hl+], a
-	ld a, [hl]
-	sbc HIGH((RING_LEN - 1) * RING_LEN)
-	ld [hl], a
-	jr .cell
+	ld a, 1 + DRAIN_E
+	call AddCharge
+	ldh a, [hColumnN]
+	dec a
+	ldh [hColumnN], a
+	jr nz, .slow
+	ret
+.tail
+	ld a, l
+	ldh [hQTail], a
+	ld a, h
+	ldh [hQTail + 1], a
+	ret
 
 ; Row ST_LINE's cells from column ST_AT to ST_END, a run to each hardware
 ; row's end, charged its length + E: whole while the room holds it, then
