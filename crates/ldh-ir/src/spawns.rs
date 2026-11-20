@@ -1,20 +1,34 @@
 //! What each scene can hold: the kinds its code can spawn, directly or
-//! through any kind it spawns, each through every call it makes
-//! ([`crate::reach`]), and the kinds its map's legend spawns (question 810
-//! (b)). One computation for both readers: the lowering's slot groups
-//! (ldh-lower slot_groups.rs) and the checker's W-KIND-NEVER-SPAWNED, so
-//! a kind the checker warns of is one the lowering leaves out.
+//! through any kind it spawns, each through every call it makes and
+//! every default its code runs (a default a construction or call leaves
+//! out, and a field written with none, which starts at its type's
+//! defaults: review rv171 F1), and the kinds its map's legend spawns,
+//! every map a `map LEVELS[i]` can choose included (question 810 (b)).
+//! One computation for every reader: the lowering's slot groups (ldh-lower
+//! slot_groups.rs) and its dead kinds (model.rs), and the checker's
+//! W-KIND-NEVER-SPAWNED, D-SCENE-NOT-CURRENT, the sprite cycle's rules and
+//! W-PARTS-SHARED, so a kind the checker warns of is one the lowering
+//! leaves out.
+//!
+//! Each scene's, kind's, callable's and default's own code is summarized
+//! once ([`Spawns::new`]); what a scene can hold is a closure over those
+//! summaries, and whether any scene can hold a kind one closure over the
+//! game (review rv171 F2), so neither re-reads a kind's code per scene.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::ast::{
-    self, Arg, AssetData, AssetId, CallableId, Callee, ExprKind, KindId, Mutability, Name, ParamIx,
-    PoolId, SceneId, SceneSetting, SpawnTarget, Spawned, StmtKind,
+    self, AssetData, AssetId, ExprKind, KindId, Mutability, Name, PoolId, SceneId, SceneSetting,
+    StmtKind,
 };
-use crate::reach::{Reach, expr_children, stmt_roots};
+use crate::reach::{expr_children, stmt_roots};
+
+#[path = "spawns_build.rs"]
+mod build;
+use build::Summary;
 
 /// Where a scene's spawn puts its actor.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Filled {
     /// A spawn naming no pool, or a legend entry with none: the kind's
     /// single slot.
@@ -90,206 +104,114 @@ pub fn legend_spawns(p: &ast::Program, scene: &ast::SceneDecl) -> Vec<(KindId, O
         .collect()
 }
 
-/// A piece of an owner's code the walk reads.
-enum Work<'p> {
-    Block(&'p ast::Block),
-    /// A field's default, run as its actor is spawned or its scene starts.
-    Expr(&'p ast::Expr),
+/// Every unit's summary, computed once, so that what a scene can hold is
+/// a closure over summaries: each kind's and callee's code is read once
+/// for the program, not once per scene that reaches it (review rv171 F2).
+pub struct Spawns<'p> {
+    p: &'p ast::Program,
+    summaries: Vec<Summary>,
 }
 
-/// An owner's code: its fields' defaults, each handler's body, then its
-/// script.
-fn owner_work<'p>(
-    handlers: &'p [ast::Handler],
-    script: &'p ast::Body,
-    defaults: impl Iterator<Item = &'p ast::Expr>,
-) -> Vec<Work<'p>> {
-    defaults
-        .map(Work::Expr)
-        .chain(handlers.iter().map(|h| Work::Block(&h.body.block)))
-        .chain(std::iter::once(Work::Block(&script.block)))
-        .collect()
-}
+impl<'p> Spawns<'p> {
+    /// Summarizes every scene, kind and callable of `p`, and every default
+    /// their code can run.
+    pub fn new(p: &'p ast::Program) -> Self {
+        Spawns {
+            p,
+            summaries: build::summaries(p),
+        }
+    }
 
-/// The (kind, place) a spawn of a kind fills; none for a protocol's,
-/// whose kind is the passed pool's ([`Filled::Passed`]).
-fn kind_spawn(sp: &ast::Spawn) -> Option<(KindId, Filled)> {
-    let Spawned::Kind(k) = sp.kind else {
-        return None;
-    };
-    let filled = match sp.into {
-        SpawnTarget::Single => Filled::Single,
-        SpawnTarget::Pool(pool) => Filled::Pool(pool),
-        SpawnTarget::Param(_) => Filled::Param,
-    };
-    Some((k, filled))
-}
+    /// Every (kind, place) scene `scene` can spawn into: its legend's, then
+    /// every spawn its own code and the code of every kind it can hold can
+    /// make, through every call and every default that code runs.
+    pub fn scene(&self, scene: SceneId) -> Vec<SceneSpawn> {
+        let legends = legend_spawns(self.p, &self.p.scenes[scene.index()]);
+        let mut c = Closure::default();
+        for (kind, pool) in legends {
+            let filled = pool.map_or(Filled::Single, Filled::Pool);
+            c.add(kind, filled, false);
+            c.stack.push(self.kind_unit(kind));
+        }
+        c.stack.push(scene.index());
+        self.close(&mut c);
+        c.out
+    }
 
-/// Every (kind, place) scene `scene` can spawn into: its legend's, then
-/// every spawn its own code and the code of every kind it can hold can
-/// make, through every call (each callee's body entered once per scene).
-pub fn scene_spawns(p: &ast::Program, scene: SceneId) -> Vec<SceneSpawn> {
-    let mut walk = SceneWalk {
-        p,
-        out: Vec::new(),
-        params: HashMap::new(),
-    };
-    walk.run(&p.scenes[scene.index()]);
-    walk.out
-}
-
-/// By kind: whether some scene can hold an actor of it.
-pub fn spawnable_kinds(p: &ast::Program) -> Vec<bool> {
-    let mut live = vec![false; p.kinds.len()];
-    let mut walk = SceneWalk {
-        p,
-        out: Vec::new(),
-        params: HashMap::new(),
-    };
-    for scene in &p.scenes {
-        walk.out.clear();
-        walk.run(scene);
-        for s in &walk.out {
+    /// By kind: whether some scene can hold an actor of it. One closure
+    /// over the whole game: the kinds any scene can hold are those reached
+    /// from every scene's start, code and legend at once.
+    pub fn live_kinds(&self) -> Vec<bool> {
+        let mut c = Closure::default();
+        for (i, scene) in self.p.scenes.iter().enumerate() {
+            for (kind, _) in legend_spawns(self.p, scene) {
+                c.add(kind, Filled::Single, false);
+                c.stack.push(self.kind_unit(kind));
+            }
+            c.stack.push(i);
+        }
+        self.close(&mut c);
+        let mut live = vec![false; self.p.kinds.len()];
+        for s in &c.out {
             live[s.kind.index()] = true;
         }
+        live
     }
-    live
+
+    fn kind_unit(&self, kind: KindId) -> usize {
+        self.p.scenes.len() + kind.index()
+    }
+
+    fn close(&self, c: &mut Closure) {
+        while let Some(u) = c.stack.pop() {
+            if !c.seen.insert(u) {
+                continue;
+            }
+            let s = &self.summaries[u];
+            for &(kind, filled) in &s.spawns {
+                c.add(kind, filled, true);
+                c.stack.push(self.kind_unit(kind));
+            }
+            c.stack.extend(&s.runs);
+        }
+    }
 }
 
-struct SceneWalk<'p> {
-    p: &'p ast::Program,
+/// One closure's state: the units still to read and those read, and what
+/// it has found.
+#[derive(Default)]
+struct Closure {
+    stack: Vec<usize>,
+    seen: HashSet<usize>,
     out: Vec<SceneSpawn>,
-    /// By (callable, parameter): whether the callable spawns into that
-    /// pool parameter, directly or by passing it on.
-    params: HashMap<(CallableId, ParamIx), bool>,
+    found: HashMap<(KindId, Filled), usize>,
 }
 
-impl<'p> SceneWalk<'p> {
-    fn run(&mut self, scene: &'p ast::SceneDecl) {
-        let p = self.p;
-        let never = |_: &ast::CallableDecl| false;
-        let mut reach = Reach::new(p, &never);
-        let mut work: Vec<Work<'p>> = owner_work(
-            &scene.handlers,
-            &scene.script,
-            scene.fields.iter().filter_map(|f| f.default.as_ref()),
-        );
-        let mut walked = vec![false; p.kinds.len()];
-        for (kind, pool) in legend_spawns(p, scene) {
-            let filled = pool.map_or(Filled::Single, Filled::Pool);
-            self.add(kind, filled, false);
-        }
-        // Each kind newly held adds its code to the work: its fields'
-        // defaults, run as it is spawned, and its handlers and script. A
-        // kind's code is walked once per scene.
-        let mut seen = 0;
-        loop {
-            for s in &self.out[seen..] {
-                let k = s.kind.index();
-                if !walked[k] {
-                    walked[k] = true;
-                    let d = &p.kinds[k];
-                    let defaults = d.fields.iter().filter_map(|f| f.decl.default.as_ref());
-                    work.extend(owner_work(&d.handlers, &d.script, defaults));
-                }
-            }
-            seen = self.out.len();
-            let Some(w) = work.pop() else {
-                break;
-            };
-            let mut found: Vec<(KindId, Filled)> = Vec::new();
-            let mut see = |s: &ast::Stmt| {
-                spawns_of(s, &mut |sp| found.extend(kind_spawn(sp)));
-                calls_of(s, &mut |c| {
-                    for (pool, kind) in self.passed(c) {
-                        found.push((kind, Filled::Passed(pool)));
-                    }
-                });
-            };
-            match w {
-                Work::Block(b) => reach.walk(b, &mut see),
-                Work::Expr(e) => {
-                    reach.walk_expr(e, &mut see);
-                    exprs_spawns(e, &mut |sp| found.extend(kind_spawn(sp)));
-                    exprs_calls(e, &mut |c| {
-                        for (pool, kind) in self.passed(c) {
-                            found.push((kind, Filled::Passed(pool)));
-                        }
-                    });
-                }
-            }
-            for (k, filled) in found {
-                self.add(k, filled, true);
-            }
-        }
-    }
-
+impl Closure {
     fn add(&mut self, kind: KindId, filled: Filled, by_code: bool) {
-        match self
-            .out
-            .iter_mut()
-            .find(|s| s.kind == kind && s.filled == filled)
-        {
-            Some(s) => s.by_code |= by_code,
-            None => self.out.push(SceneSpawn {
-                kind,
-                filled,
-                by_code,
-            }),
-        }
-    }
-
-    /// The declared pools `c` passes to a parameter its callee spawns
-    /// into, each with its kind.
-    fn passed(&mut self, c: &ast::Call) -> Vec<(PoolId, KindId)> {
-        let (Callee::Proc(id) | Callee::Task(id)) = c.callee else {
-            return Vec::new();
-        };
-        let mut out = Vec::new();
-        for (j, a) in c.args.iter().enumerate() {
-            if let Arg::Value(x) = a
-                && let ExprKind::Name(Name::Pool(pool)) = x.kind
-                && self.spawns_into(id, ParamIx(j as u32))
-            {
-                out.push((pool, self.p.pools[pool.index()].kind));
+        match self.found.get(&(kind, filled)) {
+            Some(&i) => self.out[i].by_code |= by_code,
+            None => {
+                self.found.insert((kind, filled), self.out.len());
+                self.out.push(SceneSpawn {
+                    kind,
+                    filled,
+                    by_code,
+                });
             }
         }
-        out
     }
+}
 
-    /// Whether callable `id` spawns into its parameter `i`, directly or
-    /// by passing it to a callee that does. The call graph is acyclic
-    /// (04 §5); a cycle reads as no spawn.
-    fn spawns_into(&mut self, id: CallableId, i: ParamIx) -> bool {
-        if let Some(&known) = self.params.get(&(id, i)) {
-            return known;
-        }
-        self.params.insert((id, i), false);
-        let p = self.p;
-        let mut direct = false;
-        let mut onward: Vec<(CallableId, ParamIx)> = Vec::new();
-        crate::reach::visit(&p.callables[id.index()].body.block, &mut |s| {
-            spawns_of(s, &mut |sp| {
-                if sp.into == SpawnTarget::Param(i) {
-                    direct = true;
-                }
-            });
-            calls_of(s, &mut |c| {
-                if let Callee::Proc(to) | Callee::Task(to) = c.callee {
-                    for (j, a) in c.args.iter().enumerate() {
-                        if let Arg::Value(x) = a
-                            && matches!(x.kind, ExprKind::Name(Name::Param(n)) if n == i)
-                        {
-                            onward.push((to, ParamIx(j as u32)));
-                        }
-                    }
-                }
-            });
-        });
-        let spawns = direct || onward.into_iter().any(|(to, j)| self.spawns_into(to, j));
-        self.params.insert((id, i), spawns);
-        spawns
-    }
+/// Every (kind, place) scene `scene` can spawn into ([`Spawns::scene`]).
+pub fn scene_spawns(p: &ast::Program, scene: SceneId) -> Vec<SceneSpawn> {
+    Spawns::new(p).scene(scene)
+}
+
+/// By kind: whether some scene can hold an actor of it
+/// ([`Spawns::live_kinds`]).
+pub fn spawnable_kinds(p: &ast::Program) -> Vec<bool> {
+    Spawns::new(p).live_kinds()
 }
 
 /// The spawn statement `s` makes itself, and every spawn among its own

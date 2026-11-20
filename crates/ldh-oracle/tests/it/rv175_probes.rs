@@ -460,35 +460,3 @@ start S
 fn rv175_count_and_first_in_a_kills_tick_agree() {
     must_agree("rv175-pool-killed-tick", KILLED_SAME_TICK, &ticks(5));
 }
-
-/// `rng bag` with no `seeded`: the checker accepts it, the interpreter
-/// refuses it at power-on (ldh-interp model.rs: Unsupported "an rng
-/// seed"), and the lowering builds it seeded 1 (ldh-lower
-/// rand_streams.rs ▸ words, `r.seed.unwrap_or(1)`), a start no part
-/// states. The two must take the program alike: both refuse it, or the
-/// design gives the start (question 918) and both use it.
-const UNSEEDED: &str = "game G { target: dmg, edition: 1 }
-rng bag
-var a: u8 = 0
-scene S {
-  loop {
-    a = bag.rand(0, 9)
-    yield
-  }
-}
-start S
-";
-
-#[test]
-#[ignore = "rv175 red probe"]
-fn rv175_an_unseeded_rng_is_taken_alike_by_the_interpreter_and_the_lowering() {
-    let parses = vec![ldh_syntax::check("u.ldh", UNSEEDED)];
-    let checked = ldh_check::check(&parses);
-    assert!(checked.runnable().is_some(), "the checker accepts it");
-    let runs = ldh_interp::Interp::new(&checked).is_ok();
-    let lowers = ldh_lower::lower(&checked).is_ok();
-    assert_eq!(
-        lowers, runs,
-        "the lowering builds it: {lowers}; the interpreter runs it: {runs}"
-    );
-}

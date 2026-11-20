@@ -120,7 +120,9 @@ pub struct Queue {
     open: Vec<Slot>,
     /// What the open tick's group will count when a drain stops in it.
     open_tearing: Tearing,
-    pub tear: u32,
+    /// The tears so far, in 16 bits as the ROM's `hTear` (wrapping past
+    /// 65,535; review rv170).
+    pub tear: u16,
     /// The groups closed so far, a flush's open entries counting as one:
     /// the number the open group takes when it closes.
     closed: u64,
@@ -130,8 +132,8 @@ pub struct Queue {
     /// queue nothing can drain), reported at the tick's drain.
     fault: Option<DebugCheck>,
     /// The drains run for blocked appends so far: the ROM's drains on
-    /// request, each in a lag frame.
-    pub blocked: u32,
+    /// request, each in a lag frame; in 16 bits as the ROM's `hBlocked`.
+    pub blocked: u16,
     /// The queue as the tick's drain left it, before a `seamless` draw
     /// queued after it can block and drain more: what the trace's
     /// `display` reads (the ROM keeps it at the next tick's start,
@@ -145,8 +147,8 @@ pub struct Queue {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Shown {
     pub backlog: u32,
-    pub tear: u32,
-    pub blocked: u32,
+    pub tear: u16,
+    pub blocked: u16,
 }
 
 impl Queue {
@@ -260,7 +262,7 @@ impl Queue {
             } else if self.groups.is_empty() {
                 self.fault = Some(DebugCheck::QueueFull { bytes: need });
             } else {
-                self.blocked += 1;
+                self.blocked = self.blocked.wrapping_add(1);
                 if let Err(e) = self.drain_budget(b, screen) {
                     self.fault = Some(e);
                 }
@@ -353,10 +355,10 @@ impl Queue {
                 if g.started {
                     match g.tearing {
                         Tearing::Refused => {
-                            self.tear += 1;
+                            self.tear = self.tear.wrapping_add(1);
                             return Err(DebugCheck::UnallowedTear);
                         }
-                        Tearing::Allowed => self.tear += 1,
+                        Tearing::Allowed => self.tear = self.tear.wrapping_add(1),
                         Tearing::Exempt => {}
                     }
                 }

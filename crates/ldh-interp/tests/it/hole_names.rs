@@ -3,13 +3,10 @@
 //! value or table row"; leaf `A85Bqk`), wherever it is shown: a `say`, a `text` at
 //! once, a stored template read when shown, a local copied into one when
 //! stored, a table cell's text. A `bool`'s and a fixed-point value's are
-//! value_holes.rs's (question 789). A row written with no name has no name
-//! to show, and what it shows is not ruled (question 837,
-//! project/design/11-open-questions.md), so it still stops.
+//! value_holes.rs's (question 789). A hole of a row type whose table has a
+//! row written with no name is the checker's D-HOLE-ROW-UNNAMED (question
+//! 837 (c)), so no run meets one.
 
-use ldh_interp::RunError;
-
-use crate::support::{input, parse_clean, run_shaped};
 use crate::waits::passes;
 
 #[test]
@@ -145,43 +142,6 @@ test T \"cell\" in S {
     );
 }
 
-/// What running `src` for 2 ticks stops with, its records carrying
-/// `display`, so a text the interpreter cannot draw stops it.
-fn stop(src: &str) -> String {
-    let files = parse_clean("t.ldh", src);
-    let shape = ldh_interp::TraceShape {
-        display: true,
-        ..Default::default()
-    };
-    match run_shaped(&files, &input(2, &[]), shape) {
-        Err(RunError::Unsupported(u)) => u.what.to_owned(),
-        other => panic!("expected a stop, got {other:?}"),
-    }
-}
-
-/// Not ruled (question 837): a row written with no name has no name to
-/// show, so its hole stops rather than show a reading the design does not
-/// give; the named row beside it shows its name.
-#[test]
-fn a_row_written_with_no_name_still_stops() {
-    let named = "record R { hp: u8 }
-table cs: R (hp) {
-  BAT: 3
-  4
-}
-scene S {
-  let r = 0 as cs.Row
-  text \"{r}\" at (0, 0)
-  wait 100
-}
-start S
-test T \"named\" in S {
-  tick 2
-  expect shown(\"BAT\")
-}
-";
-    passes(named);
-    let unnamed = named.replace("0 as cs.Row", "1 as cs.Row");
-    let what = stop(&format!("game G {{ target: dmg, edition: 1 }}\n{unnamed}"));
-    assert!(what.contains("hole"), "{what}");
-}
+// A hole of a table's row type, where the table has a row written with no
+// name, is refused by the checker (D-HOLE-ROW-UNNAMED, question 837 (c)):
+// no run meets it (ldh-check tests/it/hole_row_unnamed.rs).

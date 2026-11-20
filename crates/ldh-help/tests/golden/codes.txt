@@ -15,6 +15,7 @@ ldh help <CODE> shows one code's page:
   D-DIVIDE-BY-ZERO                 error    {expr} divides by zero
   D-LITERAL-RANGE                  error    {value} does not fit {ty} (max {max}) in {place}
   D-RNG-SEED-ZERO                  error    rng {stream} seeded 0 never changes: a stream at state 0 stays at 0
+  D-RNG-UNSEEDED                   error    rng {stream} has no seed: a stream starts at the state it is seeded with
   D-NEGATE-UNSIGNED                error    -{operand} negates an unsigned {ty}; write the widening out
   D-NARROWING                      error    assigning {from} ({expr}) to {to} {what} {field} loses bits
   D-TYPE-MISMATCH                  error    expected {want} in {place}, found {got} ({expr})
@@ -63,6 +64,7 @@ ldh help <CODE> shows one code's page:
   D-AMBIGUOUS-NAME                 error    {name}: {first} and {second} both imported
   D-TEMPLATE-HOLE-NOT-ADDRESSABLE  error    template stored in {place} has hole {{{expr}}}, which has no address
   D-HOLE-FORMAT                    error    {hole} has the format {format}, which no template defines
+  D-HOLE-ROW-UNNAMED               error    {hole} shows a {ty} by its name, but row {row} of {table} has no name
   D-WAIT-ZERO                      error    wait 0 waits nothing
   D-EVENT-CYCLE                    error    emit {event} → {path}
   D-EMIT-MISMATCH                  error    emit {event} passes {count}; event {event} declares {first} at {at}

@@ -288,20 +288,21 @@ fn a_pool_passed_to_a_qualified_std_fn_is_not_shown() {
     assert_eq!(today(&qualified), Vec::<String>::new(), "{qualified}");
 }
 
-/// The fix's reach: a qualified std `proc` may spawn into the pool it is
-/// passed, so `let k = shmup.pulse(talls, …)` still counts `talls`, as the same
-/// call imported does.
+/// The fix's reach: a qualified std callable may spawn into the pool it is
+/// passed, so `shmup.aimed(talls, …)` still counts `talls`, as the same
+/// call imported does. (It called `pulse`, which only kills, until leaf
+/// wENkWA: a pool passed to a callee that never spawns into it holds
+/// nothing in the scene.)
 #[test]
 fn a_pool_passed_to_a_qualified_std_proc_is_still_shown() {
-    let decls = "sprite boss 32x32 (a)\nsprite tall 88x48 (a)\nactor Boss 32x32 sprite boss {}\nactor Tall 88x48 sprite tall {}\npool bosses: Boss[5]\npool talls: Tall[1]\n";
+    let decls = "sprite boss 32x32 (a)\nsprite tall 88x48 (a)\nactor Boss 32x32 sprite boss {}\nactor Tall: Projectile 88x48 sprite tall { vel: vel2 = (0, 0) }\npool bosses: Boss[5]\npool talls: Tall[1]\n";
     let body = "  sprites cycle keep Boss\n  spawn Boss() in bosses else { return }\n";
     for (uses, call) in [
-        ("use std.shmup { pulse }", "let k = pulse"),
-        ("use std.shmup", "let k = shmup.pulse"),
-        ("use std.shmup", "shmup.pulse"),
+        ("use std.shmup { aimed, Projectile }", "aimed"),
+        ("use std.shmup { Projectile }", "shmup.aimed"),
     ] {
         let s = format!(
-            "game T {{ target: dmg, edition: 1 }}\n{uses}\n{decls}scene Stage {{\n{body}  {call}(talls, (0, 0), 8)\n}}\nstart Stage\n"
+            "game T {{ target: dmg, edition: 1 }}\n{uses}\n{decls}scene Stage {{\n{body}  {call}(talls, (0, 0), (8, 8), 1.0)\n}}\nstart Stage\n"
         );
         assert_eq!(codes(&today(&s)), ["D-CYCLE-ACTOR-TOO-BIG"], "{s}");
     }

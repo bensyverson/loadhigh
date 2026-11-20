@@ -153,7 +153,6 @@ record Q { b: u8 = make() }
 /// defaults (04 ▸ Power-on), so `Q.b`'s `make()` runs at each spawn of
 /// Hero and spawns a Spark.
 #[test]
-#[ignore = "rv171 red probe"]
 fn a_kind_fields_implied_default_that_spawns_is_live() {
     let src = format!("{SPARK}actor Hero 8x8 {{ q: Q }}\nscene S {{ spawn Hero }}\nstart S\n");
     assert_eq!(kinds_warned(&src), Vec::<String>::new());
@@ -161,7 +160,6 @@ fn a_kind_fields_implied_default_that_spawns_is_live() {
 
 /// A scene's field with no default, likewise, at the scene's start.
 #[test]
-#[ignore = "rv171 red probe"]
 fn a_scene_fields_implied_default_that_spawns_is_live() {
     let src = format!("{SPARK}scene S {{\n  q: Q\n  wait 1\n}}\nstart S\n");
     assert_eq!(kinds_warned(&src), Vec::<String>::new());
@@ -206,7 +204,7 @@ fn a_construction_in_a_scene_reaches_its_defaults() {
 }
 
 /// n scenes each spawning Hero, whose script has n statements: the game
-/// check's spawn walk re-walks Hero's code once per scene.
+/// check's spawn walk once re-walked Hero's code once per scene.
 fn many_scenes(n: usize) -> String {
     let mut s = String::from("var g: u8 = 0\nactor Hero 8x8 {\n");
     for i in 0..n {
@@ -244,9 +242,11 @@ fn time_game(n: usize) -> std::time::Duration {
         .unwrap()
 }
 
+/// Green since leaf Swijfa: each kind's code is summarized once (ldh-ir
+/// spawns.rs ▸ `Spawns`).
 #[test]
-#[ignore = "rv171 red probe (timing)"]
-fn rv171_game_check_scales_with_scenes_times_kind_code() {
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_rv171_game_check_is_linear_in_scenes_and_kind_code() {
     for n in [500, 2000] {
         let parse = ldh_syntax::check("t.ldh", &many_scenes(n));
         let parses = [parse];

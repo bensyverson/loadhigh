@@ -121,3 +121,24 @@ fn a_run_that_never_blocks_traces_no_blocked_field() {
     assert!(line.contains("\"display\""), "{line}");
     assert!(!line.contains("blocked"), "{line}");
 }
+
+/// The ROM keeps `hTear` and `hBlocked` in 16 bits (ldh-gb queue.asm), so
+/// the record's `display.tear` and `display.blocked` wrap past 65,535 as
+/// they do there (review rv170, leaf Swijfa): a long run's counts never
+/// pass 16 bits, and each steps back to near 0 once.
+#[test]
+#[ignore = "pre-release: tens of thousands of ticks of a full queue"]
+fn prerelease_the_tear_and_blocked_counts_wrap_at_16_bits() {
+    let records = shaped(&steady(), TICKS_PAST_A_WRAP).unwrap();
+    let tear: fn(ldh_ir::Display) -> u32 = |d| d.tear;
+    let blocked: fn(ldh_ir::Display) -> u32 = |d| d.blocked;
+    for (name, pick) in [("tear", tear), ("blocked", blocked)] {
+        let counts: Vec<u32> = records.iter().map(|r| pick(r.display.unwrap())).collect();
+        assert!(counts.iter().all(|&n| n <= 0xFFFF), "{name} past 16 bits");
+        let wraps = counts.windows(2).filter(|w| w[1] < w[0]).count();
+        assert_eq!(wraps, 1, "{name}: last {}", counts[counts.len() - 1]);
+    }
+}
+
+/// Enough ticks of `steady` for both counts to pass 65,535 once.
+const TICKS_PAST_A_WRAP: u32 = 70_000;

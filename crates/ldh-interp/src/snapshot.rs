@@ -220,10 +220,10 @@ impl<'a> Snapshot<'a> {
                 double: 0,
                 visible: self.shown.backlog,
             },
-            blocked: self.shown.blocked,
+            blocked: u32::from(self.shown.blocked),
             pending: 0,
             shown: 0,
-            tear: self.shown.tear,
+            tear: u32::from(self.shown.tear),
         });
         let wrote = shape.lines.then(|| {
             self.wlog

@@ -181,6 +181,10 @@ catalog! {
         [("stream", "bag")],
         also "seed 0 never changes: the default stream at state 0 stays at 0",
         [];
+    RngUnseeded = "D-RNG-UNSEEDED", Always,
+        "rng {stream} has no seed: a stream starts at the state it is seeded with",
+        "write rng {stream} seeded 1, or seed it with any other value but 0",
+        [("stream", "bag")];
     NegateUnsigned = "D-NEGATE-UNSIGNED", Sometimes,
         "-{operand} negates an unsigned {ty}; write the widening out",
         "write -({operand} as {wide})",
@@ -405,6 +409,11 @@ catalog! {
          ("choices", "{name}")],
         also "{hole} has the retired format fx; .1 shows one decimal",
         [("hole", "{x:fx}"), ("choices", "{x:.1}, {x:3}, {x:03}, {x:+} or {x}")];
+    HoleRowUnnamed = "D-HOLE-ROW-UNNAMED", Never,
+        "{hole} shows a {ty} by its name, but row {row} of {table} has no name",
+        "write {{{expr} as {int}}}, or name every row of {table}",
+        [("hole", "{r}"), ("ty", "cs.Row"), ("row", "1"), ("table", "cs"), ("expr", "r"),
+         ("int", "u8")];
     WaitZero = "D-WAIT-ZERO", Never,
         "wait 0 waits nothing",
         "delete it, or yield",

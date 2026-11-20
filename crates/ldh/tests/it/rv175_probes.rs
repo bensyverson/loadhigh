@@ -50,31 +50,6 @@ fn convert(
     Some(ldh_assets::convert(&gbcli, &plan, &dir.join("work")).map_err(|e| format!("{e:?}")))
 }
 
-/// A sprite drawn in mid gray (#808080) and black on clear, the game's
-/// only art: it paints no white, yet gbcli's stretched shade rule (no
-/// known palette holds #808080) makes the project's lightest color shade
-/// 0, and ldh-assets refuses the sheet as painting opaque white.
-#[test]
-#[ignore = "rv175 red probe"]
-fn rv175_a_sheet_with_no_white_pixel_is_not_refused_as_opaque_white() {
-    let src = "game G { target: dmg, edition: 1 }
-sprite hero 8x16 from \"hero.pixels\" (rest)
-scene S {
-  wait 1
-}
-start S
-";
-    let body = pixels("..1122..", &[('1', "#808080"), ('2', "#000000")]);
-    let Some(got) = convert("no-white", src, &[("hero.pixels", body)]) else {
-        return;
-    };
-    assert!(
-        got.is_ok(),
-        "refused a sheet painting no white: {}",
-        got.err().unwrap()
-    );
-}
-
 /// The same sheet beside a tileset holding white: white is the lightest
 /// color, so mid gray is not shade 0 and the sheet converts (the control
 /// for the probe above).

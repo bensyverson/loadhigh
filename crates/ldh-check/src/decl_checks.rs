@@ -408,10 +408,27 @@ impl<'a> Decls<'a, '_> {
 
     /// `rng name seeded N`'s seed: D-RNG-SEED-ZERO for 0, which would never
     /// change (rulings ▸ Twenty-eighth round 7); past a `u16` it is the
-    /// elaborator's D-LITERAL-RANGE (test_seeds.rs).
+    /// elaborator's D-LITERAL-RANGE (test_seeds.rs). None written is
+    /// D-RNG-UNSEEDED, at the name, its fix inserting ` seeded 1` (rulings
+    /// ▸ Hundred-thirteenth round 2, question 918 (a)).
     fn rng_seed(&mut self, item: &Item<'a>, name: &str) {
         let node = Node::new(item.syntax(), item.source_text());
         let source = item.source_text();
+        if !item.item_words().iter().any(|w| w.text == "seeded")
+            && let Some(at) = item.name()
+        {
+            let end = at.token.end();
+            let d = Diagnostic::from_catalog(
+                Code::RngUnseeded,
+                self.parse.span(at.token.start, end),
+                &[("stream", name)],
+            )
+            .expect("08's template, filled with its holes")
+            .with_fix(self.parse.span(end, end), "", " seeded 1")
+            .expect("D-RNG-UNSEEDED is fixable");
+            self.push(d);
+            return;
+        }
         let seed = node.tokens().find(|t| t.kind == TokenKind::Int);
         if let Some(t) = seed
             && t.text(source).bytes().all(|b| b == b'0')

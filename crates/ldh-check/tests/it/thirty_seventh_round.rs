@@ -350,7 +350,7 @@ fn a_spawn_in_a_handler_counts() {
 #[test]
 fn the_scenes_map_legend_counts() {
     let src = with_lead(
-        "actor A 32x32 sprite lead { }\nactor B 32x32 sprite lead { }\nmap stage1 legend { '.': floor, 'a': floor spawn A } \"\"\"\n.a\n\"\"\"\nscene Stage {\n  map stage1\n  spawn B(pos: (40, 0))\n}\n",
+        "tiles ts (floor)\nactor A 32x32 sprite lead { }\nactor B 32x32 sprite lead { }\nmap stage1 legend { '.': floor, 'a': floor spawn A } \"\"\"\n.a\n\"\"\"\nscene Stage {\n  map stage1\n  spawn B(pos: (40, 0))\n}\n",
     );
     assert_eq!(of(&src, SHARED), [SHARED_MSG]);
 }

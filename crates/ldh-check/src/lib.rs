@@ -23,6 +23,7 @@
 
 use ldh_diag::Diagnostic;
 use ldh_syntax::Parse;
+use scene_current::ActorUse;
 
 mod arg_binding;
 mod array_members;
@@ -58,6 +59,7 @@ mod exclusivity;
 mod expr;
 mod global_writes;
 mod glyphs;
+mod held;
 mod holds_itself;
 mod holds_text;
 mod holes;
@@ -179,7 +181,7 @@ impl Checked<'_> {
 /// Out of line: each temporary in `check`'s own frame sits under every
 /// pass's recursion (project/gotchas.md).
 #[inline(never)]
-fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
+fn top_level_checks(program: &CheckedProgram<'_>) -> (Vec<Diagnostic>, Vec<ActorUse>) {
     let defaults = start_reach::Defaults::collect(program);
     let shown = shown_params::ShownParams::new(program);
     let writes = global_writes::Writes::collect(program, &defaults, &shown);
@@ -201,15 +203,15 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     ));
     out.extend(tile_handles::check(program));
     out.extend(stored_templates::check(program));
-    out.extend(scene_current::check(program, &defaults, &shown, &writes));
+    let (scene_fields, actor_uses) = scene_current::check(program, &defaults, &shown, &writes);
+    out.extend(scene_fields);
     out.extend(single_kind::check(program));
     out.extend(optional_flow::check(program));
     out.extend(every_zero::check(program.files));
     out.extend(loop_exits::check(program.files));
-    out.extend(sprites_cycle::check(program));
     out.extend(decl_checks::check(program));
     out.extend(array_rule::check(program));
-    out
+    (out, actor_uses)
 }
 
 /// The warnings only a whole game can have, which the game check
@@ -243,8 +245,8 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
     program.effects = effects;
     let mut diagnostics = calls.diags;
     diagnostics.extend(effect_diags);
-    diagnostics.extend(top_level_checks(&program));
-    diagnostics.extend(parts_shared::check(&program));
+    let (top_level, actor_uses) = top_level_checks(&program);
+    diagnostics.extend(top_level);
     diagnostics.extend(counts::check(files));
     diagnostics.extend(strings::check(files));
     diagnostics.extend(voices::check(
@@ -259,7 +261,7 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
     for m in used {
         diagnostics.extend(m.diagnostics.iter().cloned());
     }
-    finish(program, diagnostics)
+    finish(program, diagnostics, actor_uses)
 }
 
 /// The side tables the CST passes read, from the Core resolver
@@ -274,8 +276,12 @@ fn side_tables<'a>(files: &'a [Parse], symbols: &Symbols<'a>) -> core_lang::Tabl
 /// line: `check`'s own frame sits under every pass's recursion, so the
 /// typed AST's temporaries live here (project/gotchas.md).
 #[inline(never)]
-fn finish(program: CheckedProgram<'_>, diagnostics: Vec<Diagnostic>) -> Checked<'_> {
-    let (typed, mut diagnostics) = core_typing(&program, diagnostics);
+fn finish(
+    program: CheckedProgram<'_>,
+    diagnostics: Vec<Diagnostic>,
+    actor_uses: Vec<ActorUse>,
+) -> Checked<'_> {
+    let (typed, mut diagnostics) = core_typing(&program, diagnostics, actor_uses);
     diagnostics.sort_by(|a, b| {
         (&a.primary.file, a.primary.start).cmp(&(&b.primary.file, b.primary.start))
     });
@@ -295,7 +301,8 @@ fn finish(program: CheckedProgram<'_>, diagnostics: Vec<Diagnostic>) -> Checked<
 #[inline(never)]
 fn core_typing(
     program: &CheckedProgram<'_>,
-    diagnostics: Vec<Diagnostic>,
+    mut diagnostics: Vec<Diagnostic>,
+    actor_uses: Vec<ActorUse>,
 ) -> (ldh_ir::ast::Program, Vec<Diagnostic>) {
     let error = |d: &Diagnostic| d.severity == ldh_diag::Severity::Error;
     let today = core_lang::Today {
@@ -303,6 +310,7 @@ fn core_typing(
         effects: &program.effects,
     };
     let e = core_lang::elaborate(program.files, &program.symbols, today);
+    diagnostics.extend(held_checks(program, &e.program, actor_uses));
     let mut diagnostics = owners::merge(diagnostics, e.diags, e.earlier, e.sole, e.kept);
     // On the typed AST, which alone holds every saved var's type.
     diagnostics.extend(saved_tags::check(program, &e.program));
@@ -318,6 +326,25 @@ fn core_typing(
         ldh_ir::ast::Verdict::Accepted
     };
     (typed, diagnostics)
+}
+
+/// The rules that read what each scene can hold (held.rs, ldh-ir
+/// spawns.rs's walk over the typed AST): D-SCENE-NOT-CURRENT for an
+/// actor's uses `actor_uses` (scene_current.rs), the sprite cycle's rules
+/// (sprites_cycle.rs) and W-PARTS-SHARED (parts_shared.rs). They join the
+/// CST passes' diagnostics, which the elaborator's are merged with. Out of
+/// line, off `core_typing`'s frame.
+#[inline(never)]
+fn held_checks(
+    program: &CheckedProgram<'_>,
+    typed: &ldh_ir::ast::Program,
+    actor_uses: Vec<ActorUse>,
+) -> Vec<Diagnostic> {
+    let held = held::Held::new(typed);
+    let mut out = scene_current::actors(&held, actor_uses);
+    out.extend(sprites_cycle::check(program, &held));
+    out.extend(parts_shared::check(program, &held));
+    out
 }
 
 /// D-CHECKER-GAP for each checker defect `defects` (08 Revision 153): a

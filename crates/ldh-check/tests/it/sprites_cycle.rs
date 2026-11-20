@@ -172,11 +172,13 @@ fn a_scene_within_the_table_is_not_warned() {
 
 #[test]
 fn a_pool_passed_to_a_callee_counts_in_the_scene() {
-    // 03 ▸ Pool parameters: the facts' "spawns into" parameter n is
+    // 03 ▸ Pool parameters: the callee's "spawns into" parameter n is
     // attributed at each call to the pool passed, so the OAM bound sees
-    // through the call.
+    // through the call. (Its `fire` read the pool, until leaf wENkWA: a
+    // pool passed to a callee that never spawns into it holds nothing in
+    // the scene, held_kinds.rs.)
     let src = format!(
-        "{HEAD}proc fire(into: pool Actor) {{\n  for b in into {{\n    b.visible = true\n  }}\n}}\nscene Stage {{\n  spawn Guard() in guards else {{ return }}\n  fire(shots)\n}}\nstart Stage\n"
+        "{HEAD}proc fire(into: pool Actor) {{\n  spawn Actor() in into else {{ return }}\n}}\nscene Stage {{\n  spawn Guard() in guards else {{ return }}\n  fire(shots)\n}}\nstart Stage\n"
     );
     let d = today(&src);
     assert_eq!(d.len(), 1, "{d:?}");
@@ -278,9 +280,12 @@ fn a_kind_with_no_sprite_is_never_too_big() {
 
 #[test]
 fn a_kind_spawned_through_a_pool_parameter_is_in_the_scene() {
-    let src = big("  sprites cycle keep Guard\n  spawn Guard() in guards else { return }\n  fire(wides)").replace(
+    let src = big(
+        "  sprites cycle keep Guard\n  spawn Guard() in guards else { return }\n  fire(wides)",
+    )
+    .replace(
         "scene Stage",
-        "proc fire(into: pool Actor) {\n  for b in into {\n    b.visible = true\n  }\n}\nscene Stage",
+        "proc fire(into: pool Actor) {\n  spawn Actor() in into else { return }\n}\nscene Stage",
     );
     assert_eq!(
         today(&src),

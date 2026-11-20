@@ -131,7 +131,7 @@ fn rv66c_f1_a_kill_through_a_pool_passed_in_parens_or_an_if_is_missed() {
 /// spawned none and relied on every pool of a kind counting.)
 #[test]
 fn rv66c_f1b_a_pool_passed_in_parens_is_not_shown() {
-    let fire = "proc fire(into: pool Actor) {\n  for b in into {\n    b.visible = true\n  }\n}\n";
+    let fire = "proc fire(into: pool Actor) {\n  spawn Actor() in into else { return }\n}\n";
     let s = |arg: &str| {
         format!(
             "{SPRITES}sprite tall 88x48 (a)\nactor Tall 88x48 sprite tall {{}}\npool talls: Tall[1]\n{fire}scene Stage {{\n  sprites cycle keep Dot\n  spawn Dot() in dots else {{ return }}\n  spawn Dot() in dots2 else {{ return }}\n  fire({arg})\n}}\nstart Stage\n"

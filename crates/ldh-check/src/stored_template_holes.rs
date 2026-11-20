@@ -97,8 +97,7 @@ fn another_rules_call(program: &CheckedProgram<'_>, file: usize, n: Node<'_>) ->
     match program.resolutions.get(&NodeKey::of(file, callee)) {
         Some(Resolution::Item(Def::Fn | Def::Record | Def::Union | Def::Kind)) => false,
         Some(Resolution::Builtin) => callee.text().trim() == "rand",
-        // A built-in's call may record no resolution (parts_shared.rs ▸
-        // reads_only).
+        // A built-in's call may record no resolution (expr.rs ▸ call).
         None if bare => {
             let name = callee.text().trim();
             name == "rand" || !crate::builtins::CALLABLES.contains(&name)

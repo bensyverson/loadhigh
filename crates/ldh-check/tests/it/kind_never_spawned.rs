@@ -359,3 +359,24 @@ start S
     let denied = ldh_check::check_sources(&sources, &options).expect("no --target");
     assert!(denied.has_errors());
 }
+
+/// A pool passed through an `if` (or in parentheses) to a callee that
+/// spawns into it is filled by either branch (pool_param.rs ▸ arg_names).
+#[test]
+fn a_pool_passed_through_an_if_to_a_callee_that_fills_it_is_live() {
+    let src = "actor Boss 8x8 {}
+actor Tall 8x8 {}
+pool bosses: Boss[5]
+pool talls: Tall[1]
+var c: bool = false
+proc fire(into: pool Actor) {
+  spawn Actor() in into else { return }
+}
+scene Stage {
+  fire(if c { bosses } else { (talls) })
+  wait 1
+}
+start Stage
+";
+    assert_eq!(dead(src), Vec::<String>::new());
+}

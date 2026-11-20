@@ -27,13 +27,16 @@
 //! table's rows, built at compile time, when no scene is current, with the
 //! defaults its columns leave out (review rv108 F3, F4).
 //!
-//! Where a kind can be live is W-PARTS-SHARED's "can hold"
-//! (parts_shared.rs ▸ Facts::held, computed once per scene): the kinds a
-//! scene's body spawns, its `map NAME`'s legend spawns, and, transitively,
-//! what those actors and the procs and tasks any of them calls spawn. A map
-//! chosen from a set (`map LEVELS[i]`) is not followed, and a kind no scene
-//! holds is not judged, so the rule can be missed there and never fires
-//! falsely from a gap.
+//! Where a kind can be live is what a scene can hold (held.rs: ldh-ir
+//! spawns.rs's walk over the typed AST, the one W-KIND-NEVER-SPAWNED reads):
+//! the kinds a scene's start and code spawn, its map's legends' (every map
+//! a `map LEVELS[i]` can choose), the kinds of the pools it passes to a
+//! callee that spawns into them, and, transitively, what those actors'
+//! code spawns, through every call and default. So an actor's uses are
+//! judged in two steps: [`check`] finds them on the CST, before the
+//! elaborator, and [`actors`] judges them on its typed AST. A kind no scene
+//! holds is not judged, so the rule can be missed there (a refused
+//! program's tree may lack a spawn) and never fires falsely from a gap.
 
 use std::collections::HashMap;
 
@@ -42,7 +45,7 @@ use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Expr, FieldExpr, Item, ItemKind, MapOf, Node, Place, PlaceSeg};
 
 use crate::global_writes::Writes;
-use crate::parts_shared::Facts;
+use crate::held::Held;
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::shown_params::ShownParams;
 use crate::start_reach::Defaults;
@@ -103,30 +106,19 @@ fn scene_field<'a>(
     }
 }
 
-/// D-SCENE-NOT-CURRENT at each actor or scene naming a field of a scene
-/// it can run outside of.
+/// D-SCENE-NOT-CURRENT at each scene, top-level place and table naming a
+/// field of a scene it can run outside of; each actor's first use of each
+/// scene's field, with the others counted, to be judged on the typed AST
+/// ([`actors`]).
 pub(crate) fn check<'a>(
     program: &CheckedProgram<'a>,
     defaults: &Defaults<'a>,
     shown: &ShownParams<'a>,
     writes: &Writes<'a>,
-) -> Vec<Diagnostic> {
+) -> (Vec<Diagnostic>, Vec<ActorUse>) {
     let uses = Uses::collect(program, defaults, shown, writes);
     if !uses.any() {
-        return Vec::new();
-    }
-    let facts = Facts::collect(program);
-    // Each kind's scenes, in declaration order.
-    let mut live: HashMap<&str, Vec<&str>> = HashMap::new();
-    for parse in program.files {
-        for scene in parse.file().items().filter(|i| i.kind == ItemKind::Scene) {
-            let Some(name) = scene.name().map(|n| n.text) else {
-                continue;
-            };
-            for kind in facts.held(&scene) {
-                live.entry(kind).or_default().push(name);
-            }
-        }
+        return (Vec::new(), Vec::new());
     }
     // Once per caller and field, at its first place in source order, the
     // others counted (rulings ▸ Forty-seventh round 5): one change, where
@@ -144,13 +136,7 @@ pub(crate) fn check<'a>(
             ItemKind::Var => Other::Initializer("var"),
             ItemKind::Const => Other::Initializer("let"),
             ItemKind::Table => Other::Table,
-            ItemKind::Actor => match live
-                .get(caller)
-                .and_then(|scenes| scenes.iter().find(|s| **s != scene))
-            {
-                Some(other) => Other::Spawned(other),
-                None => continue,
-            },
+            ItemKind::Actor => Other::Spawned,
             _ => continue,
         };
         let key = (u.item.kind, caller, scene, field);
@@ -170,17 +156,87 @@ pub(crate) fn check<'a>(
             }
         }
     }
-    causes
+    let (actors, others): (Vec<_>, Vec<_>) = causes
+        .into_iter()
+        .partition(|c| matches!(c.other, Other::Spawned));
+    let diags = others
         .into_iter()
         .map(|c| c.diagnostic(program, uses.defaults()))
+        .collect();
+    let actors = actors
+        .into_iter()
+        .map(|c| c.actor_use(program, uses.defaults()))
+        .collect();
+    (diags, actors)
+}
+
+/// D-SCENE-NOT-CURRENT for each actor use `uses` whose actor can be live
+/// in a scene other than the field's, naming the first such scene in
+/// declaration order.
+pub(crate) fn actors(held: &Held<'_>, uses: Vec<ActorUse>) -> Vec<Diagnostic> {
+    if uses.is_empty() {
+        return Vec::new();
+    }
+    let live = held.live();
+    uses.into_iter()
+        .filter_map(|u| {
+            let other = live
+                .get(u.actor.as_str())?
+                .iter()
+                .find(|s| **s != u.owner)?;
+            Some(u.diagnostic(other))
+        })
         .collect()
+}
+
+/// An actor's first use of a scene's field, and how many more, as the
+/// diagnostic it becomes where the actor can be live in another scene.
+pub(crate) struct ActorUse {
+    span: ldh_diag::Span,
+    actor: String,
+    /// The scene whose field it names.
+    owner: String,
+    /// `Level.won`.
+    named: String,
+    more: usize,
+    item: String,
+    /// Where a callable or a default names the field, and that label.
+    via: Option<(ldh_diag::Span, String)>,
+}
+
+impl ActorUse {
+    fn diagnostic(&self, other: &str) -> Diagnostic {
+        let args = [
+            ("actor", self.actor.as_str()),
+            ("scene", other),
+            ("field", self.named.as_str()),
+            ("owner", self.owner.as_str()),
+        ];
+        let span = self.span.clone();
+        let d = if self.more == 0 {
+            Diagnostic::from_catalog(Code::SceneNotCurrent, span, &args)
+        } else {
+            let (more, item) = (more_places(self.more), format!("actor {}", self.actor));
+            let mut all = args.to_vec();
+            all.extend([("more", more.as_str()), ("item", item.as_str())]);
+            Diagnostic::from_catalog_also(Code::SceneNotCurrent, span, &all)
+        };
+        let d = d
+            .expect("08's template, filled with its holes")
+            .with_item(self.item.clone());
+        match &self.via {
+            Some((at, label)) => d.with_label(at.clone(), label.clone()),
+            None => d,
+        }
+    }
 }
 
 /// Where the field does not exist for the caller.
 #[derive(Clone, Copy)]
-enum Other<'a> {
-    /// An actor can be spawned in this scene.
-    Spawned(&'a str),
+enum Other {
+    /// An actor names it, judged by the scenes it can be spawned in
+    /// ([`actors`]).
+    Spawned,
     /// A scene names another's field, which exists only while that one is
     /// current.
     Current,
@@ -203,7 +259,7 @@ struct Cause<'a> {
     at: (usize, usize),
     caller: &'a str,
     named: Named<'a>,
-    other: Other<'a>,
+    other: Other,
     more: usize,
 }
 
@@ -214,7 +270,7 @@ impl Cause<'_> {
         let named = format!("{scene}.{field}");
         let span = program.files[self.file].span(start, end);
         let d = match self.other {
-            Other::Spawned(other) => self.spawned(span, other, &named),
+            Other::Spawned => unreachable!("an actor's use is judged by `actors`"),
             Other::Current | Other::Initializer(_) | Other::Start | Other::Table => {
                 // 08's second wording for this code (question 222), with
                 // the row's remedy.
@@ -256,22 +312,26 @@ impl Cause<'_> {
         }
     }
 
-    fn spawned(&self, span: ldh_diag::Span, other: &str, named: &str) -> Diagnostic {
-        let args = [
-            ("actor", self.caller),
-            ("scene", other),
-            ("field", named),
-            ("owner", self.named.scene),
-        ];
-        let d = if self.more == 0 {
-            Diagnostic::from_catalog(Code::SceneNotCurrent, span, &args)
-        } else {
-            let (more, item) = (more_places(self.more), format!("actor {}", self.caller));
-            let mut all = args.to_vec();
-            all.extend([("more", more.as_str()), ("item", item.as_str())]);
-            Diagnostic::from_catalog_also(Code::SceneNotCurrent, span, &all)
-        };
-        d.expect("08's template, filled with its holes")
+    /// An actor's use, its diagnostic to be made once the scenes the actor
+    /// can be live in are known.
+    fn actor_use(&self, program: &CheckedProgram<'_>, defaults: &Defaults<'_>) -> ActorUse {
+        let (start, end) = self.at;
+        let (scene, field) = (self.named.scene, self.named.field);
+        let named = format!("{scene}.{field}");
+        let via = self.named.via.as_ref().map(|via| {
+            let (s, e) = via.at;
+            let at = program.files[via.file].span(s, e);
+            (at, format!("{} names {named}", via.who.describe(defaults)))
+        });
+        ActorUse {
+            span: program.files[self.file].span(start, end),
+            actor: self.caller.to_owned(),
+            owner: scene.to_owned(),
+            named,
+            more: self.more,
+            item: label(&self.item, start),
+            via,
+        }
     }
 }
 

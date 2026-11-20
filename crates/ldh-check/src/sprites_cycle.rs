@@ -9,15 +9,17 @@
 //! D-CYCLE-ACTOR-TOO-BIG (rulings ▸ Seventy-seventh round 1), all three at
 //! the `sprites cycle` line. A scene with no cycle whose kinds' capacities
 //! can exceed the table is W-OAM-OVERSUBSCRIBED; the kinds it can show are
-//! parts_shared.rs ▸ Facts::shown's.
+//! those it can hold (held.rs: ldh-ir spawns.rs's walk, a kind spawned into
+//! a pool passed to a callee that fills it included).
+//! Run on the typed AST, after the elaborator (lib.rs ▸ core_typing).
 //!
 //! A sprite `W`x`H` is ⌈W/8⌉ × ⌈H/16⌉ objects (09 ▸ Metasprites: rows of 8
 //! or 16 stacked); a kind with no sprite shows none. A single kind has one
 //! slot, and so does a pooled kind, which counts it where a spawn naming no
-//! pool can fill it in the scene (question 632 (a)); a pool sized by anything but a literal or a top-level `let` of
-//! one is not counted, so a warning can be missed there, as W-PARTS-SHARED
-//! misses it. A pool counts in a scene only where the scene can spawn into
-//! it (parts_shared.rs ▸ Facts::pools): a scene starts with its pools
+//! pool can fill it in the scene (question 632 (a)); a pool counts its
+//! capacity, whatever constant sizes it. A pool counts in a scene only
+//! where the scene can spawn into it (held.rs ▸ SceneHold::pools), a pool
+//! passed to a callee that only reads it holding nothing: a scene starts with its pools
 //! empty (04 §3, phase 5; 04 §7, Revision 141), so another scene's pool of
 //! a kept kind takes no room in this one's keep.
 
@@ -27,8 +29,8 @@ use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::TokenKind;
 use ldh_syntax::ast::{Item, ItemKind};
 
+use crate::held::{Held, SceneHold};
 use crate::nearest::closest;
-use crate::parts_shared::Facts;
 use crate::program::CheckedProgram;
 use crate::symbols::Def;
 
@@ -38,8 +40,8 @@ const TABLE: u64 = 40;
 const LINE: u64 = 10;
 
 /// What the rules read of the program's declarations.
-struct Decls<'a> {
-    facts: Facts<'a>,
+struct Decls<'a, 'h> {
+    held: &'h Held<'h>,
     /// Each sprite's objects.
     objects: HashMap<&'a str, u64>,
     /// The actor kinds, in declaration order.
@@ -62,10 +64,10 @@ fn objects(size: &str) -> Option<u64> {
     Some(w.div_ceil(8) * h.div_ceil(16))
 }
 
-impl<'a> Decls<'a> {
-    fn collect(program: &CheckedProgram<'a>) -> Self {
+impl<'a, 'h> Decls<'a, 'h> {
+    fn collect(program: &CheckedProgram<'a>, held: &'h Held<'h>) -> Self {
         let mut d = Decls {
-            facts: Facts::collect(program),
+            held,
             objects: HashMap::new(),
             kinds: Vec::new(),
             pools: Vec::new(),
@@ -101,13 +103,13 @@ impl<'a> Decls<'a> {
 
     /// Kind `kind`'s objects at once and their terms (`Boss 8`, `pool
     /// guards 18 × 2`): its sprite's objects in each of its slots, a pool's
-    /// counted where its size is known and it is among `pools`, those that
-    /// can hold members in the scene (parts_shared.rs ▸ Facts::pools), and
+    /// counted where it is among `pools`, those that can hold members in
+    /// the scene (held.rs ▸ SceneHold::pools), and
     /// a pooled kind's single slot where it is among `singles`, the kinds
     /// a spawn naming no pool fills there (question 632 (a)). None for a
     /// kind that shows none.
     fn count(&self, kind: &str, single: bool, room: &Room<'_>) -> Option<(u64, Vec<String>)> {
-        let per = *self.objects.get(self.facts.sprite_of(kind)?)?;
+        let per = *self.objects.get(self.held.sprite_of(kind)?)?;
         if per == 0 {
             return None;
         }
@@ -123,7 +125,7 @@ impl<'a> Decls<'a> {
         }
         let here = |(p, k): &&(&str, &str)| *k == kind && pools.contains(p);
         for (pool, _) in self.pools.iter().filter(here) {
-            let Some(cap) = self.facts.pool_size(pool) else {
+            let Some(cap) = self.held.capacity(pool) else {
                 continue;
             };
             total += cap * per;
@@ -160,12 +162,12 @@ impl<'a> Decls<'a> {
 }
 
 /// The diagnostics of every scene's sprites.
-pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
-    let mut d: Option<Decls<'_>> = None;
+pub(crate) fn check(program: &CheckedProgram<'_>, held: &Held<'_>) -> Vec<Diagnostic> {
+    let mut d: Option<Decls<'_, '_>> = None;
     let mut out = Vec::new();
     for parse in program.files {
         for scene in parse.file().items().filter(|i| i.kind == ItemKind::Scene) {
-            let decls = d.get_or_insert_with(|| Decls::collect(program));
+            let decls = d.get_or_insert_with(|| Decls::collect(program, held));
             out.extend(scene_sprites(program, parse, decls, &scene));
         }
     }
@@ -175,7 +177,7 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
 fn scene_sprites<'a>(
     program: &CheckedProgram<'a>,
     parse: &'a ldh_syntax::Parse,
-    decls: &Decls<'a>,
+    decls: &Decls<'a, '_>,
     scene: &Item<'a>,
 ) -> Vec<Diagnostic> {
     let Some(name) = scene.name() else {
@@ -188,18 +190,14 @@ fn scene_sprites<'a>(
             .with_item(label.clone())
     };
     let mut out = Vec::new();
-    let (pools, singles) = (decls.facts.pools(scene), decls.facts.singles(scene));
+    let hold = decls.held.scene(name.text);
     let room = Room {
-        pools: &pools,
-        singles: &singles,
+        pools: &hold.pools,
+        singles: &hold.singles,
     };
     // A second line is D-SETTING-TWICE (voices.rs); the first rules.
     let Some(cycle) = scene.sprites_setting() else {
-        let mut shown: Vec<&str> = decls
-            .facts
-            .shown(scene, &program.symbols)
-            .into_iter()
-            .collect();
+        let mut shown: Vec<&str> = hold.kinds.iter().copied().collect();
         shown.sort_by_key(|k| decls.kinds.iter().position(|d| d == k));
         let (count, sum) = decls.sum(program, &shown, &room);
         if count > TABLE {
@@ -245,7 +243,7 @@ fn scene_sprites<'a>(
         return out;
     }
     let taken = count.to_string();
-    for (kind, per) in too_big(program, decls, scene, &kept, TABLE - count) {
+    for (kind, per) in too_big(decls, &hold, &kept, TABLE - count) {
         let objects = format!("{per} object{}", if per == 1 { "" } else { "s" });
         let args = [
             ("kind", kind),
@@ -264,18 +262,16 @@ fn scene_sprites<'a>(
 /// one: its objects are counted in what the keep takes, so it always has
 /// its place (and a keep over the table is D-CYCLE-KEEP-OVER).
 fn too_big<'a>(
-    program: &CheckedProgram<'a>,
-    decls: &Decls<'a>,
-    scene: &Item<'a>,
+    decls: &Decls<'a, '_>,
+    hold: &SceneHold<'_>,
     kept: &[&'a str],
     room: u64,
 ) -> Vec<(&'a str, u64)> {
-    let shown = decls.facts.shown(scene, &program.symbols);
     decls
         .kinds
         .iter()
-        .filter(|k| shown.contains(*k) && !kept.contains(k))
-        .filter_map(|&k| Some((k, *decls.objects.get(decls.facts.sprite_of(k)?)?)))
+        .filter(|k| hold.kinds.contains(*k) && !kept.contains(k))
+        .filter_map(|&k| Some((k, *decls.objects.get(decls.held.sprite_of(k)?)?)))
         .filter(|&(_, per)| per > room)
         .collect()
 }

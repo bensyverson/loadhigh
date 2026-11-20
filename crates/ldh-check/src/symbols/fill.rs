@@ -174,10 +174,15 @@ impl<'a> Symbols<'a> {
                 if let Some(row) = item.table_type() {
                     let rows = item.table_rows();
                     let names = rows.iter().filter_map(|r| r.0.words().next());
+                    let first_unnamed = rows
+                        .iter()
+                        .position(|r| r.0.words().next().is_none())
+                        .and_then(|i| u32::try_from(i).ok());
                     let sig = TableSig {
                         row: row.syntax().text(),
                         rows: u32::try_from(rows.len()).ok(),
                         names: names.map(|w| w.text).collect(),
+                        first_unnamed,
                     };
                     self.tables.insert(name, sig);
                 }

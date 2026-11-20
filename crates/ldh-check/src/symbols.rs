@@ -120,6 +120,9 @@ pub struct TableSig<'a> {
     /// The array length a use of the table has.
     pub rows: Option<u32>,
     pub names: Vec<&'a str>,
+    /// The first row written with no name, from 0: a bare hole of the row
+    /// type has no name to show there (D-HOLE-ROW-UNNAMED).
+    pub first_unnamed: Option<u32>,
 }
 
 /// A callable's signature.

@@ -128,9 +128,7 @@ pool bosses: Boss[5]
 pool talls: Tall[1]
 var c: bool = false
 proc fire(into: pool Actor) {
-  for b in into {
-    b.visible = true
-  }
+  spawn Actor() in into else { return }
 }
 ";
 

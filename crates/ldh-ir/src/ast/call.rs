@@ -118,7 +118,7 @@ pub enum Builtin {
 }
 
 /// Whose default an [`ExprKind::Default`](super::ExprKind::Default) is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DefaultOf {
     Param(CallableId, ParamIx),
     Field(RecordId, FieldIx),

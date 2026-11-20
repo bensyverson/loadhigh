@@ -3,7 +3,10 @@
 //! judged, D-HOLE-FORMAT, moved here from the walk with its wording and
 //! span (holes.rs ▸ hole_format; question 428 (c)).
 
-use ldh_ir::ast::{Expr as Typed, ExprKind as TKind, Origin, TemplatePart as TPart, Type};
+use ldh_diag::Code;
+use ldh_ir::ast::{
+    Expr as Typed, ExprKind as TKind, IndexWidth, Origin, TableId, TemplatePart as TPart, Type,
+};
 use ldh_syntax::ast::Literal;
 
 use super::super::tree::{Expr, ExprKind, TemplatePart};
@@ -48,6 +51,8 @@ impl<'a> Elab<'a, '_> {
                     }
                     if format.is_some() {
                         formatted.push((index, Some(value.ty.clone())));
+                    } else if let Type::Row(t, w) = value.ty {
+                        self.unnamed_row(&value, t, w);
                     }
                     out.push(TPart::Hole {
                         value,
@@ -96,6 +101,39 @@ impl<'a> Elab<'a, '_> {
             self.rand_alone(c);
         }
         v
+    }
+
+    /// D-HOLE-ROW-UNNAMED for bare hole `value` of `t.Row` (rulings ▸
+    /// Hundred-tenth round 1, question 837 (c)): it shows the row's name,
+    /// and where `t` has a row written with none it is refused, whichever
+    /// row the value is, since the checker cannot tell. A formatted hole is
+    /// D-HOLE-FORMAT's (what it shows is question 890).
+    #[inline(never)]
+    fn unnamed_row(&mut self, value: &Typed, t: TableId, w: IndexWidth) {
+        let table = self.decls.tables.name(t.0);
+        let Some(row) = self
+            .decls
+            .syms
+            .tables
+            .get(table)
+            .and_then(|s| s.first_unnamed)
+        else {
+            return;
+        };
+        let expr = self.text(value.origin);
+        let d = self.catalog(
+            Code::HoleRowUnnamed,
+            value.origin,
+            &[
+                ("hole", &format!("{{{expr}}}")),
+                ("ty", &format!("{table}.Row")),
+                ("row", &row.to_string()),
+                ("table", table),
+                ("expr", expr),
+                ("int", w.scalar().name()),
+            ],
+        );
+        self.report(d);
     }
 
     /// Whether `e` calls the built-in `rand`.

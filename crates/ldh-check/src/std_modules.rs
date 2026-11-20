@@ -301,6 +301,7 @@ impl Qualifier {
                 row: q(&t.row),
                 rows: t.rows,
                 names: t.names.clone(),
+                first_unnamed: t.first_unnamed,
             };
             out.tables.insert(q(n), t);
         }

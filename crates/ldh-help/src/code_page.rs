@@ -164,6 +164,14 @@ const EXAMPLES: &[(&str, &str)] = &[
         include_str!("../text/codes/D-HOLE-FORMAT.md"),
     ),
     (
+        "D-HOLE-ROW-UNNAMED",
+        include_str!("../text/codes/D-HOLE-ROW-UNNAMED.md"),
+    ),
+    (
+        "D-RNG-UNSEEDED",
+        include_str!("../text/codes/D-RNG-UNSEEDED.md"),
+    ),
+    (
         "D-UNKNOWN-FRAME",
         include_str!("../text/codes/D-UNKNOWN-FRAME.md"),
     ),
