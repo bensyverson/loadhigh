@@ -3,16 +3,18 @@
 //! decode into a trace record. No process is spawned here, so all of it is
 //! tested without gbcli.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use gbcli_protocol::{ApuWriteLine, AudioArgs, KeyEvent, RunArgs, WriteArg, WriteKind};
 use ldh_ir::{
-    DisplayRead, FieldType, FieldWhen, Layout, LayoutItem, Poke, SCENE_STARTS, TrailAddresses,
+    DisplayRead, FieldType, FieldWhen, Layout, LayoutItem, Poke, RawValue, SCENE_STARTS,
+    TraceRecord, TrailAddresses,
 };
 
 use super::blocks::{Block, blocks};
 use super::drain::{self, Counter, DisplayFieldRead};
 use super::{HarnessError, Symbols};
+use crate::compare::{FieldValue, flatten};
 use crate::{Scope, owner_of};
 
 /// The frames a boundary may take: a tick that lags longer fails its
@@ -327,6 +329,44 @@ impl Plan {
         }
     }
 
+    /// Whether any field is a union's payload, so a poke's address can
+    /// depend on a tag (and a driver must hand [`Plan::boundary`] the
+    /// record the machine holds).
+    pub fn tracks_variants(&self) -> bool {
+        self.fields.iter().any(|f| f.when.is_some())
+    }
+
+    /// The field a poke writes. Where several fields share its path (a
+    /// union's payload field the variants all name, each at its own
+    /// address and width), the one whose variant the record holds: the
+    /// interpreter pokes the held variant's field.
+    fn place(&self, p: &Poke, tags: &mut Tags<'_>) -> Result<&FieldRead, HarnessError> {
+        let mut named = self.fields.iter().filter(|f| f.path == p.path);
+        let Some(first) = named.next() else {
+            return Err(layout(format!(
+                "the script pokes `{}`, which the layout does not name",
+                p.path
+            )));
+        };
+        let Some(second) = named.next() else {
+            return Ok(first);
+        };
+        [first, second]
+            .into_iter()
+            .chain(named)
+            .find(|f| {
+                f.when
+                    .as_ref()
+                    .is_none_or(|w| tags.get(&w.field) == Some(RawValue::from(w.is)))
+            })
+            .ok_or_else(|| {
+                layout(format!(
+                    "the script pokes `{}`, which the variant the record holds does not have",
+                    p.path
+                ))
+            })
+    }
+
     /// Tick `tick`'s request: its key changes and pokes at the stop before
     /// it, then a run until the tick counter reads `tick + 1`, at most 10
     /// frames, reading every byte the layout names (a block of adjacent fields by `view memory` after the run, ▸ blocks).
@@ -336,19 +376,25 @@ impl Plan {
         keys: Vec<KeyEvent>,
         pokes: &[Poke],
     ) -> Result<RunArgs, HarnessError> {
+        self.boundary_at(tick, keys, pokes, None)
+    }
+
+    /// [`Plan::boundary`] placing each poke by the union variants `at`, the
+    /// record the machine holds before the pokes, says it holds. With
+    /// `None` a payload field several variants name cannot be placed and
+    /// is refused.
+    pub fn boundary_at(
+        &self,
+        tick: u32,
+        keys: Vec<KeyEvent>,
+        pokes: &[Poke],
+        at: Option<&TraceRecord>,
+    ) -> Result<RunArgs, HarnessError> {
+        let mut tags = Tags::new(at);
         let writes = pokes
             .iter()
             .map(|p| {
-                let f = self
-                    .fields
-                    .iter()
-                    .find(|f| f.path == p.path)
-                    .ok_or_else(|| {
-                        layout(format!(
-                            "the script pokes `{}`, which the layout does not name",
-                            p.path
-                        ))
-                    })?;
+                let f = self.place(p, &mut tags)?;
                 let bytes = match &f.ty {
                     FieldType::Scalar(s) if f.path.starts_with("camera.") => {
                         s.to_le_bytes(drain::camera_poke(&f.path, *s, p.raw)?)
@@ -356,6 +402,9 @@ impl Plan {
                     FieldType::Scalar(s) => s.to_le_bytes(p.raw),
                     FieldType::Enum(_) => vec![p.raw as u8],
                 };
+                if f.tag {
+                    tags.set(&f.path, p.raw);
+                }
                 Ok(WriteArg {
                     kind: WriteKind::Poke,
                     target: format!("${:04X}", f.at),
@@ -482,5 +531,41 @@ impl Plan {
     /// The paths the layout excludes, with why: printed, never compared.
     pub fn excluded(&self) -> &[(String, String)] {
         &self.excluded
+    }
+}
+
+/// The union tags a boundary's pokes are placed by: the record the
+/// machine holds, with the pokes written so far over it.
+struct Tags<'r> {
+    base: Option<&'r TraceRecord>,
+    flat: Option<BTreeMap<String, FieldValue>>,
+    written: BTreeMap<String, RawValue>,
+}
+
+impl<'r> Tags<'r> {
+    fn new(base: Option<&'r TraceRecord>) -> Self {
+        Tags {
+            base,
+            flat: None,
+            written: BTreeMap::new(),
+        }
+    }
+
+    fn set(&mut self, path: &str, raw: RawValue) {
+        self.written.insert(path.to_owned(), raw);
+    }
+
+    /// The tag at `path`. The record is flattened at the first poke that
+    /// needs it, not before: a record of thousands of leaves is costly
+    /// to flatten (question 925).
+    fn get(&mut self, path: &str) -> Option<RawValue> {
+        if let Some(v) = self.written.get(path) {
+            return Some(*v);
+        }
+        let base = self.base?;
+        match self.flat.get_or_insert_with(|| flatten(base)).get(path) {
+            Some(FieldValue::Int(v)) => Some(*v),
+            _ => None,
+        }
     }
 }

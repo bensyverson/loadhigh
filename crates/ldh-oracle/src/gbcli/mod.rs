@@ -44,7 +44,16 @@ pub fn run_rom(
     plan: &Plan,
     input: &Input,
 ) -> Result<Vec<TraceRecord>, HarnessError> {
-    serve.call(Op::Run(plan.ready()))?;
+    // A plan with union payload fields places a poke by the variant the
+    // machine holds, so power-on's state is read where tick 0 may poke.
+    let mut ready = None;
+    if plan.tracks_variants() {
+        let mut args = plan.ready();
+        args.read = plan.reads();
+        ready = Some(boundary_run(serve, plan, 0, args)?.0);
+    } else {
+        serve.call(Op::Run(plan.ready()))?;
+    }
     let late = u32::from(plan.reads_after_drain());
     let mut records = Vec::with_capacity((input.ticks + late) as usize);
     let events = key_events(input)
@@ -57,7 +66,8 @@ pub fn run_rom(
             .filter(|g| g.tick == tick)
             .flat_map(|g| g.pokes.iter().cloned())
             .collect::<Vec<_>>();
-        records.push(boundary_record(serve, plan, tick, keys, &pokes)?);
+        let at = records.last().or(ready.as_ref());
+        records.push(boundary_record(serve, plan, tick, keys, &pokes, at)?);
     }
     let base = records.first().and_then(|r| r.measured).map(|m| m.lag);
     for r in &mut records {
@@ -84,8 +94,9 @@ pub(super) fn boundary_record(
     tick: u32,
     keys: Vec<gbcli_protocol::KeyEvent>,
     pokes: &[ldh_ir::Poke],
+    at: Option<&TraceRecord>,
 ) -> Result<TraceRecord, HarnessError> {
-    let args = plan.boundary(tick, keys, pokes)?;
+    let args = plan.boundary_at(tick, keys, pokes, at)?;
     boundary_run(serve, plan, tick, args).map(|(r, _, _)| r)
 }
 

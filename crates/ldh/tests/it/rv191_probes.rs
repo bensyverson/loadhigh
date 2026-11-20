@@ -33,7 +33,6 @@ fn ldh(bin: &Path, args: &[&str]) -> (Option<i32>, serde_json::Value) {
 /// the first field of that path, `A`'s one byte, so the ROM diverges
 /// though the program agrees. In an array of unions and outside one.
 #[test]
-#[ignore = "red probe: review rv191 F1"]
 fn rv191_a_tests_write_of_a_payload_field_two_variants_name_reaches_the_rom() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
@@ -58,6 +57,44 @@ test Write \"a payload write reaches the ROM\" {
 }
 ";
     let path = game_of("payload", source);
+    let (code, v) = ldh(
+        &bin,
+        &["test", path.to_str().unwrap(), "--on", "both", "--json"],
+    );
+    let t = &v["result"]["tests"][0];
+    assert_eq!(t["status"], "pass", "{v}");
+    assert_eq!(t["rom"]["status"], "pass", "{v}");
+    assert_eq!(code, Some(0), "{v}");
+}
+
+/// F1's neighbor: a `set` that changes the variant too, to one whose
+/// payload field has the same name at another width, pokes the tag and
+/// then the field the new variant places (the tag's write counts), and
+/// the ROM agrees on both sides of it.
+#[test]
+fn rv191_a_tests_write_that_changes_the_variant_places_the_payload_by_the_new_one() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let source = "game A { target: dmg, edition: 1 }
+union U { A(k: u8), B(k: u16) }
+var one: U = U.B(k: 5)
+var t: u8 = 0
+scene S {
+  every frame { t += 1 }
+}
+start S
+test Write \"a variant change reaches the ROM\" {
+  tick 2
+  set one = U.A(k: 200)
+  tick 2
+  set one = U.B(k: 4660)
+  tick 2
+  expect t == 6
+}
+";
+    let path = game_of("variant", source);
     let (code, v) = ldh(
         &bin,
         &["test", path.to_str().unwrap(), "--on", "both", "--json"],

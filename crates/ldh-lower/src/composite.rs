@@ -265,77 +265,115 @@ pub(crate) struct View {
 /// trace (06 ▸ Trace format ▸ Unions): each variant's fields at their
 /// offsets past the tag, a nested union's tag among them, waiting on its
 /// own union's tag. A value with no union has none.
+///
+/// A walk with its own stack, not a recursion, and no depth limit: the
+/// language has none on how deep records and arrays nest, so a limit would
+/// leave a legal union unplaced. A record or union is never entered below
+/// as many levels of records and unions as the program declares of them,
+/// which no acyclic type reaches (D-TYPE-HOLDS-ITSELF refuses the rest), so
+/// a cycle that got here ends instead of looping.
 pub(crate) fn views(p: &ast::Program, t: &ast::Type, refs: RefForm) -> Vec<View> {
-    let mut out = Vec::new();
-    views_in(p, t, "", 0, None, refs, &mut out, 16);
-    out
-}
-
-#[allow(clippy::too_many_arguments)]
-fn views_in(
-    p: &ast::Program,
-    t: &ast::Type,
-    path: &str,
-    at: u16,
-    when: Option<(&str, u8)>,
-    refs: RefForm,
-    out: &mut Vec<View>,
-    depth: u8,
-) {
-    let Some(depth) = depth.checked_sub(1) else {
-        return;
-    };
-    let mut push = |rel: u16, ty: Scalar, path: String| {
-        if let Some((tag, variant)) = when {
-            out.push(View {
-                rel,
-                ty,
-                path,
-                tag: tag.to_owned(),
-                variant,
-            });
-        }
-    };
-    match t {
-        ast::Type::Record(r) => {
-            let mut at = at;
-            for f in &p.records[r.index()].fields {
-                let fp = format!("{path}.{}", f.name);
-                views_in(p, &f.ty, &fp, at, when, refs, out, depth);
-                at += leaves(p, &f.ty, refs).map_or(0, |l| size(&l));
-            }
-        }
-        t if crate::unions::is_union(t) => {
-            push(at, Scalar::U8, path.to_owned());
-            let Some(variants) = crate::unions::variants(p, t) else {
-                return;
-            };
-            for (v, fields) in variants.iter().enumerate() {
-                let mut rel = at + 1;
-                for (name, ty) in fields {
-                    let fp = format!("{path}.{name}");
-                    views_in(p, ty, &fp, rel, Some((path, v as u8)), refs, out, depth);
-                    rel += leaves(p, ty, refs).map_or(0, |l| size(&l));
-                }
-            }
-        }
-        // Each element's unions, the element's size apart (an array of
-        // scalars holds none).
-        ast::Type::Array(elem, n) if crate::expr::scalar(elem).is_none() => {
-            let size = leaves(p, elem, refs).map_or(0, |l| size(&l));
-            for i in 0..*n {
-                let ep = format!("{path}[{i}]");
-                views_in(p, elem, &ep, at + size * i as u16, when, refs, out, depth);
-            }
-        }
-        _ => {
-            for l in leaves(p, t, refs).into_iter().flatten() {
-                if l.traced {
-                    push(at + l.rel, l.ty, format!("{path}{}", l.path));
-                }
-            }
-        }
+    struct Item {
+        ty: ast::Type,
+        path: String,
+        at: u16,
+        when: Option<(String, u8)>,
+        levels: usize,
     }
+    let most = p.records.len() + p.unions.len();
+    let mut out = Vec::new();
+    let mut work = vec![Item {
+        ty: t.clone(),
+        path: String::new(),
+        at: 0,
+        when: None,
+        levels: 0,
+    }];
+    while let Some(Item {
+        ty,
+        path,
+        at,
+        when,
+        levels,
+    }) = work.pop()
+    {
+        let mut push = |rel: u16, ty: Scalar, path: String| {
+            if let Some((tag, variant)) = &when {
+                out.push(View {
+                    rel,
+                    ty,
+                    path,
+                    tag: tag.clone(),
+                    variant: *variant,
+                });
+            }
+        };
+        // Children go on the stack in reverse, so they pop in field order.
+        let mut children = Vec::new();
+        match &ty {
+            ast::Type::Record(r) => {
+                if levels >= most {
+                    continue;
+                }
+                let mut at = at;
+                for f in &p.records[r.index()].fields {
+                    children.push(Item {
+                        ty: f.ty.clone(),
+                        path: format!("{path}.{}", f.name),
+                        at,
+                        when: when.clone(),
+                        levels: levels + 1,
+                    });
+                    at += leaves(p, &f.ty, refs).map_or(0, |l| size(&l));
+                }
+            }
+            t if crate::unions::is_union(t) => {
+                if levels >= most {
+                    continue;
+                }
+                push(at, Scalar::U8, path.clone());
+                let Some(variants) = crate::unions::variants(p, t) else {
+                    continue;
+                };
+                for (v, fields) in variants.iter().enumerate() {
+                    let mut rel = at + 1;
+                    for (name, ty) in fields {
+                        children.push(Item {
+                            ty: ty.clone(),
+                            path: format!("{path}.{name}"),
+                            at: rel,
+                            when: Some((path.clone(), v as u8)),
+                            levels: levels + 1,
+                        });
+                        rel += leaves(p, ty, refs).map_or(0, |l| size(&l));
+                    }
+                }
+            }
+            // Each element's unions, the element's size apart (an array of
+            // scalars holds none).
+            ast::Type::Array(elem, n) if crate::expr::scalar(elem).is_none() => {
+                let size = leaves(p, elem, refs).map_or(0, |l| size(&l));
+                for i in 0..*n {
+                    children.push(Item {
+                        ty: (**elem).clone(),
+                        path: format!("{path}[{i}]"),
+                        at: at + size * i as u16,
+                        when: when.clone(),
+                        levels,
+                    });
+                }
+            }
+            _ => {
+                for l in leaves(p, &ty, refs).into_iter().flatten() {
+                    if l.traced {
+                        push(at + l.rel, l.ty, format!("{path}{}", l.path));
+                    }
+                }
+            }
+        }
+        work.extend(children.into_iter().rev());
+    }
+    out
 }
 
 /// Which of `t`'s leaves field `f` of a `t` is.

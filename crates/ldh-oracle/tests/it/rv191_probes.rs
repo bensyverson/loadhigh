@@ -366,7 +366,6 @@ start S
 /// interpreter traces: the comparison agrees (only `not_compared` lists
 /// it), and `ldh test --on rom` ignores it.
 #[test]
-#[ignore = "red probe: review rv191 F2"]
 fn rv191_union_payload_deep_in_arrays_of_records() {
     agrees_on_every_element(
         "deepunion",
@@ -430,7 +429,6 @@ start S
 /// `B.k`, a `u16`, gets one byte while the interpreter's poke_leaf sets
 /// the current variant's: 4660 against 52. Outside an array and in one.
 #[test]
-#[ignore = "red probe: review rv191 F1"]
 fn rv191_poke_at_a_union_payload_field_two_variants_name() {
     agrees_on_every_element(
         "pokeunion",

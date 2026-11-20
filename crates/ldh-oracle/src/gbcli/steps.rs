@@ -18,6 +18,9 @@ use crate::compare::{FieldValue, flatten, owner_of};
 pub struct Steps {
     tick: u32,
     held: BTreeSet<Button>,
+    /// The ROM's last record, kept only where the plan has union payload
+    /// fields: a poke is placed by the variant it holds.
+    last: Option<TraceRecord>,
 }
 
 impl Steps {
@@ -30,6 +33,7 @@ impl Steps {
         let steps = Steps {
             tick: 0,
             held: BTreeSet::new(),
+            last: plan.tracks_variants().then(|| record.clone()),
         };
         Ok((steps, record))
     }
@@ -62,7 +66,7 @@ impl Steps {
     ) -> Result<Stop, HarnessError> {
         let now: BTreeSet<Button> = held.iter().copied().collect();
         let events = keys::changes(&self.held, &now);
-        let mut args = plan.boundary(self.tick, events, pokes)?;
+        let mut args = plan.boundary_at(self.tick, events, pokes, self.last.as_ref())?;
         args.writes.extend(raw.iter().map(|&(at, v)| WriteArg {
             kind: WriteKind::Poke,
             target: format!("${at:04X}"),
@@ -73,6 +77,7 @@ impl Steps {
         let (record, frame, extra) = boundary_run(serve, plan, self.tick, args)?;
         self.held = now;
         self.tick += 1;
+        self.last = plan.tracks_variants().then(|| record.clone());
         let reads = extra.into_iter().map(|v| v as u8).collect();
         Ok(Stop {
             record,
@@ -95,6 +100,7 @@ impl Steps {
         args.read = plan.reads();
         let (record, _, _) = boundary_run(serve, plan, 0, args)?;
         self.tick = 0;
+        self.last = plan.tracks_variants().then(|| record.clone());
         Ok(record)
     }
 
