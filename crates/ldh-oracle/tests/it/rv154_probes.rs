@@ -199,40 +199,57 @@ fn fx_program(line: &str) -> String {
          var f: fx = 1.5\n\
          var g: fx = 0.5\n\
          var p: px = 1.5\n\
+         var q: px = 0\n\
          var n: u8 = 2\n\
+         var a: fx = 0\n\
+         var b: fx = 0\n\
+         var c: fx = 0\n\
+         var d: fx = 0\n\
+         var e: fx = 0\n\
+         var h: fx = 0\n\
+         var k: fx = 0\n\
          scene S {{\n  every frame {{ {line} }}\n}}\n\
          start S\n"
     )
 }
 
-/// A multiplier that is not a constant power of two at most 1 must be
-/// refused, never lowered: a `var` that happens to hold 0.5, a converted
-/// integer, a negative or zero constant, and 2.0 (which would shift left).
+/// A multiplier that is not a constant power of two at most 1 must not
+/// take the shift: a `var` that happens to hold 0.5, a converted integer,
+/// a negative or zero constant, and 2.0 (which would shift left). Review
+/// rv154 asserted their refusal; leaf qwbBR9 lowers them as math32.asm's
+/// product (patterns.md Errata 153), so each now runs on the ROM and is
+/// compared with the interpreter.
 /// Kills the mutants: a `var`'s start value folded as a constant, the
 /// `raw > 0` test dropped (0 or a negative read as a power of two), and
 /// the `raw <= 1 << frac` bound dropped.
 #[test]
-fn rv154_non_constant_or_non_power_multipliers_are_refused() {
-    for line in [
-        "f = f * g",
-        "f = g * f",
-        "f = f * (n as fx)",
-        "f = f * -0.5",
-        "f = f * 0.0",
-        "f = f * 2.0",
-        "f = f * (HALF + HALF + HALF)",
-    ] {
-        let e = lowered(&fx_program(line)).expect_err(line);
-        assert!(e.contains("a fixed-point `*`"), "{line}: {e}");
+fn rv154_non_constant_or_non_power_multipliers_agree() {
+    let lines = [
+        "a = f * g",
+        "b = g * f",
+        "c = f * (n as fx)",
+        "d = f * -0.5",
+        "e = f * 0.0",
+        "h = f * 2.0",
+        "k = f * (HALF + HALF + HALF)",
+        "f -= 0.13671875",
+    ];
+    let text = fx_program(&lines.join("\n    "));
+    for line in &lines[..7] {
+        lowered(&fx_program(line)).unwrap_or_else(|e| panic!("{line}: {e}"));
     }
+    must_agree("rv154-fxmul-general", &text, &ticks(12));
 }
 
-/// A `px` product (three bytes) stays out of the shift and is refused by
-/// name, not miscompiled through the two-byte path.
+/// A `px` product (three bytes) stays out of the two-byte path: math32.asm
+/// computes it, compared with the interpreter.
 #[test]
-fn rv154_a_px_product_is_refused_by_name() {
-    let e = lowered(&fx_program("p = p * 0.5")).expect_err("px");
-    assert!(e.contains("`*`"), "{e}");
+fn rv154_a_px_product_agrees() {
+    must_agree(
+        "rv154-pxmul",
+        &fx_program("p = p * 0.75\n    q = p * f"),
+        &ticks(8),
+    );
 }
 
 /// The constants the shift accepts lower: 1.0, 2^-8, a `let`, an

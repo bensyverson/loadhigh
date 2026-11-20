@@ -427,6 +427,57 @@ fn store_timer(a: &mut Asm, cx: &ScriptCx<'_>, n: u16, resume: &str) -> Result<(
     Ok(())
 }
 
+/// T6 for a computed count (patterns.md Errata 156): the count's bytes
+/// (a `u8`'s high byte 0) where [`store_timer`] stores its constant, then
+/// the resume.
+fn store_timer_of(
+    a: &mut Asm,
+    cx: &ScriptCx<'_>,
+    n: &Operand,
+    resume: &str,
+) -> Result<(), EmitError> {
+    let Some(Trail {
+        record: Some(rec),
+        shape: Shape::T,
+        ..
+    }) = cx.trail
+    else {
+        return Err(EmitError::Lir(format!(
+            "{}: a timed wait in a trail with no T record",
+            cx.name
+        )));
+    };
+    let rec = *rec;
+    if width(n) > 2 {
+        return Err(EmitError::Lir(format!(
+            "{}: a wait count of {n:?}",
+            cx.name
+        )));
+    }
+    for i in 0..2 {
+        // `a1` takes `A`, so the byte waits in `C`.
+        if i < width(n) {
+            load_byte(a, n, i);
+            a.op("ld c, a");
+            a1(a, rec + i);
+            a.op("ld [hl], c");
+        } else {
+            a1(a, rec + i);
+            a.op("ld [hl], 0");
+        }
+    }
+    store_resume_after_timer(a, rec, resume);
+    Ok(())
+}
+
+/// The resume's two bytes past a T record's timer at `rec`.
+fn store_resume_after_timer(a: &mut Asm, rec: u16, resume: &str) {
+    a1(a, rec + 2);
+    a.op(format!("ld [hl], HIGH({resume})"));
+    a.op("inc l");
+    a.op(format!("ld [hl], LOW({resume})"));
+}
+
 fn goto(a: &mut Asm, cx: &ScriptCx<'_>, bid: BlockId, to: BlockId) {
     if to != bid + 1 {
         a.op(format!("jp {}", label(cx.sid, to)));
@@ -466,6 +517,10 @@ fn term(a: &mut Asm, cx: &ScriptCx<'_>, bid: BlockId, b: &Block) -> Result<(), E
         }
         Term::WaitTicks { n, resume } => {
             store_timer(a, cx, *n, &l(*resume))?;
+            a.op("ret");
+        }
+        Term::WaitTicksOf { n, resume } => {
+            store_timer_of(a, cx, n, &l(*resume))?;
             a.op("ret");
         }
         Term::WaitUntil { cond, .. } => {

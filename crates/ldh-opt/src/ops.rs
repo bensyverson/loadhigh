@@ -304,15 +304,19 @@ fn cond_reads_mut(c: &mut Cond, f: &mut dyn FnMut(&mut Operand, Slot)) {
 /// The operands a terminator reads.
 pub fn term_reads(t: &Term) -> Vec<&Operand> {
     let mut v = Vec::new();
-    if let Term::If { cond, .. } = t {
-        cond_reads(cond, &mut v);
+    match t {
+        Term::If { cond, .. } => cond_reads(cond, &mut v),
+        Term::WaitTicksOf { n, .. } => v.push(n),
+        _ => {}
     }
     v
 }
 
 pub fn term_reads_mut(t: &mut Term, f: &mut dyn FnMut(&mut Operand, Slot)) {
-    if let Term::If { cond, .. } = t {
-        cond_reads_mut(cond, f);
+    match t {
+        Term::If { cond, .. } => cond_reads_mut(cond, f),
+        Term::WaitTicksOf { n, .. } => f(n, Slot::Source),
+        _ => {}
     }
 }
 

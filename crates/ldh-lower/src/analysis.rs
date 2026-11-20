@@ -261,11 +261,16 @@ pub(crate) fn analyze(
                     kind_places: if same { range.map(|r| r.1) } else { None },
                 }
             };
+            // A raise adds 1 to the timer, which a count of 65,535 (a
+            // constant, or a computed two-byte count's largest) would wrap
+            // (patterns.md Errata 156).
             if rule != Raise::Never && code[t.script].wait_ns.iter().any(|&n| n > 0xFFFE) {
-                return Err(LowerError::Internal(format!(
-                    "{}: a `wait` past 65,534 in a handler a raise can reach",
-                    m.at(t.src.origin)
-                )));
+                return Err(LowerError::Unsupported {
+                    what: "a `wait` that can pass 65,534 ticks (a constant, or a computed \
+                           two-byte count) in a handler a raise can reach"
+                        .into(),
+                    at: m.at(t.src.origin),
+                });
             }
             raises.push((s, t.owner, t.index, rule));
         }

@@ -190,6 +190,9 @@ pub(crate) fn bin(
     b: &Operand,
 ) -> Result<(), EmitError> {
     let no_row = || EmitError::NoRow(format!("Bin {op:?} {dst:?} = {x:?}, {b:?}"));
+    if crate::math32::is_wide(op, dst) {
+        return crate::math32::bin(a, op, dst, x, b);
+    }
     if op == Arith::Rem
         && width(dst) == 1
         && !dst.ty().signed()
@@ -293,8 +296,8 @@ pub(crate) fn bin(
     Ok(())
 }
 
-/// Whether the program divides (a `Div` or a `Rem` other than B7's
-/// power of two), so needs div.asm.
+/// Whether the program divides one or two integer bytes (a `Div` or a
+/// `Rem` other than B7's power of two), so needs div.asm.
 pub(crate) fn divides(p: &ldh_ir::lir::Program) -> bool {
     p.scripts
         .iter()
@@ -305,14 +308,16 @@ pub(crate) fn divides(p: &ldh_ir::lir::Program) -> bool {
             matches!(
                 op,
                 ldh_ir::lir::Op::Bin {
-                    op: ldh_ir::lir::Arith::Div | ldh_ir::lir::Arith::Rem,
+                    op: op @ (ldh_ir::lir::Arith::Div | ldh_ir::lir::Arith::Rem),
+                    dst,
                     ..
-                }
+                } if !crate::math32::is_wide(*op, dst)
             )
         })
 }
 
-/// Whether the program multiplies (a `Mul`), so needs mul.asm.
+/// Whether the program multiplies one or two integer bytes (a `Mul`), so
+/// needs mul.asm.
 pub(crate) fn multiplies(p: &ldh_ir::lir::Program) -> bool {
     p.scripts
         .iter()
@@ -324,8 +329,9 @@ pub(crate) fn multiplies(p: &ldh_ir::lir::Program) -> bool {
                 op,
                 ldh_ir::lir::Op::Bin {
                     op: ldh_ir::lir::Arith::Mul,
+                    dst,
                     ..
-                }
+                } if !crate::math32::is_wide(ldh_ir::lir::Arith::Mul, dst)
             )
         })
 }

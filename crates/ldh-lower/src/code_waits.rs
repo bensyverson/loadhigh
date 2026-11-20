@@ -15,22 +15,35 @@ impl Lower<'_> {
         }
         let resume = self.new_block(o);
         match w {
-            WaitFor::Frames(n) => {
-                let Some(n) = fold(self.m.p, n)
-                    .map(|v| v.raw())
-                    .filter(|&n| (0..=0xFFFF).contains(&n))
-                else {
-                    return Err(self.unsupported("a `wait` of a computed or wide count", o));
-                };
-                self.wait_ns.push(n as u32);
-                self.finish(
-                    o,
-                    Term::WaitTicks {
-                        n: n as u16,
-                        resume,
-                    },
-                );
-            }
+            WaitFor::Frames(n) => match fold(self.m.p, n).map(|v| v.raw()) {
+                Some(k) if (0..=0xFFFF).contains(&k) => {
+                    self.wait_ns.push(k as u32);
+                    self.finish(
+                        o,
+                        Term::WaitTicks {
+                            n: k as u16,
+                            resume,
+                        },
+                    );
+                }
+                Some(_) => return Err(self.unsupported("a `wait` past 65,535 ticks", o)),
+                // A computed count (patterns.md Errata 156): the T record's
+                // timer is two bytes. A count of 0 or below, which the
+                // interpreter stops on, is not checked.
+                None => {
+                    let bytes = match &n.ty {
+                        ast::Type::Scalar(s) if s.integer() => s.bytes(),
+                        _ => 0,
+                    };
+                    if !(1..=2).contains(&bytes) {
+                        return Err(self
+                            .unsupported("a `wait` of a computed count wider than two bytes", o));
+                    }
+                    let count = self.expr(n)?;
+                    self.wait_ns.push(if bytes == 1 { 0xFF } else { 0xFFFF });
+                    self.finish(o, Term::WaitTicksOf { n: count, resume });
+                }
+            },
             WaitFor::Yield => self.finish(o, Term::Yield { resume }),
             WaitFor::Press(b) | WaitFor::Release(b) => {
                 let edge = self.new_block(o);

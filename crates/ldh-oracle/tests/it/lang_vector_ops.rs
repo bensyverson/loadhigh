@@ -3,9 +3,9 @@
 //! `+=`, `-=`, `+%=` and `-%=` of two vectors (a `vel2` into a `v2` by the
 //! `fx` with `px` row, a `Dir` as its unit `v2`), in place, and unary `-`.
 //! Built through gbcli and compared with the interpreter tick by tick.
-//! Not here, because ldh-gb has no row for their scalars either: `*=`,
-//! `/=` and `*%=` by a scalar, each component a fixed-point `*` or `/`
-//! (the lowering refuses them by name, ldh-lower's lowers.rs), and `+|=`
+//! Not here: `*=`, `/=` and `*%=` by a scalar, each component a
+//! fixed-point `*` or `/`, refused by name when this leaf landed and built
+//! by leaf qwbBR9 (lang_arith.rs compares them), and `+|=`
 //! and `-|=`, a signed saturation of `px` or `fx` (refused at emit, as a
 //! scalar one is).
 

@@ -2,10 +2,11 @@
 //! 42): `a + b` and `a - b` of two vectors a leaf at a time, and a `Dir`'s
 //! unit vector times a scalar (`dir * px`, ldh-interp dir_vec.rs: up
 //! (0, −1), down (0, 1), left (−1, 0), right (1, 0)) by a branch on the
-//! direction, since a unit component times `s` is `s`, `−s` or 0 exactly.
-//! Any other vector-scalar product is refused by name.
+//! direction, since a unit component times `s` is `s`, `−s` or 0 exactly;
+//! any other vector times or divided by a scalar a component at a time
+//! (patterns.md Errata 155).
 
-use ldh_ir::ast::{self, BinaryOp, Conversion, ExprKind, Operands, Origin};
+use ldh_ir::ast::{self, BinaryOp, Conversion, ExprKind, Operands, Origin, Vector};
 use ldh_ir::lir::{Arith, Compare, Cond, Op, Operand, Term};
 use ldh_tables::{BinOp, SatOp, Scalar};
 
@@ -64,22 +65,18 @@ impl Lower<'_> {
             }
             (
                 BinaryOp::Arith(BinOp::Mul) | BinaryOp::Wrap(ast::WrapOp::Mul),
-                Operands::VectorScalar(_, s),
+                Operands::VectorScalar(vt, s),
             ) => match &lhs.kind {
                 ExprKind::Convert {
                     conversion: Conversion::DirUnit,
                     value,
                 } => self.dir_times(value, rhs, *s, o),
-                // Each component's product is a fixed-point `*` or `/`
-                // (a `px` or `fx` by the scalar), which ldh-gb has no row
-                // for, scalar or vector.
-                _ => Err(self.unsupported(
-                    "a vector times a scalar other than a `Dir`'s (a fixed-point `*`)",
-                    o,
-                )),
+                // `16 * d` keeps its written order (ldh-interp arith.rs).
+                _ if is_vector(&lhs.ty) => self.vector_scale(Arith::Mul, lhs, rhs, *vt, o),
+                _ => self.vector_scale(Arith::Mul, rhs, lhs, *vt, o),
             },
-            (_, Operands::VectorScalar(..)) => {
-                Err(self.unsupported("a vector divided by a scalar (a fixed-point `/`)", o))
+            (BinaryOp::Arith(BinOp::Div), Operands::VectorScalar(vt, _)) => {
+                self.vector_scale(Arith::Div, lhs, rhs, *vt, o)
             }
             _ => Err(self.unsupported("this vector operator", o)),
         })
@@ -244,6 +241,47 @@ impl Lower<'_> {
         Ok(out)
     }
 
+    /// `v * k` or `v / k`, each component by the scalar (04 §6's vector
+    /// rows): a fixed-point `Bin` a component, math32.asm's (patterns.md
+    /// Errata 155), into the component's own fresh temporary when it has
+    /// one (the routine reads both operands before it writes).
+    fn vector_scale(
+        &mut self,
+        op: Arith,
+        v: &ast::Expr,
+        k: &ast::Expr,
+        vt: Vector,
+        o: &Origin,
+    ) -> Result<Vec<Operand>, LowerError> {
+        let mark = self.next_temp;
+        let parts = self.parts(v)?;
+        let k = self.expr(k)?;
+        let ty = match vt {
+            Vector::V2 => Scalar::Px,
+            Vector::Vel2 => Scalar::Fx,
+        };
+        let mut out = Vec::new();
+        for p in parts {
+            let fresh = matches!(p, Operand::Tmp { index, .. } if index >= mark);
+            let dst = if fresh && p.ty() == ty {
+                p.clone()
+            } else {
+                self.temp_of(ty, o)?
+            };
+            self.op(
+                o,
+                Op::Bin {
+                    op,
+                    dst: dst.clone(),
+                    a: p,
+                    b: k.clone(),
+                },
+            );
+            out.push(dst);
+        }
+        Ok(out)
+    }
+
     /// `dir * s`: `s` into the `x` leaf, then each leaf by the direction.
     fn dir_times(
         &mut self,
@@ -397,4 +435,9 @@ pub(crate) fn is_place(e: &ast::Expr) -> bool {
         ExprKind::Field { base, .. } => is_place(base),
         _ => false,
     }
+}
+
+/// Whether `t` is a vector's type.
+fn is_vector(t: &ast::Type) -> bool {
+    matches!(t, ast::Type::V2 | ast::Type::Vel2)
 }

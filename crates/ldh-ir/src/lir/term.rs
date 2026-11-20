@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{BlockId, Cond, SceneIx, SiteIx};
+use super::{BlockId, Cond, Operand, SceneIx, SiteIx};
 
 /// What the end of a trail's script stores (T10, T11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,6 +38,13 @@ pub enum Term {
     /// `wait N` on a T record (T6).
     WaitTicks {
         n: u16,
+        resume: BlockId,
+    },
+    /// `wait n` of a computed count of one or two bytes on a T record
+    /// (T6 with the count read, patterns.md Errata 156): the count's
+    /// value stored as [`Term::WaitTicks`] stores its constant.
+    WaitTicksOf {
+        n: Operand,
         resume: BlockId,
     },
     /// `wait until c`: the resume is `cond`'s pure block, entered at once

@@ -283,31 +283,16 @@ impl Lower<'_> {
                 self.op(o, Op::Shift { dst, left, n });
             }
             ExprKind::Binary {
-                op: BinaryOp::Arith(BinOp::Mul),
+                op: BinaryOp::Arith(BinOp::Mul) | BinaryOp::Wrap(ast::WrapOp::Mul),
                 lhs,
                 rhs,
                 ..
-            } if dst.ty().fixed() && dst.ty().bytes() <= 2 => {
-                self.fixed_product(o, lhs, rhs, dst)?
-            }
+            } if dst.ty().fixed() => self.fixed_product(o, lhs, rhs, dst)?,
             ExprKind::Binary { op, lhs, rhs, .. } if arith(*op).is_some() => {
-                // ldh-gb divides one- and two-byte integers (patterns.md
-                // Errata 43, 55); a fixed-point quotient shifts its dividend
-                // by the fraction bits first (ldh-tables arith.rs), which
-                // has no row.
-                if matches!(op, BinaryOp::Arith(BinOp::Div | BinOp::Rem))
-                    && (dst.ty().fixed() || dst.ty().bytes() > 2)
-                {
-                    return Err(self.unsupported(
-                        "`/` or `%` of a fixed-point value or one wider than two bytes",
-                        o,
-                    ));
-                }
-                // ldh-gb multiplies one- and two-byte integers (Errata 47);
-                // a four-byte product has no row (review rv132 F2).
-                if matches!(op, BinaryOp::Arith(BinOp::Mul)) && dst.ty().bytes() > 2 {
-                    return Err(self.unsupported("a `*` product wider than two bytes", o));
-                }
+                // ldh-gb's `*`, `/` and `%` of one or two integer bytes are
+                // div.asm's and mul.asm's (patterns.md Errata 43, 47, 55);
+                // a fixed-point quotient and any of four bytes are
+                // math32.asm's (Errata 153, 154).
                 // A fresh temporary, which nothing else reads, takes the
                 // left side's value itself, saving one temporary's bytes.
                 let fresh = matches!(dst, Operand::Tmp { index, ty }

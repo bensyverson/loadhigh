@@ -41,6 +41,7 @@ mod for_pool;
 mod hud;
 mod lifecycle;
 mod maps;
+mod math32;
 mod peep;
 mod points;
 mod races;
@@ -291,6 +292,9 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     }
     if arith::multiplies(p) {
         embed(&mut a, arith::MUL);
+    }
+    if math32::wide(p) {
+        embed(&mut a, math32::MATH32);
     }
     if a.bank.banked() {
         embed(&mut a, banks::BANKS);

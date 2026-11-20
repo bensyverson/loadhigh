@@ -119,6 +119,7 @@ macro_rules! visit {
                 }
                 match & $($m)? self.term {
                     Term::If { cond, .. } => $cond(cond, f),
+                    Term::WaitTicksOf { n, .. } => f(n),
                     Term::Goto(_)
                     | Term::WaitTicks { .. }
                     | Term::WaitUntil { .. }

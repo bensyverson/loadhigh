@@ -37,6 +37,7 @@ fn every_terminator_names_a_block_and_every_wait_fits_its_trail() {
                         then, otherwise, ..
                     } => vec![*then, *otherwise],
                     Term::WaitTicks { resume, .. }
+                    | Term::WaitTicksOf { resume, .. }
                     | Term::Yield { resume }
                     | Term::WaitBetween { resume, .. }
                     | Term::Rejoin { join: resume, .. } => vec![*resume],
@@ -53,6 +54,7 @@ fn every_terminator_names_a_block_and_every_wait_fits_its_trail() {
                 let waits = matches!(
                     b.term,
                     Term::WaitTicks { .. }
+                        | Term::WaitTicksOf { .. }
                         | Term::Yield { .. }
                         | Term::WaitUntil { .. }
                         | Term::WaitEdge { .. }
@@ -63,7 +65,8 @@ fn every_terminator_names_a_block_and_every_wait_fits_its_trail() {
                     s.name
                 );
                 assert!(
-                    !(matches!(b.term, Term::WaitTicks { .. }) && trail.shape != Shape::T),
+                    !(matches!(b.term, Term::WaitTicks { .. } | Term::WaitTicksOf { .. })
+                        && trail.shape != Shape::T),
                     "{name} {}: a timed wait off a T record",
                     s.name
                 );
@@ -106,15 +109,18 @@ fn a_construct_this_slice_does_not_lower_is_refused_by_name() {
 }
 
 /// A vector times or divided by a scalar other than a `Dir`'s unit is a
-/// fixed-point `*` or `/` per component, which ldh-gb has no row for:
-/// refused by name, compound or not (leaf iR9IiD).
+/// fixed-point `*` or `/` per component (leaf iR9IiD refused them by name;
+/// leaf qwbBR9 lowers them through math32.asm, patterns.md Errata 155, and
+/// ldh-oracle's lang_arith.rs compares them with the interpreter): each
+/// lowers, compound or not, a `Bin` a component.
 #[test]
-fn a_vector_scaled_by_a_number_is_refused_by_name() {
-    for (line, what) in [
-        ("vel *= 2", "a fixed-point `*`"),
-        ("vel *%= 2", "a fixed-point `*`"),
-        ("vel /= 2", "a fixed-point `/`"),
-        ("vel = vel * 0.5", "a fixed-point `*`"),
+fn a_vector_scaled_by_a_number_lowers_a_bin_a_component() {
+    for (line, op) in [
+        ("vel *= 2", lir::Arith::Mul),
+        ("vel *%= 2", lir::Arith::Mul),
+        ("vel /= 2", lir::Arith::Div),
+        ("vel = vel * 0.75", lir::Arith::Mul),
+        ("vel = 0.75 * vel", lir::Arith::Mul),
     ] {
         let text = format!(
             "game G {{ target: dmg, edition: 1 }}\n\
@@ -122,17 +128,28 @@ fn a_vector_scaled_by_a_number_is_refused_by_name() {
              scene S {{\n  every frame {{ {line} }}\n}}\n\
              start S\n"
         );
-        let e = lower_text("scaled", &text).expect_err(line);
-        assert!(e.to_string().contains(what), "{line}: {e}");
+        let p = lower_text("scaled", &text).unwrap_or_else(|e| panic!("{line}: {e}"));
+        assert_eq!(bins(&p, op), 2, "{line}");
     }
 }
 
-/// A scalar fixed-point `*` lowers only by a constant power of two at most
-/// 1 (a right shift, which floors as the product's does; leaf s0NPO7,
-/// the scroller's `(sign(dx) as fx) * 0.5`); any other is refused by name
-/// rather than reaching ldh-gb, which has no row for it.
+/// The `Bin`s of `op` in a program's scripts and routines.
+fn bins(p: &lir::Program, op: lir::Arith) -> usize {
+    p.scripts
+        .iter()
+        .flat_map(|s| &s.blocks)
+        .chain(p.routines.iter().flat_map(|r| &r.blocks))
+        .flat_map(|b| &b.ops)
+        .filter(|o| matches!(o, lir::Op::Bin { op: x, .. } if *x == op))
+        .count()
+}
+
+/// A scalar fixed-point `*` by a constant power of two at most 1 lowers as
+/// a right shift (leaf s0NPO7, the scroller's `(sign(dx) as fx) * 0.5`),
+/// with no product; any other is math32.asm's `Bin` `Mul` (leaf qwbBR9,
+/// which replaced this test's refusal by name).
 #[test]
-fn a_fixed_point_product_lowers_only_by_a_power_of_two_at_most_one() {
+fn a_fixed_point_product_shifts_only_by_a_power_of_two_at_most_one() {
     let program = |line: &str| {
         format!(
             "game G {{ target: dmg, edition: 1 }}\n\
@@ -143,14 +160,49 @@ fn a_fixed_point_product_lowers_only_by_a_power_of_two_at_most_one() {
         )
     };
     for line in ["f = f * 0.5", "f = 0.25 * f", "f = f * 1.0"] {
-        let text = program(line);
-        if let Err(e) = lower_text("halved", &text) {
-            panic!("{line}: {e}");
-        }
+        let p = lower_text("halved", &program(line)).unwrap_or_else(|e| panic!("{line}: {e}"));
+        assert_eq!(bins(&p, lir::Arith::Mul), 0, "{line}");
     }
-    for line in ["f = f * g", "f = f * 0.75", "f = f * 2.0"] {
-        let text = program(line);
-        let e = lower_text("product", &text).expect_err(line);
-        assert!(e.to_string().contains("a fixed-point `*`"), "{line}: {e}");
+    for line in ["f = f * g", "f = f * 0.75", "f = f * 2.0", "f = f *% g"] {
+        let p = lower_text("product", &program(line)).unwrap_or_else(|e| panic!("{line}: {e}"));
+        assert_eq!(bins(&p, lir::Arith::Mul), 1, "{line}");
+    }
+}
+
+/// `wait n` of a computed one- or two-byte count lowers to
+/// `Term::WaitTicksOf` (patterns.md Errata 156); a four-byte count, which
+/// the T record's two-byte timer cannot hold, and a constant past 65,535
+/// are refused by name.
+#[test]
+fn a_computed_wait_count_of_two_bytes_at_most_lowers() {
+    let program = |line: &str| {
+        format!(
+            "game G {{ target: dmg, edition: 1 }}\n\
+             var n: u8 = 3\n\
+             var w: u16 = 300\n\
+             var big: u32 = 5\n\
+             scene S {{\n  loop {{ {line} }}\n}}\n\
+             start S\n"
+        )
+    };
+    for line in ["wait n", "wait w", "wait n * 2 + 1"] {
+        let p = lower_text("wait", &program(line)).unwrap_or_else(|e| panic!("{line}: {e}"));
+        let of = p
+            .scripts
+            .iter()
+            .flat_map(|s| &s.blocks)
+            .filter(|b| matches!(b.term, Term::WaitTicksOf { .. }))
+            .count();
+        assert_eq!(of, 1, "{line}");
+    }
+    for (line, what) in [
+        (
+            "wait big",
+            "a `wait` of a computed count wider than two bytes",
+        ),
+        ("wait 70000", "a `wait` past 65,535 ticks"),
+    ] {
+        let e = lower_text("wait", &program(line)).expect_err(line);
+        assert!(e.to_string().contains(what), "{line}: {e}");
     }
 }

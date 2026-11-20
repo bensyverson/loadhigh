@@ -2,8 +2,8 @@
 //! can end its scene, refused by name (the other places it refused where an
 //! actor can end keep a generation since question 710 (a): stored_refs.rs;
 //! patterns.md Errata 61); a statement spawn into a `recycle` pool, whose
-//! replacement was not built then (leaf aDB6to built it); and `/` or `%`
-//! of a fixed-point value.
+//! replacement was not built then (leaf aDB6to built it); and `/` of a
+//! fixed-point value (leaf qwbBR9 built it).
 
 use ldh_lower::LowerError;
 
@@ -57,13 +57,15 @@ fn a_statement_spawn_into_a_recycle_pool_lowers() {
 }
 
 /// `fx` and `px` division (04 §6: the dividend shifted by its fraction
-/// bits) has no row in ldh-gb.
+/// bits) had no row in ldh-gb and was refused here; leaf qwbBR9 lowers it
+/// as math32.asm's quotient (patterns.md Errata 154; ldh-oracle
+/// lang_arith.rs compares it with the interpreter).
 #[test]
-fn a_fixed_point_division_is_refused() {
-    refused(
-        &format!(
-            "{HEAD}var a: fx = 1.5\nvar b: fx = 0.5\nscene S {{\n  every frame {{ a = a / b }}\n  loop {{ yield }}\n}}\nstart S\n"
-        ),
-        "`/` or `%` of a fixed-point value",
+fn a_fixed_point_division_lowers() {
+    let text = format!(
+        "{HEAD}var a: fx = 1.5\nvar b: fx = 0.5\nscene S {{\n  every frame {{ a = a / b }}\n  loop {{ yield }}\n}}\nstart S\n"
     );
+    if let Err(e) = lower_text("p", &text) {
+        panic!("refused: {e}");
+    }
 }
