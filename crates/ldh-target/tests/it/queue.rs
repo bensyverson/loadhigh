@@ -142,3 +142,56 @@ fn the_stream_takes_the_room_the_ticks_other_writes_leave() {
     assert_eq!(b.stream_share(p.vram.tile_bytes, 158), 0);
     assert_eq!(b.stream_share(p.vram.tile_bytes, 458), 0, "w past B");
 }
+
+/// Question 812 (b): a fill is shaped as a copy is, split at a page, and
+/// also into runs of at most the ring's `fill_max`; each piece is charged
+/// its length + E, as a copy's.
+#[test]
+fn a_fill_splits_at_a_page_and_at_the_longest_run() {
+    let b = dmg();
+    let row = b.shape_fill(Write {
+        address: 0x9800,
+        length: 32,
+    });
+    assert_eq!(
+        row,
+        [Entry {
+            address: 0x9800,
+            length: 32
+        }]
+    );
+    assert_eq!(b.charge(row[0]), 37);
+    let across = b.shape_fill(Write {
+        address: 0x98F0,
+        length: 40,
+    });
+    assert_eq!(
+        across,
+        [
+            Entry {
+                address: 0x98F0,
+                length: 16
+            },
+            Entry {
+                address: 0x9900,
+                length: 24
+            }
+        ]
+    );
+    let long: Vec<u16> = b
+        .shape_fill(Write {
+            address: 0x9800,
+            length: 100,
+        })
+        .iter()
+        .map(|e| e.length)
+        .collect();
+    assert_eq!(long, [32, 32, 32, 4]);
+    assert!(
+        b.shape_fill(Write {
+            address: 0x9800,
+            length: 0
+        })
+        .is_empty()
+    );
+}

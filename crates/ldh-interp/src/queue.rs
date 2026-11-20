@@ -16,9 +16,11 @@
 //!
 //! Every record is placed in the ROM's ring of whole records as queue.asm
 //! places it (ldh-target's `QueueRing`: its size, each record's layout,
-//! the wrap), so an append blocks where the ROM's does: it then runs one
-//! budgeted drain of the published groups and tries again (04 §7 ▸ A full
-//! queue stalls the tick), or, in a tick drained with the display off,
+//! the wrap; a `clear`'s rows as fill records, 8 bytes however long the
+//! run: question 812 (b)), so an append blocks where the ROM's does: it
+//! then runs one budgeted drain of the published groups and tries again
+//! (04 §7 ▸ A full queue stalls the tick), or, in a tick drained with the
+//! display off,
 //! lands everything queued and starts the ring over (queue.asm ▸
 //! FlushPending). An append with nothing published to drain could wait
 //! for ever, a debug error (the ROM's QFull; question 549).
@@ -98,13 +100,16 @@ enum Tearing {
 /// How a write is appended: whether it opts its group in to tearing
 /// (the header has one flag, so a write opted in opts in its whole group:
 /// open question 451), whether its tick is drained with the display off,
-/// and whether it is the camera streamer's column, whose cells the ROM
-/// queues as records of their own layout (stream.asm ▸ ColumnRec).
+/// whether it is the camera streamer's column, whose cells the ROM
+/// queues as records of their own layout (stream.asm ▸ ColumnRec), and
+/// whether it is one byte repeated, queued as fill records (`clear`;
+/// question 812 (b)).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Append {
     pub allow_tear: bool,
     pub flushed: bool,
     pub column: bool,
+    pub fill: bool,
 }
 
 /// The visible lane: the groups waiting, the open tick's records, the
@@ -127,11 +132,21 @@ pub struct Queue {
     /// The drains run for blocked appends so far: the ROM's drains on
     /// request, each in a lag frame.
     pub blocked: u32,
-    /// The backlog and the tears as the tick's drain left them, before a
-    /// `seamless` draw queued after it can block and drain more: what the
-    /// trace's `display` reads (the ROM keeps them at the next tick's
-    /// start, queue.asm ▸ QTickBegin, ahead of its SeamTick).
-    shown: (u32, u32),
+    /// The queue as the tick's drain left it, before a `seamless` draw
+    /// queued after it can block and drain more: what the trace's
+    /// `display` reads (the ROM keeps it at the next tick's start,
+    /// queue.asm ▸ QTickBegin, ahead of its SeamTick).
+    shown: Shown,
+}
+
+/// What the trace's `display` reads of the visible lane: its backlog, the
+/// tears so far and the drains blocked appends have asked for so far
+/// (question 813 (b)).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Shown {
+    pub backlog: u32,
+    pub tear: u32,
+    pub blocked: u32,
 }
 
 impl Queue {
@@ -162,7 +177,12 @@ impl Queue {
         cells: Option<&[Cell]>,
         screen: &mut Screen,
     ) {
-        for entry in b.shape(w) {
+        let entries = if how.fill {
+            b.shape_fill(w)
+        } else {
+            b.shape(w)
+        };
+        for entry in entries {
             let from = usize::from(entry.address.wrapping_sub(w.address));
             let cells = cells.map(|g| {
                 g.iter()
@@ -173,6 +193,8 @@ impl Queue {
             });
             let record = if how.column {
                 Record::Column
+            } else if how.fill {
+                Record::Fill
             } else {
                 Record::Entry(entry.length)
             };
@@ -288,12 +310,16 @@ impl Queue {
         if self.groups.is_empty() {
             self.tail = 0;
         }
-        self.shown = (self.backlog(), self.tear);
+        self.shown = Shown {
+            backlog: self.backlog(),
+            tear: self.tear,
+            blocked: self.blocked,
+        };
         drained
     }
 
-    /// The backlog and the tears the trace's `display` reads.
-    pub fn shown(&self) -> (u32, u32) {
+    /// What the trace's `display` reads.
+    pub fn shown(&self) -> Shown {
         self.shown
     }
 
@@ -349,7 +375,11 @@ impl Queue {
     pub fn flush(&mut self, screen: &mut Screen) {
         self.land_all(screen);
         self.open_tearing = Tearing::Refused;
-        self.shown = (0, self.tear);
+        self.shown = Shown {
+            backlog: 0,
+            tear: self.tear,
+            blocked: self.blocked,
+        };
     }
 
     /// Everything queued lands, the open tick's records a group of their

@@ -16,6 +16,8 @@
 ;   group  dw GroupRec   ; db charge (H), flags
 ;   entry  dw EntryCheck ; db charge (length + E), padlen ; dw dest
 ;          dw copier ; data, padded to even
+;   fill   dw EntryCheck ; db charge (length + E), byte ; dw dest
+;          dw FillEnd - 2 * length (no data: one byte repeated; question 812)
 ; A tick's group header is appended with its first entry, so a tick that
 ; writes nothing queues nothing (04 §7). `hBacklog` is the charges still
 ; queued in published groups, the record's `display.backlog.visible`.
@@ -26,6 +28,8 @@
 	ASSERT REC_HEADER == 4  ; the group layout above
 	ASSERT REC_ENTRY == 8   ; the entry layout above, before its data
 	ASSERT REC_COLUMN == 6  ; stream.asm's ColumnRec
+	ASSERT REC_FILL == 8    ; the fill layout above
+	ASSERT FILL_MAX * 2 < 256 ; QAppendFill's copier arithmetic in a byte
 	ASSERT REC_WRAP == 2    ; dw WrapRec: QFits keeps it past every record
 
 DEF STOP_NONE EQU 0
@@ -65,8 +69,10 @@ hAppendGroup:: dw       ; the queued header's flags byte
 hRoomNeed:: db          ; the entry QReserve makes room for
 hRoom:: db              ; the queue's room this tick, saturated at 255
 hDrainReq:: db          ; a blocked append's one-shot request for a drain (QBlock)
-hShownBacklog:: dw      ; hBacklog and hTear at the tick's start: the trace's
-hShownTear:: dw         ; `display`, after the drain of the frame before (QTickBegin)
+hShownBacklog:: dw      ; hBacklog, hTear and hBlocked at the tick's start: the
+hShownTear:: dw         ; trace's `display`, after the drain of the frame before
+hShownBlocked:: dw      ; (QTickBegin)
+hBlocked:: dw           ; the drain requests VBlank has served (question 813)
 
 SECTION "queue.asm:@LINE@:drain", ROM0
 ; The budgeted drain of step 3: B = DRAIN_B, then the backlog and a tear,
@@ -213,6 +219,24 @@ CopyEven0:
 .done
 	jp DrainDone
 
+IF DEF(QUEUE_FILL)
+; A fill's copier: EntryCheck popped the record's byte into B with its
+; charge, and HL is the destination; an entry jumps in 2 bytes of code
+; per byte above the end, 3 M-cycles a byte, so a fill drains faster than
+; a copy of its length, which its charge (length + E) prices.
+FillTop:
+REPT FILL_MAX
+	ld [hl], b
+	inc l
+ENDR
+FillEnd:
+	dec d
+	jr z, .done
+	ret
+.done
+	jp DrainDone
+ENDC
+
 CopyOddTop:
 REPT 63
 	pop bc
@@ -304,6 +328,10 @@ QTickBegin:
 	ldh [hShownTear], a
 	ldh a, [hTear + 1]
 	ldh [hShownTear + 1], a
+	ldh a, [hBlocked]
+	ldh [hShownBlocked], a
+	ldh a, [hBlocked + 1]
+	ldh [hShownBlocked + 1], a
 	ldh a, [hDrainCount]
 	and a
 	jr nz, .room
@@ -648,6 +676,53 @@ QAppendPair:
 	ldh [hQTail + 1], a
 	ld hl, hPendingCount
 	inc [hl]
+	ret
+ENDC
+
+IF DEF(QUEUE_FILL)
+; A fill entry — a `clear`'s row — one byte repeated, whatever its length
+; 8 bytes of the ring (ldh-target's QueueRing::fill; question 812 (b)).
+; In: A = the byte, DE = the destination, B = the length (1 to FILL_MAX,
+; within one page). Out: DE past the run; A, C and HL clobbered; B kept.
+QAppendFill:
+	ld c, a                 ; the byte
+	ld a, REC_FILL
+	call QReserve           ; HL = the tail
+	ld a, LOW(EntryCheck)
+	ld [hl+], a
+	ld a, HIGH(EntryCheck)
+	ld [hl+], a
+	ld a, b
+	add DRAIN_E
+	ld [hl+], a             ; the charge
+	call AddCharge
+	ld a, c
+	ld [hl+], a             ; the byte, where a copy has its padlen
+	ld a, e
+	ld [hl+], a
+	ld a, d
+	ld [hl+], a             ; the destination
+	ld a, b
+	add a
+	ld c, a                 ; the copier: FillEnd - 2 * length
+	ld a, LOW(FillEnd)
+	sub c
+	ld [hl+], a
+	ld a, HIGH(FillEnd)
+	sbc 0
+	ld [hl+], a
+	ld a, l
+	ldh [hQTail], a
+	ld a, h
+	ldh [hQTail + 1], a
+	ld hl, hPendingCount
+	inc [hl]
+	ld a, e
+	add b
+	ld e, a
+	adc d
+	sub e
+	ld d, a
 	ret
 ENDC
 

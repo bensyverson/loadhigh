@@ -313,7 +313,6 @@ fn menu_ticks(src: &str, ticks: u32, press: u32) -> Vec<(i64, u32)> {
 /// late; menu.rs waits only for the tick after its last write is queued,
 /// and picks with A while its rows are still in the backlog.
 #[test]
-#[ignore = "f9OhQn: clear(bg) in a display-on tick is 1,284 queue bytes, past the 1,024-byte ring, so it stops as queue_full (question 812)"]
 fn rv106_a_menus_keys_wait_for_its_rows_to_land_behind_a_backlog() {
     let src = "game G { target: dmg, edition: 1 }\nvar picked: u8 = 0\n\
                scene S allow tear {\n  wait 1\n  clear(bg)\n  wait 1\n  let c = await menu [\"AB\", \"CD\"]\n  picked = 1\n  wait 99\n}\nstart S\n";

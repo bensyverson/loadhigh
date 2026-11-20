@@ -373,6 +373,11 @@ ENDC
 	push bc
 	push de
 	push hl
+	ld hl, hBlocked         ; the request served: `display.blocked` (question 813)
+	inc [hl]
+	jr nz, .drain
+	inc hl
+	inc [hl]
 	jr .drain
 .ready
 ENDC

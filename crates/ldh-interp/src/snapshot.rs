@@ -12,6 +12,7 @@ use ldh_ir::{ActorRecord, Backlog, Camera, Display, FieldWrite, RawValue, Stream
 
 use crate::memory::{OwnerId, OwnerState, World};
 use crate::model::Model;
+use crate::queue::Shown;
 use crate::raster::Bands;
 use crate::trace::{actor_fields, fields};
 use crate::trail::TrailLabel;
@@ -48,8 +49,7 @@ pub struct Snapshot<'a> {
     /// Each walk group's live actors.
     live: Vec<u32>,
     rng: Vec<u16>,
-    backlog: u32,
-    tear: u32,
+    shown: Shown,
     /// The camera's `x` and `y`, raw.
     camera: (i64, i64),
     /// The write log, kept only when the shape asks for `wrote`.
@@ -120,7 +120,7 @@ impl<'a> Snapshot<'a> {
         self.at.truncate(n);
         self.rng.clear();
         self.rng.extend(world.rng.iter().map(|r| r.state()));
-        (self.backlog, self.tear) = world.queue.shown();
+        self.shown = world.queue.shown();
         if let Val::Vec2(x, y) = &world.camera {
             self.camera = (x.raw(), y.raw());
         }
@@ -218,11 +218,12 @@ impl<'a> Snapshot<'a> {
         let display = shape.display.then_some(Display {
             backlog: Backlog {
                 double: 0,
-                visible: self.backlog,
+                visible: self.shown.backlog,
             },
+            blocked: self.shown.blocked,
             pending: 0,
             shown: 0,
-            tear: self.tear,
+            tear: self.shown.tear,
         });
         let wrote = shape.lines.then(|| {
             self.wlog

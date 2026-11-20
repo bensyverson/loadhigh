@@ -83,7 +83,6 @@ fn clear_fixed_with_a_bottom_hud_is_its_rows() {
 /// drain applies 8 + 4 × 37, the next ones 4 × 37 each, each a tear
 /// (`tear` counts them).
 #[test]
-#[ignore = "f9OhQn: clear(bg) in a display-on tick is 1,284 queue bytes, past the 1,024-byte ring, so it stops as queue_full (question 812)"]
 fn clear_bg_is_the_whole_hardware_map() {
     let src =
         format!("{GAME}scene S allow tear {{\n  wait 1\n  clear(bg)\n  wait 9\n}}\nstart S\n");
@@ -94,7 +93,6 @@ fn clear_bg_is_the_whole_hardware_map() {
 /// tick: a debug check. Called from a proc, which the checker's budget
 /// pass does not size, so the program checks clean.
 #[test]
-#[ignore = "f9OhQn: clear(bg) in a display-on tick is 1,284 queue bytes, past the 1,024-byte ring, so it stops as queue_full (question 812)"]
 fn clear_bg_in_an_ordinary_tick_tears() {
     let src = format!(
         "{GAME}proc wipe() {{ clear(bg) }}\nscene S {{\n  wait 1\n  wipe()\n  wait 9\n}}\nstart S\n"
@@ -127,7 +125,6 @@ test T \"clear\" in S {\n  tick 1\n  expect shown(\"SCORE\")\n  tick 1\n  expect
 
 /// And the background's text is gone once its row lands.
 #[test]
-#[ignore = "f9OhQn: clear(bg) in a display-on tick is 1,284 queue bytes, past the 1,024-byte ring, so it stops as queue_full (question 812)"]
 fn clear_bg_blanks_the_background() {
     passes(
         "scene S {\n  text \"HELLO\" at (0, 0) on bg\n  wait 1\n  allow tear {\n    clear(bg)\n  }\n  wait 20\n}\nstart S\n\

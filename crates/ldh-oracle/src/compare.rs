@@ -76,6 +76,7 @@ pub fn flatten(rec: &TraceRecord) -> BTreeMap<String, FieldValue> {
     if let Some(d) = &rec.display {
         int("display.backlog.double".into(), d.backlog.double.into());
         int("display.backlog.visible".into(), d.backlog.visible.into());
+        int("display.blocked".into(), d.blocked.into());
         int("display.pending".into(), d.pending.into());
         int("display.shown".into(), d.shown.into());
         int("display.tear".into(), d.tear.into());

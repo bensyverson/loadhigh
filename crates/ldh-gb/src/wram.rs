@@ -34,6 +34,10 @@ pub struct WramSymbols {
     pub union: u32,
     /// The gaps between the state's symbols, which its sections hold.
     pub alignment: u32,
+    /// The scene whose arm is the longest, whose fields and slots set the
+    /// union's size (question 802 (c)); the first such in declaration
+    /// order on a tie, and None for a union of no bytes.
+    pub longest: Option<String>,
 }
 
 impl WramSymbols {
@@ -122,9 +126,21 @@ pub fn wram_symbols(p: &Program) -> WramSymbols {
         }
     }
     symbols.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.name.cmp(&b.name)));
+    // A scene's arm is the union bytes its change clears (ldh-lower
+    // memory.rs ▸ arm_len), the longest the union's length.
+    let longest = p
+        .scenes
+        .iter()
+        .filter(|s| s.clear_len > 0)
+        .fold(None::<&ldh_ir::lir::Scene>, |best, s| match best {
+            Some(b) if b.clear_len >= s.clear_len => Some(b),
+            _ => Some(s),
+        })
+        .map(|s| s.name.clone());
     WramSymbols {
         symbols,
         union,
         alignment,
+        longest,
     }
 }

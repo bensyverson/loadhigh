@@ -87,6 +87,7 @@ fn display_is_decoded_by_its_how_and_measured_carries_the_counters() {
                 visible: 3,
                 double: 0
             },
+            blocked: 0,
             pending: 0,
         })
     );

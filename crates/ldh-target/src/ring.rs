@@ -21,6 +21,13 @@ pub struct QueueRing {
     /// One cell of the camera streamer's column: `dw ColumnRec; db charge,
     /// tile; dw dest` (stream.asm).
     pub column: u16,
+    /// A fill, one byte repeated: an entry's layout with the byte where a
+    /// copy has its pad length and no data, `dw EntryCheck; db charge,
+    /// byte; dw dest; dw copier`, however long the run (question 812).
+    pub fill: u16,
+    /// The longest run one fill writes: the fill copier's unrolled stores
+    /// (queue.asm ▸ FillTop), a hardware map's row.
+    pub fill_max: u16,
     /// The record that sends the drain back to the ring's start, kept
     /// free past every record so the next one may wrap.
     pub wrap: u16,
@@ -35,6 +42,8 @@ pub enum Record {
     Entry(u16),
     /// One cell of the camera streamer's column, an entry of one byte.
     Column,
+    /// A fill of 1 to `fill_max` bytes of one value, within a page.
+    Fill,
 }
 
 /// Where [`QueueRing::fit`] puts a record: at `at`, after a wrap record
@@ -52,6 +61,7 @@ impl QueueRing {
             Record::Header => self.header,
             Record::Entry(length) => self.entry + length.div_ceil(2) * 2,
             Record::Column => self.column,
+            Record::Fill => self.fill,
         }
     }
 

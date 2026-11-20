@@ -246,6 +246,7 @@ pub fn catch_up(model: &Model<'_>, world: &mut World<'_>, unbudgeted: bool) {
             // A column's cells are records of their own layout on the ROM
             // (stream.asm ▸ ColumnRec), a row's runs entries.
             column: axis == Axis::X,
+            fill: false,
         };
         world
             .queue

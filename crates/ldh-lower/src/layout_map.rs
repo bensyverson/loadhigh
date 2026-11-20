@@ -233,14 +233,19 @@ pub fn layout_map(p: &lir::Program) -> Layout {
 }
 
 /// `$display` of a program with a write queue (06 ▸ Trace format): the
-/// visible lane's backlog in charged bytes and the drain stops that tore,
-/// in the hardware layer's words (ldh-gb queue.asm), as each tick's start
+/// visible lane's backlog in charged bytes, the drain stops that tore and
+/// the drain requests of blocked appends served (question 813), in the
+/// hardware layer's words (ldh-gb queue.asm), as each tick's start
 /// keeps them: the harness reads them at the next tick's boundary, past
 /// any drain that tick's blocked appends ask for. Its `$measured` counts
 /// the tears in groups not opted in (`hTearUnallowed`).
 fn display() -> LayoutItem {
     let mut display = OrderedMap::default();
-    for (name, symbol) in [("backlog.visible", "hShownBacklog"), ("tear", "hShownTear")] {
+    for (name, symbol) in [
+        ("backlog.visible", "hShownBacklog"),
+        ("tear", "hShownTear"),
+        ("blocked", "hShownBlocked"),
+    ] {
         display.push(
             name.to_owned(),
             DisplayField {

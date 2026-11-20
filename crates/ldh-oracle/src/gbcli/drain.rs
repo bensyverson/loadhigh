@@ -31,8 +31,9 @@ pub(super) enum Counter {
 }
 
 /// The `display` fields of 06 ▸ Trace format, as `$display` names them.
-const DISPLAY_FIELDS: [&str; 5] = [
+const DISPLAY_FIELDS: [&str; 6] = [
     "tear",
+    "blocked",
     "shown",
     "pending",
     "backlog.visible",
@@ -134,6 +135,7 @@ pub(super) fn decode_display(
 ) -> Display {
     let mut d = Display {
         backlog: Backlog::default(),
+        blocked: 0,
         pending: 0,
         shown: 0,
         tear: 0,
@@ -142,6 +144,7 @@ pub(super) fn decode_display(
         let v = f.value(&take(f.width()));
         match f.path.as_str() {
             "display.tear" => d.tear = v,
+            "display.blocked" => d.blocked = v,
             "display.shown" => d.shown = v as u8,
             "display.pending" => d.pending = v as u8,
             "display.backlog.visible" => d.backlog.visible = v,

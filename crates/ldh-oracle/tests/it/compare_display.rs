@@ -37,6 +37,7 @@ fn flatten_names_the_display_fields() {
             double: 1,
             visible: 2,
         },
+        blocked: 5,
         pending: 3,
         shown: 1,
         tear: 4,
@@ -53,6 +54,7 @@ fn flatten_names_the_display_fields() {
         [
             ("display.backlog.double", &int(1)),
             ("display.backlog.visible", &int(2)),
+            ("display.blocked", &int(5)),
             ("display.pending", &int(3)),
             ("display.shown", &int(1)),
             ("display.tear", &int(4)),

@@ -222,8 +222,13 @@ fn wram_text(out: &mut String, w: &WramSymbols) {
         };
         out.push_str(&format!("  {}  {}{place}\n", n(s.bytes), s.name));
     }
+    let longest = w
+        .longest
+        .as_ref()
+        .map(|s| format!(" scene {s}'s arm the longest,"))
+        .unwrap_or_default();
     out.push_str(&format!(
-        "  of them: {} in the scene union, its scenes overlaid, and {} of alignment\n",
+        "  of them: {} in the scene union, its scenes overlaid,{longest} and {} of alignment\n",
         n(w.union),
         n(w.alignment)
     ));
@@ -390,6 +395,9 @@ struct Wram<'a> {
     stack: u32,
     symbols: Vec<SymbolRow<'a>>,
     union: u32,
+    /// The scene of the union's longest arm (question 802 (c)).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    union_longest: Option<&'a str>,
     alignment: u32,
 }
 
@@ -439,6 +447,7 @@ fn wram_json(f: &Found) -> Wram<'_> {
             })
             .collect(),
         union: f.wram.union,
+        union_longest: f.wram.longest.as_deref(),
         alignment: f.wram.alignment,
     }
 }

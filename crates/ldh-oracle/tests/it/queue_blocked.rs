@@ -5,8 +5,73 @@
 //! ring (ldh-target's `QueueRing`) and runs the same drain, so the
 //! backlog, the tears and the cells agree tick for tick.
 
+use ldh_ir::{Input, TraceRecord};
+use ldh_oracle::compare;
+use ldh_oracle::gbcli::{Plan, Serve, Symbols, run_rom};
+
+use crate::built_roms::build;
 use crate::rv114_probes::{must_agree, ticks};
+use crate::support::{Case, gbcli, interpret, workdir};
 use crate::text_cells::cell_differences;
+
+/// `source` built and run `n` ticks, its records beside the interpreter's
+/// and the comparison's verdict, empty when they agree; None when the test
+/// skips (no gbcli or RGBDS).
+fn both(name: &str, source: &str, n: u32) -> Option<(Vec<TraceRecord>, Vec<TraceRecord>, String)> {
+    let bin = gbcli()?;
+    let parses = vec![ldh_syntax::check(&format!("{name}.ldh"), source)];
+    let checked = ldh_check::check(&parses);
+    let lir = crate::built_roms::optimized(ldh_lower::lower(&checked).expect("lowers"));
+    let asm = ldh_gb::emit(&lir).expect("emits");
+    let layout = ldh_lower::layout_map(&lir);
+    let work = workdir("queue-blocked", name);
+    let rom = build(&bin, &work, name, &asm)?;
+    let sym = std::fs::read_to_string(rom.with_extension("sym")).expect("the ROM's .sym");
+    let plan = Plan::new(&layout, &Symbols::parse(&sym)).expect("the lowered layout");
+    let input = Input {
+        ticks: n,
+        keys: Vec::new(),
+        pokes: Vec::new(),
+    };
+    let mut serve = Serve::start(&bin, &work, Some((name, &rom))).expect("gbcli serve");
+    let on_rom = run_rom(&mut serve, &plan, &input).expect("the ROM runs");
+    let c = Case {
+        name: name.into(),
+        program: name.into(),
+        input,
+        layout,
+        rom: String::new(),
+    };
+    let interp = interpret(&c, source);
+    let v = compare(&interp, &on_rom, &plan.scope(), "rom");
+    let verdict = if v.agrees() {
+        String::new()
+    } else {
+        v.to_string()
+    };
+    Some((interp, on_rom, verdict))
+}
+
+/// Question 813 (b): each executor counts the drains its blocked appends
+/// ask for, the ROM the requests its VBlank serves (`display.blocked`),
+/// and the oracle compares the count: here it grows past 0 on both, tick
+/// for tick alike.
+#[test]
+fn the_blocked_count_agrees_on_both_executors() {
+    let Some((interp, on_rom, verdict)) = both("qblock-count", &steady(), 40) else {
+        eprintln!("skipped: no gbcli or RGBDS");
+        return;
+    };
+    let count = |r: &[TraceRecord]| -> Vec<u32> {
+        r.iter()
+            .map(|r| r.display.expect("display").blocked)
+            .collect()
+    };
+    let (a, b) = (count(&interp), count(&on_rom));
+    assert!(a[39] > 0, "the interpreter's: {a:?}");
+    assert_eq!(a, b, "interpreter, then ROM");
+    assert!(verdict.is_empty(), "{verdict}");
+}
 
 /// From tick 1 each tick queues two 128-glyph texts, 274 charged against
 /// B = 170 and 276 bytes of records, in a scene that allows tearing, so

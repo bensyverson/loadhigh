@@ -95,3 +95,29 @@ fn the_same_group_in_a_scenes_first_tick_lands_with_the_display_off() {
     let r = shaped(&src, 3).unwrap();
     assert!(r.iter().all(|r| r.display.unwrap().backlog.visible == 0));
 }
+
+/// Question 813 (b): the record's `display.blocked` counts the drains the
+/// run's blocked appends have asked for, as the ROM counts the requests
+/// its VBlank serves: none before the ring fills, then more as ticks block.
+#[test]
+fn the_record_counts_the_drains_blocked_appends_ask_for() {
+    let blocked: Vec<u32> = shaped(&steady(), 40)
+        .unwrap()
+        .iter()
+        .map(|r| r.display.unwrap().blocked)
+        .collect();
+    assert_eq!(blocked[..3], [0, 0, 0], "{blocked:?}");
+    assert!(blocked[39] > 0, "{blocked:?}");
+    assert!(blocked.windows(2).all(|w| w[0] <= w[1]), "{blocked:?}");
+}
+
+/// A run that never blocks writes no `blocked`, so the traces frozen
+/// before the field existed read and write as they did.
+#[test]
+fn a_run_that_never_blocks_traces_no_blocked_field() {
+    let src = "game G { target: dmg, edition: 1 }\nscene Main {\n  wait 1\n  text \"HI\" at (0, 0)\n  loop { yield }\n}\nstart Main\n";
+    let records = shaped(src, 3).unwrap();
+    let line = records[2].to_json_line();
+    assert!(line.contains("\"display\""), "{line}");
+    assert!(!line.contains("blocked"), "{line}");
+}

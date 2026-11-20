@@ -87,3 +87,21 @@ fn a_records_sound_writes_round_trip_in_their_sorted_place() {
     );
     assert_eq!(TraceRecord::from_json_line(&line).unwrap(), r);
 }
+
+/// Question 813 (b): `display.blocked`, the drains blocked appends asked
+/// for, in its sorted place after `backlog`, absent while 0 so the frozen
+/// traces keep their bytes.
+#[test]
+fn a_displays_blocked_count_round_trips_in_its_sorted_place() {
+    const BASE: &str = r#"{"actors": [], "at": {}, "budget": null, "camera": {"x": 0, "y": 0}, "display": {"backlog": {"double": 0, "visible": 9}, "pending": 0, "shown": 0, "tear": 1}, "measured": null, "pools": {}, "rng": {}, "scene": "A", "scene_fields": {}, "tick": 1, "vars": {}}"#;
+    let mut r = TraceRecord::from_json_line(BASE).unwrap();
+    assert_eq!(r.display.unwrap().blocked, 0);
+    assert_eq!(r.to_json_line(), BASE);
+    r.display.as_mut().unwrap().blocked = 3;
+    let line = r.to_json_line();
+    assert!(
+        line.contains(r#""backlog": {"double": 0, "visible": 9}, "blocked": 3, "pending": 0"#),
+        "{line}"
+    );
+    assert_eq!(TraceRecord::from_json_line(&line).unwrap(), r);
+}

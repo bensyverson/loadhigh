@@ -6,8 +6,11 @@
 //! whole hardware map, a row a write. The writes are ldh-target's, as the
 //! checker sizes them for D-WRITES-EXCEED-BUDGET, and go through the queue
 //! as any background write, so a clear of the whole map tears a tick
-//! outside a cut, a scene start or `allow tear`. A cleared cell holds the
-//! blank glyph, as a say's blanked box row does.
+//! outside a cut, a scene start or `allow tear`. Each row is one byte
+//! repeated, so it is queued as fill records, 8 bytes of the ring however
+//! long the row, charged as a copy (question 812 (b)): the whole map is
+//! 260 bytes of the 1,024-byte ring, where its copies would pass it. A
+//! cleared cell holds the blank glyph, as a say's blanked box row does.
 
 use ldh_ir::ast::{Layer, fixed_layer};
 
@@ -37,7 +40,7 @@ impl Exec<'_, '_> {
         };
         for w in writes {
             let cells = vec![Cell::Glyph(' '); usize::from(w.length)];
-            self.queue_write(w, Some(&cells))?;
+            self.queue_fill(w, &cells)?;
         }
         Ok(())
     }

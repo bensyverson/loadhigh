@@ -56,6 +56,7 @@ mod px_arrays;
 mod queue_blocked;
 mod queue_charges;
 mod queue_end;
+mod queue_fill;
 mod r7_levers;
 mod race_finally;
 mod races;

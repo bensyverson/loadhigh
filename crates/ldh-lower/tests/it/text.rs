@@ -142,7 +142,8 @@ fn a_program_with_no_text_has_no_queue_and_no_display() {
 }
 
 /// 06 ▸ Trace format: a program with a write queue lists `$display`,
-/// so the record carries the visible lane's backlog and `tear`.
+/// so the record carries the visible lane's backlog, `tear` and
+/// `blocked` (06 Revision 785).
 #[test]
 fn a_program_that_writes_lists_its_display() {
     let p = lower("pong");
@@ -156,7 +157,7 @@ fn a_program_that_writes_lists_its_display() {
         })
         .expect("$display");
     let names: Vec<&str> = display.iter().map(|(k, _)| k).collect();
-    assert_eq!(names, ["backlog.visible", "tear"]);
+    assert_eq!(names, ["backlog.visible", "tear", "blocked"]);
     let q = p.memory.symbol("wQueue").expect("the queue's bytes");
     assert!(q.address >= p.memory.union_start + p.memory.union_len);
     assert_eq!(q.address % 256, 0, "the queue starts on a page");

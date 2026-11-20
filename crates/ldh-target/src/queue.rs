@@ -31,12 +31,25 @@ impl WriteBudget {
     /// `w` as the entries it is queued as, in order: one, split where it
     /// would cross a page so each lies within one; none for an empty write.
     pub fn shape(&self, w: Write) -> Vec<Entry> {
+        self.pieces(w, u32::MAX)
+    }
+
+    /// `w`, one byte repeated, as the fill entries it is queued as: split
+    /// where it would cross a page, as [`WriteBudget::shape`] splits a
+    /// copy, and into runs of at most the ring's `fill_max` (question 812
+    /// (b)). Each is charged as a copy of its length is.
+    pub fn shape_fill(&self, w: Write) -> Vec<Entry> {
+        self.pieces(w, u32::from(self.ring.fill_max))
+    }
+
+    /// `w` in pieces within a page, each at most `most` bytes.
+    fn pieces(&self, w: Write, most: u32) -> Vec<Entry> {
         let page = self.page_bytes;
         let mut out = Vec::new();
         let (mut at, mut left) = (u32::from(w.address), u32::from(w.length));
         while left > 0 {
             let room = page - at % page;
-            let n = left.min(room);
+            let n = left.min(room).min(most);
             out.push(Entry {
                 // A piece is at most a page; an address past $FFFF wraps,
                 // as the ROM's 16-bit one does.

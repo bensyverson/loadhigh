@@ -155,7 +155,7 @@ pub struct WriteQueue {
     /// Each record's bytes in the ring, the profile's (ldh-target's
     /// `QueueRing`), which the hardware layer's layouts must equal: a
     /// group header, an entry before its data, a streamer's column cell,
-    /// and the wrap.
+    /// a fill and the longest run it writes, and the wrap.
     pub records: QueueRecords,
 }
 
@@ -165,6 +165,8 @@ pub struct QueueRecords {
     pub header: u16,
     pub entry: u16,
     pub column: u16,
+    pub fill: u16,
+    pub fill_max: u16,
     pub wrap: u16,
 }
 

@@ -138,6 +138,8 @@ pub(crate) fn queue(
                 header: b.ring.header,
                 entry: b.ring.entry,
                 column: b.ring.column,
+                fill: b.ring.fill,
+                fill_max: b.ring.fill_max,
                 wrap: b.ring.wrap,
             },
         }),

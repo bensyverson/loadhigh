@@ -99,3 +99,24 @@ fn a_group_holds_when_it_and_its_largest_reservation_and_a_wrap_fit() {
     assert!(ring().holds(1024 - 44 - 2, 44));
     assert!(!ring().holds(1024 - 44 - 1, 44));
 }
+
+/// Question 812 (b): a fill entry is one byte repeated, kept in the ring
+/// as the entry's 8 bytes with the byte where an entry has its pad length
+/// (queue.asm ▸ QAppendFill), however long its run, up to the copier's
+/// longest unrolled run, a hardware map's row.
+#[test]
+fn a_fill_is_eight_bytes_however_long_its_run() {
+    let r = ring();
+    assert_eq!(r.size(Record::Fill), 8);
+    assert_eq!(r.fill_max, 32);
+}
+
+/// The whole hardware map as 32 fills, 4 + 32 × 8 = 260 bytes, fits the
+/// ring with room to spare where its 32 copies (1,284 bytes) do not.
+#[test]
+fn clear_bgs_whole_map_of_fills_fits_the_ring() {
+    let r = ring();
+    let group = u32::from(r.size(Record::Header)) + 32 * u32::from(r.size(Record::Fill));
+    assert_eq!(group, 260);
+    assert!(r.holds(group, r.size(Record::Header) + r.size(Record::Fill)));
+}

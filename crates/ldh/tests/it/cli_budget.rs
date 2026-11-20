@@ -283,7 +283,7 @@ fn pongs_budget_in_text_names_its_classes_and_largest_wram_sections() {
     );
     assert!(
         text.contains(&format!(
-            "  of them: {} in the scene union, its scenes overlaid, and {} of alignment\n",
+            "  of them: {} in the scene union, its scenes overlaid, scene Play's arm the longest, and {} of alignment\n",
             num(&w["union"]),
             num(&w["alignment"])
         )),
@@ -298,6 +298,43 @@ fn pongs_budget_in_text_names_its_classes_and_largest_wram_sections() {
             .last()
             .unwrap()
             .starts_with("rev fixtures/programs/pong.ldh h-"),
+        "{text}"
+    );
+}
+
+/// Question 802 (c): the union's line names the scene whose arm is the
+/// longest, the one whose fields and slots set the union's size: here
+/// the second scene, not the start scene, holding eight slots the first
+/// does not.
+#[test]
+fn the_unions_line_names_the_scene_of_its_longest_arm() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = scratch("longest-arm");
+    fs::write(
+        dir.join("g.ldh"),
+        "game G { target: dmg, edition: 1 }\npool crowd: K[8]\n\
+actor K 8x8 {\n  v: u16 = 0\n  every frame { v += 1 }\n}\n\
+scene Quiet {\n  wait 2\n  goto Busy\n}\n\
+scene Busy {\n  spawn K(pos: (8, 8)) in crowd\n  loop { yield }\n}\n\
+start Quiet\n",
+    )
+    .unwrap();
+    let v = json(&ldh_in(
+        &dir,
+        Some(&bin),
+        &["budget", "g.ldh", "--wram", "--json"],
+    ));
+    let w = &v["result"]["wram"];
+    assert_eq!(w["union_longest"], "Busy", "{v}");
+    let text = out(&ldh_in(&dir, Some(&bin), &["budget", "g.ldh", "--wram"]));
+    assert!(
+        text.contains(&format!(
+            "  of them: {} in the scene union, its scenes overlaid, scene Busy's arm the longest, and ",
+            thousands(w["union"].as_u64().unwrap())
+        )),
         "{text}"
     );
 }

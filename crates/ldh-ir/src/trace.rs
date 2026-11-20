@@ -150,12 +150,22 @@ pub struct Camera {
 #[serde(deny_unknown_fields)]
 pub struct Display {
     pub backlog: Backlog,
+    /// The drains appends that found the queue full have asked for so far
+    /// (04 §7 ▸ A full queue stalls the tick): each a lag frame on the
+    /// ROM, which counts the requests its VBlank serves. Absent while 0,
+    /// so a run that never blocks keeps the record's older shape.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub blocked: u32,
     /// 1 while a `double` map's flip is queued and not yet shown.
     pub pending: u8,
     /// Which background map shows.
     pub shown: u8,
     /// Drain stops that left a closed group's visible entries partly applied.
     pub tear: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 /// Streaming's state (04 §7 ▸ Tile data under `seamless`, and the

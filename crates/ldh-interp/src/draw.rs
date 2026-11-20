@@ -176,12 +176,23 @@ impl<'a> Exec<'_, 'a> {
     /// an `allow tear { }` block (question 518); `cells` are what it
     /// writes, or None for tile data.
     pub(crate) fn queue_write(&mut self, w: Write, cells: Option<&[Cell]>) -> R<()> {
+        self.queue_append(w, cells, false)
+    }
+
+    /// [`Exec::queue_write`] of `w`, its cells one byte repeated, queued
+    /// as fill records (question 812 (b)).
+    pub(crate) fn queue_fill(&mut self, w: Write, cells: &[Cell]) -> R<()> {
+        self.queue_append(w, Some(cells), true)
+    }
+
+    fn queue_append(&mut self, w: Write, cells: Option<&[Cell]>, fill: bool) -> R<()> {
         let allow = self.model.typed.scenes[self.world.scene_index].allow_tear || self.tear.now;
         let b = &self.model.profile().write_budget;
         let how = Append {
             allow_tear: allow,
             flushed: self.world.flushed(),
             column: false,
+            fill,
         };
         let world = &mut *self.world;
         world.queue.write(b, w, how, cells, &mut world.screen);
