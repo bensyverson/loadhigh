@@ -46,8 +46,10 @@ struct Decls<'a, 'h> {
     objects: HashMap<&'a str, u64>,
     /// The actor kinds, in declaration order.
     kinds: Vec<&'a str>,
-    /// The pools and their kinds, in declaration order.
-    pools: Vec<(&'a str, &'a str)>,
+    /// Each kind's place in `kinds` (its first, were it declared twice).
+    order: HashMap<&'a str, usize>,
+    /// Each kind's pools, in declaration order.
+    pools: HashMap<&'a str, Vec<&'a str>>,
 }
 
 /// The slots that can hold members in a scene: the declared pools, and
@@ -70,7 +72,8 @@ impl<'a, 'h> Decls<'a, 'h> {
             held,
             objects: HashMap::new(),
             kinds: Vec::new(),
-            pools: Vec::new(),
+            order: HashMap::new(),
+            pools: HashMap::new(),
         };
         for parse in program.files {
             for item in parse.file().items() {
@@ -88,10 +91,13 @@ impl<'a, 'h> Decls<'a, 'h> {
                             d.objects.insert(name, n);
                         }
                     }
-                    ItemKind::Actor => d.kinds.push(name),
+                    ItemKind::Actor => {
+                        d.order.entry(name).or_insert(d.kinds.len());
+                        d.kinds.push(name);
+                    }
                     ItemKind::Pool => {
                         if let Some(p) = program.symbols.pools.get(name) {
-                            d.pools.push((name, p.kind));
+                            d.pools.entry(p.kind).or_default().push(name);
                         }
                     }
                     _ => {}
@@ -123,8 +129,8 @@ impl<'a, 'h> Decls<'a, 'h> {
             total += per;
             terms.push(format!("{kind} {per}"));
         }
-        let here = |(p, k): &&(&str, &str)| *k == kind && pools.contains(p);
-        for (pool, _) in self.pools.iter().filter(here) {
+        let own = self.pools.get(kind).map_or(&[][..], Vec::as_slice);
+        for pool in own.iter().filter(|p| pools.contains(**p)) {
             let Some(cap) = self.held.capacity(pool) else {
                 continue;
             };
@@ -145,12 +151,11 @@ impl<'a, 'h> Decls<'a, 'h> {
     ) -> (u64, String) {
         let mut total = 0;
         let mut terms = Vec::new();
-        let mut seen = Vec::new();
+        let mut seen = std::collections::HashSet::new();
         for &kind in kinds {
-            if seen.contains(&kind) {
+            if !seen.insert(kind) {
                 continue;
             }
-            seen.push(kind);
             let single = program.symbols.kinds.get(kind).is_none_or(|k| !k.pooled());
             if let Some((n, t)) = self.count(kind, single, room) {
                 total += n;
@@ -198,7 +203,7 @@ fn scene_sprites<'a>(
     // A second line is D-SETTING-TWICE (voices.rs); the first rules.
     let Some(cycle) = scene.sprites_setting() else {
         let mut shown: Vec<&str> = hold.kinds.iter().copied().collect();
-        shown.sort_by_key(|k| decls.kinds.iter().position(|d| d == k));
+        shown.sort_by_key(|k| decls.order.get(k).copied());
         let (count, sum) = decls.sum(program, &shown, &room);
         if count > TABLE {
             let (start, end) = (name.token.start, name.token.end());

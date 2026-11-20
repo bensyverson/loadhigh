@@ -414,8 +414,13 @@ impl<'a> Decls<'a, '_> {
     fn rng_seed(&mut self, item: &Item<'a>, name: &str) {
         let node = Node::new(item.syntax(), item.source_text());
         let source = item.source_text();
-        if !item.item_words().iter().any(|w| w.text == "seeded")
-            && let Some(at) = item.name()
+        // `seeded` is no reserved word, so a stream may be named it: the
+        // seed word is the one after the name (`rng seeded seeded 5`).
+        if let Some(at) = item.name()
+            && !item
+                .item_words()
+                .iter()
+                .any(|w| w.token.start > at.token.start && w.text == "seeded")
         {
             let end = at.token.end();
             let d = Diagnostic::from_catalog(

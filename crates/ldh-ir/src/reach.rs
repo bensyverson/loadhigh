@@ -11,7 +11,8 @@
 //! walk (question 810 (b); [`crate::spawns`]).
 
 use crate::ast::{
-    self, Arg, CallableDecl, CallableId, Callee, Clause, ExprKind, StmtKind, TemplatePart,
+    self, Arg, CallableDecl, CallableId, Callee, Clause, ExprKind, ForSource, KillTarget,
+    MenuOption, MenuSource, Music, PlaceBase, PlaceSeg, Speed, StmtKind, TemplatePart,
 };
 
 /// Every statement of a block and its nested blocks, in order.
@@ -199,9 +200,13 @@ fn stmt_calls(p: &ast::Program, s: &ast::Stmt, out: &mut Vec<CallableId>) {
 pub fn stmt_roots(s: &ast::Stmt) -> Vec<&ast::Expr> {
     let mut roots: Vec<&ast::Expr> = Vec::new();
     match &s.kind {
-        StmtKind::Let { value, .. } | StmtKind::Assign { value, .. } => roots.push(value),
+        StmtKind::Let { value, .. } => roots.push(value),
+        StmtKind::Assign { place, value } => {
+            roots.push(value);
+            roots.extend(place_exprs(place));
+        }
         StmtKind::Destructure { bindings } => roots.extend(bindings.iter().map(|(_, v)| v)),
-        StmtKind::Call(c) => roots.extend(call_args(c)),
+        StmtKind::Call(c) => roots.extend(call_exprs(c)),
         StmtKind::If { clauses, .. } | StmtKind::Guard { clauses, .. } => {
             roots.extend(clauses.iter().map(|c| match c {
                 Clause::Test(x) | Clause::Let { value: x, .. } => x,
@@ -216,23 +221,107 @@ pub fn stmt_roots(s: &ast::Stmt) -> Vec<&ast::Expr> {
             roots.extend(max);
         }
         StmtKind::Repeat { count, .. } => roots.push(count),
-        StmtKind::Return(Some(x)) | StmtKind::Play(x) => roots.push(x),
-        StmtKind::Await(ast::Wait::Task(c)) => roots.extend(call_args(c)),
+        StmtKind::For { source, .. } => match source {
+            ForSource::Range { from, to, .. } => roots.extend([from, to]),
+            ForSource::Elements { source, .. } => roots.push(source),
+            ForSource::Pool { pool, .. } => roots.push(pool),
+            ForSource::Protocol { .. } | ForSource::Table { .. } => {}
+        },
+        StmtKind::Return(Some(x))
+        | StmtKind::Play(x)
+        | StmtKind::Kill(KillTarget::Actor(x))
+        | StmtKind::Music(Music::Play(x)) => roots.push(x),
+        StmtKind::Await(w) => roots.extend(wait_exprs(w)),
         StmtKind::Spawn { spawn, .. } => roots.extend(spawn.args.iter().map(|a| &a.value)),
         StmtKind::Emit { args, .. } => roots.extend(args),
         StmtKind::Wait(ast::WaitFor::Frames(x) | ast::WaitFor::Until(x)) => roots.push(x),
-        StmtKind::Text(t) => roots.extend([&t.text, &t.x, &t.y]),
-        _ => {}
+        StmtKind::Text(t) => {
+            roots.extend([&t.text, &t.x, &t.y]);
+            roots.extend(speed_expr(t.speed.as_ref()));
+        }
+        // Not scene code: a test's statements drive a built program and
+        // are read by the harness (`TestStmt`).
+        StmtKind::Error
+        | StmtKind::Break
+        | StmtKind::Continue
+        | StmtKind::Return(None)
+        | StmtKind::Wait(_)
+        | StmtKind::Race { .. }
+        | StmtKind::Par { .. }
+        | StmtKind::Kill(KillTarget::SelfActor)
+        | StmtKind::Goto { .. }
+        | StmtKind::Cut { .. }
+        | StmtKind::Suspend { .. }
+        | StmtKind::AllowTear(_)
+        | StmtKind::Music(Music::Stop | Music::Pause)
+        | StmtKind::Anim(_)
+        | StmtKind::Test(_) => {}
     }
     roots
 }
 
-/// A call's by-value arguments.
-fn call_args(c: &ast::Call) -> impl Iterator<Item = &ast::Expr> {
-    c.args.iter().filter_map(|a| match a {
-        Arg::Value(x) => Some(x),
-        Arg::Inout(_) => None,
-    })
+/// A call's operand expressions: its by-value arguments, and the index
+/// and receiver expressions inside the place of an `&p` argument
+/// (`bump(&xs[Q().b])`).
+fn call_exprs(c: &ast::Call) -> Vec<&ast::Expr> {
+    let mut out = Vec::new();
+    for a in &c.args {
+        match a {
+            Arg::Value(x) => out.push(x),
+            Arg::Inout(p) => out.extend(place_exprs(p)),
+        }
+    }
+    out
+}
+
+/// The expressions a place holds: the actor a field is of, and each index.
+pub fn place_exprs(p: &ast::Place) -> Vec<&ast::Expr> {
+    let mut out = Vec::new();
+    if let PlaceBase::ActorField { actor, .. } = &p.base {
+        out.push(&**actor);
+    }
+    for seg in &p.segs {
+        if let PlaceSeg::Index { index, .. } = seg {
+            out.push(&**index);
+        }
+    }
+    out
+}
+
+/// A `speed n` option's expression.
+fn speed_expr(s: Option<&Speed>) -> Option<&ast::Expr> {
+    match s {
+        Some(Speed::Frames(x)) => Some(x),
+        Some(Speed::Max) | None => None,
+    }
+}
+
+/// What a wait reads: a task call's operands, a `say`'s and a `dialog`'s
+/// text and options, a fade's length, a menu's items and options.
+fn wait_exprs(w: &ast::Wait) -> Vec<&ast::Expr> {
+    match w {
+        ast::Wait::Task(c) => call_exprs(c),
+        ast::Wait::Say { text, speed } => std::iter::once(text)
+            .chain(speed_expr(speed.as_ref()))
+            .collect(),
+        ast::Wait::Fade { frames, .. } => vec![frames],
+        ast::Wait::Dialog { text, choice } => std::iter::once(text).chain(choice).collect(),
+        ast::Wait::Menu(m) => {
+            let mut out: Vec<&ast::Expr> = match &m.source {
+                MenuSource::Items(xs) => xs.iter().collect(),
+                MenuSource::Targets(x) => vec![x],
+            };
+            for o in &m.options {
+                match o {
+                    MenuOption::At { x, y } => out.extend([x, y]),
+                    MenuOption::Disabled(xs) => out.extend(xs),
+                    MenuOption::Start(x) => out.push(x),
+                    MenuOption::Wrap | MenuOption::Axis(_) | MenuOption::Cursor(_) => {}
+                }
+            }
+            out
+        }
+    }
 }
 
 /// A statement's calls as they are collected: each default is followed
@@ -248,7 +337,7 @@ impl Calls<'_, '_> {
         if let Callee::Fn(id) | Callee::Proc(id) | Callee::Task(id) = c.callee {
             self.out.push(id);
         }
-        for x in call_args(c) {
+        for x in call_exprs(c) {
             self.expr(x);
         }
     }
@@ -256,6 +345,10 @@ impl Calls<'_, '_> {
     fn wait(&mut self, w: &ast::Wait) {
         if let ast::Wait::Task(c) = w {
             self.call(c);
+        } else {
+            for x in wait_exprs(w) {
+                self.expr(x);
+            }
         }
     }
 
@@ -281,15 +374,13 @@ impl Calls<'_, '_> {
     }
 }
 
-/// An expression's operands: a call's by-value arguments, an `await`ed
-/// task's, a template's holes, and every subexpression.
+/// An expression's operands: a call's arguments (the places of its `&p`
+/// ones included), what an `await` reads, a template's holes, and every
+/// subexpression.
 pub fn expr_children(e: &ast::Expr) -> Vec<&ast::Expr> {
     match &e.kind {
-        ExprKind::Call(c) | ExprKind::ChainCall(c) => call_args(c).collect(),
-        ExprKind::Await(w) => match &**w {
-            ast::Wait::Task(c) => call_args(c).collect(),
-            _ => Vec::new(),
-        },
+        ExprKind::Call(c) | ExprKind::ChainCall(c) => call_exprs(c),
+        ExprKind::Await(w) => wait_exprs(w),
         ExprKind::Spawn(sp) => sp.args.iter().map(|a| &a.value).collect(),
         ExprKind::Template(parts) => parts
             .iter()

@@ -114,18 +114,18 @@ fn fact(
             None => Some(format!("a start that names no scene: {name}")),
         },
         ItemKind::Rng => {
-            let seed = int_after(node, "seeded");
+            let seed = rng_seed(node);
             let r = named(&mut prog.rngs, &index.rngs, name)?;
             match seed {
-                None if !node.has_word("seeded") => None,
-                Some(v) => match u16::try_from(v) {
+                None => None,
+                Some(Some(v)) => match u16::try_from(v) {
                     Ok(v) => {
                         r.seed = Some(v);
                         None
                     }
                     Err(_) => Some(format!("an rng seed past a u16: {name}")),
                 },
-                None => Some(format!("an rng seed that is no integer: {name}")),
+                Some(None) => Some(format!("an rng seed that is no integer: {name}")),
             }
         }
         ItemKind::Pool => {
@@ -224,9 +224,24 @@ fn token_after_bracket(node: Node<'_>) -> Option<&str> {
     Some(inside.trim())
 }
 
-/// The integer right after word `word` among `node`'s own tokens.
-fn int_after(node: Node<'_>, word: &str) -> Option<i64> {
-    crate::expr::parse_int(token_after(node, word, TokenKind::Int)?)
+/// An `rng` item's seed: None with no `seeded`, else its integer if one
+/// follows. `seeded` is no reserved word (02), so it is read in the seed
+/// position, after `rng` and the stream's name (`rng seeded seeded 5`).
+fn rng_seed(node: Node<'_>) -> Option<Option<i64>> {
+    let (start, _) = node.range();
+    let text = node.text();
+    let mut tokens = node
+        .tokens()
+        .skip(2)
+        .map(|t| (t.kind, &text[t.start - start..t.end() - start]));
+    let (kind, word) = tokens.next()?;
+    if kind != TokenKind::Ident || word != "seeded" {
+        return None;
+    }
+    Some(match tokens.next() {
+        Some((TokenKind::Int, t)) => crate::expr::parse_int(t),
+        _ => None,
+    })
 }
 
 /// The string right after word `word` among `node`'s own tokens, its

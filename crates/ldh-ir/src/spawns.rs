@@ -55,17 +55,28 @@ pub struct SceneSpawn {
 /// The maps `scene`'s `map` setting can show, and the index that chooses
 /// among them at the scene's start: one named map and no index, or the
 /// elements of a top-level `let` array of named maps and the index into
-/// it. None for a scene with no `map`, or a value of another form.
+/// it. None for a scene with no `map`, or a value of another form: the
+/// forms the lowering builds (ldh-lower scene_maps.rs refuses the rest).
 pub fn map_options<'p>(
     p: &'p ast::Program,
     scene: &'p ast::SceneDecl,
+) -> Option<(Vec<AssetId>, Option<&'p ast::Expr>)> {
+    options(p, scene, false)
+}
+
+/// [`map_options`], and with `follow` a `let` handle read as the map it
+/// holds (`let L = two` then `map L`, an array's element likewise).
+fn options<'p>(
+    p: &'p ast::Program,
+    scene: &'p ast::SceneDecl,
+    follow: bool,
 ) -> Option<(Vec<AssetId>, Option<&'p ast::Expr>)> {
     let e = scene.settings.iter().find_map(|s| match s {
         SceneSetting::Map(e) => Some(e),
         _ => None,
     })?;
+    let asset = |e: &ast::Expr| map_named(p, e, follow);
     match &e.kind {
-        ExprKind::Name(Name::Asset(a)) => Some((vec![*a], None)),
         ExprKind::Index { base, index } => {
             let ExprKind::Name(Name::Global(g)) = base.kind else {
                 return None;
@@ -77,22 +88,38 @@ pub fn map_options<'p>(
             let ExprKind::Array(items) = &d.value.as_ref()?.kind else {
                 return None;
             };
-            let maps = items
-                .iter()
-                .map(|i| match i.kind {
-                    ExprKind::Name(Name::Asset(a)) => Some(a),
-                    _ => None,
-                })
-                .collect::<Option<Vec<_>>>()?;
+            let maps = items.iter().map(asset).collect::<Option<Vec<_>>>()?;
             Some((maps, Some(index.as_ref())))
         }
-        _ => None,
+        _ => Some((vec![asset(e)?], None)),
     }
 }
 
-/// The (kind, pool) of every legend entry of every map `scene` can show.
+/// The map asset `e` names: its name, and with `follow` the `let` it
+/// names, through any chain of them.
+fn map_named<'a>(p: &'a ast::Program, mut e: &'a ast::Expr, follow: bool) -> Option<AssetId> {
+    // A `let` chain is acyclic (a cycle is D-CONST-CYCLE), but this reads
+    // refused programs' trees too: bounded by the globals.
+    for _ in 0..=p.globals.len() {
+        match &e.kind {
+            ExprKind::Name(Name::Asset(a)) => return Some(*a),
+            ExprKind::Name(Name::Global(g)) if follow => {
+                let d = p.globals.get(g.index())?;
+                if d.mutability != Mutability::Let {
+                    return None;
+                }
+                e = d.value.as_ref()?;
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// The (kind, pool) of every legend entry of every map `scene` can show:
+/// those [`map_options`] reads, and a `let` handle's map.
 pub fn legend_spawns(p: &ast::Program, scene: &ast::SceneDecl) -> Vec<(KindId, Option<PoolId>)> {
-    map_options(p, scene)
+    options(p, scene, true)
         .map(|(maps, _)| maps)
         .unwrap_or_default()
         .into_iter()

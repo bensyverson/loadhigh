@@ -22,11 +22,16 @@ pub(super) fn summaries(p: &ast::Program) -> Vec<Summary> {
         params: HashMap::new(),
     };
     for (i, d) in p.scenes.iter().enumerate() {
-        let s = b.owner(d.fields.iter(), &d.handlers, &d.script);
+        let s = b.owner(d.fields.iter(), &d.settings, &d.handlers, &d.script);
         b.summaries[i] = s;
     }
     for (i, d) in p.kinds.iter().enumerate() {
-        let s = b.owner(d.fields.iter().map(|f| &f.decl), &d.handlers, &d.script);
+        let s = b.owner(
+            d.fields.iter().map(|f| &f.decl),
+            &[],
+            &d.handlers,
+            &d.script,
+        );
         b.summaries[p.scenes.len() + i] = s;
     }
     for (i, d) in p.callables.iter().enumerate() {
@@ -101,10 +106,13 @@ impl<'p> Build<'p> {
 
     /// An owner's code: each field's default, or with none its type's
     /// defaults (04 ▸ Power-on: a scene's fields at its start, an actor's
-    /// at its spawn), then each handler's body and its script.
+    /// at its spawn), a scene's `map` expression (its index runs at the
+    /// start), then each handler's test (`on press a when …`, `when …`)
+    /// and body, and its script.
     fn owner<'f>(
         &mut self,
         fields: impl Iterator<Item = &'f ast::FieldDecl>,
+        settings: &[ast::SceneSetting],
         handlers: &[ast::Handler],
         script: &ast::Body,
     ) -> Summary {
@@ -115,7 +123,18 @@ impl<'p> Build<'p> {
                 None => self.type_start(&f.ty, &mut s),
             }
         }
+        for setting in settings {
+            if let ast::SceneSetting::Map(e) = setting {
+                self.expr(e, &mut s);
+            }
+        }
         for h in handlers {
+            if let Some(when) = &h.when {
+                self.expr(when, &mut s);
+            }
+            if let ast::Trigger::When(when) = &h.trigger {
+                self.expr(when, &mut s);
+            }
             self.block(&h.body.block, &mut s);
         }
         self.block(&script.block, &mut s);
@@ -262,7 +281,8 @@ impl<'p> Build<'p> {
                 if let Callee::Proc(to) | Callee::Task(to) = c.callee {
                     for (j, a) in c.args.iter().enumerate() {
                         if let Arg::Value(x) = a
-                            && matches!(x.kind, ExprKind::Name(Name::Param(n)) if n == i)
+                            && arg_leaves(x)
+                                .any(|x| matches!(x.kind, ExprKind::Name(Name::Param(n)) if n == i))
                         {
                             onward.push((to, ParamIx(j as u32)));
                         }
@@ -276,22 +296,31 @@ impl<'p> Build<'p> {
     }
 }
 
-/// The declared pools argument `x` can be: a pool's name, or either
-/// branch of an `if` (ldh-check pool_param.rs ▸ arg_names; parentheses
-/// leave no node in the typed AST).
-fn arg_pools(x: &ast::Expr) -> Vec<PoolId> {
+/// The expressions a pool argument `x` can be: itself, or for an `if`
+/// either branch's (ldh-check pool_param.rs ▸ arg_names; parentheses leave
+/// no node in the typed AST).
+fn arg_leaves(x: &ast::Expr) -> impl Iterator<Item = &ast::Expr> {
     let mut out = Vec::new();
     let mut todo = vec![x];
     while let Some(x) = todo.pop() {
         match &x.kind {
-            ExprKind::Name(Name::Pool(p)) => out.push(*p),
             ExprKind::If {
                 then, otherwise, ..
             } => todo.extend([&**then, &**otherwise]),
-            _ => {}
+            _ => out.push(x),
         }
     }
-    out
+    out.into_iter()
+}
+
+/// The declared pools argument `x` can be.
+fn arg_pools(x: &ast::Expr) -> Vec<PoolId> {
+    arg_leaves(x)
+        .filter_map(|x| match x.kind {
+            ExprKind::Name(Name::Pool(p)) => Some(p),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The (kind, place) a spawn of a kind fills; none for a protocol's,
