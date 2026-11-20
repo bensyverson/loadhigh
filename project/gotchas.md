@@ -268,10 +268,6 @@ crates/ldh/tests/it/cli_budget.rs finds gbcli beside the repo (an ancestor's `gb
 
 In a harness worktree `scripts/hooks/pre-commit` stops at its first step, `agents check`, with "source is not in the cache … run `agents sync`" (names64, queue64), while the same hook passes on main. Agents ran the hook's later steps by hand; brief them to do that (from `cargo fmt` on, with `LDH_GBCLI` set) rather than run `agents sync` in a worktree.
 
-## 2026-11-20 — The pre-commit hook was not installed on the M5 Pro
-
-After the 2026-11-19 move, `git config core.hooksPath` was unset in the main checkout, so commits ran no gate (seven of the sixty-fourth session's), and `agents check` needed `agents sync` to fill its cache. A design-block move went unfrozen and ldh-lower's lib.rs unformatted meanwhile. On a new machine: `git config core.hooksPath scripts/hooks`, then `agents sync`.
-
 ## 2026-11-20 — A new expression position must reach `stmt_roots` and `expr_children`, or the spawn index misses it
 
 The spawn index (ldh-ir spawns.rs) and the lowering's walks read a statement's expressions only through ldh-ir reach.rs ▸ `stmt_roots` and an expression's operands only through `expr_children`; a position they omit (rv179 F1: a `for` source, an index inside an assigned or `&` place, a `kill` or `await say/fade/menu/dialog` operand, a `text` speed) hides every default and spawn in it (a proc call reaches such a position only through a default, D-PROC-IN-EXPRESSION). A handler's `when` and a scene's `map` index stand outside any block: spawns_build.rs ▸ `owner` reads them. `stmt_roots` now matches every `StmtKind` without a wildcard, so a new statement form is a compile error there. A test's `TestStmt`s are left out on purpose (not scene code), and `music NAME` and `play NAME` take names, so they hold no call.
