@@ -217,11 +217,26 @@ fn arm(a: &mut Asm, si: usize, pieces: &[Piece], j: usize) {
         a.op(format!("ld a, HIGH({after})"));
         a.op("ld [wRasterAfter + 1], a");
     }
+    let lyc = next.map(|n| n.st.first - 1);
     a.op(format!(
         "ld a, {}",
-        next.map_or("$FF".to_owned(), |n| (n.st.first - 1).to_string())
+        lyc.map_or("$FF".to_owned(), |l| l.to_string())
     ));
     a.op("ldh [rLYC], a");
+    if let (Some(lyc), false, true) = (lyc, lines, j > 0) {
+        // An entry whose HBlank ran short (a long line, or a split's
+        // LCDC write) may write LYC after its line began, one line after
+        // its own for a stretch of one line, and no request follows:
+        // raised here, the next entry runs on this one's return and
+        // waits for the line's HBlank (review rv192 F4). A request the
+        // line's start raised is the same bit.
+        a.op("ldh a, [rLY]");
+        a.op(format!("cp {lyc}"));
+        a.op("jr nz, .armed");
+        a.op("ld hl, rIF");
+        a.op("set 1, [hl]");
+        a.label(".armed");
+    }
     if j == 0 && !lines {
         // The source a stretch of fixed values keeps; a DMG STAT write
         // raises a spurious request.

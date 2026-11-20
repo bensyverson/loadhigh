@@ -377,10 +377,11 @@ fn hud_band_cases(prefix: &str, settings: &str, cases: &[(&str, String, bool)]) 
 /// one-line stretch at 16. The split entry writes LCDC (objects on)
 /// after the scroll, so on frames whose line 15 draws long its arming
 /// writes LYC = 16 just after line 16 began (gbcli: `rLYC 16` at line 16,
-/// tick 8, from RasterEntry0_1); no LYC interrupt follows, the entry at 16
-/// never runs, and every line from 17 keeps line 16's scroll.
+/// tick 8, from RasterEntry0_1); no LYC interrupt followed, the entry at 16
+/// never ran, and every line from 17 kept line 16's scroll. The entry now
+/// raises the request itself when LY already matches (patterns.md Errata
+/// 327).
 #[test]
-#[ignore = "red probe: review rv192 F4"]
 fn rv192_top_hud_split_then_an_entry_on_the_next_line() {
     let by = |e: &str| format!("WAVE[(line +% t{e}) & 31]");
     let cases = vec![
