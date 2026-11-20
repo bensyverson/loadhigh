@@ -67,6 +67,7 @@ ldh help <CODE> shows one code's page:
   D-EVENT-CYCLE                    error    emit {event} → {path}
   D-EMIT-MISMATCH                  error    emit {event} passes {count}; event {event} declares {first} at {at}
   D-FINALLY-EFFECT                 error    finally block calls {effect}
+  D-DEFAULT-SPAWNS-OWN-KIND        error    the default of {field} runs {call}, which spawns another {kind} at :{line} in {proc} before this one is made
   D-BREAK-OUTSIDE-LOOP             error    {word} is outside any loop
   D-ROM-WRITE                      error    {place} is in ROM
   D-WRITES-EXCEED-BUDGET           error    {stmt} writes {bytes} bytes in {entries} entries, {bytes} + {entries} × {e} + {h} = {total} in one tick; the budget is {b} outside a cut

@@ -216,6 +216,10 @@ const EXAMPLES: &[(&str, &str)] = &[
         "D-LEGEND-SPAWN-SINGLE",
         include_str!("../text/codes/D-LEGEND-SPAWN-SINGLE.md"),
     ),
+    (
+        "D-DEFAULT-SPAWNS-OWN-KIND",
+        include_str!("../text/codes/D-DEFAULT-SPAWNS-OWN-KIND.md"),
+    ),
 ];
 
 /// The page of `code`.

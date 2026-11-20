@@ -46,6 +46,7 @@ mod cut_over;
 mod decl_post_pass;
 mod declared_events;
 mod default_effects;
+mod default_spawns;
 mod depth;
 mod dialog_choice;
 mod early_exit_linear;

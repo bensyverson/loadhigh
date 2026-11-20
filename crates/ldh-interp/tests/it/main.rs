@@ -17,6 +17,7 @@ mod fiftieth;
 mod fixed_rows;
 mod framebuffer;
 mod games;
+mod hole_names;
 mod hud_overlay;
 mod kill366;
 mod kpool_probes;

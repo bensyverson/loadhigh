@@ -10,6 +10,7 @@ mod calls;
 mod cfg;
 mod closed;
 mod closure;
+mod default_spawns;
 mod emit_cycles;
 mod emit_graph;
 mod env;
@@ -89,6 +90,7 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
     };
     diags.extend(callables::check(&ctx, &cycles));
     diags.extend(emit_cycles::check(&ctx));
+    diags.extend(default_spawns::check(&ctx));
     let killable = refwait::killable(program, &bodies, &locals);
     let tearing = budget::tearing_scenes(program);
     let mut stale_refs = HashSet::new();

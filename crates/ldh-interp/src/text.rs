@@ -12,9 +12,10 @@
 //! field, a table cell, and every index that is not a local or a parameter
 //! (round 4, question 602 (b)). A constant or a member cannot change, so
 //! its value is kept. A hole of type `text` shows that text; a number
-//! shows in decimal, by its format.
+//! shows in decimal, by its format; an enum member, `Dir`'s included, or a
+//! table's row by its name.
 
-use ldh_ir::ast::{Conversion, Expr, Glyphs, KindId, TableId, Type};
+use ldh_ir::ast::{Conversion, EnumId, Expr, Glyph, Glyphs, KindId, TableId, Type};
 
 use crate::error::{DebugCheck, R, Unsupported};
 use crate::exec::Exec;
@@ -101,10 +102,24 @@ pub enum HoleKind {
     /// An integer or a typed index, in decimal.
     Integer,
     Text,
-    /// An enum member's or a row's name, a fixed-point value: not drawn
-    /// yet.
+    /// An enum member, `Dir`'s included, or a table's row: by its name
+    /// (03 ▸ Templates ▸ Formats).
+    Name(Named),
+    /// A `bool`, a fixed-point value (question 789), a tile, a frame, an
+    /// animation, a record, …: not drawn yet.
     Other,
 }
+
+/// What a named hole's value names a member of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Named {
+    Enum(EnumId),
+    Dir,
+    Row(TableId),
+}
+
+/// The members of `Dir`, by tag (ldh-ir's printer's order).
+const DIR_MEMBERS: [&str; 4] = ["up", "down", "left", "right"];
 
 impl HoleKind {
     pub fn of(ty: &Type) -> HoleKind {
@@ -112,6 +127,9 @@ impl HoleKind {
             Type::Scalar(s) if s.integer() => HoleKind::Integer,
             Type::Index(..) => HoleKind::Integer,
             Type::Text => HoleKind::Text,
+            Type::Enum(e) => HoleKind::Name(Named::Enum(*e)),
+            Type::Dir => HoleKind::Name(Named::Dir),
+            Type::Row(t, _) => HoleKind::Name(Named::Row(*t)),
             _ => HoleKind::Other,
         }
     }
@@ -324,7 +342,31 @@ impl<'a> Exec<'_, 'a> {
                 self.shallower(crate::depth::TEXT_WEIGHT);
                 shown
             }
+            (HoleKind::Name(of), Val::Num(n)) if format.is_none() => {
+                match self.member_name(of, n.raw()) {
+                    Some(name) => out.glyphs(&Glyphs(name.chars().map(Glyph::Char).collect()), at),
+                    None => out.value(v, HoleKind::Other, format, at),
+                }
+            }
             _ => out.value(v, kind, format, at),
+        }
+    }
+
+    /// The name of member or row `raw` of `of`: None for a row written
+    /// with no name, or a value past the members.
+    fn member_name(&self, of: Named, raw: i64) -> Option<&str> {
+        let i = usize::try_from(raw).ok()?;
+        match of {
+            Named::Enum(e) => self.model.typed.enums[e.index()]
+                .members
+                .get(i)
+                .map(String::as_str),
+            Named::Dir => DIR_MEMBERS.get(i).copied(),
+            Named::Row(t) => self.model.typed.tables[t.index()]
+                .rows
+                .get(i)?
+                .name
+                .as_deref(),
         }
     }
 

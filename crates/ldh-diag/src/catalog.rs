@@ -425,6 +425,10 @@ catalog! {
         [("effect", "goto")],
         also "finally block calls {call}, which reaches {stmt} in {proc} at :{line}",
         [("call", "die()"), ("stmt", "kill"), ("proc", "die"), ("line", "12"), ("effect", "call to die()")];
+    DefaultSpawnsOwnKind = "D-DEFAULT-SPAWNS-OWN-KIND", Never,
+        "the default of {field} runs {call}, which spawns another {kind} at :{line} in {proc} before this one is made",
+        "give {field} a default that spawns nothing, and spawn the other {kind} from {kind}'s script, which runs once this one is made",
+        [("field", "Shot.k"), ("call", "more()"), ("kind", "Shot"), ("line", "8"), ("proc", "proc more")];
     BreakOutsideLoop = "D-BREAK-OUTSIDE-LOOP", Never,
         "{word} is outside any loop",
         "delete the {word}, or write it inside the loop it should leave",

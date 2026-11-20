@@ -114,23 +114,24 @@ fn rv109_a_dialog_with_a_short_choice_row_ends() {
 }
 
 /// A recycling spawn from inside a new member's default, into the same
-/// full one-slot pool: the only slot holds the half-made member (reserved,
-/// not yet in the spawn order), so replaced.rs ▸ recycle finds no oldest
-/// and gives None, and spawn_in returns no reference, though 04 ▸ 3 says
-/// a recycling pool's spawn cannot fail and types `let b = spawn … in
-/// shots` as `Shot`, not `Shot?`. Reading `b.hp` then reads a field
-/// through `none`: the run stops at tick 0 with the debug check
-/// `dead_actor`, though nothing was killed.
+/// full one-slot pool, whose only slot holds the half-made member
+/// (reserved, not yet in the spawn order): replaced.rs ▸ recycle found no
+/// oldest and gave None, though 04 ▸ 3 says a recycling pool's spawn
+/// cannot fail, and reading `b.hp` stopped the run with `dead_actor` (rv109
+/// F3). Refused since rulings ▸ Hundred-seventh round 4 (leaf `PWjDxd`): a
+/// kind's field default may not spawn its own kind, so the interpreter
+/// does not run it.
 #[test]
-#[ignore = "rv109 F3: a recycling spawn whose pool's only slot is half made gives none, a dead_actor stop"]
 fn rv109_a_recycling_spawn_from_a_half_made_members_default() {
     let src = "var go: u8 = 0\nvar got: u8 = 0\n\
                proc more() -> u8 {\n  if go == 1 {\n    go = 0\n    let b = spawn Shot(hp: 5) in shots\n    got = b.hp + 1\n  }\n  return 3\n}\n\
                actor Shot 8x8 {\n  hp: u8 = 0\n  k: u8 = more()\n  loop { yield }\n}\n\
                pool shots: Shot[1] recycle\n\
                scene S {\n  go = 1\n  spawn Shot(hp: 1) in shots\n  loop { yield }\n}\nstart S\n";
-    let r = outcome(src, 3, &[]).unwrap_or_else(|e| panic!("{e:?}"));
-    assert_eq!(var(&r, "got"), 6);
+    crate::support::not_run(
+        &parse_clean("t.ldh", &format!("{HEAD}{src}")),
+        "D-DEFAULT-SPAWNS-OWN-KIND",
+    );
 }
 
 /// Sound: a text at a run-time row inside the message box, or a bottom

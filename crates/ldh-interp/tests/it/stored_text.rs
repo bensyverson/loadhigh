@@ -13,21 +13,6 @@ use ldh_interp::RunError;
 use crate::support::{input, not_run, parse_clean, run_shaped};
 use crate::waits::passes;
 
-/// What running `src` for 2 ticks stops with, its records carrying
-/// `display`, so a text the interpreter cannot draw stops it (draw.rs ▸
-/// text_glyphs passes over one elsewhere).
-fn stop(src: &str) -> String {
-    let files = parse_clean("t.ldh", src);
-    let shape = ldh_interp::TraceShape {
-        display: true,
-        ..Default::default()
-    };
-    match run_shaped(&files, &input(2, &[]), shape) {
-        Err(RunError::Unsupported(u)) => u.what.to_owned(),
-        other => panic!("expected a stop, got {other:?}"),
-    }
-}
-
 /// A record with a `text` field is stored, built and shown; a field left
 /// with no initializer starts as the empty text.
 #[test]
@@ -254,22 +239,25 @@ start S
 }
 
 /// An enum's hole shows its member's name (03 ▸ Templates ▸ Formats),
-/// which the interpreter does not draw yet: it stops rather than draw the
-/// member's index, which it drew.
+/// never the member's index, which it once drew; until leaf `A85Bqk` it
+/// stopped there (hole_names.rs has the rest).
 #[test]
-fn an_enum_hole_stops_rather_than_show_its_index() {
-    let what = stop(
-        "game G { target: dmg, edition: 1 }
-enum E { a, b }
+fn an_enum_hole_shows_its_name_not_its_index() {
+    passes(
+        "enum E { a, b }
 var e: E = E.b
 scene S {
-  text \"{e}\" at (0, 0)
+  text \"[{e}]\" at (0, 0)
   wait 100
 }
 start S
+test T \"name\" in S {
+  tick 2
+  expect shown(\"[b]\")
+  expect !shown(\"[1]\")
+}
 ",
     );
-    assert!(what.contains("hole"), "{what}");
 }
 
 /// A stored template's holes are read where it is shown, so they do not

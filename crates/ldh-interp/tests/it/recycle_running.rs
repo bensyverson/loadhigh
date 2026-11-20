@@ -188,8 +188,11 @@ fn a_second_recycle_of_the_slot_before_the_old_trail_regains_control() {
 }
 
 /// The new member's default calls a proc that spawns into the same full
-/// pool, replacing its other member, which is waiting: that member's
-/// `finally` runs at once, and the old trail's when it regains control.
+/// pool: refused since rulings ▸ Hundred-seventh round 4 (leaf `PWjDxd`),
+/// a kind's field default spawning its own kind, so the interpreter does
+/// not run it. It ran: the spawn replaced the pool's other member, which
+/// was waiting, its `finally` running at once and the old trail's when it
+/// regained control.
 #[test]
 fn the_new_members_default_spawns_into_the_pool() {
     let src = "var fin: u8 = 0\nvar finb: u8 = 0\nvar after: u8 = 0\nvar go: u8 = 0\n\
@@ -197,16 +200,10 @@ fn the_new_members_default_spawns_into_the_pool() {
                actor Shot 8x8 {\n  hp: u8 = 0\n  k: u8 = more()\n  if hp == 1 {\n    yield\n    race {\n      go = 1\n      spawn Shot(hp: 9) in shots\n      after = 1\n      wait 99\n    } with {\n      wait 99\n    } finally {\n      fin = hp\n    }\n  }\n  if hp == 2 {\n    race {\n      wait 99\n    } with {\n      wait 99\n    } finally {\n      finb = hp\n    }\n  }\n  loop { yield }\n}\n\
                pool shots: Shot[2] recycle\n\
                scene S {\n  spawn Shot(hp: 1) in shots\n  spawn Shot(hp: 2) in shots\n  loop { yield }\n}\nstart S\n";
-    let r = records(src, 3);
-    assert_eq!(vars(&r, &["fin", "finb", "after"]), [1, 2, 0]);
-    let mut got: Vec<(u8, i64, i64)> = r[2]
-        .actors
-        .iter()
-        .filter(|a| a.kind == "Shot")
-        .map(|a| (a.slot, a.fields["hp"], a.fields["k"]))
-        .collect();
-    got.sort();
-    assert_eq!(got, [(0, 9, 3), (1, 5, 3)]);
+    crate::support::not_run(
+        &parse_clean("t.ldh", &format!("{HEAD}{src}")),
+        "D-DEFAULT-SPAWNS-OWN-KIND",
+    );
 }
 
 /// An `on hit` handler of the oldest member emits, and the handler
