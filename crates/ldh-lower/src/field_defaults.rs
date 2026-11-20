@@ -21,10 +21,9 @@
 //! already), as the interpreter's defaults leave every field below the
 //! kill zero (04 ▸ 3), and a kill of the spawner is seen by the spawner's
 //! own code at the end of its statement holding the spawn (kills.rs ▸
-//! stop_after_spawn; question 366). One that
-//! goes to a scene, runs a `cut` or awaits a task is refused by name:
-//! 04 is silent on it and the interpreter stops the run there (open
-//! question 952).
+//! stop_after_spawn; question 366). One that goes to a scene, runs a
+//! `cut` or awaits a task is D-DEFAULT-NEEDS-TRAIL (question 952 (a)); the
+//! refusal by name here stays behind the checker, as defense in depth.
 
 use ldh_ir::ast::{self, ExprKind, Name, PlaceBase, StmtKind};
 use ldh_ir::lir::{EndAction, ScriptOwner, Term};
@@ -138,9 +137,11 @@ pub(crate) fn assign(d: &ast::FieldDecl, fi: usize) -> Result<ast::Stmt, ast::Or
 }
 
 /// Refuses defaults whose code can go to a scene, run a `cut` or `await` a
-/// task, through any chain of calls: the interpreter stops the run at
-/// them (a stop outside any trail, ldh-interp error.rs ▸ outside_trail),
-/// and 04 does not say what they do, so there is nothing to agree with.
+/// task, through any chain of calls: the checker refuses them
+/// (D-DEFAULT-NEEDS-TRAIL, question 952 (a)), so only a tree whose verdict
+/// was forced reaches this, and the interpreter stops the run at them (a
+/// stop outside any trail, ldh-interp error.rs ▸ outside_trail), so there
+/// is nothing to agree with.
 fn refuse_effects(m: &Model<'_>, stmts: &ast::Block) -> Result<(), LowerError> {
     for d in stmts {
         let mut effect = false;
@@ -150,7 +151,7 @@ fn refuse_effects(m: &Model<'_>, stmts: &ast::Block) -> Result<(), LowerError> {
         });
         if effect {
             return Err(LowerError::Unsupported {
-                what: "a field default whose code can go to a scene, run a `cut` or await a task (04 does not say what it does, and the interpreter stops the run there)".into(),
+                what: "a field default whose code can go to a scene, run a `cut` or await a task (D-DEFAULT-NEEDS-TRAIL: the checker refuses it)".into(),
                 at: m.at(&d.origin),
             });
         }

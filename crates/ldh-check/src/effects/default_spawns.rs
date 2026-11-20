@@ -51,7 +51,7 @@ fn has(set: &Kinds, k: usize) -> bool {
 }
 
 /// What a kind's field runs when a spawn leaves it out.
-enum Root {
+pub(super) enum Root {
     /// Its written default's body.
     Written(usize),
     /// With none, the bodies of its type's defaults, and the construction
@@ -60,16 +60,16 @@ enum Root {
 }
 
 /// A field of a kind whose start runs a default.
-struct FieldRoot<'a> {
-    kind: &'a str,
-    file: usize,
+pub(super) struct FieldRoot<'a> {
+    pub kind: &'a str,
+    pub file: usize,
     /// The field's declaration.
-    field: Node<'a>,
-    root: Root,
+    pub field: Node<'a>,
+    pub root: Root,
 }
 
 impl FieldRoot<'_> {
-    fn bodies(&self) -> &[usize] {
+    pub fn bodies(&self) -> &[usize] {
         match &self.root {
             Root::Written(j) => std::slice::from_ref(j),
             Root::Implied(js, _) => js,
@@ -178,7 +178,10 @@ pub(super) fn check(
 
 /// Each field of each kind, in source order, whose start runs a default:
 /// its written default, or with none its type's.
-fn field_roots<'a>(starts: &Starts<'a>, program: &CheckedProgram<'a>) -> Vec<FieldRoot<'a>> {
+pub(super) fn field_roots<'a>(
+    starts: &Starts<'a>,
+    program: &CheckedProgram<'a>,
+) -> Vec<FieldRoot<'a>> {
     let mut out = Vec::new();
     for (kind, file, fields) in starts.kinds() {
         let sigs = program.symbols.kinds.get(kind).map(|s| &s.fields);
@@ -209,7 +212,7 @@ fn field_roots<'a>(starts: &Starts<'a>, program: &CheckedProgram<'a>) -> Vec<Fie
 /// The construction a field of type `ty` with no default stands for:
 /// `Q()` for a record or an array of them, `U.A()` for a union, its first
 /// variant.
-fn written_as(program: &CheckedProgram<'_>, mut ty: &Ty) -> String {
+pub(super) fn written_as(program: &CheckedProgram<'_>, mut ty: &Ty) -> String {
     while let Ty::Array(e, _) = ty {
         ty = e;
     }
@@ -229,7 +232,7 @@ fn written_as(program: &CheckedProgram<'_>, mut ty: &Ty) -> String {
 }
 
 /// Which bodies the bodies `from` can run, themselves included.
-fn reached_from(from: &[usize], edges: &[Vec<usize>]) -> Vec<bool> {
+pub(super) fn reached_from(from: &[usize], edges: &[Vec<usize>]) -> Vec<bool> {
     let mut reached = vec![false; edges.len()];
     let mut stack = from.to_vec();
     while let Some(v) = stack.pop() {

@@ -244,7 +244,8 @@ fn a_dialogs_choice_stops_rendering_past_the_maps_cells() {
 /// rulings ▸ Ninety-fourth round 1 (question 604 (a)) no text shows more
 /// than a text place holds, the map's cells: 2,048 glyphs stop as
 /// `text_too_long` (this test said they paged on, before the ruling; the
-/// limit's own tests are say_length.rs).
+/// limit's own tests are say_length.rs). Since question 920 (a) the limit
+/// is 128 glyphs, which the check names.
 #[test]
 fn a_say_longer_than_the_maps_cells_stops() {
     let r = stop(&source(
@@ -257,7 +258,7 @@ fn a_say_longer_than_the_maps_cells_stops() {
         matches!(
             r,
             Err(RunError::Debug {
-                check: DebugCheck::SayTooLong { cells: CELLS },
+                check: DebugCheck::SayTooLong { limit: 128 },
                 ..
             })
         ),

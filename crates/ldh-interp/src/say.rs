@@ -111,13 +111,13 @@ impl<'a> Exec<'_, 'a> {
             }
         };
         // A say pages a text longer than its box (04 §7 ▸ Wrapping), but
-        // no text shows more than a text place holds, the map's cells
-        // (question 604 (a)): the render stops one glyph past them.
-        let room = self.map_cells();
-        let glyphs = self.glyphs_within(text, env, base, room)?;
-        if glyphs.len() > room {
-            let cells = u32::try_from(room).unwrap_or(u32::MAX);
-            return Err(DebugCheck::SayTooLong { cells }.into());
+        // shows no more than a text drawn whole may, 128 glyphs (question
+        // 920 (a); 862 (b)): the render stops one glyph past them.
+        let limit = ldh_tables::MAX_TEXT_GLYPHS;
+        let glyphs = self.glyphs_within(text, env, base, usize::from(limit))?;
+        if glyphs.len() > usize::from(limit) {
+            let limit = u32::from(limit);
+            return Err(DebugCheck::SayTooLong { limit }.into());
         }
         let lines: Vec<Vec<char>> = ldh_tables::wrap(&glyphs, |_| 8, ROW_GLYPHS * 8)
             .into_iter()

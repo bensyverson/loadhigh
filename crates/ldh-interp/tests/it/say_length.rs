@@ -1,10 +1,13 @@
-//! One length limit for every rendered text (rulings ▸ Ninety-fourth round
-//! 1, question 604 (a)): a `say` or `dialog` text that shows more glyphs
-//! than a text place's glyph buffer holds (question 603 (a): the hardware
-//! map's cells, 1,024 on `dmg`) stops the run as the debug check
+//! A `say` or `dialog` text that shows more than 128 glyphs, the limit for
+//! a text drawn whole (rulings ▸ Hundred-sixteenth round 1, question 920
+//! (a); question 862 (b)), stops the run as the debug check
 //! `text_too_long`, and its render stops one glyph past the limit, so a
 //! chain of stored texts each showing the one before twice stops fast
-//! rather than rendering 2^n glyphs before its first page.
+//! rather than rendering 2^n glyphs before its first page. The limit was a
+//! text place's glyph buffer, the hardware map's 1,024 cells on `dmg`
+//! (rulings ▸ Ninety-fourth round 1, question 604 (a)), until question 920
+//! (a): the boundary tests moved from 11 links (a[10], 1,024 glyphs) to 8
+//! (a[7], 128), and a say of 1,024 glyphs now stops.
 
 use ldh_interp::{DebugCheck, RunError, TestOutcome};
 
@@ -13,8 +16,8 @@ use crate::waits::outcomes;
 
 const GAME: &str = "game G { target: dmg, edition: 1 }\n";
 
-/// The background map's cells on `dmg`: 32 × 32.
-const CELLS: u32 = 1024;
+/// The most glyphs a say or dialog shows (ldh_tables::MAX_TEXT_GLYPHS).
+const LIMIT: u32 = 128;
 
 /// A chain of `n` stored texts in a top-level array, each naming the one
 /// before twice, so `a[n - 1]` shows 2^(n − 1) glyphs.
@@ -46,7 +49,7 @@ fn too_long(r: Result<(), RunError>) {
         matches!(
             r,
             Err(RunError::Debug {
-                check: DebugCheck::SayTooLong { cells: CELLS },
+                check: DebugCheck::SayTooLong { limit: LIMIT },
                 ..
             })
         ),
@@ -69,7 +72,13 @@ fn a_dialog_past_the_limit_stops_as_text_too_long() {
 
 #[test]
 fn a_say_of_one_glyph_past_the_limit_stops() {
-    too_long(stop(&source(11, "  await say \"{a[10]}!\" speed max\n")));
+    too_long(stop(&source(8, "  await say \"{a[7]}!\" speed max\n")));
+}
+
+/// 1,024 glyphs, the map's cells, paged on before question 920 (a).
+#[test]
+fn a_say_of_the_maps_cells_stops() {
+    too_long(stop(&source(11, "  await say a[10] speed max\n")));
 }
 
 /// The render stops one glyph past the limit, so `a[k]` after it is never
@@ -77,8 +86,8 @@ fn a_say_of_one_glyph_past_the_limit_stops() {
 #[test]
 fn a_says_render_stops_one_glyph_past_the_limit() {
     too_long(stop(&source(
-        11,
-        "  await say \"{a[10]}!{a[k]}\" speed max\n",
+        8,
+        "  await say \"{a[7]}!{a[k]}\" speed max\n",
     )));
 }
 
@@ -86,17 +95,17 @@ fn a_says_render_stops_one_glyph_past_the_limit() {
 /// limit's boundary against an off-by-one.
 #[test]
 fn a_say_of_exactly_the_limit_pages_on() {
-    assert_eq!(stop(&source(11, "  await say a[10] speed max\n")), Ok(()));
+    assert_eq!(stop(&source(8, "  await say a[7] speed max\n")), Ok(()));
 }
 
 /// The check's name and wording, as `--json` and the report give them.
 #[test]
 fn the_check_is_named_text_too_long() {
-    let c = DebugCheck::SayTooLong { cells: CELLS };
+    let c = DebugCheck::SayTooLong { limit: LIMIT };
     assert_eq!(c.name(), "text_too_long");
     assert_eq!(
         c.to_string(),
-        "a say or dialog shows a text of more than 1024 glyphs, more than a text place holds (the hardware's tile map has 1024 cells)"
+        "a say or dialog shows a text of more than 128 glyphs, the most a say or dialog may show"
     );
 }
 
@@ -115,7 +124,7 @@ fn ldh_test_stops_at_it() {
             &o,
             TestOutcome::Stopped {
                 error: RunError::Debug {
-                    check: DebugCheck::SayTooLong { cells: CELLS },
+                    check: DebugCheck::SayTooLong { limit: LIMIT },
                     ..
                 },
                 ..

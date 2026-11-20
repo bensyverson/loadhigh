@@ -188,11 +188,33 @@ impl<'a> Starts<'a> {
         else {
             return Vec::new();
         };
+        self.of_type(program, &field.ty)
+    }
+
+    /// The default bodies a value of type `ty` starts at when written with
+    /// no default (start_reach.rs ▸ of_type): a scene's field's, say.
+    pub fn of_type(&self, program: &CheckedProgram<'a>, ty: &crate::ty::Ty) -> Vec<usize> {
         self.defaults
-            .of_type(program, &field.ty)
+            .of_type(program, ty)
             .iter()
             .map(|d| self.base + d)
             .collect()
+    }
+}
+
+/// The body of scene `scene`'s field default `expr`, in `file`: no body
+/// runs it, since a scene's start does, so it is not among the pass's
+/// bodies (default_trail.rs walks it alone).
+pub(super) fn scene_default<'a>(
+    parse: &'a Parse,
+    file: usize,
+    expr: Node<'a>,
+    scene: &'a str,
+    label: String,
+) -> Body<'a> {
+    Body {
+        scene: Some(scene),
+        ..body(parse, file, expr, scene, None, label)
     }
 }
 

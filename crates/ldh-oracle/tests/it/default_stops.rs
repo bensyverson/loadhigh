@@ -329,9 +329,10 @@ fn a_default_that_emits_runs_the_handlers_before_the_later_defaults() {
     must_agree("dstop-emits", EMITS, &ticks(4));
 }
 
-/// A default that goes to a scene stays refused by name: 04 is silent on
-/// it and the interpreter stops the run at the `goto` (a stop outside any
-/// trail), so there is no behavior to agree with.
+/// A default that goes to a scene is D-DEFAULT-NEEDS-TRAIL (question 952
+/// (a)): it runs outside every trail, so there is no behavior to agree
+/// with. The lowering's refusal by name stays behind the checker as
+/// defense in depth, reached only by a tree whose verdict is forced.
 const GOES: &str = r#"game DefaultGoes { target: dmg, edition: 1 }
 var after: u8 = 0
 var in_b: u8 = 0
@@ -359,11 +360,18 @@ start A
 "#;
 
 #[test]
-fn a_default_that_goes_to_a_scene_is_refused_by_name() {
-    match ldh_lower::lower(&ldh_check::check(&[ldh_syntax::check(
-        "dstop-goto.ldh",
-        GOES,
-    )])) {
+fn a_default_that_goes_to_a_scene_is_refused_by_the_checker_and_by_name() {
+    let parses = [ldh_syntax::check("dstop-goto.ldh", GOES)];
+    let mut checked = ldh_check::check(&parses);
+    let errors: Vec<&str> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == ldh_diag::Severity::Error)
+        .map(|d| d.code.name())
+        .collect();
+    assert_eq!(errors, ["D-DEFAULT-NEEDS-TRAIL"]);
+    checked.typed.verdict = ldh_ir::ast::Verdict::Accepted;
+    match ldh_lower::lower(&checked) {
         Err(ldh_lower::LowerError::Unsupported { what, .. }) => assert!(
             what.contains("a field default whose code can go to a scene"),
             "{what}"

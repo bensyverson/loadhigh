@@ -114,14 +114,14 @@ pub enum DebugCheck {
     /// Hundred-eleventh round 2, question 862 (b); 04 §7): the ROM draws
     /// a text through one queued write from a buffer of that many.
     DrawnTooLong { glyphs: u32, limit: u32 },
-    /// A `say` or `dialog` whose text shows more glyphs than its layer's
-    /// hardware map has `cells` (on `dmg` 1,024), the limit a text place's
-    /// glyph buffer has: one length limit for every rendered text (rulings
-    /// ▸ Ninety-fourth round 1, question 604 (a); the checker refuses the
-    /// known-width case, D-TEXT-TOO-LONG). Raised as the text renders, one
-    /// glyph past the limit, so a chain of stored texts each showing the
-    /// one before twice is never rendered whole.
-    SayTooLong { cells: u32 },
+    /// A `say` or `dialog` whose text shows more than `limit` glyphs, the
+    /// limit for a text drawn whole (128; rulings ▸ Hundred-sixteenth round
+    /// 1, question 920 (a), which lowered it from the map's 1,024 cells of
+    /// question 604 (a)), the most the ROM's say buffer holds; the checker
+    /// refuses the known-width case, D-TEXT-TOO-LONG. Raised as the text
+    /// renders, one glyph past the limit, so a chain of stored texts each
+    /// showing the one before twice is never rendered whole.
+    SayTooLong { limit: u32 },
     /// A scene's field read while another scene runs, through a stored
     /// template's hole or a call the checker cannot follow, which
     /// D-SCENE-NOT-CURRENT refuses where it sees it (03 ▸ Naming a scene's
@@ -314,7 +314,9 @@ pub(crate) enum Fault {
     /// it). Not an error: it unwinds the expression to the statement,
     /// whose `run` stops the trail there (question 352). Where no trail is
     /// running (a field default, a guard), it ends as the Unsupported
-    /// `outside_trail` gives.
+    /// `outside_trail` gives, which the checker means no program to meet:
+    /// a guard's proc is D-PROC-IN-EXPRESSION, and a default's `goto`
+    /// D-DEFAULT-NEEDS-TRAIL (question 952 (a)).
     Stopped(String),
     /// A read reached constant `g`, whose evaluation faulted before the
     /// run (consts.rs ▸ every_constant): the reader faults too, but the

@@ -99,17 +99,18 @@ fn say_run(text: &str) -> Result<(), RunError> {
     run(&files, &input(30, &[])).map(|_| ())
 }
 
-/// 1,024 glyphs whose last is `e` and a combining mark (one glyph,
+/// 128 glyphs whose last is `e` and a combining mark (one glyph,
 /// composed) and an escape: the checker accepts it, and so does the run.
+/// (1,024 until question 920 (a) made 128 a say's limit.)
 #[test]
 fn a_say_at_the_limit_with_a_composed_mark_and_an_escape_runs() {
-    let x = "x".repeat(1021);
+    let x = "x".repeat(125);
     let got = say_run(&format!("{x}\\\"\\u{{42}}e\u{301}"));
     assert!(got.is_ok(), "{got:?}");
 }
 
 /// The same boundary where the checker cannot see the width (an
-/// unformatted hole): 1,024 glyphs run, 1,025 stop as text_too_long.
+/// unformatted hole): 128 glyphs run, 129 stop as text_too_long.
 #[test]
 fn a_say_of_unknown_width_stops_exactly_one_past_the_limit() {
     let run_n = |xs: usize| {
@@ -121,9 +122,9 @@ fn a_say_of_unknown_width_stops_exactly_one_past_the_limit() {
         let files = parse_clean("t.ldh", &src);
         run(&files, &input(30, &[])).map(|_| ())
     };
-    let ok = run_n(1020);
+    let ok = run_n(124);
     assert!(ok.is_ok(), "{ok:?}");
-    let over = run_n(1021);
+    let over = run_n(125);
     assert!(
         matches!(
             over,

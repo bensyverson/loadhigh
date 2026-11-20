@@ -70,6 +70,7 @@ ldh help <CODE> shows one code's page:
   D-EMIT-MISMATCH                  error    emit {event} passes {count}; event {event} declares {first} at {at}
   D-FINALLY-EFFECT                 error    finally block calls {effect}
   D-DEFAULT-SPAWNS-OWN-KIND        error    the default of {field} runs {call}, which spawns another {kind} at :{line} in {proc} before this one is made
+  D-DEFAULT-NEEDS-TRAIL            error    the default of {field} runs {call}, which reaches {stmt} at :{line} in {proc}; a default runs outside every trail
   D-BREAK-OUTSIDE-LOOP             error    {word} is outside any loop
   D-ROM-WRITE                      error    {place} is in ROM
   D-WRITES-EXCEED-BUDGET           error    {stmt} writes {bytes} bytes in {entries} entries, {bytes} + {entries} × {e} + {h} = {total} in one tick; the budget is {b} outside a cut
@@ -115,7 +116,7 @@ ldh help <CODE> shows one code's page:
   D-UNKNOWN-TARGET                 error    {kind} {name}: {target} is not a target; nearest: {nearest}
   D-UNKNOWN-EDITION                error    game {name}: edition {edition} is not an edition this ldh builds
   D-TEXT-OUTSIDE-MAP               error    a text of {glyphs} glyphs from cell ({col}, {row}) runs outside the {target} tile map, whose last cell is ({lastcol}, {lastrow})
-  D-TEXT-TOO-LONG                  error    {form} shows a text of {glyphs} glyphs; a shown text holds at most {limit}, the {target} tile map's cells
+  D-TEXT-TOO-LONG                  error    {form} shows a text of {glyphs} glyphs; a say or dialog shows at most {limit}
   D-BLIT-OUTSIDE-MAP               error    picture {name} is {n} tiles {extent}; blitted from {axis} {value} it runs past the {target} tile map's last {axis}, {last}
   D-FIXED-ROW-UNDECLARED           error    {what} at row {row} is on the fixed layer, outside the rows scene {scene} declares ({rows}), so it never shows
   D-HUD-OVERLAY                    error    overlay {rows} overlaps {other}'s rows

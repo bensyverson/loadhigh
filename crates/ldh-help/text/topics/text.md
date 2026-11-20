@@ -25,8 +25,8 @@ fn label(x: u8) -> text { return "HP {x}" } works; any other is read when
 shown, so "HP {player.hp}" tracks the field, and a template may mix both.
 A text in a local or parameter is copied as the glyphs it shows when
 stored, so fn greet(n: text) -> text { return "HI {n}" } works and
-s = "{s}" in a loop never nests. A text shown or copied past 1024 glyphs,
-the map's cells, stops the run, as does one whose holes reach itself.
+s = "{s}" in a loop never nests. A text shown past 128 glyphs (a say's too),
+or copied past 1024, stops the run, as does one whose holes reach itself.
 
 Text goes to the fixed layer when the scene has one (hud, messages), else
 to the background. say and dialog need a box: messages rows 4 at row 14.

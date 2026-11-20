@@ -99,14 +99,15 @@ fn an_await_fade_shades_the_palette_the_interpreter_shades() {
 
 /// A long say paged in a four-row box at the bottom: typed at the default
 /// speed, rushed by A, its ▼ answered, the next page started in the tick
-/// of the press, and a press while ▼ waits behind nothing.
+/// of the press, and a press while ▼ waits behind nothing. Its text is 128
+/// glyphs, a say's limit since question 920 (a); it was 138, refused since.
 const SAY: &str = r#"game TwSay { target: dmg, edition: 1 }
 var step: u8 = 0
 var k: u8 = 0
 scene S {
   messages rows 4 at row 14
   wait 1
-  await say "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG, AND THEN IT RUNS ALL THE WAY HOME TO TELL ITS FRIENDS ABOUT THE DOG WHO NEVER WOKE UP AT ALL."
+  await say "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG, AND THEN IT RUNS ALL THE WAY HOME TO TELL ITS FRIENDS ABOUT THE DOG WHO NEVER WOKE."
   step = 1
   await say "FAST." speed max
   step = 2

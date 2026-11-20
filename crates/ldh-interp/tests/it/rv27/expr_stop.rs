@@ -6,7 +6,7 @@
 use ldh_interp::RunError;
 use ldh_ir::Button::A;
 
-use super::{not_run, outcome, records, var};
+use super::{not_run, records, var};
 
 /// The race's `finally` runs; the assignment and the rest do not.
 #[test]
@@ -206,10 +206,13 @@ start S
 }
 
 /// A field default runs outside any trail, so a proc in it that would stop
-/// a trail has none to stop: still a typed Unsupported, never the
-/// spawner's trail stopped in its place.
+/// a trail has none to stop: D-DEFAULT-NEEDS-TRAIL since question 952 (a)
+/// (it ran checked clean before). Behind the checker, a tree whose verdict
+/// is forced still meets the interpreter's typed Unsupported
+/// (lifecycle.rs ▸ start_fields, outside_trail), never the spawner's trail
+/// stopped in its place: the guard stays, as defense in depth.
 #[test]
-fn a_stopping_proc_in_a_spawned_actors_default_is_typed() {
+fn a_stopping_proc_in_a_spawned_actors_default_is_refused_and_typed() {
     let src = "var after: u8 = 0
 proc go() -> u8 {
   goto T
@@ -231,5 +234,12 @@ scene T {
 }
 start S
 ";
-    is_typed_stop(outcome(src, 3, &[(1, &[A])]));
+    not_run(src, "D-DEFAULT-NEEDS-TRAIL");
+    let files = crate::support::parse_clean("t.ldh", &format!("{}{src}", super::HEAD));
+    let mut checked = crate::support::check(&files);
+    checked.typed.verdict = ldh_ir::ast::Verdict::Accepted;
+    is_typed_stop(ldh_interp::trace(
+        &checked,
+        &crate::support::input(3, &[(1, &[A])]),
+    ));
 }

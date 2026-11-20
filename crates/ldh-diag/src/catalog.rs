@@ -440,6 +440,10 @@ catalog! {
         "the default of {field} runs {call}, which spawns another {kind} at :{line} in {proc} before this one is made",
         "give {field} a default that spawns nothing, and spawn the other {kind} from {kind}'s script, which runs once this one is made",
         [("field", "Shot.k"), ("call", "more()"), ("kind", "Shot"), ("line", "8"), ("proc", "proc more")];
+    DefaultNeedsTrail = "D-DEFAULT-NEEDS-TRAIL", Never,
+        "the default of {field} runs {call}, which reaches {stmt} at :{line} in {proc}; a default runs outside every trail",
+        "give {field} a default that reaches no goto, cut or await, and write {stmt} in {owner}'s script instead",
+        [("field", "Coin.k"), ("call", "leave()"), ("stmt", "goto Won"), ("line", "3"), ("proc", "proc leave"), ("owner", "Coin")];
     BreakOutsideLoop = "D-BREAK-OUTSIDE-LOOP", Never,
         "{word} is outside any loop",
         "delete the {word}, or write it inside the loop it should leave",
@@ -640,9 +644,9 @@ catalog! {
         also "{axis} {value} is outside the {target} tile map, whose {axis}s run from 0 to {last}",
         [("axis", "row"), ("value", "127"), ("target", "dmg"), ("last", "31"), ("lastcol", "31"), ("lastrow", "31")];
     TextTooLong = "D-TEXT-TOO-LONG", Never,
-        "{form} shows a text of {glyphs} glyphs; a shown text holds at most {limit}, the {target} tile map's cells",
+        "{form} shows a text of {glyphs} glyphs; a say or dialog shows at most {limit}",
         "shorten the text, or split it across two {form}s",
-        [("form", "say"), ("glyphs", "1025"), ("limit", "1024"), ("target", "dmg")];
+        [("form", "say"), ("glyphs", "129"), ("limit", "128")];
     BlitOutsideMap = "D-BLIT-OUTSIDE-MAP", Never,
         "picture {name} is {n} tiles {extent}; blitted from {axis} {value} it runs past the {target} tile map's last {axis}, {last}",
         "blit it from {axis} 0 to {max}, so its {n} tiles fit",

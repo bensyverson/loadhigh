@@ -188,11 +188,12 @@ fn prerelease_a_deep_chain_of_fns_passing_a_parameter_does_not_overflow() {
     );
 }
 
-/// The say limit: 1,024 glyphs written with a combining mark composed into
-/// one glyph (NFC) check clean; one more is refused.
+/// The say limit: 128 glyphs written with a combining mark composed into
+/// one glyph (NFC) check clean; one more is refused. (The limit was 1,024,
+/// the map's cells, until question 920 (a).)
 #[test]
 fn a_say_counts_a_composed_mark_as_one_glyph() {
-    let x = "x".repeat(1023);
+    let x = "x".repeat(127);
     let ok = format!(
         "scene Q {{\n  messages rows 4 at row 14\n  await say \"{x}e\u{301}\"\n  loop {{ yield }}\n}}\n"
     );

@@ -164,9 +164,9 @@ impl fmt::Display for DebugCheck {
                 f,
                 "a text of {glyphs} glyphs is drawn whole, past the {limit} a text drawn whole may show"
             ),
-            DebugCheck::SayTooLong { cells } => write!(
+            DebugCheck::SayTooLong { limit } => write!(
                 f,
-                "a say or dialog shows a text of more than {cells} glyphs, more than a text place holds (the hardware's tile map has {cells} cells)"
+                "a say or dialog shows a text of more than {limit} glyphs, the most a say or dialog may show"
             ),
             DebugCheck::SceneNotCurrent => {
                 f.write_str("a scene's field is read while another scene runs, where it does not exist")
