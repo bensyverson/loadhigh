@@ -18,6 +18,7 @@ mod opt_inline;
 mod opt_specialize;
 mod opt_support;
 mod pong_forms;
+mod race_finals;
 mod recycle_spawns;
 mod rv112_probes;
 mod rv112_reach;

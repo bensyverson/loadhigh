@@ -12,13 +12,20 @@
 //! parent's turn to run it (Term::Rejoin; patterns.md Errata 35), since
 //! the interpreter runs the join in the parent's turn, and a fork the
 //! join reaches must store records the walk has yet to visit.
+//!
+//! A `par` (04 ▸ 4) runs its branches the same way and ends with its last
+//! branch: its byte (finals.rs) counts the branches not done, and a branch
+//! that ends with others left ends its record (the first, its parent's);
+//! the last one ends the statement as a race's winner does. A `finally`,
+//! and the exits that leave either statement, are finals.rs's.
 
 use ldh_check::Waits;
 use ldh_ir::ast::{self, Origin, StmtKind, WaitFor};
-use ldh_ir::lir::{EndAction, Op, Term, Trigger};
+use ldh_ir::lir::{Cond, EndAction, Op, Operand, ScriptOwner, Term, Trigger};
 
 use crate::LowerError;
 use crate::code::{Lower, Turn};
+use crate::finals::{Final, RaceScope, nested_finals};
 use crate::model::{Model, TrailSrc};
 use crate::waits::first_waits;
 
@@ -92,12 +99,8 @@ fn stmt_waits(p: &ast::Program, s: &ast::Stmt) -> Option<Waits> {
         | StmtKind::For { body, .. }
         | StmtKind::Suspend { body, .. }
         | StmtKind::AllowTear(body) => blocks(&[body])?,
-        StmtKind::Race { branches, .. } => blocks(&branches.iter().take(1).collect::<Vec<_>>())?,
-        // `par` is refused by name; its whole fact stands.
-        StmtKind::Par { branches, finally } => {
-            let mut bs: Vec<&ast::Block> = branches.iter().collect();
-            bs.extend(finally.iter());
-            blocks(&bs)?
+        StmtKind::Race { branches, .. } | StmtKind::Par { branches, .. } => {
+            blocks(&branches.iter().take(1).collect::<Vec<_>>())?
         }
         StmtKind::Spawn {
             otherwise: Some(b), ..
@@ -108,7 +111,7 @@ fn stmt_waits(p: &ast::Program, s: &ast::Stmt) -> Option<Waits> {
 
 /// The blocks a statement holds that run on its own trail, a `race`'s
 /// later branches aside.
-fn inner_blocks(s: &ast::Stmt) -> Vec<&ast::Block> {
+pub(crate) fn inner_blocks(s: &ast::Stmt) -> Vec<&ast::Block> {
     match &s.kind {
         StmtKind::If {
             then, otherwise, ..
@@ -144,7 +147,7 @@ impl<'a> Model<'a> {
         races: &mut Vec<RaceTrails>,
     ) -> Result<(), LowerError> {
         for s in block {
-            let StmtKind::Race { branches, .. } = &s.kind else {
+            let (StmtKind::Race { branches, .. } | StmtKind::Par { branches, .. }) = &s.kind else {
                 for b in inner_blocks(s) {
                     self.branch_trails(b, parent, out, races)?;
                 }
@@ -218,16 +221,17 @@ impl<'a> Model<'a> {
 }
 
 impl Lower<'_> {
-    /// T12, the branches, and T13 at each branch's end.
-    pub(crate) fn race_stmt(
-        &mut self,
-        o: &Origin,
-        branches: &[ast::Block],
-        finally: Option<&ast::Block>,
-    ) -> Result<(), LowerError> {
-        if finally.is_some() {
-            return Err(self.unsupported("a `race` with `finally`", o));
-        }
+    /// T12, the branches, and T13 at each branch's end; a `par`'s count
+    /// and a `finally` (finals.rs).
+    pub(crate) fn race_stmt(&mut self, s: &ast::Stmt, all: bool) -> Result<(), LowerError> {
+        let o = &s.origin;
+        let (StmtKind::Race { branches, finally } | StmtKind::Par { branches, finally }) = &s.kind
+        else {
+            return Err(LowerError::Internal(format!(
+                "{}: race_stmt given another statement",
+                self.m.at(o)
+            )));
+        };
         if self.item.is_some() {
             return Err(self.unsupported("a `race` in a `for` body", o));
         }
@@ -237,12 +241,57 @@ impl Lower<'_> {
                 o,
             ));
         }
+        let stateful = all || finally.is_some();
+        if stateful && !self.tasks.is_empty() {
+            return Err(self.unsupported("a `race` with `finally`, or a `par`, in a task", o));
+        }
+        if finally.is_some()
+            && let ScriptOwner::Kind(k) = self.owner
+            && self
+                .statics
+                .groups
+                .iter()
+                .any(|g| g.kind == k && g.order.is_some())
+        {
+            // The replaced member's `finally` runs at the spawn (ldh-interp
+            // replaced.rs), which recycles.rs does not call yet.
+            return Err(self.unsupported(
+                "a `race` with `finally` in a kind a `recycle` pool's spawn can replace",
+                o,
+            ));
+        }
         let Some(trails) = self.m.race_at(self.owner, o).cloned() else {
             return Err(LowerError::Internal(format!(
                 "{}: a `race` with no trails",
                 self.m.at(o)
             )));
         };
+        let own = self.final_of(s)?;
+        let mut finals: Vec<Final> = Vec::new();
+        for st in nested_finals(branches.iter()) {
+            finals.extend(self.final_of(st)?);
+        }
+        let count = if all {
+            Some(self.repeat_counter(o)?)
+        } else {
+            None
+        };
+        if let Some(byte) = count
+            .clone()
+            .or_else(|| own.as_ref().map(|f| f.flag.clone()))
+        {
+            let value = if all { branches.len() as i64 } else { 1 };
+            self.op(
+                o,
+                Op::Copy {
+                    dst: byte.clone(),
+                    src: Operand::Imm {
+                        value,
+                        ty: byte.ty(),
+                    },
+                },
+            );
+        }
         let entries: Vec<_> = trails.branches.iter().map(|_| self.new_block(o)).collect();
         self.op(
             o,
@@ -266,17 +315,71 @@ impl Lower<'_> {
         }
         let end = self.end;
         self.end = EndAction::Null;
-        self.in_race.push((self.loops.len(), trails.nested.clone()));
-        // The first branch runs on at once, on the parent trail.
-        let mut out = self.block(&branches[0]);
-        if out.is_ok() && self.is_open() {
-            self.op(
+        self.in_race.push(RaceScope {
+            loops: self.loops.len(),
+            nested: trails.nested.clone(),
+            parent,
+            branches: trails.branches.clone(),
+            end,
+            finals: finals.clone(),
+            own: own.clone(),
+        });
+        let done = |l: &mut Self, first: bool| {
+            if !l.is_open() {
+                return;
+            }
+            if let Some(c) = &count {
+                // A `par` branch that ends with others left ends its
+                // record; the last ends the statement.
+                l.op(
+                    o,
+                    Op::Bin {
+                        op: ldh_ir::lir::Arith::Sub,
+                        dst: c.clone(),
+                        a: c.clone(),
+                        b: Operand::Imm {
+                            value: 1,
+                            ty: c.ty(),
+                        },
+                    },
+                );
+                let (more, last) = (l.new_block(o), l.new_block(o));
+                l.finish(
+                    o,
+                    Term::If {
+                        cond: Cond::Truthy(c.clone()),
+                        then: more,
+                        otherwise: last,
+                    },
+                );
+                l.enter(more);
+                l.finish(o, Term::End(EndAction::Null));
+                l.enter(last);
+            }
+            l.op(
                 o,
                 Op::Abort {
                     trails: trails.nested.clone(),
                 },
             );
-            self.finish(o, Term::Goto(join));
+            if first {
+                l.finish(o, Term::Goto(join));
+            } else {
+                // Not the parent's record: Rejoin stores the join there,
+                // zeroing the timer a first branch's `wait N` may count.
+                l.finish(
+                    o,
+                    Term::Rejoin {
+                        trail: parent,
+                        join,
+                    },
+                );
+            }
+        };
+        // The first branch runs on at once, on the parent trail.
+        let mut out = self.block(&branches[0]);
+        if out.is_ok() {
+            done(self, true);
         }
         for ((b, &trail), &entry) in branches[1..].iter().zip(&trails.branches).zip(&entries) {
             if out.is_err() {
@@ -289,22 +392,8 @@ impl Lower<'_> {
             self.enter(entry);
             self.waited(false);
             out = self.block(b);
-            if out.is_ok() && self.is_open() {
-                // Not the parent's record: Rejoin stores the join there,
-                // zeroing the timer a first branch's `wait N` may count.
-                self.op(
-                    o,
-                    Op::Abort {
-                        trails: trails.nested.clone(),
-                    },
-                );
-                self.finish(
-                    o,
-                    Term::Rejoin {
-                        trail: parent,
-                        join,
-                    },
-                );
+            if out.is_ok() {
+                done(self, false);
             }
         }
         self.in_race.pop();
@@ -312,45 +401,79 @@ impl Lower<'_> {
         self.end = end;
         out?;
         // The join runs at the parent's turn: the first branch's, or the
-        // walk's return to it after a later branch won.
+        // walk's return to it after a later branch won; then the losers'
+        // nested `finally` bodies, and the statement's own.
         self.enter(join);
         self.waited(false);
         self.turn = Turn::OWN;
+        for f in &finals {
+            self.run_final(o, f, true)?;
+        }
+        if let Some(f) = &own {
+            self.run_final(o, f, false)?;
+        }
         Ok(())
     }
 
-    /// `goto` (T15): the trail ends here, after the races it is in; a
-    /// `seamless` one carries its fade (seamless.rs).
+    /// `goto` (T15): the trail ends here, after the races it is in, their
+    /// `finally` bodies run innermost first; from a later branch, at its
+    /// parent's turn, so the whole trail stops (ldh-interp control.rs ▸
+    /// goto_stmt's Stop; review rv166 F1). A `seamless` one carries its
+    /// fade (seamless.rs).
     pub(crate) fn goto_stmt(
         &mut self,
         o: &Origin,
         scene: ast::SceneId,
         seamless: Option<ast::Seamless>,
-    ) {
+    ) -> Result<(), LowerError> {
         let scene = self.m.scene_ix(scene);
         // The trail ends here, inside the loop: F1's saved base
         // comes back first, so the end's stores reach the owner.
         if self.item.is_some() {
             self.op(o, Op::LeaveFor);
         }
-        // A stop ends every race it is in (ldh-interp race.rs ▸
-        // race_turn): their later branches, whose records come
-        // after this one in the walk, do not run this tick.
-        let races: Vec<usize> = self
-            .in_race
-            .iter()
-            .flat_map(|(_, t)| t.iter().copied())
-            .collect();
-        if !races.is_empty() {
-            self.op(o, Op::Abort { trails: races });
+        let seamless = seamless.map(|s| ldh_ir::lir::Seamless { fade: s.fade });
+        self.stop_trail(o, &[], |end| Term::GotoScene {
+            scene,
+            end,
+            seamless,
+        })
+    }
+
+    /// A script's `return`: the trail ends, after the races it is in (as
+    /// at a `goto`) and the `suspend others` bodies it leaves.
+    pub(crate) fn trail_return(&mut self, o: &Origin) -> Result<(), LowerError> {
+        if self.item.is_some() {
+            return Err(self.unsupported("a `return` in a script's `for` body", o));
         }
-        self.finish(
-            o,
-            Term::GotoScene {
-                scene,
-                end: self.end,
-                seamless: seamless.map(|s| ldh_ir::lir::Seamless { fade: s.fade }),
-            },
-        );
+        let left: Vec<usize> = self.suspends.iter().rev().map(|&(site, _)| site).collect();
+        self.stop_trail(o, &left, Term::End)
+    }
+
+    /// Stops the trail with `term` of the end action of the code around
+    /// every race it is in: those races are left first (a stop ends every
+    /// race it is in: ldh-interp race.rs ▸ race_turn; their later
+    /// branches, whose records come after this one in the walk, do not
+    /// run this tick), then the suspend sites `left` end, and the term
+    /// runs at the outermost race's parent's turn.
+    fn stop_trail(
+        &mut self,
+        o: &Origin,
+        left: &[usize],
+        term: impl FnOnce(EndAction) -> Term,
+    ) -> Result<(), LowerError> {
+        let (trail, end) = match self.in_race.first() {
+            Some(r) => (r.parent, r.end),
+            None => (self.cur_trail, self.end),
+        };
+        self.leave_races(o, 0)?;
+        for &site in left {
+            self.op(o, Op::SuspendClear(site));
+        }
+        let back = self.cur_trail;
+        self.rejoin_to(o, trail)?;
+        self.finish(o, term(end));
+        self.cur_trail = back;
+        Ok(())
     }
 }

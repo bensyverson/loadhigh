@@ -57,6 +57,7 @@ mod queue_blocked;
 mod queue_charges;
 mod queue_end;
 mod r7_levers;
+mod race_finally;
 mod races;
 mod recycle_refs;
 mod recycle_rom;

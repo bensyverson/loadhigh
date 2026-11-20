@@ -60,7 +60,7 @@ impl TrailSrc<'_> {
         !self.is_main()
             && !self.is_branch()
             && self.waits == Waits::Never
-            && !matches!(self.trigger, Trigger::Every(_))
+            && !matches!(self.trigger, Trigger::Every(_) | Trigger::When)
     }
 }
 
@@ -218,15 +218,13 @@ impl<'a> Model<'a> {
         for i in in_order(handlers, |h| &h.origin) {
             let h = &handlers[i];
             let (name, trigger, binders) = self.trigger(&h.trigger, &h.origin)?;
-            out.push(self.trail(
-                name,
-                trigger,
-                &h.body,
-                h.when.as_ref(),
-                &h.origin,
-                binders,
-                facts,
-            )?);
+            // A `when c` handler's `when` is its edge's condition
+            // (trail_code.rs), not a level test.
+            let when = match &h.trigger {
+                ast::Trigger::When(c) => Some(c),
+                _ => h.when.as_ref(),
+            };
+            out.push(self.trail(name, trigger, &h.body, when, &h.origin, binders, facts)?);
             let parent = out.len() - 1;
             self.branch_trails(&h.body.block, parent, &mut out, &mut races)?;
         }
@@ -370,7 +368,11 @@ impl<'a> Model<'a> {
                     binder.iter().map(|b| b.slot).collect(),
                 )
             }
-            ast::Trigger::When(_) => return Err(unsupported("a `when` edge handler")),
+            ast::Trigger::When(_) => (
+                format!("when@{}", self.position(o).1),
+                Trigger::When,
+                Vec::new(),
+            ),
         })
     }
 }

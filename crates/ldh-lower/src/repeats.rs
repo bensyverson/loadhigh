@@ -83,6 +83,22 @@ pub(crate) fn place<'b>(
 ) -> Counters {
     let blocks: Vec<&ast::Block> = blocks.into_iter().collect();
     let mut out = place_task(p, blocks.iter().copied(), next);
+    // A `when c` handler's last value of `c`, keyed by `c`'s origin
+    // (trail_code.rs ▸ when_edge): the handler whose body is the block.
+    let handlers = p
+        .kinds
+        .iter()
+        .flat_map(|k| k.handlers.iter())
+        .chain(p.scenes.iter().flat_map(|s| s.handlers.iter()));
+    for h in handlers {
+        if let ast::Trigger::When(c) = &h.trigger
+            && blocks.iter().any(|b| std::ptr::eq(*b, &h.body.block))
+            && !out.repeats.contains_key(&c.origin)
+        {
+            out.repeats.insert(c.origin, (*next, Scalar::U8));
+            *next += 1;
+        }
+    }
     out.locals = crate::trail_frames::place(p, &blocks, next);
     out
 }
@@ -106,6 +122,15 @@ pub(crate) fn place_task<'b>(
                     out.repeats.insert(s.origin, (*next, ty));
                     *next += ty.bytes() as u16;
                 }
+            }
+            // A `par`'s count of branches not done, and a `race`'s with
+            // a `finally` byte that it has not ended (finals.rs).
+            StmtKind::Par { .. }
+            | StmtKind::Race {
+                finally: Some(_), ..
+            } if !out.repeats.contains_key(&s.origin) => {
+                out.repeats.insert(s.origin, (*next, Scalar::U8));
+                *next += 1;
             }
             StmtKind::Await(w) if !out.repeats.contains_key(&s.origin) => {
                 if let Some(ty) = crate::await_fade::counter(p, w) {

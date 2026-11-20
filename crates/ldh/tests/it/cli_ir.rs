@@ -76,7 +76,7 @@ fn a_construct_the_backend_does_not_lower_is_exit_5_by_name() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
         dir.join("game.ldh"),
-        "game G { target: dmg, edition: 1 }\nvar a: u8 = 0\nscene S {\n  par {\n    a += 1\n  } with {\n    a += 2\n  }\n  loop { yield }\n}\nstart S\n",
+        "game G { target: dmg, edition: 1 }\nactor A 8x8 {\n  loop { yield }\n}\nscene S {\n  spawn A\n  suspend A {\n    wait 2\n  }\n  loop { yield }\n}\nstart S\n",
     )
     .unwrap();
     let o = ldh(&dir, &["ir", "--json", "game.ldh"]);
@@ -84,7 +84,10 @@ fn a_construct_the_backend_does_not_lower_is_exit_5_by_name() {
     let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
     assert_eq!(v["error"]["code"], "unsupported");
     assert!(
-        v["error"]["message"].as_str().unwrap().contains("`par`"),
+        v["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("named `suspend`"),
         "{v}"
     );
 }

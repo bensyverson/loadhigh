@@ -305,6 +305,18 @@ pub struct Trail {
     /// trail's turn, where the join runs (patterns.md Errata 35).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rejoin: Option<usize>,
+    /// The block of its script that runs the `finally` bodies of the
+    /// statements it has not ended, and returns: phase 5 calls it, with
+    /// the owner's base, when a kill frees the slot or a scene change ends
+    /// the scene (patterns.md Errata 179).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub abort: Option<BlockId>,
+    /// A `when` handler's block that evaluates its condition and keeps
+    /// it as its last value, and returns: the walk calls it after a turn
+    /// that found the handler busy (04 ▸ 3: a waiting `when` handler still
+    /// tracks its edge; patterns.md Errata 181).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track: Option<BlockId>,
 }
 
 /// An actor kind's one layout, shared by every scene it lives in.

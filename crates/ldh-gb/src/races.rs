@@ -1,10 +1,11 @@
 //! `race`'s rows (patterns.md T12, T13; Errata 24, 35): the fork stores
 //! each later branch's resume, the winner nulls the losers' records, and a
-//! later winner sends the walk back to the parent's turn for the join.
+//! later winner sends the walk back to the parent's turn for the join;
+//! and phase 5's calls of the trails' abort entries (Errata 179).
 
-use ldh_ir::lir::{BlockId, Shape, Trail};
+use ldh_ir::lir::{BlockId, Program, Shape, Trail};
 
-use crate::asm::Asm;
+use crate::asm::{Asm, hex};
 use crate::code::{ScriptCx, a1, resume_at};
 use crate::{EmitError, label};
 
@@ -81,4 +82,59 @@ pub(crate) fn rejoin(
     a.op("ldh [hRejoin], a");
     a.op("ret");
     Ok(())
+}
+
+/// The trails of `trails` with an abort entry (patterns.md Errata 179),
+/// in the order an abort runs them: handlers in declaration order, then
+/// the main script (ldh-interp lifecycle.rs ▸ abort_trails).
+pub(crate) fn trails_aborted(trails: &[Trail]) -> Vec<(usize, ldh_ir::lir::BlockId)> {
+    let main = |t: &Trail| matches!(t.trigger, ldh_ir::lir::Trigger::Main);
+    let with = |want: bool| {
+        trails
+            .iter()
+            .filter(move |t| main(t) == want)
+            .filter_map(|t| t.abort.map(|b| (t.script, b)))
+    };
+    with(false).chain(with(true)).collect()
+}
+
+/// Calls each abort entry of `aborts` with `DE` the base `base`; `BC` and
+/// `DE` are kept, A and HL die.
+pub(crate) fn abort_calls(a: &mut Asm, aborts: &[(usize, ldh_ir::lir::BlockId)], base: u16) {
+    a.op("push bc");
+    a.op("push de");
+    for &(script, b) in aborts {
+        a.op(format!("ld de, {}", hex(base)));
+        a.op(format!("call {}", crate::label(script, b)));
+    }
+    a.op("pop de");
+    a.op("pop bc");
+}
+
+/// A scene change's abort of the old scene's live trails, their `finally`
+/// bodies run (ldh-interp lifecycle.rs ▸ goto_now): the scene's, then
+/// each live slot's in group and slot order. `C` is kept.
+pub(crate) fn scene_aborts(a: &mut Asm, p: &Program, si: usize) {
+    let s = &p.scenes[si];
+    let own = trails_aborted(&s.trails);
+    if !own.is_empty() {
+        abort_calls(a, &own, s.record);
+    }
+    let mut groups = s.groups.clone();
+    groups.sort_unstable();
+    for g in groups {
+        let group = &p.groups[g];
+        let aborts = trails_aborted(&p.kinds[group.kind].trails);
+        if aborts.is_empty() {
+            continue;
+        }
+        for &slot in &group.slots {
+            let skip = a.fresh();
+            a.op(format!("ld a, [{}]", hex(slot)));
+            a.op("and a");
+            a.op(format!("jp z, {skip}"));
+            abort_calls(a, &aborts, slot);
+            a.label(skip);
+        }
+    }
 }

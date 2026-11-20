@@ -84,7 +84,8 @@ fn build_writes_the_rom_its_sym_and_its_layout_map() {
 
 /// A game the backend cannot lower yet is exit 5, unsupported, named, as
 /// `ldh ir` gives it; nothing is built. (fixtures/programs/plat.ldh was
-/// this game until leaf nKrsTG lowered `race`; `par` is still refused.)
+/// this game until leaf nKrsTG lowered `race`; then a `par`, until leaf V2ggwo
+/// lowered it; a named `suspend` is still refused.)
 #[test]
 fn build_refuses_a_game_the_backend_does_not_lower_yet() {
     let Some(bin) = gbcli() else {
@@ -96,12 +97,14 @@ fn build_refuses_a_game_the_backend_does_not_lower_yet() {
     fs::write(
         &game,
         "game G { target: dmg, edition: 1 }
+actor A 8x8 {
+  loop { yield }
+}
 var n: u8 = 0
 scene S {
-  par {
+  spawn A
+  suspend A {
     wait 2
-  } with {
-    wait 3
   }
   n += 1
   loop { yield }

@@ -250,6 +250,8 @@ pub(crate) fn lower(
                 } else {
                     None
                 },
+                abort: if branch { None } else { code[t.script].abort },
+                track: if branch { None } else { code[t.script].track },
             }
         };
     let walks = Walks {

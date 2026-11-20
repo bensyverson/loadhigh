@@ -4,7 +4,7 @@
 //! owner test, the raise take-back on every skip path, and the return to
 //! a `race`'s parent trail after a later branch won (Errata 35).
 
-use ldh_ir::lir::{KindStep, Program, Scene, Shape, SiteIx, Trail, Trigger, WalkStep};
+use ldh_ir::lir::{Idle, KindStep, Program, Scene, Shape, SiteIx, Trail, Trigger, WalkStep};
 
 use crate::EmitError;
 use crate::asm::{Asm, hex};
@@ -80,6 +80,36 @@ fn rejoin_test(a: &mut Asm, to: Option<&str>, next: &str) {
 /// One trail's turn: CW_D (by its trigger), CW_R or CW_T; for a `race`
 /// branch, the return to its parent's step `rejoin` when it won.
 fn shape(a: &mut Asm, p: &Program, t: &Trail, rejoin: Option<&str>) -> Result<(), EmitError> {
+    if let (Some(track), Idle::Block(idle), Some(at)) = (t.track, t.idle, crate::code::resume_at(t))
+    {
+        // A `when` handler (patterns.md Errata 181): idle, its entry tests
+        // and keeps the edge; busy, the resume runs and then the track
+        // block keeps the condition's value, unless the turn killed the
+        // slot (ldh-interp scheduler.rs ▸ the waiting handler's edge).
+        let (busy, done) = (a.fresh(), a.fresh());
+        let idle = crate::label(t.script, idle);
+        crate::code::a1(a, at);
+        a.op("ld a, [hl+]");
+        a.op(format!("cp HIGH({idle})"));
+        a.op(format!("jr nz, {busy}"));
+        a.op("ld a, [hl]");
+        a.op(format!("cp LOW({idle})"));
+        a.op(format!("jr nz, {busy}"));
+        shape_of(a, p, t, rejoin)?;
+        a.op(format!("jp {done}"));
+        a.label(busy);
+        shape_of(a, p, t, rejoin)?;
+        a.op("ld a, [de]");
+        a.op("bit 6, a");
+        a.op(format!("jr nz, {done}"));
+        a.op(format!("call {}", crate::label(t.script, track)));
+        a.label(done);
+        return Ok(());
+    }
+    shape_of(a, p, t, rejoin)
+}
+
+fn shape_of(a: &mut Asm, p: &Program, t: &Trail, rejoin: Option<&str>) -> Result<(), EmitError> {
     if rejoin.is_some() && t.shape == Shape::D {
         return Err(EmitError::Lir(format!(
             "{}: a race branch with no record",

@@ -230,18 +230,26 @@ pub fn phase5(a: &mut Asm, p: &Program, si: usize) {
     for &g in &p.scenes[si].groups {
         let group = &p.groups[g];
         let sites = kind_sites(p, group.kind);
+        let aborts = crate::races::trails_aborted(&p.kinds[group.kind].trails);
+        let jump = if aborts.is_empty() { "jr" } else { "jp" };
         for (i, &slot) in group.slots.iter().enumerate() {
             let (nk, d) = (a.fresh(), a.fresh());
             a.op(format!("ld hl, {}", hex(slot)));
             a.op("ld a, [hl]");
             a.op("bit 6, a");
-            a.op(format!("jr z, {nk}"));
+            a.op(format!("{jump} z, {nk}"));
+            // The killed slot's trails are aborted as it is freed, their
+            // `finally` bodies run (ldh-interp lifecycle.rs ▸ phase5).
+            if !aborts.is_empty() {
+                crate::races::abort_calls(a, &aborts, slot);
+                a.op(format!("ld hl, {}", hex(slot)));
+            }
             a.op("xor a");
             a.op("ld [hl+], a");
             a.op("inc [hl]");
             clear_sites(a, p, &sites, slot);
             crate::recycle::drop_freed(a, group, i);
-            a.op(format!("jr {d}"));
+            a.op(format!("{jump} {d}"));
             a.label(nk);
             a.op("res 7, [hl]");
             a.label(d);
@@ -261,6 +269,7 @@ pub fn phase5(a: &mut Asm, p: &Program, si: usize) {
     a.op("ld c, a");
     a.op("xor a");
     a.op("ld [wNextScene], a");
+    crate::races::scene_aborts(a, p, si);
     if p.queue.is_some() {
         let start = a.fresh();
         let parts = crate::parts::any(p);

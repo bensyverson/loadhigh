@@ -352,16 +352,20 @@ impl Lower<'_> {
         let Some(&inner) = self.loops.last() else {
             return Err(self.unsupported("`break` outside a loop", o));
         };
-        if self
-            .in_race
-            .last()
-            .is_some_and(|(d, _)| self.loops.len() <= *d)
-        {
-            return Err(self.unsupported("a `break` or `continue` out of a `race`", o));
+        // The races and pars inside the loop are left first, their
+        // `finally` bodies run, and the jump runs at the turn of the
+        // trail around the outermost (finals.rs).
+        let depth = self.loops.len();
+        let from = self.in_race.iter().position(|r| r.loops >= depth);
+        let back = self.cur_trail;
+        if let Some(from) = from {
+            if !matches!(inner, LoopExits::Plain { .. }) {
+                return Err(self.unsupported("a `break` or `continue` out of a `race`", o));
+            }
+            self.leave_races(o, from)?;
         }
         // Leaving a `suspend others` body ends its suspension at the
         // statement (04 §5, Revision 48), innermost first.
-        let depth = self.loops.len();
         let left: Vec<usize> = self
             .suspends
             .iter()
@@ -372,6 +376,16 @@ impl Lower<'_> {
         for site in left {
             self.op(o, Op::SuspendClear(site));
         }
+        if let Some(from) = from {
+            let trail = self.in_race[from].parent;
+            self.rejoin_to(o, trail)?;
+        }
+        let out = self.jump_out(o, inner, is_break);
+        self.cur_trail = back;
+        out
+    }
+
+    fn jump_out(&mut self, o: &Origin, inner: LoopExits, is_break: bool) -> Result<(), LowerError> {
         match inner {
             LoopExits::Plain { head, exit } => {
                 self.finish(o, Term::Goto(if is_break { exit } else { head }))

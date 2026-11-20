@@ -1,0 +1,381 @@
+//! A `race`'s or `par`'s `finally` (04 ▸ 4; ldh-interp race.rs), and the
+//! exits that leave such a statement (patterns.md Errata 179). Each one
+//! with a `finally`, and every `par`, keeps a byte where its owner keeps
+//! state across waits (repeats.rs ▸ Counters, keyed by the statement's
+//! origin): set at the fork (a `race` to 1, a `par` to its branch count,
+//! taken down as each branch ends) and 0 once the statement is over. A
+//! `finally` clears the byte as it runs, so it runs once whichever of
+//! these comes first:
+//!
+//! - the statement's end, at its join: the losers' nested `finally`
+//!   bodies, then its own (race.rs ▸ race_turn);
+//! - a `break`, `continue` or `return` out of it, or a `goto` or own
+//!   `kill` inside it: every statement left, innermost first, at the
+//!   exit (race.rs ▸ abort);
+//! - phase 5's abort of the trail, when a kill frees its slot or a scene
+//!   change ends its scene: each trail's abort entry (trail_code.rs),
+//!   which tests every such statement's byte in the order an abort pops
+//!   them (lifecycle.rs ▸ abort_trails).
+//!
+//! The body is lowered at each of those places, its locals bound to their
+//! owner's storage: a `finally` reads only locals bound before its
+//! statement, which waits, so trail_frames.rs keeps each one it reads.
+//! The clause is the statement's, not a block's: a general `finally`
+//! (leaf `VCOSu8`) would take the same byte and the same three places.
+
+use std::collections::HashMap;
+
+use ldh_ir::ast::{self, Clause, Origin, PatternKind, StmtKind};
+use ldh_ir::lir::{Cond, EndAction, Op, Operand, Term};
+
+use crate::LowerError;
+use crate::code::Lower;
+
+/// One `race` or `par` with a `finally`: its byte and its body.
+#[derive(Clone, Debug)]
+pub(crate) struct Final {
+    pub origin: Origin,
+    pub flag: Operand,
+    pub body: ast::Block,
+}
+
+/// A `race` or `par` whose branches are being lowered.
+#[derive(Clone, Debug)]
+pub(crate) struct RaceScope {
+    /// How many loops enclosed it.
+    pub loops: usize,
+    /// Every record of its branches and of the races nested in them.
+    pub nested: Vec<usize>,
+    /// The trail running the code around it.
+    pub parent: usize,
+    /// Its later branches' trails.
+    pub branches: Vec<usize>,
+    /// The end action of the code around it.
+    pub end: EndAction,
+    /// The `finally` statements nested in its branches, in abort order.
+    pub finals: Vec<Final>,
+    /// Its own byte and `finally`, if it has one.
+    pub own: Option<Final>,
+}
+
+/// The `race`s and `par`s with a `finally` in `blocks` (not in a
+/// `finally`, which may not wait), in the order an abort of all of them
+/// runs their bodies: each one's branches' (in textual order), then its
+/// own (ldh-interp race.rs ▸ abort_frames).
+pub(crate) fn nested_finals<'b>(
+    blocks: impl IntoIterator<Item = &'b ast::Block>,
+) -> Vec<&'b ast::Stmt> {
+    let mut out = Vec::new();
+    for b in blocks {
+        walk_finals(b, &mut out);
+    }
+    out
+}
+
+fn walk_finals<'b>(block: &'b ast::Block, out: &mut Vec<&'b ast::Stmt>) {
+    for s in block {
+        match &s.kind {
+            StmtKind::Race { branches, finally } | StmtKind::Par { branches, finally } => {
+                for b in branches {
+                    walk_finals(b, out);
+                }
+                if finally.is_some() {
+                    out.push(s);
+                }
+            }
+            _ => {
+                for b in crate::races::inner_blocks(s) {
+                    walk_finals(b, out);
+                }
+            }
+        }
+    }
+}
+
+/// The locals each `race` or `par` with a `finally` in `block` sees, by
+/// the statement's origin: every binder in scope at it, as (slot,
+/// origin), the later of two of one slot last.
+pub(crate) fn scopes(block: &ast::Block) -> HashMap<Origin, Vec<(u32, Origin)>> {
+    let mut out = HashMap::new();
+    let mut scope = Vec::new();
+    scope_block(block, &mut scope, &mut out);
+    out
+}
+
+fn pattern_binders(p: &ast::Pattern, scope: &mut Vec<(u32, Origin)>) {
+    match &p.kind {
+        PatternKind::Bind(b) => scope.push((b.slot.0, b.origin)),
+        PatternKind::Tuple(ps) | PatternKind::Variant { fields: ps, .. } => {
+            for q in ps {
+                pattern_binders(q, scope);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn clause_binders(clauses: &[Clause], scope: &mut Vec<(u32, Origin)>) {
+    for c in clauses {
+        if let Clause::Let { pattern, .. } = c {
+            pattern_binders(pattern, scope);
+        }
+    }
+}
+
+fn scope_block(
+    block: &ast::Block,
+    scope: &mut Vec<(u32, Origin)>,
+    out: &mut HashMap<Origin, Vec<(u32, Origin)>>,
+) {
+    let len = scope.len();
+    for s in block {
+        scope_stmt(s, scope, out);
+    }
+    scope.truncate(len);
+}
+
+fn scope_stmt(
+    s: &ast::Stmt,
+    scope: &mut Vec<(u32, Origin)>,
+    out: &mut HashMap<Origin, Vec<(u32, Origin)>>,
+) {
+    match &s.kind {
+        StmtKind::Let { binder, .. } => scope.push((binder.slot.0, binder.origin)),
+        StmtKind::Destructure { bindings } => {
+            scope.extend(bindings.iter().map(|(b, _)| (b.slot.0, b.origin)));
+        }
+        StmtKind::If {
+            clauses,
+            then,
+            otherwise,
+        } => {
+            let len = scope.len();
+            clause_binders(clauses, scope);
+            scope_block(then, scope, out);
+            scope.truncate(len);
+            if let Some(b) = otherwise {
+                scope_block(b, scope, out);
+            }
+        }
+        StmtKind::Guard { clauses, otherwise } => {
+            scope_block(otherwise, scope, out);
+            clause_binders(clauses, scope);
+        }
+        StmtKind::Match { arms, .. } => {
+            for a in arms {
+                let len = scope.len();
+                pattern_binders(&a.pattern, scope);
+                scope_block(&a.body, scope, out);
+                scope.truncate(len);
+            }
+        }
+        StmtKind::For { source, body } => {
+            let len = scope.len();
+            if let ast::ForSource::Range { binder, .. } = source {
+                scope.push((binder.slot.0, binder.origin));
+            }
+            scope_block(body, scope, out);
+            scope.truncate(len);
+        }
+        StmtKind::Race { branches, finally } | StmtKind::Par { branches, finally } => {
+            if finally.is_some() {
+                out.insert(s.origin, scope.clone());
+            }
+            for b in branches {
+                scope_block(b, scope, out);
+            }
+        }
+        _ => {
+            for b in crate::races::inner_blocks(s) {
+                scope_block(b, scope, out);
+            }
+        }
+    }
+}
+
+/// The name of a statement a `finally` may not hold here, if `body` holds
+/// one: what would wait, enter handlers, freeze or leave the body.
+pub(crate) fn refused_in_finally(body: &ast::Block) -> Option<&'static str> {
+    let mut found = None;
+    crate::statics::visit(body, &mut |s| {
+        if found.is_some() {
+            return;
+        }
+        found = match &s.kind {
+            StmtKind::Emit { .. } => Some("an `emit` in a `finally`"),
+            StmtKind::Suspend { .. } | StmtKind::Cut { .. } => {
+                Some("a `suspend` or `cut` in a `finally`")
+            }
+            StmtKind::Race { .. } | StmtKind::Par { .. } => {
+                Some("a `race` or `par` in a `finally`")
+            }
+            StmtKind::Return(_) => Some("a `return` in a `finally`"),
+            StmtKind::Await(_) | StmtKind::Wait(_) => Some("a wait in a `finally`"),
+            StmtKind::Goto { .. } | StmtKind::Kill(_) => Some("a `goto` or `kill` in a `finally`"),
+            _ => None,
+        };
+    });
+    found
+}
+
+impl Lower<'_> {
+    /// The `finally` of the statement `s`, its byte the owner's.
+    pub(crate) fn final_of(&self, s: &ast::Stmt) -> Result<Option<Final>, LowerError> {
+        let (StmtKind::Race { finally, .. } | StmtKind::Par { finally, .. }) = &s.kind else {
+            return Ok(None);
+        };
+        let Some(body) = finally else {
+            return Ok(None);
+        };
+        if let Some(what) = refused_in_finally(body) {
+            return Err(self.unsupported(what, &s.origin));
+        }
+        Ok(Some(Final {
+            origin: s.origin,
+            flag: self.repeat_counter(&s.origin)?,
+            body: body.clone(),
+        }))
+    }
+
+    /// Runs `f`'s body, clearing its byte first; when `test`, only if its
+    /// byte is set. Its locals are its statement's, from their storage.
+    pub(crate) fn run_final(
+        &mut self,
+        o: &Origin,
+        f: &Final,
+        test: bool,
+    ) -> Result<(), LowerError> {
+        let next = if test {
+            let (run, next) = (self.new_block(o), self.new_block(o));
+            self.finish(
+                o,
+                Term::If {
+                    cond: Cond::Truthy(f.flag.clone()),
+                    then: run,
+                    otherwise: next,
+                },
+            );
+            self.enter(run);
+            Some(next)
+        } else {
+            None
+        };
+        self.op(
+            o,
+            Op::Copy {
+                dst: f.flag.clone(),
+                src: Operand::Imm {
+                    value: 0,
+                    ty: f.flag.ty(),
+                },
+            },
+        );
+        let saved = (
+            std::mem::take(&mut self.locals),
+            std::mem::take(&mut self.local_parts),
+            std::mem::take(&mut self.stored),
+            std::mem::take(&mut self.dead),
+            std::mem::take(&mut self.in_race),
+        );
+        let visible = self
+            .final_scopes
+            .get(&f.origin)
+            .cloned()
+            .unwrap_or_default();
+        self.bind_visible(&visible);
+        let out = self.block(&f.body);
+        (
+            self.locals,
+            self.local_parts,
+            self.stored,
+            self.dead,
+            self.in_race,
+        ) = saved;
+        out?;
+        if let Some(next) = next {
+            if self.is_open() {
+                self.finish(o, Term::Goto(next));
+            }
+            self.enter(next);
+        }
+        Ok(())
+    }
+
+    /// Binds each of `visible` kept in its owner's storage.
+    fn bind_visible(&mut self, visible: &[(u32, Origin)]) {
+        for (slot, origin) in visible {
+            let Some(l) = self.statics.repeats(self.owner).locals.get(origin) else {
+                continue;
+            };
+            let Some(lv) = crate::composite::leaves(self.m.p, &l.ty, self.m.refs) else {
+                continue;
+            };
+            let cells = lv
+                .iter()
+                .map(|x| Operand::Base {
+                    offset: l.offset + x.rel,
+                    ty: x.ty,
+                })
+                .collect();
+            let ty = l.ty.clone();
+            self.bind_trail_local(*slot, &ty, cells);
+        }
+    }
+
+    /// Leaves the statements `in_race[from..]`, innermost first: each
+    /// one's records nulled, then the `finally` bodies of the statements
+    /// nested in its branches that have not ended, then its own (04 ▸ 4,
+    /// Revision 48).
+    pub(crate) fn leave_races(&mut self, o: &Origin, from: usize) -> Result<(), LowerError> {
+        let left: Vec<RaceScope> = self.in_race[from..].iter().rev().cloned().collect();
+        for r in left {
+            self.op(
+                o,
+                Op::Abort {
+                    trails: r.nested.clone(),
+                },
+            );
+            for f in &r.finals {
+                self.run_final(o, f, true)?;
+            }
+            if let Some(f) = &r.own {
+                self.run_final(o, f, false)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Ends the current block so the code after it runs at the turn of
+    /// `trail`, the parent of a statement being left: from a later branch,
+    /// a [`Term::Rejoin`] to its statement's parent, then from there to
+    /// that one's, until `trail` runs it (patterns.md Errata 179). The
+    /// caller finishes the block left open and puts `cur_trail` back.
+    pub(crate) fn rejoin_to(&mut self, o: &Origin, trail: usize) -> Result<(), LowerError> {
+        let mut upto = self.in_race.len();
+        while self.cur_trail != trail {
+            let cur = self.cur_trail;
+            let Some(i) = self.in_race[..upto]
+                .iter()
+                .rposition(|r| r.branches.contains(&cur))
+            else {
+                return Err(LowerError::Internal(format!(
+                    "{}: trail {cur} is no branch on the way to trail {trail}",
+                    self.m.at(o)
+                )));
+            };
+            let parent = self.in_race[i].parent;
+            self.cur_trail = parent;
+            let b = self.new_block(o);
+            self.finish(
+                o,
+                Term::Rejoin {
+                    trail: parent,
+                    join: b,
+                },
+            );
+            self.enter(b);
+            upto = i;
+        }
+        Ok(())
+    }
+}

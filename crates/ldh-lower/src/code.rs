@@ -80,6 +80,12 @@ pub(crate) struct ScriptCode {
     pub run_scenes: Option<Vec<usize>>,
     /// Its K1 calls' map arguments (map_args.rs).
     pub map_calls: Vec<crate::map_args::MapCall>,
+    /// The block phase 5 calls to run the trail's `finally` bodies when
+    /// it is aborted (finals.rs; trail_code.rs).
+    pub abort: Option<BlockId>,
+    /// A `when` handler's block that keeps its condition's value
+    /// (trail_code.rs ▸ when_edge).
+    pub track: Option<BlockId>,
 }
 
 /// One script being lowered.
@@ -105,9 +111,12 @@ pub(crate) struct Lower<'a> {
     /// The trail whose record the code being lowered stores to: a `race`
     /// branch's after the first (races.rs).
     pub cur_trail: usize,
-    /// The `race` branches being lowered, innermost last: how many loops
-    /// enclosed each, and every record of its race (what a stop nulls).
-    pub in_race: Vec<(usize, Vec<usize>)>,
+    /// The `race` and `par` statements whose branches are being lowered,
+    /// innermost last (finals.rs).
+    pub in_race: Vec<crate::finals::RaceScope>,
+    /// The locals each `race` or `par` with a `finally` in this trail
+    /// sees, by the statement's origin (finals.rs ▸ scopes).
+    pub final_scopes: HashMap<Origin, Vec<(u32, Origin)>>,
     pub locals: HashMap<u32, Operand>,
     /// Record- and vector-typed locals, as their leaves (parts.rs).
     pub local_parts: HashMap<u32, Vec<Operand>>,
@@ -200,6 +209,7 @@ impl<'a> Lower<'a> {
             own_trail: 0,
             cur_trail: 0,
             in_race: Vec::new(),
+            final_scopes: HashMap::new(),
             locals: HashMap::new(),
             local_parts: HashMap::new(),
             written: HashSet::new(),
@@ -246,6 +256,8 @@ impl<'a> Lower<'a> {
             called: self.called,
             run_scenes: self.run_scenes,
             map_calls: self.map_calls,
+            abort: None,
+            track: None,
         }
     }
 
@@ -402,13 +414,16 @@ impl<'a> Lower<'a> {
                 let cells = self.trail_local(binder).unwrap_or_default();
                 self.let_trail_local(o, binder, value, cells)?;
             }
-            StmtKind::Return(_) if !self.in_race.is_empty() && self.inline_exits.is_empty() => {
-                return Err(self.unsupported("a `return` out of a `race`", o));
+            StmtKind::Return(None)
+                if self.inline_exits.is_empty()
+                    && self.routine.is_none()
+                    && self.tasks.is_empty() =>
+            {
+                self.trail_return(o)?;
             }
             StmtKind::Return(v) => self.return_stmt(o, v.as_ref())?,
-            StmtKind::Race { branches, finally } => {
-                self.race_stmt(o, branches, finally.as_ref())?;
-            }
+            StmtKind::Race { .. } => self.race_stmt(s, false)?,
+            StmtKind::Par { .. } => self.race_stmt(s, true)?,
             StmtKind::Emit { .. } | StmtKind::Suspend { .. } if !self.in_race.is_empty() => {
                 return Err(
                     self.unsupported(&format!("{} in a `race` branch", stmt_name(&s.kind)), o)
@@ -487,6 +502,9 @@ impl<'a> Lower<'a> {
                 if matches!(self.owner, ScriptOwner::Scene(_)) || self.item.is_some() {
                     return Err(self.unsupported("this `kill`", o));
                 }
+                // Its own `kill` stops the trail at the statement: the
+                // `finally` bodies of what it is in run first (04 ▸ 4).
+                self.leave_races(o, 0)?;
                 self.op(o, Op::Kill);
                 self.kills = true;
                 self.finish(o, Term::End(self.end));
@@ -508,7 +526,7 @@ impl<'a> Lower<'a> {
                     self.stmt_unpinned(&one)?;
                 }
             }
-            StmtKind::Goto { scene, seamless } => self.goto_stmt(o, *scene, *seamless),
+            StmtKind::Goto { scene, seamless } => self.goto_stmt(o, *scene, *seamless)?,
             StmtKind::Suspend {
                 which: ast::Suspended::Others,
                 body,

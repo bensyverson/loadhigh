@@ -33,6 +33,65 @@ fn idle_and_end(t: &TrailSrc<'_>) -> (Idle, EndAction) {
     }
 }
 
+/// A `when c` handler's edge (04 ▸ 3; ldh-interp scheduler.rs ▸ edge):
+/// `c` now, kept in its owner's byte; with `fire`, on to its first block
+/// if `c` rose from false, else to its second; without, the block
+/// returns.
+fn when_edge(
+    l: &mut Lower<'_>,
+    o: &ast::Origin,
+    c: &ast::Expr,
+    fire: Option<(lir::BlockId, lir::BlockId)>,
+) -> Result<(), LowerError> {
+    let lir::Operand::Base { offset, .. } = l.repeat_counter(&c.origin)? else {
+        return Err(l.unsupported("a `when` handler's edge outside its owner", o));
+    };
+    let now = l.temp(&c.ty, o)?;
+    // Outside any statement, so pinned here as `Lower::stmt` pins one
+    // (pinned.rs; review rv159).
+    let pin = l.m.effectful_defaults && crate::pinned::effectful(l.m.p, c, crate::pinned::DEPTH);
+    let was = std::mem::replace(&mut l.pin_reads, pin);
+    let out = l.expr_into(c, now.clone());
+    l.pin_reads = was;
+    out?;
+    let prev = lir::Operand::Base {
+        offset,
+        ty: now.ty(),
+    };
+    let keep = lir::Op::Copy {
+        dst: prev.clone(),
+        src: now.clone(),
+    };
+    let Some((body, ret)) = fire else {
+        l.op(o, keep);
+        l.finish(o, Term::Return);
+        return Ok(());
+    };
+    let (was, fresh) = (l.new_block(o), l.new_block(o));
+    l.finish(
+        o,
+        Term::If {
+            cond: lir::Cond::Truthy(prev),
+            then: was,
+            otherwise: fresh,
+        },
+    );
+    l.enter(was);
+    l.op(o, keep.clone());
+    l.finish(o, Term::Goto(ret));
+    l.enter(fresh);
+    l.op(o, keep);
+    l.finish(
+        o,
+        Term::If {
+            cond: lir::Cond::Truthy(now),
+            then: body,
+            otherwise: ret,
+        },
+    );
+    Ok(())
+}
+
 pub(crate) fn lower_trail(
     m: &Model<'_>,
     statics: &Statics,
@@ -76,15 +135,63 @@ pub(crate) fn lower_trail(
         );
         l.enter(body);
     }
-    if let Some(when) = t.when {
+    let edge = match (&t.trigger, t.when) {
+        (Trigger::When, Some(c)) => Some(c),
+        _ => None,
+    };
+    if let Some(c) = edge {
+        let body = l.new_block(o);
+        let ret = l.ret_block(o);
+        when_edge(&mut l, o, c, Some((body, ret)))?;
+        l.enter(body);
+    } else if let Some(when) = t.when {
         let body = l.new_block(o);
         let ret = l.ret_block(o);
         l.branch(when, body, ret)?;
         l.enter(body);
     }
+    l.final_scopes = crate::finals::scopes(t.block);
     l.block(t.block)?;
     if l.is_open() {
         l.finish(o, Term::End(end));
     }
-    Ok((l.finish_script(entry), idle))
+    // Phase 5's abort of the trail (a kill freeing its slot, a scene
+    // change): each `finally` whose statement has not ended runs, in the
+    // order an abort pops them (finals.rs), and the block returns.
+    let mut finals = Vec::new();
+    for s in crate::finals::nested_finals([t.block]) {
+        finals.extend(l.final_of(s)?);
+    }
+    let abort = if finals.is_empty() {
+        None
+    } else {
+        l.cur_trail = trail;
+        l.waited(false);
+        let b = l.new_block(o);
+        l.enter(b);
+        for f in &finals {
+            l.run_final(o, f, true)?;
+        }
+        if l.is_open() {
+            l.finish(o, Term::Return);
+        }
+        Some(b)
+    };
+    // A busy `when` handler's turn keeps its condition's value after
+    // the resume runs (walk.rs in ldh-gb calls this block).
+    let track = match edge {
+        Some(c) => {
+            l.cur_trail = trail;
+            l.waited(false);
+            let b = l.new_block(o);
+            l.enter(b);
+            when_edge(&mut l, o, c, None)?;
+            Some(b)
+        }
+        None => None,
+    };
+    let mut code = l.finish_script(entry);
+    code.abort = abort;
+    code.track = track;
+    Ok((code, idle))
 }

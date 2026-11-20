@@ -101,11 +101,12 @@ fn every_resumable_record_and_every_slot_lies_in_the_scene_union() {
 #[test]
 fn a_construct_this_slice_does_not_lower_is_refused_by_name() {
     let text = "game G { target: dmg, edition: 1 }\n\
-                var a: u8 = 0\n\
-                scene S {\n  par {\n    a += 1\n  } with {\n    a += 2\n  }\n  loop { yield }\n}\n\
+                actor A 8x8 {\n  loop { yield }\n}\n\
+                scene S {\n  spawn A\n  suspend A {\n    wait 2\n  }\n  loop { yield }\n}\n\
                 start S\n";
-    let e = lower_text("par", text).expect_err("par is not lowered yet");
-    assert!(e.to_string().contains("par"), "{e}");
+    // A `par` until leaf V2ggwo lowered it.
+    let e = lower_text("named", text).expect_err("a named suspend is not lowered yet");
+    assert!(e.to_string().contains("named `suspend`"), "{e}");
 }
 
 /// A vector times or divided by a scalar other than a `Dir`'s unit is a

@@ -366,7 +366,6 @@ start A
 "#;
 
 #[test]
-#[ignore = "rv166 red probe: a goto in a race's later branch does not stop the parent trail on the ROM, so its first branch runs on"]
 fn rv166_a_blocked_goto_in_a_race_branch_ends_the_race() {
     must_agree("rv166-blocked-race", BLOCKED_IN_RACE, &ticks(14));
 }
@@ -400,7 +399,6 @@ start A
 "#;
 
 #[test]
-#[ignore = "rv166 red probe: a faded goto in a race's later branch leaves the first branch running through the fade-out on the ROM"]
 fn rv166_a_faded_goto_in_a_race_branch_ends_the_race() {
     must_agree("rv166-fade-branch", FADE_FROM_BRANCH, &ticks(14));
 }

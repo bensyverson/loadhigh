@@ -37,6 +37,7 @@ mod ends;
 mod equality;
 mod error;
 mod expr;
+mod finals;
 mod fixed_mul;
 mod fold;
 mod frames;
