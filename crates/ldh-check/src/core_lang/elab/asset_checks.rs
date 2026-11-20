@@ -328,6 +328,23 @@ impl Elab<'_, '_> {
                     write
                 ),
             ),
+            // One tileset, short of some kinds: naming it would not check,
+            // so the remedy is the kinds it lacks (review rv182).
+            (Some(_), 0) if all.len() == 1 => {
+                let set = all[0];
+                let missing: Vec<&str> = kinds
+                    .iter()
+                    .copied()
+                    .filter(|k| !sets[set].contains(k))
+                    .collect();
+                (
+                    format!("{set} does not declare {}", join(&missing, "or")),
+                    format!(
+                        "declare {} in {set}, and write tiles {set} in the map's options",
+                        join(&missing, "and")
+                    ),
+                )
+            }
             (Some(_), 0) => (
                 format!(
                     "no one tileset declares every kind of its legend ({})",

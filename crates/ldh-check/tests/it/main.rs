@@ -124,6 +124,7 @@ mod moved_walk_only;
 mod negate_unsigned;
 mod nfc;
 mod ninety_fourth_round;
+mod no_tileset_cases;
 mod none_arm_rewaited;
 mod none_operands;
 mod number_tables;
