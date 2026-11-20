@@ -33,6 +33,7 @@ mod rv116_probes;
 mod rv135_probes;
 mod rv146_probes;
 mod rv150_probes;
+mod rv156_probes;
 mod rv72_fixes;
 mod rv72_probes;
 mod rv75b_fixes;

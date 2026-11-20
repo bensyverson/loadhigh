@@ -9,6 +9,11 @@ use crate::{HarnessError, Serve};
 /// The frames one tick may take before its run gives up: a tick that lags
 /// longer fails the measurement rather than being misread.
 const TICK_FRAMES: u64 = 10;
+/// The frames the run after a tick that armed a `cut` may take: it
+/// carries the cut's between-ticks wait, which may take as long as it
+/// needs (04 §7 ▸ `cut`; 06 ▸ Budgets, Revision 615), bounded only so a
+/// body that never ends fails the measurement (review rv156 F1).
+const CUT_FRAMES: u64 = READY_FRAMES;
 /// The frames the ROM may take to reach its ready test.
 const READY_FRAMES: u64 = 600;
 /// T-cycles per M-cycle at the DMG's single speed.
@@ -163,12 +168,13 @@ pub fn measure_ticks(
             .filter(|(t, _)| *t == tick)
             .flat_map(|(_, w)| w.iter().cloned())
             .collect();
+        let frames = if at.cut_due { CUT_FRAMES } else { TICK_FRAMES };
         let ran = run(
             serve,
             probe,
             RunArgs {
                 until: Some(until),
-                frames: Some(TICK_FRAMES),
+                frames: Some(frames),
                 read: probe.reads(),
                 keys: script.keys.get(tick as usize).cloned().unwrap_or_default(),
                 writes,
@@ -179,10 +185,7 @@ pub fn measure_ticks(
                 ..RunArgs::default()
             },
         );
-        let too_long = MeasureError::TickTooLong {
-            tick,
-            frames: TICK_FRAMES,
-        };
+        let too_long = MeasureError::TickTooLong { tick, frames };
         let ran = match ran {
             Err(e) if out_of_frames(&e) => return Err(too_long),
             Err(e) => return Err(e),
