@@ -7,15 +7,18 @@ use crate::space::space_between;
 pub(crate) fn render(toks: &[Tok]) -> String {
     let mut out = String::new();
     for (i, t) in toks.iter().enumerate() {
-        if i > 0 {
-            let prev = &toks[i - 1];
-            if space_between(prev, t) || !lex_apart(prev, t) {
-                out.push(' ');
-            }
+        if i > 0 && gap(&toks[i - 1], t) {
+            out.push(' ');
         }
         out.push_str(t.text);
     }
     out
+}
+
+/// Whether a space goes between `a` and `b`, the token after it on its
+/// line.
+pub(crate) fn gap(a: &Tok, b: &Tok) -> bool {
+    space_between(a, b) || !lex_apart(a, b)
 }
 
 /// Whether `a` written right before `b` still lexes as itself (`- -x`

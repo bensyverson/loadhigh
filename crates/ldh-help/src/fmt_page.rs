@@ -18,8 +18,10 @@ line past 100 columns wrapped after an operator or a comma, blank lines
 run together. Comments, map literals, strings and the order of fields,
 handlers and the script stay as written. --check changes nothing, prints
 the files it would change and exits 1 if there is one. A file with a
-syntax error, or a field after a handler (D-ORDER), is left as it is and
-its diagnostics printed.",
+syntax error, or a field after a handler (D-ORDER), has its diagnostics
+printed, and then fmt writes no file at all: it rewrites a game only
+when it can format every file. Each file is replaced by a rename, so a
+write that fails leaves it as it was.",
         class: Class::Act,
         needs: "rewrites the game's files; --check changes none",
         flags: vec![
@@ -40,7 +42,8 @@ its diagnostics printed.",
             ),
             exit(
                 ExitCode::No,
-                "--check found a file to change, or a file has a syntax error or D-ORDER",
+                "--check found a file to change, or a file has a syntax error or D-ORDER \
+                 (and nothing was written)",
             ),
             exit(
                 ExitCode::Usage,
@@ -53,8 +56,9 @@ its diagnostics printed.",
             ),
             exit(
                 ExitCode::Environment,
-                "io_failed: a file could not be written; or unsupported: the formatter's \
-                 own check failed, and nothing was written",
+                "io_failed: a file could not be written (the message names any file \
+                 already rewritten); or unsupported: the formatter's own check failed, \
+                 and nothing was written",
             ),
         ],
         example: Worked {

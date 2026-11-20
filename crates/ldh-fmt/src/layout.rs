@@ -15,7 +15,7 @@ use ldh_syntax::{NodeKind, TokenKind};
 
 use crate::flat::Tok;
 use crate::lines::{Comment, Line};
-use crate::render::render;
+use crate::render::{gap, render};
 use crate::space::lists_after_a_space;
 
 /// The width a line of code fits in (08).
@@ -98,13 +98,19 @@ fn indent_and_wrap(lines: Vec<Line>) -> Vec<Out> {
         for i in waiting.drain(..) {
             outs[i].indent = comment_indent;
         }
-        if let Some(at) = wrap_point(&line.toks, indent) {
+        if let Some(Wrap { at, first_fits }) = wrap_point(&line.toks, indent) {
             let rest = line.toks.split_off(at + 1);
             queue.push_front(Line {
                 toks: rest,
                 comment: line.comment.take(),
                 blank_before: false,
             });
+            // A first part still too wide wraps again now, as the next run
+            // would wrap it as a line of its own (rv200 F1).
+            if !first_fits {
+                queue.push_front(line);
+                continue;
+            }
         }
         for t in &line.toks {
             if is_opener(t) {
@@ -169,13 +175,24 @@ fn holds_statements(kind: NodeKind) -> bool {
     )
 }
 
+/// Where a line breaks: after its token `at`, and whether the part up to
+/// it fits [`WIDTH`].
+struct Wrap {
+    at: usize,
+    first_fits: bool,
+}
+
 /// Where to break a line too wide for [`WIDTH`]: after the binary operator
 /// or the comma of an expression or argument list at the shallowest
 /// bracket depth and the lowest precedence (08), the last such that fits,
-/// or the first if none does. `None` when the line fits or cannot break. A
-/// line that holds a brace, a table's row or a token over several lines is
-/// left as the writer broke it (Revision 1052).
-fn wrap_point(toks: &[Tok], indent: usize) -> Option<usize> {
+/// or the first if none does (whose first part then wraps again). `None`
+/// when the line fits or cannot break. A line that holds a brace, a
+/// table's row or a token over several lines is left as the writer broke
+/// it (Revision 1052).
+///
+/// Linear in the line's tokens: the widths of its prefixes are measured
+/// once, and only as far as [`WIDTH`].
+fn wrap_point(toks: &[Tok], indent: usize) -> Option<Wrap> {
     let keeps = |t: &Tok| {
         t.row.is_some()
             || t.text.contains('\n')
@@ -184,40 +201,76 @@ fn wrap_point(toks: &[Tok], indent: usize) -> Option<usize> {
     if toks.iter().any(keeps) {
         return None;
     }
-    if indent + width(&render(toks)) <= WIDTH {
+    // How many tokens fit on the line, from the start.
+    let fitting = fitting(toks, indent);
+    if fitting == toks.len() {
         return None;
     }
     let mut depth = 0i32;
     // How many of the brackets open here hold a position or a
     // declaration's list (`at (0, 13 + i)`), inside which no line breaks.
-    let mut fixed = Vec::new();
-    let mut candidates = Vec::new();
+    let mut fixed = 0usize;
+    let mut fixed_at = Vec::new();
+    // The best rank, and its first and last-fitting points.
+    let mut best: Option<((i32, u8), usize, Option<usize>)> = None;
     for (i, t) in toks.iter().enumerate() {
         if is_opener(t) {
             depth += 1;
-            fixed.push(lists_after_a_space(t.parent));
+            let f = lists_after_a_space(t.parent);
+            fixed += usize::from(f);
+            fixed_at.push(f);
         } else if is_closer(t) {
             depth -= 1;
-            fixed.pop();
+            if fixed_at.pop() == Some(true) {
+                fixed -= 1;
+            }
         }
-        if fixed.iter().any(|&f| f) {
+        if fixed > 0 {
             continue;
         }
         let Some(rank) = precedence(t) else { continue };
-        let next = toks.get(i + 1);
-        if next.is_none_or(is_closer) {
+        if toks.get(i + 1).is_none_or(is_closer) {
             continue;
         }
-        candidates.push((i, (depth, rank)));
+        let rank = (depth, rank);
+        let fits = i < fitting;
+        match &mut best {
+            Some((r, _, last)) if *r == rank => {
+                if fits {
+                    *last = Some(i);
+                }
+            }
+            Some((r, _, _)) if *r < rank => {}
+            _ => best = Some((rank, i, fits.then_some(i))),
+        }
     }
-    let best = candidates.iter().map(|&(_, r)| r).min()?;
-    let best: Vec<usize> = candidates
-        .into_iter()
-        .filter(|&(_, r)| r == best)
-        .map(|(i, _)| i)
-        .collect();
-    let fits = |&&i: &&usize| indent + width(&render(&toks[..=i])) <= WIDTH;
-    best.iter().rev().find(fits).or(best.first()).copied()
+    let (_, first, last) = best?;
+    Some(match last {
+        Some(at) => Wrap {
+            at,
+            first_fits: true,
+        },
+        None => Wrap {
+            at: first,
+            first_fits: false,
+        },
+    })
+}
+
+/// How many of the tokens, from the first, fit in [`WIDTH`] at `indent`
+/// as [`render`] spaces them.
+fn fitting(toks: &[Tok], indent: usize) -> usize {
+    let mut column = indent;
+    for (i, t) in toks.iter().enumerate() {
+        if i > 0 && gap(&toks[i - 1], t) {
+            column += 1;
+        }
+        column += width(t.text);
+        if column > WIDTH {
+            return i;
+        }
+    }
+    toks.len()
 }
 
 /// A token a line may break after, and its precedence, lowest first: the

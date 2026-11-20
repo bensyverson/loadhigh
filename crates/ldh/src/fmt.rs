@@ -1,9 +1,12 @@
 //! `ldh fmt` and `ldh fmt --check` (07 ▸ Verbs; 08 ▸ `ldh fmt`): each file
 //! of the game in ldh-fmt's canonical form. Which form, and which files it
 //! refuses, is ldh-fmt's; this module reads the files, writes the changed
-//! ones back and prints what changed.
+//! ones back (all or none, each replaced by a rename) and prints what
+//! changed.
 
 use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
 
 use ldh_diag::Diagnostic;
 use ldh_diag::json::JsonReport;
@@ -71,6 +74,102 @@ struct FmtResult<'a> {
     report: JsonReport<'a>,
 }
 
+/// What the CLI says when a refused file kept every file as it was.
+const NOTHING_WRITTEN: &str = "nothing was written: ldh fmt rewrites a game's files only when it \
+                               can format every one";
+
+/// A file's canonical text, written beside it under a temporary name and
+/// waiting to replace it ([`commit`]).
+#[derive(Debug)]
+pub struct Staged {
+    /// The file's name as `ldh` prints it.
+    name: String,
+    /// The file to replace: the name with every link followed, so a link
+    /// stays a link and its target is rewritten.
+    target: PathBuf,
+    temp: PathBuf,
+}
+
+/// Writes each changed file's text beside it under a temporary name, with
+/// the original's permissions, and checks that every original can be
+/// written. On a failure no original has been touched, and the temporary
+/// files written so far are removed.
+pub fn stage(changed: &[(String, String)]) -> Result<Vec<Staged>, CliError> {
+    let mut staged: Vec<Staged> = Vec::new();
+    for (name, text) in changed {
+        match stage_one(name, text) {
+            Ok(s) => staged.push(s),
+            Err(e) => {
+                discard(&staged);
+                return Err(write_failed(name, &e, &[]));
+            }
+        }
+    }
+    Ok(staged)
+}
+
+fn stage_one(name: &str, text: &str) -> io::Result<Staged> {
+    let target = fs::canonicalize(name)?;
+    // Renaming replaces a file whatever its own permissions; a file its
+    // owner made read-only is refused, as writing it in place would be.
+    let original = fs::OpenOptions::new().write(true).open(&target)?;
+    let permissions = original.metadata()?.permissions();
+    drop(original);
+    let file_name = target
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let temp = target.with_file_name(format!(".{file_name}.ldh-fmt-{}", std::process::id()));
+    let written = fs::write(&temp, text).and_then(|()| fs::set_permissions(&temp, permissions));
+    if let Err(e) = written {
+        let _ = fs::remove_file(&temp);
+        return Err(e);
+    }
+    Ok(Staged {
+        name: name.to_owned(),
+        target,
+        temp,
+    })
+}
+
+/// Replaces each staged file's original by renaming its temporary file
+/// over it (`rename` is [`fs::rename`] but in tests). A failure partway
+/// removes the temporary files left and names the files already
+/// rewritten.
+pub fn commit(
+    staged: Vec<Staged>,
+    mut rename: impl FnMut(&Path, &Path) -> io::Result<()>,
+) -> Result<(), CliError> {
+    let mut done: Vec<String> = Vec::new();
+    for (i, s) in staged.iter().enumerate() {
+        if let Err(e) = rename(&s.temp, &s.target) {
+            discard(&staged[i..]);
+            return Err(write_failed(&s.name, &e, &done));
+        }
+        done.push(s.name.clone());
+    }
+    Ok(())
+}
+
+fn discard(staged: &[Staged]) {
+    for s in staged {
+        let _ = fs::remove_file(&s.temp);
+    }
+}
+
+fn write_failed(name: &str, e: &io::Error, done: &[String]) -> CliError {
+    let written = if done.is_empty() {
+        "nothing was written".to_owned()
+    } else {
+        format!("already rewritten: {}", done.join(", "))
+    };
+    CliError::new(
+        ErrorCode::IoFailed,
+        format!("{name} could not be written: {e}; {written}"),
+        "check that the file and its folder are writable",
+    )
+}
+
 pub fn fmt_verb(a: &FmtArgs) -> Result<Output, CliError> {
     let path = a.path.as_deref().unwrap_or(".");
     let files = sources::load(path)?;
@@ -92,37 +191,48 @@ pub fn fmt_verb(a: &FmtArgs) -> Result<Output, CliError> {
             }
         }
     }
+    // All or nothing (Revision 1120): a refused file keeps every file as
+    // it was.
+    let refused = !diagnostics.is_empty();
+    let mut warnings: Vec<String> = Vec::new();
     if !a.check {
-        for (name, text) in &changed {
-            fs::write(name, text).map_err(|e| {
-                CliError::new(
-                    ErrorCode::IoFailed,
-                    format!("{name} could not be written: {e}"),
-                    "check that the file is writable",
-                )
-            })?;
+        if refused {
+            changed.clear();
+            warnings.push(NOTHING_WRITTEN.to_owned());
+        } else {
+            commit(stage(&changed)?, |from, to| fs::rename(from, to))?;
         }
     }
     let names: Vec<String> = changed.into_iter().map(|(n, _)| n).collect();
-    let failed = !diagnostics.is_empty() || (a.check && !names.is_empty());
+    let failed = refused || (a.check && !names.is_empty());
     let exit = if failed {
         ExitCode::No
     } else {
         ExitCode::Success
     };
-    let text = if a.json {
-        envelope::ok(&FmtResult {
-            check: a.check,
-            changed: &names,
-            report: JsonReport::new(&diagnostics),
-        })
-    } else {
-        let mut out = render_all(&diagnostics, Color::Never);
-        for n in &names {
-            out.push_str(n);
-            out.push('\n');
-        }
-        out
+    let result = FmtResult {
+        check: a.check,
+        changed: &names,
+        report: JsonReport::new(&diagnostics),
     };
-    Ok(Output::stdout(text, exit))
+    if a.json {
+        return Ok(Output::stdout(
+            envelope::ok_warning(&result, &warnings),
+            exit,
+        ));
+    }
+    let mut out = render_all(&diagnostics, Color::Never);
+    for n in &names {
+        out.push_str(n);
+        out.push('\n');
+    }
+    let mut stderr = String::new();
+    for w in &warnings {
+        stderr.push_str(&format!("ldh: {w}\n"));
+    }
+    Ok(Output {
+        stdout: out,
+        stderr,
+        exit,
+    })
 }

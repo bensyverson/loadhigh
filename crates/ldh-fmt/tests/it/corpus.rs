@@ -3,7 +3,7 @@
 //! the example games are already canonical (criterion Lgp).
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use ldh_fmt::{FmtError, format};
 use ldh_syntax::{NodeKind, SyntaxNode};
@@ -11,8 +11,8 @@ use ldh_syntax::{NodeKind, SyntaxNode};
 use crate::support::{EXAMPLE_GAMES, ldh_files, root};
 
 /// Every program the formatter is held to: the frozen parse fixtures, the
-/// interpreter's programs, the S4 corpus, the standard library and the
-/// example games.
+/// interpreter's programs, the S4 corpus, the standard library, the
+/// example games and every program under a crate's tests.
 fn corpus() -> Vec<PathBuf> {
     let mut out = Vec::new();
     for dir in [
@@ -26,7 +26,40 @@ fn corpus() -> Vec<PathBuf> {
         out.extend(ldh_files(dir));
     }
     out.extend(EXAMPLE_GAMES.iter().map(|g| root().join(g)));
+    out.extend(crate_test_programs());
     out
+}
+
+/// Every `.ldh` file under a crate's `tests/` folder, at any depth, less
+/// the example games already listed.
+fn crate_test_programs() -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let crates = std::fs::read_dir(root().join("crates")).expect("the crates folder");
+    for krate in crates {
+        let tests = krate.expect("a readable entry").path().join("tests");
+        if tests.is_dir() {
+            ldh_files_under(&tests, &mut out);
+        }
+    }
+    let games: Vec<PathBuf> = EXAMPLE_GAMES.iter().map(|g| root().join(g)).collect();
+    out.retain(|p| !games.iter().any(|g| same_file(g, p)));
+    out.sort();
+    out
+}
+
+fn ldh_files_under(dir: &Path, out: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
+        let path = entry.expect("a readable entry").path();
+        if path.is_dir() {
+            ldh_files_under(&path, out);
+        } else if path.extension().is_some_and(|x| x == "ldh") {
+            out.push(path);
+        }
+    }
+}
+
+fn same_file(a: &Path, b: &Path) -> bool {
+    a.canonicalize().ok() == b.canonicalize().ok()
 }
 
 fn read(path: &PathBuf) -> String {

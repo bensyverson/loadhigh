@@ -30,7 +30,6 @@ fn ldh(dir: &Path, args: &[&str]) -> Output {
 /// diagnostics, yet rewrites the game's other files (fmt.rs writes every
 /// changed file whatever `diagnostics` holds).
 #[test]
-#[ignore = "red probe: fmt rewrites the other files of a game while refusing one"]
 fn rv200_fmt_writes_other_files_while_refusing_one() {
     let dir = workdir("mixed", &[("a.ldh", MESSY), ("b.ldh", BROKEN)]);
     let o = ldh(&dir, &["fmt", "."]);
@@ -45,7 +44,6 @@ fn rv200_fmt_writes_other_files_while_refusing_one() {
 /// A write that fails on the second file leaves the first rewritten, and
 /// the error (exit 5) names only the file that failed.
 #[test]
-#[ignore = "red probe: a failed write leaves earlier files rewritten and unreported"]
 fn rv200_fmt_failed_write_leaves_earlier_files_rewritten() {
     let dir = workdir("readonly", &[("a.ldh", MESSY), ("b.ldh", MESSY)]);
     let b = dir.join("b.ldh");
@@ -67,7 +65,6 @@ fn rv200_fmt_failed_write_leaves_earlier_files_rewritten() {
 /// The failure here is a 1-block (512-byte) file-size limit.
 #[cfg(unix)]
 #[test]
-#[ignore = "red probe: a write that fails partway destroys the original file"]
 fn rv200_fmt_partial_write_destroys_the_file() {
     let big = format!("scene S {{\n{}}}\n", "    a = 1; b = 2\n".repeat(100));
     let dir = workdir("partial", &[("a.ldh", &big)]);

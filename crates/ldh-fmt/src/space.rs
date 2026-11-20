@@ -36,7 +36,8 @@ pub(crate) fn space_between(a: &Tok, b: &Tok) -> bool {
         return false;
     }
     if is_prefix_operator(a) {
-        return false;
+        // `- -x`, not `--x`, which reads as a decrement.
+        return a.kind == T::Minus && b.kind == T::Minus;
     }
     if is_range(a) || is_range(b) {
         return false;

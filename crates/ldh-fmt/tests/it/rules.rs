@@ -168,6 +168,16 @@ fn types_ranges_members_and_calls_take_no_inner_spaces() {
     );
 }
 
+/// `--1` reads as a typo for a decrement; two unary minuses keep a space
+/// (rv200), and one before a number still touches it.
+#[test]
+fn two_unary_minuses_keep_a_space_between_them() {
+    assert_fmt(
+        "scene S {\n  let a = - - 1\n  let b = - 1\n}\n",
+        "scene S {\n  let a = - -1\n  let b = -1\n}\n",
+    );
+}
+
 #[test]
 fn declarations_keep_the_space_before_their_lists() {
     assert_canonical(
@@ -268,6 +278,19 @@ fn a_long_argument_list_wraps_after_the_last_comma_that_fits() {
     assert_fmt(
         &format!("scene S {{\n  foo({a}, {b}, {c}, {d})\n}}\n"),
         &format!("scene S {{\n  foo({a}, {b}, {c},\n    {d})\n}}\n"),
+    );
+}
+
+/// When no break at the shallowest depth and lowest precedence fits, the
+/// first is taken, and the part before it, still too wide, wraps again in
+/// the same run (rv200 F1).
+#[test]
+fn a_first_part_that_still_does_not_fit_wraps_again() {
+    let a = "a".repeat(60);
+    let b = "b".repeat(50);
+    assert_fmt(
+        &format!("scene S {{\n  let v = f({a}, {b}) + c\n}}\n"),
+        &format!("scene S {{\n  let v = f({a},\n    {b}) +\n    c\n}}\n"),
     );
 }
 

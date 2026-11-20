@@ -11,8 +11,10 @@ line past 100 columns wrapped after an operator or a comma, blank lines
 run together. Comments, map literals, strings and the order of fields,
 handlers and the script stay as written. --check changes nothing, prints
 the files it would change and exits 1 if there is one. A file with a
-syntax error, or a field after a handler (D-ORDER), is left as it is and
-its diagnostics printed.
+syntax error, or a field after a handler (D-ORDER), has its diagnostics
+printed, and then fmt writes no file at all: it rewrites a game only
+when it can format every file. Each file is replaced by a rename, so a
+write that fails leaves it as it was.
 
 CLASS
   act: rewrites the game's files; --check changes none
@@ -24,11 +26,13 @@ FLAGS
 EXIT
   0  formatted, or with --check, every file is already canonical
   1  --check found a file to change, or a file has a syntax error or D-ORDER
+     (and nothing was written)
   2  an unknown flag, more than one PATH, a file that is not .ldh, or --rev (not
      built yet)
   4  PATH is missing or unreadable, or holds no .ldh file
-  5  io_failed: a file could not be written; or unsupported: the formatter's own
-     check failed, and nothing was written
+  5  io_failed: a file could not be written (the message names any file already
+     rewritten); or unsupported: the formatter's own check failed, and nothing
+     was written
 
 EXAMPLE
   ldh fmt --check spikes/s4/pong.ldh

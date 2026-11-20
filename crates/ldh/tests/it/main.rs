@@ -24,6 +24,7 @@ mod cli_trace_unions_bands;
 mod cli_warnings;
 mod dead_kinds;
 mod fixtures;
+mod fmt_writes;
 mod fuzz;
 mod measure_cut_wait;
 mod measure_display_off;
