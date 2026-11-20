@@ -79,13 +79,15 @@ fn calls(blocks: &[Block]) -> impl Iterator<Item = usize> + '_ {
 }
 
 /// Whether routine `r` may be inlined: small, no `for` over a pool, every
-/// block leaving by `goto`, `if` or `return`, and not the effect player,
-/// which the hardware layer calls.
+/// block leaving by `goto`, `if` or `return`, and not one the hardware
+/// layer calls (the effect player, the scene-start stops).
 fn small(p: &Program, r: usize) -> bool {
     let routine = &p.routines[r];
     let ops: usize = routine.blocks.iter().map(|b| b.ops.len()).sum();
     ops <= INLINE_OPS
-        && p.sound.as_ref().and_then(|s| s.effects) != Some(r)
+        && !(p.sound.iter())
+            .flat_map(|s| s.called_by_hardware())
+            .any(|h| h == r)
         && routine.blocks.iter().all(|b| {
             matches!(b.term, Term::Goto(_) | Term::If { .. } | Term::Return)
                 && !b.ops.iter().any(|op| matches!(op, Op::LeaveFor))
@@ -217,18 +219,20 @@ fn shifted(b: &Block, by: u8) -> Block {
     b
 }
 
-/// The routines no code calls any more dropped, every call and the effect
-/// player renumbered: after every pass, since the later ones read an
+/// The routines no code calls any more dropped, every call and the
+/// routines the hardware layer calls renumbered: after every pass, since the later ones read an
 /// inlined routine's frame through its routine (ops::Private).
 pub(crate) fn drop_uncalled(p: &mut Program) {
     let n = p.routines.len();
-    let player = p.sound.as_ref().and_then(|s| s.effects);
+    let hardware: Vec<usize> = (p.sound.iter())
+        .flat_map(|s| s.called_by_hardware())
+        .collect();
     let mut live = vec![false; n];
     let mut work: Vec<usize> = p
         .scripts
         .iter()
         .flat_map(|s| calls(&s.blocks).collect::<Vec<_>>())
-        .chain(player)
+        .chain(hardware)
         .collect();
     while let Some(r) = work.pop() {
         if r < n && !live[r] {
@@ -265,5 +269,6 @@ pub(crate) fn drop_uncalled(p: &mut Program) {
     }
     if let Some(s) = p.sound.as_mut() {
         s.effects = s.effects.map(|r| new_index[r]);
+        s.voices = s.voices.map(|r| new_index[r]);
     }
 }

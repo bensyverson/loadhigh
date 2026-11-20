@@ -101,6 +101,15 @@ pub(crate) fn lower(
         }
         None => None,
     };
+    let voices = crate::voices::stops(
+        &m,
+        &statics,
+        &mut site_count,
+        &mut site_pooled,
+        &mut literals,
+    )?;
+    let has_voices = voices.is_some();
+    code.extend(voices);
     let routine_ids = crate::routines::lower_all(
         &m,
         &statics,
@@ -110,12 +119,16 @@ pub(crate) fn lower(
         &mut literals,
     )?;
     let mut player = player_tables.map(|t| (code.remove(owners.len()), t));
+    let voices = has_voices.then(|| code.remove(owners.len()));
     let mut tables = crate::arrays::number_tables(m.p, m.refs, &mut code)?;
     if let Some((c, own)) = player.as_mut() {
         crate::arrays::move_tables(c, tables.len());
         tables.append(own);
     }
     let mut sound = crate::effects::sound(m.p, &statics)?;
+    if let Some(s) = sound.as_mut() {
+        s.wave = crate::voices::wave(&m);
+    }
     let src = |o: OwnerKey, j: usize| match o {
         OwnerKey::Kind(k) => &m.kind_trails[k][j],
         OwnerKey::Scene(s) => &m.scene_trails[s][j],
@@ -362,6 +375,15 @@ pub(crate) fn lower(
         s.effects = Some(routines.len());
         routines.push(lir::Routine {
             name: "sound effects".into(),
+            entry: c.entry,
+            blocks: c.blocks,
+            frame: None,
+        });
+    }
+    if let (Some(s), Some(c)) = (sound.as_mut(), voices) {
+        s.voices = Some(routines.len());
+        routines.push(lir::Routine {
+            name: "scene voices".into(),
             entry: c.entry,
             blocks: c.blocks,
             frame: None,

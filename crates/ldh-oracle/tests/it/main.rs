@@ -94,4 +94,5 @@ mod streamer;
 mod support;
 mod text_cells;
 mod text_drain;
+mod voices;
 mod wide_compares;

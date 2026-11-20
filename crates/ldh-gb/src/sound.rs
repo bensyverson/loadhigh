@@ -5,10 +5,13 @@
 //! and clears them; `SoundStep`, the VBlank handler's step 5a, writes the
 //! marked voices' registers from the image and the mix if it changed,
 //! as ldh_target::sound::SoundStep::publish makes them, then clears the
-//! latch. The wave voice's samples (`shape`'s load and the heal) are not
-//! built: no program reaching the ROM can mark the wave, since the
-//! lowering refuses a scene's `voices` and only the effect player, which
-//! plays pulse two, calls std.sound there.
+//! latch. Where a scene owns the wave (`Sound::wave`, the only way a
+//! program reaches it), the step also keeps the wave's account as the
+//! model does (patterns.md Errata 109): a shape waiting for the wave's
+//! next strike, loaded then; the samples suspect after a strike over a
+//! sounding note, healed once the voice idles; and the idle account, in
+//! published ticks. `scene_start` calls the scene-start stops
+//! (patterns.md Errata 108) at every scene start.
 
 use ldh_ir::lir::{Program, Sound};
 
@@ -25,6 +28,17 @@ const STRIKE: u8 = 2;
 const STOP: u8 = 3;
 /// std.sound's `FRESH_MIX`.
 const FRESH_MIX: u8 = 2;
+
+/// std.sound's `FRESH_SHAPE`.
+const FRESH_SHAPE: u8 = 1;
+/// `hSndWaveFlags`' bits: a shape waits for the wave's next strike, the
+/// samples may be damaged, a shape has been loaded since power-on.
+const WAITING: u8 = 1;
+const DAMAGED: u8 = 2;
+const LOADED: u8 = 4;
+/// `hSndWave`, the wave's account: 0 idle, `RINGS` sounding with no
+/// length, else idle after that many more publications (at most 61).
+const RINGS: u8 = 0xFF;
 
 /// The start bit a strike adds to its last byte, kept out of the image.
 const START: u8 = 0x80;
@@ -72,6 +86,12 @@ pub(crate) fn code(a: &mut Asm, p: &Program, file: &str) {
     a.op("db");
     a.label("hSndSet:");
     a.op("db");
+    if s.wave {
+        a.label("hSndWave:");
+        a.op("db");
+        a.label("hSndWaveFlags:");
+        a.op("db");
+    }
     a.section(file, 1, "sound", "ROM0");
     init(a, s);
     publish(a, p, s);
@@ -142,13 +162,23 @@ fn step(a: &mut Asm, s: &Sound) {
     a.op("ldh a, [hSndSet]");
     a.op("and a");
     a.op("ret z");
+    if s.wave {
+        wave_publish(a);
+    }
     for (v, &(first, len, reg)) in VOICES.iter().enumerate() {
+        let wave = s.wave && v == 2;
+        if wave {
+            heal(a);
+        }
         let image = |i: u16| hex(s.image + first + i);
         let register = |i: u16| format!("$FF{:02X}", u16::from(reg) + i);
         let (not_strike, not_tune, next) = (a.fresh(), a.fresh(), a.fresh());
         a.op(format!("ldh a, [hSndLatch + {v}]"));
         a.op(format!("cp {STRIKE}"));
         a.op(format!("jr nz, {not_strike}"));
+        if wave {
+            wave_strike(a);
+        }
         for i in 0..len {
             a.op(format!("ld a, [{}]", image(i)));
             if i + 1 == len {
@@ -178,6 +208,14 @@ fn step(a: &mut Asm, s: &Sound) {
             a.op(format!("ld a, [{}]", image(4)));
             a.op("or $40");
             a.op(format!("ldh [{}], a", register(4)));
+            if s.wave {
+                // A sounding wave idles by the next publication.
+                a.op("ldh a, [hSndWave]");
+                a.op("and a");
+                a.op(format!("jr z, {next}"));
+                a.op("ld a, 1");
+                a.op("ldh [hSndWave], a");
+            }
         } else {
             // Restarted silent: the envelope, then the start bit alone.
             let env = if v == 0 { 2 } else { 1 };
@@ -204,6 +242,155 @@ fn step(a: &mut Asm, s: &Sound) {
     a.op("ldh [hSndFresh], a");
     a.op("ldh [hSndSet], a");
     a.op("ret");
+    if s.wave {
+        samples(a, s);
+        struck(a, s);
+    }
     a.label("SoundStepEnd");
     a.op("nop");
+}
+
+/// At a scene start, once `wScene` holds the new scene: the scene-start
+/// stops, where a scene owns a voice.
+pub(crate) fn scene_start(a: &mut Asm, p: &Program) {
+    if let Some(r) = p.sound.as_ref().and_then(|s| s.voices) {
+        let entry = p.routines[r].entry;
+        a.op(format!("call {}", crate::label(p.scripts.len() + r, entry)));
+    }
+}
+
+/// A publication's start: a fresh shape waits for the wave's next
+/// strike, and the account counts one more publication.
+fn wave_publish(a: &mut Asm) {
+    let (fresh, counted) = (a.fresh(), a.fresh());
+    a.op("ldh a, [hSndFresh]");
+    a.op(format!("and {FRESH_SHAPE}"));
+    a.op(format!("jr z, {fresh}"));
+    a.op("ldh a, [hSndWaveFlags]");
+    a.op(format!("or {WAITING}"));
+    a.op("ldh [hSndWaveFlags], a");
+    a.label(&fresh);
+    a.op("ldh a, [hSndWave]");
+    a.op("and a");
+    a.op(format!("jr z, {counted}"));
+    a.op("inc a");
+    a.op(format!("jr z, {counted}"));
+    a.op("sub 2");
+    a.op("ldh [hSndWave], a");
+    a.label(&counted);
+}
+
+/// In the wave's place, before its mark: idle, with damaged samples, a
+/// shape loaded once and none waiting, the samples are written again.
+fn heal(a: &mut Asm) {
+    let whole = a.fresh();
+    a.op("ldh a, [hSndWave]");
+    a.op("and a");
+    a.op(format!("jr nz, {whole}"));
+    a.op("ldh a, [hSndWaveFlags]");
+    a.op(format!("and {}", WAITING | DAMAGED | LOADED));
+    a.op(format!("cp {}", DAMAGED | LOADED));
+    a.op(format!("jr nz, {whole}"));
+    a.op("call SoundSamples");
+    a.op("ldh a, [hSndWaveFlags]");
+    a.op(format!("and ${:02X}", !DAMAGED));
+    a.op("ldh [hSndWaveFlags], a");
+    a.label(&whole);
+}
+
+/// A wave strike, before its run's bytes: a waiting shape is loaded (a
+/// sounding voice's DAC off around it, which idles it); else a strike
+/// over a sounding note leaves the samples suspect. Then the account
+/// starts from the struck note's length.
+fn wave_strike(a: &mut Asm) {
+    let (unwaited, idle, account) = (a.fresh(), a.fresh(), a.fresh());
+    a.op("ldh a, [hSndWaveFlags]");
+    a.op(format!("and {WAITING}"));
+    a.op(format!("jr z, {unwaited}"));
+    a.op("ldh a, [hSndWaveFlags]");
+    a.op(format!("and ${:02X}", !(WAITING | DAMAGED)));
+    a.op(format!("or {LOADED}"));
+    a.op("ldh [hSndWaveFlags], a");
+    a.op("ldh a, [hSndWave]");
+    a.op("and a");
+    a.op(format!("jr z, {idle}"));
+    a.op("xor a");
+    a.op("ldh [$FF1A], a");
+    a.op("call SoundSamples");
+    a.op(format!("ld a, ${START:02X}"));
+    a.op("ldh [$FF1A], a");
+    a.op(format!("jr {account}"));
+    a.label(&idle);
+    a.op("call SoundSamples");
+    a.op(format!("jr {account}"));
+    a.label(&unwaited);
+    a.op("ldh a, [hSndWave]");
+    a.op("and a");
+    a.op(format!("jr z, {account}"));
+    a.op("ldh a, [hSndWaveFlags]");
+    a.op(format!("or {DAMAGED}"));
+    a.op("ldh [hSndWaveFlags], a");
+    a.label(&account);
+    a.op("call SoundStruck");
+}
+
+/// `SoundSamples`: `cells`' 16 bytes into the wave's RAM; `A` alone.
+fn samples(a: &mut Asm, s: &Sound) {
+    a.label("SoundSamples");
+    for i in 0..16u16 {
+        a.op(format!("ld a, [{}]", hex(s.cells + i)));
+        a.op(format!("ldh [$FF{:02X}], a", 0x30 + i));
+    }
+    a.op("ret");
+}
+
+/// `SoundStruck`: the account for a note struck with the image's wave
+/// bytes, as ldh_target::sound's `Wave::struck`: with its length bit off
+/// it rings; else a length L = 256 − NR31 (L = 1 counting as 256) is idle
+/// ceil((L + 1) × 15 / 64) publications on. Keeps every register but `A`.
+fn struck(a: &mut Asm, s: &Sound) {
+    let (timed, nonzero, set) = (a.fresh(), a.fresh(), a.fresh());
+    a.label("SoundStruck");
+    a.op(format!("ld a, [{}]", hex(s.image + 13)));
+    a.op("and $40");
+    a.op(format!("jr nz, {timed}"));
+    a.op(format!("ld a, ${RINGS:02X}"));
+    a.op(format!("jr {set}"));
+    a.label(&timed);
+    a.op("push hl");
+    a.op("push bc");
+    // L − 1 = 255 − NR31; L = 1 (NR31 = 255) counts as 256.
+    a.op(format!("ld a, [{}]", hex(s.image + 10)));
+    a.op("cpl");
+    a.op("and a");
+    a.op(format!("jr nz, {nonzero}"));
+    a.op("dec a");
+    a.label(&nonzero);
+    // HL = L + 1, then 15 × it + 63, then shifted right 6 by taking the
+    // high byte of it shifted left 2 (at most 3,918, so nothing is lost).
+    a.op("ld l, a");
+    a.op("ld h, 0");
+    a.op("inc hl");
+    a.op("inc hl");
+    a.op("ld b, h");
+    a.op("ld c, l");
+    for _ in 0..4 {
+        a.op("add hl, hl");
+    }
+    a.op("ld a, l");
+    a.op("sub c");
+    a.op("ld l, a");
+    a.op("ld a, h");
+    a.op("sbc b");
+    a.op("ld h, a");
+    a.op("ld bc, 63");
+    a.op("add hl, bc");
+    a.op("add hl, hl");
+    a.op("add hl, hl");
+    a.op("ld a, h");
+    a.op("pop bc");
+    a.op("pop hl");
+    a.label(&set);
+    a.op("ldh [hSndWave], a");
+    a.op("ret");
 }

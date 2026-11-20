@@ -312,6 +312,7 @@ pub fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError>
     crate::camera::scene_start(a, p, si);
     crate::stream::scene_start(a, p, si);
     crate::cuts::scene_start(a, p);
+    crate::sound::scene_start(a, p);
     a.op("ret");
     Ok(())
 }

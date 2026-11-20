@@ -90,21 +90,18 @@ fn the_root_fields_keep_the_bases_bytes() {
 /// A scene setting no lowering builds is refused by name, never dropped:
 /// before leaf nKrsTG a `hud` or `map` scene lowered as if it had none.
 /// `map` and `hud top N` are built now (patterns.md Errata 20, 21), so
-/// `hud bottom` stands for the HUD's unbuilt forms.
+/// `hud bottom` stands for the HUD's unbuilt forms, and `voices` is
+/// built (Errata 108), so it is no longer listed here.
 #[test]
 fn an_unbuilt_scene_setting_is_refused_by_name() {
-    for (setting, named) in [
-        ("hud bottom 1", "a scene's `hud bottom`"),
-        ("voices all", "a scene's `voices`"),
-    ] {
-        let src = format!(
-            "game Settings {{ target: dmg, edition: 1 }}\nscene Main {{\n  {setting}\n  loop {{ yield }}\n}}\nstart Main\n"
-        );
-        match lower_text("settings", &src) {
-            Err(ldh_lower::LowerError::Unsupported { what, .. }) => {
-                assert!(what.starts_with(named), "{setting}: {what}");
-            }
-            other => panic!("{setting}: {other:?}"),
+    let (setting, named) = ("hud bottom 1", "a scene's `hud bottom`");
+    let src = format!(
+        "game Settings {{ target: dmg, edition: 1 }}\nscene Main {{\n  {setting}\n  loop {{ yield }}\n}}\nstart Main\n"
+    );
+    match lower_text("settings", &src) {
+        Err(ldh_lower::LowerError::Unsupported { what, .. }) => {
+            assert!(what.starts_with(named), "{setting}: {what}");
         }
+        other => panic!("{setting}: {other:?}"),
     }
 }

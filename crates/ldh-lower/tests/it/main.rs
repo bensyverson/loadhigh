@@ -40,3 +40,4 @@ mod sprites;
 mod stored_refs;
 mod support;
 mod text;
+mod voices;

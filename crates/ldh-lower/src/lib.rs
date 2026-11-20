@@ -72,6 +72,7 @@ mod text;
 mod trail_code;
 mod values;
 mod vectors;
+mod voices;
 mod waits;
 mod walk;
 

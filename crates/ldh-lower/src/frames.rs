@@ -100,8 +100,10 @@ pub(crate) fn frames(
             .collect();
     // The effect player's state, a static frame of its own that every
     // tick keeps (effects.rs).
-    if crate::effects::any_tone(m.p) {
-        for (name, bytes) in crate::effects::WORDS {
+    let voices = crate::voices::any(m).then_some(crate::voices::WORD);
+    if crate::effects::any_tone(m.p) || voices.is_some() {
+        let tones = crate::effects::any_tone(m.p).then_some(crate::effects::WORDS);
+        for (name, bytes) in tones.into_iter().flatten().chain(voices) {
             let address = crate::statics::place(at, bytes, page);
             words.push(Symbol {
                 name: name.to_owned(),

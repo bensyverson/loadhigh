@@ -8,6 +8,8 @@
 //! pitch at each step is a table in ROM, computed here as the interpreter
 //! computes it. A `play` stores the tone's number in `wSfxReq` (K11),
 //! which the player takes as it runs, so the last `play` of a tick wins.
+//! In a scene that owns pulse two (`wVoices`, voices.rs) each call is
+//! dropped and the steps count on, as on the interpreter.
 
 use ldh_ir::ast::{self, AssetData, Origin, Tone};
 use ldh_ir::lir::{self, ArrayAt, Compare, Cond, EndAction, Op, Operand, ScriptOwner, Term};
@@ -92,6 +94,8 @@ pub(crate) fn sound(p: &ast::Program, statics: &Statics) -> Result<Option<lir::S
         master: need("mix_master")?,
         pan: need("mix_pan")?,
         effects: None,
+        voices: None,
+        wave: false,
     }))
 }
 
@@ -191,6 +195,40 @@ pub(crate) fn player(
         a: a.clone(),
         b,
     };
+    // In a scene that owns pulse two each call is dropped, the steps
+    // counting on (04 §7a rule 1; voices.rs): `skip` past it there.
+    let owned = crate::voices::word(statics);
+    let gate = |l: &mut Lower<'_>, skip| {
+        let Some(owned) = owned.clone() else { return };
+        let (bit, call) = (
+            Operand::Tmp {
+                index: 2,
+                ty: Scalar::U8,
+            },
+            l.new_block(o),
+        );
+        l.op(
+            o,
+            Op::Bin {
+                op: lir::Arith::And,
+                dst: bit.clone(),
+                a: owned,
+                b: Operand::Imm {
+                    value: 1 << PULSE2,
+                    ty: Scalar::U8,
+                },
+            },
+        );
+        l.finish(
+            o,
+            Term::If {
+                cond: Cond::Truthy(bit),
+                then: skip,
+                otherwise: call,
+            },
+        );
+        l.enter(call);
+    };
     let call = |l: &mut Lower<'_>, routine| {
         l.op(
             o,
@@ -267,6 +305,7 @@ pub(crate) fn player(
     // `sound.pulse(.two, sound.Tone(), p)`.
     l.enter(strike);
     copy(&mut l, last.clone(), pitch.clone());
+    gate(&mut l, advance);
     copy(&mut l, value(&pulse_f, 0)?, imm(PULSE2, Scalar::U8));
     l.op(
         o,
@@ -288,6 +327,7 @@ pub(crate) fn player(
     );
     l.enter(retune);
     copy(&mut l, last.clone(), pitch.clone());
+    gate(&mut l, advance);
     copy(&mut l, value(&tune_f, 0)?, imm(PULSE2, Scalar::U8));
     copy(&mut l, value(&tune_f, 1)?, pitch.clone());
     call(&mut l, tune);
@@ -305,8 +345,12 @@ pub(crate) fn player(
     l.finish(o, Term::Goto(done));
     // `sound.stop(.pulse2)`, and the tone is over.
     l.enter(end);
+    let over = l.new_block(o);
+    gate(&mut l, over);
     copy(&mut l, value(&stop_f, 0)?, imm(PULSE2, Scalar::U8));
     call(&mut l, stop);
+    l.finish(o, Term::Goto(over));
+    l.enter(over);
     copy(&mut l, tone, imm(0, Scalar::U8));
     l.finish(o, Term::Goto(done));
     l.enter(done);

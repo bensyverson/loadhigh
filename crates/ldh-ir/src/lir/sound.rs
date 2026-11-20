@@ -20,4 +20,22 @@ pub struct Sound {
     /// before the marks move to the latch (04 §7a ▸ An inline tone).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effects: Option<usize>,
+    /// The scene-start stops, an index of [`Program::routines`], when a
+    /// scene owns a voice (04 §7a ▸ At a scene's start): called at every
+    /// scene start once `wScene` holds the new scene.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voices: Option<usize>,
+    /// Some scene owns the wave voice, the only way a program reaches its
+    /// samples (`shape`) and its strikes, so the sound step loads, heals
+    /// and keeps the wave's idle account (05 ▸ The sound step).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wave: bool,
+}
+
+impl Sound {
+    /// The routines the hardware layer calls, which no code calls: the
+    /// effect player and the scene-start stops.
+    pub fn called_by_hardware(&self) -> impl Iterator<Item = usize> {
+        self.effects.into_iter().chain(self.voices)
+    }
 }

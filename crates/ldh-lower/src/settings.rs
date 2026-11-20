@@ -1,8 +1,9 @@
-//! A scene's settings (03 ▸ Scenes): `map` is lowered (scene_maps.rs) and
-//! `hud top N` (the window over the top rows, split at line 8N − 1, 06 ▸
-//! Window and sprites at a split); every other is refused by name rather
-//! than dropped, which would build a ROM that agrees with nothing. So is
-//! a `saved` var, whose save record is not built.
+//! A scene's settings (03 ▸ Scenes): `map` is lowered (scene_maps.rs),
+//! `voices` (voices.rs) and `hud top N` (the window over the top rows,
+//! split at line 8N − 1, 06 ▸ Window and sprites at a split); every
+//! other is refused by name rather than dropped, which would build a ROM
+//! that agrees with nothing. So is a `saved` var, whose save record is
+//! not built.
 
 use ldh_ir::ast::Edge;
 
@@ -19,6 +20,7 @@ pub(crate) fn refuse_unbuilt(m: &Model<'_>) -> Result<(), LowerError> {
             !matches!(
                 s,
                 SceneSetting::Map(_)
+                    | SceneSetting::Voices(_)
                     | SceneSetting::Hud {
                         edge: Edge::Top,
                         overlay: None,
@@ -27,14 +29,13 @@ pub(crate) fn refuse_unbuilt(m: &Model<'_>) -> Result<(), LowerError> {
             )
         }) {
             let what = match setting {
-                SceneSetting::Map(_) => unreachable!("lowered"),
+                SceneSetting::Map(_) | SceneSetting::Voices(_) => unreachable!("lowered"),
                 SceneSetting::Hud {
                     overlay: Some(_), ..
                 } => "a scene's `hud … overlay` (a second window segment)",
                 SceneSetting::Hud { .. } => "a scene's `hud bottom`",
                 SceneSetting::Messages { .. } => "a scene's `messages`",
                 SceneSetting::SpritesCycle { .. } => "a scene's `sprites cycle`",
-                SceneSetting::Voices(_) => "a scene's `voices`",
                 SceneSetting::Raster(_) => "a scene's `raster`",
             };
             return Err(LowerError::Unsupported {
