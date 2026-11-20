@@ -284,13 +284,13 @@ impl Statics {
         for (name, bytes) in crate::edit_logs::map_words(m)? {
             word(name, bytes, &mut at);
         }
-        // The pointer a stored reference's generation test reads through
-        // when its place is not at a fixed address (refs.rs), a
-        // script-held reference's field accesses (script_refs.rs), and a
-        // pool's `first` or a spawn's reference (pool_values.rs).
+        // The pointer a stored reference's generation test reads through off a fixed
+        // address (refs.rs), a script-held reference's fields (script_refs.rs), a pool's
+        // `first`, a spawn's reference (pool_values.rs) and late arguments (spawn_args.rs).
         if m.refs == crate::refs::RefForm::Checked
             || crate::script_refs::any(p)
             || crate::pool_values::needs_scratch(p)
+            || crate::spawn_args::any_computed(p, m.refs)
         {
             word(crate::refs::REF_AT.to_owned(), 2, &mut at);
         }

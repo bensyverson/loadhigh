@@ -6,7 +6,8 @@
 //! lifecycle.rs): a kind's spawn routine calls it with the new slot as its
 //! base, after the image and before the spawner's arguments are stored, so
 //! a default reads the new actor's earlier fields and never an argument
-//! (04 ▸ 3 ▸ Spawn at the statement: defaults, then the arguments); a
+//! (04 ▸ 3 ▸ Spawn at the statement: defaults, then the arguments, which
+//! are evaluated after the defaults too, spawn_args.rs); a
 //! scene's start calls it after the record's image and before its map's
 //! legend spawns (ldh-interp lifecycle.rs ▸ start_scene). Like power-on's
 //! starts (power_on.rs), the code is lowered with the trails, so the

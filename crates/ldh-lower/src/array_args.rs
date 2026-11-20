@@ -35,6 +35,7 @@ impl Lower<'_> {
         match &e.kind {
             ExprKind::Name(n) => self.name_parts(n, &e.ty, o),
             ExprKind::Array(items) => items.iter().map(|i| self.expr(i)).collect(),
+            ExprKind::ArrayRule { .. } => self.rule_parts(e),
             ExprKind::Default(d) => {
                 let d = crate::composite::default_of(self.m.p, d)
                     .ok_or_else(|| self.unsupported("this left-out argument", o))?;

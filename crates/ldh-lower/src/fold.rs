@@ -12,17 +12,32 @@ use ldh_tables::{SatOp, Scalar, Value, checked_as, convert};
 /// the checker refuses a cycle, so this only bounds the recursion.
 const DEPTH: u8 = 32;
 
+/// The array rule binders in scope where a value is folded, innermost
+/// last: each binder's slot and its value for the element being folded
+/// (array_rules.rs).
+pub(crate) type Binders = [(u32, Value)];
+
 /// `e`'s value, or None where it is not a constant this folds: a number,
 /// a top-level `let`, and arithmetic, conversions and negation of those.
 pub(crate) fn fold(p: &ast::Program, e: &ast::Expr) -> Option<Value> {
-    fold_at(p, e, DEPTH)
+    fold_at(p, e, DEPTH, &[])
 }
 
-fn fold_at(p: &ast::Program, e: &ast::Expr, depth: u8) -> Option<Value> {
+/// [`fold`] inside array rules whose binders have the values `env` gives.
+pub(crate) fn fold_in(p: &ast::Program, e: &ast::Expr, env: &Binders) -> Option<Value> {
+    fold_at(p, e, DEPTH, env)
+}
+
+fn fold_at(p: &ast::Program, e: &ast::Expr, depth: u8, env: &Binders) -> Option<Value> {
     let depth = depth.checked_sub(1)?;
-    let sub = |x: &ast::Expr| fold_at(p, x, depth);
+    let sub = |x: &ast::Expr| fold_at(p, x, depth, env);
     match &e.kind {
         ExprKind::Const(v) => Some(*v),
+        ExprKind::Name(Name::Local(s)) => env
+            .iter()
+            .rev()
+            .find(|(slot, _)| *slot == s.0)
+            .map(|&(_, v)| v),
         ExprKind::Member(m) if matches!(e.ty, ast::Type::Enum(_) | ast::Type::Dir) => {
             Some(Value::new(i64::from(m.0), Scalar::U8))
         }
@@ -42,7 +57,8 @@ fn fold_at(p: &ast::Program, e: &ast::Expr, depth: u8) -> Option<Value> {
             if d.mutability == ast::Mutability::Var {
                 return None;
             }
-            sub(d.value.as_ref()?)
+            // A `let`'s definition sees no binder of the rule that names it.
+            fold_at(p, d.value.as_ref()?, depth, &[])
         }
         ExprKind::Convert { conversion, value } => {
             let to = scalar(&e.ty)?;

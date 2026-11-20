@@ -126,6 +126,9 @@ impl Lower<'_> {
         if self.checked_ref(&e.ty) {
             return self.ref_parts(e);
         }
+        if let ExprKind::ArrayRule { .. } = e.kind {
+            return self.rule_parts(e);
+        }
         // A record, union or array below an index (indexed.rs).
         if (is_composite(&e.ty) || is_array(&e.ty))
             && let Some((root, segs)) = crate::indexed::chain(e)

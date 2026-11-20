@@ -68,6 +68,7 @@ impl<'a> Exec<'_, 'a> {
         | ExprKind::Index { .. }
         | ExprKind::If { .. }
         | ExprKind::Vector { .. }
+        | ExprKind::ArrayRule { .. }
         | ExprKind::Alive(_) = e.kind
         {
             self.deeper(FORM_WEIGHT, self.text(&e.origin))?;
@@ -123,6 +124,12 @@ impl<'a> Exec<'_, 'a> {
                     _ => Err(Unsupported::new(MISTYPED, at).into()),
                 }
             }
+            ExprKind::ArrayRule {
+                binder,
+                from,
+                to,
+                element,
+            } => self.array_rule((*binder, from, to, element), &e.ty, env, base, at),
             ExprKind::Alive(b) => match b.kind {
                 // `K.alive` is false once K's one actor is killed (04 ▸ 3).
                 ExprKind::Name(Name::Single(k)) => self.alive(self.single(k.index()).ok()),
@@ -337,9 +344,7 @@ impl<'a> Exec<'_, 'a> {
             // Stored: a template shown at once never reaches here
             // (draw.rs ▸ glyphs).
             ExprKind::Template(parts) => self.store_template(parts, env, base, at),
-            ExprKind::Frames(_) | ExprKind::ArrayRule { .. } => {
-                Err(Unsupported::new("this expression", at).into())
-            }
+            ExprKind::Frames(_) => Err(Unsupported::new("this expression", at).into()),
             // `value` and `form` send these elsewhere.
             ExprKind::Const(_)
             | ExprKind::Name(_)
@@ -352,6 +357,7 @@ impl<'a> Exec<'_, 'a> {
             | ExprKind::If { .. }
             | ExprKind::Call(_)
             | ExprKind::Vector { .. }
+            | ExprKind::ArrayRule { .. }
             | ExprKind::OptField { .. }
             | ExprKind::OptAlive(_)
             | ExprKind::Coalesce { .. }

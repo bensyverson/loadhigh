@@ -215,38 +215,14 @@ impl Lower<'_> {
             // as the interpreter's does (recycles.rs).
             self.op(o, Op::Recycle { group });
         }
-        let mut args = Vec::new();
-        for a in &spawn.args {
-            let (offset, ty) = self.statics.kind_field(kind, a.field)?;
-            match (&a.value.kind, ty) {
-                (ast::ExprKind::Vector { x, y }, None) => {
-                    let [at_x, at_y] = self.statics.kind_vector(kind, a.field)?;
-                    let x = self.expr(x)?;
-                    let y = self.expr(y)?;
-                    args.push((at_x, x));
-                    args.push((at_y, y));
-                }
-                (_, Some(_)) => {
-                    let v = self.expr(&a.value)?;
-                    args.push((offset, v));
-                }
-                // A record, a leaf at a time into its field's leaves.
-                (_, None) => {
-                    let slot = self.statics.kind_slot(kind, a.field)?.clone();
-                    let parts = self.parts(&a.value)?;
-                    if parts.len() != slot.leaves.len() {
-                        return Err(self.unsupported("this spawn argument", o));
-                    }
-                    for (l, p) in slot.leaves.iter().zip(parts) {
-                        args.push((slot.offset + l.rel, p));
-                    }
-                }
-            }
+        let computed = !self.statics.kind_defaults[kind].is_empty();
+        if crate::spawn_args::late(self.m.p, self.m.refs, computed, &spawn.args) {
+            return self.spawn_late(o, spawn, (kind, group), ok, at);
         }
+        let args = self.spawn_args(o, kind, spawn)?;
         // A kind whose defaults are code (field_defaults.rs): the spawn
         // calls it, so the temporaries held are kept as a call's.
-        let live_temps = (!self.statics.kind_defaults[kind].is_empty())
-            .then(|| self.next_temp.min(crate::code::TEMPS));
+        let live_temps = computed.then(|| self.next_temp.min(crate::code::TEMPS));
         self.op(
             o,
             Op::Spawn {

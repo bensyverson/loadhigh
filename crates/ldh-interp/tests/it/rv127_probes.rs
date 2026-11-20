@@ -69,16 +69,17 @@ fn rv127_a_constant_reading_varying_state_through_a_fn_is_refused() {
 }
 
 /// A gap constant read only by another constant's fn, the reader read by
-/// a `var` at power-on: the stop names the gap's construct.
+/// a `var` at power-on: the run stops on the gap (the nesting guard; the
+/// gap was an array rule until leaf IH2f7A, and the stop named it).
 #[test]
-fn rv127_a_gap_read_through_a_fn_by_a_var_initializer_names_the_construct() {
-    let src = "let W: u8[4] = [for i in 0..4: 0]\nfn w() -> u8 {\n  return W[1]\n}\nlet A: u8 = w() + 1\nvar x: u8 = A\nscene S {\n  loop { yield }\n}\nstart S\n";
-    assert!(faults(src).is_empty());
-    let r = run(src, 2);
-    assert!(
-        r.as_ref().is_err_and(|e| e.contains("[for i in 0..4: 0]")),
-        "{r:?}"
+fn rv127_a_gap_read_through_a_fn_by_a_var_initializer_stops_on_the_gap() {
+    let src = format!(
+        "{}fn w() -> u8 {{\n  return CURVE\n}}\nlet A: u8 = w() + 1\nvar x: u8 = A\nscene S {{\n  loop {{ yield }}\n}}\nstart S\n",
+        crate::const_faults::gap_constant()
     );
+    assert!(faults(&src).is_empty());
+    let r = run(&src, 2);
+    assert!(r.as_ref().is_err_and(|e| e.contains("nest")), "{r:?}");
 }
 
 /// Control: a constant cycle through a fn is D-RECURSION, never a run's.
@@ -92,8 +93,11 @@ fn rv127_a_cycle_through_a_fn_is_refused() {
 /// constant: nothing reported, no panic.
 #[test]
 fn rv127_no_start_gap_chain_is_clean() {
-    let src = "let W: u8[4] = [for i in 0..4: 0]\nlet A: u8 = W[0] + 1\nlet B: u8 = A * 2\n";
-    assert_eq!(faults(src), Vec::<String>::new());
+    let src = format!(
+        "{}let A: u8 = CURVE + 1\nlet B: u8 = A * 2\n",
+        crate::const_faults::gap_constant()
+    );
+    assert_eq!(faults(&src), Vec::<String>::new());
 }
 
 /// Top-level `let` templates, whose holes are read where shown (03 ▸

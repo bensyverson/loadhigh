@@ -20,6 +20,10 @@ impl Lower<'_> {
         if let ast::PlaceBase::Name(ast::Name::Part { sprite, part }) = place.base {
             return self.part_set(o, sprite, part, value);
         }
+        // A whole top-level array set by a rule: a loop (array_rules.rs).
+        if self.assign_rule(o, place, value)? {
+            return Ok(());
+        }
         // Through a reference a script holds: the value first (script_refs.rs).
         if self.through_script_ref(place) && !is_anim(&place.ty) {
             return self.assign_through_script_ref(o, place, value);

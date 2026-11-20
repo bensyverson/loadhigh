@@ -10,7 +10,7 @@ use std::ops::Range;
 use ldh_ir::ast::{self, ExprKind, Name};
 use ldh_tables::{Scalar, Value};
 
-use crate::fold::fold;
+use crate::fold::{Binders, fold_in};
 use crate::refs::RefForm;
 
 /// One scalar of a composite value: its offset from the value's first
@@ -398,11 +398,18 @@ pub(crate) fn fold_leaves(p: &ast::Program, e: &ast::Expr) -> Option<Vec<Value>>
 /// [`fold_leaves`] where a reference's `none` takes the leaves of the
 /// form `refs`: its address 0, and in the checked form a generation 0.
 pub(crate) fn fold_leaves_in(p: &ast::Program, e: &ast::Expr, refs: RefForm) -> Option<Vec<Value>> {
-    fold_leaves_at(p, e, refs, 16)
+    fold_leaves_at(p, e, refs, 16, &[])
 }
 
-fn fold_leaves_at(p: &ast::Program, e: &ast::Expr, refs: RefForm, depth: u8) -> Option<Vec<Value>> {
+pub(crate) fn fold_leaves_at(
+    p: &ast::Program,
+    e: &ast::Expr,
+    refs: RefForm,
+    depth: u8,
+    env: &Binders,
+) -> Option<Vec<Value>> {
     let depth = depth.checked_sub(1)?;
+    let fold = |x: &ast::Expr| fold_in(p, x, env);
     match &e.kind {
         ExprKind::None if crate::refs::is_ref(&e.ty) => Some(match refs {
             RefForm::Address => vec![Value::new(0, Scalar::U16)],
@@ -411,29 +418,28 @@ fn fold_leaves_at(p: &ast::Program, e: &ast::Expr, refs: RefForm, depth: u8) -> 
         ExprKind::Record { fields, .. } => {
             let mut out = Vec::new();
             for f in fields {
-                out.extend(fold_leaves_at(p, f, refs, depth)?);
+                out.extend(fold_leaves_at(p, f, refs, depth, env)?);
             }
             Some(out)
         }
-        ExprKind::Vector { x, y } => Some(vec![fold(p, x)?, fold(p, y)?]),
-        ExprKind::Array(items) if array_of(&e.ty).is_some() => {
-            items.iter().map(|i| fold(p, i)).collect()
-        }
+        ExprKind::Vector { x, y } => Some(vec![fold(x)?, fold(y)?]),
+        ExprKind::Array(items) if array_of(&e.ty).is_some() => items.iter().map(fold).collect(),
         ExprKind::Array(items) if is_array(&e.ty) => {
             let mut out = Vec::new();
             for i in items {
-                out.extend(fold_leaves_at(p, i, refs, depth)?);
+                out.extend(fold_leaves_at(p, i, refs, depth, env)?);
             }
             Some(out)
         }
-        ExprKind::Default(d) => fold_leaves_at(p, default_of(p, d)?, refs, depth),
+        ExprKind::Default(d) => fold_leaves_at(p, default_of(p, d)?, refs, depth, &[]),
+        ExprKind::ArrayRule { .. } => crate::array_rules::fold_rule(p, e, refs, depth, env),
         ExprKind::Text(_) | ExprKind::Template(_) if e.ty == ast::Type::Text => {
             crate::text_statics::fold_text(p, e)
         }
         ExprKind::Variant { variant, payload } if crate::unions::is_union(&e.ty) => {
             let mut fields = Vec::new();
             for f in payload {
-                fields.push(fold_leaves_at(p, f, refs, depth)?);
+                fields.push(fold_leaves_at(p, f, refs, depth, env)?);
             }
             crate::unions::folded(p, &e.ty, variant.index(), &fields, refs)
         }
@@ -442,9 +448,9 @@ fn fold_leaves_at(p: &ast::Program, e: &ast::Expr, refs: RefForm, depth: u8) -> 
             if d.mutability == ast::Mutability::Var {
                 return None;
             }
-            fold_leaves_at(p, d.value.as_ref()?, refs, depth)
+            fold_leaves_at(p, d.value.as_ref()?, refs, depth, &[])
         }
         _ if is_composite(&e.ty) || is_array(&e.ty) => None,
-        _ => fold(p, e).map(|v| vec![v]),
+        _ => fold(e).map(|v| vec![v]),
     }
 }

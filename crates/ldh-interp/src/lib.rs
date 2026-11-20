@@ -23,6 +23,7 @@
 )]
 
 mod arith;
+mod array_rule;
 mod art;
 mod assets;
 mod blit;

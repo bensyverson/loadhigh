@@ -158,13 +158,27 @@ fn a_run_stops_before_tick_0_on_a_constant_no_path_reads() {
     }
 }
 
+/// Constant `CURVE`, a `u8` whose definition calls down a chain of 300
+/// `fn`s, past the interpreter's nesting guard (depth.rs) and within the
+/// checker's: a gap of the interpreter's own, which the ROM's fold does not
+/// share (consts.rs ▸ is_gap). It stands for every such gap; until leaf
+/// IH2f7A the stand-in was an array rule, which the interpreter now runs.
+pub(crate) fn gap_constant() -> String {
+    let mut src = String::from("let CURVE: u8 = f0()\n");
+    for i in 0..300 {
+        src.push_str(&format!("fn f{i}() -> u8 {{\n  return f{}()\n}}\n", i + 1));
+    }
+    src.push_str("fn f300() -> u8 {\n  return 0\n}\n");
+    src
+}
+
 #[test]
-fn a_constant_the_interpreter_does_not_run_yet_is_no_fault_of_the_program() {
-    // An array rule is not run yet (spikes/s4/raster.ldh's WAVE, std.racer's
-    // tables): that is the interpreter's gap, not a constant that cannot be
-    // computed, so the corpus checks as before, and power-on passes over it
-    // (review rv125 F2): a run that never reads it runs.
-    let src = format!("let CURVE: u8[4] = [for i in 0..4: 0]\n{SCENE}");
+fn a_constant_the_interpreter_does_not_run_is_no_fault_of_the_program() {
+    // A constant past the interpreter's nesting guard is the interpreter's
+    // gap, not a constant that cannot be computed, so the corpus checks as
+    // before, and power-on passes over it (review rv125 F2): a run that
+    // never reads it runs.
+    let src = format!("{}{SCENE}", gap_constant());
     let ds = faults(&src);
     assert!(ds.is_empty(), "{ds:#?}");
     let files = parse_clean("t.ldh", &src);
@@ -183,30 +197,30 @@ fn run(src: &str, ticks: u32) -> Result<usize, RunError> {
     ldh_interp::trace(&checked, &input(ticks, &[])).map(|r| r.len())
 }
 
-/// The scene that reads `CURVE` through `read` at its second tick.
+/// The scene that reads `read` at its second tick.
 fn reading(read: &str) -> String {
     format!("var x: u8 = 0\nscene S {{\n  yield\n  x = {read}\n  loop {{ yield }}\n}}\nstart S\n")
 }
 
 #[test]
-fn a_read_of_a_constant_the_interpreter_does_not_run_stops_naming_its_construct() {
-    // Directly, and through a constant that reads it: either stop names the
-    // array rule in CURVE's definition, not "a constant that could not be
-    // computed" with no place.
+fn a_read_of_a_constant_the_interpreter_does_not_run_stops_there() {
+    // Directly, and through a constant that reads it: either stops on the
+    // guard at the read's tick, not at power-on, and not as "a constant that
+    // could not be computed" with no place. (Until leaf IH2f7A the gap was an
+    // array rule, and the stop named it: an Unsupported's `at`.)
     for (consts, read) in [
-        ("", "CURVE[1]"),
-        ("let A: u8 = CURVE[0] + 1\n", "A"),
-        ("let A: u8 = CURVE[0] + 1\nlet B: u8 = A * 2\n", "B"),
+        ("", "CURVE"),
+        ("let A: u8 = CURVE + 1\n", "A"),
+        ("let A: u8 = CURVE + 1\nlet B: u8 = A * 2\n", "B"),
     ] {
-        let src = format!(
-            "let CURVE: u8[4] = [for i in 0..4: 0]\n{consts}{}",
-            reading(read)
-        );
+        let src = format!("{}{consts}{}", gap_constant(), reading(read));
         assert!(faults(&src).is_empty(), "{read}");
         match run(&src, 3) {
-            Err(RunError::Unsupported(u)) => {
-                assert_eq!(u.at, "[for i in 0..4: 0]", "{read}: {u:?}")
-            }
+            Err(RunError::Limit {
+                tick: 1,
+                limit: ldh_interp::Limit::Depth,
+                at,
+            }) => assert!(at.starts_with('f') && at.ends_with("()"), "{read}: {at}"),
             other => panic!("{read}: {other:?}"),
         }
     }
@@ -216,8 +230,8 @@ fn a_read_of_a_constant_the_interpreter_does_not_run_stops_naming_its_construct(
 fn a_real_fault_still_stops_power_on_beside_a_constant_the_interpreter_does_not_run() {
     // Before and after the gap in declaration order.
     for src in [
-        format!("{ZERO}let B: u8 = 10 / zero()\nlet CURVE: u8[4] = [for i in 0..4: 0]\n{SCENE}"),
-        format!("{ZERO}let CURVE: u8[4] = [for i in 0..4: 0]\nlet B: u8 = 10 / zero()\n{SCENE}"),
+        format!("{ZERO}let B: u8 = 10 / zero()\n{}{SCENE}", gap_constant()),
+        format!("{ZERO}{}let B: u8 = 10 / zero()\n{SCENE}", gap_constant()),
     ] {
         match run(&src, 3) {
             Err(RunError::Debug {

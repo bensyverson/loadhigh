@@ -139,7 +139,11 @@ impl Lower<'_> {
     }
 
     /// Each leaf not a constant or a temporary copied into one.
-    fn kept_leaves(&mut self, src: Vec<Operand>, o: &Origin) -> Result<Vec<Operand>, LowerError> {
+    pub(crate) fn kept_leaves(
+        &mut self,
+        src: Vec<Operand>,
+        o: &Origin,
+    ) -> Result<Vec<Operand>, LowerError> {
         let mut out = Vec::new();
         for s in src {
             if matches!(s, Operand::Imm { .. } | Operand::Tmp { .. }) {
