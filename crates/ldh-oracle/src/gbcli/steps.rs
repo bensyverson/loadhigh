@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use gbcli_protocol::{Op, ViewArgs, ViewKind, WriteArg, WriteKind};
+use gbcli_protocol::{Op, PowerCycleArgs, ViewArgs, ViewKind, WriteArg, WriteKind};
 use ldh_ir::{Button, Poke, TraceRecord};
 
 use super::{HarnessError, Plan, Serve, boundary_run, keys};
@@ -79,6 +79,23 @@ impl Steps {
             frame,
             reads,
         })
+    }
+
+    /// Turns the machine off and on, keeping the cartridge's battery RAM
+    /// and the buttons held (gbcli's `power_cycle`), and runs it to the
+    /// layout's `$ready` again: the ROM's record there, its power-on
+    /// state, with the next tick tick 0 again.
+    pub fn power_cycle(
+        &mut self,
+        serve: &mut Serve,
+        plan: &Plan,
+    ) -> Result<TraceRecord, HarnessError> {
+        serve.call(Op::PowerCycle(PowerCycleArgs::default()))?;
+        let mut args = plan.ready();
+        args.read = plan.reads();
+        let (record, _, _) = boundary_run(serve, plan, 0, args)?;
+        self.tick = 0;
+        Ok(record)
     }
 
     /// The buttons held into the next tick.

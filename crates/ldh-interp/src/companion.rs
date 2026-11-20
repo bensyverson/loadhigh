@@ -150,6 +150,19 @@ pub trait Companion {
         })
     }
 
+    /// The test's `power_cycle`: the machine turned off and on keeping its
+    /// battery's RAM, the buttons held still held (07 ▸ `ldh test`);
+    /// `power_on` is the interpreter's record after its own cycle, before
+    /// the next tick. An `Err` ends the test's run here; a companion that
+    /// cannot skips the test.
+    fn power_cycle(&mut self, power_on: &TraceRecord) -> Result<(), RomOutcome> {
+        let _ = power_on;
+        Err(RomOutcome::Skipped {
+            at: None,
+            why: "it power-cycles, which this machine does not run".into(),
+        })
+    }
+
     /// The test's body ended: an observation still waiting on the ROM
     /// (one read once a tick's frame has drained) is judged, then the run
     /// stops.

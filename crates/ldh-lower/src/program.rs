@@ -649,7 +649,9 @@ fn lower_once(
         crossing: Vec::new(),
         field_defaults,
         raster,
+        looks: Vec::new(),
     };
+    program.looks = crate::sprite_looks::looks(m.p, &program.memory);
     program.crossing = crate::crossing::crossing(&program, &statics);
     Ok(program)
 }

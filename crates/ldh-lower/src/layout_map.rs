@@ -95,6 +95,18 @@ pub fn layout_map(p: &lir::Program) -> Layout {
     for v in p.vars.iter().filter(|v| v.traced) {
         items.push(owned("vars.", v, v.offset));
     }
+    // Each parted sprite's look, a byte a part for its variant (06 ▸ Trace
+    // format ▸ Streaming in the trace); the look outlives scenes, so it is
+    // compared in every one.
+    for look in &p.looks {
+        for (i, part) in (0u16..).zip(&look.parts) {
+            items.push(field(
+                format!("stream.sprites.{}.variants.{}", look.sprite, part.name),
+                look.word + i,
+                FieldType::Enum(part.variants.clone()),
+            ));
+        }
+    }
     let mut scoped = OrderedMap::default();
     let mut excluded = OrderedMap::default();
     let multi = p.scenes.len() > 1;

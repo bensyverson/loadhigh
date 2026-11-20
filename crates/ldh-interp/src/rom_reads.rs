@@ -11,8 +11,10 @@
 //! record does not carry (a whole array, a reference), `scroll_x_at` and
 //! `scroll_y_at`, a measurement anywhere else (a wait cannot be decided by
 //! a value the ROM reads a tick late), a `screen` mask the ROM side does
-//! not know, `sav` and `power_cycle`, a call of game code (07: those run
-//! on the interpreter only), and a draw from a random stream.
+//! not know, `sav`, a sprite's `pending` or a part the layout does not
+//! place, a call of game code (07: those run on the interpreter only), and
+//! a draw from a random stream. `power_cycle` runs on both
+//! (Companion::power_cycle).
 
 use ldh_check::Checked;
 use ldh_ir::ast::{
@@ -160,9 +162,9 @@ impl Reads<'_> {
             TestStmt::Sav(_) => {
                 Some("`sav`, a battery save, which the ROM side does not load yet".into())
             }
-            TestStmt::PowerCycle => {
-                Some("`power_cycle`, which the ROM side does not run yet".into())
-            }
+            // The ROM side power-cycles the machine, keeping its battery's
+            // RAM (Companion::power_cycle).
+            TestStmt::PowerCycle => None,
         }
     }
 
@@ -334,9 +336,20 @@ impl Reads<'_> {
             Name::Register(_) => {
                 Some("it reads a hardware register, which the layout does not place".into())
             }
-            Name::Part { .. } | Name::Pending(_) => {
-                Some("it reads a sprite's part, which the layout does not place".into())
+            Name::Part { sprite, part } => {
+                let a = &self.p.assets[sprite.index()];
+                let part = &a.parts[usize::from(*part)].name;
+                (!self.placed(&part_path(&a.name, part))).then(|| {
+                    format!(
+                        "it reads {}.{part}, a sprite's part the layout does not place",
+                        a.name
+                    )
+                })
             }
+            Name::Pending(sprite) => Some(format!(
+                "it reads {}.pending, which the layout does not place",
+                self.p.assets[sprite.index()].name
+            )),
             _ => None,
         }
     }
@@ -481,6 +494,12 @@ fn carried(p: &Program, t: &Type) -> bool {
         }
     }
     true
+}
+
+/// A sprite part's path in the record: its look's variant (06 ▸ Trace
+/// format ▸ Streaming in the trace).
+pub(crate) fn part_path(sprite: &str, part: &str) -> String {
+    format!("stream.sprites.{sprite}.variants.{part}")
 }
 
 /// A measurement's name as a test writes it.

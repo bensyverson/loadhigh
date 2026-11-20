@@ -92,6 +92,34 @@ fn pending_lowers_to_a_part_pending() {
 }
 
 /// A parted sprite no statement reads or assigns lowers, its word kept.
+/// Leaf h22o4w: the layout map places each part's byte of the look as
+/// the record's `stream.sprites.<sprite>.variants.<part>` (06 ▸ Trace
+/// format ▸ Streaming in the trace), an enum of the part's variants, so
+/// `ldh test --on rom` compares a part as it compares a var.
+#[test]
+fn the_layout_places_each_parts_byte_as_its_variant() {
+    let p = lowered("");
+    let w = look_word(&p).address;
+    let layout = ldh_lower::layout_map(&p);
+    let field = |path: &str| {
+        layout.items.iter().find_map(|i| match i {
+            ldh_ir::LayoutItem::Field { path: q, spec } if q == path => {
+                Some((spec.address.clone(), spec.ty.to_string()))
+            }
+            _ => None,
+        })
+    };
+    let at = ldh_ir::Address::absolute;
+    assert_eq!(
+        field("stream.sprites.lead.variants.who"),
+        Some((at(w), "enum:a,b".to_owned()))
+    );
+    assert_eq!(
+        field("stream.sprites.lead.variants.hat"),
+        Some((at(w + 1), "enum:bare,wide".to_owned()))
+    );
+}
+
 #[test]
 fn a_parted_sprite_alone_lowers() {
     let p = lowered("");

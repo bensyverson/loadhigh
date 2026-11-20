@@ -36,8 +36,9 @@ pub struct TraceShape {
 }
 
 impl TraceShape {
-    /// The cells and `display` a ROM's layout lists: every
-    /// `maps.NAME.rRcC` path, and `$display`. The layout says nothing of
+    /// The cells, `display` and `stream` a ROM's layout lists: every
+    /// `maps.NAME.rRcC` path, `$display`, and any `stream.` path (a sprite
+    /// part's byte). The layout says nothing of
     /// lines, which the caller chooses.
     pub fn from_layout(layout: &Layout) -> Self {
         let mut shape = TraceShape::default();
@@ -47,6 +48,9 @@ impl TraceShape {
                     if let Some(cell) = cell_path(path) {
                         shape.cells.push(cell);
                     }
+                    // A part's byte: the look is in `stream` (06 ▸ Trace
+                    // format ▸ Streaming in the trace).
+                    shape.stream |= path.starts_with("stream.");
                 }
                 LayoutItem::Display(_) => shape.display = true,
                 _ => {}

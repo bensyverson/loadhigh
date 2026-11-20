@@ -101,8 +101,18 @@ fn known_path(path: &str) -> bool {
         "actors.",
     ];
     matches!(path, "ticks" | "scene" | "camera.x" | "camera.y")
+        || look_parts(path).is_some()
         || (PREFIXES.iter().any(|p| path.starts_with(p))
             && (!path.starts_with("actors.") || owner_parts(path).is_some()))
+}
+
+/// A sprite part's path, `stream.sprites.<sprite>.variants.<part>` (06 ▸
+/// Trace format ▸ Streaming in the trace), as its sprite and part.
+pub(super) fn look_parts(path: &str) -> Option<(&str, &str)> {
+    let (sprite, part) = path
+        .strip_prefix("stream.sprites.")?
+        .split_once(".variants.")?;
+    (!sprite.is_empty() && !part.is_empty() && !part.contains('.')).then_some((sprite, part))
 }
 
 /// An actor path's kind and slot.
@@ -139,6 +149,12 @@ impl Plan {
                     if path.starts_with("camera.") && !drain::camera_type(&spec.ty) {
                         return Err(layout(format!(
                             "`{path}` is {}; the camera holds a number",
+                            spec.ty
+                        )));
+                    }
+                    if look_parts(path).is_some() && !matches!(spec.ty, FieldType::Enum(_)) {
+                        return Err(layout(format!(
+                            "`{path}` is {}; a part holds one of its variants (an enum)",
                             spec.ty
                         )));
                     }

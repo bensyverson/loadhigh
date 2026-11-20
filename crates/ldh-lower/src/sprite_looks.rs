@@ -17,7 +17,7 @@
 use std::collections::BTreeSet;
 
 use ldh_ir::ast;
-use ldh_ir::lir::{Op, Operand, Symbol};
+use ldh_ir::lir::{self, Op, Operand, Symbol};
 use ldh_tables::Scalar;
 
 use crate::LowerError;
@@ -36,6 +36,31 @@ pub(crate) fn parted(p: &ast::Program) -> Vec<usize> {
 /// The word's name for asset `asset`.
 pub(crate) fn word_name(p: &ast::Program, asset: usize) -> String {
     format!("wLook_{}", p.assets[asset].name)
+}
+
+/// Each parted sprite's look word with its parts' and variants' names,
+/// as the layout map places them; a word `memory` does not hold is left
+/// out.
+pub(crate) fn looks(p: &ast::Program, memory: &lir::Memory) -> Vec<lir::Look> {
+    parted(p)
+        .into_iter()
+        .filter_map(|a| {
+            let word = memory.symbol(&word_name(p, a))?.address;
+            let parts = p.assets[a]
+                .parts
+                .iter()
+                .map(|part| lir::LookPart {
+                    name: part.name.clone(),
+                    variants: p.enums[part.ty.index()].members.clone(),
+                })
+                .collect();
+            Some(lir::Look {
+                sprite: p.assets[a].name.clone(),
+                word,
+                parts,
+            })
+        })
+        .collect()
 }
 
 /// The runtime's scratch while it streams or loads a sprite's slots

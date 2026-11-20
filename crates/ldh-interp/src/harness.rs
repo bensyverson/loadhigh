@@ -362,7 +362,21 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
                 // The warnings so far are the run's, not the machine's: a
                 // copy, so a power-on that stops keeps them.
                 next.world.warnings = self.interp.world.warnings.clone();
+                // The host's placement and the record's shape are the
+                // run's, as test_run.rs set them on the first machine.
+                let placement = std::mem::take(&mut self.interp.world.placement);
+                let shape = std::mem::take(&mut self.interp.world.shape);
                 self.interp = next.power_on().map_err(Halt::Stop)?;
+                self.interp.set_placement(placement);
+                self.interp.set_shape(shape);
+                if let Some(rom) = self.rom.as_deref_mut() {
+                    let power_on = self.interp.record();
+                    if let Err(end) = rom.power_cycle(&power_on) {
+                        rom.end();
+                        self.rom = None;
+                        self.rom_end = Some(end);
+                    }
+                }
                 Ok(())
             }
         }

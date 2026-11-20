@@ -114,3 +114,25 @@ pub struct SpriteParts {
     pub held: Vec<bool>,
     pub art: PartsArt,
 }
+
+/// A parted sprite's look word as the trace reads it (06 ▸ Trace format ▸
+/// Streaming in the trace): each part's byte, at the word plus the part's
+/// index, holds its variant's index. Every parted sprite has one, whether
+/// or not the build holds its art.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Look {
+    /// The sprite declaration's name.
+    pub sprite: String,
+    /// The word's address, `wLook_<sprite>`.
+    pub word: u16,
+    /// Each part in declaration order.
+    pub parts: Vec<LookPart>,
+}
+
+/// One part of a [`Look`]: its name and its variants' names in
+/// declaration order.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LookPart {
+    pub name: String,
+    pub variants: Vec<String>,
+}

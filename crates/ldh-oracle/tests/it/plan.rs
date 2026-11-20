@@ -368,3 +368,33 @@ fn a_payload_field_whose_tag_no_field_before_it_names_is_refused() {
         layout_error(&late)
     );
 }
+
+/// A parted sprite's look as the ROM keeps it: a byte a part for its
+/// variant (ldh-lower sprite_looks.rs, `wLook_<sprite>`).
+const LOOK_LAYOUT: &str = r#"{
+  "ticks": {"address": "wTicks", "type": "u16"},
+  "stream.sprites.lead.variants.who": {"address": "$C100", "type": "enum:froggy,amelia,sophia"},
+  "stream.sprites.lead.variants.hat": {"address": "$C101", "type": "enum:eighth,quarter"}
+}"#;
+
+/// Leaf h22o4w: a part's byte decodes to its variant's name in the
+/// record's `stream.sprites` (06 ▸ Trace format ▸ Streaming in the trace),
+/// flattened as `stream.sprites.<sprite>.variants.<part>`, so it is
+/// compared, and two records whose variants differ diverge there.
+#[test]
+fn a_parts_byte_decodes_into_the_records_look_and_is_compared() {
+    let p = plan(LOOK_LAYOUT).unwrap();
+    let r = p.decode(&[3, 0, 2, 1]).unwrap();
+    let look = &r.stream.as_ref().expect("a stream").sprites["lead"];
+    assert_eq!(look.variants["who"], "sophia");
+    assert_eq!(look.variants["hat"], "quarter");
+    let flat = ldh_oracle::flatten(&r);
+    assert_eq!(
+        flat.get("stream.sprites.lead.variants.who"),
+        Some(&ldh_oracle::FieldValue::Name("sophia".into()))
+    );
+    let other = p.decode(&[3, 0, 1, 1]).unwrap();
+    let c = ldh_oracle::compare(&[r], &[other], &p.scope(), "rom");
+    let d = c.first().expect("a divergence");
+    assert_eq!(d.path, "stream.sprites.lead.variants.who");
+}

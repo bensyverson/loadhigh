@@ -145,17 +145,17 @@ fn prerelease_the_scroller_passes_on_both() {
 }
 
 /// The music app (leaf EugCo6) builds, and its tests run on the ROM
-/// through all four screens; the forms `ldh test`'s ROM side cannot read
-/// yet are skipped by name: a sprite's part (M1, M10, M11, M14), an
-/// element of an array `var` (M6) and `power_cycle` (M13).
+/// through all four screens; the one form `ldh test`'s ROM side cannot
+/// read yet is skipped by name: an element of an array `var` (M6;
+/// question 925). A sprite's part (M1, M10, M11, M14) and `power_cycle`
+/// (M13) run on both since leaf h22o4w.
 #[test]
 #[ignore = "pre-release: the music app's tests run about four seconds on gbcli"]
 fn prerelease_the_music_app_passes_on_both() {
-    let part = "a sprite's part";
     passes_on_both(
         "crates/ldh-interp/tests/it/music_app/music.ldh",
         &[
-            ("M1", "skipped", part),
+            ("M1", "pass", ""),
             ("M2", "pass", ""),
             ("M3", "pass", ""),
             ("M4", "pass", ""),
@@ -164,11 +164,11 @@ fn prerelease_the_music_app_passes_on_both() {
             ("M7", "pass", ""),
             ("M8", "pass", ""),
             ("M9", "pass", ""),
-            ("M10", "skipped", part),
-            ("M11", "skipped", part),
+            ("M10", "pass", ""),
+            ("M11", "pass", ""),
             ("M12", "pass", ""),
-            ("M13", "skipped", "`power_cycle`"),
-            ("M14", "skipped", part),
+            ("M13", "pass", ""),
+            ("M14", "pass", ""),
         ],
     );
 }

@@ -182,8 +182,7 @@ fn a_screen_mask_the_rom_side_does_not_know_is_refused_by_name() {
 }
 
 #[test]
-fn power_cycle_and_a_line_scroll_are_refused_by_name() {
-    refused("test T \"t\" {\n  power_cycle\n}\n", BODY, "`power_cycle`");
+fn a_line_scroll_is_refused_by_name() {
     refused(
         "test T \"t\" {\n  expect scroll_x_at(3) == 0\n}\n",
         BODY,
@@ -272,5 +271,90 @@ fn a_write_the_record_carries_is_not_refused() {
     assert_eq!(
         refusal("test T \"t\" {\n  set pair.a = 2\n  set spot = (1, 2)\n  set Hero.hp = 1\n}\n"),
         None
+    );
+}
+
+/// Leaf h22o4w: the ROM side runs `power_cycle` (gbcli's power cycle,
+/// which keeps the battery's RAM), so it is no longer refused (it was,
+/// beside the line scroll above, before the ROM side ran it).
+#[test]
+fn power_cycle_is_not_refused() {
+    assert_eq!(
+        refusal("test T \"t\" {\n  tick 1\n  power_cycle\n  tick 1\n  expect lives == 3\n}\n"),
+        None
+    );
+}
+
+/// Leaf h22o4w: an element read below a var's field (`pair.b` is an array
+/// inside a record) is no more traced than one of an array var, so the ROM
+/// side cannot judge it; it is admitted today and judged on the
+/// interpreter's state alone. Red until question 925 is ruled.
+#[test]
+#[ignore = "red probe: question 925, an element below a var's field is admitted untraced"]
+fn an_element_below_a_vars_field_is_refused() {
+    refused(
+        "test T \"t\" {\n  expect pair.b[0] == 0\n}\n",
+        BODY,
+        "an element of var pair",
+    );
+}
+
+const PARTED: &str = "game G { target: dmg, edition: 1 }
+sprite lead 16x16 (rest)
+  part who (a, b)
+  part hat from \"hat.pixels\" (cap, bare)
+actor Singer 16x16 sprite lead { }
+scene S {
+  spawn Singer(pos: (16, 24))
+  loop { yield }
+}
+start S
+";
+
+/// A layout that places `lead.who`'s byte (06 ▸ Trace format ▸
+/// Streaming: the record's `stream.sprites.<sprite>.variants.<part>`),
+/// not `lead.hat`'s.
+const PARTED_LAYOUT: &str = r#"{
+  "$ready": "[wReady] == 1",
+  "ticks": { "address": "$C001", "type": "u32" },
+  "stream.sprites.lead.variants.who": { "address": "$C010", "type": "enum:a,b" }
+}"#;
+
+fn parted_refusal(test: &str) -> Option<String> {
+    let text = format!("{PARTED}{test}");
+    let parses = vec![ldh_syntax::check("g.ldh", &text)];
+    let checked = ldh_check::check(&parses);
+    let typed = checked.runnable().expect("runnable");
+    let layout = Layout::from_json(PARTED_LAYOUT).expect("the layout");
+    rom_refusal(&checked, &typed.tests[0], &layout).map(|(_, why)| why)
+}
+
+/// Leaf h22o4w: a layout that places a part's byte asks the interpreter's
+/// record for `stream`, where the look is; one that places none does not.
+#[test]
+fn a_layout_placing_a_part_asks_for_the_stream() {
+    let shape = |text: &str| ldh_interp::TraceShape::from_layout(&Layout::from_json(text).unwrap());
+    assert!(shape(PARTED_LAYOUT).stream);
+    assert!(!shape(LAYOUT).stream);
+}
+
+/// Leaf h22o4w: a sprite part's read is compared state where the layout
+/// places its byte, so it runs on the ROM; a part it does not place and
+/// `pending` are still refused by name.
+#[test]
+fn a_part_the_layout_places_is_read_on_the_rom() {
+    assert_eq!(
+        parted_refusal("test T \"t\" {\n  tick 1\n  expect lead.who == .a\n}\n"),
+        None
+    );
+    let why = parted_refusal("test T \"t\" {\n  expect lead.hat == .cap\n}\n");
+    assert!(
+        why.as_deref().is_some_and(|w| w.contains("lead.hat")),
+        "{why:?}"
+    );
+    let why = parted_refusal("test T \"t\" {\n  expect !lead.pending\n}\n");
+    assert!(
+        why.as_deref().is_some_and(|w| w.contains("pending")),
+        "{why:?}"
     );
 }

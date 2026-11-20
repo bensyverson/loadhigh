@@ -377,6 +377,34 @@ impl Companion for RomCompanion {
         }
     }
 
+    fn power_cycle(&mut self, power_on: &TraceRecord) -> Result<(), RomOutcome> {
+        let Some(run) = self.run.as_mut() else {
+            return Err(RomOutcome::Error("no ROM session".into()));
+        };
+        // A read waiting on the last tick's drained frame would need one
+        // more tick, which could change the battery's RAM before the cycle.
+        if !run.pending.is_empty() {
+            return Err(RomOutcome::Skipped {
+                at: None,
+                why: "a read waiting on a drained frame (`shown`, `screen`, `tear`) right \
+                      before `power_cycle`"
+                    .into(),
+            });
+        }
+        let m = &self.machines[run.machine];
+        let ready = run
+            .steps
+            .power_cycle(&mut run.serve, &m.plan)
+            .map_err(|e| RomOutcome::Error(e.to_string()))?;
+        run.last = power_on.clone();
+        // Frame numbers start over at power-on, and the first tick's
+        // frames are power-on's again (▸ tick); the frames lost so far stay.
+        run.ticks = 0;
+        run.frame = 0;
+        run.off = true;
+        judge(&self.scope, power_on, &ready)
+    }
+
     fn finish(&mut self) -> Result<(), RomOutcome> {
         let out = self.drain_last();
         self.end();

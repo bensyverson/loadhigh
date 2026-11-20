@@ -82,14 +82,124 @@ test Change \"a mid-scene part change streams across ticks before it lands\" {
 ";
 
 fn game(name: &str) -> PathBuf {
+    game_of(name, SOURCE)
+}
+
+fn game_of(name: &str, source: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("test-on-rom-parts")
         .join(name);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     art(&dir);
-    std::fs::write(dir.join("p.ldh"), SOURCE).unwrap();
+    std::fs::write(dir.join("p.ldh"), source).unwrap();
     dir.join("p.ldh")
+}
+
+/// A test that reads a part (leaf h22o4w).
+const READS_A_PART: &str = "test Who \"the part's variant reads on both\" {
+  tick 4
+  expect lead.who == .b && lead.hat == .cap
+}
+";
+
+/// Leaf h22o4w: a test that reads a part runs on the ROM, its byte of the
+/// look compared tick for tick (it was skipped as a read the layout does
+/// not place).
+#[test]
+fn a_test_reading_a_part_passes_on_both() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let path = game_of("reads", &format!("{SOURCE}{READS_A_PART}"));
+    let path = path.to_str().unwrap();
+    let (code, v) = ldh(&bin, &["test", path, "--on", "both", "--json"]);
+    assert_eq!(code, Some(0), "{v}");
+    let t = &v["result"]["tests"][1];
+    assert_eq!(t["name"], "Who", "{v}");
+    assert_eq!(t["status"], "pass", "{v}");
+    assert_eq!(t["rom"]["status"], "pass", "{v}");
+}
+
+/// Leaf h22o4w: after a test's `power_cycle` the interpreter still reads
+/// the host's placement, so the scene's part change streams across ticks
+/// again, on both. The harness's power-on dropped the placement (and the
+/// record's shape), so the change streamed nothing and `waited` stayed 0.
+#[test]
+fn a_part_change_streams_after_a_power_cycle_on_both() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let cycle = "test Cycle \"the change streams after a power cycle\" {
+  tick 3
+  power_cycle
+  tick 12
+  expect waited >= 2
+}
+";
+    let path = game_of("cycle", &format!("{SOURCE}{cycle}"));
+    let path = path.to_str().unwrap();
+    let (code, v) = ldh(&bin, &["test", path, "--on", "both", "--json"]);
+    assert_eq!(code, Some(0), "{v}");
+    let t = &v["result"]["tests"][1];
+    assert_eq!(t["name"], "Cycle", "{v}");
+    assert_eq!(t["status"], "pass", "{v}");
+    assert_eq!(t["rom"]["status"], "pass", "{v}");
+}
+
+/// Leaf h22o4w: a ROM built from a mutant that also sets `lead.hat` to
+/// `bare` diverges from the interpreter running the original at the
+/// part's path, though the test's own `expect` holds on the interpreter:
+/// a part's read is compared, never passed on the interpreter's word.
+#[test]
+fn a_rom_whose_part_differs_diverges_at_the_parts_path() {
+    // The library's build finds gbcli by LDH_GBCLI alone (ldh::build::gbcli).
+    if std::env::var_os("LDH_GBCLI").is_none() {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    }
+    let source = format!("{SOURCE}{READS_A_PART}");
+    let original = game_of("diverges", &source);
+    let mutant = original.with_file_name("m.ldh");
+    let changed = source.replace("lead.who = .b\n", "lead.who = .b\n  lead.hat = .bare\n");
+    assert_ne!(changed, source);
+    std::fs::write(&mutant, changed).unwrap();
+    let (mpath, opath) = (mutant.to_str().unwrap(), original.to_str().unwrap());
+    let mgame = ldh::game::load(mpath, None).unwrap();
+    let mchecked = ldh::game::check(mpath, &mgame).unwrap();
+    let mut rom = ldh::test_rom::build_for_tests(mpath, &mgame, &mchecked).unwrap();
+    let game = ldh::game::load(opath, None).unwrap();
+    let checked = ldh::game::check(opath, &game).unwrap();
+    let placement = ldh::shot::placement_for(opath, &checked, None).unwrap();
+    let options = ldh_interp::TestOptions {
+        only: Some("Who".into()),
+        step_budget: ldh_interp::STEPS_PER_TICK,
+    };
+    let companion = rom.companion().expect("the mutant builds");
+    let run = ldh_interp::run_tests_placed(
+        &checked,
+        &options,
+        &placement,
+        &mut || ldh_interp::Control::Go,
+        Some(companion as &mut dyn ldh_interp::Companion),
+    )
+    .unwrap();
+    let r = &run.reports[0];
+    assert_eq!(r.outcome, ldh_interp::TestOutcome::Passed);
+    match &r.rom {
+        Some(ldh_interp::RomOutcome::Diverged {
+            path,
+            interpreter,
+            rom,
+            ..
+        }) => {
+            assert_eq!(path, "stream.sprites.lead.variants.hat");
+            assert_eq!((interpreter.as_str(), rom.as_str()), ("cap", "bare"));
+        }
+        other => panic!("{other:?}"),
+    }
 }
 
 fn ldh(bin: &Path, args: &[&str]) -> (Option<i32>, serde_json::Value) {

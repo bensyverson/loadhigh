@@ -3,11 +3,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ldh_ir::{ActorRecord, Camera, FieldType, RawValue, TraceRecord};
+use ldh_ir::{ActorRecord, Camera, FieldType, RawValue, Stream, TraceRecord};
 
 use super::HarnessError;
 use super::drain;
-use super::plan::{FieldRead, Plan, actor_parts, layout, owner_parts, width};
+use super::plan::{FieldRead, Plan, actor_parts, layout, look_parts, owner_parts, width};
 use crate::owner_of;
 
 impl Plan {
@@ -129,6 +129,19 @@ impl Plan {
                 } else {
                     rec.actors[i].fields.insert(field.to_owned(), i64v);
                 }
+                continue;
+            }
+            if let Some((sprite, part)) = look_parts(path) {
+                let Decoded::Name(variant) = v else {
+                    unreachable!("checked by Plan::new")
+                };
+                rec.stream
+                    .get_or_insert_with(Stream::default)
+                    .sprites
+                    .entry(sprite.to_owned())
+                    .or_default()
+                    .variants
+                    .insert(part.to_owned(), variant);
                 continue;
             }
             match path {

@@ -91,6 +91,17 @@ pub fn flatten(rec: &TraceRecord) -> BTreeMap<String, FieldValue> {
             .collect();
         out.insert("sound".into(), FieldValue::Name(text.join(" ")));
     }
+    // Each parted sprite's look, a part's variant by name (06 ▸ Trace
+    // format ▸ Streaming in the trace). The rest of `stream` no ROM layout
+    // places yet, so it is not flattened.
+    for (sprite, look) in rec.stream.iter().flat_map(|s| &s.sprites) {
+        for (part, variant) in &look.variants {
+            out.insert(
+                format!("stream.sprites.{sprite}.variants.{part}"),
+                FieldValue::Name(variant.clone()),
+            );
+        }
+    }
     out.insert("scene".into(), FieldValue::Name(rec.scene.clone()));
     out
 }

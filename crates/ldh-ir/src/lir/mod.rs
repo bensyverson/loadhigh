@@ -42,7 +42,7 @@ pub use raster::{Axis, Raster, Source, Stretch};
 pub use saves::{SAVE_WORDS, SAVE_WORDS_BYTES, SavedVar, Saves};
 pub use sound::Sound;
 pub use sprite_cycle::{SpriteCycle, cycle_step};
-pub use sprite_parts::{PartSlot, PartsArt, SlotObject, SpriteParts, UNIT_BYTES};
+pub use sprite_parts::{Look, LookPart, PartSlot, PartsArt, SlotObject, SpriteParts, UNIT_BYTES};
 pub use sprites::{Anim, ArtObject, Object, Sheet, SheetArt, Sprites};
 pub use term::{EndAction, Seamless, Term};
 pub use text_store::{DescPiece, TextDesc};
@@ -170,6 +170,10 @@ pub struct Program {
     /// Raster bands).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raster: Option<Raster>,
+    /// Each parted sprite's look word, by asset index, as the layout map
+    /// places its parts' bytes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub looks: Vec<Look>,
 }
 
 /// An owner's computed field defaults: [`Program::field_defaults`].
