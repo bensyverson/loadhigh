@@ -29,6 +29,11 @@ pub(crate) fn scalar(t: &ast::Type) -> Option<Scalar> {
         // sound's number (sfx_handles.rs).
         ast::Type::Pool(_) | ast::Type::ProtocolPool(_) => Some(Scalar::U8),
         ast::Type::Asset(ast::AssetKind::Sfx) => Some(Scalar::U8),
+
+        // A row is its index, a typed index its integer, each one or two
+        // bytes by its table's or array's length (03 ▸ Tables; the
+        // interpreter's trace shows both as numbers).
+        ast::Type::Index(_, w) | ast::Type::Row(_, w) => Some(w.scalar()),
         // A reference is its slot's address, `none` 0 (composite.rs).
         ast::Type::Kind(_) | ast::Type::Protocol(_) => Some(Scalar::U16),
         ast::Type::Optional(inner)
@@ -219,6 +224,11 @@ impl Lower<'_> {
             ExprKind::Member(m) => Ok(Operand::Imm {
                 value: m.index() as i64,
                 ty: Scalar::U8,
+            }),
+            // A row by name is its index (03 ▸ Tables).
+            ExprKind::Row(_, r) => Ok(Operand::Imm {
+                value: i64::from(r.0),
+                ty: scalar(&e.ty).unwrap_or(Scalar::U8),
             }),
             ExprKind::None if scalar(&e.ty) == Some(Scalar::U16) => Ok(Operand::Imm {
                 value: 0,

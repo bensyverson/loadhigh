@@ -66,6 +66,11 @@ pub(crate) fn place(
             );
         }
     }
+    // A ring held in a `var` (or a record field below one) moves its
+    // items through the same buffer.
+    for &g in &m.vars {
+        buf_bytes = buf_bytes.max(item_bytes(m, &m.p.globals[g.index()].ty, 8));
+    }
     if buf_bytes > 0 {
         let buf = crate::statics::place(at, buf_bytes, page);
         words.push(Symbol {
@@ -78,6 +83,24 @@ pub(crate) fn place(
         }
     }
     Ok(rings)
+}
+
+/// The largest item of a ring a value of type `t` holds, 0 for none.
+fn item_bytes(m: &Model<'_>, t: &ast::Type, depth: u8) -> u16 {
+    let Some(depth) = depth.checked_sub(1) else {
+        return 0;
+    };
+    match t {
+        ast::Type::Ring(elem, _) => leaves(m.p, elem, m.refs).map_or(0, |l| size(&l)),
+        ast::Type::Array(elem, _) => item_bytes(m, elem, depth),
+        ast::Type::Record(r) => m.p.records[r.index()]
+            .fields
+            .iter()
+            .map(|f| item_bytes(m, &f.ty, depth))
+            .max()
+            .unwrap_or(0),
+        _ => 0,
+    }
 }
 
 /// A ring field's leaves in its scene's record: its oldest item's index,
@@ -97,11 +120,14 @@ pub(crate) fn header() -> Vec<Leaf> {
 
 impl Lower<'_> {
     /// The ring place `p` names: a scene's ring field, and its items' type.
-    fn ring_of<'p>(&self, p: &'p ast::Place) -> Result<(Ring, &'p ast::Type), LowerError> {
+    fn ring_of<'p>(&mut self, p: &'p ast::Place) -> Result<(Ring, &'p ast::Type), LowerError> {
         let o = &p.origin;
-        let ast::Type::Ring(elem, _) = &p.ty else {
+        let ast::Type::Ring(elem, n) = &p.ty else {
             return Err(LowerError::Internal("a ring call on no ring".into()));
         };
+        if let Some(ring) = self.held_ring(p, elem, *n)? {
+            return Ok((ring, elem));
+        }
         let (scene, field) = match (&p.base, p.segs.is_empty()) {
             (PlaceBase::Name(Name::SceneField(s, f)), true) => (self.m.scene_ix(*s), *f),
             (PlaceBase::Name(Name::OwnerField(f)), true) if self.routine.is_none() => {
@@ -121,6 +147,56 @@ impl Lower<'_> {
             .copied()
             .ok_or_else(|| self.unsupported("this ring", o))?;
         Ok((ring, elem))
+    }
+
+    /// A ring held in a `var` or in a record field below one (its leaves
+    /// composite.rs's, header then items, at fixed addresses), else None
+    /// for a scene's ring field; a ring at a computed place is refused.
+    fn held_ring(
+        &mut self,
+        p: &ast::Place,
+        elem: &ast::Type,
+        n: u32,
+    ) -> Result<Option<Ring>, LowerError> {
+        if matches!(
+            (&p.base, p.segs.is_empty()),
+            (PlaceBase::Name(Name::SceneField(..)), true)
+        ) || (matches!(&p.base, PlaceBase::Name(Name::OwnerField(_)))
+            && p.segs.is_empty()
+            && matches!(self.owner, ScriptOwner::Scene(_))
+            && self.routine.is_none())
+        {
+            return Ok(None);
+        }
+        let o = &p.origin;
+        let parts = self.place_parts(p)?;
+        let held = || self.unsupported("a ring at a place not known at compile time", o);
+        let Some(Operand::Abs { address: head, .. }) = parts.first().cloned() else {
+            return Err(held());
+        };
+        let lv = leaves(self.m.p, &p.ty, self.m.refs).ok_or_else(held)?;
+        let fixed = lv.len() == parts.len()
+            && lv.iter().zip(&parts).all(
+                |(l, o)| matches!(o, Operand::Abs { address, .. } if *address == head + l.rel),
+            );
+        if !fixed {
+            return Err(held());
+        }
+        let item = leaves(self.m.p, elem, self.m.refs).map_or(0, |l| size(&l));
+        let buf = self
+            .statics
+            .words
+            .iter()
+            .find(|w| w.name == "wRingBuf")
+            .map(|w| w.address)
+            .ok_or_else(|| LowerError::Internal("a held ring with no wRingBuf".into()))?;
+        Ok(Some(Ring {
+            head,
+            items: head + 2,
+            capacity: n as u8,
+            size: item as u8,
+            buf,
+        }))
     }
 
     /// The ring's buffer as an item's leaves.

@@ -318,7 +318,7 @@ fn coded_font(chars: &[char]) -> FontAsset {
 /// Each cell of a bottom box from screen row `top` where the ROM's window
 /// map, after `ticks` ticks of `presses`, holds another glyph than the
 /// interpreter's frame shows there; None when the test skips.
-fn box_differences(
+pub(crate) fn box_differences(
     name: &str,
     source: &str,
     presses: &[(u32, &[&str])],

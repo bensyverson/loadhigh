@@ -26,6 +26,8 @@ fn fold_at(p: &ast::Program, e: &ast::Expr, depth: u8) -> Option<Value> {
         ExprKind::Member(m) if matches!(e.ty, ast::Type::Enum(_) | ast::Type::Dir) => {
             Some(Value::new(i64::from(m.0), Scalar::U8))
         }
+        // A row by name is its index (03 ▸ Tables).
+        ExprKind::Row(_, r) => Some(Value::new(i64::from(r.0), scalar(&e.ty)?)),
         ExprKind::TileKind { kind, .. } | ExprKind::Frame { frame: kind, .. } => {
             Some(Value::new(i64::from(*kind), Scalar::U8))
         }
@@ -46,7 +48,13 @@ fn fold_at(p: &ast::Program, e: &ast::Expr, depth: u8) -> Option<Value> {
             let to = scalar(&e.ty)?;
             let v = sub(value)?;
             match conversion {
-                Conversion::Widen => Some(convert(v, to)),
+                Conversion::Widen | Conversion::IndexInt => Some(convert(v, to)),
+                // The interpreter's checked casts into a row or an index
+                // stop a run past the rows; the ROM makes no debug checks.
+                Conversion::Cast {
+                    cast: Cast::TagInt | Cast::IntIndex | Cast::IntRow,
+                    ..
+                } => Some(convert(v, to)),
                 Conversion::Cast {
                     cast: Cast::Number | Cast::BoolInt | Cast::BoolFixed,
                     check,
@@ -93,6 +101,7 @@ fn scalar(t: &ast::Type) -> Option<Scalar> {
         | ast::Type::Anim(_)
         | ast::Type::Map(_)
         | ast::Type::Asset(ast::AssetKind::Map) => Some(Scalar::U8),
+        ast::Type::Index(_, w) | ast::Type::Row(_, w) => Some(w.scalar()),
         _ => None,
     }
 }

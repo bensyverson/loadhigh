@@ -98,8 +98,10 @@ macro_rules! visit {
                         Op::Text { pieces, .. } => {
                             for p in pieces {
                                 match p {
-                                    TextPiece::Lit(_) => {}
-                                    TextPiece::U8(o) | TextPiece::U16 { value: o, .. } => f(o),
+                                    TextPiece::Lit(_) | TextPiece::Stored { .. } => {}
+                                    TextPiece::U8(o)
+                                    | TextPiece::U16 { value: o, .. }
+                                    | TextPiece::Name { value: o, .. } => f(o),
                                 }
                             }
                         }

@@ -18,35 +18,38 @@ fn refused_as(body: &str, want: &str) {
     }
 }
 
+// Leaf lIr5KS: a `var` of stored text, an array of texts and a record
+// holding one lower now; these name a part with no layout still (a ring
+// of more than 256 bytes of items).
 #[test]
-fn a_var_of_stored_text_names_the_text() {
-    refused_as(
-        "var t: text = \"HI\"\nscene S { loop { yield } }\nstart S\n",
-        "a `var` holding stored text (`text`)",
-    );
+fn a_var_of_stored_text_lowers() {
+    let text = format!("{HEAD}var t: text = \"HI\"\nscene S {{ loop {{ yield }} }}\nstart S\n");
+    assert!(lower_text("p", &text).is_ok());
 }
 
 #[test]
 fn a_var_of_a_record_names_the_field_type_with_no_layout() {
     refused_as(
-        "record Line { who: u8, says: text }\nvar l: Line = Line(who: 1, says: \"HI\")\nscene S { loop { yield } }\nstart S\n",
-        "a `var` holding a record holding stored text (`text`)",
+        "record Line { who: u8, says: ring<u16, 200> }\nvar l: Line\nscene S { loop { yield } }\nstart S\n",
+        "a `var` holding a record holding a ring of `u16`s",
     );
 }
 
 #[test]
-fn a_var_of_an_array_of_texts_names_its_elements() {
+fn a_var_of_an_array_of_rings_names_its_elements() {
     refused_as(
-        "var ts: text[2] = [\"A\", \"B\"]\nscene S { loop { yield } }\nstart S\n",
-        "a `var` holding an array of texts",
+        "var ts: ring<u16, 200>[2]\nscene S { loop { yield } }\nstart S\n",
+        "a `var` holding an array of rings of `u16`s",
     );
 }
 
 #[test]
 fn a_var_of_a_ring_names_its_items() {
+    // A ring of up to 256 bytes of items lowers (leaf lIr5KS); a larger
+    // one has no layout.
     refused_as(
-        "var q: ring<u8, 4> = []\nscene S { loop { yield } }\nstart S\n",
-        "a `var` holding a ring of `u8`s",
+        "var q: ring<u16, 200> = []\nscene S { loop { yield } }\nstart S\n",
+        "a `var` holding a ring of `u16`s",
     );
 }
 

@@ -11,7 +11,7 @@
 
 use std::collections::HashMap;
 
-use ldh_ir::lir::{FIRST_GLYPH, Op, QueueRecords, Symbol, TextPiece, WriteQueue};
+use ldh_ir::lir::{DescPiece, FIRST_GLYPH, Op, QueueRecords, Symbol, TextPiece, WriteQueue};
 use ldh_target::Profile;
 
 use crate::LowerError;
@@ -41,7 +41,17 @@ pub(crate) fn number(
             *count.entry(c).or_default() += 1;
         }
     }
+    let descs = literals.descs.iter().flatten();
     if ops(code).any(|op| matches!(op, Op::Text { pieces, .. } if pieces.iter().any(|p| matches!(p, TextPiece::U8(_) | TextPiece::U16 { .. }))))
+        || descs.clone().any(|d| {
+            matches!(
+                d,
+                DescPiece::U8 { .. }
+                    | DescPiece::U16 { .. }
+                    | DescPiece::CopyU8 { .. }
+                    | DescPiece::CopyU16 { .. }
+            )
+        })
     {
         for d in '0'..='9' {
             count.entry(d).or_default();
@@ -53,6 +63,9 @@ pub(crate) fn number(
     }
     // A right-aligned hole's padding (patterns.md Errata 41).
     if ops(code).any(|op| matches!(op, Op::Text { pieces, .. } if pieces.iter().any(|p| matches!(p, TextPiece::U16 { width, .. } if *width > 0))))
+        || descs.clone().any(|d| {
+            matches!(d, DescPiece::U16 { width, .. } | DescPiece::CopyU16 { width, .. } if *width > 0)
+        })
     {
         count.entry(' ').or_default();
     }

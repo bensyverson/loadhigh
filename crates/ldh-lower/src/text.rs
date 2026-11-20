@@ -8,12 +8,13 @@
 
 use std::collections::HashMap;
 
-use ldh_ir::ast::{self, Arg, ExprKind, Glyph, Layer, Origin, TemplatePart};
+use ldh_ir::ast::{self, Arg, ExprKind, Layer, Origin, TemplatePart};
 use ldh_ir::lir::{Compare, Cond, Op, Operand, Term, TextPiece};
 use ldh_tables::Scalar;
 
 use crate::LowerError;
 use crate::code::Lower;
+use crate::text_store::Shape;
 
 /// The most glyphs one text writes: one entry of the drain's copier
 /// (64 pairs of bytes, spike S3's), and what `wTextBuf` holds.
@@ -34,9 +35,49 @@ pub(crate) struct Literals {
     at: HashMap<(Origin, usize), usize>,
     /// The built-in text waits' sites (text_waits.rs), in the order met.
     pub waits: Vec<ldh_ir::lir::TextWait>,
+    /// The stored texts' descriptors (text_store.rs), numbered from 1:
+    /// the start values' first, then each text built in code, once by
+    /// where it is written.
+    pub descs: Vec<ldh_ir::lir::TextDesc>,
+    pub desc_at: HashMap<Origin, usize>,
+    /// Each name a hole shows (an enum member's, a row's, `true`), once.
+    names: HashMap<Vec<char>, usize>,
+    /// The staging values the statement being lowered has taken.
+    pub stage: u16,
+    /// Each `say` of a stored text's text address and origin
+    /// (text_waits.rs ▸ fill_stored_says).
+    pub say_origins: Vec<(u16, Origin)>,
 }
 
 impl Literals {
+    /// A name's glyphs as a literal piece, once per name.
+    pub(crate) fn name(&mut self, glyphs: Vec<char>) -> usize {
+        if let Some(&i) = self.names.get(&glyphs) {
+            return i;
+        }
+        self.pieces.push(glyphs.clone());
+        let i = self.pieces.len() - 1;
+        self.names.insert(glyphs, i);
+        i
+    }
+
+    /// The number of the descriptor of the text written at `o`.
+    pub(crate) fn desc(
+        &mut self,
+        o: Origin,
+        desc: ldh_ir::lir::TextDesc,
+    ) -> Result<usize, LowerError> {
+        if let Some(&n) = self.desc_at.get(&o) {
+            return Ok(n);
+        }
+        self.descs.push(desc);
+        let n = self.descs.len();
+        if n > usize::from(u16::MAX) {
+            return Err(LowerError::Internal("more than 65535 stored texts".into()));
+        }
+        self.desc_at.insert(o, n);
+        Ok(n)
+    }
     pub(crate) fn index(&mut self, o: Origin, part: usize, glyphs: Vec<char>) -> usize {
         *self.at.entry((o, part)).or_insert_with(|| {
             self.pieces.push(glyphs);
@@ -225,8 +266,8 @@ impl Lower<'_> {
         Ok(())
     }
 
-    /// A text's pieces, the most glyphs they show, and whether it has
-    /// holes (so a length known only at run time).
+    /// A text's pieces, the most glyphs they show, and whether its length
+    /// is known only at run time (a hole, or a stored text).
     fn pieces(&mut self, e: &ast::Expr) -> Result<(Vec<TextPiece>, u16, bool), LowerError> {
         let o = &e.origin;
         let mut out = Vec::new();
@@ -234,7 +275,7 @@ impl Lower<'_> {
         let mut holes = false;
         match &e.kind {
             ExprKind::Text(g) => {
-                let chars = self.chars(g, o)?;
+                let chars = self.glyph_chars(g, o)?;
                 len = glyph_count(chars.len());
                 out.push(TextPiece::Lit(self.literals.index(*o, 0, chars)));
             }
@@ -242,7 +283,7 @@ impl Lower<'_> {
                 for (i, part) in parts.iter().enumerate() {
                     match part {
                         TemplatePart::Text(g) => {
-                            let chars = self.chars(g, o)?;
+                            let chars = self.glyph_chars(g, o)?;
                             if chars.is_empty() {
                                 continue;
                             }
@@ -250,65 +291,39 @@ impl Lower<'_> {
                             out.push(TextPiece::Lit(self.literals.index(*o, i, chars)));
                         }
                         TemplatePart::Hole { value, format } => {
-                            let width = match format.as_deref() {
-                                None => None,
-                                Some(f)
-                                    if !f.starts_with('0')
-                                        && f.bytes().all(|b| b.is_ascii_digit()) =>
-                                {
-                                    f.parse::<u8>().ok()
-                                }
-                                Some(_) => None,
-                            };
-                            let wide =
-                                matches!(value.ty, ast::Type::Scalar(Scalar::U8 | Scalar::U16));
-                            if format.is_some() && (width.is_none() || !wide) {
-                                return Err(self.unsupported(
-                                    "a text hole with a format other than a width (`{v:N}`)",
-                                    o,
-                                ));
-                            }
-                            if width.is_some() || value.ty == ast::Type::Scalar(Scalar::U16) {
-                                // Right-aligned, or a `u16`: five digits at most.
-                                let w = width.unwrap_or(0);
-                                holes = true;
-                                len = len.saturating_add(u16::from(w).max(U16_DIGITS));
-                                let mut v = self.expr(value)?;
-                                if v.ty() != Scalar::U16 {
-                                    v = self.widen(v, Scalar::U16, o)?;
-                                }
-                                out.push(TextPiece::U16 { value: v, width: w });
-                                continue;
-                            }
-                            if value.ty != ast::Type::Scalar(Scalar::U8) {
-                                let ty = match &value.ty {
-                                    ast::Type::Scalar(s) => s.name(),
-                                    _ => "other than u8",
-                                };
-                                return Err(
-                                    self.unsupported(&format!("a text hole of type {ty}"), o)
-                                );
-                            }
+                            let shape = self.hole_shape(value, format.as_deref(), o)?;
                             holes = true;
-                            len = len.saturating_add(U8_DIGITS);
-                            let v = self.expr(value)?;
-                            out.push(TextPiece::U8(v));
+                            len = len.saturating_add(self.shape_width(&shape));
+                            out.push(self.hole_piece(value, &shape)?);
                         }
                     }
                 }
+            }
+            // A stored text, shown as it shows now (text_store.rs).
+            _ if e.ty == ast::Type::Text => {
+                holes = true;
+                out.push(TextPiece::Stored {
+                    address: self.text_address(e)?,
+                });
             }
             _ => return Err(self.unsupported("a stored text (a value of type `text`)", o)),
         }
         Ok((out, len, holes))
     }
 
-    fn chars(&self, g: &ast::Glyphs, o: &Origin) -> Result<Vec<char>, LowerError> {
-        g.0.iter()
-            .map(|g| match g {
-                Glyph::Char(c) => Ok(*c),
-                Glyph::Named(_) => Err(self.unsupported("a named glyph (`\\g{…}`)", o)),
-            })
-            .collect()
+    /// The most glyphs a hole of `shape` shows at once, a stored text's
+    /// none (textstore.asm keeps it within the rest's room).
+    fn shape_width(&self, shape: &Shape) -> u16 {
+        match shape {
+            Shape::U8 => U8_DIGITS,
+            Shape::U16 { width } => u16::from(*width).max(U16_DIGITS),
+            Shape::Name(names) => names
+                .iter()
+                .map(|&n| glyph_count(self.literals.pieces[n].len()))
+                .max()
+                .unwrap_or(0),
+            Shape::Text => 0,
+        }
     }
 }
 

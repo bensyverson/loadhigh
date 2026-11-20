@@ -4,7 +4,7 @@
 //! writes as it publishes), and the start and step ops. A program with no
 //! text wait emits none of it.
 
-use ldh_ir::lir::{MenuWait, Operand, Program, SayWait, TextWait, TextWaitRun};
+use ldh_ir::lir::{MenuWait, Operand, Program, SayWait, StoredSay, TextWait, TextWaitRun};
 
 use crate::EmitError;
 use crate::asm::{Asm, hex};
@@ -61,16 +61,55 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
 /// [`ldh_ir::lir::Op::TextWaitStart`].
 pub(crate) fn start(a: &mut Asm, p: &Program, site: usize) -> Result<(), EmitError> {
     let w = wait(p, site)?;
-    a.op(format!("ld hl, TwDesc{site}"));
+    match stored(w) {
+        // The pages of the descriptor the text holds now, kept for the
+        // steps (patterns.md Errata 213).
+        Some(st) => {
+            a.op(format!("ld a, [{}]", hex(st.text)));
+            a.op("ld l, a");
+            a.op(format!("ld a, [{}]", hex(st.text + 1)));
+            a.op("ld h, a");
+            a.op("add hl, hl");
+            a.op(format!("ld bc, TwSel{site}"));
+            a.op("add hl, bc");
+            a.op("ld a, [hl+]");
+            a.op("ld h, [hl]");
+            a.op("ld l, a");
+            a.op(format!("ld [{}], a", hex(st.latch)));
+            a.op("ld a, h");
+            a.op(format!("ld [{}], a", hex(st.latch + 1)));
+        }
+        None => a.op(format!("ld hl, TwDesc{site}")),
+    }
     a.op(format!("ld bc, {}", hex(w.state)));
     a.op("call TwStart");
     Ok(())
 }
 
+fn stored(w: &TextWait) -> Option<&StoredSay> {
+    match &w.run {
+        TextWaitRun::Say(s) => s.stored.as_ref(),
+        TextWaitRun::Menu(_) => None,
+    }
+}
+
+/// HL = the site's descriptor: its own, or a stored say's kept one.
+fn desc(a: &mut Asm, w: &TextWait, site: usize) {
+    match stored(w) {
+        Some(st) => {
+            a.op(format!("ld a, [{}]", hex(st.latch)));
+            a.op("ld l, a");
+            a.op(format!("ld a, [{}]", hex(st.latch + 1)));
+            a.op("ld h, a");
+        }
+        None => a.op(format!("ld hl, TwDesc{site}")),
+    }
+}
+
 /// [`ldh_ir::lir::Op::TextWaitStep`]: `done` = 1 when the wait ended.
 pub(crate) fn step(a: &mut Asm, p: &Program, site: usize, done: &Operand) -> Result<(), EmitError> {
     let w = wait(p, site)?;
-    a.op(format!("ld hl, TwDesc{site}"));
+    desc(a, w, site);
     a.op(format!("ld bc, {}", hex(w.state)));
     a.op("call TwStep");
     store_byte(a, done, 0)
@@ -122,7 +161,24 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
     for (i, w) in p.text_waits.iter().enumerate() {
         let tear = u8::from(w.allow_tear);
         match &w.run {
-            TextWaitRun::Say(s) => say(a, i, tear, s),
+            TextWaitRun::Say(s) => match &s.stored {
+                None => say(a, &format!("{i}"), tear, s),
+                Some(st) => {
+                    let names: Vec<String> = (0..st.pages.len())
+                        .map(|d| format!("TwDesc{i}_{d}"))
+                        .collect();
+                    a.label(format!("TwSel{i}:"));
+                    a.op(format!("dw {}", names.join(", ")));
+                    for (d, pages) in st.pages.iter().enumerate() {
+                        let one = SayWait {
+                            pages: pages.clone(),
+                            stored: None,
+                            ..s.clone()
+                        };
+                        say(a, &format!("{i}_{d}"), tear, &one);
+                    }
+                }
+            },
             TextWaitRun::Menu(m) => {
                 a.label(format!("TwDesc{i}"));
                 menu(a, &format!("TwMenu{i}"), tear, m, false);
@@ -136,7 +192,7 @@ fn word(cell: u16) -> String {
     hex(cell)
 }
 
-fn say(a: &mut Asm, i: usize, tear: u8, s: &SayWait) {
+fn say(a: &mut Asm, i: &str, tear: u8, s: &SayWait) {
     a.label(format!("TwDesc{i}"));
     a.op(format!("db 0, {tear}, {}, {}", s.every, s.rows.len()));
     a.op(format!("dw TwRows{i}, {}", lit_label(s.blank)));

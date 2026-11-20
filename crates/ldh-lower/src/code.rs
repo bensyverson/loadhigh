@@ -412,6 +412,11 @@ impl<'a> Lower<'a> {
 
     pub(crate) fn stmt_unpinned(&mut self, s: &ast::Stmt) -> Result<(), LowerError> {
         let o = &s.origin;
+        // Each statement's stored texts stage afresh (text_store.rs), but
+        // not over a value an inlined call's statements may still read.
+        if self.inline_exits.is_empty() {
+            self.literals.stage = 0;
+        }
         if self.routine.is_some()
             && matches!(
                 s.kind,

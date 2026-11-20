@@ -1,0 +1,101 @@
+//! A `say` of a stored text (patterns.md Errata 213): its pages for every
+//! descriptor the program holds, laid out once every text is lowered.
+
+use ldh_ir::ast::{self, ExprKind, Origin};
+use ldh_ir::lir::{SayWait, StoredSay, TextWaitRun};
+
+use crate::LowerError;
+use crate::code::Lower;
+use crate::text_waits::{ROW_GLYPHS, TEXT_COL};
+
+impl Lower<'_> {
+    /// A `say` of a stored text in a box of `rows` rows from `at_row`:
+    /// the text's address now, and each row's first text cell; None for a
+    /// literal or a template.
+    pub(crate) fn stored_say(
+        &mut self,
+        text: &ast::Expr,
+        rows: u8,
+        at_row: u8,
+        o: &Origin,
+    ) -> Result<Option<StoredSay>, LowerError> {
+        if text.ty != ast::Type::Text
+            || matches!(text.kind, ExprKind::Text(_) | ExprKind::Template(_))
+        {
+            return Ok(None);
+        }
+        let address = self.text_address(text)?;
+        self.literals.say_origins.push((address, *o));
+        let mut lines = Vec::new();
+        for r in 0..i64::from(rows) {
+            lines.push(self.fixed_cell(TEXT_COL, i64::from(at_row) + r, o)?);
+        }
+        Ok(Some(StoredSay {
+            text: address,
+            latch: 0,
+            lines,
+            pages: Vec::new(),
+        }))
+    }
+}
+
+/// Each `say` of a stored text's pages for every descriptor, once every
+/// text is lowered (patterns.md Errata 213): a descriptor of literal runs
+/// alone wraps as a literal does, so the say shows exactly what the
+/// interpreter's does; a program that stores a template with holes has a
+/// text no compile-time wrap knows, and is refused by name.
+pub(crate) fn fill_stored_says(
+    m: &crate::model::Model<'_>,
+    lits: &mut crate::text::Literals,
+) -> Result<(), LowerError> {
+    let mut waits = std::mem::take(&mut lits.waits);
+    let filled = (|| {
+        for w in &mut waits {
+            let TextWaitRun::Say(SayWait {
+                stored: Some(st), ..
+            }) = &mut w.run
+            else {
+                continue;
+            };
+            let cells = st.lines.clone();
+            let origin = (lits.say_origins.iter().find(|(t, _)| *t == st.text))
+                .map(|&(_, o)| o)
+                .ok_or_else(|| LowerError::Internal("a stored say with no origin".into()))?;
+            let mut all = vec![vec![Vec::new()]];
+            for (d, desc) in lits.descs.clone().iter().enumerate() {
+                let mut glyphs = Vec::new();
+                for piece in desc {
+                    let ldh_ir::lir::DescPiece::Lit(l) = piece else {
+                        return Err(LowerError::Unsupported {
+                            what: "a `say` of a stored text in a program that stores a template with holes (its wrap at run time)".into(),
+                            at: m.at(&origin),
+                        });
+                    };
+                    glyphs.extend_from_slice(&lits.pieces[*l]);
+                }
+                let lines: Vec<Vec<char>> = ldh_tables::wrap(&glyphs, |_| 8, ROW_GLYPHS * 8)
+                    .into_iter()
+                    .map(|l| glyphs[l.start..l.end].to_vec())
+                    .collect();
+                let rows = cells.len().max(1);
+                let mut laid = Vec::new();
+                for (pi, page) in lines.chunks(rows).enumerate() {
+                    let mut ls = Vec::new();
+                    for (i, line) in page.iter().enumerate() {
+                        let part = 1_000_000 + (d + 1) * 10_000 + pi * 100 + i;
+                        ls.push((cells[i], lits.index(origin, part, line.clone())));
+                    }
+                    laid.push(ls);
+                }
+                if laid.is_empty() {
+                    laid.push(Vec::new());
+                }
+                all.push(laid);
+            }
+            st.pages = all;
+        }
+        Ok(())
+    })();
+    lits.waits = waits;
+    filled
+}

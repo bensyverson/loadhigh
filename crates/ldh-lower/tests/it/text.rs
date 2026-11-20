@@ -48,7 +48,10 @@ fn shown(p: &lir::Program, pieces: &[TextPiece]) -> String {
                 .iter()
                 .map(|&g| p.font[usize::from(g) - 1])
                 .collect(),
-            TextPiece::U8(_) | TextPiece::U16 { .. } => "{}".to_owned(),
+            TextPiece::U8(_)
+            | TextPiece::U16 { .. }
+            | TextPiece::Name { .. }
+            | TextPiece::Stored { .. } => "{}".to_owned(),
         })
         .collect()
 }

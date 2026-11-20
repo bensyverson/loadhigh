@@ -48,8 +48,8 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
         if r.capacity == 0 || r.capacity > 128 || r.size == 0 {
             return Err(EmitError::Lir(format!("a ring of {} items", r.capacity)));
         }
-        if (r.items & 0xFF) + u16::from(r.capacity) * u16::from(r.size) > 256 {
-            return Err(EmitError::Lir("a ring's items across a page".into()));
+        if u16::from(r.capacity) * u16::from(r.size) > 256 {
+            return Err(EmitError::Lir("a ring's items past 256 bytes".into()));
         }
         a.label(format!("{}:", desc(&r)));
         a.op(format!("dw {}, {}", hex(r.head), hex(r.items)));

@@ -54,6 +54,25 @@ pub struct SayWait {
     /// last page is typed, and the menu it then is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choice: Option<(u16, usize, MenuWait)>,
+    /// A `say` of a stored text: its pages by the text's descriptor, the
+    /// one the text holds at the `await` chosen then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stored: Option<StoredSay>,
+}
+
+/// A `say` of a stored text (patterns.md Errata 213): every descriptor a
+/// text place may hold is wrapped and paged at compile time, `pages[d]`
+/// standing in for [`SayWait::pages`] when the text holds descriptor `d`
+/// (0 the empty text).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoredSay {
+    /// The text value's first byte at the `await`.
+    pub text: u16,
+    /// Two bytes keeping the chosen pages' descriptor while the say runs.
+    pub latch: u16,
+    /// Each box row's first text cell (column 1), top first.
+    pub lines: Vec<u16>,
+    pub pages: Vec<Vec<Vec<(u16, usize)>>>,
 }
 
 /// A `menu`, or a `dialog`'s choice (ldh-interp menu.rs).

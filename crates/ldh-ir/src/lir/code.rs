@@ -434,6 +434,13 @@ pub enum TextPiece {
     /// (a `{v:N}` format; 0 for none), a wider number keeping every digit
     /// (03 ▸ Templates ▸ Formats; patterns.md Errata 41).
     U16 { value: Operand, width: u8 },
+    /// A name by a byte's value: literal `names[v]` (an enum member's, a
+    /// row's, `false`/`true`; 03 ▸ Templates ▸ Formats).
+    Name { value: Operand, names: Vec<usize> },
+    /// The stored text whose value starts at `address` (its descriptor's
+    /// number, then its copies; [`super::TextDesc`]), shown as it shows now.
+    /// Not an operand: the passes never see the read.
+    Stored { address: u16 },
 }
 
 fn is_zero(n: &u8) -> bool {

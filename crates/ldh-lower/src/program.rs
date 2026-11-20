@@ -20,6 +20,31 @@ pub(crate) fn lower(
     art: &[lir::SheetArt],
     parts: &[lir::PartsArt],
 ) -> Result<lir::Program, LowerError> {
+    // A stored text's size is the widest template's copies, met only as
+    // code is lowered: a first pass with none learns it, and a second
+    // lays every text place out with it (text_store.rs). Each pass asks
+    // for no less than the last, so this ends.
+    let mut layout = crate::text_store::Layout::default();
+    loop {
+        crate::text_store::set_layout(layout);
+        let lowered = lower_once(checked, art, parts);
+        let need = crate::text_store::needed();
+        let next = crate::text_store::Layout {
+            copy: layout.copy.max(need.copy),
+            staged: layout.staged || need.staged,
+        };
+        if next == layout {
+            return lowered;
+        }
+        layout = next;
+    }
+}
+
+fn lower_once(
+    checked: &ldh_check::Checked<'_>,
+    art: &[lir::SheetArt],
+    parts: &[lir::PartsArt],
+) -> Result<lir::Program, LowerError> {
     let m = Model::new(checked)?;
     crate::settings::refuse_unbuilt(&m)?;
     crate::saves::refuse_unsaveable(&m)?;
@@ -40,6 +65,7 @@ pub(crate) fn lower(
     let mut site_count = 0;
     let mut site_pooled = Vec::new();
     let mut literals = crate::text::Literals::default();
+    crate::text_statics::register_statics(&m, &statics, &mut literals)?;
     let mut code = Vec::new();
     let mut idles = Vec::new();
     let mut owners = Vec::new();
@@ -376,6 +402,7 @@ pub(crate) fn lower(
         .collect();
     symbols.extend(union.symbols.iter().cloned());
     symbols.append(&mut spill_symbols);
+    crate::stored_says::fill_stored_says(&m, &mut literals)?;
     let (texts, font) = crate::glyphs::number(&literals, &code)?;
     let shadows = crate::scene_maps::shadows(&shown, &union.shadows);
     let logs = crate::edit_logs::placed_logs(&m, &statics)?;
@@ -496,6 +523,7 @@ pub(crate) fn lower(
         start: m.p.start.map_or(0, |s| m.scene_ix(s)),
         phase4_place: facts.phase4,
         texts,
+        text_descs: std::mem::take(&mut literals.descs),
         font,
         queue,
         sprites,

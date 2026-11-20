@@ -138,6 +138,8 @@ mod sprite_parts_rom;
 mod sprite_parts_stream;
 mod steps_pokes;
 mod stored_refs;
+mod stored_text;
+mod stored_values;
 mod streamer;
 mod support;
 mod text_cells;

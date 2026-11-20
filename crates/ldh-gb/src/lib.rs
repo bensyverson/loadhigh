@@ -62,6 +62,7 @@ mod sprites;
 mod stream;
 mod switches;
 mod text;
+mod text_store;
 mod text_waits;
 mod track;
 mod walk;
@@ -299,6 +300,9 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     if text::has_u16_holes(p) {
         embed(&mut a, text::TEXT16);
     }
+    if text_store::any(p) {
+        embed(&mut a, text_store::STORE);
+    }
     if arith::divides(p) {
         embed(&mut a, arith::DIV);
     }
@@ -331,6 +335,8 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     anims::step(&mut a, p, &file)?;
     text::data(&mut a, p, &file);
     hud::data(&mut a, p, &file);
+
+    text_store::data(&mut a, p, &file)?;
     text_waits::data(&mut a, p, &file);
     sprites::data(&mut a, p, &file)?;
     parts::data(&mut a, p, &file)?;

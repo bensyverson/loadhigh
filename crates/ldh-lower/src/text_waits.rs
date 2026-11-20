@@ -16,7 +16,8 @@
 
 use ldh_ir::ast::{self, ExprKind, Glyph, Layer, Origin, SceneSetting, Speed, TemplatePart};
 use ldh_ir::lir::{
-    Cond, MenuWait, Op, SayWait, ScriptOwner, Symbol, TEXT_WAIT_STATE, Term, TextWait, TextWaitRun,
+    Cond, MenuWait, Op, SayWait, ScriptOwner, StoredSay, Symbol, TEXT_WAIT_STATE, Term, TextWait,
+    TextWaitRun,
 };
 use ldh_tables::Scalar;
 use ldh_target::Profile;
@@ -27,8 +28,8 @@ use crate::fold::fold;
 use crate::text::MAX_TEXT;
 
 /// The glyphs a box row holds, from [`TEXT_COL`] (ldh-interp say.rs).
-const ROW_GLYPHS: u32 = 18;
-const TEXT_COL: i64 = 1;
+pub(crate) const ROW_GLYPHS: u32 = 18;
+pub(crate) const TEXT_COL: i64 = 1;
 /// ▼'s column, on the box's last row.
 const MORE_COL: i64 = 19;
 /// A box row blanked, from column 0.
@@ -57,7 +58,8 @@ pub(crate) fn place(
     if waits.is_empty() {
         return Ok(end);
     }
-    let bytes = SCRATCH + TEXT_WAIT_STATE * waits.len() as u16;
+    let latches = waits.iter().filter(|w| stored_say(w).is_some()).count() as u16;
+    let bytes = SCRATCH + TEXT_WAIT_STATE * waits.len() as u16 + 2 * latches;
     // One side of WRAM's second 4 KB, as the queue keeps (glyphs.rs).
     let half = profile.wram.start() + profile.wram.len() / 2;
     let mut at = u32::from(end);
@@ -77,10 +79,25 @@ pub(crate) fn place(
         address: at,
         bytes,
     });
+    let mut latch = at + SCRATCH + TEXT_WAIT_STATE * waits.len() as u16;
     for (i, w) in waits.iter_mut().enumerate() {
         w.state = at + SCRATCH + TEXT_WAIT_STATE * i as u16;
+        if let TextWaitRun::Say(SayWait {
+            stored: Some(st), ..
+        }) = &mut w.run
+        {
+            st.latch = latch;
+            latch += 2;
+        }
     }
     Ok(new_end as u16)
+}
+
+fn stored_say(w: &TextWait) -> Option<&StoredSay> {
+    match &w.run {
+        TextWaitRun::Say(s) => s.stored.as_ref(),
+        TextWaitRun::Menu(_) => None,
+    }
 }
 
 /// A menu's or a box's run of glyphs before it is a literal: from a cell
@@ -335,7 +352,16 @@ impl Lower<'_> {
                 }
             }
         };
-        let glyphs = self.shown_glyphs(text, o)?;
+        // A stored text's pages are chosen by its descriptor at the
+        // `await` (stored_says.rs).
+        let stored = match choice {
+            None => self.stored_say(text, rows, at_row, o)?,
+            Some(_) => None,
+        };
+        let glyphs = match stored {
+            Some(_) => Vec::new(),
+            None => self.shown_glyphs(text, o)?,
+        };
         let cells = self.m.profile().maps.width_tiles as usize
             * self.m.profile().maps.height_tiles as usize;
         if glyphs.len() > cells {
@@ -462,6 +488,7 @@ impl Lower<'_> {
             more,
             pages: laid,
             choice,
+            stored,
         })
     }
 }

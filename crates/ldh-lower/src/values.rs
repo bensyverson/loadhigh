@@ -49,7 +49,10 @@ impl Lower<'_> {
                 self.op(o, Op::Copy { dst, src });
             }
             // Constants as `expr` makes them.
-            ExprKind::TileKind { .. } | ExprKind::Frame { .. } | ExprKind::Anim { .. } => {
+            ExprKind::TileKind { .. }
+            | ExprKind::Frame { .. }
+            | ExprKind::Anim { .. }
+            | ExprKind::Row(..) => {
                 let src = self.expr(e)?;
                 self.op(o, Op::Copy { dst, src });
             }

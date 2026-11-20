@@ -1,0 +1,472 @@
+//! Stored texts (04 ▸ A stored text in the interpreter; patterns.md
+//! Errata 212). A `text` place holds two bytes, its descriptor's number
+//! (0 the empty text), then [`copy_bytes`] bytes of copies: a template
+//! stored takes the value of each hole that names a local or a parameter
+//! when stored (Revision 245) and keeps every other hole as the place it
+//! reads when shown, so its descriptor ([`TextDesc`], in ROM) holds the
+//! literal runs, the places, and where in the copies each copied value
+//! is. ldh-gb's textstore.asm shows a value through its descriptor.
+//!
+//! The copies' size is the program's widest template's, which the
+//! lowering learns only as it lowers code: [`crate::program`] lowers once
+//! with none, then again with the size the first pass asked for.
+
+use std::cell::Cell;
+
+use ldh_ir::ast::{self, ExprKind, Glyph, Name, Origin, TemplatePart};
+use ldh_ir::lir::{DescPiece, Op, Operand, TextDesc, TextPiece};
+use ldh_tables::Scalar;
+
+use crate::LowerError;
+use crate::code::Lower;
+use crate::text::Literals;
+
+thread_local! {
+    /// The copies' bytes this lowering lays every text value out with.
+    static COPY: Cell<u16> = const { Cell::new(0) };
+    /// The most copy bytes a template met so far asked for.
+    static NEED: Cell<u16> = const { Cell::new(0) };
+    /// Whether this lowering's layout places the staging values.
+    static STAGED: Cell<bool> = const { Cell::new(false) };
+    /// Whether some text met so far needed a staging value.
+    static WANT_STAGE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// The texts a statement may build with copies at once (a record or an
+/// array of such templates): each needs its own staging value.
+pub(crate) const STAGES: u16 = 4;
+
+/// The staging values' symbol.
+pub(crate) const STAGE: &str = "wTextStage";
+
+/// The copies' bytes of every text value in the program being lowered.
+pub(crate) fn copy_bytes() -> u16 {
+    COPY.with(Cell::get)
+}
+
+/// A text value's bytes.
+pub(crate) fn text_bytes() -> u16 {
+    2 + copy_bytes()
+}
+
+/// How this lowering lays text out: the copies' bytes, and whether the
+/// staging values are placed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Layout {
+    pub copy: u16,
+    pub staged: bool,
+}
+
+/// Lays text values out by `l`, from now on in this thread, and forgets
+/// what the last lowering asked for.
+pub(crate) fn set_layout(l: Layout) {
+    COPY.with(|c| c.set(l.copy));
+    STAGED.with(|c| c.set(l.staged));
+    NEED.with(|c| c.set(0));
+    WANT_STAGE.with(|c| c.set(false));
+}
+
+/// The layout the lowering since [`set_layout`] asked for.
+pub(crate) fn needed() -> Layout {
+    Layout {
+        copy: NEED.with(Cell::get),
+        staged: WANT_STAGE.with(Cell::get),
+    }
+}
+
+/// Whether the staging values are placed (statics.rs).
+pub(crate) fn staged() -> bool {
+    STAGED.with(Cell::get)
+}
+
+fn need(n: u16) {
+    NEED.with(|c| c.set(c.get().max(n)));
+}
+
+/// How a hole shows, from its type.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Shape {
+    U8,
+    U16 {
+        width: u8,
+    },
+    /// A byte's name: literal `names[v]`.
+    Name(Vec<usize>),
+    Text,
+}
+
+impl Shape {
+    /// The bytes a copy of such a value takes.
+    fn bytes(&self) -> u16 {
+        match self {
+            Shape::U16 { .. } => 2,
+            _ => 1,
+        }
+    }
+}
+
+/// The literal runs and the holes the elaborator's text expression `e`
+/// has: a literal is one run.
+fn parts_of(e: &ast::Expr) -> Option<Vec<(usize, &TemplatePart)>> {
+    match &e.kind {
+        ExprKind::Template(parts) => Some(parts.iter().enumerate().collect()),
+        _ => None,
+    }
+}
+
+/// Whether `e` names a local or a parameter anywhere, so a stored
+/// template copies its value (Revision 245: "directly or as an index").
+fn names_local(e: &ast::Expr) -> bool {
+    match &e.kind {
+        ExprKind::Name(Name::Local(_) | Name::Param(_)) => true,
+        ExprKind::Field { base, .. } => names_local(base),
+        ExprKind::Index { base, index } => names_local(base) || names_local(index),
+        ExprKind::Binary { lhs, rhs, .. } => names_local(lhs) || names_local(rhs),
+        ExprKind::Unary { operand, .. } => names_local(operand),
+        ExprKind::Convert { value, .. } => names_local(value),
+        ExprKind::Call(c) => c.args.iter().any(|a| match a {
+            ast::Arg::Value(v) => names_local(v),
+            ast::Arg::Inout(_) => true,
+        }),
+        _ => false,
+    }
+}
+
+/// Whether `e` reads an actor's field, which a stored hole keeps live
+/// through the actor (Revision 243), not built here.
+fn reads_actor(e: &ast::Expr) -> bool {
+    match &e.kind {
+        ExprKind::Field { base, .. } => {
+            crate::refs::is_ref(&base.ty)
+                || matches!(base.kind, ExprKind::Name(Name::SelfActor | Name::Single(_)))
+                || reads_actor(base)
+        }
+        ExprKind::Index { base, index } => reads_actor(base) || reads_actor(index),
+        ExprKind::Binary { lhs, rhs, .. } => reads_actor(lhs) || reads_actor(rhs),
+        ExprKind::Unary { operand, .. } => reads_actor(operand),
+        ExprKind::Convert { value, .. } => reads_actor(value),
+        _ => false,
+    }
+}
+
+/// How a hole of `value`'s type shows with `format`, or what is refused.
+pub(crate) fn shape_of(
+    p: &ast::Program,
+    lits: &mut Literals,
+    value: &ast::Expr,
+    format: Option<&str>,
+) -> Result<Shape, String> {
+    let width = match format {
+        None => None,
+        Some(f) if !f.starts_with('0') && f.bytes().all(|b| b.is_ascii_digit()) => {
+            f.parse::<u8>().ok()
+        }
+        Some(_) => return Err("a text hole with a format other than a width (`{v:N}`)".into()),
+    };
+    let mut names = |names: Vec<String>| -> Result<Shape, String> {
+        if width.is_some() {
+            return Err("a width on a hole showing a name".into());
+        }
+        Ok(Shape::Name(
+            names
+                .into_iter()
+                .map(|n| lits.name(n.chars().collect()))
+                .collect(),
+        ))
+    };
+    match &value.ty {
+        ast::Type::Text if width.is_none() => Ok(Shape::Text),
+        ast::Type::Scalar(Scalar::U8) if width.is_none() => Ok(Shape::U8),
+        ast::Type::Scalar(Scalar::U8 | Scalar::U16) => Ok(Shape::U16 {
+            width: width.unwrap_or(0),
+        }),
+        ast::Type::Index(_, w) => Ok(match (w.scalar(), width) {
+            (Scalar::U8, None) => Shape::U8,
+            (_, w) => Shape::U16 {
+                width: w.unwrap_or(0),
+            },
+        }),
+        ast::Type::Scalar(Scalar::Bool) => names(vec!["false".into(), "true".into()]),
+        ast::Type::Enum(id) => names(p.enums[id.index()].members.clone()),
+        ast::Type::Dir => names(["up", "down", "left", "right"].map(String::from).to_vec()),
+        ast::Type::Row(t, ast::IndexWidth::U8) => {
+            let rows = &p.tables[t.index()].rows;
+            match rows
+                .iter()
+                .map(|r| r.name.clone())
+                .collect::<Option<Vec<_>>>()
+            {
+                Some(n) => names(n),
+                None => Err("a hole of a row written with no name".into()),
+            }
+        }
+        t => {
+            let ty = match t {
+                ast::Type::Scalar(s) => s.name().to_owned(),
+                _ => crate::naming::shape(t),
+            };
+            Err(format!("a text hole of type {ty}"))
+        }
+    }
+}
+
+impl Lower<'_> {
+    /// [`shape_of`], refused at `o`.
+    pub(crate) fn hole_shape(
+        &mut self,
+        value: &ast::Expr,
+        format: Option<&str>,
+        o: &Origin,
+    ) -> Result<Shape, LowerError> {
+        shape_of(self.m.p, self.literals, value, format).map_err(|w| self.unsupported(&w, o))
+    }
+
+    /// The text value `e` builds, as the leaves of a text place: its
+    /// descriptor's number and its copies, through a staging value when
+    /// it copies a hole (so a store into a place the template reads reads
+    /// the old value).
+    pub(crate) fn text_parts(&mut self, e: &ast::Expr) -> Result<Vec<Operand>, LowerError> {
+        let o = &e.origin;
+        let (desc, copies) = self.describe(e)?;
+        let id = self.literals.desc(*o, desc)?;
+        let used: u16 = copies.iter().map(|(_, s, _)| s.bytes()).sum();
+        need(used);
+        let lv = crate::composite::leaves(self.m.p, &ast::Type::Text, self.m.refs)
+            .ok_or_else(|| LowerError::Internal("text with no leaves".into()))?;
+        if copies.is_empty() {
+            return Ok(lv
+                .iter()
+                .enumerate()
+                .map(|(i, l)| Operand::Imm {
+                    value: if i == 0 { id as i64 } else { 0 },
+                    ty: l.ty,
+                })
+                .collect());
+        }
+        let stage = self.text_stage(o)?;
+        self.op(
+            o,
+            Op::Copy {
+                dst: Operand::Abs {
+                    address: stage,
+                    ty: Scalar::U16,
+                },
+                src: Operand::Imm {
+                    value: id as i64,
+                    ty: Scalar::U16,
+                },
+            },
+        );
+        for (off, shape, hole) in copies {
+            let ty = if shape.bytes() == 2 {
+                Scalar::U16
+            } else {
+                Scalar::U8
+            };
+            let dst = Operand::Abs {
+                address: stage + 2 + off,
+                ty,
+            };
+            let mut v = self.expr(hole)?;
+            if v.ty() != ty {
+                v = self.widen(v, ty, o)?;
+            }
+            self.op(o, Op::Copy { dst, src: v });
+        }
+        Ok(abs(stage, &lv))
+    }
+
+    /// The next staging value's address.
+    fn text_stage(&mut self, o: &Origin) -> Result<u16, LowerError> {
+        let k = self.literals.stage;
+        if k >= STAGES {
+            return Err(self.unsupported(
+                "more than 4 texts with copied holes built in one statement",
+                o,
+            ));
+        }
+        self.literals.stage += 1;
+        WANT_STAGE.with(|c| c.set(true));
+        // The first pass, with none placed, only learns that it needs them.
+        let base = self
+            .statics
+            .words
+            .iter()
+            .find(|w| w.name == STAGE)
+            .map_or(0, |w| w.address);
+        Ok(base + k * text_bytes())
+    }
+
+    /// The address of a text value `e` gives, for textstore.asm to read:
+    /// the place's own where it sits at fixed addresses, else a staging
+    /// copy of it.
+    pub(crate) fn text_address(&mut self, e: &ast::Expr) -> Result<u16, LowerError> {
+        let o = &e.origin;
+        let parts = match crate::calls::user_call(e) {
+            Some(c) => self.call_ret(o, c)?,
+            None => self.parts(e)?,
+        };
+        let lv = crate::composite::leaves(self.m.p, &ast::Type::Text, self.m.refs)
+            .ok_or_else(|| LowerError::Internal("text with no leaves".into()))?;
+        if let Some(Operand::Abs { address, .. }) = parts.first()
+            && parts.len() == lv.len()
+            && lv
+                .iter()
+                .zip(&parts)
+                .all(|(l, p)| matches!(p, Operand::Abs { address: a, .. } if *a == address + l.rel))
+        {
+            return Ok(*address);
+        }
+        let stage = self.text_stage(o)?;
+        for (d, s) in abs(stage, &lv).into_iter().zip(parts) {
+            self.op(o, Op::Copy { dst: d, src: s });
+        }
+        Ok(stage)
+    }
+
+    /// A stored template's descriptor, and each copied hole's offset into
+    /// the copies, shape and value.
+    #[allow(clippy::type_complexity)]
+    fn describe<'e>(
+        &mut self,
+        e: &'e ast::Expr,
+    ) -> Result<(TextDesc, Vec<(u16, Shape, &'e ast::Expr)>), LowerError> {
+        let o = &e.origin;
+        let mut desc = Vec::new();
+        let mut copies = Vec::new();
+        let mut at: u16 = 0;
+        if let ExprKind::Text(g) = &e.kind {
+            let chars = self.glyph_chars(g, o)?;
+            if !chars.is_empty() {
+                desc.push(DescPiece::Lit(self.literals.index(*o, 0, chars)));
+            }
+            return Ok((desc, copies));
+        }
+        let Some(parts) = parts_of(e) else {
+            return Err(self.unsupported("a stored text (a value of type `text`)", o));
+        };
+        for (i, part) in parts {
+            match part {
+                TemplatePart::Text(g) => {
+                    let chars = self.glyph_chars(g, o)?;
+                    if !chars.is_empty() {
+                        desc.push(DescPiece::Lit(self.literals.index(*o, i, chars)));
+                    }
+                }
+                TemplatePart::Hole { value, format } => {
+                    if reads_actor(value) {
+                        return Err(self.unsupported(
+                            "a stored template's hole reading an actor's field (read when shown)",
+                            o,
+                        ));
+                    }
+                    let shape = self.hole_shape(value, format.as_deref(), o)?;
+                    if names_local(value) || crate::fold::fold(self.m.p, value).is_some() {
+                        if shape == Shape::Text {
+                            return Err(self.unsupported(
+                                "a stored template copying a text local or parameter (its glyphs)",
+                                o,
+                            ));
+                        }
+                        let offset = u8::try_from(at).map_err(|_| {
+                            self.unsupported("a stored template's copies past 255 bytes", o)
+                        })?;
+                        desc.push(match &shape {
+                            Shape::U8 => DescPiece::CopyU8 { offset },
+                            Shape::U16 { width } => DescPiece::CopyU16 {
+                                offset,
+                                width: *width,
+                            },
+                            Shape::Name(names) => DescPiece::CopyName {
+                                offset,
+                                names: names.clone(),
+                            },
+                            Shape::Text => unreachable!("refused above"),
+                        });
+                        let bytes = shape.bytes();
+                        copies.push((at, shape, value));
+                        at += bytes;
+                        continue;
+                    }
+                    let address = self.shown_place(value).ok_or_else(|| {
+                        self.unsupported(
+                            "a stored template's hole read when shown that is not a `var` or a field of one",
+                            o,
+                        )
+                    })?;
+                    desc.push(match shape {
+                        Shape::U8 => DescPiece::U8 { address },
+                        Shape::U16 { width } => DescPiece::U16 { address, width },
+                        Shape::Name(names) => DescPiece::Name { address, names },
+                        Shape::Text => DescPiece::Text { address },
+                    });
+                }
+            }
+        }
+        Ok((desc, copies))
+    }
+
+    /// The fixed address of the place a hole reads when shown: a `var`,
+    /// a scene's field, or a field or constant element of one.
+    fn shown_place(&self, e: &ast::Expr) -> Option<u16> {
+        let scene = match (self.owner, self.routine) {
+            (ldh_ir::lir::ScriptOwner::Scene(s), None) => Some(s),
+            _ => None,
+        };
+        crate::text_statics::place_address(self.m, self.statics, scene, e)
+    }
+
+    pub(crate) fn glyph_chars(&self, g: &ast::Glyphs, o: &Origin) -> Result<Vec<char>, LowerError> {
+        g.0.iter()
+            .map(|g| match g {
+                Glyph::Char(c) => Ok(*c),
+                Glyph::Named(_) => Err(self.unsupported("a named glyph (`\\g{…}`)", o)),
+            })
+            .collect()
+    }
+
+    /// A hole of shape `shape` shown at once, as K9's piece.
+    pub(crate) fn hole_piece(
+        &mut self,
+        value: &ast::Expr,
+        shape: &Shape,
+    ) -> Result<TextPiece, LowerError> {
+        let o = &value.origin;
+        Ok(match shape {
+            Shape::Text => TextPiece::Stored {
+                address: self.text_address(value)?,
+            },
+            Shape::U8 => {
+                let mut v = self.expr(value)?;
+                if v.ty() != Scalar::U8 {
+                    v = self.widen(v, Scalar::U8, o)?;
+                }
+                TextPiece::U8(v)
+            }
+            Shape::U16 { width } => {
+                let mut v = self.expr(value)?;
+                if v.ty() != Scalar::U16 {
+                    v = self.widen(v, Scalar::U16, o)?;
+                }
+                TextPiece::U16 {
+                    value: v,
+                    width: *width,
+                }
+            }
+            Shape::Name(names) => TextPiece::Name {
+                value: self.expr(value)?,
+                names: names.clone(),
+            },
+        })
+    }
+}
+
+/// `lv`'s leaves at `base`.
+fn abs(base: u16, lv: &[crate::composite::Leaf]) -> Vec<Operand> {
+    lv.iter()
+        .map(|l| Operand::Abs {
+            address: base + l.rel,
+            ty: l.ty,
+        })
+        .collect()
+}

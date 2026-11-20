@@ -1,7 +1,7 @@
 ; `ring<T, N>`'s push and pop (patterns.md Errata 37; ldh-interp ring.rs):
 ; a ring is a header of two bytes (its oldest item's index, its count),
-; which a scene's start clears with its record, and N items of S bytes on
-; one page. An item moves through a buffer. Each routine takes HL = the
+; which a scene's start clears with its record, and N items of S bytes,
+; N × S at most 256. An item moves through a buffer. Each routine takes HL = the
 ; ring's descriptor in ROM (rings.rs ▸ data):
 ; { dw header, dw items, db N, db S, dw buffer }. N is at most 128, so an
 ; index plus a count stays within a byte.
@@ -97,7 +97,7 @@ RingPop::
 	ret
 
 ; HL = a descriptor's items entry, A = a slot: DE = the slot's first
-; byte (the items are on one page), HL = the buffer, B = S.
+; byte, HL = the buffer, B = S.
 RingSlot:
 	ld b, a
 	push hl
@@ -119,6 +119,7 @@ RingSlot:
 	add e
 	ld e, a
 	ld a, [hl+]
+	adc 0                   ; the items may cross a page (Errata 211)
 	ld d, a
 	inc hl
 	ld b, [hl]              ; B = S

@@ -3,7 +3,7 @@
 //! figures as constants, each literal piece as its length and glyph
 //! numbers, and the digits' glyphs for a `u8` hole.
 
-use ldh_ir::lir::{BLANK_TILE, FIRST_GLYPH, Op, Program, TextPiece};
+use ldh_ir::lir::{BLANK_TILE, DescPiece, FIRST_GLYPH, Op, Program, TextPiece};
 
 use crate::EmitError;
 use crate::asm::{Asm, hex};
@@ -19,18 +19,24 @@ pub(crate) fn lit_label(i: usize) -> String {
 }
 
 fn has_piece(p: &Program, u16_hole: bool) -> bool {
-    p.scripts
-        .iter()
-        .flat_map(|s| &s.blocks)
-        .chain(p.routines.iter().flat_map(|r| &r.blocks))
-        .flat_map(|b| &b.ops)
-        .any(|op| {
-            matches!(op, Op::Text { pieces, .. } if pieces.iter().any(|x| match x {
-                TextPiece::U8(_) => !u16_hole,
-                TextPiece::U16 { .. } => true,
-                TextPiece::Lit(_) => false,
-            }))
-        })
+    let in_desc = p.text_descs.iter().flatten().any(|d| match d {
+        DescPiece::U8 { .. } | DescPiece::CopyU8 { .. } => !u16_hole,
+        DescPiece::U16 { .. } | DescPiece::CopyU16 { .. } => true,
+        _ => false,
+    });
+    in_desc
+        || p.scripts
+            .iter()
+            .flat_map(|s| &s.blocks)
+            .chain(p.routines.iter().flat_map(|r| &r.blocks))
+            .flat_map(|b| &b.ops)
+            .any(|op| {
+                matches!(op, Op::Text { pieces, .. } if pieces.iter().any(|x| match x {
+                    TextPiece::U8(_) => !u16_hole,
+                    TextPiece::U16 { .. } => true,
+                    TextPiece::Lit(_) | TextPiece::Name { .. } | TextPiece::Stored { .. } => false,
+                }))
+            })
 }
 
 /// Whether a hole shows digits.
@@ -102,6 +108,7 @@ pub fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
         a.op("DEF TEXT_U8 EQU 1");
     }
     if has_u16_holes(p) {
+        a.op("DEF TEXT_U16 EQU 1");
         // A right-aligned hole's padding: the font's space, else the
         // blank tile.
         let space = p
@@ -154,6 +161,20 @@ pub fn text(
         a.op("call TearOptIn");
     }
     a.op("call TextStart");
+    if pieces.iter().any(|x| matches!(x, TextPiece::Stored { .. })) {
+        // A stored text stops before the cells the other pieces may take
+        // (textstore.asm ▸ TsFits).
+        let max = p.queue.as_ref().map_or(0, |q| u32::from(q.max_text));
+        let others: u32 = pieces.iter().map(|x| width(p, x)).sum();
+        let room = max
+            .checked_sub(others)
+            .ok_or_else(|| EmitError::Lir("a text's pieces past its buffer".into()))?;
+        a.op(format!("ld hl, wTextBuf + {room}"));
+        a.op("ld a, l");
+        a.op("ldh [hTextEnd], a");
+        a.op("ld a, h");
+        a.op("ldh [hTextEnd + 1], a");
+    }
     for piece in pieces {
         match piece {
             TextPiece::Lit(i) => {
@@ -179,9 +200,33 @@ pub fn text(
                 a.op(format!("ld a, {width}"));
                 a.op("call TextU16");
             }
+            TextPiece::Name { value, names } => {
+                a.op(format!(
+                    "ld bc, {}",
+                    crate::text_store::names_label(p, names)?
+                ));
+                load_byte(a, value, 0);
+                a.op("call TextName");
+            }
+            TextPiece::Stored { address } => {
+                a.op(format!("ld hl, {}", hex(*address)));
+                a.op("call TextShowTop");
+            }
         }
     }
     a.op(format!("ld bc, {}", hex(address)));
     a.op("call TextQueue");
     Ok(())
+}
+
+/// The most cells a piece other than a stored text takes.
+fn width(p: &Program, x: &TextPiece) -> u32 {
+    let lit = |i: usize| p.texts.get(i).map_or(0, |t| t.len() as u32);
+    match x {
+        TextPiece::Lit(i) => lit(*i),
+        TextPiece::U8(_) => 3,
+        TextPiece::U16 { width, .. } => u32::from(*width).max(5),
+        TextPiece::Name { names, .. } => names.iter().map(|&n| lit(n)).max().unwrap_or(0),
+        TextPiece::Stored { .. } => 0,
+    }
 }

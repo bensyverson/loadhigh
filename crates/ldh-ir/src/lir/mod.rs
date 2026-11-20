@@ -19,6 +19,7 @@ mod sound;
 mod sprite_parts;
 mod sprites;
 mod term;
+mod text_store;
 mod text_waits;
 mod visit;
 
@@ -37,7 +38,8 @@ pub use sound::Sound;
 pub use sprite_parts::{PartSlot, PartsArt, SlotObject, SpriteParts, UNIT_BYTES};
 pub use sprites::{Anim, ArtObject, Object, Sheet, SheetArt, Sprites};
 pub use term::{EndAction, Seamless, Term};
-pub use text_waits::{MenuWait, SayWait, TEXT_WAIT_STATE, TextWait, TextWaitRun};
+pub use text_store::{DescPiece, TextDesc};
+pub use text_waits::{MenuWait, SayWait, StoredSay, TEXT_WAIT_STATE, TextWait, TextWaitRun};
 
 /// The tile a background map cell never written shows: kept blank (all
 /// shade 0) as the interpreter draws such a cell, so nothing else is
@@ -94,6 +96,9 @@ pub struct Program {
     /// Subsetting and numbering), indexed by [`TextPiece::Lit`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub texts: Vec<Vec<u8>>,
+    /// Each stored text's descriptor, numbered from 1 ([`TextDesc`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub text_descs: Vec<TextDesc>,
     /// The game font's used glyphs, glyph number `FIRST_GLYPH + i` at
     /// index `i`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

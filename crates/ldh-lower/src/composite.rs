@@ -61,6 +61,16 @@ fn push(
         | ast::Type::Tile(_)
         | ast::Type::Frame(_)
         | ast::Type::Anim(_) => one(Scalar::U8, path.to_owned(), at),
+        ast::Type::Index(_, w) | ast::Type::Row(_, w) => one(w.scalar(), path.to_owned(), at),
+        // A stored text: its descriptor's number, then its copies, which
+        // the trace leaves out (text_store.rs; 06 ▸ Trace format holds no
+        // text).
+        ast::Type::Text => {
+            leaf(Scalar::U16, path.to_owned(), at, false);
+            for i in 0..crate::text_store::copy_bytes() {
+                leaf(Scalar::U8, format!("{path}.#t{i}"), at, false);
+            }
+        }
         // A map value is an asset, which the trace leaves out (ldh-interp
         // value.rs ▸ Storage::Asset; trace.rs ▸ flatten).
         ast::Type::Map(_) | ast::Type::Asset(ast::AssetKind::Map) => {
@@ -131,6 +141,33 @@ fn push(
                 *at += size;
             }
         }
+        // A ring outside a scene's fields (whose items rings.rs places
+        // apart) is its header, the oldest item's index and the count,
+        // then its N items' leaves, none traced (ldh-interp trace.rs
+        // flattens no ring); rings.asm's slot arithmetic keeps N × S
+        // within a byte (patterns.md Errata 211).
+        ast::Type::Ring(elem, n) => {
+            let mut one = Vec::new();
+            let mut size = 0;
+            push(p, elem, "", refs, &mut size, &mut one)?;
+            if *n == 0 || *n > 128 || size == 0 || u32::from(size) * n > 256 {
+                return None;
+            }
+            for name in ["head", "len"] {
+                leaf(Scalar::U8, format!("{path}.{name}"), at, false);
+            }
+            for i in 0..*n {
+                for l in &one {
+                    out.push(Leaf {
+                        rel: *at + l.rel,
+                        ty: l.ty,
+                        path: format!("{path}[{i}]{}", l.path),
+                        traced: false,
+                    });
+                }
+                *at += size;
+            }
+        }
         // A union is its tag, the variant's index, then the largest
         // payload's bytes (03 ▸ Unions; 06 ▸ Data layout; patterns.md
         // Errata 126), each byte a leaf of its own so a copy moves them
@@ -178,11 +215,17 @@ pub(crate) fn size(leaves: &[Leaf]) -> u16 {
     leaves.last().map_or(0, |l| l.rel + l.ty.bytes() as u16)
 }
 
-/// Whether a type is held as more than one leaf, or as a record or union.
+/// Whether a type is held as more than one leaf, or as a record, union
+/// or ring.
 pub(crate) fn is_composite(t: &ast::Type) -> bool {
     matches!(
         t,
-        ast::Type::V2 | ast::Type::Vel2 | ast::Type::Record(_) | ast::Type::TileProps
+        ast::Type::V2
+            | ast::Type::Vel2
+            | ast::Type::Record(_)
+            | ast::Type::TileProps
+            | ast::Type::Ring(..)
+            | ast::Type::Text
     ) || crate::unions::is_union(t)
 }
 
@@ -384,6 +427,9 @@ fn fold_leaves_at(p: &ast::Program, e: &ast::Expr, refs: RefForm, depth: u8) -> 
             Some(out)
         }
         ExprKind::Default(d) => fold_leaves_at(p, default_of(p, d)?, refs, depth),
+        ExprKind::Text(_) | ExprKind::Template(_) if e.ty == ast::Type::Text => {
+            crate::text_statics::fold_text(p, e)
+        }
         ExprKind::Variant { variant, payload } if crate::unions::is_union(&e.ty) => {
             let mut fields = Vec::new();
             for f in payload {

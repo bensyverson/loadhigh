@@ -150,6 +150,8 @@ impl Lower<'_> {
             ExprKind::Name(n) => self.name_parts(n, &e.ty, o),
             ExprKind::Field { base, field } => self.field_parts(base, *field, o),
             ExprKind::Vector { x, y } => Ok(vec![self.expr(x)?, self.expr(y)?]),
+            // A text stored (text_store.rs).
+            ExprKind::Text(_) | ExprKind::Template(_) => self.text_parts(e),
             ExprKind::Call(c) if crate::maps::is_builtin(c, ast::Builtin::PropsAt) => {
                 self.props_parts(c, o)
             }
