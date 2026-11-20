@@ -484,7 +484,7 @@ fn time(src: &str) -> (u128, usize) {
 /// (a quadratic pass would take sixteen).
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_rv96_linearity() {
+fn prerelease_timing_rv96_linearity() {
     let mut first = None;
     for n in [1000, 2000, 4000] {
         let c = chain(n);

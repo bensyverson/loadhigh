@@ -334,7 +334,7 @@ fn rv83a_a_gbcli_without_the_version_op_is_a_protocol_mismatch() {
 /// the wait under the probe's 5 s; the call fails, gbcli stopped.
 #[test]
 #[ignore = "pre-release: measures time, waiting up to 5 s for a bounded call to give up"]
-fn prerelease_rv83a_a_gbcli_that_never_answers_does_not_hang_the_oracle() {
+fn prerelease_timing_rv83a_a_gbcli_that_never_answers_does_not_hang_the_oracle() {
     let bin = fake_gbcli(
         "mute",
         &version_answer(PROTOCOL_VERSION),
@@ -365,7 +365,7 @@ fn prerelease_rv83a_a_gbcli_that_never_answers_does_not_hang_the_oracle() {
 /// which waits on the child with no bound.
 #[test]
 #[ignore = "pre-release: measures time, waiting up to 5 s for a bounded drop"]
-fn prerelease_rv83a_dropping_serve_does_not_wait_forever_on_its_child() {
+fn prerelease_timing_rv83a_dropping_serve_does_not_wait_forever_on_its_child() {
     let bin = fake_gbcli("deaf", &version_answer(PROTOCOL_VERSION), "sleep 20");
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {

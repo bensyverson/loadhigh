@@ -308,7 +308,7 @@ fn rv56_ok_member_index_first_wins() {
 /// Twenty-fifth round 5: checking time is linear in program size.
 #[test]
 #[ignore = "pre-release: times a lookup"]
-fn prerelease_rv56_an_animation_costs_no_scan_of_its_sprite() {
+fn prerelease_timing_rv56_an_animation_costs_no_scan_of_its_sprite() {
     let mk = |n: usize, anim: bool| {
         let mut s = String::from(
             "game G { target: dmg, edition: 1 }\nsprite hero 8x8 from \"h.png\" (f0, f1) {\n",

@@ -505,7 +505,7 @@ fn declared_and_imported_in_each_declaration_kind() {
 
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_thousands_of_uses_and_declarations_check_quickly() {
+fn prerelease_timing_thousands_of_uses_and_declarations_check_quickly() {
     let mut src = String::new();
     for i in 0..3000 {
         src.push_str(&format!(
@@ -528,7 +528,7 @@ fn prerelease_thousands_of_uses_and_declarations_check_quickly() {
 
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_thousands_of_globals_indexes_and_tiles_check_quickly() {
+fn prerelease_timing_thousands_of_globals_indexes_and_tiles_check_quickly() {
     let mut src = String::from("record Foe { name: text, hp: u8 }\ntiles ts (a, b)\n");
     for i in 0..3000 {
         src.push_str(&format!(
@@ -701,7 +701,7 @@ fn a_program_choice_beside_a_menu() {
 /// Fixed by building the index once per file (rv18 F6).
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_many_emitting_items_that_read_tile_kinds_check_in_linear_time() {
+fn prerelease_timing_many_emitting_items_that_read_tile_kinds_check_in_linear_time() {
     let time = |n: usize| {
         let mut src = String::from("tiles ts (a, b)\nvar g: bool = false\n");
         for i in 0..n {
@@ -725,7 +725,7 @@ fn prerelease_many_emitting_items_that_read_tile_kinds_check_in_linear_time() {
 /// The control for the probe above: the same items without the tile read.
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_many_emitting_items_without_tiles_check_in_linear_time() {
+fn prerelease_timing_many_emitting_items_without_tiles_check_in_linear_time() {
     let time = |n: usize| {
         let mut src = String::from("tiles ts (a, b)\nvar g: bool = false\n");
         for i in 0..n {

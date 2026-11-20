@@ -65,7 +65,7 @@ fn secs(src: &str) -> f64 {
 /// sizes: linear work keeps the excess per local flat.
 #[test]
 #[ignore = "pre-release: a timing probe"]
-fn prerelease_rv48_literal_locals_with_writes_stay_linear() {
+fn prerelease_timing_rv48_literal_locals_with_writes_stay_linear() {
     let body = |n: usize, written: bool| {
         let mut s = String::from("proc go() {\n");
         for i in 0..n {
@@ -99,7 +99,7 @@ fn prerelease_rv48_literal_locals_with_writes_stay_linear() {
 /// Measured as the time per actor of a program of n actors at two sizes.
 #[test]
 #[ignore = "pre-release: a timing probe"]
-fn prerelease_rv48_many_actors_stay_linear() {
+fn prerelease_timing_rv48_many_actors_stay_linear() {
     let prog = |n: usize| {
         let mut s = String::new();
         for i in 0..n {

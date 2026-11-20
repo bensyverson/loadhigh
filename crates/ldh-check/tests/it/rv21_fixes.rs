@@ -352,7 +352,7 @@ fn time(src: &str) -> std::time::Duration {
 /// per local over its own steps.
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_many_stepped_locals_are_linear() {
+fn prerelease_timing_many_stepped_locals_are_linear() {
     let mk = |n: usize| {
         let mut s = String::from("proc p() {\n");
         for k in 0..n {

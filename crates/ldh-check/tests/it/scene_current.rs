@@ -170,7 +170,7 @@ fn time(src: &str) -> std::time::Duration {
 
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_many_scenes_and_actors_naming_scene_fields_are_linear() {
+fn prerelease_timing_many_scenes_and_actors_naming_scene_fields_are_linear() {
     // Scene k spawns actor Ak, which names scene k's field and is also
     // spawned by scene k + 1: every actor is refused once, and the scene
     // pass reads each scene's holdings once.

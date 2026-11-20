@@ -318,7 +318,7 @@ fn millis(src: &str) -> u128 {
 /// sets hold only globals costs linear time (leaf `QWKJRw`).
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_qwkjrw_an_actor_passed_down_a_chain_is_linear() {
+fn prerelease_timing_qwkjrw_an_actor_passed_down_a_chain_is_linear() {
     assert!(diags(&actor_chain(20)).is_empty());
     let small = millis(&actor_chain(1000)).max(20);
     let big = millis(&actor_chain(4000));

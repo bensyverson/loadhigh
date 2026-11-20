@@ -498,7 +498,7 @@ fn a_statement_after_kill_self_in_a_proc_is_unreachable() {
 
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_a_finally_of_many_writes_after_many_narrowings_is_linear() {
+fn prerelease_timing_a_finally_of_many_writes_after_many_narrowings_is_linear() {
     let mk = |n: usize| {
         let mut s = format!("{BALL}var flag: bool = false\ntask t(b: Ball) {{\n");
         for i in 0..n {
@@ -520,7 +520,7 @@ fn prerelease_a_finally_of_many_writes_after_many_narrowings_is_linear() {
 
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_many_small_races_with_finallys_are_linear() {
+fn prerelease_timing_many_small_races_with_finallys_are_linear() {
     let mk = |n: usize| {
         let mut s = format!("{KILLED_BALL}var x: u8 = 0\ntask t(b: Ball?) {{\n");
         for _ in 0..n {
@@ -536,7 +536,7 @@ fn prerelease_many_small_races_with_finallys_are_linear() {
 
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_lets_each_reading_the_last_few_are_linear() {
+fn prerelease_timing_lets_each_reading_the_last_few_are_linear() {
     let mk = |n: usize| {
         let mut s = String::from("let C0 = 1\nlet C1 = 1\nlet C2 = 1\n");
         for i in 3..n {
@@ -555,7 +555,7 @@ fn prerelease_lets_each_reading_the_last_few_are_linear() {
 
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_table_cells_read_by_lets_are_linear() {
+fn prerelease_timing_table_cells_read_by_lets_are_linear() {
     let mk = |n: usize| {
         let mut s = String::from("record Foe { hp: u8, atk: u8 }\nlet K: u8 = 1\n");
         for i in 0..n {

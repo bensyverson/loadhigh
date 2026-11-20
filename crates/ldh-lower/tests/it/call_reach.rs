@@ -221,7 +221,7 @@ fn best_lowering(text: &str) -> std::time::Duration {
 
 #[test]
 #[ignore = "pre-release: linearity"]
-fn prerelease_a_diamond_of_calls_lowers_in_linear_time() {
+fn prerelease_timing_a_diamond_of_calls_lowers_in_linear_time() {
     let a = best_lowering(&diamond(10)).max(std::time::Duration::from_millis(2));
     let b = best_lowering(&diamond(20));
     eprintln!("depth 10 {a:?}, depth 20 {b:?}");

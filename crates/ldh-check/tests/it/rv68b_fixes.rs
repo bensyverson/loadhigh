@@ -280,7 +280,7 @@ fn time(src: &str) -> Duration {
 /// quadratic pass would take (22x before the fix at these lengths).
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_a_long_field_chain_is_linear() {
+fn prerelease_timing_a_long_field_chain_is_linear() {
     let (a, b) = (time(&chain(125)), time(&chain(1000)));
     let a = a.max(Duration::from_millis(1));
     eprintln!("small {a:?} large {b:?}");

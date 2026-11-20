@@ -25,7 +25,7 @@ fn codes(decls: &str) -> Vec<String> {
 /// summarized once (start_walk.rs ▸ Reach).
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_rv108_f1_vars_calling_one_long_fn_are_linear() {
+fn prerelease_timing_rv108_f1_vars_calling_one_long_fn_are_linear() {
     let small = millis(&many_vars_one_big_fn(500)).max(20);
     let big = millis(&many_vars_one_big_fn(2000));
     eprintln!("vars calling one long fn 500: {small} ms, 2000: {big} ms");
@@ -36,7 +36,7 @@ fn prerelease_rv108_f1_vars_calling_one_long_fn_are_linear() {
 /// 32 ms, 1000 59 ms, 2000 120 ms).
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_rv108_vars_of_a_wide_record_are_linear() {
+fn prerelease_timing_rv108_vars_of_a_wide_record_are_linear() {
     let small = millis(&many_vars_wide_record(500)).max(20);
     let big = millis(&many_vars_wide_record(2000));
     eprintln!("vars of a wide record 500: {small} ms, 2000: {big} ms");

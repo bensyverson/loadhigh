@@ -124,7 +124,7 @@ fn check_time(src: &str) -> f64 {
 /// bag (4.1x at load 5, 8.6x before); a time bound, so pre-release.
 #[test]
 #[ignore = "pre-release: a time bound on 40,000 procs (about 4 s)"]
-fn prerelease_rv84a_many_moved_refusals_check_in_linear_time() {
+fn prerelease_timing_rv84a_many_moved_refusals_check_in_linear_time() {
     let small = check_time(&kill_selves(8000));
     let big = check_time(&kill_selves(32000));
     eprintln!("rv84a F4: {small:.2} s, {big:.2} s, {:.1}x", big / small);

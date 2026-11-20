@@ -467,7 +467,7 @@ fn the_step_budget_is_a_run_option_and_running_past_it_is_exit_3() {
 
 #[test]
 #[ignore = "pre-release: it waits a second of host time for the wall guard"]
-fn prerelease_the_wall_guard_is_exit_3_told_apart_from_the_step_budget() {
+fn prerelease_timing_the_wall_guard_is_exit_3_told_apart_from_the_step_budget() {
     let dir = pong_dir("run-wall");
     let o = ldh(
         &dir,

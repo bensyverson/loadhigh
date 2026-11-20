@@ -252,7 +252,7 @@ fn wide_union(n: usize) -> String {
 /// skips it.
 #[test]
 #[ignore = "pre-release: a time bound (rv157 F1, a wide union in linear time)"]
-fn prerelease_a_wide_union_of_records_checks_in_linear_time() {
+fn prerelease_timing_a_wide_union_of_records_checks_in_linear_time() {
     let a = best_of_three(&wide_union(4000)).max(std::time::Duration::from_millis(2));
     let b = best_of_three(&wide_union(16000));
     eprintln!("small {a:?} large {b:?}");

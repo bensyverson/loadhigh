@@ -301,7 +301,7 @@ fn field_chain(n: usize) -> String {
 
 #[test]
 #[ignore = "pre-release: a timing bound"]
-fn prerelease_rv161_actor_chain_over_distinct_fields_is_linear() {
+fn prerelease_timing_rv161_actor_chain_over_distinct_fields_is_linear() {
     grows_at_most_16x(&field_chain(500), &field_chain(4000));
 }
 
@@ -332,6 +332,6 @@ fn hoist_chain(n: usize) -> String {
 
 #[test]
 #[ignore = "pre-release: a timing bound"]
-fn prerelease_rv161_hoisted_proc_chain_is_linear() {
+fn prerelease_timing_rv161_hoisted_proc_chain_is_linear() {
     grows_at_most_16x(&hoist_chain(500), &hoist_chain(4000));
 }

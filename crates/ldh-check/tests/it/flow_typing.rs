@@ -621,7 +621,7 @@ fn time(src: &str) -> std::time::Duration {
 /// must not make the walk quadratic.
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_many_early_exits_then_ifs_are_linear() {
+fn prerelease_timing_many_early_exits_then_ifs_are_linear() {
     let mk = |n: usize| {
         let mut s = String::new();
         s.push_str("proc p() {\n");

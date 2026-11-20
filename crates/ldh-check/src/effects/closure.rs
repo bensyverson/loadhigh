@@ -94,7 +94,7 @@ pub(crate) fn close(
 /// its facts (they reach the facts only through a body that runs it), and
 /// closing every default of a long chain of records copied each one's
 /// transitive reads, quadratic (rv111_probes.rs ▸
-/// prerelease_rv111_f2_a_chain_of_defaults_is_linear).
+/// prerelease_timing_rv111_f2_a_chain_of_defaults_is_linear).
 fn run_defaults(bodies: &[Body<'_>], edges: &[Vec<usize>]) -> Vec<bool> {
     let mut run: Vec<bool> = bodies.iter().map(|b| b.kind != BodyKind::Default).collect();
     let mut stack: Vec<usize> = (0..bodies.len()).filter(|&i| run[i]).collect();

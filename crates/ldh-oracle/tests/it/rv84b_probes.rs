@@ -83,7 +83,7 @@ fn answer(id: &str, body: ResultBody) -> String {
 /// as a slow but healthy build past 62 s would; the build should succeed.
 #[test]
 #[ignore = "pre-release: takes about 4 s"]
-fn prerelease_rv84b_a_slow_build_is_not_killed_by_the_wall_guard_deadline() {
+fn prerelease_timing_rv84b_a_slow_build_is_not_killed_by_the_wall_guard_deadline() {
     let version = answer(
         "1",
         ResultBody {

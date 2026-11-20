@@ -83,7 +83,7 @@ fn the_generated_program_checks_clean() {
 
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_checking_time_grows_linearly() {
+fn prerelease_timing_checking_time_grows_linearly() {
     const BASE: usize = 40;
     // Linear is 8x; quadratic would be 64x. 24x leaves room for noise and
     // cache effects without letting a quadratic pass through. Load on the
@@ -135,7 +135,7 @@ fn time_deep(depth: usize) -> Duration {
 
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_checking_time_grows_linearly_with_depth() {
+fn prerelease_timing_checking_time_grows_linearly_with_depth() {
     // 100 to 800 links stays under the tree's depth limit of 1,024. The
     // bound is the same as the program test's: linear is 8x, quadratic 64x.
     const BASE: usize = 100;

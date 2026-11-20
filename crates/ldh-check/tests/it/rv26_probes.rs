@@ -543,7 +543,7 @@ fn time(src: &str) -> std::time::Duration {
 }
 
 /// The superlinear `&&` chain rv24 measured (rv24_depth.rs ▸
-/// prerelease_a_long_and_chain_of_tests_costs_about_a_plain_one's note):
+/// prerelease_timing_a_long_and_chain_of_tests_costs_about_a_plain_one's note):
 /// binary.rs ▸ `binary_level` calls `collect_guards(lhs)` at every `&&`
 /// level (line 129), and the left side of a level is the whole chain
 /// before it, which members.rs ▸ `collect_guards` walks to its end: n
@@ -551,7 +551,7 @@ fn time(src: &str) -> std::time::Duration {
 /// each conjunct once along the chain; a timing bound, so pre-release.
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_a_long_and_chain_is_linear() {
+fn prerelease_timing_a_long_and_chain_is_linear() {
     let (a, b) = (time(&and_chain(250)), time(&and_chain(1000)));
     let a = a.max(std::time::Duration::from_millis(2));
     assert!(b.as_secs_f64() <= a.as_secs_f64() * 8.0, "{a:?} then {b:?}");

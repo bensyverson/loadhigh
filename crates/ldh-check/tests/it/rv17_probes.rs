@@ -115,7 +115,7 @@ fn holes_in_a_top_level_let_are_judged_as_built() {
 /// Thousands of top-level lets with holes are linear.
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_many_top_level_lets_with_holes_are_linear() {
+fn prerelease_timing_many_top_level_lets_with_holes_are_linear() {
     let mk = |n: usize| {
         let mut s = String::from("var n: u8 = 0\n");
         for i in 0..n {

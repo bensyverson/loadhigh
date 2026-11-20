@@ -67,7 +67,7 @@ fn alias_chain(links: usize, pool: bool) -> String {
 /// no `pool Actor`, and 59 ms when its head is no member).
 #[test]
 #[ignore = "pre-release: asserts a time bound (rv69 F1)"]
-fn prerelease_rv69_f1_alias_chain_in_a_pool_of_actor_callee_is_linear() {
+fn prerelease_timing_rv69_f1_alias_chain_in_a_pool_of_actor_callee_is_linear() {
     let (a, b) = (
         time(&alias_chain(150, true)),
         time(&alias_chain(1200, true)),

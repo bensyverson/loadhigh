@@ -166,7 +166,7 @@ fn millis(src: &str) -> u128 {
 /// Many constructions of one record with many defaulted fields: linear.
 #[test]
 #[ignore = "pre-release: times the checker"]
-fn prerelease_rv123_many_constructions_of_a_wide_record_are_linear() {
+fn prerelease_timing_rv123_many_constructions_of_a_wide_record_are_linear() {
     let small = millis(&wide(500)).max(20);
     let big = millis(&wide(2000));
     eprintln!("wide record 500: {small} ms, 2000: {big} ms");

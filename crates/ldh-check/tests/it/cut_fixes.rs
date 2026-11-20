@@ -1,7 +1,7 @@
 //! The cut-over's regressions fixed (leaf `nGXwvM`; 83392276, part 12
 //! Revision 61): a field chain past the depth limit is not walked to its
 //! root at each link (the linearity probe is rv68b_fixes.rs ▸
-//! prerelease_a_long_field_chain_is_linear); a protocol's pool
+//! prerelease_timing_a_long_field_chain_is_linear); a protocol's pool
 //! parameter's subscript is its protocol made optional; a manifest's
 //! `edition` folds an integer operation on constants; and an effectful
 //! right side's hidden local is typed as its value would be (review rv70

@@ -296,7 +296,7 @@ type Shape = (&'static str, fn(usize) -> String);
 /// Each shape at 500 and at 2000 checks within eight times the time.
 #[test]
 #[ignore = "pre-release: linearity"]
-fn prerelease_writes_into_globals_are_linear() {
+fn prerelease_timing_writes_into_globals_are_linear() {
     clean(&many_writes_and_shows(3));
     has(&many_writes_one_show(3), "D-VAR-NOT-STARTED");
     has(&many_vars_each_written(3), "D-VAR-NOT-STARTED");

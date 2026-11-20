@@ -34,7 +34,7 @@ fn grows_at_most(small: &str, large: &str, factor: f64) {
 
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_nested_whiles_holding_a_reference_are_linear() {
+fn prerelease_timing_nested_whiles_holding_a_reference_are_linear() {
     // Each level doubled the walk before: 12 levels to 24 is 4096 times.
     let mk = |n: usize| {
         let open = "while c {\n".repeat(n);

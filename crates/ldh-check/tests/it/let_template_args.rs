@@ -420,7 +420,7 @@ type Build = fn(usize) -> String;
 /// leaf's tree, debug build: fns 214 then 840 ms, locals 56 then 219 ms.
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_shown_parameters_are_linear() {
+fn prerelease_timing_shown_parameters_are_linear() {
     let builds: [(&str, Build, usize); 2] = [
         ("a chain of fns", chain_of_fns, 5),
         ("a chain of locals", chain_of_locals, 1),

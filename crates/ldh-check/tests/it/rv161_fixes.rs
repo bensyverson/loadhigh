@@ -273,7 +273,7 @@ fn sibling_bindings(n: usize) -> String {
 /// Eight times the blocks check in at most sixteen times as long.
 #[test]
 #[ignore = "pre-release: a timing bound"]
-fn prerelease_dv2yxw_sibling_bindings_of_one_name_are_linear() {
+fn prerelease_timing_dv2yxw_sibling_bindings_of_one_name_are_linear() {
     assert_eq!(shown(&sibling_bindings(8)), Vec::<String>::new());
     let a = time(&sibling_bindings(500)).max(std::time::Duration::from_millis(2));
     let b = time(&sibling_bindings(4000));

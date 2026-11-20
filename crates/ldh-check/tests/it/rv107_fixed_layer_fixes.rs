@@ -66,7 +66,7 @@ fn time_clears(n: usize) -> std::time::Duration {
 /// 40x.
 #[test]
 #[ignore = "pre-release: measures time (rv107 F5, clear(fixed) sizing grows linearly)"]
-fn prerelease_rv107_f5_clear_fixed_sizing_grows_linearly() {
+fn prerelease_timing_rv107_f5_clear_fixed_sizing_grows_linearly() {
     const BASE: usize = 250;
     let mut attempts = Vec::new();
     for _ in 0..3 {

@@ -387,7 +387,7 @@ fn time(src: &str) -> u128 {
 /// most eight times as long (a quadratic search took 2938 ms at 4000).
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_rv101_remedies_among_locals_are_linear() {
+fn prerelease_timing_rv101_remedies_among_locals_are_linear() {
     let small = time(&remedies_locals(1000, 1000)).max(20);
     let big = time(&remedies_locals(4000, 4000));
     eprintln!("1000 x 1000: {small} ms, 4000 x 4000: {big} ms");

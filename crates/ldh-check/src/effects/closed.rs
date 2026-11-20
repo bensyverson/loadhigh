@@ -1,7 +1,7 @@
 //! A body's closed writes and reads, shared with its callers' (closure.rs):
 //! each set holds its body's own targets and, by reference, each callee's
 //! closed set, so closing a chain of n callables costs n, not n²/2 (leaf
-//! `J5Ak0Y`; rv111_probes.rs ▸ prerelease_rv111_fn_chain_is_linear).
+//! `J5Ak0Y`; rv111_probes.rs ▸ prerelease_timing_rv111_fn_chain_is_linear).
 //!
 //! Read as a list, a set is what the closure once copied: its own targets
 //! as recorded (a callable's own `inout` parameters' `Param` included),

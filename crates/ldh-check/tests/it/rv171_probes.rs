@@ -246,7 +246,7 @@ fn time_game(n: usize) -> std::time::Duration {
 /// spawns.rs ▸ `Spawns`).
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_rv171_game_check_is_linear_in_scenes_and_kind_code() {
+fn prerelease_timing_rv171_game_check_is_linear_in_scenes_and_kind_code() {
     for n in [500, 2000] {
         let parse = ldh_syntax::check("t.ldh", &many_scenes(n));
         let parses = [parse];

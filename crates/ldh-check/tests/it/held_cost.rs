@@ -47,7 +47,7 @@ fn best(src: &str) -> Duration {
 /// noise); the quadratic version was 14.
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_scenes_sharing_more_kinds_cost_linearly_in_the_kinds() {
+fn prerelease_timing_scenes_sharing_more_kinds_cost_linearly_in_the_kinds() {
     let a = best(&shared_chain(100, 100)).max(Duration::from_millis(2));
     let b = best(&shared_chain(100, 400));
     eprintln!("100 kinds {a:?} 400 kinds {b:?}");
@@ -58,7 +58,7 @@ fn prerelease_scenes_sharing_more_kinds_cost_linearly_in_the_kinds() {
 /// the holds (28 allows for noise); the cubic version was 50.
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_scenes_and_shared_kinds_cost_linearly_in_the_holds() {
+fn prerelease_timing_scenes_and_shared_kinds_cost_linearly_in_the_holds() {
     let a = best(&shared_chain(100, 100)).max(Duration::from_millis(2));
     let b = best(&shared_chain(400, 400));
     eprintln!("100x100 {a:?} 400x400 {b:?}");

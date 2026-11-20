@@ -162,7 +162,7 @@ fn time_check(src: &str) -> (std::time::Duration, usize) {
 /// walks the file's items per call).
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_rv66b_many_fresh_binder_remedies_are_linear() {
+fn prerelease_timing_rv66b_many_fresh_binder_remedies_are_linear() {
     let one_item = |n: usize| {
         let mut s = String::from(HEAD);
         s.push_str("proc p(x: Ball) {\n");

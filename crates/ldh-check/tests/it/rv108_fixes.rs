@@ -244,7 +244,7 @@ fn a_fns_own_proc_call_is_the_fns_alone() {
 /// once.
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_rv108_vars_calling_a_fn_of_many_reads_are_linear() {
+fn prerelease_timing_rv108_vars_calling_a_fn_of_many_reads_are_linear() {
     let small = millis(&vars_calling_wide_fn(500)).max(20);
     let big = millis(&vars_calling_wide_fn(2000));
     eprintln!("vars calling a fn of many reads 500: {small} ms, 2000: {big} ms");
@@ -255,7 +255,7 @@ fn prerelease_rv108_vars_calling_a_fn_of_many_reads_are_linear() {
 /// calls one long fn: the D-PROC-IN-EXPRESSION walk follows fn bodies now.
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_rv108_vars_reaching_a_long_fn_through_a_default_are_linear() {
+fn prerelease_timing_rv108_vars_reaching_a_long_fn_through_a_default_are_linear() {
     let small = millis(&vars_through_default(500)).max(20);
     let big = millis(&vars_through_default(2000));
     eprintln!("vars reaching a long fn through a default 500: {small} ms, 2000: {big} ms");
@@ -305,7 +305,7 @@ fn vars_through_default(n: usize) -> String {
 /// Measured before, debug build: 500 433 ms, 2000 5243 ms.
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_rv108_lets_calling_one_long_fn_are_linear() {
+fn prerelease_timing_rv108_lets_calling_one_long_fn_are_linear() {
     let small = millis(&lets_calling_fn(500)).max(20);
     let big = millis(&lets_calling_fn(2000));
     eprintln!("lets calling one long fn 500: {small} ms, 2000: {big} ms");

@@ -414,7 +414,7 @@ fn millis(src: &str) -> u128 {
 
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_start_rules_and_stored_templates_are_linear() {
+fn prerelease_timing_start_rules_and_stored_templates_are_linear() {
     let small = millis(&many_starts(500)).max(20);
     let big = millis(&many_starts(2000));
     eprintln!("starts and stored templates 500: {small} ms, 2000: {big} ms");

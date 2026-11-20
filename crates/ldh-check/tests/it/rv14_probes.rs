@@ -193,7 +193,7 @@ fn time(src: &str) -> std::time::Duration {
 /// Low: a real sprite has tens of frames, not thousands.
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_a_bare_frame_costs_no_scan_of_its_sprite() {
+fn prerelease_timing_a_bare_frame_costs_no_scan_of_its_sprite() {
     let mk = |n: usize, bare: bool| {
         let frames: Vec<String> = (0..n).map(|i| format!("f{i}")).collect();
         let mut s = format!(

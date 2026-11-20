@@ -144,7 +144,7 @@ fn a_doubling_chain_22_deep_stops_as_text_too_deep() {
 /// pre-release only (AGENTS.md).
 #[test]
 #[ignore = "pre-release: measures wall time"]
-fn prerelease_a_doubling_chain_of_stored_texts_stops_in_milliseconds() {
+fn prerelease_timing_a_doubling_chain_of_stored_texts_stops_in_milliseconds() {
     let t = std::time::Instant::now();
     let o = one(&eightfold());
     assert!(matches!(o, TestOutcome::Stopped { .. }), "{o:?}");

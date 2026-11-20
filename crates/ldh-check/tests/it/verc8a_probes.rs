@@ -448,7 +448,7 @@ fn wide(n: usize) -> String {
 
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_a_wide_body_is_linear() {
+fn prerelease_timing_a_wide_body_is_linear() {
     let a = time(&wide(500));
     let b = time(&wide(2000));
     eprintln!("wide: 500 -> {a:?}, 2000 -> {b:?}");
@@ -493,7 +493,7 @@ fn chain(n: usize) -> String {
 
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_a_long_chain_is_linear() {
+fn prerelease_timing_a_long_chain_is_linear() {
     let a = time(&chain(500));
     let b = time(&chain(2000));
     eprintln!("chain: 500 -> {a:?}, 2000 -> {b:?}");

@@ -127,7 +127,7 @@ fn time(src: &str) -> u128 {
 /// F2: 1000 procs 320 ms, 4000 procs 3650 ms).
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_rv98_plays_linearity() {
+fn prerelease_timing_rv98_plays_linearity() {
     let small = time(&plays_chain(1000, true)).max(20);
     let big = time(&plays_chain(4000, true));
     eprintln!("plays chain 1000: {small} ms, 4000: {big} ms");
@@ -186,7 +186,7 @@ fn t_a_cycle_reports_the_same_on_every_run() {
 /// tests `comp.contains` per call (O(n)) and takes the cycle's whole list.
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_rv98_cycle_linearity() {
+fn prerelease_timing_rv98_cycle_linearity() {
     let small = time(&cycle(1000, false)).max(20);
     let big = time(&cycle(4000, false));
     eprintln!("cycle 1000: {small} ms, 4000: {big} ms");
@@ -229,7 +229,7 @@ fn many_fields(n: usize) -> String {
 
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_rv98_scene_fields_push_linearity() {
+fn prerelease_timing_rv98_scene_fields_push_linearity() {
     let small = time(&many_fields(1000)).max(20);
     let big = time(&many_fields(4000));
     eprintln!("p naming 1000 fields, called 32 times: {small} ms, 4000: {big} ms");
@@ -243,7 +243,7 @@ fn prerelease_rv98_scene_fields_push_linearity() {
 /// 2940 ms).
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_rv98_scene_fields_chain_is_no_worse_than_square() {
+fn prerelease_timing_rv98_scene_fields_chain_is_no_worse_than_square() {
     let small = time(&chain_of(200, true, false)).max(20);
     let big = time(&chain_of(800, true, false));
     eprintln!("open chain with fields 200: {small} ms, 800: {big} ms");

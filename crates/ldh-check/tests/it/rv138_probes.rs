@@ -93,7 +93,7 @@ fn call_share(n: usize) -> u128 {
 /// grow 16 times; allow 24.
 #[test]
 #[ignore = "pre-release: linearity (rv138 F2)"]
-fn prerelease_rv138_f2_one_call_of_a_wide_inout_fn_costs_at_most_quadratic() {
+fn prerelease_timing_rv138_f2_one_call_of_a_wide_inout_fn_costs_at_most_quadratic() {
     assert_eq!(errors(&wide_fills(3)), Vec::<String>::new());
     let small = call_share(200).max(20);
     let big = call_share(800);

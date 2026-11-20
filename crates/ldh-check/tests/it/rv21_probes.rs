@@ -312,7 +312,7 @@ fn many_scenes(scenes: usize) -> String {
 /// (a large real game) is the small case.
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_many_scenes_holding_every_kind_are_linear_in_scenes() {
+fn prerelease_timing_many_scenes_holding_every_kind_are_linear_in_scenes() {
     let (small, large) = (many_scenes(40), many_scenes(160));
     assert_eq!(codes(&small).len(), 60);
     let (a, b) = (time(&small), time(&large));
@@ -416,7 +416,7 @@ fn chain(n: usize) -> String {
 
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_a_long_chain_of_map_parameters_settles_in_linear_time() {
+fn prerelease_timing_a_long_chain_of_map_parameters_settles_in_linear_time() {
     // Debug build, 2026-11-11: 500 then 4,000 links took 0.16 s then 8.7 s.
     let (small, large) = (chain(200), chain(1600));
     assert_eq!(codes(&small), vec![Code::TileAtTilesets]);

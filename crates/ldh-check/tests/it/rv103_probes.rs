@@ -65,7 +65,7 @@ fn time(src: &str) -> u128 {
 /// most eight times as long.
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_rv103_record_compares_over_a_deep_record_graph_are_linear() {
+fn prerelease_timing_rv103_record_compares_over_a_deep_record_graph_are_linear() {
     let small = time(&chain_compares(500, 500)).max(20);
     let big = time(&chain_compares(2000, 2000));
     eprintln!("500 x 500: {small} ms, 2000 x 2000: {big} ms");

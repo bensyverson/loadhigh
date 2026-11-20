@@ -264,7 +264,7 @@ fn time(src: &str) -> std::time::Duration {
 
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_many_optional_locals_and_none_tests_are_linear() {
+fn prerelease_timing_many_optional_locals_and_none_tests_are_linear() {
     // n optional locals, each tested, narrowed in nested ifs, then read
     // unchecked once: one walk of each body.
     let mk = |n: usize| {

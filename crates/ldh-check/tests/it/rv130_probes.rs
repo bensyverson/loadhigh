@@ -158,7 +158,7 @@ fn millis(decls: &str) -> u128 {
 /// check within eight times the time.
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_rv130_many_lets_calling_one_shown_fn_are_linear() {
+fn prerelease_timing_rv130_many_lets_calling_one_shown_fn_are_linear() {
     assert_eq!(errors(&many_lets(3)), Vec::<String>::new());
     let small = millis(&many_lets(500)).max(20);
     let big = millis(&many_lets(2000));

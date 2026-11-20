@@ -141,7 +141,7 @@ fn ldh_test_stops_at_it() {
 /// pre-release only (AGENTS.md).
 #[test]
 #[ignore = "pre-release: measures wall time"]
-fn prerelease_a_say_of_a_doubling_chain_stops_within_a_second() {
+fn prerelease_timing_a_say_of_a_doubling_chain_stops_within_a_second() {
     let t = std::time::Instant::now();
     too_long(stop(&eightfold("  await say a[7] speed max\n")));
     assert!(

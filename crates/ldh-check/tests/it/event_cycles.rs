@@ -178,7 +178,7 @@ fn best(src: &str) -> std::time::Duration {
 
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_a_long_cycle_through_procs_is_linear() {
+fn prerelease_timing_a_long_cycle_through_procs_is_linear() {
     let a = best(&cycle_through_procs(500)).max(std::time::Duration::from_millis(2));
     let b = best(&cycle_through_procs(2000));
     eprintln!("small {a:?} large {b:?}");
@@ -209,7 +209,7 @@ fn a_cycle_at_the_end_of_a_chain_of_calls_names_the_first_callee() {
 
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_a_long_chain_of_calls_is_linear() {
+fn prerelease_timing_a_long_chain_of_calls_is_linear() {
     let a = best(&chain_of_calls(500)).max(std::time::Duration::from_millis(2));
     let b = best(&chain_of_calls(2000));
     eprintln!("small {a:?} large {b:?}");

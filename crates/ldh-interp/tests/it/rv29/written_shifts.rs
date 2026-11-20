@@ -39,7 +39,7 @@ fn prerelease_a_chain_of_untyped_lets_on_a_shifted_value_runs() {
 /// 6 locals of 1,000 terms). Bounded by a second here, generously.
 #[test]
 #[ignore = "pre-release: times a chain of lets on a shifted value"]
-fn prerelease_a_let_chain_on_a_shifted_literal_is_not_quadratic() {
+fn prerelease_timing_a_let_chain_on_a_shifted_literal_is_not_quadratic() {
     let start = std::time::Instant::now();
     let r = records(&let_chain(6, 1000), 1, &[]);
     assert_eq!(var(&r, "y"), [256 + 6_000]);

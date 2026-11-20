@@ -214,7 +214,7 @@ fn grows_at_most(small: &str, large: &str, factor: f64) {
 /// n reports in one scene's script cost n × n; the walk kept its label.
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_rv86a_many_unguarded_uses_in_one_scene_are_linear() {
+fn prerelease_timing_rv86a_many_unguarded_uses_in_one_scene_are_linear() {
     let mk = |n: usize| {
         let body: String = (0..n).map(|_| "  Ball.vx = 1\n").collect();
         format!("{BALL}scene S {{\n{body}  wait 1\n}}\n")
@@ -227,7 +227,7 @@ fn prerelease_rv86a_many_unguarded_uses_in_one_scene_are_linear() {
 /// label anew: n voice calls in one scene cost n × n.
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_rv86a_many_voice_calls_in_one_scene_are_linear() {
+fn prerelease_timing_rv86a_many_voice_calls_in_one_scene_are_linear() {
     let mk = |n: usize| {
         let body: String = (0..n).map(|_| "  sound.stop(.noise)\n").collect();
         format!("use std.sound\nscene S {{\n{body}  wait 1\n}}\n")

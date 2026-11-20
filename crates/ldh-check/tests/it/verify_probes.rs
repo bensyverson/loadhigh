@@ -502,7 +502,7 @@ fn many_sites_in_one_statement(n: usize) -> String {
 
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_many_proc_in_expression_sites_in_one_statement_are_linear() {
+fn prerelease_timing_many_proc_in_expression_sites_in_one_statement_are_linear() {
     let (a, b) = (
         time(&many_sites_in_one_statement(400)),
         time(&many_sites_in_one_statement(1600)),

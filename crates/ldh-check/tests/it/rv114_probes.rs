@@ -71,7 +71,7 @@ fn let_cycle(n: usize) -> String {
 /// of bodies once (const_let/reads.rs).
 #[test]
 #[ignore = "pre-release: measures time (a linearity probe)"]
-fn prerelease_rv114_lets_over_a_cycle_through_defaults_are_linear() {
+fn prerelease_timing_rv114_lets_over_a_cycle_through_defaults_are_linear() {
     let small = millis(&let_cycle(250)).max(20);
     let big = millis(&let_cycle(1000));
     eprintln!("let cycle 250: {small} ms, 1000: {big} ms");
@@ -84,7 +84,7 @@ fn prerelease_rv114_lets_over_a_cycle_through_defaults_are_linear() {
 /// each `let`'s search walked the cycle to f0's read).
 #[test]
 #[ignore = "pre-release: measures time (a linearity probe)"]
-fn prerelease_rv114_lets_over_a_cycle_with_a_read_are_linear() {
+fn prerelease_timing_rv114_lets_over_a_cycle_with_a_read_are_linear() {
     let small = millis(&let_cycle_reading(250, true)).max(20);
     let big = millis(&let_cycle_reading(1000, true));
     eprintln!("let cycle with a read 250: {small} ms, 1000: {big} ms");

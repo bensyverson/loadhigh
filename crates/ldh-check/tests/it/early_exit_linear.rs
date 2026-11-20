@@ -36,7 +36,7 @@ fn grows_at_most(small: &str, large: &str, factor: f64) {
 /// (early_exit.rs ▸ ExitIndex::waits_between).
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_many_early_exits_each_followed_by_an_access_are_linear() {
+fn prerelease_timing_many_early_exits_each_followed_by_an_access_are_linear() {
     let mk = |n: usize| {
         let mut s = format!("{KILLED_BALL}task t(b: Ball?) {{\n");
         for _ in 0..n {

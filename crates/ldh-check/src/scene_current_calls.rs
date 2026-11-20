@@ -381,9 +381,9 @@ impl<'a, 'd> Uses<'a, 'd> {
     /// and a list is copied only into the kept lists that reach it: copying
     /// every body's list into its callers' made a chain of n callables each
     /// naming a field cost n²/2 (leaf `J5Ak0Y`; rv111_probes.rs ▸
-    /// prerelease_rv111_scene_field_chain_is_linear), and walking from each
+    /// prerelease_timing_rv111_scene_field_chain_is_linear), and walking from each
     /// root made n callers of a chain's links cost the same
-    /// (rv96_probes.rs ▸ prerelease_rv96_linearity).
+    /// (rv96_probes.rs ▸ prerelease_timing_rv96_linearity).
     fn names(&self, g: &Graph, roots: &HashSet<usize>) -> HashMap<Gen, Vec<Named<'a>>> {
         let n = self.bodies.len();
         let mut reach = vec![false; n];

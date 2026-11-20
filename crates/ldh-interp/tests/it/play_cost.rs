@@ -23,7 +23,7 @@ fn go(_: &Interp<'_>) -> Control {
 
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_play_costs_at_most_three_times_a_bare_drive() {
+fn prerelease_timing_play_costs_at_most_three_times_a_bare_drive() {
     let source = fs::read_to_string(fixtures().join("programs/pong.ldh")).unwrap();
     let files = parse_clean("pong.ldh", &source);
     let checked = check(&files);

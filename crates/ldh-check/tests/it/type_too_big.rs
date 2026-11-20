@@ -294,7 +294,7 @@ fn a_written_type_holding_a_cause_is_not_reported_again() {
 /// in at most eight times as long.
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_sizing_written_types_is_linear() {
+fn prerelease_timing_sizing_written_types_is_linear() {
     let mk = |n: usize| {
         let mut src = format!("{HEAD}record E {{ v: u8[4] }}\n");
         for i in 0..n {
@@ -360,7 +360,7 @@ fn time(src: &str) -> std::time::Duration {
 /// chain four times as long checks in at most eight times as long.
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_sizing_a_doubling_chain_is_linear() {
+fn prerelease_timing_sizing_a_doubling_chain_is_linear() {
     let mk = |n: usize| format!("{HEAD}{}", doubling_records(n));
     grows_at_most(&mk(500), &mk(2000), 8.0);
 }
@@ -370,7 +370,7 @@ fn prerelease_sizing_a_doubling_chain_is_linear() {
 /// fields check in at most eight times as long.
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_sizing_a_wide_record_is_linear() {
+fn prerelease_timing_sizing_a_wide_record_is_linear() {
     let mk = |n: usize| {
         let mut src = format!("{HEAD}record W {{");
         for i in 0..n {

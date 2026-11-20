@@ -134,7 +134,7 @@ fn wide_let_else(n: usize) -> String {
 /// rules.
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_rv133_f2_many_fns_reading_a_text_table_by_index_are_linear() {
+fn prerelease_timing_rv133_f2_many_fns_reading_a_text_table_by_index_are_linear() {
     assert_eq!(errors(&rows_and_readers(3)), Vec::<String>::new());
     let small = millis(&rows_and_readers(500)).max(20);
     let big = millis(&rows_and_readers(2000));
@@ -149,7 +149,7 @@ fn prerelease_rv133_f2_many_fns_reading_a_text_table_by_index_are_linear() {
 /// stack ordered by the statement's end.
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_rv133_f3_a_let_else_with_many_binders_is_linear() {
+fn prerelease_timing_rv133_f3_a_let_else_with_many_binders_is_linear() {
     assert_eq!(errors(&wide_let_else(3)), Vec::<String>::new());
     let small = millis(&wide_let_else(2000)).max(20);
     let big = millis(&wide_let_else(8000));

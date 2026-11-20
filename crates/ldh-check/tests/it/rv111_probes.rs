@@ -244,7 +244,7 @@ fn fn_chain(n: usize) -> String {
 /// 970 ms after the fix (debug, load ~8).
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_rv111_f2_a_chain_of_defaults_is_linear() {
+fn prerelease_timing_rv111_f2_a_chain_of_defaults_is_linear() {
     let small = millis(&record_chain(1000)).max(20);
     let big = millis(&record_chain(4000));
     eprintln!("record chain 1000: {small} ms, 4000: {big} ms");
@@ -260,7 +260,7 @@ fn prerelease_rv111_f2_a_chain_of_defaults_is_linear() {
 /// 209 / 849 ms after.
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_rv111_record_chain_built_in_a_body_is_linear() {
+fn prerelease_timing_rv111_record_chain_built_in_a_body_is_linear() {
     let built = |n| {
         format!(
             "{}fn mk() -> u8 {{\n  let r = R0()\n  return r.x\n}}\n",
@@ -283,7 +283,7 @@ fn prerelease_rv111_record_chain_built_in_a_body_is_linear() {
 /// 2026-11-19, M5 Pro). Fixed as the record chain above: 194 / 793 ms.
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_rv111_fn_chain_is_linear() {
+fn prerelease_timing_rv111_fn_chain_is_linear() {
     let small = millis(&fn_chain(1000)).max(20);
     let big = millis(&fn_chain(4000));
     eprintln!("fn chain 1000: {small} ms, 4000: {big} ms");
@@ -332,7 +332,7 @@ fn scene_field_chain(n: usize) -> String {
 /// (leaf `J5Ak0Y`'s second half).
 #[test]
 #[ignore = "pre-release: measures time"]
-fn prerelease_rv111_scene_field_chain_is_linear() {
+fn prerelease_timing_rv111_scene_field_chain_is_linear() {
     let small = millis(&scene_field_chain(1000)).max(20);
     let big = millis(&scene_field_chain(4000));
     eprintln!("scene field chain 1000: {small} ms, 4000: {big} ms");

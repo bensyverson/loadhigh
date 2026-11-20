@@ -303,7 +303,7 @@ fn grows_at_most(small: &str, large: &str, factor: f64) {
 
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_many_proc_in_expression_sites_are_linear() {
+fn prerelease_timing_many_proc_in_expression_sites_are_linear() {
     // Each D-PROC-IN-EXPRESSION picks its fresh name by scanning every file.
     let mk = |n: usize| {
         let mut s = String::from(P);
@@ -319,7 +319,7 @@ fn prerelease_many_proc_in_expression_sites_are_linear() {
 
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_control_many_pure_fns_are_linear() {
+fn prerelease_timing_control_many_pure_fns_are_linear() {
     // The same shape as many_impure_fns_are_linear without the write.
     let mk = |n: usize| {
         let mut s = String::from("var g: u8 = 0\n");
@@ -338,7 +338,7 @@ fn prerelease_control_many_pure_fns_are_linear() {
 
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_many_impure_fns_are_linear() {
+fn prerelease_timing_many_impure_fns_are_linear() {
     // fn_impure scans every call in the program for each impure fn.
     let mk = |n: usize| {
         let mut s = String::from("var g: u8 = 0\n");
