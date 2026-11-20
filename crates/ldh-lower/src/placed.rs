@@ -21,6 +21,14 @@ use crate::statics::Slot;
 /// its caller's, and the lowering recurses once per level.
 const MAX_DEPTH: usize = 24;
 
+/// How many statements calls in place may copy into one script. A section
+/// holds 0x4000 bytes, and a statement that is not a call lowers to at
+/// least four (a load and a store of a variable), so a script whose copies
+/// outnumber this cannot build and is refused here by name instead of in
+/// the assembler. A bound on soundness, not on tightness: a program just
+/// under it can still outgrow its section.
+const MAX_COPIED: usize = 0x4000 / 4;
+
 /// Whether statement `s` is one of the five a proc can only lower in
 /// place: a `goto`, an own-slot `kill`, an `emit`, a spawn, a `suspend`.
 /// (A `kill e` is decided by the caller kinds; see [`placed_set`].)
@@ -129,6 +137,19 @@ impl Lower<'_> {
             ));
         }
         let decl = &self.m.p.callables[id];
+        let mut copies = 0;
+        ldh_ir::reach::visit(&decl.body.block, &mut |s| {
+            copies += usize::from(!matches!(s.kind, StmtKind::Call(_)));
+        });
+        self.copied += copies;
+        if self.copied > MAX_COPIED {
+            return Err(self.unsupported(
+                &format!(
+                    "procs called in place copying more than {MAX_COPIED} statements into one script (each call copies its body into its caller's)"
+                ),
+                o,
+            ));
+        }
         let frame = match self.statics.frames[id].clone() {
             Ok(f) => Some(f),
             Err(_) if crate::frames::inlined(decl) => None,

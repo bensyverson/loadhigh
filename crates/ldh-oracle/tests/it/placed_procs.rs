@@ -53,7 +53,7 @@ scene S {
 start S
 "#,
         &ticks(8),
-        "the backend does not lower",
+        "the backend does not lower a spawn of a protocol yet",
     );
 }
 
@@ -96,7 +96,7 @@ scene S {
 start S
 "#,
         &ticks(8),
-        "the backend does not lower",
+        "the backend does not lower a spawn of a protocol yet",
     );
 }
 
@@ -133,7 +133,7 @@ scene S {
 start S
 "#,
         &ticks(8),
-        "the backend does not lower",
+        "the backend does not lower a spawn of a protocol yet",
     );
 }
 
@@ -171,7 +171,7 @@ scene S {
 start S
 "#,
         &ticks(8),
-        "the backend does not lower",
+        "the backend does not lower a spawn of a protocol yet",
     );
 }
 
@@ -215,7 +215,7 @@ scene S {
 start S
 "#,
         &ticks(8),
-        "the backend does not lower",
+        "the backend does not lower a spawn into a pool parameter yet",
     );
 }
 
@@ -257,7 +257,7 @@ scene S {
 start S
 "#,
         &ticks(8),
-        "the backend does not lower",
+        "the backend does not lower a spawn into a pool parameter yet",
     );
 }
 
@@ -307,7 +307,7 @@ scene S {
 start S
 "#,
         &ticks(8),
-        "the backend does not lower",
+        "the backend does not lower a spawn of a protocol yet",
     );
 }
 
@@ -345,7 +345,7 @@ scene S {
 start S
 "#,
         &ticks(8),
-        "the backend does not lower",
+        "the backend does not lower a spawn into a pool parameter yet",
     );
 }
 
@@ -386,7 +386,7 @@ scene S {
 start S
 "#,
         &ticks(8),
-        "the backend does not lower",
+        "the backend does not lower a spawn of a protocol yet",
     );
 }
 
@@ -417,7 +417,7 @@ scene S {
 start S
 "#,
         &ticks(8),
-        "the backend does not lower",
+        "the backend does not lower a spawn of a protocol yet",
     );
 }
 
@@ -522,45 +522,52 @@ fn placed_the_stop_passes_through_an_enclosing_proc_body() {
     stops("placed-enclosing", "outer()");
 }
 
-/// The race's `finally` runs; the assignment and the rest do not
-/// (rv27's first probe).
+/// A placed proc that kills the caller by its own reference stops the
+/// trail inside a race: the race's `finally` runs at the statement, so it
+/// reads the value the proc returned and `g` as it stands then, before the
+/// actor after it counts on, and the assignment and the rest do not run (an `emit` in a race branch is refused, so a stop through a proc
+/// reaches the `finally` by `kill e`).
 #[test]
-fn placed_a_proc_whose_emit_kills_the_caller_runs_its_finally() {
-    agrees_or_is_refused(
+fn placed_a_proc_that_kills_the_caller_runs_its_finally() {
+    must_agree(
         "placed-race-finally",
         r#"game PlacedRaceFinally { target: dmg, edition: 1 }
 var after: u8 = 0
 var v: u8 = 0
 var fin: u8 = 0
-proc fire() -> u8 {
-  emit boom
+var g: u8 = 0
+proc zap(e: E) -> u8 {
+  kill e
   return 1
 }
 actor E 8x8 {
   on press a {
     race {
-      v = fire()
+      v = zap(self)
       after = 1
       wait 5
     } with {
       wait 9
     } finally {
-      fin = v + 1
+      fin = v + g
     }
-  }
-  on boom {
-    kill
   }
   loop { yield }
 }
+actor L 8x8 {
+  loop {
+    g += 1
+    yield
+  }
+}
 scene S {
   spawn E
+  spawn L
   loop { yield }
 }
 start S
 "#,
         PRESS,
-        "`emit` in a `race` branch",
     );
 }
 

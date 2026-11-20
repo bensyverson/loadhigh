@@ -161,6 +161,8 @@ pub(crate) struct Lower<'a> {
     pub single_refs: HashMap<u32, usize>,
     /// The procs being inlined, innermost last.
     pub inlining: Vec<usize>,
+    /// Statements copied into this script by calls in place so far.
+    pub copied: usize,
     /// Each inlined proc's exit block, innermost last, and whether its
     /// call was inside a `for` body (its `return` leaves only the loops
     /// the proc opened); for an awaited task's, how many races were
@@ -257,6 +259,7 @@ impl<'a> Lower<'a> {
             hit_kind: None,
             single_refs: HashMap::new(),
             inlining: Vec::new(),
+            copied: 0,
             inline_exits: Vec::new(),
             task_rejoins: 0,
             walk_park: None,
@@ -554,7 +557,7 @@ impl<'a> Lower<'a> {
                     nested: turn.nested,
                     own: turn.own,
                 });
-                self.stop_if_emit_killed(o);
+                self.stop_if_emit_killed(o)?;
             }
             StmtKind::Kill(ast::KillTarget::SelfActor) => {
                 if matches!(self.owner, ScriptOwner::Scene(_)) || self.item.is_some() {

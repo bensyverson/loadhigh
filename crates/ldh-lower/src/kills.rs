@@ -209,25 +209,27 @@ impl Lower<'_> {
         self.finish(o, Term::Goto(done));
         self.enter(done);
         if self.may_be_own(&e.ty) {
-            self.stop_if_killed(o);
+            self.stop_if_killed(o)?;
         }
         Ok(())
     }
 
     /// After an `emit` in an actor's code: its handlers may have killed
     /// the emitter's own slot.
-    pub(crate) fn stop_if_emit_killed(&mut self, o: &Origin) {
+    pub(crate) fn stop_if_emit_killed(&mut self, o: &Origin) -> Result<(), LowerError> {
         if let ScriptOwner::Kind(k) = self.owner
             && self.m.killable[k]
         {
-            self.stop_if_killed(o);
+            self.stop_if_killed(o)?;
         }
+        Ok(())
     }
 
     /// Ends the trail when its own slot is kill-pending, leaving a `for`
     /// over a pool first (its pushed base), as a `kill` of its own slot
-    /// ends it (code.rs).
-    fn stop_if_killed(&mut self, o: &Origin) {
+    /// ends it (code.rs), and running the `finally` bodies of the races it
+    /// is in at the statement, as that `kill` does (04 ▸ 4).
+    fn stop_if_killed(&mut self, o: &Origin) -> Result<(), LowerError> {
         let byte = if self.item.is_some() {
             Operand::Saved {
                 offset: 0,
@@ -259,8 +261,10 @@ impl Lower<'_> {
         if self.item.is_some() {
             self.op(o, Op::LeaveFor);
         }
+        self.leave_races(o, 0, true)?;
         self.kills = true;
         self.finish(o, Term::End(self.end));
         self.enter(on);
+        Ok(())
     }
 }
