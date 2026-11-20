@@ -157,6 +157,7 @@ mod rv187_probes;
 mod rv188_probes;
 mod rv189_probes;
 mod rv191_probes;
+mod rv193_probes;
 mod rv83a_probes;
 mod rv84b_probes;
 mod rv94_probes;
