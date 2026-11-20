@@ -237,6 +237,7 @@ ENDC
 .tick
 	ei
 IF DEF(RASTER)
+	nop                     ; the instruction `ei` waits for, so IME is on before the call: the window ends at 12 M, not 17
 	call RasterSettle       ; the take's bookkeeping, VBlank's step 3 (raster.asm)
 ENDC
 	xor a

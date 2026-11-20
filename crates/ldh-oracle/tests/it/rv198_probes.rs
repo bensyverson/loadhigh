@@ -2,89 +2,7 @@
 //! its published frame; hTickReady's 2 for the display off, one byte
 //! tested before MainLoop's and QBlock's halts).
 
-const RUNTIME_ASM: &str = include_str!("../../../ldh-gb/src/runtime.asm");
-
-/// Pan Docs' shortest HBlank leaves a band line's handler 12.75 M for a
-/// request's delay (06 ▸ VBlank handler, Revision 1026), in quarters.
-const SLACK_QUARTERS: u32 = 51;
-
-/// The cost in M of one instruction on the path MainLoop takes when
-/// hTickReady is 1: conditional `jr`s to `MainSleep` not taken, to `.tick`
-/// taken.
-fn cost(ins: &str) -> u32 {
-    match ins {
-        "and a" | "dec a" | "xor a" | "ei" | "nop" => 1,
-        "jr z, MainSleep" => 2,
-        "jr z, .tick" => 3,
-        i if i.starts_with("ldh ") => 3,
-        i if i.starts_with("call ") => 6,
-        other => panic!("no cost for `{other}`"),
-    }
-}
-
-/// M-cycles from MainLoop's `di` to the earliest dispatch on the path a
-/// tick starts by (hTickReady 1, a VBlank's take just returned): the
-/// instructions after the `di` through `.tick`'s `ei` and the one
-/// instruction `ei` delays the dispatch past, `IF DEF(sym)` read with
-/// `defined`.
-fn tick_window(defined: &[&str]) -> (u32, Vec<String>) {
-    let lines: Vec<&str> = RUNTIME_ASM
-        .lines()
-        .map(|l| l.split(';').next().unwrap_or("").trim())
-        .collect();
-    let mut at = lines.iter().position(|l| *l == "MainLoop:").unwrap() + 1;
-    let mut skip: Vec<bool> = Vec::new();
-    let (mut started, mut jumped, mut after_ei) = (false, false, false);
-    let mut m = 0;
-    let mut path = Vec::new();
-    loop {
-        let l = lines[at];
-        at += 1;
-        if let Some(sym) = l.strip_prefix("IF DEF(").and_then(|s| s.strip_suffix(')')) {
-            skip.push(!defined.contains(&sym));
-            continue;
-        }
-        if l.starts_with("IF ") {
-            skip.push(true);
-            continue;
-        }
-        if l == "ELSE" {
-            let top = skip.pop().unwrap();
-            skip.push(!top);
-            continue;
-        }
-        if l == "ENDC" {
-            skip.pop();
-            continue;
-        }
-        if l.is_empty() || l.ends_with(':') || skip.iter().any(|s| *s) {
-            continue;
-        }
-        if l.starts_with('.') {
-            continue;
-        }
-        if !started {
-            started = l == "di";
-            continue;
-        }
-        let ins: String = l.split_whitespace().collect::<Vec<_>>().join(" ");
-        if !jumped && ins == "jr z, .tick" {
-            m += cost(&ins);
-            path.push(ins);
-            jumped = true;
-            at = lines.iter().position(|l| *l == ".tick").unwrap() + 1;
-            continue;
-        }
-        m += cost(&ins);
-        path.push(ins.clone());
-        if after_ei {
-            return (m, path);
-        }
-        if jumped && ins == "ei" {
-            after_ei = true;
-        }
-    }
-}
+use crate::halt_windows::{SLACK_QUARTERS, tick_window};
 
 /// F1: the tick's own dispatch in MainLoop (hTickReady 1) runs with
 /// interrupts off from the `di` through `.tick`'s `ei` and the instruction
@@ -97,7 +15,6 @@ fn tick_window(defined: &[&str]) -> (u32, Vec<String>) {
 /// `reti`, which a sound step (after step 4's `ei`) can move into the
 /// visible lines.
 #[test]
-#[ignore = "red probe: rv198 F1, MainLoop's tick dispatch is 17 M with interrupts off beside bands"]
 fn rv198_main_loops_tick_dispatch_fits_the_shortest_band_hblank() {
     let (raster, path) = tick_window(&["QUEUE", "RASTER"]);
     assert!(
@@ -225,22 +142,23 @@ fn stat_held_at(name: &str, source: &str, frames: u64, ret: &str) -> Option<Stri
     }
 }
 
-/// F1 reached: a band line's STAT request held by MainLoop's tick dispatch
-/// (its dispatch returns to RasterSettle, the `call` after `.tick`'s `ei`).
-/// A held request is late by up to the window's 17 M; whether one lands on
-/// a line ten objects shorten is the frame probes' question.
+/// F1 reached, before the fix: a band line's STAT request held by MainLoop's
+/// tick dispatch returned to RasterSettle, the `call` after `.tick`'s `ei`.
+/// With the `nop` between them IME is on before the call, so a request
+/// pending at the `ei` dispatches after the `nop` (returning to the call)
+/// and one arriving during the call dispatches after it, at most 6 M late:
+/// a return to RasterSettle no longer says "held", so the probe's stop now
+/// asserts the other side, that a request that returns to RasterSettle
+/// did so with the display's HBlank still running (mode 0) on its line,
+/// as a request that arrived during the call does. The window's length
+/// itself is pinned by the count above.
 #[test]
-#[ignore = "red probe: rv198 F1, a band request waits behind MainLoop's tick dispatch"]
-fn rv198_no_band_request_waits_behind_the_tick_dispatch() {
-    let held = stat_held_at("rv198-held", &source(0, 40, ""), 600, "RasterSettle");
-    assert!(held.is_none(), "held: {held:?}");
-    let full = stat_held_at(
-        "rv198-held-full",
-        &source(0, 40, WHOLE_BUDGET),
-        600,
-        "RasterSettle",
-    );
-    assert!(full.is_none(), "held beside a full drain: {full:?}");
+fn rv198_a_band_request_at_the_tick_dispatch_returns_in_hblank() {
+    for (name, text) in [("rv198-held", ""), ("rv198-held-full", WHOLE_BUDGET)] {
+        if let Some(stop) = stat_held_at(name, &source(0, 40, text), 600, "RasterSettle") {
+            assert!(stop.contains("value: Some(0)"), "{name}: {stop}");
+        }
+    }
 }
 
 /// Six rows of 20 and a text of 7: with the group's header, 170 units

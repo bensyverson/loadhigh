@@ -161,7 +161,7 @@ const QUEUE_ASM: &str = include_str!("../../../ldh-gb/src/queue.asm");
 /// band line's handler 12.75 M for a request's delay (06 ▸ VBlank handler,
 /// Revision 1026), so every interrupts-off window main code runs with the
 /// display on must end within it.
-const SLACK_QUARTERS: u32 = 51;
+pub(crate) const SLACK_QUARTERS: u32 = 51;
 
 /// M-cycles from the `di` after `label` to the earliest dispatch, as 06 ▸
 /// VBlank handler counts them: the instructions after the `di` along the
@@ -232,6 +232,84 @@ fn window(src: &str, label: &str, defined: &[&str]) -> u32 {
     }
 }
 
+/// The cost in M of one instruction on the path MainLoop takes when
+/// hTickReady is 1: conditional `jr`s to `MainSleep` not taken, to `.tick`
+/// taken.
+pub(crate) fn cost(ins: &str) -> u32 {
+    match ins {
+        "and a" | "dec a" | "xor a" | "ei" | "nop" => 1,
+        "jr z, MainSleep" => 2,
+        "jr z, .tick" => 3,
+        i if i.starts_with("ldh ") => 3,
+        i if i.starts_with("call ") => 6,
+        other => panic!("no cost for `{other}`"),
+    }
+}
+
+/// M-cycles from MainLoop's `di` to the earliest dispatch on the path a
+/// tick starts by (hTickReady 1, a VBlank's take just returned): the
+/// instructions after the `di` through `.tick`'s `ei` and the one
+/// instruction `ei` delays the dispatch past, `IF DEF(sym)` read with
+/// `defined`.
+pub(crate) fn tick_window(defined: &[&str]) -> (u32, Vec<String>) {
+    let lines: Vec<&str> = RUNTIME_ASM
+        .lines()
+        .map(|l| l.split(';').next().unwrap_or("").trim())
+        .collect();
+    let mut at = lines.iter().position(|l| *l == "MainLoop:").unwrap() + 1;
+    let mut skip: Vec<bool> = Vec::new();
+    let (mut started, mut jumped, mut after_ei) = (false, false, false);
+    let mut m = 0;
+    let mut path = Vec::new();
+    loop {
+        let l = lines[at];
+        at += 1;
+        if let Some(sym) = l.strip_prefix("IF DEF(").and_then(|s| s.strip_suffix(')')) {
+            skip.push(!defined.contains(&sym));
+            continue;
+        }
+        if l.starts_with("IF ") {
+            skip.push(true);
+            continue;
+        }
+        if l == "ELSE" {
+            let top = skip.pop().unwrap();
+            skip.push(!top);
+            continue;
+        }
+        if l == "ENDC" {
+            skip.pop();
+            continue;
+        }
+        if l.is_empty() || l.ends_with(':') || skip.iter().any(|s| *s) {
+            continue;
+        }
+        if l.starts_with('.') {
+            continue;
+        }
+        if !started {
+            started = l == "di";
+            continue;
+        }
+        let ins: String = l.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !jumped && ins == "jr z, .tick" {
+            m += cost(&ins);
+            path.push(ins);
+            jumped = true;
+            at = lines.iter().position(|l| *l == ".tick").unwrap() + 1;
+            continue;
+        }
+        m += cost(&ins);
+        path.push(ins.clone());
+        if after_ei {
+            return (m, path);
+        }
+        if jumped && ins == "ei" {
+            after_ei = true;
+        }
+    }
+}
+
 /// nm5d5K: MainLoop's test before its `halt` was 16 M and QBlock's wait
 /// 15 M; one byte tested before each `halt` brings them under 12.75 M,
 /// beside Publish's two stores.
@@ -243,11 +321,19 @@ fn main_codes_interrupts_off_windows_fit_the_shortest_band_hblank() {
         ("QBlock", window(QUEUE_ASM, ".wait", &q)),
         ("Publish", window(QUEUE_ASM, "Publish", &q)),
     ];
+    let tick = [
+        ("MainLoop tick", tick_window(&q).0),
+        ("MainLoop tick, bands", tick_window(&["QUEUE", "RASTER"]).0),
+    ];
     let over: Vec<_> = found
         .iter()
+        .chain(tick.iter())
         .filter(|(_, m)| m * 4 > SLACK_QUARTERS)
         .collect();
-    assert!(over.is_empty(), "over 12.75 M: {over:?} (all: {found:?})");
+    assert!(
+        over.is_empty(),
+        "over 12.75 M: {over:?} (all: {found:?} {tick:?})"
+    );
 }
 
 /// The sweeps that found the pins, from far off: a tick's end crosses the
