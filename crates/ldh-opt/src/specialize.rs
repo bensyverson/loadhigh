@@ -55,7 +55,7 @@ fn unit(blocks: &mut [Block], known: &Known) -> bool {
                 };
             }
             ops::reads_mut(op, &mut |o, slot| constant(o, slot, known));
-            ops::all_mut(op, &mut |o| place(o, known));
+            ops::early_mut(op, &mut |o| place(o, known));
             changed |= *op != before;
         }
         let before = b.term.clone();

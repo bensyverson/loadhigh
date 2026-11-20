@@ -15,6 +15,7 @@ mod opt_fold;
 mod opt_fold_chains;
 mod opt_forward;
 mod opt_inline;
+mod opt_operands;
 mod opt_specialize;
 mod opt_support;
 mod placed_depth;

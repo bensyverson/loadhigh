@@ -13,6 +13,10 @@ pub struct Asm {
     /// K2's constant records, each kept once, placed in one ROM page at
     /// the end (lib.rs ▸ code).
     pub data: Vec<Vec<u8>>,
+    /// Each pool's slot-address table (slots.rs), kept once, in a ROM
+    /// section of its own: it is read with a 16-bit add, so it needs
+    /// neither the page alignment nor the one-page limit of `data`.
+    pub slot_tables: Vec<Vec<u8>>,
     /// Whether, and how, the program is banked (banks.rs).
     pub bank: crate::banks::Mode,
     /// The banked layout's movable sections, by name.

@@ -1,6 +1,6 @@
 //! `Op::SlotOf` (patterns.md Errata 250): a pool's subscript as a
-//! reference. The group's slot addresses are a table kept in ROM (as
-//! `AddrData`'s bytes are); the index picks one, and its kind byte decides:
+//! reference. The group's slot addresses are a table kept in ROM (in a
+//! section of its own, apart from `AddrData`'s page-aligned bytes); the index picks one, and its kind byte decides:
 //! free (0), reserved this tick (bit 7) or killed this tick (bit 6) read
 //! as 0, as F1's walk skips them, else the slot's address.
 
@@ -27,11 +27,11 @@ pub(crate) fn slot_of(
         ));
     }
     let bytes: Vec<u8> = g.slots.iter().flat_map(|s| s.to_le_bytes()).collect();
-    let n = match a.data.iter().position(|d| *d == bytes) {
+    let n = match a.slot_tables.iter().position(|d| *d == bytes) {
         Some(n) => n,
         None => {
-            a.data.push(bytes);
-            a.data.len() - 1
+            a.slot_tables.push(bytes);
+            a.slot_tables.len() - 1
         }
     };
     let (none, done) = (a.fresh(), a.fresh());
@@ -40,7 +40,7 @@ pub(crate) fn slot_of(
     a.op(format!("jr nc, {none}"));
     a.op("ld c, a");
     a.op("ld b, 0");
-    a.op(format!("ld hl, K2Data{n}"));
+    a.op(format!("ld hl, K2Slots{n}"));
     a.op("add hl, bc");
     a.op("add hl, bc");
     a.op("ld a, [hl+]");

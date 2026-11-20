@@ -144,6 +144,7 @@ mod scroller_rom;
 mod seamless;
 mod sfx_handles;
 mod shadows_timer;
+mod slot_tables;
 mod sok_built;
 mod sok_maps;
 mod sok_refs;

@@ -6633,3 +6633,4 @@
 {"v":1,"rep":"TExM6F","seq":6633,"ts":1795189109962,"actor":"claude","type":"done","task":"IH2f7A","data":{"note":"arr66 (Opus 5.5), committed 92892cdf: array rules run and lower; rv178 F1 fixed. The stopping defaults split to a new leaf.","cascade":false,"criteria_bulk_state":"passed","was_status":"available"}}
 {"v":1,"rep":"TExM6F","seq":6634,"ts":1795189109963,"actor":"claude","type":"unblocked","task":"Z7K7GL","data":{"blocked_id":"Z7K7GL","blocker_id":"IH2f7A","reason":"blocker_done"}}
 {"v":1,"rep":"TExM6F","seq":6635,"ts":1795189110008,"actor":"claude","type":"blocked","task":"Z7K7GL","data":{"blocked_id":"Z7K7GL","blocker_id":"Ei0QfK"}}
+{"v":1,"rep":"TExM6F","seq":6636,"ts":1795189233833,"actor":"fix66","type":"claimed","task":"Za5dll","data":{"duration":"3h","expires_at":1795200033}}

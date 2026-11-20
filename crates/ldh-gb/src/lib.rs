@@ -575,6 +575,15 @@ fn code(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
             a.op(format!("db {}", list.join(", ")));
         }
     }
+    let tables = std::mem::take(&mut a.slot_tables);
+    if !tables.is_empty() {
+        a.section(file, 1, "slot tables", "ROM0");
+        for (n, d) in tables.iter().enumerate() {
+            a.label(format!("K2Slots{n}"));
+            let list: Vec<String> = d.iter().map(|b| format!("${b:02X}")).collect();
+            a.op(format!("db {}", list.join(", ")));
+        }
+    }
     // The backend's own words go in HRAM, which no state shares: in WRAM
     // they could meet the state's sections or the stack under $E000, which
     // the lowering keeps clear of state only (06 ▸ Memory layout).

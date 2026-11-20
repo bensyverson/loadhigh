@@ -100,9 +100,12 @@ fn temp_bytes(blocks: &[Block]) -> u8 {
     for b in blocks {
         for op in &b.ops {
             match op {
-                Op::Call { live_temps, .. } | Op::Emit { live_temps, .. } => {
-                    hw = hw.max(*live_temps)
-                }
+                Op::Call { live_temps, .. }
+                | Op::Emit { live_temps, .. }
+                | Op::Spawn {
+                    live_temps: Some(live_temps),
+                    ..
+                } => hw = hw.max(*live_temps),
                 _ => {}
             }
             let mut op = op.clone();

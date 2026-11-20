@@ -177,7 +177,7 @@ fn propagate(b: &mut Block, private: &Private) -> bool {
     let mut dead = Vec::new();
     for (i, op) in b.ops.iter_mut().enumerate() {
         let before = op.clone();
-        ops::all_mut(op, &mut |o| forward_address(o, &facts));
+        ops::early_mut(op, &mut |o| forward_address(o, &facts));
         ops::reads_mut(op, &mut |o, slot| replace(o, slot, &facts));
         if let Op::Copy { dst, src } = op
             && dst == src

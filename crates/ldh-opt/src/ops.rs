@@ -210,6 +210,7 @@ pub fn reads(op: &Op) -> Vec<&Operand> {
             map, cx, cy, tile, ..
         } => v.extend([map, cx, cy, tile]),
         Op::ClearEdits { map, .. } => v.push(map),
+        Op::Blit { col, row, .. } => v.extend([col, row]),
         Op::Save { slot } | Op::Restore { slot, .. } | Op::HasSave { slot, .. } => v.push(slot),
         Op::PartSet { value, .. } => v.push(value),
         Op::LoadAt { index, .. } | Op::SlotOf { index, .. } => v.push(index),
@@ -251,7 +252,14 @@ pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
             f(b, slot);
         }
         Op::Set { cond, .. } => cond_reads_mut(cond, f),
-        Op::Spawn { args, .. } => args.iter_mut().for_each(|(_, o)| f(o, Slot::Other)),
+        // Not a spawn that runs its kind's defaults: the backend reads its
+        // arguments after that routine, so what a pass knows of a value at
+        // the op (a copy's source, a constant) may no longer hold there.
+        Op::Spawn {
+            args,
+            live_temps: None,
+            ..
+        } => args.iter_mut().for_each(|(_, o)| f(o, Slot::Other)),
         // The map rows load each operand a byte at a time (ldh-gb maps.rs).
         Op::PropsAt { map, cx, cy, .. } | Op::TileAt { map, cx, cy, .. } => {
             f(map, Slot::Source);
@@ -267,6 +275,11 @@ pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
             f(tile, Slot::Source);
         }
         Op::ClearEdits { map, .. } => f(map, Slot::Source),
+        // The blit loads each operand a byte at a time (ldh-gb pictures.rs).
+        Op::Blit { col, row, .. } => {
+            f(col, Slot::Source);
+            f(row, Slot::Source);
+        }
         // The save rows load the slot a byte at a time (ldh-gb saves.rs).
         Op::Save { slot } | Op::Restore { slot, .. } | Op::HasSave { slot, .. } => {
             f(slot, Slot::Source);
@@ -418,8 +431,20 @@ pub fn pointers(op: &Op) -> Vec<u16> {
 }
 
 /// Every operand of `op`, places and values, mutable: for a rewrite that
-/// renames a place everywhere (address forwarding, temporary shifts).
+/// renames a place everywhere (temporary shifts), a defaults-running
+/// spawn's arguments included.
 pub fn all_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand)) {
+    all_mut_at(op, f, true);
+}
+
+/// [`all_mut`] but for a spawn that runs its kind's defaults, whose
+/// arguments the backend reads after that routine: for a rewrite that
+/// speaks of the op's own point in the code (address forwarding).
+pub fn early_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand)) {
+    all_mut_at(op, f, false);
+}
+
+fn all_mut_at(op: &mut Op, f: &mut dyn FnMut(&mut Operand), late: bool) {
     reads_mut(op, &mut |o, _| f(o));
     match op {
         Op::Copy { dst, .. }
@@ -432,7 +457,18 @@ pub fn all_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand)) {
         | Op::TileAt { dst, .. }
         | Op::LoadAt { dst, .. }
         | Op::SlotOf { dst, .. } => f(dst),
-        Op::Spawn { ok, at, .. } => {
+        Op::Spawn {
+            args,
+            ok,
+            at,
+            live_temps,
+            ..
+        } => {
+            if late && live_temps.is_some() {
+                for (_, o) in args {
+                    f(o);
+                }
+            }
             for o in ok.iter_mut().chain(at.iter_mut()) {
                 f(o);
             }

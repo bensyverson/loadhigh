@@ -322,20 +322,7 @@ fn sweep(b: &mut Block, out: Live, private: &Private, calls: &Calls) -> bool {
             continue;
         }
         let mut op = op;
-        if let Op::Call { live_temps, .. } | Op::Emit { live_temps, .. } = &mut op {
-            let need = live
-                .iter()
-                .filter_map(|l| match l {
-                    Loc::Tmp(i) => Some(i + 1),
-                    Loc::Mem(_) => None,
-                })
-                .max()
-                .unwrap_or(0);
-            if need < *live_temps {
-                *live_temps = need;
-                changed = true;
-            }
-        }
+        changed |= crate::kept::trim(&mut op, &live);
         keep.push(op);
     }
     b.ops = keep;
