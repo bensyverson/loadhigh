@@ -1216,3 +1216,8 @@ Ben took every recommendation (asked through the session's question dialog).
 
 1. **Question 917**, a combination of (a) and (b) the integrator proposed (Ben: "I'm good with 1 as long as it doesn't surprise people. Semantically I expect a scene change to change the scene, and it would be odd to see leftovers. At the same time, I don't want to force an expensive refresh on every scene change, because we have `seamless`"; then "That sounds right"): a scene start with its display-off gap (every `goto` but `goto … seamless`) blanks the fixed-layer rows the new scene's window shows, on both executors, a few rows' fill in time the screen is already off; a seamless start blanks nothing, and the interpreter keeps the fixed layer in the window map's rows as the ROM does, so leftovers show where the hardware shows them. The background is unchanged (each scene draws its own; W-SCENE-INHERITS-SCREEN).
 2. **Question 918 (a)**: `seeded N` is required; an `rng` with no seed is an error in both checkers, with a fix that inserts `seeded 1`.
+
+## Hundred-fourteenth round: a formatted row hole, and a map with no known tileset (2026-11-20, sixty-fifth session)
+
+1. **Question 890 (b)**, as recommended (Ben: "Sounds reasonable"): a formatted hole of a table row (`{r:3}`) is refused by the checker, as an enum's `{e:3}` is.
+2. **Question 891 (b)** (Ben: "Yes, we should refuse"): a map whose tileset is not known is refused by the checker, so no executor meets a map whose legend's spawns the typed AST lost.
