@@ -24,6 +24,7 @@ mod halt_windows;
 mod hud;
 mod hud_lag;
 mod lang_arith;
+mod lang_actors;
 mod lang_array_args;
 mod lang_fixed_mul;
 mod lang_for_break;

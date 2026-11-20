@@ -307,11 +307,12 @@ impl<'a> Lower<'a> {
             self.stmt(s)?;
             // A `let` keeps its temporaries, which hold its local, unless
             // the local is a frame's or its owner's storage's (a union's
-            // `guard let` too, unions.rs).
+            // `guard let` and a destructuring `let` too).
             let held = match &s.kind {
                 StmtKind::Let { binder, .. } => {
                     !self.framed() && !self.stored.contains(&binder.slot.0)
                 }
+                StmtKind::Destructure { .. } => !self.framed(),
                 _ => crate::unions::binds_locals(s) && !self.framed(),
             };
             if self.next_temp > keep && !held {
@@ -363,7 +364,7 @@ impl<'a> Lower<'a> {
                 s.kind,
                 StmtKind::Wait(_)
                     | StmtKind::Emit { .. }
-                    | StmtKind::Kill(_)
+                    | StmtKind::Kill(ast::KillTarget::SelfActor)
                     | StmtKind::Goto { .. }
                     | StmtKind::Suspend { .. }
                     | StmtKind::Spawn { .. }
@@ -470,6 +471,7 @@ impl<'a> Lower<'a> {
                     nested: turn.nested,
                     own: turn.own,
                 });
+                self.stop_if_emit_killed(o);
             }
             StmtKind::Kill(ast::KillTarget::SelfActor) => {
                 if matches!(self.owner, ScriptOwner::Scene(_)) || self.item.is_some() {
@@ -478,6 +480,23 @@ impl<'a> Lower<'a> {
                 self.op(o, Op::Kill);
                 self.kills = true;
                 self.finish(o, Term::End(self.end));
+            }
+            StmtKind::Kill(ast::KillTarget::Actor(e)) => self.kill_other(o, e)?,
+            // Each value is copied into its local's own temporaries before
+            // the next is evaluated, and no value can name a binder of its
+            // own statement, so binding one at a time binds after every
+            // value, as 04 §5 has it.
+            StmtKind::Destructure { bindings } => {
+                for (binder, value) in bindings {
+                    let one = ast::Stmt {
+                        origin: *o,
+                        kind: StmtKind::Let {
+                            binder: *binder,
+                            value: value.clone(),
+                        },
+                    };
+                    self.stmt_unpinned(&one)?;
+                }
             }
             StmtKind::Goto { scene, seamless } => self.goto_stmt(o, *scene, *seamless),
             StmtKind::Suspend {

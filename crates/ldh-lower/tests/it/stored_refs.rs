@@ -126,15 +126,20 @@ fn a_task_holding_a_reference_in_a_record_local_where_an_actor_can_end_lowers() 
 
 /// A `var` outlives its scene, and the next scene's slots are not the old
 /// one's (the scene start clears their generations, and another scene may
-/// lay out another kind there), so a `goto` still refuses one.
+/// lay out another kind there). This was refused until leaf 2pEmZm:
+/// every scene start now zeroes the `var`'s address (patterns.md Errata
+/// 161), so it lowers with that address in `scene_clears`.
 #[test]
-fn a_var_reference_in_a_program_with_a_goto_is_still_refused() {
-    refused(
+fn a_var_reference_in_a_program_with_a_goto_is_cleared_at_each_scene_start() {
+    let p = lower_text(
+        "p",
         &format!(
             "{HEAD}var last: Shot? = none\n{SHOTS}scene S {{\n  spawn Shot() in shots\n  on press a {{ goto S }}\n  every frame {{ last = first_shot() }}\n  loop {{ yield }}\n}}\nstart S\n"
         ),
-        "a reference to an actor kept in a `var` where a `goto`",
-    );
+    )
+    .expect("it lowers");
+    let at = p.memory.symbol("wVar_last").expect("the var").address;
+    assert_eq!(p.scene_clears, vec![at]);
 }
 
 /// An array's elements are one scalar wide apart (patterns.md Errata 46),

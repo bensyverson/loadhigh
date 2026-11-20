@@ -1,5 +1,5 @@
 //! Leaf Xzv78R (review rv131): a `var` holding a reference where a `goto`
-//! can end its scene, refused by name (the other places it refused where an
+//! can end its scene, refused by name until leaf 2pEmZm (Errata 161; the other places it refused where an
 //! actor can end keep a generation since question 710 (a): stored_refs.rs;
 //! patterns.md Errata 61); a statement spawn into a `recycle` pool, whose
 //! replacement was not built then (leaf aDB6to built it); and `/` of a
@@ -19,15 +19,20 @@ fn refused(text: &str, why: &str) {
 const HEAD: &str = "game P { target: dmg, edition: 1 }\n";
 
 /// A `var` outlives every scene, so a scene's end leaves its reference
-/// stale even in a program with no `kill`.
+/// stale even in a program with no `kill`. Refused here until leaf
+/// 2pEmZm, which empties it at every scene start (patterns.md Errata
+/// 161): it lowers, its address among `scene_clears`.
 #[test]
-fn a_var_holding_a_reference_in_a_program_with_a_goto_is_refused() {
-    refused(
+fn a_var_holding_a_reference_in_a_program_with_a_goto_lowers_cleared() {
+    let p = lower_text(
+        "p",
         &format!(
             "{HEAD}var last: Spark? = none\nactor Spark 8x8 {{ v: u8 = 0 }}\npool sparks: Spark[1]\nfn first() -> Spark? {{\n  for s in sparks {{ return s }}\n  return none\n}}\nscene S {{\n  spawn Spark() in sparks\n  on press a {{ goto S }}\n  every frame {{ last = first() }}\n  loop {{ yield }}\n}}\nstart S\n"
         ),
-        "a reference to an actor kept in a `var`",
-    );
+    )
+    .expect("it lowers");
+    let at = p.memory.symbol("wVar_last").expect("the var").address;
+    assert_eq!(p.scene_clears, vec![at]);
 }
 
 /// Where no actor can end before its scene does, a scene field's

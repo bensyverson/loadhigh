@@ -29,6 +29,7 @@ pub(crate) fn lower(
     let shown = crate::scene_maps::shown_all(&m, profile)?;
     let boxes = crate::text_box::boxes(&m)?;
     let statics = Statics::new(&m, page, profile.wram.start())?;
+    crate::unheld::refuse_unheld_spawns(&m, &statics)?;
     let camera = (statics.camera.as_ref())
         .map(|_| crate::camera::camera(&m, profile, &shown))
         .transpose()?;
@@ -459,5 +460,6 @@ pub(crate) fn lower(
         cartridge: lir::Cartridge::of(m.p.game.as_ref()),
         text_waits: literals.waits,
         saves: crate::saves::saves(&m, &statics)?,
+        scene_clears: crate::ends::scene_clears(&m, &statics),
     })
 }

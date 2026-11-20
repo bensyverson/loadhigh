@@ -122,6 +122,12 @@ pub struct Program {
     /// The `saved` vars' records and slots, when the program saves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saves: Option<Saves>,
+    /// Where each `var` keeps a reference to an actor, its address's
+    /// first byte: every scene start zeroes its two bytes, so it reads
+    /// `none` there, as a reference made in an earlier scene does on the
+    /// interpreter (patterns.md Errata 161).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scene_clears: Vec<u16>,
 }
 
 /// The write queue's visible lane (04 §7; 06 ▸ Memory layout): the

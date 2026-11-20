@@ -256,7 +256,7 @@ impl Lower<'_> {
     /// A fixed address whose two bytes hold `addr`, for `rarg`: its own
     /// place's, or the scratch word's once `addr` is copied there. A null
     /// address reads ROM's byte 1 through it, which nothing then uses.
-    fn ref_ptr(&mut self, addr: &Operand, o: &Origin) -> Result<u16, LowerError> {
+    pub(crate) fn ref_ptr(&mut self, addr: &Operand, o: &Origin) -> Result<u16, LowerError> {
         if let Operand::Abs { address, .. } = addr {
             return Ok(*address);
         }

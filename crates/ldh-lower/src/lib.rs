@@ -41,6 +41,7 @@ mod fixed_mul;
 mod fold;
 mod frames;
 mod glyphs;
+mod kills;
 mod layout_map;
 mod map_args;
 mod maps;
@@ -86,6 +87,7 @@ mod trail_code;
 mod unions;
 
 mod trail_frames;
+mod unheld;
 mod values;
 mod vectors;
 mod voices;

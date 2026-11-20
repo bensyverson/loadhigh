@@ -1,0 +1,247 @@
+//! A `kill` of another actor (leaf 2pEmZm; 04 ▸ 3). It marks the victim's
+//! slot kill-pending, bit 6 of its kind byte (patterns.md §8), as a `kill`
+//! of the actor's own slot does (code.rs); the walk's slot test, `emit`'s
+//! dispatch, phase 4's slot tests and a `for`'s pass the slot over until
+//! phase 5 frees it, as the interpreter's `runs` does (ldh-interp
+//! memory.rs). A trail whose code killed its own slot stops at the
+//! statement (ldh-interp exec.rs ▸ run's test after every statement): the
+//! `kill` itself, through a reference to its own actor, or an `emit` whose
+//! handlers killed it. The ROM makes no debug checks (patterns.md), so a
+//! `kill` of a reference that reads `none`, where the interpreter stops at
+//! its dead-actor check, does nothing.
+
+use ldh_ir::ast::{self, BuiltinValue, ExprKind, Name, Origin, StmtKind};
+use ldh_ir::lir::{Arith, Compare, Cond, Op, Operand, ScriptOwner, Term};
+use ldh_tables::Scalar;
+
+use crate::LowerError;
+use crate::code::Lower;
+use crate::model::Model;
+use crate::refs::Held;
+
+/// The kind byte's kill-pending bit (patterns.md §8).
+const KILL_PENDING: i64 = 0x40;
+
+fn byte0() -> Scalar {
+    Scalar::U8
+}
+
+/// The kinds (walk indexes) a value of type `t` can name: a kind, or a
+/// protocol's conformers; every kind for any other type.
+fn kinds_of(m: &Model<'_>, t: &ast::Type) -> Vec<usize> {
+    match t {
+        ast::Type::Optional(inner) => kinds_of(m, inner),
+        ast::Type::Kind(k) => m.kinds.iter().position(|x| x == k).into_iter().collect(),
+        ast::Type::Protocol(p) => crate::protocols::conformers(m, *p),
+        _ => (0..m.kinds.len()).collect(),
+    }
+}
+
+/// Per kind (walk index): whether a `kill` of another actor anywhere in
+/// the program can name one of its slots.
+pub(crate) fn killable(m: &Model<'_>) -> Vec<bool> {
+    let p = m.p;
+    let mut out = vec![false; m.kinds.len()];
+    let mut see = |b: &ast::Block| {
+        crate::statics::visit(b, &mut |s| {
+            if let StmtKind::Kill(ast::KillTarget::Actor(e)) = &s.kind {
+                for k in kinds_of(m, &e.ty) {
+                    out[k] = true;
+                }
+            }
+        });
+    };
+    for k in &p.kinds {
+        for h in &k.handlers {
+            see(&h.body.block);
+        }
+        see(&k.script.block);
+    }
+    for s in &p.scenes {
+        for h in &s.handlers {
+            see(&h.body.block);
+        }
+        see(&s.script.block);
+    }
+    for c in &p.callables {
+        see(&c.body.block);
+    }
+    out
+}
+
+/// Whether the code of any of `kinds` (walk indexes) reaches callable
+/// `id` through any chain of calls (reach.rs).
+fn kind_calls(m: &Model<'_>, id: usize, kinds: &[usize]) -> bool {
+    kinds.iter().any(|&k| {
+        let d = &m.p.kinds[m.kinds[k].index()];
+        d.handlers
+            .iter()
+            .map(|h| &h.body.block)
+            .chain([&d.script.block])
+            .any(|b| {
+                crate::reach::reached_callables(m.p, b)
+                    .iter()
+                    .any(|c| c.index() == id)
+            })
+    })
+}
+
+impl Lower<'_> {
+    /// Whether a value of type `t` may name the running code's own actor.
+    fn may_be_own(&self, t: &ast::Type) -> bool {
+        match self.owner {
+            ScriptOwner::Kind(k) => kinds_of(self.m, t).contains(&k),
+            ScriptOwner::Scene(_) => false,
+        }
+    }
+
+    /// Whether `e` names an actor where [`Lower::actor_field_at`] finds
+    /// its slot: a `for` item, an `on hit` binder, a single kind (by name
+    /// or through a `guard let` of its spawn), a frame's local or an actor
+    /// parameter.
+    fn slot_named(&self, e: &ast::Expr) -> bool {
+        match &e.kind {
+            ExprKind::Name(Name::Single(_) | Name::Param(_) | Name::SelfActor) => true,
+            ExprKind::Name(Name::Builtin(BuiltinValue::It)) => self.item.is_some(),
+            ExprKind::Name(Name::Local(slot)) => {
+                self.item.is_some_and(|(s, _)| s == slot.0)
+                    || self.binders.contains(&slot.0)
+                    || self.single_refs.contains_key(&slot.0)
+                    || self.framed()
+            }
+            _ => false,
+        }
+    }
+
+    /// `kill e`, `e` naming another actor (or, through a reference, its
+    /// own).
+    pub(crate) fn kill_other(&mut self, o: &Origin, e: &ast::Expr) -> Result<(), LowerError> {
+        // K1's routine returns to its caller: a `kill` that can name the
+        // caller's own actor would stop the caller inside the call, past
+        // the routine's `ret` (ldh-interp: a stop out of the callee).
+        if let Some(id) = self.routine
+            && kind_calls(self.m, id, &kinds_of(self.m, &e.ty))
+        {
+            return Err(self.unsupported(
+                "a `kill` in a proc or fn that can name its caller's own actor (the caller stops inside the call; K1's callees return)",
+                o,
+            ));
+        }
+        let (mark, done) = (self.new_block(o), self.new_block(o));
+        let byte = if self.slot_named(e) {
+            let byte = self.actor_field_at(e, 0, byte0())?;
+            // A single kind's slot may be free; the interpreter's `kill`
+            // of it stops at its dead-actor check.
+            let single = matches!(e.kind, ExprKind::Name(Name::Single(_)))
+                || matches!(&e.kind, ExprKind::Name(Name::Local(s)) if self.single_refs.contains_key(&s.0));
+            if single {
+                self.finish(
+                    o,
+                    Term::If {
+                        cond: Cond::Compare {
+                            op: Compare::Ne,
+                            a: byte.clone(),
+                            b: Operand::Imm {
+                                value: 0,
+                                ty: byte0(),
+                            },
+                        },
+                        then: mark,
+                        otherwise: done,
+                    },
+                );
+            } else {
+                self.finish(o, Term::Goto(mark));
+            }
+            self.enter(mark);
+            byte
+        } else {
+            let h = self.held(e)?;
+            let addr = match &h {
+                Held::Value(Operand::Imm { value: 0, .. }) => None,
+                Held::Value(v) | Held::Place { addr: v, .. } => Some(v.clone()),
+            };
+            let Some(addr) = addr else {
+                self.finish(o, Term::Goto(done));
+                self.enter(done);
+                return Ok(());
+            };
+            self.live_branch(h, o, mark, done)?;
+            self.enter(mark);
+            let ptr = self.ref_ptr(&addr, o)?;
+            Operand::Ind {
+                ptr,
+                offset: 0,
+                ty: byte0(),
+            }
+        };
+        self.op(
+            o,
+            Op::Bin {
+                op: Arith::Or,
+                dst: byte.clone(),
+                a: byte,
+                b: Operand::Imm {
+                    value: KILL_PENDING,
+                    ty: byte0(),
+                },
+            },
+        );
+        self.finish(o, Term::Goto(done));
+        self.enter(done);
+        if self.may_be_own(&e.ty) {
+            self.stop_if_killed(o);
+        }
+        Ok(())
+    }
+
+    /// After an `emit` in an actor's code: its handlers may have killed
+    /// the emitter's own slot.
+    pub(crate) fn stop_if_emit_killed(&mut self, o: &Origin) {
+        if let ScriptOwner::Kind(k) = self.owner
+            && self.m.killable[k]
+        {
+            self.stop_if_killed(o);
+        }
+    }
+
+    /// Ends the trail when its own slot is kill-pending, leaving a `for`
+    /// over a pool first (its pushed base), as a `kill` of its own slot
+    /// ends it (code.rs).
+    fn stop_if_killed(&mut self, o: &Origin) {
+        let byte = if self.item.is_some() {
+            Operand::Saved {
+                offset: 0,
+                ty: byte0(),
+            }
+        } else {
+            Operand::Base {
+                offset: 0,
+                ty: byte0(),
+            }
+        };
+        let (dead, on) = (self.new_block(o), self.new_block(o));
+        self.finish(
+            o,
+            Term::If {
+                cond: Cond::Compare {
+                    op: Compare::Ge,
+                    a: byte,
+                    b: Operand::Imm {
+                        value: KILL_PENDING,
+                        ty: byte0(),
+                    },
+                },
+                then: dead,
+                otherwise: on,
+            },
+        );
+        self.enter(dead);
+        if self.item.is_some() {
+            self.op(o, Op::LeaveFor);
+        }
+        self.kills = true;
+        self.finish(o, Term::End(self.end));
+        self.enter(on);
+    }
+}

@@ -87,6 +87,9 @@ pub(crate) struct Model<'a> {
     files: Vec<(String, Vec<u32>)>,
     /// Whether some record field's default calls a proc (pinned.rs).
     pub effectful_defaults: bool,
+    /// Per kind (walk index): whether a `kill` of another actor can end
+    /// one of its slots (kills.rs).
+    pub killable: Vec<bool>,
 }
 
 impl<'a> Model<'a> {
@@ -137,8 +140,10 @@ impl<'a> Model<'a> {
             refs: crate::refs::RefForm::Address,
             files,
             effectful_defaults: crate::pinned::effectful_defaults(p),
+            killable: Vec::new(),
         };
         m.refs = crate::refs::RefForm::of(&m);
+        m.killable = crate::kills::killable(&m);
         let facts = &checked.program.effects;
         for &k in &m.kinds.clone() {
             let d = &p.kinds[k.index()];

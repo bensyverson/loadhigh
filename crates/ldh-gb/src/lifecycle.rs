@@ -122,6 +122,17 @@ pub fn program_init(a: &mut Asm, p: &Program) {
     a.op("inc hl");
     a.op("inc [hl]");
     a.label(carried);
+    // A `var`'s references read `none` in the new scene (patterns.md
+    // Errata 161). `A` still holds the scene.
+    if !p.scene_clears.is_empty() {
+        a.op("ld b, a");
+        a.op("xor a");
+        for &at in &p.scene_clears {
+            a.op(format!("ld [{}], a", hex(at)));
+            a.op(format!("ld [{}], a", hex(at + 1)));
+        }
+        a.op("ld a, b");
+    }
     scene_switch(a, p, "SceneStart_");
 }
 

@@ -144,11 +144,79 @@ fn stored_ref_refusal(m: &Model<'_>, t: &ast::Type, var: bool) -> Option<String>
             "an array of references to actors where an actor can end (its elements have no room for a generation; patterns.md Errata 61)".into(),
         );
     }
-    // A `var` outlives its scene: the next scene's slots are not the old
-    // one's (its start clears their generations, and it may lay another
-    // kind out there), while the interpreter keeps the reference's group
-    // and slot (ldh-interp lifecycle.rs ▸ start_scene).
-    (var && holds_ref(p, t) && scenes_end(p)).then(|| {
-        "a reference to an actor kept in a `var` where a `goto` can end its scene (the next scene's slots are not the old one's; patterns.md Errata 61)".into()
+    // A `var` outlives its scene, and the next scene's slots are not the
+    // old one's: every scene start empties a `var`'s references
+    // ([`scene_clears`]), except where they sit in a ring, whose items
+    // that code does not reach.
+    (var && scenes_end(p) && holds_ref_ring(p, t, 16)).then(|| {
+        "a ring of references to actors in a `var` where a `goto` can end its scene (its items are not emptied at the next scene's start; patterns.md Errata 161)".into()
     })
+}
+
+/// Whether a value of type `t` holds a ring of references anywhere.
+fn holds_ref_ring(p: &ast::Program, t: &ast::Type, depth: u8) -> bool {
+    let Some(depth) = depth.checked_sub(1) else {
+        return true;
+    };
+    match t {
+        ast::Type::Ring(t, _) => holds_ref(p, t),
+        ast::Type::Optional(t) | ast::Type::Array(t, _) => holds_ref_ring(p, t, depth),
+        ast::Type::Record(r) => p.records[r.index()]
+            .fields
+            .iter()
+            .any(|f| holds_ref_ring(p, &f.ty, depth)),
+        _ => false,
+    }
+}
+
+/// Where each `var` keeps a reference to an actor (its address's first
+/// byte), for every scene start to empty (lir::Program::scene_clears;
+/// patterns.md Errata 161): the interpreter's references made in an
+/// earlier scene read `none` (ldh-interp memory.rs ▸ resolve's epoch), and
+/// the new scene may lay another actor, of any kind, in the old one's
+/// slot with its generation started again. None where no `goto` can end
+/// a scene.
+pub(crate) fn scene_clears(m: &Model<'_>, statics: &crate::statics::Statics) -> Vec<u16> {
+    let p = m.p;
+    let mut out = Vec::new();
+    if !scenes_end(p) {
+        return out;
+    }
+    for &g in &m.vars {
+        let d = &p.globals[g.index()];
+        let Some(slot) = statics.vars.get(&g.0) else {
+            continue;
+        };
+        let mut at = slot.offset;
+        ref_offsets(m, &d.ty, &mut at, &mut out);
+    }
+    out
+}
+
+/// Appends the address of each reference in a value of type `t` laid out
+/// from `*at` (composite.rs ▸ leaves' order), and moves past it.
+fn ref_offsets(m: &Model<'_>, t: &ast::Type, at: &mut u16, out: &mut Vec<u16>) {
+    let p = m.p;
+    match t {
+        t if crate::refs::is_ref(t) => {
+            out.push(*at);
+            *at += if m.refs == RefForm::Checked { 3 } else { 2 };
+        }
+        ast::Type::Record(r) => {
+            for f in &p.records[r.index()].fields {
+                ref_offsets(m, &f.ty, at, out);
+            }
+        }
+        ast::Type::Array(elem, n) if holds_ref(p, elem) => {
+            for _ in 0..*n {
+                ref_offsets(m, elem, at, out);
+            }
+        }
+        _ => {
+            let bytes = crate::composite::leaves(p, t, m.refs)
+                .and_then(|ls| ls.last().map(|l| l.rel + l.ty.bytes() as u16))
+                .unwrap_or(0);
+            *at += bytes;
+        }
+    }
 }
