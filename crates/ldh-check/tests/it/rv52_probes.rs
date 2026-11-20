@@ -114,13 +114,14 @@ fn rv52_a_module_reached_twice_keeps_each_copys_file() {
         .runnable()
         .cloned()
         .unwrap_or_else(|| panic!("{:?}", c.diagnostics));
-    // Files after the program's, in the order std_merge sorts the
-    // prefixes: sequencer., sound.
+    // Files after the program's, in the order std_merge gives them, a
+    // module after the modules it uses (rulings ▸ Hundred-fifth round 1):
+    // sound., sequencer.
     let sources = [
-        ldh_std::Module::Sequencer.source(),
         ldh_std::Module::Sound.source(),
+        ldh_std::Module::Sequencer.source(),
     ];
-    let prefixes = ["sequencer.", "sound."];
+    let prefixes = ["sound.", "sequencer."];
     let mut seen = 0;
     for cl in &prog.callables {
         let Some(i) = prefixes

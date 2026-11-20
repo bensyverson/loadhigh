@@ -205,8 +205,8 @@ impl<'a> Model<'a> {
             start: 0,
             sound: None,
         };
-        m.global_vars = var_indexes(typed);
-        for i in vars_as_written(typed) {
+        m.global_vars = var_indexes(program, typed);
+        for i in vars_in_start_order(program, typed) {
             let g = &typed.globals[i];
             let storage = Storage::of_type(&g.ty, typed, text(&g.origin))?;
             let init = g
@@ -308,7 +308,7 @@ impl<'a> Model<'a> {
             program,
             typed,
             vars: Vec::new(),
-            global_vars: var_indexes(typed),
+            global_vars: var_indexes(program, typed),
             scenes,
             kinds,
             groups: walk_groups(typed),
@@ -336,24 +336,34 @@ impl<'a> Model<'a> {
 }
 
 /// Where a declaration was written: the typed AST lists them by id (names
-/// sorted), and `var`s start, and the walk goes, as written (04 ▸ 3).
+/// sorted), and the walk goes as written (04 ▸ 3), as each file's `var`s
+/// start.
 fn written(o: &ast::Origin) -> (ast::FileId, u32) {
     (o.file, o.span.start)
 }
 
-/// The typed globals that are `var`s, in declaration order.
-fn vars_as_written(typed: &ast::Program) -> Vec<usize> {
+/// The typed globals that are `var`s, in the order they start at power-on
+/// (04 ▸ Power-on; rulings ▸ Hundred-fifth round 1): each used std
+/// module's first, a module after the modules it uses, which is the order
+/// the typed AST numbers their files after the program's (ldh-check
+/// std_merge.rs), then the program's, file by file; each file's in
+/// declaration order.
+fn vars_in_start_order(program: &CheckedProgram<'_>, typed: &ast::Program) -> Vec<usize> {
+    let own = program.files.len();
     let mut vars: Vec<usize> = (0..typed.globals.len())
         .filter(|&g| typed.globals[g].mutability == Mutability::Var)
         .collect();
-    vars.sort_by_key(|&g| written(&typed.globals[g].origin));
+    vars.sort_by_key(|&g| {
+        let o = &typed.globals[g].origin;
+        ((o.file.0 as usize) < own, written(o))
+    });
     vars
 }
 
 /// For each typed global, its index among the `var`s when it is one.
-fn var_indexes(typed: &ast::Program) -> Vec<Option<usize>> {
+fn var_indexes(program: &CheckedProgram<'_>, typed: &ast::Program) -> Vec<Option<usize>> {
     let mut out = vec![None; typed.globals.len()];
-    for (v, g) in vars_as_written(typed).into_iter().enumerate() {
+    for (v, g) in vars_in_start_order(program, typed).into_iter().enumerate() {
         out[g] = Some(v);
     }
     out

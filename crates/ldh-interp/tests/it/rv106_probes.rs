@@ -218,10 +218,13 @@ fn doubling_records(levels: usize) -> String {
 }
 
 /// Sound: an unused type whose size doubles with each line costs the run
-/// nothing (check_nesting memoizes; no storage is built for it).
+/// nothing (check_nesting memoizes; no storage is built for it). Thirteen
+/// lines, `D0` 8,192 bytes, the most work RAM holds: past that the type
+/// is D-TYPE-TOO-BIG's, used or not (rulings ▸ Hundred-fifth round 2), and
+/// this ran 22 lines before that rule.
 #[test]
 fn rv106_an_unused_doubling_type_runs_promptly() {
-    let n = 22;
+    let n = 13;
     let src = format!(
         "{}scene S {{\n  loop {{ yield }}\n}}\nstart S\n",
         doubling_records(n)
@@ -237,9 +240,10 @@ fn rv106_an_unused_doubling_type_runs_promptly() {
 /// it takes time and memory exponential in the program's size: 22 lines,
 /// 4,194,304 leaves, take about 3.3 s in a debug build; 30 would take
 /// about 15 minutes. The checker should bound a value's size, or the run
-/// stop; it should never take seconds on a 30-line program.
+/// stop; it should never take seconds on a 30-line program. Fixed by
+/// D-TYPE-TOO-BIG (leaf ntDzdH): `D8` and every type holding it pass
+/// work RAM, so the checker refuses the program.
 #[test]
-#[ignore = "leaf ntDzdH (Bound a value type's size, rv106 F6): a value doubling per declared record takes exponential time"]
 fn rv106_a_held_doubling_type_runs_promptly_or_is_refused() {
     let src = format!(
         "{HEAD}{}fn f(x: D0) -> u8 {{\n  return x.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.v\n}}\nvar k: u8 = 0\nscene S {{\n  k = f(D0())\n  loop {{ yield }}\n}}\nstart S\n",

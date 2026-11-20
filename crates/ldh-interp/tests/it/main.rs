@@ -119,6 +119,7 @@ mod seamless_fade;
 mod semantics;
 mod sound;
 mod start_defaults;
+mod std_start_order;
 mod stored_text;
 mod stream_view;
 mod streamer;

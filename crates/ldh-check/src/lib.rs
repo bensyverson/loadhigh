@@ -117,6 +117,7 @@ mod test_seeds;
 mod tile_handles;
 mod tiles;
 pub mod ty;
+mod type_size;
 mod typed_index;
 mod unwrapped_chain;
 mod use_scope;

@@ -154,6 +154,7 @@ ldh help <CODE> shows one code's page:
   D-LEGEND-SPAWN-SINGLE            error    legend entry {ch} of map {map} spawns {kind} on {cells} cells, but {kind} with no pool is one actor, so only one cell would make it
   D-ANIM-NO-EVERY                  error    animation {anim} of sprite {sprite} has no every, and an animation has no default rate
   D-TYPE-HOLDS-ITSELF              error    {decl} holds itself via {via}, so it has no size
+  D-TYPE-TOO-BIG                   error    a value of {decl} takes at least {bytes} bytes, more than the {ram} bytes of {target}'s work RAM
   D-SAVED-REFERENCE                error    {place}: a saved var cannot hold an actor reference, which always reads none
   D-CHECKER-GAP                    error    the checker cannot type this yet: {what}
   W-INEXACT-LITERAL                warning  {literal} is not exact in {ty}; using {value} ({num}/256); neighbor {neighbor} ({neighbor_num}/256)

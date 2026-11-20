@@ -82,7 +82,8 @@ fn a_std_callable_keeps_its_body_and_its_own_file() {
 fn a_std_module_using_another_is_typed_with_both() {
     // std.sequencer uses std.sound: its `sound.pulse` is the program's
     // `sound.pulse`, one instance (rulings ▸ Sixty-seventh round 8), in
-    // sound's file after sequencer's.
+    // sound's file before sequencer's, a module after the modules it uses
+    // (rulings ▸ Hundred-fifth round 1).
     let src = "use std.sequencer\nvar x: u8 = 0\nproc go() {\n  x = 0\n}\n";
     let parses = [ldh_syntax::check("t.ldh", src)];
     let p = ldh_check::core_lang::debug::elaborated(&parses);
@@ -92,7 +93,7 @@ fn a_std_module_using_another_is_typed_with_both() {
         .runnable()
         .cloned()
         .expect("a typed AST");
-    for (name, file) in [("sound.pulse", 2), ("sequencer.tone", 1)] {
+    for (name, file) in [("sound.pulse", 1), ("sequencer.tone", 2)] {
         let c = typed
             .callables
             .iter()

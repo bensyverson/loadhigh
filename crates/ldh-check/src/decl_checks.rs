@@ -10,7 +10,8 @@
 //! a sprite's part names are decl_items.rs's, with a manifest's. Each keeps
 //! the walk's wording, span and item.
 //! D-TYPE-HOLDS-ITSELF reads the whole program's records and unions at
-//! once, since a cycle may cross files (holds_itself.rs), and
+//! once, since a cycle may cross files (holds_itself.rs), as does
+//! D-TYPE-TOO-BIG, since a size may (type_size.rs), and
 //! D-NO-SAVE-RAM the manifest's `rom:` against every file (save_ram.rs).
 
 use ldh_diag::{Code, Diagnostic};
@@ -45,6 +46,7 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
         }
     }
     out.extend(crate::holds_itself::check(program));
+    out.extend(crate::type_size::check(program));
     out.extend(crate::save_ram::check(program));
     out
 }

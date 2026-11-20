@@ -10,6 +10,12 @@
 //! `var` and `var` read, at the first place, the read labeled when it is
 //! not in the initializer itself.
 //!
+//! Each used std module's `var`s start before the program's, a module
+//! after the modules it uses (04 ▸ Power-on; rulings ▸ Hundred-fifth round
+//! 1), so a program `var` reading a std `var` reads one already started,
+//! and a std `var` cannot name a program's: only the program's own `var`s
+//! are judged here (a std module's are its own check's, std_modules.rs).
+//!
 //! A top-level `let` reading a `var` at all is D-LET-NOT-CONSTANT's, and a
 //! `let` read is a constant, so neither is judged here. A proc's call is
 //! D-PROC-IN-EXPRESSION's at the `var`, so its body is not followed.

@@ -22,7 +22,10 @@ use crate::symbols::Symbols;
 
 /// Each std module the program reaches, directly or through another
 /// module, once, with the prefix its items have in the program's symbols
-/// (`sound.`), in the prefixes' order.
+/// (`sound.`), in power-on order: a module after the modules it uses, and
+/// otherwise in the prefixes' order (04 ▸ Power-on; rulings ▸
+/// Hundred-fifth round 1). The typed AST numbers their files so, which is
+/// how the interpreter starts their `var`s first and in that order.
 pub(crate) fn reached(syms: &Symbols<'_>) -> Vec<(String, &'static StdModule)> {
     let mut seen = std::collections::BTreeMap::new();
     let mut todo: Vec<&'static StdModule> = syms.modules.values().copied().collect();
@@ -31,7 +34,31 @@ pub(crate) fn reached(syms: &Symbols<'_>) -> Vec<(String, &'static StdModule)> {
             todo.extend(m.program.symbols.modules.values().copied());
         }
     }
-    seen.into_iter().collect()
+    // A depth-first post-order over the modules each uses, roots and uses
+    // taken in the prefixes' order. std's modules use one another without
+    // a cycle and only a few deep, so an explicit stack is not needed.
+    fn visit(
+        m: &'static StdModule,
+        done: &mut std::collections::BTreeSet<ldh_std::Module>,
+        out: &mut Vec<(String, &'static StdModule)>,
+    ) {
+        if !done.insert(m.module) {
+            return;
+        }
+        let mut uses: Vec<&'static StdModule> =
+            m.program.symbols.modules.values().copied().collect();
+        uses.sort_by_key(|u| u.module.name());
+        for u in uses {
+            visit(u, done, out);
+        }
+        out.push((format!("{}.", m.module.name()), m));
+    }
+    let mut done = std::collections::BTreeSet::new();
+    let mut out = Vec::with_capacity(seen.len());
+    for m in seen.into_values() {
+        visit(m, &mut done, &mut out);
+    }
+    out
 }
 
 /// Merges every std module `files`' program reaches into `prog`, typed

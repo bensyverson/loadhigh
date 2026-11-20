@@ -212,3 +212,11 @@ Ben asked whether the music app separates its voices in stereo; it does not: `st
 ## 2026-11-16 — A proc's or task's left-out text default naming another scene's field (leaf `PwShkY`)
 
 **What:** question 726 (a)'s rule reads a left-out text default's holes for a `fn` only (template_walk.rs ▸ text_default), so a `proc`'s or `task`'s left-out text default whose hole names another scene's field passes D-SCENE-NOT-CURRENT, and the interpreter stops at tick 0 (`SceneNotCurrent`); passing the same template as an argument is refused. Fix: extend `text_default` to procs and tasks. Probes: crates/ldh-interp/tests/it/kpool_probes.rs, ignored "backlog: kpool". **Why parked:** rulings ▸ Ninety-seventh round 2: no real program has such a default, and the interpreter's stop names it. **Un-park when:** a real program meets it.
+
+## 2026-11-19 — A general register allocator for the backend
+
+What: allocate values in loops (std.platformer's three map scans first) to SM83 registers instead of static WRAM frames and HRAM temporaries. Why parked: rulings ▸ Hundred-sixth round 1 set the scroller's stage 4 gate at 100%, which the runtime levers meet without it; the levers finding (project/2026-11-19-r7-scroller-levers.md) estimates about 1,100 M a tick on the scroller (98.5% to about 90%), and 06 ▸ Alternatives considered keeps the per-op pattern table for edition 1. Un-park: a reference game over the frame that the pattern table and the peephole cannot bring under, or a stage after edition 1 aimed at cycle cost.
+
+## 2026-11-19 — A std.platformer that reads the map less
+
+What: std.platformer's step makes 17 `props_at` reads a tick on the scroller (2,329 M, project/2026-11-19-r7-scroller-levers.md); a row cache or fewer probes per axis would cut most of that. Why parked: rulings ▸ Hundred-sixth round 1 (the 100% gate is met without it), and it changes a std kernel's code, which wants the kernel audit `q3mNuZ`. Un-park: that audit, or a game over the frame because of its map reads.
