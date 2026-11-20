@@ -155,7 +155,7 @@ fn graph(program: &CheckedProgram<'_>) -> Vec<Decl> {
 fn by_name<'s, 'a>(sigs: &'s [FieldSig<'a>]) -> HashMap<&'s str, &'s FieldSig<'a>> {
     let mut m = HashMap::with_capacity(sigs.len());
     for s in sigs {
-        m.entry(&*s.name).or_insert(s);
+        m.entry(s.name).or_insert(s);
     }
     m
 }

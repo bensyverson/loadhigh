@@ -44,8 +44,14 @@ impl<'a> Decls<'a, '_> {
     /// kinds.
     pub fn with_assets(mut self, files: &'a [Parse]) -> Self {
         let mut members: HashMap<&'a str, Vec<&'a str>> = HashMap::new();
+        // Each sfx by name, whether its first declaration is a tone.
+        let mut sfx: HashMap<&'a str, bool> = HashMap::new();
         for parse in files {
             for item in parse.file().items() {
+                if let (ItemKind::Sfx, Some(name)) = (item.kind, item.name()) {
+                    sfx.entry(name.text)
+                        .or_insert_with(|| item.sfx_tone().is_some());
+                }
                 if let (ItemKind::Picture, Some(name)) = (item.kind, item.name())
                     && let Some(tiles) = super::asset_forms::picture_tiles_of(
                         ldh_syntax::ast::Node::new(item.syntax(), item.source_text()),
@@ -90,6 +96,11 @@ impl<'a> Decls<'a, '_> {
             .collect();
         self.member_index = MemberIndex { frames, anims };
         self.members = members;
+        self.tones = sfx
+            .into_iter()
+            .filter(|(_, t)| *t)
+            .map(|(n, _)| n)
+            .collect();
         self.map_sets = map_sets;
         self
     }

@@ -1,6 +1,7 @@
 //! The bytes a value takes, and D-TYPE-TOO-BIG (rulings ▸ Hundred-fifth
 //! round 2; review rv106 F6): a record or union one value of which is
-//! bigger than the target's work RAM is refused at its name.
+//! bigger than the target's work RAM is refused at its name, and a type
+//! written in place elsewhere (`var z: u8[9000]`) where it is written.
 //!
 //! The widths are 03 ▸ Numbers' and the backend's (ldh-lower
 //! composite.rs): a `bool`, an enum, a tile kind, a frame, an animation
@@ -22,7 +23,8 @@
 use std::collections::{HashMap, HashSet};
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::ast::ItemKind;
+use ldh_syntax::Parse;
+use ldh_syntax::ast::{Item, ItemKind, Node, TypeRef};
 
 use crate::program::CheckedProgram;
 use crate::symbols::Symbols;
@@ -263,63 +265,156 @@ fn field_types<'s>(syms: &'s Symbols<'_>, name: &str) -> Vec<&'s Ty> {
     })
 }
 
-/// Every D-TYPE-TOO-BIG of `program`: each record and union of its files
-/// one value of which passes the target's work RAM, once per cause, so a
-/// type holding a record or union already too big is that one's, and a
-/// type that holds itself is D-TYPE-HOLDS-ITSELF's.
-pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
-    let target = program
-        .files
-        .iter()
-        .find_map(|p| {
-            let game = p.file().items().find(|i| i.kind == ItemKind::Game)?;
-            let value = crate::check_sources::target_value(&game)?;
-            value.text().trim().parse::<ldh_target::Target>().ok()
-        })
-        .unwrap_or(crate::check_sources::DEFAULT_TARGET);
-    let ram = u64::from(target.profile().wram.len());
-    let syms = &program.symbols;
-    let holders = crate::holds_itself::holders(program);
-    let mut sizer = Sizer::new(syms);
-    let mut seen = HashSet::new();
-    let mut out = Vec::new();
-    for parse in program.files {
-        for item in parse.file().items() {
-            let word = match item.kind {
-                ItemKind::Record => "record",
-                ItemKind::Union => "union",
-                _ => continue,
+/// D-TYPE-TOO-BIG's judge: the target's work RAM, the program's types
+/// that hold themselves, and one sizer, shared by the types written in
+/// place ([`TooBig::written`]) and the records and unions
+/// ([`TooBig::declared`]), so each record and union is sized once.
+pub(crate) struct TooBig<'s, 'a> {
+    target: ldh_target::Target,
+    ram: u64,
+    holders: HashSet<String>,
+    sizer: Sizer<'s, 'a>,
+}
+
+impl<'s, 'a> TooBig<'s, 'a> {
+    pub fn new(program: &'s CheckedProgram<'a>) -> Self {
+        let target = program
+            .files
+            .iter()
+            .find_map(|p| {
+                let game = p.file().items().find(|i| i.kind == ItemKind::Game)?;
+                let value = crate::check_sources::target_value(&game)?;
+                value.text().trim().parse::<ldh_target::Target>().ok()
+            })
+            .unwrap_or(crate::check_sources::DEFAULT_TARGET);
+        TooBig {
+            target,
+            ram: u64::from(target.profile().wram.len()),
+            holders: crate::holds_itself::holders(program),
+            sizer: Sizer::new(&program.symbols),
+        }
+    }
+
+    /// The diagnostic for a value of `decl` of `bytes`, over `start..end`
+    /// of `parse`, in `item`.
+    fn report(
+        &self,
+        parse: &Parse,
+        (start, end): (usize, usize),
+        decl: &str,
+        bytes: u64,
+        item: String,
+    ) -> Diagnostic {
+        Diagnostic::from_catalog(
+            Code::TypeTooBig,
+            parse.span(start, end),
+            &[
+                ("decl", decl),
+                ("bytes", &bytes.to_string()),
+                ("ram", &self.ram.to_string()),
+                ("target", self.target.name()),
+            ],
+        )
+        .expect("08's template, filled with its holes")
+        .with_item(item)
+    }
+
+    /// True where `ty` holds, under its arrays, rings and optionals, a
+    /// record or union that is its own cause: one that holds itself
+    /// (D-TYPE-HOLDS-ITSELF's) or one already too big.
+    fn holds_a_cause(&mut self, ty: &Ty) -> bool {
+        match peel(ty).base {
+            Ty::Record(n) | Ty::Union(n) => {
+                self.holders.contains(n.as_str()) || self.sizer.aggregate(n).bytes > self.ram
+            }
+            _ => false,
+        }
+    }
+
+    /// D-TYPE-TOO-BIG at each type written in `item` of `parse`, other
+    /// than a record's or a union's own (those are [`Self::declared`]'s,
+    /// at the type's name), one value of which passes work RAM: a `var`'s,
+    /// a `let`'s, an owner's field's, a parameter's, a return type, a
+    /// local's, an event's payload, a cast's (leaf `lRDeDh`). Once per
+    /// written type, at the outermost: `u8[255][255][255]` is one cause.
+    /// A type that does not resolve under the file's symbols `syms` keeps
+    /// its own code alone. An explicit stack, not a recursion
+    /// (project/gotchas.md: the checker's stack budget).
+    pub fn written(
+        &mut self,
+        syms: &Symbols<'a>,
+        parse: &'a Parse,
+        item: &Item<'a>,
+        out: &mut Vec<Diagnostic>,
+    ) {
+        if matches!(item.kind, ItemKind::Record | ItemKind::Union) {
+            return;
+        }
+        let mut label = None;
+        let mut stack = vec![Node::new(item.syntax(), item.source_text())];
+        while let Some(node) = stack.pop() {
+            let Some(t) = TypeRef::cast(node) else {
+                stack.extend(node.children());
+                continue;
             };
-            let Some(name) = item.name() else { continue };
-            if syms.refused(&item) || !seen.insert(name.text) || holders.contains(name.text) {
+            let Ok(ty) = syms.resolve_type(t) else {
+                continue;
+            };
+            let size = self.sizer.size_of(&ty);
+            if size.bytes <= self.ram || self.holds_a_cause(&ty) {
                 continue;
             }
-            let size = sizer.aggregate(name.text);
-            if size.bytes <= ram {
-                continue;
-            }
-            let held_too_big = field_types(syms, name.text).into_iter().any(|ty| {
-                matches!(peel(ty).base, Ty::Record(n) | Ty::Union(n)
-                    if sizer.aggregate(n).bytes > ram)
-            });
-            if held_too_big {
-                continue;
-            }
-            let decl = format!("{word} {}", name.text);
-            let d = Diagnostic::from_catalog(
-                Code::TypeTooBig,
-                parse.span(name.token.start, name.token.end()),
-                &[
-                    ("decl", &decl),
-                    ("bytes", &size.bytes.to_string()),
-                    ("ram", &ram.to_string()),
-                    ("target", target.name()),
-                ],
-            )
-            .expect("08's template, filled with its holes")
-            .with_item(decl.clone());
+            let label = label.get_or_insert_with(|| crate::save_ram::item_label(item));
+            let d = self.report(
+                parse,
+                node.range(),
+                node.text().trim(),
+                size.bytes,
+                label.clone(),
+            );
             out.push(d);
         }
     }
-    out
+
+    /// Every D-TYPE-TOO-BIG of `program`'s records and unions: each one
+    /// value of which passes the target's work RAM, once per cause, so a
+    /// type holding a record or union already too big is that one's, and
+    /// a type that holds itself is D-TYPE-HOLDS-ITSELF's. A field or
+    /// payload written too big is its record's or union's, reported here.
+    pub fn declared(&mut self, program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
+        let syms = &program.symbols;
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        for parse in program.files {
+            for item in parse.file().items() {
+                let word = match item.kind {
+                    ItemKind::Record => "record",
+                    ItemKind::Union => "union",
+                    _ => continue,
+                };
+                let Some(name) = item.name() else { continue };
+                if syms.refused(&item)
+                    || !seen.insert(name.text)
+                    || self.holders.contains(name.text)
+                {
+                    continue;
+                }
+                let size = self.sizer.aggregate(name.text);
+                if size.bytes <= self.ram {
+                    continue;
+                }
+                let held_too_big = field_types(syms, name.text).into_iter().any(|ty| {
+                    matches!(peel(ty).base, Ty::Record(n) | Ty::Union(n)
+                        if self.sizer.aggregate(n).bytes > self.ram)
+                });
+                if held_too_big {
+                    continue;
+                }
+                let decl = format!("{word} {}", name.text);
+                let span = (name.token.start, name.token.end());
+                out.push(self.report(parse, span, &decl, size.bytes, decl.clone()));
+            }
+        }
+        out
+    }
 }

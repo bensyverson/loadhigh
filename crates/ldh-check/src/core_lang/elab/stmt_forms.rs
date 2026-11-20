@@ -103,9 +103,18 @@ impl<'a> Elab<'a, '_> {
         let wanted = self.decls.name(&want);
         let remedy = format!("write a value of {wanted}, or change the declaration");
         let wording = (wanted.as_str(), place, remedy.as_str());
+        let item = matches!(
+            self.names.by_origin.get(&origin),
+            Some(Res::Item(Def::Asset(_)))
+        );
         let got = if value {
             match self.name(name.text, origin) {
-                Val::Typed(e) if e.ty == want => return Ok(e),
+                Val::Typed(e) if e.ty == want => {
+                    if item && kind == AssetKind::Sfx {
+                        self.tone_on_owned_voice(name.text, at);
+                    }
+                    return Ok(e);
+                }
                 Val::Unknown { why, .. } => return Err(why),
                 Val::Typed(e) => Some(e.ty),
                 _ => return Err(self.elsewhere(at, what)),

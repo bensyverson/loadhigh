@@ -261,6 +261,7 @@ impl<'a> Elab<'a, '_> {
                 name: name.to_owned(),
                 layer: ldh_ir::ast::fixed_layer(s),
                 default: ldh_ir::ast::default_text_layer(s),
+                owns_pulse2: super::sfx_voice::owns_pulse2(s),
             }),
             _ => None,
         };

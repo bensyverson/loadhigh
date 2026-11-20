@@ -156,6 +156,10 @@ const EXAMPLES: &[(&str, &str)] = &[
         include_str!("../text/codes/L-SHADOWS-FRAME.md"),
     ),
     (
+        "L-SFX-VOICE-OWNED",
+        include_str!("../text/codes/L-SFX-VOICE-OWNED.md"),
+    ),
+    (
         "D-HOLE-FORMAT",
         include_str!("../text/codes/D-HOLE-FORMAT.md"),
     ),

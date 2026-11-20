@@ -11,7 +11,8 @@
 //! the walk's wording, span and item.
 //! D-TYPE-HOLDS-ITSELF reads the whole program's records and unions at
 //! once, since a cycle may cross files (holds_itself.rs), as does
-//! D-TYPE-TOO-BIG, since a size may (type_size.rs), and
+//! D-TYPE-TOO-BIG, since a size may (type_size.rs; its types written in
+//! place are judged item by item, under each file's symbols), and
 //! D-NO-SAVE-RAM the manifest's `rom:` against every file (save_ram.rs).
 
 use ldh_diag::{Code, Diagnostic};
@@ -30,6 +31,7 @@ use crate::ty::Ty;
 /// give it (use_scope.rs).
 pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     let mut out = Vec::new();
+    let mut too_big = crate::type_size::TooBig::new(program);
     for (i, parse) in program.files.iter().enumerate() {
         let own = crate::use_scope::file_symbols(&program.symbols, program.files, i);
         let syms = own.as_deref().unwrap_or(&program.symbols);
@@ -42,11 +44,12 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
         for item in parse.file().items() {
             if !syms.refused(&item) {
                 decls.item(&item);
+                too_big.written(syms, parse, &item, decls.out);
             }
         }
     }
     out.extend(crate::holds_itself::check(program));
-    out.extend(crate::type_size::check(program));
+    out.extend(too_big.declared(program));
     out.extend(crate::save_ram::check(program));
     out
 }

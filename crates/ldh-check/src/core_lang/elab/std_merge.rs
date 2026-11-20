@@ -125,6 +125,7 @@ fn module(
         picture_tiles: Default::default(),
         pool_params: Default::default(),
         part_enums: super::sprite_parts::part_enums(syms),
+        tones: Default::default(),
     }
     .with_constants(own)
     .with_assets(own)

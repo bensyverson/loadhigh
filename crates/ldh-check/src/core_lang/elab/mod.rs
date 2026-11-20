@@ -123,6 +123,7 @@ mod report;
 mod ring_calls;
 mod scene_fields;
 mod scene_settings;
+mod sfx_voice;
 mod shape_refusals;
 mod side_tables;
 mod sink;

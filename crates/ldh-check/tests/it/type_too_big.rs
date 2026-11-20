@@ -2,7 +2,9 @@
 //! record or union one value of which is bigger than the target's work RAM
 //! is refused at its name, its size counted without expanding the type,
 //! each record and union once. Once per cause: a type that holds one
-//! already too big is that type's.
+//! already too big is that type's. A type written in place outside a
+//! record or union (a `var`'s, a parameter's, a local's) is refused where
+//! it is written (leaf `lRDeDh`).
 
 use ldh_diag::Diagnostic;
 
@@ -158,11 +160,149 @@ fn a_type_that_holds_itself_is_not_also_too_big() {
 }
 
 /// Not this rule: `var`s whose storage together passes work RAM, each
-/// type small, and an array written in place rather than declared.
+/// type small. (An array written in place, `var z: u8[9000]`, was here
+/// too until leaf `lRDeDh` made it this rule's: below.)
 #[test]
 fn storage_summed_over_places_is_not_this_rule() {
-    let src = "record Half { a: u8[5000] }\nvar x: Half\nvar y: Half\nvar z: u8[9000]\n";
+    let src = "record Half { a: u8[5000] }\nvar x: Half\nvar y: Half\nvar z: u8[5000]\n";
     assert!(!codes(src).contains(&"D-TYPE-TOO-BIG"), "{:?}", codes(src));
+}
+
+/// Each D-TYPE-TOO-BIG as `line:col message | item`.
+fn too_big(src: &str) -> Vec<String> {
+    diags(src)
+        .iter()
+        .filter(|d| d.code.name() == "D-TYPE-TOO-BIG")
+        .map(|d| {
+            format!(
+                "{}:{} {} | {}",
+                d.primary.line,
+                d.primary.col,
+                d.message,
+                d.item.as_deref().unwrap_or("")
+            )
+        })
+        .collect()
+}
+
+/// A type written in place, no record or union of its own, is judged
+/// where it is written (leaf `lRDeDh`): `var z: u8[9000]` and the
+/// 16.5 MB `u8[255][255][255]` checked clean, and the interpreter would
+/// build every element.
+#[test]
+fn an_array_written_at_a_var_is_refused_at_the_written_type() {
+    assert_eq!(
+        all("var z: u8[9000]\n"),
+        [
+            "2:8 D-TYPE-TOO-BIG: a value of u8[9000] takes at least 9000 bytes, more than the 8192 bytes of dmg's work RAM | shorten its arrays until it fits in 8192 bytes, or keep data that never changes in a table | var z"
+        ]
+    );
+    assert_eq!(
+        too_big("var big: u8[255][255][255]\n"),
+        [
+            "2:10 a value of u8[255][255][255] takes at least 16581375 bytes, more than the 8192 bytes of dmg's work RAM | var big"
+        ]
+    );
+}
+
+#[test]
+fn a_written_array_of_exactly_work_ram_is_clean() {
+    assert_eq!(codes("var z: u8[8192]\n"), Vec::<&str>::new());
+    assert_eq!(codes("var z: u8[64][128]\n"), Vec::<&str>::new());
+}
+
+/// Every place a type is written outside a record or union: a top-level
+/// `let`, an owner's field, a parameter, a return type, a local of a
+/// callable, of a script and of a test, an event's payload, and an array
+/// of a declared record that fits alone. Each once, at its written type.
+#[test]
+fn every_place_a_type_is_written_is_judged() {
+    let cases: &[(&str, &str)] = &[
+        ("let t: u8[9000] = [for i in 0..9000: 0]\n", "2:8"),
+        (
+            "actor Hero 8x8 {\n  var cells: u8[9000] = [for i in 0..9000: 0]\n  loop { yield }\n}\n",
+            "3:14",
+        ),
+        (
+            "scene Room {\n  var cells: u8[9000] = [for i in 0..9000: 0]\n  loop { yield }\n}\nstart Room\n",
+            "3:14",
+        ),
+        ("proc p(v: u8[9000]) {\n  return\n}\n", "2:11"),
+        (
+            "fn f() -> u8[9000] {\n  return [for i in 0..9000: 0]\n}\n",
+            "2:11",
+        ),
+        (
+            "proc p() {\n  var l: u8[9000] = [for i in 0..9000: 0]\n  return\n}\n",
+            "3:10",
+        ),
+        (
+            "scene Room {\n  var n: u8 = 0\n  loop {\n    let l: u8[9000] = [for i in 0..9000: 0]\n    yield\n  }\n}\nstart Room\n",
+            "5:12",
+        ),
+        ("event bump(x: u8[9000])\n", "2:15"),
+        ("record Half { a: u8[5000] }\nvar h: Half[2]\n", "3:8"),
+        ("use std.grid\nvar c: grid.Cell[4097]\n", "3:8"),
+    ];
+    for (src, at) in cases {
+        let d = too_big(src);
+        assert_eq!(d.len(), 1, "{src}\n{d:#?}\n{:#?}", all(src));
+        assert!(
+            d[0].starts_with(&format!("{at} a value of ")),
+            "{src}\n{d:#?}"
+        );
+    }
+}
+
+/// A test's local is written in place too.
+#[test]
+fn a_tests_local_is_judged() {
+    let src = "scene Room {\n  loop { yield }\n}\nstart Room\ntest T \"big\" in Room {\n  let l: u8[9000] = [for i in 0..9000: 0]\n  tick 1\n}\n";
+    let d = too_big(src);
+    assert_eq!(d.len(), 1, "{d:#?}\n{:#?}", all(src));
+    assert!(d[0].starts_with("7:10 a value of u8[9000]"), "{d:#?}");
+}
+
+/// Once per cause: a written type of a record or union already too big,
+/// or of one that holds itself, is that type's; a record's own field and
+/// a union's payload are the record's or the union's, judged at its name
+/// as before.
+#[test]
+fn a_written_type_holding_a_cause_is_not_reported_again() {
+    let huge = "record Huge { x: u8[5000], y: u8[5000] }\n";
+    for place in [
+        "var h: Huge[2]\n",
+        "var h: ring<Huge, 2>\n",
+        "proc p(v: Huge[3]) {\n  return\n}\n",
+    ] {
+        let src = format!("{huge}{place}");
+        let d = too_big(&src);
+        assert_eq!(d.len(), 1, "{src}\n{d:#?}");
+        assert!(d[0].contains("record Huge"), "{src}\n{d:#?}");
+    }
+    let src = "record Q { v: u8[10], r: Q[1] }\nvar q: Q[1000]\n";
+    assert_eq!(codes(src), ["D-TYPE-HOLDS-ITSELF"], "{:#?}", all(src));
+    let d = too_big("record R { a: u8[9000] }\n");
+    assert_eq!(d.len(), 1, "{d:#?}");
+    assert!(d[0].starts_with("2:8 a value of record R"), "{d:#?}");
+    let d = too_big("union U { A(a: u8[9000]), B }\n");
+    assert_eq!(d.len(), 1, "{d:#?}");
+    assert!(d[0].starts_with("2:7 a value of union U"), "{d:#?}");
+}
+
+/// Many written types, each sized once: four times as many `var`s check
+/// in at most eight times as long.
+#[test]
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_sizing_written_types_is_linear() {
+    let mk = |n: usize| {
+        let mut src = format!("{HEAD}record E {{ v: u8[4] }}\n");
+        for i in 0..n {
+            src.push_str(&format!("var v{i}: E[8][4]\n"));
+        }
+        src
+    };
+    grows_at_most(&mk(1000), &mk(4000), 8.0);
 }
 
 /// A reference, a text, a handle and a typed index count what the backend

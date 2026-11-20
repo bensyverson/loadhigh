@@ -202,7 +202,7 @@ fn save_calls(
 }
 
 /// The item as a diagnostic names it: its keyword and name, `scene S`.
-fn item_label(item: &Item<'_>) -> String {
+pub(crate) fn item_label(item: &Item<'_>) -> String {
     let keyword = item
         .syntax()
         .significant_tokens()

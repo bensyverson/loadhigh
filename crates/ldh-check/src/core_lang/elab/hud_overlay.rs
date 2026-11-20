@@ -20,6 +20,9 @@ pub(crate) struct SceneLayer {
     pub layer: FixedLayer,
     /// The layer a text with no `on` draws on there.
     pub default: Layer,
+    /// Whether the scene owns pulse two, which an inline tone strikes
+    /// (sfx_voice.rs).
+    pub owns_pulse2: bool,
 }
 
 /// Why an overlay clause is refused: 08's wordings of D-HUD-OVERLAY.

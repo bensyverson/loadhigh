@@ -121,6 +121,11 @@ pub(crate) struct Decls<'a, 's> {
     /// Each sprite part, (sprite, part), whose enum is numbered after the
     /// declared enums (sprite_parts.rs).
     pub part_enums: Vec<(&'a str, &'a str)>,
+    /// Each `sfx` declared inline as one tone, by name, its first
+    /// declaration's (asset_members.rs; 04 §7a ▸ An inline tone): what
+    /// L-SFX-VOICE-OWNED knows strikes pulse two (sfx_voice.rs). Empty
+    /// until [`Decls::with_assets`].
+    pub tones: std::collections::HashSet<&'a str>,
 }
 
 impl<'a, 's> Decls<'a, 's> {
@@ -183,6 +188,7 @@ impl<'a, 's> Decls<'a, 's> {
             picture_tiles: HashMap::new(),
             pool_params: HashMap::new(),
             part_enums: super::sprite_parts::part_enums(syms),
+            tones: std::collections::HashSet::new(),
         }
     }
 

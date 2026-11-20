@@ -319,6 +319,7 @@ mod scene_current;
 mod seventieth_round;
 mod seventy_sixth_round;
 mod seventy_third_round;
+mod sfx_voice_owned;
 mod shadow_wording;
 mod shadows_builtin;
 mod shadows_builtin_fields;
