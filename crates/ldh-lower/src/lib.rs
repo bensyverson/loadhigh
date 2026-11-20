@@ -65,6 +65,7 @@ mod repeats;
 mod rings;
 mod routines;
 mod run_scenes;
+mod saves;
 mod scene_maps;
 mod seamless;
 mod settings;

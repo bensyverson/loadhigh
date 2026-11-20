@@ -250,8 +250,8 @@ pub struct World<'a> {
     /// ▸ start_scene): a reference made under another epoch names an actor
     /// that ended with its scene, so it reads `none`. Never traced.
     pub epoch: u32,
-    /// Save memory: each slot saved to, its `saved` vars' values (save.rs).
-    pub sram: std::collections::BTreeMap<u8, Vec<Val>>,
+    /// Save memory, the `.sav` image (save.rs).
+    pub sram: crate::save::Battery,
     /// What the current scene's bands gave each line at the last phase 6
     /// (raster.rs).
     pub bands: crate::raster::Bands,

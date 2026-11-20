@@ -1,8 +1,12 @@
-//! Leaf wSNmon: a construct the interpreter runs and the backend does not
-//! build is refused by name at its line, never lowered as something
-//! else. A `saved` var lowered as an ordinary one would start fresh on
-//! the ROM where the interpreter's `restore` brings it back.
+//! Leaf wSNmon refused a `saved` var by name, since a `saved` var lowered
+//! as an ordinary one would start fresh on the ROM where the
+//! interpreter's `restore` brings it back. Leaf YIZDr7 builds the save
+//! record (05 ▸ Save/SRAM, Revision 690; ldh-lower saves.rs): a `saved`
+//! var stays in WRAM and the record lists its tag, address and bytes. A
+//! `saved` var whose type the record cannot hold yet (a text, a union) is
+//! refused by name at its line, never saved as something else.
 
+use ldh_ir::sav;
 use ldh_lower::LowerError;
 
 use crate::support::lower_text;
@@ -10,6 +14,8 @@ use crate::support::lower_text;
 const SAVED: &str = "game P { target: dmg, edition: 1, sram: 8192 }
 var hi: u8 = 0
 var best: u8 = 0 saved
+record R { a: u8 = 1, b: i16 = 2 }
+var r: R = R() saved
 scene S {
   every frame { hi +%= 1 }
   loop { yield }
@@ -18,32 +24,89 @@ start S
 ";
 
 #[test]
-fn a_saved_var_is_refused_by_name_at_its_line() {
-    match lower_text("saved", SAVED) {
+fn saved_vars_make_the_save_record_in_declaration_order() {
+    let p = lower_text("saved", SAVED).expect("lowers");
+    let s = p.saves.expect("a save record");
+    let at = |name: &str| p.vars.iter().find(|f| f.name == name).unwrap().offset;
+    assert_eq!(s.vars.len(), 2);
+    assert_eq!(s.vars[0].tag, sav::tag("best", "u8"));
+    assert_eq!(s.vars[0].address, at("best"));
+    assert_eq!(s.vars[0].bytes, 1);
+    assert_eq!(s.vars[1].tag, sav::tag("r", "R{a:u8,b:i16}"));
+    assert_eq!(s.vars[1].address, at("r.a"));
+    assert_eq!(s.vars[1].bytes, 3);
+    assert_eq!(s.layout(), sav::Layout::new(8192, &[1, 3]).unwrap());
+}
+
+/// A program with no save RAM has no save record.
+#[test]
+fn no_save_ram_no_save_record() {
+    let text = "game P { target: dmg, edition: 1 }\nvar hi: u8 = 0\nscene S {\n  loop { yield }\n}\nstart S\n";
+    assert_eq!(lower_text("plain", text).expect("lowers").saves, None);
+}
+
+fn refused_at(name: &str, text: &str, why: &str, line: &str) {
+    match lower_text(name, text) {
         Err(LowerError::Unsupported { what, at }) => {
-            assert_eq!(what, "a `saved` var (05 ▸ Save/SRAM)");
-            assert_eq!(at, "saved.ldh:3");
+            assert!(what.contains(why), "{what}");
+            assert_eq!(at, format!("{name}.ldh:{line}"));
         }
         other => panic!("not refused: {other:?}"),
     }
 }
 
-/// The refusal is the var's, wherever it sits among the globals: one
-/// declared after the scene is found too.
 #[test]
-fn a_saved_var_declared_last_is_refused() {
+fn a_saved_text_is_refused_by_name_at_its_line() {
     let text = "game P { target: dmg, edition: 1, sram: 8192 }
+var best: u8 = 0 saved
+var name: text = \"AB\" saved
 scene S {
   loop { yield }
 }
 start S
-var best: u16 = 0 saved
 ";
-    match lower_text("late", text) {
-        Err(LowerError::Unsupported { what, at }) => {
-            assert!(what.contains("`saved` var"), "{what}");
-            assert_eq!(at, "late.ldh:6");
-        }
-        other => panic!("not refused: {other:?}"),
-    }
+    refused_at("text", text, "a `saved` var holding text", "3");
+}
+
+/// The refusal reaches a text inside a record and an array.
+#[test]
+fn a_saved_record_holding_text_is_refused() {
+    let text = "game P { target: dmg, edition: 1, sram: 8192 }
+record M { name: text, hp: u8 = 1 }
+var party: M[2] saved
+scene S {
+  loop { yield }
+}
+start S
+";
+    refused_at("party", text, "a `saved` var holding text", "3");
+}
+
+#[test]
+fn a_saved_union_is_refused_by_name() {
+    let text = "game P { target: dmg, edition: 1, sram: 8192 }
+union U { A, B(n: u8) }
+var u: U = U.A saved
+scene S {
+  loop { yield }
+}
+start S
+";
+    refused_at("union", text, "a `saved` var holding a union", "3");
+}
+
+/// Two `saved` vars whose tags collide (`vgc` and `vji` as `u8`s) cannot
+/// both be found in a slot: refused by name, at the second.
+#[test]
+fn saved_vars_whose_tags_collide_are_refused() {
+    assert_eq!(sav::tag("vgc", "u8"), sav::tag("vji", "u8"));
+    let text = "game P { target: dmg, edition: 1, sram: 8192 }
+var vgc: u8 = 0 saved
+var vji: u8 = 0 saved
+scene S {
+  loop { yield }
+}
+start S
+";
+    refused_at("tags", text, "whose tags collide", "3");
 }

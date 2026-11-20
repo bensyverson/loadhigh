@@ -13,6 +13,7 @@ mod camera;
 mod cartridge;
 mod code;
 mod maps;
+mod saves;
 mod scalar;
 mod sound;
 mod sprite_parts;
@@ -31,6 +32,7 @@ pub use code::{
     Arith, ArrayAt, Block, BlockId, Compare, Cond, EmitVia, Fading, Op, Operand, Ring, TextPiece,
 };
 pub use maps::{EditLog, LegendSpawn, Map, Point, Points, SceneMap, ShownMap};
+pub use saves::{SavedVar, Saves};
 pub use sound::Sound;
 pub use sprite_parts::{PartSlot, PartsArt, SlotObject, UNIT_BYTES};
 pub use sprites::{Anim, ArtObject, Object, Sheet, SheetArt, Sprites};
@@ -117,6 +119,9 @@ pub struct Program {
     /// The built-in text waits' sites, [`Op::TextWaitStart`]'s index.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub text_waits: Vec<TextWait>,
+    /// The `saved` vars' records and slots, when the program saves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saves: Option<Saves>,
 }
 
 /// The write queue's visible lane (04 §7; 06 ▸ Memory layout): the

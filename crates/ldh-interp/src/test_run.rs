@@ -269,6 +269,7 @@ fn one<'a>(
         scene: test.scene.map(|s| typed.scenes[s.index()].name.clone()),
         rand_seed: None,
         step_budget,
+        battery: None,
     };
     // A copy, so a power-on that stops loses none of the earlier tests'.
     let interp = Interp::ready(checked, &start).and_then(|mut i| {

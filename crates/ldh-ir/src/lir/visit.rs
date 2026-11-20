@@ -73,6 +73,17 @@ macro_rules! visit {
                             f(tile);
                         }
                         Op::ClearEdits { map, .. } => f(map),
+                        Op::Save { slot } => f(slot),
+                        Op::Restore { slot, ok } => {
+                            f(slot);
+                            if let Some(ok) = ok {
+                                f(ok);
+                            }
+                        }
+                        Op::HasSave { slot, dst } => {
+                            f(slot);
+                            f(dst);
+                        }
                         Op::PropsAt { dst, map, cx, cy } | Op::TileAt { dst, map, cx, cy } => {
                             f(dst);
                             f(map);

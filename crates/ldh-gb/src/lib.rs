@@ -48,6 +48,8 @@ mod recycle;
 mod rings;
 mod rom0;
 mod seamless;
+
+mod saves;
 mod shadows;
 mod sound;
 mod sprites;
@@ -241,6 +243,7 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     shadows::constants(&mut a, p)?;
     stream::constants(&mut a, p)?;
     points::constants(&mut a, p);
+    saves::constants(&mut a, p)?;
     embed(&mut a, RUNTIME);
     if p.queue.is_some() {
         embed(&mut a, QUEUE);
@@ -265,6 +268,9 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     }
     if rings::any(p) {
         embed(&mut a, rings::RINGS);
+    }
+    if saves::any(p) {
+        embed(&mut a, saves::SAVES);
     }
     if p.camera.is_some() {
         embed(&mut a, camera::CAMERA);
@@ -297,6 +303,7 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     arrays::data(&mut a, p, &file);
     sound::code(&mut a, p, &file);
     rings::data(&mut a, p, &file)?;
+    saves::data(&mut a, p, &file)?;
     camera::data(&mut a, p, &file);
     stream::data(&mut a, p, &file);
     points::data(&mut a, p, &file)?;

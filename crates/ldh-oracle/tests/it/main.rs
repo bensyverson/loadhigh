@@ -90,6 +90,7 @@ mod rv164_probes;
 mod rv83a_probes;
 mod rv84b_probes;
 mod rv94_probes;
+mod saves;
 mod scroller_rom;
 mod seamless;
 mod shadows_timer;

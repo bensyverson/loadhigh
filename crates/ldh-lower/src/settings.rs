@@ -3,8 +3,7 @@
 //! split at line 8N − 1, 06 ▸ Window and sprites at a split) and
 //! `messages` (text_waits.rs ▸ boxes, which refuses the boxes it does not
 //! show); every other is refused by name rather than dropped, which would
-//! build a ROM that agrees with nothing. So is a `saved` var, whose save
-//! record is not built.
+//! build a ROM that agrees with nothing.
 
 use ldh_ir::ast::Edge;
 
@@ -47,22 +46,6 @@ pub(crate) fn refuse_unbuilt(m: &Model<'_>) -> Result<(), LowerError> {
         }
     }
     Ok(())
-}
-
-/// Refuses the program's first `saved` var in declaration order: the
-/// save record (05 ▸ Save/SRAM) is not built, and a `saved` var lowered
-/// as an ordinary one would start fresh where the interpreter's
-/// `restore` brings it back.
-pub(crate) fn refuse_saved(m: &Model<'_>) -> Result<(), LowerError> {
-    let first = (m.p.globals.iter().filter(|g| g.saved))
-        .min_by_key(|g| (g.origin.file.0, g.origin.span.start));
-    match first {
-        Some(g) => Err(LowerError::Unsupported {
-            what: "a `saved` var (05 ▸ Save/SRAM)".into(),
-            at: m.at(&g.origin),
-        }),
-        None => Ok(()),
-    }
 }
 
 /// The rows scene `s`'s `hud top N` keeps for the fixed layer; 0 for none.

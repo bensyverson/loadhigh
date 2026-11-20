@@ -368,6 +368,9 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             allow_tear,
         } => crate::maps::settile(a, cx.p, map, col, row, tile, *allow_tear)?,
         Op::ClearEdits { map, allow_tear } => crate::maps::clear_edits(a, map, *allow_tear),
+        Op::Save { slot } => crate::saves::save(a, slot),
+        Op::Restore { slot, ok } => crate::saves::restore(a, slot, ok.as_ref())?,
+        Op::HasSave { slot, dst } => crate::saves::has_save(a, slot, dst)?,
         Op::Fade {
             way: Fading::Out,
             n,

@@ -297,6 +297,7 @@ impl Lower<'_> {
             (Builtin::Any | Builtin::All, [set, pred]) => {
                 self.any_all(b == Builtin::Any, set, pred, dst, o)?;
             }
+            (Builtin::Restore | Builtin::HasSave, _) => self.save_read(c, dst, o)?,
             (Builtin::Rand(Some(_)), _) => {
                 return Err(self.unsupported("a `rand` of a named stream", o));
             }

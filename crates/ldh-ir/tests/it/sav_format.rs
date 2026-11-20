@@ -1,0 +1,176 @@
+//! The `.sav` format (05 ▸ Save/SRAM, Revision 690; rulings ▸
+//! Hundred-seventh round 5): one definition the interpreter's save memory
+//! and the ROM's save code share. A header (magic, edition, slot count,
+//! stride, a checksum per slot), then each slot a run of tagged records
+//! ending with tag 0.
+
+use ldh_ir::sav::{self, Image, Layout};
+
+const SRAM: u32 = 8192;
+
+fn layout(lens: &[u16]) -> Layout {
+    Layout::new(SRAM, lens).expect("a slot fits")
+}
+
+fn rec(tag: u16, bytes: &[u8]) -> (u16, Vec<u8>) {
+    (tag, bytes.to_vec())
+}
+
+#[test]
+fn a_tag_is_never_the_end_tag_and_depends_on_name_and_type() {
+    let a = sav::tag("best", "u8");
+    assert_ne!(a, sav::END);
+    assert_ne!(
+        a,
+        sav::tag("best", "u16"),
+        "a type change gives another tag"
+    );
+    assert_ne!(a, sav::tag("worst", "u8"));
+    assert_eq!(a, sav::tag("best", "u8"), "a tag is a pure function");
+}
+
+#[test]
+fn the_stride_is_the_records_and_the_end_tag_and_slots_fill_the_first_bank() {
+    let l = layout(&[1, 2]);
+    assert_eq!(l.stride, (4 + 1) + (4 + 2) + 2);
+    // Each slot takes its stride and its checksum's two header bytes.
+    assert_eq!(
+        u32::from(l.slots),
+        ((SRAM - u32::from(sav::HEADER_FIXED)) / (u32::from(l.stride) + 2)).min(255)
+    );
+    assert_eq!(l.header_len(), sav::HEADER_FIXED + 2 * u16::from(l.slots));
+    assert_eq!(l.slot_at(0), Some(l.header_len()));
+    assert_eq!(l.slot_at(1), Some(l.header_len() + l.stride));
+    assert_eq!(l.slot_at(l.slots), None);
+}
+
+#[test]
+fn a_32k_save_ram_lays_slots_in_its_first_bank_alone() {
+    let a = Layout::new(32768, &[100]).unwrap();
+    let b = Layout::new(8192, &[100]).unwrap();
+    assert_eq!(a, b);
+}
+
+#[test]
+fn a_record_past_the_bank_has_no_layout() {
+    assert_eq!(Layout::new(SRAM, &[8192]), None);
+}
+
+#[test]
+fn a_save_writes_the_header_the_records_and_the_slot_checksum() {
+    let l = layout(&[1, 2]);
+    let mut img = Image::blank(SRAM);
+    let records = [rec(0x1234, &[7]), rec(0xBEEF, &[1, 2])];
+    assert!(img.save(l, 1, &records));
+    let b = img.bytes();
+    assert_eq!(b.len(), SRAM as usize);
+    assert_eq!(&b[0..4], &sav::MAGIC);
+    assert_eq!(b[4], sav::EDITION);
+    assert_eq!(b[5], l.slots);
+    assert_eq!(u16::from_le_bytes([b[6], b[7]]), l.stride);
+    let at = usize::from(l.slot_at(1).unwrap());
+    let region = &b[at..at + usize::from(l.stride)];
+    assert_eq!(
+        region,
+        &[0x34, 0x12, 1, 0, 7, 0xEF, 0xBE, 2, 0, 1, 2, 0, 0],
+        "tag, length and value, little-endian, then tag 0"
+    );
+    let sum = u16::from_le_bytes([b[8 + 2], b[8 + 2 + 1]]);
+    assert_eq!(sum, sav::checksum(region));
+    assert_ne!(sum, 0, "0 marks a slot with no save");
+    // The first save writes every other slot's checksum 0: no save.
+    assert_eq!(u16::from_le_bytes([b[8], b[9]]), 0);
+}
+
+#[test]
+fn has_save_and_restore_read_back_a_good_slot_and_refuse_others() {
+    let l = layout(&[1]);
+    let mut img = Image::blank(SRAM);
+    assert!(!img.has_save(0), "blank save RAM holds no save");
+    assert_eq!(img.restore(0), None);
+    assert!(img.save(l, 0, &[rec(9, &[42])]));
+    assert!(img.has_save(0));
+    assert!(!img.has_save(1));
+    assert_eq!(img.restore(0), Some(vec![rec(9, &[42])]));
+    assert_eq!(img.restore(1), None);
+}
+
+#[test]
+fn a_bad_checksum_holds_no_save() {
+    let l = layout(&[1]);
+    let mut img = Image::blank(SRAM);
+    img.save(l, 0, &[rec(9, &[42])]);
+    let mut bytes = img.bytes().to_vec();
+    let at = usize::from(l.slot_at(0).unwrap()) + 4;
+    bytes[at] ^= 1;
+    let img = Image::from_bytes(bytes);
+    assert!(!img.has_save(0));
+    assert_eq!(img.restore(0), None);
+}
+
+#[test]
+fn a_slot_past_the_count_is_never_saved() {
+    let l = layout(&[4000]);
+    assert_eq!(l.slots, 2);
+    let mut img = Image::blank(SRAM);
+    assert!(!img.save(l, 2, &[rec(9, &[0; 4000])]));
+    assert_eq!(img.bytes(), Image::blank(SRAM).bytes(), "nothing written");
+    assert!(!img.has_save(2));
+}
+
+#[test]
+fn a_save_under_another_layout_starts_the_header_over_and_drops_old_slots() {
+    let old = layout(&[1]);
+    let mut img = Image::blank(SRAM);
+    img.save(old, 0, &[rec(9, &[1])]);
+    img.save(old, 1, &[rec(9, &[2])]);
+    // A rebuild adds a saved var: slot 0 still restores by the header's own
+    // layout, its unknown tag skipped by the reader.
+    assert_eq!(img.restore(1), Some(vec![rec(9, &[2])]));
+    let new = layout(&[1, 2]);
+    img.save(new, 0, &[rec(9, &[3]), rec(10, &[4, 5])]);
+    assert_eq!(img.bytes()[5], new.slots);
+    assert!(img.has_save(0));
+    assert!(!img.has_save(1), "the old layout's slot 1 is gone");
+}
+
+#[test]
+fn an_image_round_trips_through_its_bytes() {
+    let l = layout(&[2]);
+    let mut img = Image::blank(SRAM);
+    img.save(l, 3, &[rec(77, &[1, 2])]);
+    let again = Image::from_bytes(img.bytes().to_vec());
+    assert_eq!(again.restore(3), Some(vec![rec(77, &[1, 2])]));
+}
+
+#[test]
+fn a_record_running_past_its_slot_ends_the_walk() {
+    // A foreign writer's slot whose checksum holds but whose record claims
+    // more bytes than the slot has: the reader stops before it.
+    let l = layout(&[1, 1]);
+    let mut img = Image::blank(SRAM);
+    img.save(l, 0, &[rec(9, &[1]), rec(10, &[2])]);
+    let mut bytes = img.bytes().to_vec();
+    let at = usize::from(l.slot_at(0).unwrap());
+    bytes[at + 5 + 2] = 200; // the second record's length
+    let region = bytes[at..at + usize::from(l.stride)].to_vec();
+    let sum = sav::checksum(&region).to_le_bytes();
+    bytes[8] = sum[0];
+    bytes[9] = sum[1];
+    let img = Image::from_bytes(bytes);
+    assert_eq!(img.restore(0), Some(vec![rec(9, &[1])]));
+}
+
+#[test]
+fn a_header_whose_slot_runs_past_the_bank_holds_no_save_there() {
+    let mut bytes = vec![0u8; SRAM as usize];
+    bytes[..4].copy_from_slice(&sav::MAGIC);
+    bytes[4] = sav::EDITION;
+    bytes[5] = 255;
+    bytes[6] = 0xFF;
+    bytes[7] = 0xFF;
+    let img = Image::from_bytes(bytes);
+    assert!(!img.has_save(0));
+    assert!(!img.has_save(200));
+    assert_eq!(img.restore(3), None);
+}

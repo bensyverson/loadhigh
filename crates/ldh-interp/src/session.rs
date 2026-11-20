@@ -28,6 +28,9 @@ pub struct RunOptions {
     /// The steps one tick may run before it stops with
     /// [`crate::Limit::StepBudget`] (rulings ▸ Seventy-third round 9).
     pub step_budget: u32,
+    /// The save memory at power-on, a `.sav` image (05 ▸ Save/SRAM), as a
+    /// battery keeps it; None for none.
+    pub battery: Option<Vec<u8>>,
 }
 
 impl Default for RunOptions {
@@ -36,6 +39,7 @@ impl Default for RunOptions {
             scene: None,
             rand_seed: None,
             step_budget: STEPS_PER_TICK,
+            battery: None,
         }
     }
 }

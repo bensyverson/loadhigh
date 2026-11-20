@@ -21,7 +21,7 @@ pub(crate) fn lower(
 ) -> Result<lir::Program, LowerError> {
     let m = Model::new(checked)?;
     crate::settings::refuse_unbuilt(&m)?;
-    crate::settings::refuse_saved(&m)?;
+    crate::saves::refuse_unsaveable(&m)?;
     crate::seamless::refuse_unbuilt(&m)?;
     let target = m.p.game.as_ref().map_or(ast::Target::Dmg, |g| g.target);
     let profile = target.profile();
@@ -458,5 +458,6 @@ pub(crate) fn lower(
         camera,
         cartridge: lir::Cartridge::of(m.p.game.as_ref()),
         text_waits: literals.waits,
+        saves: crate::saves::saves(&m, &statics)?,
     })
 }

@@ -174,7 +174,8 @@ impl<'a> Interp<'a> {
                 .map_err(|_| Unsupported::new("an rng seeded 0 (D-RNG-SEED-ZERO)", r.name))?;
             rng.push(s);
         }
-        let world = blank_world(&model, start, rng, options.step_budget);
+        let mut world = blank_world(&model, start, rng, options.step_budget);
+        world.sram = save::Battery::given(options.battery.clone());
         Ok(Interp { model, world })
     }
 
@@ -214,6 +215,16 @@ impl<'a> Interp<'a> {
         world.flush_through = Some(0);
         screen::cut_draw(&model, &mut world);
         Ok(Interp { model, world })
+    }
+
+    /// The save memory's bytes, the `.sav` image (05 ▸ Save/SRAM): None
+    /// until a save writes it, or when the run was given no battery.
+    pub fn battery(&self) -> Option<&[u8]> {
+        self.world
+            .sram
+            .image
+            .as_ref()
+            .map(ldh_ir::sav::Image::bytes)
     }
 
     /// Runs one tick with `held` the buttons held: phases 1 to 6 (04 ▸ 3).

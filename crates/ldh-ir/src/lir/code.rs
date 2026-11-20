@@ -269,6 +269,14 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "is_false")]
         allow_tear: bool,
     },
+    /// `save(slot)` (05 ▸ Save/SRAM): the `saved` vars into the slot of
+    /// SRAM, in ldh-ir's `.sav` format ([`super::Program::saves`]).
+    Save { slot: Operand },
+    /// `restore(slot)`: each `saved` var whose record the slot holds takes
+    /// it; `ok` = 1, or 0 and nothing written for a slot with no good save.
+    Restore { slot: Operand, ok: Option<Operand> },
+    /// `dst = has_save(slot)`.
+    HasSave { slot: Operand, dst: Operand },
     /// `dst = array[index]` (patterns.md Errata 46): element `index`, a
     /// one-byte value, of an array of `dst`'s type, its elements `dst`'s
     /// width apart. `dst` is a `Tmp` or an `Abs`. The ROM does not check

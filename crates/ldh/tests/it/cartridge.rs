@@ -53,10 +53,14 @@ fn header_of(name: &str, manifest: &str) -> Option<(u8, u8)> {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return None;
     };
-    // The backend refuses a `saved` var until the save record is built
-    // (leaf wSNmon), and the header follows `sram:` alone, so no build
-    // here saves.
-    let body = BODY.replace(" saved", "");
+    // A game that saves declares `sram:` (D-SAVE-NEEDS-SRAM), so one that
+    // does not drops the `saved`; one that does builds its save record
+    // (leaf YIZDr7).
+    let body = if manifest.contains("sram:") {
+        BODY.to_owned()
+    } else {
+        BODY.replace(" saved", "")
+    };
     let (code, v, dir) = build(&bin, name, &format!("{manifest}\n{body}"));
     assert_eq!(code, Some(0), "{v}");
     Some(header(&dir))

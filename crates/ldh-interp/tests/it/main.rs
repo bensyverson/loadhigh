@@ -113,6 +113,7 @@ mod rv93_probes;
 mod rv95_probes;
 mod rv97_probes;
 mod rv99_probes;
+mod sav_image;
 mod saved;
 mod say_length;
 mod say_share;

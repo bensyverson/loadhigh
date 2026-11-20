@@ -91,6 +91,15 @@ fn rom_class_counts_the_camera_bounds_and_stream_maps_as_tables() {
     }
 }
 
+/// The save record's header and table (ldh-gb saves.rs) are data.
+#[test]
+fn rom_class_counts_the_save_record_as_tables() {
+    assert_eq!(
+        ldh_gb::rom_class("g.ldh:1:save record"),
+        ldh_gb::RomClass::Tables
+    );
+}
+
 #[test]
 fn map_use_reads_each_bank_by_class_and_the_ram_regions() {
     let u = map_use(MAP, 8192, 127).expect("a map with ROM banks");
