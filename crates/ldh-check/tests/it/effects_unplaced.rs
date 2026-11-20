@@ -189,7 +189,7 @@ fn task_reading_it_in_an_all_predicate_is_complete_and_names_the_field() {
             owner: "K".into(),
             field: "hp".into(),
         };
-        assert!(t.reads.contains(&want), "{t:?}");
+        assert!(t.reads().any(|t| t == &want), "{t:?}");
         assert!(t.complete, "{t:?}");
     });
 }

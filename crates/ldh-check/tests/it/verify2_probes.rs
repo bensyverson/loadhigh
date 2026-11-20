@@ -123,7 +123,7 @@ fn pool_loop_write_is_in_the_facts_or_they_are_incomplete() {
     let parses = [parse_ok(src)];
     let checked = ldh_check::check(&parses);
     let e = checked.program.effects.callable("nudge").unwrap();
-    assert!(!e.writes.is_empty() || !e.complete, "{e:?}");
+    assert!(e.writes().next().is_some() || !e.complete, "{e:?}");
 }
 
 // ---- the fix's text ---------------------------------------------------------

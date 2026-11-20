@@ -92,7 +92,10 @@ impl<'a> Walker<'_, 'a> {
         for (i, a) in args.children().enumerate() {
             if i == 0 {
                 let ty = self.element_ty(a);
-                it = Some(self.scope.open_it(ty));
+                let origin = Arg::cast(a)
+                    .and_then(|a| a.value())
+                    .and_then(|e| self.scope.origin(e.syntax()));
+                it = Some(self.scope.open_it(ty, origin));
                 self.queue(a, CallPos::Inner, false);
             } else {
                 self.queue_in(a, CallPos::Inner, true, it);

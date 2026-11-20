@@ -12,10 +12,12 @@
 //! does not write is refused in the third wording (question 272 (1)) when
 //! the callee, or a callee of its, writes through that parameter (question
 //! 524 (b); facts.rs ▸ Effects::param_writes): the callee would read its
-//! own writes through it. An actor argument against
-//! the callee's facts is not checked (question 272 (2); the facts name an
-//! actor's field by kind, so a write through the callee's own parameter
-//! would overlap its argument). A call exclusivity.rs
+//! own writes through it. An actor or pool argument is checked against
+//! the callee's second fact set, the accesses not made through an actor
+//! or pool parameter (question 272 (2); facts.rs ▸ Effects::foreign), by
+//! what its parameter's type reaches ([`actor_overlap`]): the facts name
+//! an actor's field by kind, so against every access a write through the
+//! callee's own parameter would overlap its argument. A call exclusivity.rs
 //! already refused for overlapping arguments is left to it
 //! ([`CheckedProgram::exclusive_calls`]): one call, one D-EXCLUSIVITY.
 //!
@@ -24,14 +26,20 @@
 //! field of any actor of a kind overlaps that field of every actor of it:
 //! conservative, as a dynamic index is (03 ▸ Parameters).
 
+use std::collections::HashSet;
+
 use ldh_diag::{Code, Diagnostic};
 
 use super::body::Body;
 use super::callables::Context;
+use super::calls::Call;
 use super::facts::{SourceRange, Target};
+use super::local::ActorArg;
 use super::local::Local;
+use super::paths::actor_field;
 use crate::program::{CheckedProgram, NodeKey};
 use crate::symbols::Def;
+use crate::ty::Ty;
 
 /// The calls in body `b` (whose own facts are `l`) that pass a place the
 /// callee writes by value.
@@ -93,7 +101,136 @@ pub(crate) fn check(
         reported.push(p.call);
         out.push(d.with_item(b.label.clone()));
     }
+    for a in &l.actor_args {
+        if reported.contains(&a.call) {
+            continue;
+        }
+        let call = &l.calls[a.call];
+        if program
+            .exclusive_calls
+            .contains(&NodeKey::of(b.file, call.node))
+        {
+            continue;
+        }
+        let Some(d) = actor_overlap(program, ctx, b, call, a) else {
+            continue;
+        };
+        reported.push(a.call);
+        out.push(d.with_item(b.label.clone()));
+    }
     out
+}
+
+/// D-EXCLUSIVITY for actor or pool argument `a` of `call` against the
+/// callee's second fact set (question 272 (2); facts.rs ▸
+/// Effects::foreign): in the second wording, a place the callee writes
+/// not through a parameter that the argument's actor has within what the
+/// parameter's type reaches; in the third, such a place the callee reads
+/// when it writes that field through the parameter (question 737's
+/// recommended reading, as question 524 (b) reads an `inout` argument).
+/// A task is judged too: it copies a by-value argument, never an actor.
+fn actor_overlap(
+    program: &CheckedProgram<'_>,
+    ctx: &Context<'_, '_>,
+    b: &Body<'_>,
+    call: &Call<'_>,
+    a: &ActorArg<'_>,
+) -> Option<Diagnostic> {
+    let e = ctx.callable(call.name)?;
+    let actor = element(&a.ty)?;
+    let protocol = parameter_protocol(&a.param_ty);
+    let reaches = |t: &Target| reaches(program, t, actor, protocol);
+    let (start, end) = call.node.range();
+    let span = b.parse.span(start, end);
+    // Actors' fields alone, so a callee chain over globals costs nothing
+    // here; the fields written through the parameter only when a read
+    // could need them.
+    if let Some(written) = e.foreign_field_writes().find(|t| reaches(t)) {
+        return Some(
+            Diagnostic::from_catalog_also(
+                Code::Exclusivity,
+                span,
+                &[
+                    ("call", call.node.text()),
+                    ("written", &written.to_string()),
+                    ("callee", call.name),
+                    ("beside", a.arg.text()),
+                ],
+            )
+            .expect("08's second wording for D-EXCLUSIVITY"),
+        );
+    }
+    let mut reads = e.foreign_field_reads().filter(|t| reaches(t)).peekable();
+    reads.peek()?;
+    let through: HashSet<&str> = e
+        .writes_through(a.param)
+        .filter_map(|(w, _)| field_name(w))
+        .collect();
+    let read = reads.find(|t| field_name(t).is_some_and(|f| through.contains(f)))?;
+    Some(
+        Diagnostic::from_catalog_alternative(
+            Code::Exclusivity,
+            1,
+            span,
+            &[
+                ("call", call.node.text()),
+                ("passed", a.arg.text()),
+                ("callee", call.name),
+                ("read", &read.to_string()),
+            ],
+        )
+        .expect("08's third wording for D-EXCLUSIVITY"),
+    )
+}
+
+/// The kind or protocol an actor or pool argument of type `ty` names an
+/// actor of; None for a type that names none (Unknown).
+fn element(ty: &Ty) -> Option<&Ty> {
+    match ty {
+        Ty::Optional(t) | Ty::Array(t, _) => element(t),
+        Ty::Kind(_) | Ty::Protocol(_) => Some(ty),
+        _ => None,
+    }
+}
+
+/// The protocol an actor or pool parameter of type `ty` is typed with,
+/// which bounds what it reaches: None for a kind, the whole actor.
+fn parameter_protocol(ty: &Ty) -> Option<&str> {
+    match ty {
+        Ty::Optional(t) | Ty::Array(t, _) => parameter_protocol(t),
+        Ty::Protocol(p) => Some(p),
+        _ => None,
+    }
+}
+
+/// The field a target names, for an actor's or a protocol's field.
+fn field_name(t: &Target) -> Option<&str> {
+    match t {
+        Target::Field { field, .. } | Target::ProtocolField { field, .. } => Some(field),
+        _ => None,
+    }
+}
+
+/// Whether place `t` is a field of the actor `actor` (a kind or protocol
+/// type) that a parameter typed with `protocol` reaches: through a
+/// protocol only the protocol's fields and the root `Actor`'s, through a
+/// kind the whole actor (03 ▸ Parameters ▸ Exclusivity; exclusivity.rs ▸
+/// out_of_reach for the same bound between two arguments).
+fn reaches(program: &CheckedProgram<'_>, t: &Target, actor: &Ty, protocol: Option<&str>) -> bool {
+    let Some(field) = field_name(t) else {
+        return false;
+    };
+    if let Some(p) = protocol {
+        let in_protocol = program
+            .symbols
+            .protocols
+            .get(p)
+            .is_some_and(|fs| fs.iter().any(|f| f.name == field));
+        if !in_protocol && crate::builtins::actor_field(field).is_none() {
+            return false;
+        }
+    }
+    actor_field(actor, field).is_some_and(|mine| overlaps(program, t, &mine))
 }
 
 /// Each argument of a body's calls bound to an `inout` parameter without
@@ -148,7 +285,7 @@ fn lent_read<'e>(
     if !e.param_writes.iter().any(|p| p == param) {
         return None;
     }
-    e.reads.iter().find(|r| overlaps(program, r, target))
+    e.reads().find(|r| overlaps(program, r, target))
 }
 
 /// The first place callable `callee` writes, its callees' writes included,
@@ -162,8 +299,7 @@ fn callee_write<'e>(
     target: &Target,
 ) -> Option<&'e Target> {
     ctx.callable(callee)?
-        .writes
-        .iter()
+        .writes()
         .map(|(w, _)| w)
         .find(|w| overlaps(program, w, target))
 }

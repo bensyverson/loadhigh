@@ -372,7 +372,7 @@ fn rv31_a_read_through_two_links_reads_the_far_field() {
         owner: "Foe".into(),
         field: "hp".into(),
     };
-    assert!(r.reads.contains(&hp), "{r:?}");
+    assert!(r.reads().any(|t| t == &hp), "{r:?}");
 }
 
 /// P6: the head of a whole right-hand side's `??` may be a proc, in an

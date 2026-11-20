@@ -12,7 +12,10 @@ use super::Walker;
 use crate::arg_binding::param_for;
 use crate::effects::calls::Call;
 use crate::effects::facts::{Device, Target};
+use crate::effects::scope::passes_identity;
 use crate::effects::storage::Storage;
+use crate::symbols::FieldSig;
+use crate::ty::Ty;
 
 /// An argument naming `target`, at `arg`, of the call at index `call` of
 /// the body's calls.
@@ -25,6 +28,24 @@ pub(crate) struct Passed<'a> {
     pub lent: bool,
     /// The callee's parameter it binds.
     pub param: &'a str,
+}
+
+/// An argument, at `arg`, of the call at index `call` of the body's calls,
+/// bound to the callee's actor or pool parameter `param`.
+pub(crate) struct ActorArg<'a> {
+    pub call: usize,
+    pub arg: Node<'a>,
+    pub param: &'a str,
+    /// The parameter's type, which bounds what the callee reaches through
+    /// it (03 ▸ Parameters ▸ Exclusivity).
+    pub param_ty: Ty,
+    /// The caller's own actor or pool parameter whose actor the argument
+    /// names, if any: the callee's accesses through `param` are the
+    /// caller's through it (closure.rs).
+    pub via: Option<&'a str>,
+    /// The argument's type: an actor reference or a pool, Unknown where
+    /// the checker records none.
+    pub ty: Ty,
 }
 
 impl<'a> Walker<'_, 'a> {
@@ -55,7 +76,8 @@ impl<'a> Walker<'_, 'a> {
                 }
                 continue;
             }
-            if !param.marked && param.ty.is_actor_ref() {
+            if !param.marked && passes_identity(&param.ty) {
+                self.actor_arg(index, a, param);
                 continue;
             }
             let Some(e) = a.value().map(|v| v.syntax()) else {
@@ -75,6 +97,27 @@ impl<'a> Walker<'_, 'a> {
                 self.out.passed.push(p);
             }
         }
+    }
+
+    /// Argument `a` of the call at `index`, bound to actor or pool
+    /// parameter `param`: the actor or actors the callee reaches through
+    /// that parameter (question 272 (2)).
+    fn actor_arg(&mut self, index: usize, a: Arg<'a>, param: &FieldSig<'a>) {
+        let Some(e) = a.value().map(|v| v.syntax()) else {
+            return;
+        };
+        let ty = match self.scope.ty(e) {
+            Ty::Unknown => self.scope.name_ty(e),
+            t => t,
+        };
+        self.out.actor_args.push(ActorArg {
+            call: index,
+            arg: e,
+            param: param.name,
+            param_ty: param.ty.clone(),
+            via: self.scope.origin(e),
+            ty,
+        });
     }
 
     /// Where the place value `e` names lands; None for a value that names

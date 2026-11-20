@@ -80,7 +80,7 @@ fn writes_and_reads_name_globals_fields_and_devices() {
             field: "hits".into()
         }));
         assert!(hurt.writes_target(&Target::Device(Device::Sound)));
-        assert!(hurt.reads.contains(&Target::Global("lives".into())));
+        assert!(hurt.reads().any(|t| t == &Target::Global("lives".into())));
         assert!(!hurt.writes_target(&Target::Global("lives".into())));
         let outer = f.callable("outer").unwrap();
         assert!(outer.writes_target(&Target::Global("hp".into())));

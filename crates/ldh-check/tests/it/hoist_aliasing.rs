@@ -231,7 +231,7 @@ fn a_write_through_an_actor_ref_names_the_kind_field() {
     facts(&src, |f| {
         let p = f.callable("hurt").unwrap();
         assert!(p.writes_target(&want), "{p:?}");
-        assert!(p.reads.contains(&want), "{p:?}");
+        assert!(p.reads().any(|t| t == &want), "{p:?}");
         assert!(p.complete, "{p:?}");
     });
 }

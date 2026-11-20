@@ -6,8 +6,9 @@
 //! writes is refused from the effect facts (effects/by_value.rs), which
 //! skips a call refused here, and so is an `inout` argument overlapping a
 //! place the callee reads while it writes through that parameter (question
-//! 272 (1), question 524); an actor argument overlapping a field the callee
-//! reads or writes is not checked yet (question 272 (2)). Each argument
+//! 272 (1), question 524), and an actor or pool argument overlapping a
+//! field the callee reads or writes not through a parameter (question 272
+//! (2); effects/by_value.rs ▸ actor_overlap). Each argument
 //! binds its parameter by label or else by position (arg_binding.rs ▸
 //! param_for).
 

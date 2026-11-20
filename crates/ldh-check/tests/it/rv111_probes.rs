@@ -253,11 +253,14 @@ fn prerelease_rv111_f2_a_chain_of_defaults_is_linear() {
 
 /// The record chain built in a body: since leaf `Tm5MuV` a construction
 /// runs its left-out defaults in the effect facts (effects/starts.rs), so
-/// each default of the chain holds its transitive reads, as each fn of the
-/// fn chain below does. Red for the same reason (closure.rs ▸ close_one).
+/// each default of the chain held its transitive reads, as each fn of the
+/// fn chain below did (closure.rs ▸ close_one); measured 2026-11-19,
+/// debug, M5 Pro, 496 / 5555 ms at 1000 / 4000. Fixed: each body's closed
+/// reads and writes share its callees' (effects/closed.rs; leaf `J5Ak0Y`),
+/// 209 / 849 ms after.
 #[test]
-#[ignore = "rv111 F2: the effect facts' transitive sets are quadratic in a chain of defaults a body runs (leaf Tm5MuV)"]
-fn rv111_record_chain_built_in_a_body_is_linear() {
+#[ignore = "pre-release: measures time"]
+fn prerelease_rv111_record_chain_built_in_a_body_is_linear() {
     let built = |n| {
         format!(
             "{}fn mk() -> u8 {{\n  let r = R0()\n  return r.x\n}}\n",
@@ -271,18 +274,67 @@ fn rv111_record_chain_built_in_a_body_is_linear() {
 }
 
 /// The fn chain, quadratic before 47db2cba too, is linear as well (the
-/// fix's criterion; this probe asserted nothing as written). Red: the
-/// start rules' walk is linear (the record chain above walks fn and
-/// default bodies alike), but the effect facts hold each callable's
+/// fix's criterion; this probe asserted nothing as written). It was red:
+/// the start rules' walk is linear (the record chain above walks fn and
+/// default bodies alike), but the effect facts held each callable's
 /// transitive reads, n²/2 of them in this chain; measured 2026-11-15,
 /// debug, load ~7, 665 / 8037 ms at 1000 / 4000, every sample of a
-/// `sample` window in effects/closure.rs ▸ close_one. So it is a red
-/// probe, not in the pre-release suite, until the facts change.
+/// `sample` window in effects/closure.rs ▸ close_one (670 / 6658 ms on
+/// 2026-11-19, M5 Pro). Fixed as the record chain above: 194 / 793 ms.
 #[test]
-#[ignore = "rv111 F2: the effect facts' transitive sets are quadratic in a fn chain (leaf W65KRc's note)"]
-fn rv111_fn_chain_is_linear() {
+#[ignore = "pre-release: measures time"]
+fn prerelease_rv111_fn_chain_is_linear() {
     let small = millis(&fn_chain(1000)).max(20);
     let big = millis(&fn_chain(4000));
     eprintln!("fn chain 1000: {small} ms, 4000: {big} ms");
+    assert!(big <= small * 8, "1000: {small} ms, 4000: {big} ms");
+}
+
+/// The shared sets nest as deep as the chain (effects/closed.rs), so
+/// dropping them must not recurse once per callee: a chain longer than the
+/// test thread's stack allows of nested drops still checks (leaf
+/// `J5Ak0Y`). Pre-release for its time, about 4 s in a debug build.
+#[test]
+#[ignore = "pre-release: a long chain takes seconds to check"]
+fn prerelease_rv111_a_long_fn_chain_drops_within_the_stack() {
+    let src = fn_chain(30_000);
+    let parses = [ldh_syntax::check("t.ldh", &src)];
+    let _ = ldh_check::check(&parses);
+}
+
+/// `n` scenes, each with one field, and a chain of `n` fns, each naming
+/// one scene's field and calling the next; a top-level `var` calls the
+/// first, so D-SCENE-NOT-CURRENT follows the whole chain from it.
+fn scene_field_chain(n: usize) -> String {
+    let mut s = String::new();
+    for i in 0..n {
+        s.push_str(&format!(
+            "scene S{i} {{\n  v: u8 = {}\n  loop {{ yield }}\n}}\n",
+            i % 200
+        ));
+    }
+    for i in 0..n {
+        if i + 1 < n {
+            s.push_str(&format!(
+                "fn f{i}() -> u8 {{\n  return S{i}.v + f{}()\n}}\n",
+                i + 1
+            ));
+        } else {
+            s.push_str(&format!("fn f{i}() -> u8 {{\n  return S{i}.v\n}}\n"));
+        }
+    }
+    s.push_str("var top: u8 = f0()\nstart S0\n");
+    s
+}
+
+/// scene_current_calls.rs ▸ body_names copies each callable's transitive
+/// scene-field names into its own list, as the effect facts copied reads
+/// (leaf `J5Ak0Y`'s second half).
+#[test]
+#[ignore = "pre-release: measures time"]
+fn prerelease_rv111_scene_field_chain_is_linear() {
+    let small = millis(&scene_field_chain(1000)).max(20);
+    let big = millis(&scene_field_chain(4000));
+    eprintln!("scene field chain 1000: {small} ms, 4000: {big} ms");
     assert!(big <= small * 8, "1000: {small} ms, 4000: {big} ms");
 }

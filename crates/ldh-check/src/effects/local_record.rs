@@ -3,7 +3,7 @@
 
 use ldh_syntax::ast::{Node, Place};
 
-use super::Walker;
+use super::{Through, Walker};
 use crate::effects::facts::Target;
 use crate::effects::site::{Event, StmtSite};
 use crate::effects::storage::Storage;
@@ -53,6 +53,12 @@ impl<'a> Walker<'_, 'a> {
     }
 
     pub(super) fn write(&mut self, t: Target, at: Node<'a>) {
+        self.write_via(t, at, None);
+    }
+
+    /// A write of `t` at `at`, made through actor or pool parameter `via`
+    /// if it names one, else in the second fact set (local.rs ▸ Through).
+    pub(super) fn write_via(&mut self, t: Target, at: Node<'a>, via: Option<&'a str>) {
         if let Target::Param(n) = &t
             && !self.forwarding
             && !self.out.param_writes.contains(n)
@@ -62,29 +68,73 @@ impl<'a> Walker<'_, 'a> {
         if self.writes_mid_statement(at) {
             self.event(Event::Write(t.clone()));
         }
+        match via {
+            None if self.foreign_written.insert(t.clone()) => {
+                self.out.foreign_writes.push((t.clone(), at));
+            }
+            Some(p) if self.through_seen.insert((p, t.clone(), true)) => {
+                self.through(p).writes.push((t.clone(), at));
+            }
+            _ => {}
+        }
         if self.written.insert(t.clone()) {
             self.out.writes.push((t, at));
         }
     }
 
     pub(super) fn read(&mut self, t: Target) {
+        self.read_via(t, None);
+    }
+
+    /// A read of `t`, through actor or pool parameter `via` if it names
+    /// one.
+    pub(super) fn read_via(&mut self, t: Target, via: Option<&'a str>) {
         self.event(Event::Read(t.clone()));
+        match via {
+            None if self.foreign_read.insert(t.clone()) => {
+                self.out.foreign_reads.push(t.clone());
+            }
+            Some(p) if self.through_seen.insert((p, t.clone(), false)) => {
+                self.through(p).reads.push(t.clone());
+            }
+            _ => {}
+        }
         if self.read.insert(t.clone()) {
             self.out.reads.push(t);
         }
     }
 
+    /// The accesses through parameter `p`, opened at its first.
+    fn through(&mut self, p: &'a str) -> &mut Through<'a> {
+        let i = match self.out.through.iter().position(|t| t.param == p) {
+            Some(i) => i,
+            None => {
+                self.out.through.push(Through {
+                    param: p,
+                    writes: Vec::new(),
+                    reads: Vec::new(),
+                });
+                self.out.through.len() - 1
+            }
+        };
+        &mut self.out.through[i]
+    }
+
     pub(super) fn read_storage(&mut self, s: Storage) {
+        self.read_storage_via(s, None);
+    }
+
+    pub(super) fn read_storage_via(&mut self, s: Storage, via: Option<&'a str>) {
         match s {
-            Storage::Target(t) => self.read(t),
+            Storage::Target(t) => self.read_via(t, via),
             Storage::Local(n) => self.event(Event::ReadLocal(n)),
             Storage::Unknown => self.incomplete(),
         }
     }
 
-    pub(super) fn write_storage(&mut self, s: Storage, at: Node<'a>) {
+    fn write_storage_via(&mut self, s: Storage, at: Node<'a>, via: Option<&'a str>) {
         match s {
-            Storage::Target(t) => self.write(t, at),
+            Storage::Target(t) => self.write_via(t, at, via),
             Storage::Local(n) if self.writes_mid_statement(at) => self.event(Event::WriteLocal(n)),
             Storage::Local(_) => {}
             Storage::Unknown => self.incomplete(),
@@ -101,22 +151,70 @@ impl<'a> Walker<'_, 'a> {
 
     /// Written place `p`, written at `at`: the references it goes through
     /// are read now, before anything after them in the statement, and
-    /// where it lands is returned.
-    pub(super) fn place_write(&mut self, p: Place<'a>, at: Node<'a>) -> Storage {
+    /// where it lands is returned, with the actor or pool parameter the
+    /// write is made through, if any.
+    pub(super) fn place_write(&mut self, p: Place<'a>, at: Node<'a>) -> (Storage, Option<&'a str>) {
         let (to, through) = self.scope.place(p);
-        self.land(to.clone(), through, at, p.0.text());
-        to
+        let base = p.base().map_or("", |b| b.text);
+        let via = Via::of(&self.scope, self.resolution(p.0), base, &through, &to);
+        self.land_via(to.clone(), through, at, p.0.text(), via);
+        let to_via = via.and_then(|v| (v.at == usize::MAX).then_some(v.param));
+        (to, to_via)
     }
 
-    /// A write at `at` that reads `through` to land at `to`; `text` names
-    /// the place written.
-    pub(super) fn land(&mut self, to: Storage, through: Vec<Storage>, at: Node<'a>, text: &'a str) {
-        for s in through {
-            self.read_storage(s);
+    /// A write at `at` that reads `through` to land at `to`, the storage
+    /// `via` names reached through its parameter; `text` names the place
+    /// written.
+    pub(super) fn land_via(
+        &mut self,
+        to: Storage,
+        through: Vec<Storage>,
+        at: Node<'a>,
+        text: &'a str,
+        via: Option<Via<'a>>,
+    ) {
+        for (k, s) in through.into_iter().enumerate() {
+            self.read_storage_via(s, Via::at(via, k));
         }
         match to {
             Storage::Unknown => self.unplaced(at, text),
-            to => self.write_storage(to, at),
+            to => self.write_storage_via(to, at, Via::at(via, usize::MAX)),
         }
+    }
+}
+
+/// Which storage of a path is reached through an actor or pool parameter:
+/// the first actor field the path dereferences, when its base names one of
+/// the parameter's actors (scope.rs ▸ name_origin). `at` indexes the
+/// path's storages before where it lands; `usize::MAX` is where it lands.
+#[derive(Clone, Copy)]
+pub(super) struct Via<'a> {
+    pub param: &'a str,
+    pub at: usize,
+}
+
+impl<'a> Via<'a> {
+    /// For a path from `base` (resolved as `res`) that reads `through`
+    /// and lands at `to`.
+    pub(super) fn of(
+        scope: &crate::effects::scope::Scope<'_, 'a>,
+        res: Option<&Resolution>,
+        base: &str,
+        through: &[Storage],
+        to: &Storage,
+    ) -> Option<Self> {
+        let param = scope.name_origin(res, base)?;
+        let target = |s: &Storage| matches!(s, Storage::Target(_));
+        let at = match through.iter().position(target) {
+            Some(k) => k,
+            None if target(to) => usize::MAX,
+            None => return None,
+        };
+        Some(Via { param, at })
+    }
+
+    /// The parameter storage `k` is reached through, if it is `via`'s.
+    fn at(via: Option<Self>, k: usize) -> Option<&'a str> {
+        via.and_then(|v| (v.at == k).then_some(v.param))
     }
 }

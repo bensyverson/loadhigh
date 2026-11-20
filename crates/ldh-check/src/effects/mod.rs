@@ -8,6 +8,7 @@ mod by_value;
 mod callables;
 mod calls;
 mod cfg;
+mod closed;
 mod closure;
 mod emit_cycles;
 mod emit_graph;
@@ -39,6 +40,7 @@ use std::collections::{HashMap, HashSet};
 use ldh_diag::Diagnostic;
 
 pub(crate) use by_value::Lent;
+pub(crate) use closed::Closed;
 pub(crate) use facts::SourceRange;
 pub use facts::{Device, EffectFacts, Effects, Target, Waits};
 
@@ -88,6 +90,7 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
     diags.extend(callables::check(&ctx, &cycles));
     diags.extend(emit_cycles::check(&ctx));
     let killable = refwait::killable(program, &bodies, &locals);
+    let tearing = budget::tearing_scenes(program);
     let mut stale_refs = HashSet::new();
     let mut lent_overlaps = HashMap::new();
     // A default's body is judged here once, where it is declared, not in
@@ -105,7 +108,7 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
             let (d, stale) = refwait::check(program, b, l, &ctx, &killable);
             diags.extend(d);
             stale_refs.extend(stale);
-            diags.extend(budget::check(program, b, l));
+            diags.extend(budget::check(program, b, l, &tearing));
         }
     }
 

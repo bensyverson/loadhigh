@@ -215,7 +215,7 @@ fn a_when_trigger_condition_is_read_by_its_handler() {
         assert_eq!(hs.len(), 1);
         let h = hs[0];
         assert!(
-            h.reads.contains(&Target::Global("g".into())) || !h.complete,
+            h.reads().any(|t| t == &Target::Global("g".into())) || !h.complete,
             "{h:?}"
         );
     });
@@ -238,7 +238,10 @@ fn spawn_facts_name_the_default_reads_and_stay_complete() {
     let src = "var level: u8 = 1\nvar g: u8 = 0\nactor K 8x8 {\n  hp: u8 = level\n}\npool ks: K[2]\nproc make() -> u8 {\n  spawn K() in ks\n  return 1\n}\n";
     facts(src, |f| {
         let m = f.callable("make").unwrap();
-        assert!(m.reads.contains(&Target::Global("level".into())), "{m:?}");
+        assert!(
+            m.reads().any(|t| t == &Target::Global("level".into())),
+            "{m:?}"
+        );
         assert!(m.complete, "{m:?}");
     });
 }

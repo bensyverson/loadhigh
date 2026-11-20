@@ -15,9 +15,16 @@
 //! the program, but its facts stay safe). `writes` and `reads` hold what
 //! the checker can see, and [`Effects::complete`] says whether that is all
 //! of it, for the rules that need an effect's absence.
+//!
+//! A second fact set splits the same accesses by whether they are made
+//! through one of the callable's actor or pool parameters
+//! ([`Effects::foreign_writes`], [`Effects::writes_through`]; question 272
+//! (2)), so an actor argument is judged against what the callee reaches
+//! otherwise (by_value.rs ▸ actor_overlap).
 
 use std::collections::{HashMap, HashSet};
 
+use super::closed::Closed;
 use crate::program::NodeKey;
 
 /// Whether, and how, a body can wait: the three-valued fact that decides a
@@ -111,14 +118,26 @@ impl std::fmt::Display for Target {
 /// One body's effects, its callees' included. The call graph is meant to
 /// be acyclic (D-RECURSION); the members of a cycle share the cycle's
 /// writes and reads and are `Timed` and incomplete, whatever order the
-/// bodies are declared in (closure.rs).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// bodies are declared in (closure.rs). The writes and reads are shared
+/// with the callers' facts rather than copied into each (closed.rs), so
+/// they are read through [`Effects::writes`] and [`Effects::reads`].
+#[derive(Clone, Default)]
 pub struct Effects {
-    /// Each target written, with the node of its first write in this body
-    /// (or of the call that reaches a callee's write), in source order.
-    pub writes: Vec<(Target, NodeKey)>,
-    /// Each target read, in first-read order.
-    pub reads: Vec<Target>,
+    /// Each target written and read: a write with the node of its first
+    /// write in this body (or of the call that reaches a callee's write),
+    /// in source order; a read in first-read order.
+    pub(crate) closed: Closed,
+    /// The second fact set (question 272 (2)): the writes and reads not
+    /// made through one of the callable's actor or pool parameters, read
+    /// as `closed` is. A callee's access through its parameter is, at the
+    /// call, an access through the argument: through the caller's own
+    /// parameter when the argument reaches one, else in this set. Every
+    /// access of a body with no such parameter is here.
+    pub(crate) foreign: Closed,
+    /// The accesses made through each of the callable's actor or pool
+    /// parameters, by name, its callees' through the arguments it passes
+    /// them included.
+    pub(crate) through: Vec<(String, Closed)>,
     /// An upper bound (the module's contract), complete or not.
     pub waits: Waits,
     /// False when a callee's facts are unknown (a member of a `std` module
@@ -139,8 +158,105 @@ pub struct Effects {
 }
 
 impl Effects {
+    /// Each target written, with the node of its first write in this body
+    /// (or of the call that reaches a callee's write), in source order.
+    /// The first read builds each callee's list, once (closed.rs), so a
+    /// rule asks it only where the language has it ask (an `inout`
+    /// argument, a hoist, a `finally`).
+    pub fn writes(&self) -> impl Iterator<Item = (&Target, NodeKey)> {
+        self.closed.writes()
+    }
+
+    /// Each target read, in first-read order.
+    pub fn reads(&self) -> impl Iterator<Item = &Target> {
+        self.closed.reads()
+    }
+
     pub fn writes_target(&self, t: &Target) -> bool {
-        self.writes.iter().any(|(w, _)| w == t)
+        self.writes().any(|(w, _)| w == t)
+    }
+
+    /// Whether the body writes anything but its own `inout` parameters,
+    /// in constant time.
+    pub fn writes_beyond_params(&self) -> bool {
+        self.closed.writes_beyond_params()
+    }
+
+    /// The writes not made through an actor or pool parameter (the second
+    /// fact set), as [`Effects::writes`] gives them.
+    pub fn foreign_writes(&self) -> impl Iterator<Item = (&Target, NodeKey)> {
+        self.foreign.writes()
+    }
+
+    /// The reads not made through an actor or pool parameter.
+    pub fn foreign_reads(&self) -> impl Iterator<Item = &Target> {
+        self.foreign.reads()
+    }
+
+    /// [`Effects::foreign_writes`] of actors' fields alone, skipping each
+    /// callee that writes none (closed.rs ▸ Closed::field_writes).
+    pub(crate) fn foreign_field_writes(&self) -> impl Iterator<Item = &Target> {
+        self.foreign.field_writes()
+    }
+
+    /// [`Effects::foreign_reads`] of actors' fields alone.
+    pub(crate) fn foreign_field_reads(&self) -> impl Iterator<Item = &Target> {
+        self.foreign.field_reads()
+    }
+
+    /// The writes made through actor or pool parameter `param`, nothing
+    /// for any other name.
+    pub fn writes_through(&self, param: &str) -> impl Iterator<Item = (&Target, NodeKey)> {
+        self.through_set(param).into_iter().flat_map(Closed::writes)
+    }
+
+    /// The reads made through actor or pool parameter `param`.
+    pub fn reads_through(&self, param: &str) -> impl Iterator<Item = &Target> {
+        self.through_set(param).into_iter().flat_map(Closed::reads)
+    }
+
+    /// Each actor or pool parameter some access is made through, by name.
+    pub fn through_params(&self) -> impl Iterator<Item = &str> {
+        self.through.iter().map(|(p, _)| p.as_str())
+    }
+
+    pub(crate) fn through_set(&self, param: &str) -> Option<&Closed> {
+        self.through
+            .iter()
+            .find(|(p, _)| p == param)
+            .map(|(_, s)| s)
+    }
+}
+
+impl PartialEq for Effects {
+    fn eq(&self, other: &Self) -> bool {
+        let through = self.through_params().eq(other.through_params())
+            && self.through_params().all(|p| {
+                self.writes_through(p).eq(other.writes_through(p))
+                    && self.reads_through(p).eq(other.reads_through(p))
+            });
+        self.waits == other.waits
+            && self.complete == other.complete
+            && self.param_writes == other.param_writes
+            && self.writes().eq(other.writes())
+            && self.reads().eq(other.reads())
+            && self.foreign_writes().eq(other.foreign_writes())
+            && self.foreign_reads().eq(other.foreign_reads())
+            && through
+    }
+}
+
+impl Eq for Effects {}
+
+impl std::fmt::Debug for Effects {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Effects")
+            .field("writes", &self.writes().collect::<Vec<_>>())
+            .field("reads", &self.reads().collect::<Vec<_>>())
+            .field("waits", &self.waits)
+            .field("complete", &self.complete)
+            .field("param_writes", &self.param_writes)
+            .finish()
     }
 }
 

@@ -498,5 +498,5 @@ fn a_read_through_a_chain_is_a_read_of_the_field() {
         owner: "Ball".into(),
         field: "hp".into(),
     };
-    assert!(r.reads.contains(&hp), "{r:?}");
+    assert!(r.reads().any(|t| t == &hp), "{r:?}");
 }

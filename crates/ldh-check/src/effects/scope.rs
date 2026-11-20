@@ -13,7 +13,8 @@
 
 use std::collections::HashMap;
 
-use ldh_syntax::ast::Node;
+use ldh_syntax::NodeKind;
+use ldh_syntax::ast::{Expr, Node};
 
 use super::body::{Body, BodyKind};
 use crate::builtins;
@@ -35,9 +36,15 @@ pub(crate) struct Scope<'p, 'a> {
     locals: HashMap<&'a str, Option<Ty>>,
     /// Whether every binding of each local is a `let` of ROM data.
     rom: HashMap<&'a str, bool>,
+    /// The actor or pool parameter whose actor each local names, where
+    /// every binding of it names one of the same parameter's (`for e in
+    /// es`, `let x = e`): an access through it is through the parameter
+    /// (question 272 (2)). None where any binding names something else.
+    origins: HashMap<&'a str, Option<&'a str>>,
     /// The element type of each any/all predicate the walk has entered,
-    /// and which one `it` names where the walk stands (None outside one).
-    its: Vec<Ty>,
+    /// the parameter its elements are actors of, if any, and which one
+    /// `it` names where the walk stands (None outside one).
+    its: Vec<(Ty, Option<&'a str>)>,
     it: Option<usize>,
 }
 
@@ -90,6 +97,7 @@ impl<'p, 'a> Scope<'p, 'a> {
             params: HashMap::new(),
             locals: HashMap::new(),
             rom: HashMap::new(),
+            origins: HashMap::new(),
             its: Vec::new(),
             it: None,
         }
@@ -135,11 +143,66 @@ impl<'p, 'a> Scope<'p, 'a> {
             .unwrap_or(Ty::Unknown)
     }
 
-    /// Opens an any/all predicate over elements of type `ty`, returning
-    /// the index [`Scope::set_it`] takes inside it.
-    pub fn open_it(&mut self, ty: Ty) -> usize {
-        self.its.push(ty);
+    /// Opens an any/all predicate over elements of type `ty`, actors of
+    /// parameter `origin` if it names one, returning the index
+    /// [`Scope::set_it`] takes inside it.
+    pub fn open_it(&mut self, ty: Ty, origin: Option<&'a str>) -> usize {
+        self.its.push((ty, origin));
         self.its.len() - 1
+    }
+
+    /// Whether `name` is a parameter that passes an identity, an actor
+    /// (through a kind or a protocol, optional or not) or a pool: one an
+    /// access through which the second fact set leaves out (question 272
+    /// (2)). An `inout` parameter is the caller's place (`Param`).
+    pub fn actor_param(&self, name: &str) -> bool {
+        self.params
+            .get(name)
+            .is_some_and(|(ty, inout)| !inout && passes_identity(ty))
+    }
+
+    /// The actor or pool parameter whose actor bare name `name`, resolved
+    /// as `res`, names: the parameter itself, a local every binding of
+    /// which names one of its actors, or `it` in a predicate over one.
+    pub fn name_origin(&self, res: Option<&Resolution>, name: &str) -> Option<&'a str> {
+        match res {
+            Some(Resolution::Param) if self.actor_param(name) => {
+                self.params.get_key_value(name).map(|(k, _)| *k)
+            }
+            Some(Resolution::Local) => self.origins.get(name).copied().flatten(),
+            Some(Resolution::Builtin) | None if name == "it" => self.it.and_then(|i| self.its[i].1),
+            _ => None,
+        }
+    }
+
+    /// The actor or pool parameter whose actor expression `e` names: a
+    /// name ([`Scope::name_origin`]), an element of a pool parameter or
+    /// its `first`, an actor spawned into one, or any of these in
+    /// parentheses (the members pool_members.rs reads).
+    pub fn origin(&self, e: Node<'_>) -> Option<&'a str> {
+        let pool = |q: &&'a str| matches!(self.params.get(*q), Some((Ty::Array(..), _)));
+        match e.kind() {
+            NodeKind::NameRef => {
+                let name = e.words().next().map_or("", |w| w.text);
+                self.name_origin(self.resolution(e), name)
+            }
+            NodeKind::ParenExpr => self.origin(e.children().next()?),
+            NodeKind::IndexExpr => self.origin(e.children().next()?).filter(pool),
+            NodeKind::FieldExpr | NodeKind::OptFieldExpr
+                if e.words().next().is_some_and(|w| w.text == "first") =>
+            {
+                self.origin(e.children().next()?).filter(pool)
+            }
+            NodeKind::SpawnExpr => {
+                let Some(Expr::Spawn(s)) = Expr::cast(e) else {
+                    return None;
+                };
+                let name = s.pool()?.text;
+                self.name_origin(self.resolve(name).as_ref(), name)
+                    .filter(pool)
+            }
+            _ => None,
+        }
     }
 
     /// Which predicate `it` names where the walk now stands.
@@ -150,19 +213,33 @@ impl<'p, 'a> Scope<'p, 'a> {
     /// What `it` names here: None outside a predicate, Some(Unknown)
     /// inside one over elements this cannot type.
     pub fn it(&self) -> Option<&Ty> {
-        self.it.map(|i| &self.its[i])
+        self.it.map(|i| &self.its[i].0)
     }
 
     pub(super) fn bind(&mut self, name: &'a str, ty: Ty) {
-        self.bind_as(name, ty, false);
+        self.bind_as(name, ty, false, None);
     }
 
     /// Binds `name` to ROM data of type `ty`.
     pub(super) fn bind_rom(&mut self, name: &'a str, ty: Ty) {
-        self.bind_as(name, ty, true);
+        self.bind_as(name, ty, true, None);
     }
 
-    fn bind_as(&mut self, name: &'a str, ty: Ty, rom: bool) {
+    /// Binds `name` to an actor of parameter `origin` ([`Scope::origin`]),
+    /// if it names one.
+    pub(super) fn bind_from(&mut self, name: &'a str, ty: Ty, origin: Option<&'a str>) {
+        self.bind_as(name, ty, false, origin);
+    }
+
+    fn bind_as(&mut self, name: &'a str, ty: Ty, rom: bool, origin: Option<&'a str>) {
+        self.origins
+            .entry(name)
+            .and_modify(|o| {
+                if *o != origin {
+                    *o = None;
+                }
+            })
+            .or_insert(origin);
         let ty = ty.is_known().then_some(ty);
         self.locals
             .entry(name)
@@ -176,6 +253,16 @@ impl<'p, 'a> Scope<'p, 'a> {
             .entry(name)
             .and_modify(|r| *r &= rom)
             .or_insert(rom);
+    }
+}
+
+/// Whether a parameter of type `ty` passes an identity: an actor reference
+/// or a pool (`pool G` is typed as an array of unknown length of its kind
+/// or protocol; pool_param.rs).
+pub(super) fn passes_identity(ty: &Ty) -> bool {
+    match ty {
+        Ty::Array(e, None) => e.is_actor_ref(),
+        t => t.is_actor_ref(),
     }
 }
 

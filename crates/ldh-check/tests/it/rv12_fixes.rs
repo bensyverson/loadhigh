@@ -43,7 +43,7 @@ fn a_fn_reading_bg_pal_reads_the_background() {
     let r = checked.program.effects.callable("r").unwrap();
     assert!(r.complete, "{r:?}");
     assert_eq!(
-        r.reads.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        r.reads().map(ToString::to_string).collect::<Vec<_>>(),
         vec!["background".to_owned()],
         "{r:?}"
     );

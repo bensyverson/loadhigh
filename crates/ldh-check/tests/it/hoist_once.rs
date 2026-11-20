@@ -186,7 +186,9 @@ fn a_handler_guard_is_read_by_its_handler() {
     let hs = checked.program.effects.handlers("A");
     assert_eq!(hs.len(), 1);
     assert!(
-        hs[0].reads.contains(&ldh_check::Target::Global("g".into())),
+        hs[0]
+            .reads()
+            .any(|t| t == &ldh_check::Target::Global("g".into())),
         "{:?}",
         hs[0]
     );

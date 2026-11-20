@@ -134,5 +134,8 @@ fn compound_assignment_records_the_read_in_the_facts() {
     let parses = [ldh_syntax::check("t.ldh", src)];
     let checked = ldh_check::check(&parses);
     let e = checked.program.effects.callable("q").unwrap();
-    assert_eq!(e.reads, [ldh_check::Target::Global("g".to_owned())]);
+    assert_eq!(
+        e.reads().collect::<Vec<_>>(),
+        [&ldh_check::Target::Global("g".to_owned())]
+    );
 }

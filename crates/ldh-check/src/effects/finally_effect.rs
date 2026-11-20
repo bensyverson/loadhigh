@@ -61,7 +61,7 @@ pub(crate) fn check(body: &Body<'_>, local: &Local<'_>, ctx: &Context<'_, '_>) -
         };
         let facts = ctx.effects_of(c);
         let reached = facts.and_then(|e| {
-            e.writes.iter().find_map(|(t, _)| match t {
+            e.writes().find_map(|(t, _)| match t {
                 Target::Device(d) if STOPPED.contains(d) => Some(t),
                 _ => None,
             })

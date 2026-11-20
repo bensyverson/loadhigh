@@ -57,6 +57,7 @@ mod effects_unplaced;
 mod elsewhere_codes;
 mod error_nodes;
 mod event_cycles;
+mod exclusivity_actor;
 mod exclusivity_callee;
 mod exclusivity_read_half;
 mod finally_effect;

@@ -305,32 +305,33 @@ impl<'a, 'd> Uses<'a, 'd> {
     /// Every place an actor, scene or initializer names a field, in source
     /// order within each body.
     pub fn places(&self) -> Vec<Use<'a>> {
-        let names = self.body_names();
+        let graph = self.graph();
+        let reached = |step: &Step<'a>| match *step {
+            Step::Names(..) => None,
+            Step::Calls(at, callee) => self.callables.get(callee).map(|&b| (at, b)),
+            Step::Reaches(at, b) => Some((at, b)),
+        };
+        let roots: HashSet<usize> = self
+            .callers
+            .iter()
+            .flat_map(|(_, _, steps)| steps.iter().filter_map(reached).map(|(_, b)| b))
+            .collect();
+        let names = self.names(&graph, &roots);
         let mut out = Vec::new();
         for (file, item, steps) in &self.callers {
-            let mut push = |at: Range, named: Named<'a>| {
-                out.push(Use {
-                    file: *file,
-                    item: *item,
-                    at,
-                    named,
-                });
+            let at_use = |at, named| Use {
+                file: *file,
+                item: *item,
+                at,
+                named,
             };
             for step in steps {
-                match *step {
-                    Step::Names(at, scene, field) => push(
-                        at,
-                        Named {
-                            scene,
-                            field,
-                            via: None,
-                        },
-                    ),
-                    Step::Calls(at, callee) => {
-                        let reached = self.callables.get(callee).map(|&b| &names[b]);
-                        reached.into_iter().flatten().for_each(|n| push(at, *n));
-                    }
-                    Step::Reaches(at, b) => names[b].iter().for_each(|n| push(at, *n)),
+                if let Step::Names(at, scene, field) = *step {
+                    let via = None;
+                    out.push(at_use(at, Named { scene, field, via }));
+                } else if let Some((at, b)) = reached(step) {
+                    let list = &names[&Gen::Body(b)];
+                    out.extend(list.iter().map(|&named| at_use(at, named)));
                 }
             }
         }
@@ -346,73 +347,173 @@ impl<'a, 'd> Uses<'a, 'd> {
         })
     }
 
-    /// The fields each body names, its own and those of what it reaches,
-    /// each once at the first place found. The call graph is acyclic
-    /// (D-RECURSION, D-TYPE-HOLDS-ITSELF, D-RECURSION between `let`s), but
-    /// a cycle beside that error is read whole: every body in it names
-    /// what any of them names, so the result is the same whichever body is
-    /// met first (review rv96 F2). The bodies are taken in order, and the
-    /// cycles found without native recursion, so a long chain costs no
-    /// native stack.
-    fn body_names(&self) -> Vec<Vec<Named<'a>>> {
+    /// The bodies' edges and strongly connected components, and each
+    /// body's.
+    fn graph(&self) -> Graph {
         let n = self.bodies.len();
         let calls: Vec<Vec<usize>> = (0..n).map(|i| self.edges(i).collect()).collect();
-        let mut done: Vec<Option<Vec<Named<'a>>>> = vec![None; n];
         let comps = components(&calls);
         let mut comp_of = vec![0; n];
         for (c, comp) in comps.iter().enumerate() {
             comp.iter().for_each(|&i| comp_of[i] = c);
         }
-        for comp in &comps {
-            let own = |i: usize, out: &mut Found<'a>, whole: &[Named<'a>]| {
-                let b = &self.bodies[i];
-                let reach = |j: usize, out: &mut Found<'a>| {
-                    if comp_of[j] == comp_of[i] {
-                        whole.iter().for_each(|n| out.push(*n));
-                    } else {
-                        done[j].iter().flatten().for_each(|n| out.push(*n));
+        Graph {
+            calls,
+            comps,
+            comp_of,
+        }
+    }
+
+    /// The fields each body in `roots` names, its own and those of what it
+    /// reaches, each once at the first place found (as a caller reads it),
+    /// keyed by [`Gen::Body`], with those of the other bodies whose list is
+    /// kept. The call graph is acyclic (D-RECURSION, D-TYPE-HOLDS-ITSELF,
+    /// D-RECURSION between `let`s), but a cycle beside that error is read
+    /// whole: a body reaching into its own cycle names what the cycle
+    /// names, each member's own names and what it reaches outside the
+    /// cycle, member by member, so the result is the same whichever body is
+    /// met first (review rv96 F2).
+    ///
+    /// A list is kept for each root, each body two others reach, each
+    /// member of a cycle and each cycle, built callees first: the walk for
+    /// one ([`Uses::walk`]) enters any other body, which one body alone
+    /// reaches, and takes a kept list whole. So each body is walked once,
+    /// and a list is copied only into the kept lists that reach it: copying
+    /// every body's list into its callers' made a chain of n callables each
+    /// naming a field cost n²/2 (leaf `J5Ak0Y`; rv111_probes.rs ▸
+    /// prerelease_rv111_scene_field_chain_is_linear), and walking from each
+    /// root made n callers of a chain's links cost the same
+    /// (rv96_probes.rs ▸ prerelease_rv96_linearity).
+    fn names(&self, g: &Graph, roots: &HashSet<usize>) -> HashMap<Gen, Vec<Named<'a>>> {
+        let n = self.bodies.len();
+        let mut reach = vec![false; n];
+        let mut stack: Vec<usize> = roots.iter().copied().collect();
+        while let Some(i) = stack.pop() {
+            if !std::mem::replace(&mut reach[i], true) {
+                stack.extend(g.calls[i].iter().copied());
+            }
+        }
+        let mut callers = vec![0usize; n];
+        for i in (0..n).filter(|&i| reach[i]) {
+            g.calls[i].iter().for_each(|&j| callers[j] += 1);
+        }
+        let cyclic = |c: usize| {
+            let comp = &g.comps[c];
+            comp.len() > 1 || g.calls[comp[0]].contains(&comp[0])
+        };
+        let kept = |i: usize| roots.contains(&i) || callers[i] > 1 || cyclic(g.comp_of[i]);
+        let mut lists = HashMap::new();
+        for (c, comp) in g.comps.iter().enumerate() {
+            if !comp.iter().any(|&i| reach[i]) {
+                continue;
+            }
+            if cyclic(c) {
+                let list = self.walk(g, Gen::Cycle(c), &lists, &kept);
+                lists.insert(Gen::Cycle(c), list);
+            }
+            for &i in comp.iter().filter(|&&i| reach[i] && kept(i)) {
+                let list = self.walk(g, Gen::Body(i), &lists, &kept);
+                lists.insert(Gen::Body(i), list);
+            }
+        }
+        lists
+    }
+
+    /// What `start` names, as [`Uses::names`] reads it: one walk without
+    /// native recursion, entering each body (and each cycle, and each
+    /// member read alone) once, since one met again names nothing new, and
+    /// taking the list of each other body `kept` (and each cycle) from
+    /// `lists`, built before it.
+    fn walk(
+        &self,
+        g: &Graph,
+        start: Gen,
+        lists: &HashMap<Gen, Vec<Named<'a>>>,
+        kept: &dyn Fn(usize) -> bool,
+    ) -> Vec<Named<'a>> {
+        let mut found = Found::default();
+        let mut entered = HashSet::from([start]);
+        let mut stack = vec![(start, 0)];
+        while let Some(top) = stack.last_mut() {
+            let (what, k) = *top;
+            top.1 += 1;
+            let child = match what {
+                Gen::Cycle(c) => match g.comps[c].get(k) {
+                    Some(&m) => Gen::Alone(m),
+                    None => {
+                        stack.pop();
+                        continue;
                     }
-                };
-                for step in &b.steps {
-                    match *step {
-                        Step::Names(at, scene, field) => out.push(Named {
-                            scene,
-                            field,
-                            via: Some(Via {
-                                file: b.file,
-                                at,
-                                who: b.who,
-                            }),
-                        }),
-                        Step::Calls(_, callee) => {
-                            if let Some(&j) = self.callables.get(callee) {
-                                reach(j, out);
-                            }
+                },
+                Gen::Body(i) | Gen::Alone(i) => {
+                    let b = &self.bodies[i];
+                    let Some(step) = b.steps.get(k) else {
+                        stack.pop();
+                        continue;
+                    };
+                    let j = match *step {
+                        Step::Names(at, scene, field) => {
+                            found.push(Named {
+                                scene,
+                                field,
+                                via: Some(Via {
+                                    file: b.file,
+                                    at,
+                                    who: b.who,
+                                }),
+                            });
+                            continue;
                         }
-                        Step::Reaches(_, j) => reach(j, out),
+                        Step::Calls(_, callee) => match self.callables.get(callee) {
+                            Some(&j) => j,
+                            None => continue,
+                        },
+                        Step::Reaches(_, j) => j,
+                    };
+                    match what {
+                        _ if g.comp_of[j] != g.comp_of[i] => Gen::Body(j),
+                        Gen::Body(_) => Gen::Cycle(g.comp_of[i]),
+                        // A member read alone: its reach into the cycle is
+                        // the cycle's, already being read.
+                        _ => continue,
                     }
                 }
             };
-            // What the cycle names as a whole, then each member's own
-            // order of it.
-            let mut whole = Found::default();
-            for &i in comp {
-                own(i, &mut whole, &[]);
+            if !entered.insert(child) {
+                continue;
             }
-            let each: Vec<(usize, Vec<Named<'a>>)> = comp
-                .iter()
-                .map(|&i| {
-                    let mut out = Found::default();
-                    own(i, &mut out, &whole.list);
-                    (i, out.list)
-                })
-                .collect();
-            for (i, out) in each {
-                done[i] = Some(out);
+            let whole = match child {
+                Gen::Body(j) => kept(j),
+                Gen::Cycle(_) => true,
+                Gen::Alone(_) => false,
+            };
+            if whole {
+                let list = lists.get(&child).expect("a kept list is built first");
+                list.iter().for_each(|&n| found.push(n));
+            } else {
+                stack.push((child, 0));
             }
         }
-        done.into_iter().map(Option::unwrap_or_default).collect()
+        found.list
     }
+}
+
+/// The bodies' edges and strongly connected components, every component
+/// after those it reaches, and each body's component.
+struct Graph {
+    calls: Vec<Vec<usize>>,
+    comps: Vec<Vec<usize>>,
+    comp_of: Vec<usize>,
+}
+
+/// What [`Uses::walk`] reads: a body, whose reach into its own cycle reads
+/// the cycle; a cycle, which reads each member alone; a member read alone,
+/// whose reach into the cycle reads nothing.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Gen {
+    Body(usize),
+    Cycle(usize),
+    Alone(usize),
 }
 
 /// The fields a body names, each (scene, field) once, at the first place

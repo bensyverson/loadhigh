@@ -9,6 +9,7 @@ use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Node, Place, PlaceSeg};
 
 use super::Walker;
+use super::record::Via;
 use crate::effects::calls::Callee;
 use crate::effects::paths::Step;
 use crate::effects::site::CallPos;
@@ -178,23 +179,28 @@ impl<'a> Walker<'_, 'a> {
             return;
         }
         let to = all.pop().unwrap_or(Storage::Unknown);
+        // A ring field of an actor parameter's actor is reached through
+        // the parameter (question 272 (2)).
+        let via = Via::of(&self.scope, r.res.as_ref(), r.base, &all, &to);
+        let at = |k: usize| via.and_then(|v| (v.at == k).then_some(v.param));
         let through = if reads { all } else { Vec::new() };
         match ty {
             Ty::Ring(..) if RING_WRITES.contains(&m) => {
                 if reads {
-                    for s in through.iter().cloned() {
-                        self.read_storage(s);
+                    for (k, s) in through.iter().cloned().enumerate() {
+                        self.read_storage_via(s, at(k));
                     }
-                    self.read_storage(to.clone());
+                    self.read_storage_via(to.clone(), at(usize::MAX));
                 }
-                self.land(to, Vec::new(), node, text);
+                let last = via.filter(|v| v.at == usize::MAX);
+                self.land_via(to, Vec::new(), node, text, last);
             }
             Ty::Ring(..) if RING_READS.contains(&m) => {
                 if reads {
-                    for s in through {
-                        self.read_storage(s);
+                    for (k, s) in through.into_iter().enumerate() {
+                        self.read_storage_via(s, at(k));
                     }
-                    self.read_storage(to);
+                    self.read_storage_via(to, at(usize::MAX));
                 }
             }
             _ => self.unplaced(node, text),

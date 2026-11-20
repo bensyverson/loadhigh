@@ -8,10 +8,11 @@
 //! share the component's writes and reads, and take the safe side of the
 //! rest, `Waits::Timed` and `complete: false` (facts.rs ▸ the contract).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use super::body::{Body, BodyKind};
 use super::calls::{Callee, call_waits, callee_body};
+use super::closed::{Closed, Part};
 use super::facts::{Effects, Target, Waits};
 use super::local::Local;
 use crate::program::NodeKey;
@@ -190,12 +191,13 @@ impl Tarjan {
 }
 
 /// What a body's callees inside its own cycle give it: the cycle's writes
-/// and reads, with no node of their own.
+/// and reads (closed.rs ▸ the sets' rules place them at the call).
 struct Cycle {
     /// The cycle's component, by its number in `comp`.
     id: usize,
-    writes: Vec<Target>,
-    reads: Vec<Target>,
+    /// None while each member is closed alone, its calls into the cycle
+    /// left out.
+    set: Option<Closed>,
 }
 
 /// The closure's inputs: each body's callee per call (None for a call of
@@ -209,29 +211,9 @@ pub(crate) struct Graph<'g, 'c, 'a> {
     pub external: &'g HashMap<&'g str, &'g Effects>,
 }
 
-/// Collects targets in first-seen order, de-duplicated through a set, so
-/// a long chain of callees costs time linear in what it copies.
-struct Targets<T> {
-    list: Vec<T>,
-    seen: HashSet<Target>,
-}
-
-impl<T> Targets<T> {
-    fn new(list: Vec<T>, of: impl Fn(&T) -> &Target) -> Self {
-        let seen = list.iter().map(|x| of(x).clone()).collect();
-        Targets { list, seen }
-    }
-
-    /// Adds `t` (as `x`) unless it is a parameter or already present.
-    fn add(&mut self, t: &Target, x: impl FnOnce() -> T) {
-        if !matches!(t, Target::Param(_)) && !self.seen.contains(t) {
-            self.seen.insert(t.clone());
-            self.list.push(x());
-        }
-    }
-}
-
-/// One body's effects: its own, then each call's callee's, in call order.
+/// One body's effects: its own, then each call's callee's, in call order,
+/// each callee's closed set shared rather than copied (closed.rs), so a
+/// long chain of callees costs time linear in its length.
 fn close_one(
     g: &Graph<'_, '_, '_>,
     i: usize,
@@ -241,15 +223,13 @@ fn close_one(
     let body = &g.bodies[i];
     let local = &g.locals[i];
     let key = |n| NodeKey::of(body.file, n);
-    let mut writes = Targets::new(
-        local
-            .writes
-            .iter()
-            .map(|(t, n)| (t.clone(), key(*n)))
-            .collect(),
-        |(t, _)| t,
-    );
-    let mut reads = Targets::new(local.reads.clone(), |t| t);
+    let writes = local
+        .writes
+        .iter()
+        .map(|(t, n)| (t.clone(), key(*n)))
+        .collect();
+    let mut parts = Vec::new();
+    let mut second = Second::new(g, i);
     let mut waits = local
         .waits
         .iter()
@@ -257,16 +237,16 @@ fn close_one(
         .max()
         .unwrap_or_default();
     let mut complete = local.complete;
-    for (call, callee) in local.calls.iter().zip(&g.callees[i]) {
+    for (k, (call, callee)) in local.calls.iter().zip(&g.callees[i]).enumerate() {
         let at = key(call.node);
         let closed = match *callee {
             Some(j) => match cycle {
                 Some(c) if g.comp[j] == c.id => {
-                    for t in &c.writes {
-                        writes.add(t, || (t.clone(), at));
-                    }
-                    for t in &c.reads {
-                        reads.add(t, || t.clone());
+                    if let Some(set) = &c.set {
+                        parts.push(Part {
+                            at,
+                            set: set.clone(),
+                        });
                     }
                     continue;
                 }
@@ -282,22 +262,131 @@ fn close_one(
         };
         waits = waits.max(call_waits(call, Some(e.waits)));
         complete &= e.complete;
-        for (t, _) in &e.writes {
-            writes.add(t, || (t.clone(), at));
-        }
-        for t in &e.reads {
-            reads.add(t, || t.clone());
-        }
+        parts.push(Part {
+            at,
+            set: e.closed.clone(),
+        });
+        second.call(k, at, e);
     }
     if body.timed_trigger {
         waits = Waits::Timed;
     }
+    let closed = Closed::new(writes, local.reads.clone(), parts);
+    let (foreign, through) = second.close();
     Effects {
-        writes: writes.list,
-        reads: reads.list,
+        closed,
+        foreign,
+        through,
         waits,
         complete,
         param_writes: param_writes(g, i, done),
+    }
+}
+
+/// One body's second fact set and its accesses through each actor or pool
+/// parameter (facts.rs ▸ Effects::foreign), gathered call by call: a
+/// callee's second set is the caller's, and its accesses through a
+/// parameter are the caller's through the argument it binds, through the
+/// caller's own parameter when the argument names one of its actors, else
+/// in the caller's second set (question 272 (2)).
+struct Second<'g, 'c> {
+    local: &'g Local<'c>,
+    file: usize,
+    /// The callees' second sets, and their sets through the parameters
+    /// the body binds to actors not of its own parameters.
+    foreign: Vec<Part>,
+    /// Each of the body's parameters' callees' sets, in the order first
+    /// met.
+    through: Vec<(&'c str, Vec<Part>)>,
+    /// The body's actor or pool arguments by call, so a body of many calls
+    /// costs time linear in them.
+    args_of: HashMap<usize, Vec<usize>>,
+}
+
+impl<'g, 'c> Second<'g, 'c> {
+    fn new(g: &'g Graph<'_, 'c, '_>, i: usize) -> Self {
+        let local = &g.locals[i];
+        let mut args_of: HashMap<usize, Vec<usize>> = HashMap::new();
+        for (n, a) in local.actor_args.iter().enumerate() {
+            args_of.entry(a.call).or_default().push(n);
+        }
+        Second {
+            local,
+            args_of,
+            file: g.bodies[i].file,
+            foreign: Vec::new(),
+            // Each parameter the body's own accesses go through first.
+            through: local
+                .through
+                .iter()
+                .map(|t| (t.param, Vec::new()))
+                .collect(),
+        }
+    }
+
+    /// The call at index `k` of the body's calls, at node `at`, whose
+    /// callee's facts are `e`.
+    fn call(&mut self, k: usize, at: NodeKey, e: &Effects) {
+        self.foreign.push(Part {
+            at,
+            set: e.foreign.clone(),
+        });
+        let local = self.local;
+        let args = self.args_of.remove(&k).unwrap_or_default();
+        for a in args.into_iter().map(|n| &local.actor_args[n]) {
+            let Some(set) = e.through_set(a.param) else {
+                continue;
+            };
+            let part = Part {
+                at,
+                set: set.clone(),
+            };
+            match a.via {
+                None => self.foreign.push(part),
+                Some(own) => self.parts_of(own).push(part),
+            }
+        }
+    }
+
+    fn parts_of(&mut self, param: &'c str) -> &mut Vec<Part> {
+        let i = match self.through.iter().position(|(p, _)| *p == param) {
+            Some(i) => i,
+            None => {
+                self.through.push((param, Vec::new()));
+                self.through.len() - 1
+            }
+        };
+        &mut self.through[i].1
+    }
+
+    /// The second set, and the set through each parameter some access is
+    /// made through.
+    fn close(mut self) -> (Closed, Vec<(String, Closed)>) {
+        let file = self.file;
+        let writes = |ws: &[(Target, ldh_syntax::ast::Node<'_>)]| {
+            ws.iter()
+                .map(|(t, n)| (t.clone(), NodeKey::of(file, *n)))
+                .collect::<Vec<_>>()
+        };
+        let foreign = Closed::new(
+            writes(&self.local.foreign_writes),
+            self.local.foreign_reads.clone(),
+            std::mem::take(&mut self.foreign),
+        );
+        let through = self
+            .through
+            .into_iter()
+            .map(|(p, parts)| {
+                let own = self.local.through.iter().find(|t| t.param == p);
+                let set = Closed::new(
+                    own.map_or_else(Vec::new, |t| writes(&t.writes)),
+                    own.map_or_else(Vec::new, |t| t.reads.clone()),
+                    parts,
+                );
+                (p.to_owned(), set)
+            })
+            .collect();
+        (foreign, through)
     }
 }
 
@@ -329,33 +418,26 @@ fn param_writes(g: &Graph<'_, '_, '_>, i: usize, done: &[Option<Effects>]) -> Ve
 /// first.
 fn close_cycle(g: &Graph<'_, '_, '_>, members: &[usize], done: &mut [Option<Effects>]) {
     let id = g.comp[members[0]];
-    let none = Cycle {
-        id,
-        writes: Vec::new(),
-        reads: Vec::new(),
-    };
     // Each member alone, its calls into the cycle left out, gives the
     // cycle's union.
-    let mut writes = Targets::new(Vec::new(), |t| t);
-    let mut reads = Targets::new(Vec::new(), |t| t);
-    for &m in members {
-        let e = close_one(g, m, done, Some(&none));
-        for (t, _) in &e.writes {
-            writes.add(t, || t.clone());
-        }
-        for t in &e.reads {
-            reads.add(t, || t.clone());
-        }
-    }
+    let alone = Cycle { id, set: None };
+    let parts = members
+        .iter()
+        .map(|&m| Part {
+            at: g.bodies[m].key,
+            set: close_one(g, m, done, Some(&alone)).closed,
+        })
+        .collect();
     let cycle = Cycle {
         id,
-        writes: writes.list,
-        reads: reads.list,
+        set: Some(Closed::new(Vec::new(), Vec::new(), parts)),
     };
     for &m in members {
         let mut e = close_one(g, m, done, Some(&cycle));
         e.waits = Waits::Timed;
         e.complete = false;
+        // The safe side of the second set: every access the cycle makes.
+        e.foreign = e.closed.clone();
         done[m] = Some(e);
     }
     // A write through a parameter forwarded around the cycle: grows until

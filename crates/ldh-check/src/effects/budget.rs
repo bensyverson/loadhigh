@@ -22,6 +22,8 @@
 //! write-queue shaping function and the rest of the target profile's cost
 //! model (06 ▸ The target seam).
 
+use std::collections::HashSet;
+
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{ItemKind, Node, Stmt, StmtKind};
@@ -54,12 +56,14 @@ impl Size {
     }
 }
 
+/// `tearing` is [`tearing_scenes`]'s, found once for every body.
 pub(crate) fn check(
     program: &CheckedProgram<'_>,
     body: &Body<'_>,
     local: &Local<'_>,
+    tearing: &HashSet<&str>,
 ) -> Vec<Diagnostic> {
-    if body.scene.is_some_and(|s| scene_allows_tear(program, s)) {
+    if body.scene.is_some_and(|s| tearing.contains(s)) {
         return Vec::new();
     }
     let mut b = Budget {
@@ -258,12 +262,19 @@ fn picture_size(program: &CheckedProgram<'_>, name: &str) -> Option<(u32, u32)> 
     None
 }
 
-fn scene_allows_tear(program: &CheckedProgram<'_>, scene: &str) -> bool {
-    program.files.iter().any(|p| {
-        p.file().items().any(|i| {
-            i.kind == ItemKind::Scene
-                && i.name().is_some_and(|n| n.text == scene)
+/// Every scene that allows tearing. Found once: a scan of the items for
+/// each scene's body made a program of n scenes cost n² (leaf `J5Ak0Y`).
+pub(crate) fn tearing_scenes<'a>(program: &CheckedProgram<'a>) -> HashSet<&'a str> {
+    let mut out = HashSet::new();
+    for p in program.files {
+        for i in p.file().items() {
+            if i.kind == ItemKind::Scene
                 && i.item_words().iter().any(|w| w.text == "tear")
-        })
-    })
+                && let Some(n) = i.name()
+            {
+                out.insert(n.text);
+            }
+        }
+    }
+    out
 }

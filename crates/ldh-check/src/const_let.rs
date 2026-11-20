@@ -308,7 +308,7 @@ pub(crate) fn descendants<'n>(n: Node<'n>) -> impl Iterator<Item = Node<'n>> {
 /// as the effect facts give them.
 fn fn_reads(program: &CheckedProgram<'_>, name: &str) -> Option<String> {
     let effects = program.effects.callable(name)?;
-    effects.reads.iter().find_map(|t| match t {
+    effects.reads().find_map(|t| match t {
         Target::Global(g) if program.symbols.def(g) == Some(Def::Var) => Some(format!("var {g}")),
         // A scene's field is D-SCENE-NOT-CURRENT's, which follows the same
         // calls (question 523), as it is when the `let` names it itself.

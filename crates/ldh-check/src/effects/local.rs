@@ -38,6 +38,8 @@ mod order;
 #[path = "local_record.rs"]
 mod record;
 
+pub(crate) use args::ActorArg;
+
 /// A primitive wait (a wait statement, `yield`, `cut`, `text` in a
 /// variable font, or an awaited built-in): where, what it is, and how it
 /// counts.
@@ -55,6 +57,16 @@ pub(crate) struct Forward<'a> {
     pub call: usize,
     pub param: &'a str,
     pub own: String,
+}
+
+/// The accesses a body makes through its actor or pool parameter `param`:
+/// a field step from it, from an element of it, or from a local or `it`
+/// naming one of its actors (scope.rs ▸ origin).
+#[derive(Clone)]
+pub(crate) struct Through<'a> {
+    pub param: &'a str,
+    pub writes: Vec<(Target, Node<'a>)>,
+    pub reads: Vec<Target>,
 }
 
 /// What a `kill` kills.
@@ -94,6 +106,17 @@ pub(crate) struct Local<'a> {
     /// body writes through its own only if the callee writes through that
     /// one (closure.rs ▸ param_writes; question 524).
     pub forwards: Vec<Forward<'a>>,
+    /// The writes and reads not made through one of the callable's actor
+    /// or pool parameters, as `writes` and `reads` hold them: the second
+    /// fact set's own (question 272 (2); facts.rs ▸ Effects::foreign).
+    pub foreign_writes: Vec<(Target, Node<'a>)>,
+    pub foreign_reads: Vec<Target>,
+    /// The writes and reads made through each actor or pool parameter, in
+    /// the order of each parameter's first.
+    pub through: Vec<Through<'a>>,
+    /// Each argument of a declared callee bound to an actor or pool
+    /// parameter (local_args.rs; by_value.rs, closure.rs).
+    pub actor_args: Vec<args::ActorArg<'a>>,
     /// Every statement of the body, for the calls' sites.
     pub stmts: Vec<StmtSite<'a>>,
     /// The nodes of `waits`, so a later pass asks whether a statement is a
@@ -133,7 +156,7 @@ enum Step<'a> {
     /// A read that follows what the visit queued before it: a field
     /// expression's field, after its base; a compound assignment's target,
     /// after the target's indices and before its value.
-    Read(Storage, Frame),
+    Read(Storage, Option<&'a str>, Frame),
 }
 
 pub(crate) fn local<'a>(program: &CheckedProgram<'a>, body: &Body<'a>, env: &Env<'_>) -> Local<'a> {
@@ -158,6 +181,9 @@ pub(crate) fn local<'a>(program: &CheckedProgram<'a>, body: &Body<'a>, env: &Env
         leaves: Vec::new(),
         written: HashSet::new(),
         read: HashSet::new(),
+        foreign_written: HashSet::new(),
+        foreign_read: HashSet::new(),
+        through_seen: HashSet::new(),
         forwarding: false,
         cur: top,
     };
@@ -195,9 +221,9 @@ pub(crate) fn local<'a>(program: &CheckedProgram<'a>, body: &Body<'a>, env: &Env
                 w.cur = frame;
                 w.leave(i);
             }
-            Step::Read(s, frame) => {
+            Step::Read(s, via, frame) => {
                 w.cur = frame;
-                w.read_storage(s);
+                w.read_storage_via(s, via);
             }
         }
         stack.extend(w.queued.drain(..).rev());
@@ -219,6 +245,11 @@ struct Walker<'p, 'a> {
     /// The targets in `out.writes` and `out.reads`, for a linear walk.
     written: HashSet<Target>,
     read: HashSet<Target>,
+    /// The same for `out.foreign_writes` and `out.foreign_reads`, and for
+    /// `out.through`, by parameter and whether a write.
+    foreign_written: HashSet<Target>,
+    foreign_read: HashSet<Target>,
+    through_seen: HashSet<(&'a str, Target, bool)>,
     /// Set while a forwarded `&` argument's write is recorded, so it is
     /// not taken for a write through the body's parameter (local_calls.rs
     /// ▸ inout_args).
@@ -300,11 +331,11 @@ impl<'a> Walker<'_, 'a> {
             }
             N::Assign => {
                 if let Some(p) = n.child(N::Place) {
-                    let to = self.place_write(Place(p), n);
+                    let (to, via) = self.place_write(Place(p), n);
                     self.children(p, CallPos::Inner);
                     // `x op= e` reads x before it evaluates e (04 §6).
                     if compound(n) {
-                        self.queued.push(Step::Read(to, self.cur));
+                        self.queued.push(Step::Read(to, via, self.cur));
                     }
                 }
                 for c in n.children().filter(|c| c.kind() != N::Place) {
@@ -355,9 +386,16 @@ impl<'a> Walker<'_, 'a> {
             N::IndexExpr if self.cur.head => self.link_children(n),
             N::FieldExpr | N::OptFieldExpr => {
                 self.link_children(n);
-                // The field is read after its base is evaluated.
+                // The field is read after its base is evaluated, through
+                // the actor or pool parameter the base names, if any.
+                let mut via = n.children().next().and_then(|b| self.scope.origin(b));
                 for s in self.scope.field_read(n) {
-                    self.queued.push(Step::Read(s, self.cur));
+                    let v = if matches!(s, Storage::Target(_)) {
+                        via.take()
+                    } else {
+                        None
+                    };
+                    self.queued.push(Step::Read(s, v, self.cur));
                 }
             }
             N::Hole => {

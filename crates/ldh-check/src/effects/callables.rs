@@ -249,7 +249,7 @@ fn fn_impure(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Optio
         let Callee::Default(j) = c.callee else {
             return None;
         };
-        let field = match ctx.effects[j].writes.iter().find(|(t, _)| beyond(t)) {
+        let field = match ctx.effects[j].writes().find(|(t, _)| beyond(t)) {
             Some((t, _)) => t.to_string(),
             None => default_impurity(ctx, j)?,
         };
@@ -305,7 +305,7 @@ fn impure_call(ctx: &Context<'_, '_>, c: &Call<'_>) -> bool {
             && (ctx.unplaced_fns.contains(c.name)
                 || ctx
                     .callable(c.name)
-                    .is_some_and(|e| e.writes.iter().any(|(t, _)| !matches!(t, Target::Param(_)))))
+                    .is_some_and(Effects::writes_beyond_params))
     };
     is_proc_call(c) || impure_fn()
 }

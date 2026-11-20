@@ -161,7 +161,7 @@ impl Scope<'_, '_> {
     /// The type of name expression `n` from what it resolves to, where the
     /// checker records none for it (a single kind, a var, as a field's
     /// base); Unknown for anything else.
-    fn name_ty(&self, n: Node<'_>) -> Ty {
+    pub(super) fn name_ty(&self, n: Node<'_>) -> Ty {
         if n.kind() != NodeKind::NameRef {
             return Ty::Unknown;
         }

@@ -20,8 +20,8 @@ use ldh_std::Module;
 use ldh_syntax::Parse;
 use ldh_syntax::ast::{Name, TypeRef};
 
-use crate::effects::{Effects, Target};
-use crate::program::CheckedProgram;
+use crate::effects::{Closed, Effects, Target};
+use crate::program::{CheckedProgram, NodeKey};
 use crate::symbols::{
     CallableSig, Def, FieldSig, KindSig, Symbols, TableSig, TypeError, VariantSig,
 };
@@ -218,9 +218,23 @@ impl Qualifier {
     }
 
     fn effects(&self, e: &Effects) -> Effects {
+        let flat = |ws: Vec<(&Target, NodeKey)>, rs: Vec<&Target>| {
+            Closed::new(
+                ws.into_iter().map(|(t, n)| (self.target(t), n)).collect(),
+                rs.into_iter().map(|t| self.target(t)).collect(),
+                Vec::new(),
+            )
+        };
         Effects {
-            writes: e.writes.iter().map(|(t, n)| (self.target(t), *n)).collect(),
-            reads: e.reads.iter().map(|t| self.target(t)).collect(),
+            closed: flat(e.writes().collect(), e.reads().collect()),
+            foreign: flat(e.foreign_writes().collect(), e.foreign_reads().collect()),
+            through: e
+                .through_params()
+                .map(|p| {
+                    let set = flat(e.writes_through(p).collect(), e.reads_through(p).collect());
+                    (p.to_owned(), set)
+                })
+                .collect(),
             ..e.clone()
         }
     }

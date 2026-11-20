@@ -111,14 +111,12 @@ fn call_access<'e>(
             Some(e) => {
                 let mine = |t: &&Target| !matches!(t, Target::Param(_));
                 let barrier = e
-                    .writes
-                    .iter()
+                    .writes()
                     .any(|(t, _)| matches!(t, Target::Device(Device::Scene | Device::Events)));
                 Access {
-                    reads: e.reads.iter().filter(mine).map(Key::Target).collect(),
+                    reads: e.reads().filter(mine).map(Key::Target).collect(),
                     writes: e
-                        .writes
-                        .iter()
+                        .writes()
                         .map(|(t, _)| t)
                         .filter(mine)
                         .map(Key::Target)

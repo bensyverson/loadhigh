@@ -28,7 +28,10 @@ impl<'a> Scope<'_, 'a> {
                 && let Some(p) = l.pattern()
             {
                 let v = l.value().map_or(Ty::Unknown, |e| self.ty(e.syntax()));
-                self.bind_pattern(p, &unwrap(v), &mut typed);
+                let origin = l.value().and_then(|e| self.origin(e.syntax()));
+                if !self.bind_origin(p, &unwrap(v.clone()), origin, &mut typed) {
+                    self.bind_pattern(p, &unwrap(v), &mut typed);
+                }
             }
             if d.kind() == NodeKind::VarStmt
                 && let Stmt::Var(v) = Stmt::cast(d).expect("a var statement")
@@ -67,6 +70,11 @@ impl<'a> Scope<'_, 'a> {
     /// A `let` or `for`: its pattern, bound to the type the
     /// checker gives the value (check.rs ▸ stmt).
     fn typed_binder(&mut self, s: Stmt<'a>, typed: &mut HashSet<NodeId>) {
+        let origin = match s {
+            Stmt::Let(l) => l.value().and_then(|e| self.origin(e.syntax())),
+            Stmt::For(f) => f.iterable().and_then(|e| self.origin(e.syntax())),
+            _ => None,
+        };
         let (pattern, ty) = match s {
             Stmt::Let(l) => {
                 let ty = match l.ty() {
@@ -101,9 +109,29 @@ impl<'a> Scope<'_, 'a> {
             }
             _ => return,
         };
-        if let Some(p) = pattern {
+        if let Some(p) = pattern
+            && !self.bind_origin(p, &ty, origin, typed)
+        {
             self.bind_pattern(p, &ty, typed);
         }
+    }
+
+    /// Binds pattern `p`'s single binder to an actor of parameter `origin`
+    /// (scope.rs ▸ origins), when there is one and the pattern is a bare
+    /// name; false otherwise, leaving the pattern to the other rules.
+    fn bind_origin(
+        &mut self,
+        p: Pattern<'a>,
+        ty: &Ty,
+        origin: Option<&'a str>,
+        typed: &mut HashSet<NodeId>,
+    ) -> bool {
+        let (Some(origin), Some(name)) = (origin, binder(p)) else {
+            return false;
+        };
+        typed.insert(id(p.0));
+        self.bind_from(name, ty.clone(), Some(origin));
+        true
     }
 
     /// Binds the names of pattern `p`, matched against a value of type
