@@ -149,7 +149,7 @@ pub(crate) fn queue(
     // The emitter keeps a section on one side of WRAM's second 4 KB
     // (rgblink's WRAM0 and WRAMX), so the queue does not cross it.
     let half = wram.start() + wram.len() / 2;
-    let mut at = u32::from(end).div_ceil(u32::from(page)) * u32::from(page);
+    let at = u32::from(end).div_ceil(u32::from(page)) * u32::from(page);
     // The visible lane's ring, the profile's (ldh-target's QueueRing,
     // which the interpreter places its records in too): ldh-gb keeps it
     // as a ring of whole records (queue.asm ▸ QFits), and an append that
@@ -157,9 +157,7 @@ pub(crate) fn queue(
     // lands what it holds (▸ FlushPending).
     let ring = profile.write_budget.ring.bytes;
     let bytes = u32::from(ring) + u32::from(MAX_TEXT);
-    if at < u32::from(half) && at + bytes > u32::from(half) {
-        at = u32::from(half);
-    }
+    let at = crate::statics::off_half(at, bytes, half);
     let new_end = at + bytes;
     if new_end + u32::from(profile.stack_bytes) > u32::from(wram.end()) + 1 {
         return Err(unsupported(

@@ -285,7 +285,12 @@ fn lower_once(
     crate::memory::place_singles(&mut code, &union.slots);
     let mut end = union.start + union.len;
     let mut spill_symbols = Vec::new();
-    crate::spills::place_spills(&mut code, &mut end, page, &mut spill_symbols);
+    crate::spills::place_spills(
+        &mut code,
+        &mut end,
+        crate::statics::Pages::of(page, profile.wram),
+        &mut spill_symbols,
+    );
     if u32::from(end) + u32::from(profile.stack_bytes) > u32::from(profile.wram.end()) + 1 {
         return Err(LowerError::Unsupported {
             what: "a program whose state overruns WRAM".into(),

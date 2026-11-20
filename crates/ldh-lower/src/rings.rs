@@ -23,7 +23,7 @@ use crate::model::Model;
 pub(crate) fn place(
     m: &Model<'_>,
     at: &mut u16,
-    page: u16,
+    page: crate::statics::Pages,
     words: &mut Vec<Symbol>,
 ) -> Result<HashMap<(usize, usize), Ring>, LowerError> {
     let mut rings = HashMap::new();
@@ -44,7 +44,7 @@ pub(crate) fn place(
             })?;
             let bytes = size(&lv);
             let total = u32::from(bytes) * n;
-            if *n == 0 || *n > 128 || bytes == 0 || total > u32::from(page) {
+            if *n == 0 || *n > 128 || bytes == 0 || total > u32::from(page.size) {
                 return Err(refuse("a ring of more than 128 items or past one page"));
             }
             let items = crate::statics::place(at, total as u16, page);

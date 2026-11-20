@@ -199,10 +199,8 @@ pub(crate) fn shadow_oam(
     let wram = profile.wram;
     let half = wram.start() + wram.len() / 2;
     let bytes = u32::from(oam_bytes(profile));
-    let mut at = u32::from(end).div_ceil(page) * page;
-    if at < u32::from(half) && at + bytes > u32::from(half) {
-        at = u32::from(half);
-    }
+    let at = u32::from(end).div_ceil(page) * page;
+    let at = crate::statics::off_half(at, bytes, half);
     let new_end = at + bytes;
     if new_end + u32::from(profile.stack_bytes) > u32::from(wram.end()) + 1 {
         return Err(unsupported(

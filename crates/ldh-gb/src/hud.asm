@@ -21,9 +21,10 @@
 ; shows moves with the frame taken, as the bands' schedule does: a scene
 ; start stages its index, WY, LCDC and its table's first split in
 ; wHudNext (words the lowering places), and the take shows them (HudShow,
-; HudTake, HudTakeArm), so a lag frame after a seamless start shows the
-; old scene's window over the old scene's frame (review rv187 F1's
-; shape, leaf Z0fLkr).
+; HudTake, HudTakeArm; with bands the VBlank inlines HudShow and main code
+; runs HudTake, in raster.asm's RasterSettle), so a lag frame after a
+; seamless start shows the old scene's window over the old scene's frame
+; (review rv187 F1's shape, leaf Z0fLkr).
 ;
 ; A VBlank writes the window's registers for line 0 before the drain,
 ; from the staged bytes rather than the table, and arms the first split
@@ -98,8 +99,9 @@ HudTable:
 	ret
 
 ; A frame taken (runtime.asm's VBlank step 2, after the drain;
-; queue.asm ▸ FlushPublished): the scene whose window it shows, for the
-; lag frames that show it again (HudFrame, HudArm). A dies.
+; queue.asm ▸ FlushPublished), or, under RASTER, main code's
+; RasterSettle, first in the next tick: the scene whose window it shows,
+; for the lag frames that show it again (HudFrame, HudArm). A dies.
 HudTake:
 	ld a, [wHudNext]
 	ld [wHudScene], a

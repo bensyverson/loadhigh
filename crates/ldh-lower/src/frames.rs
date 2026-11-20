@@ -84,7 +84,7 @@ pub(crate) fn frame_symbol(id: usize, name: &str) -> String {
 pub(crate) fn frames(
     m: &Model<'_>,
     at: &mut u16,
-    page: u16,
+    page: crate::statics::Pages,
     words: &mut Vec<Symbol>,
 ) -> Vec<Result<Frame, String>> {
     let frames =
@@ -138,7 +138,7 @@ pub(crate) const TASK_DEPTH: usize = 16;
 pub(crate) fn task_frames(
     m: &Model<'_>,
     at: &mut u16,
-    page: u16,
+    page: crate::statics::Pages,
     words: &mut Vec<Symbol>,
 ) -> HashMap<TaskPath, Result<Frame, String>> {
     let mut out = HashMap::new();
@@ -192,7 +192,7 @@ fn frame(
     m: &Model<'_>,
     c: &ast::CallableDecl,
     at: &mut u16,
-    page: u16,
+    page: crate::statics::Pages,
     words: &mut Vec<Symbol>,
     name: String,
 ) -> Result<Frame, String> {
@@ -262,14 +262,10 @@ fn frame(
         crate::repeats::Counters::new()
     };
     let bytes = next.max(1);
-    if bytes > page {
+    if bytes > page.size {
         return Err("a callable whose frame passes one page".into());
     }
-    if bytes > 1 && *at / page != (*at + bytes - 1) / page {
-        *at = (*at / page + 1) * page;
-    }
-    let base = *at;
-    *at += bytes;
+    let base = crate::statics::place(at, bytes, page);
     words.push(Symbol {
         name,
         address: base,

@@ -58,7 +58,6 @@ start S
 /// The same off-by-a-page wastes a page above it: bulk 320 pad 129 puts
 /// the buffer at $D100 where $D000 was free.
 #[test]
-#[ignore = "red: rv196 F1"]
 fn rv196_a_snapshot_buffer_at_an_aligned_at_never_crosses_d000() {
     let mut bad = Vec::new();
     for bulk in [304u16, 312, 320] {
@@ -91,7 +90,6 @@ fn rv196_a_snapshot_buffer_at_an_aligned_at_never_crosses_d000() {
 /// KiB of state); the emitter stops as "malformed LIR: wVar_b crosses
 /// $D000" rather than building or refusing by name.
 #[test]
-#[ignore = "red: rv196 F2"]
 fn rv196_a_wide_var_across_d000_builds_or_is_refused_by_name() {
     let src = r"game Rv196Vars { target: dmg, edition: 1 }
 record P { a: u16, b: u16, c: u16, d: u16 }

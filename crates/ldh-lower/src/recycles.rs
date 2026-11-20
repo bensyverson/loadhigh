@@ -35,7 +35,7 @@ pub(crate) fn place_orders(
     m: &Model<'_>,
     groups: &mut [GroupSrc],
     at: &mut u16,
-    page: u16,
+    page: crate::statics::Pages,
     words: &mut Vec<Symbol>,
 ) {
     for g in groups.iter_mut() {

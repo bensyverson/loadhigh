@@ -125,8 +125,9 @@ RasterFill:
 RasterNoFill:
 	ret
 
-; A published frame taken (runtime.asm's VBlank step 2, before the drain;
-; queue.asm ▸ FlushPublished): line 0's scroll staged for it. A dies.
+; A published frame taken: line 0's scroll staged for it. The VBlank
+; inlines these four instructions (runtime.asm ▸ its RASTER take, before
+; DrainCore) and does not call this. A dies.
 RasterShow:
 	ld a, [wRasterStage + RS_L0]
 	ldh [rSCX], a

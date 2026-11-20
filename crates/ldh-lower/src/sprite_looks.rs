@@ -69,7 +69,12 @@ pub(crate) const SCRATCH: (&str, u16) = ("wPartsTmp", 11);
 
 /// Each parted sprite's word placed from `*at`: its parts' variants, their
 /// tiles left, and the reload flag; then the runtime's scratch.
-pub(crate) fn place(m: &Model<'_>, at: &mut u16, page: u16, words: &mut Vec<Symbol>) {
+pub(crate) fn place(
+    m: &Model<'_>,
+    at: &mut u16,
+    page: crate::statics::Pages,
+    words: &mut Vec<Symbol>,
+) {
     if !parted(m.p).is_empty() {
         let address = crate::statics::place(at, SCRATCH.1, page);
         words.push(Symbol {

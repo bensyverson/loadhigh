@@ -64,10 +64,7 @@ pub(crate) fn place(
     let bytes = SCRATCH + TEXT_WAIT_STATE * waits.len() as u16 + 2 * latches + dyn_bytes;
     // One side of WRAM's second 4 KB, as the queue keeps (glyphs.rs).
     let half = profile.wram.start() + profile.wram.len() / 2;
-    let mut at = u32::from(end);
-    if at < u32::from(half) && at + u32::from(bytes) > u32::from(half) {
-        at = u32::from(half);
-    }
+    let at = crate::statics::off_half(u32::from(end), u32::from(bytes), half);
     let new_end = at + u32::from(bytes);
     if new_end + u32::from(profile.stack_bytes) > u32::from(profile.wram.end()) + 1 {
         return Err(LowerError::Unsupported {

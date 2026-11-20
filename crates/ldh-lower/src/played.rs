@@ -19,7 +19,12 @@ use crate::model::Model;
 pub(crate) const PLAYED: &str = "wPlayed_";
 
 /// Each sound effect's byte, placed at `at` on.
-pub(crate) fn place(m: &Model<'_>, at: &mut u16, page: u16, words: &mut Vec<Symbol>) {
+pub(crate) fn place(
+    m: &Model<'_>,
+    at: &mut u16,
+    page: crate::statics::Pages,
+    words: &mut Vec<Symbol>,
+) {
     for d in m.p.assets.iter().filter(|a| a.kind == ast::AssetKind::Sfx) {
         let address = crate::statics::place(at, 1, page);
         words.push(Symbol {

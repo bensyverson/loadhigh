@@ -5,6 +5,7 @@ mod composites;
 mod default_reach;
 mod edits_maps;
 mod fail_closed;
+mod half_crossing;
 mod hitboxes;
 mod layout_map;
 mod lowers;

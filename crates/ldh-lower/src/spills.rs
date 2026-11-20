@@ -38,7 +38,7 @@ fn temp_bytes(c: &mut ScriptCode) -> u16 {
 pub(crate) fn place_spills(
     code: &mut [ScriptCode],
     at: &mut u16,
-    page: u16,
+    page: crate::statics::Pages,
     symbols: &mut Vec<Symbol>,
 ) {
     for (i, c) in code.iter_mut().enumerate() {
