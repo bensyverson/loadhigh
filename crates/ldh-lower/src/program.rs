@@ -226,6 +226,11 @@ pub(crate) fn lower(
     }
 
     let all_sites: Vec<usize> = (0..site_count).collect();
+    // A named site freezes the kinds it names only (named_sites.rs).
+    let named: Vec<(usize, Vec<usize>)> = code
+        .iter()
+        .flat_map(|c| c.named_sites.iter().cloned())
+        .collect();
     let make_trail =
         |o: OwnerKey, j: usize, shape: Shape, record: Option<u16>, link: bool, kills: bool| {
             let t = trails
@@ -237,6 +242,11 @@ pub(crate) fn lower(
             // A branch is its parent trail's: frozen and owner-tested as it
             // is, null until its fork, and holding no site of its own.
             let branch = t.src.is_branch();
+            let kind = match o {
+                OwnerKey::Kind(k) => Some(k),
+                OwnerKey::Scene(_) => None,
+            };
+            let freezes = |s: &usize| crate::named_sites::freezes_owner(&named, *s, kind);
             Trail {
                 name: t.src.name.clone(),
                 trigger: t.src.trigger.clone(),
@@ -249,9 +259,13 @@ pub(crate) fn lower(
                 frozen_by: all_sites
                     .iter()
                     .copied()
-                    .filter(|s| !own.contains(s))
+                    .filter(|s| !own.contains(s) && freezes(s))
                     .collect(),
-                owner_test: if pooled { own.clone() } else { Vec::new() },
+                owner_test: if pooled {
+                    own.iter().copied().filter(freezes).collect()
+                } else {
+                    Vec::new()
+                },
                 sites_by_emit: if branch {
                     Vec::new()
                 } else {
@@ -395,7 +409,7 @@ pub(crate) fn lower(
     let suspend_sites = (0..site_count)
         .map(|i| SuspendSite {
             bit: i as u8,
-            others: true,
+            others: crate::named_sites::freezes(&named, i).is_none(),
             script: code.iter().position(|c| c.sites.contains(&i)).unwrap_or(0),
             pooled: site_pooled[i],
         })

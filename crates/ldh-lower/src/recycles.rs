@@ -16,9 +16,11 @@
 //! `proc` returns a value, so it is a K1 routine, in which the ROM lowers
 //! no spawn (code.rs ▸ stmt_unpinned), so on the ROM nothing between the
 //! two can spawn. A spawn that may replace a member whose code is running
-//! is found through those defaults too (reach.rs). No `finally` body runs,
-//! since the ROM builds none (races.rs refuses one). A reference held
-//! across the replacement reads `none` (recycle_refs.rs).
+//! is found through those defaults too (reach.rs). The replaced member,
+//! never running, has its waiting trails' `finally` bodies run first, by
+//! their abort entries (ldh-gb recycle.rs; ldh-interp replaced.rs ▸
+//! recycle; patterns.md Errata 225). A reference held across the
+//! replacement reads `none` (recycle_refs.rs).
 
 use ldh_ir::ast::{self, StmtKind, Trigger};
 use ldh_ir::lir::Symbol;

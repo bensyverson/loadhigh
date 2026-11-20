@@ -62,6 +62,7 @@ mod queue_end;
 mod queue_fill;
 mod r7_levers;
 mod race_finally;
+mod race_rest;
 mod races;
 mod recycle_refs;
 mod recycle_rom;

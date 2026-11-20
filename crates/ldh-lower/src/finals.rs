@@ -35,7 +35,9 @@ use crate::code::Lower;
 #[derive(Clone, Debug)]
 pub(crate) struct Final {
     pub origin: Origin,
-    pub flag: Operand,
+    /// None for a statement inside a `finally`, which never waits, so
+    /// its `finally` runs once without one (finally_stmts.rs).
+    pub flag: Option<Operand>,
     pub body: ast::Block,
 }
 
@@ -56,6 +58,9 @@ pub(crate) struct RaceScope {
     pub finals: Vec<Final>,
     /// Its own byte and `finally`, if it has one.
     pub own: Option<Final>,
+    /// The suspend sites in its branches, which its end and every exit
+    /// out of it clear (branch_sites.rs).
+    pub sites: Vec<usize>,
 }
 
 /// The `race`s and `par`s with a `finally` in `blocks` (not in a
@@ -194,7 +199,8 @@ fn scope_stmt(
 }
 
 /// The name of a statement a `finally` may not hold here, if `body` holds
-/// one: what would wait, enter handlers, freeze or leave the body.
+/// one: what would wait, enter handlers or stop the trail (D-FINALLY-EFFECT
+/// refuses each; a `cut` waits).
 pub(crate) fn refused_in_finally(body: &ast::Block) -> Option<&'static str> {
     let mut found = None;
     crate::statics::visit(body, &mut |s| {
@@ -203,13 +209,7 @@ pub(crate) fn refused_in_finally(body: &ast::Block) -> Option<&'static str> {
         }
         found = match &s.kind {
             StmtKind::Emit { .. } => Some("an `emit` in a `finally`"),
-            StmtKind::Suspend { .. } | StmtKind::Cut { .. } => {
-                Some("a `suspend` or `cut` in a `finally`")
-            }
-            StmtKind::Race { .. } | StmtKind::Par { .. } => {
-                Some("a `race` or `par` in a `finally`")
-            }
-            StmtKind::Return(_) => Some("a `return` in a `finally`"),
+            StmtKind::Cut { .. } => Some("a `cut` in a `finally`"),
             StmtKind::Await(_) | StmtKind::Wait(_) => Some("a wait in a `finally`"),
             StmtKind::Goto { .. } | StmtKind::Kill(_) => Some("a `goto` or `kill` in a `finally`"),
             _ => None,
@@ -232,7 +232,7 @@ impl Lower<'_> {
         }
         Ok(Some(Final {
             origin: s.origin,
-            flag: self.repeat_counter(&s.origin)?,
+            flag: Some(self.repeat_counter(&s.origin)?),
             body: body.clone(),
         }))
     }
@@ -245,31 +245,40 @@ impl Lower<'_> {
         f: &Final,
         test: bool,
     ) -> Result<(), LowerError> {
-        let next = if test {
-            let (run, next) = (self.new_block(o), self.new_block(o));
-            self.finish(
+        let next = match (&f.flag, test) {
+            (Some(flag), true) => {
+                let (run, next) = (self.new_block(o), self.new_block(o));
+                self.finish(
+                    o,
+                    Term::If {
+                        cond: Cond::Truthy(flag.clone()),
+                        then: run,
+                        otherwise: next,
+                    },
+                );
+                self.enter(run);
+                Some(next)
+            }
+            (None, true) => {
+                return Err(LowerError::Internal(format!(
+                    "{}: a byte-less `finally` tested",
+                    self.m.at(o)
+                )));
+            }
+            (_, false) => None,
+        };
+        if let Some(flag) = &f.flag {
+            self.op(
                 o,
-                Term::If {
-                    cond: Cond::Truthy(f.flag.clone()),
-                    then: run,
-                    otherwise: next,
+                Op::Copy {
+                    dst: flag.clone(),
+                    src: Operand::Imm {
+                        value: 0,
+                        ty: flag.ty(),
+                    },
                 },
             );
-            self.enter(run);
-            Some(next)
-        } else {
-            None
-        };
-        self.op(
-            o,
-            Op::Copy {
-                dst: f.flag.clone(),
-                src: Operand::Imm {
-                    value: 0,
-                    ty: f.flag.ty(),
-                },
-            },
-        );
+        }
         let saved = (
             std::mem::take(&mut self.locals),
             std::mem::take(&mut self.local_parts),
@@ -283,7 +292,10 @@ impl Lower<'_> {
             .cloned()
             .unwrap_or_default();
         self.bind_visible(&visible);
+        let exit = self.new_block(o);
+        self.final_exits.push(exit);
         let out = self.block(&f.body);
+        self.final_exits.pop();
         (
             self.locals,
             self.local_parts,
@@ -292,6 +304,10 @@ impl Lower<'_> {
             self.in_race,
         ) = saved;
         out?;
+        if self.is_open() {
+            self.finish(o, Term::Goto(exit));
+        }
+        self.enter(exit);
         if let Some(next) = next {
             if self.is_open() {
                 self.finish(o, Term::Goto(next));
@@ -329,12 +345,15 @@ impl Lower<'_> {
     pub(crate) fn leave_races(&mut self, o: &Origin, from: usize) -> Result<(), LowerError> {
         let left: Vec<RaceScope> = self.in_race[from..].iter().rev().cloned().collect();
         for r in left {
-            self.op(
-                o,
-                Op::Abort {
-                    trails: r.nested.clone(),
-                },
-            );
+            if !r.nested.is_empty() {
+                self.op(
+                    o,
+                    Op::Abort {
+                        trails: r.nested.clone(),
+                    },
+                );
+            }
+            self.clear_branch_sites(o, &r.sites);
             for f in &r.finals {
                 self.run_final(o, f, true)?;
             }

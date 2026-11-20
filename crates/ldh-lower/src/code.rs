@@ -69,6 +69,11 @@ pub(crate) struct ScriptCode {
     pub emits: Vec<EmitSite>,
     /// The suspend sites the script holds, as indexes of the program's.
     pub sites: Vec<usize>,
+    /// Those a `race` branch's own code holds, by its trail (branch_sites.rs).
+    pub branch_sites: Vec<(usize, usize)>,
+    /// Its named `suspend`s' sites, each with the kinds it freezes
+    /// (named_sites.rs).
+    pub named_sites: Vec<(usize, Vec<usize>)>,
     pub kills: bool,
     pub until_blocks: Vec<BlockId>,
     /// Every `wait N`'s N, for the raise's bound (patterns.md §8).
@@ -117,6 +122,9 @@ pub(crate) struct Lower<'a> {
     /// The locals each `race` or `par` with a `finally` in this trail
     /// sees, by the statement's origin (finals.rs ▸ scopes).
     pub final_scopes: HashMap<Origin, Vec<(u32, Origin)>>,
+    /// The block after each `finally` body being lowered, innermost last:
+    /// where a `return` in it goes (finally_stmts.rs).
+    pub final_exits: Vec<BlockId>,
     pub locals: HashMap<u32, Operand>,
     /// Record- and vector-typed locals, as their leaves (parts.rs).
     pub local_parts: HashMap<u32, Vec<Operand>>,
@@ -171,6 +179,16 @@ pub(crate) struct Lower<'a> {
     pub run_scenes: Option<Vec<usize>>,
     pub emits: Vec<EmitSite>,
     pub sites: Vec<usize>,
+    /// Each site lowered on a `race` branch's trail, as (trail, site).
+    pub branch_sites: Vec<(usize, usize)>,
+    /// The sites given out ahead to the `suspend`s in the branches of the
+    /// races being lowered, by statement (branch_sites.rs).
+    pub reserved_sites: HashMap<Origin, usize>,
+    pub named_sites: Vec<(usize, Vec<usize>)>,
+    /// Each wait to issue's test of a byte of `wSuspend`, as (block, op,
+    /// byte): its mask, every site but this script's own, is known once
+    /// the script is lowered (named_sites.rs).
+    pub issue_masks: Vec<(BlockId, usize, u16)>,
     pub kills: bool,
     pub until_blocks: Vec<BlockId>,
     pub wait_ns: Vec<u32>,
@@ -210,6 +228,7 @@ impl<'a> Lower<'a> {
             cur_trail: 0,
             in_race: Vec::new(),
             final_scopes: HashMap::new(),
+            final_exits: Vec::new(),
             locals: HashMap::new(),
             local_parts: HashMap::new(),
             written: HashSet::new(),
@@ -235,6 +254,10 @@ impl<'a> Lower<'a> {
             run_scenes: Some(crate::run_scenes::of_owner(statics, owner)),
             emits: Vec::new(),
             sites: Vec::new(),
+            branch_sites: Vec::new(),
+            reserved_sites: HashMap::new(),
+            named_sites: Vec::new(),
+            issue_masks: Vec::new(),
             kills: false,
             until_blocks: Vec::new(),
             wait_ns: Vec::new(),
@@ -244,12 +267,15 @@ impl<'a> Lower<'a> {
         }
     }
 
-    pub fn finish_script(self, entry: BlockId) -> ScriptCode {
+    pub fn finish_script(mut self, entry: BlockId) -> ScriptCode {
+        self.fill_issue_masks();
         ScriptCode {
             blocks: self.blocks,
             entry,
             emits: self.emits,
             sites: self.sites,
+            branch_sites: self.branch_sites,
+            named_sites: self.named_sites,
             kills: self.kills,
             until_blocks: self.until_blocks,
             wait_ns: self.wait_ns,
@@ -424,7 +450,10 @@ impl<'a> Lower<'a> {
             StmtKind::Return(v) => self.return_stmt(o, v.as_ref())?,
             StmtKind::Race { .. } => self.race_stmt(s, false)?,
             StmtKind::Par { .. } => self.race_stmt(s, true)?,
-            StmtKind::Emit { .. } | StmtKind::Suspend { .. } if !self.in_race.is_empty() => {
+            StmtKind::Suspend { body, .. } if !self.final_exits.is_empty() => {
+                self.final_suspend(body)?;
+            }
+            StmtKind::Emit { .. } if !self.in_race.is_empty() => {
                 return Err(
                     self.unsupported(&format!("{} in a `race` branch", stmt_name(&s.kind)), o)
                 );
@@ -527,30 +556,7 @@ impl<'a> Lower<'a> {
                 }
             }
             StmtKind::Goto { scene, seamless } => self.goto_stmt(o, *scene, *seamless)?,
-            StmtKind::Suspend {
-                which: ast::Suspended::Others,
-                body,
-            } => {
-                if self.item.is_some() {
-                    return Err(self.unsupported("a `suspend` in a `for` body", o));
-                }
-                let site = *self.site_count;
-                *self.site_count += 1;
-                let pooled = match self.owner {
-                    ScriptOwner::Kind(k) => self.statics.pooled[k],
-                    ScriptOwner::Scene(_) => false,
-                };
-                self.site_pooled.push(pooled);
-                self.sites.push(site);
-                self.op(o, Op::SuspendSet(site));
-                self.suspends.push((site, self.loops.len()));
-                let lowered = self.block(body);
-                self.suspends.pop();
-                lowered?;
-                if self.is_open() {
-                    self.op(o, Op::SuspendClear(site));
-                }
-            }
+            StmtKind::Suspend { which, body } => self.suspend_stmt(o, which, body)?,
             StmtKind::Spawn {
                 spawn,
                 otherwise: None,

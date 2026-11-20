@@ -21,7 +21,7 @@
 
 use ldh_check::Waits;
 use ldh_ir::ast::{self, Origin, StmtKind, WaitFor};
-use ldh_ir::lir::{Cond, EndAction, Op, Operand, ScriptOwner, Term, Trigger};
+use ldh_ir::lir::{Cond, EndAction, Op, Operand, Term, Trigger};
 
 use crate::LowerError;
 use crate::code::{Lower, Turn};
@@ -225,13 +225,15 @@ impl Lower<'_> {
     /// and a `finally` (finals.rs).
     pub(crate) fn race_stmt(&mut self, s: &ast::Stmt, all: bool) -> Result<(), LowerError> {
         let o = &s.origin;
-        let (StmtKind::Race { branches, finally } | StmtKind::Par { branches, finally }) = &s.kind
-        else {
+        let (StmtKind::Race { branches, .. } | StmtKind::Par { branches, .. }) = &s.kind else {
             return Err(LowerError::Internal(format!(
                 "{}: race_stmt given another statement",
                 self.m.at(o)
             )));
         };
+        if !self.final_exits.is_empty() {
+            return self.race_in_final(s, all);
+        }
         if self.item.is_some() {
             return Err(self.unsupported("a `race` in a `for` body", o));
         }
@@ -241,24 +243,12 @@ impl Lower<'_> {
                 o,
             ));
         }
-        let stateful = all || finally.is_some();
-        if stateful && !self.tasks.is_empty() {
-            return Err(self.unsupported("a `race` with `finally`, or a `par`, in a task", o));
-        }
-        if finally.is_some()
-            && let ScriptOwner::Kind(k) = self.owner
-            && self
-                .statics
-                .groups
-                .iter()
-                .any(|g| g.kind == k && g.order.is_some())
-        {
-            // The replaced member's `finally` runs at the spawn (ldh-interp
-            // replaced.rs), which recycles.rs does not call yet.
-            return Err(self.unsupported(
-                "a `race` with `finally` in a kind a `recycle` pool's spawn can replace",
-                o,
-            ));
+        if !self.tasks.is_empty() {
+            // The model gives a task body's races no branch records (its
+            // body is lowered at each call site; model.rs ▸ branch_trails
+            // walks the trails' own blocks), and a `return` in the task
+            // leaves through calls.rs ▸ return_stmt, which leaves no race.
+            return Err(self.unsupported("a `race` or `par` in a task", o));
         }
         let Some(trails) = self.m.race_at(self.owner, o).cloned() else {
             return Err(LowerError::Internal(format!(
@@ -266,6 +256,7 @@ impl Lower<'_> {
                 self.m.at(o)
             )));
         };
+        let sites = self.reserve_branch_sites(branches);
         let own = self.final_of(s)?;
         let mut finals: Vec<Final> = Vec::new();
         for st in nested_finals(branches.iter()) {
@@ -278,7 +269,7 @@ impl Lower<'_> {
         };
         if let Some(byte) = count
             .clone()
-            .or_else(|| own.as_ref().map(|f| f.flag.clone()))
+            .or_else(|| own.as_ref().and_then(|f| f.flag.clone()))
         {
             let value = if all { branches.len() as i64 } else { 1 };
             self.op(
@@ -323,6 +314,7 @@ impl Lower<'_> {
             end,
             finals: finals.clone(),
             own: own.clone(),
+            sites: sites.clone(),
         });
         let done = |l: &mut Self, first: bool| {
             if !l.is_open() {
@@ -362,6 +354,7 @@ impl Lower<'_> {
                     trails: trails.nested.clone(),
                 },
             );
+            l.clear_branch_sites(o, &sites);
             if first {
                 l.finish(o, Term::Goto(join));
             } else {
@@ -443,6 +436,9 @@ impl Lower<'_> {
     /// A script's `return`: the trail ends, after the races it is in (as
     /// at a `goto`) and the `suspend others` bodies it leaves.
     pub(crate) fn trail_return(&mut self, o: &Origin) -> Result<(), LowerError> {
+        if !self.final_exits.is_empty() {
+            return self.final_return(o);
+        }
         if self.item.is_some() {
             return Err(self.unsupported("a `return` in a script's `for` body", o));
         }

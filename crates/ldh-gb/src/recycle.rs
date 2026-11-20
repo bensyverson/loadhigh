@@ -54,7 +54,8 @@ pub(crate) fn scene_start(a: &mut Asm, p: &Program, si: usize) {
 }
 
 /// `Recycle_G<g>`: returns at once while a slot is free; else the oldest
-/// member's slot freed (its kind byte 0, its generation bumped, the bit of
+/// member's waiting trails aborted through their abort entries, then its
+/// slot freed (its kind byte 0, its generation bumped, the bit of
 /// every suspend site of its kind it issued cleared, as phase 5 frees a
 /// killed slot) and its index dropped from the order. A, B, C and HL die.
 pub(crate) fn routine(a: &mut Asm, p: &Program, g: usize) {
@@ -74,8 +75,21 @@ pub(crate) fn routine(a: &mut Asm, p: &Program, g: usize) {
     }
     a.op(format!("jp Recycle_G{g}_{last}"));
     let sites = crate::lifecycle::kind_sites(p, group.kind);
+    let aborts = crate::races::trails_aborted(&p.kinds[group.kind].trails);
     for (i, &slot) in group.slots.iter().enumerate() {
         a.label(format!("Recycle_G{g}_{i}"));
+        if !aborts.is_empty() {
+            // The replaced member's waiting trails are aborted first,
+            // their `finally` bodies run with its fields (ldh-interp
+            // replaced.rs ▸ recycle). The spawner is mid-turn, its
+            // `let`s in the HRAM temporaries the abort entries also use,
+            // so all eight are kept; its spill area is its own (the
+            // spawner is never this kind's code: code_waits.rs refuses a
+            // spawn its members' code reaches).
+            crate::calls::save_temps(a, crate::TEMP_BYTES);
+            crate::races::abort_calls(a, &aborts, slot);
+            crate::calls::restore_temps(a, crate::TEMP_BYTES);
+        }
         a.op(format!("ld hl, {}", hex(slot)));
         a.op("xor a");
         a.op("ld [hl+], a");

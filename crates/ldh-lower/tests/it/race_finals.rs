@@ -1,13 +1,16 @@
 //! Leaf V2ggwo: what the lowering of a `race`'s `finally` refuses by name
+//! or lowers
 //! (finals.rs), and the abort entry phase 5 calls.
 
 use crate::support::lower_text;
 
 /// A recycle pool's spawn can replace a member whose trail waits in a
 /// race, and the interpreter runs its `finally` at the spawn (ldh-interp
-/// replaced.rs), which the ROM's replacement does not call.
+/// replaced.rs): refused until races65, now lowered, the replacing spawn
+/// calling the kind's abort entries (ldh-gb recycle.rs; ldh-oracle's
+/// race_rest.rs compares it with the interpreter).
 #[test]
-fn a_finally_in_a_kind_a_recycle_spawn_replaces_is_refused() {
+fn a_finally_in_a_kind_a_recycle_spawn_replaces_lowers() {
     let text = "game G { target: dmg, edition: 1 }
 var f: u8 = 0
 actor K 8x8 {
@@ -26,8 +29,8 @@ scene S {
 }
 start S
 ";
-    let e = lower_text("recycled", text).expect_err("refused");
-    assert!(e.to_string().contains("`recycle` pool"), "{e}");
+    let p = lower_text("recycled", text).expect("lowers");
+    assert!(p.kinds[0].trails.iter().any(|t| t.abort.is_some()));
 }
 
 /// Each trail with a race's `finally` names its abort entry, a block of

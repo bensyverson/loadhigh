@@ -32,6 +32,35 @@ impl Walks<'_, '_> {
             .expect("every trail")
     }
 
+    /// Every named site, with the kinds it freezes (named_sites.rs).
+    fn named(&self) -> Vec<(usize, Vec<usize>)> {
+        self.code
+            .iter()
+            .flat_map(|c| c.named_sites.iter().cloned())
+            .collect()
+    }
+
+    /// Whether some of `sites` is named: a trail after its issuer in the
+    /// walk may not be frozen by it, so its freeze test goes on into the
+    /// second walk rather than end the walk.
+    fn any_named(&self, sites: &[usize]) -> bool {
+        let named = self.named();
+        sites
+            .iter()
+            .any(|&s| crate::named_sites::freezes(&named, s).is_some())
+    }
+
+    /// Those of the scene's `sites` that freeze an owner of `kind` (None:
+    /// the scene).
+    fn freezing(&self, sites: &[usize], kind: Option<usize>) -> Vec<usize> {
+        let named = self.named();
+        sites
+            .iter()
+            .copied()
+            .filter(|&s| crate::named_sites::freezes_owner(&named, s, kind))
+            .collect()
+    }
+
     fn shape(&self, owner: OwnerKey, j: usize) -> Shape {
         match owner {
             OwnerKey::Kind(k) => self.facts.kind_shapes[k][j],
@@ -42,9 +71,17 @@ impl Walks<'_, '_> {
     /// The sites a trail holds, then those it reaches only by `emit`.
     fn sites(&self, owner: OwnerKey, j: usize) -> (Vec<usize>, Vec<usize>) {
         let t = self.trail(owner, j);
-        // A `race` branch's sites are its parent trail's, tested there.
+        // A `race` branch's sites are its parent trail's, tested there,
+        // but for those its own code issues at its own record's turn
+        // (branch_sites.rs).
         if t.src.is_branch() {
-            return (Vec::new(), Vec::new());
+            let own = self.code[t.script]
+                .branch_sites
+                .iter()
+                .filter(|&&(trail, _)| trail == j)
+                .map(|&(_, site)| site)
+                .collect();
+            return (own, Vec::new());
         }
         (
             self.code[t.script].sites.clone(),
@@ -81,8 +118,11 @@ impl Walks<'_, '_> {
                 let mut sites = own.clone();
                 sites.extend(by_emit);
                 steps.push(KindStep::FreezeTest {
+                    into_second: own.is_empty()
+                        || later
+                        || self.branches_after(owner, j, ts.len())
+                        || self.any_named(&sites),
                     sites,
-                    into_second: own.is_empty() || later || self.branches_after(owner, j, ts.len()),
                 });
             }
         }
@@ -127,10 +167,11 @@ impl Walks<'_, '_> {
             let (sites, only_by_emit) = reach(&own, &by);
             if !sites.is_empty() {
                 steps.push(WalkStep::FreezeTest {
-                    sites,
                     into_second: only_by_emit
                         || raisable_from(j + 1, 0)
-                        || self.branches_after(owner, j, len),
+                        || self.branches_after(owner, j, len)
+                        || self.any_named(&sites),
+                    sites,
                 });
             }
         }
@@ -156,8 +197,10 @@ impl Walks<'_, '_> {
                 };
                 let last = self.m.scene_trails[s].len();
                 steps.push(WalkStep::FreezeTest {
+                    into_second: only_by_emit
+                        || raisable_from(last, later)
+                        || self.any_named(&sites),
                     sites,
-                    into_second: only_by_emit || raisable_from(last, later),
                 });
             }
         }
@@ -173,7 +216,11 @@ impl Walks<'_, '_> {
             trail: j,
             script: t.script,
             freeze: if suspends {
-                self.facts.scene_sites[s].clone()
+                let kind = match owner {
+                    OwnerKey::Kind(k) => Some(k),
+                    OwnerKey::Scene(_) => None,
+                };
+                self.freezing(&self.facts.scene_sites[s], kind)
             } else {
                 Vec::new()
             },
@@ -227,7 +274,7 @@ impl Walks<'_, '_> {
                         trail: j,
                         target,
                         freeze: if self.facts.scene_suspends[s] {
-                            self.facts.scene_sites[s].clone()
+                            self.freezing(&self.facts.scene_sites[s], Some(k))
                         } else {
                             Vec::new()
                         },

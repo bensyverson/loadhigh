@@ -127,6 +127,9 @@ pub(crate) struct Statics {
     /// The two pointers a computed index into an array of records,
     /// unions or arrays sets: a place's, then a value's (indexed.rs).
     pub cursors: Option<(u16, u16)>,
+    /// Whether code names a `suspend` of pools or kinds, so an issuer can
+    /// find a suspension in force that does not freeze it (named_sites.rs).
+    pub named_suspends: bool,
 }
 
 /// Places `bytes` at `*at`, never across a page, and moves past it.
@@ -217,6 +220,7 @@ impl Statics {
         // One suspend site per `suspend` each time the code lowering
         // lowers it: an inlined proc's and a task's once per call site.
         let mut sites: u16 = 0;
+        let mut named_suspends = false;
         for t in m
             .kind_trails
             .iter()
@@ -228,6 +232,13 @@ impl Statics {
                 if matches!(s.kind, StmtKind::Suspend { .. } | StmtKind::Cut { .. }) {
                     sites += 1;
                 }
+                named_suspends |= matches!(
+                    s.kind,
+                    StmtKind::Suspend {
+                        which: ast::Suspended::Named(_),
+                        ..
+                    }
+                );
             });
         }
         let suspend_bytes = sites.div_ceil(8).max(1);
@@ -401,6 +412,7 @@ impl Statics {
             kind_repeats,
             scene_repeats,
             cursors,
+            named_suspends,
         })
     }
 

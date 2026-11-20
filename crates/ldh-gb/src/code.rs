@@ -306,12 +306,9 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
         }
         Op::LeaveFor => a.op("pop de"),
         Op::SuspendSet(site) => {
+            // A named site's bit freezes only the trails whose
+            // `frozen_by` holds it (ldh-lower named_sites.rs).
             let s = &cx.p.suspend_sites[*site];
-            if !s.others {
-                return Err(EmitError::NoRow(
-                    "T16 for `suspend <pools or kinds>`: LIR carries no activation count".into(),
-                ));
-            }
             crate::cuts::issue(a, cx.p, *site);
             if s.pooled {
                 a.op("ld hl, wSuspOwner");

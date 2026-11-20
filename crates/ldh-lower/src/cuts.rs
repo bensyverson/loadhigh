@@ -30,6 +30,11 @@ impl Lower<'_> {
         if self.item.is_some() {
             return Err(self.unsupported("a `cut` in a `for` body", o));
         }
+        if self.statics.named_suspends {
+            // A cut issues as a `suspend others` does, and would wait to
+            // issue past a named suspension (named_sites.rs).
+            return Err(self.unsupported("a `cut` in a program with a named `suspend`", o));
+        }
         let site = *self.site_count;
         *self.site_count += 1;
         let pooled = match self.owner {
