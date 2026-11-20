@@ -172,7 +172,9 @@ fn a_destructuring_let_reads_its_values_before_it_binds_a_swap() {
 fn a_destructuring_let_cannot_see_its_own_binders() {
     resolves_with(
         "proc f() {\n  let (p, q) = (1, p)\n}\n",
-        &["D-UNKNOWN-NAME 30:31 p is not declared; nearest: f"],
+        // A value's nearest names are values: the proc f is none (08
+        // Revision 1063, leaf `8nOxFM`).
+        &["D-UNKNOWN-NAME 30:31 p is not declared"],
     );
 }
 

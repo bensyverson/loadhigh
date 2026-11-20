@@ -29,7 +29,8 @@ fn a_number_set_to_a_part_is_offered_the_conversion() {
     // (open question 97, option b) made `n as drums.Who` legal, so a part
     // gets an enum's remedy.
     let r = remedy("  drums.who = 3\n", "D-TYPE-MISMATCH");
-    assert_eq!(r, "convert it (as), or change the declaration");
+    // The remedy prints the `as` (diagnostics audit ▸ Part 1, leaf `KBAUT9`).
+    assert_eq!(r, "write 3 as drums.Who, or change the declaration");
 }
 
 #[test]
@@ -41,7 +42,7 @@ fn a_number_set_to_a_part_has_no_fix() {
 #[test]
 fn a_number_set_to_an_enum_keeps_the_conversion_remedy() {
     let r = remedy("  l = 3\n", "D-TYPE-MISMATCH");
-    assert_eq!(r, "convert it (as), or change the declaration");
+    assert_eq!(r, "write 3 as Look, or change the declaration");
 }
 
 #[test]

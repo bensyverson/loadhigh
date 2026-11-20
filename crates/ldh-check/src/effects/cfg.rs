@@ -114,10 +114,15 @@ impl<'a> Cfg<'_, 'a> {
             "while"
         };
         if !self.body.kind.may_wait() {
+            let head = bounded_head(s);
             let d = self.body.at(
                 Code::LoopUnbounded,
                 n,
-                &[("loop_kw", kw), ("owner", &self.body.label)],
+                &[
+                    ("loop_kw", kw),
+                    ("owner", &self.body.label),
+                    ("head", &head),
+                ],
             );
             self.out.push(d);
             return;
@@ -132,10 +137,13 @@ impl<'a> Cfg<'_, 'a> {
             } else {
                 w
             };
+            // The line of the body's closing brace, where a `yield` ends
+            // every pass (diagnostics audit ▸ Part 1).
+            let end = self.body.line(body.syntax().range().1).to_string();
             let d = self.body.at(
                 Code::LoopWithoutWait,
                 n,
-                &[("owner", &self.body.label), ("path", &path)],
+                &[("owner", &self.body.label), ("path", &path), ("end", &end)],
             );
             self.out.push(d);
         }
@@ -388,6 +396,20 @@ fn cond_text(clauses: &[Clause<'_>]) -> Option<String> {
 }
 
 /// Whether one of the node's own tokens reads `text`, keyword or word.
+/// The head D-LOOP-UNBOUNDED's remedy bounds: a `while`'s own, up to its
+/// block, on one line; `while true` for a `loop`, since `loop max` does
+/// not parse (diagnostics audit ▸ Part 1).
+fn bounded_head(s: Stmt<'_>) -> String {
+    let n = s.syntax();
+    let Some(block) = s.blocks().next().filter(|_| s.kind() == StmtKind::While) else {
+        return "while true".to_owned();
+    };
+    let (start, _) = n.range();
+    let (end, _) = block.syntax().range();
+    let head = n.source.get(start..end).unwrap_or("while c");
+    head.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 fn has_text(n: Node<'_>, text: &str) -> bool {
     n.tokens().any(|t| t.text(n.source) == text)
 }

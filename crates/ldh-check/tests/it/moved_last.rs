@@ -46,15 +46,17 @@ fn an_undeclared_declared_type_names_the_nearest() {
     );
 }
 
-/// A local's written type names the locals in scope too.
+/// A local's written type names no local nearest, since a local is no
+/// type (08 Revision 1063, leaf `8nOxFM`; it named `shield` before), but
+/// the declared types still.
 #[test]
-fn an_undeclared_local_type_names_a_local_nearest() {
-    let src = "proc p() {\n  let shield = 1\n  let x: Shield = 2\n}\n";
+fn an_undeclared_local_type_names_types_not_locals_nearest() {
+    let src = "record Shields { hp: u8 }\nproc p() {\n  let shield = 1\n  let x: Shield = 2\n}\n";
     let got = elaborators(src);
     assert!(
         got.iter()
             .any(|d| d
-                .starts_with("D-UNKNOWN-NAME [Shield] Shield is not declared; nearest: shield")),
+                .starts_with("D-UNKNOWN-NAME [Shield] Shield is not declared; nearest: Shields |")),
         "{got:#?}"
     );
 }

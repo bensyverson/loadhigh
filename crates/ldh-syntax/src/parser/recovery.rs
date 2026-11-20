@@ -109,6 +109,46 @@ impl Parser<'_> {
         self.coded(d);
     }
 
+    /// The current word starts a wait form written without its `await`
+    /// (diagnostics audit ▸ Names, leaf `8nOxFM`): `say` or `menu`, both
+    /// reserved, so never a name here; `fade` before `in` or `out`; or
+    /// `dialog` before a word or a string on its line. `fade` and `dialog`
+    /// are contextual, so as a name (`fade = 3`, `dialog(x)`) they are not.
+    /// Only at a statement's start or as a whole right-hand side, the
+    /// places `await` may stand.
+    pub fn at_wait_without_await(&self) -> bool {
+        // Alone on its line the word is no statement begun.
+        if !self.at(TokenKind::Ident) || self.nth_term(1) {
+            return false;
+        }
+        match self.text() {
+            "say" | "menu" => true,
+            "fade" => matches!(self.nth_text(1), "in" | "out"),
+            "dialog" => {
+                matches!(self.nth(1), Some(TokenKind::Ident | TokenKind::String))
+                    && !is_reserved(self.nth_text(1))
+            }
+            _ => false,
+        }
+    }
+
+    /// D-WAIT-WITHOUT-AWAIT at the current word, with the fix that inserts
+    /// `await ` before it; the caller parses the wait form as if it were
+    /// there.
+    pub fn wait_without_await(&mut self) {
+        let form = self.nth_text(0);
+        let (start, end) = self.cur_range();
+        let d = Diagnostic::from_catalog(
+            Code::WaitWithoutAwait,
+            self.span(start, end),
+            &[("form", form)],
+        )
+        .expect("08's template, filled with its holes")
+        .with_fix(self.span(start, start), "", "await ")
+        .expect("D-WAIT-WITHOUT-AWAIT is fixable");
+        self.coded(d);
+    }
+
     /// D-STATEMENT-IN-ARM at the current word, which starts a statement
     /// where a match arm's body (an expression or a block) stands; enters
     /// panic mode, so the arm's recovery skips the statement unreported.
@@ -152,6 +192,9 @@ impl Parser<'_> {
             d = d
                 .with_fix(self.span(brace_end, start), gap, " ")
                 .expect("D-ELSE-ON-NEW-LINE is fixable");
+        } else {
+            // No fix: the remedy promises none.
+            d = d.with_remedy(format!("write }} {word} {{ on one line"));
         }
         self.coded(d);
         self.term_used = true;

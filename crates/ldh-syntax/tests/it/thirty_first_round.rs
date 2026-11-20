@@ -264,14 +264,14 @@ fn a_trailing_comma_after_the_kept_kinds_is_refused() {
 #[test]
 fn sprites_as_a_field_at_a_member_start_is_keyword_as_name() {
     let d = assert_error_at(&scene("sprites: u8 = 0"), Code::KeywordAsName, (2, 3));
-    assert_eq!(d.remedy.as_deref(), Some("rename the field"));
+    assert_eq!(d.remedy.as_deref(), Some("give the field its own name"));
     assert_error_at(&actor("sprites: u8 = 0"), Code::KeywordAsName, (2, 3));
 }
 
 #[test]
 fn sprites_assigned_at_a_member_start_is_keyword_as_name() {
     let d = assert_error_at(&scene("sprites = 3"), Code::KeywordAsName, (2, 3));
-    assert_eq!(d.remedy.as_deref(), Some("rename the variable"));
+    assert_eq!(d.remedy.as_deref(), Some("give the variable its own name"));
 }
 
 #[test]

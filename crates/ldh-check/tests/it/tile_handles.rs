@@ -138,7 +138,7 @@ fn pin_a_typed_handle_passed_around_a_cycle_is_judged_once() {
     assert_eq!(
         all(&src),
         vec![
-            "12:6 D-RECURSION: proc probe calls itself via probe | use a loop with a bound, or a ring"
+            "12:6 D-RECURSION: proc probe calls itself at :14 | use a loop with a bound, or a ring"
         ]
     );
 }

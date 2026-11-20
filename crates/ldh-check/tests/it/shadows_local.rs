@@ -34,7 +34,7 @@ fn a_local_named_like_a_parameter_is_refused() {
     assert_eq!(
         all(src),
         vec![
-            "D-SHADOWS-LOCAL: local n hides the parameter n | rename one; a name means one thing in one body :2:7"
+            "D-SHADOWS-LOCAL: local n hides the parameter n | this local hides the parameter n; give it its own name, since a name means one thing in one body :2:7"
         ]
     );
 }
@@ -45,7 +45,7 @@ fn a_local_named_like_an_outer_local_is_refused_at_any_depth() {
     assert_eq!(
         all(src),
         vec![
-            "D-SHADOWS-LOCAL: local x hides the outer local x | rename one; a name means one thing in one body :5:11"
+            "D-SHADOWS-LOCAL: local x hides the outer local x | this local hides the outer local x; give it its own name, since a name means one thing in one body :5:11"
         ]
     );
 }

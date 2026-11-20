@@ -12,6 +12,7 @@ use ldh_syntax::ast::{ItemKind, TypeRef};
 
 use super::super::stmt::{Item, ItemBody};
 use super::{Elab, Reported};
+use crate::nearest::Takes;
 use crate::symbols::{Symbols, TypeError};
 
 impl<'a> Elab<'a, '_> {
@@ -60,23 +61,30 @@ impl<'a> Elab<'a, '_> {
         Some(Reported::issued())
     }
 
-    /// D-UNKNOWN-NAME for `name`, the head of a written type at `at`, with
-    /// the `use` that would declare it as remedy and fix where one would
-    /// (nearest.rs ▸ missing_use_fix, as today's checker gives it).
+    /// D-UNKNOWN-NAME for `name`, a pool's kind at `at`, with the kinds
+    /// nearest in spelling and the `use` that would declare it as remedy
+    /// and fix where one would (nearest.rs ▸ missing_use_fix, as today's
+    /// checker gives it).
     pub(super) fn unknown_type(&mut self, name: &str, at: Origin) -> Reported {
-        self.unknown_type_near(name, at, &[])
+        self.unknown_type_near(name, at, &[], Takes::Kind)
     }
 
-    /// [`Self::unknown_type`], naming the declared names and `locals`
-    /// nearest in spelling, as a value's name does (resolve/mod.rs ▸
+    /// [`Self::unknown_type`], naming the names nearest in spelling of the
+    /// kind the position `takes`, `locals` among them where a local can
+    /// stand, as a value's name does (resolve/mod.rs ▸
     /// unknown_diagnostic).
-    fn unknown_type_near(&mut self, name: &str, at: Origin, locals: &[&str]) -> Reported {
+    fn unknown_type_near(
+        &mut self,
+        name: &str,
+        at: Origin,
+        locals: &[&str],
+        takes: Takes,
+    ) -> Reported {
         let syms = self.syms_here();
-        let names = syms.defs.keys().copied().chain(locals.iter().copied());
-        let nearest = crate::nearest::closest(name, names).join(", ");
         let parse = &self.files[at.file.0 as usize];
         let range = (at.span.start as usize, at.span.end as usize);
-        let d = crate::nearest::unknown_name(syms, parse, name, &nearest, range);
+        let locals = locals.iter().copied();
+        let d = crate::nearest::unknown_name_at(syms, parse, name, takes, locals, range);
         // Moved from the walk (typed_index.rs ▸ undeclared_type_head): kept
         // beside any other error.
         self.report_moved(vec![d]);
@@ -103,7 +111,10 @@ impl<'a> Elab<'a, '_> {
                 if path.len() == 2 && path[0].text == name && path[1].text == "Index"
         );
         let Some(field) = fields.iter().find(|f| f.name == name).filter(|_| index) else {
-            return self.unknown_type_near(name, head, locals);
+            // A path of one name is a type; a longer one's head qualifies.
+            let one = matches!(t.shape(), TypeShape::Named { path, .. } if path.len() == 1);
+            let takes = if one { Takes::Type } else { Takes::Any };
+            return self.unknown_type_near(name, head, locals, takes);
         };
         // An array field's index is a plain integer by its length.
         let int = match &field.ty {

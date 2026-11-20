@@ -258,11 +258,13 @@ impl<'a> Decls<'a, '_> {
                 if let Some(d) = self.syms.ambiguous_use(proto.text, span) {
                     self.push(d);
                 } else if self.syms.def(proto.text).is_none() {
-                    let nearest =
-                        crate::nearest::closest(proto.text, self.syms.defs.keys().copied());
-                    let nearest = nearest.join(", ");
-                    let d = crate::nearest::unknown_name(
-                        self.syms, self.parse, proto.text, &nearest, at,
+                    let d = crate::nearest::unknown_name_at(
+                        self.syms,
+                        self.parse,
+                        proto.text,
+                        crate::nearest::Takes::Protocol,
+                        std::iter::empty(),
+                        at,
                     );
                     self.push(d);
                 }

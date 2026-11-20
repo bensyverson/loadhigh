@@ -30,6 +30,7 @@ use ldh_diag::{Code, Diagnostic};
 use ldh_ir::ast::{CstKey, Origin, Span};
 use ldh_syntax::Parse;
 
+use crate::nearest::Takes;
 use crate::program::Resolution;
 use crate::symbols::{Def, Symbols};
 
@@ -299,36 +300,29 @@ impl<'a> Resolver<'a, '_> {
         self.out.diags.push(d);
     }
 
-    /// D-UNKNOWN-NAME for `name` at `span`, with the declared and local
-    /// names nearest in spelling, worded as nearest.rs words it.
-    pub fn unknown(&mut self, name: &str, span: Span) {
+    /// D-UNKNOWN-NAME for `name` at `span`, where position `takes`, with
+    /// the declared and local names of that kind nearest in spelling,
+    /// worded as nearest.rs words it.
+    pub fn unknown(&mut self, name: &str, span: Span, takes: Takes) {
         if !self.unknown_at.insert(span.start) {
             return;
         }
-        let d = self.unknown_diagnostic(name, span);
+        let d = self.unknown_diagnostic(name, span, takes);
         self.push(d);
     }
 
     /// [`Self::unknown`]'s diagnostic for `name` at `span`, not yet
-    /// naming the item.
-    pub fn unknown_diagnostic(&self, name: &str, span: Span) -> Diagnostic {
-        let candidates = self.syms.defs.keys().copied().chain(self.scopes.names());
-        let nearest = crate::nearest::closest(name, candidates).join(", ");
-        let d = if nearest.is_empty() {
-            Diagnostic::from_catalog_also(Code::UnknownName, self.span(span), &[("name", name)])
-                .expect("08's second wording for D-UNKNOWN-NAME")
-        } else {
-            Diagnostic::from_catalog(
-                Code::UnknownName,
-                self.span(span),
-                &[("name", name), ("nearest", &nearest)],
-            )
-            .expect("08's template for D-UNKNOWN-NAME")
-        };
-        // A name a `use` would declare, as nearest.rs ▸ report_unknown.
-        match self.syms.missing_use(name) {
-            Some(line) => crate::nearest::missing_use_fix(d, self.parse, &line),
-            None => d,
-        }
+    /// naming the item: a slip named as such, else the nearest names, and
+    /// the `use` that would declare it (nearest.rs ▸ unknown_name_at).
+    pub fn unknown_diagnostic(&self, name: &str, span: Span, takes: Takes) -> Diagnostic {
+        let range = (span.start as usize, span.end as usize);
+        crate::nearest::unknown_name_at(
+            self.syms,
+            self.parse,
+            name,
+            takes,
+            self.scopes.names(),
+            range,
+        )
     }
 }

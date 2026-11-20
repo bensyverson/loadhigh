@@ -1,6 +1,6 @@
 D-LOOP-UNBOUNDED: error; no automatic fix
 message: {loop_kw} in {owner} has no bound
-remedy: write while c max 8 { }
+remedy: bound it: {head} max N { … }, N the most passes it may make
 
 Fails with D-LOOP-UNBOUNDED at 4:3:
   var slots: u8[8] = [0, 0, 3, 0, 5, 0, 0, 1]

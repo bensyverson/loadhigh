@@ -34,7 +34,7 @@ fn gives(src: &str, want: &[&str]) {
 /// A refused statement put beside a case: an error elsewhere, which once
 /// left `elsewhere` silent.
 const OTHER: &str = "proc other() {\n  let x: u8 = true\n}\n";
-const OTHER_SAYS: &str = "D-TYPE-MISMATCH: expected u8 in local x, found bool (true) | convert it (as), or change the declaration";
+const OTHER_SAYS: &str = "D-TYPE-MISMATCH: expected u8 in local x, found bool (true) | write true as u8, or change the declaration";
 
 #[test]
 fn a_keyword_pattern_of_another_type_in_an_if_let_is_worded_so() {

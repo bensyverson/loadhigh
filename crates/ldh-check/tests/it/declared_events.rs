@@ -115,7 +115,7 @@ fn a_payload_free_event_may_stay_undeclared_or_be_declared() {
     assert_eq!(
         diags,
         [
-            "D-EMIT-MISMATCH [ready] emit ready passes 1 value; event ready declares no values at :7 | pass what event ready declares, in its order"
+            "D-EMIT-MISMATCH [ready] emit ready passes 1 value; event ready declares no values at :7 | pass what event ready declares, in its order: ready()"
         ],
     );
 }
@@ -179,14 +179,14 @@ fn an_emit_of_another_count_is_refused() {
     assert_eq!(
         diags,
         [
-            "D-EMIT-MISMATCH [E] emit E passes 2 values; event E declares 1 value at :7 | pass what event E declares, in its order"
+            "D-EMIT-MISMATCH [E] emit E passes 2 values; event E declares 1 value at :7 | pass what event E declares, in its order: E(a: u8)"
         ],
     );
     let diags = refused(&format!("event E(a: u8)\n{}", scene("  emit E")));
     assert_eq!(
         diags,
         [
-            "D-EMIT-MISMATCH [E] emit E passes no values; event E declares 1 value at :7 | pass what event E declares, in its order"
+            "D-EMIT-MISMATCH [E] emit E passes no values; event E declares 1 value at :7 | pass what event E declares, in its order: E(a: u8)"
         ],
     );
 }
@@ -197,7 +197,7 @@ fn an_emit_of_another_type_is_refused() {
     assert_eq!(
         diags,
         [
-            "D-EMIT-MISMATCH [w] emit E passes u8 as value 1; event E declares bool at :7 | pass what event E declares, in its order"
+            "D-EMIT-MISMATCH [w] emit E passes u8 as value 1; event E declares bool at :7 | pass what event E declares, in its order: E(a: bool)"
         ],
     );
 }

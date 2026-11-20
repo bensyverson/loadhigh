@@ -51,7 +51,7 @@ fn label_spelling(p: &mut Parser) {
         p.span(start, end),
         format!("{label} = …: arguments are labeled with :, = assigns"),
     )
-    .with_remedy(format!("ldh fix rewrites it to {label}: …"))
+    .with_remedy(format!("write {label}: … (ldh fix rewrites it)"))
     .with_fix(p.span(start, end), "=", ":")
     .expect("D-LABEL-SPELLING is fixable");
     p.coded(d);

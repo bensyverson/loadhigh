@@ -169,3 +169,19 @@ fn from_catalog_rejects_an_argument_given_twice() {
         })
     );
 }
+
+/// W-INDEX-UNCHECKED read `against level' 64 entries` for an array whose
+/// name ends in no `s` (diagnostics audit ▸ Part 1, leaf `8nOxFM`).
+#[test]
+fn index_unchecked_reads_right_for_any_array_name() {
+    let d = Diagnostic::from_catalog(
+        Code::IndexUnchecked,
+        at(),
+        &[("array", "level"), ("index", "i"), ("len", "64")],
+    )
+    .unwrap();
+    assert_eq!(
+        d.message,
+        "level[i]: i is a u16, and the ROM does not check it against the 64 entries of level"
+    );
+}

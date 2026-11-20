@@ -149,14 +149,18 @@ fn a_type_no_declaration_gives_is_unknown_not_a_defect() {
         "record R { e: Foo }\n",
     ] {
         let files = [("t.ldh", src)];
+        // A type's nearest names are types, the built-in `bool` among
+        // them (08 Revision 1063, leaf `8nOxFM`).
         assert_eq!(
             today(&files),
-            ["t.ldh:1 D-UNKNOWN-NAME Foo is not declared | declare it, or fix the spelling"],
+            [
+                "t.ldh:1 D-UNKNOWN-NAME Foo is not declared; nearest: bool | declare it, or fix the spelling"
+            ],
             "{src}"
         );
         assert_eq!(
             core(&files),
-            ["D-UNKNOWN-NAME Foo is not declared | declare it, or fix the spelling"],
+            ["D-UNKNOWN-NAME Foo is not declared; nearest: bool | declare it, or fix the spelling"],
             "{src}"
         );
     }

@@ -187,7 +187,7 @@ fn sram_8k_is_no_size() {
     assert_eq!(
         all(src),
         vec![
-            "D-SRAM-SIZE: sram: 8k is no size a dmg cartridge offers | write one of 8192, 32768, a byte count t.ldh:1:41"
+            "D-SRAM-SIZE: sram: 8k is no size a dmg cartridge offers | write sram: 8192 (8 KiB) or sram: 32768 (32 KiB) t.ldh:1:41"
         ]
     );
 }

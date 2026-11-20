@@ -42,6 +42,11 @@ pub(super) fn eat_joined(p: &mut Parser, word: &str) -> bool {
 
 pub(super) fn stmt(p: &mut Parser) {
     let word = if p.at(T::Ident) { p.text() } else { "" };
+    if p.at_wait_without_await() {
+        p.wait_without_await();
+        node(p, N::AwaitStmt, wait_expr);
+        return;
+    }
     match word {
         "let" => node(p, N::LetStmt, |p| {
             p.bump();

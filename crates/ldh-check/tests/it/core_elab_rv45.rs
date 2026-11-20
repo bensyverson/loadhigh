@@ -57,7 +57,7 @@ fn an_if_of_literals_folds_with_a_literal_value_by_value() {
     );
     assert_eq!(
         refused("i8", "-(if ok { 1 } else { -128 })"),
-        "D-LITERAL-RANGE [-(if ok { 1 } else { -128 })] -(if ok { 1 } else { -128 }) does not fit i8 (max 127) in probe | use i16, or a smaller value"
+        "D-LITERAL-RANGE [-(if ok { 1 } else { -128 })] -(if ok { 1 } else { -128 }) does not fit i8 (max 127) in probe | use i16 for probe, or write a value up to 127"
     );
 }
 
@@ -152,7 +152,7 @@ fn wordings_as_todays_checker() {
     );
     assert_eq!(
         refused("u8", "(300)"),
-        "D-LITERAL-RANGE [(300)] (300) does not fit u8 (max 255) in probe | use u16, or a smaller value"
+        "D-LITERAL-RANGE [(300)] (300) does not fit u8 (max 255) in probe | use u16 for probe, or write a value up to 255"
     );
     assert_eq!(
         refused("u8", "(if ok { 1 } else { 2.5 }) << 1"),

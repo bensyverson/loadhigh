@@ -23,6 +23,10 @@ pub(super) fn rhs(p: &mut Parser) {
             wait_expr(p);
         }),
         "spawn" => node(p, N::SpawnExpr, spawn_tail),
+        _ if p.at_wait_without_await() => {
+            p.wait_without_await();
+            node(p, N::AwaitExpr, wait_expr);
+        }
         _ => expr(p),
     }
 }

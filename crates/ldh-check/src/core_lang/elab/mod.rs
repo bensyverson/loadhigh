@@ -80,6 +80,7 @@ mod item_bodies;
 mod legend_args;
 mod legend_single;
 mod let_clause;
+mod let_reassigned;
 mod literal;
 mod literal_fix;
 mod member_decls;

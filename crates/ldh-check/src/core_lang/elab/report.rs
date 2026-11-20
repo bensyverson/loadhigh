@@ -14,6 +14,9 @@ use super::{Elab, Reported, Site, Work};
 pub(super) enum Repair {
     /// 08's remedy: convert it, or change the declaration.
     Convert,
+    /// An `as` to the declared type converts it: the remedy prints it
+    /// (diagnostics audit ▸ Part 1).
+    ConvertAs,
     /// No `as` converts it (question 151): write a value of the type.
     WriteValue,
     /// `e as T` keeps every value, so it is the fix.
@@ -129,7 +132,7 @@ impl<'a> Elab<'a, '_> {
             _ => false,
         };
         if converts {
-            Repair::Convert
+            Repair::ConvertAs
         } else {
             Repair::WriteValue
         }
@@ -180,8 +183,16 @@ impl<'a> Elab<'a, '_> {
         if *got == Work::NoneLit && crate::none_operand::shift_count(&site.place) {
             return self.report(d.with_remedy(crate::none_operand::NONE_AS_COUNT));
         }
+        // Where an `as` converts it, the remedy prints it (diagnostics
+        // audit ▸ Part 1); not where `as` cannot stand beside the value.
+        let operand = match shape {
+            Shape::Tight => text.to_owned(),
+            _ => format!("({text})"),
+        };
+        let write_as = |t: &str| format!("write {operand} as {t}, or change the declaration");
         let d = match repair {
-            Repair::Convert => d,
+            Repair::ConvertAs if shape != Shape::Alone => d.with_remedy(write_as(want)),
+            Repair::Convert | Repair::ConvertAs => d,
             Repair::WriteValue => d.with_remedy(format!(
                 "write a value of {want}, or change the declaration"
             )),
@@ -192,18 +203,14 @@ impl<'a> Elab<'a, '_> {
             }
             Repair::Rounded(t) => self.rounded(d, t, &got_text, at, shape),
             Repair::ExactAs(_) if shape == Shape::Alone => d,
-            Repair::ExactAs(t) => {
-                let operand = match shape {
-                    Shape::Tight => text.to_owned(),
-                    _ => format!("({text})"),
-                };
-                d.with_fix(
+            Repair::ExactAs(t) => d
+                .with_remedy(write_as(&t.to_string()))
+                .with_fix(
                     self.span(at.file.0, trimmed(self, at)),
                     text,
                     format!("{operand} as {t}"),
                 )
-                .expect("D-TYPE-MISMATCH is fixable where the conversion is exact")
-            }
+                .expect("D-TYPE-MISMATCH is fixable where the conversion is exact"),
         };
         self.report(d)
     }
@@ -251,6 +258,8 @@ impl<'a> Elab<'a, '_> {
     ) -> Reported {
         let emit = site.emit.as_ref().expect("an emit's site");
         let n = emit.n.to_string();
+        let params = self.event_params(&emit.event);
+        let shown = params.as_deref().unwrap_or("");
         let d = self.catalog_also(
             Code::EmitMismatch,
             at,
@@ -260,8 +269,10 @@ impl<'a> Elab<'a, '_> {
                 ("n", &n),
                 ("want", want),
                 ("at", &emit.at),
+                ("params", shown),
             ],
         );
+        let d = Self::emit_remedy(d, &emit.event, params.as_deref());
         self.report(d)
     }
 

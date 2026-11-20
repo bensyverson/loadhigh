@@ -3,7 +3,8 @@ ldh help <CODE> shows one code's page:
   D-TASK-NEVER-WAITS               error    task {task} never reaches a wait on any path
   D-TASK-WITHOUT-AWAIT             error    {task} is a task; calling it without await discards its waits
   D-AWAIT-NOT-TASK                 error    await on proc {call}, which cannot wait
-  D-PROC-WAITS                     error    proc {proc} reaches wait at :{line} via {via}
+  D-WAIT-WITHOUT-AWAIT             error    {form} waits, so it is written with await
+  D-PROC-WAITS                     error    proc {proc} waits at :{line} ({via}); a proc finishes within one tick
   D-FN-IMPURE                      error    fn {fn_name} writes field {field} at :{line}
   D-PROC-IN-EXPRESSION             error    {call} is a proc call inside the expression {expr}
   D-INOUT-IN-TASK                  error    task {task} takes inout {param}: {ty}; a task would hold the caller's address across a wait
@@ -168,7 +169,7 @@ ldh help <CODE> shows one code's page:
   W-INEXACT-LITERAL                warning  {literal} is not exact in {ty}; using {value} ({num}/256); neighbor {neighbor} ({neighbor_num}/256)
   W-SHIFT-SIGNED-DIVIDE            warning  {expr} shifts a signed {ty} and feeds arithmetic; it floors (-1 >> {n} is -1) where {quotient} truncates (0)
   W-TEXT-OVERFLOWS                 warning  the template at :{line} can expand to {max} characters ({why}); {box_decl} holds {room}
-  W-INDEX-UNCHECKED                warning  {array}[{index}]: {index} is a u16, and the ROM does not check it against {array}' {len} entries
+  W-INDEX-UNCHECKED                warning  {array}[{index}]: {index} is a u16, and the ROM does not check it against the {len} entries of {array}
   W-OAM-OVERSUBSCRIBED             warning  scene {scene} can show {count} objects at once ({sum}); OAM holds 40
   W-CYCLE-KEEP-LINE                warning  scene {scene} keeps {count} objects ({sum}); a line shows 10, so a kept sprite can still drop out
   W-RAW-REGISTER                   warning  reg.{reg} is written at :{line} outside a raster band or asm; the raster schedule may overwrite it

@@ -403,12 +403,22 @@ impl<'a> Desugarer<'a, '_> {
             let k = params.len();
             let takes = format!("{k} argument{}", if k == 1 { "" } else { "s" });
             let passes = args.len().to_string();
-            self.report(
+            // The remedy names the signature (diagnostics audit ▸ Part 1);
+            // which argument to drop is the author's.
+            let sig: Vec<String> = params.iter().map(shown_param).collect();
+            let extra = if args.len() - k == 1 {
+                "the extra argument"
+            } else {
+                "the extra arguments"
+            };
+            let d = Diagnostic::from_catalog(
                 Code::ArgCount,
-                start,
-                end,
+                self.parse.span(start, end),
                 &[("callee", callee), ("takes", &takes), ("passes", &passes)],
-            );
+            )
+            .expect("08's template for D-ARG-COUNT")
+            .with_remedy(format!("{callee} takes ({}): drop {extra}", sig.join(", ")));
+            self.push(d);
             return;
         }
         if first_misplaced(args).is_some() {
@@ -420,20 +430,28 @@ impl<'a> Desugarer<'a, '_> {
         let missing: Vec<String> = params
             .iter()
             .filter(|p| !p.defaulted && !bound.contains(&p.name))
-            .map(|p| match p.ty {
-                Ty::Unknown => p.name.to_owned(),
-                _ => format!("{}: {}", p.name, p.ty),
-            })
+            .map(shown_param)
             .collect();
         if missing.is_empty() {
             return;
         }
+        let missing = missing.join(", ");
         let d = Diagnostic::from_catalog_also(
             Code::ArgCount,
             self.parse.span(start, end),
-            &[("callee", callee), ("params", &missing.join(", "))],
+            &[("callee", callee), ("params", &missing)],
         )
-        .expect("08's second wording for D-ARG-COUNT");
+        .expect("08's second wording for D-ARG-COUNT")
+        .with_remedy(format!("pass {missing}"));
         self.push(d);
+    }
+}
+
+/// A parameter as D-ARG-COUNT names it: `b: u8`, or its name alone where
+/// its type is unknown.
+fn shown_param(p: &FieldSig<'_>) -> String {
+    match p.ty {
+        Ty::Unknown => p.name.to_owned(),
+        _ => format!("{}: {}", p.name, p.ty),
     }
 }

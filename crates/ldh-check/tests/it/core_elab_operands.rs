@@ -59,15 +59,15 @@ fn one_integer_type_is_that_type_and_a_literal_adapts() {
 fn a_literal_its_typed_partner_cannot_hold_is_d_literal_range() {
     assert_eq!(
         refused("b + 256"),
-        "D-LITERAL-RANGE [256] 256 does not fit u8 (max 255) in an operand of + | use u16, or a smaller value"
+        "D-LITERAL-RANGE [256] 256 does not fit u8 (max 255) in an operand of + | use u16 for an operand of +, or write a value up to 255"
     );
     assert_eq!(
         refused("s < 200"),
-        "D-LITERAL-RANGE [200] 200 does not fit i8 (max 127) in a comparison with s | use i16, or a smaller value"
+        "D-LITERAL-RANGE [200] 200 does not fit i8 (max 127) in a comparison with s | use i16 for a comparison with s, or write a value up to 127"
     );
     assert_eq!(
         refused("f + 200"),
-        "D-LITERAL-RANGE [200] 200 does not fit fx (max 127.996) in an operand of + | use px, or a smaller value"
+        "D-LITERAL-RANGE [200] 200 does not fit fx (max 127.996) in an operand of + | use px for an operand of +, or write a value from -128 to 127.996"
     );
 }
 
@@ -351,7 +351,7 @@ fn literals_alone_fold_exactly() {
     assert_eq!(
         p.diags,
         [
-            "D-LITERAL-RANGE [200 + 100] 200 + 100 does not fit u8 (max 255) in probe | use u16, or a smaller value"
+            "D-LITERAL-RANGE [200 + 100] 200 + 100 does not fit u8 (max 255) in probe | use u16 for probe, or write a value up to 255"
         ]
     );
     assert_eq!(
@@ -452,7 +452,7 @@ fn an_if_of_literals_adapts_to_its_partner() {
     );
     assert_eq!(
         refused("b + (if ok { 1 } else { 300 })"),
-        "D-LITERAL-RANGE [300] 300 does not fit u8 (max 255) in an operand of + | use u16, or a smaller value"
+        "D-LITERAL-RANGE [300] 300 does not fit u8 (max 255) in an operand of + | use u16 for an operand of +, or write a value up to 255"
     );
     // An `if` of two types as an operand is D-MIXED-TYPES at the `if`.
     let p = probe("b + (if ok { b } else { w })", ProbeWant::Nothing);

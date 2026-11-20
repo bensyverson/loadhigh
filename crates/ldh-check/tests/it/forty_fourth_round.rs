@@ -136,7 +136,10 @@ fn a_programs_choice_shadows_the_built_in() {
         show(&ds),
         vec!["D-SHADOWS-BUILTIN: union Choice shadows the built-in Choice :1"]
     );
-    assert_eq!(ds[0].remedy.as_deref(), Some("rename it"));
+    assert_eq!(
+        ds[0].remedy.as_deref(),
+        Some("this hides the built-in Choice; give it its own name")
+    );
     assert!(ds[0].fixes.is_empty());
 }
 

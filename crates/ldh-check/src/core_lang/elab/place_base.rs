@@ -10,6 +10,7 @@ use ldh_ir::ast::{
 
 use super::super::resolve::Res;
 use super::super::tree::{Place, PlaceBase, Seg};
+use super::let_reassigned::LetDecl;
 use super::work::Upstream;
 use super::{Elab, Reported, Val};
 use crate::symbols::Def;
@@ -32,7 +33,9 @@ pub(super) struct Base {
 #[derive(Clone)]
 pub(super) enum Guard {
     None,
-    Let(String),
+    /// A `let`, with the statement or top-level item that declares it
+    /// where a `let` of one name does (D-LET-REASSIGNED's fix).
+    Let(String, Option<LetDecl>),
     /// A name an `if let` or `guard let` unwrapped, a `let` (rulings ▸
     /// Seventy-eighth round 1), by where its clause names it.
     Unwrapped(String, Origin),
@@ -53,8 +56,8 @@ impl<'a> Elab<'a, '_> {
     ) -> Result<(), Reported> {
         match guard {
             Guard::None => Ok(()),
-            Guard::Let(name) => {
-                let d = self.catalog(Code::LetReassigned, at, &[("name", name)]);
+            Guard::Let(name, decl) => {
+                let d = self.let_reassigned(name, at, *decl);
                 Err(self.report(d))
             }
             Guard::Unwrapped(name, clause) => {
@@ -64,9 +67,7 @@ impl<'a> Elab<'a, '_> {
                     crate::optional_remedy::unwrapped_by_guard(p, clause.span.start as usize);
                 let binder = self.fresh_at(at, crate::optional_remedy::rebind_name(name));
                 let remedy = crate::optional_remedy::unwrapped_reassigned(name, guard, &binder);
-                let d = self
-                    .catalog(Code::LetReassigned, at, &[("name", name)])
-                    .with_remedy(remedy);
+                let d = self.let_reassigned_with(name, at, remedy);
                 Err(self.report(d))
             }
             Guard::Param { name, ty } => {
@@ -135,7 +136,7 @@ impl<'a> Elab<'a, '_> {
             self.unnarrowed(p.origin, &ty);
             let guard = match self.narrowed_at(res) {
                 Some(clause) => Guard::Unwrapped(name.to_owned(), clause),
-                None => Guard::Let(name.to_owned()),
+                None => Guard::Let(name.to_owned(), None),
             };
             return Ok(base(ty, Name::Local(slot), guard));
         }
@@ -150,7 +151,7 @@ impl<'a> Elab<'a, '_> {
                     return Ok(b);
                 }
                 let guard = if self.frame.fixed.contains(&s) {
-                    Guard::Let(name.to_owned())
+                    Guard::Let(name.to_owned(), self.local_let(s))
                 } else {
                     Guard::None
                 };
@@ -188,7 +189,7 @@ impl<'a> Elab<'a, '_> {
                     return Err(missing(self));
                 };
                 let guard = if res == Res::Item(Def::Const) {
-                    Guard::Let(name.to_owned())
+                    Guard::Let(name.to_owned(), self.top_level_let(name))
                 } else {
                     Guard::None
                 };
@@ -283,7 +284,7 @@ impl<'a> Elab<'a, '_> {
                     return Err(missing(self));
                 };
                 let guard = if def == Def::Const {
-                    Guard::Let(q.to_owned())
+                    Guard::Let(q.to_owned(), None)
                 } else {
                     Guard::None
                 };

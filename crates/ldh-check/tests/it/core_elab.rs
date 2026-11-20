@@ -89,20 +89,20 @@ fn an_integer_literal_takes_the_places_type() {
 fn an_integer_literal_out_of_range_is_d_literal_range() {
     assert_eq!(
         refused("u8", "300"),
-        "D-LITERAL-RANGE [300] 300 does not fit u8 (max 255) in probe | use u16, or a smaller value"
+        "D-LITERAL-RANGE [300] 300 does not fit u8 (max 255) in probe | use u16 for probe, or write a value up to 255"
     );
     // A folded constant is named as written (part 12 ▸ The sugar table).
     assert_eq!(
         refused("u8", "K"),
-        "D-LITERAL-RANGE [K] K does not fit u8 (max 255) in probe | use u16, or a smaller value"
+        "D-LITERAL-RANGE [K] K does not fit u8 (max 255) in probe | use u16 for probe, or write a value up to 255"
     );
     assert_eq!(
         refused("u8", "NEG"),
-        "D-LITERAL-RANGE [NEG] NEG does not fit u8 (max 255) in probe | use i16, or a smaller value"
+        "D-LITERAL-RANGE [NEG] NEG does not fit u8 (max 255) in probe | use i16 for probe, or write a value down to 0"
     );
     assert_eq!(
         refused("fx", "200"),
-        "D-LITERAL-RANGE [200] 200 does not fit fx (max 127.996) in probe | use px, or a smaller value"
+        "D-LITERAL-RANGE [200] 200 does not fit fx (max 127.996) in probe | use px for probe, or write a value from -128 to 127.996"
     );
 }
 
@@ -112,7 +112,7 @@ fn a_fixed_point_literal_is_rounded_to_its_type() {
     assert_eq!(clean("px", "200.25"), "200.25px: px");
     assert_eq!(
         refused("fx", "200.0"),
-        "D-LITERAL-RANGE [200.0] 200.0 does not fit fx (max 127.996) in probe | use px, or a smaller value"
+        "D-LITERAL-RANGE [200.0] 200.0 does not fit fx (max 127.996) in probe | use px for probe, or write a value from -128 to 127.996"
     );
 }
 
@@ -189,7 +189,7 @@ fn fx_widens_into_px() {
 fn an_integer_value_does_not_become_fixed_point_implicitly() {
     assert_eq!(
         refused("fx", "b"),
-        "D-TYPE-MISMATCH [b] expected fx in var probe, found u8 (b) | convert it (as), or change the declaration"
+        "D-TYPE-MISMATCH [b] expected fx in var probe, found u8 (b) | write b as fx, or change the declaration"
     );
 }
 
@@ -197,7 +197,7 @@ fn an_integer_value_does_not_become_fixed_point_implicitly() {
 fn a_bool_into_an_integer_is_fixed_by_an_exact_as() {
     assert_eq!(
         refused("u8", "ok"),
-        "D-TYPE-MISMATCH [ok] expected u8 in var probe, found bool (ok) | convert it (as), or change the declaration fix: ok as u8"
+        "D-TYPE-MISMATCH [ok] expected u8 in var probe, found bool (ok) | write ok as u8, or change the declaration fix: ok as u8"
     );
 }
 
@@ -217,7 +217,7 @@ fn a_typed_index_takes_a_literal_in_range_and_nothing_else() {
     );
     assert_eq!(
         refused("foes.Index", "b"),
-        "D-TYPE-MISMATCH [b] expected foes.Index in var probe, found u8 (b) | convert it (as), or change the declaration"
+        "D-TYPE-MISMATCH [b] expected foes.Index in var probe, found u8 (b) | write b as foes.Index, or change the declaration"
     );
 }
 
@@ -293,7 +293,7 @@ fn a_wide_argument_is_d_narrowing_at_the_argument() {
     assert_eq!(
         p.diags,
         [
-            "D-LITERAL-RANGE [300] 300 does not fit u8 (max 255) in argument k of take | use u16, or a smaller value"
+            "D-LITERAL-RANGE [300] 300 does not fit u8 (max 255) in argument k of take | use u16 for argument k of take, or write a value up to 255"
         ]
     );
     let p = at(ProbeWant::Argument, "u16", "b");

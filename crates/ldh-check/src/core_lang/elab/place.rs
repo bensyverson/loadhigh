@@ -224,7 +224,8 @@ impl<'a> Elab<'a, '_> {
                     .next()
                     .unwrap_or("")
                     .to_owned();
-                Guard::Let(name)
+                let decl = self.local_let(super::super::resolve::Slot(*s));
+                Guard::Let(name, decl)
             }
             _ => Guard::None,
         };

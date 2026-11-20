@@ -119,6 +119,8 @@ impl<'a> Elab<'a, '_> {
             ..at
         };
         let decl = self.declared_at(event.text, at);
+        let params = self.event_params(event.text);
+        let shown = params.as_deref().unwrap_or("");
         let d = self.catalog(
             Code::EmitMismatch,
             where_,
@@ -127,9 +129,32 @@ impl<'a> Elab<'a, '_> {
                 ("count", &values(count)),
                 ("first", &values(declared)),
                 ("at", &decl),
+                ("params", shown),
             ],
         );
+        let d = Self::emit_remedy(d, event.text, params.as_deref());
         Some(self.report(d))
+    }
+
+    /// Event `event`'s values as its declaration writes them, `n: u8, at:
+    /// v2`, if one declares it: D-EMIT-MISMATCH's remedy shows them
+    /// (diagnostics audit ▸ Part 1).
+    pub(super) fn event_params(&self, event: &str) -> Option<String> {
+        let fields = self.decls.syms.events.get(event)?;
+        let params: Vec<String> = fields
+            .iter()
+            .map(|f| format!("{}: {}", f.name, f.ty))
+            .collect();
+        Some(params.join(", "))
+    }
+
+    /// D-EMIT-MISMATCH `d` for `event`, its remedy without the
+    /// declaration where none is found to show.
+    pub(super) fn emit_remedy(d: Diagnostic, event: &str, params: Option<&str>) -> Diagnostic {
+        match params {
+            Some(_) => d,
+            None => d.with_remedy(format!("pass what event {event} declares, in its order")),
+        }
     }
 
     /// D-UNKNOWN-NAME at `event`, an `emit` passing values or a handler

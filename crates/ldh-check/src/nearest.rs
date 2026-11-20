@@ -2,6 +2,8 @@
 
 use ldh_diag::{Code, Diagnostic};
 
+use crate::symbols::Def;
+
 /// D-UNKNOWN-NAME for `name` over `start..end` in `parse`'s file, with the
 /// nearest names when `nearest` is not empty and 08's wording without them
 /// when it is (rulings ▸ Twenty-fourth round 1, open question 18); a std
@@ -29,6 +31,159 @@ pub(crate) fn unknown_name(
         Some(line) => missing_use_fix(d, parse, &line),
         None => d,
     }
+}
+
+/// What a name's position takes: the kind of declaration D-UNKNOWN-NAME
+/// offers as its nearest names there, and which slips it knows
+/// (diagnostics audit ▸ Part 1, 08 Revision 1063). A type was offered a
+/// variable (`u9`: `nearest: x`) and a value an enum (`nil`: `nearest:
+/// Dir`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Takes {
+    /// The head of a qualified name (`Mood.calm`, `tiles.Index`, a
+    /// module's member): any declaration may head one.
+    Any,
+    /// A value named bare: a var, a constant, a pool, a table, an asset,
+    /// an rng, a kind, a brought name, or a local.
+    Value,
+    /// A call's head: a callable, or a record constructed.
+    Callee,
+    /// A written type's head, a type path of one name.
+    Type,
+    /// A `goto`'s scene.
+    Scene,
+    /// A spawned kind, or a pool's: a kind or a protocol.
+    Kind,
+    /// A protocol an actor conforms to.
+    Protocol,
+}
+
+/// The built-in types a written type may name (symbols/resolve.rs ▸
+/// named_type).
+const BUILTIN_TYPES: &[&str] = &[
+    "u8", "i8", "u16", "i16", "u32", "i32", "bool", "fx", "px", "v2", "vel2", "text",
+];
+
+impl Takes {
+    /// Whether a declaration of `def` can stand here.
+    fn admits(self, def: Def) -> bool {
+        match self {
+            Takes::Any => true,
+            Takes::Value => matches!(
+                def,
+                Def::Var
+                    | Def::Const
+                    | Def::Kind
+                    | Def::Pool
+                    | Def::Table
+                    | Def::Asset(_)
+                    | Def::Rng
+                    | Def::Imported
+            ),
+            Takes::Callee => def.is_callable() || matches!(def, Def::Record | Def::Imported),
+            Takes::Type => matches!(
+                def,
+                Def::Record | Def::Union | Def::Enum | Def::Protocol | Def::Kind | Def::Imported
+            ),
+            Takes::Scene => def == Def::Scene,
+            Takes::Kind => matches!(def, Def::Kind | Def::Protocol),
+            Takes::Protocol => def == Def::Protocol,
+        }
+    }
+
+    /// Whether a local or parameter can stand here.
+    fn admits_locals(self) -> bool {
+        matches!(self, Takes::Any | Takes::Value)
+    }
+
+    /// The built-in names that can stand here besides the declared ones.
+    fn builtins(self) -> &'static [&'static str] {
+        match self {
+            Takes::Type => BUILTIN_TYPES,
+            Takes::Kind | Takes::Protocol => &["Actor"],
+            _ => &[],
+        }
+    }
+}
+
+/// The names nearest `name` among those position `takes` admits: the
+/// declared ones, the built-ins, and `locals` where a local can stand,
+/// joined as D-UNKNOWN-NAME's message lists them.
+pub(crate) fn nearest_of<'n>(
+    syms: &crate::symbols::Symbols<'n>,
+    name: &str,
+    takes: Takes,
+    locals: impl Iterator<Item = &'n str>,
+) -> String {
+    let declared = syms
+        .defs
+        .iter()
+        .filter(|(_, d)| takes.admits(**d))
+        .map(|(n, _)| *n);
+    let locals = locals.filter(|_| takes.admits_locals());
+    let builtins = takes.builtins().iter().copied();
+    closest(name, declared.chain(builtins).chain(locals)).join(", ")
+}
+
+/// D-UNKNOWN-NAME for a bare `name` at `range` in `parse`'s file, where
+/// position `takes`: a slip another language teaches named as such
+/// ([`slip`]), else the nearest names of the kind the position takes and
+/// the missing `use` where one would declare it ([`unknown_name`]).
+pub(crate) fn unknown_name_at<'n>(
+    syms: &crate::symbols::Symbols<'n>,
+    parse: &ldh_syntax::Parse,
+    name: &str,
+    takes: Takes,
+    locals: impl Iterator<Item = &'n str>,
+    range: (usize, usize),
+) -> Diagnostic {
+    if let Some(d) = slip(parse, name, takes, range) {
+        return d;
+    }
+    let nearest = nearest_of(syms, name, takes, locals);
+    unknown_name(syms, parse, name, &nearest, range)
+}
+
+/// D-UNKNOWN-NAME for a word another language writes where LoadHigh
+/// writes another (diagnostics audit ▸ Part 1, 08 Revision 1063), if
+/// `name` is one where position `takes`: `null`, `nil` and `None` for
+/// `none`, and `True` and `False`, as a value, with the fix that writes
+/// LoadHigh's word; `string` as a type, `text` as a suggestion (it is no
+/// spelling of one word, but a type whose values may differ); `int` as a
+/// type, explained, with no edit, since which integer is the author's.
+fn slip(
+    parse: &ldh_syntax::Parse,
+    name: &str,
+    takes: Takes,
+    (start, end): (usize, usize),
+) -> Option<Diagnostic> {
+    let span = parse.span(start, end);
+    let bare = || {
+        Diagnostic::from_catalog_also(Code::UnknownName, span.clone(), &[("name", name)])
+            .expect("08's second wording for D-UNKNOWN-NAME")
+    };
+    let fixed = |right: &str| {
+        bare()
+            .with_remedy(format!("write {right}"))
+            .with_fix(span.clone(), name, right)
+            .expect("D-UNKNOWN-NAME is fixable at a slip")
+    };
+    Some(match (takes, name) {
+        (Takes::Value, "null" | "nil" | "None") => fixed("none"),
+        (Takes::Value, "True") => fixed("true"),
+        (Takes::Value, "False") => fixed("false"),
+        (Takes::Type, "string") => bare()
+            .with_remedy("write text")
+            .with_suggestion(span.clone(), name, "text")
+            .expect("D-UNKNOWN-NAME may carry a suggestion"),
+        (Takes::Type, "int") => Diagnostic::new(
+            Code::UnknownName,
+            span,
+            "LoadHigh has no int; integers are u8, i8, u16 and i16",
+        )
+        .with_remedy("write u8, i8, u16 or i16"),
+        _ => return None,
+    })
 }
 
 /// `d`, D-UNKNOWN-NAME in `parse`'s file for a name `line` (a `use`)

@@ -179,7 +179,7 @@ fn an_animation_with_no_every_is_d_anim_no_every() {
     );
     assert_eq!(
         d.remedy.as_deref(),
-        Some("write the ticks each frame shows: go: [b, a] every 8")
+        Some("give it a rate: go: [b, a] every 8, the ticks each frame shows")
     );
     assert_eq!(d.item.as_deref(), Some("sprite runner"));
     at(&src, &d, "go:");

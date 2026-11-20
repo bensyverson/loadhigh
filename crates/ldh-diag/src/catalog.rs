@@ -117,10 +117,16 @@ catalog! {
         "await on proc {call}, which cannot wait",
         "drop the await",
         [("call", "control()")];
+    WaitWithoutAwait = "D-WAIT-WITHOUT-AWAIT", Always,
+        "{form} waits, so it is written with await",
+        "write await before {form} (ldh fix inserts it)",
+        [("form", "say")];
     ProcWaits = "D-PROC-WAITS", Never,
-        "proc {proc} reaches wait at :{line} via {via}",
-        "declare it task and call it with await",
-        [("proc", "hurt"), ("line", "3"), ("via", "say")];
+        "proc {proc} waits at :{line} ({via}); a proc finishes within one tick",
+        "declare it task, and call it with await: await {proc}()",
+        [("proc", "hurt"), ("line", "3"), ("via", "wait 3")],
+        also "proc {proc} waits at :{line} through its call of {callee}",
+        [("proc", "hurt"), ("line", "3"), ("callee", "step")];
     FnImpure = "D-FN-IMPURE", Sometimes,
         "fn {fn_name} writes field {field} at :{line}",
         "make it a proc, or return the value; a proc call must be a statement or a whole right-hand side: let t = {fn_name}()",
@@ -149,14 +155,14 @@ catalog! {
         [("callee", "bump"), ("param", "n"), ("ty", "u8"), ("arg", "x + 1")];
     LoopWithoutWait = "D-LOOP-WITHOUT-WAIT", Never,
         "loop in {owner} can run forever within one tick: the path {path} reaches the loop head without a wait",
-        "add yield on that path, wait until …, or bound it with max N",
-        [("owner", "scene Play"), ("path", "if leading { … }")];
+        "add yield at the end of the loop's body (:{end}), wait until …, or bound it with max N",
+        [("owner", "scene Play"), ("path", "if leading { … }"), ("end", "9")];
     LoopUnbounded = "D-LOOP-UNBOUNDED", Never,
         "{loop_kw} in {owner} has no bound",
-        "write while c max 8 { }",
-        [("loop_kw", "while"), ("owner", "proc find_target")],
+        "bound it: {head} max N { … }, N the most passes it may make",
+        [("loop_kw", "while"), ("owner", "proc find_target"), ("head", "while i < 9")],
         also "{loop_kw} in {owner} has no bound",
-        [("loop_kw", "loop"), ("owner", "proc scan")];
+        [("loop_kw", "loop"), ("owner", "proc scan"), ("head", "while true")];
     RaceBranchNeverWaits = "D-RACE-BRANCH-NEVER-WAITS", Never,
         "race branch {branch} completes without waiting; the race would end at once",
         "wait in the branch (wait until …), or move its statements before the race",
@@ -168,7 +174,9 @@ catalog! {
         also "{kind} {name} reads itself via {via}",
         [("kind", "let"), ("name", "A"), ("via", "B")],
         also "{default} reaches itself via {via}",
-        [("default", "the default of R.x"), ("via", "R()")];
+        [("default", "the default of R.x"), ("via", "R()")],
+        also "{kind} {name} calls itself at :{line}",
+        [("kind", "proc"), ("name", "walk"), ("line", "3")];
     DivideByZero = "D-DIVIDE-BY-ZERO", Never,
         "{expr} divides by zero",
         "divide by a value that is never 0",
@@ -332,10 +340,10 @@ catalog! {
         [("kw", "if"), ("clause", "b"), ("place", "inside the block"), ("copy", "t"), ("name", "b")],
         also "there is no while var in LoadHigh; a while condition is one bool test",
         [("kw", "if"), ("clause", "b"), ("place", "inside the block"), ("copy", "t"), ("name", "b")];
-    LetReassigned = "D-LET-REASSIGNED", Always,
+    LetReassigned = "D-LET-REASSIGNED", Sometimes,
         "{name} is a let constant; this assigns it",
-        "declare it with var",
-        [("name", "x")];
+        "declare it with var at :{line}: {decl}",
+        [("name", "x"), ("line", "2"), ("decl", "var x: u8 = 1")];
     LetRefutable = "D-LET-REFUTABLE", Never,
         "let {pattern} = {value} may not match; a let pattern without else must match every value",
         "add else { … }, or use if let",
@@ -373,15 +381,15 @@ catalog! {
         [("call", "p(&stats)"), ("passed", "stats"), ("callee", "p"), ("read", "stats")];
     ShadowsField = "D-SHADOWS-FIELD", Never,
         "local {name} shadows field {name}",
-        "rename one",
+        "this local hides field {name}; give it its own name",
         [("name", "cpu")];
     ShadowsLocal = "D-SHADOWS-LOCAL", Never,
         "local {name} hides the {outer} {name}",
-        "rename one; a name means one thing in one body",
+        "this local hides the {outer} {name}; give it its own name, since a name means one thing in one body",
         [("name", "n"), ("outer", "parameter")];
     ShadowsBuiltin = "D-SHADOWS-BUILTIN", Never,
         "{decl} shadows the built-in {name}",
-        "rename it",
+        "this hides the built-in {name}; give it its own name",
         [("decl", "let ticks = 0"), ("name", "ticks")];
     UnknownFrame = "D-UNKNOWN-FRAME", Sometimes,
         "sprite {sprite} has no {look} {name}; nearest: {nearest}",
@@ -426,14 +434,14 @@ catalog! {
         [];
     EventCycle = "D-EVENT-CYCLE", Never,
         "emit {event} → {path}",
-        "break the cycle",
+        "emit {event} somewhere a handler on {event} cannot reach, or set a field and emit it in the next tick",
         [("event", "Hit"), ("path", "on Hit emits Hit")];
     EmitMismatch = "D-EMIT-MISMATCH", Never,
         "emit {event} passes {count}; event {event} declares {first} at {at}",
-        "pass what event {event} declares, in its order",
-        [("event", "Scored"), ("count", "2 values"), ("first", "1 value"), ("at", ":4")],
+        "pass what event {event} declares, in its order: {event}({params})",
+        [("event", "Scored"), ("count", "2 values"), ("first", "1 value"), ("at", ":4"), ("params", "n: u16")],
         also "emit {event} passes {got} as value {n}; event {event} declares {want} at {at}",
-        [("event", "Scored"), ("got", "bool"), ("n", "1"), ("want", "u16"), ("at", ":4")];
+        [("event", "Scored"), ("got", "bool"), ("n", "1"), ("want", "u16"), ("at", ":4"), ("params", "n: u16")];
     FinallyEffect = "D-FINALLY-EFFECT", Never,
         "finally block calls {effect}",
         "finally may only write; move the {effect} after the race",
@@ -470,11 +478,11 @@ catalog! {
         [("stmt", "blit title_pic"), ("bytes", "360"), ("entries", "18"), ("e", "5"), ("h", "8"), ("total", "458"), ("b", "170")];
     LabelSpelling = "D-LABEL-SPELLING", Always,
         "{call}: arguments are labeled with :, = assigns",
-        "ldh fix rewrites it to {label}: {value}",
+        "write {label}: {value} (ldh fix rewrites it)",
         [("call", "Stats(hp = 1)"), ("label", "hp"), ("value", "1")];
     MapNeedsStorage = "D-MAP-NEEDS-STORAGE", Never,
         "map {map} is written by {stmt} at :{line} but declares neither ram nor edits",
-        "map {map} … ram ({bytes} bytes) or … edits {edits}",
+        "add ram to map {map}'s options ({bytes} bytes of RAM), or edits {edits} to log up to {edits} changes",
         [("map", "level"), ("stmt", "settile"), ("line", "40"), ("bytes", "80"), ("edits", "64")];
     DoubleWindowRows = "D-DOUBLE-WINDOW-ROWS", Never,
         "map {map} is double and {rows} rows tall; with {settings} the window needs {more} more rows than the map's 32",
@@ -498,7 +506,7 @@ catalog! {
         [("bank", "3"), ("over", "1,200"), ("contents", "map level2 (9,000) …"), ("group", "level2_data")];
     Rom32kOverflow = "D-ROM-32K-OVERFLOW", Never,
         "the game takes {total} bytes, past the {limit} of rom: 32k: code {code}, tables {tables}, tiles {tiles}",
-        "shrink the largest; a rom: 32k cartridge has no banks to spill into",
+        "shrink the largest, or delete rom: 32k to build for MBC5, which has banks",
         [("total", "33,120"), ("limit", "32,768"), ("code", "24,100"), ("tables", "5,000"), ("tiles", "4,020")],
         also "{section} takes at least {bytes} bytes by itself, past the {limit} of rom: 32k",
         [("section", "S0.main"), ("bytes", "40,596"), ("limit", "32,768")],
@@ -506,15 +514,15 @@ catalog! {
         [("section", "constant arrays"), ("bytes", "31,000"), ("limit", "32,768")];
     AsmUndeclaredAccess = "D-ASM-UNDECLARED-ACCESS", Never,
         "asm {asm} writes {symbol}, not in writes []",
-        "add it to writes",
+        "add {symbol} to its writes: writes [{symbol}]",
         [("asm", "present_road"), ("symbol", "wCamX")];
     AssetMissing = "D-ASSET-MISSING", Never,
         "{kind} {name}: {path} not found",
-        "add the file, or from \"path\"",
+        "add {path}, or name the file: {kind} {name} from \"path\"",
         [("kind", "sprite"), ("name", "hero"), ("path", "assets/sprites/hero.png")];
     AssetFrameCount = "D-ASSET-FRAME-COUNT", Never,
         "{file} has {have} frames; the declaration names {named}",
-        "match the declaration to the sheet",
+        "declare {have} frames, or draw {named} in {file}",
         [("file", "hero.png"), ("have", "4"), ("named", "5")];
     AssetSize = "D-ASSET-SIZE", Never,
         "{kind} {name} is {size}; a {kind}'s sides are whole tiles, multiples of 8",
@@ -534,11 +542,11 @@ catalog! {
         [("name", "Red"), ("suggested", "red")];
     Order = "D-ORDER", Never,
         "{first} at :{first_line} comes before {second} at :{second_line}",
-        "fields, then handlers, then the script (ldh fmt --check names it)",
+        "move {second} above {first}: fields, then handlers, then the script",
         [("first", "handler on press a"), ("first_line", "12"), ("second", "field hp"), ("second_line", "14")];
     LogicSpelling = "D-LOGIC-SPELLING", Always,
         "{word} is spelled {op} in LoadHigh",
-        "ldh fix rewrites it",
+        "write {op} (ldh fix rewrites it)",
         [("word", "and"), ("op", "&&")];
     RangeSpelling = "D-RANGE-SPELLING", Sometimes,
         "... is spelled ..= in LoadHigh",
@@ -546,19 +554,19 @@ catalog! {
         [];
     SavSpelling = "D-SAV-SPELLING", Always,
         "sram is spelled sav in a test",
-        "ldh fix rewrites it",
+        "write sav (ldh fix rewrites it)",
         [];
     CondSpelling = "D-COND-SPELLING", Always,
         "{written} is spelled {canonical}",
-        "ldh fix rewrites it",
+        "write {canonical} (ldh fix rewrites it)",
         [("written", "a if c else b"), ("canonical", "if c { a } else { b }")];
     ElseOnNewLine = "D-ELSE-ON-NEW-LINE", Always,
         "{word} must share a line with the }} before it",
-        "ldh fix joins them",
+        "write }} {word} {{ on one line (ldh fix joins them)",
         [("word", "else")];
     MapEditsOverflow = "D-MAP-EDITS-OVERFLOW", Never,
         "map {map} recorded {edits} edits; capacity {capacity}",
-        "map … edits {suggested}",
+        "raise the capacity: map {map} … edits {suggested}",
         [("map", "level1"), ("edits", "65"), ("capacity", "64"), ("suggested", "128")];
     SceneSettingInActor = "D-SCENE-SETTING-IN-ACTOR", Never,
         "{setting} is a scene setting; actor {actor} cannot declare it",
@@ -582,7 +590,7 @@ catalog! {
         [("kind", "task"), ("name", "die"), ("params", "h: Hopper")];
     KeywordAsName = "D-KEYWORD-AS-NAME", Never,
         "{word} starts {construct} here",
-        "rename the {thing}",
+        "give the {thing} its own name",
         [("word", "anim"), ("construct", "an anim statement"), ("thing", "variable")];
     StatementInArm = "D-STATEMENT-IN-ARM", Never,
         "{word} starts a statement; a match arm's body is an expression or a block",
@@ -627,7 +635,7 @@ catalog! {
          ("more", "2 more places"), ("item", "proc probe")];
     RasterTarget = "D-RASTER-TARGET", Never,
         "raster {raster} {target}: a band moves scroll.x, scroll.y or show",
-        "name one of the targets listed",
+        "write scroll.x, scroll.y or show",
         [("raster", "road"), ("target", "scroll.z")];
     RasterTargetTwice = "D-RASTER-TARGET-TWICE", Never,
         "scene {scene} gives {target} two values on lines {lines}: band {first} at :{first_line} and band {second} at :{second_line}",
@@ -811,8 +819,8 @@ catalog! {
         [("name", "lead.Hat"), ("part", "hat"), ("what", "variants"), ("example", "lead.Hat.bare")];
     SramSize = "D-SRAM-SIZE", Never,
         "sram: {value} is no size a {target} cartridge offers",
-        "write one of {sizes}, a byte count",
-        [("value", "8000"), ("target", "dmg"), ("sizes", "8192, 32768")];
+        "write {sizes}",
+        [("value", "8000"), ("target", "dmg"), ("sizes", "sram: 8192 (8 KiB) or sram: 32768 (32 KiB)")];
     RomLayout = "D-ROM-LAYOUT", Never,
         "rom: {value} is no layout a {target} cartridge offers",
         "write rom: 32k for 32 KB with no mapper, or leave rom: out for MBC5",
@@ -851,7 +859,7 @@ catalog! {
         [("ch", "'@'"), ("map", "field"), ("kind", "Dot"), ("cells", "11"), ("pool", "dots")];
     AnimNoEvery = "D-ANIM-NO-EVERY", Never,
         "animation {anim} of sprite {sprite} has no every, and an animation has no default rate",
-        "write the ticks each frame shows: {anim}: [{frames}] every 8",
+        "give it a rate: {anim}: [{frames}] every 8, the ticks each frame shows",
         [("anim", "run"), ("sprite", "hero"), ("frames", "run1, run2")];
     TypeHoldsItself = "D-TYPE-HOLDS-ITSELF", Never,
         "{decl} holds itself via {via}, so it has no size",
@@ -902,7 +910,7 @@ catalog! {
         [("line", "250"), ("max", "41"), ("why", "name up to 12, d up to 3 digits"),
          ("box_decl", "messages rows 2"), ("room", "36")];
     IndexUnchecked = "W-INDEX-UNCHECKED", Never,
-        "{array}[{index}]: {index} is a u16, and the ROM does not check it against {array}' {len} entries",
+        "{array}[{index}]: {index} is a u16, and the ROM does not check it against the {len} entries of {array}",
         "index with {array}.Index ({index} as {array}.Index, interpreter-checked), or a u8 known to be in range",
         [("array", "tiles"), ("index", "i"), ("len", "64")];
     OamOversubscribed = "W-OAM-OVERSUBSCRIBED", Never,

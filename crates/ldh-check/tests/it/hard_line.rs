@@ -68,7 +68,7 @@ fn a_wrapping_operator_keeps_the_operands_type() {
 fn a_literal_its_partner_cannot_hold_is_out_of_range() {
     one(
         "  let a = n + 256\n",
-        "D-LITERAL-RANGE: 256 does not fit u8 (max 255) in an operand of + | use u16, or a smaller value",
+        "D-LITERAL-RANGE: 256 does not fit u8 (max 255) in an operand of + | use u16 for an operand of +, or write a value up to 255",
     );
 }
 
@@ -228,7 +228,7 @@ fn a_builtins_literal_adapts_and_is_range_checked() {
     clean("  let a: u8 = max(n, 3)\n  let b: u16 = clamp(w, 0, 300)\n");
     one(
         "  let a = max(n, 300)\n",
-        "D-LITERAL-RANGE: 300 does not fit u8 (max 255) in an argument of max | use u16, or a smaller value",
+        "D-LITERAL-RANGE: 300 does not fit u8 (max 255) in an argument of max | use u16 for an argument of max, or write a value up to 255",
     );
 }
 

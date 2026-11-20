@@ -61,6 +61,9 @@ pub(crate) struct Frame {
     /// The locals bound by `let`, an event's binder or an array rule, which
     /// no write may reach (D-LET-REASSIGNED).
     pub fixed: HashSet<Slot>,
+    /// Of `fixed`, the locals a `let` statement of one name declares, by
+    /// that statement's origin: where D-LET-REASSIGNED's fix writes `var`.
+    pub let_decls: HashMap<Slot, Origin>,
     /// Each parameter's name and whether it is `inout` (D-PARAM-READONLY).
     pub param_names: Vec<(String, bool)>,
     /// The enclosing callable's name, as D-PARAM-READONLY names it.

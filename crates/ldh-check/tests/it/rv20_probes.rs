@@ -237,7 +237,7 @@ fn a_callers_effects_follow_the_first_declaration() {
     ));
     assert_eq!(got.len(), 2, "{got:#?}");
     assert!(got[0].starts_with("D-MEMBER-TWICE: p is named twice"));
-    assert!(got[1].starts_with("D-PROC-WAITS: proc p reaches wait"));
+    assert!(got[1].starts_with("D-PROC-WAITS: proc p waits at"));
 }
 
 // ---- palettes, sounds, lengths -------------------------------------------------

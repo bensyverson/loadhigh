@@ -282,9 +282,10 @@ fn a_number_set_to_a_part_is_offered_the_conversion() {
     let ds = checked(&src);
     let hits: Vec<&Diagnostic> = ds.iter().filter(|d| d.code.name() == MISMATCH).collect();
     assert_eq!(hits.len(), 1, "{ds:?}");
+    // The remedy prints the `as` (diagnostics audit ▸ Part 1, leaf `KBAUT9`).
     assert_eq!(
         hits[0].remedy.as_deref(),
-        Some("convert it (as), or change the declaration")
+        Some("write 3 as lead.Hat, or change the declaration")
     );
 }
 

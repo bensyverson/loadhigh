@@ -172,7 +172,7 @@ fn a_32k_game_too_big_is_refused_with_its_sizes_by_section() {
     assert!(code_bytes > tables, "{msg}");
     assert_eq!(
         v["error"]["remedy"],
-        "shrink the largest; a rom: 32k cartridge has no banks to spill into"
+        "shrink the largest, or delete rom: 32k to build for MBC5, which has banks"
     );
     assert!(!dir.join("g.gb").exists());
 }

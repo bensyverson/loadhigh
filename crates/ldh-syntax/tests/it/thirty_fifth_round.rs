@@ -135,14 +135,14 @@ fn a_voice_given_as_a_number_is_refused() {
 #[test]
 fn voices_as_a_field_at_a_member_start_is_keyword_as_name() {
     let d = assert_error_at(&scene("voices: u8 = 0"), Code::KeywordAsName, (2, 3));
-    assert_eq!(d.remedy.as_deref(), Some("rename the field"));
+    assert_eq!(d.remedy.as_deref(), Some("give the field its own name"));
     assert_error_at(&actor("voices: u8 = 0"), Code::KeywordAsName, (2, 3));
 }
 
 #[test]
 fn voices_assigned_at_a_member_start_is_keyword_as_name() {
     let d = assert_error_at(&scene("voices = 3"), Code::KeywordAsName, (2, 3));
-    assert_eq!(d.remedy.as_deref(), Some("rename the variable"));
+    assert_eq!(d.remedy.as_deref(), Some("give the variable its own name"));
 }
 
 #[test]

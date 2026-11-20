@@ -42,7 +42,7 @@ fn any_other_sram_size_is_refused_at_the_value() {
     assert_eq!(
         all(src),
         vec![
-            "D-SRAM-SIZE: sram: 8000 is no size a dmg cartridge offers | write one of 8192, 32768, a byte count :1:41"
+            "D-SRAM-SIZE: sram: 8000 is no size a dmg cartridge offers | write sram: 8192 (8 KiB) or sram: 32768 (32 KiB) :1:41"
         ]
     );
     let src = "game G { target: dmg, edition: 1, sram: true }\n";

@@ -12,7 +12,7 @@ use ldh_syntax::ast::{Node, StmtKind};
 use super::super::scope::OwnerCtx;
 use super::super::stmt::{played_name, played_origin};
 use super::super::tree::Ident;
-use super::{Res, Resolver};
+use super::{Res, Resolver, Takes};
 use crate::symbols::Def;
 
 impl<'a> Resolver<'a, '_> {
@@ -55,7 +55,7 @@ impl<'a> Resolver<'a, '_> {
         if self.syms.def(scene.text) == Some(Def::Scene) {
             return;
         }
-        let d = self.unknown_diagnostic(scene.text, scene.span);
+        let d = self.unknown_diagnostic(scene.text, scene.span, Takes::Scene);
         self.keep_at(scene.span.start, d);
     }
 

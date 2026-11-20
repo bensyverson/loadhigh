@@ -238,7 +238,7 @@ mod literal_writes {
         let r = one("  var k = 0\n  k = n * 300\n");
         assert_eq!(
             r,
-            "D-LITERAL-RANGE :3:11 300 does not fit u8 (max 255) in an operand of * | use u16, or a smaller value"
+            "D-LITERAL-RANGE :3:11 300 does not fit u8 (max 255) in an operand of * | use u16 for an operand of *, or write a value up to 255"
         );
     }
 
@@ -246,7 +246,7 @@ mod literal_writes {
     fn pin_a_typed_local_keeps_its_own_remedy() {
         assert_eq!(
             one("  var k: u8 = 1\n  k = 300\n"),
-            "D-LITERAL-RANGE :3:7 300 does not fit u8 (max 255) in k | use u16, or a smaller value"
+            "D-LITERAL-RANGE :3:7 300 does not fit u8 (max 255) in k | use u16 for k, or write a value up to 255"
         );
     }
 }
@@ -310,11 +310,18 @@ mod no_widening {
         assert_eq!(
             both("let k = 1"),
             [
-                "D-LET-REASSIGNED :3:3 k is a let constant; this assigns it | declare it with var",
-                "D-LITERAL-RANGE :3:7 300 does not fit u8 (max 255) in k | use u16, or a smaller value",
+                "D-LET-REASSIGNED :3:3 k is a let constant; this assigns it | declare it with var at :2: var k = 1",
+                "D-LITERAL-RANGE :3:7 300 does not fit u8 (max 255) in k | use u16 for k, or write a value up to 255",
             ]
         );
-        assert_eq!(both("let k = 1"), both("let k: u8 = 1"));
+        // D-LET-REASSIGNED's remedy shows each declaration as written
+        // (leaf `8nOxFM`); the rest is the same.
+        let unshown = |ds: Vec<String>| -> Vec<String> {
+            ds.iter()
+                .map(|d| d.split(" at :2: ").next().unwrap_or(d).to_owned())
+                .collect()
+        };
+        assert_eq!(unshown(both("let k = 1")), unshown(both("let k: u8 = 1")));
     }
 
     #[test]

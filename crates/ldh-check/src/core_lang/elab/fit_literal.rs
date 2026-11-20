@@ -186,7 +186,7 @@ impl<'a> Elab<'a, '_> {
                 local = self
                     .literal_written(x, s, origin)
                     .map(|slot| (slot, Wording::Range));
-                d.with_remedy(crate::binary::int_range_remedy(x, int_ty(s)))
+                d.with_remedy(crate::binary::int_range_remedy(x, int_ty(s), place))
             }
             None => self
                 .catalog_also(
@@ -239,28 +239,33 @@ impl<'a> Elab<'a, '_> {
         Val::unknown(origin, why)
     }
 
-    /// [`Elab::fixed_out_of_range`]'s diagnostic, with the catalog's remedy.
+    /// [`Elab::fixed_out_of_range`]'s diagnostic: its remedy names the
+    /// place and the bound the type holds, and `px` for an `fx` place
+    /// (diagnostics audit ▸ Part 1).
     fn fixed_range_diagnostic(
         &self,
         s: Scalar,
         origin: Origin,
         place: &str,
     ) -> ldh_diag::Diagnostic {
-        let (ty, max) = match s {
-            Scalar::Fx => ("fx", "127.996"),
-            _ => ("px", "32,767.996"),
+        let (ty, max, min) = match s {
+            Scalar::Fx => ("fx", "127.996", "-128"),
+            _ => ("px", "32,767.996", "-32,768"),
         };
         let shown = self.parenthesized_origin(origin);
+        let value = self.text(shown);
+        // The whole range: a constant's text tells not its sign.
+        let range = format!("from {min} to {max}");
+        let remedy = match s {
+            Scalar::Fx => format!("use px for {place}, or write a value {range}"),
+            _ => format!("write a value {range}"),
+        };
         self.catalog(
             Code::LiteralRange,
             shown,
-            &[
-                ("value", self.text(shown)),
-                ("ty", ty),
-                ("max", max),
-                ("place", place),
-            ],
+            &[("value", value), ("ty", ty), ("max", max), ("place", place)],
         )
+        .with_remedy(remedy)
     }
 
     /// A wait's count past `u32` (question 342), worded as wait_counts.rs

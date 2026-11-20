@@ -236,7 +236,7 @@ fn f8_three_arguments_word_a_literal_as_two_do() {
         got,
         [
             "D-LITERAL-RANGE @43..46 300 does not fit u8 (max 255) in an argument of max | use \
-          u16, or a smaller value | "
+          u16 for an argument of max, or write a value up to 255 | "
         ]
     );
     let fixed = dump("fn f(a: u8, b: u8) -> u8 {\n  return max(a, b, 1.5)\n}\n");

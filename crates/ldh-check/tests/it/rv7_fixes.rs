@@ -326,5 +326,6 @@ fn a_mismatch_of_another_kind_keeps_the_conversion_remedy() {
         "var b: u8 = 0\nvar c: bool = false\nscene Main {\n  b = c\n  wait 1\n}\n",
         "D-TYPE-MISMATCH",
     );
-    assert!(r.contains("(as)"), "{r}");
+    // The conversion is printed (diagnostics audit ▸ Part 1, leaf `KBAUT9`).
+    assert_eq!(r, "write c as u8, or change the declaration");
 }

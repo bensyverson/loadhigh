@@ -90,7 +90,7 @@ fn a_fn_cycle_through_a_default_and_alone_is_reported_once() {
         all(
             "record R { x: u8 = f() }\nfn f() -> u8 {\n  let r = R()\n  return r.x + f()\n}\nvar a: u8 = f()\n"
         ),
-        ["2:4 D-RECURSION: fn f calls itself via f"]
+        ["2:4 D-RECURSION: fn f calls itself at :4"]
     );
 }
 

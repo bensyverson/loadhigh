@@ -297,6 +297,10 @@ impl<'a> Elab<'a, '_> {
         // another (a `Ball` in `let c: Actor = b`).
         let ty = written.clone().unwrap_or_else(|| value.ty.clone());
         let binder = self.bind_one(pattern, ty, mutability)?;
+        if !mutable && matches!(pattern.kind, PatternKind::Name(_)) {
+            let slot = super::super::resolve::Slot(binder.slot.0);
+            self.frame.let_decls.insert(slot, at);
+        }
         if let (PatternKind::Name(id), Some(v)) = (&pattern.kind, value_expr) {
             self.note_spawned(*id, v);
         }

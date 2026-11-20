@@ -7,7 +7,7 @@ use ldh_diag::Code;
 use super::super::scope::{guards, owner_has_field};
 use super::super::stmt::{Pattern, PatternKind};
 use super::super::tree::{Ident, Temp};
-use super::{Local, LocalKind, Res, Resolver, Slot};
+use super::{Local, LocalKind, Res, Resolver, Slot, Takes};
 
 impl<'a> Resolver<'a, '_> {
     /// Binds `name` as a local of `kind`; `decl` words it in
@@ -164,17 +164,17 @@ impl<'a> Resolver<'a, '_> {
     /// else is reported, as the walk's was.
     fn undeclared_qualifier(&mut self, q: Ident<'a>) {
         if self.syms.def(q.text).is_none() {
-            self.unknown_kept(q);
+            self.unknown_kept(q, Takes::Any);
         }
     }
 
     /// D-UNKNOWN-NAME at `q`, a name no check of the walk reports, so kept
     /// whatever else is reported (owners.rs ▸ merge); once per position.
-    pub(super) fn unknown_kept(&mut self, q: Ident<'a>) {
+    pub(super) fn unknown_kept(&mut self, q: Ident<'a>, takes: Takes) {
         if !self.unknown_at.insert(q.span.start) {
             return;
         }
-        let d = self.unknown_diagnostic(q.text, q.span);
+        let d = self.unknown_diagnostic(q.text, q.span, takes);
         let d = if self.label.is_empty() {
             d
         } else {

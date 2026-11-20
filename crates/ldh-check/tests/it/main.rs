@@ -1,6 +1,8 @@
 mod arg_binding;
 mod array_equality;
 mod array_rule;
+mod audit_rewordings;
+mod audit_wrong_rows;
 mod bare_frames;
 mod brace_escapes;
 mod budget_clear;

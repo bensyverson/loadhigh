@@ -26,7 +26,13 @@ fn cycle(src: &str) -> ldh_diag::Diagnostic {
     assert_eq!(all.len(), 1, "{:?}", codes(src));
     let d = all.into_iter().next().expect("one diagnostic");
     assert_eq!(d.code.name(), "D-EVENT-CYCLE", "{}", d.message);
-    assert_eq!(d.remedy.as_deref(), Some("break the cycle"));
+    // The remedy says how to break it (diagnostics audit ▸ Part 1, leaf
+    // `KBAUT9`): emit the event where no handler of it reaches.
+    let event = d.message["emit ".len()..].split(' ').next().unwrap_or("");
+    let want = format!(
+        "emit {event} somewhere a handler on {event} cannot reach, or set a field and emit it in the next tick"
+    );
+    assert_eq!(d.remedy.as_deref(), Some(want.as_str()));
     d
 }
 

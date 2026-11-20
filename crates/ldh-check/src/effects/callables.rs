@@ -135,6 +135,27 @@ pub(crate) fn check(ctx: &Context<'_, '_>, cycles: &[(usize, usize)]) -> Vec<Dia
         let b = &ctx.bodies[callee];
         let (start, end) = name_range(b);
         let kind = &b.label[..b.label.find(' ').unwrap_or(0)];
+        // A callable that calls itself is named with the line of that
+        // call; `via` is for a cycle through another (diagnostics audit ▸
+        // Part 1).
+        let own_call = (caller == callee)
+            .then(|| ctx.calls.get(b.name))
+            .flatten()
+            .and_then(|calls| calls.iter().find(|&&(at, _)| at == callee))
+            .map(|&(at, i)| ctx.locals[at].calls[i].node.range().0);
+        if let Some(call) = own_call {
+            let line = b.line(call).to_string();
+            let d = Diagnostic::from_catalog_alternative(
+                Code::Recursion,
+                2,
+                b.parse.span(start, end),
+                &[("kind", kind), ("name", b.name), ("line", &line)],
+            )
+            .expect("08's fourth wording for D-RECURSION")
+            .with_item(b.label.clone());
+            out.push(d);
+            continue;
+        }
         let via = ctx.bodies[caller].name;
         out.push(b.diagnostic(
             Code::Recursion,
@@ -192,27 +213,43 @@ fn proc_waits(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Opti
         (start, end)
     };
     // Text in a variable font is D-VARIABLE-FONT-NO-WAIT (fontwait.rs).
+    // A wait of its own is named as written, its `await` too; a call by
+    // its callee (diagnostics audit ▸ Part 1).
     let wait = local
         .waits
         .iter()
         .find(|w| w.node.kind() != NodeKind::TextStmt)
-        .map(|w| (from(w.node), w.node.text()));
+        .map(|w| {
+            let (start, end) = from(w.node);
+            ((start, end), head(&body.parse.source()[start..end]), false)
+        });
     let awaited = local.calls.iter().find_map(|c| {
         let waits = call_waits(c, ctx.effects_of(c).map(|e| e.waits));
-        (c.await_kw.is_some() && waits != Waits::Never).then_some((from(c.node), c.name))
+        (c.await_kw.is_some() && waits != Waits::Never)
+            .then(|| (from(c.node), c.name.to_owned(), true))
     });
-    let ((start, end), via) = [wait, awaited]
+    let ((start, end), via, through_call) = [wait, awaited]
         .into_iter()
         .flatten()
-        .min_by_key(|((s, _), _)| *s)?;
-    let via = head(via);
+        .min_by_key(|((s, _), ..)| *s)?;
     let line = body.line(start).to_string();
-    Some(body.diagnostic(
-        Code::ProcWaits,
-        start,
-        end,
-        &[("proc", body.name), ("line", &line), ("via", &via)],
-    ))
+    let d = if through_call {
+        Diagnostic::from_catalog_also(
+            Code::ProcWaits,
+            body.parse.span(start, end),
+            &[("proc", body.name), ("line", &line), ("callee", &via)],
+        )
+        .expect("08's second wording for D-PROC-WAITS")
+        .with_item(body.label.clone())
+    } else {
+        body.diagnostic(
+            Code::ProcWaits,
+            start,
+            end,
+            &[("proc", body.name), ("line", &line), ("via", &via)],
+        )
+    };
+    Some(d)
 }
 
 /// A statement's text up to its first block or line break.

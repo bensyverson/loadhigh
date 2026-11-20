@@ -168,7 +168,6 @@ fn a_return_that_fits_or_is_unknown_stays_legal() {
 // ---- the remedy where `as` cannot convert (question 151) ---------------
 
 const NO_AS: &str = "write a value of Mood, or change the declaration";
-const AS: &str = "convert it (as), or change the declaration";
 
 fn remedy_of(body: &str) -> Vec<String> {
     in_proc(body)
@@ -195,9 +194,16 @@ fn an_integer_where_a_record_is_wanted_names_the_record() {
 }
 
 #[test]
-fn a_conversion_as_can_make_keeps_the_conversion_remedy() {
-    assert_eq!(remedy_of("  var m: Mood = .calm\n  m = n\n"), vec![AS]);
-    assert_eq!(remedy_of("  let b: bool = true\n  n = b\n"), vec![AS]);
+fn a_conversion_as_can_make_prints_the_conversion() {
+    // The remedy prints the `as` (diagnostics audit ▸ Part 1, leaf `KBAUT9`).
+    assert_eq!(
+        remedy_of("  var m: Mood = .calm\n  m = n\n"),
+        vec!["write n as Mood, or change the declaration"]
+    );
+    assert_eq!(
+        remedy_of("  let b: bool = true\n  n = b\n"),
+        vec!["write b as u8, or change the declaration"]
+    );
 }
 
 #[test]

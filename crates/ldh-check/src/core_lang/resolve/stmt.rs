@@ -10,7 +10,7 @@ use super::super::stmt::{
     ArmBody, Block, Clause, Pattern, PatternKind, Stmt, StmtKind, WaitFor, played_origin,
 };
 use super::super::tree::{ExprKind, Ident, Wait};
-use super::{LocalKind, Res, Resolver};
+use super::{LocalKind, Res, Resolver, Takes};
 
 /// A guard's clauses' word (`guard let b = …`).
 const GUARD_LET: &str = "guard let";
@@ -23,7 +23,7 @@ impl<'a> Resolver<'a, '_> {
         for n in names {
             let res = self.value_res(n.text);
             if res == Res::Unknown {
-                self.unknown_kept(*n);
+                self.unknown_kept(*n, Takes::Value);
             } else {
                 self.record(n.text, played_origin(self.file, *n), res);
             }
@@ -294,7 +294,7 @@ impl<'a> Resolver<'a, '_> {
             Res::OwnerField => "field",
             Res::Item(crate::symbols::Def::Var) => "top-level var",
             Res::Unknown => {
-                self.unknown(name, span);
+                self.unknown(name, span, Takes::Value);
                 return;
             }
             // Another declaration: its own refusal (elab/never_none.rs), a

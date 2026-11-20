@@ -119,7 +119,7 @@ fn an_if_pushes_its_want_into_each_value() {
         p.diags,
         [
             "D-NARROWING [var probe: u8 = if ok { w } else { 300 }] assigning u16 (w) to u8 var probe loses bits | write as u8 (interpreter-checked) or as! u8 (wraps); clamp first if it may be out of range: min(w, 255) as u8",
-            "D-LITERAL-RANGE [300] 300 does not fit u8 (max 255) in probe | use u16, or a smaller value",
+            "D-LITERAL-RANGE [300] 300 does not fit u8 (max 255) in probe | use u16 for probe, or write a value up to 255",
         ]
     );
 }
@@ -175,11 +175,11 @@ fn under_nothing_an_ifs_values_meet_in_one_type() {
     );
     assert_eq!(
         refused(n, "if ok { b } else { ok }"),
-        "D-TYPE-MISMATCH [ok] expected u8 in else value of if, found bool (ok) | convert it (as), or change the declaration"
+        "D-TYPE-MISMATCH [ok] expected u8 in else value of if, found bool (ok) | write ok as u8, or change the declaration"
     );
     assert_eq!(
         refused(n, "if ok { b } else { 300 }"),
-        "D-LITERAL-RANGE [300] 300 does not fit u8 (max 255) in else value of if | use u16, or a smaller value"
+        "D-LITERAL-RANGE [300] 300 does not fit u8 (max 255) in else value of if | use u16 for else value of if, or write a value up to 255"
     );
 }
 

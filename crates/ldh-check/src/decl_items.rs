@@ -120,7 +120,18 @@ impl<'a> Decls<'a, '_> {
         {
             return;
         }
-        let sizes: Vec<String> = profile.sram_sizes.iter().map(u32::to_string).collect();
+        // Each size written whole, with its KiB (diagnostics audit ▸ Part
+        // 1): `one of 8192, 32768, a byte count` read as three choices.
+        let sizes: Vec<String> = profile
+            .sram_sizes
+            .iter()
+            .map(|n| format!("sram: {n} ({} KiB)", n / 1024))
+            .collect();
+        let sizes = match sizes.split_last() {
+            Some((last, [])) => last.clone(),
+            Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
+            None => String::new(),
+        };
         let (start, end) = value.range();
         self.report(
             Code::SramSize,
@@ -129,7 +140,7 @@ impl<'a> Decls<'a, '_> {
             &[
                 ("value", written),
                 ("target", profile.target.name()),
-                ("sizes", &sizes.join(", ")),
+                ("sizes", &sizes),
             ],
         );
     }

@@ -9,7 +9,7 @@ use crate::symbols::Def;
 use super::super::tree::{
     Arg, Call, Callee, Expr, ExprKind, Ident, Place, PlaceBase, Seg, Spawn, TemplatePart,
 };
-use super::{LocalKind, Res, Resolver};
+use super::{LocalKind, Res, Resolver, Takes};
 
 impl<'a> Resolver<'a, '_> {
     pub fn opt_expr(&mut self, e: Option<&Expr<'a>>) {
@@ -38,7 +38,7 @@ impl<'a> Resolver<'a, '_> {
                     if !matches!(res, Res::Item(_)) {
                         self.shadows_frame(n, base.origin.span, res);
                     }
-                    self.resolved(n, base.origin, res);
+                    self.resolved(n, base.origin, res, Takes::Any);
                 }
                 ExprKind::Lit(..) | ExprKind::Folded(_) | ExprKind::Unary(..)
                     if base.origin.sugar == Some(Sugar::Constant)
@@ -51,7 +51,7 @@ impl<'a> Resolver<'a, '_> {
             ExprKind::MapOf(base) => match &base.kind {
                 ExprKind::Name(n) => {
                     if let Some(res) = self.map_res(n) {
-                        self.resolved(n, base.origin, res);
+                        self.resolved(n, base.origin, res, Takes::Any);
                     }
                 }
                 _ => self.expr(base),
@@ -120,15 +120,16 @@ impl<'a> Resolver<'a, '_> {
         let res = self.value_res(n);
         self.shadows_frame(n, origin.span, res);
         self.drift_name(n, origin, res);
-        self.resolved(n, origin, res);
+        self.resolved(n, origin, res, Takes::Value);
     }
 
-    /// Records `res`, reporting D-UNKNOWN-NAME for an unknown name, and
+    /// Records `res`, reporting D-UNKNOWN-NAME for an unknown name, with
+    /// the nearest names of the kind its position `takes`, and
     /// D-AMBIGUOUS-NAME for a name two modules bring in, which is left
     /// unrecorded, as an unknown one is.
-    fn resolved(&mut self, n: &'a str, origin: Origin, res: Res) {
+    fn resolved(&mut self, n: &'a str, origin: Origin, res: Res, takes: Takes) {
         if res == Res::Unknown {
-            self.unknown(n, self.name_span(n, origin.span));
+            self.unknown(n, self.name_span(n, origin.span), takes);
             return;
         }
         if self.ambiguous(n, origin.span) {
@@ -251,7 +252,7 @@ impl<'a> Resolver<'a, '_> {
     /// A callee named bare.
     fn callee(&mut self, n: &'a str, origin: Origin) -> Res {
         let res = self.callee_res(n);
-        self.resolved(n, origin, res);
+        self.resolved(n, origin, res, Takes::Callee);
         res
     }
 
@@ -277,7 +278,7 @@ impl<'a> Resolver<'a, '_> {
         }
         if let Some(p) = s.pool {
             match self.value_res(p.text) {
-                Res::Unknown => self.unknown(p.text, p.span),
+                Res::Unknown => self.unknown(p.text, p.span, Takes::Value),
                 res => {
                     let at = Origin::hidden(FileId(self.file), p.span, Hidden::Implied);
                     self.record(p.text, at, res);
@@ -306,7 +307,7 @@ impl<'a> Resolver<'a, '_> {
             && !(protocol && into_param)
             && !refused_pools_kind
         {
-            self.unknown(k.text, k.span);
+            self.unknown(k.text, k.span, Takes::Kind);
         }
     }
 
@@ -318,7 +319,12 @@ impl<'a> Resolver<'a, '_> {
                 let res = self.place_res(id.text);
                 self.shadows_frame(id.text, id.span, res);
                 if res == Res::Unknown {
-                    self.unknown(id.text, id.span);
+                    let takes = if p.segs.is_empty() {
+                        Takes::Value
+                    } else {
+                        Takes::Any
+                    };
+                    self.unknown(id.text, id.span, takes);
                 } else if !self.ambiguous(id.text, id.span) {
                     self.record(id.text, p.origin, res);
                 }

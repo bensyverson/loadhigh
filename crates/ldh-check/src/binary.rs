@@ -7,12 +7,16 @@ use ldh_syntax::ast::BinOp;
 use crate::ty::{Arith, IntTy};
 
 /// D-LITERAL-RANGE's remedy for integer literal `value`, which integer
-/// type `ty` does not hold: the smallest integer type holding both, never
-/// the catalog's `px` (review rv34 F7), or a value `ty` holds where no
-/// 32-bit type holds both.
-pub(crate) fn int_range_remedy(value: i64, ty: IntTy) -> String {
+/// type `ty` does not hold, at `place`: the smallest integer type holding
+/// both, never the catalog's `px` (review rv34 F7), or the bound `ty`
+/// holds (diagnostics audit ▸ Part 1); a value `ty` holds where no 32-bit
+/// type holds both.
+pub(crate) fn int_range_remedy(value: i64, ty: IntTy, place: &str) -> String {
     match crate::literal_locals::int_holding(value.min(ty.min()), value.max(ty.max())) {
-        Some(t) => format!("use {t}, or a smaller value"),
+        Some(t) if value > ty.max() => {
+            format!("use {t} for {place}, or write a value up to {}", ty.max())
+        }
+        Some(t) => format!("use {t} for {place}, or write a value down to {}", ty.min()),
         None => format!("write a value {ty} holds"),
     }
 }

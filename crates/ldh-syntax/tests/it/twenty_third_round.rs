@@ -77,7 +77,7 @@ fn a_contextual_keyword_as_a_variable_at_a_statement_start_is_named() {
     let d = first("proc f() {\n  anim = 3\n}\n", Code::KeywordAsName, 2, 3);
     assert_eq!(d.message, "anim starts an anim statement here");
     let d = first("scene S {\n  allow += 1\n}\n", Code::KeywordAsName, 2, 3);
-    assert_eq!(d.remedy.as_deref(), Some("rename the variable"));
+    assert_eq!(d.remedy.as_deref(), Some("give the variable its own name"));
 }
 
 #[test]
@@ -105,7 +105,7 @@ fn a_contextual_keyword_called_after_await_is_named() {
         2,
         9,
     );
-    assert_eq!(d.remedy.as_deref(), Some("rename the task"));
+    assert_eq!(d.remedy.as_deref(), Some("give the task its own name"));
     first(
         "proc f() {\n  let r = await dialog.show()\n}\n",
         Code::KeywordAsName,
@@ -124,9 +124,9 @@ fn a_contextual_keyword_as_a_field_or_a_call_is_named() {
         2,
         3,
     );
-    assert_eq!(d.remedy.as_deref(), Some("rename the field"));
+    assert_eq!(d.remedy.as_deref(), Some("give the field its own name"));
     let d = first("scene S {\n  anim(2)\n}\n", Code::KeywordAsName, 2, 3);
-    assert_eq!(d.remedy.as_deref(), Some("rename the proc"));
+    assert_eq!(d.remedy.as_deref(), Some("give the proc its own name"));
 }
 
 #[test]
