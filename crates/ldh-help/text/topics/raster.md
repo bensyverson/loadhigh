@@ -16,17 +16,34 @@ each tick; a value per line is written into a 144-entry table once a tick
 and copied to the screen line by line as it draws.
 
 In a band, use line only as an index: curve[line], or sin((line +% t) << 3),
-which reads the sine table. line * 2 is refused: put the sums in a table.
-Band values are pure, like a fn: they read vars, fields and tables, and
-write nothing. A line no band names keeps the scene's own scroll (camera).
+which reads the sine table. Inside the index, line may be added to, taken
+from and masked: ROAD[row + (line as u16)] and WAVE[(line +% t) & 31] are
+fine. Nothing may multiply, divide or take a remainder of line, and no fn
+but sin may be called with it: put the sums in a table. Band values are
+pure, like a fn: they read vars, fields and tables, and write nothing. A
+line no band names keeps the scene's own scroll (camera).
 
 A scene may show several bands. Two that move one target on the same line
 are refused; on different lines they are fine. A band set inside an actor
-is refused, since bands belong to scenes.
+is refused, since bands belong to scenes. A scroll.x band and a scroll.y
+band may cover the same lines: both are written in that line's blank.
 
 ldh budget prints each band's cost: an LYC split for a band that is one
-value per stretch, or an HBlank table and its cost per line. A test reads
-the scroll a line was drawn with: expect scroll_x_at(120) == curve[120].
+value per stretch, or an HBlank table and its cost per line. A stretch of
+lines costs by its kind: all values fixed, nothing a line; scroll.x by
+line, 54 M-cycles; scroll.y by line, about 60; both by line, about 66 (the
+last two estimated, not yet measured). A frame is 17,556 M-cycles. A test
+reads the scroll a line was drawn with: expect scroll_x_at(120) == curve[120].
+
+Four recipes, all without library code:
+  wave      lines 96..144: WAVE[(line +% t) & 31] as! u8, t +%= 1 each tick
+            (on scroll.y the same line is a wobble)
+  parallax  one range for each layer, each a variable moved at its own
+            speed: lines 16..48: far_x, lines 48..80: near_x. No per-line cost.
+  split     a constant range holds part of the screen still while the
+            camera scrolls the rest: lines 0..16: 0
+  road      use std.racer, or BOW[(pick as u16) * 144 + line] over tables
+            built with std.bands' bow_at and the [for i in 0..N: e] rule
 
 Traps: a band nobody names does nothing; name it in the scene. Writing a
 scroll register yourself (std.hw.gb.reg) fights the band schedule and warns.
