@@ -11,21 +11,12 @@
 
 use std::collections::HashMap;
 
-use ldh_ir::lir::{FIRST_GLYPH, Op, Symbol, TextPiece, WriteQueue};
+use ldh_ir::lir::{FIRST_GLYPH, Op, QueueRecords, Symbol, TextPiece, WriteQueue};
 use ldh_target::Profile;
 
 use crate::LowerError;
 use crate::code::ScriptCode;
 use crate::text::{Literals, MAX_TEXT};
-
-/// The visible lane's bytes: spike S3's default queue, which no figure
-/// sizes yet (the checker's drain model does not compute one, question
-/// 520). ldh-gb keeps it as a ring of whole records (queue.asm ▸ QFits),
-/// so it fills only when the records still waiting pass it: a backlog
-/// that grows tick after tick (an `allow tear` scene writing over B each
-/// tick), or one tick queuing more than it holds with the LCD on. A tick
-/// run with the LCD off lands what it holds when it fills (▸ FlushPending).
-const QUEUE_BYTES: u16 = 1024;
 
 /// One byte a glyph while its number is 1 to 253 (0 is the blank tile,
 /// `lir::BLANK_TILE`); 09's `$FE`/`$FF` escapes are not built.
@@ -108,7 +99,13 @@ pub(crate) fn queue(
     // (rgblink's WRAM0 and WRAMX), so the queue does not cross it.
     let half = wram.start() + wram.len() / 2;
     let mut at = u32::from(end).div_ceil(u32::from(page)) * u32::from(page);
-    let bytes = u32::from(QUEUE_BYTES) + u32::from(MAX_TEXT);
+    // The visible lane's ring, the profile's (ldh-target's QueueRing,
+    // which the interpreter places its records in too): ldh-gb keeps it
+    // as a ring of whole records (queue.asm ▸ QFits), and an append that
+    // finds it full waits for a drain (▸ QBlock), or, with the LCD off,
+    // lands what it holds (▸ FlushPending).
+    let ring = profile.write_budget.ring.bytes;
+    let bytes = u32::from(ring) + u32::from(MAX_TEXT);
     if at < u32::from(half) && at + bytes > u32::from(half) {
         at = u32::from(half);
     }
@@ -122,11 +119,11 @@ pub(crate) fn queue(
     symbols.push(Symbol {
         name: "wQueue".into(),
         address: at,
-        bytes: QUEUE_BYTES,
+        bytes: ring,
     });
     symbols.push(Symbol {
         name: "wTextBuf".into(),
-        address: at + QUEUE_BYTES,
+        address: at + ring,
         bytes: MAX_TEXT,
     });
     let b = &profile.write_budget;
@@ -137,6 +134,12 @@ pub(crate) fn queue(
             header: b.group_header,
             page: b.page_bytes,
             max_text: MAX_TEXT,
+            records: QueueRecords {
+                header: b.ring.header,
+                entry: b.ring.entry,
+                column: b.ring.column,
+                wrap: b.ring.wrap,
+            },
         }),
         new_end as u16,
     ))

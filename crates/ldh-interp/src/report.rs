@@ -52,6 +52,7 @@ impl DebugCheck {
             DebugCheck::WrappedGeneration => "wrapped_generation",
             DebugCheck::UnallowedTear => "unallowed_tear",
             DebugCheck::WriteOverBudget { .. } => "write_over_budget",
+            DebugCheck::QueueFull { .. } => "queue_full",
             DebugCheck::TextOutsideMap { .. } | DebugCheck::TextPastMap { .. } => {
                 "text_outside_map"
             }
@@ -124,6 +125,10 @@ impl fmt::Display for DebugCheck {
             DebugCheck::WriteOverBudget { charge } => write!(
                 f,
                 "a background write is charged {charge} against the write budget, more than one frame's drain may spend"
+            ),
+            DebugCheck::QueueFull { bytes } => write!(
+                f,
+                "a background write of {bytes} queue bytes finds no room in the write queue, which holds only this tick's writes, so no drain can make room"
             ),
             DebugCheck::TextOutsideMap { col, row, glyphs } => write!(
                 f,

@@ -18,6 +18,7 @@ use ldh_target::Write;
 
 use crate::memory::World;
 use crate::model::Model;
+use crate::queue::Append;
 
 /// What the compiler's placement decides that a run reads, given by its
 /// host (open question 475); what it leaves out streams nothing.
@@ -185,7 +186,7 @@ pub fn before_drain(model: &Model<'_>, world: &mut World<'_>) {
     }
     let p = model.profile();
     let b = &p.write_budget;
-    let charged = world.queue.charged(b) + b.group_header;
+    let charged = world.queue.charged() + b.group_header;
     let room = b.stream_share(p.vram.tile_bytes, charged);
     // The stream set's tiles, then the parts' (slot order is the
     // placement's).
@@ -201,7 +202,11 @@ pub fn before_drain(model: &Model<'_>, world: &mut World<'_>) {
                 address,
                 length: p.vram.tile_bytes,
             };
-            world.queue.write(b, w, false, None);
+            let how = Append {
+                flushed: world.flushed(),
+                ..Append::default()
+            };
+            world.queue.write(b, w, how, None, &mut world.screen);
         }
     }
 }

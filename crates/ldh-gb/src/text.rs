@@ -86,6 +86,12 @@ pub fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     a.op(format!("DEF DRAIN_B EQU {budget}"));
     a.op(format!("DEF DRAIN_E EQU {entry}"));
     a.op(format!("DEF GROUP_CHARGE EQU {header}"));
+    // The ring's record sizes, which queue.asm's layouts assert.
+    let r = q.records;
+    a.op(format!("DEF REC_HEADER EQU {}", r.header));
+    a.op(format!("DEF REC_ENTRY EQU {}", r.entry));
+    a.op(format!("DEF REC_COLUMN EQU {}", r.column));
+    a.op(format!("DEF REC_WRAP EQU {}", r.wrap));
     a.op(format!(
         "DEF QUEUE_END EQU {}",
         hex(queue.address + queue.bytes)

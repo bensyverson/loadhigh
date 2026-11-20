@@ -50,6 +50,7 @@ SeamMay:
 	and a
 	ret
 
+IF DEF(FADE)                    ; called only by a faded goto, which defines it
 ; A faded seamless goto: A = its scene + 1, B = N. The fade out starts
 ; with the next tick's frame. A dies.
 SeamOut:
@@ -71,6 +72,7 @@ SeamOut:
 	ldh [hFadeSum + 1], a
 	ldh [hFadeLevel], a
 	ret
+ENDC
 
 ; Phase 5, before a pending goto applies (change.rs ▸ phase5): a fade-out
 ; tick is counted, but not the goto's own, and the N-th starts the scene.
@@ -191,6 +193,7 @@ SeamTick:
 .whole
 	ld a, 2
 	ld [wSeam + SEAM_MARK], a
+IF DEF(FADE)                    ; no faded change, no fade: SEAM_N is 0
 	ld a, [wSeam + SEAM_N]
 	and a
 	jr z, .over             ; an unfaded change is over once it lands
@@ -199,6 +202,7 @@ SeamTick:
 	call FadeIn             ; the fade in's first step is this tick's frame
 	ld a, ST_LANDED
 	jr .put
+ENDC
 .over
 	xor a
 .put

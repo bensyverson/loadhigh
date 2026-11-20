@@ -212,7 +212,7 @@ impl Share {
                 whole: true,
             };
         }
-        let queued = x.world.queue.open_charge(&b);
+        let queued = x.world.queue.open_charge();
         Share {
             left: b
                 .budget

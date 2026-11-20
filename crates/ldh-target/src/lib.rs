@@ -24,11 +24,13 @@ use std::str::FromStr;
 mod clear;
 mod dmg;
 mod queue;
+mod ring;
 pub mod sound;
 pub mod stream;
 
 pub use clear::FixedLayer;
 pub use queue::{Entry, Write};
+pub use ring::{Fit, QueueRing, Record};
 
 /// A machine a program builds for, keyed by target and region.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -330,6 +332,9 @@ pub struct WriteBudget {
     pub lane_switch: u32,
     /// An entry splits where it would cross a page of this size.
     pub page_bytes: u32,
+    /// The ring the visible lane is kept in, which decides when an append
+    /// blocks (ring.rs).
+    pub ring: QueueRing,
 }
 
 /// The frame rate as an exact ratio.

@@ -7,8 +7,9 @@
 //! the program: a target scene's draw the interpreter stops too (a map
 //! past the hardware map, which needs the camera streamer; a `double` one
 //! is refused for any scene, scene_maps.rs), an `edits` map's draw (the
-//! log's patches), a draw past what the queue can hold while it drains
-//! (its capacity is leaf f9OhQn's), and a seamless change in a program
+//! log's patches), a draw the queue's ring could not hold even empty (a
+//! draw it holds waits behind the old scene's backlog, queue.asm ▸
+//! QBlock), and a seamless change in a program
 //! whose palettes a `cut` or an `await fade` also steps (one palette
 //! shadow; the interpreter stops a cut's body during a change).
 //!
@@ -17,6 +18,7 @@
 use ldh_ir::ast::{self, AssetData, MapCells, Origin, StmtKind};
 use ldh_ir::lir::{Operand, Seamless};
 use ldh_tables::Scalar;
+use ldh_target::Record;
 
 use crate::LowerError;
 use crate::model::Model;
@@ -29,13 +31,6 @@ pub(crate) const LOADING: (&str, u16) = ("wLoading", 1);
 /// The runtime's state of a change in progress (ldh-gb seamless.asm's
 /// SEAM_ offsets).
 pub(crate) const STATE: (&str, u16) = ("wSeam", 9);
-
-/// The most bytes of queue records a seamless start's draw may take, so
-/// the draw and a tick's writes behind it fit the queue's 1,024
-/// (glyphs.rs) whatever is left of the old scene's last group: each row
-/// an entry of 8 bytes and its tiles, padded to even, behind a header of
-/// 4 (crates/ldh-gb queue.asm).
-const MAX_DRAW_BYTES: u32 = 640;
 
 /// Each `goto … seamless` the program's trails reach: its target scene
 /// (walk order), its fade and where it is.
@@ -112,6 +107,7 @@ pub(crate) fn refuse_unbuilt(m: &Model<'_>) -> Result<(), LowerError> {
         ));
     }
     let maps = m.profile().maps;
+    let ring = m.profile().write_budget.ring;
     for (si, _, o) in &gotos {
         let si = *si;
         let Some((options, _)) = crate::scene_maps::options(m, si) else {
@@ -136,11 +132,19 @@ pub(crate) fn refuse_unbuilt(m: &Model<'_>) -> Result<(), LowerError> {
                     o,
                 ));
             }
-            let bytes = 4 + rows as u32 * (8 + (cols as u32).div_ceil(2) * 2);
-            if cols > 0 && bytes > MAX_DRAW_BYTES {
+            // A row an entry behind the group's header, the header reserved
+            // with the first (ldh-target's QueueRing; queue.asm ▸ QReserve).
+            // The draw must fit the ring from wherever it is empty; the
+            // first tick's writes behind it may still find it full, which
+            // both executors stop as queue_full (question 549).
+            let row = ring.size(Record::Entry(cols as u16));
+            let header = ring.size(Record::Header);
+            let bytes = u32::from(header) + rows as u32 * u32::from(row);
+            if cols > 0 && !ring.holds(bytes, header + row) {
                 return Err(refuse(
                     &format!(
-                        "a seamless start's draw of {bytes} bytes of queue records, past {MAX_DRAW_BYTES} (the queue's capacity, leaf f9OhQn)"
+                        "a seamless start's draw of {bytes} bytes of queue records, which the write queue's {} cannot hold",
+                        ring.bytes
                     ),
                     o,
                 ));

@@ -373,3 +373,32 @@ start A
         &ticks(8),
     );
 }
+
+/// A program whose only change is an unfaded `goto … seamless`, with no
+/// fade anywhere: it builds (seamless.asm calls `FadeIn` only where a fade
+/// is defined) and agrees.
+const UNFADED_ONLY: &str = r#"game SeamUnfaded { target: dmg, edition: 1 }
+tiles tt (empty, wall)
+map small cell 8 legend { '.': empty, '#': wall } """
+#..#
+.##.
+"""
+var n: u8 = 0
+scene A {
+  every frame { n += 1 }
+  wait 2
+  goto B seamless
+}
+scene B {
+  map small
+  every frame { n += 1 }
+  wait 3
+  goto A seamless
+}
+start A
+"#;
+
+#[test]
+fn an_unfaded_seamless_goto_alone_builds_and_agrees() {
+    must_agree("seam-unfaded-only", UNFADED_ONLY, &ticks(16));
+}

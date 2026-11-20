@@ -11,6 +11,7 @@ use ldh_target::Write;
 
 use crate::error::{DebugCheck, Fault, R, Unsupported};
 use crate::exec::{Exec, Flow};
+use crate::queue::Append;
 use crate::screen::Cell;
 use crate::text_format::{Shown, Sink};
 use crate::trail::Env;
@@ -177,7 +178,13 @@ impl<'a> Exec<'_, 'a> {
     pub(crate) fn queue_write(&mut self, w: Write, cells: Option<&[Cell]>) -> R<()> {
         let allow = self.model.typed.scenes[self.world.scene_index].allow_tear || self.tear.now;
         let b = &self.model.profile().write_budget;
-        self.world.queue.write(b, w, allow, cells);
+        let how = Append {
+            allow_tear: allow,
+            flushed: self.world.flushed(),
+            column: false,
+        };
+        let world = &mut *self.world;
+        world.queue.write(b, w, how, cells, &mut world.screen);
         Ok(())
     }
 

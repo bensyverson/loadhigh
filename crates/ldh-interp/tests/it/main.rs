@@ -37,6 +37,7 @@ mod pool_first;
 mod pool_params;
 mod pool_sets;
 mod pool_subscripts;
+mod queue_blocked;
 mod race;
 mod rand_streams;
 mod rasters;

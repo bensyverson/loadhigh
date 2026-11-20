@@ -62,6 +62,11 @@ pub enum DebugCheck {
     /// the budget B, more than one drain may spend, so the queue could
     /// never apply it (open question 453).
     WriteOverBudget { charge: u32 },
+    /// An append of `bytes` that the write queue's ring has no room for
+    /// while it holds nothing published, only the tick's own records, so no
+    /// drain could make room and the tick would wait for ever: the ROM stops
+    /// at QFull (04 §7 ▸ A full queue stalls the tick; question 549).
+    QueueFull { bytes: u16 },
     /// A `text` or `center` of `glyphs` glyphs from cell (`col`, `row`)
     /// whose glyphs its layer's hardware map has no cells for: the ROM
     /// would write past the map, into the next one or out of video memory

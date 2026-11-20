@@ -200,7 +200,6 @@ start A
 "#;
 
 #[test]
-#[ignore = "rv166 red probe: a program with only unfaded seamless gotos does not link (FadeIn undefined)"]
 fn rv166_a_program_with_only_unfaded_seamless_gotos_builds() {
     must_agree("rv166-seam-unfaded", SEAM_UNFADED, &ticks(12));
 }
@@ -242,7 +241,6 @@ start A
 "#;
 
 #[test]
-#[ignore = "rv166 red probe: TearOptIn overwrites hTickFlags, so a no-map seamless start's exempt group tears on the ROM"]
 fn rv166_seamless_start_into_an_allow_tear_scene_with_no_map() {
     must_agree("rv166-seam-tear", SEAM_TEAR, &ticks(10));
 }

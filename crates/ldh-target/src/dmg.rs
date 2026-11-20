@@ -3,8 +3,8 @@
 //! measurements (04 ▸ 7, rulings ▸ Fourteenth round 2).
 
 use crate::{
-    FrameRate, Maps, Oam, ObjectPriority, Palettes, Profile, Region, Rom, RomLayout, Screen,
-    Target, Voice, Vram, WriteBudget,
+    FrameRate, Maps, Oam, ObjectPriority, Palettes, Profile, QueueRing, Region, Rom, RomLayout,
+    Screen, Target, Voice, Vram, WriteBudget,
 };
 
 pub(crate) const PROFILE: Profile = Profile {
@@ -64,6 +64,16 @@ pub(crate) const PROFILE: Profile = Profile {
         flip: 12,
         lane_switch: 14,
         page_bytes: 256,
+        // Spike S3's 1,024-byte queue and ldh-gb queue.asm's record layouts.
+        // No larger: the ROM counts a frame's records in a byte, and 1,536
+        // bytes would hold 256 of the streamer's 6-byte cells (question 549).
+        ring: QueueRing {
+            bytes: 1024,
+            header: 4,
+            entry: 8,
+            column: 6,
+            wrap: 2,
+        },
     },
     // 4,194,304 Hz over 154 lines of 456 dots: 59.73 Hz.
     frame_rate: FrameRate {

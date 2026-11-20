@@ -152,6 +152,20 @@ pub struct WriteQueue {
     pub page: u32,
     /// The most glyphs one text writes, which `text_buf` holds.
     pub max_text: u16,
+    /// Each record's bytes in the ring, the profile's (ldh-target's
+    /// `QueueRing`), which the hardware layer's layouts must equal: a
+    /// group header, an entry before its data, a streamer's column cell,
+    /// and the wrap.
+    pub records: QueueRecords,
+}
+
+/// The ring's record sizes, as [`WriteQueue::records`] carries them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QueueRecords {
+    pub header: u16,
+    pub entry: u16,
+    pub column: u16,
+    pub wrap: u16,
 }
 
 pub type EventId = usize;

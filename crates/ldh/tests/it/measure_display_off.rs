@@ -449,8 +449,9 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
     // run on every build, leaf xuQDza's Publish (-4 on tick 0), and leaf WcEyHo's wait with
     // interrupts off (+10), and review rv149 F1's `jp z` into the scene's
     // picture (+1), and leaf N9UfZG's `played` mark on tick 0's `play` (+6,
-    // spikes/patterns.md Errata 97): 19,176 before them.
-    assert_eq!(level["display_off"][0]["m"], 17_356, "{out}");
+    // spikes/patterns.md Errata 97), and leaf f9OhQn's `display` kept at the
+    // tick's start (+24, queue.asm ▸ QTickBegin): 19,176 before them.
+    assert_eq!(level["display_off"][0]["m"], 17_380, "{out}");
     assert_eq!(level["ticks"], 19, "{out}");
     assert_ne!(level["worst"]["tick"], 0, "{out}");
     assert!(
@@ -490,8 +491,8 @@ fn measure_prints_a_display_off_tick_under_its_scene() {
     assert_eq!(
         out,
         "measured fixtures/programs/plat.ldh on dmg: 4 logic ticks, frame 17,556 M-cycles
-scene Level: worst tick 1, 12,789 M-cycles (72.8%), of 3 ticks
-  display-off tick 0: 17,356 M-cycles (98.9%), exempt
+scene Level: worst tick 1, 12,820 M-cycles (73.0%), of 3 ticks
+  display-off tick 0: 17,380 M-cycles (99.0%), exempt
 scene GameOver: not reached
 "
     );

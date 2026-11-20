@@ -52,6 +52,7 @@ mod pong_forms_rom;
 mod pong_sprites;
 mod pong_tones;
 mod px_arrays;
+mod queue_blocked;
 mod queue_charges;
 mod queue_end;
 mod r7_levers;

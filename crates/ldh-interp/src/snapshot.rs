@@ -120,11 +120,10 @@ impl<'a> Snapshot<'a> {
         self.at.truncate(n);
         self.rng.clear();
         self.rng.extend(world.rng.iter().map(|r| r.state()));
-        self.backlog = world.queue.backlog();
+        (self.backlog, self.tear) = world.queue.shown();
         if let Val::Vec2(x, y) = &world.camera {
             self.camera = (x.raw(), y.raw());
         }
-        self.tear = world.queue.tear;
         self.sound.clone_from(&world.sound);
         self.stream = Stream {
             loading: world.change.is_some_and(|c| c.loading()),

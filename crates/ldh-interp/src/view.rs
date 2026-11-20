@@ -54,6 +54,9 @@ pub fn drain(model: &Model<'_>, world: &mut World<'_>) -> R<()> {
     // what came before leaves (stream_lines.rs; question 729 (b)).
     crate::stream_lines::catch_up(model, world, world.flushed());
     crate::change::before_drain(model, world);
+    // An append's error (a blocked drain's tear, a full queue) stops the
+    // run at this drain, whichever way the tick lands.
+    world.queue.take_fault()?;
     if world.flushed() {
         world.queue.flush(&mut world.screen);
     } else {
@@ -63,7 +66,7 @@ pub fn drain(model: &Model<'_>, world: &mut World<'_>) -> R<()> {
     crate::stream_lines::check_landed(model, world)?;
     crate::change::after_drain(world);
     if let Some(draw) = world.seamless_draw.take() {
-        world.queue.seamless_draw(b, &draw);
+        world.queue.seamless_draw(b, &draw, &mut world.screen);
     }
     Ok(())
 }

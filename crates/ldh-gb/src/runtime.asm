@@ -294,7 +294,8 @@ ENDC
 ; step 1, a scene change's cut turns the LCD off and skips to the end;
 ; step 2, a published frame is taken, its shadow OAM copied by DMA in a
 ; program that draws sprites, and the register shadows in one that has them (shadows.asm: SCX and SCY with a camera); step 3, the budgeted drain, only when step 2 ran (the
-; drain is tick-locked, 04 §7). Then step 4, the tick-ready flag; in a
+; drain is tick-locked, 04 §7), or on a frame that publishes nothing when
+; a blocked append asked for one (04 §7 ▸ A full queue stalls the tick). Then step 4, the tick-ready flag; in a
 ; program with sound, step 5 and 5a, the sound step, which a cut's step 1
 ; goes to as well; and step 7. Step 6, the music driver, is not built.
 SECTION "runtime.asm:@LINE@:vblank", ROM0
@@ -332,7 +333,7 @@ IF DEF(HUD)
 ENDC
 	ldh a, [hFrameReady]
 	and a
-	jr z, .ready
+	jr z, .request
 	push bc
 	push de
 	push hl
@@ -357,10 +358,22 @@ ENDC
 IF DEF(SHADOWS)
 	call ShadowsPublish     ; the published frame's register shadows (shadows.asm)
 ENDC
+.drain
 	call DrainVisible
 	pop hl
 	pop de
 	pop bc
+	jr .ready
+.request
+	ldh a, [hDrainReq]      ; a blocked append's drain, on a frame that
+	and a                   ; publishes nothing (queue.asm ▸ QBlock)
+	jr z, .ready
+	xor a
+	ldh [hDrainReq], a
+	push bc
+	push de
+	push hl
+	jr .drain
 .ready
 ENDC
 	ld a, 1

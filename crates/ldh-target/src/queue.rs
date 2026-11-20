@@ -7,8 +7,8 @@
 //! Built so far: the visible lane's entries and group (rulings ▸ Second
 //! round 1; 04 §7). The `double` lane's hidden entries, flips and twins are
 //! not, since no construct of the typed AST queues a flip yet (open
-//! question 450), and an item's physical size, which a full queue's
-//! blocked append needs, waits for the compiler's lane capacities.
+//! question 450). Each item's physical size, which decides when a full
+//! queue blocks an append, is ring.rs's ([`crate::QueueRing`]).
 
 use crate::{Maps, WriteBudget};
 

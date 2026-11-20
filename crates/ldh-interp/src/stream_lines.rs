@@ -44,6 +44,7 @@ use ldh_target::{Profile, Write};
 use crate::error::DebugCheck;
 use crate::memory::World;
 use crate::model::Model;
+use crate::queue::Append;
 use crate::screen::Cell;
 use crate::stream::{camera, data};
 
@@ -182,7 +183,7 @@ pub fn catch_up(model: &Model<'_>, world: &mut World<'_>, unbudgeted: bool) {
         u32::MAX
     } else {
         b.budget
-            .saturating_sub(world.queue.charged(b) + b.group_header)
+            .saturating_sub(world.queue.charged() + b.group_header)
     };
     let grid = world.grid(a, m);
     let kind = |c: u16, r: u16| {
@@ -202,7 +203,7 @@ pub fn catch_up(model: &Model<'_>, world: &mut World<'_>, unbudgeted: bool) {
         }
     };
     let group = world.queue.open_group();
-    let mut writes: Vec<(Write, Vec<Cell>)> = Vec::new();
+    let mut writes: Vec<(Axis, Write, Vec<Cell>)> = Vec::new();
     while let Some(&l) = ring.due.front() {
         let rest = ring.rest(p, l);
         let n = if unbudgeted {
@@ -221,7 +222,7 @@ pub fn catch_up(model: &Model<'_>, world: &mut World<'_>, unbudgeted: bool) {
                 })
                 .collect();
             at += w.length;
-            writes.push((w, cells));
+            writes.push((l.axis, w, cells));
         }
         if rest.start + n < rest.end {
             if let Some(front) = ring.due.front_mut() {
@@ -238,8 +239,17 @@ pub fn catch_up(model: &Model<'_>, world: &mut World<'_>, unbudgeted: bool) {
         }
     }
     let allow = model.typed.scenes[world.scene_index].allow_tear;
-    for (w, cells) in writes {
-        world.queue.write(b, w, allow, Some(&cells));
+    for (axis, w, cells) in writes {
+        let how = Append {
+            allow_tear: allow,
+            flushed: unbudgeted,
+            // A column's cells are records of their own layout on the ROM
+            // (stream.asm ▸ ColumnRec), a row's runs entries.
+            column: axis == Axis::X,
+        };
+        world
+            .queue
+            .write(b, w, how, Some(&cells), &mut world.screen);
     }
     if let Some(st) = world.stream.as_mut() {
         st.ring = Some(ring);
