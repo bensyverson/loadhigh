@@ -131,7 +131,6 @@ start S
 /// local's own payload byte. The local starts from a global, so its tag
 /// is a temporary too.
 #[test]
-#[ignore = "rv165 red probe: a match binder of a union local var reads the bytes the arm overwrote"]
 fn rv165_match_binder_of_a_local_var_overwritten_in_the_arm() {
     must_agree(
         "rv165-local-match2",
@@ -166,7 +165,6 @@ start S
 /// another variant to it is a store to that constant, which the lowering
 /// passes and ldh-gb refuses as malformed LIR.
 #[test]
-#[ignore = "rv165 red probe: a union local var reassigned to another variant is malformed LIR"]
 fn rv165_union_local_var_takes_another_variant() {
     must_agree(
         "rv165-local-match",
@@ -196,7 +194,6 @@ start S
 
 /// The same through `if let`: interpreter `got` 1, ROM 77 at tick 1.
 #[test]
-#[ignore = "rv165 red probe: an if-let binder of a union local var reads the bytes the body overwrote"]
 fn rv165_if_let_binder_of_a_local_var_overwritten_in_the_body() {
     must_agree(
         "rv165-local-iflet",
@@ -227,7 +224,6 @@ start S
 /// keeps a `var` local's constant parts as `Imm`); a union meets it on
 /// every construction, its tag always a constant.
 #[test]
-#[ignore = "rv165 red probe: a local var's constant part written later is malformed LIR (records too)"]
 fn rv165_record_local_var_written_after_a_constant_start() {
     must_agree(
         "rv165-local-record",

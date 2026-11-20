@@ -11,7 +11,6 @@ use crate::support::{check, parse_clean};
 /// its tag and length (save.rs ▸ restore_slot's `rfind`), so `v328`
 /// silently takes `v401`'s value.
 #[test]
-#[ignore = "rv165 red probe: colliding saved-var tags restore the wrong value on the interpreter, unrefused"]
 fn rv165_colliding_tags_restore_each_var_its_own_value() {
     let src = "game G { target: dmg, edition: 1, sram: 8192 }\n\
                var v328: u8 = 1 saved\nvar v401: u8 = 2 saved\n\
@@ -26,5 +25,9 @@ fn rv165_colliding_tags_restore_each_var_its_own_value() {
         return; // refused at the save: acceptable
     }
     let v = i.record().vars;
-    assert_eq!((v["v328"], v["v401"]), (1, 2), "each var its own saved value");
+    assert_eq!(
+        (v["v328"], v["v401"]),
+        (1, 2),
+        "each var its own saved value"
+    );
 }

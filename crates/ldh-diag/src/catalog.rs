@@ -841,6 +841,10 @@ catalog! {
         "{place}: a saved var cannot hold an actor reference, which always reads none",
         "save what identifies the actor instead: an index, or a field of its kind",
         [("place", "var target: Ball?")];
+    SavedTagClash = "D-SAVED-TAG-CLASH", Never,
+        "saved var {name} has the save tag of {other} at {at} ({tag}), so a restore cannot tell them apart",
+        "rename {name} or {other}: a saved var's tag comes from its name and its type",
+        [("name", "v401"), ("other", "v328"), ("at", ":1"), ("tag", "0xEA70")];
     CheckerGap = "D-CHECKER-GAP", Never,
         "the checker cannot type this yet: {what}",
         "write it another way for now: this is a gap in ldh check, not a rule of the language",

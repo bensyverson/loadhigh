@@ -273,9 +273,11 @@ impl Lower<'_> {
         Ok(())
     }
 
-    /// `let x = value` for a record or vector: each leaf not a constant
-    /// copied into a temporary, so a later store to the source does not
-    /// change `x`.
+    /// `let x = value` for a record or vector: each leaf copied into a
+    /// temporary, so a later store to the source does not change `x`; a
+    /// constant leaf stays a constant only where nothing writes `x`
+    /// (written.rs), since a store to a constant has no place (review
+    /// rv165 F5).
     pub(crate) fn let_parts(
         &mut self,
         o: &Origin,
@@ -284,12 +286,13 @@ impl Lower<'_> {
     ) -> Result<(), LowerError> {
         let mark = self.next_temp;
         let src = self.parts(value)?;
+        let written = self.written.contains(&slot.0);
         let mut held = Vec::new();
         for s in src {
-            // A constant, or a temporary the value was just computed into,
-            // which nothing else names.
+            // A temporary the value was just computed into, which nothing
+            // else names, or a constant no write reaches.
             let fresh = matches!(s, Operand::Tmp { index, .. } if index >= mark);
-            if fresh || matches!(s, Operand::Imm { .. }) {
+            if fresh || (!written && matches!(s, Operand::Imm { .. })) {
                 held.push(s);
                 continue;
             }

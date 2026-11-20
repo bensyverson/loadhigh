@@ -5,16 +5,7 @@
 //! replacement was not built then (leaf aDB6to built it); and `/` of a
 //! fixed-point value (leaf qwbBR9 built it).
 
-use ldh_lower::LowerError;
-
 use crate::support::lower_text;
-
-fn refused(text: &str, why: &str) {
-    match lower_text("p", text) {
-        Err(LowerError::Unsupported { what, .. }) => assert!(what.contains(why), "{what}"),
-        other => panic!("not refused for {why}: {other:?}"),
-    }
-}
 
 const HEAD: &str = "game P { target: dmg, edition: 1 }\n";
 

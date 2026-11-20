@@ -158,6 +158,7 @@ ldh help <CODE> shows one code's page:
   D-TYPE-TOO-BIG                   error    a value of {decl} takes at least {bytes} bytes, more than the {ram} bytes of {target}'s work RAM
   D-INDEX-OF-EMPTY                 error    {ty} has no value: {owner} has no {what}
   D-SAVED-REFERENCE                error    {place}: a saved var cannot hold an actor reference, which always reads none
+  D-SAVED-TAG-CLASH                error    saved var {name} has the save tag of {other} at {at} ({tag}), so a restore cannot tell them apart
   D-CHECKER-GAP                    error    the checker cannot type this yet: {what}
   W-INEXACT-LITERAL                warning  {literal} is not exact in {ty}; using {value} ({num}/256); neighbor {neighbor} ({neighbor_num}/256)
   W-SHIFT-SIGNED-DIVIDE            warning  {expr} shifts a signed {ty} and feeds arithmetic; it floors (-1 >> {n} is -1) where {quotient} truncates (0)

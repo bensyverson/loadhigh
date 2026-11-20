@@ -97,6 +97,7 @@ mod raster;
 mod recycle;
 mod ring_method;
 mod save_ram;
+mod saved_tags;
 mod scene_current;
 mod shown_params;
 mod single_kind;
@@ -294,6 +295,8 @@ fn core_typing(
     };
     let e = core_lang::elaborate(program.files, &program.symbols, today);
     let mut diagnostics = owners::merge(diagnostics, e.diags, e.earlier, e.sole, e.kept);
+    // On the typed AST, which alone holds every saved var's type.
+    diagnostics.extend(saved_tags::check(program, &e.program));
     let syntax = program.files.iter().any(|f| !f.errors().is_empty());
     if e.failed && !syntax && !diagnostics.iter().any(error) {
         diagnostics.extend(checker_gaps(program.files, e.defects));

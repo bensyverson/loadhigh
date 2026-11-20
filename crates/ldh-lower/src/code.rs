@@ -111,6 +111,10 @@ pub(crate) struct Lower<'a> {
     pub locals: HashMap<u32, Operand>,
     /// Record- and vector-typed locals, as their leaves (parts.rs).
     pub local_parts: HashMap<u32, Vec<Operand>>,
+    /// The locals some statement of a block being lowered writes
+    /// (written.rs), gathered as each block is entered: each a local's
+    /// slot, which no other local of the code shares.
+    pub written: HashSet<u32>,
     /// Locals whose temporary a wait ended.
     pub dead: Vec<u32>,
     /// Locals bound to their owner's storage, which a wait keeps
@@ -198,6 +202,7 @@ impl<'a> Lower<'a> {
             in_race: Vec::new(),
             locals: HashMap::new(),
             local_parts: HashMap::new(),
+            written: HashSet::new(),
             dead: Vec::new(),
             stored: HashSet::new(),
             next_temp: 0,
@@ -302,6 +307,9 @@ impl<'a> Lower<'a> {
     }
 
     pub fn block(&mut self, stmts: &ast::Block) -> Result<(), LowerError> {
+        // A local's scope is the rest of its block, so its writes are
+        // known once the block that declares it is entered.
+        self.written.extend(crate::written::written_locals(stmts));
         for s in stmts {
             let keep = self.next_temp;
             self.stmt(s)?;

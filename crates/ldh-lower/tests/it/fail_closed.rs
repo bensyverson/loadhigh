@@ -99,7 +99,9 @@ start S
 }
 
 /// Two `saved` vars whose tags collide (`vgc` and `vji` as `u8`s) cannot
-/// both be found in a slot: refused by name, at the second.
+/// both be found in a slot: refused by the checker at the second
+/// (D-SAVED-TAG-CLASH, review rv165 F3), so the lowering never builds it;
+/// saves.rs's own refusal stays as a guard behind it.
 #[test]
 fn saved_vars_whose_tags_collide_are_refused() {
     assert_eq!(sav::tag("vgc", "u8"), sav::tag("vji", "u8"));
@@ -111,5 +113,14 @@ scene S {
 }
 start S
 ";
-    refused_at("tags", text, "whose tags collide", "3");
+    let parses = vec![ldh_syntax::check("tags.ldh", text)];
+    let checked = ldh_check::check(&parses);
+    let codes: Vec<(&str, u32)> = (checked.diagnostics.iter())
+        .map(|d| (d.code.name(), d.primary.line))
+        .collect();
+    assert_eq!(codes, [("D-SAVED-TAG-CLASH", 3)]);
+    assert!(
+        ldh_lower::lower(&checked).is_err(),
+        "the lowering builds it"
+    );
 }

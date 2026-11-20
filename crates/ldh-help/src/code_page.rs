@@ -217,6 +217,10 @@ const EXAMPLES: &[(&str, &str)] = &[
         include_str!("../text/codes/D-SAVED-REFERENCE.md"),
     ),
     (
+        "D-SAVED-TAG-CLASH",
+        include_str!("../text/codes/D-SAVED-TAG-CLASH.md"),
+    ),
+    (
         "D-LEGEND-SPAWN-SINGLE",
         include_str!("../text/codes/D-LEGEND-SPAWN-SINGLE.md"),
     ),

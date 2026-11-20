@@ -94,14 +94,17 @@ impl Lower<'_> {
     }
 
     /// The scrutinee's leaves, each in a temporary of its own, so that an
-    /// arm's writes to what the scrutinee read do not reach its binders.
+    /// arm's writes to what the scrutinee read do not reach its binders:
+    /// a temporary is kept as it is only where no write can reach it, one
+    /// the value was computed into or a local's that nothing writes
+    /// (review rv165 F1).
     pub(crate) fn held_leaves(&mut self, e: &ast::Expr) -> Result<Vec<Operand>, LowerError> {
         let o = &e.origin;
         let leaves = self.parts(e)?;
         leaves
             .into_iter()
             .map(|v| {
-                if matches!(v, Operand::Tmp { .. }) {
+                if matches!(v, Operand::Tmp { .. }) && !self.in_written_local(&v) {
                     return Ok(v);
                 }
                 let t = self.temp_of(v.ty(), o)?;
@@ -115,6 +118,30 @@ impl Lower<'_> {
                 Ok(t)
             })
             .collect()
+    }
+
+    /// Whether temporary `v` shares a byte with a temporary of a local
+    /// some statement writes (written.rs).
+    fn in_written_local(&self, v: &Operand) -> bool {
+        let bytes = |o: &Operand| match *o {
+            Operand::Tmp { index, ty } => {
+                let at = u16::from(index);
+                Some(at..at + ty.bytes() as u16)
+            }
+            _ => None,
+        };
+        let Some(r) = bytes(v) else {
+            return false;
+        };
+        let overlaps = |o: &Operand| bytes(o).is_some_and(|q| q.start < r.end && r.start < q.end);
+        let singles = self
+            .locals
+            .iter()
+            .map(|(k, o)| (k, std::slice::from_ref(o)));
+        let parts = self.local_parts.iter().map(|(k, v)| (k, v.as_slice()));
+        singles
+            .chain(parts)
+            .any(|(k, os)| self.written.contains(k) && os.iter().any(overlaps))
     }
 
     /// Ends the current block in `p`'s tests of `leaves`, each failing to
