@@ -303,7 +303,7 @@ impl Lower<'_> {
             }
             _ => {
                 return Err(self.unsupported(
-                    "a computed index into an array of records held this way (a constant or a local)",
+                    "a computed index into an array of records held this way (a literal or a script's local)",
                     o,
                 ));
             }

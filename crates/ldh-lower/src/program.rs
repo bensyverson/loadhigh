@@ -445,6 +445,7 @@ fn lower_once(
     crate::sprite_cycle::attach(&m, &statics, sprites.as_ref(), &mut scenes)?;
     let end = crate::sprite_cycle::place(&scenes, &mut symbols, end);
     let end = crate::text_waits::place(&mut literals.waits, profile, &mut symbols, end)?;
+    crate::saves::place_words(&code, profile, &mut symbols, end)?;
     symbols.sort_by_key(|s| s.address);
     let groups = statics
         .groups

@@ -216,7 +216,8 @@ pub enum Op {
     AddrData { dst: u16, bytes: Vec<u8> },
     /// The two bytes at `dst` = the address of constant table `table`'s
     /// first byte (an index of [`super::Program::tables`]), for a read of
-    /// a table's rows through a cursor (patterns.md Errata 240). Such a
+    /// a table's rows, or of a top-level `let` holding records or arrays,
+    /// through a cursor (patterns.md Errata 240, 985). Such a
     /// table is kept in ROM0, which every bank sees.
     TableAddr { dst: u16, table: usize },
     /// K1: call routine `routine` (an index of [`super::Program::routines`]),

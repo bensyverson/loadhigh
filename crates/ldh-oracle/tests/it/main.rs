@@ -58,6 +58,7 @@ mod lowered_layouts;
 mod map_banks;
 mod maps;
 mod min_max_ticks;
+mod music_rom;
 mod opt_peep;
 mod parts_banks;
 mod phase4_kill;

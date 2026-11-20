@@ -190,12 +190,34 @@ impl Lower<'_> {
     }
 }
 
-/// What a constant table in ROM holds: a top-level `let` array's elements
-/// (`LoadAt`), or a table's rows (`TableAddr`; table_rows.rs).
+/// What a constant table in ROM holds: a top-level `let`'s leaves
+/// (`LoadAt` of an array of scalars, or `TableAddr` for a chain into one
+/// holding records or arrays; table_rows.rs), or a table's rows
+/// (`TableAddr`).
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Held {
+pub(crate) enum Held {
     Global(usize),
     Table(usize),
+}
+
+impl Held {
+    /// The `table` a `TableAddr` of this holds until [`number_tables`]
+    /// numbers it: a table's id, or a top-level `let`'s id past the
+    /// program's tables (LIR has one index for both once numbered).
+    pub(crate) fn key(self, p: &ast::Program) -> usize {
+        match self {
+            Held::Table(t) => t,
+            Held::Global(g) => p.tables.len() + g,
+        }
+    }
+
+    /// The holder a `TableAddr`'s unnumbered `table` names ([`Self::key`]).
+    fn of_key(p: &ast::Program, key: usize) -> Self {
+        match key.checked_sub(p.tables.len()) {
+            Some(g) => Held::Global(g),
+            None => Held::Table(key),
+        }
+    }
 }
 
 /// The constant arrays and tables the code reads at a computed index,
@@ -218,7 +240,7 @@ pub(crate) fn number_tables(
                         array: ArrayAt::Rom(g),
                         ..
                     } => (Held::Global(*g), g),
-                    Op::TableAddr { table, .. } => (Held::Table(*table), table),
+                    Op::TableAddr { table, .. } => (Held::of_key(p, *table), table),
                     _ => continue,
                 };
                 *n = match held.iter().position(|x| *x == key) {

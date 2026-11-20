@@ -13,7 +13,7 @@ use ldh_ir::lir::{self, Op, Operand};
 use ldh_ir::sav::{self, Layout};
 
 use crate::LowerError;
-use crate::code::Lower;
+use crate::code::{Lower, ScriptCode};
 use crate::model::Model;
 use crate::statics::Statics;
 
@@ -38,6 +38,53 @@ pub(crate) fn refuse_unsaveable(m: &Model<'_>) -> Result<(), LowerError> {
         }
     }
     Ok(())
+}
+
+/// Places the save routines' working words ([`lir::SAVE_WORDS`]) at
+/// `end`, where some code saves, restores or asks `has_save`, past the
+/// state, the write queue and the text waits, as they keep WRAM (Errata
+/// 298: in HRAM they passed its 127 bytes beside the other kernels'); the
+/// end of what it placed.
+pub(crate) fn place_words(
+    code: &[ScriptCode],
+    profile: &ldh_target::Profile,
+    symbols: &mut Vec<lir::Symbol>,
+    end: u16,
+) -> Result<u16, LowerError> {
+    let saves = code
+        .iter()
+        .flat_map(|c| &c.blocks)
+        .flat_map(|b| &b.ops)
+        .any(|op| {
+            matches!(
+                op,
+                Op::Save { .. } | Op::Restore { .. } | Op::HasSave { .. }
+            )
+        });
+    if !saves {
+        return Ok(end);
+    }
+    let new_end = u32::from(end) + u32::from(lir::SAVE_WORDS_BYTES);
+    // One side of WRAM's second 4 KB, as the queue keeps (glyphs.rs).
+    let half = u32::from(profile.wram.start() + profile.wram.len() / 2);
+    let at = if u32::from(end) < half && new_end > half {
+        half
+    } else {
+        u32::from(end)
+    };
+    let new_end = at + u32::from(lir::SAVE_WORDS_BYTES);
+    if new_end + u32::from(profile.stack_bytes) > u32::from(profile.wram.end()) + 1 {
+        return Err(LowerError::Unsupported {
+            what: "a program whose state, write queue and save words overrun WRAM".into(),
+            at: String::new(),
+        });
+    }
+    symbols.push(lir::Symbol {
+        name: lir::SAVE_WORDS.into(),
+        address: at as u16,
+        bytes: lir::SAVE_WORDS_BYTES,
+    });
+    Ok(new_end as u16)
 }
 
 /// The save record of a program that declares save RAM: each `saved`

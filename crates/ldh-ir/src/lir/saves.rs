@@ -4,6 +4,14 @@
 
 use serde::{Deserialize, Serialize};
 
+/// The memory symbol of the save routines' working words, which ldh-lower
+/// places in WRAM where some code saves, restores or asks `has_save`, and
+/// ldh-gb's saves.asm names a byte at a time (patterns.md Errata 298).
+pub const SAVE_WORDS: &str = "wSavWords";
+/// Its bytes: the slot, the table entry, the vars left, the stride, the
+/// slot's end and the record's length.
+pub const SAVE_WORDS_BYTES: u16 = 10;
+
 /// The program's `saved` vars and their slots.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Saves {

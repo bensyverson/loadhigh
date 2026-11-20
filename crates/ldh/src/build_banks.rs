@@ -5,8 +5,9 @@
 //! game again, placed ([`ldh_gb::emit_banked`]), which is built into the
 //! ROM. A plan that cannot place the game is its D-ROM-OVERFLOW (08),
 //! naming the bank and its largest contents; a measuring build that does
-//! not link (one section bigger than a bank) leaves the refusal to
-//! build_rom0.rs. The decisions are ldh-gb's; this runs the builds.
+//! not link on a ROM section (one bigger than a bank) leaves the refusal to
+//! build_rom0.rs, and on any other its error stands. The decisions are
+//! ldh-gb's; this runs the builds.
 
 use std::path::Path;
 
@@ -44,7 +45,14 @@ pub(crate) fn build(
     let banked = ldh_gb::emit_measuring(lir).map_err(|e| crate::build::emit_error(path, e))?;
     let measure = work.join("measure");
     let measured = measure.join("measure.gb");
-    if ldh_gbcli::build_asm(gbcli, &measure, &banked.asm, &measured).is_err() {
+    let made = ldh_gbcli::build_asm(gbcli, &measure, &banked.asm, &measured);
+    if made.is_err() {
+        // A failure that is no ROM placement (HRAM past its 127 bytes,
+        // patterns.md Errata 298) is the build's own, reported as gbcli
+        // gave it, not as a section bigger than a bank.
+        if crate::build_rom0::overflow(&made).is_none() {
+            return Ok(Banked::Built(Box::new(made), banked.asm));
+        }
         return Ok(Banked::Unmeasured);
     }
     let Ok(map) = std::fs::read_to_string(measured.with_extension("map")) else {

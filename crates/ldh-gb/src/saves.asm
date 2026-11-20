@@ -26,13 +26,13 @@ DEF SAV_RAMG EQU $0000          ; MBC5's RAM enable: $0A on, $00 off
 DEF SAV_RAMB EQU $4000          ; its RAM bank
 DEF SAV_SRAM EQU $A000
 
-SECTION "saves.asm:@LINE@:save words", HRAM
-hSavSlot:: db                   ; the slot
-hSavTab:: ds 2                  ; save: the table entry next
-hSavLeft:: db                   ; save: the vars left
-hSavStride:: ds 2               ; restore: the header's stride
-hSavEnd:: ds 2                  ; restore: the slot's end
-hSavLen:: ds 2                  ; restore: the record's length
+; The routines' words are in WRAM, not HRAM: a save is rare and slow
+; anyway, and a program that reaches many kernels (the music app) passed
+; HRAM's 127 bytes (patterns.md Errata 298). ldh-lower places them as
+; `wSavWords`, and saves.rs names each byte: wSavSlot the slot; wSavTab
+; (2) the save's next table entry; wSavLeft the vars it has left;
+; wSavStride (2) the header's stride; wSavEnd (2) the slot's end; wSavLen
+; (2) the record's length.
 
 SECTION "saves.asm:@LINE@:saves", ROM0
 
@@ -90,17 +90,17 @@ SaveSlot::
 	call SavAt
 	push hl                 ; the slot's first byte
 	ld a, LOW(SaveTable)
-	ldh [hSavTab], a
+	ld [wSavTab], a
 	ld a, HIGH(SaveTable)
-	ldh [hSavTab + 1], a
+	ld [wSavTab + 1], a
 	ld a, SAV_VARS
 .record
 	or a
 	jr z, .end
-	ldh [hSavLeft], a
-	ldh a, [hSavTab]
+	ld [wSavLeft], a
+	ld a, [wSavTab]
 	ld e, a
-	ldh a, [hSavTab + 1]
+	ld a, [wSavTab + 1]
 	ld d, a                 ; DE = the entry
 	ld b, 4
 .head
@@ -124,9 +124,9 @@ SaveSlot::
 	inc de
 	push af                 ; its high byte
 	ld a, e
-	ldh [hSavTab], a
+	ld [wSavTab], a
 	ld a, d
-	ldh [hSavTab + 1], a
+	ld [wSavTab + 1], a
 	pop af
 	ld d, a
 	pop af
@@ -141,7 +141,7 @@ SaveSlot::
 	dec bc
 	jr .value
 .next
-	ldh a, [hSavLeft]
+	ld a, [wSavLeft]
 	dec a
 	jr .record
 .end
@@ -166,7 +166,7 @@ SaveSlot::
 ; has_save: A = 1 when the slot holds a good save, else 0.
 HasSaveSlot::
 	push de
-	ldh [hSavSlot], a
+	ld [wSavSlot], a
 	call SavOn
 	call SavFind
 	ld a, 0
@@ -184,16 +184,16 @@ HasSaveSlot::
 ; A = 1, or 0 and nothing written for a slot with no good save.
 RestoreSlot::
 	push de
-	ldh [hSavSlot], a
+	ld [wSavSlot], a
 	call SavOn
 	call SavFind            ; HL = the slot, BC = its stride
-	jr c, .none
+	jp c, .none
 	push hl
 	add hl, bc
 	ld a, l
-	ldh [hSavEnd], a
+	ld [wSavEnd], a
 	ld a, h
-	ldh [hSavEnd + 1], a
+	ld [wSavEnd + 1], a
 	pop hl
 .record
 	call SavLeft            ; BC = the bytes left
@@ -211,15 +211,15 @@ RestoreSlot::
 	or e
 	jr z, .done
 	ld a, [hl+]
-	ldh [hSavLen], a
+	ld [wSavLen], a
 	ld a, [hl+]
-	ldh [hSavLen + 1], a
+	ld [wSavLen + 1], a
 	call SavLeft
-	ldh a, [hSavLen + 1]
+	ld a, [wSavLen + 1]
 	cp b
 	jr c, .fits
 	jr nz, .done            ; the value runs past the slot
-	ldh a, [hSavLen]
+	ld a, [wSavLen]
 	cp c
 	jr z, .fits
 	jr nc, .done
@@ -237,11 +237,11 @@ RestoreSlot::
 	ld a, [hl+]
 	cp d
 	jr nz, .past2
-	ldh a, [hSavLen]
+	ld a, [wSavLen]
 	cp [hl]
 	inc hl
 	jr nz, .past3
-	ldh a, [hSavLen + 1]
+	ld a, [wSavLen + 1]
 	cp [hl]
 	inc hl
 	jr nz, .past4
@@ -249,9 +249,9 @@ RestoreSlot::
 	ld e, a
 	ld d, [hl]              ; DE = the var's WRAM bytes
 	pop hl
-	ldh a, [hSavLen]
+	ld a, [wSavLen]
 	ld c, a
-	ldh a, [hSavLen + 1]
+	ld a, [wSavLen + 1]
 	ld b, a
 .value
 	ld a, b
@@ -275,9 +275,9 @@ RestoreSlot::
 	jr .find
 .skip
 	pop hl
-	ldh a, [hSavLen]
+	ld a, [wSavLen]
 	ld c, a
-	ldh a, [hSavLen + 1]
+	ld a, [wSavLen + 1]
 	ld b, a
 	add hl, bc
 	jr .record
@@ -292,14 +292,14 @@ RestoreSlot::
 	pop de
 	ret
 
-; The slot hSavSlot under the header's own layout: carry clear
+; The slot wSavSlot under the header's own layout: carry clear
 ; when it holds a good save (this format's magic and edition, the slot
 ; within the header's count and $A000-$BFFF, its records reaching an end
 ; tag within its stride, their checksum the stored one), HL = its first
 ; byte and BC = its records' bytes through the end tag; carry set
 ; otherwise. The walk is sav.rs's `used`.
 SavFind:
-	ldh a, [hSavSlot]
+	ld a, [wSavSlot]
 	ld c, a
 	ld hl, SaveHeader
 	ld de, SAV_SRAM
@@ -319,18 +319,18 @@ SavFind:
 	jp nc, .no
 	inc de
 	ld a, [de]
-	ldh [hSavStride], a
+	ld [wSavStride], a
 	inc de
 	ld a, [de]
-	ldh [hSavStride + 1], a
+	ld [wSavStride + 1], a
 	ld l, b
 	ld h, 0
 	add hl, hl
 	ld de, SAV_SRAM + SAV_FIXED
 	add hl, de              ; HL = the first slot
-	ldh a, [hSavStride]
+	ld a, [wSavStride]
 	ld e, a
-	ldh a, [hSavStride + 1]
+	ld a, [wSavStride + 1]
 	ld d, a
 	ld a, c
 	or a
@@ -356,9 +356,9 @@ SavFind:
 	push hl
 	add hl, de
 	ld a, l
-	ldh [hSavEnd], a
+	ld [wSavEnd], a
 	ld a, h
-	ldh [hSavEnd + 1], a    ; the stride's end
+	ld [wSavEnd + 1], a    ; the stride's end
 	pop hl
 	push hl
 .walk
@@ -408,10 +408,10 @@ SavFind:
 	call SavSum             ; DE = their checksum
 	pop bc
 	ld a, c
-	ldh [hSavStride], a
+	ld [wSavStride], a
 	ld a, b
-	ldh [hSavStride + 1], a ; the checked bytes, for the restore's walk
-	ldh a, [hSavSlot]
+	ld [wSavStride + 1], a ; the checked bytes, for the restore's walk
+	ld a, [wSavSlot]
 	ld l, a
 	ld h, 0
 	add hl, hl
@@ -424,9 +424,9 @@ SavFind:
 	cp d
 	jr nz, .pop
 	pop hl
-	ldh a, [hSavStride]
+	ld a, [wSavStride]
 	ld c, a
-	ldh a, [hSavStride + 1]
+	ld a, [wSavStride + 1]
 	ld b, a
 	and a
 	ret
@@ -469,12 +469,12 @@ SavSum:
 	inc e
 	ret
 
-; BC = hSavEnd − HL.
+; BC = wSavEnd − HL.
 SavLeft:
-	ldh a, [hSavEnd]
+	ld a, [wSavEnd]
 	sub l
 	ld c, a
-	ldh a, [hSavEnd + 1]
+	ld a, [wSavEnd + 1]
 	sbc h
 	ld b, a
 	ret

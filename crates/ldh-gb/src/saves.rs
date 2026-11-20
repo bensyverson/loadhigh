@@ -4,7 +4,7 @@
 //! ROM. The format is ldh-ir's (sav.rs), which the interpreter's save
 //! memory holds too.
 
-use ldh_ir::lir::{Op, Operand, Program, Saves};
+use ldh_ir::lir::{Op, Operand, Program, SAVE_WORDS, SAVE_WORDS_BYTES, Saves};
 use ldh_ir::sav;
 
 use crate::EmitError;
@@ -59,8 +59,29 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     a.op(format!("DEF SAV_ID EQU {}", sav::MAGIC.len() + 1));
     a.op(format!("DEF SAV_BANK EQU {}", hex(sav::BANK as u16)));
     a.op(format!("DEF SAV_SEED EQU {}", hex(sav::CHECKSUM_SEED)));
+    let words = p
+        .memory
+        .symbol(SAVE_WORDS)
+        .filter(|s| s.bytes == SAVE_WORDS_BYTES)
+        .ok_or_else(|| EmitError::Lir(format!("no {SAVE_WORDS} of {SAVE_WORDS_BYTES} bytes")))?;
+    let mut at = words.address;
+    for (name, bytes) in WORDS {
+        a.op(format!("DEF {name} EQU {}", hex(at)));
+        at += bytes;
+    }
+    debug_assert_eq!(at - words.address, SAVE_WORDS_BYTES);
     Ok(())
 }
+
+/// saves.asm's words in [`SAVE_WORDS`], in order, and their bytes.
+const WORDS: [(&str, u16); 6] = [
+    ("wSavSlot", 1),
+    ("wSavTab", 2),
+    ("wSavLeft", 1),
+    ("wSavStride", 2),
+    ("wSavEnd", 2),
+    ("wSavLen", 2),
+];
 
 /// This build's header bytes (`SaveHeader`) and each var's entry
 /// (`SaveTable`: dw tag, dw bytes, dw WRAM address).

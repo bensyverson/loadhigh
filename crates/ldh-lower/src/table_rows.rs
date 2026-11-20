@@ -14,6 +14,7 @@ use ldh_ir::lir::{Op, Operand};
 use ldh_tables::Value;
 
 use crate::LowerError;
+use crate::arrays::Held;
 use crate::code::Lower;
 use crate::composite::{fold_leaves_in, leaves, start_leaves};
 use crate::indexed::{Cursor, Seg};
@@ -60,9 +61,10 @@ pub(crate) fn table_bytes(p: &ast::Program, t: TableId, refs: RefForm) -> Option
 }
 
 impl Lower<'_> {
-    /// The leaves a chain's root gives `resolve`: a table's, through
-    /// `cursor` pointed at it where the chain has a computed index, else
-    /// the root's own.
+    /// The leaves a chain's root gives `resolve`: a table's, or a
+    /// top-level `let`'s (Errata 297), through `cursor` pointed at its
+    /// bytes in ROM where the chain has a computed index, else the root's
+    /// own.
     pub(crate) fn chain_root(
         &mut self,
         root: &ast::Expr,
@@ -70,12 +72,27 @@ impl Lower<'_> {
         cursor: Cursor,
         o: &Origin,
     ) -> Result<Vec<Operand>, LowerError> {
-        let ExprKind::Name(Name::Table(t)) = root.kind else {
-            return self.parts(root);
+        let held = match root.kind {
+            ExprKind::Name(Name::Table(t)) if !self.computed(segs) => {
+                return self.table_parts(t, o);
+            }
+            ExprKind::Name(Name::Table(t)) => Held::Table(t.index()),
+            ExprKind::Name(Name::Global(g))
+                if !self.statics.vars.contains_key(&g.0) && self.computed(segs) =>
+            {
+                let d = &self.m.p.globals[g.index()];
+                let folds = d
+                    .value
+                    .as_ref()
+                    .and_then(|v| crate::composite::fold_leaves_in(self.m.p, v, self.m.refs))
+                    .is_some();
+                if !folds {
+                    return Err(self.unsupported("a top-level `let` it cannot fold", o));
+                }
+                Held::Global(g.index())
+            }
+            _ => return self.parts(root),
         };
-        if !self.computed(segs) {
-            return self.table_parts(t, o);
-        }
         let (place, value) = self
             .statics
             .cursors
@@ -88,11 +105,15 @@ impl Lower<'_> {
             o,
             Op::TableAddr {
                 dst: at,
-                table: t.index(),
+                table: held.key(self.m.p),
             },
         );
-        let row = leaves(self.m.p, &table_type(self.m.p, t), self.m.refs)
-            .ok_or_else(|| self.unsupported("a table whose record has no leaves", o))?;
+        let ty = match held {
+            Held::Table(t) => table_type(self.m.p, TableId(t as u32)),
+            Held::Global(_) => root.ty.clone(),
+        };
+        let row = leaves(self.m.p, &ty, self.m.refs)
+            .ok_or_else(|| self.unsupported("a constant whose type has no leaves", o))?;
         Ok(row
             .iter()
             .map(|l| Operand::Ind {

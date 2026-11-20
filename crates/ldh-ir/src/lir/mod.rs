@@ -37,7 +37,7 @@ pub use code::{
 };
 pub use maps::{EditLog, LegendSpawn, Map, Point, Points, SceneMap, ShownMap};
 pub use pictures::{Picture, PictureArt};
-pub use saves::{SavedVar, Saves};
+pub use saves::{SAVE_WORDS, SAVE_WORDS_BYTES, SavedVar, Saves};
 pub use sound::Sound;
 pub use sprite_cycle::{SpriteCycle, cycle_step};
 pub use sprite_parts::{PartSlot, PartsArt, SlotObject, SpriteParts, UNIT_BYTES};
