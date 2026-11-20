@@ -199,6 +199,12 @@ impl<'a> Model<'a> {
             .expect("every event")
     }
 
+    /// How many files are the program's own: the std modules' are
+    /// numbered after them (ldh-check std_merge.rs).
+    pub fn own_files(&self) -> usize {
+        self.files.len()
+    }
+
     /// `file:line` of an origin, and the file and line apart.
     pub fn position(&self, o: &Origin) -> (String, u32) {
         match self.files.get(o.file.0 as usize) {

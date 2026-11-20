@@ -69,15 +69,15 @@ fn a_built_in_statement_names_the_built_in() {
 #[test]
 fn a_built_in_value_names_the_built_in() {
     refused_as(
-        "var a: u8 = 1\nvar m: u8 = 0\nscene S {\n  every frame { m = max(a, 2, 3) }\n  loop { yield }\n}\nstart S\n",
-        "the built-in `max` as a value",
+        "actor Rock 8x8 { loop { yield } }\npool rocks: Rock[3]\nvar n: u8 = 0\nscene S {\n  every frame { n = rocks.count }\n  loop { yield }\n}\nstart S\n",
+        "the built-in `count` as a value",
     );
 }
 
 #[test]
 fn a_name_names_its_resolution_not_its_spelling() {
     refused_as(
-        "var t: u32 = 0\nscene S {\n  every frame { t = ticks }\n  loop { yield }\n}\nstart S\n",
-        "a use of the built-in name `ticks`",
+        "palette inverted (black, darkgray, lightgray, white)\nscene S {\n  bg.pal = inverted\n  loop { yield }\n}\nstart S\n",
+        "a use of the built-in name `bg.pal`",
     );
 }

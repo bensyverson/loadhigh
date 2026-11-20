@@ -115,6 +115,17 @@ pub(crate) fn lower(
     )?;
     let has_voices = voices.is_some();
     code.extend(voices);
+    // Power-on's computed starts, lowered with the trails so the `fn`s
+    // they call are lowered as routines (power_on.rs).
+    let power_on = crate::power_on::code(
+        &m,
+        &statics,
+        &mut site_count,
+        &mut site_pooled,
+        &mut literals,
+    )?;
+    let has_power_on = power_on.is_some();
+    code.extend(power_on);
     let routine_ids = crate::routines::lower_all(
         &m,
         &statics,
@@ -125,6 +136,12 @@ pub(crate) fn lower(
     )?;
     let mut player = player_tables.map(|t| (code.remove(owners.len()), t));
     let voices = has_voices.then(|| code.remove(owners.len()));
+    // The power-on code goes last, past the routines, so the passes over
+    // all code (tables, spills, glyphs) reach it, until it is a routine.
+    if has_power_on {
+        let c = code.remove(owners.len());
+        code.push(c);
+    }
     let mut tables = crate::arrays::number_tables(m.p, m.refs, &mut code)?;
     if let Some((c, own)) = player.as_mut() {
         crate::arrays::move_tables(c, tables.len());
@@ -383,8 +400,18 @@ pub(crate) fn lower(
             pooled: site_pooled[i],
         })
         .collect();
+    let power_on = if has_power_on { code.pop() } else { None };
     let mut routines =
         crate::routines::finish(&m, &statics, code.split_off(owners.len()), &routine_ids);
+    let power_on = power_on.map(|c| {
+        routines.push(lir::Routine {
+            name: "power-on starts".into(),
+            entry: c.entry,
+            blocks: c.blocks,
+            frame: None,
+        });
+        routines.len() - 1
+    });
     if let (Some(s), Some((c, _))) = (sound.as_mut(), player) {
         s.effects = Some(routines.len());
         routines.push(lir::Routine {
@@ -450,6 +477,7 @@ pub(crate) fn lower(
         groups,
         scripts,
         routines,
+        power_on,
         suspend_sites,
         start: m.p.start.map_or(0, |s| m.scene_ix(s)),
         phase4_place: facts.phase4,

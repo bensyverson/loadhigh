@@ -247,43 +247,7 @@ impl Lower<'_> {
                     },
                 );
             }
-            (Builtin::Min | Builtin::Max, [x, y]) => {
-                let x = self.expr(x)?;
-                let y = self.expr(y)?;
-                // min: y when y < x, else x; max: y when x < y, else x.
-                let (a, b) = if b == Builtin::Min {
-                    (y.clone(), x.clone())
-                } else {
-                    (x.clone(), y.clone())
-                };
-                let (take_y, take_x, join) =
-                    (self.new_block(o), self.new_block(o), self.new_block(o));
-                let cond = Cond::Compare {
-                    op: Compare::Lt,
-                    a,
-                    b,
-                };
-                self.finish(
-                    o,
-                    Term::If {
-                        cond,
-                        then: take_y,
-                        otherwise: take_x,
-                    },
-                );
-                for (blk, src) in [(take_y, y), (take_x, x)] {
-                    self.enter(blk);
-                    self.op(
-                        o,
-                        Op::Copy {
-                            dst: dst.clone(),
-                            src,
-                        },
-                    );
-                    self.finish(o, Term::Goto(join));
-                }
-                self.enter(join);
-            }
+            (Builtin::Min | Builtin::Max, [_, _, ..]) => self.min_max_into(b, &vals, dst, o)?,
             (Builtin::Rand(None), [lo, hi]) => {
                 let bound = |e: &ast::Expr| match e.kind {
                     ExprKind::Const(v) if (0..=255).contains(&v.raw()) => Some(v.raw() as u8),

@@ -1195,3 +1195,7 @@ Ben asked whether the system overshot on complexity (a checker, an interpreter t
 3. **Question 800 (a)**, as built: with two fades at once the later trail in the tick sets the shift; the advice is not to overlap fades (Ben: "(a) is fine—the advice here is 'don't do that'").
 4. **`ldh fix` applies only fixes that cannot change a value unless a flag is passed** (leaf `i8n1rZ`; 08 rule 5's suggestions): the flag is `--all` (Ben offered "`--all` or `--high` or something"; the integrator took `--all`, a two-way door). Without the flag, when suggestions were left unapplied, `ldh fix` says how many and that `--all` applies them (Ben: "When the flag is not set, `fix` should hint that there are additional changes recommended if you pass in the flag").
 5. **The rest as recommended** (Ben: "The rest all sound good"): questions 812 (b), 813 (b), 549 (a), 782 (a), 783 (a), 784 (b), 808 (a), 809 (a), 802 (c), 788 (a), 771 (a), 772 (b), 803 (a), 785 (a), 786 (a), 810 (b). gbcli changes (782, 784) may be made from this repo in ../gbcli/ (Ben: "If we need to update gbcli, we can do it from here"). Question 131 stays held for the GBC build.
+
+## Hundred-tenth round: a hole of an unnamed table row (2026-11-20, sixty-fourth session)
+
+1. **Question 837 (c)**: a text hole of `t.Row`, where table `t` has any row written with no name, is refused by the checker at the hole, the remedy to write `{k as u8}` or name the row (Ben: "We can refuse it").

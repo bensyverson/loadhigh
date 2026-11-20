@@ -77,6 +77,12 @@ pub struct Program {
     /// in its static frame (06 ▸ Frames).
     #[serde(default)]
     pub routines: Vec<Routine>,
+    /// The routine power-on calls once, after the `var`s' start image is
+    /// written and before the start scene: the starts the lowering cannot
+    /// fold, each top-level `let` kept in a cell, then each `var` (04 ▸
+    /// Power-on). None when every start folds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power_on: Option<usize>,
     /// Every suspend site, its bit its index (06 ▸ Resume: each site owns
     /// one static bit; no two sites that can run in one scene share one).
     pub suspend_sites: Vec<SuspendSite>,

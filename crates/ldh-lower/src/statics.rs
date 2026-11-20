@@ -97,7 +97,10 @@ pub(crate) struct GroupSrc {
 pub(crate) struct Statics {
     /// Program words, vectors and `var`s, in address order.
     pub words: Vec<Symbol>,
+    /// Each `var`'s slot and each `let`'s power-on cell (power_on.rs).
     pub vars: HashMap<u32, Slot>,
+    /// The starts power-on computes.
+    pub power_on: crate::power_on::PowerOn,
     /// The `var`s as fields at their absolute addresses.
     pub var_fields: Vec<Field>,
     pub union_start: u16,
@@ -158,7 +161,7 @@ impl Statics {
                     .filter(|v| v.len() == n)
                     .map(raw)
                     .ok_or_else(|| {
-                        unsupported("a start value it cannot fold to a number", &e.origin)
+                        unsupported("a field default it cannot fold to a number", &e.origin)
                     }),
                 // A slot whose leaves are not its type's (a root field's, a
                 // ring's header) starts at zero.
@@ -272,18 +275,21 @@ impl Statics {
         crate::ends::refuse_stored_refs(m)?;
         let mut vars = HashMap::new();
         let mut var_fields = Vec::new();
+        let power_on = crate::power_on::PowerOn::of(m);
         for &g in &m.vars {
             let d = &p.globals[g.index()];
-            let lv = leaves_of(&d.ty, "a `var`", &d.origin)?;
-            let a = word(format!("wVar_{}", d.name), size(&lv), &mut at);
-            let slot = Slot {
-                offset: a,
-                leaves: lv,
+            let leaves = leaves_of(&d.ty, "a `var`", &d.origin)?;
+            let offset = word(format!("wVar_{}", d.name), size(&leaves), &mut at);
+            let slot = Slot { offset, leaves };
+            let start = if power_on.vars.contains(&g) {
+                vec![0; slot.leaves.len()]
+            } else {
+                starts(d.value.as_ref(), &d.ty, slot.leaves.len(), &d.origin)?
             };
-            let start = starts(d.value.as_ref(), &d.ty, slot.leaves.len(), &d.origin)?;
             var_fields.extend(lir_fields(&d.name, &slot, &start, &d.ty));
             vars.insert(g.0, slot);
         }
+        vars.extend(power_on.cells(m, &mut |n, b| word(n, b, &mut at)));
         let cursors = crate::indexed::needs_cursors(p).then(|| {
             (
                 word(crate::indexed::CURSOR_PLACE.to_owned(), 2, &mut at),
@@ -379,6 +385,7 @@ impl Statics {
         Ok(Statics {
             words,
             vars,
+            power_on,
             var_fields,
             union_start,
             kind_fields,

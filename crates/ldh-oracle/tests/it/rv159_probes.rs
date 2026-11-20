@@ -71,7 +71,7 @@ start S
         "rv159-kinddef",
         src,
         &ticks(8),
-        "a start value it cannot fold",
+        "a field default it cannot fold",
     );
 }
 

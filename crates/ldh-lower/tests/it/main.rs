@@ -18,6 +18,7 @@ mod opt_inline;
 mod opt_specialize;
 mod opt_support;
 mod pong_forms;
+mod power_on;
 mod race_finals;
 mod recycle_spawns;
 mod refusal_names;

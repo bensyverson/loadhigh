@@ -100,6 +100,11 @@ pub fn program_init(a: &mut Asm, p: &Program) {
         a.op(format!("ld [{}], a", s.name));
     }
     store_inits(a, 0, &record_init(p, &p.vars, &[]));
+    // The starts the lowering could not fold, computed over the image
+    // (04 ▸ Power-on), a banked routine through its trampoline.
+    if let Some(r) = p.power_on {
+        a.op(format!("call {}", crate::banks::routine_target(a, p, r)));
+    }
     a.op(format!("ld a, {}", p.start));
     a.op("jp SceneStart");
 

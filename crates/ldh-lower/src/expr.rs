@@ -161,6 +161,7 @@ impl Lower<'_> {
             },
             Name::Builtin(ast::BuiltinValue::Map) => self.scene_map_value(None, o),
             Name::Builtin(ast::BuiltinValue::Loading) => Ok(crate::seamless::loading(self.statics)),
+            Name::Builtin(ast::BuiltinValue::Ticks) => self.ticks_operand(),
 
             Name::Part { sprite, part } => Ok(self.part_byte(*sprite, *part)),
             Name::Pending(sprite) => self.part_pending(*sprite, o),

@@ -226,6 +226,7 @@ pub(crate) fn drop_uncalled(p: &mut Program) {
     let n = p.routines.len();
     let hardware: Vec<usize> = (p.sound.iter())
         .flat_map(|s| s.called_by_hardware())
+        .chain(p.power_on)
         .collect();
     let mut live = vec![false; n];
     let mut work: Vec<usize> = p
@@ -267,6 +268,7 @@ pub(crate) fn drop_uncalled(p: &mut Program) {
             p.routines.push(routine);
         }
     }
+    p.power_on = p.power_on.map(|r| new_index[r]);
     if let Some(s) = p.sound.as_mut() {
         s.effects = s.effects.map(|r| new_index[r]);
         s.voices = s.voices.map(|r| new_index[r]);

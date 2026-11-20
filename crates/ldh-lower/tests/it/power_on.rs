@@ -1,0 +1,80 @@
+//! Leaf 63CJa6: which starts power-on computes (04 ▸ Power-on). A `let`
+//! that folds keeps folding, and one no code reads is not computed; a
+//! non-folding `let` read by code gets a cell; a long chain of them lowers
+//! without deep recursion.
+
+use crate::support::lower_text;
+
+fn has_cell(p: &ldh_ir::lir::Program, name: &str) -> bool {
+    p.memory.symbol(&format!("wLet_{name}")).is_some()
+}
+
+/// A folding `let`, read: no cell and no power-on routine.
+#[test]
+fn a_folding_let_keeps_folding() {
+    let p = lower_text(
+        "fold",
+        "let K: u8 = 3 * 4\nvar x: u8 = K + 1\nscene S {\n  every frame { x = K }\n  loop { yield }\n}\nstart S\n",
+    )
+    .expect("lowers");
+    assert!(!has_cell(&p, "K"));
+    assert_eq!(p.power_on, None);
+}
+
+/// A `let` that calls a `fn`, read by a script: a cell, computed by the
+/// power-on routine.
+#[test]
+fn a_non_folding_let_read_by_code_has_a_cell() {
+    let p = lower_text(
+        "cell",
+        "fn two() -> u8 {\n  return 2\n}\nlet T: u8 = two()\nvar x: u8 = 0\nscene S {\n  every frame { x = T }\n  loop { yield }\n}\nstart S\n",
+    )
+    .expect("lowers");
+    assert!(has_cell(&p, "T"));
+    assert!(p.power_on.is_some());
+}
+
+/// The same `let`, read by no code: no cell, nothing computed.
+#[test]
+fn an_unread_non_folding_let_is_not_computed() {
+    let p = lower_text(
+        "unread",
+        "fn two() -> u8 {\n  return 2\n}\nlet T: u8 = two()\nvar x: u8 = 0\nscene S {\n  every frame { x += 1 }\n  loop { yield }\n}\nstart S\n",
+    )
+    .expect("lowers");
+    assert!(!has_cell(&p, "T"));
+    assert_eq!(p.power_on, None);
+}
+
+/// A computed `var` start zero in the image; a folded one keeps its number.
+#[test]
+fn a_computed_var_start_is_zero_in_the_image() {
+    let p = lower_text(
+        "image",
+        "var a: u8 = 5\nvar b: u8 = a + 1\nscene S {\n  every frame { b += a }\n  loop { yield }\n}\nstart S\n",
+    )
+    .expect("lowers");
+    let start = |n: &str| p.vars.iter().find(|v| v.name == n).map(|v| v.start);
+    assert_eq!(start("a"), Some(5));
+    assert_eq!(start("b"), Some(0));
+    assert!(p.power_on.is_some());
+}
+
+/// A chain of 600 constants, each a `fn` of the one declared after it,
+/// read at its head: every cell computed after the one it reads, found
+/// with no recursion per link.
+#[test]
+fn a_long_chain_of_computed_lets_lowers() {
+    let n = 600;
+    let mut src = String::from("fn inc(v: u16) -> u16 {\n  return v + 1\n}\n");
+    for i in 0..n {
+        src.push_str(&format!("let C{i}: u16 = inc(C{})\n", i + 1));
+    }
+    src.push_str(&format!("let C{n}: u16 = inc(0)\n"));
+    src.push_str(
+        "var x: u16 = 0\nscene S {\n  every frame { x = C0 }\n  loop { yield }\n}\nstart S\n",
+    );
+    let p = lower_text("chain", &src).expect("lowers");
+    assert!(has_cell(&p, "C0"));
+    assert!(has_cell(&p, &format!("C{n}")));
+}
