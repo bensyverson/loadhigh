@@ -38,7 +38,22 @@ SECTION "runtime.asm:@LINE@:guard 1", ROM0[$0009]
 	ds $40 - $09, 0
 SECTION "runtime.asm:@LINE@:vblank vector", ROM0[$0040]
 	jp VBlank
-IF DEF(HUD)
+IF DEF(RASTER)
+SECTION "runtime.asm:@LINE@:guard 2", ROM0[$0043]
+	ds $48 - $43, 0
+; The STAT vector's first three instructions write the next line's SCX
+; (raster.asm); the eight bytes reach timer.asm's vector at $0050.
+SECTION "runtime.asm:@LINE@:stat vector", ROM0[$0048]
+	push af
+	ldh a, [hRasterNX]
+	ldh [rSCX], a
+	jp hRasterJump
+IF DEF(TIMER)
+ELSE
+SECTION "runtime.asm:@LINE@:guard 3", ROM0[$50]
+	ds $100 - $50, 0
+ENDC
+ELIF DEF(HUD)
 SECTION "runtime.asm:@LINE@:guard 2", ROM0[$0043]
 	ds $48 - $43, 0
 SECTION "runtime.asm:@LINE@:stat vector", ROM0[$0048]
@@ -127,6 +142,9 @@ ENDC
 IF DEF(PICTURES)
 	call PicturesInit
 ENDC
+IF DEF(RASTER)
+	call RasterInit
+ENDC
 	ld a, 1
 	ldh [hLcdOff], a
 	call QTickBegin
@@ -142,6 +160,10 @@ ENDC
 IF DEF(HUD)
 	ld a, $40
 	ldh [rSTAT], a  ; the HUD's split on LYC (hud.asm)
+	ld a, 3
+ELIF DEF(RASTER)
+	ld a, $40
+	ldh [rSTAT], a  ; a band's entry on LYC (raster.asm)
 	ld a, 3
 ELSE
 	inc a
@@ -245,6 +267,9 @@ IF DEF(PARTS)
 ENDC
 IF DEF(SPRITES)
 	call Phase6     ; the shadow OAM (04 §7 ▸ Sprites), which no state reads
+ENDC
+IF DEF(RASTER)
+	call RasterFill ; the bands' pages, when what they read changed (raster.asm)
 ENDC
 IF DEF(SOUND)
 	call SoundPublish       ; the effect player, then the marks to the latch (04 §7a)
@@ -364,6 +389,9 @@ ENDC
 IF DEF(SHADOWS)
 	call ShadowsPublish     ; the published frame's register shadows (shadows.asm)
 ENDC
+IF DEF(RASTER)
+	call RasterFrame        ; line 0's scroll and the bands' schedule (raster.asm)
+ENDC
 .drain
 	call DrainVisible
 	pop hl
@@ -371,6 +399,9 @@ ENDC
 	pop bc
 	jr .ready
 .request
+IF DEF(RASTER)
+	call RasterFrame        ; a lag frame shows the schedule again (raster.asm)
+ENDC
 	ldh a, [hDrainReq]      ; a blocked append's drain, on a frame that
 	and a                   ; publishes nothing (queue.asm ▸ QBlock)
 	jr z, .ready

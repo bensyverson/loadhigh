@@ -214,6 +214,8 @@ pub(crate) struct Lower<'a> {
     pub tear: crate::tear::Tear,
     /// What a stop on the owner's own kill involves (kills.rs).
     pub stops: crate::kills::StopState,
+    /// `line`'s word while a raster band's fill runs (raster.rs).
+    pub band_line: Option<Operand>,
 }
 
 /// The bytes of HRAM temporaries the backend has (patterns.md §1:
@@ -286,6 +288,7 @@ impl<'a> Lower<'a> {
             literals,
             tear: crate::tear::Tear::default(),
             stops: crate::kills::StopState::default(),
+            band_line: None,
         }
     }
 

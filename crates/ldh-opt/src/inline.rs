@@ -237,6 +237,11 @@ pub(crate) fn drop_uncalled(p: &mut Program) {
         .flat_map(|s| s.called_by_hardware())
         .chain(p.power_on)
         .chain(p.field_defaults.iter().map(|d| d.routine))
+        .chain(
+            p.raster
+                .iter()
+                .flat_map(|r| r.fills.iter().flatten().copied()),
+        )
         .collect();
     let mut live = vec![false; n];
     let mut work: Vec<usize> = p
@@ -281,6 +286,11 @@ pub(crate) fn drop_uncalled(p: &mut Program) {
     p.power_on = p.power_on.map(|r| new_index[r]);
     for d in &mut p.field_defaults {
         d.routine = new_index[d.routine];
+    }
+    if let Some(r) = p.raster.as_mut() {
+        for f in r.fills.iter_mut().flatten() {
+            *f = new_index[*f];
+        }
     }
     if let Some(s) = p.sound.as_mut() {
         s.effects = s.effects.map(|r| new_index[r]);

@@ -79,6 +79,7 @@ mod protocols;
 mod races;
 mod rand_streams;
 mod ranges;
+mod raster;
 mod reach;
 mod recycle_refs;
 mod recycles;

@@ -166,6 +166,29 @@ fn lower_once(
     .into_iter()
     .unzip();
     code.extend(default_code);
+    // Each scene's raster fill, likewise (raster.rs).
+    let fill_scenes: Vec<Option<usize>> = {
+        let fills = crate::raster::fills(
+            &m,
+            &statics,
+            &mut site_count,
+            &mut site_pooled,
+            &mut literals,
+        )?;
+        let mut n = 0;
+        let marks = fills
+            .iter()
+            .map(|f| {
+                f.as_ref().map(|_| {
+                    n += 1;
+                    n - 1
+                })
+            })
+            .collect();
+        code.extend(fills.into_iter().flatten());
+        marks
+    };
+    let fill_count = fill_scenes.iter().flatten().count();
     let routine_ids = crate::routines::lower_all(
         &m,
         &statics,
@@ -179,7 +202,7 @@ fn lower_once(
     // The power-on code goes last, past the routines, so the passes over
     // all code (tables, spills, glyphs) reach it, until it is a routine.
     // So do the defaults' codes, after it.
-    let lifted = usize::from(has_power_on) + default_owners.len();
+    let lifted = usize::from(has_power_on) + default_owners.len() + fill_count;
     for _ in 0..lifted {
         let c = code.remove(owners.len());
         code.push(c);
@@ -439,13 +462,28 @@ fn lower_once(
     let draws = sprites.is_some()
         || shown.iter().any(Option::is_some)
         || camera.is_some()
-        || crate::seamless::any(&m);
+        || crate::seamless::any(&m)
+        || crate::raster::any(&m);
     let (queue, end) = crate::glyphs::queue(&code, profile, &mut symbols, end, draws)?;
     let end = crate::sprites::shadow_oam(sprites.as_ref(), profile, &mut symbols, end)?;
     crate::sprite_cycle::attach(&m, &statics, sprites.as_ref(), &mut scenes)?;
     let end = crate::sprite_cycle::place(&scenes, &mut symbols, end);
     let end = crate::text_waits::place(&mut literals.waits, profile, &mut symbols, end)?;
-    crate::saves::place_words(&code, profile, &mut symbols, end)?;
+    let end = crate::saves::place_words(&code, profile, &mut symbols, end)?;
+    let end = if crate::raster::any(&m) {
+        let scenes = (0..m.scenes.len())
+            .map(|s| crate::raster::schedule(&m, s))
+            .collect::<Result<Vec<_>, _>>()?;
+        crate::raster::place_pages(
+            crate::raster::axes(&scenes),
+            &mut symbols,
+            end,
+            profile.wram.end(),
+            profile.stack_bytes,
+        )?
+    } else {
+        end
+    };
     symbols.sort_by_key(|s| s.address);
     let groups = statics
         .groups
@@ -468,6 +506,7 @@ fn lower_once(
             pooled: site_pooled[i],
         })
         .collect();
+    let fills_code = code.split_off(code.len() - fill_count);
     let defaults_code = code.split_off(code.len() - default_owners.len());
     let power_on = if has_power_on { code.pop() } else { None };
     let mut routines =
@@ -498,6 +537,32 @@ fn lower_once(
             frame: None,
         });
     }
+    let raster = if fill_count == 0 {
+        None
+    } else {
+        let mut fills_code = fills_code.into_iter();
+        let mut fills = Vec::new();
+        for (s, f) in fill_scenes.iter().enumerate() {
+            fills.push(f.map(|_| {
+                let c = fills_code.next().expect("one code per fill");
+                routines.push(lir::Routine {
+                    name: format!("{} raster fill", m.p.scenes[m.scenes[s].index()].name),
+                    entry: c.entry,
+                    blocks: c.blocks,
+                    frame: None,
+                });
+                routines.len() - 1
+            }));
+        }
+        let scenes = (0..m.scenes.len())
+            .map(|s| crate::raster::schedule(&m, s))
+            .collect::<Result<Vec<_>, _>>()?;
+        Some(lir::Raster {
+            axes: crate::raster::axes(&scenes),
+            scenes,
+            fills,
+        })
+    };
     if let (Some(s), Some((c, _))) = (sound.as_mut(), player) {
         s.effects = Some(routines.len());
         routines.push(lir::Routine {
@@ -583,6 +648,7 @@ fn lower_once(
         scene_clears: crate::ends::scene_clears(&m, &statics),
         crossing: Vec::new(),
         field_defaults,
+        raster,
     };
     program.crossing = crate::crossing::crossing(&program, &statics);
     Ok(program)

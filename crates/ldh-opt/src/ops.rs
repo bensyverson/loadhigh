@@ -215,6 +215,7 @@ pub fn reads(op: &Op) -> Vec<&Operand> {
         Op::PartSet { value, .. } => v.push(value),
         Op::LoadAt { index, .. } | Op::SlotOf { index, .. } => v.push(index),
         Op::StoreAt { index, src, .. } => v.extend([index, src]),
+        Op::BandStore { line, src, .. } => v.extend([line, src]),
         Op::TextWaitFormat { pieces, .. } => {
             for p in pieces {
                 match p {
@@ -304,6 +305,11 @@ pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
         Op::LoadAt { index, .. } | Op::SlotOf { index, .. } => f(index, Slot::Other),
         Op::StoreAt { index, src, .. } => {
             f(index, Slot::Other);
+            f(src, Slot::Other);
+        }
+        // raster.rs loads each through `A` alone, as StoreAt does.
+        Op::BandStore { line, src, .. } => {
+            f(line, Slot::Other);
             f(src, Slot::Other);
         }
         Op::TextWaitFormat { pieces, .. } => {

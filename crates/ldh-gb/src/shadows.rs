@@ -14,7 +14,7 @@ pub(crate) const SHADOWS: &str = include_str!("shadows.asm");
 
 /// Whether the program has a shadowed register.
 pub(crate) fn any(p: &Program) -> bool {
-    p.camera.is_some() || crate::fade::any(p)
+    p.camera.is_some() || crate::fade::any(p) || crate::raster::any(p)
 }
 
 /// `SHADOWS`, before the hardware layer. Both of the block's callers

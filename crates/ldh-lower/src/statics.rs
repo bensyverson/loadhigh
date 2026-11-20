@@ -135,6 +135,8 @@ pub(crate) struct Statics {
     /// Whether code names a `suspend` of pools or kinds, so an issuer can
     /// find a suspension in force that does not freeze it (named_sites.rs).
     pub named_suspends: bool,
+    /// The raster fill's words, when some scene names a band (raster.rs).
+    pub raster: Option<crate::raster::Words>,
 }
 
 /// Places `bytes` at `*at`, never across a page, and moves past it.
@@ -318,6 +320,14 @@ impl Statics {
             vars.insert(g.0, slot);
         }
         vars.extend(power_on.cells(m, &mut |n, b| word(n, b, &mut at)));
+        let raster = {
+            let of = |g: ast::GlobalId| {
+                vars.get(&g.0)
+                    .filter(|_| m.vars.contains(&g))
+                    .map(|s: &Slot| (s.offset, s.scalar()))
+            };
+            crate::raster::place(m, &of, &mut |n, b| word(n, b, &mut at))
+        };
         // Each `rng`'s stream word, seeded at power-on as a `var` starts
         // (rand_streams.rs).
         var_fields.extend(crate::rand_streams::words(p, &mut |n, b| {
@@ -462,6 +472,7 @@ impl Statics {
             scene_defaults,
             cursors,
             named_suspends,
+            raster,
         })
     }
 

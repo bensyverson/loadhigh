@@ -103,6 +103,10 @@ impl PowerOn {
         for &g in &vars {
             named_in_block(m, &vec![assign(p, g)], &mut roots);
         }
+        // The raster fills' bands (raster.rs).
+        for band in crate::raster::shown_bands(m) {
+            named_in_expr(m, &band.value, &mut roots);
+        }
         let mut work = roots;
         while let Some(g) = work.pop() {
             if reads.contains_key(&g.0) {

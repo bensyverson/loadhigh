@@ -13,6 +13,9 @@
 SECTION "shadows.asm:@LINE@:publish", ROM0
 ; A dies.
 ShadowsPublish:
+IF DEF(RASTER)
+	call RasterTake         ; the frame's band pages and camera scroll (raster.asm)
+ENDC
 IF DEF(CAMERA)
 	ldh a, [hCamScx]
 	ldh [rSCX], a

@@ -89,6 +89,7 @@ mod race_rest;
 mod race_waits;
 mod races;
 mod raise_awaits;
+mod raster_rom;
 mod recycle_refs;
 mod recycle_rom;
 mod ref_fields;

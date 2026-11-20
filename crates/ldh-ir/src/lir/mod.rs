@@ -14,6 +14,7 @@ mod cartridge;
 mod code;
 mod maps;
 mod pictures;
+mod raster;
 mod saves;
 mod scalar;
 mod sound;
@@ -37,6 +38,7 @@ pub use code::{
 };
 pub use maps::{EditLog, LegendSpawn, Map, Point, Points, SceneMap, ShownMap};
 pub use pictures::{Picture, PictureArt};
+pub use raster::{Axis, Raster, Source, Stretch};
 pub use saves::{SAVE_WORDS, SAVE_WORDS_BYTES, SavedVar, Saves};
 pub use sound::Sound;
 pub use sprite_cycle::{SpriteCycle, cycle_step};
@@ -164,6 +166,10 @@ pub struct Program {
     /// after the record's image, before its map's legend spawns.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub field_defaults: Vec<FieldDefaults>,
+    /// The scenes' raster bands, when some scene names one (04 §7 ▸
+    /// Raster bands).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raster: Option<Raster>,
 }
 
 /// An owner's computed field defaults: [`Program::field_defaults`].

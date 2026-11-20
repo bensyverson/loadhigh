@@ -348,6 +348,14 @@ pub enum Op {
         index: Operand,
         src: Operand,
     },
+    /// A raster band's value `src` (a `u8`) for screen line `line` (a
+    /// `u8`), into the page of `axis` that is not shown (04 §7 ▸ Raster
+    /// bands; ldh-gb raster.asm).
+    BandStore {
+        axis: super::Axis,
+        line: Operand,
+        src: Operand,
+    },
     /// Mark the current slot kill-pending (K4).
     Kill,
     /// Hold `camera` to the showing scene's bounds after a write to it

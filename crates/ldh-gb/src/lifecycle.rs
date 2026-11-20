@@ -400,6 +400,7 @@ pub fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError>
     crate::recycle::scene_start(a, p, si);
     crate::maps::scene_start(a, p, si)?;
     crate::hud::scene_start(a, p, si);
+    crate::raster::scene_start(a, p, si);
     crate::camera::scene_start(a, p, si);
     crate::stream::scene_start(a, p, si);
     crate::cuts::scene_start(a, p);

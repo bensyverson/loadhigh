@@ -86,6 +86,10 @@ macro_rules! visit {
                             f(index);
                             f(src);
                         }
+                        Op::BandStore { line, src, .. } => {
+                            f(line);
+                            f(src);
+                        }
                         Op::SetTile {
                             map, cx, cy, tile, ..
                         } => {

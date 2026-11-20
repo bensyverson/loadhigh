@@ -45,6 +45,7 @@ mod map_data;
 mod maps;
 mod math32;
 mod pictures;
+mod raster;
 
 mod parts;
 mod peep;
@@ -244,6 +245,7 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     sprites::constants(&mut a, p)?;
     maps::constants(&mut a, p)?;
     hud::constants(&mut a, p)?;
+    raster::constants(&mut a, p)?;
     fill::constants(&mut a, p)?;
     pictures::constants(&mut a, p)?;
     if emits_tearing(p) {
@@ -275,6 +277,9 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     }
     if hud::any(p) {
         embed(&mut a, hud::HUD);
+    }
+    if raster::any(p) {
+        embed(&mut a, raster::RASTER);
     }
     if p.sprites.is_some() {
         embed(&mut a, SPRITES);
@@ -350,6 +355,7 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     anims::step(&mut a, p, &file)?;
     text::data(&mut a, p, &file);
     hud::data(&mut a, p, &file);
+    raster::data(&mut a, p, &file);
 
     text_store::data(&mut a, p, &file)?;
     text_waits::data(&mut a, p, &file);
