@@ -360,6 +360,11 @@ impl<'a> Lower<'a> {
             ));
         }
         match &s.kind {
+            StmtKind::Let { value, .. } | StmtKind::Assign { value, .. }
+                if crate::text_waits::kept_choice(value) =>
+            {
+                return Err(self.unsupported(crate::text_waits::KEPT_CHOICE, o));
+            }
             StmtKind::Let { binder, value } if self.framed() => {
                 self.let_in_frame(o, binder.slot, value)?;
             }
@@ -491,6 +496,7 @@ impl<'a> Lower<'a> {
             StmtKind::Text(t) => self.text_stmt(o, t)?,
             StmtKind::Anim(a) => self.anim_stmt(o, *a)?,
             StmtKind::Await(ast::Wait::Task(call)) => self.await_task(o, call)?,
+            StmtKind::Await(w) => self.await_builtin(o, w)?,
             other => return Err(self.unsupported(stmt_name(other), o)),
         }
         Ok(())

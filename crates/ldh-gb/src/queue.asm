@@ -342,6 +342,9 @@ QTickBegin:
 ; would take the frame and set it, and the clear would lose that frame,
 ; a lag the interpreter does not have.
 Publish:
+IF DEF(TEXT_WAITS)
+	call TextMarks          ; the tick's records counted, its writes' marks set (textwait.asm)
+ENDC
 IF DEF(CAMERA)
 	ld a, [wCamera + 1]     ; the frame's scroll: the camera's whole pixels' low bytes
 	ldh [hCamScx], a
@@ -922,6 +925,9 @@ FlushPending:
 	push bc
 	push de
 	push hl
+IF DEF(TEXT_WAITS)
+	call TextMarks
+ENDC
 	ldh a, [hPendingCount]
 	ld b, a
 	ldh a, [hDrainCount]

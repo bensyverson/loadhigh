@@ -16,7 +16,17 @@ pub(crate) fn any(p: &Program) -> bool {
         .iter()
         .flat_map(|s| &s.blocks)
         .flat_map(|b| &b.ops)
-        .any(|op| matches!(op, Op::Fade { .. }))
+        .any(|op| matches!(op, Op::Fade { .. } | Op::Shade(_)))
+}
+
+/// A scene start in a program whose `await fade` shades the palettes and
+/// that has no cut (whose start does this, cut.asm ▸ CutSceneStart): its
+/// palettes start as the identity (04 §7; ldh-interp lifecycle.rs).
+pub(crate) fn scene_start(a: &mut Asm, p: &Program) {
+    if any(p) && !crate::cuts::any(p) {
+        a.op("ld a, $E4");
+        a.op("ldh [hPal], a");
+    }
 }
 
 /// `FADE`, before the hardware layer.

@@ -26,6 +26,7 @@ pub(crate) fn lower(
     let profile = target.profile();
     let page = profile.ram_page;
     let shown = crate::scene_maps::shown_all(&m, profile)?;
+    let boxes = crate::text_box::boxes(&m)?;
     let statics = Statics::new(&m, page, profile.wram.start())?;
     let camera = (statics.camera.as_ref())
         .map(|_| crate::camera::camera(&m, profile, &shown))
@@ -323,7 +324,8 @@ pub(crate) fn lower(
                 hits: walks.hits(s),
                 clear_len: union.arm_len[s],
                 map: scene_maps[s].take(),
-                hud_rows: crate::settings::hud_rows(&m, s),
+                hud_rows: boxes[s].0,
+                box_top: boxes[s].1,
                 groups,
             }
         })
@@ -347,6 +349,7 @@ pub(crate) fn lower(
     let draws = sprites.is_some() || shown.iter().any(Option::is_some) || camera.is_some();
     let (queue, end) = crate::glyphs::queue(&code, profile, &mut symbols, end, draws)?;
     let end = crate::sprites::shadow_oam(sprites.as_ref(), profile, &mut symbols, end)?;
+    let end = crate::text_waits::place(&mut literals.waits, profile, &mut symbols, end)?;
     symbols.sort_by_key(|s| s.address);
     let groups = statics
         .groups
@@ -448,5 +451,6 @@ pub(crate) fn lower(
         sound,
         camera,
         cartridge: lir::Cartridge::of(m.p.game.as_ref()),
+        text_waits: literals.waits,
     })
 }

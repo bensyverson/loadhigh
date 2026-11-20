@@ -17,6 +17,7 @@ mod scalar;
 mod sound;
 mod sprites;
 mod term;
+mod text_waits;
 mod visit;
 
 use serde::{Deserialize, Serialize};
@@ -32,6 +33,7 @@ pub use maps::{EditLog, LegendSpawn, Map, Point, Points, SceneMap, ShownMap};
 pub use sound::Sound;
 pub use sprites::{Anim, ArtObject, Object, Sheet, SheetArt, Sprites};
 pub use term::{EndAction, Term};
+pub use text_waits::{MenuWait, SayWait, TEXT_WAIT_STATE, TextWait, TextWaitRun};
 
 /// The tile a background map cell never written shows: kept blank (all
 /// shade 0) as the interpreter draws such a cell, so nothing else is
@@ -110,6 +112,9 @@ pub struct Program {
     /// The cartridge its header names.
     #[serde(default, skip_serializing_if = "Cartridge::is_default")]
     pub cartridge: Cartridge,
+    /// The built-in text waits' sites, [`Op::TextWaitStart`]'s index.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub text_waits: Vec<TextWait>,
 }
 
 /// The write queue's visible lane (04 §7; 06 ▸ Memory layout): the
@@ -347,6 +352,12 @@ pub struct Scene {
     /// scene with no HUD.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub hud_rows: u8,
+    /// A `messages` box down to the screen's last row: its first row Y,
+    /// where the window starts (WY = 8Y), objects off below it, the fixed
+    /// layer's row r in the window map's row r − Y (patterns.md Errata
+    /// 112); 0 for none (a box from row 0 is a `hud_rows`).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub box_top: u8,
 }
 
 fn is_zero(n: &u8) -> bool {

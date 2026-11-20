@@ -32,10 +32,12 @@ const U16_DIGITS: u16 = 5;
 pub(crate) struct Literals {
     pub pieces: Vec<Vec<char>>,
     at: HashMap<(Origin, usize), usize>,
+    /// The built-in text waits' sites (text_waits.rs), in the order met.
+    pub waits: Vec<ldh_ir::lir::TextWait>,
 }
 
 impl Literals {
-    fn index(&mut self, o: Origin, part: usize, glyphs: Vec<char>) -> usize {
+    pub(crate) fn index(&mut self, o: Origin, part: usize, glyphs: Vec<char>) -> usize {
         *self.at.entry((o, part)).or_insert_with(|| {
             self.pieces.push(glyphs);
             self.pieces.len() - 1
@@ -182,11 +184,24 @@ impl Lower<'_> {
                 (((width - i64::from(len)) / 2).max(0), row, 0)
             }
         };
-        let address = u16::try_from(col)
-            .ok()
-            .zip(u16::try_from(row).ok())
-            .and_then(|(c, r)| profile.maps.cell_address(map, c, r))
-            .ok_or_else(|| self.unsupported("a text outside the map", o))?;
+        if map == 1
+            && self.fixed_moved()
+            && col + i64::from(len) > i64::from(profile.maps.width_tiles)
+        {
+            return Err(self.unsupported(
+                "a `text` on a box's row that may run past its last column",
+                o,
+            ));
+        }
+        let address = if map == 1 {
+            self.fixed_cell(col, row, o)?
+        } else {
+            u16::try_from(col)
+                .ok()
+                .zip(u16::try_from(row).ok())
+                .and_then(|(c, r)| profile.maps.cell_address(map, c, r))
+                .ok_or_else(|| self.unsupported("a text outside the map", o))?
+        };
         self.op(
             o,
             Op::Text {

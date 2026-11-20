@@ -14,7 +14,7 @@ use crate::code::load_byte;
 const PAGE: u32 = 256;
 
 /// Literal piece `i`'s label.
-fn lit_label(i: usize) -> String {
+pub(crate) fn lit_label(i: usize) -> String {
     format!("Glyphs{i}")
 }
 

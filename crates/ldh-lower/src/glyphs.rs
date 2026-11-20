@@ -99,7 +99,7 @@ pub(crate) fn queue(
     end: u16,
     draws: bool,
 ) -> Result<(Option<WriteQueue>, u16), LowerError> {
-    if !draws && !ops(code).any(|op| matches!(op, Op::Text { .. })) {
+    if !draws && !ops(code).any(|op| matches!(op, Op::Text { .. } | Op::TextWaitStart(_))) {
         return Ok((None, end));
     }
     let page = profile.ram_page;

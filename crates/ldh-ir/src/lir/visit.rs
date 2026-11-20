@@ -45,7 +45,10 @@ macro_rules! visit {
                                 f(o);
                             }
                         }
-                        Op::Rand { dst, .. } | Op::Shift { dst, .. } | Op::RingPop { ok: dst, .. } => {
+                        Op::Rand { dst, .. }
+                        | Op::Shift { dst, .. }
+                        | Op::RingPop { ok: dst, .. }
+                        | Op::TextWaitStep { done: dst, .. } => {
                             f(dst)
                         }
                         Op::Addr { of, .. } => f(of),
@@ -92,6 +95,8 @@ macro_rules! visit {
                         | Op::SuspendSet(_)
                         | Op::SuspendClear(_)
                         | Op::Fade { .. }
+                        | Op::Shade(_)
+                        | Op::TextWaitStart(_)
                         | Op::Fork { .. }
                         | Op::Abort { .. }
                         | Op::LeaveFor => {}

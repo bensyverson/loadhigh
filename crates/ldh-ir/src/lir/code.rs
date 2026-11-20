@@ -205,6 +205,15 @@ pub enum Op {
     /// `r.pop()`: `ok` = 1 and the top item taken off into the ring's
     /// buffer, or `ok` = 0 when the ring is empty (its `none`).
     RingPop { ring: Ring, ok: Operand },
+    /// An `await fade`'s step (patterns.md Errata 111): the palettes
+    /// shifted `n` (0 to 3) toward the blank color from this tick's frame.
+    Shade(u8),
+    /// A built-in text wait's start: its state set for its first step
+    /// ([`super::Program::text_waits`]'s index).
+    TextWaitStart(usize),
+    /// One step of a text wait, in the tick of its start and each later
+    /// tick its trail runs: `done` = 1 when it ended in this step, else 0.
+    TextWaitStep { site: usize, done: Operand },
     /// `props_at(map, cx, cy)` (05 ▸ std.platformer ▸ The one map read;
     /// patterns.md Errata 19): `dst`, a `u8`, = the flag byte of the cell's
     /// tile kind, bit `i` the program's tile property `i`; a column off the

@@ -53,6 +53,7 @@ mod sprites;
 mod stream;
 mod switches;
 mod text;
+mod text_waits;
 mod track;
 mod walk;
 mod wide;
@@ -224,6 +225,7 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     a.comment(format!("Emitted by ldh-gb from {file}'s LIR."));
     memory(&mut a, p, &file)?;
     text::constants(&mut a, p)?;
+    text_waits::constants(&mut a, p)?;
     sprites::constants(&mut a, p)?;
     maps::constants(&mut a, p)?;
     hud::constants(&mut a, p)?;
@@ -238,6 +240,9 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     embed(&mut a, RUNTIME);
     if p.queue.is_some() {
         embed(&mut a, QUEUE);
+    }
+    if text_waits::any(p) {
+        embed(&mut a, text_waits::TEXTWAIT);
     }
     if hud::any(p) {
         embed(&mut a, hud::HUD);
@@ -294,6 +299,7 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     maps::picture(&mut a, p, &file);
     anims::step(&mut a, p, &file)?;
     text::data(&mut a, p, &file);
+    text_waits::data(&mut a, p, &file);
     sprites::data(&mut a, p, &file)?;
     sprites::phase6(&mut a, p, &file);
     Ok((a.text, a.units))

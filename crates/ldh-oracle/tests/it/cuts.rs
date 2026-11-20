@@ -123,21 +123,23 @@ fn a_program_with_no_fade_emits_no_fade_step() {
     }
 }
 
-/// A standalone `await fade` is not built on the ROM (no built-in wait
-/// is lowered); the refusal names it.
+/// A standalone `await fade` is built (leaf Pv5aGz, text_waits.rs), but
+/// only of a count known at compile time; a computed one is refused by
+/// name. (It was refused whole: no built-in wait was lowered.)
 #[test]
-fn a_standalone_fade_is_refused_by_name() {
+fn a_standalone_fade_of_a_computed_count_is_refused_by_name() {
     let source = r#"game Fades { target: dmg, edition: 1 }
+var n: u8 = 8
 scene S {
   text "HI" at (1, 1)
-  await fade out 8
+  await fade out n
 }
 start S
 "#;
     let parses = Box::leak(Box::new(vec![ldh_syntax::check("fades.ldh", source)]));
     let checked = ldh_check::check(parses);
     let e = ldh_lower::lower(&checked).expect_err("refused").to_string();
-    assert!(e.contains("`await fade`"), "{e}");
+    assert!(e.contains("`await fade` of a computed"), "{e}");
 }
 
 // The cut on the ROM against the interpreter (leaves kbgTrL and qSWJH8,

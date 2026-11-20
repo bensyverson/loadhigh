@@ -1,9 +1,10 @@
 //! A scene's settings (03 ▸ Scenes): `map` is lowered (scene_maps.rs),
-//! `voices` (voices.rs) and `hud top N` (the window over the top rows,
-//! split at line 8N − 1, 06 ▸ Window and sprites at a split); every
-//! other is refused by name rather than dropped, which would build a ROM
-//! that agrees with nothing. So is a `saved` var, whose save record is
-//! not built.
+//! `voices` (voices.rs), `hud top N` (the window over the top rows,
+//! split at line 8N − 1, 06 ▸ Window and sprites at a split) and
+//! `messages` (text_waits.rs ▸ boxes, which refuses the boxes it does not
+//! show); every other is refused by name rather than dropped, which would
+//! build a ROM that agrees with nothing. So is a `saved` var, whose save
+//! record is not built.
 
 use ldh_ir::ast::Edge;
 
@@ -26,6 +27,7 @@ pub(crate) fn refuse_unbuilt(m: &Model<'_>) -> Result<(), LowerError> {
                         overlay: None,
                         ..
                     }
+                    | SceneSetting::Messages { .. }
             )
         }) {
             let what = match setting {

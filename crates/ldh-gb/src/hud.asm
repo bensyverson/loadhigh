@@ -15,11 +15,19 @@ DEF LCDC_OBJ EQU $02
 
 SECTION "hud.asm:@LINE@:hud words", HRAM
 hHudLyc:: db            ; 8N - 1 for the showing scene's `hud top N`; 0 for none
+IF DEF(HUD_BOX)
+hHudBox:: db            ; 8Y for a `messages` box from row Y to the last; 0 for none
+ENDC
 
 SECTION "hud.asm:@LINE@:hud", ROM0
 
 ; A frame's HUD registers, with the display on or turning on. A dies.
 HudFrame:
+IF DEF(HUD_BOX)
+	ldh a, [hHudBox]
+	and a
+	jr nz, .box
+ENDC
 	ldh a, [hHudLyc]
 	and a
 	jr z, .none
@@ -37,6 +45,20 @@ HudFrame:
 	ld a, LCDC_SHOWN
 	ldh [rLCDC], a
 	ret
+IF DEF(HUD_BOX)
+; A box: the window from line 8Y to the last, objects on over it (the
+; interpreter's frame turns them off only above a top HUD), no split
+; (patterns.md Errata 112).
+.box
+	ldh [rWY], a
+	ld a, 7
+	ldh [rWX], a
+	ld a, $FF
+	ldh [rLYC], a
+	ld a, LCDC_SHOWN | LCDC_WINDOW
+	ldh [rLCDC], a
+	ret
+ENDC
 
 ; STAT on LYC: the split, in the line's HBlank. Registers kept.
 HudSplit:

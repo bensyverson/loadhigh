@@ -42,4 +42,5 @@ mod sprites;
 mod stored_refs;
 mod support;
 mod text;
+mod text_waits;
 mod voices;
