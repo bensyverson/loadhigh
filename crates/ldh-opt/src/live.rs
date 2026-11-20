@@ -259,7 +259,8 @@ fn step(op: &Op, live: &mut Live, private: &Private, calls: &Calls) {
             }
             return;
         }
-        Op::Emit { .. } | Op::LeaveFor | Op::Fork { .. } | Op::Abort { .. } => return,
+        Op::Emit { .. } | Op::Fork { .. } | Op::Abort { .. } => return,
+        op if op.walks() => return,
         _ => {}
     }
     for w in ops::writes(op) {

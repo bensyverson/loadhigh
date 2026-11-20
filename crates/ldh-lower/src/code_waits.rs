@@ -10,9 +10,11 @@ use crate::fold::fold;
 
 impl Lower<'_> {
     pub(crate) fn wait(&mut self, o: &Origin, w: &WaitFor) -> Result<(), LowerError> {
-        if self.item.is_some() {
-            return Err(self.unsupported("a wait in a `for` body", o));
-        }
+        let park = match (self.item, self.walk_park) {
+            (None, _) => None,
+            (Some(_), Some(at)) => Some(self.park_walk(o, at)?),
+            (Some(_), None) => return Err(self.unsupported("a wait in a `for` body", o)),
+        };
         let resume = self.new_block(o);
         match w {
             WaitFor::Frames(n) => match fold(self.m.p, n).map(|v| v.raw()) {
@@ -72,14 +74,53 @@ impl Lower<'_> {
                 self.until_blocks.push(test);
                 self.waited(true);
                 self.enter(test);
-                self.branch(c, resume, ret)?;
+                // In a walk, the condition is tested with the walk taken
+                // up, and parked again while it is false.
+                if let Some((at, body, done)) = park {
+                    self.op(o, Op::ForResume { body, done, at });
+                    let again = self.new_block(o);
+                    self.branch(c, resume, again)?;
+                    self.enter(again);
+                    self.op(o, Op::ForPark { body, done, at });
+                    self.finish(o, Term::Goto(ret));
+                } else {
+                    self.branch(c, resume, ret)?;
+                }
                 self.enter(resume);
                 return Ok(());
             }
         }
         self.waited(false);
         self.enter(resume);
+        if let Some((at, body, done)) = park {
+            self.op(o, Op::ForResume { body, done, at });
+        }
         Ok(())
+    }
+
+    /// Parks the walk whose body holds a wait in its owner's bytes at
+    /// `at` (patterns.md Errata 256): the walk's loop.
+    fn park_walk(
+        &mut self,
+        o: &Origin,
+        at: u16,
+    ) -> Result<(u16, ldh_ir::lir::BlockId, ldh_ir::lir::BlockId), LowerError> {
+        // The item's generation as its iteration began is a temporary
+        // (recycle_refs.rs), which no wait keeps.
+        if self.item_gen.is_some() {
+            return Err(self.unsupported(
+                "a wait in a `for` body where a spawn can replace the item mid-tick",
+                o,
+            ));
+        }
+        let Some((body, done)) = self.loops.iter().rev().find_map(|l| match l {
+            crate::code_flow::LoopExits::For { body, done, .. } => Some((*body, *done)),
+            _ => None,
+        }) else {
+            return Err(LowerError::Internal("a parked walk with no loop".into()));
+        };
+        self.op(o, Op::ForPark { body, done, at });
+        Ok((at, body, done))
     }
 
     /// K3: the spawn, its arguments stored; with `ok`, whether it found a

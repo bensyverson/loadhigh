@@ -43,8 +43,7 @@ pub(crate) fn run(p: &mut Program) -> bool {
 /// The one address script `s`'s base always holds, when it has one.
 fn fixed_base(p: &Program, s: &Script) -> Option<u16> {
     let walks = s.blocks.iter().any(|b| {
-        matches!(b.term, Term::ForPool { .. } | Term::ForNext { .. })
-            || b.ops.iter().any(|op| matches!(op, Op::LeaveFor))
+        matches!(b.term, Term::ForPool { .. } | Term::ForNext { .. }) || b.ops.iter().any(Op::walks)
     });
     if walks {
         return None;

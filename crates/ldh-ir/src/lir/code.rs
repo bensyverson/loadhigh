@@ -360,6 +360,21 @@ pub enum Op {
     /// body other than by [`Term::ForNext`]: a `goto`, which ends the
     /// script from inside the loop.
     LeaveFor,
+    /// A walk whose body waits (patterns.md Errata 256): at its entry,
+    /// `group`'s slots' generations into the owner's bytes from `at`.
+    ForSnap { group: usize, at: u16 },
+    /// At a wait in that walk's body: its cursor parked from `at`.
+    ForPark {
+        body: BlockId,
+        done: BlockId,
+        at: u16,
+    },
+    /// At that wait's resume: the walk taken up from `at`.
+    ForResume {
+        body: BlockId,
+        done: BlockId,
+        at: u16,
+    },
     /// K9 (patterns.md Errata 13): a fixed-font text's glyphs, piece by
     /// piece, queued as one write from `address` in video memory on the
     /// write queue's visible lane (04 §7), its tick's group opted in to

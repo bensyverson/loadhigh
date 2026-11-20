@@ -164,7 +164,7 @@ impl Lower<'_> {
                 }
                 self.inlining.push(id.index());
                 let exit = self.new_block(o);
-                self.inline_exits.push((exit, self.item.is_some()));
+                self.inline_exits.push((exit, self.item.is_some(), None));
                 let done = self.block(&decl.body.block);
                 self.inline_exits.pop();
                 self.inlining.pop();

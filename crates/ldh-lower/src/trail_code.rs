@@ -11,12 +11,14 @@ use crate::model::{Model, TrailSrc};
 use crate::statics::Statics;
 
 /// The idle value and end action a trail's trigger gives, its entry being
-/// block 0 (patterns.md §8 ▸ Idle trail values; T10, T11).
-fn idle_and_end(t: &TrailSrc<'_>) -> (Idle, EndAction) {
+/// block 0 (patterns.md §8 ▸ Idle trail values; T10, T11). An `every N`
+/// whose body waits (`phase`) idles at its entry, which counts its phase.
+fn idle_and_end(t: &TrailSrc<'_>, phase: bool) -> (Idle, EndAction) {
     if t.is_d() {
         return (Idle::None, EndAction::Ret);
     }
     match t.trigger {
+        Trigger::Every(_) if phase => (Idle::Block(0), EndAction::Idle(0)),
         Trigger::Main => (Idle::Block(0), EndAction::Null),
         Trigger::Event(_) | Trigger::Hit(_) | Trigger::Branch => (Idle::Null, EndAction::Null),
         Trigger::Every(n) => {
@@ -92,6 +94,61 @@ fn when_edge(
     Ok(())
 }
 
+/// An `every N` whose body waits keeps its phase in its owner's counter
+/// (repeats.rs ▸ Phase; question 809 (a)), where its trail's timer would
+/// count it were its body not to wait: taken down at each of the trail's
+/// turns, the entry's while idle and the track block's (which the walk
+/// calls after the resume, ldh-gb walk.rs) while busy, and reloaded with
+/// N as it reaches 0, the firing (04 §3: phase 2's count, a busy
+/// handler dropping its firing). With `fire`, a firing goes on to its
+/// first block, else to its second; without, the block returns.
+fn every_phase(
+    l: &mut Lower<'_>,
+    o: &ast::Origin,
+    ph: crate::repeats::Phase,
+    fire: Option<(lir::BlockId, lir::BlockId)>,
+) {
+    let cell = lir::Operand::Base {
+        offset: ph.offset,
+        ty: ph.ty,
+    };
+    let imm = |value: i64| lir::Operand::Imm { value, ty: ph.ty };
+    l.op(
+        o,
+        lir::Op::Bin {
+            op: lir::Arith::Sub,
+            dst: cell.clone(),
+            a: cell.clone(),
+            b: imm(1),
+        },
+    );
+    let due = l.new_block(o);
+    let skip = match fire {
+        Some((_, ret)) => ret,
+        None => l.ret_block(o),
+    };
+    l.finish(
+        o,
+        Term::If {
+            cond: lir::Cond::Truthy(cell.clone()),
+            then: skip,
+            otherwise: due,
+        },
+    );
+    l.enter(due);
+    l.op(
+        o,
+        lir::Op::Copy {
+            dst: cell,
+            src: imm(i64::from(ph.n)),
+        },
+    );
+    match fire {
+        Some((body, _)) => l.finish(o, Term::Goto(body)),
+        None => l.finish(o, Term::Return),
+    }
+}
+
 pub(crate) fn lower_trail(
     m: &Model<'_>,
     statics: &Statics,
@@ -101,8 +158,17 @@ pub(crate) fn lower_trail(
     site_pooled: &mut Vec<bool>,
     literals: &mut crate::text::Literals,
 ) -> Result<(ScriptCode, Idle), LowerError> {
-    let (idle, end) = idle_and_end(t);
     let o = t.origin;
+    let phase = statics.repeats(owner).phases.get(o).copied();
+    // A cut's corrections of the `every N` timers it freezes (ldh-gb
+    // cut_timers.rs) adjust a record's timer, not a phase counter.
+    if phase.is_some() && crate::repeats::any_cut(m.p) {
+        return Err(LowerError::Unsupported {
+            what: "an `every N` whose body waits in a program with a `cut`".into(),
+            at: m.at(o),
+        });
+    }
+    let (idle, end) = idle_and_end(t, phase.is_some());
     let mut l = Lower::new(m, statics, owner, end, site_count, site_pooled, literals);
     l.own_trail = trail;
     l.cur_trail = trail;
@@ -139,6 +205,12 @@ pub(crate) fn lower_trail(
         );
         l.enter(body);
     }
+    if let Some(ph) = phase {
+        let body = l.new_block(o);
+        let ret = l.ret_block(o);
+        every_phase(&mut l, o, ph, Some((body, ret)));
+        l.enter(body);
+    }
     let edge = match (&t.trigger, t.when) {
         (Trigger::When, Some(c)) => Some(c),
         _ => None,
@@ -162,10 +234,7 @@ pub(crate) fn lower_trail(
     // Phase 5's abort of the trail (a kill freeing its slot, a scene
     // change): each `finally` whose statement has not ended runs, in the
     // order an abort pops them (finals.rs), and the block returns.
-    let mut finals = Vec::new();
-    for s in crate::finals::nested_finals([t.block]) {
-        finals.extend(l.final_of(s)?);
-    }
+    let finals = l.nested_finals([t.block])?;
     let abort = if finals.is_empty() {
         None
     } else {
@@ -192,7 +261,14 @@ pub(crate) fn lower_trail(
             when_edge(&mut l, o, c, None)?;
             Some(b)
         }
-        None => None,
+        None => phase.map(|ph| {
+            l.cur_trail = trail;
+            l.waited(false);
+            let b = l.new_block(o);
+            l.enter(b);
+            every_phase(&mut l, o, ph, None);
+            b
+        }),
     };
     let mut code = l.finish_script(entry);
     code.abort = abort;

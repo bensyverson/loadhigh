@@ -464,7 +464,7 @@ impl Lower<'_> {
         o: &Origin,
         value: Option<&ast::Expr>,
     ) -> Result<(), LowerError> {
-        if let Some(&(exit, in_for)) = self.inline_exits.last() {
+        if let Some(&(exit, in_for, races)) = self.inline_exits.last() {
             if value.is_some() {
                 return Err(LowerError::Internal(
                     "a value returned from an inlined proc".into(),
@@ -472,6 +472,10 @@ impl Lower<'_> {
             }
             if self.item.is_some() && !in_for {
                 self.op(o, Op::LeaveFor);
+            }
+            // A task's `return` leaves the races it entered first.
+            if let Some(from) = races.filter(|&r| r < self.in_race.len()) {
+                return self.task_return(o, exit, from);
             }
             self.finish(o, Term::Goto(exit));
             return Ok(());

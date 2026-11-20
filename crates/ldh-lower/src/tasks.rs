@@ -51,7 +51,9 @@ impl Lower<'_> {
         let exit = self.new_block(o);
         self.task_path = path;
         self.tasks.push(frame);
-        self.inline_exits.push((exit, false));
+        let races = self.in_race.len();
+        let left = self.task_rejoins;
+        self.inline_exits.push((exit, false, Some(races)));
         let done = self.block(&decl.body.block);
         self.inline_exits.pop();
         self.tasks.pop();
@@ -61,6 +63,33 @@ impl Lower<'_> {
             self.finish(o, Term::Goto(exit));
         }
         self.enter(exit);
+        // A `return` from a later branch of a race in the task reaches
+        // the exit at the walk's return to this trail's turn: no
+        // temporary survives it.
+        if self.task_rejoins != left {
+            self.waited(false);
+        }
+        Ok(())
+    }
+
+    /// A `return` in an awaited task inside the races `in_race[from..]`,
+    /// which the task entered: they are left, innermost first, and the
+    /// task's exit runs at the turn of the trail that awaited it.
+    pub(crate) fn task_return(
+        &mut self,
+        o: &Origin,
+        exit: ldh_ir::lir::BlockId,
+        from: usize,
+    ) -> Result<(), LowerError> {
+        let trail = self.in_race[from].parent;
+        let back = self.cur_trail;
+        self.leave_races(o, from, false)?;
+        if back != trail {
+            self.task_rejoins += 1;
+        }
+        self.rejoin_to(o, trail)?;
+        self.finish(o, Term::Goto(exit));
+        self.cur_trail = back;
         Ok(())
     }
 }

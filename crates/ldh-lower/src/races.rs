@@ -25,7 +25,7 @@ use ldh_ir::lir::{Cond, EndAction, Op, Operand, Term, Trigger};
 
 use crate::LowerError;
 use crate::code::{Lower, Turn};
-use crate::finals::{Final, RaceScope, nested_finals};
+use crate::finals::{Final, RaceScope};
 use crate::model::{Model, TrailSrc};
 use crate::waits::first_waits;
 
@@ -34,6 +34,10 @@ use crate::waits::first_waits;
 pub(crate) struct RaceTrails {
     /// The `race` statement's file and start.
     pub at: (u32, u32),
+    /// The `await`s that reach it from its trail's code, when it is in a
+    /// task (frames.rs ▸ TaskPath): a task's body is lowered once per
+    /// call site, so each site's races have trails of their own.
+    pub path: crate::frames::TaskPath,
     /// The trail running the code around it, whose turn the join runs at.
     pub parent: usize,
     /// The trail of each branch after the first.
@@ -137,25 +141,37 @@ pub(crate) fn inner_blocks(s: &ast::Stmt) -> Vec<&ast::Block> {
 
 impl<'a> Model<'a> {
     /// Appends the trails of the `race`s in `block` (run by the trail
-    /// `parent` of `out`) in walk order, and each race's trails to
-    /// `races`.
+    /// `parent` of `out`, reached through the `await`s `path`) in walk
+    /// order, and each race's trails to `races`. An awaited task's races
+    /// are the awaiting trail's, as its body is lowered there (tasks.rs).
     pub(crate) fn branch_trails(
         &self,
         block: &'a ast::Block,
         parent: usize,
+        path: &crate::frames::TaskPath,
         out: &mut Vec<TrailSrc<'a>>,
         races: &mut Vec<RaceTrails>,
     ) -> Result<(), LowerError> {
         for s in block {
+            if let StmtKind::Await(ast::Wait::Task(call)) = &s.kind
+                && let ast::Callee::Task(id) = call.callee
+                && path.len() < crate::frames::TASK_DEPTH
+            {
+                let mut inner = path.clone();
+                inner.push(s.origin);
+                let body = &self.p.callables[id.index()].body.block;
+                self.branch_trails(body, parent, &inner, out, races)?;
+                continue;
+            }
             let (StmtKind::Race { branches, .. } | StmtKind::Par { branches, .. }) = &s.kind else {
                 for b in inner_blocks(s) {
-                    self.branch_trails(b, parent, out, races)?;
+                    self.branch_trails(b, parent, path, out, races)?;
                 }
                 continue;
             };
             let start = out.len();
             if let Some(first) = branches.first() {
-                self.branch_trails(first, parent, out, races)?;
+                self.branch_trails(first, parent, path, out, races)?;
             }
             let (_, line) = self.position(&s.origin);
             let mut ids = Vec::new();
@@ -163,10 +179,11 @@ impl<'a> Model<'a> {
                 let id = out.len();
                 ids.push(id);
                 out.push(self.branch(s, b, format!("race@{line} branch {}", i + 1))?);
-                self.branch_trails(b, id, out, races)?;
+                self.branch_trails(b, id, path, out, races)?;
             }
             races.push(RaceTrails {
                 at: (s.origin.file.0, s.origin.span.start),
+                path: path.clone(),
                 parent,
                 branches: ids,
                 nested: (start..out.len()).collect(),
@@ -207,15 +224,17 @@ impl<'a> Model<'a> {
             .map(|(_, r)| r.parent)
     }
 
-    /// The trails of the `race` at `o` in `owner`'s code.
+    /// The trails of the `race` at `o` in `owner`'s code, reached through
+    /// the `await`s `path`.
     pub(crate) fn race_at(
         &self,
         owner: ldh_ir::lir::ScriptOwner,
+        path: &crate::frames::TaskPath,
         o: &Origin,
     ) -> Option<&RaceTrails> {
         self.races
             .iter()
-            .find(|(w, r)| *w == owner && r.at == (o.file.0, o.span.start))
+            .find(|(w, r)| *w == owner && r.at == (o.file.0, o.span.start) && r.path == *path)
             .map(|(_, r)| r)
     }
 }
@@ -243,14 +262,7 @@ impl Lower<'_> {
                 o,
             ));
         }
-        if !self.tasks.is_empty() {
-            // The model gives a task body's races no branch records (its
-            // body is lowered at each call site; model.rs ▸ branch_trails
-            // walks the trails' own blocks), and a `return` in the task
-            // leaves through calls.rs ▸ return_stmt, which leaves no race.
-            return Err(self.unsupported("a `race` or `par` in a task", o));
-        }
-        let Some(trails) = self.m.race_at(self.owner, o).cloned() else {
+        let Some(trails) = self.m.race_at(self.owner, &self.task_path, o).cloned() else {
             return Err(LowerError::Internal(format!(
                 "{}: a `race` with no trails",
                 self.m.at(o)
@@ -258,10 +270,7 @@ impl Lower<'_> {
         };
         let sites = self.reserve_branch_sites(branches);
         let own = self.final_of(s)?;
-        let mut finals: Vec<Final> = Vec::new();
-        for st in nested_finals(branches.iter()) {
-            finals.extend(self.final_of(st)?);
-        }
+        let finals: Vec<Final> = self.nested_finals(branches.iter())?;
         let count = if all {
             Some(self.repeat_counter(o)?)
         } else {
@@ -426,7 +435,7 @@ impl Lower<'_> {
             self.op(o, Op::LeaveFor);
         }
         let seamless = seamless.map(|s| ldh_ir::lir::Seamless { fade: s.fade });
-        self.stop_trail(o, &[], |end| Term::GotoScene {
+        self.stop_trail(o, &[], true, |end| Term::GotoScene {
             scene,
             end,
             seamless,
@@ -443,7 +452,7 @@ impl Lower<'_> {
             return Err(self.unsupported("a `return` in a script's `for` body", o));
         }
         let left: Vec<usize> = self.suspends.iter().rev().map(|&(site, _)| site).collect();
-        self.stop_trail(o, &left, Term::End)
+        self.stop_trail(o, &left, false, Term::End)
     }
 
     /// Stops the trail with `term` of the end action of the code around
@@ -456,13 +465,14 @@ impl Lower<'_> {
         &mut self,
         o: &Origin,
         left: &[usize],
+        stop: bool,
         term: impl FnOnce(EndAction) -> Term,
     ) -> Result<(), LowerError> {
         let (trail, end) = match self.in_race.first() {
             Some(r) => (r.parent, r.end),
             None => (self.cur_trail, self.end),
         };
-        self.leave_races(o, 0)?;
+        self.leave_races(o, 0, stop)?;
         for &site in left {
             self.op(o, Op::SuspendClear(site));
         }

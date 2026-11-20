@@ -107,7 +107,7 @@ impl Lower<'_> {
                 },
             );
             self.enter(walk);
-            if let Err(e) = self.for_group(o, item, group, body) {
+            if let Err(e) = self.for_group(o, item, group, body, None) {
                 self.walk_breaks.pop();
                 return Err(e);
             }

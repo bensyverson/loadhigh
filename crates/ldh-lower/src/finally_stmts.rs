@@ -40,6 +40,7 @@ impl Lower<'_> {
             flag: None,
             body: body.clone(),
             tear: self.tear.depth > 0,
+            task_path: self.task_path.clone(),
         });
         self.in_race.push(RaceScope {
             loops: self.loops.len(),
@@ -80,7 +81,7 @@ impl Lower<'_> {
         };
         // run_final takes the enclosing races aside, so every race here
         // was entered in the body.
-        self.leave_races(o, 0)?;
+        self.leave_races(o, 0, false)?;
         self.finish(o, Term::Goto(exit));
         Ok(())
     }

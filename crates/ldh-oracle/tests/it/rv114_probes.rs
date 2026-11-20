@@ -345,11 +345,12 @@ start S
 /// rearms only at the body's end (`EndAction::Rearm`), so the period is N
 /// plus the body's waits. Rewritten by leaf 37VvNc: one T record cannot
 /// hold the trigger's phase beside the body's wait and patterns.md has no
-/// row for two, so the lowering refuses such a trail by name; the probe
-/// asserts that refusal.
+/// row for two, so the lowering refused such a trail by name. Leaf dgUmo2
+/// keeps the phase in a counter of the owner's (question 809 (a)): the
+/// probe must agree.
 #[test]
 fn rv114_every_3_with_a_waiting_body() {
-    let out = run(
+    must_agree(
         "every3w",
         r"game Every3W { target: dmg, edition: 1 }
 var n: u8 = 0
@@ -366,11 +367,6 @@ start S
 ",
         &ticks(30),
     );
-    match out {
-        Outcome::Unlowered(why) => assert!(why.contains("whose body waits"), "{why}"),
-        Outcome::Skipped => eprintln!("skipped every3w: no gbcli or RGBDS"),
-        other => panic!("every3w: {other:?}"),
-    }
 }
 
 #[test]

@@ -392,7 +392,6 @@ start S
 "#;
 
 #[test]
-#[ignore = "red probe: the ROM builds no race in a task (races.rs refuses it by name)"]
 fn a_return_out_of_a_race_in_a_task_leaves_the_race() {
     must_agree("rest-task-return", TASK_RETURN, &ticks(14));
 }
@@ -441,7 +440,6 @@ start S
 "#;
 
 #[test]
-#[ignore = "red probe: the ROM builds no race in a task (races.rs refuses it by name)"]
 fn a_race_finally_and_a_par_in_a_task() {
     must_agree("rest-task-finally", TASK_FINALLY, &ticks(20));
 }

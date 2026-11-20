@@ -55,6 +55,7 @@ fn what_keeps_its_base() {
                 group: 0,
                 body: 1,
                 done: 1,
+                snap: None,
             },
         ),
         block(vec![], Term::Return),

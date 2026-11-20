@@ -241,7 +241,7 @@ impl<'a> Model<'a> {
             };
             out.push(self.trail(name, trigger, &h.body, when, &h.origin, binders, facts)?);
             let parent = out.len() - 1;
-            self.branch_trails(&h.body.block, parent, &mut out, &mut races)?;
+            self.branch_trails(&h.body.block, parent, &Vec::new(), &mut out, &mut races)?;
         }
         if !script.block.is_empty() {
             out.push(self.trail(
@@ -254,7 +254,7 @@ impl<'a> Model<'a> {
                 facts,
             )?);
             let parent = out.len() - 1;
-            self.branch_trails(&script.block, parent, &mut out, &mut races)?;
+            self.branch_trails(&script.block, parent, &Vec::new(), &mut out, &mut races)?;
         }
         Ok((out, races))
     }
@@ -272,19 +272,8 @@ impl<'a> Model<'a> {
     ) -> Result<TrailSrc<'a>, LowerError> {
         // An `every N` handler's trail is timed by its trigger whether or
         // not its body waits (06 ▸ Handlers; patterns.md §9), as the
-        // checker counts it.
-        // One T record holds both the trigger's timer and a body's wait,
-        // and `every N` keeps its phase while its body waits (04 §3,
-        // Revision 122): patterns.md has no row for the two, so such a
-        // trail is refused by name (review rv114 F2).
-        if matches!(trigger, Trigger::Every(_))
-            && body_waits(self.p, &body.block) != Some(Waits::Never)
-        {
-            return Err(LowerError::Unsupported {
-                what: "an `every N` whose body waits".into(),
-                at: self.at(origin),
-            });
-        }
+        // checker counts it. One whose body waits keeps its phase in a
+        // counter of its owner's (trail_code.rs ▸ every_phase).
         let own = body_waits(self.p, &body.block).map(|w| match trigger {
             Trigger::Every(_) => Waits::Timed,
             _ => w,

@@ -180,9 +180,8 @@ pub fn effect(op: &Op) -> Effect {
         | Op::PropsAt { .. }
         | Op::TileAt { .. }
         | Op::LoadAt { .. } => Effect::None,
-        Op::Call { .. } | Op::Emit { .. } | Op::LeaveFor | Op::Fork { .. } | Op::Abort { .. } => {
-            Effect::Barrier
-        }
+        Op::Call { .. } | Op::Emit { .. } | Op::Fork { .. } | Op::Abort { .. } => Effect::Barrier,
+        op if op.walks() => Effect::Barrier,
         _ => Effect::State,
     }
 }

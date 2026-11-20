@@ -42,6 +42,9 @@ pub(crate) struct Final {
     /// Whether its statement is inside an `allow tear` block (tear.rs):
     /// its body is opted in wherever it runs.
     pub tear: bool,
+    /// The `await`s that reach its statement, when it is in a task: its
+    /// body names that call site's frame wherever it runs (tasks.rs).
+    pub task_path: crate::frames::TaskPath,
 }
 
 /// A `race` or `par` whose branches are being lowered.
@@ -64,40 +67,6 @@ pub(crate) struct RaceScope {
     /// The suspend sites in its branches, which its end and every exit
     /// out of it clear (branch_sites.rs).
     pub sites: Vec<usize>,
-}
-
-/// The `race`s and `par`s with a `finally` in `blocks` (not in a
-/// `finally`, which may not wait), in the order an abort of all of them
-/// runs their bodies: each one's branches' (in textual order), then its
-/// own (ldh-interp race.rs ▸ abort_frames).
-pub(crate) fn nested_finals<'b>(
-    blocks: impl IntoIterator<Item = &'b ast::Block>,
-) -> Vec<&'b ast::Stmt> {
-    let mut out = Vec::new();
-    for b in blocks {
-        walk_finals(b, &mut out);
-    }
-    out
-}
-
-fn walk_finals<'b>(block: &'b ast::Block, out: &mut Vec<&'b ast::Stmt>) {
-    for s in block {
-        match &s.kind {
-            StmtKind::Race { branches, finally } | StmtKind::Par { branches, finally } => {
-                for b in branches {
-                    walk_finals(b, out);
-                }
-                if finally.is_some() {
-                    out.push(s);
-                }
-            }
-            _ => {
-                for b in crate::races::inner_blocks(s) {
-                    walk_finals(b, out);
-                }
-            }
-        }
-    }
 }
 
 /// The locals each `race` or `par` with a `finally` in `block` sees, by
@@ -238,7 +207,76 @@ impl Lower<'_> {
             flag: Some(self.repeat_counter(&s.origin)?),
             body: body.clone(),
             tear: self.tear.depth > 0,
+            task_path: self.task_path.clone(),
         }))
+    }
+
+    /// The `finally` of each `race` and `par` in `blocks` (not in a
+    /// `finally`, which may not wait), in the order an abort of all of
+    /// them runs their bodies: each one's branches' (in textual order),
+    /// then its own (ldh-interp race.rs ▸ abort_frames); through an
+    /// `await`, the task's, whose frames are on the trail's stack there.
+    pub(crate) fn nested_finals<'b>(
+        &mut self,
+        blocks: impl IntoIterator<Item = &'b ast::Block>,
+    ) -> Result<Vec<Final>, LowerError> {
+        let mut out = Vec::new();
+        for b in blocks {
+            self.walk_finals(b, &mut out)?;
+        }
+        Ok(out)
+    }
+
+    fn walk_finals(&mut self, block: &ast::Block, out: &mut Vec<Final>) -> Result<(), LowerError> {
+        for s in block {
+            match &s.kind {
+                StmtKind::Race { branches, .. } | StmtKind::Par { branches, .. } => {
+                    for b in branches {
+                        self.walk_finals(b, out)?;
+                    }
+                    out.extend(self.final_of(s)?);
+                }
+                StmtKind::Await(ast::Wait::Task(call)) => {
+                    let ast::Callee::Task(id) = call.callee else {
+                        continue;
+                    };
+                    let mut path = self.task_path.clone();
+                    path.push(s.origin);
+                    // A site with no frame is refused where it is lowered.
+                    let Some(Ok(frame)) = self.statics.task_frames.get(&path) else {
+                        continue;
+                    };
+                    let body = &self.m.p.callables[id.index()].body.block;
+                    let was = std::mem::replace(&mut self.task_path, path);
+                    self.tasks.push(frame.clone());
+                    let r = self.walk_finals(body, out);
+                    self.tasks.pop();
+                    self.task_path = was;
+                    r?;
+                }
+                _ => {
+                    for b in crate::races::inner_blocks(s) {
+                        self.walk_finals(b, out)?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The frames of the tasks the `await`s `path` reach, outermost first.
+    fn frames_of(
+        &self,
+        path: &crate::frames::TaskPath,
+    ) -> Result<Vec<crate::frames::Frame>, LowerError> {
+        (1..=path.len())
+            .map(|n| match self.statics.task_frames.get(&path[..n]) {
+                Some(Ok(f)) => Ok(f.clone()),
+                _ => Err(LowerError::Internal(
+                    "a `finally` in a task with no frame".into(),
+                )),
+            })
+            .collect()
     }
 
     /// Runs `f`'s body, clearing its byte first; when `test`, only if its
@@ -283,6 +321,7 @@ impl Lower<'_> {
                 },
             );
         }
+        let frames = self.frames_of(&f.task_path)?;
         let saved = (
             std::mem::take(&mut self.locals),
             std::mem::take(&mut self.local_parts),
@@ -290,18 +329,27 @@ impl Lower<'_> {
             std::mem::take(&mut self.dead),
             std::mem::take(&mut self.in_race),
         );
-        let visible = self
-            .final_scopes
-            .get(&f.origin)
-            .cloned()
-            .unwrap_or_default();
-        self.bind_visible(&visible);
+        // A task's `finally` reads its locals in its frame; a trail's,
+        // those kept in its owner's storage.
+        let tasks = (
+            std::mem::replace(&mut self.tasks, frames),
+            std::mem::replace(&mut self.task_path, f.task_path.clone()),
+        );
+        if self.tasks.is_empty() {
+            let visible = self
+                .final_scopes
+                .get(&f.origin)
+                .cloned()
+                .unwrap_or_default();
+            self.bind_visible(&visible);
+        }
         let exit = self.new_block(o);
         self.final_exits.push(exit);
         let depth = std::mem::replace(&mut self.tear.depth, u32::from(f.tear));
         let out = self.block(&f.body);
         self.tear.depth = depth;
         self.final_exits.pop();
+        (self.tasks, self.task_path) = tasks;
         (
             self.locals,
             self.local_parts,
@@ -347,8 +395,17 @@ impl Lower<'_> {
     /// Leaves the statements `in_race[from..]`, innermost first: each
     /// one's records nulled, then the `finally` bodies of the statements
     /// nested in its branches that have not ended, then its own (04 ▸ 4,
-    /// Revision 48).
-    pub(crate) fn leave_races(&mut self, o: &Origin, from: usize) -> Result<(), LowerError> {
+    /// Revision 48). An exit the trail goes on from (`break`, `continue`,
+    /// `return`) ends its branches' suspensions here; a `stop` (an own
+    /// `kill`, a `goto`) leaves them to phase 5, as the interpreter's
+    /// race end commits no left suspension when its trail stopped
+    /// (race.rs ▸ race_end; review rv174 F1).
+    pub(crate) fn leave_races(
+        &mut self,
+        o: &Origin,
+        from: usize,
+        stop: bool,
+    ) -> Result<(), LowerError> {
         let left: Vec<RaceScope> = self.in_race[from..].iter().rev().cloned().collect();
         for r in left {
             if !r.nested.is_empty() {
@@ -359,7 +416,9 @@ impl Lower<'_> {
                     },
                 );
             }
-            self.clear_branch_sites(o, &r.sites);
+            if !stop {
+                self.clear_branch_sites(o, &r.sites);
+            }
             for f in &r.finals {
                 self.run_final(o, f, true)?;
             }

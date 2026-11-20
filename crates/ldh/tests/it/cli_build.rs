@@ -100,11 +100,7 @@ fn build_refuses_a_game_the_backend_does_not_lower_yet() {
         "game G { target: dmg, edition: 1 }
 var n: u8 = 0
 task t() {
-  race {
-    wait 2
-  } with {
-    wait 3
-  }
+  cut { n += 1 }
 }
 scene S {
   await t()

@@ -104,10 +104,16 @@ pub enum Term {
     /// F1's FOR_INIT: save the base, then visit each slot of the slot
     /// group `group` that passes the slot test, with the item as the
     /// base, running `body` (which ends in [`Term::ForNext`]); then `done`.
+    ///
+    /// With `snap`, a walk whose body waits: it visits only the slots
+    /// [`Op::ForSnap`] found live, by their generation, from the owner's
+    /// bytes at `snap` (patterns.md Errata 256).
     ForPool {
         group: usize,
         body: BlockId,
         done: BlockId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        snap: Option<u16>,
     },
     /// F1's FOR_STEP: the next slot of the loop `ForPool` began.
     ForNext {

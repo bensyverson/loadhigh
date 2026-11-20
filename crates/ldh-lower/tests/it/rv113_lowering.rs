@@ -370,9 +370,10 @@ start S
 
 /// rv114 F2: an `every N` whose body waits keeps its own phase while the
 /// body runs (04 §3), which one T record cannot hold beside the body's
-/// wait: refused by name, as patterns.md has no row for it.
+/// wait: refused by name until leaf dgUmo2 kept the phase in a counter of
+/// its owner's (question 809 (a); patterns.md Errata 256), so it lowers.
 #[test]
-fn an_every_whose_body_waits_is_refused() {
+fn an_every_whose_body_waits_lowers() {
     let text = "game P { target: dmg, edition: 1 }
 var n: u8 = 0
 scene S {
@@ -384,11 +385,8 @@ scene S {
 }
 start S
 ";
-    match lower_text("p", text) {
-        Err(LowerError::Unsupported { what, .. }) => {
-            assert!(what.contains("`every N` whose body waits"), "{what}");
-        }
-        other => panic!("not refused: {other:?}"),
+    if let Err(e) = lower_text("p", text) {
+        panic!("refused: {e}");
     }
 }
 

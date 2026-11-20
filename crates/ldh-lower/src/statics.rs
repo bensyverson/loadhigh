@@ -337,6 +337,7 @@ impl Statics {
         // The blocks of an owner's trails, whose `repeat`s keep counters.
         let mut kind_fields = Vec::new();
         let mut kind_lir_fields = Vec::new();
+        let walk_slots = |src: &ast::ForSource| crate::repeats::walk_slots(m, &groups, src);
         let mut kind_repeats = Vec::new();
         for (ki, &k) in m.kinds.iter().enumerate() {
             let d = &p.kinds[k.index()];
@@ -367,7 +368,8 @@ impl Statics {
                 lir.extend(lir_fields(&f.decl.name, &slot, &start, &f.decl.ty));
                 slots.push(slot);
             }
-            let counters = crate::repeats::place(p, trail_blocks(&m.kind_trails[ki]), &mut next);
+            let counters =
+                crate::repeats::place(p, trail_blocks(&m.kind_trails[ki]), &walk_slots, &mut next);
             lir.extend(crate::repeats::fields(&counters));
             kind_repeats.push(counters);
             lir.sort_by_key(|f| f.offset);
@@ -400,7 +402,8 @@ impl Statics {
                 lir.extend(lir_fields(&f.name, &slot, &start, &f.ty));
                 slots.push(slot);
             }
-            let counters = crate::repeats::place(p, trail_blocks(&m.scene_trails[si]), &mut next);
+            let counters =
+                crate::repeats::place(p, trail_blocks(&m.scene_trails[si]), &walk_slots, &mut next);
             lir.extend(crate::repeats::fields(&counters));
             scene_repeats.push(counters);
             scene_fields.push(slots);

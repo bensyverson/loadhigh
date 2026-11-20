@@ -90,7 +90,7 @@ fn small(p: &Program, r: usize) -> bool {
             .any(|h| h == r)
         && routine.blocks.iter().all(|b| {
             matches!(b.term, Term::Goto(_) | Term::If { .. } | Term::Return)
-                && !b.ops.iter().any(|op| matches!(op, Op::LeaveFor))
+                && !b.ops.iter().any(Op::walks)
         })
 }
 

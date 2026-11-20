@@ -305,6 +305,9 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             crate::calls::restore_temps(a, *live_temps);
         }
         Op::LeaveFor => a.op("pop de"),
+        Op::ForSnap { group, at } => crate::for_pool::for_snap(a, cx, *group, *at)?,
+        Op::ForPark { body, done, at } => crate::for_pool::for_park(a, cx, *body, *done, *at)?,
+        Op::ForResume { body, done, at } => crate::for_pool::for_resume(a, cx, *body, *done, *at)?,
         Op::SuspendSet(site) => {
             // A named site's bit freezes only the trails whose
             // `frozen_by` holds it (ldh-lower named_sites.rs).
@@ -613,12 +616,8 @@ fn term(a: &mut Asm, cx: &ScriptCx<'_>, bid: BlockId, b: &Block) -> Result<(), E
             crate::for_pool::for_pool(a, cx, bid, *group, *body, b)?
         }
         Term::ForNext { body, done, .. } => {
-            let start = cx
-                .blocks
-                .iter()
-                .position(|x| matches!(x.term, Term::ForPool { body: bb, done: dd, .. } if bb == *body && dd == *done))
-                .ok_or_else(|| EmitError::Lir("ForNext with no ForPool".into()))?;
-            a.op(format!("jp {}_step", l(start)));
+            let me = crate::for_pool::walk_label(cx, *body, *done)?;
+            a.op(format!("jp {me}_step"));
         }
     }
     Ok(())

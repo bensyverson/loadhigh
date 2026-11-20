@@ -128,6 +128,10 @@ pub(crate) fn frames(
 /// statement's origin, outermost first.
 pub(crate) type TaskPath = Vec<Origin>;
 
+/// The deepest chain of `await`s given a frame: past it a site is
+/// refused where it is lowered.
+pub(crate) const TASK_DEPTH: usize = 16;
+
 /// A frame for every task call site, by the `await`s that reach it from a
 /// trail's code (each task's body lowered once per site, its own `await`s
 /// sites below it), placed from `*at`.
@@ -158,7 +162,7 @@ pub(crate) fn task_frames(
         for (o, id) in found {
             let mut p = path.clone();
             p.push(o);
-            if out.contains_key(&p) || p.len() > 16 {
+            if out.contains_key(&p) || p.len() > TASK_DEPTH {
                 continue;
             }
             let c = &m.p.callables[id.index()];

@@ -220,13 +220,18 @@ impl Lower<'_> {
         if self.item.is_some() {
             return Err(self.unsupported("a nested `for` over a pool", o));
         }
+        // A walk whose body waits keeps its cursor in its owner's bytes
+        // across each wait, and visits only the members live at its entry,
+        // every group's found at once (patterns.md Errata 256).
+        let snaps = self.walk_snaps(o, &groups)?;
         // A protocol's walk: each conforming group's loop in turn, the
         // body lowered once for each (patterns.md F1, Errata 39); a
         // `break` in any of them leaves the walk at the last one's end.
         self.walk_breaks.push(Vec::new());
         let mut end = None;
-        for group in groups {
-            match self.for_group(o, item.slot.0, group, body) {
+        for (i, &group) in groups.iter().enumerate() {
+            let snap = snaps.as_ref().map(|s| s[i]);
+            match self.for_group(o, item.slot.0, group, body, snap) {
                 Ok(done) => end = Some(done),
                 Err(e) => {
                     self.walk_breaks.pop();
@@ -299,13 +304,41 @@ impl Lower<'_> {
         Ok(true)
     }
 
-    /// F1 over slot group `group`, `item` (a local slot) naming each slot.
+    /// The snapshot of a walk over `groups` whose body waits, in the
+    /// owner's bytes (repeats.rs ▸ WalkBytes), taken here: each group's
+    /// start; None for a walk whose body never waits.
+    fn walk_snaps(&mut self, o: &Origin, groups: &[usize]) -> Result<Option<Vec<u16>>, LowerError> {
+        let Some(w) = self.statics.repeats(self.owner).walks.get(o).copied() else {
+            return Ok(None);
+        };
+        if self.framed() {
+            return Err(self.unsupported("a wait in a `for` body in a task", o));
+        }
+        let mut at = w.snap;
+        let mut out = Vec::new();
+        for &group in groups {
+            out.push(at);
+            self.op(o, Op::ForSnap { group, at });
+            at += self.statics.groups[group].capacity;
+        }
+        if at > w.snap + w.snap_len {
+            return Err(LowerError::Internal(format!(
+                "{}: a walk's snapshot past its bytes",
+                self.m.at(o)
+            )));
+        }
+        Ok(Some(out))
+    }
+
+    /// F1 over slot group `group`, `item` (a local slot) naming each slot;
+    /// with `snap`, a walk whose body waits (walk_snaps).
     pub(crate) fn for_group(
         &mut self,
         o: &Origin,
         item: u32,
         group: usize,
         body: &ast::Block,
+        snap: Option<u16>,
     ) -> Result<BlockId, LowerError> {
         let kind = self.statics.groups[group].kind;
         let b = self.new_block(o);
@@ -317,8 +350,17 @@ impl Lower<'_> {
                 group,
                 body: b,
                 done,
+                snap,
             },
         );
+        let park = snap.and_then(|_| {
+            self.statics
+                .repeats(self.owner)
+                .walks
+                .get(o)
+                .map(|w| w.park)
+        });
+        let outer_park = std::mem::replace(&mut self.walk_park, park);
         self.item = Some((item, kind));
         self.rebase_trail_locals(true);
         self.for_head = Some(head);
@@ -331,6 +373,7 @@ impl Lower<'_> {
         });
         let lowered = self.block(body);
         self.loops.pop();
+        self.walk_park = outer_park;
         lowered?;
         if self.is_open() {
             self.finish(
@@ -366,7 +409,7 @@ impl Lower<'_> {
             if !matches!(inner, LoopExits::Plain { .. }) {
                 return Err(self.unsupported("a `break` or `continue` out of a `race`", o));
             }
-            self.leave_races(o, from)?;
+            self.leave_races(o, from, false)?;
         }
         // Leaving a `suspend others` body ends its suspension at the
         // statement (04 §5, Revision 48), innermost first.

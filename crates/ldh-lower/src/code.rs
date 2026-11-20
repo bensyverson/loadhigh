@@ -163,8 +163,16 @@ pub(crate) struct Lower<'a> {
     pub inlining: Vec<usize>,
     /// Each inlined proc's exit block, innermost last, and whether its
     /// call was inside a `for` body (its `return` leaves only the loops
-    /// the proc opened).
-    pub inline_exits: Vec<(BlockId, bool)>,
+    /// the proc opened); for an awaited task's, how many races were
+    /// being lowered at its `await`, whose trail its exit runs at: a
+    /// `return` in it leaves the races the task entered (tasks.rs).
+    pub inline_exits: Vec<(BlockId, bool, Option<usize>)>,
+    /// How many task `return`s have rejoined their task's trail from a
+    /// later branch (races.rs ▸ task_return).
+    pub task_rejoins: usize,
+    /// While a walk whose body waits is lowered, where its cursor is
+    /// parked across a wait (repeats.rs ▸ WalkBytes).
+    pub walk_park: Option<u16>,
     /// The callable whose routine this is (K1), None for a trail's code.
     pub routine: Option<usize>,
     /// The callables this code calls through K1, first call first.
@@ -250,6 +258,8 @@ impl<'a> Lower<'a> {
             single_refs: HashMap::new(),
             inlining: Vec::new(),
             inline_exits: Vec::new(),
+            task_rejoins: 0,
+            walk_park: None,
             routine: None,
             called: Vec::new(),
             map_calls: Vec::new(),
@@ -546,7 +556,7 @@ impl<'a> Lower<'a> {
                 }
                 // Its own `kill` stops the trail at the statement: the
                 // `finally` bodies of what it is in run first (04 ▸ 4).
-                self.leave_races(o, 0)?;
+                self.leave_races(o, 0, true)?;
                 self.op(o, Op::Kill);
                 self.kills = true;
                 self.finish(o, Term::End(self.end));

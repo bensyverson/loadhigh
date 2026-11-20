@@ -97,7 +97,15 @@ impl Lower<'_> {
         let kind = self.statics.groups[group].kind;
         let (body, done) = (self.new_block(o), self.new_block(o));
         let head = self.here(o);
-        self.finish(o, Term::ForPool { group, body, done });
+        self.finish(
+            o,
+            Term::ForPool {
+                group,
+                body,
+                done,
+                snap: None,
+            },
+        );
         self.item = Some((ITEM, kind));
         self.rebase_trail_locals(true);
         self.for_head = Some(head);

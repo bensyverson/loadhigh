@@ -26,12 +26,95 @@ use crate::statics::visit;
 /// the statement's origin; each range `for` whose body can wait's end,
 /// where it does not fold to a constant (ranges.rs), keyed by the `for`'s
 /// origin; and in a trail's code, each local live across a wait, keyed by
-/// its binder's origin (trail_frames.rs; patterns.md Errata 157).
+/// its binder's origin (trail_frames.rs; patterns.md Errata 157), and each
+/// `every N` handler whose body waits's phase counter, keyed by the
+/// handler's origin (trail_code.rs ▸ every_phase).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Counters {
     pub repeats: HashMap<Origin, (u16, Scalar)>,
     pub ends: HashMap<Origin, (u16, Scalar)>,
     pub locals: HashMap<Origin, crate::trail_frames::TrailLocal>,
+    pub phases: HashMap<Origin, Phase>,
+    pub walks: HashMap<Origin, WalkBytes>,
+}
+
+/// A `for` over a pool or a protocol whose body waits, in a trail's code
+/// (patterns.md Errata 256): where its cursor is parked across a wait
+/// (the item's address and the walk's count, 3 bytes), and where its
+/// snapshot of the walked slots' generations starts, one byte a slot of
+/// every group it can walk, keyed by the `for`'s origin.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct WalkBytes {
+    pub park: u16,
+    pub snap: u16,
+    pub snap_len: u16,
+}
+
+/// An `every N` handler's phase counter, which counts its trigger's ticks
+/// while its body waits (04 §3; question 809 (a)): its offset, its type,
+/// and N.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Phase {
+    pub offset: u16,
+    pub ty: Scalar,
+    pub n: u16,
+}
+
+/// Whether an `every N` handler's body can wait, so its phase is kept in
+/// a counter of its own (an unread construct counts as one).
+pub(crate) fn every_waits(p: &ast::Program, h: &ast::Handler) -> bool {
+    matches!(h.trigger, ast::Trigger::Every(_)) && body_can_wait(p, &h.body.block)
+}
+
+/// The slots a walk over `src` can visit, for its snapshot (WalkBytes):
+/// a named pool's group's, or every group's of a protocol's conforming
+/// kinds; None for a walk over a pool parameter.
+pub(crate) fn walk_slots(
+    m: &crate::model::Model<'_>,
+    groups: &[crate::statics::GroupSrc],
+    src: &ast::ForSource,
+) -> Option<u16> {
+    let held = |f: &dyn Fn(&crate::statics::GroupSrc) -> bool| -> u16 {
+        groups.iter().filter(|g| f(g)).map(|g| g.capacity).sum()
+    };
+    match src {
+        ast::ForSource::Pool { pool, .. } => match pool.kind {
+            ast::ExprKind::Name(ast::Name::Pool(pid)) => Some(held(&|g| g.pool == Some(pid))),
+            _ => None,
+        },
+        ast::ForSource::Protocol { protocol, .. } => {
+            let kinds = crate::protocols::conformers(m, *protocol);
+            Some(held(&|g| kinds.contains(&g.kind)))
+        }
+        _ => None,
+    }
+}
+
+/// Whether any code of the program holds a `cut`.
+pub(crate) fn any_cut(p: &ast::Program) -> bool {
+    let mut found = false;
+    let bodies = p
+        .kinds
+        .iter()
+        .flat_map(|k| std::iter::once(&k.script).chain(k.handlers.iter().map(|h| &h.body)))
+        .chain(
+            p.scenes
+                .iter()
+                .flat_map(|s| std::iter::once(&s.script).chain(s.handlers.iter().map(|h| &h.body))),
+        )
+        .chain(p.callables.iter().map(|c| &c.body));
+    for b in bodies {
+        visit(&b.block, &mut |s| {
+            found |= matches!(s.kind, StmtKind::Cut { .. })
+        });
+    }
+    found
+}
+
+/// The N an `every N` counts, clamped as its trail's timer is
+/// (trail_code.rs ▸ idle_and_end).
+pub(crate) fn every_n(n: u32) -> u16 {
+    n.min(u32::from(u16::MAX - 1)) as u16
 }
 
 impl Counters {
@@ -54,6 +137,8 @@ impl Counters {
         Counters {
             repeats: move_all(self.repeats),
             ends: move_all(self.ends),
+            phases: self.phases,
+            walks: self.walks,
             locals: self
                 .locals
                 .into_iter()
@@ -74,15 +159,36 @@ fn body_can_wait(p: &ast::Program, body: &ast::Block) -> bool {
 
 /// What an owner's trails (`blocks`) keep across waits: [`place_task`]'s
 /// counters (a waiting `repeat`'s, and a looping `await fade`'s,
-/// await_fade.rs) and ends, then their locals live across a wait
-/// (trail_frames.rs), placed from `*next` on.
+/// await_fade.rs) and ends, each waiting walk's bytes (`slots` gives the
+/// slots a walk's source can visit), then their locals live across a
+/// wait (trail_frames.rs), placed from `*next` on.
 pub(crate) fn place<'b>(
     p: &ast::Program,
     blocks: impl IntoIterator<Item = &'b ast::Block>,
+    slots: &dyn Fn(&ast::ForSource) -> Option<u16>,
     next: &mut u16,
 ) -> Counters {
     let blocks: Vec<&ast::Block> = blocks.into_iter().collect();
     let mut out = place_task(p, blocks.iter().copied(), next);
+    for b in &blocks {
+        visit(b, &mut |s| {
+            if let StmtKind::For { source, body } = &s.kind
+                && body_can_wait(p, body)
+                && !out.walks.contains_key(&s.origin)
+                && let Some(n) = slots(source)
+            {
+                out.walks.insert(
+                    s.origin,
+                    WalkBytes {
+                        park: *next,
+                        snap: *next + 3,
+                        snap_len: n,
+                    },
+                );
+                *next += 3 + n;
+            }
+        });
+    }
     // A `when c` handler's last value of `c`, keyed by `c`'s origin
     // (trail_code.rs ▸ when_edge): the handler whose body is the block.
     let handlers = p
@@ -97,6 +203,25 @@ pub(crate) fn place<'b>(
         {
             out.repeats.insert(c.origin, (*next, Scalar::U8));
             *next += 1;
+        }
+        if let ast::Trigger::Every(n) = h.trigger
+            && every_waits(p, h)
+            && blocks.iter().any(|b| std::ptr::eq(*b, &h.body.block))
+            && !out.phases.contains_key(&h.origin)
+        {
+            let n = every_n(n);
+            // It starts at N + 1, as the trail's idle timer would
+            // (trail_code.rs ▸ idle_and_end).
+            let ty = if n < 255 { Scalar::U8 } else { Scalar::U16 };
+            out.phases.insert(
+                h.origin,
+                Phase {
+                    offset: *next,
+                    ty,
+                    n,
+                },
+            );
+            *next += ty.bytes() as u16;
         }
     }
     out.locals = crate::trail_frames::place(p, &blocks, next);
@@ -160,25 +285,34 @@ pub(crate) fn place_task<'b>(
 /// and one byte per byte a local reserves (its leaves depend on the
 /// program's reference form: trail_frames.rs ▸ TrailLocal).
 pub(crate) fn fields(counters: &Counters) -> Vec<ldh_ir::lir::Field> {
-    let mut v: Vec<(u16, Scalar, &str)> = counters
-        .repeats
-        .values()
-        .map(|&(o, ty)| (o, ty, "repeat"))
-        .chain(counters.ends.values().map(|&(o, ty)| (o, ty, "end")))
-        .chain(
-            counters
-                .locals
-                .values()
-                .flat_map(|l| (0..l.bytes).map(move |i| (l.offset + i, Scalar::U8, "local"))),
-        )
-        .collect();
-    v.sort_by_key(|&(o, _, _)| o);
+    let mut v: Vec<(u16, Scalar, &str, i64)> =
+        counters
+            .repeats
+            .values()
+            .map(|&(o, ty)| (o, ty, "repeat", 0))
+            .chain(counters.ends.values().map(|&(o, ty)| (o, ty, "end", 0)))
+            .chain(
+                counters
+                    .phases
+                    .values()
+                    .map(|ph| (ph.offset, ph.ty, "phase", i64::from(ph.n) + 1)),
+            )
+            .chain(counters.walks.values().flat_map(|w| {
+                (0..3 + w.snap_len).map(move |i| (w.park + i, Scalar::U8, "walk", 0))
+            }))
+            .chain(
+                counters.locals.values().flat_map(|l| {
+                    (0..l.bytes).map(move |i| (l.offset + i, Scalar::U8, "local", 0))
+                }),
+            )
+            .collect();
+    v.sort_by_key(|&(o, _, _, _)| o);
     v.into_iter()
-        .map(|(offset, ty, what)| ldh_ir::lir::Field {
+        .map(|(offset, ty, what, start)| ldh_ir::lir::Field {
             name: format!("{what}@{offset}"),
             offset,
             ty,
-            start: 0,
+            start,
             traced: false,
             when: None,
         })

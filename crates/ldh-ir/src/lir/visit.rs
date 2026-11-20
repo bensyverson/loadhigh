@@ -5,6 +5,17 @@
 
 use super::{Block, Cond, Op, Operand, Term, TextPiece};
 
+impl Op {
+    /// Whether this is one of F1's ops on the base a walk saved, which
+    /// a pass may not move or treat as the owner's base.
+    pub fn walks(&self) -> bool {
+        matches!(
+            self,
+            Op::LeaveFor | Op::ForSnap { .. } | Op::ForPark { .. } | Op::ForResume { .. }
+        )
+    }
+}
+
 macro_rules! visit {
     ($name:ident, $cond:ident, $($m:tt)?) => {
         fn $cond(c: & $($m)? Cond, f: &mut dyn FnMut(& $($m)? Operand)) {
@@ -122,7 +133,10 @@ macro_rules! visit {
                         | Op::Fork { .. }
                         | Op::Abort { .. }
                         | Op::FillRows { .. }
-                        | Op::LeaveFor => {}
+                        | Op::LeaveFor
+                        | Op::ForSnap { .. }
+                        | Op::ForPark { .. }
+                        | Op::ForResume { .. } => {}
                     }
                 }
                 match & $($m)? self.term {

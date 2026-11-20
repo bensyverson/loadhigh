@@ -16,9 +16,15 @@ use ldh_ir::lir::{KindStep, Program, Scene, Shape, SiteIx, Trail, Trigger, WalkS
 
 use crate::asm::{Asm, hex};
 
-/// Whether trail `t` is an `every N` record the site freezes.
+/// Whether trail `t` is an `every N` record the site freezes, its timer
+/// the trigger's: one whose body waits counts its phase in its track
+/// block (ldh-lower trail_code.rs ▸ every_phase), and the lowering refuses
+/// it beside a `cut`.
 fn frozen(t: &Trail, site: SiteIx) -> bool {
-    matches!(t.trigger, Trigger::Every(_)) && t.shape == Shape::T && t.frozen_by.contains(&site)
+    matches!(t.trigger, Trigger::Every(_))
+        && t.shape == Shape::T
+        && t.track.is_none()
+        && t.frozen_by.contains(&site)
 }
 
 /// What a scene's walk visits, in order: a scene trail, or a slot of a
