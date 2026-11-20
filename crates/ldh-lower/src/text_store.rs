@@ -14,7 +14,7 @@
 use std::cell::Cell;
 
 use ldh_ir::ast::{self, ExprKind, Glyph, Name, Origin, TemplatePart};
-use ldh_ir::lir::{DescPiece, Op, Operand, TextDesc, TextPiece};
+use ldh_ir::lir::{DescPiece, FixedShow, Op, Operand, TextDesc, TextPiece};
 use ldh_tables::Scalar;
 
 use crate::LowerError;
@@ -93,6 +93,11 @@ pub(crate) enum Shape {
     /// A byte's name: literal `names[v]`.
     Name(Vec<usize>),
     Text,
+    /// A fixed-point value of `bytes` bytes (2 an `fx`, 3 a `px`).
+    Fixed {
+        bytes: u8,
+        show: FixedShow,
+    },
 }
 
 impl Shape {
@@ -100,9 +105,42 @@ impl Shape {
     fn bytes(&self) -> u16 {
         match self {
             Shape::U16 { .. } => 2,
+            Shape::Fixed { bytes, .. } => u16::from(*bytes),
             _ => 1,
         }
     }
+
+    /// The type a copy of such a value is stored as.
+    fn scalar(&self) -> Scalar {
+        match self {
+            Shape::U16 { .. } => Scalar::U16,
+            Shape::Fixed { bytes: 2, .. } => Scalar::Fx,
+            Shape::Fixed { .. } => Scalar::Px,
+            _ => Scalar::U8,
+        }
+    }
+}
+
+/// How a fixed-point hole's format shows it (03 ▸ Templates ▸ Formats;
+/// question 789): none, `+`, `.N`, `0W` or `W`; None for another (the
+/// checker refuses it, D-HOLE-FORMAT).
+fn fixed_show(format: Option<&str>) -> Option<FixedShow> {
+    let digits = |s: &str| {
+        (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| s.parse::<u8>().ok())
+            .flatten()
+    };
+    Some(match format {
+        None => FixedShow::Bare,
+        Some("+") => FixedShow::Plus,
+        Some(f) => match (f.strip_prefix('.'), f.strip_prefix('0')) {
+            (Some(n), _) => {
+                FixedShow::Places(digits(n).filter(|&n| u32::from(n) <= ldh_tables::MAX_DECIMALS)?)
+            }
+            (None, Some(w)) if !w.is_empty() => FixedShow::Zero(digits(w)?),
+            _ => FixedShow::Width(digits(f)?),
+        },
+    })
 }
 
 /// The literal runs and the holes the elaborator's text expression `e`
@@ -114,21 +152,48 @@ fn parts_of(e: &ast::Expr) -> Option<Vec<(usize, &TemplatePart)>> {
     }
 }
 
-/// Whether `e` names a local or a parameter anywhere, so a stored
-/// template copies its value (Revision 245: "directly or as an index").
-fn names_local(e: &ast::Expr) -> bool {
+/// When a stored template's hole is read (04 ▸ A stored text, Revisions
+/// 245 and 302; question 602 (b); ldh-interp text_store.rs ▸
+/// find_source, which this follows).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Held {
+    /// Its value is taken when stored: a local or a parameter, a field of
+    /// one, an element of one at an index known then, or any other
+    /// expression (a sum, a call, a constant), computed then.
+    Now,
+    /// It is a place read when shown: a `var`, a scene's field, or a field
+    /// or element of one at an index known when stored.
+    Live,
+    /// A place read when shown at an index a local gives (only the index
+    /// copied), or a local at an index read when shown (the whole local
+    /// copied): neither built.
+    Mixed,
+}
+
+/// When hole `e` is read.
+fn held(p: &ast::Program, e: &ast::Expr) -> Held {
     match &e.kind {
-        ExprKind::Name(Name::Local(_) | Name::Param(_)) => true,
-        ExprKind::Field { base, .. } => names_local(base),
-        ExprKind::Index { base, index } => names_local(base) || names_local(index),
-        ExprKind::Binary { lhs, rhs, .. } => names_local(lhs) || names_local(rhs),
-        ExprKind::Unary { operand, .. } => names_local(operand),
-        ExprKind::Convert { value, .. } => names_local(value),
-        ExprKind::Call(c) => c.args.iter().any(|a| match a {
-            ast::Arg::Value(v) => names_local(v),
-            ast::Arg::Inout(_) => true,
-        }),
-        _ => false,
+        ExprKind::Name(Name::Local(_) | Name::Param(_)) => Held::Now,
+        ExprKind::Name(Name::Global(g))
+            if p.globals[g.index()].mutability == ast::Mutability::Let =>
+        {
+            Held::Now
+        }
+        ExprKind::Name(_) => Held::Live,
+        ExprKind::Convert { value, .. } => held(p, value),
+        ExprKind::Field { base, .. } if crate::composite::is_composite(&base.ty) => held(p, base),
+        ExprKind::Field { .. } => Held::Live,
+        ExprKind::Index { base, index } => {
+            let at_now = held(p, index) == Held::Now;
+            let known = crate::fold::fold(p, index).is_some();
+            match held(p, base) {
+                Held::Now if at_now => Held::Now,
+                Held::Live if at_now && known => Held::Live,
+                Held::Live if !at_now => Held::Live,
+                _ => Held::Mixed,
+            }
+        }
+        _ => Held::Now,
     }
 }
 
@@ -156,6 +221,11 @@ pub(crate) fn shape_of(
     value: &ast::Expr,
     format: Option<&str>,
 ) -> Result<Shape, String> {
+    if let ast::Type::Scalar(s @ (Scalar::Fx | Scalar::Px)) = value.ty {
+        let show = fixed_show(format).ok_or("a fixed-point hole's format it does not know")?;
+        let bytes = if s == Scalar::Fx { 2 } else { 3 };
+        return Ok(Shape::Fixed { bytes, show });
+    }
     let width = match format {
         None => None,
         Some(f) if !f.starts_with('0') && f.bytes().all(|b| b.is_ascii_digit()) => {
@@ -258,11 +328,7 @@ impl Lower<'_> {
             },
         );
         for (off, shape, hole) in copies {
-            let ty = if shape.bytes() == 2 {
-                Scalar::U16
-            } else {
-                Scalar::U8
-            };
+            let ty = shape.scalar();
             let dst = Operand::Abs {
                 address: stage + 2 + off,
                 ty,
@@ -361,7 +427,17 @@ impl Lower<'_> {
                         ));
                     }
                     let shape = self.hole_shape(value, format.as_deref(), o)?;
-                    if names_local(value) || crate::fold::fold(self.m.p, value).is_some() {
+                    let when = match crate::fold::fold(self.m.p, value) {
+                        Some(_) => Held::Now,
+                        None => held(self.m.p, value),
+                    };
+                    if when == Held::Mixed {
+                        return Err(self.unsupported(
+                            "a stored template's hole indexing a place read when shown by a local, or a local by such a place (question 602 (b))",
+                            o,
+                        ));
+                    }
+                    if when == Held::Now {
                         if shape == Shape::Text {
                             return Err(self.unsupported(
                                 "a stored template copying a text local or parameter (its glyphs)",
@@ -381,6 +457,11 @@ impl Lower<'_> {
                                 offset,
                                 names: names.clone(),
                             },
+                            Shape::Fixed { bytes, show } => DescPiece::CopyFixed {
+                                offset,
+                                bytes: *bytes,
+                                show: *show,
+                            },
                             Shape::Text => unreachable!("refused above"),
                         });
                         let bytes = shape.bytes();
@@ -399,6 +480,11 @@ impl Lower<'_> {
                         Shape::U16 { width } => DescPiece::U16 { address, width },
                         Shape::Name(names) => DescPiece::Name { address, names },
                         Shape::Text => DescPiece::Text { address },
+                        Shape::Fixed { bytes, show } => DescPiece::Fixed {
+                            address,
+                            bytes,
+                            show,
+                        },
                     });
                 }
             }
@@ -457,6 +543,16 @@ impl Lower<'_> {
                 value: self.expr(value)?,
                 names: names.clone(),
             },
+            Shape::Fixed { show, .. } => {
+                let mut v = self.expr(value)?;
+                if v.ty() != shape.scalar() {
+                    v = self.widen(v, shape.scalar(), o)?;
+                }
+                TextPiece::Fixed {
+                    value: v,
+                    show: *show,
+                }
+            }
         })
     }
 }

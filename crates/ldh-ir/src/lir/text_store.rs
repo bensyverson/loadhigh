@@ -41,4 +41,16 @@ pub enum DescPiece {
         offset: u8,
         names: Vec<usize>,
     },
+    /// A fixed-point value of `bytes` bytes (2 an `fx`, 3 a `px`) read
+    /// now (patterns.md Errata 241).
+    Fixed {
+        address: u16,
+        bytes: u8,
+        show: super::FixedShow,
+    },
+    CopyFixed {
+        offset: u8,
+        bytes: u8,
+        show: super::FixedShow,
+    },
 }

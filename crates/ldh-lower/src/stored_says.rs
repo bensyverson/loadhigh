@@ -25,7 +25,9 @@ impl Lower<'_> {
             return Ok(None);
         }
         let address = self.text_address(text)?;
-        self.literals.say_origins.push((address, *o));
+        // The wait this say becomes is the next site (text_waits.rs).
+        let site = self.literals.waits.len();
+        self.literals.say_origins.push((site, *o));
         let mut lines = Vec::new();
         for r in 0..i64::from(rows) {
             lines.push(self.fixed_cell(TEXT_COL, i64::from(at_row) + r, o)?);
@@ -50,7 +52,7 @@ pub(crate) fn fill_stored_says(
 ) -> Result<(), LowerError> {
     let mut waits = std::mem::take(&mut lits.waits);
     let filled = (|| {
-        for w in &mut waits {
+        for (site, w) in waits.iter_mut().enumerate() {
             let TextWaitRun::Say(SayWait {
                 stored: Some(st), ..
             }) = &mut w.run
@@ -58,7 +60,10 @@ pub(crate) fn fill_stored_says(
                 continue;
             };
             let cells = st.lines.clone();
-            let origin = (lits.say_origins.iter().find(|(t, _)| *t == st.text))
+            // Keyed by the say's site, not its text's place: two says of
+            // one text in boxes of two heights lay out their own pages
+            // (review rv173 F5).
+            let origin = (lits.say_origins.iter().find(|(s, _)| *s == site))
                 .map(|&(_, o)| o)
                 .ok_or_else(|| LowerError::Internal("a stored say with no origin".into()))?;
             let mut all = vec![vec![Vec::new()]];
@@ -82,7 +87,7 @@ pub(crate) fn fill_stored_says(
                 for (pi, page) in lines.chunks(rows).enumerate() {
                     let mut ls = Vec::new();
                     for (i, line) in page.iter().enumerate() {
-                        let part = 1_000_000 + (d + 1) * 10_000 + pi * 100 + i;
+                        let part = ((site + 1) << 40) | ((d + 1) << 20) | (pi << 10) | i;
                         ls.push((cells[i], lits.index(origin, part, line.clone())));
                     }
                     laid.push(ls);

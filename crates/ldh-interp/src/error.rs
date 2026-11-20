@@ -109,6 +109,11 @@ pub enum DebugCheck {
     /// whole can show (rulings ▸ Ninety-third round 1, question 603 (a);
     /// text_copies.rs).
     TextTooLong { cells: u32 },
+    /// A text drawn whole (`text … at`, `center`, a menu item, a say's
+    /// line) of more than `limit` glyphs, the language's limit (rulings ▸
+    /// Hundred-eleventh round 2, question 862 (b); 04 §7): the ROM draws
+    /// a text through one queued write from a buffer of that many.
+    DrawnTooLong { glyphs: u32, limit: u32 },
     /// A `say` or `dialog` whose text shows more glyphs than its layer's
     /// hardware map has `cells` (on `dmg` 1,024), the limit a text place's
     /// glyph buffer has: one length limit for every rendered text (rulings

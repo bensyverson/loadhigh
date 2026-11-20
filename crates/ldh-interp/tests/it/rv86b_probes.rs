@@ -80,8 +80,10 @@ fn rv86b_f1_seamless_first_tick_tear_is_counted() {
 }
 
 /// F2. A write charged past B in a tick the implicit cut applies with the
-/// display off (the start scene's tick 0) is applied unbudgeted, yet the
-/// check fires at the write.
+/// display off (the start scene's tick 0) was applied unbudgeted. No text
+/// can be charged past B now: past 128 glyphs it stops with
+/// `text_too_long` (leaf xYDHN2, question 862 (b); this asserted that a
+/// 170-glyph text ran).
 #[test]
 fn rv86b_f2_long_text_at_tick_0_is_flushed_not_refused() {
     let src = format!(
@@ -89,10 +91,19 @@ fn rv86b_f2_long_text_at_tick_0_is_flushed_not_refused() {
         texts(1, 170, 0)
     );
     let r = go(&src, 2);
-    assert!(r.is_ok(), "{:?}", r.err());
+    assert!(
+        matches!(
+            r,
+            Err(ldh_interp::RunError::Debug {
+                check: ldh_interp::DebugCheck::DrawnTooLong { glyphs: 170, .. },
+                ..
+            })
+        ),
+        "{r:?}"
+    );
 }
 
-/// F2, in the `goto` tick, also flushed.
+/// F2, in the `goto` tick: as above, now `text_too_long` (leaf xYDHN2).
 #[test]
 fn rv86b_f2_long_text_in_the_goto_tick() {
     let src = format!(
@@ -100,7 +111,16 @@ fn rv86b_f2_long_text_in_the_goto_tick() {
         texts(1, 170, 0)
     );
     let r = go(&src, 3);
-    assert!(r.is_ok(), "{:?}", r.err());
+    assert!(
+        matches!(
+            r,
+            Err(ldh_interp::RunError::Debug {
+                check: ldh_interp::DebugCheck::DrawnTooLong { glyphs: 170, .. },
+                ..
+            })
+        ),
+        "{r:?}"
+    );
 }
 
 /// F1, the map draw: 04 Revision 24 ▸ The order queues a seamless scene's
@@ -132,32 +152,60 @@ fn rv86b_f1_seamless_map_draw_is_queued() {
 /// the difference; the fix is 453 (a)'s wording, since the interpreter
 /// agrees with the ROM, which never tears here. It now asserts that
 /// agreement: H drains alone in tick 1, the entry in tick 2.)
+///
+/// (Leaf xYDHN2: no text makes such a group now, since 128 glyphs and H
+/// are within B; a 160-glyph text stops with `text_too_long`, question 862
+/// (b).)
 #[test]
 fn rv86b_f3_one_entry_group_over_b() {
     let src = format!(
         "{GAME}scene L {{\n  wait 1\n{}  wait 9\n}}\nstart L\n",
         texts(1, 160, 0)
     );
-    assert_eq!(queue(&src, 3), [(0, 0), (165, 0), (0, 0)]);
+    let r = go(&src, 3);
+    assert!(
+        matches!(
+            r,
+            Err(ldh_interp::RunError::Debug {
+                check: ldh_interp::DebugCheck::DrawnTooLong { glyphs: 160, .. },
+                ..
+            })
+        ),
+        "{r:?}"
+    );
 }
 
-/// An entry charged exactly B: the header drains alone (lag, not a tear),
-/// then the entry.
+/// An entry charged exactly B: no text is one now, since past 128 glyphs
+/// it stops with `text_too_long` (leaf xYDHN2, question 862 (b); this
+/// asserted that the header drained alone, then the entry).
 #[test]
 fn rv86b_ok_entry_exactly_b() {
     let src = format!(
         "{GAME}scene L {{\n  wait 1\n{}  wait 9\n}}\nstart L\n",
         texts(1, 165, 0)
     );
-    assert_eq!(queue(&src, 3), [(0, 0), (170, 0), (0, 0)]);
+    let r = go(&src, 3);
+    assert!(
+        matches!(
+            r,
+            Err(ldh_interp::RunError::Debug {
+                check: ldh_interp::DebugCheck::DrawnTooLong { glyphs: 165, .. },
+                ..
+            })
+        ),
+        "{r:?}"
+    );
 }
 
-/// A group charged exactly B drains in one tick.
+/// A group charged exactly B drains in one tick: H 8 and texts of 128
+/// and 24 glyphs, 133 and 29 (leaf xYDHN2: one text of 157 glyphs, past
+/// question 862 (b)'s 128).
 #[test]
 fn rv86b_ok_group_exactly_b() {
     let src = format!(
-        "{GAME}scene L {{\n  wait 1\n{}  wait 9\n}}\nstart L\n",
-        texts(1, 157, 0)
+        "{GAME}scene L {{\n  wait 1\n{}{}  wait 9\n}}\nstart L\n",
+        texts(1, 128, 0),
+        texts(1, 24, 6)
     );
     assert_eq!(queue(&src, 2), [(0, 0), (0, 0)]);
 }

@@ -116,11 +116,13 @@ macro_rules! visit {
                                     TextPiece::Lit(_) | TextPiece::Stored { .. } => {}
                                     TextPiece::U8(o)
                                     | TextPiece::U16 { value: o, .. }
+                                    | TextPiece::Fixed { value: o, .. }
                                     | TextPiece::Name { value: o, .. } => f(o),
                                 }
                             }
                         }
                         Op::AddrData { .. }
+                        | Op::TableAddr { .. }
                         | Op::Call { .. }
                         | Op::Play(_)
                         | Op::Recycle { .. }

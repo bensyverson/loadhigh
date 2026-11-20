@@ -51,7 +51,8 @@ fn shown(p: &lir::Program, pieces: &[TextPiece]) -> String {
             TextPiece::U8(_)
             | TextPiece::U16 { .. }
             | TextPiece::Name { .. }
-            | TextPiece::Stored { .. } => "{}".to_owned(),
+            | TextPiece::Stored { .. }
+            | TextPiece::Fixed { .. } => "{}".to_owned(),
         })
         .collect()
 }

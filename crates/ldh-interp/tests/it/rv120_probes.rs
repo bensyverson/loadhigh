@@ -90,23 +90,27 @@ fn stop(src: &str) -> Result<(), RunError> {
     outcome(src, 4, &[]).map(|_| ())
 }
 
-/// A text of 512 glyphs from (0, 16) ends exactly at the map's last cell
-/// and runs; from (1, 16) it is one past, TextOutsideMap with its count.
+/// A text of 128 glyphs from (0, 28) ends exactly at the map's last cell
+/// and runs; from (1, 28) it is one past, TextOutsideMap with its count.
+/// (Leaf xYDHN2: this drew 512 glyphs from row 16, past question 862
+/// (b)'s 128.)
 #[test]
 fn rv120_a_text_ending_at_the_maps_last_cell_runs() {
-    assert_eq!(stop(&texts("", "  text a[9] at (0, 16)\n")), Ok(()));
-    match stop(&texts("", "  text a[9] at (1, 16)\n")) {
+    assert_eq!(stop(&texts("", "  text a[7] at (0, 28)\n")), Ok(()));
+    match stop(&texts("", "  text a[7] at (1, 28)\n")) {
         Err(RunError::Debug {
-            check: DebugCheck::TextOutsideMap { glyphs: 512, .. },
+            check: DebugCheck::TextOutsideMap { glyphs: 128, .. },
             ..
         }) => {}
         other => panic!("{other:?}"),
     }
 }
 
-/// A text of 1,024 glyphs through holes of several levels is shown whole
-/// and fits from (0, 0): the stop does not fire a glyph early when the
-/// 1,024th glyph is a hole's last.
+/// A text of 1,024 glyphs through holes of several levels is shown whole:
+/// the render's stop does not fire a glyph early when the 1,024th glyph is
+/// a hole's last, so the text stops with `text_too_long` for its 1,024
+/// glyphs (leaf xYDHN2, question 862 (b); this asserted that it ran), and
+/// one of 128 through holes runs.
 #[test]
 fn rv120_a_template_of_exactly_the_maps_cells_through_holes_runs() {
     assert_eq!(
@@ -114,15 +118,39 @@ fn rv120_a_template_of_exactly_the_maps_cells_through_holes_runs() {
             "",
             "  text \"{a[9]}{a[8]}{a[7]}{a[7]}\" at (0, 0)\n"
         )),
+        Err(RunError::Debug {
+            tick: 0,
+            check: DebugCheck::DrawnTooLong {
+                glyphs: 1024,
+                limit: 128
+            }
+        })
+    );
+    assert_eq!(
+        stop(&texts(
+            "",
+            "  text \"{a[6]}{a[5]}{a[4]}{a[4]}\" at (0, 0)\n"
+        )),
         Ok(())
     );
 }
 
-/// A centered text of exactly 1,024 glyphs at row 0 starts at column 0
-/// and fits.
+/// A centered text of exactly 1,024 glyphs at row 0 stops with
+/// `text_too_long` (leaf xYDHN2, question 862 (b); this asserted that it
+/// fit from column 0); one of 128 glyphs runs.
 #[test]
 fn rv120_a_centered_text_of_exactly_the_maps_cells_runs() {
-    assert_eq!(stop(&texts("", "  center(a[10], 0)\n")), Ok(()));
+    assert_eq!(
+        stop(&texts("", "  center(a[10], 0)\n")),
+        Err(RunError::Debug {
+            tick: 0,
+            check: DebugCheck::DrawnTooLong {
+                glyphs: 1024,
+                limit: 128
+            }
+        })
+    );
+    assert_eq!(stop(&texts("", "  center(a[7], 0)\n")), Ok(()));
 }
 
 /// On a scene's fixed layer, a text past the map's cells stops as

@@ -135,14 +135,17 @@ fn the_next_ticks_group_behind_the_draw_can_tear() {
 }
 
 /// An entry charged past B in the first tick could never drain, exempt
-/// group or not.
+/// group or not; a text of 170 glyphs stops first now, with
+/// `text_too_long` (leaf xYDHN2, question 862 (b); this asserted
+/// `WriteOverBudget`, which no text reaches since 128 glyphs and H are
+/// within B).
 #[test]
 fn an_entry_past_b_in_the_first_tick_is_still_an_error() {
     let src = to_b(&map(8, 20, 18, "ram"), "", &texts(1, 170));
     match shaped(&src, 4) {
         Err(RunError::Debug {
             tick: 2,
-            check: DebugCheck::WriteOverBudget { charge: 175 },
+            check: DebugCheck::DrawnTooLong { glyphs: 170, .. },
         }) => {}
         other => panic!("expected the write's debug check at tick 2, got {other:?}"),
     }
@@ -170,12 +173,14 @@ fn a_map_larger_than_the_hardware_map_is_unsupported() {
 }
 
 /// F2: the new scene's first tick after a plain `goto` is flushed with the
-/// display off, so a write no drain could apply is applied there.
+/// display off, so a group no drain could apply is applied there: three
+/// texts of 128 glyphs and H, 407, past B (leaf xYDHN2: one text of 170
+/// glyphs, past question 862 (b)'s 128).
 #[test]
 fn an_entry_past_b_in_a_plain_starts_first_tick_is_flushed() {
     let src = format!(
         "{GAME}scene A {{\n  wait 1\n  goto B\n}}\nscene B {{\n{}  wait 9\n}}\nstart A\n",
-        texts(1, 170)
+        texts(3, 128)
     );
     assert_eq!(queue(&src, 4), [(0, 0); 4]);
 }

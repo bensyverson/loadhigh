@@ -6534,3 +6534,8 @@
 {"v":1,"rep":"TExM6F","seq":6534,"ts":1795186066564,"actor":"main65","type":"done","task":"yT2iGn","data":{"cascade":false,"criteria_bulk_state":"passed","was_status":"available"}}
 {"v":1,"rep":"TExM6F","seq":6535,"ts":1795186177475,"actor":"main65","type":"done","task":"fhzloS","data":{"cascade":false,"criteria_waived":["blit agrees with the interpreter in an oracle test, and race { } with { } in an allow tear block is no internal error"],"was_status":"available"}}
 {"v":1,"rep":"TExM6F","seq":6536,"ts":1795186177476,"actor":"main65","type":"done","task":"HDo0xa","data":{"cascade":false,"criteria_waived":["rv175's question-917 probes pass under the ruling, and a plain goto's cut shows no more white frames"],"was_status":"available"}}
+{"v":1,"rep":"TExM6F","seq":6537,"ts":1795186303699,"actor":"main65","type":"done","task":"Swijfa","data":{"cascade":false,"criteria_bulk_state":"passed","was_status":"available"}}
+{"v":1,"rep":"TExM6F","seq":6538,"ts":1795186303700,"actor":"main65","type":"unblocked","task":"Z7K7GL","data":{"blocked_id":"Z7K7GL","blocker_id":"Swijfa","reason":"blocker_done"}}
+{"v":1,"rep":"TExM6F","seq":6539,"ts":1795186303701,"actor":"main65","type":"done","task":"rXRbx6","data":{"cascade":false,"criteria_bulk_state":"passed","was_status":"available"}}
+{"v":1,"rep":"TExM6F","seq":6540,"ts":1795186303702,"actor":"main65","type":"done","task":"wENkWA","data":{"cascade":false,"criteria_bulk_state":"passed","was_status":"available"}}
+{"v":1,"rep":"TExM6F","seq":6541,"ts":1795186303738,"actor":"main65","type":"done","task":"ccBk4D","data":{"cascade":false,"criteria_waived":["rv175's red probes pass un-ignored or become checker tests"],"was_status":"available"}}

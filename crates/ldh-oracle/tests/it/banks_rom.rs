@@ -22,7 +22,7 @@ use crate::built_roms::build;
 use crate::support::{Case, gbcli, interpret, workdir};
 
 /// `source` checked and lowered, with the optimization passes or not.
-fn lowered(name: &str, source: &str, optimize: bool) -> Program {
+pub(crate) fn lowered(name: &str, source: &str, optimize: bool) -> Program {
     let parses = vec![ldh_syntax::check(&format!("{name}.ldh"), source)];
     assert!(parses[0].errors().is_empty(), "{:?}", parses[0].errors());
     let checked = ldh_check::check(&parses);
@@ -43,7 +43,7 @@ fn lowered(name: &str, source: &str, optimize: bool) -> Program {
 
 /// The ROM built from `asm` agrees with the interpreter on `source` for
 /// `ticks` ticks.
-fn agrees(
+pub(crate) fn agrees(
     bin: &Path,
     work: &Path,
     name: &str,

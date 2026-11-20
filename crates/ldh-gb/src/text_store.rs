@@ -27,7 +27,10 @@ fn pieces(p: &Program) -> impl Iterator<Item = &TextPiece> {
 
 /// Whether the program shows a stored text or a name.
 pub(crate) fn any(p: &Program) -> bool {
-    !p.text_descs.is_empty()
+    // A program that draws no text has no queue, and no TextLit for
+    // textstore.asm to call: its stored texts are never shown (a table's
+    // or a start value's text in a game that only saves them).
+    p.queue.is_some() && !p.text_descs.is_empty()
         || pieces(p).any(|x| matches!(x, TextPiece::Stored { .. } | TextPiece::Name { .. }))
 }
 
@@ -104,6 +107,27 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
                 DescPiece::CopyU16 { offset, width } => format!("db 7, {offset}, {width}"),
                 DescPiece::CopyName { offset, names } => {
                     format!("db 8, {offset}\n\tdw {}", table(names))
+                }
+                DescPiece::Fixed {
+                    address,
+                    bytes,
+                    show,
+                } => {
+                    let (kind, n) = crate::text::fixed_format(*show);
+                    let widest = show.width(*bytes);
+                    format!(
+                        "db 9\n\tdw {}\n\tdb {widest}, {bytes}, {kind}, {n}",
+                        hex(*address)
+                    )
+                }
+                DescPiece::CopyFixed {
+                    offset,
+                    bytes,
+                    show,
+                } => {
+                    let (kind, n) = crate::text::fixed_format(*show);
+                    let widest = show.width(*bytes);
+                    format!("db 10, {offset}, {widest}, {bytes}, {kind}, {n}")
                 }
             });
         }

@@ -15,6 +15,9 @@
 ;   6 a copied `u8`: db its offset into the copies
 ;   7 a copied `u16`: db its offset, db its width
 ;   8 a copied name: db its offset, dw its names' table
+;   9 a fixed-point value read now: dw its address, db its widest cells,
+;     db its bytes, db its format's kind, db its number (textfixed.asm)
+;  10 a copied fixed-point value: db its offset, then as 9 after the address
 ; A names' table is a word per name, each a literal's address.
 
 SECTION "textstore.asm:@LINE@:stored text words", HRAM
@@ -71,7 +74,11 @@ TextShow::
 	jp z, .cu8
 	dec a
 	jp z, .cu16
-	jp .cname
+	dec a
+	jp z, .cname
+	dec a
+	jp z, .fixed
+	jp .cfixed
 .done
 	pop hl
 .out
@@ -216,6 +223,64 @@ ENDC
 	ld b, a
 	push hl
 	jp .nameat
+
+; A fixed-point value (patterns.md Errata 241): its bytes into hFixRaw,
+; its sign through the third, then shown where its widest fits.
+.fixed
+	ld a, [hl+]
+	ld e, a
+	ld a, [hl+]
+	ld d, a
+.fixedat                    ; DE = the value, HL = its widest cells
+IF DEF(TEXT_FIXED)
+	ld a, [hl+]
+	ldh [hFixW], a          ; the widest, until TextFixed takes its width
+	ld a, [hl+]
+	push hl
+	ld h, d
+	ld l, e
+	ld b, a                 ; B = the value's bytes
+	ld c, LOW(hFixRaw)
+.raw
+	ld a, [hl+]
+	ldh [c], a
+	inc c
+	dec b
+	jr nz, .raw
+	ld b, a
+	ld a, c
+	cp LOW(hFixRaw + 3)
+	jr z, .rawn
+	ld a, b
+	add a
+	sbc a
+	ldh [c], a
+.rawn
+	pop hl
+	ld a, [hl+]
+	ld b, a                 ; B = the format's kind
+	ld a, [hl+]
+	ld c, a                 ; C = its number
+	push hl
+	push bc
+	ldh a, [hFixW]
+	call TsFits
+	pop bc
+	jp c, .stop
+	call TextFixed
+	pop hl
+ENDC
+	jp .next
+.cfixed
+	ld a, [hl+]
+	pop de
+	push de
+	add e
+	ld e, a
+	adc d
+	sub e
+	ld d, a
+	jr .fixedat
 
 ; A = glyphs: carry when fewer cells than that are left before hTextEnd.
 ; A and B die; C, D, E, H and L kept.

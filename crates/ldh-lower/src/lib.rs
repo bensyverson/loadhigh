@@ -103,6 +103,7 @@ mod statics;
 mod stmts;
 mod stored_says;
 mod stream;
+mod table_rows;
 mod tasks;
 mod tear;
 mod text;

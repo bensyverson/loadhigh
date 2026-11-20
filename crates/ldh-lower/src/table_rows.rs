@@ -1,0 +1,141 @@
+//! Tables (03 ▸ Tables; patterns.md Errata 240): a ROM array of the row
+//! record, each row its record's leaves (composite.rs) folded from its
+//! cells, a field no column names from its default. A table read at
+//! constant rows is those folded leaves, constants; at a computed row, the
+//! value cursor is pointed at the table (`TableAddr`, ldh-gb's `Table<n>`,
+//! kept in ROM0) and the chain's index moves it on, as for an array of
+//! records in WRAM (indexed.rs). A row value (`t.Row`) reading a field is
+//! the table's subscript by it, and a row standing for its record is the
+//! whole row. As for an array, the ROM does not check the row, which the
+//! interpreter does.
+
+use ldh_ir::ast::{self, ExprKind, FieldIx, Name, Origin, TableId};
+use ldh_ir::lir::{Op, Operand};
+use ldh_tables::Value;
+
+use crate::LowerError;
+use crate::code::Lower;
+use crate::composite::{fold_leaves_in, leaves, start_leaves};
+use crate::indexed::{Cursor, Seg};
+use crate::refs::RefForm;
+
+/// Table `t`'s type as a value: an array of its row record as long as its
+/// rows (the elaborator's `table_value`).
+pub(crate) fn table_type(p: &ast::Program, t: TableId) -> ast::Type {
+    let d = &p.tables[t.index()];
+    ast::Type::Array(Box::new(ast::Type::Record(d.record)), d.rows.len() as u32)
+}
+
+/// Table `t`'s rows' leaves' values, row after row, or None where a cell
+/// or a default does not fold.
+pub(crate) fn table_values(p: &ast::Program, t: TableId, refs: RefForm) -> Option<Vec<Value>> {
+    let d = &p.tables[t.index()];
+    let record = &p.records[d.record.index()];
+    let mut out = Vec::new();
+    for row in &d.rows {
+        for (fi, f) in record.fields.iter().enumerate() {
+            let cell = d
+                .columns
+                .iter()
+                .position(|c| c.index() == fi)
+                .and_then(|j| row.cells.get(j));
+            match cell.or(f.default.as_ref()) {
+                Some(e) => out.extend(fold_leaves_in(p, e, refs)?),
+                None => out.extend(start_leaves(p, &f.ty, refs)?),
+            }
+        }
+    }
+    Some(out)
+}
+
+/// Table `t` as its bytes in ROM, each leaf low byte first.
+pub(crate) fn table_bytes(p: &ast::Program, t: TableId, refs: RefForm) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    for v in table_values(p, t, refs)? {
+        for i in 0..v.ty().bytes() {
+            bytes.push(((v.raw() >> (8 * i)) & 0xFF) as u8);
+        }
+    }
+    Some(bytes)
+}
+
+impl Lower<'_> {
+    /// The leaves a chain's root gives `resolve`: a table's, through
+    /// `cursor` pointed at it where the chain has a computed index, else
+    /// the root's own.
+    pub(crate) fn chain_root(
+        &mut self,
+        root: &ast::Expr,
+        segs: &[Seg<'_>],
+        cursor: Cursor,
+        o: &Origin,
+    ) -> Result<Vec<Operand>, LowerError> {
+        let ExprKind::Name(Name::Table(t)) = root.kind else {
+            return self.parts(root);
+        };
+        if !self.computed(segs) {
+            return self.table_parts(t, o);
+        }
+        let (place, value) = self
+            .statics
+            .cursors
+            .ok_or_else(|| LowerError::Internal("a table with no cursors".into()))?;
+        let at = match cursor {
+            Cursor::Place => place,
+            Cursor::Value => value,
+        };
+        self.op(
+            o,
+            Op::TableAddr {
+                dst: at,
+                table: t.index(),
+            },
+        );
+        let row = leaves(self.m.p, &table_type(self.m.p, t), self.m.refs)
+            .ok_or_else(|| self.unsupported("a table whose record has no leaves", o))?;
+        Ok(row
+            .iter()
+            .map(|l| Operand::Ind {
+                ptr: at,
+                offset: l.rel,
+                ty: l.ty,
+            })
+            .collect())
+    }
+
+    /// Table `t`'s rows as constants.
+    pub(crate) fn table_parts(&self, t: TableId, o: &Origin) -> Result<Vec<Operand>, LowerError> {
+        let values = table_values(self.m.p, t, self.m.refs)
+            .ok_or_else(|| self.unsupported("a table cell it cannot fold", o))?;
+        Ok(values
+            .into_iter()
+            .map(|v| Operand::Imm {
+                value: v.raw(),
+                ty: v.ty(),
+            })
+            .collect())
+    }
+
+    /// Row `row`'s record of table `t`, or its field `field`: the table's
+    /// subscript by the row.
+    pub(crate) fn row_parts(
+        &mut self,
+        t: TableId,
+        row: &ast::Expr,
+        field: Option<FieldIx>,
+        o: &Origin,
+    ) -> Result<Vec<Operand>, LowerError> {
+        let ty = table_type(self.m.p, t);
+        let record = ast::Type::Record(self.m.p.tables[t.index()].record);
+        let root = ast::Expr {
+            ty: ty.clone(),
+            origin: row.origin,
+            kind: ExprKind::Name(Name::Table(t)),
+        };
+        let mut segs = vec![Seg::Index(&ty, row)];
+        if let Some(f) = field {
+            segs.push(Seg::Field(&record, f));
+        }
+        self.chain_value(&root, &segs, None, o)
+    }
+}

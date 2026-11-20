@@ -143,7 +143,10 @@ mod queue {
 
     #[test]
     fn a_write_charged_past_the_budget_stops_the_run() {
-        // 170 glyphs are charged 175, which no drain of B = 170 reaches.
+        // 170 glyphs would be charged 175, which no drain of B = 170
+        // reaches; a text drawn whole stops past 128 glyphs first, with
+        // `text_too_long` (leaf xYDHN2, question 862 (b); this asserted
+        // `WriteOverBudget`, which no text reaches now).
         let long = "x".repeat(170);
         let src = format!(
             "{GAME}scene Level allow tear {{\n  wait 1\n  text \"{long}\" at (0, 0)\n  wait 9\n}}\nstart Level\n"
@@ -151,7 +154,7 @@ mod queue {
         match shaped(&src, 3, display()) {
             Err(RunError::Debug {
                 tick: 1,
-                check: DebugCheck::WriteOverBudget { charge: 175 },
+                check: DebugCheck::DrawnTooLong { glyphs: 170, .. },
             }) => {}
             other => panic!("expected the write's debug check at tick 1, got {other:?}"),
         }

@@ -162,12 +162,21 @@ fn a_text_of_one_more_glyph_than_the_map_has_cells_stops() {
     );
 }
 
-/// A text of exactly the map's cells, from its first, fits.
+/// A text of exactly the map's cells, from its first, is rendered whole
+/// (the stop does not fire a glyph early) and stops with `text_too_long`,
+/// past 128 glyphs (leaf xYDHN2, question 862 (b); this asserted that it
+/// ran, before the ruling).
 #[test]
 fn a_text_of_exactly_the_maps_cells_runs() {
     assert_eq!(
         stop(&source("", "", "  text a[10] at (0, 0)\n", "")),
-        Ok(())
+        Err(RunError::Debug {
+            tick: 0,
+            check: DebugCheck::DrawnTooLong {
+                glyphs: 1024,
+                limit: 128
+            }
+        })
     );
 }
 

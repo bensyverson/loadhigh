@@ -66,10 +66,25 @@ pub(crate) fn place(
             );
         }
     }
-    // A ring held in a `var` (or a record field below one) moves its
-    // items through the same buffer.
+    // A ring held in a `var`, or in a record wherever one is held (a
+    // proc's local record included: review rv173 F3), moves its items
+    // through the same buffer.
     for &g in &m.vars {
         buf_bytes = buf_bytes.max(item_bytes(m, &m.p.globals[g.index()].ty, 8));
+    }
+    let held =
+        m.p.records
+            .iter()
+            .flat_map(|r| &r.fields)
+            .map(|f| &f.ty)
+            .chain(
+                m.p.unions
+                    .iter()
+                    .flat_map(|u| &u.variants)
+                    .flat_map(|v| v.fields.iter().map(|f| &f.ty)),
+            );
+    for t in held {
+        buf_bytes = buf_bytes.max(item_bytes(m, t, 8));
     }
     if buf_bytes > 0 {
         let buf = crate::statics::place(at, buf_bytes, page);
@@ -183,13 +198,20 @@ impl Lower<'_> {
             return Err(held());
         }
         let item = leaves(self.m.p, elem, self.m.refs).map_or(0, |l| size(&l));
+        // A ring the layout did not size the buffer for (a local of ring
+        // type) is refused by name, not let overrun it.
         let buf = self
             .statics
             .words
             .iter()
-            .find(|w| w.name == "wRingBuf")
+            .find(|w| w.name == "wRingBuf" && w.bytes >= item)
             .map(|w| w.address)
-            .ok_or_else(|| LowerError::Internal("a held ring with no wRingBuf".into()))?;
+            .ok_or_else(|| {
+                self.unsupported(
+                    "a ring held where the layout sizes no buffer for its items",
+                    o,
+                )
+            })?;
         Ok(Some(Ring {
             head,
             items: head + 2,

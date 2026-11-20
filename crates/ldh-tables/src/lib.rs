@@ -31,7 +31,13 @@ mod wrap;
 
 pub use arith::{ArithError, BinOp, SatOp};
 pub use convert::{Narrowing, bit_not, ceil, checked_as, convert, floor, neg, round, shl, shr};
-pub use decimal::{MAX_DECIMALS, fixed_places, fixed_shortest};
+/// The most glyphs a text drawn whole may show (rulings ▸ Hundred-eleventh
+/// round 2, question 862 (b); 04 §7): the ROM's one queued write from
+/// `wTextBuf`, one entry of the drain's copier. One source for both
+/// executors.
+pub const MAX_TEXT_GLYPHS: u16 = 128;
+
+pub use decimal::{MAX_DECIMALS, fixed_places, fixed_shortest, shortest_places};
 pub use linebreak::{BreakClass, Gap, PAIR_CLASSES, PAIR_TABLE, break_allowed, break_class};
 pub use literal::{Literal, LiteralError, fixed_literal};
 pub use rand::{DEFAULT_SEED, RandStream, ZeroSeed, xorshift16};

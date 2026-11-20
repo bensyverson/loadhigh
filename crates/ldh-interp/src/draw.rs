@@ -35,6 +35,7 @@ impl<'a> Exec<'_, 'a> {
         let n = glyphs.as_ref().map_or(0, Vec::len);
         self.fixed_rows_shown(layer, col, row, n)?;
         if let Some(g) = glyphs {
+            self.drawn_whole(&g)?;
             self.queue_text(t.layer, col, row, &g, at)?;
         }
         Ok(Flow::Next)
@@ -101,6 +102,23 @@ impl<'a> Exec<'_, 'a> {
         let length = u16::try_from(n).map_err(|_| outside())?;
         let cells: Vec<Cell> = glyphs.iter().map(|&c| Cell::Glyph(c)).collect();
         self.queue_write(Write { address, length }, Some(&cells))
+    }
+
+    /// A `text` or `center` of `glyphs` past the language's limit for a
+    /// text drawn whole (rulings ▸ Hundred-eleventh round 2, question 862
+    /// (b); 04 §7) stops with `text_too_long`; one past the map's cells is
+    /// left to [`Self::queue_text`]'s `TextPastMap`, as a render stops one
+    /// glyph past them.
+    fn drawn_whole(&self, glyphs: &[char]) -> R<()> {
+        let limit = usize::from(ldh_tables::MAX_TEXT_GLYPHS);
+        if glyphs.len() > limit && glyphs.len() <= self.map_cells() {
+            return Err(DebugCheck::DrawnTooLong {
+                glyphs: u32::try_from(glyphs.len()).unwrap_or(u32::MAX),
+                limit: limit as u32,
+            }
+            .into());
+        }
+        Ok(())
     }
 
     /// The cells of one hardware map, which no text drawn whole may pass
@@ -300,6 +318,7 @@ impl<'a> Exec<'_, 'a> {
                     // width, from column 0 when it is wider (question 451).
                     let width = i64::from(self.model.profile().screen.width_tiles);
                     let col = ((width - g.len() as i64) / 2).max(0);
+                    self.drawn_whole(&g)?;
                     self.queue_text(Some(Layer::Bg), col, row, &g, at)?;
                 }
                 Ok(Flow::Next)

@@ -57,6 +57,17 @@ pub(crate) fn number(
             count.entry(d).or_default();
         }
     }
+    // A fixed-point hole's glyphs, whatever its format (patterns.md
+    // Errata 241; ldh-gb textfixed.asm ▸ GlyphFixed).
+    if ops(code).any(|op| matches!(op, Op::Text { pieces, .. } if pieces.iter().any(|p| matches!(p, TextPiece::Fixed { .. }))))
+        || descs
+            .clone()
+            .any(|d| matches!(d, DescPiece::Fixed { .. } | DescPiece::CopyFixed { .. }))
+    {
+        for c in ('0'..='9').chain(['-', '.', '+', ' ']) {
+            count.entry(c).or_default();
+        }
+    }
     // A `clear`'s cells (patterns.md Errata 230).
     if ops(code).any(|op| matches!(op, Op::FillRows { .. })) {
         count.entry(' ').or_default();

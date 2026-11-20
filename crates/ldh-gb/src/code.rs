@@ -413,6 +413,15 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
                 a.op(format!("ld [{}], a", hex(dst + i as u16)));
             }
         }
+        Op::TableAddr { dst, table } => {
+            if cx.p.tables.get(*table).is_none() {
+                return Err(EmitError::Lir(format!("no table {table}")));
+            }
+            for (i, half) in ["LOW", "HIGH"].iter().enumerate() {
+                a.op(format!("ld a, {half}(Table{table})"));
+                a.op(format!("ld [{}], a", hex(dst + i as u16)));
+            }
+        }
         Op::Call {
             routine,
             live_temps,

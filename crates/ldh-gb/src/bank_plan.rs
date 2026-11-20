@@ -376,8 +376,11 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
     // The other tables: their family's bank where it has room, else the
     // first bank with room. Every table is read through FarRead, so any
     // bank is right; sharing one only keeps a scene's working set together.
+    // A table read through a cursor is no unit: it stays in ROM0
+    // (arrays.rs ▸ cursor_tables).
     let mut tables: Vec<usize> = (0..p.tables.len())
         .filter(|&n| !places.contains_key(&Unit::Table(n)))
+        .filter(|&n| banked.units.iter().any(|(_, u)| *u == Unit::Table(n)))
         .collect();
     tables.sort_by_key(|&n| (std::cmp::Reverse(size(Unit::Table(n))), n));
     for n in tables {

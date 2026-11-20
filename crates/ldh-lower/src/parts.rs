@@ -102,6 +102,8 @@ impl Lower<'_> {
                 }
                 None => return Err(self.unsupported("this record- or vector-typed local", o)),
             },
+            // A table's rows, constants (table_rows.rs).
+            Name::Table(t) => self.table_parts(*t, o)?,
             Name::Builtin(ast::BuiltinValue::Camera) if self.statics.camera.is_some() => {
                 Self::abs_leaves(0, self.statics.camera.as_ref().expect("kept"))
             }
@@ -150,6 +152,14 @@ impl Lower<'_> {
             ExprKind::Name(n) => self.name_parts(n, &e.ty, o),
             ExprKind::Field { base, field } => self.field_parts(base, *field, o),
             ExprKind::Vector { x, y } => Ok(vec![self.expr(x)?, self.expr(y)?]),
+            // A row standing for its record (table_rows.rs).
+            ExprKind::Convert {
+                conversion: ast::Conversion::RowRecord,
+                value,
+            } => match value.ty {
+                ast::Type::Row(t, _) => self.row_parts(t, value, None, o),
+                _ => Err(LowerError::Internal("a row record of no row".into())),
+            },
             // A text stored (text_store.rs).
             ExprKind::Text(_) | ExprKind::Template(_) => self.text_parts(e),
             ExprKind::Call(c) if crate::maps::is_builtin(c, ast::Builtin::PropsAt) => {
@@ -184,6 +194,10 @@ impl Lower<'_> {
         field: ast::FieldIx,
         o: &Origin,
     ) -> Result<Vec<Operand>, LowerError> {
+        // A row reads its row record's field (table_rows.rs).
+        if let ast::Type::Row(t, _) = base.ty {
+            return self.row_parts(t, base, Some(field), o);
+        }
         if !is_composite(&base.ty) {
             if let ExprKind::Name(Name::SelfActor) = base.kind
                 && let ScriptOwner::Kind(k) = self.owner

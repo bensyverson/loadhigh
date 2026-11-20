@@ -6,7 +6,9 @@
 //! no row here needs `HL` twice.
 //! Constant arrays are tables in ROM, `Table<n>`.
 
-use ldh_ir::lir::{ArrayAt, Operand, Program};
+use std::collections::BTreeSet;
+
+use ldh_ir::lir::{ArrayAt, Op, Operand, Program};
 
 use crate::EmitError;
 use crate::asm::{Asm, hex};
@@ -108,8 +110,25 @@ pub(crate) fn store(
     Ok(())
 }
 
+/// The tables some code reads through a cursor (`TableAddr`; patterns.md
+/// Errata 240): its reads are plain loads, with no bank switched in, so
+/// such a table stays in ROM0.
+pub(crate) fn cursor_tables(p: &Program) -> BTreeSet<usize> {
+    p.scripts
+        .iter()
+        .flat_map(|s| &s.blocks)
+        .chain(p.routines.iter().flat_map(|r| &r.blocks))
+        .flat_map(|b| &b.ops)
+        .filter_map(|op| match op {
+            Op::TableAddr { table, .. } => Some(*table),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The constant arrays, each `Table<n>`, in ROM0; in a banked program,
-/// each in a section of its own, which the plan places (banks.rs).
+/// each in a section of its own, which the plan places (banks.rs), but
+/// for one read through a cursor, which stays in ROM0.
 pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
     if p.tables.is_empty() {
         return;
@@ -117,10 +136,15 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
     if !a.bank.banked() {
         a.section(file, 1, "constant arrays", "ROM0");
     }
+    let fixed = cursor_tables(p);
     for (n, t) in p.tables.iter().enumerate() {
         if a.bank.banked() {
             let owner = format!("table {n}");
-            a.unit_section((file, 1, &owner), "ROM0", crate::banks::Unit::Table(n));
+            if fixed.contains(&n) {
+                a.section(file, 1, &owner, "ROM0");
+            } else {
+                a.unit_section((file, 1, &owner), "ROM0", crate::banks::Unit::Table(n));
+            }
         }
         a.label(format!("Table{n}"));
         for chunk in t.chunks(16) {

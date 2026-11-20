@@ -35,18 +35,26 @@ fn queue(src: &str, ticks: u32) -> Vec<(u32, u32)> {
         .collect()
 }
 
-/// A 150-glyph text (155) queued first in the tick: with H, 163 of B, so
-/// no clear entry of 25 drains behind it and the backlog is the clear's.
+/// Texts of 128 and 17 glyphs (133 and 22) queued first in the tick: with
+/// H, 163 of B, so no clear entry of 25 drains behind them and the backlog
+/// is the clear's (leaf xYDHN2: one text of 150 glyphs, past question 862
+/// (b)'s 128).
 fn long_text() -> String {
     long_text_at(0)
 }
 
-/// [`long_text`] from row `row`, on the background: 150 glyphs run on over
-/// five rows (question 451 (c)), more than the fixed layer declares, which
-/// shows only its declared rows and stops a draw on any other (leaf
-/// o3jjsG); a write's charge is the same on either layer.
+/// [`long_text`] from row `row`, on the background: 128 glyphs run on over
+/// four rows (question 451 (c)) and 17 more on the fifth, more than the
+/// fixed layer declares, which shows only its declared rows and stops a
+/// draw on any other (leaf o3jjsG); a write's charge is the same on either
+/// layer.
 fn long_text_at(row: u8) -> String {
-    format!("  text \"{}\" at (0, {row}) on bg\n", "x".repeat(150))
+    format!(
+        "  text \"{}\" at (0, {row}) on bg\n  text \"{}\" at (0, {}) on bg\n",
+        "x".repeat(128),
+        "x".repeat(17),
+        row + 4
+    )
 }
 
 /// The shmup's PAUSE: a one-row top HUD and its overlay row, 2 × 25.

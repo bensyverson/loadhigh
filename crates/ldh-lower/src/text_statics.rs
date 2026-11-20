@@ -1,10 +1,11 @@
-//! Stored texts a start value or a declaration's default holds (text_store.rs;
-//! patterns.md Errata 212): numbered before any code is lowered, so a start
-//! value folds to its descriptor's number, and their descriptors, whose
-//! holes are a `var` read when shown or a constant drawn into a literal.
+//! Stored texts a start value, a declaration's default or a table's cell
+//! holds (text_store.rs; patterns.md Errata 212 and 240): numbered before
+//! any code is lowered, so a start value folds to its descriptor's
+//! number, and their descriptors, whose holes are a `var` read when shown
+//! or a constant drawn into a literal.
 
 use ldh_ir::ast::{self, ExprKind, Glyph, Name, Origin, TemplatePart};
-use ldh_ir::lir::DescPiece;
+use ldh_ir::lir::{DescPiece, FixedShow};
 use ldh_tables::Scalar;
 
 use crate::LowerError;
@@ -37,6 +38,12 @@ pub(crate) fn static_texts<'p>(p: &'p ast::Program) -> Vec<&'p ast::Expr> {
                     add(d);
                 }
             }
+        }
+    }
+    // A table's cells, which its rows in ROM hold (table_rows.rs).
+    for t in &p.tables {
+        for r in &t.rows {
+            r.cells.iter().for_each(&mut add);
         }
     }
     out
@@ -144,6 +151,7 @@ fn static_hole(
                 .and_then(|k| names.get(k))
                 .map(|&n| lits.pieces[n].clone())
                 .ok_or_else(|| refuse("a constant hole past its names"))?,
+            Shape::Fixed { show, .. } => fixed_shown(v.raw(), *show).chars().collect(),
             Shape::Text => return Err(refuse("a top-level template's text hole of a constant")),
         };
         return Ok(DescPiece::Lit(lits.index(o, part, shown)));
@@ -156,7 +164,31 @@ fn static_hole(
         Shape::U16 { width } => DescPiece::U16 { address, width },
         Shape::Name(names) => DescPiece::Name { address, names },
         Shape::Text => DescPiece::Text { address },
+        Shape::Fixed { bytes, show } => DescPiece::Fixed {
+            address,
+            bytes,
+            show,
+        },
     })
+}
+
+/// What a fixed-point hole of raw `raw` shows by `show`, for a constant
+/// drawn into a literal: the interpreter's text_format.rs ▸ number, on
+/// ldh-tables decimal.rs's decimals.
+fn fixed_shown(raw: i64, show: FixedShow) -> String {
+    let bare = ldh_tables::fixed_shortest(raw);
+    match show {
+        FixedShow::Bare => bare,
+        FixedShow::Places(n) => ldh_tables::fixed_places(raw, u32::from(n)),
+        FixedShow::Width(w) => format!("{bare:>w$}", w = usize::from(w)),
+        FixedShow::Zero(w) => {
+            let (sign, body) = bare.split_at(usize::from(bare.starts_with('-')));
+            let zeros = usize::from(w).saturating_sub(bare.len());
+            format!("{sign}{}{body}", "0".repeat(zeros))
+        }
+        FixedShow::Plus if bare.starts_with('-') => bare,
+        FixedShow::Plus => format!("+{bare}"),
+    }
 }
 
 /// The fixed address of the place `e` reads: a `var`, a scene's field (the

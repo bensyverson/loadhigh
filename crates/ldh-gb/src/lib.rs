@@ -309,6 +309,9 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     if text::has_u16_holes(p) {
         embed(&mut a, text::TEXT16);
     }
+    if text::has_fixed_holes(p) {
+        embed(&mut a, text::TEXTFIXED);
+    }
     if text_store::any(p) {
         embed(&mut a, text_store::STORE);
     }

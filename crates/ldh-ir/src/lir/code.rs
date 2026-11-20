@@ -214,6 +214,11 @@ pub enum Op {
     /// K2 for a constant record: the two bytes at `dst` = the address of
     /// these bytes, kept in ROM (never across a 256-byte page).
     AddrData { dst: u16, bytes: Vec<u8> },
+    /// The two bytes at `dst` = the address of constant table `table`'s
+    /// first byte (an index of [`super::Program::tables`]), for a read of
+    /// a table's rows through a cursor (patterns.md Errata 240). Such a
+    /// table is kept in ROM0, which every bank sees.
+    TableAddr { dst: u16, table: usize },
     /// K1: call routine `routine` (an index of [`super::Program::routines`]),
     /// its arguments already in its frame; `live_temps` bytes of
     /// temporaries from `Tmp` 0 are kept across it, as [`Op::Emit`] keeps
@@ -493,6 +498,42 @@ pub enum TextPiece {
     /// number, then its copies; [`super::TextDesc`]), shown as it shows now.
     /// Not an operand: the passes never see the read.
     Stored { address: u16 },
+    /// A fixed-point hole, `value` an `fx` or a `px`, shown by `show`
+    /// (patterns.md Errata 241).
+    Fixed { value: Operand, show: FixedShow },
+}
+
+/// How a fixed-point hole shows (03 ▸ Templates ▸ Formats; question 789;
+/// ldh-tables decimal.rs, which both executors share).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FixedShow {
+    /// The shortest decimal that reads back.
+    Bare,
+    /// `{x:.N}`: N decimals, rounded half away from zero.
+    Places(u8),
+    /// `{x:W}`: the bare decimal right-aligned in W cells by spaces.
+    Width(u8),
+    /// `{x:0W}`: the bare decimal zero-padded to W cells after its sign.
+    Zero(u8),
+    /// `{x:+}`: the bare decimal, `+` before one with no `-`.
+    Plus,
+}
+
+impl FixedShow {
+    /// The most cells a hole of a `bytes`-byte value (2 an `fx`, 3 a
+    /// `px`) shows so: a whole part of at most 4 or 6 cells, its sign
+    /// included (`-128`, `-32768`), and `.` with its decimals.
+    pub fn width(self, bytes: u8) -> u16 {
+        let whole: u16 = if bytes == 2 { 4 } else { 6 };
+        let bare = whole + 4;
+        match self {
+            FixedShow::Bare | FixedShow::Plus => bare,
+            FixedShow::Places(0) => whole,
+            FixedShow::Places(n) => whole + 1 + u16::from(n),
+            FixedShow::Width(w) | FixedShow::Zero(w) => bare.max(u16::from(w)),
+        }
+    }
 }
 
 fn is_zero(n: &u8) -> bool {

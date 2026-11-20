@@ -3,7 +3,7 @@
 //! figures as constants, each literal piece as its length and glyph
 //! numbers, and the digits' glyphs for a `u8` hole.
 
-use ldh_ir::lir::{BLANK_TILE, DescPiece, FIRST_GLYPH, Op, Program, TextPiece};
+use ldh_ir::lir::{BLANK_TILE, DescPiece, FIRST_GLYPH, FixedShow, Op, Program, TextPiece};
 
 use crate::EmitError;
 use crate::asm::{Asm, hex};
@@ -22,6 +22,7 @@ fn has_piece(p: &Program, u16_hole: bool) -> bool {
     let in_desc = p.text_descs.iter().flatten().any(|d| match d {
         DescPiece::U8 { .. } | DescPiece::CopyU8 { .. } => !u16_hole,
         DescPiece::U16 { .. } | DescPiece::CopyU16 { .. } => true,
+        DescPiece::Fixed { .. } | DescPiece::CopyFixed { .. } => !u16_hole,
         _ => false,
     });
     in_desc
@@ -34,6 +35,7 @@ fn has_piece(p: &Program, u16_hole: bool) -> bool {
                 matches!(op, Op::Text { pieces, .. } if pieces.iter().any(|x| match x {
                     TextPiece::U8(_) => !u16_hole,
                     TextPiece::U16 { .. } => true,
+                    TextPiece::Fixed { .. } => !u16_hole,
                     TextPiece::Lit(_) | TextPiece::Name { .. } | TextPiece::Stored { .. } => false,
                 }))
             })
@@ -51,6 +53,37 @@ pub(crate) fn has_u16_holes(p: &Program) -> bool {
 
 /// `TextU16`'s routine, embedded where a `u16` hole is shown.
 pub(crate) const TEXT16: &str = include_str!("text16.asm");
+
+/// `TextFixed`'s routine, embedded where a fixed-point hole is shown.
+pub(crate) const TEXTFIXED: &str = include_str!("textfixed.asm");
+
+/// Whether a fixed-point hole is shown (textfixed.asm).
+pub(crate) fn has_fixed_holes(p: &Program) -> bool {
+    p.text_descs
+        .iter()
+        .flatten()
+        .any(|d| matches!(d, DescPiece::Fixed { .. } | DescPiece::CopyFixed { .. }))
+        || p.scripts
+            .iter()
+            .flat_map(|s| &s.blocks)
+            .chain(p.routines.iter().flat_map(|r| &r.blocks))
+            .flat_map(|b| &b.ops)
+            .any(|op| {
+                matches!(op, Op::Text { pieces, .. }
+                    if pieces.iter().any(|x| matches!(x, TextPiece::Fixed { .. })))
+            })
+}
+
+/// A fixed-point format as textfixed.asm's kind and number.
+pub(crate) fn fixed_format(show: FixedShow) -> (u8, u8) {
+    match show {
+        FixedShow::Bare => (0, 0),
+        FixedShow::Places(n) => (1, n),
+        FixedShow::Width(w) => (2, w),
+        FixedShow::Zero(w) => (3, w),
+        FixedShow::Plus => (4, 0),
+    }
+}
 
 /// The constants queue.asm reads, before the hardware layer.
 pub fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
@@ -107,6 +140,9 @@ pub fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     if has_holes(p) {
         a.op("DEF TEXT_U8 EQU 1");
     }
+    if has_fixed_holes(p) {
+        a.op("DEF TEXT_FIXED EQU 1");
+    }
     if has_u16_holes(p) {
         a.op("DEF TEXT_U16 EQU 1");
         // A right-aligned hole's padding: the font's space, else the
@@ -147,6 +183,29 @@ pub fn data(a: &mut Asm, p: &Program, file: &str) {
         a.label("GlyphDigits:");
         a.op(format!("db {}", digits.join(", ")));
     }
+    if has_fixed_holes(p) {
+        // textfixed.asm's codes: the digits, `-`, `.`, `+`, ` `.
+        let glyphs: Vec<String> = ('0'..='9')
+            .chain(['-', '.', '+', ' '])
+            .map(|d| {
+                p.font.iter().position(|&c| c == d).map_or_else(
+                    || BLANK_TILE.to_string(),
+                    |n| (usize::from(FIRST_GLYPH) + n).to_string(),
+                )
+            })
+            .collect();
+        a.label("GlyphFixed:");
+        a.op(format!("db {}", glyphs.join(", ")));
+        // The fewest places that read back, by the fraction's byte.
+        a.label("FixShortest:");
+        for row in (0..256i64).collect::<Vec<_>>().chunks(32) {
+            let places: Vec<String> = row
+                .iter()
+                .map(|&f| ldh_tables::shortest_places(f).to_string())
+                .collect();
+            a.op(format!("db {}", places.join(", ")));
+        }
+    }
 }
 
 /// K9: the pieces into `wTextBuf`, then one queued write from `address`.
@@ -161,21 +220,23 @@ pub fn text(
         a.op("call TearOptIn");
     }
     a.op("call TextStart");
-    if pieces.iter().any(|x| matches!(x, TextPiece::Stored { .. })) {
-        // A stored text stops before the cells the other pieces may take
-        // (textstore.asm ▸ TsFits).
-        let max = p.queue.as_ref().map_or(0, |q| u32::from(q.max_text));
-        let others: u32 = pieces.iter().map(|x| width(p, x)).sum();
-        let room = max
-            .checked_sub(others)
-            .ok_or_else(|| EmitError::Lir("a text's pieces past its buffer".into()))?;
-        a.op(format!("ld hl, wTextBuf + {room}"));
-        a.op("ld a, l");
-        a.op("ldh [hTextEnd], a");
-        a.op("ld a, h");
-        a.op("ldh [hTextEnd + 1], a");
-    }
-    for piece in pieces {
+    let max = p.queue.as_ref().map_or(0, |q| u32::from(q.max_text));
+    for (k, piece) in pieces.iter().enumerate() {
+        if let TextPiece::Stored { .. } = piece {
+            // A stored text stops before the cells the pieces after it may
+            // take at their widest (textstore.asm ▸ TsFits); the pieces
+            // before it are counted as written, at hTextPtr (review rv173
+            // F4: all of them were counted at their widest).
+            let after: u32 = pieces[k + 1..].iter().map(|x| width(p, x)).sum();
+            let room = max
+                .checked_sub(after)
+                .ok_or_else(|| EmitError::Lir("a text's pieces past its buffer".into()))?;
+            a.op(format!("ld hl, wTextBuf + {room}"));
+            a.op("ld a, l");
+            a.op("ldh [hTextEnd], a");
+            a.op("ld a, h");
+            a.op("ldh [hTextEnd + 1], a");
+        }
         match piece {
             TextPiece::Lit(i) => {
                 let glyphs = p
@@ -212,6 +273,22 @@ pub fn text(
                 a.op(format!("ld hl, {}", hex(*address)));
                 a.op("call TextShowTop");
             }
+            TextPiece::Fixed { value, show } => {
+                let bytes = value.ty().bytes() as u16;
+                for i in 0..bytes {
+                    load_byte(a, value, i);
+                    a.op(format!("ldh [hFixRaw + {i}], a"));
+                }
+                if bytes == 2 {
+                    // Its sign through the third byte.
+                    a.op("add a");
+                    a.op("sbc a");
+                    a.op("ldh [hFixRaw + 2], a");
+                }
+                let (kind, n) = fixed_format(*show);
+                a.op(format!("ld bc, {}", u16::from(kind) << 8 | u16::from(n)));
+                a.op("call TextFixed");
+            }
         }
     }
     a.op(format!("ld bc, {}", hex(address)));
@@ -227,6 +304,7 @@ fn width(p: &Program, x: &TextPiece) -> u32 {
         TextPiece::U8(_) => 3,
         TextPiece::U16 { width, .. } => u32::from(*width).max(5),
         TextPiece::Name { names, .. } => names.iter().map(|&n| lit(n)).max().unwrap_or(0),
+        TextPiece::Fixed { value, show } => u32::from(show.width(value.ty().bytes() as u8)),
         TextPiece::Stored { .. } => 0,
     }
 }

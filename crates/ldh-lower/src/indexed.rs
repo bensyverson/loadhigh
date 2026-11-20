@@ -37,7 +37,7 @@ pub(crate) const CURSOR_VALUE: &str = "wCursorV";
 
 /// Whether the program can need the cursors: it declares an array of
 /// records, unions or arrays, or a record or union holding an array (a
-/// chain's computed index lands below a field).
+/// chain's computed index lands below a field), or a table.
 pub(crate) fn needs_cursors(p: &ast::Program) -> bool {
     let fields = p
         .records
@@ -64,7 +64,9 @@ pub(crate) fn needs_cursors(p: &ast::Program) -> bool {
                 .flat_map(|c| c.params.iter().map(|p| &p.ty)),
         )
         .any(has_compound_array);
-    held || declared
+    // A table's rows at a computed index are read through the value
+    // cursor (table_rows.rs).
+    held || declared || !p.tables.is_empty()
 }
 
 /// One step of a chain below its root.
@@ -370,7 +372,7 @@ impl Lower<'_> {
         let mark = self.next_temp;
         let computed = self.computed(segs);
         let indexes = self.chain_indexes(segs, o)?;
-        let parts = self.parts(root)?;
+        let parts = self.chain_root(root, segs, Cursor::Value, o)?;
         let found = self.resolve(parts, segs, &indexes, Cursor::Value, o)?;
         if !computed && dst.is_none() {
             // Places at fixed addresses, which no cursor moves.
@@ -458,7 +460,7 @@ impl Lower<'_> {
                 let indexes = self.chain_indexes(&segs, o)?;
                 let segs_p = place_segs(place);
                 let indexes_p = self.chain_indexes(&segs_p, o)?;
-                let parts = self.parts(root)?;
+                let parts = self.chain_root(root, &segs, Cursor::Value, o)?;
                 let src = self.resolve(parts, &segs, &indexes, Cursor::Value, o)?;
                 let root_p = self.place_root(place)?;
                 let dst = self.resolve(root_p, &segs_p, &indexes_p, Cursor::Place, o)?;

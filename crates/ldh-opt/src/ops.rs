@@ -177,6 +177,7 @@ pub fn effect(op: &Op) -> Effect {
         | Op::Shift { .. }
         | Op::Addr { .. }
         | Op::AddrData { .. }
+        | Op::TableAddr { .. }
         | Op::PropsAt { .. }
         | Op::TileAt { .. }
         | Op::LoadAt { .. } => Effect::None,
@@ -219,6 +220,7 @@ pub fn reads(op: &Op) -> Vec<&Operand> {
                     TextPiece::Lit(_) | TextPiece::Stored { .. } => {}
                     TextPiece::U8(o)
                     | TextPiece::U16 { value: o, .. }
+                    | TextPiece::Fixed { value: o, .. }
                     | TextPiece::Name { value: o, .. } => v.push(o),
                 }
             }
@@ -277,6 +279,7 @@ pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
                     TextPiece::Lit(_) | TextPiece::Stored { .. } => {}
                     TextPiece::U8(o)
                     | TextPiece::U16 { value: o, .. }
+                    | TextPiece::Fixed { value: o, .. }
                     | TextPiece::Name { value: o, .. } => f(o, Slot::Other),
                 }
             }
@@ -356,10 +359,12 @@ pub fn writes(op: &Op) -> Vec<Operand> {
         | Op::PartPending { dst: ok, .. }
         | Op::TextWaitStep { done: ok, .. } => vec![ok.clone()],
         Op::TextWaitResult { tag, index, .. } => vec![tag.clone(), index.clone()],
-        Op::Addr { dst, .. } | Op::AddrData { dst, .. } => vec![Operand::Abs {
-            address: *dst,
-            ty: Scalar::U16,
-        }],
+        Op::Addr { dst, .. } | Op::AddrData { dst, .. } | Op::TableAddr { dst, .. } => {
+            vec![Operand::Abs {
+                address: *dst,
+                ty: Scalar::U16,
+            }]
+        }
         _ => Vec::new(),
     }
 }

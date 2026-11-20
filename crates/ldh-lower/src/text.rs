@@ -18,7 +18,7 @@ use crate::text_store::Shape;
 
 /// The most glyphs one text writes: one entry of the drain's copier
 /// (64 pairs of bytes, spike S3's), and what `wTextBuf` holds.
-pub(crate) const MAX_TEXT: u16 = 128;
+pub(crate) const MAX_TEXT: u16 = ldh_tables::MAX_TEXT_GLYPHS;
 
 /// The glyphs a `u8` hole can show: up to three decimal digits.
 const U8_DIGITS: u16 = 3;
@@ -44,9 +44,9 @@ pub(crate) struct Literals {
     names: HashMap<Vec<char>, usize>,
     /// The staging values the statement being lowered has taken.
     pub stage: u16,
-    /// Each `say` of a stored text's text address and origin
-    /// (text_waits.rs ▸ fill_stored_says).
-    pub say_origins: Vec<(u16, Origin)>,
+    /// Each `say` of a stored text's wait site and origin
+    /// (stored_says.rs ▸ fill_stored_says).
+    pub say_origins: Vec<(usize, Origin)>,
 }
 
 impl Literals {
@@ -322,6 +322,7 @@ impl Lower<'_> {
                 .map(|&n| glyph_count(self.literals.pieces[n].len()))
                 .max()
                 .unwrap_or(0),
+            Shape::Fixed { bytes, show } => show.width(*bytes),
             Shape::Text => 0,
         }
     }

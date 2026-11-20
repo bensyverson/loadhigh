@@ -19,11 +19,19 @@ const SHORTEST_MAX: u32 = 3;
 /// 0, and `-` before a negative value. `1/256` shows `0.004`, `26/256`
 /// `0.1`, `384/256` `1.5`, `768/256` `3`.
 pub fn fixed_shortest(raw: i64) -> String {
+    let d = shortest_places(raw);
+    fixed_places(raw, d)
+}
+
+/// The places [`fixed_shortest`] shows raw `raw` with: the fewest, 0 to
+/// 3, whose nearest decimal reads back. It depends on the fraction's
+/// byte alone (the ROM's table, ldh-gb textfixed.asm ▸ FixShortest), and
+/// the decimal it picks never carries into the whole part.
+pub fn shortest_places(raw: i64) -> u32 {
     let m = i128::from(raw).abs();
-    let d = (0..SHORTEST_MAX)
+    (0..SHORTEST_MAX)
         .find(|&d| reads_back(nearest(m, d), d) == m)
-        .unwrap_or(SHORTEST_MAX);
-    signed(raw < 0, nearest(m, d), d)
+        .unwrap_or(SHORTEST_MAX)
 }
 
 /// Raw `raw` (in 256ths) with exactly `places` decimals, rounded half away

@@ -190,51 +190,71 @@ impl Lower<'_> {
     }
 }
 
-/// The constant arrays the code reads at a computed index, each its
-/// elements' bytes, low byte first, in first-read order; each `LoadAt` of
-/// one renumbered from its global's id to its table's index; folded in
-/// the program's reference form `refs`.
+/// What a constant table in ROM holds: a top-level `let` array's elements
+/// (`LoadAt`), or a table's rows (`TableAddr`; table_rows.rs).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Held {
+    Global(usize),
+    Table(usize),
+}
+
+/// The constant arrays and tables the code reads at a computed index,
+/// each its bytes, low byte first, in first-read order; each `LoadAt` of
+/// one renumbered from its global's id, and each `TableAddr` from its
+/// table's, to its table's index; folded in the program's reference form
+/// `refs`.
 pub(crate) fn number_tables(
     p: &ast::Program,
     refs: crate::refs::RefForm,
     code: &mut [crate::code::ScriptCode],
 ) -> Result<Vec<Vec<u8>>, LowerError> {
-    let mut globals: Vec<usize> = Vec::new();
+    let mut held: Vec<Held> = Vec::new();
     let mut tables = Vec::new();
     for c in code.iter_mut() {
         for b in &mut c.blocks {
             for op in &mut b.ops {
-                let Op::LoadAt {
-                    array: ArrayAt::Rom(g),
-                    ..
-                } = op
-                else {
-                    continue;
+                let (key, n) = match op {
+                    Op::LoadAt {
+                        array: ArrayAt::Rom(g),
+                        ..
+                    } => (Held::Global(*g), g),
+                    Op::TableAddr { table, .. } => (Held::Table(*table), table),
+                    _ => continue,
                 };
-                let n = match globals.iter().position(|x| x == g) {
+                *n = match held.iter().position(|x| *x == key) {
                     Some(n) => n,
                     None => {
-                        let values = p.globals[*g]
-                            .value
-                            .as_ref()
-                            .and_then(|v| crate::composite::fold_leaves_in(p, v, refs))
-                            .ok_or_else(|| LowerError::Internal("a table it cannot fold".into()))?;
-                        let mut bytes = Vec::new();
-                        for v in values {
-                            for i in 0..v.ty().bytes() {
-                                bytes.push(((v.raw() >> (8 * i)) & 0xFF) as u8);
+                        let bytes = match key {
+                            Held::Global(g) => global_bytes(p, g, refs),
+                            Held::Table(t) => {
+                                crate::table_rows::table_bytes(p, ast::TableId(t as u32), refs)
                             }
                         }
-                        globals.push(*g);
+                        .ok_or_else(|| LowerError::Internal("a table it cannot fold".into()))?;
+                        held.push(key);
                         tables.push(bytes);
-                        globals.len() - 1
+                        held.len() - 1
                     }
                 };
-                *g = n;
             }
         }
     }
     Ok(tables)
+}
+
+/// A top-level `let` array's elements' bytes, low byte first.
+fn global_bytes(p: &ast::Program, g: usize, refs: crate::refs::RefForm) -> Option<Vec<u8>> {
+    let values = p.globals[g]
+        .value
+        .as_ref()
+        .and_then(|v| crate::composite::fold_leaves_in(p, v, refs))?;
+    let mut bytes = Vec::new();
+    for v in values {
+        for i in 0..v.ty().bytes() {
+            bytes.push(((v.raw() >> (8 * i)) & 0xFF) as u8);
+        }
+    }
+    Some(bytes)
 }
 
 /// The effect player's tables follow the constant arrays: each of its
@@ -245,7 +265,8 @@ pub(crate) fn move_tables(code: &mut crate::code::ScriptCode, first: usize) {
             if let Op::LoadAt {
                 array: ArrayAt::Rom(k),
                 ..
-            } = op
+            }
+            | Op::TableAddr { table: k, .. } = op
             {
                 *k += first;
             }
