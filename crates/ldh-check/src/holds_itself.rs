@@ -115,23 +115,26 @@ fn graph(program: &CheckedProgram<'_>) -> Vec<Decl> {
     for (file, item, name, record) in items {
         let mut holds = Vec::new();
         if record {
-            let sigs = syms.records.get(name).map_or(&[][..], Vec::as_slice);
+            let sigs = by_name(syms.records.get(name).map_or(&[][..], Vec::as_slice));
             for f in item.record_fields() {
-                if let Some(e) = edge(f, sigs, name, &target) {
+                if let Some(e) = edge(f, &sigs, name, &target) {
                     holds.push(e);
                 }
             }
         } else {
-            let variants = syms.unions.get(name).map_or(&[][..], Vec::as_slice);
+            // Indexed by name, so a union of many variants, or a variant of
+            // many fields, is read in linear time (review rv157 F1). The
+            // first of a name wins, as `find` gave.
+            let mut variants: HashMap<&str, &[FieldSig<'_>]> = HashMap::new();
+            for v in syms.unions.get(name).map_or(&[][..], Vec::as_slice) {
+                variants.entry(v.name).or_insert(v.fields.as_slice());
+            }
             for v in item.variants() {
                 let vname = v.name().map_or("", |n| n.text);
-                let sigs = variants
-                    .iter()
-                    .find(|s| s.name == vname)
-                    .map_or(&[][..], |s| s.fields.as_slice());
+                let sigs = by_name(variants.get(vname).copied().unwrap_or(&[]));
                 let owner = format!("{name}.{vname}");
                 for f in v.fields() {
-                    if let Some(e) = edge(f, sigs, &owner, &target) {
+                    if let Some(e) = edge(f, &sigs, &owner, &target) {
                         holds.push(e);
                     }
                 }
@@ -148,16 +151,25 @@ fn graph(program: &CheckedProgram<'_>) -> Vec<Decl> {
     decls
 }
 
+/// Fields `sigs` by name, the first of a name kept.
+fn by_name<'s, 'a>(sigs: &'s [FieldSig<'a>]) -> HashMap<&'s str, &'s FieldSig<'a>> {
+    let mut m = HashMap::with_capacity(sigs.len());
+    for s in sigs {
+        m.entry(&*s.name).or_insert(s);
+    }
+    m
+}
+
 /// Field `f` of `owner` (`Q`, `U.A`) as an edge, when its type, as the
 /// symbols resolved it among `sigs`, holds a declaration `target` finds.
 fn edge(
     f: Param<'_>,
-    sigs: &[FieldSig<'_>],
+    sigs: &HashMap<&str, &FieldSig<'_>>,
     owner: &str,
     target: &impl Fn(&Ty) -> Option<usize>,
 ) -> Option<Edge> {
     let name = f.name()?.text;
-    let sig = sigs.iter().find(|s| s.name == name)?;
+    let sig = sigs.get(name)?;
     let to = target(&sig.ty)?;
     Some(Edge {
         to,

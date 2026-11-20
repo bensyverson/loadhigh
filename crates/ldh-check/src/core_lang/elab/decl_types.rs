@@ -48,6 +48,12 @@ impl<'a> Elab<'a, '_> {
         let [head] = path.as_slice() else {
             return None;
         };
+        // Only an imported name can be ambiguous; the span, whose column is
+        // counted along its line, is made only for one (review rv157 F1: a
+        // union of thousands of variants on one line went quadratic).
+        if self.syms_here().def(head.text) != Some(crate::symbols::Def::Imported) {
+            return None;
+        }
         let span = self.files[at.file.0 as usize].span(head.token.start, head.token.end());
         let d = self.syms_here().ambiguous_use(head.text, span)?;
         self.report_moved(vec![d]);

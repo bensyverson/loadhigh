@@ -71,6 +71,7 @@ mod rv138_probes;
 mod rv140_probes;
 mod rv142_probes;
 mod rv145_probes;
+mod rv157_probes;
 mod rv22;
 mod rv25;
 mod rv25_probes;

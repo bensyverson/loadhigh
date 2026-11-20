@@ -179,8 +179,11 @@ impl<'a> Decls<'a, '_> {
     /// `owner` (`enum Dir`, `union Act`, `record Point`, `part hat of
     /// sprite lead`).
     pub fn names_twice(&mut self, names: &[Name<'a>], owner: &str) {
-        for (i, n) in names.iter().enumerate() {
-            if names[..i].iter().any(|m| m.text == n.text) {
+        // A set, not a scan of the earlier names: a union may have many
+        // thousands of variants (review rv157 F1).
+        let mut seen = std::collections::HashSet::with_capacity(names.len());
+        for n in names {
+            if !seen.insert(n.text) {
                 self.report(
                     Code::MemberTwice,
                     n.token.start,
