@@ -3,7 +3,7 @@
 //! so where table `t` has a row written with no name the hole is refused,
 //! at its expression, wherever the template is: shown at once or stored.
 //! `{k as u8}` shows its index; a hole with a format is D-HOLE-FORMAT's,
-//! which takes a width on a row (what it shows is question 890).
+//! which refuses a number's format on a row (question 890 (b)).
 
 fn all(src: &str) -> Vec<String> {
     let parse = ldh_syntax::check("t.ldh", src);
@@ -83,7 +83,9 @@ start S
 
 #[test]
 fn the_remedys_cast_and_a_formatted_hole_are_not_this_codes() {
-    let src = scene("  let r = 1 as cs.Row\n  text \"{r as u8} {r:3}\" at (0, 0)\n");
+    // `{r:3}` was clean here until question 890 (b): it is D-HOLE-FORMAT's
+    // now (hole_row_format.rs), so only the cast's holes stay.
+    let src = scene("  let r = 1 as cs.Row\n  text \"{r as u8} {r as u8:3}\" at (0, 0)\n");
     assert_eq!(all(&src), Vec::<String>::new());
 }
 

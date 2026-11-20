@@ -24,7 +24,9 @@ fn all(src: &str) -> Vec<String> {
 /// `settile` through it is D-TILE-AT-TILESETS, once for the handle (03 ▸
 /// Asset handles, Revision 122; review rv60 F5). This test read the map
 /// as untyped, and both calls clean, as Revision 42 had it; the elaborator
-/// holds no untyped value, and typed the map a bare `map` already.
+/// holds no untyped value, and typed the map a bare `map` already. Since
+/// question 891 (b) the map itself is refused too, D-MAP-NO-TILESET; the
+/// bare-map typing stays what the `settile` reads.
 #[test]
 fn a_map_whose_kinds_two_tilesets_both_declare_is_a_bare_map() {
     assert_eq!(
@@ -32,6 +34,7 @@ fn a_map_whose_kinds_two_tilesets_both_declare_is_a_bare_map() {
             "tiles a (x, y)\ntiles b (x, y)\nmap m cell 8 legend { '.': x } \"\"\"\n.\n\"\"\"\nproc p() {\n  settile(m, 0, 0, a.x)\n  settile(m, 0, 0, b.y)\n}\n",
         ),
         [
+            "D-MAP-NO-TILESET: map m has no known tileset: a and b both declare every kind of its legend :3",
             "D-TILE-AT-TILESETS: settile(m, …): m is a map of any tileset (a, b); a tile kind needs one; and 1 more place in proc p :7"
         ]
     );
@@ -46,6 +49,7 @@ fn a_map_whose_kinds_no_one_tileset_declares_is_a_bare_map() {
             "tiles ts (empty, wall)\ntiles other (rock)\nmap m cell 8 legend { '.': empty, '#': rock } \"\"\"\n#.\n\"\"\"\nproc p() {\n  settile(m, 0, 0, other.rock)\n  settile(m, 0, 0, ts.wall)\n}\n",
         ),
         [
+            "D-MAP-NO-TILESET: map m has no known tileset: no one tileset declares every kind of its legend (empty, rock) :3",
             "D-TILE-AT-TILESETS: settile(m, …): m is a map of any tileset (ts, other); a tile kind needs one; and 1 more place in proc p :7"
         ]
     );

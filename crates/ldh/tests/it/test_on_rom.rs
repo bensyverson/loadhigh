@@ -175,7 +175,7 @@ fn a_mutant_rom_is_reported_as_a_divergence_with_its_tick_and_field() {
     let mchecked = ldh_check::check(&mparses);
     assert!(mchecked.runnable().is_some());
     let (lir, asm) =
-        ldh::build::lower_and_emit("g.ldh", &mchecked, &ldh_opt::Passes::default()).unwrap();
+        ldh::build::lower_and_emit(&bin, "g.ldh", &mchecked, &ldh_opt::Passes::default()).unwrap();
     let rom = work.join("g.gb");
     if let Err(e) = ldh_gbcli::build_asm(&bin, &work.join("build"), &asm, &rom) {
         panic!("{e:?}");

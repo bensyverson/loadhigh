@@ -237,6 +237,10 @@ const EXAMPLES: &[(&str, &str)] = &[
         include_str!("../text/codes/D-LEGEND-SPAWN-SINGLE.md"),
     ),
     (
+        "D-MAP-NO-TILESET",
+        include_str!("../text/codes/D-MAP-NO-TILESET.md"),
+    ),
+    (
         "D-DEFAULT-SPAWNS-OWN-KIND",
         include_str!("../text/codes/D-DEFAULT-SPAWNS-OWN-KIND.md"),
     ),

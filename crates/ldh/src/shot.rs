@@ -25,11 +25,6 @@ pub struct ShotFile {
     pub height: u16,
 }
 
-/// The gbcli `ldh` converts with: `LDH_GBCLI`, else `gbcli` on PATH.
-fn gbcli() -> PathBuf {
-    std::env::var_os("LDH_GBCLI").map_or_else(|| PathBuf::from("gbcli"), PathBuf::from)
-}
-
 /// The folder a game's asset paths resolve against: PATH when it is a
 /// folder, else the file's.
 pub fn root(path: &str) -> PathBuf {
@@ -47,11 +42,17 @@ pub fn root(path: &str) -> PathBuf {
 /// converted by gbcli; a game with none, or one the checker refused (which
 /// does not run), needs no gbcli.
 pub fn art(path: &str, typed: Option<&Program>) -> Result<Art, CliError> {
-    art_for(path, typed, "--shot")
+    art_for(&crate::build::gbcli(), path, typed, "--shot")
 }
 
-/// [`art`] for `purpose`, which its errors name (`--shot`, `ldh build`).
-pub fn art_for(path: &str, typed: Option<&Program>, purpose: &str) -> Result<Art, CliError> {
+/// [`art`] converted by the gbcli at `binary`, for `purpose`, which its
+/// errors name (`--shot`, `ldh build`).
+pub fn art_for(
+    binary: &Path,
+    path: &str,
+    typed: Option<&Program>,
+    purpose: &str,
+) -> Result<Art, CliError> {
     let Some(typed) = typed else {
         return Ok(Art::default());
     };
@@ -67,7 +68,7 @@ pub fn art_for(path: &str, typed: Option<&Program>, purpose: &str) -> Result<Art
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
     let work = std::env::temp_dir().join(format!("ldh-shot-{}-{nanos}", std::process::id()));
-    let art = ldh_assets::convert(&gbcli(), &plan, &work);
+    let art = ldh_assets::convert(binary, &plan, &work);
     let _ = std::fs::remove_dir_all(&work);
     art.map_err(|e| error(e, purpose))
 }
@@ -129,7 +130,7 @@ pub fn placement_for(
     let (art, purpose) = match art {
         Some(art) => (art, "--shot"),
         None if typed.assets.iter().any(|a| !a.parts.is_empty()) => {
-            converted = art_for(path, Some(typed), PARTED)?;
+            converted = art_for(&crate::build::gbcli(), path, Some(typed), PARTED)?;
             (&converted, PARTED)
         }
         None => return Ok(ldh_interp::Placement::default()),

@@ -14,7 +14,7 @@ template's holes are filled when it is shown.
 Holes: {n} digits, {n:3} width 3, {n:03} zero-padded, {n:+} signed, {b}
 true or false, {v} an fx or px as the shortest decimal that reads back
 (0.1, 0.004), {v:.2} rounded to 2 places (0 to 8), {e} an enum value's or
-row's name, {s.name} a text field. A hole shown at once holds any
+row's name (no format; {r as u8:3} pads a row's number), {s.name} a text field. A hole shown at once holds any
 expression but a proc call (rand too): let it first. A literal brace is
 \{ or \}. A template is stored wherever it is not the operand of say,
 text ... at or a menu item (a let, a field, an argument, a result), and a

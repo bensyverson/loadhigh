@@ -17,7 +17,7 @@
 //! sprite has no data and no gap.
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::ast::{ItemKind, Node};
+use ldh_syntax::ast::{Item, ItemKind, Node};
 use ldh_syntax::{NodeKind, Parse, Token, TokenKind};
 
 use super::Elab;
@@ -193,7 +193,7 @@ impl Elab<'_, '_> {
                 let node = Node::new(item.syntax(), item.source_text());
                 let name = item.name().map_or("", |n| n.text);
                 match item.kind {
-                    ItemKind::Map => self.map_refusals(parse, node, name),
+                    ItemKind::Map => self.map_refusals(parse, &item, node, name),
                     ItemKind::Sprite => {
                         self.size_refusal(parse, node, item.kind, name);
                         self.anim_refusals(parse, node, name);
@@ -287,8 +287,87 @@ impl Elab<'_, '_> {
         self.report_moved(vec![d]);
     }
 
-    fn map_refusals(&mut self, parse: &Parse, node: Node<'_>, name: &str) {
+    /// D-MAP-NO-TILESET's cause and remedy for map `name`, when its tileset
+    /// is not known (rulings ▸ Hundred-fourteenth round 2, question 891
+    /// (b)): it writes no `tiles` option (one naming no tileset is
+    /// D-UNKNOWN-NAME's), and no one tileset declares every kind of its
+    /// legend, or two or more do (tiles.rs ▸ build reads the map's tileset
+    /// the same way).
+    fn tileset_fault(&self, item: &Item<'_>, name: &str) -> Option<(String, String)> {
+        if crate::tiles::tiles_option_name(item).is_some() || self.decls.map_sets.contains_key(name)
+        {
+            return None;
+        }
+        let mut kinds = crate::tiles::legend_kinds(item.syntax(), item.source_text());
+        let mut seen = std::collections::HashSet::new();
+        kinds.retain(|k| seen.insert(*k));
+        let sets = self.decls.syms.tiles.tileset_kinds();
+        let mut fits: Vec<&str> = sets
+            .iter()
+            .filter(|(_, ks)| kinds.iter().all(|k| ks.contains(k)))
+            .map(|(s, _)| *s)
+            .collect();
+        fits.sort_unstable();
+        let mut all: Vec<&str> = sets.keys().copied().collect();
+        all.sort_unstable();
+        let join = |names: &[&str], last: &str| match names {
+            [rest @ .., one] if !rest.is_empty() => format!("{} {last} {one}", rest.join(", ")),
+            _ => names.join(""),
+        };
+        let write = "write tiles NAME in the map's options";
+        Some(match (kinds.first(), fits.len()) {
+            (None, _) => (
+                "its legend names no tile kind to find one by".to_owned(),
+                format!("{write}, naming the tileset its legend's kinds come from"),
+            ),
+            (Some(first), _) if all.is_empty() => (
+                format!("no tileset declares {first}, its legend's first kind"),
+                format!(
+                    "declare a tileset of the legend's kinds, tiles NAME ({}), and {}",
+                    kinds.join(", "),
+                    write
+                ),
+            ),
+            (Some(_), 0) => (
+                format!(
+                    "no one tileset declares every kind of its legend ({})",
+                    kinds.join(", ")
+                ),
+                format!(
+                    "{write}, naming one of {}, or declare every kind in one tileset",
+                    join(&all, "or")
+                ),
+            ),
+            _ => (
+                format!(
+                    "{} {} every kind of its legend",
+                    join(&fits, "and"),
+                    if fits.len() == 2 {
+                        "both declare"
+                    } else {
+                        "all declare"
+                    }
+                ),
+                {
+                    let options: Vec<String> = fits.iter().map(|s| format!("tiles {s}")).collect();
+                    let options: Vec<&str> = options.iter().map(String::as_str).collect();
+                    format!("write {} in the map's options", join(&options, "or"))
+                },
+            ),
+        })
+    }
+
+    fn map_refusals(&mut self, parse: &Parse, item: &Item<'_>, node: Node<'_>, name: &str) {
         let mut diags = Vec::new();
+        if let (Some(n), Some((why, fix))) = (item.name(), self.tileset_fault(item, name)) {
+            let at = parse.span(n.token.start, n.token.end());
+            let d = Diagnostic::from_catalog(
+                Code::MapNoTileset,
+                at,
+                &[("map", name), ("why", &why), ("fix", &fix)],
+            );
+            diags.push(d.expect("08's template for D-MAP-NO-TILESET"));
+        }
         for f in map_faults(node, name) {
             let mut args: Vec<(&str, &str)> = Vec::new();
             if f.code == Code::MapOption {

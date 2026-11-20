@@ -1221,3 +1221,7 @@ Ben took every recommendation (asked through the session's question dialog).
 
 1. **Question 890 (b)**, as recommended (Ben: "Sounds reasonable"): a formatted hole of a table row (`{r:3}`) is refused by the checker, as an enum's `{e:3}` is.
 2. **Question 891 (b)** (Ben: "Yes, we should refuse"): a map whose tileset is not known is refused by the checker, so no executor meets a map whose legend's spawns the typed AST lost.
+
+## Hundred-fifteenth round: the copy of a text local in a stored template (2026-11-20, sixty-sixth session)
+
+1. **A stored template copying a text local or parameter** (leaf `yQCnCW` (3), 39 programs in `scripts/build_survey.py`), as recommended (Ben chose "128 glyphs, as 862 (b)"): the ROM copies the text's glyphs when the template is stored, into a copy of up to 128 glyphs per copied text value, the bound question 862 (b) set for a text; a text that can run longer is refused by name.

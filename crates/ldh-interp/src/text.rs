@@ -141,7 +141,10 @@ impl HoleKind {
     }
 }
 
-/// What a hole the interpreter does not draw yet stops with.
+/// What a hole the interpreter does not draw yet stops with. A name (an
+/// enum's, `Dir`'s or a row's) with a format no longer reaches it from a
+/// checked program (D-HOLE-FORMAT, question 890 (b)); the arm stays as the
+/// stop for any kind this reader has no case for.
 pub const HOLE_KIND: &str = "a text hole of this type";
 /// The stops of a text the renderer cannot draw yet, which a run with no
 /// `display` in its record does not queue rather than stop on (draw.rs ▸

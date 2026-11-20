@@ -824,6 +824,11 @@ catalog! {
         "{fix}",
         [("map", "level"), ("problem", "declares both ram and edits 64"),
          ("fix", "keep one: ram keeps every cell in RAM, edits 64 logs up to 64 changes to a ROM map")];
+    MapNoTileset = "D-MAP-NO-TILESET", Never,
+        "map {map} has no known tileset: {why}",
+        "{fix}",
+        [("map", "stage1"), ("why", "no tileset declares floor, its legend's first kind"),
+         ("fix", "declare a tileset of the legend's kinds, tiles NAME (floor), and write tiles NAME in the map's options")];
     LegendNoTile = "D-LEGEND-NO-TILE", Never,
         "legend entry {ch} of map {map} names no tile kind, so no part says what its cells show",
         "name the tile under it: {entry}",

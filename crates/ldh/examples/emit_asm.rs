@@ -19,7 +19,7 @@ fn main() {
     };
     let made = ldh::game::load(path, None).and_then(|g| {
         let checked = ldh::game::check(path, &g)?;
-        ldh::build::lower_and_emit(path, &checked, &passes)
+        ldh::build::lower_and_emit(&ldh::build::gbcli(), path, &checked, &passes)
     });
     match made {
         Ok((_, asm)) => print!("{asm}"),

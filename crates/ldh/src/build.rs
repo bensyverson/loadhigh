@@ -86,8 +86,10 @@ struct Built<'a> {
     layout: String,
 }
 
-/// The gbcli `ldh` builds with: `LDH_GBCLI`, else `gbcli` on PATH.
-pub(crate) fn gbcli() -> PathBuf {
+/// The gbcli `ldh` runs: `LDH_GBCLI`, else `gbcli` on PATH. Its one lookup:
+/// the build, the art conversion, `--shot`, `measure` and `test --on rom`
+/// all take it from here.
+pub fn gbcli() -> PathBuf {
     std::env::var_os("LDH_GBCLI").map_or_else(|| PathBuf::from("gbcli"), PathBuf::from)
 }
 
@@ -159,7 +161,7 @@ pub(crate) fn build_rom(
     start: Option<&str>,
 ) -> Result<BuiltRom, CliError> {
     remove_outputs(rom)?;
-    let (lir, mut asm) = lower_and_emit_from(path, checked, passes, start)?;
+    let (lir, mut asm) = lower_and_emit_from(&gbcli(), path, checked, passes, start)?;
     if let Some(dir) = rom.parent() {
         std::fs::create_dir_all(dir).map_err(|e| io_error(dir, &e))?;
     }
@@ -230,17 +232,19 @@ fn manifest_at(g: &game::Game, checked: &Checked<'_>) -> crate::build_rom0::Mani
 /// emitted: its LIR and the RGBDS assembly ldh-gb wrote for it, which
 /// `crates/ldh/examples/emit_asm.rs` prints.
 pub fn lower_and_emit(
+    gbcli: &Path,
     path: &str,
     checked: &Checked<'_>,
     passes: &ldh_opt::Passes,
 ) -> Result<(ldh_ir::lir::Program, String), CliError> {
-    lower_and_emit_from(path, checked, passes, None)
+    lower_and_emit_from(gbcli, path, checked, passes, None)
 }
 
 /// [`lower_and_emit`], powering on in scene `start` where it names one:
 /// the boot's scene index, which nothing else in the LIR reads (ldh-gb
 /// lifecycle.rs).
 pub fn lower_and_emit_from(
+    gbcli: &Path,
     path: &str,
     checked: &Checked<'_>,
     passes: &ldh_opt::Passes,
@@ -253,7 +257,7 @@ pub fn lower_and_emit_from(
     // ROM draws what the interpreter's shot draws (09 ▸ How the language
     // references assets: a sprite without `from` reads
     // assets/sprites/<name>.png, and a missing file stops the build).
-    let art = crate::shot::art_for(path, checked.runnable(), "ldh build")?;
+    let art = crate::shot::art_for(gbcli, path, checked.runnable(), "ldh build")?;
     let parts = crate::shot::parts_for(checked.runnable(), &art, "ldh build")?;
     let (sheets, pictures) = match checked.runnable() {
         Some(typed) => (

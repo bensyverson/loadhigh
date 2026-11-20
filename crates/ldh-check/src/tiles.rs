@@ -176,7 +176,7 @@ pub(crate) fn tiles_option_unknown(
 
 /// The tile kinds a map's legend names, each entry's first word: `empty`
 /// in `'@': empty spawn Hero`, none in `'w': spawn Walker`.
-fn legend_kinds<'a>(item: &'a ldh_syntax::SyntaxNode, source: &'a str) -> Vec<&'a str> {
+pub(crate) fn legend_kinds<'a>(item: &'a ldh_syntax::SyntaxNode, source: &'a str) -> Vec<&'a str> {
     item.descendants()
         .into_iter()
         .filter(|d| d.kind == NodeKind::LegendEntry)

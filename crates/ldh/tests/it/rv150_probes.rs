@@ -201,8 +201,13 @@ fn a_32k_games_flat_measuring_asm_is_its_own_asm() {
     let path = path.display().to_string();
     let g = ldh::game::load(&path, None).expect("loads");
     let checked = ldh::game::check(&path, &g).expect("checks");
-    let (_, asm) = ldh::build::lower_and_emit(&path, &checked, &ldh_opt::Passes::all())
-        .unwrap_or_else(|e| panic!("{e:?}"));
+    let (_, asm) = ldh::build::lower_and_emit(
+        &ldh::build::gbcli(),
+        &path,
+        &checked,
+        &ldh_opt::Passes::all(),
+    )
+    .unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(ldh_gb::flat_measuring_asm(&asm).trim_end(), asm.trim_end());
 }
 

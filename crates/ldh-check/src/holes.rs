@@ -75,8 +75,23 @@ fn fixed(ty: &Ty) -> bool {
     matches!(ty, Ty::Fx | Ty::Px | Ty::FixedLit)
 }
 
+/// A row shows its name, so no format that takes a number fits it (rulings
+/// ▸ Hundred-fourteenth round 1); the integer a cast makes does.
 fn number(ty: &Ty) -> bool {
-    fixed(ty) || matches!(ty, Ty::Int(_) | Ty::IntLit(_) | Ty::Index(..) | Ty::Row(..))
+    fixed(ty) || matches!(ty, Ty::Int(_) | Ty::IntLit(_) | Ty::Index(..))
+}
+
+/// `e` cast to the integer `int`, parenthesized where it is more than a name
+/// or a field path.
+fn cast_of(e: &str, int: &str) -> String {
+    let plain = e
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.');
+    if plain {
+        format!("{e} as {int}")
+    } else {
+        format!("({e}) as {int}")
+    }
 }
 
 /// The holes that would fit a value of type `ty`, written with its
@@ -93,6 +108,14 @@ fn choices(e: &str, ty: &Ty) -> String {
         formats.push(ONE_PLACE);
     }
     let bare = format!("{{{e}}}");
+    if let Ty::Row(_, int) = ty {
+        let cast = cast_of(e, &int.to_string());
+        let list: Vec<String> = ["3", "03", "+"]
+            .iter()
+            .map(|f| format!("{{{cast}:{f}}}"))
+            .collect();
+        return format!("{} or {bare}", list.join(", "));
+    }
     if formats.is_empty() {
         return bare;
     }

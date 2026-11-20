@@ -5,10 +5,13 @@
 
 use super::core_elab_stmts::{probe, typed};
 
-/// A one-cell map asset named `name`.
+/// A one-cell map asset named `name`, of tileset `ts` (a map whose tileset
+/// is not known is refused, D-MAP-NO-TILESET, question 891 (b)).
 fn map(name: &str) -> String {
-    format!("map {name} cell 8 ram legend {{ '.': empty }} \"\"\"\n.\n\"\"\"\n")
+    format!("map {name} tiles ts cell 8 ram legend {{ '.': empty }} \"\"\"\n.\n\"\"\"\n")
 }
+
+const TS: &str = "tiles ts (empty)\n";
 
 #[track_caller]
 fn has(t: &str, want: &str) {
@@ -55,7 +58,7 @@ fn a_setting_no_part_designs_is_a_defect() {
 #[test]
 fn a_scene_map_is_a_map_expression() {
     let t = typed(&format!(
-        "{}scene S {{\n  map room\n  wait 1\n}}\nstart S",
+        "{TS}{}scene S {{\n  map room\n  wait 1\n}}\nstart S",
         map("room")
     ));
     has(&t, "map room");
@@ -64,7 +67,7 @@ fn a_scene_map_is_a_map_expression() {
 #[test]
 fn a_scene_map_may_index_an_array_of_maps() {
     let t = typed(&format!(
-        "{}{}let LEVELS: map[2] = [a, b]\nvar n: u8 = 0\nscene S {{\n  map LEVELS[n]\n  wait 1\n}}\nstart S",
+        "{TS}{}{}let LEVELS: map[2] = [a, b]\nvar n: u8 = 0\nscene S {{\n  map LEVELS[n]\n  wait 1\n}}\nstart S",
         map("a"),
         map("b")
     ));

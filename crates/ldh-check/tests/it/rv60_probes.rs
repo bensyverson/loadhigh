@@ -255,11 +255,24 @@ fn rv60_map_of_no_known_tileset_agrees() {
     };
     let sets = "tiles forest (grass, rock)\ntiles cave (rock, grass)\nmap lvx cell 8 ram legend { '.': rock } \"\"\"\n.\n\"\"\"\n";
     let at = format!("{sets}proc p() {{\n  let k = tile_at(lvx, 0, 0)\n}}\n");
-    assert_eq!(codes(today(&at)), ["D-TILE-AT-TILESETS"], "{at}");
-    assert_eq!(core(&at), Vec::<String>::new(), "{at}");
+    // Question 891 (b): the map itself is refused as well (D-MAP-NO-TILESET).
+    assert_eq!(
+        codes(today(&at)),
+        ["D-MAP-NO-TILESET", "D-TILE-AT-TILESETS"],
+        "{at}"
+    );
+    assert_eq!(codes(core(&at)), ["D-MAP-NO-TILESET"], "{at}");
     let into = format!("{sets}proc q(m: cave.Map) {{ }}\nproc p() {{\n  q(lvx)\n}}\n");
-    assert_eq!(codes(today(&into)), ["D-TYPE-MISMATCH"], "{into}");
-    assert_eq!(codes(core(&into)), ["D-TYPE-MISMATCH"], "{into}");
+    assert_eq!(
+        codes(today(&into)),
+        ["D-MAP-NO-TILESET", "D-TYPE-MISMATCH"],
+        "{into}"
+    );
+    assert_eq!(
+        codes(core(&into)),
+        ["D-MAP-NO-TILESET", "D-TYPE-MISMATCH"],
+        "{into}"
+    );
     // A scene's `map LET[i]` whose `let` is no array of maps is refused
     // at the setting: the elaborator's D-TYPE-MISMATCH, the checker's
     // since the cut-over (leaf kVipam), where today's walk read the map as

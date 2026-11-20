@@ -22,7 +22,7 @@ fn beside(name: &str, game: &str, rom_src: &str) -> Option<Vec<TestReport>> {
     let mchecked = ldh_check::check(&mparses);
     let mtyped = mchecked.runnable().expect("the ROM's source checks");
     let (lir, asm) =
-        ldh::build::lower_and_emit(ART_AT, &mchecked, &ldh_opt::Passes::default()).unwrap();
+        ldh::build::lower_and_emit(&bin, ART_AT, &mchecked, &ldh_opt::Passes::default()).unwrap();
     let rom = work.join("g.gb");
     if let Err(e) = ldh_gbcli::build_asm(&bin, &work.join("build"), &asm, &rom) {
         panic!("{e:?}");

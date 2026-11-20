@@ -107,7 +107,7 @@ impl<'a> Elab<'a, '_> {
     /// Hundred-tenth round 1, question 837 (c)): it shows the row's name,
     /// and where `t` has a row written with none it is refused, whichever
     /// row the value is, since the checker cannot tell. A formatted hole is
-    /// D-HOLE-FORMAT's (what it shows is question 890).
+    /// D-HOLE-FORMAT's (question 890 (b)).
     #[inline(never)]
     fn unnamed_row(&mut self, value: &Typed, t: TableId, w: IndexWidth) {
         let table = self.decls.tables.name(t.0);

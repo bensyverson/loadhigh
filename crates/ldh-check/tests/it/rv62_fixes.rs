@@ -200,14 +200,19 @@ fn a_legend_kind_no_tileset_declares_is_unknown_in_the_maps_tileset() {
 
 #[test]
 fn a_legend_without_the_option_names_its_tileset_or_none() {
-    // 03 Revision 122: a map whose legend's kinds no one tileset declares
-    // (none does, or two do) is a bare `map`, not refused; nor is a legend
-    // in a program of no tileset.
-    clean(&[("t.ldh", &map("", "'.': lava"))]);
-    clean(&[(
-        "t.ldh",
-        "map lv cell 8 ram legend { '.': empty } \"\"\"\n.\n\"\"\"\n",
-    )]);
+    // A map whose legend's kinds no one tileset declares (none does, or two
+    // do), and one in a program of no tileset, were bare maps (03 Revision
+    // 122); since question 891 (b) each is refused, D-MAP-NO-TILESET.
+    let none = map("", "'.': lava");
+    let files = [("t.ldh", none.as_str())];
+    let want = "D-MAP-NO-TILESET map lv has no known tileset: no one tileset declares every kind of its legend (lava) | write tiles NAME in the map's options, naming one of cave or forest, or declare every kind in one tileset";
+    assert_eq!(today_bare(&files), [want], "{none}");
+    assert_eq!(core(&files), [want], "{none}");
+    let bare = "map lv cell 8 ram legend { '.': empty } \"\"\"\n.\n\"\"\"\n";
+    let files = [("t.ldh", bare)];
+    let want = "D-MAP-NO-TILESET map lv has no known tileset: no tileset declares empty, its legend's first kind | declare a tileset of the legend's kinds, tiles NAME (empty), and write tiles NAME in the map's options";
+    assert_eq!(today_bare(&files), [want], "{bare}");
+    assert_eq!(core(&files), [want], "{bare}");
 }
 
 #[test]
@@ -229,9 +234,13 @@ fn legends_of_the_maps_own_tileset_check() {
 }
 
 #[test]
-fn a_legend_of_two_tilesets_kinds_without_the_option_stays_a_bare_map() {
-    // 03 Revision 122: such a map is a handle of any tileset, not refused.
-    clean(&[("t.ldh", &map("", "'.': rock, ',': grass"))]);
+fn a_legend_of_two_tilesets_kinds_without_the_option_is_refused() {
+    // Was a bare map (03 Revision 122); question 891 (b) refuses it.
+    let src = map("", "'.': rock, ',': grass");
+    let files = [("t.ldh", src.as_str())];
+    let want = "D-MAP-NO-TILESET map lv has no known tileset: no one tileset declares every kind of its legend (rock, grass) | write tiles NAME in the map's options, naming one of cave or forest, or declare every kind in one tileset";
+    assert_eq!(today_bare(&files), [want], "{src}");
+    assert_eq!(core(&files), [want], "{src}");
 }
 
 #[test]
