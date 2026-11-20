@@ -418,6 +418,15 @@ pub enum Op {
         done: BlockId,
         at: u16,
     },
+    /// `for (i, a) in pool`, at the start of the body of the walk that
+    /// `body` and `done` name: `dst`, a `u8`, = the slot number of the
+    /// member the walk is on (04 ▸ 3: `i` counts the slots, a free or
+    /// killed one included), which the walk's remaining count gives.
+    ForIndex {
+        dst: Operand,
+        body: BlockId,
+        done: BlockId,
+    },
     /// K9 (patterns.md Errata 13): a fixed-font text's glyphs, piece by
     /// piece, queued as one write from `address` in video memory on the
     /// write queue's visible lane (04 §7), its tick's group opted in to

@@ -190,26 +190,26 @@ impl Lower<'_> {
         source: &ast::ForSource,
         body: &ast::Block,
     ) -> Result<(), LowerError> {
-        let (item, groups) = match source {
+        let (item, index, groups) = match source {
             ast::ForSource::Range {
                 binder,
                 from,
                 to,
                 inclusive,
             } => return self.range_for(o, binder, (from, to), *inclusive, body),
-            ast::ForSource::Pool {
-                index: None,
-                item,
-                pool,
-            } => {
+            ast::ForSource::Pool { index, item, pool } => {
                 let ast::ExprKind::Name(ast::Name::Pool(pid)) = pool.kind else {
-                    return self.pool_param_for(o, item.slot.0, pool, body);
+                    return self.pool_param_for(o, (item.slot.0, index.as_ref()), pool, body);
                 };
-                (item, self.pool_walk(pid, o)?.into_iter().collect())
+                (
+                    item,
+                    index.as_ref(),
+                    self.pool_walk(pid, o)?.into_iter().collect(),
+                )
             }
             ast::ForSource::Protocol { item, protocol } => {
                 let kinds = crate::protocols::conformers(self.m, *protocol);
-                (item, self.walk_groups(&kinds, o)?)
+                (item, None, self.walk_groups(&kinds, o)?)
             }
             _ => {
                 return Err(
@@ -224,6 +224,9 @@ impl Lower<'_> {
         // across each wait, and visits only the members live at its entry,
         // every group's found at once (patterns.md Errata 256).
         let snaps = self.walk_snaps(o, &groups)?;
+        if index.is_some() && snaps.is_some() {
+            return Err(self.unsupported("a `for (i, a)` over a pool whose body waits", o));
+        }
         // A protocol's walk: each conforming group's loop in turn, the
         // body lowered once for each (patterns.md F1, Errata 39); a
         // `break` in any of them leaves the walk at the last one's end.
@@ -231,7 +234,7 @@ impl Lower<'_> {
         let mut end = None;
         for (i, &group) in groups.iter().enumerate() {
             let snap = snaps.as_ref().map(|s| s[i]);
-            match self.for_group(o, item.slot.0, group, body, snap) {
+            match self.for_group(o, (item.slot.0, index), group, body, snap) {
                 Ok(done) => end = Some(done),
                 Err(e) => {
                     self.walk_breaks.pop();
@@ -335,7 +338,7 @@ impl Lower<'_> {
     pub(crate) fn for_group(
         &mut self,
         o: &Origin,
-        item: u32,
+        (item, index): (u32, Option<&ast::Binder>),
         group: usize,
         body: &ast::Block,
         snap: Option<u16>,
@@ -366,6 +369,9 @@ impl Lower<'_> {
         self.for_head = Some(head);
         self.enter(b);
         self.item_gen = self.stamp_item(o)?;
+        if let Some(ix) = index {
+            self.bind_slot_index(o, ix, b, done)?;
+        }
         self.loops.push(LoopExits::For {
             group,
             body: b,
@@ -391,6 +397,30 @@ impl Lower<'_> {
         self.for_head = None;
         self.enter(done);
         Ok(done)
+    }
+
+    /// `i` of `for (i, a) in pool`, at the head of the body: the slot's
+    /// number, a `u8` (a pool has at most 256 slots), in the frame's cell
+    /// in a proc or fn, else a temporary the body reads as a local.
+    fn bind_slot_index(
+        &mut self,
+        o: &Origin,
+        ix: &ast::Binder,
+        body: BlockId,
+        done: BlockId,
+    ) -> Result<(), LowerError> {
+        let dst = if self.framed() {
+            match self.frame_local(ix.slot, o)?.as_slice() {
+                [one] => one.clone(),
+                _ => return Err(self.unsupported("a pool's slot number in this frame", o)),
+            }
+        } else {
+            let t = self.temp_of(ldh_tables::Scalar::U8, o)?;
+            self.locals.insert(ix.slot.0, t.clone());
+            t
+        };
+        self.op(o, Op::ForIndex { dst, body, done });
+        Ok(())
     }
 
     /// `break` or `continue`: a jump to the innermost loop's exit or

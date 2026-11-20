@@ -6,7 +6,7 @@
 //! enum members, and `~` (patterns.md Errata 131).
 
 use ldh_ir::ast::{self, Arg, Builtin, Callee, ExprKind, Name, Origin};
-use ldh_ir::lir::{Arith, BlockId, Compare, Cond, Op, Operand, Term};
+use ldh_ir::lir::{Arith, ArrayAt, BlockId, Compare, Cond, Op, Operand, Term};
 use ldh_tables::Scalar;
 
 use crate::LowerError;
@@ -256,6 +256,33 @@ impl Lower<'_> {
                 );
             }
             (Builtin::Min | Builtin::Max, [_, _, ..]) => self.min_max_into(b, &vals, dst, o)?,
+            // One read of the `SIN` table at the byte angle, which `cos`
+            // turns a quarter turn on, wrapping as a `u8` does.
+            (Builtin::Sin | Builtin::Cos, [angle]) => {
+                let mut index = self.expr(angle)?;
+                if b == Builtin::Cos {
+                    let t = self.temp_of(Scalar::U8, o)?;
+                    self.op(
+                        o,
+                        Op::Bin {
+                            op: Arith::Add,
+                            dst: t.clone(),
+                            a: index,
+                            b: imm(64, Scalar::U8),
+                        },
+                    );
+                    index = t;
+                }
+                let at = ArrayAt::Rom(crate::arrays::SIN_TABLE);
+                self.op(
+                    o,
+                    Op::LoadAt {
+                        dst,
+                        array: at,
+                        index,
+                    },
+                );
+            }
             (Builtin::Rand(stream), [lo, hi]) => {
                 let bound = |e: &ast::Expr| match e.kind {
                     ExprKind::Const(v) if (0..=255).contains(&v.raw()) => Some(v.raw() as u8),

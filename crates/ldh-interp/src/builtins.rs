@@ -95,6 +95,17 @@ impl<'a> Exec<'_, 'a> {
             (Builtin::Floor, [Val::Num(v)]) => Ok(Val::Num(floor(*v))),
             (Builtin::Ceil, [Val::Num(v)]) => Ok(Val::Num(ceil(*v))),
             (Builtin::Round, [Val::Num(v)]) => Ok(Val::Num(round(*v))),
+            // The byte angle indexes the one `SIN` table both executors
+            // read; `cos` is the entry a quarter turn on (ldh-tables ▸ trig).
+            (Builtin::Sin | Builtin::Cos, [angle]) => {
+                let a = angle.int(at)? as u8;
+                let a = if b == Builtin::Cos {
+                    a.wrapping_add(64)
+                } else {
+                    a
+                };
+                Ok(Val::Num(ldh_tables::SIN.at(a)))
+            }
             (Builtin::Rand(stream), [lo, hi]) => {
                 let (lo, hi) = (lo.int(at)?, hi.int(at)?);
                 // `world.rng` is the default stream, then the program's

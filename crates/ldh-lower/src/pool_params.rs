@@ -130,7 +130,7 @@ impl Lower<'_> {
     pub(crate) fn pool_param_for(
         &mut self,
         o: &Origin,
-        item: u32,
+        (item, index): (u32, Option<&ast::Binder>),
         pool: &ast::Expr,
         body: &ast::Block,
     ) -> Result<(), LowerError> {
@@ -161,7 +161,7 @@ impl Lower<'_> {
                 },
             );
             self.enter(walk);
-            if let Err(e) = self.for_group(o, item, group, body, None) {
+            if let Err(e) = self.for_group(o, (item, index), group, body, None) {
                 self.walk_breaks.pop();
                 return Err(e);
             }

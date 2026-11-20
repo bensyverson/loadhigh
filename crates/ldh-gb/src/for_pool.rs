@@ -3,7 +3,7 @@
 //! the members live at its entry, and the park and resume of its cursor
 //! in the owner's bytes around each wait.
 
-use ldh_ir::lir::{Block, BlockId, Term};
+use ldh_ir::lir::{Block, BlockId, Operand, Term};
 
 use crate::asm::{Asm, hex};
 use crate::code::{ScriptCx, a1};
@@ -148,6 +148,34 @@ pub(crate) fn for_snap(
     a.op("ldh [hWide], a");
     a.op(format!("jr nz, {lp}"));
     Ok(())
+}
+
+/// `Op::ForIndex`: the slot number of the member the walk is on, its
+/// length less the walk's remaining count (`for_pool` counts down from the
+/// length, one a slot, dead ones included).
+pub(crate) fn for_index(
+    a: &mut Asm,
+    cx: &ScriptCx<'_>,
+    dst: &Operand,
+    body: BlockId,
+    done: BlockId,
+) -> Result<(), EmitError> {
+    let me = walk_label(cx, body, done)?;
+    let Term::ForPool { group, .. } = cx
+        .blocks
+        .iter()
+        .find(|x| matches!(x.term, Term::ForPool { body: bb, done: dd, .. } if bb == body && dd == done))
+        .ok_or_else(|| EmitError::Lir("a walk's op with no ForPool".into()))?
+        .term
+    else {
+        unreachable!()
+    };
+    let (_, len, _) = slots(cx, group)?;
+    a.op(format!("ld a, [{me}_count]"));
+    a.op("ld b, a");
+    a.op(format!("ld a, {len}"));
+    a.op("sub b");
+    crate::code::store_byte(a, dst, 0)
 }
 
 /// `Op::ForPark`: the item's address and the walk's count into the

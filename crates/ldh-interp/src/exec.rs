@@ -323,7 +323,7 @@ impl<'w, 'a> Exec<'w, 'a> {
         // A pool's slot killed this tick is skipped when the loop reaches
         // it (04 ▸ 3, kill during iteration); an array's elements are all
         // visited.
-        while *over == ForOver::Pool
+        while matches!(*over, ForOver::Pool | ForOver::PoolSlots(..))
             && let Some(Val::Actor(Some(r))) = items.get(*next)
             && self.world.resolve(*r)?.is_none_or(|a| a.killed)
         {
@@ -332,6 +332,9 @@ impl<'w, 'a> Exec<'w, 'a> {
         if *next < items.len() {
             if let ForOver::Table(Some((row, s))) | ForOver::Array(Some((row, s))) = *over {
                 env.push(row, Val::Num(ldh_tables::Value::new(*next as i64, s)));
+            }
+            if let (ForOver::PoolSlots(slot, s), Val::Actor(Some(r))) = (*over, &items[*next]) {
+                env.push(slot, Val::Num(ldh_tables::Value::new(r.slot as i64, s)));
             }
             env.push(*binder, items[*next].clone());
             *next += 1;

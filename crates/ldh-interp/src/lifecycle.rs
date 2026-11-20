@@ -225,16 +225,25 @@ impl<'a> Exec<'_, 'a> {
                     env_len: env.slots.len(),
                 }));
             }
-            ForSource::Pool {
-                index: None,
-                item,
-                pool,
-            } => {
+            ForSource::Pool { index, item, pool } => {
                 // A declared pool, or the pool a pool parameter was passed.
                 let Val::Pool(g) = self.value(pool, env, base)? else {
                     return Err(Unsupported::new(crate::value::MISTYPED, at).into());
                 };
-                (item, self.group_members(g), ForOver::Pool)
+                // `i` counts the slots, a `u8` up to 256 of them (the
+                // elaborator's flow.rs ▸ for_source: a pool's `Index`).
+                let over = match index {
+                    Some(b) => {
+                        let s = if self.world.groups[g].slots.len() <= 256 {
+                            ldh_tables::Scalar::U8
+                        } else {
+                            ldh_tables::Scalar::U16
+                        };
+                        ForOver::PoolSlots(Key::Local(b.slot), s)
+                    }
+                    None => ForOver::Pool,
+                };
+                (item, self.group_members(g), over)
             }
             ForSource::Elements {
                 index,
@@ -263,9 +272,6 @@ impl<'a> Exec<'_, 'a> {
                 };
                 let index = index.map(|b| (Key::Local(b.slot), s));
                 (item, items, ForOver::Array(index))
-            }
-            ForSource::Pool { index: Some(_), .. } => {
-                return Err(Unsupported::new("a `for` pattern other than a name", at).into());
             }
             ForSource::Table { row, item, table } => {
                 let Val::Array(items) = self.table(*table, at)? else {

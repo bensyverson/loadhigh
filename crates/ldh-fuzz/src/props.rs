@@ -111,7 +111,6 @@ pub const NOT_YET_BUILT: &[&str] = &[
     "a store of this type",
     "a read of this name",
     "a read of this field",
-    "a `for` pattern other than a name",
 ];
 
 /// The Unsupported stops that are run-time bounds, as a

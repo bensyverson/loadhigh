@@ -403,6 +403,7 @@ pub fn writes(op: &Op) -> Vec<Operand> {
         | Op::Cast { dst, .. }
         | Op::Set { dst, .. }
         | Op::Rand { dst, .. }
+        | Op::ForIndex { dst, .. }
         | Op::Shift { dst, .. }
         | Op::PropsAt { dst, .. }
         | Op::TileAt { dst, .. }
@@ -483,6 +484,7 @@ fn all_mut_at(op: &mut Op, f: &mut dyn FnMut(&mut Operand), late: bool) {
         | Op::Cast { dst, .. }
         | Op::Set { dst, .. }
         | Op::Rand { dst, .. }
+        | Op::ForIndex { dst, .. }
         | Op::Shift { dst, .. }
         | Op::PropsAt { dst, .. }
         | Op::TileAt { dst, .. }

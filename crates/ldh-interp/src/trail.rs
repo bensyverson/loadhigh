@@ -104,6 +104,10 @@ pub enum ForOver {
     /// killed this tick is skipped when the walk reaches it (04 ▸ 3, kill
     /// during iteration), by `for`, `any` and `all` alike.
     Pool,
+    /// A pool's members as `Pool` walks them, `for (i, a) in pool` binding
+    /// `i` to each member's slot number, an integer of this scalar (03 ▸
+    /// Tables, Revision 170: the pool's `Index`).
+    PoolSlots(Key, ldh_tables::Scalar),
     /// An array's elements, every one visited; a reference to a killed or
     /// freed actor is visited as it reads. `for (i, x) in arr` binds `i`
     /// to each element's index, an integer of this scalar (03 ▸ Arrays).

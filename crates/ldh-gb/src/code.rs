@@ -321,6 +321,7 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
         Op::LeaveFor => a.op("pop de"),
         Op::ForSnap { group, at } => crate::for_pool::for_snap(a, cx, *group, *at)?,
         Op::ForPark { body, done, at } => crate::for_pool::for_park(a, cx, *body, *done, *at)?,
+        Op::ForIndex { dst, body, done } => crate::for_pool::for_index(a, cx, dst, *body, *done)?,
         Op::ForResume { body, done, at } => crate::for_pool::for_resume(a, cx, *body, *done, *at)?,
         Op::SuspendSet(site) => {
             // A named site's bit freezes only the trails whose

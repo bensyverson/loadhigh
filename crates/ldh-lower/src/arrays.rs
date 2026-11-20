@@ -198,7 +198,14 @@ impl Lower<'_> {
 pub(crate) enum Held {
     Global(usize),
     Table(usize),
+    /// ldh-tables' `SIN`, 256 `fx` entries (a `sin` or `cos` read at run
+    /// time), named by [`SIN_TABLE`] until [`number_tables`] numbers it.
+    Sin,
 }
+
+/// The `Rom` index of a `LoadAt` of the `SIN` table until
+/// [`number_tables`] numbers it, past any top-level `let`'s id.
+pub(crate) const SIN_TABLE: usize = usize::MAX;
 
 impl Held {
     /// The `table` a `TableAddr` of this holds until [`number_tables`]
@@ -208,6 +215,8 @@ impl Held {
         match self {
             Held::Table(t) => t,
             Held::Global(g) => p.tables.len() + g,
+            // Read by `LoadAt` only, never through a cursor.
+            Held::Sin => SIN_TABLE,
         }
     }
 
@@ -239,6 +248,10 @@ pub(crate) fn number_tables(
                     Op::LoadAt {
                         array: ArrayAt::Rom(g),
                         ..
+                    } if *g == SIN_TABLE => (Held::Sin, g),
+                    Op::LoadAt {
+                        array: ArrayAt::Rom(g),
+                        ..
                     } => (Held::Global(*g), g),
                     Op::TableAddr { table, .. } => (Held::of_key(p, *table), table),
                     _ => continue,
@@ -251,6 +264,7 @@ pub(crate) fn number_tables(
                             Held::Table(t) => {
                                 crate::table_rows::table_bytes(p, ast::TableId(t as u32), refs)
                             }
+                            Held::Sin => Some(sin_bytes()),
                         }
                         .ok_or_else(|| LowerError::Internal("a table it cannot fold".into()))?;
                         held.push(key);
@@ -262,6 +276,13 @@ pub(crate) fn number_tables(
         }
     }
     Ok(tables)
+}
+
+/// The `SIN` table's entries, two bytes each, low byte first.
+fn sin_bytes() -> Vec<u8> {
+    (0..=255u8)
+        .flat_map(|a| (ldh_tables::SIN.at(a).raw() as i16).to_le_bytes())
+        .collect()
 }
 
 /// A top-level `let` array's elements' bytes, low byte first.

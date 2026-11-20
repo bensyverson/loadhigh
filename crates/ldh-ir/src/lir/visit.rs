@@ -68,6 +68,7 @@ macro_rules! visit {
                             }
                         }
                         Op::Rand { dst, .. }
+                        | Op::ForIndex { dst, .. }
                         | Op::Shift { dst, .. }
                         | Op::RingPop { ok: dst, .. }
                         | Op::TextWaitStep { done: dst, .. } => {
