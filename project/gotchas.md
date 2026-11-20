@@ -312,3 +312,7 @@ The edition-1 plan and the testrom leaf name `fixtures/programs/pong.ldh` for Po
 ## 2026-11-20 — Reformatting an example game reaches design blocks and frozen copies; a few parses read spaces
 
 `ldh fmt` on `music.ldh` means the same edit to 05-kernel-sequencer's block under ▸ What it looks like in a program (`music_app/mod.rs ▸ the_program_is_05s_block`) and `python3 -B -I scripts/freeze_fixtures.py syntax`, which renames every later `05-kernel-sequencer.L<line>` fixture; a reformatted `spikes/s4/*.ldh` must be copied to `fixtures/parse/s4/`; std modules are tied to 05's blocks the same way. Spaces are not always trivia to the parser: `pos . x` is D-SYNTAX (a member's dot must touch its operands), and `b ?.x` before a `:` reads as a C conditional, so ldh-fmt reparses its output and refuses (exit 5) if the tree or the tokens differ (leaf `scRfQd`).
+
+## 2026-11-20 — A top-level constant's use is not in the typed AST, and a template's holes are not Ident tokens
+
+An untyped top-level `let K` is folded to its literal at each use (`Sugar::Constant`, the use's origin), and a typed one reads as `Name::Global`; `ldh_syntax::lex` keeps a string's holes inside its string tokens, so `"{SPEED}"` spells no `SPEED` token. A pass asking whether a top-level name is used needs all three (ldh-lint unused.rs; leaf `bFbVNK`). And 08's remedies repeat between codes (L-HARDCODED-MAP's and D-MAP-OUTSIDE-SCENE's read alike for a while): edit a row of `catalog.rs` by its variant, never by a `sed` over its text.

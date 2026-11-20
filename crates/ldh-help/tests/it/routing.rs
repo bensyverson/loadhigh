@@ -468,6 +468,16 @@ fn fmt_has_a_page_with_one_worked_example() {
     assert_eq!(Verb::Fmt.flags_not_built(), ["--rev"]);
 }
 
+/// `ldh lint --help`: the lint catalog, `--only` and `--deny` (leaf bFbVNK).
+#[test]
+fn lint_has_a_page_with_one_worked_example() {
+    assert_eq!(page(&["lint"]).text(), golden("verb-lint.txt"));
+    let v = serde_json::to_value(page(&["lint"])).unwrap();
+    assert_eq!(v["class"], "read");
+    assert!(Verb::Lint.is_built());
+    assert!(Verb::Lint.flags_not_built().is_empty());
+}
+
 /// `ldh measure --help`: the cycle figure on a built ROM (leaf IWNaTi).
 #[test]
 fn measure_has_a_page_with_one_worked_example() {

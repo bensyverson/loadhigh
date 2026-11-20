@@ -20,6 +20,7 @@ pub mod error;
 pub mod fmt;
 pub mod game;
 pub mod ir;
+pub mod lint;
 pub mod measure;
 pub mod play;
 pub mod rev;
@@ -61,6 +62,7 @@ pub fn run(args: &[OsString]) -> Output {
         Ok(Command::Measure(a)) => measure::measure_verb(&a),
         Ok(Command::Budget(a)) => budget::budget_verb(&a),
         Ok(Command::Fmt(a)) => fmt::fmt_verb(&a),
+        Ok(Command::Lint(a)) => lint::lint_verb(&a),
         Ok(Command::NotBuilt(verb)) => Err(CliError::not_built(verb)),
         Err(e) => Err(e.into()),
     };

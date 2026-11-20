@@ -1043,7 +1043,7 @@ catalog! {
         [("stmt", "text \"PAUSE\" at (7, 8)"), ("scene", "Stage"), ("row", "16")];
     HardcodedMap = "L-HARDCODED-MAP", Never,
         "{owner} passes map {map} at :{line}, where its scene's current map is meant",
-        "pass map, the current scene's map",
+        "take the map as a parameter, and pass map from the scene",
         [("owner", "actor Walker"), ("map", "level1"), ("line", "153")];
     InexactDefaultField = "L-INEXACT-DEFAULT-FIELD", Never,
         "field {field}: {ty} = {literal} defaults to an inexact literal; it stores {value} ({num}/256)",
@@ -1070,4 +1070,10 @@ catalog! {
         "{name} in actor {actor} names {what}, which hides {look} {name} of sprite {sprite}",
         "rename one of the two, or write the {look} as {sprite}.{name}",
         [("name", "dead"), ("actor", "Hero"), ("what", "its field"), ("look", "frame"), ("sprite", "hero")];
+    NoneTest = "L-NONE-TEST", Sometimes,
+        "if {name} != none tests {name} and leaves it optional",
+        "unwrap it where you test it: if let {name} { … }, or guard let {name} else { … } (ldh fix rewrites it)",
+        [("name", "b")],
+        also "if {name} == none { … } tests {name} and leaves it optional",
+        [("name", "b")];
 }

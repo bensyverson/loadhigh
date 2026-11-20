@@ -16,6 +16,10 @@ test = false
 [dependencies]
 ldh-check.workspace = true
 ldh-diag.workspace = true
+ldh-ir.workspace = true
+ldh-syntax.workspace = true
+ldh-tables.workspace = true
+ldh-target.workspace = true
 
 [lints]
 workspace = true

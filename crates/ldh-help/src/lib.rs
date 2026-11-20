@@ -31,6 +31,7 @@ mod error_code;
 mod exit_codes;
 mod fmt_page;
 mod interp_pages;
+mod lint_page;
 mod near;
 mod page;
 mod primer;

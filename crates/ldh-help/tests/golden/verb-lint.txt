@@ -1,0 +1,32 @@
+ldh lint: report the style and risk lints of a game that checks
+
+USAGE
+  ldh lint [PATH] [--only CODE] [--deny CODE] [--target T] [--json] [--]
+
+PATH is a game directory (default .) or one .ldh file, as ldh check reads
+it. Every lint is on, and each prints as lint[L-...] with its remedy, as
+ldh check prints a diagnostic, then one rev FILE h-... line per file. A
+lint never changes ldh check's exit code; ldh lint exits 1 on any. A
+game with an error reports its errors and no lint: fix those first.
+--only and --deny may each be given more than once.
+
+CLASS
+  read: never changes a file; needs no build
+
+FLAGS
+  --only CODE  report this lint alone (an L- code; ldh help codes lists them)
+  --deny CODE  count this lint as an error; it prints as error[L-...]
+  --target T   the machine to check for (default: the game's target:); this ldh builds dmg
+  --json       print {ok, result: {target, files, errors, warnings, lints}, warnings} as one line
+
+EXIT
+  0  no lint, and the game checks
+  1  at least one lint, or the game has an error
+  2  an unknown flag, more than one PATH, a file that is not .ldh, a code that
+     is not a lint, or a --target this ldh does not build or the game does not
+     declare
+  4  PATH is missing or unreadable, holds no .ldh file, or a folder link loops
+
+EXAMPLE
+  ldh lint pong --only L-UNUSED
+    lists each field, local or name under pong/ that nothing reads; exit 0 if none
