@@ -123,21 +123,48 @@ start S
     assert!(e.contains("an index wider than a byte"), "{e}");
 }
 
-/// An array is read an element at a time; a whole one passed to a `fn`
-/// has no row.
+/// An array is read an element at a time; a whole one assigned has no
+/// row. (Leaf pxkDP6: this passed a whole array to a `fn`, which now
+/// lowers by its address, crates/ldh-oracle/tests/it/lang_array_args.rs.)
 #[test]
 fn a_whole_array_as_a_value_is_refused_by_name() {
     let e = refusal(
         r"game P { target: dmg, edition: 1 }
 var a: u8[4]
-var x: u8 = 0
-fn at(v: u8[4], i: u8) -> u8 { return v[i] }
+var b: u8[4]
 scene S {
-  every frame { x = at(a, x % 4) }
+  every frame { b = a }
   loop { yield }
 }
 start S
 ",
     );
-    assert!(e.contains("a whole array here"), "{e}");
+    // Refused as a whole composite (parts.rs's wording names a record or
+    // vector).
+    assert!(e.contains("a whole"), "{e}");
+}
+
+/// Leaf pxkDP6: a `for` over a range whose body can wait keeps its binder
+/// and its end in temporaries, which no wait keeps, outside a task's frame
+/// (crates/ldh-lower/src/ranges.rs), so it is refused by name there.
+#[test]
+fn a_range_whose_body_waits_in_a_script_is_refused_by_name() {
+    let e = refusal(
+        r"game R { target: dmg, edition: 1 }
+var x: u8 = 0
+scene S {
+  loop {
+    for i in 0..4 {
+      x = i
+      wait 1
+    }
+  }
+}
+start S
+",
+    );
+    assert!(
+        e.contains("a `for` over a range whose body can wait"),
+        "{e}"
+    );
 }

@@ -1,9 +1,9 @@
 //! K1's static frames (patterns.md K1, K2; 06 ▸ Frames): each `proc` and
 //! `fn` that never waits has one fixed WRAM area for its arguments, its
 //! value and its locals, which a call fills and the callee reads. A scalar
-//! argument is copied in; an `inout`, actor or record argument arrives by
-//! address, a two-byte `rarg` (S7's std.platformer: "Body and v2 arrive by
-//! address", spikes/s7/include/platformer.inc). The call graph is acyclic
+//! argument is copied in; an `inout`, actor, record or array argument
+//! arrives by address, a two-byte `rarg` (S7's std.platformer: "Body and v2
+//! arrive by address", spikes/s7/include/platformer.inc). The call graph is acyclic
 //! (04 §5), so one frame per callable holds every activation.
 //!
 //! A task (T18) is lowered once per call site, so each `await` of one has
@@ -40,12 +40,15 @@ pub(crate) enum Param {
     /// place's, an actor's slot (`actor`), or a record's or vector's. A
     /// record or vector passed by value has a `scratch` slot in the frame,
     /// which an argument that is no one place's leaves is copied into and
-    /// passed by (review rv124 F2).
+    /// passed by (review rv124 F2). An array, passed as a record is
+    /// (patterns.md Errata 133), also has a two-byte `cursor`, the address
+    /// of the element a computed index reads (array_args.rs).
     Ptr {
         at: u16,
         leaves: Vec<Leaf>,
         actor: Option<ActorTy>,
         scratch: Option<Slot>,
+        cursor: Option<u16>,
     },
 }
 
@@ -192,26 +195,28 @@ fn frame(
     };
     enum P {
         Value(u16, Vec<Leaf>),
-        Ptr(u16, Vec<Leaf>, Option<ActorTy>, Option<u16>),
+        Ptr(u16, Vec<Leaf>, Option<ActorTy>, Option<u16>, Option<u16>),
     }
     let mut params = Vec::new();
     // A task's actor parameter where a spawn can replace its actor is its
     // address and generation, as an optional one is (recycle_refs.rs).
     let pointers = !crate::recycle_refs::actor_param_by_value(m.p, c);
     for p in &c.params {
-        let by_address = p.pass == Pass::Inout || is_composite(&p.ty);
+        let array = crate::composite::array_of(&p.ty).is_some();
+        let by_address = p.pass == Pass::Inout || is_composite(&p.ty) || array;
         params.push(match actor_ty(m, &p.ty).filter(|_| pointers) {
-            Some(actor) => P::Ptr(take(2), Vec::new(), Some(actor), None),
+            Some(actor) => P::Ptr(take(2), Vec::new(), Some(actor), None, None),
             None => {
                 let lv = leaves(m.p, &p.ty, m.refs).ok_or_else(|| {
                     format!("a call passing `{}` of this type (K1's frame)", p.name)
                 })?;
+                let cursor = array.then(|| take(2));
                 if p.pass == Pass::Inout {
-                    P::Ptr(take(2), lv, None, None)
+                    P::Ptr(take(2), lv, None, None, cursor)
                 } else if by_address {
                     let at = take(2);
                     let scratch = take(size(&lv));
-                    P::Ptr(at, lv, None, Some(scratch))
+                    P::Ptr(at, lv, None, Some(scratch), cursor)
                 } else {
                     let o = take(size(&lv));
                     P::Value(o, lv)
@@ -261,8 +266,9 @@ fn frame(
             .into_iter()
             .map(|p| match p {
                 P::Value(o, lv) => Param::Value(slot(o, lv)),
-                P::Ptr(o, leaves, actor, scratch) => Param::Ptr {
+                P::Ptr(o, leaves, actor, scratch, cursor) => Param::Ptr {
                     at: base + o,
+                    cursor: cursor.map(|c| base + c),
                     scratch: scratch.map(|s| slot(s, leaves.clone())),
                     leaves,
                     actor,

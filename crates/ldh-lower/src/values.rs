@@ -3,7 +3,7 @@
 //! (patterns.md U1, U3, U4, K12, by branches and copies where a row is a
 //! branch), `K.alive` (K6), fields of a single kind (K7), of an `on hit`
 //! binder (`ref.f`, Errata 12) and of a reference to a single kind, and
-//! enum members.
+//! enum members, and `~` (patterns.md Errata 131).
 
 use ldh_ir::ast::{self, Arg, Builtin, Callee, ExprKind, Name, Origin};
 use ldh_ir::lir::{Arith, BlockId, Compare, Cond, Op, Operand, Term};
@@ -72,6 +72,28 @@ impl Lower<'_> {
             } => {
                 let src = self.expr(operand)?;
                 self.negate(o, dst, src);
+            }
+            // `~x` is `x ^` every bit of its integer type (04 ▸ 6, bitwise).
+            ExprKind::Unary {
+                op: ast::UnaryOp::BitNot,
+                operand,
+            } if !dst.ty().fixed() && dst.ty() != Scalar::Bool => {
+                let ty = dst.ty();
+                let ones = if ty.signed() {
+                    -1
+                } else {
+                    (1i64 << ty.bits()) - 1
+                };
+                let a = self.expr(operand)?;
+                self.op(
+                    o,
+                    Op::Bin {
+                        op: Arith::Xor,
+                        dst,
+                        a,
+                        b: imm(ones, ty),
+                    },
+                );
             }
             ExprKind::Alive(_) => {
                 let (t, f, join) = (self.new_block(o), self.new_block(o), self.new_block(o));

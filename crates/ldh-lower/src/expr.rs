@@ -267,20 +267,16 @@ impl Lower<'_> {
                 rhs,
                 ..
             } => {
-                let n = crate::fold::fold(self.m.p, rhs)
+                let left = *op == BinaryOp::Shl;
+                let Some(n) = crate::fold::fold(self.m.p, rhs)
                     .map(|v| v.raw())
                     .filter(|&n| n >= 0)
-                    .ok_or_else(|| self.unsupported("a shift by a computed count", o))?;
+                else {
+                    return self.computed_shift(o, left, lhs, rhs, dst);
+                };
                 let n = n.min(i64::from(dst.ty().bits())) as u8;
                 self.expr_into(lhs, dst.clone())?;
-                self.op(
-                    o,
-                    Op::Shift {
-                        dst,
-                        left: *op == BinaryOp::Shl,
-                        n,
-                    },
-                );
+                self.op(o, Op::Shift { dst, left, n });
             }
             ExprKind::Binary {
                 op: BinaryOp::Arith(BinOp::Mul),

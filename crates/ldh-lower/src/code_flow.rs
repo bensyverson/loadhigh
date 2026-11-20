@@ -158,6 +158,12 @@ impl Lower<'_> {
         body: &ast::Block,
     ) -> Result<(), LowerError> {
         let (item, groups) = match source {
+            ast::ForSource::Range {
+                binder,
+                from,
+                to,
+                inclusive,
+            } => return self.range_for(o, binder, (from, to), *inclusive, body),
             ast::ForSource::Pool {
                 index: None,
                 item,
@@ -173,10 +179,9 @@ impl Lower<'_> {
                 (item, self.walk_groups(&kinds, o)?)
             }
             _ => {
-                return Err(self.unsupported(
-                    "this `for` (only `for k in pool` and `for k in Protocol`)",
-                    o,
-                ));
+                return Err(
+                    self.unsupported("this `for` (only over a range, a pool or a protocol)", o)
+                );
             }
         };
         if self.item.is_some() {

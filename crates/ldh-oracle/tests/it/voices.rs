@@ -91,34 +91,23 @@ fn voices_change_hands_and_an_owned_voice_drops_a_tone() {
 /// note with no length 67 ticks on, which idles never (tick 130); a short
 /// note over a sounding one, idle and healed by the next publication,
 /// then a load with no DAC off (ticks 60 to 63); and the noise and the
-/// master volume beside it.
+/// master volume beside it. The loads go through std.sound's own `shape`
+/// given a constant table (a whole array as an argument, a `for` over a
+/// range), and ticks 70 to 88 pan a voice and a side that change each
+/// time through std.sound's `pan` (a shift by a computed count; leaf
+/// pxkDP6).
 const WAVES: &str = r"game Waves { target: dmg, edition: 1 }
 use std.sound
 let SAW: u8[32] = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15]
 let TRI: u8[32] = [0, 2, 4, 6, 8, 10, 12, 14, 15, 13, 11, 9, 7, 5, 3, 1, 0, 2, 4, 6, 8, 10, 12, 14, 15, 13, 11, 9, 7, 5, 3, 1]
 var n: u8 = 0
-// std.sound's `shape`, reading a constant table: a whole array as an
-// argument (patterns.md Errata 46) and `for` over a range have no row yet.
-proc load(saw: bool) {
-  var i: u8 = 0
-  repeat 16 {
-    var a: u8 = TRI[i * 2]
-    var b: u8 = TRI[i * 2 + 1]
-    if saw {
-      a = SAW[i * 2]
-      b = SAW[i * 2 + 1]
-    }
-    sound.cells[i] = (a << 4) | b
-    i += 1
-  }
-  sound.fresh = sound.fresh | 1
-  if sound.pending[2] != .strike { sound.pending[2] = .stop }
-}
+var vo: sound.Voice = .pulse1
+var to: sound.Pan = .left
 scene W {
   voices all
   every frame {
     n +%= 1
-    if n == 2 { load(true) }
+    if n == 2 { sound.shape(SAW) }
     if n == 3 { sound.wave(.full, sound.pitch(36)) }
     if n == 5 { sound.tune(.wave, sound.pitch(38)) }
     if n == 6 { sound.volume(.half) }
@@ -128,25 +117,30 @@ scene W {
     if n == 14 { sound.noise(.short, sound.Env(), 40) }
     if n == 20 { sound.wave(.full, sound.pitch(33)) }
     if n == 22 {
-      load(false)
+      sound.shape(TRI)
       sound.wave(.full, sound.pitch(35))
     }
     if n == 24 { sound.master(5, 3) }
-    if n == 26 { load(true) }
+    if n == 26 { sound.shape(SAW) }
     if n == 30 { sound.wave(.half, sound.pitch(30), 1) }
     if n == 34 { sound.stop(.noise) }
     if n == 40 { sound.wave(.full, sound.pitch(37), 20) }
     if n == 44 {
-      load(false)
+      sound.shape(TRI)
       sound.wave(.full, sound.pitch(38))
     }
     if n == 60 { sound.wave(.full, sound.pitch(39), 3) }
     if n == 63 {
-      load(true)
+      sound.shape(SAW)
       sound.wave(.full, sound.pitch(36))
     }
+    if n >= 70 && n < 90 && n % 2 == 0 {
+      sound.pan(vo, to)
+      if vo == .pulse1 { vo = .pulse2 } else if vo == .pulse2 { vo = .wave } else if vo == .wave { vo = .noise } else { vo = .pulse1 }
+      if to == .left { to = .off } else if to == .off { to = .both } else if to == .both { to = .right } else { to = .left }
+    }
     if n == 130 {
-      load(true)
+      sound.shape(SAW)
       sound.wave(.full, sound.pitch(36))
     }
   }
@@ -167,6 +161,9 @@ fn the_wave_voice_loads_and_heals_its_samples_as_the_interpreter_does() {
     // The DAC off around the loads over a sounding note: 22, 44 and 130.
     let off = all.iter().filter(|&&w| w == (0xFF1A, 0)).count();
     assert_eq!(off, 3, "{all:x?}");
+    // Each of the ten pans publishes the mix.
+    let pans = all.iter().filter(|w| w.0 == 0xFF25).count();
+    assert!(pans >= 10, "{all:x?}");
     must_agree("voices-waves", WAVES, &ticks(132));
 }
 

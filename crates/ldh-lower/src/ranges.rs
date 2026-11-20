@@ -1,0 +1,160 @@
+//! `for i in a..b` and `for i in a..=b` (04 ▸ 3; ldh-interp exec.rs ▸
+//! range_step; patterns.md Errata 132): both bounds are read once, at
+//! entry, `a` first, in their one type, which is the binder's; the body
+//! runs while the binder is below the end (at or below the last value for
+//! `..=`). The binder is the counter, since the body cannot write it (a
+//! `for` binder is a `let`): a temporary in a script, a frame local in a
+//! proc, fn or task. An exclusive range steps by one at its foot and tests
+//! at its head, the step never passing the type's maximum since the
+//! binder is below the end; an inclusive one tests `a <= b` once, then
+//! leaves at its foot when the binder is the last value, before the step,
+//! so `250..=255` in a `u8` ends without wrapping.
+//!
+//! The end, unless it folds to a constant, is held in a temporary, which
+//! no wait keeps (patterns.md §1); and a script's binder is a temporary
+//! too. So a body that can wait lowers only in a task, whose frame holds
+//! the binder, with a constant end; elsewhere it is refused by name.
+
+use ldh_check::Waits;
+use ldh_ir::ast::{self, Origin, StmtKind};
+use ldh_ir::lir::{Arith, Compare, Cond, Op, Operand, Term};
+
+use crate::LowerError;
+use crate::code::{Lower, Turn};
+use crate::code_flow::LoopExits;
+use crate::reach::visit_reach;
+
+impl Lower<'_> {
+    pub(crate) fn range_for(
+        &mut self,
+        o: &Origin,
+        binder: &ast::Binder,
+        (from, to): (&ast::Expr, &ast::Expr),
+        inclusive: bool,
+        body: &ast::Block,
+    ) -> Result<(), LowerError> {
+        let ty = crate::expr::scalar(&from.ty)
+            .filter(|t| !t.fixed() && *t != ldh_tables::Scalar::Bool)
+            .ok_or_else(|| self.unsupported("a `for` over a range of this type", o))?;
+        let waits = crate::waits::body_waits(self.m.p, body) != Some(Waits::Never);
+        let end_const =
+            crate::fold::fold(self.m.p, to).map(|v| Operand::Imm { value: v.raw(), ty });
+        if waits && (self.tasks.is_empty() || end_const.is_none()) {
+            return Err(self.unsupported(
+                "a `for` over a range whose body can wait, outside a task or to a computed end",
+                o,
+            ));
+        }
+        let i = if self.framed() {
+            match self.frame_local(binder.slot, o)?.as_slice() {
+                [one] => one.clone(),
+                _ => return Err(self.unsupported("a `for` over a range of this type", o)),
+            }
+        } else {
+            self.temp_of(ty, o)?
+        };
+        self.expr_into(from, i.clone())?;
+        let end = match end_const {
+            Some(c) => c,
+            None => {
+                let t = self.temp_of(ty, o)?;
+                self.expr_into(to, t.clone())?;
+                t
+            }
+        };
+        if !self.framed() {
+            self.locals.insert(binder.slot.0, i.clone());
+        }
+        // As `while`'s (code_flow.rs): a body that waits reaches its head
+        // again past the wait, at the trail's own turn too.
+        if waits {
+            self.kill_locals();
+            let mut until = false;
+            visit_reach(self.m.p, body, &mut |s| {
+                until |= matches!(s.kind, StmtKind::Wait(ast::WaitFor::Until(_)));
+            });
+            self.turn = self.turn.join(Turn {
+                nested: false,
+                own: true,
+                unstored: until,
+            });
+        }
+        let head_turn = self.turn;
+        let test = |op, a: &Operand, b: &Operand| Cond::Compare {
+            op,
+            a: a.clone(),
+            b: b.clone(),
+        };
+        let b = self.new_block(o);
+        let step = self.new_block(o);
+        let exit = self.new_block(o);
+        // Exclusive: the head tests, the foot steps then goes to the head.
+        // Inclusive: one test at entry, then the foot leaves at the last
+        // value or steps and goes straight to the body.
+        let head = if inclusive {
+            self.finish(
+                o,
+                Term::If {
+                    cond: test(Compare::Le, &i, &end),
+                    then: b,
+                    otherwise: exit,
+                },
+            );
+            None
+        } else {
+            let head = self.new_block(o);
+            self.finish(o, Term::Goto(head));
+            self.enter(head);
+            self.finish(
+                o,
+                Term::If {
+                    cond: test(Compare::Lt, &i, &end),
+                    then: b,
+                    otherwise: exit,
+                },
+            );
+            Some(head)
+        };
+        self.loops.push(LoopExits::Plain { head: step, exit });
+        self.enter(b);
+        let lowered = self.block(body);
+        self.loops.pop();
+        lowered?;
+        if self.is_open() {
+            self.finish(o, Term::Goto(step));
+        }
+        self.enter(step);
+        let again = match head {
+            Some(head) => head,
+            None => {
+                let inc = self.new_block(o);
+                self.finish(
+                    o,
+                    Term::If {
+                        cond: test(Compare::Eq, &i, &end),
+                        then: exit,
+                        otherwise: inc,
+                    },
+                );
+                self.enter(inc);
+                b
+            }
+        };
+        self.op(
+            o,
+            Op::Bin {
+                op: Arith::Add,
+                dst: i.clone(),
+                a: i,
+                b: Operand::Imm { value: 1, ty },
+            },
+        );
+        self.finish(o, Term::Goto(again));
+        if waits {
+            self.turn = head_turn;
+        }
+        self.locals.remove(&binder.slot.0);
+        self.enter(exit);
+        Ok(())
+    }
+}

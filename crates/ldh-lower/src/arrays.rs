@@ -3,12 +3,14 @@
 //! as a table. An element at a constant index is the leaf at that index,
 //! a place like any other; at a computed one it is read by `LoadAt` and
 //! written by `StoreAt`, the index one byte. std.sound's image and its
-//! period table are such arrays (04 §7a).
+//! period table are such arrays (04 §7a). An array parameter's element at
+//! a computed index is read through its pointer (array_args.rs).
 
 use ldh_ir::ast::{self, ExprKind, Name, Origin, PlaceBase, PlaceSeg};
 use ldh_ir::lir::{ArrayAt, Op, Operand};
 
 use crate::LowerError;
+use crate::array_args::Indexed;
 use crate::code::Lower;
 use crate::composite::array_of;
 
@@ -85,7 +87,17 @@ impl Lower<'_> {
             self.op(o, Op::Copy { dst, src });
             return Ok(());
         }
-        let array = self.array_at(base, o)?;
+        let array = match self.framed_array(base, o)? {
+            Some(Indexed::Through { ptr, cursor }) => {
+                let mark = self.next_temp;
+                let index = self.index_operand(index, o)?;
+                self.load_through(o, (ptr, cursor), index, dst)?;
+                self.next_temp = mark;
+                return Ok(());
+            }
+            Some(Indexed::At(a)) => a,
+            None => self.array_at(base, o)?,
+        };
         let mark = self.next_temp;
         let index = self.index_operand(index, o)?;
         if direct(&dst) {

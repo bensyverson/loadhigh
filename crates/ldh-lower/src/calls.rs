@@ -117,7 +117,7 @@ impl Lower<'_> {
 
     /// The frame the code being lowered names its parameters and locals
     /// in: the innermost task's being lowered, else the routine's own.
-    fn own_frame(&self, o: &Origin) -> Result<Frame, LowerError> {
+    pub(crate) fn own_frame(&self, o: &Origin) -> Result<Frame, LowerError> {
         if let Some(f) = self.tasks.last() {
             return Ok(f.clone());
         }
@@ -207,6 +207,9 @@ impl Lower<'_> {
                     // first (review rv124 F1).
                     let parts = match user_call(e) {
                         Some(call) if n == last => self.call_ret(&e.origin, call)?,
+                        _ if crate::composite::array_of(&e.ty).is_some() => {
+                            self.array_arg_parts(e)?
+                        }
                         _ => self.parts(e)?,
                     };
                     let from_call = user_call(e).is_some();
