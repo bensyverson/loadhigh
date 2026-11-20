@@ -1,11 +1,12 @@
 //! The graph of D-EVENT-CYCLE (emit_cycles.rs builds it), whose nodes are
-//! events and callables: an event's handlers lead to what their entry
-//! blocks emit and call, and a callable to what its own prefix does. Split
+//! events, callables and defaults: an event's handlers lead to what their
+//! entry blocks emit and call (a default a construction leaves out is a call
+//! of its body), and a callable to what its own prefix does. Split
 //! into strongly connected sets in one pass (Tarjan's, iterating, so a long
 //! chain costs no call stack); each set that holds an event holds a cycle
 //! of events, reported once, at its first edge from a handler in source
-//! order, with the cycle through it. A set of callables alone is
-//! D-RECURSION's.
+//! order, with the cycle through it. A set of callables and defaults alone
+//! is D-RECURSION's.
 
 use std::collections::VecDeque;
 
@@ -20,6 +21,9 @@ use super::walk;
 pub(super) enum Key<'a> {
     Event(&'a str),
     Callable(&'a str),
+    /// A default a construction, call or spawn leaves out, by its body's
+    /// index (starts.rs).
+    Default(usize),
 }
 
 /// What a body's wait-free prefix reaches: an event it emits or a callable
@@ -68,7 +72,7 @@ pub(super) fn report(
     for (_, _, i) in first.into_iter().flatten() {
         let e = &edges[i];
         let cycle = std::iter::once(i).chain(back_path(&adj, edges, &comp, e));
-        let (event, steps) = steps(keys, edges, cycle);
+        let (event, steps) = steps(ctx, keys, edges, cycle);
         // The site's own step closes the cycle the message walks.
         let mut path: Vec<&String> = steps.iter().skip(1).collect();
         path.extend(steps.first());
@@ -83,9 +87,11 @@ pub(super) fn report(
 }
 
 /// The steps of a cycle of `edges`, given from an edge out of an event:
-/// each `on A emits B`, with ` via p` for the first callable between, and
+/// each `on A emits B`, with ` via p` for the first callable (or default,
+/// `via the default of R.a`) between, and
 /// the event the first step emits.
 fn steps<'a>(
+    ctx: &Context<'_, '_>,
     keys: &[Key<'a>],
     edges: &[Edge<'_>],
     cycle: impl Iterator<Item = usize>,
@@ -99,10 +105,16 @@ fn steps<'a>(
         }
         match keys[e.to] {
             Key::Callable(p) => {
-                via = via.or(Some(p));
+                via = via.or_else(|| Some(p.to_owned()));
+            }
+            Key::Default(j) => {
+                via = via.or_else(|| Some(ctx.bodies[j].label.clone()));
             }
             Key::Event(b) => {
-                let via = via.map(|p| format!(" via {p}")).unwrap_or_default();
+                let via = via
+                    .as_deref()
+                    .map(|p| format!(" via {p}"))
+                    .unwrap_or_default();
                 out.push(format!("on {on} emits {b}{via}"));
                 if first.is_empty() {
                     first = b;

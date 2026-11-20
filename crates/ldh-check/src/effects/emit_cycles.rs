@@ -22,7 +22,7 @@ use ldh_syntax::ast::{Block, Node, Stmt, StmtKind};
 
 use super::body::BodyKind;
 use super::callables::Context;
-use super::calls::{Callee, call_waits};
+use super::calls::{Call, Callee, call_waits};
 use super::emit_graph::{Edge, Hit, Key};
 use super::facts::Waits;
 use super::local::Local;
@@ -57,8 +57,9 @@ impl Flow {
 struct Prefix<'c, 'a> {
     local: &'c Local<'a>,
     ctx: &'c Context<'c, 'a>,
-    /// Each call's index in `local.calls`, by its node.
-    calls: HashMap<NodeId, usize>,
+    /// Each call's index in `local.calls`, by its node: a construction
+    /// holds a call of each default it leaves out (starts.rs).
+    calls: HashMap<NodeId, Vec<usize>>,
     out: Vec<Hit<'a>>,
 }
 
@@ -200,37 +201,54 @@ impl<'a> Prefix<'_, 'a> {
             {
                 waits = true;
             }
-            let Some(&i) = self.calls.get(&walk::id(d)) else {
-                continue;
-            };
-            let c = &self.local.calls[i];
-            if !matches!(c.callee, Callee::User(_)) || !self.ctx.index.contains_key(c.name) {
-                continue;
-            }
-            self.out.push(Hit {
-                to: Key::Callable(c.name),
-                site: c.node,
-            });
-            if call_waits(c, self.ctx.callable(c.name).map(|e| e.waits)) != Waits::Never {
-                waits = true;
+            for &i in self.calls.get(&walk::id(d)).into_iter().flatten() {
+                let c = &self.local.calls[i];
+                let Some(to) = hit_of(self.ctx, c) else {
+                    continue;
+                };
+                self.out.push(Hit { to, site: c.node });
+                if call_waits(c, self.ctx.effects_of(c).map(|e| e.waits)) != Waits::Never {
+                    waits = true;
+                }
             }
         }
         waits
     }
 }
 
-/// The emits and calls `b`'s wait-free prefix reaches.
+/// The node call `c` leads to: a declared callable, or a default left out.
+fn hit_of<'a>(ctx: &Context<'_, 'a>, c: &Call<'a>) -> Option<Key<'a>> {
+    match c.callee {
+        Callee::User(_) if ctx.index.contains_key(c.name) => Some(Key::Callable(c.name)),
+        Callee::Default(j) => Some(Key::Default(j)),
+        _ => None,
+    }
+}
+
+/// The emits and calls `b`'s wait-free prefix reaches. A default is an
+/// expression and cannot wait: every call in it runs.
 fn prefix<'a>(ctx: &Context<'_, 'a>, b: usize) -> Vec<Hit<'a>> {
     let local = &ctx.locals[b];
+    if ctx.bodies[b].kind == BodyKind::Default {
+        return local
+            .calls
+            .iter()
+            .filter_map(|c| {
+                Some(Hit {
+                    to: hit_of(ctx, c)?,
+                    site: c.node,
+                })
+            })
+            .collect();
+    }
+    let mut calls: HashMap<NodeId, Vec<usize>> = HashMap::new();
+    for (i, c) in local.calls.iter().enumerate() {
+        calls.entry(walk::id(c.node)).or_default().push(i);
+    }
     let mut p = Prefix {
         local,
         ctx,
-        calls: local
-            .calls
-            .iter()
-            .enumerate()
-            .map(|(i, c)| (walk::id(c.node), i))
-            .collect(),
+        calls,
         out: Vec::new(),
     };
     p.seq(ctx.bodies[b].stmts.iter().copied());
@@ -245,7 +263,8 @@ pub(crate) fn check(ctx: &Context<'_, '_>) -> Vec<Diagnostic> {
         let from = match body.kind {
             BodyKind::Handler => body.event.map(Key::Event),
             BodyKind::Fn | BodyKind::Proc | BodyKind::Task => Some(Key::Callable(body.name)),
-            BodyKind::Script | BodyKind::Default => None,
+            BodyKind::Default => Some(Key::Default(b)),
+            BodyKind::Script => None,
         };
         let Some(from) = from else { continue };
         for hit in prefix(ctx, b) {

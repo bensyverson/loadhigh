@@ -65,9 +65,18 @@ pub(crate) fn check<'a>(program: &CheckedProgram<'a>, defaults: &Defaults<'a>) -
         .collect();
     let reaches = |file: usize, node: Node<'a>| -> Vec<usize> {
         let mut out = defaults.left_out(program, file, node);
-        if node.kind() == NodeKind::CallExpr
-            && let Some(callee) = node.children().next()
-            && callee.kind() == NodeKind::NameRef
+        // A call statement and an `await` form leave defaults out too
+        // (`show(1)`, `await t()`), and call by a bare name in a place.
+        out.extend(defaults.stated(program, file, node));
+        let callee = match node.kind() {
+            NodeKind::CallExpr => node
+                .children()
+                .next()
+                .filter(|c| c.kind() == NodeKind::NameRef),
+            NodeKind::CallStmt | NodeKind::WaitExpr => node.child(NodeKind::Place),
+            _ => None,
+        };
+        if let Some(callee) = callee
             && matches!(
                 program.resolutions.get(&NodeKey::of(file, callee)),
                 Some(Resolution::Item(Def::Fn | Def::Proc | Def::Task))
