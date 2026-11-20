@@ -1254,3 +1254,17 @@ Ben chose the recommended option of each, put by the main thread from reviews rv
 ## Hundred-twentieth round: a walk over an array sees a snapshot (2026-11-20, sixty-eighth session)
 
 1. **`for x in arr` walks the array as it was when the loop started** (leaf `rqenYl`'s question), as recommended: writes the body makes to `arr` are not seen by the walk, as the interpreter does (ldh-interp lifecycle.rs ▸ for_loop copies it) and as a `for` over a pool visits the slots live at entry (04 ▸ 3). Not yet written into 04 (Revision 1000 states the ROM's refusal); the cartridge refuses by name a walk whose body can write the array it walks until it copies the array where needed.
+
+## Hundred-twenty-first round: the diagnostics audit (2026-11-20, sixty-ninth session)
+
+On [project/2026-11-20-diagnostics-audit.md](2026-11-20-diagnostics-audit.md), leaf `i8n1rZ`.
+
+1. **Correcting a name to its nearest match is a suggestion, never a default fix** (Question 1, (b), against the recommended (a)): Ben, "this needs to be a suggestion for cases like `demo-a` vs `demo-b` where `b` gets deleted": a near miss can be another real name whose target went away. Covers D-UNKNOWN-NAME, D-UNKNOWN-TARGET, D-VOICE-UNKNOWN, D-RASTER-TARGET, and demotes D-UNKNOWN-FRAME's default fix to a suggestion.
+2. **A fix may delete code that cannot run or does nothing** (Question 2, (a)): `wait 0`, `speed` on a fixed font, an always-true `!= none` test, an identical second setting line, W-UNREACHABLE's statements. Nothing ever deletes code that runs, not even `ldh fix --all`. 08's "a fix never deletes code" changes to say so.
+3. **A rename that keeps meaning but invents a name is a suggestion** (Question 3, (b)): the D-SHADOWS-* codes, D-RESERVED-NAME, D-KEYWORD-AS-NAME; except D-PALETTE-NAME's `Red` → `red`, fully determined, a default fix.
+4. **An edit that spends a budget but changes no value is a suggestion** (Question 4, (b)): `sram: 8192`, rounding the SRAM size up, a map made `ram`, a legend pool.
+5. **A proc or `fn` with a result type must return a value of that type on every path that reaches its end** (Question 6, (a), new code D-NO-RETURN): Ben, "A proc or function with a return type MUST return that type from all code paths. If it can't, the return needs to be Optional, and then it must return `none` explicitly from those paths." So an optional result gets no implicit `none` at the end either. A path that cannot reach the end (a `goto`, an own `kill`, a loop with no exit) needs no `return`.
+6. **`ldh fix --only CODE` only filters** (Question 7, (a)): suggestions still need `--all`, under `--only` too (Hundred-ninth round 4); 08 rule 5 and 08 ▸ `ldh fix` take the audit's Part 2 edits.
+7. **L-INEXACT-DEFAULT-FIELD is retired** (Question 8): W-INEXACT-LITERAL already fires at a field default, with a fix.
+
+Question 5 (the 33 rewordings) is open: Ben asked to see them first.
