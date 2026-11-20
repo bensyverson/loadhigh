@@ -132,6 +132,7 @@ pub(crate) fn maps(
             shadow,
             first_tile,
             edits,
+            bank: m.bank.clone(),
         });
     }
     if out.len() > 128 {

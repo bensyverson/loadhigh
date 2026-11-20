@@ -155,6 +155,9 @@ pub(crate) fn layer(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitErro
                 a.op("ret");
                 continue;
             }
+            // In a banked game the map's bank, around the rows' reads
+            // (patterns.md Errata 168).
+            crate::map_data::bank_in(a, h);
             for r in 0..u16::from(sm.rows) {
                 for sub in 0..t {
                     let at = sm.at + (r * t + sub) * sm.stride;
@@ -179,6 +182,7 @@ pub(crate) fn layer(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitErro
                     }
                 }
             }
+            crate::map_data::bank_out(a);
             a.op("ret");
         }
     }

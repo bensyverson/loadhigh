@@ -4,8 +4,9 @@
 //!
 //! A game that links in ROM0 and bank 1 keeps that layout (Errata 44) and
 //! switches no bank. One that does not is emitted again, banked: scripts,
-//! routines and constant tables are its movable units, each a section of
-//! its own; everything else stays in ROM0 with the hardware layer, the
+//! routines, constant tables and maps' rows and cells are its movable
+//! units, each a section of its own; everything else stays in ROM0 with
+//! the hardware layer, the
 //! walks and the trampolines. Each scene has a bank, switched in by its
 //! scene start and kept mapped while it is current, holding the scripts
 //! that run in it alone; scenes that share a script share a bank, unless
@@ -13,7 +14,9 @@
 //! has room and are otherwise called through a ROM0 trampoline that saves
 //! and restores the bank byte; constant tables first-fit into the bank of
 //! the scenes that read them, else any bank, and are read through
-//! `FarRead`, which switches the table's bank in around the read. No
+//! `FarRead`, which switches the table's bank in around the read; every
+//! map read switches the map's bank in by its handle (maps.asm ▸
+//! MapBankIn; question 753 (a)). No
 //! interrupt handler reads a movable unit, so none switches or restores a
 //! bank (06 ▸ Interrupts ▸ Bank-switch protocol).
 
@@ -56,6 +59,9 @@ pub enum Unit {
     Routine(usize),
     /// Constant array `n`, `Table<n>`.
     Table(usize),
+    /// Map `h`'s rows and cells, `MapRows<h>` and `MapCells<h>`; its
+    /// descriptor and flag table stay in ROM0 (question 753 (a)).
+    Map(usize),
 }
 
 /// Where a movable section goes.

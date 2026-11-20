@@ -269,6 +269,7 @@ fn asset_data_naming_nothing_breaks_a_guarantee() {
             },
             rows,
             spawns,
+            bank: None,
         })
     };
     let mut p = Program::default();

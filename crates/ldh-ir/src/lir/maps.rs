@@ -31,6 +31,10 @@ pub struct Map {
     /// An `edits N` map's log; None for a map with none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edits: Option<EditLog>,
+    /// Its `bank NAME` option: in a banked game the plan keeps the maps
+    /// naming one bank in one ROM bank (06 ▸ Banking; question 753 (a)).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bank: Option<String>,
 }
 
 /// An `edits N` map's log (04 §7 ▸ Logic-readable maps; 05 ▸ Camera and

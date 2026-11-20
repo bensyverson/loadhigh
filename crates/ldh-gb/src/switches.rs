@@ -1,7 +1,8 @@
 //! The bank switches a banked game's ROM makes, as `ldh budget` reports
 //! them (06 ▸ Banking: bank switching cost per call site): each scene
-//! start's switch, each call of a routine through its trampoline, and
-//! each constant table read through `FarRead`, found in the assembly the
+//! start's switch, each call of a routine through its trampoline, each
+//! constant table read through `FarRead`, and each map read that switches
+//! the map's bank (patterns.md Errata 170), found in the assembly the
 //! ROM was built from, with the cycles the switching code costs. The
 //! cycles are counted from its instructions' timings, not measured: `ldh
 //! measure` is the measured figure.
@@ -30,6 +31,36 @@ pub const FAR_READ_BYTE_M: u32 = 12;
 /// M-cycles an unbanked table read spends a byte: `ld a, [hl+]`.
 pub const NEAR_READ_BYTE_M: u32 = 2;
 
+/// M-cycles a map routine's switch adds to its read (maps.asm ▸
+/// MAP_IN_BANK, patterns.md Errata 168): the handle kept, the caller's
+/// bank pushed, `MapBankIn` called (the bank byte looked up by handle and
+/// mapped), the routine's body called, and the caller's bank popped and
+/// mapped again, keeping A and the flags.
+pub const MAP_READ_M: u32 = 59;
+
+/// M-cycles the streamer's switch adds to a gathered line (stream.asm ▸
+/// StreamGather): the caller's bank pushed, the map's handle loaded and
+/// `MapBankIn` called, then the caller's bank mapped again.
+pub const MAP_STREAM_M: u32 = 47;
+
+/// M-cycles a switch emitted in place costs (maps.rs ▸ bank_in, bank_out):
+/// the caller's bank pushed, the map's mapped by `BANK()`, then the
+/// caller's popped and mapped again, A kept in C.
+pub const MAP_INLINE_M: u32 = 28;
+
+/// The routines that switch a map's bank in around their read of its
+/// cells (maps.asm ▸ MAP_IN_BANK, stream.asm ▸ StreamGather), counted at
+/// each call; MapCell's calls inside maps.asm are counted at their
+/// callers'.
+const MAP_READERS: [&str; 6] = [
+    "MapPropsAt",
+    "MapTileAt",
+    "MapSetTile",
+    "MapSetTile16",
+    "MapClearEdits",
+    "StreamGather",
+];
+
 /// A bank switch the ROM makes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Switch {
@@ -39,6 +70,14 @@ pub enum Switch {
     Trampoline { routine: String },
     /// A constant table read of `bytes` through `FarRead`.
     FarRead { bytes: u8 },
+    /// A call of map routine `routine`, which switches the map's bank in
+    /// around its read of the map's rows and cells (maps.asm ▸
+    /// MAP_IN_BANK; the streamer's StreamGather).
+    MapRead { routine: String },
+    /// A map's bank switched in around a read emitted in place in ROM0
+    /// code: a scene start's shadow load, a picture's or a seamless
+    /// start's draw.
+    MapInline,
 }
 
 impl Switch {
@@ -48,6 +87,9 @@ impl Switch {
             Switch::SceneStart { .. } => SCENE_BANK_M,
             Switch::Trampoline { .. } => TRAMPOLINE_M,
             Switch::FarRead { bytes } => FAR_READ_M + u32::from(*bytes) * FAR_READ_BYTE_M,
+            Switch::MapRead { routine } if routine == "StreamGather" => MAP_STREAM_M,
+            Switch::MapRead { .. } => MAP_READ_M,
+            Switch::MapInline => MAP_INLINE_M,
         }
     }
 
@@ -79,6 +121,8 @@ pub fn switch_sites(p: &Program, asm: &str) -> Vec<SwitchSite> {
     // The `SceneStart_<s>` label the lines follow, and the last `ld b, n`.
     let mut scene: Option<usize> = None;
     let mut width: Option<u8> = None;
+    // Map reads switch only in a banked game, which embeds banks.asm.
+    let banked = asm.contains("\nhCurBank::");
     for line in asm.lines() {
         if let Some(rest) = line.strip_prefix("SECTION ") {
             section = rest.split('"').nth(1).unwrap_or_default().to_owned();
@@ -96,7 +140,13 @@ pub fn switch_sites(p: &Program, asm: &str) -> Vec<SwitchSite> {
             width = n.parse().ok();
             continue;
         }
-        let switch = if op == "ld [rROMB0], a" {
+        let switch = if banked && op.starts_with("ld a, BANK(MapRows") {
+            Some(Switch::MapInline)
+        } else if let Some(routine) = called(op).filter(|t| banked && MAP_READERS.contains(t)) {
+            Some(Switch::MapRead {
+                routine: routine.to_owned(),
+            })
+        } else if op == "ld [rROMB0], a" {
             // A scene start's own switch; the trampolines' and FarRead's
             // are counted at their call sites.
             scene

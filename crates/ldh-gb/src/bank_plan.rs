@@ -3,8 +3,9 @@
 //! build's `.map` gives each section. ROM0 first holds its fixed
 //! sections, then scripts shared by scenes while it has room; each scene
 //! family's scripts, with the tables only they read, first-fit largest
-//! first into the switchable banks; routines go to ROM0 while it has room,
-//! else first-fit; the other tables first-fit.
+//! first into the switchable banks; then the maps, each `bank NAME` group
+//! whole, first-fit largest first (patterns.md Errata 169); routines go to
+//! ROM0 while it has room, else first-fit; the other tables first-fit.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -137,6 +138,7 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             Unit::Script(s) => p.scripts[s].name.clone(),
             Unit::Routine(r) => p.routines[r].name.clone(),
             Unit::Table(n) => format!("Table{n}"),
+            Unit::Map(h) => format!("map {}", p.maps[h].name),
         }
     };
 
@@ -301,6 +303,47 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             family_bank.get(&root).copied().unwrap_or(first_bank)
         })
         .collect();
+
+    // Maps (question 753 (a); patterns.md Errata 169): each `bank NAME`
+    // group whole, and each map naming none alone, first-fit largest
+    // first, the bank of the first scene showing one of them tried first.
+    // Every map read switches the map's bank in, so any bank is right.
+    let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for (h, m) in p.maps.iter().enumerate() {
+        let key = match &m.bank {
+            Some(name) => format!("bank {name}"),
+            None => format!("map {}", m.name),
+        };
+        groups.entry(key).or_default().push(h);
+    }
+    let group_bytes = |maps: &[usize]| -> u32 { maps.iter().map(|&h| size(Unit::Map(h))).sum() };
+    let mut order: Vec<(&String, &Vec<usize>)> = groups.iter().collect();
+    order.sort_by_key(|(key, maps)| (std::cmp::Reverse(group_bytes(maps)), *key));
+    for (key, maps) in order {
+        let prefer = p
+            .scenes
+            .iter()
+            .position(|s| {
+                s.map.as_ref().is_some_and(|sm| {
+                    sm.options
+                        .iter()
+                        .any(|o| maps.contains(&usize::from(o.map)))
+                })
+            })
+            .map(|si| scene_banks[si]);
+        let bank = banks.fit(prefer, key, group_bytes(maps)).map_err(|mut e| {
+            e.contents = largest(
+                maps.iter()
+                    .map(|&h| (name_of(Unit::Map(h)), size(Unit::Map(h))))
+                    .collect(),
+            );
+            e.group = key.clone();
+            e
+        })?;
+        for &h in maps {
+            places.insert(Unit::Map(h), Place::Bank(bank));
+        }
+    }
 
     // Scripts no scene runs (a kind no scene holds) go anywhere.
     for (s, runs_in) in scenes.iter().enumerate() {

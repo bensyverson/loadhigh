@@ -6,6 +6,7 @@ mod fail_closed;
 mod hitboxes;
 mod layout_map;
 mod lowers;
+mod map_banks;
 mod map_values;
 mod match_lowering;
 mod opt_absolute;

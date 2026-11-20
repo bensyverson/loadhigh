@@ -76,10 +76,15 @@ fn overflow(at: &ManifestAt, o: &ldh_gb::RomOverflow) -> CliError {
     let args: Vec<(&str, &str)> = args.iter().map(|(k, v)| (*k, v.as_str())).collect();
     let template = Code::RomOverflow.message_template();
     let message = ldh_diag::fill(template, &args).unwrap_or_else(|_| template.to_owned());
-    // 08's remedy speaks of a map's bank group, which the plan does not
-    // move yet (maps stay in ROM0), so this one names what it does move.
+    // A map group's group is `bank NAME` or `map NAME` (bank_plan.rs).
     let remedy = if o.bank == 0 {
-        "ROM0 holds the hardware layer, every scene's walks and the data the backend does not bank (maps, text, sprite tiles): shrink the largest".to_owned()
+        "ROM0 holds the hardware layer, every scene's walks and the data the backend does not bank (map descriptors, text, sprite tiles): shrink the largest".to_owned()
+    } else if let Some(name) = o.group.strip_prefix("bank ") {
+        format!(
+            "the maps naming bank {name} share one 16 KB bank: name another bank for some of them"
+        )
+    } else if o.group.starts_with("map ") {
+        format!("{} is bigger than one 16 KB bank: split it", o.group)
     } else {
         format!(
             "the scripts that run in {} share one bank: move code into procs, which the plan places apart, or split the scene",

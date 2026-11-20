@@ -139,6 +139,9 @@ pub struct MapData {
     /// left to right): the order the scene start makes them (04 §3 ▸
     /// Recycling pools: "legend spawns counting in legend order").
     pub spawns: Vec<LegendSpawn>,
+    /// Its `bank NAME` option: the maps naming one bank share a ROM bank
+    /// in a banked game (06 ▸ Banking; question 753 (a)).
+    pub bank: Option<String>,
 }
 
 /// Where a map's cells live (09 ▸ Map; 04 §7 ▸ Logic-readable maps): what

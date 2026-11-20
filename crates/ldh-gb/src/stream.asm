@@ -407,6 +407,12 @@ StreamGather:
 	ld a, [wStream + ST_W]
 	ld e, a                 ; a map row apart
 .from
+IF DEF(MAP_BANKS)
+	ldh a, [hCurBank]       ; the map's bank around the cells' reads
+	push af                 ; (patterns.md Errata 168)
+	ld a, [wStream + ST_MAP]
+	call MapBankIn
+ENDC
 	ld a, [wStream + ST_MAP]
 	call MapDesc
 	inc hl
@@ -458,6 +464,11 @@ StreamGather:
 .stepped
 	dec b
 	jr nz, .kind
+IF DEF(MAP_BANKS)
+	pop af
+	ldh [hCurBank], a
+	ld [rROMB0], a
+ENDC
 IF DEF(EDITS)
 	jp StreamLog
 ELSE

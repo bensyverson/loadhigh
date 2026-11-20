@@ -40,6 +40,7 @@ mod flow;
 mod for_pool;
 mod hud;
 mod lifecycle;
+mod map_data;
 mod maps;
 mod math32;
 mod peep;
@@ -84,8 +85,8 @@ pub use rom0::{
     rom_bytes_used, rom0_overflow, rom0_size,
 };
 pub use switches::{
-    FAR_READ_BYTE_M, FAR_READ_M, NEAR_READ_BYTE_M, SCENE_BANK_M, Switch, SwitchSite, TRAMPOLINE_M,
-    switch_sites,
+    FAR_READ_BYTE_M, FAR_READ_M, MAP_INLINE_M, MAP_READ_M, MAP_STREAM_M, NEAR_READ_BYTE_M,
+    SCENE_BANK_M, Switch, SwitchSite, TRAMPOLINE_M, switch_sites,
 };
 pub use wram::{WramSymbol, WramSymbols, wram_symbols};
 
@@ -311,7 +312,7 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     camera::data(&mut a, p, &file);
     stream::data(&mut a, p, &file);
     points::data(&mut a, p, &file)?;
-    maps::data(&mut a, p, &file)?;
+    map_data::data(&mut a, p, &file)?;
     maps::picture(&mut a, p, &file);
     anims::step(&mut a, p, &file)?;
     text::data(&mut a, p, &file);

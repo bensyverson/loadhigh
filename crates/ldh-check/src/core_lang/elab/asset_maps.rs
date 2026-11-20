@@ -122,11 +122,24 @@ fn read_map(
         storage,
         rows,
         spawns,
+        bank: bank_option(node),
     })
 }
 
 fn lacks(name: &str) -> String {
     format!("a map cell whose character the legend lacks: {name}")
+}
+
+/// The name a map's `bank NAME` option writes.
+fn bank_option(node: Node<'_>) -> Option<String> {
+    node.children()
+        .filter(|c| c.kind() == NodeKind::MapOpt)
+        .find_map(|c| {
+            let mut words = c.words();
+            (words.next()?.text == "bank")
+                .then(|| words.next().map(|w| w.text.to_owned()))
+                .flatten()
+        })
 }
 
 /// `cell N` (8 when unwritten) and where the cells live, of a map whose

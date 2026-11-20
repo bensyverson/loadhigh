@@ -1,5 +1,5 @@
-//! Maps (patterns.md Errata 20): the map table and each map's descriptor,
-//! row table, cells and flag table; `props_at` and `tile_at` as calls of
+//! Maps (patterns.md Errata 20; their bytes are map_data.rs's): the
+//! equates maps.asm reads; `props_at` and `tile_at` as calls of
 //! maps.asm's routines; and a scene's `map` setting, its shadow loaded and
 //! legend spawns made at the scene's start, and its picture drawn when the
 //! display is off before the scene's first tick (runtime.asm ▸ MainLoop's
@@ -39,11 +39,15 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     if any_edits(p) {
         a.op("DEF EDITS EQU 1");
     }
+    if a.bank.banked() {
+        // Each map read switches the map's bank in (maps.asm ▸ MapBankIn).
+        a.op("DEF MAP_BANKS EQU 1");
+    }
     Ok(())
 }
 
 /// Whether some map keeps an `edits N` log (maps.asm ▸ MapPatch).
-fn any_edits(p: &Program) -> bool {
+pub(crate) fn any_edits(p: &Program) -> bool {
     p.maps.iter().any(|m| m.edits.is_some())
 }
 
@@ -84,66 +88,13 @@ fn has_settile16(p: &Program) -> bool {
         .any(|op| matches!(op, Op::SetTile { map: Operand::Imm { value, .. }, .. } if cell16(p, *value)))
 }
 
-/// The map table, and each map's descriptor, rows, cells and flags.
-pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
-    if p.maps.is_empty() {
-        return Ok(());
-    }
-    a.section(file, 1, "map table", "ROM0");
-    a.label("MapTable:");
-    let list: Vec<String> = (0..p.maps.len()).map(|h| format!("MapDesc{h}")).collect();
-    a.op(format!("dw {}", list.join(", ")));
-    for (h, m) in p.maps.iter().enumerate() {
-        if m.cells.len() != usize::from(m.width) * usize::from(m.height) {
-            return Err(EmitError::Lir(format!("map `{}`'s cells", m.name)));
-        }
-        let shown = p
-            .scenes
-            .iter()
-            .filter_map(|s| s.map.as_ref())
-            .flat_map(|s| &s.options)
-            .find(|s| usize::from(s.map) == h);
-        if shown.is_some_and(|s| s.stride != 32) {
-            return Err(EmitError::NoRow("a hardware map not 32 cells wide".into()));
-        }
-        a.label(format!("MapDesc{h}:"));
-        a.op(format!("db {}, {}, HIGH(MapFlags{h})", m.width, m.height));
-        a.op(format!("dw MapRows{h}"));
-        a.op(format!("db {}", m.first_tile));
-        a.op(format!("dw {}", hex(shown.map_or(0, |s| s.at))));
-        if any_edits(p) {
-            let (n, log) = m.edits.map_or((0, 0), |l| (l.capacity, l.at));
-            a.op(format!("db {n}"));
-            a.op(format!("dw {}", hex(log)));
-        }
-        a.label(format!("MapRows{h}:"));
-        for r in 0..u16::from(m.height) {
-            let at = r * u16::from(m.width);
-            match m.shadow {
-                Some(s) => a.op(format!("dw {}", hex(s + at))),
-                None => a.op(format!("dw MapCells{h} + {at}")),
-            }
-        }
-        a.label(format!("MapCells{h}:"));
-        for row in m.cells.chunks(usize::from(m.width).max(1)) {
-            let bytes: Vec<String> = row.iter().map(|b| b.to_string()).collect();
-            a.op(format!("db {}", bytes.join(", ")));
-        }
-    }
-    for (h, m) in p.maps.iter().enumerate() {
-        a.section(file, 1, &format!("map flags {h}"), "ROM0, ALIGN[8]");
-        a.label(format!("MapFlags{h}:"));
-        let bytes: Vec<String> = m.props.iter().map(|b| format!("${b:02X}")).collect();
-        a.op(format!("db {}", bytes.join(", ")));
-    }
-    Ok(())
-}
-
 /// `props_at` (`flags`) or `tile_at` into `dst`: the column and row into
 /// hMapX and hMapY, the handle into A, then the routine; or, for a
 /// `props_at` on a constant map (ldh-opt's specialization), the routine's
 /// steps inline with the map's size, row table and flag table as
-/// constants (06 ▸ Optimization passes, pass 2).
+/// constants (06 ▸ Optimization passes, pass 2). A banked program reads
+/// through the routine: the caller runs in a switchable bank, so it
+/// cannot switch the map's in itself (patterns.md Errata 168).
 pub(crate) fn read(
     a: &mut Asm,
     p: &Program,
@@ -154,6 +105,7 @@ pub(crate) fn read(
     cy: &Operand,
 ) -> Result<(), EmitError> {
     if flags
+        && !a.bank.banked()
         && let Operand::Imm { value, .. } = *map
         && let Some(m) = usize::try_from(value).ok().and_then(|h| p.maps.get(h))
         && m.height <= 128
@@ -363,6 +315,7 @@ fn option_start(
     if let Some(shadow) = m.shadow {
         let c = a.fresh();
         a.op("push de");
+        crate::map_data::bank_in(a, h);
         a.op(format!("ld hl, MapCells{h}"));
         a.op(format!("ld de, {}", hex(shadow)));
         a.op(format!("ld bc, {}", m.cells.len()));
@@ -374,6 +327,7 @@ fn option_start(
         a.op("ld a, b");
         a.op("or c");
         a.op(format!("jr nz, {c}"));
+        crate::map_data::bank_out(a);
         a.op("pop de");
     }
     a.op("ld a, 1");
@@ -441,6 +395,7 @@ pub(crate) fn picture(a: &mut Asm, p: &Program, file: &str) {
                 a.label(format!("Picture_{si}_{i}:"));
             }
             let t = u16::from(sm.tiles.max(1));
+            crate::map_data::bank_in(a, h);
             for r in 0..u16::from(sm.rows) {
                 for sub in 0..t {
                     a.op(format!("ld hl, MapCells{h} + {}", r * u16::from(m.width)));
@@ -456,6 +411,7 @@ pub(crate) fn picture(a: &mut Asm, p: &Program, file: &str) {
                     }
                 }
             }
+            crate::map_data::bank_out(a);
             if m.edits.is_some() {
                 a.op(format!("ld a, {h}"));
                 a.op("call MapPictureEdits");

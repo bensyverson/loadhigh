@@ -37,6 +37,7 @@ mod lang_unions;
 mod lang_trail_frames;
 mod lang_vector_ops;
 mod lowered_layouts;
+mod map_banks;
 mod maps;
 mod opt_peep;
 mod phase4_kill;

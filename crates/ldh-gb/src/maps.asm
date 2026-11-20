@@ -18,6 +18,44 @@ hMapH:: db              ; settile's map handle
 
 SECTION "maps.asm:@LINE@:map reads", ROM0
 
+IF DEF(MAP_BANKS)
+; In a banked game (question 753 (a); patterns.md Errata 168) a map's
+; rows and cells are in the bank MapBanks names by its handle, so each
+; routine reading them is entered through MAP_IN_BANK: the caller's bank
+; pushed, the map's switched in, the routine's body (\1) called with A
+; the handle, then the caller's bank mapped again as Errata 100's
+; trampoline maps it, A and the flags kept. C and HL clobbered.
+MACRO MAP_IN_BANK
+	ld c, a
+	ldh a, [hCurBank]
+	push af
+	ld a, c
+	call MapBankIn
+	ld a, c
+	call \1
+	pop hl                  ; H = the caller's bank; the flags kept
+	ld c, a
+	ld a, h
+	ldh [hCurBank], a
+	ld [rROMB0], a
+	ld a, c
+	ret
+ENDM
+
+; Map A's bank switched in, hCurBank first and the register second, as a
+; scene start maps its bank. BC and DE kept; HL clobbered.
+MapBankIn::
+	add LOW(MapBanks)
+	ld l, a
+	adc HIGH(MapBanks)
+	sub l
+	ld h, a
+	ld a, [hl]
+	ldh [hCurBank], a
+	ld [rROMB0], a
+	ret
+ENDC
+
 ; props_at(A, hMapX, hMapY): A = the cell's flag byte. A column off the map
 ; is MAP_OFF_COLUMN (`solid`'s bit); a row off it, the column in range, 0.
 ; DE kept.
@@ -26,6 +64,10 @@ IF DEF(EDITS)
 ; With `edits` maps, MapCell's read and MapPatch's scan are one routine
 ; (patterns.md Errata 90): the descriptor is found once, and the log is
 ; scanned only when it holds a cell. B, C and HL clobbered.
+IF DEF(MAP_BANKS)
+	MAP_IN_BANK MapPropsIn
+MapPropsIn:
+ENDC
 	add a
 	add LOW(MapTable)
 	ld l, a
@@ -597,6 +639,10 @@ MACRO MAP_SET_SHADOW
 ENDM
 
 MapSetTile::
+IF DEF(MAP_BANKS)
+	MAP_IN_BANK MapSetTileIn
+MapSetTileIn:
+ENDC
 	MAP_SET_SHADOW 32, .done
 	ldh a, [hMapT]
 	add [hl]                ; + the map's first tile
@@ -636,7 +682,13 @@ IF DEF(SETTILE16)
 ; below (C the map's first tile; MapPictureRow16). One past the hardware
 ; map's 16 cells a side stops the ROM at MapPastHardware. DE kept.
 MapSetTile16::
+IF DEF(MAP_BANKS)
+	MAP_IN_BANK MapSetTile16In
+MapSetTile16In:
+	MAP_SET_SHADOW 16, MapSetTileIn.done
+ELSE
 	MAP_SET_SHADOW 16, MapSetTile.done
+ENDC
 	ldh a, [hMapT]
 	add a
 	add a
@@ -706,6 +758,10 @@ MapDesc:
 ; Map A's cell (hMapX, hMapY): carry clear, A its tile kind and B its flag
 ; table's page; or carry set and A the off-map flag byte. DE kept.
 MapCell:
+IF DEF(MAP_BANKS)
+	MAP_IN_BANK MapCellIn
+MapCellIn:
+ENDC
 	call MapDesc
 	ldh a, [hMapX + 1]
 	and a

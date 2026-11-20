@@ -308,6 +308,14 @@ fn switches_text(out: &mut String, f: &Found) {
                 s.section,
                 s.switch.over_m()
             ),
+            ldh_gb::Switch::MapRead { routine } => format!(
+                "{}: call of {routine}, switching the map's bank around its read: {sites}, {cost} M each over an unbanked read",
+                s.section
+            ),
+            ldh_gb::Switch::MapInline => format!(
+                "{}: map read switching the map's bank in place: {sites}, {cost} M each over an unbanked read",
+                s.section
+            ),
         };
         out.push_str(&format!("  {line}\n"));
     }
@@ -455,6 +463,8 @@ fn switch_json(s: &SwitchSite) -> SwitchRow<'_> {
         ldh_gb::Switch::SceneStart { scene } => ("scene-start", Some(scene.as_str()), None),
         ldh_gb::Switch::Trampoline { routine } => ("trampoline", Some(routine.as_str()), None),
         ldh_gb::Switch::FarRead { bytes } => ("far-read", None, Some(*bytes)),
+        ldh_gb::Switch::MapRead { routine } => ("map-read", Some(routine.as_str()), None),
+        ldh_gb::Switch::MapInline => ("map-inline", None, None),
     };
     SwitchRow {
         kind,
