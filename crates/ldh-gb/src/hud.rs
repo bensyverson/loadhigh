@@ -22,10 +22,10 @@ pub(crate) fn any(p: &Program) -> bool {
 /// One split: at line `line` (in its HBlank, for the next line), WX
 /// becomes `wx` and LCDC gains `obj` (objects on below a top HUD).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Split {
-    line: u8,
-    wx: &'static str,
-    obj: bool,
+pub(crate) struct Split {
+    pub(crate) line: u8,
+    pub(crate) wx: &'static str,
+    pub(crate) obj: bool,
 }
 
 /// Scene `s`'s splits in line order, and the window's first line (WY):
@@ -33,7 +33,7 @@ struct Split {
 /// (unless it is the first, which WY starts) and left at line 8B − 1
 /// (unless it reaches the last row), and a top HUD's N rows turn objects
 /// on at line 8N − 1.
-fn splits(s: &Scene) -> (u8, Vec<Split>) {
+pub(crate) fn splits(s: &Scene) -> (u8, Vec<Split>) {
     let shown = |r: u8| s.window_rows & (1 << r) != 0;
     let mut out: Vec<Split> = Vec::new();
     let mut first = None;
@@ -73,6 +73,18 @@ fn splits(s: &Scene) -> (u8, Vec<Split>) {
         }
     }
     (8 * first.unwrap_or(0), out)
+}
+
+/// Scene `s`'s WY and LCDC for each frame's line 0: the window off and
+/// objects on in a scene with none.
+fn frame(s: &Scene) -> (u8, &'static str) {
+    if s.window_rows == 0 {
+        (0, "LCDC_SHOWN")
+    } else if s.hud_rows > 0 {
+        (splits(s).0, "(LCDC_SHOWN | LCDC_WINDOW) & ~LCDC_OBJ")
+    } else {
+        (splits(s).0, "LCDC_SHOWN | LCDC_WINDOW")
+    }
 }
 
 /// `HUD`, which runtime.asm and queue.asm read, when a scene shows a
@@ -116,16 +128,12 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
         // start blanks (hud.asm ▸ HudBlank), just before its table.
         a.op(format!("db {}", s.window_rows.count_ones()));
         a.label(format!("{}:", table(si)));
+        let (wy, lcdc) = frame(s);
         if s.window_rows == 0 {
-            a.op("db 0, LCDC_SHOWN, $FF");
+            a.op(format!("db {wy}, {lcdc}, $FF"));
             continue;
         }
-        let (wy, splits) = splits(s);
-        let lcdc = if s.hud_rows > 0 {
-            "(LCDC_SHOWN | LCDC_WINDOW) & ~LCDC_OBJ"
-        } else {
-            "LCDC_SHOWN | LCDC_WINDOW"
-        };
+        let splits = splits(s).1;
         let first = splits.first().map_or("$FF".into(), |x| x.line.to_string());
         a.op(format!("db {wy}, {lcdc}, {first}"));
         for (i, x) in splits.iter().enumerate() {
@@ -138,15 +146,27 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
     }
 }
 
-/// Scene `si`'s table, pointed at at its start.
+/// Scene `si`'s table, shown from the first frame taken after its start
+/// (hud.asm ▸ HudTake), as its bands' schedule is (raster.rs ▸
+/// scene_start): a VBlank before then, a lag frame after a seamless
+/// start, shows the last scene's window over its frame.
 pub(crate) fn scene_start(a: &mut Asm, p: &Program, si: usize) {
     if !any(p) {
         return;
     }
+    let (wy, lcdc) = frame(&p.scenes[si]);
     a.op(format!("ld a, {si}"));
-    a.op("ldh [hHudScene], a");
+    a.op("ld [wHudNext], a");
+    a.op(format!("ld a, {wy}"));
+    a.op("ld [wHudNext + 1], a");
+    a.op(format!("ld a, {lcdc}"));
+    a.op("ld [wHudNext + 2], a");
+    a.op(format!("ld a, LOW({} + 2)", table(si)));
+    a.op("ld [wHudNext + 3], a");
+    a.op(format!("ld a, HIGH({} + 2)", table(si)));
+    a.op("ld [wHudNext + 4], a");
     // Blanked in the display-off gap; a seamless start, which has none,
     // takes it back (seamless.rs ▸ layer).
     a.op("ld a, 1");
-    a.op("ldh [hHudBlank], a");
+    a.op("ld [wHudBlank], a");
 }

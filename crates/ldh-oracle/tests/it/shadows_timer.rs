@@ -120,8 +120,9 @@ fn a_program_with_no_sound_has_no_timer() {
 }
 
 /// Whether some line of `asm` whose code is `line` is assembled: every
-/// `IF DEF(X)` / `ELIF DEF(X)` / `ELSE` around it taken, X being defined
-/// by a `DEF X EQU` or a label. A call behind a guard the program does
+/// `IF` / `ELIF` / `ELSE` around it taken, each condition `DEF(X)`,
+/// `!DEF(X)` or such terms joined by `&&`, X being defined by a `DEF X
+/// EQU` or a label. A call behind a guard the program does
 /// not define is text the ROM never runs (review rv149 F2: these tests
 /// read only that the text was there, which every program carries).
 fn assembled(asm: &str, line: &str) -> bool {
@@ -133,11 +134,17 @@ fn assembled(asm: &str, line: &str) -> bool {
                 || l.strip_prefix(x).is_some_and(|r| r.starts_with(':'))
         })
     };
-    let guard = |l: &str, kw: &str| {
-        l.strip_prefix(kw)
-            .and_then(|r| r.trim().strip_prefix("DEF("))
-            .and_then(|r| r.strip_suffix(')'))
-            .map(str::to_owned)
+    let guard = |l: &str, kw: &str| l.strip_prefix(kw).map(|r| r.trim().to_owned());
+    let holds = |cond: &str| {
+        cond.split("&&").all(|t| {
+            let t = t.trim();
+            let (negated, t) = t.strip_prefix('!').map_or((false, t), |r| (true, r));
+            let x = t
+                .strip_prefix("DEF(")
+                .and_then(|r| r.strip_suffix(')'))
+                .unwrap_or_else(|| panic!("an IF condition this reader does not know: {cond}"));
+            defined(x) != negated
+        })
     };
     // Per open IF: whether its enclosing code runs, whether an arm was
     // taken, whether the current arm runs.
@@ -149,11 +156,11 @@ fn assembled(asm: &str, line: &str) -> bool {
         let l = l.as_str();
         if let Some(x) = guard(l, "IF ") {
             let outer = live(&stack);
-            let on = outer && defined(&x);
+            let on = outer && holds(&x);
             stack.push((outer, on, on));
         } else if let Some(x) = guard(l, "ELIF ") {
             let top = stack.last_mut().expect("an IF before ELIF");
-            let on = top.0 && !top.1 && defined(&x);
+            let on = top.0 && !top.1 && holds(&x);
             top.1 |= on;
             top.2 = on;
         } else if l == "ELSE" {

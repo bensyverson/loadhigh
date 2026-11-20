@@ -359,9 +359,6 @@ IF DEF(TIMER)
 	bit 2, a        ; TAC_4096's enable bit: the LCD was off since the last VBlank
 	call nz, TimerStop
 ENDC
-IF DEF(HUD)
-	call HudFrame
-ENDC
 	ldh a, [hFrameReady]
 	and a
 	jr z, .request
@@ -390,32 +387,61 @@ IF DEF(SHADOWS)
 	call ShadowsPublish     ; the published frame's register shadows (shadows.asm)
 ENDC
 IF DEF(RASTER)
-	call RasterFrame        ; line 0's scroll and the bands' schedule (raster.asm)
+	call RasterShow         ; its line 0 scroll (raster.asm)
 ENDC
-.drain
+IF DEF(HUD)
+	call HudShow            ; its line 0 window (hud.asm)
+ENDC
 	call DrainVisible
-	pop hl
-	pop de
-	pop bc
-	jr .ready
-.request
 IF DEF(RASTER)
-	call RasterFrame        ; a lag frame shows the schedule again (raster.asm)
+	call RasterTake         ; its bands' pages and schedule (raster.asm)
+	call RasterArm          ; armed at once: line 0's HBlank may be near
+	call RasterKeep         ; its line 0 scroll kept for a lag frame
 ENDC
-	ldh a, [hDrainReq]      ; a blocked append's drain, on a frame that
-	and a                   ; publishes nothing (queue.asm ▸ QBlock)
-	jr z, .ready
-	xor a
-	ldh [hDrainReq], a
+IF DEF(HUD)
+IF DEF(RASTER)
+	call HudTake            ; its window's scene (hud.asm)
+ELSE
+	call HudTakeArm         ; its window's scene and first split (hud.asm)
+ENDC
+ENDC
+	jr .armed
+.request
+IF DEF(FRAME_REGS)
 	push bc
 	push de
 	push hl
+	call .line0             ; a lag frame shows the window and bands again
+	ldh a, [hDrainReq]      ; a blocked append's drain, on a frame that
+	and a                   ; publishes nothing (queue.asm ▸ QBlock)
+	jr z, .arm
+ELSE
+	ldh a, [hDrainReq]
+	and a
+	jr z, .ready
+	push bc
+	push de
+	push hl
+ENDC
+	xor a
+	ldh [hDrainReq], a
 	ld hl, hBlocked         ; the request served: `display.blocked` (question 813)
 	inc [hl]
 	jr nz, .drain
 	inc hl
 	inc [hl]
-	jr .drain
+.drain
+	call DrainVisible
+.arm
+IF DEF(RASTER)
+	call RasterArm          ; the bands' and splits' schedule (raster.asm)
+ELIF DEF(HUD)
+	call HudArm             ; the first split (hud.asm)
+ENDC
+.armed
+	pop hl
+	pop de
+	pop bc
 .ready
 ENDC
 	ld a, 1
@@ -426,6 +452,23 @@ IF DEF(SOUND)
 ENDC
 	pop af
 	reti
+IF DEF(FRAME_REGS)
+; A lag frame's line 0 window and scroll registers, those the last frame
+; taken showed (a frame taken writes its own: RasterShow, HudShow), before
+; the drain. Only line 0's registers go ahead of the drain, which B was
+; measured to fit beside; the take's bookkeeping and the STAT schedule's
+; arming follow it (patterns.md Errata 303; 06 ▸ VBlank handler). A dies.
+.line0
+IF DEF(HUD)
+	call HudFrame           ; WY and WX, and A = the frame's LCDC
+	ldh [rLCDC], a
+ENDC
+IF DEF(RASTER)
+	jp RasterFrame          ; line 0's scroll (raster.asm)
+ELSE
+	ret
+ENDC
+ENDC
 
 ; Phase 1 (04 §3): held, pressed = held & ~previous, released = previous &
 ; ~held. Bits 0-3 A B Select Start, bits 4-7 Right Left Up Down. Opposing

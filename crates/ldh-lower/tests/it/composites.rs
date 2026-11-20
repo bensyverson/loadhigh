@@ -86,28 +86,3 @@ fn the_root_fields_keep_the_bases_bytes() {
         ]
     );
 }
-
-/// A scene setting no lowering builds is refused by name, never dropped:
-/// before leaf nKrsTG a `hud` or `map` scene lowered as if it had none.
-/// `map` and `hud top N` are built now (patterns.md Errata 20, 21),
-/// `voices` (Errata 108), and every `hud` and `messages` form (Errata
-/// 229, leaf VP90fG), `sprites cycle` (question 875; sprite_cycle.rs)
-/// and `raster` (Errata 299, leaf wjjtq3), so a scene with both a
-/// `raster` and a `hud`, whose STAT schedules ldh-gb does not merge,
-/// stands for the unbuilt ones.
-#[test]
-fn an_unbuilt_scene_setting_is_refused_by_name() {
-    let (setting, named) = (
-        "raster water\n  hud top 2",
-        "a scene with both a `raster` and a `hud`",
-    );
-    let src = format!(
-        "game Settings {{ target: dmg, edition: 1 }}\nraster water scroll.x {{\n  lines 16..144: 0\n}}\nscene Main {{\n  {setting}\n  loop {{ yield }}\n}}\nstart Main\n"
-    );
-    match lower_text("settings", &src) {
-        Err(ldh_lower::LowerError::Unsupported { what, .. }) => {
-            assert!(what.starts_with(named), "{setting}: {what}");
-        }
-        other => panic!("{setting}: {other:?}"),
-    }
-}

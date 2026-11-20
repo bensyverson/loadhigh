@@ -2,139 +2,16 @@
 //!
 //! raster_rom.rs compares one frame after each of four sampled ticks. These
 //! probes run the ROM from power-on with gbcli's raster timeline and hold
-//! every whole frame it draws to two things: no scroll register changes
-//! while a line is drawn, and the frame's (SCX, SCY) per line is the
-//! picture the interpreter shows after some tick (a lag frame repeats the
-//! last). The first frame after the LCD turns on is skipped: the hardware
-//! draws it blank.
+//! every whole frame it draws to the picture the interpreter shows after
+//! some tick (drawn_frames.rs, which holds the window to it too).
 
-use gbcli_protocol::{Op, PpuModeView, RunArgs};
-use ldh_oracle::gbcli::Serve;
-
-use crate::built_roms::build;
+use crate::drawn_frames::every_frame_with;
 use crate::rv114_probes::{must_agree, ticks};
-use crate::support::{gbcli, workdir};
-
-type Picture = (Vec<u8>, Vec<u8>);
-
-/// The interpreter's picture after each of `0..n` ticks, index 0 the
-/// screen before the first tick's frame (every line at scroll 0).
-fn interp_pictures(checked: &ldh_check::Checked<'_>, n: u32) -> Vec<Picture> {
-    let mut interp = ldh_interp::Interp::new(checked).unwrap();
-    let mut out = vec![(vec![0; 144], vec![0; 144])];
-    for _ in 0..n {
-        interp.tick(&[]).unwrap();
-        let bands = interp.bands();
-        let camera = interp.record().camera;
-        let (cx, cy) = ((camera.x >> 8) as u8, (camera.y >> 8) as u8);
-        let xs = (0..144).map(|l| bands.scroll_x[l].unwrap_or(cx)).collect();
-        let ys = (0..144).map(|l| bands.scroll_y[l].unwrap_or(cy)).collect();
-        out.push((xs, ys));
-    }
-    out
-}
 
 /// What is wrong with the frames the ROM draws over `frames` frames from
 /// power-on; None without gbcli.
 pub(crate) fn every_frame(name: &str, source: &str, frames: u32) -> Option<Vec<String>> {
     every_frame_with(name, source, frames, &[])
-}
-
-fn every_frame_with(
-    name: &str,
-    source: &str,
-    frames: u32,
-    art: &[ldh_ir::lir::SheetArt],
-) -> Option<Vec<String>> {
-    let bin = gbcli()?;
-    let parses = vec![ldh_syntax::check(&format!("{name}.ldh"), source)];
-    let checked = ldh_check::check(&parses);
-    let lir =
-        crate::built_roms::optimized(ldh_lower::lower_with_art(&checked, art).expect("lowers"));
-    let asm = ldh_gb::emit(&lir).expect("emits");
-    let work = workdir("rv187", name);
-    let rom = build(&bin, &work, name, &asm)?;
-    let mut serve = Serve::start(&bin, &work, Some((name, &rom))).unwrap();
-    let body = serve
-        .call(Op::Run(RunArgs {
-            frames: Some(frames.into()),
-            raster: true,
-            ..RunArgs::default()
-        }))
-        .unwrap();
-    let made = body.raster.expect("a raster timeline");
-    let mut bad = Vec::new();
-    let mut now: [Option<u8>; 2] = [None, None];
-    let mut off_frames = std::collections::HashSet::new();
-    for r in &made.rows {
-        if r.line.is_none() {
-            off_frames.insert(r.frame);
-        }
-        for w in &r.writes {
-            let i = match w.reg.as_str() {
-                "rSCX" => 0,
-                "rSCY" => 1,
-                _ => continue,
-            };
-            if w.mode == Some(PpuModeView::Drawing) && now[i].is_some_and(|v| v != w.value) {
-                bad.push(format!(
-                    "frame {}: {} = {} written by ${:04X} while line {:?} was drawn",
-                    r.frame, w.reg, w.value, w.pc, r.line
-                ));
-            }
-            now[i] = Some(w.value);
-        }
-    }
-    let pics = interp_pictures(&checked, frames + 20);
-    let mut first = true;
-    let mut compared = 0u32;
-    for f in &made.drawn {
-        if f.first_line != 0 || f.scx.len() != 144 {
-            continue;
-        }
-        if first || off_frames.contains(&(f.frame.wrapping_sub(1))) {
-            first = false;
-            continue;
-        }
-        compared += 1;
-        let got = (f.scx.clone(), f.scy.clone());
-        if !pics.contains(&got) {
-            // The nearest picture, by lines that differ.
-            let (k, d) = pics
-                .iter()
-                .enumerate()
-                .map(|(k, p)| {
-                    let d: Vec<usize> = (0..144)
-                        .filter(|&l| p.0[l] != got.0[l] || p.1[l] != got.1[l])
-                        .collect();
-                    (k, d)
-                })
-                .min_by_key(|(_, d)| d.len())
-                .unwrap();
-            let show: Vec<String> = d
-                .iter()
-                .take(8)
-                .map(|&l| {
-                    format!(
-                        "line {l}: ROM ({}, {}) interp ({}, {})",
-                        got.0[l], got.1[l], pics[k].0[l], pics[k].1[l]
-                    )
-                })
-                .collect();
-            bad.push(format!(
-                "frame {}: no tick's picture; nearest is after tick {} ({} lines differ: {})",
-                f.frame,
-                k,
-                d.len(),
-                show.join("; ")
-            ));
-        }
-    }
-    if compared * 2 < frames {
-        bad.push(format!("only {compared} whole frames compared of {frames}"));
-    }
-    eprintln!("{name}: {compared} frames compared");
-    Some(bad)
 }
 
 fn frames_agree(name: &str, source: &str, frames: u32) {
@@ -237,7 +114,6 @@ start Main
 /// show the last frame again, not the new scene's schedule over the old
 /// scene's pages.
 #[test]
-#[ignore = "red probe: review rv187 F1, a lag frame after a seamless scene start shows the new schedule over the old pages"]
 fn rv187_a_lag_frame_after_a_seamless_goto_shows_the_last_frame() {
     let src = r#"game Bands { target: dmg, edition: 1 }
 let WAVE: u8[32] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 7, 6, 5, 4, 3, 2, 1, 0, 255, 254, 253, 252, 251, 250, 249, 248, 249, 250, 251, 252, 253, 254, 255]
@@ -348,42 +224,6 @@ scene Room {
 start Room
 "#;
     frames_agree("rv187cam", src, 90);
-}
-
-/// A program with a window (`hud` or `messages`) in one scene and a band
-/// in another: the lowering refused only a scene with both (settings.rs),
-/// so the program lowered and ldh-gb refused it as malformed LIR, which
-/// `ldh build` reported as a compiler defect. Both use the STAT vector,
-/// which raster.asm does not share yet (leaf Z0fLkr), so the lowering
-/// now refuses the program by name, at the band scene; a band scene
-/// beside a scene with no window still lowers and emits.
-#[test]
-fn rv187_a_window_scene_beside_a_band_scene_is_refused_by_name() {
-    let program = |window: &str, row: u8, other: &str| {
-        format!(
-            "game HudBand {{ target: dmg, edition: 1 }}\nvar t: u8 = 0\nraster sky scroll.x {{\n  lines 16..32: t\n}}\nscene A {{\n{window}  text \"A\" at (0, {row}) on {other}\n  repeat 4 {{ t +%= 1; yield }}\n  goto B\n}}\nscene B {{\n  raster sky\n  loop {{ t +%= 1; yield }}\n}}\nstart A\n"
-        )
-    };
-    for (window, row) in [("  hud top 1\n", 0), ("  messages rows 2 at row 10\n", 10)] {
-        let src = program(window, row, "fixed");
-        let parses = vec![ldh_syntax::check("hudband.ldh", &src)];
-        let checked = ldh_check::check(&parses);
-        match ldh_lower::lower(&checked) {
-            Err(ldh_lower::LowerError::Unsupported { what, at }) => {
-                assert!(
-                    what.contains("`raster`") && what.contains("`hud` or `messages`"),
-                    "{what}"
-                );
-                assert!(at.starts_with("hudband.ldh:"), "{at}");
-            }
-            other => panic!("{window}: not refused by name: {other:?}"),
-        }
-    }
-    let src = program("", 0, "bg");
-    let parses = vec![ldh_syntax::check("hudband.ldh", &src)];
-    let checked = ldh_check::check(&parses);
-    let lir = crate::built_roms::optimized(ldh_lower::lower(&checked).expect("lowers"));
-    assert!(ldh_gb::emit(&lir).is_ok());
 }
 
 /// One- and two-line stretches of both kinds side by side, under ten
@@ -533,7 +373,7 @@ start A
 /// line 144 began, line 0's drawing starting at 1,160 M, and line 1 was
 /// drawn with line 0's scroll on every frame that drained in full.
 #[test]
-#[ignore = "red probe: leaf pRCUTB, a full drain beside a band's head passes line 0's mode 3 (RasterFrame runs before the drain, outside B)"]
+#[ignore = "red probe: leaf pRCUTB, Errata 303 and 312: a full drain (B = 170) ends by line 0's drawing, leaving no time to arm line 0's HBlank after it"]
 fn prcutb_a_full_drain_beside_bands_from_line_0_agrees() {
     let src = r#"game D { target: dmg, edition: 1 }
 sprite ball 8x8 (dot)

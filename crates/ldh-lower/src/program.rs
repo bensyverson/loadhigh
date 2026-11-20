@@ -53,7 +53,6 @@ fn lower_once(
         Some((p, refused)) => Model::over(checked, p, refused)?,
         None => Model::new(checked)?,
     };
-    crate::settings::refuse_unbuilt(&m)?;
     crate::saves::refuse_unsaveable(&m)?;
     crate::seamless::refuse_unbuilt(&m)?;
     let target = m.p.game.as_ref().map_or(ast::Target::Dmg, |g| g.target);

@@ -328,6 +328,11 @@ impl Statics {
             };
             crate::raster::place(m, &of, &mut |n, b| word(n, b, &mut at))
         };
+        if crate::settings::any_window(m) {
+            for (name, bytes) in crate::settings::HUD_WORDS {
+                word(name.to_owned(), bytes, &mut at);
+            }
+        }
         // Each `rng`'s stream word, seeded at power-on as a `var` starts
         // (rand_streams.rs).
         var_fields.extend(crate::rand_streams::words(p, &mut |n, b| {

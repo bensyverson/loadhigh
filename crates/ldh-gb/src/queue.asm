@@ -284,6 +284,14 @@ ENDC
 IF DEF(SHADOWS)
 	call ShadowsPublish     ; step 2's register shadows (shadows.asm)
 ENDC
+IF DEF(RASTER)
+	call RasterShow         ; step 2's line 0 scroll and bands (raster.asm)
+	call RasterTake
+	call RasterKeep
+ENDC
+IF DEF(HUD)
+	call HudTake            ; step 2's window (hud.asm)
+ENDC
 .drain
 	di
 .again
@@ -300,13 +308,24 @@ ENDC
 	ei
 	ret
 
+; The display on. Its first frame, which the hardware draws blank, runs
+; no band entry (the last scene's would read the new scene's pages), and
+; a HUD's splits as before.
 LcdOn:
+IF DEF(RASTER)
+	call RasterQuiet        ; raster.asm
+ENDC
 IF DEF(HUD)
-	call HudFrame
+	call HudFrame           ; A = the frame's LCDC
+IF !DEF(RASTER)
+	push af
+	call HudArm
+	pop af
+ENDC
 ELSE
 	ld a, LCDC_SHOWN
-	ldh [rLCDC], a
 ENDC
+	ldh [rLCDC], a
 	xor a
 	ldh [hLcdOff], a
 	ret
@@ -413,6 +432,9 @@ IF DEF(CAMERA)
 	ldh [hCamScx], a
 	ld a, [wCamera + 4]
 	ldh [hCamScy], a
+ENDC
+IF DEF(RASTER)
+	call RasterStage        ; line 0's scroll for the take (raster.asm)
 ENDC
 	ldh a, [hPendingCount]
 	ldh [hCommitCount], a

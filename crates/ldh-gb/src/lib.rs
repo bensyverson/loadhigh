@@ -246,6 +246,11 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     maps::constants(&mut a, p)?;
     hud::constants(&mut a, p)?;
     raster::constants(&mut a, p)?;
+    if hud::any(p) || raster::any(p) {
+        // A STAT schedule's line 0 registers, which a lag frame's VBlank
+        // writes again (runtime.asm).
+        a.op("DEF FRAME_REGS EQU 1");
+    }
     fill::constants(&mut a, p)?;
     pictures::constants(&mut a, p)?;
     if emits_tearing(p) {

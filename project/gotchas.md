@@ -304,3 +304,7 @@ After the pin moved to db175a70, delegation.md's briefing template says "First r
 ## 2026-11-20 — After a tick stop, the next whole frame may show the tick before
 
 ldh-oracle stops a run at the `wTicks` write, but a short tick ends in VBlank, after line 144 has already taken the previous tick's frame, so the next whole frame gbcli draws (`drawn`, `first_line` 0) shows that one, and a per-line compare against the interpreter after `wTicks` ticks is off by a tick only where the picture changes (review rv187 read it as `loading` a tick late; leaf `pRCUTB`). raster_rom.rs ▸ `lines_differ` reads STAT's mode at the stop and takes the frame after the next VBlank. LY does not tell line 153 from line 0 (it reads 0 in both), and gbcli refuses a STAT read late in a mode 3 (`unsupported (SideEffectFreeIo)`), which is itself a drawn line.
+
+## 2026-11-20 — gbcli's raster ticks are 8 to an M-cycle, and a write at a line's very start reads as HBlank
+
+`ticks_into_line` in gbcli's raster timeline counts 2^23 Hz ticks, 912 to a line: 2 a dot, 8 an M-cycle, not 4 (leaf `Z0fLkr` timed an entry's latency off by half before seeing it). And STAT reads mode 0 for the first few dots of every line, so a write that lands just after a line begins reports `mode` `hblank` on the new line, though that line is drawn with it; drawn_frames.rs keys a write to the line it lands on when `ticks_into_line` is under 160 (the object scan), else to the next. An entry whose wait for mode 0 starts late in its line can exit on that quirk at the next line's start.

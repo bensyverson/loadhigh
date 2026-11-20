@@ -112,7 +112,7 @@ pub(crate) fn layer(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitErro
     if crate::hud::any(p) {
         // A seamless start blanks no window row (question 917 (a)).
         a.op("xor a");
-        a.op("ldh [hHudBlank], a");
+        a.op("ld [wHudBlank], a");
     }
     if !p.maps.is_empty() {
         a.op("xor a");

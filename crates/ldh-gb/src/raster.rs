@@ -1,13 +1,15 @@
 //! Raster bands (raster.asm; 04 §7 ▸ Raster bands; 06 ▸ Interrupts ▸
 //! STAT handler): `RASTER`, which runtime.asm reads, the handlers, each
-//! scene's table of stretches and fill routine, and
+//! scene's schedule (its stretches merged with its window's splits,
+//! rulings ▸ Hundred-nineteenth round 1) and fill routine, and
 //! [`ldh_ir::lir::Op::BandStore`].
 
-use ldh_ir::lir::{Axis, Operand, Program, Source, Stretch};
+use ldh_ir::lir::{Axis, Operand, Program, Scene, Source, Stretch};
 
 use crate::EmitError;
 use crate::asm::Asm;
 use crate::code::load_byte;
+use crate::hud::Split;
 
 /// raster.asm, embedded with the write queue's layer, whose frames it
 /// shows.
@@ -28,21 +30,18 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
             "raster bands with no write queue's layer to show their frames".into(),
         ));
     }
-    if crate::hud::any(p) {
-        return Err(EmitError::Lir(
-            "raster bands and a window in one program share the STAT vector".into(),
-        ));
-    }
     a.op("DEF RASTER EQU 1");
     // The vector, before raster.asm, writes SCX; camera.rs names the
-    // scroll registers in a program with a camera, and hud.asm, which a
-    // program with bands does not embed, STAT's and LYC's.
+    // scroll registers in a program with a camera, and hud.asm, in a
+    // program with a window, STAT's and LYC's.
     if p.camera.is_none() {
         a.op("DEF rSCY EQU $FF42");
         a.op("DEF rSCX EQU $FF43");
     }
-    a.op("DEF rSTAT EQU $FF41");
-    a.op("DEF rLYC EQU $FF45");
+    if !crate::hud::any(p) {
+        a.op("DEF rSTAT EQU $FF41");
+        a.op("DEF rLYC EQU $FF45");
+    }
     if r.axes[0] {
         a.op("DEF RASTER_X EQU 1");
     }
@@ -62,18 +61,110 @@ fn handler(st: &Stretch) -> Option<&'static str> {
     }
 }
 
+/// One stretch of a scene's merged schedule (rulings ▸ Hundred-nineteenth
+/// round 1): the stretch, the line of the shown page each axis of one
+/// value reads it at, and the HUD split its entry also makes.
+#[derive(Clone, Debug)]
+struct Piece {
+    st: Stretch,
+    /// X's line and Y's, for an axis of one value.
+    from: [u8; 2],
+    split: Option<Split>,
+}
+
+/// The screen's lines (dmg).
+const LINES: u8 = 144;
+
+/// Scene `s`'s stretches merged with its window's splits: each split at
+/// line L (written in L's HBlank, for line L + 1) becomes an entry at L,
+/// so the stretch holding line L + 1 is cut there. A cut piece of a
+/// stretch by line keeps its axis by line when two lines or more are
+/// left, else becomes one value read at its line (the fill wrote every
+/// line); an axis of one value keeps reading the line its stretch began
+/// at, the only one the fill wrote. A split at line 143 (a top HUD of 18
+/// rows) gets an entry of its own, past the last stretch.
+fn merged(s: &Scene, stretches: &[Stretch]) -> Vec<Piece> {
+    let mut out: Vec<Piece> = stretches
+        .iter()
+        .map(|st| Piece {
+            st: *st,
+            from: [st.first; 2],
+            split: None,
+        })
+        .collect();
+    if s.window_rows == 0 {
+        return out;
+    }
+    for split in crate::hud::splits(s).1 {
+        let cut = split.line + 1;
+        if cut >= LINES {
+            out.push(Piece {
+                st: Stretch {
+                    first: LINES,
+                    end: LINES,
+                    x: Source::Camera,
+                    y: Source::Camera,
+                },
+                from: [LINES; 2],
+                split: Some(split),
+            });
+            continue;
+        }
+        let Some(i) = out.iter().position(|x| x.st.first <= cut && cut < x.st.end) else {
+            continue;
+        };
+        if out[i].st.first == cut {
+            out[i].split = Some(split);
+            continue;
+        }
+        let old = out[i].clone();
+        let side = |first: u8, end: u8, src: Source, from: u8| match src {
+            Source::Lines if end - first < 2 => (Source::Fixed, first),
+            Source::Lines => (Source::Lines, first),
+            other => (other, from),
+        };
+        let piece = |first: u8, end: u8, split: Option<Split>| {
+            let (x, fx) = side(first, end, old.st.x, old.from[0]);
+            let (y, fy) = side(first, end, old.st.y, old.from[1]);
+            Piece {
+                st: Stretch { first, end, x, y },
+                from: [fx, fy],
+                split,
+            }
+        };
+        out[i] = piece(old.st.first, cut, old.split);
+        out.insert(i + 1, piece(cut, old.st.end, Some(split)));
+    }
+    out
+}
+
 /// Loads one axis's first value into `reg` and its next line's into
 /// `next` (raster.asm): the camera's scroll (0 without a camera), the
-/// shown page's byte at the stretch's first line, or that and the next.
-fn load(a: &mut Asm, p: &Program, st: &Stretch, axis: Axis) {
-    let (src, reg, next, page, cam) = match axis {
-        Axis::X => (st.x, "b", "hRasterNX", "hRasterPX", "hRasterCX"),
-        Axis::Y => (st.y, "c", "hRasterNY", "hRasterPY", "hRasterCY"),
+/// shown page's byte at the piece's line, or that and the next.
+fn load(a: &mut Asm, p: &Program, pc: &Piece, axis: Axis) {
+    let st = &pc.st;
+    let (src, reg, next, page, cam, from) = match axis {
+        Axis::X => (
+            st.x,
+            "b",
+            "hRasterNX",
+            "hRasterPX",
+            "wRasterCam",
+            pc.from[0],
+        ),
+        Axis::Y => (
+            st.y,
+            "c",
+            "hRasterNY",
+            "hRasterPY",
+            "wRasterCam + 1",
+            pc.from[1],
+        ),
     };
     match src {
         Source::Camera => {
             if p.camera.is_some() {
-                a.op(format!("ldh a, [{cam}]"));
+                a.op(format!("ld a, [{cam}]"));
             } else {
                 a.op("xor a");
             }
@@ -82,7 +173,7 @@ fn load(a: &mut Asm, p: &Program, st: &Stretch, axis: Axis) {
         Source::Fixed | Source::Lines => {
             a.op(format!("ldh a, [{page}]"));
             a.op("ld h, a");
-            a.op(format!("ld l, {}", st.first));
+            a.op(format!("ld l, {from}"));
             if src == Source::Lines {
                 a.op("ld a, [hl+]");
                 a.op(format!("ld {reg}, a"));
@@ -96,39 +187,17 @@ fn load(a: &mut Asm, p: &Program, st: &Stretch, axis: Axis) {
     a.op(format!("ldh [{next}], a"));
 }
 
-/// The label of scene `si`'s entry for stretch `j` (j ≥ 1), or its head.
+/// The label of scene `si`'s entry for stretch `j` (j ≥ 1).
 fn entry(si: usize, j: usize) -> String {
-    if j == 0 {
-        format!("RasterHead{si}")
-    } else {
-        format!("RasterEntry{si}_{j}")
-    }
+    format!("RasterEntry{si}_{j}")
 }
 
-/// Stretch `j` of scene `si`'s code: its values loaded, then (for an
-/// entry) the wait for the line's HBlank, the two writes, and its lines'
-/// state and the next entry armed.
-fn stretch(a: &mut Asm, p: &Program, si: usize, stretches: &[Stretch], j: usize) {
-    let st = &stretches[j];
-    let head = j == 0;
-    a.label(format!("{}:", entry(si, j)));
-    if !head {
-        a.op("push hl");
-        a.op("push bc");
-    }
-    load(a, p, st, Axis::X);
-    load(a, p, st, Axis::Y);
-    if !head {
-        a.label(".mode0");
-        a.op("ldh a, [rSTAT]");
-        a.op("and 3");
-        a.op("jr nz, .mode0");
-    }
-    a.op("ld a, b");
-    a.op("ldh [rSCX], a");
-    a.op("ld a, c");
-    a.op("ldh [rSCY], a");
-    let next = stretches.get(j + 1);
+/// The stores that run piece `j`'s lines and arm the entry after it: the
+/// handler, the lines' index, end and successor, the next entry's line,
+/// and for a piece by line the HBlank source.
+fn arm(a: &mut Asm, si: usize, pieces: &[Piece], j: usize) {
+    let st = &pieces[j].st;
+    let next = pieces.get(j + 1);
     let after = next.map_or("RasterNone".to_owned(), |_| entry(si, j + 1));
     let (jump, lines) = match handler(st) {
         Some(h) => (h.to_owned(), true),
@@ -150,9 +219,17 @@ fn stretch(a: &mut Asm, p: &Program, si: usize, stretches: &[Stretch], j: usize)
     }
     a.op(format!(
         "ld a, {}",
-        next.map_or("$FF".to_owned(), |n| (n.first - 1).to_string())
+        next.map_or("$FF".to_owned(), |n| (n.st.first - 1).to_string())
     ));
     a.op("ldh [rLYC], a");
+    if j == 0 && !lines {
+        // The source a stretch of fixed values keeps; a DMG STAT write
+        // raises a spurious request.
+        a.op("ld a, STAT_LYC");
+        a.op("ldh [rSTAT], a");
+        a.op("ld hl, rIF");
+        a.op("res 1, [hl]");
+    }
     if lines {
         // In the entry's HBlank or the line after: no edge until the
         // next HBlank.
@@ -161,17 +238,101 @@ fn stretch(a: &mut Asm, p: &Program, si: usize, stretches: &[Stretch], j: usize)
         a.op("ld hl, rIF");
         a.op("res 1, [hl]");
     }
-    if head {
-        a.op("ret");
-    } else {
-        a.op("pop bc");
-        a.op("pop hl");
-        a.op("pop af");
-        a.op("reti");
+    if lines && j > 0 {
+        // An entry an earlier stretch delayed may arm in the HBlank of
+        // its stretch's first line, whose request the clear just took:
+        // raised again, as RasterLast does, and run on the entry's
+        // return. The head's arming returns through the VBlank's tail,
+        // too late for a request raised in line 0's HBlank to land in
+        // it (patterns.md Errata 312).
+        a.op("ldh a, [rLY]");
+        a.op(format!("cp {}", st.first));
+        a.op("jr nz, .armed");
+        a.op("ldh a, [rSTAT]");
+        a.op("and 3");
+        a.op("jr nz, .armed");
+        a.op("set 1, [hl]");
+        a.label(".armed");
     }
 }
 
-/// Each scene's head and entries, and its fill, after the handlers.
+/// Scene `si`'s head, in two parts around the VBlank's drain (06 ▸
+/// VBlank handler). `RasterStage<si>` runs in main code as the frame is
+/// published (queue.asm ▸ Publish): line 0's scroll, from the page the
+/// take will show (the shown one, or the other when a fill set
+/// `wBandSwap`, D = that bit) and the camera's latched scroll, staged in
+/// `wRasterL0` for the take to write (raster.asm ▸ RasterTake), so the
+/// VBlank writes two bytes before the drain, not a lookup and a load.
+/// `RasterArm<si>` runs after the drain: the next line's values and the
+/// rest of the schedule. Registers: A, B, C, H and L die.
+fn head(a: &mut Asm, p: &Program, si: usize, pieces: &[Piece]) {
+    let pc = &pieces[0];
+    a.label(format!("RasterStage{si}:"));
+    for (src, from, page, cam, dst) in [
+        (pc.st.x, pc.from[0], "hRasterPX", "hCamScx", "wRasterL0"),
+        (pc.st.y, pc.from[1], "hRasterPY", "hCamScy", "wRasterL0 + 1"),
+    ] {
+        match src {
+            Source::Camera if p.camera.is_some() => a.op(format!("ldh a, [{cam}]")),
+            Source::Camera => a.op("xor a"),
+            Source::Fixed | Source::Lines => {
+                a.op(format!("ldh a, [{page}]"));
+                a.op("xor d");
+                a.op("ld h, a");
+                a.op(format!("ld l, {from}"));
+                a.op("ld a, [hl]");
+            }
+        }
+        a.op(format!("ld [{dst}], a"));
+    }
+    a.op("ret");
+    a.label(format!("RasterArm{si}:"));
+    load(a, p, pc, Axis::X);
+    load(a, p, pc, Axis::Y);
+    arm(a, si, pieces, 0);
+    a.op("ret");
+}
+
+/// Piece `j`'s entry (j ≥ 1): its values loaded, the wait for the line's
+/// HBlank, its split's writes ahead of the scroll's (the window first, so
+/// it lands on its line however short the HBlank), and its lines and the
+/// next entry armed.
+fn stretch(a: &mut Asm, p: &Program, si: usize, pieces: &[Piece], j: usize) {
+    let pc = &pieces[j];
+    a.label(format!("{}:", entry(si, j)));
+    a.op("push hl");
+    a.op("push bc");
+    load(a, p, pc, Axis::X);
+    load(a, p, pc, Axis::Y);
+    a.label(".mode0");
+    a.op("ldh a, [rSTAT]");
+    a.op("and 3");
+    a.op("jr nz, .mode0");
+    if let Some(split) = pc.split {
+        a.op(format!("ld a, {}", split.wx));
+        a.op("ldh [rWX], a");
+    }
+    a.op("ld a, b");
+    a.op("ldh [rSCX], a");
+    a.op("ld a, c");
+    a.op("ldh [rSCY], a");
+    if pc.split.is_some_and(|x| x.obj) {
+        // `rLCDC | OBJ` read, as hud.asm ▸ HudSplit does, but after the
+        // wait and the scroll: before it, its 6 M made an entry that a
+        // short stretch by line had delayed miss its HBlank.
+        a.op("ldh a, [rLCDC]");
+        a.op("or LCDC_SHOWN & LCDC_OBJ");
+        a.op("ldh [rLCDC], a");
+    }
+    arm(a, si, pieces, j);
+    a.op("pop bc");
+    a.op("pop hl");
+    a.op("pop af");
+    a.op("reti");
+}
+
+/// Each scene's head, arming and entries, and its fill, after the
+/// handlers.
 pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
     let Some(r) = &p.raster else {
         return;
@@ -181,9 +342,13 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
         "ASSERT {} <= 128, \"a raster table index past a byte\"",
         p.scenes.len()
     ));
-    a.label("RasterHeads:");
+    a.label("RasterStages:");
     for si in 0..p.scenes.len() {
-        a.op(format!("dw {}", entry(si, 0)));
+        a.op(format!("dw RasterStage{si}"));
+    }
+    a.label("RasterArms:");
+    for si in 0..p.scenes.len() {
+        a.op(format!("dw RasterArm{si}"));
     }
     a.label("RasterFills:");
     for si in 0..p.scenes.len() {
@@ -194,17 +359,19 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
     }
     let whole = [Stretch {
         first: 0,
-        end: 144,
+        end: LINES,
         x: Source::Camera,
         y: Source::Camera,
     }];
-    for si in 0..p.scenes.len() {
+    for (si, s) in p.scenes.iter().enumerate() {
         let stretches = match r.scenes.get(si) {
-            Some(s) if !s.is_empty() => s.as_slice(),
+            Some(x) if !x.is_empty() => x.as_slice(),
             _ => &whole,
         };
-        for j in 0..stretches.len() {
-            stretch(a, p, si, stretches, j);
+        let pieces = merged(s, stretches);
+        head(a, p, si, &pieces);
+        for j in 1..pieces.len() {
+            stretch(a, p, si, &pieces, j);
         }
     }
 }

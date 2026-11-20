@@ -15,10 +15,23 @@
 ; past the last line. HRAM is scarce (the scroller's is full), so the
 ; table stays in ROM0 and one byte names it.
 ;
-; The showing scene's table is named by its index, one byte (hHudScene),
-; which a scene start writes in one store, so a VBlank during the start
-; never reads a pointer half written (review rv175 F1); HudTables holds
-; each scene's table's address.
+; The showing scene's table is named by its index, one byte (wHudScene),
+; so a VBlank never reads a pointer half written (review rv175 F1);
+; HudTables holds each scene's table's address. Which scene's window
+; shows moves with the frame taken, as the bands' schedule does: a scene
+; start stages its index, WY, LCDC and its table's first split in
+; wHudNext (words the lowering places), and the take shows them (HudShow,
+; HudTake, HudTakeArm), so a lag frame after a seamless start shows the
+; old scene's window over the old scene's frame (review rv187 F1's
+; shape, leaf Z0fLkr).
+;
+; A VBlank writes the window's registers for line 0 before the drain,
+; from the staged bytes rather than the table, and arms the first split
+; after it, so the drain's budget B is measured from nearly the same
+; start with a window or without (06 ▸ VBlank handler). A lag frame,
+; rare, reads the shown scene's table (HudFrame, HudArm). In a program with raster bands the bands' schedule
+; carries the splits (raster.rs ▸ merged): HudSplit, HudArm and hHudNext
+; are left out, and only HudFrame's registers are the window's.
 
 DEF rSTAT EQU $FF41
 DEF rWY EQU $FF4A
@@ -29,10 +42,13 @@ DEF LCDC_OBJ EQU $02
 DEF WX_SHOWN EQU 7
 DEF WX_HIDDEN EQU 167
 
+; The shown scene's index (wHudScene, HudTake) and whether its start's
+; window rows are still to blank (wHudBlank) are words the lowering
+; places, since HRAM is full in the scroller with a band.
+IF !DEF(RASTER)
 SECTION "hud.asm:@LINE@:hud words", HRAM
-hHudScene:: db          ; the showing scene's index (hud.rs ▸ scene_start)
-hHudBlank:: db          ; its start's window rows are still to blank
 hHudNext:: ds 2         ; the next split's entry this frame
+ENDC
 
 SECTION "hud.asm:@LINE@:hud", ROM0
 
@@ -42,11 +58,11 @@ SECTION "hud.asm:@LINE@:hud", ROM0
 ; shows set to the blank tile, as the interpreter's scene start blanks
 ; them (ldh-interp screen.rs ▸ cut_draw). A, B and HL die.
 HudBlank:
-	ldh a, [hHudBlank]
+	ld a, [wHudBlank]
 	and a
 	ret z
 	xor a
-	ldh [hHudBlank], a
+	ld [wHudBlank], a
 	call HudTable
 	dec hl
 	ld a, [hl]              ; the rows
@@ -69,7 +85,7 @@ HudBlank:
 
 ; HL = the showing scene's table. A dies.
 HudTable:
-	ldh a, [hHudScene]
+	ld a, [wHudScene]
 	add a
 	add LOW(HudTables)
 	ld l, a
@@ -81,7 +97,29 @@ HudTable:
 	ld l, a
 	ret
 
-; A frame's window registers, with the display on or turning on. A dies.
+; A frame taken (runtime.asm's VBlank step 2, after the drain;
+; queue.asm ▸ FlushPublished): the scene whose window it shows, for the
+; lag frames that show it again (HudFrame, HudArm). A dies.
+HudTake:
+	ld a, [wHudNext]
+	ld [wHudScene], a
+	ret
+
+; A frame taken by VBlank step 2, before the drain: its line 0 window
+; registers, the few cycles the drain's budget allows ahead of it (06 ▸
+; VBlank handler). A dies.
+HudShow:
+	ld a, [wHudNext + 1]
+	ldh [rWY], a
+	ld a, WX_SHOWN
+	ldh [rWX], a
+	ld a, [wHudNext + 2]
+	ldh [rLCDC], a
+	ret
+
+; A lag frame's, or the display turning on: the shown scene's WY and WX
+; written, and A = its LCDC, which the caller writes (LcdOn after arming,
+; since it turns the display on).
 HudFrame:
 	push hl
 	call HudTable
@@ -89,8 +127,34 @@ HudFrame:
 	ldh [rWY], a
 	ld a, WX_SHOWN
 	ldh [rWX], a
+	ld a, [hl]
+	pop hl
+	ret
+
+IF !DEF(RASTER)
+; After the drain of a frame taken: HudTake, and the first split from the
+; table entry the scene start staged (its first split's line, then each
+; split's). A dies.
+HudTakeArm:
+	push hl
+	ld hl, wHudNext
 	ld a, [hl+]
-	ldh [rLCDC], a
+	ld [wHudScene], a
+	inc hl
+	inc hl
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+	jr HudArm.entry
+
+; After a lag frame's drain, or before the display turns on: the shown
+; scene's first split. A dies.
+HudArm:
+	push hl
+	call HudTable
+	inc hl
+	inc hl
+.entry
 	ld a, [hl+]
 	ldh [rLYC], a
 	ld a, l
@@ -136,3 +200,4 @@ HudSplit:
 	pop hl
 	pop af
 	reti
+ENDC

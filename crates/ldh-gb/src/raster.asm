@@ -18,10 +18,15 @@
 ; Each moved axis keeps two 256-byte pages (wRasterX, wRasterY), the
 ; shown one named by its high byte (hRasterPX, hRasterPY); phase 6's
 ; fill (the scene's LIR routine, Op::BandStore) writes the other, and a
-; frame taken that a fill preceded swaps them (RasterTake, from
-; shadows.asm's ShadowsPublish), so a lag frame keeps showing the pages
-; it showed. Each VBlank with the display on rearms the schedule for the
-; next frame from the shown scene's table (RasterFrame). Which scene is
+; frame taken that a fill preceded swaps them (RasterTake, after the
+; VBlank's drain or in queue.asm ▸ FlushPublished), so a lag frame keeps
+; showing the pages it showed. Each VBlank with the display on rearms
+; the schedule for the next frame: only line 0's scroll before the drain
+; (RasterShow, from what RasterStage staged as main code published the
+; frame; RasterFrame on a lag frame), the rest after it (RasterTake,
+; RasterArm), so the drain starts nearly where B was measured to start
+; (patterns.md Errata 303, 311 and 312; 06 ▸ VBlank handler). A scene's window
+; splits are entries of its schedule (raster.rs ▸ merged). Which scene is
 ; shown moves with the pages: a scene start stages its index
 ; (wRasterNext) and RasterTake shows it, so a lag frame after a seamless
 ; start shows the old scene's schedule over the old scene's pages (review
@@ -35,14 +40,18 @@
 ; stretch's lines (wRasterIdx, the next line and the stretch's end, the
 ; handler, and in wRasterAfter the next entry, which RasterLast puts back
 ; in the jump) and the next entry's line in LYC. A scene's head
-; (RasterHead<scene>) applies its line-0 stretch the same way from the
-; VBlank, with no wait.
+; (RasterStage<scene>, RasterArm<scene>) applies its line-0 stretch the
+; same way from the VBlank, with no wait. An entry that also makes a
+; window split writes WX (and LCDC, objects on) after the wait, ahead of
+; the scroll (rulings ▸ Hundred-nineteenth round 1).
 ;
 ; HRAM holds only what the vector and each line's handler read before
-; their writes, or what an entry reads before its wait: the values for
-; the next line, the jump, the shown pages and camera scroll. The rest is
-; the lowering's, in WRAM (ldh-lower raster.rs ▸ HANDLER_WORDS), since
-; HRAM is full in a game the size of the scroller (review rv187 F3).
+; their writes: the values for the next line, the jump, the shown pages.
+; The rest is the lowering's, in WRAM (ldh-lower raster.rs ▸
+; HANDLER_WORDS), since HRAM is full in a game the size of the scroller
+; (review rv187 F3); the shown camera scroll moved there too, an entry
+; reading it 1 M slower before its wait, when the scroller kept its HUD
+; beside a band (leaf Z0fLkr).
 
 DEF STAT_LYC EQU $40
 DEF STAT_HBLANK EQU $08
@@ -57,10 +66,6 @@ hRasterPX:: db          ; the shown X page's high byte
 ENDC
 IF DEF(RASTER_Y)
 hRasterPY:: db
-ENDC
-IF DEF(CAMERA)
-hRasterCX:: db          ; the shown frame's camera scroll
-hRasterCY:: db
 ENDC
 
 SECTION "raster.asm:@LINE@:raster", ROM0
@@ -102,17 +107,35 @@ RasterFill:
 RasterNoFill:
 	ret
 
-; A published frame taken (shadows.asm ▸ ShadowsPublish): its scene's
-; schedule, its camera scroll kept for the schedule, and the pages a fill
-; wrote shown. A dies.
+; A published frame taken (runtime.asm's VBlank step 2, before the drain;
+; queue.asm ▸ FlushPublished): line 0's scroll staged for it. A dies.
+RasterShow:
+	ld a, [wRasterL0]
+	ldh [rSCX], a
+	ld a, [wRasterL0 + 1]
+	ldh [rSCY], a
+	ret
+
+; After the take's arming (RasterArm), the display on: line 0's scroll
+; kept for a lag frame (RasterFrame). A dies.
+RasterKeep:
+	ld a, [wRasterL0]
+	ld [wRasterS0], a
+	ld a, [wRasterL0 + 1]
+	ld [wRasterS0 + 1], a
+	ret
+
+; The rest of the take, after the drain: the frame's scene's schedule,
+; its camera scroll kept for the schedule, and the pages a fill wrote
+; shown, all the arming reads. A dies.
 RasterTake:
 	ld a, [wRasterNext]
 	ld [wRasterScene], a
 IF DEF(CAMERA)
 	ldh a, [hCamScx]
-	ldh [hRasterCX], a
+	ld [wRasterCam], a
 	ldh a, [hCamScy]
-	ldh [hRasterCY], a
+	ld [wRasterCam + 1], a
 ENDC
 	ld a, [wBandSwap]
 	and a
@@ -131,33 +154,60 @@ IF DEF(RASTER_Y)
 ENDC
 	ret
 
-; Each VBlank with the display on, interrupts off: the shown scene's
-; head applies its line-0 stretch and arms the next entry. Registers
-; kept.
-RasterFrame:
-	push af
-	push bc
-	push hl
-	ld a, STAT_LYC          ; the source a stretch of fixed values keeps
+; Main code, as a frame is published (queue.asm ▸ Publish, whose callers
+; keep no register across it): the line 0 scroll it will show, staged
+; (raster.rs ▸ head). A, B, C, D, H and L die.
+RasterStage:
+	ld a, [wBandSwap]       ; 1 when the take will swap the pages
+	ld d, a
+	ld a, [wRasterNext]
+	ld hl, RasterStages
+	jp RasterCall.scene
+
+; The display turning on (queue.asm ▸ LcdOn): no entry in its first
+; frame, which the hardware draws blank; the next VBlank arms the
+; schedule. A dies.
+RasterQuiet:
+	ld a, $FF
+	ldh [rLYC], a
+	ld a, STAT_LYC
 	ldh [rSTAT], a
-	ld hl, rIF              ; a DMG STAT write raises a spurious request
-	res 1, [hl]
+	ld a, LOW(RasterNone)
+	ldh [hRasterJump + 1], a
+	ld a, HIGH(RasterNone)
+	ldh [hRasterJump + 2], a
+	ret
+
+; A lag frame, or the display turning on, interrupts off: line 0's
+; scroll the last frame taken showed. A dies.
+RasterFrame:
+	ld a, [wRasterS0]
+	ldh [rSCX], a
+	ld a, [wRasterS0 + 1]
+	ldh [rSCY], a
+	ret
+
+; After the drain (06 ▸ VBlank handler), or before the display turns on:
+; the shown scene's schedule armed for the frame (RasterArm<scene>), the
+; first entry's line or line 0's HBlank source. A, B, C, H and L die.
+RasterArm:
+	ld hl, RasterArms
+	jp RasterCall
+
+; Calls the shown scene's routine (.scene: scene A's) from the table at
+; HL. A, B, C, H and L die.
+RasterCall:
 	ld a, [wRasterScene]
+.scene
 	add a
-	add LOW(RasterHeads)
+	add l
 	ld l, a
-	adc HIGH(RasterHeads)
+	adc h
 	sub l
 	ld h, a
 	ld a, [hl+]
 	ld h, [hl]
 	ld l, a
-	call .head
-	pop hl
-	pop bc
-	pop af
-	ret
-.head
 	jp hl
 
 ; What an LYC interrupt runs when no entry is due.
@@ -240,21 +290,27 @@ ENDC
 ; set, and the next entry as the handler. HL and AF pushed. This runs late in
 ; the line, so the next line, the entry's, may have begun by the time the
 ; write's spurious request is cleared: when LY already matches LYC, the
-; request is raised again.
+; entry runs at once, jumped to with AF pushed as the vector leaves it
+; (raising the request again and returning cost the entry about 27 M,
+; enough to miss its HBlank behind a short stretch by line; leaf Z0fLkr).
+; The coincidence's own request, raised if the line began after the
+; clear, is cleared again, or the entry after would run on its return.
 RasterLast:
 	ld a, STAT_LYC
 	ldh [rSTAT], a
 	ld hl, rIF
 	res 1, [hl]
-	ldh a, [rSTAT]
-	bit 2, a                ; the coincidence flag
-	jr z, .entry
-	set 1, [hl]
-.entry
 	ld a, [wRasterAfter]
 	ldh [hRasterJump + 1], a
 	ld a, [wRasterAfter + 1]
 	ldh [hRasterJump + 2], a
+	ldh a, [rSTAT]
+	bit 2, a                ; the coincidence flag
+	jr z, .wait
+	res 1, [hl]
+	pop hl
+	jp hRasterJump
+.wait
 	pop hl
 	pop af
 	reti
