@@ -75,6 +75,7 @@ mod rv154_probes;
 mod rv155_probes;
 mod rv158_probes;
 mod rv159_probes;
+mod rv160_probes;
 mod rv83a_probes;
 mod rv84b_probes;
 mod rv94_probes;
