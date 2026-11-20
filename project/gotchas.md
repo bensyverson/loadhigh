@@ -72,7 +72,7 @@ Two agents appending to `design/11-open-questions.md` in parallel both took numb
 
 ## 2026-11-09 — A ruling can be ruled and not yet in the design parts
 
-A round of rulings can sit in the rulings log for a day before a leaf applies it to the design parts, and a design written from the parts in that gap duplicates it (the shmup kernel proposed three built-ins the Twenty-sixth round had already ruled). Before proposing a name or filing an open question, grep the rulings log and `job ls` for the gap's id (`G43`, `G51`), not only the design parts.
+A round of rulings can sit in the rulings log for a day before a leaf applies it to the design parts, and a design written from the parts in that gap duplicates it (the shmup kernel proposed three built-ins the Twenty-sixth round had already ruled). Before proposing a name or filing an open question, grep the rulings log and `job ls` for the gap's id (`G43`, `G51`), not only the design parts. The same holds for a decision: on 2026-11-20 the main thread ruled an evaluation order from 04 alone, then reversed it on an older ruling (the Fifty-fifth round), and only an agent found the newer, specific one (question 743, ruled the day before and not yet in 04); grep `11-answered-questions.md` and the rulings log for the construct before deciding.
 
 ## 2026-11-10 — Reserved and built-in words bite natural names; `ldh check`'s module blind spots
 

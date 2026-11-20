@@ -1250,3 +1250,7 @@ Ben chose the recommended option of each, put by the main thread from reviews rv
 ## Hundred-nineteenth round: raster bands beside a HUD on the cartridge (2026-11-20, sixty-eighth session)
 
 1. **A scene with both raster bands and a HUD builds** (leaf `Z0fLkr`), as recommended: the compiler merges the HUD's line splits and the bands' stretches into one STAT schedule. Bands keep writing their target on every line they name, including lines the window covers (the window ignores the background scroll, so those writes do not show); a HUD split falls on its own line ahead of that line's band write. The merged schedule is measured against the per-line budget (05 ▸ Raster bands, 06 ▸ Interrupts), and a schedule that cannot fit is refused by name, never as a compiler defect.
+
+## Hundred-twentieth round: a walk over an array sees a snapshot (2026-11-20, sixty-eighth session)
+
+1. **`for x in arr` walks the array as it was when the loop started** (leaf `rqenYl`'s question), as recommended: writes the body makes to `arr` are not seen by the walk, as the interpreter does (ldh-interp lifecycle.rs ▸ for_loop copies it) and as a `for` over a pool visits the slots live at entry (04 ▸ 3). Not yet written into 04 (Revision 1000 states the ROM's refusal); the cartridge refuses by name a walk whose body can write the array it walks until it copies the array where needed.
