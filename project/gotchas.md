@@ -299,3 +299,8 @@ After the move to a new machine `~/.config/agents/repos` did not exist, so `--al
 ## 2026-11-20 — rule: the delegation module's template needs the subagent module, which `agents update` does not enable
 
 After the pin moved to db175a70, delegation.md's briefing template says "First read project/agents/subagent.md", but that file is the separate `subagent` module and this repo did not enable it, so the brief pointed at nothing. Enabled with `agents add subagent` (2026-11-20). `agents update` could enable a module that an enabled one now depends on, or `agents check` could flag the dangling reference.
+
+
+## 2026-11-20 — After a tick stop, the next whole frame may show the tick before
+
+ldh-oracle stops a run at the `wTicks` write, but a short tick ends in VBlank, after line 144 has already taken the previous tick's frame, so the next whole frame gbcli draws (`drawn`, `first_line` 0) shows that one, and a per-line compare against the interpreter after `wTicks` ticks is off by a tick only where the picture changes (review rv187 read it as `loading` a tick late; leaf `pRCUTB`). raster_rom.rs ▸ `lines_differ` reads STAT's mode at the stop and takes the frame after the next VBlank. LY does not tell line 153 from line 0 (it reads 0 in both), and gbcli refuses a STAT read late in a mode 3 (`unsupported (SideEffectFreeIo)`), which is itself a drawn line.

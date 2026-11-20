@@ -47,6 +47,17 @@ pub(crate) struct Words {
 pub(crate) const FILLED: &str = "wBandFilled";
 pub(crate) const SWAP: &str = "wBandSwap";
 
+/// raster.asm's own words, placed here: the running stretch's next line
+/// and end (two bytes, in that order, which the handlers read through
+/// one pointer), the entry after it, the shown scene's index, and the
+/// index a scene start stages for the next frame taken.
+const HANDLER_WORDS: [(&str, u16); 4] = [
+    ("wRasterIdx", 2),
+    ("wRasterAfter", 2),
+    ("wRasterScene", 1),
+    ("wRasterNext", 1),
+];
+
 /// The bands scene `s` names, in its settings' order.
 fn bands<'p>(m: &Model<'p>, s: usize) -> Vec<(&'p ast::RasterDecl, &'p ast::Band)> {
     let d = &m.p.scenes[m.scenes[s].index()];
@@ -97,6 +108,12 @@ pub(crate) fn place(
     let line = word("wBandLine".into(), 1);
     let filled = word(FILLED.into(), 1);
     let swap = word(SWAP.into(), 1);
+    // ldh-gb raster.asm's words its HBlank handlers can afford to read
+    // from WRAM, since HRAM is full in a game the size of the scroller
+    // (review rv187 F3).
+    for (name, bytes) in HANDLER_WORDS {
+        word(name.into(), bytes);
+    }
     let mut snaps: Vec<(u16, u16, Scalar)> = Vec::new();
     let mut always = false;
     let mut seen: Vec<u32> = Vec::new();

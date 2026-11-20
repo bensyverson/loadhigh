@@ -21,17 +21,28 @@
 ; frame taken that a fill preceded swaps them (RasterTake, from
 ; shadows.asm's ShadowsPublish), so a lag frame keeps showing the pages
 ; it showed. Each VBlank with the display on rearms the schedule for the
-; next frame from the showing scene's table (RasterFrame).
+; next frame from the shown scene's table (RasterFrame). Which scene is
+; shown moves with the pages: a scene start stages its index
+; (wRasterNext) and RasterTake shows it, so a lag frame after a seamless
+; start shows the old scene's schedule over the old scene's pages (review
+; rv187 F1).
 ;
 ; Each stretch's entry is its own code (raster.rs ▸ data), so it loads
 ; only what its axes need, from the shown pages or the camera's scroll,
 ; and reaches its wait for the line's HBlank about 30 M-cycles after the
 ; LYC interrupt: an entry has little more than a line between the
 ; interrupt and its HBlank's end. After its two writes it sets the
-; stretch's lines (hRasterIdx, hRasterEnd, the handler, and in
-; hRasterAfter the next entry, which RasterLast puts back in the jump) and
-; the next entry's line in LYC. A scene's head (RasterHead<scene>) applies
-; its line-0 stretch the same way from the VBlank, with no wait.
+; stretch's lines (wRasterIdx, the next line and the stretch's end, the
+; handler, and in wRasterAfter the next entry, which RasterLast puts back
+; in the jump) and the next entry's line in LYC. A scene's head
+; (RasterHead<scene>) applies its line-0 stretch the same way from the
+; VBlank, with no wait.
+;
+; HRAM holds only what the vector and each line's handler read before
+; their writes, or what an entry reads before its wait: the values for
+; the next line, the jump, the shown pages and camera scroll. The rest is
+; the lowering's, in WRAM (ldh-lower raster.rs ▸ HANDLER_WORDS), since
+; HRAM is full in a game the size of the scroller (review rv187 F3).
 
 DEF STAT_LYC EQU $40
 DEF STAT_HBLANK EQU $08
@@ -41,10 +52,6 @@ SECTION "raster.asm:@LINE@:raster words", HRAM
 hRasterNX:: db          ; SCX for the next line
 hRasterNY:: db          ; SCY for the next line
 hRasterJump:: ds 3      ; `jp` the handler the next STAT interrupt runs
-hRasterIdx:: db         ; the line whose values the next HBlank loads
-hRasterEnd:: db         ; the running stretch's end
-hRasterAfter:: ds 2     ; the entry after a stretch by line
-hRasterScene:: db       ; the showing scene's index (raster.rs ▸ scene_start)
 IF DEF(RASTER_X)
 hRasterPX:: db          ; the shown X page's high byte
 ENDC
@@ -76,7 +83,7 @@ IF DEF(RASTER_Y)
 ENDC
 	ret
 
-; Phase 6: the showing scene's fill, which refills the pages not shown
+; Phase 6: the current scene's fill, which refills the pages not shown
 ; when what its bands read has changed (raster.rs ▸ fills).
 RasterFill:
 	ld a, [wScene]
@@ -95,9 +102,12 @@ RasterFill:
 RasterNoFill:
 	ret
 
-; A published frame taken (shadows.asm ▸ ShadowsPublish): its camera
-; scroll kept for the schedule, and the pages a fill wrote shown. A dies.
+; A published frame taken (shadows.asm ▸ ShadowsPublish): its scene's
+; schedule, its camera scroll kept for the schedule, and the pages a fill
+; wrote shown. A dies.
 RasterTake:
+	ld a, [wRasterNext]
+	ld [wRasterScene], a
 IF DEF(CAMERA)
 	ldh a, [hCamScx]
 	ldh [hRasterCX], a
@@ -121,7 +131,7 @@ IF DEF(RASTER_Y)
 ENDC
 	ret
 
-; Each VBlank with the display on, interrupts off: the showing scene's
+; Each VBlank with the display on, interrupts off: the shown scene's
 ; head applies its line-0 stretch and arms the next entry. Registers
 ; kept.
 RasterFrame:
@@ -132,7 +142,7 @@ RasterFrame:
 	ldh [rSTAT], a
 	ld hl, rIF              ; a DMG STAT write raises a spurious request
 	res 1, [hl]
-	ldh a, [hRasterScene]
+	ld a, [wRasterScene]
 	add a
 	add LOW(RasterHeads)
 	ld l, a
@@ -160,17 +170,17 @@ IF DEF(RASTER_X)
 ; line's successor's SCX; load the one after.
 RasterLineX:
 	push hl
-	ldh a, [hRasterIdx]
-	ld l, a
-	ldh a, [hRasterEnd]
-	cp l
+	ld hl, wRasterIdx
+	ld a, [hl+]
+	cp [hl]                 ; the stretch's end
 	jr z, RasterLast
+	ld l, a
 	ldh a, [hRasterPX]
 	ld h, a
 	ld a, [hl+]
 	ldh [hRasterNX], a
 	ld a, l
-	ldh [hRasterIdx], a
+	ld [wRasterIdx], a
 	pop hl
 	pop af
 	reti
@@ -182,17 +192,17 @@ RasterLineY:
 	ldh a, [hRasterNY]
 	ldh [rSCY], a
 	push hl
-	ldh a, [hRasterIdx]
-	ld l, a
-	ldh a, [hRasterEnd]
-	cp l
+	ld hl, wRasterIdx
+	ld a, [hl+]
+	cp [hl]
 	jr z, RasterLast
+	ld l, a
 	ldh a, [hRasterPY]
 	ld h, a
 	ld a, [hl+]
 	ldh [hRasterNY], a
 	ld a, l
-	ldh [hRasterIdx], a
+	ld [wRasterIdx], a
 	pop hl
 	pop af
 	reti
@@ -205,11 +215,11 @@ RasterLineXY:
 	ldh a, [hRasterNY]
 	ldh [rSCY], a
 	push hl
-	ldh a, [hRasterIdx]
-	ld l, a
-	ldh a, [hRasterEnd]
-	cp l
+	ld hl, wRasterIdx
+	ld a, [hl+]
+	cp [hl]
 	jr z, RasterLast
+	ld l, a
 	ldh a, [hRasterPX]
 	ld h, a
 	ld a, [hl]
@@ -219,7 +229,7 @@ RasterLineXY:
 	ld a, [hl+]
 	ldh [hRasterNY], a
 	ld a, l
-	ldh [hRasterIdx], a
+	ld [wRasterIdx], a
 	pop hl
 	pop af
 	reti
@@ -241,9 +251,9 @@ RasterLast:
 	jr z, .entry
 	set 1, [hl]
 .entry
-	ldh a, [hRasterAfter]
+	ld a, [wRasterAfter]
 	ldh [hRasterJump + 1], a
-	ldh a, [hRasterAfter + 1]
+	ld a, [wRasterAfter + 1]
 	ldh [hRasterJump + 2], a
 	pop hl
 	pop af

@@ -27,6 +27,7 @@ mod measure_cut_wait;
 mod measure_display_off;
 mod measure_report;
 mod measure_s7;
+mod raster_build;
 mod review_probes;
 mod rom0_overflow;
 mod rv102_fixes;

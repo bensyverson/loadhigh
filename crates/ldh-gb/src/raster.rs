@@ -140,13 +140,13 @@ fn stretch(a: &mut Asm, p: &Program, si: usize, stretches: &[Stretch], j: usize)
     a.op("ldh [hRasterJump + 2], a");
     if lines {
         a.op(format!("ld a, {}", st.first + 2));
-        a.op("ldh [hRasterIdx], a");
+        a.op("ld [wRasterIdx], a");
         a.op(format!("ld a, {}", st.end));
-        a.op("ldh [hRasterEnd], a");
+        a.op("ld [wRasterIdx + 1], a");
         a.op(format!("ld a, LOW({after})"));
-        a.op("ldh [hRasterAfter], a");
+        a.op("ld [wRasterAfter], a");
         a.op(format!("ld a, HIGH({after})"));
-        a.op("ldh [hRasterAfter + 1], a");
+        a.op("ld [wRasterAfter + 1], a");
     }
     a.op(format!(
         "ld a, {}",
@@ -209,13 +209,16 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
     }
 }
 
-/// Scene `si` shows its schedule from its first frame, and its fill runs.
+/// Scene `si`'s fill runs, and its schedule is shown from the first frame
+/// taken after (raster.asm ▸ RasterTake), with the pages that fill writes:
+/// a VBlank before then, a lag frame after a seamless start, shows the
+/// last scene's schedule over its pages (review rv187 F1).
 pub(crate) fn scene_start(a: &mut Asm, p: &Program, si: usize) {
     if !any(p) {
         return;
     }
     a.op(format!("ld a, {si}"));
-    a.op("ldh [hRasterScene], a");
+    a.op("ld [wRasterNext], a");
     a.op("xor a");
     a.op("ld [wBandFilled], a");
 }

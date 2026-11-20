@@ -8,10 +8,8 @@
 //! last). The first frame after the LCD turns on is skipped: the hardware
 //! draws it blank.
 
-use gbcli_protocol::{Op, PpuModeView, ReadArgs, RunArgs};
-use ldh_ir::Input;
+use gbcli_protocol::{Op, PpuModeView, RunArgs};
 use ldh_oracle::gbcli::Serve;
-use ldh_oracle::gbcli::{Plan, Symbols, run_rom};
 
 use crate::built_roms::build;
 use crate::rv114_probes::{must_agree, ticks};
@@ -38,7 +36,7 @@ fn interp_pictures(checked: &ldh_check::Checked<'_>, n: u32) -> Vec<Picture> {
 
 /// What is wrong with the frames the ROM draws over `frames` frames from
 /// power-on; None without gbcli.
-fn every_frame(name: &str, source: &str, frames: u32) -> Option<Vec<String>> {
+pub(crate) fn every_frame(name: &str, source: &str, frames: u32) -> Option<Vec<String>> {
     every_frame_with(name, source, frames, &[])
 }
 
@@ -352,35 +350,40 @@ start Room
     frames_agree("rv187cam", src, 90);
 }
 
-/// A program with a `hud` in one scene and a band in another: the
-/// lowering refuses only a scene with both (settings.rs), so the program
-/// lowers, and ldh-gb then refuses it as malformed LIR, which `ldh build`
-/// reports as a compiler defect.
+/// A program with a window (`hud` or `messages`) in one scene and a band
+/// in another: the lowering refused only a scene with both (settings.rs),
+/// so the program lowered and ldh-gb refused it as malformed LIR, which
+/// `ldh build` reported as a compiler defect. Both use the STAT vector,
+/// which raster.asm does not share yet (leaf Z0fLkr), so the lowering
+/// now refuses the program by name, at the band scene; a band scene
+/// beside a scene with no window still lowers and emits.
 #[test]
-#[ignore = "red probe: review rv187 F4, a hud in one scene and a band in another is refused as malformed LIR"]
-fn rv187_a_hud_scene_beside_a_band_scene_builds() {
-    let src = r#"game HudBand { target: dmg, edition: 1 }
-var t: u8 = 0
-raster sky scroll.x {
-  lines 16..32: t
-}
-scene A {
-  hud top 1
-  text "A" at (0, 0) on fixed
-  repeat 4 { t +%= 1; yield }
-  goto B
-}
-scene B {
-  raster sky
-  loop { t +%= 1; yield }
-}
-start A
-"#;
-    let parses = vec![ldh_syntax::check("hudband.ldh", src)];
+fn rv187_a_window_scene_beside_a_band_scene_is_refused_by_name() {
+    let program = |window: &str, row: u8, other: &str| {
+        format!(
+            "game HudBand {{ target: dmg, edition: 1 }}\nvar t: u8 = 0\nraster sky scroll.x {{\n  lines 16..32: t\n}}\nscene A {{\n{window}  text \"A\" at (0, {row}) on {other}\n  repeat 4 {{ t +%= 1; yield }}\n  goto B\n}}\nscene B {{\n  raster sky\n  loop {{ t +%= 1; yield }}\n}}\nstart A\n"
+        )
+    };
+    for (window, row) in [("  hud top 1\n", 0), ("  messages rows 2 at row 10\n", 10)] {
+        let src = program(window, row, "fixed");
+        let parses = vec![ldh_syntax::check("hudband.ldh", &src)];
+        let checked = ldh_check::check(&parses);
+        match ldh_lower::lower(&checked) {
+            Err(ldh_lower::LowerError::Unsupported { what, at }) => {
+                assert!(
+                    what.contains("`raster`") && what.contains("`hud` or `messages`"),
+                    "{what}"
+                );
+                assert!(at.starts_with("hudband.ldh:"), "{at}");
+            }
+            other => panic!("{window}: not refused by name: {other:?}"),
+        }
+    }
+    let src = program("", 0, "bg");
+    let parses = vec![ldh_syntax::check("hudband.ldh", &src)];
     let checked = ldh_check::check(&parses);
     let lir = crate::built_roms::optimized(ldh_lower::lower(&checked).expect("lowers"));
-    let emitted = ldh_gb::emit(&lir);
-    assert!(emitted.is_ok(), "{:?}", emitted.err());
+    assert!(ldh_gb::emit(&lir).is_ok());
 }
 
 /// One- and two-line stretches of both kinds side by side, under ten
@@ -488,107 +491,12 @@ start A
     frames_agree("rv187loading", src, 80);
 }
 
-/// raster_rom.rs's comparison at exact ticks, copied (it is private there).
-/// What `source`'s ROM draws on the first whole frame after tick `k`'s
-/// boundary, per line (SCX, SCY), against the interpreter's bands after
-/// `k` ticks; and the scroll writes that landed in mode 3. None without
-/// gbcli.
-fn exact_lines_differ(name: &str, source: &str, samples: &[u32]) -> Option<Vec<String>> {
-    let bin = gbcli()?;
-    let parses = vec![ldh_syntax::check(&format!("{name}.ldh"), source)];
-    let checked = ldh_check::check(&parses);
-    let lir = crate::built_roms::optimized(ldh_lower::lower(&checked).expect("lowers"));
-    let asm = ldh_gb::emit(&lir).expect("emits");
-    let mut differ = Vec::new();
-    for &k in samples {
-        let work = workdir("rv187-exact", &format!("{name}-{k}"));
-        let rom = build(&bin, &work, name, &asm)?;
-        let layout = ldh_lower::layout_map(&lir);
-        let sym = std::fs::read_to_string(rom.with_extension("sym")).unwrap();
-        let plan = Plan::new(&layout, &Symbols::parse(&sym)).unwrap();
-        let mut serve = Serve::start(&bin, &work, Some((name, &rom))).unwrap();
-        let input = Input {
-            ticks: k,
-            keys: Vec::new(),
-            pokes: Vec::new(),
-        };
-        run_rom(&mut serve, &plan, &input).unwrap();
-        // The ticks the ROM has run at the stop (a layout with `$display`
-        // runs one boundary past the input's): the next whole frame shows
-        // the bands the last of them filled.
-        let ran = serve
-            .call(Op::Read(ReadArgs {
-                reads: vec!["u8[wTicks]".into()],
-                since: None,
-                allow_uninit: false,
-            }))
-            .unwrap()
-            .reads
-            .unwrap()[0]
-            .value
-            .expect("wTicks") as u32;
-        let body = serve
-            .call(Op::Run(RunArgs {
-                frames: Some(3),
-                raster: true,
-                ..RunArgs::default()
-            }))
-            .unwrap();
-        let made = body.raster.expect("a raster timeline");
-        // A write that changes SCX or SCY while a line is drawn; the
-        // vector's write at an entry stores the SCX in effect, so it
-        // changes nothing wherever it lands.
-        let mut now: [Option<u8>; 2] = [None, None];
-        for r in &made.rows {
-            for w in &r.writes {
-                let i = match w.reg.as_str() {
-                    "rSCX" => 0,
-                    "rSCY" => 1,
-                    _ => continue,
-                };
-                if w.mode == Some(PpuModeView::Drawing) && now[i].is_some_and(|v| v != w.value) {
-                    differ.push(format!(
-                        "after tick {k}: {} = {} written by ${:04X} while line {:?} was drawn",
-                        w.reg, w.value, w.pc, r.line
-                    ));
-                }
-                now[i] = Some(w.value);
-            }
-        }
-        let frame = made
-            .drawn
-            .iter()
-            .find(|f| f.first_line == 0 && f.scx.len() == 144)
-            .expect("a whole frame drawn");
-        let mut interp = ldh_interp::Interp::new(&checked).unwrap();
-        for _ in 0..ran {
-            interp.tick(&[]).unwrap();
-        }
-        let bands = interp.bands();
-        // The camera's whole pixels' low byte, what a line no band names
-        // shows (0 without a camera).
-        let camera = interp.record().camera;
-        let (cx, cy) = ((camera.x >> 8) as u8, (camera.y >> 8) as u8);
-        for line in 0..144 {
-            let want = (
-                bands.scroll_x[line].unwrap_or(cx),
-                bands.scroll_y[line].unwrap_or(cy),
-            );
-            let got = (frame.scx[line], frame.scy[line]);
-            if got != want {
-                differ.push(format!(
-                    "after tick {k}, line {line}: ROM (SCX, SCY) {got:?}, interpreter {want:?}"
-                ));
-            }
-        }
-    }
-    Some(differ)
-}
-
 /// A band that reads `loading`, compared at exact ticks around each
-/// seamless change (the goto runs in tick 5, 10, ...).
+/// seamless change (the goto runs in tick 5, 10, ...). Review rv187 read
+/// this as F2, `loading` a tick late on the ROM; it was the comparison's
+/// sampling: these ticks end in VBlank, past the take of the frame drawn
+/// next, and raster_rom.rs ▸ lines_differ now reads the frame after it.
 #[test]
-#[ignore = "red probe: review rv187 F2, a band reading `loading` shows it a tick late"]
 fn rv187_a_band_reading_loading_agrees_at_each_tick() {
     let src = r#"game B { target: dmg, edition: 1 }
 var t: u8 = 0
@@ -609,7 +517,67 @@ scene C {
 }
 start A
 "#;
-    if let Some(d) = exact_lines_differ("rv187loadx", src, &[4, 5, 6, 7, 8, 9, 10, 11, 12]) {
+    if let Some(d) =
+        crate::raster_rom::lines_differ("rv187loadx", src, &[4, 5, 6, 7, 8, 9, 10, 11, 12])
+    {
         assert!(d.is_empty(), "{}", d.join("\n"));
+    }
+}
+
+/// Leaf pRCUTB, checking rv187's suspicion: RasterFrame runs in the
+/// VBlank before the budgeted drain, which S3 sized (B = 170) to end by
+/// line 0's mode 3 with only the STAT work S3 had (about 25 M) before it.
+/// A band's head costs more, so a full drain beside bands by line from
+/// line 0 runs into line 0's drawing, and its HBlank interrupts wait
+/// behind it: on SameBoy the drain's end marker landed at 1,286 M after
+/// line 144 began, line 0's drawing starting at 1,160 M, and line 1 was
+/// drawn with line 0's scroll on every frame that drained in full.
+#[test]
+#[ignore = "red probe: leaf pRCUTB, a full drain beside a band's head passes line 0's mode 3 (RasterFrame runs before the drain, outside B)"]
+fn prcutb_a_full_drain_beside_bands_from_line_0_agrees() {
+    let src = r#"game D { target: dmg, edition: 1 }
+sprite ball 8x8 (dot)
+let WAVE: u8[32] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 7, 6, 5, 4, 3, 2, 1, 0, 255, 254, 253, 252, 251, 250, 249, 248, 249, 250, 251, 252, 253, 254, 255]
+var t: u8 = 0
+raster a scroll.x {
+  lines 0..144: WAVE[(line +% t) & 31]
+}
+raster b scroll.y {
+  lines 0..144: WAVE[line & 31]
+}
+actor Ball 8x8 sprite ball {}
+pool balls: Ball[10]
+scene Main {
+  raster a
+  raster b
+  for k in 0..10 { spawn Ball(pos: ((k as px) * 12 + 8, 48)) in balls }
+  loop {
+    t +%= 1
+    text "ABCDEFGHIJKLMNOPQRST" at (0, 2) on bg
+    text "ABCDEFGHIJKLMNOPQRST" at (0, 3) on bg
+    text "ABCDEFGHIJKLMNOPQRST" at (0, 4) on bg
+    text "ABCDEFGHIJKLMNOPQRST" at (0, 5) on bg
+    text "ABCDEFGHIJKLMNOPQRST" at (0, 6) on bg
+    text "ABCDEFGHIJKLMNOPQRST" at (0, 7) on bg
+    yield
+  }
+}
+start Main
+"#;
+    let art = vec![ldh_ir::lir::SheetArt {
+        name: "ball".into(),
+        tiles: vec![0xFF; 2 * 16],
+        width: 8,
+        height: 16,
+        frames: vec![vec![ldh_ir::lir::ArtObject {
+            dx: 0,
+            dy: 0,
+            tile: 0,
+            flip_x: false,
+            flip_y: false,
+        }]],
+    }];
+    if let Some(bad) = every_frame_with("prcutbdrain", src, 60, &art) {
+        assert!(bad.is_empty(), "prcutbdrain:\n{}", bad.join("\n"));
     }
 }

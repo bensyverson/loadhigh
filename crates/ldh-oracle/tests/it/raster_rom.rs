@@ -25,7 +25,7 @@ const SAMPLES: [u32; 4] = [3, 9, 17, 40];
 /// boundary, per line (SCX, SCY), against the interpreter's bands after
 /// `k` ticks; and the scroll writes that landed in mode 3. None without
 /// gbcli.
-fn lines_differ(name: &str, source: &str, samples: &[u32]) -> Option<Vec<String>> {
+pub(crate) fn lines_differ(name: &str, source: &str, samples: &[u32]) -> Option<Vec<String>> {
     let bin = gbcli()?;
     let parses = vec![ldh_syntax::check(&format!("{name}.ldh"), source)];
     let checked = ldh_check::check(&parses);
@@ -46,19 +46,30 @@ fn lines_differ(name: &str, source: &str, samples: &[u32]) -> Option<Vec<String>
         };
         run_rom(&mut serve, &plan, &input).unwrap();
         // The ticks the ROM has run at the stop (a layout with `$display`
-        // runs one boundary past the input's): the next whole frame shows
-        // the bands the last of them filled.
-        let ran = serve
-            .call(Op::Read(ReadArgs {
-                reads: vec!["u8[wTicks]".into()],
-                since: None,
-                allow_uninit: false,
-            }))
-            .unwrap()
-            .reads
-            .unwrap()[0]
-            .value
-            .expect("wTicks") as u32;
+        // runs one boundary past the input's), and the line it stopped
+        // in. The frame the last of them published is taken by the next
+        // VBlank, so it is drawn from the first line 0 after that: the
+        // next whole frame when the stop is in lines 0 to 143, the one
+        // after when the stop is in VBlank, past line 144's take (a short
+        // tick ends there; review rv187's F2 was this probe reading the
+        // frame before).
+        let read = |serve: &mut Serve, what: &str| {
+            serve
+                .call(Op::Read(ReadArgs {
+                    reads: vec![what.into()],
+                    since: None,
+                    allow_uninit: false,
+                }))
+                .map(|b| b.reads.unwrap()[0].value)
+        };
+        let ran = read(&mut serve, "u8[wTicks]").unwrap().expect("wTicks") as u32;
+        // STAT's mode 1, which covers line 153, where LY already reads 0.
+        // gbcli refuses STAT late in a mode 3 (SameBoy batches it), which
+        // is a line drawn, not VBlank.
+        let in_vblank = read(&mut serve, "u8[$FF41]")
+            .ok()
+            .flatten()
+            .is_some_and(|stat| stat & 3 == 1);
         let body = serve
             .call(Op::Run(RunArgs {
                 frames: Some(3),
@@ -90,7 +101,8 @@ fn lines_differ(name: &str, source: &str, samples: &[u32]) -> Option<Vec<String>
         let frame = made
             .drawn
             .iter()
-            .find(|f| f.first_line == 0 && f.scx.len() == 144)
+            .filter(|f| f.first_line == 0 && f.scx.len() == 144)
+            .nth(usize::from(in_vblank))
             .expect("a whole frame drawn");
         let mut interp = ldh_interp::Interp::new(&checked).unwrap();
         for _ in 0..ran {
@@ -117,10 +129,17 @@ fn lines_differ(name: &str, source: &str, samples: &[u32]) -> Option<Vec<String>
     Some(differ)
 }
 
+/// The trace agrees over 60 ticks, the lines agree at each of `samples`,
+/// and every whole frame of the first 90 shows some tick's picture
+/// (rv187_probes.rs ▸ every_frame), which covers the ticks the samples
+/// leave out: scene changes and lag frames among them.
 fn agrees_at(name: &str, source: &str, samples: &[u32]) {
     must_agree(name, source, &ticks(60));
     if let Some(differ) = lines_differ(name, source, samples) {
         assert!(differ.is_empty(), "{name}:\n{}", differ.join("\n"));
+    }
+    if let Some(bad) = crate::rv187_probes::every_frame(&format!("{name}-frames"), source, 90) {
+        assert!(bad.is_empty(), "{name}, every frame:\n{}", bad.join("\n"));
     }
 }
 
@@ -357,6 +376,58 @@ start A
     // Away from the scene changes (ticks 7, 14, 27 and 34): a frame
     // after a cut is drawn blank, and ticks run in it.
     agrees_at("bandscenes", src, &[3, 10, 20, 30, 38]);
+}
+
+/// Seamless changes between scenes whose bands differ (the second's
+/// read the X pages the first's filled), and into and out of a scene
+/// with none, each from a tick that overruns its
+/// frame: the scene shown moves with the pages a frame takes, so the lag
+/// frame shows the last scene's schedule over its pages, and the next
+/// frame the new scene's (review rv187 F1). Sampled at and beside each
+/// change (gotos in ticks 5, 11 and 17).
+#[test]
+fn a_seamless_change_shows_the_new_scenes_bands_from_its_first_frame() {
+    let src = r#"game Bands { target: dmg, edition: 1 }
+let WAVE: u8[32] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 7, 6, 5, 4, 3, 2, 1, 0, 255, 254, 253, 252, 251, 250, 249, 248, 249, 250, 251, 252, 253, 254, 255]
+var t: u8 = 0
+var i: u16 = 0
+raster water scroll.x {
+  lines 0..72: WAVE[(line +% t) & 31] +% 40
+  lines 72..144: 100
+}
+raster road scroll.x {
+  lines 0..144: WAVE[(line +% t +% 9) & 31]
+}
+raster hills scroll.y {
+  lines 16..96: WAVE[line & 31] +% t
+}
+scene A {
+  raster water
+  text "A" at (1, 1) on bg
+  repeat 5 { t +%= 1; yield }
+  i = 0
+  while i < 700 max 2000 { i += 1 }
+  goto B seamless
+}
+scene B {
+  raster road
+  raster hills
+  text "B" at (1, 1) on bg
+  repeat 5 { t +%= 1; yield }
+  i = 0
+  while i < 700 max 2000 { i += 1 }
+  goto C seamless
+}
+scene C {
+  text "C" at (1, 1) on bg
+  repeat 5 { t +%= 1; yield }
+  i = 0
+  while i < 700 max 2000 { i += 1 }
+  goto A seamless
+}
+start A
+"#;
+    agrees_at("bandseam", src, &[4, 5, 6, 7, 10, 11, 12, 16, 17, 18]);
 }
 
 /// With a camera, a line no band names shows the camera's scroll, on
