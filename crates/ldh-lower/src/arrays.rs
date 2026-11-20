@@ -117,7 +117,10 @@ impl Lower<'_> {
                 return Ok(());
             }
             Some(Indexed::At(a)) => a,
-            None => self.array_at(base, o)?,
+            None => match self.snapshot_at(base) {
+                Some(a) => a,
+                None => self.array_at(base, o)?,
+            },
         };
         let mark = self.next_temp;
         let index = self.index_operand(index, o)?;

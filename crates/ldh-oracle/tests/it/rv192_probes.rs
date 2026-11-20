@@ -15,7 +15,6 @@ const REFUSED: &str = "a `for` over";
 /// sees the handler's write. for_arrays.rs ▸ Walked::writes follows calls
 /// but not an `emit`'s handlers.
 #[test]
-#[ignore = "red probe: review rv192 F1"]
 fn rv192_emit_handler_writes_the_walked_array() {
     agrees_or_is_refused(
         "rv192-emit",
@@ -43,7 +42,6 @@ start S
 /// `restore` in an expression (`if restore(0)`), not a call statement:
 /// Walked::writes matches only `StmtKind::Call(restore)`.
 #[test]
-#[ignore = "red probe: review rv192 F2"]
 fn rv192_restore_in_a_condition_writes_the_walked_array() {
     agrees_or_is_refused(
         "rv192-restore",
@@ -76,7 +74,6 @@ start S
 /// A spawn in the body whose kind's field default calls a proc writing
 /// the walked array.
 #[test]
-#[ignore = "red probe: review rv192 F3"]
 fn rv192_spawn_default_writes_the_walked_array() {
     agrees_or_is_refused(
         "rv192-spawndef",

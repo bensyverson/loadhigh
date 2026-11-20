@@ -52,6 +52,10 @@ pub enum Hidden {
     /// A declaration the language implies: a root `Actor` field a kind
     /// does not write itself.
     Implied,
+    /// The copy of an array a walk over it takes at its entry, which the
+    /// walk then reads (the lowering's rewrite, ldh-lower for_arrays.rs;
+    /// 04 ▸ 3, `for` over an array).
+    Snapshot,
 }
 
 /// What an origin points back to.
@@ -171,6 +175,7 @@ impl Hidden {
             Hidden::Copy => "copy",
             Hidden::CompoundOperator => "compound-operator",
             Hidden::Implied => "implied",
+            Hidden::Snapshot => "snapshot",
         }
     }
 }

@@ -57,6 +57,7 @@ fn every_hidden_reason_has_a_word() {
         (Hidden::Copy, "copy"),
         (Hidden::CompoundOperator, "compound-operator"),
         (Hidden::Implied, "implied"),
+        (Hidden::Snapshot, "snapshot"),
     ];
     for (h, w) in words {
         let o = Origin::hidden(FileId(0), SPAN, h);

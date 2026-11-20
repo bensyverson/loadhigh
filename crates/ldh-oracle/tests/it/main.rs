@@ -27,6 +27,7 @@ mod dir_temps;
 mod drawn_frames;
 mod edits_maps;
 mod emit_tear_rom;
+mod for_snapshots;
 mod for_tables;
 mod gb_rows;
 mod gb_track;

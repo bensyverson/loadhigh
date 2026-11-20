@@ -99,6 +99,7 @@ mod settings;
 mod sfx_handles;
 mod shifts;
 mod slot_groups;
+mod snapshots;
 mod spawn_args;
 mod spawn_values;
 mod spills;

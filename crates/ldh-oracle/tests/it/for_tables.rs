@@ -3,8 +3,9 @@
 //! for_loop, exec.rs ▸ for_step), each built through gbcli and compared
 //! with the interpreter tick by tick. The interpreter walks the array as
 //! it was when the loop began, so the lowering reads it in place only
-//! where nothing can change it meanwhile, and refuses by name where
-//! something can (crates/ldh-lower/src/for_arrays.rs).
+//! where nothing can change it meanwhile, and walks a copy taken at the
+//! walk's entry where something can (crates/ldh-lower/src/for_arrays.rs;
+//! for_snapshots.rs).
 
 use crate::rv114_probes::{must_agree, ticks};
 
@@ -263,10 +264,11 @@ fn a_for_over_a_parameter_array_and_a_local_array_agrees() {
 }
 
 /// A script's local array has no computed index on the ROM (arrays.rs),
-/// so a walk over one is refused by name.
+/// so a walk over one reads its copy in a static buffer (leaf q5NRsa;
+/// it was refused by name).
 #[test]
-fn a_for_over_a_script_local_array_is_refused_by_name() {
-    let why = refusal(
+fn a_for_over_a_script_local_array_agrees() {
+    must_agree(
         "for-script-local",
         r"game ForScriptLocal { target: dmg, edition: 1 }
 var b: u16 = 0
@@ -275,13 +277,11 @@ scene S {
     let local: u8[4] = [1, 2, 3, 4]
     for x in local { b += x as u16 }
   }
+  loop { yield }
 }
 start S
 ",
-    );
-    assert!(
-        why.contains("a `for` over a local array in a script"),
-        "{why}"
+        &ticks(3),
     );
 }
 
@@ -323,12 +323,13 @@ fn a_for_whose_body_waits_agrees_with_the_interpreter() {
     must_agree("for-waits", WAITS, &ticks(30));
 }
 
-/// The interpreter walks the array as it was when the loop began, which
-/// a read in place sees differently once the body writes the array, so
-/// that body is refused by name.
+/// The interpreter walks the array as it was when the loop began, so a
+/// body that writes it walks a copy taken at the walk's entry (leaf
+/// q5NRsa; these three were refused by name): written in the body,
+/// through a proc, and by another trail while the body waits.
 #[test]
-fn a_body_that_writes_the_array_it_walks_is_refused_by_name() {
-    let why = refusal(
+fn a_body_that_writes_the_array_it_walks_agrees() {
+    must_agree(
         "for-writes",
         r"game ForWrites { target: dmg, edition: 1 }
 var a: u8[3] = [1, 2, 3]
@@ -336,69 +337,60 @@ var s: u8 = 0
 scene S {
   every frame {
     for (i, x) in a {
-      if i == 0 { a[2] = 9 }
-      s += x
+      if i == 0 { a[2] +%= 9 }
+      s +%= x
     }
   }
+  loop { yield }
 }
 start S
 ",
-    );
-    assert!(
-        why.contains("a `for` over an array its body can write"),
-        "{why}"
+        &ticks(4),
     );
 }
 
-/// A body that writes it through a call is refused too.
 #[test]
-fn a_body_that_writes_the_array_through_a_proc_is_refused_by_name() {
-    let why = refusal(
+fn a_body_that_writes_the_array_through_a_proc_agrees() {
+    must_agree(
         "for-proc-writes",
         r"game ForProcWrites { target: dmg, edition: 1 }
 var a: u8[3] = [1, 2, 3]
 var s: u8 = 0
-proc poke() { a[2] = 9 }
+proc poke() { a[2] +%= 9 }
 scene S {
   every frame {
     for x in a {
       poke()
-      s += x
+      s +%= x
     }
   }
+  loop { yield }
 }
 start S
 ",
-    );
-    assert!(
-        why.contains("a `for` over an array its body can write"),
-        "{why}"
+        &ticks(4),
     );
 }
 
-/// Another trail can write a `var` array during a wait, so a body that
-/// waits walks only arrays nothing writes.
 #[test]
-fn a_waiting_body_over_a_var_array_is_refused_by_name() {
-    let why = refusal(
+fn a_waiting_body_over_a_var_array_agrees() {
+    must_agree(
         "for-wait-var",
         r"game ForWaitVar { target: dmg, edition: 1 }
 var a: u8[3] = [1, 2, 3]
 var s: u8 = 0
 scene S {
+  every frame { a[1] +%= 3 }
   loop {
     for x in a {
-      s += x
+      s +%= x
       wait 1
     }
   }
 }
 start S
 ",
-    );
-    assert!(
-        why.contains("a `for` over a `var` array whose body waits"),
-        "{why}"
+        &ticks(10),
     );
 }
 
@@ -558,25 +550,32 @@ start S
 }
 
 /// A walk the rewrite refuses is refused where it is lowered, not
-/// before: one in a `proc` no code calls (round3-battle.ldh builds with a
-/// `for (t, f) in foes` over a `var` array in a body that waits) never stops the program.
+/// before: one in a `proc` no code calls (round3-battle.ldh built with a
+/// `for (t, f) in foes` over a `var` array in a body that waits, refused
+/// until leaf q5NRsa; a walk over more than 256 rows is refused still)
+/// never stops the program.
 #[test]
 fn a_refused_walk_in_code_nothing_reaches_does_not_refuse_the_program() {
-    let src = r"game ForDead { target: dmg, edition: 1 }
-var a: u8[3] = [1, 2, 3]
+    let mut wide = String::new();
+    for i in 0..260 {
+        wide += &format!("  {}\n", (i * 5) % 251);
+    }
+    let src = format!(
+        r"game ForDead {{ target: dmg, edition: 1 }}
+record Cell {{ v: u8 }}
+table wide: Cell (v) {{
+{wide}}}
 var s: u8 = 0
-proc never_called() {
-  for x in a {
-    a[0] = 9
-    s += x
-  }
-}
-scene S {
-  every frame { s += 1 }
-}
+proc never_called() {{
+  for c in wide {{ s +%= c.v }}
+}}
+scene S {{
+  every frame {{ s +%= 1 }}
+}}
 start S
-";
-    let parses = vec![ldh_syntax::check("for-dead.ldh", src)];
+"
+    );
+    let parses = vec![ldh_syntax::check("for-dead.ldh", &src)];
     let checked = ldh_check::check(&parses);
     let lowered = ldh_lower::lower(&checked);
     assert!(lowered.is_ok(), "{lowered:?}");

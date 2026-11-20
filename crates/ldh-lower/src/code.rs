@@ -475,6 +475,9 @@ impl<'a> Lower<'a> {
             StmtKind::Let { binder, value } if self.framed() => {
                 self.let_in_frame(o, binder.slot, value)?;
             }
+            StmtKind::Let { binder, value } if crate::for_arrays::is_snapshot(binder) => {
+                self.let_snapshot(o, binder, value)?;
+            }
             StmtKind::Let { binder, value } if self.trail_local(binder).is_some() => {
                 let cells = self.trail_local(binder).unwrap_or_default();
                 self.let_trail_local(o, binder, value, cells)?;

@@ -95,6 +95,9 @@ pub(crate) struct Model<'a> {
     /// Why each `for` over an array or a table that could not be
     /// rewritten (for_arrays.rs) is refused, by the `for`'s origin.
     pub for_refusals: crate::for_arrays::Refusals,
+    /// The walks' copies (by binder origin) whose walk's body can wait
+    /// (for_arrays.rs ▸ Walks::waiting).
+    pub waiting_snapshots: std::collections::HashSet<Origin>,
 }
 
 impl<'a> Model<'a> {
@@ -109,7 +112,7 @@ impl<'a> Model<'a> {
     pub fn over(
         checked: &'a ldh_check::Checked<'_>,
         p: &'a ast::Program,
-        refused: &crate::for_arrays::Refusals,
+        walks: &crate::for_arrays::Walks,
     ) -> Result<Self, LowerError> {
         let kinds = in_order(&p.kinds, |k| &k.origin)
             .into_iter()
@@ -158,7 +161,8 @@ impl<'a> Model<'a> {
             effectful_defaults: crate::pinned::effectful_defaults(p),
             killable: Vec::new(),
             placed: Vec::new(),
-            for_refusals: refused.clone(),
+            for_refusals: walks.refused.clone(),
+            waiting_snapshots: walks.waiting.clone(),
         };
         m.refs = crate::refs::RefForm::of(&m);
         m.killable = crate::kills::killable(&m);

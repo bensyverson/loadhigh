@@ -137,6 +137,9 @@ pub(crate) struct Statics {
     pub named_suspends: bool,
     /// The raster fill's words, when some scene names a band (raster.rs).
     pub raster: Option<crate::raster::Words>,
+    /// Each walk's copy in a trail's code, by its binder's origin
+    /// (snapshots.rs).
+    pub snapshots: HashMap<ast::Origin, Slot>,
 }
 
 /// Places `bytes` at `*at`, never across a page, and moves past it.
@@ -359,6 +362,7 @@ impl Statics {
         }
         let frames = crate::frames::frames(m, &mut at, page, &mut words);
         let task_frames = crate::frames::task_frames(m, &mut at, page, &mut words);
+        let snapshots = crate::snapshots::place(m, &mut at, page, &mut words);
         let mut rings = crate::rings::place(m, &mut at, page, &mut words)?;
         let mut groups = crate::slot_groups::groups(m)?;
         crate::recycles::place_orders(m, &mut groups, &mut at, page, &mut words);
@@ -487,6 +491,7 @@ impl Statics {
             cursors,
             named_suspends,
             raster,
+            snapshots,
         })
     }
 

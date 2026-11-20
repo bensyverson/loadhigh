@@ -50,7 +50,9 @@ pub(crate) fn place(
     let mut out = HashMap::new();
     for b in blocks {
         for (origin, ty) in live_across(p, b) {
-            if out.contains_key(&origin) {
+            // A walk's copy has a buffer of its own (snapshots.rs).
+            if out.contains_key(&origin) || origin.link == ast::Link::Hidden(ast::Hidden::Snapshot)
+            {
                 continue;
             }
             let Some(lv) = leaves(p, &ty, RefForm::Checked) else {

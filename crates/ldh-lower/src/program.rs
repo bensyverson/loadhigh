@@ -50,7 +50,7 @@ fn lower_once(
 ) -> Result<lir::Program, LowerError> {
     let rewritten = checked.runnable().and_then(crate::for_arrays::rewrite);
     let m = match &rewritten {
-        Some((p, refused)) => Model::over(checked, p, refused)?,
+        Some((p, walks)) => Model::over(checked, p, walks)?,
         None => Model::new(checked)?,
     };
     crate::saves::refuse_unsaveable(&m)?;
