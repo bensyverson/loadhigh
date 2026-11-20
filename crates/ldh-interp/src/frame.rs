@@ -110,6 +110,10 @@ pub fn render(model: &Model<'_>, world: &World<'_>, art: &Art) -> Framebuffer {
                     }
                     0
                 }
+                Some(Cell::Owned(n)) => {
+                    let ink = world.screen.owned(n)[usize::from(v)] & (0x80 >> u) != 0;
+                    if ink { 3 } else { 0 }
+                }
                 Some(c) => cell_index(model, art, font, c, u, v),
                 None => 0,
             };
@@ -196,6 +200,8 @@ fn cell_index(model: &Model<'_>, art: &Art, font: Option<&FontAsset>, c: Cell, u
                 .tile_at(tx, ty)
                 .map_or(0, |e| image.pixel(e.index, u, v))
         }
+        // Drawn from the screen's owned tiles (render).
+        Cell::Owned(_) => 0,
         // A picture's image is its tile map, one entry a tile.
         Cell::Picture { picture, col, row } => art
             .images

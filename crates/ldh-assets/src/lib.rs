@@ -23,7 +23,7 @@ mod shade;
 mod sheets;
 
 pub use convert::{AssetError, convert};
-pub use fonts::fonts;
+pub use fonts::{fonts, variable_fonts};
 pub use pictures::pictures;
 pub use plan::{Pad, Plan, PlannedImage, plan};
 pub use sheets::sheets;

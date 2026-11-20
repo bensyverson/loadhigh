@@ -116,7 +116,8 @@ pub fn placement(
 /// from `art` when the caller converted it (`--shot`), else from the art
 /// converted here when the program has a parted sprite, since a part
 /// change streams by its slots' tiles whatever the flags (question 803
-/// (a)); none for a program without one, which needs no gbcli.
+/// (a)), or a variable font, whose glyphs' widths lay its text out (leaf
+/// Wd6vYo); none for a program without either, which needs no gbcli.
 pub fn placement_for(
     path: &str,
     checked: &ldh_check::Checked<'_>,
@@ -133,10 +134,18 @@ pub fn placement_for(
             converted = art_for(&crate::build::gbcli(), path, Some(typed), PARTED)?;
             (&converted, PARTED)
         }
+        None if has_variable_font(typed) => {
+            converted = art_for(&crate::build::gbcli(), path, Some(typed), VARIABLE)?;
+            (&converted, VARIABLE)
+        }
         None => return Ok(ldh_interp::Placement::default()),
     };
     let parts = parts_for(Some(typed), art, purpose)?;
     let mut p = placement(checked, typed, parts);
+    p.fonts = ldh_assets::variable_fonts(typed, art)
+        .into_iter()
+        .map(|f| (f.name.clone(), f))
+        .collect();
     // A `sprites cycle` scene's order counts the objects of the sheets the
     // shot draws (ldh-interp cycle.rs).
     if shot {
@@ -155,6 +164,22 @@ pub fn placement_for(
 /// so a failure may be any file's, which gbcli's message names (review
 /// rv172 F3).
 const PARTED: &str = "the run, which composes the game's parted sprites";
+
+/// What a run converts the game's art for when it draws in a variable
+/// font, as its errors name it.
+const VARIABLE: &str = "the run, which lays out text in the game's variable fonts";
+
+/// Whether `typed` declares a variable font.
+fn has_variable_font(typed: &Program) -> bool {
+    typed.assets.iter().any(|a| {
+        matches!(
+            a.data,
+            ldh_ir::ast::AssetData::Font {
+                width: ldh_ir::ast::FontWidth::Variable
+            }
+        )
+    })
+}
 
 /// The CLI's error for a conversion that failed: gbcli's own refusal is
 /// `build_failed` with its message and remedy kept (07: never rewritten).

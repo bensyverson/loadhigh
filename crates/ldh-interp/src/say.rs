@@ -1,7 +1,13 @@
 //! `await say e [speed s]` and `await dialog e [choice c]` (04 §7 ▸ Fonts
 //! in text; 05 ▸ Text and font; the bake-off spec's Dialogue, which 05
 //! names for `dialog`). Both type into the scene's message box, `messages
-//! rows R at row Y`, on the fixed layer, in the game font.
+//! rows R at row Y`, on the fixed layer, in the box's font: the game font
+//! or a declared fixed one a glyph a cell, or a variable one into the
+//! box's owned tiles, its rows × 20 (vartype.rs). In a variable font the
+//! text wraps by its glyphs' widths, still at 144 px from column 1; a row
+//! is blanked to the blank tile; ▼ is drawn at column 19's left edge, at
+//! `max`, once the page's letters are typed; and a `dialog`'s choice stops
+//! by name.
 //!
 //! The box (question 495): rows Y to Y + R − 1, each holding 18 glyphs
 //! from column 1 (08 ▸ W-TEXT-OVERFLOWS: "messages rows 2 holds 36"), ▼
@@ -27,12 +33,14 @@
 
 use ldh_ir::Button;
 use ldh_ir::ast::{AssetId, Expr, ExprKind, Layer, SceneSetting, Speed};
-use ldh_target::{Write, WriteBudget};
 
+use crate::draw::FontKind;
 use crate::error::{DebugCheck, R, Unsupported};
 use crate::exec::Exec;
 use crate::menu::MenuRun;
+use crate::share::Share;
 use crate::trail::Env;
+use crate::vartype::{Typer, VarLine};
 use crate::waits::{Run, Step};
 
 /// The glyphs a box row holds, from column [`TEXT_COL`].
@@ -56,6 +64,13 @@ const NO_BOX: &str = "a say or dialog in a scene with no message box, which the 
 /// with no list at all stops here too.
 const CHOICE_LIST: &str =
     "a dialog choice other than a list literal (a named list of texts, an array rule)";
+/// A `dialog`'s choice row is a menu of fixed-font cells (menu.rs), which a
+/// box in a variable font does not have.
+const VARIABLE_CHOICE: &str = "a dialog's choice in a message box in a variable font";
+/// The pixel a box row's text starts at: column 1's left edge.
+const TEXT_PX: u32 = 8;
+/// ▼'s pixel on the box's last row: column 19's left edge.
+const MORE_PX: u32 = 152;
 
 /// A `say` or `dialog` in progress.
 pub(crate) struct SayRun {
@@ -84,6 +99,10 @@ pub(crate) struct SayRun {
     font: Option<AssetId>,
     /// A `dialog`'s options, offered once its last page is typed.
     choice: Option<MenuRun>,
+    /// A box in a variable font: its typing (vartype.rs), and whether it
+    /// types ▼ now, the page's letters done.
+    var: Option<Box<Typer>>,
+    typing_more: bool,
 }
 
 impl<'a> Exec<'_, 'a> {
@@ -98,7 +117,11 @@ impl<'a> Exec<'_, 'a> {
         base: usize,
         at: &str,
     ) -> R<SayRun> {
-        let (rows, at_row, font) = self.message_box(at)?;
+        let (rows, at_row, kind) = self.message_box(at)?;
+        let (font, var) = match kind {
+            FontKind::Fixed(f) => (f, None),
+            FontKind::Variable(f) => (None, Some(self.var_font(f, at)?)),
+        };
         let every = match speed {
             None => Some(DEFAULT_TICKS),
             Some(Speed::Max) => None,
@@ -117,7 +140,8 @@ impl<'a> Exec<'_, 'a> {
             let limit = u32::from(limit);
             return Err(DebugCheck::SayTooLong { limit }.into());
         }
-        let lines: Vec<Vec<char>> = ldh_tables::wrap(&glyphs, |_| 8, ROW_GLYPHS * 8)
+        let width = |c: char| var.as_ref().map_or(8, |f| f.width(c));
+        let lines: Vec<Vec<char>> = ldh_tables::wrap(&glyphs, width, ROW_GLYPHS * 8)
             .into_iter()
             .map(|l| glyphs[l.start..l.end].to_vec())
             .collect();
@@ -125,6 +149,7 @@ impl<'a> Exec<'_, 'a> {
         let mut pages: Vec<Vec<Vec<char>>> = lines.chunks(rows_n).map(<[_]>::to_vec).collect();
         let choice = match choice {
             None => None,
+            Some(_) if var.is_some() => return Err(Unsupported::new(VARIABLE_CHOICE, at).into()),
             Some(c) => {
                 let ExprKind::Array(items) = &c.kind else {
                     return Err(Unsupported::new(CHOICE_LIST, at).into());
@@ -158,12 +183,13 @@ impl<'a> Exec<'_, 'a> {
             at_row,
             font,
             choice,
+            var: var.map(|f| Box::new(Typer::new(f, Layer::Fixed, every))),
+            typing_more: false,
         })
     }
 
-    /// The current scene's message box, as (rows, first row, font); a box
-    /// in a variable font stops by name (draw.rs ▸ glyph_font).
-    fn message_box(&self, at: &str) -> R<(u8, u8, Option<AssetId>)> {
+    /// The current scene's message box, as (rows, first row, font).
+    fn message_box(&self, at: &str) -> R<(u8, u8, FontKind)> {
         let scene = &self.model.typed.scenes[self.world.scene_index];
         let found = scene.settings.iter().find_map(|s| match *s {
             SceneSetting::Messages {
@@ -173,122 +199,8 @@ impl<'a> Exec<'_, 'a> {
         });
         match found {
             None => Err(Unsupported::new(NO_BOX, at).into()),
-            Some((rows, at_row, font)) => Ok((rows, at_row, self.glyph_font(font, at)?)),
+            Some((rows, at_row, font)) => Ok((rows, at_row, self.font_kind(font))),
         }
-    }
-}
-
-/// What a say may queue in one tick: B less the group header H and less
-/// what the tick's group already holds, each entry charged `length + E`
-/// as ldh-target's `shape` makes the entries, so a write crossing a page
-/// of the map is two (04 §7: `max` draws "as fast as the write budget
-/// allows"; question 495; leaf sxXUCw), so it never starves the tick's
-/// writes queued before its step (04 §7 ▸ Speed). It tears no group that
-/// starts on an empty queue; a backlog an earlier tick left (an
-/// `allow tear { }` block's, which drains first) is not part of the open
-/// group, so it is not subtracted, and the group can then tear, which
-/// question 453 (a) counts (review rv120; rv120_probes.rs ▸
-/// rv120_a_say_behind_a_backlog_does_not_tear). The scene's static W for writes queued after it is not
-/// computed anywhere yet, so it is 0 here (question 517). A tick flushed
-/// with the display off has no budget (04 §7 ▸ Scene start), so there the
-/// share is unbounded (review rv97). A menu in the box draws within the
-/// same share (question 546 (a), menu.rs).
-pub(crate) struct Share {
-    left: u32,
-    budget: WriteBudget,
-    /// Whether nothing is queued in the tick's group yet, by this share
-    /// or before it.
-    whole: bool,
-}
-
-impl Share {
-    pub(crate) fn new(x: &Exec<'_, '_>) -> Self {
-        let b = x.model.profile().write_budget;
-        if x.world.flushed() {
-            return Share {
-                left: u32::MAX,
-                budget: b,
-                whole: true,
-            };
-        }
-        let queued = x.world.queue.open_charge();
-        Share {
-            left: b
-                .budget
-                .saturating_sub(b.group_header)
-                .saturating_sub(queued),
-            budget: b,
-            whole: queued == 0,
-        }
-    }
-
-    /// How many of `n` glyphs one write on `layer` from cell (`col`,
-    /// `row`) may hold now: the most whose entries' charges fit.
-    pub(crate) fn fits(
-        &self,
-        x: &Exec<'_, '_>,
-        layer: Layer,
-        (col, row): (i64, i64),
-        n: usize,
-    ) -> usize {
-        let mut k = (self.left.saturating_sub(self.budget.entry) as usize).min(n);
-        let Some(address) = x.cell_address(layer, col, row) else {
-            // Outside the map: queue_text stops the write itself.
-            return k;
-        };
-        // A page split adds an E, so k shrinks by at most E a split.
-        while k > 0 && self.charge(address, k) > self.left {
-            k -= 1;
-        }
-        k
-    }
-
-    /// What `n` glyphs from `address` are charged: each entry `shape`
-    /// makes, `length + E`.
-    fn charge(&self, address: u16, n: usize) -> u32 {
-        let length = u16::try_from(n).unwrap_or(u16::MAX);
-        let b = &self.budget;
-        b.shape(Write { address, length })
-            .into_iter()
-            .map(|e| b.charge(e))
-            .sum()
-    }
-
-    /// Whether nothing is queued in the tick's group yet: a write that
-    /// does not fit even then never will.
-    pub(crate) fn whole(&self) -> bool {
-        self.whole
-    }
-
-    /// One write of `n` glyphs in the box's `font`, through the queue.
-    fn write(
-        &mut self,
-        x: &mut Exec<'_, '_>,
-        (col, row): (i64, i64),
-        glyphs: &[char],
-        font: Option<AssetId>,
-        at: &str,
-    ) -> R<()> {
-        self.write_on(x, Layer::Fixed, (col, row), glyphs, font, at)
-    }
-
-    /// One write of `n` glyphs in `font` on `layer`, through the queue.
-    pub(crate) fn write_on(
-        &mut self,
-        x: &mut Exec<'_, '_>,
-        layer: Layer,
-        (col, row): (i64, i64),
-        glyphs: &[char],
-        font: Option<AssetId>,
-        at: &str,
-    ) -> R<()> {
-        let charge = match x.cell_address(layer, col, row) {
-            Some(address) => self.charge(address, glyphs.len()),
-            None => glyphs.len() as u32 + self.budget.entry,
-        };
-        self.left = self.left.saturating_sub(charge);
-        self.whole = false;
-        x.queue_text(Some(layer), col, row, glyphs, font, at)
     }
 }
 
@@ -315,16 +227,24 @@ impl SayRun {
             self.start_page();
         } else if a {
             self.every = None;
+            if let Some(t) = &mut self.var
+                && !self.typing_more
+            {
+                t.every = None;
+            }
         }
         let mut share = Share::new(x);
         if !self.clear_rows(x, &mut share, at)? {
             return Ok(Step::Wait);
         }
+        let last_row = i64::from(self.at_row) + i64::from(self.rows.max(1)) - 1;
+        if self.var.is_some() {
+            return self.var_step(x, &mut share, last_row, at);
+        }
         self.type_letters(x, &mut share, at)?;
         if self.line < self.pages[self.page].len() {
             return Ok(Step::Wait);
         }
-        let last_row = i64::from(self.at_row) + i64::from(self.rows.max(1)) - 1;
         if self.page + 1 == self.pages.len()
             && let Some(menu) = &self.choice
         {
@@ -357,6 +277,58 @@ impl SayRun {
         self.col = 0;
         self.waiting = false;
         self.countdown = 0;
+        self.typing_more = false;
+        if let Some(t) = &mut self.var {
+            let lines = self.pages[self.page]
+                .iter()
+                .enumerate()
+                .map(|(i, l)| VarLine {
+                    glyphs: l.clone(),
+                    row: i64::from(self.at_row) + i as i64,
+                    col: 0,
+                    owned: (i * BOX_COLS) as u16,
+                    pen: TEXT_PX,
+                })
+                .collect();
+            t.every = self.every;
+            t.start(lines);
+        }
+    }
+
+    /// A step of a box in a variable font, its rows blanked: the page's
+    /// letters, then ▼ typed at `max` once they are done, in column 19's
+    /// owned tile of the last row, after which the page waits for A.
+    fn var_step(
+        &mut self,
+        x: &mut Exec<'_, '_>,
+        share: &mut Share,
+        last_row: i64,
+        at: &str,
+    ) -> R<Step> {
+        let t = self.var.as_mut().expect("a box in a variable font");
+        t.step(x, share, at)?;
+        if !t.done() {
+            return Ok(Step::Wait);
+        }
+        if !self.typing_more {
+            self.typing_more = true;
+            let last = usize::from(self.rows.max(1)) - 1;
+            t.every = None;
+            t.start(vec![VarLine {
+                glyphs: vec![MORE],
+                row: last_row,
+                col: 0,
+                owned: (last * BOX_COLS) as u16,
+                pen: MORE_PX,
+            }]);
+            t.step(x, share, at)?;
+            if !t.done() {
+                return Ok(Step::Wait);
+            }
+        }
+        self.more = x.world.queue.open_group();
+        self.waiting = true;
+        Ok(Step::Wait)
     }
 
     /// The box's rows still to blank, whole rows as the share allows;
@@ -367,7 +339,11 @@ impl SayRun {
             if share.fits(x, Layer::Fixed, (0, row), BOX_COLS) < BOX_COLS {
                 return Ok(false);
             }
-            share.write(x, (0, row), &[' '; BOX_COLS], self.font, at)?;
+            if self.var.is_some() {
+                share.blank(x, (0, row), BOX_COLS, at)?;
+            } else {
+                share.write(x, (0, row), &[' '; BOX_COLS], self.font, at)?;
+            }
             self.cleared += 1;
         }
         Ok(true)

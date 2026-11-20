@@ -2,7 +2,7 @@
 //! `assets` op converts (09 ▸ Shared types across the seam): each `sprite`,
 //! `tiles` and `picture` an image named as a project would hold it under `assets/`
 //! (`sprites/hero.16x16.png`, which sets a sheet's frame size; `tiles/
-//! level.png`), each `fixed` font a font, each under a name of the plan's
+//! level.png`), each font a font, each under a name of the plan's
 //! own ([`Stems`]), never the declaration's, so gbcli's labels never meet.
 //! A declaration without `from` reads `assets/<kind>/<name>.png` (09 ▸ How
 //! the language references assets). Paths resolve against the game's
@@ -12,13 +12,14 @@
 //! Eighty-eighth round 14, question 541): its path, a sprite's size and
 //! target sheets, a font's width, and which `tiles` handle is an
 //! `animtiles` (no image of its own). Each `picture` is a background,
-//! `bg/<stem>.png` (Revision 875). A `variable` font is left out.
+//! `bg/<stem>.png` (Revision 875). A `variable` font is a manifest font
+//! too: a text in it is laid out by its glyphs' widths (leaf Wd6vYo).
 
 use std::collections::BTreeSet;
 use std::path::Path;
 
 use gbcli_protocol::{AssetManifest, ManifestFont, ManifestImage, ObjectSize};
-use ldh_ir::ast::{AssetData, AssetDecl, AssetKind, FontWidth, Program};
+use ldh_ir::ast::{AssetData, AssetDecl, AssetKind, Program};
 
 /// A sheet whose frame height is a multiple of 8 but not 16, converted
 /// with each frame padded by clear rows below it to `padded` high, so
@@ -162,12 +163,7 @@ pub fn plan(program: &Program, root: &Path) -> Plan {
                     pad: None,
                 });
             }
-            (
-                AssetKind::Font,
-                AssetData::Font {
-                    width: FontWidth::Fixed,
-                },
-            ) => {
+            (AssetKind::Font, AssetData::Font { .. }) => {
                 plan.manifest.fonts.push(ManifestFont {
                     font: format!("fonts/{}.yaff", stems.take(name)),
                     file: file_of("fonts", "yaff"),

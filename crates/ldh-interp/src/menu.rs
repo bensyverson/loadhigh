@@ -41,7 +41,8 @@ use ldh_ir::ast::{Axis, Expr, Layer, Menu, MenuOption, MenuSource, SceneSetting,
 
 use crate::error::{R, Unsupported};
 use crate::exec::Exec;
-use crate::say::{BOX_COLS, Share};
+use crate::say::BOX_COLS;
+use crate::share::Share;
 use crate::trail::Env;
 use crate::value::{MISTYPED, Val};
 use crate::waits::{Step, back, pick};

@@ -42,12 +42,20 @@ pub enum Cell {
         col: u16,
         row: u16,
     },
+    /// Owned tile `n` of a text in a variable font, its pixels the ones
+    /// [`Screen::owned`] holds for it (vartype.rs): the message box's row
+    /// r, column c is owned tile 20r + c (09 ▸ Fonts ▸ Where glyphs live).
+    Owned(u16),
 }
 
 /// The cells by their VRAM address, and the fade.
 #[derive(Clone, Debug, Default)]
 pub struct Screen {
     cells: HashMap<u16, Cell>,
+    /// Each owned tile's pixels as the drains have landed them, 1bpp, row
+    /// 0 first, bit 7 the leftmost, a set bit ink; one never written is
+    /// blank.
+    owned: HashMap<u16, [u8; 8]>,
     /// The palette shifts an `await fade` has left, 0 to 3; at 3 the
     /// screen is blank.
     pub shift: u8,
@@ -68,6 +76,17 @@ impl Screen {
                 }
             }
         }
+    }
+
+    /// Owned tile `n`'s pixels landing (vartype.rs).
+    pub fn land_owned(&mut self, n: u16, rows: [u8; 8]) {
+        self.owned.insert(n, rows);
+    }
+
+    /// Owned tile `n`'s pixels as they have landed; blank when never
+    /// written.
+    pub fn owned(&self, n: u16) -> [u8; 8] {
+        self.owned.get(&n).copied().unwrap_or_default()
     }
 
     fn at(&self, address: Option<u16>) -> Option<char> {

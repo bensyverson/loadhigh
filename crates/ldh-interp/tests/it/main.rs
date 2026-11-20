@@ -168,6 +168,7 @@ mod typed_decls;
 mod typed_stmts;
 mod unions;
 mod value_holes;
+mod variable_fonts;
 mod view;
 mod waits;
 mod waits_menu;

@@ -161,6 +161,9 @@ impl Facts {
             Some(Cell::Picture { .. }) => {
                 Err("a `blit` picture, which the ROM side does not compare yet".into())
             }
+            Some(Cell::Owned(_)) => {
+                Err("a variable font's owned tile, which the ROM does not build yet".into())
+            }
         }
     }
 

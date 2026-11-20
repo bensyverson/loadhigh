@@ -15,11 +15,14 @@ pub struct FontArt {
     pub glyphs: Vec<FontArtGlyph>,
 }
 
-/// One converted glyph: its key (one character, or a glyph's name) and
-/// its 8 rows, row 0 first, bit 7 the leftmost pixel, a set bit ink.
+/// One converted glyph: its key (one character, or a glyph's name), its
+/// width in pixels (1 to 8; how far the pen moves after it, which only a
+/// variable font's layout reads), and its 8 rows, row 0 first, bit 7 the
+/// leftmost pixel, a set bit ink.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FontArtGlyph {
     pub key: String,
+    pub width: u8,
     pub rows: [u8; 8],
 }
 

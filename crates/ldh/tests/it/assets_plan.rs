@@ -204,17 +204,25 @@ start S
     assert!(stems.iter().all(|s| seen.insert(*s)), "{stems:?}");
 }
 
+/// A variable font is sent too since leaf Wd6vYo: its glyphs' widths and
+/// rows are what a text in it is laid out and drawn by.
 #[test]
-fn a_fixed_font_is_a_manifest_font_and_a_variable_one_is_left_out() {
+fn a_fixed_font_and_a_variable_one_are_manifest_fonts() {
     let p = plan();
     assert_eq!(
         p.manifest.fonts,
-        vec![ManifestFont {
-            font: "fonts/main.yaff".into(),
-            file: "game/assets/fonts/main.yaff".into(),
-        }]
+        vec![
+            ManifestFont {
+                font: "fonts/main.yaff".into(),
+                file: "game/assets/fonts/main.yaff".into(),
+            },
+            ManifestFont {
+                font: "fonts/talk.yaff".into(),
+                file: "game/assets/fonts/talk.yaff".into(),
+            }
+        ]
     );
-    assert_eq!(p.fonts, ["main"]);
+    assert_eq!(p.fonts, ["main", "talk"]);
 }
 
 #[test]

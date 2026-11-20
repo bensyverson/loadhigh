@@ -41,6 +41,11 @@ pub struct Placement {
     /// (cycle.rs): the art a host draws with (`--shot`); without it a
     /// cycled scene's order does not move.
     pub sheets: BTreeMap<String, crate::art::ConvertedImage>,
+    /// Each variable font's converted glyphs, by the font's name (ldh-assets'
+    /// `fonts`): its glyphs' widths and rows, which a text in it is laid
+    /// out and drawn by (vartype.rs; 04 §7 ▸ Fonts in text). Without them
+    /// a text in a variable font stops by name.
+    pub fonts: BTreeMap<String, ldh_ir::lir::FontArt>,
 }
 
 /// A seamless change in progress.

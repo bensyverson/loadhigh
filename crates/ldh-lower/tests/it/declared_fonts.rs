@@ -216,6 +216,7 @@ fn a_declared_fonts_tiles_are_its_converted_glyphs() {
     let checked = ldh_check::check(&parses);
     let glyph = |key: &str, row: u8| FontArtGlyph {
         key: key.to_owned(),
+        width: 8,
         rows: [row; 8],
     };
     let fonts = vec![FontArt {

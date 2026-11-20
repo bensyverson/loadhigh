@@ -70,6 +70,7 @@ mod test_on_rom_fonts;
 mod test_on_rom_parts;
 mod test_on_rom_power;
 mod test_on_rom_reads;
+mod test_variable_fonts;
 mod unit_args;
 mod unit_check;
 mod unit_envelope;

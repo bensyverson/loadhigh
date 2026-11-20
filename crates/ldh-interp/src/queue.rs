@@ -46,12 +46,18 @@ use crate::screen::{Cell, Screen};
 struct Landing {
     entry: Entry,
     cells: Option<Vec<Cell>>,
+    /// A variable font's owned tile and its pixels, for a write of one
+    /// (vartype.rs).
+    owned: Option<(u16, [u8; 8])>,
 }
 
 impl Landing {
     fn land(&self, screen: &mut Screen) {
         let e = self.entry;
-        screen.land(e.address, e.length, self.cells.as_deref());
+        match self.owned {
+            Some((n, rows)) => screen.land_owned(n, rows),
+            None => screen.land(e.address, e.length, self.cells.as_deref()),
+        }
     }
 }
 
@@ -167,7 +173,23 @@ impl Queue {
         if how.allow_tear && self.open_tearing == Tearing::Refused {
             self.open_tearing = Tearing::Allowed;
         }
-        self.push(b, w, how, cells, screen);
+        self.push(b, w, how, cells, None, screen);
+    }
+
+    /// A write of owned tile `n`'s data in this tick's group, `w` its one
+    /// 16-byte entry, landing `rows` as its pixels (vartype.rs).
+    pub fn write_owned(
+        &mut self,
+        b: &WriteBudget,
+        w: Write,
+        how: Append,
+        (n, rows): (u16, [u8; 8]),
+        screen: &mut Screen,
+    ) {
+        if how.allow_tear && self.open_tearing == Tearing::Refused {
+            self.open_tearing = Tearing::Allowed;
+        }
+        self.push(b, w, how, None, Some((n, rows)), screen);
     }
 
     /// `w`'s entries, each with its share of `cells`.
@@ -177,6 +199,7 @@ impl Queue {
         w: Write,
         how: Append,
         cells: Option<&[Cell]>,
+        owned: Option<(u16, [u8; 8])>,
         screen: &mut Screen,
     ) {
         let entries = if how.fill {
@@ -200,7 +223,11 @@ impl Queue {
             } else {
                 Record::Entry(entry.length)
             };
-            let landing = Landing { entry, cells };
+            let landing = Landing {
+                entry,
+                cells,
+                owned,
+            };
             self.append(b, record, landing, how.flushed, screen);
         }
     }
@@ -296,7 +323,7 @@ impl Queue {
     ) {
         self.open_tearing = Tearing::Exempt;
         for (w, cells) in draw {
-            self.push(b, *w, Append::default(), Some(cells), screen);
+            self.push(b, *w, Append::default(), Some(cells), None, screen);
         }
     }
 

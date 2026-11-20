@@ -22,8 +22,19 @@ use crate::value::Val;
 const TEXT_DOUBLE: &str = "a text on a `double` map (the `double` lane)";
 
 /// A variable font draws letter by letter into tiles the text owns (04 §7
-/// ▸ Fonts in text), which the next leaf builds (Wd6vYo).
+/// ▸ Fonts in text). A message box in one types (vartype.rs); a `text` in
+/// one, a primitive wait over owned tiles of its own, is not built (leaf
+/// Wd6vYo's note).
 pub(crate) const VARIABLE_FONT: &str = "a text in a variable font (its renderer is not built)";
+
+/// The font a text draws in, by kind (04 §7 ▸ Fonts in text).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FontKind {
+    /// The game font (None) or a declared fixed font, as a cell keeps it.
+    Fixed(Option<AssetId>),
+    /// A variable font, which draws letter by letter into owned tiles.
+    Variable(AssetId),
+}
 
 impl<'a> Exec<'_, 'a> {
     /// `text e at (x, y)`: its glyphs written from cell (x, y) of its
@@ -48,19 +59,29 @@ impl<'a> Exec<'_, 'a> {
 
     /// The font a text naming `font` draws in, as its cells keep it: None
     /// for the game font (no font named, or the one `game { font: … }`
-    /// names), else the declared fixed font. A variable font stops by name.
+    /// names), else the declared fixed font. A variable font stops by name
+    /// (a box in one is say.rs's, through [`Self::font_kind`]).
     pub(crate) fn glyph_font(&self, font: Option<AssetId>, at: &str) -> R<Option<AssetId>> {
+        match self.font_kind(font) {
+            FontKind::Fixed(f) => Ok(f),
+            FontKind::Variable(_) => Err(Unsupported::new(VARIABLE_FONT, at).into()),
+        }
+    }
+
+    /// Which kind of font a text naming `font` draws in: the game font
+    /// (None) or a declared fixed font, or a variable one.
+    pub(crate) fn font_kind(&self, font: Option<AssetId>) -> FontKind {
         let Some(f) = font else {
-            return Ok(None);
+            return FontKind::Fixed(None);
         };
         if self.model.typed.game.as_ref().and_then(|g| g.font) == Some(f) {
-            return Ok(None);
+            return FontKind::Fixed(None);
         }
         match &self.model.typed.assets[f.index()].data {
             AssetData::Font {
                 width: FontWidth::Variable,
-            } => Err(Unsupported::new(VARIABLE_FONT, at).into()),
-            _ => Ok(Some(f)),
+            } => FontKind::Variable(f),
+            _ => FontKind::Fixed(Some(f)),
         }
     }
 
@@ -244,17 +265,34 @@ impl<'a> Exec<'_, 'a> {
     }
 
     fn queue_append(&mut self, w: Write, cells: Option<&[Cell]>, fill: bool) -> R<()> {
-        let allow = self.model.typed.scenes[self.world.scene_index].allow_tear || self.tear.now;
+        let how = self.append_how(fill);
         let b = &self.model.profile().write_budget;
-        let how = Append {
+        let world = &mut *self.world;
+        world.queue.write(b, w, how, cells, &mut world.screen);
+        Ok(())
+    }
+
+    /// Owned tile `n`'s 16 bytes of tile data, `rows` its pixels, through
+    /// the write queue as one entry (vartype.rs). Its address is a stand-in
+    /// that only shapes the entry: tile data 16-aligned is never split.
+    pub(crate) fn queue_owned(&mut self, n: u16, rows: [u8; 8]) {
+        let how = self.append_how(false);
+        let b = &self.model.profile().write_budget;
+        let w = crate::vartype::owned_write(n);
+        let world = &mut *self.world;
+        world
+            .queue
+            .write_owned(b, w, how, (n, rows), &mut world.screen);
+    }
+
+    fn append_how(&self, fill: bool) -> Append {
+        let allow = self.model.typed.scenes[self.world.scene_index].allow_tear || self.tear.now;
+        Append {
             allow_tear: allow,
             flushed: self.world.flushed(),
             column: false,
             fill,
-        };
-        let world = &mut *self.world;
-        world.queue.write(b, w, how, cells, &mut world.screen);
-        Ok(())
+        }
     }
 
     /// The glyphs text `e` renders to, for a draw of it whole: as far as
