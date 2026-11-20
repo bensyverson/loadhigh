@@ -45,6 +45,7 @@ mod rv158_probes;
 mod rv163_fixes;
 mod rv173_probes;
 
+mod rv180_opt_probes;
 mod seamless;
 mod shapes;
 mod sok_refusals;
