@@ -8,7 +8,8 @@
 use crate::rv114_probes::{must_agree, ticks};
 
 /// Two `&` arguments, each an element of an array of records at a
-/// computed index: each must point at its own element.
+/// computed index: each must point at its own element (patterns.md
+/// Errata 221).
 const TWO_INOUT: &str = r#"game TwoInout { target: dmg, edition: 1 }
 record P { v: u8 = 0, w: u8 = 0 }
 var xs: P[4]
@@ -37,7 +38,7 @@ start S
 "#;
 
 #[test]
-#[ignore = "rv167 red probe"]
+
 fn rv167_two_inout_elements_at_computed_indexes() {
     must_agree("rv167-two-inout", TWO_INOUT, &ticks(10));
 }
@@ -387,7 +388,8 @@ fn rv167_one_task_awaited_by_two_pool_members() {
 /// An `on` handler, entered by an `emit` from the same scene's `every
 /// frame` (ahead of it in the walk), awaiting a task that yields: the
 /// ROM resumes the task in the emit's own tick (s2 30 at tick 7, the
-/// interpreter 0), where a handler yielding itself agrees (below).
+/// interpreter 0), where a handler yielding itself agrees (below); fixed
+/// by patterns.md Errata 220.
 const HANDLER_TASK_YIELD: &str = r#"game HandlerTaskYield { target: dmg, edition: 1 }
 var t: u8 = 0
 var s2: u16 = 0
@@ -413,7 +415,7 @@ start S
 "#;
 
 #[test]
-#[ignore = "rv167 red probe"]
+
 fn rv167_handler_awaits_a_yielding_task() {
     must_agree("rv167-handler-task-yield", HANDLER_TASK_YIELD, &ticks(24));
 }

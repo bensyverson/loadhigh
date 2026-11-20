@@ -20,6 +20,10 @@ impl Lower<'_> {
         if let ast::PlaceBase::Name(ast::Name::Part { sprite, part }) = place.base {
             return self.part_set(o, sprite, part, value);
         }
+        // Through a reference a script holds: the value first (script_refs.rs).
+        if self.through_script_ref(place) && !is_anim(&place.ty) {
+            return self.assign_through_script_ref(o, place, value);
+        }
         // A place below a computed index, or a whole value read below one
         // (indexed.rs); a `var` array of scalars' element is `StoreAt`'s.
         let simple = matches!(place.base, ast::PlaceBase::Name(Name::Global(_)))
@@ -117,17 +121,18 @@ impl Lower<'_> {
     /// K11: `play` of a sound effect named by its declaration.
     pub(crate) fn play(&mut self, o: &Origin, e: &ast::Expr) -> Result<(), LowerError> {
         let ExprKind::Name(Name::Asset(id)) = e.kind else {
-            return Err(self.unsupported("a `play` of a computed sound", o));
+            // A handle: the sound it names (sfx_handles.rs).
+            return self.play_handle(o, e);
         };
-        let assets = &self.m.p.assets;
-        if assets[id.index()].kind != ast::AssetKind::Sfx {
+        if self.m.p.assets[id.index()].kind != ast::AssetKind::Sfx {
             return Err(self.unsupported("a `play` of a song", o));
         }
-        let n = assets[..id.index()]
-            .iter()
-            .filter(|a| a.kind == ast::AssetKind::Sfx)
-            .count()
-            + 1;
+        self.play_sound(o, id)
+    }
+
+    /// K11: `play` of sound effect `id`.
+    pub(crate) fn play_sound(&mut self, o: &Origin, id: ast::AssetId) -> Result<(), LowerError> {
+        let n = crate::sfx_handles::number(self.m.p, id);
         let n = u8::try_from(n).map_err(|_| self.unsupported("a 256th sound effect", o))?;
         crate::played::mark(self, o, id)?;
         if crate::effects::sounds(self.m.p, id) {

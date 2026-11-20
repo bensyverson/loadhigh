@@ -121,56 +121,125 @@ const FALLS: FirstWaits = FirstWaits {
     falls: true,
 };
 
-pub(crate) fn first_waits(block: &ast::Block) -> FirstWaits {
-    let mut acc = FALLS;
-    for s in block {
-        if !acc.falls {
-            break;
-        }
-        let f = stmt_first(s);
-        acc = FirstWaits {
-            falls: f.falls,
-            ..acc.union(FirstWaits { falls: false, ..f })
-        };
+/// The waits `block` can leave first. An `await` of a task leaves the
+/// task body's (the task is lowered inline in the awaiting trail,
+/// tasks.rs), and a built-in `await` the wait its lowering leaves first:
+/// review rv167 F2 read every `await` as no wait, so a handler an `emit`
+/// entered from ahead of it, whose first wait was a task's `yield`, was
+/// never raised and resumed in the emit's own tick.
+pub(crate) fn first_waits(p: &ast::Program, block: &ast::Block) -> FirstWaits {
+    First {
+        p,
+        tasks: Vec::new(),
     }
-    acc
+    .block(block)
 }
 
-fn stmt_first(s: &ast::Stmt) -> FirstWaits {
-    let ends = FirstWaits {
-        falls: false,
-        ..FirstWaits::default()
-    };
-    match &s.kind {
-        StmtKind::Wait(w) => FirstWaits {
-            timed: matches!(w, WaitFor::Frames(_)),
-            yields: matches!(w, WaitFor::Yield),
-            edge: matches!(w, WaitFor::Press(_) | WaitFor::Release(_)),
-            until: matches!(w, WaitFor::Until(_)),
-            falls: false,
-        },
-        StmtKind::Kill(ast::KillTarget::SelfActor) | StmtKind::Goto { .. } => ends,
-        // A cut's first wait is its fade's, or its arming, which no raise
-        // reaches: every other owner is frozen until it lifts (cuts.rs).
-        StmtKind::Cut { .. } => FirstWaits {
-            timed: true,
+/// [`first_waits`]'s walk; `tasks` the tasks it is inside, so a task that
+/// awaits itself (which the checker refuses) cannot loop it.
+struct First<'p> {
+    p: &'p ast::Program,
+    tasks: Vec<usize>,
+}
+
+impl First<'_> {
+    fn block(&mut self, block: &ast::Block) -> FirstWaits {
+        let mut acc = FALLS;
+        for s in block {
+            if !acc.falls {
+                break;
+            }
+            let f = self.stmt(s);
+            acc = FirstWaits {
+                falls: f.falls,
+                ..acc.union(FirstWaits { falls: false, ..f })
+            };
+        }
+        acc
+    }
+
+    fn stmt(&mut self, s: &ast::Stmt) -> FirstWaits {
+        let ends = FirstWaits {
             falls: false,
             ..FirstWaits::default()
-        },
-        StmtKind::If {
-            then, otherwise, ..
-        } => {
-            let t = first_waits(then);
-            match otherwise {
-                Some(o) => t.union(first_waits(o)),
-                None => t.union(FALLS),
+        };
+        match &s.kind {
+            StmtKind::Wait(w) => FirstWaits {
+                timed: matches!(w, WaitFor::Frames(_)),
+                yields: matches!(w, WaitFor::Yield),
+                edge: matches!(w, WaitFor::Press(_) | WaitFor::Release(_)),
+                until: matches!(w, WaitFor::Until(_)),
+                falls: false,
+            },
+            StmtKind::Await(w) => self.wait(w),
+            StmtKind::Let { value, .. } | StmtKind::Assign { value, .. } => match &value.kind {
+                ast::ExprKind::Await(w) => self.wait(w),
+                _ => FALLS,
+            },
+            StmtKind::Kill(ast::KillTarget::SelfActor) | StmtKind::Goto { .. } => ends,
+            // A cut's first wait is its fade's, or its arming, which no
+            // raise reaches: every other owner is frozen until it lifts
+            // (cuts.rs).
+            StmtKind::Cut { .. } => FirstWaits {
+                timed: true,
+                falls: false,
+                ..FirstWaits::default()
+            },
+            StmtKind::If {
+                then, otherwise, ..
+            } => {
+                let t = self.block(then);
+                match otherwise {
+                    Some(o) => t.union(self.block(o)),
+                    None => t.union(FALLS),
+                }
             }
+            // A loop's body may run no time, or run and fall back to its
+            // head.
+            StmtKind::While { body, .. }
+            | StmtKind::Repeat { body, .. }
+            | StmtKind::For { body, .. } => self.block(body).union(FALLS),
+            StmtKind::Suspend { body, .. } | StmtKind::AllowTear(body) => self.block(body),
+            _ => FALLS,
         }
-        // A loop's body may run no time, or run and fall back to its head.
-        StmtKind::While { body, .. }
-        | StmtKind::Repeat { body, .. }
-        | StmtKind::For { body, .. } => first_waits(body).union(FALLS),
-        StmtKind::Suspend { body, .. } | StmtKind::AllowTear(body) => first_waits(body),
-        _ => FALLS,
+    }
+
+    /// An `await`'s first waits: a task's body's; a fade's `wait 1` per
+    /// step (none for a constant 0 frames, await_fade.rs); a `say`'s,
+    /// `dialog`'s or `menu`'s `yield` per step, which may end at its first
+    /// step (text_waits.rs).
+    fn wait(&mut self, w: &ast::Wait) -> FirstWaits {
+        match w {
+            ast::Wait::Task(call) => {
+                let ast::Callee::Task(id) = call.callee else {
+                    return FALLS;
+                };
+                let id = id.index();
+                if self.tasks.contains(&id) {
+                    return FALLS;
+                }
+                self.tasks.push(id);
+                let p = self.p;
+                let f = self.block(&p.callables[id].body.block);
+                self.tasks.pop();
+                f
+            }
+            ast::Wait::Fade { frames, .. } => match crate::fold::fold(self.p, frames) {
+                Some(v) if v.raw() == 0 => FALLS,
+                Some(_) => FirstWaits {
+                    timed: true,
+                    falls: false,
+                    ..FirstWaits::default()
+                },
+                None => FirstWaits {
+                    timed: true,
+                    ..FALLS
+                },
+            },
+            ast::Wait::Say { .. } | ast::Wait::Dialog { .. } | ast::Wait::Menu(_) => FirstWaits {
+                yields: true,
+                ..FALLS
+            },
+        }
     }
 }

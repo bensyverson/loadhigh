@@ -26,6 +26,9 @@ enum ActorAt {
     /// An actor parameter's slot, through the pointer at this frame
     /// address (`rarg`, K2).
     Ind(u16),
+    /// A script-held reference local's actor, by its slot: its address
+    /// copied into `wRefAt` at the access (script_refs.rs).
+    Held(u32),
 }
 
 /// Why an `on hit` binder read after a wait is refused.
@@ -388,17 +391,38 @@ impl Lower<'_> {
                 let (ptr, a) = self.actor_param(*i, &base.ty, o)?;
                 (ActorAt::Ind(ptr), Some(a))
             }
+            ExprKind::Name(Name::Local(slot)) if self.script_ref(slot.0).is_some() => {
+                let a = crate::calls::ref_ty(self.m, &base.ty)
+                    .ok_or_else(|| self.unsupported("this local as an actor", o))?;
+                (ActorAt::Held(slot.0), Some(a))
+            }
             _ => return Err(self.unsupported("a field of another actor", o)),
         })
     }
 
-    /// `base.f` as the operands of its leaves: one for a scalar.
+    /// `base.f` as the operands of its leaves, one for a scalar; through
+    /// a script-held reference, copied out at once (script_refs.rs).
     pub(crate) fn actor_field(
         &mut self,
         base: &ast::Expr,
         f: ast::FieldIx,
     ) -> Result<Vec<Operand>, LowerError> {
+        let parts = self.actor_field_raw(base, f)?;
+        self.copied_out(parts, &base.origin)
+    }
+
+    /// `base.f` as the operands of its leaves, a script-held reference's
+    /// `Ind` through `wRefAt` valid only until the next access.
+    pub(crate) fn actor_field_raw(
+        &mut self,
+        base: &ast::Expr,
+        f: ast::FieldIx,
+    ) -> Result<Vec<Operand>, LowerError> {
         let (at, who) = self.actor_at(base)?;
+        let at = match at {
+            ActorAt::Held(slot) => ActorAt::Ind(self.script_ref_ptr(slot, &base.origin)?),
+            at => at,
+        };
         let slot = self.field_slot(&base.ty, who, f, &base.origin)?;
         let parts: Vec<(u16, Scalar)> = slot
             .leaves
@@ -413,11 +437,14 @@ impl Lower<'_> {
                 ActorAt::Single(group) => Operand::Single { group, offset, ty },
                 ActorAt::Other => Operand::Other { offset, ty },
                 ActorAt::Ind(ptr) => Operand::Ind { ptr, offset, ty },
+                ActorAt::Held(_) => unreachable!("resolved above"),
             })
             .collect())
     }
 
-    /// The byte at `offset` of the actor `base` names, as an operand.
+    /// The byte at `offset` of the actor `base` names, as an operand; a
+    /// script-held reference's `Ind` through `wRefAt`, valid only until
+    /// the next access.
     pub(crate) fn actor_field_at(
         &mut self,
         base: &ast::Expr,
@@ -431,6 +458,11 @@ impl Lower<'_> {
             ActorAt::Single(group) => Operand::Single { group, offset, ty },
             ActorAt::Other => Operand::Other { offset, ty },
             ActorAt::Ind(ptr) => Operand::Ind { ptr, offset, ty },
+            ActorAt::Held(slot) => Operand::Ind {
+                ptr: self.script_ref_ptr(slot, &base.origin)?,
+                offset,
+                ty,
+            },
         })
     }
 }

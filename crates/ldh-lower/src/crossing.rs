@@ -1,0 +1,97 @@
+//! Which pointers may hold the address of a value lying across a
+//! 256-byte page (patterns.md Errata 172 and 221), so ldh-gb steps
+//! through them with 16-bit sums.
+
+use ldh_ir::lir::{Op, Operand};
+use ldh_tables::Scalar;
+
+use crate::composite::size;
+
+/// The pointers that may hold the address of a value lying across a
+/// 256-byte page ([`ldh_ir::lir::Program::crossing`]; patterns.md Errata
+/// 172): one written with the address of a place inside a `var` that
+/// crosses a page (an `Addr` of it, or a sum or copy from its address as a
+/// constant: a cursor's start), or from a pointer that may, found until
+/// nothing changes. Any other pointer points at a slot, a frame or a ROM
+/// record, which never crosses one.
+pub(crate) fn crossing(p: &ldh_ir::lir::Program, statics: &crate::statics::Statics) -> Vec<u16> {
+    use std::collections::BTreeSet;
+    let regions: Vec<(u16, u16)> = statics
+        .vars
+        .values()
+        .map(|s| (s.offset, size(&s.leaves)))
+        .filter(|&(at, n)| n > 1 && at / 256 != (at + n - 1) / 256)
+        .collect();
+    if regions.is_empty() {
+        return Vec::new();
+    }
+    let inside = |a: i64| {
+        regions
+            .iter()
+            .any(|&(at, n)| a >= i64::from(at) && a < i64::from(at) + i64::from(n))
+    };
+    // A pointer word, or a `u16` temporary of one script or routine (an
+    // `&` argument's address taken early, scratch_args.rs ▸ address_store),
+    // whatever else that temporary holds elsewhere in it.
+    #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+    enum Holder {
+        Word(u16),
+        Tmp(usize, u8),
+    }
+    let mut set = BTreeSet::new();
+    let codes: Vec<Vec<&ldh_ir::lir::Block>> = p
+        .scripts
+        .iter()
+        .map(|s| s.blocks.iter().collect())
+        .chain(p.routines.iter().map(|r| r.blocks.iter().collect()))
+        .collect();
+    loop {
+        let before = set.len();
+        let held = |o: &Operand, code: usize| match *o {
+            Operand::Abs {
+                address,
+                ty: Scalar::U16,
+            } => Some(Holder::Word(address)),
+            Operand::Tmp {
+                index,
+                ty: Scalar::U16,
+            } => Some(Holder::Tmp(code, index)),
+            _ => None,
+        };
+        let from = |o: &Operand, code: usize, set: &BTreeSet<Holder>| match *o {
+            Operand::Imm { value, .. } => inside(value),
+            _ => held(o, code).is_some_and(|h| set.contains(&h)),
+        };
+        for (code, blocks) in codes.iter().enumerate() {
+            for op in blocks.iter().flat_map(|b| &b.ops) {
+                let found = match op {
+                    Op::Addr { dst, of } => {
+                        let hit = match *of {
+                            Operand::Abs { address, .. } => inside(i64::from(address)),
+                            Operand::Ind { ptr, .. } => set.contains(&Holder::Word(ptr)),
+                            _ => false,
+                        };
+                        hit.then_some(Holder::Word(*dst))
+                    }
+                    Op::Bin { dst, a, b, .. } if from(a, code, &set) || from(b, code, &set) => {
+                        held(dst, code)
+                    }
+                    Op::Copy { dst, src } if from(src, code, &set) => held(dst, code),
+                    _ => None,
+                };
+                if let Some(d) = found {
+                    set.insert(d);
+                }
+            }
+        }
+        if set.len() == before {
+            return set
+                .into_iter()
+                .filter_map(|h| match h {
+                    Holder::Word(w) => Some(w),
+                    Holder::Tmp(..) => None,
+                })
+                .collect();
+        }
+    }
+}

@@ -275,8 +275,9 @@ impl Statics {
             word(name, bytes, &mut at);
         }
         // The pointer a stored reference's generation test reads through
-        // when its place is not at a fixed address (refs.rs).
-        if m.refs == crate::refs::RefForm::Checked {
+        // when its place is not at a fixed address (refs.rs), and a
+        // script-held reference's field accesses (script_refs.rs).
+        if m.refs == crate::refs::RefForm::Checked || crate::script_refs::any(p) {
             word(crate::refs::REF_AT.to_owned(), 2, &mut at);
         }
         for &e in &m.events {

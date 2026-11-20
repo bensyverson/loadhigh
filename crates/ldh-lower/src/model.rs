@@ -317,7 +317,7 @@ impl<'a> Model<'a> {
                 )));
             }
         };
-        let first = first_waits(&body.block);
+        let first = first_waits(self.p, &body.block);
         // A construct `record_waits` cannot read: the whole trail's fact,
         // which is never less.
         let record_waits = crate::races::record_waits(self.p, &body.block).unwrap_or(waits);

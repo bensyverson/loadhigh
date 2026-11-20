@@ -203,7 +203,7 @@ impl Lower<'_> {
                 pool,
             } => {
                 let ast::ExprKind::Name(ast::Name::Pool(pid)) = pool.kind else {
-                    return Err(self.unsupported("a `for` over a pool parameter", o));
+                    return self.pool_param_for(o, item.slot.0, pool, body);
                 };
                 (item, self.pool_walk(pid, o)?.into_iter().collect())
             }
@@ -300,7 +300,7 @@ impl Lower<'_> {
     }
 
     /// F1 over slot group `group`, `item` (a local slot) naming each slot.
-    fn for_group(
+    pub(crate) fn for_group(
         &mut self,
         o: &Origin,
         item: u32,

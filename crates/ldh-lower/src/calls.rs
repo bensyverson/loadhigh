@@ -38,7 +38,7 @@ fn ind_leaves(ptr: u16, leaves: &[Leaf]) -> Vec<Operand> {
 }
 
 /// What a call stores before it calls.
-enum Store {
+pub(crate) enum Store {
     Copy(Vec<Operand>, Vec<Operand>),
     Addr(u16, Operand),
     Data(u16, Vec<u8>),
@@ -229,7 +229,7 @@ impl Lower<'_> {
                         }
                         Store::Data(*at, bytes)
                     } else if !copied && !from_call && one_place(&parts, leaves) {
-                        Store::Addr(*at, parts[0].clone())
+                        self.address_store(*at, parts[0].clone(), &e.origin)?
                     } else {
                         // A computed value, or a `fn`'s, whose `ret` slot
                         // the callee may call that `fn` again over: copied
@@ -256,7 +256,7 @@ impl Lower<'_> {
                             &p.origin,
                         ));
                     }
-                    Store::Addr(*at, parts[0].clone())
+                    self.address_store(*at, parts[0].clone(), &p.origin)?
                 }
                 (Param::Value(_), Arg::Inout(p)) => {
                     return Err(LowerError::Internal(format!(

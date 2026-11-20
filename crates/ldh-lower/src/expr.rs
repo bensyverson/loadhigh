@@ -19,11 +19,16 @@ pub(crate) fn scalar(t: &ast::Type) -> Option<Scalar> {
     match t {
         ast::Type::Scalar(s) => Some(*s),
         ast::Type::Enum(_)
+        | ast::Type::Dir
         | ast::Type::Tile(_)
         | ast::Type::Frame(_)
         | ast::Type::Anim(_)
         | ast::Type::Map(_)
         | ast::Type::Asset(ast::AssetKind::Map) => Some(Scalar::U8),
+        // A pool is its slot group's index (pool_params.rs), a `sfx` its
+        // sound's number (sfx_handles.rs).
+        ast::Type::Pool(_) | ast::Type::ProtocolPool(_) => Some(Scalar::U8),
+        ast::Type::Asset(ast::AssetKind::Sfx) => Some(Scalar::U8),
         // A reference is its slot's address, `none` 0 (composite.rs).
         ast::Type::Kind(_) | ast::Type::Protocol(_) => Some(Scalar::U16),
         ast::Type::Optional(inner)
@@ -151,6 +156,10 @@ impl Lower<'_> {
                     "this use of a local"
                 };
                 Err(self.unsupported(why, o))
+            }
+            Name::Pool(pid) => self.pool_value(*pid, o),
+            Name::Asset(a) if self.m.p.assets[a.index()].kind == ast::AssetKind::Sfx => {
+                self.sfx_value(*a, o)
             }
             Name::Asset(a) => match crate::maps::handle(self.m.p, *a) {
                 Some(h) => Ok(Operand::Imm {

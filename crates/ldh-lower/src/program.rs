@@ -509,6 +509,6 @@ pub(crate) fn lower(
         scene_clears: crate::ends::scene_clears(&m, &statics),
         crossing: Vec::new(),
     };
-    program.crossing = crate::indexed::crossing(&program, &statics);
+    program.crossing = crate::crossing::crossing(&program, &statics);
     Ok(program)
 }

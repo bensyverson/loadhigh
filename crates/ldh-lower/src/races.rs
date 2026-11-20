@@ -194,7 +194,7 @@ impl<'a> Model<'a> {
             binders: Vec::new(),
             waits,
             record_waits: waits,
-            first: first_waits(block),
+            first: first_waits(self.p, block),
         })
     }
 

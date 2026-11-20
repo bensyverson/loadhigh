@@ -212,6 +212,11 @@ fn frame(
         let by_address = p.pass == Pass::Inout || is_composite(&p.ty) || array;
         params.push(match actor_ty(m, &p.ty).filter(|_| pointers) {
             Some(actor) => P::Ptr(take(2), Vec::new(), Some(actor), None, None),
+            // A pool: its slot group's index (pool_params.rs); a `sfx`: its
+            // sound's number (sfx_handles.rs).
+            None if crate::pool_params::is_pool(&p.ty) || crate::sfx_handles::is_sfx(&p.ty) => {
+                P::Value(take(1), crate::pool_params::leaves())
+            }
             None => {
                 let lv = leaves(m.p, &p.ty, m.refs).ok_or_else(|| {
                     let why = crate::naming::unlaid(m.p, &p.ty, m.refs);

@@ -14,9 +14,11 @@
 //! Nothing that can run code stands between a cursor's setting and its
 //! last read: every computed index of a chain is evaluated first, a value
 //! read through the value cursor is copied out at once (a later index or
-//! argument may set it again), and an assignment to a place through the
-//! place cursor evaluates its value before setting it. No callee runs
-//! between, so one pair of cursors serves the whole program. As for an
+//! argument may set it again), an assignment to a place through the
+//! place cursor evaluates its value before setting it, and an `&`
+//! argument through a cursor has its address taken as it is evaluated
+//! (scratch_args.rs ▸ address_store; review rv167 F1, Errata 221). No callee
+//! runs between, so one pair of cursors serves the whole program. As for an
 //! array of scalars, the ROM does not check the index, which the
 //! interpreter does.
 
@@ -429,7 +431,9 @@ impl Lower<'_> {
         };
         match &p.base {
             PlaceBase::Name(n) => self.name_parts(n, &base_ty, &p.origin),
-            PlaceBase::ActorField { actor, field } => self.field_parts(actor, *field, &p.origin),
+            PlaceBase::ActorField { actor, field } => {
+                self.actor_place_parts(actor, *field, &p.origin)
+            }
         }
     }
 
@@ -524,76 +528,5 @@ impl Lower<'_> {
             }
         }
         Ok(())
-    }
-}
-
-/// The pointers that may hold the address of a value lying across a
-/// 256-byte page ([`ldh_ir::lir::Program::crossing`]; patterns.md Errata
-/// 172): one written with the address of a place inside a `var` that
-/// crosses a page (an `Addr` of it, or a sum or copy from its address as a
-/// constant: a cursor's start), or from a pointer that may, found until
-/// nothing changes. Any other pointer points at a slot, a frame or a ROM
-/// record, which never crosses one.
-pub(crate) fn crossing(p: &ldh_ir::lir::Program, statics: &crate::statics::Statics) -> Vec<u16> {
-    use std::collections::BTreeSet;
-    let regions: Vec<(u16, u16)> = statics
-        .vars
-        .values()
-        .map(|s| (s.offset, size(&s.leaves)))
-        .filter(|&(at, n)| n > 1 && at / 256 != (at + n - 1) / 256)
-        .collect();
-    if regions.is_empty() {
-        return Vec::new();
-    }
-    let inside = |a: i64| {
-        regions
-            .iter()
-            .any(|&(at, n)| a >= i64::from(at) && a < i64::from(at) + i64::from(n))
-    };
-    let mut set = BTreeSet::new();
-    let blocks: Vec<&ldh_ir::lir::Block> = p
-        .scripts
-        .iter()
-        .flat_map(|s| &s.blocks)
-        .chain(p.routines.iter().flat_map(|r| &r.blocks))
-        .collect();
-    loop {
-        let before = set.len();
-        let from = |o: &Operand, set: &BTreeSet<u16>| match *o {
-            Operand::Imm { value, .. } => inside(value),
-            Operand::Abs { address, ty } => ty == Scalar::U16 && set.contains(&address),
-            _ => false,
-        };
-        for b in &blocks {
-            for op in &b.ops {
-                let found = match op {
-                    Op::Addr { dst, of } => {
-                        let hit = match *of {
-                            Operand::Abs { address, .. } => inside(i64::from(address)),
-                            Operand::Ind { ptr, .. } => set.contains(&ptr),
-                            _ => false,
-                        };
-                        hit.then_some(*dst)
-                    }
-                    Op::Bin {
-                        dst: Operand::Abs { address, ty },
-                        a,
-                        b,
-                        ..
-                    } if *ty == Scalar::U16 && (from(a, &set) || from(b, &set)) => Some(*address),
-                    Op::Copy {
-                        dst: Operand::Abs { address, ty },
-                        src,
-                    } if *ty == Scalar::U16 && from(src, &set) => Some(*address),
-                    _ => None,
-                };
-                if let Some(d) = found {
-                    set.insert(d);
-                }
-            }
-        }
-        if set.len() == before {
-            return set.into_iter().collect();
-        }
     }
 }
