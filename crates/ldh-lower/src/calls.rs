@@ -136,7 +136,11 @@ impl Lower<'_> {
     /// K1: a call of a `proc` or `fn` through its frame; its `ret` slot.
     pub(crate) fn call(&mut self, o: &Origin, c: &ast::Call) -> Result<Option<Slot>, LowerError> {
         let (Callee::Fn(id) | Callee::Proc(id)) = c.callee else {
-            return Err(self.unsupported("this call", o));
+            let what = format!(
+                "a call of {} through a frame",
+                crate::naming::callee(&c.callee)
+            );
+            return Err(self.unsupported(&what, o));
         };
         let id = id.index();
         let frame = self.frame_of(id, o)?;

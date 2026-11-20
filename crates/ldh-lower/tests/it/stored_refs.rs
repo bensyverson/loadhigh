@@ -176,7 +176,7 @@ fn coalesce_of_a_stored_reference_is_refused() {
         &format!(
             "{HEAD}{SHOTS}var n: u8 = 0\nscene S {{\n  last: Shot?\n  spawn Shot() in shots\n  every frame {{\n    last = first_shot()\n    n = last?.life ?? 0\n  }}\n  loop {{ yield }}\n}}\nstart S\n"
         ),
-        "this expression",
+        "a `??` as a value",
     );
 }
 
@@ -186,6 +186,6 @@ fn guard_let_of_a_stored_reference_is_refused() {
         &format!(
             "{HEAD}{SHOTS}var n: u8 = 0\nproc look() {{\n  guard let s = S.last else {{ return }}\n  n = s.life\n}}\nscene S {{\n  last: Shot?\n  spawn Shot() in shots\n  every frame {{\n    last = first_shot()\n    look()\n  }}\n  loop {{ yield }}\n}}\nstart S\n"
         ),
-        "a `guard let` of this value",
+        "a `guard let` of a named scene's field",
     );
 }

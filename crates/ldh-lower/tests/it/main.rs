@@ -20,6 +20,7 @@ mod opt_support;
 mod pong_forms;
 mod race_finals;
 mod recycle_spawns;
+mod refusal_names;
 mod rv112_probes;
 mod rv112_reach;
 mod rv113_lowering;

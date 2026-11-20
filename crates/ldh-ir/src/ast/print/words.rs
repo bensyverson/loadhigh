@@ -7,7 +7,8 @@ use crate::ast::{BinaryOp, Builtin, BuiltinValue, Cast, Check, Conversion, RingO
 use crate::input::Button;
 
 impl BuiltinValue {
-    pub(super) const fn word(self) -> &'static str {
+    /// The bare name source spells it with.
+    pub const fn word(self) -> &'static str {
         match self {
             BuiltinValue::Ticks => "ticks",
             BuiltinValue::Loading => "loading",
@@ -32,7 +33,8 @@ pub(super) const fn layer(l: crate::ast::Layer) -> &'static str {
 }
 
 impl RingOp {
-    pub(super) fn word(self) -> &'static str {
+    /// The method's name as source spells it.
+    pub fn word(self) -> &'static str {
         match self {
             RingOp::Push => "push",
             RingOp::Pop => "pop",
@@ -44,7 +46,8 @@ impl RingOp {
 }
 
 impl Builtin {
-    pub(super) const fn word(self) -> &'static str {
+    /// The built-in's name as source spells it.
+    pub const fn word(self) -> &'static str {
         match self {
             Builtin::Abs => "abs",
             Builtin::Sign => "sign",
@@ -83,7 +86,8 @@ impl Builtin {
 }
 
 impl BinaryOp {
-    pub(super) const fn symbol(self) -> &'static str {
+    /// The operator as source spells it.
+    pub const fn symbol(self) -> &'static str {
         match self {
             BinaryOp::Arith(op) => match op {
                 BinOp::Add => "+",

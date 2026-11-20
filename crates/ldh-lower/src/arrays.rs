@@ -43,7 +43,11 @@ impl Lower<'_> {
     /// numbers the tables).
     fn array_at(&self, base: &ast::Expr, o: &Origin) -> Result<ArrayAt, LowerError> {
         let ExprKind::Name(Name::Global(g)) = base.kind else {
-            return Err(self.unsupported("an index into this array", o));
+            let what = format!(
+                "a computed index into {}",
+                crate::naming::expr_kind(&base.kind)
+            );
+            return Err(self.unsupported(&what, o));
         };
         if let Some(slot) = self.statics.vars.get(&g.0) {
             return Ok(ArrayAt::Ram(slot.offset));
@@ -81,11 +85,14 @@ impl Lower<'_> {
             self.chain_value(root, &segs, Some(dst), o)?;
             return Ok(());
         }
-        let (_, len) =
-            array_of(&base.ty).ok_or_else(|| self.unsupported("an index into this value", o))?;
+        let (_, len) = array_of(&base.ty).ok_or_else(|| {
+            let what = format!("an index into {}", crate::naming::shape(&base.ty));
+            self.unsupported(&what, o)
+        })?;
         if let Some(i) = self.constant_index(index, len, o)? {
             let ExprKind::Name(n) = &base.kind else {
-                return Err(self.unsupported("an index into this array", o));
+                let what = format!("an index into {}", crate::naming::expr_kind(&base.kind));
+                return Err(self.unsupported(&what, o));
             };
             let parts = self.name_parts(n, &base.ty, o)?;
             let src = parts
@@ -144,7 +151,12 @@ impl Lower<'_> {
             return Ok(false);
         }
         let PlaceBase::Name(Name::Global(g)) = place.base else {
-            return Err(self.unsupported("an index into this array", o));
+            let what = match &place.base {
+                PlaceBase::Name(n) => crate::naming::name_kind(n),
+                PlaceBase::ActorField { .. } => "another actor's field".to_owned(),
+            };
+            let what = format!("a write at a computed index into {what}");
+            return Err(self.unsupported(&what, o));
         };
         let array = self
             .statics

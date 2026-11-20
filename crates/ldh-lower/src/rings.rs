@@ -38,8 +38,10 @@ pub(crate) fn place(
                 what: what.to_owned(),
                 at: m.at(&f.origin),
             };
-            let lv =
-                leaves(m.p, elem, m.refs).ok_or_else(|| refuse("a ring of items of this type"))?;
+            let lv = leaves(m.p, elem, m.refs).ok_or_else(|| {
+                let why = crate::naming::unlaid(m.p, elem, m.refs);
+                refuse(&format!("a ring whose item is {why}"))
+            })?;
             let bytes = size(&lv);
             let total = u32::from(bytes) * n;
             if *n == 0 || *n > 128 || bytes == 0 || total > u32::from(page) {
@@ -128,8 +130,10 @@ impl Lower<'_> {
         elem: &ast::Type,
         o: &Origin,
     ) -> Result<Vec<Operand>, LowerError> {
-        let lv = leaves(self.m.p, elem, self.m.refs)
-            .ok_or_else(|| self.unsupported("a ring of this type", o))?;
+        let lv = leaves(self.m.p, elem, self.m.refs).ok_or_else(|| {
+            let why = crate::naming::unlaid(self.m.p, elem, self.m.refs);
+            self.unsupported(&format!("a ring whose item is {why}"), o)
+        })?;
         Ok(lv
             .iter()
             .map(|l| Operand::Abs {

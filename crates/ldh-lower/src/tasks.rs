@@ -15,7 +15,8 @@ impl Lower<'_> {
     /// `await t(args)` as a statement.
     pub(crate) fn await_task(&mut self, o: &Origin, call: &ast::Call) -> Result<(), LowerError> {
         let Callee::Task(id) = call.callee else {
-            return Err(self.unsupported("an `await` of this", o));
+            let what = format!("an `await` of {}", crate::naming::callee(&call.callee));
+            return Err(self.unsupported(&what, o));
         };
         if let ScriptOwner::Kind(k) = self.owner
             && self.statics.pooled[k]

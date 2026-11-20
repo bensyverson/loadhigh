@@ -97,7 +97,11 @@ impl Lower<'_> {
             return Ok(());
         }
         let ast::PatternKind::Bind(b) = &pattern.kind else {
-            return Err(self.unsupported("an `if let` of this pattern", o));
+            let what = format!(
+                "an `if let` of {}",
+                crate::naming::pattern_kind(&pattern.kind)
+            );
+            return Err(self.unsupported(&what, o));
         };
         if crate::calls::ref_ty(self.m, &value.ty).is_none() {
             return Err(self.unsupported("an `if let` of a value other than a reference", o));

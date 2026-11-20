@@ -180,10 +180,13 @@ impl Lower<'_> {
                 }
                 Seg::Index(base_ty, index) => {
                     let ast::Type::Array(elem, n) = base_ty else {
-                        return Err(self.unsupported("an index into this value", o));
+                        let what = format!("an index into {}", crate::naming::shape(base_ty));
+                        return Err(self.unsupported(&what, o));
                     };
-                    let el = leaves(self.m.p, elem, self.m.refs)
-                        .ok_or_else(|| self.unsupported("an array of this type", o))?;
+                    let el = leaves(self.m.p, elem, self.m.refs).ok_or_else(|| {
+                        let why = crate::naming::unlaid(self.m.p, elem, self.m.refs);
+                        self.unsupported(&format!("an array whose element is {why}"), o)
+                    })?;
                     let k = el.len();
                     if parts.len() != k * *n as usize {
                         return Err(LowerError::Internal("an array's leaves".into()));

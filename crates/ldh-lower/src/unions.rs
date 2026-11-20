@@ -251,8 +251,10 @@ impl Lower<'_> {
         union: &[Operand],
         o: &Origin,
     ) -> Result<Vec<Vec<Operand>>, LowerError> {
-        let fields = fields_of(self.m.p, t, v, self.m.refs)
-            .ok_or_else(|| self.unsupported("a payload of this type", o))?;
+        let fields = fields_of(self.m.p, t, v, self.m.refs).ok_or_else(|| {
+            let why = crate::naming::unlaid(self.m.p, t, self.m.refs);
+            self.unsupported(&format!("a variant of {why}"), o)
+        })?;
         let bytes = union.get(1..).unwrap_or_default();
         let mut out = Vec::new();
         for (rel, lv) in fields {
@@ -283,7 +285,10 @@ impl Lower<'_> {
         let (p, refs) = (self.m.p, self.m.refs);
         let (fields, n) = fields_of(p, &e.ty, variant.index(), refs)
             .zip(payload_bytes(p, &e.ty, refs))
-            .ok_or_else(|| self.unsupported("a payload of this type", o))?;
+            .ok_or_else(|| {
+                let why = crate::naming::unlaid(p, &e.ty, refs);
+                self.unsupported(&format!("a variant of {why}"), o)
+            })?;
         let zero = Operand::Imm {
             value: 0,
             ty: Scalar::U8,

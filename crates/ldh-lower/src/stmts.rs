@@ -85,7 +85,7 @@ impl Lower<'_> {
         otherwise: &ast::Block,
     ) -> Result<(), LowerError> {
         let [Clause::Let { pattern, value }] = clauses else {
-            return Err(self.unsupported("this `guard`", o));
+            return Err(self.unsupported("a `guard` other than one `let` clause", o));
         };
         if crate::unions::is_union(&value.ty) {
             return self.guard_variant(o, pattern, value, otherwise);
@@ -96,7 +96,8 @@ impl Lower<'_> {
             return self.ring_pop_guard(o, b.slot, c, otherwise);
         }
         let (PatternKind::Bind(b), ExprKind::Spawn(spawn)) = (&pattern.kind, &value.kind) else {
-            return Err(self.unsupported("a `guard let` of this value", o));
+            let what = format!("a `guard let` of {}", crate::naming::expr_kind(&value.kind));
+            return Err(self.unsupported(&what, o));
         };
         let (ast::Spawned::Kind(k), ast::SpawnTarget::Single) = (spawn.kind, spawn.into) else {
             return Err(self.unsupported("a reference to a pooled actor", o));
@@ -169,7 +170,13 @@ impl Lower<'_> {
             Callee::Builtin(ast::Builtin::Settile) => self.settile(o, c),
             Callee::Builtin(ast::Builtin::ClearEdits) => self.clear_edits(o, c),
             Callee::Builtin(ast::Builtin::Save | ast::Builtin::Restore) => self.save_stmt(o, c),
-            _ => Err(self.unsupported("this call", o)),
+            _ => {
+                let what = format!(
+                    "a call of {} as a statement",
+                    crate::naming::callee(&c.callee)
+                );
+                Err(self.unsupported(&what, o))
+            }
         }
     }
 }

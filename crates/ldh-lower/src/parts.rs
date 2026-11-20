@@ -105,7 +105,10 @@ impl Lower<'_> {
             Name::Builtin(ast::BuiltinValue::Camera) if self.statics.camera.is_some() => {
                 Self::abs_leaves(0, self.statics.camera.as_ref().expect("kept"))
             }
-            _ => return Err(self.unsupported("this name of a record or vector", o)),
+            _ => {
+                let what = format!("{} as a record or vector", crate::naming::name_kind(n));
+                return Err(self.unsupported(&what, o));
+            }
         })
     }
 
@@ -161,7 +164,13 @@ impl Lower<'_> {
                 }
                 Ok(out)
             }
-            _ => Err(self.unsupported("a record or vector computed this way", o)),
+            _ => {
+                let what = format!(
+                    "{} as a record or vector",
+                    crate::naming::expr_kind(&e.kind)
+                );
+                Err(self.unsupported(&what, o))
+            }
         }
     }
 

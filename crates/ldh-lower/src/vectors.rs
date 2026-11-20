@@ -78,7 +78,10 @@ impl Lower<'_> {
             (BinaryOp::Arith(BinOp::Div), Operands::VectorScalar(vt, _)) => {
                 self.vector_scale(Arith::Div, lhs, rhs, *vt, o)
             }
-            _ => Err(self.unsupported("this vector operator", o)),
+            _ => {
+                let what = format!("the vector operator `{}`", op.symbol());
+                Err(self.unsupported(&what, o))
+            }
         })
     }
 

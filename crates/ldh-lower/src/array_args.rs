@@ -41,7 +41,10 @@ impl Lower<'_> {
                 self.array_arg_parts(d)
             }
             ExprKind::Call(c) if crate::calls::user_call(e).is_some() => self.call_parts(o, c),
-            _ => Err(self.unsupported("an array computed this way as an argument", o)),
+            _ => {
+                let what = format!("{} as an array argument", crate::naming::expr_kind(&e.kind));
+                Err(self.unsupported(&what, o))
+            }
         }
     }
 
@@ -130,7 +133,10 @@ impl Lower<'_> {
                     },
                 );
             }
-            _ => return Err(self.unsupported("an index into an array of this type", o)),
+            _ => {
+                let what = format!("an index into an array of `{}`s", ty.name());
+                return Err(self.unsupported(&what, o));
+            }
         }
         let at = |address| Operand::Abs {
             address,

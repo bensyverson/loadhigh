@@ -114,7 +114,10 @@ impl Lower<'_> {
             }
             ExprKind::Call(c) => self.builtin_into(c, dst, o)?,
             ExprKind::Index { base, index } => self.index_into(base, index, dst, o)?,
-            _ => return Err(self.unsupported("this expression", o)),
+            _ => {
+                let what = format!("{} as a value", crate::naming::expr_kind(&e.kind));
+                return Err(self.unsupported(&what, o));
+            }
         }
         Ok(())
     }
@@ -301,7 +304,10 @@ impl Lower<'_> {
             (Builtin::Rand(Some(_)), _) => {
                 return Err(self.unsupported("a `rand` of a named stream", o));
             }
-            _ => return Err(self.unsupported("this built-in", o)),
+            _ => {
+                let what = format!("the built-in `{}` as a value", b.word());
+                return Err(self.unsupported(&what, o));
+            }
         }
         Ok(())
     }

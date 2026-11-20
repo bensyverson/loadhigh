@@ -172,7 +172,10 @@ impl Statics {
             }
         };
         let leaves_of = |t: &ast::Type, what: &str, o: &ast::Origin| {
-            leaves(p, t, m.refs).ok_or_else(|| unsupported(what, o))
+            leaves(p, t, m.refs).ok_or_else(|| {
+                let what = format!("{what} holding {}", crate::naming::unlaid(p, t, m.refs));
+                unsupported(&what, o)
+            })
         };
         // The LIR fields of a slot, one a leaf, named by the field's path,
         // then the trace's view of each union payload field in it, by the
@@ -271,7 +274,7 @@ impl Statics {
         let mut var_fields = Vec::new();
         for &g in &m.vars {
             let d = &p.globals[g.index()];
-            let lv = leaves_of(&d.ty, "a `var` of this type", &d.origin)?;
+            let lv = leaves_of(&d.ty, "a `var`", &d.origin)?;
             let a = word(format!("wVar_{}", d.name), size(&lv), &mut at);
             let slot = Slot {
                 offset: a,
@@ -311,7 +314,7 @@ impl Statics {
                 let (offset, lv) = match f.root {
                     Some(r) => (root_offset(r), root_leaves(r)),
                     None => {
-                        let lv = leaves_of(&f.decl.ty, "a field of this type", &f.decl.origin)?;
+                        let lv = leaves_of(&f.decl.ty, "a field", &f.decl.origin)?;
                         let o = next;
                         next += size(&lv);
                         (o, lv)
@@ -351,7 +354,7 @@ impl Statics {
                         r.head = union_start + next;
                         crate::rings::header()
                     }
-                    None => leaves_of(&f.ty, "a field of this type", &f.origin)?,
+                    None => leaves_of(&f.ty, "a field", &f.origin)?,
                 };
                 let slot = Slot {
                     offset: next,

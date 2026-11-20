@@ -25,6 +25,35 @@
 | 14 | 0 | an `if let` outside a proc, fn or task |
 | about 30 | 1 | a call passing an argument of this type (KN's frame), summed over its parameter names |
 
+> **Update 2026-11-20 (leaf `KNZLgX`, names64): the unnamed rows are named.** `python3 -I scripts/build_survey.py` on 8df73ac1 with the lowering's refusals naming their construct (crates/ldh-lower/src/naming.rs: an expression's kind, a name's resolution, a callee, a type's shape, and for a type with no layout the part inside it that has none): 1,395 programs lower, 659 are refused at their first refusal across 113 constructs (93 at this base before the naming). No row reads "this expression", "this built-in", "this name", "this call" or "a value of this type", and "a call passing … (KN's frame)" names the argument's type, not the parameter. The rows of 11 or more, and the real programs' rows that changed:
+>
+> | all | real | construct | leaf |
+> |---:|---:|---|---|
+> | 76 | 0 | a `var` holding stored text (`text`) | text values |
+> | 51 | 3 | a start value it cannot fold to a number | starts |
+> | 49 | 1 | a spawn as a value (`let b = spawn …` in a script) | actors |
+> | 28 | 0 | a `var` holding an array of texts | text values |
+> | 22 | 0 | `allow tear` | window |
+> | 18 | 0 | a top-level `let` it cannot fold | starts |
+> | 17 | 7 | a scene's `raster` | raster |
+> | 16 | 0 | a stored text (a value of type `text`) | text values |
+> | 15 | 0 | a `var` holding a ring of `uN`s | text values |
+> | 15 | 0 | a scene's `hud … overlay` | window |
+> | 14 | 0 | a use of a pool's name | actors |
+> | 12 | 0 | the built-in `max` as a value (three or more arguments) | none |
+> | 12 | 0 | a use of the built-in name `ticks` | none |
+> | 11 | 0 | a `Dir` held in a temporary | frames |
+> | 10, 10 | 0 | a call passing a pool, a pool of a protocol (KN's frame) | frames |
+> | 9 | 2 | a call of the built-in `clear` as a statement (9 more for `blit`) | window |
+> | 7 | 1 | a `var` holding a typed index (7 more a table row, 0 real) | none |
+> | 7 | 1 | a `var` holding an array whose element is a record holding stored text | text values |
+> | 7 | 1 | a call passing stored text (`text`) (KN's frame) | text values, frames |
+> | 6 | 1 | stored text (`text`) held in a temporary | text values |
+> | 4 | 1 | the built-in `first` as a value | actors |
+> | 2 | 2 | a use of the built-in name `bg.pal` (a palette swap, help's flash recipe) | none |
+>
+> Text values hold about 158 programs at first refusal; the old 143-program `var` row was stored text (76), arrays of texts (28), rings (15), table rows and typed indexes (15, one an array of records holding a typed index) and records or arrays of records holding text (9). The rows marked none fall to no breadth leaf (a `max`/`min` of three arguments, `ticks`, a layout for `Row`/`Index` types, `bg.pal`). Each leaf has the rows as a job note.
+
 The rest are 11 or fewer each. The session's own builders take five rows (shift, Choice, seamless, saved, and `for` over a range, 8); the leaves below take the others, grouped by the surface they touch, so that two of them rarely share a file.
 
 ## Order, and why

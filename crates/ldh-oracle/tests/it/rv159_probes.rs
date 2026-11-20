@@ -146,7 +146,7 @@ scene S {
 }
 start S
 "#;
-    agrees_or_is_refused("rv159-optfield", src, &ticks(5), "this expression");
+    agrees_or_is_refused("rv159-optfield", src, &ticks(5), "a `??` as a value");
 }
 
 /// A union payload field's default runs a proc (DefaultOf::Payload, which
@@ -171,7 +171,7 @@ scene S {
 }
 start S
 "#;
-    agrees_or_is_refused("rv159-pay", src, &ticks(4), "a `var` of this type");
+    agrees_or_is_refused("rv159-pay", src, &ticks(4), "a `var` holding");
 }
 
 /// A whole record read by name, then a later default that writes it.
@@ -411,7 +411,7 @@ scene S {
 }
 start S
 "#;
-    agrees_or_is_refused("rv159-assignat3", src, &ticks(3), "a `var` of this type");
+    agrees_or_is_refused("rv159-assignat3", src, &ticks(3), "a `var` holding");
 }
 
 /// A `for` over a full `recycle` pool whose first item's spawn replaces a

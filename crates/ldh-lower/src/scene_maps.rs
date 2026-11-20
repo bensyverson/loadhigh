@@ -384,7 +384,12 @@ pub(crate) fn scene_map(
                         },
                     ));
                 }
-                _ => return Err(refuse("this legend spawn argument".into())),
+                (kind, None) => {
+                    let what = crate::naming::expr_kind(kind);
+                    return Err(refuse(format!(
+                        "{what} as a legend spawn's argument for a record field"
+                    )));
+                }
             }
         }
         spawns.push(LegendSpawn { group, args });

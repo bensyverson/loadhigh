@@ -34,7 +34,7 @@ fn rv151_compound_await_in_a_repeat() {
         "rv151-ca",
         COMPOUND_AWAIT,
         &ticks(20),
-        "does not lower this expression",
+        "does not lower an `await` as a value",
     );
 }
 

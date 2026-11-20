@@ -282,8 +282,9 @@ start S
 ",
         &ticks(12),
         // A local array held in temporaries is still refused, now by its
-        // own name (indexed.rs; it read "a `let` of this type").
-        "an index into this array",
+        // own name (arrays.rs; it read "a `let` of this type", then "an
+        // index into this array").
+        "a computed index into a local",
     );
 }
 

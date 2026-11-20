@@ -39,7 +39,8 @@ impl Lower<'_> {
         let count = self.expr(rhs)?;
         let cty = count.ty();
         if cty.signed() || cty.fixed() || cty == Scalar::Bool {
-            return Err(self.unsupported("a shift by a count of this type", o));
+            let what = format!("a shift by a `{}` count", cty.name());
+            return Err(self.unsupported(&what, o));
         }
         let width = i64::from(ty.bits());
         let counter = self.temp_of(Scalar::U8, o)?;

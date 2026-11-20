@@ -214,7 +214,8 @@ fn frame(
             Some(actor) => P::Ptr(take(2), Vec::new(), Some(actor), None, None),
             None => {
                 let lv = leaves(m.p, &p.ty, m.refs).ok_or_else(|| {
-                    format!("a call passing `{}` of this type (K1's frame)", p.name)
+                    let why = crate::naming::unlaid(m.p, &p.ty, m.refs);
+                    format!("a call passing {why} (K1's frame)")
                 })?;
                 let cursor = array.then(|| take(2));
                 if p.pass == Pass::Inout {
@@ -233,8 +234,10 @@ fn frame(
     let ret = match &c.returns {
         ast::Type::Unit => None,
         t => {
-            let lv = leaves(m.p, t, m.refs)
-                .ok_or_else(|| "a call of a callable returning this type".to_owned())?;
+            let lv = leaves(m.p, t, m.refs).ok_or_else(|| {
+                let why = crate::naming::unlaid(m.p, t, m.refs);
+                format!("a call of a callable returning {why}")
+            })?;
             Some((take(size(&lv)), lv))
         }
     };

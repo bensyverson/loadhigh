@@ -181,7 +181,10 @@ impl Lower<'_> {
             }
             (PatternKind::None, _) => return Err(self.unsupported("a `none` arm", o)),
             (PatternKind::Text(_), _) => return Err(self.unsupported("a text pattern", o)),
-            _ => return Err(self.unsupported("this `match` pattern", o)),
+            _ => {
+                let what = format!("{} in a `match` here", crate::naming::pattern_kind(&p.kind));
+                return Err(self.unsupported(&what, o));
+            }
         };
         self.test_eq(leaf, value, next, o);
         Ok(())

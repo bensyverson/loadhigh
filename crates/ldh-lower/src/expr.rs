@@ -38,7 +38,10 @@ pub(crate) fn scalar(t: &ast::Type) -> Option<Scalar> {
 impl Lower<'_> {
     /// A fresh temporary of type `t`.
     pub fn temp(&mut self, t: &ast::Type, o: &Origin) -> Result<Operand, LowerError> {
-        let ty = scalar(t).ok_or_else(|| self.unsupported("a value of this type", o))?;
+        let ty = scalar(t).ok_or_else(|| {
+            let what = format!("{} held in a temporary", crate::naming::shape(t));
+            self.unsupported(&what, o)
+        })?;
         self.temp_of(ty, o)
     }
 
@@ -161,7 +164,10 @@ impl Lower<'_> {
 
             Name::Part { sprite, part } => Ok(self.part_byte(*sprite, *part)),
             Name::Pending(sprite) => self.part_pending(*sprite, o),
-            _ => Err(self.unsupported("this name", o)),
+            _ => {
+                let what = format!("a use of {}", crate::naming::name_kind(n));
+                Err(self.unsupported(&what, o))
+            }
         }
     }
 

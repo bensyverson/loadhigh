@@ -52,6 +52,13 @@ impl Lower<'_> {
         })
     }
 
+    /// The refusal of a `for` over a range whose start is `from`, named
+    /// by its type.
+    fn range_refusal(&self, from: &ast::Expr, o: &Origin) -> LowerError {
+        let what = format!("a `for` over a range of {}", crate::naming::shape(&from.ty));
+        self.unsupported(&what, o)
+    }
+
     pub(crate) fn range_for(
         &mut self,
         o: &Origin,
@@ -62,7 +69,7 @@ impl Lower<'_> {
     ) -> Result<(), LowerError> {
         let ty = crate::expr::scalar(&from.ty)
             .filter(|t| !t.fixed() && *t != ldh_tables::Scalar::Bool)
-            .ok_or_else(|| self.unsupported("a `for` over a range of this type", o))?;
+            .ok_or_else(|| self.range_refusal(from, o))?;
         let waits = crate::waits::body_waits(self.m.p, body) != Some(Waits::Never);
         let end_const =
             crate::fold::fold(self.m.p, to).map(|v| Operand::Imm { value: v.raw(), ty });
@@ -77,12 +84,12 @@ impl Lower<'_> {
         let i = if self.framed() {
             match self.frame_local(binder.slot, o)?.as_slice() {
                 [one] => one.clone(),
-                _ => return Err(self.unsupported("a `for` over a range of this type", o)),
+                _ => return Err(self.range_refusal(from, o)),
             }
         } else if stored {
             match self.trail_local(binder).as_deref() {
                 Some([one]) => one.clone(),
-                _ => return Err(self.unsupported("a `for` over a range of this type", o)),
+                _ => return Err(self.range_refusal(from, o)),
             }
         } else {
             self.temp_of(ty, o)?
