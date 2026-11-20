@@ -286,16 +286,154 @@ fn power_cycle_is_not_refused() {
 }
 
 /// Leaf h22o4w: an element read below a var's field (`pair.b` is an array
-/// inside a record) is no more traced than one of an array var, so the ROM
-/// side cannot judge it; it is admitted today and judged on the
-/// interpreter's state alone. Red until question 925 is ruled.
+/// inside a record) was admitted though the layout placed no element, and
+/// judged on the interpreter's state alone. Question 925 (a) (rulings ▸
+/// Hundred-eighteenth round 1): an element read of an array the layout
+/// does not place is refused by name, below a field or not, an actor's
+/// too.
 #[test]
-#[ignore = "red probe: question 925, an element below a var's field is admitted untraced"]
 fn an_element_below_a_vars_field_is_refused() {
     refused(
         "test T \"t\" {\n  expect pair.b[0] == 0\n}\n",
         BODY,
         "an element of var pair",
+    );
+    refused(
+        "test T \"t\" {\n  expect Hero.bag[1] == 0\n}\n",
+        BODY,
+        "an element of Hero's bag",
+    );
+    // With `pair.a` placed, the var itself is: its elements still are not.
+    let layout = LAYOUT.replacen(
+        "\n}",
+        ",\n  \"vars.pair.a\": { \"address\": \"$C02F\", \"type\": \"u8\" }\n}",
+        1,
+    );
+    let why = refusal_in(&layout, "test T \"t\" {\n  expect pair.b[0] == 0\n}\n");
+    assert!(
+        why.as_deref()
+            .is_some_and(|w| w.contains("an element of var pair")),
+        "{why:?}"
+    );
+    assert_eq!(
+        refusal_in(&layout, "test T \"t\" {\n  expect pair.a == 0\n}\n"),
+        None
+    );
+}
+
+/// The refusal of the program's one test against the layout `json`.
+fn refusal_in(json: &str, test: &str) -> Option<String> {
+    let text = format!("{HEAD}{test}");
+    let parses = vec![ldh_syntax::check("g.ldh", &text)];
+    let checked = ldh_check::check(&parses);
+    let typed = checked.runnable().expect("runnable");
+    let layout = Layout::from_json(json).expect("the layout");
+    rom_refusal(&checked, &typed.tests[0], &layout).map(|(_, why)| why)
+}
+
+/// The layout above, with `log`'s, `pair.b`'s and Hero's `bag`'s elements
+/// placed, as ldh-lower places them since question 925 (a).
+fn with_arrays() -> String {
+    let mut extra = String::new();
+    for i in 0..4 {
+        extra.push_str(&format!(
+            ",\n  \"vars.log[{i}]\": {{ \"address\": \"$C02{i}\", \"type\": \"u8\" }}"
+        ));
+    }
+    for i in 0..2 {
+        extra.push_str(&format!(
+            ",\n  \"vars.pair.b[{i}]\": {{ \"address\": \"$C03{i}\", \"type\": \"u8\" }}"
+        ));
+        extra.push_str(&format!(
+            ",\n  \"actors.Hero[0].bag[{i}]\": {{ \"address\": \"$C2{:02X}\", \"type\": \"u8\" }}",
+            0x29 + i
+        ));
+    }
+    extra.push_str(",\n  \"vars.pair.a\": { \"address\": \"$C02F\", \"type\": \"u8\" }");
+    LAYOUT.replacen("\n}", &format!("{extra}\n}}"), 1)
+}
+
+fn refusal_with_arrays(test: &str) -> Option<String> {
+    refusal_in(&with_arrays(), test)
+}
+
+/// Question 925 (a): where the layout places an array's elements, a read
+/// or a write of one, below a field or not, an actor's too, runs on the
+/// ROM (its record carries them, a write reaching it as pokes), and so do
+/// a whole array read and written.
+#[test]
+fn a_placed_arrays_elements_are_read_and_written_on_the_rom() {
+    for test in [
+        "test T \"t\" {\n  tick 1\n  expect log[1] == 0 && pair.b[1] == 0 && Hero.bag[0] == 0\n}\n",
+        "test T \"t\" {\n  expect twice(log[lives]) == 0\n}\n",
+        "test T \"t\" {\n  set log[2] = 1\n  set pair.b[0] = 3\n  set Hero.bag[1] = 2\n  tick 1\n}\n",
+        "test T \"t\" {\n  set log = [1, 2, 3, 4]\n  set pair = Pair(a: 1, b: [1, 1])\n  tick 1\n}\n",
+        "test T \"t\" {\n  let l = log\n  expect l[0] == log[0]\n}\n",
+    ] {
+        assert_eq!(refusal_with_arrays(test), None, "{test}");
+    }
+}
+
+/// An element's index is read too: one the layout does not place is
+/// refused by name, though the element is placed.
+#[test]
+fn an_unplaced_index_of_a_placed_element_is_refused_by_name() {
+    let why = refusal_with_arrays("test T \"t\" {\n  expect log[hidden] == 0\n}\n");
+    assert!(
+        why.as_deref().is_some_and(|w| w.contains("var hidden")),
+        "{why:?}"
+    );
+    let why = refusal_with_arrays("test T \"t\" {\n  set log[hidden] = 1\n}\n");
+    assert!(
+        why.as_deref().is_some_and(|w| w.contains("var hidden")),
+        "{why:?}"
+    );
+}
+
+const SCENE_ARRAY: &str = "game G { target: dmg, edition: 1 }
+scene Level {
+  grid: u8[2] = [0, 0]
+  rows: u8[2] = [0, 0]
+  loop { yield }
+}
+start Level
+";
+
+/// A scene field's elements, placed (`grid`) and not (`rows`).
+const SCENE_ARRAY_LAYOUT: &str = r#"{
+  "$ready": "[wReady] == 1",
+  "ticks": { "address": "$C001", "type": "u32" },
+  "scene_fields.grid[0]": { "address": "$C211", "type": "u8" },
+  "scene_fields.grid[1]": { "address": "$C212", "type": "u8" }
+}"#;
+
+#[test]
+fn a_scene_fields_element_runs_on_the_rom_where_the_layout_places_it() {
+    let refusal = |test: &str| {
+        let text = format!("{SCENE_ARRAY}{test}");
+        let parses = vec![ldh_syntax::check("g.ldh", &text)];
+        let checked = ldh_check::check(&parses);
+        let typed = checked.runnable().expect("runnable");
+        let layout = Layout::from_json(SCENE_ARRAY_LAYOUT).expect("the layout");
+        rom_refusal(&checked, &typed.tests[0], &layout).map(|(_, why)| why)
+    };
+    assert_eq!(
+        refusal(
+            "test T \"t\" {\n  set Level.grid[1] = 2\n  tick 1\n  expect Level.grid[1] == 2\n}\n"
+        ),
+        None
+    );
+    let why = refusal("test T \"t\" {\n  expect Level.rows[0] == 0\n}\n");
+    assert!(
+        why.as_deref()
+            .is_some_and(|w| w.contains("an element of Level.rows")),
+        "{why:?}"
+    );
+    let why = refusal("test T \"t\" {\n  set Level.rows[0] = 1\n}\n");
+    assert!(
+        why.as_deref()
+            .is_some_and(|w| w.contains("writes an element of Level.rows")),
+        "{why:?}"
     );
 }
 

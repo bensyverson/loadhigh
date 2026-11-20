@@ -2,6 +2,7 @@ mod allow_tear;
 mod any_all;
 mod array_rule_values;
 mod array_rules;
+mod array_trace;
 mod blit;
 mod bool_fixed_casts;
 mod chain_writes;

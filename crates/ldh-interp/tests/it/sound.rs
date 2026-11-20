@@ -110,7 +110,8 @@ fn a_program_strikes_tunes_and_stops_each_voice_tick_by_tick() {
 
 /// Publication moves the marks and `fresh` to the hardware layer's latch
 /// and clears them in the image (05 ▸ The module): `sound.fresh` is traced as a
-/// var (an array, `pending`, is not traced yet), and a tick after one that
+/// var (an array, `pending`, is not traced by this run, whose shape asks
+/// for no arrays), and a tick after one that
 /// wrote writes nothing again.
 #[test]
 fn a_tick_that_publishes_clears_the_marks_and_fresh() {

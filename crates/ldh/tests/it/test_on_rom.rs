@@ -144,13 +144,15 @@ fn prerelease_the_scroller_passes_on_both() {
     );
 }
 
-/// The music app (leaf EugCo6) builds, and its tests run on the ROM
-/// through all four screens; the one form `ldh test`'s ROM side cannot
-/// read yet is skipped by name: an element of an array `var` (M6;
-/// question 925). A sprite's part (M1, M10, M11, M14) and `power_cycle`
-/// (M13) run on both since leaf h22o4w.
+/// The music app (leaf EugCo6) builds, and all 14 of its tests run on the
+/// ROM through all four screens. A sprite's part (M1, M10, M11, M14) and
+/// `power_cycle` (M13) run on both since leaf h22o4w; an array's elements
+/// since question 925 (a), compared every tick: M6 reads `tracks[0]`
+/// (it was skipped by name), and M1, M4, M7, M10, M11, M13 and M14 read
+/// elements below `piece`'s fields, which were judged on the
+/// interpreter's state alone.
 #[test]
-#[ignore = "pre-release: the music app's tests run about four seconds on gbcli"]
+#[ignore = "pre-release: the music app's tests run about eleven seconds on gbcli, every element compared each tick"]
 fn prerelease_the_music_app_passes_on_both() {
     passes_on_both(
         "crates/ldh-interp/tests/it/music_app/music.ldh",
@@ -160,7 +162,7 @@ fn prerelease_the_music_app_passes_on_both() {
             ("M3", "pass", ""),
             ("M4", "pass", ""),
             ("M5", "pass", ""),
-            ("M6", "skipped", "an element of var tracks"),
+            ("M6", "pass", ""),
             ("M7", "pass", ""),
             ("M8", "pass", ""),
             ("M9", "pass", ""),

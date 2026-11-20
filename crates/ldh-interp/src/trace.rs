@@ -17,15 +17,18 @@ use crate::value::{Storage, Val};
 /// a `v2` as `name.x` and `name.y`, a record's fields as `name.field`
 /// (the frozen traces' `body.hurt`), a union as `name`, its variant's
 /// index, and the current variant's payload fields as `name.field`
-/// (question 527 (b)), whatever the place holds. An actor reference, an
-/// array or a text has no raw form in ldh-ir's `RawValue` and is left out
-/// (06 ▸ Trace format spells a reference `{"slot", "gen"}`, which
-/// `RawValue` cannot hold, and spells no text).
+/// (question 527 (b)), whatever the place holds; where `arrays` is set, an
+/// array's elements as `name[i]`, each flattened so (rulings ▸
+/// Hundred-eighteenth round 1, the lowering's leaf paths). An actor
+/// reference, a ring or a text has no raw form in ldh-ir's `RawValue` and
+/// is left out (06 ▸ Trace format spells a reference `{"slot", "gen"}`,
+/// which `RawValue` cannot hold, and spells no text).
 fn flatten(
     typed: &ast::Program,
     name: &str,
     v: &Val,
     s: &Storage,
+    arrays: bool,
     out: &mut BTreeMap<String, RawValue>,
 ) {
     // A worklist, so a value nested deep costs heap, not stack.
@@ -58,19 +61,27 @@ fn flatten(
                     todo.push((format!("{name}.{}", f.name), v, s));
                 }
             }
+            (Val::Array(items), Storage::Array(elem, _)) if arrays => {
+                for (i, v) in items.iter().enumerate() {
+                    todo.push((format!("{name}[{i}]"), v, elem));
+                }
+            }
             _ => {}
         }
     }
 }
 
+/// Fields `defs` holding `vals`, as the record traces them; an array's
+/// elements where `arrays` is set (TraceShape::arrays).
 pub(crate) fn fields(
     typed: &ast::Program,
     defs: &[FieldDef<'_>],
     vals: &[Val],
+    arrays: bool,
 ) -> BTreeMap<String, RawValue> {
     let mut out = BTreeMap::new();
     for (d, v) in defs.iter().zip(vals) {
-        flatten(typed, d.name, v, &d.storage, &mut out);
+        flatten(typed, d.name, v, &d.storage, arrays, &mut out);
     }
     out
 }
@@ -81,8 +92,9 @@ pub(crate) fn actor_fields(
     typed: &ast::Program,
     def: &OwnerDef<'_>,
     vals: &[Val],
+    arrays: bool,
 ) -> BTreeMap<String, RawValue> {
-    let mut out = fields(typed, &def.fields, vals);
+    let mut out = fields(typed, &def.fields, vals, arrays);
     if let Some(a) = out.get_mut("anim")
         && def.sprite.is_some()
     {
@@ -96,8 +108,9 @@ pub fn record(model: &Model<'_>, world: &World<'_>) -> TraceRecord {
     Snapshot::of(model, world).record(model, &world.shape)
 }
 
-/// Sets one traced field's raw value before a tick (a test's poke):
-/// `vars.n`, `scene_fields.n` or `actors.K[i].field` (with `pos.x`). A poke
+/// Sets one traced leaf's raw value before a tick (a scenario's poke):
+/// `vars.n`, `scene_fields.n` or `actors.K[i].field`, and any leaf below
+/// one as the record paths it (`pos.x`, `pair.a`, `tracks[0].note`). A poke
 /// at an actor that is not in the scene does nothing, as the ROM's write
 /// lands in a dead slot.
 pub fn poke(model: &Model<'_>, world: &mut World<'_>, p: &Poke) -> Result<(), RunError> {
@@ -144,18 +157,84 @@ pub fn poke(model: &Model<'_>, world: &mut World<'_>, p: &Poke) -> Result<(), Ru
         }
         _ => return Err(bad()),
     };
-    let (name, comp) = match key.split_once('.') {
-        Some((n, c)) => (n, Some(c)),
-        None => (key, None),
-    };
-    let i = defs.iter().position(|d| d.name == name).ok_or_else(bad)?;
-    match (&mut vals[i], comp) {
-        (Val::Num(v), None) => *v = Value::new(p.raw, v.ty()),
-        (Val::Vec2(x, _), Some("x")) => *x = Value::new(p.raw, x.ty()),
-        (Val::Vec2(_, y), Some("y")) => *y = Value::new(p.raw, y.ty()),
-        _ => return Err(bad()),
+    let end = key.find(['.', '[']).unwrap_or(key.len());
+    let i = defs
+        .iter()
+        .position(|d| d.name == &key[..end])
+        .ok_or_else(bad)?;
+    poke_leaf(
+        model.typed,
+        &mut vals[i],
+        &defs[i].storage,
+        &key[end..],
+        p.raw,
+    )
+    .ok_or_else(bad)
+}
+
+/// Sets the leaf `rest` names below `v` (`.x`, `[2].steps[1].len`, a
+/// union's payload field of its current variant) to `raw`, as the record
+/// paths it (▸ flatten); None where `rest` names no number there.
+fn poke_leaf(
+    typed: &ast::Program,
+    v: &mut Val,
+    s: &Storage,
+    rest: &str,
+    raw: RawValue,
+) -> Option<()> {
+    let (mut v, mut s, mut rest) = (v, s, rest);
+    loop {
+        if rest.is_empty() {
+            let Val::Num(n) = v else { return None };
+            *n = Value::new(raw, n.ty());
+            return Some(());
+        }
+        if let Some(inner) = rest.strip_prefix('[') {
+            let (index, after) = inner.split_once(']')?;
+            let (Val::Array(items), Storage::Array(elem, _)) = (v, s) else {
+                return None;
+            };
+            v = items.get_mut(index.parse::<usize>().ok()?)?;
+            s = elem;
+            rest = after;
+            continue;
+        }
+        let inner = rest.strip_prefix('.')?;
+        let end = inner.find(['.', '[']).unwrap_or(inner.len());
+        let (name, after) = inner.split_at(end);
+        match (v, s) {
+            (Val::Vec2(x, y), _) if after.is_empty() => {
+                let c = match name {
+                    "x" => x,
+                    "y" => y,
+                    _ => return None,
+                };
+                *c = Value::new(raw, c.ty());
+                return Some(());
+            }
+            (Val::Record(vals), Storage::Record(id, storages)) => {
+                let i = typed.records[id.index()]
+                    .fields
+                    .iter()
+                    .position(|f| f.name == name)?;
+                v = vals.get_mut(i)?;
+                s = storages.get(i)?;
+            }
+            (Val::Variant(tag, payload), Storage::Union(id, variants)) => {
+                let t = *tag as usize;
+                let i = typed.unions[id.index()]
+                    .variants
+                    .get(t)?
+                    .fields
+                    .iter()
+                    .position(|f| f.name == name)?;
+                v = payload.get_mut(i)?;
+                s = variants.get(t)?.get(i)?;
+            }
+            _ => return None,
+        }
+        rest = after;
     }
-    Ok(())
 }
 
 /// `maps.NAME.rRcC`: the cell of a map's shadow, loaded from the map's data

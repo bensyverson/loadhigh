@@ -93,7 +93,7 @@ impl RomCompanion {
         Ok(RomCompanion {
             gbcli: gbcli.to_owned(),
             work: work.to_owned(),
-            scope: main.plan.scope(),
+            scope: compared(main.plan.scope()),
             layout,
             machines: vec![main],
             facts: Facts::new(lir, typed),
@@ -221,14 +221,16 @@ fn machine(
     })
 }
 
-/// The parts of a record the companion compares: what an `expect` can
-/// read, without the reads a boundary late.
-fn compared(r: &TraceRecord) -> TraceRecord {
-    let mut r = r.clone();
-    r.display = None;
-    r.measured = None;
-    r.sound = None;
-    r
+/// The paths of `scope` the companion compares: what an `expect` can
+/// read, without the reads a boundary late (`display`, `sound`; a
+/// record's `measured` is never compared). Left out of the scope rather
+/// than the records, so no record is copied each tick.
+fn compared(mut scope: Scope) -> Scope {
+    scope
+        .fields
+        .retain(|p| p != "sound" && !p.starts_with("display."));
+    scope.empty.retain(|p| !p.starts_with("display."));
+    scope
 }
 
 fn shown(v: Option<&FieldValue>) -> String {
@@ -236,9 +238,14 @@ fn shown(v: Option<&FieldValue>) -> String {
 }
 
 /// The ROM's record `rom` against the interpreter's `interp` at the same
-/// point, over `scope`: the first difference is a divergence.
+/// point, over `scope` (▸ compared): the first difference is a divergence.
 fn judge(scope: &Scope, interp: &TraceRecord, rom: &TraceRecord) -> Result<(), RomOutcome> {
-    let c = compare(&[compared(interp)], &[compared(rom)], scope, "rom");
+    let c = compare(
+        std::slice::from_ref(interp),
+        std::slice::from_ref(rom),
+        scope,
+        "rom",
+    );
     // An empty comparison would agree with anything.
     if c.fields == 0 {
         return Err(RomOutcome::Error(

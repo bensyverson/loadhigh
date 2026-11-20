@@ -181,7 +181,7 @@ impl<'a> Snapshot<'a> {
             .map(|a| {
                 let def = &model.kinds[model.groups[a.group].kind];
                 ActorRecord {
-                    fields: actor_fields(model.typed, def, &a.fields),
+                    fields: actor_fields(model.typed, def, &a.fields, shape.arrays),
                     // The ROM's 8-bit counter.
                     generation: a.generation as u8,
                     kind: def.name.to_owned(),
@@ -250,11 +250,11 @@ impl<'a> Snapshot<'a> {
             pools,
             rng,
             scene: scene.name.to_owned(),
-            scene_fields: fields(model.typed, &scene.fields, &self.scene_fields),
+            scene_fields: fields(model.typed, &scene.fields, &self.scene_fields, shape.arrays),
             sound: (!self.sound.is_empty()).then(|| self.sound.clone()),
             stream: shape.stream.then(|| self.stream.clone()),
             tick: self.ticks,
-            vars: fields(model.typed, &model.vars, &self.vars),
+            vars: fields(model.typed, &model.vars, &self.vars, shape.arrays),
             wrote,
         }
     }

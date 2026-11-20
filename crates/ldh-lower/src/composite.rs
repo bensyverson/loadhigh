@@ -21,7 +21,8 @@ pub(crate) struct Leaf {
     pub rel: u16,
     pub ty: Scalar,
     pub path: String,
-    /// False for a map value, which the trace leaves out (layout_map.rs).
+    /// False for a value the trace leaves out: a map, a reference, a text,
+    /// a ring, a union's raw payload bytes (layout_map.rs).
     pub traced: bool,
 }
 
@@ -109,23 +110,24 @@ fn push(
             }
         }
         // An array of scalars, its elements one after another (patterns.md
-        // Errata 46), which the trace leaves out: the record has no form
-        // for an array (06 ▸ Trace format ▸ Sound in the trace). Its
-        // elements are one scalar apart, with no room for a reference's
-        // generation.
+        // Errata 46), each a leaf the trace carries where it carries the
+        // element's type outside an array (06 ▸ Trace format; rulings ▸
+        // Hundred-eighteenth round 1). Its elements are one scalar apart,
+        // with no room for a reference's generation.
         ast::Type::Array(elem, _) if refs == RefForm::Checked && crate::refs::is_ref(elem) => {
             return None;
         }
         ast::Type::Array(elem, n) => {
             if let Some(ty) = crate::expr::scalar(elem) {
+                let traced = traced_scalar(elem);
                 for i in 0..*n {
-                    leaf(ty, format!("{path}[{i}]"), at, false);
+                    leaf(ty, format!("{path}[{i}]"), at, traced);
                 }
                 return Some(());
             }
             // An array of records, unions or arrays: each element's leaves
-            // after the last's, the element's size apart, none traced
-            // (patterns.md Errata 171).
+            // after the last's, the element's size apart, each traced as
+            // it is in the element (patterns.md Errata 171).
             let mut one = Vec::new();
             let mut size = 0;
             push(p, elem, "", refs, &mut size, &mut one)?;
@@ -135,7 +137,7 @@ fn push(
                         rel: *at + l.rel,
                         ty: l.ty,
                         path: format!("{path}[{i}]{}", l.path),
-                        traced: false,
+                        traced: l.traced,
                     });
                 }
                 *at += size;
@@ -182,6 +184,24 @@ fn push(
         _ => return None,
     }
     Some(())
+}
+
+/// Whether the trace carries a scalar-held element type, as [`push`]
+/// marks the same type outside an array: a number, an enum, a `Dir`, a
+/// tile, a frame, an animation, an index or a row; not a reference, a
+/// map, a pool or a `sfx` (ldh-interp trace.rs ▸ flatten).
+fn traced_scalar(t: &ast::Type) -> bool {
+    matches!(
+        t,
+        ast::Type::Scalar(_)
+            | ast::Type::Enum(_)
+            | ast::Type::Dir
+            | ast::Type::Tile(_)
+            | ast::Type::Frame(_)
+            | ast::Type::Anim(_)
+            | ast::Type::Index(..)
+            | ast::Type::Row(..)
+    )
 }
 
 /// An array type's element scalar and length, where its elements are
@@ -297,6 +317,15 @@ fn views_in(
                     views_in(p, ty, &fp, rel, Some((path, v as u8)), refs, out, depth);
                     rel += leaves(p, ty, refs).map_or(0, |l| size(&l));
                 }
+            }
+        }
+        // Each element's unions, the element's size apart (an array of
+        // scalars holds none).
+        ast::Type::Array(elem, n) if crate::expr::scalar(elem).is_none() => {
+            let size = leaves(p, elem, refs).map_or(0, |l| size(&l));
+            for i in 0..*n {
+                let ep = format!("{path}[{i}]");
+                views_in(p, elem, &ep, at + size * i as u16, when, refs, out, depth);
             }
         }
         _ => {

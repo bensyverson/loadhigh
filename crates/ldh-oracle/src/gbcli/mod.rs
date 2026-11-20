@@ -3,6 +3,7 @@
 //! defines a twin of a gbcli wire type. A ROM run becomes a trace whose
 //! records hold what the layout names, for [`crate::compare`].
 
+mod blocks;
 mod decode;
 mod drain;
 mod keys;
@@ -114,8 +115,17 @@ pub(super) fn boundary_run(
             })
         })
         .collect::<Result<Vec<i64>, _>>()?;
-    let extra = values.get(plan.read_count()..).unwrap_or_default().to_vec();
-    let mut record = plan.decode(values.get(..plan.read_count()).unwrap_or(&values))?;
+    let extra = values.get(plan.expr_count()..).unwrap_or_default().to_vec();
+    // Each block's bytes where the run stopped, as its read expressions
+    // would have read them: a byte never written is an error, not its
+    // power-on value.
+    let blocks = plan
+        .blocks()
+        .into_iter()
+        .map(|(at, len)| steps::view_memory(serve, at, u32::from(len), false))
+        .collect::<Result<Vec<_>, _>>()?;
+    let exprs = values.get(..plan.expr_count()).unwrap_or(&values);
+    let mut record = plan.decode(&plan.splice(exprs, &blocks)?)?;
     record.sound = sound.filter(|w| !w.is_empty());
     Ok((record, frame, extra))
 }

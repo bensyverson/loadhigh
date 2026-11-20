@@ -86,7 +86,9 @@ fn the_layout_map_names_the_sound_step_only_where_there_is_sound() {
     assert!(sound(&tones));
     let layout = ldh_lower::layout_map(&tones).to_json();
     assert!(layout.contains("\"vars.sound.fresh\""), "{layout}");
-    assert!(!layout.contains("sound.image"), "an array is not traced");
+    // Since question 925 (a) an array's elements are traced (rulings ▸
+    // Hundred-eighteenth round 1); this asserted the image was not.
+    assert!(layout.contains("\"vars.sound.image[0]\""), "{layout}");
     let pong = lower("pong");
     assert!(pong.sound.is_none() && !sound(&pong));
 }

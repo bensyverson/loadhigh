@@ -1,4 +1,5 @@
 mod actor_breadth;
+mod array_leaves;
 mod call_reach;
 mod composites;
 mod default_reach;

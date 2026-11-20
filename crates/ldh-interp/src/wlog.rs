@@ -28,6 +28,10 @@ pub struct TraceShape {
     pub display: bool,
     /// `stream`, streaming's state (06 ▸ Streaming in the trace).
     pub stream: bool,
+    /// Every array's leaves, `name[i]` and below (06 ▸ Trace format;
+    /// rulings ▸ Hundred-eighteenth round 1): present when the layout
+    /// places an element.
+    pub arrays: bool,
     /// `at` and `wrote` name each statement by its source line (`@L61`, or
     /// `@<module>:L140` in a std module), and the record carries `wrote`;
     /// otherwise `at` names a statement by its kind (`set`, `if`), as the
@@ -36,10 +40,10 @@ pub struct TraceShape {
 }
 
 impl TraceShape {
-    /// The cells, `display` and `stream` a ROM's layout lists: every
-    /// `maps.NAME.rRcC` path, `$display`, and any `stream.` path (a sprite
-    /// part's byte). The layout says nothing of
-    /// lines, which the caller chooses.
+    /// The cells, `display`, `stream` and arrays a ROM's layout lists:
+    /// every `maps.NAME.rRcC` path, `$display`, any `stream.` path (a
+    /// sprite part's byte) and any element's path. The layout says nothing
+    /// of lines, which the caller chooses.
     pub fn from_layout(layout: &Layout) -> Self {
         let mut shape = TraceShape::default();
         for item in &layout.items {
@@ -51,6 +55,7 @@ impl TraceShape {
                     // A part's byte: the look is in `stream` (06 ▸ Trace
                     // format ▸ Streaming in the trace).
                     shape.stream |= path.starts_with("stream.");
+                    shape.arrays |= element_path(path);
                 }
                 LayoutItem::Display(_) => shape.display = true,
                 _ => {}
@@ -58,6 +63,16 @@ impl TraceShape {
         }
         shape
     }
+}
+
+/// Whether a layout path names an array's element (`vars.log[0]`,
+/// `actors.Hero[0].bag[1]`): a `[` past an actor's slot.
+fn element_path(path: &str) -> bool {
+    let below = match path.strip_prefix("actors.") {
+        Some(rest) => rest.split_once("].").map_or("", |(_, f)| f),
+        None => path,
+    };
+    below.contains('[')
 }
 
 /// `maps.level.r11c19` as (`level`, 11, 19).
@@ -79,8 +94,9 @@ impl<'a> Exec<'_, 'a> {
     /// Logs a store of `value` at `p`, a compared field's leaves each once
     /// in declaration order (a `v2`'s `x` then `y`, a record's fields, a
     /// union's tag then its variant's payload), as
-    /// the S2 prototype's `assign` logged them. A local is not logged, nor
-    /// is an array's element, which the record does not trace.
+    /// the S2 prototype's `assign` logged them, an array's elements each
+    /// as `name[i]` where the shape traces arrays. A local is not logged,
+    /// nor is a ring's item, which the record does not trace.
     #[inline(never)]
     pub(crate) fn log_write(&mut self, p: &PlaceRef, value: &Val) {
         let (mut path, storage) = match p.root {
@@ -88,11 +104,7 @@ impl<'a> Exec<'_, 'a> {
             Root::Camera => ("camera".to_owned(), &CAMERA),
             Root::Part(a, part) => {
                 let a = &self.model.typed.assets[a];
-                let name = format!(
-                    "stream.sprites.{}.{}",
-                    a.name,
-                    a.parts[usize::from(part)].name
-                );
+                let name = crate::rom_reads::part_path(&a.name, &a.parts[usize::from(part)].name);
                 (name, &PART)
             }
             Root::Var(i) => {
@@ -128,6 +140,10 @@ impl<'a> Exec<'_, 'a> {
                     path.push('.');
                     path.push_str(name);
                     storage = &fields[*i];
+                }
+                (Seg::Index(i), Storage::Array(elem, _)) if self.world.shape.arrays => {
+                    path.push_str(&format!("[{i}]"));
+                    storage = elem;
                 }
                 _ => return,
             }
@@ -171,6 +187,14 @@ impl<'a> Exec<'_, 'a> {
                     let parts = decl.fields.iter().zip(payload).zip(storages);
                     let parts: Vec<_> = parts
                         .map(|((f, v), s)| (format!("{path}.{}", f.name), v, s))
+                        .collect();
+                    todo.extend(parts.into_iter().rev());
+                }
+                (Val::Array(items), Storage::Array(elem, _)) if self.world.shape.arrays => {
+                    let parts: Vec<_> = items
+                        .iter()
+                        .enumerate()
+                        .map(|(i, v)| (format!("{path}[{i}]"), v, &**elem))
                         .collect();
                     todo.extend(parts.into_iter().rev());
                 }

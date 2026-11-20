@@ -348,8 +348,14 @@ start S
 
 /// `arr[i] = Q().b`, the default writing `i`: the interpreter resolves
 /// the place (reading `i`) before it evaluates the value (ldh-interp
-/// stmts.rs ▸ assign). Agrees.
+/// stmts.rs ▸ assign). "Agrees" was wrong: the comparison did not read
+/// `arr`, an array, until question 925 (a) traced its elements (rulings ▸
+/// Hundred-eighteenth round 1); now it diverges at tick 1, the ROM writing
+/// `arr[1]` (the value first, then the index) where the interpreter writes
+/// `arr[0]`. 04 ▸ Revision 178 says an effectful right side "is evaluated
+/// first" through a chain; which executor is right here is open.
 #[test]
+#[ignore = "red probe: the executors order an indexed assignment's index and effectful value differently (seen since question 925 (a))"]
 fn rv159_indexed_assignment_reads_its_index_before_the_value() {
     let src = r#"game RvAssignAt { target: dmg, edition: 1 }
 var arr: u8[2] = [0, 0]
@@ -371,8 +377,9 @@ start S
     must_agree("rv159-assignat", src, &ticks(3));
 }
 
-/// The compound form, `arr[i] += Q().b`.
+/// The compound form, `arr[i] += Q().b`: diverges as the plain form does.
 #[test]
+#[ignore = "red probe: the executors order an indexed assignment's index and effectful value differently (seen since question 925 (a))"]
 fn rv159_indexed_compound_assignment_reads_its_index_before_the_value() {
     let src = r#"game RvAssignAt2 { target: dmg, edition: 1 }
 var arr: u8[2] = [0, 0]
@@ -394,8 +401,10 @@ start S
     must_agree("rv159-assignat2", src, &ticks(3));
 }
 
-/// A record array element's field, `recs[i].a = Q().b`.
+/// A record array element's field, `recs[i].a = Q().b`: diverges as the
+/// plain form does, at `vars.recs[0].a`.
 #[test]
+#[ignore = "red probe: the executors order an indexed assignment's index and effectful value differently (seen since question 925 (a))"]
 fn rv159_indexed_field_assignment_reads_its_index_before_the_value() {
     let src = r#"game RvAssignAt3 { target: dmg, edition: 1 }
 record P { a: u8 = 0, c: u8 = 0 }

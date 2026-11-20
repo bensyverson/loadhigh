@@ -10,6 +10,7 @@ use ldh_ir::{
     DisplayRead, FieldType, FieldWhen, Layout, LayoutItem, Poke, SCENE_STARTS, TrailAddresses,
 };
 
+use super::blocks::{Block, blocks};
 use super::drain::{self, Counter, DisplayFieldRead};
 use super::{HarnessError, Symbols};
 use crate::{Scope, owner_of};
@@ -46,6 +47,9 @@ pub struct Plan {
     /// A banked ROM's bank shadow, read last, so each trail's resume
     /// point is named in the bank mapped at the boundary.
     pub(super) bank: Option<u16>,
+    /// The runs of adjacent fields read as blocks of memory, in field
+    /// order.
+    pub(super) blocks: Vec<Block>,
 }
 
 #[derive(Clone, Debug)]
@@ -57,6 +61,8 @@ pub(super) struct FieldRead {
     /// its tag's path is in it and reads the variant (06 ▸ Trace format
     /// ▸ Unions).
     pub(super) when: Option<FieldWhen>,
+    /// Whether a later field waits on this one (it is a union's tag).
+    pub(super) tag: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -130,7 +136,7 @@ pub(super) fn actor_parts(owner: &str) -> Option<(&str, u8)> {
 impl Plan {
     /// Resolves every address `layout` names through `symbols`.
     pub fn new(layout_map: &Layout, symbols: &Symbols) -> Result<Plan, HarnessError> {
-        let mut fields = Vec::new();
+        let mut fields: Vec<FieldRead> = Vec::new();
         let mut ready = None;
         let mut live = Vec::new();
         let mut pools = Vec::new();
@@ -158,19 +164,21 @@ impl Plan {
                             spec.ty
                         )));
                     }
-                    if let Some(w) = &spec.when
-                        && !fields.iter().any(|f: &FieldRead| f.path == w.field)
-                    {
-                        return Err(layout(format!(
-                            "`{path}` waits on `{}`, which no field before it names",
-                            w.field
-                        )));
+                    if let Some(w) = &spec.when {
+                        let Some(tag) = fields.iter_mut().rev().find(|f| f.path == w.field) else {
+                            return Err(layout(format!(
+                                "`{path}` waits on `{}`, which no field before it names",
+                                w.field
+                            )));
+                        };
+                        tag.tag = true;
                     }
                     fields.push(FieldRead {
                         path: path.clone(),
                         ty: spec.ty.clone(),
                         at: symbols.resolve(&spec.address)?,
                         when: spec.when.clone(),
+                        tag: false,
                     });
                 }
                 LayoutItem::Ready(r) => ready = Some(r.clone()),
@@ -270,7 +278,6 @@ impl Plan {
             }
         }
         Ok(Plan {
-            fields,
             ticks,
             ready,
             live,
@@ -283,6 +290,8 @@ impl Plan {
             scoped,
             symbols: symbols.clone(),
             bank: symbols.address(super::symbols::CUR_BANK),
+            blocks: blocks(&fields),
+            fields,
         })
     }
 
@@ -320,7 +329,7 @@ impl Plan {
 
     /// Tick `tick`'s request: its key changes and pokes at the stop before
     /// it, then a run until the tick counter reads `tick + 1`, at most 10
-    /// frames, reading every byte the layout names.
+    /// frames, reading every byte the layout names (a block of adjacent fields by `view memory` after the run, ▸ blocks).
     pub fn boundary(
         &self,
         tick: u32,
@@ -370,12 +379,21 @@ impl Plan {
         })
     }
 
-    /// Every byte a boundary reads, as gbcli expressions, in decode order.
+    /// Every byte a boundary reads as gbcli expressions, in decode order:
+    /// all but the blocks' ([`Plan::splice`] puts those back).
     pub(super) fn reads(&self) -> Vec<String> {
         let byte = |a: u16| format!("[${a:04X}]");
-        let mut out = Vec::with_capacity(self.read_count());
-        for f in &self.fields {
-            out.extend((0..width(&f.ty) as u16).map(|i| byte(f.at + i)));
+        let mut out = Vec::with_capacity(self.expr_count());
+        let mut blocks = self.blocks.iter().peekable();
+        let mut i = 0;
+        while i < self.fields.len() {
+            if let Some(b) = blocks.next_if(|b| b.first == i) {
+                i += b.count;
+                continue;
+            }
+            let f = &self.fields[i];
+            out.extend((0..width(&f.ty) as u16).map(|k| byte(f.at + k)));
+            i += 1;
         }
         out.extend(self.live.iter().map(|(_, a)| byte(*a)));
         for t in &self.trails {
@@ -411,7 +429,8 @@ impl Plan {
         )
     }
 
-    /// How many values a boundary's reads answer.
+    /// How many values a boundary's reads answer, the blocks' bytes among
+    /// them (what [`Plan::decode`] takes).
     pub fn read_count(&self) -> usize {
         self.fields.iter().map(|f| width(&f.ty)).sum::<usize>()
             + self.live.len()

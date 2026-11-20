@@ -230,9 +230,9 @@ ldh-gb's multi-byte rows (add, subtract, compare) walk a value's bytes in a carr
 
 `fixtures/programs/pong.ldh` is spike S2's twin: the five frozen `fixtures/traces/pong-*` cases are reproduced from it byte for byte (ldh-interp's traces.rs, ldh's cli_trace_fixtures.rs) and every built-ROM Pong test builds it, and S2 made no sound. 01 ▸ game 1's Pong (copied to `spikes/s4/pong.ldh` and `fixtures/parse/s4/pong.ldh`) declares inline tones (leaf `a640Bz`), and a program with a tone reaches std.sound, so its trace gains `sound` writes and the `sound.*` scalars. Giving the twin its tones breaks all five frozen traces, so the ROM's sound is tested on 01's Pong instead (crates/ldh-oracle/tests/it/pong_tones.rs, under the twin's cases' keys and the lowered layout).
 
-## 2026-11-15 — An interpreter poke reaches a scalar or a `v2`'s axis, not a record's leaf
+## 2026-11-15 — A lowering error in a std body prints `<std>:0`
 
-`Input` pokes by layout path, and the layout lists a record field's leaves (`actors.Crate[0].cell.x`), so the ROM side takes such a poke, but ldh-interp trace.rs ▸ poke splits the path once and accepts only a scalar or `x`/`y` of a `v2`, so the interpreter stops with `BadPoke("actors.Crate[0].cell.x")` (leaf `nKrsTG`: Sokoban's S6 sets each crate's `cell`, so its scenario has no input). Poke a scalar field instead, or drive the state there by keys. A lowering error in a std body prints `<std>:0` (Model::position knows no std file); to find the statement, panic with the origin's span for a moment and read the module's source at that offset, which lands within a few characters.
+A lowering error in a std body prints `<std>:0` (Model::position knows no std file); to find the statement, panic with the origin's span for a moment and read the module's source at that offset, which lands within a few characters.
 
 ## 2026-11-16 — Any change to the hardware layer's asm moves `measure_display_off`'s goldens
 

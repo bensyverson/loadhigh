@@ -91,6 +91,7 @@ mod races;
 mod raise_awaits;
 mod raster_rom;
 mod raster_s4;
+mod read_blocks;
 mod recycle_refs;
 mod recycle_rom;
 mod ref_fields;

@@ -118,10 +118,21 @@ pub struct Stop {
 /// reads them; a byte never written reads as its power-on value (VRAM a
 /// program never wrote).
 pub fn read_memory(serve: &mut Serve, at: u16, len: u32) -> Result<Vec<u8>, HarnessError> {
+    view_memory(serve, at, len, true)
+}
+
+/// [`read_memory`], a never-written byte read as its power-on value only
+/// where `allow_uninit` says so (else gbcli refuses the view).
+pub(super) fn view_memory(
+    serve: &mut Serve,
+    at: u16,
+    len: u32,
+    allow_uninit: bool,
+) -> Result<Vec<u8>, HarnessError> {
     let mut args = ViewArgs::new(ViewKind::Memory);
     args.addr = Some(format!("${at:04X}"));
     args.len = Some(len);
-    args.allow_uninit = true;
+    args.allow_uninit = allow_uninit;
     let body = serve.call(Op::View(args))?;
     body.memory
         .map(|m| m.bytes)
@@ -137,6 +148,9 @@ pub fn pokes_between(
     prev: &TraceRecord,
     now: &TraceRecord,
 ) -> Result<Vec<Poke>, String> {
+    if same_compared(prev, now) {
+        return Ok(Vec::new());
+    }
     let (a, b) = (flatten(prev), flatten(now));
     let mut pokes = Vec::new();
     for (path, v) in &b {
@@ -163,4 +177,23 @@ pub fn pokes_between(
         return Err(format!("it ends {who}, which no poke can"));
     }
     Ok(pokes)
+}
+
+/// Whether two records agree on every part [`flatten`] reads but the
+/// tick: then they need no poke. Compared in place, since flattening a
+/// record of thousands of leaves (an array's elements, question 925) on
+/// every tick, though the test wrote nothing, doubled a run's time.
+fn same_compared(a: &TraceRecord, b: &TraceRecord) -> bool {
+    a.vars == b.vars
+        && a.scene_fields == b.scene_fields
+        && a.actors == b.actors
+        && a.pools == b.pools
+        && a.camera == b.camera
+        && a.rng == b.rng
+        && a.maps == b.maps
+        && a.bands == b.bands
+        && a.display == b.display
+        && a.sound.as_ref().filter(|w| !w.is_empty()) == b.sound.as_ref().filter(|w| !w.is_empty())
+        && a.stream.as_ref().map(|s| &s.sprites) == b.stream.as_ref().map(|s| &s.sprites)
+        && a.scene == b.scene
 }

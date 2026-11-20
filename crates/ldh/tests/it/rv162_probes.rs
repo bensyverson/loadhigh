@@ -107,21 +107,46 @@ test A \"a whole array written\" {
 }
 ";
 
-/// F2: a test's write to a place the record does not carry (a whole
-/// array, a reference) makes no change pokes_between sees, so it never
-/// reaches the ROM and is not refused: here the ROM, its own build,
-/// reports a divergence at `vars.n`, blaming the ROM for the harness's
-/// dropped write, where 07 says such a write skips the test.
+const REFERENCE: &str = "game G { target: dmg, edition: 1 }
+actor Hero 8x8 { }
+var t: Hero? = none
+var n: u8 = 0
+scene S {
+  spawn Hero(pos: (8, 8))
+  every frame { n +%= 1 }
+  loop { yield }
+}
+start S
+test R \"a reference written\" {
+  set t = none
+  tick 1
+  expect n == 1
+}
+";
+
+/// F2: a test's write to a place the record does not carry (a reference)
+/// makes no change pokes_between sees, so it never reaches the ROM and is
+/// not refused: the ROM, its own build, reported a divergence, blaming
+/// the ROM for the harness's dropped write, where 07 says such a write
+/// skips the test. Since question 925 (a) the record carries an array's
+/// elements where the layout places them (rulings ▸ Hundred-eighteenth
+/// round 1), so the whole array written here, the probe's first example,
+/// reaches the ROM as pokes and agrees (it was skipped); a reference is
+/// still skipped.
 #[test]
 fn rv162_a_write_the_record_does_not_carry_skips_the_test() {
     let Some(reports) = beside("array", ARRAY, ARRAY) else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
     };
+    assert_eq!(rom(&reports, "A"), &RomOutcome::Agreed);
+    let Some(reports) = beside("reference", REFERENCE, REFERENCE) else {
+        return;
+    };
     assert!(
-        matches!(rom(&reports, "A"), RomOutcome::Skipped { .. }),
+        matches!(rom(&reports, "R"), RomOutcome::Skipped { .. }),
         "{:?}",
-        rom(&reports, "A")
+        rom(&reports, "R")
     );
 }
 
@@ -148,15 +173,18 @@ fn rv162_lag_on_a_rom_with_no_write_queue() {
     assert_eq!(rom(&reports, "L"), &RomOutcome::Agreed);
 }
 
+/// A test the ROM side skips: it reads a ring, which the record does not
+/// carry (it read an array's element, which the ROM side compares since
+/// question 925 (a)).
 const FAILS_SKIPPED: &str = "game G { target: dmg, edition: 1 }
-var a: u8[2] = [0, 0]
+var q: ring<u8, 4>
 scene S {
   loop { yield }
 }
 start S
 test F \"fails on the interpreter, skipped on the ROM\" {
   tick 1
-  expect a[0] == 1
+  expect q.size() == 1
 }
 ";
 

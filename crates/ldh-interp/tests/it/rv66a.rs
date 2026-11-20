@@ -261,9 +261,22 @@ fn rv66a_m1_a_std_modules_records_are_not_refused() {
 /// of it names the CST's crate (design part 12 ▸ The typed AST).
 #[test]
 fn rv66a_m1_the_interpreter_reads_no_cst() {
-    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    for entry in std::fs::read_dir(&src).expect("src") {
-        let path = entry.expect("an entry").path();
+    // Every file, a module's folder's included (src/rom_reads/ since leaf
+    // OwhaGj; the walk read src/ alone and failed on a folder).
+    let mut todo = vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
+    let mut files = Vec::new();
+    while let Some(dir) = todo.pop() {
+        for entry in std::fs::read_dir(&dir).expect("a source folder") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                todo.push(path);
+            } else {
+                files.push(path);
+            }
+        }
+    }
+    assert!(files.len() > 50, "{files:?}");
+    for path in files {
         let text = std::fs::read_to_string(&path).expect("a source file");
         assert!(
             !text.contains("ldh_syntax"),

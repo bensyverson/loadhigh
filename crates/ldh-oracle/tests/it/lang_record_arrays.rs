@@ -3,10 +3,11 @@
 //! element reached at a constant index as its leaves there and at a
 //! computed one through a cursor set to the array's address plus the
 //! index times the element's size, nested as the music app's Song nests
-//! (`song.patterns[p].parts[v].steps[s].note`). Arrays are not traced (06
-//! ▸ Trace format has no form for one), so each program copies what it
-//! reads into traced `var`s. Built through gbcli and compared with the
-//! interpreter tick by tick.
+//! (`song.patterns[p].parts[v].steps[s].note`). Each program copies what
+//! it reads into traced `var`s, written when arrays were not traced;
+//! since question 925 (a) every element is compared too (06 ▸ Trace
+//! format ▸ Arrays in the trace). Built through gbcli and compared with
+//! the interpreter tick by tick.
 
 use crate::rv114_probes::{must_agree, ticks};
 

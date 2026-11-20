@@ -7,8 +7,9 @@
 //! its body's reads are the condition's. A test that reads or does
 //! anything else is refused by name before it runs, never judged on the
 //! interpreter's state alone: a read of what the layout does not place (an
-//! untraced var, an array's element, a ring), a write of a value the
-//! record does not carry (a whole array, a reference), `scroll_x_at` and
+//! untraced var, an element of an array it places none of, below a field
+//! or not, a ring), a write of a value the record does not carry (a
+//! reference, an array whose elements it does not place), `scroll_x_at` and
 //! `scroll_y_at`, a measurement anywhere else (a wait cannot be decided by
 //! a value the ROM reads a tick late), a `screen` mask the ROM side does
 //! not know, `sav`, a sprite's `pending` or a part the layout does not
@@ -24,8 +25,11 @@ use ldh_ir::ast::{
 use ldh_ir::{Layout, LayoutItem};
 
 use crate::harness_show::reads_rom_only;
+
+mod chains;
 use crate::observe::measure_form;
 use crate::test_run::{Located, locate};
+use chains::{below, holds_array};
 
 /// The first statement of `test` the ROM side cannot run, and why; None
 /// when the whole test runs there.
@@ -64,24 +68,17 @@ struct Reads<'p> {
 type Why = Option<String>;
 
 impl Reads<'_> {
-    /// Whether the layout names `path` or a field under it.
+    /// Whether the layout names `path`, or a field or an element under it.
     fn placed(&self, path: &str) -> bool {
         self.paths
             .iter()
-            .any(|p| *p == path || p.strip_prefix(path).is_some_and(|r| r.starts_with('.')))
+            .any(|p| p.strip_prefix(path).is_some_and(below))
     }
 
-    /// Whether the layout names `suffix` (or a field under it) of any
-    /// actor of kind `kind`.
+    /// Whether the layout names `suffix` (or a field or an element under
+    /// it) of any actor of kind `kind`.
     fn actor_placed(&self, kind: &str, suffix: &str) -> bool {
-        let head = format!("actors.{kind}[");
-        self.paths.iter().any(|p| {
-            p.strip_prefix(&head)
-                .and_then(|r| r.split_once("]."))
-                .is_some_and(|(_, f)| {
-                    f == suffix || f.strip_prefix(suffix).is_some_and(|r| r.starts_with('.'))
-                })
-        })
+        self.placed_like(&format!("actors.{kind}[*].{suffix}"))
     }
 
     /// A `fn` a condition calls: its body's reads are the condition's (a
@@ -185,9 +182,10 @@ impl Reads<'_> {
 
     /// A written place outside the test's own locals must be one the
     /// record carries, so the write shows as a change the run can poke (or
-    /// refuse, a path the layout leaves out): an array's or a ring's
-    /// element, a value the record has no form for (an array, a
-    /// reference, a map, a text) or a register or sprite part is refused,
+    /// refuse, a path the layout leaves out): an element, or a value
+    /// holding an array, whose elements the layout does not place (a
+    /// ring's never), a value the record has no form for (a reference, a
+    /// map, a text) or a register or sprite part is refused,
     /// since the write would reach the ROM as no poke at all. A test calls
     /// no `proc` (▸ stmt) and a `fn` writes only its locals, so every
     /// write a test makes is a place here.
@@ -197,10 +195,23 @@ impl Reads<'_> {
             return Some(format!("it writes {what}, which the trace does not carry"));
         }
         if let Some(what) = self.written(&pl.base) {
+            // An element, or a value holding an array, reaches the ROM as
+            // pokes only where the layout places the elements (question
+            // 925 (a)).
             let element = pl.segs.iter().any(|s| matches!(s, PlaceSeg::Index { .. }));
-            if element {
+            let pattern = self.place_pattern(pl);
+            if element && !pattern.as_deref().is_some_and(|p| self.placed_like(p)) {
                 return Some(format!(
-                    "it writes an element of {what}, which the trace does not carry"
+                    "it writes an element of {what}, which the layout does not place"
+                ));
+            }
+            if holds_array(self.p, &pl.ty)
+                && !pattern
+                    .as_deref()
+                    .is_some_and(|p| self.element_placed_like(p))
+            {
+                return Some(format!(
+                    "it writes {what}, an array the layout does not place"
                 ));
             }
             if !carried(self.p, &pl.ty) {
@@ -270,8 +281,12 @@ impl Reads<'_> {
     fn expr(&self, e: &Expr) -> Why {
         match &e.kind {
             ExprKind::Name(n) => self.name(n),
-            ExprKind::Field { base, .. } | ExprKind::OptField { base, .. } => self.field(e, base),
-            ExprKind::Index { base, index } => self.index(base).or_else(|| self.expr(index)),
+            ExprKind::Field { base, .. } | ExprKind::OptField { base, .. } => {
+                self.element_read(e).unwrap_or_else(|| self.field(e, base))
+            }
+            ExprKind::Index { base, index } => self
+                .element_read(e)
+                .unwrap_or_else(|| self.index(base).or_else(|| self.expr(index))),
             ExprKind::Call(c) | ExprKind::ChainCall(c) => self.call(c),
             ExprKind::Spawn(_) | ExprKind::Await(_) => {
                 Some("a spawn or an `await` in a test".into())
@@ -402,8 +417,9 @@ impl Reads<'_> {
         }
     }
 
-    /// An element read: a pool's actor or a constant's element is
-    /// compared state or no state; a var's array or ring is not traced.
+    /// An element read that is no [`Chain`] (▸ element_read judges a
+    /// var's, a scene field's and an actor's): a pool's actor or a
+    /// constant's element is compared state or no state.
     fn index(&self, base: &Expr) -> Why {
         match &base.kind {
             ExprKind::Name(Name::Global(g)) => {
@@ -463,8 +479,10 @@ impl Reads<'_> {
 
 /// Whether the record carries every part of a value of type `t`, as
 /// trace.rs ▸ flatten writes it: a scalar (an enum, a `Dir`, an index, an
-/// actor's `anim`), a vector, and a record or union of those; never an
-/// array, a ring, a reference, an asset or a text.
+/// actor's `anim`), a vector, and a record, union or array of those (an
+/// array's elements only where the layout places them, which
+/// [`Reads::place`] asks first); never a ring, a reference, an asset or a
+/// text.
 fn carried(p: &Program, t: &Type) -> bool {
     // A worklist, so a type nested deep costs heap, not stack; a type that
     // holds itself the checker refuses, and `seen` stops it here too.
@@ -477,6 +495,7 @@ fn carried(p: &Program, t: &Type) -> bool {
         match t {
             Type::V2 | Type::Vel2 => {}
             Type::Optional(inner) if matches!(**inner, Type::Anim(_)) => {}
+            Type::Array(elem, _) => todo.push(elem),
             Type::Record(r) => {
                 if !seen.contains(&t) {
                     seen.push(t);

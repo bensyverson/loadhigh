@@ -64,7 +64,9 @@ impl Plan {
                     .get(w.field.as_str())
                     .is_some_and(|t| *t == Some(i64::from(w.is)))
             });
-            if keep {
+            // Only a tag some field waits on is looked up (a record of an
+            // array's thousands of leaves holds few).
+            if keep && f.tag {
                 present.insert(f.path.as_str(), value);
             }
             keep

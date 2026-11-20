@@ -2,7 +2,8 @@
 //! Eighty-eighth round 11, question 527 (b)): `name` is the variant's
 //! index and `name.<field>` each of the current variant's payload fields,
 //! so the leaf set changes with the variant, in the record and in `wrote`.
-//! An array is still left out, a union inside it too.
+//! A run whose shape asks for no arrays (TraceShape::arrays; array_trace.rs
+//! has one that does) leaves an array out, a union inside it too.
 
 use std::collections::BTreeMap;
 
@@ -75,7 +76,8 @@ fn a_variant_change_replaces_the_payload_keys() {
 
 /// A record's union field is traced under the record's path, and a
 /// payload field that is itself a record or a `v2` is flattened as any
-/// field is; a union inside an array is left out with the array.
+/// field is; a union inside an array is left out with the array, under a
+/// shape that asks for no arrays.
 #[test]
 fn a_union_nests_in_records_and_holds_records_and_is_left_out_in_arrays() {
     let src = scene(

@@ -35,7 +35,8 @@ impl fmt::Display for FieldValue {
 /// `rng.<stream>`, `maps.<map>.<cell>`, `bands.<target>.<line>`,
 /// `display.…`, and `sound`, a tick's sound writes as one value. A union field is its `vars` (or other) entries as the
 /// record holds them: `<name>` its variant, `<name>.<field>` the current
-/// variant's payload.
+/// variant's payload; an array's element likewise, `<name>[i]` and below
+/// (`vars.tracks[0].note`).
 pub fn flatten(rec: &TraceRecord) -> BTreeMap<String, FieldValue> {
     let mut out = BTreeMap::new();
     let mut int = |path: String, v: RawValue| {
@@ -228,7 +229,14 @@ pub fn compare(
     for (ours, theirs) in interpreter.iter().zip(other) {
         let a = flatten(ours);
         let b = flatten(theirs);
-        traced.extend(a.keys().cloned());
+        // Only the paths left out are kept: cloning every compared path
+        // each record cost a run of the music app's thousands of leaves
+        // (an array's elements, question 925) more than comparing them.
+        for k in a.keys() {
+            if !scope.fields.contains(k) && !traced.contains(k) {
+                traced.insert(k.clone());
+            }
+        }
         let tick = ours.tick;
         let mut diverge = |path: String, x: Option<FieldValue>, y: Option<FieldValue>| {
             divergences += 1;
