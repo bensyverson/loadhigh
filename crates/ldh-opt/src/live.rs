@@ -396,8 +396,8 @@ fn coalesce(b: &mut Block, after: &[Live], private: &Private) -> bool {
         {
             continue;
         }
-        for k in j..i {
-            ops::all_mut(&mut b.ops[k], &mut |o| {
+        for op in &mut b.ops[j..i] {
+            ops::all_mut(op, &mut |o| {
                 if *o == s {
                     *o = d.clone();
                 }

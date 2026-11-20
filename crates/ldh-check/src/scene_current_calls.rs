@@ -258,10 +258,10 @@ impl<'a, 'd> Uses<'a, 'd> {
             };
             uses.bodies.push(Body { file, who, steps });
         }
-        for k in 0..writes.list.len() {
+        for (k, w) in writes.list.iter().enumerate() {
             uses.bodies.push(Body {
-                file: writes.list[k].file,
-                who: Who::Stored("var", writes.list[k].global),
+                file: w.file,
+                who: Who::Stored("var", w.global),
                 steps: wrote(program, defaults, &index, k),
             });
         }

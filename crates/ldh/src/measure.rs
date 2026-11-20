@@ -146,6 +146,7 @@ struct Measured<'a> {
 pub fn measure_verb(a: &MeasureArgs) -> Result<Output, CliError> {
     let path = a.path.as_deref().unwrap_or(".");
     let g = game::load(path, a.target)?;
+    let checked = game::check(path, &g)?;
     let events = game::keys(&a.keys, a.keys_file.as_deref())?;
     let logic_ticks = a.logic_ticks.unwrap_or(DEFAULT_LOGIC_TICKS);
     let keys = ldh_interp::key_changes(&events, logic_ticks);
@@ -156,7 +157,7 @@ pub fn measure_verb(a: &MeasureArgs) -> Result<Output, CliError> {
     };
     let work = Work::new();
     let rom = work.0.join("game.gb");
-    let layout = build::build_into(path, &g, &rom, &a.passes)?;
+    let layout = build::build_into(path, &g, &checked, &rom, &a.passes)?;
     let store = work.0.join(".gbcli");
     std::fs::create_dir_all(&store).map_err(|e| build::io_error(&store, &e))?;
     let sym = rom.with_extension("sym");

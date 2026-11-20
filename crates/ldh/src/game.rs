@@ -1,5 +1,5 @@
-//! A game made ready to run: its sources read, checked for the target, and
-//! parsed for the interpreter; and the host's side of a run, the key script
+//! A game made ready to run: its sources read and parsed once, then
+//! checked once for the target; and the host's side of a run, the key script
 //! read from its flags and file, and the wall guard's clock (07 ▸
 //! Portability: the core crates have no clock and read no file).
 
@@ -7,10 +7,9 @@ use std::fs;
 use std::time::{Duration, Instant};
 
 use gbcli_protocol::{KeyEvent, WallGuardSeconds, parse_keys};
-use ldh_check::CheckOptions;
+use ldh_check::{CheckOptions, Checked, GameCheck, ParsedGame};
 use ldh_help::ErrorCode;
 use ldh_interp::{Control, RunError};
-use ldh_syntax::Parse;
 use ldh_target::Target;
 
 use crate::error::CliError;
@@ -19,21 +18,25 @@ use crate::sources;
 /// The wall guard's default, as gbcli's (07 ▸ Verbs).
 pub const WALL_GUARD_DEFAULT: u64 = 60;
 
-/// A game that checks: its parsed files and the target it was checked for.
-pub struct Game {
-    pub parses: Vec<Parse>,
-    pub target: Target,
-}
+/// A game's sources parsed once, with the target they are checked for;
+/// [`check`] checks them once.
+pub type Game = ParsedGame;
 
-/// The game at `path`, checked as `ldh check` checks it; one with an error
-/// does not run (`check_failed`, exit 4).
+/// The game at `path`, its sources read and parsed, and its target settled
+/// from its manifest and `target` (07 ▸ Verbs ▸ `--target T`).
 pub fn load(path: &str, target: Option<Target>) -> Result<Game, CliError> {
     let sources = sources::load(path)?;
     let options = CheckOptions {
         target,
         deny_warnings: false,
     };
-    let report = ldh_check::check_sources(&sources, &options)?;
+    Ok(ldh_check::parse_game(&sources, &options)?)
+}
+
+/// Game `g`, loaded from `path`, checked as `ldh check` checks it: one
+/// with an error does not run or build (`check_failed`, exit 4).
+pub fn check<'a>(path: &str, g: &'a Game) -> Result<Checked<'a>, CliError> {
+    let GameCheck { report, checked } = g.check();
     let errors: Vec<_> = report
         .diagnostics
         .iter()
@@ -56,15 +59,7 @@ pub fn load(path: &str, target: Option<Target>) -> Result<Game, CliError> {
             format!("ldh check {path} lists every error; a game runs once it checks"),
         ));
     }
-    // check_sources keeps its parses, so the interpreter's are made again.
-    let parses = sources
-        .iter()
-        .map(|s| ldh_syntax::check(&s.name, &s.text))
-        .collect();
-    Ok(Game {
-        parses,
-        target: report.target,
-    })
+    Ok(checked.expect("a game whose files all parse is checked"))
 }
 
 /// The key events of every `--keys` value, then of `--keys-file`'s text,

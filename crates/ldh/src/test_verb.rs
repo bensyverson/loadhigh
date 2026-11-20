@@ -189,7 +189,7 @@ fn verdict_exit(run: &TestRun, guard: &WallGuard) -> Result<ExitCode, CliError> 
 pub fn test_verb(a: &TestArgs) -> Result<Output, CliError> {
     let path = a.path.as_deref().unwrap_or(".");
     let game = game::load(path, a.target)?;
-    let checked = ldh_check::check(&game.parses);
+    let checked = game::check(path, &game)?;
     let options = TestOptions {
         only: a.only.clone(),
         step_budget: a.step_budget.unwrap_or(STEPS_PER_TICK),

@@ -17,8 +17,10 @@ fn main() {
         }),
         None => ldh_opt::Passes::all(),
     };
-    let made =
-        ldh::game::load(path, None).and_then(|g| ldh::build::lower_and_emit(path, &g, &passes));
+    let made = ldh::game::load(path, None).and_then(|g| {
+        let checked = ldh::game::check(path, &g)?;
+        ldh::build::lower_and_emit(path, &checked, &passes)
+    });
     match made {
         Ok((_, asm)) => print!("{asm}"),
         Err(e) => {

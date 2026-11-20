@@ -9,6 +9,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use ldh_check::Checked;
 use ldh_gbcli::{BuildError, HarnessError};
 use ldh_help::{ErrorCode, ExitCode, Verb};
 use ldh_ir::Layout;
@@ -110,18 +111,20 @@ fn default_out(path: &str) -> PathBuf {
         .join(format!("{}.gb", name.unwrap_or_else(|| "game".to_owned())))
 }
 
-/// The game at `path`, loaded as `g`, built into `rom` (absolute): the ROM,
+/// The game at `path`, loaded as `g` and checked as `checked`, built into
+/// `rom` (absolute): the ROM,
 /// the `.sym` beside it, and the layout map `ROM.layout.json`, which it
 /// also returns, its LIR rewritten by `passes` before emission. `ldh
 /// build` and `ldh measure` both build through it.
 pub(crate) fn build_into(
     path: &str,
     g: &game::Game,
+    checked: &Checked<'_>,
     rom: &Path,
     passes: &ldh_opt::Passes,
 ) -> Result<Layout, CliError> {
     remove_outputs(rom)?;
-    let (lir, asm) = lower_and_emit(path, g, passes)?;
+    let (lir, asm) = lower_and_emit(path, checked, passes)?;
     if let Some(dir) = rom.parent() {
         std::fs::create_dir_all(dir).map_err(|e| io_error(dir, &e))?;
     }
@@ -131,7 +134,7 @@ pub(crate) fn build_into(
     let work = std::env::temp_dir().join(format!("ldh-build-{}-{nanos}", std::process::id()));
     let made = ldh_gbcli::build_asm(&gbcli(), &work, &asm, rom);
     let refused = crate::build_rom0::overflow(&made).map(|o| {
-        let at = manifest_at(g);
+        let at = manifest_at(g, checked);
         crate::build_rom0::refusal(
             path,
             (lir.cartridge.layout, &at),
@@ -154,8 +157,7 @@ pub(crate) fn build_into(
 
 /// Where game `g`'s manifest stands, `file:line:col`, which a diagnostic
 /// about its cartridge names; the first file's start where it has none.
-fn manifest_at(g: &game::Game) -> crate::build_rom0::ManifestAt {
-    let checked = ldh_check::check(&g.parses);
+fn manifest_at(g: &game::Game, checked: &Checked<'_>) -> crate::build_rom0::ManifestAt {
     let at = checked.typed.game.as_ref().and_then(|game| {
         let parse = g.parses.get(game.origin.file.0 as usize)?;
         let span = parse.span(
@@ -172,18 +174,17 @@ fn manifest_at(g: &game::Game) -> crate::build_rom0::ManifestAt {
     crate::build_rom0::ManifestAt(at.unwrap_or_else(first))
 }
 
-/// The game at `path`, loaded as `g`, lowered, rewritten by `passes` and
+/// The game at `path`, checked as `checked`, lowered, rewritten by `passes` and
 /// emitted: its LIR and the RGBDS assembly ldh-gb wrote for it, which
 /// `crates/ldh/examples/emit_asm.rs` prints.
 pub fn lower_and_emit(
     path: &str,
-    g: &game::Game,
+    checked: &Checked<'_>,
     passes: &ldh_opt::Passes,
 ) -> Result<(ldh_ir::lir::Program, String), CliError> {
-    let checked = ldh_check::check(&g.parses);
     // A game the backend refuses is refused before its art is converted,
     // which needs gbcli and the art's files.
-    let lir = ldh_lower::lower(&checked).map_err(|e| crate::ir::lower_error(path, e))?;
+    let lir = ldh_lower::lower(checked).map_err(|e| crate::ir::lower_error(path, e))?;
     // The sprites' art, converted by gbcli as `--shot` converts it, so the
     // ROM draws what the interpreter's shot draws (09 ▸ How the language
     // references assets: a sprite without `from` reads
@@ -193,7 +194,7 @@ pub fn lower_and_emit(
     let mut lir = if sheets.is_empty() {
         lir
     } else {
-        ldh_lower::lower_with_art(&checked, &sheets).map_err(|e| crate::ir::lower_error(path, e))?
+        ldh_lower::lower_with_art(checked, &sheets).map_err(|e| crate::ir::lower_error(path, e))?
     };
     ldh_opt::optimize(&mut lir, passes);
     let asm = ldh_gb::emit(&lir).map_err(|e| emit_error(path, e))?;
@@ -227,6 +228,7 @@ fn remove_outputs(rom: &Path) -> Result<(), CliError> {
 pub fn build_verb(a: &BuildArgs) -> Result<Output, CliError> {
     let path = a.path.as_deref().unwrap_or(".");
     let g = game::load(path, a.target)?;
+    let checked = game::check(path, &g)?;
     // Printed as given, or relative to the working directory (07 ▸ Files
     // are named relative to the working directory); built absolute, since
     // gbcli runs in its own working folder.
@@ -235,7 +237,7 @@ pub fn build_verb(a: &BuildArgs) -> Result<Output, CliError> {
         .as_ref()
         .map_or_else(|| default_out(path), PathBuf::from);
     let rom = std::path::absolute(&named).unwrap_or_else(|_| named.clone());
-    build_into(path, &g, &rom, &a.passes)?;
+    build_into(path, &g, &checked, &rom, &a.passes)?;
     let built = Built {
         target: g.target.name(),
         rom: named.display().to_string(),
