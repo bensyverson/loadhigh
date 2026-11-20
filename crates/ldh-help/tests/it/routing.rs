@@ -459,6 +459,15 @@ fn budget_has_a_page_with_one_worked_example() {
     );
 }
 
+/// `ldh fmt --help`: the canonical form, and `--check` (leaf scRfQd).
+#[test]
+fn fmt_has_a_page_with_one_worked_example() {
+    assert_eq!(page(&["fmt"]).text(), golden("verb-fmt.txt"));
+    let v = serde_json::to_value(page(&["fmt"])).unwrap();
+    assert_eq!(v["class"], "act");
+    assert_eq!(Verb::Fmt.flags_not_built(), ["--rev"]);
+}
+
 /// `ldh measure --help`: the cycle figure on a built ROM (leaf IWNaTi).
 #[test]
 fn measure_has_a_page_with_one_worked_example() {

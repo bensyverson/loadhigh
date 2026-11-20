@@ -103,6 +103,7 @@ dependencies = [
 name = "ldh-fmt"
 version = "0.1.0"
 dependencies = [
+ "ldh-diag",
  "ldh-syntax",
 ]
 

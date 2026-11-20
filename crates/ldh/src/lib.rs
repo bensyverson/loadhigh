@@ -17,6 +17,7 @@ mod build_rom0;
 pub mod check;
 pub mod envelope;
 pub mod error;
+pub mod fmt;
 pub mod game;
 pub mod ir;
 pub mod measure;
@@ -59,6 +60,7 @@ pub fn run(args: &[OsString]) -> Output {
         Ok(Command::Build(a)) => build::build_verb(&a),
         Ok(Command::Measure(a)) => measure::measure_verb(&a),
         Ok(Command::Budget(a)) => budget::budget_verb(&a),
+        Ok(Command::Fmt(a)) => fmt::fmt_verb(&a),
         Ok(Command::NotBuilt(verb)) => Err(CliError::not_built(verb)),
         Err(e) => Err(e.into()),
     };

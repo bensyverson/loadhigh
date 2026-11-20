@@ -109,6 +109,7 @@ impl Verb {
                 | Verb::Build
                 | Verb::Measure
                 | Verb::Budget
+                | Verb::Fmt
         )
     }
 
@@ -126,6 +127,8 @@ impl Verb {
             Verb::Ir => &["--scene", "--script"],
             // OAM, VRAM, the write queue and the static cycle bound.
             Verb::Budget => &["--oam", "--vram", "--writes", "--cycles"],
+            // A file's revision, refused when it changed (07 ▸ Revisions).
+            Verb::Fmt => &["--rev"],
             _ => &[],
         }
     }
@@ -151,6 +154,7 @@ impl Verb {
             Verb::Build => Some(crate::backend_pages::build_page()),
             Verb::Measure => Some(crate::backend_pages::measure_page()),
             Verb::Budget => Some(crate::budget_page::budget_page()),
+            Verb::Fmt => Some(crate::fmt_page::fmt_page()),
             _ => None,
         }
     }

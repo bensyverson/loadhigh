@@ -12,6 +12,7 @@ mod cli_budget;
 mod cli_build;
 mod cli_constants;
 mod cli_flags;
+mod cli_fmt;
 mod cli_interp;
 mod cli_ir;
 mod cli_keys_opposing;

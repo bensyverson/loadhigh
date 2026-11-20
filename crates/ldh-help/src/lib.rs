@@ -29,6 +29,7 @@ mod code_page;
 mod error;
 mod error_code;
 mod exit_codes;
+mod fmt_page;
 mod interp_pages;
 mod near;
 mod page;

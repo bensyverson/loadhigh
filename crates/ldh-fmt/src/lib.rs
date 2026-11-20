@@ -1,4 +1,5 @@
-//! Turns the CST into canonical text.
+//! Turns the CST into canonical text (design part 08 ▸ `ldh fmt`: one
+//! canonical form).
 //!
 //! A core crate: it does no I/O, spawns no processes, and assumes no threads
 //! and no wall clock (design part 07 ▸ Portability).
@@ -12,3 +13,42 @@
     clippy::disallowed_methods,
     clippy::disallowed_types
 )]
+
+mod flat;
+mod layout;
+mod lines;
+mod order;
+mod render;
+mod space;
+mod verify;
+
+use ldh_diag::Diagnostic;
+
+/// Why a file was not formatted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FmtError {
+    /// The file has syntax errors, or fields after handlers (D-ORDER): the
+    /// formatter writes nothing and reports them.
+    Diagnostics(Vec<Diagnostic>),
+    /// The formatter's own output failed its check against the source (a
+    /// bug in the formatter, never in the program): nothing is written.
+    Internal(String),
+}
+
+/// The canonical form of `source`, the text of the file `file` names
+/// (used in the diagnostics' spans). A file that does not parse, or that
+/// puts a field after a handler, is refused with its diagnostics.
+pub fn format(file: &str, source: &str) -> Result<String, FmtError> {
+    let parse = ldh_syntax::parse(file, source);
+    if !parse.errors().is_empty() {
+        return Err(FmtError::Diagnostics(parse.errors().to_vec()));
+    }
+    let order = order::check(&parse);
+    if !order.is_empty() {
+        return Err(FmtError::Diagnostics(order));
+    }
+    let toks = flat::flatten(parse.root(), source);
+    let text = layout::layout(lines::lines(&toks, source));
+    verify::verify(&parse, &text).map_err(FmtError::Internal)?;
+    Ok(text)
+}
