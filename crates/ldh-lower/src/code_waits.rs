@@ -133,7 +133,8 @@ impl Lower<'_> {
         let kind = self.m.kind_ix(k);
         let group = match spawn.into {
             // Every spawn the code lowering meets is one a scene's code
-            // reaches, through its calls too (statics.rs ▸ groups).
+            // reaches, through its calls too (slot_groups.rs): a kind no
+            // scene can spawn has no trails (model.rs; question 810 (b)).
             ast::SpawnTarget::Single => self.statics.single_group(kind).ok_or_else(|| {
                 LowerError::Internal(format!(
                     "{}: a spawn into a single slot no scene holds",

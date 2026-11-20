@@ -102,7 +102,12 @@ impl ParsedGame {
             .collect();
         let (mut diagnostics, checked) = if syntax.is_empty() {
             let checked = crate::check(&self.parses);
-            (checked.diagnostics.clone(), Some(checked))
+            let mut ds = checked.diagnostics.clone();
+            ds.extend(crate::game_warnings(&checked));
+            ds.sort_by(|a, b| {
+                (&a.primary.file, a.primary.start).cmp(&(&b.primary.file, b.primary.start))
+            });
+            (ds, Some(checked))
         } else {
             (syntax, None)
         };

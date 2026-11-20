@@ -145,7 +145,16 @@ impl<'a> Model<'a> {
         m.refs = crate::refs::RefForm::of(&m);
         m.killable = crate::kills::killable(&m);
         let facts = &checked.program.effects;
+        // A kind no scene can spawn is dead code, left out: it keeps its
+        // place and its fields, and has no trail, so none of its code, nor
+        // a routine only it calls, is built (question 810 (b); the checker
+        // warns of it with W-KIND-NEVER-SPAWNED, from the same walk).
+        let live = ldh_ir::spawns::spawnable_kinds(p);
         for &k in &m.kinds.clone() {
+            if !live[k.index()] {
+                m.kind_trails.push(Vec::new());
+                continue;
+            }
             let d = &p.kinds[k.index()];
             let (t, races) = m.trails(&d.handlers, &d.script, &d.origin, facts)?;
             let owner = ScriptOwner::Kind(m.kind_trails.len());

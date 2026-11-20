@@ -10,9 +10,7 @@
 //! interpreter's twin is ldh-interp assets.rs ▸ start_settings, legend.rs
 //! and stream.rs.
 
-use ldh_ir::ast::{
-    self, AssetData, AssetId, ExprKind, MapCells, Mutability, Name, RootField, SceneSetting,
-};
+use ldh_ir::ast::{self, AssetData, AssetId, ExprKind, MapCells, Name, RootField, SceneSetting};
 use ldh_ir::lir::{LegendSpawn, Operand, SceneMap, ShownMap};
 use ldh_tables::Scalar;
 use ldh_target::Profile;
@@ -41,39 +39,13 @@ fn setting<'a>(m: &Model<'a>, si: usize) -> Option<&'a ast::Expr> {
 }
 
 /// The maps scene `si`'s `map` setting can show, and the index that
-/// chooses among them at the scene's start: one named map and no index,
-/// or the elements of a top-level `let` array of named maps and the
-/// index into it. None for a scene with no `map`, or a value of another
-/// form.
+/// chooses among them at the scene's start (ldh-ir spawns.rs ▸
+/// `map_options`, which the slot groups' legend spawns read too).
 pub(crate) fn options<'a>(
     m: &Model<'a>,
     si: usize,
 ) -> Option<(Vec<AssetId>, Option<&'a ast::Expr>)> {
-    let e = setting(m, si)?;
-    match &e.kind {
-        ExprKind::Name(Name::Asset(a)) => Some((vec![*a], None)),
-        ExprKind::Index { base, index } => {
-            let ExprKind::Name(Name::Global(g)) = base.kind else {
-                return None;
-            };
-            let d = &m.p.globals[g.index()];
-            if d.mutability != Mutability::Let {
-                return None;
-            }
-            let ExprKind::Array(items) = &d.value.as_ref()?.kind else {
-                return None;
-            };
-            let maps = items
-                .iter()
-                .map(|i| match i.kind {
-                    ExprKind::Name(Name::Asset(a)) => Some(a),
-                    _ => None,
-                })
-                .collect::<Option<Vec<_>>>()?;
-            Some((maps, Some(index.as_ref())))
-        }
-        _ => None,
-    }
+    ldh_ir::spawns::map_options(m.p, &m.p.scenes[m.scenes[si].index()])
 }
 
 fn data<'a>(m: &Model<'a>, a: AssetId) -> Option<&'a ast::MapData> {
@@ -150,18 +122,6 @@ pub(crate) fn shown<'a>(
         }
     }
     Ok(Some(Shown { maps, pick }))
-}
-
-/// The slot groups scene `si`'s legends spawn into, in reading order, each
-/// map it can show in turn.
-pub(crate) fn legend_keys(m: &Model<'_>, si: usize) -> Vec<(usize, Option<ast::PoolId>)> {
-    options(m, si)
-        .map(|(maps, _)| maps)
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|a| data(m, a))
-        .flat_map(|d| d.spawns.iter().map(|s| (m.kind_ix(s.kind), s.pool)))
-        .collect()
 }
 
 /// Each scene's `ram` map shadow's bytes, if it has one: a named `ram`

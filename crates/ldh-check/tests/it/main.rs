@@ -93,6 +93,7 @@ mod hud_overlay;
 mod if_var;
 mod inline_tones;
 mod inout_shown;
+mod kind_never_spawned;
 mod kind_pools;
 mod left_out_text_defaults;
 mod legend_single;

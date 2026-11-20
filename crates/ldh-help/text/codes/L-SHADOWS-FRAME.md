@@ -4,6 +4,7 @@ actor Hero 8x8 sprite hero {
   dead: bool = false
   on press a { dead = true }
 }
+scene S { spawn Hero }
 ```
 
 ```ldh fixed
@@ -12,4 +13,5 @@ actor Hero 8x8 sprite hero {
   dead: bool = false
   on press a { dead = true; frame = slain }
 }
+scene S { spawn Hero }
 ```

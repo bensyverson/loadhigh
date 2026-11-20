@@ -26,7 +26,9 @@ mod json;
 mod layout;
 pub mod lir;
 mod ordered;
+pub mod reach;
 pub mod sav;
+pub mod spawns;
 mod trace;
 mod unique;
 

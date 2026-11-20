@@ -29,8 +29,9 @@ pub(crate) fn lower(
     let page = profile.ram_page;
     let shown = crate::scene_maps::shown_all(&m, profile)?;
     let boxes = crate::text_box::boxes(&m)?;
+    // A kind no scene can spawn has no trails (model.rs), so every spawn
+    // the code lowering meets has a slot group (code_waits.rs ▸ spawn).
     let statics = Statics::new(&m, page, profile.wram.start())?;
-    crate::unheld::refuse_unheld_spawns(&m, &statics)?;
     let camera = (statics.camera.as_ref())
         .map(|_| crate::camera::camera(&m, profile, &shown))
         .transpose()?;

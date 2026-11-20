@@ -26,6 +26,8 @@ fn diagnostics(name: &str, source: &str) -> Vec<Diagnostic> {
     let parses = [parse];
     let checked = ldh_check::check(&parses);
     let mut ds = checked.diagnostics.clone();
+    // The whole game's warnings, which the game check adds (W-KIND-NEVER-SPAWNED).
+    ds.extend(ldh_check::game_warnings(&checked));
     if !ds.iter().any(|d| d.severity == Severity::Error) {
         ds.extend(ldh_interp::constant_faults(&checked));
     }
@@ -142,6 +144,6 @@ fn every_code_page_example_gives_its_code_or_checks_clean() {
             }
         }
     }
-    assert_eq!(with_examples, 60, "the code pages with written examples");
+    assert_eq!(with_examples, 61, "the code pages with written examples");
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }

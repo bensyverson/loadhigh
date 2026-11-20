@@ -292,19 +292,8 @@ pub(crate) fn field_range(
     }
 }
 
-/// The expression a left-out argument's default stands for (a record
-/// field's, a union payload field's or a parameter's), elaborated in its
-/// declaration's scope.
-pub(crate) fn default_of<'p>(p: &'p ast::Program, d: &ast::DefaultOf) -> Option<&'p ast::Expr> {
-    match d {
-        ast::DefaultOf::Field(r, f) => p.records[r.index()].fields[f.index()].default.as_ref(),
-        ast::DefaultOf::Param(c, i) => p.callables[c.index()].params[i.index()].default.as_ref(),
-        ast::DefaultOf::Payload(u, v, f) => p.unions[u.index()].variants[v.index()].fields
-            [f.index()]
-        .default
-        .as_ref(),
-    }
-}
+/// The expression a left-out argument's default stands for (ldh-ir's).
+pub(crate) use ldh_ir::reach::default_of;
 
 /// What a place of type `t` with no initializer starts as, as its leaves'
 /// values (03 ▸ Records, Revision 203, and Unions, Revision 204; 04 ▸

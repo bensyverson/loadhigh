@@ -43,6 +43,7 @@ mod constant_ops;
 #[doc(hidden)]
 pub mod core_lang;
 mod counts;
+mod dead_kinds;
 mod decl_calls;
 mod decl_checks;
 mod decl_items;
@@ -209,6 +210,13 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     out.extend(decl_checks::check(program));
     out.extend(array_rule::check(program));
     out
+}
+
+/// The warnings only a whole game can have, which the game check
+/// ([`ParsedGame::check`]) adds to [`check`]'s: W-KIND-NEVER-SPAWNED for a
+/// kind no scene spawns (dead_kinds.rs). None for a refused program.
+pub fn game_warnings(checked: &Checked<'_>) -> Vec<Diagnostic> {
+    dead_kinds::check(checked)
 }
 
 /// Resolves and types the program `files` make up (already parsed; their

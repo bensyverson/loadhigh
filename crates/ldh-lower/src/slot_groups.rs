@@ -2,6 +2,7 @@
 //! slots, in walk order, with the scenes whose code can spawn into it.
 
 use ldh_ir::ast::{self, StmtKind};
+use ldh_ir::spawns::Filled;
 
 use crate::LowerError;
 use crate::model::Model;
@@ -35,58 +36,34 @@ pub(crate) fn spawn_in(s: &ast::Stmt) -> Option<&ast::Spawn> {
 /// The slot groups in walk order: kinds in declaration order, and within a
 /// kind its pools in declaration order, then its single slot; each with the
 /// scenes whose code can spawn into it (a scene's own scripts, and the
-/// scripts of every kind spawned there, each through every call it makes:
-/// reach.rs).
+/// scripts of every kind spawned there, each through every call it makes),
+/// or whose map's legend does: ldh-ir spawns.rs ▸ `scene_spawns`, the
+/// computation the checker's W-KIND-NEVER-SPAWNED reads (question 810).
+/// A pool passed to a callee that spawns into its parameter makes no
+/// group: the lowering refuses a spawn into a pool parameter (code_waits.rs
+/// ▸ spawn), and a spawn of a kind into one keeps the kind's single slot's
+/// key, as it always has.
 pub(crate) fn groups(m: &Model<'_>) -> Result<Vec<GroupSrc>, LowerError> {
     // (kind, pool) → scenes.
     let mut found: Vec<(GroupKey, Vec<usize>)> = Vec::new();
     // The groups some code's spawn (not a legend's) fills.
     let mut coded: Vec<GroupKey> = Vec::new();
-    for si in 0..m.scenes.len() {
-        let mut kinds_seen: Vec<usize> = Vec::new();
-        let mut work: Vec<&ast::Block> = m.scene_trails[si]
-            .iter()
-            .filter(|t| !t.is_branch())
-            .map(|t| t.block)
-            .collect();
-        // The scene's legend spawns first, then every spawn its code and
-        // its actors' code can make.
-        let mut spawned = crate::scene_maps::legend_keys(m, si);
-        loop {
-            for key in spawned.drain(..) {
-                match found.iter_mut().find(|(k, _)| *k == key) {
-                    Some((_, scenes)) if !scenes.contains(&si) => scenes.push(si),
-                    Some(_) => {}
-                    None => found.push((key, vec![si])),
-                }
-                if !kinds_seen.contains(&key.0) {
-                    kinds_seen.push(key.0);
-                    work.extend(
-                        m.kind_trails[key.0]
-                            .iter()
-                            .filter(|t| !t.is_branch())
-                            .map(|t| t.block),
-                    );
-                }
-            }
-            let Some(b) = work.pop() else {
-                break;
+    for (si, &scene) in m.scenes.iter().enumerate() {
+        for s in ldh_ir::spawns::scene_spawns(m.p, scene) {
+            let pool = match s.filled {
+                Filled::Pool(p) => Some(p),
+                Filled::Single | Filled::Param => None,
+                Filled::Passed(_) => continue,
             };
-            crate::reach::visit_reach(m.p, b, &mut |s| {
-                if let Some(spawn) = spawn_in(s)
-                    && let ast::Spawned::Kind(k) = spawn.kind
-                {
-                    let pool = match spawn.into {
-                        ast::SpawnTarget::Pool(p) => Some(p),
-                        _ => None,
-                    };
-                    let key = (m.kind_ix(k), pool);
-                    if !coded.contains(&key) {
-                        coded.push(key);
-                    }
-                    spawned.push(key);
-                }
-            });
+            let key = (m.kind_ix(s.kind), pool);
+            match found.iter_mut().find(|(k, _)| *k == key) {
+                Some((_, scenes)) if !scenes.contains(&si) => scenes.push(si),
+                Some(_) => {}
+                None => found.push((key, vec![si])),
+            }
+            if s.by_code && !coded.contains(&key) {
+                coded.push(key);
+            }
         }
     }
     // A kind's pools in declaration order, then its single slot, as the

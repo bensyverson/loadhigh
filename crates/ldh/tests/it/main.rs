@@ -19,6 +19,7 @@ mod cli_shot;
 mod cli_trace_fixtures;
 mod cli_trace_unions_bands;
 mod cli_warnings;
+mod dead_kinds;
 mod fixtures;
 mod fuzz;
 mod measure_cut_wait;

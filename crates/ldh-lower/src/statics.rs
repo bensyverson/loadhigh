@@ -457,37 +457,6 @@ fn trail_blocks<'a>(ts: &[crate::model::TrailSrc<'a>]) -> Vec<&'a ast::Block> {
         .collect()
 }
 
-/// Every statement of a block and its nested blocks, in order.
-pub(crate) fn visit(block: &ast::Block, f: &mut dyn FnMut(&ast::Stmt)) {
-    for s in block {
-        f(s);
-        match &s.kind {
-            StmtKind::If {
-                then, otherwise, ..
-            } => {
-                visit(then, f);
-                if let Some(o) = otherwise {
-                    visit(o, f);
-                }
-            }
-            StmtKind::Guard { otherwise, .. } => visit(otherwise, f),
-            StmtKind::Match { arms, .. } => arms.iter().for_each(|a| visit(&a.body, f)),
-            StmtKind::While { body, .. }
-            | StmtKind::Repeat { body, .. }
-            | StmtKind::For { body, .. }
-            | StmtKind::Suspend { body, .. }
-            | StmtKind::AllowTear(body)
-            | StmtKind::Cut { body, .. } => visit(body, f),
-            StmtKind::Race { branches, finally } | StmtKind::Par { branches, finally } => {
-                branches.iter().for_each(|b| visit(b, f));
-                if let Some(b) = finally {
-                    visit(b, f);
-                }
-            }
-            StmtKind::Spawn {
-                otherwise: Some(b), ..
-            } => visit(b, f),
-            _ => {}
-        }
-    }
-}
+/// Every statement of a block and its nested blocks, in order (ldh-ir's,
+/// shared with the checker).
+pub(crate) use ldh_ir::reach::visit;

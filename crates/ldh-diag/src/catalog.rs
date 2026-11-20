@@ -940,6 +940,12 @@ catalog! {
         "draw {glyph} by hand in {file} (gbcli font edit)",
         [("glyph", "É"), ("font", "talk"), ("base", "E"), ("mark", "U+0301"),
          ("gbcli", "the acute overlaps E at row 1"), ("file", "assets/fonts/talk.yaff")];
+    KindNeverSpawned = "W-KIND-NEVER-SPAWNED", Never,
+        "no scene can spawn actor {kind} (in its code, through an actor it spawns, or by its map's legend), so its code never runs",
+        "spawn {kind} from a scene, or delete it",
+        [("kind", "Shot")],
+        also "actor {kind} never runs: the program has no scene to spawn it",
+        [("kind", "Shot")];
     VarNeverMutated = "L-VAR-NEVER-MUTATED", Always,
         "var {name} is never written after its initializer",
         "declare it with let (ldh fix rewrites it)",
