@@ -32,6 +32,12 @@ impl<'a> Elab<'a, '_> {
         {
             return v.into_val(self, at, l, r);
         }
+        // An ordering refuses the pairs `==` refuses as two collections'
+        // (question 785 (a): one rule for places and comparisons; review
+        // rv169 F3), before they are read as integers.
+        if at.compares() && two_collections(&l.ty, &r.ty) {
+            return Equal::TwoAssets.into_val(self, at, l, r);
+        }
         // A typed index or row is its integer to every number rule.
         let (l, r) = (as_integer(l), as_integer(r));
         // A `Dir` under `* /` (and `*%`) is its unit `v2` (04:81), and
@@ -204,14 +210,7 @@ impl<'a> Elab<'a, '_> {
             (a, b) if map_handle(a) && map_handle(b) => {
                 Some(Equal::Of(Type::Asset(AssetKind::Map)))
             }
-            (Type::Row(x, _), Type::Row(y, _)) if x != y => Some(Equal::TwoAssets),
-            // An index is its own collection's (03 ▸ Arrays, Tables): beside
-            // a row or another collection's index it is refused, as a place
-            // of it refuses either (question 785).
-            (Type::Index(x, _), Type::Index(y, _)) if x != y => Some(Equal::TwoAssets),
-            (Type::Index(..), Type::Row(..)) | (Type::Row(..), Type::Index(..)) => {
-                Some(Equal::TwoAssets)
-            }
+            (a, b) if two_collections(a, b) => Some(Equal::TwoAssets),
             (Type::Tile(x), Type::Tile(y))
             | (Type::Frame(x), Type::Frame(y))
             | (Type::Anim(x), Type::Anim(y))
@@ -359,6 +358,20 @@ pub(super) fn refused_bits(at: &At, t: &Type) -> bool {
         matches!(t, Type::Scalar(s) if s.fixed())
     } else {
         !matches!(t, Type::Scalar(s) if s.integer())
+    }
+}
+
+/// Whether `a` and `b` are typed values of two collections, which no
+/// comparison takes: rows of two tables (question 408), and an index
+/// beside another collection's index or beside a row, since an index is
+/// its own collection's (03 ▸ Arrays, Tables) and a place of it refuses
+/// either (question 785 (a)). A cast says the author meant the numbers.
+fn two_collections(a: &Type, b: &Type) -> bool {
+    match (a, b) {
+        (Type::Row(x, _), Type::Row(y, _)) => x != y,
+        (Type::Index(x, _), Type::Index(y, _)) => x != y,
+        (Type::Index(..), Type::Row(..)) | (Type::Row(..), Type::Index(..)) => true,
+        _ => false,
     }
 }
 

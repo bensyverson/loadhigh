@@ -110,3 +110,22 @@ fn a_constant_payload_default_is_not_effectful() {
         |p| assert!(!ldh_lower::effectful_defaults(p)),
     );
 }
+
+/// Review rv169 F1: an actor field written with no default starts at its
+/// record's defaults at the spawn (04 ▸ Power-on), here one calling a
+/// proc. With the proc spawning the kind back, the checker's waits fact
+/// met the cycle (Timed) where the code saw none (Untimed), an internal
+/// error; that program is D-DEFAULT-SPAWNS-OWN-KIND now, and without the
+/// spawn the checker's fact and the code's agree, so the lowering stops,
+/// if at all, at a refusal by name.
+#[test]
+fn an_implied_record_default_calling_a_proc_is_no_internal_error() {
+    for field in ["r: Rec", "r: Rec[2]"] {
+        let text = format!(
+            "{HEAD}var made: u8 = 0\nscene S {{\n  spawn Shot(hp: 1) in shots\n  loop {{ yield }}\n}}\nstart S\nproc more() -> u8 {{\n  made = made + 1\n  return 3\n}}\nrecord Rec {{\n  k: u8 = more()\n}}\nactor Shot 8x8 {{\n  hp: u8 = 0\n  {field}\n  loop {{ yield }}\n}}\npool shots: Shot[1] recycle\n"
+        );
+        if let Err(e @ ldh_lower::LowerError::Internal(_)) = lower_text("p", &text) {
+            panic!("{field}: {e}");
+        }
+    }
+}

@@ -1,8 +1,10 @@
-//! D-INDEX-OF-EMPTY (review rv161 F3; question 786, provisional): a typed
-//! index counts the values below its collection's length (03 ▸ Arrays,
-//! Tables), so the index of a table with no rows, a pool of capacity 0 or
-//! a top-level array of length 0 has no value, and is refused wherever its
-//! type is written, through the arrays, rings and optionals around it.
+//! D-INDEX-OF-EMPTY (review rv161 F3; question 786 (a)): a typed index
+//! counts the values below its collection's length (03 ▸ Arrays, Tables),
+//! so the index of a table with no rows, a pool of capacity 0 or a
+//! top-level array of length 0 has no value, and neither has an empty
+//! table's `Row` (review rv169 F2; question 856 (a)); each is refused
+//! wherever its type is written, through the arrays, rings and optionals
+//! around it.
 //! The declarations' post-pass gives it (decl_checks.rs), as it gives
 //! D-TYPE-TOO-BIG over the same written types.
 
@@ -14,7 +16,8 @@ use crate::symbols::{Def, Symbols};
 use crate::ty::Ty;
 
 /// Every written type in `item` that is, under arrays, rings and
-/// optionals, the index of an empty collection, into `out`.
+/// optionals, the index of an empty collection or the row of an empty
+/// table, into `out`.
 pub(crate) fn written(
     syms: &Symbols<'_>,
     parse: &Parse,
@@ -30,8 +33,11 @@ pub(crate) fn written(
         let Ok(ty) = syms.resolve_type(t) else {
             continue;
         };
-        let Ty::Index(name, _) = base(&ty) else {
-            continue;
+        let (name, word) = match base(&ty) {
+            Ty::Index(name, _) => (name, "Index"),
+            // A table's row names are its index's twin (question 856 (a)).
+            Ty::Row(name, _) => (name, "Row"),
+            _ => continue,
         };
         let Some((owner, what)) = empty(syms, name) else {
             continue;
@@ -41,7 +47,7 @@ pub(crate) fn written(
             Code::IndexOfEmpty,
             parse.span(start, end),
             &[
-                ("ty", &format!("{name}.Index")),
+                ("ty", &format!("{name}.{word}")),
                 ("owner", &owner),
                 ("what", what),
             ],

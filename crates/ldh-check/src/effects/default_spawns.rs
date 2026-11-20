@@ -13,11 +13,15 @@
 //! slot, which the half-made actor holds); and every way a default runs
 //! code counts: a proc call, a record's or a call's left-out default, and
 //! another kind's spawn that leaves out a default of its own, through any
-//! depth. A spawn cannot be written in a default itself (`spawn` is a
-//! statement or a `let`'s value), so the report stands at the call,
-//! construction or spawn in the default that leads to one, naming the
-//! callable whose body spawns. A std member's body is not the program's,
-//! and it cannot name the program's kinds.
+//! depth. A field written with no default starts at its type's defaults,
+//! as if written `Q()` (04 ▸ Power-on; review rv169 F1), so those count
+//! as the field's default: a record's, an array element's, a nested
+//! record's, a union's first payload's. A spawn cannot be written in a
+//! default itself (`spawn` is a statement or a `let`'s value), so the
+//! report stands at the call, construction or spawn in the default that
+//! leads to one, or at the field for a default it is written without,
+//! naming the callable whose body spawns. A std member's body is not the
+//! program's, and it cannot name the program's kinds.
 //!
 //! The kinds each body can spawn, its callees' included, close over the
 //! call graph's components, callees first: linear in the bodies and
@@ -29,11 +33,14 @@ use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::Node;
 
-use super::body::{Body, BodyKind};
+use super::body::Body;
 use super::callables::{Context, head};
 use super::calls::Callee;
+use super::starts::Starts;
 use super::walk::preorder;
 use crate::components::components;
+use crate::program::CheckedProgram;
+use crate::ty::Ty;
 
 /// A set of kinds, one bit each, by their index among the kinds with a
 /// field default.
@@ -43,15 +50,45 @@ fn has(set: &Kinds, k: usize) -> bool {
     set[k / 64] & (1 << (k % 64)) != 0
 }
 
-/// Every D-DEFAULT-SPAWNS-OWN-KIND of the program.
-pub(super) fn check(ctx: &Context<'_, '_>) -> Vec<Diagnostic> {
-    let bodies = ctx.bodies;
-    let mut kinds: HashMap<&str, usize> = HashMap::new();
-    for b in bodies.iter().filter(|b| b.kind == BodyKind::Default) {
-        if let Some(a) = b.actor {
-            let next = kinds.len();
-            kinds.entry(a).or_insert(next);
+/// What a kind's field runs when a spawn leaves it out.
+enum Root {
+    /// Its written default's body.
+    Written(usize),
+    /// With none, the bodies of its type's defaults, and the construction
+    /// it stands for (`Q()`).
+    Implied(Vec<usize>, String),
+}
+
+/// A field of a kind whose start runs a default.
+struct FieldRoot<'a> {
+    kind: &'a str,
+    file: usize,
+    /// The field's declaration.
+    field: Node<'a>,
+    root: Root,
+}
+
+impl FieldRoot<'_> {
+    fn bodies(&self) -> &[usize] {
+        match &self.root {
+            Root::Written(j) => std::slice::from_ref(j),
+            Root::Implied(js, _) => js,
         }
+    }
+}
+
+/// Every D-DEFAULT-SPAWNS-OWN-KIND of the program.
+pub(super) fn check(
+    ctx: &Context<'_, '_>,
+    starts: &Starts<'_>,
+    program: &CheckedProgram<'_>,
+) -> Vec<Diagnostic> {
+    let bodies = ctx.bodies;
+    let roots = field_roots(starts, program);
+    let mut kinds: HashMap<&str, usize> = HashMap::new();
+    for r in &roots {
+        let next = kinds.len();
+        kinds.entry(r.kind).or_insert(next);
     }
     if kinds.is_empty() {
         return Vec::new();
@@ -67,7 +104,8 @@ pub(super) fn check(ctx: &Context<'_, '_>) -> Vec<Diagnostic> {
                 .collect()
         })
         .collect();
-    let reached = reached_from_defaults(bodies, &edges);
+    let from: Vec<usize> = roots.iter().flat_map(|r| r.bodies()).copied().collect();
+    let reached = reached_from(&from, &edges);
     let own: Vec<Vec<(usize, Node<'_>)>> = bodies
         .iter()
         .enumerate()
@@ -82,56 +120,118 @@ pub(super) fn check(ctx: &Context<'_, '_>) -> Vec<Diagnostic> {
     let sets = closed_sets(&edges, &own, kinds.len());
 
     let mut out = Vec::new();
-    for (j, b) in bodies.iter().enumerate() {
-        let (BodyKind::Default, Some(kind)) = (b.kind, b.actor) else {
-            continue;
-        };
-        let k = kinds[kind];
-        if !has(&sets[j], k) {
-            continue;
-        }
-        let first = ctx.locals[j]
-            .calls
-            .iter()
-            .filter(|c| c.callee != Callee::Ring)
-            .find_map(|c| {
-                let callee = ctx.callee_body(c)?;
-                has(&sets[callee], k).then_some((c, callee))
-            });
-        let Some((call, callee)) = first else {
-            continue;
+    for r in &roots {
+        let k = kinds[r.kind];
+        // The body the report follows down to its spawn, the call that
+        // leads there, and where it stands: a written default's call in its
+        // body, or the field itself.
+        let (callee, call, at) = match &r.root {
+            Root::Written(j) => {
+                let first = ctx.locals[*j]
+                    .calls
+                    .iter()
+                    .filter(|c| c.callee != Callee::Ring)
+                    .find_map(|c| {
+                        let callee = ctx.callee_body(c)?;
+                        has(&sets[callee], k).then_some((c, callee))
+                    });
+                let Some((c, callee)) = first else {
+                    continue;
+                };
+                (callee, head(c.node.text()), Some((c.node, &bodies[*j])))
+            }
+            Root::Implied(js, call) => match js.iter().find(|&&i| has(&sets[i], k)) {
+                Some(&i) => (i, call.clone(), None),
+                None => continue,
+            },
         };
         let Some((holder, spawn)) = spawner(&edges, &own, &sets, callee, k) else {
             continue;
         };
         let h = &bodies[holder];
         let line = h.line(spawn.range().0).to_string();
-        // starts.rs labels an actor's field default `the default of K.f`.
-        let field = b.label.strip_prefix("the default of ").unwrap_or(&b.label);
-        out.push(b.at(
-            Code::DefaultSpawnsOwnKind,
-            call.node,
-            &[
-                ("field", field),
-                ("call", &head(call.node.text())),
-                ("kind", kind),
-                ("line", &line),
-                ("proc", &h.label),
-            ],
-        ));
+        let name = r.field.words().next().map_or("", |w| w.text);
+        let field = format!("{}.{name}", r.kind);
+        let args = [
+            ("field", field.as_str()),
+            ("call", call.as_str()),
+            ("kind", r.kind),
+            ("line", line.as_str()),
+            ("proc", h.label.as_str()),
+        ];
+        out.push(match at {
+            Some((node, b)) => b.at(Code::DefaultSpawnsOwnKind, node, &args),
+            None => {
+                let (start, end) = r.field.range();
+                Diagnostic::from_catalog(
+                    Code::DefaultSpawnsOwnKind,
+                    program.files[r.file].span(start, end),
+                    &args,
+                )
+                .expect("08's template, filled with its holes")
+                .with_item(format!("the default of {field}"))
+            }
+        });
     }
     out
 }
 
-/// Which bodies an actor's field default can run, its own included.
-fn reached_from_defaults(bodies: &[Body<'_>], edges: &[Vec<usize>]) -> Vec<bool> {
-    let mut reached = vec![false; bodies.len()];
-    let mut stack: Vec<usize> = bodies
-        .iter()
-        .enumerate()
-        .filter(|(_, b)| b.kind == BodyKind::Default && b.actor.is_some())
-        .map(|(i, _)| i)
-        .collect();
+/// Each field of each kind, in source order, whose start runs a default:
+/// its written default, or with none its type's.
+fn field_roots<'a>(starts: &Starts<'a>, program: &CheckedProgram<'a>) -> Vec<FieldRoot<'a>> {
+    let mut out = Vec::new();
+    for (kind, file, fields) in starts.kinds() {
+        let sigs = program.symbols.kinds.get(kind).map(|s| &s.fields);
+        for (i, f) in fields.iter().enumerate() {
+            let root = match f.default {
+                Some(j) => Root::Written(j),
+                None => {
+                    let js = starts.implied(program, kind, i);
+                    match sigs.and_then(|s| s.get(i)) {
+                        Some(sig) if !js.is_empty() => {
+                            Root::Implied(js, written_as(program, &sig.ty))
+                        }
+                        _ => continue,
+                    }
+                }
+            };
+            out.push(FieldRoot {
+                kind,
+                file,
+                field: f.node,
+                root,
+            });
+        }
+    }
+    out
+}
+
+/// The construction a field of type `ty` with no default stands for:
+/// `Q()` for a record or an array of them, `U.A()` for a union, its first
+/// variant.
+fn written_as(program: &CheckedProgram<'_>, mut ty: &Ty) -> String {
+    while let Ty::Array(e, _) = ty {
+        ty = e;
+    }
+    match ty {
+        Ty::Union(n) => match program
+            .symbols
+            .unions
+            .get(n.as_str())
+            .and_then(|v| v.first())
+        {
+            Some(v) => format!("{n}.{}()", v.name),
+            None => format!("{n}()"),
+        },
+        Ty::Record(n) => format!("{n}()"),
+        _ => format!("{ty}()"),
+    }
+}
+
+/// Which bodies the bodies `from` can run, themselves included.
+fn reached_from(from: &[usize], edges: &[Vec<usize>]) -> Vec<bool> {
+    let mut reached = vec![false; edges.len()];
+    let mut stack = from.to_vec();
     while let Some(v) = stack.pop() {
         if std::mem::replace(&mut reached[v], true) {
             continue;

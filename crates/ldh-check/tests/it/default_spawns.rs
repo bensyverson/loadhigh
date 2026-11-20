@@ -223,3 +223,99 @@ fn a_record_default_constructed_in_the_script_is_clean() {
         "{MORE}record Q {{ b: u8 = more() }}\nactor Shot 8x8 {{\n  hp: u8 = 0\n  if hp == 1 {{\n    let q = Q()\n    hp = q.b\n  }}\n  loop {{ yield }}\n}}\npool shots: Shot[2]\n"
     ));
 }
+
+// ---- Implied defaults (review rv169 F1) -----------------------------------------
+
+/// A field written with no default starts at its type's defaults, as if
+/// written `Q()` (04 ▸ Power-on: "a record's fields at their defaults,
+/// recursively"; 03 ▸ Records), so the spawn that makes the actor runs
+/// them while it is half made. The report stands at the field, naming
+/// the construction it stands for.
+fn implied(line: u32, field: &str, call: &str, at: u32, proc: &str) -> String {
+    format!(
+        "{line}:3 D-DEFAULT-SPAWNS-OWN-KIND: the default of Shot.{field} runs {call}, which spawns another Shot at :{at} in {proc} before this one is made | give Shot.{field} a default that spawns nothing, and spawn the other Shot from Shot's script, which runs once this one is made"
+    )
+}
+
+/// `record Q` (line 11), its `b` defaulting to `more()`.
+const Q: &str = "record Q { b: u8 = more() }\n";
+
+#[test]
+fn a_record_field_with_no_default_is_followed() {
+    let src = format!(
+        "{MORE}{Q}actor Shot 8x8 {{\n  hp: u8 = 0\n  k: Q\n  loop {{ yield }}\n}}\npool shots: Shot[1] recycle\n"
+    );
+    assert_eq!(all(&src), [implied(14, "k", "Q()", 8, "proc more")]);
+}
+
+/// A kind none of whose fields is written with a default.
+#[test]
+fn a_kind_with_no_written_default_is_followed() {
+    let src = format!(
+        "{MORE}{Q}actor Shot 8x8 {{\n  hp: u8\n  k: Q\n  loop {{ yield }}\n}}\npool shots: Shot[2]\n"
+    );
+    assert_eq!(all(&src), [implied(14, "k", "Q()", 8, "proc more")]);
+}
+
+#[test]
+fn an_array_of_records_with_no_default_is_followed() {
+    let src = format!(
+        "{MORE}{Q}actor Shot 8x8 {{\n  hp: u8 = 0\n  k: Q[2]\n  loop {{ yield }}\n}}\npool shots: Shot[2]\n"
+    );
+    assert_eq!(all(&src), [implied(14, "k", "Q()", 8, "proc more")]);
+}
+
+/// `O.q` has no default either, so `O`'s start reaches `Q.b`.
+#[test]
+fn a_record_nested_in_a_record_is_followed() {
+    let src = format!(
+        "{MORE}{Q}record O {{ q: Q }}\nactor Shot 8x8 {{\n  hp: u8 = 0\n  k: O\n  loop {{ yield }}\n}}\npool shots: Shot[2]\n"
+    );
+    assert_eq!(all(&src), [implied(15, "k", "O()", 8, "proc more")]);
+}
+
+/// A union starts at its first variant, with its payload's defaults.
+#[test]
+fn a_unions_first_payload_is_followed() {
+    let src = format!(
+        "{MORE}union U {{ A(b: u8 = more()), B }}\nactor Shot 8x8 {{\n  hp: u8 = 0\n  k: U\n  loop {{ yield }}\n}}\npool shots: Shot[2]\n"
+    );
+    assert_eq!(all(&src), [implied(14, "k", "U.A()", 8, "proc more")]);
+}
+
+/// `Shot.k` spawns a `Jet`, leaving out `Jet.q`, which has no default:
+/// `Q.b` runs there and spawns a `Shot`. Each kind's defaults reach a
+/// spawn of its own kind.
+#[test]
+fn another_kinds_left_out_field_with_no_default_is_followed() {
+    let src = format!(
+        "{MORE}{Q}proc launch() -> u8 {{\n  spawn Jet() in jets\n  return 1\n}}\nactor Jet 8x8 {{\n  q: Q\n  loop {{ yield }}\n}}\n{}pool shots: Shot[2]\npool jets: Jet[2]\n",
+        SHOT.replace("more()", "launch()")
+    );
+    let got: Vec<String> = diags(&src)
+        .iter()
+        .map(|d| format!("{}:{} {}", d.primary.line, d.primary.col, d.message))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            "17:3 the default of Jet.q runs Q(), which spawns another Jet at :13 in proc launch before this one is made",
+            "22:11 the default of Shot.k runs launch(), which spawns another Shot at :8 in proc more before this one is made",
+        ]
+    );
+}
+
+#[test]
+fn a_record_field_whose_defaults_spawn_nothing_is_clean() {
+    clean(
+        "proc three() -> u8 {\n  return 3\n}\nrecord Q { b: u8 = three() }\nactor Shot 8x8 {\n  hp: u8 = 0\n  k: Q\n  r: Q[2]\n  loop { yield }\n}\npool shots: Shot[2]\n",
+    );
+}
+
+/// The field's own default gives `b`, so `Q.b`'s never runs there.
+#[test]
+fn a_written_default_that_gives_the_field_is_clean() {
+    clean(&format!(
+        "{MORE}{Q}actor Shot 8x8 {{\n  hp: u8 = 0\n  k: Q = Q(b: 1)\n  loop {{ yield }}\n}}\npool shots: Shot[2]\n"
+    ));
+}

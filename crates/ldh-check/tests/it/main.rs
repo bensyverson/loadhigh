@@ -202,6 +202,7 @@ mod rv157_probes;
 mod rv15_probes;
 mod rv161_fixes;
 mod rv161_probes;
+mod rv169_fixes;
 mod rv169_probes;
 mod rv16_probes;
 mod rv17_fixes;

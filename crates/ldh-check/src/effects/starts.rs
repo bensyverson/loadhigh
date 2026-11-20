@@ -35,9 +35,18 @@ pub(crate) struct Starts<'a> {
     /// The index among the bodies of the body of `defaults.list[0]`; the
     /// actors' field defaults follow those.
     base: usize,
-    /// Each actor kind's fields, in declaration order: its default's body
-    /// index, if it has one.
-    actors: HashMap<&'a str, Vec<Option<usize>>>,
+    /// Each actor kind's file and fields, in declaration order.
+    actors: HashMap<&'a str, (usize, Vec<KindField<'a>>)>,
+    /// The actor kinds, in file and source order.
+    order: Vec<&'a str>,
+}
+
+/// A field of an actor kind.
+pub(crate) struct KindField<'a> {
+    /// Its declaration, `k: Q = Q()`.
+    pub node: Node<'a>,
+    /// Its default's body index, if it is written with one.
+    pub default: Option<usize>,
 }
 
 impl<'a> Starts<'a> {
@@ -64,6 +73,7 @@ impl<'a> Starts<'a> {
             })
             .collect();
         let mut actors = HashMap::new();
+        let mut order = Vec::new();
         for (file, parse) in program.files.iter().enumerate() {
             for item in parse.file().items().filter(|i| i.kind == ItemKind::Actor) {
                 let Some(name) = item.name().map(|n| n.text) else {
@@ -73,24 +83,28 @@ impl<'a> Starts<'a> {
                 if actors.contains_key(name) {
                     continue;
                 }
-                let slots = item
+                let fields = item
                     .fields()
                     .into_iter()
                     .map(|f| {
-                        let expr = f.default()?.syntax();
-                        let field = f.name().map_or("", |n| n.text);
-                        let label = format!("the default of {name}.{field}");
-                        bodies.push(body(parse, file, expr, name, Some(name), label));
-                        Some(base + bodies.len() - 1)
+                        let default = f.default().map(|e| {
+                            let field = f.name().map_or("", |n| n.text);
+                            let label = format!("the default of {name}.{field}");
+                            bodies.push(body(parse, file, e.syntax(), name, Some(name), label));
+                            base + bodies.len() - 1
+                        });
+                        KindField { node: f.0, default }
                     })
                     .collect();
-                actors.insert(name, slots);
+                actors.insert(name, (file, fields));
+                order.push(name);
             }
         }
         let starts = Starts {
             defaults,
             base,
             actors,
+            order,
         };
         (starts, bodies)
     }
@@ -130,19 +144,19 @@ impl<'a> Starts<'a> {
         let Some(kind) = n.words().nth(1).map(|w| w.text) else {
             return Vec::new();
         };
-        let (Some(slots), Some(sig)) = (self.actors.get(kind), program.symbols.kinds.get(kind))
+        let (Some((_, fields)), Some(sig)) =
+            (self.actors.get(kind), program.symbols.kinds.get(kind))
         else {
             return Vec::new();
         };
         let given = given(&sig.fields, &args_of(n));
         let mut out = Vec::new();
-        for ((slot, field), given) in slots.iter().zip(&sig.fields).zip(given) {
-            match (given, slot) {
+        for ((field, given), i) in fields.iter().zip(given).zip(0..) {
+            match (given, field.default) {
                 (true, _) => {}
-                (false, Some(j)) => out.push(*j),
+                (false, Some(j)) => out.push(j),
                 (false, None) => {
-                    for i in self.defaults.of_type(program, &field.ty).iter() {
-                        let j = self.base + i;
+                    for j in self.implied(program, kind, i) {
                         if !out.contains(&j) {
                             out.push(j);
                         }
@@ -151,6 +165,34 @@ impl<'a> Starts<'a> {
             }
         }
         out
+    }
+
+    /// The actor kinds, in file and source order, each with its file and
+    /// fields.
+    pub fn kinds(&self) -> impl Iterator<Item = (&'a str, usize, &[KindField<'a>])> + '_ {
+        self.order.iter().map(|&k| {
+            let (file, fields) = &self.actors[k];
+            (k, *file, fields.as_slice())
+        })
+    }
+
+    /// The default bodies field `i` of actor kind `kind`, written with no
+    /// default, starts at: its type's defaults, as if written `Q()`
+    /// (start_reach.rs ▸ of_type), which a spawn that leaves it out runs.
+    pub fn implied(&self, program: &CheckedProgram<'a>, kind: &str, i: usize) -> Vec<usize> {
+        let Some(field) = program
+            .symbols
+            .kinds
+            .get(kind)
+            .and_then(|s| s.fields.get(i))
+        else {
+            return Vec::new();
+        };
+        self.defaults
+            .of_type(program, &field.ty)
+            .iter()
+            .map(|d| self.base + d)
+            .collect()
     }
 }
 

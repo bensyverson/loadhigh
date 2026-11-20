@@ -90,7 +90,7 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
     };
     diags.extend(callables::check(&ctx, &cycles));
     diags.extend(emit_cycles::check(&ctx));
-    diags.extend(default_spawns::check(&ctx));
+    diags.extend(default_spawns::check(&ctx, &env.starts, program));
     let killable = refwait::killable(program, &bodies, &locals);
     let tearing = budget::tearing_scenes(program);
     let mut stale_refs = HashSet::new();
