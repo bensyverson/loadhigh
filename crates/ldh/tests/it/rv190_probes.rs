@@ -1,0 +1,279 @@
+//! Review rv190's probes of leaf h22o4w (`power_cycle` and a sprite's part
+//! on `ldh test --on rom`), as rv162_probes.rs runs the two sides.
+
+use std::path::Path;
+
+use ldh_interp::{Control, RomOutcome, STEPS_PER_TICK, TestOptions, TestReport, run_tests_on};
+
+use crate::rv102_probes::gbcli;
+
+/// The interpreter's run of `game`'s tests beside the ROM built from
+/// `rom_src`.
+fn beside(name: &str, game: &str, rom_src: &str) -> Option<Vec<TestReport>> {
+    let bin = gbcli()?;
+    let work = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("rv190-{name}"));
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).unwrap();
+    let parse = |text: &str| vec![ldh_syntax::check("g.ldh", text)];
+    let mparses = parse(rom_src);
+    let mchecked = ldh_check::check(&mparses);
+    let mtyped = mchecked.runnable().expect("the ROM's source checks");
+    let (lir, asm) =
+        ldh::build::lower_and_emit(&bin, "g.ldh", &mchecked, &ldh_opt::Passes::default()).unwrap();
+    let rom = work.join("g.gb");
+    if let Err(e) = ldh_gbcli::build_asm(&bin, &work.join("build"), &asm, &rom) {
+        panic!("{e:?}");
+    }
+    let mut companion =
+        ldh::test_rom::RomCompanion::new("g.ldh", &bin, &work, &rom, &lir, mtyped).unwrap();
+    let parses = parse(game);
+    let checked = ldh_check::check(&parses);
+    assert!(checked.runnable().is_some(), "the game checks");
+    let options = TestOptions {
+        only: None,
+        step_budget: STEPS_PER_TICK,
+    };
+    let run = run_tests_on(
+        &checked,
+        &options,
+        &mut || Control::Go,
+        Some(&mut companion),
+    )
+    .unwrap();
+    Some(run.reports)
+}
+
+/// A button held across a power cycle: gbcli keeps the key held; the
+/// interpreter's harness keeps it held.
+const EDGE: &str = "game G { target: dmg, edition: 1 }
+var down: u8 = 0
+var n: u8 = 0
+scene S {
+  every frame {
+    n +%= 1
+    if held.a { down +%= 1 }
+  }
+  loop { yield }
+}
+start S
+test E \"held across a cycle\" {
+  hold a for 3
+  press a
+  power_cycle
+  tick 3
+  expect down == 3
+  release a
+  tick 2
+  expect down == 3
+}
+";
+
+#[test]
+fn a_button_held_through_a_power_cycle_agrees() {
+    let Some(r) = beside("edge", EDGE, EDGE) else {
+        eprintln!("skipped: no gbcli");
+        return;
+    };
+    assert_eq!(r[0].rom, Some(RomOutcome::Agreed), "{:?}", r[0]);
+}
+
+/// A test `in` a scene other than `start`: the interpreter's power cycle
+/// goes to the start scene; the ROM was built to power on in the test's.
+const OTHER: &str = "game G { target: dmg, edition: 1 }
+var n: u8 = 0
+scene A {
+  every frame { n +%= 1 }
+  loop { yield }
+}
+scene B {
+  every frame { n +%= 2 }
+  loop { yield }
+}
+start A
+test O \"cycle in B\" in B {
+  tick 2
+  power_cycle
+  tick 2
+  expect n == 2
+}
+";
+
+#[test]
+#[ignore = "red probe: review rv190 F1"]
+fn a_power_cycle_in_a_test_in_another_scene_agrees() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli");
+        return;
+    };
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("rv190-other-cli");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("p.ldh"), OTHER).unwrap();
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_ldh"))
+        .args([
+            "test",
+            dir.join("p.ldh").to_str().unwrap(),
+            "--on",
+            "both",
+            "--json",
+        ])
+        .env("LDH_GBCLI", &bin)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    let v: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
+    assert_eq!(v["result"]["tests"][0]["rom"]["status"], "pass", "{v}");
+}
+
+/// The same pixel art test_on_rom_parts.rs draws.
+fn art(dir: &Path) {
+    let head =
+        "format gbcli-pixels 1\ncolor . clear\ncolor 1 #aaaaaa\ncolor 2 #555555\ncolor 3 #000000\n";
+    let mut lead = String::new();
+    let mut hat = String::new();
+    for who in 0..2 {
+        for y in 0..32 {
+            for frame in 0..2 {
+                let row = match (who, frame, y % 4) {
+                    (0, _, 0) => "3......3333.....",
+                    (0, 0, _) => "1.2.3.1.1.2.3.1.",
+                    (0, _, _) => "11..22..33..11..",
+                    (_, _, 0) => "2222....3333....",
+                    (_, 0, _) => "12121212.3.3.3.3",
+                    _ => "3.2.1.3.2.1.3.2.",
+                };
+                lead.push_str(row);
+            }
+            hat.push_str(if y < 3 {
+                "2233223322332233"
+            } else {
+                "................"
+            });
+            hat.push_str("................");
+            lead.push('\n');
+            hat.push('\n');
+        }
+    }
+    std::fs::write(
+        dir.join("lead.pixels"),
+        format!("{head}size 32 64\nrows 0 0\n{lead}"),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("hat.pixels"),
+        format!("{head}size 32 64\nrows 0 0\n{hat}"),
+    )
+    .unwrap();
+}
+
+/// `ldh test --on both --json` on `source`: each test's status, ROM status
+/// and ROM message.
+fn on_both(name: &str, source: &str) -> Option<Vec<(String, String, String)>> {
+    let bin = gbcli()?;
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("rv190-{name}-cli"));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    art(&dir);
+    std::fs::write(dir.join("p.ldh"), source).unwrap();
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_ldh"))
+        .args([
+            "test",
+            dir.join("p.ldh").to_str().unwrap(),
+            "--on",
+            "both",
+            "--json",
+        ])
+        .env("LDH_GBCLI", &bin)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    let v: serde_json::Value = serde_json::from_str(text.trim())
+        .unwrap_or_else(|e| panic!("{e}: {text} {}", String::from_utf8_lossy(&out.stderr)));
+    let tests = v["result"]["tests"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{v}"));
+    Some(
+        tests
+            .iter()
+            .map(|t| {
+                (
+                    t["status"].as_str().unwrap_or("").to_owned(),
+                    t["rom"]["status"].as_str().unwrap_or("").to_owned(),
+                    t["rom"]["message"].to_string(),
+                )
+            })
+            .collect(),
+    )
+}
+
+/// A part set in a scene with no actor of the sprite, a change across
+/// `goto`, then a cycle: parts compared every tick.
+const SCENES: &str = "game P { target: dmg, edition: 1 }
+sprite lead 16x32 from \"lead.pixels\" (rest, sing)
+  part who (a, b)
+  part hat from \"hat.pixels\" (cap, bare)
+actor Singer 16x32 sprite lead { }
+scene Quiet {
+  wait 1
+  lead.hat = .bare
+  wait 2
+  goto Loud
+}
+scene Loud {
+  spawn Singer(pos: (16, 24))
+  wait 1
+  lead.who = .b
+  loop { yield }
+}
+start Quiet
+test Q \"parts across scenes\" {
+  tick 3
+  expect lead.hat == .bare
+  tick 12
+  expect lead.who == .b && lead.hat == .bare
+  power_cycle
+  expect lead.who == .a && lead.hat == .cap
+  tick 1
+  expect lead.who == .a && lead.hat == .cap
+  tick 20
+  expect lead.who == .b && lead.hat == .bare
+}
+";
+
+#[test]
+fn parts_across_scenes_and_a_power_cycle_agree() {
+    let Some(r) = on_both("scenes", SCENES) else {
+        eprintln!("skipped: no gbcli");
+        return;
+    };
+    assert_eq!(r[0], ("pass".into(), "pass".into(), "null".into()), "{r:?}");
+}
+
+/// A test's own write of a part: the record's variant changes with no poke
+/// able to carry it, so the ROM side must skip the test, never pass it.
+const WRITES_A_PART: &str = "game P { target: dmg, edition: 1 }
+sprite lead 16x32 from \"lead.pixels\" (rest, sing)
+  part who (a, b)
+  part hat from \"hat.pixels\" (cap, bare)
+actor Singer 16x32 sprite lead { }
+scene S {
+  spawn Singer(pos: (16, 24))
+  loop { yield }
+}
+start S
+test W \"a test sets a part\" {
+  tick 2
+  set lead.who = .b
+  tick 4
+  expect lead.who == .b
+}
+";
+
+#[test]
+fn a_tests_own_write_of_a_part_is_never_a_rom_pass() {
+    let Some(r) = on_both("write", WRITES_A_PART) else {
+        eprintln!("skipped: no gbcli");
+        return;
+    };
+    assert_eq!(r[0].1, "skipped", "{r:?}");
+}
