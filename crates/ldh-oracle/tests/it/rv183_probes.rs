@@ -74,7 +74,6 @@ start S
 /// glyphs, which the interpreter shows; the ROM's TsFits wants 3 cells
 /// for the hole and drops it (or the lowering refuses the template).
 #[test]
-#[ignore = "red probe: review rv183 F2 (a stored template's last hole is cut at its widest, within 128)"]
 fn rv183_f2_stored_template_whose_widest_passes_128() {
     let x = "ABCDE ".repeat(21);
     let src = format!(
@@ -171,4 +170,67 @@ scene S {
 start S
 "#;
     agree("rv183-two", src, 16, 7, &[0, 1, 2, 3, 4, 5]);
+}
+
+/// `say q` of a stored template `tpl` (its holes read when shown from
+/// `vars`): the interpreter shows every glyph; the ROM must too while
+/// the whole is within 128.
+fn say_stored(name: &str, vars: &str, tpl: &str) {
+    let src = format!(
+        r#"game Rv183Desc {{ target: dmg, edition: 1 }}
+{vars}
+var q: text = "{tpl}"
+var step: u8 = 0
+scene S {{
+  messages rows 4 at row 14
+  wait 1
+  await say q speed max
+  step = 1
+  loop {{ yield }}
+}}
+start S
+"#
+    );
+    agree(name, &src, 14, 3, &[0, 1, 2]);
+}
+
+/// A `u16` hole of one digit after 126 glyphs (its widest is five cells).
+#[test]
+fn rv183_f2_a_u16_hole_in_a_stored_template_within_128() {
+    let x = "ABCDE ".repeat(21);
+    say_stored("rv183-f2u16", "var w: u16 = 7", &format!("{x}{{w}}"));
+}
+
+/// A `u16` hole padded to a width, 128 glyphs in all.
+#[test]
+fn rv183_f2_a_u16_hole_with_a_width_fills_128_exactly() {
+    let x = "ABCDE ".repeat(20);
+    say_stored(
+        "rv183-f2u16w",
+        "var w: u16 = 4660",
+        &format!("{x}ABC{{w:5}}"),
+    );
+}
+
+/// A fixed-point hole (widest eight cells) showing three, after 124.
+#[test]
+fn rv183_f2_a_fixed_hole_in_a_stored_template_within_128() {
+    let x = "ABCDE ".repeat(20);
+    say_stored("rv183-f2fx", "var f: fx = 1.5", &format!("{x}ABCD{{f}}"));
+}
+
+/// The same with a negative value, 128 glyphs exactly.
+#[test]
+fn rv183_f2_a_negative_fixed_hole_fills_128_exactly() {
+    let x = "ABCDE ".repeat(20);
+    say_stored("rv183-f2fxn", "var f: fx = -0.5", &format!("{x}ABCD{{f}}"));
+}
+
+/// A stored text nested in a stored template, a `u8` hole after it: the
+/// nested text shows 126 glyphs.
+#[test]
+fn rv183_f2_a_nested_stored_text_then_a_hole_within_128() {
+    let x = "ABCDE ".repeat(20);
+    let vars = format!("var n: u8 = 5\nvar p: text = \"{x}ABCDE{{n}}\"");
+    say_stored("rv183-f2nest", &vars, "{p}{n}");
 }

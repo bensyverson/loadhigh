@@ -62,13 +62,13 @@ TextShow::
 	and a
 	jr z, .done
 	dec a
-	jr z, .lit
+	jp z, .lit
 	dec a
-	jr z, .u8
+	jp z, .u8
 	dec a
-	jr z, .u16
+	jp z, .u16
 	dec a
-	jr z, .text
+	jp z, .text
 	dec a
 	jp z, .name
 	dec a
@@ -115,7 +115,16 @@ TextShow::
 	push hl
 .u8at                       ; DE = the byte, the walk's place pushed
 IF DEF(TEXT_U8)
+	ld a, [de]              ; the cells it takes: its digits, not its widest
+	cp 10
+	ld a, 1
+	jr c, .u8n
+	ld a, [de]
+	cp 100
+	ld a, 2
+	jr c, .u8n
 	ld a, 3
+.u8n
 	call TsFits
 	jr c, .stop
 	ld a, [de]
@@ -134,12 +143,46 @@ ENDC
 .u16at                      ; DE = the value, A = its width
 IF DEF(TEXT_U16)
 	push af
-	cp 5
+	ld a, [de]
+	ld l, a
+	inc de
+	ld a, [de]
+	dec de
+	ld h, a                 ; HL = the value; B = its digits
+	ld b, 1
+	ld a, l
+	sub 10
+	ld a, h
+	sbc 0
+	jr c, .u16d
+	inc b
+	ld a, l
+	sub 100
+	ld a, h
+	sbc 0
+	jr c, .u16d
+	inc b
+	ld a, l
+	sub LOW(1000)
+	ld a, h
+	sbc HIGH(1000)
+	jr c, .u16d
+	inc b
+	ld a, l
+	sub LOW(10000)
+	ld a, h
+	sbc HIGH(10000)
+	jr c, .u16d
+	inc b
+.u16d
+	pop af
+	push af                 ; A = the width: the cells are the more
+	cp b
 	jr nc, .wide
-	ld a, 5
+	ld a, b
 .wide
 	call TsFits
-	jr c, .stop16
+	jp c, .stop16
 	ld a, [de]
 	ld c, a
 	inc de
@@ -149,11 +192,11 @@ IF DEF(TEXT_U16)
 	call TextU16
 ENDC
 	pop hl
-	jr .next
+	jp .next
 IF DEF(TEXT_U16)
 .stop16
 	pop af
-	jr .stop
+	jp .stop
 ENDC
 
 .text
@@ -267,8 +310,15 @@ IF DEF(TEXT_FIXED)
 	ldh a, [hFixW]
 	call TsFits
 	pop bc
+	jr nc, .fixshow
+	; Less room than its widest: shown into the stack to count its cells.
+	ldh a, [hFixW]
+	call TsDry
 	jp c, .stop
+	jr .fixed_done
+.fixshow
 	call TextFixed
+.fixed_done
 	pop hl
 ENDC
 	jp .next
@@ -282,6 +332,62 @@ ENDC
 	sub e
 	ld d, a
 	jr .fixedat
+
+IF DEF(TEXT_FIXED)
+DEF DRY_CELLS EQU 32
+
+; B = a fixed-point format's kind, C = its number, hFixRaw = the value,
+; A = its widest cells: its glyphs shown at hTextPtr if all fit before
+; hTextEnd, else carry and nothing shown. They are written into the stack
+; first, so that a hole showing less than its widest is drawn whole near
+; the end of the buffer; one whose widest passes DRY_CELLS cells is
+; refused (carry) when it does not fit as its widest. A, BC, DE, HL die.
+TsDry:
+	cp DRY_CELLS + 1
+	jr c, .count
+	scf
+	ret
+.count
+	ldh a, [hTextPtr]
+	ld e, a
+	ldh a, [hTextPtr + 1]
+	ld d, a                 ; DE = the real end, which TextFixed keeps
+	add sp, -DRY_CELLS
+	ld hl, sp + 0
+	ld a, l
+	ldh [hTextPtr], a
+	ld a, h
+	ldh [hTextPtr + 1], a
+	call TextFixed
+	ld hl, sp + 0
+	ldh a, [hTextPtr]
+	sub l
+	ld c, a                 ; C = the cells it took
+	ld a, e
+	ldh [hTextPtr], a
+	ld a, d
+	ldh [hTextPtr + 1], a
+	ld a, c
+	call TsFits
+	ld b, 1
+	jr c, .done
+	dec b
+.copy
+	ld a, [hl+]
+	ld [de], a
+	inc de
+	dec c
+	jr nz, .copy
+	ld a, e
+	ldh [hTextPtr], a
+	ld a, d
+	ldh [hTextPtr + 1], a
+.done
+	add sp, DRY_CELLS
+	ld a, b
+	rra                     ; carry = not shown
+	ret
+ENDC
 
 ; A = glyphs: carry when fewer cells than that are left before hTextEnd.
 ; A and B die; C, D, E, H and L kept.
