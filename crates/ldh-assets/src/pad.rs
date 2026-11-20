@@ -113,14 +113,20 @@ pub fn pad_text(text: &str, pad: Pad) -> Result<String, String> {
         out.push('\n');
     }
     for (x, y, rows) in &blocks {
-        let (band, within) = (y / pad.height, y % pad.height);
-        if within + rows.len() as u32 > pad.height {
-            return Err(format!("the block at {x},{y} crosses a frame row"));
-        }
-        out.push_str(&format!("\nrows {x} {}\n", band * pad.padded + within));
-        for r in rows {
-            out.push_str(r);
-            out.push('\n');
+        // gbcli lays rows out by the frame size in the file's name, which
+        // need not be the declaration's, so a block is split where it
+        // crosses one of the declared frame rows.
+        let mut part = 0;
+        while part < rows.len() {
+            let at = y + part as u32;
+            let (band, within) = (at / pad.height, at % pad.height);
+            let take = ((pad.height - within) as usize).min(rows.len() - part);
+            out.push_str(&format!("\nrows {x} {}\n", band * pad.padded + within));
+            for r in &rows[part..part + take] {
+                out.push_str(r);
+                out.push('\n');
+            }
+            part += take;
         }
     }
     let gap: String = std::iter::repeat_n(clear, width as usize).collect();

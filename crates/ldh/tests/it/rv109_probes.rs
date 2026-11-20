@@ -86,7 +86,6 @@ fn rv109_a_plainly_named_16x24_sheet_pads() {
 /// row: pad_text refuses ("crosses a frame row") and the conversion
 /// fails, though the art and the declaration are sound.
 #[test]
-#[ignore = "rv109 F2: a file name's frame size, not the declaration's, lays out the text pad.rs pads"]
 fn rv109_a_sheet_whose_file_name_gives_another_frame_size_pads() {
     if gbcli().is_none() {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
@@ -96,4 +95,67 @@ fn rv109_a_sheet_whose_file_name_gives_another_frame_size_pads() {
     let path = two_frames(&dir, "two.16x16.png");
     let art = convert(&path, &dir.join("work"));
     assert!(art.is_ok(), "{:?}", art.err());
+}
+
+/// A `w`x`h` sheet of 8x8 frames, shade 1 throughout, written to
+/// `dir/big.png` and converted as an 8x8 sprite sheet.
+fn big_sheet(name: &str, w: u16, h: u16) -> Result<ldh_interp::Art, ldh_assets::AssetError> {
+    let dir = scratch(name);
+    let path = dir.join("big.png");
+    let shades = vec![1u8; w as usize * h as usize];
+    fs::write(&path, ldh_assets::png::encode(w, h, &shades)).unwrap();
+    let src = format!(
+        "game G {{ target: dmg, edition: 1 }}
+sprite big 8x8 from \"{}\" (a)
+scene S {{
+  wait 1
+}}
+start S
+",
+        path.display()
+    );
+    ldh_assets::convert(&gbcli().unwrap(), &plan_of(&src, "."), &dir.join("work"))
+}
+
+/// Suspicion: padding doubles 8-pixel frame heights. Not a defect: 8x8
+/// frames become 8x16 objects by design (question 565), one clear tile
+/// under each; the sheet's height in tiles doubles.
+#[test]
+fn rv109_padding_doubles_8_pixel_frames_by_design() {
+    if gbcli().is_none() {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    }
+    let art = big_sheet("dbl", 8, 32).expect("converts");
+    assert_eq!(art.images["big"].asset.height, 8);
+}
+
+/// Suspicion: gbcli's pixel text caps a side at 1024. Confirmed: an 8x640
+/// sheet (a legal PNG) pads to 8x1280 and gbcli refuses the padded text
+/// ("an image is 1 to 1024 pixels a side"). Whether to split such a sheet,
+/// or refuse it up front, is a product call, so this stays a red probe.
+#[test]
+#[ignore = "rv109: a sheet whose padded height passes gbcli's 1024-pixel pixel-text cap fails"]
+fn rv109_a_padded_sheet_taller_than_1024_pixels_converts() {
+    if gbcli().is_none() {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    }
+    let art = big_sheet("tall", 8, 640);
+    assert!(art.is_ok(), "{:?}", art.err());
+}
+
+/// The width cap is gbcli's own, on the PNG too (pixel text of any sheet
+/// wider than 1024 is refused by the `pixels` op), padded or not.
+#[test]
+fn rv109_a_sheet_wider_than_1024_pixels_is_gbclis_refusal() {
+    if gbcli().is_none() {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    }
+    let art = big_sheet("wide", 1032, 8);
+    assert!(
+        format!("{:?}", art.err()).contains("1024 pixels a side"),
+        "refused by gbcli's pixel-text cap"
+    );
 }

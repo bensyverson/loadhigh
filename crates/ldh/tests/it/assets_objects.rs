@@ -275,9 +275,27 @@ rows 0 24
     assert_eq!(ldh_assets::pad::pad_text(canonical, pad), Ok(expected));
 }
 
+/// gbcli lays a sheet's rows out by the frame size in its file name, so
+/// a block may cross the declared frame rows (rv109 F2): it is split at
+/// them, each part moved to its own frame's padded place.
+#[test]
+fn padding_splits_a_block_that_crosses_frame_rows() {
+    let pad = ldh_assets::Pad {
+        width: 8,
+        height: 8,
+        padded: 16,
+    };
+    let across = "format gbcli-pixels 1\nsize 8 16\ncolor . clear\ncolor 0 #aaaaaa\n\nrows 0 4\n"
+        .to_owned()
+        + &"00000000\n".repeat(8);
+    let out = ldh_assets::pad::pad_text(&across, pad).expect("pads");
+    let rows = "00000000\n".repeat(4);
+    assert!(out.contains(&format!("\nrows 0 4\n{rows}")), "{out}");
+    assert!(out.contains(&format!("\nrows 0 16\n{rows}")), "{out}");
+}
+
 /// A canonical text's own `clear` entry is the padding's, and a layout
-/// the padding cannot move (a block across two frame rows, or tiles) is
-/// refused, not guessed at.
+/// the padding cannot move (tiles) is refused, not guessed at.
 #[test]
 fn padding_reuses_the_clear_entry_and_refuses_what_it_cannot_move() {
     let pad = ldh_assets::Pad {
@@ -294,9 +312,6 @@ fn padding_reuses_the_clear_entry_and_refuses_what_it_cannot_move() {
         out.ends_with(&format!("rows 0 8\n{}", "........\n".repeat(8))),
         "{out}"
     );
-    let across = "format gbcli-pixels 1\nsize 8 16\ncolor 0 #aaaaaa\n\nrows 0 4\n".to_owned()
-        + &"00000000\n".repeat(8);
-    assert!(ldh_assets::pad::pad_text(&across, pad).is_err());
     let tiles = "format gbcli-pixels 1\nsize 8 8\ncolor 0 #aaaaaa\n\ntile a\n".to_owned()
         + &"00000000\n".repeat(8);
     assert!(ldh_assets::pad::pad_text(&tiles, pad).is_err());
