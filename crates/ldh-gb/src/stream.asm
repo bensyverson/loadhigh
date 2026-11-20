@@ -386,7 +386,8 @@ DuePush:
 
 ; The run's bytes: the tiles of the line's cells from ST_AT to ST_END,
 ; the map's kinds patched by its log, each plus the map's first tile;
-; ST_AT0 = ST_AT, the run's first cell. ST_AT < ST_END.
+; ST_AT0 = ST_AT, the run's first cell. ST_AT < ST_END. hColumnN holds
+; the first tile until StreamColumn takes it for its count.
 StreamGather:
 	ld a, [wStream + ST_AT]
 	ld [wStream + ST_AT0], a
@@ -441,10 +442,12 @@ StreamGather:
 	sub b
 	ld b, a                 ; B = the cells
 	ld c, e                 ; C = the step
-	push bc
+	ld a, [wStream + ST_TILE]
+	ldh [hColumnN], a       ; the first tile, added as each cell is read (Errata 92)
 	ld de, wStream + ST_BUF
 .kind
-	ld a, [hl]
+	ldh a, [hColumnN]
+	add [hl]
 	ld [de], a
 	inc de
 	ld a, l
@@ -456,23 +459,15 @@ StreamGather:
 	dec b
 	jr nz, .kind
 IF DEF(EDITS)
-	call StreamLog
-ENDC
-	pop bc
-	ld a, [wStream + ST_TILE]
-	ld c, a
-	ld hl, wStream + ST_BUF
-.tile
-	ld a, [hl]
-	add c
-	ld [hl+], a
-	dec b
-	jr nz, .tile
+	jp StreamLog
+ELSE
 	ret
+ENDC
 
 IF DEF(EDITS)
-; The gathered kinds patched by the streamed map's log: each entry
-; logging a cell of the line from ST_AT0 to ST_END puts its kind there,
+; The gathered tiles patched by the streamed map's log: each entry
+; logging a cell of the line from ST_AT0 to ST_END puts its kind's tile
+; (plus hColumnN, the first tile) there,
 ; as the interpreter reads the map's cells patched by the log (ldh-interp
 ; edits.rs); the log holds a cell once.
 StreamLog:
@@ -527,7 +522,9 @@ StreamLog:
 	adc HIGH(wStream + ST_BUF)
 	sub l
 	ld h, a
-	ld [hl], c
+	ldh a, [hColumnN]
+	add c
+	ld [hl], a              ; its kind's tile
 .skip
 	pop hl
 	dec b
@@ -568,7 +565,7 @@ ColumnRec:
 	ASSERT RING_LEN * (1 + DRAIN_E) < 256 ; a column's charges in a byte
 
 SECTION "stream.asm:@LINE@:hram", HRAM
-hColumnN: db            ; a column's records still to write
+hColumnN: db            ; a column's records still to write; in StreamGather, the first tile
 
 SECTION "stream.asm:@LINE@:column", ROM0
 

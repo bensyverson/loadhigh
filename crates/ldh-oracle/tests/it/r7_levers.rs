@@ -98,6 +98,28 @@ fn a_streamed_columns_cells_cost_a_few_dozen_cycles_each() {
     }
 }
 
+/// The streamer's gather: the first tile added as each cell is read, not
+/// in a pass over the run after (Errata 92). Gathering 18 cells cost
+/// 572 M with the pass, 457 without; the bound is 500.
+#[test]
+fn a_streamed_lines_gather_adds_the_first_tile_as_it_reads() {
+    let src = program(64, 18, "", SCROLL);
+    let Some(ticks) = profiles("gather-cost", &src, 40) else {
+        return;
+    };
+    let gathers: Vec<_> = ticks
+        .iter()
+        .filter_map(|(t, rows)| routine(rows, "StreamGather").map(|c| (*t, c)))
+        .collect();
+    assert!(!gathers.is_empty(), "no tick gathered a line");
+    for (t, (_, m)) in gathers {
+        assert!(
+            m <= 500,
+            "tick {t}: gathering 18 cells cost {m} M, past 500"
+        );
+    }
+}
+
 /// `props_at` through a handle (a map chosen from an array) on an `edits`
 /// map with an empty log: one fused routine, the log's emptiness read
 /// once (Errata 90). Through MapCell and MapPatch a read cost about 180 M;
@@ -137,11 +159,13 @@ start Play
 }
 
 /// The spawn points' two walks of phase 5, with the state's pointer the
-/// walk's register (Errata 91): on tick 12, the camera moving, spawn.rs's
-/// seven points cost at most 270 M a point for both walks together (250
-/// as built). With the pointer a word each step reloaded they cost 312.
+/// walk's register (Errata 91) and `PtAxis` reading its entry once with
+/// the camera in HRAM (Errata 92): on tick 12, the camera moving,
+/// spawn.rs's seven points cost at most 245 M a point for both walks
+/// together (241 as built). With the pointer a word each step reloaded
+/// they cost 312; with Errata 91 alone, 250.
 #[test]
-fn the_spawn_points_walks_cost_under_270_a_point() {
+fn the_spawn_points_walks_cost_under_245_a_point() {
     let src = crate::spawns::WIDE.replace(
         "@ROWS@",
         &crate::spawns::rows(
@@ -160,8 +184,8 @@ fn the_spawn_points_walks_cost_under_270_a_point() {
     let (_, despawn) = routine(rows, "PointsDespawn").expect("PointsDespawn is called");
     let (_, advance) = routine(rows, "PointsAdvance").expect("PointsAdvance is called");
     assert!(
-        despawn + advance <= 7 * 270,
-        "the walks cost {despawn} + {advance} M, past 7 × 270"
+        despawn + advance <= 7 * 245,
+        "the walks cost {despawn} + {advance} M, past 7 × 245"
     );
 }
 

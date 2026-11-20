@@ -27,7 +27,7 @@ DEF PT_LEFT EQU 6       ; the walk's points left
 DEF PT_SCROLLS EQU 7    ; the map's axes: bit 0 x, bit 1 y
 DEF PT_ST EQU 8         ; unused since Errata 91 (the walk's state is HL)
 DEF PT_EN EQU 10        ; and its table entry
-DEF PT_CAM EQU 12       ; a camera coordinate
+DEF PT_CAM EQU 12       ; unused since Errata 92 (PtAxis keeps it in HRAM)
 DEF PT_STATE EQU 16     ; 3 bytes a point
 ; A table: its points, its axes, then PT_ENTRY bytes a point:
 DEF PE_SPAWN EQU 0      ; the routine that makes it: HL its slot, or 0
@@ -37,6 +37,9 @@ DEF PE_POSY EQU 11      ; and pos.y's
 DEF PE_LINEX EQU 12     ; x's despawn line: behind, then ahead of the camera
 DEF PE_LINEY EQU 16     ; y's
 	ASSERT PE_LINEY + 4 == PT_ENTRY
+
+SECTION "points.asm:@LINE@:hram", HRAM
+hPtCam: ds 2            ; PtAxis's camera coordinate
 
 SECTION "points.asm:@LINE@:points", ROMX, BANK[1]
 
@@ -284,11 +287,20 @@ PtPast:
 PtAxis:
 	push bc
 	ld a, [hl+]
-	ld [wPoints + PT_CAM], a
+	ldh [hPtCam], a
 	ld a, [hl]
-	ld [wPoints + PT_CAM + 1], a
+	ldh [hPtCam + 1], a     ; the camera, in HRAM (Errata 92)
+	ld hl, wPoints + PT_EN
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a                 ; HL = the entry, read once
+	push hl
 	ld a, d
-	call PtField
+	add l
+	ld l, a
+	adc h
+	sub l
+	ld h, a
 	ld a, [hl]
 	add c
 	ld l, a
@@ -298,13 +310,18 @@ PtAxis:
 	ld a, [hl]
 	xor $80
 	ld b, a                 ; BC = the coordinate, biased
+	pop hl
 	ld a, e
-	call PtField
-	ld a, [wPoints + PT_CAM]
+	add l
+	ld l, a
+	adc h
+	sub l
+	ld h, a                 ; HL = the line
+	ldh a, [hPtCam]
 	sub [hl]
 	ld e, a
 	inc hl
-	ld a, [wPoints + PT_CAM + 1]
+	ldh a, [hPtCam + 1]
 	sbc a, [hl]
 	inc hl
 	xor $80
@@ -314,11 +331,11 @@ PtAxis:
 	ld a, d
 	sbc a, b
 	jr nc, .past            ; at or below it
-	ld a, [wPoints + PT_CAM]
+	ldh a, [hPtCam]
 	add [hl]
 	ld e, a
 	inc hl
-	ld a, [wPoints + PT_CAM + 1]
+	ldh a, [hPtCam + 1]
 	adc a, [hl]
 	xor $80
 	ld d, a                 ; DE = camera + ahead, biased

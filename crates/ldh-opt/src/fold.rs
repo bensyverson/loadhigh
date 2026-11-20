@@ -11,6 +11,9 @@
 //! the interpreter, stay in place, 06 Revision 22), a cast only when the
 //! interpreter's checked `as` holds, a bitwise op on the raw bytes as the
 //! ROM does it, a saturating op clamped, a shift as ldh-tables shifts.
+//! One exception (06 Revision 610): a chain of constant adds and
+//! subtracts is reassociated where the wrapped result is provably the
+//! same ([`chain`]), even past an intermediate overflow.
 
 use ldh_ir::lir::{Arith, Block, Compare, Cond, Op, Operand, Program, Term};
 use ldh_tables::{BinOp, SatOp, Scalar, Value, one_type};
@@ -95,6 +98,14 @@ fn block(b: &mut Block, known: &Known, private: &Private) -> bool {
             facts.set.push((dst.clone(), *value));
         }
     }
+    // Each step shortens the block or moves an in-place sum one op on, so
+    // this bound is never reached; it guards the loop all the same.
+    for _ in 0..2 * b.ops.len() {
+        if !chain(&mut b.ops) {
+            break;
+        }
+        changed = true;
+    }
     if let Term::If {
         cond,
         then,
@@ -106,6 +117,89 @@ fn block(b: &mut Block, known: &Known, private: &Private) -> bool {
         changed = true;
     }
     changed
+}
+
+/// One reassociation of a constant chain in `ops` (06 Revision 610): two
+/// adjacent ops `t = x ± k1` then `d = t ± k2`, every operand of one
+/// non-`bool` type, as `d = x + (±k1 ± k2)` wrapped to it. Wrapping
+/// addition is associative, so the result is the two ops' wrapped result
+/// for every `x`; where the first would overflow, the interpreter stops
+/// before anything reads it. A saturating op, a cast, or anything else
+/// between them ends the chain. Where `x` is `t` itself, `t`'s own sum is
+/// kept after the combined one (or dropped, both being `t`), so `t` ends
+/// as before; elsewhere the first op stays for any later read of `t`, and
+/// the forward pass removes it where none reads it.
+fn chain(ops: &mut Vec<Op>) -> bool {
+    for i in 1..ops.len() {
+        let (Some((d1, x, k1)), Some((d2, a2, k2))) = (sum(&ops[i - 1]), sum(&ops[i])) else {
+            continue;
+        };
+        let ty = d1.ty();
+        if a2 != d1 || d2.ty() != ty || x.ty() != ty || ty == Scalar::Bool {
+            continue;
+        }
+        let k = Operand::Imm {
+            value: ty.wrap(i128::from(k1) + i128::from(k2)),
+            ty,
+        };
+        let one = Op::Bin {
+            op: Arith::Add,
+            dst: d2.clone(),
+            a: x.clone(),
+            b: k,
+        };
+        if x == d1 {
+            if d2 == d1 {
+                // t = t ± k1; t = t ± k2: one sum.
+                if !matches!(d1, Operand::Tmp { .. } | Operand::Abs { .. }) {
+                    continue;
+                }
+                ops.splice(i - 1..=i, [one]);
+            } else if apart(&d2, &d1) {
+                // t = t ± k1; d = t ± k2: d from t's old value first.
+                let first = ops[i - 1].clone();
+                ops.splice(i - 1..=i, [one, first]);
+            } else {
+                continue;
+            }
+        } else if apart(&d1, &x) {
+            ops[i] = one;
+        } else {
+            continue;
+        }
+        return true;
+    }
+    false
+}
+
+/// `op` as (destination, source, signed constant) when it is `dst = a +
+/// k` or `dst = a - k`, the constant an immediate of the op's type.
+fn sum(op: &Op) -> Option<(Operand, Operand, i64)> {
+    let Op::Bin { op, dst, a, b } = op else {
+        return None;
+    };
+    let Operand::Imm { value, ty } = b else {
+        return None;
+    };
+    if *ty != dst.ty() {
+        return None;
+    }
+    let k = match op {
+        Arith::Add => *value,
+        Arith::Sub => -*value,
+        _ => return None,
+    };
+    Some((dst.clone(), a.clone(), k))
+}
+
+/// Whether two operands provably share no byte: places of fixed bytes
+/// apart, or an immediate. A place through a base or a pointer may share
+/// one with anything.
+fn apart(a: &Operand, b: &Operand) -> bool {
+    let fixed = |o: &Operand| matches!(o, Operand::Tmp { .. } | Operand::Abs { .. });
+    matches!(a, Operand::Imm { .. })
+        || matches!(b, Operand::Imm { .. })
+        || (fixed(a) && fixed(b) && !ops::overlap(a, b))
 }
 
 /// `op` as a copy of its result, when its operands are known.

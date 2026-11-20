@@ -1,4 +1,7 @@
-# R7's scroller levers: 125% to 98.5% of the frame, still past 85% (2026-11-19)
+# R7's scroller levers: 125% to 96.3% of the frame, under the ruled 100% gate (2026-11-19)
+
+> **Updated 2026-11-19 (same leaf, second pass; rulings ▸ Hundred-sixth round):** Ben moved the scroller's gate from 85% to no gameplay tick over the frame (100%, 17,556 M), and allowed ldh-opt's fold to reassociate constant chains (06 Revision 610). With that fold and two runtime trims ([below](#the-cheap-levers-second-pass)) the worst gameplay tick is **16,909 M, 96.3%** (x2's tick 602), and no scenario has a tick over the frame, so **criterion ds6 as reworded passes**. The 85% figures and the "ruling for Ben" below are the first pass's, before that ruling. The platformer's figures improve with the fold (coin8 10,266 M, 58.5%); Sokoban's ROM is byte for byte main's.
+
 
 Leaf `euQLVc`. **Three runtime levers take the scroller's (`spikes/s4/scroller.ldh`) worst gameplay tick on the built ROM from 21,961 M-cycles (125.1% of the 17,556 M frame) to 17,294 M (98.5%), x2's tick 602 both times. R7's gate for the scroller is 85%, 14,923 M (rulings ▸ Hundred-fourth round 1), so criterion ds6 still fails, by 2,371 M (13.5% of the frame). No scenario's worst tick overruns the frame any more (x2 had 65 such ticks). What is left is mostly the compiled game code itself, `std.platformer`'s step and the scene's scripts, about 6,200 M of x2's worst tick exclusive of the runtime; closing the rest is a ruling for Ben (below).** The ROM agrees with the interpreter on every case it did before, and the platformer's and Sokoban's ROMs are byte for byte main's.
 
@@ -66,3 +69,35 @@ Even all three would leave x2 near 15,500 to 16,000 M (88% to 91%) by these esti
 - three cost cases, each red on main: a streamed column's cells (4,370 M for 18 against a bound of 18 × 70), a `props_at` through a handle (728 M for 4 against 4 × 140), and the spawn points' walks (2,186 M for 7 against 7 × 270);
 - an agreement case for `props_at` and `tile_at` through a handle on and off the map as the log fills, is cleared and refills, beside a map with no log (green on main; red with the fused routine's row compare removed);
 - `prerelease_`: a column queued near the queue's end, which takes the one-at-a-time path (green on main; red with that path made to hang), and an `allow tear` scene's columns split across ticks (green on main).
+
+## The cheap levers (second pass)
+
+Rulings ▸ Hundred-sixth round: the gate is 100%; build the cheap levers named above and stop (register allocation and a leaner std.platformer are in project/backlog.md).
+
+| lever | what changed | where |
+|---|---|---|
+| D | ldh-opt's fold reassociates two adjacent constant adds or subtracts of one type, `(t + 1) + 15 − 1` as `t + 15`, where the wrapped result is provably the same | fold.rs ▸ chain, 06 Revision 610 |
+| E | `StreamGather` adds the map's first tile as it reads each cell, not in a second pass | stream.asm, Errata 92 |
+| F | `PtAxis` reads the walk's entry pointer once and keeps the camera coordinate in HRAM | points.asm, Errata 92 |
+| — | A one-row cache in `MapPropsAt`: **not built**. By count of x2's 17 reads, about as many miss as hit (`move_x`'s and the walkers' reads go down a column), and a miss's test and fill (about 56 M) costs more than a hit saves (about 40) | Errata 92 |
+
+Worst gameplay tick, M (% of frame), by the same command as above, at main 090f75a8 (which holds levers A to C) and then with each lever added:
+
+| scenario | main | + D | + D, E, F | gate (100%) |
+|---|---|---|---|---|
+| x1-dead-zone | 13,177 (75.1%) | 12,953 (73.8%) | 12,930 (73.7%) | passes |
+| x2-run-level1 | **17,294 (98.5%)** | 17,070 (97.2%) | **16,909 (96.3%)** | passes |
+| x3-coin-back | 14,798 (84.3%) | 14,574 (83.0%) | 14,551 (82.9%) | passes |
+| x4-despawn | 16,087 (91.6%) | 15,863 (90.4%) | 15,725 (89.6%) | passes |
+| x5-lift | 15,870 (90.4%) | 15,646 (89.1%) | 15,508 (88.3%) | passes |
+| x6-respawn-cut | 15,870 (90.4%) | 15,646 (89.1%) | 15,508 (88.3%) | passes |
+
+No scenario has a tick over the frame at any column. The `cut` waits are now listed apart by `ldh measure`'s own `cut_waits` (leaf cut61), as "before T": x5's is 45,591 M with E and F, against 46,757.
+
+**The platformer** changes with D, since its `std.platformer` code has the same chains; its ROM is no longer main's bytes. Figures (`r7_figures.py WORKDIR`), main then with D, E, F: run-jump 9,116 to 8,892; stand 7,488 to 7,328; ceiling 9,190 to 8,966; coin8 10,490 (59.8%) to 10,266 (58.5%); goto 8,475 to 8,251. **Sokoban**'s ROM is byte for byte main's (`cmp`), run600 7,337 M (41.8%). E and F touch only code behind `IF DEF(STREAM)` or points.asm, which neither program assembles.
+
+The routines' own costs, from crates/ldh-oracle/tests/it/r7_levers.rs's profiled ticks: `StreamGather`, 18 cells, 572 M to 457; `PointsDespawn` + `PointsAdvance` on spawns.rs's seven points, 1,755 M to 1,686 (312 a point on main before lever C, 241 now).
+
+x2's tick 602 now: `TickScene` 10,551 M (`touch` 2,120 exclusive, `move_y` 985, `move_x` 822, `control` 667, 17 `props_at` 2,329), `StreamStep` 1,958 (`StreamColumn` 988, `StreamGather` 525), phase 6 1,934, phase 5 1,437. The tick has 647 M of headroom under the frame.
+
+Tests: crates/ldh-lower/tests/it/opt_fold_chains.rs (the chain folds, red on main; an exhaustive check over `u8` and `i8` and a sampled one over `i16` that the combined constant gives the two ops' wrapped result past an overflowing intermediate; chains that must stay: two widths, a saturating op first or last, a checked cast between, a destination overlapping the first op's, green on main as guards); r7_levers.rs's gather cost (572 M against a bound of 500, red on main) and the points walks' bound tightened to 7 × 245 (1,755 on main before E and F, red).

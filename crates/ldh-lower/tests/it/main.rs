@@ -7,6 +7,7 @@ mod lowers;
 mod map_values;
 mod opt_absolute;
 mod opt_fold;
+mod opt_fold_chains;
 mod opt_forward;
 mod opt_inline;
 mod opt_specialize;
