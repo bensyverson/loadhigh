@@ -5,7 +5,8 @@
 //! family's scripts, with the tables only they read, first-fit largest
 //! first into the switchable banks; then the maps, each `bank NAME` group
 //! whole, first-fit largest first (patterns.md Errata 169); routines go to
-//! ROM0 while it has room, else first-fit; the other tables first-fit.
+//! ROM0 while it has room, else first-fit; the other tables first-fit;
+//! each parted sprite's store first-fit largest first (Errata 204).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -139,6 +140,7 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             Unit::Routine(r) => p.routines[r].name.clone(),
             Unit::Table(n) => format!("Table{n}"),
             Unit::Map(h) => format!("map {}", p.maps[h].name),
+            Unit::PartsStore(i) => format!("parts store {i}"),
         }
     };
 
@@ -385,6 +387,21 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             .find(|(_, ts)| ts.contains(&n))
             .and_then(|(root, _)| family_bank.get(root).copied());
         let bank = banks.fit(prefer, &name_of(u), size(u))?;
+        places.insert(u, Place::Bank(bank));
+    }
+
+    // Each parted sprite's store, first-fit largest first: every read of
+    // it maps its bank (the descriptor's `BANK(PartsStore_<i>)`), so any
+    // bank is right (patterns.md Errata 204).
+    let mut stores: Vec<Unit> = banked
+        .units
+        .iter()
+        .map(|(_, u)| *u)
+        .filter(|u| matches!(u, Unit::PartsStore(_)))
+        .collect();
+    stores.sort_by_key(|&u| (std::cmp::Reverse(size(u)), u));
+    for u in stores {
+        let bank = banks.fit(None, &name_of(u), size(u))?;
         places.insert(u, Place::Bank(bank));
     }
 

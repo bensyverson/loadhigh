@@ -191,6 +191,7 @@ fn shot(serve: &mut Serve, work: &std::path::Path, tag: &str) -> Vec<u8> {
                 crop: None,
                 live: false,
                 any_frame: false,
+                screen: false,
             },
             since: None,
         }))

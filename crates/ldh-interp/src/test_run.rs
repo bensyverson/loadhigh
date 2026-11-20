@@ -6,12 +6,12 @@
 use ldh_check::Checked;
 use ldh_ir::ast::{Origin, TestDecl};
 
-use crate::Interp;
 use crate::companion::{Companion, RomOutcome};
 use crate::error::RunError;
 use crate::harness::{Guard, Harness};
 use crate::session::{Control, RunOptions, Verdict};
 use crate::warn::Warnings;
+use crate::{Interp, Placement};
 
 /// Which tests to run, and the bound each tick runs under.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -206,6 +206,19 @@ pub fn run_tests_on(
     checked: &Checked<'_>,
     options: &TestOptions,
     guard: &mut dyn FnMut() -> Control,
+    rom: Option<&mut dyn Companion>,
+) -> Result<TestRun, TestsError> {
+    run_tests_placed(checked, options, &Placement::default(), guard, rom)
+}
+
+/// [`run_tests_on`] with each test's interpreter given `placement`, what
+/// the compiler's placement decides that a run reads (`Placement`), as
+/// [`crate::play_placed`] gives a run's.
+pub fn run_tests_placed(
+    checked: &Checked<'_>,
+    options: &TestOptions,
+    placement: &Placement,
+    guard: &mut dyn FnMut() -> Control,
     mut rom: Option<&mut dyn Companion>,
 ) -> Result<TestRun, TestsError> {
     let typed = checked.runnable().ok_or(TestsError::Refused)?;
@@ -229,7 +242,7 @@ pub fn run_tests_on(
         let report = one(
             checked,
             test,
-            options.step_budget,
+            (options.step_budget, placement),
             (
                 &mut guard,
                 rom.as_mut().map(|c| &mut **c as &mut dyn Companion),
@@ -252,7 +265,7 @@ pub fn run_tests_on(
 fn one<'a>(
     checked: &'a Checked<'a>,
     test: &'a TestDecl,
-    step_budget: u32,
+    (step_budget, placement): (u32, &Placement),
     (guard, rom): (&mut Guard<'_>, Option<&mut dyn Companion>),
     warnings: &mut Warnings,
 ) -> TestReport {
@@ -284,6 +297,7 @@ fn one<'a>(
         }
     };
     let mut interp = interp;
+    interp.set_placement(placement.clone());
     let mut skipped = None;
     if let Some(c) = &rom {
         interp.set_shape(crate::TraceShape::from_layout(c.layout()));

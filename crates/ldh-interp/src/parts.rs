@@ -118,10 +118,22 @@ pub fn set_started(model: &Model<'_>, world: &mut World<'_>, from: usize, to: us
         .filter(|&s| holds(model, world, to, s) && !holds(model, world, from, s))
         .collect::<BTreeSet<_>>();
     // Which of the set's tiles are the sprite's is the placement's order
-    // (question 480), so their slots are taken as loaded under the look
-    // at once; the old scene did not show the sprite.
+    // (question 480), so with a stream set their slots are taken as
+    // loaded under the look at once; the old scene did not show the
+    // sprite. Without one, every slot is queued under the look as the ROM
+    // queues it: the first part's tiles, since it draws in every slot,
+    // streamed like an assignment's (question 853 (b)).
     for &s in &sprites {
-        load(world, s);
+        if world.stream_left > 0 {
+            load(world, s);
+            continue;
+        }
+        let a = &model.typed.assets[s];
+        let key = (a.name.clone(), a.parts[0].name.clone());
+        let tiles = world.placement.part_tiles.get(&key).copied().unwrap_or(0);
+        if tiles > 0 {
+            world.part_waiting.insert((s, 0), tiles);
+        }
     }
     world.in_set = InSet {
         sprites,

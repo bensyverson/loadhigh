@@ -61,15 +61,10 @@ fn play(a: &PlayArgs, record_each: bool) -> Result<Played, CliError> {
         Some(_) => Some(crate::shot::art(path, checked.runnable())?),
         None => None,
     };
-    // A parted sprite's frames draw from its composed art, which the
-    // placement carries (question 783 (a)); a run with no shot has none.
-    let placement = match (&art, checked.runnable()) {
-        (Some(art), Some(typed)) => {
-            let parts = crate::shot::parts_for(Some(typed), art, "--shot")?;
-            crate::shot::placement(&checked, typed, parts)
-        }
-        _ => ldh_interp::Placement::default(),
-    };
+    // A parted sprite's frames draw from its composed art, and its part
+    // changes stream by its slots' tiles, which the placement carries
+    // (questions 783 (a), 803 (a)), shot or not.
+    let placement = crate::shot::placement_for(path, &checked, art.as_ref())?;
     let events = game::keys(&a.keys, a.keys_file.as_deref())?;
     let logic_ticks = a.logic_ticks.unwrap_or(DEFAULT_LOGIC_TICKS);
     let keys = ldh_interp::key_changes(&events, logic_ticks);

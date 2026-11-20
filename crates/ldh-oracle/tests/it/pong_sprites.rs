@@ -281,6 +281,7 @@ fn prerelease_pong_rom_shows_the_interpreters_sprites() {
                     crop: None,
                     live: false,
                     any_frame: false,
+                    screen: false,
                 },
                 since: None,
             }))

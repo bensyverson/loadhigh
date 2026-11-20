@@ -251,6 +251,7 @@ fn differences(
                 crop: None,
                 live: false,
                 any_frame: false,
+                screen: false,
             },
             since: None,
         }))

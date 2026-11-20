@@ -47,6 +47,7 @@ fn image(
         frames: sheet.then_some(size.0),
         objects: sheet.then_some(1),
         object_size: sheet.then_some(ObjectSize::Tall),
+        obp: None,
         preview: String::new(),
         tile_map: map,
         gbc: None,

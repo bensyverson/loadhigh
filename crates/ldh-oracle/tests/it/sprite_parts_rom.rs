@@ -128,6 +128,7 @@ fn differences(ticks: u32, frames: u64) -> Option<(Vec<Diff>, usize)> {
                 crop: None,
                 live: false,
                 any_frame: false,
+                screen: false,
             },
             since: None,
         }))

@@ -62,6 +62,10 @@ pub enum Unit {
     /// Map `h`'s rows and cells, `MapRows<h>` and `MapCells<h>`; its
     /// descriptor and flag table stay in ROM0 (question 753 (a)).
     Map(usize),
+    /// Parted sprite `i`'s store, `PartsStore_<i>`: its slot index and
+    /// units; its descriptor and tables stay in ROM0 (patterns.md Errata
+    /// 178, 204).
+    PartsStore(usize),
 }
 
 /// Where a movable section goes.

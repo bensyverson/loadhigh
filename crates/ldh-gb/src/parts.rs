@@ -119,9 +119,16 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
             &art.variants.iter().map(|&v| v as u8).collect::<Vec<_>>(),
         );
         a.label(format!("PartsTiles_{i}"));
-        let tiles: Vec<u8> = (0..art.variants.len())
-            .map(|k| art.part_tiles(k) as u8)
-            .collect();
+        let tiles = (0..art.variants.len())
+            .map(|k| {
+                u8::try_from(art.part_tiles(k)).map_err(|_| {
+                    EmitError::Lir(format!(
+                        "sprite {}: part {k} draws in past 255 tiles",
+                        art.name
+                    ))
+                })
+            })
+            .collect::<Result<Vec<u8>, _>>()?;
         bytes(a, &tiles);
         a.label(format!("PartsHeld_{i}"));
         bytes(a, &s.held.iter().map(|&h| u8::from(h)).collect::<Vec<_>>());
@@ -129,8 +136,13 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
     for (i, s) in parted(p).iter().enumerate() {
         let art = &s.art;
         let wide = art.unit_count() > 255;
-        let place = if banked { "ROMX" } else { crate::rom0::BANK1 };
-        a.section(file, 1, &format!("parts store {}", art.name), place);
+        // Banked, a unit the plan places in a switchable bank (Errata 204).
+        let owner = format!("parts store {}", art.name);
+        if banked {
+            a.unit_section((file, 1, &owner), "ROMX", crate::banks::Unit::PartsStore(i));
+        } else {
+            a.section(file, 1, &owner, crate::rom0::BANK1);
+        }
         a.label(format!("PartsStore_{i}"));
         let mut offset = 0usize;
         for slot in &art.slots {

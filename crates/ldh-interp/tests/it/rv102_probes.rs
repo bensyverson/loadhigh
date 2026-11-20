@@ -35,6 +35,7 @@ fn art() -> Art {
             frames: Some(1),
             objects: Some(1),
             object_size: Some(ObjectSize::Tall),
+            obp: None,
             preview: String::new(),
             tile_map: vec![entry(0)],
             gbc: None,

@@ -56,44 +56,23 @@ pub fn convert(binary: &Path, plan: &Plan, work: &Path) -> Result<Art, AssetErro
     made_dir(&work.join(".gbcli"))?;
     made_dir(&keep)?;
     let mut serve = Serve::start(binary, work, None).map_err(AssetError::Gbcli)?;
+    // One request for the program: a parted sprite's sheets go in marked
+    // stored (`resident: false`, the plan's), out of gbcli's count of the
+    // object tiles loaded at once (question 784 (b)).
     let manifest = padded(&mut serve, plan, &work.join("pad"))?;
-    // A parted sprite's sheets are composed into a store in ROM and never
-    // loaded whole (09 ▸ Sprite parts), so each converts on its own, out
-    // of gbcli's count of the object tiles the sheets need at once.
-    let mut resident = manifest.clone();
-    resident.images.clear();
-    let mut alone = Vec::new();
-    for (planned, image) in plan.images.iter().zip(manifest.images.clone()) {
-        if planned.stored {
-            alone.push(AssetManifest {
-                images: vec![image],
-                fonts: Vec::new(),
-                ..resident.clone()
-            });
-        } else {
-            resident.images.push(image);
-        }
-    }
-    let (mut made_images, mut made_fonts) = (Vec::new(), Vec::new());
-    for m in std::iter::once(resident).chain(alone) {
-        if m.images.is_empty() && m.fonts.is_empty() {
-            continue;
-        }
-        let body = serve
-            .call(Op::Assets(AssetsArgs {
-                dir: None,
-                manifest: Some(m),
-                target: BuildTarget::default(),
-                keep: Some(keep.display().to_string()),
-                glyphs: Default::default(),
-            }))
-            .map_err(AssetError::Gbcli)?;
-        let made = body
-            .assets
-            .ok_or_else(|| AssetError::Mismatch("`assets` answered no assets".into()))?;
-        made_images.extend(made.images.images);
-        made_fonts.extend(made.images.fonts);
-    }
+    let body = serve
+        .call(Op::Assets(AssetsArgs {
+            dir: None,
+            manifest: Some(manifest),
+            target: BuildTarget::default(),
+            keep: Some(keep.display().to_string()),
+            glyphs: Default::default(),
+        }))
+        .map_err(AssetError::Gbcli)?;
+    let made = body
+        .assets
+        .ok_or_else(|| AssetError::Mismatch("`assets` answered no assets".into()))?;
+    let (made_images, made_fonts) = (made.images.images, made.images.fonts);
     // Each answer is matched to its declaration by its label, which gbcli
     // derives from the manifest's name and refuses to repeat, never by
     // position: gbcli answers a manifest in its own order but a project's

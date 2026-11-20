@@ -71,6 +71,7 @@ fn art() -> Art {
         frames: None,
         objects: None,
         object_size: None,
+        obp: None,
         preview: String::new(),
         tile_map: vec![entry(0), entry(1)],
         gbc: None,

@@ -191,6 +191,7 @@ fn a_grid_sheets_frame_is_read_across_then_down() {
             frames: Some(4),
             objects: Some(1),
             object_size: Some(ObjectSize::Tall),
+            obp: None,
             preview: String::new(),
             tile_map: vec![entry(0), entry(2), entry(4), entry(6)],
             gbc: None,

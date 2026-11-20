@@ -86,6 +86,7 @@ fn shot(serve: &mut Serve, work: &std::path::Path, tag: &str) -> Vec<u8> {
                 crop: None,
                 live: false,
                 any_frame: false,
+                screen: false,
             },
             since: None,
         }))
@@ -125,7 +126,6 @@ start S
 ";
 
 #[test]
-#[ignore = "rv168 red probe"]
 fn rv168_a_seamless_change_into_a_scene_newly_holding_a_parted_sprite_agrees() {
     let Some(out) = parts_run("parts-seamless", SEAMLESS, &[8, 12]) else {
         eprintln!("skipped: no gbcli or no RGBDS");

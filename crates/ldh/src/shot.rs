@@ -111,6 +111,35 @@ pub fn placement(
     p
 }
 
+/// The interpreter's placement for the game at `path` ([`placement`]):
+/// from `art` when the caller converted it (`--shot`), else from the art
+/// converted here when the program has a parted sprite, since a part
+/// change streams by its slots' tiles whatever the flags (question 803
+/// (a)); none for a program without one, which needs no gbcli.
+pub fn placement_for(
+    path: &str,
+    checked: &ldh_check::Checked<'_>,
+    art: Option<&Art>,
+) -> Result<ldh_interp::Placement, CliError> {
+    let Some(typed) = checked.runnable() else {
+        return Ok(ldh_interp::Placement::default());
+    };
+    let converted;
+    let (art, purpose) = match art {
+        Some(art) => (art, "--shot"),
+        None if typed.assets.iter().any(|a| !a.parts.is_empty()) => {
+            converted = art_for(path, Some(typed), PARTED)?;
+            (&converted, PARTED)
+        }
+        None => return Ok(ldh_interp::Placement::default()),
+    };
+    let parts = parts_for(Some(typed), art, purpose)?;
+    Ok(placement(checked, typed, parts))
+}
+
+/// What a run converts a parted sprite's art for, as its errors name it.
+const PARTED: &str = "a parted sprite's parts";
+
 /// The CLI's error for a conversion that failed: gbcli's own refusal is
 /// `build_failed` with its message and remedy kept (07: never rewritten).
 fn error(e: AssetError, purpose: &str) -> CliError {

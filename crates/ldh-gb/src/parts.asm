@@ -29,7 +29,10 @@
 ;   bottom, each under the look when it is queued.
 ; - A cut's scene start (PartsCut) drops every waiting tile and marks
 ;   every sprite to be loaded whole; a seamless one (PartsSeamless) drops
-;   the tiles of sprites the new scene does not hold.
+;   the tiles of sprites the new scene does not hold, and queues every
+;   slot of a sprite it holds and the old scene did not, under the look:
+;   the first part's tiles, since it draws in every slot (question 853
+;   (b)).
 
 DEF PT_DESC EQU 0       ; dw the sprite's descriptor
 DEF PT_ROOM EQU 2       ; the tiles the tick has room for
@@ -186,8 +189,10 @@ PartsCut::
 	pop bc
 	ret
 
-; A seamless scene start into scene C: the waiting tiles of each sprite
-; the new scene does not hold are dropped. BC and DE kept.
+; A seamless scene start from wScene into scene C: the waiting tiles of
+; each sprite the new scene does not hold are dropped, and each one it
+; holds and the old did not has its first part's whole count queued, so
+; every slot streams under the look (question 853 (b)). BC and DE kept.
 PartsSeamless::
 	push bc
 	ld b, 0
@@ -195,11 +200,13 @@ PartsSeamless::
 	call PartsDescOf
 	ld a, PD_HELD
 	call PartsDescWord
+	push hl
 	ld a, c
 	ADD_HL_A
 	ld a, [hl]
+	pop hl
 	and a
-	jr nz, .next
+	jr nz, .held
 	push bc
 	ld a, PD_PARTS
 	call PartsDescByte
@@ -211,6 +218,22 @@ PartsSeamless::
 	dec c
 	jr nz, .zero
 	pop bc
+	jr .next
+.held
+	ld a, [wScene]
+	ADD_HL_A
+	ld a, [hl]
+	and a
+	jr nz, .next            ; the old scene held it: its slots are loaded
+	ld a, PD_TILES
+	call PartsDescWord
+	ld a, [hl]              ; the first part's whole count
+	push af
+	ld a, PD_PARTS
+	call PartsDescByte
+	call PartsWordAt        ; HL = the first part's tiles left
+	pop af
+	ld [hl], a
 .next
 	inc b
 	ld a, b
@@ -324,12 +347,12 @@ PartsStep::
 	ld a, [wPartsTmp + PT_PART]
 	inc a
 	cp b
-	jr c, .part
+	jp c, .part             ; past jr's reach once PARTS_MAP is banked
 	PARTS_UNMAP
 	ld a, [wPartsTmp + PT_SPRITE]
 	inc a
 	cp PARTS_N
-	jr c, .sprite
+	jp c, .sprite
 	ret
 
 ; Tile PT_K of part PT_BIT queued: pair PT_K ÷ 2 of the slots that hold

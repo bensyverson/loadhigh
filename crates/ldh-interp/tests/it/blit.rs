@@ -179,6 +179,7 @@ fn the_frame_draws_a_blitted_pictures_tiles_from_its_art() {
             frames: None,
             objects: None,
             object_size: None,
+            obp: None,
             preview: String::new(),
             tile_map: vec![entry(0), entry(1), entry(2), entry(0)],
             gbc: None,

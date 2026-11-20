@@ -43,6 +43,7 @@ mod lowered_layouts;
 mod map_banks;
 mod maps;
 mod opt_peep;
+mod parts_banks;
 mod phase4_kill;
 mod plan;
 mod plan_display;

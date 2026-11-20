@@ -54,10 +54,6 @@ pub struct PlannedImage {
     /// its labels and its kept data's file (`<kind>/<stem>.2bpp`).
     pub stem: String,
     pub pad: Option<Pad>,
-    /// A parted sprite's sheet, its own or a later part's: composed into
-    /// a store in ROM, never loaded whole, so converted on its own (09 ▸
-    /// Sprite parts).
-    pub stored: bool,
 }
 
 /// The manifest, and which declaration each of its entries is.
@@ -105,12 +101,17 @@ pub fn plan(program: &Program, root: &Path) -> Plan {
                     image: format!("sprites/{stem}.{w}x{}.png", pad.map_or(h, |p| p.padded)),
                     file: file_of("sprites", "png"),
                     dmg: dmg.map(|d| root.join(&d.path).display().to_string()),
+                    // A parted sprite's sheets, its own and each later
+                    // part's, are composed into a store in ROM and never
+                    // loaded whole (09 ▸ Sprite parts), so gbcli leaves
+                    // them out of the object tiles loaded at once
+                    // (question 784 (b)).
+                    resident: a.parts.is_empty(),
                 });
                 plan.images.push(PlannedImage {
                     name: name.clone(),
                     stem,
                     pad,
-                    stored: !a.parts.is_empty(),
                 });
                 // Each later part's sheet, its cells the sprite's frame size
                 // (09 ▸ Sprite parts), under `sprite.part`.
@@ -121,12 +122,12 @@ pub fn plan(program: &Program, root: &Path) -> Plan {
                         image: format!("sprites/{stem}.{w}x{}.png", pad.map_or(h, |p| p.padded)),
                         file: root.join(path).display().to_string(),
                         dmg: None,
+                        resident: false,
                     });
                     plan.images.push(PlannedImage {
                         name: format!("{name}.{}", part.name),
                         stem,
                         pad,
-                        stored: true,
                     });
                 }
             }
@@ -137,12 +138,12 @@ pub fn plan(program: &Program, root: &Path) -> Plan {
                     image: format!("tiles/{stem}.png"),
                     file: file_of("tiles", "png"),
                     dmg: None,
+                    resident: true,
                 });
                 plan.images.push(PlannedImage {
                     name: name.clone(),
                     stem,
                     pad: None,
-                    stored: false,
                 });
             }
             (

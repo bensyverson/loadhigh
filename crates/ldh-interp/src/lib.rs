@@ -110,7 +110,7 @@ pub use session::{
 };
 pub use test_run::{
     Located, TestCounts, TestFailure, TestOptions, TestOutcome, TestReport, TestRun, TestStatus,
-    TestsError, run_tests, run_tests_on,
+    TestsError, run_tests, run_tests_on, run_tests_placed,
 };
 pub use value::MISTYPED;
 pub use wlog::TraceShape;

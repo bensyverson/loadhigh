@@ -408,14 +408,18 @@ pub fn test_verb(a: &TestArgs) -> Result<Output, CliError> {
         step_budget: a.step_budget.unwrap_or(STEPS_PER_TICK),
     };
     let guard = WallGuard::new(a.wall_guard);
+    // A parted sprite's part changes stream by its slots' tiles, which the
+    // interpreter reads from the placement, ROM or not (question 803 (a)).
+    let placement = crate::shot::placement_for(path, &checked, None)?;
     let mut rom = match a.on {
         On::Interp => None,
         On::Rom | On::Both => Some(crate::test_rom::build_for_tests(path, &game, &checked)?),
     };
     let companion = rom.as_mut().and_then(|r| r.companion());
-    let mut run = ldh_interp::run_tests_on(
+    let mut run = ldh_interp::run_tests_placed(
         &checked,
         &options,
+        &placement,
         &mut || guard.control(),
         companion.map(|c| c as &mut dyn Companion),
     )

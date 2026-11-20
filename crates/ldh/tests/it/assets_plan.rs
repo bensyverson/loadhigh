@@ -48,16 +48,19 @@ fn sprites_and_tilesets_become_manifest_images_named_by_their_sizes() {
                 image: "sprites/shot.8x16.png".into(),
                 file: "game/assets/sprites/shot.png".into(),
                 dmg: None,
+                resident: true,
             },
             ManifestImage {
                 image: "sprites/hero.16x16.png".into(),
                 file: "game/art/hero.png".into(),
                 dmg: Some("game/art/hero.dmg.png".into()),
+                resident: true,
             },
             ManifestImage {
                 image: "tiles/ts.png".into(),
                 file: "game/assets/tiles/ts.png".into(),
                 dmg: None,
+                resident: true,
             },
         ]
     );
