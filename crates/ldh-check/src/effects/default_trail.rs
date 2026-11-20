@@ -17,15 +17,17 @@
 //! spawn, which runs every default of that kind, given or not (rulings ▸
 //! Fifty-fifth round 3); and here each scene's field too. No body runs a
 //! scene's defaults (its start does), so they are not among the pass's
-//! bodies: each written one is walked here alone. A spawn's arguments are
-//! roots too, in every body that spawns: each default a construction or
-//! call in them leaves out, at any depth. A callable called in one is
-//! not: a proc there is D-PROC-IN-EXPRESSION, whose fix lets it on the
-//! line before, on the trail, as this code's remedy does, and a `fn`
-//! reaches no such statement (D-FN-IMPURE). A record's default
-//! constructed in any other statement runs on that statement's trail,
-//! where a `goto` stops the trail as any call in an expression does
-//! (question 352), so it is no root. A std member's body is not the
+//! bodies: each written one is walked here alone. Every other expression
+//! the runtime evaluates outside every trail is a root too (off_trail.rs):
+//! a spawn's arguments, a handler's condition, a `wait until` condition,
+//! a scene's map index and a legend spawn's argument (review rv189 F4).
+//! In a body, each default a construction or call in one leaves out
+//! counts, at any depth; a callable called there does not: a proc is
+//! D-PROC-IN-EXPRESSION, whose fix lets it on the line before, on the
+//! trail, as this code's remedy does, and a `fn` reaches no such statement
+//! (D-FN-IMPURE). A record's default constructed in any other statement
+//! runs on that statement's trail, where a `goto` stops the trail as any
+//! call in an expression does (question 352), so it is no root. A std member's body is not the
 //! program's, and it cannot name the program's scenes.
 //!
 //! A default holds no statement, so the report stands at the call or
@@ -33,12 +35,13 @@
 //! default it is written without, naming the statement and the callable
 //! that holds it, the first found breadth first; a spawn's argument's, at
 //! the first construction or call in its arguments whose left-out default
-//! leads to one, once per spawn, with 08's second wording. A `cut` or an
+//! leads to one, once per spawn, with 08's second wording; any other such
+//! expression's likewise, once per expression, with 08's third. A `cut` or an
 //! `await` in a proc is D-PROC-WAITS there too.
 //!
 //! Linear in the bodies and calls: which bodies lead to such a statement
 //! is one walk back along the calls from the bodies that hold one, and
-//! each call finds the spawn whose arguments hold it by a binary search.
+//! each call finds the expression that holds it by a binary search.
 
 use std::collections::{HashSet, VecDeque};
 
@@ -52,6 +55,7 @@ use super::calls::Callee;
 use super::default_spawns::{Root, field_roots, reached_from, written_as};
 use super::env::Env;
 use super::local::{Local, local};
+use super::off_trail::{What, detached, sites};
 use super::starts::scene_default;
 use super::walk::preorder;
 use crate::arg_binding::param_for;
@@ -78,17 +82,6 @@ struct Field<'a> {
     start: Start<'a>,
 }
 
-/// A spawn whose arguments run code the program declares.
-struct Spawned<'a> {
-    /// The body it is written in, by its index among the pass's bodies.
-    body: usize,
-    spawn: Node<'a>,
-    /// Each default a construction or call in its arguments leaves out, in
-    /// the body's call order: the construction or call, and the default's
-    /// body.
-    calls: Vec<(Node<'a>, usize)>,
-}
-
 /// Every D-DEFAULT-NEEDS-TRAIL of the program.
 pub(super) fn check(
     ctx: &Context<'_, '_>,
@@ -96,8 +89,9 @@ pub(super) fn check(
     program: &CheckedProgram<'_>,
 ) -> Vec<Diagnostic> {
     let fields = fields(env, program);
-    let spawns = spawns(ctx);
-    if fields.is_empty() && spawns.is_empty() {
+    let sites = sites(ctx);
+    let detached = detached(env, program);
+    if fields.is_empty() && sites.is_empty() && detached.is_empty() {
         return Vec::new();
     }
     let edges: Vec<Vec<usize>> = ctx
@@ -112,7 +106,12 @@ pub(super) fn check(
             Start::Alone(b) => entries(ctx, &b.1).map(|(_, j)| j).collect(),
             Start::Implied(js, _) => js.clone(),
         })
-        .chain(spawns.iter().flat_map(|s| s.calls.iter().map(|&(_, j)| j)))
+        .chain(sites.iter().flat_map(|s| s.calls.iter().map(|&(_, j)| j)))
+        .chain(
+            detached
+                .iter()
+                .flat_map(|d| entries(ctx, &d.local).map(|(_, j)| j)),
+        )
         .collect();
     let reached = reached_from(&from, &edges);
     let own: Vec<Option<Node<'_>>> = ctx
@@ -166,30 +165,92 @@ pub(super) fn check(
             .with_item(format!("the default of {field}")),
         );
     }
-    for s in &spawns {
-        out.extend(argument(ctx, program, s, &edges, &own, &leads));
+    let trail = Trail {
+        edges: &edges,
+        own: &own,
+        leads: &leads,
+    };
+    for d in &detached {
+        if let Some((callee, _, at)) = written(ctx, &d.local, &leads) {
+            out.extend(at_place(ctx, &d.body, d.place, at, callee, &trail));
+        }
+    }
+    for s in &sites {
+        let Some(&(call, callee)) = s.calls.iter().find(|&&(_, j)| leads[j]) else {
+            continue;
+        };
+        let body = &ctx.bodies[s.body];
+        out.extend(match s.what {
+            What::Spawn(spawn) => argument(ctx, program, body, spawn, call, callee, &trail),
+            What::Place(place) => at_place(ctx, body, place, call, callee, &trail),
+        });
     }
     out
 }
 
-/// The report of spawn `s`, when a default left out in its arguments
-/// leads to such a statement: at the first construction or call that
-/// leaves one out, naming the argument that holds it.
-fn argument(
+/// What the reports follow down to a statement that needs a trail: the
+/// bodies' calls, each body's own such statement, and which bodies lead
+/// to one.
+struct Trail<'t, 'a> {
+    edges: &'t [Vec<usize>],
+    own: &'t [Option<Node<'a>>],
+    leads: &'t [bool],
+}
+
+/// The report of `call` in body `body`, the first construction or call in
+/// the expression `place` names whose code leads to such a statement
+/// through `callee`'s body: 08's third wording.
+fn at_place(
     ctx: &Context<'_, '_>,
-    program: &CheckedProgram<'_>,
-    s: &Spawned<'_>,
-    edges: &[Vec<usize>],
-    own: &[Option<Node<'_>>],
-    leads: &[bool],
+    body: &Body<'_>,
+    place: &str,
+    call: Node<'_>,
+    callee: usize,
+    t: &Trail<'_, '_>,
 ) -> Option<Diagnostic> {
-    let &(call, callee) = s.calls.iter().find(|&&(_, j)| leads[j])?;
-    let (holder, stmt) = holder(edges, own, leads, callee)?;
+    let (holder, stmt) = holder(t.edges, t.own, t.leads, callee)?;
     let h = &ctx.bodies[holder];
     let line = h.line(stmt.range().0).to_string();
     let shown = shown(stmt);
-    let kind = s.spawn.words().nth(1).map_or("", |w| w.text);
-    let (field, value) = argument_of(program, s.spawn, kind, call);
+    let text = head(call.text());
+    let args = [
+        ("call", text.as_str()),
+        ("place", place),
+        ("stmt", shown.as_str()),
+        ("line", line.as_str()),
+        ("proc", h.label.as_str()),
+        // The row's remedy names a field and an owner; this wording's
+        // replaces it.
+        ("field", text.as_str()),
+        ("owner", body.name),
+    ];
+    Some(
+        body.at_alternative(Code::DefaultNeedsTrail, 1, call, &args)
+            .with_remedy(format!(
+            "compute {text} in a script, where it runs on the trail, keep it in a var, and name the var here"
+        )),
+    )
+}
+
+/// The report of `spawn`, in body `body`, whose argument holds `call`,
+/// the first construction or call in its arguments whose left-out default
+/// leads to such a statement through `callee`'s body, naming the argument
+/// that holds it.
+fn argument(
+    ctx: &Context<'_, '_>,
+    program: &CheckedProgram<'_>,
+    body: &Body<'_>,
+    spawn: Node<'_>,
+    call: Node<'_>,
+    callee: usize,
+    t: &Trail<'_, '_>,
+) -> Option<Diagnostic> {
+    let (holder, stmt) = holder(t.edges, t.own, t.leads, callee)?;
+    let h = &ctx.bodies[holder];
+    let line = h.line(stmt.range().0).to_string();
+    let shown = shown(stmt);
+    let kind = spawn.words().nth(1).map_or("", |w| w.text);
+    let (field, value) = argument_of(program, spawn, kind, call);
     let text = head(call.text());
     let args = [
         ("call", text.as_str()),
@@ -202,16 +263,16 @@ fn argument(
         ("owner", kind),
     ];
     Some(
-        ctx.bodies[s.body]
-            .at_also(Code::DefaultNeedsTrail, call, &args)
+        body.at_also(Code::DefaultNeedsTrail, call, &args)
             .with_remedy(format!(
                 "write let v = {value} on the line before, where it runs on the trail, and pass {field}: v"
             )),
     )
 }
 
-/// The field of `kind` that the argument of `spawn` holding `call` gives,
-/// and that argument's value, written on one line.
+/// The field of `kind`, an actor kind or a protocol (review rv189 F2),
+/// that the argument of `spawn` holding `call` gives, and that argument's
+/// value, written on one line.
 fn argument_of(
     program: &CheckedProgram<'_>,
     spawn: Node<'_>,
@@ -237,7 +298,9 @@ fn argument_of(
             .symbols
             .kinds
             .get(kind)
-            .and_then(|k| param_for(&k.fields, &args, i))
+            .map(|k| &k.fields)
+            .or_else(|| program.symbols.protocols.get(kind))
+            .and_then(|fields| param_for(fields, &args, i))
             .map_or_else(String::new, |(_, f)| f.name.to_owned()),
     };
     let value = a.value().map_or(a.0.text(), |v| v.syntax().text());
@@ -245,54 +308,6 @@ fn argument_of(
         field,
         value.split_whitespace().collect::<Vec<_>>().join(" "),
     )
-}
-
-/// Each spawn written in a body whose arguments leave out a default, by
-/// a construction or call in them, in body and source order.
-fn spawns<'a>(ctx: &Context<'_, 'a>) -> Vec<Spawned<'a>> {
-    let mut out = Vec::new();
-    for (b, body) in ctx.bodies.iter().enumerate() {
-        let leaves_out = |c: &super::calls::Call<'_>| matches!(c.callee, Callee::Default(_));
-        if !ctx.locals[b].calls.iter().any(leaves_out) {
-            continue;
-        }
-        // Each spawn's arguments' range, in source order; a spawn stands in
-        // no other spawn's arguments (it is a statement or a `let`'s
-        // value), so the ranges do not nest.
-        let mut ranges: Vec<((usize, usize), Node<'a>)> = body
-            .stmts
-            .iter()
-            .map(|s| s.syntax())
-            .chain(body.conds.iter().copied())
-            .flat_map(|r| preorder(r, |_| true))
-            .filter(|n| matches!(n.kind(), NodeKind::SpawnStmt | NodeKind::SpawnExpr))
-            .filter_map(|n| Some((n.child(NodeKind::Args)?.range(), n)))
-            .collect();
-        if ranges.is_empty() {
-            continue;
-        }
-        ranges.sort_by_key(|&((from, _), _)| from);
-        let mut calls: Vec<Vec<(Node<'a>, usize)>> = vec![Vec::new(); ranges.len()];
-        for (c, j) in entries(ctx, &ctx.locals[b]).filter(|(c, _)| leaves_out(c)) {
-            let (s, e) = c.node.range();
-            let i = ranges.partition_point(|&((from, _), _)| from <= s);
-            if let Some(i) = i.checked_sub(1)
-                && e <= ranges[i].0.1
-            {
-                calls[i].push((c.node, j));
-            }
-        }
-        for ((_, spawn), calls) in ranges.into_iter().zip(calls) {
-            if !calls.is_empty() {
-                out.push(Spawned {
-                    body: b,
-                    spawn,
-                    calls,
-                });
-            }
-        }
-    }
-    out
 }
 
 /// Statement `stmt` as a report names it.
@@ -377,7 +392,7 @@ fn fields<'a>(env: &Env<'a>, program: &CheckedProgram<'a>) -> Vec<Field<'a>> {
 
 /// Each call in `l` whose body the program declares, with that body: a
 /// callable's, or a left-out default's. A ring's method runs none.
-fn entries<'l, 'a>(
+pub(super) fn entries<'l, 'a>(
     ctx: &'l Context<'_, '_>,
     l: &'l Local<'a>,
 ) -> impl Iterator<Item = (&'l super::calls::Call<'a>, usize)> + 'l {

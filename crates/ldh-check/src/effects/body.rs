@@ -89,6 +89,20 @@ impl Body<'_> {
             .with_item(self.label.clone())
     }
 
+    /// As [`Body::at`], with 08's further wording `n` (0 is the second).
+    pub fn at_alternative(
+        &self,
+        code: Code,
+        n: usize,
+        node: Node<'_>,
+        args: &[(&str, &str)],
+    ) -> Diagnostic {
+        let (start, end) = node.range();
+        Diagnostic::from_catalog_alternative(code, n, self.parse.span(start, end), args)
+            .expect("08's further template, filled with its holes")
+            .with_item(self.label.clone())
+    }
+
     /// The 1-based line of byte `offset` in the body's file.
     pub fn line(&self, offset: usize) -> u32 {
         self.parse.span(offset, offset).line

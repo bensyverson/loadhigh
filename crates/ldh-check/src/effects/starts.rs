@@ -19,7 +19,7 @@
 //!
 //! [`Callee::Default`]: super::calls::Callee::Default
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ldh_syntax::NodeKind;
 use ldh_syntax::Parse;
@@ -38,6 +38,10 @@ pub(crate) struct Starts<'a> {
     actors: HashMap<&'a str, (usize, Vec<KindField<'a>>)>,
     /// The actor kinds, in file and source order.
     order: Vec<&'a str>,
+    /// The kinds a spawn naming each word can make, in file and source
+    /// order: an actor kind itself, or every kind conforming to a protocol
+    /// ([`Starts::spawnable`]).
+    spawnable: HashMap<&'a str, Vec<&'a str>>,
 }
 
 /// A field of an actor kind.
@@ -99,11 +103,13 @@ impl<'a> Starts<'a> {
                 order.push(name);
             }
         }
+        let spawnable = spawnable(program, &order);
         let starts = Starts {
             defaults,
             base,
             actors,
             order,
+            spawnable,
         };
         (starts, bodies)
     }
@@ -143,27 +149,45 @@ impl<'a> Starts<'a> {
     /// (rulings ▸ Fifty-fifth round 3; ldh-interp lifecycle.rs ▸
     /// start_fields), unlike a record's construction, which runs only the
     /// defaults it leaves out (review rv186 F6).
+    /// A protocol spawn (`spawn Has(k: 1) in p`) makes the kind of the pool
+    /// passed, any conforming kind, so it runs every conformer's (review
+    /// rv189 F1; ldh-interp lifecycle.rs ▸ spawn_in).
     fn spawned(&self, program: &CheckedProgram<'a>, n: Node<'a>) -> Vec<usize> {
-        let Some(kind) = n.words().nth(1).map(|w| w.text) else {
-            return Vec::new();
-        };
-        let Some((_, fields)) = self.actors.get(kind) else {
+        let Some(word) = n.words().nth(1).map(|w| w.text) else {
             return Vec::new();
         };
         let mut out = Vec::new();
-        for (field, i) in fields.iter().zip(0..) {
-            match field.default {
-                Some(j) => out.push(j),
-                None => {
-                    for j in self.implied(program, kind, i) {
-                        if !out.contains(&j) {
+        let mut seen = HashSet::new();
+        for &kind in self.spawnable(word) {
+            let Some((_, fields)) = self.actors.get(kind) else {
+                continue;
+            };
+            for (field, i) in fields.iter().zip(0..) {
+                match field.default {
+                    Some(j) => {
+                        if seen.insert(j) {
                             out.push(j);
+                        }
+                    }
+                    None => {
+                        for j in self.implied(program, kind, i) {
+                            if seen.insert(j) {
+                                out.push(j);
+                            }
                         }
                     }
                 }
             }
         }
         out
+    }
+
+    /// The actor kinds a spawn naming `word` can make, in file and source
+    /// order: the kind `word` names, or every kind that conforms to the
+    /// protocol it names (the root `Actor` included); none for any other
+    /// word.
+    pub fn spawnable(&self, word: &str) -> &[&'a str] {
+        self.spawnable.get(word).map_or(&[], Vec::as_slice)
     }
 
     /// The actor kinds, in file and source order, each with its file and
@@ -201,6 +225,35 @@ impl<'a> Starts<'a> {
     }
 }
 
+/// The kinds a spawn naming each word can make: each of the kinds
+/// `order` lists, itself, and each protocol it conforms to, every kind
+/// (symbols.rs ▸ KindSig::conforms_to).
+fn spawnable<'a>(
+    program: &CheckedProgram<'a>,
+    order: &[&'a str],
+) -> HashMap<&'a str, Vec<&'a str>> {
+    let mut out: HashMap<&'a str, Vec<&'a str>> = HashMap::new();
+    for &kind in order {
+        out.entry(kind).or_default().push(kind);
+        let conforms = program
+            .symbols
+            .kinds
+            .get(kind)
+            .map(|k| k.conforms.as_slice());
+        for &p in conforms.unwrap_or_default() {
+            if p != kind {
+                out.entry(p).or_default().push(kind);
+            }
+        }
+    }
+    // Every kind conforms to the root protocol, which none lists, unless a
+    // kind of that name stands for it.
+    if !out.contains_key("Actor") {
+        out.insert("Actor", order.to_vec());
+    }
+    out
+}
+
 /// The body of scene `scene`'s field default `expr`, in `file`: no body
 /// runs it, since a scene's start does, so it is not among the pass's
 /// bodies (default_trail.rs walks it alone).
@@ -215,6 +268,19 @@ pub(super) fn scene_default<'a>(
         scene: Some(scene),
         ..body(parse, file, expr, scene, None, label)
     }
+}
+
+/// The body of expression `expr` of declaration `name`, in `file`, which
+/// no body holds and no scene owns: a map legend spawn's argument
+/// (off_trail.rs walks it alone).
+pub(super) fn alone<'a>(
+    parse: &'a Parse,
+    file: usize,
+    expr: Node<'a>,
+    name: &'a str,
+    label: String,
+) -> Body<'a> {
+    body(parse, file, expr, name, None, label)
 }
 
 /// The body of default `expr`, of declaration `name`, in `file`.

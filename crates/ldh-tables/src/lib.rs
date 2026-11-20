@@ -39,7 +39,9 @@ pub const MAX_TEXT_GLYPHS: u16 = 128;
 /// The most levels a shown text may nest, the outermost stored text shown
 /// the first and each text place its holes name, read when shown, one more
 /// (rulings ▸ Hundred-seventeenth round 3; 04 §7): the ROM's TEXT_DEPTH
-/// (ldh-gb textstore.asm), which ldh-gb's tests hold to this.
+/// (ldh-gb textstore.asm), which ldh-oracle's
+/// rv185_probes.rs ▸ rv185_the_roms_text_depth_is_the_languages_limit
+/// holds to this.
 pub const MAX_TEXT_DEPTH: u8 = 8;
 
 pub use decimal::{MAX_DECIMALS, fixed_places, fixed_shortest, shortest_places};

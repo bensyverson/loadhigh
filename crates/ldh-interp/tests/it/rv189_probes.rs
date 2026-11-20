@@ -1,6 +1,6 @@
 //! Review rv189's probes of 5bb84faa: programs the checker accepts, run.
 
-use crate::support::{input, parse_clean, run};
+use crate::support::{check, input, not_run, parse_clean, run};
 
 /// A record default constructed in a spawn's argument calls a proc that
 /// emits; the scene's handler for the event goes to a scene. The checker
@@ -14,15 +14,18 @@ fn an_emit_from_a_spawns_argument_whose_handler_goes_to_a_scene_runs() {
 }
 
 /// A kind's default spawns another of its own kind through a protocol
-/// pool parameter, which the checker accepts (the effect pass follows no
-/// protocol spawn's defaults; the kind-named twin is
-/// D-DEFAULT-SPAWNS-OWN-KIND). The backend lowers no protocol spawn yet.
+/// pool parameter: D-DEFAULT-SPAWNS-OWN-KIND now, as the kind-named twin
+/// is, since a protocol spawn runs every conformer's defaults (review rv189
+/// F1). Forced past the checker, the interpreter runs it as it did when
+/// the checker accepted it. The backend lowers no protocol spawn yet.
 #[test]
-fn a_protocol_spawn_of_the_defaults_own_kind_runs() {
+fn a_protocol_spawn_of_the_defaults_own_kind_is_not_run() {
     let src = "game T { target: dmg, edition: 1 }\nprotocol Has { k: u8 }\nactor K: Has 8x8 {\n  k: u8 = mk(ks)\n  loop { yield }\n}\npool ks: K[3]\nvar made: u8 = 0\nvar count: u8 = 0\nproc mk(p: pool Has) -> u8 {\n  made += 1\n  spawn Has(k: 1) in p\n  return made\n}\nscene S {\n  wait 1\n  spawn K() in ks\n  wait 1\n  for k in ks {\n    count += k.k\n  }\n  loop { yield }\n}\nstart S\n";
     let files = parse_clean("t.ldh", src);
-    let got = run(&files, &input(5, &[]));
-    eprintln!("{:?}", got.as_ref().map(|r| r.last().cloned()));
+    not_run(&files, "D-DEFAULT-SPAWNS-OWN-KIND");
+    let mut checked = check(&files);
+    checked.typed.verdict = ldh_ir::ast::Verdict::Accepted;
+    let got = ldh_interp::trace(&checked, &input(5, &[]));
     assert!(got.is_ok(), "{got:?}");
 }
 
@@ -53,14 +56,23 @@ fn the_same_construction_on_the_trail_runs() {
 
 /// A `when` trigger's condition constructs a record whose left-out
 /// default goes to a scene: the runtime evaluates the condition before
-/// any trail of the handler runs.
+/// any trail of the handler runs, so the checker refuses it
+/// (D-DEFAULT-NEEDS-TRAIL, review rv189 F4). Forced past the checker, the
+/// interpreter's guard still stops the run as Unsupported (scheduler.rs ▸
+/// edge).
 #[test]
-#[ignore = "red probe: review rv189 F4"]
-fn a_when_condition_whose_default_goes_to_a_scene_runs() {
+fn a_when_condition_whose_default_goes_to_a_scene_is_not_run() {
     let src = "game T { target: dmg, edition: 1 }\nvar go: bool = false\nvar n: u8 = 0\nproc leave() -> u8 {\n  if go {\n    goto B\n  }\n  return 1\n}\nrecord Q { b: u8 = leave() }\nscene S {\n  when Q().b >= 1 {\n    n += 1\n  }\n  wait 1\n  go = true\n  loop { yield }\n}\nscene B {\n  loop {\n    n += 1\n    yield\n  }\n}\nstart S\n";
     let files = parse_clean("t.ldh", src);
-    let got = run(&files, &input(5, &[]));
-    assert!(got.is_ok(), "{got:?}");
+    not_run(&files, "D-DEFAULT-NEEDS-TRAIL");
+    let mut checked = check(&files);
+    checked.typed.verdict = ldh_ir::ast::Verdict::Accepted;
+    match ldh_interp::trace(&checked, &input(5, &[])) {
+        Err(ldh_interp::RunError::Unsupported(u)) => {
+            assert!(u.what.contains("stops its trail"), "{u:?}");
+        }
+        other => panic!("expected the guard's stop, got {other:?}"),
+    }
 }
 
 /// The same emit from an actor's field default.

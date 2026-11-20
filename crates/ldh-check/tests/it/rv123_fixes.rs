@@ -55,7 +55,7 @@ fn a_nonwriting_proc_through_a_default_is_reported_at_the_construction() {
     ));
     assert_eq!(
         shown(&d),
-        ["16:10 D-FN-IMPURE: fn mk writes field one() at :16, through the default of Q.a"]
+        ["16:10 D-FN-IMPURE: fn mk calls proc one() at :16, through the default of Q.a"]
     );
     // The fix makes it a proc, as for a proc it calls itself.
     assert!(!d[0].fixes.is_empty(), "{:?}", d[0]);
@@ -68,7 +68,7 @@ fn a_nonwriting_proc_through_a_nested_default_is_reported() {
     ));
     assert_eq!(
         d,
-        ["17:10 D-FN-IMPURE: fn mk writes field one() at :17, through the default of R.q"]
+        ["17:10 D-FN-IMPURE: fn mk calls proc one() at :17, through the default of R.q"]
     );
 }
 
@@ -79,7 +79,7 @@ fn a_nonwriting_proc_through_a_parameter_default_is_reported() {
     ));
     assert!(
         d.contains(
-            &"18:10 D-FN-IMPURE: fn g writes field one() at :18, through the default of parameter n of fn f"
+            &"18:10 D-FN-IMPURE: fn g calls proc one() at :18, through the default of parameter n of fn f"
                 .to_owned()
         ),
         "{d:?}"

@@ -228,10 +228,10 @@ fn shown(decls: &str) -> Vec<String> {
 }
 
 /// A protocol spawn's positional argument: the field is the protocol's.
-/// The report says "the argument  of spawn Has" and the remedy "pass :
-/// v": argument_of looks the field up among `symbols.kinds` only.
+/// The report said "the argument  of spawn Has" and the remedy "pass :
+/// v", since argument_of looked the field up among `symbols.kinds` only
+/// (F2; fixed).
 #[test]
-#[ignore = "red probe: review rv189 F2"]
 fn a_protocol_spawns_positional_arguments_field_is_named() {
     let src = format!(
         "{HAS}proc mk(p: pool Has) {{\n  spawn Has(Q()) in p\n}}\nscene P {{\n  mk(ks)\n  loop {{ yield }}\n}}\n"
@@ -258,12 +258,12 @@ fn a_protocol_spawns_argument_alone() {
 /// A protocol spawn from a kind's own default into a pool of that kind:
 /// the default spawns another of its own kind before this one is made
 /// (D-DEFAULT-SPAWNS-OWN-KIND), as `spawn K() in ks` there is. The check
-/// is clean: starts.rs ▸ spawned looks the spawn's second word up among
-/// the actors, and a protocol is none, so a protocol spawn follows no
-/// default at all (the interpreter runs every default of the passed
-/// pool's kind; ldh-interp rv189_probes runs this program).
+/// was clean, since starts.rs ▸ spawned looked the spawn's second word up
+/// among the actors, and a protocol is none, so a protocol spawn followed
+/// no default at all, while the interpreter runs every default of the
+/// passed pool's kind (F1; fixed: every conformer's defaults are
+/// followed).
 #[test]
-#[ignore = "red probe: review rv189 F1"]
 fn a_protocol_spawn_of_the_defaults_own_kind_is_refused() {
     let src = "protocol Has { k: u8 }\nactor K: Has 8x8 {\n  k: u8 = mk(ks)\n  loop { yield }\n}\npool ks: K[4]\nproc mk(p: pool Has) -> u8 {\n  spawn Has(k: 1) in p\n  return 1\n}\nscene P {\n  spawn K() in ks\n  loop { yield }\n}\n";
     let all = shown(src);
@@ -278,7 +278,6 @@ fn a_protocol_spawn_of_the_defaults_own_kind_is_refused() {
 /// a protocol spawn: `s`'s spawn runs `A.hp`'s `bump()`, which writes
 /// `cnt`, passed to `s` by value (D-EXCLUSIVITY in the kind-named twin).
 #[test]
-#[ignore = "red probe: review rv189 F1"]
 fn a_protocol_spawns_default_writes_are_the_spawners() {
     let src = "game T { target: dmg, edition: 1 }\nscene S {\n  loop { yield }\n}\nstart S\nvar cnt: u8 = 0\nproc bump() -> u8 {\n  cnt += 1\n  return cnt\n}\nprotocol P { hp: u8 }\nactor A: P 8x8 {\n  hp: u8 = bump()\n  loop { yield }\n}\npool as_: A[2]\nproc s(x: u8, p: pool P) {\n  spawn P(hp: 1) in p\n}\nproc u() {\n  s(cnt, as_)\n}\n";
     let kind = src
@@ -331,7 +330,6 @@ fn a_spawns_argument_whose_default_kills_the_spawner_is_refused() {
 /// handler, constructs a record whose left-out default goes to a scene
 /// (ldh-interp rv189_probes runs it: Unsupported). Some error must stand.
 #[test]
-#[ignore = "red probe: review rv189 F4"]
 fn a_when_conditions_default_reaching_a_goto_is_refused() {
     let src = "record Q { b: u8 = leave() }\nscene P {\n  when Q().b >= 1 {\n    n += 1\n  }\n  loop { yield }\n}\n";
     assert_ne!(errors(src), Vec::<String>::new());

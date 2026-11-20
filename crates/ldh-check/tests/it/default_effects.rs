@@ -127,7 +127,7 @@ fn a_fn_that_calls_such_a_fn_is_impure_too() {
         shown,
         [
             "13:10 D-FN-IMPURE: fn mk writes field cnt at :13, through the default of Q.a",
-            "16:11 D-FN-IMPURE: fn use_it writes field mk() at :16",
+            "16:11 D-FN-IMPURE: fn use_it calls impure fn mk() at :16",
         ]
     );
 }
@@ -149,6 +149,27 @@ fn a_spawn_runs_every_field_default_of_the_kind() {
             "{spawn}: {shown:?}"
         );
     }
+}
+
+/// A protocol spawn makes the kind of whichever pool is passed, so it runs
+/// every conformer's defaults (review rv189 F1): here only the second
+/// conformer's writes `cnt`.
+#[test]
+fn a_protocol_spawn_runs_every_conformers_defaults() {
+    let src = "protocol P { hp: u8 }\nactor C: P 8x8 {\n  hp: u8 = 1\n  loop { yield }\n}\nactor A: P 8x8 {\n  hp: u8 = bump()\n  loop { yield }\n}\npool as_: A[2]\nproc s(x: u8, p: pool P) {\n  spawn P(hp: 1) in p\n}\nproc u() {\n  s(cnt, as_)\n}\n";
+    let shown = all(src);
+    assert!(
+        shown.iter().any(|d| d.starts_with("25:3 D-EXCLUSIVITY")),
+        "{shown:?}"
+    );
+}
+
+/// The same protocol spawn with conformers whose defaults write nothing.
+#[test]
+fn a_protocol_spawn_of_conformers_with_pure_defaults_is_clean() {
+    clean(
+        "protocol P { hp: u8 }\nactor C: P 8x8 {\n  hp: u8 = 1\n  loop { yield }\n}\nactor A: P 8x8 {\n  hp: u8 = 2\n  loop { yield }\n}\npool as_: A[2]\nproc s(x: u8, p: pool P) {\n  spawn P(hp: 1) in p\n}\nproc u() {\n  s(cnt, as_)\n}\n",
+    );
 }
 
 // ---- D-FINALLY-EFFECT ---------------------------------------------------------

@@ -24,6 +24,7 @@ mod hoist;
 mod local;
 mod moves;
 mod names;
+mod off_trail;
 mod paths;
 mod pool_kills;
 mod pool_members;

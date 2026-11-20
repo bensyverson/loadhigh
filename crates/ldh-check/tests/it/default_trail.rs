@@ -354,7 +354,7 @@ fn a_proc_called_in_a_spawns_argument_is_d_proc_in_expression_alone() {
     assert_eq!(codes(&src), ["D-PROC-IN-EXPRESSION"]);
 }
 
-/// A proc called in an argument whose parameter default it leaves out goes
+/// A fn called in an argument whose parameter default it leaves out goes
 /// to a scene: the left-out default runs in the spawn.
 #[test]
 fn a_parameter_default_a_call_in_an_argument_leaves_out_is_refused() {

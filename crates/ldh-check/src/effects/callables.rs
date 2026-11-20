@@ -224,24 +224,39 @@ pub(crate) fn head(text: &str) -> String {
 /// D-FN-IMPURE's remedy for a fn that declares no result.
 const NO_RESULT_FN_REMEDY: &str = "make it a proc; it has no result, so call it as a statement";
 
+/// Which of 08's wordings a D-FN-IMPURE takes.
+#[derive(Clone, Copy)]
+enum Impurity {
+    /// A write to a place the facts name.
+    Named,
+    /// A write the facts cannot name (the second wording).
+    Unplaced,
+    /// A call of a proc, or of an impure fn, the callee's kind given (the
+    /// third wording; it named the call as a field, review rv189).
+    Call(&'static str),
+}
+
 fn fn_impure(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Option<Diagnostic> {
     let beyond = |t: &Target| !matches!(t, Target::Param(_));
     let write = local
         .writes
         .iter()
         .find(|(t, _)| beyond(t))
-        .map(|(t, n)| (*n, t.to_string(), None, None));
+        .map(|(t, n)| (*n, t.to_string(), Impurity::Named, None));
     // A write the facts cannot name is still a write: it may reach an
     // actor or a global, and a fn must be shown pure (03 ▸ Callables).
     let unplaced = local
         .unplaced
         .first()
-        .map(|&(n, text)| (n, text.to_owned(), Some(text), None));
-    let proc_call = local
-        .calls
-        .iter()
-        .find(|c| impure_call(ctx, c))
-        .map(|c| (c.node, format!("{}()", c.name), None, None));
+        .map(|&(n, text)| (n, text.to_owned(), Impurity::Unplaced, None));
+    let proc_call = local.calls.iter().find(|c| impure_call(ctx, c)).map(|c| {
+        (
+            c.node,
+            format!("{}()", c.name),
+            Impurity::Call(callee_kind(c)),
+            None,
+        )
+    });
     // A default a construction leaves out runs there (starts.rs), so its
     // writes and its calls, its callees' and nested defaults' included,
     // are the fn's, at the construction (03 Revisions 330 and 400).
@@ -249,22 +264,34 @@ fn fn_impure(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Optio
         let Callee::Default(j) = c.callee else {
             return None;
         };
-        let field = match ctx.effects[j].writes().find(|(t, _)| beyond(t)) {
-            Some((t, _)) => t.to_string(),
+        let (field, how) = match ctx.effects[j].writes().find(|(t, _)| beyond(t)) {
+            Some((t, _)) => (t.to_string(), Impurity::Named),
             None => default_impurity(ctx, j)?,
         };
-        Some((c.node, field, None, Some(j)))
+        Some((c.node, field, how, Some(j)))
     });
-    let (node, field, unnamed, through) = [write, unplaced, proc_call, default_write]
+    let (node, field, how, through) = [write, unplaced, proc_call, default_write]
         .into_iter()
         .flatten()
         .min_by_key(|(n, _, _, _)| n.range().0)?;
     let line = body.line(node.range().0).to_string();
     let args = [("fn_name", body.name), ("field", &field), ("line", &line)];
-    // A write the facts cannot name takes 08's second wording, which says so.
-    let mut d = match unnamed {
-        Some(_) => body.at_also(Code::FnImpure, node, &args),
-        None => body.at(Code::FnImpure, node, &args),
+    // A write the facts cannot name takes 08's second wording, which says
+    // so, and a call the third, which names it as a call.
+    let mut d = match how {
+        Impurity::Named => body.at(Code::FnImpure, node, &args),
+        Impurity::Unplaced => body.at_also(Code::FnImpure, node, &args),
+        Impurity::Call(callee) => body.at_alternative(
+            Code::FnImpure,
+            1,
+            node,
+            &[
+                ("fn_name", body.name),
+                ("callee", callee),
+                ("call", &field),
+                ("line", &line),
+            ],
+        ),
     };
     if let Some(j) = through {
         d.message
@@ -296,6 +323,12 @@ fn fn_impure(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Optio
     Some(d)
 }
 
+/// The kind of callee an impure call `c` calls, as D-FN-IMPURE's third
+/// wording names it: a proc (`rand` included), or an impure fn.
+fn callee_kind(c: &Call<'_>) -> &'static str {
+    if is_proc_call(c) { "proc" } else { "impure fn" }
+}
+
 /// Whether call `c` alone makes the fn that makes it impure: a proc
 /// call, or a call of a fn that is itself impure, so a chain of fns over
 /// one write is reported, and fixed, at every link at once.
@@ -315,12 +348,12 @@ fn impure_call(ctx: &Context<'_, '_>, c: &Call<'_>) -> bool {
 /// that writes nothing is still a proc (03 ▸ Callables). A worklist, not a
 /// recursion, over each default once, so a cycle through defaults
 /// (D-RECURSION's, default_cycles.rs) ends and a deep chain costs no stack.
-fn default_impurity(ctx: &Context<'_, '_>, j: usize) -> Option<String> {
+fn default_impurity(ctx: &Context<'_, '_>, j: usize) -> Option<(String, Impurity)> {
     let mut seen = HashSet::from([j]);
     let mut work = vec![j];
     while let Some(d) = work.pop() {
         if let Some(c) = ctx.locals[d].calls.iter().find(|c| impure_call(ctx, c)) {
-            return Some(format!("{}()", c.name));
+            return Some((format!("{}()", c.name), Impurity::Call(callee_kind(c))));
         }
         for c in ctx.locals[d].calls.iter().rev() {
             if let Callee::Default(k) = c.callee

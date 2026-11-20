@@ -48,6 +48,7 @@ mod declared_events;
 mod default_effects;
 mod default_spawns;
 mod default_trail;
+mod default_trail_sites;
 mod depth;
 mod dialog_choice;
 mod early_exit_linear;

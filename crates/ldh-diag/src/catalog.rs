@@ -126,7 +126,9 @@ catalog! {
         "make it a proc, or return the value; a proc call must be a statement or a whole right-hand side: let t = {fn_name}()",
         [("fn_name", "score_text"), ("field", "msg"), ("line", "2")],
         also "fn {fn_name} writes field {field} at :{line}; the checker cannot tell what {field} refers to here, so it counts as a write beyond the fn",
-        [("fn_name", "w"), ("field", "j.hp"), ("line", "18")];
+        [("fn_name", "w"), ("field", "j.hp"), ("line", "18")],
+        also "fn {fn_name} calls {callee} {call} at :{line}",
+        [("fn_name", "mk"), ("callee", "proc"), ("call", "one()"), ("line", "16")];
     ProcInExpression = "D-PROC-IN-EXPRESSION", Sometimes,
         "{call} is a proc call inside the expression {expr}",
         "let {local} = {call} on the line before (fix hoists it); a proc is a statement or a whole right-hand side",
@@ -445,7 +447,9 @@ catalog! {
         "give {field} a default that reaches no goto, cut, await or suspend, and write {stmt} in {owner}'s script instead",
         [("field", "Coin.k"), ("call", "leave()"), ("stmt", "goto Won"), ("line", "3"), ("proc", "proc leave"), ("owner", "Coin")],
         also "{call} in the argument {field} of spawn {kind} reaches {stmt} at :{line} in {proc}; a spawn's arguments run outside every trail",
-        [("call", "Q()"), ("field", "q"), ("kind", "Coin"), ("stmt", "goto Won"), ("line", "3"), ("proc", "proc leave"), ("owner", "Coin")];
+        [("call", "Q()"), ("field", "q"), ("kind", "Coin"), ("stmt", "goto Won"), ("line", "3"), ("proc", "proc leave"), ("owner", "Coin")],
+        also "{call} in {place} reaches {stmt} at :{line} in {proc}; it is evaluated outside every trail",
+        [("call", "Q()"), ("place", "a handler's condition"), ("stmt", "goto Won"), ("line", "3"), ("proc", "proc leave"), ("field", "Q()"), ("owner", "Coin")];
     BreakOutsideLoop = "D-BREAK-OUTSIDE-LOOP", Never,
         "{word} is outside any loop",
         "delete the {word}, or write it inside the loop it should leave",

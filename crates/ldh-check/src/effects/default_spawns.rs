@@ -111,7 +111,7 @@ pub(super) fn check(
         .enumerate()
         .map(|(i, b)| {
             if reached[i] {
-                spawns(b, &kinds)
+                spawns(b, starts, &kinds)
             } else {
                 Vec::new()
             }
@@ -244,9 +244,15 @@ pub(super) fn reached_from(from: &[usize], edges: &[Vec<usize>]) -> Vec<bool> {
     reached
 }
 
-/// Each spawn written in body `b` of a kind in `kinds`, with its kind's
-/// index, in source order.
-fn spawns<'a>(b: &Body<'a>, kinds: &HashMap<&str, usize>) -> Vec<(usize, Node<'a>)> {
+/// Each spawn written in body `b` that can make a kind in `kinds`, with
+/// that kind's index, in source order: a protocol spawn once for each
+/// conforming kind, since it makes whichever kind's pool is passed (review
+/// rv189 F1).
+fn spawns<'a>(
+    b: &Body<'a>,
+    starts: &Starts<'_>,
+    kinds: &HashMap<&str, usize>,
+) -> Vec<(usize, Node<'a>)> {
     let roots = b
         .stmts
         .iter()
@@ -255,9 +261,13 @@ fn spawns<'a>(b: &Body<'a>, kinds: &HashMap<&str, usize>) -> Vec<(usize, Node<'a
     roots
         .flat_map(|r| preorder(r, |_| true))
         .filter(|n| matches!(n.kind(), NodeKind::SpawnStmt | NodeKind::SpawnExpr))
-        .filter_map(|n| {
-            let kind = n.words().nth(1)?.text;
-            Some((*kinds.get(kind)?, n))
+        .flat_map(|n| {
+            let word = n.words().nth(1).map_or("", |w| w.text);
+            starts
+                .spawnable(word)
+                .iter()
+                .filter_map(|kind| Some((*kinds.get(kind)?, n)))
+                .collect::<Vec<_>>()
         })
         .collect()
 }
