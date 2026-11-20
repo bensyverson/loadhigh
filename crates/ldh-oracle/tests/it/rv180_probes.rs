@@ -230,7 +230,6 @@ start S
 /// [`WALK_TEXT`]'s shape for a `blit` (ldh-gb pictures.rs ▸ blit pushes
 /// the row the same way), the picture's art absent.
 #[test]
-#[ignore = "red probe: review rv180 F2, open"]
 fn rv180_a_blit_at_an_owner_field_in_a_walk_agrees() {
     let src = WALK_TEXT
         .replace(
@@ -272,7 +271,6 @@ fn rv180_a_text_at_a_var_in_a_walk_agrees() {
 }
 
 #[test]
-#[ignore = "red probe: review rv180 F1, open"]
 fn rv180_a_text_at_an_owner_field_in_a_walk_agrees() {
     must_agree("rv180-walk", WALK_TEXT, &ticks(4));
     if let Some(d) = crate::text_cells::cell_differences("rv180-walkcells", WALK_TEXT, 4) {

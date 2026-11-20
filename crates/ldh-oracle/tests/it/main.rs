@@ -139,6 +139,7 @@ mod rv173_probes;
 mod rv174_pool_names;
 mod rv174_probes;
 mod rv175_probes;
+mod rv178_probes;
 mod rv180_probes;
 mod rv183_probes;
 mod rv184_probes;

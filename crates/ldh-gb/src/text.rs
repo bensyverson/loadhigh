@@ -128,6 +128,7 @@ pub fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     a.op(format!("DEF DRAIN_B EQU {budget}"));
     a.op(format!("DEF DRAIN_E EQU {entry}"));
     a.op(format!("DEF GROUP_CHARGE EQU {header}"));
+    a.op(format!("DEF TEXT_MAX EQU {}", q.max_text));
     // The ring's record sizes, which queue.asm's layouts assert.
     let r = q.records;
     a.op(format!("DEF REC_HEADER EQU {}", r.header));
@@ -253,74 +254,106 @@ pub fn format(
     }
     let base = into.map_or_else(|| "wTextBuf".to_owned(), hex);
     let max = p.queue.as_ref().map_or(0, |q| u32::from(q.max_text));
-    for (k, piece) in pieces.iter().enumerate() {
-        if let TextPiece::Stored { .. } = piece {
-            // A stored text stops before the cells the pieces after it may
-            // take at their widest (textstore.asm ▸ TsFits); the pieces
-            // before it are counted as written, at hTextPtr (review rv173
-            // F4: all of them were counted at their widest).
-            let after: u32 = pieces[k + 1..].iter().map(|x| width(p, x)).sum();
-            let room = max
-                .checked_sub(after)
-                .ok_or_else(|| EmitError::Lir("a text's pieces past its buffer".into()))?;
-            a.op(format!("ld hl, {base} + {room}"));
-            a.op("ld a, l");
-            a.op("ldh [hTextEnd], a");
-            a.op("ld a, h");
-            a.op("ldh [hTextEnd + 1], a");
+    pieces_at(a, p, pieces, &base, max)
+}
+
+/// `pieces` into the buffer at `base`, `hTextPtr` there already. The
+/// pieces after the first stored text go first, are parked at the buffer's
+/// end and slid back after it (textstore.asm ▸ TextPark), so the stored
+/// text stops only where the text as a whole would pass `max`: the pieces
+/// after it count as shown, not at their widest, and a text of up to
+/// `max` glyphs is drawn whole, as the interpreter draws it (question
+/// 862 (b); review rv178 F2).
+fn pieces_at(
+    a: &mut Asm,
+    p: &Program,
+    pieces: &[TextPiece],
+    base: &str,
+    max: u32,
+) -> Result<(), EmitError> {
+    let Some(k) = pieces
+        .iter()
+        .position(|x| matches!(x, TextPiece::Stored { .. }))
+    else {
+        return pieces.iter().try_for_each(|x| piece(a, p, x));
+    };
+    let (head, tail) = (&pieces[..k], &pieces[k + 1..]);
+    if tail.is_empty() {
+        head.iter().try_for_each(|x| piece(a, p, x))?;
+        a.op(format!("ld hl, {base} + {max}"));
+        a.op("ld a, l");
+        a.op("ldh [hTextEnd], a");
+        a.op("ld a, h");
+        a.op("ldh [hTextEnd + 1], a");
+    } else {
+        pieces_at(a, p, tail, base, max)?;
+        a.op(format!("ld hl, {base}"));
+        a.op("call TextPark");
+        head.iter().try_for_each(|x| piece(a, p, x))?;
+        a.op(format!("ld hl, {base}"));
+        a.op("call TextSetEnd");
+    }
+    piece(a, p, &pieces[k])?;
+    if !tail.is_empty() {
+        a.op(format!("ld hl, {base}"));
+        a.op("call TextUnpark");
+    }
+    Ok(())
+}
+
+/// One piece's glyphs at `hTextPtr`.
+fn piece(a: &mut Asm, p: &Program, piece: &TextPiece) -> Result<(), EmitError> {
+    match piece {
+        TextPiece::Lit(i) => {
+            let glyphs = p
+                .texts
+                .get(*i)
+                .ok_or_else(|| EmitError::Lir(format!("no text literal {i}")))?;
+            if glyphs.len() > 255 {
+                return Err(EmitError::Lir(format!("a {}-glyph literal", glyphs.len())));
+            }
+            a.op(format!("ld hl, {}", lit_label(*i)));
+            a.op("call TextLit");
         }
-        match piece {
-            TextPiece::Lit(i) => {
-                let glyphs = p
-                    .texts
-                    .get(*i)
-                    .ok_or_else(|| EmitError::Lir(format!("no text literal {i}")))?;
-                if glyphs.len() > 255 {
-                    return Err(EmitError::Lir(format!("a {}-glyph literal", glyphs.len())));
-                }
-                a.op(format!("ld hl, {}", lit_label(*i)));
-                a.op("call TextLit");
+        TextPiece::U8(o) => {
+            load_byte(a, o, 0);
+            a.op("call TextU8");
+        }
+        TextPiece::U16 { value, width } => {
+            load_byte(a, value, 1);
+            a.op("ld b, a");
+            load_byte(a, value, 0);
+            a.op("ld c, a");
+            a.op(format!("ld a, {width}"));
+            a.op("call TextU16");
+        }
+        TextPiece::Name { value, names } => {
+            a.op(format!(
+                "ld bc, {}",
+                crate::text_store::names_label(p, names)?
+            ));
+            load_byte(a, value, 0);
+            a.op("call TextName");
+        }
+        TextPiece::Stored { address } => {
+            a.op(format!("ld hl, {}", hex(*address)));
+            a.op("call TextShowTop");
+        }
+        TextPiece::Fixed { value, show } => {
+            let bytes = value.ty().bytes() as u16;
+            for i in 0..bytes {
+                load_byte(a, value, i);
+                a.op(format!("ldh [hFixRaw + {i}], a"));
             }
-            TextPiece::U8(o) => {
-                load_byte(a, o, 0);
-                a.op("call TextU8");
+            if bytes == 2 {
+                // Its sign through the third byte.
+                a.op("add a");
+                a.op("sbc a");
+                a.op("ldh [hFixRaw + 2], a");
             }
-            TextPiece::U16 { value, width } => {
-                load_byte(a, value, 1);
-                a.op("ld b, a");
-                load_byte(a, value, 0);
-                a.op("ld c, a");
-                a.op(format!("ld a, {width}"));
-                a.op("call TextU16");
-            }
-            TextPiece::Name { value, names } => {
-                a.op(format!(
-                    "ld bc, {}",
-                    crate::text_store::names_label(p, names)?
-                ));
-                load_byte(a, value, 0);
-                a.op("call TextName");
-            }
-            TextPiece::Stored { address } => {
-                a.op(format!("ld hl, {}", hex(*address)));
-                a.op("call TextShowTop");
-            }
-            TextPiece::Fixed { value, show } => {
-                let bytes = value.ty().bytes() as u16;
-                for i in 0..bytes {
-                    load_byte(a, value, i);
-                    a.op(format!("ldh [hFixRaw + {i}], a"));
-                }
-                if bytes == 2 {
-                    // Its sign through the third byte.
-                    a.op("add a");
-                    a.op("sbc a");
-                    a.op("ldh [hFixRaw + 2], a");
-                }
-                let (kind, n) = fixed_format(*show);
-                a.op(format!("ld bc, {}", u16::from(kind) << 8 | u16::from(n)));
-                a.op("call TextFixed");
-            }
+            let (kind, n) = fixed_format(*show);
+            a.op(format!("ld bc, {}", u16::from(kind) << 8 | u16::from(n)));
+            a.op("call TextFixed");
         }
     }
     Ok(())
@@ -337,11 +370,12 @@ fn place(a: &mut Asm, base: u16, run: &TextRun) -> Result<(), EmitError> {
     load_byte(a, &run.row, 0);
     match &run.col {
         TextCol::At(col) => {
-            a.op("push af");
+            // The row waits in B, not on the stack: a column that is an
+            // owner's field inside a `for` reads through the saved base on
+            // the stack (code.rs ▸ saved_hl). load_byte keeps B and C.
+            a.op("ld b, a");
             load_byte(a, col, 0);
             a.op("ld c, a");
-            a.op("pop af");
-            a.op("ld b, a");
             a.op(format!("ld hl, {}", hex(base | u16::from(run.first_row))));
             a.op(format!("ld a, {}", run.rows));
             a.op("call TextQueueAt");
@@ -367,17 +401,4 @@ pub(crate) fn has_placed(p: &Program) -> bool {
         .chain(p.routines.iter().flat_map(|r| &r.blocks))
         .flat_map(|b| &b.ops)
         .any(|op| matches!(op, Op::Text { run: Some(_), .. }))
-}
-
-/// The most cells a piece other than a stored text takes.
-fn width(p: &Program, x: &TextPiece) -> u32 {
-    let lit = |i: usize| p.texts.get(i).map_or(0, |t| t.len() as u32);
-    match x {
-        TextPiece::Lit(i) => lit(*i),
-        TextPiece::U8(_) => 3,
-        TextPiece::U16 { width, .. } => u32::from(*width).max(5),
-        TextPiece::Name { names, .. } => names.iter().map(|&n| lit(n)).max().unwrap_or(0),
-        TextPiece::Fixed { value, show } => u32::from(show.width(value.ty().bytes() as u8)),
-        TextPiece::Stored { .. } => 0,
-    }
 }

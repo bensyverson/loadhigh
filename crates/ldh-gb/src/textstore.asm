@@ -23,6 +23,7 @@
 SECTION "textstore.asm:@LINE@:stored text words", HRAM
 hTextEnd:: dw           ; the first cell a shown text may not reach
 hTextDepth:: db         ; texts shown within texts, at most TEXT_DEPTH
+hTextTail:: db          ; the cells a text's parked tail takes (TextPark)
 
 SECTION "textstore.asm:@LINE@:stored text", ROM0
 
@@ -337,3 +338,101 @@ TextName::
 	ld h, [hl]
 	ld l, a
 	jp TextLit
+
+IF DEF(TEXT_MAX)
+; A text's pieces after its first stored text, rendered first (text.rs ▸
+; format), are parked at the top of the buffer's TEXT_MAX cells, so the
+; stored text and what comes before it end where the tail begins: the
+; stored text is cut only when the whole passes TEXT_MAX, never for the
+; widest a later hole could take. hTextPtr = the tail's end on entry.
+
+; HL = the buffer's start: the tail from there to hTextPtr moves up to end
+; at HL + TEXT_MAX, hTextTail its cells, hTextPtr = HL again. DE kept.
+TextPark::
+	push de
+	ldh a, [hTextPtr]
+	ld e, a
+	ldh a, [hTextPtr + 1]
+	ld d, a                 ; DE = the tail's end
+	ld a, e
+	sub l
+	ldh [hTextTail], a
+	push hl
+	ld bc, TEXT_MAX
+	add hl, bc              ; HL = where the parked tail ends
+	ldh a, [hTextTail]
+	ld b, a
+	and a
+	jr z, .done
+.copy
+	dec de
+	ld a, [de]
+	dec hl
+	ld [hl], a
+	dec b
+	jr nz, .copy
+.done
+	pop hl
+	ld a, l
+	ldh [hTextPtr], a
+	ld a, h
+	ldh [hTextPtr + 1], a
+	pop de
+	ret
+
+; HL = the buffer's start: hTextEnd = the parked tail's first cell.
+TextSetEnd::
+	ld bc, TEXT_MAX
+	add hl, bc
+	ldh a, [hTextTail]
+	ld c, a
+	ld a, l
+	sub c
+	ldh [hTextEnd], a
+	ld a, h
+	sbc 0
+	ldh [hTextEnd + 1], a
+	ret
+
+; HL = the buffer's start: the parked tail moves down to hTextPtr, which
+; moves past it. A head that ran into the tail (a text the interpreter
+; stops past 128 glyphs) leaves the tail where it is. DE kept.
+TextUnpark::
+	push de
+	ldh a, [hTextTail]
+	and a
+	jr z, .out
+	ld c, a
+	ld de, TEXT_MAX
+	add hl, de
+	ld a, l
+	sub c
+	ld l, a
+	ld a, h
+	sbc 0
+	ld h, a                 ; HL = the parked tail
+	ldh a, [hTextPtr]
+	ld e, a
+	ldh a, [hTextPtr + 1]
+	ld d, a                 ; DE = the head's end
+	ld a, l
+	sub e
+	ld a, h
+	sbc d
+	jr nc, .copy            ; the head ends at or before the tail
+	ld d, h
+	ld e, l
+.copy
+	ld a, [hl+]
+	ld [de], a
+	inc de
+	dec c
+	jr nz, .copy
+	ld a, e
+	ldh [hTextPtr], a
+	ld a, d
+	ldh [hTextPtr + 1], a
+.out
+	pop de
+	ret
+ENDC

@@ -26,7 +26,6 @@ fn agree(name: &str, src: &str, top: usize, pages: u32, sample: &[u32]) {
 /// on the ROM, while the interpreter shows all 127 glyphs (within the
 /// 128 the ruling says must match exactly).
 #[test]
-#[ignore = "red probe: review rv183 F1 (a stored text before a hole is cut at its widest, within 128)"]
 fn rv183_f1_stored_text_then_a_hole_within_128_glyphs() {
     let q = "ABCDE ".repeat(21);
     assert_eq!(q.len(), 126);
@@ -100,7 +99,6 @@ start S
 /// this fails too, the cut is textstore.asm's widest-based room, which
 /// the say inherited, not something 08342d92 wrote.
 #[test]
-#[ignore = "red probe: review rv183 F1 (the same cut on a `text … at`, before 08342d92)"]
 fn rv183_f1_root_the_same_cut_on_a_text_statement() {
     let q = "ABCDE".repeat(5);
     let pad = "P".repeat(101);

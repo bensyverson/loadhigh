@@ -69,11 +69,11 @@ pub(crate) fn blit(
         a.op("call TearOptIn");
     }
     load_byte(a, row, 0);
-    a.op("push af");
+    // The row waits in B, not on the stack, which a column read through the
+    // saved base (code.rs ▸ saved_hl) pops; load_byte keeps B and C.
+    a.op("ld b, a");
     load_byte(a, col, 0);
     a.op("ld c, a");
-    a.op("pop af");
-    a.op("ld b, a");
     a.op(format!("ld hl, {}", label(picture)));
     a.op("call Blit");
     Ok(())
