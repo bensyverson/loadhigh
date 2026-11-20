@@ -54,6 +54,7 @@ mod min_max_ticks;
 mod opt_peep;
 mod parts_banks;
 mod phase4_kill;
+mod placed_procs;
 mod plan;
 mod plan_display;
 mod plat_built;

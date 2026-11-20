@@ -143,6 +143,9 @@ impl Lower<'_> {
             return Err(self.unsupported(&what, o));
         };
         let id = id.index();
+        if matches!(c.callee, Callee::Proc(_)) && self.in_place(id) {
+            return self.call_placed(o, c, id);
+        }
         let frame = self.frame_of(id, o)?;
         self.store_args(&frame, &c.args, o, false)?;
         self.record_map_call(id, &c.args);
@@ -465,11 +468,7 @@ impl Lower<'_> {
         value: Option<&ast::Expr>,
     ) -> Result<(), LowerError> {
         if let Some(&(exit, in_for, races)) = self.inline_exits.last() {
-            if value.is_some() {
-                return Err(LowerError::Internal(
-                    "a value returned from an inlined proc".into(),
-                ));
-            }
+            self.placed_value(o, value)?;
             if self.item.is_some() && !in_for {
                 self.op(o, Op::LeaveFor);
             }

@@ -427,15 +427,28 @@ impl<'a> Lower<'a> {
         if self.inline_exits.is_empty() {
             self.literals.stage = 0;
         }
+        // A proc holding an `emit`, `goto`, `kill`, spawn or `suspend` is
+        // placed in its caller (placed.rs), so no K1 routine holds one.
         if self.routine.is_some()
             && matches!(
                 s.kind,
-                StmtKind::Wait(_)
-                    | StmtKind::Emit { .. }
+                StmtKind::Emit { .. }
                     | StmtKind::Kill(ast::KillTarget::SelfActor)
                     | StmtKind::Goto { .. }
                     | StmtKind::Suspend { .. }
                     | StmtKind::Spawn { .. }
+            )
+        {
+            return Err(LowerError::Internal(format!(
+                "{} in a K1 routine at {}",
+                stmt_name(&s.kind),
+                self.m.at(o)
+            )));
+        }
+        if self.routine.is_some()
+            && matches!(
+                s.kind,
+                StmtKind::Wait(_)
                     | StmtKind::Race { .. }
                     | StmtKind::Par { .. }
                     | StmtKind::Cut { .. }

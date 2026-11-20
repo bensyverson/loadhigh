@@ -146,33 +146,13 @@ impl Lower<'_> {
         Ok(())
     }
 
-    /// A `proc` call: one with no parameters, locals or value inlined (its
-    /// body runs as the caller's own statements, as K1's call would), any
-    /// other through K1 (calls.rs).
+    /// A `proc` call: one placed, or with no parameters, locals or value,
+    /// runs its body as the caller's own statements (placed.rs), any other
+    /// through K1 (calls.rs).
     pub(crate) fn call_stmt(&mut self, o: &Origin, c: &ast::Call) -> Result<(), LowerError> {
         match c.callee {
-            Callee::Proc(id) | Callee::Fn(id)
-                if !crate::frames::inlined(&self.m.p.callables[id.index()]) =>
-            {
+            Callee::Proc(_) | Callee::Fn(_) => {
                 self.call(o, c)?;
-                Ok(())
-            }
-            Callee::Proc(id) => {
-                let decl = &self.m.p.callables[id.index()];
-                if self.inlining.contains(&id.index()) {
-                    return Err(self.unsupported("a recursive `proc` call", o));
-                }
-                self.inlining.push(id.index());
-                let exit = self.new_block(o);
-                self.inline_exits.push((exit, self.item.is_some(), None));
-                let done = self.block(&decl.body.block);
-                self.inline_exits.pop();
-                self.inlining.pop();
-                done?;
-                if self.is_open() {
-                    self.finish(o, Term::Goto(exit));
-                }
-                self.enter(exit);
                 Ok(())
             }
             Callee::Builtin(ast::Builtin::Center) => self.center_stmt(o, c),

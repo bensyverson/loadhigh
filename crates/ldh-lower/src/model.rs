@@ -90,6 +90,8 @@ pub(crate) struct Model<'a> {
     /// Per kind (walk index): whether a `kill` of another actor can end
     /// one of its slots (kills.rs).
     pub killable: Vec<bool>,
+    /// Per callable: whether a call of it is lowered in place (placed.rs).
+    pub placed: Vec<bool>,
 }
 
 impl<'a> Model<'a> {
@@ -141,9 +143,11 @@ impl<'a> Model<'a> {
             files,
             effectful_defaults: crate::pinned::effectful_defaults(p),
             killable: Vec::new(),
+            placed: Vec::new(),
         };
         m.refs = crate::refs::RefForm::of(&m);
         m.killable = crate::kills::killable(&m);
+        m.placed = crate::placed::placed_set(&m);
         let facts = &checked.program.effects;
         // A kind no scene can spawn is dead code, left out: it keeps its
         // place and its fields, and has no trail, so none of its code, nor

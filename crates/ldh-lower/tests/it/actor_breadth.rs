@@ -2,16 +2,7 @@
 //! or refuses by name. ldh-oracle's lang_actors.rs compares the built
 //! ROMs with the interpreter.
 
-use ldh_lower::LowerError;
-
 use crate::support::lower_text;
-
-fn refused(text: &str, why: &str) {
-    match lower_text("p", text) {
-        Err(LowerError::Unsupported { what, .. }) => assert!(what.contains(why), "{what}"),
-        other => panic!("not refused for {why}: {other:?}"),
-    }
-}
 
 /// The names of the program's scripts and routines.
 fn code_names(p: &ldh_ir::lir::Program) -> Vec<String> {
@@ -42,12 +33,14 @@ pool shots: Shot[4]
     assert_eq!(code_names(&p), Vec::<String>::new());
 }
 
-/// A `kill` in a routine whose callers include an actor the victim's type
-/// can name: the interpreter stops the caller inside the call, which K1's
-/// routine, returning to its caller, cannot.
+/// A `kill` in a proc whose callers include an actor the victim's type can
+/// name: the interpreter stops the caller inside the call, which K1's
+/// routine, returning to its caller, cannot, so the proc is placed in its
+/// caller (question 908 (a); ldh-oracle's placed_procs.rs).
 #[test]
-fn a_kill_in_a_proc_that_can_name_its_caller_is_refused_by_name() {
-    refused(
+fn a_kill_in_a_proc_that_can_name_its_caller_is_placed_in_it() {
+    let p = lower_text(
+        "p",
         "game T { target: dmg, edition: 1 }
 var after: u8 = 0
 var v: u8 = 0
@@ -67,8 +60,9 @@ scene S {
 }
 start S
 ",
-        "a `kill` in a proc or fn that can name its caller's own actor",
-    );
+    )
+    .expect("builds");
+    assert!(!code_names(&p).contains(&"zap".to_owned()), "no routine");
 }
 
 /// The same with a scene that never spawns into the pool: the scene's

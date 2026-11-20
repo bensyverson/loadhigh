@@ -137,9 +137,9 @@ fn rv151_a_call_in_a_repeat_a_while_and_an_every() {
 /// A by-value `v2` argument (the camera, and a `var`) whose place the
 /// callee changes through an `emit`: the handler writes it, then the
 /// callee reads its parameter. The checker accepts both calls, so the
-/// interpreter's copy and the ROM's address must agree. Green today only
-/// because the lowering refuses `emit` in a proc; when that lands, this
-/// probe builds (SUSPECTED S1 in rv151's report).
+/// interpreter's copy and the ROM's address must agree. The proc is placed
+/// in its caller (question 908 (a)), which copies such an argument into
+/// the frame when the proc can run other code (placed.rs ▸ runs_code).
 const EMIT_WRITES_ARG: &str = r#"game Rv151Ew { target: dmg, edition: 1 }
 event Bump
 var seen: px = 0
@@ -169,12 +169,7 @@ start S
 
 #[test]
 fn rv151_an_emit_in_the_callee_writes_a_by_value_argument() {
-    agrees_or_is_refused(
-        "rv151-ew",
-        EMIT_WRITES_ARG,
-        &ticks(4),
-        "`emit` in a proc or fn",
-    );
+    must_agree("rv151-ew", EMIT_WRITES_ARG, &ticks(4));
 }
 
 /// alias.rs ▸ same_shape exempts a copy whose source leaves are "one

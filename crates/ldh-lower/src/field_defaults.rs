@@ -107,7 +107,7 @@ fn assign(d: &ast::FieldDecl, fi: usize) -> Result<ast::Stmt, ast::Origin> {
 fn refuse_effects(m: &Model<'_>, stmts: &ast::Block) -> Result<(), LowerError> {
     for d in stmts {
         let mut effect = false;
-        crate::reach::visit_reach(m.p, &vec![d.clone()], &mut |s| {
+        crate::reach::visit_reach(m, &vec![d.clone()], &mut |s| {
             effect |= matches!(
                 s.kind,
                 StmtKind::Kill(_)

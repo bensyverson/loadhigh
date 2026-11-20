@@ -181,7 +181,7 @@ fn assign(p: &ast::Program, g: GlobalId) -> ast::Stmt {
 
 /// The cell `let`s code `block` reaches names, through its calls.
 fn named_in_block(m: &Model<'_>, block: &ast::Block, out: &mut Vec<GlobalId>) {
-    visit_reach(m.p, block, &mut |s| {
+    visit_reach(m, block, &mut |s| {
         for e in stmt_roots(s) {
             named_in_expr(m, e, out);
         }

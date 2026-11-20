@@ -37,11 +37,14 @@ fn kinds_of(m: &Model<'_>, t: &ast::Type) -> Vec<usize> {
     }
 }
 
-/// Per kind (walk index): whether a `kill` of another actor anywhere in
-/// the program can name one of its slots.
+/// Per kind (walk index): whether an `emit` can end one of its slots: a
+/// `kill` of another actor anywhere in the program can name it, or one of
+/// its own handlers (which an `emit` in its code enters) can `kill` its
+/// own slot, through any calls.
 pub(crate) fn killable(m: &Model<'_>) -> Vec<bool> {
     let p = m.p;
     let mut out = vec![false; m.kinds.len()];
+    let mut self_killers = Vec::new();
     let mut see = |b: &ast::Block| {
         crate::statics::visit(b, &mut |s| {
             if let StmtKind::Kill(ast::KillTarget::Actor(e)) = &s.kind {
@@ -51,9 +54,16 @@ pub(crate) fn killable(m: &Model<'_>) -> Vec<bool> {
             }
         });
     };
-    for k in &p.kinds {
+    for (i, k) in p.kinds.iter().enumerate() {
         for h in &k.handlers {
             see(&h.body.block);
+            let mut own = false;
+            ldh_ir::reach::visit_reach(p, &h.body.block, &|_| false, &mut |s| {
+                own |= matches!(s.kind, StmtKind::Kill(ast::KillTarget::SelfActor));
+            });
+            if own && let Some(w) = m.kinds.iter().position(|x| x.index() == i) {
+                self_killers.push(w);
+            }
         }
         see(&k.script.block);
     }
@@ -66,7 +76,16 @@ pub(crate) fn killable(m: &Model<'_>) -> Vec<bool> {
     for c in &p.callables {
         see(&c.body.block);
     }
+    for k in self_killers {
+        out[k] = true;
+    }
     out
+}
+
+/// Whether a `kill` of a value of type `t`, in callable `id`, can name
+/// the actor whose code called it.
+pub(crate) fn names_a_caller(m: &Model<'_>, id: usize, t: &ast::Type) -> bool {
+    kind_calls(m, id, &kinds_of(m, t))
 }
 
 /// Whether the code of any of `kinds` (walk indexes) reaches callable
@@ -116,16 +135,16 @@ impl Lower<'_> {
     /// `kill e`, `e` naming another actor (or, through a reference, its
     /// own).
     pub(crate) fn kill_other(&mut self, o: &Origin, e: &ast::Expr) -> Result<(), LowerError> {
-        // K1's routine returns to its caller: a `kill` that can name the
-        // caller's own actor would stop the caller inside the call, past
-        // the routine's `ret` (ldh-interp: a stop out of the callee).
+        // A proc holding a `kill` that can name its caller's own actor is
+        // placed in its caller (placed.rs), never a K1 routine, which would
+        // return past the stop.
         if let Some(id) = self.routine
             && kind_calls(self.m, id, &kinds_of(self.m, &e.ty))
         {
-            return Err(self.unsupported(
-                "a `kill` in a proc or fn that can name its caller's own actor (the caller stops inside the call; K1's callees return)",
-                o,
-            ));
+            return Err(LowerError::Internal(format!(
+                "a K1 routine holds a `kill` that can name its caller's own actor at {}",
+                self.m.at(o)
+            )));
         }
         let (mark, done) = (self.new_block(o), self.new_block(o));
         let byte = if self.slot_named(e) {

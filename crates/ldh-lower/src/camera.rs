@@ -67,7 +67,7 @@ fn named(m: &Model<'_>) -> bool {
         .flatten()
         .filter(|t| !t.is_branch())
     {
-        visit_reach(m.p, t.block, &mut |s| {
+        visit_reach(m, t.block, &mut |s| {
             if found {
                 return;
             }

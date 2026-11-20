@@ -83,16 +83,18 @@ fn a_kind_spawned_by_another_kinds_call_is_held_where_that_kind_runs() {
     assert_eq!(scenes_of(&p, 1), vec![1]);
 }
 
-/// A spawn in a K1 routine (a proc with parameters) stays refused by
-/// name, as a statement of a routine.
+/// A spawn in a proc with a parameter (question 908 (a)) is placed in its
+/// caller as well, so the kind it spawns is held by the calling scene.
 #[test]
-fn a_spawn_in_a_routine_is_refused_by_name() {
-    refused(
-        &format!(
-            "{ONLY_AWAY}proc make(k: u8) {{\n  spawn C()\n}}\n\
-             scene Away {{\n  make(1)\n  loop {{ yield }}\n}}\nstart Level\n"
-        ),
-        "a spawn in a proc or fn (K1",
+fn a_kind_spawned_from_a_proc_with_a_parameter_is_held_by_the_calling_scene() {
+    let p = lowers(&format!(
+        "{ONLY_AWAY}proc make(k: u8) {{\n  spawn C()\n}}\n\
+         scene Away {{\n  make(1)\n  loop {{ yield }}\n}}\nstart Level\n"
+    ));
+    assert_eq!(scenes_of(&p, 0), vec![1]);
+    assert!(
+        p.routines.iter().all(|r| r.name != "make"),
+        "a placed proc is no routine"
     );
 }
 

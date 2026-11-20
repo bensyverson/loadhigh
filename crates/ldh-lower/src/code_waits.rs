@@ -160,6 +160,12 @@ impl Lower<'_> {
                     o,
                 ));
             }
+            if crate::recycles::arguments_spawn(self.m, spawn) {
+                return Err(self.unsupported(
+                    "a spawn into a `recycle` pool whose arguments run a proc that spawns (the ROM frees the replaced slot first, so that spawn would take it; the interpreter reserves it)",
+                    o,
+                ));
+            }
             if crate::recycles::points_fill(self.m, p) {
                 return Err(self.unsupported(
                     "a spawn into a `recycle` pool that a map's spawn points also fill (a replaced point's actor spends its point)",

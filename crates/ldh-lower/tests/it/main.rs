@@ -17,6 +17,7 @@ mod opt_forward;
 mod opt_inline;
 mod opt_specialize;
 mod opt_support;
+mod placed_depth;
 mod pong_forms;
 mod power_on;
 mod race_finals;

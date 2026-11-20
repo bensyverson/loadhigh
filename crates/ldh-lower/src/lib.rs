@@ -63,6 +63,7 @@ mod operands;
 mod parts;
 mod payloads;
 mod pinned;
+mod placed;
 mod places;
 mod played;
 mod points;

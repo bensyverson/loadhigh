@@ -11,9 +11,8 @@ use crate::rv114_probes::{agrees_or_is_refused, must_agree, ticks};
 /// slot before it evaluates the arguments, so the nested spawn replaces
 /// the next oldest and the outer spawn still lands; the ROM frees the
 /// oldest (Op::Recycle), then the nested spawn takes that free slot, and
-/// the outer `Spawn_G` finds none. Refused today only because a spawn in
-/// a proc is not lowered; recycles.rs's head claims "no argument can
-/// spawn", which stops holding once it is.
+/// the outer `Spawn_G` finds none. Refused by name (recycles.rs ▸
+/// arguments_spawn) since a proc that spawns is placed in its caller.
 #[test]
 fn rv159_recycle_argument_default_spawns_into_the_same_pool() {
     let src = r#"game RvNest { target: dmg, edition: 1 }
@@ -37,7 +36,12 @@ scene S {
 }
 start S
 "#;
-    agrees_or_is_refused("rv159-nest", src, &ticks(8), "a spawn in a proc or fn");
+    agrees_or_is_refused(
+        "rv159-nest",
+        src,
+        &ticks(8),
+        "a spawn into a `recycle` pool whose arguments run a proc that spawns",
+    );
 }
 
 /// A kind's own field default constructs a record whose default bumps

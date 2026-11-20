@@ -14,8 +14,9 @@
 //! review rv159 L1), and a spawn there into the same pool would take the
 //! freed slot, where the interpreter's takes the next oldest; but such a
 //! `proc` returns a value, so it is a K1 routine, in which the ROM lowers
-//! no spawn (code.rs ▸ stmt_unpinned), so on the ROM nothing between the
-//! two can spawn. A spawn that may replace a member whose code is running
+//! no spawn, so on the ROM nothing between the two could spawn; a proc
+//! placed in its caller (placed.rs) can, so a spawn whose arguments run a
+//! proc that spawns is refused by name ([`arguments_spawn`]). A spawn that may replace a member whose code is running
 //! is found through those defaults too (reach.rs). The replaced member,
 //! never running, has its waiting trails' `finally` bodies run first, by
 //! their abort entries (ldh-gb recycle.rs; ldh-interp replaced.rs ▸
@@ -53,6 +54,19 @@ pub(crate) fn place_orders(
     }
 }
 
+/// Whether an argument of `spawn`, or a default one leaves out, runs a
+/// proc that spawns.
+pub(crate) fn arguments_spawn(m: &Model<'_>, spawn: &ast::Spawn) -> bool {
+    let mut found = false;
+    let mut reach = ldh_ir::reach::Reach::new(m.p, &|_| false);
+    for a in &spawn.args {
+        reach.walk_expr(&a.value, &mut |s| {
+            ldh_ir::spawns::spawns_of(s, &mut |_| found = true);
+        });
+    }
+    found
+}
+
 /// Whether a scene's map has spawn points that fill `pool`: a replaced
 /// point's actor would spend its point (05 ▸ Spawn points in maps), which
 /// the ROM's points do not do.
@@ -84,7 +98,7 @@ pub(crate) fn may_replace_running(m: &Model<'_>, pool: ast::PoolId, spawn: &ast:
     let mut found = false;
     while let Some(b) = work.pop() {
         let mut emitted = Vec::new();
-        crate::reach::visit_reach(p, b, &mut |s| {
+        crate::reach::visit_reach(m, b, &mut |s| {
             if let StmtKind::Emit { event, .. } = &s.kind {
                 emitted.push(*event);
             }

@@ -272,18 +272,14 @@ fn a_spawns_vector_argument_lands_on_its_fields_leaves() {
     assert_eq!(&args[2..], &[vel, vel + 2]);
 }
 
-/// `kill` in a K1 callee is refused as itself, not as another actor's.
+/// `kill` in a proc with a parameter is placed in its caller (question 908
+/// (a)), not refused as a K1 callee.
 #[test]
-fn a_kill_in_a_proc_is_named_as_itself() {
+fn a_kill_in_a_proc_is_placed_in_its_caller() {
     let text = format!(
         "{HEAD}proc die(n: u8) {{\n  kill\n}}\nactor A 8x8 {{\n  every frame {{ die(1) }}\n}}\n\
          scene S {{\n  spawn A()\n  loop {{ yield }}\n}}\nstart S\n"
     );
-    match lower_text("p", &text) {
-        Err(LowerError::Unsupported { what, .. }) => {
-            assert!(what.contains("`kill` in a proc or fn"), "{what}");
-            assert!(!what.contains("another actor"), "{what}");
-        }
-        other => panic!("{other:?}"),
-    }
+    let p = lower_text("p", &text).expect("builds");
+    assert!(p.routines.iter().all(|r| r.name != "die"), "no routine");
 }

@@ -43,7 +43,7 @@ pub(crate) fn gotos(m: &Model<'_>) -> Vec<(usize, Seamless, Origin)> {
         .flatten()
         .filter(|t| !t.is_branch())
     {
-        crate::reach::visit_reach(m.p, t.block, &mut |s| {
+        crate::reach::visit_reach(m, t.block, &mut |s| {
             if let StmtKind::Goto {
                 scene,
                 seamless: Some(x),
@@ -88,7 +88,7 @@ pub(crate) fn refuse_unbuilt(m: &Model<'_>) -> Result<(), LowerError> {
     };
     let (mut cut, mut fade) = (false, false);
     for t in m.kind_trails.iter().chain(&m.scene_trails).flatten() {
-        crate::reach::visit_reach(m.p, t.block, &mut |s| match s.kind {
+        crate::reach::visit_reach(m, t.block, &mut |s| match s.kind {
             StmtKind::Cut { .. } => cut = true,
             StmtKind::Await(ast::Wait::Fade { .. }) => fade = true,
             _ => {}

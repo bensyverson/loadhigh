@@ -141,7 +141,7 @@ impl Lower<'_> {
         if waits {
             self.kill_locals();
             let mut until = false;
-            visit_reach(self.m.p, body, &mut |s| {
+            visit_reach(self.m, body, &mut |s| {
                 until |= matches!(s.kind, StmtKind::Wait(ast::WaitFor::Until(_)));
             });
             self.turn = self.turn.join(Turn {
