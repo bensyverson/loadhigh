@@ -281,7 +281,9 @@ scene S {
 start S
 ",
         &ticks(12),
-        "of this type",
+        // A local array held in temporaries is still refused, now by its
+        // own name (indexed.rs; it read "a `let` of this type").
+        "an index into this array",
     );
 }
 
