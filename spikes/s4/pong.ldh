@@ -1,5 +1,5 @@
 // Game 1, Pong (project/bakeoff/specs.md ▸ 1), for spike S4 (job OdINx8): the program is
-// 01-language.md's block, copied unchanged; the acceptance tests P1–P7 follow it.
+// 01-language.md's block in ldh fmt's canonical form; the acceptance tests P1–P7 follow it.
 // Gaps are marked `// GAP Gn`; the log is in project/2026-11-07-spike-s4-transcription.md.
 
 game Pong { target: dmg, edition: 1 }
@@ -51,7 +51,10 @@ actor Ball 8x8 sprite ball {
   every frame when moving {
     pos.x += vx as px
     pos.y += vy as px
-    if pos.y <= 8 && vy < 0 || pos.y >= 136 && vy > 0 { vy = -vy; play bloop }
+    if pos.y <= 8 && vy < 0 || pos.y >= 136 && vy > 0 {
+      vy = -vy
+      play bloop
+    }
   }
 }
 
@@ -72,7 +75,13 @@ scene Play {
     wait 60
     b.moving = true
     wait until b.pos.x <= -8 || b.pos.x >= 160  // fully past an edge
-    if b.pos.x < 0 { p2 += 1; loser = Side.player } else { p1 += 1; loser = Side.cpu }
+    if b.pos.x < 0 {
+      p2 += 1
+      loser = Side.player
+    } else {
+      p1 += 1
+      loser = Side.cpu
+    }
     play point
     show_scores()
     if p1 == 5 || p2 == 5 { goto Result }

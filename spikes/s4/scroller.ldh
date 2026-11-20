@@ -163,7 +163,7 @@ fn lift_under(h: Hero) -> Lift? {
 // when a second game wants moving platforms (rulings ▸ Hundredth round 2): the game keeps
 // the order and the carrying.
 proc land(inout pos: v2, inout vel: vel2, inout body: platformer.State, k: platformer.Body,
-          was: px, top: px, x0: px, x1: px) -> bool {
+  was: px, top: px, x0: px, x1: px) -> bool {
   let feet = (k.box_y as px) + (k.box_h as px)
   let left = pos.x + (k.box_x as px)
   if vel.y <= 0 || was + feet > top || pos.y + feet < top { return false }
@@ -187,7 +187,10 @@ actor Walker 16x16 sprite walker {
     let ax = if dir > 0 { pos.x + 16 } else { pos.x - 1 }
     let wall = platformer.solid_at(level(), ax, pos.y + 8)     // GAP G30
     let ground = platformer.solid_at(level(), ax, pos.y + 16)
-    if wall || !ground { dir = -dir; flip = dir < 0 }
+    if wall || !ground {
+      dir = -dir
+      flip = dir < 0
+    }
     if dir > 0 { pos.x += 0.5 } else { pos.x -= 0.5 }
   }
   anim walk

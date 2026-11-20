@@ -60,7 +60,7 @@ fn table_cells_read_on_the_rom_agree() {
 }
 
 /// A table of texts (std.sequencer's `keys`, the music app's stop at
-/// music.ldh:446): a text cell shown in a template's hole, at a computed
+/// music.ldh:475): a text cell shown in a template's hole, at a computed
 /// row, and stored into a `text` var.
 const TEXTS: &str = r#"game TblTexts { target: dmg, edition: 1 }
 record Name { name: text }

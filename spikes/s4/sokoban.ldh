@@ -82,7 +82,10 @@ fn back_of(d: Dir) -> Dir {
 proc face(h: Hero, d: Dir) {
   if d == Dir.up { h.frame = hero.up }          // GAP G25: frame names of another actor's sprite
   if d == Dir.down { h.frame = hero.down }
-  if d == Dir.left || d == Dir.right { h.frame = hero.side; h.flip = d == Dir.left }
+  if d == Dir.left || d == Dir.right {
+    h.frame = hero.side
+    h.flip = d == Dir.left
+  }
 }
 
 fn on_target(c: Cell) -> bool { return tile_at(Level.map, c.x, c.y) == cells.target }   // G6, G-3, G-4: ruled (Twelfth round 3, 4, 8)
@@ -91,10 +94,10 @@ fn solved() -> bool { return all(crates, on_target(it.cell)) }
 
 scene Level {
   hud top 1
-  on press b { undo() }
   map LEVELS[level_no]                           // chosen once at scene start (rulings ▸ Ninth round 2)
   moves: u16 = 0                                // scene fields reset at scene start: no hand reset
   history: ring<Move, 64>                       // GAP G22: what push does on a full ring
+  on press b { undo() }
   on press select { goto Level }                // a fresh scene: initial state, empty history
   draw_hud()
   wait until solved()

@@ -121,7 +121,10 @@ actor Walker 16x16 sprite walker {
     let ax = if dir > 0 { pos.x + 16 } else { pos.x - 1 }
     let wall = platformer.solid_at(level, ax, pos.y + 8)        // GAP G30: a tile query by pixel
     let ground = platformer.solid_at(level, ax, pos.y + 16)
-    if wall || !ground { dir = -dir; flip = dir < 0 }
+    if wall || !ground {
+      dir = -dir
+      flip = dir < 0
+    }
     if dir > 0 { pos.x += 0.5 } else { pos.x -= 0.5 }
   }
   anim walk

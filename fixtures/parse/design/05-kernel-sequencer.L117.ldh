@@ -121,7 +121,8 @@ proc tap_in(i: u8, row: u8) {                // the note at `row` now, kept on t
   claim()
   let key = piece.key
   let who = piece.insts[r]
-  sequencer.tap(&piece.patterns[shown].parts[r], &tracks[r], clock, key, who, r as sound.Voice, min(row, 13))
+  sequencer.tap(&piece.patterns[shown].parts[r], &tracks[r], clock, key, who, r as sound.Voice,
+    min(row, 13))
 }
 
 proc take_out(i: u8, k: u8) {                // empty a step, or end the note that reaches it; claims nothing if there is none
@@ -168,16 +169,20 @@ let CAST: sequencer.Inst[15] = [
   sequencer.Inst(env: sound.Env(level: 15, way: .down, pace: 5), low: 24),      // Sunny: a plucked start, an octave up
   sequencer.Inst(env: sound.Env(level: 4, way: .up, pace: 4), wobble: 2, low: 12),   // Beijo: a quarter, half, full; a purr
   sequencer.Inst(env: sound.Env(level: 15), kit: [                              // Stripey: punchy
-    sequencer.Drum(rate: 36, pace: 1, length: 24), sequencer.Drum(rate: 46, pace: 2, length: 0), sequencer.Drum(rate: 56, pace: 1, length: 6),
+    sequencer.Drum(rate: 36, pace: 1, length: 24), sequencer.Drum(rate: 46, pace: 2, length: 0),
+    sequencer.Drum(rate: 56, pace: 1, length: 6),
   ]),
   sequencer.Inst(env: sound.Env(level: 10), kit: [                              // Chocolate: deep, soft thumps, long fades
-    sequencer.Drum(rate: 32, pace: 4, length: 0), sequencer.Drum(rate: 40, pace: 5, length: 0), sequencer.Drum(rate: 48, pace: 3, length: 0),
+    sequencer.Drum(rate: 32, pace: 4, length: 0), sequencer.Drum(rate: 40, pace: 5, length: 0),
+    sequencer.Drum(rate: 48, pace: 3, length: 0),
   ]),
   sequencer.Inst(env: sound.Env(level: 8), kit: [                               // Jizo: light, brushed, short hats
-    sequencer.Drum(rate: 37, pace: 1, length: 12), sequencer.Drum(rate: 50, pace: 3, length: 0), sequencer.Drum(rate: 58, pace: 1, length: 3),
+    sequencer.Drum(rate: 37, pace: 1, length: 12), sequencer.Drum(rate: 50, pace: 3, length: 0),
+    sequencer.Drum(rate: 58, pace: 1, length: 3),
   ]),
   sequencer.Inst(env: sound.Env(level: 15), kit: [                              // Ketchup: splats, short and bright
-    sequencer.Drum(rate: 40, pace: 1, length: 16), sequencer.Drum(rate: 52, pace: 1, length: 16), sequencer.Drum(rate: 59, pace: 1, length: 6),
+    sequencer.Drum(rate: 40, pace: 1, length: 16), sequencer.Drum(rate: 52, pace: 1, length: 16),
+    sequencer.Drum(rate: 59, pace: 1, length: 6),
   ]),
 ]
 
@@ -210,7 +215,13 @@ actor Lead 32x32 sprite lead {
   shut: u8 = 0                               // ticks of `change` still to show
   every frame {
     pos = (0, high(0))
-    if singing(0) { frame = lead.sing; shut = CLOSING } else if shut > 0 { frame = lead.change; shut -= 1 } else { frame = lead.rest }
+    if singing(0) {
+      frame = lead.sing
+      shut = CLOSING
+    } else if shut > 0 {
+      frame = lead.change
+      shut -= 1
+    } else { frame = lead.rest }
   }
 }
 
@@ -218,7 +229,13 @@ actor Harmony 32x32 sprite harmony {
   shut: u8 = 0                               // ticks of `change` still to show
   every frame {
     pos = (0, high(1))
-    if singing(1) { frame = harmony.sing; shut = CLOSING } else if shut > 0 { frame = harmony.change; shut -= 1 } else { frame = harmony.rest }
+    if singing(1) {
+      frame = harmony.sing
+      shut = CLOSING
+    } else if shut > 0 {
+      frame = harmony.change
+      shut -= 1
+    } else { frame = harmony.rest }
   }
 }
 
@@ -226,7 +243,13 @@ actor Bass 32x32 sprite bass {
   shut: u8 = 0                               // ticks of `change` still to show
   every frame {
     pos = (0, high(2))
-    if singing(2) { frame = bass.sing; shut = CLOSING } else if shut > 0 { frame = bass.change; shut -= 1 } else { frame = bass.rest }
+    if singing(2) {
+      frame = bass.sing
+      shut = CLOSING
+    } else if shut > 0 {
+      frame = bass.change
+      shut -= 1
+    } else { frame = bass.rest }
   }
 }
 
@@ -234,7 +257,13 @@ actor Drums 32x32 sprite drums {
   shut: u8 = 0                               // ticks of `change` still to show
   every frame {
     pos = (0, high(3))
-    if singing(3) { frame = drums.sing; shut = CLOSING } else if shut > 0 { frame = drums.change; shut -= 1 } else { frame = drums.rest }
+    if singing(3) {
+      frame = drums.sing
+      shut = CLOSING
+    } else if shut > 0 {
+      frame = drums.change
+      shut -= 1
+    } else { frame = drums.rest }
   }
 }
 
@@ -446,10 +475,22 @@ proc options() {
 scene Options {
   voices all
   every frame { run() }
-  on press right { piece.key.root = (piece.key.root + 1) % 12; options() }
-  on press left { piece.key.root = (piece.key.root + 11) % 12; options() }
-  on press up { piece.tempo = min(piece.tempo + 1, 12); options() }
-  on press down { piece.tempo = piece.tempo -| 1; options() }
+  on press right {
+    piece.key.root = (piece.key.root + 1) % 12
+    options()
+  }
+  on press left {
+    piece.key.root = (piece.key.root + 11) % 12
+    options()
+  }
+  on press up {
+    piece.tempo = min(piece.tempo + 1, 12)
+    options()
+  }
+  on press down {
+    piece.tempo = piece.tempo -| 1
+    options()
+  }
   on press b { goto Stage seamless fade 4 }
   on press select { goto Stage seamless fade 4 }
   options()
