@@ -12,6 +12,7 @@ fn t(tick: u32, scene: u8, next: u8, off: bool, m: u64) -> TickCost {
         next: Some(next),
         scene_started: scene != next,
         display_off: Some(off),
+        cut_wait: 0,
         m,
     }
 }

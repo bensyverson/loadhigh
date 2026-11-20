@@ -244,7 +244,8 @@ fn share(per_mille: u64) -> String {
 }
 
 /// One line per scene, its exempt ticks (scene changes and display-off
-/// ticks) indented under it in tick order.
+/// ticks) and its cuts' between-ticks waits indented under it in tick
+/// order.
 fn text(path: &str, target: &str, logic_ticks: u32, r: &Report) -> String {
     let mut out = format!(
         "measured {path} on {target}: {logic_ticks} logic ticks, frame {} M-cycles\n",
@@ -289,7 +290,20 @@ fn text(path: &str, target: &str, logic_ticks: u32, r: &Report) -> String {
                 ),
             )
         });
-        let mut apart: Vec<(u32, String)> = changes.chain(off).collect();
+        let waits = s.cut_waits.iter().map(|f| {
+            (
+                f.tick,
+                format!(
+                    "  cut's wait before tick {}: {} M-cycles ({}), exempt\n",
+                    f.tick,
+                    thousands(f.m),
+                    share(f.per_mille)
+                ),
+            )
+        });
+        // A wait runs before its tick, so it sorts before a change or a
+        // display-off tick of the same number.
+        let mut apart: Vec<(u32, String)> = waits.chain(changes).chain(off).collect();
         apart.sort_by_key(|(tick, _)| *tick);
         for (_, line) in apart {
             out.push_str(&line);

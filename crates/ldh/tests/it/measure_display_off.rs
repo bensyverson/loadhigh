@@ -31,6 +31,7 @@ fn t(tick: u32, scene: u8, next: u8, off: bool, m: u64) -> TickCost {
         next: Some(next),
         scene_started: scene != next,
         display_off: Some(off),
+        cut_wait: 0,
         m,
     }
 }
@@ -371,6 +372,7 @@ fn a_seamless_start_is_gated_and_a_cut_start_is_listed_apart_on_a_rom() {
         }),
         scene_starts: Some(0xC006),
         tick_off: Some(0xFF82),
+        cut: None,
     };
     let script = Script {
         ticks: 12,

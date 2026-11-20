@@ -1,7 +1,7 @@
 //! The run: to the ready test, then one `run` request per tick, each
 //! stopping where the counter reads one more, with the frame budget on.
 
-use gbcli_protocol::{ErrorCode, Op, RunArgs, StopReason};
+use gbcli_protocol::{ErrorCode, Op, ProfileArgs, RunArgs, StopReason};
 
 use super::{MeasureError, Probe, Script, TickCost};
 use crate::{HarnessError, Serve};
@@ -15,20 +15,24 @@ const READY_FRAMES: u64 = 600;
 const T_PER_M: u64 = 4;
 
 /// What one stop read: the counter's value, the scene byte, the
-/// scene-start counter and the display-off byte, which at a tick's end
-/// stop still holds that tick's.
+/// scene-start counter, the display-off byte, which at a tick's end
+/// stop still holds that tick's, and whether a cut's body is due before
+/// the next tick.
 struct Stop {
     counter: u64,
     scene: Option<u8>,
     starts: Option<u16>,
     tick_off: Option<bool>,
+    cut_due: bool,
 }
 
-/// What one run found: its stop's reads, its active M-cycles, and whether
-/// it stopped on its `until`.
+/// What one run found: its stop's reads, its active M-cycles, of them
+/// the M-cycles of a cut's between-ticks wait when the run was profiled,
+/// and whether it stopped on its `until`.
 struct Ran {
     stop: Stop,
     m: u64,
+    cut_wait: u64,
     reached: bool,
 }
 
@@ -79,7 +83,23 @@ fn run(serve: &mut Serve, probe: &Probe, args: RunArgs) -> Result<Ran, MeasureEr
         at += 1;
         values[at - 1] as u16
     });
-    let tick_off = probe.tick_off.map(|_| values[at] != 0);
+    let tick_off = probe.tick_off.map(|_| {
+        at += 1;
+        values[at - 1] != 0
+    });
+    let cut_due = probe.cut.is_some() && values[at] != 0;
+    // The wait is CutBetween's inclusive cycles, its callees (the body,
+    // the streamer, the landing) and any interrupt in it included; it
+    // never halts, so they are all active cycles.
+    let cut_wait_t = match (probe.cut, &made.profile) {
+        (Some(c), Some(p)) => p
+            .routines
+            .iter()
+            .filter(|r| r.addr == c.between)
+            .map(|r| r.inclusive_t)
+            .sum(),
+        _ => 0,
+    };
     let active_t: u64 = made
         .frame_budget
         .map_or(0, |fb| fb.frames.iter().map(|f| f.active_t).sum());
@@ -89,8 +109,10 @@ fn run(serve: &mut Serve, probe: &Probe, args: RunArgs) -> Result<Ran, MeasureEr
             scene,
             starts,
             tick_off,
+            cut_due,
         },
         m: active_t / T_PER_M,
+        cut_wait: cut_wait_t / T_PER_M,
         reached,
     })
 }
@@ -151,6 +173,9 @@ pub fn measure_ticks(
                 keys: script.keys.get(tick as usize).cloned().unwrap_or_default(),
                 writes,
                 frame_budget: true,
+                // A cut armed in the tick before runs its body before
+                // this one: the profile times it, to take it out.
+                profile: at.cut_due.then_some(ProfileArgs { top: None }),
                 ..RunArgs::default()
             },
         );
@@ -174,7 +199,8 @@ pub fn measure_ticks(
             next: ran.stop.scene,
             scene_started,
             display_off: ran.stop.tick_off,
-            m: ran.m,
+            m: ran.m.saturating_sub(ran.cut_wait),
+            cut_wait: ran.cut_wait,
         });
         at = ran.stop;
     }

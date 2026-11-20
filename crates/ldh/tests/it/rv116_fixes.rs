@@ -27,6 +27,7 @@ fn a_restart_is_listed_as_a_change_and_never_gated() {
         next: Some(0),
         scene_started,
         display_off: None,
+        cut_wait: 0,
         m,
     };
     let costs = [t(0, false, 700), t(1, true, 9_000), t(2, false, 650)];
@@ -136,6 +137,7 @@ fn an_overrun_with_no_scene_declaration_still_warns() {
         next: Some(3),
         scene_started: false,
         display_off: None,
+        cut_wait: 0,
         m,
     };
     let r = report(&[t(0, 20_000)], &names(&["A"]), FRAME_M);
@@ -177,6 +179,7 @@ fn a_rom_never_ready_is_not_ready() {
         scene: None,
         scene_starts: None,
         tick_off: None,
+        cut: None,
     };
     let script = Script {
         ticks: 1,

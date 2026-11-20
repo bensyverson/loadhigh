@@ -17,7 +17,13 @@
 //! tick after the cut, which draws its picture) is reported apart and
 //! never gated too (question 640 (a)); a `goto X seamless` keeps the
 //! display on, so its change tick and the new scene's first tick are gated
-//! (06 ▸ Budgets, Revision 460).
+//! (06 ▸ Budgets, Revision 460). A `cut`'s between-ticks wait (its body
+//! and the camera streamer's catch-up, run with the LCD off while the
+//! counter stands still, patterns.md Errata 84) falls in the run of the
+//! tick after the one that armed it; the run after a stop that reads
+//! [`CUT_BODY`] set is profiled, [`CUT_BETWEEN`]'s inclusive cycles are
+//! taken out of that tick's figure, and the wait is reported apart and
+//! never gated (06 ▸ Budgets, Revision 615).
 
 mod report;
 mod run;
@@ -36,6 +42,16 @@ use crate::HarnessError;
 /// the `.sym` carries it). A ROM with no write queue keeps none, and its
 /// display never goes off for a tick.
 pub const TICK_OFF: &str = "hTickOff";
+
+/// The byte a tick that armed a `cut` leaves set (cut.asm's `hCutBody`, a
+/// `::` label): the cut's body runs between it and the next tick.
+pub const CUT_BODY: &str = "hCutBody";
+
+/// The routine that runs a `cut`'s between-ticks wait (cut.asm's
+/// `CutBetween`): the body, the camera streamer's catch-up and the
+/// landing of their writes, with the LCD off and the tick counter still
+/// (patterns.md Errata 84).
+pub const CUT_BETWEEN: &str = "CutBetween";
 
 /// The ROM's tick counter: where it is and how wide.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,6 +83,20 @@ pub struct Probe {
     /// [`TICK_OFF`]'s address; a tick it reads nonzero after ran with the
     /// display off. None for a ROM that keeps none.
     pub tick_off: Option<u16>,
+    /// Where the ROM keeps a `cut`'s between-ticks wait; None for a ROM
+    /// with no cut.
+    pub cut: Option<CutProbe>,
+}
+
+/// What a measurement reads to take a `cut`'s between-ticks wait out of
+/// the tick whose run carries it (06 ▸ Budgets, Revision 615).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CutProbe {
+    /// [`CUT_BODY`]'s address: nonzero at a tick's end stop when a cut's
+    /// body is due before the next tick.
+    pub body: u16,
+    /// [`CUT_BETWEEN`]'s address: the routine the profile times.
+    pub between: u16,
 }
 
 /// The input a measurement runs under, tick by tick from the ready stop.
@@ -95,7 +125,12 @@ pub struct TickCost {
     /// Whether the tick ran with the display off; None on a ROM that
     /// keeps no [`TICK_OFF`].
     pub display_off: Option<bool>,
+    /// Its active M-cycles, the cut's wait before it left out.
     pub m: u64,
+    /// The M-cycles of a `cut`'s between-ticks wait that ran before the
+    /// tick, in its run: [`CUT_BETWEEN`] (the body and the camera
+    /// streamer's catch-up, with the LCD off), 0 for none.
+    pub cut_wait: u64,
 }
 
 /// Why a measurement stopped short.
@@ -145,11 +180,23 @@ impl Counter {
     }
 }
 
+impl CutProbe {
+    /// [`CUT_BODY`] and [`CUT_BETWEEN`] by `resolve` as symbols; None
+    /// when either is missing (a ROM with no cut).
+    fn resolve(resolve: impl Fn(&Address) -> Result<u16, HarnessError>) -> Option<CutProbe> {
+        Some(CutProbe {
+            body: resolve(&Address::symbol(CUT_BODY, 0)).ok()?,
+            between: resolve(&Address::symbol(CUT_BETWEEN, 0)).ok()?,
+        })
+    }
+}
+
 impl Probe {
     /// The probe a layout map names: its `$ready`, its `ticks` (u16 or u32),
     /// its `scene` (an enum) and its `$measured.scene_starts`, each address
-    /// resolved by `resolve`, and [`TICK_OFF`] by `resolve` as a symbol,
-    /// None when `resolve` cannot (a ROM that keeps none).
+    /// resolved by `resolve`, and [`TICK_OFF`], [`CUT_BODY`] and
+    /// [`CUT_BETWEEN`] by `resolve` as symbols, None when `resolve` cannot
+    /// (a ROM that keeps none).
     pub fn from_layout(
         layout: &Layout,
         resolve: impl Fn(&Address) -> Result<u16, HarnessError>,
@@ -203,11 +250,12 @@ impl Probe {
             scene,
             scene_starts,
             tick_off,
+            cut: CutProbe::resolve(&resolve),
         })
     }
 
     /// What each stop reads: the counter, the scene byte, the scene-start
-    /// counter, then the display-off byte.
+    /// counter, the display-off byte, then the cut's body flag.
     fn reads(&self) -> Vec<String> {
         let mut out = self.counter.read_exprs();
         if let Some(s) = &self.scene {
@@ -218,6 +266,9 @@ impl Probe {
         }
         if let Some(a) = self.tick_off {
             out.push(format!("[${a:04X}]"));
+        }
+        if let Some(c) = self.cut {
+            out.push(format!("[${:04X}]", c.body));
         }
         out
     }

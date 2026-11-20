@@ -180,6 +180,7 @@ fn measure_hand(
         }),
         scene_starts: None,
         tick_off: None,
+        cut: None,
     };
     let script = Script {
         ticks,

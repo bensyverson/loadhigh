@@ -1,6 +1,6 @@
 //! Each tick's cost folded into the worst tick per scene against the frame
-//! (06 ▸ Budgets): a scene-change tick behind the cut and a display-off
-//! tick reported apart and never gated, a tick over the frame counted as
+//! (06 ▸ Budgets): a scene-change tick behind the cut, a display-off tick
+//! and a `cut`'s between-ticks wait reported apart and never gated, a tick over the frame counted as
 //! an overrun, a warning and never an error (rulings ▸ Twelfth round 25).
 //! Pure: no gbcli.
 
@@ -39,6 +39,9 @@ pub struct SceneReport {
     /// Its ticks that ran with the display off (power-on's first, a cut
     /// scene start's first): reported, never gated (question 640 (a)).
     pub display_off: Vec<TickFigure>,
+    /// Each `cut`'s between-ticks wait in it, by the tick it ran before:
+    /// reported, never gated (06 ▸ Budgets, Revision 615).
+    pub cut_waits: Vec<TickFigure>,
     /// Its gated ticks over the frame.
     pub overran: u32,
 }
@@ -139,9 +142,17 @@ fn scene(
         worst: None,
         changes: Vec::new(),
         display_off: Vec::new(),
+        cut_waits: Vec::new(),
         overran: 0,
     };
     for (c, class) in costs.iter().zip(classes).filter(|(c, _)| c.scene == key) {
+        if c.cut_wait > 0 {
+            s.cut_waits.push(TickFigure {
+                tick: c.tick,
+                m: c.cut_wait,
+                per_mille: per_mille(c.cut_wait, frame_m),
+            });
+        }
         let figure = TickFigure {
             tick: c.tick,
             m: c.m,

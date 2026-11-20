@@ -1156,3 +1156,10 @@ Ben asked whether the system overshot on complexity (a checker, an interpreter t
 
 1. **Stage 4's gate (`jJAIFG`) requires the scroller's worst gameplay tick within 85% of the frame.** Measured at 125.0% (21,952 M-cycles, x2 tick 602; project/2026-11-19-r7-scroller-figures.md), so stage 4 stays open until it is optimized there. Ben chose this over closing stage 4 with the scroller reported, or a revised figure.
 2. **A cut's between-ticks wait is exempt from the budget, as a display-off tick is.** The body and the streamer's catch-up run with the LCD off, where 04 §7 lets a cut take as long as it needs; `ldh measure` lists that time apart and never counts it against the tick that armed the cut. 06 ▸ Budgets states it.
+
+> **Correction (2026-11-19, sixty-first session):** round 2's "the tick that armed the cut" is wrong about where the wait falls. The armed tick's run ends at its `wTicks` write; the wait runs at the next VBlank, so `ldh measure` charged it to the tick *after* the one that armed the cut (leaf dSu4RZ's finding; 06 Revision 615). The ruling stands: the wait is exempt wherever it falls.
+
+## Hundred-fifth round: power-on order and value size (2026-11-19, sixty-first session)
+
+1. **Std modules' vars start before the program's** (leaf x5WFOd). At power-on each used std module's vars start first, in dependency order, so a program var's initializer may read a std var (`var m: u8 = sound.mix_master`); D-VAR-NOT-STARTED follows that order. Ben chose this over keeping the program first and refusing such reads.
+2. **A value type bigger than the target's work RAM is refused at its declaration** (leaf ntDzdH, review rv106 F6). The size is computed without expanding the type, so the check stays linear; a doubling record type over 22 levels is refused rather than built. Ben chose this over a fixed cap or parking it.

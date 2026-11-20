@@ -36,7 +36,8 @@ Needs `cargo build -p ldh --example tick_costs` (it runs both). For each scenari
   ticks 8 to 607 that the verb gates: it leaves out the ticks the verb lists apart
   and exempts (06 ▸ Budgets), each scene change behind the cut and each tick that
   ran with the display off, a scene's first with its picture (question 640 (a)),
-  as the example reports them by the verb's own report.
+  as the example reports them by the verb's own report, and each tick's figure
+  leaves out a `cut`'s between-ticks wait before it, listed apart (Revision 615).
 - a cycle profile of the gameplay worst tick: each phase and routine, inclusive.
 
 Prints a Markdown report on stdout and writes WORKDIR/r7-figures.json.
@@ -294,27 +295,20 @@ def main():
         with open(path, "w") as f:
             json.dump(inp, f)
         example = os.path.join(ROOT, "target", "debug", "examples", "tick_costs")
-        ticks = json.loads(run(example, rom, layout, path, env=env))["ticks"]
+        costs = run(example, rom, layout, path, env=env)
+        ticks = json.loads(costs)["ticks"]
         apart, gameplay = [], []
         for tick, scene, m, exempt in ticks:
             if exempt:
                 apart.append((tick, scene, m, exempt))
             elif tick >= first:
                 gameplay.append((tick, scene, m))
-        cuts = []
-        while True:
-            worst = max(gameplay, key=lambda x: x[2])
-            prof = json.loads(run(example, rom, layout, path, str(worst[0]), env=env))["profile"]
-            cut = next((r for r in prof if r[0] == "CutBetween"), None)
-            if not scroll or cut is None:
-                break
-            # The scroller's `cut fade 16` runs its body, and the streamer's
-            # catch-up to the camera it moves, with the display off between
-            # two ticks, which the issuing tick's figure carries; listed
-            # apart (06 ▸ Budgets keys its exemption on the display), with
-            # what the cut's wait itself took.
-            cuts.append((worst[0], worst[2], cut[2] // 4))
-            gameplay.remove(worst)
+        # A `cut`'s between-ticks wait, which the verb takes out of the
+        # tick after the one that armed it and lists apart (06 ▸ Budgets,
+        # Revision 615).
+        cuts = [(t, m) for t, m in json.loads(costs)["cut_waits"]]
+        worst = max(gameplay, key=lambda x: x[2])
+        prof = json.loads(run(example, rom, layout, path, str(worst[0]), env=env))["profile"]
         mean = sum(m for _, _, m in gameplay) / len(gameplay)
         report[label] = {
             "cuts": cuts,
@@ -332,7 +326,7 @@ def main():
     for label, r in report.items():
         w = r["worst"]
         apart = "; ".join(f"{t}: {m:,} ({why})" for t, _, m, why in r["apart"])
-        apart += "".join(f"; {t}: {m:,} (a `cut`, its wait {c:,})" for t, m, c in r["cuts"])
+        apart += "".join(f"; before {t}: {m:,} (a `cut`'s wait)" for t, m in r["cuts"])
         print(f"| {label} | {w['m']:,} ({w['tick']}) | {100 * w['m'] / FRAME_M:.1f}% | "
               f"{r['mean']:,} ({100 * r['mean'] / FRAME_M:.1f}%) | {r['over_frame']} | {apart} |")
     print()

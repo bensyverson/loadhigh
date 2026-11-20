@@ -134,8 +134,11 @@ share of the 17,556 M-cycle frame. A tick that starts a scene behind the
 display-off cut (a goto to the scene already running included) and a
 tick that runs with the display off (power-on's first tick, and a new
 scene's first tick, which draws its picture) cannot be seen, so each is
-listed but never the worst. A goto X seamless keeps the display on, so
-its ticks count like any other. A tick over the frame is the warning
+listed but never the worst. A cut's body, with the camera's catch-up,
+runs between two ticks with the display off: that wait is listed apart,
+before the tick it delays, and left out of that tick's cost. A goto X
+seamless keeps the display on, so its ticks count like any other. A
+tick over the frame is the warning
 W-TICK-OVERRAN, never an error. Choose keys that drive the costly paths:
 the figure covers only the ticks that ran. This is the authoritative
 cycle figure; gbcli measure FROM..TO times one address span.",

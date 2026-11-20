@@ -10,7 +10,10 @@
 //! pokes by layout path. Prints one JSON object: `ticks`, each tick's
 //! `[tick, scene, m, exempt]`, `exempt` being why the verb lists the tick
 //! apart and never gates it (`"scene change"` or `"display off"`) or null,
-//! and with PROFILE_TICK `profile`,
+//! and `m` leaving out a `cut`'s between-ticks wait before the tick;
+//! `cut_waits`, each such wait as `[tick, m]`, which the verb lists apart
+//! and never gates (06 ▸ Budgets, Revision 615); and with PROFILE_TICK
+//! `profile`,
 //! that tick's routines `[label, calls, inclusive_t, exclusive_t]`, most
 //! inclusive first.
 
@@ -100,7 +103,13 @@ fn main() {
         .iter()
         .map(|c| serde_json::json!([c.tick, c.scene, c.m, why(c.tick)]))
         .collect();
-    let mut out = serde_json::json!({ "ticks": ticks });
+    let mut waits: Vec<(u32, u64)> = r
+        .scenes
+        .iter()
+        .flat_map(|s| s.cut_waits.iter().map(|f| (f.tick, f.m)))
+        .collect();
+    waits.sort_unstable();
+    let mut out = serde_json::json!({ "ticks": ticks, "cut_waits": waits });
     if let Some(t) = profile_tick {
         out["profile"] = profile(&bin, &work, &rom, &plan, &input, &keys, t);
     }
