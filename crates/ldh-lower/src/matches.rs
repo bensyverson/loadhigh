@@ -1,0 +1,246 @@
+//! `match` (03 ▸ Unions; 04 §5; patterns.md Errata 105): the scrutinee's
+//! leaves held once in temporaries, then a compare chain, each arm's
+//! pattern tested against them in order, its binders bound and its guard
+//! branched on, the first arm that passes entered; when none passes (a
+//! guard on every arm that fails) the `match` does nothing, as the
+//! interpreter's does (ldh-interp matching.rs). Arms are lowered after
+//! the chain, each from the state the chain left, so one arm's wait does
+//! not end what another arm reads.
+
+use std::collections::HashMap;
+
+use ldh_ir::ast::{self, Origin, PatternKind};
+use ldh_ir::lir::{BlockId, Compare, Cond, Op, Operand, Term};
+
+use crate::LowerError;
+use crate::code::{Lower, Turn};
+
+/// A binder a pattern binds, and the scrutinee leaves it names.
+type Binding = (u32, Vec<Operand>);
+
+/// What lowering one arm may change that the next arm must start without.
+struct ArmState {
+    turn: Turn,
+    locals: HashMap<u32, Operand>,
+    local_parts: HashMap<u32, Vec<Operand>>,
+    dead: Vec<u32>,
+    dead_binders: Vec<u32>,
+    binders: Vec<u32>,
+    next_temp: u8,
+}
+
+impl Lower<'_> {
+    pub(crate) fn match_stmt(
+        &mut self,
+        o: &Origin,
+        scrutinee: &ast::Expr,
+        arms: &[ast::Arm],
+    ) -> Result<(), LowerError> {
+        let leaves = self.held_leaves(scrutinee)?;
+        let mut taken: Vec<(BlockId, &ast::Arm, Vec<Binding>)> = Vec::new();
+        for arm in arms {
+            // Each block a test falls into is made before the block it
+            // fails to, so that it follows the test and costs no jump.
+            let mut next = None;
+            let mut binds = Vec::new();
+            self.pattern_test(&arm.pattern, &leaves, &mut next, &mut binds)?;
+            self.bind(&arm.origin, &binds)?;
+            // With no guard, the body follows the last test in its block.
+            let take = match &arm.guard {
+                Some(g) => {
+                    let take = self.new_block(&arm.origin);
+                    let fail = self.fail_block(&mut next, &arm.origin);
+                    self.branch(g, take, fail)?;
+                    take
+                }
+                None => self.here(&arm.origin),
+            };
+            taken.push((take, arm, binds));
+            // After an arm that always passes, the rest are never reached.
+            let fail = self.fail_block(&mut next, &arm.origin);
+            self.enter(fail);
+        }
+        let join = self.new_block(o);
+        self.finish(o, Term::Goto(join));
+        let before = self.arm_state();
+        let mut turn = before.turn;
+        let mut ended = false;
+        for (take, arm, binds) in taken {
+            self.restore(&before);
+            self.enter(take);
+            self.bind_names(&binds);
+            self.block(&arm.body)?;
+            if self.is_open() {
+                self.finish(&arm.origin, Term::Goto(join));
+            }
+            turn = turn.join(self.turn);
+            ended |= before.locals.keys().any(|k| !self.locals.contains_key(k))
+                || before
+                    .local_parts
+                    .keys()
+                    .any(|k| !self.local_parts.contains_key(k))
+                || before.binders.iter().any(|b| !self.binders.contains(b));
+        }
+        self.restore(&before);
+        // An arm that waited ended every temporary local on its path, so
+        // past the join none is held (as `if` leaves them after a branch
+        // that waits).
+        if ended {
+            self.kill_locals();
+        }
+        self.turn = turn;
+        self.enter(join);
+        Ok(())
+    }
+
+    /// The scrutinee's leaves, each in a temporary of its own, so that an
+    /// arm's writes to what the scrutinee read do not reach its binders.
+    fn held_leaves(&mut self, e: &ast::Expr) -> Result<Vec<Operand>, LowerError> {
+        if matches!(e.ty, ast::Type::Union(_)) {
+            return Err(self.unsupported(
+                "a `match` on a union (no union value lowers yet)",
+                &e.origin,
+            ));
+        }
+        let o = &e.origin;
+        let leaves = self.parts(e)?;
+        leaves
+            .into_iter()
+            .map(|v| {
+                if matches!(v, Operand::Tmp { .. }) {
+                    return Ok(v);
+                }
+                let t = self.temp_of(v.ty(), o)?;
+                self.op(
+                    o,
+                    Op::Copy {
+                        dst: t.clone(),
+                        src: v,
+                    },
+                );
+                Ok(t)
+            })
+            .collect()
+    }
+
+    /// Ends the current block in `p`'s tests of `leaves`, each failing to
+    /// `next` (made at the first test), and leaves open the block where every test passed;
+    /// collects the binders it binds.
+    fn pattern_test(
+        &mut self,
+        p: &ast::Pattern,
+        leaves: &[Operand],
+        next: &mut Option<BlockId>,
+        binds: &mut Vec<Binding>,
+    ) -> Result<(), LowerError> {
+        let o = &p.origin;
+        let imm = |value: i64, leaf: &Operand| Operand::Imm {
+            value,
+            ty: leaf.ty(),
+        };
+        let (value, leaf) = match (&p.kind, leaves) {
+            (PatternKind::Wild, _) => return Ok(()),
+            (PatternKind::Bind(b), _) => {
+                binds.push((b.slot.0, leaves.to_vec()));
+                return Ok(());
+            }
+            (PatternKind::Tuple(ps), [x, y]) if ps.len() == 2 => {
+                self.pattern_test(&ps[0], std::slice::from_ref(x), next, binds)?;
+                return self.pattern_test(&ps[1], std::slice::from_ref(y), next, binds);
+            }
+            (PatternKind::Const(c), [leaf]) => (c.raw(), leaf),
+            (PatternKind::Member(m), [leaf]) => (i64::from(m.0), leaf),
+            // A row is its index, as in the interpreter (table.rs).
+            (PatternKind::Row(_, r), [leaf]) => (i64::from(r.0), leaf),
+            (PatternKind::Variant { .. }, _) => {
+                return Err(self.unsupported("a union variant pattern", o));
+            }
+            (PatternKind::None, _) => return Err(self.unsupported("a `none` arm", o)),
+            (PatternKind::Text(_), _) => return Err(self.unsupported("a text pattern", o)),
+            _ => return Err(self.unsupported("this `match` pattern", o)),
+        };
+        let pass = self.new_block(o);
+        let next = self.fail_block(next, o);
+        let cond = Cond::Compare {
+            op: Compare::Eq,
+            a: leaf.clone(),
+            b: imm(value, leaf),
+        };
+        self.finish(
+            o,
+            Term::If {
+                cond,
+                then: pass,
+                otherwise: next,
+            },
+        );
+        self.enter(pass);
+        Ok(())
+    }
+
+    /// The block an arm's failed tests go to, made at its first use.
+    fn fail_block(&mut self, next: &mut Option<BlockId>, o: &Origin) -> BlockId {
+        *next.get_or_insert_with(|| self.new_block(o))
+    }
+
+    /// Binds `binds` for the guard and the body: in a frame, by copying
+    /// the leaves into the binder's slot; elsewhere the binder names the
+    /// temporaries themselves ([`Lower::bind_names`]).
+    fn bind(&mut self, o: &Origin, binds: &[Binding]) -> Result<(), LowerError> {
+        if !self.framed() {
+            self.bind_names(binds);
+            return Ok(());
+        }
+        for (slot, leaves) in binds {
+            let dst = self.frame_local(ast::LocalSlot(*slot), o)?;
+            for (d, s) in dst.into_iter().zip(leaves) {
+                self.op(
+                    o,
+                    Op::Copy {
+                        dst: d,
+                        src: s.clone(),
+                    },
+                );
+            }
+        }
+        Ok(())
+    }
+
+    fn bind_names(&mut self, binds: &[Binding]) {
+        if self.framed() {
+            return;
+        }
+        for (slot, leaves) in binds {
+            match leaves.as_slice() {
+                [one] => {
+                    self.locals.insert(*slot, one.clone());
+                }
+                many => {
+                    self.local_parts.insert(*slot, many.to_vec());
+                }
+            }
+        }
+    }
+
+    fn arm_state(&self) -> ArmState {
+        ArmState {
+            turn: self.turn,
+            locals: self.locals.clone(),
+            local_parts: self.local_parts.clone(),
+            dead: self.dead.clone(),
+            dead_binders: self.dead_binders.clone(),
+            binders: self.binders.clone(),
+            next_temp: self.next_temp,
+        }
+    }
+
+    fn restore(&mut self, s: &ArmState) {
+        self.turn = s.turn;
+        self.locals.clone_from(&s.locals);
+        self.local_parts.clone_from(&s.local_parts);
+        self.dead.clone_from(&s.dead);
+        self.dead_binders.clone_from(&s.dead_binders);
+        self.binders.clone_from(&s.binders);
+        self.next_temp = s.next_temp;
+    }
+}

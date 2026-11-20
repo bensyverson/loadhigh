@@ -42,6 +42,7 @@ mod glyphs;
 mod layout_map;
 mod map_args;
 mod maps;
+mod matches;
 mod memory;
 mod model;
 mod operands;

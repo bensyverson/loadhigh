@@ -220,3 +220,7 @@ What: allocate values in loops (std.platformer's three map scans first) to SM83 
 ## 2026-11-19 — A std.platformer that reads the map less
 
 What: std.platformer's step makes 17 `props_at` reads a tick on the scroller (2,329 M, project/2026-11-19-r7-scroller-levers.md); a row cache or fewer probes per axis would cut most of that. Why parked: rulings ▸ Hundred-sixth round 1 (the 100% gate is met without it), and it changes a std kernel's code, which wants the kernel audit `q3mNuZ`. Un-park: that audit, or a game over the frame because of its map reads.
+
+## 2026-11-19 — A `match` jump table
+
+What: lower a dense, guard-free `match` on a one-byte value with constant arms (T4's `Switch`, spikes/patterns.md) through a new LIR terminator, in place of Errata 105's compare chain. The chain measured 896 M to 937 M a tick across a six-arm `match`'s arms (9 M a failed test); T4 costs about 22 M whichever arm, so it saves at most about 26 M a `match` of six arms, 0.15% of the frame. Why parked: no `match` in the corpus or the music app runs on a hot path, and a new terminator reaches ldh-ir, every ldh-opt pass and ldh-gb for that saving. Un-park: a `match` with four or more dense arms in a reference game's per-tick profile, or a gate missed by less than the table would save.

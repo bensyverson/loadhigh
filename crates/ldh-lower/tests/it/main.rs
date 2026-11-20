@@ -6,6 +6,7 @@ mod hitboxes;
 mod layout_map;
 mod lowers;
 mod map_values;
+mod match_lowering;
 mod opt_absolute;
 mod opt_fold;
 mod opt_fold_chains;

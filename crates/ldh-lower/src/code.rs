@@ -394,6 +394,7 @@ impl<'a> Lower<'a> {
                 then,
                 otherwise,
             } => self.if_stmt(o, clauses, then, otherwise.as_ref())?,
+            StmtKind::Match { scrutinee, arms } => self.match_stmt(o, scrutinee, arms)?,
             StmtKind::While { cond, body, .. } => self.while_stmt(o, cond, body)?,
             StmtKind::For { source, body } => self.for_stmt(o, source, body)?,
             StmtKind::Repeat { count, body } => self.repeat_stmt(o, count, body)?,

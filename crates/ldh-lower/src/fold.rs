@@ -23,7 +23,7 @@ fn fold_at(p: &ast::Program, e: &ast::Expr, depth: u8) -> Option<Value> {
     let sub = |x: &ast::Expr| fold_at(p, x, depth);
     match &e.kind {
         ExprKind::Const(v) => Some(*v),
-        ExprKind::Member(m) if matches!(e.ty, ast::Type::Enum(_)) => {
+        ExprKind::Member(m) if matches!(e.ty, ast::Type::Enum(_) | ast::Type::Dir) => {
             Some(Value::new(i64::from(m.0), Scalar::U8))
         }
         ExprKind::TileKind { kind, .. } | ExprKind::Frame { frame: kind, .. } => {
@@ -82,11 +82,12 @@ fn fold_at(p: &ast::Program, e: &ast::Expr, depth: u8) -> Option<Value> {
     .filter(|v| scalar(&e.ty) == Some(v.ty()))
 }
 
-/// A start value's storage: an enum is its tag, a `u8`.
+/// A start value's storage: an enum (or `Dir`) is its tag, a `u8`.
 fn scalar(t: &ast::Type) -> Option<Scalar> {
     match t {
         ast::Type::Scalar(s) => Some(*s),
         ast::Type::Enum(_)
+        | ast::Type::Dir
         | ast::Type::Tile(_)
         | ast::Type::Frame(_)
         | ast::Type::Anim(_)
