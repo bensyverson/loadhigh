@@ -124,6 +124,9 @@ ENDC
 IF DEF(SPRITES)
 	call SpritesInit
 ENDC
+IF DEF(PICTURES)
+	call PicturesInit
+ENDC
 	ld a, 1
 	ldh [hLcdOff], a
 	call QTickBegin
@@ -196,6 +199,9 @@ IF DEF(CUT)
 	call CutBetween         ; a cut's body, between ticks (cut.asm)
 	jr MainLoop
 .picture
+ENDC
+IF DEF(HUD)
+	call HudBlank           ; the new scene's window rows blanked (hud.asm)
 ENDC
 IF DEF(MAPS)
 	call ScenePicture       ; the scene's map, unqueued (patterns.md Errata 20)

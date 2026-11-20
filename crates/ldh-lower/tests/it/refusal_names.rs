@@ -53,13 +53,14 @@ fn a_var_of_a_ring_names_its_items() {
     );
 }
 
-/// `clear` lowers now (patterns.md Errata 230), so `blit` stands for the
-/// built-in statements the backend refuses.
+/// `clear` and `blit` lower now (patterns.md Errata 230 and 260), so
+/// `abs` called for nothing stands for the built-in statements the
+/// backend refuses.
 #[test]
 fn a_built_in_statement_names_the_built_in() {
     refused_as(
-        "picture small 16x16 from \"small.png\"\nscene S {\n  blit(small, 0, 0)\n  loop { yield }\n}\nstart S\n",
-        "a call of the built-in `blit` as a statement (ldh-assets converts no picture, so the ROM holds no picture's tiles)",
+        "var n: i8 = 0\nscene S {\n  abs(n)\n  loop { yield }\n}\nstart S\n",
+        "a call of the built-in `abs` as a statement",
     );
 }
 

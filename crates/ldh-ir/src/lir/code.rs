@@ -355,6 +355,12 @@ pub enum Op {
         via: EmitVia,
         #[serde(default, skip_serializing_if = "is_zero")]
         live_temps: u8,
+        /// Inside an `allow tear` block (question 518): every write the
+        /// handlers it enters make before they wait opts its tick's group
+        /// in to tearing, as the interpreter's opt-in follows the emit's
+        /// handlers (patterns.md Errata 261).
+        #[serde(default, skip_serializing_if = "is_false")]
+        tear: bool,
     },
     /// T16: OR in the site's bit; a pooled `others` site stores its slot
     /// in `wSuspOwner` first.
@@ -413,6 +419,20 @@ pub enum Op {
         address: u16,
         length: u8,
         rows: u8,
+        #[serde(default, skip_serializing_if = "is_false")]
+        allow_tear: bool,
+    },
+    /// `blit(picture, col, row)` (04 §7; question 520 (a)): picture
+    /// `picture` (its index in [`super::Program::pictures`]) queued on the
+    /// visible lane from cell (`col`, `row`) of the first hardware map, one
+    /// entry a tile row of its width, each cell its tile there; its tick's
+    /// group opted in to tearing when `allow_tear`. `col` and `row` are
+    /// `u8`s; a picture past the map's right or bottom edge stops the ROM,
+    /// as the interpreter's debug check stops it.
+    Blit {
+        picture: usize,
+        col: Operand,
+        row: Operand,
         #[serde(default, skip_serializing_if = "is_false")]
         allow_tear: bool,
     },

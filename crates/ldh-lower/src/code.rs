@@ -445,15 +445,7 @@ impl<'a> Lower<'a> {
                 self.m.at(o)
             )));
         }
-        if self.routine.is_some()
-            && matches!(
-                s.kind,
-                StmtKind::Wait(_)
-                    | StmtKind::Race { .. }
-                    | StmtKind::Par { .. }
-                    | StmtKind::Cut { .. }
-            )
-        {
+        if self.routine.is_some() && matches!(s.kind, StmtKind::Wait(_) | StmtKind::Cut { .. }) {
             return Err(self.unsupported(
                 &format!(
                     "{} in a proc or fn (K1's callees never wait)",
@@ -527,7 +519,7 @@ impl<'a> Lower<'a> {
             StmtKind::Wait(w) => self.wait(o, w)?,
             StmtKind::Cut { fade, body } => self.cut_stmt(o, fade.unwrap_or(0), body)?,
             StmtKind::Emit { event, args } => {
-                self.refuse_emit_in_tear(o)?;
+                let tear = self.emit_tears(o)?;
                 if !args.is_empty() {
                     self.store_payload(o, *event, args)?;
                 }
@@ -552,6 +544,7 @@ impl<'a> Lower<'a> {
                         event,
                         via,
                         live_temps: self.next_temp.min(TEMPS),
+                        tear,
                     },
                 );
                 self.emits.push(EmitSite {

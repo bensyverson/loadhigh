@@ -89,6 +89,7 @@ impl<'a> Exec<'_, 'a> {
         }
         let maps = &self.model.profile().maps;
         let address = self.cell_address(layer, col, row).ok_or_else(outside)?;
+        let row = self.map_row(layer, row);
         // Its glyphs run on from column 31 into the next row, as its bytes
         // do, but not past the map's last cell (question 465; the checker refuses the constant case, D-TEXT-OUTSIDE-MAP).
         let cells = u32::from(maps.width_tiles) * u32::from(maps.height_tiles);
@@ -109,14 +110,29 @@ impl<'a> Exec<'_, 'a> {
         usize::from(maps.width_tiles) * usize::from(maps.height_tiles)
     }
 
+    /// The map row of `layer`'s screen row `row`: the background's is the
+    /// row, and the fixed layer's the window map's row that shows it
+    /// (screen.rs ▸ fixed_map_row; question 917 (a)), the row itself where
+    /// the fixed layer does not cover it.
+    pub(crate) fn map_row(&self, layer: Layer, row: i64) -> i64 {
+        match (layer, u16::try_from(row)) {
+            (Layer::Fixed, Ok(r)) => {
+                crate::screen::fixed_map_row(self.model, self.world, r).map_or(row, i64::from)
+            }
+            _ => row,
+        }
+    }
+
     /// The video address of cell (`col`, `row`) of `layer`'s map: the
     /// background is the first hardware map and the fixed layer the second
-    /// (question 451). None for a cell the map does not have.
+    /// (question 451), a screen row of it at its window-map row
+    /// ([`Self::map_row`]). None for a cell the map does not have.
     pub(crate) fn cell_address(&self, layer: Layer, col: i64, row: i64) -> Option<u16> {
         let map = match layer {
             Layer::Bg => 0,
             Layer::Fixed => 1,
         };
+        let row = self.map_row(layer, row);
         let maps = &self.model.profile().maps;
         u16::try_from(col)
             .ok()

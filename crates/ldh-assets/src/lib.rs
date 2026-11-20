@@ -9,16 +9,19 @@
 //! made its shades after (`shade`, question 886 (a)); [`parts`] composes each parted
 //! sprite's sheets into its store, slots and index; [`png`] writes the interpreter's
 //! framebuffer as `ldh run --shot` does; [`sheets`] hands the lowering
-//! the converted sprite sheets as `ldh build` places them.
+//! the converted sprite sheets as `ldh build` places them, and
+//! [`pictures`] the converted pictures a `blit` draws.
 
 mod convert;
 pub mod pad;
 pub mod parts;
+mod pictures;
 mod plan;
 pub mod png;
 mod shade;
 mod sheets;
 
 pub use convert::{AssetError, convert};
+pub use pictures::pictures;
 pub use plan::{Pad, Plan, PlannedImage, plan};
 pub use sheets::sheets;

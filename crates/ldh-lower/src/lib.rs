@@ -23,6 +23,7 @@ mod anims;
 mod array_args;
 mod arrays;
 mod await_fade;
+mod blits;
 mod branch_sites;
 mod calls;
 mod camera;
@@ -137,7 +138,7 @@ use ldh_ir::lir;
 /// kind, the dispatches and their raise rules, and every script as
 /// blocks. A program the checker refused is [`LowerError::NotRunnable`].
 pub fn lower(checked: &ldh_check::Checked<'_>) -> Result<lir::Program, LowerError> {
-    program::lower(checked, &[], &[])
+    program::lower(checked, &[], &[], &[])
 }
 
 /// [`lower`] with the sprites' converted art, which a host made (07 ▸
@@ -149,7 +150,7 @@ pub fn lower_with_art(
     checked: &ldh_check::Checked<'_>,
     art: &[lir::SheetArt],
 ) -> Result<lir::Program, LowerError> {
-    program::lower(checked, art, &[])
+    program::lower(checked, art, &[], &[])
 }
 
 /// [`lower_with_art`] with each parted sprite's composed art (ldh-assets'
@@ -161,5 +162,18 @@ pub fn lower_with_parts(
     art: &[lir::SheetArt],
     parts: &[lir::PartsArt],
 ) -> Result<lir::Program, LowerError> {
-    program::lower(checked, art, parts)
+    program::lower(checked, art, parts, &[])
+}
+
+/// [`lower_with_parts`] with each picture's converted art (ldh-assets'
+/// `pictures`), whose tiles a `blit` then numbers (04 §7; blits.rs); a
+/// picture whose art is not given shows the blank tile, as on the
+/// interpreter.
+pub fn lower_with_pictures(
+    checked: &ldh_check::Checked<'_>,
+    art: &[lir::SheetArt],
+    parts: &[lir::PartsArt],
+    pictures: &[lir::PictureArt],
+) -> Result<lir::Program, LowerError> {
+    program::lower(checked, art, parts, pictures)
 }

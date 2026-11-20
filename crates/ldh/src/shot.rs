@@ -196,9 +196,9 @@ fn error(e: AssetError, purpose: &str) -> CliError {
         AssetError::OpaqueWhite { sheet, file } => CliError::new(
             ErrorCode::BuildFailed,
             format!(
-                "the sheet `{sheet}` (`{file}`) paints opaque white, which no sprite can show on the DMG, its color 0 being clear"
+                "the sheet `{sheet}` (`{file}`) paints a color gbcli's DMG shade rule makes white (shade 0), which no sprite can show on the DMG, its color 0 being clear; with no `palettes.dmg` given, the rule stretches the colors the project's art holds over the four shades, so where no art paints white the lightest color painted is shade 0"
             ),
-            "paint the sprite in light gray, dark gray and black, and leave clear what should show the background",
+            "paint the sprite in light gray (#aaaaaa), dark gray (#555555) and black, or give the project white art, and leave clear what should show the background",
         ),
         AssetError::Mismatch(why) => CliError::new(
             ErrorCode::ToolchainMissing,

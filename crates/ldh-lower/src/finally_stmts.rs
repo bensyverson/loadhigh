@@ -25,6 +25,30 @@ use crate::code::Lower;
 use crate::finals::{Final, RaceScope};
 
 impl Lower<'_> {
+    /// A `race` (`all` false) or `par` in a proc's or fn's body, which
+    /// cannot wait either, so runs as one in a `finally` does. A `return`
+    /// in its branches would leave the proc past its `finally` bodies
+    /// (calls.rs ▸ return_stmt leaves no race), so where one has any it is
+    /// refused by name.
+    pub(crate) fn race_in_proc(&mut self, s: &ast::Stmt, all: bool) -> Result<(), LowerError> {
+        if let StmtKind::Race {
+            branches,
+            finally: Some(_),
+        }
+        | StmtKind::Par {
+            branches,
+            finally: Some(_),
+        } = &s.kind
+            && branches.iter().flatten().any(holds_return)
+        {
+            return Err(self.unsupported(
+                "a `return` out of a `race` or `par` with a `finally` in a proc",
+                &s.origin,
+            ));
+        }
+        self.race_in_final(s, all)
+    }
+
     /// A `race` (`all` false) or `par` inside a `finally` body.
     pub(crate) fn race_in_final(&mut self, s: &ast::Stmt, all: bool) -> Result<(), LowerError> {
         let o = &s.origin;
@@ -89,5 +113,21 @@ impl Lower<'_> {
     /// A `suspend` (either form) inside a `finally` body: its body.
     pub(crate) fn final_suspend(&mut self, body: &ast::Block) -> Result<(), LowerError> {
         self.block(body)
+    }
+}
+
+/// Whether `s` holds a `return` that would leave the statement around it:
+/// in any block it runs, a race's branches included (a `return` in a
+/// `finally` leaves only that body).
+fn holds_return(s: &ast::Stmt) -> bool {
+    match &s.kind {
+        StmtKind::Return(_) => true,
+        StmtKind::Race { branches, .. } | StmtKind::Par { branches, .. } => {
+            branches.iter().flatten().any(holds_return)
+        }
+        _ => crate::races::inner_blocks(s)
+            .into_iter()
+            .flatten()
+            .any(holds_return),
     }
 }

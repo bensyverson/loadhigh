@@ -13,7 +13,12 @@
 ; restores WY, WX = 7, LCDC and the first split's LYC from the showing
 ; scene's table. A scene with no fixed layer keeps the window off and LYC
 ; past the last line. HRAM is scarce (the scroller's is full), so the
-; table stays in ROM0 and four bytes point into it.
+; table stays in ROM0 and one byte names it.
+;
+; The showing scene's table is named by its index, one byte (hHudScene),
+; which a scene start writes in one store, so a VBlank during the start
+; never reads a pointer half written (review rv175 F1); HudTables holds
+; each scene's table's address.
 
 DEF rSTAT EQU $FF41
 DEF rWY EQU $FF4A
@@ -25,18 +30,61 @@ DEF WX_SHOWN EQU 7
 DEF WX_HIDDEN EQU 167
 
 SECTION "hud.asm:@LINE@:hud words", HRAM
-hHudTable:: ds 2        ; the showing scene's table (hud.rs ▸ scene_start)
+hHudScene:: db          ; the showing scene's index (hud.rs ▸ scene_start)
+hHudBlank:: db          ; its start's window rows are still to blank
 hHudNext:: ds 2         ; the next split's entry this frame
 
 SECTION "hud.asm:@LINE@:hud", ROM0
 
+; A scene start behind its display-off gap, in the gap: the window map's
+; rows the new scene's fixed layer shows blanked (question 917 (a)), the
+; count the byte before its table, the 20 cells of each that the window
+; shows set to the blank tile, as the interpreter's scene start blanks
+; them (ldh-interp screen.rs ▸ cut_draw). A, B and HL die.
+HudBlank:
+	ldh a, [hHudBlank]
+	and a
+	ret z
+	xor a
+	ldh [hHudBlank], a
+	call HudTable
+	dec hl
+	ld a, [hl]              ; the rows
+	and a
+	ret z
+	ld b, a
+	push de
+	ld hl, $9C00
+	ld de, 32 - 20
+	xor a
+.row
+	REPT 20                 ; the cells the window shows, unrolled: the
+	ld [hl+], a             ; display-off gap is near a frame already
+	ENDR                    ; (measure_display_off.rs)
+	add hl, de
+	dec b
+	jr nz, .row
+	pop de
+	ret
+
+; HL = the showing scene's table. A dies.
+HudTable:
+	ldh a, [hHudScene]
+	add a
+	add LOW(HudTables)
+	ld l, a
+	adc HIGH(HudTables)
+	sub l
+	ld h, a
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+	ret
+
 ; A frame's window registers, with the display on or turning on. A dies.
 HudFrame:
 	push hl
-	ldh a, [hHudTable]
-	ld l, a
-	ldh a, [hHudTable + 1]
-	ld h, a
+	call HudTable
 	ld a, [hl+]
 	ldh [rWY], a
 	ld a, WX_SHOWN

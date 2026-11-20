@@ -407,6 +407,7 @@ impl Maker<'_> {
                 event: 0,
                 via: ldh_ir::lir::EmitVia::Direct(0),
                 live_temps: s.let_bytes,
+                tear: false,
             });
         }
         if self.callees.is_empty() {

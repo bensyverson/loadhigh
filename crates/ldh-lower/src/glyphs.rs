@@ -111,7 +111,7 @@ pub(crate) fn queue(
         && !ops(code).any(|op| {
             matches!(
                 op,
-                Op::Text { .. } | Op::TextWaitStart(_) | Op::FillRows { .. }
+                Op::Text { .. } | Op::TextWaitStart(_) | Op::FillRows { .. } | Op::Blit { .. }
             )
         })
     {

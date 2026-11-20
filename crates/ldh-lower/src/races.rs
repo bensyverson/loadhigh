@@ -253,6 +253,13 @@ impl Lower<'_> {
         if !self.final_exits.is_empty() {
             return self.race_in_final(s, all);
         }
+        // A proc's or fn's body cannot wait (D-PROC-WAITS): its races, in
+        // a K1 routine or a proc lowered in place (`inlining`; a task's
+        // body, also lowered in place, has trails of its own), have no
+        // trails and run as a `finally`'s do (finally_stmts.rs).
+        if self.routine.is_some() || !self.inlining.is_empty() {
+            return self.race_in_proc(s, all);
+        }
         if self.item.is_some() {
             return Err(self.unsupported("a `race` in a `for` body", o));
         }

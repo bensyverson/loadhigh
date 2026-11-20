@@ -73,6 +73,9 @@ hShownBacklog:: dw      ; hBacklog, hTear and hBlocked at the tick's start: the
 hShownTear:: dw         ; trace's `display`, after the drain of the frame before
 hShownBlocked:: dw      ; (QTickBegin)
 hBlocked:: dw           ; the drain requests VBlank has served (question 813)
+IF DEF(EMIT_TEAR)
+hEmitTear:: db          ; an `emit` inside an `allow tear` block is dispatching
+ENDC
 
 SECTION "queue.asm:@LINE@:drain", ROM0
 ; The budgeted drain of step 3: B = DRAIN_B, then the backlog and a tear,
@@ -875,6 +878,13 @@ AddCharge:
 ; tear test), and appends the header. A full queue blocks the append
 ; until a drain makes room (QBlock). Out: HL = the tail. BC and DE kept.
 QReserve:
+IF DEF(EMIT_TEAR)
+	push af
+	ldh a, [hEmitTear]      ; an `emit` inside an `allow tear` block is
+	and a                   ; dispatching: its handlers' writes opt in
+	call nz, TearOptIn      ; (ldh-gb code.rs, Op::Emit's `tear`)
+	pop af
+ENDC
 	ldh [hRoomNeed], a
 	ld l, a                 ; L = the room this append wants
 	ldh a, [hHdrDone]

@@ -44,6 +44,7 @@ mod lifecycle;
 mod map_data;
 mod maps;
 mod math32;
+mod pictures;
 
 mod parts;
 mod peep;
@@ -244,6 +245,10 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     maps::constants(&mut a, p)?;
     hud::constants(&mut a, p)?;
     fill::constants(&mut a, p)?;
+    pictures::constants(&mut a, p)?;
+    if emits_tearing(p) {
+        a.op("DEF EMIT_TEAR EQU 1");
+    }
     anims::constants(&mut a, p);
     sound::constants(&mut a, p);
     cartridge::constants(&mut a, p)?;
@@ -261,6 +266,9 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     }
     if fill::any(p) {
         embed(&mut a, fill::FILL);
+    }
+    if pictures::any(p) {
+        embed(&mut a, pictures::BLIT);
     }
     if text_waits::any(p) {
         embed(&mut a, text_waits::TEXTWAIT);
@@ -340,9 +348,21 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     text_store::data(&mut a, p, &file)?;
     text_waits::data(&mut a, p, &file);
     sprites::data(&mut a, p, &file)?;
+    pictures::data(&mut a, p, &file);
     parts::data(&mut a, p, &file)?;
     sprites::phase6(&mut a, p, &file);
     Ok((a.text, a.units))
+}
+
+/// Whether some `emit` is inside an `allow tear` block (Op::Emit's
+/// `tear`): `EMIT_TEAR`, which keeps queue.asm's `hEmitTear`.
+fn emits_tearing(p: &Program) -> bool {
+    p.scripts
+        .iter()
+        .flat_map(|s| &s.blocks)
+        .chain(p.routines.iter().flat_map(|r| &r.blocks))
+        .flat_map(|b| &b.ops)
+        .any(|op| matches!(op, ldh_ir::lir::Op::Emit { tear: true, .. }))
 }
 
 /// An embedded asm file, each section's `@LINE@` its line.

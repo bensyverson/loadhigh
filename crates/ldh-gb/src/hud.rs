@@ -102,7 +102,19 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
         return;
     }
     a.section(file, 1, "hud tables", "ROM0");
+    // HudTable doubles the scene's index in a byte.
+    a.op(format!(
+        "ASSERT {} <= 128, \"a HUD's table index past a byte\"",
+        p.scenes.len()
+    ));
+    a.label("HudTables:");
+    for si in 0..p.scenes.len() {
+        a.op(format!("dw {}", table(si)));
+    }
     for (si, s) in p.scenes.iter().enumerate() {
+        // The window map's rows the scene shows, which its display-off
+        // start blanks (hud.asm ▸ HudBlank), just before its table.
+        a.op(format!("db {}", s.window_rows.count_ones()));
         a.label(format!("{}:", table(si)));
         if s.window_rows == 0 {
             a.op("db 0, LCDC_SHOWN, $FF");
@@ -131,9 +143,10 @@ pub(crate) fn scene_start(a: &mut Asm, p: &Program, si: usize) {
     if !any(p) {
         return;
     }
-    let t = table(si);
-    a.op(format!("ld a, LOW({t})"));
-    a.op("ldh [hHudTable], a");
-    a.op(format!("ld a, HIGH({t})"));
-    a.op("ldh [hHudTable + 1], a");
+    a.op(format!("ld a, {si}"));
+    a.op("ldh [hHudScene], a");
+    // Blanked in the display-off gap; a seamless start, which has none,
+    // takes it back (seamless.rs ▸ layer).
+    a.op("ld a, 1");
+    a.op("ldh [hHudBlank], a");
 }

@@ -13,6 +13,7 @@ mod camera;
 mod cartridge;
 mod code;
 mod maps;
+mod pictures;
 mod saves;
 mod scalar;
 mod sound;
@@ -34,6 +35,7 @@ pub use code::{
     Arith, ArrayAt, Block, BlockId, Compare, Cond, EmitVia, Fading, Op, Operand, Ring, TextPiece,
 };
 pub use maps::{EditLog, LegendSpawn, Map, Point, Points, SceneMap, ShownMap};
+pub use pictures::{Picture, PictureArt};
 pub use saves::{SavedVar, Saves};
 pub use sound::Sound;
 pub use sprite_cycle::{SpriteCycle, cycle_step};
@@ -115,6 +117,9 @@ pub struct Program {
     /// The program's maps, a map value (a handle, a `u8`) indexing them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub maps: Vec<Map>,
+    /// The pictures a `blit` draws, [`Op::Blit`]'s index.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<Picture>,
     /// Constant arrays (a top-level `let` of one) a computed index reads,
     /// each kept in ROM as its elements' bytes, low byte first
     /// ([`ArrayAt::Rom`]; patterns.md Errata 46).

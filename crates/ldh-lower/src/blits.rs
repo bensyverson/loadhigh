@@ -1,0 +1,165 @@
+//! `blit(picture, col, row)` on the ROM (04 §7; question 520 (a);
+//! patterns.md Errata 260): the picture queued on the visible lane from
+//! cell (col, row) of the first hardware map, one entry a tile row of its
+//! width, each cell its tile, as the interpreter queues it (ldh-interp
+//! blit.rs). Each picture a `blit` names has its tiles placed in video
+//! memory past the sprites' ([`place`]), from the art the host converted
+//! (ldh-assets' `pictures`); one with no art shows the blank tile in every
+//! cell, as the interpreter draws a picture it holds no art for.
+
+use ldh_ir::ast::{self, Arg, AssetData, AssetId, Origin};
+use ldh_ir::lir::{BLANK_TILE, Op, Picture, PictureArt};
+
+use crate::LowerError;
+use crate::code::{Lower, ScriptCode};
+
+fn unsupported(what: String) -> LowerError {
+    LowerError::Unsupported {
+        what,
+        at: String::new(),
+    }
+}
+
+/// Picture asset `a`'s index among the program's pictures, in declaration
+/// order: [`Op::Blit`]'s and [`ldh_ir::lir::Program::pictures`]' index.
+fn picture_index(p: &ast::Program, a: AssetId) -> Option<usize> {
+    matches!(p.assets.get(a.index())?.data, AssetData::Picture { .. }).then(|| {
+        p.assets[..a.index()]
+            .iter()
+            .filter(|d| matches!(d.data, AssetData::Picture { .. }))
+            .count()
+    })
+}
+
+impl Lower<'_> {
+    /// `blit(picture, col, row)` called as a statement.
+    pub(crate) fn blit_stmt(&mut self, o: &Origin, c: &ast::Call) -> Result<(), LowerError> {
+        let [Arg::Value(p), Arg::Value(col), Arg::Value(row)] = c.args.as_slice() else {
+            return Err(LowerError::Internal("a `blit` of other arguments".into()));
+        };
+        let ast::ExprKind::Name(ast::Name::Asset(a)) = p.kind else {
+            return Err(self.unsupported(
+                "a `blit` of a picture not named (a handle held in a place)",
+                o,
+            ));
+        };
+        let picture = picture_index(self.m.p, a)
+            .ok_or_else(|| LowerError::Internal("a `blit` of no picture".into()))?;
+        if self.scene_map_double() {
+            return Err(self.unsupported(
+                "a `blit` on a `double` map (the `double` lane, question 450)",
+                o,
+            ));
+        }
+        let allow_tear = self.allow_tear("`blit`", o)?;
+        let col = self.expr(col)?;
+        let row = self.expr(row)?;
+        self.op(
+            o,
+            Op::Blit {
+                picture,
+                col,
+                row,
+                allow_tear,
+            },
+        );
+        Ok(())
+    }
+}
+
+/// Every picture of `p` in declaration order, the ones a [`Op::Blit`] in
+/// `code` names with their tiles from tile `first` on, each from its art
+/// in `art` (by name) where the host gave it; a picture no `blit` names
+/// takes no tiles. Refused by name past the 256 tiles one background map
+/// indexes.
+pub(crate) fn place(
+    p: &ast::Program,
+    code: &[ScriptCode],
+    art: &[PictureArt],
+    first: usize,
+    tile_bytes: usize,
+) -> Result<Vec<Picture>, LowerError> {
+    let used: Vec<usize> = code
+        .iter()
+        .flat_map(|c| &c.blocks)
+        .flat_map(|b| &b.ops)
+        .filter_map(|op| match op {
+            Op::Blit { picture, .. } => Some(*picture),
+            _ => None,
+        })
+        .collect();
+    let mut next = first;
+    let mut out = Vec::new();
+    for d in &p.assets {
+        let AssetData::Picture { tiles: size } = &d.data else {
+            continue;
+        };
+        let index = out.len();
+        let (Ok(width), Ok(height)) = (u8::try_from(size.width), u8::try_from(size.height)) else {
+            return Err(unsupported(format!(
+                "picture `{}` of {}x{} tiles (a side past a byte)",
+                d.name, size.width, size.height
+            )));
+        };
+        let cells = usize::from(width) * usize::from(height);
+        let given = art
+            .iter()
+            .find(|a| a.name == d.name)
+            .filter(|_| used.contains(&index));
+        let Some(given) = given else {
+            out.push(Picture {
+                name: d.name.clone(),
+                width,
+                height,
+                first_tile: 0,
+                tiles: Vec::new(),
+                cells: vec![BLANK_TILE; cells],
+            });
+            continue;
+        };
+        if given.cells.len() != cells {
+            return Err(unsupported(format!(
+                "picture `{}`'s art of {} cells where it declares {width}x{height}",
+                d.name,
+                given.cells.len()
+            )));
+        }
+        let count = given.tiles.len().div_ceil(tile_bytes);
+        if next + count > 256 {
+            return Err(unsupported(format!(
+                "picture `{}`'s tiles past the 256 one background map indexes (from tile {next}, {count} tiles)",
+                d.name
+            )));
+        }
+        let numbers = given
+            .cells
+            .iter()
+            .map(|&t| {
+                let Some(t) = t else {
+                    return Ok(BLANK_TILE);
+                };
+                u8::try_from(next + usize::from(t))
+                    .ok()
+                    .filter(|_| usize::from(t) < count)
+                    .ok_or_else(|| {
+                        LowerError::Internal(format!(
+                            "picture `{}`: a cell of tile {t} of {count}",
+                            d.name
+                        ))
+                    })
+            })
+            .collect::<Result<Vec<u8>, _>>()?;
+        let mut tiles = given.tiles.clone();
+        tiles.resize(count * tile_bytes, 0);
+        out.push(Picture {
+            name: d.name.clone(),
+            width,
+            height,
+            first_tile: next as u16,
+            tiles,
+            cells: numbers,
+        });
+        next += count;
+    }
+    Ok(out)
+}

@@ -5,9 +5,7 @@
 //! (ldh-interp clear.rs; ldh-target's `WriteBudget::shape_fill`). The
 //! fixed layer's rows are the window map's first rows on the ROM
 //! (text_box.rs ▸ windows), so a `clear(fixed)` is that many rows from
-//! the window map's first, the screen's width each. `blit` is refused by
-//! name: ldh-assets converts no picture, so the ROM holds no picture's
-//! tiles to number.
+//! the window map's first, the screen's width each. `blit` is blits.rs's.
 
 use ldh_ir::ast::{self, Layer, Origin, fixed_layer};
 use ldh_ir::lir::Op;
@@ -88,7 +86,7 @@ impl Lower<'_> {
 
     /// Whether a scene the code runs in shows a `double` map, whose writes
     /// go to the `double` lane the interpreter stops at.
-    fn scene_map_double(&self) -> bool {
+    pub(crate) fn scene_map_double(&self) -> bool {
         self.run_scenes
             .clone()
             .unwrap_or_default()

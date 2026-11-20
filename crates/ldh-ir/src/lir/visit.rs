@@ -87,6 +87,10 @@ macro_rules! visit {
                             f(tile);
                         }
                         Op::ClearEdits { map, .. } => f(map),
+                        Op::Blit { col, row, .. } => {
+                            f(col);
+                            f(row);
+                        }
                         Op::Save { slot } => f(slot),
                         Op::Restore { slot, ok } => {
                             f(slot);

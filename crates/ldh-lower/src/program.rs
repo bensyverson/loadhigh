@@ -19,6 +19,7 @@ pub(crate) fn lower(
     checked: &ldh_check::Checked<'_>,
     art: &[lir::SheetArt],
     parts: &[lir::PartsArt],
+    pictures: &[lir::PictureArt],
 ) -> Result<lir::Program, LowerError> {
     // A stored text's size is the widest template's copies, met only as
     // code is lowered: a first pass with none learns it, and a second
@@ -27,7 +28,7 @@ pub(crate) fn lower(
     let mut layout = crate::text_store::Layout::default();
     loop {
         crate::text_store::set_layout(layout);
-        let lowered = lower_once(checked, art, parts);
+        let lowered = lower_once(checked, art, parts, pictures);
         let need = crate::text_store::needed();
         let next = crate::text_store::Layout {
             copy: layout.copy.max(need.copy),
@@ -44,6 +45,7 @@ fn lower_once(
     checked: &ldh_check::Checked<'_>,
     art: &[lir::SheetArt],
     parts: &[lir::PartsArt],
+    picture_art: &[lir::PictureArt],
 ) -> Result<lir::Program, LowerError> {
     let m = Model::new(checked)?;
     crate::settings::refuse_unbuilt(&m)?;
@@ -422,6 +424,13 @@ fn lower_once(
     let logs = crate::edit_logs::placed_logs(&m, &statics)?;
     let (maps, map_tiles) = crate::maps::maps(m.p, &shadows, &logs, font.len())?;
     let sprites = crate::sprites::place(&m, &statics, art, parts, font.len() + map_tiles, profile)?;
+    // The pictures a `blit` draws, past the sprites' tiles (blits.rs).
+    let tile_bytes = usize::from(profile.vram.tile_bytes);
+    let pictures_from = sprites.as_ref().map_or(
+        usize::from(lir::FIRST_GLYPH) + font.len() + map_tiles,
+        |s| usize::from(s.first_tile) + s.tiles.len() / tile_bytes,
+    );
+    let pictures = crate::blits::place(m.p, &code, picture_art, pictures_from, tile_bytes)?;
     // A camera publishes SCX and SCY with each frame (06 ▸ Interrupts
     // step 2), which only the write queue's layer does (review rv147 F2).
     // A seamless change's runtime keeps its state as frames publish
@@ -562,6 +571,7 @@ fn lower_once(
         queue,
         sprites,
         maps,
+        pictures,
         tables,
         sound,
         camera,

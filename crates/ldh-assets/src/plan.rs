@@ -1,6 +1,6 @@
 //! A game's asset declarations resolved to files, as the manifest gbcli's
-//! `assets` op converts (09 ▸ Shared types across the seam): each `sprite`
-//! and `tiles` an image named as a project would hold it under `assets/`
+//! `assets` op converts (09 ▸ Shared types across the seam): each `sprite`,
+//! `tiles` and `picture` an image named as a project would hold it under `assets/`
 //! (`sprites/hero.16x16.png`, which sets a sheet's frame size; `tiles/
 //! level.png`), each `fixed` font a font, each under a name of the plan's
 //! own ([`Stems`]), never the declaration's, so gbcli's labels never meet.
@@ -11,8 +11,8 @@
 //! The declarations are read from the typed AST alone (rulings ▸
 //! Eighty-eighth round 14, question 541): its path, a sprite's size and
 //! target sheets, a font's width, and which `tiles` handle is an
-//! `animtiles` (no image of its own). A picture and a `variable` font are
-//! out of this leaf's scope and left out.
+//! `animtiles` (no image of its own). Each `picture` is a background,
+//! `bg/<stem>.png` (Revision 875). A `variable` font is left out.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -137,6 +137,22 @@ pub fn plan(program: &Program, root: &Path) -> Plan {
                 plan.manifest.images.push(ManifestImage {
                     image: format!("tiles/{stem}.png"),
                     file: file_of("tiles", "png"),
+                    dmg: None,
+                    resident: true,
+                });
+                plan.images.push(PlannedImage {
+                    name: name.clone(),
+                    stem,
+                    pad: None,
+                });
+            }
+            // A picture is a background (09 ▸ Names and paths), its tiles
+            // and its tile map gbcli's `bg` conversion.
+            (AssetKind::Picture, AssetData::Picture { .. }) => {
+                let stem = stems.take(name);
+                plan.manifest.images.push(ManifestImage {
+                    image: format!("bg/{stem}.png"),
+                    file: file_of("bg", "png"),
                     dmg: None,
                     resident: true,
                 });

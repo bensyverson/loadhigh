@@ -88,7 +88,8 @@ pub fn render(model: &Model<'_>, world: &World<'_>, art: &Art) -> Framebuffer {
             .map_or(cy, i32::from);
         for (x, px) in (0..width).zip(row.iter_mut()) {
             let (map, mx, my) = if on_fixed {
-                (1, i32::from(x), i32::from(line))
+                let r = crate::screen::fixed_map_row(model, world, line / tile).unwrap_or(0);
+                (1, i32::from(x), i32::from(r * tile + line % tile))
             } else {
                 (
                     0,

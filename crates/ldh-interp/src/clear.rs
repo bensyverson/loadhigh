@@ -35,7 +35,10 @@ impl Exec<'_, '_> {
             }
             Layer::Fixed => {
                 let scene = &self.model.typed.scenes[self.world.scene_index];
-                p.clear_fixed(&fixed_layer(&scene.settings).rows(&p.screen))
+                // The window map's first rows, one a shown row (question
+                // 917 (a)), as the cartridge's window shows them.
+                let n = fixed_layer(&scene.settings).rows(&p.screen).len() as u16;
+                p.clear_fixed(&(0..n).collect::<Vec<u16>>())
             }
         };
         for w in writes {

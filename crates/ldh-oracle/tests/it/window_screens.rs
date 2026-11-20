@@ -113,7 +113,7 @@ pub(crate) fn screen_differences(name: &str, source: &str, ticks: u32) -> Option
 /// A gbcli pixel text of grays as shades 0 (white) to 3 (black), by each
 /// color's own value: rv121_probes.rs's `shades_of` ranks the colors an
 /// image holds, so a screen of two colors reads black as shade 1.
-fn gray_shades(text: &str) -> Vec<u8> {
+pub(crate) fn gray_shades(text: &str) -> Vec<u8> {
     let mut legend: Vec<(char, u8)> = Vec::new();
     let mut w = 0usize;
     let mut grid: Vec<u8> = Vec::new();

@@ -62,12 +62,19 @@ fn sprites_and_tilesets_become_manifest_images_named_by_their_sizes() {
                 dmg: None,
                 resident: true,
             },
+            // A picture is a background (Revision 875; patterns.md Errata
+            // 260): `blit` draws its converted tiles on both executors.
+            ManifestImage {
+                image: "bg/title.png".into(),
+                file: "game/assets/bg/title.png".into(),
+                dmg: None,
+                resident: true,
+            },
         ]
     );
-    // An `animtiles` (a tileset's kinds) and a picture are no image of
-    // their own here.
+    // An `animtiles` (a tileset's kinds) is no image of its own here.
     let names: Vec<&str> = p.images.iter().map(|i| i.name.as_str()).collect();
-    assert_eq!(names, ["shot", "hero", "ts"]);
+    assert_eq!(names, ["shot", "hero", "ts", "title"]);
 }
 
 /// Edition 1 has one object size, 8x16 (R14; rulings ▸ Eighty-ninth round

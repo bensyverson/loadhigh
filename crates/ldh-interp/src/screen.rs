@@ -105,8 +105,10 @@ pub fn map_row(m: &MapData, grid: &[Vec<Option<u16>>], r: usize) -> Vec<Cell> {
 /// (04 §7 ▸ Scene start): the scene's map over the first hardware map
 /// from its top left, clipped to the hardware's. A scene with none draws
 /// nothing: the screen is not cleared, so it shows what the last scene
-/// left (04 §3 ▸ Lifecycle, rulings ▸ Eleventh round 2). Whatever
-/// the old scene still had queued lands first.
+/// left (04 §3 ▸ Lifecycle, rulings ▸ Eleventh round 2), but for the
+/// window map's rows the new scene's fixed layer shows, which are blanked
+/// (question 917 (a)). Whatever the old scene still had queued lands
+/// first.
 pub fn cut_draw(model: &Model<'_>, world: &mut World<'_>) {
     let maps = model.profile().maps;
     let map = world
@@ -124,6 +126,15 @@ pub fn cut_draw(model: &Model<'_>, world: &mut World<'_>) {
         None => (0, 0),
     };
     world.queue.flush(&mut world.screen);
+    let layer = ldh_ir::ast::fixed_layer(&model.typed.scenes[world.scene_index].settings);
+    let shown = layer.rows(&model.profile().screen).len() as u16;
+    for r in 0..shown.min(maps.height_tiles) {
+        if let Some(a) = maps.cell_address(1, 0, r) {
+            world
+                .screen
+                .land(a, model.profile().screen.width_tiles, None);
+        }
+    }
     let cols = cols.min(usize::from(maps.width_tiles)) as u16;
     let rows = rows.min(usize::from(maps.height_tiles)) as u16;
     for r in 0..rows {
@@ -163,7 +174,8 @@ pub fn visible_rows(model: &Model<'_>, world: &World<'_>) -> Vec<(bool, Vec<Opti
             let cells = (0..w)
                 .map(|col| {
                     if f {
-                        p.maps.cell_address(1, col, row)
+                        fixed_map_row(model, world, row)
+                            .and_then(|r| p.maps.cell_address(1, col, r))
                     } else {
                         let c = (cx + col) % p.maps.width_tiles;
                         let r = (cy + row) % p.maps.height_tiles;
@@ -182,6 +194,22 @@ fn holds(cells: &[Option<char>], t: &[char]) -> bool {
         || cells
             .windows(t.len())
             .any(|w| w.iter().zip(t).all(|(c, g)| *c == Some(*g)))
+}
+
+/// The window map's row that screen row `row` of the running scene's
+/// fixed layer shows: how many of its rows are above it, as the
+/// cartridge's window counts its lines (ldh-ir's `lir::window_row`;
+/// patterns.md Errata 229; question 917 (a)); None where the fixed layer
+/// does not cover the row.
+pub fn fixed_map_row(model: &Model<'_>, world: &World<'_>, row: u16) -> Option<u16> {
+    let p = model.profile();
+    let layer = ldh_ir::ast::fixed_layer(&model.typed.scenes[world.scene_index].settings);
+    let mask = layer
+        .rows(&p.screen)
+        .into_iter()
+        .filter(|&r| r < 32)
+        .fold(0u32, |m, r| m | 1 << r);
+    ldh_ir::lir::window_row(mask, row)
 }
 
 /// Which screen rows the fixed layer covers: a top `hud`'s first rows and

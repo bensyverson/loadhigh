@@ -109,6 +109,11 @@ pub(crate) fn layer(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitErro
     crate::embed(a, SEAMLESS);
     a.section(file, 1, "seamless draw", "ROM0");
     a.label("SeamDraw:");
+    if crate::hud::any(p) {
+        // A seamless start blanks no window row (question 917 (a)).
+        a.op("xor a");
+        a.op("ldh [hHudBlank], a");
+    }
     if !p.maps.is_empty() {
         a.op("xor a");
         a.op("ldh [hPicture], a");

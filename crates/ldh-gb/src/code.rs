@@ -284,12 +284,22 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             event,
             via,
             live_temps,
+            tear,
         } => {
             if *live_temps > crate::TEMP_BYTES {
                 return Err(EmitError::Lir(format!(
                     "an emit keeping {live_temps} bytes of {} temporaries",
                     crate::TEMP_BYTES
                 )));
+            }
+            // Inside an `allow tear` block: every append its handlers make
+            // opts the tick's group in (queue.asm, QReserve), a nested
+            // emit's handlers too, until this dispatch returns.
+            if *tear {
+                a.op("ldh a, [hEmitTear]");
+                a.op("push af");
+                a.op("ld a, 1");
+                a.op("ldh [hEmitTear], a");
             }
             crate::calls::save_temps(a, *live_temps);
             match via {
@@ -303,6 +313,10 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
                 }
             }
             crate::calls::restore_temps(a, *live_temps);
+            if *tear {
+                a.op("pop af");
+                a.op("ldh [hEmitTear], a");
+            }
         }
         Op::LeaveFor => a.op("pop de"),
         Op::ForSnap { group, at } => crate::for_pool::for_snap(a, cx, *group, *at)?,
@@ -368,6 +382,12 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             rows,
             allow_tear,
         } => crate::fill::rows(a, cx.p, *address, *length, *rows, *allow_tear)?,
+        Op::Blit {
+            picture,
+            col,
+            row,
+            allow_tear,
+        } => crate::pictures::blit(a, cx.p, *picture, col, row, *allow_tear)?,
         Op::RingPush { ring } => crate::rings::push(a, ring),
         Op::RingPop { ring, ok } => crate::rings::pop(a, ring, ok)?,
         Op::Recycle { group } => a.op(format!("call Recycle_G{group}")),

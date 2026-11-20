@@ -9,8 +9,9 @@
 //! call that reaches it is inside a block, and are refused by name when
 //! some are and some are not (unless every scene it runs in is declared
 //! `allow tear`). An `emit` inside the block opts in its handlers' writes
-//! until they wait, which their shared code cannot follow: refused by
-//! name, as a write's flag in code of scenes that differ in the flag is.
+//! until they wait, which their shared code cannot follow statically: the
+//! emit is marked (`Op::Emit`'s `tear`), and the ROM opts in every append
+//! made while its handlers run (patterns.md Errata 261).
 
 use ldh_ir::ast::Origin;
 
@@ -74,17 +75,14 @@ impl Lower<'_> {
         out
     }
 
-    /// Refuses an `emit` inside a block whose scenes are not all declared
-    /// `allow tear`: its handlers' writes until they wait are opted in
-    /// there and not at another `emit`.
-    pub(crate) fn refuse_emit_in_tear(&self, o: &Origin) -> Result<(), LowerError> {
-        if self.tear.depth == 0 || self.every_scene_tears() {
-            return Ok(());
-        }
-        Err(self.unsupported(
-            "an `emit` inside an `allow tear` block (its handlers' writes until they wait)",
-            o,
-        ))
+    /// Whether an `emit` opts in its handlers' writes until they wait: it
+    /// is inside a block, and not every scene the code runs in is declared
+    /// `allow tear` (where those writes opt in anyway). The ROM marks the
+    /// emit's dispatch at run time (ldh-gb queue.asm, QReserve), since
+    /// the handlers' code is shared with emits outside a block.
+    pub(crate) fn emit_tears(&self, o: &Origin) -> Result<bool, LowerError> {
+        let every = self.every_scene_tears();
+        Ok(!every && self.tear_block("`emit`", o, every)?)
     }
 
     /// Notes a K1 call of callable `id` at this point.
