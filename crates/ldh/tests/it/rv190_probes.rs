@@ -3,13 +3,67 @@
 
 use std::path::Path;
 
-use ldh_interp::{Control, RomOutcome, STEPS_PER_TICK, TestOptions, TestReport, run_tests_on};
+use ldh_interp::{
+    Companion, Control, Observation, RomOutcome, STEPS_PER_TICK, TestOptions, TestReport,
+    run_tests_on,
+};
+use ldh_ir::{Button, Layout, TraceRecord};
 
 use crate::rv102_probes::gbcli;
 
 /// The interpreter's run of `game`'s tests beside the ROM built from
 /// `rom_src`.
 fn beside(name: &str, game: &str, rom_src: &str) -> Option<Vec<TestReport>> {
+    beside_lying(name, game, rom_src, None)
+}
+
+/// The companion with the power-on record it is given at a `power_cycle`
+/// changed in `var` (to 99), as a ROM that powers on wrong would differ.
+struct Lying {
+    inner: ldh::test_rom::RomCompanion,
+    var: Option<&'static str>,
+}
+
+impl Companion for Lying {
+    fn layout(&self) -> &Layout {
+        self.inner.layout()
+    }
+    fn begin(&mut self, power_on: &TraceRecord) -> Result<(), RomOutcome> {
+        self.inner.begin(power_on)
+    }
+    fn tick(
+        &mut self,
+        held: &[Button],
+        before: &TraceRecord,
+        after: &TraceRecord,
+    ) -> Result<(), RomOutcome> {
+        self.inner.tick(held, before, after)
+    }
+    fn observe(&mut self, ticks: u32, o: Observation) -> Result<(), RomOutcome> {
+        self.inner.observe(ticks, o)
+    }
+    fn power_cycle(&mut self, power_on: &TraceRecord) -> Result<(), RomOutcome> {
+        let mut record = power_on.clone();
+        if let Some(var) = self.var {
+            record.vars.insert(var.to_owned(), 99);
+        }
+        self.inner.power_cycle(&record)
+    }
+    fn finish(&mut self) -> Result<(), RomOutcome> {
+        self.inner.finish()
+    }
+    fn end(&mut self) {
+        self.inner.end();
+    }
+}
+
+/// [`beside`], the companion lying about `var` at a `power_cycle`.
+fn beside_lying(
+    name: &str,
+    game: &str,
+    rom_src: &str,
+    var: Option<&'static str>,
+) -> Option<Vec<TestReport>> {
     let bin = gbcli()?;
     let work = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("rv190-{name}"));
     let _ = std::fs::remove_dir_all(&work);
@@ -24,8 +78,8 @@ fn beside(name: &str, game: &str, rom_src: &str) -> Option<Vec<TestReport>> {
     if let Err(e) = ldh_gbcli::build_asm(&bin, &work.join("build"), &asm, &rom) {
         panic!("{e:?}");
     }
-    let mut companion =
-        ldh::test_rom::RomCompanion::new("g.ldh", &bin, &work, &rom, &lir, mtyped).unwrap();
+    let inner = ldh::test_rom::RomCompanion::new("g.ldh", &bin, &work, &rom, &lir, mtyped).unwrap();
+    let mut companion = Lying { inner, var };
     let parses = parse(game);
     let checked = ldh_check::check(&parses);
     assert!(checked.runnable().is_some(), "the game checks");
@@ -98,17 +152,45 @@ test O \"cycle in B\" in B {
 }
 ";
 
+/// A test that ends at its `power_cycle` runs no tick after it, so only
+/// the comparison at the end of `RomCompanion::power_cycle` checks the
+/// ROM's power-on state (review rv190 F2): a record that differs there is
+/// a divergence at tick 0, never an agreement.
 #[test]
-#[ignore = "red probe: review rv190 F1"]
-fn a_power_cycle_in_a_test_in_another_scene_agrees() {
-    let Some(bin) = gbcli() else {
+fn the_power_on_state_after_a_cycle_is_compared_with_no_tick_after_it() {
+    let game = "game G { target: dmg, edition: 1 }
+var n: u8 = 0
+scene S {
+  every frame { n +%= 1 }
+  loop { yield }
+}
+start S
+test E \"ends at a cycle\" {
+  tick 2
+  power_cycle
+}
+";
+    let Some(honest) = beside_lying("honest", game, game, None) else {
         eprintln!("skipped: no gbcli");
         return;
     };
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("rv190-other-cli");
+    assert_eq!(honest[0].rom, Some(RomOutcome::Agreed), "{:?}", honest[0]);
+    let liar = beside_lying("lying", game, game, Some("n")).unwrap();
+    match &liar[0].rom {
+        Some(RomOutcome::Diverged { tick, path, .. }) => {
+            assert_eq!((*tick, path.as_str()), (0, "vars.n"), "{:?}", liar[0]);
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// `ldh test --on both --json` of `source`'s tests.
+fn both(name: &str, source: &str) -> Option<serde_json::Value> {
+    let bin = gbcli()?;
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("rv190-{name}-cli"));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("p.ldh"), OTHER).unwrap();
+    std::fs::write(dir.join("p.ldh"), source).unwrap();
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_ldh"))
         .args([
             "test",
@@ -121,7 +203,82 @@ fn a_power_cycle_in_a_test_in_another_scene_agrees() {
         .output()
         .unwrap();
     let text = String::from_utf8_lossy(&out.stdout).to_string();
-    let v: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
+    Some(serde_json::from_str(text.trim()).unwrap())
+}
+
+#[test]
+fn a_power_cycle_in_a_test_in_another_scene_agrees() {
+    let Some(v) = both("other", OTHER) else {
+        eprintln!("skipped: no gbcli");
+        return;
+    };
+    assert_eq!(v["result"]["tests"][0]["rom"]["status"], "pass", "{v}");
+}
+
+/// The cycle from another scene keeps the battery's RAM written there
+/// and powers on in `start`.
+const OTHER_KEPT: &str = "game G { target: dmg, edition: 1, sram: 8192 }
+var best: u8 = 1 saved
+var seen: u8 = 0
+var got: bool = false
+scene A {
+  got = restore(0)
+  every frame { seen = 1 }
+  loop { yield }
+}
+scene B {
+  best = 9
+  save(0)
+  every frame { seen = 2 }
+  loop { yield }
+}
+start A
+test K \"cycle in B keeps the save\" in B {
+  tick 3
+  expect best == 9 && seen == 2
+  power_cycle
+  tick 3
+  expect got && best == 9 && seen == 1
+}
+";
+
+/// A button held across a cycle from another scene: the held key is
+/// compared at every tick after it, as in EDGE.
+const OTHER_HELD: &str = "game G { target: dmg, edition: 1 }
+var down: u8 = 0
+scene A {
+  every frame { if held.a { down +%= 1 } }
+  loop { yield }
+}
+scene B {
+  loop { yield }
+}
+start A
+test H \"held across a cycle in B\" in B {
+  hold a for 3
+  press a
+  power_cycle
+  tick 3
+  release a
+  tick 2
+}
+";
+
+#[test]
+fn a_button_held_through_a_power_cycle_in_another_scene_agrees() {
+    let Some(v) = both("held", OTHER_HELD) else {
+        eprintln!("skipped: no gbcli");
+        return;
+    };
+    assert_eq!(v["result"]["tests"][0]["rom"]["status"], "pass", "{v}");
+}
+
+#[test]
+fn a_power_cycle_in_another_scene_keeps_the_battery() {
+    let Some(v) = both("kept", OTHER_KEPT) else {
+        eprintln!("skipped: no gbcli");
+        return;
+    };
     assert_eq!(v["result"]["tests"][0]["rom"]["status"], "pass", "{v}");
 }
 

@@ -91,7 +91,10 @@ impl Lower<'_> {
                 }
                 Held::Global(g.index())
             }
-            _ => return self.parts(root),
+            // A root is an address the cursor is set from, never a value
+            // read: pinning (pinned.rs) would copy its first byte into a
+            // temporary.
+            _ => return self.parts_unpinned(root),
         };
         let (place, value) = self
             .statics

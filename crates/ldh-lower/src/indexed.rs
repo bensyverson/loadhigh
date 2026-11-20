@@ -444,10 +444,11 @@ impl Lower<'_> {
         self.computed(&place_segs(p))
     }
 
-    /// `place = value` for a place below a computed index: the value
-    /// evaluated first, then the place cursor set, then the stores; a
-    /// value that is itself a chain read through the value cursor, leaf
-    /// for leaf, with no temporaries (a whole element, however large).
+    /// `place = value` for a place below a computed index: the place's
+    /// indexes evaluated first (04 reads left to right, Revision 999),
+    /// then the value, then the place cursor set and the stores; a value
+    /// that is itself a chain read through the value cursor, leaf for
+    /// leaf, with no temporaries (a whole element, however large).
     pub(crate) fn assign_chain(
         &mut self,
         o: &Origin,
@@ -455,11 +456,11 @@ impl Lower<'_> {
         value: &ast::Expr,
     ) -> Result<(), LowerError> {
         let mark = self.next_temp;
+        let segs_p = place_segs(place);
+        let indexes_p = self.chain_indexes(&segs_p, o)?;
         let src = match chain(value) {
             Some((root, segs)) => {
                 let indexes = self.chain_indexes(&segs, o)?;
-                let segs_p = place_segs(place);
-                let indexes_p = self.chain_indexes(&segs_p, o)?;
                 let parts = self.chain_root(root, &segs, Cursor::Value, o)?;
                 let src = self.resolve(parts, &segs, &indexes, Cursor::Value, o)?;
                 let root_p = self.place_root(place)?;
@@ -483,7 +484,8 @@ impl Lower<'_> {
                 self.kept(vec![v], o)?
             }
         };
-        let dst = self.chain_place(place)?;
+        let root_p = self.place_root(place)?;
+        let dst = self.resolve(root_p, &segs_p, &indexes_p, Cursor::Place, o)?;
         self.copy_leaves(o, dst, src)?;
         self.next_temp = mark;
         Ok(())

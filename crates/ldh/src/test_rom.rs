@@ -14,7 +14,8 @@
 //! has drained, at the next tick's stop, or at one more tick's when the
 //! test ends; `lag` from the frames gbcli counted at the ticks' stops. A
 //! test `in` another scene than `start` runs on a ROM built to power on
-//! there.
+//! there, and its `power_cycle` swaps the session's copy of that ROM for
+//! the start scene's (see `power_cycle`).
 
 use std::path::{Path, PathBuf};
 
@@ -48,6 +49,11 @@ struct Run {
     serve: Serve,
     steps: Steps,
     machine: usize,
+    /// The session's own copy of its ROM, when it powers on in a scene
+    /// other than `start`: a power cycle boots the ROM on disk, so the
+    /// copy is replaced by the start scene's ROM at `power_cycle`, where
+    /// the language powers on.
+    rom: Option<PathBuf>,
     last: TraceRecord,
     ticks: u32,
     /// The frame (gbcli's VBlanks) at the last tick's stop, and whether
@@ -221,6 +227,18 @@ fn machine(
     })
 }
 
+/// `from` and the `.sym` beside it copied over `to` and its `.sym`, which
+/// gbcli reads from beside the ROM.
+fn copy_rom(from: &Path, to: &Path) -> Result<(), RomOutcome> {
+    let copy = |a: &Path, b: &Path| {
+        std::fs::copy(a, b)
+            .map(drop)
+            .map_err(|e| RomOutcome::Error(format!("{}: {e}", a.display())))
+    };
+    copy(from, to)?;
+    copy(&from.with_extension("sym"), &to.with_extension("sym"))
+}
+
 /// The paths of `scope` the companion compares: what an `expect` can
 /// read, without the reads a boundary late (`display`, `sound`; a
 /// record's `measured` is never compared). Left out of the scope rather
@@ -283,8 +301,19 @@ impl Companion for RomCompanion {
         let session = format!("test-{}", self.tests);
         let error = |e: ldh_gbcli::HarnessError| RomOutcome::Error(e.to_string());
         let m = &self.machines[machine];
-        let mut serve =
-            Serve::start(&self.gbcli, &self.work, Some((&session, &m.rom))).map_err(error)?;
+        let rom = if machine == 0 {
+            None
+        } else {
+            let own = self.work.join(format!("{session}.gb"));
+            copy_rom(&m.rom, &own)?;
+            Some(own)
+        };
+        let mut serve = Serve::start(
+            &self.gbcli,
+            &self.work,
+            Some((&session, rom.as_deref().unwrap_or(&m.rom))),
+        )
+        .map_err(error)?;
         let (steps, ready) = Steps::start(&mut serve, &m.plan).map_err(error)?;
         // Power-on's state is compared before any poke or tick, so a test
         // that runs none, or pokes first, still checks where the ROM starts.
@@ -293,6 +322,7 @@ impl Companion for RomCompanion {
             serve,
             steps,
             machine,
+            rom,
             last: power_on.clone(),
             ticks: 0,
             frame: 0,
@@ -397,6 +427,24 @@ impl Companion for RomCompanion {
                       before `power_cycle`"
                     .into(),
             });
+        }
+        // The language powers on in `start` (07): a test's ROM that powers
+        // on in its own scene gives way to the start scene's ROM, which
+        // gbcli's cycle boots from the session's file, carrying the battery.
+        if let Some(own) = &run.rom {
+            let start = self
+                .machines
+                .iter()
+                .position(|m| m.scene == power_on.scene)
+                .ok_or_else(|| RomOutcome::Skipped {
+                    at: None,
+                    why: format!(
+                        "`power_cycle` powers on in scene {}, which no ROM was built to power on in",
+                        power_on.scene
+                    ),
+                })?;
+            copy_rom(&self.machines[start].rom, own)?;
+            run.machine = start;
         }
         let m = &self.machines[run.machine];
         let ready = run

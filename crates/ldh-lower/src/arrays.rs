@@ -171,6 +171,10 @@ impl Lower<'_> {
             .map(|s| s.offset)
             .ok_or_else(|| self.unsupported("an index into this array", o))?;
         let mark = self.next_temp;
+        // The index first, as 04 reads left to right (Revision 999): a
+        // statement that can run an effectful default has it copied
+        // (pinned.rs), so the value cannot move it.
+        let index = self.index_operand(index, o)?;
         let mut src = self.expr(value)?;
         if !direct(&src) && !matches!(src, Operand::Imm { .. }) {
             let t = self.temp_of(src.ty(), o)?;
@@ -183,7 +187,6 @@ impl Lower<'_> {
             );
             src = t;
         }
-        let index = self.index_operand(index, o)?;
         self.op(o, Op::StoreAt { array, index, src });
         self.next_temp = mark;
         Ok(true)

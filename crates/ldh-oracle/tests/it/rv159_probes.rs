@@ -346,16 +346,14 @@ start S
     agrees_or_is_refused("rv159-foralive2", src, &ticks(7), "a `for` item as a value");
 }
 
-/// `arr[i] = Q().b`, the default writing `i`: the interpreter resolves
-/// the place (reading `i`) before it evaluates the value (ldh-interp
-/// stmts.rs ▸ assign). "Agrees" was wrong: the comparison did not read
-/// `arr`, an array, until question 925 (a) traced its elements (rulings ▸
-/// Hundred-eighteenth round 1); now it diverges at tick 1, the ROM writing
-/// `arr[1]` (the value first, then the index) where the interpreter writes
-/// `arr[0]`. 04 ▸ Revision 178 says an effectful right side "is evaluated
-/// first" through a chain; which executor is right here is open.
+/// `arr[i] = Q().b`, the default writing `i`: a construction counts as a
+/// pure right side (question 743 (a)), so the place is read before the
+/// value, left to right, and the store lands at `arr[0]` on both
+/// executors. The comparison did not read `arr`, an array, until question
+/// 925 (a) traced its elements (rulings ▸ Hundred-eighteenth round 1); it
+/// then diverged at tick 1, the ROM evaluating the value first and writing
+/// `arr[1]` (04, Revision 999; leaf `zkgx2s`).
 #[test]
-#[ignore = "red probe: the executors order an indexed assignment's index and effectful value differently (seen since question 925 (a))"]
 fn rv159_indexed_assignment_reads_its_index_before_the_value() {
     let src = r#"game RvAssignAt { target: dmg, edition: 1 }
 var arr: u8[2] = [0, 0]
@@ -379,7 +377,6 @@ start S
 
 /// The compound form, `arr[i] += Q().b`: diverges as the plain form does.
 #[test]
-#[ignore = "red probe: the executors order an indexed assignment's index and effectful value differently (seen since question 925 (a))"]
 fn rv159_indexed_compound_assignment_reads_its_index_before_the_value() {
     let src = r#"game RvAssignAt2 { target: dmg, edition: 1 }
 var arr: u8[2] = [0, 0]
@@ -404,7 +401,6 @@ start S
 /// A record array element's field, `recs[i].a = Q().b`: diverges as the
 /// plain form does, at `vars.recs[0].a`.
 #[test]
-#[ignore = "red probe: the executors order an indexed assignment's index and effectful value differently (seen since question 925 (a))"]
 fn rv159_indexed_field_assignment_reads_its_index_before_the_value() {
     let src = r#"game RvAssignAt3 { target: dmg, edition: 1 }
 record P { a: u8 = 0, c: u8 = 0 }

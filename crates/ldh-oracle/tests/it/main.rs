@@ -62,6 +62,7 @@ mod music_rom;
 mod opt_peep;
 mod parts_banks;
 mod phase4_kill;
+mod place_order;
 mod placed_alias;
 mod placed_contexts;
 mod placed_mixed;

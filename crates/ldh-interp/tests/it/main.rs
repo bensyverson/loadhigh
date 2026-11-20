@@ -33,6 +33,7 @@ mod overflow;
 mod pair_for;
 mod parts;
 mod parts_draw;
+mod place_order_values;
 mod plat_lines;
 mod play_cost;
 mod played_sfx;
