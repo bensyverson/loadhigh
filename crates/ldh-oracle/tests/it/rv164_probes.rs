@@ -296,7 +296,6 @@ start A
     /// SoundPublish calls the effect player; at that point the new scene's
     /// bank is mapped (lifecycle.rs ▸ scene_start), not the routine's.
     #[test]
-    #[ignore = "rv164 red probe: a banked game's scene-start stops are called without their trampoline"]
     fn rv164_banked_scene_start_stops_reach_their_bank() {
         let p = lowered("vbank", QUIET);
         let voices = p

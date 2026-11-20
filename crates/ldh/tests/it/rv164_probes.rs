@@ -26,7 +26,6 @@ HRAM bank #0:
 ";
 
 #[test]
-#[ignore = "rv164 red probe: a bank with one free byte (`$0001 byte`) loses its capacity"]
 fn rv164_one_free_byte_keeps_the_banks_capacity() {
     let u = map_use(ONE_FREE, 8192, 127).expect("a ROM bank");
     assert_eq!(u.rom[0].used, 32767);
@@ -37,7 +36,6 @@ fn rv164_one_free_byte_keeps_the_banks_capacity() {
 /// byte used is missing from map_summary, the figure the tests check the
 /// budget against.
 #[test]
-#[ignore = "rv164 red probe: map_summary drops a region with `1 byte used`"]
 fn rv164_summary_reads_one_byte_used() {
     let s = map_summary(ONE_FREE);
     assert_eq!(s.get("HRAM"), Some(&1), "{s:?}");

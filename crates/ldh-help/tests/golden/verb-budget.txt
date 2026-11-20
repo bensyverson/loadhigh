@@ -8,7 +8,9 @@ what the linker's map says it holds. ROM: each bank's bytes against its
 16,384, by class (code, tables, tiles, text, maps), and the whole against
 the cartridge layout: MBC5 (ROM0 and up to 255 banks) or rom: 32k (two
 banks, no mapper). WRAM against 8,192 bytes, less the stack's 256 at the
-top, and HRAM against 127, each with its five largest sections. A game
+top, with its five largest memory symbols (a var, a pool, a frame, a
+scene's fields, the write queue) and the bytes the scene union and the
+alignment hold; HRAM against 127, with its five largest sections. A game
 past ROM0 and bank 1 is banked; then each bank switch is listed where it
 is made: a scene start mapping its scene's bank, a call through a
 routine's trampoline (36 M-cycles over a direct call), and a constant

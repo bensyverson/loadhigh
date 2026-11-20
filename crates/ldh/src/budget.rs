@@ -10,7 +10,7 @@
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use ldh_gb::{ClassBytes, MapUse, RamUse, SwitchSite};
+use ldh_gb::{ClassBytes, MapUse, RamUse, SwitchSite, WramSymbols};
 use ldh_help::{ExitCode, Verb};
 use ldh_ir::lir::RomLayout;
 use ldh_target::Target;
@@ -125,6 +125,8 @@ struct Found {
     layout: RomLayout,
     files: Vec<FileRev>,
     used: MapUse,
+    /// The WRAM by LIR memory symbol (question 768 (b)).
+    wram: WramSymbols,
     switches: Vec<SwitchSite>,
     stack: u32,
 }
@@ -157,6 +159,7 @@ pub fn budget_verb(a: &BudgetArgs) -> Result<Output, CliError> {
         layout: built.lir.cartridge.layout,
         files,
         switches: ldh_gb::switch_sites(&built.lir, &built.asm),
+        wram: ldh_gb::wram_symbols(&built.lir),
         used,
         stack: u32::from(profile.stack_bytes),
     };
@@ -208,6 +211,24 @@ fn ram_text(out: &mut String, r: &RamUse) {
     }
 }
 
+/// The WRAM's largest memory symbols, then what the union and the
+/// alignment hold of the total.
+fn wram_text(out: &mut String, w: &WramSymbols) {
+    for s in w.symbols.iter().take(TOP) {
+        let place = if s.in_union {
+            ", in the scene union"
+        } else {
+            ""
+        };
+        out.push_str(&format!("  {}  {}{place}\n", n(s.bytes), s.name));
+    }
+    out.push_str(&format!(
+        "  of them: {} in the scene union, its scenes overlaid, and {} of alignment\n",
+        n(w.union),
+        n(w.alignment)
+    ));
+}
+
 fn text(f: &Found, a: &BudgetArgs) -> String {
     let mut out = String::new();
     if a.shows_rom() {
@@ -241,7 +262,7 @@ fn text(f: &Found, a: &BudgetArgs) -> String {
             percent(w.used, w.capacity),
             n(f.stack)
         ));
-        ram_text(&mut out, w);
+        wram_text(&mut out, &f.wram);
         let h = &f.used.hram;
         out.push_str(&format!(
             "hram {} of {} bytes ({})\n",
@@ -340,9 +361,28 @@ struct Section<'a> {
 struct Ram<'a> {
     used: u32,
     capacity: u32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    stack: Option<u32>,
     sections: Vec<Section<'a>>,
+}
+
+#[derive(Serialize)]
+struct SymbolRow<'a> {
+    symbol: &'a str,
+    bytes: u32,
+    union: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    slots: Option<u32>,
+}
+
+/// The WRAM: the map's figure, and its memory symbols with the union's
+/// and the alignment's bytes, which sum to it.
+#[derive(Serialize)]
+struct Wram<'a> {
+    used: u32,
+    capacity: u32,
+    stack: u32,
+    symbols: Vec<SymbolRow<'a>>,
+    union: u32,
+    alignment: u32,
 }
 
 #[derive(Serialize)]
@@ -368,17 +408,37 @@ struct Budget<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     switches: Option<Vec<SwitchRow<'a>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    wram: Option<Ram<'a>>,
+    wram: Option<Wram<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     hram: Option<Ram<'a>>,
     over: bool,
 }
 
-fn ram_json(r: &RamUse, stack: Option<u32>) -> Ram<'_> {
+fn wram_json(f: &Found) -> Wram<'_> {
+    Wram {
+        used: f.used.wram.used,
+        capacity: f.used.wram.capacity,
+        stack: f.stack,
+        symbols: f
+            .wram
+            .symbols
+            .iter()
+            .map(|s| SymbolRow {
+                symbol: &s.name,
+                bytes: s.bytes,
+                union: s.in_union,
+                slots: s.slots,
+            })
+            .collect(),
+        union: f.wram.union,
+        alignment: f.wram.alignment,
+    }
+}
+
+fn ram_json(r: &RamUse) -> Ram<'_> {
     Ram {
         used: r.used,
         capacity: r.capacity,
-        stack,
         sections: r
             .sections
             .iter()
@@ -432,8 +492,8 @@ fn json<'a>(f: &'a Found, a: &BudgetArgs) -> Budget<'a> {
         switches: a
             .shows_rom()
             .then(|| f.switches.iter().map(switch_json).collect()),
-        wram: a.shows_ram().then(|| ram_json(&f.used.wram, Some(f.stack))),
-        hram: a.shows_ram().then(|| ram_json(&f.used.hram, None)),
+        wram: a.shows_ram().then(|| wram_json(f)),
+        hram: a.shows_ram().then(|| ram_json(&f.used.hram)),
         over: f.used.over(f.stack),
     }
 }

@@ -251,11 +251,12 @@ fn step(a: &mut Asm, s: &Sound) {
 }
 
 /// At a scene start, once `wScene` holds the new scene: the scene-start
-/// stops, where a scene owns a voice.
+/// stops, where a scene owns a voice. The new scene's bank is mapped by
+/// then, so a banked stops routine is reached through its trampoline, as
+/// SoundPublish reaches the effect player (patterns.md Errata 151).
 pub(crate) fn scene_start(a: &mut Asm, p: &Program) {
     if let Some(r) = p.sound.as_ref().and_then(|s| s.voices) {
-        let entry = p.routines[r].entry;
-        a.op(format!("call {}", crate::label(p.scripts.len() + r, entry)));
+        a.op(format!("call {}", crate::banks::routine_target(a, p, r)));
     }
 }
 

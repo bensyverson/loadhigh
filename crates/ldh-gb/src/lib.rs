@@ -57,6 +57,7 @@ mod text_waits;
 mod track;
 mod walk;
 mod wide;
+mod wram;
 
 use std::fmt;
 
@@ -82,6 +83,7 @@ pub use switches::{
     FAR_READ_BYTE_M, FAR_READ_M, NEAR_READ_BYTE_M, SCENE_BANK_M, Switch, SwitchSite, TRAMPOLINE_M,
     switch_sites,
 };
+pub use wram::{WramSymbol, WramSymbols, wram_symbols};
 
 /// The hardware layer, ported from the spikes' runtime includes.
 const RUNTIME: &str = include_str!("runtime.asm");
@@ -324,7 +326,7 @@ const SCRIPT_BANK: &str = rom0::BANK1;
 
 /// The first byte of WRAMX: without rgblink's `-w`, WRAM0 is `$C000–$CFFF`
 /// and the DMG's second 4 KB is WRAMX bank 1.
-const WRAMX: u16 = 0xD000;
+pub(crate) const WRAMX: u16 = 0xD000;
 
 /// A WRAM section's type at `at`, which the caller keeps on one side of
 /// [`WRAMX`].

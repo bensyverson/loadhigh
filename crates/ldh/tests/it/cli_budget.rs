@@ -54,14 +54,15 @@ fn json(o: &Output) -> Value {
     serde_json::from_str(out(o).trim()).unwrap_or_else(|e| panic!("{e}: {}", out(o)))
 }
 
-/// rgblink's SUMMARY lines: each region's bytes used.
+/// rgblink's SUMMARY lines: each region's bytes used (`byte%s`: one is
+/// `1 byte used`).
 fn summary(map: &str) -> HashMap<String, u64> {
     map.lines()
         .map(str::trim)
         .take_while(|l| !l.ends_with(" bank #0:"))
         .filter_map(|l| {
             let (region, rest) = l.split_once(": ")?;
-            rest.contains(" bytes used / ").then_some(())?;
+            (rest.contains(" bytes used / ") || rest.contains(" byte used / ")).then_some(())?;
             Some((
                 region.to_owned(),
                 rest.split_whitespace().next()?.parse().ok()?,
@@ -80,7 +81,7 @@ fn total_empty(map: &str) -> Vec<(String, u64)> {
         }
         if let Some(hex) = l
             .strip_prefix("TOTAL EMPTY: $")
-            .and_then(|r| r.strip_suffix(" bytes"))
+            .and_then(|r| r.strip_suffix(" bytes").or_else(|| r.strip_suffix(" byte")))
         {
             out.push((bank.clone(), u64::from_str_radix(hex, 16).unwrap()));
         }
@@ -158,6 +159,7 @@ fn assert_matches_map(r: &Value, map: &str, name: &str) {
     assert_eq!(r["rom"]["used"].as_u64(), Some(total), "{name}");
     let wram = s.get("WRAM0").copied().unwrap_or(0) + s.get("WRAMX").copied().unwrap_or(0);
     assert_eq!(r["wram"]["used"].as_u64(), Some(wram), "{name} WRAM");
+    assert_wram_symbols_sum(&r["wram"], wram, name);
     assert_eq!(r["wram"]["capacity"], 8192, "{name}");
     assert_eq!(r["wram"]["stack"], 256, "{name}");
     assert_eq!(
@@ -167,6 +169,29 @@ fn assert_matches_map(r: &Value, map: &str, name: &str) {
     );
     assert_eq!(r["hram"]["capacity"], 127, "{name}");
     assert_eq!(r["over"], false, "{name}");
+}
+
+/// Question 768 (b): the WRAM's contributors are the LIR's memory
+/// symbols, largest first, a pool's slots as one; every symbol outside the
+/// scene union, the union's linked bytes and the state's alignment sum to
+/// the map's WRAM figure.
+fn assert_wram_symbols_sum(w: &Value, wram: u64, name: &str) {
+    let symbols = w["symbols"].as_array().expect("wram.symbols");
+    assert!(!symbols.is_empty(), "{name}: {w}");
+    assert!(w.get("sections").is_none(), "{name}: symbols, not sections");
+    let bytes = |s: &Value| s["bytes"].as_u64().unwrap();
+    assert!(
+        symbols.windows(2).all(|p| bytes(&p[0]) >= bytes(&p[1])),
+        "{name}: largest first: {w}"
+    );
+    let outside: u64 = symbols
+        .iter()
+        .filter(|s| s["union"] == false)
+        .map(bytes)
+        .sum();
+    let union = w["union"].as_u64().expect("wram.union");
+    let alignment = w["alignment"].as_u64().expect("wram.alignment");
+    assert_eq!(outside + union + alignment, wram, "{name}: {w}");
 }
 
 /// Criterion r8m: each reference program's ROM and RAM use, matching its
@@ -218,26 +243,56 @@ fn pongs_budget_in_text_names_its_classes_and_largest_wram_sections() {
         ),
         "{text}"
     );
+    // The figures come from the build's JSON, which assert_matches_map
+    // checks against the map: a byte count every lowering change moves is
+    // not pinned here.
+    let b1 = &r["rom"]["banks"][1];
+    let num = |v: &Value| thousands(v.as_u64().unwrap());
     assert!(
-        lines[1].starts_with("  bank 0  3,770 of 16,384 (23.0%): code "),
+        lines[1].starts_with(&format!("  bank 0  {} of 16,384 (", num(&b0["used"]))),
         "{text}"
     );
+    assert!(lines[1].contains("): code "), "{text}");
     assert!(lines[1].ends_with(", tiles 96, text 56, maps 0"), "{text}");
     assert!(
-        lines[2].starts_with("  bank 1  1,506 of 16,384 (9.2%): code 1,506,"),
+        lines[2].starts_with(&format!("  bank 1  {} of 16,384 (", num(&b1["used"]))),
         "{text}"
     );
+    assert!(
+        lines[2].contains(&format!("): code {},", num(&b1["code"]))),
+        "{text}"
+    );
+    assert_eq!(b1["code"], b1["used"], "bank 1 holds code alone: {r}");
     assert!(
         text.contains("switches: none; the game links in ROM0 and bank 1, which stay mapped\n"),
         "{text}"
     );
+    // WRAM by memory symbol (question 768 (b)), the write queue first.
+    let w = &r["wram"];
     assert!(
-        text.contains(
-            "wram 1,399 of 8,192 bytes (17.1%), and the stack's 256 at the top\n  1,024  fixtures/programs/pong.ldh:1:hardware layer wQueue\n"
-        ),
+        text.contains(&format!("wram {} of 8,192 bytes (", num(&w["used"]))),
         "{text}"
     );
-    assert!(text.contains("hram 72 of 127 bytes (56.7%)\n"), "{text}");
+    assert!(
+        text.contains("), and the stack's 256 at the top\n  1,024  wQueue\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("  30  pool paddles, in the scene union\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains(&format!(
+            "  of them: {} in the scene union, its scenes overlaid, and {} of alignment\n",
+            num(&w["union"]),
+            num(&w["alignment"])
+        )),
+        "{text}"
+    );
+    assert!(
+        text.contains(&format!("hram {} of 127 bytes (", num(&r["hram"]["used"]))),
+        "{text}"
+    );
     assert!(
         lines
             .last()

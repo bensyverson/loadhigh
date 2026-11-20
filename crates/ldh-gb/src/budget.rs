@@ -195,7 +195,7 @@ pub fn map_use(map: &str, wram_bytes: u32, hram_bytes: u32) -> Option<MapUse> {
         let Some((region, bank)) = at else { continue };
         if let Some(empty) = line
             .strip_prefix("TOTAL EMPTY: $")
-            .and_then(|r| r.strip_suffix(" bytes"))
+            .and_then(byte_count)
             .and_then(|hex| u32::from_str_radix(hex, 16).ok())
         {
             if let (Region::Rom, Some(b)) = (region, rom.get_mut(&bank)) {
@@ -234,6 +234,12 @@ pub fn map_use(map: &str, wram_bytes: u32, hram_bytes: u32) -> Option<MapUse> {
     })
 }
 
+/// The count before rgblink's ` byte%s`: it writes `byte` for one.
+fn byte_count(rest: &str) -> Option<&str> {
+    rest.strip_suffix(" bytes")
+        .or_else(|| rest.strip_suffix(" byte"))
+}
+
 /// A `SECTION:` line's name and bytes.
 fn section_line(line: &str) -> Option<(&str, u32)> {
     let rest = line.strip_prefix("SECTION: ")?;
@@ -263,7 +269,9 @@ pub fn map_summary(map: &str) -> HashMap<String, u32> {
         .take_while(|l| !l.contains(" bank #"))
         .filter_map(|l| {
             let (region, rest) = l.split_once(": ")?;
-            let (used, _) = rest.split_once(" bytes used / ")?;
+            let (used, _) = rest
+                .split_once(" bytes used / ")
+                .or_else(|| rest.split_once(" byte used / "))?;
             Some((region.to_owned(), used.parse().ok()?))
         })
         .collect()
