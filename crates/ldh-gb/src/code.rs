@@ -334,6 +334,12 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             pieces,
             allow_tear,
         } => crate::text::text(a, cx.p, *address, pieces, *allow_tear)?,
+        Op::FillRows {
+            address,
+            length,
+            rows,
+            allow_tear,
+        } => crate::fill::rows(a, cx.p, *address, *length, *rows, *allow_tear)?,
         Op::RingPush { ring } => crate::rings::push(a, ring),
         Op::RingPop { ring, ok } => crate::rings::pop(a, ring, ok)?,
         Op::Recycle { group } => a.op(format!("call Recycle_G{group}")),

@@ -174,6 +174,11 @@ impl Lower<'_> {
             Callee::Ring(ast::RingOp::Push) => self.ring_push(o, c),
             Callee::Builtin(ast::Builtin::Settile) => self.settile(o, c),
             Callee::Builtin(ast::Builtin::ClearEdits) => self.clear_edits(o, c),
+            Callee::Builtin(ast::Builtin::Clear(layer)) => self.clear_stmt(o, layer),
+            Callee::Builtin(ast::Builtin::Blit) => Err(self.unsupported(
+                "a call of the built-in `blit` as a statement (ldh-assets converts no picture, so the ROM holds no picture's tiles)",
+                o,
+            )),
             Callee::Builtin(ast::Builtin::Save | ast::Builtin::Restore) => self.save_stmt(o, c),
             _ => {
                 let what = format!(

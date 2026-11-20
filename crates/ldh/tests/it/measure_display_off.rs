@@ -492,7 +492,7 @@ fn measure_prints_a_display_off_tick_under_its_scene() {
     assert_eq!(
         out,
         "measured fixtures/programs/plat.ldh on dmg: 4 logic ticks, frame 17,556 M-cycles
-scene Level: worst tick 1, 12,832 M-cycles (73.1%), of 3 ticks
+scene Level: worst tick 1, 12,977 M-cycles (73.9%), of 3 ticks
   display-off tick 0: 17,392 M-cycles (99.1%), exempt
 scene GameOver: not reached
 "

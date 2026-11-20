@@ -39,6 +39,9 @@ pub(crate) struct Final {
     /// its `finally` runs once without one (finally_stmts.rs).
     pub flag: Option<Operand>,
     pub body: ast::Block,
+    /// Whether its statement is inside an `allow tear` block (tear.rs):
+    /// its body is opted in wherever it runs.
+    pub tear: bool,
 }
 
 /// A `race` or `par` whose branches are being lowered.
@@ -234,6 +237,7 @@ impl Lower<'_> {
             origin: s.origin,
             flag: Some(self.repeat_counter(&s.origin)?),
             body: body.clone(),
+            tear: self.tear.depth > 0,
         }))
     }
 
@@ -294,7 +298,9 @@ impl Lower<'_> {
         self.bind_visible(&visible);
         let exit = self.new_block(o);
         self.final_exits.push(exit);
+        let depth = std::mem::replace(&mut self.tear.depth, u32::from(f.tear));
         let out = self.block(&f.body);
+        self.tear.depth = depth;
         self.final_exits.pop();
         (
             self.locals,

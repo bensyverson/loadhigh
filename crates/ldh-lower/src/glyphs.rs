@@ -47,6 +47,10 @@ pub(crate) fn number(
             count.entry(d).or_default();
         }
     }
+    // A `clear`'s cells (patterns.md Errata 230).
+    if ops(code).any(|op| matches!(op, Op::FillRows { .. })) {
+        count.entry(' ').or_default();
+    }
     // A right-aligned hole's padding (patterns.md Errata 41).
     if ops(code).any(|op| matches!(op, Op::Text { pieces, .. } if pieces.iter().any(|p| matches!(p, TextPiece::U16 { width, .. } if *width > 0))))
     {
@@ -90,7 +94,14 @@ pub(crate) fn queue(
     end: u16,
     draws: bool,
 ) -> Result<(Option<WriteQueue>, u16), LowerError> {
-    if !draws && !ops(code).any(|op| matches!(op, Op::Text { .. } | Op::TextWaitStart(_))) {
+    if !draws
+        && !ops(code).any(|op| {
+            matches!(
+                op,
+                Op::Text { .. } | Op::TextWaitStart(_) | Op::FillRows { .. }
+            )
+        })
+    {
         return Ok((None, end));
     }
     let page = profile.ram_page;

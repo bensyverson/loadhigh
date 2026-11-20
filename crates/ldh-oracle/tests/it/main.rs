@@ -1,3 +1,4 @@
+mod allow_tear_rom;
 mod anims;
 mod arrays;
 mod bands;
@@ -10,6 +11,7 @@ mod calls;
 mod camera;
 mod cartridge;
 mod cell16_settile;
+mod clear_rom;
 mod compare;
 mod compare_display;
 mod composites;
@@ -141,3 +143,4 @@ mod text_drain;
 mod text_waits;
 mod voices;
 mod wide_compares;
+mod window_screens;

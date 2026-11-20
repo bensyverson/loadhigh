@@ -58,11 +58,13 @@ fn a_spawn_kept_as_a_value_names_the_spawn() {
     );
 }
 
+/// `clear` lowers now (patterns.md Errata 230), so `blit` stands for the
+/// built-in statements the backend refuses.
 #[test]
 fn a_built_in_statement_names_the_built_in() {
     refused_as(
-        "scene S {\n  clear(bg)\n  loop { yield }\n}\nstart S\n",
-        "a call of the built-in `clear` as a statement",
+        "picture small 16x16 from \"small.png\"\nscene S {\n  blit(small, 0, 0)\n  loop { yield }\n}\nstart S\n",
+        "a call of the built-in `blit` as a statement (ldh-assets converts no picture, so the ROM holds no picture's tiles)",
     );
 }
 

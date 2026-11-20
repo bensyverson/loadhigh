@@ -27,7 +27,7 @@ fn a_say_lowers_to_a_site_its_box_down_to_the_last_row() {
         ),
     )
     .expect("lowers");
-    assert_eq!(scene(&p, "S").box_top, 14);
+    assert_eq!(scene(&p, "S").window_rows, 0b1111 << 14);
     assert_eq!(p.text_waits.len(), 1);
     let TextWaitRun::Say(s) = &p.text_waits[0].run else {
         panic!("a say");
@@ -114,22 +114,39 @@ fn a_box_in_a_declared_font_is_refused() {
     );
 }
 
+/// A box short of the last row, and a box beside a top HUD, are window
+/// segments of their own (patterns.md Errata 229; before leaf VP90fG both
+/// were refused by name): each box row is the window map's row of the
+/// shown rows above it.
 #[test]
-fn a_box_short_of_the_last_row_is_refused() {
-    refused(
+fn a_box_short_of_the_last_row_is_a_window_segment() {
+    let p = lower_text(
+        "tw",
         &game("scene S {\n  messages rows 2 at row 10\n  await say \"N\"\n}\nstart S\n"),
-        "does not run down to the screen's last row",
-    );
+    )
+    .expect("lowers");
+    assert_eq!(scene(&p, "S").window_rows, 0b11 << 10);
+    let TextWaitRun::Say(s) = &p.text_waits[0].run else {
+        panic!("a say");
+    };
+    assert_eq!(s.rows, vec![0x9C00, 0x9C20]);
 }
 
 #[test]
-fn a_box_beside_a_top_hud_is_refused() {
-    refused(
+fn a_box_beside_a_top_hud_follows_the_huds_rows_in_the_window_map() {
+    let p = lower_text(
+        "tw",
         &game(
             "scene S {\n  hud top 1\n  messages rows 2 at row 16\n  await say \"N\"\n}\nstart S\n",
         ),
-        "beside a top HUD",
-    );
+    )
+    .expect("lowers");
+    assert_eq!(scene(&p, "S").window_rows, 1 | 0b11 << 16);
+    assert_eq!(scene(&p, "S").hud_rows, 1);
+    let TextWaitRun::Say(s) = &p.text_waits[0].run else {
+        panic!("a say");
+    };
+    assert_eq!(s.rows, vec![0x9C20, 0x9C40]);
 }
 
 /// Leaf uodumq lifts the refusal of a kept `Choice` (patterns.md Errata

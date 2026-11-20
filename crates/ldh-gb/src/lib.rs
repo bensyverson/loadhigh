@@ -36,6 +36,7 @@ mod cut_timers;
 mod cuts;
 mod dispatch;
 mod fade;
+mod fill;
 mod flow;
 mod for_pool;
 mod hud;
@@ -239,6 +240,7 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     sprites::constants(&mut a, p)?;
     maps::constants(&mut a, p)?;
     hud::constants(&mut a, p)?;
+    fill::constants(&mut a, p)?;
     anims::constants(&mut a, p);
     sound::constants(&mut a, p);
     cartridge::constants(&mut a, p)?;
@@ -253,6 +255,9 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     embed(&mut a, RUNTIME);
     if p.queue.is_some() {
         embed(&mut a, QUEUE);
+    }
+    if fill::any(p) {
+        embed(&mut a, fill::FILL);
     }
     if text_waits::any(p) {
         embed(&mut a, text_waits::TEXTWAIT);
@@ -321,6 +326,7 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     maps::picture(&mut a, p, &file);
     anims::step(&mut a, p, &file)?;
     text::data(&mut a, p, &file);
+    hud::data(&mut a, p, &file);
     text_waits::data(&mut a, p, &file);
     sprites::data(&mut a, p, &file)?;
     parts::data(&mut a, p, &file)?;

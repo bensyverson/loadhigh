@@ -85,10 +85,11 @@ pub(crate) fn lower_all(
         }
     }
     let scenes = routine_scenes(code, trails, &routine_ids);
+    let callers = crate::tear::routine_callers(code, trails, &routine_ids);
     let maps = crate::map_args::routine_maps(m, code, trails, &routine_ids, &scenes);
     code.truncate(trails);
     (*site_count, *site_pooled) = sites;
-    for (&id, scenes) in routine_ids.iter().zip(scenes) {
+    for ((&id, scenes), callers) in routine_ids.iter().zip(scenes).zip(callers) {
         let params = maps
             .iter()
             .filter(|((r, _), _)| *r == id)
@@ -98,7 +99,7 @@ pub(crate) fn lower_all(
             m,
             statics,
             id,
-            Some((scenes, params)),
+            Some((scenes, params, callers)),
             site_count,
             site_pooled,
             literals,
@@ -153,13 +154,18 @@ fn routine_scenes(code: &[ScriptCode], trails: usize, routine_ids: &[usize]) -> 
 }
 
 /// A `proc` or `fn` as K1's routine: its body, ending in `ret` (T5);
-/// `known`, the scenes its callers run in and what each map parameter can
-/// name in each (map_args.rs), None while the call graph is being found.
+/// `known`, the scenes its callers run in, what each map parameter can
+/// name in each (map_args.rs) and whether its callers are inside an
+/// `allow tear` block (tear.rs), None while the call graph is being found.
 fn lower_routine(
     m: &Model<'_>,
     statics: &Statics,
     id: usize,
-    known: Option<(Vec<usize>, HashMap<usize, crate::map_args::Names>)>,
+    known: Option<(
+        Vec<usize>,
+        HashMap<usize, crate::map_args::Names>,
+        crate::tear::Callers,
+    )>,
     site_count: &mut usize,
     site_pooled: &mut Vec<bool>,
     literals: &mut crate::text::Literals,
@@ -179,9 +185,10 @@ fn lower_routine(
         literals,
     );
     l.routine = Some(id);
-    if let Some((scenes, params)) = known {
+    if let Some((scenes, params, callers)) = known {
         l.run_scenes = Some(scenes);
         l.param_maps = Some(params);
+        l.tear.callers = Some(callers);
     } else {
         l.run_scenes = None;
     }

@@ -359,6 +359,20 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "is_false")]
         allow_tear: bool,
     },
+    /// `clear(bg)` and `clear(fixed)` (04 §7; question 812 (b); patterns.md
+    /// Errata 230): `rows` rows of the hardware map from `address`, a map
+    /// row apart, each `length` cells of the game font's space (the blank
+    /// tile in a font without one), queued as one fill record a row on
+    /// the visible lane, its tick's group opted in to tearing when
+    /// `allow_tear`. Each row is one fill: within a page and at most the
+    /// ring's `fill_max`.
+    FillRows {
+        address: u16,
+        length: u8,
+        rows: u8,
+        #[serde(default, skip_serializing_if = "is_false")]
+        allow_tear: bool,
+    },
 }
 
 fn is_false(b: &bool) -> bool {

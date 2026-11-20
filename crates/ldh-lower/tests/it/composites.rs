@@ -89,12 +89,12 @@ fn the_root_fields_keep_the_bases_bytes() {
 
 /// A scene setting no lowering builds is refused by name, never dropped:
 /// before leaf nKrsTG a `hud` or `map` scene lowered as if it had none.
-/// `map` and `hud top N` are built now (patterns.md Errata 20, 21), so
-/// `hud bottom` stands for the HUD's unbuilt forms, and `voices` is
-/// built (Errata 108), so it is no longer listed here.
+/// `map` and `hud top N` are built now (patterns.md Errata 20, 21),
+/// `voices` (Errata 108), and every `hud` and `messages` form (Errata
+/// 229, leaf VP90fG), so `sprites cycle` stands for the unbuilt ones.
 #[test]
 fn an_unbuilt_scene_setting_is_refused_by_name() {
-    let (setting, named) = ("hud bottom 1", "a scene's `hud bottom`");
+    let (setting, named) = ("sprites cycle", "a scene's `sprites cycle`");
     let src = format!(
         "game Settings {{ target: dmg, edition: 1 }}\nscene Main {{\n  {setting}\n  loop {{ yield }}\n}}\nstart Main\n"
     );

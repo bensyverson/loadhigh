@@ -28,7 +28,7 @@ pub(crate) fn lower(
     let profile = target.profile();
     let page = profile.ram_page;
     let shown = crate::scene_maps::shown_all(&m, profile)?;
-    let boxes = crate::text_box::boxes(&m)?;
+    let windows = crate::text_box::windows(&m)?;
     // A kind no scene can spawn has no trails (model.rs), so every spawn
     // the code lowering meets has a slot group (code_waits.rs ▸ spawn).
     let statics = Statics::new(&m, page, profile.wram.start())?;
@@ -361,8 +361,8 @@ pub(crate) fn lower(
                 hits: walks.hits(s),
                 clear_len: union.arm_len[s],
                 map: scene_maps[s].take(),
-                hud_rows: boxes[s].0,
-                box_top: boxes[s].1,
+                hud_rows: windows[s].hud_top,
+                window_rows: windows[s].rows,
                 groups,
             }
         })

@@ -1,11 +1,8 @@
 //! A scene's settings (03 ▸ Scenes): `map` is lowered (scene_maps.rs),
-//! `voices` (voices.rs), `hud top N` (the window over the top rows,
-//! split at line 8N − 1, 06 ▸ Window and sprites at a split) and
-//! `messages` (text_waits.rs ▸ boxes, which refuses the boxes it does not
-//! show); every other is refused by name rather than dropped, which would
-//! build a ROM that agrees with nothing.
-
-use ldh_ir::ast::Edge;
+//! `voices` (voices.rs), and `hud` and `messages`, the fixed layer's rows
+//! the window shows in segments (text_box.rs ▸ windows; 04 §7, 06 ▸
+//! Window and sprites at a split); every other is refused by name rather
+//! than dropped, which would build a ROM that agrees with nothing.
 
 use ldh_ir::ast::SceneSetting;
 
@@ -16,29 +13,15 @@ use crate::model::Model;
 pub(crate) fn refuse_unbuilt(m: &Model<'_>) -> Result<(), LowerError> {
     for &s in &m.scenes {
         let d = &m.p.scenes[s.index()];
-        if let Some(setting) = d.settings.iter().find(|s| {
-            !matches!(
-                s,
-                SceneSetting::Map(_)
-                    | SceneSetting::Voices(_)
-                    | SceneSetting::Hud {
-                        edge: Edge::Top,
-                        overlay: None,
-                        ..
-                    }
-                    | SceneSetting::Messages { .. }
-            )
-        }) {
-            let what = match setting {
-                SceneSetting::Map(_) | SceneSetting::Voices(_) => unreachable!("lowered"),
-                SceneSetting::Hud {
-                    overlay: Some(_), ..
-                } => "a scene's `hud … overlay` (a second window segment)",
-                SceneSetting::Hud { .. } => "a scene's `hud bottom`",
-                SceneSetting::Messages { .. } => "a scene's `messages`",
-                SceneSetting::SpritesCycle { .. } => "a scene's `sprites cycle`",
-                SceneSetting::Raster(_) => "a scene's `raster`",
-            };
+        let what = d.settings.iter().find_map(|s| match s {
+            SceneSetting::SpritesCycle { .. } => Some("a scene's `sprites cycle`"),
+            SceneSetting::Raster(_) => Some("a scene's `raster`"),
+            SceneSetting::Map(_)
+            | SceneSetting::Voices(_)
+            | SceneSetting::Hud { .. }
+            | SceneSetting::Messages { .. } => None,
+        });
+        if let Some(what) = what {
             return Err(LowerError::Unsupported {
                 what: what.into(),
                 at: m.at(&d.origin),
@@ -46,20 +29,4 @@ pub(crate) fn refuse_unbuilt(m: &Model<'_>) -> Result<(), LowerError> {
         }
     }
     Ok(())
-}
-
-/// The rows scene `s`'s `hud top N` keeps for the fixed layer; 0 for none.
-pub(crate) fn hud_rows(m: &Model<'_>, s: usize) -> u8 {
-    m.p.scenes[m.scenes[s].index()]
-        .settings
-        .iter()
-        .find_map(|x| match x {
-            SceneSetting::Hud {
-                edge: Edge::Top,
-                rows,
-                overlay: None,
-            } => Some(*rows),
-            _ => None,
-        })
-        .unwrap_or(0)
 }

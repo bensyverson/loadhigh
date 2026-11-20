@@ -411,16 +411,40 @@ pub struct Scene {
     /// scene with no HUD.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub hud_rows: u8,
-    /// A `messages` box down to the screen's last row: its first row Y,
-    /// where the window starts (WY = 8Y), objects off below it, the fixed
-    /// layer's row r in the window map's row r − Y (patterns.md Errata
-    /// 112); 0 for none (a box from row 0 is a `hud_rows`).
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub box_top: u8,
+    /// The screen rows the window shows, bit r for row r: the fixed
+    /// layer's declared rows (a top HUD's and its overlay's, a bottom
+    /// HUD's, the `messages` box's; ldh-target's `FixedLayer::rows`). Each
+    /// run of rows is a window segment, entered and left by an LYC split
+    /// (04 §7; 06 ▸ Window and sprites at a split), and the fixed layer's
+    /// row r is the window map's row of the shown rows above it, since the
+    /// window's line counter runs only while it shows (patterns.md Errata
+    /// 112, 229); 0 for none.
+    #[serde(default, skip_serializing_if = "is_zero32")]
+    pub window_rows: u32,
 }
 
 fn is_zero(n: &u8) -> bool {
     *n == 0
+}
+
+fn is_zero32(n: &u32) -> bool {
+    *n == 0
+}
+
+impl Scene {
+    /// The window map's row that shows the fixed layer's screen row `row`
+    /// ([`Scene::window_rows`]), None for a row the window does not show.
+    pub fn window_row(&self, row: u16) -> Option<u16> {
+        window_row(self.window_rows, row)
+    }
+}
+
+/// The window map's row of screen row `row` for a window showing `rows`
+/// (bit r for row r): how many shown rows are above it, None where it is
+/// not shown.
+pub fn window_row(rows: u32, row: u16) -> Option<u16> {
+    let bit = 1u32.checked_shl(u32::from(row))?;
+    (rows & bit != 0).then(|| (rows & (bit - 1)).count_ones() as u16)
 }
 
 /// A kind's slots: a pool, or a single actor's one slot.

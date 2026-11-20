@@ -39,6 +39,7 @@ impl Lower<'_> {
             origin: *o,
             flag: None,
             body: body.clone(),
+            tear: self.tear.depth > 0,
         });
         self.in_race.push(RaceScope {
             loops: self.loops.len(),

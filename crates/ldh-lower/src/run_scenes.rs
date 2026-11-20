@@ -74,13 +74,26 @@ impl Lower<'_> {
         Some((fixed, scenes.len()))
     }
 
-    /// Whether a write (`what`) opts its tick's group in to tearing: the
-    /// running scene's `allow tear`, the same in every scene the code can
-    /// run in, or refused by name.
+    /// Whether every scene the code can run in is declared `allow tear`
+    /// (false while they are unknown, or for none).
+    pub(crate) fn every_scene_tears(&self) -> bool {
+        self.scene_decls()
+            .is_some_and(|s| !s.is_empty() && s.iter().all(|d| d.allow_tear))
+    }
+
+    /// Whether a write (`what`) opts its tick's group in to tearing: an
+    /// enclosing `allow tear { }` block, else the running scene's `allow
+    /// tear`, the same in every scene the code can run in, or refused by
+    /// name.
     pub(crate) fn allow_tear(&self, what: &str, o: &Origin) -> Result<bool, LowerError> {
         let Some(scenes) = self.scene_decls() else {
             return Ok(false);
         };
+        let every = self.every_scene_tears();
+        // Inside an `allow tear { }` block (tear.rs), whatever the scenes.
+        if self.tear_block(what, o, every)? {
+            return Ok(true);
+        }
         let allow = scenes.first().is_some_and(|s| s.allow_tear);
         if scenes.iter().any(|s| s.allow_tear != allow) {
             return Err(self.unsupported(

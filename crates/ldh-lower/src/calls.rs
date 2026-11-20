@@ -156,6 +156,7 @@ impl Lower<'_> {
         if !self.called.contains(&id) {
             self.called.push(id);
         }
+        self.note_tear_call(id);
         Ok(frame.ret)
     }
 

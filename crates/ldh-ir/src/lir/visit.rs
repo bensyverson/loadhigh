@@ -116,6 +116,7 @@ macro_rules! visit {
                         | Op::TextWaitStart(_)
                         | Op::Fork { .. }
                         | Op::Abort { .. }
+                        | Op::FillRows { .. }
                         | Op::LeaveFor => {}
                     }
                 }

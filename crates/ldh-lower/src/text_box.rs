@@ -1,7 +1,7 @@
-//! A scene's `messages` box on the ROM (patterns.md Errata 112): which
-//! boxes the window shows (a box from row Y > 0 down to the screen's last
-//! row, from line 8Y), and where a fixed-layer cell is in the window's
-//! map. Split from text_waits.rs.
+//! The fixed layer on the ROM (patterns.md Errata 112, 229): which screen
+//! rows each scene's window shows, a top HUD's and its overlay's, a bottom
+//! HUD's and the `messages` box's, as window segments (04 §7), and where a
+//! fixed-layer cell is in the window's map. Split from text_waits.rs.
 
 use ldh_ir::ast::{Origin, SceneSetting, fixed_layer};
 
@@ -9,67 +9,43 @@ use crate::LowerError;
 use crate::code::Lower;
 use crate::model::Model;
 
-/// The screen's rows (dmg).
-const SCREEN_ROWS: u8 = 18;
+/// How a scene shows its fixed layer through the window, for the backend:
+/// its top HUD's rows, above which objects are off (ldh-interp screen.rs ▸
+/// top_hud_rows), and the screen rows the window shows, bit r for row r
+/// (ldh-target's `FixedLayer::rows`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Window {
+    pub hud_top: u8,
+    pub rows: u32,
+}
 
-/// How each scene shows its fixed layer through the window, for the
-/// backend: a top HUD's rows (`hud_rows`), and the first row of a box
-/// that runs down to the screen's last (`box_top`), as (hud rows, box
-/// top). A box shows from line 8Y with objects on, as the interpreter
-/// draws it (ldh-interp screen.rs ▸ top_hud_rows: only a top HUD turns
-/// them off).
-pub(crate) fn boxes(m: &Model<'_>) -> Result<Vec<(u8, u8)>, LowerError> {
+/// Each scene's [`Window`], refusing a `messages … font`.
+pub(crate) fn windows(m: &Model<'_>) -> Result<Vec<Window>, LowerError> {
+    let screen = &m.profile().screen;
     let mut out = Vec::with_capacity(m.scenes.len());
-    for (si, &s) in m.scenes.iter().enumerate() {
+    for &s in &m.scenes {
         let d = &m.p.scenes[s.index()];
-        let hud = crate::settings::hud_rows(m, si);
-        let found = d.settings.iter().find_map(|x| match *x {
-            SceneSetting::Messages {
-                rows, at_row, font, ..
-            } => Some((rows, at_row, font)),
-            _ => None,
-        });
-        let refuse = |what: &str| LowerError::Unsupported {
-            what: what.into(),
-            at: m.at(&d.origin),
-        };
-        out.push(match found {
-            None => (hud, 0),
-            Some((_, _, Some(_))) => {
-                return Err(refuse(
-                    "a `messages … font` (a declared font is stage 5's)",
-                ));
-            }
-            Some((rows, at_row, None))
-                if hud == 0
-                    && at_row > 0
-                    && u16::from(at_row) + u16::from(rows) == u16::from(SCREEN_ROWS) =>
-            {
-                (0, at_row)
-            }
-            Some(_) if hud > 0 => {
-                return Err(refuse(
-                    "a `messages` box beside a top HUD (a second window segment)",
-                ));
-            }
-            Some(_) => {
-                return Err(refuse(
-                    "a `messages` box that does not run down to the screen's last row, or starts at row 0 (its window split is not built)",
-                ));
-            }
+        if d.settings
+            .iter()
+            .any(|x| matches!(x, SceneSetting::Messages { font: Some(_), .. }))
+        {
+            return Err(LowerError::Unsupported {
+                what: "a `messages … font` (a declared font is stage 5's)".into(),
+                at: m.at(&d.origin),
+            });
+        }
+        let layer = fixed_layer(&d.settings);
+        let rows = layer
+            .rows(screen)
+            .into_iter()
+            .filter(|&r| r < 32)
+            .fold(0u32, |acc, r| acc | 1 << r);
+        out.push(Window {
+            hud_top: layer.hud_top,
+            rows,
         });
     }
     Ok(out)
-}
-
-/// The window map's row of fixed-layer row `row` in a scene shown as
-/// `(hud, top)` by [`boxes`]: the same row, or `row − top` in a box.
-fn window_row((_, top): (u8, u8), row: u16) -> Option<u16> {
-    if top == 0 {
-        Some(row)
-    } else {
-        row.checked_sub(u16::from(top))
-    }
 }
 
 impl Lower<'_> {
@@ -100,12 +76,12 @@ impl Lower<'_> {
             .ok()
             .zip(u16::try_from(row).ok())
             .ok_or_else(off)?;
-        let boxes = boxes(self.m)?;
+        let windows = windows(self.m)?;
         let scenes = self.run_scenes.clone().unwrap_or_default();
         let mut found = None;
         for s in scenes {
-            let w = window_row(boxes[s], r).ok_or_else(|| {
-                self.unsupported("a fixed-layer write above a message box's window", o)
+            let w = ldh_ir::lir::window_row(windows[s].rows, r).ok_or_else(|| {
+                self.unsupported("a fixed-layer write on a row the window does not show", o)
             })?;
             if found.is_some_and(|f| f != w) {
                 return Err(self.unsupported(
@@ -144,12 +120,15 @@ impl Lower<'_> {
     }
 
     /// Whether a fixed-layer cell is placed apart from its row in some
-    /// scene the code runs in (a box down to the last row).
+    /// scene the code runs in: its window shows rows that are not the
+    /// screen's first ones, so a row's next window row is not its next.
     pub(crate) fn fixed_moved(&self) -> bool {
-        let Ok(boxes) = boxes(self.m) else {
+        let Ok(windows) = windows(self.m) else {
             return false;
         };
         let scenes = self.run_scenes.clone().unwrap_or_default();
-        scenes.iter().any(|&s| boxes[s].1 > 0)
+        scenes
+            .iter()
+            .any(|&s| windows[s].rows & windows[s].rows.wrapping_add(1) != 0)
     }
 }

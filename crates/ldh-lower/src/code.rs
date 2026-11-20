@@ -80,6 +80,9 @@ pub(crate) struct ScriptCode {
     pub wait_ns: Vec<u32>,
     /// The callables it calls through K1.
     pub called: Vec<usize>,
+    /// Its K1 calls, each with whether it is inside an `allow tear`
+    /// block (tear.rs).
+    pub tear_calls: Vec<(usize, bool)>,
     /// The scenes it can run in (run_scenes.rs); None for a routine
     /// lowered only to find what it calls.
     pub run_scenes: Option<Vec<usize>>,
@@ -197,6 +200,8 @@ pub(crate) struct Lower<'a> {
     pub site_pooled: &'a mut Vec<bool>,
     /// The program's text literals, which this script's add to.
     pub literals: &'a mut crate::text::Literals,
+    /// The `allow tear` blocks around the code (tear.rs).
+    pub tear: crate::tear::Tear,
 }
 
 /// The bytes of HRAM temporaries the backend has (patterns.md §1:
@@ -264,6 +269,7 @@ impl<'a> Lower<'a> {
             site_count,
             site_pooled,
             literals,
+            tear: crate::tear::Tear::default(),
         }
     }
 
@@ -280,6 +286,7 @@ impl<'a> Lower<'a> {
             until_blocks: self.until_blocks,
             wait_ns: self.wait_ns,
             called: self.called,
+            tear_calls: self.tear.calls,
             run_scenes: self.run_scenes,
             map_calls: self.map_calls,
             abort: None,
@@ -492,6 +499,7 @@ impl<'a> Lower<'a> {
             StmtKind::Wait(w) => self.wait(o, w)?,
             StmtKind::Cut { fade, body } => self.cut_stmt(o, fade.unwrap_or(0), body)?,
             StmtKind::Emit { event, args } => {
+                self.refuse_emit_in_tear(o)?;
                 if !args.is_empty() {
                     return Err(self.unsupported("an `emit` with a payload", o));
                 }
@@ -572,6 +580,7 @@ impl<'a> Lower<'a> {
             StmtKind::Anim(a) => self.anim_stmt(o, *a)?,
             StmtKind::Await(ast::Wait::Task(call)) => self.await_task(o, call)?,
             StmtKind::Await(w) => self.await_builtin(o, w)?,
+            StmtKind::AllowTear(body) => self.allow_tear_stmt(body)?,
             other => return Err(self.unsupported(stmt_name(other), o)),
         }
         Ok(())
