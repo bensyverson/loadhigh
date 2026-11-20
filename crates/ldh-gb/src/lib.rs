@@ -267,6 +267,10 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     points::constants(&mut a, p);
     saves::constants(&mut a, p)?;
     parts::constants(&mut a, p)?;
+    if raster::any(p) {
+        // Its macro, which runtime.asm's VBlank expands.
+        embed(&mut a, raster::STAGE);
+    }
     embed(&mut a, RUNTIME);
     if p.queue.is_some() {
         embed(&mut a, QUEUE);

@@ -84,6 +84,10 @@ SECTION "queue.asm:@LINE@:drain", ROM0
 DrainVisible:
 	ld b, DRAIN_B
 	call DrainCore
+; A = the stop class, E = the budget left: the backlog less what landed,
+; and the tear. A frame taken beside raster bands runs this in main code
+; after its VBlank (raster.asm ▸ RasterSettle). A, B, C, H and L die.
+DrainSettle:
 	ld b, a
 	ld a, DRAIN_B
 	sub e
@@ -286,7 +290,8 @@ IF DEF(SHADOWS)
 ENDC
 IF DEF(RASTER)
 	call RasterShow         ; step 2's line 0 scroll and bands (raster.asm)
-	call RasterTake
+	ld hl, wRasterStage     ; armed, though LcdOn quiets the arming
+	call RasterApply
 	call RasterKeep
 ENDC
 IF DEF(HUD)
@@ -419,7 +424,10 @@ QTickBegin:
 ; MainLoop's test before its halt): cleared first, a VBlank between them would
 ; set it with the frame untaken; cleared after, a VBlank between them
 ; would take the frame and set it, and the clear would lose that frame,
-; a lag the interpreter does not have.
+; a lag the interpreter does not have. From the `ei` until a VBlank takes
+; the frame, main code keeps no register (it returns to MainLoop's wait,
+; or with the LCD off to FlushPublished): a VBlank taking a frame beside
+; raster bands saves only AF (runtime.asm ▸ VBlank).
 Publish:
 IF DEF(SEAMLESS)
 	call SeamPublish        ; the seamless draw's group counted (seamless.asm)

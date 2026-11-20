@@ -13,7 +13,7 @@
 SECTION "shadows.asm:@LINE@:publish", ROM0
 ; A dies.
 ShadowsPublish:
-IF DEF(CAMERA) && !DEF(RASTER)  ; with bands RasterTake writes line 0's scroll
+IF DEF(CAMERA) && !DEF(RASTER)  ; with bands RasterShow writes line 0's scroll
 	ldh a, [hCamScx]
 	ldh [rSCX], a
 	ldh a, [hCamScy]

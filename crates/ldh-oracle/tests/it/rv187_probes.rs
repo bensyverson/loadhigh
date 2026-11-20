@@ -371,9 +371,10 @@ start A
 /// line 0 runs into line 0's drawing, and its HBlank interrupts wait
 /// behind it: on SameBoy the drain's end marker landed at 1,286 M after
 /// line 144 began, line 0's drawing starting at 1,160 M, and line 1 was
-/// drawn with line 0's scroll on every frame that drained in full.
+/// drawn with line 0's scroll on every frame that drained in full. Red
+/// until leaf o54ZhL moved the take's work out of the VBlank (patterns.md
+/// Errata 328).
 #[test]
-#[ignore = "red probe: leaf pRCUTB, Errata 303 and 312: a full drain (B = 170) ends by line 0's drawing, leaving no time to arm line 0's HBlank after it"]
 fn prcutb_a_full_drain_beside_bands_from_line_0_agrees() {
     let src = r#"game D { target: dmg, edition: 1 }
 sprite ball 8x8 (dot)

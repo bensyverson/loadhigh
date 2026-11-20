@@ -15,6 +15,10 @@ use crate::hud::Split;
 /// shows.
 pub(crate) const RASTER: &str = include_str!("raster.asm");
 
+/// raster_stage.asm, the staged head's layout and the macro that applies
+/// it, embedded ahead of runtime.asm.
+pub(crate) const STAGE: &str = include_str!("raster_stage.asm");
+
 /// Whether some scene names a band.
 pub(crate) fn any(p: &Program) -> bool {
     p.raster.is_some()
@@ -192,10 +196,11 @@ fn entry(si: usize, j: usize) -> String {
     format!("RasterEntry{si}_{j}")
 }
 
-/// The stores that run piece `j`'s lines and arm the entry after it: the
-/// handler, the lines' index, end and successor, the next entry's line,
-/// and for a piece by line the HBlank source.
-fn arm(a: &mut Asm, si: usize, pieces: &[Piece], j: usize) {
+/// What arms piece `j`'s lines and the entry after it: the handler the
+/// next STAT interrupt runs, whether the piece is by line (its HBlank
+/// source on), the entry after its lines, and the next entry's line
+/// (None: no entry follows, LYC past the screen).
+fn arming(si: usize, pieces: &[Piece], j: usize) -> (String, bool, String, Option<u8>) {
     let st = &pieces[j].st;
     let next = pieces.get(j + 1);
     let after = next.map_or("RasterNone".to_owned(), |_| entry(si, j + 1));
@@ -203,6 +208,16 @@ fn arm(a: &mut Asm, si: usize, pieces: &[Piece], j: usize) {
         Some(h) => (h.to_owned(), true),
         None => (after.clone(), false),
     };
+    (jump, lines, after, next.map(|n| n.st.first - 1))
+}
+
+/// The stores in entry `j` (j ≥ 1) that run its piece's lines and arm the
+/// entry after it: the handler, the lines' index, end and successor, the
+/// next entry's line, and for a piece by line the HBlank source. The
+/// head's are staged instead ([`head`]).
+fn arm(a: &mut Asm, si: usize, pieces: &[Piece], j: usize) {
+    let st = &pieces[j].st;
+    let (jump, lines, after, lyc) = arming(si, pieces, j);
     a.op(format!("ld a, LOW({jump})"));
     a.op("ldh [hRasterJump + 1], a");
     a.op(format!("ld a, HIGH({jump})"));
@@ -217,13 +232,12 @@ fn arm(a: &mut Asm, si: usize, pieces: &[Piece], j: usize) {
         a.op(format!("ld a, HIGH({after})"));
         a.op("ld [wRasterAfter + 1], a");
     }
-    let lyc = next.map(|n| n.st.first - 1);
     a.op(format!(
         "ld a, {}",
         lyc.map_or("$FF".to_owned(), |l| l.to_string())
     ));
     a.op("ldh [rLYC], a");
-    if let (Some(lyc), false, true) = (lyc, lines, j > 0) {
+    if let (Some(lyc), false) = (lyc, lines) {
         // An entry whose HBlank ran short (a long line, or a split's
         // LCDC write) may write LYC after its line began, one line after
         // its own for a stretch of one line, and no request follows:
@@ -237,14 +251,6 @@ fn arm(a: &mut Asm, si: usize, pieces: &[Piece], j: usize) {
         a.op("set 1, [hl]");
         a.label(".armed");
     }
-    if j == 0 && !lines {
-        // The source a stretch of fixed values keeps; a DMG STAT write
-        // raises a spurious request.
-        a.op("ld a, STAT_LYC");
-        a.op("ldh [rSTAT], a");
-        a.op("ld hl, rIF");
-        a.op("res 1, [hl]");
-    }
     if lines {
         // In the entry's HBlank or the line after: no edge until the
         // next HBlank.
@@ -252,14 +258,10 @@ fn arm(a: &mut Asm, si: usize, pieces: &[Piece], j: usize) {
         a.op("ldh [rSTAT], a");
         a.op("ld hl, rIF");
         a.op("res 1, [hl]");
-    }
-    if lines && j > 0 {
         // An entry an earlier stretch delayed may arm in the HBlank of
         // its stretch's first line, whose request the clear just took:
         // raised again, as RasterLast does, and run on the entry's
-        // return. The head's arming returns through the VBlank's tail,
-        // too late for a request raised in line 0's HBlank to land in
-        // it (patterns.md Errata 312).
+        // return.
         a.op("ldh a, [rLY]");
         a.op(format!("cp {}", st.first));
         a.op("jr nz, .armed");
@@ -271,40 +273,98 @@ fn arm(a: &mut Asm, si: usize, pieces: &[Piece], j: usize) {
     }
 }
 
-/// Scene `si`'s head, in two parts around the VBlank's drain (06 ▸
-/// VBlank handler). `RasterStage<si>` runs in main code as the frame is
-/// published (queue.asm ▸ Publish): line 0's scroll, from the page the
-/// take will show (the shown one, or the other when a fill set
-/// `wBandSwap`, D = that bit) and the camera's latched scroll, staged in
-/// `wRasterL0` for the take to write (raster.asm ▸ RasterTake), so the
-/// VBlank writes two bytes before the drain, not a lookup and a load.
-/// `RasterArm<si>` runs after the drain: the next line's values and the
-/// rest of the schedule. Registers: A, B, C, H and L die.
+/// Stores A in the staged head's field `field` (raster_stage.asm).
+fn stage(a: &mut Asm, field: &str) {
+    a.op(format!("ld [wRasterStage + {field}], a"));
+}
+
+/// Scene `si`'s head, `RasterStage<si>`, which main code runs as the
+/// frame is published (queue.asm ▸ Publish, after raster.asm ▸
+/// RasterStage staged the pages and the camera; D = the swap bit): all of
+/// its line-0 stretch the take applies (raster_stage.asm ▸ RASTER_APPLY;
+/// 06 ▸ VBlank handler), staged in `wRasterStage`. Line 0's scroll and
+/// line 1's values come from the page the take will show (the shown one,
+/// or the other when a fill set `wBandSwap`) and the camera's latched
+/// scroll; the arming is the scene's constants. So the VBlank writes two
+/// bytes before the drain and copies the rest after it, not a lookup, a
+/// load and a schedule. Registers: A, H and L die.
 fn head(a: &mut Asm, p: &Program, si: usize, pieces: &[Piece]) {
     let pc = &pieces[0];
     a.label(format!("RasterStage{si}:"));
-    for (src, from, page, cam, dst) in [
-        (pc.st.x, pc.from[0], "hRasterPX", "hCamScx", "wRasterL0"),
-        (pc.st.y, pc.from[1], "hRasterPY", "hCamScy", "wRasterL0 + 1"),
+    for (src, from, page, cam, l0, next) in [
+        (
+            pc.st.x,
+            pc.from[0],
+            "hRasterPX",
+            "hCamScx",
+            "RS_L0",
+            "RS_NX",
+        ),
+        (
+            pc.st.y,
+            pc.from[1],
+            "hRasterPY",
+            "hCamScy",
+            "RS_L0 + 1",
+            "RS_NY",
+        ),
     ] {
         match src {
-            Source::Camera if p.camera.is_some() => a.op(format!("ldh a, [{cam}]")),
-            Source::Camera => a.op("xor a"),
+            Source::Camera => {
+                if p.camera.is_some() {
+                    a.op(format!("ldh a, [{cam}]"));
+                } else {
+                    a.op("xor a");
+                }
+                stage(a, l0);
+                stage(a, next);
+            }
             Source::Fixed | Source::Lines => {
                 a.op(format!("ldh a, [{page}]"));
                 a.op("xor d");
                 a.op("ld h, a");
                 a.op(format!("ld l, {from}"));
-                a.op("ld a, [hl]");
+                if src == Source::Lines {
+                    a.op("ld a, [hl+]");
+                    stage(a, l0);
+                    a.op("ld a, [hl]");
+                } else {
+                    a.op("ld a, [hl]");
+                    stage(a, l0);
+                }
+                stage(a, next);
             }
         }
-        a.op(format!("ld [{dst}], a"));
     }
-    a.op("ret");
-    a.label(format!("RasterArm{si}:"));
-    load(a, p, pc, Axis::X);
-    load(a, p, pc, Axis::Y);
-    arm(a, si, pieces, 0);
+    let (jump, lines, after, lyc) = arming(si, pieces, 0);
+    a.op(format!("ld a, LOW({jump})"));
+    stage(a, "RS_JUMP");
+    a.op(format!("ld a, HIGH({jump})"));
+    stage(a, "RS_JUMP + 1");
+    if lines {
+        // The lines' index from line 2: line 1's values are staged.
+        a.op(format!("ld a, {}", pc.st.first + 2));
+        stage(a, "RS_IDX");
+        a.op(format!("ld a, {}", pc.st.end));
+        stage(a, "RS_IDX + 1");
+        a.op(format!("ld a, LOW({after})"));
+        stage(a, "RS_AFTER");
+        a.op(format!("ld a, HIGH({after})"));
+        stage(a, "RS_AFTER + 1");
+    }
+    a.op(format!(
+        "ld a, {}",
+        lyc.map_or("$FF".to_owned(), |l| l.to_string())
+    ));
+    stage(a, "RS_LYC");
+    // A stretch of fixed values keeps the LYC source; one by line turns
+    // on the HBlank source, whose first edge is line 0's HBlank.
+    a.op(if lines {
+        "ld a, STAT_HBLANK"
+    } else {
+        "ld a, STAT_LYC"
+    });
+    stage(a, "RS_STAT");
     a.op("ret");
 }
 
@@ -361,10 +421,6 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
     for si in 0..p.scenes.len() {
         a.op(format!("dw RasterStage{si}"));
     }
-    a.label("RasterArms:");
-    for si in 0..p.scenes.len() {
-        a.op(format!("dw RasterArm{si}"));
-    }
     a.label("RasterFills:");
     for si in 0..p.scenes.len() {
         match r.fills.get(si).copied().flatten() {
@@ -392,7 +448,7 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
 }
 
 /// Scene `si`'s fill runs, and its schedule is shown from the first frame
-/// taken after (raster.asm ▸ RasterTake), with the pages that fill writes:
+/// taken after (raster.asm ▸ RasterStage), with the pages that fill writes:
 /// a VBlank before then, a lag frame after a seamless start, shows the
 /// last scene's schedule over its pages (review rv187 F1).
 pub(crate) fn scene_start(a: &mut Asm, p: &Program, si: usize) {

@@ -232,6 +232,9 @@ ENDC
 	jr .begin
 .tick
 	ei
+IF DEF(RASTER)
+	call RasterSettle       ; the take's bookkeeping, VBlank's step 3 (raster.asm)
+ENDC
 	xor a
 .begin
 	ldh [hTickOff], a
@@ -362,6 +365,18 @@ ENDC
 	ldh a, [hFrameReady]
 	and a
 	jr z, .request
+IF DEF(RASTER)
+; A frame taken beside bands keeps only AF: main code holds no register
+; while a frame waits to be taken (from Publish's `ei` it only returns to
+; MainLoop's wait, queue.asm ▸ Publish), and every M-cycle before the
+; reti delays line 0's HBlank handler (patterns.md Errata 328). The
+; backlog's charge is added in main code too (raster.asm ▸ RasterSettle).
+	ldh a, [hCommitCount]
+	ld b, a
+	ldh a, [hDrainCount]
+	add b
+	ldh [hDrainCount], a
+ELSE
 	push bc
 	push de
 	push hl
@@ -378,6 +393,7 @@ ENDC
 	ldh a, [hBacklog + 1]
 	adc [hl]
 	ldh [hBacklog + 1], a
+ENDC
 	xor a
 	ldh [hFrameReady], a
 IF DEF(SPRITES)
@@ -387,25 +403,45 @@ IF DEF(SHADOWS)
 	call ShadowsPublish     ; the published frame's register shadows (shadows.asm)
 ENDC
 IF DEF(RASTER)
-	call RasterShow         ; its line 0 scroll (raster.asm)
+	ld a, [wRasterStage + RS_L0]   ; its line 0 scroll, staged (raster.asm
+	ldh [rSCX], a                  ; ▸ RasterShow, inline)
+	ld a, [wRasterStage + RS_L0 + 1]
+	ldh [rSCY], a
+IF DEF(HUD)
+	ld a, [wHudNext + 1]   ; its line 0 window (hud.asm ▸ HudShow, inline)
+	ldh [rWY], a
+	ld a, WX_SHOWN
+	ldh [rWX], a
+	ld a, [wHudNext + 2]
+	ldh [rLCDC], a
 ENDC
+	ld b, DRAIN_B           ; step 3, whose bookkeeping main code does
+	call DrainCore          ; (raster.asm ▸ RasterSettle)
+	ld d, a
+	ld hl, wRasterStage     ; armed at once: line 0's HBlank may be near
+	RASTER_APPLY            ; its staged head (raster_stage.asm)
+	ld hl, wTakeDrain
+	ld [hl], d              ; the stop class and budget left, to settle
+	inc hl
+	ld [hl], e
+	ld a, 1                 ; step 4 and on, as below, with no register to pop
+	ldh [hTickReady], a
+IF DEF(SOUND)
+	ei
+	call SoundStep
+ENDC
+	pop af
+	reti
+ELSE
 IF DEF(HUD)
 	call HudShow            ; its line 0 window (hud.asm)
 ENDC
 	call DrainVisible
-IF DEF(RASTER)
-	call RasterTake         ; its bands' pages and schedule (raster.asm)
-	call RasterArm          ; armed at once: line 0's HBlank may be near
-	call RasterKeep         ; its line 0 scroll kept for a lag frame
-ENDC
 IF DEF(HUD)
-IF DEF(RASTER)
-	call HudTake            ; its window's scene (hud.asm)
-ELSE
 	call HudTakeArm         ; its window's scene and first split (hud.asm)
 ENDC
-ENDC
 	jr .armed
+ENDC
 .request
 IF DEF(FRAME_REGS)
 	push bc
@@ -434,7 +470,8 @@ ENDC
 	call DrainVisible
 .arm
 IF DEF(RASTER)
-	call RasterArm          ; the bands' and splits' schedule (raster.asm)
+	ld hl, wRasterKept      ; the bands' and splits' schedule the last
+	call RasterApply        ; frame taken showed (raster.asm)
 ELIF DEF(HUD)
 	call HudArm             ; the first split (hud.asm)
 ENDC
@@ -456,8 +493,9 @@ IF DEF(FRAME_REGS)
 ; A lag frame's line 0 window and scroll registers, those the last frame
 ; taken showed (a frame taken writes its own: RasterShow, HudShow), before
 ; the drain. Only line 0's registers go ahead of the drain, which B was
-; measured to fit beside; the take's bookkeeping and the STAT schedule's
-; arming follow it (patterns.md Errata 303; 06 ▸ VBlank handler). A dies.
+; measured to fit beside; the STAT schedule's arming follows it, and a
+; frame taken leaves its bookkeeping to main code (patterns.md Errata 303
+; and 328; 06 ▸ VBlank handler). A dies.
 .line0
 IF DEF(HUD)
 	call HudFrame           ; WY and WX, and A = the frame's LCDC

@@ -295,11 +295,11 @@ start A
 
 /// Errata 303's drain beside bands by line from line 0, with a top HUD:
 /// a full drain must still end before the first line's band and window
-/// work is due. Red as rv187_probes.rs ▸ prcutb_… is (patterns.md Errata
-/// 312): B = 170 ends the drain by line 0's drawing, which leaves no time
-/// to arm line 0's HBlank after it.
+/// work is due. Red until leaf o54ZhL, as rv187_probes.rs ▸ prcutb_… was
+/// (patterns.md Errata 312 and 328): the VBlank's work after the drain
+/// left line 0's HBlank handler no time; full_drain.rs drains the whole
+/// budget.
 #[test]
-#[ignore = "red probe: leaf Z0fLkr, Errata 312: a full drain (B = 170) leaves no time to arm a band by line from line 0 before line 0's HBlank"]
 fn a_full_drain_beside_a_hud_and_bands_from_line_0_agrees() {
     let src = format!(
         r#"game D {{ target: dmg, edition: 1 }}

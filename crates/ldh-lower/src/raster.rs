@@ -49,18 +49,19 @@ pub(crate) const SWAP: &str = "wBandSwap";
 
 /// raster.asm's own words, placed here: the running stretch's next line
 /// and end (two bytes, in that order, which the handlers read through
-/// one pointer), the entry after it, the shown scene's index, the index a
-/// scene start stages for the next frame taken, and line 0's scroll
-/// staged for the take and kept for a lag frame (SCX, SCY each), and the
-/// shown frame's camera scroll.
+/// one pointer), the entry after it, the index a scene start stages for
+/// the next frame taken, the shown frame's camera scroll, a scene's head
+/// staged for the take and kept for lag frames (ldh-gb raster_stage.asm's
+/// RS_SIZE bytes each), and the take's drain left for main code to settle
+/// (its stop class and budget left).
 const HANDLER_WORDS: [(&str, u16); 7] = [
     ("wRasterIdx", 2),
     ("wRasterAfter", 2),
-    ("wRasterScene", 1),
     ("wRasterNext", 1),
-    ("wRasterL0", 2),
-    ("wRasterS0", 2),
     ("wRasterCam", 2),
+    ("wRasterStage", 16),
+    ("wRasterKept", 16),
+    ("wTakeDrain", 2),
 ];
 
 /// The bands scene `s` names, in its settings' order.

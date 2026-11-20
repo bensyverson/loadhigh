@@ -18,19 +18,25 @@
 ; Each moved axis keeps two 256-byte pages (wRasterX, wRasterY), the
 ; shown one named by its high byte (hRasterPX, hRasterPY); phase 6's
 ; fill (the scene's LIR routine, Op::BandStore) writes the other, and a
-; frame taken that a fill preceded swaps them (RasterTake, after the
-; VBlank's drain or in queue.asm ▸ FlushPublished), so a lag frame keeps
-; showing the pages it showed. Each VBlank with the display on rearms
-; the schedule for the next frame: only line 0's scroll before the drain
-; (RasterShow, from what RasterStage staged as main code published the
-; frame; RasterFrame on a lag frame), the rest after it (RasterTake,
-; RasterArm), so the drain starts nearly where B was measured to start
-; (patterns.md Errata 303, 311 and 312; 06 ▸ VBlank handler). A scene's window
+; frame taken that a fill preceded swaps them (the take's staged pages),
+; so a lag frame keeps showing the pages it showed. Each VBlank with the
+; display on rearms the schedule for the next frame. Main code stages all
+; of a frame's head as it publishes the frame (RasterStage, into
+; wRasterStage): line 0's scroll, the next line's values, the shown
+; pages after the swap, the camera's scroll, and the head's jump, lines,
+; LYC and STAT source. The VBlank writes line 0's scroll before the drain
+; (RasterShow) and copies the rest after it (RasterApply), the STAT
+; arming first, and leaves the take's bookkeeping to main code
+; (RasterSettle: the drain's backlog and tear, the staging kept in
+; wRasterKept for lag frames, the window's scene), so a drain of the
+; whole budget leaves line 0's HBlank its handler (patterns.md Errata
+; 303, 311, 312 and 328; 06 ▸ VBlank handler). A lag frame writes and
+; applies the kept staging (RasterFrame, RasterApply). A scene's window
 ; splits are entries of its schedule (raster.rs ▸ merged). Which scene is
 ; shown moves with the pages: a scene start stages its index
-; (wRasterNext) and RasterTake shows it, so a lag frame after a seamless
-; start shows the old scene's schedule over the old scene's pages (review
-; rv187 F1).
+; (wRasterNext), the frame published stages that scene's head, and the
+; take applies it, so a lag frame after a seamless start shows the old
+; scene's schedule over the old scene's pages (review rv187 F1).
 ;
 ; Each stretch's entry is its own code (raster.rs ▸ data), so it loads
 ; only what its axes need, from the shown pages or the camera's scroll,
@@ -40,8 +46,8 @@
 ; stretch's lines (wRasterIdx, the next line and the stretch's end, the
 ; handler, and in wRasterAfter the next entry, which RasterLast puts back
 ; in the jump) and the next entry's line in LYC. A scene's head
-; (RasterStage<scene>, RasterArm<scene>) applies its line-0 stretch the
-; same way from the VBlank, with no wait. An entry that also makes a
+; (RasterStage<scene>) stages its line-0 stretch the same way, which the
+; VBlank applies with no wait. An entry that also makes a
 ; window split writes WX (and LCDC, objects on) after the wait, ahead of
 ; the scroll (rulings ▸ Hundred-nineteenth round 1).
 ;
@@ -81,11 +87,23 @@ RasterInit:
 IF DEF(RASTER_X)
 	ld a, HIGH(wRasterX)
 	ldh [hRasterPX], a
+	ld [wRasterKept + RS_PX], a
 ENDC
 IF DEF(RASTER_Y)
 	ld a, HIGH(wRasterY)
 	ldh [hRasterPY], a
+	ld [wRasterKept + RS_PY], a
 ENDC
+	ld a, $FF               ; no take to settle, and no entry kept
+	; (FlushPublished keeps the first frame's staging before LcdOn)
+	ld [wTakeDrain], a
+	ld [wRasterKept + RS_LYC], a
+	ld a, STAT_LYC
+	ld [wRasterKept + RS_STAT], a
+	ld a, LOW(RasterNone)
+	ld [wRasterKept + RS_JUMP], a
+	ld a, HIGH(RasterNone)
+	ld [wRasterKept + RS_JUMP + 1], a
 	ret
 
 ; Phase 6: the current scene's fill, which refills the pages not shown
@@ -110,59 +128,100 @@ RasterNoFill:
 ; A published frame taken (runtime.asm's VBlank step 2, before the drain;
 ; queue.asm ▸ FlushPublished): line 0's scroll staged for it. A dies.
 RasterShow:
-	ld a, [wRasterL0]
+	ld a, [wRasterStage + RS_L0]
 	ldh [rSCX], a
-	ld a, [wRasterL0 + 1]
+	ld a, [wRasterStage + RS_L0 + 1]
 	ldh [rSCY], a
 	ret
 
-; After the take's arming (RasterArm), the display on: line 0's scroll
-; kept for a lag frame (RasterFrame). A dies.
-RasterKeep:
-	ld a, [wRasterL0]
-	ld [wRasterS0], a
-	ld a, [wRasterL0 + 1]
-	ld [wRasterS0 + 1], a
+; The staged head at HL armed (RASTER_APPLY): a lag frame's, from
+; wRasterKept, or a frame taken with the display off. A and HL die.
+RasterApply:
+	RASTER_APPLY
 	ret
 
-; The rest of the take, after the drain: the frame's scene's schedule,
-; its camera scroll kept for the schedule, and the pages a fill wrote
-; shown, all the arming reads. A dies.
-RasterTake:
-	ld a, [wRasterNext]
-	ld [wRasterScene], a
-IF DEF(CAMERA)
-	ldh a, [hCamScx]
-	ld [wRasterCam], a
-	ldh a, [hCamScy]
-	ld [wRasterCam + 1], a
-ENDC
-	ld a, [wBandSwap]
-	and a
+; Main code, first in a tick whose frame before a VBlank took (runtime.asm
+; ▸ MainLoop), before anything reads what it writes (QTickBegin): the
+; take's bookkeeping, which no handler reads, left out of the VBlank so
+; line 0's HBlank is armed in time after a drain of the whole budget
+; (06 ▸ VBlank handler): the frame's charge added to the backlog, the
+; drain's taken from it, and its tear (queue.asm ▸ DrainSettle), from the
+; stop class and budget left the VBlank kept in wTakeDrain ($FF: no take
+; since the last); the staging kept for lag frames; the window's scene.
+; A, B, C, E, H and L die.
+RasterSettle:
+	ld a, [wTakeDrain]
+	cp $FF
 	ret z
+	ld hl, hCommitCharge
+	ldh a, [hBacklog]
+	add [hl]
+	ldh [hBacklog], a
+	inc l
+	ldh a, [hBacklog + 1]
+	adc [hl]
+	ldh [hBacklog + 1], a
+	ld hl, wTakeDrain
+	ld a, [hl]
+	ld [hl], $FF
+	inc hl
+	ld e, [hl]
+	call DrainSettle
+	call RasterKeep
+IF DEF(HUD)
+	jp HudTake              ; hud.asm
+ELSE
+	ret
+ENDC
+
+; The frame taken's staging kept for the lag frames after it: main code,
+; after the take and before the next frame is staged. A, B, H and L die.
+RasterKeep:
+	push de
+	ld hl, wRasterStage
+	ld de, wRasterKept
+	ld b, RS_SIZE
+.copy
+	ld a, [hl+]
+	ld [de], a
+	inc de
+	dec b
+	jr nz, .copy
+	pop de
+	ret
+
+; Main code, as a frame is published (queue.asm ▸ Publish, whose callers
+; keep no register across it): all of the head its take applies, staged
+; in wRasterStage (raster.rs ▸ head): the pages it shows, those a fill
+; wrote when it set wBandSwap, which the stage consumes (each frame
+; published is taken, by a VBlank or FlushPublished, before the next
+; tick's fill), and the camera's scroll Publish latched; the scene's
+; part (RasterStage<scene>, D = the swap bit) then reads them. A, B, C,
+; D, H and L die.
+RasterStage:
+	ld a, [wBandSwap]       ; 1 when the take will swap the pages
+	ld d, a
 	xor a
 	ld [wBandSwap], a
 IF DEF(RASTER_X)
 	ldh a, [hRasterPX]
-	xor 1
-	ldh [hRasterPX], a
+	xor d
+	ld [wRasterStage + RS_PX], a
 ENDC
 IF DEF(RASTER_Y)
 	ldh a, [hRasterPY]
-	xor 1
-	ldh [hRasterPY], a
+	xor d
+	ld [wRasterStage + RS_PY], a
 ENDC
-	ret
-
-; Main code, as a frame is published (queue.asm ▸ Publish, whose callers
-; keep no register across it): the line 0 scroll it will show, staged
-; (raster.rs ▸ head). A, B, C, D, H and L die.
-RasterStage:
-	ld a, [wBandSwap]       ; 1 when the take will swap the pages
-	ld d, a
+IF DEF(CAMERA)
+	ldh a, [hCamScx]
+	ld [wRasterStage + RS_CAM], a
+	ldh a, [hCamScy]
+	ld [wRasterStage + RS_CAM + 1], a
+ENDC
 	ld a, [wRasterNext]
 	ld hl, RasterStages
-	jp RasterCall.scene
+	jp RasterCall
 
 ; The display turning on (queue.asm ▸ LcdOn): no entry in its first
 ; frame, which the hardware draws blank; the next VBlank arms the
@@ -178,27 +237,17 @@ RasterQuiet:
 	ldh [hRasterJump + 2], a
 	ret
 
-; A lag frame, or the display turning on, interrupts off: line 0's
-; scroll the last frame taken showed. A dies.
+; A lag frame, interrupts off: line 0's scroll the last frame taken
+; showed. A dies.
 RasterFrame:
-	ld a, [wRasterS0]
+	ld a, [wRasterKept + RS_L0]
 	ldh [rSCX], a
-	ld a, [wRasterS0 + 1]
+	ld a, [wRasterKept + RS_L0 + 1]
 	ldh [rSCY], a
 	ret
 
-; After the drain (06 ▸ VBlank handler), or before the display turns on:
-; the shown scene's schedule armed for the frame (RasterArm<scene>), the
-; first entry's line or line 0's HBlank source. A, B, C, H and L die.
-RasterArm:
-	ld hl, RasterArms
-	jp RasterCall
-
-; Calls the shown scene's routine (.scene: scene A's) from the table at
-; HL. A, B, C, H and L die.
+; Calls scene A's routine from the table at HL. A, H and L die.
 RasterCall:
-	ld a, [wRasterScene]
-.scene
 	add a
 	add l
 	ld l, a

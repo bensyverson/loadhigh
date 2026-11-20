@@ -29,6 +29,7 @@ mod edits_maps;
 mod emit_tear_rom;
 mod for_snapshots;
 mod for_tables;
+mod full_drain;
 mod gb_rows;
 mod gb_track;
 mod gb_track_rules;
