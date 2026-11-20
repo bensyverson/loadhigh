@@ -43,8 +43,11 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
         };
         for item in parse.file().items() {
             if !syms.refused(&item) {
+                let before = decls.out.len();
                 decls.item(&item);
                 too_big.written(syms, parse, &item, decls.out);
+                crate::task_copy::copies_of_too_big(decls.out, before);
+                crate::empty_index::written(syms, parse, &item, decls.out);
             }
         }
     }

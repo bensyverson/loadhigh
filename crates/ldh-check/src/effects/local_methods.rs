@@ -181,7 +181,8 @@ impl<'a> Walker<'_, 'a> {
         let to = all.pop().unwrap_or(Storage::Unknown);
         // A ring field of an actor parameter's actor is reached through
         // the parameter (question 272 (2)).
-        let via = Via::of(&self.scope, r.res.as_ref(), r.base, &all, &to);
+        let at_use = node.range().0;
+        let via = Via::of(&self.scope, r.res.as_ref(), r.base, at_use, &all, &to);
         let at = |k: usize| via.and_then(|v| (v.at == k).then_some(v.param));
         let through = if reads { all } else { Vec::new() };
         match ty {

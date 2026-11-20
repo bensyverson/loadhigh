@@ -833,6 +833,10 @@ catalog! {
         "a value of {decl} takes at least {bytes} bytes, more than the {ram} bytes of {target}'s work RAM",
         "shorten its arrays until it fits in {ram} bytes, or keep data that never changes in a table",
         [("decl", "record Level"), ("bytes", "8193"), ("ram", "8192"), ("target", "dmg")];
+    IndexOfEmpty = "D-INDEX-OF-EMPTY", Never,
+        "{ty} has no value: {owner} has no {what}",
+        "add {what} to {owner}, or use a plain u8 instead",
+        [("ty", "tb.Index"), ("owner", "table tb"), ("what", "rows")];
     SavedReference = "D-SAVED-REFERENCE", Never,
         "{place}: a saved var cannot hold an actor reference, which always reads none",
         "save what identifies the actor instead: an index, or a field of its kind",

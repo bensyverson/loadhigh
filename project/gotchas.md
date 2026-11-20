@@ -267,3 +267,7 @@ At `ldh test --on rom`'s tick stops, gbcli's frame count steps by 2 for the tick
 ## 2026-11-19 — `job import` dropped a plan's last task
 
 Importing project/2026-11-19-breadth-pass-plan.md (written with the Write tool, so not the heredoc fence trap) created nine of its ten tasks; the dry run had listed all ten. The missing one was the last, the only task with `labels: [decision]` placed after its `blockedBy`. Compare the import's created count with the dry run's, and add a dropped task by hand (`job add`, `job label add`, `job block add`).
+
+## 2026-11-19 — Two ldh CLI tests find gbcli two ways
+
+crates/ldh/tests/it/cli_budget.rs finds gbcli beside the repo (an ancestor's `gbcli/target/debug/gbcli`), but test_on_rom_reads.rs only through `LDH_GBCLI` or PATH, so in a worktree with neither its two tests fail with ToolchainMissing (exit 5) while cli_budget runs; run the workspace suite with `LDH_GBCLI=/Users/ben/git/gbcli/target/debug/gbcli` (leaf `dv2YXW`). cli_budget also pins Pong's bank-1 byte count, which any lowering change moves.

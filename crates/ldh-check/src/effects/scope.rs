@@ -7,16 +7,20 @@
 //! name has a type only when every binding of that name in the body has
 //! the same known type, and is Unknown otherwise. Shadowing can then never
 //! give a name a wrong type, only none, and an Unknown type is read on the
-//! safe side (storage.rs). The binders are the ones the checker binds:
+//! safe side (storage.rs). Which actor or pool parameter's actor a local
+//! names is read by scope instead (question 272 (2)): from the binding
+//! whose scope holds the use, so a name bound in two sibling blocks keeps
+//! each binding's (review rv161 F1). The binders are the ones the checker binds:
 //! `let`, `var`, `for`, `if let` and `match` patterns, an `on hit K as b`
 //! binder and an event's parameters.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Expr, Node};
 
 use super::body::{Body, BodyKind};
+use super::walk::NodeId;
 use crate::builtins;
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::symbols::Def;
@@ -36,11 +40,19 @@ pub(crate) struct Scope<'p, 'a> {
     locals: HashMap<&'a str, Option<Ty>>,
     /// Whether every binding of each local is a `let` of ROM data.
     rom: HashMap<&'a str, bool>,
-    /// The actor or pool parameter whose actor each local names, where
-    /// every binding of it names one of the same parameter's (`for e in
-    /// es`, `let x = e`): an access through it is through the parameter
-    /// (question 272 (2)). None where any binding names something else.
-    origins: HashMap<&'a str, Option<&'a str>>,
+    /// Each binding of each local, with the actor or pool parameter whose
+    /// actor it names (`for e in es`, `let x = e`): an access through it
+    /// is through the parameter (question 272 (2)). A use reads the
+    /// binding whose scope holds it ([`Origins::at`]).
+    origins: HashMap<&'a str, Origins<'a>>,
+    /// The byte range of the scope the binder being recorded binds in
+    /// (binders.rs ▸ scope_ends); the whole body outside a statement.
+    pub(super) at: (usize, usize),
+    /// Where the scope of each binder node of the body ends, by node.
+    pub(super) ends: HashMap<NodeId, usize>,
+    /// The locals some statement rebinds (`x = e`, `&x`): a `var` of
+    /// them carries no origin (binders.rs).
+    pub(super) rebound: HashSet<&'a str>,
     /// The element type of each any/all predicate the walk has entered,
     /// the parameter its elements are actors of, if any, and which one
     /// `it` names where the walk stands (None outside one).
@@ -70,14 +82,23 @@ impl<'p, 'a> Scope<'p, 'a> {
         for p in &body.event_params {
             s.bind(p, Ty::Unknown);
         }
-        for st in &body.stmts {
-            s.binders(st.syntax());
-        }
         // A default's expression may bind (`[for i in 0..4: i]`).
-        if body.kind == BodyKind::Default {
-            for &c in &body.conds {
-                s.binders(c);
-            }
+        let conds = if body.kind == BodyKind::Default {
+            &body.conds[..]
+        } else {
+            &[]
+        };
+        let roots = || {
+            body.stmts
+                .iter()
+                .map(|st| st.syntax())
+                .chain(conds.iter().copied())
+        };
+        for n in roots() {
+            s.rebinds(n);
+        }
+        for n in roots() {
+            s.binders(n);
         }
         s
     }
@@ -98,6 +119,9 @@ impl<'p, 'a> Scope<'p, 'a> {
             locals: HashMap::new(),
             rom: HashMap::new(),
             origins: HashMap::new(),
+            at: (0, usize::MAX),
+            ends: HashMap::new(),
+            rebound: HashSet::new(),
             its: Vec::new(),
             it: None,
         }
@@ -162,14 +186,15 @@ impl<'p, 'a> Scope<'p, 'a> {
     }
 
     /// The actor or pool parameter whose actor bare name `name`, resolved
-    /// as `res`, names: the parameter itself, a local every binding of
-    /// which names one of its actors, or `it` in a predicate over one.
-    pub fn name_origin(&self, res: Option<&Resolution>, name: &str) -> Option<&'a str> {
+    /// as `res` and used at byte `at`, names: the parameter itself, a
+    /// local whose binding there names one of its actors, or `it` in a
+    /// predicate over one.
+    pub fn name_origin(&self, res: Option<&Resolution>, name: &str, at: usize) -> Option<&'a str> {
         match res {
             Some(Resolution::Param) if self.actor_param(name) => {
                 self.params.get_key_value(name).map(|(k, _)| *k)
             }
-            Some(Resolution::Local) => self.origins.get(name).copied().flatten(),
+            Some(Resolution::Local) => self.origins.get(name)?.at(at),
             Some(Resolution::Builtin) | None if name == "it" => self.it.and_then(|i| self.its[i].1),
             _ => None,
         }
@@ -183,8 +208,8 @@ impl<'p, 'a> Scope<'p, 'a> {
         let pool = |q: &&'a str| matches!(self.params.get(*q), Some((Ty::Array(..), _)));
         match e.kind() {
             NodeKind::NameRef => {
-                let name = e.words().next().map_or("", |w| w.text);
-                self.name_origin(self.resolution(e), name)
+                let w = e.words().next()?;
+                self.name_origin(self.resolution(e), w.text, w.token.start)
             }
             NodeKind::ParenExpr => self.origin(e.children().next()?),
             NodeKind::IndexExpr => self.origin(e.children().next()?).filter(pool),
@@ -197,9 +222,13 @@ impl<'p, 'a> Scope<'p, 'a> {
                 let Some(Expr::Spawn(s)) = Expr::cast(e) else {
                     return None;
                 };
-                let name = s.pool()?.text;
-                self.name_origin(self.resolve(name).as_ref(), name)
-                    .filter(pool)
+                let name = s.pool()?;
+                self.name_origin(
+                    self.resolve(name.text).as_ref(),
+                    name.text,
+                    name.token.start,
+                )
+                .filter(pool)
             }
             _ => None,
         }
@@ -232,14 +261,11 @@ impl<'p, 'a> Scope<'p, 'a> {
     }
 
     fn bind_as(&mut self, name: &'a str, ty: Ty, rom: bool, origin: Option<&'a str>) {
+        let (start, end) = self.at;
         self.origins
             .entry(name)
-            .and_modify(|o| {
-                if *o != origin {
-                    *o = None;
-                }
-            })
-            .or_insert(origin);
+            .or_default()
+            .add(Binding { start, end, origin });
         let ty = ty.is_known().then_some(ty);
         self.locals
             .entry(name)
@@ -253,6 +279,52 @@ impl<'p, 'a> Scope<'p, 'a> {
             .entry(name)
             .and_modify(|r| *r &= rom)
             .or_insert(rom);
+    }
+}
+
+/// One binding of a local: the byte range of its scope, from the binder
+/// on, and the parameter whose actor it names, if any.
+#[derive(Clone, Copy)]
+struct Binding<'a> {
+    start: usize,
+    end: usize,
+    origin: Option<&'a str>,
+}
+
+/// The bindings of one local name, ordered by where each starts.
+#[derive(Default)]
+struct Origins<'a> {
+    bindings: Vec<Binding<'a>>,
+    /// The origin every binding shares, if they all share one.
+    agreed: Option<Option<&'a str>>,
+}
+
+impl<'a> Origins<'a> {
+    fn add(&mut self, b: Binding<'a>) {
+        self.agreed = match self.agreed {
+            None if self.bindings.is_empty() => Some(b.origin),
+            Some(o) if o == b.origin => Some(o),
+            _ => None,
+        };
+        let k = self.bindings.partition_point(|x| x.start <= b.start);
+        self.bindings.insert(k, b);
+    }
+
+    /// The origin of the binding a use at byte `at` names: the one that
+    /// starts last at or before it among those whose scope holds it. A
+    /// name means one thing in one body (D-SHADOWS-LOCAL), so only
+    /// sibling scopes bind one name twice, and the binding found is the
+    /// last one starting before the use but where shadowing is refused.
+    fn at(&self, at: usize) -> Option<&'a str> {
+        if let Some(o) = self.agreed {
+            return o;
+        }
+        let k = self.bindings.partition_point(|x| x.start <= at);
+        self.bindings[..k]
+            .iter()
+            .rev()
+            .find(|b| at < b.end)
+            .and_then(|b| b.origin)
     }
 }
 

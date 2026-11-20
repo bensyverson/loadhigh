@@ -209,6 +209,10 @@ const EXAMPLES: &[(&str, &str)] = &[
         include_str!("../text/codes/D-TYPE-TOO-BIG.md"),
     ),
     (
+        "D-INDEX-OF-EMPTY",
+        include_str!("../text/codes/D-INDEX-OF-EMPTY.md"),
+    ),
+    (
         "D-SAVED-REFERENCE",
         include_str!("../text/codes/D-SAVED-REFERENCE.md"),
     ),

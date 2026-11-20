@@ -51,3 +51,25 @@ pub(crate) fn task_copy(
     );
     Some(d.expect("08's template for W-TASK-COPIES-ARG"))
 }
+
+/// Drops each W-TASK-COPIES-ARG among `out[from..]` at a parameter whose
+/// written type is D-TYPE-TOO-BIG there: one mistake, reported once
+/// (review rv161 F6).
+pub(crate) fn copies_of_too_big(out: &mut Vec<Diagnostic>, from: usize) {
+    let too_big: Vec<(usize, usize)> = out[from..]
+        .iter()
+        .filter(|d| d.code == Code::TypeTooBig)
+        .map(|d| (d.primary.start, d.primary.end))
+        .collect();
+    if too_big.is_empty() {
+        return;
+    }
+    let mut tail = out.split_off(from);
+    tail.retain(|d| {
+        d.code != Code::TaskCopiesArg
+            || !too_big
+                .iter()
+                .any(|&(s, e)| d.primary.start <= s && e <= d.primary.end)
+    });
+    out.append(&mut tail);
+}

@@ -20,7 +20,7 @@
 //! alone) keeps its own list, so a rule asking for fields never builds the
 //! globals.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
 use super::facts::Target;
@@ -135,6 +135,73 @@ impl Closed {
     pub fn writes_beyond_params(&self) -> bool {
         self.0.any_write
     }
+
+    /// Whether the set reads anything but its own `inout` parameters, in
+    /// time independent of what it reaches.
+    pub fn reads_beyond_params(&self) -> bool {
+        self.0.any_read
+    }
+
+    /// Whether [`Closed::field_writes`] holds a target `pred` takes,
+    /// judging each set it reaches once per `memo`: a question asked of
+    /// every callee of a chain costs the chain's length, where reading
+    /// each callee's list would cost its square.
+    pub fn any_field_write(&self, pred: &dyn Fn(&Target) -> bool, memo: &mut Memo) -> bool {
+        any_entry(&self.0, Side::FIELD_WRITES, pred, memo)
+    }
+
+    /// [`Closed::any_field_write`] of [`Closed::field_reads`].
+    pub fn any_field_read(&self, pred: &dyn Fn(&Target) -> bool, memo: &mut Memo) -> bool {
+        any_entry(&self.0, Side::FIELD_READS, pred, memo)
+    }
+}
+
+/// Each set's answer to one question ([`Closed::any_field_write`]), by
+/// the set's identity; a memo serves one question only.
+pub(crate) type Memo = HashMap<usize, bool>;
+
+fn identity(n: &Node) -> usize {
+    std::ptr::from_ref(n) as usize
+}
+
+/// Whether `root`'s list of side `side` holds a target `pred` takes, from
+/// its own entries and its parts', each set judged once into `memo`,
+/// without recursion: the sets nest as deep as the longest call chain,
+/// and never hold themselves (a set is made from finished parts).
+fn any_entry(root: &Node, side: Side, pred: &dyn Fn(&Target) -> bool, memo: &mut Memo) -> bool {
+    let mut stack = vec![(root, false)];
+    while let Some((n, opened)) = stack.pop() {
+        let id = identity(n);
+        if memo.contains_key(&id) {
+            continue;
+        }
+        if !side.any(n) {
+            memo.insert(id, false);
+            continue;
+        }
+        if opened {
+            let any = side
+                .parts(n)
+                .any(|p| memo.get(&identity(&p.set.0)).copied().unwrap_or(false));
+            memo.insert(id, any);
+            continue;
+        }
+        let own = (0..side.len(n)).any(|i| {
+            let t = side.entry(n, i).0;
+            side.keeps(t) && pred(t)
+        });
+        if own {
+            memo.insert(id, true);
+            continue;
+        }
+        stack.push((n, true));
+        stack.extend(
+            side.parts(n)
+                .map(|p| (&*p.set.0, false))
+                .filter(|(c, _)| !memo.contains_key(&identity(c))),
+        );
+    }
+    memo.get(&identity(root)).copied().unwrap_or(false)
 }
 
 /// Which entries a read takes: the writes or the reads, every target or

@@ -7,15 +7,75 @@
 use std::collections::HashSet;
 
 use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{LetClause, Node, Pattern, PatternShape, Stmt};
+use ldh_syntax::ast::{LetClause, Node, Pattern, PatternShape, Place, Stmt};
 
 use super::scope::Scope;
 use super::walk::{NodeId, id, preorder};
 use crate::ty::Ty;
 
 impl<'a> Scope<'_, 'a> {
+    /// Records each local a statement under `n` rebinds: an assignment's
+    /// or an `inout` argument's bare name (`x = e`, `&x`).
+    pub(super) fn rebinds(&mut self, n: Node<'a>) {
+        for d in preorder(n, |_| true) {
+            if d.kind() == NodeKind::Place
+                && let p = Place(d)
+                && p.segments().is_empty()
+                && let Some(base) = p.base()
+            {
+                self.rebound.insert(base.text);
+            }
+        }
+    }
+
+    /// Records where the scope of each binder under statement `n` ends:
+    /// a `let`'s or `var`'s at its block's end, a `for`'s at the loop's,
+    /// an arm's pattern's at the arm's, and an `if` clause's at the end of
+    /// the block it guards. A `guard`'s clause binds to its block's end.
+    fn scope_ends(&mut self, n: Node<'a>) {
+        let mut stack = vec![(n, usize::MAX)];
+        while let Some((n, end)) = stack.pop() {
+            match n.kind() {
+                NodeKind::Pattern | NodeKind::VarStmt => {
+                    self.ends.insert(id(n), end);
+                }
+                _ => {}
+            }
+            match n.kind() {
+                NodeKind::Block | NodeKind::Arm | NodeKind::ForStmt => {
+                    let end = n.range().1;
+                    stack.extend(n.children().map(|c| (c, end)));
+                }
+                NodeKind::IfStmt | NodeKind::IfLet => {
+                    let mut next = end;
+                    let kids: Vec<_> = n.children().collect();
+                    for c in kids.into_iter().rev() {
+                        if c.kind() == NodeKind::Block {
+                            next = c.range().1;
+                        }
+                        let e = if c.kind() == NodeKind::LetClause {
+                            next
+                        } else {
+                            end
+                        };
+                        stack.push((c, e));
+                    }
+                }
+                _ => stack.extend(n.children().map(|c| (c, end))),
+            }
+        }
+    }
+
+    /// The scope binder node `n` binds in: from `n` to where
+    /// [`Scope::scope_ends`] found it ends.
+    fn region(&self, n: Node<'_>) -> (usize, usize) {
+        let end = self.ends.get(&id(n)).copied().unwrap_or(usize::MAX);
+        (n.range().0, end)
+    }
+
     /// Records every binding under statement `n`, from one walk.
     pub(super) fn binders(&mut self, n: Node<'a>) {
+        self.scope_ends(n);
         let mut typed: HashSet<NodeId> = HashSet::new();
         for d in preorder(n, |_| true) {
             if let Some(s) = Stmt::cast(d) {
@@ -42,7 +102,14 @@ impl<'a> Scope<'_, 'a> {
                     .and_then(|t| self.program.symbols.resolve_type(t).ok())
                     .or_else(|| v.value().map(|e| self.ty(e.syntax())))
                     .unwrap_or(Ty::Unknown);
-                self.bind(name.text, ty);
+                // A `var` nothing rebinds names its value's actor
+                // throughout, as a `let` does.
+                let origin = v
+                    .value()
+                    .filter(|_| !self.rebound.contains(name.text))
+                    .and_then(|e| self.origin(e.syntax()));
+                self.at = self.region(d);
+                self.bind_from(name.text, ty, origin);
             }
             if d.kind() == NodeKind::MatchStmt {
                 let ty = d
@@ -58,6 +125,7 @@ impl<'a> Scope<'_, 'a> {
             if d.kind() == NodeKind::Pattern && !typed.contains(&id(d)) {
                 // A pattern no rule above reads: each of its words is a
                 // local of unknown type.
+                self.at = self.region(d);
                 for p in preorder(d, |_| true) {
                     for w in p.words() {
                         self.bind(w.text, Ty::Unknown);
@@ -95,6 +163,7 @@ impl<'a> Scope<'_, 'a> {
                     && let Some(name) = binder(p)
                 {
                     typed.insert(id(p.0));
+                    self.at = self.region(p.0);
                     self.bind_rom(name, ty);
                     return;
                 }
@@ -130,6 +199,7 @@ impl<'a> Scope<'_, 'a> {
             return false;
         };
         typed.insert(id(p.0));
+        self.at = self.region(p.0);
         self.bind_from(name, ty.clone(), Some(origin));
         true
     }
@@ -140,6 +210,7 @@ impl<'a> Scope<'_, 'a> {
     /// marked `typed`.
     fn bind_pattern(&mut self, p: Pattern<'a>, ty: &Ty, typed: &mut HashSet<NodeId>) {
         typed.insert(id(p.0));
+        self.at = self.region(p.0);
         let (variant, subs) = match p.shape() {
             PatternShape::Path { path, subs: None } => {
                 if let [name] = path.as_slice() {

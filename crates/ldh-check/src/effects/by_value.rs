@@ -26,13 +26,14 @@
 //! field of any actor of a kind overlaps that field of every actor of it:
 //! conservative, as a dynamic index is (03 ▸ Parameters).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use ldh_diag::{Code, Diagnostic};
 
 use super::body::Body;
 use super::callables::Context;
 use super::calls::Call;
+use super::closed::Memo;
 use super::facts::{SourceRange, Target};
 use super::local::ActorArg;
 use super::local::Local;
@@ -41,6 +42,16 @@ use crate::program::{CheckedProgram, NodeKey};
 use crate::symbols::Def;
 use crate::ty::Ty;
 
+/// What each callee's second fact set holds of the fields an actor
+/// argument's parameter reaches, by the actor's type and the parameter's
+/// protocol, shared by every body's calls (closed.rs ▸ any_field_write),
+/// so a chain passing one actor down is judged in time linear in it
+/// (review rv161 F7).
+#[derive(Default)]
+pub(crate) struct ActorMemo {
+    by_reach: HashMap<(Ty, Option<String>), (Memo, Memo)>,
+}
+
 /// The calls in body `b` (whose own facts are `l`) that pass a place the
 /// callee writes by value.
 pub(crate) fn check(
@@ -48,6 +59,7 @@ pub(crate) fn check(
     b: &Body<'_>,
     l: &Local<'_>,
     ctx: &Context<'_, '_>,
+    memo: &mut ActorMemo,
 ) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let mut reported = Vec::new();
@@ -112,7 +124,7 @@ pub(crate) fn check(
         {
             continue;
         }
-        let Some(d) = actor_overlap(program, ctx, b, call, a) else {
+        let Some(d) = actor_overlap(program, ctx, b, call, a, memo) else {
             continue;
         };
         reported.push(a.call);
@@ -135,17 +147,25 @@ fn actor_overlap(
     b: &Body<'_>,
     call: &Call<'_>,
     a: &ActorArg<'_>,
+    memo: &mut ActorMemo,
 ) -> Option<Diagnostic> {
     let e = ctx.callable(call.name)?;
     let actor = element(&a.ty)?;
     let protocol = parameter_protocol(&a.param_ty);
     let reaches = |t: &Target| reaches(program, t, actor, protocol);
+    let (wrote, read) = memo
+        .by_reach
+        .entry((actor.clone(), protocol.map(str::to_owned)))
+        .or_default();
     let (start, end) = call.node.range();
     let span = b.parse.span(start, end);
     // Actors' fields alone, so a callee chain over globals costs nothing
     // here; the fields written through the parameter only when a read
-    // could need them.
-    if let Some(written) = e.foreign_field_writes().find(|t| reaches(t)) {
+    // could need them; and each list read only once a memoized question
+    // found what it names.
+    if e.foreign.any_field_write(&reaches, wrote)
+        && let Some(written) = e.foreign_field_writes().find(|t| reaches(t))
+    {
         return Some(
             Diagnostic::from_catalog_also(
                 Code::Exclusivity,
@@ -159,6 +179,9 @@ fn actor_overlap(
             )
             .expect("08's second wording for D-EXCLUSIVITY"),
         );
+    }
+    if !e.foreign.any_field_read(&reaches, read) {
+        return None;
     }
     let mut reads = e.foreign_field_reads().filter(|t| reaches(t)).peekable();
     reads.peek()?;

@@ -1,10 +1,11 @@
 //! `tb.Index` of a table and `rocks.Index` of a pool (rulings ▸
 //! Eighty-third round 3; 03 ▸ Tables, Revision 170) are types that behave
 //! as `arr.Index` of a top-level array does: an integer in range by
-//! construction, a literal in range or a pair binder over the collection
+//! construction, a literal in range, a cast or a pair binder over a pool
 //! gives one, a subscript by it needs no bounds check, and it is its
 //! integer where a number is expected. `tb.Row` stays a distinct type, the
-//! table's named form. ldh-ir's `Type::Index` names what it counts
+//! table's named form, and what a pair binder over a table gives (rulings
+//! ▸ Hundred-seventh round 6). ldh-ir's `Type::Index` names what it counts
 //! (`IndexOf`), so each is a typed-AST type (leaf a2iggP).
 
 fn parses(src: &str) -> [ldh_syntax::Parse; 1] {
@@ -32,15 +33,15 @@ fn shown(src: &str) -> Vec<String> {
 const DECLS: &str = "record R { a: u8 }\ntable tb: R (a) {\n  X: 1\n  Y: 2\n}\nactor K 8x8 {\n  hp: u8 = 1\n}\npool ks: K[3]\n";
 
 /// Each collection's index typed wherever a type is written, made by a
-/// literal in range, a pair binder and a cast, subscripting its
-/// collection, and read as its integer.
+/// literal in range, a pool's pair binder and a cast (a table's row cast
+/// to its index), subscripting its collection, and read as its integer.
 #[test]
 fn a_table_and_a_pool_index_behave_as_an_arrays() {
     let src = format!(
         "{DECLS}var g: tb.Index = 1\n\
 var h: ks.Index = 2\n\
 fn read(i: tb.Index) -> u8 {{\n  return tb[i].a\n}}\n\
-proc p(n: u8) {{\n  let j: tb.Index = g\n  let c = n as tb.Index\n  let a = read(c) + read(0)\n  let w: u8 = j + 1\n  for (k, row) in tb {{\n    let q: tb.Index = k\n    let v = tb[q].a + row.a\n  }}\n  for (s, b) in ks {{\n    let t: ks.Index = s\n  }}\n  if let b = ks[h] {{\n    b.hp = 2\n  }}\n}}\n"
+proc p(n: u8) {{\n  let j: tb.Index = g\n  let c = n as tb.Index\n  let a = read(c) + read(0)\n  let w: u8 = j + 1\n  for (k, row) in tb {{\n    let q: tb.Index = k as tb.Index\n    let v = tb[q].a + row.a\n  }}\n  for (s, b) in ks {{\n    let t: ks.Index = s\n  }}\n  if let b = ks[h] {{\n    b.hp = 2\n  }}\n}}\n"
     );
     assert_eq!(shown(&src), Vec::<String>::new(), "{src}");
     let files = parses(&src);

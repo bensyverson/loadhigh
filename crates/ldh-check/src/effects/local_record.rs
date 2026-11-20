@@ -156,7 +156,15 @@ impl<'a> Walker<'_, 'a> {
     pub(super) fn place_write(&mut self, p: Place<'a>, at: Node<'a>) -> (Storage, Option<&'a str>) {
         let (to, through) = self.scope.place(p);
         let base = p.base().map_or("", |b| b.text);
-        let via = Via::of(&self.scope, self.resolution(p.0), base, &through, &to);
+        let at_use = p.base().map_or(0, |b| b.token.start);
+        let via = Via::of(
+            &self.scope,
+            self.resolution(p.0),
+            base,
+            at_use,
+            &through,
+            &to,
+        );
         self.land_via(to.clone(), through, at, p.0.text(), via);
         let to_via = via.and_then(|v| (v.at == usize::MAX).then_some(v.param));
         (to, to_via)
@@ -194,16 +202,17 @@ pub(super) struct Via<'a> {
 }
 
 impl<'a> Via<'a> {
-    /// For a path from `base` (resolved as `res`) that reads `through`
-    /// and lands at `to`.
+    /// For a path from `base` (resolved as `res`, standing at byte
+    /// `at_use`) that reads `through` and lands at `to`.
     pub(super) fn of(
         scope: &crate::effects::scope::Scope<'_, 'a>,
         res: Option<&Resolution>,
         base: &str,
+        at_use: usize,
         through: &[Storage],
         to: &Storage,
     ) -> Option<Self> {
-        let param = scope.name_origin(res, base)?;
+        let param = scope.name_origin(res, base, at_use)?;
         let target = |s: &Storage| matches!(s, Storage::Target(_));
         let at = match through.iter().position(target) {
             Some(k) => k,

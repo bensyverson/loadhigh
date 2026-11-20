@@ -95,6 +95,7 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
     let tearing = budget::tearing_scenes(program);
     let mut stale_refs = HashSet::new();
     let mut lent_overlaps = HashMap::new();
+    let mut actor_memo = by_value::ActorMemo::default();
     // A default's body is judged here once, where it is declared, not in
     // each body that runs it: exclusivity (by_value.rs) applies to its
     // calls as to any; it holds no statement, so cfg.rs, fontwait.rs and
@@ -105,7 +106,7 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
         diags.extend(cfg::check(b, l, &ctx));
         diags.extend(fontwait::check(b, l));
         diags.extend(finally_effect::check(b, l, &ctx));
-        diags.extend(by_value::check(program, b, l, &ctx));
+        diags.extend(by_value::check(program, b, l, &ctx, &mut actor_memo));
         if b.kind.may_wait() {
             let (d, stale) = refwait::check(program, b, l, &ctx, &killable);
             diags.extend(d);

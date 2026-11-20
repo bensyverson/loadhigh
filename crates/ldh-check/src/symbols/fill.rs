@@ -188,12 +188,38 @@ impl<'a> Symbols<'a> {
 }
 
 /// `pool bs: Ball[4]`'s capacity, when written as an integer literal; a
-/// named size is not followed.
+/// named size is [`Symbols::constant_capacity`]'s.
 fn pool_capacity(item: &Item<'_>) -> Option<u32> {
+    crate::expr::parse_int(pool_size(item)?).and_then(|n| u32::try_from(n).ok())
+}
+
+/// The text of `pool bs: Ball[N]`'s size, `N`.
+fn pool_size<'s>(item: &Item<'s>) -> Option<&'s str> {
     let size = item
         .syntax()
         .significant_tokens()
         .skip_while(|t| t.kind != ldh_syntax::TokenKind::LBrack)
         .nth(1)?;
-    crate::expr::parse_int(size.text(item.source_text())).and_then(|n| u32::try_from(n).ok())
+    Some(size.text(item.source_text()))
+}
+
+impl<'a> Symbols<'a> {
+    /// Gives pool `item`, if its capacity is named by a top-level `let`
+    /// (`pool ks: K[N]`), that constant's value, as `value` folds it (03 ▸
+    /// Pools: "a constant already followed"), so its `ks.Index` types as
+    /// one of a pool written with a number does (review rv161).
+    pub(super) fn constant_capacity(
+        &mut self,
+        item: &Item<'a>,
+        value: impl Fn(&str) -> Option<i64>,
+    ) {
+        let Some(sig) = item.name().and_then(|n| self.pools.get_mut(n.text)) else {
+            return;
+        };
+        if sig.capacity.is_none() {
+            sig.capacity = pool_size(item)
+                .and_then(value)
+                .and_then(|n| u32::try_from(n).ok());
+        }
+    }
 }

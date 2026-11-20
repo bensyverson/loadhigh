@@ -418,9 +418,9 @@ impl<'a> Elab<'a, '_> {
         self.pool_local(binder, id.text, elem)
     }
 
-    /// `for r in t` or `for (k, r) in t`: `k` the table's `Index` (03 ▸
-    /// Tables, Revision 170), `r` its row record (expr.rs ▸ a table read
-    /// as its rows).
+    /// `for r in t` or `for (k, r) in t`: `k` the table's `Row` (rulings ▸
+    /// Forty-eighth round 21, restored by the Hundred-seventh round 6), `r`
+    /// its row record (expr.rs ▸ a table read as its rows).
     fn table_source(
         &mut self,
         p: &Pattern<'a>,
@@ -431,16 +431,15 @@ impl<'a> Elab<'a, '_> {
         let Some(t) = self.decls.tables.id(n).map(ldh_ir::ast::TableId) else {
             return Err(self.defect(at, format!("no table {n}")));
         };
-        let index = self.decls.typed_index(ldh_ir::ast::IndexOf::Table(t));
-        let (Some(index), Some(rec)) = (index, self.decls.row_record(t)) else {
+        let (Some(row_ty), Some(rec)) = (self.decls.row_type(t), self.decls.row_record(t)) else {
             return Err(self.defect(at, format!("no row type for {n}")));
         };
         let rec = Type::Record(rec);
         *ruled = true;
-        self.for_pattern_rules(p, Some(&index), Some(&rec));
+        self.for_pattern_rules(p, Some(&row_ty), Some(&rec));
         let (row, item) = match &p.kind {
             PatternKind::Tuple(subs) if subs.len() == 2 => {
-                let k = self.bind_one(&subs[0], index, Mutability::Let)?;
+                let k = self.bind_one(&subs[0], row_ty, Mutability::Let)?;
                 (Some(k), self.bind_one(&subs[1], rec, Mutability::Let)?)
             }
             _ => (None, self.bind_one(p, rec, Mutability::Let)?),

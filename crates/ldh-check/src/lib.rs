@@ -50,6 +50,7 @@ mod declared_twice;
 mod default_cycles;
 mod early_exit;
 mod effects;
+mod empty_index;
 mod events;
 mod every_zero;
 mod exclusivity;

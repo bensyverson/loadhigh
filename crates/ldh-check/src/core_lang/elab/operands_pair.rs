@@ -205,6 +205,13 @@ impl<'a> Elab<'a, '_> {
                 Some(Equal::Of(Type::Asset(AssetKind::Map)))
             }
             (Type::Row(x, _), Type::Row(y, _)) if x != y => Some(Equal::TwoAssets),
+            // An index is its own collection's (03 ▸ Arrays, Tables): beside
+            // a row or another collection's index it is refused, as a place
+            // of it refuses either (question 785).
+            (Type::Index(x, _), Type::Index(y, _)) if x != y => Some(Equal::TwoAssets),
+            (Type::Index(..), Type::Row(..)) | (Type::Row(..), Type::Index(..)) => {
+                Some(Equal::TwoAssets)
+            }
             (Type::Tile(x), Type::Tile(y))
             | (Type::Frame(x), Type::Frame(y))
             | (Type::Anim(x), Type::Anim(y))
@@ -241,7 +248,8 @@ enum Equal {
     /// An optional beside its value on the right: the value becomes one.
     SomeRight(Type),
     SomeLeft(Type),
-    /// Frames, tiles or rows of two assets (04 §6; question 408).
+    /// Frames, tiles or rows of two assets (04 §6; question 408), or an
+    /// index beside a row or another collection's index (question 785).
     TwoAssets,
     Union,
     /// A union beside a value of another type.

@@ -130,6 +130,11 @@ impl<'a> Rules<'a, '_> {
             None if has_no_members(ty) => ty.clone().defaulted().to_string(),
             None => return false,
         };
+        // A row's members are named by its table, its type `tb.Row`.
+        let got = match &named {
+            Ty::Row(..) => named.to_string(),
+            _ => qualifier,
+        };
         let (start, end) = p.syntax().range();
         let place = pattern_place(decl);
         let d = self.catalog(
@@ -139,7 +144,7 @@ impl<'a> Rules<'a, '_> {
             &[
                 ("want", &want),
                 ("place", &place),
-                ("got", &qualifier),
+                ("got", &got),
                 ("expr", p.syntax().text()),
             ],
         );

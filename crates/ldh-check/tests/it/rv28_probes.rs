@@ -411,13 +411,13 @@ fn every_write_through_a_row_is_a_rom_write() {
     );
 }
 
-/// The pair binder is the table's `Index` since leaf a2iggP (03 ▸ Tables,
-/// Revision 170), so the loop's match casts it to the row.
+/// The pair binder is the table's row (rulings ▸ Hundred-seventh round 6),
+/// so the loop matches it on row names as written.
 #[test]
 fn a_row_match_is_judged_in_a_race_branch_a_global_and_a_pair_binder() {
     assert_eq!(
         codes(&format!(
-            "{FOES}var cur: foes.Row = .A\ntask t() {{\n  race {{\n    match cur {{\n      .A => {{ wait 1 }}\n    }}\n  }} with {{\n    wait 2\n  }}\n  for (k, s) in foes {{\n    match k as foes.Row {{\n      foes.B => {{ }}\n    }}\n  }}\n}}\n"
+            "{FOES}var cur: foes.Row = .A\ntask t() {{\n  race {{\n    match cur {{\n      .A => {{ wait 1 }}\n    }}\n  }} with {{\n    wait 2\n  }}\n  for (k, s) in foes {{\n    match k {{\n      foes.B => {{ }}\n    }}\n  }}\n}}\n"
         )),
         ["D-MATCH-NOT-EXHAUSTIVE :9", "D-MATCH-NOT-EXHAUSTIVE :16"]
     );

@@ -1,7 +1,8 @@
 //! Review rv161's probes of commits 36cc8692 (a table's and a pool's
 //! `Index`), 93bd1b14 (D-TYPE-TOO-BIG at a written type,
 //! L-SFX-VOICE-OWNED) and 327c1aae (shared closed sets, actor arguments
-//! against the second fact set). A red probe is ignored with its finding.
+//! against the second fact set). A red probe was ignored with its finding;
+//! leaf `dv2YXW` fixed every one.
 
 use ldh_diag::Diagnostic;
 
@@ -54,7 +55,6 @@ fn rv161_control_a_let_of_the_parameter_writes_through_it() {
 /// origin, and `x.hp = 0` through the parameter's actor is taken for a
 /// foreign write of Enemy.hp.
 #[test]
-#[ignore = "rv161 red probe: a name bound in two sibling scopes loses its origin; false D-EXCLUSIVITY"]
 fn rv161_a_name_bound_in_sibling_scopes_keeps_each_bindings_origin() {
     let src = calls(
         "proc twice(e: Enemy) {\n  if g == 0 {\n    let x = e\n    x.hp = 0\n  }\n  for o in foes {\n    let x = o\n    g = x.mp\n  }\n}\n",
@@ -67,7 +67,6 @@ fn rv161_a_name_bound_in_sibling_scopes_keeps_each_bindings_origin() {
 /// again writes through the parameter as a `let` does; binders.rs gives a
 /// `var` no origin, so the call is refused.
 #[test]
-#[ignore = "rv161 red probe: a var alias of an actor parameter is foreign; false D-EXCLUSIVITY"]
 fn rv161_a_var_alias_of_the_parameter_writes_through_it() {
     let src = calls(
         "proc via_var(e: Enemy) {\n  var x = e\n  x.hp = 0\n}\n",
@@ -121,7 +120,6 @@ fn rv161_unwrapping_an_actor_parameter_keeps_its_origin() {
 /// of it with no initializer checks clean and takes 0, which the
 /// interpreter stops on (`ldh run`: "index 0 is outside an array of 0").
 #[test]
-#[ignore = "rv161 red probe: a typed index of an empty table, pool or array is accepted with a default of 0"]
 fn rv161_a_typed_index_of_an_empty_collection_is_refused() {
     for decls in [
         "record R { a: u8 }\ntable tb: R (a) {\n}\nvar g: tb.Index\n",
@@ -142,9 +140,11 @@ fn rv161_a_typed_index_of_an_empty_collection_is_refused() {
 /// another table's row was D-TYPE-MISMATCH; it now gives the table's
 /// `Index`, which compares with any table's row and any collection's index
 /// unrefused (`k == other.P`, `ti == oi`, `ai == tb.X`), though `var i:
-/// tb.Index = tb.X` is a mismatch.
+/// tb.Index = tb.X` is a mismatch. (Leaf `dv2YXW`: the binder gives the
+/// row again, rulings ▸ Hundred-seventh round 6, so the first two cases
+/// compare a row with another table's row and with another table's
+/// index.)
 #[test]
-#[ignore = "rv161 red probe: an Index compares with another table's row or another collection's index"]
 fn rv161_an_index_compared_with_another_tables_row_is_a_mismatch() {
     let head = "record R { a: u8 }\ntable tb: R (a) {\n  X: 1\n  Y: 2\n}\ntable other: R (a) {\n  P: 1\n  Q: 2\n}\nvar arr: u8[2] = [0, 0]\nvar ai: arr.Index = 0\nvar oi: other.Index = 0\n";
     for body in [
@@ -158,13 +158,14 @@ fn rv161_an_index_compared_with_another_tables_row_is_a_mismatch() {
     }
 }
 
-/// F5: matching a pair binder (now the table's `Index`) on row names is
-/// refused, as Revision 640 says, but the message names the table where
-/// the row type is meant: `found tb (tb.X)`, not `found tb.Row`.
+/// F5: matching a table's `Index` on row names is refused, but the
+/// message named the table where the row type is meant: `found tb
+/// (tb.X)`, not `found tb.Row`. (Leaf `dv2YXW`: the probe matched a pair
+/// binder, which gives the row again since rulings ▸ Hundred-seventh round
+/// 6, so a written `tb.Index` stands in for it.)
 #[test]
-#[ignore = "rv161 red probe: the pattern mismatch names the table, not its row type"]
 fn rv161_a_row_pattern_against_an_index_names_the_row_type() {
-    let src = "record R { a: u8 }\ntable tb: R (a) {\n  X: 1\n  Y: 2\n}\nvar g: u8 = 0\nproc p() {\n  for (k, r) in tb {\n    match k {\n      tb.X => { g = 1 }\n      tb.Y => { g = 2 }\n    }\n  }\n}\n";
+    let src = "record R { a: u8 }\ntable tb: R (a) {\n  X: 1\n  Y: 2\n}\nvar g: u8 = 0\nvar k: tb.Index = 0\nproc p() {\n  match k {\n    tb.X => { g = 1 }\n    tb.Y => { g = 2 }\n  }\n}\n";
     let got = with_code(src, "D-TYPE-MISMATCH");
     assert!(!got.is_empty(), "{:#?}", shown(src));
     assert!(
@@ -199,7 +200,6 @@ fn rv161_a_tables_index_width_follows_its_rows() {
 /// F6: a task's parameter written too big is one mistake, and draws both
 /// W-TASK-COPIES-ARG and D-TYPE-TOO-BIG at the same written type.
 #[test]
-#[ignore = "rv161 red probe: a too-big task parameter draws W-TASK-COPIES-ARG beside D-TYPE-TOO-BIG"]
 fn rv161_a_too_big_task_parameter_draws_one_diagnostic() {
     let src = "game T { target: dmg, edition: 1 }\ntask t(a: u8[9000]) {\n  wait 1\n}\n";
     assert_eq!(
@@ -278,7 +278,8 @@ fn grows_at_most_16x(small: &str, large: &str) {
 /// of another kind not through its parameter: clean, but by_value.rs ▸
 /// actor_overlap reads each callee's foreign field list, and the lists
 /// hold n, n-1, ... entries (release `ldh check`: 4000 links 1.28 s, 8000
-/// links 4.86 s).
+/// links 4.86 s). Leaf `dv2YXW` asks each set once per actor type instead
+/// (closed.rs ▸ any_field_write), reading a list only where it holds a hit.
 fn field_chain(n: usize) -> String {
     let fields: String = (0..n).map(|i| format!("  f{i}: u8 = 0\n")).collect();
     let mut s = format!(
@@ -299,7 +300,7 @@ fn field_chain(n: usize) -> String {
 }
 
 #[test]
-#[ignore = "pre-release: a timing bound; rv161 red probe: an actor chain over distinct foreign fields is quadratic"]
+#[ignore = "pre-release: a timing bound"]
 fn prerelease_rv161_actor_chain_over_distinct_fields_is_linear() {
     grows_at_most_16x(&field_chain(500), &field_chain(4000));
 }
@@ -307,7 +308,10 @@ fn prerelease_rv161_actor_chain_over_distinct_fields_is_linear() {
 /// A chain of procs each calling the next inside an expression (the
 /// D-PROC-IN-EXPRESSION hoist), each writing its own global: moves.rs ▸
 /// call_access lists each callee's whole closed writes and reads (release
-/// `ldh check`: 4000 links 2.56 s, 8000 links 10.56 s).
+/// `ldh check`: 4000 links 2.56 s, 8000 links 10.56 s). Leaf `dv2YXW`
+/// lets a call with no access before it move without listing any callee's
+/// sets (moves.rs ▸ has_access); a statement that reads before the call
+/// still lists them.
 fn hoist_chain(n: usize) -> String {
     let mut s = String::new();
     for i in 0..n {
@@ -327,7 +331,7 @@ fn hoist_chain(n: usize) -> String {
 }
 
 #[test]
-#[ignore = "pre-release: a timing bound; rv161 red probe: a chain of hoisted proc calls is quadratic"]
+#[ignore = "pre-release: a timing bound"]
 fn prerelease_rv161_hoisted_proc_chain_is_linear() {
     grows_at_most_16x(&hoist_chain(500), &hoist_chain(4000));
 }

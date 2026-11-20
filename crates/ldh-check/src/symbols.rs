@@ -256,7 +256,8 @@ impl<'a> Symbols<'a> {
         // part's enum, `lead.Hat`, a table's row or index, `foes.Row`
         // (review rv26 F3), or a pool's index, `rocks.Index` (rulings ▸
         // Eighty-third round 3); none's own facts depend on another
-        // item's (a pool's capacity is a literal).
+        // item's (a pool's capacity is a literal, or a constant folded from
+        // the files alone).
         let (sprites, rest): (Vec<_>, Vec<_>) = items
             .into_iter()
             .partition(|i| matches!(i.kind, ItemKind::Sprite | ItemKind::Table | ItemKind::Pool));
@@ -267,6 +268,9 @@ impl<'a> Symbols<'a> {
             .into_iter()
             .partition(|i: &&Item<'a>| matches!(i.kind, ItemKind::Var | ItemKind::Const));
         let globals_again = globals.clone();
+        // A pool's capacity named by a constant takes the constant's
+        // folded value, folded only for such a pool.
+        let mut folded = None;
         for item in sprites
             .into_iter()
             .chain(globals)
@@ -274,6 +278,19 @@ impl<'a> Symbols<'a> {
             .chain(rest)
         {
             s.fill(item);
+            let unsized_pool = item.kind == ItemKind::Pool
+                && item
+                    .name()
+                    .and_then(|n| s.pools.get(n.text))
+                    .is_some_and(|p| p.capacity.is_none());
+            if unsized_pool {
+                let f = folded.get_or_insert_with(|| {
+                    let f = crate::const_values::index(files);
+                    let typed: HashMap<&str, i64> = f.typed_integers().collect();
+                    (f, typed)
+                });
+                s.constant_capacity(item, |k| f.0.literal(k).or_else(|| f.1.get(k).copied()));
+            }
         }
         s
     }

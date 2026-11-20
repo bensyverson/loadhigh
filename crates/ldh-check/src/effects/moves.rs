@@ -137,6 +137,28 @@ fn call_access<'e>(
     }
 }
 
+/// Whether [`access`] of `e` would be [`Access::any`], in time
+/// independent of what a callee reaches: a callee's reads and writes but
+/// its own `inout` parameters' are any, and its barrier is a write.
+fn has_access<'e>(
+    e: &'e Event,
+    calls: &[Call<'_>],
+    callable: &impl Fn(&Call<'_>) -> Option<&'e Effects>,
+) -> bool {
+    let Event::Call(i) = e else {
+        return true;
+    };
+    let call = &calls[*i];
+    match call.callee {
+        Callee::User(_) | Callee::Default(_) => callable(call).is_none_or(|e| {
+            !e.complete || e.closed.writes_beyond_params() || e.closed.reads_beyond_params()
+        }),
+        Callee::Builtin => call.name == "rand",
+        Callee::Ring => false,
+        Callee::Unknown => true,
+    }
+}
+
 /// The first index at which each key is read or written.
 #[derive(Default)]
 struct Firsts<'e> {
@@ -179,8 +201,19 @@ pub(crate) fn movable<'e>(
     moved: &[usize],
     callable: impl Fn(&Call<'_>) -> Option<&'e Effects>,
 ) -> Vec<bool> {
-    let acc: Vec<Access<'e>> = events.iter().map(|e| access(e, calls, &callable)).collect();
     let none = usize::MAX;
+    // A call with no access before its first moves, whatever it touches,
+    // and that is known without listing any callee's whole closed sets,
+    // which a chain of such calls would list at every link (review rv161
+    // F7).
+    let first_access = events
+        .iter()
+        .position(|e| has_access(e, calls, &callable))
+        .unwrap_or(none);
+    if moved.iter().all(|&m| calls[m].site.start <= first_access) {
+        return vec![true; moved.len()];
+    }
+    let acc: Vec<Access<'e>> = events.iter().map(|e| access(e, calls, &callable)).collect();
     let mut read = Firsts::default();
     let mut written = Firsts::default();
     let (mut first_any, mut first_unknown) = (none, none);

@@ -1,8 +1,9 @@
 //! `tb.Index` of a table and `rocks.Index` of a pool run as an array's
 //! index does (rulings ▸ Eighty-third round 3; design part 03 ▸ Tables,
-//! Revision 170): a literal, a cast and a pair binder give one, it indexes
-//! its collection, and a cast past the rows or the capacity is the bounds
-//! debug check.
+//! Revision 170): a literal and a cast give one (a table's pair binder
+//! gives its row, cast to the index here; rulings ▸ Hundred-seventh round
+//! 6), it indexes its collection, and a cast past the rows or the capacity
+//! is the bounds debug check.
 
 use ldh_interp::{DebugCheck, RunError};
 use ldh_ir::TraceRecord;
@@ -40,7 +41,7 @@ scene S {
   let n: u8 = 2
   cast = tb[n as tb.Index].a
   for (k, row) in tb {
-    let q: tb.Index = k
+    let q: tb.Index = k as tb.Index
     sum = sum + tb[q].a
   }
   loop { yield }
