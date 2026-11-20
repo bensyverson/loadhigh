@@ -31,9 +31,19 @@ start S
 "#;
 
 #[test]
-#[ignore = "red probe: review rv180 F3, open"]
 fn rv180_a_spawns_argument_is_the_reference_before_it() {
     must_agree("rv180-link", SPAWN_LINK, &ticks(4));
+}
+
+/// [`SPAWN_LINK`] with a one-slot pool: the second spawn finds none, so
+/// no argument is stored and the statement's `else` runs.
+#[test]
+fn rv180_a_spawns_argument_with_a_full_pool_and_an_else_agrees() {
+    let src = SPAWN_LINK.replace("K[3]", "K[1]").replace(
+        "  q = spawn K(v: 9, link: r) in ks\n",
+        "  spawn K(v: 9, link: r) in ks else {\n    same = 7\n  }\n",
+    );
+    must_agree("rv180-linkfull", &src, &ticks(4));
 }
 
 /// [`SPAWN_LINK`] with a `wait` between the spawns, which ends forward's

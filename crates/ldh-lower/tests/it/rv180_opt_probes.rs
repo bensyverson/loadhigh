@@ -1,6 +1,7 @@
-//! Review rv180's ldh-opt probes. ldh-gb calls.rs ▸ spawn stores a
-//! spawn's `at` and `ok` before it loads the arguments, so an argument
-//! must not be rewritten to read either place.
+//! Review rv180's ldh-opt probes. Forward reads an op's operands as they
+//! stand before it, so an argument may become the spawn's own `at`; that
+//! is right because ldh-gb calls.rs ▸ spawn loads the arguments before it
+//! stores `at` and `ok` (an op's reads happen before its writes).
 
 use ldh_ir::lir::{Op, Operand, Program, Term};
 use ldh_opt::{Pass, Passes, optimize};
@@ -23,8 +24,7 @@ fn spawn_at(args: Vec<(u16, Operand)>, at: Operand) -> Op {
 /// them (spawn_values.rs: each spawn's `at` a fresh temporary, the first
 /// copied into `r`).
 #[test]
-#[ignore = "red probe: review rv180 F3, open"]
-fn rv180_forward_does_not_read_a_spawns_argument_from_its_own_at() {
+fn rv180_forward_may_read_a_spawns_argument_from_its_own_at() {
     let r = abs(0xC100, U16);
     let q = abs(0xC102, U16);
     let mut p = program(
@@ -50,8 +50,8 @@ fn rv180_forward_does_not_read_a_spawns_argument_from_its_own_at() {
         unreachable!()
     };
     assert!(
-        !args.iter().any(|(_, a)| Some(a) == at.as_ref()),
-        "an argument reads the spawn's own `at`, which the backend writes first: {ops:#?}"
+        args.iter().any(|(_, a)| Some(a) == at.as_ref()),
+        "forward no longer reads the argument from the temporary: {ops:#?}"
     );
 }
 

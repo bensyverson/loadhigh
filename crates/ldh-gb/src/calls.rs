@@ -26,6 +26,36 @@ pub(crate) fn spawn(
     save_temps(a, live_temps);
     a.op(format!("call Spawn_G{group}"));
     restore_temps(a, live_temps);
+    // The arguments are loaded before `at` and `ok` are stored: an argument
+    // may name either place (`r = spawn K()` then `spawn K(link: r)` has
+    // forwarding read `r` from the second spawn's own `at`), and an op's
+    // reads happen before its writes (review rv180 F3). The slot waits in
+    // BC meanwhile.
+    if !args.is_empty() {
+        let full = a.fresh();
+        a.op("ld b, h");
+        a.op("ld c, l");
+        a.op("ld a, h");
+        a.op("or l");
+        // `jp`: the stores take 8 bytes or more an argument byte, past
+        // `jr`'s reach once a spawn has 15 or so (review rv126 F4).
+        a.op(format!("jp z, {full}"));
+        for (k, o) in args {
+            for i in 0..width(o) {
+                load_byte(a, o, i);
+                a.op("ld h, a");
+                a.op("ld a, c");
+                a.op(format!("add {}", k + i));
+                a.op("ld l, a");
+                a.op("ld a, h");
+                a.op("ld h, b");
+                a.op("ld [hl], a");
+            }
+        }
+        a.label(full);
+        a.op("ld h, b");
+        a.op("ld l, c");
+    }
     if let Some(at) = at {
         // A spawn as a value: the new slot's address, or 0.
         a.op("ld a, l");
@@ -42,30 +72,6 @@ pub(crate) fn spawn(
         a.op("inc a");
         store_keeping_hl(a, ok, 0, "result")?;
     }
-    if args.is_empty() {
-        return Ok(());
-    }
-    let full = a.fresh();
-    a.op("ld b, h");
-    a.op("ld c, l");
-    a.op("ld a, h");
-    a.op("or l");
-    // `jp`: the stores take 8 bytes or more an argument byte, past `jr`'s
-    // reach once a spawn has 15 or so (review rv126 F4).
-    a.op(format!("jp z, {full}"));
-    for (k, o) in args {
-        for i in 0..width(o) {
-            load_byte(a, o, i);
-            a.op("ld h, a");
-            a.op("ld a, c");
-            a.op(format!("add {}", k + i));
-            a.op("ld l, a");
-            a.op("ld a, h");
-            a.op("ld h, b");
-            a.op("ld [hl], a");
-        }
-    }
-    a.label(full);
     Ok(())
 }
 

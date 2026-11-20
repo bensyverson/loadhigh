@@ -9,7 +9,9 @@ use crate::ops::Loc;
 /// `op`'s kept temporaries cut to the bytes live after it, and, for a
 /// spawn that runs its kind's defaults, the ones its arguments name: it
 /// reads them after the routine, from the temporaries it gave back
-/// (ldh-gb calls.rs). Whether it changed.
+/// (ldh-gb calls.rs). The lowering makes no such spawn with arguments
+/// (spawn_late passes none), so the argument half runs only on LIR written
+/// by hand, as in the tests. Whether it changed.
 pub(crate) fn trim(op: &mut Op, live: &Live) -> bool {
     let mut need = live
         .iter()

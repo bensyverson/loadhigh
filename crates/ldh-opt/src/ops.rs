@@ -266,6 +266,9 @@ pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
         // Not a spawn that runs its kind's defaults: the backend reads its
         // arguments after that routine, so what a pass knows of a value at
         // the op (a copy's source, a constant) may no longer hold there.
+        // The lowering gives such a spawn no arguments (spawn_args.rs ▸
+        // spawn_late stores them through `wRefAt`), so this guards LIR
+        // the lowering does not make.
         Op::Spawn {
             args,
             live_temps: None,
