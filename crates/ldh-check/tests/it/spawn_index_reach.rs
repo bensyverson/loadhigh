@@ -173,7 +173,9 @@ fn a_default_in_a_when_trigger_is_followed() {
     assert_eq!(all(&src), [NOT_IN_BONUS]);
 }
 
-/// A scene's `map` index is code run at its start.
+/// A scene's `map` index is code run at its start. It runs outside every
+/// trail, so the proc the default calls is D-PROC-IN-EXPRESSION there as
+/// well (leaf `ouYbuq`); the index still follows the default's spawn.
 #[test]
 fn a_default_in_a_maps_index_is_followed() {
     let src = coin(
@@ -185,7 +187,13 @@ fn a_default_in_a_maps_index_is_followed() {
         "tiles ts (empty)\nmap one cell 8 legend { '.': empty } \"\"\"\n....\n\"\"\"\nlet LEVELS = [one, one]\nactor Coin",
         1,
     );
-    assert_eq!(all(&src), [NOT_IN_BONUS]);
+    assert_eq!(
+        all(&src),
+        [
+            NOT_IN_BONUS,
+            "D-PROC-IN-EXPRESSION make() in the default of Q.b would run in scene Bonus's map index, outside every trail"
+        ]
+    );
 }
 
 /// W-KIND-NEVER-SPAWNED reads the same index: Spark is spawned only

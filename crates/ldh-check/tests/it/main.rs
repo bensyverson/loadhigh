@@ -137,6 +137,7 @@ mod paren_shown;
 mod part_remedies;
 mod pool_param_gaps;
 mod pool_type_place;
+mod proc_at_scene_start;
 mod proc_in_hole;
 mod proc_outside_bodies;
 mod protocol_pin;

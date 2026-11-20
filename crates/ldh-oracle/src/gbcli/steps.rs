@@ -95,7 +95,15 @@ impl Steps {
         serve: &mut Serve,
         plan: &Plan,
     ) -> Result<TraceRecord, HarnessError> {
-        serve.call(Op::PowerCycle(PowerCycleArgs::default()))?;
+        let body = serve.call(Op::PowerCycle(PowerCycleArgs::default()))?;
+        // gbcli keeps the held keys across a cycle of the same ROM, but a
+        // cycle into another build (a test's ROM swapped for the start
+        // scene's, ldh test_rom.rs) starts a machine that carries only the
+        // battery, its keys up: the next tick presses again what the run
+        // still holds (leaf `Oip0GD`).
+        if body.power_cycle.as_ref().is_some_and(|p| p.rom_rebuilt) {
+            self.held.clear();
+        }
         let mut args = plan.ready();
         args.read = plan.reads();
         let (record, _, _) = boundary_run(serve, plan, 0, args)?;

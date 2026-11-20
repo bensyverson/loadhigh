@@ -15,7 +15,9 @@
 //! test ends; `lag` from the frames gbcli counted at the ticks' stops. A
 //! test `in` another scene than `start` runs on a ROM built to power on
 //! there, and its `power_cycle` swaps the session's copy of that ROM for
-//! the start scene's (see `power_cycle`).
+//! the start scene's (see `power_cycle`); gbcli boots that build with its
+//! keys up, so the next tick presses again the buttons the test still
+//! holds (ldh-oracle steps.rs ▸ `Steps::power_cycle`).
 
 use std::path::{Path, PathBuf};
 

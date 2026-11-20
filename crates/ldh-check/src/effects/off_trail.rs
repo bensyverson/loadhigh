@@ -14,8 +14,10 @@
 //!
 //! In a body only the defaults its constructions and calls leave out
 //! count: a proc called there is D-PROC-IN-EXPRESSION, and a `fn` reaches
-//! no such statement (D-FN-IMPURE). Walked alone, every call counts, since
-//! no rule refuses a proc called in a map index or a legend argument.
+//! no such statement (D-FN-IMPURE). Walked alone, every call counts: a
+//! proc called in a map index or a legend argument, directly or through a
+//! default left out there, is D-PROC-IN-EXPRESSION too (decl_calls.rs,
+//! leaf `ouYbuq`), but only this report names the `goto` it reaches.
 //!
 //! Not roots: `wait N`'s count and every other statement's expression are
 //! evaluated by the statement, on its trail (question 352); a raster
@@ -24,7 +26,7 @@
 //! constant; a test's statements are not scene code.
 
 use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{Arg, Expr, ItemKind, Node};
+use ldh_syntax::ast::{Expr, ItemKind, Node};
 
 use super::body::{Body, BodyKind};
 use super::callables::Context;
@@ -34,6 +36,7 @@ use super::env::Env;
 use super::local::{Local, local};
 use super::starts::{alone, scene_default};
 use super::walk::preorder;
+use crate::decl_calls::scene_start_exprs;
 use crate::program::CheckedProgram;
 
 /// A handler's condition, as a report names it.
@@ -153,30 +156,14 @@ pub(super) fn detached<'a>(env: &Env<'a>, program: &CheckedProgram<'a>) -> Vec<D
             let Some(name) = item.name().map(|n| n.text) else {
                 continue;
             };
-            let node = Node::new(item.syntax(), item.source_text());
-            let exprs: Vec<(Node<'a>, &'static str)> = match item.kind {
-                // A setting stands in the scene's body, beside its fields,
-                // handlers and script, whose statements hold none.
-                ItemKind::Scene => preorder(node, |n| {
-                    !matches!(
-                        n.kind(),
-                        NodeKind::Handler | NodeKind::Field | NodeKind::Block
-                    ) && Expr::cast(n).is_none()
-                })
-                .into_iter()
-                .filter(|c| c.kind() == NodeKind::MapDecl)
-                .flat_map(|d| d.children().filter(|c| Expr::cast(*c).is_some()))
-                .map(|e| (e, MAP_INDEX))
-                .collect(),
-                ItemKind::Map => preorder(node, |_| true)
-                    .into_iter()
-                    .filter(|d| d.kind() == NodeKind::LegendEntry)
-                    .filter_map(|d| d.child(NodeKind::Args))
-                    .flat_map(|a| a.children().filter_map(Arg::cast))
-                    .filter_map(|a| a.value().map(|v| (v.syntax(), LEGEND)))
-                    .collect(),
+            let place = match item.kind {
+                ItemKind::Scene => MAP_INDEX,
+                ItemKind::Map => LEGEND,
                 _ => continue,
             };
+            let exprs = scene_start_exprs(&item)
+                .into_iter()
+                .map(|(_, e)| (e, place));
             let label = format!(
                 "{} {name}",
                 if item.kind == ItemKind::Scene {

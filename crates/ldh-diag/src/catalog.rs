@@ -134,7 +134,9 @@ catalog! {
         "let {local} = {call} on the line before (fix hoists it); a proc is a statement or a whole right-hand side",
         [("call", "rand(0, 1)"), ("expr", "if rand(0, 1) == 0 { … }"), ("local", "r")],
         also "{call} in the default of {field} would run at power-on, when var {var} starts, outside every trail",
-        [("call", "bump()"), ("field", "Q.a"), ("var", "q"), ("local", "v")];
+        [("call", "bump()"), ("field", "Q.a"), ("var", "q"), ("local", "v")],
+        also "{call} in the default of {field} would run in {place}, outside every trail",
+        [("call", "bump()"), ("field", "Q.a"), ("place", "scene P's map index"), ("local", "v")];
     InoutInTask = "D-INOUT-IN-TASK", Never,
         "task {task} takes inout {param}: {ty}; a task would hold the caller's address across a wait",
         "take the value, or pass the actor itself",

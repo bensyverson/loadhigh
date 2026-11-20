@@ -1,7 +1,8 @@
 //! D-PROC-IN-EXPRESSION where no body stands: an actor's or scene's field
 //! default, a parameter's default, a top-level `var`'s initializer and a
-//! raster band's value (leaf `FmVzKb`). The effect pass walks bodies only,
-//! so none of these was judged.
+//! raster band's value (leaf `FmVzKb`), a scene's `map LEVELS[i]` index
+//! and a map legend spawn's argument (leaf `ouYbuq`). The effect pass
+//! walks bodies only, so none of these was judged.
 //!
 //! A proc call (`rand` included) or a ring's pop inside a larger
 //! expression is never a statement or the whole right-hand side of a `let`
@@ -28,6 +29,14 @@
 //! rv108 F6), once per `var` and call, the call labeled. Such a `fn` is
 //! D-FN-IMPURE too, at its construction (effects/starts.rs).
 //!
+//! A scene's map index and a legend spawn's argument run at the scene's
+//! start, outside every trail, and a band as the screen is drawn, so a
+//! proc there is refused even as the whole value, and one a record's or
+//! payload's default left out there reaches, directly or through a `fn`,
+//! is refused at the construction or call that reaches it, as at a `var`'s
+//! start, with 08's third wording (leaf `ouYbuq`). One that reaches a
+//! `goto` is D-DEFAULT-NEEDS-TRAIL as well (effects/off_trail.rs).
+//!
 //! A top-level `let` is evaluated at compile time, so a proc there is
 //! D-LET-NOT-CONSTANT's, and a hole of a top-level `let`'s or `var`'s
 //! template is const_let.rs's; neither is reported here. A proc that
@@ -38,12 +47,13 @@ use std::collections::HashSet;
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{Item, ItemKind, Node};
+use ldh_syntax::ast::{Arg, Expr, Item, ItemKind, Node};
 
 use crate::const_let::{TOP_PROC_REMEDY, descendants, hole_callee};
+use crate::effects::walk::preorder;
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::start_reach::{Defaults, Of};
-use crate::start_walk::{Body, Found, Reach, Visits};
+use crate::start_walk::{Body, Found, Reach, Root, Visits};
 use crate::symbols::{Def, FieldSig};
 use crate::tile_handles::label;
 use crate::ty::Ty;
@@ -67,6 +77,10 @@ const RECORD_REMEDY: &str =
 
 const BAND_REMEDY: &str = "a band is fn-pure: compute the value in a script, keep it in a var, and name the var in the band";
 
+const MAP_INDEX_REMEDY: &str = "the index is evaluated at the scene's start, outside every trail: compute it in a script before the goto, keep it in a var, and name the var here";
+
+const LEGEND_REMEDY: &str = "the argument is evaluated at the scene's start, outside every trail: pass a constant, and set the field in the actor's script";
+
 /// Where an expression no body holds stands.
 #[derive(Clone, Copy)]
 enum Place<'a> {
@@ -82,6 +96,10 @@ enum Place<'a> {
         name: &'a str,
     },
     Band,
+    /// A scene's `map LEVELS[i]` index.
+    MapIndex,
+    /// A map legend spawn's argument.
+    Legend,
 }
 
 /// The diagnostics of every such expression in `program`.
@@ -98,19 +116,18 @@ pub(crate) fn check<'a>(
         for item in parse.file().items() {
             for (decl, value, place) in values(&item) {
                 out.extend(calls_in(program, file, &item, decl, value, place));
+                // A `var`'s start is walked from its item below: its
+                // initializer, or with none its type's defaults.
+                if matches!(place, Place::Band | Place::MapIndex | Place::Legend) {
+                    let calls = start_calls_of(&mut calls, program, defaults, reach);
+                    let found = reached(reach, calls, reach.expr_roots(file, value));
+                    out.extend(off_trail_calls(
+                        program, defaults, file, &item, found, place,
+                    ));
+                }
             }
             if item.kind == ItemKind::Var {
-                let calls = calls.get_or_insert_with(|| {
-                    let own = reach.own(|body, file, node| {
-                        let Body::Default(i) = body else { return None };
-                        (!matches!(defaults.list[i].of, Of::Param { .. })
-                            && node.kind() == NodeKind::CallExpr
-                            && writes_from_an_expression(program, file, node, &[]))
-                        .then(|| (file, node.range()))
-                    });
-                    let any = reach.reachable_max(|i| (!own[i].is_empty()).then_some(()));
-                    (own, any, reach.visits())
-                });
+                let calls = start_calls_of(&mut calls, program, defaults, reach);
                 out.extend(start_calls(program, defaults, reach, calls, file, &item));
             }
         }
@@ -130,31 +147,14 @@ fn start_calls<'a>(
     program: &CheckedProgram<'a>,
     defaults: &Defaults<'a>,
     reach: &Reach<'_, 'a>,
-    (own, any, visits): &mut StartCalls<'a>,
+    calls: &mut StartCalls<'a>,
     file: usize,
     item: &Item<'a>,
 ) -> Vec<Diagnostic> {
     let Some(var) = item.binding().and_then(|b| b.name()).map(|n| n.text) else {
         return Vec::new();
     };
-    let mut found = Vec::new();
-    let mut seen = HashSet::new();
-    visits.begin();
-    for root in reach.roots(file, item) {
-        reach.walk(
-            visits,
-            &root.reached,
-            |b| any[b].is_some(),
-            |b| {
-                for f in &own[b] {
-                    let Body::Default(i) = f.body else { continue };
-                    if seen.insert(f.key) {
-                        found.push((root.root, f.key, (i, f.node)));
-                    }
-                }
-            },
-        );
-    }
+    let found = reached(reach, calls, reach.roots(file, item));
     let parse = &program.files[file];
     found
         .into_iter()
@@ -177,6 +177,107 @@ fn start_calls<'a>(
         .collect()
 }
 
+/// The program's [`StartCalls`], found the first time a start needs them.
+fn start_calls_of<'c, 'a>(
+    calls: &'c mut Option<StartCalls<'a>>,
+    program: &CheckedProgram<'a>,
+    defaults: &Defaults<'a>,
+    reach: &Reach<'_, 'a>,
+) -> &'c mut StartCalls<'a> {
+    calls.get_or_insert_with(|| {
+        let own = reach.own(|body, file, node| {
+            let Body::Default(i) = body else { return None };
+            (!matches!(defaults.list[i].of, Of::Param { .. })
+                && node.kind() == NodeKind::CallExpr
+                && writes_from_an_expression(program, file, node, &[]))
+            .then(|| (file, node.range()))
+        });
+        let any = reach.reachable_max(|i| (!own[i].is_empty()).then_some(()));
+        (own, any, reach.visits())
+    })
+}
+
+/// A proc call in a record's or payload's default that a start reaches:
+/// the range of the root through which it runs, the call's key, and the
+/// default's index with the call's node.
+type Reached<'a> = ((usize, usize), Call, (usize, Node<'a>));
+
+/// Each proc call or ring pop in a record's or payload's default that
+/// `roots` reach, once each, in the order the roots reach them.
+fn reached<'a>(
+    reach: &Reach<'_, 'a>,
+    (own, any, visits): &mut StartCalls<'a>,
+    roots: Vec<Root<'a>>,
+) -> Vec<Reached<'a>> {
+    let mut found = Vec::new();
+    let mut seen = HashSet::new();
+    visits.begin();
+    for root in roots {
+        reach.walk(
+            visits,
+            &root.reached,
+            |b| any[b].is_some(),
+            |b| {
+                for f in &own[b] {
+                    let Body::Default(i) = f.body else { continue };
+                    if seen.insert(f.key) {
+                        found.push((root.root, f.key, (i, f.node)));
+                    }
+                }
+            },
+        );
+    }
+    found
+}
+
+/// D-PROC-IN-EXPRESSION, 08's third wording, at each construction or call
+/// in an expression at `place` of `item` in `file` that reaches a proc in
+/// a record's or payload's default (`found`): a scene's map index and a
+/// legend spawn's argument run at the scene's start, and a band as the
+/// screen is drawn, each outside every trail, as a `var`'s start does
+/// (leaf `ouYbuq`).
+fn off_trail_calls<'a>(
+    program: &CheckedProgram<'a>,
+    defaults: &Defaults<'a>,
+    file: usize,
+    item: &Item<'a>,
+    found: Vec<Reached<'a>>,
+    place: Place<'a>,
+) -> Vec<Diagnostic> {
+    let name = item.name().map_or("", |n| n.text);
+    let place = match place {
+        Place::MapIndex => format!("scene {name}'s map index"),
+        Place::Legend => format!("a legend spawn's argument in map {name}"),
+        _ => format!("a band of raster {name}"),
+    };
+    let parse = &program.files[file];
+    found
+        .into_iter()
+        .map(|(root, (call_file, (s, e)), (i, call))| {
+            let d = &defaults.list[i];
+            let field = d.field().unwrap_or_default();
+            Diagnostic::from_catalog_alternative(
+                Code::ProcInExpression,
+                1,
+                parse.span(root.0, root.1),
+                &[
+                    ("call", call.text()),
+                    ("field", &field),
+                    ("place", &place),
+                    ("local", "v"),
+                ],
+            )
+            .expect("08's third wording for D-PROC-IN-EXPRESSION")
+            .with_remedy(format!(
+                "set {field} to a constant in the construction, and call {} in a script",
+                call.text()
+            ))
+            .with_label(program.files[call_file].span(s, e), d.describe())
+            .with_item(label(item, root.0))
+        })
+        .collect()
+}
+
 /// Each expression of `item` that no body holds: the declaration that
 /// holds it (quoted by the message), the expression, and where it stands.
 fn values<'a>(item: &Item<'a>) -> Vec<(Node<'a>, Node<'a>, Place<'a>)> {
@@ -188,6 +289,12 @@ fn values<'a>(item: &Item<'a>) -> Vec<(Node<'a>, Node<'a>, Place<'a>)> {
                     out.push((f.0, d.syntax(), Place::Field { name: name.text }));
                 }
             }
+            let starts = scene_start_exprs(item).into_iter();
+            out.extend(starts.map(|(decl, e)| (decl, e, Place::MapIndex)));
+        }
+        ItemKind::Map => {
+            let starts = scene_start_exprs(item).into_iter();
+            out.extend(starts.map(|(decl, e)| (decl, e, Place::Legend)));
         }
         ItemKind::Record => {
             for f in item.record_fields() {
@@ -235,6 +342,41 @@ fn values<'a>(item: &Item<'a>) -> Vec<(Node<'a>, Node<'a>, Place<'a>)> {
         _ => {}
     }
     out
+}
+
+/// The expressions of scene or map `item` that run at a scene's start,
+/// each with the declaration that holds it: a scene's `map LEVELS[i]`
+/// index, in its `map` setting, and a map legend spawn's arguments, in
+/// its legend entry (ldh-interp lifecycle.rs, legend.rs). Empty for any
+/// other item.
+pub(crate) fn scene_start_exprs<'a>(item: &Item<'a>) -> Vec<(Node<'a>, Node<'a>)> {
+    let node = Node::new(item.syntax(), item.source_text());
+    match item.kind {
+        // A setting stands in the scene's body, beside its fields,
+        // handlers and script, whose statements hold none.
+        ItemKind::Scene => preorder(node, |n| {
+            !matches!(
+                n.kind(),
+                NodeKind::Handler | NodeKind::Field | NodeKind::Block
+            ) && Expr::cast(n).is_none()
+        })
+        .into_iter()
+        .filter(|c| c.kind() == NodeKind::MapDecl)
+        .flat_map(|d| {
+            d.children()
+                .filter(|c| Expr::cast(*c).is_some())
+                .map(move |e| (d, e))
+        })
+        .collect(),
+        ItemKind::Map => preorder(node, |_| true)
+            .into_iter()
+            .filter(|d| d.kind() == NodeKind::LegendEntry)
+            .filter_map(|d| Some((d, d.child(NodeKind::Args)?)))
+            .flat_map(|(d, a)| a.children().filter_map(Arg::cast).map(move |a| (d, a)))
+            .filter_map(|(d, a)| a.value().map(|v| (d, v.syntax())))
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// D-PROC-IN-EXPRESSION at each proc call and ring pop in `value`, held by
@@ -447,5 +589,7 @@ fn remedy(place: Place<'_>, value: &str) -> String {
             format!("start {name} at a constant and set it in a script: {name} = {value}")
         }
         Place::Band => BAND_REMEDY.to_owned(),
+        Place::MapIndex => MAP_INDEX_REMEDY.to_owned(),
+        Place::Legend => LEGEND_REMEDY.to_owned(),
     }
 }

@@ -119,10 +119,24 @@ fn a_wait_until_in_a_handler_is_refused() {
 
 const MAPS: &str = "tiles ts (empty)\nmap l1 cell 8 legend { '.': empty } \"\"\"\n.\n\"\"\"\nmap l2 cell 8 legend { '.': empty } \"\"\"\n.\n\"\"\"\nlet LEVELS = [l1, l2]\n";
 
+/// The proc the default calls is D-PROC-IN-EXPRESSION there too, as at a
+/// `var`'s start (leaf `ouYbuq`); only this report names the `goto`.
+fn proc_in_start(line: u32, col: u32, place: &str) -> String {
+    format!(
+        "{line}:{col} D-PROC-IN-EXPRESSION: leave() in the default of Q.b would run in {place}, outside every trail | set Q.b to a constant in the construction, and call leave() in a script"
+    )
+}
+
 #[test]
 fn a_scenes_map_index_is_refused() {
     let src = format!("{MAPS}scene P {{\n  map LEVELS[Q().b - 1]\n  loop {{ yield }}\n}}\n");
-    assert_eq!(all(&src), [refused(27, 14, "Q()", "a scene's map index")]);
+    assert_eq!(
+        all(&src),
+        [
+            refused(27, 14, "Q()", "a scene's map index"),
+            proc_in_start(27, 14, "scene P's map index")
+        ]
+    );
 }
 
 /// A proc called in the index whole reaches the `goto` itself.
@@ -143,7 +157,10 @@ fn a_legend_spawns_argument_is_refused() {
     let src = LEGEND.replace("ARG", "Q().b");
     assert_eq!(
         all(&src),
-        [refused(23, 59, "Q()", "a legend spawn's argument")]
+        [
+            refused(23, 59, "Q()", "a legend spawn's argument"),
+            proc_in_start(23, 59, "a legend spawn's argument in map lvl")
+        ]
     );
 }
 

@@ -4,8 +4,8 @@
 use std::path::Path;
 
 use ldh_interp::{
-    Companion, Control, Observation, RomOutcome, STEPS_PER_TICK, TestOptions, TestReport,
-    run_tests_on,
+    Companion, Control, Observation, RomOutcome, STEPS_PER_TICK, TestOptions, TestOutcome,
+    TestReport, run_tests_on,
 };
 use ldh_ir::{Button, Layout, TraceRecord};
 
@@ -98,27 +98,38 @@ fn beside_lying(
 }
 
 /// A button held across a power cycle: gbcli keeps the key held; the
-/// interpreter's harness keeps it held.
+/// interpreter's harness keeps it held (07 ▸ `ldh test`: a button held by
+/// `hold … until` before a `release` stays held across it, since a power
+/// cycle lifts no finger). `press` and `hold … for` let go after their
+/// ticks, so neither holds a button into the cycle (leaf `Oip0GD`: the
+/// probe once pressed, and both sides rightly counted 0). Power-on starts
+/// with no previous sample, so the held button is a press on the first
+/// tick after the cycle, and only then (04 ▸ Phase 1 latches input).
 const EDGE: &str = "game G { target: dmg, edition: 1 }
 var down: u8 = 0
+var edges: u8 = 0
 var n: u8 = 0
 scene S {
   every frame {
     n +%= 1
     if held.a { down +%= 1 }
+    if pressed.a { edges +%= 1 }
   }
   loop { yield }
 }
 start S
 test E \"held across a cycle\" {
-  hold a for 3
-  press a
+  hold a until down >= 2 within 5
+  expect down == 2 && edges == 1
   power_cycle
-  tick 3
-  expect down == 3
+  expect down == 0 && edges == 0
+  tick 1
+  expect down == 1 && edges == 1
+  tick 2
+  expect down == 3 && edges == 1
   release a
   tick 2
-  expect down == 3
+  expect down == 3 && edges == 1
 }
 ";
 
@@ -128,6 +139,7 @@ fn a_button_held_through_a_power_cycle_agrees() {
         eprintln!("skipped: no gbcli");
         return;
     };
+    assert_eq!(r[0].outcome, TestOutcome::Passed, "{:?}", r[0]);
     assert_eq!(r[0].rom, Some(RomOutcome::Agreed), "{:?}", r[0]);
 }
 
@@ -243,24 +255,32 @@ test K \"cycle in B keeps the save\" in B {
 ";
 
 /// A button held across a cycle from another scene: the held key is
-/// compared at every tick after it, as in EDGE.
+/// compared at every tick after it, as in EDGE, and counted in the start
+/// scene the cycle powers on in, a press on its first tick.
 const OTHER_HELD: &str = "game G { target: dmg, edition: 1 }
 var down: u8 = 0
+var edges: u8 = 0
+var inb: u8 = 0
 scene A {
-  every frame { if held.a { down +%= 1 } }
+  every frame {
+    if held.a { down +%= 1 }
+    if pressed.a { edges +%= 1 }
+  }
   loop { yield }
 }
 scene B {
+  every frame { if held.a { inb +%= 1 } }
   loop { yield }
 }
 start A
 test H \"held across a cycle in B\" in B {
-  hold a for 3
-  press a
+  hold a until inb >= 2 within 5
   power_cycle
   tick 3
+  expect down == 3 && edges == 1 && inb == 0
   release a
   tick 2
+  expect down == 3 && edges == 1
 }
 ";
 
@@ -270,7 +290,9 @@ fn a_button_held_through_a_power_cycle_in_another_scene_agrees() {
         eprintln!("skipped: no gbcli");
         return;
     };
-    assert_eq!(v["result"]["tests"][0]["rom"]["status"], "pass", "{v}");
+    let t = &v["result"]["tests"][0];
+    assert_eq!(t["interp_status"], "pass", "{v}");
+    assert_eq!(t["rom"]["status"], "pass", "{v}");
 }
 
 #[test]

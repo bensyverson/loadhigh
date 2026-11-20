@@ -403,17 +403,31 @@ impl<'p, 'a> Reach<'p, 'a> {
                     .collect(),
             }];
         };
+        self.run_roots(file, init.syntax(), true)
+    }
+
+    /// The steps of expression `expr` in `file`, run where no body holds
+    /// it and not at power-on: a scene's map index or a legend spawn's
+    /// argument at the scene's start, a raster band as the screen is
+    /// drawn. A `var` it reads may have been written since its start.
+    pub fn expr_roots(&self, file: usize, expr: Node<'a>) -> Vec<Root<'a>> {
+        self.run_roots(file, expr, false)
+    }
+
+    /// Each node of `expr` that runs, as [`Reach::roots`] reads an
+    /// initializer; a `var` read as it stands there when `dated`.
+    fn run_roots(&self, file: usize, expr: Node<'a>, dated: bool) -> Vec<Root<'a>> {
         let mut out = Vec::new();
         self.walker().walk(
             file,
-            init.syntax(),
+            expr,
             Mode::Run,
             |t, l| self.has_row(t, l),
             |m| {
                 out.push(Root {
                     root: m.node.range(),
                     node: Some(m.node),
-                    reached: self.edges(file, &m, true),
+                    reached: self.edges(file, &m, dated),
                 });
             },
         );
