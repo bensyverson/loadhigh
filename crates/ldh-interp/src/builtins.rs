@@ -131,6 +131,9 @@ impl<'a> Exec<'_, 'a> {
                     self.props_at(m, cx, cy, at)
                 }
             }
+            (Builtin::ScrollXAt | Builtin::ScrollYAt, [line]) => {
+                self.scroll_at(b == Builtin::ScrollXAt, line.int(at)?, result()?)
+            }
             (Builtin::Restore, [slot]) => self.restore_slot(slot, at),
             (Builtin::HasSave, [slot]) => self.has_save(slot, at),
             _ => Err(Unsupported::new("this built-in call", at).into()),

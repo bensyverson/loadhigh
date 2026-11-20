@@ -92,11 +92,25 @@ pub(crate) struct Model<'a> {
     pub killable: Vec<bool>,
     /// Per callable: whether a call of it is lowered in place (placed.rs).
     pub placed: Vec<bool>,
+    /// Why each `for` over an array or a table that could not be
+    /// rewritten (for_arrays.rs) is refused, by the `for`'s origin.
+    pub for_refusals: crate::for_arrays::Refusals,
 }
 
 impl<'a> Model<'a> {
     pub fn new(checked: &'a ldh_check::Checked<'_>) -> Result<Self, LowerError> {
         let p = checked.runnable().ok_or(LowerError::NotRunnable)?;
+        Self::over(checked, p, &Default::default())
+    }
+
+    /// The model of `p`, which is the checked program's typed AST or the
+    /// lowering's rewrite of it (for_arrays.rs): the checker's facts are
+    /// keyed by body spans, which a rewrite keeps.
+    pub fn over(
+        checked: &'a ldh_check::Checked<'_>,
+        p: &'a ast::Program,
+        refused: &crate::for_arrays::Refusals,
+    ) -> Result<Self, LowerError> {
         let kinds = in_order(&p.kinds, |k| &k.origin)
             .into_iter()
             .map(|i| ast::KindId(i as u32))
@@ -144,6 +158,7 @@ impl<'a> Model<'a> {
             effectful_defaults: crate::pinned::effectful_defaults(p),
             killable: Vec::new(),
             placed: Vec::new(),
+            for_refusals: refused.clone(),
         };
         m.refs = crate::refs::RefForm::of(&m);
         m.killable = crate::kills::killable(&m);

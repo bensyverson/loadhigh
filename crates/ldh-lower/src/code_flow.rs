@@ -211,10 +211,11 @@ impl Lower<'_> {
                 let kinds = crate::protocols::conformers(self.m, *protocol);
                 (item, None, self.walk_groups(&kinds, o)?)
             }
-            _ => {
-                return Err(
-                    self.unsupported("this `for` (only over a range, a pool or a protocol)", o)
-                );
+            // A walk over an array or a table that for_arrays.rs left as it
+            // was, for its reason.
+            ast::ForSource::Elements { .. } | ast::ForSource::Table { .. } => {
+                let why = self.m.for_refusals.get(o).copied();
+                return Err(self.unsupported(why.unwrap_or("this `for` over an array"), o));
             }
         };
         if self.item.is_some() {

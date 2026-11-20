@@ -48,7 +48,11 @@ fn lower_once(
     parts: &[lir::PartsArt],
     picture_art: &[lir::PictureArt],
 ) -> Result<lir::Program, LowerError> {
-    let m = Model::new(checked)?;
+    let rewritten = checked.runnable().and_then(crate::for_arrays::rewrite);
+    let m = match &rewritten {
+        Some((p, refused)) => Model::over(checked, p, refused)?,
+        None => Model::new(checked)?,
+    };
     crate::settings::refuse_unbuilt(&m)?;
     crate::saves::refuse_unsaveable(&m)?;
     crate::seamless::refuse_unbuilt(&m)?;

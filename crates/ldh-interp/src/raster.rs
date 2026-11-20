@@ -20,7 +20,7 @@ use ldh_ir::ast::{RasterTarget, SceneSetting};
 use ldh_ir::{BandLine, RawValue};
 use ldh_tables::{Scalar, Value};
 
-use crate::error::{R, Unsupported};
+use crate::error::{DebugCheck, R, Unsupported};
 use crate::exec::{Exec, Running};
 use crate::memory::{OwnerId, World};
 use crate::model::Model;
@@ -48,6 +48,32 @@ impl Bands {
             scroll_y: vec![None; lines],
             show: vec![None; lines],
         }
+    }
+}
+
+impl Exec<'_, '_> {
+    /// `scroll_x_at(line)` (`x`) or `scroll_y_at(line)` in a test (07 ▸
+    /// Test statements): the scroll screen line `line` is drawn with, a
+    /// shown band's value on it, else the camera's, the scene's own, as
+    /// the framebuffer draws it (frame.rs); a line past the screen's last
+    /// is a bounds check, since none is drawn there.
+    pub(crate) fn scroll_at(&self, x: bool, line: i64, ty: Scalar) -> R<Val> {
+        let bands = &self.world.bands;
+        let per_line = if x { &bands.scroll_x } else { &bands.scroll_y };
+        let len = usize::from(self.model.profile().screen.height_px());
+        let l = usize::try_from(line)
+            .ok()
+            .filter(|&l| l < len)
+            .ok_or(DebugCheck::Bounds { index: line, len })?;
+        let (cx, cy) = crate::oam::camera_px(&self.world.camera);
+        let own = if x { cx } else { cy };
+        // The register is the camera's low byte: the map wraps at 256.
+        let v = per_line
+            .get(l)
+            .copied()
+            .flatten()
+            .unwrap_or_else(|| own.rem_euclid(256) as u8);
+        Ok(Val::Num(Value::new(i64::from(v), ty)))
     }
 }
 

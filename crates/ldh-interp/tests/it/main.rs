@@ -82,6 +82,7 @@ mod rv145_probes;
 mod rv157_probes;
 mod rv165_probes;
 mod rv170_probes;
+mod scroll_at;
 mod sin_calls;
 
 mod rv171_probes;

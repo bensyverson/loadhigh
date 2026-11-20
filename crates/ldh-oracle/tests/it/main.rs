@@ -26,6 +26,7 @@ mod default_stops;
 mod dir_temps;
 mod edits_maps;
 mod emit_tear_rom;
+mod for_tables;
 mod gb_rows;
 mod gb_track;
 mod gb_track_rules;
