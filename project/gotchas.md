@@ -295,3 +295,11 @@ When a checker rule makes an interpreter stop or a lowering refusal unreachable,
 ## 2026-11-20 — SM83 `jr` range breaks silently as hand-written asm grows
 
 Adding code to textstore.asm and saves.asm pushed `jr` targets past ±127 bytes; the error names a line only in the generated main.asm. Prefer `jp` in a routine's dispatch and in branches that skip over growing blocks. To see the measuring (banked) build's assembly, which is the only one that showed an HRAM overflow, `emit_asm` has no switch yet.
+
+## 2026-11-20 — rule: `agents update --all` and `make sync` do nothing, silently, with an empty registry
+
+After the move to a new machine `~/.config/agents/repos` did not exist, so `--all` visited no repo and exited 0 with no output, and the rollout looked done. `agents init` in an already-managed repo only registers it (every other step reports "already"); `agents status --all` printing nothing is the tell. The tool could warn when the registry is empty or missing.
+
+## 2026-11-20 — rule: the delegation module's template needs the subagent module, which `agents update` does not enable
+
+After the pin moved to db175a70, delegation.md's briefing template says "First read project/agents/subagent.md", but that file is the separate `subagent` module and this repo did not enable it, so the brief pointed at nothing. Enabled with `agents add subagent` (2026-11-20). `agents update` could enable a module that an enabled one now depends on, or `agents check` could flag the dangling reference.
