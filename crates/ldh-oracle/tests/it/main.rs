@@ -27,6 +27,7 @@ mod halt_windows;
 mod hud;
 mod hud_lag;
 mod inout_cursors;
+mod lang_actor_forms;
 mod lang_actors;
 mod lang_arith;
 mod lang_array_args;
@@ -37,6 +38,7 @@ mod lang_ranges;
 mod lang_record_arrays;
 mod lang_repeat;
 mod lang_shifts;
+mod lang_spawn_values;
 mod lang_spills;
 mod lang_unions;
 

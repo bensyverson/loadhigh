@@ -337,8 +337,8 @@ pub fn writes(op: &Op) -> Vec<Operand> {
         | Op::PropsAt { dst, .. }
         | Op::TileAt { dst, .. }
         | Op::LoadAt { dst, .. } => vec![dst.clone()],
-        Op::Spawn { ok: Some(ok), .. }
-        | Op::RingPop { ok, .. }
+        Op::Spawn { ok, at, .. } => ok.iter().chain(at).cloned().collect(),
+        Op::RingPop { ok, .. }
         | Op::Restore { ok: Some(ok), .. }
         | Op::HasSave { dst: ok, .. }
         | Op::PartPending { dst: ok, .. }
@@ -402,8 +402,12 @@ pub fn all_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand)) {
         | Op::PropsAt { dst, .. }
         | Op::TileAt { dst, .. }
         | Op::LoadAt { dst, .. } => f(dst),
-        Op::Spawn { ok: Some(ok), .. }
-        | Op::RingPop { ok, .. }
+        Op::Spawn { ok, at, .. } => {
+            for o in ok.iter_mut().chain(at.iter_mut()) {
+                f(o);
+            }
+        }
+        Op::RingPop { ok, .. }
         | Op::Restore { ok: Some(ok), .. }
         | Op::HasSave { dst: ok, .. }
         | Op::PartPending { dst: ok, .. }

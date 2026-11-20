@@ -115,6 +115,10 @@ pub(crate) fn lower_trail(
     }
     let entry = l.new_block(o);
     l.enter(entry);
+    // An `on E(x, …)`'s binders, before its `when` reads them.
+    if let Some((e, binders)) = crate::payloads::handler_binders(m.p, o) {
+        l.bind_payload(o, e, binders)?;
+    }
     // A waiting `on press`'s idle resume is its edge block (T9).
     let edge: Option<(ast::ButtonSet, Button)> = match t.trigger {
         Trigger::Press(b) if !t.is_d() => Some((ast::ButtonSet::Pressed, b)),

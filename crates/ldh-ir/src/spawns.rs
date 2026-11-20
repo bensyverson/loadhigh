@@ -294,7 +294,7 @@ impl<'p> SceneWalk<'p> {
 
 /// The spawn statement `s` makes itself, and every spawn among its own
 /// expressions (a `let`'s, an `if let`'s or a `guard let`'s value).
-fn spawns_of<'p>(s: &'p ast::Stmt, f: &mut dyn FnMut(&'p ast::Spawn)) {
+pub fn spawns_of<'p>(s: &'p ast::Stmt, f: &mut dyn FnMut(&'p ast::Spawn)) {
     if let StmtKind::Spawn { spawn, .. } = &s.kind {
         f(spawn);
     }

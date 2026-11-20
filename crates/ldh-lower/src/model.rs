@@ -361,10 +361,9 @@ impl<'a> Model<'a> {
                 return Err(unsupported("an `every` past 65,534 frames"));
             }
             ast::Trigger::Every(n) => (format!("every {n}"), Trigger::Every(*n), vec![]),
-            ast::Trigger::Event { event, binders } => {
-                if !binders.is_empty() {
-                    return Err(unsupported("an event's payload"));
-                }
+            // The payload's binders are bound at the handler's entry
+            // (payloads.rs), not kept as `on hit`'s are.
+            ast::Trigger::Event { event, .. } => {
                 let name = &self.p.events[event.index()].name;
                 (
                     format!("on {name}"),

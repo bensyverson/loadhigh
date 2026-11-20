@@ -37,11 +37,14 @@ macro_rules! visit {
                             f(dst);
                             $cond(cond, f);
                         }
-                        Op::Spawn { args, ok, .. } => {
+                        Op::Spawn { args, ok, at, .. } => {
                             for (_, o) in args {
                                 f(o);
                             }
                             if let Some(o) = ok {
+                                f(o);
+                            }
+                            if let Some(o) = at {
                                 f(o);
                             }
                         }

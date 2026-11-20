@@ -275,13 +275,21 @@ impl Statics {
             word(name, bytes, &mut at);
         }
         // The pointer a stored reference's generation test reads through
-        // when its place is not at a fixed address (refs.rs), and a
-        // script-held reference's field accesses (script_refs.rs).
-        if m.refs == crate::refs::RefForm::Checked || crate::script_refs::any(p) {
+        // when its place is not at a fixed address (refs.rs), a
+        // script-held reference's field accesses (script_refs.rs), and a
+        // pool's `first` or a spawn's reference (pool_values.rs).
+        if m.refs == crate::refs::RefForm::Checked
+            || crate::script_refs::any(p)
+            || crate::pool_values::needs_scratch(p)
+        {
             word(crate::refs::REF_AT.to_owned(), 2, &mut at);
         }
         for &e in &m.events {
             word(format!("wEv_{}", p.events[e.index()].name), 3, &mut at);
+        }
+        // Each event's payload words (payloads.rs).
+        for (name, bytes) in crate::payloads::words(m)? {
+            word(name, bytes, &mut at);
         }
         let camera = crate::camera::place(m, &mut |n, b| word(n, b, &mut at));
         crate::ends::refuse_stored_refs(m)?;
@@ -302,6 +310,11 @@ impl Statics {
             vars.insert(g.0, slot);
         }
         vars.extend(power_on.cells(m, &mut |n, b| word(n, b, &mut at)));
+        // Each `rng`'s stream word, seeded at power-on as a `var` starts
+        // (rand_streams.rs).
+        var_fields.extend(crate::rand_streams::words(p, &mut |n, b| {
+            word(n, b, &mut at)
+        }));
         let cursors = crate::indexed::needs_cursors(p).then(|| {
             (
                 word(crate::indexed::CURSOR_PLACE.to_owned(), 2, &mut at),

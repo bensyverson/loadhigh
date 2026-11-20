@@ -129,6 +129,7 @@ fn a_call_keeps_only_its_live_temporaries_and_its_arguments() {
                     dst: tmp(3, U8),
                     lo: 0,
                     hi: 3,
+                    stream: None,
                 },
                 copy(abs(0xC004, U8), tmp(0, U8)),
             ],
@@ -157,6 +158,7 @@ fn a_call_keeps_only_its_live_temporaries_and_its_arguments() {
                 dst: tmp(3, U8),
                 lo: 0,
                 hi: 3,
+                stream: None,
             },
             copy(abs(0xC004, U8), tmp(0, U8)),
         ]

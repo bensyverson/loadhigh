@@ -50,14 +50,6 @@ fn a_var_of_a_ring_names_its_items() {
     );
 }
 
-#[test]
-fn a_spawn_kept_as_a_value_names_the_spawn() {
-    refused_as(
-        "actor Bomb 8x8 { every frame { yield } }\nscene S {\n  let b = spawn Bomb(pos: (76, 40))\n  loop { yield }\n}\nstart S\n",
-        "a spawn as a value",
-    );
-}
-
 /// `clear` lowers now (patterns.md Errata 230), so `blit` stands for the
 /// built-in statements the backend refuses.
 #[test]
@@ -71,8 +63,8 @@ fn a_built_in_statement_names_the_built_in() {
 #[test]
 fn a_built_in_value_names_the_built_in() {
     refused_as(
-        "actor Rock 8x8 { loop { yield } }\npool rocks: Rock[3]\nvar n: u8 = 0\nscene S {\n  every frame { n = rocks.count }\n  loop { yield }\n}\nstart S\n",
-        "the built-in `count` as a value",
+        "var a: fx = 1.5\nvar n: fx = 0\nscene S {\n  every frame { n = round(a) }\n  loop { yield }\n}\nstart S\n",
+        "the built-in `round` as a value",
     );
 }
 

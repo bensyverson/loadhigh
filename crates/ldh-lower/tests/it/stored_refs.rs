@@ -180,12 +180,12 @@ fn coalesce_of_a_stored_reference_is_refused() {
     );
 }
 
+/// Leaf 2pEmZm (actors65): a `guard let` of a reference other than a
+/// spawn binds and tests as `if let` does (spawn_values.rs ▸ guard_ref);
+/// the ROM's agreement is ldh-oracle's lang_spawn_values.rs.
 #[test]
-fn guard_let_of_a_stored_reference_is_refused() {
-    refused(
-        &format!(
-            "{HEAD}{SHOTS}var n: u8 = 0\nproc look() {{\n  guard let s = S.last else {{ return }}\n  n = s.life\n}}\nscene S {{\n  last: Shot?\n  spawn Shot() in shots\n  every frame {{\n    last = first_shot()\n    look()\n  }}\n  loop {{ yield }}\n}}\nstart S\n"
-        ),
-        "a `guard let` of a named scene's field",
-    );
+fn guard_let_of_a_stored_reference_lowers() {
+    lowers(&format!(
+        "{HEAD}{SHOTS}var n: u8 = 0\nproc look() {{\n  guard let s = S.last else {{ return }}\n  n = s.life\n}}\nscene S {{\n  last: Shot?\n  spawn Shot() in shots\n  every frame {{\n    last = first_shot()\n    look()\n  }}\n  loop {{ yield }}\n}}\nstart S\n"
+    ));
 }

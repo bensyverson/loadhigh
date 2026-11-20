@@ -88,9 +88,7 @@ pub(crate) fn may_replace_running(m: &Model<'_>, pool: ast::PoolId, spawn: &ast:
             if let StmtKind::Emit { event, .. } = &s.kind {
                 emitted.push(*event);
             }
-            if crate::slot_groups::spawn_in(s).is_some_and(|x| std::ptr::eq(x, spawn)) {
-                found = true;
-            }
+            ldh_ir::spawns::spawns_of(s, &mut |x| found |= std::ptr::eq(x, spawn));
         });
         if found {
             return true;

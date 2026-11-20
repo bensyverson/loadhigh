@@ -79,7 +79,7 @@ impl Lower<'_> {
     /// `if let b = r`, `r` an optional reference (patterns.md Errata 39):
     /// `b` (a frame local) = `r`'s address (and its generation, where the
     /// reference keeps one: refs.rs), then a branch on its being none.
-    fn if_let(
+    pub(crate) fn if_let(
         &mut self,
         o: &Origin,
         pattern: &ast::Pattern,

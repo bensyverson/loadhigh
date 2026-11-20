@@ -1,7 +1,7 @@
 //! The slot groups (split from statics.rs): each pool and single actor's
 //! slots, in walk order, with the scenes whose code can spawn into it.
 
-use ldh_ir::ast::{self, StmtKind};
+use ldh_ir::ast;
 use ldh_ir::spawns::Filled;
 
 use crate::LowerError;
@@ -10,28 +10,6 @@ use crate::statics::GroupSrc;
 
 /// A slot group by kind and pool (None: a single actor).
 type GroupKey = (usize, Option<ast::PoolId>);
-
-/// The spawn a statement makes: a spawn statement's, or a `let`'s, an
-/// `if let`'s or a `guard let`'s whose value is a spawn.
-pub(crate) fn spawn_in(s: &ast::Stmt) -> Option<&ast::Spawn> {
-    fn of(e: &ast::Expr) -> Option<&ast::Spawn> {
-        match &e.kind {
-            ast::ExprKind::Spawn(sp) => Some(sp),
-            _ => None,
-        }
-    }
-    match &s.kind {
-        StmtKind::Spawn { spawn, .. } => Some(spawn),
-        StmtKind::Let { value, .. } => of(value),
-        StmtKind::Guard { clauses, .. } | StmtKind::If { clauses, .. } => {
-            clauses.iter().find_map(|c| match c {
-                ast::Clause::Let { value, .. } => of(value),
-                ast::Clause::Test(_) => None,
-            })
-        }
-        _ => None,
-    }
-}
 
 /// The slot groups in walk order: kinds in declaration order, and within a
 /// kind its pools in declaration order, then its single slot; each with the

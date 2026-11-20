@@ -84,6 +84,14 @@ pub fn layout_map(p: &lir::Program) -> Layout {
         word(p, "wRng"),
         FieldType::Scalar(Scalar::U16),
     ));
+    // Each named stream's state (rand_streams.rs).
+    for v in p.vars.iter().filter(|v| v.name.starts_with("rng.")) {
+        items.push(field(
+            v.name.clone(),
+            v.offset,
+            FieldType::Scalar(Scalar::U16),
+        ));
+    }
     for v in p.vars.iter().filter(|v| v.traced) {
         items.push(owned("vars.", v, v.offset));
     }

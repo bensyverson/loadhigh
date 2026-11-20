@@ -49,6 +49,7 @@ mod parts;
 mod peep;
 mod points;
 mod races;
+mod rand_streams;
 mod recycle;
 mod rings;
 mod rom0;
@@ -300,6 +301,9 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     }
     if arith::divides(p) {
         embed(&mut a, arith::DIV);
+    }
+    if rand_streams::any(p) {
+        embed(&mut a, rand_streams::RAND_STREAMS);
     }
     if arith::multiplies(p) {
         embed(&mut a, arith::MUL);

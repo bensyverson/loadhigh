@@ -167,6 +167,10 @@ pub enum Op {
         /// or found no slot (0), for its `else` (K3's `HL` = 0).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ok: Option<Operand>,
+        /// Where a spawn as a value stores the new slot's address, or 0
+        /// when it found no slot: a `u16` temporary (K3's `HL`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<Operand>,
     },
     /// Before a spawn into a `recycle` pool's group (one with a
     /// [`super::SlotGroup::order`]) and its arguments: when every slot is
@@ -177,8 +181,15 @@ pub enum Op {
     Recycle { group: usize },
     /// K12: `dst` = `lo` + the default stream's next value mod
     /// (`hi` − `lo` + 1), one xorshift16 step (04 §6), `lo` and `hi`
-    /// constants of `dst`'s one-byte type.
-    Rand { dst: Operand, lo: u8, hi: u8 },
+    /// constants of `dst`'s one-byte type; `stream`, a named stream's
+    /// word (`rng NAME`), in place of the default's.
+    Rand {
+        dst: Operand,
+        lo: u8,
+        hi: u8,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stream: Option<u16>,
+    },
     /// K2: the two bytes at `dst` = the address of `of`'s first byte (a
     /// place, its type ignored), for a callee's `inout`, actor or record
     /// parameter.

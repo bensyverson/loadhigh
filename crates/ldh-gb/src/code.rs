@@ -325,10 +325,25 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             a.op(format!("res {}, [hl]", s.bit % 8));
         }
         Op::Spawn {
-            group, args, ok, ..
-        } => crate::calls::spawn(a, *group, args, ok.as_ref())?,
+            group,
+            args,
+            ok,
+            at,
+            ..
+        } => crate::calls::spawn(a, *group, args, ok.as_ref(), at.as_ref())?,
         Op::Set { dst, cond } => crate::calls::set(a, dst, cond)?,
-        Op::Rand { dst, lo, hi } => crate::calls::rand(a, dst, *lo, *hi)?,
+        Op::Rand {
+            dst,
+            lo,
+            hi,
+            stream: None,
+        } => crate::calls::rand(a, dst, *lo, *hi)?,
+        Op::Rand {
+            dst,
+            lo,
+            hi,
+            stream: Some(s),
+        } => crate::rand_streams::rand(a, dst, *lo, *hi, *s)?,
         Op::Text {
             address,
             pieces,

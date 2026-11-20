@@ -501,7 +501,7 @@ impl<'a> Lower<'a> {
             StmtKind::Emit { event, args } => {
                 self.refuse_emit_in_tear(o)?;
                 if !args.is_empty() {
-                    return Err(self.unsupported("an `emit` with a payload", o));
+                    self.store_payload(o, *event, args)?;
                 }
                 let turn = self.turn;
                 if turn.nested && turn.own && turn.unstored {

@@ -17,22 +17,24 @@ pub(crate) fn spawn(
     group: usize,
     args: &[(u16, Operand)],
     ok: Option<&Operand>,
+    at: Option<&Operand>,
 ) -> Result<(), EmitError> {
     a.op(format!("call Spawn_G{group}"));
+    if let Some(at) = at {
+        // A spawn as a value: the new slot's address, or 0.
+        a.op("ld a, l");
+        store_keeping_hl(a, at, 0, "slot")?;
+        a.op("ld a, h");
+        store_keeping_hl(a, at, 1, "slot")?;
+    }
     if let Some(ok) = ok {
-        // Whether a slot was found, for the spawn's `else`: `HL` != 0,
-        // into a temporary, whose store leaves `HL` alone.
-        let Operand::Tmp { index, .. } = ok else {
-            return Err(EmitError::Lir(
-                "a spawn's result outside a temporary".into(),
-            ));
-        };
+        // Whether a slot was found, for the spawn's `else`: `HL` != 0.
         a.op("ld a, h");
         a.op("or l");
         a.op("ld a, 0");
         a.op("jr z, @+3");
         a.op("inc a");
-        a.op(format!("ldh [hT0 + {index}], a"));
+        store_keeping_hl(a, ok, 0, "result")?;
     }
     if args.is_empty() {
         return Ok(());
@@ -58,6 +60,21 @@ pub(crate) fn spawn(
         }
     }
     a.label(full);
+    Ok(())
+}
+
+/// Byte `i` of `o`, a temporary (spilled or not), = `A`, leaving `HL`
+/// alone.
+fn store_keeping_hl(a: &mut Asm, o: &Operand, i: u16, what: &str) -> Result<(), EmitError> {
+    match o {
+        Operand::Tmp { index, .. } => a.op(format!("ldh [hT0 + {}], a", u16::from(*index) + i)),
+        Operand::Abs { address, .. } => a.op(format!("ld [{}], a", hex(address + i))),
+        _ => {
+            return Err(EmitError::Lir(format!(
+                "a spawn's {what} outside a temporary"
+            )));
+        }
+    }
     Ok(())
 }
 

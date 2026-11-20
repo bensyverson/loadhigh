@@ -192,7 +192,7 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
             }
             for (i, s) in sm.spawns.iter().enumerate() {
                 a.label(spawner(si, oi, i));
-                crate::calls::spawn(a, s.group, &s.args, None)?;
+                crate::calls::spawn(a, s.group, &s.args, None, None)?;
                 if s.args.is_empty() {
                     a.op("ret");
                 } else {

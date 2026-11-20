@@ -99,6 +99,11 @@ impl Lower<'_> {
         {
             return self.ring_pop_guard(o, b.slot, c, otherwise);
         }
+        if !matches!(value.kind, ExprKind::Spawn(_))
+            && crate::calls::ref_ty(self.m, &value.ty).is_some()
+        {
+            return self.guard_ref(o, pattern, value, otherwise);
+        }
         let (PatternKind::Bind(b), ExprKind::Spawn(spawn)) = (&pattern.kind, &value.kind) else {
             let what = format!("a `guard let` of {}", crate::naming::expr_kind(&value.kind));
             return Err(self.unsupported(&what, o));

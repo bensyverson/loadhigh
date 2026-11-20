@@ -90,6 +90,18 @@ impl Lower<'_> {
         spawn: &ast::Spawn,
         ok: Option<Operand>,
     ) -> Result<(), LowerError> {
+        self.spawn_at(o, spawn, ok, None)
+    }
+
+    /// [`Lower::spawn`], with `at`, a `u16` temporary, given the new
+    /// slot's address, or 0 when it found none (a spawn as a value).
+    pub(crate) fn spawn_at(
+        &mut self,
+        o: &Origin,
+        spawn: &ast::Spawn,
+        ok: Option<Operand>,
+        at: Option<Operand>,
+    ) -> Result<(), LowerError> {
         let ast::Spawned::Kind(k) = spawn.kind else {
             return Err(self.unsupported("a spawn of a protocol", o));
         };
@@ -191,6 +203,7 @@ impl Lower<'_> {
                 group,
                 args,
                 ok,
+                at,
             },
         );
         Ok(())

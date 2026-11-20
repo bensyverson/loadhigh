@@ -117,6 +117,7 @@ impl Lower<'_> {
             }
             ExprKind::Call(c) => self.builtin_into(c, dst, o)?,
             ExprKind::Index { base, index } => self.index_into(base, index, dst, o)?,
+            ExprKind::Spawn(spawn) => self.spawn_value(o, spawn, dst)?,
             _ => {
                 let what = format!("{} as a value", crate::naming::expr_kind(&e.kind));
                 return Err(self.unsupported(&what, o));
@@ -251,7 +252,7 @@ impl Lower<'_> {
                 );
             }
             (Builtin::Min | Builtin::Max, [_, _, ..]) => self.min_max_into(b, &vals, dst, o)?,
-            (Builtin::Rand(None), [lo, hi]) => {
+            (Builtin::Rand(stream), [lo, hi]) => {
                 let bound = |e: &ast::Expr| match e.kind {
                     ExprKind::Const(v) if (0..=255).contains(&v.raw()) => Some(v.raw() as u8),
                     _ => None,
@@ -262,15 +263,27 @@ impl Lower<'_> {
                 if dst.ty().bytes() != 1 || hi < lo {
                     return Err(self.unsupported("a `rand` wider than a byte", o));
                 }
-                self.op(o, Op::Rand { dst, lo, hi });
+                let stream = match stream {
+                    None => None,
+                    Some(s) => Some(self.rng_word(s, o)?),
+                };
+                self.op(
+                    o,
+                    Op::Rand {
+                        dst,
+                        lo,
+                        hi,
+                        stream,
+                    },
+                );
+            }
+            (Builtin::Count | Builtin::First, [pool]) => {
+                self.pool_count_first(b == Builtin::First, pool, dst, o)?;
             }
             (Builtin::Any | Builtin::All, [set, pred]) => {
                 self.any_all(b == Builtin::Any, set, pred, dst, o)?;
             }
             (Builtin::Restore | Builtin::HasSave, _) => self.save_read(c, dst, o)?,
-            (Builtin::Rand(Some(_)), _) => {
-                return Err(self.unsupported("a `rand` of a named stream", o));
-            }
             _ => {
                 let what = format!("the built-in `{}` as a value", b.word());
                 return Err(self.unsupported(&what, o));
@@ -348,7 +361,7 @@ impl Lower<'_> {
 
     /// Where the actor `base` names keeps its fields, and its type (None:
     /// the owner's own).
-    fn actor_at(&self, base: &ast::Expr) -> Result<(ActorAt, Option<ActorTy>), LowerError> {
+    fn actor_at(&mut self, base: &ast::Expr) -> Result<(ActorAt, Option<ActorTy>), LowerError> {
         let o = &base.origin;
         let item = |s: &Self| s.item.map(|(_, k)| ActorTy::Kind(k));
         Ok(match &base.kind {
