@@ -195,6 +195,7 @@ mod text66_run;
 mod text66_tables;
 mod text_cells;
 mod text_drain;
+mod text_ints;
 mod text_waits;
 mod voices;
 mod wait_walks;

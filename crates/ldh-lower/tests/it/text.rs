@@ -53,6 +53,7 @@ fn shown(p: &lir::Program, pieces: &[TextPiece]) -> String {
             | TextPiece::U16 { .. }
             | TextPiece::Name { .. }
             | TextPiece::Stored { .. }
+            | TextPiece::Int { .. }
             | TextPiece::Fixed { .. } => "{}".to_owned(),
         })
         .collect()
@@ -246,20 +247,26 @@ fn a_fixed_text_at_a_computed_row_on_a_split_window_is_refused_by_name() {
     );
 }
 
+/// A signed or a `u32` hole, and a zero-padded width or a `+` on any
+/// integer, are an `Int` piece (leaf RcpyGL; patterns.md Errata 320); a
+/// `u8` or a `u16` with no format or a width keep their own.
 #[test]
-fn a_hole_of_another_type_is_refused_by_name() {
-    refused(
-        "var s: i8 = -1\nscene S {\n  text \"{s}\" at (0, 0)\n  loop { yield }\n}\nstart S\n",
-        "a text hole of type i8",
+fn integer_holes_beyond_a_width_lower_to_int_pieces() {
+    let text = format!(
+        "{HEAD}var s: i8 = -1\nvar w: u32 = 5\nvar h: u16 = 3\nscene S {{\n  text \"{{s}}{{w}}{{n:03}}{{h:+}}{{h:4}}{{n}}{{w:+}}\" at (0, 0)\n  loop {{ yield }}\n}}\nstart S\n"
     );
-}
-
-#[test]
-fn a_hole_with_a_format_is_refused_by_name() {
-    refused(
-        "scene S {\n  text \"{n:03}\" at (0, 0)\n  loop { yield }\n}\nstart S\n",
-        "a text hole with a format",
-    );
+    let p = lower_text("p", &text).expect("lowers");
+    let kinds: Vec<&str> = texts(&p)[0]
+        .1
+        .iter()
+        .map(|x| match x {
+            TextPiece::Int { .. } => "int",
+            TextPiece::U16 { .. } => "u16",
+            TextPiece::U8(_) => "u8",
+            _ => "other",
+        })
+        .collect();
+    assert_eq!(kinds, ["int", "int", "int", "int", "u16", "u8", "int"]);
 }
 
 /// A `center` of a text with holes finds its column when it runs, from

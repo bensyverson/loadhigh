@@ -18,6 +18,9 @@
 ;   9 a fixed-point value read now: dw its address, db its widest cells,
 ;     db its bytes, db its format's kind, db its number (textfixed.asm)
 ;  10 a copied fixed-point value: db its offset, then as 9 after the address
+;  11 an integer read now, 12 a copied one: as 9 and 10, but its bytes' byte
+;     is its bytes, plus $40, plus $80 when it is signed (textfixed.asm ▸
+;     TextInt)
 ; A names' table is a word per name, each a literal's address.
 
 SECTION "textstore.asm:@LINE@:stored text words", HRAM
@@ -82,7 +85,11 @@ TextShow::
 	jp z, .cname
 	dec a
 	jp z, .fixed
-	jp .cfixed
+	dec a
+	jp z, .cfixed
+	dec a
+	jp z, .fixed            ; 11: an integer, its address as a fixed-point value's
+	jp .cfixed              ; 12: its offset as a fixed-point value's
 .done
 	pop hl
 .out
@@ -286,6 +293,8 @@ IF DEF(TEXT_FIXED)
 	push hl
 	ld h, d
 	ld l, e
+	ldh [hFixInt], a        ; its spec: bytes, and for an integer $40 and $80 if signed
+	and 7
 	ld b, a                 ; B = the value's bytes
 	ld c, LOW(hFixRaw)
 .raw
@@ -295,6 +304,9 @@ IF DEF(TEXT_FIXED)
 	dec b
 	jr nz, .raw
 	ld b, a
+	ldh a, [hFixInt]
+	bit 6, a
+	jr nz, .intext
 	ld a, c
 	cp LOW(hFixRaw + 3)
 	jr z, .rawn
@@ -302,6 +314,24 @@ IF DEF(TEXT_FIXED)
 	add a
 	sbc a
 	ldh [c], a
+	jr .rawn
+.intext                     ; an integer: its sign (or 0) through the fourth byte
+	rla
+	ld a, 0
+	jr nc, .ifill
+	ld a, b
+	add a
+	sbc a
+.ifill
+	ld b, a
+.ifl
+	ld a, c
+	cp LOW(hFixRaw + 4)
+	jr z, .rawn
+	ld a, b
+	ldh [c], a
+	inc c
+	jr .ifl
 .rawn
 	pop hl
 	ld a, [hl+]
@@ -320,7 +350,7 @@ IF DEF(TEXT_FIXED)
 	jp c, .stop
 	jr .fixed_done
 .fixshow
-	call TextFixed
+	call TextNum
 .fixed_done
 	pop hl
 ENDC
@@ -365,7 +395,7 @@ TsDry:
 	ldh [hTextPtr], a
 	ld a, h
 	ldh [hTextPtr + 1], a
-	call TextFixed
+	call TextNum
 	ld hl, sp + 0
 	ldh a, [hTextPtr]
 	sub l

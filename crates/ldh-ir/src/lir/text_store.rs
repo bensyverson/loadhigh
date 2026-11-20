@@ -53,4 +53,18 @@ pub enum DescPiece {
         bytes: u8,
         show: super::FixedShow,
     },
+    /// An integer of type `ty` read now whose format is not a `U8`'s or
+    /// a `U16`'s (patterns.md Errata 320).
+    Int {
+        address: u16,
+        #[serde(with = "super::scalar")]
+        ty: ldh_tables::Scalar,
+        show: super::FixedShow,
+    },
+    CopyInt {
+        offset: u8,
+        #[serde(with = "super::scalar")]
+        ty: ldh_tables::Scalar,
+        show: super::FixedShow,
+    },
 }

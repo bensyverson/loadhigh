@@ -112,6 +112,21 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
                         hex(*address)
                     )
                 }
+                DescPiece::Int { address, ty, show } => {
+                    let (kind, n) = crate::text::int_format(*show);
+                    let widest = show.int_width(*ty);
+                    let spec = crate::text::int_spec(*ty);
+                    format!(
+                        "db 11\n\tdw {}\n\tdb {widest}, {spec}, {kind}, {n}",
+                        hex(*address)
+                    )
+                }
+                DescPiece::CopyInt { offset, ty, show } => {
+                    let (kind, n) = crate::text::int_format(*show);
+                    let widest = show.int_width(*ty);
+                    let spec = crate::text::int_spec(*ty);
+                    format!("db 12, {offset}, {widest}, {spec}, {kind}, {n}")
+                }
                 DescPiece::CopyFixed {
                     offset,
                     bytes,

@@ -340,6 +340,7 @@ impl Lower<'_> {
                 .max()
                 .unwrap_or(0),
             Shape::Fixed { bytes, show } => show.width(*bytes),
+            Shape::Int { ty, show } => show.int_width(*ty),
             Shape::Text => 0,
         }
     }

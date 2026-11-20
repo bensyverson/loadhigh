@@ -1,3 +1,6 @@
+; An integer text hole of the formats TextU8 and TextU16 do not take, and
+; of the types they are not (TextInt at the end; patterns.md Errata 320)
+; shares this file's padding, so it follows TextFixed's last lines.
 ; A fixed-point text hole (patterns.md Errata 241; 03 ▸ Templates ▸
 ; Formats; question 789), as ldh-tables decimal.rs shows it: the value's
 ; magnitude m in 256ths, its whole part m >> 8 and its fraction byte
@@ -21,7 +24,11 @@ DEF FIX_PLUSSIGN EQU 12
 DEF FIX_SPACE EQU 13
 
 SECTION "textfixed.asm:@LINE@:fixed hole words", HRAM
-hFixRaw:: ds 3          ; the value, low byte first, its sign through 3 bytes
+hFixRaw:: ds 4          ; the value, low byte first, its sign through 3 bytes (4 for TextInt)
+hFixInt:: db            ; what a stored text's value is (textstore.asm): 0 a fixed-point
+                        ; one, else bit 6 an integer, bit 7 signed, bits 0-2 its bytes
+hIntN: db               ; TextInt's places left
+hIntD: db               ; TextInt's digit being found
 hFixKind: db            ; FIX_BARE … FIX_PLUS
 hFixW:: db              ; a width's cells
 hFixN: db               ; the decimals shown
@@ -329,3 +336,159 @@ FixPut:
 	ldh [hTextPtr + 1], a
 	pop hl
 	ret
+
+; An integer (patterns.md Errata 320; 03 ▸ Templates ▸ Formats): the
+; decimal of hFixRaw, a 32-bit value its type's width zero- or
+; sign-extended, A = 1 when the type is signed, B = the format's kind
+; (FIX_BARE, FIX_WIDTH, FIX_ZERO or FIX_PLUS) and C = its number. A
+; negative value's magnitude is found, each of the nine places above the
+; last by subtracting its power of ten until it borrows, and `-` first;
+; the padding is TextFixed's (its `.format`). A, BC and HL die; DE kept.
+TextInt::
+	push de
+	ld e, a                 ; E = signed
+	ld a, b
+	ldh [hFixKind], a
+	ld a, c
+	ldh [hFixW], a
+	xor a
+	ldh [hFixFlag], a
+	ld a, e
+	and a
+	jr z, .magnitude
+	ldh a, [hFixRaw + 3]
+	rlca
+	jr nc, .magnitude
+	ld a, 1
+	ldh [hFixFlag], a
+	ldh a, [hFixRaw]
+	cpl
+	add 1
+	ldh [hFixRaw], a
+	ldh a, [hFixRaw + 1]
+	cpl
+	adc 0
+	ldh [hFixRaw + 1], a
+	ldh a, [hFixRaw + 2]
+	cpl
+	adc 0
+	ldh [hFixRaw + 2], a
+	ldh a, [hFixRaw + 3]
+	cpl
+	adc 0
+	ldh [hFixRaw + 3], a
+.magnitude
+	ldh a, [hTextPtr]
+	ld e, a
+	ldh a, [hTextPtr + 1]
+	ld d, a
+	push de                 ; [SP] = the hole's first cell
+	ldh a, [hFixFlag]
+	and a
+	jr z, .digits
+	ld a, FIX_MINUS
+	call FixPut
+.digits
+	xor a
+	ldh [hFixFlag], a       ; no digit shown yet
+	ldh a, [hFixRaw]
+	ld e, a
+	ldh a, [hFixRaw + 1]
+	ld d, a
+	ldh a, [hFixRaw + 2]
+	ld c, a
+	ldh a, [hFixRaw + 3]
+	ld b, a                 ; BCDE = the magnitude
+	ld hl, IntPow
+	ld a, 9
+	ldh [hIntN], a
+.place
+	xor a
+	ldh [hIntD], a
+.sub
+	ld a, e
+	sub [hl]
+	ld e, a
+	inc hl
+	ld a, d
+	sbc [hl]
+	ld d, a
+	inc hl
+	ld a, c
+	sbc [hl]
+	ld c, a
+	inc hl
+	ld a, b
+	sbc [hl]
+	ld b, a
+	jr c, .under
+	dec hl
+	dec hl
+	dec hl
+	ldh a, [hIntD]
+	inc a
+	ldh [hIntD], a
+	jr .sub
+.under
+	dec hl
+	dec hl
+	dec hl
+	ld a, e
+	add [hl]
+	ld e, a
+	inc hl
+	ld a, d
+	adc [hl]
+	ld d, a
+	inc hl
+	ld a, c
+	adc [hl]
+	ld c, a
+	inc hl
+	ld a, b
+	adc [hl]
+	ld b, a
+	inc hl                  ; HL = the next power
+	ldh a, [hIntD]
+	and a
+	jr nz, .show
+	ldh a, [hFixFlag]
+	and a
+	jr z, .skip
+	xor a
+.show
+	push af
+	ld a, 1
+	ldh [hFixFlag], a
+	pop af
+	call FixPut
+.skip
+	ldh a, [hIntN]
+	dec a
+	ldh [hIntN], a
+	jp nz, .place
+	ld a, e
+	call FixPut
+	jp TextFixed.format
+
+; The powers of ten from 10^9 to 10, as 32-bit values, low byte first.
+IntPow:
+	dl 1000000000
+	dl 100000000
+	dl 10000000
+	dl 1000000
+	dl 100000
+	dl 10000
+	dl 1000
+	dl 100
+	dl 10
+
+; hFixInt's value picking TextFixed or TextInt for what a stored text
+; holds in hFixRaw: B = the format's kind, C = its number.
+TextNum:
+	ldh a, [hFixInt]
+	bit 6, a
+	jp z, TextFixed
+	rlca
+	and 1
+	jp TextInt

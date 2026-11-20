@@ -223,6 +223,7 @@ pub fn reads(op: &Op) -> Vec<&Operand> {
                     TextPiece::U8(o)
                     | TextPiece::U16 { value: o, .. }
                     | TextPiece::Fixed { value: o, .. }
+                    | TextPiece::Int { value: o, .. }
                     | TextPiece::Name { value: o, .. } => v.push(o),
                 }
             }
@@ -234,6 +235,7 @@ pub fn reads(op: &Op) -> Vec<&Operand> {
                     TextPiece::U8(o)
                     | TextPiece::U16 { value: o, .. }
                     | TextPiece::Fixed { value: o, .. }
+                    | TextPiece::Int { value: o, .. }
                     | TextPiece::Name { value: o, .. } => v.push(o),
                 }
             }
@@ -319,6 +321,7 @@ pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
                     TextPiece::U8(o)
                     | TextPiece::U16 { value: o, .. }
                     | TextPiece::Fixed { value: o, .. }
+                    | TextPiece::Int { value: o, .. }
                     | TextPiece::Name { value: o, .. } => f(o, Slot::Other),
                 }
             }
@@ -330,6 +333,7 @@ pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
                     TextPiece::U8(o)
                     | TextPiece::U16 { value: o, .. }
                     | TextPiece::Fixed { value: o, .. }
+                    | TextPiece::Int { value: o, .. }
                     | TextPiece::Name { value: o, .. } => f(o, Slot::Other),
                 }
             }

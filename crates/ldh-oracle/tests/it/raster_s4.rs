@@ -6,11 +6,10 @@
 //! with the art left out, as the other corpus programs are: the lowering
 //! takes no art here.
 //!
-//! RED PROBE: the ROM refuses the status bar's `{mins}` (a `u32` hole),
-//! `{secs:02}` and `{car_speed:.1}` (a template format other than a
-//! width), which are the text-hole leaf's. `segment_curve`'s `for s in
-//! track` (a `for` over a table) is built (leaf rqenYl), as is the
-//! interpreter's `scroll_x_at` that Q2 and Q4 read.
+//! The status bar's `{mins}` (a `u32` hole), `{secs:02}` and
+//! `{car_speed:.1}` are built (leaf RcpyGL; patterns.md Errata 320), as
+//! are `segment_curve`'s `for s in track` (a `for` over a table; leaf
+//! rqenYl) and the interpreter's `scroll_x_at` that Q2 and Q4 read.
 
 use crate::rv114_probes::must_agree;
 use crate::support::mutate;
@@ -25,7 +24,6 @@ fn input() -> String {
 }
 
 #[test]
-#[ignore = "red probe: the ROM has no `u32` text holes or `{v:02}` / `{v:.1}` formats (see the module doc)"]
 fn raster_agrees_with_the_interpreter_on_the_rom() {
     must_agree("raster-s4", &source(), &input());
 }

@@ -555,6 +555,11 @@ pub enum TextPiece {
     /// A fixed-point hole, `value` an `fx` or a `px`, shown by `show`
     /// (patterns.md Errata 241).
     Fixed { value: Operand, show: FixedShow },
+    /// An integer hole of any type, `value` a `u8` to an `i32`, shown by
+    /// `show` (`Places` is not an integer's): the formats a `U8` or a
+    /// `U16` does not take, and every `u32` and signed hole (patterns.md
+    /// Errata 320).
+    Int { value: Operand, show: FixedShow },
 }
 
 /// How a fixed-point hole shows (03 ▸ Templates ▸ Formats; question 789;
@@ -586,6 +591,23 @@ impl FixedShow {
             FixedShow::Places(0) => whole,
             FixedShow::Places(n) => whole + 1 + u16::from(n),
             FixedShow::Width(w) | FixedShow::Zero(w) => bare.max(u16::from(w)),
+        }
+    }
+}
+
+impl FixedShow {
+    /// The most cells an integer hole of `ty` shows so: its digits and a
+    /// `-` (or the `+` of a format `+`), or its width.
+    pub fn int_width(self, ty: ldh_tables::Scalar) -> u16 {
+        let digits: u16 = match ty.bytes() {
+            1 => 3,
+            2 => 5,
+            _ => 10,
+        };
+        let bare = digits + u16::from(ty.signed() || self == FixedShow::Plus);
+        match self {
+            FixedShow::Width(w) | FixedShow::Zero(w) => bare.max(u16::from(w)),
+            _ => bare,
         }
     }
 }

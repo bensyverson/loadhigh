@@ -34,7 +34,10 @@ fn has_piece(p: &Program, u16_hole: bool) -> bool {
                     TextPiece::U8(_) => !u16_hole,
                     TextPiece::U16 { .. } => true,
                     TextPiece::Fixed { .. } => !u16_hole,
-                    TextPiece::Lit(_) | TextPiece::Name { .. } | TextPiece::Stored { .. } => false,
+                    TextPiece::Lit(_)
+                    | TextPiece::Name { .. }
+                    | TextPiece::Stored { .. }
+                    | TextPiece::Int { .. } => false,
                 })
             })
         })
@@ -67,14 +70,20 @@ pub(crate) const TEXTFIXED: &str = include_str!("textfixed.asm");
 
 /// Whether a fixed-point hole is shown (textfixed.asm).
 pub(crate) fn has_fixed_holes(p: &Program) -> bool {
-    p.text_descs
-        .iter()
-        .flatten()
-        .any(|d| matches!(d, DescPiece::Fixed { .. } | DescPiece::CopyFixed { .. }))
-        || ops(p).any(|op| {
-            op.text_pieces()
-                .is_some_and(|ps| ps.iter().any(|x| matches!(x, TextPiece::Fixed { .. })))
+    p.text_descs.iter().flatten().any(|d| {
+        matches!(
+            d,
+            DescPiece::Fixed { .. }
+                | DescPiece::CopyFixed { .. }
+                | DescPiece::Int { .. }
+                | DescPiece::CopyInt { .. }
+        )
+    }) || ops(p).any(|op| {
+        op.text_pieces().is_some_and(|ps| {
+            ps.iter()
+                .any(|x| matches!(x, TextPiece::Fixed { .. } | TextPiece::Int { .. }))
         })
+    })
 }
 
 /// A fixed-point format as textfixed.asm's kind and number.
@@ -86,6 +95,18 @@ pub(crate) fn fixed_format(show: FixedShow) -> (u8, u8) {
         FixedShow::Zero(w) => (3, w),
         FixedShow::Plus => (4, 0),
     }
+}
+
+/// An integer format as textfixed.asm's kind and number (`Places` is not
+/// an integer's: the lowering never builds it).
+pub(crate) fn int_format(show: FixedShow) -> (u8, u8) {
+    fixed_format(show)
+}
+
+/// The spec byte of a stored integer's descriptor: its bytes, `$40` for
+/// an integer and `$80` when it is signed (textstore.asm).
+pub(crate) fn int_spec(ty: ldh_tables::Scalar) -> u8 {
+    ty.bytes() as u8 | 0x40 | if ty.signed() { 0x80 } else { 0 }
 }
 
 /// The constants queue.asm reads, before the hardware layer.
@@ -163,7 +184,7 @@ pub fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
 
 /// Each literal piece, and the digits' glyphs where a hole shows them.
 pub fn data(a: &mut Asm, p: &Program, file: &str) {
-    if p.texts.is_empty() && !has_holes(p) {
+    if p.texts.is_empty() && !has_holes(p) && !has_fixed_holes(p) {
         return;
     }
     a.section(file, 1, "text", "ROM0");
@@ -338,6 +359,29 @@ fn piece(a: &mut Asm, p: &Program, piece: &TextPiece) -> Result<(), EmitError> {
         TextPiece::Stored { address } => {
             a.op(format!("ld hl, {}", hex(*address)));
             a.op("call TextShowTop");
+        }
+        TextPiece::Int { value, show } => {
+            let bytes = value.ty().bytes() as u16;
+            for i in 0..bytes {
+                load_byte(a, value, i);
+                a.op(format!("ldh [hFixRaw + {i}], a"));
+            }
+            if bytes < 4 {
+                // Its sign (or 0) through the fourth byte.
+                if value.ty().signed() {
+                    a.op("add a");
+                    a.op("sbc a");
+                } else {
+                    a.op("xor a");
+                }
+                for i in bytes..4 {
+                    a.op(format!("ldh [hFixRaw + {i}], a"));
+                }
+            }
+            let (kind, n) = int_format(*show);
+            a.op(format!("ld bc, {}", u16::from(kind) << 8 | u16::from(n)));
+            a.op(format!("ld a, {}", u8::from(value.ty().signed())));
+            a.op("call TextInt");
         }
         TextPiece::Fixed { value, show } => {
             let bytes = value.ty().bytes() as u16;

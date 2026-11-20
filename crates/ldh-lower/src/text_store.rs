@@ -122,6 +122,12 @@ pub(crate) enum Shape {
         bytes: u8,
         show: FixedShow,
     },
+    /// An integer shown by a format a `U8` or a `U16` does not take, or
+    /// of a type they are not (a `u32`, a signed one).
+    Int {
+        ty: Scalar,
+        show: FixedShow,
+    },
 }
 
 impl Shape {
@@ -130,6 +136,7 @@ impl Shape {
         match self {
             Shape::U16 { .. } => 2,
             Shape::Fixed { bytes, .. } => u16::from(*bytes),
+            Shape::Int { ty, .. } => ty.bytes() as u16,
             _ => 1,
         }
     }
@@ -140,6 +147,7 @@ impl Shape {
             Shape::U16 { .. } => Scalar::U16,
             Shape::Fixed { bytes: 2, .. } => Scalar::Fx,
             Shape::Fixed { .. } => Scalar::Px,
+            Shape::Int { ty, .. } => *ty,
             _ => Scalar::U8,
         }
     }
@@ -148,6 +156,11 @@ impl Shape {
 /// How a fixed-point hole's format shows it (03 ▸ Templates ▸ Formats;
 /// question 789): none, `+`, `.N`, `0W` or `W`; None for another (the
 /// checker refuses it, D-HOLE-FORMAT).
+/// How an integer hole's format shows it: [`fixed_show`]'s but `.N`.
+fn int_show(format: Option<&str>) -> Option<FixedShow> {
+    fixed_show(format).filter(|s| !matches!(s, FixedShow::Places(_)))
+}
+
 fn fixed_show(format: Option<&str>) -> Option<FixedShow> {
     let digits = |s: &str| {
         (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
@@ -250,16 +263,21 @@ pub(crate) fn shape_of(
         let bytes = if s == Scalar::Fx { 2 } else { 3 };
         return Ok(Shape::Fixed { bytes, show });
     }
-    let width = match format {
-        None => None,
-        Some(f) if !f.starts_with('0') && f.bytes().all(|b| b.is_ascii_digit()) => {
-            f.parse::<u8>().ok()
-        }
-        Some(_) => return Err("a text hole with a format other than a width (`{v:N}`)".into()),
+    let show = int_show(format)
+        .ok_or("a text hole with a format other than a width, a zero-padded width or `+`")?;
+    let width = match show {
+        FixedShow::Bare => None,
+        FixedShow::Width(w) => Some(w),
+        _ => Some(0),
+    };
+    let plain = matches!(show, FixedShow::Bare | FixedShow::Width(_));
+    let int = |ty: Scalar| match ty {
+        Scalar::U8 | Scalar::U16 if plain => None,
+        _ => Some(Shape::Int { ty, show }),
     };
     let mut names = |names: Vec<String>| -> Result<Shape, String> {
-        if width.is_some() {
-            return Err("a width on a hole showing a name".into());
+        if format.is_some() {
+            return Err("a format on a hole showing a name".into());
         }
         Ok(Shape::Name(
             names
@@ -269,17 +287,19 @@ pub(crate) fn shape_of(
         ))
     };
     match &value.ty {
-        ast::Type::Text if width.is_none() => Ok(Shape::Text),
-        ast::Type::Scalar(Scalar::U8) if width.is_none() => Ok(Shape::U8),
-        ast::Type::Scalar(Scalar::U8 | Scalar::U16) => Ok(Shape::U16 {
-            width: width.unwrap_or(0),
-        }),
-        ast::Type::Index(_, w) => Ok(match (w.scalar(), width) {
+        ast::Type::Text if format.is_none() => Ok(Shape::Text),
+        ast::Type::Scalar(s) if s.integer() => Ok(int(*s).unwrap_or(match (s, width) {
             (Scalar::U8, None) => Shape::U8,
             (_, w) => Shape::U16 {
                 width: w.unwrap_or(0),
             },
-        }),
+        })),
+        ast::Type::Index(_, w) => Ok(int(w.scalar()).unwrap_or(match (w.scalar(), width) {
+            (Scalar::U8, None) => Shape::U8,
+            (_, w) => Shape::U16 {
+                width: w.unwrap_or(0),
+            },
+        })),
         ast::Type::Scalar(Scalar::Bool) => names(vec!["false".into(), "true".into()]),
         ast::Type::Enum(id) => names(p.enums[id.index()].members.clone()),
         ast::Type::Dir => names(["up", "down", "left", "right"].map(String::from).to_vec()),
@@ -486,6 +506,11 @@ impl Lower<'_> {
                                 bytes: *bytes,
                                 show: *show,
                             },
+                            Shape::Int { ty, show } => DescPiece::CopyInt {
+                                offset,
+                                ty: *ty,
+                                show: *show,
+                            },
                             Shape::Text => unreachable!("refused above"),
                         });
                         let bytes = shape.bytes();
@@ -509,6 +534,7 @@ impl Lower<'_> {
                             bytes,
                             show,
                         },
+                        Shape::Int { ty, show } => DescPiece::Int { address, ty, show },
                     });
                 }
             }
@@ -573,6 +599,16 @@ impl Lower<'_> {
                     v = self.widen(v, shape.scalar(), o)?;
                 }
                 TextPiece::Fixed {
+                    value: v,
+                    show: *show,
+                }
+            }
+            Shape::Int { show, .. } => {
+                let mut v = self.expr(value)?;
+                if v.ty() != shape.scalar() {
+                    v = self.widen(v, shape.scalar(), o)?;
+                }
+                TextPiece::Int {
                     value: v,
                     show: *show,
                 }

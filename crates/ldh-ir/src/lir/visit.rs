@@ -130,6 +130,7 @@ macro_rules! visit {
                                     TextPiece::U8(o)
                                     | TextPiece::U16 { value: o, .. }
                                     | TextPiece::Fixed { value: o, .. }
+                                    | TextPiece::Int { value: o, .. }
                                     | TextPiece::Name { value: o, .. } => f(o),
                                 }
                             }
@@ -141,6 +142,7 @@ macro_rules! visit {
                                     TextPiece::U8(o)
                                     | TextPiece::U16 { value: o, .. }
                                     | TextPiece::Fixed { value: o, .. }
+                                    | TextPiece::Int { value: o, .. }
                                     | TextPiece::Name { value: o, .. } => f(o),
                                 }
                             }

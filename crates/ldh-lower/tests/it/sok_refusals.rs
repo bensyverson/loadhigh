@@ -39,17 +39,6 @@ fn a_protocol_field_at_two_offsets_is_refused() {
     );
 }
 
-/// Only a width format is built (Errata 41).
-#[test]
-fn a_zero_padded_hole_is_refused() {
-    refused(
-        &format!(
-            "{HEAD}var n: u16 = 7\nscene S {{\n  text \"{{n:05}}\" at (0, 0)\n  loop {{ yield }}\n}}\nstart S\n"
-        ),
-        "a text hole with a format other than a width",
-    );
-}
-
 /// A scene map's index read at its start is a `var` or a constant
 /// (Errata 36).
 #[test]

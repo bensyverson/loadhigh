@@ -61,11 +61,19 @@ pub(crate) fn number(
     }
     // A fixed-point hole's glyphs, whatever its format (patterns.md
     // Errata 241; ldh-gb textfixed.asm ▸ GlyphFixed).
-    if ops(code).any(|op| has_piece(op, |p| matches!(p, TextPiece::Fixed { .. })))
-        || descs
-            .clone()
-            .any(|d| matches!(d, DescPiece::Fixed { .. } | DescPiece::CopyFixed { .. }))
-    {
+    if ops(code).any(|op| {
+        has_piece(op, |p| {
+            matches!(p, TextPiece::Fixed { .. } | TextPiece::Int { .. })
+        })
+    }) || descs.clone().any(|d| {
+        matches!(
+            d,
+            DescPiece::Fixed { .. }
+                | DescPiece::CopyFixed { .. }
+                | DescPiece::Int { .. }
+                | DescPiece::CopyInt { .. }
+        )
+    }) {
         for c in ('0'..='9').chain(['-', '.', '+', ' ']) {
             count.entry(c).or_default();
         }

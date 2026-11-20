@@ -153,6 +153,7 @@ fn static_hole(
                 .map(|&n| lits.pieces[n].clone())
                 .ok_or_else(|| refuse("a constant hole past its names"))?,
             Shape::Fixed { show, .. } => fixed_shown(v.raw(), *show).chars().collect(),
+            Shape::Int { show, .. } => int_shown(v.raw(), *show).chars().collect(),
             Shape::Text => return Err(refuse("a top-level template's text hole of a constant")),
         };
         return Ok(DescPiece::Lit(lits.index(o, part, shown)));
@@ -170,7 +171,24 @@ fn static_hole(
             bytes,
             show,
         },
+        Shape::Int { ty, show } => DescPiece::Int { address, ty, show },
     })
+}
+
+/// What an integer hole of value `n` shows by `show`, for a constant drawn
+/// into a literal: the interpreter's text_format.rs ▸ number.
+fn int_shown(n: i64, show: FixedShow) -> String {
+    let bare = n.to_string();
+    match show {
+        FixedShow::Width(w) => format!("{bare:>w$}", w = usize::from(w)),
+        FixedShow::Zero(w) => {
+            let (sign, body) = bare.split_at(usize::from(n < 0));
+            let zeros = usize::from(w).saturating_sub(bare.len());
+            format!("{sign}{}{body}", "0".repeat(zeros))
+        }
+        FixedShow::Plus if n >= 0 => format!("+{bare}"),
+        _ => bare,
+    }
 }
 
 /// What a fixed-point hole of raw `raw` shows by `show`, for a constant
