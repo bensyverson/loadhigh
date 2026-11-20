@@ -186,6 +186,7 @@ name = "ldh-lower"
 version = "0.1.0"
 dependencies = [
  "ldh-check",
+ "ldh-diag",
  "ldh-ir",
  "ldh-opt",
  "ldh-syntax",

@@ -20,6 +20,7 @@ ldh-tables.workspace = true
 ldh-target.workspace = true
 
 [dev-dependencies]
+ldh-diag.workspace = true
 ldh-opt.workspace = true
 ldh-syntax.workspace = true
 serde_json.workspace = true

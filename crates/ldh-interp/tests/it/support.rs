@@ -32,6 +32,12 @@ pub fn check(files: &[Parse]) -> ldh_check::Checked<'_> {
             record_untyped(std::path::Path::new(&dir), files);
         }
     }
+    // `scripts/build_survey.py`: every program with a typed AST.
+    if let Some(dir) = std::env::var_os("LDH_BUILD_SURVEY")
+        && checked.runnable().is_some()
+    {
+        record_untyped(std::path::Path::new(&dir), files);
+    }
     checked
 }
 
