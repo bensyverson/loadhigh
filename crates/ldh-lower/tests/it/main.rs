@@ -50,6 +50,7 @@ mod rv173_probes;
 mod rv197_probes;
 
 mod rv180_opt_probes;
+mod rv199_probes;
 mod seamless;
 mod shapes;
 mod sok_refusals;

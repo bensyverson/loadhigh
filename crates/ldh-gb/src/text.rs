@@ -335,9 +335,13 @@ fn piece(a: &mut Asm, p: &Program, piece: &TextPiece, base: &str) -> Result<(), 
                     "a remap into font run {run}, which has none"
                 )));
             }
+            // DE is the owner's base, which every text routine keeps
+            // (queue.asm ▸ TextLit; review rv199 F1).
+            a.op("push de");
             a.op(format!("ld hl, {base}"));
             a.op(format!("ld de, {}", crate::fonts::remap_label(*run)));
             a.op("call TextRemap");
+            a.op("pop de");
         }
         TextPiece::Lit(i) => {
             let glyphs = p
