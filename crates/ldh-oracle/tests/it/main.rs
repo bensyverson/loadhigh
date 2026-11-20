@@ -44,6 +44,7 @@ mod queue_charges;
 mod queue_end;
 mod r7_levers;
 mod races;
+mod recycle_refs;
 mod recycle_rom;
 mod roms;
 mod rv102_probes;

@@ -120,6 +120,8 @@ pub(crate) struct Lower<'a> {
     /// block that starts the loop (ends in [`Term::ForPool`]).
     pub item: Option<(u32, usize)>,
     pub for_head: Option<BlockId>,
+    /// The `for` item's generation as its iteration began (recycle_refs.rs).
+    pub item_gen: Option<Operand>,
     pub binders: Vec<u32>,
     /// `on hit` binders a wait ended: phase 4 keeps the other slot in
     /// `hOther` only while it enters the handler (patterns.md Errata 12),
@@ -198,6 +200,7 @@ impl<'a> Lower<'a> {
             pin_reads: false,
             item: None,
             for_head: None,
+            item_gen: None,
             binders: Vec::new(),
             dead_binders: Vec::new(),
             hit_kind: None,

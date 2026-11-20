@@ -9,9 +9,16 @@
 //! (ldh-interp lifecycle.rs ▸ spawn_in), so an argument reading the pool
 //! (`count`, a walk in a `fn`) or a reference to the replaced member sees
 //! it gone. Between the two the slot is free rather than reserved, which
-//! no reader tells apart (each skips both), and nothing between them can
-//! spawn: an argument calls no `proc` (D-PROC-IN-EXPRESSION). No `finally`
-//! body runs, since the ROM builds none (races.rs refuses one).
+//! no reader tells apart (each skips both). An argument can run a `proc`,
+//! through a record's or a payload's default it leaves out (03 ▸ Records;
+//! review rv159 L1), and a spawn there into the same pool would take the
+//! freed slot, where the interpreter's takes the next oldest; but such a
+//! `proc` returns a value, so it is a K1 routine, in which the ROM lowers
+//! no spawn (code.rs ▸ stmt_unpinned), so on the ROM nothing between the
+//! two can spawn. A spawn that may replace a member whose code is running
+//! is found through those defaults too (reach.rs). No `finally` body runs,
+//! since the ROM builds none (races.rs refuses one). A reference held
+//! across the replacement reads `none` (recycle_refs.rs).
 
 use ldh_ir::ast::{self, StmtKind, Trigger};
 use ldh_ir::lir::Symbol;

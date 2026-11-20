@@ -5,7 +5,8 @@
 //! scenes (routines.rs), and a task's at its `await` (tasks.rs), so what
 //! code can do in a scene (spawn a kind, reach a suspend site) is what
 //! the trails reach through calls, not only what they hold (review rv129
-//! F1).
+//! F1). A call in a default that a construction or call leaves out is
+//! reached as the statement's own (review rv159 L2).
 
 use ldh_ir::ast::{
     self, Arg, CallableId, CallableKind, Callee, Clause, ExprKind, StmtKind, TemplatePart,
@@ -30,6 +31,32 @@ pub(crate) fn visit_reach(p: &ast::Program, block: &ast::Block, f: &mut dyn FnMu
     reach(p, block, f, &mut w);
 }
 
+/// The callables `block`'s code reaches through any chain of calls, each
+/// once, in the order the walk enters them (for the tests).
+pub fn reached_callables(p: &ast::Program, block: &ast::Block) -> Vec<CallableId> {
+    let mut w = Walk {
+        chain: Vec::new(),
+        entered: vec![false; p.callables.len()],
+    };
+    let mut out = Vec::new();
+    reach_calls(p, block, &mut w, &mut out);
+    out
+}
+
+fn reach_calls(p: &ast::Program, block: &ast::Block, w: &mut Walk, out: &mut Vec<CallableId>) {
+    let mut callees = Vec::new();
+    visit(block, &mut |s| stmt_calls(p, s, &mut callees));
+    for id in callees {
+        if w.chain.contains(&id) || out.contains(&id) {
+            continue;
+        }
+        out.push(id);
+        w.chain.push(id);
+        reach_calls(p, &p.callables[id.index()].body.block, w, out);
+        w.chain.pop();
+    }
+}
+
 struct Walk {
     /// The callables whose bodies the walk is inside.
     chain: Vec<CallableId>,
@@ -41,7 +68,7 @@ fn reach(p: &ast::Program, block: &ast::Block, f: &mut dyn FnMut(&ast::Stmt), w:
     let mut callees = Vec::new();
     visit(block, &mut |s| {
         f(s);
-        stmt_calls(s, &mut callees);
+        stmt_calls(p, s, &mut callees);
     });
     for id in callees {
         if w.chain.contains(&id) {
@@ -62,14 +89,22 @@ fn reach(p: &ast::Program, block: &ast::Block, f: &mut dyn FnMut(&ast::Stmt), w:
 }
 
 /// The callables a statement's own expressions call (not its nested
-/// blocks', which `visit` reaches as statements).
-fn stmt_calls(s: &ast::Stmt, out: &mut Vec<CallableId>) {
+/// blocks', which `visit` reaches as statements), through every default
+/// they leave out too: a record field's, a union payload field's or a
+/// parameter's, which runs where its construction or call leaves it out
+/// and may call a `proc` or a `fn` (03 ▸ Records; review rv159 L2).
+fn stmt_calls(p: &ast::Program, s: &ast::Stmt, out: &mut Vec<CallableId>) {
+    let mut c = Calls {
+        p,
+        out,
+        seen: Vec::new(),
+    };
     match &s.kind {
-        StmtKind::Call(c) => call_calls(c, out),
-        StmtKind::Await(w) => wait_calls(w, out),
+        StmtKind::Call(call) => c.call(call),
+        StmtKind::Await(w) => c.wait(w),
         _ => {
             for x in stmt_roots(s) {
-                expr_calls(x, out);
+                c.expr(x);
             }
         }
     }
@@ -116,28 +151,47 @@ fn call_args(c: &ast::Call) -> impl Iterator<Item = &ast::Expr> {
     })
 }
 
-fn call_calls(c: &ast::Call, out: &mut Vec<CallableId>) {
-    if let Callee::Fn(id) | Callee::Proc(id) | Callee::Task(id) = c.callee {
-        out.push(id);
-    }
-    for x in call_args(c) {
-        expr_calls(x, out);
-    }
+/// A statement's calls as they are collected: each default is followed
+/// once, however many constructions leave it out.
+struct Calls<'a, 'p> {
+    p: &'p ast::Program,
+    out: &'a mut Vec<CallableId>,
+    seen: Vec<ast::DefaultOf>,
 }
 
-fn wait_calls(w: &ast::Wait, out: &mut Vec<CallableId>) {
-    if let ast::Wait::Task(c) = w {
-        call_calls(c, out);
+impl Calls<'_, '_> {
+    fn call(&mut self, c: &ast::Call) {
+        if let Callee::Fn(id) | Callee::Proc(id) | Callee::Task(id) = c.callee {
+            self.out.push(id);
+        }
+        for x in call_args(c) {
+            self.expr(x);
+        }
     }
-}
 
-fn expr_calls(e: &ast::Expr, out: &mut Vec<CallableId>) {
-    match &e.kind {
-        ExprKind::Call(c) | ExprKind::ChainCall(c) => call_calls(c, out),
-        ExprKind::Await(w) => wait_calls(w, out),
-        _ => {
-            for x in expr_children(e) {
-                expr_calls(x, out);
+    fn wait(&mut self, w: &ast::Wait) {
+        if let ast::Wait::Task(c) = w {
+            self.call(c);
+        }
+    }
+
+    fn expr(&mut self, e: &ast::Expr) {
+        match &e.kind {
+            ExprKind::Call(c) | ExprKind::ChainCall(c) => self.call(c),
+            ExprKind::Await(w) => self.wait(w),
+            ExprKind::Default(d) => {
+                if self.seen.contains(d) {
+                    return;
+                }
+                self.seen.push(*d);
+                if let Some(x) = crate::composite::default_of(self.p, d) {
+                    self.expr(x);
+                }
+            }
+            _ => {
+                for x in expr_children(e) {
+                    self.expr(x);
+                }
             }
         }
     }

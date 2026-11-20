@@ -54,6 +54,7 @@ mod program;
 mod protocols;
 mod races;
 mod reach;
+mod recycle_refs;
 mod recycles;
 mod refs;
 mod repeats;
@@ -79,6 +80,10 @@ mod walk;
 
 pub use error::LowerError;
 pub use layout_map::{layout_map, path_in_scene};
+/// Whether a field default can run a proc, and what a block's calls
+/// reach, for their tests (pinned.rs; reach.rs).
+#[doc(hidden)]
+pub use {pinned::effectful_defaults, reach::reached_callables};
 
 use ldh_ir::lir;
 

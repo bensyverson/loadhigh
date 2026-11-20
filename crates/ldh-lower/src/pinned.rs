@@ -22,11 +22,16 @@ use crate::code::Lower;
 /// How deep a default's own defaults are followed; past it, effectful.
 pub(crate) const DEPTH: u8 = 16;
 
-/// Whether some record field's default can run a proc.
-pub(crate) fn effectful_defaults(p: &ast::Program) -> bool {
+/// Whether some record field's or union payload field's default can run
+/// a proc (review rv159 L3: a payload's runs wherever a variant's
+/// construction leaves its field out, as a record's does).
+pub fn effectful_defaults(p: &ast::Program) -> bool {
+    let payloads = p.unions.iter().flat_map(|u| &u.variants);
     p.records
         .iter()
-        .flat_map(|r| &r.fields)
+        .map(|r| &r.fields)
+        .chain(payloads.map(|v| &v.fields))
+        .flatten()
         .filter_map(|f| f.default.as_ref())
         .any(|d| effectful(p, d, DEPTH))
 }

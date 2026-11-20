@@ -11,7 +11,9 @@
 //! alone, of an actor live now: storing one copies its slot's generation
 //! beside it, a copy between places moves all three bytes, and every
 //! test of a stored one compares its generation with its slot's first,
-//! then finds the slot occupied.
+//! then finds the slot occupied. A spawn into a full `recycle` pool frees
+//! a slot mid-tick, so a program with one keeps every reference that can
+//! outlive a statement with its generation (recycle_refs.rs; Errata 116).
 //! Elsewhere a reference is the address alone, as before.
 
 use ldh_ir::ast::{self, BinaryOp, ExprKind, Origin};
@@ -26,7 +28,8 @@ use crate::code::Lower;
 pub(crate) enum RefForm {
     /// Its slot's address alone: no actor can end while its scene runs, so
     /// no stored reference outlives its actor in its scene; or no place
-    /// that outlives a tick holds one (ends.rs ▸ stores_ref).
+    /// that outlives a tick holds one (ends.rs ▸ stores_ref) and no spawn
+    /// frees a slot within the tick (recycle_refs.rs).
     Address,
     /// Its slot's address, then the slot's generation it saw.
     Checked,
@@ -34,7 +37,8 @@ pub(crate) enum RefForm {
 
 impl RefForm {
     pub(crate) fn of(m: &crate::model::Model<'_>) -> RefForm {
-        if crate::ends::actors_end(m) && crate::ends::stores_ref(m.p) {
+        let held = crate::ends::stores_ref(m.p) || crate::recycle_refs::replaces_mid_tick(m.p);
+        if crate::ends::actors_end(m) && held {
             RefForm::Checked
         } else {
             RefForm::Address
@@ -43,7 +47,7 @@ impl RefForm {
 }
 
 /// The slot's generation byte (patterns.md §8: `+1 gen`).
-const SLOT_GEN: u16 = 1;
+pub(crate) const SLOT_GEN: u16 = 1;
 
 /// The slot's kind byte, 0 while it is free (patterns.md §8: `+0`).
 const SLOT_KIND: u16 = 0;
@@ -188,13 +192,13 @@ impl Lower<'_> {
                     },
                 },
             );
-            return Ok(Held::Place {
-                addr,
-                generation: Operand::Base {
-                    offset: SLOT_GEN,
-                    ty: Scalar::U8,
-                },
+            // Its generation as its iteration began where the body can
+            // replace it (recycle_refs.rs), else its slot's now.
+            let generation = self.item_gen.clone().unwrap_or(Operand::Base {
+                offset: SLOT_GEN,
+                ty: Scalar::U8,
             });
+            return Ok(Held::Place { addr, generation });
         }
         let parts = match &e.kind {
             ExprKind::Name(n) => self.name_parts(n, &e.ty, o)?,

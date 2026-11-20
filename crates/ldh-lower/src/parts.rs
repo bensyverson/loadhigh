@@ -95,6 +95,11 @@ impl Lower<'_> {
             },
             Name::Local(slot) => match self.local_parts.get(&slot.0) {
                 Some(parts) => parts.clone(),
+                // A reference in the checked form comes here (expr.rs's
+                // refusals of a local).
+                None if self.binders.contains(&slot.0) => {
+                    return Err(self.unsupported("a use of an `on hit` binder", o));
+                }
                 None => return Err(self.unsupported("this record- or vector-typed local", o)),
             },
             Name::Builtin(ast::BuiltinValue::Camera) if self.statics.camera.is_some() => {

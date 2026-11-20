@@ -284,6 +284,7 @@ impl Lower<'_> {
         self.item = Some((item, kind));
         self.for_head = Some(head);
         self.enter(b);
+        self.item_gen = self.stamp_item(o)?;
         self.loops.push(LoopExits::For {
             group,
             body: b,
@@ -303,6 +304,7 @@ impl Lower<'_> {
             );
         }
         self.item = None;
+        self.item_gen = None;
         self.for_head = None;
         self.enter(done);
         Ok(done)

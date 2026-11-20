@@ -205,7 +205,6 @@ start S
 /// replacement frees and refills the slot within the tick: the
 /// interpreter reads `none`, the ROM the new member.
 #[test]
-#[ignore = "rv159 red probe: a local reference survives its member's replacement on the ROM"]
 fn rv159_local_reference_to_the_replaced_member_reads_none() {
     let src = r#"game RvLocalRef { target: dmg, edition: 1 }
 var k: u8 = 0
@@ -282,7 +281,6 @@ start S
 /// held_as, the `for` item arm), so after its replacement the ROM sees
 /// the new member where the interpreter's item reads `none`.
 #[test]
-#[ignore = "rv159 red probe: a `for` item passed after its own replacement names the new member"]
 fn rv159_for_item_alive_after_its_replacement() {
     let src = r#"game RvForAlive { target: dmg, edition: 1 }
 var k: u8 = 0
@@ -459,9 +457,10 @@ start S
 /// that emits; the scene's handler spawns into the member's own full
 /// `recycle` pool, so the replaced member may be the emitter, running up
 /// the stack (04 ▸ 3, Revision 216). recycles.rs ▸ may_replace_running
-/// walks calls through reach.rs, which does not follow a record default,
-/// so it would miss the emit. Refused today only because `emit` in a
-/// proc is not lowered.
+/// walks calls through reach.rs, which did not follow a record default,
+/// so it missed the emit, and the probe was refused only because `emit`
+/// in a proc is not lowered. Leaf NTixAa made the walk follow defaults,
+/// so the spawn is refused as one that may replace a running member.
 #[test]
 fn rv159_emit_through_a_record_default_reaches_a_recycling_spawn() {
     let src = r#"game RvEmitDef { target: dmg, edition: 1 }
@@ -498,7 +497,7 @@ start S
         "rv159-emitdef",
         src,
         &ticks(6),
-        "`emit` in a proc or fn",
+        "from code its own members can run",
     );
 }
 

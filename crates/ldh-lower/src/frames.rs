@@ -195,9 +195,12 @@ fn frame(
         Ptr(u16, Vec<Leaf>, Option<ActorTy>, Option<u16>),
     }
     let mut params = Vec::new();
+    // A task's actor parameter where a spawn can replace its actor is its
+    // address and generation, as an optional one is (recycle_refs.rs).
+    let pointers = !crate::recycle_refs::actor_param_by_value(m.p, c);
     for p in &c.params {
         let by_address = p.pass == Pass::Inout || is_composite(&p.ty);
-        params.push(match actor_ty(m, &p.ty) {
+        params.push(match actor_ty(m, &p.ty).filter(|_| pointers) {
             Some(actor) => P::Ptr(take(2), Vec::new(), Some(actor), None),
             None => {
                 let lv = leaves(m.p, &p.ty, m.refs).ok_or_else(|| {
