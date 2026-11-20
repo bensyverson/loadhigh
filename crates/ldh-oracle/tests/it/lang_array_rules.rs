@@ -59,7 +59,8 @@ fn rules_that_fold_start_and_assign_their_elements() {
 /// Rules that do not fold: `let`s' rules over a `fn` of their names, from
 /// 0 and from 4, kept in cells computed at power-on, and read at a
 /// computed index; a `var` filled from a `fn` call, computed at power-on;
-/// an assignment of such a fill to a `var` in a loop; a local filled
+/// an assignment of such a fill to a `var` in a loop, whose `fn` reads
+/// that `var` (every element is computed before any is stored); a local filled
 /// from a `fn` call, whose elements are three places; a kind's field
 /// default filled so, computed at the spawn; and fills passed as
 /// arguments.
@@ -69,6 +70,9 @@ fn sq(n: u16) -> u16 {
 }
 fn three() -> u8 {
   return 3
+}
+fn next() -> u8 {
+  return fill[0] + 1
 }
 fn total(xs: u8[3]) -> u8 {
   return xs[0] + xs[1] * 2 + xs[2] * 3
@@ -115,7 +119,8 @@ scene S {
     fill[4] = k
     f4 = fill[4]
     if k > 2 {
-      fill = [for i in 0..5: three()]
+      fill = [for i in 0..5: next()]
+      f0 = fill[0]
       f4 = fill[4]
     }
     yield

@@ -8,14 +8,19 @@
 //! fold_leaves). One that does not is code where it runs. Assigned to a
 //! top-level array of scalars, a `var` or a `let`'s cell at power-on
 //! (power_on.rs) or a `var` in a script, it is a loop storing each element
-//! at its index, so `e` runs once per element, as in the interpreter.
-//! Anywhere else (a local, a field, an argument) a fill's element is
+//! at its index. A rule that uses its binder reaches there only as a
+//! start (D-ARRAY-RULE-NOT-FILL), where nothing yet reads the array it
+//! fills, so each element may be stored as it is computed. A fill (its
+//! element uses no binder) computes its element once, before any store, and
+//! the loop stores that value at every index: the interpreter computes the
+//! whole rule before it assigns, so an element whose `fn` reads the array
+//! must not see the stores already made. Anywhere else (a local, a field, an argument) a fill's element is
 //! computed once and its leaves stand for every element: a fill's element
 //! uses no binder, and what it may call is a `fn`, which writes nothing, so
 //! once gives every element's value.
 
 use ldh_ir::ast::{self, BinaryOp, ExprKind, Name, Operands, Origin, PlaceBase, StmtKind};
-use ldh_ir::lir::{Op, Operand};
+use ldh_ir::lir::{Arith, Compare, Cond, Op, Operand, Term};
 use ldh_tables::{BinOp, Value};
 
 use crate::LowerError;
@@ -157,7 +162,10 @@ impl Lower<'_> {
         if !global || !place.segs.is_empty() || array_of(&place.ty).is_none() {
             return Ok(false);
         }
-        let (a, _) = span(self.m.p, e, &[]).ok_or_else(|| self.unspanned(o))?;
+        let (a, n) = span(self.m.p, e, &[]).ok_or_else(|| self.unspanned(o))?;
+        if !uses(element, binder) {
+            return self.assign_fill(o, place, element, n).map(|()| true);
+        }
         let i = ast::Expr {
             ty: from.ty.clone(),
             origin: from.origin,
@@ -204,6 +212,96 @@ impl Lower<'_> {
         };
         self.for_stmt(o, &source, &body)?;
         Ok(true)
+    }
+
+    /// `place = [for i in A..B: element]` for a fill: the element computed
+    /// once, then stored at each of the `n` indexes by a byte counter that
+    /// wraps to 0 after index 255, so 256 elements are one loop.
+    fn assign_fill(
+        &mut self,
+        o: &Origin,
+        place: &ast::Place,
+        element: &ast::Expr,
+        n: u32,
+    ) -> Result<(), LowerError> {
+        if n > 256 {
+            return Err(self.unsupported(
+                "an array of more than 256 elements (an index is one byte)",
+                o,
+            ));
+        }
+        let PlaceBase::Name(Name::Global(g)) = place.base else {
+            return Err(self.not_rule(o));
+        };
+        let array = self
+            .statics
+            .vars
+            .get(&g.0)
+            .map(|s| s.offset)
+            .ok_or_else(|| self.unsupported("an index into this array", o))?;
+        if n == 0 {
+            return Ok(());
+        }
+        let mark = self.next_temp;
+        let mut src = self.expr(element)?;
+        if !matches!(src, Operand::Imm { .. } | Operand::Tmp { .. }) {
+            let t = self.temp_of(src.ty(), o)?;
+            self.op(
+                o,
+                Op::Copy {
+                    dst: t.clone(),
+                    src,
+                },
+            );
+            src = t;
+        }
+        let u8_ = ldh_tables::Scalar::U8;
+        let index = self.temp_of(u8_, o)?;
+        self.op(
+            o,
+            Op::Copy {
+                dst: index.clone(),
+                src: Operand::Imm { value: 0, ty: u8_ },
+            },
+        );
+        let (body, exit) = (self.new_block(o), self.new_block(o));
+        self.finish(o, Term::Goto(body));
+        self.enter(body);
+        self.op(
+            o,
+            Op::StoreAt {
+                array,
+                index: index.clone(),
+                src,
+            },
+        );
+        self.op(
+            o,
+            Op::Bin {
+                op: Arith::Add,
+                dst: index.clone(),
+                a: index.clone(),
+                b: Operand::Imm { value: 1, ty: u8_ },
+            },
+        );
+        self.finish(
+            o,
+            Term::If {
+                cond: Cond::Compare {
+                    op: Compare::Ne,
+                    a: index,
+                    b: Operand::Imm {
+                        value: i64::from(n % 256),
+                        ty: u8_,
+                    },
+                },
+                then: body,
+                otherwise: exit,
+            },
+        );
+        self.enter(exit);
+        self.next_temp = mark;
+        Ok(())
     }
 
     fn not_rule(&self, o: &Origin) -> LowerError {

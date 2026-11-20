@@ -105,6 +105,19 @@ fn a_spawns_effectful_arguments_into_a_pool_that_fills_are_refused() {
     );
 }
 
+/// The same where the kind's own defaults are code, so its spawn evaluates
+/// the arguments late, only once it has found a slot (spawn_args.rs): the
+/// full pool evaluates none, as in the interpreter, so it is not refused.
+#[test]
+fn a_late_spawns_effectful_arguments_into_a_pool_that_fills_agree() {
+    let src = program(
+        "OrderSpawnLate",
+        "actor K 8x8 {\n  a: u8 = 0\n  q: Q = Q(b: 0)\n  c: u8 = bump()\n}\npool ks: K[3]\n",
+        "    spawn K(a: n, q: Q()) in ks",
+    );
+    must_agree("order-spawn-late", &src, &ticks(6));
+}
+
 /// The same into a `recycle` pool, which never refuses: the replacement,
 /// then the arguments in order (recycles.rs).
 #[test]

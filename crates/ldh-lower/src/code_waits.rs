@@ -176,8 +176,13 @@ impl Lower<'_> {
         // The interpreter evaluates no argument when the pool is full
         // (ldh-interp lifecycle.rs ▸ spawn_in), where the ROM evaluates
         // them before it looks: told apart by an argument that runs a
-        // proc through a record's default (pinned.rs).
+        // proc through a record's default (pinned.rs). A late spawn
+        // (spawn_args.rs) evaluates its arguments only once it has found a
+        // slot, as the interpreter does, so it is not refused.
+        let computed = !self.statics.kind_defaults[self.m.kind_ix(k)].is_empty();
+        let late = crate::spawn_args::late(self.m.p, self.m.refs, computed, &spawn.args);
         if recycle.is_none()
+            && !late
             && self.m.effectful_defaults
             && spawn
                 .args
@@ -215,8 +220,7 @@ impl Lower<'_> {
             // as the interpreter's does (recycles.rs).
             self.op(o, Op::Recycle { group });
         }
-        let computed = !self.statics.kind_defaults[kind].is_empty();
-        if crate::spawn_args::late(self.m.p, self.m.refs, computed, &spawn.args) {
+        if late {
             return self.spawn_late(o, spawn, (kind, group), ok, at);
         }
         let args = self.spawn_args(o, kind, spawn)?;

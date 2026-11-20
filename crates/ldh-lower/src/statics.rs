@@ -156,9 +156,7 @@ impl Statics {
         };
         // Whether a field default folds to its slot's `n` leaves' numbers;
         // one that does not is computed by code (field_defaults.rs).
-        let folds = |e: &ast::Expr, n: usize| {
-            crate::composite::fold_leaves_in(p, e, m.refs).is_some_and(|v| v.len() == n)
-        };
+        let folds = |e: &ast::Expr, n: usize| crate::composite::folds_to(p, e, m.refs, n);
         // A start value folded to its leaves' numbers, or refused by name
         // (never 0).
         // With none, the type's start: a record's defaults, a union's

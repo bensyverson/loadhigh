@@ -39,10 +39,10 @@ pub(crate) fn late(
 pub(crate) fn any_computed(p: &ast::Program, refs: crate::refs::RefForm) -> bool {
     p.kinds.iter().any(|k| {
         k.fields.iter().any(|f| {
-            f.decl
-                .default
-                .as_ref()
-                .is_some_and(|e| crate::composite::fold_leaves_in(p, e, refs).is_none())
+            f.decl.default.as_ref().is_some_and(|e| {
+                !crate::composite::leaves(p, &f.decl.ty, refs)
+                    .is_some_and(|l| crate::composite::folds_to(p, e, refs, l.len()))
+            })
         })
     })
 }

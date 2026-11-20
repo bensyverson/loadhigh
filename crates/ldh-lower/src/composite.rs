@@ -395,6 +395,14 @@ pub(crate) fn fold_leaves(p: &ast::Program, e: &ast::Expr) -> Option<Vec<Value>>
     fold_leaves_in(p, e, RefForm::Address)
 }
 
+/// Whether `e` folds to exactly `n` leaves' numbers: a field default that
+/// does not is computed by code (field_defaults.rs), and the one place
+/// every reader asks, so that the slot tables and the spawn's late
+/// arguments (spawn_args.rs) agree on which defaults those are.
+pub(crate) fn folds_to(p: &ast::Program, e: &ast::Expr, refs: RefForm, n: usize) -> bool {
+    fold_leaves_in(p, e, refs).is_some_and(|v| v.len() == n)
+}
+
 /// [`fold_leaves`] where a reference's `none` takes the leaves of the
 /// form `refs`: its address 0, and in the checked form a generation 0.
 pub(crate) fn fold_leaves_in(p: &ast::Program, e: &ast::Expr, refs: RefForm) -> Option<Vec<Value>> {

@@ -6672,3 +6672,7 @@
 {"v":1,"rep":"TExM6F","seq":6672,"ts":1795190132062,"actor":"claude","type":"labeled","task":"3K5e5Q","data":{"names":["reviewed"],"existing":[]}}
 {"v":1,"rep":"TExM6F","seq":6673,"ts":1795190132063,"actor":"claude","type":"labeled","task":"qX81kr","data":{"names":["reviewed"],"existing":[]}}
 {"v":1,"rep":"TExM6F","seq":6674,"ts":1795190132064,"actor":"claude","type":"labeled","task":"IH2f7A","data":{"names":["reviewed"],"existing":[]}}
+{"v":1,"rep":"TExM6F","seq":6675,"ts":1795190219850,"actor":"claude","type":"criterion_state","task":"Ei0QfK","data":{"label":"a default that kills, spawns, emits or goes to a scene agrees with the interpreter in oracle tests","state":"passed","prior":"pending","short_id":"GLy"}}
+{"v":1,"rep":"TExM6F","seq":6676,"ts":1795190219862,"actor":"claude","type":"done","task":"Ei0QfK","data":{"note":"Built by def66 (Sonnet 5.5), committed 23eecb48; the goto/cut/await case stays refused pending question 952.","cascade":false,"criteria_bulk_state":"passed","was_status":"available"}}
+{"v":1,"rep":"TExM6F","seq":6677,"ts":1795190219863,"actor":"claude","type":"unblocked","task":"Z7K7GL","data":{"blocked_id":"Z7K7GL","blocker_id":"Ei0QfK","reason":"blocker_done"}}
+{"v":1,"rep":"TExM6F","seq":6678,"ts":1795190336283,"actor":"rule66","type":"released","task":"Q1cvKZ","data":{"was_claimed_by":"rule66","was_expires_at":1795200752}}
