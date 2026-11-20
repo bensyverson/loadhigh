@@ -1225,3 +1225,12 @@ Ben took every recommendation (asked through the session's question dialog).
 ## Hundred-fifteenth round: the copy of a text local in a stored template (2026-11-20, sixty-sixth session)
 
 1. **A stored template copying a text local or parameter** (leaf `yQCnCW` (3), 39 programs in `scripts/build_survey.py`), as recommended (Ben chose "128 glyphs, as 862 (b)"): the ROM copies the text's glyphs when the template is stored, into a copy of up to 128 glyphs per copied text value, the bound question 862 (b) set for a text; a text that can run longer is refused by name.
+
+## Hundred-sixteenth round: a long say, items with holes, and a default that leaves its trail (2026-11-20, sixty-sixth session)
+
+Ben: "920 (a), 921 (c), 952 (a): go with your recommendations".
+
+1. **Question 920 (a)**: the interpreter stops a `say` or `dialog` whose text shows more than 128 glyphs with `text_too_long`, as it stops a `text` (862 (b)); the ROM's cut at 128 is then a debug-check divergence.
+2. **Question 921 (c)**: a `dialog` choice's or a `menu`'s item with holes stays refused by name until a real program needs it.
+3. **Question 952 (a)**: the checker refuses a field default whose code can go to a scene, run a `cut` or await a task.
+

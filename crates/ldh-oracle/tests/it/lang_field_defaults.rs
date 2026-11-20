@@ -162,8 +162,8 @@ fn temporaries_and_a_for_items_base_survive_a_spawn_that_computes_defaults() {
     must_agree("fdef-kept", KEPT, &ticks(5));
 }
 
-/// A default whose code kills (or spawns, emits, goes to a scene) is
-/// refused by name: its stops at the spawn statement are not built.
+/// A default whose code kills its own actor ends the defaults and the
+/// spawn completes (default_stops.rs has the other stops).
 const KILLS: &str = r#"game DefaultsKills { target: dmg, edition: 1 }
 pool zs: Z[2]
 proc zap(z: Z) -> u8 {
@@ -182,18 +182,13 @@ start S
 "#;
 
 #[test]
-fn a_default_that_can_kill_is_refused_by_name() {
-    crate::rv114_probes::agrees_or_is_refused(
-        "fdef-kills",
-        KILLS,
-        &ticks(3),
-        "a field default whose code can kill, spawn, emit or go to a scene",
-    );
+fn a_default_that_kills_its_own_actor_agrees() {
+    must_agree("fdef-kills", KILLS, &ticks(3));
 }
 
-/// A kind spawned only by a scene's default (review rv171 F1's case):
-/// refused by the same name, never an internal error over a kind with no
-/// slot group or no trail.
+/// A kind spawned only by a scene's default (review rv171 F1's case): it
+/// has slots and a trail, never an internal error over a kind with no
+/// slot group.
 const SPAWNED_BY_DEFAULT: &str = r#"game DefaultsSpawn { target: dmg, edition: 1 }
 var n: u8 = 0
 actor K 8x8 {
@@ -215,15 +210,6 @@ start S
 "#;
 
 #[test]
-fn a_kind_spawned_only_by_a_default_is_refused_by_name() {
-    match ldh_lower::lower(&ldh_check::check(&[ldh_syntax::check(
-        "fdef-spawn.ldh",
-        SPAWNED_BY_DEFAULT,
-    )])) {
-        Err(ldh_lower::LowerError::Unsupported { what, .. }) => assert!(
-            what.contains("a field default whose code can kill, spawn, emit or go to a scene"),
-            "{what}"
-        ),
-        other => panic!("{other:?}"),
-    }
+fn a_kind_spawned_only_by_a_default_has_its_slots_and_trail() {
+    must_agree("fdef-spawn", SPAWNED_BY_DEFAULT, &ticks(4));
 }

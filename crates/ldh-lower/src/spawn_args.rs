@@ -135,6 +135,9 @@ impl Lower<'_> {
         self.next_temp = mark;
         self.finish(o, Term::Goto(done));
         self.enter(done);
+        // The defaults' code may have killed the spawner: its trail stops
+        // at the statement, after the arguments are set (04 ▸ 3).
+        self.stop_if_emit_killed(o)?;
         Ok(())
     }
 }

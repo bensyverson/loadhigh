@@ -21,6 +21,8 @@ mod construction_order;
 mod cut_fixes;
 mod cuts;
 mod cycle_blit_window_agree;
+mod default_spawns;
+mod default_stops;
 mod dir_temps;
 mod edits_maps;
 mod emit_tear_rom;

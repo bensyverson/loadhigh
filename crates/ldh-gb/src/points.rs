@@ -133,6 +133,19 @@ pub(crate) fn phase5_despawn(a: &mut Asm, p: &Program, si: usize) {
 pub(crate) fn phase5_advance(a: &mut Asm, p: &Program, si: usize) {
     if shows(p, si) {
         a.op("call PointsAdvance");
+        // An actor a point's defaults spawned (code, field_defaults.rs)
+        // was reserved after phase 5's live pass over the slots and, like
+        // the point's own, goes live in this phase 5 (ldh-interp
+        // lifecycle.rs ▸ phase5 makes every reserved slot live after the
+        // streamer).
+        if !p.field_defaults.is_empty() {
+            for &g in &p.scenes[si].groups {
+                for &slot in &p.groups[g].slots {
+                    a.op(format!("ld hl, {}", hex(slot)));
+                    a.op("res 7, [hl]");
+                }
+            }
+        }
     }
 }
 

@@ -14,11 +14,14 @@
 //! callables it calls are lowered as routines, then taken out as the
 //! owner's routine (program.rs; lir::Program::field_defaults).
 //!
-//! A default whose code can kill, spawn, emit or go to a scene, directly
-//! or through any call, is refused by name: such a default ends the
-//! defaults where it kills its own actor, and stops the spawner's trail
-//! where it kills the spawner (04 ▸ 3; question 366), neither of which a
-//! routine run inside the spawn routine can do.
+//! A default whose code kills, spawns or emits is lowered like any code of
+//! the owner (procs that do are placed in it, placed.rs), `Base` the new
+//! slot: a kill of the new actor ends the routine, as it ends the defaults
+//! (04 ▸ 3), and a kill of the spawner is seen by the spawner's own code
+//! after `Op::Spawn` (code_waits.rs ▸ spawn_at; question 366). One that
+//! goes to a scene, runs a `cut` or awaits a task is refused by name:
+//! 04 is silent on it and the interpreter stops the run there (open
+//! question 952).
 
 use ldh_ir::ast::{self, ExprKind, Name, PlaceBase, StmtKind};
 use ldh_ir::lir::{EndAction, ScriptOwner, Term};
@@ -103,24 +106,20 @@ fn assign(d: &ast::FieldDecl, fi: usize) -> Result<ast::Stmt, ast::Origin> {
     })
 }
 
-/// Refuses defaults whose code can kill, spawn, emit or go to a scene,
-/// through any chain of calls (the module's doc says why).
+/// Refuses defaults whose code can go to a scene, run a `cut` or `await` a
+/// task, through any chain of calls: the interpreter stops the run at
+/// them (a stop outside any trail, ldh-interp error.rs ▸ outside_trail),
+/// and 04 does not say what they do, so there is nothing to agree with.
 fn refuse_effects(m: &Model<'_>, stmts: &ast::Block) -> Result<(), LowerError> {
     for d in stmts {
         let mut effect = false;
         crate::reach::visit_reach(m, &vec![d.clone()], &mut |s| {
-            effect |= matches!(
-                s.kind,
-                StmtKind::Kill(_)
-                    | StmtKind::Spawn { .. }
-                    | StmtKind::Emit { .. }
-                    | StmtKind::Goto { .. }
-                    | StmtKind::Cut { .. }
-            ) || crate::reach::stmt_roots(s).into_iter().any(spawns);
+            effect |= matches!(s.kind, StmtKind::Goto { .. } | StmtKind::Cut { .. })
+                || crate::reach::stmt_roots(s).into_iter().any(awaits);
         });
         if effect {
             return Err(LowerError::Unsupported {
-                what: "a field default whose code can kill, spawn, emit or go to a scene (its stops at the spawn statement)".into(),
+                what: "a field default whose code can go to a scene, run a `cut` or await a task (04 does not say what it does, and the interpreter stops the run there)".into(),
                 at: m.at(&d.origin),
             });
         }
@@ -128,11 +127,11 @@ fn refuse_effects(m: &Model<'_>, stmts: &ast::Block) -> Result<(), LowerError> {
     Ok(())
 }
 
-/// Whether `e` holds a spawn or an `await`.
-fn spawns(e: &ast::Expr) -> bool {
+/// Whether `e` holds an `await`.
+fn awaits(e: &ast::Expr) -> bool {
     let mut stack = vec![e];
     while let Some(e) = stack.pop() {
-        if matches!(e.kind, ExprKind::Spawn(_) | ExprKind::Await(_)) {
+        if matches!(e.kind, ExprKind::Await(_)) {
             return true;
         }
         stack.extend(crate::reach::expr_children(e));

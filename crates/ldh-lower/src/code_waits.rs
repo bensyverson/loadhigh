@@ -238,6 +238,12 @@ impl Lower<'_> {
                 live_temps,
             },
         );
+        if computed {
+            // The kind's defaults ran code, which may have killed the
+            // spawner (04 ▸ 3; question 366): its trail stops here, after
+            // the arguments are set.
+            self.stop_if_emit_killed(o)?;
+        }
         Ok(())
     }
 }
