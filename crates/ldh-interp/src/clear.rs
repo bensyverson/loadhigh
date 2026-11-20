@@ -42,7 +42,7 @@ impl Exec<'_, '_> {
             }
         };
         for w in writes {
-            let cells = vec![Cell::Glyph(' '); usize::from(w.length)];
+            let cells = vec![Cell::Glyph(' ', None); usize::from(w.length)];
             self.queue_fill(w, &cells)?;
         }
         Ok(())

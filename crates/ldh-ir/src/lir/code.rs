@@ -560,6 +560,11 @@ pub enum TextPiece {
     /// `U16` does not take, and every `u32` and signed hole (patterns.md
     /// Errata 320).
     Int { value: Operand, show: FixedShow },
+    /// The text's glyphs written so far, from its buffer's start, each a
+    /// game-font number in run `run`'s remap put as that font's number
+    /// ([`super::FontRun::remap`]): a text in a declared font ends with
+    /// one when a hole routine wrote the game font's digits in it.
+    Remap { run: u8 },
 }
 
 /// How a fixed-point hole shows (03 ▸ Templates ▸ Formats; question 789;

@@ -3,7 +3,7 @@
 //! HUD's and the `messages` box's, as window segments (04 §7), and where a
 //! fixed-layer cell is in the window's map. Split from text_waits.rs.
 
-use ldh_ir::ast::{Origin, SceneSetting, fixed_layer};
+use ldh_ir::ast::{Origin, fixed_layer};
 
 use crate::LowerError;
 use crate::code::Lower;
@@ -19,21 +19,12 @@ pub(crate) struct Window {
     pub rows: u32,
 }
 
-/// Each scene's [`Window`], refusing a `messages … font`.
+/// Each scene's [`Window`]. A box's font is its say's (text_waits.rs).
 pub(crate) fn windows(m: &Model<'_>) -> Result<Vec<Window>, LowerError> {
     let screen = &m.profile().screen;
     let mut out = Vec::with_capacity(m.scenes.len());
     for &s in &m.scenes {
         let d = &m.p.scenes[s.index()];
-        if d.settings
-            .iter()
-            .any(|x| matches!(x, SceneSetting::Messages { font: Some(_), .. }))
-        {
-            return Err(LowerError::Unsupported {
-                what: "a `messages … font` (a declared font is stage 5's)".into(),
-                at: m.at(&d.origin),
-            });
-        }
         let layer = fixed_layer(&d.settings);
         let rows = layer
             .rows(screen)

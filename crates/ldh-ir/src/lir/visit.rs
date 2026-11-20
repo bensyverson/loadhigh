@@ -126,7 +126,7 @@ macro_rules! visit {
                         Op::TextWaitFormat { pieces, .. } => {
                             for p in pieces {
                                 match p {
-                                    TextPiece::Lit(_) | TextPiece::Stored { .. } => {}
+                                    TextPiece::Lit(_) | TextPiece::Stored { .. } | TextPiece::Remap { .. } => {}
                                     TextPiece::U8(o)
                                     | TextPiece::U16 { value: o, .. }
                                     | TextPiece::Fixed { value: o, .. }
@@ -138,7 +138,7 @@ macro_rules! visit {
                         Op::Text { pieces, run, .. } => {
                             for p in pieces {
                                 match p {
-                                    TextPiece::Lit(_) | TextPiece::Stored { .. } => {}
+                                    TextPiece::Lit(_) | TextPiece::Stored { .. } | TextPiece::Remap { .. } => {}
                                     TextPiece::U8(o)
                                     | TextPiece::U16 { value: o, .. }
                                     | TextPiece::Fixed { value: o, .. }

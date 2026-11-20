@@ -74,6 +74,9 @@ pub(crate) struct MenuRun {
     last: Option<u64>,
     /// A `targets` menu's entries' indexes in its array, an item each.
     indexes: Option<Vec<usize>>,
+    /// Its font, as its cells keep it: the game font's None, but for a
+    /// `dialog`'s choice, which draws in the box's (04 §7 ▸ Fonts in text).
+    font: Option<ldh_ir::ast::AssetId>,
 }
 
 impl<'a> Exec<'_, 'a> {
@@ -227,13 +230,20 @@ impl MenuRun {
             pending: Vec::new(),
             last: None,
             indexes: None,
+            font: None,
         }
     }
 
     /// A `dialog`'s options: across the box's last row from `x`, on the
     /// fixed layer, starting on the first (question 498).
-    pub(crate) fn choice(options: Vec<Vec<char>>, x: i64, y: i64) -> Self {
+    pub(crate) fn choice(
+        options: Vec<Vec<char>>,
+        x: i64,
+        y: i64,
+        font: Option<ldh_ir::ast::AssetId>,
+    ) -> Self {
         let mut run = MenuRun::new(options, Layer::Fixed, (x, y));
+        run.font = font;
         run.across = true;
         run.cursor = run.first_from(0);
         run
@@ -348,7 +358,7 @@ impl MenuRun {
             if share.fits(x, self.layer, (*c, *r), g.len()) < g.len() && !share.whole() {
                 break;
             }
-            share.write_on(x, self.layer, (*c, *r), g, at)?;
+            share.write_on(x, self.layer, (*c, *r), g, self.font, at)?;
             self.last = Some(x.world.queue.open_group());
             done += 1;
         }

@@ -150,7 +150,7 @@ use ldh_ir::lir;
 /// kind, the dispatches and their raise rules, and every script as
 /// blocks. A program the checker refused is [`LowerError::NotRunnable`].
 pub fn lower(checked: &ldh_check::Checked<'_>) -> Result<lir::Program, LowerError> {
-    program::lower(checked, &[], &[], &[])
+    program::lower(checked, &[], &[], &[], &[])
 }
 
 /// [`lower`] with the sprites' converted art, which a host made (07 ▸
@@ -162,7 +162,7 @@ pub fn lower_with_art(
     checked: &ldh_check::Checked<'_>,
     art: &[lir::SheetArt],
 ) -> Result<lir::Program, LowerError> {
-    program::lower(checked, art, &[], &[])
+    program::lower(checked, art, &[], &[], &[])
 }
 
 /// [`lower_with_art`] with each parted sprite's composed art (ldh-assets'
@@ -174,7 +174,7 @@ pub fn lower_with_parts(
     art: &[lir::SheetArt],
     parts: &[lir::PartsArt],
 ) -> Result<lir::Program, LowerError> {
-    program::lower(checked, art, parts, &[])
+    program::lower(checked, art, parts, &[], &[])
 }
 
 /// [`lower_with_parts`] with each picture's converted art (ldh-assets'
@@ -187,5 +187,19 @@ pub fn lower_with_pictures(
     parts: &[lir::PartsArt],
     pictures: &[lir::PictureArt],
 ) -> Result<lir::Program, LowerError> {
-    program::lower(checked, art, parts, pictures)
+    program::lower(checked, art, parts, pictures, &[])
+}
+
+/// [`lower_with_pictures`] with each declared font's converted glyphs
+/// (ldh-assets' `fonts`), whose tiles the ROM loads at their glyph
+/// numbers (04 §7 ▸ Fonts in text); a font whose art is not given loads
+/// none, as the built-in font loads none.
+pub fn lower_with_fonts(
+    checked: &ldh_check::Checked<'_>,
+    art: &[lir::SheetArt],
+    parts: &[lir::PartsArt],
+    pictures: &[lir::PictureArt],
+    fonts: &[lir::FontArt],
+) -> Result<lir::Program, LowerError> {
+    program::lower(checked, art, parts, pictures, fonts)
 }

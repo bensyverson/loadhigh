@@ -219,7 +219,7 @@ pub fn reads(op: &Op) -> Vec<&Operand> {
         Op::TextWaitFormat { pieces, .. } => {
             for p in pieces {
                 match p {
-                    TextPiece::Lit(_) | TextPiece::Stored { .. } => {}
+                    TextPiece::Lit(_) | TextPiece::Stored { .. } | TextPiece::Remap { .. } => {}
                     TextPiece::U8(o)
                     | TextPiece::U16 { value: o, .. }
                     | TextPiece::Fixed { value: o, .. }
@@ -231,7 +231,7 @@ pub fn reads(op: &Op) -> Vec<&Operand> {
         Op::Text { pieces, run, .. } => {
             for p in pieces {
                 match p {
-                    TextPiece::Lit(_) | TextPiece::Stored { .. } => {}
+                    TextPiece::Lit(_) | TextPiece::Stored { .. } | TextPiece::Remap { .. } => {}
                     TextPiece::U8(o)
                     | TextPiece::U16 { value: o, .. }
                     | TextPiece::Fixed { value: o, .. }
@@ -317,7 +317,7 @@ pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
         Op::TextWaitFormat { pieces, .. } => {
             for p in pieces {
                 match p {
-                    TextPiece::Lit(_) | TextPiece::Stored { .. } => {}
+                    TextPiece::Lit(_) | TextPiece::Stored { .. } | TextPiece::Remap { .. } => {}
                     TextPiece::U8(o)
                     | TextPiece::U16 { value: o, .. }
                     | TextPiece::Fixed { value: o, .. }
@@ -329,7 +329,7 @@ pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
         Op::Text { pieces, run, .. } => {
             for p in pieces {
                 match p {
-                    TextPiece::Lit(_) | TextPiece::Stored { .. } => {}
+                    TextPiece::Lit(_) | TextPiece::Stored { .. } | TextPiece::Remap { .. } => {}
                     TextPiece::U8(o)
                     | TextPiece::U16 { value: o, .. }
                     | TextPiece::Fixed { value: o, .. }

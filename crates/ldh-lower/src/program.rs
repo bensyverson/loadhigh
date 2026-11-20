@@ -20,6 +20,7 @@ pub(crate) fn lower(
     art: &[lir::SheetArt],
     parts: &[lir::PartsArt],
     pictures: &[lir::PictureArt],
+    fonts: &[lir::FontArt],
 ) -> Result<lir::Program, LowerError> {
     // A stored text's size is the widest template's copies, met only as
     // code is lowered: a first pass with none learns it, and a second
@@ -28,7 +29,7 @@ pub(crate) fn lower(
     let mut layout = crate::text_store::Layout::default();
     loop {
         crate::text_store::set_layout(layout);
-        let lowered = lower_once(checked, art, parts, pictures);
+        let lowered = lower_once(checked, art, parts, pictures, fonts);
         let need = crate::text_store::needed();
         let next = crate::text_store::Layout {
             copy: layout.copy.max(need.copy),
@@ -47,6 +48,7 @@ fn lower_once(
     art: &[lir::SheetArt],
     parts: &[lir::PartsArt],
     picture_art: &[lir::PictureArt],
+    font_art: &[lir::FontArt],
 ) -> Result<lir::Program, LowerError> {
     let rewritten = checked.runnable().and_then(crate::for_arrays::rewrite);
     let m = match &rewritten {
@@ -448,7 +450,17 @@ fn lower_once(
     symbols.extend(union.symbols.iter().cloned());
     symbols.append(&mut spill_symbols);
     crate::stored_says::fill_stored_says(&m, &mut literals)?;
-    let (texts, font) = crate::glyphs::number(&literals, &code)?;
+    let game_font =
+        (m.p.game.as_ref().and_then(|g| g.font)).map(|f| m.p.assets[f.index()].name.as_str());
+    let declared: Vec<String> = (literals.declared.iter())
+        .map(|f| m.p.assets[f.index()].name.clone())
+        .collect();
+    let crate::glyphs::Numbered {
+        texts,
+        font,
+        runs: mut fonts,
+    } = crate::glyphs::number(&literals, &code, game_font, &declared)?;
+    crate::glyphs::tiles(&mut fonts, &font, font_art);
     let shadows = crate::scene_maps::shadows(&shown, &union.shadows);
     let logs = crate::edit_logs::placed_logs(&m, &statics)?;
     let (maps, map_tiles) = crate::maps::maps(m.p, &shadows, &logs, font.len())?;
@@ -640,6 +652,7 @@ fn lower_once(
         texts,
         text_descs: std::mem::take(&mut literals.descs),
         font,
+        fonts,
         queue,
         sprites,
         maps,

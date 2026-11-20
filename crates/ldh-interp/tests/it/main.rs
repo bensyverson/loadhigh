@@ -12,6 +12,7 @@ mod clear_edits;
 mod const_faults;
 mod cut;
 mod debug_checks;
+mod declared_fonts;
 mod deep_types;
 mod dir_sums;
 mod error_trees;

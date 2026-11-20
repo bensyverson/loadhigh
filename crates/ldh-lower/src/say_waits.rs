@@ -47,6 +47,10 @@ impl Lower<'_> {
             (None, None) => self.stored_say(text, rows, at_row, o)?,
             _ => None,
         };
+        // A stored text holds no font (text.rs ▸ declared_holes).
+        if stored.is_some() && self.literals.font != 0 {
+            return Err(self.unsupported("a stored text in a declared font", o));
+        }
         let glyphs = match (&stored, &dynamic) {
             (None, None) => self.shown_glyphs(text, o)?,
             _ => Vec::new(),

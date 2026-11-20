@@ -1,17 +1,23 @@
-//! The game font's numbering and the write queue's bytes, once every
-//! script is lowered. Numbering (09 ▸ Subsetting and numbering): the
-//! glyphs the program's literals use, most-used first by how often they
-//! occur, each literal counted once, ties by code point; a glyph only a
-//! `u8` hole shows (a decimal digit) occurs in no literal, so it counts 0
-//! and comes after them (a reading of 09, which names only literals).
+//! The fonts' numbering and the write queue's bytes, once every script is
+//! lowered. Numbering (09 ▸ Subsetting and numbering): the glyphs the
+//! program's literals use, most-used first by how often they occur, each
+//! literal counted once, ties by code point; a glyph only a `u8` hole
+//! shows (a decimal digit) occurs in no literal, so it counts 0 and comes
+//! after them (a reading of 09, which names only literals).
 //! Numbers start at 1: tile 0 stays blank for the background map's
-//! never-written cells (06 ▸ Memory layout ▸ VRAM).
+//! never-written cells (06 ▸ Memory layout ▸ VRAM). The game font's
+//! glyphs come first, so a program in no declared font numbers as before;
+//! each declared font's follow, numbered by the same rule among
+//! themselves, its holes' glyphs counting 0 (09 Revision 1040), so every
+//! glyph on the screen is its own tile.
 //! The queue (06 ▸ Memory layout) is placed past the scene union, on a
 //! page, with the text buffer K9's pieces are copied into behind it.
 
 use std::collections::HashMap;
 
-use ldh_ir::lir::{DescPiece, FIRST_GLYPH, Op, QueueRecords, Symbol, TextPiece, WriteQueue};
+use ldh_ir::lir::{
+    DescPiece, FIRST_GLYPH, FontRun, Op, QueueRecords, Symbol, TextPiece, WriteQueue,
+};
 use ldh_target::Profile;
 
 use crate::LowerError;
@@ -29,18 +35,46 @@ fn unsupported(what: &str) -> LowerError {
     }
 }
 
-/// Each literal piece's glyph numbers and the font in number order;
-/// both empty for a program with no text.
+/// The characters a hole routine writes, which a declared font's remap
+/// reads (ldh-gb textfixed.asm ▸ GlyphFixed's codes, text.rs ▸ GlyphDigits).
+const HOLE_GLYPHS: [char; 14] = [
+    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '.', '+', ' ',
+];
+
+/// The program's glyphs numbered: all empty for a program with no text.
+pub(crate) struct Numbered {
+    /// Each literal piece's glyph numbers.
+    pub texts: Vec<Vec<u8>>,
+    /// Every font's glyphs in number order.
+    pub font: Vec<char>,
+    /// Each font's run of them, the game font's first; none when the
+    /// program draws in no declared font and its game font is the built-in
+    /// one. The host's art fills their tiles ([`tiles`]).
+    pub runs: Vec<FontRun>,
+}
+
+/// The program's glyphs numbered; `game` is the declared game font's
+/// name, `declared` each other declared font's, as the literals number
+/// them.
 pub(crate) fn number(
     literals: &Literals,
     code: &[ScriptCode],
-) -> Result<(Vec<Vec<u8>>, Vec<char>), LowerError> {
-    let mut count: HashMap<char, u32> = HashMap::new();
-    for piece in &literals.pieces {
+    game: Option<&str>,
+    declared: &[String],
+) -> Result<Numbered, LowerError> {
+    let fonts = 1 + literals.declared.len();
+    let mut counts: Vec<HashMap<char, u32>> = vec![HashMap::new(); fonts];
+    for (piece, &f) in literals.pieces.iter().zip(&literals.piece_fonts) {
         for &c in piece {
-            *count.entry(c).or_default() += 1;
+            *counts[f].entry(c).or_default() += 1;
         }
     }
+    for (k, extra) in literals.extra.iter().enumerate() {
+        for &c in extra {
+            counts[k + 1].entry(c).or_default();
+        }
+    }
+    let mut count = std::mem::take(&mut counts[0]);
     let descs = literals.descs.iter().flatten();
     if ops(code).any(|op| {
         has_piece(op, |p| {
@@ -90,25 +124,82 @@ pub(crate) fn number(
     {
         count.entry(' ').or_default();
     }
-    let mut font: Vec<(char, u32)> = count.into_iter().collect();
-    font.sort_by_key(|&(c, n)| (std::cmp::Reverse(n), c));
-    if font.len() > ONE_BYTE_GLYPHS {
-        return Err(unsupported(
-            "more than 253 glyphs in the game font (09's two-byte escapes are not built)",
-        ));
+    counts[0] = count;
+    let mut font: Vec<char> = Vec::new();
+    let mut runs: Vec<FontRun> = Vec::with_capacity(fonts);
+    let mut number: Vec<HashMap<char, u8>> = Vec::with_capacity(fonts);
+    for (k, count) in counts.into_iter().enumerate() {
+        let mut glyphs: Vec<(char, u32)> = count.into_iter().collect();
+        glyphs.sort_by_key(|&(c, n)| (std::cmp::Reverse(n), c));
+        let first = font.len();
+        if first + glyphs.len() > ONE_BYTE_GLYPHS {
+            return Err(unsupported(
+                "more than 253 glyphs in the program's fonts (09's two-byte escapes are not built)",
+            ));
+        }
+        number.push(
+            glyphs
+                .iter()
+                .enumerate()
+                .map(|(i, &(c, _))| (c, FIRST_GLYPH + (first + i) as u8))
+                .collect(),
+        );
+        font.extend(glyphs.iter().map(|&(c, _)| c));
+        runs.push(FontRun {
+            font: if k == 0 {
+                game.map(str::to_owned)
+            } else {
+                Some(declared[k - 1].clone())
+            },
+            first: u16::from(FIRST_GLYPH) + first as u16,
+            len: glyphs.len() as u16,
+            tiles: Vec::new(),
+            remap: Vec::new(),
+        });
     }
-    let font: Vec<char> = font.into_iter().map(|(c, _)| c).collect();
-    let number: HashMap<char, u8> = font
-        .iter()
-        .enumerate()
-        .map(|(i, &c)| (c, FIRST_GLYPH + i as u8))
-        .collect();
+    for (k, extra) in literals.extra.iter().enumerate() {
+        runs[k + 1].remap = HOLE_GLYPHS
+            .iter()
+            .filter(|c| extra.contains(c))
+            .filter_map(|c| Some((*number[0].get(c)?, number[k + 1][c])))
+            .collect();
+    }
+    if fonts == 1 && game.is_none() {
+        runs.clear();
+    }
     let texts = literals
         .pieces
         .iter()
-        .map(|p| p.iter().map(|c| number[c]).collect())
+        .zip(&literals.piece_fonts)
+        .map(|(p, &f)| p.iter().map(|c| number[f][c]).collect())
         .collect();
-    Ok((texts, font))
+    Ok(Numbered { texts, font, runs })
+}
+
+/// Each run's tiles from the host's art (`fonts`, by declaration name):
+/// 16 bytes a glyph, a row's ink in both bit planes, a glyph the art
+/// lacks blank. A run with no art keeps none.
+pub(crate) fn tiles(runs: &mut [FontRun], font: &[char], fonts: &[ldh_ir::lir::FontArt]) {
+    for run in runs {
+        let Some(art) = run
+            .font
+            .as_ref()
+            .and_then(|n| fonts.iter().find(|f| &f.name == n))
+        else {
+            continue;
+        };
+        let start = usize::from(run.first) - usize::from(FIRST_GLYPH);
+        for &c in &font[start..start + usize::from(run.len)] {
+            let mut key = [0u8; 4];
+            let key = c.encode_utf8(&mut key);
+            let rows = art
+                .glyphs
+                .iter()
+                .find(|g| g.key == *key)
+                .map_or([0; 8], |g| g.rows);
+            run.tiles.extend(rows.iter().flat_map(|&r| [r, r]));
+        }
+    }
 }
 
 /// Whether `op` formats a text with a piece `f` names (a `text`'s or a

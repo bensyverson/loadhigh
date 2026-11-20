@@ -38,8 +38,8 @@ pub struct Framebuffer {
     pub height: u16,
     /// Each pixel's shade, 0 (white) to 3 (black), row-major.
     pub shades: Vec<u8>,
-    /// The characters the screen shows that the font given has no glyph
-    /// for, or every one when no font was given: each drawn blank.
+    /// The characters the screen shows that their font has no glyph for,
+    /// or every one when no font was given: each drawn blank.
     pub missing_glyphs: Vec<char>,
 }
 
@@ -104,7 +104,7 @@ pub fn render(model: &Model<'_>, world: &World<'_>, art: &Art) -> Framebuffer {
             );
             let (u, v) = ((mx % i32::from(tile)) as u8, (my % i32::from(tile)) as u8);
             *px = match world.screen.cell(address) {
-                Some(Cell::Glyph(ch)) if !has_glyph(font, ch) => {
+                Some(Cell::Glyph(ch, f)) if !has_glyph(font_of(model, art, font, f), ch) => {
                     if !missing_glyphs.contains(&ch) {
                         missing_glyphs.push(ch);
                     }
@@ -163,10 +163,10 @@ fn draw_objects(objects: &[Object<'_>], p: &ldh_target::Profile, line: i32, row:
 /// The color index of pixel (`u`, `v`) of what a cell shows.
 fn cell_index(model: &Model<'_>, art: &Art, font: Option<&FontAsset>, c: Cell, u: u8, v: u8) -> u8 {
     match c {
-        Cell::Glyph(ch) => {
+        Cell::Glyph(ch, f) => {
             let mut key = [0u8; 4];
             let key = ch.encode_utf8(&mut key);
-            let ink = font
+            let ink = font_of(model, art, font, f)
                 .and_then(|f| f.glyphs.iter().find(|g| g.key == *key))
                 .is_some_and(|g| g.rows[usize::from(v)] & (0x80 >> u) != 0);
             if ink { 3 } else { 0 }
@@ -208,8 +208,22 @@ fn cell_index(model: &Model<'_>, art: &Art, font: Option<&FontAsset>, c: Cell, u
     }
 }
 
-/// The font a text draws in: the game's `font:`, else the one the art
-/// holds when it holds one (ldh-std ships no built-in font yet).
+/// The font a glyph kept with font `f` draws in: the declared font `f`
+/// names, else the game font `game`.
+fn font_of<'g>(
+    model: &Model<'_>,
+    art: &'g Art,
+    game: Option<&'g FontAsset>,
+    f: Option<ldh_ir::ast::AssetId>,
+) -> Option<&'g FontAsset> {
+    match f {
+        Some(f) => art.fonts.get(&model.typed.assets[f.index()].name),
+        None => game,
+    }
+}
+
+/// The game font: the game's `font:`, else the one the art holds when it
+/// holds one (ldh-std ships no built-in font yet).
 fn font<'g>(model: &Model<'_>, art: &'g Art) -> Option<&'g FontAsset> {
     match model.typed.game.as_ref().and_then(|g| g.font) {
         Some(f) => art.fonts.get(&model.typed.assets[f.index()].name),

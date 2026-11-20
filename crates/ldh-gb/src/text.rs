@@ -37,7 +37,8 @@ fn has_piece(p: &Program, u16_hole: bool) -> bool {
                     TextPiece::Lit(_)
                     | TextPiece::Name { .. }
                     | TextPiece::Stored { .. }
-                    | TextPiece::Int { .. } => false,
+                    | TextPiece::Int { .. }
+                    | TextPiece::Remap { .. } => false,
                 })
             })
         })
@@ -296,11 +297,11 @@ fn pieces_at(
         .iter()
         .position(|x| matches!(x, TextPiece::Stored { .. }))
     else {
-        return pieces.iter().try_for_each(|x| piece(a, p, x));
+        return pieces.iter().try_for_each(|x| piece(a, p, x, base));
     };
     let (head, tail) = (&pieces[..k], &pieces[k + 1..]);
     if tail.is_empty() {
-        head.iter().try_for_each(|x| piece(a, p, x))?;
+        head.iter().try_for_each(|x| piece(a, p, x, base))?;
         a.op(format!("ld hl, {base} + {max}"));
         a.op("ld a, l");
         a.op("ldh [hTextEnd], a");
@@ -310,11 +311,11 @@ fn pieces_at(
         pieces_at(a, p, tail, base, max)?;
         a.op(format!("ld hl, {base}"));
         a.op("call TextPark");
-        head.iter().try_for_each(|x| piece(a, p, x))?;
+        head.iter().try_for_each(|x| piece(a, p, x, base))?;
         a.op(format!("ld hl, {base}"));
         a.op("call TextSetEnd");
     }
-    piece(a, p, &pieces[k])?;
+    piece(a, p, &pieces[k], base)?;
     if !tail.is_empty() {
         a.op(format!("ld hl, {base}"));
         a.op("call TextUnpark");
@@ -322,9 +323,22 @@ fn pieces_at(
     Ok(())
 }
 
-/// One piece's glyphs at `hTextPtr`.
-fn piece(a: &mut Asm, p: &Program, piece: &TextPiece) -> Result<(), EmitError> {
+/// One piece's glyphs at `hTextPtr`, in the buffer at `base`.
+fn piece(a: &mut Asm, p: &Program, piece: &TextPiece, base: &str) -> Result<(), EmitError> {
     match piece {
+        TextPiece::Remap { run } => {
+            if p.fonts
+                .get(usize::from(*run))
+                .is_none_or(|r| r.remap.is_empty())
+            {
+                return Err(EmitError::Lir(format!(
+                    "a remap into font run {run}, which has none"
+                )));
+            }
+            a.op(format!("ld hl, {base}"));
+            a.op(format!("ld de, {}", crate::fonts::remap_label(*run)));
+            a.op("call TextRemap");
+        }
         TextPiece::Lit(i) => {
             let glyphs = p
                 .texts

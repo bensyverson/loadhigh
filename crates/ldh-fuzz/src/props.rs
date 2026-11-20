@@ -90,7 +90,9 @@ pub const NOT_YET_BUILT: &[&str] = &[
     // Leaf OJJ2C7: the built-in waits run; these are their stops
     // (questions 495 and 498).
     "a say or dialog in a scene with no message box, which the checker does not refuse (question 495)",
-    "a message box in a declared font (whether it is fixed or variable is not in the typed AST)",
+    // Leaf zjIUwe: a declared fixed font runs; a variable one is the next
+    // leaf's (Wd6vYo).
+    "a text in a variable font (its renderer is not built)",
     // Leaf LWnTB7: a stored text (03 ▸ Templates) runs; these are its
     // stops where the design is silent, and `any`/`all` over a set the
     // interpreter does not walk yet. A text that shows itself is a debug

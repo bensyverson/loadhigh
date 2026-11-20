@@ -12,6 +12,7 @@
 mod camera;
 mod cartridge;
 mod code;
+mod fonts;
 mod maps;
 mod pictures;
 mod raster;
@@ -36,6 +37,7 @@ pub use code::{
     Arith, ArrayAt, Block, BlockId, Compare, Cond, EmitVia, Fading, FixedShow, Op, Operand, Ring,
     TextCol, TextPiece, TextRun,
 };
+pub use fonts::{FontArt, FontArtGlyph, FontRun};
 pub use maps::{EditLog, LegendSpawn, Map, Point, Points, SceneMap, ShownMap};
 pub use pictures::{Picture, PictureArt};
 pub use raster::{Axis, Raster, Source, Stretch};
@@ -108,10 +110,15 @@ pub struct Program {
     /// Each stored text's descriptor, numbered from 1 ([`TextDesc`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub text_descs: Vec<TextDesc>,
-    /// The game font's used glyphs, glyph number `FIRST_GLYPH + i` at
-    /// index `i`.
+    /// Every used glyph, glyph number `FIRST_GLYPH + i` at index `i`: the
+    /// game font's, then each declared font's ([`Program::fonts`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub font: Vec<char>,
+    /// Each font's run of [`Program::font`], the game font's first; empty
+    /// when the program draws in no declared font, so every glyph is the
+    /// built-in game font's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fonts: Vec<FontRun>,
     /// The write queue, present when the program writes to video memory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queue: Option<WriteQueue>,

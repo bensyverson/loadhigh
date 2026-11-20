@@ -22,6 +22,12 @@ pub(crate) const BGP: u16 = 0xFF47;
 /// The LIR's facts the ROM side reads through.
 pub(crate) struct Facts {
     font: Vec<char>,
+    /// Each font's run of `font`, by its name (None the built-in), the
+    /// game font's first; empty when every glyph is the game font's.
+    runs: Vec<(Option<String>, u16, u16)>,
+    /// Each declared font's name, by asset index, which a cell's font
+    /// names.
+    font_names: HashMap<usize, String>,
     maps: Vec<lir::Map>,
     /// Each tileset, by asset index: the tile its kind 0 shows, and
     /// whether its maps are `cell 16`.
@@ -56,23 +62,54 @@ impl Facts {
                     .collect()
             })
             .collect();
+        let font_names = typed
+            .assets
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| matches!(a.data, AssetData::Font { .. }))
+            .map(|(i, a)| (i, a.name.clone()))
+            .collect();
         Facts {
             font: lir.font.clone(),
+            runs: (lir.fonts.iter())
+                .map(|r| (r.font.clone(), r.first, r.len))
+                .collect(),
+            font_names,
             maps: lir.maps.clone(),
             tilesets,
             shown_in,
         }
     }
 
-    /// Glyph `c`'s tile number, None for one the font does not hold.
-    fn glyph(&self, c: char) -> Option<u8> {
-        let i = self.font.iter().position(|&f| f == c)?;
-        u8::try_from(usize::from(FIRST_GLYPH) + i).ok()
+    /// Glyph `c`'s tile number in `font` (None the game font, as a cell
+    /// keeps it), None for one the font does not hold.
+    fn glyph(&self, c: char, font: Option<ast::AssetId>) -> Option<u8> {
+        let (first, len) = match font {
+            _ if self.runs.is_empty() => (u16::from(FIRST_GLYPH), self.font.len() as u16),
+            None => (self.runs[0].1, self.runs[0].2),
+            Some(f) => {
+                let name = self.font_names.get(&f.index())?;
+                let r = self.runs.iter().find(|r| r.0.as_ref() == Some(name))?;
+                (r.1, r.2)
+            }
+        };
+        let start = usize::from(first) - usize::from(FIRST_GLYPH);
+        let run = self.font.get(start..start + usize::from(len))?;
+        let i = run.iter().position(|&g| g == c)?;
+        u8::try_from(usize::from(first) + i).ok()
+    }
+
+    /// The character tile `t` shows, in whichever font: None for a tile no
+    /// glyph is.
+    fn char_of(&self, t: u8) -> Option<char> {
+        let i = usize::from(t).checked_sub(usize::from(FIRST_GLYPH))?;
+        self.font.get(i).copied()
     }
 
     /// Whether `text` stands in consecutive cells of one of `rows` in the
     /// ROM's maps `vram` (from [`MAPS`]), BGP `bgp` not faded blank:
-    /// screen.rs ▸ shown read through the font's numbering.
+    /// screen.rs ▸ shown, which reads a cell's character in whatever font
+    /// it is drawn, read through the fonts' numbering.
     pub(crate) fn shown(
         &self,
         text: &str,
@@ -83,21 +120,18 @@ impl Facts {
         if bgp == 0 {
             return false;
         }
-        let Some(want) = text
-            .chars()
-            .map(|c| self.glyph(c))
-            .collect::<Option<Vec<u8>>>()
-        else {
-            return false;
-        };
+        let want: Vec<char> = text.chars().collect();
         if want.is_empty() {
             return true;
         }
         rows.iter().any(|row| {
-            let tiles: Vec<Option<u8>> = row.iter().map(|a| a.and_then(|a| at(vram, a))).collect();
-            tiles
+            let shown: Vec<Option<char>> = row
+                .iter()
+                .map(|a| a.and_then(|a| at(vram, a)).and_then(|t| self.char_of(t)))
+                .collect();
+            shown
                 .windows(want.len())
-                .any(|w| w.iter().zip(&want).all(|(t, g)| *t == Some(*g)))
+                .any(|w| w.iter().zip(&want).all(|(s, c)| *s == Some(*c)))
         })
     }
 
@@ -106,8 +140,8 @@ impl Facts {
     pub(crate) fn tile(&self, c: Option<Cell>) -> Result<u8, String> {
         match c {
             None => Ok(BLANK_TILE),
-            Some(Cell::Glyph(g)) => self
-                .glyph(g)
+            Some(Cell::Glyph(g, font)) => self
+                .glyph(g, font)
                 .ok_or_else(|| format!("glyph {g:?}, which the ROM's font does not hold")),
             Some(Cell::Tile {
                 tiles,

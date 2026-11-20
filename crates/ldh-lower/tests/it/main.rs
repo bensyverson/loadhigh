@@ -2,6 +2,7 @@ mod actor_breadth;
 mod array_leaves;
 mod call_reach;
 mod composites;
+mod declared_fonts;
 mod default_reach;
 mod edits_maps;
 mod fail_closed;

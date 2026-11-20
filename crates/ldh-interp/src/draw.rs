@@ -4,8 +4,8 @@
 //! frame.rs draws from the cells the queue lands.
 
 use ldh_ir::ast::{
-    Arg, Builtin, Call, Expr, ExprKind, Layer, TemplatePart, TextStmt, default_text_layer,
-    fixed_layer,
+    Arg, AssetData, AssetId, Builtin, Call, Expr, ExprKind, FontWidth, Layer, TemplatePart,
+    TextStmt, default_text_layer, fixed_layer,
 };
 use ldh_target::Write;
 
@@ -21,11 +21,16 @@ use crate::value::Val;
 /// the `double` lane, which queue.rs does not build (question 450).
 const TEXT_DOUBLE: &str = "a text on a `double` map (the `double` lane)";
 
+/// A variable font draws letter by letter into tiles the text owns (04 §7
+/// ▸ Fonts in text), which the next leaf builds (Wd6vYo).
+pub(crate) const VARIABLE_FONT: &str = "a text in a variable font (its renderer is not built)";
+
 impl<'a> Exec<'_, 'a> {
     /// `text e at (x, y)`: its glyphs written from cell (x, y) of its
     /// layer's map, one byte a glyph, through the write queue (04 §7).
     pub(crate) fn text_stmt(&mut self, t: &'a TextStmt, env: &mut Env, base: usize) -> R<Flow<'a>> {
         let at = self.text(&t.text.origin);
+        let font = self.glyph_font(t.font, at)?;
         let glyphs = self.text_glyphs(&t.text, env, base)?;
         let col = self.value(&t.x, env, base)?.int(at)?;
         let row = self.value(&t.y, env, base)?.int(at)?;
@@ -36,9 +41,27 @@ impl<'a> Exec<'_, 'a> {
         self.fixed_rows_shown(layer, col, row, n)?;
         if let Some(g) = glyphs {
             self.drawn_whole(&g)?;
-            self.queue_text(t.layer, col, row, &g, at)?;
+            self.queue_text(t.layer, col, row, &g, font, at)?;
         }
         Ok(Flow::Next)
+    }
+
+    /// The font a text naming `font` draws in, as its cells keep it: None
+    /// for the game font (no font named, or the one `game { font: … }`
+    /// names), else the declared fixed font. A variable font stops by name.
+    pub(crate) fn glyph_font(&self, font: Option<AssetId>, at: &str) -> R<Option<AssetId>> {
+        let Some(f) = font else {
+            return Ok(None);
+        };
+        if self.model.typed.game.as_ref().and_then(|g| g.font) == Some(f) {
+            return Ok(None);
+        }
+        match &self.model.typed.assets[f.index()].data {
+            AssetData::Font {
+                width: FontWidth::Variable,
+            } => Err(Unsupported::new(VARIABLE_FONT, at).into()),
+            _ => Ok(Some(f)),
+        }
     }
 
     /// Text `e`'s glyphs. A text the renderer cannot draw yet (a hole of
@@ -61,13 +84,14 @@ impl<'a> Exec<'_, 'a> {
     /// (open question 451). A text whose glyphs the map has no cells for
     /// is a debug check (question 465), as is one on the fixed layer in
     /// none of its declared rows (question 579). Every text, menu and say
-    /// draws through here.
+    /// draws through here, each glyph in `font` ([`Self::glyph_font`]).
     pub(crate) fn queue_text(
         &mut self,
         layer: Option<Layer>,
         col: i64,
         row: i64,
         glyphs: &[char],
+        font: Option<AssetId>,
         at: &str,
     ) -> R<()> {
         let n = u32::try_from(glyphs.len()).unwrap_or(u32::MAX);
@@ -100,7 +124,7 @@ impl<'a> Exec<'_, 'a> {
             return Err(outside().into());
         }
         let length = u16::try_from(n).map_err(|_| outside())?;
-        let cells: Vec<Cell> = glyphs.iter().map(|&c| Cell::Glyph(c)).collect();
+        let cells: Vec<Cell> = glyphs.iter().map(|&c| Cell::Glyph(c, font)).collect();
         self.queue_write(Write { address, length }, Some(&cells))
     }
 
@@ -319,7 +343,7 @@ impl<'a> Exec<'_, 'a> {
                     let width = i64::from(self.model.profile().screen.width_tiles);
                     let col = ((width - g.len() as i64) / 2).max(0);
                     self.drawn_whole(&g)?;
-                    self.queue_text(Some(Layer::Bg), col, row, &g, at)?;
+                    self.queue_text(Some(Layer::Bg), col, row, &g, None, at)?;
                 }
                 Ok(Flow::Next)
             }

@@ -448,7 +448,7 @@ impl Lower<'_> {
         if let ExprKind::Text(g) = &e.kind {
             let chars = self.glyph_chars(g, o)?;
             if !chars.is_empty() {
-                desc.push(DescPiece::Lit(self.literals.index(*o, 0, chars)));
+                desc.push(DescPiece::Lit(self.literals.index_game(*o, 0, chars)));
             }
             return Ok((desc, copies));
         }
@@ -460,7 +460,7 @@ impl Lower<'_> {
                 TemplatePart::Text(g) => {
                     let chars = self.glyph_chars(g, o)?;
                     if !chars.is_empty() {
-                        desc.push(DescPiece::Lit(self.literals.index(*o, i, chars)));
+                        desc.push(DescPiece::Lit(self.literals.index_game(*o, i, chars)));
                     }
                 }
                 TemplatePart::Hole { value, format } => {

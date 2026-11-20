@@ -22,8 +22,11 @@ use crate::model::Model;
 /// it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cell {
-    /// A text's glyph, drawn in the game's font.
-    Glyph(char),
+    /// A text's glyph and the font it is drawn in: None for the game
+    /// font, else a declared fixed font other than it (04 §7 ▸ Fonts in
+    /// text), so the framebuffer draws it from that font and the ROM side
+    /// reads it by that font's numbering.
+    Glyph(char, Option<AssetId>),
     /// One tile of kind `kind` of tileset `tiles`: a `cell 16` kind's
     /// tile (`col`, `row`) of its two by two, (0, 0) for a `cell 8` one.
     Tile {
@@ -69,7 +72,7 @@ impl Screen {
 
     fn at(&self, address: Option<u16>) -> Option<char> {
         match self.cell(address) {
-            Some(Cell::Glyph(c)) => Some(c),
+            Some(Cell::Glyph(c, _)) => Some(c),
             _ => None,
         }
     }

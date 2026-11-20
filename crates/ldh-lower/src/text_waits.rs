@@ -134,13 +134,18 @@ impl Lower<'_> {
             ast::Wait::Fade { direction, frames } => {
                 return self.await_fade(o, *direction, frames);
             }
+            // In the box's font (04 §7 ▸ Fonts in text), a dialog's
+            // choice too, as the interpreter's say.rs draws it.
             ast::Wait::Say { text, speed } => {
-                let (say, f) = self.say_wait(o, text, speed.as_ref(), None)?;
+                let font = self.box_font(o)?;
+                let (say, f) = self.in_font(font, |l| l.say_wait(o, text, speed.as_ref(), None))?;
                 format = f;
                 TextWaitRun::Say(say)
             }
             ast::Wait::Dialog { text, choice } => {
-                let (say, f) = self.say_wait(o, text, None, choice.as_ref())?;
+                let font = self.box_font(o)?;
+                let (say, f) =
+                    self.in_font(font, |l| l.say_wait(o, text, None, choice.as_ref()))?;
                 format = f;
                 TextWaitRun::Say(say)
             }
@@ -221,6 +226,31 @@ impl Lower<'_> {
             self.op(o, Op::Copy { dst: d, src: s });
         }
         Ok(())
+    }
+
+    /// The font of the message box the code's scenes declare, as a font of
+    /// the literals (text.rs ▸ text_font): the same in each, or refused by
+    /// name; a scene with no box is [`Lower::message_box`]'s to refuse.
+    fn box_font(&mut self, o: &Origin) -> Result<usize, LowerError> {
+        let scenes = self.run_scenes.clone().unwrap_or_default();
+        let mut found: Option<Option<ast::AssetId>> = None;
+        for s in scenes {
+            let d = &self.m.p.scenes[self.m.scenes[s].index()];
+            let Some(f) = d.settings.iter().find_map(|x| match *x {
+                SceneSetting::Messages { font, .. } => Some(font),
+                _ => None,
+            }) else {
+                continue;
+            };
+            if found.is_some_and(|g| g != f) {
+                return Err(self.unsupported(
+                    "a `say` or `dialog` in code that runs in scenes whose boxes' fonts differ",
+                    o,
+                ));
+            }
+            found = Some(f);
+        }
+        self.text_font(found.flatten(), o)
     }
 
     /// The message box the code's scenes declare, as (rows, first row):

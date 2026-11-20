@@ -38,6 +38,7 @@ mod dispatch;
 mod fade;
 mod fill;
 mod flow;
+mod fonts;
 mod for_pool;
 mod hud;
 mod lifecycle;
@@ -278,6 +279,9 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     if fill::any(p) {
         embed(&mut a, fill::FILL);
     }
+    if fonts::any(p) {
+        embed(&mut a, fonts::FONTS);
+    }
     if pictures::any(p) {
         embed(&mut a, pictures::BLIT);
     }
@@ -363,6 +367,7 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     maps::picture(&mut a, p, &file);
     anims::step(&mut a, p, &file)?;
     text::data(&mut a, p, &file);
+    fonts::data(&mut a, p, &file);
     hud::data(&mut a, p, &file);
     raster::data(&mut a, p, &file);
 

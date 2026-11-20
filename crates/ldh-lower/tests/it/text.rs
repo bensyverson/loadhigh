@@ -55,6 +55,7 @@ fn shown(p: &lir::Program, pieces: &[TextPiece]) -> String {
             | TextPiece::Stored { .. }
             | TextPiece::Int { .. }
             | TextPiece::Fixed { .. } => "{}".to_owned(),
+            TextPiece::Remap { .. } => String::new(),
         })
         .collect()
 }

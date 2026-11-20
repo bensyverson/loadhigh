@@ -13,6 +13,7 @@
 //! [`pictures`] the converted pictures a `blit` draws.
 
 mod convert;
+mod fonts;
 pub mod pad;
 pub mod parts;
 mod pictures;
@@ -22,6 +23,7 @@ mod shade;
 mod sheets;
 
 pub use convert::{AssetError, convert};
+pub use fonts::fonts;
 pub use pictures::pictures;
 pub use plan::{Pad, Plan, PlannedImage, plan};
 pub use sheets::sheets;

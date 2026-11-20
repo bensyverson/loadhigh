@@ -85,6 +85,9 @@ pub(crate) fn scene_switch(a: &mut Asm, p: &Program, prefix: &str) {
 
 pub fn program_init(a: &mut Asm, p: &Program) {
     a.label("ProgramInit");
+    // The declared fonts' tiles, the display still off (runtime.asm calls
+    // ProgramInit before it turns the LCD on).
+    crate::fonts::init(a, p);
     if p.memory.symbol("wRaisedH").is_some() {
         a.op("ld a, $FF");
         a.op("ld [wRaisedH], a");

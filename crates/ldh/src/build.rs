@@ -259,17 +259,18 @@ pub fn lower_and_emit_from(
     // assets/sprites/<name>.png, and a missing file stops the build).
     let art = crate::shot::art_for(gbcli, path, checked.runnable(), "ldh build")?;
     let parts = crate::shot::parts_for(checked.runnable(), &art, "ldh build")?;
-    let (sheets, pictures) = match checked.runnable() {
+    let (sheets, pictures, fonts) = match checked.runnable() {
         Some(typed) => (
             ldh_assets::sheets(typed, &art, &parts),
             ldh_assets::pictures(typed, &art),
+            ldh_assets::fonts(typed, &art),
         ),
-        None => (Vec::new(), Vec::new()),
+        None => (Vec::new(), Vec::new(), Vec::new()),
     };
-    let mut lir = if sheets.is_empty() && pictures.is_empty() {
+    let mut lir = if sheets.is_empty() && pictures.is_empty() && fonts.is_empty() {
         lir
     } else {
-        ldh_lower::lower_with_pictures(checked, &sheets, &parts, &pictures)
+        ldh_lower::lower_with_fonts(checked, &sheets, &parts, &pictures, &fonts)
             .map_err(|e| crate::ir::lower_error(path, e))?
     };
     ldh_opt::optimize(&mut lir, passes);

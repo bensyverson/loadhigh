@@ -51,7 +51,7 @@ pub(crate) enum Step {
     /// It ended with this result.
     Done(Val),
     /// It goes on as this, starting now (a `dialog`'s choice).
-    Then(Run),
+    Then(Box<Run>),
 }
 
 /// `.Pick(i)` of the built-in `Choice` (04 §9; variant 0, its one field a
@@ -132,7 +132,7 @@ impl<'a> Exec<'_, 'a> {
                     }));
                 }
                 Step::Then(run) => {
-                    b.run = run;
+                    b.run = *run;
                     b.entered = None;
                 }
                 Step::Done(v) => {

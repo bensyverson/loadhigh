@@ -6,9 +6,11 @@
 //! texts branches to one `Text` each, so each knows its length and
 //! `center` its column. What has no row yet is refused by name.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
-use ldh_ir::ast::{self, Arg, ExprKind, Layer, Origin, TemplatePart};
+use ldh_ir::ast::{
+    self, Arg, AssetData, AssetId, ExprKind, FontWidth, Layer, Origin, TemplatePart,
+};
 use ldh_ir::lir::{Compare, Cond, Op, Operand, Term, TextPiece};
 use ldh_tables::Scalar;
 
@@ -33,6 +35,18 @@ const U16_DIGITS: u16 = 5;
 #[derive(Default)]
 pub(crate) struct Literals {
     pub pieces: Vec<Vec<char>>,
+    /// Each piece's font: 0 the game font, k the k-th declared font of
+    /// [`Literals::declared`] (glyphs.rs numbers each font's glyphs apart).
+    pub piece_fonts: Vec<usize>,
+    /// The declared fonts drawn in other than the game font, in the order
+    /// first met: font k + 1 is `declared[k]`.
+    pub declared: Vec<AssetId>,
+    /// The glyphs each declared font's holes show (a hole's digits and
+    /// signs), which no literal holds: `extra[k]` is font k + 1's.
+    pub extra: Vec<BTreeSet<char>>,
+    /// The font the text being lowered draws in, as a font of
+    /// [`Literals::piece_fonts`].
+    pub font: usize,
     at: HashMap<(Origin, usize), usize>,
     /// The built-in text waits' sites (text_waits.rs), in the order met.
     pub waits: Vec<ldh_ir::lir::TextWait>,
@@ -41,8 +55,9 @@ pub(crate) struct Literals {
     /// where it is written.
     pub descs: Vec<ldh_ir::lir::TextDesc>,
     pub desc_at: HashMap<Origin, usize>,
-    /// Each name a hole shows (an enum member's, a row's, `true`), once.
-    names: HashMap<Vec<char>, usize>,
+    /// Each name a hole shows (an enum member's, a row's, `true`), once a
+    /// font.
+    names: HashMap<(usize, Vec<char>), usize>,
     /// The staging values the statement being lowered has taken.
     pub stage: u16,
     /// Each `say` of a stored text's wait site and origin
@@ -51,15 +66,35 @@ pub(crate) struct Literals {
 }
 
 impl Literals {
-    /// A name's glyphs as a literal piece, once per name.
+    /// A name's glyphs as a literal piece in the current font, once per
+    /// name and font.
     pub(crate) fn name(&mut self, glyphs: Vec<char>) -> usize {
-        if let Some(&i) = self.names.get(&glyphs) {
+        let key = (self.font, glyphs);
+        if let Some(&i) = self.names.get(&key) {
             return i;
         }
-        self.pieces.push(glyphs.clone());
-        let i = self.pieces.len() - 1;
-        self.names.insert(glyphs, i);
+        let i = self.push(key.1.clone(), key.0);
+        self.names.insert(key, i);
         i
+    }
+
+    fn push(&mut self, glyphs: Vec<char>, font: usize) -> usize {
+        self.pieces.push(glyphs);
+        self.piece_fonts.push(font);
+        self.pieces.len() - 1
+    }
+
+    /// The font of [`Literals::piece_fonts`] declared font `f` is,
+    /// numbered when first met.
+    pub(crate) fn font_of(&mut self, f: AssetId) -> usize {
+        match self.declared.iter().position(|&d| d == f) {
+            Some(k) => k + 1,
+            None => {
+                self.declared.push(f);
+                self.extra.push(BTreeSet::new());
+                self.declared.len()
+            }
+        }
     }
 
     /// The number of the descriptor of the text written at `o`.
@@ -80,11 +115,23 @@ impl Literals {
         self.desc_at.insert(o, n);
         Ok(n)
     }
+    /// Literal piece `part` written at `o`, in the current font.
     pub(crate) fn index(&mut self, o: Origin, part: usize, glyphs: Vec<char>) -> usize {
-        *self.at.entry((o, part)).or_insert_with(|| {
-            self.pieces.push(glyphs);
-            self.pieces.len() - 1
-        })
+        if let Some(&i) = self.at.get(&(o, part)) {
+            return i;
+        }
+        let i = self.push(glyphs, self.font);
+        self.at.insert((o, part), i);
+        i
+    }
+
+    /// [`Literals::index`] in the game font: a stored text's, which holds
+    /// no font.
+    pub(crate) fn index_game(&mut self, o: Origin, part: usize, glyphs: Vec<char>) -> usize {
+        let font = std::mem::replace(&mut self.font, 0);
+        let i = self.index(o, part, glyphs);
+        self.font = font;
+        i
     }
 }
 
@@ -103,14 +150,56 @@ enum Place<'e> {
 }
 
 impl Lower<'_> {
-    /// `text e at (x, y)`.
+    /// `text e at (x, y)`, in its font.
     pub(crate) fn text_stmt(&mut self, o: &Origin, t: &ast::TextStmt) -> Result<(), LowerError> {
-        if t.font.is_some() {
-            return Err(self.unsupported("a `text … font` (declared fonts are not built)", o));
-        }
         if t.speed.is_some() {
             return Err(self.unsupported("a `text … speed` (a variable font's wait)", o));
         }
+        let font = self.text_font(t.font, o)?;
+        self.in_font(font, |l| l.text_in_font(o, t))
+    }
+
+    /// The font of [`Literals::piece_fonts`] a text naming `font` draws in:
+    /// 0 for the game font (no font named, or the one `game { font: … }`
+    /// names), else the declared fixed font's. A variable font is refused
+    /// by name: its renderer is the next leaf's (Wd6vYo).
+    pub(crate) fn text_font(
+        &mut self,
+        font: Option<AssetId>,
+        o: &Origin,
+    ) -> Result<usize, LowerError> {
+        let Some(f) = font else {
+            return Ok(0);
+        };
+        if self.m.p.game.as_ref().and_then(|g| g.font) == Some(f) {
+            return Ok(0);
+        }
+        if matches!(
+            self.m.p.assets[f.index()].data,
+            AssetData::Font {
+                width: FontWidth::Variable
+            }
+        ) {
+            return Err(
+                self.unsupported("a text in a variable font (its renderer is not built)", o)
+            );
+        }
+        Ok(self.literals.font_of(f))
+    }
+
+    /// `f` with the literals it records in `font`.
+    pub(crate) fn in_font<T>(
+        &mut self,
+        font: usize,
+        f: impl FnOnce(&mut Self) -> Result<T, LowerError>,
+    ) -> Result<T, LowerError> {
+        let outer = std::mem::replace(&mut self.literals.font, font);
+        let lowered = f(self);
+        self.literals.font = outer;
+        lowered
+    }
+
+    fn text_in_font(&mut self, o: &Origin, t: &ast::TextStmt) -> Result<(), LowerError> {
         let col = self.position(&t.x, o)?;
         let row = self.position(&t.y, o)?;
         let at = |fixed: bool| Place::At {
@@ -325,7 +414,45 @@ impl Lower<'_> {
             }
             _ => return Err(self.unsupported("a stored text (a value of type `text`)", o)),
         }
+        if self.literals.font != 0 {
+            self.declared_holes(&mut out, o)?;
+        }
         Ok((out, len, holes))
+    }
+
+    /// A declared font's text's holes: the glyphs they show join its font
+    /// (09 Revision 1040), and since the ROM's hole routines write the game
+    /// font's numbers, the text ends in a remap into its font's. A stored
+    /// text holds no font, so one shown in a declared font is refused.
+    fn declared_holes(&mut self, out: &mut Vec<TextPiece>, o: &Origin) -> Result<(), LowerError> {
+        let mut shows = BTreeSet::new();
+        for piece in out.iter() {
+            match piece {
+                TextPiece::Stored { .. } => {
+                    return Err(self.unsupported("a stored text in a declared font", o));
+                }
+                TextPiece::U8(_) => shows.extend('0'..='9'),
+                TextPiece::U16 { width, .. } => {
+                    shows.extend('0'..='9');
+                    if *width > 0 {
+                        shows.insert(' ');
+                    }
+                }
+                TextPiece::Fixed { .. } | TextPiece::Int { .. } => {
+                    shows.extend(('0'..='9').chain(['-', '.', '+', ' ']));
+                }
+                TextPiece::Lit(_) | TextPiece::Name { .. } | TextPiece::Remap { .. } => {}
+            }
+        }
+        if shows.is_empty() {
+            return Ok(());
+        }
+        let font = self.literals.font;
+        self.literals.extra[font - 1].extend(shows);
+        let run = u8::try_from(font)
+            .map_err(|_| self.unsupported("more than 255 declared fonts drawn in", o))?;
+        out.push(TextPiece::Remap { run });
+        Ok(())
     }
 
     /// The most glyphs a hole of `shape` shows at once, a stored text's

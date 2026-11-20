@@ -240,16 +240,6 @@ fn a_say_with_a_computed_speed_is_refused() {
     );
 }
 
-#[test]
-fn a_box_in_a_declared_font_is_refused() {
-    refused(
-        &game(
-            "font talk fixed from \"assets/fonts/talk.yaff\"\nscene S {\n  messages rows 4 at row 14 font talk\n  await say \"N\"\n}\nstart S\n",
-        ),
-        "`messages … font`",
-    );
-}
-
 /// A box short of the last row, and a box beside a top HUD, are window
 /// segments of their own (patterns.md Errata 229; before leaf VP90fG both
 /// were refused by name): each box row is the window map's row of the

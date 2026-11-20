@@ -26,7 +26,7 @@
 //! page that fills the box is followed by one holding the options alone.
 
 use ldh_ir::Button;
-use ldh_ir::ast::{Expr, ExprKind, Layer, SceneSetting, Speed};
+use ldh_ir::ast::{AssetId, Expr, ExprKind, Layer, SceneSetting, Speed};
 use ldh_target::{Write, WriteBudget};
 
 use crate::error::{DebugCheck, R, Unsupported};
@@ -50,10 +50,6 @@ pub const DEFAULT_TICKS: u32 = 2;
 /// `ldh help text`: "say and dialog need a box" (`messages rows R at row
 /// Y`); the checker does not refuse one without.
 const NO_BOX: &str = "a say or dialog in a scene with no message box, which the checker does not refuse (question 495)";
-/// A variable font's renderer is not built, and the typed AST does not say
-/// which kind a declared font is.
-const BOX_FONT: &str =
-    "a message box in a declared font (whether it is fixed or variable is not in the typed AST)";
 /// The checker types a choice as a list of texts (rulings ▸ Eighty-seventh
 /// round 3), so a checked program reaches this only with a list that is no
 /// literal, whose texts the interpreter does not store; a hand-made tree
@@ -84,6 +80,8 @@ pub(crate) struct SayRun {
     more: u64,
     rows: u8,
     at_row: u8,
+    /// The box's font, as its cells keep it (draw.rs ▸ glyph_font).
+    font: Option<AssetId>,
     /// A `dialog`'s options, offered once its last page is typed.
     choice: Option<MenuRun>,
 }
@@ -100,7 +98,7 @@ impl<'a> Exec<'_, 'a> {
         base: usize,
         at: &str,
     ) -> R<SayRun> {
-        let (rows, at_row) = self.message_box(at)?;
+        let (rows, at_row, font) = self.message_box(at)?;
         let every = match speed {
             None => Some(DEFAULT_TICKS),
             Some(Speed::Max) => None,
@@ -140,7 +138,7 @@ impl<'a> Exec<'_, 'a> {
                     pages.push(Vec::new());
                 }
                 let last_row = i64::from(at_row) + rows_n as i64 - 1;
-                Some(MenuRun::choice(options, TEXT_COL, last_row))
+                Some(MenuRun::choice(options, TEXT_COL, last_row, font))
             }
         };
         if pages.is_empty() {
@@ -158,12 +156,14 @@ impl<'a> Exec<'_, 'a> {
             more: 0,
             rows,
             at_row,
+            font,
             choice,
         })
     }
 
-    /// The current scene's message box, as (rows, first row).
-    fn message_box(&self, at: &str) -> R<(u8, u8)> {
+    /// The current scene's message box, as (rows, first row, font); a box
+    /// in a variable font stops by name (draw.rs ▸ glyph_font).
+    fn message_box(&self, at: &str) -> R<(u8, u8, Option<AssetId>)> {
         let scene = &self.model.typed.scenes[self.world.scene_index];
         let found = scene.settings.iter().find_map(|s| match *s {
             SceneSetting::Messages {
@@ -173,8 +173,7 @@ impl<'a> Exec<'_, 'a> {
         });
         match found {
             None => Err(Unsupported::new(NO_BOX, at).into()),
-            Some((_, _, Some(_))) => Err(Unsupported::new(BOX_FONT, at).into()),
-            Some((rows, at_row, None)) => Ok((rows, at_row)),
+            Some((rows, at_row, font)) => Ok((rows, at_row, self.glyph_font(font, at)?)),
         }
     }
 }
@@ -261,24 +260,26 @@ impl Share {
         self.whole
     }
 
-    /// One write of `n` glyphs, through the queue.
+    /// One write of `n` glyphs in the box's `font`, through the queue.
     fn write(
         &mut self,
         x: &mut Exec<'_, '_>,
         (col, row): (i64, i64),
         glyphs: &[char],
+        font: Option<AssetId>,
         at: &str,
     ) -> R<()> {
-        self.write_on(x, Layer::Fixed, (col, row), glyphs, at)
+        self.write_on(x, Layer::Fixed, (col, row), glyphs, font, at)
     }
 
-    /// One write of `n` glyphs on `layer`, through the queue.
+    /// One write of `n` glyphs in `font` on `layer`, through the queue.
     pub(crate) fn write_on(
         &mut self,
         x: &mut Exec<'_, '_>,
         layer: Layer,
         (col, row): (i64, i64),
         glyphs: &[char],
+        font: Option<AssetId>,
         at: &str,
     ) -> R<()> {
         let charge = match x.cell_address(layer, col, row) {
@@ -287,7 +288,7 @@ impl Share {
         };
         self.left = self.left.saturating_sub(charge);
         self.whole = false;
-        x.queue_text(Some(layer), col, row, glyphs, at)
+        x.queue_text(Some(layer), col, row, glyphs, font, at)
     }
 }
 
@@ -336,14 +337,14 @@ impl SayRun {
             {
                 return Ok(Step::Wait);
             }
-            share.write(x, (TEXT_COL, last_row), &row, at)?;
+            share.write(x, (TEXT_COL, last_row), &row, self.font, at)?;
             let menu = self.choice.take().expect("tested above");
-            return Ok(Step::Then(Run::Menu(menu.drawn())));
+            return Ok(Step::Then(Box::new(Run::Menu(menu.drawn()))));
         }
         if share.fits(x, Layer::Fixed, (MORE_COL, last_row), 1) == 0 {
             return Ok(Step::Wait);
         }
-        share.write(x, (MORE_COL, last_row), &[MORE], at)?;
+        share.write(x, (MORE_COL, last_row), &[MORE], self.font, at)?;
         self.more = x.world.queue.open_group();
         self.waiting = true;
         Ok(Step::Wait)
@@ -366,7 +367,7 @@ impl SayRun {
             if share.fits(x, Layer::Fixed, (0, row), BOX_COLS) < BOX_COLS {
                 return Ok(false);
             }
-            share.write(x, (0, row), &[' '; BOX_COLS], at)?;
+            share.write(x, (0, row), &[' '; BOX_COLS], self.font, at)?;
             self.cleared += 1;
         }
         Ok(true)
@@ -400,7 +401,7 @@ impl SayRun {
             if let Some(k) = self.every {
                 self.countdown = k - 1;
             }
-            share.write(x, (col, row), &line[self.col..self.col + n], at)?;
+            share.write(x, (col, row), &line[self.col..self.col + n], self.font, at)?;
             self.col += n;
             if self.col >= line.len() {
                 self.line += 1;
