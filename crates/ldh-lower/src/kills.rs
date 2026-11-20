@@ -228,7 +228,8 @@ impl Lower<'_> {
     /// Ends the trail when its own slot is kill-pending, leaving a `for`
     /// over a pool first (its pushed base), as a `kill` of its own slot
     /// ends it (code.rs), and running the `finally` bodies of the races it
-    /// is in at the statement, as that `kill` does (04 ▸ 4).
+    /// is in at the statement (04 ▸ 4). The slot is already marked, as it is
+    /// when an own `kill` runs those bodies.
     fn stop_if_killed(&mut self, o: &Origin) -> Result<(), LowerError> {
         let byte = if self.item.is_some() {
             Operand::Saved {

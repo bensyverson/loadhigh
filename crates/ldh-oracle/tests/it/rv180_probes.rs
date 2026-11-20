@@ -91,9 +91,55 @@ start S
 }
 
 #[test]
-#[ignore = "red probe: review rv180 F4, open"]
 fn rv180_own_kill_then_a_walk_in_finally() {
     must_agree("rv180-finkill", &walk_in_finally("kill"), &ticks(9));
+}
+
+/// An own `kill` two races deep: both `finally` bodies still run, inner
+/// first, each walking the pool with the dying actor already skipped.
+#[test]
+fn rv180_own_kill_two_races_deep_runs_both_finals_marked() {
+    let src = r#"game Rv180Deep { target: dmg, edition: 1 }
+var fin: u8 = 0
+var a: u8 = 99
+var b: u8 = 99
+var after: u8 = 0
+actor K 8x8 {
+  id: u8 = 0
+  yield
+  if id == 1 {
+    race {
+      race {
+        wait 50
+      } with {
+        wait 2
+        kill
+        after = 1
+      } finally {
+        fin = fin * 10 + 1
+        a = 0
+        for k in ks { a += 1 }
+      }
+    } with {
+      wait 50
+    } finally {
+      fin = fin * 10 + 2
+      b = 0
+      for k in ks { b += 1 }
+    }
+  }
+  loop { yield }
+}
+pool ks: K[3]
+scene S {
+  spawn K(id: 1) in ks
+  spawn K(id: 2) in ks
+  wait 8
+  loop { yield }
+}
+start S
+"#;
+    must_agree("rv180-deepkill", src, &ticks(10));
 }
 
 #[test]

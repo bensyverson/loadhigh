@@ -563,10 +563,11 @@ impl<'a> Lower<'a> {
                 if matches!(self.owner, ScriptOwner::Scene(_)) || self.item.is_some() {
                     return Err(self.unsupported("this `kill`", o));
                 }
-                // Its own `kill` stops the trail at the statement: the
-                // `finally` bodies of what it is in run first (04 ▸ 4).
-                self.leave_races(o, 0, true)?;
+                // Its own `kill` marks the slot, then stops the trail at the
+                // statement, running the `finally` bodies of what it is in
+                // (04 ▸ 4): a walk of its pool there skips this actor.
                 self.op(o, Op::Kill);
+                self.leave_races(o, 0, true)?;
                 self.kills = true;
                 self.finish(o, Term::End(self.end));
             }
