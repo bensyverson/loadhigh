@@ -10,12 +10,13 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use gbcli_protocol::{AssetManifest, AssetsArgs, BuildTarget, Op, PixelsArgs};
+use gbcli_protocol::{AssetManifest, AssetsArgs, BuildTarget, ImageKind, Op, PixelsArgs};
 use ldh_gbcli::{HarnessError, Serve};
 use ldh_interp::{Art, ConvertedImage};
 
 use crate::pad::pad_text;
 use crate::plan::{Pad, Plan};
+use crate::shade::{Unshaded, to_shades};
 
 /// What stopped a conversion.
 #[derive(Debug)]
@@ -36,6 +37,11 @@ pub enum AssetError {
     /// parts): a sheet of the wrong size, or more parts than a slot's mask
     /// holds.
     Parts { sprite: String, why: String },
+    /// A sprite sheet paints an opaque white pixel, which no color index
+    /// shows under OBP `$E4`, index 0 being clear (question 886 (a)):
+    /// `sheet` is the sprite's name, or `sprite.part` for a part's sheet,
+    /// and `file` the image it was read from.
+    OpaqueWhite { sheet: String, file: String },
 }
 
 /// `plan` converted by the gbcli at `binary`, working in `work`: its
@@ -80,7 +86,7 @@ pub fn convert(binary: &Path, plan: &Plan, work: &Path) -> Result<Art, AssetErro
     let mut images = by_label(made_images, |a| &a.label, "images")?;
     let mut fonts = by_label(made_fonts, |f| &f.label, "fonts")?;
     let mut art = Art::default();
-    for planned in &plan.images {
+    for (planned, entry) in plan.images.iter().zip(&plan.manifest.images) {
         let (name, stem) = (&planned.name, planned.stem.as_str());
         let asset = take(&mut images, stem, "image")?;
         let path = keep.join(asset.kind.dir()).join(format!("{stem}.2bpp"));
@@ -95,8 +101,22 @@ pub fn convert(binary: &Path, plan: &Plan, work: &Path) -> Result<Art, AssetErro
                 });
             }
         };
-        art.images
-            .insert(name.clone(), ConvertedImage { asset, data });
+        let mut image = ConvertedImage { asset, data };
+        // Both executors draw a sheet's index as its shade (question 886
+        // (a)); a background's index already is its shade (BGP $E4).
+        if image.asset.kind == ImageKind::Sprites {
+            to_shades(&mut image).map_err(|e| match e {
+                Unshaded::NoObp => AssetError::Mismatch(format!(
+                    "gbcli answered no OBP for the sheet `{}`",
+                    image.asset.label
+                )),
+                Unshaded::OpaqueWhite => AssetError::OpaqueWhite {
+                    sheet: name.clone(),
+                    file: entry.file.clone(),
+                },
+            })?;
+        }
+        art.images.insert(name.clone(), image);
     }
     for (name, entry) in plan.fonts.iter().zip(&plan.manifest.fonts) {
         let font = take(&mut fonts, stem(&entry.font), "font")?;

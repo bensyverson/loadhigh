@@ -137,8 +137,11 @@ pub fn placement_for(
     Ok(placement(checked, typed, parts))
 }
 
-/// What a run converts a parted sprite's art for, as its errors name it.
-const PARTED: &str = "a parted sprite's parts";
+/// What a run converts the game's art for when it has a parted sprite,
+/// as its errors name it: the whole game's art converts in one request,
+/// so a failure may be any file's, which gbcli's message names (review
+/// rv172 F3).
+const PARTED: &str = "the run, which composes the game's parted sprites";
 
 /// The CLI's error for a conversion that failed: gbcli's own refusal is
 /// `build_failed` with its message and remedy kept (07: never rewritten).
@@ -154,7 +157,7 @@ fn error(e: AssetError, purpose: &str) -> CliError {
         ),
         AssetError::Gbcli(h) => CliError::new(
             ErrorCode::ToolchainMissing,
-            format!("{purpose} converts the game's art with gbcli: {h}"),
+            format!("cannot convert the game's art with gbcli for {purpose}: {h}"),
             format!(
                 "{}; LDH_GBCLI names the binary, else gbcli on PATH",
                 h.remedy()
@@ -177,6 +180,13 @@ fn error(e: AssetError, purpose: &str) -> CliError {
             ErrorCode::BuildFailed,
             format!("cannot compose the parts of sprite `{sprite}` for {purpose}: {why}"),
             "draw a parted sprite's sheet with a row for each variant of its first part and a column for each frame, and each later part's with a row for each first-part variant and a column for each of its own",
+        ),
+        AssetError::OpaqueWhite { sheet, file } => CliError::new(
+            ErrorCode::BuildFailed,
+            format!(
+                "the sheet `{sheet}` (`{file}`) paints opaque white, which no sprite can show on the DMG, its color 0 being clear"
+            ),
+            "paint the sprite in light gray, dark gray and black, and leave clear what should show the background",
         ),
         AssetError::Mismatch(why) => CliError::new(
             ErrorCode::ToolchainMissing,

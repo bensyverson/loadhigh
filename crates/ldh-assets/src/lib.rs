@@ -5,7 +5,8 @@
 //! (design part 07 ▸ Portability). [`plan`] reads a game's declarations
 //! into gbcli's manifest; [`convert`] runs gbcli's `assets` op on it and
 //! hands the interpreter its [`ldh_interp::Art`], each sheet's short
-//! frames padded first by [`pad`]; [`parts`] composes each parted
+//! frames padded first by [`pad`] and each sprite sheet's color indices
+//! made its shades after (`shade`, question 886 (a)); [`parts`] composes each parted
 //! sprite's sheets into its store, slots and index; [`png`] writes the interpreter's
 //! framebuffer as `ldh run --shot` does; [`sheets`] hands the lowering
 //! the converted sprite sheets as `ldh build` places them.
@@ -15,6 +16,7 @@ pub mod pad;
 pub mod parts;
 mod plan;
 pub mod png;
+mod shade;
 mod sheets;
 
 pub use convert::{AssetError, convert};

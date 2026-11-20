@@ -1,12 +1,14 @@
-//! A part sheet's shades composed through the sprite's own sheet's index
-//! order (rulings ▸ Hundred-ninth round 5, question 782 (a); leaf
-//! p0maBu): gbcli numbers each sheet's opaque shades by the shades that
-//! sheet uses, lightest first, and answers that order as the sheet's OBP
-//! (`ImageAsset::obp`), so ldh-assets maps each part pixel's index to its
-//! shade through the part sheet's OBP and back to an index through the
-//! sprite's, refusing a shade the sprite's sheet has no index for. And
-//! the parted sheets convert in the program's one `assets` request,
-//! marked stored (`resident: false`; question 784 (b)).
+//! Every sprite sheet's color indices are its shades (question 886 (a),
+//! carrying out question 540 (b); leaf MhfzK0): gbcli numbers each sheet's
+//! opaque shades by the shades that sheet uses, lightest first, and
+//! answers that order as the sheet's OBP (`ImageAsset::obp`), so
+//! ldh-assets maps each sheet's indices to their shades through that OBP,
+//! plain sheets and part sheets alike, and both executors draw every
+//! sheet through OBP `$E4`. A part's pixel then goes to its shade with no
+//! regard to the shades the sprite's own sheet uses, and an opaque white
+//! pixel, which no index shows under `$E4`, is refused. And the parted
+//! sheets convert in the program's one `assets` request, marked stored
+//! (`resident: false`; question 784 (b)).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -95,8 +97,11 @@ fn a_cap_of_two_dark_shades_composes_at_the_creatures_indices() {
     assert_eq!(capped, [2, 2, 3, 3, 3, 3, 3, 3], "dark gray 2, black 3");
 }
 
-/// The creature's own indices are its sheet's order too: a creature of
-/// dark gray and black numbers them 1 and 2, so a black cap draws at 2.
+/// A creature of dark gray and black draws them as 2 and 3, though its
+/// sheet's gbcli order numbers them 1 and 2, so a black cap draws at 3.
+/// (This asserted [2, 2, 2, 1, 2, 2, 2, 2] under question 782 (a), which
+/// kept the creature's own sheet order and drew it a shade light under
+/// OBP `$E4`; question 886 (a) draws every sheet at its shades.)
 #[test]
 fn a_part_follows_the_creatures_own_index_order() {
     let Some(art) = composed("two", "22223333", "333.....") else {
@@ -104,18 +109,103 @@ fn a_part_follows_the_creatures_own_index_order() {
     };
     let art = art.expect("composes");
     let capped: Vec<u8> = (0..8).map(|x| index_at(&art, &[0, 1], x)).collect();
-    assert_eq!(capped, [2, 2, 2, 1, 2, 2, 2, 2]);
+    assert_eq!(capped, [3, 3, 3, 2, 3, 3, 3, 3]);
 }
 
-/// A cap in a shade the creature's sheet has no index for is refused,
-/// naming the sprite and the shade.
+/// A cap in a shade the creature's sheet does not use draws in that
+/// shade (refused under question 782 (a), which had no index for it).
 #[test]
-fn a_part_shade_the_creature_has_no_index_for_is_refused() {
+fn a_part_may_paint_a_shade_the_creature_does_not_use() {
     let Some(art) = composed("missing", "11113333", "22......") else {
         return;
     };
-    let e = art.expect_err("dark gray has no index in the creature's sheet");
-    assert!(e.contains("lead") && e.contains("dark gray"), "{e}");
+    let art = art.expect("composes");
+    let capped: Vec<u8> = (0..8).map(|x| index_at(&art, &[0, 1], x)).collect();
+    assert_eq!(capped, [2, 2, 1, 1, 3, 3, 3, 3]);
+}
+
+/// A plain sprite's converted data holds its shades, and its OBP is
+/// `$E4`, the one both executors draw through.
+#[test]
+fn a_plain_sheets_indices_are_its_shades() {
+    let Some(gbcli) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = scratch("plain");
+    fs::write(dir.join("lead.pixels"), pixels(8, "22.23333")).unwrap();
+    let parses = vec![ldh_syntax::check("g.ldh", PLAIN)];
+    let checked = ldh_check::check(&parses);
+    let program = checked.runnable().expect("accepted");
+    let plan = ldh_assets::plan(program, &dir);
+    let art = ldh_assets::convert(&gbcli, &plan, &dir.join("work")).expect("converts");
+    let image = &art.images["lead"];
+    assert_eq!(image.asset.obp, Some(0xE4));
+    let row: Vec<u8> = (0..8).map(|x| image.pixel(0, x, 0)).collect();
+    assert_eq!(row, [2, 2, 0, 2, 3, 3, 3, 3]);
+}
+
+const PLAIN: &str = "game G { target: dmg, edition: 1 }
+sprite lead 8x16 from \"lead.pixels\" (rest)
+scene S {
+  wait 1
+}
+start S
+";
+
+/// The conversion's refusal of `src` whose sheets are `files`, as
+/// ldh-assets reports it; None without gbcli.
+fn refused(name: &str, src: &str, files: &[(&str, String)]) -> Option<String> {
+    let Some(gbcli) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return None;
+    };
+    let dir = scratch(name);
+    for (file, text) in files {
+        fs::write(dir.join(file), text).unwrap();
+    }
+    let parses = vec![ldh_syntax::check("g.ldh", src)];
+    let checked = ldh_check::check(&parses);
+    let program = checked.runnable().expect("accepted");
+    let plan = ldh_assets::plan(program, &dir);
+    let e = ldh_assets::convert(&gbcli, &plan, &dir.join("work")).expect_err("refused");
+    Some(format!("{e:?}"))
+}
+
+/// Pixel text of `width` x 16 whose every row is `row`, `0` an opaque
+/// white beside the grays.
+fn with_white(width: u32, row: &str) -> String {
+    pixels(width, row).replace("color . clear\n", "color . clear\ncolor 0 #ffffff\n")
+}
+
+/// A plain sprite that paints opaque white is refused, naming it: index 0
+/// is clear, so no index shows white under OBP `$E4`.
+#[test]
+fn a_sprite_painting_opaque_white_is_refused() {
+    let Some(e) = refused(
+        "white",
+        PLAIN,
+        &[("lead.pixels", with_white(8, "0011..33"))],
+    ) else {
+        return;
+    };
+    assert!(e.contains("OpaqueWhite") && e.contains("lead"), "{e}");
+}
+
+/// So is a part sheet that paints it, naming the part's sheet.
+#[test]
+fn a_part_painting_opaque_white_is_refused() {
+    let Some(e) = refused(
+        "white-part",
+        SRC,
+        &[
+            ("lead.pixels", pixels(8, "11223333")),
+            ("hat.pixels", with_white(16, "........00......")),
+        ],
+    ) else {
+        return;
+    };
+    assert!(e.contains("OpaqueWhite") && e.contains("lead.hat"), "{e}");
 }
 
 /// A parted sprite's sheets, its own and each part's, go in the plan's

@@ -157,3 +157,74 @@ fn ldh_run_and_trace_count_a_part_change_without_a_shot() {
         .unwrap_or_else(|| panic!("{v}"));
     assert!(waited(last), "{last}");
 }
+
+/// A conversion that fails on a file other than the parts' (here a
+/// tileset not whole tiles) names that file and does not blame the parts
+/// (review rv172 F3): the run converts the game's art for its parted
+/// sprite, but the parts are not what failed.
+#[test]
+fn a_failed_unrelated_sheet_is_named_not_the_parts() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let path = game("unrelated");
+    let dir = path.parent().unwrap();
+    let rows: String = (0..7).map(|_| "0000333303030303\n").collect();
+    std::fs::write(
+        dir.join("tt.pixels"),
+        format!(
+            "format gbcli-pixels 1\ncolor 0 #ffffff\ncolor 3 #000000\nsize 16 7\nrows 0 0\n{rows}"
+        ),
+    )
+    .unwrap();
+    let source = SOURCE.replace(
+        "actor Singer",
+        "tiles tt from \"tt.pixels\" (empty, wall)\nactor Singer",
+    );
+    std::fs::write(&path, source).unwrap();
+    let (code, v) = ldh(
+        &bin,
+        &[
+            "run",
+            path.to_str().unwrap(),
+            "--logic-ticks",
+            "2",
+            "--json",
+        ],
+    );
+    assert_ne!(code, Some(0), "{v}");
+    let message = v["error"]["message"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{v}"));
+    assert!(message.contains("tt.pixels"), "{message}");
+    assert!(!message.contains("parted sprite's parts"), "{message}");
+}
+
+/// Without gbcli, a run of a parted sprite says what it cannot do and
+/// why it needed gbcli (review rv172 F3's wording).
+#[test]
+fn a_run_without_gbcli_says_why_it_needed_one() {
+    let path = game("no-gbcli");
+    let missing = path.with_file_name("no-such-gbcli");
+    let (code, v) = ldh(
+        &missing,
+        &[
+            "run",
+            path.to_str().unwrap(),
+            "--logic-ticks",
+            "2",
+            "--json",
+        ],
+    );
+    assert_ne!(code, Some(0), "{v}");
+    let message = v["error"]["message"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{v}"));
+    assert!(
+        message.starts_with(
+            "cannot convert the game's art with gbcli for the run, which composes the game's parted sprites: "
+        ),
+        "{message}"
+    );
+}

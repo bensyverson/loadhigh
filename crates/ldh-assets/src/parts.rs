@@ -8,13 +8,10 @@
 //!
 //! The pixels are the converted sheets' color indices, index 0 clear (a
 //! part's clear pixel is its PNG's alpha 0, which gbcli converts to index
-//! 0, question 476 (a)), in the sprite's own sheet's index order: gbcli
-//! numbers each sheet's opaque shades by the shades that sheet uses,
-//! lightest first, and answers that order as its OBP, so a part sheet's
-//! pixel goes to its shade through its own sheet's OBP and back to an
-//! index through the sprite's, and a shade the sprite's sheet has no
-//! index for is refused (rulings ▸ Hundred-ninth round 5, question 782
-//! (a)).
+//! 0, question 476 (a)), and each opaque index its shade: the conversion
+//! makes every sprite sheet's indices its shades (question 886 (a),
+//! which replaced question 782 (a)'s remap into the sprite's own sheet's
+//! order), so a part may paint any shade but white.
 //!
 //! [`compose`] works on cells, so it is tested without gbcli; [`parts`]
 //! reads the cells from the converted sheets.
@@ -279,7 +276,6 @@ pub fn parts(program: &Program, art: &Art) -> Result<Vec<PartsArt>, AssetError> 
                 })
                 .collect()
         };
-        let own = indices(base).map_err(fail)?;
         let mut later = Vec::new();
         for p in a.parts.iter().skip(1) {
             let key = format!("{}.{}", a.name, p.name);
@@ -287,21 +283,7 @@ pub fn parts(program: &Program, art: &Art) -> Result<Vec<PartsArt>, AssetError> 
                 .images
                 .get(&key)
                 .ok_or_else(|| fail(format!("part `{}` has no converted sheet", p.name)))?;
-            let mut cells = grid(image);
-            let to = remap(image, &own).map_err(fail)?;
-            for unit in cells.iter_mut().flatten().flatten().flatten() {
-                for px in unit.iter_mut().filter(|px| **px != 0) {
-                    *px = to[usize::from(*px)].map_err(|shade| {
-                        fail(format!(
-                            "part `{}` paints {}, a shade the sprite's own sheet does not \
-                             use, so it has no color index for it",
-                            p.name,
-                            SHADE_NAMES[usize::from(shade)]
-                        ))
-                    })?;
-                }
-            }
-            later.push(cells);
+            later.push(grid(image));
         }
         let sheets = Sheets {
             name: a.name.clone(),
@@ -314,54 +296,6 @@ pub fn parts(program: &Program, art: &Art) -> Result<Vec<PartsArt>, AssetError> 
         out.push(compose(&sheets).map_err(fail)?);
     }
     Ok(out)
-}
-
-/// The DMG shades by number, as an error names them.
-const SHADE_NAMES: [&str; 4] = ["white", "light gray", "dark gray", "black"];
-
-/// The shade each color index of `image` shows, by its OBP (gbcli's
-/// `ImageAsset::obp`).
-fn shades(image: &ConvertedImage) -> Result<[u8; 4], String> {
-    let obp = image.asset.obp.ok_or_else(|| {
-        format!(
-            "gbcli answered no OBP for the sheet `{}`",
-            image.asset.label
-        )
-    })?;
-    Ok([0, 1, 2, 3].map(|i| (obp >> (2 * i)) & 3))
-}
-
-/// The color index `image` gives each opaque shade, where it has one. Its
-/// indices from 1 are the shades it uses, lightest first, so index `i`
-/// past 1 is in use only where its shade is darker than index `i − 1`'s
-/// (an unused index's OBP bits are 0), and index 1 where the sheet keeps
-/// any tile.
-fn indices(image: &ConvertedImage) -> Result<[Option<u8>; 4], String> {
-    let shade = shades(image)?;
-    let mut out = [None; 4];
-    if image.asset.tiles == 0 {
-        return Ok(out);
-    }
-    out[usize::from(shade[1])] = Some(1);
-    for i in 2..4u8 {
-        let (s, before) = (shade[usize::from(i)], shade[usize::from(i - 1)]);
-        if s <= before {
-            break;
-        }
-        out[usize::from(s)] = Some(i);
-    }
-    Ok(out)
-}
-
-/// For each color index of the part sheet `image`, the sprite's own
-/// sheet's index of the same shade (`own`, from [`indices`]), or the
-/// shade it has none for.
-fn remap(image: &ConvertedImage, own: &[Option<u8>; 4]) -> Result<[Result<u8, u8>; 4], String> {
-    let shade = shades(image)?;
-    Ok([0, 1, 2, 3].map(|i| match i {
-        0 => Ok(0),
-        _ => own[usize::from(shade[i])].ok_or(shade[i]),
-    }))
 }
 
 /// The unit at (`ux`, `uy`) of a sheet, in 8 x 16 units, as its source

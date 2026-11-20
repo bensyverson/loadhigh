@@ -337,7 +337,6 @@ start S
 /// A creature of dark gray and black wearing a black cap: drawn, its
 /// pixels should be dark gray (2) and black (3), as its art paints them.
 #[test]
-#[ignore = "rv172 red probe"]
 fn rv172_a_parted_sprite_of_dark_shades_draws_in_its_arts_shades() {
     let Some(seen) = shades_shown("shade-parted", "22223333", Some("333.....")) else {
         eprintln!("skipped: no gbcli");
@@ -348,7 +347,6 @@ fn rv172_a_parted_sprite_of_dark_shades_draws_in_its_arts_shades() {
 
 /// The same creature without parts (question 540's case).
 #[test]
-#[ignore = "rv172 red probe"]
 fn rv172_a_plain_sprite_of_dark_shades_draws_in_its_arts_shades() {
     let Some(seen) = shades_shown("shade-plain", "22223333", None) else {
         eprintln!("skipped: no gbcli");
