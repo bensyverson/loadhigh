@@ -205,6 +205,9 @@ ENDC
 .begin
 	ldh [hTickOff], a
 	call QTickBegin
+IF DEF(SEAMLESS)
+	call SeamTick   ; a seamless change moved on, or its map draw queued (seamless.asm)
+ENDC
 ELSE
 	jr z, MainSleep
 	ei

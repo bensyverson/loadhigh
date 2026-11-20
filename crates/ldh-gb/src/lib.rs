@@ -47,6 +47,7 @@ mod races;
 mod recycle;
 mod rings;
 mod rom0;
+mod seamless;
 mod shadows;
 mod sound;
 mod sprites;
@@ -236,6 +237,7 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     cartridge::constants(&mut a, p)?;
     camera::constants(&mut a, p);
     cuts::constants(&mut a, p)?;
+    seamless::constants(&mut a, p)?;
     shadows::constants(&mut a, p)?;
     stream::constants(&mut a, p)?;
     points::constants(&mut a, p);
@@ -268,6 +270,7 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
         embed(&mut a, camera::CAMERA);
     }
     cuts::layers(&mut a, p, &file);
+    seamless::layer(&mut a, p, &file)?;
     if shadows::any(p) {
         embed(&mut a, shadows::SHADOWS);
     }

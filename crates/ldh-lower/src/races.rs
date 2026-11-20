@@ -319,8 +319,14 @@ impl Lower<'_> {
         Ok(())
     }
 
-    /// `goto` (T15): the trail ends here, after the races it is in.
-    pub(crate) fn goto_stmt(&mut self, o: &Origin, scene: ast::SceneId) {
+    /// `goto` (T15): the trail ends here, after the races it is in; a
+    /// `seamless` one carries its fade (seamless.rs).
+    pub(crate) fn goto_stmt(
+        &mut self,
+        o: &Origin,
+        scene: ast::SceneId,
+        seamless: Option<ast::Seamless>,
+    ) {
         let scene = self.m.scene_ix(scene);
         // The trail ends here, inside the loop: F1's saved base
         // comes back first, so the end's stores reach the owner.
@@ -343,6 +349,7 @@ impl Lower<'_> {
             Term::GotoScene {
                 scene,
                 end: self.end,
+                seamless: seamless.map(|s| ldh_ir::lir::Seamless { fade: s.fade }),
             },
         );
     }

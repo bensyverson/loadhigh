@@ -235,6 +235,12 @@ pub fn phase5(a: &mut Asm, p: &Program, si: usize) {
         }
     }
     crate::points::phase5_advance(a, p, si);
+    let seamless = crate::seamless::any(p);
+    if seamless {
+        // A fade out's tick counted, its last starting the scene
+        // (seamless.asm ▸ SeamPhase5).
+        a.op("call SeamPhase5");
+    }
     a.op("ld a, [wNextScene]");
     a.op("and a");
     a.op("ret z");
@@ -243,11 +249,21 @@ pub fn phase5(a: &mut Asm, p: &Program, si: usize) {
     a.op("xor a");
     a.op("ld [wNextScene], a");
     if p.queue.is_some() {
+        let start = a.fresh();
+        if seamless {
+            // A seamless start has no implicit cut (seamless.asm ▸
+            // SeamStart).
+            a.op("call SeamStart");
+            a.op(format!("jr nz, {start}"));
+        }
         // The scene start's implicit cut (04 §7 ▸ Scene start): the next
         // VBlank turns the LCD off, and the new scene's first tick runs
         // with it off (runtime.asm ▸ MainLoop).
         a.op("ld a, 1");
         a.op("ldh [hCutPending], a");
+        if seamless {
+            a.label(start);
+        }
     }
     a.op("ld a, c");
     a.op("jp SceneStart");

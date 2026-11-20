@@ -17,6 +17,7 @@ pub(crate) fn any(p: &Program) -> bool {
         .flat_map(|s| &s.blocks)
         .flat_map(|b| &b.ops)
         .any(|op| matches!(op, Op::Fade { .. } | Op::Shade(_)))
+        || crate::seamless::fades(p)
 }
 
 /// A scene start in a program whose `await fade` shades the palettes and
@@ -24,8 +25,19 @@ pub(crate) fn any(p: &Program) -> bool {
 /// palettes start as the identity (04 §7; ldh-interp lifecycle.rs).
 pub(crate) fn scene_start(a: &mut Asm, p: &Program) {
     if any(p) && !crate::cuts::any(p) {
+        // A seamless start keeps the fading palettes: it is a step of
+        // the change (seamless.asm ▸ SeamStart sets `loading` first).
+        let kept = a.fresh();
+        if crate::seamless::any(p) {
+            a.op("ld a, [wLoading]");
+            a.op("and a");
+            a.op(format!("jr nz, {kept}"));
+        }
         a.op("ld a, $E4");
         a.op("ldh [hPal], a");
+        if crate::seamless::any(p) {
+            a.label(kept);
+        }
     }
 }
 

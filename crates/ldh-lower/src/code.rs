@@ -454,10 +454,7 @@ impl<'a> Lower<'a> {
                 self.kills = true;
                 self.finish(o, Term::End(self.end));
             }
-            StmtKind::Goto {
-                scene,
-                seamless: None,
-            } => self.goto_stmt(o, *scene),
+            StmtKind::Goto { scene, seamless } => self.goto_stmt(o, *scene, *seamless),
             StmtKind::Suspend {
                 which: ast::Suspended::Others,
                 body,

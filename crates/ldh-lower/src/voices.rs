@@ -3,8 +3,8 @@
 //! scene, and `wVoices` holds the current scene's: 0 before the first
 //! scene starts, when no scene owns anything. At every scene start the
 //! runtime stops each voice the new scene owns and each the old one
-//! owned, which is ldh-interp sound.rs ▸ scene_start's rule with no
-//! `seamless` (refused on the ROM, stmts.rs), and the effect player drops
+//! owned, which is ldh-interp sound.rs ▸ scene_start's rule, a seamless
+//! start leaving the voices both own (seamless.rs), and the effect player drops
 //! its calls while the current scene owns pulse two (effects.rs). The
 //! ROM makes no check of a program's own call on a voice its scene does
 //! not own, as 04 §7a has it: that stop is the interpreter's debug check.
@@ -183,6 +183,33 @@ pub(crate) fn stops(
             b: new.clone(),
         },
     );
+    // A seamless start leaves a voice both scenes own sounding (ldh-interp
+    // sound.rs ▸ scene_start): the stops are the voices that change hands,
+    // `wVoices ^ new`. The runtime sets `loading` before a seamless start
+    // calls this and clears it before any other (ldh-gb seamless.asm).
+    if let Operand::Abs { .. } = crate::seamless::loading(statics) {
+        let (xor, next) = (l.new_block(o), l.new_block(o));
+        l.finish(
+            o,
+            Term::If {
+                cond: Cond::Truthy(crate::seamless::loading(statics)),
+                then: xor,
+                otherwise: next,
+            },
+        );
+        l.enter(xor);
+        l.op(
+            o,
+            Op::Bin {
+                op: lir::Arith::Xor,
+                dst: both.clone(),
+                a: owned.clone(),
+                b: new.clone(),
+            },
+        );
+        l.finish(o, Term::Goto(next));
+        l.enter(next);
+    }
     l.op(
         o,
         Op::Copy {

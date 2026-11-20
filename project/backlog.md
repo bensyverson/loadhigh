@@ -236,3 +236,7 @@ What: an ldh-gb row for a shift by a computed count, the count held to the width
 ## 2026-11-19 — `for x in array` and `for (i, x) in array` on the ROM (leaf `pxkDP6`)
 
 What: lower `ForSource::Elements` over a named array (a `var`, a constant table, a parameter) as Errata 132's range loop over its indexes, the item read at the index (Errata 46, or 133 through a parameter); about 40 lines in crates/ldh-lower/src/ranges.rs. Why parked: out of leaf `pxkDP6`'s scope, and one program of `python3 -I scripts/build_survey.py`'s meets the `for` refusal first (2026-11-19). What would un-park it: a corpus program or a std kernel that walks an array with it on the ROM.
+
+## 2026-11-19 — A seamless start's draw of an `edits` map, and a seamless change beside a `cut` or an `await fade`, on the ROM
+
+What: leaf `HHg8Nu` built `goto X seamless [fade N]` on the ROM (spikes/patterns.md Errata 136 to 140) and refuses by name a target scene's `edits` map (the draw would need the log's patches in each queued row), and a seamless goto in a program with a `cut` (04 §7: a cut waits for the change, which neither executor builds; the interpreter stops a cut's body during a change) or an `await fade` (one palette shadow steps both). Why parked: the music app, the one program that asks for `seamless`, uses none of them (crates/ldh-interp/tests/it/music_app/music.ldh). What would un-park it: a program that needs one; the `cut` case needs the interpreter's wait first.

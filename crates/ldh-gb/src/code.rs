@@ -480,9 +480,12 @@ fn term(a: &mut Asm, cx: &ScriptCx<'_>, bid: BlockId, b: &Block) -> Result<(), E
         Term::Return => a.op("ret"),
         Term::End(action) => end(a, cx, *action)?,
         Term::Rejoin { trail, join } => crate::races::rejoin(a, cx, *trail, &l(*join))?,
-        Term::GotoScene { scene, end: action } => {
-            a.op(format!("ld a, {}", scene + 1));
-            a.op("ld [wNextScene], a");
+        Term::GotoScene {
+            scene,
+            end: action,
+            seamless,
+        } => {
+            crate::seamless::goto(a, cx.p, *scene, *seamless);
             end(a, cx, *action)?;
         }
         Term::ForPool { group, body, .. } => {

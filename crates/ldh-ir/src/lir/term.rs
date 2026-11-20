@@ -18,6 +18,13 @@ pub enum EndAction {
     Rearm(u16),
 }
 
+/// `goto X seamless [fade N]`'s opt-out of the implicit cut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Seamless {
+    /// `fade N`'s N, 1 to 255, if the change fades.
+    pub fade: Option<u16>,
+}
+
 /// A block's terminator.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -76,10 +83,16 @@ pub enum Term {
         trail: usize,
         join: BlockId,
     },
-    /// T15: `wNextScene` = the scene, then the issuing trail ends.
+    /// T15: `wNextScene` = the scene, then the issuing trail ends. A
+    /// `seamless` one starts its scene with the screen on, after its fade
+    /// out if it has one (04 §7 ▸ Tile data under `seamless`; patterns.md
+    /// Errata 136), and in a program with one, any `goto` while a seamless
+    /// change is not yet whole changes nothing.
     GotoScene {
         scene: SceneIx,
         end: EndAction,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seamless: Option<Seamless>,
     },
     /// F1's FOR_INIT: save the base, then visit each slot of the slot
     /// group `group` that passes the slot test, with the item as the

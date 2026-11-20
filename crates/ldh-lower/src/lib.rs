@@ -66,6 +66,7 @@ mod rings;
 mod routines;
 mod run_scenes;
 mod scene_maps;
+mod seamless;
 mod settings;
 mod shifts;
 mod slot_groups;

@@ -157,6 +157,7 @@ impl Lower<'_> {
                 None => Err(self.unsupported("an asset as a value other than a map", o)),
             },
             Name::Builtin(ast::BuiltinValue::Map) => self.scene_map_value(None, o),
+            Name::Builtin(ast::BuiltinValue::Loading) => Ok(crate::seamless::loading(self.statics)),
             _ => Err(self.unsupported("this name", o)),
         }
     }

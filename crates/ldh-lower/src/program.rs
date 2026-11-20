@@ -22,6 +22,7 @@ pub(crate) fn lower(
     let m = Model::new(checked)?;
     crate::settings::refuse_unbuilt(&m)?;
     crate::settings::refuse_saved(&m)?;
+    crate::seamless::refuse_unbuilt(&m)?;
     let target = m.p.game.as_ref().map_or(ast::Target::Dmg, |g| g.target);
     let profile = target.profile();
     let page = profile.ram_page;
@@ -346,7 +347,12 @@ pub(crate) fn lower(
     let sprites = crate::sprites::place(&m, art, font.len() + map_tiles, profile)?;
     // A camera publishes SCX and SCY with each frame (06 ▸ Interrupts
     // step 2), which only the write queue's layer does (review rv147 F2).
-    let draws = sprites.is_some() || shown.iter().any(Option::is_some) || camera.is_some();
+    // A seamless change's runtime keeps its state as frames publish
+    // (ldh-gb seamless.asm), so it needs the queue's layer too.
+    let draws = sprites.is_some()
+        || shown.iter().any(Option::is_some)
+        || camera.is_some()
+        || crate::seamless::any(&m);
     let (queue, end) = crate::glyphs::queue(&code, profile, &mut symbols, end, draws)?;
     let end = crate::sprites::shadow_oam(sprites.as_ref(), profile, &mut symbols, end)?;
     let end = crate::text_waits::place(&mut literals.waits, profile, &mut symbols, end)?;

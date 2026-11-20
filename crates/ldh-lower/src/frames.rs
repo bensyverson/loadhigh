@@ -104,9 +104,15 @@ pub(crate) fn frames(
     // The effect player's state, a static frame of its own that every
     // tick keeps (effects.rs).
     let voices = crate::voices::any(m).then_some(crate::voices::WORD);
-    if crate::effects::any_tone(m.p) || voices.is_some() {
+    // `loading`, which the runtime keeps in a program with a seamless
+    // goto (seamless.rs).
+    let loading = crate::seamless::any(m)
+        .then_some([crate::seamless::LOADING, crate::seamless::STATE])
+        .into_iter()
+        .flatten();
+    if crate::effects::any_tone(m.p) || voices.is_some() || crate::seamless::any(m) {
         let tones = crate::effects::any_tone(m.p).then_some(crate::effects::WORDS);
-        for (name, bytes) in tones.into_iter().flatten().chain(voices) {
+        for (name, bytes) in tones.into_iter().flatten().chain(voices).chain(loading) {
             let address = crate::statics::place(at, bytes, page);
             words.push(Symbol {
                 name: name.to_owned(),

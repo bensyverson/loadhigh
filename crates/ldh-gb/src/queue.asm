@@ -23,6 +23,7 @@ DEF STOP_NONE EQU 0
 DEF STOP_ENTRY EQU 1
 DEF STOP_GROUP EQU 2
 DEF GROUP_ALLOW_TEAR EQU 1
+DEF GROUP_EXEMPT EQU 2  ; a seamless start's first tick: never a tear (seamless.asm)
 IF DEF(SPRITES)
 DEF LCDC_SHOWN EQU $97  ; LCD on, BG tile data at $8000, BG map $9800, 8x16 objects on, BG on
 ELSE
@@ -86,6 +87,11 @@ DrainVisible:
 	cp c
 	ret z
 .tear
+IF DEF(SEAMLESS)
+	ldh a, [hGroupFlags]
+	and GROUP_EXEMPT
+	ret nz
+ENDC
 	ld hl, hTear
 	call Inc16
 	ldh a, [hGroupFlags]
@@ -342,6 +348,9 @@ QTickBegin:
 ; would take the frame and set it, and the clear would lose that frame,
 ; a lag the interpreter does not have.
 Publish:
+IF DEF(SEAMLESS)
+	call SeamPublish        ; the seamless draw's group counted (seamless.asm)
+ENDC
 IF DEF(TEXT_WAITS)
 	call TextMarks          ; the tick's records counted, its writes' marks set (textwait.asm)
 ENDC

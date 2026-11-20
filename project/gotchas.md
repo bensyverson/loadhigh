@@ -259,3 +259,11 @@ ldh-oracle gives each tick boundary 10 frames (crates/ldh-oracle/src/gbcli/plan.
 ## 2026-11-19 — gbcli counts two frames for the tick after a display-off tick
 
 At `ldh test --on rom`'s tick stops, gbcli's frame count steps by 2 for the tick after a display-off tick (power-on's first tick, a scene's first): the LCD comes on mid-frame and the tick waits for its first VBlank. Counting frames past one per tick as `lag` read 1 on the scroller's X7, which no gameplay tick lost (leaf `N9UfZG`); the ROM side reads `hTickOff` at each stop and leaves out that tick and the display-off one. Separately, a mutant ROM meant to diverge at a `tile_at` read diverges at `maps.<m>.r<r>c<c>` first when the map is `ram`: the layout traces a `ram` map's cells, so only an `edits` map's (or an untraced) cell is read beside the record.
+
+## 2026-11-19 — ldh's art step finds gbcli on PATH, not through LDH_GBCLI
+
+`crates/ldh/tests/it/test_on_rom_reads::*` pass on main but fail in a worktree agent's shell: the test harness finds gbcli by walking up to `/Users/ben/git/gbcli` or through `LDH_GBCLI`, while the build's art step (ldh-assets through `ldh build`) looks the binary up on `PATH`, where agent shells have no gbcli (refuse63, sixty-third session). Put `/Users/ben/git/gbcli/target/debug` on `PATH` beside `LDH_GBCLI` in an agent's test script; the lasting fix is one lookup for both (file a leaf if it bites again).
+
+## 2026-11-19 — `job import` dropped a plan's last task
+
+Importing project/2026-11-19-breadth-pass-plan.md (written with the Write tool, so not the heredoc fence trap) created nine of its ten tasks; the dry run had listed all ten. The missing one was the last, the only task with `labels: [decision]` placed after its `blockedBy`. Compare the import's created count with the dry run's, and add a dropped task by hand (`job add`, `job label add`, `job block add`).
