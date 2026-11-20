@@ -31,7 +31,7 @@ fn family(sprite: &str, sheet: &str, who: &str, hats: &str) -> String {
     )
 }
 
-fn source() -> String {
+pub(crate) fn source() -> String {
     format!(
         "game G {{ target: dmg, edition: 1 }}\n{}{}{}\
          actor Lead 32x32 sprite lead {{ }}\nactor Bass 32x32 sprite bass {{ }}\nactor Drums 32x32 sprite drums {{ }}\n\

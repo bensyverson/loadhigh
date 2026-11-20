@@ -12,7 +12,7 @@ use crate::support::{gbcli, workdir};
 
 /// `source` on both executors with the parts placement ldh-lower gives;
 /// for each of `at` (ticks from power-on), the pixels that differ.
-fn parts_run(name: &str, source: &'static str, at: &[u32]) -> Option<Vec<(u32, usize)>> {
+pub(crate) fn parts_run(name: &str, source: &'static str, at: &[u32]) -> Option<Vec<(u32, usize)>> {
     let bin = gbcli()?;
     let work = workdir("rv168", name);
     std::fs::write(work.join("lead.pixels"), lead()).unwrap();
@@ -69,7 +69,7 @@ fn parts_run(name: &str, source: &'static str, at: &[u32]) -> Option<Vec<(u32, u
 }
 
 /// The ROM's screen after one more frame, as shades.
-fn shot(serve: &mut Serve, work: &std::path::Path, tag: &str) -> Vec<u8> {
+pub(crate) fn shot(serve: &mut Serve, work: &std::path::Path, tag: &str) -> Vec<u8> {
     serve
         .call(Op::Run(RunArgs {
             frames: Some(1),
