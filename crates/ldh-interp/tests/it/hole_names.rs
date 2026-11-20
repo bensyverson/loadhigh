@@ -3,8 +3,9 @@
 //! value or table row"; leaf `A85Bqk`), wherever it is shown: a `say`, a `text` at
 //! once, a stored template read when shown, a local copied into one when
 //! stored, a table cell's text. A `bool`'s and a fixed-point value's are
-//! not ruled (question 789, project/design/11-open-questions.md),
-//! so they still stop.
+//! value_holes.rs's (question 789). A row written with no name has no name
+//! to show, and what it shows is not ruled (question 837,
+//! project/design/11-open-questions.md), so it still stops.
 
 use ldh_interp::RunError;
 
@@ -158,21 +159,29 @@ fn stop(src: &str) -> String {
     }
 }
 
-/// Not ruled (question 789): a `bool`'s hole, a fixed-point value's bare
-/// and with `fx`, still stop rather than show a reading the design does
-/// not give.
+/// Not ruled (question 837): a row written with no name has no name to
+/// show, so its hole stops rather than show a reading the design does not
+/// give; the named row beside it shows its name.
 #[test]
-fn a_bool_or_fixed_point_hole_still_stops() {
-    for (decl, hole) in [
-        ("var b: bool = true", "{b}"),
-        ("var x: fx = 1.5", "{x}"),
-        ("var x: fx = 1.5", "{x:fx}"),
-        ("var x: px = 2", "{x:fx}"),
-    ] {
-        let src = format!(
-            "game G {{ target: dmg, edition: 1 }}\n{decl}\nscene S {{\n  text \"{hole}\" at (0, 0)\n  wait 100\n}}\nstart S\n"
-        );
-        let what = stop(&src);
-        assert!(what.contains("hole"), "{hole}: {what}");
-    }
+fn a_row_written_with_no_name_still_stops() {
+    let named = "record R { hp: u8 }
+table cs: R (hp) {
+  BAT: 3
+  4
+}
+scene S {
+  let r = 0 as cs.Row
+  text \"{r}\" at (0, 0)
+  wait 100
+}
+start S
+test T \"named\" in S {
+  tick 2
+  expect shown(\"BAT\")
+}
+";
+    passes(named);
+    let unnamed = named.replace("0 as cs.Row", "1 as cs.Row");
+    let what = stop(&format!("game G {{ target: dmg, edition: 1 }}\n{unnamed}"));
+    assert!(what.contains("hole"), "{what}");
 }

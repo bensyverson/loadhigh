@@ -22,9 +22,10 @@ use crate::syntax_kind::NodeKind as N;
 use crate::template::{Piece, pieces};
 use crate::token::{LexError, Token, TokenKind as T};
 
-/// What a hole's format may hold, after its `:`.
+/// What a hole's format may hold, after its `:`: `.` since question 789
+/// (`{x:.1}`).
 fn format_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_' || b == b'+'
+    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'+' | b'.')
 }
 
 /// The string literal at the current token.
@@ -102,7 +103,7 @@ fn hole(p: &mut Parser, open: usize, colon: Option<usize>, close: usize) {
 /// The format in `from..to`, between the hole's `:` and `}`.
 fn format(p: &mut Parser, from: usize, to: usize) {
     if from == to {
-        p.error_at(to, to + 1, "a format after `:`: `3`, `03`, `+` or `fx`");
+        p.error_at(to, to + 1, "a format after `:`: `3`, `03`, `+` or `.1`");
         return;
     }
     p.builder.token(token(T::HoleFormat, from, to));
@@ -110,7 +111,11 @@ fn format(p: &mut Parser, from: usize, to: usize) {
     if let Some(i) = text.bytes().position(|b| !format_byte(b)) {
         let width = text[i..].chars().next().map_or(1, char::len_utf8);
         let at = from + i;
-        p.error_at(at, at + width, "a format of letters, digits and `+`");
+        p.error_at(
+            at,
+            at + width,
+            "a format of letters, digits, `_`, `+` and `.`",
+        );
     }
 }
 

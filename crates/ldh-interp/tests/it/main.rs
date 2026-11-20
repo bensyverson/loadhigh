@@ -150,6 +150,7 @@ pub(crate) mod traces;
 mod typed_decls;
 mod typed_stmts;
 mod unions;
+mod value_holes;
 mod view;
 mod waits;
 mod waits_menu;

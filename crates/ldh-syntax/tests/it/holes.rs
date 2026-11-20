@@ -221,8 +221,28 @@ fn an_empty_or_malformed_format_is_an_error() {
     assert!(p.errors()[0].message.contains("a format"));
     let p = check("t.ldh", "let A = \"{n:3 x}\"\n");
     assert_eq!(errors(&p), [("D-SYNTAX", 1, 14)]);
-    let p = check("t.ldh", "let A = \"{n:0.5}\"\n");
+    // A `.` is a format character since question 789 (`{x:.1}`), so a
+    // format with a `,` stands where `{n:0.5}` stood.
+    let p = check("t.ldh", "let A = \"{n:0,5}\"\n");
     assert_eq!(errors(&p), [("D-SYNTAX", 1, 14)]);
+    assert!(
+        p.errors()[0].message.contains("`.`"),
+        "{}",
+        p.errors()[0].message
+    );
+}
+
+/// `{x:.1}` (rulings ▸ Hundred-ninth round 2, question 789): the format's
+/// characters take `.`, and a format 03 does not define (`0.5`) parses and
+/// is the checker's to refuse (D-HOLE-FORMAT).
+#[test]
+fn a_format_may_hold_a_point() {
+    let p = clean("let A = \"{x:.1} {x:.0} {n:0.5}\"\n");
+    let formats: Vec<_> = literals(&p)[0]
+        .holes()
+        .map(|h| h.format().map(|f| f.text))
+        .collect();
+    assert_eq!(formats, [Some(".1"), Some(".0"), Some("0.5")]);
 }
 
 #[test]

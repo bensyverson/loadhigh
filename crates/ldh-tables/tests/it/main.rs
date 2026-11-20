@@ -1,3 +1,4 @@
+mod fixed_decimal;
 mod linebreak;
 mod one_type;
 mod review_90d_probes;

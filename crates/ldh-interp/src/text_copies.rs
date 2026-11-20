@@ -26,7 +26,7 @@ use ldh_ir::ast::{Glyph, Glyphs};
 use crate::error::{DebugCheck, R, Unsupported};
 use crate::exec::Exec;
 use crate::text::{HOLE_KIND, HoleKind, Source, Text, TextPart};
-use crate::text_format::{Sink, number};
+use crate::text_format::{Sink, scalar};
 use crate::trail::Env;
 use crate::value::Val;
 
@@ -145,8 +145,8 @@ impl Sink for Copied {
 
     fn value(&mut self, v: &Val, kind: HoleKind, format: Option<&str>, at: &str) -> R<()> {
         match (kind, v) {
-            (HoleKind::Integer, Val::Num(n)) => {
-                if let Ok(s) = number(n.raw(), format, at) {
+            (_, Val::Num(n)) => {
+                if let Some(Ok(s)) = scalar(kind, *n, format, at) {
                     self.push(s.chars().map(Glyph::Char));
                     return Ok(());
                 }

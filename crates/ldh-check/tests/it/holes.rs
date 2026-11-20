@@ -189,8 +189,102 @@ fn a_proc_outside_a_hole_keeps_its_fix_beside_one_inside() {
 fn the_formats_03_defines_are_clean_where_they_fit() {
     clean(&show(
         "var n: u8 = 3\nvar d: i8 = -1\nvar x: fx = 1.5\n",
-        "{n:3} {n:03} {d:+} {x:fx} {n} {x:4} {n:+}",
+        "{n:3} {n:03} {d:+} {x:.1} {n} {x:4} {n:+}",
     ));
+}
+
+/// Question 789: `.N` (N from 0 to 8) on a fixed-point value, a width, a
+/// zero-padded width and `+` on one, and a bare `bool`.
+#[test]
+fn points_widths_and_signs_fit_a_fixed_point_value_and_a_bool_is_bare() {
+    clean(&show(
+        "var x: fx = 1.5\nvar p: px = 2\nvar b: bool = true\n",
+        "{x:.0} {x:.1} {p:.2} {x:.8} {x} {p} {x:6} {p:07} {x:+} {b} {1.5:.1}",
+    ));
+}
+
+#[test]
+fn a_point_on_an_integer_is_hole_format() {
+    let src = show("var n: u8 = 3\n", "{n:.1}");
+    let d = one(&src, "D-HOLE-FORMAT", 3, ".1}");
+    assert_eq!(
+        d.message,
+        "{n:.1} formats a u8 value with .1, which takes an fx or px value"
+    );
+    assert_eq!(
+        d.remedy.as_deref(),
+        Some("write {n:3}, {n:03}, {n:+} or {n}")
+    );
+    assert!(d.fixes.is_empty(), "{d:?}");
+}
+
+/// Past eight places every digit is 0, and a point needs one digit after
+/// it and nothing before it.
+#[test]
+fn a_point_format_past_eight_or_misshapen_is_not_defined() {
+    for f in [".9", ".10", "1.2", ".", "..1", ".1.", "0.5", ".x"] {
+        let hole = format!("{{x:{f}}}");
+        let src = show("var x: fx = 1.5\n", &hole);
+        let d = one(&src, "D-HOLE-FORMAT", 3, &format!("{f}}}"));
+        assert_eq!(
+            d.message,
+            format!("{hole} has the format {f}, which no template defines")
+        );
+        assert_eq!(
+            d.remedy.as_deref(),
+            Some("write {x:.1}, {x:3}, {x:03}, {x:+} or {x}")
+        );
+    }
+}
+
+/// `{x:fx}` is retired (question 789): refused, with a fix to `{x:.1}` on
+/// a fixed-point value. The fix rounds where the old wording named no
+/// rounding, but `fx` never ran on either executor, so no program's
+/// output changes (08 rule 5).
+#[test]
+fn fx_is_retired_with_a_fix_to_one_decimal() {
+    let src = show("var x: fx = 1.5\n", "{x:fx}");
+    let d = one(&src, "D-HOLE-FORMAT", 3, "fx}");
+    assert_eq!(
+        d.message,
+        "{x:fx} has the retired format fx; .1 shows one decimal"
+    );
+    assert_eq!(
+        d.remedy.as_deref(),
+        Some("write {x:.1}, {x:3}, {x:03}, {x:+} or {x}")
+    );
+    assert_eq!(d.fixes.len(), 1, "{d:?}");
+    assert_eq!(
+        (d.fixes[0].old.as_str(), d.fixes[0].replacement.as_str()),
+        ("fx", ".1")
+    );
+    let at = src.find("fx}").unwrap();
+    assert_eq!((d.fixes[0].span.start, d.fixes[0].span.end), (at, at + 2));
+}
+
+/// On a `px` and a fixed-point literal too; on an integer, and on a value
+/// whose type is not known, the fix would not fit, so there is none.
+#[test]
+fn fx_is_fixed_only_where_a_point_fits() {
+    for (decl, hole, fixed) in [
+        ("var p: px = 2\n", "{p:fx}", true),
+        ("", "{1.5:fx}", true),
+        ("var n: u8 = 3\n", "{n:fx}", false),
+        ("use std.topdown\n", "{topdown.x:fx}", false),
+    ] {
+        let src = show(decl, hole);
+        let ds: Vec<_> = checked(&src)
+            .into_iter()
+            .filter(|d| d.code.name() == "D-HOLE-FORMAT")
+            .collect();
+        assert_eq!(ds.len(), 1, "{hole}: {:#?}", all(&src));
+        assert!(
+            ds[0].message.contains("retired format fx"),
+            "{}",
+            ds[0].message
+        );
+        assert_eq!(!ds[0].fixes.is_empty(), fixed, "{hole}: {:?}", ds[0].fixes);
+    }
 }
 
 #[test]
@@ -223,20 +317,6 @@ fn a_combined_or_zero_width_format_is_not_defined() {
     let ds = checked(&src);
     assert_eq!(ds.len(), 3, "{:#?}", all(&src));
     assert!(ds.iter().all(|d| d.code.name() == "D-HOLE-FORMAT"));
-}
-
-#[test]
-fn fx_on_an_integer_is_hole_format() {
-    let src = show("var n: u8 = 3\n", "{n:fx}");
-    let d = one(&src, "D-HOLE-FORMAT", 3, "fx}");
-    assert_eq!(
-        d.message,
-        "{n:fx} formats a u8 value with fx, which takes an fx or px value"
-    );
-    assert_eq!(
-        d.remedy.as_deref(),
-        Some("write {n:3}, {n:03}, {n:+} or {n}")
-    );
 }
 
 #[test]

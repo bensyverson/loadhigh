@@ -3,6 +3,7 @@
 //! text's room.
 
 use ldh_ir::ast::{Glyph, Glyphs};
+use ldh_tables::{MAX_DECIMALS, Value, fixed_places, fixed_shortest};
 
 use crate::error::{Fault, R, Unsupported};
 use crate::text::{HOLE_KIND, HoleKind};
@@ -14,29 +15,72 @@ pub(crate) const HOLE_FORMAT: &str = "a text hole's format the interpreter does 
 /// and no font's names reach it yet.
 pub(crate) const NAMED_GLYPH: &str = "a named glyph (`\\g{name}`)";
 
-/// An integer in decimal by its format (03 ▸ Templates ▸ Formats): none
-/// for its digits, `+` signed, `N` right-aligned in N cells, `0N`
-/// zero-padded to N after its sign; a wider number keeps every digit.
-pub(crate) fn number(raw: i64, format: Option<&str>, at: &str) -> R<String> {
-    let Some(f) = format else {
-        return Ok(raw.to_string());
-    };
-    if f == "+" {
-        return Ok(format!("{raw:+}"));
-    }
-    let width = |s: &str| {
-        s.parse::<usize>()
-            .ok()
-            .filter(|_| s.bytes().all(|b| b.is_ascii_digit()))
-    };
-    match (f.strip_prefix('0'), width(f)) {
-        (Some(rest), _) if !rest.is_empty() => match width(rest) {
-            Some(w) => Ok(format!("{raw:0w$}")),
-            None => Err(Unsupported::new(HOLE_FORMAT, at).into()),
+/// What a hole of kind `kind` shows of scalar `n` by its format (03 ▸
+/// Templates ▸ Formats; question 789); None for a kind that is not a
+/// scalar's. A `bool` shows `true` or `false` and takes no format.
+pub(crate) fn scalar(
+    kind: HoleKind,
+    n: Value,
+    format: Option<&str>,
+    at: &str,
+) -> Option<R<String>> {
+    Some(match kind {
+        HoleKind::Integer => number(n.raw(), false, format, at),
+        HoleKind::Fixed => number(n.raw(), true, format, at),
+        HoleKind::Bool => match format {
+            None => Ok(if n.raw() != 0 { "true" } else { "false" }.to_owned()),
+            Some(_) => Err(Unsupported::new(HOLE_FORMAT, at).into()),
         },
-        (_, Some(w)) => Ok(format!("{raw:>w$}")),
-        _ => Err(Unsupported::new(HOLE_FORMAT, at).into()),
+        _ => return None,
+    })
+}
+
+/// A number in decimal by its format: none for its digits (an integer's,
+/// or a fixed-point value's shortest decimal that reads back to it, raw in
+/// 256ths), `+` signed, `N` right-aligned in N cells, `0N` zero-padded to
+/// N after its sign, and on a fixed-point value `.N` N decimals rounded
+/// half away from zero; a wider number keeps every digit.
+fn number(raw: i64, fixed: bool, format: Option<&str>, at: &str) -> R<String> {
+    let bare = if fixed {
+        fixed_shortest(raw)
+    } else {
+        raw.to_string()
+    };
+    let Some(f) = format else {
+        return Ok(bare);
+    };
+    let unsupported = || Unsupported::new(HOLE_FORMAT, at).into();
+    if f == "+" {
+        return Ok(if bare.starts_with('-') {
+            bare
+        } else {
+            format!("+{bare}")
+        });
     }
+    if let Some(places) = f.strip_prefix('.') {
+        let n = digits(places)
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|&n| fixed && places.len() == 1 && n <= MAX_DECIMALS)
+            .ok_or_else(unsupported)?;
+        return Ok(fixed_places(raw, n));
+    }
+    match (f.strip_prefix('0'), digits(f)) {
+        (Some(rest), _) if !rest.is_empty() => {
+            let w = digits(rest).ok_or_else(unsupported)?;
+            let (sign, body) = bare.split_at(usize::from(bare.starts_with('-')));
+            let zeros = w.saturating_sub(bare.len());
+            Ok(format!("{sign}{}{body}", "0".repeat(zeros)))
+        }
+        (_, Some(w)) => Ok(format!("{bare:>w$}")),
+        _ => Err(unsupported()),
+    }
+}
+
+/// The width `s` spells: one or more decimal digits.
+fn digits(s: &str) -> Option<usize> {
+    s.parse::<usize>()
+        .ok()
+        .filter(|_| s.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// The glyphs a text has shown so far, and its room: how many it may
@@ -134,12 +178,14 @@ impl Sink for Shown {
     }
 
     fn value(&mut self, v: &Val, kind: HoleKind, format: Option<&str>, at: &str) -> R<()> {
-        match (kind, v) {
-            (HoleKind::Integer, Val::Num(n)) => match number(n.raw(), format, at) {
-                Ok(s) => self.extend(s.chars()),
-                Err(stop) => self.undrawn(stop),
-            },
-            _ => self.undrawn(Unsupported::new(HOLE_KIND, at).into()),
+        let shown = match v {
+            Val::Num(n) => scalar(kind, *n, format, at),
+            _ => None,
+        };
+        match shown {
+            Some(Ok(s)) => self.extend(s.chars()),
+            Some(Err(stop)) => self.undrawn(stop),
+            None => self.undrawn(Unsupported::new(HOLE_KIND, at).into()),
         }
         Ok(())
     }

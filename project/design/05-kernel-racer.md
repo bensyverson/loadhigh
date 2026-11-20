@@ -85,7 +85,7 @@ scene Race {
   }
   every 6 {                                  // the status line costs about 800 M, so not on every tick
     let rank = racer.place(others)
-    text "LAP {run.lap}/3  P{rank}  {me.speed:fx}" at (0, 0)
+    text "LAP {run.lap}/3  P{rank}  {me.speed:.1}" at (0, 0)
   }
   blit(course, 0, 0)
   spawn Kart(pos: (64, 128))

@@ -271,3 +271,11 @@ Importing project/2026-11-19-breadth-pass-plan.md (written with the Write tool, 
 ## 2026-11-19 — Two ldh CLI tests find gbcli two ways
 
 crates/ldh/tests/it/cli_budget.rs finds gbcli beside the repo (an ancestor's `gbcli/target/debug/gbcli`), but test_on_rom_reads.rs only through `LDH_GBCLI` or PATH, so in a worktree with neither its two tests fail with ToolchainMissing (exit 5) while cli_budget runs; run the workspace suite with `LDH_GBCLI=/Users/ben/git/gbcli/target/debug/gbcli` (leaf `dv2YXW`). cli_budget also pins Pong's bank-1 byte count, which any lowering change moves.
+
+## 2026-11-20 — The pre-commit hook's `agents check` fails in an agent's worktree
+
+In a harness worktree `scripts/hooks/pre-commit` stops at its first step, `agents check`, with "source is not in the cache … run `agents sync`" (names64, queue64), while the same hook passes on main. Agents ran the hook's later steps by hand; brief them to do that (from `cargo fmt` on, with `LDH_GBCLI` set) rather than run `agents sync` in a worktree.
+
+## 2026-11-20 — The pre-commit hook was not installed on the M5 Pro
+
+After the 2026-11-19 move, `git config core.hooksPath` was unset in the main checkout, so commits ran no gate (seven of the sixty-fourth session's), and `agents check` needed `agents sync` to fill its cache. A design-block move went unfrozen and ldh-lower's lib.rs unformatted meanwhile. On a new machine: `git config core.hooksPath scripts/hooks`, then `agents sync`.

@@ -1,9 +1,9 @@
 {
   "source": "scripts/test_ldh_grammar_check.py",
   "test": "TemplateHoles.test_an_empty_or_malformed_format_is_an_error",
-  "code": "D-SYNTAX",
+  "code": "D-HOLE-FORMAT",
   "line": 1,
-  "column": 14,
+  "column": 13,
   "contains": [],
   "lacks": [],
   "checker_message": "1:14: D-SYNTAX: unexpected `.`; expected a format of letters, digits and `+`"

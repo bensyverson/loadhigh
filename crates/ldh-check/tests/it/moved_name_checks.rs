@@ -125,11 +125,11 @@ fn a_local_hiding_an_ambiguous_name_is_no_use_of_it() {
 /// hole still names an undefined format.
 #[test]
 fn a_holes_format_is_not_the_walks() {
-    let src = "var n: u8 = 3\nlet T = \"{n:fx}\"\nproc p() {\n  let s = \"{n:02x} {n:3} {nosuch:x} {n:+}\"\n}\n";
+    let src = "var n: u8 = 3\nlet T = \"{n:.1}\"\nproc p() {\n  let s = \"{n:02x} {n:3} {nosuch:x} {n:+}\"\n}\n";
     assert_eq!(
         reports(src, "D-HOLE-FORMAT"),
         [
-            "let T: [fx] {n:fx} formats a u8 value with fx, which takes an fx or px value",
+            "let T: [.1] {n:.1} formats a u8 value with .1, which takes an fx or px value",
             "proc p: [02x] {n:02x} has the format 02x, which no template defines",
             "proc p: [x] {nosuch:x} has the format x, which no template defines",
         ]
@@ -138,17 +138,17 @@ fn a_holes_format_is_not_the_walks() {
 
 #[test]
 fn a_holes_format_is_reported_once_beside_another_error() {
-    let src = format!("{OTHER}var n: u8 = 3\nproc p() {{\n  let s = \"{{n:fx}}\"\n}}\n");
+    let src = format!("{OTHER}var n: u8 = 3\nproc p() {{\n  let s = \"{{n:.1}}\"\n}}\n");
     assert_eq!(
         reports(&src, "D-HOLE-FORMAT"),
-        ["proc p: [fx] {n:fx} formats a u8 value with fx, which takes an fx or px value"]
+        ["proc p: [.1] {n:.1} formats a u8 value with .1, which takes an fx or px value"]
     );
 }
 
-/// `"{b?.hp:fx}"`: the chain's optional is refused, its format not read.
+/// `"{b?.hp:.1}"`: the chain's optional is refused, its format not read.
 #[test]
 fn a_chains_hole_names_its_optional_not_its_format() {
-    let src = "actor B 8x8 {\n  hp: u8 = 1\n}\nproc p(b: B?) {\n  let s = \"{b?.hp:fx}\"\n}\n";
+    let src = "actor B 8x8 {\n  hp: u8 = 1\n}\nproc p(b: B?) {\n  let s = \"{b?.hp:.1}\"\n}\n";
     assert_eq!(reports(src, "D-HOLE-FORMAT"), Vec::<String>::new());
 }
 

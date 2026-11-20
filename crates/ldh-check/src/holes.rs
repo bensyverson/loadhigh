@@ -7,10 +7,11 @@
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::Hole;
+use ldh_tables::MAX_DECIMALS;
 
 use crate::ty::Ty;
 
-/// A format 03 ▸ Templates defines.
+/// A format 03 defines.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Format {
     /// `{n:3}`: right-aligned in a width.
@@ -19,18 +20,30 @@ enum Format {
     ZeroPadded,
     /// `{n:+}`: with its sign.
     Signed,
-    /// `{x:fx}`: one decimal of a fixed-point value.
-    Fixed,
+    /// `{x:.2}`: a fixed-point value to N decimals, N from 0 to
+    /// [`MAX_DECIMALS`] (question 789).
+    Places,
 }
+
+/// `fx`, which `.1` replaced (question 789): refused, with a fix where the
+/// value takes `.1`.
+const RETIRED: &str = "fx";
+
+/// The format that replaced [`RETIRED`].
+const ONE_PLACE: &str = ".1";
 
 impl Format {
     /// The format `text` spells, alone; None for any other (`02x`, `+3`,
-    /// and `0`, a width of nothing).
+    /// `.9`, `fx`, and `0`, a width of nothing).
     fn of(text: &str) -> Option<Format> {
+        let digits = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
         match text {
             "+" => Some(Format::Signed),
-            "fx" => Some(Format::Fixed),
-            t if !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()) => {
+            t if t.len() == 2 && t.starts_with('.') && digits(&t[1..]) => {
+                let n = u32::from(t.as_bytes()[1] - b'0');
+                (n <= MAX_DECIMALS).then_some(Format::Places)
+            }
+            t if digits(t) => {
                 if t.bytes().all(|b| b == b'0') {
                     None
                 } else if t.starts_with('0') {
@@ -47,12 +60,12 @@ impl Format {
     /// where it fits, or where the type is not known.
     fn misfit(self, ty: &Ty) -> Option<&'static str> {
         let fits = match self {
-            Format::Fixed => fixed(ty),
+            Format::Places => fixed(ty),
             _ => number(ty),
         };
         match (fits || !ty.is_known(), self) {
             (true, _) => None,
-            (false, Format::Fixed) => Some("an fx or px value"),
+            (false, Format::Places) => Some("an fx or px value"),
             (false, _) => Some("a number"),
         }
     }
@@ -71,13 +84,13 @@ fn number(ty: &Ty) -> bool {
 fn choices(e: &str, ty: &Ty) -> String {
     let mut formats: Vec<&str> = Vec::new();
     if fixed(ty) {
-        formats.push("fx");
+        formats.push(ONE_PLACE);
     }
     if number(ty) || !ty.is_known() {
         formats.extend(["3", "03", "+"]);
     }
     if !ty.is_known() {
-        formats.push("fx");
+        formats.push(ONE_PLACE);
     }
     let bare = format!("{{{e}}}");
     if formats.is_empty() {
@@ -97,12 +110,22 @@ pub(crate) fn hole_format(parse: &ldh_syntax::Parse, h: Hole<'_>, ty: &Ty) -> Op
     let hole = h.syntax().text();
     let choices = choices(e.syntax().text(), &ty);
     let span = parse.span(f.token.start, f.token.end());
+    let args = [("hole", hole), ("format", f.text), ("choices", &choices)];
     let d = match Format::of(f.text) {
-        None => Diagnostic::from_catalog(
-            Code::HoleFormat,
-            span,
-            &[("hole", hole), ("format", f.text), ("choices", &choices)],
-        ),
+        None if f.text == RETIRED => {
+            let args = [("hole", hole), ("choices", &choices)];
+            let d = Diagnostic::from_catalog_alternative(Code::HoleFormat, 1, span.clone(), &args)
+                .expect("08's retired wording for D-HOLE-FORMAT");
+            // The old wording named no rounding, but `fx` never ran on
+            // either executor, so the fix changes no program's output.
+            return Some(if fixed(&ty) {
+                d.with_fix(span, RETIRED, ONE_PLACE)
+                    .expect("D-HOLE-FORMAT is fixable when the format is fx")
+            } else {
+                d
+            });
+        }
+        None => Diagnostic::from_catalog(Code::HoleFormat, span, &args),
         Some(format) => {
             let takes = format.misfit(&ty)?;
             let shown = ty.to_string();

@@ -11,21 +11,21 @@ template's holes are filled when it is shown.
   let c = await menu ["FIGHT", "RUN"]   a cursor menu; c is a Choice
   await dialog "Stay a while?" choice ["YES", "NO"]
 
-Holes: {n} digits, {n:3} width 3, {n:03} zero-padded, {n:+} signed, {v:fx}
-one decimal of an fx, {e} an enum value's or table row's name, {s.name} a
-text field. A hole may hold any expression when shown at once, but no proc
-call (rand included): bind it to a let first. A literal brace is \{ or \}.
-A template is stored wherever it is not the operand of say, text ... at or
-a menu item (a let, a field, an argument, a result), and a stored
-template's holes must be names, field paths, cells, constants or members:
-compute anything else into a let first. A stored hole that names a local
-or a parameter, or indexes by one, takes its value when stored, so
-fn label(x: u8) -> text { return "HP {x}" } works; every other hole is
-read when shown, so "HP {player.hp}" tracks the field. One template may
-mix both. A text in a local or parameter is copied as the glyphs it
-shows when stored, its own holes read then, so
-fn greet(n: text) -> text { return "HI {n}" } works and s = "{s}" in a
-loop never nests. A text shown (a say's too) or copied past 1024 glyphs,
+Holes: {n} digits, {n:3} width 3, {n:03} zero-padded, {n:+} signed, {b}
+true or false, {v} an fx or px as the shortest decimal that reads back
+(0.1, 0.004), {v:.2} rounded to 2 places (0 to 8), {e} an enum value's or
+row's name, {s.name} a text field. A hole shown at once holds any
+expression but a proc call (rand too): let it first. A literal brace is
+\{ or \}. A template is stored wherever it is not the operand of say,
+text ... at or a menu item (a let, a field, an argument, a result), and a
+stored template's holes must be names, field paths, cells, constants or
+members: compute anything else into a let first. A stored hole naming a
+local or a parameter, or indexing by one, takes its value when stored, so
+fn label(x: u8) -> text { return "HP {x}" } works; any other is read when
+shown, so "HP {player.hp}" tracks the field, and a template may mix both.
+A text in a local or parameter is copied as the glyphs it shows when
+stored, so fn greet(n: text) -> text { return "HI {n}" } works and
+s = "{s}" in a loop never nests. A text shown or copied past 1024 glyphs,
 the map's cells, stops the run, as does one whose holes reach itself.
 
 Text goes to the fixed layer when the scene has one (hud, messages), else

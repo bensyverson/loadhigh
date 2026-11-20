@@ -208,6 +208,29 @@ fn a_width_a_value_may_pass_is_no_known_width() {
     assert_eq!(got, Vec::<String>::new());
 }
 
+/// A fixed-point hole shows at most `-127.996` (8 glyphs) for an `fx` and
+/// `-32767.996` (10) for a `px` (question 789), so a width that wide is
+/// its width, and one narrower, or `.N`, which pads nothing, is not.
+#[test]
+fn a_fixed_point_holes_width_is_known_from_its_widest_decimal() {
+    let refused = |w: u32| {
+        format!(
+            "t.ldh:4:8 D-TEXT-OUTSIDE-MAP: a text of {w} glyphs from cell (30, 31) runs outside the dmg tile map, whose last cell is (31, 31)"
+        )
+    };
+    let decls = "var x: fx = 0\nvar p: px = 0\n";
+    for (stmt, want) in [
+        ("text \"{x:8}\" at (30, 31)", vec![refused(8)]),
+        ("text \"{x:08}\" at (30, 31)", vec![refused(8)]),
+        ("text \"{p:10}\" at (30, 31)", vec![refused(10)]),
+        ("text \"{x:7}\" at (30, 31)", vec![]),
+        ("text \"{p:9}\" at (30, 31)", vec![]),
+        ("text \"{x:.1}\" at (30, 31)", vec![]),
+    ] {
+        assert_eq!(all(&drawn(decls, stmt)), want, "{stmt}");
+    }
+}
+
 // ---- 530: a table whose columns leave out a field with no default ----------
 
 #[test]

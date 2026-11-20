@@ -11,7 +11,9 @@ use ldh_diag::{Diagnostic, Severity};
 use serde_json::Value;
 
 /// The codes of resolution and typing that the checker fixtures expect.
-const TYPING_CODES: &[&str] = &["D-PATTERN-MISSING-PAYLOAD"];
+/// D-HOLE-FORMAT's one case was D-SYNTAX until a format's characters took
+/// `.` (question 789), so `{n:0.5}` parses and the checker refuses it.
+const TYPING_CODES: &[&str] = &["D-PATTERN-MISSING-PAYLOAD", "D-HOLE-FORMAT"];
 
 /// The S6 programs whose error is ldh-check's: resolution and typing (03,
 /// 04, 06), effects (01 D-TASK-NEVER-WAITS, 02 D-FN-IMPURE, 05
@@ -150,7 +152,10 @@ fn every_typing_checker_case_gives_its_code_at_its_position() {
             problems.extend(judge("checker", &json));
         }
     }
-    assert_eq!(judged, 6, "the D-PATTERN-MISSING-PAYLOAD cases");
+    assert_eq!(
+        judged, 7,
+        "the six D-PATTERN-MISSING-PAYLOAD cases and one D-HOLE-FORMAT"
+    );
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 

@@ -396,13 +396,15 @@ catalog! {
         "template stored in {place} has hole {{{expr}}}, which has no address",
         "let d = {expr} first",
         [("place", "msg"), ("expr", "atk * 2")];
-    HoleFormat = "D-HOLE-FORMAT", Never,
+    HoleFormat = "D-HOLE-FORMAT", Sometimes,
         "{hole} has the format {format}, which no template defines",
         "write {choices}",
         [("hole", "{n:02x}"), ("format", "02x"), ("choices", "{n:3}, {n:03}, {n:+} or {n}")],
         also "{hole} formats a {ty} value with {format}, which takes {takes}",
         [("hole", "{name:5}"), ("ty", "text"), ("format", "5"), ("takes", "a number"),
-         ("choices", "{name}")];
+         ("choices", "{name}")],
+        also "{hole} has the retired format fx; .1 shows one decimal",
+        [("hole", "{x:fx}"), ("choices", "{x:.1}, {x:3}, {x:03}, {x:+} or {x}")];
     WaitZero = "D-WAIT-ZERO", Never,
         "wait 0 waits nothing",
         "delete it, or yield",

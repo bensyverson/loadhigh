@@ -223,8 +223,9 @@ pub(super) fn glyph_width(t: &Typed) -> Option<u32> {
     }
 }
 
-/// A hole's width: its format's, `3` or `03`, when no value of integer
-/// type `ty` prints wider.
+/// A hole's width: its format's, `3` or `03`, when no value of number
+/// type `ty` prints wider (a fixed-point value's widest shortest decimal,
+/// question 789: `-127.996`, `-32767.996`).
 fn hole_width(ty: &Type, format: &str) -> Option<u32> {
     let width: u32 = format
         .parse()
@@ -237,6 +238,8 @@ fn hole_width(ty: &Type, format: &str) -> Option<u32> {
         Type::Scalar(Scalar::I16) => 6,
         Type::Scalar(Scalar::U32) => 10,
         Type::Scalar(Scalar::I32) => 11,
+        Type::Scalar(Scalar::Fx) => 8,
+        Type::Scalar(Scalar::Px) => 10,
         _ => return None,
     };
     (widest <= width).then_some(width)

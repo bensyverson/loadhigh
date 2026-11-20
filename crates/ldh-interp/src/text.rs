@@ -101,12 +101,16 @@ pub enum Tag {
 pub enum HoleKind {
     /// An integer or a typed index, in decimal.
     Integer,
+    /// An `fx` or a `px`: its shortest decimal, or `.N` places (question
+    /// 789).
+    Fixed,
+    /// `true` or `false` (question 789).
+    Bool,
     Text,
     /// An enum member, `Dir`'s included, or a table's row: by its name
     /// (03 ▸ Templates ▸ Formats).
     Name(Named),
-    /// A `bool`, a fixed-point value (question 789), a tile, a frame, an
-    /// animation, a record, …: not drawn yet.
+    /// A tile, a frame, an animation, a record, …: not drawn yet.
     Other,
 }
 
@@ -125,6 +129,8 @@ impl HoleKind {
     pub fn of(ty: &Type) -> HoleKind {
         match ty {
             Type::Scalar(s) if s.integer() => HoleKind::Integer,
+            Type::Scalar(s) if s.fixed() => HoleKind::Fixed,
+            Type::Scalar(_) => HoleKind::Bool,
             Type::Index(..) => HoleKind::Integer,
             Type::Text => HoleKind::Text,
             Type::Enum(e) => HoleKind::Name(Named::Enum(*e)),

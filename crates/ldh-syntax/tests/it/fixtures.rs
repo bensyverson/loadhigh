@@ -12,7 +12,9 @@ use serde_json::Value;
 
 /// Codes the retired Lark checker raised that need more than the syntax
 /// tree: they belong to ldh-check, so their cases are skipped here.
-const CHECKER_CODES: &[&str] = &["D-PATTERN-MISSING-PAYLOAD"];
+/// D-HOLE-FORMAT is one since a format's characters took `.` (question
+/// 789): `{n:0.5}` was D-SYNTAX at the `.` and is the checker's now.
+const CHECKER_CODES: &[&str] = &["D-PATTERN-MISSING-PAYLOAD", "D-HOLE-FORMAT"];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")

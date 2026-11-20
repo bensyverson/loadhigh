@@ -20,6 +20,7 @@
 
 mod arith;
 mod convert;
+mod decimal;
 mod linebreak;
 mod literal;
 pub mod one_type;
@@ -30,6 +31,7 @@ mod wrap;
 
 pub use arith::{ArithError, BinOp, SatOp};
 pub use convert::{Narrowing, bit_not, ceil, checked_as, convert, floor, neg, round, shl, shr};
+pub use decimal::{MAX_DECIMALS, fixed_places, fixed_shortest};
 pub use linebreak::{BreakClass, Gap, PAIR_CLASSES, PAIR_TABLE, break_allowed, break_class};
 pub use literal::{Literal, LiteralError, fixed_literal};
 pub use rand::{DEFAULT_SEED, RandStream, ZeroSeed, xorshift16};

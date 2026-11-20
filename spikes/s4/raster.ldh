@@ -124,7 +124,7 @@ proc draw_status() {
   let hund = (frames * 100 / 60) % 100
   let secs = (frames / 60) % 60
   let mins = frames / 3600
-  text "{mins}'{secs:02}\"{hund:02}  {car_speed:fx}" at (1, 0) on bg
+  text "{mins}'{secs:02}\"{hund:02}  {car_speed:.1}" at (1, 0) on bg
 }
 
 scene Race {
