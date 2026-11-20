@@ -241,6 +241,9 @@ def main():
             sys.exit(__doc__)
         passes = argv[at + 1]
         del argv[at:at + 2]
+    if argv[:1] in (["sokoban"], ["scroller"]):
+        sys.exit(f"r7_figures.py: WORKDIR comes first, then the game: "
+                 f"r7_figures.py WORKDIR {argv[0]}\n\n{__doc__}")
     if len(argv) not in (1, 2) or argv[1:] not in ([], ["sokoban"], ["scroller"]):
         sys.exit(__doc__)
     soko = argv[1:] == ["sokoban"]
