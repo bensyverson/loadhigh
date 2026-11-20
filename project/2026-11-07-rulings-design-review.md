@@ -1199,3 +1199,11 @@ Ben asked whether the system overshot on complexity (a checker, an interpreter t
 ## Hundred-tenth round: a hole of an unnamed table row (2026-11-20, sixty-fourth session)
 
 1. **Question 837 (c)**: a text hole of `t.Row`, where table `t` has any row written with no name, is refused by the checker at the hole, the remedy to write `{k as u8}` or name the row (Ben: "We can refuse it").
+
+## Hundred-eleventh round: `sprites cycle`, long stored text, and a say wrapped at run time (2026-11-20, sixty-fifth session)
+
+Ben took every recommendation (asked through the session's question dialog).
+
+1. **Question 875**: the interpreter builds `sprites cycle`'s order first (oam.rs, tested against scripts/sprite_cycle_sim.py), then ldh-gb's sprite phase; the backend keeps its refusal until both exist.
+2. **Question 862 (b)**: 128 glyphs is the language's limit for a text drawn whole; the interpreter stops past it with a debug check (`text_too_long`), so the ROM's cut becomes a debug-check divergence like every other.
+3. **Question 863 (a)**: the ROM wraps a say whose text is known only at run time with ldh-tables' line breaker ported to SM83 assembly for the game font, its page table built in WRAM at the `await`; 04's wrapping rule stands.
