@@ -6539,3 +6539,13 @@
 {"v":1,"rep":"TExM6F","seq":6539,"ts":1795186303701,"actor":"main65","type":"done","task":"rXRbx6","data":{"cascade":false,"criteria_bulk_state":"passed","was_status":"available"}}
 {"v":1,"rep":"TExM6F","seq":6540,"ts":1795186303702,"actor":"main65","type":"done","task":"wENkWA","data":{"cascade":false,"criteria_bulk_state":"passed","was_status":"available"}}
 {"v":1,"rep":"TExM6F","seq":6541,"ts":1795186303738,"actor":"main65","type":"done","task":"ccBk4D","data":{"cascade":false,"criteria_waived":["rv175's red probes pass un-ignored or become checker tests"],"was_status":"available"}}
+{"v":1,"rep":"TExM6F","seq":6542,"ts":1795186420925,"actor":"main65","type":"done","task":"yQCnCW","data":{"cascade":false,"criteria_waived":["the music app builds past music.ldh:446, and a fixed-point hole agrees with the interpreter"],"was_status":"available"}}
+{"v":1,"rep":"TExM6F","seq":6543,"ts":1795186420926,"actor":"main65","type":"unblocked","task":"Z7K7GL","data":{"blocked_id":"Z7K7GL","blocker_id":"yQCnCW","reason":"blocker_done"}}
+{"v":1,"rep":"TExM6F","seq":6544,"ts":1795186420962,"actor":"main65","type":"criterion_state","task":"xAvAtg","data":{"label":"rv173's red probes pass un-ignored","state":"passed","prior":"pending","short_id":"xZJ"}}
+{"v":1,"rep":"TExM6F","seq":6545,"ts":1795186420974,"actor":"main65","type":"criterion_state","task":"xYDHN2","data":{"label":"a 129-glyph stored text stops the interpreter with text_too_long; 128 draws","state":"passed","prior":"pending","short_id":"oQJ"}}
+{"v":1,"rep":"TExM6F","seq":6546,"ts":1795186420984,"actor":"main65","type":"done","task":"xAvAtg","data":{"cascade":false,"criteria_bulk_state":"passed","was_status":"available"}}
+{"v":1,"rep":"TExM6F","seq":6547,"ts":1795186420985,"actor":"main65","type":"done","task":"xYDHN2","data":{"cascade":false,"criteria_bulk_state":"passed","was_status":"available"}}
+{"v":1,"rep":"TExM6F","seq":6548,"ts":1795186429006,"actor":"main65","type":"reopened","task":"yQCnCW","data":{"cascade":false,"reopened_children":null,"from_status":"done"}}
+{"v":1,"rep":"TExM6F","seq":6549,"ts":1795186429007,"actor":"main65","type":"blocked","task":"Z7K7GL","data":{"blocked_id":"Z7K7GL","blocker_id":"yQCnCW"}}
+{"v":1,"rep":"TExM6F","seq":6550,"ts":1795186429027,"actor":"main65","type":"claimed","task":"yQCnCW","data":{"duration":"30m","expires_at":1795188229}}
+{"v":1,"rep":"TExM6F","seq":6551,"ts":1795186432165,"actor":"main65","type":"released","task":"yQCnCW","data":{"was_claimed_by":"main65","was_expires_at":1795188229}}
