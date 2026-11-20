@@ -2,9 +2,8 @@
 //! parts; question 783 (a); leaf 1gx7cK): its sheets composed by
 //! ldh-assets, its slots placed as the sprite's sheet under the power-on
 //! look, and the screen compared pixel for pixel with the interpreter's
-//! frame, which draws the same slots from the composed art. Wearing and
-//! changing a part is not lowered yet (ldh-lower sprite_looks.rs), so only
-//! the power-on look is compared.
+//! frame, which draws the same slots from the composed art: the power-on
+//! look. Wearing and changing parts is sprite_parts_stream.rs.
 
 use gbcli_protocol::{Op, PixelsArgs, RunArgs, ShotArgs, ShotReadArgs};
 use ldh_oracle::gbcli::Serve;
@@ -17,7 +16,7 @@ use crate::support::{gbcli, workdir};
 /// Its top unit is a box under a and a bar under b, its bottom unit
 /// differs by frame (the mouth): so the top is one slot both frames
 /// share, the bottom one slot a frame.
-fn lead() -> String {
+pub(crate) fn lead() -> String {
     let mut rows = String::new();
     for who in 0..2 {
         for y in 0..32 {
@@ -47,7 +46,7 @@ fn lead() -> String {
 
 /// `hat`: `cap` and `bare` across, `who` a and b down; the cap paints
 /// the top unit's first rows, its middle clear so the box shows through.
-fn hat() -> String {
+pub(crate) fn hat() -> String {
     let mut rows = String::new();
     for who in 0..2 {
         for y in 0..32 {

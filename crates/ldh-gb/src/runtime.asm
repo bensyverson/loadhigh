@@ -186,6 +186,9 @@ IF DEF(QUEUE)
 	and a
 	jr z, MainSleep
 	call FlushPublished     ; turns IME on
+IF DEF(PARTS)
+	call PartsReload        ; parted sprites loaded whole with the display off (parts.asm)
+ENDC
 IF DEF(CUT)
 	ldh a, [hCutBody]
 	and a
@@ -230,6 +233,9 @@ IF DEF(ANIMS)
 ENDC
 IF DEF(STREAM)
 	call StreamStep ; the camera streamer, last of the tick's writes (stream.asm)
+ENDC
+IF DEF(PARTS)
+	call PartsStep  ; parted sprites' tiles, in the room left (parts.asm)
 ENDC
 IF DEF(SPRITES)
 	call Phase6     ; the shadow OAM (04 §7 ▸ Sprites), which no state reads

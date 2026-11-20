@@ -262,7 +262,8 @@ pub fn lower_and_emit_from(
     let mut lir = if sheets.is_empty() {
         lir
     } else {
-        ldh_lower::lower_with_art(checked, &sheets).map_err(|e| crate::ir::lower_error(path, e))?
+        ldh_lower::lower_with_parts(checked, &sheets, &parts)
+            .map_err(|e| crate::ir::lower_error(path, e))?
     };
     ldh_opt::optimize(&mut lir, passes);
     if let Some(name) = start {

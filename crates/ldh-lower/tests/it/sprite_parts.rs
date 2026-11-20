@@ -1,10 +1,12 @@
 //! Sprite parts on the ROM (04 §7 ▸ Sprite parts; leaf 1gx7cK): a
-//! parted sprite draws its slots under the power-on look (ldh-assets'
-//! sheets), and a part's read, its assignment and `pending`, which need
-//! the look in WRAM and the slots streamed, are refused by name until
-//! they are lowered.
+//! parted sprite draws its slots under its look, kept in WRAM, one byte a
+//! part for the sprite (the look belongs to the sprite, not an actor); a
+//! part's read is that byte, an assignment `Op::PartSet` (the runtime's
+//! stream), and `pending` `Op::PartPending`. Which scenes hold a sprite is
+//! one function both executors' hosts read ([`ldh_lower::holds`],
+//! question 803 (a)).
 
-use ldh_lower::LowerError;
+use ldh_ir::lir::{self, Op};
 
 use crate::support::lower_text;
 
@@ -12,32 +14,128 @@ const HEAD: &str = "game P { target: dmg, edition: 1 }\n\
      sprite lead 8x16 (rest) part who (a, b) part hat from \"h.png\" (bare, wide)\n\
      actor Singer 8x16 sprite lead { }\nvar n: u8 = 0\nvar p: bool = false\n";
 
-fn refused(body: &str, why: &str) {
+fn lowered(body: &str) -> lir::Program {
     let src = format!("{HEAD}scene S {{\n  spawn Singer\n{body}  loop {{ yield }}\n}}\nstart S\n");
-    match lower_text("p", &src) {
-        Err(LowerError::Unsupported { what, .. }) => assert!(what.contains(why), "{what}"),
-        other => panic!("not refused for {why}: {other:?}"),
-    }
+    lower_text("p", &src).expect("lowers")
+}
+
+fn ops(p: &lir::Program) -> Vec<&Op> {
+    p.scripts
+        .iter()
+        .flat_map(|s| &s.blocks)
+        .flat_map(|b| &b.ops)
+        .collect()
+}
+
+/// The look's word: the parts' bytes, then each part's tiles left, then
+/// the reload flag.
+fn look_word(p: &lir::Program) -> &lir::Symbol {
+    p.memory
+        .symbols
+        .iter()
+        .find(|s| s.name == "wLook_lead")
+        .expect("the look's word")
 }
 
 #[test]
-fn a_parts_assignment_is_refused_by_name() {
-    refused("  lead.hat = .wide\n", "a sprite part's assignment");
+fn a_parts_assignment_lowers_to_a_part_set() {
+    let p = lowered("  lead.hat = .wide\n");
+    let w = look_word(&p);
+    assert_eq!(w.bytes, 5, "two parts, two counts, the reload flag");
+    let set = ops(&p)
+        .into_iter()
+        .find_map(|op| match op {
+            Op::PartSet {
+                sprite,
+                part,
+                look,
+                value,
+            } => Some((*sprite, *part, *look, value.clone())),
+            _ => None,
+        })
+        .expect("a PartSet");
+    assert_eq!((set.0, set.1, set.2), (0, 1, w.address + 1));
+    assert!(
+        matches!(set.3, lir::Operand::Imm { value: 1, .. }),
+        "{:?}",
+        set.3
+    );
 }
 
 #[test]
-fn a_parts_read_is_refused_by_name() {
-    refused("  n = lead.who as u8\n", "a sprite part's read");
+fn a_parts_read_is_its_look_byte() {
+    let p = lowered("  n = lead.who as u8\n");
+    let w = look_word(&p).address;
+    let reads = ops(&p).into_iter().any(|op| {
+        matches!(op, Op::Copy { src: lir::Operand::Abs { address, .. }, .. }
+            | Op::Cast { src: lir::Operand::Abs { address, .. }, .. } if *address == w)
+    });
+    assert!(reads, "{:?}", ops(&p));
 }
 
 #[test]
-fn pending_is_refused_by_name() {
-    refused("  p = lead.pending\n", "a parted sprite's `pending`");
+fn a_number_converts_to_a_variant_and_assigns() {
+    let p = lowered("  n = 1\n  lead.hat = n as lead.Hat\n");
+    assert!(ops(&p).iter().any(|op| matches!(op, Op::PartSet { .. })));
 }
 
-/// A parted sprite no statement reads or assigns lowers.
+#[test]
+fn pending_lowers_to_a_part_pending() {
+    let p = lowered("  p = lead.pending\n");
+    assert!(
+        ops(&p)
+            .iter()
+            .any(|op| matches!(op, Op::PartPending { sprite: 0, .. })),
+        "{:?}",
+        ops(&p)
+    );
+}
+
+/// A parted sprite no statement reads or assigns lowers, its word kept.
 #[test]
 fn a_parted_sprite_alone_lowers() {
-    let src = format!("{HEAD}scene S {{\n  spawn Singer\n  loop {{ yield }}\n}}\nstart S\n");
-    lower_text("p", &src).expect("lowers");
+    let p = lowered("");
+    look_word(&p);
+}
+
+/// A program with no parted sprite keeps no look word, so no other
+/// program's addresses move.
+#[test]
+fn no_parts_no_look_word() {
+    let src = "game P { target: dmg, edition: 1 }\nscene S {\n  loop { yield }\n}\nstart S\n";
+    let p = lower_text("p", src).expect("lowers");
+    assert!(!p.memory.symbols.iter().any(|s| s.name.starts_with("wLook")));
+}
+
+fn holds(src: &str) -> std::collections::BTreeSet<(String, String)> {
+    let parses = vec![ldh_syntax::check("h.ldh", src)];
+    let checked = ldh_check::check(&parses);
+    ldh_lower::holds(&checked).expect("holds")
+}
+
+/// A scene holds a sprite where its code, or code it reaches, spawns a
+/// kind showing it, alive or not (04 §7 ▸ Sprite parts: "it declares an
+/// actor or a pool that shows it"); a scene that spawns none does not.
+#[test]
+fn holds_names_the_scenes_whose_spawns_show_a_parted_sprite() {
+    let src = format!(
+        "{HEAD}actor Boss 8x16 sprite lead {{ }}\npool band: Singer[2]\n\
+         scene S {{\n  spawn Singer in band\n  loop {{ yield }}\n}}\n\
+         scene T {{\n  loop {{ yield }}\n}}\n\
+         scene U {{\n  spawn Boss\n  loop {{ yield }}\n}}\nstart S\n"
+    );
+    let h = holds(&src);
+    let want = [("S", "lead"), ("U", "lead")]
+        .map(|(s, a)| (s.to_owned(), a.to_owned()))
+        .into_iter()
+        .collect();
+    assert_eq!(h, want);
+}
+
+/// Only parted sprites are named: a plain sprite's scenes are no stream's.
+#[test]
+fn holds_leaves_out_unparted_sprites() {
+    let src = "game P { target: dmg, edition: 1 }\nsprite dot 8x16 (a)\n\
+               actor D 8x16 sprite dot { }\nscene S {\n  spawn D\n  loop { yield }\n}\nstart S\n";
+    assert!(holds(src).is_empty());
 }

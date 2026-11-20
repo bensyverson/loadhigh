@@ -94,3 +94,23 @@ impl PartsArt {
         self.units.len() / UNIT_BYTES
     }
 }
+
+/// A parted sprite on the ROM (04 §7 ▸ Sprite parts): where its look's
+/// word is, where its slots start in video memory, its composed art, and
+/// which scenes hold it, from the one table both executors read
+/// (ldh-lower's `holds`, question 803 (a)).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpriteParts {
+    /// Its index among the program's parted sprites, by asset index:
+    /// `Op::PartSet`'s and `Op::PartPending`'s `sprite`.
+    pub sprite: u8,
+    /// Its word in WRAM: each part's variant, then each part's tiles left
+    /// to stream, then a byte set while its slots wait to be loaded whole
+    /// with the display off.
+    pub word: u16,
+    /// Slot 0's top tile in the `$8000` block; slot `s` is two tiles on.
+    pub first_tile: u16,
+    /// Whether each scene, in walk order, holds the sprite.
+    pub held: Vec<bool>,
+    pub art: PartsArt,
+}

@@ -84,6 +84,8 @@ macro_rules! visit {
                             f(slot);
                             f(dst);
                         }
+                        Op::PartSet { value, .. } => f(value),
+                        Op::PartPending { dst, .. } => f(dst),
                         Op::PropsAt { dst, map, cx, cy } | Op::TileAt { dst, map, cx, cy } => {
                             f(dst);
                             f(map);

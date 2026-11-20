@@ -8,11 +8,12 @@
 //! the interpreter draws nothing for an image it was not given (ldh-interp
 //! oam.rs ▸ table).
 
-use ldh_ir::lir::{FIRST_GLYPH, Object, Sheet, SheetArt, Sprites, Symbol};
+use ldh_ir::lir::{FIRST_GLYPH, Object, PartsArt, Sheet, SheetArt, SpriteParts, Sprites, Symbol};
 use ldh_target::Profile;
 
 use crate::LowerError;
 use crate::model::Model;
+use crate::statics::Statics;
 
 /// The shadow OAM's bytes: 4 an object.
 fn oam_bytes(profile: &Profile) -> u16 {
@@ -27,10 +28,14 @@ fn unsupported(what: String) -> LowerError {
 }
 
 /// The sprites of `m` from `art`, the font taking `glyphs` tiles; None
-/// when no kind draws a sheet whose art was given.
+/// when no kind draws a sheet whose art was given. A parted sprite whose
+/// composed art `parts` holds keeps it, with its look's word and the
+/// scenes that hold it (sprite_looks.rs), for its slots' stream.
 pub(crate) fn place(
     m: &Model<'_>,
+    statics: &Statics,
     art: &[SheetArt],
+    parts: &[PartsArt],
     glyphs: usize,
     profile: &Profile,
 ) -> Result<Option<Sprites>, LowerError> {
@@ -61,6 +66,7 @@ pub(crate) fn place(
     let first = (usize::from(FIRST_GLYPH) + glyphs).next_multiple_of(2);
     let mut tiles = Vec::new();
     let mut placed = Vec::new();
+    let mut parted = Vec::new();
     for s in &sheets {
         let base = first + tiles.len() / tile_bytes;
         let count = s.tiles.len().div_ceil(tile_bytes).next_multiple_of(2);
@@ -111,6 +117,9 @@ pub(crate) fn place(
                 s.name
             )));
         }
+        if let Some(pa) = parts.iter().find(|p| p.name == s.name) {
+            parted.push(sprite_parts(m, statics, pa, base as u16)?);
+        }
         placed.push(Sheet {
             name: s.name.clone(),
             width: s.width,
@@ -126,7 +135,51 @@ pub(crate) fn place(
         screen_width: profile.screen.width_px(),
         screen_height: profile.screen.height_px(),
         objects: profile.oam.sprites,
+        parts: parted,
     }))
+}
+
+/// Parted sprite `pa` on the ROM, its slots from tile `first_tile`.
+fn sprite_parts(
+    m: &Model<'_>,
+    statics: &Statics,
+    pa: &PartsArt,
+    first_tile: u16,
+) -> Result<SpriteParts, LowerError> {
+    let asset = (m.p.assets.iter())
+        .position(|a| a.name == pa.name)
+        .ok_or_else(|| LowerError::Internal(format!("parts of no sprite `{}`", pa.name)))?;
+    let sprite = crate::sprite_looks::parted(m.p)
+        .iter()
+        .position(|&a| a == asset)
+        .ok_or_else(|| LowerError::Internal(format!("sprite `{}` has no parts", pa.name)))?;
+    let name = crate::sprite_looks::word_name(m.p, asset);
+    let word = (statics.words.iter())
+        .find(|w| w.name == name)
+        .ok_or_else(|| LowerError::Internal(format!("no word {name}")))?
+        .address;
+    if pa.variants.len() > 8 || pa.variants.iter().any(|&v| v > 255) {
+        return Err(unsupported(format!(
+            "sprite `{}`: more than 8 parts or a part of more than 255 variants",
+            pa.name
+        )));
+    }
+    if (0..pa.variants.len()).any(|i| pa.part_tiles(i) > 255) {
+        return Err(unsupported(format!(
+            "sprite `{}`: a part drawing in more than 127 slots",
+            pa.name
+        )));
+    }
+    let held = (0..m.scenes.len())
+        .map(|si| crate::sprite_looks::held(m, &statics.groups, si, asset))
+        .collect();
+    Ok(SpriteParts {
+        sprite: sprite as u8,
+        word,
+        first_tile,
+        held,
+        art: pa.clone(),
+    })
 }
 
 /// The shadow OAM of `sprites`, `wOAM`, on the first page from `end` that

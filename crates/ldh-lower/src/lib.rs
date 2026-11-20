@@ -96,6 +96,7 @@ mod walk;
 
 pub use error::LowerError;
 pub use layout_map::{layout_map, path_in_scene};
+pub use sprite_looks::holds;
 /// Whether a field default can run a proc, and what a block's calls
 /// reach, for their tests (pinned.rs; reach.rs).
 #[doc(hidden)]
@@ -108,7 +109,7 @@ use ldh_ir::lir;
 /// kind, the dispatches and their raise rules, and every script as
 /// blocks. A program the checker refused is [`LowerError::NotRunnable`].
 pub fn lower(checked: &ldh_check::Checked<'_>) -> Result<lir::Program, LowerError> {
-    program::lower(checked, &[])
+    program::lower(checked, &[], &[])
 }
 
 /// [`lower`] with the sprites' converted art, which a host made (07 ▸
@@ -120,5 +121,17 @@ pub fn lower_with_art(
     checked: &ldh_check::Checked<'_>,
     art: &[lir::SheetArt],
 ) -> Result<lir::Program, LowerError> {
-    program::lower(checked, art)
+    program::lower(checked, art, &[])
+}
+
+/// [`lower_with_art`] with each parted sprite's composed art (ldh-assets'
+/// `parts`), whose slots then stream under the sprite's look (04 §7 ▸
+/// Sprite parts); `art` holds each one's slots as its sheet
+/// (ldh-assets' `sheets`).
+pub fn lower_with_parts(
+    checked: &ldh_check::Checked<'_>,
+    art: &[lir::SheetArt],
+    parts: &[lir::PartsArt],
+) -> Result<lir::Program, LowerError> {
+    program::lower(checked, art, parts)
 }

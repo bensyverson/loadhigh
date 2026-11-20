@@ -1,0 +1,596 @@
+; Sprite parts on the ROM (04 §7 ▸ Sprite parts; patterns.md Errata 175
+; to 178; leaf 1gx7cK), the interpreter's parts.rs as the cartridge runs
+; it. ldh-gb embeds this, and defines PARTS, PARTS_N and the PD_ offsets,
+; in a program with a parted sprite whose composed art the build holds;
+; parts.rs writes each sprite's descriptor (PartsDesc_<n>, listed in
+; PartsDescs), its tables in ROM0 and its store in ROMX.
+;
+; A sprite's look belongs to the sprite (04: two actors showing it show
+; one look), so each has one program word, `wLook_<sprite>`: a byte a
+; part for its variant, a byte a part for the tiles it has left to
+; stream, and a reload byte. The store is the sprite's distinct 8x16
+; units, 32 bytes each, and an index by slot: a row of { dw its entries,
+; db the mask of the parts that draw there }, then the entries, mixed
+; radix in the parts' order, one or two bytes each (all ones: blank).
+;
+; - An assignment that changes a variant (PartsSet): with the display
+;   off, every slot is loaded at once under the look (a scene's first
+;   tick, a cut's body); in a tick that arms a cut (`hCutPending`) the
+;   sprite is marked to be loaded whole when the display is next off
+;   (PartsReload, from MainLoop), as the interpreter loads it at once in a
+;   display-off flush; else, in a scene that holds the sprite, the part's
+;   tiles left are set to its whole count, two a slot it draws in
+;   (question 484 (a)), restarting one already waiting; in any other scene
+;   only the byte is set.
+; - Last in phase 6 (PartsStep), the room the tick's other writes leave,
+;   ⌊(B − w) ÷ (16 + E)⌋ (ldh-target's stream_share), goes to the waiting
+;   tiles by sprite, then part, each tile a 16-byte entry of the visible
+;   lane through QAppendEntry: the part's slots in order, top tile then
+;   bottom, each under the look when it is queued.
+; - A cut's scene start (PartsCut) drops every waiting tile and marks
+;   every sprite to be loaded whole; a seamless one (PartsSeamless) drops
+;   the tiles of sprites the new scene does not hold.
+
+DEF PT_DESC EQU 0       ; dw the sprite's descriptor
+DEF PT_ROOM EQU 2       ; the tiles the tick has room for
+DEF PT_PART EQU 3       ; the part being streamed
+DEF PT_K EQU 4          ; its next tile
+DEF PT_N EQU 5          ; the tiles left to queue of it this tick
+DEF PT_SPRITE EQU 6     ; the sprite being streamed
+DEF PT_BIT EQU 7        ; 1 << PT_PART
+DEF PT_MASK EQU 8       ; the slot's mask, shifted
+DEF PT_I EQU 9          ; the parts left to fold
+DEF PT_BANK EQU 10      ; the bank mapped before the store's
+
+MACRO PARTS_MAP
+IF DEF(PARTS_BANKED)
+	ldh a, [hCurBank]
+	ld [wPartsTmp + PT_BANK], a
+	ld a, PD_BANK
+	call PartsDescByte
+	ldh [hCurBank], a
+	ld [rROMB0], a
+ENDC
+ENDM
+
+MACRO PARTS_UNMAP
+IF DEF(PARTS_BANKED)
+	ld a, [wPartsTmp + PT_BANK]
+	ldh [hCurBank], a
+	ld [rROMB0], a
+ENDC
+ENDM
+
+; HL += A. A dies.
+MACRO ADD_HL_A
+	add l
+	ld l, a
+	adc h
+	sub l
+	ld h, a
+ENDM
+
+SECTION "parts.asm:@LINE@:parts", ROM0
+
+; sprite.part = A, the sprite B, the part C. DE kept.
+PartsSet::
+	push de
+	call PartsSetBody
+	pop de
+	ret
+
+PartsSetBody:
+	push af
+	call PartsDescOf
+	ld a, c
+	call PartsWordAt        ; HL = the part's byte
+	pop af
+	cp [hl]
+	ret z                   ; the variant kept: no unit changed
+	ld [hl], a
+	ldh a, [rLCDC]
+	bit 7, a
+	jp z, PartsLoad         ; the display off: every slot now
+	ldh a, [hCutPending]
+	and a
+	jr nz, .reload
+	ld a, PD_HELD
+	call PartsDescWord
+	ld a, [wScene]
+	ADD_HL_A
+	ld a, [hl]
+	and a
+	ret z                   ; a scene that does not hold it: the look alone
+	ld a, PD_TILES
+	call PartsDescWord
+	ld a, c
+	ADD_HL_A
+	ld b, [hl]              ; B = the part's tiles
+	ld a, PD_PARTS
+	call PartsDescByte
+	add c
+	call PartsWordAt        ; HL = its tiles left
+	ld [hl], b
+	ret
+.reload
+	ld a, PD_PARTS
+	call PartsDescByte
+	add a
+	call PartsWordAt
+	ld [hl], 1
+	ret
+
+; A = 1 when sprite B has tiles left to stream, else 0. DE kept.
+PartsPending::
+	call PartsDescOf
+	ld a, PD_PARTS
+	call PartsDescByte
+	ld c, a
+	call PartsWordAt        ; HL = its tiles left, a byte a part
+.part
+	ld a, [hl+]
+	and a
+	jr nz, .yes
+	dec c
+	jr nz, .part
+	xor a
+	ret
+.yes
+	ld a, 1
+	ret
+
+; With the display off: each sprite marked to be loaded whole is.
+PartsReload::
+	ld b, 0
+.sprite
+	push bc
+	call PartsDescOf
+	ld a, PD_PARTS
+	call PartsDescByte
+	add a
+	call PartsWordAt
+	ld a, [hl]
+	and a
+	jr z, .next
+	ld [hl], 0
+	call PartsLoad
+.next
+	pop bc
+	inc b
+	ld a, b
+	cp PARTS_N
+	jr c, .sprite
+	ret
+
+; A cut's scene start: no tile left waiting, every sprite to be loaded
+; whole when the display is off. BC and DE kept.
+PartsCut::
+	push bc
+	ld b, 0
+.sprite
+	call PartsDescOf
+	ld a, PD_PARTS
+	call PartsDescByte
+	ld c, a
+	call PartsWordAt        ; HL = its tiles left
+	xor a
+.zero
+	ld [hl+], a
+	dec c
+	jr nz, .zero
+	ld [hl], 1              ; the reload byte
+	inc b
+	ld a, b
+	cp PARTS_N
+	jr c, .sprite
+	pop bc
+	ret
+
+; A seamless scene start into scene C: the waiting tiles of each sprite
+; the new scene does not hold are dropped. BC and DE kept.
+PartsSeamless::
+	push bc
+	ld b, 0
+.sprite
+	call PartsDescOf
+	ld a, PD_HELD
+	call PartsDescWord
+	ld a, c
+	ADD_HL_A
+	ld a, [hl]
+	and a
+	jr nz, .next
+	push bc
+	ld a, PD_PARTS
+	call PartsDescByte
+	ld c, a
+	call PartsWordAt
+	xor a
+.zero
+	ld [hl+], a
+	dec c
+	jr nz, .zero
+	pop bc
+.next
+	inc b
+	ld a, b
+	cp PARTS_N
+	jr c, .sprite
+	pop bc
+	ret
+
+; Last in phase 6: the waiting tiles in the room the tick's other writes
+; leave. Every register dies.
+PartsStep::
+	ldh a, [hBacklog]       ; the backlog, the tick's charges, and its
+	ld l, a                 ; header's H unless they hold it already
+	ldh a, [hBacklog + 1]
+	ld h, a
+	ldh a, [hPendingCharge]
+	ld e, a
+	ldh a, [hPendingCharge + 1]
+	ld d, a
+	add hl, de
+	ldh a, [hHdrDone]
+	and a
+	jr nz, .charged
+	ld de, GROUP_CHARGE
+	add hl, de
+.charged
+	ld a, h
+	and a
+	jr nz, .full
+	ld a, DRAIN_B
+	sub l
+	jr nc, .room
+.full
+	xor a
+.room
+	ld b, 0
+.div
+	cp 16 + DRAIN_E
+	jr c, .divided
+	sub 16 + DRAIN_E
+	inc b
+	jr .div
+.divided
+	ld a, b
+	ld [wPartsTmp + PT_ROOM], a
+	xor a
+.sprite
+	ld [wPartsTmp + PT_SPRITE], a
+	ld b, a
+	call PartsDescOf
+	PARTS_MAP
+	xor a
+.part
+	ld [wPartsTmp + PT_PART], a
+	ld c, a
+	ld a, PD_PARTS
+	call PartsDescByte
+	add c
+	call PartsWordAt        ; HL = the part's tiles left
+	ld a, [hl]
+	and a
+	jr z, .nextPart
+	ld b, a                 ; B = the tiles left
+	ld a, [wPartsTmp + PT_ROOM]
+	cp b
+	jr c, .some
+	ld a, b                 ; all of them
+.some
+	and a
+	jr z, .nextPart         ; no room left
+	ld c, a                 ; C = the tiles queued now
+	ld a, b
+	sub c
+	ld [hl], a
+	ld a, [wPartsTmp + PT_ROOM]
+	sub c
+	ld [wPartsTmp + PT_ROOM], a
+	ld a, c
+	ld [wPartsTmp + PT_N], a
+	push bc
+	ld a, PD_TILES
+	call PartsDescWord
+	ld a, [wPartsTmp + PT_PART]
+	ADD_HL_A
+	pop bc
+	ld a, [hl]
+	sub b
+	ld [wPartsTmp + PT_K], a ; the first not yet queued: its whole less what is left
+	ld a, [wPartsTmp + PT_PART]
+	ld b, a
+	inc b
+	ld a, 1
+.bit
+	dec b
+	jr z, .bitDone
+	add a
+	jr .bit
+.bitDone
+	ld [wPartsTmp + PT_BIT], a
+.tile
+	call PartsTile
+	ld hl, wPartsTmp + PT_K
+	inc [hl]
+	ld hl, wPartsTmp + PT_N
+	dec [hl]
+	jr nz, .tile
+.nextPart
+	ld a, PD_PARTS
+	call PartsDescByte
+	ld b, a
+	ld a, [wPartsTmp + PT_PART]
+	inc a
+	cp b
+	jr c, .part
+	PARTS_UNMAP
+	ld a, [wPartsTmp + PT_SPRITE]
+	inc a
+	cp PARTS_N
+	jr c, .sprite
+	ret
+
+; Tile PT_K of part PT_BIT queued: pair PT_K ÷ 2 of the slots that hold
+; the part, its top tile for an even PT_K, under the look now. The
+; store's bank is mapped. Every register dies.
+PartsTile:
+	ld a, [wPartsTmp + PT_K]
+	srl a
+	call PartsSlotOf        ; A = the slot
+	push af
+	call PartsSrc           ; HL = its unit
+	pop af
+	push hl
+	call PartsDest          ; DE = its top tile
+	pop hl
+	ld a, [wPartsTmp + PT_K]
+	and 1
+	jr z, .top
+	ld bc, 16
+	add hl, bc
+	ld a, e
+	add 16
+	ld e, a
+	adc d
+	sub e
+	ld d, a
+.top
+	ld b, 16
+	jp QAppendEntry
+
+; Every slot of the sprite at PT_DESC loaded under its look, straight
+; into video memory: the display is off. Every register dies.
+PartsLoad:
+	PARTS_MAP
+	ld a, PD_SLOTS
+	call PartsDescByte
+	and a
+	jr z, .done
+	xor a
+.slot
+	ld [wPartsTmp + PT_K], a
+	call PartsSrc           ; HL = its unit
+	push hl
+	ld a, [wPartsTmp + PT_K]
+	call PartsDest          ; DE = its top tile
+	pop hl
+	ld b, 32
+.copy
+	ld a, [hl+]
+	ld [de], a
+	inc de
+	dec b
+	jr nz, .copy
+	ld a, PD_SLOTS
+	call PartsDescByte
+	ld b, a
+	ld a, [wPartsTmp + PT_K]
+	inc a
+	cp b
+	jr c, .slot
+.done
+	PARTS_UNMAP
+	ret
+
+; A = the slot of pair A of part PT_BIT: the A-th slot, from 0, whose
+; mask holds it. The store's bank is mapped. BC and HL die.
+PartsSlotOf:
+	ld b, a
+	ld a, PD_INDEX
+	call PartsDescWord
+	inc hl
+	inc hl                  ; slot 0's mask
+	ld c, 0
+.slot
+	ld a, [wPartsTmp + PT_BIT]
+	and [hl]
+	jr z, .next
+	ld a, b
+	and a
+	jr z, .found
+	dec b
+.next
+	inc hl
+	inc hl
+	inc hl
+	inc c
+	jr .slot
+.found
+	ld a, c
+	ret
+
+; HL = the bytes of slot A's unit under the look now, its top tile (the
+; bottom 16 on), or PartsBlank where the look leaves it blank: the entry
+; at the slot's entries plus the look's mixed-radix number over the
+; parts its mask holds (ldh-ir PartsArt::entry). The store's bank is
+; mapped. Every register dies.
+PartsSrc:
+	ld c, a
+	ld b, 0
+	ld h, b
+	ld l, c
+	add hl, hl
+	add hl, bc
+	ld b, h
+	ld c, l                 ; BC = 3 * slot
+	ld a, PD_INDEX
+	call PartsDescWord
+	add hl, bc              ; HL = the slot's row
+	ld a, [hl+]
+	ld e, a
+	ld a, [hl+]
+	ld d, a                 ; DE = its entries
+	ld a, [hl]
+	ld [wPartsTmp + PT_MASK], a
+	push de
+	ld a, PD_PARTS
+	call PartsDescByte
+	ld [wPartsTmp + PT_I], a
+	ld a, PD_WORD
+	call PartsDescWord
+	ld d, h
+	ld e, l                 ; DE = the look
+	ld a, PD_VARIANTS
+	call PartsDescWord      ; HL = each part's variants
+	ld bc, 0                ; BC = the number so far
+.part
+	ld a, [wPartsTmp + PT_MASK]
+	srl a
+	ld [wPartsTmp + PT_MASK], a
+	jr nc, .skip
+	push hl
+	ld a, [hl]
+	ld hl, 0
+	and a
+	jr z, .times
+.mul
+	add hl, bc
+	dec a
+	jr nz, .mul
+.times
+	ld a, [de]
+	ADD_HL_A
+	ld b, h
+	ld c, l                 ; BC = BC * variants + the variant
+	pop hl
+.skip
+	inc hl
+	inc de
+	ld a, [wPartsTmp + PT_I]
+	dec a
+	ld [wPartsTmp + PT_I], a
+	jr nz, .part
+	ld a, PD_WIDE
+	call PartsDescByte
+	pop hl                  ; HL = the entries
+	add hl, bc
+	dec a
+	jr z, .narrow
+	add hl, bc              ; two bytes an entry
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+	and h
+	inc a
+	jr z, .blank
+	jr .unit
+.narrow
+	ld l, [hl]
+	ld h, 0
+	ld a, l
+	inc a
+	jr z, .blank
+.unit
+REPT 5
+	add hl, hl              ; 32 bytes a unit
+ENDR
+	ld b, h
+	ld c, l
+	ld a, PD_UNITS
+	call PartsDescWord
+	add hl, bc
+	ret
+.blank
+	ld hl, PartsBlank
+	ret
+
+; DE = slot A's top tile in video memory, two tiles a slot from the
+; sprite's first. BC and HL die.
+PartsDest:
+	ld l, a
+	ld h, 0
+REPT 5
+	add hl, hl
+ENDR
+	ld b, h
+	ld c, l
+	ld a, PD_TILE
+	call PartsDescByte
+	ld l, a
+	ld h, 0
+REPT 4
+	add hl, hl
+ENDR
+	add hl, bc
+	ld bc, $8000
+	add hl, bc
+	ld d, h
+	ld e, l
+	ret
+
+; Sprite B's descriptor into PT_DESC. BC and DE kept.
+PartsDescOf:
+	ld a, b
+	add a
+	add LOW(PartsDescs)
+	ld l, a
+	adc HIGH(PartsDescs)
+	sub l
+	ld h, a
+	ld a, [hl+]
+	ld [wPartsTmp + PT_DESC], a
+	ld a, [hl]
+	ld [wPartsTmp + PT_DESC + 1], a
+	ret
+
+; HL = the descriptor's byte A. BC and DE kept.
+PartsDescAt:
+	ld hl, wPartsTmp + PT_DESC
+	add [hl]
+	inc hl
+	ld h, [hl]
+	ld l, a
+	ret nc
+	inc h
+	ret
+
+; A = the descriptor's byte at offset A. BC, DE and HL kept.
+PartsDescByte:
+	push hl
+	call PartsDescAt
+	ld a, [hl]
+	pop hl
+	ret
+
+; HL = the descriptor's word at offset A. BC and DE kept.
+PartsDescWord:
+	call PartsDescAt
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+	ret
+
+; HL = byte A of the sprite's word. BC and DE kept.
+PartsWordAt:
+	push af
+	ld a, PD_WORD
+	call PartsDescWord
+	pop af
+	ADD_HL_A
+	ret
+
+; A blank slot's unit.
+PartsBlank:
+	ds 32, 0

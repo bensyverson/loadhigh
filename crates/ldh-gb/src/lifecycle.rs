@@ -263,17 +263,33 @@ pub fn phase5(a: &mut Asm, p: &Program, si: usize) {
     a.op("ld [wNextScene], a");
     if p.queue.is_some() {
         let start = a.fresh();
+        let parts = crate::parts::any(p);
         if seamless {
             // A seamless start has no implicit cut (seamless.asm ▸
             // SeamStart).
             a.op("call SeamStart");
-            a.op(format!("jr nz, {start}"));
+            if parts {
+                // Its parted sprites' waiting tiles kept where the new
+                // scene holds them (parts.asm ▸ PartsSeamless).
+                let cut = a.fresh();
+                a.op(format!("jr z, {cut}"));
+                a.op("call PartsSeamless");
+                a.op(format!("jr {start}"));
+                a.label(cut);
+            } else {
+                a.op(format!("jr nz, {start}"));
+            }
         }
         // The scene start's implicit cut (04 §7 ▸ Scene start): the next
         // VBlank turns the LCD off, and the new scene's first tick runs
         // with it off (runtime.asm ▸ MainLoop).
         a.op("ld a, 1");
         a.op("ldh [hCutPending], a");
+        if parts {
+            // Every parted sprite loaded whole with the display off
+            // (parts.asm ▸ PartsCut).
+            a.op("call PartsCut");
+        }
         if seamless {
             a.label(start);
         }

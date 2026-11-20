@@ -43,6 +43,8 @@ mod lifecycle;
 mod map_data;
 mod maps;
 mod math32;
+
+mod parts;
 mod peep;
 mod points;
 mod races;
@@ -246,6 +248,7 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     stream::constants(&mut a, p)?;
     points::constants(&mut a, p);
     saves::constants(&mut a, p)?;
+    parts::constants(&mut a, p)?;
     embed(&mut a, RUNTIME);
     if p.queue.is_some() {
         embed(&mut a, QUEUE);
@@ -274,6 +277,7 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     if saves::any(p) {
         embed(&mut a, saves::SAVES);
     }
+    parts::embed(&mut a, p);
     if p.camera.is_some() {
         embed(&mut a, camera::CAMERA);
     }
@@ -318,6 +322,7 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     text::data(&mut a, p, &file);
     text_waits::data(&mut a, p, &file);
     sprites::data(&mut a, p, &file)?;
+    parts::data(&mut a, p, &file)?;
     sprites::phase6(&mut a, p, &file);
     Ok((a.text, a.units))
 }

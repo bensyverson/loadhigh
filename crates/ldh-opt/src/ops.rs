@@ -203,6 +203,7 @@ pub fn reads(op: &Op) -> Vec<&Operand> {
         } => v.extend([map, cx, cy, tile]),
         Op::ClearEdits { map, .. } => v.push(map),
         Op::Save { slot } | Op::Restore { slot, .. } | Op::HasSave { slot, .. } => v.push(slot),
+        Op::PartSet { value, .. } => v.push(value),
         Op::LoadAt { index, .. } => v.push(index),
         Op::StoreAt { index, src, .. } => v.extend([index, src]),
         Op::Text { pieces, .. } => {
@@ -253,6 +254,9 @@ pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
         Op::Save { slot } | Op::Restore { slot, .. } | Op::HasSave { slot, .. } => {
             f(slot, Slot::Source);
         }
+        // The part's routine loads the value a byte at a time (ldh-gb
+        // parts.rs).
+        Op::PartSet { value, .. } => f(value, Slot::Source),
         Op::LoadAt { index, .. } => f(index, Slot::Other),
         Op::StoreAt { index, src, .. } => {
             f(index, Slot::Other);
@@ -337,6 +341,7 @@ pub fn writes(op: &Op) -> Vec<Operand> {
         | Op::RingPop { ok, .. }
         | Op::Restore { ok: Some(ok), .. }
         | Op::HasSave { dst: ok, .. }
+        | Op::PartPending { dst: ok, .. }
         | Op::TextWaitStep { done: ok, .. } => vec![ok.clone()],
         Op::TextWaitResult { tag, index, .. } => vec![tag.clone(), index.clone()],
         Op::Addr { dst, .. } | Op::AddrData { dst, .. } => vec![Operand::Abs {
@@ -401,6 +406,7 @@ pub fn all_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand)) {
         | Op::RingPop { ok, .. }
         | Op::Restore { ok: Some(ok), .. }
         | Op::HasSave { dst: ok, .. }
+        | Op::PartPending { dst: ok, .. }
         | Op::TextWaitStep { done: ok, .. } => f(ok),
         Op::TextWaitResult { tag, index, .. } => {
             f(tag);

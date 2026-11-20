@@ -58,6 +58,10 @@ pub struct Sprites {
     pub screen_width: u16,
     pub screen_height: u16,
     pub objects: u8,
+    /// Each parted sprite whose composed art the build holds, by asset
+    /// index (04 §7 ▸ Sprite parts).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<super::SpriteParts>,
 }
 
 /// One sheet: its frame size and each frame's objects, tiles numbered in

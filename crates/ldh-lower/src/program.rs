@@ -18,6 +18,7 @@ use crate::walk::Walks;
 pub(crate) fn lower(
     checked: &ldh_check::Checked<'_>,
     art: &[lir::SheetArt],
+    parts: &[lir::PartsArt],
 ) -> Result<lir::Program, LowerError> {
     let m = Model::new(checked)?;
     crate::settings::refuse_unbuilt(&m)?;
@@ -345,7 +346,7 @@ pub(crate) fn lower(
     let shadows = crate::scene_maps::shadows(&shown, &union.shadows);
     let logs = crate::edit_logs::placed_logs(&m, &statics)?;
     let (maps, map_tiles) = crate::maps::maps(m.p, &shadows, &logs, font.len())?;
-    let sprites = crate::sprites::place(&m, art, font.len() + map_tiles, profile)?;
+    let sprites = crate::sprites::place(&m, &statics, art, parts, font.len() + map_tiles, profile)?;
     // A camera publishes SCX and SCY with each frame (06 ▸ Interrupts
     // step 2), which only the write queue's layer does (review rv147 F2).
     // A seamless change's runtime keeps its state as frames publish

@@ -66,7 +66,7 @@ fn play(a: &PlayArgs, record_each: bool) -> Result<Played, CliError> {
     let placement = match (&art, checked.runnable()) {
         (Some(art), Some(typed)) => {
             let parts = crate::shot::parts_for(Some(typed), art, "--shot")?;
-            crate::shot::placement(typed, parts)
+            crate::shot::placement(&checked, typed, parts)
         }
         _ => ldh_interp::Placement::default(),
     };

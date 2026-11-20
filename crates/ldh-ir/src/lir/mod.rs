@@ -34,7 +34,7 @@ pub use code::{
 pub use maps::{EditLog, LegendSpawn, Map, Point, Points, SceneMap, ShownMap};
 pub use saves::{SavedVar, Saves};
 pub use sound::Sound;
-pub use sprite_parts::{PartSlot, PartsArt, SlotObject, UNIT_BYTES};
+pub use sprite_parts::{PartSlot, PartsArt, SlotObject, SpriteParts, UNIT_BYTES};
 pub use sprites::{Anim, ArtObject, Object, Sheet, SheetArt, Sprites};
 pub use term::{EndAction, Seamless, Term};
 pub use text_waits::{MenuWait, SayWait, TEXT_WAIT_STATE, TextWait, TextWaitRun};

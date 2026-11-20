@@ -371,6 +371,13 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
         Op::Save { slot } => crate::saves::save(a, slot),
         Op::Restore { slot, ok } => crate::saves::restore(a, slot, ok.as_ref())?,
         Op::HasSave { slot, dst } => crate::saves::has_save(a, slot, dst)?,
+        Op::PartSet {
+            sprite,
+            part,
+            look,
+            value,
+        } => crate::parts::set(a, cx.p, *sprite, *part, *look, value)?,
+        Op::PartPending { sprite, dst } => crate::parts::pending(a, cx.p, *sprite, dst)?,
         Op::Fade {
             way: Fading::Out,
             n,

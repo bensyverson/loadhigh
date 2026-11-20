@@ -86,12 +86,19 @@ pub fn parts_for(
 }
 
 /// What the interpreter's run reads of the parted sprites (change.rs ▸
-/// Placement): each one's composed art, which its frames draw, and each
-/// part's tiles, two a slot it draws in (question 484 (a)). Which scenes
-/// hold a sprite is not given yet (open question 803), so an assignment
-/// streams nothing and the slots load at the next cut.
-pub fn placement(typed: &Program, parts: Vec<PartsArt>) -> ldh_interp::Placement {
-    let mut p = ldh_interp::Placement::default();
+/// Placement): each one's composed art, which its frames draw, each
+/// part's tiles, two a slot it draws in (question 484 (a)), and the scenes
+/// that hold each sprite, from ldh-lower's `holds`, the table the ROM's
+/// stream reads (question 803 (a)).
+pub fn placement(
+    checked: &ldh_check::Checked<'_>,
+    typed: &Program,
+    parts: Vec<PartsArt>,
+) -> ldh_interp::Placement {
+    let mut p = ldh_interp::Placement {
+        holds: ldh_lower::holds(checked).unwrap_or_default(),
+        ..ldh_interp::Placement::default()
+    };
     for art in parts {
         if let Some(a) = typed.assets.iter().find(|a| a.name == art.name) {
             for (i, part) in a.parts.iter().enumerate() {

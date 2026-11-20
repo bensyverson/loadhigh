@@ -277,6 +277,21 @@ pub enum Op {
     Restore { slot: Operand, ok: Option<Operand> },
     /// `dst = has_save(slot)`.
     HasSave { slot: Operand, dst: Operand },
+    /// `sprite.part = value` (04 §7 ▸ Sprite parts): parted sprite
+    /// `sprite` (its index among the program's parted sprites, by asset
+    /// index) takes `value` as part `part`'s variant in its look's byte at
+    /// `look`; where the build holds the sprite's composed art
+    /// ([`super::SpriteParts`]), a changed variant also streams the part's
+    /// slots, or loads them all at once with the display off.
+    PartSet {
+        sprite: u8,
+        part: u8,
+        look: u16,
+        value: Operand,
+    },
+    /// `dst = sprite.pending`: some part of parted sprite `sprite` has
+    /// tiles still to stream.
+    PartPending { sprite: u8, dst: Operand },
     /// `dst = array[index]` (patterns.md Errata 46): element `index`, a
     /// one-byte value, of an array of `dst`'s type, its elements `dst`'s
     /// width apart. `dst` is a `Tmp` or an `Abs`. The ROM does not check

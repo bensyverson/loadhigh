@@ -17,8 +17,8 @@ impl Lower<'_> {
         place: &ast::Place,
         value: &ast::Expr,
     ) -> Result<(), LowerError> {
-        if let ast::PlaceBase::Name(ast::Name::Part { .. }) = place.base {
-            return Err(self.unsupported(crate::sprite_looks::PART_WRITE, o));
+        if let ast::PlaceBase::Name(ast::Name::Part { sprite, part }) = place.base {
+            return self.part_set(o, sprite, part, value);
         }
         if crate::composite::is_composite(&place.ty) || self.checked_ref(&place.ty) {
             return self.assign_parts(o, place, value);
