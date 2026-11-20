@@ -207,3 +207,32 @@ fn a_frozen_actor_stops_animating() {
     // Frozen for ticks 2 to 5: the frame holds at a1 (1).
     assert_eq!(f, [1, 1, 1, 1, 1, 2]);
 }
+
+#[test]
+fn a_cycle_that_does_not_divide_256_keeps_its_phase() {
+    // Three frames every 3 ticks is a 9-tick cycle. The counter wraps at the
+    // cycle's length (04 §7 ▸ Animation), not at S7's 256, so tick 256 is
+    // 256 % 9 = 4 into the cycle, not 0: run past the 256th tick.
+    let src = "game G { target: dmg, edition: 1 }
+sprite spin 8x8 (idle, a, b, c) {
+  turn: [a, b, c] every 3
+}
+actor Hero 8x8 sprite spin {
+  anim turn
+  wait 999
+}
+pool heroes: Hero[2]
+scene Level {
+  spawn Hero
+  wait 999
+}
+start Level
+";
+    let files = parse_clean("t.ldh", src);
+    let rows = run(&files, &input(401, &[])).unwrap();
+    for (i, r) in rows.iter().enumerate().skip(1) {
+        // The first tick's counter step is the cycle's tick 1.
+        let t = i % 9;
+        assert_eq!(field(r, 0, "frame"), [1, 2, 3][t / 3], "tick {i}");
+    }
+}

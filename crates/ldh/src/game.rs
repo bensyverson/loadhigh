@@ -160,7 +160,7 @@ pub fn code_of(e: &RunError) -> ErrorCode {
     match e {
         RunError::Debug { .. } | RunError::TestDebug { .. } => ErrorCode::DebugCheck,
         e if e.is_step_budget() => ErrorCode::BudgetExhausted,
-        RunError::UnknownScene { .. } => ErrorCode::BadRequest,
+        RunError::UnknownScene { .. } | RunError::KeysOpposing { .. } => ErrorCode::BadRequest,
         _ => ErrorCode::Unsupported,
     }
 }
@@ -177,6 +177,9 @@ pub fn run_error(e: &RunError) -> CliError {
              raise --step-budget N (default {})",
             ldh_interp::STEPS_PER_TICK
         ),
+        ErrorCode::BadRequest if matches!(e, RunError::KeysOpposing { .. }) => {
+            ldh_diag::Code::KeysOpposing.remedy_template().into()
+        }
         ErrorCode::BadRequest => {
             "pass one of them to --scene, or leave it out to start in the game's start scene".into()
         }

@@ -22,6 +22,7 @@ mod framebuffer;
 mod games;
 mod hole_names;
 mod hud_overlay;
+mod keys_opposing;
 mod kill366;
 mod kpool_probes;
 mod long_runs;

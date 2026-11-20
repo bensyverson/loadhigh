@@ -14,6 +14,7 @@ mod cli_constants;
 mod cli_flags;
 mod cli_interp;
 mod cli_ir;
+mod cli_keys_opposing;
 mod cli_measure;
 mod cli_passes;
 mod cli_shot;

@@ -6,6 +6,7 @@ mod ast_fixture;
 mod ast_origin;
 mod ast_stmt;
 mod ast_type;
+mod input_opposing;
 mod review_90d_probes;
 mod roundtrip;
 mod rv165_probes;

@@ -261,6 +261,14 @@ impl fmt::Display for RunError {
                 )
             }
             RunError::BadPoke(path) => write!(f, "no traced field `{path}`"),
+            RunError::KeysOpposing { tick, a, b } => {
+                let code = ldh_diag::Code::KeysOpposing;
+                let tick = tick.to_string();
+                let args = [("a", a.word()), ("b", b.word()), ("tick", tick.as_str())];
+                let message = ldh_diag::fill(code.message_template(), &args)
+                    .expect("08's message fills from a, b and tick");
+                write!(f, "{}: {message}", code.name())
+            }
             RunError::UnknownScene { given, scenes } => write!(
                 f,
                 "no scene `{given}`; the game's scenes: {}",

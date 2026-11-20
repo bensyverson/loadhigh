@@ -241,6 +241,13 @@ pub fn run_failure(outcome: &Result<(), RunError>) -> Option<Failure> {
             u.at.clone(),
         )),
         Err(RunError::BadPoke(p)) => Some(failure(Property::Runs, "bad poke".into(), p.clone())),
+        // Only the host's key-script door and a test's statements raise it;
+        // the fuzzer drives `Interp::tick` directly.
+        Err(e @ RunError::KeysOpposing { .. }) => Some(failure(
+            Property::Runs,
+            "opposing keys".into(),
+            e.to_string(),
+        )),
         // The fuzzer starts every run in the program's own start scene.
         Err(RunError::UnknownScene { given, .. }) => Some(failure(
             Property::Runs,

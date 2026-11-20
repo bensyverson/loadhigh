@@ -274,6 +274,15 @@ pub enum RunError {
     Unsupported(Unsupported),
     /// A poke names no field the program has.
     BadPoke(String),
+    /// A key script holds two opposing directions at once, which phase 1
+    /// reads as neither (D-KEYS-OPPOSING, 04 §3): from a `--keys` script
+    /// before the run, or from a test's `press` and `hold` at the tick it
+    /// would run.
+    KeysOpposing {
+        tick: u32,
+        a: ldh_ir::Button,
+        b: ldh_ir::Button,
+    },
     /// The run was asked to start in a scene the program does not declare.
     UnknownScene {
         given: String,

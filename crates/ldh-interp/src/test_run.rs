@@ -160,6 +160,19 @@ impl TestRun {
                 test: Some(&r.name),
             };
         }
+        let bad_keys = self.reports.iter().find_map(|r| match &r.outcome {
+            TestOutcome::Stopped {
+                error: error @ RunError::KeysOpposing { .. },
+                ..
+            } => Some((r, error)),
+            _ => None,
+        });
+        if let Some((r, error)) = bad_keys {
+            return Verdict::BadKeys {
+                error,
+                test: Some(&r.name),
+            };
+        }
         let over_budget = self.reports.iter().find_map(|r| match &r.outcome {
             TestOutcome::Stopped { error, .. } if error.is_step_budget() => Some((r, error)),
             _ => None,

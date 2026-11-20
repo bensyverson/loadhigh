@@ -383,7 +383,7 @@ fn verdict_exit(run: &TestRun, guard: &WallGuard, on: On) -> Result<ExitCode, Cl
         }),
         Verdict::Holds => Ok(ExitCode::Success),
         Verdict::No => Ok(ExitCode::No),
-        Verdict::StepBudget { error, test } => {
+        Verdict::StepBudget { error, test } | Verdict::BadKeys { error, test } => {
             let mut e = game::run_error(error);
             if let Some(name) = test {
                 e.message = format!("test {name}: {}", e.message);

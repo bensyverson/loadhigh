@@ -444,6 +444,13 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
             return Err(Halt::Interrupted);
         }
         let held: Vec<Button> = self.held.iter().copied().collect();
+        // The test's key script is refused as `--keys` is, at the tick that
+        // would hold the pair (D-KEYS-OPPOSING); no tick runs, on the ROM
+        // either.
+        if let Some(&(a, b)) = ldh_ir::opposing_pairs(&held).first() {
+            let tick = self.ticks;
+            return Err(Halt::Stop(RunError::KeysOpposing { tick, a, b }));
+        }
         let before = self.rom.is_some().then(|| self.interp.record());
         self.interp.tick(&held).map_err(Halt::Stop)?;
         self.ticks += 1;

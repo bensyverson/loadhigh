@@ -109,7 +109,7 @@ pub use rom_reads::rom_refusal;
 pub use screen::Cell;
 pub use session::{
     Control, DEFAULT_LOGIC_TICKS, Keys, RunEnd, RunOptions, Session, Verdict, drive, key_changes,
-    play, play_placed, run_verdict,
+    play, play_placed, refuse_opposing, run_verdict,
 };
 pub use test_run::{
     Located, TestCounts, TestFailure, TestOptions, TestOutcome, TestReport, TestRun, TestStatus,

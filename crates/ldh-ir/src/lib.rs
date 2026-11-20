@@ -33,7 +33,7 @@ mod trace;
 mod unique;
 
 pub use address::{Address, AddressBase, BadAddress};
-pub use input::{Button, Input, KeyChange, Poke, PokeGroup};
+pub use input::{Button, Input, KeyChange, Opposing, Poke, PokeGroup, opposing_pairs};
 pub use json::JsonError;
 pub use layout::{
     BadFieldType, DisplayField, DisplayRead, FieldSpec, FieldType, FieldWhen, Layout, LayoutItem,

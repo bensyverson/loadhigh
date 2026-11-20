@@ -92,7 +92,68 @@ impl From<Poke> for (String, RawValue) {
     }
 }
 
+impl Button {
+    /// The button as 08 and the key grammar write it: `left`.
+    pub fn word(self) -> &'static str {
+        match self {
+            Button::A => "a",
+            Button::B => "b",
+            Button::Select => "select",
+            Button::Start => "start",
+            Button::Right => "right",
+            Button::Left => "left",
+            Button::Up => "up",
+            Button::Down => "down",
+        }
+    }
+}
+
+/// Two opposing directions held at one tick of a key script (04 ▸ 3,
+/// D-KEYS-OPPOSING): `a` and `b` are `up` and `down`, or `left` and `right`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Opposing {
+    pub tick: u32,
+    pub a: Button,
+    pub b: Button,
+}
+
+/// The opposing pairs `held` holds, Up with Down first, then Left with
+/// Right.
+pub fn opposing_pairs(held: &[Button]) -> Vec<(Button, Button)> {
+    [(Button::Up, Button::Down), (Button::Left, Button::Right)]
+        .into_iter()
+        .filter(|(a, b)| held.contains(a) && held.contains(b))
+        .collect()
+}
+
 impl Input {
+    /// Every tick below `ticks` at which the key script holds an opposing
+    /// pair, in tick order.
+    pub fn opposing_ticks(&self) -> Vec<Opposing> {
+        // The held set at a tick is the last change at or before it, in
+        // the list's order, as the interpreter reads it: the greatest
+        // index among the changes due by then. One sweep over the changes
+        // sorted by tick keeps that linear in the ticks (a scan per tick
+        // was ticks times changes).
+        let mut due: Vec<usize> = (0..self.keys.len()).collect();
+        due.sort_by_key(|&i| self.keys[i].tick);
+        let mut due = due.into_iter().peekable();
+        let mut current: Option<usize> = None;
+        let mut out = Vec::new();
+        for tick in 0..self.ticks {
+            while let Some(i) = due.next_if(|&i| self.keys[i].tick <= tick) {
+                current = Some(current.map_or(i, |c| c.max(i)));
+            }
+            let held = current.map_or(&[][..], |i| &self.keys[i].held[..]);
+            out.extend(
+                opposing_pairs(held)
+                    .into_iter()
+                    .map(|(a, b)| Opposing { tick, a, b }),
+            );
+        }
+        out
+    }
+
     pub fn from_json(text: &str) -> Result<Self, JsonError> {
         Ok(serde_json::from_str(text)?)
     }

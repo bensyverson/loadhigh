@@ -74,6 +74,28 @@ pub enum Verdict<'r> {
     },
     /// The host's guard stopped it after `ticks` ticks: not reproducible.
     WallGuard { ticks: u32, test: Option<&'r str> },
+    /// A test's key script held opposing directions together
+    /// (D-KEYS-OPPOSING): the test is wrong, not the game. `test` names it.
+    BadKeys {
+        error: &'r RunError,
+        test: Option<&'r str>,
+    },
+}
+
+/// The first tick at which `input`'s key script holds two opposing
+/// directions, as the error every verb refuses it with (D-KEYS-OPPOSING,
+/// 04 §3). [`play`] and [`drive`] still run such a script, phase 1 reading
+/// the pair as neither: the refusal is the host's, at the key script's
+/// door, so a frozen trace that holds a pair stays reproducible.
+pub fn refuse_opposing(input: &Input) -> Result<(), RunError> {
+    match input.opposing_ticks().first() {
+        Some(o) => Err(RunError::KeysOpposing {
+            tick: o.tick,
+            a: o.a,
+            b: o.b,
+        }),
+        None => Ok(()),
+    }
 }
 
 /// What a run's end answers. A debug check is a no unless `allow_debug`;

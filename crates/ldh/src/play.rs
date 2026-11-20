@@ -79,6 +79,8 @@ fn play(a: &PlayArgs, record_each: bool) -> Result<Played, CliError> {
         keys: keys.changes,
         pokes: Vec::new(),
     };
+    // Before any tick, as a malformed key script is (D-KEYS-OPPOSING).
+    ldh_interp::refuse_opposing(&input).map_err(|e| game::run_error(&e))?;
     let guard = WallGuard::new(a.wall_guard);
     let mut records = Vec::new();
     // An error before power-on ran nothing, and has nothing to keep.
@@ -93,6 +95,8 @@ fn play(a: &PlayArgs, record_each: bool) -> Result<Played, CliError> {
         Ok(Verdict::Holds) => Ok(ExitCode::Success),
         Ok(Verdict::No) => Ok(ExitCode::No),
         Ok(Verdict::StepBudget { error, .. }) => Err(game::run_error(error)),
+        // A test's verdict; a run's end never gives it.
+        Ok(Verdict::BadKeys { error, .. }) => Err(game::run_error(error)),
         Ok(Verdict::WallGuard { ticks, .. }) => {
             Err(guard.error(Guarded::Run { logic_ticks }, ticks))
         }

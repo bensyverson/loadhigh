@@ -155,6 +155,8 @@ pub fn measure_verb(a: &MeasureArgs) -> Result<Output, CliError> {
         keys: keys.changes,
         pokes: Vec::new(),
     };
+    // gbcli would mask one of the pair on the ROM (D-KEYS-OPPOSING).
+    ldh_interp::refuse_opposing(&input).map_err(|e| game::run_error(&e))?;
     let work = Work::new();
     let rom = work.0.join("game.gb");
     let layout = build::build_into(path, &g, &checked, &rom, &a.passes)?;
