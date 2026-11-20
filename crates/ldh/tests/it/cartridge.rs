@@ -195,24 +195,23 @@ fn a_32k_script_too_big_by_itself_is_refused_at_its_line() {
     );
 }
 
-/// Under MBC5 the refusal is still the backend's, until it switches
-/// banks, and now gives the same sizes by section.
+/// Leaf GjOO2A: under MBC5 a game past 32 KB is banked, not refused, and
+/// rgbfix's ROM size byte ($0148) says its size (Pan Docs ▸ 0148: `$01`
+/// 64 KiB, `$02` 128 KiB). Was `an_mbc5_game_too_big_gives_its_sizes_by_section_too`,
+/// the refusal "until it switches banks".
 #[test]
-fn an_mbc5_game_too_big_gives_its_sizes_by_section_too() {
+fn an_mbc5_game_past_32k_builds_banked_with_its_rom_size_in_the_header() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
     };
     let src = long_game("game G { target: dmg, edition: 1 }", 4, 400);
-    let (code, v, _) = build(&bin, "too-big-mbc5", &src);
-    assert_eq!(code, Some(5), "{v}");
-    let msg = v["error"]["message"].as_str().unwrap();
-    assert!(msg.contains("past the 32,768 of ROM0 and bank 1"), "{msg}");
-    let total = number_after(msg, "the game's code and data take ");
-    let parts = number_after(msg, "(code ")
-        + number_after(msg, ", tables ")
-        + number_after(msg, ", tiles ");
-    assert_eq!(parts, total, "{msg}");
+    let (code, v, dir) = build(&bin, "too-big-mbc5", &src);
+    assert_eq!(code, Some(0), "{v}");
+    let rom = fs::read(dir.join("g.gb")).unwrap();
+    assert_eq!(rom[0x147], 0x19, "MBC5");
+    assert!(rom.len() > 32 * 1024);
+    assert_eq!((32 * 1024) << rom[0x148], rom.len(), "the ROM size byte");
 }
 
 #[test]
@@ -299,27 +298,18 @@ fn array_game(manifest: &str, arrays: usize) -> String {
     s
 }
 
-/// Under MBC5 the constant arrays' one section past 16 KB is the
-/// backend's honest refusal, with the game's bytes by class.
+/// Leaf GjOO2A: under MBC5 constant arrays past 16 KB together are each a
+/// section of their own in a banked game, so it builds. Was
+/// `an_mbc5_data_section_past_a_bank_is_refused_with_its_sizes`: one
+/// "constant arrays" section of 18,000 bytes, past any bank.
 #[test]
-fn an_mbc5_data_section_past_a_bank_is_refused_with_its_sizes() {
+fn an_mbc5_game_whose_arrays_pass_a_bank_builds_banked() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
     };
     let src = array_game("game G { target: dmg, edition: 1 }", 72);
     let (code, v, dir) = build(&bin, "big-arrays", &src);
-    assert_eq!(code, Some(5), "{v}");
-    assert_eq!(v["error"]["code"], "unsupported", "{v}");
-    let msg = v["error"]["message"].as_str().unwrap();
-    assert!(
-        msg.starts_with("g.ldh:1: in constant arrays: this section takes 18,000 bytes, past the 16,384 one bank holds; the game's code and data take "),
-        "{msg}"
-    );
-    let total = number_after(msg, "the game's code and data take ");
-    let tables = number_after(msg, ", tables ");
-    let parts = number_after(msg, "(code ") + tables + number_after(msg, ", tiles ");
-    assert_eq!(parts, total, "{msg}");
-    assert!(tables >= 18_000, "{msg}");
-    assert!(!dir.join("g.gb").exists());
+    assert_eq!(code, Some(0), "{v}");
+    assert!(dir.join("g.gb").exists());
 }

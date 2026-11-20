@@ -260,6 +260,14 @@ pub fn phase5(a: &mut Asm, p: &Program, si: usize) {
 pub fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError> {
     let s = &p.scenes[si];
     a.label(format!("SceneStart_{si}"));
+    if a.bank.banked() {
+        // The scene's bank, mapped while it is current: its scripts are
+        // there (patterns.md Errata 100). Phase 5 jumps here from ROM0,
+        // with no script of the old scene on the stack.
+        a.op(format!("ld a, {}", a.bank.scene_bank(si)));
+        a.op("ldh [hCurBank], a");
+        a.op("ld [rROMB0], a");
+    }
     a.op(format!("ld a, {si}"));
     a.op("ld [wScene], a");
     if s.clear_len > 0 {

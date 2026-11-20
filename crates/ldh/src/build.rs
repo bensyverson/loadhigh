@@ -132,18 +132,32 @@ pub(crate) fn build_into(
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
     let work = std::env::temp_dir().join(format!("ldh-build-{}-{nanos}", std::process::id()));
-    let made = ldh_gbcli::build_asm(&gbcli(), &work, &asm, rom);
-    let refused = crate::build_rom0::overflow(&made).map(|o| {
+    let mut made = ldh_gbcli::build_asm(&gbcli(), &work, &asm, rom);
+    let mut refused = None;
+    if let Some(o) = crate::build_rom0::overflow(&made) {
         let at = manifest_at(g, checked);
-        crate::build_rom0::refusal(
-            path,
-            (lir.cartridge.layout, &at),
-            &gbcli(),
-            &work.join("measure"),
-            &asm,
-            &o,
-        )
-    });
+        // An MBC5 game past ROM0 and bank 1 is built banked (06 ▸
+        // Banking); a `rom: 32k` one has no banks to spill into.
+        let banked = if lir.cartridge.layout.has_mapper() {
+            crate::build_banks::build(path, &lir, &gbcli(), &work.join("banks"), rom, &at)
+        } else {
+            Ok(crate::build_banks::Banked::Unmeasured)
+        };
+        match banked {
+            Ok(crate::build_banks::Banked::Built(m)) => made = *m,
+            Ok(crate::build_banks::Banked::Overflow(e)) | Err(e) => refused = Some(e),
+            Ok(crate::build_banks::Banked::Unmeasured) => {
+                refused = Some(crate::build_rom0::refusal(
+                    path,
+                    (lir.cartridge.layout, &at),
+                    &gbcli(),
+                    &work.join("measure"),
+                    &asm,
+                    &o,
+                ));
+            }
+        }
+    }
     let _ = std::fs::remove_dir_all(&work);
     if let Some(e) = refused {
         return Err(e);

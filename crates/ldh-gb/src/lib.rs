@@ -23,6 +23,8 @@ mod anims;
 mod arith;
 mod arrays;
 mod asm;
+mod bank_plan;
+mod banks;
 mod calls;
 mod camera;
 mod cartridge;
@@ -59,6 +61,11 @@ use ldh_ir::lir::{Program, Raise, ScriptOwner};
 
 use crate::asm::{Asm, hex};
 
+pub use bank_plan::plan as plan_banks;
+pub use banks::{
+    BANK_BYTES, BankPlan, Banked, MAX_BANK, Place, RomOverflow, TRAMPOLINE_BYTES, Unit,
+    script_scenes, section_sizes,
+};
 pub use cartridge::{RomClass, RomUse, rom_class, rom_use};
 pub use rom0::{
     BANK1, FIXED_BYTES, ROM0_BYTES, Rom0Overflow, Rom0Size, flat_measuring_asm, measuring_asm,
@@ -169,10 +176,37 @@ pub fn section_source(message: &str) -> Option<SectionSource> {
 pub use track::run as track_code;
 
 /// The program's assembly: one RGBDS source holding its state's labels,
-/// the hardware layer and its code.
+/// the hardware layer and its code, in ROM0 and bank 1, switching no bank
+/// (patterns.md Errata 44).
 pub fn emit(p: &Program) -> Result<String, EmitError> {
+    Ok(emit_with(p, banks::Mode::Off)?.0)
+}
+
+/// The program banked for its measuring build (06 ▸ Banking; patterns.md
+/// Errata 100): every movable section in its own section, every floating
+/// section in ROMX, every routine called through its trampoline. Its
+/// build's `.map` gives [`plan_banks`] each section's size.
+pub fn emit_measuring(p: &Program) -> Result<Banked, EmitError> {
+    let (asm, units) = emit_with(p, banks::Mode::Measure)?;
+    Ok(Banked {
+        asm: measuring_asm(&asm),
+        units,
+    })
+}
+
+/// The program banked by `plan`: each scene's start switching its bank in,
+/// each routine outside ROM0 called through its trampoline, each constant
+/// table read through `FarRead`, each movable section in its place.
+pub fn emit_banked(p: &Program, plan: &BankPlan) -> Result<String, EmitError> {
+    let (asm, units) = emit_with(p, banks::Mode::Placed(plan.clone()))?;
+    Ok(banks::place(&asm, &units, plan))
+}
+
+/// The program's assembly as `mode` banks it, and its movable sections.
+fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Unit)>), EmitError> {
     temporaries_fit(p)?;
     let mut a = Asm::default();
+    a.bank = mode;
     let file = p
         .scripts
         .first()
@@ -226,11 +260,15 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     if text::has_u16_holes(p) {
         embed(&mut a, text::TEXT16);
     }
-    if divides(p) {
+    if arith::divides(p) {
         embed(&mut a, arith::DIV);
     }
-    if multiplies(p) {
+    if arith::multiplies(p) {
         embed(&mut a, arith::MUL);
+    }
+    if a.bank.banked() {
+        embed(&mut a, banks::BANKS);
+        banks::trampolines(&mut a, p, &file);
     }
     let start = a.text.len();
     code(&mut a, p, &file)?;
@@ -248,44 +286,7 @@ pub fn emit(p: &Program) -> Result<String, EmitError> {
     text::data(&mut a, p, &file);
     sprites::data(&mut a, p, &file)?;
     sprites::phase6(&mut a, p, &file);
-    Ok(a.text)
-}
-
-/// Whether the program divides (a `Div` or a `Rem` other than B7's
-/// power of two), so needs div.asm.
-fn divides(p: &Program) -> bool {
-    p.scripts
-        .iter()
-        .flat_map(|s| &s.blocks)
-        .chain(p.routines.iter().flat_map(|r| &r.blocks))
-        .flat_map(|b| &b.ops)
-        .any(|op| {
-            matches!(
-                op,
-                ldh_ir::lir::Op::Bin {
-                    op: ldh_ir::lir::Arith::Div | ldh_ir::lir::Arith::Rem,
-                    ..
-                }
-            )
-        })
-}
-
-/// Whether the program multiplies (a `Mul`), so needs mul.asm.
-fn multiplies(p: &Program) -> bool {
-    p.scripts
-        .iter()
-        .flat_map(|s| &s.blocks)
-        .chain(p.routines.iter().flat_map(|r| &r.blocks))
-        .flat_map(|b| &b.ops)
-        .any(|op| {
-            matches!(
-                op,
-                ldh_ir::lir::Op::Bin {
-                    op: ldh_ir::lir::Arith::Mul,
-                    ..
-                }
-            )
-        })
+    Ok((a.text, a.units))
 }
 
 /// An embedded asm file, each section's `@LINE@` its line.
@@ -300,8 +301,9 @@ pub(crate) fn embed(a: &mut Asm, file: &str) {
 /// Where scripts and routines go: bank 1, which MBC5 maps at `$4000` from
 /// power-on and a 32 KB cartridge with no MBC always maps, so with no bank
 /// switched nothing changes for a call or a resume (patterns.md Errata
-/// 44); ROM0 keeps the hardware layer and the generated walks. A program
-/// past both is refused with its size (rom0.rs).
+/// 44); ROM0 keeps the hardware layer and the generated walks. A banked
+/// program emits them here too, so the register tracker reads the same
+/// sections, and then moves each to its planned place (banks.rs ▸ place).
 const SCRIPT_BANK: &str = rom0::BANK1;
 
 /// The first byte of WRAMX: without rgblink's `-w`, WRAM0 is `$C000–$CFFF`
@@ -436,7 +438,7 @@ fn code(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
     });
     for (sid, script) in p.scripts.iter().enumerate() {
         let (f, line) = lifecycle::origin(script);
-        a.section(&f, line, &script.name, SCRIPT_BANK);
+        a.unit_section((&f, line, &script.name), SCRIPT_BANK, Unit::Script(sid));
         let cx = code::ScriptCx {
             p,
             sid,
@@ -461,7 +463,7 @@ fn code(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
             .blocks
             .get(r.entry)
             .map_or(file.to_owned(), |b| b.file.clone());
-        a.section(&file, line, &r.name, SCRIPT_BANK);
+        a.unit_section((&file, line, &r.name), SCRIPT_BANK, Unit::Routine(ri));
         let cx = code::ScriptCx {
             p,
             sid: p.scripts.len() + ri,

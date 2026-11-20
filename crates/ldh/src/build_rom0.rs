@@ -1,6 +1,7 @@
 //! `ldh build`'s refusal of a program whose code and data pass ROM0 and
-//! bank 1, the banks the backend places in until it switches banks (06 ▸
-//! Banking; patterns.md Errata 44): RGBDS's refusal read by ldh-gb
+//! bank 1 (06 ▸ Banking; patterns.md Errata 44) and cannot be banked (a
+//! `rom: 32k` game, or an MBC5 game with a section bigger than one bank,
+//! whose banked measuring build does not link: build_banks.rs): RGBDS's refusal read by ldh-gb
 //! ([`ldh_gb::rom0_overflow`]), the size measured by a second build with
 //! the sections in ROMX ([`ldh_gb::measuring_asm`], [`ldh_gb::rom_use`]),
 //! and the error naming the size, its bytes by class (code, tables, tiles)
@@ -200,7 +201,7 @@ fn bank_refusal(
     CliError::new(
         ErrorCode::Unsupported,
         format!(
-            "{at}this section takes {} bytes, past the {} one bank holds{game}: the backend places each section in one bank until it switches banks",
+            "{at}this section takes {} bytes, past the {} one bank holds{game}: a section must fit one bank, even banked",
             thousands(u64::from(bytes)),
             thousands(u64::from(ldh_gb::ROM0_BYTES))
         ),
@@ -210,8 +211,8 @@ fn bank_refusal(
     )
 }
 
-/// The backend's refusal, `unsupported` (exit 5): the program passes the
-/// banks it places in until it switches banks.
+/// The backend's refusal, `unsupported` (exit 5): an MBC5 program the
+/// banked layout cannot place either, a section bigger than one bank.
 fn backend_refusal(
     path: &str,
     section: Option<&ldh_gb::SectionSource>,
@@ -233,14 +234,17 @@ fn backend_refusal(
             thousands(u64::from(u.tiles))
         )
     });
-    let tail = "the backend places scripts in bank 1 and the rest in ROM0 until it switches banks";
+    // Reached under MBC5 only when the banked layout's measuring build did
+    // not link either (build_banks.rs): a section bigger than one bank.
+    let tail = "the backend banks a game past ROM0 and bank 1, but each script, routine and table must fit one 16 KB bank";
+    let bank = thousands(u64::from(ldh_gb::ROM0_BYTES));
     let message = match size {
         Rom0Size::Past(n) => format!(
-            "{at}the game's code and data take {} bytes, past the {limit} of ROM0 and bank 1{classes}: {tail}",
+            "{at}the game's code and data take {} bytes{classes}, and a section among them is bigger than one bank: {tail}",
             thousands(u64::from(n))
         ),
         Rom0Size::AtLeast(n) => format!(
-            "{at}this code takes at least {} bytes, past the {limit} of ROM0 and bank 1: {tail}",
+            "{at}this code takes at least {} bytes, past the {bank} one bank holds: {tail}",
             thousands(u64::from(n))
         ),
         Rom0Size::Within(n) => format!(
@@ -257,7 +261,7 @@ fn backend_refusal(
         ErrorCode::Unsupported,
         message,
         format!(
-            "ldh run {path} runs it on the interpreter; a game whose scripts fit bank 1 builds"
+            "ldh run {path} runs it on the interpreter; a game whose scripts, routines and tables each fit one bank builds"
         ),
     )
 }

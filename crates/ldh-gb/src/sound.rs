@@ -96,8 +96,10 @@ fn init(a: &mut Asm, s: &Sound) {
 fn publish(a: &mut Asm, p: &Program, s: &Sound) {
     a.label("SoundPublish");
     if let Some(r) = s.effects {
-        let entry = p.routines[r].entry;
-        a.op(format!("call {}", crate::label(p.scripts.len() + r, entry)));
+        // The main loop calls this, outside any scene's code, so a banked
+        // effect player is reached through its trampoline (patterns.md
+        // Errata 100).
+        a.op(format!("call {}", crate::banks::routine_target(a, p, r)));
     }
     a.op("di");
     for v in 0..4u16 {

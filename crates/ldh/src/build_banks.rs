@@ -1,0 +1,97 @@
+//! `ldh build`'s banked build (06 ▸ Banking; patterns.md Errata 100): an
+//! MBC5 game past ROM0 and bank 1 is emitted banked for a measuring build
+//! ([`ldh_gb::emit_measuring`]), whose `.map` gives each section's size;
+//! ldh-gb plans the banks from it ([`ldh_gb::plan_banks`]) and emits the
+//! game again, placed ([`ldh_gb::emit_banked`]), which is built into the
+//! ROM. A plan that cannot place the game is its D-ROM-OVERFLOW (08),
+//! naming the bank and its largest contents; a measuring build that does
+//! not link (one section bigger than a bank) leaves the refusal to
+//! build_rom0.rs. The decisions are ldh-gb's; this runs the builds.
+
+use std::path::Path;
+
+use gbcli_protocol::BuildMade;
+use ldh_diag::Code;
+use ldh_gbcli::BuildError;
+use ldh_help::ErrorCode;
+use ldh_ir::lir::Program;
+
+use crate::build_rom0::ManifestAt;
+use crate::error::CliError;
+use crate::measure::thousands;
+
+/// What the banked build came to.
+pub(crate) enum Banked {
+    /// The final build's result: the ROM, or gbcli's refusal of it.
+    Built(Box<Result<BuildMade, BuildError>>),
+    /// The plan could not place the game: D-ROM-OVERFLOW.
+    Overflow(CliError),
+    /// The measuring build did not link, or emitted nothing to measure:
+    /// the unbanked refusal stands.
+    Unmeasured,
+}
+
+/// The banked build of `lir` into `rom`, its builds in `work`.
+pub(crate) fn build(
+    path: &str,
+    lir: &Program,
+    gbcli: &Path,
+    work: &Path,
+    rom: &Path,
+    at: &ManifestAt,
+) -> Result<Banked, CliError> {
+    let banked = ldh_gb::emit_measuring(lir).map_err(|e| crate::build::emit_error(path, e))?;
+    let measure = work.join("measure");
+    let measured = measure.join("measure.gb");
+    if ldh_gbcli::build_asm(gbcli, &measure, &banked.asm, &measured).is_err() {
+        return Ok(Banked::Unmeasured);
+    }
+    let Ok(map) = std::fs::read_to_string(measured.with_extension("map")) else {
+        return Ok(Banked::Unmeasured);
+    };
+    let plan = match ldh_gb::plan_banks(lir, &banked, &map) {
+        Ok(plan) => plan,
+        Err(o) => return Ok(Banked::Overflow(overflow(at, &o))),
+    };
+    let asm = ldh_gb::emit_banked(lir, &plan).map_err(|e| crate::build::emit_error(path, e))?;
+    Ok(Banked::Built(Box::new(ldh_gbcli::build_asm(
+        gbcli,
+        &work.join("banked"),
+        &asm,
+        rom,
+    ))))
+}
+
+/// D-ROM-OVERFLOW at the manifest, `build_failed` (exit 4): its message
+/// is 08's, filled; its remedy names what the plan cannot split.
+fn overflow(at: &ManifestAt, o: &ldh_gb::RomOverflow) -> CliError {
+    let mut contents: Vec<String> = o
+        .contents
+        .iter()
+        .map(|(name, bytes)| format!("{name} ({})", thousands(u64::from(*bytes))))
+        .collect();
+    contents.push("…".to_owned());
+    let args = [
+        ("bank", o.bank.to_string()),
+        ("over", thousands(u64::from(o.over))),
+        ("contents", contents.join(", ")),
+    ];
+    let args: Vec<(&str, &str)> = args.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let template = Code::RomOverflow.message_template();
+    let message = ldh_diag::fill(template, &args).unwrap_or_else(|_| template.to_owned());
+    // 08's remedy speaks of a map's bank group, which the plan does not
+    // move yet (maps stay in ROM0), so this one names what it does move.
+    let remedy = if o.bank == 0 {
+        "ROM0 holds the hardware layer, every scene's walks and the data the backend does not bank (maps, text, sprite tiles): shrink the largest".to_owned()
+    } else {
+        format!(
+            "the scripts that run in {} share one bank: move code into procs, which the plan places apart, or split the scene",
+            o.group
+        )
+    };
+    CliError::new(
+        ErrorCode::BuildFailed,
+        format!("{}: {}: {message}", at.0, Code::RomOverflow.name()),
+        remedy,
+    )
+}

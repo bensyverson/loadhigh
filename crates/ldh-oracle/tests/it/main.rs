@@ -1,6 +1,8 @@
 mod anims;
 mod arrays;
 mod bands;
+mod banks_plan;
+mod banks_rom;
 mod build_deadline;
 mod built_roms;
 mod calls;

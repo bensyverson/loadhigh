@@ -1,7 +1,7 @@
-//! Leaf CcoFoi: until the backend switches banks (06 ▸ Banking, leaf
-//! `U88aro`), a game whose code and data pass ROM0 and bank 1 (scripts in
-//! bank 1, the rest in ROM0: patterns.md Errata 44, leaf nKrsTG) is refused
-//! by name with its size and the limit, `unsupported` (exit 5), not relayed
+//! Leaf CcoFoi: a game whose code and data pass ROM0 and bank 1 (scripts in
+//! bank 1, the rest in ROM0: patterns.md Errata 44, leaf nKrsTG), and which
+//! the banked layout cannot place either (leaf GjOO2A: a section bigger
+//! than one bank), is refused by name with its size and the limit, `unsupported` (exit 5), not relayed
 //! as RGBDS's link error under `build_failed`, "a compiler defect". ldh-gb reads
 //! RGBDS's refusal and the measuring build's `.map`; `ldh build` runs that
 //! build only after a build failed so. The builds need gbcli: without one
@@ -141,36 +141,19 @@ fn build(bin: &Path, name: &str, source: &str) -> (Option<i32>, serde_json::Valu
     (out.status.code(), v, dir)
 }
 
+/// Leaf GjOO2A: a game past ROM0 and bank 1 whose sections each fit a
+/// bank is no longer refused: `ldh build` banks it (crates/ldh/tests/it/
+/// banks.rs). Was `a_game_whose_scenes_together_pass_rom0_is_refused_with_its_size`.
 #[test]
-fn a_game_whose_scenes_together_pass_rom0_is_refused_with_its_size() {
+fn a_game_whose_scenes_together_pass_rom0_builds_banked() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
     };
     let (code, v, dir) = build(&bin, "together", &long_game(4, 400));
-    assert_eq!(code, Some(5), "{v}");
-    assert_eq!(v["error"]["code"], "unsupported", "{v}");
-    let msg = v["error"]["message"].as_str().unwrap();
-    assert!(msg.starts_with("the game's code and data take "), "{msg}");
-    assert!(
-        msg.contains(" bytes, past the 32,768 of ROM0 and bank 1"),
-        "{msg}"
-    );
-    let n: u32 = msg["the game's code and data take ".len()..]
-        .split(' ')
-        .next()
-        .unwrap()
-        .replace(',', "")
-        .parse()
-        .unwrap();
-    assert!(n > FIXED_BYTES, "{msg}");
-    assert!(
-        v["error"]["remedy"]
-            .as_str()
-            .unwrap()
-            .contains("ldh run g.ldh")
-    );
-    assert!(!dir.join("g.gb").exists());
+    assert_eq!(code, Some(0), "{v}");
+    let bytes = fs::metadata(dir.join("g.gb")).unwrap().len();
+    assert!(bytes > u64::from(FIXED_BYTES), "{bytes}");
 }
 
 #[test]
@@ -186,5 +169,6 @@ fn a_script_too_big_by_itself_is_refused_at_its_line() {
         msg.starts_with("g.ldh:3: in S0.main: this code takes at least "),
         "{msg}"
     );
-    assert!(msg.contains("past the 32,768 of ROM0 and bank 1"), "{msg}");
+    // Leaf GjOO2A: one script's limit is one bank now, not ROM0 and bank 1.
+    assert!(msg.contains("past the 16,384 one bank holds"), "{msg}");
 }

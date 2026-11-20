@@ -1,0 +1,250 @@
+//! MBC5 banking (06 ▸ Banking; patterns.md Errata 100 to 102): the
+//! banked layout's types, its emission mode, the trampolines, and placing
+//! each movable section where the plan (bank_plan.rs) put it.
+//!
+//! A game that links in ROM0 and bank 1 keeps that layout (Errata 44) and
+//! switches no bank. One that does not is emitted again, banked: scripts,
+//! routines and constant tables are its movable units, each a section of
+//! its own; everything else stays in ROM0 with the hardware layer, the
+//! walks and the trampolines. Each scene has a bank, switched in by its
+//! scene start and kept mapped while it is current, holding the scripts
+//! that run in it alone; scenes that share a script share a bank, unless
+//! the script fits ROM0, where it goes first. Routines go to ROM0 while it
+//! has room and are otherwise called through a ROM0 trampoline that saves
+//! and restores the bank byte; constant tables first-fit into the bank of
+//! the scenes that read them, else any bank, and are read through
+//! `FarRead`, which switches the table's bank in around the read. No
+//! interrupt handler reads a movable unit, so none switches or restores a
+//! bank (06 ▸ Interrupts ▸ Bank-switch protocol).
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use ldh_ir::lir::{Program, ScriptOwner};
+
+use crate::asm::Asm;
+
+/// The bank word and `FarRead`, embedded in a banked program.
+pub(crate) const BANKS: &str = include_str!("banks.asm");
+
+/// One switchable bank's bytes, and ROM0's.
+pub const BANK_BYTES: u32 = 0x4000;
+
+/// The most banks the plan uses: MBC5's low bank register addresses 256
+/// (`$2000`), and the plan never writes its ninth bit (`$3000`).
+pub const MAX_BANK: u16 = 255;
+
+/// A trampoline's bytes (banks.asm's shape, emitted by lib.rs ▸
+/// trampolines): `ldh a, [hCurBank]` 2, `push af` 1, `ld a, n` 2, `ldh
+/// [hCurBank], a` 2, `ld [$2000], a` 3, `call` 3, `pop af` 1, `ldh
+/// [hCurBank], a` 2, `ld [$2000], a` 3, `ret` 1.
+pub const TRAMPOLINE_BYTES: u32 = 20;
+
+/// ROM0 bytes the plan leaves free for rgblink's placement around the
+/// fixed-address sections, beyond each aligned section's worst padding.
+pub const ROM0_HEADROOM: u32 = 256;
+
+/// The owner of the measuring build's trampolines section, which the plan
+/// counts by [`TRAMPOLINE_BYTES`] instead.
+pub(crate) const TRAMPOLINES: &str = "trampolines";
+
+/// What a movable section holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Unit {
+    /// Script `sid`'s blocks.
+    Script(usize),
+    /// Routine `ri`'s blocks.
+    Routine(usize),
+    /// Constant array `n`, `Table<n>`.
+    Table(usize),
+}
+
+/// Where a movable section goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    Rom0,
+    Bank(u16),
+}
+
+/// The banked layout: each scene's bank and each unit's place, and every
+/// bank's bytes (`ldh budget` reads these).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BankPlan {
+    /// Scene `s`'s bank, mapped while it is the current scene.
+    pub scene_banks: Vec<u16>,
+    pub places: BTreeMap<Unit, Place>,
+    /// The bytes each bank holds, index 0 ROM0's (its fixed sections, the
+    /// trampolines and the units placed there, with the plan's reserve for
+    /// alignment and headroom).
+    pub used: Vec<u32>,
+}
+
+impl BankPlan {
+    /// Where `u` goes; ROM0 for a unit the plan does not hold.
+    pub fn place(&self, u: Unit) -> Place {
+        self.places.get(&u).copied().unwrap_or(Place::Rom0)
+    }
+
+    /// Whether routine `ri` is called through its trampoline.
+    pub fn far(&self, ri: usize) -> bool {
+        matches!(self.place(Unit::Routine(ri)), Place::Bank(_))
+    }
+}
+
+/// A banked game's assembly before placement: the text, every floating
+/// section in ROMX so it links whatever its size, and which section holds
+/// which unit.
+#[derive(Clone, Debug)]
+pub struct Banked {
+    pub asm: String,
+    pub units: Vec<(String, Unit)>,
+}
+
+/// D-ROM-OVERFLOW (08): bank `bank` (0 for ROM0) would hold `over` bytes
+/// past its 16 KB; `contents` are its largest sections, largest first;
+/// `group` names what to move (a scene, or the game's shared code).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RomOverflow {
+    pub bank: u16,
+    pub over: u32,
+    pub contents: Vec<(String, u32)>,
+    pub group: String,
+}
+
+/// Every ROM section's bytes an rgblink `.map` lists, by name.
+pub fn section_sizes(map: &str) -> HashMap<String, u32> {
+    let mut out = HashMap::new();
+    let mut in_rom = false;
+    for line in map.lines() {
+        let line = line.trim();
+        if line.ends_with(':') && line.contains(" bank #") {
+            in_rom = line.starts_with("ROM0 ") || line.starts_with("ROMX ");
+            continue;
+        }
+        let Some(rest) = line.strip_prefix("SECTION: ").filter(|_| in_rom) else {
+            continue;
+        };
+        let bytes = rest
+            .split_once("($")
+            .and_then(|(_, r)| r.split_once(' '))
+            .and_then(|(hex, _)| u32::from_str_radix(hex, 16).ok());
+        if let (Some(bytes), Some(name)) = (bytes, rest.split('"').nth(1)) {
+            out.insert(name.to_owned(), bytes);
+        }
+    }
+    out
+}
+
+/// The scenes each script can run in: its own scene's, or every scene
+/// holding a group of its kind.
+pub fn script_scenes(p: &Program) -> Vec<BTreeSet<usize>> {
+    p.scripts
+        .iter()
+        .map(|s| match s.owner {
+            ScriptOwner::Scene(si) => BTreeSet::from([si]),
+            ScriptOwner::Kind(k) => (0..p.scenes.len())
+                .filter(|&si| p.scenes[si].groups.iter().any(|&g| p.groups[g].kind == k))
+                .collect(),
+        })
+        .collect()
+}
+
+/// `asm`'s sections holding `units` each in its planned place.
+pub(crate) fn place(asm: &str, units: &[(String, Unit)], plan: &BankPlan) -> String {
+    let kinds: HashMap<&str, String> = units
+        .iter()
+        .map(|(name, u)| {
+            let kind = match plan.place(*u) {
+                Place::Rom0 => "ROM0".to_owned(),
+                Place::Bank(b) => format!("ROMX, BANK[{b}]"),
+            };
+            (name.as_str(), kind)
+        })
+        .collect();
+    let mut out = String::with_capacity(asm.len());
+    for line in asm.lines() {
+        match line
+            .strip_prefix("SECTION \"")
+            .and_then(|r| r.split_once('"'))
+            .and_then(|(name, _)| kinds.get(name).map(|k| (name, k)))
+        {
+            Some((name, kind)) => {
+                out.push_str(&format!("SECTION \"{name}\", {kind}"));
+            }
+            None => out.push_str(line),
+        }
+        out.push('\n');
+    }
+    out
+}
+
+/// How a program is emitted: unbanked (ROM0 and bank 1, switching
+/// nothing), banked for the measuring build (every routine behind its
+/// trampoline, every scene's bank a placeholder), or banked by a plan.
+#[derive(Clone, Debug, Default)]
+pub(crate) enum Mode {
+    #[default]
+    Off,
+    Measure,
+    Placed(BankPlan),
+}
+
+impl Mode {
+    pub(crate) fn banked(&self) -> bool {
+        !matches!(self, Mode::Off)
+    }
+
+    /// Whether a call of routine `ri` goes through its trampoline.
+    pub(crate) fn far(&self, ri: usize) -> bool {
+        match self {
+            Mode::Off => false,
+            Mode::Measure => true,
+            Mode::Placed(plan) => plan.far(ri),
+        }
+    }
+
+    /// Scene `si`'s bank; the measuring build's placeholder is bank 1,
+    /// whose `ld a, n` has the same bytes.
+    pub(crate) fn scene_bank(&self, si: usize) -> u16 {
+        match self {
+            Mode::Placed(plan) => plan.scene_banks.get(si).copied().unwrap_or(1),
+            _ => 1,
+        }
+    }
+}
+
+/// The label a call of routine `ri` names: its trampoline where `a`'s
+/// mode calls it through one, else its entry; the same bytes either way.
+pub(crate) fn routine_target(a: &Asm, p: &Program, ri: usize) -> String {
+    if a.bank.far(ri) {
+        format!("Far{ri}")
+    } else {
+        crate::label(p.scripts.len() + ri, p.routines[ri].entry)
+    }
+}
+
+/// Each banked routine's trampoline, `Far<ri>`, in ROM0 (patterns.md
+/// Errata 100): the caller's bank saved on the stack, the routine's
+/// switched in (`hCurBank` first, the register second), the routine
+/// called, and the caller's bank restored the same way. Its bytes are
+/// [`TRAMPOLINE_BYTES`].
+pub(crate) fn trampolines(a: &mut Asm, p: &Program, file: &str) {
+    let far: Vec<usize> = (0..p.routines.len()).filter(|&ri| a.bank.far(ri)).collect();
+    if far.is_empty() {
+        return;
+    }
+    a.section(file, 1, TRAMPOLINES, "ROM0");
+    for ri in far {
+        let entry = crate::label(p.scripts.len() + ri, p.routines[ri].entry);
+        a.label(format!("Far{ri}"));
+        a.op("ldh a, [hCurBank]");
+        a.op("push af");
+        a.op(format!("ld a, BANK({entry})"));
+        a.op("ldh [hCurBank], a");
+        a.op("ld [rROMB0], a");
+        a.op(format!("call {entry}"));
+        a.op("pop af");
+        a.op("ldh [hCurBank], a");
+        a.op("ld [rROMB0], a");
+        a.op("ret");
+    }
+}

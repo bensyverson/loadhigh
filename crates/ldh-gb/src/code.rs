@@ -330,10 +330,9 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             routine,
             live_temps,
         } => {
-            let r =
-                cx.p.routines
-                    .get(*routine)
-                    .ok_or_else(|| EmitError::Lir(format!("no routine {routine}")))?;
+            if cx.p.routines.get(*routine).is_none() {
+                return Err(EmitError::Lir(format!("no routine {routine}")));
+            }
             if *live_temps > crate::TEMP_BYTES {
                 return Err(EmitError::Lir(format!(
                     "a call keeping {live_temps} bytes of {} temporaries",
@@ -341,9 +340,11 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
                 )));
             }
             crate::calls::save_temps(a, *live_temps);
+            // A banked routine outside ROM0 through its trampoline
+            // (patterns.md Errata 100).
             a.op(format!(
                 "call {}",
-                label(cx.p.scripts.len() + routine, r.entry)
+                crate::banks::routine_target(a, cx.p, *routine)
             ));
             crate::calls::restore_temps(a, *live_temps);
         }

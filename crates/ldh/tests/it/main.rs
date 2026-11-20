@@ -1,5 +1,6 @@
 mod assets_objects;
 mod assets_plan;
+mod banks;
 mod cartridge;
 mod check_once;
 mod cli;

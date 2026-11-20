@@ -92,7 +92,10 @@ pub fn rom_class(name: &str) -> RomClass {
         "sprite tiles" => RomClass::Tiles,
         "constant arrays" | "constant records" | "ring descriptors" | "text" | "map table"
         | "animation tables" => RomClass::Tables,
-        o if o.starts_with("map flags ") || o.starts_with("sprite ") => RomClass::Tables,
+        // A banked program's constant arrays, one section each (banks.rs).
+        o if o.starts_with("map flags ") || o.starts_with("sprite ") || o.starts_with("table ") => {
+            RomClass::Tables
+        }
         _ => RomClass::Code,
     }
 }

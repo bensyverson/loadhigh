@@ -1,0 +1,352 @@
+//! The bank plan (06 ▸ Banking; patterns.md Errata 102): where each
+//! movable unit of a banked game goes, from the bytes its measuring
+//! build's `.map` gives each section. ROM0 first holds its fixed
+//! sections, then scripts shared by scenes while it has room; each scene
+//! family's scripts, with the tables only they read, first-fit largest
+//! first into the switchable banks; routines go to ROM0 while it has room,
+//! else first-fit; the other tables first-fit.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use ldh_ir::lir::{ArrayAt, Block, Op, Program};
+
+use crate::banks::{
+    BANK_BYTES, BankPlan, Banked, MAX_BANK, Place, ROM0_HEADROOM, RomOverflow, TRAMPOLINE_BYTES,
+    TRAMPOLINES, Unit, script_scenes, section_sizes,
+};
+
+/// The constant tables `blocks` read.
+fn tables_read(blocks: &[Block], out: &mut BTreeSet<usize>) {
+    for op in blocks.iter().flat_map(|b| &b.ops) {
+        if let Op::LoadAt {
+            array: ArrayAt::Rom(n),
+            ..
+        } = op
+        {
+            out.insert(*n);
+        }
+    }
+}
+
+/// Union-find over scenes.
+struct Families(Vec<usize>);
+
+impl Families {
+    fn root(&mut self, s: usize) -> usize {
+        let mut r = s;
+        while self.0[r] != r {
+            r = self.0[r];
+        }
+        self.0[s] = r;
+        r
+    }
+
+    fn join(&mut self, a: usize, b: usize) {
+        let (a, b) = (self.root(a), self.root(b));
+        if a != b {
+            self.0[a.max(b)] = a.min(b);
+        }
+    }
+}
+
+/// The switchable banks being filled, bank 1 at index 0.
+#[derive(Default)]
+struct Banks {
+    used: Vec<u32>,
+    held: Vec<Vec<(String, u32)>>,
+}
+
+impl Banks {
+    /// The first bank `bytes` fits, `prefer` tried first, a new one opened
+    /// where none has room.
+    fn fit(&mut self, prefer: Option<u16>, name: &str, bytes: u32) -> Result<u16, RomOverflow> {
+        let free = |b: usize, used: &[u32]| used[b] + bytes <= BANK_BYTES;
+        let chosen = prefer
+            .map(|b| usize::from(b) - 1)
+            .filter(|&b| b < self.used.len() && free(b, &self.used))
+            .or_else(|| (0..self.used.len()).find(|&b| free(b, &self.used)));
+        let b = match chosen {
+            Some(b) => b,
+            None => {
+                if bytes > BANK_BYTES {
+                    return Err(RomOverflow {
+                        bank: bank_number(self.used.len()),
+                        over: bytes - BANK_BYTES,
+                        contents: vec![(name.to_owned(), bytes)],
+                        group: name.to_owned(),
+                    });
+                }
+                self.used.push(0);
+                self.held.push(Vec::new());
+                self.used.len() - 1
+            }
+        };
+        self.used[b] += bytes;
+        self.held[b].push((name.to_owned(), bytes));
+        let n = bank_number(b);
+        if n > MAX_BANK {
+            return Err(RomOverflow {
+                bank: n,
+                over: bytes,
+                contents: largest(self.held[b].clone()),
+                group: name.to_owned(),
+            });
+        }
+        Ok(n)
+    }
+}
+
+/// Bank index `b` (bank 1 at 0) as its number.
+fn bank_number(b: usize) -> u16 {
+    u16::try_from(b + 1).unwrap_or(u16::MAX)
+}
+
+/// `items` largest first, at most four.
+fn largest(mut items: Vec<(String, u32)>) -> Vec<(String, u32)> {
+    items.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    items.truncate(4);
+    items
+}
+
+/// Whether the section line `line` is aligned (its padding counts
+/// against ROM0).
+fn aligned(line: &str) -> bool {
+    line.contains("ALIGN[")
+}
+
+/// The banked layout of `p`, from `banked` (its measuring assembly and its
+/// units) and the `.map` of that assembly's build.
+pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOverflow> {
+    let sizes = section_sizes(map);
+    let unit_of: HashMap<&str, Unit> = banked
+        .units
+        .iter()
+        .map(|(name, u)| (name.as_str(), *u))
+        .collect();
+    let size = |u: Unit| -> u32 {
+        banked
+            .units
+            .iter()
+            .find(|(_, v)| *v == u)
+            .and_then(|(name, _)| sizes.get(name))
+            .copied()
+            .unwrap_or(0)
+    };
+    let name_of = |u: Unit| -> String {
+        match u {
+            Unit::Script(s) => p.scripts[s].name.clone(),
+            Unit::Routine(r) => p.routines[r].name.clone(),
+            Unit::Table(n) => format!("Table{n}"),
+        }
+    };
+
+    // ROM0's fixed bytes: every ROM section that is no unit and no
+    // trampoline, each aligned one's worst padding, and the headroom.
+    let mut fixed: Vec<(String, u32)> = Vec::new();
+    let mut aligned_sections = 0;
+    for line in banked.asm.lines().filter(|l| l.starts_with("SECTION ")) {
+        let Some(name) = line.split('"').nth(1) else {
+            continue;
+        };
+        if unit_of.contains_key(name) || name.ends_with(&format!(":{TRAMPOLINES}")) {
+            continue;
+        }
+        if let Some(&bytes) = sizes.get(name) {
+            fixed.push((name.to_owned(), bytes));
+            if aligned(line) {
+                aligned_sections += 1;
+            }
+        }
+    }
+    let rom0_fixed: u32 = fixed.iter().map(|(_, b)| b).sum::<u32>()
+        + 255 * aligned_sections
+        + ROM0_HEADROOM
+        + TRAMPOLINE_BYTES * p.routines.len() as u32;
+    if rom0_fixed > BANK_BYTES {
+        let mut contents = largest(fixed);
+        if !p.routines.is_empty() {
+            contents.push((
+                TRAMPOLINES.to_owned(),
+                TRAMPOLINE_BYTES * p.routines.len() as u32,
+            ));
+        }
+        return Err(RomOverflow {
+            bank: 0,
+            over: rom0_fixed - BANK_BYTES,
+            contents,
+            group: "the hardware layer and the walks".to_owned(),
+        });
+    }
+    let mut rom0_free = BANK_BYTES - rom0_fixed;
+    let mut places = BTreeMap::new();
+
+    // Scripts shared by scenes go to ROM0 while it has room, largest
+    // first; one that does not fit joins its scenes into one family.
+    let scenes = script_scenes(p);
+    let mut families = Families((0..p.scenes.len()).collect());
+    let mut shared: Vec<usize> = (0..p.scripts.len())
+        .filter(|&s| scenes[s].len() > 1)
+        .collect();
+    shared.sort_by_key(|&s| (std::cmp::Reverse(size(Unit::Script(s))), s));
+    for s in shared {
+        let bytes = size(Unit::Script(s));
+        if bytes <= rom0_free {
+            rom0_free -= bytes;
+            places.insert(Unit::Script(s), Place::Rom0);
+            continue;
+        }
+        let mut members = scenes[s].iter();
+        if let Some(&first) = members.next() {
+            for &other in members {
+                families.join(first, other);
+            }
+        }
+    }
+
+    // Each family's scripts, as one bucket, first-fit largest first.
+    let mut buckets: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (s, runs_in) in scenes.iter().enumerate() {
+        if places.contains_key(&Unit::Script(s)) {
+            continue;
+        }
+        if let Some(&si) = runs_in.iter().next() {
+            buckets.entry(families.root(si)).or_default().push(s);
+        }
+    }
+    // A table only one family's scripts read joins its bucket: a scene's
+    // working set shares a bank where it fits.
+    let mut table_families: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+    for (s, script) in p.scripts.iter().enumerate() {
+        let mut read = BTreeSet::new();
+        tables_read(&script.blocks, &mut read);
+        let family = match places.get(&Unit::Script(s)) {
+            Some(Place::Rom0) => None,
+            _ => scenes[s].iter().next().map(|&si| families.root(si)),
+        };
+        for n in read {
+            // usize::MAX: read from ROM0, or by no scene's scripts.
+            table_families
+                .entry(n)
+                .or_default()
+                .insert(family.unwrap_or(usize::MAX));
+        }
+    }
+    for r in &p.routines {
+        let mut read = BTreeSet::new();
+        tables_read(&r.blocks, &mut read);
+        for n in read {
+            table_families.entry(n).or_default().insert(usize::MAX);
+        }
+    }
+    let mut own_tables: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (&n, fams) in &table_families {
+        if let (1, Some(&root)) = (fams.len(), fams.iter().next())
+            && root != usize::MAX
+        {
+            own_tables.entry(root).or_default().push(n);
+        }
+    }
+    let script_bytes =
+        |root: usize| -> u32 { buckets[&root].iter().map(|&s| size(Unit::Script(s))).sum() };
+    let table_bytes = |root: usize| -> u32 {
+        own_tables
+            .get(&root)
+            .map_or(0, |ts| ts.iter().map(|&n| size(Unit::Table(n))).sum())
+    };
+    let mut order: Vec<usize> = buckets.keys().copied().collect();
+    order.sort_by_key(|&root| {
+        (
+            std::cmp::Reverse(script_bytes(root) + table_bytes(root)),
+            root,
+        )
+    });
+    let mut banks = Banks::default();
+    let mut family_bank: BTreeMap<usize, u16> = BTreeMap::new();
+    for root in order {
+        let label = format!("scene {}", p.scenes[root].name);
+        let whole = script_bytes(root) + table_bytes(root);
+        // The bank that holds the whole working set, else one that holds
+        // the scripts, whose tables then fit where they can.
+        let bytes = if whole <= BANK_BYTES {
+            whole
+        } else {
+            script_bytes(root)
+        };
+        let bank = banks.fit(None, &label, bytes).map_err(|mut e| {
+            e.contents = largest(
+                buckets[&root]
+                    .iter()
+                    .map(|&s| (name_of(Unit::Script(s)), size(Unit::Script(s))))
+                    .collect(),
+            );
+            e.group = p.scenes[root].name.clone();
+            e
+        })?;
+        family_bank.insert(root, bank);
+        for &s in &buckets[&root] {
+            places.insert(Unit::Script(s), Place::Bank(bank));
+        }
+        if bytes == whole {
+            for &n in own_tables.get(&root).into_iter().flatten() {
+                places.insert(Unit::Table(n), Place::Bank(bank));
+            }
+        }
+    }
+    let first_bank = family_bank.values().next().copied().unwrap_or(1);
+    let scene_banks: Vec<u16> = (0..p.scenes.len())
+        .map(|si| {
+            let root = families.root(si);
+            family_bank.get(&root).copied().unwrap_or(first_bank)
+        })
+        .collect();
+
+    // Scripts no scene runs (a kind no scene holds) go anywhere.
+    for (s, runs_in) in scenes.iter().enumerate() {
+        if runs_in.is_empty() {
+            let u = Unit::Script(s);
+            let bank = banks.fit(None, &name_of(u), size(u))?;
+            places.insert(u, Place::Bank(bank));
+        }
+    }
+
+    // Routines: ROM0 while it has room (a ROM0 routine needs no
+    // trampoline, so it gives its trampoline's bytes back), else a bank.
+    let mut routines: Vec<usize> = (0..p.routines.len()).collect();
+    routines.sort_by_key(|&r| (std::cmp::Reverse(size(Unit::Routine(r))), r));
+    for r in routines {
+        let u = Unit::Routine(r);
+        let bytes = size(u);
+        if bytes <= rom0_free {
+            rom0_free = rom0_free - bytes + TRAMPOLINE_BYTES;
+            places.insert(u, Place::Rom0);
+        } else {
+            let bank = banks.fit(None, &name_of(u), bytes)?;
+            places.insert(u, Place::Bank(bank));
+        }
+    }
+
+    // The other tables: their family's bank where it has room, else the
+    // first bank with room. Every table is read through FarRead, so any
+    // bank is right; sharing one only keeps a scene's working set together.
+    let mut tables: Vec<usize> = (0..p.tables.len())
+        .filter(|&n| !places.contains_key(&Unit::Table(n)))
+        .collect();
+    tables.sort_by_key(|&n| (std::cmp::Reverse(size(Unit::Table(n))), n));
+    for n in tables {
+        let u = Unit::Table(n);
+        let prefer = own_tables
+            .iter()
+            .find(|(_, ts)| ts.contains(&n))
+            .and_then(|(root, _)| family_bank.get(root).copied());
+        let bank = banks.fit(prefer, &name_of(u), size(u))?;
+        places.insert(u, Place::Bank(bank));
+    }
+
+    let mut used = vec![BANK_BYTES - rom0_free];
+    used.extend(banks.used);
+    Ok(BankPlan {
+        scene_banks,
+        places,
+        used,
+    })
+}

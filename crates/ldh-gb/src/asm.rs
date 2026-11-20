@@ -13,6 +13,10 @@ pub struct Asm {
     /// K2's constant records, each kept once, placed in one ROM page at
     /// the end (lib.rs ▸ code).
     pub data: Vec<Vec<u8>>,
+    /// Whether, and how, the program is banked (banks.rs).
+    pub bank: crate::banks::Mode,
+    /// The banked layout's movable sections, by name.
+    pub units: Vec<(String, crate::banks::Unit)>,
     next_label: usize,
 }
 
@@ -41,7 +45,7 @@ impl Asm {
     /// A section named `file:line:owner`, with `#n` added where the name
     /// was taken (two owners on one line). `kind` is what follows the name:
     /// `ROM0`, `WRAM0[$C000]`.
-    pub fn section(&mut self, file: &str, line: u32, owner: &str, kind: &str) {
+    pub fn section(&mut self, file: &str, line: u32, owner: &str, kind: &str) -> String {
         let base = format!("{file}:{line}:{owner}");
         let mut name = base.clone();
         let mut n = 1;
@@ -50,6 +54,21 @@ impl Asm {
             name = format!("{base}#{n}");
         }
         let _ = writeln!(self.text, "\nSECTION \"{name}\", {kind}");
+        name
+    }
+
+    /// A section holding movable unit `unit`, which a banked layout
+    /// places (banks.rs); in an unbanked one, just a section.
+    pub fn unit_section(
+        &mut self,
+        (file, line, owner): (&str, u32, &str),
+        kind: &str,
+        unit: crate::banks::Unit,
+    ) {
+        let name = self.section(file, line, owner, kind);
+        if self.bank.banked() {
+            self.units.push((name, unit));
+        }
     }
 
     /// A section of a `SECTION UNION`, whose name is shared by design.

@@ -1,8 +1,9 @@
-//! Code past the two banks the backend places in (06 ▸ Banking), until it
-//! switches banks (leaf `U88aro`): scripts and routines float in bank 1,
-//! which both cartridge layouts map at `$4000` with nothing switched, and
-//! every other section in ROM0 (patterns.md Errata 44), so a program whose
-//! code and data pass them does not link. These read RGBDS's refusal of
+//! Code past the two banks the unbanked layout places in (06 ▸ Banking):
+//! scripts and routines float in bank 1, which both cartridge layouts map
+//! at `$4000` with nothing switched, and every other section in ROM0
+//! (patterns.md Errata 44), so a program whose code and data pass them
+//! does not link. An MBC5 program that does not is then banked (banks.rs;
+//! Errata 100 to 102); one that cannot be, or a `rom: 32k` one, is refused. These read RGBDS's refusal of
 //! such a build, make the measuring build that gives the size (the same
 //! sections floating in any ROMX bank, which links where the two could
 //! not), and read the size from that build's `.map`, so `ldh build`

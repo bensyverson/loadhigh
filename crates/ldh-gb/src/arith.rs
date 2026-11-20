@@ -292,3 +292,40 @@ pub(crate) fn bin(
     }
     Ok(())
 }
+
+/// Whether the program divides (a `Div` or a `Rem` other than B7's
+/// power of two), so needs div.asm.
+pub(crate) fn divides(p: &ldh_ir::lir::Program) -> bool {
+    p.scripts
+        .iter()
+        .flat_map(|s| &s.blocks)
+        .chain(p.routines.iter().flat_map(|r| &r.blocks))
+        .flat_map(|b| &b.ops)
+        .any(|op| {
+            matches!(
+                op,
+                ldh_ir::lir::Op::Bin {
+                    op: ldh_ir::lir::Arith::Div | ldh_ir::lir::Arith::Rem,
+                    ..
+                }
+            )
+        })
+}
+
+/// Whether the program multiplies (a `Mul`), so needs mul.asm.
+pub(crate) fn multiplies(p: &ldh_ir::lir::Program) -> bool {
+    p.scripts
+        .iter()
+        .flat_map(|s| &s.blocks)
+        .chain(p.routines.iter().flat_map(|r| &r.blocks))
+        .flat_map(|b| &b.ops)
+        .any(|op| {
+            matches!(
+                op,
+                ldh_ir::lir::Op::Bin {
+                    op: ldh_ir::lir::Arith::Mul,
+                    ..
+                }
+            )
+        })
+}

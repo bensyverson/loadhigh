@@ -53,6 +53,18 @@ pub(crate) fn load(
     }
     let w = width(dst);
     element(a, &base(array), index, w);
+    if let (ArrayAt::Rom(n), true) = (array, a.bank.banked()) {
+        // A banked program's table may be in any bank: FarRead switches
+        // it in around the read (patterns.md Errata 101).
+        a.op(format!("ld a, BANK(Table{n})"));
+        a.op(format!("ld b, {w}"));
+        a.op("call FarRead");
+        for i in 0..w {
+            a.op(format!("ldh a, [hFar + {i}]"));
+            store_byte(a, dst, i)?;
+        }
+        return Ok(());
+    }
     for i in 0..w {
         a.op(if i + 1 < w {
             "ld a, [hl+]"
@@ -87,13 +99,20 @@ pub(crate) fn store(
     Ok(())
 }
 
-/// The constant arrays, each `Table<n>`, in ROM0.
+/// The constant arrays, each `Table<n>`, in ROM0; in a banked program,
+/// each in a section of its own, which the plan places (banks.rs).
 pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
     if p.tables.is_empty() {
         return;
     }
-    a.section(file, 1, "constant arrays", "ROM0");
+    if !a.bank.banked() {
+        a.section(file, 1, "constant arrays", "ROM0");
+    }
     for (n, t) in p.tables.iter().enumerate() {
+        if a.bank.banked() {
+            let owner = format!("table {n}");
+            a.unit_section((file, 1, &owner), "ROM0", crate::banks::Unit::Table(n));
+        }
         a.label(format!("Table{n}"));
         for chunk in t.chunks(16) {
             let list: Vec<String> = chunk.iter().map(|b| format!("${b:02X}")).collect();

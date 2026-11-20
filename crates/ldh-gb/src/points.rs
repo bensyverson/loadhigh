@@ -122,7 +122,14 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
     if !any(p) {
         return Ok(());
     }
-    a.section(file, 1, "spawn points", crate::rom0::BANK1);
+    // Bank 1 is not always mapped in a banked program, so there they stay
+    // in ROM0 with the routines that read them (patterns.md Errata 100).
+    let kind = if a.bank.banked() {
+        "ROM0"
+    } else {
+        crate::rom0::BANK1
+    };
+    a.section(file, 1, "spawn points", kind);
     // The state's header is the LIR's.
     a.op(format!("ASSERT PT_STATE == {}", Points::HEADER));
     for (si, s) in p.scenes.iter().enumerate() {
