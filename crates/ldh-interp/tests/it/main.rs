@@ -130,6 +130,7 @@ mod streamer_corpus;
 mod streamer_spawns;
 mod support;
 mod suspend_named;
+mod table_cell_say;
 mod table_index;
 mod tables;
 mod template_snapshots;

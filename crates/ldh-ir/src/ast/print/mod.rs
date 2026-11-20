@@ -15,7 +15,9 @@ use super::decl::{Owner, Program};
 use super::expr::{Expr, Name};
 use super::place::Place;
 use super::stmt::{Block, Local, Pattern};
-use super::ty::{AnimIx, CallableId, FieldIx, LocalSlot, MemberIx, PoolId, Type, VariantIx};
+use super::ty::{
+    AnimIx, CallableId, FieldIx, IndexOf, LocalSlot, MemberIx, PoolId, Type, VariantIx,
+};
 
 /// What names resolve against while printing a body.
 #[derive(Clone, Copy, Debug, Default)]
@@ -103,7 +105,14 @@ impl<'a> Printer<'a> {
             Type::ProtocolPool(p) => format!("pool {}", self.ty(&Type::Protocol(*p))),
             Type::Tile(a) => format!("{}.Tile", self.asset(a.index())),
             Type::Map(a) => format!("{}.Map", self.asset(a.index())),
-            Type::Index(g, _) => format!("{}.Index", nth(&p.globals, g.index(), |d| &d.name)),
+            Type::Index(of, _) => {
+                let owner = match of {
+                    IndexOf::Global(g) => nth(&p.globals, g.index(), |d| &d.name),
+                    IndexOf::Table(t) => nth(&p.tables, t.index(), |d| &d.name),
+                    IndexOf::Pool(q) => nth(&p.pools, q.index(), |d| &d.name),
+                };
+                format!("{owner}.Index")
+            }
             Type::Row(t, _) => format!("{}.Row", nth(&p.tables, t.index(), |d| &d.name)),
             Type::Frame(a) => format!("frame of {}", self.asset(a.index())),
             Type::Anim(a) => format!("animation of {}", self.asset(a.index())),

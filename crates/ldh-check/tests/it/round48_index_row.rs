@@ -177,14 +177,17 @@ fn a_number_is_no_row() {
     );
 }
 
+/// A cast makes a row; a pair binder over the table gives its `Index`, as
+/// one over an array does (03 ▸ Tables, Revision 170: rulings ▸
+/// Eighty-third round 3 made it so; it gave a row until leaf a2iggP).
 #[test]
-fn a_cast_and_a_pair_binder_make_rows() {
+fn a_cast_makes_a_row_and_a_pair_binder_the_tables_index() {
     let src = with_tables(
         "  let r = n as foe_kinds.Row\n  let b: bool = r\n  for (k, f) in foe_kinds {\n    let c: bool = k\n  }\n",
     );
     assert_eq!(
         found(&src),
-        ["foe_kinds.Row (r) :12", "foe_kinds.Row (k) :14"]
+        ["foe_kinds.Row (r) :12", "foe_kinds.Index (k) :14"]
     );
 }
 

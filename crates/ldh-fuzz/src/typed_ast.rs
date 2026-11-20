@@ -13,8 +13,8 @@
 
 use ldh_ir::ast::Local;
 use ldh_ir::ast::{
-    BinaryOp, Call, Callee, Conversion, Expr, ExprKind, Link, Name, Operands, Origin, Owner, Param,
-    Program, TemplatePart, Type, UnaryOp, Vector,
+    BinaryOp, Call, Callee, Conversion, Expr, ExprKind, IndexOf, Link, Name, Operands, Origin,
+    Owner, Param, Program, TemplatePart, Type, UnaryOp, Vector,
 };
 
 use crate::typed_fit::{casts, fits, poisoned, widens};
@@ -121,7 +121,9 @@ impl<'p> Walk<'p> {
             Type::Tile(a) | Type::Map(a) | Type::Frame(a) | Type::Anim(a) => {
                 a.index() < p.assets.len()
             }
-            Type::Index(g, _) => g.index() < p.globals.len(),
+            Type::Index(IndexOf::Global(g), _) => g.index() < p.globals.len(),
+            Type::Index(IndexOf::Table(t), _) => t.index() < p.tables.len(),
+            Type::Index(IndexOf::Pool(q), _) => q.index() < p.pools.len(),
             Type::Row(t, _) => t.index() < p.tables.len(),
             _ => true,
         }

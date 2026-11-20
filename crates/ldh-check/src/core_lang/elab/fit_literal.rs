@@ -109,17 +109,18 @@ impl<'a> Elab<'a, '_> {
         Val::unknown(origin, why)
     }
 
-    /// A literal `x` where typed index `t` of array `g` is expected: a
-    /// constant below the array's length (03 ▸ Arrays; typed_index.rs).
+    /// A literal `x` where typed index `t` of `of` is expected: a constant
+    /// below the array's length, the table's rows or the pool's capacity
+    /// (03 ▸ Arrays, Tables; typed_index.rs).
     fn index_literal(
         &mut self,
         x: i64,
-        (g, w): (ldh_ir::ast::GlobalId, ldh_ir::ast::IndexWidth),
+        (of, w): (ldh_ir::ast::IndexOf, ldh_ir::ast::IndexWidth),
         origin: Origin,
         t: &Type,
         site: &Site,
     ) -> Val {
-        let Some(len) = self.decls.index_len(g) else {
+        let Some(len) = self.decls.index_len(of) else {
             let why = self.defect(origin, "a typed index of no known length".to_owned());
             return Val::unknown(origin, why);
         };

@@ -273,50 +273,56 @@ impl<'a> Elab<'a, '_> {
                 return Val::unknown(p.origin, why);
             }
         }
-        // Another array's index, or another table's row, where this
-        // array's is expected (question 332).
+        // Another collection's index, or another table's row, where this
+        // one's is expected (question 332).
         if let Val::Typed(i) = &iv
-            && let Type::Index(..) | Type::Row(..) = i.ty
-            && let Some(own) = self.own_index(base)
+            && let Some(own) = self.own_index(base, &i.ty)
             && own != i.ty
         {
             return self.fit(iv, &Want::Exactly(own, site));
         }
-        // The array's own index stays itself (part 12 ▸ The typed AST:
+        // The collection's own index stays itself (part 12 ▸ The typed AST:
         // an index is an integer, an `Index` or a `Row`).
-        if let (Val::Typed(i), Some(own)) = (&iv, self.own_index(base))
-            && i.ty == own
+        if let Val::Typed(i) = &iv
+            && self.own_index(base, &i.ty).as_ref() == Some(&i.ty)
         {
             return iv;
         }
         // A literal stands for an array's index, but never makes a row
-        // (03 ▸ Tables), so a table's literal index is an integer, as
-        // today's checker reads `items[0]`.
-        let table = matches!(base.kind, TKind::Name(ldh_ir::ast::Name::Table(_)));
-        if let Some(own) = self.own_index(base)
+        // (03 ▸ Tables), so a table's or a pool's literal index is an
+        // integer, as today's checker reads `items[0]`.
+        if let TKind::Name(ldh_ir::ast::Name::Global(g)) = base.kind
+            && let Some(own) = self.array_index(g)
             && iv.waiting()
-            && !table
         {
             return self.fit(iv, &Want::Exactly(own, site));
         }
         self.fit(iv, &Want::Integer(site))
     }
 
-    /// The typed index of a top-level array read by its name, or the row
-    /// of a table (03 ▸ Tables: a row indexes its table).
-    fn own_index(&self, base: &Typed) -> Option<Type> {
-        let g = match base.kind {
-            TKind::Name(ldh_ir::ast::Name::Global(g)) => g,
-            TKind::Name(ldh_ir::ast::Name::Table(t)) => return self.decls.row_type(t),
+    /// The typed index of the top-level array, table or pool `base` names
+    /// that an index of type `got` is judged against: a table has two,
+    /// its row and its `Index` (03 ▸ Tables: each indexes its table), and
+    /// `got` picks which. None where `got` is no `Index` or `Row`, or
+    /// `base` names no such collection.
+    fn own_index(&self, base: &Typed, got: &Type) -> Option<Type> {
+        use ldh_ir::ast::{IndexOf, Name};
+        if !matches!(got, Type::Index(..) | Type::Row(..)) {
+            return None;
+        }
+        let of = match (&base.kind, got) {
+            (TKind::Name(Name::Global(g)), _) => return self.array_index(*g),
+            (TKind::Name(Name::Table(t)), Type::Row(..)) => return self.decls.row_type(*t),
+            (TKind::Name(Name::Table(t)), _) => IndexOf::Table(*t),
+            (TKind::Name(Name::Pool(p)), _) => IndexOf::Pool(*p),
             _ => return None,
         };
-        let n = self.decls.index_len(g)?;
-        let w = if n <= 256 {
-            ldh_ir::ast::IndexWidth::U8
-        } else {
-            ldh_ir::ast::IndexWidth::U16
-        };
-        Some(Type::Index(g, w))
+        self.decls.typed_index(of)
+    }
+
+    /// The typed index of top-level array `g`, when it has a known length.
+    fn array_index(&self, g: ldh_ir::ast::GlobalId) -> Option<Type> {
+        self.decls.typed_index(ldh_ir::ast::IndexOf::Global(g))
     }
 
     /// D-LITERAL-RANGE at constant index `x` (at `at`) outside an array of

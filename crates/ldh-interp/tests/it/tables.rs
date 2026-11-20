@@ -87,7 +87,9 @@ fn a_left_out_field_with_no_default_is_not_run() {
 }
 
 /// `for r in t` visits every row's record in order; `for (k, r) in t`
-/// binds each row too, which compares with a row name.
+/// binds each row's index too (the table's `Index` since leaf a2iggP, 03
+/// ▸ Tables, Revision 170; it bound the row until then), which casts to
+/// the row a row name compares with.
 #[test]
 fn a_for_over_a_table_visits_its_rows_and_a_pair_binds_each_row() {
     let src = scene(
@@ -95,7 +97,7 @@ fn a_for_over_a_table_visits_its_rows_and_a_pair_binds_each_row() {
             "{FOES}var sum: u8 = 0\nvar order: u16 = 0\nvar ghost: u8 = 0\nvar last: foes.Row = .SLIME\n"
         ),
         "  for f in foes {\n    sum = sum + f.hp\n    order = order * 10 + (f.hp as u16 % 10)\n  }\n  \
-for (k, f) in foes {\n    if k == foes.GHOST {\n      ghost = f.hp\n    }\n    last = k\n  }",
+for (k, f) in foes {\n    if k as foes.Row == foes.GHOST {\n      ghost = f.hp\n    }\n    last = k as foes.Row\n  }",
     );
     let v = vars(&src, 1);
     // 2, 3, 7 in row order; `last` is GHOST's index, 2, as the trace holds a row.

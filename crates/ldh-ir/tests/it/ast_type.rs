@@ -81,7 +81,18 @@ fn every_type() -> Vec<(Type, &'static str)> {
         (Type::ProtocolPool(ProtocolId(0)), "pool Hurt"),
         (Type::Tile(AssetId(4)), "level.Tile"),
         (Type::Map(AssetId(4)), "level.Map"),
-        (Type::Index(GlobalId(1), IndexWidth::U8), "grid.Index"),
+        (
+            Type::Index(IndexOf::Global(GlobalId(1)), IndexWidth::U8),
+            "grid.Index",
+        ),
+        (
+            Type::Index(IndexOf::Table(TableId(0)), IndexWidth::U8),
+            "kinds.Index",
+        ),
+        (
+            Type::Index(IndexOf::Pool(PoolId(0)), IndexWidth::U8),
+            "foes.Index",
+        ),
         (Type::Row(TableId(0), IndexWidth::U16), "kinds.Row"),
         (Type::Frame(AssetId(0)), "frame of hero"),
         (Type::Anim(AssetId(0)), "animation of hero"),

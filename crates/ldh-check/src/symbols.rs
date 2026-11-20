@@ -252,12 +252,14 @@ impl<'a> Symbols<'a> {
         s.tile_props(files);
         s.tiles = std::sync::Arc::new(crate::tiles::TileIndex::build(files));
         s.maps = std::sync::Arc::new(crate::map_types::GameMaps::collect(files));
-        // Sprites and tables first: any written type may name a part's
-        // enum, `lead.Hat`, or a table's row, `foes.Row` (review rv26 F3);
-        // neither's own facts depend on another item's.
+        // Sprites, tables and pools first: any written type may name a
+        // part's enum, `lead.Hat`, a table's row or index, `foes.Row`
+        // (review rv26 F3), or a pool's index, `rocks.Index` (rulings ▸
+        // Eighty-third round 3); none's own facts depend on another
+        // item's (a pool's capacity is a literal).
         let (sprites, rest): (Vec<_>, Vec<_>) = items
             .into_iter()
-            .partition(|i| matches!(i.kind, ItemKind::Sprite | ItemKind::Table));
+            .partition(|i| matches!(i.kind, ItemKind::Sprite | ItemKind::Table | ItemKind::Pool));
         // Then the globals, since a written type may name an array's typed
         // index, `foes.Index` (typed_index.rs), wherever the array stands;
         // twice, for a global whose own type is another's index.

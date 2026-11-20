@@ -10,8 +10,8 @@
 use std::collections::HashMap;
 
 use ldh_ir::ast::{
-    AssetId, AssetKind, EnumId, GlobalId, IndexWidth, KindId, PoolId, ProtocolId, RecordId,
-    RegisterIx, TableId, Type, UnionId,
+    AssetId, AssetKind, EnumId, GlobalId, IndexOf, IndexWidth, KindId, PoolId, ProtocolId,
+    RecordId, RegisterIx, TableId, Type, UnionId,
 };
 use ldh_tables::Scalar;
 
@@ -228,11 +228,46 @@ impl<'a, 's> Decls<'a, 's> {
         Some((PoolId(self.pools.id(name)?), KindId(self.kinds.id(p.kind)?)))
     }
 
-    /// How many elements array `g` has, for its typed index.
-    pub fn index_len(&self, g: GlobalId) -> Option<u32> {
-        match self.syms.global(self.globals.name(g.0))? {
-            Ty::Array(_, Some(n)) => Some(*n),
-            _ => None,
+    /// How many values typed index `of` has: its array's elements, its
+    /// table's rows or its pool's slots.
+    pub fn index_len(&self, of: IndexOf) -> Option<u32> {
+        match of {
+            IndexOf::Global(g) => match self.syms.global(self.globals.name(g.0))? {
+                Ty::Array(_, Some(n)) => Some(*n),
+                _ => None,
+            },
+            IndexOf::Table(t) => self.syms.tables.get(self.tables.name(t.0))?.rows,
+            IndexOf::Pool(p) => self.syms.pools.get(self.pools.name(p.0))?.capacity,
+        }
+    }
+
+    /// Typed index `of` as a type, its width by its length (03 ▸ Arrays: a
+    /// `u8` up to 256 values).
+    pub fn typed_index(&self, of: IndexOf) -> Option<Type> {
+        let n = self.index_len(of)?;
+        let w = if n <= 256 {
+            IndexWidth::U8
+        } else {
+            IndexWidth::U16
+        };
+        Some(Type::Index(of, w))
+    }
+
+    /// What today's `Ty::Index` of `name` counts, by what `name` declares.
+    fn index_of(&self, name: &str) -> Option<IndexOf> {
+        Some(match self.syms.def(name) {
+            Some(Def::Table) => IndexOf::Table(TableId(self.tables.id(name)?)),
+            Some(Def::Pool) => IndexOf::Pool(PoolId(self.pools.id(name)?)),
+            _ => IndexOf::Global(GlobalId(self.globals.id(name)?)),
+        })
+    }
+
+    /// The name of what typed index `of` counts.
+    pub fn index_owner(&self, of: IndexOf) -> &str {
+        match of {
+            IndexOf::Global(g) => self.globals.name(g.0),
+            IndexOf::Table(t) => self.tables.name(t.0),
+            IndexOf::Pool(p) => self.pools.name(p.0),
         }
     }
 
@@ -299,7 +334,7 @@ impl<'a, 's> Decls<'a, 's> {
             Ty::Ring(t, n) => Type::Ring(boxed(t)?, *n),
             Ty::Tile(set) => Type::Tile(self.asset(set)?.0),
             Ty::Map(set) => Type::Map(self.asset(set)?.0),
-            Ty::Index(arr, i) => Type::Index(GlobalId(self.globals.id(arr)?), width(*i)),
+            Ty::Index(arr, i) => Type::Index(self.index_of(arr)?, width(*i)),
             Ty::Row(table, i) => Type::Row(TableId(self.tables.id(table)?), width(*i)),
             Ty::Frame(s) => Type::Frame(self.asset(s)?.0),
             Ty::Anim(s) => Type::Anim(self.asset(s)?.0),
@@ -336,7 +371,7 @@ impl<'a, 's> Decls<'a, 's> {
             ),
             Type::Tile(a) => Ty::Tile(owned(self.assets.name(a.0))),
             Type::Map(a) => Ty::Map(owned(self.assets.name(a.0))),
-            Type::Index(g, w) => Ty::Index(owned(self.globals.name(g.0)), old_width(*w)),
+            Type::Index(of, w) => Ty::Index(owned(self.index_owner(*of)), old_width(*w)),
             Type::Row(t, w) => Ty::Row(owned(self.tables.name(t.0)), old_width(*w)),
             Type::Frame(a) => Ty::Frame(owned(self.assets.name(a.0))),
             Type::Anim(a) => Ty::Anim(owned(self.assets.name(a.0))),

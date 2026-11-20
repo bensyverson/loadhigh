@@ -57,9 +57,6 @@ fn a_failed_written_type_is_refused_at_its_declaration() {
         "var a: u8[5000000000]\n".to_owned(),
         format!("{blocks}var f: Playfield = 3\n"),
         format!("{blocks}let f: Playfield = 3\n"),
-        format!("{DECLS}var i: tb.Index = 0\n"),
-        format!("{DECLS}let i: tb.Index = 0\n"),
-        format!("{DECLS}var i: ks.Index = 0\n"),
         "actor A 8x8 {\n  hp: u8[5000000000] = 7\n}\n".to_owned(),
         format!("{blocks}actor A 8x8 {{\n  hp: Playfield = 7\n}}\n"),
         "record Q { a: u8[5000000000] = 7 }\n".to_owned(),
@@ -89,6 +86,9 @@ fn a_failed_written_type_is_refused_at_its_declaration() {
         "let K = 3\nvar a: u8 = K\n".to_owned(),
         "let H = 128.0\n".to_owned(),
         format!("{DECLS}var i: foes.Index = 0\nvar r: tb.Row = tb.X\n"),
+        // A table's and a pool's index are types since leaf a2iggP (03 ▸
+        // Tables, Revision 170); they were this test's gaps until then.
+        format!("{DECLS}var i: tb.Index = 0\nlet j: tb.Index = 0\nvar k: ks.Index = 0\n"),
     ] {
         let src = game(&decl);
         let (ds, runs) = verdict(&src);

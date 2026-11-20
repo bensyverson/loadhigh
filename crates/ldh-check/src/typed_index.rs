@@ -1,7 +1,8 @@
-//! Indexes: the typed index `arr.Index` of a top-level array and a
-//! table's row type `t.Row` (03 ▸ Arrays, Tables; rulings ▸ Forty-eighth
-//! round 21 and 25), and a constant index outside its array, which is
-//! D-LITERAL-RANGE at the index (rulings ▸ Forty-third round 5).
+//! Indexes: the typed index `arr.Index` of a top-level array, `tb.Index`
+//! of a table and `rocks.Index` of a pool, and a table's row type `t.Row`
+//! (03 ▸ Arrays, Tables; rulings ▸ Forty-eighth round 21 and 25,
+//! Eighty-third round 3), and a constant index outside its array, which
+//! is D-LITERAL-RANGE at the index (rulings ▸ Forty-third round 5).
 //!
 //! An index is constant when it types as an integer literal: a literal, a
 //! negated one, or an expression of literals the checker folds (`2 + 1`).
@@ -28,10 +29,10 @@ impl Symbols<'_> {
     /// Unknown unreported (symbols.rs ▸ resolve_type gives D-UNKNOWN-NAME
     /// otherwise; review rv64a F5): a member of a module ldh-std does not
     /// embed, whose members are not known; `tb.Index` of a table or
-    /// `rocks.Index` of a pool, whose standing as types is not settled;
-    /// and `xs.Index` of a global whose type is not known yet (the first
-    /// pass over the globals, or a type refused already), so one mistake
-    /// draws one diagnostic.
+    /// `rocks.Index` of a pool whose length is not known (a capacity
+    /// refused already); and `xs.Index` of a global whose type is not
+    /// known yet (the first pass over the globals, or a type refused
+    /// already), so one mistake draws one diagnostic.
     pub(crate) fn untyped_member(&self, def: Def, path: &[Name<'_>]) -> bool {
         let index = matches!(path, [_, m] if m.text == "Index");
         match def {
@@ -50,8 +51,9 @@ impl Symbols<'_> {
 
     /// `foes.Index`, where `foes` is a top-level array of known length (03
     /// ▸ Arrays: every one has one, whatever its elements; rulings ▸
-    /// Forty-eighth round 25), or `foe_kinds.Row`, where `foe_kinds` is a
-    /// table (rulings ▸ Forty-eighth round 21). The type `T` of a written
+    /// Forty-eighth round 25), a table or a pool of known capacity
+    /// (rulings ▸ Eighty-third round 3), or `foe_kinds.Row`, where
+    /// `foe_kinds` is a table (rulings ▸ Forty-eighth round 21). The type `T` of a written
     /// `T?` too, which resolve_type then refuses as a value's optional,
     /// D-OPTIONAL-VALUE (review rv58 F5: `cave.Map?` was Unknown's
     /// optional, unjudged).
@@ -75,7 +77,9 @@ impl Symbols<'_> {
         }
     }
 
-    /// The typed index of top-level array `arr`, if it has one.
+    /// The typed index of top-level array, table or pool `arr`, if it has
+    /// one: today's `Ty::Index` names its collection, which a top-level
+    /// name declares once.
     pub(crate) fn index_of(&self, arr: &str) -> Option<Ty> {
         let len = self.index_len(arr)?;
         Some(Ty::Index(
@@ -96,14 +100,16 @@ impl Symbols<'_> {
         ))
     }
 
-    /// The length of top-level array `arr`, where it is an array of known
-    /// length, the arrays that have a typed index.
+    /// How many values the typed index of `arr` has: a top-level array's
+    /// known length, a table's rows or a pool's capacity.
     pub(crate) fn index_len(&self, arr: &str) -> Option<u32> {
-        if !matches!(self.def(arr), Some(Def::Var | Def::Const)) {
-            return None;
-        }
-        match self.global(arr)? {
-            Ty::Array(_, Some(n)) => Some(*n),
+        match self.def(arr)? {
+            Def::Var | Def::Const => match self.global(arr)? {
+                Ty::Array(_, Some(n)) => Some(*n),
+                _ => None,
+            },
+            Def::Table => self.tables.get(arr)?.rows,
+            Def::Pool => self.pools.get(arr)?.capacity,
             _ => None,
         }
     }

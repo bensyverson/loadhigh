@@ -123,8 +123,10 @@ pub enum Type {
     /// in a program of several tilesets, which may hold a map of any, is
     /// `Asset(AssetKind::Map)`.
     Map(AssetId),
-    /// The typed index of a top-level array, `foes.Index` (03 ▸ Arrays).
-    Index(GlobalId, IndexWidth),
+    /// The typed index of a top-level array, `foes.Index` (03 ▸ Arrays),
+    /// of a table, `foe_kinds.Index`, or of a pool, `rocks.Index` (03 ▸
+    /// Tables, Revision 170; rulings ▸ Eighty-third round 3).
+    Index(IndexOf, IndexWidth),
     /// A row of a table, `foe_kinds.Row` (03 ▸ Tables).
     Row(TableId, IndexWidth),
     /// A frame of the sprite.
@@ -136,6 +138,15 @@ pub enum Type {
     /// a refused program's tree, where it is poison, as Unknown is while
     /// checking.
     Error,
+}
+
+/// What a typed index counts the elements of: a top-level array's, a
+/// table's rows, or a pool's slots.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum IndexOf {
+    Global(GlobalId),
+    Table(TableId),
+    Pool(PoolId),
 }
 
 /// The integer an `Index` or `Row` is: a `u8` up to 256 elements, a `u16`

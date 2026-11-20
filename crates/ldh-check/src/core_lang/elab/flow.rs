@@ -348,11 +348,20 @@ impl<'a> Elab<'a, '_> {
         match source.ty.clone() {
             pool if super::pool_params::pool_member(&pool).is_some() => {
                 let member = super::pool_params::pool_member(&pool).unwrap_or(pool);
+                // A declared pool's slot is its `Index` (03 ▸ Tables,
+                // Revision 170); a pool parameter's, a `u8`.
+                let slot = match source.kind {
+                    ldh_ir::ast::ExprKind::Name(ldh_ir::ast::Name::Pool(q)) => {
+                        self.decls.typed_index(ldh_ir::ast::IndexOf::Pool(q))
+                    }
+                    _ => None,
+                }
+                .unwrap_or(Type::U8);
                 *ruled = true;
-                self.for_pattern_rules(p, Some(&Type::U8), Some(&member));
+                self.for_pattern_rules(p, Some(&slot), Some(&member));
                 let (index, item) = match &p.kind {
                     PatternKind::Tuple(subs) if subs.len() == 2 => {
-                        let i = self.bind_one(&subs[0], Type::U8, Mutability::Let)?;
+                        let i = self.bind_one(&subs[0], slot, Mutability::Let)?;
                         (Some(i), self.bind_one(&subs[1], member, Mutability::Let)?)
                     }
                     _ => (None, self.bind_one(p, member, Mutability::Let)?),
@@ -409,8 +418,9 @@ impl<'a> Elab<'a, '_> {
         self.pool_local(binder, id.text, elem)
     }
 
-    /// `for r in t` or `for (k, r) in t`: `k` the table's row, `r` its row
-    /// record (expr.rs ▸ a table read as its rows).
+    /// `for r in t` or `for (k, r) in t`: `k` the table's `Index` (03 ▸
+    /// Tables, Revision 170), `r` its row record (expr.rs ▸ a table read
+    /// as its rows).
     fn table_source(
         &mut self,
         p: &Pattern<'a>,
@@ -421,15 +431,16 @@ impl<'a> Elab<'a, '_> {
         let Some(t) = self.decls.tables.id(n).map(ldh_ir::ast::TableId) else {
             return Err(self.defect(at, format!("no table {n}")));
         };
-        let (Some(row), Some(rec)) = (self.decls.row_type(t), self.decls.row_record(t)) else {
+        let index = self.decls.typed_index(ldh_ir::ast::IndexOf::Table(t));
+        let (Some(index), Some(rec)) = (index, self.decls.row_record(t)) else {
             return Err(self.defect(at, format!("no row type for {n}")));
         };
         let rec = Type::Record(rec);
         *ruled = true;
-        self.for_pattern_rules(p, Some(&row), Some(&rec));
+        self.for_pattern_rules(p, Some(&index), Some(&rec));
         let (row, item) = match &p.kind {
             PatternKind::Tuple(subs) if subs.len() == 2 => {
-                let k = self.bind_one(&subs[0], row, Mutability::Let)?;
+                let k = self.bind_one(&subs[0], index, Mutability::Let)?;
                 (Some(k), self.bind_one(&subs[1], rec, Mutability::Let)?)
             }
             _ => (None, self.bind_one(p, rec, Mutability::Let)?),

@@ -347,7 +347,7 @@ fn conv(conversion: Conversion, ty: Type, value: Expr) -> Expr {
 #[test]
 fn every_conversion_is_a_node() {
     let cast = |cast, check| Conversion::Cast { cast, check };
-    let index = Type::Index(GlobalId(1), IndexWidth::U8);
+    let index = Type::Index(IndexOf::Global(GlobalId(1)), IndexWidth::U8);
     let row_ty = Type::Row(TableId(0), IndexWidth::U8);
     let row = ex(row_ty.clone(), ExprKind::Row(TableId(0), RowIx(0)));
     let cases = [

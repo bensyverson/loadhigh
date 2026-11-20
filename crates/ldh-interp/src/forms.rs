@@ -3,7 +3,7 @@
 //! per level (tests/it/rv22/limits.rs; ldh-check's gotchas on `call`).
 
 use ldh_ir::ast::{
-    self, ButtonSet, Cast, Check, Conversion, DefaultOf, ExprKind, Name, Type, UnaryOp,
+    self, ButtonSet, Cast, Check, Conversion, DefaultOf, ExprKind, IndexOf, Name, Type, UnaryOp,
 };
 use ldh_tables::{Scalar, Value, bit_not, checked_as, convert, one_type};
 
@@ -232,14 +232,16 @@ impl<'a> Exec<'_, 'a> {
     }
 
     /// How many values a typed index or row type has: its array's length,
-    /// or its table's rows.
+    /// its table's rows, or its pool's capacity.
     fn index_len(&self, ty: &Type, at: &str) -> R<usize> {
         let typed = self.model.typed;
         match ty {
-            Type::Index(g, _) => match &typed.globals[g.index()].ty {
+            Type::Index(IndexOf::Global(g), _) => match &typed.globals[g.index()].ty {
                 Type::Array(_, n) => Ok(*n as usize),
                 _ => Err(Unsupported::new(MISTYPED, at).into()),
             },
+            Type::Index(IndexOf::Table(t), _) => Ok(typed.tables[t.index()].rows.len()),
+            Type::Index(IndexOf::Pool(p), _) => Ok(usize::from(typed.pools[p.index()].capacity)),
             Type::Row(t, _) => Ok(typed.tables[t.index()].rows.len()),
             _ => Err(Unsupported::new(MISTYPED, at).into()),
         }

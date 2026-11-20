@@ -70,7 +70,7 @@ pub use stmt::{
     WaitFor,
 };
 pub use ty::{
-    AnimIx, AssetId, AssetKind, CallableId, EnumId, EventId, FieldIx, GlobalId, IndexWidth, KindId,
-    LocalSlot, MemberIx, ParamIx, PoolId, ProtocolId, RasterId, RecordId, RegisterIx, RngId, RowIx,
-    SceneId, TableId, Type, UnionId, VariantIx,
+    AnimIx, AssetId, AssetKind, CallableId, EnumId, EventId, FieldIx, GlobalId, IndexOf,
+    IndexWidth, KindId, LocalSlot, MemberIx, ParamIx, PoolId, ProtocolId, RasterId, RecordId,
+    RegisterIx, RngId, RowIx, SceneId, TableId, Type, UnionId, VariantIx,
 };
