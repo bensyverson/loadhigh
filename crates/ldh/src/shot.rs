@@ -104,6 +104,11 @@ fn error(e: AssetError, purpose: &str) -> CliError {
             format!("cannot pad the frames of `{path}` to 8x16 objects for {purpose}: {why}"),
             "draw the sheet in whole frames of its declared size",
         ),
+        AssetError::Parts { sprite, why } => CliError::new(
+            ErrorCode::BuildFailed,
+            format!("cannot compose the parts of sprite `{sprite}` for {purpose}: {why}"),
+            "draw a parted sprite's sheet with a row for each variant of its first part and a column for each frame, and each later part's with a row for each first-part variant and a column for each of its own",
+        ),
         AssetError::Mismatch(why) => CliError::new(
             ErrorCode::ToolchainMissing,
             format!("gbcli's `assets` answer does not match the request: {why}"),

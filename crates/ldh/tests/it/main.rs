@@ -1,4 +1,5 @@
 mod assets_objects;
+mod assets_parts;
 mod assets_plan;
 mod banks;
 mod budget_map;

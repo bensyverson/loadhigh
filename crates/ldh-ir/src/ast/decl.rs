@@ -374,6 +374,11 @@ pub struct AssetDecl {
 pub struct PartDecl {
     pub name: String,
     pub ty: super::EnumId,
+    /// Its sheet's file as written in `from`, quotes taken off; None for
+    /// the first part, whose variants are the rows of the sprite's own
+    /// sheet (09 ▸ Sprite parts). The asset pipeline reads it (question
+    /// 541's rule: the typed AST carries each declaration's file).
+    pub path: Option<String>,
 }
 
 /// A `fn`, `proc` or `task`.

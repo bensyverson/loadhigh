@@ -72,6 +72,7 @@ impl<'a, 's> Decls<'a, 's> {
                 Some(PartDecl {
                     name: p.name.to_owned(),
                     ty: self.part_enum_id(&p.enum_name)?,
+                    path: p.file.map(super::asset_forms::unquote),
                 })
             })
             .collect()

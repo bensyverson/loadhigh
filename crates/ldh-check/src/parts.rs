@@ -40,6 +40,9 @@ pub struct PartSig<'a> {
     /// Its enum's name, `lead.Hat`.
     pub enum_name: String,
     pub variants: Vec<&'a str>,
+    /// Its sheet's file token's text, quotes included; None for the
+    /// first part.
+    pub file: Option<&'a str>,
 }
 
 /// `lead.Hat` for part `hat` of sprite `lead`.
@@ -78,6 +81,7 @@ impl<'a> Symbols<'a> {
                 name: part,
                 enum_name,
                 variants: p.variants().iter().map(|v| v.text).collect(),
+                file: p.file(),
             });
         }
         if !parts.is_empty() {

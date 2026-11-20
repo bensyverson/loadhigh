@@ -32,6 +32,10 @@ pub enum AssetError {
     /// 565): gbcli's pixel text of `path` was not a layout of rows the
     /// padding moves, or the sheet is not whole frames.
     Unpadded { path: String, why: String },
+    /// A parted sprite's sheets could not be composed (09 ▸ Sprite
+    /// parts): a sheet of the wrong size, or more parts than a slot's mask
+    /// holds.
+    Parts { sprite: String, why: String },
 }
 
 /// `plan` converted by the gbcli at `binary`, working in `work`: its
@@ -53,24 +57,49 @@ pub fn convert(binary: &Path, plan: &Plan, work: &Path) -> Result<Art, AssetErro
     made_dir(&keep)?;
     let mut serve = Serve::start(binary, work, None).map_err(AssetError::Gbcli)?;
     let manifest = padded(&mut serve, plan, &work.join("pad"))?;
-    let body = serve
-        .call(Op::Assets(AssetsArgs {
-            dir: None,
-            manifest: Some(manifest),
-            target: BuildTarget::default(),
-            keep: Some(keep.display().to_string()),
-            glyphs: Default::default(),
-        }))
-        .map_err(AssetError::Gbcli)?;
-    let made = body
-        .assets
-        .ok_or_else(|| AssetError::Mismatch("`assets` answered no assets".into()))?;
+    // A parted sprite's sheets are composed into a store in ROM and never
+    // loaded whole (09 ▸ Sprite parts), so each converts on its own, out
+    // of gbcli's count of the object tiles the sheets need at once.
+    let mut resident = manifest.clone();
+    resident.images.clear();
+    let mut alone = Vec::new();
+    for (planned, image) in plan.images.iter().zip(manifest.images.clone()) {
+        if planned.stored {
+            alone.push(AssetManifest {
+                images: vec![image],
+                fonts: Vec::new(),
+                ..resident.clone()
+            });
+        } else {
+            resident.images.push(image);
+        }
+    }
+    let (mut made_images, mut made_fonts) = (Vec::new(), Vec::new());
+    for m in std::iter::once(resident).chain(alone) {
+        if m.images.is_empty() && m.fonts.is_empty() {
+            continue;
+        }
+        let body = serve
+            .call(Op::Assets(AssetsArgs {
+                dir: None,
+                manifest: Some(m),
+                target: BuildTarget::default(),
+                keep: Some(keep.display().to_string()),
+                glyphs: Default::default(),
+            }))
+            .map_err(AssetError::Gbcli)?;
+        let made = body
+            .assets
+            .ok_or_else(|| AssetError::Mismatch("`assets` answered no assets".into()))?;
+        made_images.extend(made.images.images);
+        made_fonts.extend(made.images.fonts);
+    }
     // Each answer is matched to its declaration by its label, which gbcli
     // derives from the manifest's name and refuses to repeat, never by
     // position: gbcli answers a manifest in its own order but a project's
     // fonts in name order (review rv102 F1).
-    let mut images = by_label(made.images.images, |a| &a.label, "images")?;
-    let mut fonts = by_label(made.images.fonts, |f| &f.label, "fonts")?;
+    let mut images = by_label(made_images, |a| &a.label, "images")?;
+    let mut fonts = by_label(made_fonts, |f| &f.label, "fonts")?;
     let mut art = Art::default();
     for planned in &plan.images {
         let (name, stem) = (&planned.name, planned.stem.as_str());

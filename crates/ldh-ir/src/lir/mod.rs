@@ -15,6 +15,7 @@ mod code;
 mod maps;
 mod scalar;
 mod sound;
+mod sprite_parts;
 mod sprites;
 mod term;
 mod text_waits;
@@ -31,6 +32,7 @@ pub use code::{
 };
 pub use maps::{EditLog, LegendSpawn, Map, Point, Points, SceneMap, ShownMap};
 pub use sound::Sound;
+pub use sprite_parts::{PartSlot, PartsArt, SlotObject, UNIT_BYTES};
 pub use sprites::{Anim, ArtObject, Object, Sheet, SheetArt, Sprites};
 pub use term::{EndAction, Term};
 pub use text_waits::{MenuWait, SayWait, TEXT_WAIT_STATE, TextWait, TextWaitRun};

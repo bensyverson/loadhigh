@@ -54,6 +54,10 @@ pub struct PlannedImage {
     /// its labels and its kept data's file (`<kind>/<stem>.2bpp`).
     pub stem: String,
     pub pad: Option<Pad>,
+    /// A parted sprite's sheet, its own or a later part's: composed into
+    /// a store in ROM, never loaded whole, so converted on its own (09 ▸
+    /// Sprite parts).
+    pub stored: bool,
 }
 
 /// The manifest, and which declaration each of its entries is.
@@ -106,7 +110,25 @@ pub fn plan(program: &Program, root: &Path) -> Plan {
                     name: name.clone(),
                     stem,
                     pad,
+                    stored: !a.parts.is_empty(),
                 });
+                // Each later part's sheet, its cells the sprite's frame size
+                // (09 ▸ Sprite parts), under `sprite.part`.
+                for part in &a.parts {
+                    let Some(path) = &part.path else { continue };
+                    let stem = stems.take(&format!("{name}{}", part.name));
+                    plan.manifest.images.push(ManifestImage {
+                        image: format!("sprites/{stem}.{w}x{}.png", pad.map_or(h, |p| p.padded)),
+                        file: root.join(path).display().to_string(),
+                        dmg: None,
+                    });
+                    plan.images.push(PlannedImage {
+                        name: format!("{name}.{}", part.name),
+                        stem,
+                        pad,
+                        stored: true,
+                    });
+                }
             }
             (AssetKind::Tiles, AssetData::AnimTiles(_)) => {}
             (AssetKind::Tiles, _) => {
@@ -120,6 +142,7 @@ pub fn plan(program: &Program, root: &Path) -> Plan {
                     name: name.clone(),
                     stem,
                     pad: None,
+                    stored: false,
                 });
             }
             (
