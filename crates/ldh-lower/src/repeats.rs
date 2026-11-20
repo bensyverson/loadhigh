@@ -71,6 +71,7 @@ pub(crate) fn fields(counters: &Counters) -> Vec<ldh_ir::lir::Field> {
             ty,
             start: 0,
             traced: false,
+            when: None,
         })
         .collect()
 }

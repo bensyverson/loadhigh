@@ -214,6 +214,14 @@ pub enum Op {
     /// One step of a text wait, in the tick of its start and each later
     /// tick its trail runs: `done` = 1 when it ended in this step, else 0.
     TextWaitStep { site: usize, done: Operand },
+    /// A `menu`'s or dialog choice's result, once its wait has ended: its
+    /// `Choice` (04 §9) as a union's leaves, `tag` 0 for `.Pick(index)`
+    /// and 1 for `.Back`, `index` the item picked (patterns.md Errata 127).
+    TextWaitResult {
+        site: usize,
+        tag: Operand,
+        index: Operand,
+    },
     /// `props_at(map, cx, cy)` (05 ▸ std.platformer ▸ The one map read;
     /// patterns.md Errata 19): `dst`, a `u8`, = the flag byte of the cell's
     /// tile kind, bit `i` the program's tile property `i`; a column off the

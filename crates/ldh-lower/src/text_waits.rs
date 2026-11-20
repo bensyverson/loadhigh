@@ -41,10 +41,6 @@ const DEFAULT_TICKS: u8 = 2;
 /// runs and its pointers (ldh-gb textwait.asm ▸ the scratch block).
 const SCRATCH: u16 = 34;
 
-/// The refusal of a menu's or dialog's result kept in a name or a place.
-pub(crate) const KEPT_CHOICE: &str =
-    "a `menu`'s or `dialog`'s `Choice` kept in a name or place (a union value is not lowered)";
-
 /// Whether `value` is a built-in wait's result, a `Choice`, kept.
 pub(crate) fn kept_choice(value: &ast::Expr) -> bool {
     matches!(&value.kind, ExprKind::Await(w) if !matches!(**w, ast::Wait::Task(_)))
@@ -159,6 +155,43 @@ impl Lower<'_> {
         self.finish(o, Term::Yield { resume: step });
         self.waited(false);
         self.enter(after);
+        Ok(())
+    }
+
+    /// `let c = await menu …` or `place = await menu …` (and a dialog's
+    /// choice): the wait, then its `Choice` from the site's state into the
+    /// local or the place, as a union's leaves (unions.rs).
+    pub(crate) fn keep_choice(&mut self, o: &Origin, s: &ast::Stmt) -> Result<(), LowerError> {
+        let (ast::StmtKind::Let { value, .. } | ast::StmtKind::Assign { value, .. }) = &s.kind
+        else {
+            return Err(LowerError::Internal("a kept `Choice` of no `let`".into()));
+        };
+        let ExprKind::Await(w) = &value.kind else {
+            return Err(LowerError::Internal("a kept `Choice` of no wait".into()));
+        };
+        self.await_builtin(o, w)?;
+        let site = self.literals.waits.len() - 1;
+        let (tag, index) = (self.temp_of(Scalar::U8, o)?, self.temp_of(Scalar::U8, o)?);
+        self.op(
+            o,
+            Op::TextWaitResult {
+                site,
+                tag: tag.clone(),
+                index: index.clone(),
+            },
+        );
+        let dst = match &s.kind {
+            ast::StmtKind::Let { binder, .. } if !self.framed() => {
+                self.local_parts.insert(binder.slot.0, vec![tag, index]);
+                return Ok(());
+            }
+            ast::StmtKind::Let { binder, .. } => self.frame_local(binder.slot, o)?,
+            ast::StmtKind::Assign { place, .. } => self.place_parts(place)?,
+            _ => unreachable!("matched above"),
+        };
+        for (d, s) in dst.into_iter().zip([tag, index]) {
+            self.op(o, Op::Copy { dst: d, src: s });
+        }
         Ok(())
     }
 

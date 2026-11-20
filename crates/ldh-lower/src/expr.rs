@@ -342,7 +342,10 @@ impl Lower<'_> {
                 op: UnaryOp::Not,
                 operand,
             } if self.checked_compare(operand) => self.bool_by_branch(e, dst)?,
-            ExprKind::Binary { .. } | ExprKind::Button { .. } | ExprKind::Unary { .. }
+            ExprKind::Binary { .. }
+            | ExprKind::Button { .. }
+            | ExprKind::Unary { .. }
+            | ExprKind::Is { .. }
                 if matches!(e.ty, ast::Type::Scalar(Scalar::Bool)) =>
             {
                 let cond = self.cond(e)?;
@@ -394,6 +397,7 @@ impl Lower<'_> {
                     b,
                 }
             }
+            ExprKind::Is { value, variant } => self.is_cond(value, *variant)?,
             ExprKind::Button { set, button } => Cond::Button {
                 set: *set,
                 button: *button,

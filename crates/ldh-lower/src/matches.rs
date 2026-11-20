@@ -16,7 +16,7 @@ use crate::LowerError;
 use crate::code::{Lower, Turn};
 
 /// A binder a pattern binds, and the scrutinee leaves it names.
-type Binding = (u32, Vec<Operand>);
+pub(crate) type Binding = (u32, Vec<Operand>);
 
 /// What lowering one arm may change that the next arm must start without.
 struct ArmState {
@@ -95,13 +95,7 @@ impl Lower<'_> {
 
     /// The scrutinee's leaves, each in a temporary of its own, so that an
     /// arm's writes to what the scrutinee read do not reach its binders.
-    fn held_leaves(&mut self, e: &ast::Expr) -> Result<Vec<Operand>, LowerError> {
-        if matches!(e.ty, ast::Type::Union(_)) {
-            return Err(self.unsupported(
-                "a `match` on a union (no union value lowers yet)",
-                &e.origin,
-            ));
-        }
+    pub(crate) fn held_leaves(&mut self, e: &ast::Expr) -> Result<Vec<Operand>, LowerError> {
         let o = &e.origin;
         let leaves = self.parts(e)?;
         leaves
@@ -126,7 +120,7 @@ impl Lower<'_> {
     /// Ends the current block in `p`'s tests of `leaves`, each failing to
     /// `next` (made at the first test), and leaves open the block where every test passed;
     /// collects the binders it binds.
-    fn pattern_test(
+    pub(crate) fn pattern_test(
         &mut self,
         p: &ast::Pattern,
         leaves: &[Operand],
@@ -134,10 +128,6 @@ impl Lower<'_> {
         binds: &mut Vec<Binding>,
     ) -> Result<(), LowerError> {
         let o = &p.origin;
-        let imm = |value: i64, leaf: &Operand| Operand::Imm {
-            value,
-            ty: leaf.ty(),
-        };
         let (value, leaf) = match (&p.kind, leaves) {
             (PatternKind::Wild, _) => return Ok(()),
             (PatternKind::Bind(b), _) => {
@@ -152,19 +142,37 @@ impl Lower<'_> {
             (PatternKind::Member(m), [leaf]) => (i64::from(m.0), leaf),
             // A row is its index, as in the interpreter (table.rs).
             (PatternKind::Row(_, r), [leaf]) => (i64::from(r.0), leaf),
-            (PatternKind::Variant { .. }, _) => {
-                return Err(self.unsupported("a union variant pattern", o));
+            // The tag, then each payload field's sub-pattern against the
+            // field seen through the payload's bytes (unions.rs).
+            (PatternKind::Variant { variant, fields }, [tag, ..]) => {
+                self.test_eq(tag, variant.index() as i64, next, o);
+                let payload = self.payload_fields(&p.ty, variant.index(), leaves, o)?;
+                for (sub, field) in fields.iter().zip(&payload) {
+                    self.pattern_test(sub, field, next, binds)?;
+                }
+                return Ok(());
             }
             (PatternKind::None, _) => return Err(self.unsupported("a `none` arm", o)),
             (PatternKind::Text(_), _) => return Err(self.unsupported("a text pattern", o)),
             _ => return Err(self.unsupported("this `match` pattern", o)),
         };
+        self.test_eq(leaf, value, next, o);
+        Ok(())
+    }
+
+    /// Ends the current block in a test of `leaf` against `value`, failing
+    /// to `next` (made at the first test), and enters the block it passes
+    /// to.
+    fn test_eq(&mut self, leaf: &Operand, value: i64, next: &mut Option<BlockId>, o: &Origin) {
         let pass = self.new_block(o);
         let next = self.fail_block(next, o);
         let cond = Cond::Compare {
             op: Compare::Eq,
             a: leaf.clone(),
-            b: imm(value, leaf),
+            b: Operand::Imm {
+                value,
+                ty: leaf.ty(),
+            },
         };
         self.finish(
             o,
@@ -175,7 +183,35 @@ impl Lower<'_> {
             },
         );
         self.enter(pass);
-        Ok(())
+    }
+
+    /// `guard let P = u else { … }` of a union `u`: `match`'s tests, the
+    /// `else` block where one fails (it never falls through, so the code
+    /// after it starts from the state before it), the binders bound after.
+    pub(crate) fn guard_variant(
+        &mut self,
+        o: &Origin,
+        pattern: &ast::Pattern,
+        value: &ast::Expr,
+        otherwise: &ast::Block,
+    ) -> Result<(), LowerError> {
+        let leaves = self.held_leaves(value)?;
+        let fail = self.new_block(o);
+        let (mut next, mut binds) = (Some(fail), Vec::new());
+        self.pattern_test(pattern, &leaves, &mut next, &mut binds)?;
+        let ok = self.new_block(o);
+        self.finish(o, Term::Goto(ok));
+        let before = self.arm_state();
+        self.enter(fail);
+        self.block(otherwise)?;
+        if self.is_open() {
+            return Err(LowerError::Internal(
+                "a `guard let`'s `else` that falls through".into(),
+            ));
+        }
+        self.restore(&before);
+        self.enter(ok);
+        self.bind(o, &binds)
     }
 
     /// The block an arm's failed tests go to, made at its first use.
@@ -186,7 +222,7 @@ impl Lower<'_> {
     /// Binds `binds` for the guard and the body: in a frame, by copying
     /// the leaves into the binder's slot; elsewhere the binder names the
     /// temporaries themselves ([`Lower::bind_names`]).
-    fn bind(&mut self, o: &Origin, binds: &[Binding]) -> Result<(), LowerError> {
+    pub(crate) fn bind(&mut self, o: &Origin, binds: &[Binding]) -> Result<(), LowerError> {
         if !self.framed() {
             self.bind_names(binds);
             return Ok(());

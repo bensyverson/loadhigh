@@ -302,8 +302,9 @@ impl<'a> Lower<'a> {
             let keep = self.next_temp;
             self.stmt(s)?;
             // A `let` keeps its temporaries, which hold its local, unless
-            // the local is a frame's.
-            if self.next_temp > keep && (!matches!(s.kind, StmtKind::Let { .. }) || self.framed()) {
+            // the local is a frame's (a union's `guard let` too, unions.rs).
+            let binds = crate::unions::binds_locals(s);
+            if self.next_temp > keep && (!binds || self.framed()) {
                 self.next_temp = keep;
             }
         }
@@ -363,7 +364,7 @@ impl<'a> Lower<'a> {
             StmtKind::Let { value, .. } | StmtKind::Assign { value, .. }
                 if crate::text_waits::kept_choice(value) =>
             {
-                return Err(self.unsupported(crate::text_waits::KEPT_CHOICE, o));
+                self.keep_choice(o, s)?;
             }
             StmtKind::Let { binder, value } if self.framed() => {
                 self.let_in_frame(o, binder.slot, value)?;

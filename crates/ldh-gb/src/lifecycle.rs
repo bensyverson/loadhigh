@@ -31,7 +31,9 @@ impl Init {
 /// values), by offset.
 fn record_init(p: &Program, fields: &[Field], trails: &[Trail]) -> Vec<(u16, Init)> {
     let mut out = Vec::new();
-    for f in fields {
+    // A union payload field's view starts nothing: its bytes are the
+    // payload's own fields.
+    for f in fields.iter().filter(|f| f.when.is_none()) {
         for i in 0..f.ty.bytes() as u16 {
             let b = ((f.start >> (8 * i)) & 0xFF) as u8;
             if b != 0 {

@@ -81,6 +81,7 @@ mod text_box;
 mod text_menus;
 mod text_waits;
 mod trail_code;
+mod unions;
 mod values;
 mod vectors;
 mod voices;

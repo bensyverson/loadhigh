@@ -320,3 +320,51 @@ fn a_gbcli_of_another_protocol_is_refused_with_exit_5_naming_the_one_to_install(
         format!("install the gbcli whose protocol is {PROTOCOL_VERSION}")
     );
 }
+
+/// A union's payload fields (06 ▸ Trace format ▸ Unions): each is in the
+/// record only while its tag reads its variant, and a nested union's
+/// field only while every tag above it holds too.
+const UNION_LAYOUT: &str = r#"{
+  "ticks": {"address": "wTicks", "type": "u16"},
+  "vars.u": {"address": "$C010", "type": "u8"},
+  "vars.u.k": {"address": "$C011", "type": "u8", "when": {"field": "vars.u", "is": 1}},
+  "vars.u.m": {"address": "$C011", "type": "u8", "when": {"field": "vars.u", "is": 2}},
+  "vars.u.m.j": {"address": "$C012", "type": "i8", "when": {"field": "vars.u.m", "is": 0}}
+}"#;
+
+#[test]
+fn a_union_payload_field_is_read_only_while_its_tags_hold_its_variant() {
+    let p = plan(UNION_LAYOUT).unwrap();
+    let vars = |bytes: &[i64]| {
+        let mut v = vec![7, 0];
+        v.extend(bytes);
+        let r = p.decode(&v).unwrap();
+        r.vars.into_iter().collect::<Vec<_>>()
+    };
+    let kv = |pairs: &[(&str, i64)]| {
+        pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), *v))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(vars(&[1, 9, 0, 0xFE]), kv(&[("u", 1), ("u.k", 9)]));
+    assert_eq!(
+        vars(&[2, 0, 0, 0xFE]),
+        kv(&[("u", 2), ("u.m", 0), ("u.m.j", -2)])
+    );
+    assert_eq!(vars(&[2, 1, 1, 0xFE]), kv(&[("u", 2), ("u.m", 1)]));
+    assert_eq!(vars(&[0, 1, 0, 0xFE]), kv(&[("u", 0)]));
+}
+
+#[test]
+fn a_payload_field_whose_tag_no_field_before_it_names_is_refused() {
+    let late = UNION_LAYOUT.replace(
+        r#""field": "vars.u", "is": 1"#,
+        r#""field": "vars.w", "is": 1"#,
+    );
+    assert!(
+        layout_error(&late).contains("vars.w"),
+        "{}",
+        layout_error(&late)
+    );
+}

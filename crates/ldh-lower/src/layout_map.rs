@@ -8,8 +8,8 @@
 
 use ldh_ir::lir::{self, Shape};
 use ldh_ir::{
-    Address, DisplayField, DisplayRead, FieldSpec, FieldType, Layout, LayoutItem, OrderedMap,
-    SCENE_STARTS, ScopedScenes, SoundWriter, TrailAddresses,
+    Address, DisplayField, DisplayRead, FieldSpec, FieldType, FieldWhen, Layout, LayoutItem,
+    OrderedMap, SCENE_STARTS, ScopedScenes, SoundWriter, TrailAddresses,
 };
 use ldh_tables::Scalar;
 
@@ -23,6 +23,24 @@ fn field(path: String, address: u16, ty: FieldType) -> LayoutItem {
         spec: FieldSpec {
             address: abs(address),
             ty,
+            when: None,
+        },
+    }
+}
+
+/// An owner's field at `address`, its path `prefix` and its name; a union
+/// payload field's variant names its tag under the same prefix (06 ▸
+/// Trace format ▸ Unions).
+fn owned(prefix: &str, f: &lir::Field, address: u16) -> LayoutItem {
+    LayoutItem::Field {
+        path: format!("{prefix}{}", f.name),
+        spec: FieldSpec {
+            address: abs(address),
+            ty: FieldType::Scalar(f.ty),
+            when: f.when.as_ref().map(|w| FieldWhen {
+                field: format!("{prefix}{}", w.field),
+                is: w.is,
+            }),
         },
     }
 }
@@ -67,11 +85,7 @@ pub fn layout_map(p: &lir::Program) -> Layout {
         FieldType::Scalar(Scalar::U16),
     ));
     for v in p.vars.iter().filter(|v| v.traced) {
-        items.push(field(
-            format!("vars.{}", v.name),
-            v.offset,
-            FieldType::Scalar(v.ty),
-        ));
+        items.push(owned("vars.", v, v.offset));
     }
     let mut scoped = OrderedMap::default();
     let mut excluded = OrderedMap::default();
@@ -87,11 +101,7 @@ pub fn layout_map(p: &lir::Program) -> Layout {
                 excluded.push(path, "a field of two scenes at two addresses".to_owned());
                 continue;
             }
-            items.push(field(
-                path.clone(),
-                s.record + f.offset,
-                FieldType::Scalar(f.ty),
-            ));
+            items.push(owned("scene_fields.", f, s.record + f.offset));
             if multi {
                 scoped.push(path, ScopedScenes::One(s.name.clone()));
             }
@@ -148,11 +158,7 @@ pub fn layout_map(p: &lir::Program) -> Layout {
                 FieldType::Scalar(Scalar::U8),
             ));
             for f in kind.fields.iter().filter(|f| f.traced) {
-                items.push(field(
-                    format!("{path}.{}", f.name),
-                    base + f.offset,
-                    FieldType::Scalar(f.ty),
-                ));
+                items.push(owned(&format!("{path}."), f, base + f.offset));
             }
             let records: Vec<Address> = kind
                 .trails

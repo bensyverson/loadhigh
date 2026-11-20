@@ -71,6 +71,9 @@ impl Lower<'_> {
         let [Clause::Let { pattern, value }] = clauses else {
             return Err(self.unsupported("this `guard`", o));
         };
+        if crate::unions::is_union(&value.ty) {
+            return self.guard_variant(o, pattern, value, otherwise);
+        }
         if let (PatternKind::Bind(b), ExprKind::Call(c)) = (&pattern.kind, &value.kind)
             && c.callee == Callee::Ring(ast::RingOp::Pop)
         {

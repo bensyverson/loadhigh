@@ -184,6 +184,11 @@ pub struct Field {
     /// form in the trace, so the interpreter leaves it out (ldh-interp
     /// trace.rs ▸ flatten) and the layout map does too.
     pub traced: bool,
+    /// A union payload field seen through its variant, for the trace
+    /// alone (06 ▸ Trace format ▸ Unions): `field` names the tag in the
+    /// same list. It starts nothing; its bytes are the payload's fields.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<crate::FieldWhen>,
 }
 
 /// A trail's record shape (06 ▸ Trails; patterns.md §8).

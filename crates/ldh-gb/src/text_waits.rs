@@ -76,6 +76,27 @@ pub(crate) fn step(a: &mut Asm, p: &Program, site: usize, done: &Operand) -> Res
     store_byte(a, done, 0)
 }
 
+/// The state's bytes holding a menu's result (textwait.asm's `TW_TAG`
+/// and `TW_INDEX`).
+const TW_TAG: u16 = 18;
+const TW_INDEX: u16 = 19;
+
+/// [`ldh_ir::lir::Op::TextWaitResult`]: the ended menu's `Choice`, from
+/// the site's state, where the step copied it back (`TwLeave`).
+pub(crate) fn result(
+    a: &mut Asm,
+    p: &Program,
+    site: usize,
+    tag: &Operand,
+    index: &Operand,
+) -> Result<(), EmitError> {
+    let w = wait(p, site)?;
+    a.op(format!("ld a, [{}]", hex(w.state + TW_TAG)));
+    store_byte(a, tag, 0)?;
+    a.op(format!("ld a, [{}]", hex(w.state + TW_INDEX)));
+    store_byte(a, index, 0)
+}
+
 /// [`ldh_ir::lir::Op::Shade`]: the palettes' shadow for this tick's frame.
 pub(crate) fn shade(a: &mut Asm, s: u8) -> Result<(), EmitError> {
     let pal = SHADES

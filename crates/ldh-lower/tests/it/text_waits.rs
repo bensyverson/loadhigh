@@ -132,13 +132,21 @@ fn a_box_beside_a_top_hud_is_refused() {
     );
 }
 
+/// Leaf uodumq lifts the refusal of a kept `Choice` (patterns.md Errata
+/// 127): the wait, then its result copied out of the site's state.
 #[test]
-fn a_kept_choice_is_refused() {
-    refused(
+fn a_kept_choice_lowers_to_the_waits_result() {
+    let p = lower_text(
+        "tw",
         &game(
             "var k: u8 = 0\nscene S {\n  let c = await menu [\"A\", \"B\"]\n  if c is .Back { k = 1 }\n}\nstart S\n",
         ),
-        "`Choice` kept",
+    )
+    .expect("lowers");
+    let ops: Vec<&Op> = p.scripts[0].blocks.iter().flat_map(|b| &b.ops).collect();
+    assert!(
+        ops.iter()
+            .any(|o| matches!(o, Op::TextWaitResult { site: 0, .. }))
     );
 }
 

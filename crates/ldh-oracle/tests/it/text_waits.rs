@@ -16,7 +16,7 @@ use crate::support::{gbcli, workdir};
 
 /// An input of `ticks` with A pressed for one tick at each of `a`, and
 /// the other `held` sets as given (tick, buttons).
-fn input(ticks: u32, presses: &[(u32, &[&str])]) -> String {
+pub(crate) fn input(ticks: u32, presses: &[(u32, &[&str])]) -> String {
     let mut keys = Vec::new();
     for (t, held) in presses {
         let names: Vec<String> = held.iter().map(|b| format!("\"{b}\"")).collect();

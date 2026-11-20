@@ -50,6 +50,25 @@ impl Plan {
             };
             decoded.push((f, v));
         }
+        // A union payload field is in the record only while every tag it
+        // waits on, its own and those above it, holds its variant; its
+        // tag comes before it (Plan::new).
+        let mut present: BTreeMap<&str, Option<RawValue>> = BTreeMap::new();
+        decoded.retain(|(f, v)| {
+            let value = match v {
+                Decoded::Int(i) => Some(*i),
+                Decoded::Name(_) => None,
+            };
+            let keep = f.when.as_ref().is_none_or(|w| {
+                present
+                    .get(w.field.as_str())
+                    .is_some_and(|t| *t == Some(i64::from(w.is)))
+            });
+            if keep {
+                present.insert(f.path.as_str(), value);
+            }
+            keep
+        });
         let live: BTreeMap<&str, bool> = self
             .live
             .iter()

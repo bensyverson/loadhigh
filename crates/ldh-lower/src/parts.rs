@@ -135,6 +135,9 @@ impl Lower<'_> {
                 self.props_parts(c, o)
             }
             ExprKind::Call(c) => self.call_parts(o, c),
+            ExprKind::Variant { variant, payload } if crate::unions::is_union(&e.ty) => {
+                self.variant_parts(e, *variant, payload)
+            }
             ExprKind::Record { fields, .. } => {
                 let mut out = Vec::new();
                 for f in fields {

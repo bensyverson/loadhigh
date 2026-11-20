@@ -6,7 +6,9 @@
 use std::collections::BTreeSet;
 
 use gbcli_protocol::{ApuWriteLine, AudioArgs, KeyEvent, RunArgs, WriteArg, WriteKind};
-use ldh_ir::{DisplayRead, FieldType, Layout, LayoutItem, Poke, SCENE_STARTS, TrailAddresses};
+use ldh_ir::{
+    DisplayRead, FieldType, FieldWhen, Layout, LayoutItem, Poke, SCENE_STARTS, TrailAddresses,
+};
 
 use super::drain::{self, Counter, DisplayFieldRead};
 use super::{HarnessError, Symbols};
@@ -51,6 +53,10 @@ pub(super) struct FieldRead {
     pub(super) path: String,
     pub(super) ty: FieldType,
     pub(super) at: u16,
+    /// A union payload field's variant: read into the record only while
+    /// its tag's path is in it and reads the variant (06 ▸ Trace format
+    /// ▸ Unions).
+    pub(super) when: Option<FieldWhen>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -136,10 +142,19 @@ impl Plan {
                             spec.ty
                         )));
                     }
+                    if let Some(w) = &spec.when
+                        && !fields.iter().any(|f: &FieldRead| f.path == w.field)
+                    {
+                        return Err(layout(format!(
+                            "`{path}` waits on `{}`, which no field before it names",
+                            w.field
+                        )));
+                    }
                     fields.push(FieldRead {
                         path: path.clone(),
                         ty: spec.ty.clone(),
                         at: symbols.resolve(&spec.address)?,
+                        when: spec.when.clone(),
                     });
                 }
                 LayoutItem::Ready(r) => ready = Some(r.clone()),

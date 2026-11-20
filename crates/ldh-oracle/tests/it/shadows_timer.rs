@@ -196,6 +196,7 @@ fn scroll_trace(name: &str, source: &str, ticks: u32) -> Option<Vec<(i64, i64, i
                 spec: FieldSpec {
                     address: Address::absolute(at),
                     ty: FieldType::Scalar(Scalar::U8),
+                    when: None,
                 },
             },
         );

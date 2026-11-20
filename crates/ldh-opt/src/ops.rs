@@ -327,6 +327,7 @@ pub fn writes(op: &Op) -> Vec<Operand> {
         Op::Spawn { ok: Some(ok), .. }
         | Op::RingPop { ok, .. }
         | Op::TextWaitStep { done: ok, .. } => vec![ok.clone()],
+        Op::TextWaitResult { tag, index, .. } => vec![tag.clone(), index.clone()],
         Op::Addr { dst, .. } | Op::AddrData { dst, .. } => vec![Operand::Abs {
             address: *dst,
             ty: Scalar::U16,
@@ -388,6 +389,10 @@ pub fn all_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand)) {
         Op::Spawn { ok: Some(ok), .. }
         | Op::RingPop { ok, .. }
         | Op::TextWaitStep { done: ok, .. } => f(ok),
+        Op::TextWaitResult { tag, index, .. } => {
+            f(tag);
+            f(index);
+        }
         Op::Addr { of, .. } => f(of),
         _ => {}
     }

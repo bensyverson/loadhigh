@@ -111,6 +111,7 @@ fn rv147_scroll_registers_without_a_queue() {
                 spec: FieldSpec {
                     address: Address::absolute(at),
                     ty: FieldType::Scalar(Scalar::U8),
+                    when: None,
                 },
             },
         );

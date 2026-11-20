@@ -51,6 +51,10 @@ macro_rules! visit {
                         | Op::TextWaitStep { done: dst, .. } => {
                             f(dst)
                         }
+                        Op::TextWaitResult { tag, index, .. } => {
+                            f(tag);
+                            f(index);
+                        }
                         Op::Addr { of, .. } => f(of),
                         Op::LoadAt { dst, index, .. } => {
                             f(dst);

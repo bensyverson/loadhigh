@@ -77,6 +77,21 @@ pub struct FieldSpec {
     pub address: Address,
     #[serde(rename = "type")]
     pub ty: FieldType,
+    /// A union payload field's variant: the value is read only while its
+    /// union's tag holds it (06 ▸ Trace format ▸ Unions).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<FieldWhen>,
+}
+
+/// The variant a payload field belongs to: the layout path of its union's
+/// tag and the variant's index, which that path must read for the field
+/// to be in the record. A nested union's tag has its own `when`, so a
+/// field deeper down is read only while every tag above it holds.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FieldWhen {
+    pub field: String,
+    pub is: u8,
 }
 
 /// A layout type: a scalar, or `enum:A,B,…` listing the members in order.
@@ -315,6 +330,24 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn a_payload_fields_variant_round_trips_and_is_left_out_when_absent() {
+        let text = "{\n  \"vars.u.k\": {\n    \"address\": \"$C011\",\n    \"type\": \"u8\",\n    \"when\": {\n      \"field\": \"vars.u\",\n      \"is\": 1\n    }\n  }\n}\n";
+        let layout = Layout::from_json(text).unwrap();
+        let (_, spec) = layout.fields().next().unwrap();
+        assert_eq!(
+            spec.when,
+            Some(FieldWhen {
+                field: "vars.u".into(),
+                is: 1
+            })
+        );
+        assert_eq!(layout.to_json(), text);
+        let plain =
+            "{\n  \"vars.n\": {\n    \"address\": \"$C011\",\n    \"type\": \"u8\"\n  }\n}\n";
+        assert_eq!(Layout::from_json(plain).unwrap().to_json(), plain);
     }
 
     #[test]

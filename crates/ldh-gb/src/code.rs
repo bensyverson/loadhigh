@@ -376,6 +376,9 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
         Op::Shade(s) => crate::text_waits::shade(a, *s)?,
         Op::TextWaitStart(site) => crate::text_waits::start(a, cx.p, *site)?,
         Op::TextWaitStep { site, done } => crate::text_waits::step(a, cx.p, *site, done)?,
+        Op::TextWaitResult { site, tag, index } => {
+            crate::text_waits::result(a, cx.p, *site, tag, index)?
+        }
         Op::Fork { branches } => crate::races::fork(a, cx, branches)?,
         Op::Abort { trails } => crate::races::abort(a, cx, trails)?,
         other => return Err(EmitError::NoRow(format!("{other:?}"))),

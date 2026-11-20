@@ -33,7 +33,7 @@ pub use address::{Address, AddressBase, BadAddress};
 pub use input::{Button, Input, KeyChange, Poke, PokeGroup};
 pub use json::JsonError;
 pub use layout::{
-    BadFieldType, DisplayField, DisplayRead, FieldSpec, FieldType, Layout, LayoutItem,
+    BadFieldType, DisplayField, DisplayRead, FieldSpec, FieldType, FieldWhen, Layout, LayoutItem,
     SCENE_STARTS, ScopedScenes, SoundWriter, TrailAddresses,
 };
 pub use ordered::OrderedMap;

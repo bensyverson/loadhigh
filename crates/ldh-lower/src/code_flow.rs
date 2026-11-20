@@ -87,6 +87,15 @@ impl Lower<'_> {
         t: ldh_ir::lir::BlockId,
         f: ldh_ir::lir::BlockId,
     ) -> Result<(), LowerError> {
+        // A union's variant: `match`'s tests, failing to `f` (matches.rs).
+        if crate::unions::is_union(&value.ty) {
+            let leaves = self.held_leaves(value)?;
+            let (mut next, mut binds) = (Some(f), Vec::new());
+            self.pattern_test(pattern, &leaves, &mut next, &mut binds)?;
+            self.bind(o, &binds)?;
+            self.finish(o, ldh_ir::lir::Term::Goto(t));
+            return Ok(());
+        }
         let ast::PatternKind::Bind(b) = &pattern.kind else {
             return Err(self.unsupported("an `if let` of this pattern", o));
         };

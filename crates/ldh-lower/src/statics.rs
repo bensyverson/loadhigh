@@ -142,19 +142,41 @@ impl Statics {
         };
         // A start value folded to its leaves' numbers, or refused by name
         // (never 0).
-        let starts = |e: Option<&ast::Expr>, n: usize| -> Result<Vec<i64>, LowerError> {
-            let Some(e) = e else { return Ok(vec![0; n]) };
-            crate::composite::fold_leaves_in(p, e, m.refs)
-                .filter(|v| v.len() == n)
-                .map(|v| v.iter().map(|v| v.raw()).collect())
-                .ok_or_else(|| unsupported("a start value it cannot fold to a number", &e.origin))
+        // With none, the type's start: a record's defaults, a union's
+        // first variant (composite.rs ▸ start_leaves).
+        let starts = |e: Option<&ast::Expr>,
+                      t: &ast::Type,
+                      n: usize,
+                      o: &ast::Origin|
+         -> Result<Vec<i64>, LowerError> {
+            let raw = |v: Vec<ldh_tables::Value>| v.iter().map(|v| v.raw()).collect();
+            match e {
+                Some(e) => crate::composite::fold_leaves_in(p, e, m.refs)
+                    .filter(|v| v.len() == n)
+                    .map(raw)
+                    .ok_or_else(|| {
+                        unsupported("a start value it cannot fold to a number", &e.origin)
+                    }),
+                // A slot whose leaves are not its type's (a root field's, a
+                // ring's header) starts at zero.
+                None if crate::composite::leaves(p, t, m.refs).is_none_or(|l| l.len() != n) => {
+                    Ok(vec![0; n])
+                }
+                None => crate::composite::start_leaves(p, t, m.refs)
+                    .filter(|v| v.len() == n)
+                    .map(raw)
+                    .ok_or_else(|| unsupported("a default it cannot fold to a number", o)),
+            }
         };
         let leaves_of = |t: &ast::Type, what: &str, o: &ast::Origin| {
             leaves(p, t, m.refs).ok_or_else(|| unsupported(what, o))
         };
-        // The LIR fields of a slot, one a leaf, named by the field's path.
-        let lir_fields = |name: &str, slot: &Slot, start: &[i64]| -> Vec<Field> {
-            slot.leaves
+        // The LIR fields of a slot, one a leaf, named by the field's path,
+        // then the trace's view of each union payload field in it, by the
+        // tag it waits on (composite.rs ▸ views).
+        let lir_fields = |name: &str, slot: &Slot, start: &[i64], t: &ast::Type| -> Vec<Field> {
+            let mut out: Vec<Field> = slot
+                .leaves
                 .iter()
                 .zip(start)
                 .map(|(l, &start)| Field {
@@ -163,8 +185,25 @@ impl Statics {
                     ty: l.ty,
                     start,
                     traced: l.traced,
+                    when: None,
                 })
-                .collect()
+                .collect();
+            out.extend(
+                crate::composite::views(p, t, m.refs)
+                    .into_iter()
+                    .map(|v| Field {
+                        name: format!("{name}{}", v.path),
+                        offset: slot.offset + v.rel,
+                        ty: v.ty,
+                        start: 0,
+                        traced: true,
+                        when: Some(ldh_ir::FieldWhen {
+                            field: format!("{name}{}", v.tag),
+                            is: v.variant,
+                        }),
+                    }),
+            );
+            out
         };
         // One suspend site per `suspend` each time the code lowering
         // lowers it: an inlined proc's and a task's once per call site.
@@ -235,8 +274,8 @@ impl Statics {
                 offset: a,
                 leaves: lv,
             };
-            let start = starts(d.value.as_ref(), slot.leaves.len())?;
-            var_fields.extend(lir_fields(&d.name, &slot, &start));
+            let start = starts(d.value.as_ref(), &d.ty, slot.leaves.len(), &d.origin)?;
+            var_fields.extend(lir_fields(&d.name, &slot, &start, &d.ty));
             vars.insert(g.0, slot);
         }
         let frames = crate::frames::frames(m, &mut at, page, &mut words);
@@ -274,9 +313,10 @@ impl Statics {
                 // whose start is not its type's zero.
                 let start = match (default, f.root) {
                     (None, Some(ast::RootField::Visible)) => vec![1],
-                    _ => starts(default, slot.leaves.len())?,
+                    _ => starts(default, &f.decl.ty, slot.leaves.len(), &f.decl.origin)?,
                 };
-                lir.extend(lir_fields(&f.decl.name, &slot, &start));
+                // A root field's type is its declared one, never a union.
+                lir.extend(lir_fields(&f.decl.name, &slot, &start, &f.decl.ty));
                 slots.push(slot);
             }
             let counters = crate::repeats::place(p, trail_blocks(&m.kind_trails[ki]), &mut next);
@@ -308,8 +348,8 @@ impl Statics {
                     leaves: lv,
                 };
                 next += size(&slot.leaves);
-                let start = starts(f.default.as_ref(), slot.leaves.len())?;
-                lir.extend(lir_fields(&f.name, &slot, &start));
+                let start = starts(f.default.as_ref(), &f.ty, slot.leaves.len(), &f.origin)?;
+                lir.extend(lir_fields(&f.name, &slot, &start, &f.ty));
                 slots.push(slot);
             }
             let counters = crate::repeats::place(p, trail_blocks(&m.scene_trails[si]), &mut next);

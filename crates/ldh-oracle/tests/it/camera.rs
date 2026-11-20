@@ -360,6 +360,7 @@ fn scroll_registers_and_objects_follow_the_camera() {
                 spec: FieldSpec {
                     address: Address::absolute(at),
                     ty: FieldType::Scalar(Scalar::U8),
+                    when: None,
                 },
             },
         );

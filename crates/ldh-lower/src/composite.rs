@@ -112,6 +112,17 @@ fn push(
                 leaf(ty, format!("{path}[{i}]"), at, false);
             }
         }
+        // A union is its tag, the variant's index, then the largest
+        // payload's bytes (03 ▸ Unions; 06 ▸ Data layout; patterns.md
+        // Errata 126), each byte a leaf of its own so a copy moves them
+        // whatever the variant; the trace sees the payload through its
+        // variant's fields instead ([`views`]).
+        t if crate::unions::is_union(t) => {
+            one(Scalar::U8, path.to_owned(), at);
+            for i in 0..crate::unions::payload_bytes(p, t, refs)? {
+                leaf(Scalar::U8, format!("{path}.#{i}"), at, false);
+            }
+        }
         _ => return None,
     }
     Some(())
@@ -131,12 +142,92 @@ pub(crate) fn size(leaves: &[Leaf]) -> u16 {
     leaves.last().map_or(0, |l| l.rel + l.ty.bytes() as u16)
 }
 
-/// Whether a type is held as more than one leaf, or as a record.
+/// Whether a type is held as more than one leaf, or as a record or union.
 pub(crate) fn is_composite(t: &ast::Type) -> bool {
     matches!(
         t,
         ast::Type::V2 | ast::Type::Vel2 | ast::Type::Record(_) | ast::Type::TileProps
-    )
+    ) || crate::unions::is_union(t)
+}
+
+/// A traced value inside a union's payload, seen through its variant:
+/// its offset from the value's first byte, its type, its path, and the
+/// tag it waits on (that tag's path below the value, and the variant).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct View {
+    pub rel: u16,
+    pub ty: Scalar,
+    pub path: String,
+    pub tag: String,
+    pub variant: u8,
+}
+
+/// The payload fields of every union inside a value of type `t`, for the
+/// trace (06 ▸ Trace format ▸ Unions): each variant's fields at their
+/// offsets past the tag, a nested union's tag among them, waiting on its
+/// own union's tag. A value with no union has none.
+pub(crate) fn views(p: &ast::Program, t: &ast::Type, refs: RefForm) -> Vec<View> {
+    let mut out = Vec::new();
+    views_in(p, t, "", 0, None, refs, &mut out, 16);
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn views_in(
+    p: &ast::Program,
+    t: &ast::Type,
+    path: &str,
+    at: u16,
+    when: Option<(&str, u8)>,
+    refs: RefForm,
+    out: &mut Vec<View>,
+    depth: u8,
+) {
+    let Some(depth) = depth.checked_sub(1) else {
+        return;
+    };
+    let mut push = |rel: u16, ty: Scalar, path: String| {
+        if let Some((tag, variant)) = when {
+            out.push(View {
+                rel,
+                ty,
+                path,
+                tag: tag.to_owned(),
+                variant,
+            });
+        }
+    };
+    match t {
+        ast::Type::Record(r) => {
+            let mut at = at;
+            for f in &p.records[r.index()].fields {
+                let fp = format!("{path}.{}", f.name);
+                views_in(p, &f.ty, &fp, at, when, refs, out, depth);
+                at += leaves(p, &f.ty, refs).map_or(0, |l| size(&l));
+            }
+        }
+        t if crate::unions::is_union(t) => {
+            push(at, Scalar::U8, path.to_owned());
+            let Some(variants) = crate::unions::variants(p, t) else {
+                return;
+            };
+            for (v, fields) in variants.iter().enumerate() {
+                let mut rel = at + 1;
+                for (name, ty) in fields {
+                    let fp = format!("{path}.{name}");
+                    views_in(p, ty, &fp, rel, Some((path, v as u8)), refs, out, depth);
+                    rel += leaves(p, ty, refs).map_or(0, |l| size(&l));
+                }
+            }
+        }
+        _ => {
+            for l in leaves(p, t, refs).into_iter().flatten() {
+                if l.traced {
+                    push(at + l.rel, l.ty, format!("{path}{}", l.path));
+                }
+            }
+        }
+    }
 }
 
 /// Which of `t`'s leaves field `f` of a `t` is.
@@ -179,6 +270,46 @@ pub(crate) fn default_of<'p>(p: &'p ast::Program, d: &ast::DefaultOf) -> Option<
     }
 }
 
+/// What a place of type `t` with no initializer starts as, as its leaves'
+/// values (03 ▸ Records, Revision 203, and Unions, Revision 204; 04 ▸
+/// Power-on, Revision 210): a record's fields at their defaults, else at
+/// their own type's start, recursively; a union as its first variant, its
+/// payload so; anything else zero. None where a default does not fold.
+pub(crate) fn start_leaves(p: &ast::Program, t: &ast::Type, refs: RefForm) -> Option<Vec<Value>> {
+    start_at(p, t, refs, 16)
+}
+
+fn start_at(p: &ast::Program, t: &ast::Type, refs: RefForm, depth: u8) -> Option<Vec<Value>> {
+    let depth = depth.checked_sub(1)?;
+    let field = |ty: &ast::Type, default: Option<&ast::Expr>| match default {
+        Some(d) => fold_leaves_in(p, d, refs),
+        None => start_at(p, ty, refs, depth),
+    };
+    match t {
+        ast::Type::Record(r) => {
+            let mut out = Vec::new();
+            for f in &p.records[r.index()].fields {
+                out.extend(field(&f.ty, f.default.as_ref())?);
+            }
+            Some(out)
+        }
+        ast::Type::Union(u) => {
+            let first = p.unions[u.index()].variants.first();
+            let mut fields = Vec::new();
+            for f in first.map_or(&[][..], |v| &v.fields) {
+                fields.push(field(&f.ty, f.default.as_ref())?);
+            }
+            crate::unions::folded(p, t, 0, &fields, refs)
+        }
+        _ => Some(
+            leaves(p, t, refs)?
+                .iter()
+                .map(|l| Value::new(0, l.ty))
+                .collect(),
+        ),
+    }
+}
+
 /// A constant composite (or scalar) value as its leaves' values: a record
 /// construction or a vector of constants, or a top-level `let` of one.
 pub(crate) fn fold_leaves(p: &ast::Program, e: &ast::Expr) -> Option<Vec<Value>> {
@@ -210,6 +341,13 @@ fn fold_leaves_at(p: &ast::Program, e: &ast::Expr, refs: RefForm, depth: u8) -> 
             items.iter().map(|i| fold(p, i)).collect()
         }
         ExprKind::Default(d) => fold_leaves_at(p, default_of(p, d)?, refs, depth),
+        ExprKind::Variant { variant, payload } if crate::unions::is_union(&e.ty) => {
+            let mut fields = Vec::new();
+            for f in payload {
+                fields.push(fold_leaves_at(p, f, refs, depth)?);
+            }
+            crate::unions::folded(p, &e.ty, variant.index(), &fields, refs)
+        }
         ExprKind::Name(Name::Global(g)) if is_composite(&e.ty) || array_of(&e.ty).is_some() => {
             let d = &p.globals[g.index()];
             if d.mutability == ast::Mutability::Var {

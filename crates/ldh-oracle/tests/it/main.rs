@@ -31,6 +31,7 @@ mod lang_ranges;
 mod lang_repeat;
 mod lang_shifts;
 mod lang_spills;
+mod lang_unions;
 mod lang_vector_ops;
 mod lowered_layouts;
 mod maps;

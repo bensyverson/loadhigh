@@ -39,6 +39,7 @@ pub(crate) fn register_trace(name: &str, lir: &Program, at: u16, n: u32) -> Opti
             spec: FieldSpec {
                 address: Address::absolute(at),
                 ty: FieldType::Scalar(Scalar::U8),
+                when: None,
             },
         },
     );
