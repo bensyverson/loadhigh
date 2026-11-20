@@ -123,7 +123,21 @@ pub(crate) fn build_into(
     rom: &Path,
     passes: &ldh_opt::Passes,
 ) -> Result<Layout, CliError> {
-    build_rom(path, g, checked, rom, passes).map(|b| b.layout)
+    build_rom(path, g, checked, rom, passes, None).map(|b| b.layout)
+}
+
+/// [`build_into`], powering on in scene `start` where it names one
+/// (`ldh test --on rom`'s ROM for a test `in` another scene than the
+/// program's `start`), and the LIR built.
+pub(crate) fn build_lir_into(
+    path: &str,
+    g: &game::Game,
+    checked: &Checked<'_>,
+    rom: &Path,
+    passes: &ldh_opt::Passes,
+    start: Option<&str>,
+) -> Result<(Layout, ldh_ir::lir::Program), CliError> {
+    build_rom(path, g, checked, rom, passes, start).map(|b| (b.layout, b.lir))
 }
 
 /// What [`build_rom`] built: the layout map, the LIR, and the assembly
@@ -134,7 +148,7 @@ pub(crate) struct BuiltRom {
     pub asm: String,
 }
 
-/// [`build_into`], keeping the LIR and the assembly, which `ldh budget`
+/// [`build_lir_into`], keeping the assembly too, which `ldh budget`
 /// reads beside the build's `.map`.
 pub(crate) fn build_rom(
     path: &str,
@@ -142,9 +156,10 @@ pub(crate) fn build_rom(
     checked: &Checked<'_>,
     rom: &Path,
     passes: &ldh_opt::Passes,
+    start: Option<&str>,
 ) -> Result<BuiltRom, CliError> {
     remove_outputs(rom)?;
-    let (lir, mut asm) = lower_and_emit(path, checked, passes)?;
+    let (lir, mut asm) = lower_and_emit_from(path, checked, passes, start)?;
     if let Some(dir) = rom.parent() {
         std::fs::create_dir_all(dir).map_err(|e| io_error(dir, &e))?;
     }
@@ -219,6 +234,18 @@ pub fn lower_and_emit(
     checked: &Checked<'_>,
     passes: &ldh_opt::Passes,
 ) -> Result<(ldh_ir::lir::Program, String), CliError> {
+    lower_and_emit_from(path, checked, passes, None)
+}
+
+/// [`lower_and_emit`], powering on in scene `start` where it names one:
+/// the boot's scene index, which nothing else in the LIR reads (ldh-gb
+/// lifecycle.rs).
+pub fn lower_and_emit_from(
+    path: &str,
+    checked: &Checked<'_>,
+    passes: &ldh_opt::Passes,
+    start: Option<&str>,
+) -> Result<(ldh_ir::lir::Program, String), CliError> {
     // A game the backend refuses is refused before its art is converted,
     // which needs gbcli and the art's files.
     let lir = ldh_lower::lower(checked).map_err(|e| crate::ir::lower_error(path, e))?;
@@ -234,6 +261,18 @@ pub fn lower_and_emit(
         ldh_lower::lower_with_art(checked, &sheets).map_err(|e| crate::ir::lower_error(path, e))?
     };
     ldh_opt::optimize(&mut lir, passes);
+    if let Some(name) = start {
+        lir.start = lir
+            .scenes
+            .iter()
+            .position(|s| s.name == name)
+            .ok_or_else(|| {
+                emit_error(
+                    path,
+                    ldh_gb::EmitError::Lir(format!("no scene {name} to start in")),
+                )
+            })?;
+    }
     let asm = ldh_gb::emit(&lir).map_err(|e| emit_error(path, e))?;
     Ok((lir, asm))
 }

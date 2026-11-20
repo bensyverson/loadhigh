@@ -34,6 +34,12 @@ SOKOBAN = {
     "sprites/crate.png": (16, 16),
     "tiles/cells.png": (8 * 3, 8),
 }
+# 01's Pong (spikes/s4/pong.ldh): `sprite paddle 8x24 (bar)`, `sprite ball
+# 8x8 (dot)`.
+PONG = {
+    "sprites/paddle.png": (8, 24),
+    "sprites/ball.png": (8, 8),
+}
 
 
 def read_png(path):
@@ -77,6 +83,9 @@ class ArtTest(unittest.TestCase):
 
     def test_sokobans_art(self):
         self.check(plat_art.sokoban_art, os.path.join(ROOT, "spikes", "s4", "assets"), SOKOBAN)
+
+    def test_pongs_art(self):
+        self.check(plat_art.pong_art, os.path.join(ROOT, "spikes", "s4", "assets"), PONG)
 
     def test_the_platformers_art(self):
         self.check(plat_art.platformer_art, plat_art.ASSETS, PLATFORMER)

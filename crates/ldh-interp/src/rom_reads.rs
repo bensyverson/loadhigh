@@ -1,24 +1,27 @@
 //! What a test needs of the ROM it runs on beside the interpreter (07 ▸
 //! `ldh test`, `--on rom`): its inputs, its writes as pokes, and its
-//! conditions judged on the compared state, which the layout map names. A
-//! test that reads or does anything else is refused by name before it
-//! runs, never judged on the interpreter's state alone: a read of what
-//! the layout does not place (an untraced var, an array's element, a
-//! ring), a test-only observer the ROM side does not read yet (`shown`,
-//! `played`, `scroll_x_at`), the ROM's measurements (`lag`, `tear`),
-//! `screen`, `sav` and `power_cycle`, a call of game code (07: those run
-//! on the interpreter only), a `fn` call (whose reads are not checked
-//! against the layout), a draw from a random stream, and a test that
-//! starts in another scene than `start`, where the ROM powers on.
+//! conditions judged on the compared state, which the layout map names,
+//! or on what the ROM side observes beside it (observe.rs: `shown`,
+//! `played`, a map cell, `screen`, and `lag` or `tear` compared with a
+//! value in a plain `expect`). A `fn` a condition calls is read through:
+//! its body's reads are the condition's. A test that reads or does
+//! anything else is refused by name before it runs, never judged on the
+//! interpreter's state alone: a read of what the layout does not place (an
+//! untraced var, an array's element, a ring), `scroll_x_at` and
+//! `scroll_y_at`, a measurement anywhere else (a wait cannot be decided by
+//! a value the ROM reads a tick late), a `screen` mask the ROM side does
+//! not know, `sav` and `power_cycle`, a call of game code (07: those run
+//! on the interpreter only), and a draw from a random stream.
 
 use ldh_check::Checked;
 use ldh_ir::ast::{
-    Arg, AssetData, Builtin, BuiltinValue, Callee, Clause, Expr, ExprKind, ForSource, MapCells,
-    Mutability, Name, Place, PlaceBase, PlaceSeg, Program, Stmt, StmtKind, TemplatePart, TestDecl,
-    TestStmt, Type,
+    Arg, Builtin, BuiltinValue, Callee, Clause, Expr, ExprKind, ForSource, Mask, Mutability, Name,
+    Place, PlaceBase, PlaceSeg, Program, Stmt, StmtKind, TemplatePart, TestDecl, TestStmt, Type,
 };
 use ldh_ir::{Layout, LayoutItem};
 
+use crate::harness_show::reads_rom_only;
+use crate::observe::measure_form;
 use crate::test_run::{Located, locate};
 
 /// The first statement of `test` the ROM side cannot run, and why; None
@@ -39,17 +42,8 @@ pub fn rom_refusal(
                 _ => None,
             })
             .collect(),
+        entered: std::cell::RefCell::new(Vec::new()),
     };
-    if let (Some(s), Some(start)) = (test.scene, p.start)
-        && s != start
-    {
-        let why = format!(
-            "it starts in scene {}, and the ROM powers on in {}",
-            p.scenes[s.index()].name,
-            p.scenes[start.index()].name
-        );
-        return Some((locate(checked, &test.origin), why));
-    }
     test.body
         .block
         .iter()
@@ -59,6 +53,8 @@ pub fn rom_refusal(
 struct Reads<'p> {
     p: &'p Program,
     paths: Vec<&'p str>,
+    /// The `fn`s whose bodies were walked (a recursive one is walked once).
+    entered: std::cell::RefCell<Vec<ldh_ir::ast::CallableId>>,
 }
 
 /// A refusal's reason.
@@ -83,6 +79,16 @@ impl Reads<'_> {
                     f == suffix || f.strip_prefix(suffix).is_some_and(|r| r.starts_with('.'))
                 })
         })
+    }
+
+    /// A `fn` a condition calls: its body's reads are the condition's (a
+    /// `fn` writes nothing but its locals).
+    fn fn_reads(&self, id: ldh_ir::ast::CallableId) -> Why {
+        if self.entered.borrow().contains(&id) {
+            return None;
+        }
+        self.entered.borrow_mut().push(id);
+        self.block(&self.p.callables[id.index()].body.block)
     }
 
     fn block(&self, b: &[Stmt]) -> Why {
@@ -111,6 +117,8 @@ impl Reads<'_> {
             StmtKind::Repeat { count, body } => self.expr(count).or_else(|| self.block(body)),
             StmtKind::For { source, body } => self.source(source).or_else(|| self.block(body)),
             StmtKind::Break | StmtKind::Continue => None,
+            // A `fn`'s body, walked for its reads (▸ fn_reads).
+            StmtKind::Return(v) => v.as_ref().and_then(|e| self.expr(e)),
             StmtKind::Call(c) => Some(format!(
                 "it calls {}, game code, which runs on the interpreter only",
                 self.callee(c.callee)
@@ -124,16 +132,30 @@ impl Reads<'_> {
             TestStmt::Set { place, value } => self.place(place).or_else(|| self.expr(value)),
             TestStmt::Press(_) | TestStmt::Release(_) | TestStmt::Seed(_) => None,
             TestStmt::HoldFor { frames, .. } | TestStmt::Tick(frames) => self.expr(frames),
-            TestStmt::HoldUntil { cond, within, .. } => {
-                self.expr(within).or_else(|| self.expr(cond))
-            }
+            TestStmt::HoldUntil { cond, within, .. } => self
+                .expr(within)
+                .or_else(|| in_wait(cond))
+                .or_else(|| self.expr(cond)),
+            TestStmt::Expect(cond) if reads_rom_only(cond) => match measure_form(cond) {
+                Some((_, _, other, _)) => self.expr(other),
+                None => Some(
+                    "a condition on the ROM's measurements other than a comparison of `lag` or \
+                     `tear` with a value, which is all the ROM side judges"
+                        .into(),
+                ),
+            },
             TestStmt::Expect(cond) => self.expr(cond),
-            TestStmt::ExpectWithin { frames, cond } => {
-                self.expr(frames).or_else(|| self.expr(cond))
-            }
-            TestStmt::Screen { .. } => {
-                Some("`screen`, whose ROM side (a screenshot diff) is not built".into())
-            }
+            TestStmt::ExpectWithin { frames, cond } => self
+                .expr(frames)
+                .or_else(|| in_wait(cond))
+                .or_else(|| self.expr(cond)),
+            TestStmt::Screen { masks, .. } => masks.iter().find_map(|m| match m {
+                Mask::Hud => None,
+                Mask::Named(n) if n == "sprites" => None,
+                Mask::Named(n) => Some(format!(
+                    "`screen` masking {n}, which the ROM side does not know"
+                )),
+            }),
             TestStmt::Sav(_) => {
                 Some("`sav`, a battery save, which the ROM side does not load yet".into())
             }
@@ -261,12 +283,9 @@ impl Reads<'_> {
             Name::Builtin(BuiltinValue::Camera) => (!self.placed("camera"))
                 .then(|| "it reads `camera`, which the layout does not place".into()),
             Name::Builtin(b @ (BuiltinValue::Lag | BuiltinValue::Tear)) => Some(format!(
-                "it reads `{}`, the ROM's measurement, which `--on rom` does not read yet",
-                if *b == BuiltinValue::Lag {
-                    "lag"
-                } else {
-                    "tear"
-                }
+                "it reads `{}` outside an `expect`, where the ROM side does not read its \
+                 measurements",
+                measure_word(*b)
             )),
             Name::Builtin(BuiltinValue::Ticks | BuiltinValue::It | BuiltinValue::Map) => None,
             Name::Builtin(_) => Some("it reads a built-in value the layout does not place".into()),
@@ -354,13 +373,10 @@ impl Reads<'_> {
         };
         match c.callee {
             Callee::Builtin(b) => match b {
-                Builtin::Shown | Builtin::Played | Builtin::ScrollXAt | Builtin::ScrollYAt => {
-                    Some(format!(
-                        "it reads `{}`, which the ROM side does not observe yet",
-                        builtin_word(b)
-                    ))
-                }
-                Builtin::TileAt | Builtin::PropsAt => self.map_arg(c).or_else(args),
+                Builtin::ScrollXAt | Builtin::ScrollYAt => Some(format!(
+                    "it reads `{}`, which the ROM side does not observe yet",
+                    builtin_word(b)
+                )),
                 Builtin::Rand(_)
                 | Builtin::Center
                 | Builtin::Settile
@@ -375,6 +391,12 @@ impl Reads<'_> {
                 )),
                 _ => args(),
             },
+            Callee::Fn(id) => self.fn_reads(id).or_else(|| {
+                c.args.iter().find_map(|a| match a {
+                    Arg::Value(x) => self.expr(x),
+                    Arg::Inout(p) => self.place(p),
+                })
+            }),
             Callee::Ring(_) => Some("it reads a ring, which the trace does not carry".into()),
             other => Some(format!(
                 "it calls {}, whose reads ldh does not check against the layout yet",
@@ -382,26 +404,33 @@ impl Reads<'_> {
             )),
         }
     }
+}
 
-    /// `tile_at`'s map: a ROM map's cells are constants; a RAM map's must
-    /// be traced.
-    fn map_arg(&self, c: &ldh_ir::ast::Call) -> Why {
-        let Some(Arg::Value(m)) = c.args.first() else {
-            return None;
-        };
-        let ExprKind::Name(Name::Asset(a)) = m.kind else {
-            return Some(
-                "it reads a map chosen at run time, which the layout does not place".into(),
-            );
-        };
-        let d = &self.p.assets[a.index()];
-        let rom = matches!(&d.data, AssetData::Map(m) if m.storage.cells == MapCells::Rom);
-        (!rom && !self.placed(&format!("maps.{}", d.name))).then(|| {
-            format!(
-                "it reads map {}'s cells, which the layout does not place",
-                d.name
-            )
-        })
+/// A measurement's name as a test writes it.
+fn measure_word(b: BuiltinValue) -> &'static str {
+    if b == BuiltinValue::Lag {
+        "lag"
+    } else {
+        "tear"
+    }
+}
+
+/// A wait on the ROM's measurements, which it reads a tick late
+/// (observe.rs), so cannot decide a wait by: refused, naming the first.
+fn in_wait(cond: &Expr) -> Why {
+    reads_rom_only(cond).then(|| {
+        let which = first_measure(cond).map_or("lag` or `tear", measure_word);
+        format!("`{which}` in a wait, which the ROM side reads a tick late")
+    })
+}
+
+/// The first measurement `e` reads through its operators.
+fn first_measure(e: &Expr) -> Option<BuiltinValue> {
+    match &e.kind {
+        ExprKind::Name(Name::Builtin(b @ (BuiltinValue::Lag | BuiltinValue::Tear))) => Some(*b),
+        ExprKind::Binary { lhs, rhs, .. } => first_measure(lhs).or_else(|| first_measure(rhs)),
+        ExprKind::Unary { operand, .. } => first_measure(operand),
+        _ => None,
     }
 }
 

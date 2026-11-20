@@ -104,14 +104,17 @@ struct RomRow<'a> {
 /// the expects read the same values on both (ldh-interp companion.rs).
 fn rom_status(r: &TestReport) -> Option<&'static str> {
     Some(match r.rom.as_ref()? {
+        // A companion that ran a test to its end judged every statement
+        // only the ROM can (its measurements, `screen`), so a test the
+        // interpreter left at those passes on the ROM.
         RomOutcome::Agreed => match &r.outcome {
-            TestOutcome::Passed => "pass",
+            TestOutcome::Passed | TestOutcome::RomOnly(_) => "pass",
             TestOutcome::Failed(_) => "fail",
-            TestOutcome::RomOnly(_) => "skipped",
             TestOutcome::Stopped { .. } | TestOutcome::Interrupted => "error",
         },
         RomOutcome::Skipped { .. } => "skipped",
         RomOutcome::Diverged { .. } => "diverged",
+        RomOutcome::Failed { .. } => "fail",
         RomOutcome::Error(_) => "error",
     })
 }
@@ -132,12 +135,15 @@ fn fails(status: &str) -> bool {
     rank(status) >= 2
 }
 
-/// The status a row gives: the interpreter's, the ROM's, or the worse.
+/// The status a row gives: the interpreter's, the ROM's, or the worse; a
+/// test the interpreter left `rom-only` takes the ROM's, which judged
+/// what it left.
 fn status(r: &TestReport, on: On) -> &'static str {
     let interp = r.outcome.status().word();
     match (on, rom_status(r)) {
         (On::Interp, _) | (_, None) => interp,
         (On::Rom, Some(rom)) => rom,
+        (On::Both, Some(rom)) if matches!(r.outcome, TestOutcome::RomOnly(_)) => rom,
         (On::Both, Some(rom)) if rank(rom) >= rank(interp) => rom,
         (On::Both, Some(_)) => interp,
     }
@@ -175,6 +181,10 @@ fn rom_row(r: &TestReport) -> Option<RomRow<'_>> {
             row.path = Some(path);
             row.interpreter = Some(interpreter);
             row.rom = Some(rom);
+        }
+        RomOutcome::Failed { at, message } => {
+            row.message = Some(message.clone());
+            row.at = Some(Place::from(at));
         }
         RomOutcome::Error(e) => row.message = Some(e.clone()),
     }

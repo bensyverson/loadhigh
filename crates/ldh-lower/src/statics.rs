@@ -244,6 +244,7 @@ impl Statics {
         let mut rings = crate::rings::place(m, &mut at, page, &mut words)?;
         let mut groups = crate::slot_groups::groups(m)?;
         crate::recycles::place_orders(m, &mut groups, &mut at, page, &mut words);
+        crate::played::place(m, &mut at, page, &mut words);
         let union_start = at.div_ceil(16) * 16;
 
         // The blocks of an owner's trails, whose `repeat`s keep counters.

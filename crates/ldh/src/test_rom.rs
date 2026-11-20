@@ -5,61 +5,220 @@
 //! after every tick. A test's writes between ticks reach the ROM as pokes
 //! of the fields they changed (ldh-oracle steps.rs ▸ pokes_between).
 //! `display`, `measured` and `sound` are left out of the comparison: the
-//! ROM reads them a boundary late (ldh-oracle ▸ run_rom), and no `expect`
-//! the ROM side admits reads them.
+//! ROM reads them a boundary late (ldh-oracle ▸ run_rom).
+//!
+//! What a test reads beside the record (ldh-interp observe.rs) is read
+//! here (test_rom_reads.rs): `played` and a map cell where the ROM stands
+//! (`played` through the byte each `play` sets, `wPlayed_<sfx>`, cleared
+//! before each tick); `shown`, `screen` and `tear` once the tick's frame
+//! has drained, at the next tick's stop, or at one more tick's when the
+//! test ends; `lag` from the frames gbcli counted at the ticks' stops. A
+//! test `in` another scene than `start` runs on a ROM built to power on
+//! there.
 
 use std::path::{Path, PathBuf};
 
 use ldh_gbcli::measure::MeasureError;
-use ldh_interp::{Companion, RomOutcome};
-use ldh_ir::{Button, Layout, TraceRecord};
-use ldh_oracle::gbcli::{Plan, Serve, Steps, Symbols, pokes_between};
+use ldh_interp::{Companion, Measure, Observation, RomOutcome};
+use ldh_ir::{Address, Button, Layout, TraceRecord, ast, lir};
+use ldh_oracle::gbcli::{Plan, Serve, Steps, Symbols, pokes_between, read_memory};
 use ldh_oracle::{FieldValue, Scope, compare};
 
 use crate::build;
 use crate::error::CliError;
+use crate::test_rom_reads::{BGP, Facts, MAPS, MAPS_LEN, agree, judge_measure};
 
-/// The ROM a test run builds and every test's machine on it.
+/// One ROM a test can power on: the scene it starts in, and its reads.
+struct Machine {
+    scene: String,
+    rom: PathBuf,
+    plan: Plan,
+    /// Each sound effect's `played` byte.
+    played: Vec<(String, u16)>,
+    /// The tears not opted in (`hTearUnallowed`), where the program has a
+    /// write queue.
+    tear: Option<u16>,
+    /// The flag a display-off tick sets (`hTickOff`, ldh-gbcli measure).
+    tick_off: Option<u16>,
+}
+
+/// A test's run: its session, the machine, and its last record on the
+/// interpreter's side (the state the ROM holds now, where they agree).
+struct Run {
+    serve: Serve,
+    steps: Steps,
+    machine: usize,
+    last: TraceRecord,
+    ticks: u32,
+    /// The frame (gbcli's VBlanks) at the last tick's stop, and whether
+    /// that tick ran with the display off.
+    frame: i64,
+    off: bool,
+    /// The frames lost so far: each tick's frames past its one, but a
+    /// display-off tick's and the tick's after one, which waits for the
+    /// LCD's first VBlank (`lcd_off`'s, not `lag`'s; 06 ▸ Trace format).
+    lag: i64,
+    /// Reads waiting on a tick's drained frame: the ticks run when read.
+    pending: Vec<(u32, Observation)>,
+}
+
+/// The ROMs a test run builds and every test's machine on them.
 pub struct RomCompanion {
     gbcli: PathBuf,
     work: PathBuf,
-    rom: PathBuf,
     layout: Layout,
-    plan: Plan,
+    machines: Vec<Machine>,
     scope: Scope,
-    /// The running test's session, and its last record on the
-    /// interpreter's side (the state the ROM holds now, where they agree).
-    run: Option<(Serve, Steps, TraceRecord)>,
+    facts: Facts,
+    run: Option<Run>,
     tests: u32,
 }
 
 impl RomCompanion {
     /// The machine for the ROM at `rom` of the game at `path`, its `.sym`
-    /// beside it, laid out as `layout`; gbcli's sessions live in `work`.
+    /// beside it, built as `lir` from `typed`; gbcli's sessions live in
+    /// `work`.
     pub fn new(
         path: &str,
         gbcli: &Path,
         work: &Path,
         rom: &Path,
-        layout: Layout,
+        lir: &lir::Program,
+        typed: &ast::Program,
     ) -> Result<RomCompanion, CliError> {
-        let sym = rom.with_extension("sym");
-        let text = std::fs::read_to_string(&sym).map_err(|e| build::io_error(&sym, &e))?;
-        let plan = Plan::new(&layout, &Symbols::parse(&text))
-            .map_err(|e| crate::measure::harness_error(path, MeasureError::Harness(e)))?;
+        let layout = ldh_lower::layout_map(lir);
         let store = work.join(".gbcli");
         std::fs::create_dir_all(&store).map_err(|e| build::io_error(&store, &e))?;
+        let main = machine(path, rom, lir, &layout)?;
         Ok(RomCompanion {
             gbcli: gbcli.to_owned(),
             work: work.to_owned(),
-            rom: rom.to_owned(),
-            scope: plan.scope(),
+            scope: main.plan.scope(),
             layout,
-            plan,
+            machines: vec![main],
+            facts: Facts::new(lir, typed),
             run: None,
             tests: 0,
         })
     }
+
+    /// Adds the ROM at `rom`, built as `lir` to power on in another scene.
+    pub fn add_start(
+        &mut self,
+        path: &str,
+        rom: &Path,
+        lir: &lir::Program,
+    ) -> Result<(), CliError> {
+        let m = machine(path, rom, lir, &self.layout)?;
+        self.machines.push(m);
+        Ok(())
+    }
+
+    /// Judges the reads waiting on a drained frame where the ROM stands.
+    fn resolve(&mut self) -> Result<(), RomOutcome> {
+        let Some(run) = self.run.as_mut() else {
+            return Ok(());
+        };
+        if run.pending.is_empty() {
+            return Ok(());
+        }
+        let error = |e: ldh_gbcli::HarnessError| RomOutcome::Error(e.to_string());
+        let vram = read_memory(&mut run.serve, MAPS, MAPS_LEN).map_err(error)?;
+        let bgp = read_memory(&mut run.serve, BGP, 1).map_err(error)?[0];
+        let tear = match self.machines[run.machine].tear {
+            Some(at) => {
+                let b = read_memory(&mut run.serve, at, 2).map_err(error)?;
+                i64::from(u16::from_le_bytes([b[0], b[1]]))
+            }
+            None => 0,
+        };
+        for (ticks, o) in std::mem::take(&mut run.pending) {
+            match o {
+                Observation::Shown { text, rows, value } => {
+                    let rom = self.facts.shown(&text, &rows, &vram, bgp);
+                    let path = format!("shown({text:?})");
+                    agree(ticks, &path, value, rom)?;
+                }
+                Observation::Screen { at, cells } => {
+                    for (a, cell) in cells {
+                        let want = self.facts.tile(cell).map_err(|why| RomOutcome::Skipped {
+                            at: Some(at.clone()),
+                            why: format!("`screen` shows {why}"),
+                        })?;
+                        let got = crate::test_rom_reads::at(&vram, a);
+                        if got != Some(want) {
+                            return Err(RomOutcome::Diverged {
+                                tick: ticks,
+                                path: format!("screen's map cell ${a:04X}"),
+                                interpreter: format!("tile {want}"),
+                                rom: got.map_or_else(|| "absent".into(), |t| format!("tile {t}")),
+                            });
+                        }
+                    }
+                }
+                Observation::Measure {
+                    at,
+                    text,
+                    cmp,
+                    other,
+                    measure_left,
+                    ..
+                } => judge_measure(at, &text, "tear", tear, cmp, other, measure_left)?,
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// One more tick with the buttons held and no pokes, so the reads
+    /// waiting on the last tick's drained frame can be made.
+    fn drain_last(&mut self) -> Result<(), RomOutcome> {
+        let Some(run) = self.run.as_mut() else {
+            return Ok(());
+        };
+        if run.pending.is_empty() {
+            return Ok(());
+        }
+        let m = &self.machines[run.machine];
+        let clear: Vec<(u16, u8)> = m.played.iter().map(|&(_, a)| (a, 0)).collect();
+        let held = run.steps.held();
+        run.steps
+            .tick_writing(&mut run.serve, &m.plan, &held, &[], &clear, &[])
+            .map_err(|e| RomOutcome::Error(e.to_string()))?;
+        self.resolve()
+    }
+}
+
+/// A ROM `lir` built at `rom`, its symbols read from the `.sym` beside it.
+fn machine(
+    path: &str,
+    rom: &Path,
+    lir: &lir::Program,
+    layout: &Layout,
+) -> Result<Machine, CliError> {
+    let sym = rom.with_extension("sym");
+    let text = std::fs::read_to_string(&sym).map_err(|e| build::io_error(&sym, &e))?;
+    let symbols = Symbols::parse(&text);
+    let plan = Plan::new(layout, &symbols)
+        .map_err(|e| crate::measure::harness_error(path, MeasureError::Harness(e)))?;
+    let played = lir
+        .memory
+        .symbols
+        .iter()
+        .filter_map(|s| {
+            let sfx = s.name.strip_prefix("wPlayed_")?;
+            Some((sfx.to_owned(), s.address))
+        })
+        .collect();
+    let at = |name: &str| symbols.resolve(&Address::symbol(name, 0)).ok();
+    Ok(Machine {
+        scene: lir.scenes[lir.start].name.clone(),
+        rom: rom.to_owned(),
+        plan,
+        played,
+        tear: at("hTearUnallowed"),
+        tick_off: at(ldh_gbcli::measure::TICK_OFF),
+    })
 }
 
 /// The parts of a record the companion compares: what an `expect` can
@@ -84,12 +243,32 @@ impl Companion for RomCompanion {
     fn begin(&mut self, power_on: &TraceRecord) -> Result<(), RomOutcome> {
         self.end();
         self.tests += 1;
+        let Some(machine) = self.machines.iter().position(|m| m.scene == power_on.scene) else {
+            return Err(RomOutcome::Skipped {
+                at: None,
+                why: format!(
+                    "it starts in scene {}, which no ROM was built to power on in",
+                    power_on.scene
+                ),
+            });
+        };
         let session = format!("test-{}", self.tests);
         let error = |e: ldh_gbcli::HarnessError| RomOutcome::Error(e.to_string());
+        let m = &self.machines[machine];
         let mut serve =
-            Serve::start(&self.gbcli, &self.work, Some((&session, &self.rom))).map_err(error)?;
-        let steps = Steps::start(&mut serve, &self.plan).map_err(error)?;
-        self.run = Some((serve, steps, power_on.clone()));
+            Serve::start(&self.gbcli, &self.work, Some((&session, &m.rom))).map_err(error)?;
+        let steps = Steps::start(&mut serve, &m.plan).map_err(error)?;
+        self.run = Some(Run {
+            serve,
+            steps,
+            machine,
+            last: power_on.clone(),
+            ticks: 0,
+            frame: 0,
+            off: true,
+            lag: 0,
+            pending: Vec::new(),
+        });
         Ok(())
     }
 
@@ -99,31 +278,104 @@ impl Companion for RomCompanion {
         before: &TraceRecord,
         after: &TraceRecord,
     ) -> Result<(), RomOutcome> {
-        let Some((serve, steps, last)) = self.run.as_mut() else {
+        let Some(run) = self.run.as_mut() else {
             return Err(RomOutcome::Error("no ROM session".into()));
         };
-        let pokes = pokes_between(&self.plan, last, before)
+        let m = &self.machines[run.machine];
+        let pokes = pokes_between(&m.plan, &run.last, before)
             .map_err(|why| RomOutcome::Skipped { at: None, why })?;
-        let rom = steps
-            .tick(serve, &self.plan, held, &pokes)
+        let clear: Vec<(u16, u8)> = m.played.iter().map(|&(_, a)| (a, 0)).collect();
+        let reads: Vec<u16> = m.tick_off.into_iter().collect();
+        let stop = run
+            .steps
+            .tick_writing(&mut run.serve, &m.plan, held, &pokes, &clear, &reads)
             .map_err(|e| RomOutcome::Error(e.to_string()))?;
-        *last = after.clone();
-        let c = compare(&[compared(after)], &[compared(&rom)], &self.scope, "rom");
+        run.last = after.clone();
+        // The first tick's frames are power-on's; a tick lit after a
+        // display-off one waits for the LCD's first VBlank.
+        let off = stop.reads.first().is_some_and(|&b| b != 0);
+        if run.ticks > 0 && !off && !run.off {
+            run.lag += (stop.frame - run.frame - 1).max(0);
+        }
+        run.ticks += 1;
+        run.off = off;
+        run.frame = stop.frame;
+        let c = compare(
+            &[compared(after)],
+            &[compared(&stop.record)],
+            &self.scope,
+            "rom",
+        );
         // An empty comparison would agree with anything.
         if c.fields == 0 {
             return Err(RomOutcome::Error(
                 "the layout names no field the interpreter traces".into(),
             ));
         }
-        match c.first() {
-            None => Ok(()),
-            Some(d) => Err(RomOutcome::Diverged {
+        if let Some(d) = c.first() {
+            return Err(RomOutcome::Diverged {
                 tick: d.tick,
                 path: d.path.clone(),
                 interpreter: shown(d.interpreter.as_ref()),
                 rom: shown(d.other.as_ref()),
-            }),
+            });
         }
+        self.resolve()
+    }
+
+    fn observe(&mut self, ticks: u32, o: Observation) -> Result<(), RomOutcome> {
+        let Some(run) = self.run.as_mut() else {
+            return Err(RomOutcome::Error("no ROM session".into()));
+        };
+        let error = |e: ldh_gbcli::HarnessError| RomOutcome::Error(e.to_string());
+        match o {
+            Observation::Played { sfx, value } => {
+                let m = &self.machines[run.machine];
+                let Some(&(_, at)) = m.played.iter().find(|(s, _)| *s == sfx) else {
+                    return Err(RomOutcome::Error(format!("no `played` byte for {sfx}")));
+                };
+                let rom = read_memory(&mut run.serve, at, 1).map_err(error)?[0] != 0;
+                agree(ticks, &format!("played({sfx})"), value, rom)
+            }
+            Observation::Tile {
+                map,
+                col,
+                row,
+                kind,
+            } => {
+                let rom = self
+                    .facts
+                    .map_kind(&mut run.serve, &map, col, row)
+                    .map_err(|why| RomOutcome::Skipped { at: None, why })?;
+                if u16::from(rom) == kind {
+                    return Ok(());
+                }
+                Err(RomOutcome::Diverged {
+                    tick: ticks,
+                    path: format!("{map}'s cell ({col}, {row})"),
+                    interpreter: format!("kind {kind}"),
+                    rom: format!("kind {rom}"),
+                })
+            }
+            Observation::Measure {
+                at,
+                text,
+                which: Measure::Lag,
+                cmp,
+                other,
+                measure_left,
+            } => judge_measure(at, &text, "lag", run.lag, cmp, other, measure_left),
+            o => {
+                run.pending.push((ticks, o));
+                Ok(())
+            }
+        }
+    }
+
+    fn finish(&mut self) -> Result<(), RomOutcome> {
+        let out = self.drain_last();
+        self.end();
+        out
     }
 
     fn end(&mut self) {
@@ -131,7 +383,7 @@ impl Companion for RomCompanion {
     }
 }
 
-/// The ROM `ldh test --on rom` built for a run, in a folder removed when
+/// The ROMs `ldh test --on rom` built for a run, in a folder removed when
 /// the run ends: its machine, or the backend's refusal, which each test
 /// then reports by name (never a pass).
 pub struct RomBuild {
@@ -159,9 +411,10 @@ impl Drop for RomBuild {
 }
 
 /// Builds the game at `path` (loaded as `g`, checked as `checked`) as
-/// `ldh build` does, into a scratch folder. A construct the backend
-/// refuses (`unsupported`) is the run's refusal; any other failure (no
-/// gbcli, art it cannot convert) is the verb's error.
+/// `ldh build` does, into a scratch folder, and once more powering on in
+/// each other scene a test starts in. A construct the backend refuses
+/// (`unsupported`) is the run's refusal; any other failure (no gbcli, art
+/// it cannot convert) is the verb's error.
 pub fn build_for_tests(
     path: &str,
     g: &crate::game::Game,
@@ -176,23 +429,42 @@ pub fn build_for_tests(
         work: work.clone(),
         built: Err(String::new()),
     };
-    match build::build_into(path, g, checked, &rom, &ldh_opt::Passes::default()) {
-        Ok(layout) => {
-            out.built = Ok(RomCompanion::new(
-                path,
-                &build::gbcli(),
-                &work,
-                &rom,
-                layout,
-            )?);
-        }
-        Err(e) if e.code == ldh_help::ErrorCode::Unsupported => {
-            out.built = Err(format!(
+    let passes = ldh_opt::Passes::default();
+    let refused = |e: CliError| -> Result<String, CliError> {
+        if e.code == ldh_help::ErrorCode::Unsupported {
+            Ok(format!(
                 "the backend does not build the program: {}",
                 e.message
-            ));
+            ))
+        } else {
+            Err(e)
         }
-        Err(e) => return Err(e),
+    };
+    let (_, lir) = match build::build_lir_into(path, g, checked, &rom, &passes, None) {
+        Ok(built) => built,
+        Err(e) => {
+            out.built = Err(refused(e)?);
+            return Ok(out);
+        }
+    };
+    let Some(typed) = checked.runnable() else {
+        return Ok(out);
+    };
+    let mut companion = RomCompanion::new(path, &build::gbcli(), &work, &rom, &lir, typed)?;
+    let mut scenes: Vec<&str> = typed
+        .tests
+        .iter()
+        .filter_map(|t| t.scene)
+        .map(|s| typed.scenes[s.index()].name.as_str())
+        .filter(|s| *s != lir.scenes[lir.start].name)
+        .collect();
+    scenes.sort_unstable();
+    scenes.dedup();
+    for (i, scene) in scenes.into_iter().enumerate() {
+        let at = work.join(format!("start-{i}.gb"));
+        let (_, lir) = build::build_lir_into(path, g, checked, &at, &passes, Some(scene))?;
+        companion.add_start(path, &at, &lir)?;
     }
+    out.built = Ok(companion);
     Ok(out)
 }

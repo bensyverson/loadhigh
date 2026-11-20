@@ -18,7 +18,7 @@ use ldh_ir::ast::{Expr, ExprKind, Stmt, StmtKind, TestStmt};
 use ldh_tables::RandStream;
 
 use crate::Interp;
-use crate::companion::{Companion, RomOutcome};
+use crate::companion::{Companion, Observation, RomOutcome};
 use crate::error::{Fault, Limit, RunError, Unsupported};
 use crate::exec::{Exec, Outcome, Running};
 use crate::harness_show::{reads_rom_only, sides};
@@ -104,10 +104,67 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
     /// a test it ran whole; None when none ran.
     pub fn finish_rom(&mut self) -> Option<RomOutcome> {
         if let Some(rom) = self.rom.take() {
+            let end = rom.finish();
             rom.end();
-            return Some(RomOutcome::Agreed);
+            return Some(end.err().unwrap_or(RomOutcome::Agreed));
         }
         self.rom_end.take()
+    }
+
+    /// Hands the companion what the test read that the record does not
+    /// carry; the first it cannot match ends its run.
+    fn forward(&mut self, list: Vec<Observation>) {
+        let Some(rom) = self.rom.as_deref_mut() else {
+            return;
+        };
+        for o in list {
+            if let Err(end) = rom.observe(self.ticks, o) {
+                rom.end();
+                self.rom = None;
+                self.rom_end = Some(end);
+                return;
+            }
+        }
+    }
+
+    /// Runs `f` logging what it reads for the companion, then hands that
+    /// on (observe.rs).
+    fn observing<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        if self.rom.is_none() {
+            return f(self);
+        }
+        self.interp.world.observed = Some(Vec::new());
+        let out = f(self);
+        let list = self.interp.world.observed.take().unwrap_or_default();
+        self.forward(list);
+        out
+    }
+
+    /// A ROM-only statement beside a companion, which judges it there.
+    fn rom_judged(&mut self, st: &'a Stmt, o: Observation) -> Result<(), Halt> {
+        self.forward(vec![o]);
+        self.rom_only(st)
+    }
+
+    /// `expect lag OP v` beside a companion: `v` read now, the ROM's
+    /// measurement compared with it there (observe.rs ▸ measure_form;
+    /// rom_reads.rs refuses any other form before the test runs).
+    fn measure(&mut self, st: &'a Stmt, cond: &'a Expr, env: &mut Env) -> Result<(), Halt> {
+        let Some((which, cmp, other, measure_left)) = crate::observe::measure_form(cond) else {
+            return self.rom_only(st);
+        };
+        let at = self.text(other);
+        let v = self.eval(other, env)?.int(at);
+        let other = v.map_err(|f| Halt::Stop(self.between(f)))?;
+        let o = Observation::Measure {
+            at: locate(self.checked, &st.origin),
+            text: self.text(cond).to_owned(),
+            which,
+            cmp,
+            other,
+            measure_left,
+        };
+        self.rom_judged(st, o)
     }
 
     /// The test's run's warnings so far, a power cycle's included.
@@ -249,6 +306,9 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
                 let n = self.count(frames, env)?;
                 self.ticks_of(n)
             }
+            TestStmt::Expect(cond) if reads_rom_only(cond) && self.rom.is_some() => {
+                self.measure(st, cond, env)
+            }
             TestStmt::Expect(cond) | TestStmt::ExpectWithin { cond, .. }
                 if reads_rom_only(cond) =>
             {
@@ -265,6 +325,12 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
             TestStmt::ExpectWithin { frames, cond } => {
                 let n = self.count(frames, env)?;
                 self.within(cond, n, env, true)
+            }
+            TestStmt::Screen { masks, .. } if self.rom.is_some() => {
+                let cells =
+                    crate::observe::screen_cells(&self.interp.model, &self.interp.world, masks);
+                let at = locate(self.checked, &st.origin);
+                self.rom_judged(st, Observation::Screen { at, cells })
             }
             TestStmt::Screen { .. } => self.rom_only(st),
             TestStmt::Seed(n) => {
@@ -310,10 +376,12 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
         env: &mut Env,
     ) -> Result<(), Halt> {
         let at = crate::model::origin_text(&self.checked.program, &st.origin);
-        let mut exec = self.exec();
-        let wrote = exec.typed_place(place, env, 0).and_then(|p| {
-            let v = exec.value(value, env, 0)?;
-            exec.write(&p, v, env, at)
+        let wrote = self.observing(|h| {
+            let mut exec = h.exec();
+            exec.typed_place(place, env, 0).and_then(|p| {
+                let v = exec.value(value, env, 0)?;
+                exec.write(&p, v, env, at)
+            })
         });
         wrote.map_err(|f| Halt::Stop(self.between(f)))
     }
@@ -378,7 +446,7 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
     }
 
     fn eval(&mut self, e: &'a Expr, env: &mut Env) -> Result<Val, Halt> {
-        let v = self.exec().value(e, env, 0);
+        let v = self.observing(|h| h.exec().value(e, env, 0));
         v.map_err(|f| Halt::Stop(self.between(f)))
     }
 
@@ -388,7 +456,7 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
     fn judge(&mut self, cond: &'a Expr, env: &mut Env) -> Result<Judged<'a>, Halt> {
         let (v, sides) = match &cond.kind {
             ExprKind::Binary { lhs, rhs, .. } => {
-                let got = self.exec().binary_sides(cond, env, 0);
+                let got = self.observing(|h| h.exec().binary_sides(cond, env, 0));
                 let (v, l, r) = got.map_err(|f| Halt::Stop(self.between(f)))?;
                 let mut sides = vec![(&**lhs, l)];
                 sides.extend(r.map(|r| (&**rhs, r)));

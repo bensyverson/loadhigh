@@ -111,8 +111,15 @@ impl<'a> Exec<'_, 'a> {
             (Builtin::Len, [Val::Array(items)]) => {
                 Ok(Val::Num(Value::new(items.len() as i64, result()?)))
             }
-            (Builtin::PropsAt, [m, cx, cy]) => self.props_at(m, cx.int(at)?, cy.int(at)?, at),
-            (Builtin::TileAt, [m, cx, cy]) => self.tile_at(m, cx.int(at)?, cy.int(at)?, at),
+            (Builtin::PropsAt | Builtin::TileAt, [m, cx, cy]) => {
+                let (cx, cy) = (cx.int(at)?, cy.int(at)?);
+                self.observe_cell(m, cx, cy, at);
+                if b == Builtin::TileAt {
+                    self.tile_at(m, cx, cy, at)
+                } else {
+                    self.props_at(m, cx, cy, at)
+                }
+            }
             (Builtin::Restore, [slot]) => self.restore_slot(slot, at),
             (Builtin::HasSave, [slot]) => self.has_save(slot, at),
             _ => Err(Unsupported::new("this built-in call", at).into()),

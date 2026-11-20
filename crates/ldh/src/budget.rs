@@ -136,7 +136,7 @@ pub fn budget_verb(a: &BudgetArgs) -> Result<Output, CliError> {
     let checked = game::check(path, &g)?;
     let work = Work::new();
     let rom = work.0.join("game.gb");
-    let built = build::build_rom(path, &g, &checked, &rom, &a.passes)?;
+    let built = build::build_rom(path, &g, &checked, &rom, &a.passes, None)?;
     let map_file = rom.with_extension("map");
     let map = std::fs::read_to_string(&map_file).map_err(|e| build::io_error(&map_file, &e))?;
     let profile = g.target.profile();

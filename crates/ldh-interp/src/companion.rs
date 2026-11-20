@@ -7,7 +7,11 @@
 //! field at every tick, an `expect` that reads only compared state (what
 //! rom_reads.rs admits) has the same value on both, so the interpreter's
 //! verdict is the ROM's; the first tick they differ ends the companion's
-//! run as a divergence, naming the tick and the field.
+//! run as a divergence, naming the tick and the field. What a condition
+//! reads that the record does not carry (`shown`, `played`, a map cell)
+//! reaches the companion as an [`Observation`] with the interpreter's
+//! answer, matched the same way; the statements only the ROM judges (its
+//! measurements, `screen`) reach it as observations it judges itself.
 
 use ldh_ir::{Button, Layout, TraceRecord};
 
@@ -32,6 +36,87 @@ pub enum RomOutcome {
     },
     /// The companion could not run it (the harness failed).
     Error(String),
+    /// A statement only the ROM judges (its measurements, `screen`) was
+    /// false there: the statement and what it found.
+    Failed { at: Located, message: String },
+}
+
+/// What a test read that the record does not carry, handed to the
+/// companion as the test reads it (observe.rs): each with the
+/// interpreter's value for the companion to match, or for a ROM-only
+/// statement what the ROM must judge. `ticks` in [`Companion::observe`]
+/// is the ticks run when it was read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Observation {
+    /// `shown(text)`: each screen row's map cells, as the interpreter's
+    /// screen reads them, and its answer. The ROM's answer is its cells'
+    /// tiles there once the tick's frame has drained, and not faded blank.
+    Shown {
+        text: String,
+        rows: Vec<Vec<Option<u16>>>,
+        value: bool,
+    },
+    /// `played(sfx)` and the interpreter's answer: a `play` of it ran in
+    /// the tick just run.
+    Played { sfx: String, value: bool },
+    /// A map cell `tile_at` or `props_at` read, and the tile kind the
+    /// interpreter found there.
+    Tile {
+        map: String,
+        col: u16,
+        row: u16,
+        kind: u16,
+    },
+    /// `screen "file" masking …`: the screen's cells the comparison
+    /// covers and what the interpreter's screen holds in each.
+    Screen {
+        at: Located,
+        cells: Vec<(u16, Option<crate::screen::Cell>)>,
+    },
+    /// `expect lag OP v` or `expect tear OP v` (either way round): the
+    /// measurement, the comparison as written and the other side's value.
+    Measure {
+        at: Located,
+        text: String,
+        which: Measure,
+        cmp: Cmp,
+        other: i64,
+        measure_left: bool,
+    },
+}
+
+/// The ROM's measurements a test reads (07 ▸ `ldh test`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Measure {
+    /// The frames the ROM lost since the test's first tick.
+    Lag,
+    /// The drain stops that tore a group not opted in, since power-on.
+    Tear,
+}
+
+/// A comparison's operator.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cmp {
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+impl Cmp {
+    /// Whether `a OP b` holds.
+    pub fn holds(self, a: i64, b: i64) -> bool {
+        match self {
+            Cmp::Eq => a == b,
+            Cmp::Ne => a != b,
+            Cmp::Lt => a < b,
+            Cmp::Le => a <= b,
+            Cmp::Gt => a > b,
+            Cmp::Ge => a >= b,
+        }
+    }
 }
 
 /// The other machine: the host builds it once and the test runner starts
@@ -53,6 +138,25 @@ pub trait Companion {
         before: &TraceRecord,
         after: &TraceRecord,
     ) -> Result<(), RomOutcome>;
+
+    /// What the test read after `ticks` ticks that the record does not
+    /// carry. An `Err` ends the test's run here; a companion that reads
+    /// none skips the test.
+    fn observe(&mut self, ticks: u32, o: Observation) -> Result<(), RomOutcome> {
+        let _ = (ticks, o);
+        Err(RomOutcome::Skipped {
+            at: None,
+            why: "it reads what this machine does not observe".into(),
+        })
+    }
+
+    /// The test's body ended: an observation still waiting on the ROM
+    /// (one read once a tick's frame has drained) is judged, then the run
+    /// stops.
+    fn finish(&mut self) -> Result<(), RomOutcome> {
+        self.end();
+        Ok(())
+    }
 
     /// The test ended; whatever runs it may stop.
     fn end(&mut self) {}

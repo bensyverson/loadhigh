@@ -173,6 +173,9 @@ pub struct World<'a> {
     /// The sound effects a `play` requested in the tick running or just
     /// run, what a test's `played` reads (07 ▸ `ldh test`).
     pub played: Vec<ldh_ir::ast::AssetId>,
+    /// While a test's condition is judged beside a companion, what it
+    /// read that the record does not carry (observe.rs); None otherwise.
+    pub observed: Option<Vec<crate::companion::Observation>>,
     pub ticks: u32,
     pub held: Buttons,
     pub prev: Buttons,

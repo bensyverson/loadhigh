@@ -24,6 +24,10 @@ spikes/s4/assets/: sprites/crate.png (16x16: box) and tiles/cells.png (24x8:
 wall, floor, target), so `ldh build` and `ldh test --on rom` build it. Its
 `sprite hero 16x16 (down, up, side)` reads the scroller's hero.png, whose
 first three frames it takes.
+
+And 01's Pong with its tests (spikes/s4/pong.ldh), beside them:
+sprites/paddle.png (8x24: bar) and ball.png (8x8: dot), so `ldh test --on
+rom` builds it.
 """
 
 import os
@@ -151,7 +155,15 @@ def sokoban_art(assets=SCROLLER_ASSETS):
     tiles(SOKOBAN_TILES, assets, "cells.png")
 
 
+def pong_art(assets=SCROLLER_ASSETS):
+    out = os.path.join(assets, "sprites")
+    os.makedirs(out, exist_ok=True)
+    sheet("paddle.png", 1, 8, 24, out=out)
+    sheet("ball.png", 1, 8, 8, out=out)
+
+
 if __name__ == "__main__":
     platformer_art()
     scroller_art()
     sokoban_art()
+    pong_art()

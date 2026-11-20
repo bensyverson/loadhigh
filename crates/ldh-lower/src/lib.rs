@@ -49,6 +49,7 @@ mod operands;
 mod parts;
 mod pinned;
 mod places;
+mod played;
 mod points;
 mod program;
 mod protocols;

@@ -60,8 +60,6 @@ fn passes_on_both(game: &str, want: &[(&str, &str, &str)]) {
     );
 }
 
-const SHOWN: &str = "`shown`";
-
 #[test]
 fn the_frozen_pong_has_no_tests_and_builds() {
     let Some(bin) = gbcli() else {
@@ -87,9 +85,28 @@ fn the_platformer_passes_on_both() {
             ("F3", "pass", ""),
             ("F4", "pass", ""),
             ("F5", "pass", ""),
-            ("F6", "skipped", SHOWN),
-            ("F7", "skipped", SHOWN),
+            ("F6", "pass", ""),
+            ("F7", "pass", ""),
             ("F8", "pass", ""),
+        ],
+    );
+}
+
+/// 01's Pong with its tests (leaf N9UfZG): P2 to P7 start `in Play`,
+/// which the title powers on before, so they run on a ROM built to power
+/// on in Play; P1 reads `shown`, P4 `played`.
+#[test]
+fn pong_with_tests_passes_on_both() {
+    passes_on_both(
+        "spikes/s4/pong.ldh",
+        &[
+            ("P1", "pass", ""),
+            ("P2", "pass", ""),
+            ("P3", "pass", ""),
+            ("P4", "pass", ""),
+            ("P5", "pass", ""),
+            ("P6", "pass", ""),
+            ("P7", "pass", ""),
         ],
     );
 }
@@ -99,12 +116,12 @@ fn sokoban_passes_on_both() {
     passes_on_both(
         "spikes/s4/sokoban.ldh",
         &[
-            ("S1", "skipped", SHOWN),
+            ("S1", "pass", ""),
             ("S2", "pass", ""),
-            ("S3", "skipped", "`played`"),
+            ("S3", "pass", ""),
             ("S4", "pass", ""),
             ("S5", "pass", ""),
-            ("S6", "skipped", SHOWN),
+            ("S6", "pass", ""),
         ],
     );
 }
@@ -117,12 +134,12 @@ fn prerelease_the_scroller_passes_on_both() {
         "spikes/s4/scroller.ldh",
         &[
             ("X1", "pass", ""),
-            ("X2", "skipped", "`screen`"),
-            ("X3", "skipped", "map level1's cells"),
+            ("X2", "pass", ""),
+            ("X3", "pass", ""),
             ("X4", "pass", ""),
             ("X5", "pass", ""),
             ("X6", "pass", ""),
-            ("X7", "skipped", "`lag`"),
+            ("X7", "pass", ""),
         ],
     );
 }
@@ -163,9 +180,15 @@ fn a_mutant_rom_is_reported_as_a_divergence_with_its_tick_and_field() {
     if let Err(e) = ldh_gbcli::build_asm(&bin, &work.join("build"), &asm, &rom) {
         panic!("{e:?}");
     }
-    let layout = ldh_lower::layout_map(&lir);
-    let mut companion =
-        ldh::test_rom::RomCompanion::new("g.ldh", &bin, &work, &rom, layout).unwrap();
+    let mut companion = ldh::test_rom::RomCompanion::new(
+        "g.ldh",
+        &bin,
+        &work,
+        &rom,
+        &lir,
+        mchecked.runnable().unwrap(),
+    )
+    .unwrap();
     let parses = parse(COUNTER);
     let checked = ldh_check::check(&parses);
     let options = TestOptions {

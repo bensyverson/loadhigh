@@ -188,6 +188,7 @@ impl<'a> Exec<'_, 'a> {
     ) -> R<Val> {
         let glyphs = self.glyphs(t, env, base)?;
         let is = crate::screen::shown(self.model, self.world, &glyphs);
+        crate::observe::shown(self.model, self.world, &glyphs, is);
         Ok(Val::Num(Value::new(i64::from(is), Scalar::Bool)))
     }
 
@@ -221,6 +222,8 @@ impl<'a> Exec<'_, 'a> {
         let Val::Asset(id) = self.value(s, env, base)? else {
             return Err(crate::error::Unsupported::new(crate::value::MISTYPED, at).into());
         };
-        Ok(Val::Num(Value::bool(self.world.played.contains(&id))))
+        let is = self.world.played.contains(&id);
+        crate::observe::played(self.model, self.world, id, is);
+        Ok(Val::Num(Value::bool(is)))
     }
 }

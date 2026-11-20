@@ -255,3 +255,7 @@ ldh-gb's multi-byte rows (add, subtract, compare) walk a value's bytes in a carr
 ## 2026-11-19 — A long cut body fails ldh-oracle's boundary as a hang
 
 ldh-oracle gives each tick boundary 10 frames (crates/ldh-oracle/src/gbcli/plan.rs ▸ BOUNDARY_FRAMES), and a `cut` keeps the LCD off for as long as its body and the landing take, which 04 §7 allows. A body whose camera move makes the streamer catch up 16 columns of a 32-row ring kept the LCD off about 7 frames, so with the blank frame after LCD-on the boundary failed as `budget_exhausted … never held`, which reads like a hang; the ROM was in MainSleep, running (leaf `qSWJH8`). Read `wTicks` and LCDC frame by frame with `gbcli run --frames 1` before hunting a loop, and keep a cut test's body small.
+
+## 2026-11-19 — gbcli counts two frames for the tick after a display-off tick
+
+At `ldh test --on rom`'s tick stops, gbcli's frame count steps by 2 for the tick after a display-off tick (power-on's first tick, a scene's first): the LCD comes on mid-frame and the tick waits for its first VBlank. Counting frames past one per tick as `lag` read 1 on the scroller's X7, which no gameplay tick lost (leaf `N9UfZG`); the ROM side reads `hTickOff` at each stop and leaves out that tick and the display-off one. Separately, a mutant ROM meant to diverge at a `tile_at` read diverges at `maps.<m>.r<r>c<c>` first when the map is `ram`: the layout traces a `ram` map's cells, so only an `edits` map's (or an untraced) cell is read beside the record.

@@ -22,6 +22,7 @@ var lives: u8 = 3
 var hidden: u8 = 0
 var log: u8[4]
 fn twice(n: u8) -> u8 { return n * 2 }
+fn peek() -> u8 { return twice(hidden) }
 actor Hero 8x8 {
   hp: u8 = 3
   secret: u8 = 0
@@ -54,8 +55,8 @@ fn refusal(test: &str) -> Option<(u32, String)> {
     rom_refusal(&checked, &typed.tests[0], &layout).map(|(at, why)| (at.line, why))
 }
 
-/// The line of a test's statement: the test starts on line 20.
-const BODY: u32 = 21;
+/// The line of a test's statement: the test starts on line 21.
+const BODY: u32 = 22;
 
 fn refused(test: &str, line: u32, why: &str) {
     match refusal(test) {
@@ -112,56 +113,101 @@ fn an_array_element_is_refused_both_read_and_written() {
     );
 }
 
+/// Leaf N9UfZG: the ROM side observes `shown` and `played`, reads its
+/// measurements and compares its screen, so none is refused any more (it
+/// refused each before the ROM side read them).
 #[test]
-fn the_test_only_observers_and_measurements_are_refused_by_name() {
-    refused(
+fn the_test_only_observers_and_measurements_run_on_the_rom() {
+    for test in [
         "test T \"t\" {\n  expect played(boop)\n}\n",
-        BODY,
-        "`played`",
-    );
-    refused(
         "test T \"t\" {\n  expect within 2: shown(\"HI\")\n}\n",
-        BODY,
-        "`shown`",
-    );
-    refused(
         "test T \"t\" {\n  tick 1\n  expect lag == 0\n}\n",
-        BODY + 1,
-        "`lag`",
+        "test T \"t\" {\n  tick 1\n  expect tear <= lives\n}\n",
+        "test T \"t\" {\n  tick 1\n  expect 0 == tear\n}\n",
+        "test T \"t\" {\n  screen \"a.png\" masking sprites, hud\n}\n",
+        "test T \"t\" {\n  screen \"a.png\"\n}\n",
+    ] {
+        assert_eq!(refusal(test), None, "{test}");
+    }
+}
+
+/// A measurement is read a boundary late on the ROM (the drain that
+/// tears runs after the tick's stop), so only a plain `expect` comparing
+/// it with a value that reads no other measurement is judged there; a
+/// wait on it, or a condition of another shape, is refused by name.
+#[test]
+fn a_measurement_outside_a_plain_comparison_is_refused_by_name() {
+    refused(
+        "test T \"t\" {\n  expect within 2: lag == 0\n}\n",
+        BODY,
+        "`lag` in a wait",
     );
     refused(
-        "test T \"t\" {\n  tick 1\n  expect tear == 0\n}\n",
-        BODY + 1,
-        "`tear`",
+        "test T \"t\" {\n  hold right until tear == 0 within 3\n}\n",
+        BODY,
+        "`tear` in a wait",
+    );
+    refused(
+        "test T \"t\" {\n  expect lag == 0 && lives == 3\n}\n",
+        BODY,
+        "a comparison of `lag` or `tear` with a value",
+    );
+    refused(
+        "test T \"t\" {\n  expect lag == tear\n}\n",
+        BODY,
+        "a comparison of `lag` or `tear` with a value",
+    );
+    refused(
+        "test T \"t\" {\n  let l = lag\n}\n",
+        BODY,
+        "`lag` outside an `expect`",
+    );
+}
+
+/// `screen`'s masks the ROM side knows: `sprites` (the comparison is of
+/// the background's cells, which no sprite covers) and `hud`; any other
+/// is refused by name.
+#[test]
+fn a_screen_mask_the_rom_side_does_not_know_is_refused_by_name() {
+    refused(
+        "test T \"t\" {\n  screen \"a.png\" masking edits\n}\n",
+        BODY,
+        "masking edits",
     );
 }
 
 #[test]
-fn screen_and_power_cycle_are_refused_by_name() {
-    refused(
-        "test T \"t\" {\n  screen \"a.png\" masking sprites\n}\n",
-        BODY,
-        "`screen`",
-    );
+fn power_cycle_and_a_line_scroll_are_refused_by_name() {
     refused("test T \"t\" {\n  power_cycle\n}\n", BODY, "`power_cycle`");
-}
-
-#[test]
-fn a_fn_call_in_a_condition_is_refused_by_name() {
     refused(
-        "test T \"t\" {\n  expect twice(lives) == 6\n}\n",
+        "test T \"t\" {\n  expect scroll_x_at(3) == 0\n}\n",
         BODY,
-        "`twice`",
+        "`scroll_x_at`",
     );
 }
 
+/// Leaf N9UfZG: a `fn` a condition calls is read through, its body's
+/// reads checked as the condition's, through the `fn`s it calls (Sokoban's
+/// S1 tests `all(crates, on_target(it.cell))`); it was refused whatever
+/// it read.
 #[test]
-fn a_test_in_another_scene_than_start_is_refused() {
-    refused(
-        "test T \"t\" in Other {\n  tick 1\n}\n",
-        BODY - 1,
-        "starts in scene Other",
+fn a_fn_call_in_a_condition_is_judged_by_its_bodys_reads() {
+    assert_eq!(
+        refusal("test T \"t\" {\n  expect twice(lives) == 6\n}\n"),
+        None
     );
+    refused(
+        "test T \"t\" {\n  expect peek() == 0\n}\n",
+        BODY,
+        "var hidden",
+    );
+}
+
+/// Leaf N9UfZG: a test `in` another scene runs on a ROM built to power on
+/// there, as the interpreter's run does (it was refused).
+#[test]
+fn a_test_in_another_scene_than_start_is_not_refused() {
+    assert_eq!(refusal("test T \"t\" in Other {\n  tick 1\n}\n"), None);
 }
 
 /// A plain statement of the body is judged as a test statement is: a

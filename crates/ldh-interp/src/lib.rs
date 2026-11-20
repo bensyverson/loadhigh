@@ -56,6 +56,7 @@ mod memory;
 mod menu;
 mod model;
 mod oam;
+mod observe;
 mod parts;
 mod place;
 mod queue;
@@ -95,13 +96,14 @@ mod wlog;
 pub use art::{Art, ConvertedImage, FrameObject};
 pub use change::Placement;
 pub use check_game::check_game;
-pub use companion::{Companion, RomOutcome};
+pub use companion::{Cmp, Companion, Measure, Observation, RomOutcome};
 pub use const_check::{constant_faults, constant_faults_within};
 pub use error::{DebugCheck, Limit, OPTIONAL_VALUE, OverflowOp, REFUSED, RunError, Unsupported};
 pub use exec::STEPS_PER_TICK;
 pub use frame::Framebuffer;
 pub use raster::Bands;
 pub use rom_reads::rom_refusal;
+pub use screen::Cell;
 pub use session::{
     Control, DEFAULT_LOGIC_TICKS, Keys, RunEnd, RunOptions, Session, Verdict, drive, key_changes,
     play, run_verdict,
@@ -367,6 +369,7 @@ pub(crate) fn blank_world<'a>(
         groups: lifecycle::empty_groups(model),
         spawn_order: Vec::new(),
         played: Vec::new(),
+        observed: None,
         ticks: 0,
         held: Buttons::default(),
         prev: Buttons::default(),

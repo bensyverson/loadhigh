@@ -143,25 +143,37 @@ pub fn shown(model: &Model<'_>, world: &World<'_>, t: &[char]) -> bool {
     if world.screen.shift >= 3 {
         return false;
     }
+    visible_rows(model, world).iter().any(|(_, row)| {
+        let cells: Vec<Option<char>> = row.iter().map(|&a| world.screen.at(a)).collect();
+        holds(&cells, t)
+    })
+}
+
+/// Each screen row, top to bottom: whether the fixed layer covers it, and
+/// the hardware map cell each of its columns shows, as [`shown`] reads
+/// them (None past the hardware maps).
+pub fn visible_rows(model: &Model<'_>, world: &World<'_>) -> Vec<(bool, Vec<Option<u16>>)> {
     let p = model.profile();
     let (w, h) = (p.screen.width_tiles, p.screen.height_tiles);
     let fixed = fixed_rows(model, world, h);
     let (cx, cy) = camera_tiles(world, p.screen.tile_px);
-    (0..h).any(|row| {
-        let cells: Vec<Option<char>> = (0..w)
-            .map(|col| {
-                let a = if fixed[usize::from(row)] {
-                    p.maps.cell_address(1, col, row)
-                } else {
-                    let c = (cx + col) % p.maps.width_tiles;
-                    let r = (cy + row) % p.maps.height_tiles;
-                    p.maps.cell_address(0, c, r)
-                };
-                world.screen.at(a)
-            })
-            .collect();
-        holds(&cells, t)
-    })
+    (0..h)
+        .map(|row| {
+            let f = fixed[usize::from(row)];
+            let cells = (0..w)
+                .map(|col| {
+                    if f {
+                        p.maps.cell_address(1, col, row)
+                    } else {
+                        let c = (cx + col) % p.maps.width_tiles;
+                        let r = (cy + row) % p.maps.height_tiles;
+                        p.maps.cell_address(0, c, r)
+                    }
+                })
+                .collect();
+            (f, cells)
+        })
+        .collect()
 }
 
 /// Whether `t` is a run of `cells`; an empty `t` is in any row.

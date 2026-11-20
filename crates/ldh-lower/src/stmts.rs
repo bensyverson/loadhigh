@@ -109,6 +109,7 @@ impl Lower<'_> {
             .count()
             + 1;
         let n = u8::try_from(n).map_err(|_| self.unsupported("a 256th sound effect", o))?;
+        crate::played::mark(self, o, id)?;
         if crate::effects::sounds(self.m.p, id) {
             self.op(o, Op::Play(n));
         }

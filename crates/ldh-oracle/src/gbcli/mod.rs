@@ -17,7 +17,7 @@ pub use ldh_gbcli::{
     FoundProtocol, HarnessError, Serve, build_deadline, build_sources, check_protocol,
 };
 pub use plan::Plan;
-pub use steps::{Steps, pokes_between};
+pub use steps::{Steps, Stop, pokes_between, read_memory};
 pub use symbols::Symbols;
 
 use gbcli_protocol::Op;
@@ -84,7 +84,21 @@ pub(super) fn boundary_record(
     keys: Vec<gbcli_protocol::KeyEvent>,
     pokes: &[ldh_ir::Poke],
 ) -> Result<TraceRecord, HarnessError> {
-    let result = serve.call(Op::Run(plan.boundary(tick, keys, pokes)?))?;
+    let args = plan.boundary(tick, keys, pokes)?;
+    boundary_run(serve, plan, tick, args).map(|(r, _, _)| r)
+}
+
+/// A boundary's run of `args` decoded, the frame its stop fell in
+/// (gbcli's VBlanks since power-on), and the values of the reads `args`
+/// adds past the plan's.
+pub(super) fn boundary_run(
+    serve: &mut Serve,
+    plan: &Plan,
+    tick: u32,
+    args: gbcli_protocol::RunArgs,
+) -> Result<(TraceRecord, i64, Vec<i64>), HarnessError> {
+    let result = serve.call(Op::Run(args))?;
+    let frame = result.stop.as_ref().map_or(0, |s| s.time.frame);
     let log = result.audio.as_ref().and_then(|a| a.log.as_deref());
     let sound = plan.sound_writes(log.unwrap_or_default());
     let values = result
@@ -100,7 +114,8 @@ pub(super) fn boundary_record(
             })
         })
         .collect::<Result<Vec<i64>, _>>()?;
-    let mut record = plan.decode(&values)?;
+    let extra = values.get(plan.read_count()..).unwrap_or_default().to_vec();
+    let mut record = plan.decode(values.get(..plan.read_count()).unwrap_or(&values))?;
     record.sound = sound.filter(|w| !w.is_empty());
-    Ok(record)
+    Ok((record, frame, extra))
 }

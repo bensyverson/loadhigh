@@ -164,6 +164,22 @@ impl<'a> Exec<'_, 'a> {
         ))
     }
 
+    /// A test's read of map `m`'s cell, logged for the companion while it
+    /// judges (observe.rs); a cell off the map reads no memory.
+    pub(crate) fn observe_cell(&mut self, m: &Val, cx: i64, cy: i64, at: &str) {
+        let Val::Asset(a) = m else { return };
+        if self.world.observed.is_none() {
+            return;
+        }
+        let kind = match self.grid(*a, at) {
+            Ok(grid) => at_cell(grid, cx, cy).flatten(),
+            Err(_) => None,
+        };
+        if let Some(kind) = kind {
+            crate::observe::tile(self.model, self.world, *a, (cx, cy), kind);
+        }
+    }
+
     /// `tile_at(m, cx, cy)`: the cell's tile kind; a cell outside the map
     /// is a precondition the interpreter checks (05).
     pub(crate) fn tile_at(&self, m: &Val, cx: i64, cy: i64, at: &str) -> R<Val> {

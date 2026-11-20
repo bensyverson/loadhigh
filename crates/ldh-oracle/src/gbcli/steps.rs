@@ -7,10 +7,10 @@
 
 use std::collections::BTreeSet;
 
-use gbcli_protocol::Op;
+use gbcli_protocol::{Op, ViewArgs, ViewKind, WriteArg, WriteKind};
 use ldh_ir::{Button, Poke, TraceRecord};
 
-use super::{HarnessError, Plan, Serve, boundary_record, keys};
+use super::{HarnessError, Plan, Serve, boundary_run, keys};
 use crate::compare::{FieldValue, flatten, owner_of};
 
 /// A ROM run's position: the next tick and the buttons held into it.
@@ -39,13 +39,72 @@ impl Steps {
         held: &[Button],
         pokes: &[Poke],
     ) -> Result<TraceRecord, HarnessError> {
+        self.tick_writing(serve, plan, held, pokes, &[], &[])
+            .map(|s| s.record)
+    }
+
+    /// [`Steps::tick`], with `raw` bytes written after the pokes (a byte
+    /// the harness clears before each tick, which no layout path names)
+    /// and the bytes at `reads` read at the stop besides the plan's,
+    /// and the frame the tick's stop fell in.
+    pub fn tick_writing(
+        &mut self,
+        serve: &mut Serve,
+        plan: &Plan,
+        held: &[Button],
+        pokes: &[Poke],
+        raw: &[(u16, u8)],
+        reads: &[u16],
+    ) -> Result<Stop, HarnessError> {
         let now: BTreeSet<Button> = held.iter().copied().collect();
         let events = keys::changes(&self.held, &now);
-        let record = boundary_record(serve, plan, self.tick, events, pokes)?;
+        let mut args = plan.boundary(self.tick, events, pokes)?;
+        args.writes.extend(raw.iter().map(|&(at, v)| WriteArg {
+            kind: WriteKind::Poke,
+            target: format!("${at:04X}"),
+            bytes: vec![v],
+        }));
+        args.read
+            .extend(reads.iter().map(|a| format!("[${a:04X}]")));
+        let (record, frame, extra) = boundary_run(serve, plan, self.tick, args)?;
         self.held = now;
         self.tick += 1;
-        Ok(record)
+        let reads = extra.into_iter().map(|v| v as u8).collect();
+        Ok(Stop {
+            record,
+            frame,
+            reads,
+        })
     }
+
+    /// The buttons held into the next tick.
+    pub fn held(&self) -> Vec<Button> {
+        self.held.iter().copied().collect()
+    }
+}
+
+/// A tick's stop: the state after it, and the frame (gbcli's VBlanks
+/// since power-on) the stop fell in.
+#[derive(Clone, Debug)]
+pub struct Stop {
+    pub record: TraceRecord,
+    pub frame: i64,
+    /// The bytes `tick_writing` was asked to read, in order.
+    pub reads: Vec<u8>,
+}
+
+/// `len` bytes from `at` where the ROM stands, as gbcli's `view memory`
+/// reads them; a byte never written reads as its power-on value (VRAM a
+/// program never wrote).
+pub fn read_memory(serve: &mut Serve, at: u16, len: u32) -> Result<Vec<u8>, HarnessError> {
+    let mut args = ViewArgs::new(ViewKind::Memory);
+    args.addr = Some(format!("${at:04X}"));
+    args.len = Some(len);
+    args.allow_uninit = true;
+    let body = serve.call(Op::View(args))?;
+    body.memory
+        .map(|m| m.bytes)
+        .ok_or_else(|| HarnessError::Pipe(format!("`view memory` at ${at:04X} read nothing")))
 }
 
 /// The pokes that carry the compared changes from `prev` to `now`, two

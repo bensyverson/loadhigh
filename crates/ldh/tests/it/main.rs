@@ -45,6 +45,7 @@ mod rv76_fixes;
 mod rv76_probes;
 mod std_sequencer;
 mod test_on_rom;
+mod test_on_rom_reads;
 mod unit_args;
 mod unit_check;
 mod unit_envelope;
