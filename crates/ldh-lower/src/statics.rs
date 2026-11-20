@@ -142,18 +142,28 @@ pub(crate) struct Statics {
     pub snapshots: HashMap<ast::Origin, Slot>,
 }
 
-/// Places `bytes` at `*at`, never across a page, and moves past it.
+/// What `*at` holds once a placement ran past the address space: WRAM
+/// ends at $DFFF, so no real placement ends here, and [`Statics::new`]
+/// refuses a program whose placements reach it.
+const PAST_END: u16 = u16::MAX;
+
+/// Places `bytes` at `*at`, never across a page, and moves past it. A
+/// placement past the address space leaves `*at` at [`PAST_END`] instead
+/// of wrapping.
 pub(crate) fn place(at: &mut u16, bytes: u16, page: u16) -> u16 {
-    if bytes > 1 && *at / page != (*at + bytes - 1) / page {
-        *at = (*at / page + 1) * page;
-    }
-    let a = *at;
-    *at += bytes;
-    a
+    let from = u32::from(*at);
+    let (bytes, page) = (u32::from(bytes), u32::from(page));
+    let a = if bytes > 1 && from / page != (from + bytes - 1) / page {
+        (from / page + 1) * page
+    } else {
+        from
+    };
+    *at = u16::try_from(a + bytes).unwrap_or(PAST_END);
+    u16::try_from(a).unwrap_or(PAST_END)
 }
 
 impl Statics {
-    pub fn new(m: &Model<'_>, page: u16, wram_start: u16) -> Result<Self, LowerError> {
+    pub fn new(m: &Model<'_>, page: u16, wram: ldh_target::Region) -> Result<Self, LowerError> {
         let p = m.p;
         let unsupported = |what: &str, o: &ast::Origin| LowerError::Unsupported {
             what: what.to_owned(),
@@ -264,7 +274,8 @@ impl Statics {
             });
         }
         let suspend_bytes = sites.div_ceil(8).max(1);
-        let mut at = wram_start;
+        let mut at = wram.start();
+        let half = wram.start() + wram.len() / 2;
         let mut words = Vec::new();
         let mut word = |name: String, bytes: u16, at: &mut u16| {
             let address = place(at, bytes, page);
@@ -362,12 +373,18 @@ impl Statics {
         }
         let frames = crate::frames::frames(m, &mut at, page, &mut words);
         let task_frames = crate::frames::task_frames(m, &mut at, page, &mut words);
-        let snapshots = crate::snapshots::place(m, &mut at, page, &mut words);
+        let snapshots = crate::snapshots::place(m, &mut at, page, half, &mut words);
         let mut rings = crate::rings::place(m, &mut at, page, &mut words)?;
         let mut groups = crate::slot_groups::groups(m)?;
         crate::recycles::place_orders(m, &mut groups, &mut at, page, &mut words);
         crate::played::place(m, &mut at, page, &mut words);
         crate::sprite_looks::place(m, &mut at, page, &mut words);
+        if at == PAST_END {
+            return Err(LowerError::Unsupported {
+                what: "a program whose state overruns WRAM".into(),
+                at: String::new(),
+            });
+        }
         let union_start = at.div_ceil(16) * 16;
 
         // The blocks of an owner's trails, whose `repeat`s keep counters.

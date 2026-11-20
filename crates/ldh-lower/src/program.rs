@@ -62,7 +62,7 @@ fn lower_once(
     let windows = crate::text_box::windows(&m)?;
     // A kind no scene can spawn has no trails (model.rs), so every spawn
     // the code lowering meets has a slot group (code_waits.rs ▸ spawn).
-    let statics = Statics::new(&m, page, profile.wram.start())?;
+    let statics = Statics::new(&m, page, profile.wram)?;
     let camera = (statics.camera.as_ref())
         .map(|_| crate::camera::camera(&m, profile, &shown))
         .transpose()?;

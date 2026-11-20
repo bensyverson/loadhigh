@@ -22,6 +22,9 @@
 //! any other place it can name is unchanged by a body that never waits,
 //! whose every statement, and every statement of what it calls, is one
 //! whose effects the rewrite sees ([`plain`]) and none of which writes it.
+//! That in-place read also leans on the checker's D-EXCLUSIVITY, which
+//! refuses a walked array written through an `inout` alias of it: the
+//! rewrite sees no write through a parameter's name.
 //! Every other walk first copies the array, once, into a hidden `let`
 //! (its binder's origin [`Hidden::Snapshot`]), and walks the copy, which
 //! is the ruled snapshot whatever the body does:

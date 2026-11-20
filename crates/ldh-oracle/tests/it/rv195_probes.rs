@@ -2,7 +2,7 @@
 //! rewrite cannot show nothing writes it), b21be672 (a raster entry
 //! re-raising STAT) and d46532a5 (a nested union's payload).
 
-use crate::rv114_probes::{must_agree, ticks};
+use crate::rv114_probes::{agrees_or_is_refused, must_agree, ticks};
 
 /// The lowered program of `source`, which must check.
 fn lowered(name: &str, source: &str) -> Result<ldh_ir::lir::Program, String> {
@@ -420,7 +420,6 @@ start S
 /// add with overflow", statics.rs:147) and in a release `ldh build` stop
 /// as "malformed LIR: wSnap0 crosses $D000", a compiler defect.
 #[test]
-#[ignore = "red: rv195 F2"]
 fn rv195_snapshot_buffers_past_wram_are_refused() {
     for n in [5, 9] {
         let r = std::panic::catch_unwind(|| lowered("rv195-wram", &many_walks(n)));
@@ -437,7 +436,6 @@ fn rv195_snapshot_buffers_past_wram_are_refused() {
 /// an array of nested unions walked and indexed, and a scene field and
 /// an actor field holding them, changing every frame.
 #[test]
-#[ignore = "red: rv195 F3"]
 fn rv195_nested_union_payloads_agree() {
     must_agree(
         "rv195-nest",
@@ -492,7 +490,6 @@ start S
 /// The actor field of the probe above alone, set from a `var` of the
 /// nested union each frame.
 #[test]
-#[ignore = "red: rv195 F3"]
 fn rv195_nested_union_in_an_actor_field_agrees() {
     must_agree(
         "rv195-nest-actor",
@@ -529,15 +526,14 @@ start S
     );
 }
 
-/// Why the actor field diverges: the layout's order of the actor's
-/// union paths. ldh-oracle plan.rs ▸ Plan::new marks as a tag only the
-/// last field before a payload whose path is the tag's, and decode.rs
-/// keys the tags it saw by path alone; an actor's fields are sorted by
-/// offset (statics.rs, `lir.sort_by_key(|f| f.offset)`), so variant N's
-/// twin `h.m` lands after L's `h.m` and before L's `h.m.r.*`, takes the
-/// tag mark, and L's payload never finds its tag present.
+/// Why the actor field diverged: an actor's fields are sorted by offset
+/// (statics.rs, `lir.sort_by_key(|f| f.offset)`), so variant N's twin
+/// `h.m` lands between L's `h.m` and L's `h.m.r.*`. ldh-oracle's plan
+/// marked as a tag the last earlier field at a payload's tag path, which
+/// was N's twin, and decode never saw L's tag. Each payload now names its
+/// own tag, so the ROM's bytes decode to the variant they hold, whichever
+/// order the layout lists the twins in.
 #[test]
-#[ignore = "red: rv195 F3"]
 fn rv195_actor_twin_tag_order() {
     let src = r"game Rv195NestOrder { target: dmg, edition: 1 }
 union In { A(a: u8), B(b: u16, c: u8) }
@@ -556,34 +552,55 @@ start S
 ";
     let lir = lowered("rv195-nest-order", src).expect("lowers");
     let layout = ldh_lower::layout_map(&lir);
-    let order: Vec<String> = layout
-        .fields()
-        .filter(|(p, _)| p.starts_with("actors.H[0].h"))
-        .map(|(p, s)| {
-            let chain: Vec<String> = s
-                .when
-                .as_ref()
-                .map(|w| w.chain().map(|(f, i)| format!("{f}={i}")).collect())
-                .unwrap_or_default();
-            format!("{p} @{:?} when {}", s.address, chain.join(","))
-        })
-        .collect();
-    let ms: Vec<usize> = order
+    let sym: String = lir
+        .memory
+        .symbols
         .iter()
-        .enumerate()
-        .filter(|(_, l)| l.starts_with("actors.H[0].h.m @"))
-        .map(|(i, _)| i)
+        .map(|s| format!("00:{:04X} {}\n", s.address, s.name))
         .collect();
-    let first_r = order
-        .iter()
-        .position(|l| l.starts_with("actors.H[0].h.m.r.tag") && l.contains("actors.H[0].h=0"))
-        .expect("L's r.tag");
-    // Red while a twin `h.m` sits between L's `h.m` and L's payload.
-    assert!(
-        !ms.iter().any(|&i| i > ms[0] && i < first_r),
-        "{}",
-        order.join("\n")
-    );
+    let syms = ldh_oracle::gbcli::Symbols::parse(&sym);
+    let plan = ldh_oracle::gbcli::Plan::new(&layout, &syms).expect("plans");
+    for (outer, extra) in [(0u8, None), (2, Some(("h.q", 2)))] {
+        // `h`, `h.m` = X, `r.tag`, `r.inner` = B (b: 35, c: 5), N's `q`.
+        let mut memory = std::collections::BTreeMap::new();
+        for (at, v) in [
+            (0xC03Eu16, outer),
+            (0xC03F, 0),
+            (0xC040, 7),
+            (0xC041, 1),
+            (0xC042, 35),
+            (0xC044, 5),
+            (0xC045, 2),
+        ] {
+            memory.insert(at, v);
+        }
+        let mut values: Vec<i64> = Vec::new();
+        for (_, spec) in layout.fields() {
+            let at = syms.resolve(&spec.address).expect("resolves");
+            let width = match &spec.ty {
+                ldh_ir::FieldType::Scalar(s) => s.bytes(),
+                ldh_ir::FieldType::Enum(_) => 1,
+            };
+            values
+                .extend((0..width as u16).map(|i| i64::from(*memory.get(&(at + i)).unwrap_or(&0))));
+        }
+        // The kind byte `$live` reads: nonzero, bit 7 clear.
+        values.resize(plan.read_count(), 1);
+        let rec = plan.decode(&values).expect("decodes");
+        let h = &rec.actors[0].fields;
+        let get = |p: &str| h.get(p).copied();
+        assert_eq!(get("h"), Some(i64::from(outer)), "{h:?}");
+        assert_eq!(get("h.m"), Some(0), "{h:?}");
+        assert_eq!(get("h.m.r.tag"), Some(7), "{h:?}");
+        assert_eq!(get("h.m.r.inner"), Some(1), "{h:?}");
+        assert_eq!(get("h.m.r.inner.b"), Some(35), "{h:?}");
+        assert_eq!(get("h.m.r.inner.c"), Some(5), "{h:?}");
+        assert_eq!(
+            extra.map(|(p, _)| get(p)),
+            extra.map(|(_, v)| Some(v)),
+            "{h:?}"
+        );
+    }
 }
 
 /// The same union in a scene field and a `var`, no actor.
@@ -627,10 +644,13 @@ start S
 /// not off WRAM's halves (ldh-gb lib.rs ▸ WRAMX), which glyphs.rs and
 /// sprites.rs keep their wide buffers clear of.
 #[test]
-#[ignore = "red: rv195 F1"]
 fn rv195_snapshot_buffers_that_fit_wram_build() {
-    for n in 1..=3 {
-        must_agree(&format!("rv195-wram{n}"), &many_walks(n), &ticks(2));
+    must_agree("rv195-wram1", &many_walks(1), &ticks(2));
+    // Two walks' 4 KiB and the 2 KiB array fit 8 KiB only if no buffer
+    // wasted space below $D000; three, 8 KiB with the state, cannot. Each
+    // builds and agrees or is refused by name, never a malformed LIR.
+    for n in 2..=3 {
+        agrees_or_is_refused(&format!("rv195-wram{n}"), &many_walks(n), &ticks(2), "WRAM");
     }
 }
 
@@ -652,4 +672,33 @@ start S
 ",
         walk.repeat(n)
     )
+}
+
+/// Plan::place chooses the field a poke writes among twins of one path
+/// by the tags the record holds: an actor holding N's nested union, whose
+/// `h.m.r.*` twins sit under L's tag and N's, takes the poke at N's.
+#[test]
+fn rv195_poke_into_an_actors_twin_nested_union_agrees() {
+    must_agree(
+        "rv195-nest-poke",
+        r"game Rv195NestPoke { target: dmg, edition: 1 }
+union In { A(a: u8), B(b: u16, c: u8) }
+record R { tag: u8, inner: In }
+union Mid { X(r: R), Y(i: In), Z }
+union Out { L(m: Mid), M(i: In, k: u8), N(m: Mid, q: u8) }
+actor H 8x8 {
+  h: Out
+  loop {
+    h = .N(m: .X(r: R(tag: 1, inner: .B(b: 5, c: 6))), q: 2)
+    loop { yield }
+  }
+}
+scene S {
+  spawn H
+  loop { yield }
+}
+start S
+",
+        r#"{"ticks": 8, "keys": [], "pokes": [[3, [["actors.H[0].h.m.r.tag", 9], ["actors.H[0].h.m.r.inner.c", 33], ["actors.H[0].h.q", 7]]]]}"#,
+    );
 }

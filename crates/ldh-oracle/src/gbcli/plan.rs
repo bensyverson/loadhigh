@@ -98,6 +98,27 @@ pub(super) fn layout(why: impl Into<String>) -> HarnessError {
     HarnessError::Layout(why.into())
 }
 
+/// The index of the tag a payload's link at `field` names, given the
+/// links `above` it in the payload's chain. Twins of one path (a nested
+/// union under two outer variants) may share an address, so they are told
+/// apart by the links above them: the tag is the latest
+/// field at `field` whose own links all appear in `above`, the most
+/// specific such one. A layout whose chains do not repeat the outer links
+/// (a hand-written one) names no twin, so the latest field at `field`.
+fn tag_index(fields: &[FieldRead], field: &str, above: &[(&str, u8)]) -> Option<usize> {
+    let at = |f: &FieldRead| f.path == field;
+    let under = |f: &FieldRead| {
+        f.when
+            .as_ref()
+            .is_none_or(|w| w.chain().all(|l| above.contains(&l)))
+    };
+    let own = |f: &FieldRead| f.when.as_ref().map_or(0, |w| w.chain().count());
+    (0..fields.len())
+        .filter(|&i| at(&fields[i]) && under(&fields[i]))
+        .max_by_key(|&i| (own(&fields[i]), i))
+        .or_else(|| (0..fields.len()).rev().find(|&i| at(&fields[i])))
+}
+
 /// Whether the record has a place for `path`.
 fn known_path(path: &str) -> bool {
     const PREFIXES: [&str; 6] = [
@@ -167,14 +188,14 @@ impl Plan {
                         )));
                     }
                     if let Some(w) = &spec.when {
-                        for (field, _) in w.chain() {
-                            let Some(tag) = fields.iter_mut().rev().find(|f| f.path == field)
-                            else {
+                        let links: Vec<(&str, u8)> = w.chain().collect();
+                        for (k, &(field, _)) in links.iter().enumerate() {
+                            let Some(i) = tag_index(&fields, field, &links[..k]) else {
                                 return Err(layout(format!(
                                     "`{path}` waits on `{field}`, which no field before it names"
                                 )));
                             };
-                            tag.tag = true;
+                            fields[i].tag = true;
                         }
                     }
                     fields.push(FieldRead {

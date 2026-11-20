@@ -30,6 +30,7 @@ pub(crate) fn place(
     m: &Model<'_>,
     at: &mut u16,
     page: u16,
+    half: u16,
     words: &mut Vec<Symbol>,
 ) -> HashMap<Origin, Slot> {
     let mut out = HashMap::new();
@@ -45,6 +46,15 @@ pub(crate) fn place(
                 return;
             };
             let bytes = size(&lv).max(1);
+            // The emitter keeps a section on one side of WRAM's second 4 KB
+            // (ldh-gb's WRAMX), which only a buffer wider than a page can
+            // straddle.
+            if bytes > page {
+                let start = u32::from(*at).div_ceil(u32::from(page)) * u32::from(page);
+                if start < u32::from(half) && start + u32::from(bytes) > u32::from(half) {
+                    *at = half;
+                }
+            }
             let address = place_at(at, bytes, page);
             words.push(Symbol {
                 name: format!("wSnap{}", out.len()),
