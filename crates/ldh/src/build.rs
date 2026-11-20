@@ -123,8 +123,28 @@ pub(crate) fn build_into(
     rom: &Path,
     passes: &ldh_opt::Passes,
 ) -> Result<Layout, CliError> {
+    build_rom(path, g, checked, rom, passes).map(|b| b.layout)
+}
+
+/// What [`build_rom`] built: the layout map, the LIR, and the assembly
+/// the ROM was built from (the placed one, for a banked game).
+pub(crate) struct BuiltRom {
+    pub layout: Layout,
+    pub lir: ldh_ir::lir::Program,
+    pub asm: String,
+}
+
+/// [`build_into`], keeping the LIR and the assembly, which `ldh budget`
+/// reads beside the build's `.map`.
+pub(crate) fn build_rom(
+    path: &str,
+    g: &game::Game,
+    checked: &Checked<'_>,
+    rom: &Path,
+    passes: &ldh_opt::Passes,
+) -> Result<BuiltRom, CliError> {
     remove_outputs(rom)?;
-    let (lir, asm) = lower_and_emit(path, checked, passes)?;
+    let (lir, mut asm) = lower_and_emit(path, checked, passes)?;
     if let Some(dir) = rom.parent() {
         std::fs::create_dir_all(dir).map_err(|e| io_error(dir, &e))?;
     }
@@ -144,7 +164,10 @@ pub(crate) fn build_into(
             Ok(crate::build_banks::Banked::Unmeasured)
         };
         match banked {
-            Ok(crate::build_banks::Banked::Built(m)) => made = *m,
+            Ok(crate::build_banks::Banked::Built(m, placed)) => {
+                made = *m;
+                asm = placed;
+            }
             Ok(crate::build_banks::Banked::Overflow(e)) | Err(e) => refused = Some(e),
             Ok(crate::build_banks::Banked::Unmeasured) => {
                 refused = Some(crate::build_rom0::refusal(
@@ -166,7 +189,7 @@ pub(crate) fn build_into(
     let layout = ldh_lower::layout_map(&lir);
     let file = rom.with_extension("layout.json");
     std::fs::write(&file, layout.to_json()).map_err(|e| io_error(&file, &e))?;
-    Ok(layout)
+    Ok(BuiltRom { layout, lir, asm })
 }
 
 /// Where game `g`'s manifest stands, `file:line:col`, which a diagnostic

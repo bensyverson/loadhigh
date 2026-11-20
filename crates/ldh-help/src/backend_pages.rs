@@ -6,7 +6,7 @@ use crate::verb::{Class, Flag, VerbPage, Worked, exit};
 
 /// `--passes LIST`: ldh-opt's passes over the LIR, for `ldh ir`, `ldh
 /// build` and `ldh measure` alike.
-fn passes_flag() -> Flag {
+pub(crate) fn passes_flag() -> Flag {
     Flag {
         name: "--passes LIST",
         help: "the optimization passes run on the LIR: all (default), none, or \

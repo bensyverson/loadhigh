@@ -446,6 +446,19 @@ fn build_has_a_page_with_one_worked_example() {
     assert_eq!(v["class"], "act");
 }
 
+/// `ldh budget --help`: a built ROM's bytes against its layout (leaf
+/// NL5BTy).
+#[test]
+fn budget_has_a_page_with_one_worked_example() {
+    assert_eq!(page(&["budget"]).text(), golden("verb-budget.txt"));
+    let v = serde_json::to_value(page(&["budget"])).unwrap();
+    assert_eq!(v["class"], "read");
+    assert_eq!(
+        Verb::Budget.flags_not_built(),
+        ["--oam", "--vram", "--writes", "--cycles"]
+    );
+}
+
 /// `ldh measure --help`: the cycle figure on a built ROM (leaf IWNaTi).
 #[test]
 fn measure_has_a_page_with_one_worked_example() {

@@ -24,6 +24,7 @@
 )]
 
 mod backend_pages;
+mod budget_page;
 mod code_page;
 mod error;
 mod error_code;

@@ -66,7 +66,7 @@ pub enum Place {
 }
 
 /// The banked layout: each scene's bank and each unit's place, and every
-/// bank's bytes (`ldh budget` reads these).
+/// bank's bytes as the plan counts them (`ldh budget` reads the map's).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BankPlan {
     /// Scene `s`'s bank, mapped while it is the current scene.

@@ -28,6 +28,7 @@ pub enum Command {
     Ir(IrArgs),
     Build(crate::build::BuildArgs),
     Measure(crate::measure::MeasureArgs),
+    Budget(crate::budget::BudgetArgs),
     /// A verb of 07 that this `ldh` has not built.
     NotBuilt(Verb),
 }
@@ -165,6 +166,7 @@ pub fn parse(args: &[OsString]) -> Result<Command, UsageError> {
         Verb::Ir => ir(rest),
         Verb::Build => crate::build::parse(rest).map(Command::Build),
         Verb::Measure => crate::measure::parse(rest).map(Command::Measure),
+        Verb::Budget => crate::budget::parse(rest).map(Command::Budget),
         // Every built verb has an arm above; an unbuilt one returned early.
         _ => Ok(Command::NotBuilt(verb)),
     }

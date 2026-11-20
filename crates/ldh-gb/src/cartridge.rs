@@ -69,7 +69,8 @@ pub enum RomClass {
     /// header and the vectors' guards.
     Code,
     /// Constant arrays and records, ring descriptors, text, each sprite
-    /// sheet's frame tables, and the maps' table and flags.
+    /// sheet's frame tables, and the maps' table and flags, the streamer's
+    /// table and the camera's bounds.
     Tables,
     /// The sprites' tiles.
     Tiles,
@@ -91,7 +92,7 @@ pub fn rom_class(name: &str) -> RomClass {
     match owner {
         "sprite tiles" => RomClass::Tiles,
         "constant arrays" | "constant records" | "ring descriptors" | "text" | "map table"
-        | "animation tables" => RomClass::Tables,
+        | "animation tables" | "camera bounds" | "stream maps" => RomClass::Tables,
         // A banked program's constant arrays, one section each (banks.rs).
         o if o.starts_with("map flags ") || o.starts_with("sprite ") || o.starts_with("table ") => {
             RomClass::Tables

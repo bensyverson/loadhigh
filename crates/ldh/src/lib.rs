@@ -10,6 +10,7 @@
 
 pub mod args;
 pub mod args_interp;
+pub mod budget;
 pub mod build;
 mod build_banks;
 mod build_rom0;
@@ -56,6 +57,7 @@ pub fn run(args: &[OsString]) -> Output {
         Ok(Command::Ir(a)) => ir::ir_verb(&a),
         Ok(Command::Build(a)) => build::build_verb(&a),
         Ok(Command::Measure(a)) => measure::measure_verb(&a),
+        Ok(Command::Budget(a)) => budget::budget_verb(&a),
         Ok(Command::NotBuilt(verb)) => Err(CliError::not_built(verb)),
         Err(e) => Err(e.into()),
     };

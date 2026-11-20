@@ -25,6 +25,7 @@ mod arrays;
 mod asm;
 mod bank_plan;
 mod banks;
+mod budget;
 mod calls;
 mod camera;
 mod cartridge;
@@ -50,6 +51,7 @@ mod shadows;
 mod sound;
 mod sprites;
 mod stream;
+mod switches;
 mod text;
 mod track;
 mod walk;
@@ -66,10 +68,18 @@ pub use banks::{
     BANK_BYTES, BankPlan, Banked, MAX_BANK, Place, RomOverflow, TRAMPOLINE_BYTES, Unit,
     script_scenes, section_sizes,
 };
+pub use budget::{
+    BankUse, BudgetClass, ClassBytes, MapUse, RamUse, budget_class, layout_banks, map_summary,
+    map_use,
+};
 pub use cartridge::{RomClass, RomUse, rom_class, rom_use};
 pub use rom0::{
     BANK1, FIXED_BYTES, ROM0_BYTES, Rom0Overflow, Rom0Size, flat_measuring_asm, measuring_asm,
     rom_bytes_used, rom0_overflow, rom0_size,
+};
+pub use switches::{
+    FAR_READ_BYTE_M, FAR_READ_M, NEAR_READ_BYTE_M, SCENE_BANK_M, Switch, SwitchSite, TRAMPOLINE_M,
+    switch_sites,
 };
 
 /// The hardware layer, ported from the spikes' runtime includes.

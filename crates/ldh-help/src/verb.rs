@@ -108,6 +108,7 @@ impl Verb {
                 | Verb::Ir
                 | Verb::Build
                 | Verb::Measure
+                | Verb::Budget
         )
     }
 
@@ -123,6 +124,8 @@ impl Verb {
             Verb::Test => &["--std"],
             // One scene's or one script's LIR alone.
             Verb::Ir => &["--scene", "--script"],
+            // OAM, VRAM, the write queue and the static cycle bound.
+            Verb::Budget => &["--oam", "--vram", "--writes", "--cycles"],
             _ => &[],
         }
     }
@@ -147,6 +150,7 @@ impl Verb {
             Verb::Ir => Some(crate::backend_pages::ir_page()),
             Verb::Build => Some(crate::backend_pages::build_page()),
             Verb::Measure => Some(crate::backend_pages::measure_page()),
+            Verb::Budget => Some(crate::budget_page::budget_page()),
             _ => None,
         }
     }

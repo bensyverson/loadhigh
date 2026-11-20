@@ -22,8 +22,9 @@ use crate::measure::thousands;
 
 /// What the banked build came to.
 pub(crate) enum Banked {
-    /// The final build's result: the ROM, or gbcli's refusal of it.
-    Built(Box<Result<BuildMade, BuildError>>),
+    /// The final build's result: the ROM, or gbcli's refusal of it; and
+    /// the placed assembly it was built from, which `ldh budget` reads.
+    Built(Box<Result<BuildMade, BuildError>>, String),
     /// The plan could not place the game: D-ROM-OVERFLOW.
     Overflow(CliError),
     /// The measuring build did not link, or emitted nothing to measure:
@@ -54,12 +55,8 @@ pub(crate) fn build(
         Err(o) => return Ok(Banked::Overflow(overflow(at, &o))),
     };
     let asm = ldh_gb::emit_banked(lir, &plan).map_err(|e| crate::build::emit_error(path, e))?;
-    Ok(Banked::Built(Box::new(ldh_gbcli::build_asm(
-        gbcli,
-        &work.join("banked"),
-        &asm,
-        rom,
-    ))))
+    let made = ldh_gbcli::build_asm(gbcli, &work.join("banked"), &asm, rom);
+    Ok(Banked::Built(Box::new(made), asm))
 }
 
 /// D-ROM-OVERFLOW at the manifest, `build_failed` (exit 4): its message
