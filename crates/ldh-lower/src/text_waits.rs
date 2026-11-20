@@ -221,7 +221,7 @@ impl Lower<'_> {
                         o,
                     ));
                 }
-                self.fixed_cell(run.col, run.row, o)
+                self.fixed_run(run.col, run.row, run.glyphs.len(), o)
             }
             Layer::Bg => u16::try_from(run.col)
                 .ok()

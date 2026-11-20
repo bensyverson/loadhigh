@@ -3,7 +3,7 @@
 //! row, from line 8Y), and where a fixed-layer cell is in the window's
 //! map. Split from text_waits.rs.
 
-use ldh_ir::ast::{Origin, SceneSetting};
+use ldh_ir::ast::{Origin, SceneSetting, fixed_layer};
 
 use crate::LowerError;
 use crate::code::Lower;
@@ -75,8 +75,26 @@ fn window_row((_, top): (u8, u8), row: u16) -> Option<u16> {
 impl Lower<'_> {
     /// The cell (`col`, `row`) of the fixed layer in the window's map of
     /// every scene the code runs in, or refused by name where they differ
-    /// or it is off the map (patterns.md Errata 112).
+    /// or it is off the map (patterns.md Errata 112), or where its row is
+    /// not shown ([`Lower::fixed_run`]).
     pub(crate) fn fixed_cell(&self, col: i64, row: i64, o: &Origin) -> Result<u16, LowerError> {
+        self.fixed_run(col, row, 1, o)
+    }
+
+    /// [`Lower::fixed_cell`] of a run of `n` glyphs from (`col`, `row`),
+    /// refused by name where a row it reaches, running on from the map's
+    /// last column into the next, is none of the rows the fixed layer of a
+    /// scene the code runs in shows, which stops the interpreter
+    /// (ldh-interp draw.rs ▸ fixed_rows_shown, FixedRowUndeclared): every
+    /// such cell is known here (review rv163 F2; patterns.md Errata 150).
+    pub(crate) fn fixed_run(
+        &self,
+        col: i64,
+        row: i64,
+        n: usize,
+        o: &Origin,
+    ) -> Result<u16, LowerError> {
+        self.fixed_rows_shown(col, row, n, o)?;
         let off = || self.unsupported("a write outside the map", o);
         let (c, r) = u16::try_from(col)
             .ok()
@@ -99,6 +117,30 @@ impl Lower<'_> {
         }
         let w = found.unwrap_or(r);
         self.m.profile().maps.cell_address(1, c, w).ok_or_else(off)
+    }
+
+    /// The interpreter's fixed_rows_shown, judged in every scene the code
+    /// runs in.
+    fn fixed_rows_shown(&self, col: i64, row: i64, n: usize, o: &Origin) -> Result<(), LowerError> {
+        let profile = self.m.profile();
+        let width = i64::from(profile.maps.width_tiles);
+        let reach = match (col, i64::try_from(n)) {
+            (0.., Ok(n @ 1..)) if col < width => (col + n - 1) / width,
+            _ => 0,
+        };
+        for s in self.run_scenes.clone().unwrap_or_default() {
+            let d = &self.m.p.scenes[self.m.scenes[s].index()];
+            let rows = fixed_layer(&d.settings).rows(&profile.screen);
+            for r in row..=row.saturating_add(reach) {
+                if !u16::try_from(r).is_ok_and(|r| rows.contains(&r)) {
+                    return Err(self.unsupported(
+                        "a fixed-layer write on a row a scene it runs in does not show (the interpreter stops there: fixed_row_undeclared)",
+                        o,
+                    ));
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Whether a fixed-layer cell is placed apart from its row in some

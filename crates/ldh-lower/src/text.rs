@@ -122,9 +122,21 @@ impl Lower<'_> {
                 self.enter(next);
             }
         }
-        for (b, fixed) in [(to_fixed, true), (to_back, false)] {
+        // Each branch runs only in its own scenes, which judge its write
+        // (text_box.rs ▸ fixed_run: the rows a scene's fixed layer shows).
+        let all = self.run_scenes.clone();
+        let back: Vec<usize> = all
+            .iter()
+            .flatten()
+            .copied()
+            .filter(|s| !fixed.contains(s))
+            .collect();
+        for (b, on_fixed, scenes) in [(to_fixed, true, fixed), (to_back, false, back)] {
             self.enter(b);
-            self.text_to(o, &t.text, at(fixed))?;
+            self.run_scenes = Some(scenes);
+            let lowered = self.text_to(o, &t.text, at(on_fixed));
+            self.run_scenes.clone_from(&all);
+            lowered?;
             self.finish(o, Term::Goto(join));
         }
         self.enter(join);
@@ -194,7 +206,7 @@ impl Lower<'_> {
             ));
         }
         let address = if map == 1 {
-            self.fixed_cell(col, row, o)?
+            self.fixed_run(col, row, usize::from(len), o)?
         } else {
             u16::try_from(col)
                 .ok()

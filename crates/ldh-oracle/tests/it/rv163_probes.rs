@@ -27,7 +27,7 @@ fn coded_font(chars: &[char]) -> FontAsset {
 
 /// The BGP each tick's frame shows on the interpreter, from the shift
 /// read off cell (1, 1)'s full second row.
-fn interp_bgp(source: &str, ticks: u32) -> Vec<i64> {
+pub(crate) fn interp_bgp(source: &str, ticks: u32) -> Vec<i64> {
     let parses = vec![ldh_syntax::check("rv163.ldh", source)];
     let checked = ldh_check::check(&parses);
     let lir = ldh_lower::lower(&checked).expect("lowers");
@@ -71,7 +71,6 @@ start S
 "#;
 
 #[test]
-#[ignore = "rv163 red probe: an await fade shades only where its own shift changes, so a fade that ran between leaves the ROM's palette apart from the interpreter's"]
 fn rv163_two_fades_at_once_shade_as_the_interpreter() {
     let ticks = 16;
     let want = interp_bgp(TWO_FADES, ticks);
@@ -87,8 +86,9 @@ fn rv163_two_fades_at_once_shade_as_the_interpreter() {
 /// down a two-row box with four items: its last two rows are past
 /// the box, rows the fixed layer does not show, which the interpreter
 /// stops at (debug check fixed_row_undeclared, draw.rs ▸
-/// fixed_rows_shown); the lowering places them in the window's map
-/// (text_box.rs ▸ fixed_cell) and builds.
+/// fixed_rows_shown); the lowering placed them in the window's map
+/// (text_box.rs ▸ fixed_cell) and built, and now refuses them by name
+/// (leaf qAXgQS).
 const MENU_PAST_BOX: &str = r#"game Rv163MenuPastBox { target: dmg, edition: 1 }
 var step: u8 = 0
 actor Asker 8x8 {
@@ -106,9 +106,14 @@ start S
 "#;
 
 #[test]
-#[ignore = "rv163 red probe: a menu running past the box's rows stops the interpreter (fixed_row_undeclared) but builds and runs on the ROM"]
 fn rv163_a_menu_past_the_box_stops_on_both_sides() {
-    let parses = vec![ldh_syntax::check("rv163-menupastbox.ldh", MENU_PAST_BOX)];
+    stops_on_both_sides("rv163-menupastbox", MENU_PAST_BOX);
+}
+
+/// `source` checks, stops the interpreter in its first ten ticks, and the
+/// lowering refuses it by name (text_box.rs ▸ fixed_run).
+pub(crate) fn stops_on_both_sides(name: &str, source: &str) {
+    let parses = vec![ldh_syntax::check(&format!("{name}.ldh"), source)];
     assert!(parses[0].errors().is_empty(), "{:?}", parses[0].errors());
     let checked = ldh_check::check(&parses);
     let errs: Vec<_> = checked
@@ -135,6 +140,13 @@ fn rv163_a_menu_past_the_box_stops_on_both_sides() {
         }
         (None, Err(e)) => panic!("the interpreter runs but the lowering refuses: {e}"),
         _ => {}
+    }
+    // The refusal's form (leaf qAXgQS): the interpreter stops, and the
+    // lowering names the row the fixed layer does not show.
+    assert!(stop.is_some(), "the interpreter runs on");
+    match lowered {
+        Err(e) => assert!(e.to_string().contains("does not show"), "{e}"),
+        Ok(_) => panic!("the lowering does not refuse"),
     }
 }
 

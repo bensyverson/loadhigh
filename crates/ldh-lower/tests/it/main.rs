@@ -34,6 +34,7 @@ mod rv140_opt_probes;
 mod rv140_probes;
 mod rv146_probes;
 mod rv158_probes;
+mod rv163_fixes;
 mod shapes;
 mod sok_refusals;
 mod sound;

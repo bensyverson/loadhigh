@@ -31,8 +31,9 @@ fn body_can_wait(p: &ast::Program, body: &ast::Block) -> bool {
 }
 
 /// The counters of the `repeat`s in `blocks` (not in the tasks or
-/// callables they call, which keep their own) whose bodies can wait,
-/// placed from `*next` on in statement order.
+/// callables they call, which keep their own) whose bodies can wait, and
+/// of the `await fade`s there that loop (await_fade.rs), placed from
+/// `*next` on in statement order.
 pub(crate) fn place<'b>(
     p: &ast::Program,
     blocks: impl IntoIterator<Item = &'b ast::Block>,
@@ -41,10 +42,15 @@ pub(crate) fn place<'b>(
     let mut out = Counters::new();
     for b in blocks {
         visit(b, &mut |s| {
-            if let StmtKind::Repeat { count, body } = &s.kind
-                && body_can_wait(p, body)
+            let ty = match &s.kind {
+                StmtKind::Repeat { count, body } if body_can_wait(p, body) => {
+                    crate::expr::scalar(&count.ty)
+                }
+                StmtKind::Await(w) => crate::await_fade::counter(p, w),
+                _ => None,
+            };
+            if let Some(ty) = ty
                 && !out.contains_key(&s.origin)
-                && let Some(ty) = crate::expr::scalar(&count.ty)
             {
                 out.insert(s.origin, (*next, ty));
                 *next += ty.bytes() as u16;
@@ -149,7 +155,7 @@ impl Lower<'_> {
 
     /// The counter of the `repeat` at `o`, whose body can wait: its task
     /// frame's, or its owner's hidden field.
-    fn repeat_counter(&self, o: &Origin) -> Result<Operand, LowerError> {
+    pub(crate) fn repeat_counter(&self, o: &Origin) -> Result<Operand, LowerError> {
         if let Some(f) = self.tasks.last() {
             let &(address, ty) = f
                 .repeats
