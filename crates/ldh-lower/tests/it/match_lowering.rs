@@ -2,9 +2,8 @@
 //! 105). Each arm is lowered from the state the chain left, so a wait in
 //! one arm does not end what another arm reads; past the join, a local
 //! held in a temporary is ended if any arm waited, as after an `if`
-//! whose branch waits, and a read of it is refused by name.
-
-use ldh_lower::LowerError;
+//! whose branch waits, so a read of it keeps the local in its owner's
+//! storage (trail_frames.rs).
 
 use crate::support::lower_text;
 
@@ -26,15 +25,12 @@ scene S {
 start S
 ";
 
+/// Leaf 8jXhZR: this was refused by name while no frame kept a script's
+/// locals; `step` now lives in the scene's storage across the arm's wait
+/// (patterns.md Errata 157), its one byte and no more.
 #[test]
-fn a_local_read_past_a_match_whose_arm_waits_is_refused() {
-    match lower_text("after", READ_AFTER_A_WAITING_ARM) {
-        Err(LowerError::Unsupported { what, at }) => {
-            assert_eq!(what, "a local live across a wait (frames are not built)");
-            assert_eq!(at, "after.ldh:11");
-        }
-        other => panic!("not refused: {other:?}"),
-    }
+fn a_local_read_past_a_match_whose_arm_waits_is_kept_in_storage() {
+    crate::support::lowers_with_stored(READ_AFTER_A_WAITING_ARM, 1);
 }
 
 /// The same local read in the arm that does not wait, and none read past

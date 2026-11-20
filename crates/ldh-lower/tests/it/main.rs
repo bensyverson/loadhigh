@@ -47,4 +47,5 @@ mod stored_refs;
 mod support;
 mod text;
 mod text_waits;
+mod trail_frames;
 mod voices;

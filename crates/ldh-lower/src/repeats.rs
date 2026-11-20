@@ -20,9 +20,51 @@ use crate::code_flow::LoopExits;
 use crate::reach::visit_reach;
 use crate::statics::visit;
 
-/// Where each `repeat` whose body can wait keeps its counter, keyed by
-/// the statement's origin.
-pub(crate) type Counters = HashMap<Origin, (u16, Scalar)>;
+/// What an owner (or a task frame) keeps across waits besides its
+/// declared fields, at offsets from its record's start (a task frame's:
+/// at addresses): each `repeat` whose body can wait's counter, keyed by
+/// the statement's origin; each range `for` whose body can wait's end,
+/// where it does not fold to a constant (ranges.rs), keyed by the `for`'s
+/// origin; and in a trail's code, each local live across a wait, keyed by
+/// its binder's origin (trail_frames.rs; patterns.md Errata 157).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Counters {
+    pub repeats: HashMap<Origin, (u16, Scalar)>,
+    pub ends: HashMap<Origin, (u16, Scalar)>,
+    pub locals: HashMap<Origin, crate::trail_frames::TrailLocal>,
+}
+
+impl Counters {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    /// The counter of the `repeat` at `o`.
+    pub(crate) fn get(&self, o: &Origin) -> Option<&(u16, Scalar)> {
+        self.repeats.get(o)
+    }
+
+    /// The same, every offset moved by `base` (a task frame's address).
+    pub(crate) fn shifted(self, base: u16) -> Self {
+        let move_all = |m: HashMap<Origin, (u16, Scalar)>| {
+            m.into_iter()
+                .map(|(o, (at, ty))| (o, (base + at, ty)))
+                .collect()
+        };
+        Counters {
+            repeats: move_all(self.repeats),
+            ends: move_all(self.ends),
+            locals: self
+                .locals
+                .into_iter()
+                .map(|(o, l)| {
+                    let offset = base + l.offset;
+                    (o, crate::trail_frames::TrailLocal { offset, ..l })
+                })
+                .collect(),
+        }
+    }
+}
 
 /// Whether a `repeat`'s body can wait (an unread construct counts as one,
 /// as `while` takes it: code_flow.rs ▸ while_stmt).
@@ -30,43 +72,85 @@ fn body_can_wait(p: &ast::Program, body: &ast::Block) -> bool {
     crate::waits::body_waits(p, body) != Some(Waits::Never)
 }
 
-/// The counters of the `repeat`s in `blocks` (not in the tasks or
-/// callables they call, which keep their own) whose bodies can wait, and
-/// of the `await fade`s there that loop (await_fade.rs), placed from
-/// `*next` on in statement order.
+/// What an owner's trails (`blocks`) keep across waits: [`place_task`]'s
+/// counters (a waiting `repeat`'s, and a looping `await fade`'s,
+/// await_fade.rs) and ends, then their locals live across a wait
+/// (trail_frames.rs), placed from `*next` on.
 pub(crate) fn place<'b>(
+    p: &ast::Program,
+    blocks: impl IntoIterator<Item = &'b ast::Block>,
+    next: &mut u16,
+) -> Counters {
+    let blocks: Vec<&ast::Block> = blocks.into_iter().collect();
+    let mut out = place_task(p, blocks.iter().copied(), next);
+    out.locals = crate::trail_frames::place(p, &blocks, next);
+    out
+}
+
+/// The counters and range ends of the `repeat`s and `for`s in `blocks`
+/// (not in the tasks or callables they call, which keep their own) whose
+/// bodies can wait, placed from `*next` on in statement order. A task's
+/// locals are its frame's already.
+pub(crate) fn place_task<'b>(
     p: &ast::Program,
     blocks: impl IntoIterator<Item = &'b ast::Block>,
     next: &mut u16,
 ) -> Counters {
     let mut out = Counters::new();
     for b in blocks {
-        visit(b, &mut |s| {
-            let ty = match &s.kind {
-                StmtKind::Repeat { count, body } if body_can_wait(p, body) => {
-                    crate::expr::scalar(&count.ty)
-                }
-                StmtKind::Await(w) => crate::await_fade::counter(p, w),
-                _ => None,
-            };
-            if let Some(ty) = ty
-                && !out.contains_key(&s.origin)
+        visit(b, &mut |s| match &s.kind {
+            StmtKind::Repeat { count, body }
+                if body_can_wait(p, body) && !out.repeats.contains_key(&s.origin) =>
             {
-                out.insert(s.origin, (*next, ty));
-                *next += ty.bytes() as u16;
+                if let Some(ty) = crate::expr::scalar(&count.ty) {
+                    out.repeats.insert(s.origin, (*next, ty));
+                    *next += ty.bytes() as u16;
+                }
             }
+            StmtKind::Await(w) if !out.repeats.contains_key(&s.origin) => {
+                if let Some(ty) = crate::await_fade::counter(p, w) {
+                    out.repeats.insert(s.origin, (*next, ty));
+                    *next += ty.bytes() as u16;
+                }
+            }
+            StmtKind::For {
+                source: ast::ForSource::Range { to, .. },
+                body,
+            } if body_can_wait(p, body)
+                && !out.ends.contains_key(&s.origin)
+                && crate::fold::fold(p, to).is_none() =>
+            {
+                if let Some(ty) = crate::expr::scalar(&to.ty) {
+                    out.ends.insert(s.origin, (*next, ty));
+                    *next += ty.bytes() as u16;
+                }
+            }
+            _ => {}
         });
     }
     out
 }
 
-/// The untraced LIR fields of `counters`, one per counter.
+/// The untraced LIR fields of `counters`, one per counter and range end,
+/// and one byte per byte a local reserves (its leaves depend on the
+/// program's reference form: trail_frames.rs ▸ TrailLocal).
 pub(crate) fn fields(counters: &Counters) -> Vec<ldh_ir::lir::Field> {
-    let mut v: Vec<_> = counters.values().copied().collect();
-    v.sort_by_key(|&(o, _)| o);
+    let mut v: Vec<(u16, Scalar, &str)> = counters
+        .repeats
+        .values()
+        .map(|&(o, ty)| (o, ty, "repeat"))
+        .chain(counters.ends.values().map(|&(o, ty)| (o, ty, "end")))
+        .chain(
+            counters
+                .locals
+                .values()
+                .flat_map(|l| (0..l.bytes).map(move |i| (l.offset + i, Scalar::U8, "local"))),
+        )
+        .collect();
+    v.sort_by_key(|&(o, _, _)| o);
     v.into_iter()
-        .map(|(offset, ty)| ldh_ir::lir::Field {
-            name: format!("repeat@{offset}"),
+        .map(|(offset, ty, what)| ldh_ir::lir::Field {
+            name: format!("{what}@{offset}"),
             offset,
             ty,
             start: 0,

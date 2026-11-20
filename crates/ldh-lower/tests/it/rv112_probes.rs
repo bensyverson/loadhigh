@@ -18,10 +18,11 @@ fn script<'a>(p: &'a lir::Program, name: &str) -> &'a lir::Script {
 }
 
 /// A local read on a loop's back edge after a wait is live across the
-/// wait, and frames are not built: the lowering must refuse it by name,
-/// not read a temporary the wait killed (patterns.md §1).
+/// wait: the lowering must not read a temporary the wait killed
+/// (patterns.md §1). Leaf 8jXhZR: refused by name until the scene's
+/// storage kept it (patterns.md Errata 157).
 #[test]
-fn local_read_after_wait_through_a_loop_back_edge_is_refused() {
+fn local_read_after_wait_through_a_loop_back_edge_is_kept_in_storage() {
     let text = "game P { target: dmg, edition: 1 }
 var out: u8 = 0
 scene S {
@@ -33,19 +34,14 @@ scene S {
 }
 start S
 ";
-    let r = lower_text("p", text);
-    match r {
-        Err(ldh_lower::LowerError::Unsupported { what, .. }) => {
-            assert!(what.contains("live across a wait"), "{what}")
-        }
-        other => panic!("lowered a local live across a wait: {other:?}"),
-    }
+    crate::support::lowers_with_stored(text, 1);
 }
 
 /// The same through a `while` whose body lets a second local after the
-/// wait: the second takes the first's temporary.
+/// wait: the second took the first's temporary. Only `x` is kept; `z`
+/// dies in its tick.
 #[test]
-fn local_live_across_a_wait_in_a_while_is_refused() {
+fn local_live_across_a_wait_in_a_while_is_kept_in_storage() {
     let text = "game P { target: dmg, edition: 1 }
 var out: u8 = 0
 var y: u8 = 0
@@ -61,16 +57,7 @@ scene S {
 }
 start S
 ";
-    let r = lower_text("p", text);
-    assert!(
-        matches!(r, Err(ldh_lower::LowerError::Unsupported { .. })),
-        "lowered a local live across a wait: {:?}",
-        r.map(|p| p
-            .scripts
-            .iter()
-            .map(|s| s.blocks.clone())
-            .collect::<Vec<_>>())
-    );
+    crate::support::lowers_with_stored(text, 1);
 }
 
 /// An `emit` in a loop of an event handler runs nested (at its enterer's

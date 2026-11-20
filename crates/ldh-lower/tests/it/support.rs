@@ -69,3 +69,21 @@ pub fn scene<'a>(p: &'a lir::Program, name: &str) -> &'a lir::Scene {
         .find(|s| s.name == name)
         .unwrap_or_else(|| panic!("no scene {name}"))
 }
+
+/// The bytes scene `name` keeps for its locals live across a wait
+/// (trail_frames.rs), and for its range `for`s' computed ends.
+pub fn stored_bytes(p: &lir::Program, name: &str) -> (usize, usize) {
+    let f = &scene(p, name).fields;
+    let count = |what: &str| f.iter().filter(|x| x.name.starts_with(what)).count();
+    (count("local@"), count("end@"))
+}
+
+/// `text` lowers, scene `S` keeping `locals` bytes of locals across its
+/// waits.
+#[track_caller]
+pub fn lowers_with_stored(text: &str, locals: usize) {
+    match lower_text("p", text) {
+        Ok(p) => assert_eq!(stored_bytes(&p, "S").0, locals, "stored local bytes"),
+        Err(e) => panic!("refused: {e}"),
+    }
+}

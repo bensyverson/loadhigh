@@ -12,8 +12,10 @@
 //!
 //! The end, unless it folds to a constant, is held in a temporary, which
 //! no wait keeps (patterns.md §1); and a script's binder is a temporary
-//! too. So a body that can wait lowers only in a task, whose frame holds
-//! the binder, with a constant end; elsewhere it is refused by name.
+//! too. So where the body can wait, both live where the trail keeps state
+//! across waits (patterns.md Errata 159): a task's frame (the binder its
+//! local, the end a hidden cell), or the owner's record (trail_frames.rs,
+//! repeats.rs ▸ Counters).
 
 use ldh_check::Waits;
 use ldh_ir::ast::{self, Origin, StmtKind};
@@ -25,6 +27,31 @@ use crate::code_flow::LoopExits;
 use crate::reach::visit_reach;
 
 impl Lower<'_> {
+    /// Where the range `for` at `o` whose body can wait keeps its
+    /// computed end: its task frame's cell, or its owner's (repeats.rs ▸
+    /// Counters).
+    fn range_end(&self, o: &Origin) -> Result<Operand, LowerError> {
+        let missing = || self.unsupported("this `for` over a range (its end's cell)", o);
+        if let Some(f) = self.tasks.last() {
+            let &(address, ty) = f.repeats.ends.get(o).ok_or_else(missing)?;
+            return Ok(Operand::Abs { address, ty });
+        }
+        if self.routine.is_some() {
+            return Err(missing());
+        }
+        let &(offset, ty) = self
+            .statics
+            .repeats(self.owner)
+            .ends
+            .get(o)
+            .ok_or_else(missing)?;
+        Ok(if self.item.is_some() {
+            Operand::Saved { offset, ty }
+        } else {
+            Operand::Base { offset, ty }
+        })
+    }
+
     pub(crate) fn range_for(
         &mut self,
         o: &Origin,
@@ -39,30 +66,67 @@ impl Lower<'_> {
         let waits = crate::waits::body_waits(self.m.p, body) != Some(Waits::Never);
         let end_const =
             crate::fold::fold(self.m.p, to).map(|v| Operand::Imm { value: v.raw(), ty });
-        if waits && (self.tasks.is_empty() || end_const.is_none()) {
-            return Err(self.unsupported(
-                "a `for` over a range whose body can wait, outside a task or to a computed end",
-                o,
-            ));
-        }
+        // A body that waits: the binder and a computed end live where the
+        // trail keeps state across waits, its task frame or its owner's
+        // record (Errata 159).
+        let stored_end = match (&end_const, waits) {
+            (None, true) => Some(self.range_end(o)?),
+            _ => None,
+        };
+        let stored = !self.framed() && waits;
         let i = if self.framed() {
             match self.frame_local(binder.slot, o)?.as_slice() {
                 [one] => one.clone(),
                 _ => return Err(self.unsupported("a `for` over a range of this type", o)),
             }
+        } else if stored {
+            match self.trail_local(binder).as_deref() {
+                Some([one]) => one.clone(),
+                _ => return Err(self.unsupported("a `for` over a range of this type", o)),
+            }
         } else {
             self.temp_of(ty, o)?
         };
-        self.expr_into(from, i.clone())?;
-        let end = match end_const {
-            Some(c) => c,
-            None => {
+        // Both bounds are read in order before either is stored, through
+        // a temporary each where the binder is a stored cell.
+        let start = if stored {
+            self.temp_of(ty, o)?
+        } else {
+            i.clone()
+        };
+        self.expr_into(from, start.clone())?;
+        let end = match (end_const, stored_end) {
+            (Some(c), _) => c,
+            (None, Some(cell)) => {
+                let t = self.temp_of(ty, o)?;
+                self.expr_into(to, t.clone())?;
+                self.op(
+                    o,
+                    Op::Copy {
+                        dst: cell.clone(),
+                        src: t,
+                    },
+                );
+                cell
+            }
+            (None, None) => {
                 let t = self.temp_of(ty, o)?;
                 self.expr_into(to, t.clone())?;
                 t
             }
         };
-        if !self.framed() {
+        if start != i {
+            self.op(
+                o,
+                Op::Copy {
+                    dst: i.clone(),
+                    src: start,
+                },
+            );
+        }
+        if stored {
+            self.bind_trail_local(binder.slot.0, &from.ty, vec![i.clone()]);
+        } else if !self.framed() {
             self.locals.insert(binder.slot.0, i.clone());
         }
         // As `while`'s (code_flow.rs): a body that waits reaches its head

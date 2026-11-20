@@ -76,6 +76,7 @@ impl Lower<'_> {
             let head = self.here(o);
             self.finish(o, Term::ForPool { group, body, done });
             self.item = Some((IT, kind));
+            self.rebase_trail_locals(true);
             self.for_head = Some(head);
             self.enter(body);
             let (yes, no) = (self.new_block(o), self.new_block(o));
@@ -96,6 +97,7 @@ impl Lower<'_> {
                 self.finish(o, Term::ForNext { group, body, done });
             }
             self.item = None;
+            self.rebase_trail_locals(false);
             self.for_head = None;
             lowered?;
             self.enter(done);

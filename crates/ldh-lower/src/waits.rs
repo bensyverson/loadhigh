@@ -33,7 +33,7 @@ pub(crate) fn body_waits(p: &ast::Program, block: &ast::Block) -> Option<Waits> 
     Some(w)
 }
 
-fn stmt_waits(p: &ast::Program, s: &ast::Stmt) -> Option<Waits> {
+pub(crate) fn stmt_waits(p: &ast::Program, s: &ast::Stmt) -> Option<Waits> {
     let blocks = |bs: &[&ast::Block]| -> Option<Waits> {
         let mut w = Waits::Never;
         for b in bs {

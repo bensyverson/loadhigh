@@ -3,7 +3,7 @@
 //! branches, `for` over a pool as F1. A construct with no row here is
 //! refused by name (stage 4 plan ▸ What binds every leaf).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ldh_ir::ast::{self, Origin, StmtKind};
 use ldh_ir::lir::{Block, BlockId, EmitVia, EndAction, Op, Operand, ScriptOwner, Term};
@@ -113,6 +113,9 @@ pub(crate) struct Lower<'a> {
     pub local_parts: HashMap<u32, Vec<Operand>>,
     /// Locals whose temporary a wait ended.
     pub dead: Vec<u32>,
+    /// Locals bound to their owner's storage, which a wait keeps
+    /// (trail_frames.rs).
+    pub stored: HashSet<u32>,
     pub next_temp: u8,
     /// Whether a place read becomes a temporary at once (pinned.rs).
     pub pin_reads: bool,
@@ -196,6 +199,7 @@ impl<'a> Lower<'a> {
             locals: HashMap::new(),
             local_parts: HashMap::new(),
             dead: Vec::new(),
+            stored: HashSet::new(),
             next_temp: 0,
             pin_reads: false,
             item: None,
@@ -302,9 +306,15 @@ impl<'a> Lower<'a> {
             let keep = self.next_temp;
             self.stmt(s)?;
             // A `let` keeps its temporaries, which hold its local, unless
-            // the local is a frame's (a union's `guard let` too, unions.rs).
-            let binds = crate::unions::binds_locals(s);
-            if self.next_temp > keep && (!binds || self.framed()) {
+            // the local is a frame's or its owner's storage's (a union's
+            // `guard let` too, unions.rs).
+            let held = match &s.kind {
+                StmtKind::Let { binder, .. } => {
+                    !self.framed() && !self.stored.contains(&binder.slot.0)
+                }
+                _ => crate::unions::binds_locals(s) && !self.framed(),
+            };
+            if self.next_temp > keep && !held {
                 self.next_temp = keep;
             }
         }
@@ -331,8 +341,18 @@ impl<'a> Lower<'a> {
     /// Ends every local's temporary, and every `on hit` binder: a read of
     /// one after this is a local, or the other slot, live across a wait.
     pub(crate) fn kill_locals(&mut self) {
-        self.dead.extend(self.locals.drain().map(|(k, _)| k));
-        self.dead.extend(self.local_parts.drain().map(|(k, _)| k));
+        // A local in its owner's storage outlives the wait.
+        let stored = &self.stored;
+        let (keep, gone): (HashMap<_, _>, HashMap<_, _>) =
+            self.locals.drain().partition(|(k, _)| stored.contains(k));
+        self.locals = keep;
+        self.dead.extend(gone.into_keys());
+        let (keep, gone): (HashMap<_, _>, HashMap<_, _>) = self
+            .local_parts
+            .drain()
+            .partition(|(k, _)| stored.contains(k));
+        self.local_parts = keep;
+        self.dead.extend(gone.into_keys());
         self.dead_binders.append(&mut self.binders);
     }
 
@@ -368,6 +388,10 @@ impl<'a> Lower<'a> {
             }
             StmtKind::Let { binder, value } if self.framed() => {
                 self.let_in_frame(o, binder.slot, value)?;
+            }
+            StmtKind::Let { binder, value } if self.trail_local(binder).is_some() => {
+                let cells = self.trail_local(binder).unwrap_or_default();
+                self.let_trail_local(o, binder, value, cells)?;
             }
             StmtKind::Return(_) if !self.in_race.is_empty() && self.inline_exits.is_empty() => {
                 return Err(self.unsupported("a `return` out of a `race`", o));

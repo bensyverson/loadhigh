@@ -144,13 +144,13 @@ start S
     assert!(e.contains("a whole"), "{e}");
 }
 
-/// Leaf pxkDP6: a `for` over a range whose body can wait keeps its binder
-/// and its end in temporaries, which no wait keeps, outside a task's frame
-/// (crates/ldh-lower/src/ranges.rs), so it is refused by name there.
+/// Leaf pxkDP6 refused a `for` over a range whose body can wait outside a
+/// task's frame, its binder and end in temporaries no wait keeps. Leaf
+/// 8jXhZR keeps the binder in the scene's storage (patterns.md Errata
+/// 159); the end is a constant, so it takes no byte.
 #[test]
-fn a_range_whose_body_waits_in_a_script_is_refused_by_name() {
-    let e = refusal(
-        r"game R { target: dmg, edition: 1 }
+fn a_range_whose_body_waits_in_a_script_keeps_its_binder() {
+    let text = r"game R { target: dmg, edition: 1 }
 var x: u8 = 0
 scene S {
   loop {
@@ -161,10 +161,8 @@ scene S {
   }
 }
 start S
-",
-    );
-    assert!(
-        e.contains("a `for` over a range whose body can wait"),
-        "{e}"
-    );
+";
+    crate::support::lowers_with_stored(text, 1);
+    let p = lower_text("r", text).expect("lowers");
+    assert_eq!(crate::support::stored_bytes(&p, "S").1, 0);
 }

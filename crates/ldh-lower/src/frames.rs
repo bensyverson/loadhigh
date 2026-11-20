@@ -59,8 +59,8 @@ pub(crate) struct Frame {
     pub locals: Vec<Option<Slot>>,
     /// The value a `fn` (or a `proc` with a result) returns into.
     pub ret: Option<Slot>,
-    /// A task's counters of its `repeat`s that can wait, at their
-    /// addresses (repeats.rs).
+    /// A task's counters of its `repeat`s that can wait and ends of its
+    /// range `for`s that can wait, at their addresses (repeats.rs).
     pub repeats: crate::repeats::Counters,
 }
 
@@ -245,7 +245,7 @@ fn frame(
         .map(|l| leaves(m.p, &l.ty, m.refs).map(|lv| (take(size(&lv)), lv)))
         .collect();
     let repeats = if c.kind == CallableKind::Task {
-        crate::repeats::place(m.p, [&c.body.block], &mut next)
+        crate::repeats::place_task(m.p, [&c.body.block], &mut next)
     } else {
         crate::repeats::Counters::new()
     };
@@ -286,9 +286,6 @@ fn frame(
             .map(|l| l.map(|(o, lv)| slot(o, lv)))
             .collect(),
         ret: ret.map(|(o, lv)| slot(o, lv)),
-        repeats: repeats
-            .into_iter()
-            .map(|(o, (at, ty))| (o, (base + at, ty)))
-            .collect(),
+        repeats: repeats.shifted(base),
     })
 }

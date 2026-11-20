@@ -55,8 +55,9 @@ fn scenes_end(p: &ast::Program) -> bool {
 /// Whether any place that outlives a tick can hold a reference to an
 /// actor: a `var`, a scene or actor field (a ring's items included), or a
 /// task's frame (a parameter other than an actor's pointer, which the
-/// checker keeps from outliving its actor across a wait, or a local). A
-/// `proc`'s or `fn`'s frame and a script's locals end within the tick.
+/// checker keeps from outliving its actor across a wait, or a local), or
+/// a script's local live across a wait (trail_frames.rs). A `proc`'s or
+/// `fn`'s frame and a script's other locals end within the tick.
 pub(crate) fn stores_ref(p: &ast::Program) -> bool {
     p.globals.iter().any(|g| holds_ref(p, &g.ty))
         || p.scenes
@@ -74,6 +75,7 @@ pub(crate) fn stores_ref(p: &ast::Program) -> bool {
                         && holds_ref(p, &x.ty)
                 }) || c.body.locals.iter().any(|l| holds_ref(p, &l.ty))
             })
+        || crate::trail_frames::holds_ref_across(p)
 }
 
 /// Whether a value of type `t` holds a reference to an actor anywhere in

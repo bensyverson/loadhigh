@@ -38,8 +38,10 @@ fn raise_of(p: &lir::Program, event: &str) -> Raise {
 
 // F1: liveness over a loop.
 
+/// Leaf 8jXhZR: refused by name until the scene's storage kept `x`
+/// (patterns.md Errata 157).
 #[test]
-fn a_local_read_in_a_waiting_loops_condition_is_refused() {
+fn a_local_read_in_a_waiting_loops_condition_is_kept_in_storage() {
     let text = "game P { target: dmg, edition: 1 }
 var out: u8 = 0
 scene S {
@@ -52,7 +54,7 @@ scene S {
 }
 start S
 ";
-    refused(lower_text("p", text), "live across a wait");
+    crate::support::lowers_with_stored(text, 1);
 }
 
 // F2: an `emit` that runs nested on one path and at its own turn on another.

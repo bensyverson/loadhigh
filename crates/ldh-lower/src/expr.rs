@@ -139,7 +139,7 @@ impl Lower<'_> {
                     return Ok(t.clone());
                 }
                 let why = if self.dead.contains(&slot.0) {
-                    "a local live across a wait (frames are not built)"
+                    "a local live across a wait that its owner's storage does not keep (trail_frames.rs)"
                 } else if self.dead_binders.contains(&slot.0) {
                     crate::values::BINDER_AFTER_WAIT
                 } else if self.binders.contains(&slot.0) {

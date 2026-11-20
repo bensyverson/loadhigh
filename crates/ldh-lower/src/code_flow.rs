@@ -102,15 +102,35 @@ impl Lower<'_> {
         if crate::calls::ref_ty(self.m, &value.ty).is_none() {
             return Err(self.unsupported("an `if let` of a value other than a reference", o));
         }
-        if !self.framed() {
-            return Err(self.unsupported(
-                "an `if let` outside a proc, fn or task (its local in a frame)",
-                o,
-            ));
-        }
-        let dst = self.frame_local(b.slot, o)?;
+        // In a script, `b` is its owner's storage where it lives across a
+        // wait (trail_frames.rs), temporaries otherwise (Errata 158).
+        let dst = if self.framed() {
+            self.frame_local(b.slot, o)?
+        } else if let Some(cells) = self.trail_local(b) {
+            cells
+        } else {
+            let lv =
+                crate::composite::leaves(self.m.p, &pattern.ty, self.m.refs).ok_or_else(|| {
+                    self.unsupported("an `if let` of a value other than a reference", o)
+                })?;
+            let mut cells = Vec::new();
+            for l in lv {
+                cells.push(self.temp_of(l.ty, o)?);
+            }
+            cells
+        };
         let held = crate::refs::Held::of_leaves(&dst)?;
-        self.copy_into(o, dst, value)?;
+        self.copy_into(o, dst.clone(), value)?;
+        if !self.framed() {
+            let stored = self.trail_local(b).is_some();
+            if stored {
+                self.bind_trail_local(b.slot.0, &pattern.ty, dst);
+            } else if let [one] = dst.as_slice() {
+                self.locals.insert(b.slot.0, one.clone());
+            } else {
+                self.local_parts.insert(b.slot.0, dst);
+            }
+        }
         self.live_branch(held, o, t, f)?;
         Ok(())
     }
@@ -296,6 +316,7 @@ impl Lower<'_> {
             },
         );
         self.item = Some((item, kind));
+        self.rebase_trail_locals(true);
         self.for_head = Some(head);
         self.enter(b);
         self.item_gen = self.stamp_item(o)?;
@@ -318,6 +339,7 @@ impl Lower<'_> {
             );
         }
         self.item = None;
+        self.rebase_trail_locals(false);
         self.item_gen = None;
         self.for_head = None;
         self.enter(done);
