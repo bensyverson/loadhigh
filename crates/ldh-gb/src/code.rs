@@ -304,6 +304,7 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
         } => crate::text::text(a, cx.p, *address, pieces, *allow_tear)?,
         Op::RingPush { ring } => crate::rings::push(a, ring),
         Op::RingPop { ring, ok } => crate::rings::pop(a, ring, ok)?,
+        Op::Recycle { group } => a.op(format!("call Recycle_G{group}")),
         Op::Play(id) => {
             a.op(format!("ld a, {id}"));
             a.op("ld [wSfxReq], a");

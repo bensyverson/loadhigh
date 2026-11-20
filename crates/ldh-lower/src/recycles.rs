@@ -1,0 +1,107 @@
+//! A spawn into a full `recycle` pool on the ROM (04 ▸ 3 ▸ Recycling
+//! pools; leaf aDB6to): the pool's spawn order, kept where code's spawns
+//! fill the pool, and what the ROM does not build of the replacement,
+//! refused by name.
+//!
+//! The replacement is [`ldh_ir::lir::Op::Recycle`] before the spawn's
+//! arguments, then the spawn: the interpreter replaces the oldest member,
+//! reserving its slot for the new one, before it evaluates the arguments
+//! (ldh-interp lifecycle.rs ▸ spawn_in), so an argument reading the pool
+//! (`count`, a walk in a `fn`) or a reference to the replaced member sees
+//! it gone. Between the two the slot is free rather than reserved, which
+//! no reader tells apart (each skips both), and nothing between them can
+//! spawn: an argument calls no `proc` (D-PROC-IN-EXPRESSION). No `finally`
+//! body runs, since the ROM builds none (races.rs refuses one).
+
+use ldh_ir::ast::{self, StmtKind, Trigger};
+use ldh_ir::lir::Symbol;
+
+use crate::model::Model;
+use crate::statics::{GroupSrc, place};
+
+/// Each `recycle` pool code's spawns fill gets its spawn order among the
+/// program words: a count byte, then a slot index per member, in a page.
+pub(crate) fn place_orders(
+    m: &Model<'_>,
+    groups: &mut [GroupSrc],
+    at: &mut u16,
+    page: u16,
+    words: &mut Vec<Symbol>,
+) {
+    for g in groups.iter_mut() {
+        let Some(pool) = g.pool else { continue };
+        if !g.by_code || !m.p.pools[pool.index()].recycle {
+            continue;
+        }
+        let bytes = g.capacity + 1;
+        let address = place(at, bytes, page);
+        words.push(Symbol {
+            name: format!("wOrder_{}", m.p.pools[pool.index()].name),
+            address,
+            bytes,
+        });
+        g.order = Some(address);
+    }
+}
+
+/// Whether a scene's map has spawn points that fill `pool`: a replaced
+/// point's actor would spend its point (05 ▸ Spawn points in maps), which
+/// the ROM's points do not do.
+pub(crate) fn points_fill(m: &Model<'_>, pool: ast::PoolId) -> bool {
+    let profile = m.profile();
+    (0..m.scenes.len())
+        .filter_map(|si| crate::scene_maps::options(m, si))
+        .flat_map(|(maps, _)| maps)
+        .filter_map(|a| match &m.p.assets.get(a.index())?.data {
+            ast::AssetData::Map(d) => Some(d),
+            _ => None,
+        })
+        .filter(|d| crate::points::has_points(profile, d))
+        .any(|d| d.spawns.iter().any(|s| s.pool == Some(pool)))
+}
+
+/// Whether `spawn`, into `pool`, can run while a member of `pool` has a
+/// trail running up the stack, so that the member it replaces may be
+/// running (04 ▸ 3, Revision 216: the spawner itself, or an emitter whose
+/// handler spawns): the statement is reached from the code of `pool`'s
+/// kind, through calls and through the handlers of every event that code
+/// emits, and theirs in turn.
+pub(crate) fn may_replace_running(m: &Model<'_>, pool: ast::PoolId, spawn: &ast::Spawn) -> bool {
+    let p = m.p;
+    let kind = &p.kinds[p.pools[pool.index()].kind.index()];
+    let mut work: Vec<&ast::Block> = kind.handlers.iter().map(|h| &h.body.block).collect();
+    work.push(&kind.script.block);
+    let mut events: Vec<ast::EventId> = Vec::new();
+    let mut found = false;
+    while let Some(b) = work.pop() {
+        let mut emitted = Vec::new();
+        crate::reach::visit_reach(p, b, &mut |s| {
+            if let StmtKind::Emit { event, .. } = &s.kind {
+                emitted.push(*event);
+            }
+            if crate::slot_groups::spawn_in(s).is_some_and(|x| std::ptr::eq(x, spawn)) {
+                found = true;
+            }
+        });
+        if found {
+            return true;
+        }
+        for e in emitted {
+            if events.contains(&e) {
+                continue;
+            }
+            events.push(e);
+            let handlers = p
+                .kinds
+                .iter()
+                .flat_map(|k| &k.handlers)
+                .chain(p.scenes.iter().flat_map(|s| &s.handlers));
+            work.extend(
+                handlers
+                    .filter(|h| matches!(&h.trigger, Trigger::Event { event, .. } if *event == e))
+                    .map(|h| &h.body.block),
+            );
+        }
+    }
+    false
+}

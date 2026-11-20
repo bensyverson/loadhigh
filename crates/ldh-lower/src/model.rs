@@ -85,6 +85,8 @@ pub(crate) struct Model<'a> {
     pub refs: crate::refs::RefForm,
     /// Each file's name and line starts, for block positions.
     files: Vec<(String, Vec<u32>)>,
+    /// Whether some record field's default calls a proc (pinned.rs).
+    pub effectful_defaults: bool,
 }
 
 impl<'a> Model<'a> {
@@ -134,6 +136,7 @@ impl<'a> Model<'a> {
             races: Vec::new(),
             refs: crate::refs::RefForm::Address,
             files,
+            effectful_defaults: crate::pinned::effectful_defaults(p),
         };
         m.refs = crate::refs::RefForm::of(&m);
         let facts = &checked.program.effects;

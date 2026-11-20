@@ -83,6 +83,7 @@ macro_rules! visit {
                         Op::AddrData { .. }
                         | Op::Call { .. }
                         | Op::Play(_)
+                        | Op::Recycle { .. }
                         | Op::RingPush { .. }
                         | Op::Kill
                         | Op::CameraClamp

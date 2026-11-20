@@ -87,6 +87,11 @@ pub(crate) struct GroupSrc {
     pub capacity: u16,
     pub scenes: Vec<usize>,
     pub first_index: usize,
+    /// Whether some code's spawn (not only a map legend's) fills it.
+    pub by_code: bool,
+    /// A `recycle` pool's spawn order that code's spawns fill: its count
+    /// byte's address ([`ldh_ir::lir::SlotGroup::order`]).
+    pub order: Option<u16>,
 }
 
 pub(crate) struct Statics {
@@ -237,6 +242,8 @@ impl Statics {
         let frames = crate::frames::frames(m, &mut at, page, &mut words);
         let task_frames = crate::frames::task_frames(m, &mut at, page, &mut words);
         let mut rings = crate::rings::place(m, &mut at, page, &mut words)?;
+        let mut groups = crate::slot_groups::groups(m)?;
+        crate::recycles::place_orders(m, &mut groups, &mut at, page, &mut words);
         let union_start = at.div_ceil(16) * 16;
 
         // The blocks of an owner's trails, whose `repeat`s keep counters.
@@ -311,7 +318,6 @@ impl Statics {
             scene_lir_fields.push(lir);
         }
 
-        let groups = crate::slot_groups::groups(m)?;
         let mut pooled = vec![false; m.kinds.len()];
         for g in &groups {
             pooled[g.kind] |= g.pool.is_some();

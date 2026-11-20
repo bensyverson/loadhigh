@@ -2,7 +2,8 @@
 //! can end its scene, refused by name (the other places it refused where an
 //! actor can end keep a generation since question 710 (a): stored_refs.rs;
 //! patterns.md Errata 61); a statement spawn into a `recycle` pool, whose
-//! replacement is not built; and `/` or `%` of a fixed-point value.
+//! replacement was not built then (leaf aDB6to built it); and `/` or `%`
+//! of a fixed-point value.
 
 use ldh_lower::LowerError;
 
@@ -41,16 +42,18 @@ fn a_scene_field_reference_where_no_actor_ends_lowers() {
     }
 }
 
-/// 04 ▸ 3's replacement of a full pool's oldest member (its `finally`
-/// bodies, its generation, the spawn order) is not built on the ROM.
+/// 04 ▸ 3's replacement of a full pool's oldest member was refused here
+/// until leaf aDB6to built it (recycle_spawns.rs; ldh-oracle
+/// recycle_rom.rs compares it with the interpreter): the scene's spawn now
+/// lowers.
 #[test]
-fn a_statement_spawn_into_a_recycle_pool_is_refused() {
-    refused(
-        &format!(
-            "{HEAD}actor Spark 8x8 {{ v: u8 = 0 }}\npool sparks: Spark[1] recycle\nscene S {{\n  every frame {{ spawn Spark() in sparks }}\n  loop {{ yield }}\n}}\nstart S\n"
-        ),
-        "a spawn into a `recycle` pool",
+fn a_statement_spawn_into_a_recycle_pool_lowers() {
+    let text = format!(
+        "{HEAD}actor Spark 8x8 {{ v: u8 = 0 }}\npool sparks: Spark[1] recycle\nscene S {{\n  every frame {{ spawn Spark() in sparks }}\n  loop {{ yield }}\n}}\nstart S\n"
     );
+    if let Err(e) = lower_text("p", &text) {
+        panic!("refused: {e}");
+    }
 }
 
 /// `fx` and `px` division (04 §6: the dividend shifted by its fraction

@@ -41,6 +41,7 @@ mod maps;
 mod peep;
 mod points;
 mod races;
+mod recycle;
 mod rings;
 mod rom0;
 mod shadows;
@@ -417,7 +418,9 @@ fn code(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
         let name = group.pool.as_deref().unwrap_or(&p.kinds[group.kind].name);
         a.section(&f, line, &format!("{name} spawn"), "ROM0");
         lifecycle::spawn(a, p, g);
+        recycle::routine(a, p, g);
     }
+    recycle::order_drop(a, p);
     let saves_emitter = p.scenes.iter().any(|s| {
         s.dispatches.iter().any(|d| {
             d.entries.iter().any(|e| {

@@ -344,6 +344,7 @@ pub(crate) fn lower(
             slots: slots.clone(),
             first_index: g.first_index,
             scenes: g.scenes.clone(),
+            order: g.order,
         })
         .collect();
     let suspend_sites = (0..site_count)

@@ -114,6 +114,8 @@ pub(crate) struct Lower<'a> {
     /// Locals whose temporary a wait ended.
     pub dead: Vec<u32>,
     pub next_temp: u8,
+    /// Whether a place read becomes a temporary at once (pinned.rs).
+    pub pin_reads: bool,
     /// The `for` item's slot and kind while lowering its body, and the
     /// block that starts the loop (ends in [`Term::ForPool`]).
     pub item: Option<(u32, usize)>,
@@ -193,6 +195,7 @@ impl<'a> Lower<'a> {
             local_parts: HashMap::new(),
             dead: Vec::new(),
             next_temp: 0,
+            pin_reads: false,
             item: None,
             for_head: None,
             binders: Vec::new(),
@@ -329,7 +332,7 @@ impl<'a> Lower<'a> {
         self.dead_binders.append(&mut self.binders);
     }
 
-    fn stmt(&mut self, s: &ast::Stmt) -> Result<(), LowerError> {
+    pub(crate) fn stmt_unpinned(&mut self, s: &ast::Stmt) -> Result<(), LowerError> {
         let o = &s.origin;
         if self.routine.is_some()
             && matches!(

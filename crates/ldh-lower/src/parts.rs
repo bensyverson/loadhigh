@@ -105,7 +105,7 @@ impl Lower<'_> {
     }
 
     /// The leaves of `e`'s value: one operand for a scalar.
-    pub(crate) fn parts(&mut self, e: &ast::Expr) -> Result<Vec<Operand>, LowerError> {
+    pub(crate) fn parts_unpinned(&mut self, e: &ast::Expr) -> Result<Vec<Operand>, LowerError> {
         let o = &e.origin;
         if let ExprKind::Default(d) = &e.kind {
             let d = crate::composite::default_of(self.m.p, d)

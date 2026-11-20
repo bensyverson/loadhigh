@@ -45,6 +45,7 @@ fn what_keeps_its_base() {
         slots: vec![0xC300, 0xC310],
         first_index: 0,
         scenes: vec![0],
+        order: None,
     });
     let mut walker = p.scripts[0].clone();
     walker.blocks = vec![

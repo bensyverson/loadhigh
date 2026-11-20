@@ -110,14 +110,11 @@ scene S {
 start S
 "#;
 
+/// Refused or agreeing until leaf aDB6to built the replacement; it must
+/// agree now.
 #[test]
 fn rv131_a_task_reference_replaced_by_a_recycle_spawn_agrees() {
-    agrees_or_is_refused(
-        "rv131-task-recycle",
-        TASK_REF_RECYCLED,
-        &ticks(8),
-        "`recycle` pool",
-    );
+    must_agree("rv131-task-recycle", TASK_REF_RECYCLED, &ticks(8));
 }
 
 /// One handler's `await` site entered again while the first is still in
@@ -318,14 +315,11 @@ scene S {
 start S
 "#;
 
+/// Refused or agreeing until leaf aDB6to built the replacement; it must
+/// agree now.
 #[test]
 fn rv131_a_recycle_spawn_when_full_agrees() {
-    agrees_or_is_refused(
-        "rv131-recycle",
-        RECYCLE,
-        &ticks(6),
-        "a spawn into a `recycle` pool",
-    );
+    must_agree("rv131-recycle", RECYCLE, &ticks(6));
 }
 
 /// A walk over a protocol with three groups (a pool, a single kind,

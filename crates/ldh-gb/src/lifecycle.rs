@@ -170,8 +170,39 @@ pub fn spawn(a: &mut Asm, p: &Program, g: usize) {
         a.op("dec b");
         a.op(format!("jr nz, {z}"));
         store_inits(a, slot, &inits);
+        crate::recycle::append(a, group, i);
         a.op(format!("ld hl, {}", hex(slot)));
         a.op("ret");
+    }
+}
+
+/// The suspend sites of kind `kind`'s scripts.
+pub(crate) fn kind_sites(p: &Program, kind: usize) -> Vec<usize> {
+    (0..p.suspend_sites.len())
+        .filter(|&i| p.scripts[p.suspend_sites[i].script].owner == ScriptOwner::Kind(kind))
+        .collect()
+}
+
+/// The bit of each of `sites` that the slot at `slot` issued cleared, as
+/// its slot is freed (04 ▸ 5: a slot's death ends its suspensions); a
+/// pooled site's only while `wSuspOwner` is that slot. A dies.
+pub(crate) fn clear_sites(a: &mut Asm, p: &Program, sites: &[usize], slot: u16) {
+    for &site in sites {
+        let n = a.fresh();
+        if p.suspend_sites[site].pooled {
+            a.op("ld a, [wSuspOwner]");
+            a.op(format!("cp LOW({})", hex(slot)));
+            a.op(format!("jr nz, {n}"));
+            a.op("ld a, [wSuspOwner + 1]");
+            a.op(format!("cp HIGH({})", hex(slot)));
+            a.op(format!("jr nz, {n}"));
+        }
+        for (byte, mask) in site_bytes(p, &[site]) {
+            a.op(format!("ld a, [wSuspend + {byte}]"));
+            a.op(format!("and {}", !mask));
+            a.op(format!("ld [wSuspend + {byte}], a"));
+        }
+        a.label(n);
     }
 }
 
@@ -185,12 +216,8 @@ pub fn phase5(a: &mut Asm, p: &Program, si: usize) {
     crate::points::phase5_despawn(a, p, si);
     for &g in &p.scenes[si].groups {
         let group = &p.groups[g];
-        let sites: Vec<usize> = (0..p.suspend_sites.len())
-            .filter(|&i| {
-                p.scripts[p.suspend_sites[i].script].owner == ScriptOwner::Kind(group.kind)
-            })
-            .collect();
-        for &slot in &group.slots {
+        let sites = kind_sites(p, group.kind);
+        for (i, &slot) in group.slots.iter().enumerate() {
             let (nk, d) = (a.fresh(), a.fresh());
             a.op(format!("ld hl, {}", hex(slot)));
             a.op("ld a, [hl]");
@@ -199,23 +226,8 @@ pub fn phase5(a: &mut Asm, p: &Program, si: usize) {
             a.op("xor a");
             a.op("ld [hl+], a");
             a.op("inc [hl]");
-            for &site in &sites {
-                let n = a.fresh();
-                if p.suspend_sites[site].pooled {
-                    a.op("ld a, [wSuspOwner]");
-                    a.op(format!("cp LOW({})", hex(slot)));
-                    a.op(format!("jr nz, {n}"));
-                    a.op("ld a, [wSuspOwner + 1]");
-                    a.op(format!("cp HIGH({})", hex(slot)));
-                    a.op(format!("jr nz, {n}"));
-                }
-                for (byte, mask) in site_bytes(p, &[site]) {
-                    a.op(format!("ld a, [wSuspend + {byte}]"));
-                    a.op(format!("and {}", !mask));
-                    a.op(format!("ld [wSuspend + {byte}], a"));
-                }
-                a.label(n);
-            }
+            clear_sites(a, p, &sites, slot);
+            crate::recycle::drop_freed(a, group, i);
             a.op(format!("jr {d}"));
             a.label(nk);
             a.op("res 7, [hl]");
@@ -286,6 +298,7 @@ pub fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError>
     a.op(format!("ld a, {}", s.id));
     a.op(format!("ld [{}], a", hex(s.record)));
     store_inits(a, s.record, &record_init(p, &s.fields, &s.trails));
+    crate::recycle::scene_start(a, p, si);
     crate::maps::scene_start(a, p, si)?;
     crate::hud::scene_start(a, p, si);
     crate::camera::scene_start(a, p, si);

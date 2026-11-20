@@ -80,14 +80,40 @@ impl Lower<'_> {
         let ast::Spawned::Kind(k) = spawn.kind else {
             return Err(self.unsupported("a spawn of a protocol", o));
         };
-        if let ast::SpawnTarget::Pool(p) = spawn.into
-            && self.m.p.pools[p.index()].recycle
+        let recycle = match spawn.into {
+            ast::SpawnTarget::Pool(p) => self.m.p.pools[p.index()].recycle.then_some(p),
+            _ => None,
+        };
+        if let Some(p) = recycle {
+            // 04 ▸ 3, Revision 216: a replaced member with a trail running
+            // dies when that trail regains control, kept aside until then,
+            // which the ROM does not build.
+            if crate::recycles::may_replace_running(self.m, p, spawn) {
+                return Err(self.unsupported(
+                    "a spawn into a `recycle` pool from code its own members can run (the replaced member may be the spawner, or an emitter up the stack; 04 ▸ 3, Revision 216)",
+                    o,
+                ));
+            }
+            if crate::recycles::points_fill(self.m, p) {
+                return Err(self.unsupported(
+                    "a spawn into a `recycle` pool that a map's spawn points also fill (a replaced point's actor spends its point)",
+                    o,
+                ));
+            }
+        }
+        // The interpreter evaluates no argument when the pool is full
+        // (ldh-interp lifecycle.rs ▸ spawn_in), where the ROM evaluates
+        // them before it looks: told apart by an argument that runs a
+        // proc through a record's default (pinned.rs).
+        if recycle.is_none()
+            && self.m.effectful_defaults
+            && spawn
+                .args
+                .iter()
+                .any(|a| crate::pinned::effectful(self.m.p, &a.value, crate::pinned::DEPTH))
         {
-            // 04 ▸ 3: a full `recycle` pool's spawn replaces its oldest
-            // member at the statement (its `finally` bodies, its generation,
-            // the spawn order), none of which the ROM keeps (review rv131 F6).
             return Err(self.unsupported(
-                "a spawn into a `recycle` pool (its replacement of the oldest member when full)",
+                "a spawn into a pool that can be full whose arguments run a proc through a record's default (the interpreter evaluates none when the pool is full)",
                 o,
             ));
         }
@@ -111,6 +137,11 @@ impl Lower<'_> {
                 return Err(self.unsupported("a spawn into a pool parameter", o));
             }
         };
+        if recycle.is_some() {
+            // The oldest member goes before the arguments are evaluated,
+            // as the interpreter's does (recycles.rs).
+            self.op(o, Op::Recycle { group });
+        }
         let mut args = Vec::new();
         for a in &spawn.args {
             let (offset, ty) = self.statics.kind_field(kind, a.field)?;

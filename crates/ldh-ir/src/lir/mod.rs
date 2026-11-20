@@ -366,6 +366,12 @@ pub struct SlotGroup {
     pub first_index: usize,
     /// The scenes whose arm holds the group.
     pub scenes: Vec<SceneIx>,
+    /// A `recycle` pool's spawn order, for one a spawn statement can fill:
+    /// the address of its count byte, followed by the members' slot
+    /// indices, oldest first, in one page (04 ▸ 3 ▸ Recycling pools). A
+    /// spawn into the full pool replaces the first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<u16>,
 }
 
 /// One step of a scene's phase 3.

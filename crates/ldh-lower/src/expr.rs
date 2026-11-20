@@ -186,7 +186,7 @@ impl Lower<'_> {
 
     /// An operand holding `e`'s value, computing it into a temporary when
     /// it is not a slot or a constant.
-    pub fn expr(&mut self, e: &ast::Expr) -> Result<Operand, LowerError> {
+    pub(crate) fn expr_unpinned(&mut self, e: &ast::Expr) -> Result<Operand, LowerError> {
         let o = &e.origin;
         match &e.kind {
             ExprKind::Const(v) => Ok(Operand::Imm {

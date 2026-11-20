@@ -12,7 +12,7 @@ type GroupKey = (usize, Option<ast::PoolId>);
 
 /// The spawn a statement makes: a spawn statement's, or a `let`'s, an
 /// `if let`'s or a `guard let`'s whose value is a spawn.
-fn spawn_in(s: &ast::Stmt) -> Option<&ast::Spawn> {
+pub(crate) fn spawn_in(s: &ast::Stmt) -> Option<&ast::Spawn> {
     fn of(e: &ast::Expr) -> Option<&ast::Spawn> {
         match &e.kind {
             ast::ExprKind::Spawn(sp) => Some(sp),
@@ -40,6 +40,8 @@ fn spawn_in(s: &ast::Stmt) -> Option<&ast::Spawn> {
 pub(crate) fn groups(m: &Model<'_>) -> Result<Vec<GroupSrc>, LowerError> {
     // (kind, pool) → scenes.
     let mut found: Vec<(GroupKey, Vec<usize>)> = Vec::new();
+    // The groups some code's spawn (not a legend's) fills.
+    let mut coded: Vec<GroupKey> = Vec::new();
     for si in 0..m.scenes.len() {
         let mut kinds_seen: Vec<usize> = Vec::new();
         let mut work: Vec<&ast::Block> = m.scene_trails[si]
@@ -78,7 +80,11 @@ pub(crate) fn groups(m: &Model<'_>) -> Result<Vec<GroupSrc>, LowerError> {
                         ast::SpawnTarget::Pool(p) => Some(p),
                         _ => None,
                     };
-                    spawned.push((m.kind_ix(k), pool));
+                    let key = (m.kind_ix(k), pool);
+                    if !coded.contains(&key) {
+                        coded.push(key);
+                    }
+                    spawned.push(key);
                 }
             });
         }
@@ -106,6 +112,8 @@ pub(crate) fn groups(m: &Model<'_>) -> Result<Vec<GroupSrc>, LowerError> {
             capacity,
             scenes,
             first_index,
+            by_code: coded.contains(&(kind, pool)),
+            order: None,
         });
     }
     Ok(out)

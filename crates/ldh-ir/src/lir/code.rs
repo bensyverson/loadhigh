@@ -168,6 +168,13 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ok: Option<Operand>,
     },
+    /// Before a spawn into a `recycle` pool's group (one with a
+    /// [`super::SlotGroup::order`]) and its arguments: when every slot is
+    /// taken, the oldest member in the spawn order is freed at once, its
+    /// generation bumped, the suspensions it issued ended and its index
+    /// dropped from the order, so the spawn that follows takes its slot
+    /// (04 ▸ 3 ▸ Recycling pools).
+    Recycle { group: usize },
     /// K12: `dst` = `lo` + the default stream's next value mod
     /// (`hi` − `lo` + 1), one xorshift16 step (04 §6), `lo` and `hi`
     /// constants of `dst`'s one-byte type.
