@@ -159,7 +159,11 @@ fn pong_rom_asm(bin: &Path, work: &Path) -> (ldh_ir::Layout, String, ldh_interp:
     );
     let art = ldh_assets::convert(bin, &plan, &work.join("art")).expect("Pong's art converts");
     let lir = crate::built_roms::optimized(
-        ldh_lower::lower_with_art(&checked, &ldh_assets::sheets(&art)).expect("lowers"),
+        ldh_lower::lower_with_art(
+            &checked,
+            &ldh_assets::sheets(checked.runnable().unwrap(), &art, &[]),
+        )
+        .expect("lowers"),
     );
     assert!(lir.sprites.is_some(), "Pong draws its sheets");
     let asm = ldh_gb::emit(&lir).expect("emits");

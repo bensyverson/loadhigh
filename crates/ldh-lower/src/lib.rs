@@ -72,6 +72,7 @@ mod settings;
 mod shifts;
 mod slot_groups;
 mod spills;
+mod sprite_looks;
 mod sprites;
 mod statics;
 mod stmts;

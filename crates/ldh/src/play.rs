@@ -61,6 +61,15 @@ fn play(a: &PlayArgs, record_each: bool) -> Result<Played, CliError> {
         Some(_) => Some(crate::shot::art(path, checked.runnable())?),
         None => None,
     };
+    // A parted sprite's frames draw from its composed art, which the
+    // placement carries (question 783 (a)); a run with no shot has none.
+    let placement = match (&art, checked.runnable()) {
+        (Some(art), Some(typed)) => {
+            let parts = crate::shot::parts_for(Some(typed), art, "--shot")?;
+            crate::shot::placement(typed, parts)
+        }
+        _ => ldh_interp::Placement::default(),
+    };
     let events = game::keys(&a.keys, a.keys_file.as_deref())?;
     let logic_ticks = a.logic_ticks.unwrap_or(DEFAULT_LOGIC_TICKS);
     let keys = ldh_interp::key_changes(&events, logic_ticks);
@@ -78,7 +87,7 @@ fn play(a: &PlayArgs, record_each: bool) -> Result<Played, CliError> {
     let guard = WallGuard::new(a.wall_guard);
     let mut records = Vec::new();
     // An error before power-on ran nothing, and has nothing to keep.
-    let session = ldh_interp::play(&checked, &options, &input, &mut |i| {
+    let session = ldh_interp::play_placed(&checked, &options, placement, &input, &mut |i| {
         if record_each {
             records.push(i.record());
         }

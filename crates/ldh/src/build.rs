@@ -254,7 +254,11 @@ pub fn lower_and_emit_from(
     // references assets: a sprite without `from` reads
     // assets/sprites/<name>.png, and a missing file stops the build).
     let art = crate::shot::art_for(path, checked.runnable(), "ldh build")?;
-    let sheets = ldh_assets::sheets(&art);
+    let parts = crate::shot::parts_for(checked.runnable(), &art, "ldh build")?;
+    let sheets = match checked.runnable() {
+        Some(typed) => ldh_assets::sheets(typed, &art, &parts),
+        None => Vec::new(),
+    };
     let mut lir = if sheets.is_empty() {
         lir
     } else {

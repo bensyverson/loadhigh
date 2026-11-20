@@ -8,6 +8,14 @@
 //! A part's tiles are counted part by part: a tile two parts draw in is
 //! counted under each, which the placement's union would not (open
 //! question 475).
+//!
+//! What the slots show is [`Loaded`]: the look every slot was loaded at
+//! when the sprite's tiles were last loaded whole (power-on, a cut, an
+//! assignment behind the implicit cut), and each tile that landed since
+//! with the look it landed at. A part's streamed tiles land in its slots'
+//! order, both tiles of each, top first (question 783 (a)), so a tick
+//! that lands half a slot shows its top tile new and its bottom old, as
+//! the cartridge's queue does.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -29,6 +37,60 @@ pub fn power_on(typed: &ast::Program) -> Vec<Vec<Val>> {
             vec![first; a.parts.len()]
         })
         .collect()
+}
+
+/// What each parted sprite's slots hold: the look they were last loaded
+/// at whole, and each tile streamed since, by (asset, slot, tile: 0 top,
+/// 1 bottom), with the look it landed at.
+#[derive(Clone, Debug, Default)]
+pub struct Loaded {
+    whole: Vec<Vec<u16>>,
+    landed: BTreeMap<(usize, u16, u8), Vec<u16>>,
+}
+
+impl Loaded {
+    /// Every slot under the first variant of each part.
+    pub fn power_on(typed: &ast::Program) -> Self {
+        Loaded {
+            whole: typed
+                .assets
+                .iter()
+                .map(|a| vec![0; a.parts.len()])
+                .collect(),
+            landed: BTreeMap::new(),
+        }
+    }
+
+    /// The look tile `tile` (0 top, 1 bottom) of slot `slot` of asset
+    /// `sprite` was loaded at.
+    pub fn look(&self, sprite: usize, slot: u16, tile: u8) -> &[u16] {
+        match self.landed.get(&(sprite, slot, tile)) {
+            Some(l) => l,
+            None => self.whole.get(sprite).map_or(&[], Vec::as_slice),
+        }
+    }
+
+    /// Every slot of `sprite` loaded under `look`.
+    fn load(&mut self, sprite: usize, look: Vec<u16>) {
+        if let Some(w) = self.whole.get_mut(sprite) {
+            *w = look;
+        }
+        self.landed.retain(|&(s, _, _), _| s != sprite);
+    }
+}
+
+/// Asset `sprite`'s look now, each part's variant as a number.
+fn look_now(world: &World<'_>, sprite: usize) -> Vec<u16> {
+    world.looks[sprite]
+        .iter()
+        .map(|v| v.int("").unwrap_or(0) as u16)
+        .collect()
+}
+
+/// Every slot of `sprite` loaded under its look now.
+fn load(world: &mut World<'_>, sprite: usize) {
+    let look = look_now(world, sprite);
+    world.parts_loaded.load(sprite, look);
 }
 
 /// The parted sprites a seamless change's stream set carries: those the
@@ -54,7 +116,13 @@ pub fn set_started(model: &Model<'_>, world: &mut World<'_>, from: usize, to: us
     let sprites = (0..model.typed.assets.len())
         .filter(|&s| !model.typed.assets[s].parts.is_empty())
         .filter(|&s| holds(model, world, to, s) && !holds(model, world, from, s))
-        .collect();
+        .collect::<BTreeSet<_>>();
+    // Which of the set's tiles are the sprite's is the placement's order
+    // (question 480), so their slots are taken as loaded under the look
+    // at once; the old scene did not show the sprite.
+    for &s in &sprites {
+        load(world, s);
+    }
     world.in_set = InSet {
         sprites,
         whole: world.stream_left,
@@ -68,12 +136,17 @@ pub fn set_started(model: &Model<'_>, world: &mut World<'_>, from: usize, to: us
 /// start's implicit cut they are written at once, and in any other scene
 /// nothing is queued.
 pub fn assigned(model: &Model<'_>, world: &mut World<'_>, sprite: usize, part: u16) {
-    if world.flushed() || !holds(model, world, world.scene_index, sprite) {
+    if world.flushed() {
+        load(world, sprite);
+        return;
+    }
+    if !holds(model, world, world.scene_index, sprite) {
         return;
     }
     let set = &mut world.in_set;
     if world.stream_left > 0 && world.stream_left == set.whole && set.sprites.contains(&sprite) {
         set.retargeted.insert(sprite);
+        load(world, sprite);
         return;
     }
     let a = &model.typed.assets[sprite];
@@ -100,6 +173,9 @@ fn holds(model: &Model<'_>, world: &World<'_>, scene: usize, sprite: usize) -> b
 pub fn scene_start(model: &Model<'_>, world: &mut World<'_>, seamless: bool) {
     if !seamless {
         world.part_waiting.clear();
+        for s in 0..model.typed.assets.len() {
+            load(world, s);
+        }
         return;
     }
     let scene = world.scene_index;
@@ -111,15 +187,36 @@ pub fn scene_start(model: &Model<'_>, world: &mut World<'_>, seamless: bool) {
 }
 
 /// Takes up to `room` of the waiting part tiles, in sprite and part
-/// order, and gives how many it took.
-pub fn take(world: &mut World<'_>, room: u32) -> u32 {
+/// order, and gives how many it took; each lands in its part's next slot
+/// tile under the look now (where the host gave the sprite's art).
+pub fn take(model: &Model<'_>, world: &mut World<'_>, room: u32) -> u32 {
     let mut took = 0;
-    for left in world.part_waiting.values_mut() {
+    let mut landed = Vec::new();
+    for (&(s, p), left) in world.part_waiting.iter_mut() {
         let n = (*left).min(room - took);
+        let a = &model.typed.assets[s];
+        let key = (a.name.clone(), a.parts[usize::from(p)].name.clone());
+        let total = world.placement.part_tiles.get(&key).copied().unwrap_or(0);
+        if let Some(art) = world.placement.parts.get(&a.name) {
+            let slots: Vec<u16> = (0..art.slots.len())
+                .filter(|&i| art.slots[i].mask & (1 << p) != 0)
+                .map(|i| i as u16)
+                .collect();
+            let first = total.saturating_sub(*left);
+            for k in first..first + n {
+                if let Some(&slot) = slots.get((k / 2) as usize) {
+                    landed.push((s, slot, (k % 2) as u8));
+                }
+            }
+        }
         *left -= n;
         took += n;
     }
     world.part_waiting.retain(|_, left| *left > 0);
+    for (s, slot, tile) in landed {
+        let look = look_now(world, s);
+        world.parts_loaded.landed.insert((s, slot, tile), look);
+    }
     took
 }
 

@@ -244,6 +244,8 @@ pub struct World<'a> {
     pub looks: Vec<Vec<Val>>,
     /// The tiles of each (sprite, part) still to stream.
     pub part_waiting: std::collections::BTreeMap<(usize, u16), u32>,
+    /// Each asset's slots as video memory holds them (parts.rs ▸ Loaded).
+    pub parts_loaded: crate::parts::Loaded,
     /// The parted sprites whose tiles the stream set carries (parts.rs).
     pub in_set: crate::parts::InSet,
     /// Scene starts since power-on, a power cycle's included (lifecycle.rs

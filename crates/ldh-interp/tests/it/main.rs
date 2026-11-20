@@ -29,6 +29,7 @@ mod music_app;
 mod overflow;
 mod pair_for;
 mod parts;
+mod parts_draw;
 mod plat_lines;
 mod play_cost;
 mod played_sfx;

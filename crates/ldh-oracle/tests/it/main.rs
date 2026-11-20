@@ -101,6 +101,7 @@ mod sok_rings;
 mod sok_tasks;
 mod sound_plan;
 mod spawns;
+mod sprite_parts_rom;
 mod steps_pokes;
 mod stored_refs;
 mod streamer;

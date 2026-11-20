@@ -13,6 +13,7 @@ use ldh_check::Checked;
 use ldh_ir::{Button, Input, KeyChange, TraceRecord};
 
 use crate::Interp;
+use crate::change::Placement;
 use crate::error::RunError;
 use crate::exec::STEPS_PER_TICK;
 
@@ -159,6 +160,18 @@ pub fn play<'a>(
     input: &Input,
     each: &mut dyn FnMut(&Interp<'_>) -> Control,
 ) -> Result<Session<'a>, RunError> {
+    play_placed(checked, options, Placement::default(), input, each)
+}
+
+/// [`play`] with the placement's tables a host made (change.rs ▸
+/// Placement), given before the first tick.
+pub fn play_placed<'a>(
+    checked: &'a Checked<'a>,
+    options: &RunOptions,
+    placement: Placement,
+    input: &Input,
+    each: &mut dyn FnMut(&Interp<'_>) -> Control,
+) -> Result<Session<'a>, RunError> {
     let ready = Interp::ready(checked, options)?;
     let start_scene = ready.scene();
     Ok(match ready.power_on() {
@@ -169,6 +182,7 @@ pub fn play<'a>(
             last: None,
         },
         Ok(mut interp) => {
+            interp.set_placement(placement);
             // Each boundary's state is copied as it is crossed, since a
             // tick that stops part way has already overwritten the world;
             // its record, with names and lines, is built once, at the end.

@@ -12,6 +12,7 @@ use ldh_gbcli::HarnessError;
 use ldh_help::ErrorCode;
 use ldh_interp::Art;
 use ldh_ir::ast::Program;
+use ldh_ir::lir::PartsArt;
 use serde::Serialize;
 
 use crate::error::CliError;
@@ -69,6 +70,38 @@ pub fn art_for(path: &str, typed: Option<&Program>, purpose: &str) -> Result<Art
     let art = ldh_assets::convert(&gbcli(), &plan, &work);
     let _ = std::fs::remove_dir_all(&work);
     art.map_err(|e| error(e, purpose))
+}
+
+/// Each parted sprite of `typed` composed from `art` (ldh-assets'
+/// `parts`), for `purpose`, which its errors name.
+pub fn parts_for(
+    typed: Option<&Program>,
+    art: &Art,
+    purpose: &str,
+) -> Result<Vec<PartsArt>, CliError> {
+    match typed {
+        Some(t) => ldh_assets::parts::parts(t, art).map_err(|e| error(e, purpose)),
+        None => Ok(Vec::new()),
+    }
+}
+
+/// What the interpreter's run reads of the parted sprites (change.rs ▸
+/// Placement): each one's composed art, which its frames draw, and each
+/// part's tiles, two a slot it draws in (question 484 (a)). Which scenes
+/// hold a sprite is not given yet (open question 803), so an assignment
+/// streams nothing and the slots load at the next cut.
+pub fn placement(typed: &Program, parts: Vec<PartsArt>) -> ldh_interp::Placement {
+    let mut p = ldh_interp::Placement::default();
+    for art in parts {
+        if let Some(a) = typed.assets.iter().find(|a| a.name == art.name) {
+            for (i, part) in a.parts.iter().enumerate() {
+                p.part_tiles
+                    .insert((a.name.clone(), part.name.clone()), art.part_tiles(i));
+            }
+        }
+        p.parts.insert(art.name.clone(), art);
+    }
+    p
 }
 
 /// The CLI's error for a conversion that failed: gbcli's own refusal is

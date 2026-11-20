@@ -2,13 +2,18 @@
 //! with a sprite placed whole, its frame's objects at `floor(pos) −
 //! floor(camera)`, kinds in declaration order and slots in index order;
 //! an actor off the screen costs no entry, and the table stops at the
-//! first actor whose objects do not all fit the profile's count. Not
-//! built: `sprites cycle`'s order, which the interpreter does not run yet
+//! first actor whose objects do not all fit the profile's count. A parted
+//! sprite's frame is its slot objects, each showing the unit its slot's
+//! entry gives under the look its tiles were loaded at (parts.rs ▸
+//! Loaded), a blank entry still an object, so the table counts alike on
+//! both executors (question 783 (a)). Not built: `sprites cycle`'s order, which the interpreter does not run yet
 //! (assets.rs ▸ start_settings), so a cycled scene draws in table order.
 
+use ldh_ir::ast::AssetData;
+use ldh_ir::lir::PartsArt;
 use ldh_tables::Value;
 
-use crate::art::{Art, ConvertedImage};
+use crate::art::{Art, ConvertedImage, tile_pixel};
 use crate::memory::World;
 use crate::model::Model;
 use crate::value::Val;
@@ -20,10 +25,9 @@ pub struct Object<'g> {
     pub y: i32,
     /// Its height in pixels: 16 for an 8x16 object, 8 for an 8x8 one.
     pub height: i32,
-    pub image: &'g ConvertedImage,
-    /// Its first tile in the image's data; an 8x16 object's bottom tile
-    /// follows it.
-    pub tile: u32,
+    /// Its tiles' 2bpp, top then bottom (an 8x8 object's second unused);
+    /// a blank tile's empty.
+    pub tiles: [&'g [u8]; 2],
     pub flip_x: bool,
     pub flip_y: bool,
 }
@@ -42,13 +46,12 @@ impl Object<'_> {
         } else {
             dy
         };
-        let tile = self.tile + (dy / 8) as u32;
-        self.image.pixel(tile, dx as u8, (dy % 8) as u8)
+        tile_pixel(self.tiles[(dy / 8) as usize % 2], dx as u8, (dy % 8) as u8)
     }
 }
 
 /// The table, in order.
-pub fn table<'g>(model: &Model<'_>, world: &World<'_>, art: &'g Art) -> Vec<Object<'g>> {
+pub fn table<'g>(model: &Model<'_>, world: &'g World<'_>, art: &'g Art) -> Vec<Object<'g>> {
     let p = model.profile();
     let (w, h) = (
         i32::from(p.screen.width_px()),
@@ -56,13 +59,23 @@ pub fn table<'g>(model: &Model<'_>, world: &World<'_>, art: &'g Art) -> Vec<Obje
     );
     let (cx, cy) = camera_px(&world.camera);
     let mut objects = Vec::new();
+    let ow = i32::from(p.oam.object_width);
     for group in &world.groups {
         let def = &model.kinds[group.kind];
         let Some(sprite) = def.sprite else {
             continue;
         };
-        let Some(image) = art.images.get(&model.typed.assets[sprite.index()].name) else {
-            continue;
+        let asset = &model.typed.assets[sprite.index()];
+        let declared = match &asset.data {
+            AssetData::Sprite { size, .. } => (size.width, size.height),
+            _ => (0, 0),
+        };
+        let source = match world.placement.parts.get(&asset.name) {
+            Some(parts) => Source::Parts(sprite.index(), parts),
+            None => match art.images.get(&asset.name) {
+                Some(image) => Source::Sheet(image, image.frame_px(declared, ow)),
+                None => continue,
+            },
         };
         for actor in group.slots.iter().flatten().filter(|a| a.live && !a.killed) {
             let field = |name: &str| def.field(name).map(|i| &actor.state.fields[i]);
@@ -80,8 +93,8 @@ pub fn table<'g>(model: &Model<'_>, world: &World<'_>, art: &'g Art) -> Vec<Obje
             };
             let flip = matches!(field("flip"), Some(Val::Num(f)) if f.raw() != 0);
             let at = (floor(px) - cx, floor(py) - cy);
-            let placed = frame_objects(image, frame, at, flip, i32::from(p.oam.object_width));
-            let (fw, fh) = image.frame_px(i32::from(p.oam.object_width));
+            let (fw, fh) = source.frame_px();
+            let placed = source.objects(world, frame, at, flip, ow);
             if at.0 + fw <= 0 || at.0 >= w || at.1 + fh <= 0 || at.1 >= h {
                 continue;
             }
@@ -94,30 +107,79 @@ pub fn table<'g>(model: &Model<'_>, world: &World<'_>, art: &'g Art) -> Vec<Obje
     objects
 }
 
-/// Frame `frame`'s objects at `at` (ConvertedImage::frame_objects); a
-/// flipped actor mirrors the columns and each object.
-fn frame_objects(
-    image: &ConvertedImage,
-    frame: u32,
-    at: (i32, i32),
-    flip: bool,
-    object_width: i32,
-) -> Vec<Object<'_>> {
-    let (fw, _) = image.frame_px(object_width);
-    let tall = image.object_tiles() as i32;
-    image
-        .frame_objects(frame, object_width)
-        .into_iter()
-        .map(|o| Object {
-            x: at.0 + if flip { fw - object_width - o.dx } else { o.dx },
-            y: at.1 + o.dy,
-            height: tall * 8,
-            image,
-            tile: o.tile,
-            flip_x: o.flip_x != flip,
-            flip_y: o.flip_y,
-        })
-        .collect()
+/// Where a kind's frames come from: a converted sheet and its frame
+/// size, or a parted sprite's composed art and its asset index.
+enum Source<'g> {
+    Sheet(&'g ConvertedImage, (i32, i32)),
+    Parts(usize, &'g PartsArt),
+}
+
+impl<'g> Source<'g> {
+    fn frame_px(&self) -> (i32, i32) {
+        match self {
+            Source::Sheet(_, size) => *size,
+            Source::Parts(_, a) => (i32::from(a.width), i32::from(a.height)),
+        }
+    }
+
+    /// Frame `frame`'s objects at `at`; a flipped actor mirrors the
+    /// columns and each object.
+    fn objects(
+        &self,
+        world: &World<'_>,
+        frame: u32,
+        at: (i32, i32),
+        flip: bool,
+        object_width: i32,
+    ) -> Vec<Object<'g>> {
+        let (fw, _) = self.frame_px();
+        let x = |dx: i32| at.0 + if flip { fw - object_width - dx } else { dx };
+        match *self {
+            Source::Sheet(image, size) => {
+                let tall = image.object_tiles();
+                image
+                    .frame_objects(frame, size, object_width)
+                    .into_iter()
+                    .map(|o| Object {
+                        x: x(o.dx),
+                        y: at.1 + o.dy,
+                        height: tall as i32 * 8,
+                        tiles: [image.tile(o.tile), image.tile(o.tile + 1)],
+                        flip_x: o.flip_x != flip,
+                        flip_y: o.flip_y,
+                    })
+                    .collect()
+            }
+            Source::Parts(sprite, art) => {
+                let Some(objects) = art.frames.get(frame as usize) else {
+                    return Vec::new();
+                };
+                objects
+                    .iter()
+                    .map(|o| {
+                        let half = |t: u8| -> &'g [u8] {
+                            let look = world.parts_loaded.look(sprite, o.slot, t);
+                            match art.entry(usize::from(o.slot), look) {
+                                Some(u) => {
+                                    let b = usize::from(t) * 16;
+                                    &art.unit(u)[b..b + 16]
+                                }
+                                None => &[],
+                            }
+                        };
+                        Object {
+                            x: x(i32::from(o.dx)),
+                            y: at.1 + i32::from(o.dy),
+                            height: 16,
+                            tiles: [half(0), half(1)],
+                            flip_x: flip,
+                            flip_y: false,
+                        }
+                    })
+                    .collect()
+            }
+        }
+    }
 }
 
 /// A `px` value's whole pixels, rounded down (its raw form has 8

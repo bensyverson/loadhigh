@@ -158,6 +158,9 @@ impl Lower<'_> {
             },
             Name::Builtin(ast::BuiltinValue::Map) => self.scene_map_value(None, o),
             Name::Builtin(ast::BuiltinValue::Loading) => Ok(crate::seamless::loading(self.statics)),
+
+            Name::Part { .. } => Err(self.unsupported(crate::sprite_looks::PART_READ, o)),
+            Name::Pending(_) => Err(self.unsupported(crate::sprite_looks::PENDING, o)),
             _ => Err(self.unsupported("this name", o)),
         }
     }

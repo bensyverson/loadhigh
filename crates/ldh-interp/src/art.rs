@@ -30,12 +30,13 @@ impl ConvertedImage {
     /// The color index 0 to 3 of pixel (`x`, `y`) of tile `index` of the
     /// data; 0 past its end.
     pub fn pixel(&self, index: u32, x: u8, y: u8) -> u8 {
-        let at = index as usize * 16 + usize::from(y) * 2;
-        let (Some(&lo), Some(&hi)) = (self.data.get(at), self.data.get(at + 1)) else {
-            return 0;
-        };
-        let bit = 7 - x;
-        (((hi >> bit) & 1) << 1) | ((lo >> bit) & 1)
+        tile_pixel(self.data.get(index as usize * 16..).unwrap_or(&[]), x, y)
+    }
+
+    /// Tile `index`'s 16 bytes; empty past the data's end.
+    pub fn tile(&self, index: u32) -> &[u8] {
+        let at = index as usize * 16;
+        self.data.get(at..at + 16).unwrap_or(&[])
     }
 
     /// A sheet's object height in tiles: 2 for 8x16 objects, 1 for 8x8.
@@ -46,28 +47,42 @@ impl ConvertedImage {
         }
     }
 
-    /// A sheet's frame size in pixels, `object_width` an object's width:
-    /// frames side by side across it.
-    pub fn frame_px(&self, object_width: i32) -> (i32, i32) {
-        let frames = self.asset.frames.unwrap_or(1).max(1);
-        let cols = (self.asset.width / frames) as i32;
-        (cols * object_width, self.asset.height as i32 * 8)
+    /// A sheet's frame size in pixels as converted, `declared` the
+    /// sprite's declared size and `object_width` an object's width: each
+    /// side padded to whole objects (09 ▸ Shared types across the seam,
+    /// Revision 36).
+    pub fn frame_px(&self, declared: (u16, u16), object_width: i32) -> (i32, i32) {
+        let tall = self.object_tiles() as i32 * 8;
+        let w = i32::from(declared.0).max(1);
+        let h = i32::from(declared.1).max(1);
+        (
+            (w + object_width - 1) / object_width * object_width,
+            (h + tall - 1) / tall * tall,
+        )
     }
 
-    /// Frame `frame`'s objects, rows top to bottom and each row left to
-    /// right, a clear unit left out, each at its offset in the frame
-    /// (04 §7 ▸ Sprites). The interpreter's table places them
-    /// (oam.rs) and ldh-assets hands them to the lowering, so the two
-    /// read gbcli's tile map one way.
-    pub fn frame_objects(&self, frame: u32, object_width: i32) -> Vec<FrameObject> {
-        let frames = self.asset.frames.unwrap_or(1).max(1);
-        let cols = self.asset.width / frames;
+    /// Frame `frame`'s objects in a sheet cut into frames of `size`
+    /// pixels ([`ConvertedImage::frame_px`]), numbered across and then
+    /// down as gbcli numbers them: rows top to bottom and each row left
+    /// to right, a clear unit left out, each at its offset in the frame
+    /// (04 §7 ▸ Sprites). The interpreter's table places them (oam.rs)
+    /// and ldh-assets hands them to the lowering, so the two read gbcli's
+    /// tile map one way.
+    pub fn frame_objects(
+        &self,
+        frame: u32,
+        size: (i32, i32),
+        object_width: i32,
+    ) -> Vec<FrameObject> {
         let tall = self.object_tiles();
-        let rows = self.asset.height / tall;
+        let cols = (size.0 / object_width).max(1) as u32;
+        let rows = (size.1 / (tall as i32 * 8)).max(1) as u32;
+        let across = (self.asset.width / cols).max(1);
+        let (fx, fy) = (frame % across * cols, frame / across * rows);
         let mut out = Vec::new();
         for r in 0..rows {
             for c in 0..cols {
-                let Some(e) = self.tile_at(frame * cols + c, r) else {
+                let Some(e) = self.tile_at(fx + c, fy + r) else {
                     continue;
                 };
                 out.push(FrameObject {
@@ -104,4 +119,15 @@ pub struct FrameObject {
     pub tile: u32,
     pub flip_x: bool,
     pub flip_y: bool,
+}
+
+/// The color index 0 to 3 of pixel (`x`, `y`) of the 2bpp tile at the
+/// start of `data`; 0 where `data` is short.
+pub fn tile_pixel(data: &[u8], x: u8, y: u8) -> u8 {
+    let at = usize::from(y) * 2;
+    let (Some(&lo), Some(&hi)) = (data.get(at), data.get(at + 1)) else {
+        return 0;
+    };
+    let bit = 7 - x;
+    (((hi >> bit) & 1) << 1) | ((lo >> bit) & 1)
 }

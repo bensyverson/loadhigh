@@ -106,7 +106,7 @@ pub use rom_reads::rom_refusal;
 pub use screen::Cell;
 pub use session::{
     Control, DEFAULT_LOGIC_TICKS, Keys, RunEnd, RunOptions, Session, Verdict, drive, key_changes,
-    play, run_verdict,
+    play, play_placed, run_verdict,
 };
 pub use test_run::{
     Located, TestCounts, TestFailure, TestOptions, TestOutcome, TestReport, TestRun, TestStatus,
@@ -413,6 +413,7 @@ pub(crate) fn blank_world<'a>(
         placement: Default::default(),
         looks: parts::power_on(model.typed),
         part_waiting: Default::default(),
+        parts_loaded: parts::Loaded::power_on(model.typed),
         in_set: Default::default(),
         epoch: 0,
         sram: Default::default(),

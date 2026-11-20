@@ -31,6 +31,10 @@ pub struct Placement {
     pub part_tiles: BTreeMap<(String, String), u32>,
     /// The scenes whose tile set holds a sprite, as (scene, sprite).
     pub holds: BTreeSet<(String, String)>,
+    /// Each parted sprite's composed art, by the sprite's name (ldh-assets'
+    /// `parts`): its slots, which a part's streamed tiles land in, in slot
+    /// order, and what each shows under a look (oam.rs; question 783 (a)).
+    pub parts: BTreeMap<String, ldh_ir::lir::PartsArt>,
 }
 
 /// A seamless change in progress.
@@ -187,7 +191,7 @@ pub fn before_drain(model: &Model<'_>, world: &mut World<'_>) {
     // placement's).
     let from_set = room.min(set);
     world.stream_left -= from_set;
-    let share = from_set + crate::parts::take(world, room - from_set);
+    let share = from_set + crate::parts::take(model, world, room - from_set);
     for k in 0..share {
         // Which slots the set holds is the placement's; every slot's data
         // is a whole tile within a page, so any one is shaped alike.

@@ -159,7 +159,7 @@ start Main
 "#;
 
 /// A gbcli pixel text as shades, its colors ranked lightest first.
-fn shades_of(text: &str) -> (u32, u32, Vec<u8>) {
+pub(crate) fn shades_of(text: &str) -> (u32, u32, Vec<u8>) {
     let mut legend: Vec<(char, u32)> = Vec::new();
     let (mut w, mut h) = (0, 0);
     let mut grid: Vec<char> = Vec::new();
@@ -221,7 +221,11 @@ fn differences(
     let plan = ldh_assets::plan(checked.runnable().expect("checks"), &work);
     let art = ldh_assets::convert(&bin, &plan, &work.join("art")).expect("art converts");
     let lir = crate::built_roms::optimized(
-        ldh_lower::lower_with_art(&checked, &ldh_assets::sheets(&art)).expect("lowers"),
+        ldh_lower::lower_with_art(
+            &checked,
+            &ldh_assets::sheets(checked.runnable().unwrap(), &art, &[]),
+        )
+        .expect("lowers"),
     );
     let asm = ldh_gb::emit(&lir).expect("emits");
     let rom = build(&bin, &work, name, &asm)?;
