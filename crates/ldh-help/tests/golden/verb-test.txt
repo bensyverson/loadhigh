@@ -15,13 +15,16 @@ a warning on stderr. ldh help tests shows what a test can say.
 --on rom builds the game as ldh build does and runs each test on the
 ROM in gbcli, the interpreter beside it tick by tick: the test's writes
 reach the ROM as pokes, and while the two agree on every field the
-layout names, the expects read the same values on both. The first
-field that differs ends the test as diverged, with its tick and both
-values. A test that reads what the layout does not place (shown,
-played, a var it leaves out), uses screen, lag or tear, calls game
-code or a fn, or starts in another scene than start is skipped on the
-ROM with why, never passed; one the backend cannot build is an error.
---on both prints both statuses. --std is not built yet.
+layout names, from power-on, the expects read the same values on both.
+The first field that differs ends the test as diverged, with its tick
+and both values. shown, played, a map's cell, lag, tear and screen (the
+screen's map cells, not pixels) are read on the ROM. A test that reads
+or writes what the layout does not carry (a var it leaves out, an
+array, a reference), calls game code, or uses sav or power_cycle is
+skipped on the ROM with why, never passed; one the backend cannot
+build is an error. --on rom's rows are the ROM's and --on both's the
+worse of the two; a skipped row does not fail the run. --std is not
+built yet.
 
 CLASS
   act: runs the game in memory; changes no file

@@ -7,7 +7,8 @@
 //! its body's reads are the condition's. A test that reads or does
 //! anything else is refused by name before it runs, never judged on the
 //! interpreter's state alone: a read of what the layout does not place (an
-//! untraced var, an array's element, a ring), `scroll_x_at` and
+//! untraced var, an array's element, a ring), a write of a value the
+//! record does not carry (a whole array, a reference), `scroll_x_at` and
 //! `scroll_y_at`, a measurement anywhere else (a wait cannot be decided by
 //! a value the ROM reads a tick late), a `screen` mask the ROM side does
 //! not know, `sav` and `power_cycle`, a call of game code (07: those run
@@ -180,23 +181,31 @@ impl Reads<'_> {
         }
     }
 
-    /// A written place: a var's array element is not traced, so a write
-    /// there could not reach the ROM; any other write reaches it as a
-    /// poke, or is refused as the run finds it (a path the layout leaves
-    /// out).
+    /// A written place outside the test's own locals must be one the
+    /// record carries, so the write shows as a change the run can poke (or
+    /// refuse, a path the layout leaves out): an array's or a ring's
+    /// element, a value the record has no form for (an array, a
+    /// reference, a map, a text) or a register or sprite part is refused,
+    /// since the write would reach the ROM as no poke at all. A test calls
+    /// no `proc` (▸ stmt) and a `fn` writes only its locals, so every
+    /// write a test makes is a place here.
     fn place(&self, pl: &Place) -> Why {
-        let indexes = pl.segs.iter().find_map(|s| match s {
-            PlaceSeg::Index { index, .. } => Some(index),
-            PlaceSeg::Field { .. } => None,
-        });
-        if let PlaceBase::Name(Name::Global(g)) = &pl.base
-            && indexes.is_some()
-        {
-            let d = &self.p.globals[g.index()];
-            return Some(format!(
-                "it writes an element of var {}, which the trace does not carry",
-                d.name
-            ));
+        if let PlaceBase::Name(Name::Register(_) | Name::Part { .. }) = &pl.base {
+            let what = self.written(&pl.base).unwrap_or_default();
+            return Some(format!("it writes {what}, which the trace does not carry"));
+        }
+        if let Some(what) = self.written(&pl.base) {
+            let element = pl.segs.iter().any(|s| matches!(s, PlaceSeg::Index { .. }));
+            if element {
+                return Some(format!(
+                    "it writes an element of {what}, which the trace does not carry"
+                ));
+            }
+            if !carried(self.p, &pl.ty) {
+                return Some(format!(
+                    "it writes {what}, a value the trace does not carry"
+                ));
+            }
         }
         if let PlaceBase::ActorField { actor, .. } = &pl.base
             && let Some(why) = self.expr(actor)
@@ -206,6 +215,39 @@ impl Reads<'_> {
         pl.segs.iter().find_map(|s| match s {
             PlaceSeg::Index { index, .. } => self.expr(index),
             PlaceSeg::Field { .. } => None,
+        })
+    }
+
+    /// What a write to `base` writes, as a refusal names it; None for the
+    /// test's own locals, which never reach the ROM.
+    fn written(&self, base: &PlaceBase) -> Option<String> {
+        Some(match base {
+            PlaceBase::Name(Name::Local(_) | Name::Param(_)) => return None,
+            PlaceBase::Name(Name::Global(g)) => format!("var {}", self.p.globals[g.index()].name),
+            PlaceBase::Name(Name::SceneField(s, f)) => {
+                let scene = &self.p.scenes[s.index()];
+                format!("{}.{}", scene.name, scene.fields[f.index()].name)
+            }
+            PlaceBase::Name(Name::Builtin(BuiltinValue::Camera)) => "`camera`".into(),
+            PlaceBase::Name(Name::Register(_)) => "a hardware register".into(),
+            PlaceBase::Name(Name::Part { .. }) => "a sprite's part".into(),
+            PlaceBase::Name(_) => "a place".into(),
+            PlaceBase::ActorField { actor, field } => {
+                let ty = match &actor.ty {
+                    Type::Optional(t) => &**t,
+                    t => t,
+                };
+                match ty {
+                    Type::Kind(k) => {
+                        let kind = &self.p.kinds[k.index()];
+                        match kind.fields.get(field.index()) {
+                            Some(f) => format!("{}'s {}", kind.name, f.decl.name),
+                            None => format!("a field of {}", kind.name),
+                        }
+                    }
+                    _ => "an actor's field".into(),
+                }
+            }
         })
     }
 
@@ -404,6 +446,41 @@ impl Reads<'_> {
             )),
         }
     }
+}
+
+/// Whether the record carries every part of a value of type `t`, as
+/// trace.rs ▸ flatten writes it: a scalar (an enum, a `Dir`, an index, an
+/// actor's `anim`), a vector, and a record or union of those; never an
+/// array, a ring, a reference, an asset or a text.
+fn carried(p: &Program, t: &Type) -> bool {
+    // A worklist, so a type nested deep costs heap, not stack; a type that
+    // holds itself the checker refuses, and `seen` stops it here too.
+    let mut todo = vec![t];
+    let mut seen = Vec::new();
+    while let Some(t) = todo.pop() {
+        if crate::forms::scalar(t).is_some() {
+            continue;
+        }
+        match t {
+            Type::V2 | Type::Vel2 => {}
+            Type::Optional(inner) if matches!(**inner, Type::Anim(_)) => {}
+            Type::Record(r) => {
+                if !seen.contains(&t) {
+                    seen.push(t);
+                    todo.extend(p.records[r.index()].fields.iter().map(|f| &f.ty));
+                }
+            }
+            Type::Union(u) => {
+                if !seen.contains(&t) {
+                    seen.push(t);
+                    let variants = &p.unions[u.index()].variants;
+                    todo.extend(variants.iter().flat_map(|v| v.fields.iter().map(|f| &f.ty)));
+                }
+            }
+            _ => return false,
+        }
+    }
+    true
 }
 
 /// A measurement's name as a test writes it.

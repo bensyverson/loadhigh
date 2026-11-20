@@ -369,11 +369,18 @@ pub fn report_text(run: &TestRun, on: On) -> String {
     text(&run.reports, on)
 }
 
-/// The verdict as an exit, or as the exit-3 error it ends with; on the
-/// ROM, a row that fails, diverged or stopped there answers no too.
+/// The verdict as an exit, or as the exit-3 error it ends with. On the
+/// ROM or both, the rows answer: no when a row fails, diverged or errs (07
+/// ▸ `ldh test`), so under `--on rom`, whose rows are the ROM's, a test the
+/// ROM skipped does not fail the run though the interpreter failed it.
 fn verdict_exit(run: &TestRun, guard: &WallGuard, on: On) -> Result<ExitCode, CliError> {
+    let rows_fail = run.reports.iter().any(|r| fails(status(r, on)));
     match run.verdict() {
-        Verdict::Holds if run.reports.iter().any(|r| fails(status(r, on))) => Ok(ExitCode::No),
+        Verdict::Holds | Verdict::No if on != On::Interp => Ok(if rows_fail {
+            ExitCode::No
+        } else {
+            ExitCode::Success
+        }),
         Verdict::Holds => Ok(ExitCode::Success),
         Verdict::No => Ok(ExitCode::No),
         Verdict::StepBudget { error, test } => {

@@ -21,13 +21,17 @@ pub struct Steps {
 }
 
 impl Steps {
-    /// Runs the ROM `serve` holds to the layout's `$ready`, before tick 0.
-    pub fn start(serve: &mut Serve, plan: &Plan) -> Result<Steps, HarnessError> {
-        serve.call(Op::Run(plan.ready()))?;
-        Ok(Steps {
+    /// Runs the ROM `serve` holds to the layout's `$ready`, before tick 0:
+    /// the run, and the ROM's record there, its power-on state.
+    pub fn start(serve: &mut Serve, plan: &Plan) -> Result<(Steps, TraceRecord), HarnessError> {
+        let mut args = plan.ready();
+        args.read = plan.reads();
+        let (record, _, _) = boundary_run(serve, plan, 0, args)?;
+        let steps = Steps {
             tick: 0,
             held: BTreeSet::new(),
-        })
+        };
+        Ok((steps, record))
     }
 
     /// The next tick with `held` and `pokes` applied before it: the state

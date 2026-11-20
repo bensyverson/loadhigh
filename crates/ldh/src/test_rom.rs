@@ -2,7 +2,7 @@
 //! run tick by tick beside the interpreter (ldh-interp companion.rs)
 //! through ldh-oracle's harness, the ROM's state read through the layout
 //! map and compared with the interpreter's by ldh-oracle's comparison
-//! after every tick. A test's writes between ticks reach the ROM as pokes
+//! at power-on (`$ready`) and after every tick. A test's writes between ticks reach the ROM as pokes
 //! of the fields they changed (ldh-oracle steps.rs ▸ pokes_between).
 //! `display`, `measured` and `sound` are left out of the comparison: the
 //! ROM reads them a boundary late (ldh-oracle ▸ run_rom).
@@ -235,6 +235,27 @@ fn shown(v: Option<&FieldValue>) -> String {
     v.map_or_else(|| "absent".to_owned(), ToString::to_string)
 }
 
+/// The ROM's record `rom` against the interpreter's `interp` at the same
+/// point, over `scope`: the first difference is a divergence.
+fn judge(scope: &Scope, interp: &TraceRecord, rom: &TraceRecord) -> Result<(), RomOutcome> {
+    let c = compare(&[compared(interp)], &[compared(rom)], scope, "rom");
+    // An empty comparison would agree with anything.
+    if c.fields == 0 {
+        return Err(RomOutcome::Error(
+            "the layout names no field the interpreter traces".into(),
+        ));
+    }
+    match c.first() {
+        Some(d) => Err(RomOutcome::Diverged {
+            tick: d.tick,
+            path: d.path.clone(),
+            interpreter: shown(d.interpreter.as_ref()),
+            rom: shown(d.other.as_ref()),
+        }),
+        None => Ok(()),
+    }
+}
+
 impl Companion for RomCompanion {
     fn layout(&self) -> &Layout {
         &self.layout
@@ -257,7 +278,10 @@ impl Companion for RomCompanion {
         let m = &self.machines[machine];
         let mut serve =
             Serve::start(&self.gbcli, &self.work, Some((&session, &m.rom))).map_err(error)?;
-        let steps = Steps::start(&mut serve, &m.plan).map_err(error)?;
+        let (steps, ready) = Steps::start(&mut serve, &m.plan).map_err(error)?;
+        // Power-on's state is compared before any poke or tick, so a test
+        // that runs none, or pokes first, still checks where the ROM starts.
+        judge(&self.scope, power_on, &ready)?;
         self.run = Some(Run {
             serve,
             steps,
@@ -300,26 +324,7 @@ impl Companion for RomCompanion {
         run.ticks += 1;
         run.off = off;
         run.frame = stop.frame;
-        let c = compare(
-            &[compared(after)],
-            &[compared(&stop.record)],
-            &self.scope,
-            "rom",
-        );
-        // An empty comparison would agree with anything.
-        if c.fields == 0 {
-            return Err(RomOutcome::Error(
-                "the layout names no field the interpreter traces".into(),
-            ));
-        }
-        if let Some(d) = c.first() {
-            return Err(RomOutcome::Diverged {
-                tick: d.tick,
-                path: d.path.clone(),
-                interpreter: shown(d.interpreter.as_ref()),
-                rom: shown(d.other.as_ref()),
-            });
-        }
+        judge(&self.scope, after, &stop.record)?;
         self.resolve()
     }
 
@@ -345,7 +350,7 @@ impl Companion for RomCompanion {
             } => {
                 let rom = self
                     .facts
-                    .map_kind(&mut run.serve, &map, col, row)
+                    .map_kind(&mut run.serve, &run.last.scene, &map, col, row)
                     .map_err(|why| RomOutcome::Skipped { at: None, why })?;
                 if u16::from(rom) == kind {
                     return Ok(());

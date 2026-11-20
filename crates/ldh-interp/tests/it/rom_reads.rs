@@ -21,11 +21,16 @@ sfx boop
 var lives: u8 = 3
 var hidden: u8 = 0
 var log: u8[4]
+var target: Hero? = none
+record Pair { a: u8, b: u8[2] }
+var pair: Pair
+var spot: v2 = (0, 0)
 fn twice(n: u8) -> u8 { return n * 2 }
 fn peek() -> u8 { return twice(hidden) }
 actor Hero 8x8 {
   hp: u8 = 3
   secret: u8 = 0
+  bag: u8[2] = [0, 0]
 }
 scene Level {
   moves: u16 = 0
@@ -55,8 +60,8 @@ fn refusal(test: &str) -> Option<(u32, String)> {
     rom_refusal(&checked, &typed.tests[0], &layout).map(|(at, why)| (at.line, why))
 }
 
-/// The line of a test's statement: the test starts on line 21.
-const BODY: u32 = 22;
+/// The line of a test's statement: the test starts on line 26.
+const BODY: u32 = 27;
 
 fn refused(test: &str, line: u32, why: &str) {
     match refusal(test) {
@@ -219,4 +224,53 @@ fn a_plain_statements_reads_are_checked_too() {
         None
     );
     refused("test T \"t\" {\n  let h = hidden\n}\n", BODY, "var hidden");
+}
+
+/// Review rv162 F2: a write the record does not carry (a whole array, a
+/// reference, a record holding an array, an actor's array) could reach the
+/// ROM as no poke, so the test is refused by name at the write, as 07 says
+/// ("a write no poke can carry skips the test"); it ran with the write
+/// dropped and blamed the ROM.
+#[test]
+fn a_write_the_record_does_not_carry_is_refused_by_name() {
+    refused(
+        "test T \"t\" {\n  set log = [1, 2, 3, 4]\n}\n",
+        BODY,
+        "writes var log",
+    );
+    refused(
+        "test T \"t\" {\n  set target = none\n}\n",
+        BODY,
+        "writes var target",
+    );
+    refused(
+        "test T \"t\" {\n  tick 1\n  pair.b = [1, 1]\n}\n",
+        BODY + 1,
+        "writes var pair",
+    );
+    refused(
+        "test T \"t\" {\n  set pair = Pair(a: 1, b: [1, 1])\n}\n",
+        BODY,
+        "writes var pair",
+    );
+    refused(
+        "test T \"t\" {\n  set Hero.bag = [1, 1]\n}\n",
+        BODY,
+        "writes Hero's bag",
+    );
+    refused(
+        "test T \"t\" {\n  set Hero.bag[0] = 1\n}\n",
+        BODY,
+        "writes an element of Hero's bag",
+    );
+}
+
+/// A write the record carries, whole or by a scalar field, is not refused
+/// here: it reaches the ROM as pokes, or is refused as the run finds it.
+#[test]
+fn a_write_the_record_carries_is_not_refused() {
+    assert_eq!(
+        refusal("test T \"t\" {\n  set pair.a = 2\n  set spot = (1, 2)\n  set Hero.hp = 1\n}\n"),
+        None
+    );
 }

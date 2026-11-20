@@ -26,6 +26,9 @@ pub(crate) struct Facts {
     /// Each tileset, by asset index: the tile its kind 0 shows, and
     /// whether its maps are `cell 16`.
     tilesets: HashMap<usize, (u8, bool)>,
+    /// Each map, by index in `maps`: the scenes that show it, in whose
+    /// arm of the union a `ram` map's shadow lives.
+    shown_in: Vec<Vec<String>>,
 }
 
 impl Facts {
@@ -40,10 +43,24 @@ impl Facts {
                 tilesets.insert(d.tileset.index(), (m.first_tile, d.cell == 16));
             }
         }
+        let shown_in = (0..lir.maps.len())
+            .map(|h| {
+                lir.scenes
+                    .iter()
+                    .filter(|s| {
+                        s.map
+                            .as_ref()
+                            .is_some_and(|m| m.options.iter().any(|o| usize::from(o.map) == h))
+                    })
+                    .map(|s| s.name.clone())
+                    .collect()
+            })
+            .collect();
         Facts {
             font: lir.font.clone(),
             maps: lir.maps.clone(),
             tilesets,
+            shown_in,
         }
     }
 
@@ -114,19 +131,29 @@ impl Facts {
     }
 
     /// The tile kind map `name`'s cell (`col`, `row`) holds where the ROM
-    /// stands: its shadow's byte, its edit log's entry, or its ROM cell.
+    /// stands, in `scene`: its shadow's byte, its edit log's entry, or its
+    /// ROM cell. A `ram` map's shadow is its scene's memory, another
+    /// scene's while `scene` does not show it, so that read is refused.
     pub(crate) fn map_kind(
         &self,
         serve: &mut Serve,
+        scene: &str,
         name: &str,
         col: u16,
         row: u16,
     ) -> Result<u8, String> {
-        let m = self
+        let (h, m) = self
             .maps
             .iter()
-            .find(|m| m.name == name)
+            .enumerate()
+            .find(|(_, m)| m.name == name)
             .ok_or_else(|| format!("map {name}, which the ROM does not build"))?;
+        if m.shadow.is_some() && !self.shown_in[h].iter().any(|s| s == scene) {
+            return Err(format!(
+                "it reads `ram` map {name}'s cell in scene {scene}, which does not show it, \
+                 where the map's shadow on the ROM is another scene's memory"
+            ));
+        }
         if col >= u16::from(m.width) || row >= u16::from(m.height) {
             return Err(format!("a cell off map {name}"));
         }

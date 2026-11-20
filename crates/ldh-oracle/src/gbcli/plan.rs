@@ -339,7 +339,8 @@ impl Plan {
         })
     }
 
-    fn reads(&self) -> Vec<String> {
+    /// Every byte a boundary reads, as gbcli expressions, in decode order.
+    pub(super) fn reads(&self) -> Vec<String> {
         let byte = |a: u16| format!("[${a:04X}]");
         let mut out = Vec::with_capacity(self.read_count());
         for f in &self.fields {

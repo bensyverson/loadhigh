@@ -27,11 +27,13 @@ played(s) is true when play s ran in the tick just run (press down,
 then expect played(bump_sfx)). Use them only in tests.
 
 A test may call game code (save(0), a proc). Such a test runs on the
-interpreter only, and --on rom reports it skipped, never passed. The rest
-runs on both. These are measured on the ROM only, and the interpreter
-reports them rom-only: expect lag == 0, expect tear == 0, and screen
-"file.png" masking sprites (compare a screenshot). The ROM side does not
-read these, shown or played yet, so --on rom skips a test using them.
+interpreter only, and --on rom reports it skipped, never passed, as it
+does a test that writes what the trace does not carry (a whole array, a
+reference) or reads scroll_x_at. The rest runs on both, shown, played
+and tile_at included. These are measured on the ROM only, and the
+interpreter reports them rom-only: expect lag == 0, expect tear == 0,
+and screen "file.png" masking sprites (compares the screen's map cells
+with the interpreter's, not pixels).
 
 In a test, read a single kind's fields directly (Ball.pos.x): its key
 script made the spawn, so no Ball.alive guard is needed.
