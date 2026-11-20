@@ -169,7 +169,9 @@ impl Lower<'_> {
         if let Some(f) = frame {
             self.tasks.push(f);
         }
+        let region = self.begin_call_region(o)?;
         let done = self.block(&decl.body.block);
+        self.end_dead_region(region);
         if framed {
             self.tasks.pop();
         }

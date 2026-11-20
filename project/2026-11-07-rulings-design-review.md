@@ -1234,3 +1234,11 @@ Ben: "920 (a), 921 (c), 952 (a): go with your recommendations".
 2. **Question 921 (c)**: a `dialog` choice's or a `menu`'s item with holes stays refused by name until a real program needs it.
 3. **Question 952 (a)**: the checker refuses a field default whose code can go to a scene, run a `cut` or await a task.
 
+
+## Hundred-seventeenth round: suspend in a default, a spawn's arguments, and nested stored texts (2026-11-20, sixty-seventh session)
+
+Ben chose the recommended option of each, put by the main thread from reviews rv185 and rv186.
+
+1. **A `suspend` reached from a field default** (rv186 F3: it checked clean, the interpreter stopped it as "`suspend` outside a trail", and `ldh build` panicked): D-DEFAULT-NEEDS-TRAIL refuses it as it refuses a `goto`, `cut` or `await` (question 952 (a)); the backend gains a refusal by name behind it.
+2. **A spawn's arguments** (rv186 F4: `spawn K(q: Q())` whose `Q` default reaches a `goto` checked clean and stopped the interpreter as Unsupported): a spawn's arguments, and the left-out defaults they construct, run inside the spawn, outside the spawner's trail, so D-DEFAULT-NEEDS-TRAIL also refuses one that reaches a `goto`, `cut`, `await` or `suspend`. Question 352's rule, that a record default built in a statement runs on that statement's trail, holds for every other statement.
+3. **Stored texts nested past 8 deep** (rv185 F1: the ROM shows 8 levels, textstore.asm ▸ TEXT_DEPTH; the interpreter had no limit): 8 levels is the language's limit, as 128 glyphs is; the interpreter stops a text shown more than 8 deep with a debug check, and the ROM is unchanged.

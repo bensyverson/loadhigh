@@ -346,7 +346,12 @@ impl Lower<'_> {
         let exit = self.new_block(o);
         self.final_exits.push(exit);
         let depth = std::mem::replace(&mut self.tear.depth, u32::from(f.tear));
+        // The body is its own run, begun with the slot already killed where
+        // the trail stops: a spawn left pending by the statement it ends
+        // is no stop in it (ldh-interp exec.rs ▸ run).
+        let spawned_in = self.take_pending_stops();
         let out = self.block(&f.body);
+        self.restore_pending_stops(spawned_in);
         self.tear.depth = depth;
         self.final_exits.pop();
         (self.tasks, self.task_path) = tasks;

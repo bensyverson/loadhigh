@@ -120,9 +120,16 @@ impl Lower<'_> {
         self.live_branch(Held::Value(addr.clone()), o, made, done)?;
         self.enter(made);
         let mark = self.next_temp;
-        let args = self.spawn_args(o, kind, spawn)?;
-        let (offsets, values): (Vec<u16>, Vec<Operand>) = args.into_iter().unzip();
-        let values = self.kept_leaves(values, o)?;
+        // The defaults' code may have killed the spawner already: the
+        // arguments' procs run whole, as nested runs begun killed do.
+        let region = self.begin_dead_region(o)?;
+        let args = self.spawn_args(o, kind, spawn);
+        let values = args.and_then(|a| {
+            let (offsets, values): (Vec<u16>, Vec<Operand>) = a.into_iter().unzip();
+            Ok((offsets, self.kept_leaves(values, o)?))
+        });
+        self.end_dead_region(region);
+        let (offsets, values) = values?;
         let ptr = self.ref_ptr(&addr, o)?;
         for (offset, src) in offsets.into_iter().zip(values) {
             let dst = Operand::Ind {

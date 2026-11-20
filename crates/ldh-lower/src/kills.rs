@@ -29,10 +29,23 @@ pub(crate) struct StopState {
     /// stops at that statement's end, not at the spawn, as the interpreter
     /// stops it at a step's end (ldh-interp exec.rs ▸ run).
     spawned_in: Vec<usize>,
+    /// Set inside code the interpreter runs as a nested run that may begin
+    /// with the owner's slot already killed (a placed proc called after a
+    /// spawn's defaults ran): a byte that is nonzero when it was. Such
+    /// code stops the trail only for a kill made since, as a step does
+    /// (ldh-interp exec.rs ▸ run's `was_killed`).
+    was: Option<Operand>,
     /// Fields a defaults routine zeroes when its own `kill` of the new
     /// actor ends it: those below the field being computed (ldh-interp
     /// lifecycle.rs ▸ start_fields).
     pub zero: Vec<(u16, Scalar)>,
+}
+
+/// What [`Lower::begin_dead_region`] set aside.
+pub(crate) struct DeadRegion {
+    temps: u8,
+    spawned_in: Vec<usize>,
+    was: Option<Operand>,
 }
 
 /// The kind byte's kill-pending bit (patterns.md §8).
@@ -282,6 +295,99 @@ impl Lower<'_> {
         Ok(())
     }
 
+    /// The owner's kind byte, as its code reads it.
+    fn own_byte(&self) -> Operand {
+        if self.item.is_some() {
+            Operand::Saved {
+                offset: 0,
+                ty: byte0(),
+            }
+        } else {
+            Operand::Base {
+                offset: 0,
+                ty: byte0(),
+            }
+        }
+    }
+
+    /// The statements' pending spawn stops, set aside for a run of its own
+    /// (a `finally` body), to be put back with
+    /// [`Lower::restore_pending_stops`].
+    pub(crate) fn take_pending_stops(&mut self) -> Vec<usize> {
+        std::mem::take(&mut self.stops.spawned_in)
+    }
+
+    /// Puts back what [`Lower::take_pending_stops`] set aside.
+    pub(crate) fn restore_pending_stops(&mut self, p: Vec<usize>) {
+        self.stops.spawned_in = p;
+    }
+
+    /// After a wait the trail's steps are new ones, begun alive.
+    pub(crate) fn stops_waited(&mut self) {
+        self.stops.was = None;
+    }
+
+    /// Starts code that runs as a nested run which the owner's slot may
+    /// already be killed at: records whether it is, hides the statements'
+    /// pending spawn stops (the interpreter's callee goes on whole), and
+    /// makes its stop tests fire only for a kill made since. `None` for a
+    /// scene's code, whose slot no kill reaches. End it with
+    /// [`Lower::end_dead_region`].
+    pub(crate) fn begin_dead_region(
+        &mut self,
+        o: &Origin,
+    ) -> Result<Option<DeadRegion>, LowerError> {
+        if !matches!(self.owner, ScriptOwner::Kind(_)) {
+            return Ok(None);
+        }
+        let temps = self.next_temp;
+        let was = self.temp_of(Scalar::U8, o)?;
+        let byte = self.own_byte();
+        self.op(
+            o,
+            Op::Bin {
+                op: Arith::And,
+                dst: was.clone(),
+                a: byte,
+                b: Operand::Imm {
+                    value: KILL_PENDING,
+                    ty: byte0(),
+                },
+            },
+        );
+        Ok(Some(DeadRegion {
+            temps,
+            spawned_in: std::mem::take(&mut self.stops.spawned_in),
+            was: self.stops.was.replace(was),
+        }))
+    }
+
+    /// Ends what [`Lower::begin_dead_region`] began.
+    pub(crate) fn end_dead_region(&mut self, r: Option<DeadRegion>) {
+        if let Some(r) = r {
+            // A wait inside it freed every temporary and the record (code.rs
+            // ▸ waited).
+            if self.stops.was.is_some() {
+                self.next_temp = r.temps;
+            }
+            self.stops.spawned_in = r.spawned_in;
+            self.stops.was = r.was;
+        }
+    }
+
+    /// A placed proc called in a statement whose spawn is already behind
+    /// it: [`Lower::begin_dead_region`] there, else nothing.
+    pub(crate) fn begin_call_region(
+        &mut self,
+        o: &Origin,
+    ) -> Result<Option<DeadRegion>, LowerError> {
+        if self.stops.spawned_in.last() == Some(&self.stops.depth) {
+            self.begin_dead_region(o)
+        } else {
+            Ok(None)
+        }
+    }
+
     /// The zeroing a stop on the owner's own kill does first.
     pub(crate) fn zero_for_kill(&mut self, o: &Origin) {
         for (offset, ty) in self.stops.zero.clone() {
@@ -317,17 +423,7 @@ impl Lower<'_> {
     /// is in at the statement (04 ▸ 4). The slot is already marked, as it is
     /// when an own `kill` runs those bodies.
     fn stop_if_killed(&mut self, o: &Origin) -> Result<(), LowerError> {
-        let byte = if self.item.is_some() {
-            Operand::Saved {
-                offset: 0,
-                ty: byte0(),
-            }
-        } else {
-            Operand::Base {
-                offset: 0,
-                ty: byte0(),
-            }
-        };
+        let byte = self.own_byte();
         // Bit 6 alone: while a slot's defaults run, its kind byte also
         // holds the reserved bit 7 (lifecycle.rs ▸ spawn), which is no
         // kill. Nothing else reads this byte with bit 7 set, since a
@@ -348,14 +444,36 @@ impl Lower<'_> {
             },
         );
         let (dead, on) = (self.new_block(o), self.new_block(o));
-        self.finish(
-            o,
-            Term::If {
-                cond: Cond::Truthy(bit),
-                then: dead,
-                otherwise: on,
-            },
-        );
+        if let Some(was) = self.stops.was.clone() {
+            // Already killed when this run began: it goes on.
+            let seen = self.new_block(o);
+            self.finish(
+                o,
+                Term::If {
+                    cond: Cond::Truthy(bit),
+                    then: seen,
+                    otherwise: on,
+                },
+            );
+            self.enter(seen);
+            self.finish(
+                o,
+                Term::If {
+                    cond: Cond::Truthy(was),
+                    then: on,
+                    otherwise: dead,
+                },
+            );
+        } else {
+            self.finish(
+                o,
+                Term::If {
+                    cond: Cond::Truthy(bit),
+                    then: dead,
+                    otherwise: on,
+                },
+            );
+        }
         self.enter(dead);
         if self.item.is_some() {
             self.op(o, Op::LeaveFor);

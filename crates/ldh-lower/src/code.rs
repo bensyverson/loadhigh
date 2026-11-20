@@ -399,6 +399,7 @@ impl<'a> Lower<'a> {
     pub(crate) fn waited(&mut self, until: bool) {
         self.kill_locals();
         self.next_temp = 0;
+        self.stops_waited();
         self.turn = if until {
             Turn {
                 own: true,
