@@ -19,8 +19,9 @@ use crate::nearest::closest;
 use crate::symbols::Symbols;
 use crate::ty::Ty;
 
-/// The color names a palette may write, in shade order.
-const GRAYS: [&str; 4] = ["white", "lightgray", "darkgray", "black"];
+/// The color names a palette may write, in shade order — the same four a
+/// `shade` item pins to (shade_pins.rs, asset_forms.rs).
+pub(crate) const GRAYS: [&str; 4] = ["white", "lightgray", "darkgray", "black"];
 
 const REMEDY: &str = "write white, lightgray, darkgray or black, or a hex color such as #f00";
 

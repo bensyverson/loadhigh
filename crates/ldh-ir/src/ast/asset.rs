@@ -52,6 +52,14 @@ pub enum AssetData {
     Palette {
         colors: [PaletteColor; 4],
     },
+    /// A `shade` item's one pin (question 993): the color as written (`#rgb`
+    /// doubles each digit, as a palette color's does) and the shade, 0 to
+    /// 3, its gray names. The pin reaches the host ahead of every
+    /// automatic rule; until then it is carried and read by no run.
+    ShadePin {
+        color: [u8; 3],
+        shade: u8,
+    },
 }
 
 /// One color of a `palette` (rulings ▸ Forty-sixth round 4, question 192).

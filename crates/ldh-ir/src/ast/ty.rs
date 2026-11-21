@@ -178,6 +178,9 @@ pub enum AssetKind {
     Map,
     Picture,
     Font,
+    /// A `shade` item (question 993): no handle, no type names it — the
+    /// item declares no name — so no checked program's `Type` holds this.
+    Shade,
 }
 
 impl AssetKind {
@@ -192,6 +195,7 @@ impl AssetKind {
             AssetKind::Map => "map",
             AssetKind::Picture => "picture",
             AssetKind::Font => "font",
+            AssetKind::Shade => "shade",
         }
     }
 }

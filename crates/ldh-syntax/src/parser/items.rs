@@ -143,6 +143,27 @@ fn item(p: &mut Parser) {
             p.bump();
             p.name();
         }),
+        // A top-level pin, `shade #346856 darkgray` (question 993). The
+        // color is hex only — a gray already is its shade, so
+        // `shade white black` is D-SYNTAX at the color — and the lexer
+        // takes 3 to 6 hex digits as one COLOR, so the digit count is read
+        // here, where a palette's own colors are the checker's
+        // (palette_shape.rs). Which words name grays is the checker's too
+        // (D-UNKNOWN-NAME, shade_pins.rs), so any word not reserved
+        // stands, as an inline `sfx`'s notes do (D-TONE-NOTE).
+        "shade" => node(p, N::Shade, |p| {
+            p.bump();
+            if p.at(T::Color) && matches!(p.text().len() - 1, 3 | 6) {
+                p.bump();
+            } else {
+                p.error("a hex color of 3 or 6 digits, such as #f80 or #ff8800");
+            }
+            if p.at(T::Ident) && !crate::keyword::is_reserved(p.text()) {
+                p.bump();
+            } else {
+                p.error("a gray: white, lightgray, darkgray or black");
+            }
+        }),
         "test" => node(p, N::Test, |p| {
             p.bump();
             p.name();

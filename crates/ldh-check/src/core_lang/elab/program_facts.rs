@@ -8,7 +8,9 @@
 
 use std::collections::HashMap;
 
-use ldh_ir::ast::{CstKind, FileId, Hidden, Hitbox, Link, Origin, Program, SceneId, Size, Span};
+use ldh_ir::ast::{
+    AssetDecl, CstKind, FileId, Hidden, Hitbox, Link, Origin, Program, SceneId, Size, Span,
+};
 use ldh_syntax::Parse;
 use ldh_syntax::TokenKind;
 use ldh_syntax::ast::{Item, ItemKind, Node};
@@ -46,7 +48,7 @@ pub(super) fn fill(files: &[Parse], decls: &Decls<'_, '_>, prog: &mut Program) -
                 }
                 continue;
             }
-            if let Some(what) = fact((decls, &folded, &index), &item, node, name, prog) {
+            if let Some(what) = fact((decls, &folded, &index), &item, node, name, origin, prog) {
                 gaps.push((origin, what));
             }
         }
@@ -90,7 +92,7 @@ fn named<'x, T>(
     list.get_mut(*index.get(name)?)
 }
 
-/// Fills the facts of `item`, named `name`; the gap, if one.
+/// Fills the facts of `item`, named `name`, at `origin`; the gap, if one.
 fn fact(
     (decls, folded, index): (
         &Decls<'_, '_>,
@@ -100,6 +102,7 @@ fn fact(
     item: &Item<'_>,
     node: Node<'_>,
     name: &str,
+    origin: Origin,
     prog: &mut Program,
 ) -> Option<String> {
     match item.kind {
@@ -173,6 +176,32 @@ fn fact(
             None
         }
         ItemKind::Tilepal => None,
+        // A `shade` item declares no name, so no `AssetId` numbers it
+        // (decls.rs's ids are the symbols' named assets): its declaration
+        // is appended after them, its pin's color as its name — no
+        // identifier spells a color, so nothing references it and no
+        // declaration's name collides. A pin the checker refuses beside
+        // this (D-UNKNOWN-NAME) or the parser did (D-SYNTAX) carries no
+        // data; a part of it nothing read is a gap, never a guess.
+        ItemKind::Shade => {
+            match super::asset_forms::shade(item) {
+                Some((color, bytes, s)) => prog.assets.push(AssetDecl {
+                    name: color,
+                    origin,
+                    kind: ldh_ir::ast::AssetKind::Shade,
+                    path: None,
+                    members: Vec::new(),
+                    anims: Vec::new(),
+                    parts: Vec::new(),
+                    data: ldh_ir::ast::AssetData::ShadePin {
+                        color: bytes,
+                        shade: s,
+                    },
+                }),
+                None => return Some("a shade item the typed AST cannot read".to_owned()),
+            }
+            None
+        }
         _ => {
             let data = match item.kind {
                 ItemKind::Sprite => super::asset_data::sprite(decls, node, name),

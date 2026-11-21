@@ -111,6 +111,7 @@ mod save_ram;
 mod save_slots;
 mod saved_tags;
 mod scene_current;
+mod shade_pins;
 mod shown_params;
 mod single_kind;
 mod sources;
@@ -213,6 +214,7 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> (Vec<Diagnostic>, Vec<Actor
     ));
     out.extend(palette_names::check(program));
     out.extend(palette_shape::check(program.files));
+    out.extend(shade_pins::check(program.files, &program.symbols));
     out.extend(tile_handles::check(program));
     out.extend(stored_templates::check(program));
     let (scene_fields, actor_uses) = scene_current::check(program, &defaults, &shown, &writes);

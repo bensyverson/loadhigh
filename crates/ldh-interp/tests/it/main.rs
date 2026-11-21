@@ -144,6 +144,7 @@ mod scene_refs;
 mod seamless;
 mod seamless_fade;
 mod semantics;
+mod shade_pins;
 mod sound;
 mod sprite_cycle;
 mod sprite_cycle_world;

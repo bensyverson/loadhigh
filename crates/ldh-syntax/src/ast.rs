@@ -22,7 +22,7 @@ pub use template::{Hole, TemplatePart, TextPart};
 
 pub use decl::{
     Binding, Callable, FieldDecl, Handler, HudDecl, HudOverlay, MessagesDecl, Param, ProtoField,
-    RasterDecl, SfxTone, SpritesDecl, Trigger, Variant, VoicesDecl,
+    RasterDecl, SfxTone, ShadePin, SpritesDecl, Trigger, Variant, VoicesDecl,
 };
 pub use expr::{
     Arg, ArrayRule, AwaitExpr, BinExpr, BinOp, CallExpr, CastExpr, CastKind, CoalesceExpr, Expr,
@@ -97,6 +97,10 @@ pub enum ItemKind {
     Sfx,
     Song,
     Palette,
+    /// `shade #346856 darkgray`: one color pinned to a DMG shade ahead of
+    /// every automatic rule (question 993; project/2026-11-21-dmg-shade-table.md
+    /// ▸ 1). Declares no name, so no handle or type names it.
+    Shade,
     Tilepal,
     Tileprops,
     Fn,
@@ -137,6 +141,7 @@ impl ItemKind {
             N::Sfx => ItemKind::Sfx,
             N::Song => ItemKind::Song,
             N::Palette => ItemKind::Palette,
+            N::Shade => ItemKind::Shade,
             N::Tilepal => ItemKind::Tilepal,
             N::Tileprops => ItemKind::Tileprops,
             N::Fn => ItemKind::Fn,
@@ -220,10 +225,12 @@ impl<'a> Item<'a> {
     }
 
     /// The declared name: the first word after the keyword (for `asm`,
-    /// after `fn` or `proc`). None for `use` and malformed items.
+    /// after `fn` or `proc`). None for `use`, a shade item (its color is
+    /// its identity, not a name anything can reference) and malformed
+    /// items.
     pub fn name(&self) -> Option<Name<'a>> {
         let skip = match self.kind {
-            ItemKind::Use => return None,
+            ItemKind::Use | ItemKind::Shade => return None,
             ItemKind::Asm => 2,
             _ => 1,
         };

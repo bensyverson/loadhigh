@@ -35,6 +35,9 @@ views! {
     /// `tone E6 to A6 for 4`, an `sfx` declared inline (rulings ▸
     /// Ninety-fourth round 5, question 608).
     SfxTone = SfxTone;
+    /// `shade #346856 darkgray`, a color pinned to a DMG shade (question
+    /// 993).
+    ShadePin = Shade;
 }
 
 impl<'a> SfxTone<'a> {
@@ -70,6 +73,35 @@ impl<'a> MessagesDecl<'a> {
     /// The box's first row as written.
     pub fn at_row(&self) -> Option<&'a str> {
         int_texts(self.0).nth(1)
+    }
+}
+
+impl<'a> ShadePin<'a> {
+    /// The pin as written: its color (`#f80` or `#ff8800`) and its shade's
+    /// name. None where the item is malformed — no 3-or-6-digit hex color
+    /// (the lexer takes 3 to 6 digits as one COLOR) or no word where the
+    /// shade stands.
+    pub fn written(&self) -> Option<(&'a str, Name<'a>)> {
+        let t = self.color_token()?;
+        let color = t.text(self.0.source);
+        if !matches!(color.len() - 1, 3 | 6) {
+            return None;
+        }
+        let shade = self
+            .0
+            .words()
+            .nth(1)
+            .filter(|w| !crate::keyword::is_reserved(w.text))?;
+        Some((color, shade))
+    }
+
+    /// The color's token, for a diagnostic's span; None where the item is
+    /// malformed.
+    pub fn color_token(&self) -> Option<crate::Token> {
+        self.0
+            .tokens()
+            .nth(1)
+            .filter(|t| t.kind == TokenKind::Color)
     }
 }
 
@@ -298,6 +330,12 @@ impl<'a> Item<'a> {
     /// other items.
     pub fn sfx_tone(&self) -> Option<SfxTone<'a>> {
         self.view().children().find_map(SfxTone::cast)
+    }
+
+    /// A `shade` item's pin, `shade #346856 darkgray`; None for other
+    /// items.
+    pub fn shade_pin(&self) -> Option<ShadePin<'a>> {
+        (self.kind == ItemKind::Shade).then(|| ShadePin(self.view()))
     }
 
     pub fn callable(&self) -> Option<Callable<'a>> {

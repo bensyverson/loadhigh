@@ -43,7 +43,9 @@ fn asset_fault(p: &ldh_ir::ast::Program, a: &AssetDecl) -> Option<String> {
         AssetData::Picture { .. }
         | AssetData::Font { .. }
         | AssetData::Tone(_)
-        | AssetData::Palette { .. } => None,
+        | AssetData::Palette { .. }
+        // A pin holds a color and a shade, no index into anything.
+        | AssetData::ShadePin { .. } => None,
         AssetData::AnimTiles(t) => {
             let Some(set) = p.assets.get(t.tileset.index()) else {
                 return Some(format!("tileset {}", t.tileset.index()));

@@ -557,6 +557,12 @@ catalog! {
         "{place} is write-only; a program knows the palette it sets",
         "keep the palette you set in a var of its own",
         [("place", "bg.pal")];
+    ShadeTwice = "D-SHADE-TWICE", Never,
+        "{color} is pinned twice; the first pin is at :{line}",
+        "delete one of the two pins; a color keeps one shade",
+        [("color", "#346856"), ("line", "3")],
+        also "{color} is {first} in RGB555, which keeps each channel's top 5 bits, so it is pinned twice; the first pin is at :{line}",
+        [("color", "#ff8800"), ("first", "#f80"), ("line", "3")];
     Order = "D-ORDER", Sometimes,
         "{first} at :{first_line} comes before {second} at :{second_line}",
         "move {second} above {first}: fields, then handlers, then the script",

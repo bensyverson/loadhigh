@@ -87,6 +87,34 @@ pub(super) fn palette(node: Node<'_>) -> AssetData {
     }
 }
 
+/// `shade #346856 darkgray` (question 993): the pin as written — its
+/// color's text (the declaration's name: no identifier spells it, so
+/// nothing references the item and no name collides), its color's bytes
+/// and the shade 0 to 3 its gray names. A malformed item, already the
+/// parser's D-SYNTAX, or a gray no table knows (D-UNKNOWN-NAME,
+/// shade_pins.rs) leaves it without data, as a bad palette color does.
+pub(super) fn shade(item: &Item<'_>) -> Option<(String, [u8; 3], u8)> {
+    let (color, shade) = item.shade_pin()?.written()?;
+    let bytes = color_bytes(color)?;
+    let shade = crate::palette_colors::GRAYS
+        .iter()
+        .position(|g| *g == shade.text)? as u8;
+    Some((color.to_owned(), bytes, shade))
+}
+
+/// A hex color's bytes as written, `#rgb` doubling each digit; None for a
+/// color of other than 3 or 6 digits.
+fn color_bytes(color: &str) -> Option<[u8; 3]> {
+    let digits = color.strip_prefix('#')?;
+    let hex = match digits.len() {
+        3 => digits.chars().flat_map(|c| [c, c]).collect(),
+        6 => digits.to_owned(),
+        _ => return None,
+    };
+    let channel = |i: usize| u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok();
+    Some([channel(0)?, channel(1)?, channel(2)?])
+}
+
 /// One palette color as written: a gray's name, or `#rgb` or `#rrggbb`.
 fn color(kind: TokenKind, text: &str) -> Option<PaletteColor> {
     if kind == TokenKind::Ident {

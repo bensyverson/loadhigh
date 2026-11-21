@@ -46,6 +46,9 @@ pub enum NodeKind {
     SfxTone,
     Song,
     Palette,
+    /// `shade #346856 darkgray`, a color pinned to a DMG shade (question
+    /// 993).
+    Shade,
     Tilepal,
     Tileprops,
     Prop,

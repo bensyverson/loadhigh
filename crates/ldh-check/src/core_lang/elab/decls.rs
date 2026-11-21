@@ -461,5 +461,8 @@ fn old_asset_kind(k: AssetKind) -> ty::AssetKind {
         AssetKind::Map => ty::AssetKind::Map,
         AssetKind::Picture => ty::AssetKind::Picture,
         AssetKind::Font => ty::AssetKind::Font,
+        // No `Ty::Asset` names a shade item: it declares no name, so no
+        // handle type reaches here.
+        AssetKind::Shade => unreachable!("a shade item is no value's type"),
     }
 }
