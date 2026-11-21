@@ -4,8 +4,9 @@
 //! judged by as fixed_rows.rs judges the scene's own (a constant row, its
 //! run-on rows, and with no fixed layer any row of a text `on fixed`).
 //! Run after every body is typed, over the typed AST: what a scene runs is
-//! its script's and handlers' code through every call and `await`, and
-//! the actors it can hold (ldh-ir reach.rs and spawns.rs, the walks the
+//! its script's and handlers' code through every call and `await`, the
+//! calls in its fields' defaults and those of the actors it can hold (run
+//! at its start and at each spawn), and the actors it can hold (ldh-ir reach.rs and spawns.rs, the walks the
 //! lowering and W-KIND-NEVER-SPAWNED read). Each draw is refused once, at
 //! the first scene in declaration order that cannot show it. A row known
 //! only at run time in a scene with rows is still the interpreter's debug
@@ -85,6 +86,9 @@ impl Elab<'_, '_> {
                 }
             };
             reach.walk(&s.script.block, &mut find);
+            for d in s.fields.iter().filter_map(|f| f.default.as_ref()) {
+                reach.walk_expr(d, &mut find);
+            }
             for h in &s.handlers {
                 reach.walk(&h.body.block, &mut find);
             }
@@ -101,6 +105,9 @@ impl Elab<'_, '_> {
                 }
                 let k = &prog.kinds[k.index()];
                 reach.walk(&k.script.block, &mut find);
+                for d in k.fields.iter().filter_map(|f| f.decl.default.as_ref()) {
+                    reach.walk_expr(d, &mut find);
+                }
                 for h in &k.handlers {
                     reach.walk(&h.body.block, &mut find);
                 }

@@ -12,9 +12,9 @@
 //! `menu`'s items and a `center` (the game font) can draw: the literal
 //! written there, or each a constant there can be (glyph_values.rs: a
 //! `let`, an element of a constant array, every element at an index that
-//! is no constant, a table's column, a field of a `let` array of records),
-//! and each argument a callable draws through its parameter, at the call
-//! (08 Revision 1221, leaf `WnX6Em`). A say in a task, a proc or an actor
+//! is no constant, a table's column, a field of a `let` array of records,
+//! each value a `fn` call returns), and each argument a callable draws through its parameter, at the call
+//! (08 Revisions 1221 and 1320). A say in a task, a proc or an actor
 //! takes the box font of every scene that can run it: the scene's own
 //! code reaches callables through every call and `await`, and the actors
 //! it can hold (ldh-ir spawns.rs). Code no scene runs is judged with no
@@ -34,7 +34,9 @@ use ldh_ir::reach::{Reach, visit};
 use ldh_ir::spawns::Spawns;
 
 use crate::Checked;
-use crate::glyph_values::{Drawn as In, ParamDraws, Site, choice_texts, param_draws, sites, texts};
+use crate::glyph_values::{
+    Drawn as In, ParamDraws, Returns, Site, choice_texts, param_draws, returns, sites, texts,
+};
 
 /// D-FONT-MISSING-GLYPH for each glyph a literal of the accepted program
 /// `checked` draws in a declared font that `fonts`, the fonts its host
@@ -45,10 +47,12 @@ pub fn missing_glyphs(checked: &Checked<'_>, fonts: &[FontArt]) -> Vec<Diagnosti
     };
     let game = typed.game.as_ref().and_then(|g| g.font);
     let params = param_draws(typed, game);
+    let rets = returns(typed);
     let mut walk = Walk {
         p: typed,
         game,
         params: &params,
+        rets: &rets,
         found: Vec::new(),
     };
     let spawns = Spawns::new(typed);
@@ -125,6 +129,8 @@ struct Walk<'p> {
     game: Option<AssetId>,
     /// The fonts each callable's text parameters are drawn in.
     params: &'p ParamDraws,
+    /// The values each `fn` returns.
+    rets: &'p Returns<'p>,
     found: Vec<Drawn>,
 }
 
@@ -135,7 +141,7 @@ impl Walk<'_> {
     }
 
     fn stmt(&mut self, s: &ast::Stmt, box_font: BoxFont) {
-        let (p, game, params) = (self.p, self.game, self.params);
+        let (p, game, params, rets) = (self.p, self.game, self.params, self.rets);
         let font = |d: In| match d {
             In::Font(f) => Some(f),
             In::Box => box_font,
@@ -144,18 +150,18 @@ impl Walk<'_> {
         sites(s, game, &mut |site| match site {
             Site::Draw(e, d) => {
                 if let Some(f) = font(d) {
-                    drawn.extend(texts(p, e).into_iter().map(|t| (t, f)));
+                    drawn.extend(texts(p, rets, e).into_iter().map(|t| (t, f)));
                 }
             }
             Site::Choice(e) => {
                 if let Some(f) = box_font {
-                    drawn.extend(choice_texts(p, e).into_iter().map(|t| (t, f)));
+                    drawn.extend(choice_texts(p, rets, e).into_iter().map(|t| (t, f)));
                 }
             }
             Site::Arg(callee, j, e) => {
                 for d in params.get(&(callee, j)).into_iter().flatten() {
                     if let Some(f) = font(*d) {
-                        drawn.extend(texts(p, e).into_iter().map(|t| (t, f)));
+                        drawn.extend(texts(p, rets, e).into_iter().map(|t| (t, f)));
                     }
                 }
             }

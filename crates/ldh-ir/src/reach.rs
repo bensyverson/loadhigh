@@ -18,7 +18,7 @@ use crate::ast::{
 };
 
 /// Every statement of a block and its nested blocks, in order.
-pub fn visit(block: &ast::Block, f: &mut dyn FnMut(&ast::Stmt)) {
+pub fn visit<'a>(block: &'a ast::Block, f: &mut dyn FnMut(&'a ast::Stmt)) {
     for s in block {
         f(s);
         match &s.kind {

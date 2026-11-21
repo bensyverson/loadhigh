@@ -125,7 +125,6 @@ fn rv216_a_scene_with_messages_and_no_font_clause_takes_the_game_font() {
 /// A text a `fn` returns, said in a box: the doc (08 Revision 1221) lists
 /// only a local, an owner's field and a hole as not followed.
 #[test]
-#[ignore = "red: rv216 F2"]
 fn rv216_a_text_a_fn_returns_is_judged_where_it_is_said() {
     let src = format!(
         "fn name() -> text {{\n  return \"QI\"\n}}\n{}",
@@ -166,7 +165,6 @@ fn rv216_both_arms_of_an_if_in_a_say_are_judged() {
 /// DEPTH (32) stops `shapes` before the literal, though the checker
 /// accepts the chain, so the say's missing glyph is not reported.
 #[test]
-#[ignore = "red: rv216 F3"]
 fn rv216_a_long_chain_of_let_aliases_is_followed_to_its_literal() {
     let mut src = String::from("let T0 = \"QI\"\n");
     for i in 1..=40 {
@@ -190,7 +188,6 @@ fn rv216_a_short_chain_of_let_aliases_is_followed_to_its_literal() {
 /// A text picked by a `fn` from its two text parameters: the arguments
 /// are returned, not drawn, so neither is judged.
 #[test]
-#[ignore = "red: rv216 F2"]
 fn rv216_a_text_a_fn_picks_from_its_parameters_is_judged() {
     let src = format!(
         "fn pick(en: text, jp: text) -> text {{\n  if lang == 0 {{\n    return en\n  }}\n  return jp\n}}\n{}",
@@ -205,7 +202,6 @@ fn rv216_a_text_a_fn_picks_from_its_parameters_is_judged() {
 /// default runs at the spawn (ldh-lower field_defaults.rs), drawing on the
 /// scene's fixed layer, which shows only rows 14 to 17.
 #[test]
-#[ignore = "red: rv216 F1"]
 fn rv216_a_text_in_a_proc_an_actor_field_default_calls_is_refused() {
     let src = format!(
         "proc mark() -> u8 {{\n  text \"X\" at (0, 3)\n  return 1\n}}\nactor A 8x8 {{\n  n: u8 = mark()\n  loop {{ yield }}\n}}\n{}start S\n",
@@ -253,7 +249,6 @@ fn rv216_two_scenes_of_one_layer_each_reach_their_own_procs() {
 /// The same proc run from a scene field's default, computed at the
 /// scene's start (ldh-lower field_defaults.rs).
 #[test]
-#[ignore = "red: rv216 F1"]
 fn rv216_a_text_in_a_proc_a_scene_field_default_calls_is_refused() {
     let src = "proc mark() -> u8 {\n  text \"X\" at (0, 3)\n  return 1\n}\nscene S {\n  n: u8 = mark()\n  messages rows 4 at row 14\n  wait 1\n  loop { yield }\n}\nstart S\n";
     let got = all(src);
@@ -292,4 +287,47 @@ fn rv216_a_diamond_of_calls_is_walked_once_per_proc() {
     let took = t.elapsed();
     assert_eq!(got.len(), 2, "{got:?}");
     assert!(took.as_secs() < 5, "took {took:?}");
+}
+
+// ---- gly73: what following a fn's result reaches ---------------------------
+
+/// A chain of 6000 fns each returning the one before's text: settled
+/// callees first, with no recursion (a stack overflow would abort).
+#[test]
+fn rv216_a_chain_of_6000_fns_returning_a_text_is_followed() {
+    let mut src = String::from("fn f0() -> text {\n  return \"QI\"\n}\n");
+    for i in 1..6000 {
+        src.push_str(&format!(
+            "fn f{i}() -> text {{\n  return f{}()\n}}\n",
+            i - 1
+        ));
+    }
+    src.push_str(&boxed("  await say f5999()\n"));
+    let got = missing(&src);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert!(
+        got[0].ends_with("'Q' (U+0051) is not in font talk"),
+        "{got:?}"
+    );
+}
+
+/// A fn that returns its parameter, through a second fn, called with a
+/// name that is a `let` alias.
+#[test]
+fn rv216_a_fn_returning_its_parameter_follows_the_argument_through_aliases() {
+    let src = format!(
+        "let A = \"QI\"\nlet B = A\nfn same(t: text) -> text {{\n  return t\n}}\nfn twice(t: text) -> text {{\n  return same(t)\n}}\n{}",
+        boxed("  await say twice(B)\n")
+    );
+    assert_eq!(missing(&src), ["5:9 'Q' (U+0051) is not in font talk"]);
+}
+
+/// A fn that returns a text the font has reports nothing.
+#[test]
+fn rv216_a_fn_returning_a_text_the_font_has_reports_nothing() {
+    let src = format!(
+        "fn name() -> text {{\n  return \"HI\"\n}}\n{}",
+        boxed("  await say name()\n")
+    );
+    assert_eq!(missing(&src), Vec::<String>::new());
 }
