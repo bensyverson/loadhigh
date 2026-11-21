@@ -252,6 +252,77 @@ const EXAMPLES: &[(&str, &str)] = &[
         "W-KIND-NEVER-SPAWNED",
         include_str!("../text/codes/W-KIND-NEVER-SPAWNED.md"),
     ),
+    (
+        "D-UNKNOWN-NAME",
+        include_str!("../text/codes/D-UNKNOWN-NAME.md"),
+    ),
+    (
+        "D-TYPE-MISMATCH",
+        include_str!("../text/codes/D-TYPE-MISMATCH.md"),
+    ),
+    (
+        "D-MATCH-NOT-EXHAUSTIVE",
+        include_str!("../text/codes/D-MATCH-NOT-EXHAUSTIVE.md"),
+    ),
+    (
+        "D-LOOP-WITHOUT-WAIT",
+        include_str!("../text/codes/D-LOOP-WITHOUT-WAIT.md"),
+    ),
+    (
+        "D-PROC-WAITS",
+        include_str!("../text/codes/D-PROC-WAITS.md"),
+    ),
+    (
+        "D-TASK-WITHOUT-AWAIT",
+        include_str!("../text/codes/D-TASK-WITHOUT-AWAIT.md"),
+    ),
+    (
+        "D-PROC-IN-EXPRESSION",
+        include_str!("../text/codes/D-PROC-IN-EXPRESSION.md"),
+    ),
+    ("D-FN-IMPURE", include_str!("../text/codes/D-FN-IMPURE.md")),
+    (
+        "D-LET-REASSIGNED",
+        include_str!("../text/codes/D-LET-REASSIGNED.md"),
+    ),
+    (
+        "D-SINGLE-KIND-UNGUARDED",
+        include_str!("../text/codes/D-SINGLE-KIND-UNGUARDED.md"),
+    ),
+    (
+        "D-NOT-SINGLE-KIND",
+        include_str!("../text/codes/D-NOT-SINGLE-KIND.md"),
+    ),
+    (
+        "D-INOUT-UNMARKED",
+        include_str!("../text/codes/D-INOUT-UNMARKED.md"),
+    ),
+    (
+        "D-PARAM-READONLY",
+        include_str!("../text/codes/D-PARAM-READONLY.md"),
+    ),
+    (
+        "D-ANNOTATION-NEEDED",
+        include_str!("../text/codes/D-ANNOTATION-NEEDED.md"),
+    ),
+    (
+        "D-PATTERN-MISSING-PAYLOAD",
+        include_str!("../text/codes/D-PATTERN-MISSING-PAYLOAD.md"),
+    ),
+    (
+        "D-UNWRAP-NOT-LOCAL",
+        include_str!("../text/codes/D-UNWRAP-NOT-LOCAL.md"),
+    ),
+    ("D-ARG-COUNT", include_str!("../text/codes/D-ARG-COUNT.md")),
+    (
+        "D-EXCLUSIVITY",
+        include_str!("../text/codes/D-EXCLUSIVITY.md"),
+    ),
+    ("D-RECURSION", include_str!("../text/codes/D-RECURSION.md")),
+    (
+        "D-WRITES-EXCEED-BUDGET",
+        include_str!("../text/codes/D-WRITES-EXCEED-BUDGET.md"),
+    ),
 ];
 
 /// The page of `code`.
