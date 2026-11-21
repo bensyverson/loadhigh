@@ -78,6 +78,7 @@ pub fn convert(binary: &Path, plan: &Plan, work: &Path) -> Result<Art, AssetErro
     let made = body
         .assets
         .ok_or_else(|| AssetError::Mismatch("`assets` answered no assets".into()))?;
+    let palettes = made.images.dmg_palettes;
     let (made_images, made_fonts) = (made.images.images, made.images.fonts);
     // Each answer is matched to its declaration by its label, which gbcli
     // derives from the manifest's name and refuses to repeat, never by
@@ -121,6 +122,34 @@ pub fn convert(binary: &Path, plan: &Plan, work: &Path) -> Result<Art, AssetErro
     for (name, entry) in plan.fonts.iter().zip(&plan.manifest.fonts) {
         let font = take(&mut fonts, stem(&entry.font), "font")?;
         art.fonts.insert(name.clone(), font);
+    }
+    // Each palette by the name it was sent under, its declaration's.
+    for p in palettes {
+        if !plan
+            .manifest
+            .palettes
+            .palettes
+            .iter()
+            .any(|n| n.name == p.name)
+        {
+            return Err(AssetError::Mismatch(format!(
+                "gbcli answered a byte for palette `{}`, which the plan did not name",
+                p.name
+            )));
+        }
+        art.palettes.insert(p.name, p.byte);
+    }
+    if let Some(n) = plan
+        .manifest
+        .palettes
+        .palettes
+        .iter()
+        .find(|n| !art.palettes.contains_key(&n.name))
+    {
+        return Err(AssetError::Mismatch(format!(
+            "gbcli answered no BGP byte for palette `{}`",
+            n.name
+        )));
     }
     if let Some(label) = images.keys().chain(fonts.keys()).next() {
         return Err(AssetError::Mismatch(format!(

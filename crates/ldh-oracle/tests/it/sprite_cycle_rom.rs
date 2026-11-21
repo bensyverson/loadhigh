@@ -122,6 +122,7 @@ fn interp_art() -> Art {
         data: vec![0x55; cols as usize * 32],
     };
     Art {
+        palettes: Default::default(),
         images: SHEETS
             .iter()
             .map(|&(n, c)| (n.to_owned(), image(n, u32::from(c))))

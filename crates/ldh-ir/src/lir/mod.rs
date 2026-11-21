@@ -14,6 +14,7 @@ mod cartridge;
 mod code;
 mod fonts;
 mod maps;
+mod palettes;
 mod pictures;
 mod raster;
 mod saves;
@@ -39,6 +40,7 @@ pub use code::{
 };
 pub use fonts::{FontArt, FontArtGlyph, FontRun, OwnedTiles, VarGlyphs};
 pub use maps::{EditLog, LegendSpawn, Map, Point, Points, SceneMap, ShownMap};
+pub use palettes::{Palette, PaletteArt};
 pub use pictures::{Picture, PictureArt};
 pub use raster::{Axis, Raster, Source, Stretch};
 pub use saves::{SAVE_WORDS, SAVE_WORDS_BYTES, SavedVar, Saves};
@@ -139,6 +141,10 @@ pub struct Program {
     /// The pictures a `blit` draws, [`Op::Blit`]'s index.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<Picture>,
+    /// Every declared palette, in the typed AST's order, when code sets
+    /// `bg.pal`; [`Op::BgPal`]'s index. Empty otherwise.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub palettes: Vec<Palette>,
     /// Constant arrays (a top-level `let` of one) a computed index reads,
     /// each kept in ROM as its elements' bytes, low byte first
     /// ([`ArrayAt::Rom`]; patterns.md Errata 46).

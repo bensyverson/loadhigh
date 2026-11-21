@@ -100,7 +100,7 @@ impl<'a> Exec<'_, 'a> {
     #[inline(never)]
     pub(crate) fn log_write(&mut self, p: &PlaceRef, value: &Val) {
         let (mut path, storage) = match p.root {
-            Root::Local(_) => return,
+            Root::Local(_) | Root::BgPal => return,
             Root::Camera => ("camera".to_owned(), &CAMERA),
             Root::Part(a, part) => {
                 let a = &self.model.typed.assets[a];

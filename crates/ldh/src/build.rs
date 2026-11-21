@@ -272,12 +272,22 @@ pub fn lower_and_emit_from(
         ),
         None => (Vec::new(), Vec::new(), Vec::new()),
     };
-    let mut lir = if sheets.is_empty() && pictures.is_empty() && fonts.is_empty() {
-        lir
-    } else {
-        ldh_lower::lower_with_fonts(checked, &sheets, &parts, &pictures, &fonts)
-            .map_err(|e| crate::ir::lower_error(path, e))?
+    // Each palette's BGP byte, which a `bg.pal` write stores.
+    let palettes = ldh_assets::palettes(&art);
+    let host = ldh_lower::HostArt {
+        sheets: &sheets,
+        parts: &parts,
+        pictures: &pictures,
+        fonts: &fonts,
+        palettes: &palettes,
     };
+    let mut lir =
+        if sheets.is_empty() && pictures.is_empty() && fonts.is_empty() && palettes.is_empty() {
+            lir
+        } else {
+            ldh_lower::lower_with_host(checked, &host)
+                .map_err(|e| crate::ir::lower_error(path, e))?
+        };
     ldh_opt::optimize(&mut lir, passes);
     if let Some(name) = start {
         lir.start = lir

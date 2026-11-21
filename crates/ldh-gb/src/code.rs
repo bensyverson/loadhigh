@@ -483,6 +483,7 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
         } if crate::cuts::any(cx.p) => crate::cuts::fade_out(a, *n),
         Op::Fade { way, n } => crate::fade::start(a, *way, *n),
         Op::Shade(s) => crate::text_waits::shade(a, *s)?,
+        Op::BgPal(i) => crate::bg_pal::write(a, cx.p, *i)?,
         Op::TextWaitStart(site) => crate::text_waits::start(a, cx.p, *site)?,
         Op::TextCopy { dst, src } => crate::text_store::copy(a, cx.p, *dst, *src),
         Op::TextWaitFormat { site, pieces } => crate::text_waits::format(a, cx.p, *site, pieces)?,

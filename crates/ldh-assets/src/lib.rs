@@ -10,11 +10,13 @@
 //! sprite's sheets into its store, slots and index; [`png`] writes the interpreter's
 //! framebuffer as `ldh run --shot` does; [`sheets`] hands the lowering
 //! the converted sprite sheets as `ldh build` places them, and
-//! [`pictures`] the converted pictures a `blit` draws.
+//! [`pictures`] the converted pictures a `blit` draws, and [`palettes`]
+//! each palette's BGP byte a `bg.pal` write stores.
 
 mod convert;
 mod fonts;
 pub mod pad;
+mod palettes;
 pub mod parts;
 mod pictures;
 mod plan;
@@ -24,6 +26,7 @@ mod sheets;
 
 pub use convert::{AssetError, convert};
 pub use fonts::{fonts, variable_fonts};
+pub use palettes::palettes;
 pub use pictures::pictures;
 pub use plan::{Pad, Plan, PlannedImage, plan};
 pub use sheets::sheets;

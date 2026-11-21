@@ -1,4 +1,5 @@
 mod assets_objects;
+mod assets_palettes;
 mod assets_part_shades;
 mod assets_parts;
 mod assets_plan;

@@ -373,6 +373,7 @@ pub fn start_scene<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize) -
     // A scene's palettes start as the identity (04 §7 ▸ The background's
     // palette), and an `await fade`'s shifts with them (question 496).
     world.screen.shift = 0;
+    world.bg_pal = None;
     Exec {
         model,
         world: &mut *world,

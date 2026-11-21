@@ -335,6 +335,15 @@ impl<'a> Interp<'a> {
         frame::render(&self.model, &self.world, art)
     }
 
+    /// The BGP the screen shows now (04 §7 ▸ The background's palette):
+    /// the byte `art` gives the palette `bg.pal` last set, `$E4` when none
+    /// is set since the scene started, lightened by an `await fade`'s
+    /// shift; None when `art` gives no byte for the palette set.
+    pub fn bgp(&self, art: &Art) -> Option<u8> {
+        frame::bg_byte(&self.model, &self.world, art)
+            .map(|b| frame::lightened(b, self.world.screen.shift))
+    }
+
     /// The object table the screen shows now, drawn from `art` (oam.rs):
     /// each entry's screen position, in table order, what a ROM's shadow
     /// OAM holds less OAM's origin (ldh-oracle compares the two).
@@ -423,6 +432,7 @@ pub(crate) fn blank_world<'a>(
         fade_in: None,
         seamless_draw: None,
         camera: view::origin(),
+        bg_pal: None,
         warnings: Default::default(),
         shape: TraceShape::default(),
         sound_step: Default::default(),

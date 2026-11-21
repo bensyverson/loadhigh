@@ -17,10 +17,7 @@ use crate::walk::Walks;
 
 pub(crate) fn lower(
     checked: &ldh_check::Checked<'_>,
-    art: &[lir::SheetArt],
-    parts: &[lir::PartsArt],
-    pictures: &[lir::PictureArt],
-    fonts: &[lir::FontArt],
+    host: &crate::HostArt<'_>,
 ) -> Result<lir::Program, LowerError> {
     // A stored text's size is the widest template's copies, met only as
     // code is lowered: a first pass with none learns it, and a second
@@ -29,7 +26,7 @@ pub(crate) fn lower(
     let mut layout = crate::text_store::Layout::default();
     loop {
         crate::text_store::set_layout(layout);
-        let lowered = lower_once(checked, art, parts, pictures, fonts);
+        let lowered = lower_once(checked, host);
         let need = crate::text_store::needed();
         let next = crate::text_store::Layout {
             copy: layout.copy.max(need.copy),
@@ -45,11 +42,15 @@ pub(crate) fn lower(
 
 fn lower_once(
     checked: &ldh_check::Checked<'_>,
-    art: &[lir::SheetArt],
-    parts: &[lir::PartsArt],
-    picture_art: &[lir::PictureArt],
-    font_art: &[lir::FontArt],
+    host: &crate::HostArt<'_>,
 ) -> Result<lir::Program, LowerError> {
+    let crate::HostArt {
+        sheets: art,
+        parts,
+        pictures: picture_art,
+        fonts: font_art,
+        palettes: palette_art,
+    } = *host;
     let rewritten = checked.runnable().and_then(crate::for_arrays::rewrite);
     let m = match &rewritten {
         Some((p, walks)) => Model::over(checked, p, walks)?,
@@ -486,7 +487,9 @@ fn lower_once(
         || shown.iter().any(Option::is_some)
         || camera.is_some()
         || crate::seamless::any(&m)
-        || crate::raster::any(&m);
+        || crate::raster::any(&m)
+        // `bg.pal` publishes BGP with the frame, as a camera's scroll does.
+        || crate::bg_pal::any(&m);
     let (queue, end) = crate::glyphs::queue(&code, profile, &mut symbols, end, draws)?;
     let end = crate::sprites::shadow_oam(sprites.as_ref(), profile, &mut symbols, end)?;
     crate::sprite_cycle::attach(&m, &statics, sprites.as_ref(), &mut scenes)?;
@@ -665,6 +668,7 @@ fn lower_once(
         sprites,
         maps,
         pictures,
+        palettes: crate::bg_pal::palettes(&m, palette_art),
         tables,
         sound,
         camera,

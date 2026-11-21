@@ -91,6 +91,7 @@ fn sheet(label: &str, cols: u32) -> ConvertedImage {
 
 fn art() -> Art {
     Art {
+        palettes: Default::default(),
         images: BTreeMap::from([
             ("dot".to_owned(), sheet("dot", 1)),
             ("ship".to_owned(), sheet("ship", 2)),

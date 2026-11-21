@@ -8,7 +8,7 @@
 //! out of range) leaves the declaration without data; what the typed AST
 //! cannot say is a gap, never a guess.
 
-use ldh_ir::ast::{AnimTiles, AssetData, FontWidth, Size, TargetSheet};
+use ldh_ir::ast::{AnimTiles, AssetData, FontWidth, PaletteColor, Size, TargetSheet};
 use ldh_syntax::ast::{Item, ItemKind, Node};
 use ldh_syntax::{NodeKind, Token, TokenKind};
 
@@ -68,6 +68,41 @@ pub(super) fn font(item: &Item<'_>) -> AssetData {
         _ => FontWidth::Variable,
     };
     AssetData::Font { width }
+}
+
+/// `palette NAME (c0, c1, c2, c3)`: its four colors, each a gray or a
+/// hex color of 3 or 6 digits. Any other count, a color of 4 or 5 digits,
+/// or a name no gray (D-UNKNOWN-NAME, palette_colors.rs) leaves it
+/// without data.
+pub(super) fn palette(node: Node<'_>) -> AssetData {
+    let colors: Option<Vec<PaletteColor>> = node
+        .tokens()
+        .skip_while(|t| t.kind != TokenKind::LParen)
+        .filter(|t| matches!(t.kind, TokenKind::Ident | TokenKind::Color))
+        .map(|t| color(t.kind, t.text(node.source)))
+        .collect();
+    match colors.and_then(|c| <[PaletteColor; 4]>::try_from(c).ok()) {
+        Some(colors) => AssetData::Palette { colors },
+        None => AssetData::None,
+    }
+}
+
+/// One palette color as written: a gray's name, or `#rgb` or `#rrggbb`.
+fn color(kind: TokenKind, text: &str) -> Option<PaletteColor> {
+    if kind == TokenKind::Ident {
+        let shade = ["white", "lightgray", "darkgray", "black"]
+            .iter()
+            .position(|g| *g == text)?;
+        return Some(PaletteColor::Gray(shade as u8));
+    }
+    let digits = text.strip_prefix('#')?;
+    let hex = match digits.len() {
+        3 => digits.chars().flat_map(|c| [c, c]).collect(),
+        6 => digits.to_owned(),
+        _ => return None,
+    };
+    let channel = |i: usize| u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok();
+    Some(PaletteColor::Rgb([channel(0)?, channel(1)?, channel(2)?]))
 }
 
 /// A declaration's refused size (D-ASSET-SIZE, question 573 (a)): the

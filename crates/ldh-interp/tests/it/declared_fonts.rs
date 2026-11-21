@@ -36,6 +36,7 @@ fn font(label: &str, keys: &[&str], row: u8) -> FontAsset {
 /// right, and has no `X`.
 fn art() -> Art {
     Art {
+        palettes: Default::default(),
         images: BTreeMap::new(),
         fonts: BTreeMap::from([
             ("main".to_owned(), font("Main", &["H", "I", "X"], 0x80)),

@@ -86,6 +86,7 @@ fn art() -> Art {
         glyphs: vec![glyph("H"), glyph("I")],
     };
     Art {
+        palettes: Default::default(),
         images: BTreeMap::from([("ts".to_owned(), ts), ("hero".to_owned(), hero)]),
         fonts: BTreeMap::from([("main".to_owned(), main)]),
     }

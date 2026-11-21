@@ -25,6 +25,7 @@ mod arrays;
 mod asm;
 mod bank_plan;
 mod banks;
+mod bg_pal;
 mod budget;
 mod calls;
 mod camera;
@@ -264,6 +265,7 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     camera::constants(&mut a, p);
     cuts::constants(&mut a, p)?;
     seamless::constants(&mut a, p)?;
+    bg_pal::constants(&mut a, p);
     shadows::constants(&mut a, p)?;
     stream::constants(&mut a, p)?;
     points::constants(&mut a, p);
@@ -324,6 +326,9 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     seamless::layer(&mut a, p, &file)?;
     if shadows::any(p) {
         embed(&mut a, shadows::SHADOWS);
+    }
+    if bg_pal::any(p) {
+        embed(&mut a, bg_pal::BG_PAL);
     }
     if sound::timed(p) {
         embed(&mut a, sound::TIMER);

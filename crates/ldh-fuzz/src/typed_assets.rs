@@ -40,7 +40,10 @@ fn asset_fault(p: &ldh_ir::ast::Program, a: &AssetDecl) -> Option<String> {
     let member = |k: u16, of: &AssetDecl| usize::from(k) < of.members.len();
     match &a.data {
         AssetData::None => None,
-        AssetData::Picture { .. } | AssetData::Font { .. } | AssetData::Tone(_) => None,
+        AssetData::Picture { .. }
+        | AssetData::Font { .. }
+        | AssetData::Tone(_)
+        | AssetData::Palette { .. } => None,
         AssetData::AnimTiles(t) => {
             let Some(set) = p.assets.get(t.tileset.index()) else {
                 return Some(format!("tileset {}", t.tileset.index()));

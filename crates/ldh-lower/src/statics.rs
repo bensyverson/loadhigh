@@ -386,6 +386,9 @@ impl Statics {
             word(name, bytes, &mut at);
         }
         let camera = crate::camera::place(m, &mut |n, b| word(n, b, &mut at));
+        for (name, bytes) in crate::bg_pal::words(m) {
+            word(name, bytes, &mut at);
+        }
         crate::ends::refuse_stored_refs(m)?;
         let mut vars = HashMap::new();
         let mut var_fields = Vec::new();

@@ -446,6 +446,9 @@ ENDC
 IF DEF(RASTER)
 	call RasterStage        ; line 0's scroll for the take (raster.asm)
 ENDC
+IF DEF(BGPAL) && DEF(FADE)
+	call BgPalCompose       ; the frame's BGP, wBgPal through the fade (bg_pal.asm)
+ENDC
 	ldh a, [hPendingCount]
 	ldh [hCommitCount], a
 	ldh a, [hPendingCharge]

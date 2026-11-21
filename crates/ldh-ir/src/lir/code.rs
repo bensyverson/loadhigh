@@ -242,6 +242,10 @@ pub enum Op {
     /// An `await fade`'s step (patterns.md Errata 111): the palettes
     /// shifted `n` (0 to 3) toward the blank color from this tick's frame.
     Shade(u8),
+    /// `bg.pal = NAME` (04 §7 ▸ The background's palette): the
+    /// background's palette for this tick's frame on, until the scene
+    /// ends, [`super::Program::palettes`]'s `i`-th.
+    BgPal(usize),
     /// A built-in text wait's start: its state set for its first step
     /// ([`super::Program::text_waits`]'s index).
     TextWaitStart(usize),

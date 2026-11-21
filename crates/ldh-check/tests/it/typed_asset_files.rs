@@ -191,3 +191,49 @@ fn an_animtiles_is_printed_with_its_lists_and_rate() {
     );
     has(&t, "\n    animtiles of ts every 16: (water, water2)\n");
 }
+
+/// Leaf JyB5G2: a palette's four colors, each a gray (its shade, 0 to 3,
+/// under every rule, 04 ▸ The background's palette) or a hex color
+/// (`#rgb` is `#rrggbb`), which ldh-assets sends gbcli for each palette's
+/// BGP byte (09 ▸ Palettes).
+#[test]
+fn a_palette_carries_its_four_colors() {
+    use ldh_ir::ast::PaletteColor::{Gray, Rgb};
+    let src = "palette inverted (black, darkgray, lightgray, white)\npalette red (white, #fca, #a54b0c, #000)\n";
+    let a = asset(src, "inverted");
+    assert_eq!(
+        a.data,
+        AssetData::Palette {
+            colors: [Gray(3), Gray(2), Gray(1), Gray(0)]
+        }
+    );
+    let a = asset(src, "red");
+    assert_eq!(
+        a.data,
+        AssetData::Palette {
+            colors: [
+                Gray(0),
+                Rgb([0xff, 0xcc, 0xaa]),
+                Rgb([0xa5, 0x4b, 0x0c]),
+                Rgb([0, 0, 0])
+            ]
+        }
+    );
+}
+
+/// A palette of other than four colors, or a color of 4 or 5 hex digits
+/// (the lexer's COLOR takes 3 to 6), says nothing the typed AST can
+/// carry: it is left without data, never guessed.
+#[test]
+fn a_palette_of_other_than_four_colors_has_no_data() {
+    let src = "palette two (white, black)\npalette odd (#1234, white, black, white)\n";
+    assert_eq!(asset(src, "two").data, AssetData::None);
+    assert_eq!(asset(src, "odd").data, AssetData::None);
+}
+
+#[test]
+fn a_palette_is_printed_with_its_colors() {
+    let t =
+        typed("palette red (white, #fca, darkgray, black)\nscene S { loop { yield } }\nstart S\n");
+    has(&t, "\n    colors white, #ffccaa, darkgray, black\n");
+}

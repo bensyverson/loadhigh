@@ -75,7 +75,7 @@ fn a_built_in_value_names_the_built_in() {
 #[test]
 fn a_name_names_its_resolution_not_its_spelling() {
     refused_as(
-        "palette inverted (black, darkgray, lightgray, white)\nscene S {\n  bg.pal = inverted\n  loop { yield }\n}\nstart S\n",
+        "palette inverted (black, darkgray, lightgray, white)\nvar n: u8 = 0\nscene S {\n  if bg.pal == inverted { n = 1 }\n  loop { yield }\n}\nstart S\n",
         "a use of the built-in name `bg.pal`",
     );
 }

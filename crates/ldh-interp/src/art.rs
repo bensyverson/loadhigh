@@ -15,6 +15,9 @@ pub struct Art {
     pub images: BTreeMap<String, ConvertedImage>,
     /// Each `font` declaration's glyphs.
     pub fonts: BTreeMap<String, FontAsset>,
+    /// Each `palette` declaration's BGP byte, as gbcli answers it by the
+    /// project's shade rule (`ImagesMade::dmg_palettes`; 09 ▸ Palettes).
+    pub palettes: BTreeMap<String, u8>,
 }
 
 /// One converted image: gbcli's account of it and its tile data, the

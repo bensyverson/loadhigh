@@ -18,8 +18,10 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use gbcli_protocol::{AssetManifest, ManifestFont, ManifestImage, ObjectSize};
-use ldh_ir::ast::{AssetData, AssetDecl, AssetKind, Program};
+use gbcli_protocol::{
+    AssetManifest, GbcPalette, ManifestFont, ManifestImage, NamedPalette, ObjectSize, Rgb555,
+};
+use ldh_ir::ast::{AssetData, AssetDecl, AssetKind, PaletteColor, Program};
 
 /// A sheet whose frame height is a multiple of 8 but not 16, converted
 /// with each frame padded by clear rows below it to `padded` high, so
@@ -70,7 +72,9 @@ pub struct Plan {
 impl Plan {
     /// Whether there is nothing to convert.
     pub fn is_empty(&self) -> bool {
-        self.images.is_empty() && self.fonts.is_empty()
+        self.images.is_empty()
+            && self.fonts.is_empty()
+            && self.manifest.palettes.palettes.is_empty()
     }
 }
 
@@ -170,10 +174,43 @@ pub fn plan(program: &Program, root: &Path) -> Plan {
                 });
                 plan.fonts.push(name.clone());
             }
+            // Each palette under its own name, which gbcli answers its
+            // BGP byte by (09 ▸ Palettes); one gbcli refuses is not sent,
+            // since it would stop the whole conversion.
+            (AssetKind::Palette, AssetData::Palette { colors }) if sendable(name) => {
+                plan.manifest.palettes.palettes.push(NamedPalette {
+                    name: name.clone(),
+                    colors: GbcPalette(colors.map(rgb555)),
+                });
+            }
             _ => {}
         }
     }
     plan
+}
+
+/// The grays as gbcli's known gray palette, `#ffffff #aaaaaa #555555
+/// #000000`, which its shade rules map to shades 0 to 3 when no art
+/// stretches them.
+const GRAYS: [u8; 4] = [0xff, 0xaa, 0x55, 0x00];
+
+fn rgb555(c: PaletteColor) -> Rgb555 {
+    let [r, g, b] = match c {
+        PaletteColor::Gray(s) => [GRAYS[usize::from(s.min(3))]; 3],
+        PaletteColor::Rgb(rgb) => rgb,
+    };
+    Rgb555::from_rgb888(r, g, b)
+}
+
+/// Whether gbcli takes `name` as a palette's: a lower-case letter, then
+/// lower-case letters, digits or `_`, and never `dmg` (09 ▸ Names and
+/// paths gbcli refuses; D-PALETTE-NAME, which the checker does not
+/// report yet).
+fn sendable(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(|c| c.is_ascii_lowercase())
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        && name != "dmg"
 }
 
 /// The names sent to gbcli so far, images and fonts alike (gbcli refuses

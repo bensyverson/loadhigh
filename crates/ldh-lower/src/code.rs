@@ -5,7 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use ldh_ir::ast::{self, Origin, StmtKind};
+use ldh_ir::ast::{self, ExprKind, Name, Origin, StmtKind};
 use ldh_ir::lir::{Block, BlockId, EmitVia, EndAction, Op, Operand, ScriptOwner, Term};
 
 use crate::LowerError;
@@ -511,6 +511,19 @@ impl<'a> Lower<'a> {
                 let t = self.temp(&value.ty, o)?;
                 self.expr_into(value, t.clone())?;
                 self.locals.insert(binder.slot.0, t);
+            }
+            StmtKind::Assign { place, value } if crate::bg_pal::is_bg_pal(place) => {
+                let palette = match &value.kind {
+                    ExprKind::Name(Name::Asset(a)) => crate::bg_pal::index(self.m.p, *a),
+                    _ => None,
+                };
+                let Some(i) = palette else {
+                    return Err(self.unsupported(
+                        "`bg.pal` set to a palette value that is not a palette's name",
+                        o,
+                    ));
+                };
+                self.op(o, Op::BgPal(i));
             }
             StmtKind::Assign { place, value } => {
                 self.assign(o, place, value)?;

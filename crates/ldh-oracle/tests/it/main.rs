@@ -6,6 +6,7 @@ mod bands;
 mod banked_symbols;
 mod banks_plan;
 mod banks_rom;
+mod bg_pal_rom;
 mod blit_rom;
 mod build_deadline;
 mod built_roms;

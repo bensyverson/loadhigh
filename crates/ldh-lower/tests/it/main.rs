@@ -1,5 +1,6 @@
 mod actor_breadth;
 mod array_leaves;
+mod bg_pal;
 mod call_reach;
 mod composites;
 mod declared_fonts;

@@ -15,12 +15,14 @@
 //! which draws where two overlap, a transparent pixel letting the next
 //! show through.
 //!
-//! Shades are the DMG's 0 (white) to 3 (black). The background's color
-//! index is its shade (BGP $E4; `bg.pal` is not run), a glyph's ink is 3
-//! and its paper 0, an object's index is its shade (question 540: gbcli's
-//! `assets` result does not carry a sheet's OBP), and an `await fade`'s
-//! shift lightens every shade toward white (04 §7 ▸ Scene start). A cell
-//! never written shows shade 0.
+//! Shades are the DMG's 0 (white) to 3 (black). The background's and the
+//! fixed layer's color index shows the shade the BGP byte of the palette
+//! `bg.pal` last set gives it, the identity `$E4` until one is set in the
+//! scene, or when the host gave no byte for it (04 §7 ▸ The background's
+//! palette); a glyph's ink is index 3 and its paper 0; an object's index
+//! is its shade (OBP `$E4`, question 886 (a)); and an `await fade`'s shift
+//! lightens every shade toward white (04 §7 ▸ Scene start). A cell never
+//! written is index 0.
 
 use gbcli_protocol::FontAsset;
 use ldh_target::ObjectPriority;
@@ -51,6 +53,31 @@ impl Framebuffer {
 }
 
 /// The frame the world shows now.
+/// BGP's identity, each index its own shade.
+pub(crate) const IDENTITY: u8 = 0xE4;
+
+/// The BGP byte of the palette `bg.pal` last set, by `art` (gbcli's
+/// answer), or the identity when none is set; None when `art` has no byte
+/// for the one set.
+pub(crate) fn bg_byte(model: &Model<'_>, world: &World<'_>, art: &Art) -> Option<u8> {
+    match world.bg_pal {
+        None => Some(IDENTITY),
+        Some(a) => art
+            .palettes
+            .get(&model.typed.assets[a.index()].name)
+            .copied(),
+    }
+}
+
+/// `byte`'s every shade lightened by `shift` toward white, as the `dmg`
+/// fade steps the shadows (05 ▸ Fades and flicker).
+pub(crate) fn lightened(byte: u8, shift: u8) -> u8 {
+    (0..4).fold(0, |out, i| {
+        let s = ((byte >> (2 * i)) & 3).saturating_sub(shift);
+        out | s << (2 * i)
+    })
+}
+
 pub fn render(model: &Model<'_>, world: &World<'_>, art: &Art) -> Framebuffer {
     let p = model.profile();
     let (width, height) = (p.screen.width_px(), p.screen.height_px());
@@ -63,6 +90,7 @@ pub fn render(model: &Model<'_>, world: &World<'_>, art: &Art) -> Framebuffer {
     let tile = p.screen.tile_px;
     let map_w = i32::from(p.maps.width_tiles * tile);
     let map_h = i32::from(p.maps.height_tiles * tile);
+    let bgp = bg_byte(model, world, art).unwrap_or(IDENTITY);
     let mut shades = vec![0u8; usize::from(width) * usize::from(height)];
     let mut missing_glyphs = Vec::new();
     for line in 0..height {
@@ -117,6 +145,7 @@ pub fn render(model: &Model<'_>, world: &World<'_>, art: &Art) -> Framebuffer {
                 Some(c) => cell_index(model, art, font, c, u, v),
                 None => 0,
             };
+            *px = (bgp >> (2 * *px)) & 3;
         }
         if line >= objects_from {
             draw_objects(&objects, p, i32::from(line), row);

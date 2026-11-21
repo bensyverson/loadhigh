@@ -17,6 +17,8 @@ pub enum Root {
     Local(usize),
     /// `camera` (view.rs).
     Camera,
+    /// `bg.pal`, which is written and not read (frame.rs).
+    BgPal,
     /// A sprite's part, `lead.hat`: its asset index and the part's
     /// (parts.rs).
     Part(usize, u16),
@@ -105,6 +107,10 @@ impl<'a> Exec<'_, 'a> {
         use ldh_ir::ast::{PlaceBase as B, PlaceSeg as S, Type};
         let at = self.text(&p.origin);
         let mut place = match &p.base {
+            B::Name(ldh_ir::ast::Name::Builtin(ldh_ir::ast::BuiltinValue::BgPal)) => PlaceRef {
+                root: Root::BgPal,
+                path: Vec::new(),
+            },
             B::Name(n) => self
                 .name_place(*n, env, base, at)?
                 .ok_or_else(|| Unsupported::new("a place the interpreter cannot write", at))?,
@@ -157,6 +163,9 @@ impl<'a> Exec<'_, 'a> {
             Root::Var(i) => self.world.vars.get_mut(i).ok_or_else(unset),
             Root::Local(i) => Ok(&mut env.slots[i].1),
             Root::Camera => Ok(&mut self.world.camera),
+            // Its value at a scene start, the identity, may be no declared
+            // palette, so a read of it is not run (unruled).
+            Root::BgPal => Err(Unsupported::new("a read of `bg.pal`", "").into()),
             Root::Part(a, p) => self.world.looks[a]
                 .get_mut(usize::from(p))
                 .ok_or_else(unset),
@@ -207,6 +216,13 @@ impl<'a> Exec<'_, 'a> {
     }
 
     fn store(&mut self, p: &PlaceRef, value: Val, env: &mut Env, at: &str) -> R<()> {
+        if p.root == Root::BgPal {
+            let Val::Asset(a) = value else {
+                return Err(Unsupported::new(crate::value::MISTYPED, at).into());
+            };
+            self.world.bg_pal = Some(a);
+            return Ok(());
+        }
         let mut v = self.root_mut(p.root, env)?;
         for seg in &p.path {
             match (v, seg) {

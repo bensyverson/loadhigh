@@ -46,6 +46,22 @@ pub enum AssetData {
     /// An `sfx` declared inline as one tone (03 ▸ An `sfx` declared
     /// inline; 04 §7a ▸ An inline tone).
     Tone(Tone),
+    /// A `palette`'s four colors, shade 0's first (09 ▸ Palettes): on the
+    /// `dmg` target the host asks gbcli for its BGP byte (04 §7 ▸ The
+    /// background's palette).
+    Palette {
+        colors: [PaletteColor; 4],
+    },
+}
+
+/// One color of a `palette` (rulings ▸ Forty-sixth round 4, question 192).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PaletteColor {
+    /// `white`, `lightgray`, `darkgray` or `black`: the shade, 0 to 3,
+    /// it is under every rule (04 §7 ▸ The background's palette).
+    Gray(u8),
+    /// A hex color as `#rrggbb` writes it (`#rgb` doubles each digit).
+    Rgb([u8; 3]),
 }
 
 /// `tone E6 to A6 for 4`: the note it starts on and the note it glides

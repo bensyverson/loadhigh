@@ -81,6 +81,7 @@ pub fn art() -> Art {
         data: [solid(0), solid(3)].concat(),
     };
     Art {
+        palettes: Default::default(),
         images: BTreeMap::from([("ts".to_owned(), ts)]),
         fonts: BTreeMap::new(),
     }

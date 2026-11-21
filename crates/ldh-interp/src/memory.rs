@@ -226,6 +226,10 @@ pub struct World<'a> {
     pub warnings: crate::warn::Warnings,
     /// `camera`, a `v2` of `px` (view.rs).
     pub camera: Val,
+    /// The palette `bg.pal` last set in this scene; None for the identity,
+    /// BGP `$E4`, which every scene starts at (04 §7 ▸ The background's
+    /// palette).
+    pub bg_pal: Option<ldh_ir::ast::AssetId>,
     /// What the record carries (wlog.rs).
     pub shape: crate::wlog::TraceShape,
     /// The hardware layer's sound state between publications (sound.rs).

@@ -167,6 +167,7 @@ macro_rules! visit {
                         | Op::SuspendClear(_)
                         | Op::Fade { .. }
                         | Op::Shade(_)
+                        | Op::BgPal(_)
                         | Op::TextWaitStart(_)
                         | Op::TextCopy { .. }
                         | Op::Fork { .. }
