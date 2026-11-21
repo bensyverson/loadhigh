@@ -69,6 +69,7 @@ mod text;
 mod text_store;
 mod text_waits;
 mod track;
+mod var_waits;
 mod walk;
 mod wide;
 mod wram;
@@ -512,6 +513,7 @@ fn code(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
         lifecycle::scene_start(a, p, si)?;
     }
     let any_suspends = p.scenes.iter().any(|s| s.suspends);
+    let homes = text_waits::homes(p);
     for (k, kind) in p.kinds.iter().enumerate() {
         let (f, line) = owner_origin(ScriptOwner::Kind(k));
         a.section(&f, line, &format!("{} walk", kind.name), "ROM0");
@@ -561,6 +563,7 @@ fn code(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
                 "ASSERT {l} >= $0100, \"resume label {l} below $0100\""
             ));
         }
+        text_waits::body_data(a, p, &homes, sid);
     }
     for (ri, r) in p.routines.iter().enumerate() {
         let line = r.blocks.get(r.entry).map_or(1, |b| b.line);
@@ -580,6 +583,7 @@ fn code(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
             saves_emitter: false,
         };
         code::script(a, &cx)?;
+        text_waits::body_data(a, p, &homes, p.scripts.len() + ri);
     }
     let data = std::mem::take(&mut a.data);
     if !data.is_empty() {

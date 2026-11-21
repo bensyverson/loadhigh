@@ -1,11 +1,12 @@
 //! The built-in text waits on the ROM (textwait.asm; patterns.md Errata
 //! 111): `TEXT_WAITS` and the scratch block's addresses, each site's
-//! descriptor in ROM, `TextMarks` (which sets the marks of a tick's
-//! writes as it publishes), and the start and step ops. A program with no
-//! text wait emits none of it.
+//! descriptor in ROM, with the code that steps it, `TextMarks` (which sets
+//! the marks of a tick's writes as it publishes), and the start and step
+//! ops. A program with no text wait emits none of it.
 
 use ldh_ir::lir::{
-    DynSay, MenuWait, Operand, Program, SayWait, StoredSay, TextPiece, TextWait, TextWaitRun,
+    DynSay, MenuWait, Op, Operand, Program, SayWait, StoredSay, TEXT_WAIT_STATE, TextPiece,
+    TextWait, TextWaitRun,
 };
 
 use crate::EmitError;
@@ -217,47 +218,91 @@ fn wait(p: &Program, site: usize) -> Result<&TextWait, EmitError> {
         .ok_or_else(|| EmitError::Lir(format!("no text wait {site}")))
 }
 
-/// Each site's descriptor, and `TextMarks`.
+/// The code body whose ops start and step site `i`, for each site:
+/// script `sid` is body `sid`, routine `ri` body `scripts + ri`; None for
+/// a site that no body or more than one holds, whose descriptor stays in
+/// ROM0.
+pub(crate) fn homes(p: &Program) -> Vec<Option<usize>> {
+    let mut homes: Vec<Option<Option<usize>>> = vec![None; p.text_waits.len()];
+    let bodies = (p.scripts.iter().map(|s| &s.blocks)).chain(p.routines.iter().map(|r| &r.blocks));
+    for (body, blocks) in bodies.enumerate() {
+        for op in blocks.iter().flat_map(|b| &b.ops) {
+            let (Op::TextWaitStart(site) | Op::TextWaitStep { site, .. }) = op else {
+                continue;
+            };
+            if let Some(h) = homes.get_mut(*site) {
+                *h = match *h {
+                    None => Some(Some(body)),
+                    Some(Some(b)) if b == body => Some(Some(b)),
+                    Some(_) => Some(None),
+                };
+            }
+        }
+    }
+    homes.into_iter().map(Option::flatten).collect()
+}
+
+/// The descriptors of the sites body `body` starts and steps, in the
+/// body's own section, so they go where its code goes (06 Revision 1235):
+/// the body runs only with its bank mapped, and so do the steps it calls,
+/// the only readers of a descriptor.
+pub(crate) fn body_data(a: &mut Asm, p: &Program, homes: &[Option<usize>], body: usize) {
+    for (i, &home) in homes.iter().enumerate() {
+        if home == Some(body) {
+            site(a, i, &p.text_waits[i]);
+        }
+    }
+}
+
+/// The descriptors of the sites no one body holds, `TextMarks`, the
+/// variable fonts' glyph tables and the line breaker's tables.
 pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
     if !any(p) {
         return;
     }
     a.section(file, 1, "text waits", "ROM0");
-    for (i, w) in p.text_waits.iter().enumerate() {
-        let tear = u8::from(w.allow_tear);
-        match &w.run {
-            TextWaitRun::Say(s) => match &s.stored {
-                None => say(a, &format!("{i}"), tear, s),
-                Some(st) => {
-                    let names: Vec<String> = (0..st.pages.len())
-                        .map(|d| format!("TwDesc{i}_{d}"))
-                        .collect();
-                    a.label(format!("TwSel{i}:"));
-                    a.op(format!("dw {}", names.join(", ")));
-                    for (d, pages) in st.pages.iter().enumerate() {
-                        let one = SayWait {
-                            pages: pages.clone(),
-                            stored: None,
-                            ..s.clone()
-                        };
-                        say(a, &format!("{i}_{d}"), tear, &one);
-                    }
-                }
-            },
-            TextWaitRun::Menu(m) => {
-                a.label(format!("TwDesc{i}"));
-                menu(a, &format!("TwMenu{i}"), tear, m, false);
-            }
-            TextWaitRun::VarSay(s) => var_say(a, i, tear, s),
+    for (i, home) in homes(p).into_iter().enumerate() {
+        if home.is_none() {
+            site(a, i, &p.text_waits[i]);
         }
     }
+    marks(a, p);
     if types_var(p) {
-        var_fonts(a, p);
+        crate::var_waits::var_fonts(a, p, file);
     }
     if wraps(p) {
         classes(a, p);
     }
-    marks(a, p);
+}
+
+/// Site `i`'s descriptor and the tables it points at.
+fn site(a: &mut Asm, i: usize, w: &TextWait) {
+    let tear = u8::from(w.allow_tear);
+    match &w.run {
+        TextWaitRun::Say(s) => match &s.stored {
+            None => say(a, &format!("{i}"), tear, s),
+            Some(st) => {
+                let names: Vec<String> = (0..st.pages.len())
+                    .map(|d| format!("TwDesc{i}_{d}"))
+                    .collect();
+                a.label(format!("TwSel{i}:"));
+                a.op(format!("dw {}", names.join(", ")));
+                for (d, pages) in st.pages.iter().enumerate() {
+                    let one = SayWait {
+                        pages: pages.clone(),
+                        stored: None,
+                        ..s.clone()
+                    };
+                    say(a, &format!("{i}_{d}"), tear, &one);
+                }
+            }
+        },
+        TextWaitRun::Menu(m) => {
+            a.label(format!("TwDesc{i}"));
+            menu(a, &format!("TwMenu{i}"), tear, m, false);
+        }
+        TextWaitRun::VarSay(s) => crate::var_waits::var_say(a, i, tear, s),
+    }
 }
 
 /// The break classes of the game font's glyphs and the pair table the
@@ -343,62 +388,6 @@ fn say(a: &mut Asm, i: &str, tear: u8, s: &SayWait) {
     }
 }
 
-/// A say in a variable font's descriptor: a say's (textwait.asm ▸ SD_*),
-/// flag bit 2 set, its rows blanked from `TwZeros`, each page line's cell
-/// and letters, then the font's glyph table and ▼'s glyph (textvar.asm ▸
-/// VD_*). A line's letters are a count, then each one's glyph index.
-fn var_say(a: &mut Asm, i: usize, tear: u8, s: &ldh_ir::lir::VarSayWait) {
-    let flags = tear | 1 << 2;
-    a.label(format!("TwDesc{i}"));
-    a.op(format!("db 0, {flags}, {}, {}", s.every, s.rows.len()));
-    a.op(format!("dw TwRows{i}, TwZeros"));
-    a.op("dw 0, 0");
-    a.op(format!("db {}", s.pages.len()));
-    a.op(format!("dw TwPages{i}, 0"));
-    a.op(format!("dw VarFont{}", s.font));
-    a.op(format!("db {}", s.more));
-    a.label(format!("TwRows{i}"));
-    if !s.rows.is_empty() {
-        let rows: Vec<String> = s.rows.iter().map(|&r| word(r)).collect();
-        a.op(format!("dw {}", rows.join(", ")));
-    }
-    a.label(format!("TwPages{i}"));
-    let pages: Vec<String> = (0..s.pages.len())
-        .map(|p| format!("TwPage{i}_{p}"))
-        .collect();
-    a.op(format!("dw {}", pages.join(", ")));
-    for (p, lines) in s.pages.iter().enumerate() {
-        a.label(format!("TwPage{i}_{p}"));
-        a.op(format!("db {}", lines.len()));
-        for (l, (_, cell)) in lines.iter().zip(&s.rows).enumerate() {
-            a.op(format!("dw {}, TwLine{i}_{p}_{l}", word(*cell)));
-        }
-        for (l, letters) in lines.iter().enumerate() {
-            a.label(format!("TwLine{i}_{p}_{l}"));
-            let mut bytes = vec![letters.len().to_string()];
-            bytes.extend(letters.iter().map(|g| g.to_string()));
-            a.op(format!("db {}", bytes.join(", ")));
-        }
-    }
-}
-
-/// `TwZeros`, a box row of the blank tile as a literal (its length first),
-/// and each variable font's glyph table: index 0 draws nothing, and each
-/// glyph is its width, then its 8 rows masked to it.
-fn var_fonts(a: &mut Asm, p: &Program) {
-    a.label("TwZeros:");
-    a.op("db 20");
-    a.op("ds 20, 0");
-    for (f, font) in p.var_fonts.iter().enumerate() {
-        a.label(format!("VarFont{f}:"));
-        a.op("db 0, 0, 0, 0, 0, 0, 0, 0, 0");
-        for (_, w, rows) in &font.glyphs {
-            let rows: Vec<String> = rows.iter().map(|r| format!("${r:02X}")).collect();
-            a.op(format!("db {w}, {}", rows.join(", ")));
-        }
-    }
-}
-
 /// A menu's descriptor, here, its tables after it under `name`.
 fn menu(a: &mut Asm, name: &str, tear: u8, m: &MenuWait, drawn: bool) {
     let flags = tear
@@ -435,8 +424,20 @@ fn menu(a: &mut Asm, name: &str, tear: u8, m: &MenuWait, drawn: bool) {
 /// `TextMarks`, as a tick publishes (queue.asm ▸ Publish) and as a full
 /// queue lands a display-off tick's records (▸ FlushPending): the tick's
 /// records added to `hPublished`, and each mark its writes left set to
-/// it. A, BC and HL die.
+/// it: one loop over the sites' states, which lie [`TEXT_WAIT_STATE`]
+/// apart, so its bytes do not grow with the sites (06 Revision 1235),
+/// run only when `hTwMarked` says a state was left with a mark to set
+/// (textwait.asm ▸ TwLeave). A, BC and HL die.
 fn marks(a: &mut Asm, p: &Program) {
+    let first = p.text_waits.first().map_or(0, |w| w.state);
+    debug_assert!(
+        (p.text_waits.iter().enumerate())
+            .all(|(i, w)| w.state == first + TEXT_WAIT_STATE * i as u16),
+        "the sites' states lie TEXT_WAIT_STATE apart (ldh-lower text_waits.rs ▸ place)"
+    );
+    // textwait.asm ▸ TW_MARKP, and TW_MARK the word before it.
+    let markp = first + 11;
+    let end = markp + TEXT_WAIT_STATE * p.text_waits.len() as u16;
     a.label("TextMarks");
     a.op("ldh a, [hPendingCount]");
     a.op("ld c, a");
@@ -448,18 +449,34 @@ fn marks(a: &mut Asm, p: &Program) {
     a.op("adc 0");
     a.op("ldh [hPublished + 1], a");
     a.op("ld b, a");
-    for (i, w) in p.text_waits.iter().enumerate() {
-        // textwait.asm ▸ TW_MARKP and TW_MARK.
-        a.op(format!("ld hl, {}", hex(w.state + 11)));
-        a.op("ld a, [hl]");
-        a.op("and a");
-        a.op(format!("jr z, .kept{i}"));
-        a.op("ld [hl], 0");
-        a.op(format!("ld hl, {}", hex(w.state + 9)));
-        a.op("ld [hl], c");
-        a.op("inc hl");
-        a.op("ld [hl], b");
-        a.label(format!(".kept{i}"));
-    }
+    a.op("ldh a, [hTwMarked]");
+    a.op("and a");
+    a.op("ret z");
+    a.op("xor a");
+    a.op("ldh [hTwMarked], a");
+    a.op(format!("ld hl, {}", hex(markp)));
+    a.label(".site");
+    a.op("ld a, [hl]");
+    a.op("and a");
+    a.op("jr z, .kept");
+    a.op("ld [hl], 0");
+    a.op("dec hl");
+    a.op("ld [hl], b");
+    a.op("dec hl");
+    a.op("ld [hl], c");
+    a.op("inc hl");
+    a.op("inc hl");
+    a.label(".kept");
+    a.op("ld a, l");
+    a.op(format!("add {TEXT_WAIT_STATE}"));
+    a.op("ld l, a");
+    a.op("jr nc, .same");
+    a.op("inc h");
+    a.label(".same");
+    a.op(format!("cp LOW({})", hex(end)));
+    a.op("jr nz, .site");
+    a.op("ld a, h");
+    a.op(format!("cp HIGH({})", hex(end)));
+    a.op("jr nz, .site");
     a.op("ret");
 }

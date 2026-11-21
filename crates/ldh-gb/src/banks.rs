@@ -5,7 +5,9 @@
 //! A game that links in ROM0 and bank 1 keeps that layout (Errata 44) and
 //! switches no bank. One that does not is emitted again, banked: scripts,
 //! routines, constant tables and maps' rows and cells are its movable
-//! units, each a section of its own; everything else stays in ROM0 with
+//! units, each a section of its own (a script's or routine's ends with
+//! the descriptors of the text waits it steps, text_waits.rs ▸
+//! body_data); everything else stays in ROM0 with
 //! the hardware layer, the
 //! walks and the trampolines. Each scene has a bank, switched in by its
 //! scene start and kept mapped while it is current, holding the scripts
