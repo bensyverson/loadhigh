@@ -6,6 +6,7 @@ mod handlers;
 mod names;
 mod options;
 mod rv202_probes;
+mod rv205_probes;
 mod scenes;
 mod sharing;
 mod support;
