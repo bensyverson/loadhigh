@@ -88,7 +88,7 @@ pub enum Verdict<'r> {
 /// the pair as neither: the refusal is the host's, at the key script's
 /// door, so a frozen trace that holds a pair stays reproducible.
 pub fn refuse_opposing(input: &Input) -> Result<(), RunError> {
-    match input.opposing_ticks().first() {
+    match input.first_opposing() {
         Some(o) => Err(RunError::KeysOpposing {
             tick: o.tick,
             a: o.a,

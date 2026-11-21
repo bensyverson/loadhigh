@@ -154,6 +154,33 @@ impl Input {
         out
     }
 
+    /// The first of [`Input::opposing_ticks`], found over the changes
+    /// rather than the ticks: the held set changes only at a change's
+    /// tick, so the first opposing tick is one of those. A script of
+    /// 4,000,000,000 ticks is refused or cleared at once, where the sweep
+    /// took minutes.
+    pub fn first_opposing(&self) -> Option<Opposing> {
+        let mut due: Vec<usize> = (0..self.keys.len()).collect();
+        due.sort_by_key(|&i| self.keys[i].tick);
+        let mut current: Option<usize> = None;
+        let mut at = 0;
+        while at < due.len() {
+            let tick = self.keys[due[at]].tick;
+            if tick >= self.ticks {
+                return None;
+            }
+            while at < due.len() && self.keys[due[at]].tick == tick {
+                current = Some(current.map_or(due[at], |c| c.max(due[at])));
+                at += 1;
+            }
+            let held = current.map_or(&[][..], |i| &self.keys[i].held[..]);
+            if let Some(&(a, b)) = opposing_pairs(held).first() {
+                return Some(Opposing { tick, a, b });
+            }
+        }
+        None
+    }
+
     pub fn from_json(text: &str) -> Result<Self, JsonError> {
         Ok(serde_json::from_str(text)?)
     }

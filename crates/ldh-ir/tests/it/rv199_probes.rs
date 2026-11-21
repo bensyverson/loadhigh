@@ -58,5 +58,12 @@ fn rv199_opposing_ticks_agree_with_drive_on_shuffled_scripts() {
             pokes: Vec::new(),
         };
         assert_eq!(input.opposing_ticks(), by_drive(&input), "{input:?}");
+        // The refusal asks only for the first, which walks the changes, not
+        // the ticks.
+        assert_eq!(
+            input.first_opposing(),
+            input.opposing_ticks().first().copied(),
+            "{input:?}"
+        );
     }
 }

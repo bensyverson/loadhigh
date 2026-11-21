@@ -5,7 +5,7 @@ Analysis and prototype tooling, in Python and shell. It is not the toolchain, wh
 ## The gate and the suite
 
 - `hooks/pre-commit`: the whole pre-commit gate (fmt, clippy, every Rust and Python suite). Install it with `git config core.hooksPath scripts/hooks`.
-- `pre-release.sh`: the tests too slow for the gate (named `prerelease_…`): the result probes run in parallel, then the timing probes (`prerelease_timing_…`) one at a time.
+- `pre-release.sh`: the tests too slow for the gate (named `prerelease_…`): one build, then one `cargo test -p <crate>` per crate with such a test, all at once (the result probes), then the timing probes (`prerelease_timing_…`) one at a time.
 - `suite_times.py`: the warm test suite's time by binary and by test.
 - `file_lengths.py`: the source files past 500 lines, which the gate warns about, and the exemptions declared with `// file-length: exempt (why)`.
 - `question_refs.py`: checks design part 11's question numbers across the open and answered files (each in exactly one, the open file holding no stubs) and every anchored link into them.
