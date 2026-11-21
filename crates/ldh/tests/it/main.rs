@@ -73,6 +73,7 @@ mod rv208_probes;
 mod rv209_probes;
 mod rv211_probes;
 mod rv215_probes;
+mod rv222_probes;
 mod rv223_probes;
 mod rv72_fixes;
 mod rv72_probes;

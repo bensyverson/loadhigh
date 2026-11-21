@@ -41,7 +41,12 @@ pub fn lower_text(name: &str, text: &str) -> Result<lir::Program, ldh_lower::Low
     let checked = ldh_check::check(&parses);
     assert!(
         checked.runnable().is_some(),
-        "{name} does not check: {:?}",
+        "{name} does not check: {:?} {:?}",
+        parses[0]
+            .errors()
+            .iter()
+            .map(|d| d.message.clone())
+            .collect::<Vec<_>>(),
         checked
             .diagnostics
             .iter()

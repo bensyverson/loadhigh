@@ -28,7 +28,8 @@ const GLYPHS: [(&str, u8); 14] = [
     ("'9'", 0x81),
 ];
 
-fn yaff() -> String {
+/// The talk font's art from `GLYPHS`; shared with review rv222's probes.
+pub(crate) fn yaff() -> String {
     let mut s = String::from("name: talk\n");
     for (key, row) in GLYPHS {
         s.push_str(&format!("\n{key}:\n"));
@@ -72,7 +73,7 @@ fn game(name: &str) -> PathBuf {
     game_of(name, SOURCE)
 }
 
-fn game_of(name: &str, source: &str) -> PathBuf {
+pub(crate) fn game_of(name: &str, source: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("test-on-rom-fonts")
         .join(name);
@@ -223,13 +224,18 @@ test StoredSay \"a say of a stored literal in a declared font\" {
 }
 
 /// `source`'s one test passes on both executors.
-fn passes_on_both(name: &str, source: &str) {
+pub(crate) fn passes_on_both(name: &str, source: &str) {
+    passes_on_both_in(&game_of(name, source));
+}
+
+/// [`passes_on_both`] in the folder `game_of` already made, so a probe can
+/// add more art (review rv222: a second font) before the run.
+pub(crate) fn passes_on_both_in(dir: &Path) {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
     };
-    let dir = game_of(name, source);
-    let (code, out) = ldh(&bin, &dir, &["test", "f.ldh", "--on", "both", "--json"]);
+    let (code, out) = ldh(&bin, dir, &["test", "f.ldh", "--on", "both", "--json"]);
     assert_eq!(code, Some(0), "{out}");
     let v: serde_json::Value =
         serde_json::from_str(out.trim()).unwrap_or_else(|e| panic!("{e}: {out}"));
