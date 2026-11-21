@@ -15,10 +15,10 @@
 //! makes. A restore maps each scalar back to the glyph this build numbers
 //! — the glyphs a host that lowered the program hands, which a battery
 //! keeps across its power cycles — a scalar the build's glyphs lack
-//! restoring as [`sav::BLANK_GLYPH`], which saves back as 0x0000, as the
-//! ROM's glyph 0 does. A host that hands no glyphs keeps every scalar,
-//! which no same-build save can make differ: a built ROM's text places
-//! hold only glyphs the build numbers.
+//! restoring as [`sav::BLANK_GLYPH`], which saves back as the blank's own
+//! code ([`sav::BLANK_CODE`]), as the ROM's glyph 0 does. A host that
+//! hands no glyphs keeps every scalar, which no same-build save can make
+//! differ: a built ROM's text places hold only glyphs the build numbers.
 //!
 //! A union's image is its layout's, the tag then the largest payload's
 //! bytes (Revision 751; patterns.md Errata 173); a map handle's its map's
@@ -421,8 +421,11 @@ fn from_image<'b>(
                         .copied()
                         .find(|&c| sav::glyph_code(&Glyph::Char(c)) == code)
                         .map_or(Glyph::Char(sav::BLANK_GLYPH), Glyph::Char),
-                    // No glyphs handed: the char the scalar decodes to,
-                    // a surrogate or past the BMP the blank.
+                    // No glyphs handed: the blank's own code is the blank
+                    // (NUL is never numbered, so no glyph shares it), and
+                    // any other the char it decodes to, a surrogate or
+                    // past the BMP the blank.
+                    None if code == sav::BLANK_CODE => Glyph::Char(sav::BLANK_GLYPH),
                     None => char::from_u32(u32::from(code))
                         .map_or(Glyph::Char(sav::BLANK_GLYPH), Glyph::Char),
                 };

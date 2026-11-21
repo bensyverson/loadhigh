@@ -43,24 +43,37 @@ pub(crate) fn refuse_unsaveable(m: &Model<'_>) -> Result<(), LowerError> {
 /// Refuses two glyphs whose save codes collide (ldh-ir `sav::glyph_code`,
 /// question 996 (a)): the game font's glyphs are the table the ROM's
 /// save code maps its numbers through, and one code for two of them
-/// would restore one as the other. The collision is a property of the
-/// source — a scalar past the BMP and another 6400 scalars from it, or a
-/// Private Use char such a scalar's code lands on — so no one literal is
-/// at fault.
-pub(crate) fn check_codes(font: &[char]) -> Result<(), LowerError> {
-    let mut seen: std::collections::HashMap<u16, char> = std::collections::HashMap::new();
+/// would restore one as the other. The blank is entry 0, so a glyph whose
+/// code is [`sav::BLANK_CODE`] collides with it (review rv226 F7). The
+/// collision is a property of the source — a scalar past the BMP and
+/// another 6400 scalars from it, or a Private Use char such a scalar's
+/// code lands on — so no one literal is at fault; `at` names the first
+/// `saved` var whose record reads the table (review rv226 F4).
+pub(crate) fn check_codes(font: &[char], at: Option<String>) -> Result<(), LowerError> {
+    let mut seen: std::collections::HashMap<u16, char> =
+        std::collections::HashMap::from([(sav::BLANK_CODE, sav::BLANK_GLYPH)]);
     for &c in font {
         let code = sav::glyph_code(&ldh_ir::ast::Glyph::Char(c));
         if let Some(&other) = seen.get(&code) {
-            let _ = other;
             return Err(LowerError::Unsupported {
-                what: "two glyphs the save record spells alike (05 ▸ Save/SRAM)".into(),
-                at: String::new(),
+                what: format!(
+                    "two glyphs the save record spells alike (05 ▸ Save/SRAM): \
+                     {other:?} and {c:?} share code {code:#06x}"
+                ),
+                at: at.unwrap_or_default(),
             });
         }
         seen.insert(code, c);
     }
     Ok(())
+}
+
+/// The place a save-format refusal names: the first `saved` var whose type
+/// holds text, the record that reads the build's glyph table.
+pub(crate) fn saved_text_at(m: &Model<'_>) -> Option<String> {
+    saved(m.p)
+        .find(|(_, g)| crate::composite::holds_text(m.p, &g.ty))
+        .map(|(_, g)| m.at(&g.origin))
 }
 
 /// Places the save routines' working words ([`lir::SAVE_WORDS`]) at

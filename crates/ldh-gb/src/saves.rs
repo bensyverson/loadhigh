@@ -150,15 +150,22 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
     }
     // The glyph table (question 996 (a)): the game font's glyphs, two
     // bytes each, entry n the code of glyph number n — entry 0 the blank,
-    // which a scalar the build's glyphs lack restores as. Bank 1, which
-    // both cartridge layouts map with nothing switched, so ROM0's save
-    // code reads it (06 ▸ Banking).
+    // which a scalar the build's glyphs lack restores as, its code its own
+    // ([`sav::BLANK_CODE`]; review rv226 F7). ROM0 when the program is
+    // banked and bank 1 when not, as `var_fonts` (06 ▸ Banking): a banked
+    // scene keeps its own bank mapped, so only ROM0 is seen from every
+    // scene's bank (review rv226 F3).
     if s.vars.iter().any(|v| !v.segs.is_empty()) {
-        a.section(file, 1, "save glyph table", crate::rom0::BANK1);
+        let kind = if a.bank.banked() {
+            "ROM0"
+        } else {
+            crate::rom0::BANK1
+        };
+        a.section(file, 1, "save glyph table", kind);
         a.label("SavGlyphs:");
-        a.op("dw $0000");
+        a.op(format!("dw {}", hex(sav::BLANK_CODE)));
         for &c in game_glyphs(p) {
-            let code = ldh_ir::sav::glyph_code(&ldh_ir::ast::Glyph::Char(c));
+            let code = sav::glyph_code(&ldh_ir::ast::Glyph::Char(c));
             a.op(format!("dw {}", hex(code)));
         }
     }

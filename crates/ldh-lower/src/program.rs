@@ -466,11 +466,15 @@ fn lower_once(
         runs: mut fonts,
     } = crate::glyphs::number(&literals, &code, game_font, &declared)?;
     // The game font's glyphs are the save table's (question 996 (a)):
-    // two whose codes collide would restore one as the other.
-    let game_len = fonts
-        .first()
-        .map_or(font.len(), |r: &ldh_ir::lir::FontRun| usize::from(r.len));
-    crate::saves::check_codes(&font[..game_len])?;
+    // two whose codes collide would restore one as the other. Only a
+    // program whose saved set holds text builds that table, and so only
+    // it is refused (review rv226 F4).
+    if crate::composite::saved_holds_text(m.p) {
+        let game_len = fonts
+            .first()
+            .map_or(font.len(), |r: &ldh_ir::lir::FontRun| usize::from(r.len));
+        crate::saves::check_codes(&font[..game_len], crate::saves::saved_text_at(&m))?;
+    }
     crate::glyphs::tiles(&mut fonts, &font, font_art);
     // A variable font's owned tiles, right after the glyphs, so a program
     // with none places every later tile where it did (var_says.rs).

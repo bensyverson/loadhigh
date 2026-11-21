@@ -363,10 +363,11 @@ fn a_scalar_past_the_bmp_saves_as_its_private_use_code() {
 }
 
 /// A scalar this build's glyphs lack restores as the blank, which saves
-/// back as 0x0000, as the ROM's glyph 0 does; a host that hands no glyphs
-/// keeps every scalar, which no same-build save can make differ.
+/// back as the blank's own code ([`sav::BLANK_CODE`]), as the ROM's glyph
+/// 0 does; a host that hands no glyphs keeps every scalar, which no
+/// same-build save can make differ.
 #[test]
-fn a_missing_glyph_restores_as_the_blank_and_saves_back_as_zero() {
+fn a_missing_glyph_restores_as_the_blank_and_saves_back_as_its_code() {
     let saver = format!(
         "{GAME}var name: text = \"HEROQ\" saved\nscene S {{\n  save(0)\n  wait 10\n}}\nstart S\n"
     );
@@ -388,8 +389,49 @@ fn a_missing_glyph_restores_as_the_blank_and_saves_back_as_zero() {
     assert_eq!(
         run(Some(vec!['H', 'E', 'R', 'O'])),
         text_value("HERO\u{0}"),
-        "Q restored as the blank and saved as 0x0000"
+        "Q restored as the blank and saved as the blank's own code"
     );
     // No glyphs handed: every scalar keeps, the record round-trips.
     assert_eq!(run(None), text_value("HEROQ"));
+}
+
+/// An old build saved the blank as 0x0000; the blank's code is its own now
+/// (review rv226 F7), and a record still holding 0 restores as the blank,
+/// which saves back as [`sav::BLANK_CODE`]. 0 is no glyph's code any more,
+/// since NUL is never numbered.
+#[test]
+fn an_old_blank_record_still_restores_as_the_blank() {
+    let round = format!(
+        "{GAME}var name: text = \"\" saved\nvar ok: bool = false\n\
+         scene S {{\n  ok = restore(0)\n  save(1)\n  wait 10\n}}\nstart S\n"
+    );
+    let mut value = vec![5u8];
+    for c in ['H', 'E', 'R', 'O'] {
+        value.extend(sav::glyph_code(&ldh_ir::ast::Glyph::Char(c)).to_le_bytes());
+    }
+    value.extend([0, 0]); // the old blank
+    value.resize(usize::from(sav::TEXT_RECORD), 0);
+    let tag = sav::tag("name", "text128");
+    let mut image = Image::blank(8192);
+    assert!(image.save(
+        Layout::new(8192, &[sav::TEXT_RECORD]).unwrap(),
+        0,
+        &[(tag, value)]
+    ));
+    let options = RunOptions {
+        battery: Some(image.bytes().to_vec()),
+        ..RunOptions::default()
+    };
+    let again = battery_after(&round, &options, 1).expect("a battery after a save");
+    let saved = Image::from_bytes(again).restore(1).unwrap()[0].1.clone();
+    assert_eq!(
+        saved,
+        text_value("HERO\u{0}"),
+        "the old blank restored as the blank, saved as its own code"
+    );
+    assert_eq!(
+        u16::from_le_bytes([saved[9], saved[10]]),
+        0xFFFF,
+        "the blank's code is its own, not the old 0x0000"
+    );
 }

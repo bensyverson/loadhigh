@@ -218,9 +218,12 @@ fn a_glyphs_two_bytes_are_its_code_point_or_a_private_use_code() {
     let named = |n: &str| sav::glyph_code(&Glyph::Named(n.to_owned()));
     assert_eq!(named("heart"), named("heart"));
     assert_ne!(named("heart"), named("bullet"));
-    // The blank the interpreter restores a missing glyph as saves as
-    // 0x0000, as the ROM's glyph 0 does.
-    assert_eq!(code('\u{0}'), 0);
+    // The blank the interpreter restores a missing glyph as has a code of
+    // its own, not 0 (review rv226 F7): 0 is no glyph's code, so an old
+    // record's 0 still reads as the blank; NUL is the blank and is never
+    // numbered, so the glyph with this code cannot be drawn.
+    assert_eq!(code('\u{0}'), 0xFFFF, "the blank's own code");
+    assert_eq!(code('\u{FFFF}'), code('\u{0}'), "a glyph it collides with");
     // The glyphs of a plain text save as their code points in order.
     let text = Glyphs::plain("AB");
     let bytes: Vec<u8> = text

@@ -68,8 +68,9 @@ fn collect<'p>(e: &'p ast::Expr, out: &mut Vec<&'p ast::Expr>, depth: u8) {
 pub(crate) fn fold_text(p: &ast::Program, e: &ast::Expr) -> Option<Vec<ldh_tables::Value>> {
     let n = static_texts(p).iter().position(|s| std::ptr::eq(*s, e))?;
     // Past the glyphs descriptor, when the program's saved set holds text
-    // (question 996 (a)).
-    let n = n + 1 + usize::from(crate::composite::any_wide());
+    // (question 996 (a)): a bare `saved` text holds it as its own wide
+    // leaf, so `saved_holds_text`, not `any_wide` (review rv226 F1).
+    let n = n + 1 + usize::from(crate::composite::saved_holds_text(p));
     let mut out = vec![ldh_tables::Value::new(n as i64, Scalar::U16)];
     out.extend((0..copy_bytes()).map(|_| ldh_tables::Value::new(0, Scalar::U8)));
     Some(out)
@@ -86,8 +87,10 @@ pub(crate) fn register_statics(
     // The glyphs descriptor, first when the program's saved set holds text
     // (question 996 (a)): a wide text place holds its number when a
     // restored run sits there, and its copies hold the run. Number 1;
-    // ldh-gb's save code writes it (saves.rs ▸ SAV_TEXT_DESC).
-    if crate::composite::any_wide() {
+    // ldh-gb's save code writes it (saves.rs ▸ SAV_TEXT_DESC). A `saved`
+    // text alone is such a place, so the predicate is `saved_holds_text`,
+    // not `any_wide` (review rv226 F1).
+    if crate::composite::saved_holds_text(m.p) {
         lits.descs.push(vec![DescPiece::CopyGlyphs { offset: 0 }]);
     }
     for e in static_texts(m.p) {

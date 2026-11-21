@@ -179,11 +179,41 @@ scene S {
 start S
 ";
     match lower_text("collide", text) {
-        Err(LowerError::Unsupported { what, .. }) => {
+        Err(LowerError::Unsupported { what, at }) => {
             assert!(
                 what.contains("two glyphs the save record spells alike"),
                 "{what}"
             );
+            // The collision belongs to the saved set that reads the table:
+            // the first `saved` var holding text names the place (review
+            // rv226 F4: it used to print no file:line).
+            assert_eq!(at, "collide.ldh:3", "`var a`'s line");
+        }
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+/// A glyph whose code is the blank's own is refused in a build that saves
+/// text (review rv226 F7): the table's entry 0 is the blank, so a font
+/// numbering a scalar with the blank's code would restore it as a blank.
+/// The blank's code is not 0 (an old record's 0 still reads as absent), so
+/// the glyph is U+FFFF, whose code is the blank's sentinel [`sav::BLANK_CODE`].
+#[test]
+fn a_glyph_with_the_blanks_code_is_refused_where_text_is_saved() {
+    let text = "game P { target: dmg, edition: 1, sram: 8192 }
+var name: text = \"A\\u{FFFF}\" saved
+scene S {
+  loop { yield }
+}
+start S
+";
+    match lower_text("blankcode", text) {
+        Err(LowerError::Unsupported { what, at }) => {
+            assert!(
+                what.contains("two glyphs the save record spells alike"),
+                "{what}"
+            );
+            assert_eq!(at, "blankcode.ldh:2");
         }
         other => panic!("not refused: {other:?}"),
     }

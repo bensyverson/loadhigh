@@ -1,6 +1,9 @@
 //! Review rv226's probes of leaf RRtGwB ("Builds a `saved` var holding text
-//! on both executors"; commit 72654186). Each red probe names its finding
-//! in its `#[ignore]` reason and is kept until the fix turns it green.
+//! on both executors"; commit 72654186), fixed by leaf FnC6NN. Only F5's
+//! probe is still red: it runs the interpreter with no glyphs handed and
+//! expects a restored scalar past the BMP to draw itself, which no host can
+//! make the interpreter know; its fix is a host's, not the interpreter's
+//! (see leaf FnC6NN's note).
 //!
 //! The oracle's `must_agree` shares work folders by program name across
 //! modules, so every name here begins `rv226-`.
@@ -134,7 +137,6 @@ fn cells(shades: &[u8], width: usize, cols: usize, rows: usize) -> Vec<Option<u8
 /// The ROM's save of `name` is then the empty text where the interpreter's
 /// is `HERO`.
 #[test]
-#[ignore = "red probe: rv226 F1 a saved text alone's start value is saved as empty (no glyphs descriptor at 1)"]
 fn a_text_alone_saves_its_start_value() {
     const ALONE: &str = r#"game Rv226Alone { target: dmg, edition: 1, sram: 8192 }
 var name: text = "HERO" saved
@@ -192,7 +194,6 @@ start S
 /// `{n}` hole with `n = 200` makes that 401 bytes, 144 past the record's
 /// end — over `gold`'s record, the slot's end tag and into the next slot.
 #[test]
-#[ignore = "red probe: rv226 F2 a saved text alone's record overflows when its descriptor is 1"]
 fn a_text_alone_never_writes_past_its_record() {
     const OVER: &str = r#"game Rv226Over { target: dmg, edition: 1, sram: 8192 }
 var name: text saved
@@ -239,6 +240,59 @@ start S
     );
 }
 
+/// F2's defense in depth: a foreign record's count past the capacity
+/// restores as [`ldh_ir::sav::TEXT_CAP`], as `SavTextOut` has it, not as
+/// the record claims — a count of 200 would write 401 bytes into a
+/// 257-byte record and past the leaf. The interpreter clamps the same way
+/// (`from_image`), so both re-save 128 glyphs.
+#[test]
+fn a_foreign_text_count_clamps_to_the_capacity() {
+    const CLAMP: &str = r#"game Rv226Clamp { target: dmg, edition: 1, sram: 8192 }
+var name: text = "A" saved
+var ok: bool = false
+scene S {
+  ok = restore(0)
+  save(1)
+  wait 1
+}
+start S
+"#;
+    let Some(b) = built("rv226-clamp", CLAMP) else {
+        eprintln!("skipped: no gbcli or RGBDS");
+        return;
+    };
+    // A record claiming 200 glyphs, with the 128 the record holds.
+    let mut value = vec![200u8];
+    for _ in 0..usize::from(ldh_ir::sav::TEXT_CAP) {
+        value.extend([b'A', 0]);
+    }
+    let mut image = Image::blank(8192);
+    assert!(image.save(
+        ldh_ir::sav::Layout::new(8192, &[ldh_ir::sav::TEXT_RECORD]).unwrap(),
+        0,
+        &[(sav::tag("name", "text128"), value)]
+    ));
+    let battery = image.bytes().to_vec();
+    let input = Input::from_json(r#"{"ticks": 4, "keys": [], "pokes": []}"#).unwrap();
+    let (_, want) = interpret(CLAMP, &b.layout, &input, Some(battery.clone()));
+    let want = want.expect("the interpreter saved");
+    let file = b.work.join("foreign.sav");
+    std::fs::write(&file, &battery).expect("the crafted .sav");
+    let mut serve = Serve::start(&b.bin, &b.work, Some(("rv226-clamp", &b.rom))).expect("serve");
+    serve
+        .call(Op::PowerCycle(gbcli_protocol::PowerCycleArgs {
+            sav: Some(file.display().to_string()),
+            ..gbcli_protocol::PowerCycleArgs::default()
+        }))
+        .expect("gbcli's power_cycle with the crafted .sav");
+    run_rom(&mut serve, &b.plan, &input).expect("the ROM runs");
+    let got = rom_sav(&mut serve, &b.work.join("rom.sav"));
+    assert!(
+        got == want,
+        "the ROM's save RAM is the interpreter's after a foreign count of 200"
+    );
+}
+
 /// F3: the glyph table is in bank 1, which a banked program does not map.
 ///
 /// `saves.rs ▸ data` puts `SavGlyphs` in `rom0::BANK1` unconditionally,
@@ -250,7 +304,6 @@ start S
 /// bank 1 when unbanked, ROM0 when banked, "which every scene's bank
 /// sees". The ROM's saved codes are then not the interpreter's.
 #[test]
-#[ignore = "red probe: rv226 F3 the save glyph table lives in bank 1, which a banked scene does not map"]
 fn a_banked_scene_saves_the_glyphs_codes() {
     use std::collections::BTreeMap;
 
@@ -313,6 +366,43 @@ start S
         get(&battery),
         "the banked ROM's name record is the interpreter's (count then X, Y)"
     );
+}
+
+/// F7 on both executors: a saved text's NUL is the blank tile — the build
+/// numbers no NUL glyph — and its record spells the blank's own code, with
+/// its neighbor's code after it. Both executors write the same bytes.
+#[test]
+fn a_saved_nul_glyph_saves_as_the_blank() {
+    const NUL: &str = "game Rv226Nul { target: dmg, edition: 1, sram: 8192 }
+var n: text = \"\\u{0}A\" saved
+scene S {
+  save(0)
+  wait 1
+}
+start S
+";
+    let Some(b) = built("rv226-nul", NUL) else {
+        eprintln!("skipped: no gbcli or RGBDS");
+        return;
+    };
+    let input = Input::from_json(r#"{"ticks": 3, "keys": [], "pokes": []}"#).unwrap();
+    let (_, battery) = interpret(NUL, &b.layout, &input, None);
+    let battery = battery.expect("the interpreter saved");
+    let mut serve = Serve::start(&b.bin, &b.work, Some(("rv226-nul", &b.rom))).expect("serve");
+    run_rom(&mut serve, &b.plan, &input).expect("the ROM runs");
+    let sav = rom_sav(&mut serve, &b.work.join("rom.sav"));
+    assert!(sav == battery, "the whole save RAM");
+    let value = Image::from_bytes(sav)
+        .restore(0)
+        .expect("a save")
+        .into_iter()
+        .find(|(t, _)| *t == sav::tag("n", "text128"))
+        .map(|(_, b)| b)
+        .expect("the record");
+    let mut want = vec![2u8];
+    want.extend(sav::BLANK_CODE.to_le_bytes());
+    want.extend([b'A', 0]);
+    assert_eq!(&value[..5], &want[..], "NUL as the blank, then A");
 }
 
 /// F5: a restored scalar past the BMP needs the host's glyphs, and no host
@@ -417,18 +507,19 @@ fn a_text_of_128_glyphs_saves_whole_and_129_saves_none() {
 /// F9: a `saved` text passed to a `text` parameter is cut to its
 /// descriptor.
 ///
-/// `calls.rs ▸ copy_into` zips the destination's leaves with the value's
-/// (`dst.into_iter().zip(src)`): a `text` parameter's frame slot is a
-/// descriptor and `copy_bytes()` copies (2 bytes when the program has no
-/// stored template), while a `saved` text's value has 131 leaves (a
-/// restored run under the glyphs descriptor), so the run is dropped and
-/// the parameter shows the glyphs descriptor out of the bytes beside its
-/// slot — garbage, or nothing, where the interpreter shows the saved
-/// text. `parts.rs ▸ store`'s guard refuses the same copy to a *place*,
-/// so only the frame paths (`copy_into`, `let_in_frame`) slip through.
+/// `calls.rs ▸ store_args` (a value parameter's frame slot) and
+/// `copy_into` (a routine's `let` and `return`) zip the destination's
+/// leaves with the value's (`dst.into_iter().zip(src)`): a `text`
+/// parameter's frame slot is a descriptor and `copy_bytes()` copies (2
+/// bytes when the program has no stored template), while a `saved` text's
+/// value is 130 leaves over 131 bytes (a restored run under the glyphs
+/// descriptor), so the run is dropped and the parameter shows the glyphs
+/// descriptor out of the bytes beside its slot — garbage, or nothing,
+/// where the interpreter shows the saved text. `parts.rs ▸ store`'s guard
+/// refuses the same copy to a *place*; the frame paths must refuse it too,
+/// by name, not cut it.
 #[test]
-#[ignore = "red probe: rv226 F9 a saved text passed to a text parameter draws garbage"]
-fn a_saved_text_passed_to_a_parameter_draws() {
+fn a_saved_text_passed_to_a_parameter_is_refused() {
     const PARAM: &str = r#"game Rv226Param { target: dmg, edition: 1, sram: 8192 }
 record M { name: text }
 var party: M saved
@@ -446,59 +537,30 @@ scene S {
 }
 start S
 "#;
-    let Some(b) = built("rv226-param", PARAM) else {
-        eprintln!("skipped: no gbcli or RGBDS");
-        return;
+    // The control: a narrow text into the same parameter builds.
+    const PLAIN: &str = r#"game Rv226Param { target: dmg, edition: 1 }
+proc show(t: text) {
+  text t at (0, 0)
+}
+scene S {
+  show("AB")
+  wait 1
+  loop { yield }
+}
+start S
+"#;
+    let lower = |source: &str| {
+        let parses = vec![ldh_syntax::check("rv226.ldh", source)];
+        let checked = ldh_check::check(&parses);
+        ldh_lower::lower(&checked)
     };
-    let input = Input::from_json(r#"{"ticks": 6, "keys": [], "pokes": []}"#).unwrap();
-    let (_, _) = interpret(PARAM, &b.layout, &input, None);
-    let mut serve = Serve::start(&b.bin, &b.work, Some(("rv226-param", &b.rom))).expect("serve");
-    run_rom(&mut serve, &b.plan, &input).expect("the ROM runs");
-    let reads = (0..20)
-        .map(|c| format!("u8[${:04X}]", 0x9800 + c))
-        .collect();
-    let body = serve
-        .call(Op::Read(gbcli_protocol::ReadArgs {
-            reads,
-            since: None,
-            allow_uninit: false,
-        }))
-        .expect("a read of the map");
-    let rom: Vec<u8> = body
-        .reads
-        .unwrap()
-        .into_iter()
-        .map(|r| r.value.expect("a map byte") as u8)
-        .collect();
-    // The interpreter's screen after the same ticks, in the same font.
-    let parses = vec![ldh_syntax::check("rv226.ldh", PARAM)];
-    let checked = ldh_check::check(&parses);
-    let lir = crate::built_roms::optimized(ldh_lower::lower(&checked).expect("lowers"));
-    let mut interp = ldh_interp::Interp::new(&checked).expect("power-on");
-    let mut shape = TraceShape::from_layout(&b.layout);
-    shape.lines = shape.display;
-    interp.set_shape(shape);
-    for _ in 0..6 {
-        interp.tick(&[]).expect("a tick");
+    match lower(PARAM) {
+        Err(e) => assert!(
+            e.to_string()
+                .contains("a saved text's glyphs into a narrower text"),
+            "{e}"
+        ),
+        Ok(_) => panic!("a saved text into a `text` parameter is cut"),
     }
-    let mut art = ldh_interp::Art::default();
-    art.fonts.insert("coded".into(), coded_font(&lir.font));
-    let frame = interp.frame(&art);
-    let shown = cells(&frame.shades, usize::from(frame.width), 20, 18);
-    let want: Vec<u8> = shown[..20]
-        .iter()
-        .map(|c| match c {
-            Some(c) => {
-                let ch = *c as char;
-                ldh_ir::lir::FIRST_GLYPH
-                    + lir
-                        .font
-                        .iter()
-                        .position(|&f| f == ch)
-                        .expect("a font glyph") as u8
-            }
-            None => ldh_ir::lir::BLANK_TILE,
-        })
-        .collect();
-    assert_eq!(rom, want, "the ROM's first row is the interpreter's");
+    assert!(lower(PLAIN).is_ok(), "a narrow text still passes");
 }

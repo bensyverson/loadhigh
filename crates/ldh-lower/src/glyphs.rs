@@ -16,7 +16,8 @@
 use std::collections::{BTreeSet, HashMap};
 
 use ldh_ir::lir::{
-    DescPiece, FIRST_GLYPH, FontRun, Op, QueueRecords, Symbol, Term, TextPiece, WriteQueue,
+    BLANK_TILE, DescPiece, FIRST_GLYPH, FontRun, Op, QueueRecords, Symbol, Term, TextPiece,
+    WriteQueue,
 };
 use ldh_target::Profile;
 
@@ -64,14 +65,21 @@ pub(crate) fn number(
 ) -> Result<Numbered, LowerError> {
     let fonts = 1 + literals.declared.len();
     let mut counts: Vec<HashMap<char, u32>> = vec![HashMap::new(); fonts];
+    // NUL is the blank (sav::BLANK_GLYPH): it draws tile 0 and is never
+    // numbered, so no glyph shares the blank's save code (review rv226
+    // F7).
     for (piece, &f) in literals.pieces.iter().zip(&literals.piece_fonts) {
         for &c in piece {
-            *counts[f].entry(c).or_default() += 1;
+            if c != '\0' {
+                *counts[f].entry(c).or_default() += 1;
+            }
         }
     }
     for (k, extra) in literals.extra.iter().enumerate() {
         for &c in extra {
-            counts[k + 1].entry(c).or_default();
+            if c != '\0' {
+                counts[k + 1].entry(c).or_default();
+            }
         }
     }
     // A declared font a stored text is shown in holds every glyph one can
@@ -79,7 +87,9 @@ pub(crate) fn number(
     let stored = stored_glyphs(literals);
     for &k in &literals.stored_in {
         for &c in &stored {
-            counts[k].entry(c).or_default();
+            if c != '\0' {
+                counts[k].entry(c).or_default();
+            }
         }
     }
     let mut count = std::mem::take(&mut counts[0]);
@@ -191,7 +201,11 @@ pub(crate) fn number(
         .pieces
         .iter()
         .zip(&literals.piece_fonts)
-        .map(|(p, &f)| p.iter().map(|c| number[f][c]).collect())
+        .map(|(p, &f)| {
+            p.iter()
+                .map(|c| if *c == '\0' { BLANK_TILE } else { number[f][c] })
+                .collect()
+        })
         .collect();
     Ok(Numbered { texts, font, runs })
 }

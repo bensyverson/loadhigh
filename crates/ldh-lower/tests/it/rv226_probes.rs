@@ -1,5 +1,7 @@
-//! Review rv226's probes of leaf RRtGwB (commit 72654186): the glyph-code
-//! refusal `saves::check_codes` reaches programs that never save.
+//! Review rv226's lower probes of leaf RRtGwB (commit 72654186), fixed by
+//! leaf FnC6NN: the glyphs descriptor, the glyph-code refusal's reach, a
+//! saved record's text default, NUL's save code, and a wide record's
+//! later fields.
 
 use crate::support::lower_text;
 
@@ -34,7 +36,6 @@ start S
 /// draws them writes no record, and before this leaf it lowered. The
 /// check belongs where a text is saved (or beside it), not to every font.
 #[test]
-#[ignore = "red probe: rv226 F4 a program that only draws two colliding glyphs is refused"]
 fn drawing_two_colliding_glyphs_still_lowers() {
     // The control: one of the pair lowers.
     assert!(lower_text("one", ONE).is_ok(), "one glyph lowers");
@@ -52,7 +53,6 @@ fn drawing_two_colliding_glyphs_still_lowers() {
 /// (crates/ldh-gb/src/saves.rs), so the save code reads that other
 /// descriptor's place as a restored run.
 #[test]
-#[ignore = "red probe: rv226 F1 a saved text alone leaves descriptor 1 to a static text"]
 fn a_saved_text_alone_registers_the_glyphs_descriptor() {
     use ldh_ir::lir::DescPiece;
 
@@ -85,6 +85,45 @@ start S
     );
 }
 
+/// F9's root, the same width in the trace's views: a record a saved var
+/// reaches lays its text field wide (131 bytes), so every field after it —
+/// and a union's payload view — is placed past the run, not after the
+/// narrow head. `composite.rs ▸ views` advanced by the narrow leaves.
+#[test]
+fn a_wide_records_later_fields_follow_the_run() {
+    const WIDE: &str = "game P { target: dmg, edition: 1, sram: 8192 }
+union U { A, B(x: u8) }
+record M { name: text, tag: U, hp: u8 }
+var party: M saved
+scene S {
+  loop { yield }
+}
+start S
+";
+    let p = lower_text("wide", WIDE).expect("lowers");
+    let at = |suffix: &str| {
+        let field = p
+            .vars
+            .iter()
+            .find(|f| f.name == format!("party{suffix}"))
+            .unwrap_or_else(|| {
+                panic!(
+                    "no party{suffix}: {:?}",
+                    p.vars.iter().map(|f| &f.name).collect::<Vec<_>>()
+                )
+            });
+        field.offset
+    };
+    let base = at(".name");
+    assert_eq!(at(".tag") - base, 131, "the union past the run");
+    assert_eq!(
+        at(".hp") - base,
+        133,
+        "the field past the union's two bytes"
+    );
+    assert_eq!(at(".tag.x") - base, 132, "the payload view's byte");
+}
+
 /// F6 (low): a `saved` record whose text field has a default is refused.
 ///
 /// A record's start image comes from `composite::start_leaves`, whose
@@ -95,7 +134,6 @@ start S
 /// number"). A text field default is an ordinary shape, and the refusal
 /// names the fold, not the text.
 #[test]
-#[ignore = "red probe: rv226 F6 a saved record's text field default is refused"]
 fn a_saved_records_text_default_lowers() {
     const DEFAULTED: &str = "game P { target: dmg, edition: 1, sram: 8192 }
 record M { name: text = \"NONE\", hp: u8 = 1 }
@@ -119,7 +157,6 @@ start S
 /// glyph restores as the blank in the same build. A `\u{0}` escape is a
 /// legal glyph (`lexer.rs`, one to six hex digits).
 #[test]
-#[ignore = "red probe: rv226 F7 a saved NUL glyph's code 0 restores as the blank"]
 fn a_saved_nul_glyph_has_a_code_of_its_own() {
     const NUL: &str = "game P { target: dmg, edition: 1, sram: 8192 }
 var n: text = \"\\u{0}A\" saved

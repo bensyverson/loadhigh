@@ -474,6 +474,10 @@ pub(crate) fn views(p: &ast::Program, t: &ast::Type, refs: RefForm) -> Vec<View>
                 if levels >= most {
                     continue;
                 }
+                // A record a saved var's type reaches lays its text leaves
+                // out wide: the fields after one start past the run, not
+                // after its narrow head (review rv226 F9).
+                let wide = is_wide(&ty);
                 let mut at = at;
                 for f in &p.records[r.index()].fields {
                     children.push(Item {
@@ -483,7 +487,12 @@ pub(crate) fn views(p: &ast::Program, t: &ast::Type, refs: RefForm) -> Vec<View>
                         when: when.clone(),
                         levels: levels + 1,
                     });
-                    at += leaves(p, &f.ty, refs).map_or(0, |l| size(&l));
+                    let field = if wide {
+                        leaves_saved(p, &f.ty, refs)
+                    } else {
+                        leaves(p, &f.ty, refs)
+                    };
+                    at += field.map_or(0, |l| size(&l));
                 }
             }
             t if crate::unions::is_union(t) => {
@@ -549,9 +558,19 @@ pub(crate) fn field_range(
         ast::Type::TileProps => (f.index() < p.tile_props.len()).then(|| f.index()..f.index() + 1),
         ast::Type::Record(r) => {
             let fields = &p.records[r.index()].fields;
+            // A record a saved var's type reaches lays its text leaves
+            // out wide, so a text field's range (and every field after
+            // it) follows the wide layout (review rv226 F9: a narrow
+            // range here read the next field's bytes as copies).
+            let wide = is_wide(t);
             let mut start = 0;
             for (i, fd) in fields.iter().enumerate() {
-                let n = leaves(p, &fd.ty, refs)?.len();
+                let n = if wide {
+                    leaves_saved(p, &fd.ty, refs)?
+                } else {
+                    leaves(p, &fd.ty, refs)?
+                }
+                .len();
                 if i == f.index() {
                     return Some(start..start + n);
                 }
@@ -594,7 +613,21 @@ fn start_at(
         _ => wide,
     };
     let field = |ty: &ast::Type, default: Option<&ast::Expr>| match default {
-        Some(d) => fold_leaves_in(p, d, refs),
+        // A text default folds at the narrow width even under a place
+        // that holds text wide (a saved record's text field): its copies
+        // are the run's zeros, so the wide slot's start image is padded
+        // to the width the place holds (review rv226 F6).
+        Some(d) => {
+            let mut leaves = fold_leaves_in(p, d, refs)?;
+            if wide && *ty == ast::Type::Text {
+                let want = leaves_at(p, ty, refs, true)?.len();
+                if leaves.len() > want {
+                    return None;
+                }
+                leaves.resize(want, Value::new(0, Scalar::U8));
+            }
+            Some(leaves)
+        }
         None => start_at(p, ty, refs, wide, depth),
     };
     match t {

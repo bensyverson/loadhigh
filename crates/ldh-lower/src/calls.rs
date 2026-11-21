@@ -14,6 +14,13 @@ use crate::composite::Leaf;
 use crate::frames::{Frame, Param};
 use crate::statics::Slot;
 
+/// The refusal of a text whose leaves are wider than the place it is
+/// copied into: a saved text's value (130 leaves over 131 bytes) cannot
+/// fit a narrow text place, and cutting it to its descriptor would show
+/// garbage (review rv226 F9; parts.rs ▸ store refuses the same copy to a
+/// place).
+const NARROW_TEXT: &str = "a saved text's glyphs into a narrower text (05 ▸ Save/SRAM)";
+
 /// A frame slot's leaves at their addresses.
 pub(crate) fn abs_leaves(slot: &Slot) -> Vec<Operand> {
     slot.leaves
@@ -192,7 +199,15 @@ impl Lower<'_> {
         for (n, (param, arg)) in frame.params.iter().zip(c).enumerate() {
             let store = match (param, arg) {
                 (Param::Value(slot), Arg::Value(e)) => {
-                    Store::Copy(abs_leaves(slot), self.parts(e)?)
+                    let dst = abs_leaves(slot);
+                    let src = self.parts(e)?;
+                    // A wide text's run cannot fit a narrow text parameter:
+                    // refuse it rather than cut it to its descriptor
+                    // (review rv226 F9; parts.rs ▸ store's guard).
+                    if e.ty == ast::Type::Text && src.len() > dst.len() {
+                        return Err(self.unsupported(NARROW_TEXT, &e.origin));
+                    }
+                    Store::Copy(dst, src)
                 }
                 (
                     Param::Ptr {
@@ -242,6 +257,11 @@ impl Lower<'_> {
                             self.unsupported("a computed value passed by address", &e.origin)
                         })?;
                         let dst = abs_leaves(scratch);
+                        // A wide text's run cannot fit the narrow scratch:
+                        // refuse it rather than cut it (review rv226 F9).
+                        if e.ty == ast::Type::Text && parts.len() > dst.len() {
+                            return Err(self.unsupported(NARROW_TEXT, &e.origin));
+                        }
                         let of = dst[0].clone();
                         stores.push(Store::Copy(dst, parts));
                         Store::Addr(*at, of)
@@ -451,6 +471,12 @@ impl Lower<'_> {
             Some(c) => self.call_ret(o, c)?,
             None => self.parts(value)?,
         };
+        // A text value's run cannot fit a narrower text place, a routine's
+        // local or its `ret`: refuse it rather than cut it to its
+        // descriptor (review rv226 F9; parts.rs ▸ store's guard).
+        if value.ty == ast::Type::Text && src.len() > dst.len() {
+            return Err(self.unsupported(NARROW_TEXT, o));
+        }
         for (d, s) in dst.into_iter().zip(src) {
             if d != s {
                 self.op(o, Op::Copy { dst: d, src: s });

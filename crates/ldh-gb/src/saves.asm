@@ -13,9 +13,10 @@
 ; base.
 ;
 ; A text leaf's record is its glyphs' codes (question 996 (a)): a count,
-; then each glyph's two bytes from SavGlyphs (the game font's, in bank 1
-; which both cartridge layouts map with nothing switched, entry 0 the
-; blank $0000), zero-padded to SAV_TEXT_RECORD. The leaf's WRAM image is
+; then each glyph's two bytes from SavGlyphs (the game font's, in ROM0
+; when the program is banked and in bank 1 when not, which every scene's
+; bank sees, entry 0 the blank and its own code), zero-padded to
+; SAV_TEXT_RECORD. The leaf's WRAM image is
 ; a descriptor then 129 copy bytes: the glyphs descriptor (SAV_TEXT_DESC,
 ; number 1) with a restored run after it, or the value stored there,
 ; whose own descriptor SavTextIn shows into wSavText — the glyphs that
@@ -291,7 +292,15 @@ SavTextIn:
 	cp HIGH(SAV_TEXT_DESC)
 	jr nz, .shown
 	; The glyphs descriptor: a restored run, its count then its glyphs.
+	; A run's count never passes the capacity (a restore wrote it, a
+	; showing cut it), but a foreign record's may, and reading past it
+	; would write past the leaf and the record: it reads as the capacity,
+	; as SavTextOut's does (review rv226 F2).
 	ld a, [de]
+	cp SAV_TEXT_CAP + 1
+	jr c, .count
+	ld a, SAV_TEXT_CAP
+.count
 	ld c, a
 	ld b, 0
 	inc de                  ; DE = the run's glyphs

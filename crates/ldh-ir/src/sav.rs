@@ -89,18 +89,29 @@ pub const PUA_FIRST: u32 = 0xE000;
 /// The Private Use block's codes.
 pub const PUA_CODES: u32 = 0x1900;
 
-/// A glyph's two bytes in a saved text's record: a char's own code point
-/// while it is of the BMP, else a Private Use code — a char past U+FFFF
-/// by `0xE000 + (c − 0x10000) mod 6400`, a named glyph by a fold of its
-/// name into the same block — a pure function of the glyph, so the
-/// interpreter writes the same bytes the ROM's glyph table maps its
-/// numbers to without knowing the numbering. A build refuses two glyphs
-/// whose codes collide (ldh-lower saves.rs). The blank,
-/// [`BLANK_GLYPH`], saves as 0, as the ROM's glyph 0 does.
+/// The blank's code in a saved text's record: its own, not 0 (review rv226
+/// F7). 0 is no glyph's code — NUL is the blank and the build never
+/// numbers it — so a record an earlier build wrote with a blank as 0 still
+/// restores as the blank, while a font that numbers U+FFFF, whose code is
+/// this, is refused where a text is saved (`ldh-lower saves.rs ▸
+/// check_codes`).
+pub const BLANK_CODE: u16 = 0xFFFF;
+
+/// A glyph's two bytes in a saved text's record: the blank's own code
+/// ([`BLANK_CODE`]); a char's code point while it is of the BMP, else a
+/// Private Use code — a char past U+FFFF by `0xE000 + (c − 0x10000) mod
+/// 6400`, a named glyph by a fold of its name into the same block — a
+/// pure function of the glyph, so the interpreter writes the same bytes
+/// the ROM's glyph table maps its numbers to without knowing the
+/// numbering. A build refuses two glyphs whose codes collide, and a glyph
+/// whose code is the blank's (ldh-lower saves.rs).
 pub fn glyph_code(g: &Glyph) -> u16 {
     let pua = |x: u32| (PUA_FIRST + (x % PUA_CODES)) as u16;
     match g {
         Glyph::Char(c) => match u32::from(*c) {
+            // NUL is the blank: the build numbers no NUL glyph, and a
+            // blank cell draws tile 0.
+            0 => BLANK_CODE,
             n if n <= 0xFFFF => n as u16,
             n => pua(n - 0x10000),
         },
@@ -115,7 +126,9 @@ pub fn glyph_code(g: &Glyph) -> u16 {
 }
 
 /// What a scalar this build's glyphs lack restores as, on both executors
-/// (question 996 (a)): a blank, which saves back as 0x0000.
+/// (question 996 (a)): a blank cell, whose glyph is NUL and whose code is
+/// [`BLANK_CODE`]. NUL is never a glyph the build numbers, so a text's
+/// `\u{0}` draws the blank tile.
 pub const BLANK_GLYPH: char = '\u{0}';
 
 /// A `saved` var's tag: FNV-1a over its name, `:` and its type's form

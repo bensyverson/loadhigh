@@ -417,7 +417,8 @@ fn a_saved_text_round_trips_a_power_cycle_and_its_sav_is_the_interpreters() {
 /// restores in another that numbers its glyphs differently. Build two
 /// re-spells the literal, which renumbers every glyph and drops Q from
 /// the build's table: the name comes back with Q the blank — glyph 0 — on
-/// both executors, and a save of it writes 0x0000 where Q was.
+/// both executors, and a save of it writes the blank's own code
+/// ([`ldh_ir::sav::BLANK_CODE`], review rv226 F7) where Q was.
 #[test]
 fn a_save_from_another_build_restores_the_name_with_a_missing_glyph_blank() {
     let Some(b1) = built("promise1", TEXTS) else {
@@ -469,7 +470,11 @@ fn a_save_from_another_build_restores_the_name_with_a_missing_glyph_blank() {
     // What each second save wrote: the name with Q the blank, on both.
     let rom_sav = rom_sav(&mut serve, &b2.work.join("promise.sav"));
     let interp_sav = i_battery(&texts2, &b2.layout, &after, Some(battery), Some(glyphs));
-    let want: Vec<u8> = [5u8, b'H', 0, b'E', 0, b'R', 0, b'O', 0, 0, 0].into();
+    let mut want: Vec<u8> = vec![5u8];
+    for c in ['H', 'E', 'R', 'O'] {
+        want.extend(ldh_ir::sav::glyph_code(&ldh_ir::ast::Glyph::Char(c)).to_le_bytes());
+    }
+    want.extend(ldh_ir::sav::BLANK_CODE.to_le_bytes());
     for sav in [&rom_sav[..], &interp_sav[..]] {
         let value = record_of_len(sav, 1, 2 * (257 + 1));
         assert_eq!(&value[..want.len()], &want, "HERO then Q as the blank");
