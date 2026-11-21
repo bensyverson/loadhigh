@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use ldh_ir::lir::{ArrayAt, Op, Operand, Program};
+use ldh_ir::lir::{ArrayAt, DescPiece, ElemAt, ElemBase, Op, Operand, Program};
 
 use crate::EmitError;
 use crate::asm::{Asm, hex};
@@ -123,6 +123,19 @@ pub(crate) fn cursor_tables(p: &Program) -> BTreeSet<usize> {
             Op::TableAddr { table, .. } => Some(*table),
             _ => None,
         })
+        // A stored text's element hole reads its table when shown, from
+        // any bank (textstore.asm's piece 13).
+        .chain(p.text_descs.iter().flatten().filter_map(|d| match d {
+            DescPiece::Elem {
+                at:
+                    ElemAt {
+                        base: ElemBase::Table(n),
+                        ..
+                    },
+                ..
+            } => Some(*n),
+            _ => None,
+        }))
         .collect()
 }
 

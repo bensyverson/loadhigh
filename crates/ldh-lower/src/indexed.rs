@@ -140,8 +140,9 @@ impl Lower<'_> {
         })
     }
 
-    /// Each computed index of `segs` as a one-byte operand, evaluated
-    /// before any cursor is set (None for a constant one).
+    /// Each computed index of `segs` as a one-byte operand, or a `u16`
+    /// one (a table past 256 rows, 06 Revision 1135), evaluated before any
+    /// cursor is set (None for a constant one).
     pub(crate) fn chain_indexes(
         &mut self,
         segs: &[Seg<'_>],
@@ -152,7 +153,7 @@ impl Lower<'_> {
             out.push(match s {
                 Seg::Index(_, i) if crate::fold::fold(self.m.p, i).is_none() => {
                     let v = self.expr(i)?;
-                    if v.ty().bytes() != 1 {
+                    if v.ty().bytes() != 1 && v.ty() != Scalar::U16 {
                         return Err(self.unsupported("an index wider than a byte", o));
                     }
                     Some(v)
@@ -312,15 +313,16 @@ impl Lower<'_> {
         Ok(at)
     }
 
-    /// `index` (one byte, unsigned) × `stride` as a `u16` temporary, by
-    /// shifts and sums.
+    /// `index` (one byte, unsigned, or a `u16`) × `stride` as a `u16`
+    /// temporary, by shifts and sums.
     fn scaled(&mut self, index: Operand, stride: u16, o: &Origin) -> Result<Operand, LowerError> {
         let t = self.temp_of(Scalar::U16, o)?;
+        let (dst, src) = (t.clone(), index);
         self.op(
             o,
-            Op::Cast {
-                dst: t.clone(),
-                src: index,
+            match src.ty() {
+                Scalar::U16 => Op::Copy { dst, src },
+                _ => Op::Cast { dst, src },
             },
         );
         if stride.is_power_of_two() {

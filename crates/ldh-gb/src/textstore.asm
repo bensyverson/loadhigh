@@ -21,6 +21,13 @@
 ;  11 an integer read now, 12 a copied one: as 9 and 10, but its bytes' byte
 ;     is its bytes, plus $40, plus $80 when it is signed (textfixed.asm ▸
 ;     TextInt)
+;  14 a text copied as its glyphs when stored (04 Revision 1133): db its
+;     offset into the copies, which hold a count then the glyphs
+;  13 an element of a base at an index (04 Revision 1130): db the
+;     kind it shows (2, 3, 4, 5, 9 or 11), dw its base (offset included),
+;     dw its stride, db how its index is read (0 none, 1 a `u8` at an
+;     address, 2 a `u16` at one, 3 a copied `u8`, 4 a copied `u16`), dw
+;     that address or offset, then that kind's operands after its address
 ; A names' table is a word per name, each a literal's address.
 
 SECTION "textstore.asm:@LINE@:stored text words", HRAM
@@ -89,7 +96,11 @@ TextShow::
 	jp z, .cfixed
 	dec a
 	jp z, .fixed            ; 11: an integer, its address as a fixed-point value's
-	jp .cfixed              ; 12: its offset as a fixed-point value's
+	dec a
+	jp z, .cfixed           ; 12: its offset as a fixed-point value's
+	dec a
+	jp z, .elem
+	jp .cglyphs             ; 14
 .done
 	pop hl
 .out
@@ -214,6 +225,7 @@ ENDC
 	ld e, a
 	ld a, [hl+]
 	ld d, a
+.textat                     ; DE = the text place
 	push hl
 	ld h, d
 	ld l, e
@@ -365,6 +377,120 @@ ENDC
 	sub e
 	ld d, a
 	jr .fixedat
+
+; Copied glyphs: DE = the copies + its offset, shown as a literal is.
+.cglyphs
+	ld a, [hl+]
+	pop de
+	push de
+	add e
+	ld e, a
+	adc d
+	sub e
+	ld d, a
+	push hl
+	ld a, [de]
+	call TsFits
+	jp c, .stop
+	ld h, d
+	ld l, e
+	call TextLit
+	pop hl
+	jp .next
+
+; An element: its place, base + index * stride, into DE, then shown as
+; its kind's piece read now. [SP] = the copies on entry, as for any piece.
+.elem
+	ld a, [hl+]
+	ld b, a                 ; B = the kind it shows
+	ld a, [hl+]
+	ld e, a
+	ld a, [hl+]
+	ld d, a
+	push de                 ; the base
+	ld a, [hl+]
+	ld e, a
+	ld a, [hl+]
+	ld d, a                 ; DE = the stride
+	ld a, [hl+]
+	ld c, a
+	push bc                 ; B = the kind, C = the index's mode
+	ld a, [hl+]
+	ld c, a
+	ld a, [hl+]
+	ld b, a                 ; BC = the index's address or offset
+	push hl                 ; [SP] the walk, +2 kind and mode, +4 base, +6 copies
+	ld hl, sp + 2
+	ld a, [hl]
+	cp 3
+	jr c, .eread
+	ld hl, sp + 6
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+	add hl, bc
+	ld b, h
+	ld c, l                 ; BC = the copy
+	ld hl, sp + 2
+	ld a, [hl]
+	sub 2                   ; a copied `u8` as one at BC, a `u16` too
+.eread                      ; A = 0 none, 1 a `u8` at BC, 2 a `u16` at BC
+	ld hl, 0
+	and a
+	jr z, .eindex
+	dec a
+	ld a, [bc]
+	ld l, a
+	jr z, .eindex
+	inc bc
+	ld a, [bc]
+	ld h, a
+.eindex                     ; HL = the index: HL * DE into HL
+	ld b, h
+	ld c, l
+	ld hl, 0
+	ld a, 16
+.emul
+	add hl, hl
+	sla c
+	rl b
+	jr nc, .eskip
+	add hl, de
+.eskip
+	dec a
+	jr nz, .emul
+	pop bc                  ; BC = the walk
+	pop de
+	ld a, d                 ; A = the kind it shows
+	pop de
+	add hl, de
+	ld d, h
+	ld e, l                 ; DE = the element
+	ld h, b
+	ld l, c                 ; HL = the walk, [SP] = the copies
+	cp 2
+	jr z, .eu8
+	cp 3
+	jr z, .eu16
+	cp 4
+	jp z, .textat
+	cp 5
+	jr z, .ename
+	jp .fixedat             ; 9 or 11, its widest next
+.eu8
+	push hl
+	jp .u8at
+.eu16
+	ld a, [hl+]
+	push hl
+	jp .u16at
+.ename
+	ld a, [hl+]
+	ld c, a
+	ld a, [hl+]
+	ld b, a
+	push hl
+	jp .nameat
 
 IF DEF(TEXT_FIXED)
 DEF DRY_CELLS EQU 32

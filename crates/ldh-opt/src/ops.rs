@@ -184,6 +184,9 @@ pub fn effect(op: &Op) -> Effect {
         Op::Call { .. }
         | Op::Emit { .. }
         | Op::LeaveFor
+        // It reads the text place at `src` as a pointer would, which may
+        // be a private frame's (text_store.rs ▸ text_address).
+        | Op::TextCopy { .. }
         | Op::Fork { .. }
         | Op::Abort { .. }
         | Op::Spawn {

@@ -137,6 +137,8 @@ impl Shape {
             Shape::U16 { .. } => 2,
             Shape::Fixed { bytes, .. } => u16::from(*bytes),
             Shape::Int { ty, .. } => ty.bytes() as u16,
+            // A count, then the glyphs.
+            Shape::Text => 1 + ldh_ir::lir::GLYPH_COPY,
             _ => 1,
         }
     }
@@ -231,6 +233,27 @@ fn held(p: &ast::Program, e: &ast::Expr) -> Held {
             }
         }
         _ => Held::Now,
+    }
+}
+
+/// Whether hole `e` is read when shown, not taken when stored.
+pub(crate) fn read_when_shown(p: &ast::Program, e: &ast::Expr) -> bool {
+    crate::fold::fold(p, e).is_none() && held(p, e) != Held::Now
+}
+
+/// A piece reading a hole of `shape` at `address` when shown.
+pub(crate) fn read_piece(shape: Shape, address: u16) -> DescPiece {
+    match shape {
+        Shape::U8 => DescPiece::U8 { address },
+        Shape::U16 { width } => DescPiece::U16 { address, width },
+        Shape::Name(names) => DescPiece::Name { address, names },
+        Shape::Text => DescPiece::Text { address },
+        Shape::Fixed { bytes, show } => DescPiece::Fixed {
+            address,
+            bytes,
+            show,
+        },
+        Shape::Int { ty, show } => DescPiece::Int { address, ty, show },
     }
 }
 
@@ -372,6 +395,17 @@ impl Lower<'_> {
             },
         );
         for (off, shape, hole) in copies {
+            if shape == Shape::Text {
+                let src = self.text_address(hole)?;
+                self.op(
+                    o,
+                    Op::TextCopy {
+                        dst: stage + 2 + off,
+                        src,
+                    },
+                );
+                continue;
+            }
             let ty = shape.scalar();
             let dst = Operand::Abs {
                 address: stage + 2 + off,
@@ -475,19 +509,40 @@ impl Lower<'_> {
                         Some(_) => Held::Now,
                         None => held(self.m.p, value),
                     };
+                    // An element of a base at an index the interpreter
+                    // keeps as a step (text_elems.rs): a `var`'s, or a
+                    // `let`'s or a table's in ROM. A text taken now is
+                    // one too where it is such an element.
+                    let elem = match (when, &shape) {
+                        (Held::Mixed, _) | (Held::Now, Shape::Text) => true,
+                        (Held::Live, _) => self.shown_place(value).is_none(),
+                        (Held::Now, _) => false,
+                    };
+                    if elem && self.elem_hole(value, o)? {
+                        let offset = u8::try_from(at).map_err(|_| {
+                            self.unsupported("a stored template's copies past 255 bytes", o)
+                        })?;
+                        let (piece, index) = self.elem_piece(value, shape, offset, o)?;
+                        desc.push(piece);
+                        if let Some((ix, wide)) = index {
+                            let s = if wide {
+                                Shape::U16 { width: 0 }
+                            } else {
+                                Shape::U8
+                            };
+                            let bytes = s.bytes();
+                            copies.push((at, s, ix));
+                            at += bytes;
+                        }
+                        continue;
+                    }
                     if when == Held::Mixed {
                         return Err(self.unsupported(
-                            "a stored template's hole indexing a place read when shown by a local, or a local by such a place (question 602 (b))",
+                            "a stored template's hole indexing a local by a place read when shown, or such a place's element at a computed index (question 602 (b))",
                             o,
                         ));
                     }
                     if when == Held::Now {
-                        if shape == Shape::Text {
-                            return Err(self.unsupported(
-                                "a stored template copying a text local or parameter (its glyphs)",
-                                o,
-                            ));
-                        }
                         let offset = u8::try_from(at).map_err(|_| {
                             self.unsupported("a stored template's copies past 255 bytes", o)
                         })?;
@@ -511,7 +566,9 @@ impl Lower<'_> {
                                 ty: *ty,
                                 show: *show,
                             },
-                            Shape::Text => unreachable!("refused above"),
+                            // Its glyphs, as it shows when stored (Revision
+                            // 1133).
+                            Shape::Text => DescPiece::CopyGlyphs { offset },
                         });
                         let bytes = shape.bytes();
                         copies.push((at, shape, value));
@@ -524,31 +581,25 @@ impl Lower<'_> {
                             o,
                         )
                     })?;
-                    desc.push(match shape {
-                        Shape::U8 => DescPiece::U8 { address },
-                        Shape::U16 { width } => DescPiece::U16 { address, width },
-                        Shape::Name(names) => DescPiece::Name { address, names },
-                        Shape::Text => DescPiece::Text { address },
-                        Shape::Fixed { bytes, show } => DescPiece::Fixed {
-                            address,
-                            bytes,
-                            show,
-                        },
-                        Shape::Int { ty, show } => DescPiece::Int { address, ty, show },
-                    });
+                    desc.push(read_piece(shape, address));
                 }
             }
         }
         Ok((desc, copies))
     }
 
+    /// The running scene's index where the code is a scene's script.
+    pub(crate) fn shown_scene(&self) -> Option<usize> {
+        match (self.owner, self.routine) {
+            (ldh_ir::lir::ScriptOwner::Scene(s), None) => Some(s),
+            _ => None,
+        }
+    }
+
     /// The fixed address of the place a hole reads when shown: a `var`,
     /// a scene's field, or a field or constant element of one.
     fn shown_place(&self, e: &ast::Expr) -> Option<u16> {
-        let scene = match (self.owner, self.routine) {
-            (ldh_ir::lir::ScriptOwner::Scene(s), None) => Some(s),
-            _ => None,
-        };
+        let scene = self.shown_scene();
         crate::text_statics::place_address(self.m, self.statics, scene, e)
     }
 

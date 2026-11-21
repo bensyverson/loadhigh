@@ -251,6 +251,10 @@ pub enum Op {
     /// site's glyph buffer ([`super::DynSay`]), which the step wraps into
     /// pages at run time (ldh-gb textwait.asm ▸ TwNextLine).
     TextWaitFormat { site: usize, pieces: Vec<TextPiece> },
+    /// A stored template's copy of a text local's or parameter's glyphs
+    /// (04 Revision 1133): the text value at `src` shown, up to 128
+    /// glyphs, into `dst + 1` on, their count at `dst`.
+    TextCopy { dst: u16, src: u16 },
     /// One step of a text wait, in the tick of its start and each later
     /// tick its trail runs: `done` = 1 when it ended in this step, else 0.
     TextWaitStep { site: usize, done: Operand },

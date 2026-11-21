@@ -10,7 +10,8 @@ use ldh_tables::Scalar;
 
 use crate::LowerError;
 use crate::text::Literals;
-use crate::text_store::{Shape, copy_bytes, shape_of};
+use crate::text_elems::elem_piece;
+use crate::text_store::{Shape, copy_bytes, read_piece, shape_of};
 
 /// The text expressions a start value or a declaration's default holds,
 /// each numbered by its place here (from 1): their descriptors come
@@ -158,21 +159,17 @@ fn static_hole(
         };
         return Ok(DescPiece::Lit(lits.index(o, part, shown)));
     }
-    let address = place_address(m, statics, None, value).ok_or_else(|| {
-        refuse("a top-level template's hole other than a `var`, a field of one or a constant")
-    })?;
-    Ok(match shape {
-        Shape::U8 => DescPiece::U8 { address },
-        Shape::U16 { width } => DescPiece::U16 { address, width },
-        Shape::Name(names) => DescPiece::Name { address, names },
-        Shape::Text => DescPiece::Text { address },
-        Shape::Fixed { bytes, show } => DescPiece::Fixed {
-            address,
-            bytes,
-            show,
-        },
-        Shape::Int { ty, show } => DescPiece::Int { address, ty, show },
-    })
+    if let Some(address) = place_address(m, statics, None, value) {
+        return Ok(read_piece(shape, address));
+    }
+    // An element of a base at an index read when shown (text_elems.rs).
+    match crate::text_elems::elem_place(m, statics, None, value, false) {
+        Ok(Some(place)) => Ok(elem_piece(&place, shape, 0)),
+        Ok(None) => Err(refuse(
+            "a top-level template's hole other than a `var`, a field or element of one, or a constant",
+        )),
+        Err(w) => Err(refuse(&w)),
+    }
 }
 
 /// What an integer hole of value `n` shows by `show`, for a constant drawn

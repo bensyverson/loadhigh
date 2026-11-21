@@ -75,7 +75,7 @@ pub(crate) fn number(
         }
     }
     let mut count = std::mem::take(&mut counts[0]);
-    let descs = literals.descs.iter().flatten();
+    let descs = literals.descs.iter().flatten().map(DescPiece::shown);
     if ops(code).any(|op| {
         has_piece(op, |p| {
             matches!(p, TextPiece::U8(_) | TextPiece::U16 { .. })

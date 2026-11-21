@@ -102,7 +102,7 @@ fn a_banked_game_reads_a_table_through_the_cursor() {
 
 /// `source` built through `ldh build`'s banked pipeline agrees with the
 /// interpreter for `ticks` ticks.
-fn banked_agrees(name: &str, source: &str, ticks: u32) {
+pub(crate) fn banked_agrees(name: &str, source: &str, ticks: u32) {
     let Some(bin) = crate::support::gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;

@@ -21,7 +21,7 @@ pub(crate) fn lit_label(i: usize) -> String {
 }
 
 fn has_piece(p: &Program, u16_hole: bool) -> bool {
-    let in_desc = p.text_descs.iter().flatten().any(|d| match d {
+    let in_desc = p.text_descs.iter().flatten().any(|d| match d.shown() {
         DescPiece::U8 { .. } | DescPiece::CopyU8 { .. } => !u16_hole,
         DescPiece::U16 { .. } | DescPiece::CopyU16 { .. } => true,
         DescPiece::Fixed { .. } | DescPiece::CopyFixed { .. } => !u16_hole,
@@ -71,20 +71,39 @@ pub(crate) const TEXTFIXED: &str = include_str!("textfixed.asm");
 
 /// Whether a fixed-point hole is shown (textfixed.asm).
 pub(crate) fn has_fixed_holes(p: &Program) -> bool {
-    p.text_descs.iter().flatten().any(|d| {
-        matches!(
-            d,
-            DescPiece::Fixed { .. }
-                | DescPiece::CopyFixed { .. }
-                | DescPiece::Int { .. }
-                | DescPiece::CopyInt { .. }
-        )
-    }) || ops(p).any(|op| {
-        op.text_pieces().is_some_and(|ps| {
-            ps.iter()
-                .any(|x| matches!(x, TextPiece::Fixed { .. } | TextPiece::Int { .. }))
+    p.text_descs
+        .iter()
+        .flatten()
+        .map(DescPiece::shown)
+        .any(|d| {
+            matches!(
+                d,
+                DescPiece::Fixed { .. }
+                    | DescPiece::CopyFixed { .. }
+                    | DescPiece::Int { .. }
+                    | DescPiece::CopyInt { .. }
+            )
         })
-    })
+        || ops(p).any(|op| {
+            op.text_pieces().is_some_and(|ps| {
+                ps.iter()
+                    .any(|x| matches!(x, TextPiece::Fixed { .. } | TextPiece::Int { .. }))
+            })
+        })
+}
+
+/// Whether a fixed-point value's hole is shown, not an integer's alone
+/// (textfixed.asm ▸ TextFixed reads `FixShortest`).
+fn has_fx_holes(p: &Program) -> bool {
+    p.text_descs
+        .iter()
+        .flatten()
+        .map(DescPiece::shown)
+        .any(|d| matches!(d, DescPiece::Fixed { .. } | DescPiece::CopyFixed { .. }))
+        || ops(p).any(|op| {
+            op.text_pieces()
+                .is_some_and(|ps| ps.iter().any(|x| matches!(x, TextPiece::Fixed { .. })))
+        })
 }
 
 /// A fixed-point format as textfixed.asm's kind and number.
@@ -169,6 +188,9 @@ pub fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     if has_fixed_holes(p) {
         a.op("DEF TEXT_FIXED EQU 1");
     }
+    if has_fx_holes(p) {
+        a.op("DEF TEXT_FX EQU 1");
+    }
     if has_u16_holes(p) {
         a.op("DEF TEXT_U16 EQU 1");
         // A right-aligned hole's padding: the font's space, else the
@@ -222,7 +244,11 @@ pub fn data(a: &mut Asm, p: &Program, file: &str) {
             .collect();
         a.label("GlyphFixed:");
         a.op(format!("db {}", glyphs.join(", ")));
-        // The fewest places that read back, by the fraction's byte.
+    }
+    // The fewest places that read back, by the fraction's byte: a bare
+    // fixed-point hole's alone, so a program whose holes are integers
+    // keeps none in ROM0 (txt68).
+    if has_fx_holes(p) {
         a.label("FixShortest:");
         for row in (0..256i64).collect::<Vec<_>>().chunks(32) {
             let places: Vec<String> = row

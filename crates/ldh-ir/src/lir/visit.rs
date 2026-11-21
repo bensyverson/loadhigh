@@ -168,6 +168,7 @@ macro_rules! visit {
                         | Op::Fade { .. }
                         | Op::Shade(_)
                         | Op::TextWaitStart(_)
+                        | Op::TextCopy { .. }
                         | Op::Fork { .. }
                         | Op::Abort { .. }
                         | Op::FillRows { .. }

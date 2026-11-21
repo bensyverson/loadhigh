@@ -68,6 +68,7 @@ TextFixed::
 	cp FIX_PLACES
 	ld a, c
 	jr z, .places
+IF DEF(TEXT_FX)
 	ldh a, [hFixRaw]
 	ld hl, FixShortest
 	add l
@@ -76,6 +77,9 @@ TextFixed::
 	sub l
 	ld h, a
 	ld a, [hl]
+ELSE
+	xor a                   ; no fixed-point hole: TextInt's values alone come here
+ENDC
 .places
 	ldh [hFixN], a
 	ld b, a                 ; B = the decimals to find

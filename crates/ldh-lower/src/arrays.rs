@@ -244,9 +244,29 @@ pub(crate) fn number_tables(
     p: &ast::Program,
     refs: crate::refs::RefForm,
     code: &mut [crate::code::ScriptCode],
+    descs: &mut [ldh_ir::lir::TextDesc],
 ) -> Result<Vec<Vec<u8>>, LowerError> {
     let mut held: Vec<Held> = Vec::new();
     let mut tables = Vec::new();
+    let mut number = |key: Held, n: &mut usize| -> Result<(), LowerError> {
+        *n = match held.iter().position(|x| *x == key) {
+            Some(n) => n,
+            None => {
+                let bytes = match key {
+                    Held::Global(g) => global_bytes(p, g, refs),
+                    Held::Table(t) => {
+                        crate::table_rows::table_bytes(p, ast::TableId(t as u32), refs)
+                    }
+                    Held::Sin => Some(sin_bytes()),
+                }
+                .ok_or_else(|| LowerError::Internal("a table it cannot fold".into()))?;
+                held.push(key);
+                tables.push(bytes);
+                held.len() - 1
+            }
+        };
+        Ok(())
+    };
     for c in code.iter_mut() {
         for b in &mut c.blocks {
             for op in &mut b.ops {
@@ -262,23 +282,23 @@ pub(crate) fn number_tables(
                     Op::TableAddr { table, .. } => (Held::of_key(p, *table), table),
                     _ => continue,
                 };
-                *n = match held.iter().position(|x| *x == key) {
-                    Some(n) => n,
-                    None => {
-                        let bytes = match key {
-                            Held::Global(g) => global_bytes(p, g, refs),
-                            Held::Table(t) => {
-                                crate::table_rows::table_bytes(p, ast::TableId(t as u32), refs)
-                            }
-                            Held::Sin => Some(sin_bytes()),
-                        }
-                        .ok_or_else(|| LowerError::Internal("a table it cannot fold".into()))?;
-                        held.push(key);
-                        tables.push(bytes);
-                        held.len() - 1
-                    }
-                };
+                number(key, n)?;
             }
+        }
+    }
+    // A stored text's element hole reads its table when shown
+    // (text_elems.rs).
+    for piece in descs.iter_mut().flatten() {
+        if let ldh_ir::lir::DescPiece::Elem {
+            at:
+                ldh_ir::lir::ElemAt {
+                    base: ldh_ir::lir::ElemBase::Table(n),
+                    ..
+                },
+            ..
+        } = piece
+        {
+            number(Held::of_key(p, *n), n)?;
         }
     }
     Ok(tables)

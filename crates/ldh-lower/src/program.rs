@@ -212,7 +212,7 @@ fn lower_once(
         let c = code.remove(owners.len());
         code.push(c);
     }
-    let mut tables = crate::arrays::number_tables(m.p, m.refs, &mut code)?;
+    let mut tables = crate::arrays::number_tables(m.p, m.refs, &mut code, &mut literals.descs)?;
     if let Some((c, own)) = player.as_mut() {
         crate::arrays::move_tables(c, tables.len());
         tables.append(own);

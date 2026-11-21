@@ -17,7 +17,7 @@
 
 use ldh_ir::ast::{self, ExprKind, Glyph, Layer, Origin, SceneSetting, TemplatePart};
 use ldh_ir::lir::{
-    Cond, Op, ScriptOwner, StoredSay, Symbol, TEXT_WAIT_STATE, Term, TextWait, TextWaitRun,
+    Cond, Op, Operand, ScriptOwner, StoredSay, Symbol, TEXT_WAIT_STATE, Term, TextWait, TextWaitRun,
 };
 use ldh_tables::Scalar;
 use ldh_target::Profile;
@@ -115,6 +115,18 @@ pub(crate) struct Run {
 impl Lower<'_> {
     /// `await w` of a built-in wait.
     pub(crate) fn await_builtin(&mut self, o: &Origin, w: &ast::Wait) -> Result<(), LowerError> {
+        self.await_kept(o, w, false).map(|_| ())
+    }
+
+    /// `await w` of a built-in wait, and when `keep`, its `Choice`'s tag
+    /// and index in temporaries after it. A dialog's or menu's texts
+    /// picked by an index are a site per value (picked_waits.rs).
+    fn await_kept(
+        &mut self,
+        o: &Origin,
+        w: &ast::Wait,
+        keep: bool,
+    ) -> Result<Option<(Operand, Operand)>, LowerError> {
         if self.routine.is_some() {
             return Err(self.unsupported("an `await` in a proc or fn", o));
         }
@@ -129,11 +141,27 @@ impl Lower<'_> {
                 o,
             ));
         }
+        if let ast::Wait::Fade { direction, frames } = w {
+            self.await_fade(o, *direction, frames)?;
+            return Ok(None);
+        }
+        if let Some((index, cases)) = self.picker(w) {
+            return self.await_picked(o, w, index, cases, keep);
+        }
+        let site = self.wait_site(o, w)?;
+        self.wait_steps(o, site)?;
+        Ok(match keep {
+            true => Some(self.wait_result(o, site)?),
+            false => None,
+        })
+    }
+
+    /// A built-in wait's site, other than a fade: its run, with the ops
+    /// that start it.
+    pub(crate) fn wait_site(&mut self, o: &Origin, w: &ast::Wait) -> Result<usize, LowerError> {
         let mut format = None;
         let run = match w {
-            ast::Wait::Fade { direction, frames } => {
-                return self.await_fade(o, *direction, frames);
-            }
+            ast::Wait::Fade { .. } => return Err(LowerError::Internal("a fade's site".into())),
             // In the box's font (04 §7 ▸ Fonts in text), a dialog's
             // choice too, as the interpreter's say.rs draws it.
             ast::Wait::Say { text, speed } => {
@@ -163,6 +191,11 @@ impl Lower<'_> {
             self.op(o, Op::TextWaitFormat { site, pieces });
         }
         self.op(o, Op::TextWaitStart(site));
+        Ok(site)
+    }
+
+    /// Site `site`'s steps, a tick each, until it ends.
+    pub(crate) fn wait_steps(&mut self, o: &Origin, site: usize) -> Result<(), LowerError> {
         self.waited(false);
         let step = self.new_block(o);
         self.finish(o, Term::Goto(step));
@@ -202,17 +235,9 @@ impl Lower<'_> {
         let ExprKind::Await(w) = &value.kind else {
             return Err(LowerError::Internal("a kept `Choice` of no wait".into()));
         };
-        self.await_builtin(o, w)?;
-        let site = self.literals.waits.len() - 1;
-        let (tag, index) = (self.temp_of(Scalar::U8, o)?, self.temp_of(Scalar::U8, o)?);
-        self.op(
-            o,
-            Op::TextWaitResult {
-                site,
-                tag: tag.clone(),
-                index: index.clone(),
-            },
-        );
+        let (tag, index) = self
+            .await_kept(o, w, true)?
+            .ok_or_else(|| LowerError::Internal("a kept `Choice` of a fade".into()))?;
         let dst = match &s.kind {
             ast::StmtKind::Let { binder, .. } if !self.framed() => {
                 self.local_parts.insert(binder.slot.0, vec![tag, index]);
@@ -226,6 +251,24 @@ impl Lower<'_> {
             self.op(o, Op::Copy { dst: d, src: s });
         }
         Ok(())
+    }
+
+    /// Site `site`'s `Choice`, its tag and index, into temporaries.
+    pub(crate) fn wait_result(
+        &mut self,
+        o: &Origin,
+        site: usize,
+    ) -> Result<(Operand, Operand), LowerError> {
+        let (tag, index) = (self.temp_of(Scalar::U8, o)?, self.temp_of(Scalar::U8, o)?);
+        self.op(
+            o,
+            Op::TextWaitResult {
+                site,
+                tag: tag.clone(),
+                index: index.clone(),
+            },
+        );
+        Ok((tag, index))
     }
 
     /// The font of the message box the code's scenes declare, as a font of
@@ -350,10 +393,15 @@ impl Lower<'_> {
                 }
                 Ok(out)
             }
-            _ => Err(self.unsupported(
-                "a say, dialog or menu text that is not a literal (a stored text)",
-                o,
-            )),
+            _ => match crate::picked_waits::picked_text(self.m.p, e, self.literals.pick) {
+                Some(t) if matches!(t.kind, ExprKind::Text(_) | ExprKind::Template(_)) => {
+                    self.shown_glyphs(t, o)
+                }
+                _ => Err(self.unsupported(
+                    "a say, dialog or menu text that is not a literal (a stored text)",
+                    o,
+                )),
+            },
         }
     }
 
