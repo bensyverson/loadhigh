@@ -52,6 +52,7 @@ mod raster;
 
 mod parts;
 mod peep;
+mod plan_cost;
 mod points;
 mod races;
 mod rand_streams;

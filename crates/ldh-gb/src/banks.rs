@@ -12,10 +12,11 @@
 //! walks and the trampolines. Each scene has a bank, switched in by its
 //! scene start and kept mapped while it is current, holding the scripts
 //! that run in it alone; scenes that share a script share a bank, unless
-//! the script fits ROM0, where it goes first. Routines go to ROM0 while it
-//! has room and are otherwise called through a ROM0 trampoline that saves
-//! and restores the bank byte; constant tables first-fit into the bank of
-//! the scenes that read them, else any bank, and are read through
+//! the script fits the ROM0 the routines leave, where it then goes.
+//! The routines a tick calls most go to ROM0 while it has room
+//! (bank_plan.rs) and are otherwise called through a ROM0 trampoline that
+//! saves and restores the bank byte; constant tables first-fit into the
+//! bank of the scenes that read them, else any bank, and are read through
 //! `FarRead`, which switches the table's bank in around the read; every
 //! map read switches the map's bank in by its handle (maps.asm ▸
 //! MapBankIn; question 753 (a)). No

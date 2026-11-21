@@ -1,12 +1,31 @@
-//! The bank plan (06 ▸ Banking; patterns.md Errata 102): where each
+//! The bank plan (06 ▸ Banking; patterns.md Errata 102, 409): where each
 //! movable unit of a banked game goes, from the bytes its measuring
 //! build's `.map` gives each section. ROM0 first holds its fixed
-//! sections, then scripts shared by scenes while it has room; each scene
-//! family's scripts, with the tables only they read, first-fit largest
-//! first into the switchable banks; then the maps, each `bank NAME` group
-//! whole, first-fit largest first (patterns.md Errata 169); routines go to
-//! ROM0 while it has room, else first-fit; the other tables first-fit;
-//! each parted sprite's store first-fit largest first (Errata 204).
+//! sections, then the routines a tick calls most (a routine's call sites
+//! in the program's own code, weighted through the routines that call it,
+//! decide against their size), then scripts shared by scenes while it has
+//! room; each scene family's scripts, with the tables only they read,
+//! first-fit largest first into the switchable banks; then the maps, each
+//! `bank NAME` group whole, first-fit largest first (patterns.md Errata
+//! 169); the other tables first-fit; each parted sprite's store first-fit
+//! largest first (Errata 204).
+//!
+//! A routine outside ROM0 costs [`crate::switches::TRAMPOLINE_M`] more at
+//! each call (switches.rs), so ROM0 goes to routines in the order of the
+//! calls a tick makes, not the order of their bytes: a 12-byte wiggle in
+//! ROM0's room must not trade a hot routine for a cold one (leaf
+//! `lVjAuF`, Errata 402's correction). A routine's weight is its call
+//! sites in the program's own scripts, each multiplied by the weight of
+//! the routine it sits in; a site in the backend's fixed ROM0 code counts
+//! the routine called, not how often, since a scene's lifecycle and the
+//! sound player look alike there. Equal weights go to the routine needing
+//! fewer bytes first, so a routine's room is not spent on a dearer twin.
+//! A script's place costs no M-cycles a tick — a scene's bank is mapped
+//! while it runs — so routines are placed before the shared scripts, and
+//! a script takes only what the routines leave. Placing the routines
+//! first also makes their ROM0 set monotone in ROM0's room: more room
+//! never banks a routine it kept, so no byte of some other change's
+//! saving can push a routine's calls onto trampolines.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -185,9 +204,32 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
     }
     let mut rom0_free = BANK_BYTES - rom0_fixed;
     let mut places = BTreeMap::new();
+    let mut banks = Banks::default();
 
-    // Scripts shared by scenes go to ROM0 while it has room, largest
-    // first; one that does not fit joins its scenes into one family.
+    // Routines: ROM0 goes in the order of what a tick pays for each
+    // outside it, a call's trampoline (switches.rs ▸ TRAMPOLINE_M), not
+    // in the order of their bytes; a routine in ROM0 needs no trampoline,
+    // so its reserve is room for it (rv160 S1). A banked routine takes a
+    // bank's room and its trampoline's reserve. Placed before the shared
+    // scripts: a script's place costs no M-cycles a tick.
+    let weight = crate::plan_cost::weights(p, &banked.asm, &unit_of);
+    let mut routines: Vec<usize> = (0..p.routines.len()).collect();
+    routines.sort_by_key(|&r| (std::cmp::Reverse(weight[r]), size(Unit::Routine(r)), r));
+    for r in routines {
+        let u = Unit::Routine(r);
+        let bytes = size(u);
+        if bytes <= rom0_free + reserve(r) {
+            rom0_free = rom0_free + reserve(r) - bytes;
+            places.insert(u, Place::Rom0);
+        } else {
+            let bank = banks.fit(None, &name_of(u), bytes)?;
+            places.insert(u, Place::Bank(bank));
+        }
+    }
+
+    // Scripts shared by scenes go to ROM0 while it has room after the
+    // routines, largest first; one that does not fit joins its scenes
+    // into one family.
     let scenes = script_scenes(p);
     let mut families = Families((0..p.scenes.len()).collect());
     let mut shared: Vec<usize> = (0..p.scripts.len())
@@ -266,7 +308,6 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             root,
         )
     });
-    let mut banks = Banks::default();
     let mut family_bank: BTreeMap<usize, u16> = BTreeMap::new();
     for root in order {
         let label = format!("scene {}", p.scenes[root].name);
@@ -352,23 +393,6 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
         if runs_in.is_empty() {
             let u = Unit::Script(s);
             let bank = banks.fit(None, &name_of(u), size(u))?;
-            places.insert(u, Place::Bank(bank));
-        }
-    }
-
-    // Routines: ROM0 while it has room, its reserve counted as room (a
-    // ROM0 routine needs no trampoline), else a bank, whose trampoline
-    // takes the reserve (a routine past a trampoline's bytes reserved one).
-    let mut routines: Vec<usize> = (0..p.routines.len()).collect();
-    routines.sort_by_key(|&r| (std::cmp::Reverse(size(Unit::Routine(r))), r));
-    for r in routines {
-        let u = Unit::Routine(r);
-        let bytes = size(u);
-        if bytes <= rom0_free + reserve(r) {
-            rom0_free = rom0_free + reserve(r) - bytes;
-            places.insert(u, Place::Rom0);
-        } else {
-            let bank = banks.fit(None, &name_of(u), bytes)?;
             places.insert(u, Place::Bank(bank));
         }
     }
