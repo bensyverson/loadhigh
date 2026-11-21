@@ -219,7 +219,7 @@ IF DEF(PARTS)
 	call PartsReload        ; parted sprites loaded whole with the display off (parts.asm)
 ENDC
 IF DEF(CUT)
-	ldh a, [hCutBody]
+	ld a, [wCutBody]
 	and a
 	jr z, .picture
 	call CutBetween         ; a cut's body, between ticks (cut.asm)
@@ -300,7 +300,7 @@ IF DEF(QUEUE)
 	jr z, MainLoop
 	call FlushPublished
 IF DEF(CUT)
-	ldh a, [hCutBody]
+	ld a, [wCutBody]
 	and a
 	jr z, .on
 	xor a                   ; a cut armed in a display-off tick: its body runs

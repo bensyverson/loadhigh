@@ -10,7 +10,7 @@ use crate::rv114_probes::{must_agree, ticks};
 /// A `goto` made by a scene handler walked before the main script, in the
 /// tick the main script reaches a bare cut. The interpreter's scene start
 /// in phase 5 drops the armed cut (lifecycle.rs ▸ start_scene, `cut =
-/// None`), so its body never runs; CutSceneStart leaves `hCutBody` set.
+/// None`), so its body never runs; CutSceneStart leaves `wCutBody` set.
 const GOTO_BARE: &str = r#"game GotoBare { target: dmg, edition: 1 }
 var a: u8 = 0
 var b: u8 = 0
@@ -44,7 +44,7 @@ fn rv155_a_bare_cut_in_a_gotos_tick_is_dropped() {
     must_agree("rv155-goto-bare", GOTO_BARE, &ticks(12));
 }
 
-/// The same cut in an actor walked after the scene's `goto`: `hCutRec`
+/// The same cut in an actor walked after the scene's `goto`: `wCutRec`
 /// points into the slot, which the new scene's start leaves holding no
 /// resume, so CutBetween's `rst RST_JPHL` jumps through it.
 const GOTO_ACTOR: &str = r#"game GotoActor { target: dmg, edition: 1 }

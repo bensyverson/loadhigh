@@ -266,11 +266,12 @@ pub fn layout_map(p: &lir::Program) -> Layout {
 /// the tears in groups not opted in (`hTearUnallowed`).
 fn display() -> LayoutItem {
     let mut display = OrderedMap::default();
-    for (name, symbol) in [
-        ("backlog.visible", "hShownBacklog"),
-        ("tear", "hShownTear"),
-        ("blocked", "hShownBlocked"),
-    ] {
+    // The queue's WRAM words (lir::Kernel::Queue), in their order.
+    let words = lir::Kernel::Queue.words().iter().map(|(w, _)| *w);
+    for (name, symbol) in ["backlog.visible", "tear", "blocked"]
+        .into_iter()
+        .zip(words)
+    {
         display.push(
             name.to_owned(),
             DisplayField {

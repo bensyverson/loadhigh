@@ -2,22 +2,25 @@
 ; 87). ldh-gb embeds this, and defines CUT, only in a program whose LIR
 ; holds a cut's arming (Term::WaitBetween). In the armed tick the cutting
 ; trail stores its record's resume (the body), its base and its record
-; in hCutBase and hCutRec, the cut's N in hCutN and its site's lift in
-; hCutLiftAt, and sets hCutPending and hCutBody (cuts.rs ▸
+; in wCutBase and wCutRec, the cut's N in wCutN and its site's lift in
+; wCutLiftAt, and sets hCutPending and wCutBody (cuts.rs ▸
 ; arm). The next VBlank turns the LCD off (runtime.asm ▸ VBlank step 1),
 ; and MainLoop, having flushed the armed tick's frame, calls CutBetween
 ; instead of running a tick; after an armed tick that ran with the LCD
 ; off already, MainLoop calls it at once (Errata 87).
 
-SECTION "cut.asm:@LINE@:hram", HRAM
-hCutBody:: db           ; a cut's body is due between ticks
-hCutRec:: dw            ; the cutting trail's record (its resume)
-hCutBase:: dw           ; the cutting owner's base
-hCutN:: dw              ; the cut's N, 0 for a bare cut
-hCutLiftAt:: dw         ; its site's lift, CutLift_<site> (cuts.rs)
-hCutLift:: dw           ; ticks to the lift, at the start of phase 3 (Errata 83)
-hFadeIn:: dw            ; ticks every owner is frozen after a body's `goto` (Errata 84)
-hFadeNext:: dw          ; a cut's fade out, held through that freeze (Errata 86)
+; The words are WRAM's, which ldh-lower places (ldh-ir lir::Kernel::Cut;
+; patterns.md Errata 402): a tick reads five bytes of them (MainLoop's
+; wCutBody, CutTick's wFadeIn and wCutLift), a cycle each more than in
+; HRAM, whose 127 bytes did not hold every kernel's words. In order:
+;   wCutBody        a cut's body is due between ticks
+;   wCutRec (2)     the cutting trail's record (its resume)
+;   wCutBase (2)    the cutting owner's base
+;   wCutN (2)       the cut's N, 0 for a bare cut
+;   wCutLiftAt (2)  its site's lift, CutLift_<site> (cuts.rs)
+;   wCutLift (2)    ticks to the lift, at the start of phase 3 (Errata 83)
+;   wFadeIn (2)     ticks every owner is frozen after a body's `goto` (Errata 84)
+;   wFadeNext (2)   a cut's fade out, held through that freeze (Errata 86)
 
 SECTION "cut.asm:@LINE@:between", ROM0
 ; Between the armed tick and the next, the LCD off and the armed tick's
@@ -32,7 +35,7 @@ SECTION "cut.asm:@LINE@:between", ROM0
 ; implicit cut's (Errata 84). Every register dies.
 CutBetween:
 	xor a
-	ldh [hCutBody], a
+	ld [wCutBody], a
 	inc a
 	ldh [hTickOff], a       ; unbudgeted, as a display-off tick's writes
 	call QTickBegin
@@ -42,13 +45,13 @@ IF DEF(STREAM)
 	call FlushPublished
 	call QTickBegin
 ENDC
-	ldh a, [hCutBase]
+	ld a, [wCutBase]
 	ld e, a
-	ldh a, [hCutBase + 1]
+	ld a, [wCutBase + 1]
 	ld d, a
-	ldh a, [hCutRec]
+	ld a, [wCutRec]
 	ld l, a
-	ldh a, [hCutRec + 1]
+	ld a, [wCutRec + 1]
 	ld h, a
 	ld a, [hl+]
 	ld l, [hl]
@@ -62,9 +65,9 @@ ENDC
 	ld a, [wNextScene]
 	and a
 	jr nz, .scene
-	ldh a, [hCutN]
+	ld a, [wCutN]
 	ld l, a
-	ldh a, [hCutN + 1]
+	ld a, [wCutN + 1]
 	ld h, a
 	or l
 	jr z, .bare
@@ -76,19 +79,19 @@ ENDC
 	inc l                   ; HL = 1
 .lift
 	ld a, l
-	ldh [hCutLift], a
+	ld [wCutLift], a
 	ld a, h
-	ldh [hCutLift + 1], a
+	ld [wCutLift + 1], a
 	jp LcdOn
 .scene
 	call Phase5             ; the old scene ends and the new one starts
 	xor a
 	ldh [hCutPending], a    ; the LCD is off already: no VBlank turns it off
-	ldh a, [hCutN]
-	ldh [hFadeIn], a
+	ld a, [wCutN]
+	ld [wFadeIn], a
 	ld l, a
-	ldh a, [hCutN + 1]
-	ldh [hFadeIn + 1], a
+	ld a, [wCutN + 1]
+	ld [wFadeIn + 1], a
 IF DEF(FADE)
 	or l
 	ret z
@@ -107,9 +110,9 @@ ENDC
 ; resumes in (Errata 83), with carry set in a fade-in tick, where no walk
 ; runs (Errata 85). A, HL die.
 CutTick:
-	ldh a, [hFadeIn]
+	ld a, [wFadeIn]
 	ld l, a
-	ldh a, [hFadeIn + 1]
+	ld a, [wFadeIn + 1]
 	ld h, a
 	or l
 	jr z, .lift             ; carry clear
@@ -118,9 +121,9 @@ CutTick:
 	jr nz, .first
 	dec hl
 	ld a, l
-	ldh [hFadeIn], a
+	ld [wFadeIn], a
 	ld a, h
-	ldh [hFadeIn + 1], a
+	ld [wFadeIn + 1], a
 IF DEF(FADE)
 	or l
 	call z, CutFadeOutHeld
@@ -135,23 +138,23 @@ ENDC
 	ret
 .lift
 	push af
-	ldh a, [hCutLift]
+	ld a, [wCutLift]
 	ld l, a
-	ldh a, [hCutLift + 1]
+	ld a, [wCutLift + 1]
 	ld h, a
 	or l
 	jr z, .none
 	dec hl
 	ld a, l
-	ldh [hCutLift], a
+	ld [wCutLift], a
 	ld a, h
-	ldh [hCutLift + 1], a
+	ld [wCutLift + 1], a
 	or l
 	jr nz, .none
 	pop af
-	ldh a, [hCutLiftAt]
+	ld a, [wCutLiftAt]
 	ld l, a
-	ldh a, [hCutLiftAt + 1]
+	ld a, [wCutLiftAt + 1]
 	ld h, a
 	jp hl                   ; returns carry as it came
 .none
@@ -164,13 +167,13 @@ ENDC
 ; as the identity (04 §7 ▸ The background's palette; Errata 87). A dies.
 CutSceneStart:
 	xor a
-	ldh [hFadeIn], a
-	ldh [hFadeIn + 1], a
-	ldh [hFadeNext], a
-	ldh [hFadeNext + 1], a
-	ldh [hCutLift], a
-	ldh [hCutLift + 1], a
-	ldh [hCutBody], a       ; a cut armed in a goto's tick is dropped (rv155 F1)
+	ld [wFadeIn], a
+	ld [wFadeIn + 1], a
+	ld [wFadeNext], a
+	ld [wFadeNext + 1], a
+	ld [wCutLift], a
+	ld [wCutLift + 1], a
+	ld [wCutBody], a       ; a cut armed in a goto's tick is dropped (rv155 F1)
 IF DEF(FADE)
 	ldh [hFadeWay], a
 	ld a, $E4
@@ -179,27 +182,27 @@ ENDC
 	ret
 
 IF DEF(FADE)
-; Op::Fade out, N in hFadeNext: the fade out from the next tick, or, in
+; Op::Fade out, N in wFadeNext: the fade out from the next tick, or, in
 ; the first tick of a scene a cut's `goto` faded in, held until the
 ; freeze after it ends, so the screen fades in, then out (rulings ▸
 ; Hundred-third round 2; Errata 86). A, HL die.
 CutFadeOut:
-	ldh a, [hFadeIn]
+	ld a, [wFadeIn]
 	ld l, a
-	ldh a, [hFadeIn + 1]
+	ld a, [wFadeIn + 1]
 	or l
 	ret nz                  ; held: CutTick starts it
 ; A held fade out, if any, from the next tick. A, HL die.
 CutFadeOutHeld:
-	ldh a, [hFadeNext]
+	ld a, [wFadeNext]
 	ld l, a
-	ldh a, [hFadeNext + 1]
+	ld a, [wFadeNext + 1]
 	ld h, a
 	or l
 	ret z
 	xor a
-	ldh [hFadeNext], a
-	ldh [hFadeNext + 1], a
+	ld [wFadeNext], a
+	ld [wFadeNext + 1], a
 	ld a, l
 	ldh [hFadeN], a
 	ld a, h

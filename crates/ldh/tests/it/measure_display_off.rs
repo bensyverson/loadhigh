@@ -456,8 +456,10 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
     // byte (+113, hud.asm ▸ HudBlank, HudTable), and leaf Z0fLkr's window
     // staged at the scene start and taken with the frame, its words in
     // WRAM (+3), and leaf nm5d5K's wait on one byte (-3: the display-off
-    // dispatch tests hTickReady's value, not hLcdOff): 19,176 before them.
-    assert_eq!(level["display_off"][0]["m"], 17_505, "{out}");
+    // dispatch tests hTickReady's value, not hLcdOff), and leaf zfeQSz's
+    // `display` words in WRAM, written through HL (-3, queue.asm ▸
+    // QTickBegin; Errata 402): 19,176 before them.
+    assert_eq!(level["display_off"][0]["m"], 17_502, "{out}");
     assert_eq!(level["ticks"], 19, "{out}");
     assert_ne!(level["worst"]["tick"], 0, "{out}");
     assert!(
@@ -469,7 +471,12 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
 }
 
 /// The text form lists a display-off tick under its scene, as it lists a
-/// scene change.
+/// scene change. (Leaf zfeQSz moved tick 1 from 13,066 to 13,055 and tick
+/// 0 from 17,505 to 17,502: QTickBegin's `display` words through HL are 3
+/// M cheaper; the other 8 M are inferred, not profiled before the change:
+/// the tick starting 3 M sooner moves where the HUD's STAT interrupt lands
+/// in its line, and R7's profiles show STAT_vector at 89 or 97 M by that
+/// phase, 89 in this tick after.)
 #[test]
 fn measure_prints_a_display_off_tick_under_its_scene() {
     let Some(bin) = gbcli() else {
@@ -497,8 +504,8 @@ fn measure_prints_a_display_off_tick_under_its_scene() {
     assert_eq!(
         out,
         "measured fixtures/programs/plat.ldh on dmg: 4 logic ticks, frame 17,556 M-cycles
-scene Level: worst tick 1, 13,066 M-cycles (74.4%), of 3 ticks
-  display-off tick 0: 17,505 M-cycles (99.7%), exempt
+scene Level: worst tick 1, 13,055 M-cycles (74.4%), of 3 ticks
+  display-off tick 0: 17,502 M-cycles (99.7%), exempt
 scene GameOver: not reached
 "
     );

@@ -4,7 +4,7 @@
 //! numbers, and the digits' glyphs for a `u8` hole.
 
 use ldh_ir::lir::{
-    BLANK_TILE, DescPiece, FIRST_GLYPH, FixedShow, Op, Program, TextCol, TextPiece, TextRun,
+    BLANK_TILE, DescPiece, FIRST_GLYPH, FixedShow, Kernel, Op, Program, TextCol, TextPiece, TextRun,
 };
 
 use crate::EmitError;
@@ -60,7 +60,7 @@ fn has_holes(p: &Program) -> bool {
 
 /// Whether a `u16` hole is shown (text16.asm).
 pub(crate) fn has_u16_holes(p: &Program) -> bool {
-    has_piece(p, true)
+    Kernel::Text16.linked(p)
 }
 
 /// `TextU16`'s routine, embedded where a `u16` hole is shown.
@@ -69,27 +69,9 @@ pub(crate) const TEXT16: &str = include_str!("text16.asm");
 /// `TextFixed`'s routine, embedded where a fixed-point hole is shown.
 pub(crate) const TEXTFIXED: &str = include_str!("textfixed.asm");
 
-/// Whether a fixed-point hole is shown (textfixed.asm).
+/// Whether a fixed-point or integer hole is shown (textfixed.asm).
 pub(crate) fn has_fixed_holes(p: &Program) -> bool {
-    p.text_descs
-        .iter()
-        .flatten()
-        .map(DescPiece::shown)
-        .any(|d| {
-            matches!(
-                d,
-                DescPiece::Fixed { .. }
-                    | DescPiece::CopyFixed { .. }
-                    | DescPiece::Int { .. }
-                    | DescPiece::CopyInt { .. }
-            )
-        })
-        || ops(p).any(|op| {
-            op.text_pieces().is_some_and(|ps| {
-                ps.iter()
-                    .any(|x| matches!(x, TextPiece::Fixed { .. } | TextPiece::Int { .. }))
-            })
-        })
+    Kernel::TextFixed.linked(p)
 }
 
 /// Whether a fixed-point value's hole is shown, not an integer's alone
@@ -361,9 +343,9 @@ fn pieces_at(
         head.iter().try_for_each(|x| piece(a, p, x, base))?;
         a.op(format!("ld hl, {base} + {max}"));
         a.op("ld a, l");
-        a.op("ldh [hTextEnd], a");
+        a.op("ld [wTextEnd], a");
         a.op("ld a, h");
-        a.op("ldh [hTextEnd + 1], a");
+        a.op("ld [wTextEnd + 1], a");
     } else {
         pieces_at(a, p, tail, base, max)?;
         a.op(format!("ld hl, {base}"));
@@ -439,7 +421,7 @@ fn piece(a: &mut Asm, p: &Program, piece: &TextPiece, base: &str) -> Result<(), 
             let bytes = value.ty().bytes() as u16;
             for i in 0..bytes {
                 load_byte(a, value, i);
-                a.op(format!("ldh [hFixRaw + {i}], a"));
+                a.op(format!("ld [wFixRaw + {i}], a"));
             }
             if bytes < 4 {
                 // Its sign (or 0) through the fourth byte.
@@ -450,7 +432,7 @@ fn piece(a: &mut Asm, p: &Program, piece: &TextPiece, base: &str) -> Result<(), 
                     a.op("xor a");
                 }
                 for i in bytes..4 {
-                    a.op(format!("ldh [hFixRaw + {i}], a"));
+                    a.op(format!("ld [wFixRaw + {i}], a"));
                 }
             }
             let (kind, n) = int_format(*show);
@@ -462,13 +444,13 @@ fn piece(a: &mut Asm, p: &Program, piece: &TextPiece, base: &str) -> Result<(), 
             let bytes = value.ty().bytes() as u16;
             for i in 0..bytes {
                 load_byte(a, value, i);
-                a.op(format!("ldh [hFixRaw + {i}], a"));
+                a.op(format!("ld [wFixRaw + {i}], a"));
             }
             if bytes == 2 {
                 // Its sign through the third byte.
                 a.op("add a");
                 a.op("sbc a");
-                a.op("ldh [hFixRaw + 2], a");
+                a.op("ld [wFixRaw + 2], a");
             }
             let (kind, n) = fixed_format(*show);
             a.op(format!("ld bc, {}", u16::from(kind) << 8 | u16::from(n)));

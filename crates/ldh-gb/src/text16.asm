@@ -3,19 +3,21 @@
 ; wider number keeping every digit, as the game font's digit glyphs at
 ; hTextPtr (queue.asm ▸ TextStart).
 
-SECTION "text16.asm:@LINE@:u16 hole words", HRAM
-hTextW: db              ; the width
-hTextDig: ds 5          ; the five decimal digits, most significant first
+; The words are WRAM's, which ldh-lower places (ldh-ir
+; lir::Kernel::Text16; patterns.md Errata 402): wTextW the width, wTextDig
+; (5) the five decimal digits, most significant first. HRAM's 127 bytes
+; did not hold every kernel's words, and the digits are reached through a
+; pointer either way.
 
 SECTION "text16.asm:@LINE@:u16 hole", ROM0
 
 ; BC in decimal, right-aligned in A cells. DE kept.
 TextU16::
 	push de
-	ldh [hTextW], a
+	ld [wTextW], a
 	ld h, b
 	ld l, c                 ; HL = the value
-	ld de, hTextDig
+	ld de, wTextDig
 	ld bc, 10000
 	call .digit
 	ld bc, 1000
@@ -26,7 +28,7 @@ TextU16::
 	call .digit
 	ld a, l
 	ld [de], a
-	ld hl, hTextDig
+	ld hl, wTextDig
 	ld b, 5                 ; B = the digits shown
 .lead
 	ld a, b
@@ -43,7 +45,7 @@ TextU16::
 	ld e, a
 	ldh a, [hTextPtr + 1]
 	ld d, a
-	ldh a, [hTextW]
+	ld a, [wTextW]
 	sub b
 	jr c, .digits
 	jr z, .digits

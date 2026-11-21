@@ -159,17 +159,26 @@ fn a_game_whose_scenes_together_pass_rom0_builds_banked() {
 /// Leaf EugCo6 (patterns.md Errata 298): a banked game whose kernels
 /// together pass HRAM's 127 bytes fails its measuring build on an HRAM
 /// section, which `ldh build` reported as "a section among them is bigger
-/// than one bank". The build's own error stands, naming HRAM.
+/// than one bank". The build's own error stands, naming HRAM. Since the
+/// kernels' cold words moved to WRAM (Errata 402) these kernels fit, so
+/// the game passes HRAM by `for` walks over a pool too, each keeping its
+/// count in an HRAM byte of its own (for_pool.rs).
 #[test]
 fn a_banked_game_past_hram_reports_hram_not_a_bank() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
     };
+    let walks: String = (0..48).map(|_| "    for d in dots { n += 1 }\n").collect();
     let source = long_game(4, 400).replace(
         "scene S0 {\n",
-        "use std.sound\nvar q: u16 = 1000\nvar w: u32 = 70000\nvar f: px = 1.5\nvar n: u8 = 3\n\
-         scene S0 {\n  voices all\n  every frame {\n    q = q / (n as u16) + q * (n as u16)\n    w = w * (n as u32)\n    n +%= 1\n    sound.pulse(.one, sound.Tone(), sound.pitch(36))\n  }\n  text \"{q} {f}\" at (0, 0)\n  cut fade 2 { n += 1 }\n",
+        &format!(
+            "use std.sound\nvar q: u16 = 1000\nvar w: u32 = 70000\nvar f: px = 1.5\nvar n: u8 = 3\n\
+             actor Dot 8x8 {{}}\npool dots: Dot[2]\n\
+             scene S0 {{\n  voices all\n  every frame {{\n    q = q / (n as u16) + q * (n as u16)\n    \
+             w = w * (n as u32)\n    n +%= 1\n    sound.pulse(.one, sound.Tone(), sound.pitch(36))\n\
+             {walks}  }}\n  spawn Dot() in dots\n  text \"{{q}} {{f}}\" at (0, 0)\n  cut fade 2 {{ n += 1 }}\n"
+        ),
     );
     let (code, v, _) = build(&bin, "hram", &source);
     assert_eq!(code, Some(4), "{v}");

@@ -19,14 +19,7 @@ fn pieces(p: &Program) -> impl Iterator<Item = &TextPiece> {
 
 /// Whether the program shows a stored text or a name.
 pub(crate) fn any(p: &Program) -> bool {
-    // A program that draws no text has no queue, and no TextLit for
-    // textstore.asm to call: its stored texts are never shown (a table's
-    // or a start value's text in a game that only saves them). Nor does
-    // one whose code shows none and copies none: a picked say's texts,
-    // laid out at compile time, keep no descriptor (06 Revision 1235).
-    let copies = || crate::text::ops(p).any(|op| matches!(op, ldh_ir::lir::Op::TextCopy { .. }));
-    p.queue.is_some() && !p.text_descs.is_empty() && copies()
-        || pieces(p).any(|x| matches!(x, TextPiece::Stored { .. } | TextPiece::Name { .. }))
+    ldh_ir::lir::Kernel::TextStore.linked(p)
 }
 
 /// Every names' table, by its literals, numbered in the order met.
@@ -162,11 +155,12 @@ pub(crate) fn copy(a: &mut Asm, p: &Program, dst: u16, src: u16) {
     }
     let first = dst.wrapping_add(1);
     let end = first.wrapping_add(ldh_ir::lir::GLYPH_COPY);
-    for (word, at) in [("hTextPtr", first), ("hTextEnd", end)] {
+    // hTextPtr is HRAM's, wTextEnd WRAM's (lir::Kernel::TextStore).
+    for (store, word, at) in [("ldh", "hTextPtr", first), ("ld", "wTextEnd", end)] {
         a.op(format!("ld a, LOW({})", hex(at)));
-        a.op(format!("ldh [{word}], a"));
+        a.op(format!("{store} [{word}], a"));
         a.op(format!("ld a, HIGH({})", hex(at)));
-        a.op(format!("ldh [{word} + 1], a"));
+        a.op(format!("{store} [{word} + 1], a"));
     }
     a.op(format!("ld hl, {}", hex(src)));
     a.op("call TextShowTop");

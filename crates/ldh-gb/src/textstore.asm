@@ -3,7 +3,7 @@
 ; text), then the copies of the holes that named a local or a parameter
 ; when it was stored. TextShowTop appends what it shows at hTextPtr
 ; (queue.asm ▸ TextStart), as K9's pieces do, stopping before a piece
-; that would pass hTextEnd, so no shown text overruns its buffer. Each
+; that would pass wTextEnd, so no shown text overruns its buffer. Each
 ; descriptor (text_store.rs ▸ data) is a list of pieces, a kind byte
 ; then its operands:
 ;   0 end
@@ -30,10 +30,12 @@
 ;     that address or offset, then that kind's operands after its address
 ; A names' table is a word per name, each a literal's address.
 
-SECTION "textstore.asm:@LINE@:stored text words", HRAM
-hTextEnd:: dw           ; the first cell a shown text may not reach
-hTextDepth:: db         ; texts shown within texts, at most TEXT_DEPTH
-hTextTail:: db          ; the cells a text's parked tail takes (TextPark)
+; The words are WRAM's, which ldh-lower places (ldh-ir
+; lir::Kernel::TextStore; patterns.md Errata 402): a stored text is shown
+; only when drawn, and HRAM's 127 bytes did not hold every kernel's words.
+; In order: wTextEnd (2) the first cell a shown text may not reach;
+; wTextDepth texts shown within texts, at most TEXT_DEPTH; wTextTail the
+; cells a text's parked tail takes (TextPark).
 
 SECTION "textstore.asm:@LINE@:stored text", ROM0
 
@@ -47,13 +49,13 @@ DEF TEXT_DEPTH EQU 8
 ; HL = a text value. A, BC and HL die; DE kept.
 TextShowTop::
 	xor a
-	ldh [hTextDepth], a
+	ld [wTextDepth], a
 TextShow::
-	ldh a, [hTextDepth]
+	ld a, [wTextDepth]
 	cp TEXT_DEPTH
 	ret nc
 	inc a
-	ldh [hTextDepth], a
+	ld [wTextDepth], a
 	push de
 	ld a, [hl+]
 	ld e, a
@@ -109,9 +111,9 @@ ENDC
 	pop hl
 .out
 	pop de
-	ldh a, [hTextDepth]
+	ld a, [wTextDepth]
 	dec a
-	ldh [hTextDepth], a
+	ld [wTextDepth], a
 	ret
 .stop
 	pop hl
@@ -294,7 +296,7 @@ ENDC
 	push hl
 	jp .nameat
 
-; A fixed-point value (patterns.md Errata 241): its bytes into hFixRaw,
+; A fixed-point value (patterns.md Errata 241): its bytes into wFixRaw,
 ; its sign through the third, then shown where its widest fits.
 .fixed
 	ld a, [hl+]
@@ -304,32 +306,32 @@ ENDC
 .fixedat                    ; DE = the value, HL = its widest cells
 IF DEF(TEXT_FIXED)
 	ld a, [hl+]
-	ldh [hFixW], a          ; the widest, until TextFixed takes its width
+	ld [wFixW], a          ; the widest, until TextFixed takes its width
 	ld a, [hl+]
 	push hl
 	ld h, d
 	ld l, e
-	ldh [hFixInt], a        ; its spec: bytes, and for an integer $40 and $80 if signed
+	ld [wFixInt], a        ; its spec: bytes, and for an integer $40 and $80 if signed
 	and 7
 	ld b, a                 ; B = the value's bytes
-	ld c, LOW(hFixRaw)
+	ld de, wFixRaw          ; on one page: E steps through it
 .raw
 	ld a, [hl+]
-	ldh [c], a
-	inc c
+	ld [de], a
+	inc e
 	dec b
 	jr nz, .raw
 	ld b, a
-	ldh a, [hFixInt]
+	ld a, [wFixInt]
 	bit 6, a
 	jr nz, .intext
-	ld a, c
-	cp LOW(hFixRaw + 3)
+	ld a, e
+	cp LOW(wFixRaw + 3)
 	jr z, .rawn
 	ld a, b
 	add a
 	sbc a
-	ldh [c], a
+	ld [de], a
 	jr .rawn
 .intext                     ; an integer: its sign (or 0) through the fourth byte
 	rla
@@ -341,12 +343,12 @@ IF DEF(TEXT_FIXED)
 .ifill
 	ld b, a
 .ifl
-	ld a, c
-	cp LOW(hFixRaw + 4)
+	ld a, e
+	cp LOW(wFixRaw + 4)
 	jr z, .rawn
 	ld a, b
-	ldh [c], a
-	inc c
+	ld [de], a
+	inc e
 	jr .ifl
 .rawn
 	pop hl
@@ -356,12 +358,12 @@ IF DEF(TEXT_FIXED)
 	ld c, a                 ; C = its number
 	push hl
 	push bc
-	ldh a, [hFixW]
+	ld a, [wFixW]
 	call TsFits
 	pop bc
 	jr nc, .fixshow
 	; Less room than its widest: shown into the stack to count its cells.
-	ldh a, [hFixW]
+	ld a, [wFixW]
 	call TsDry
 	jp c, .stop
 	jr .fixed_done
@@ -503,9 +505,9 @@ ENDC
 IF DEF(TEXT_FIXED)
 DEF DRY_CELLS EQU 32
 
-; B = a fixed-point format's kind, C = its number, hFixRaw = the value,
+; B = a fixed-point format's kind, C = its number, wFixRaw = the value,
 ; A = its widest cells: its glyphs shown at hTextPtr if all fit before
-; hTextEnd, else carry and nothing shown. They are written into the stack
+; wTextEnd, else carry and nothing shown. They are written into the stack
 ; first, so that a hole showing less than its widest is drawn whole near
 ; the end of the buffer. One whose widest passes DRY_CELLS cells is
 ; refused (carry) unread, which is no divergence: only a `{x:W}` or
@@ -560,7 +562,7 @@ TsDry:
 	ret
 ENDC
 
-; A = glyphs: carry when fewer cells than that are left before hTextEnd.
+; A = glyphs: carry when fewer cells than that are left before wTextEnd.
 ; A and B die; C, D, E, H and L kept.
 TsFits:
 	push hl
@@ -569,10 +571,10 @@ TsFits:
 	ld l, a
 	ldh a, [hTextPtr + 1]
 	ld h, a
-	ldh a, [hTextEnd]
+	ld a, [wTextEnd]
 	sub l
 	ld l, a
-	ldh a, [hTextEnd + 1]
+	ld a, [wTextEnd + 1]
 	sbc h                   ; A:L = the room, carry when past the end
 	jr c, .out
 	and a
@@ -624,7 +626,7 @@ IF DEF(TEXT_MAX)
 ; widest a later hole could take. hTextPtr = the tail's end on entry.
 
 ; HL = the buffer's start: the tail from there to hTextPtr moves up to end
-; at HL + TEXT_MAX, hTextTail its cells, hTextPtr = HL again. DE kept.
+; at HL + TEXT_MAX, wTextTail its cells, hTextPtr = HL again. DE kept.
 TextPark::
 	push de
 	ldh a, [hTextPtr]
@@ -633,11 +635,11 @@ TextPark::
 	ld d, a                 ; DE = the tail's end
 	ld a, e
 	sub l
-	ldh [hTextTail], a
+	ld [wTextTail], a
 	push hl
 	ld bc, TEXT_MAX
 	add hl, bc              ; HL = where the parked tail ends
-	ldh a, [hTextTail]
+	ld a, [wTextTail]
 	ld b, a
 	and a
 	jr z, .done
@@ -657,18 +659,18 @@ TextPark::
 	pop de
 	ret
 
-; HL = the buffer's start: hTextEnd = the parked tail's first cell.
+; HL = the buffer's start: wTextEnd = the parked tail's first cell.
 TextSetEnd::
 	ld bc, TEXT_MAX
 	add hl, bc
-	ldh a, [hTextTail]
+	ld a, [wTextTail]
 	ld c, a
 	ld a, l
 	sub c
-	ldh [hTextEnd], a
+	ld [wTextEnd], a
 	ld a, h
 	sbc 0
-	ldh [hTextEnd + 1], a
+	ld [wTextEnd + 1], a
 	ret
 
 ; HL = the buffer's start: the parked tail moves down to hTextPtr, which
@@ -676,7 +678,7 @@ TextSetEnd::
 ; stops past 128 glyphs) leaves the tail where it is. DE kept.
 TextUnpark::
 	push de
-	ldh a, [hTextTail]
+	ld a, [wTextTail]
 	and a
 	jr z, .out
 	ld c, a

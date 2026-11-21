@@ -286,7 +286,7 @@ When a checker rule makes an interpreter stop or a lowering refusal unreachable,
 
 ## 2026-11-20 — SM83 `jr` range breaks silently as hand-written asm grows
 
-Adding code to textstore.asm and saves.asm pushed `jr` targets past ±127 bytes; the error names a line only in the generated main.asm. Prefer `jp` in a routine's dispatch and in branches that skip over growing blocks. To see the measuring (banked) build's assembly, which is the only one that showed an HRAM overflow, `emit_asm` has no switch yet.
+Adding code to textstore.asm and saves.asm pushed `jr` targets past ±127 bytes; the error names a line only in the generated main.asm. Prefer `jp` in a routine's dispatch and in branches that skip over growing blocks. The measuring (banked) build, the only one that showed an HRAM overflow, prints with `cargo run -q -p ldh --example emit_asm -- PATH all --measuring`.
 
 ## 2026-11-20 — rule: `agents update --all` and `make sync` do nothing, silently, with an empty registry
 

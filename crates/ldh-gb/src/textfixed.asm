@@ -23,45 +23,49 @@ DEF FIX_DOT EQU 11
 DEF FIX_PLUSSIGN EQU 12
 DEF FIX_SPACE EQU 13
 
-SECTION "textfixed.asm:@LINE@:fixed hole words", HRAM
-hFixRaw:: ds 4          ; the value, low byte first, its sign through 3 bytes (4 for TextInt)
-hFixInt:: db            ; what a stored text's value is (textstore.asm): 0 a fixed-point
-                        ; one, else bit 6 an integer, bit 7 signed, bits 0-2 its bytes
-hIntN: db               ; TextInt's places left
-hIntD: db               ; TextInt's digit being found
-hFixKind: db            ; FIX_BARE … FIX_PLUS
-hFixW:: db              ; a width's cells
-hFixN: db               ; the decimals shown
-hFixFlag: db            ; the value's sign, then whether a digit is shown
-hFixFrac: ds 8          ; the decimals, most significant first
+; The words are WRAM's, on one page, which ldh-lower places (ldh-ir
+; lir::Kernel::TextFixed; patterns.md Errata 402): a hole is shown only
+; when its text is drawn, and HRAM's 127 bytes did not hold every kernel's
+; words. In order:
+;   wFixRaw (4)   the value, low byte first, its sign through 3 bytes (4 for TextInt)
+;   wFixInt       what a stored text's value is (textstore.asm): 0 a fixed-point
+;                 one, else bit 6 an integer, bit 7 signed, bits 0-2 its bytes
+;   wIntN         TextInt's places left
+;   wIntD         TextInt's digit being found
+;   wFixKind      FIX_BARE … FIX_PLUS
+;   wFixW         a width's cells
+;   wFixN         the decimals shown
+;   wFixFlag      the value's sign, then whether a digit is shown
+;   wFixFrac (8)  the decimals, most significant first, stepped through by
+;                 their low byte
 
 SECTION "textfixed.asm:@LINE@:fixed hole", ROM0
 
-; hFixRaw = the value; B = the format's kind, C = its number (N or W).
+; wFixRaw = the value; B = the format's kind, C = its number (N or W).
 ; A, BC and HL die; DE kept.
 TextFixed::
 	push de
 	ld a, b
-	ldh [hFixKind], a
+	ld [wFixKind], a
 	ld a, c
-	ldh [hFixW], a
-	ldh a, [hFixRaw + 2]
+	ld [wFixW], a
+	ld a, [wFixRaw + 2]
 	rlca
 	and 1
-	ldh [hFixFlag], a
+	ld [wFixFlag], a
 	jr z, .positive
-	ldh a, [hFixRaw]
+	ld a, [wFixRaw]
 	cpl
 	add 1
-	ldh [hFixRaw], a
-	ldh a, [hFixRaw + 1]
+	ld [wFixRaw], a
+	ld a, [wFixRaw + 1]
 	cpl
 	adc 0
-	ldh [hFixRaw + 1], a
-	ldh a, [hFixRaw + 2]
+	ld [wFixRaw + 1], a
+	ld a, [wFixRaw + 2]
 	cpl
 	adc 0
-	ldh [hFixRaw + 2], a
+	ld [wFixRaw + 2], a
 .positive
 	; N: C for `.N`, else the fewest places that read back.
 	ld a, b
@@ -69,7 +73,7 @@ TextFixed::
 	ld a, c
 	jr z, .places
 IF DEF(TEXT_FX)
-	ldh a, [hFixRaw]
+	ld a, [wFixRaw]
 	ld hl, FixShortest
 	add l
 	ld l, a
@@ -81,11 +85,11 @@ ELSE
 	xor a                   ; no fixed-point hole: TextInt's values alone come here
 ENDC
 .places
-	ldh [hFixN], a
+	ld [wFixN], a
 	ld b, a                 ; B = the decimals to find
-	ldh a, [hFixRaw]
+	ld a, [wFixRaw]
 	ld e, a                 ; E = the fraction left
-	ld c, LOW(hFixFrac)
+	ld c, LOW(wFixFrac)
 	ld a, b
 	and a
 	jr z, .round
@@ -102,7 +106,9 @@ ENDC
 	pop bc
 	ld e, l
 	ld a, h
-	ldh [c], a
+	ld h, HIGH(wFixFrac)    ; C the decimal's low byte: wFixFrac is on one page
+	ld l, c
+	ld [hl], a
 	inc c
 	dec b
 	jr nz, .decimal
@@ -111,50 +117,51 @@ ENDC
 	jr z, .sign
 .carry
 	ld a, c
-	cp LOW(hFixFrac)
+	cp LOW(wFixFrac)
 	jr z, .whole_up
 	dec c
-	ldh a, [c]
+	ld h, HIGH(wFixFrac)
+	ld l, c
+	ld a, [hl]
 	inc a
 	cp 10
 	jr c, .carried
 	xor a
-	ldh [c], a
+	ld [hl], a
 	jr .carry
 .carried
-	ldh [c], a
+	ld [hl], a
 	jr .sign
 .whole_up
-	ldh a, [hFixRaw + 1]
+	ld a, [wFixRaw + 1]
 	add 1
-	ldh [hFixRaw + 1], a
-	ldh a, [hFixRaw + 2]
+	ld [wFixRaw + 1], a
+	ld a, [wFixRaw + 2]
 	adc 0
-	ldh [hFixRaw + 2], a
+	ld [wFixRaw + 2], a
 .sign
 	ldh a, [hTextPtr]
 	ld e, a
 	ldh a, [hTextPtr + 1]
 	ld d, a
 	push de                 ; [SP] = the hole's first cell
-	ldh a, [hFixFlag]
+	ld a, [wFixFlag]
 	and a
 	jr z, .digits
-	ldh a, [hFixRaw + 1]
+	ld a, [wFixRaw + 1]
 	ld b, a
-	ldh a, [hFixRaw + 2]
+	ld a, [wFixRaw + 2]
 	or b
 	jr nz, .minus
-	ldh a, [hFixN]
+	ld a, [wFixN]
 	and a
 	jr z, .digits
 	ld b, a
-	ld c, LOW(hFixFrac)
+	ld hl, wFixFrac
 .any
-	ldh a, [c]
+	ld a, [hl+]
 	and a
 	jr nz, .minus
-	inc c
 	dec b
 	jr nz, .any
 	jr .digits
@@ -163,10 +170,10 @@ ENDC
 	call FixPut
 .digits
 	xor a
-	ldh [hFixFlag], a       ; no digit shown yet
-	ldh a, [hFixRaw + 1]
+	ld [wFixFlag], a       ; no digit shown yet
+	ld a, [wFixRaw + 1]
 	ld l, a
-	ldh a, [hFixRaw + 2]
+	ld a, [wFixRaw + 2]
 	ld h, a                 ; HL = the whole part
 	ld bc, 10000
 	call FixDigit
@@ -178,17 +185,16 @@ ENDC
 	call FixDigit
 	ld a, l
 	call FixPut
-	ldh a, [hFixN]
+	ld a, [wFixN]
 	and a
 	jr z, .format
 	ld b, a
 	ld a, FIX_DOT
 	call FixPut
-	ld c, LOW(hFixFrac)
+	ld hl, wFixFrac         ; the whole part's last digit is shown
 .fraction
-	ldh a, [c]
+	ld a, [hl+]
 	call FixPut
-	inc c
 	dec b
 	jr nz, .fraction
 .format
@@ -196,7 +202,7 @@ ENDC
 	ldh a, [hTextPtr]
 	sub e
 	ld b, a                 ; B = the cells shown
-	ldh a, [hFixKind]
+	ld a, [wFixKind]
 	cp FIX_PLUS
 	jr z, .plus
 	cp FIX_WIDTH
@@ -218,7 +224,7 @@ ENDC
 	ld [de], a
 	jr .out
 .pad
-	ldh a, [hFixW]
+	ld a, [wFixW]
 	sub b
 	jr c, .out
 	jr z, .out
@@ -226,7 +232,7 @@ ENDC
 	call FixShift
 	ld h, d
 	ld l, e
-	ldh a, [hFixKind]
+	ld a, [wFixKind]
 	cp FIX_ZERO
 	ld a, [GlyphFixed + FIX_SPACE]
 	jr nz, .fill
@@ -305,14 +311,14 @@ FixDigit:
 	ld a, d
 	and a
 	jr nz, .show
-	ldh a, [hFixFlag]
+	ld a, [wFixFlag]
 	and a
 	ret z
 	xor a
 .show
 	push af
 	ld a, 1
-	ldh [hFixFlag], a
+	ld [wFixFlag], a
 	pop af
 	; fall through
 
@@ -342,7 +348,7 @@ FixPut:
 	ret
 
 ; An integer (patterns.md Errata 320; 03 ▸ Templates ▸ Formats): the
-; decimal of hFixRaw, a 32-bit value its type's width zero- or
+; decimal of wFixRaw, a 32-bit value its type's width zero- or
 ; sign-extended, A = 1 when the type is signed, B = the format's kind
 ; (FIX_BARE, FIX_WIDTH, FIX_ZERO or FIX_PLUS) and C = its number. A
 ; negative value's magnitude is found, each of the nine places above the
@@ -352,63 +358,63 @@ TextInt::
 	push de
 	ld e, a                 ; E = signed
 	ld a, b
-	ldh [hFixKind], a
+	ld [wFixKind], a
 	ld a, c
-	ldh [hFixW], a
+	ld [wFixW], a
 	xor a
-	ldh [hFixFlag], a
+	ld [wFixFlag], a
 	ld a, e
 	and a
 	jr z, .magnitude
-	ldh a, [hFixRaw + 3]
+	ld a, [wFixRaw + 3]
 	rlca
 	jr nc, .magnitude
 	ld a, 1
-	ldh [hFixFlag], a
-	ldh a, [hFixRaw]
+	ld [wFixFlag], a
+	ld a, [wFixRaw]
 	cpl
 	add 1
-	ldh [hFixRaw], a
-	ldh a, [hFixRaw + 1]
+	ld [wFixRaw], a
+	ld a, [wFixRaw + 1]
 	cpl
 	adc 0
-	ldh [hFixRaw + 1], a
-	ldh a, [hFixRaw + 2]
+	ld [wFixRaw + 1], a
+	ld a, [wFixRaw + 2]
 	cpl
 	adc 0
-	ldh [hFixRaw + 2], a
-	ldh a, [hFixRaw + 3]
+	ld [wFixRaw + 2], a
+	ld a, [wFixRaw + 3]
 	cpl
 	adc 0
-	ldh [hFixRaw + 3], a
+	ld [wFixRaw + 3], a
 .magnitude
 	ldh a, [hTextPtr]
 	ld e, a
 	ldh a, [hTextPtr + 1]
 	ld d, a
 	push de                 ; [SP] = the hole's first cell
-	ldh a, [hFixFlag]
+	ld a, [wFixFlag]
 	and a
 	jr z, .digits
 	ld a, FIX_MINUS
 	call FixPut
 .digits
 	xor a
-	ldh [hFixFlag], a       ; no digit shown yet
-	ldh a, [hFixRaw]
+	ld [wFixFlag], a       ; no digit shown yet
+	ld a, [wFixRaw]
 	ld e, a
-	ldh a, [hFixRaw + 1]
+	ld a, [wFixRaw + 1]
 	ld d, a
-	ldh a, [hFixRaw + 2]
+	ld a, [wFixRaw + 2]
 	ld c, a
-	ldh a, [hFixRaw + 3]
+	ld a, [wFixRaw + 3]
 	ld b, a                 ; BCDE = the magnitude
 	ld hl, IntPow
 	ld a, 9
-	ldh [hIntN], a
+	ld [wIntN], a
 .place
 	xor a
-	ldh [hIntD], a
+	ld [wIntD], a
 .sub
 	ld a, e
 	sub [hl]
@@ -429,9 +435,9 @@ TextInt::
 	dec hl
 	dec hl
 	dec hl
-	ldh a, [hIntD]
+	ld a, [wIntD]
 	inc a
-	ldh [hIntD], a
+	ld [wIntD], a
 	jr .sub
 .under
 	dec hl
@@ -453,23 +459,23 @@ TextInt::
 	adc [hl]
 	ld b, a
 	inc hl                  ; HL = the next power
-	ldh a, [hIntD]
+	ld a, [wIntD]
 	and a
 	jr nz, .show
-	ldh a, [hFixFlag]
+	ld a, [wFixFlag]
 	and a
 	jr z, .skip
 	xor a
 .show
 	push af
 	ld a, 1
-	ldh [hFixFlag], a
+	ld [wFixFlag], a
 	pop af
 	call FixPut
 .skip
-	ldh a, [hIntN]
+	ld a, [wIntN]
 	dec a
-	ldh [hIntN], a
+	ld [wIntN], a
 	jp nz, .place
 	ld a, e
 	call FixPut
@@ -487,10 +493,10 @@ IntPow:
 	dl 100
 	dl 10
 
-; hFixInt's value picking TextFixed or TextInt for what a stored text
-; holds in hFixRaw: B = the format's kind, C = its number.
+; wFixInt's value picking TextFixed or TextInt for what a stored text
+; holds in wFixRaw: B = the format's kind, C = its number.
 TextNum:
-	ldh a, [hFixInt]
+	ld a, [wFixInt]
 	bit 6, a
 	jp z, TextFixed
 	rlca

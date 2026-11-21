@@ -13,6 +13,7 @@ mod camera;
 mod cartridge;
 mod code;
 mod fonts;
+mod kernel_words;
 mod maps;
 mod palettes;
 mod pictures;
@@ -39,6 +40,7 @@ pub use code::{
     TextCol, TextPiece, TextRun,
 };
 pub use fonts::{FontArt, FontArtGlyph, FontRun, OwnedTiles, VarGlyphs};
+pub use kernel_words::{Kernel, is_wide};
 pub use maps::{EditLog, LegendSpawn, Map, Point, Points, SceneMap, ShownMap};
 pub use palettes::{Palette, PaletteArt};
 pub use pictures::{Picture, PictureArt};

@@ -683,5 +683,6 @@ fn lower_once(
     };
     program.looks = crate::sprite_looks::looks(m.p, &program.memory);
     program.crossing = crate::crossing::crossing(&program, &statics);
+    crate::kernel_words::place(&mut program, profile)?;
     Ok(program)
 }

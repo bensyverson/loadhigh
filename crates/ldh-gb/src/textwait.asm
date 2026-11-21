@@ -86,7 +86,10 @@ DEF PAD_DOWN EQU 7
 
 SECTION "textwait.asm:@LINE@:hram", HRAM
 hPublished:: dw         ; records queued so far, each tick's as it publishes
-hTwMarked:: db          ; nonzero once a state is left with TW_MARKP set, until TextMarks sets the marks
+; wTwMarked, nonzero once a state is left with TW_MARKP set until
+; TextMarks sets the marks, is WRAM's, which ldh-lower places (ldh-ir
+; lir::Kernel::TextWait; patterns.md Errata 402): it is read once a
+; publish.
 
 SECTION "textwait.asm:@LINE@:steps", ROM0
 ; HL = a site's descriptor, BC = its state. Sets the state for its first
@@ -171,7 +174,7 @@ TwEnter:
 
 ; Copies the state back, and tells TextMarks when it leaves a mark to set:
 ; this copy is the only write that sets a state's TW_MARKP, so TextMarks
-; skips its loop over the sites while hTwMarked is clear.
+; skips its loop over the sites while wTwMarked is clear.
 TwLeave:
 	ld a, [wTwState]
 	ld c, a
@@ -188,7 +191,7 @@ TwLeave:
 	ld a, [wTwCur + TW_MARKP]
 	and a
 	ret z
-	ldh [hTwMarked], a
+	ld [wTwMarked], a
 	ret
 
 ; wTwMenu: a menu's descriptor, or a dialog's choice's (past its row's

@@ -35,7 +35,7 @@ const WRAP: u16 = 28;
 const SHADES: [u8; 4] = [0xE4, 0x90, 0x40, 0x00];
 
 pub(crate) fn any(p: &Program) -> bool {
-    !p.text_waits.is_empty()
+    ldh_ir::lir::Kernel::TextWait.linked(p)
 }
 
 /// Whether some say types in a variable font (textvar.asm).
@@ -430,7 +430,7 @@ fn menu(a: &mut Asm, name: &str, tear: u8, m: &MenuWait, drawn: bool) {
 /// records added to `hPublished`, and each mark its writes left set to
 /// it: one loop over the sites' states, which lie [`TEXT_WAIT_STATE`]
 /// apart, so its bytes do not grow with the sites (06 Revision 1235),
-/// run only when `hTwMarked` says a state was left with a mark to set
+/// run only when `wTwMarked` says a state was left with a mark to set
 /// (textwait.asm ▸ TwLeave). A, BC and HL die.
 fn marks(a: &mut Asm, p: &Program) {
     let first = p.text_waits.first().map_or(0, |w| w.state);
@@ -453,11 +453,11 @@ fn marks(a: &mut Asm, p: &Program) {
     a.op("adc 0");
     a.op("ldh [hPublished + 1], a");
     a.op("ld b, a");
-    a.op("ldh a, [hTwMarked]");
+    a.op("ld a, [wTwMarked]");
     a.op("and a");
     a.op("ret z");
     a.op("xor a");
-    a.op("ldh [hTwMarked], a");
+    a.op("ld [wTwMarked], a");
     a.op(format!("ld hl, {}", hex(markp)));
     a.label(".site");
     a.op("ld a, [hl]");

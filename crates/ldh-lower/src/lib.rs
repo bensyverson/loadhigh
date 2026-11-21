@@ -54,6 +54,7 @@ mod for_arrays;
 mod frames;
 mod glyphs;
 mod indexed;
+mod kernel_words;
 mod kills;
 mod layout_map;
 mod map_args;

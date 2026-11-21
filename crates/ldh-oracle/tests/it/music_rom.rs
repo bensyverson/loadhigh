@@ -77,8 +77,9 @@ fn constant_arrays_of_records_at_a_computed_index_agree_with_the_interpreter() {
 /// music app's measuring build failed to link on `Unable to place
 /// "mul.asm:6:multiplication words" (HRAM section)`, 133 bytes in all,
 /// which `ldh build` reported as a section bigger than a bank. Its
-/// measuring and banked builds link. (A `cut` adds 15 bytes more, past
-/// HRAM again: every kernel at once does not fit yet.)
+/// measuring and banked builds link. (A `cut` added 15 bytes more, past
+/// HRAM again, until the words no hot path leans on moved to WRAM: Errata
+/// 399; crates/ldh/tests/it/hram_kernels.rs.)
 #[test]
 fn a_banked_game_reaching_the_music_apps_hram_words_links() {
     let Some(bin) = crate::support::gbcli() else {
@@ -109,21 +110,16 @@ fn a_banked_game_reaching_the_music_apps_hram_words_links() {
         ldh_lower::lower_with_parts(&checked, &sheets, &parts).expect("lowers"),
     );
     let measuring = ldh_gb::emit_measuring(&lir).expect("measuring assembly");
-    for word in [
-        "hSndLatch",
-        "hM32A",
-        "hMulA",
-        "hDivN",
-        "hCurBank",
-        "hFadeWay",
-        "hTextEnd",
-    ] {
+    for word in ["hSndLatch", "hMulA", "hDivN", "hCurBank", "hFadeWay"] {
         assert!(measuring.asm.contains(&format!("{word}::")), "no {word}");
     }
-    // The save routines' words are WRAM's, placed by the lowering (Errata 298).
-    assert!(
-        measuring.asm.contains("hardware layer wSavWords"),
-        "no wSavWords"
-    );
+    // The save routines' words are WRAM's, placed by the lowering (Errata
+    // 298), and four-byte arithmetic's and the stored text's too (Errata 402).
+    for word in ["wSavWords", "wM32A", "wTextEnd"] {
+        assert!(
+            measuring.asm.contains(&format!("hardware layer {word}\"")),
+            "no {word}"
+        );
+    }
     crate::banks_rom::build_banked(&bin, &work, "all", &lir).expect("RGBDS");
 }

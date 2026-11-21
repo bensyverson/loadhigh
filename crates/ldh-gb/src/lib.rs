@@ -42,6 +42,7 @@ mod flow;
 mod fonts;
 mod for_pool;
 mod hud;
+mod kernel_words;
 mod lifecycle;
 mod map_data;
 mod maps;
@@ -234,6 +235,7 @@ pub fn emit_banked(p: &Program, plan: &BankPlan) -> Result<String, EmitError> {
 /// The program's assembly as `mode` banks it, and its movable sections.
 fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Unit)>), EmitError> {
     temporaries_fit(p)?;
+    kernel_words::check(p)?;
     let mut a = Asm::default();
     a.bank = mode;
     a.crossing = p.crossing.iter().copied().collect();

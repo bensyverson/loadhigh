@@ -69,9 +69,11 @@ hAppendGroup:: dw       ; the queued header's flags byte
 hRoomNeed:: db          ; the entry QReserve makes room for
 hRoom:: db              ; the queue's room this tick, saturated at 255
 hDrainReq:: db          ; a blocked append's one-shot request for a drain (QBlock)
-hShownBacklog:: dw      ; hBacklog, hTear and hBlocked at the tick's start: the
-hShownTear:: dw         ; trace's `display`, after the drain of the frame before
-hShownBlocked:: dw      ; (QTickBegin)
+; wShownBacklog, wShownTear and wShownBlocked (2 bytes each, in a row),
+; hBacklog, hTear and hBlocked at the tick's start, the trace's
+; `display` after the drain of the frame before (QTickBegin), are WRAM's,
+; which ldh-lower places (ldh-ir lir::Kernel::Queue; patterns.md Errata
+; 399): only the trace reads them.
 hBlocked:: dw           ; the drain requests VBlank has served (question 813)
 IF DEF(EMIT_TEAR)
 hEmitTear:: db          ; an `emit` inside an `allow tear` block is dispatching
@@ -348,18 +350,19 @@ ENDC
 ; the drain that applied the frame before and before any drain a blocked
 ; append of this tick asks for (06 ▸ Trace format ▸ `display`).
 QTickBegin:
+	ld hl, wShownBacklog    ; then wShownTear and wShownBlocked
 	ldh a, [hBacklog]
-	ldh [hShownBacklog], a
+	ld [hl+], a
 	ldh a, [hBacklog + 1]
-	ldh [hShownBacklog + 1], a
+	ld [hl+], a
 	ldh a, [hTear]
-	ldh [hShownTear], a
+	ld [hl+], a
 	ldh a, [hTear + 1]
-	ldh [hShownTear + 1], a
+	ld [hl+], a
 	ldh a, [hBlocked]
-	ldh [hShownBlocked], a
+	ld [hl+], a
 	ldh a, [hBlocked + 1]
-	ldh [hShownBlocked + 1], a
+	ld [hl], a
 	ldh a, [hDrainCount]
 	and a
 	jr nz, .room

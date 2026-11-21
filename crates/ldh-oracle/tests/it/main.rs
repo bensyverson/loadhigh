@@ -38,6 +38,7 @@ mod halt_windows;
 mod hud;
 mod hud_lag;
 mod inout_cursors;
+mod kernel_words_emit;
 mod lang_actor_forms;
 mod lang_actors;
 mod lang_arith;

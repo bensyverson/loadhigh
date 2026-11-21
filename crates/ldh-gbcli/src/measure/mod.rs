@@ -43,9 +43,10 @@ use crate::HarnessError;
 /// display never goes off for a tick.
 pub const TICK_OFF: &str = "hTickOff";
 
-/// The byte a tick that armed a `cut` leaves set (cut.asm's `hCutBody`, a
-/// `::` label): the cut's body runs between it and the next tick.
-pub const CUT_BODY: &str = "hCutBody";
+/// The byte a tick that armed a `cut` leaves set (cut.asm's `wCutBody`, a
+/// WRAM word the lowering places, which the `.sym` carries; patterns.md
+/// Errata 402): the cut's body runs between it and the next tick.
+pub const CUT_BODY: &str = "wCutBody";
 
 /// The routine that runs a `cut`'s between-ticks wait (cut.asm's
 /// `CutBetween`): the body, the camera streamer's catch-up and the

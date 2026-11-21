@@ -27,7 +27,7 @@ fn sites(p: &Program) -> Vec<SiteIx> {
 
 /// Whether any script arms a cut.
 pub(crate) fn any(p: &Program) -> bool {
-    !sites(p).is_empty()
+    ldh_ir::lir::Kernel::Cut.linked(p)
 }
 
 /// `CUT` and `FADE` (fade.rs), before the hardware layer. The arming's
@@ -75,24 +75,24 @@ pub(crate) fn arm(
     crate::code::store_resume(a, cx, resume)?;
     a.op("dec l");
     a.op("ld a, l");
-    a.op("ldh [hCutRec], a");
+    a.op("ld [wCutRec], a");
     a.op("ld a, h");
-    a.op("ldh [hCutRec + 1], a");
+    a.op("ld [wCutRec + 1], a");
     a.op("ld a, e");
-    a.op("ldh [hCutBase], a");
+    a.op("ld [wCutBase], a");
     a.op("ld a, d");
-    a.op("ldh [hCutBase + 1], a");
+    a.op("ld [wCutBase + 1], a");
     a.op(format!("ld a, {}", fade & 0xFF));
-    a.op("ldh [hCutN], a");
+    a.op("ld [wCutN], a");
     a.op(format!("ld a, {}", fade >> 8));
-    a.op("ldh [hCutN + 1], a");
+    a.op("ld [wCutN + 1], a");
     a.op(format!("ld a, LOW(CutLift_{site})"));
-    a.op("ldh [hCutLiftAt], a");
+    a.op("ld [wCutLiftAt], a");
     a.op(format!("ld a, HIGH(CutLift_{site})"));
-    a.op("ldh [hCutLiftAt + 1], a");
+    a.op("ld [wCutLiftAt + 1], a");
     a.op("ld a, 1");
     a.op("ldh [hCutPending], a");
-    a.op("ldh [hCutBody], a");
+    a.op("ld [wCutBody], a");
     a.op("ret");
     Ok(())
 }
@@ -115,13 +115,13 @@ pub(crate) fn scene_start(a: &mut Asm, p: &Program) {
     }
 }
 
-/// [`Op::Fade`] out in a program with a cut: N to `hFadeNext`, and
+/// [`Op::Fade`] out in a program with a cut: N to `wFadeNext`, and
 /// `CutFadeOut` starts it, or holds it while a fade-in freeze is to come
 /// (cut.asm). A and HL die.
 pub(crate) fn fade_out(a: &mut Asm, n: u16) {
     a.op(format!("ld a, {}", n & 0xFF));
-    a.op("ldh [hFadeNext], a");
+    a.op("ld [wFadeNext], a");
     a.op(format!("ld a, {}", n >> 8));
-    a.op("ldh [hFadeNext + 1], a");
+    a.op("ld [wFadeNext + 1], a");
     a.op("call CutFadeOut");
 }

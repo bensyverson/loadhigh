@@ -9,6 +9,7 @@ mod edits_maps;
 mod fail_closed;
 mod half_crossing;
 mod hitboxes;
+mod kernel_words;
 mod layout_map;
 mod lowers;
 mod map_banks;
