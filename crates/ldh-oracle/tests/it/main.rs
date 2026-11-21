@@ -136,6 +136,7 @@ mod rv163_probes;
 mod rv164_probes;
 mod rv165_probes;
 mod rv170_probes;
+mod rv204_probes;
 
 mod every_waits;
 mod reach_positions_agree;
