@@ -89,6 +89,7 @@ mod sin_calls;
 
 mod rv171_probes;
 mod rv189_probes;
+mod rv203_probes;
 mod rv22;
 mod rv25;
 mod rv25_probes;
