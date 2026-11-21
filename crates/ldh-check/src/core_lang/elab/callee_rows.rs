@@ -14,11 +14,12 @@
 use std::collections::{HashMap, HashSet};
 
 use ldh_ir::ast::{
-    self, CallableKind, ExprKind, Origin, Program, SceneId, Span, StmtKind, Wait,
+    self, CallableKind, ExprKind, Layer, Origin, Program, SceneId, Span, StmtKind, Wait,
     default_text_layer, fixed_layer,
 };
 use ldh_ir::reach::{Reach, expr_children, stmt_roots, visit};
 use ldh_ir::spawns::Spawns;
+use ldh_target::FixedLayer;
 
 use super::Elab;
 use super::hud_overlay::SceneLayer;
@@ -37,13 +38,34 @@ impl Elab<'_, '_> {
         let spawns = Spawns::new(prog);
         let mut judged: HashSet<(u32, Span)> = HashSet::new();
         let label = std::mem::take(&mut self.label);
+        let never = |_: &ast::CallableDecl| false;
+        // By the layer a scene draws on, all but its name: the walk of the
+        // code the scenes with that layer run, and by kind whether it has
+        // walked the kind's code. A draw is judged once per layer, not once
+        // per scene: a later scene with the same rows judges it as the
+        // first did, which refused it there or showed it (rv171's 2000
+        // scenes each holding one actor once re-walked its code per scene:
+        // leaf `xskPjX`).
+        type Layered = (FixedLayer, Layer, bool);
+        let mut layers: Vec<(Layered, Reach<'_, '_>, Vec<bool>)> = Vec::new();
         for (i, s) in prog.scenes.iter().enumerate() {
-            self.scene_layer = Some(SceneLayer {
+            let here = SceneLayer {
                 name: s.name.clone(),
                 layer: fixed_layer(&s.settings),
                 default: default_text_layer(&s.settings),
                 owns_pulse2: super::sfx_voice::owns_pulse2(&s.settings),
-            });
+            };
+            let key = (here.layer.clone(), here.default, here.owns_pulse2);
+            let at = match layers.iter().position(|(k, ..)| *k == key) {
+                Some(at) => at,
+                None => {
+                    let walk = Reach::new(prog, &never);
+                    layers.push((key, walk, vec![false; prog.kinds.len()]));
+                    layers.len() - 1
+                }
+            };
+            self.scene_layer = Some(here);
+            let (_, reach, walked) = &mut layers[at];
             let mut find = |st: &ast::Stmt| {
                 let Some(owner) = owners.get(&(st.origin.file.0, st.origin.span)) else {
                     return;
@@ -62,7 +84,6 @@ impl Elab<'_, '_> {
                     }
                 }
             };
-            let mut reach = Reach::new(prog, &|_| false);
             reach.walk(&s.script.block, &mut find);
             for h in &s.handlers {
                 reach.walk(&h.body.block, &mut find);
@@ -75,6 +96,9 @@ impl Elab<'_, '_> {
             kinds.sort();
             kinds.dedup();
             for k in kinds {
+                if std::mem::replace(&mut walked[k.index()], true) {
+                    continue;
+                }
                 let k = &prog.kinds[k.index()];
                 reach.walk(&k.script.block, &mut find);
                 for h in &k.handlers {

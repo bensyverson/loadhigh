@@ -10,6 +10,8 @@
 //! checker's W-KIND-NEVER-SPAWNED and the lowering's slot groups read one
 //! walk (question 810 (b); [`crate::spawns`]).
 
+use std::collections::HashSet;
+
 use crate::ast::{
     self, Arg, CallableDecl, CallableId, Callee, Clause, ExprKind, ForSource, KillTarget,
     MenuOption, MenuSource, Music, PlaceBase, PlaceSeg, Speed, StmtKind, TemplatePart,
@@ -80,32 +82,36 @@ pub fn visit_reach(
     Reach::new(p, per_site).walk(block, f);
 }
 
+/// The callables `block` and its nested blocks call themselves, through
+/// the defaults they leave out too, in order, one entry per call: the
+/// edges of the call graph, for a walk over it that is not one per block.
+pub fn direct_callees(p: &ast::Program, block: &ast::Block) -> Vec<CallableId> {
+    own(p, block, &mut |_| {})
+}
+
 /// The callables `block`'s code reaches through any chain of calls, each
 /// once, in the order the walk enters them (for the tests).
 pub fn reached_callables(p: &ast::Program, block: &ast::Block) -> Vec<CallableId> {
-    let mut chain = Vec::new();
+    // A set, not a flag per callable: the lowering asks this per loop.
+    let mut seen: HashSet<CallableId> = HashSet::new();
     let mut out = Vec::new();
-    reach_calls(p, block, &mut chain, &mut out);
-    out
-}
-
-fn reach_calls(
-    p: &ast::Program,
-    block: &ast::Block,
-    chain: &mut Vec<CallableId>,
-    out: &mut Vec<CallableId>,
-) {
-    let mut callees = Vec::new();
-    visit(block, &mut |s| stmt_calls(p, s, &mut callees));
-    for id in callees {
-        if chain.contains(&id) || out.contains(&id) {
+    // Depth first, each callee's own callees before the next callee's, on
+    // a stack of its own: a recursion overflowed the test thread's stack
+    // on a chain of 6000 procs, and a scan of `out` per call went
+    // quadratic (leaf `xskPjX`).
+    let mut stack = vec![direct_callees(p, block).into_iter()];
+    while let Some(rest) = stack.last_mut() {
+        let Some(id) = rest.next() else {
+            stack.pop();
+            continue;
+        };
+        if !seen.insert(id) {
             continue;
         }
         out.push(id);
-        chain.push(id);
-        reach_calls(p, &p.callables[id.index()].body.block, chain, out);
-        chain.pop();
+        stack.push(direct_callees(p, &p.callables[id.index()].body.block).into_iter());
     }
+    out
 }
 
 /// A walk through calls that may span several blocks: a callee entered
@@ -113,8 +119,8 @@ fn reach_calls(
 pub struct Reach<'p, 'f> {
     p: &'p ast::Program,
     per_site: &'f dyn Fn(&CallableDecl) -> bool,
-    /// The callables whose bodies the walk is inside.
-    chain: Vec<CallableId>,
+    /// By callable: whether the walk is inside its body.
+    on_chain: Vec<bool>,
     /// By callable: one entered once in all, already entered.
     entered: Vec<bool>,
 }
@@ -124,19 +130,14 @@ impl<'p, 'f> Reach<'p, 'f> {
         Reach {
             p,
             per_site,
-            chain: Vec::new(),
+            on_chain: vec![false; p.callables.len()],
             entered: vec![false; p.callables.len()],
         }
     }
 
     /// Every statement `block` can run, as [`visit_reach`] says.
     pub fn walk(&mut self, block: &ast::Block, f: &mut dyn FnMut(&ast::Stmt)) {
-        let p = self.p;
-        let mut callees = Vec::new();
-        visit(block, &mut |s| {
-            f(s);
-            stmt_calls(p, s, &mut callees);
-        });
+        let callees = own(self.p, block, f);
         self.enter(callees, f);
     }
 
@@ -153,10 +154,24 @@ impl<'p, 'f> Reach<'p, 'f> {
         self.enter(callees, f);
     }
 
+    /// Each of `callees`' bodies in turn, each body's own callees entered
+    /// before the next, depth first. A loop over a stack of the bodies the
+    /// walk is inside, not a recursion: a chain of calls is as long as the
+    /// program, and a frame a call overflowed the test thread's stack on a
+    /// chain of 4000 procs (leaf `xskPjX`).
     fn enter(&mut self, callees: Vec<CallableId>, f: &mut dyn FnMut(&ast::Stmt)) {
         let p = self.p;
-        for id in callees {
-            if self.chain.contains(&id) {
+        // Each entered body's callees still to enter, and that body's
+        // callable (None for `callees` themselves).
+        let mut stack = vec![(callees.into_iter(), None::<CallableId>)];
+        while let Some((rest, _)) = stack.last_mut() {
+            let Some(id) = rest.next() else {
+                if let Some((_, Some(done))) = stack.pop() {
+                    self.on_chain[done.index()] = false;
+                }
+                continue;
+            };
+            if self.on_chain[id.index()] {
                 continue;
             }
             let decl = &p.callables[id.index()];
@@ -166,11 +181,22 @@ impl<'p, 'f> Reach<'p, 'f> {
                 }
                 self.entered[id.index()] = true;
             }
-            self.chain.push(id);
-            self.walk(&decl.body.block, f);
-            self.chain.pop();
+            self.on_chain[id.index()] = true;
+            let next = own(p, &decl.body.block, f);
+            stack.push((next.into_iter(), Some(id)));
         }
     }
+}
+
+/// Each statement of `block` and its nested blocks, given to `f` in
+/// order, and the callables their own expressions call, in order.
+fn own(p: &ast::Program, block: &ast::Block, f: &mut dyn FnMut(&ast::Stmt)) -> Vec<CallableId> {
+    let mut callees = Vec::new();
+    visit(block, &mut |s| {
+        f(s);
+        stmt_calls(p, s, &mut callees);
+    });
+    callees
 }
 
 /// The callables a statement's own expressions call (not its nested

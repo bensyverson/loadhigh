@@ -141,3 +141,62 @@ fn a_text_on_fixed_in_a_proc_a_scene_with_no_rows_runs_is_refused_at_any_row() {
         ]
     );
 }
+
+// ---- the walk over the code scenes run (leaf `xskPjX`) ---------------------
+
+/// How long the chains below are: past the depth a walk that recursed
+/// through calls could take on the test thread's 2 MiB stack.
+const CHAIN: usize = 6000;
+
+/// Procs `p0` to `p{CHAIN}`, each calling the next, the last drawing a
+/// text at row 3 on line `3 * CHAIN + 2`.
+fn proc_chain() -> String {
+    let mut s = String::new();
+    for i in 0..CHAIN {
+        s.push_str(&format!("proc p{i}() {{\n  p{}()\n}}\n", i + 1));
+    }
+    s.push_str(&format!("proc p{CHAIN}() {{\n  text \"X\" at (0, 3)\n}}\n"));
+    s
+}
+
+#[test]
+fn a_text_at_the_end_of_a_long_chain_of_calls_is_refused() {
+    let src = format!("{}{}start S\n", proc_chain(), box_scene("S", "  p0()\n"));
+    assert_eq!(
+        all(&src),
+        [format!(
+            "t.ldh:{}:19 D-FIXED-ROW-UNDECLARED: text at row 3 is on the fixed layer, outside the rows scene S declares (rows 14 to 17), so it never shows",
+            3 * CHAIN + 2
+        )]
+    );
+}
+
+/// A scene whose box is at rows 0 to 3, so row 15 is none of its rows.
+fn top_box_scene(name: &str, body: &str) -> String {
+    format!("scene {name} {{\n  messages rows 4 at row 0\n  wait 1\n{body}  loop {{ yield }}\n}}\n")
+}
+
+#[test]
+fn an_actor_and_a_proc_two_scenes_of_different_rows_run_are_judged_by_each() {
+    // Scene S shows row 15, T does not, and U (S's rows again) does: each
+    // draw is refused once, naming T.
+    let src = format!(
+        "proc banner() {{\n  text \"X\" at (0, 15)\n}}\nactor A 8x8 {{\n  text \"Y\" at (0, 15)\n  banner()\n  loop {{ yield }}\n}}\n{}{}{}start S\n",
+        box_scene(
+            "S",
+            "  spawn A(pos: (0, 0))\n  banner()\n  on press a {\n    goto T\n  }\n"
+        ),
+        top_box_scene(
+            "T",
+            "  spawn A(pos: (0, 0))\n  on press a {\n    goto U\n  }\n"
+        ),
+        box_scene("U", "  spawn A(pos: (0, 0))\n  banner()\n"),
+    );
+    assert_eq!(
+        all(&src),
+        [
+            "t.ldh:2:19 D-FIXED-ROW-UNDECLARED: text at row 15 is on the fixed layer, outside the rows scene T declares (rows 0 to 3), so it never shows",
+            "t.ldh:5:19 D-FIXED-ROW-UNDECLARED: text at row 15 is on the fixed layer, outside the rows scene T declares (rows 0 to 3), so it never shows",
+        ]
+    );
+}

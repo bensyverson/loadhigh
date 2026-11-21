@@ -52,6 +52,13 @@ pub fn missing_glyphs(checked: &Checked<'_>, fonts: &[FontArt]) -> Vec<Diagnosti
         found: Vec::new(),
     };
     let spawns = Spawns::new(typed);
+    let never = |_: &ast::CallableDecl| false;
+    // By box font: the walk of the code the scenes with that box run, and
+    // by kind whether it has walked the kind's code. A callable or a kind
+    // is judged once per box font, not once per scene: a second scene
+    // with the same box finds the same glyphs (rv171's 2000 scenes each
+    // holding one actor once re-walked its code per scene: leaf `xskPjX`).
+    let mut boxes: HashMap<Option<AssetId>, (Reach<'_, '_>, Vec<bool>)> = HashMap::new();
     for (i, s) in typed.scenes.iter().enumerate() {
         let box_font = s
             .settings
@@ -61,8 +68,9 @@ pub fn missing_glyphs(checked: &Checked<'_>, fonts: &[FontArt]) -> Vec<Diagnosti
                 _ => None,
             })
             .unwrap_or(game);
-        // Each callable once per scene: its says take this scene's box.
-        let mut reach = Reach::new(typed, &|_| false);
+        let (reach, walked) = boxes
+            .entry(box_font)
+            .or_insert_with(|| (Reach::new(typed, &never), vec![false; typed.kinds.len()]));
         let mut judge = |st: &ast::Stmt| walk.stmt(st, Some(box_font));
         reach.walk(&s.script.block, &mut judge);
         for h in &s.handlers {
@@ -76,6 +84,9 @@ pub fn missing_glyphs(checked: &Checked<'_>, fonts: &[FontArt]) -> Vec<Diagnosti
         kinds.sort();
         kinds.dedup();
         for k in kinds {
+            if std::mem::replace(&mut walked[k.index()], true) {
+                continue;
+            }
             let k = &typed.kinds[k.index()];
             reach.walk(&k.script.block, &mut judge);
             for h in &k.handlers {

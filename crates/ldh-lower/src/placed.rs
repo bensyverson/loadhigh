@@ -69,16 +69,29 @@ pub(crate) fn placed_set(m: &Model<'_>) -> Vec<bool> {
             found
         })
         .collect();
+    // Whether each callable reaches a direct one through any chain of
+    // calls: one walk back from the direct ones along the calls, not a
+    // walk of every callee per proc, which went quadratic on a chain
+    // (leaf `xskPjX`).
+    let mut callers: Vec<Vec<usize>> = vec![Vec::new(); p.callables.len()];
+    for (id, c) in p.callables.iter().enumerate() {
+        for x in ldh_ir::reach::direct_callees(p, &c.body.block) {
+            callers[x.index()].push(id);
+        }
+    }
+    let mut reaches = direct.clone();
+    let mut todo: Vec<usize> = (0..direct.len()).filter(|&id| direct[id]).collect();
+    while let Some(x) = todo.pop() {
+        for &caller in &callers[x] {
+            if !std::mem::replace(&mut reaches[caller], true) {
+                todo.push(caller);
+            }
+        }
+    }
     p.callables
         .iter()
-        .enumerate()
-        .map(|(id, c)| {
-            c.kind == CallableKind::Proc
-                && (direct[id]
-                    || ldh_ir::reach::reached_callables(p, &c.body.block)
-                        .iter()
-                        .any(|x| direct[x.index()]))
-        })
+        .zip(reaches)
+        .map(|(c, r)| c.kind == CallableKind::Proc && r)
         .collect()
 }
 

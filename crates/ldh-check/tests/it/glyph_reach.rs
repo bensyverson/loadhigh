@@ -268,3 +268,57 @@ fn a_task_no_scene_runs_is_judged_by_no_box() {
         boxed("")
     ));
 }
+
+// ---- the walk over the code scenes run (leaf `xskPjX`) ---------------------
+
+/// How long the chains below are: past the depth a walk that recursed
+/// through calls could take on the test thread's 2 MiB stack.
+const CHAIN: usize = 6000;
+
+#[test]
+fn a_say_at_the_end_of_a_long_chain_of_tasks_takes_the_scenes_box() {
+    let mut src = String::new();
+    for i in 0..CHAIN {
+        src.push_str(&format!("task t{i}() {{\n  await t{}()\n}}\n", i + 1));
+    }
+    src.push_str(&format!("task t{CHAIN}() {{\n  await say \"QI\"\n}}\n"));
+    src.push_str(&boxed("  await t0()\n"));
+    assert_eq!(
+        missing(&src),
+        [format!(
+            "{}:13 'Q' (U+0051) is not in font talk",
+            3 * CHAIN + 6
+        )]
+    );
+}
+
+#[test]
+fn a_parameter_passed_down_a_long_chain_is_judged_at_the_first_call() {
+    // Each proc is declared before the one it passes the text on to.
+    let mut src = String::new();
+    for i in 0..CHAIN {
+        src.push_str(&format!("proc p{i}(t: text) {{\n  p{}(t)\n}}\n", i + 1));
+    }
+    src.push_str(&format!("proc p{CHAIN}(t: text) {{\n  center(t, 1)\n}}\n"));
+    src.push_str(&plain("  p0(\"QI\")\n"));
+    assert_eq!(
+        missing(&src),
+        [format!(
+            "{}:6 'Q' (U+0051) is not in font big",
+            3 * CHAIN + 9
+        )]
+    );
+}
+
+#[test]
+fn an_actor_two_scenes_hold_is_judged_against_each_box_font() {
+    let src = "actor A 8x8 {\n  await say \"QW\"\n}\nscene S {\n  messages rows 4 at row 14 font talk\n  spawn A(pos: (0, 0))\n  goto T\n}\nscene T {\n  messages rows 4 at row 14 font big\n  spawn A(pos: (0, 0))\n  goto U\n}\nscene U {\n  messages rows 4 at row 14 font talk\n  spawn A(pos: (0, 0))\n  loop { yield }\n}\nstart S\n";
+    assert_eq!(
+        missing(src),
+        [
+            "6:13 'Q' (U+0051) is not in font talk",
+            "6:13 'Q' (U+0051) is not in font big",
+            "6:13 'W' (U+0057) is not in font big",
+        ]
+    );
+}

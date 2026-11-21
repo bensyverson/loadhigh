@@ -193,12 +193,16 @@ pub(crate) type ParamDraws = HashMap<(CallableId, ParamIx), HashSet<Drawn>>;
 /// game font is `game`.
 pub(crate) fn param_draws(p: &ast::Program, game: Option<AssetId>) -> ParamDraws {
     let mut draws = ParamDraws::new();
-    // Each pass carries a parameter's fonts one call further up a chain;
-    // the call graph is acyclic (04 §5), so the chains end.
+    let order = callees_first(p, game);
+    // Each pass carries a parameter's fonts up every chain of calls: the
+    // call graph is acyclic (04 §5) and `order` puts each callable after
+    // its callees, so the first pass settles them and the second finds no
+    // change (passes in declaration order once took one per link of a
+    // chain: leaf `xskPjX`). A refused program's cycle settles in more.
     for _ in 0..=p.callables.len() {
         let mut changed = false;
-        for (i, c) in p.callables.iter().enumerate() {
-            let id = CallableId(i as u32);
+        for &id in &order {
+            let c = &p.callables[id.index()];
             let mut found: Vec<(ParamIx, Drawn)> = Vec::new();
             visit(&c.body.block, &mut |s| {
                 sites(s, game, &mut |site| match site {
@@ -230,6 +234,51 @@ pub(crate) fn param_draws(p: &ast::Program, game: Option<AssetId>) -> ParamDraws
         }
     }
     draws
+}
+
+/// Every callable of `p`, each after the callables it passes a value to
+/// (where a cycle lets it, which only a refused program has): a depth-first
+/// post-order over the calls `sites` finds, kept on a stack of its own, not
+/// the thread's, since a chain of calls is as long as the program.
+fn callees_first(p: &ast::Program, game: Option<AssetId>) -> Vec<CallableId> {
+    let callees: Vec<Vec<CallableId>> = p
+        .callables
+        .iter()
+        .map(|c| {
+            let mut out = Vec::new();
+            visit(&c.body.block, &mut |s| {
+                sites(s, game, &mut |site| {
+                    if let Site::Arg(callee, _, _) = site {
+                        out.push(callee);
+                    }
+                })
+            });
+            out
+        })
+        .collect();
+    let mut placed = vec![false; p.callables.len()];
+    let mut order = Vec::with_capacity(p.callables.len());
+    for root in 0..p.callables.len() {
+        if placed[root] {
+            continue;
+        }
+        placed[root] = true;
+        // Each callable entered, and how many of its callees are seen.
+        let mut stack = vec![(root, 0usize)];
+        while let Some((at, next)) = stack.last_mut() {
+            let Some(&callee) = callees[*at].get(*next) else {
+                order.push(CallableId(*at as u32));
+                stack.pop();
+                continue;
+            };
+            *next += 1;
+            if !placed[callee.index()] {
+                placed[callee.index()] = true;
+                stack.push((callee.index(), 0));
+            }
+        }
+    }
+    order
 }
 
 /// A place statement code draws a text, or passes one on.
