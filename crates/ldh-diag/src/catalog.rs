@@ -306,7 +306,7 @@ catalog! {
         [("access", "Ball.pos.y read (or Ball.rest written)"), ("owner", "actor Paddle"), ("kind", "Ball")];
     NotSingleKind = "D-NOT-SINGLE-KIND", Never,
         "{kind}.{field}: {kind} has pool {pool}, so {kind} names no one actor",
-        "iterate the pool, or use {pool}.first",
+        "iterate the pool, or unwrap its first: if let p = {pool}.first",
         [("kind", "Paddle"), ("field", "pos"), ("pool", "paddles")],
         also "{test}: {kind} has pool {pool}, so {kind} names no one actor",
         [("test", "let Paddle"), ("kind", "Paddle"), ("pool", "paddles")];

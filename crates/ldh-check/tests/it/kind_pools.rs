@@ -47,7 +47,7 @@ const ORDERS: [[&str; 2]; 2] = [["lefts", "rights"], ["rights", "lefts"]];
 /// D-NOT-SINGLE-KIND's message and remedy, naming `pool`.
 fn not_single(at: &str, head: &str, pool: &str) -> String {
     format!(
-        "D-NOT-SINGLE-KIND [{at}] {head}: Paddle has pool {pool}, so Paddle names no one actor | iterate the pool, or use {pool}.first"
+        "D-NOT-SINGLE-KIND [{at}] {head}: Paddle has pool {pool}, so Paddle names no one actor | iterate the pool, or unwrap its first: if let p = {pool}.first"
     )
 }
 

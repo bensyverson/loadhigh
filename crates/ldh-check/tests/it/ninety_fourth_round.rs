@@ -39,7 +39,7 @@ fn a_pooled_kinds_field_through_its_name_names_no_one_actor() {
     let d = all(src);
     assert!(
         d.iter().any(|d| d.ends_with(
-            "Paddle.pos: Paddle has pool paddles, so Paddle names no one actor | iterate the pool, or use paddles.first"
+            "Paddle.pos: Paddle has pool paddles, so Paddle names no one actor | iterate the pool, or unwrap its first: if let p = paddles.first"
         )),
         "{d:?}"
     );
