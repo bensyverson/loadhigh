@@ -200,6 +200,52 @@ fn a_none_test_on_a_parameter_is_flagged_but_on_a_field_is_not() {
     silent(&field, "L-NONE-TEST");
 }
 
+/// `src` with each suggestion of `d` applied.
+fn suggested(src: &str, d: &ldh_diag::Diagnostic) -> String {
+    let mut out = src.to_owned();
+    let mut edits = d.suggestions.clone();
+    edits.sort_by_key(|e| std::cmp::Reverse(e.span.start));
+    for e in edits {
+        assert_eq!(&out[e.span.start..e.span.end], e.old);
+        out.replace_range(e.span.start..e.span.end, &e.replacement);
+    }
+    out
+}
+
+/// Optional chaining's P13 (rulings ▸ Fifty-first round 16): a block that
+/// is one write or one call through `b` is offered as that statement
+/// through `?.`, a suggestion, never an automatic fix.
+#[test]
+fn a_block_of_one_write_through_the_name_is_offered_as_a_chain() {
+    let src = tester("  if b != none {\n    b?.vx = 1\n  }\n");
+    let d = one(&src, "L-NONE-TEST");
+    assert!(d.fixes.is_empty(), "{d:#?}");
+    let after = suggested(&src, &d);
+    assert!(after.contains("\n  b?.vx = 1\n  wait 1\n"), "{after}");
+    // The chain checks, and is not flagged again.
+    silent(&after, "L-NONE-TEST");
+    // A ring call through the name, too.
+    let call = format!(
+        "{GAME}actor Ball 8x8 {{\n  hist: ring<u8, 4>\n}}\npool balls: Ball[2]\nscene S {{\n  let b = spawn Ball() in balls\n  if b != none {{\n    b?.hist.push(3)\n  }}\n  wait 1\n}}\nstart S\n"
+    );
+    let d = one(&call, "L-NONE-TEST");
+    let after = suggested(&call, &d);
+    assert!(after.contains("\n  b?.hist.push(3)\n  wait 1\n"), "{after}");
+    silent(&after, "L-NONE-TEST");
+}
+
+#[test]
+fn a_longer_block_or_an_else_is_not_offered_as_a_chain() {
+    let two = tester("  if b != none {\n    b?.vx = 1\n    b?.vx += 1\n  }\n");
+    assert!(one(&two, "L-NONE-TEST").suggestions.is_empty());
+    let other = tester("  if b != none {\n    b?.vx = 1\n  } else {\n    wait 2\n  }\n");
+    assert!(one(&other, "L-NONE-TEST").suggestions.is_empty());
+    // A write that is not through the name keeps the `if let` fix alone.
+    let plain = tester("  var n: u8 = 0\n  if b != none {\n    n = 1\n  }\n  n += 1\n");
+    let d = one(&plain, "L-NONE-TEST");
+    assert!(d.suggestions.is_empty() && !d.fixes.is_empty(), "{d:#?}");
+}
+
 #[test]
 fn the_fix_is_withheld_where_the_block_reassigns_the_name() {
     let src = format!(

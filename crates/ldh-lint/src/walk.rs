@@ -9,7 +9,7 @@ use ldh_ir::ast::{
     Trigger, Wait, WaitFor,
 };
 
-pub use crate::units::{Owner, Unit, declarations, units};
+pub use crate::units::{Owner, Unit, declarations, handler_name, units};
 
 /// What a walk reports. Each method's default does nothing.
 pub trait Visit<'a> {
@@ -346,5 +346,27 @@ pub fn expr<'a>(e: &'a Expr, v: &mut impl Visit<'a>) {
         }
         ExprKind::Spawn(s) => spawn(s, v),
         ExprKind::Await(w) => wait(w, v),
+    }
+}
+
+/// The blocks directly inside a statement.
+pub fn sub_blocks(s: &Stmt) -> Vec<&Block> {
+    match &s.kind {
+        StmtKind::If {
+            then, otherwise, ..
+        } => std::iter::once(then).chain(otherwise.as_ref()).collect(),
+        StmtKind::Guard { otherwise, .. } => vec![otherwise],
+        StmtKind::Match { arms, .. } => arms.iter().map(|a| &a.body).collect(),
+        StmtKind::While { body, .. }
+        | StmtKind::Repeat { body, .. }
+        | StmtKind::For { body, .. }
+        | StmtKind::Cut { body, .. }
+        | StmtKind::Suspend { body, .. }
+        | StmtKind::AllowTear(body) => vec![body],
+        StmtKind::Race { branches, finally } | StmtKind::Par { branches, finally } => {
+            branches.iter().chain(finally.as_ref()).collect()
+        }
+        StmtKind::Spawn { otherwise, .. } => otherwise.iter().collect(),
+        _ => Vec::new(),
     }
 }

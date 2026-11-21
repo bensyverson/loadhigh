@@ -22,17 +22,26 @@
     clippy::disallowed_types
 )]
 
+mod counter_wrap;
 mod ctx;
 mod divide_in_loop;
+mod every_await;
+mod handler_waits;
 mod hardcoded_map;
+mod hit_edge;
+mod kill_after_await;
 mod long_file;
 mod none_test;
+mod owned;
 mod save_without_has;
 mod shared_cursor;
+mod spawn_order;
 mod text_on_bg;
 mod units;
 mod unused;
 mod var_never_mutated;
+mod var_reset;
+mod wait_in_loop;
 mod walk;
 mod word_wider;
 
@@ -148,6 +157,14 @@ pub fn lint(parses: &[Parse], typed: &Program) -> Vec<Diagnostic> {
     out.extend(divide_in_loop::check(&cx));
     out.extend(none_test::check(&cx));
     out.extend(word_wider::check(&cx));
+    out.extend(handler_waits::check(&cx));
+    out.extend(kill_after_await::check(&cx));
+    out.extend(hit_edge::check(&cx));
+    out.extend(counter_wrap::check(&cx));
+    out.extend(every_await::check(&cx));
+    out.extend(var_reset::check(&cx));
+    out.extend(wait_in_loop::check(&cx));
+    out.extend(spawn_order::check(&cx));
     out
 }
 

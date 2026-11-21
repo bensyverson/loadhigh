@@ -7,7 +7,7 @@ use crate::Ctx;
 use crate::walk::{Visit, expr};
 
 /// What a body belongs to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Owner {
     Kind(KindId),
     Scene(SceneId),
@@ -104,8 +104,20 @@ pub fn units<'a>(cx: &Ctx<'a>) -> Vec<Unit<'a>> {
     out
 }
 
+/// A handler as a message names it: its head without an `on hit`
+/// binder, `on hit Shot` for `on hit Shot as s` (08's L-COUNTER-WRAP and
+/// L-HANDLER-WAITS examples).
+pub fn handler_name(cx: &Ctx<'_>, h: &Handler) -> String {
+    let head = handler_head(cx, h);
+    let mut words: Vec<&str> = head.split(' ').collect();
+    if matches!(words.as_slice(), ["on", "hit", _, "as", _, ..]) {
+        words.drain(3..5);
+    }
+    words.join(" ")
+}
+
 /// A handler's head as written, `on hit Slime` or `every frame when !dead`.
-fn handler_head(cx: &Ctx<'_>, h: &Handler) -> String {
+pub fn handler_head(cx: &Ctx<'_>, h: &Handler) -> String {
     let text = cx.text(h.origin);
     let head = text.split('{').next().unwrap_or(text);
     head.split_whitespace().collect::<Vec<_>>().join(" ")

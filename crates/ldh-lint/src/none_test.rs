@@ -15,6 +15,9 @@
 //! `guard let` ends) assigns `b`, which makes it a `let` (Seventy-eighth
 //! round 1), reads it through `?.` or `??`, or compares it with `none`
 //! again, which the unwrapped name refuses (D-NEVER-NONE); the lint stays.
+//! Where that withheld block, with no `else`, is one write or one call
+//! through `b` (`b?.f = v`), the lint suggests the statement alone for the
+//! whole `if` (optional chaining's P13): a suggestion, never a fix.
 //! Every body the author wrote, at any depth.
 
 use ldh_diag::{Code, Diagnostic};
@@ -77,28 +80,6 @@ impl<'a> Visit<'a> for Uses {
     }
 }
 
-/// The blocks directly inside a statement.
-fn sub_blocks(s: &Stmt) -> Vec<&Block> {
-    match &s.kind {
-        StmtKind::If {
-            then, otherwise, ..
-        } => std::iter::once(then).chain(otherwise.as_ref()).collect(),
-        StmtKind::Guard { otherwise, .. } => vec![otherwise],
-        StmtKind::Match { arms, .. } => arms.iter().map(|a| &a.body).collect(),
-        StmtKind::While { body, .. }
-        | StmtKind::Repeat { body, .. }
-        | StmtKind::For { body, .. }
-        | StmtKind::Cut { body, .. }
-        | StmtKind::Suspend { body, .. }
-        | StmtKind::AllowTear(body) => vec![body],
-        StmtKind::Race { branches, finally } | StmtKind::Par { branches, finally } => {
-            branches.iter().chain(finally.as_ref()).collect()
-        }
-        StmtKind::Spawn { otherwise, .. } => otherwise.iter().collect(),
-        _ => Vec::new(),
-    }
-}
-
 /// Every `if` in `block` at any depth, with the statements after it in
 /// its own block.
 fn ifs<'a>(block: &'a Block, out: &mut Vec<(&'a Stmt, &'a [Stmt])>) {
@@ -106,7 +87,7 @@ fn ifs<'a>(block: &'a Block, out: &mut Vec<(&'a Stmt, &'a [Stmt])>) {
         if matches!(s.kind, StmtKind::If { .. }) {
             out.push((s, &block[i + 1..]));
         }
-        for b in sub_blocks(s) {
+        for b in walk::sub_blocks(s) {
             ifs(b, out);
         }
     }
@@ -138,6 +119,27 @@ fn none_test(e: &Expr) -> Option<(BinOp, &Expr)> {
     };
     let local = matches!(named.kind, ExprKind::Name(Name::Local(_) | Name::Param(_)));
     (local && matches!(named.ty, Type::Optional(_))).then_some((*op, named))
+}
+
+/// Optional chaining's P13 (rulings ▸ Fifty-first round 16): the text of
+/// the one statement of an `if b != none` block with no `else`, when it is
+/// a write or a call through `b` (`b?.f = v`, `b?.hist.push(3)`), which
+/// does nothing when `b` is none and so stands for the whole `if`.
+fn chained<'a>(
+    cx: &Ctx<'a>,
+    uses: &Uses,
+    then: &Block,
+    otherwise: &Option<Block>,
+) -> Option<&'a str> {
+    let ([only], None) = (then.as_slice(), otherwise) else {
+        return None;
+    };
+    let StmtKind::If { clauses, .. } = &only.kind else {
+        return None;
+    };
+    let through = only.origin.sugar == Some(Sugar::ChainWrite)
+        && matches!(clauses.first(), Some(Clause::Let { value, .. }) if uses.names(value));
+    (through && cx.own(only.origin)).then(|| cx.text(only.origin).trim())
 }
 
 fn leaves(b: &Block) -> bool {
@@ -194,7 +196,12 @@ fn judge(cx: &Ctx<'_>, s: &Stmt, after: &[Stmt]) -> Option<Diagnostic> {
             walk::block(then, &mut uses);
             let d = cx.diag(Code::NoneTest, cond.origin, &[("name", text)]);
             if uses.found {
-                return Some(d);
+                return Some(match chained(cx, &uses, then, otherwise) {
+                    Some(chain) => d
+                        .with_suggestion(cx.span(s.origin), cx.text(s.origin), chain)
+                        .expect("a statement's edit"),
+                    None => d,
+                });
             }
             Some(
                 d.with_fix(at, cx.text(cond.origin), format!("let {text}"))
