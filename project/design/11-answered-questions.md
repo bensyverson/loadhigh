@@ -2393,3 +2393,39 @@ The Hundred-twenty-second round asked for "two fonts (Misaki for Japanese, a Lat
 > **Ruled 2026-11-20** ([rulings ▸ Hundred-twenty-fourth round 5](../2026-11-07-rulings-design-review.md)): yes, as recommended: U+FF01, U+FF1F, U+FF0C, U+FF0E, U+FF1A and U+FF1B join the closing row.
 
 05 ▸ Line breaking's closing row lists `. , ; : ! ? ) ] » ” ’ …`, `。 、 」 』 ）` and the small kana, so the ASCII `!` and `?` never start a line, but the full-width `！` (U+FF01) and `？` (U+FF1F), which Japanese text writes, are class `other`, and the pair table breaks between a kana and an `other`: when a line of kana fills the box exactly, the next line starts with `！`, which kinsoku forbids (seen on the interpreter with Misaki, `あいうおかがくさしじすそただっつてで！`, 18 kana to a 144 px line; the ROM's wrapper takes its classes from the same `ldh_tables::break_class`). The full-width `，` `．` `：` `；` are the same. The rest of the minimal kinsoku rule is built (ldh-tables linebreak.rs): `。`, `、`, `」`, the small kana and `ー` never start a line, `「` never ends one, and a word of kana wider than the box breaks between any two kana, so Japanese with no spaces wraps without L-WORD-WIDER-THAN-BOX. **Recommendation:** add U+FF01, U+FF1F, U+FF0C, U+FF0E, U+FF1A and U+FF1B to the closing row (one line in `CLOSING`, both executors at once), as the full-width forms of punctuation the row already holds.
+
+### 987. Should a menu clear a say's ▼ from the box's last row? (found 2026-11-20, leaf `ZDgMee`, review rv213 F4) — ruled 2026-11-21
+
+> **Ruled 2026-11-21** ([rulings ▸ Hundred-twenty-fifth round 1](../2026-11-07-rulings-design-review.md)): (b), as recommended: the say's last page's A blanks ▼; 04 §7, Revision 1250.
+
+04 §9 ▸ `menu` says a menu "blanks each row of the message box its items take before drawing them, so a say's leftover letters never stand beside its items"; a row the items do not take is left as it is. A finished say leaves its last page in the box, ▼ in column 19 of the box's last row, so a menu of fewer items than the box has rows, which is the common case after a say (the adventure's three-item room menus and two-item YES/NO in a four-row box), shows a stale ▼ under its items, which reads as "press A to go on". Both executors agree (`ldh run --shot` after the adventure's gate say and its menu; the ROM's screen compare of A6's `a2-menu-ja.png`, owned tiles' pixels included, passes). A game can only work around it: `clear(fixed)` before the menu (ROM0 the adventure is short of, and it clears a HUD too), or a menu as tall as the box.
+
+- **(a) As built:** a menu blanks only its items' rows; ▼ stays until the next say.
+- **(b) A say's wait ends by blanking its ▼** (one cell, both executors): the box keeps the last page's letters, the leftover a menu blanks, but no marker that asks for a press no longer awaited.
+- **(c) A menu in a box scene blanks every box row**, not only its items': no leftover letters at all beside a menu.
+
+**Recommendation: (b)**, since ▼ means "A goes on" and that is false once the say has ended, whatever runs next (a menu, a `text`, a wait); it costs one cell's write, and leaves 04's menu rule as it is.
+
+### 990. How does `ldh fix --rev` name the file it guards? (found 2026-11-20, leaf `RMwCla`) — ruled 2026-11-21
+
+> **Ruled 2026-11-21** ([rulings ▸ Hundred-twenty-fifth round 2](../2026-11-07-rulings-design-review.md)): (a), as built, and `ldh fmt --rev` the same when it is built.
+
+07 ▸ Verbs writes `fix [path] … [--rev h]`, and 07 ▸ Revisions says `fix` and `fmt` "accept `--rev` per file and refuse with exit 3 only for a file that changed". A bare hash names no file: in a game folder ldh cannot tell which file the agent read at that rev, and a folder is how `ldh fix` is mostly run (one file of a game checked alone is refused for the names the other files declare). Built as (a), the conservative reading: a file the agent did not name is not guarded, and any guarded file that changed stops the whole run with nothing written.
+
+- **(a) `--rev FILE=h-…`, repeatable, or a bare `h-…` when PATH is one file**, as built; a rev naming no file of the game is exit 2, a changed file exit 3 (`rev_mismatch`, gbcli's code) and nothing is written.
+- **(b) A bare `h-…` only, matched against every file**: refused unless some file has it now; it cannot say which file changed, and it guards nothing in the others.
+- **(c) As (a), but a changed file only drops its own edits**, the others written: closer to "refuse … only for a file that changed", but a fix's edits can span files (D-TASK-NEVER-WAITS deletes the `await` at each call), so a change half in a guarded file would have to be dropped whole.
+
+**Recommendation: (a)**, and `ldh fmt --rev` (not built) the same when it is.
+
+### 991. When does a fix "introduce a new error"? (found 2026-11-20, leaf `RMwCla`) — ruled 2026-11-21
+
+> **Ruled 2026-11-21** ([rulings ▸ Hundred-twenty-fifth round 3](../2026-11-07-rulings-design-review.md)): (a), as built.
+
+08 ▸ `ldh fix` refuses "a fix whose re-check introduces a new error". An edit moves every span after it, and a message that cites a line (`declared at :5`) changes when an edit adds a line, so errors cannot be matched by place or by message. Built as (a): with the change, some file has more errors of some code than it had without it.
+
+- **(a) More errors of a code in a file**, as built: an edit that removes one D-X and adds another D-X in the same file passes unnoticed, a case no fix in the catalog is known to make.
+- **(b) Any error whose code and message, with line numbers taken out, is new**: catches (a)'s miss, at the cost of a message-shaped key that a reworded catalog row can move.
+- **(c) Any error at all after the fix in a span the fix touched**: closest to "the fix's own fault", but a fix that leaves an unrelated error standing beside it would be refused.
+
+**Recommendation: (a)** until a fix is found that trades one error for another of its code.

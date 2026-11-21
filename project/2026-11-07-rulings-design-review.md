@@ -1292,3 +1292,9 @@ On [handoff 64](2026-11-20-handoff-64.md) ▸ Waiting on Ben.
 3. **D-NO-RETURN covers a `task` with a result** (question 984 (a)), as built: "it should probably have the same rules."
 4. **A text draws in its box's or statement's one font** (question 985 (a)): a game that switches languages gives each font both scripts, or puts each language in a scene of its own whose box names its font (`await say LINES[EN]` there is judged only for that element); no fallback font and no font picked at run time in edition 1.
 5. **The full-width `！ ？ ， ． ： ；` join 05's closing row** (question 986), as the full-width forms of punctuation the row holds, so none starts a line (ldh-tables `CLOSING`, both executors at once).
+
+## Hundred-twenty-fifth round: the say's ▼ and ldh fix's two readings (2026-11-21, seventy-third session)
+
+1. **A say's ▼ is blanked when its last wait ends** (question 987 (b)): ▼ means "A goes on", which is false once the say has ended, so the say's last page's A blanks ▼'s cell, on both executors; the page's letters stay for a menu to blank as 04 §9 says, and the menu rule is unchanged. Ben: "we erase the down arrow if there's no more."
+2. **`ldh fix --rev` names its file** (question 990 (a)), as built: `--rev FILE=h-…`, repeatable, or a bare `h-…` when PATH is one file; a rev naming no file of the game is exit 2, a changed file exit 3 and nothing is written. `ldh fmt --rev` takes the same form when it is built. Ben: "(a) sounds fine."
+3. **A fix introduces a new error when some file has more errors of some code after it than before** (question 991 (a)), as built, until a fix is found that trades one error for another of its code.
