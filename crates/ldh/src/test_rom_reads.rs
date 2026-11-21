@@ -35,6 +35,8 @@ pub(crate) struct Facts {
     /// Each map, by index in `maps`: the scenes that show it, in whose
     /// arm of the union a `ram` map's shadow lives.
     shown_in: Vec<Vec<String>>,
+    /// The tiles texts in a variable font own.
+    owned: Option<lir::OwnedTiles>,
 }
 
 impl Facts {
@@ -78,6 +80,7 @@ impl Facts {
             maps: lir.maps.clone(),
             tilesets,
             shown_in,
+            owned: lir.owned,
         }
     }
 
@@ -161,10 +164,19 @@ impl Facts {
             Some(Cell::Picture { .. }) => {
                 Err("a `blit` picture, which the ROM side does not compare yet".into())
             }
-            Some(Cell::Owned(_)) => {
-                Err("a variable font's owned tile, which the ROM does not build yet".into())
-            }
+            Some(Cell::Owned(n)) => self
+                .owned_tile(n)
+                .ok_or_else(|| format!("owned tile {n}, which the ROM has none of")),
         }
+    }
+
+    /// The tile owned tile `n` of a text in a variable font is on the ROM
+    /// (ldh-lower var_says.rs ▸ owned): right after the glyphs.
+    pub(crate) fn owned_tile(&self, n: u16) -> Option<u8> {
+        let o = self.owned?;
+        (n < o.len)
+            .then(|| u8::try_from(o.first + n).ok())
+            .flatten()
     }
 
     /// The tile kind map `name`'s cell (`col`, `row`) holds where the ROM
@@ -219,6 +231,12 @@ impl Facts {
 pub(crate) fn at(vram: &[u8], address: u16) -> Option<u8> {
     vram.get(usize::from(address.checked_sub(MAPS)?)).copied()
 }
+/// `bytes` as `$xx` pairs, for a divergence's sides.
+pub(crate) fn hex_bytes(bytes: &[u8]) -> String {
+    let b: Vec<String> = bytes.iter().map(|b| format!("{b:02X}")).collect();
+    format!("${}", b.join(" "))
+}
+
 /// The interpreter's answer `value` to `path` against the ROM's.
 pub(crate) fn agree(tick: u32, path: &str, value: bool, rom: bool) -> Result<(), RomOutcome> {
     if value == rom {

@@ -68,6 +68,14 @@ pub(crate) struct Literals {
     /// Each `say` of a stored text's wait site and origin
     /// (stored_says.rs ▸ fill_stored_says).
     pub say_origins: Vec<(usize, Origin)>,
+    /// The converted fonts the host gave the lowering, a variable font's
+    /// widths read from them (var_says.rs).
+    pub var_art: Vec<ldh_ir::lir::FontArt>,
+    /// Each variable font a say types in, by name, and the characters its
+    /// says type, glyph index i + 1 at `i` (var_says.rs).
+    pub var_glyphs: Vec<(String, Vec<char>)>,
+    /// The most rows a message box in a variable font has.
+    pub var_rows: u8,
 }
 
 impl Literals {

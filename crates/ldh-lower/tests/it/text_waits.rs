@@ -89,7 +89,7 @@ fn says(p: &ldh_ir::lir::Program) -> Vec<&ldh_ir::lir::SayWait> {
         .iter()
         .filter_map(|w| match &w.run {
             TextWaitRun::Say(s) => Some(s),
-            TextWaitRun::Menu(_) => None,
+            TextWaitRun::Menu(_) | TextWaitRun::VarSay(_) => None,
         })
         .collect()
 }

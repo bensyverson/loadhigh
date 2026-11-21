@@ -193,9 +193,12 @@ start S
     );
 }
 
+/// Leaf Wd6vYo changed this test: a box in a variable font was refused
+/// until its say was built on the ROM; it now lowers to a site that types
+/// into owned tiles (var_says.rs has the rest).
 #[test]
-fn a_box_in_a_variable_font_is_refused() {
-    refused(
+fn a_box_in_a_variable_font_lowers_to_a_typed_say() {
+    let p = lowered(
         "font big variable from \"assets/fonts/big.yaff\"
 scene S {
   messages rows 4 at row 14 font big
@@ -203,8 +206,12 @@ scene S {
 }
 start S
 ",
-        "variable font",
     );
+    let TextWaitRun::VarSay(say) = &p.text_waits[0].run else {
+        panic!("a say in a variable font: {:?}", p.text_waits[0].run);
+    };
+    assert_eq!(say.rows.len(), 4);
+    assert_eq!(p.owned.map(|o| o.len), Some(80));
 }
 
 /// The art a host converted: each declared font's tiles are its used

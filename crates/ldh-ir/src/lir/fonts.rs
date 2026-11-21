@@ -46,3 +46,25 @@ pub struct FontRun {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub remap: Vec<(u8, u8)>,
 }
+
+/// A variable font's glyphs as the ROM's typer reads them (ldh-gb
+/// textvar.asm): glyph index 0 draws nothing and takes no room, and index
+/// i + 1 is `glyphs[i]`: a character the program's texts type in it, its
+/// width and its rows masked to that width, or width 0 and no rows where
+/// the font lacks it (gbcli's `set`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VarGlyphs {
+    /// The declaration's name.
+    pub name: String,
+    pub glyphs: Vec<(char, u8, [u8; 8])>,
+}
+
+/// The tiles texts in a variable font own (05 ▸ Variable fonts): owned
+/// tile n is tile `first + n`, right after the glyphs, so a program with
+/// no variable font places nothing differently. A message box's row r,
+/// column c is owned tile 20r + c.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OwnedTiles {
+    pub first: u16,
+    pub len: u16,
+}

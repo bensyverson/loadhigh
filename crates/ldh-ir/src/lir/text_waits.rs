@@ -12,6 +12,10 @@ use serde::{Deserialize, Serialize};
 /// state's layout).
 pub const TEXT_WAIT_STATE: u16 = 20;
 
+/// The bytes of the variable-font typer's block in work RAM, `wVarType`:
+/// its line buffer and its scratch (ldh-gb textvar.asm ▸ VB_*).
+pub const VAR_TYPE_BYTES: u16 = 193;
+
 /// One `await say`, `dialog` or `menu` site (one per lowering of it, so a
 /// task inlined twice has two).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,6 +38,30 @@ fn is_false(b: &bool) -> bool {
 pub enum TextWaitRun {
     Say(SayWait),
     Menu(MenuWait),
+    /// A `say` (or a `dialog` with no choice) in a message box declared
+    /// in a variable font.
+    VarSay(VarSayWait),
+}
+
+/// A `say` in a message box in a variable font (ldh-interp say.rs,
+/// vartype.rs; 05 ▸ Variable fonts): its text wrapped by its glyphs'
+/// widths and paged at compile time, each letter a glyph of
+/// [`super::Program::var_fonts`], typed on the ROM into the box's owned
+/// tiles ([`super::OwnedTiles`]) by ldh-gb textvar.asm.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VarSayWait {
+    /// Ticks a letter; 0 for `max`.
+    pub every: u8,
+    /// Each box row's first cell (column 0), top first: blanked to the
+    /// blank tile as a page starts, and the row line i types on.
+    pub rows: Vec<u16>,
+    /// The font's index in [`super::Program::var_fonts`].
+    pub font: usize,
+    /// Each page's lines, each line its letters as glyph indexes of the
+    /// font's table.
+    pub pages: Vec<Vec<Vec<u8>>>,
+    /// ▼'s glyph index (0, which draws nothing, when the font lacks it).
+    pub more: u8,
 }
 
 /// A `say` or `dialog` (ldh-interp say.rs): its text wrapped and paged.

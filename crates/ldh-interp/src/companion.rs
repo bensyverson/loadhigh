@@ -72,6 +72,9 @@ pub enum Observation {
     Screen {
         at: Located,
         cells: Vec<(u16, Option<crate::screen::Cell>)>,
+        /// Each owned tile a cell shows (a variable font's), its pixels as
+        /// landed, 1bpp, row 0 first: the ROM's tile data must agree.
+        owned: Vec<(u16, [u8; 8])>,
     },
     /// `expect lag OP v` or `expect tear OP v` (either way round): the
     /// measurement, the comparison as written and the other side's value.

@@ -288,6 +288,9 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     if text_waits::any(p) {
         embed(&mut a, text_waits::TEXTWAIT);
     }
+    if text_waits::types_var(p) {
+        embed(&mut a, text_waits::TEXTVAR);
+    }
     if hud::any(p) {
         embed(&mut a, hud::HUD);
     }

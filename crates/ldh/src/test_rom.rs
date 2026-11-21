@@ -29,7 +29,7 @@ use ldh_oracle::{FieldValue, Scope, compare};
 
 use crate::build;
 use crate::error::CliError;
-use crate::test_rom_reads::{BGP, Facts, MAPS, MAPS_LEN, agree, judge_measure};
+use crate::test_rom_reads::{BGP, Facts, MAPS, MAPS_LEN, agree, hex_bytes, judge_measure};
 
 /// One ROM a test can power on: the scene it starts in, and its reads.
 struct Machine {
@@ -147,7 +147,23 @@ impl RomCompanion {
                     let path = format!("shown({text:?})");
                     agree(ticks, &path, value, rom)?;
                 }
-                Observation::Screen { at, cells } => {
+                Observation::Screen { at, cells, owned } => {
+                    for (n, rows) in owned {
+                        let tile = self.facts.owned_tile(n).ok_or_else(|| {
+                            RomOutcome::Error(format!("owned tile {n}, which the ROM has none of"))
+                        })?;
+                        let at = 0x8000 + 16 * u16::from(tile);
+                        let got = read_memory(&mut run.serve, at, 16).map_err(error)?;
+                        let want: Vec<u8> = rows.iter().flat_map(|&r| [r, r]).collect();
+                        if got != want {
+                            return Err(RomOutcome::Diverged {
+                                tick: ticks,
+                                path: format!("screen's owned tile {n} (tile data ${at:04X})"),
+                                interpreter: hex_bytes(&want),
+                                rom: hex_bytes(&got),
+                            });
+                        }
+                    }
                     for (a, cell) in cells {
                         let want = self.facts.tile(cell).map_err(|why| RomOutcome::Skipped {
                             at: Some(at.clone()),

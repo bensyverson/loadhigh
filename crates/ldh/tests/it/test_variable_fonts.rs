@@ -82,3 +82,90 @@ fn a_say_in_a_variable_font_runs_under_ldh_test() {
         serde_json::from_str(out.trim()).unwrap_or_else(|e| panic!("{e}: {out}"));
     assert_eq!(v["result"]["tests"][0]["status"], "pass", "{v}");
 }
+
+/// `ldh test --on both` on `source` in a game folder holding talk: every
+/// test passes on the interpreter and on the ROM, which agree tick by tick
+/// and on every `screen`'s cells and owned tiles' pixels.
+fn passes_on_both(name: &str, source: &str) {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = game(name);
+    std::fs::write(dir.join("f.ldh"), source).unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_ldh"))
+        .args(["test", "f.ldh", "--on", "both", "--json"])
+        .current_dir(&dir)
+        .env("LDH_GBCLI", &bin)
+        .output()
+        .unwrap();
+    let out = format!(
+        "{}{}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert_eq!(o.status.code(), Some(0), "{out}");
+    let v: serde_json::Value =
+        serde_json::from_str(out.trim()).unwrap_or_else(|e| panic!("{e}: {out}"));
+    for t in v["result"]["tests"].as_array().unwrap() {
+        assert_eq!(t["status"], "pass", "{v}");
+        assert_eq!(t["rom"]["status"], "pass", "{v}");
+    }
+}
+
+/// Criterion YPT at `max`: the page is drawn as fast as each tick allows,
+/// ▼ waits, and A ends the say, on both.
+#[test]
+fn a_say_in_a_variable_font_at_max_agrees_on_both() {
+    passes_on_both(
+        "max",
+        &SOURCE.replace(
+            "  tick 2\n  expect done == 0\n",
+            "  tick 2\n  screen \"max.png\"\n  expect done == 0\n",
+        ),
+    );
+}
+
+/// Twelve words of 24 px: five to a 144 px line, so two pages of a two-row
+/// box, the second of one line.
+const WORDS: &str =
+    "HIHIHI HIHIHI HIHIHI HIHIHI HIHIHI HIHIHI HIHIHI HIHIHI HIHIHI HIHIHI HIHIHI HIHI";
+
+/// Criterion YPT at a speed: a letter every 2 ticks across tile edges
+/// (6 px and 2 px glyphs), A rushing the rest of the page to `max`, ▼
+/// answered, and the second page typed into tiles the first page used.
+#[test]
+fn a_say_in_a_variable_font_at_a_speed_agrees_on_both() {
+    let source = format!(
+        "game F {{ target: dmg, edition: 1 }}
+font talk variable from \"assets/fonts/talk.yaff\"
+var done: u8 = 0
+scene S {{
+  messages rows 2 at row 16 font talk
+  await say \"{WORDS}\" speed 2
+  done = 1
+  loop {{ yield }}
+}}
+start S
+test T \"a say in a variable font at a speed\" {{
+  tick 9
+  screen \"a.png\"
+  tick 30
+  screen \"b.png\"
+  press a
+  tick 1
+  screen \"c.png\"
+  tick 3
+  press a
+  tick 1
+  tick 6
+  screen \"d.png\"
+  tick 40
+  press a
+  tick 1
+  expect done == 1
+}}
+"
+    );
+    passes_on_both("speed", &source);
+}

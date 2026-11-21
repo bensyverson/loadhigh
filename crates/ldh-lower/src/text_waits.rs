@@ -61,7 +61,18 @@ pub(crate) fn place(
     let latches = waits.iter().filter(|w| stored_say(w).is_some()).count() as u16;
     let trails = crate::dyn_says::trails(waits);
     let dyn_bytes: u16 = trails.iter().map(|t| t.bytes()).sum();
-    let bytes = SCRATCH + TEXT_WAIT_STATE * waits.len() as u16 + 2 * latches + dyn_bytes;
+    // A say in a variable font types through one line buffer (ldh-gb
+    // textvar.asm ▸ wVarType), the block's last bytes.
+    let var_bytes = if waits
+        .iter()
+        .any(|w| matches!(w.run, TextWaitRun::VarSay(_)))
+    {
+        ldh_ir::lir::VAR_TYPE_BYTES
+    } else {
+        0
+    };
+    let bytes =
+        SCRATCH + TEXT_WAIT_STATE * waits.len() as u16 + 2 * latches + dyn_bytes + var_bytes;
     // One side of WRAM's second 4 KB, as the queue keeps (glyphs.rs).
     let half = profile.wram.start() + profile.wram.len() / 2;
     let at = crate::statics::off_half(u32::from(end), u32::from(bytes), half);
@@ -99,7 +110,7 @@ pub(crate) fn place(
 fn stored_say(w: &TextWait) -> Option<&StoredSay> {
     match &w.run {
         TextWaitRun::Say(s) => s.stored.as_ref(),
-        TextWaitRun::Menu(_) => None,
+        TextWaitRun::Menu(_) | TextWaitRun::VarSay(_) => None,
     }
 }
 
@@ -164,6 +175,18 @@ impl Lower<'_> {
             ast::Wait::Fade { .. } => return Err(LowerError::Internal("a fade's site".into())),
             // In the box's font (04 §7 ▸ Fonts in text), a dialog's
             // choice too, as the interpreter's say.rs draws it.
+            // A box in a variable font types into its owned tiles
+            // (var_says.rs); a dialog's choice there is not built.
+            ast::Wait::Say { text, speed } if let Some(f) = self.var_box(o)? => {
+                TextWaitRun::VarSay(self.var_say_wait(o, f, text, speed.as_ref())?)
+            }
+            ast::Wait::Dialog { text, choice } if let Some(f) = self.var_box(o)? => {
+                if choice.is_some() {
+                    return Err(self
+                        .unsupported("a dialog's choice in a message box in a variable font", o));
+                }
+                TextWaitRun::VarSay(self.var_say_wait(o, f, text, None)?)
+            }
             ast::Wait::Say { text, speed } => {
                 let font = self.box_font(o)?;
                 let (say, f) = self.in_font(font, |l| l.say_wait(o, text, speed.as_ref(), None))?;
@@ -275,6 +298,13 @@ impl Lower<'_> {
     /// the literals (text.rs ▸ text_font): the same in each, or refused by
     /// name; a scene with no box is [`Lower::message_box`]'s to refuse.
     fn box_font(&mut self, o: &Origin) -> Result<usize, LowerError> {
+        let font = self.box_font_id(o)?;
+        self.text_font(font, o)
+    }
+
+    /// The font the message box of the code's scenes declares: the same
+    /// in each, or refused by name.
+    pub(crate) fn box_font_id(&self, o: &Origin) -> Result<Option<ast::AssetId>, LowerError> {
         let scenes = self.run_scenes.clone().unwrap_or_default();
         let mut found: Option<Option<ast::AssetId>> = None;
         for s in scenes {
@@ -293,7 +323,7 @@ impl Lower<'_> {
             }
             found = Some(f);
         }
-        self.text_font(found.flatten(), o)
+        Ok(found.flatten())
     }
 
     /// The message box the code's scenes declare, as (rows, first row):

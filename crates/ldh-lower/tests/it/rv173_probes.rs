@@ -12,7 +12,7 @@ fn stored_pages(p: &lir::Program) -> Vec<Vec<Vec<Vec<u8>>>> {
         .iter()
         .filter_map(|w| match &w.run {
             TextWaitRun::Say(s) => s.stored.as_ref(),
-            TextWaitRun::Menu(_) => None,
+            TextWaitRun::Menu(_) | TextWaitRun::VarSay(_) => None,
         })
         .map(|st| {
             // Descriptor 1 is `msg`'s start value.

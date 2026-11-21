@@ -440,6 +440,11 @@ SayStep:
 .share
 	call SayClear
 	jp nc, .wait
+IF DEF(TEXT_VAR)
+	call TwFlags            ; bit 2: in a variable font (textvar.asm)
+	bit 2, a
+	jp nz, VarStep
+ENDC
 	call SayType
 	call SayPage
 	ld b, a
@@ -518,6 +523,11 @@ SayStartPage:
 	ld [wTwCur + TW_COL], a
 	ld [wTwCur + TW_WAITING], a
 	ld [wTwCur + TW_COUNT], a
+IF DEF(TEXT_VAR)
+	call TwFlags
+	bit 2, a
+	jp nz, VtPage
+ENDC
 IF DEF(TEXT_WRAP)
 	call TwFlags
 	bit 1, a

@@ -15,6 +15,8 @@ use crate::text::lit_label;
 
 /// The engine's assembly.
 pub(crate) const TEXTWAIT: &str = include_str!("textwait.asm");
+/// The variable-font typer, in a program with a say in one.
+pub(crate) const TEXTVAR: &str = include_str!("textvar.asm");
 
 /// textwait.asm's scratch block, before the sites' states: its copy of the
 /// state it steps (20 bytes), then the descriptor's, the menu's and the
@@ -35,6 +37,13 @@ pub(crate) fn any(p: &Program) -> bool {
     !p.text_waits.is_empty()
 }
 
+/// Whether some say types in a variable font (textvar.asm).
+pub(crate) fn types_var(p: &Program) -> bool {
+    p.text_waits
+        .iter()
+        .any(|w| matches!(w.run, TextWaitRun::VarSay(_)))
+}
+
 /// Whether some say wraps at run time (textwait.asm's line breaker).
 fn wraps(p: &Program) -> bool {
     p.text_waits.iter().any(|w| dynamic(w).is_some())
@@ -43,7 +52,7 @@ fn wraps(p: &Program) -> bool {
 fn dynamic(w: &TextWait) -> Option<&DynSay> {
     match &w.run {
         TextWaitRun::Say(s) => s.dynamic.as_deref(),
-        TextWaitRun::Menu(_) => None,
+        TextWaitRun::Menu(_) | TextWaitRun::VarSay(_) => None,
     }
 }
 
@@ -74,6 +83,18 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     }
     if wraps(p) {
         a.op("DEF TEXT_WRAP EQU 1");
+    }
+    if types_var(p) {
+        // The text waits' block's last bytes (ldh-lower text_waits.rs ▸
+        // place).
+        let waits = p.memory.symbol("wTextWaits").expect("found above");
+        let block = waits.address + waits.bytes - ldh_ir::lir::VAR_TYPE_BYTES;
+        let owned = p
+            .owned
+            .ok_or_else(|| EmitError::Lir("a variable font's say with no owned tiles".into()))?;
+        a.op("DEF TEXT_VAR EQU 1");
+        a.op(format!("DEF wVarType EQU {}", hex(block)));
+        a.op(format!("DEF VT_OWNED EQU {}", owned.first));
     }
     Ok(())
 }
@@ -133,7 +154,7 @@ pub(crate) fn start(a: &mut Asm, p: &Program, site: usize) -> Result<(), EmitErr
 fn stored(w: &TextWait) -> Option<&StoredSay> {
     match &w.run {
         TextWaitRun::Say(s) => s.stored.as_ref(),
-        TextWaitRun::Menu(_) => None,
+        TextWaitRun::Menu(_) | TextWaitRun::VarSay(_) => None,
     }
 }
 
@@ -227,7 +248,11 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
                 a.label(format!("TwDesc{i}"));
                 menu(a, &format!("TwMenu{i}"), tear, m, false);
             }
+            TextWaitRun::VarSay(s) => var_say(a, i, tear, s),
         }
+    }
+    if types_var(p) {
+        var_fonts(a, p);
     }
     if wraps(p) {
         classes(a, p);
@@ -315,6 +340,62 @@ fn say(a: &mut Asm, i: &str, tear: u8, s: &SayWait) {
         a.label(format!("TwChoice{i}"));
         a.op(format!("dw {}, {}", word(*cell), lit_label(*lit)));
         menu(a, &format!("TwMenu{i}"), tear, m, true);
+    }
+}
+
+/// A say in a variable font's descriptor: a say's (textwait.asm ▸ SD_*),
+/// flag bit 2 set, its rows blanked from `TwZeros`, each page line's cell
+/// and letters, then the font's glyph table and ▼'s glyph (textvar.asm ▸
+/// VD_*). A line's letters are a count, then each one's glyph index.
+fn var_say(a: &mut Asm, i: usize, tear: u8, s: &ldh_ir::lir::VarSayWait) {
+    let flags = tear | 1 << 2;
+    a.label(format!("TwDesc{i}"));
+    a.op(format!("db 0, {flags}, {}, {}", s.every, s.rows.len()));
+    a.op(format!("dw TwRows{i}, TwZeros"));
+    a.op("dw 0, 0");
+    a.op(format!("db {}", s.pages.len()));
+    a.op(format!("dw TwPages{i}, 0"));
+    a.op(format!("dw VarFont{}", s.font));
+    a.op(format!("db {}", s.more));
+    a.label(format!("TwRows{i}"));
+    if !s.rows.is_empty() {
+        let rows: Vec<String> = s.rows.iter().map(|&r| word(r)).collect();
+        a.op(format!("dw {}", rows.join(", ")));
+    }
+    a.label(format!("TwPages{i}"));
+    let pages: Vec<String> = (0..s.pages.len())
+        .map(|p| format!("TwPage{i}_{p}"))
+        .collect();
+    a.op(format!("dw {}", pages.join(", ")));
+    for (p, lines) in s.pages.iter().enumerate() {
+        a.label(format!("TwPage{i}_{p}"));
+        a.op(format!("db {}", lines.len()));
+        for (l, (_, cell)) in lines.iter().zip(&s.rows).enumerate() {
+            a.op(format!("dw {}, TwLine{i}_{p}_{l}", word(*cell)));
+        }
+        for (l, letters) in lines.iter().enumerate() {
+            a.label(format!("TwLine{i}_{p}_{l}"));
+            let mut bytes = vec![letters.len().to_string()];
+            bytes.extend(letters.iter().map(|g| g.to_string()));
+            a.op(format!("db {}", bytes.join(", ")));
+        }
+    }
+}
+
+/// `TwZeros`, a box row of the blank tile as a literal (its length first),
+/// and each variable font's glyph table: index 0 draws nothing, and each
+/// glyph is its width, then its 8 rows masked to it.
+fn var_fonts(a: &mut Asm, p: &Program) {
+    a.label("TwZeros:");
+    a.op("db 20");
+    a.op("ds 20, 0");
+    for (f, font) in p.var_fonts.iter().enumerate() {
+        a.label(format!("VarFont{f}:"));
+        a.op("db 0, 0, 0, 0, 0, 0, 0, 0, 0");
+        for (_, w, rows) in &font.glyphs {
+            let rows: Vec<String> = rows.iter().map(|r| format!("${r:02X}")).collect();
+            a.op(format!("db {w}, {}", rows.join(", ")));
+        }
     }
 }
 

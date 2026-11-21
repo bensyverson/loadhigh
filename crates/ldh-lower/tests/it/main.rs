@@ -65,4 +65,5 @@ mod table_cursor_crossing;
 mod text;
 mod text_waits;
 mod trail_frames;
+mod var_says;
 mod voices;

@@ -24,7 +24,17 @@ impl Lower<'_> {
         choice: Option<&ast::Expr>,
     ) -> Result<(SayWait, Option<Vec<TextPiece>>), LowerError> {
         let (rows, at_row) = self.message_box(o)?;
-        let every = match speed {
+        let every = self.say_every(speed, o)?;
+        // A text known only at the `await` is formatted there and wrapped
+        // into pages as each starts (textwait.asm ▸ TwNextLine).
+        let dynamic = self.dynamic_say(text, choice.is_some(), o)?;
+        self.say_wait_rest(o, text, choice, (rows, at_row), every, dynamic)
+    }
+
+    /// A say's ticks a letter: 0 for `max` (and a count of 0 or less, as
+    /// the interpreter's say.rs draws it).
+    pub(crate) fn say_every(&self, speed: Option<&Speed>, o: &Origin) -> Result<u8, LowerError> {
+        Ok(match speed {
             None => DEFAULT_TICKS,
             Some(Speed::Max) => 0,
             Some(Speed::Frames(e)) => {
@@ -37,10 +47,18 @@ impl Lower<'_> {
                     })?
                 }
             }
-        };
-        // A text known only at the `await` is formatted there and wrapped
-        // into pages as each starts (textwait.asm ▸ TwNextLine).
-        let dynamic = self.dynamic_say(text, choice.is_some(), o)?;
+        })
+    }
+
+    fn say_wait_rest(
+        &mut self,
+        o: &Origin,
+        text: &ast::Expr,
+        choice: Option<&ast::Expr>,
+        (rows, at_row): (u8, u8),
+        every: u8,
+        dynamic: Option<(Vec<TextPiece>, u16)>,
+    ) -> Result<(SayWait, Option<Vec<TextPiece>>), LowerError> {
         // A stored text's pages are chosen by its descriptor at the
         // `await` (stored_says.rs).
         let stored = match (&dynamic, choice) {

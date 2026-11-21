@@ -263,7 +263,12 @@ pub fn lower_and_emit_from(
         Some(typed) => (
             ldh_assets::sheets(typed, &art, &parts),
             ldh_assets::pictures(typed, &art),
-            ldh_assets::fonts(typed, &art),
+            // A variable font's glyphs too, which a say in one types
+            // (ldh-lower var_says.rs).
+            ldh_assets::fonts(typed, &art)
+                .into_iter()
+                .chain(ldh_assets::variable_fonts(typed, &art))
+                .collect(),
         ),
         None => (Vec::new(), Vec::new(), Vec::new()),
     };

@@ -37,7 +37,7 @@ pub use code::{
     Arith, ArrayAt, Block, BlockId, Compare, Cond, EmitVia, Fading, FixedShow, Op, Operand, Ring,
     TextCol, TextPiece, TextRun,
 };
-pub use fonts::{FontArt, FontArtGlyph, FontRun};
+pub use fonts::{FontArt, FontArtGlyph, FontRun, OwnedTiles, VarGlyphs};
 pub use maps::{EditLog, LegendSpawn, Map, Point, Points, SceneMap, ShownMap};
 pub use pictures::{Picture, PictureArt};
 pub use raster::{Axis, Raster, Source, Stretch};
@@ -50,6 +50,7 @@ pub use term::{EndAction, Seamless, Term};
 pub use text_store::{DescPiece, ElemAt, ElemBase, ElemIndex, GLYPH_COPY, TextDesc};
 pub use text_waits::{
     DYN_HEAD, DynSay, MenuWait, SayWait, StoredSay, TEXT_WAIT_STATE, TextWait, TextWaitRun,
+    VAR_TYPE_BYTES, VarSayWait,
 };
 
 /// The tile a background map cell never written shows: kept blank (all
@@ -119,6 +120,12 @@ pub struct Program {
     /// built-in game font's.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fonts: Vec<FontRun>,
+    /// Each variable font a `say` types in, [`VarSayWait::font`]'s index.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub var_fonts: Vec<VarGlyphs>,
+    /// The tiles texts in a variable font own, when one types.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owned: Option<OwnedTiles>,
     /// The write queue, present when the program writes to video memory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queue: Option<WriteQueue>,

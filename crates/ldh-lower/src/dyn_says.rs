@@ -29,7 +29,7 @@ impl DynTrail {
 fn dynamic_of(w: &TextWait) -> Option<&DynSay> {
     match &w.run {
         TextWaitRun::Say(s) => s.dynamic.as_deref(),
-        TextWaitRun::Menu(_) => None,
+        TextWaitRun::Menu(_) | TextWaitRun::VarSay(_) => None,
     }
 }
 

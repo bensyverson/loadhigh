@@ -73,6 +73,7 @@ fn lower_once(
     let mut site_count = 0;
     let mut site_pooled = Vec::new();
     let mut literals = crate::text::Literals::default();
+    literals.var_art = font_art.to_vec();
     crate::text_statics::register_statics(&m, &statics, &mut literals)?;
     let mut code = Vec::new();
     let mut idles = Vec::new();
@@ -461,16 +462,21 @@ fn lower_once(
         runs: mut fonts,
     } = crate::glyphs::number(&literals, &code, game_font, &declared)?;
     crate::glyphs::tiles(&mut fonts, &font, font_art);
+    // A variable font's owned tiles, right after the glyphs, so a program
+    // with none places every later tile where it did (var_says.rs).
+    let (var_fonts, owned) = crate::var_says::owned(&literals, font.len())?;
+    let glyphs = font.len() + owned.map_or(0, |o| usize::from(o.len));
     let shadows = crate::scene_maps::shadows(&shown, &union.shadows);
     let logs = crate::edit_logs::placed_logs(&m, &statics)?;
-    let (maps, map_tiles) = crate::maps::maps(m.p, &shadows, &logs, font.len())?;
-    let sprites = crate::sprites::place(&m, &statics, art, parts, font.len() + map_tiles, profile)?;
+    let (maps, map_tiles) = crate::maps::maps(m.p, &shadows, &logs, glyphs)?;
+    let sprites = crate::sprites::place(&m, &statics, art, parts, glyphs + map_tiles, profile)?;
     // The pictures a `blit` draws, past the sprites' tiles (blits.rs).
     let tile_bytes = usize::from(profile.vram.tile_bytes);
-    let pictures_from = sprites.as_ref().map_or(
-        usize::from(lir::FIRST_GLYPH) + font.len() + map_tiles,
-        |s| usize::from(s.first_tile) + s.tiles.len() / tile_bytes,
-    );
+    let pictures_from = sprites
+        .as_ref()
+        .map_or(usize::from(lir::FIRST_GLYPH) + glyphs + map_tiles, |s| {
+            usize::from(s.first_tile) + s.tiles.len() / tile_bytes
+        });
     let pictures = crate::blits::place(m.p, &code, picture_art, pictures_from, tile_bytes)?;
     // A camera publishes SCX and SCY with each frame (06 ▸ Interrupts
     // step 2), which only the write queue's layer does (review rv147 F2).
@@ -653,6 +659,8 @@ fn lower_once(
         text_descs: std::mem::take(&mut literals.descs),
         font,
         fonts,
+        var_fonts,
+        owned,
         queue,
         sprites,
         maps,

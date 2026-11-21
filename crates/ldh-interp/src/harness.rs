@@ -330,7 +330,17 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
                 let cells =
                     crate::observe::screen_cells(&self.interp.model, &self.interp.world, masks);
                 let at = locate(self.checked, &st.origin);
-                self.rom_judged(st, Observation::Screen { at, cells })
+                let mut owned: Vec<(u16, [u8; 8])> = (cells.iter())
+                    .filter_map(|(_, c)| match c {
+                        Some(crate::screen::Cell::Owned(n)) => {
+                            Some((*n, self.interp.world.screen.owned(*n)))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                owned.sort_unstable();
+                owned.dedup();
+                self.rom_judged(st, Observation::Screen { at, cells, owned })
             }
             TestStmt::Screen { .. } => self.rom_only(st),
             TestStmt::Seed(n) => {
