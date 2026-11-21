@@ -143,6 +143,7 @@ mod rv170_probes;
 mod rv204_probes;
 mod rv219_probes;
 mod rv220_probes;
+mod rv221_probes;
 
 mod every_waits;
 mod more_blank;
