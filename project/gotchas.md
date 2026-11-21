@@ -316,3 +316,7 @@ The edition-1 plan and the testrom leaf name `fixtures/programs/pong.ldh` for Po
 ## 2026-11-20 — A top-level constant's use is not in the typed AST, and a template's holes are not Ident tokens
 
 An untyped top-level `let K` is folded to its literal at each use (`Sugar::Constant`, the use's origin), and a typed one reads as `Name::Global`; `ldh_syntax::lex` keeps a string's holes inside its string tokens, so `"{SPEED}"` spells no `SPEED` token. A pass asking whether a top-level name is used needs all three (ldh-lint unused.rs; leaf `bFbVNK`). And 08's remedies repeat between codes (L-HARDCODED-MAP's and D-MAP-OUTSIDE-SCENE's read alike for a while): edit a row of `catalog.rs` by its variant, never by a `sed` over its text.
+
+## 2026-11-20 — `git reset --hard` on main reverts the job log, which is the record, not a cache
+
+`.jobs/log/<rep>.jsonl` is tracked, and the main thread's `job` writes (notes, done, add) sit uncommitted in it between commits, since squash commits stage only the agent's files. Dropping a staged squash with `git reset --hard HEAD` reverted 13 events (session 72); `.jobs.db` is only a cache rebuilt from the log, so the next `job rebuild` would have lost them. Drop a squash with `git restore --staged --worktree -- <the squash's paths>` (and delete its new files) instead. Recovered by re-serializing the `events` rows past the log's last `seq` from `.jobs.db` as `{"v":1,"rep","seq","ts","actor","type","task","data"}` lines; the byte count matched `log_watermarks.offset` exactly, which is the check.

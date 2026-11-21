@@ -1,5 +1,5 @@
-//! A dialog's or menu's texts picked at the `await` by an index (04
-//! Revision 1132; leaf jhPZgQ): each text that is no literal is an element
+//! A dialog's or menu's texts, or a say's in a variable-font box, picked
+//! at the `await` by an index (04 Revision 1132; leaves jhPZgQ, VpFY4j): each text that is no literal is an element
 //! of a constant array of literal texts (a top-level `let`'s, a table's
 //! column, a field of a `let` array of records) at one index that names a
 //! place, a local or a parameter, as a game's language setting picks its
@@ -99,10 +99,10 @@ fn literal(e: &ast::Expr) -> bool {
 }
 
 impl Lower<'_> {
-    /// The index a dialog's or a menu's texts are picked by, and the sites
-    /// it takes: None where every text is a literal, or one is neither a
-    /// literal nor an element [`pick_of`] finds, all at one index, whose
-    /// every value gives a literal.
+    /// The index a dialog's or a menu's texts (or a variable-font say's) are
+    /// picked by, and the sites it takes: None where every text is a
+    /// literal, or one is neither a literal nor an element [`pick_of`]
+    /// finds, all at one index, whose every value gives a literal.
     pub(crate) fn picker<'w>(
         &self,
         o: &ast::Origin,
