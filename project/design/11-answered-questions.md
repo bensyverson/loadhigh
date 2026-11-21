@@ -2431,3 +2431,15 @@ The Hundred-twenty-second round asked for "two fonts (Misaki for Japanese, a Lat
 - **(c) Any error at all after the fix in a span the fix touched**: closest to "the fix's own fault", but a fix that leaves an unrelated error standing beside it would be refused.
 
 **Recommendation: (a)** until a fix is found that trades one error for another of its code.
+
+### 992. What does a read of `bg.pal` give before the scene sets it? (found 2026-11-21, leaf `JyB5G2`) — ruled 2026-11-21
+
+> **Ruled 2026-11-21** ([rulings ▸ Hundred-twenty-sixth round 1](../2026-11-07-rulings-design-review.md)): (a), as recommended; to build on leaf `ipFnZA`.
+
+04 ▸ The background's palette says reading `bg.pal` "gives the palette last set" and that every scene starts at the identity, BGP `$E4`, which may be no declared palette (a program may declare only `inverted`). ldh-help's palettes topic says "reading bg.pal gives it back". Nothing gives the read's value before the scene's first write, and no real program reads it. As built (leaf `JyB5G2`), the interpreter stops a read as unsupported and the ROM refuses one by name; writes run on both. **Recommendation:** (a) the checker refuses a read of `bg.pal` (a new code, or D-TYPE-MISMATCH's form), since a palette written is a palette the program knows, and 04 and the help page drop "reading it gives it back"; or (b) a read before the scene's first write is a debug check, and after it gives the palette set. (a) is simpler and costs nothing a real program uses.
+
+### 993. The grays are not shades 0 to 3 under gbcli's stretched rule (found 2026-11-21, leaf `JyB5G2`) — ruled 2026-11-21
+
+> **Ruled 2026-11-21** ([rulings ▸ Hundred-twenty-sixth round 2](../2026-11-07-rulings-design-review.md)): neither option as written; a project-wide table pins colors to shades, palette grays are shades, the per-sheet DMG image stays; to design and build on leaf `I13FpE`.
+
+04 ▸ The background's palette and 09 ▸ Palettes say white, lightgray, darkgray and black "are shades 0 to 3 under any rule". By reading gbcli's crates/build/src/images/shades.rs ▸ `choose` (not measured): with no `dmg` line and art whose colors are not one known palette, gbcli stretches lightness over the art's colors, and a palette color that also appears in the art takes the art's shade, so a game whose art uses only `#ffffff` and `#aaaaaa` would give `lightgray` shade 3, and `palette normal (white, lightgray, darkgray, black)` would not be `$E4`. ldh-assets sends the grays as gbcli's known gray palette (`#ffffff #aaaaaa #555555 #000000`) and no `dmg` line, so the art's shading is what it was. No real program meets it: the Flash recipe has no art, and every gray-only art matches gbcli's known palette. **Recommendation:** ask gbcli to give the four known grays their shades 0 to 3 in `dmg_palettes` whatever the rule (gbcli's call, beside its `o0BR30`), or (b) correct 04 and 09 to say the grays take the project's rule like any color.
