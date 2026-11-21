@@ -79,7 +79,7 @@ pub(super) fn palette(node: Node<'_>) -> AssetData {
         .tokens()
         .skip_while(|t| t.kind != TokenKind::LParen)
         .filter(|t| matches!(t.kind, TokenKind::Ident | TokenKind::Color))
-        .map(|t| color(t.kind, t.text(node.source)))
+        .map(|t| PaletteColor::parse(t.text(node.source)))
         .collect();
     match colors.and_then(|c| <[PaletteColor; 4]>::try_from(c).ok()) {
         Some(colors) => AssetData::Palette { colors },
@@ -113,24 +113,6 @@ fn color_bytes(color: &str) -> Option<[u8; 3]> {
     };
     let channel = |i: usize| u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok();
     Some([channel(0)?, channel(1)?, channel(2)?])
-}
-
-/// One palette color as written: a gray's name, or `#rgb` or `#rrggbb`.
-fn color(kind: TokenKind, text: &str) -> Option<PaletteColor> {
-    if kind == TokenKind::Ident {
-        let shade = ["white", "lightgray", "darkgray", "black"]
-            .iter()
-            .position(|g| *g == text)?;
-        return Some(PaletteColor::Gray(shade as u8));
-    }
-    let digits = text.strip_prefix('#')?;
-    let hex = match digits.len() {
-        3 => digits.chars().flat_map(|c| [c, c]).collect(),
-        6 => digits.to_owned(),
-        _ => return None,
-    };
-    let channel = |i: usize| u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok();
-    Some(PaletteColor::Rgb([channel(0)?, channel(1)?, channel(2)?]))
 }
 
 /// A declaration's refused size (D-ASSET-SIZE, question 573 (a)): the

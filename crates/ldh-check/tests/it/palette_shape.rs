@@ -52,7 +52,9 @@ fn digits(line: u32, col: u32, end: u32, name: &str, color: &str) -> String {
 
 #[test]
 fn another_count_is_refused_at_the_list() {
-    let src = "palette three (white, lightgray, darkgray)\npalette five (white, lightgray, darkgray, black, #fff)\npalette one (black)\n";
+    // `#0f0`, not `#fff`: `#fff` is white in RGB555, which the merge
+    // warning would report beside the count this test pins.
+    let src = "palette three (white, lightgray, darkgray)\npalette five (white, lightgray, darkgray, black, #0f0)\npalette one (black)\n";
     assert_eq!(
         shown(src),
         vec![
@@ -66,7 +68,9 @@ fn another_count_is_refused_at_the_list() {
 
 #[test]
 fn a_color_of_4_or_5_digits_is_refused_at_the_color() {
-    let src = "palette four (#1234, #12345, #fff, #ffffff)\n";
+    // `#0f0` last, not `#ffffff`: `#ffffff` is `#fff` in RGB555, which
+    // the merge warning would report beside the digits this test pins.
+    let src = "palette four (#1234, #12345, #fff, #0f0)\n";
     assert_eq!(
         shown(src),
         vec![
@@ -100,10 +104,12 @@ fn each_fault_is_reported_once() {
 }
 
 /// What must still work: four colors, grays and hex colors of 3 and 6
-/// digits, upper case too, and the palette is set and runs.
+/// digits, upper case too, and the palette is set and runs. (`#00ff00`,
+/// not `#FF0000`: `#f00` and `#FF0000` are one color in RGB555, which
+/// the merge warning reports.)
 #[test]
 fn four_colors_of_3_or_6_digits_are_clean() {
-    let src = "palette ok (white, #f00, #FF0000, black)\npalette grays (white, lightgray, darkgray, black)\nscene Play {\n  bg.pal = ok\n  wait 1\n  bg.pal = grays\n  wait 1\n}\nstart Play\n";
+    let src = "palette ok (white, #f00, #00ff00, black)\npalette grays (white, lightgray, darkgray, black)\nscene Play {\n  bg.pal = ok\n  wait 1\n  bg.pal = grays\n  wait 1\n}\nstart Play\n";
     assert_eq!(shown(src), Vec::<String>::new(), "{src}");
     let parses = [ldh_syntax::check("t.ldh", src)];
     assert!(ldh_check::check(&parses).typed.runnable(), "{src}");
@@ -115,4 +121,156 @@ fn the_item_is_the_palette() {
     let got = diags("palette three (white, lightgray, darkgray)\n");
     assert_eq!(got.len(), 1, "{got:#?}");
     assert_eq!(got[0].item.as_deref(), Some("palette three"), "{got:#?}");
+}
+
+// ---- W-PALETTE-COLORS-MERGE (review rv220 F3) -------------------------------
+
+/// The warning's rendered line: the later color, both spellings named.
+fn merge(line: u32, col: u32, end: u32, name: &str, a: &str, b: &str) -> String {
+    format!(
+        "{line}:{col}-{end} W-PALETTE-COLORS-MERGE palette {name}: {a} and {b} \
+are one color in RGB555, which keeps each channel's top 5 bits | \
+make the two colors differ in some channel's top 5 bits, or drop one"
+    )
+}
+
+/// A repeated gray is two spellings of one color, warned at the repeat.
+#[test]
+fn a_repeated_gray_warns_at_the_repeat() {
+    let src = "palette dup (white, white, darkgray, black)\n";
+    assert_eq!(
+        shown(src),
+        vec![merge(1, 21, 26, "dup", "white", "white")],
+        "{src}"
+    );
+}
+
+/// `#rgb` doubles each digit, so `#f00` and `#ff0000` are one RGB555
+/// color; so are two spellings that differ only below the top 5 bits.
+#[test]
+fn two_hex_spellings_of_one_color_warn() {
+    let src = "palette trunc (white, #f00, #ff0000, black)\n";
+    assert_eq!(
+        shown(src),
+        vec![merge(1, 29, 36, "trunc", "#f00", "#ff0000")],
+        "{src}"
+    );
+    let src = "palette near (white, #ff0000, #f80000, black)\n";
+    assert_eq!(
+        shown(src),
+        vec![merge(1, 31, 38, "near", "#ff0000", "#f80000")],
+        "{src}"
+    );
+}
+
+/// The grays are gbcli's known gray palette (`#ffffff #aaaaaa #555555
+/// #000000`, 09 ▸ Palettes), so a hex color can spell a gray, and the
+/// first spelling a later color collides with is the one named.
+#[test]
+fn a_hex_color_can_spell_a_gray() {
+    let src = "palette hexgray (white, lightgray, black, #000000)\n";
+    assert_eq!(
+        shown(src),
+        vec![merge(1, 43, 50, "hexgray", "black", "#000000")],
+        "{src}"
+    );
+    let src = "palette up (white, #FFF, #ffffff, black)\n";
+    assert_eq!(
+        shown(src),
+        vec![
+            merge(1, 20, 24, "up", "white", "#FFF"),
+            merge(1, 26, 33, "up", "white", "#ffffff"),
+        ],
+        "{src}"
+    );
+}
+
+/// Colors that differ in some channel's top 5 bits warn nothing; a
+/// color another rule already refuses (a 4-digit hex, a name no gray)
+/// is not a color to compare, and the grays a bad name would collide
+/// with stay silent.
+#[test]
+fn colors_that_differ_warn_nothing() {
+    let src = "palette ok (white, #f00, #0f0, black)\n";
+    assert_eq!(shown(src), Vec::<String>::new(), "{src}");
+    let src = "palette skip (#1234, #12345, white, #0f0)\n";
+    let got = diags(src);
+    let codes: Vec<_> = got
+        .iter()
+        .map(|d| (d.primary.line, d.primary.col, d.code.name()))
+        .collect();
+    assert_eq!(
+        codes,
+        vec![(1, 15, "D-PALETTE-COLORS"), (1, 22, "D-PALETTE-COLORS"),],
+        "{src}"
+    );
+    let src = "palette nm (whte, black, black, white)\n";
+    let got = diags(src);
+    let codes: Vec<_> = got
+        .iter()
+        .map(|d| (d.primary.line, d.primary.col, d.code.name()))
+        .collect();
+    assert_eq!(
+        codes,
+        vec![(1, 13, "D-UNKNOWN-NAME"), (1, 26, "W-PALETTE-COLORS-MERGE"),],
+        "{src}"
+    );
+}
+
+/// Each colliding color is its own fault, named against the first
+/// spelling it collides with, and the count's refusal stands beside it.
+#[test]
+fn each_colliding_color_warns_once() {
+    let src = "palette same (white, white, white, black)\n";
+    assert_eq!(
+        shown(src),
+        vec![
+            merge(1, 22, 27, "same", "white", "white"),
+            merge(1, 29, 34, "same", "white", "white"),
+        ],
+        "{src}"
+    );
+    let src = "palette short (white, white, lightgray)\n";
+    let got = diags(src);
+    let codes: Vec<_> = got
+        .iter()
+        .map(|d| (d.primary.line, d.primary.col, d.code.name()))
+        .collect();
+    assert_eq!(
+        codes,
+        vec![
+            (1, 15, "D-PALETTE-COLORS"),
+            (1, 23, "W-PALETTE-COLORS-MERGE")
+        ],
+        "{src}"
+    );
+}
+
+/// No example game draws the warning (review rv220 F3's guard).
+#[test]
+fn no_example_game_draws_the_warning() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let mut games = 0;
+    for dir in std::fs::read_dir(&root).expect("examples/") {
+        let dir = dir.expect("an entry").path();
+        let Ok(files) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for f in files {
+            let f = f.expect("an entry").path();
+            if f.extension().is_some_and(|e| e == "ldh") {
+                games += 1;
+                let src = std::fs::read_to_string(&f).expect("the game's source");
+                let parses = [ldh_syntax::check("game.ldh", &src)];
+                let warned: Vec<_> = ldh_check::check(&parses)
+                    .diagnostics
+                    .iter()
+                    .filter(|d| d.code == ldh_diag::Code::PaletteColorsMerge)
+                    .map(|d| format!("{}:{} {}", d.primary.line, d.primary.col, d.message))
+                    .collect();
+                assert!(warned.is_empty(), "{}: {warned:?}", f.display());
+            }
+        }
+    }
+    assert!(games >= 5);
 }

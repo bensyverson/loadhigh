@@ -72,6 +72,52 @@ pub enum PaletteColor {
     Rgb([u8; 3]),
 }
 
+/// The grays as the assets pipeline sends them (09 ▸ Palettes): gbcli's
+/// known gray palette, `#ffffff #aaaaaa #555555 #000000`, whose shades
+/// its rules map to 0 to 3 when no art stretches them. One definition,
+/// read by the checker (W-PALETTE-COLORS-MERGE) and ldh-assets's plan
+/// (crates/ldh-assets/src/plan.rs ▸ `rgb555`).
+const GRAY_RGB: [u8; 4] = [0xff, 0xaa, 0x55, 0x00];
+
+impl PaletteColor {
+    /// One palette color as written (09 ▸ Palettes): a gray's name, or
+    /// `#rgb` or `#rrggbb`. None for any other name or digit count,
+    /// which the checker refuses by another code.
+    pub fn parse(text: &str) -> Option<Self> {
+        if let Some(shade) = ["white", "lightgray", "darkgray", "black"]
+            .iter()
+            .position(|g| *g == text)
+        {
+            return Some(Self::Gray(shade as u8));
+        }
+        let digits = text.strip_prefix('#')?;
+        let hex = match digits.len() {
+            3 => digits.chars().flat_map(|c| [c, c]).collect(),
+            6 => digits.to_owned(),
+            _ => return None,
+        };
+        let channel = |i: usize| u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok();
+        Some(Self::Rgb([channel(0)?, channel(1)?, channel(2)?]))
+    }
+
+    /// The color's channels as the assets pipeline sends it (09 ▸
+    /// Palettes): a gray as [`GRAY_RGB`] gives it, a hex color as
+    /// written.
+    pub fn rgb888(&self) -> [u8; 3] {
+        match *self {
+            Self::Gray(s) => [GRAY_RGB[usize::from(s.min(3))]; 3],
+            Self::Rgb(rgb) => rgb,
+        }
+    }
+
+    /// The color's channels truncated to RGB555, which two spellings of
+    /// one color share (08 ▸ W-PALETTE-COLORS-MERGE): each channel's
+    /// top 5 bits.
+    pub fn rgb555(&self) -> [u8; 3] {
+        self.rgb888().map(|c| c >> 3)
+    }
+}
+
 /// `tone E6 to A6 for 4`: the note it starts on and the note it glides
 /// to, each in semitones above C1 (std.sound's `pitch(note)`; C2 to C8,
 /// 12 to 84), the same note where no `to` is written; and its length in

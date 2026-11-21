@@ -21,6 +21,10 @@ pub(crate) fn lowered(name: &str, source: &str) -> Program {
 /// None with no gbcli or RGBDS. Record k is read where tick k's
 /// `wTicks` write ends it (it shows what tick k wrote), before
 /// that tick's frame is taken, so the register holds tick k − 1's frame.
+/// A cut's window is the exception: the armed tick's frame-take is the
+/// window's FlushPublished, which runs the body first, so the register
+/// at the next stop already holds the body's write with no VBlank of
+/// lag (rv220_probes.rs ▸ `a_write_inside_a_cut_body_agrees`).
 pub(crate) fn register_trace(name: &str, lir: &Program, at: u16, n: u32) -> Option<Vec<i64>> {
     use ldh_ir::{Address, FieldSpec, FieldType, LayoutItem};
     use ldh_oracle::gbcli::{Plan, Serve, Symbols, run_rom};

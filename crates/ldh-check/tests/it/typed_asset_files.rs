@@ -228,7 +228,9 @@ fn a_palette_carries_its_four_colors() {
 /// the refusal), so the refused tree is what is read here.
 #[test]
 fn a_palette_of_other_than_four_colors_has_no_data() {
-    let src = "palette two (white, black)\npalette odd (#1234, white, black, white)\n";
+    // `lightgray` last, not a second `white`: a repeat is one color in
+    // RGB555, which W-PALETTE-COLORS-MERGE reports beside these refusals.
+    let src = "palette two (white, black)\npalette odd (#1234, white, black, lightgray)\n";
     let files = [ldh_syntax::check("t.ldh", src)];
     let checked = ldh_check::check(&files);
     let codes: Vec<_> = checked.diagnostics.iter().map(|d| d.code.name()).collect();

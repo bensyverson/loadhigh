@@ -189,16 +189,10 @@ pub fn plan(program: &Program, root: &Path) -> Plan {
     plan
 }
 
-/// The grays as gbcli's known gray palette, `#ffffff #aaaaaa #555555
-/// #000000`, which its shade rules map to shades 0 to 3 when no art
-/// stretches them.
-const GRAYS: [u8; 4] = [0xff, 0xaa, 0x55, 0x00];
-
+/// Each color's channels as ldh-ir defines them (09 ▸ Palettes), sent
+/// as gbcli's RGB555.
 fn rgb555(c: PaletteColor) -> Rgb555 {
-    let [r, g, b] = match c {
-        PaletteColor::Gray(s) => [GRAYS[usize::from(s.min(3))]; 3],
-        PaletteColor::Rgb(rgb) => rgb,
-    };
+    let [r, g, b] = c.rgb888();
     Rgb555::from_rgb888(r, g, b)
 }
 

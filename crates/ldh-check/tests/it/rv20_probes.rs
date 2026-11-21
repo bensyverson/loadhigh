@@ -243,10 +243,12 @@ fn a_callers_effects_follow_the_first_declaration() {
 // ---- palettes, sounds, lengths -------------------------------------------------
 
 /// A color is case-sensitive (`White` is no gray, nearest `white`), and
-/// both hex lengths are colors (a pin).
+/// both hex lengths are colors (a pin). (`#456789`, not `#112233`:
+/// `#123` and `#112233` are one color in RGB555, which
+/// W-PALETTE-COLORS-MERGE reports.)
 #[test]
 fn palette_colors_are_exact_names_or_hex() {
-    let got = all("palette a (White, #123, #112233, black)\nlet black: u8 = 0\n");
+    let got = all("palette a (White, #123, #456789, black)\nlet black: u8 = 0\n");
     assert_eq!(
         got,
         vec!["D-UNKNOWN-NAME: White is not declared; nearest: white :1"]

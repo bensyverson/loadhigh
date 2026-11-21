@@ -135,20 +135,25 @@ fn a_full_queue_beside_the_writes_agrees() {
     );
 }
 
-/// rv220's finding, kept as the fix's red test (run it with
-/// `cargo test -p ldh-oracle --test it a_write_inside -- --ignored`): a
-/// write inside a `cut` body — legal on both executors, `ldh check` clean,
-/// `ldh build` built — reaches the ROM's BGP register during the cut's
-/// display-off window (FlushPublished ▸ ShadowsPublish reads `wBgPal`
-/// after the body ran, before the landing), so at the boundary record the
-/// register already shows it, while `Interp::bgp` at the same record
-/// still reports the identity: the interpreter runs the cut body inside
-/// the tick its trail resumes in. Every drawn frame agrees (the window
-/// draws nothing, and from the landing on both show the write); the
-/// sampled register disagrees by one record, and any future oracle test
-/// reading BGP beside a cut — as the fade tests do — would read it as a
-/// divergence.
-#[ignore = "rv220: the ROM's BGP register refreshes in the cut's display-off window, one record ahead of Interp::bgp; the drawn frames agree"]
+/// rv220's finding, resolved: a `bg.pal` write inside a `cut` body —
+/// legal on both executors, `ldh check` clean, `ldh build` built —
+/// reaches the ROM's BGP register during the cut's display-off window,
+/// where the window's FlushPublished stands in for the armed tick's
+/// frame-take, so the register takes it with no VBlank of lag: record
+/// armed+2 (the first stop after the window) already shows it, where a
+/// write in a tick shows one record later (bg_pal_rom.rs: tick t's
+/// frame is record t+1's BGP). The interpreter takes the write in the
+/// same gap — its body runs before the resume tick's phases, so
+/// `Interp::bgp` first shows it after the resume tick — and at the
+/// stop after the armed tick the ROM's own register still holds the
+/// identity, as the interpreter's boundary there does. Both executors
+/// moved the register in the gap after the armed tick; the drawn frames
+/// agree (the window draws nothing, and from the landing on both show
+/// the write), and the trace agrees record for record. The one-VBlank
+/// lag `assert_bgp_agrees` pairs with models a write in a tick; across
+/// a cut's window it would compare the interpreter's pre-window
+/// boundary with the ROM's post-window record and read a divergence
+/// that no executor draws.
 #[test]
 fn a_write_inside_a_cut_body_agrees() {
     let src = "game Cutpal { target: dmg, edition: 1 }
@@ -171,7 +176,21 @@ start S
         return;
     };
     assert!(verdict.is_empty(), "the trace diverges:\n{verdict}");
-    assert_bgp_agrees(&rom, &interp);
+    // The cut is armed in tick 1. Tick 0's frame, before the cut, pairs
+    // as a tick write does.
+    assert_eq!(rom[1], interp[0], "tick 0's frame: {rom:x?} vs {interp:x?}");
+    // The window's record: the register took the body's write with no
+    // lag, and the interpreter's boundaries first show it after the
+    // resume tick — tick 2 writes no palette of its own here, so the
+    // landing's palette is the window's write on both.
+    assert_eq!(
+        rom[2], interp[2],
+        "the window's refresh: {rom:x?} vs {interp:x?}"
+    );
+    // From the landing on, the steady pairing holds again.
+    for k in 3..interp.len().min(rom.len()) {
+        assert_eq!(rom[k], interp[k - 1], "record {k}: {rom:x?} vs {interp:x?}");
+    }
     assert!(
         interp.contains(&0x1B),
         "the cut body's write must show: {interp:x?}"

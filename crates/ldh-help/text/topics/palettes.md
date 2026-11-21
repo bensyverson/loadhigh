@@ -22,7 +22,11 @@ nearest. Names are lowercase letters, digits and _, and never dmg.
 bg.pal starts each scene as the identity: a scene that wants another
 palette sets it in its first tick. A write lands with the tick's frame,
 never in mid-screen. It is a screen write, so a fn may not make it; a
-proc, task or script may.
+proc, task or script may. The read refusal's remedy — keep the palette
+you set in a var of its own — names a construct that builds only on
+the interpreter today: a var or parameter of type palette is refused
+by name at `ldh build`, which writes a palette by name (04 Revision
+1252's not-built).
 
 On the GBC, tilepal assigns palettes to tile kinds and an actor's pal
 picks its own (pal = none is its sprite's own); on the DMG tilepal is
@@ -31,7 +35,7 @@ checked and unused.
 A screen flash is a few quick swaps; the example flashes three times.
 
 Traps: bg.pal takes a palette name, never a number; there is no BGP byte
-to write. Two GBC colors that truncate to one RGB555 value merge and warn.
+to write. Two colors that truncate to one RGB555 value merge and warn.
 
 ```ldh
 game Flash { target: dmg, edition: 1 }
