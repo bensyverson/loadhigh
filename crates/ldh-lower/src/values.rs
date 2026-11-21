@@ -122,6 +122,12 @@ impl Lower<'_> {
             ExprKind::Index { base, index } => self.index_into(base, index, dst, o)?,
             ExprKind::Spawn(spawn) => self.spawn_value(o, spawn, dst)?,
             ExprKind::Coalesce { value, default } => self.coalesce_into(value, default, dst, o)?,
+            ExprKind::Await(_) => {
+                let [src] = <[Operand; 1]>::try_from(self.awaited_leaves(e)?).map_err(|_| {
+                    LowerError::Internal("an awaited scalar of several leaves".into())
+                })?;
+                self.op(o, Op::Copy { dst, src });
+            }
             _ => {
                 let what = format!("{} as a value", crate::naming::expr_kind(&e.kind));
                 return Err(self.unsupported(&what, o));

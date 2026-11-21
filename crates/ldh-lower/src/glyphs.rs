@@ -13,7 +13,7 @@
 //! The queue (06 ▸ Memory layout) is placed past the scene union, on a
 //! page, with the text buffer K9's pieces are copied into behind it.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use ldh_ir::lir::{
     DescPiece, FIRST_GLYPH, FontRun, Op, QueueRecords, Symbol, TextPiece, WriteQueue,
@@ -72,6 +72,14 @@ pub(crate) fn number(
     for (k, extra) in literals.extra.iter().enumerate() {
         for &c in extra {
             counts[k + 1].entry(c).or_default();
+        }
+    }
+    // A declared font a stored text is shown in holds every glyph one can
+    // show, counting 0 as a hole's do (text.rs ▸ declared_holes).
+    let stored = stored_glyphs(literals);
+    for &k in &literals.stored_in {
+        for &c in &stored {
+            counts[k].entry(c).or_default();
         }
     }
     let mut count = std::mem::take(&mut counts[0]);
@@ -158,11 +166,23 @@ pub(crate) fn number(
         });
     }
     for (k, extra) in literals.extra.iter().enumerate() {
-        runs[k + 1].remap = HOLE_GLYPHS
+        let mut remap: Vec<(u8, u8)> = HOLE_GLYPHS
             .iter()
             .filter(|c| extra.contains(c))
             .filter_map(|c| Some((*number[0].get(c)?, number[k + 1][c])))
             .collect();
+        // A stored text's glyphs, from the game font's numbers its literal
+        // runs and holes hold, in the game font's order.
+        if literals.stored_in.contains(&(k + 1)) {
+            let mut more: Vec<(u8, u8)> = stored
+                .iter()
+                .filter_map(|c| Some((*number[0].get(c)?, number[k + 1][c])))
+                .filter(|p| !remap.contains(p))
+                .collect();
+            more.sort_unstable();
+            remap.extend(more);
+        }
+        runs[k + 1].remap = remap;
     }
     if fonts == 1 && game.is_none() {
         runs.clear();
@@ -174,6 +194,37 @@ pub(crate) fn number(
         .map(|(p, &f)| p.iter().map(|c| number[f][c]).collect())
         .collect();
     Ok(Numbered { texts, font, runs })
+}
+
+/// Every glyph a stored text can show: its descriptors' literal runs and
+/// names, and the glyphs their holes write (the game font's, which
+/// [`number`] gives them too).
+fn stored_glyphs(literals: &Literals) -> BTreeSet<char> {
+    let mut out = BTreeSet::new();
+    for d in literals.descs.iter().flatten().map(DescPiece::shown) {
+        match d {
+            DescPiece::Lit(l) => out.extend(literals.pieces[*l].iter().copied()),
+            DescPiece::Name { names, .. } | DescPiece::CopyName { names, .. } => {
+                for &n in names {
+                    out.extend(literals.pieces[n].iter().copied());
+                }
+            }
+            DescPiece::U8 { .. } | DescPiece::CopyU8 { .. } => out.extend('0'..='9'),
+            DescPiece::U16 { width, .. } | DescPiece::CopyU16 { width, .. } => {
+                out.extend('0'..='9');
+                if *width > 0 {
+                    out.insert(' ');
+                }
+            }
+            DescPiece::Fixed { .. }
+            | DescPiece::CopyFixed { .. }
+            | DescPiece::Int { .. }
+            | DescPiece::CopyInt { .. } => out.extend(HOLE_GLYPHS),
+            // Another text's glyphs, which its own descriptor holds.
+            DescPiece::Text { .. } | DescPiece::CopyGlyphs { .. } | DescPiece::Elem { .. } => {}
+        }
+    }
+    out
 }
 
 /// Each run's tiles from the host's art (`fonts`, by declaration name):

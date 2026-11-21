@@ -187,6 +187,9 @@ pub(crate) struct Lower<'a> {
     /// last, and the `await`s that reached each (frames.rs ▸ TaskPath).
     pub tasks: Vec<crate::frames::Frame>,
     pub task_path: crate::frames::TaskPath,
+    /// An awaited task's value, by its `await`'s origin, from the task's
+    /// end until its statement reads it (tasks.rs ▸ await_value).
+    pub awaited: Option<(Origin, Vec<Operand>)>,
     /// The scenes this code can run in (run_scenes.rs); None while a
     /// routine is lowered only to find what it calls.
     pub run_scenes: Option<Vec<usize>>,
@@ -273,6 +276,7 @@ impl<'a> Lower<'a> {
             param_maps: None,
             tasks: Vec::new(),
             task_path: Vec::new(),
+            awaited: None,
             run_scenes: Some(crate::run_scenes::of_owner(statics, owner)),
             emits: Vec::new(),
             sites: Vec::new(),
@@ -466,6 +470,18 @@ impl<'a> Lower<'a> {
                 o,
             ));
         }
+        // A task's value: the task first, then the statement as any
+        // `let` or assignment, reading it from the site's frame.
+        if let Some((value, call)) = crate::tasks::task_value(s) {
+            self.await_value(o, value, call)?;
+        }
+        let done = self.stmt_kind(s);
+        self.awaited = None;
+        done
+    }
+
+    fn stmt_kind(&mut self, s: &ast::Stmt) -> Result<(), LowerError> {
+        let o = &s.origin;
         match &s.kind {
             StmtKind::Let { value, .. } | StmtKind::Assign { value, .. }
                 if crate::text_waits::kept_choice(value) =>
@@ -629,7 +645,9 @@ impl<'a> Lower<'a> {
             StmtKind::Call(c) => self.call_stmt(o, c)?,
             StmtKind::Text(t) => self.text_stmt(o, t)?,
             StmtKind::Anim(a) => self.anim_stmt(o, *a)?,
-            StmtKind::Await(ast::Wait::Task(call)) => self.await_task(o, call)?,
+            StmtKind::Await(ast::Wait::Task(call)) => {
+                self.await_task(o, call)?;
+            }
             StmtKind::Await(w) => self.await_builtin(o, w)?,
             StmtKind::AllowTear(body) => self.allow_tear_stmt(body)?,
             other => return Err(self.unsupported(stmt_name(other), o)),

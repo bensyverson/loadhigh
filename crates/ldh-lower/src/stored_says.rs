@@ -27,7 +27,8 @@ impl Lower<'_> {
         let address = self.text_address(text)?;
         // The wait this say becomes is the next site (text_waits.rs).
         let site = self.literals.waits.len();
-        self.literals.say_origins.push((site, *o));
+        let font = self.literals.font;
+        self.literals.say_origins.push((site, *o, font));
         let mut lines = Vec::new();
         for r in 0..i64::from(rows) {
             lines.push(self.fixed_cell(TEXT_COL, i64::from(at_row) + r, o)?);
@@ -66,8 +67,9 @@ pub(crate) fn fill_stored_says(
             // Keyed by the say's site, not its text's place: two says of
             // one text in boxes of two heights lay out their own pages
             // (review rv173 F5).
-            let origin = (lits.say_origins.iter().find(|(s, _)| *s == site))
-                .map(|&(_, o)| o)
+            // Its pages are numbered in its box's font.
+            let (origin, font) = (lits.say_origins.iter().find(|(s, ..)| *s == site))
+                .map(|&(_, o, f)| (o, f))
                 .ok_or_else(|| LowerError::Internal("a stored say with no origin".into()))?;
             let mut all = vec![vec![Vec::new()]];
             for (d, desc) in lits.descs.clone().iter().enumerate() {
@@ -91,7 +93,9 @@ pub(crate) fn fill_stored_says(
                     let mut ls = Vec::new();
                     for (i, line) in page.iter().enumerate() {
                         let part = ((site + 1) << 40) | ((d + 1) << 20) | (pi << 10) | i;
+                        let outer = std::mem::replace(&mut lits.font, font);
                         ls.push((cells[i], lits.index(origin, part, line.clone())));
+                        lits.font = outer;
                     }
                     laid.push(ls);
                 }

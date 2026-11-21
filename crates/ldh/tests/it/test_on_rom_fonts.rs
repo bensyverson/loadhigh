@@ -164,6 +164,64 @@ test Dialog \"a dialog in a declared font\" {
     );
 }
 
+/// Leaf 0w3hq4: stored texts in a declared font. A `text` place holding a
+/// literal and then a template with a hole, drawn in talk, and a say of
+/// it in a box in talk (wrapped at the `await`, since the program stores
+/// a template with holes): the ROM's stored glyphs are the game font's
+/// numbers, remapped into talk's, so every cell's tile agrees.
+#[test]
+fn a_stored_text_in_a_declared_font_agrees_on_both() {
+    passes_on_both(
+        "stored",
+        "game F { target: dmg, edition: 1 }
+font talk fixed from \"assets/fonts/talk.yaff\"
+var n: u8 = 7
+var t: text = \"HI\"
+scene S {
+  messages rows 2 at row 16 font talk
+  text t at (0, 0) on bg font talk
+  t = \"IH{n}\"
+  n = 3
+  text t at (0, 2) on bg font talk
+  await say t speed max
+  loop { yield }
+}
+start S
+test Stored \"a stored text in a declared font\" {
+  tick 3
+  expect shown(\"HI\")
+  expect shown(\"IH3\")
+  screen \"stored.png\"
+}
+",
+    );
+}
+
+/// A say of a stored text laid out at compile time for each descriptor
+/// (the program stores no template with holes): its pages in talk.
+#[test]
+fn a_say_of_a_stored_literal_in_a_declared_font_agrees_on_both() {
+    passes_on_both(
+        "stored-say",
+        "game F { target: dmg, edition: 1 }
+font talk fixed from \"assets/fonts/talk.yaff\"
+var t: text = \"HI\"
+scene S {
+  messages rows 2 at row 16 font talk
+  t = \"IHI\"
+  await say t speed max
+  loop { yield }
+}
+start S
+test StoredSay \"a say of a stored literal in a declared font\" {
+  tick 3
+  expect shown(\"IHI\")
+  screen \"stored-say.png\"
+}
+",
+    );
+}
+
 /// `source`'s one test passes on both executors.
 fn passes_on_both(name: &str, source: &str) {
     let Some(bin) = gbcli() else {

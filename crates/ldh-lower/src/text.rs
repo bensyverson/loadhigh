@@ -44,6 +44,10 @@ pub(crate) struct Literals {
     /// The glyphs each declared font's holes show (a hole's digits and
     /// signs), which no literal holds: `extra[k]` is font k + 1's.
     pub extra: Vec<BTreeSet<char>>,
+    /// The declared fonts some stored text is shown in: each holds every
+    /// glyph the program's stored texts can show, and remaps them from
+    /// the game font's numbers (glyphs.rs ▸ number).
+    pub stored_in: BTreeSet<usize>,
     /// The font the text being lowered draws in, as a font of
     /// [`Literals::piece_fonts`].
     pub font: usize,
@@ -53,6 +57,9 @@ pub(crate) struct Literals {
     /// that case's number from 1, which keeps its literals apart.
     pub pick: Option<(ldh_ir::ast::Name, i64)>,
     pub case: usize,
+    /// The `start` a menu known by it only at the `await` takes while one
+    /// of its sites is lowered (picked_waits.rs).
+    pub start: Option<i64>,
     /// The built-in text waits' sites (text_waits.rs), in the order met.
     pub waits: Vec<ldh_ir::lir::TextWait>,
     /// The stored texts' descriptors (text_store.rs), numbered from 1:
@@ -65,9 +72,9 @@ pub(crate) struct Literals {
     names: HashMap<(usize, Vec<char>), usize>,
     /// The staging values the statement being lowered has taken.
     pub stage: u16,
-    /// Each `say` of a stored text's wait site and origin
+    /// Each `say` of a stored text's wait site, origin and box font
     /// (stored_says.rs ▸ fill_stored_says).
-    pub say_origins: Vec<(usize, Origin)>,
+    pub say_origins: Vec<(usize, Origin, usize)>,
     /// The converted fonts the host gave the lowering, a variable font's
     /// widths read from them (var_says.rs).
     pub var_art: Vec<ldh_ir::lir::FontArt>,
@@ -436,14 +443,15 @@ impl Lower<'_> {
     /// A declared font's text's holes: the glyphs they show join its font
     /// (09 Revision 1040), and since the ROM's hole routines write the game
     /// font's numbers, the text ends in a remap into its font's. A stored
-    /// text holds no font, so one shown in a declared font is refused.
+    /// text holds no font: its literal runs are the game font's numbers
+    /// (Literals::index_game), so the font remaps every glyph a stored
+    /// text can show too (glyphs.rs ▸ number).
     fn declared_holes(&mut self, out: &mut Vec<TextPiece>, o: &Origin) -> Result<(), LowerError> {
         let mut shows = BTreeSet::new();
+        let mut stored = false;
         for piece in out.iter() {
             match piece {
-                TextPiece::Stored { .. } => {
-                    return Err(self.unsupported("a stored text in a declared font", o));
-                }
+                TextPiece::Stored { .. } => stored = true,
                 TextPiece::U8(_) => shows.extend('0'..='9'),
                 TextPiece::U16 { width, .. } => {
                     shows.extend('0'..='9');
@@ -457,11 +465,14 @@ impl Lower<'_> {
                 TextPiece::Lit(_) | TextPiece::Name { .. } | TextPiece::Remap { .. } => {}
             }
         }
-        if shows.is_empty() {
+        if shows.is_empty() && !stored {
             return Ok(());
         }
         let font = self.literals.font;
         self.literals.extra[font - 1].extend(shows);
+        if stored {
+            self.literals.stored_in.insert(font);
+        }
         let run = u8::try_from(font)
             .map_err(|_| self.unsupported("more than 255 declared fonts drawn in", o))?;
         out.push(TextPiece::Remap { run });

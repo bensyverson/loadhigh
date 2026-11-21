@@ -15,7 +15,7 @@
 
 use std::collections::HashMap;
 
-use ldh_ir::ast::{self, CallableKind, Origin, Pass, StmtKind};
+use ldh_ir::ast::{self, CallableKind, Origin, Pass};
 use ldh_ir::lir::Symbol;
 
 use crate::composite::{Leaf, is_composite, leaves, size};
@@ -153,7 +153,7 @@ pub(crate) fn task_frames(
     while let Some((path, block)) = work.pop() {
         let mut found = Vec::new();
         visit(block, &mut |s| {
-            if let StmtKind::Await(ast::Wait::Task(call)) = &s.kind
+            if let Some(call) = crate::tasks::awaited_task(s)
                 && let ast::Callee::Task(id) = call.callee
             {
                 found.push((s.origin, id));
@@ -167,11 +167,7 @@ pub(crate) fn task_frames(
             }
             let c = &m.p.callables[id.index()];
             let name = format!("wTask{}_{}", out.len(), c.name);
-            let f = if c.returns != ast::Type::Unit {
-                Err("an `await` of a task with a value".to_owned())
-            } else {
-                frame(m, c, at, page, words, name)
-            };
+            let f = frame(m, c, at, page, words, name);
             out.insert(p.clone(), f);
             work.push((p, &c.body.block));
         }

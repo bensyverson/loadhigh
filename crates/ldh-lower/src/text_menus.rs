@@ -50,7 +50,14 @@ impl Lower<'_> {
                     }
                 }
                 MenuOption::Cursor(_) => glyph = false,
-                MenuOption::Start(e) => start = self.constant(e, "menu's `start`", o)?,
+                // One known only at the `await`: this site's value
+                // (picked_waits.rs ▸ await_picked).
+                MenuOption::Start(e) => {
+                    start = match self.literals.start {
+                        Some(s) => s,
+                        None => self.constant(e, "menu's `start`", o)?,
+                    };
+                }
             }
         }
         let n = items.len();

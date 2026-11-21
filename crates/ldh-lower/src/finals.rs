@@ -236,7 +236,7 @@ impl Lower<'_> {
                     }
                     out.extend(self.final_of(s)?);
                 }
-                StmtKind::Await(ast::Wait::Task(call)) => {
+                _ if let Some(call) = crate::tasks::awaited_task(s) => {
                     let ast::Callee::Task(id) = call.callee else {
                         continue;
                     };

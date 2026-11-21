@@ -147,9 +147,15 @@ start S
     assert!(p.fonts[0].remap.is_empty());
 }
 
+/// Leaf 0w3hq4 changed this test: a stored text in a declared font was
+/// refused ("a stored text in a declared font"). A stored text's literal
+/// runs are numbered in the game font where it is stored, so one shown in
+/// a declared font ends in a remap whose pairs take every glyph the
+/// program's stored texts hold into that font's numbers, as a hole's
+/// digits are taken; talk numbers them too.
 #[test]
-fn a_stored_text_in_a_declared_font_is_refused() {
-    refused(
+fn a_stored_text_in_a_declared_font_ends_in_a_remap_of_its_glyphs() {
+    let p = lowered(
         "var t: text = \"HI\"
 scene S {
   text t at (0, 1) font talk
@@ -157,8 +163,134 @@ scene S {
 }
 start S
 ",
-        "a stored text in a declared font",
     );
+    let t = texts(&p);
+    assert!(matches!(t[0][0], TextPiece::Stored { .. }), "{:?}", t[0]);
+    assert_eq!(
+        t[0].last(),
+        Some(&TextPiece::Remap { run: 1 }),
+        "{:?}",
+        t[0]
+    );
+    // The game font's H 1 and I 2, then talk's H 3 and I 4.
+    assert_eq!(p.font, vec!['H', 'I', 'H', 'I']);
+    assert_eq!(p.fonts[1].remap, vec![(1, 3), (2, 4)]);
+}
+
+/// A template stored with a hole, shown in a declared font: its literal
+/// runs and its hole's digits are remapped, the hole's digits from the
+/// game font's numbers, which the hole routine writes.
+#[test]
+fn a_stored_template_with_a_hole_in_a_declared_font_remaps_its_digits_too() {
+    let p = lowered(
+        "var t: text = \"\"
+scene S {
+  t = \"N{n}\"
+  text t at (0, 1) font talk
+  loop { yield }
+}
+start S
+",
+    );
+    let talk = &p.fonts[1];
+    let mut froms: Vec<char> = talk
+        .remap
+        .iter()
+        .map(|&(f, _)| p.font[usize::from(f) - 1])
+        .collect();
+    froms.sort_unstable();
+    let want: Vec<char> = std::iter::once('N').chain('0'..='9').collect();
+    let mut want_sorted = want.clone();
+    want_sorted.sort_unstable();
+    assert_eq!(froms, want_sorted);
+    for &(_, to) in &talk.remap {
+        assert!(
+            (talk.first..talk.first + talk.len).contains(&u16::from(to)),
+            "{to} is talk's"
+        );
+    }
+}
+
+/// A program that shows no stored text in a declared font keeps a remap
+/// of its holes' digits alone (the pairs above are only where needed).
+#[test]
+fn a_stored_text_in_the_game_font_adds_nothing_to_a_declared_fonts_remap() {
+    let p = lowered(
+        "var t: text = \"HI\"
+scene S {
+  text t at (0, 0)
+  text \"N{n}\" at (0, 1) font talk
+  loop { yield }
+}
+start S
+",
+    );
+    let talk = &p.fonts[1];
+    assert!(
+        talk.remap
+            .iter()
+            .all(|&(f, _)| p.font[usize::from(f) - 1].is_ascii_digit()),
+        "{:?}",
+        talk.remap
+    );
+}
+
+/// A say of a stored text in a box in a variable font stays refused by
+/// name: its wrap by the glyphs' widths at run time is not built
+/// (ldh-gb textvar.asm types only texts wrapped at compile time).
+#[test]
+fn a_say_of_a_stored_text_in_a_variable_font_is_refused() {
+    refused(
+        "font big variable from \"assets/fonts/big.yaff\"
+var t: text = \"N\"
+scene S {
+  messages rows 4 at row 14 font big
+  await say t
+}
+start S
+",
+        "not a literal (a stored text)",
+    );
+}
+
+/// A `say` of a stored text in a box in a declared font, laid out at
+/// compile time for each descriptor (stored_says.rs): its pages are
+/// numbered in the box's font.
+#[test]
+fn a_say_of_a_stored_text_in_a_boxs_declared_font_pages_in_it() {
+    let p = lowered(
+        "var t: text = \"HI\"
+scene S {
+  messages rows 2 at row 16 font talk
+  t = \"IH\"
+  await say t
+  loop { yield }
+}
+start S
+",
+    );
+    let TextWaitRun::Say(say) = &p.text_waits[0].run else {
+        panic!("a say");
+    };
+    let talk = &p.fonts[1];
+    let st = say.stored.as_ref().expect("a stored say");
+    let lits: Vec<usize> = st
+        .pages
+        .iter()
+        .flatten()
+        .flatten()
+        .map(|&(_, l)| l)
+        .collect();
+    assert!(!lits.is_empty());
+    for l in lits {
+        assert!(
+            p.texts[l]
+                .iter()
+                .all(|&g| (talk.first..talk.first + talk.len).contains(&u16::from(g))),
+            "page literal {l}: {:?}",
+            p.texts[l]
+        );
+    }
 }
 
 /// A say in a box in a declared font: its pages, its blanking and its ▼

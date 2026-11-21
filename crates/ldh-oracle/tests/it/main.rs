@@ -55,6 +55,7 @@ mod lang_shifts;
 mod lang_spawn_values;
 mod lang_spills;
 mod lang_unions;
+mod menu_starts;
 
 mod lang_trail_frames;
 mod lang_vector_ops;
@@ -197,6 +198,7 @@ mod stored_values;
 mod streamer;
 mod support;
 mod task_races;
+mod task_values;
 mod text66_fixed;
 mod text66_long;
 mod text66_run;

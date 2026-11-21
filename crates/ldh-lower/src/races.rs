@@ -153,7 +153,7 @@ impl<'a> Model<'a> {
         races: &mut Vec<RaceTrails>,
     ) -> Result<(), LowerError> {
         for s in block {
-            if let StmtKind::Await(ast::Wait::Task(call)) = &s.kind
+            if let Some(call) = crate::tasks::awaited_task(s)
                 && let ast::Callee::Task(id) = call.callee
                 && path.len() < crate::frames::TASK_DEPTH
             {

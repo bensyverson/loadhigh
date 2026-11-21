@@ -342,6 +342,14 @@ fn pieces_at(
     base: &str,
     max: u32,
 ) -> Result<(), EmitError> {
+    // A remap reads every glyph before it, a stored text's included, so it
+    // runs once they are all in place, never parked with the tail.
+    if let [rest @ .., remap @ TextPiece::Remap { .. }] = pieces
+        && rest.iter().any(|x| matches!(x, TextPiece::Stored { .. }))
+    {
+        pieces_at(a, p, rest, base, max)?;
+        return piece(a, p, remap, base);
+    }
     let Some(k) = pieces
         .iter()
         .position(|x| matches!(x, TextPiece::Stored { .. }))

@@ -122,6 +122,10 @@ impl Lower<'_> {
                 .ok_or_else(|| self.unsupported("this left-out argument", o))?;
             return self.parts(d);
         }
+        // An awaited task's value, in its site's frame (tasks.rs).
+        if let ExprKind::Await(_) = e.kind {
+            return self.awaited_leaves(e);
+        }
         // A reference's address and generation (refs.rs).
         if self.checked_ref(&e.ty) {
             return self.ref_parts(e);

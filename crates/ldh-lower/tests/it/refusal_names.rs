@@ -79,3 +79,29 @@ fn a_name_names_its_resolution_not_its_spelling() {
         "a use of the built-in name `bg.pal`",
     );
 }
+
+/// Leaf 0w3hq4: a menu whose `start` is known only at the `await` is a
+/// site per item the start can name (picked_waits.rs), past 16 refused by
+/// name; 16 lower.
+#[test]
+fn a_run_time_menu_start_past_sixteen_sites_is_refused() {
+    let items = |n: usize| {
+        (0..n)
+            .map(|i| format!("\"I{i}\""))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let body = |n: usize| {
+        format!(
+            "var pos: u8 = 0\nscene S {{\n  let c = await menu [{}] start pos\n  loop {{ yield }}\n}}\nstart S\n",
+            items(n)
+        )
+    };
+    if let Err(e) = lower_text("p", &format!("{HEAD}{}", body(16))) {
+        panic!("16 sites: {e}");
+    }
+    refused_as(
+        &body(17),
+        "a menu laid out as more than 16 sites (a site per value of its run-time `start`, times its texts' picks)",
+    );
+}

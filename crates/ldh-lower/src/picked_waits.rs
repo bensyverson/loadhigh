@@ -11,7 +11,7 @@
 //! site, where the interpreter stops with its index check, as for any
 //! array the ROM reads (table_rows.rs).
 
-use ldh_ir::ast::{self, ExprKind, MenuSource, Name, Wait};
+use ldh_ir::ast::{self, ExprKind, MenuOption, MenuSource, Name, Wait};
 use ldh_ir::lir::{Compare, Cond, Operand, Term};
 
 use crate::LowerError;
@@ -152,55 +152,80 @@ impl Lower<'_> {
         (1..=MOST_CASES).contains(&cases).then_some((index, cases))
     }
 
-    /// `await w` whose texts `index` picks, a site per value below `cases`,
-    /// and when `keep`, its `Choice` in temporaries after it.
+    /// A menu's `start` known only at the `await`, and the sites it takes:
+    /// one per item it can name, the last `start` the menu gives counting,
+    /// as the interpreter's menu.rs reads its options in order.
+    pub(crate) fn run_time_start<'w>(&self, w: &'w Wait) -> Option<(&'w ast::Expr, usize)> {
+        let Wait::Menu(m) = w else { return None };
+        let MenuSource::Items(items) = &m.source else {
+            return None;
+        };
+        let e = m.options.iter().rev().find_map(|x| match x {
+            MenuOption::Start(e) => Some(e),
+            _ => None,
+        })?;
+        crate::fold::fold(self.m.p, e)
+            .is_none()
+            .then_some((e, items.len().max(1)))
+    }
+
+    /// `await w` laid out as a site per value of what it is known by only
+    /// at the `await`: its texts' index `pick` (a site per value below its
+    /// count, the last for any past it) and its menu's `start` (a site per
+    /// item, item 0's for any value naming none, from which the
+    /// interpreter moves on as from 0), a site per pair; and when `keep`,
+    /// its `Choice` in temporaries after it.
     pub(crate) fn await_picked(
         &mut self,
         o: &ast::Origin,
         w: &Wait,
-        index: &ast::Expr,
-        cases: usize,
+        pick: Option<(&ast::Expr, usize)>,
+        start: Option<(&ast::Expr, usize)>,
         keep: bool,
     ) -> Result<Option<(Operand, Operand)>, LowerError> {
-        let ExprKind::Name(name) = index.kind else {
-            return Err(LowerError::Internal("a pick by no name".into()));
-        };
-        let v = self.expr(index)?;
-        let starts: Vec<_> = (0..cases).map(|_| self.new_block(o)).collect();
-        for (k, &start) in starts.iter().enumerate() {
-            if k + 1 == cases {
-                self.finish(o, Term::Goto(start));
-                break;
+        let name = match pick {
+            Some((index, _)) => {
+                let ExprKind::Name(name) = index.kind else {
+                    return Err(LowerError::Internal("a pick by no name".into()));
+                };
+                Some(name)
             }
-            let next = self.new_block(o);
-            let cond = Cond::Compare {
-                op: Compare::Eq,
-                a: v.clone(),
-                b: Operand::Imm {
-                    value: k as i64,
-                    ty: v.ty(),
-                },
-            };
-            self.finish(
+            None => None,
+        };
+        let (picks, starts) = (pick.map_or(1, |p| p.1), start.map_or(1, |s| s.1));
+        if picks * starts > MOST_CASES {
+            return Err(self.unsupported(
+                &format!(
+                    "a menu laid out as more than {MOST_CASES} sites (a site per value of its run-time `start`, times its texts' picks)"
+                ),
                 o,
-                Term::If {
-                    cond,
-                    then: start,
-                    otherwise: next,
-                },
-            );
-            self.enter(next);
+            ));
+        }
+        let pv = pick.map(|(index, _)| self.expr(index)).transpose()?;
+        let sv = start.map(|(e, _)| self.expr(e)).transpose()?;
+        // Each pick's block, the last taking every value past the others;
+        // then in each, each start's, item 0's taking every other value.
+        let mut blocks = Vec::with_capacity(picks * starts);
+        let by_pick = self.switch(o, pv.as_ref(), (0..picks).collect(), picks - 1);
+        for (k, b) in by_pick.into_iter().enumerate() {
+            self.enter(b);
+            let by_start = self.switch(o, sv.as_ref(), (1..starts).chain([0]).collect(), 0);
+            let mut by_start: Vec<(usize, ldh_ir::lir::BlockId)> =
+                (1..starts).chain([0]).zip(by_start).collect();
+            by_start.sort_unstable_by_key(|&(s, _)| s);
+            blocks.extend(by_start.into_iter().map(|(s, b)| (k, s, b)));
         }
         // Every site starts before any waits, so each reads the locals
         // the `await` sees.
-        let mut sites = Vec::with_capacity(cases);
-        for (k, &start) in starts.iter().enumerate() {
-            self.enter(start);
-            let saved = (self.literals.pick, self.literals.case);
-            self.literals.pick = Some((name, k as i64));
-            self.literals.case = k + 1;
+        let mut sites = Vec::with_capacity(blocks.len());
+        for (i, &(k, s, b)) in blocks.iter().enumerate() {
+            self.enter(b);
+            let saved = (self.literals.pick, self.literals.case, self.literals.start);
+            self.literals.pick = name.map(|n| (n, k as i64));
+            self.literals.start = start.map(|_| s as i64);
+            self.literals.case = i + 1;
             let site = self.wait_site(o, w);
-            (self.literals.pick, self.literals.case) = saved;
+            (self.literals.pick, self.literals.case, self.literals.start) = saved;
             sites.push((site?, self.here(o)));
         }
         let join = self.new_block(o);
@@ -219,6 +244,50 @@ impl Lower<'_> {
         }
         self.enter(join);
         Ok(kept)
+    }
+
+    /// A block per value of `values`, entered when `v` equals it, the
+    /// one at `default`'s place in `values` (tested last) when it equals
+    /// none of the others; one block when there is no `v`. Ends the
+    /// current block.
+    fn switch(
+        &mut self,
+        o: &ast::Origin,
+        v: Option<&Operand>,
+        values: Vec<usize>,
+        default: usize,
+    ) -> Vec<ldh_ir::lir::BlockId> {
+        let blocks: Vec<_> = values.iter().map(|_| self.new_block(o)).collect();
+        let Some(v) = v else {
+            self.finish(o, Term::Goto(blocks[0]));
+            return blocks;
+        };
+        for (&k, &b) in values.iter().zip(&blocks) {
+            if k == default {
+                continue;
+            }
+            let next = self.new_block(o);
+            let cond = Cond::Compare {
+                op: Compare::Eq,
+                a: v.clone(),
+                b: Operand::Imm {
+                    value: k as i64,
+                    ty: v.ty(),
+                },
+            };
+            self.finish(
+                o,
+                Term::If {
+                    cond,
+                    then: b,
+                    otherwise: next,
+                },
+            );
+            self.enter(next);
+        }
+        let d = values.iter().position(|&k| k == default).unwrap_or(0);
+        self.finish(o, Term::Goto(blocks[d]));
+        blocks
     }
 }
 
