@@ -1262,3 +1262,14 @@ On [project/2026-11-20-diagnostics-audit.md](2026-11-20-diagnostics-audit.md), l
 7. **L-INEXACT-DEFAULT-FIELD is retired** (Question 8): W-INEXACT-LITERAL already fires at a field default, with a fix.
 
 8. **The 33 rewordings are accepted as a batch** (Question 5, (a)), with three amendments from the main thread's review, which Ben agreed: D-RASTER-TARGET's nearest target is a suggestion, not the proposed fix (item 1); the rename codes name the collision and invent no name in the message ("this local hides field cpu; give it its own name"), a placeholder appearing only in the suggestion; D-SYNTAX's `func`/`def`/`function` slip names both `fn` (no side effects) and `proc`. D-PROC-WAITS keeps its proposed default fix (`proc` → `task` and `await` at each call), safe because the program did not compile before. Filed under Stage 5 as "Apply the diagnostics audit", one leaf per family, the four wrong rows first.
+
+## Hundred-twenty-second round: Stage 5's open questions (2026-11-20, seventieth session)
+
+On [handoff 64](2026-11-20-handoff-64.md) ▸ Waiting on Ben.
+
+1. **The Japanese reference game is a short dialog-driven adventure that switches between Japanese and English** (leaf `yP6Bsr`, the main thread's recommendation, (a) plus Ben's "ultimate bonus points if we can switch between JP & EN"): two fonts (Misaki for Japanese, a Latin font for English) and a language setting choosing which stored texts show, so it stresses the font system harder than Japanese alone. Our builders write it first, since it will find font bugs; it may later be a naive-agent game under `TLRpK3`. Choosing stored texts at run time on the ROM (`jhPZgQ`) moves ahead of it.
+2. **The static cycle bound is parked for edition 1** (`aERWTf`): `ldh measure` gives the real figure and gates R7; `ldh budget --cycles` goes to the backlog, and S5's Python may go.
+3. **ldh fmt's readings of 08 stand** (08 Revisions 1050-1057, and 1120's all-or-nothing writes): Ben, "Those all seem reasonable".
+4. **The diagnostics audit's wording choices stand** (the note on `FQfUEB`: the slip remedies, the rename remedies, D-WAIT-WITHOUT-AWAIT's name and wording, `say` in a larger expression staying D-RESERVED-NAME, D-ASSET-FRAME-COUNT's `draw 5`): Ben, "The wording looks good to me."
+5. **A variable font's layout is a durable part of the runtime, not a std module** (05 Revision 1090, first call): Ben, "I think it's reasonable for it to be a durable part of the runtime."
+6. **The sound fix of a58df342 stands** (Ninety-sixth round 3's open case, question 705): a tick's sound now goes out with its own frame, rather than the inexactness waiting for a game with tones to lag.
