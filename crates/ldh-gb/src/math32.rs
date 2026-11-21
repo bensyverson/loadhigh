@@ -42,8 +42,13 @@ pub(crate) fn bin(
     let signed = dst.ty().signed();
     // A fixed-point quotient divides the dividend shifted left 8 bits.
     let up = u16::from(fixed && op == Arith::Div);
-    word(a, x, "wM32A", up);
-    word(a, b, "wM32B", 0);
+    // The multiplicand's high half rides in HRAM: Mul32's per-bit loop
+    // reads it at every set multiplier bit (review rv219 F1), and a store
+    // there is a byte cheaper than wM32A's; Mul32S negates it in place
+    // with the low half when the multiplicand is negative.
+    let high = (op == Arith::Mul).then_some("hM32H");
+    word(a, x, "wM32A", up, high);
+    word(a, b, "wM32B", 0, None);
     let (routine, from, skip) = match op {
         Arith::Mul => (
             if signed { "Mul32S" } else { "Mul32" },
@@ -62,17 +67,25 @@ pub(crate) fn bin(
 }
 
 /// `o` into the four bytes at `word`, moved up `up` bytes (zeros below),
-/// and extended above by its sign when its type is signed, else by zeros.
-fn word(a: &mut Asm, o: &Operand, word: &str, up: u16) {
+/// and extended above by its sign when its type is signed, else by zeros;
+/// the bytes at offsets 2 and 3 go to `high` instead (HRAM) when given: a
+/// multiplicand's high half rides in hM32H for Mul32's per-bit loop
+/// (review rv219 F1), while a dividend's four bytes stay in wM32A for
+/// Div32's shift through it.
+fn word(a: &mut Asm, o: &Operand, word: &str, up: u16, high: Option<&str>) {
+    let at = |a: &mut Asm, i: u16| match high {
+        Some(h) if i >= 2 => a.op(format!("ldh [{h} + {}], a", i - 2)),
+        _ => a.op(format!("ld [{word} + {i}], a")),
+    };
     let n = width(o);
     for i in 0..up {
         a.op("xor a");
-        a.op(format!("ld [{word} + {i}], a"));
+        at(a, i);
     }
     let top = up + n.min(4 - up);
     for i in up..top {
         load_byte(a, o, i - up);
-        a.op(format!("ld [{word} + {i}], a"));
+        at(a, i);
     }
     if top == 4 {
         return;
@@ -82,7 +95,7 @@ fn word(a: &mut Asm, o: &Operand, word: &str, up: u16) {
         Operand::Imm { value, .. } => {
             for i in top..4 {
                 a.op(format!("ld a, {}", byte_of(*value, i - up)));
-                a.op(format!("ld [{word} + {i}], a"));
+                at(a, i);
             }
         }
         _ => {
@@ -94,7 +107,7 @@ fn word(a: &mut Asm, o: &Operand, word: &str, up: u16) {
                 a.op("xor a");
             }
             for i in top..4 {
-                a.op(format!("ld [{word} + {i}], a"));
+                at(a, i);
             }
         }
     }

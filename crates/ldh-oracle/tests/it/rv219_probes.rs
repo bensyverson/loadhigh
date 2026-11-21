@@ -220,12 +220,13 @@ fn kernels_words_in_wramx_agree_on_the_rom() {
 }
 
 /// math32.asm's per-bit loop of Mul32 (`.bit`, which the commit's rule
-/// keeps HRAM's: hM32T "which hot loops read") also reads the
+/// keeps HRAM's: hM32T "which hot loops read") also read the
 /// multiplicand's high half from WRAM at each set multiplier bit, `ld a,
 /// [wM32A + 2]` and `[wM32A + 3]`, a cycle each more than `ldh`: up to 64
-/// M more for a four-byte or fixed-point `*`.
+/// M more for a four-byte or fixed-point `*`. Fixed by storing that half
+/// in HRAM with the operand (math32.rs ▸ bin), which this and the
+/// caller-store probe below pin.
 #[test]
-#[ignore = "red probe: rv219 F1"]
 fn mul32s_bit_loop_reads_no_wram() {
     let asm = fs::read_to_string(repo().join("crates/ldh-gb/src/math32.asm")).unwrap();
     let at = asm.find("\n.bit\n").expect("Mul32's .bit loop");
@@ -235,4 +236,36 @@ fn mul32s_bit_loop_reads_no_wram() {
         .filter(|l| l.contains("[wM32"))
         .collect();
     assert!(wram.is_empty(), "Mul32's bit loop reads WRAM: {wram:?}");
+}
+
+/// The fix rv219 F1 took: the multiplicand's high half rides in HRAM
+/// (hM32H), stored with the operand by the emitted caller (math32.rs ▸
+/// bin), never into wM32A's bytes 2 and 3 — the walk's mul sites hold no
+/// such store; the only ones left are Mul32's result write-back and
+/// Div32's dividend shift — and Mul32S reads the multiplicand's sign
+/// from it and negates it in place, its low half in WRAM. A copy inside
+/// Mul32 would run once a multiply and cost the music app's four sparse
+/// multipliers (0 to 2 set bits) more than the reads it saves, so the
+/// bytes are placed where the loop reads them.
+#[test]
+fn mul32s_caller_stores_the_high_half_in_hram_not_wram() {
+    let src = "game P { target: dmg, edition: 1 }\nvar w: u32 = 70000\nvar s: i32 = -7\nvar n: u8 = 3\n\
+               scene S {\n  every frame {\n    w = w * (n as u32)\n    s = s * -13\n  }\n}\nstart S\n";
+    let p = lower("mul-site.ldh", src).expect("lowers");
+    let asm = ldh_gb::emit(&p).expect("emits");
+    let walk = &asm[asm.find("S.every frame").expect("the walk's section")..];
+    for byte in [0, 1] {
+        assert!(
+            walk.contains(&format!("ldh [hM32H + {byte}], a")),
+            "no store of the operand's high half into HRAM"
+        );
+    }
+    assert!(
+        !walk.contains("ld [wM32A + 2], a") && !walk.contains("ld [wM32A + 3], a"),
+        "a mul site stores the operand's high half into WRAM"
+    );
+    assert!(
+        asm.contains("ldh a, [hM32H + 1]\n\tld b, a"),
+        "Mul32S no longer reads the multiplicand's sign from HRAM"
+    );
 }

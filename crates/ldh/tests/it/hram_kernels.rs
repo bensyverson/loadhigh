@@ -114,6 +114,8 @@ fn a_program_using_every_kernel_at_once_links() {
         "hMapX",
         "hDivN",
         "hMulA",
+        "hM32T",
+        "hM32H",
         "hEmitTear",
     ] {
         assert!(has(label), "{label} is not linked");
