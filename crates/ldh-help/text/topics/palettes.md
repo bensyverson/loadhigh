@@ -36,8 +36,8 @@ in a var of its own — names a construct that builds only on the
 interpreter today: a var or parameter of type palette is refused by
 name at `ldh build`, not built on the ROM yet.
 
-ldh build lists the colors it had to guess (stretched or nearest) as
-shade pins to paste; --json lists all, pins marked.
+ldh build lists the art colors it had to guess (stretched or nearest) as
+shade pins to paste; --json lists every art color, pins marked.
 
 On the GBC, tilepal assigns palettes to tile kinds and an actor's pal
 picks its own (pal = none is its own); on the DMG tilepal is unused.

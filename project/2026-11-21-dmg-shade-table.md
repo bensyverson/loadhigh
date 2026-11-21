@@ -63,13 +63,13 @@ The order is: **pin**, then the `dmg` line, then known, stretched, nearest. A pi
 
 ```rust
 /// One color the project's shading decided, and how.
-pub struct ColorShade { pub color: Rgb555, pub shade: u8, pub rule: ShadeSource }
+pub struct ColorShade { pub color: Rgb555, pub shade: u8, pub rule: ShadeSource, pub art: bool }
 pub enum ShadeSource { Pinned, Declared, Known, Stretched, Nearest }
 // ImagesMade gains, sorted by color:
 pub color_shades: Vec<ColorShade>,
 ```
 
-That covers every art color and every named palette's colors. `dmg_palettes` stays as it is, for gbcli's own users. ldh-assets builds each `.ldh` palette's byte itself: a gray entry is its shade (white 0 … black 3) whatever the rule, and a hex entry takes its `color_shades` answer, entry i in bits 2i and 2i+1. Assembling the bits is not the shade rule (09 ▸ Palettes already defines the byte that way), so ldh still holds no copy of the rule. ldh keeps sending the grays as the known gray colors in `NamedPalette` (GBC needs a color there), and ignores gbcli's answer for a gray entry. An art color `#aaaaaa` keeps its own automatic shade, and `lightgray` in a palette is shade 1. That is the ruling: palette grays are shades, while an art color is a color.
+That covers every art color and every named palette's colors; `art` says whether some image's art uses the color, so a client can tell the two apart (added in protocol 11, review rv227 F1). `dmg_palettes` stays as it is, for gbcli's own users. ldh-assets builds each `.ldh` palette's byte itself: a gray entry is its shade (white 0 … black 3) whatever the rule, and a hex entry takes its `color_shades` answer, entry i in bits 2i and 2i+1. Assembling the bits is not the shade rule (09 ▸ Palettes already defines the byte that way), so ldh still holds no copy of the rule. ldh keeps sending the grays as the known gray colors in `NamedPalette` (GBC needs a color there), and ignores gbcli's answer for a gray entry. An art color `#aaaaaa` keeps its own automatic shade, and `lightgray` in a palette is shade 1. That is the ruling: palette grays are shades, while an art color is a color.
 
 So `palette normal (white, lightgray, darkgray, black)` is `$E4` and `inverted` is `$1B` under every rule, which is what 04 and 09 claimed.
 
@@ -85,7 +85,7 @@ shades chosen automatically (pin any of these to keep it):
   shade #e0f8d0 white       // stretched
 ```
 
-**Call:** a game whose art is all one known palette, or that has a `dmg` line, has made its choice by drawing in that palette, so listing it on every build would be noise. The ruling's "the build lists it" is met wherever the shade was a guess. `ldh build --json` carries the full list every time, so an agent can always read it.
+**Call:** a game whose art is all one known palette, or that has a `dmg` line, has made its choice by drawing in that palette, so listing it on every build would be noise. The ruling's "the build lists it" is met wherever the shade was a guess. `ldh build --json` carries the full list of **art** colors every time, so an agent can always read the shades its ROM draws. A color only a palette names is left out of both: the byte a palette builds discards the rule's answer for a gray entry, so a row for it would advise a pin that changes nothing (review rv227 F1, F2; gbcli marks an art color in `ColorShade.art`).
 
 ### 5. What does not change
 
@@ -104,3 +104,5 @@ Work 2 can run beside work 1; work 3 needs both.
 > **State (2026-11-21):** work 1 is built and committed on gbcli's branch `shade-pins` (leaf `323urF`), **not merged to gbcli main**. Protocol 10 would make a rebuilt gbcli refuse every ldh still pinned to 9, so work 3 merges `shade-pins`, rebuilds gbcli, and moves ldh's `gbcli-protocol` rev in one step. Adding `pins` and `color_shades` also breaks any ldh struct literal of `NamedPalettes` or `ImagesMade` at compile time. gbcli has no verbose mode, so `color_shades` shows in `--json` only (§4's text rows are not built), pinned colors included and marked `pinned`. Not built: `shades_unpinned` (gbcli's `build --gbc` warning) still fires when pins cover every indexed color.
 >
 > **Updated 2026-11-21, later that day (leaf `QYkB7U`, work 3):** work 1 is merged and pushed — gbcli's `main` is `c697af596ccf09e284fb914955efcad102253116`, protocol 10 — so ldh's rev moved to it straight from 9 and gbcli needs no merge or rebuild; the tests ran against the protocol-10 binary built in gbcli's `shade10` worktree (`/Users/ben/git/gbcli/.claude/worktrees/shade10/target/debug/gbcli`) until the integrator rebuilds gbcli's own `target/debug` on main.
+>
+> **Updated 2026-11-21, after review rv227 (leaf `VRYyen`):** protocol 10's `color_shades` did not say whether a color came from art or only from a named palette, so `ldh build`'s listing and `--json` printed a palette gray's discarded answer (§4's listing was not quiet when every art color was pinned, and a palette-only game listed four no-op pins). gbcli's `main` is now `add8034b835ffeb668bdf3d22dfeb1f2dbfb6caa`, protocol 11, adding `ColorShade.art`; ldh's rev moved with it, and the listing and `--json` carry art colors alone. The protocol-11 binary is rebuilt on gbcli's main, and ldh's `protocol_pin` asserts 11.

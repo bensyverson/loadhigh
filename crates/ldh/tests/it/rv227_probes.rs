@@ -94,13 +94,13 @@ scene S {
 start S
 ";
 
-/// F1: the listing's row for a palette gray reports what the automatic
-/// rule made of the color ldh sent for that gray, not the shade the
-/// palette's byte shows, so the listing is not quiet even when every art
-/// color is pinned, and its advice for the palette's grays is wrong.
+/// F1: the listing must not carry a palette gray. ldh sent the color the
+/// gray stands for, so gbcli answered the rule's shade for it — but the
+/// byte a palette builds discards that answer (a gray entry is its shade),
+/// so a row for it would advise a pin that changes nothing and name a
+/// shade the ROM does not draw with that color.
 #[test]
-#[ignore = "red probe: rv227 F1 the listing reports a palette gray's rule answer, not the shade its byte shows"]
-fn rv227_f1_a_palette_grays_row_agrees_with_the_shade_the_byte_shows() {
+fn rv227_f1_a_palette_grays_answer_is_not_listed() {
     let Some(_) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
@@ -109,32 +109,24 @@ fn rv227_f1_a_palette_grays_row_agrees_with_the_shade_the_byte_shows() {
     let art = converted(&dir, STRETCHED);
     let byte = *art.palettes.get("normal").expect("normal's byte");
     assert_eq!(byte, 0xE4, "the ruling's identity palette");
-    // The color ldh sent for `lightgray`, as gbcli's RGB555 word.
+    assert_eq!((byte >> 2) & 3, 1, "normal's lightgray entry");
+    // gbcli did answer the color ldh sent for that gray; it is no art
+    // color, so the listing (and the json) leave its answer out.
     let lightgray = Rgb555::from_rgb888(0xaa, 0xaa, 0xaa);
-    let answer = art
-        .shades
-        .iter()
-        .find(|s| s.color == lightgray)
-        .expect("gbcli answered the lightgray color");
-    // Entry 1 of the byte is the shade `lightgray` is drawn as.
-    let shown = (byte >> 2) & 3;
-    assert_eq!(shown, 1, "normal's lightgray entry");
-    // The listing's row must name the shade the byte shows.
-    assert_eq!(
-        answer.shade,
-        shown,
-        "`ldh build` prints `shade #adadad {}` for this color, and the byte \
-         shows lightgray at shade {shown}; the color's rule answer is not the \
-         shade the decoder reads",
-        ["white", "lightgray", "darkgray", "black"][usize::from(answer.shade)]
+    assert!(
+        art.shades.iter().any(|s| s.color == lightgray),
+        "gbcli answers the color ldh sent for lightgray"
+    );
+    let stdout = build_text(&dir, STRETCHED);
+    assert!(
+        !stdout.contains("#adadad"),
+        "a palette gray's discarded answer is not listed:\n{stdout}"
     );
 }
 
-/// F1, the second half: with every art color pinned, the text listing
-/// still prints, because the palette's grays are counted as guessed
-/// colors whose pins change nothing.
+/// F1, the second half: with every art color pinned the text listing is
+/// quiet; only a palette gray's discarded answer used to keep it printing.
 #[test]
-#[ignore = "red probe: rv227 F1 the listing is not quiet where every art color is pinned"]
 fn rv227_f1_the_listing_is_quiet_where_every_color_is_pinned() {
     let Some(_) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
@@ -158,11 +150,9 @@ start S
     );
 }
 
-/// F2: a game with palettes and no art is listed in full, four rows for
-/// colors the author never wrote — the grays ldh sends for the palette —
-/// each a pin that changes nothing.
+/// F2: a game with palettes and no art lists nothing guessed: every color
+/// ldh sent is a palette entry, and a pin for one changes nothing.
 #[test]
-#[ignore = "red probe: rv227 F2 a palette-only game lists shades, all of them palette grays a pin cannot move"]
 fn rv227_f2_a_palette_only_game_lists_nothing_guessed() {
     let Some(_) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");

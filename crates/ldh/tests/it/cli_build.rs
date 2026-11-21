@@ -313,14 +313,13 @@ start S
     assert_eq!(
         read,
         [
-            ("#000000", "black", "stretched"),
-            // The palette's grays went to gbcli as its known gray colors
-            // (`#555555`, `#aaaaaa`), and print as the hardware shows
-            // their RGB555 (a 5-bit channel drawn as `(x << 3) | (x >> 2)`),
+            // The art's colors alone: the palette's grays went to gbcli as
+            // its known gray colors, and their answers are discarded by the
+            // byte the palette builds, so the listing leaves them out
+            // (review rv227 F1, F2). A color prints as the hardware shows
+            // its RGB555 (a 5-bit channel drawn as `(x << 3) | (x >> 2)`),
             // which truncates back to the same color, so a pasted line
             // pins it.
-            ("#525252", "black", "stretched"),
-            ("#adadad", "black", "stretched"),
             ("#c6c6c6", "black", "stretched"),
             ("#ffffff", "white", "stretched"),
         ]
@@ -356,9 +355,6 @@ start S
         format!(
             "built {rom}\n  symbols {sym}\n  layout  {lay}\n\
              \nshades chosen automatically (pin any of these to keep it):\n\
-             \x20\x20shade #000000 black   // stretched\n\
-             \x20\x20shade #525252 black   // stretched\n\
-             \x20\x20shade #adadad black   // stretched\n\
              \x20\x20shade #c6c6c6 black   // stretched\n\
              \x20\x20shade #ffffff white   // stretched\n",
             rom = dir.join("g.gb").display(),

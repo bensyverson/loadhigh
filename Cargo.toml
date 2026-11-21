@@ -57,7 +57,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 # Pinned by rev over SSH (rulings ▸ Fortieth round 1); bump it deliberately,
 # with the protocol pin in crates/ldh-check/tests/it/protocol_pin.rs.
-gbcli-protocol = { git = "ssh://git@github.com/bensyverson/gbcli.git", rev = "c697af596ccf09e284fb914955efcad102253116" }
+gbcli-protocol = { git = "ssh://git@github.com/bensyverson/gbcli.git", rev = "add8034b835ffeb668bdf3d22dfeb1f2dbfb6caa" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
