@@ -255,6 +255,7 @@ mod rv218_probes;
 mod rv21_fixes;
 mod rv21_probes;
 mod rv220_probes;
+mod rv224_probes;
 mod rv22_refusals;
 mod rv23_fixes;
 mod rv23_probes;
