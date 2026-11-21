@@ -96,6 +96,10 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
         a.op("DEF TEXT_VAR EQU 1");
         a.op(format!("DEF wVarType EQU {}", hex(block)));
         a.op(format!("DEF VT_OWNED EQU {}", owned.first));
+        a.op(format!(
+            "DEF VT_STEP_LETTERS EQU {}",
+            ldh_ir::lir::VAR_STEP_LETTERS
+        ));
     }
     Ok(())
 }

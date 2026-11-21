@@ -12,16 +12,19 @@
 //! never an owned tile still holding an earlier page's; a new page needs
 //! only its rows blanked (Revision 1090). Each tick the letters go in order while their
 //! charges fit the tick's share; a tile two letters of one tick touch is
-//! queued once, with both. A letter a glyph the font lacks takes no room
-//! and draws nothing (gbcli's `set`), but is a letter of the schedule.
+//! queued once, with both, and at most [`VAR_STEP_LETTERS`] letters go in
+//! a step, since a letter that reaches no new tile costs no share but
+//! still costs the CPU (Revision 1300). A letter a glyph the font lacks
+//! takes no room and draws nothing (gbcli's `set`), but is a letter of the
+//! schedule.
 //!
-//! The ROM half is still to come; it will run the same steps, so the two
+//! The ROM's typer (ldh-gb textvar.asm) runs the same steps, so the two
 //! queue the same entries in the same ticks.
 
 use std::collections::HashMap;
 
 use ldh_ir::ast::{AssetId, Layer};
-use ldh_ir::lir::FontArt;
+use ldh_ir::lir::{FontArt, VAR_STEP_LETTERS};
 use ldh_target::Write;
 
 use crate::error::{R, Unsupported};
@@ -186,7 +189,11 @@ impl Typer {
 
     /// This step's letters: once the countdown has run out, the next one
     /// (which waits for a tick with room), or at `max` as many as the
-    /// share holds.
+    /// share holds, and at most [`VAR_STEP_LETTERS`] of them (04 §7 ▸
+    /// Speed, Revision 1300) unless nothing bounds the tick. The cap counts
+    /// every letter, one that costs no share or draws nothing too, and is
+    /// tested after a line's end, so a step it ends at one has moved to the
+    /// next line, as the ROM's has (textvar.asm ▸ VtType).
     pub(crate) fn step(&mut self, x: &mut Exec<'_, '_>, share: &mut Share, at: &str) -> R<()> {
         if self.every.is_some() && self.countdown > 0 {
             self.countdown -= 1;
@@ -194,12 +201,16 @@ impl Typer {
         }
         let e = x.model.profile().write_budget.entry;
         let mut seg: Option<Seg> = None;
+        let mut typed = 0u32;
         while self.line < self.lines.len() {
             if self.idx >= self.lines[self.line].glyphs.len() {
                 self.flush(x, seg.take(), at)?;
                 self.line += 1;
                 self.begin_line();
                 continue;
+            }
+            if typed == u32::from(VAR_STEP_LETTERS) && !share.free() {
+                break;
             }
             let c = self.lines[self.line].glyphs[self.idx];
             let (w, rows) = self.font.glyph(c);
@@ -230,6 +241,7 @@ impl Typer {
                 self.pen += u32::from(w);
             }
             self.idx += 1;
+            typed += 1;
             if let Some(k) = self.every {
                 self.countdown = k - 1;
                 break;

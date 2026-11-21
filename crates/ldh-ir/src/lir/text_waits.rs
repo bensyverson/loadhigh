@@ -14,7 +14,41 @@ pub const TEXT_WAIT_STATE: u16 = 20;
 
 /// The bytes of the variable-font typer's block in work RAM, `wVarType`:
 /// its line buffer and its scratch (ldh-gb textvar.asm ▸ VB_*).
-pub const VAR_TYPE_BYTES: u16 = 193;
+pub const VAR_TYPE_BYTES: u16 = 195;
+
+/// The most letters a variable-font say types in one step (04 §7 ▸ Speed,
+/// Revision 1300; ldh-interp vartype.rs ▸ Typer::step, ldh-gb textvar.asm
+/// ▸ VtType), unless the display-off flush lands in the tick, which bounds
+/// nothing. The share bounds the letters that reach a new tile, not the
+/// ones that end inside the last tile the step touched, which cost no
+/// share but still cost the CPU; this bounds every letter.
+///
+/// Derived from textvar.asm's cycles, in M-cycles counted from the code
+/// with the costliest branch at each test (a builder's reading, for Ben to
+/// confirm). A step's letters may take half the 17,556 M frame, 8,778 M,
+/// leaving the other half to the step's fixed work (VtBegin's clear, about
+/// 1,050 a line), the tick's other trails and the VBlank handler.
+///
+/// - A letter that reaches a new tile costs at most C_slow = 1,113:
+///   VtType's loop, the cap's test and clamp, VtRun stopping at it and the
+///   return (206), VtCost (138), the share's test (21), VtDraw spilling
+///   into a second tile with a 3-instruction turn (17 + 329), the
+///   bookkeeping to `.typed` with the cap's count (117), and the tile's
+///   record at the flush, VtTile with VtFlush's loop (285). A letter that
+///   touches two new tiles costs less a tile, and the step's first letter,
+///   through VtGlyph, less than through VtRun.
+/// - The share holds at most 7 of those a step: B − H = 170 − 8 = 162,
+///   each new tile 16 + E = 21 and its map cell 1, the line's first cell
+///   E = 5 more: 7 × 22 + 5 = 159 fits, 8 do not.
+/// - A letter VtRun types costs at most C_run = 170: 63 to its drawer, 100
+///   in the drawer (8 rows of 11 with a 3-instruction turn, 12 around
+///   them), 7 back.
+///
+/// The worst step of K letters is 7 slow ones and K − 7 cheap ones, so
+/// 7 × 1,113 + (K − 7) × 170 ≤ 8,778 gives K = 7 + ⌊987 ÷ 170⌋ = 12
+/// (7,791 + 850 = 8,641). Fixed-font text needs no cap: each of its
+/// letters is a byte of a cell write, charged to the share.
+pub const VAR_STEP_LETTERS: u8 = 12;
 
 /// One `await say`, `dialog` or `menu` site (one per lowering of it, so a
 /// task inlined twice has two).

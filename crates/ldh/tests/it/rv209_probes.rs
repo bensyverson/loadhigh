@@ -9,7 +9,7 @@ use crate::rv102_probes::gbcli;
 
 /// `a` to `h`, 1 to 8 px wide, each row a pattern with ink in its first
 /// and last column (rv208's ragged font), with `H`, `I`, a 3 px space and ▼.
-fn ragged() -> String {
+pub(crate) fn ragged() -> String {
     let mut s = String::from("name: talk\n");
     for i in 0..8u8 {
         let w = usize::from(i) + 1;
@@ -72,7 +72,7 @@ fn ldh(name: &str, font: &str, source: &str, args: &[&str]) -> Option<(Option<i3
 }
 
 /// Every test passes on both sides.
-fn agrees(name: &str, font: &str, source: &str) {
+pub(crate) fn agrees(name: &str, font: &str, source: &str) {
     let Some((code, out)) = ldh(
         name,
         font,
@@ -93,7 +93,7 @@ fn agrees(name: &str, font: &str, source: &str) {
     }
 }
 
-fn game(body: &str, test: &str) -> String {
+pub(crate) fn game(body: &str, test: &str) -> String {
     format!(
         "game F {{ target: dmg, edition: 1 }}
 font talk variable from \"assets/fonts/talk.yaff\"
@@ -107,7 +107,7 @@ test T \"rv209\" {{
 }
 
 /// A screen after each of `n` ticks.
-fn screens(tag: &str, n: u32) -> String {
+pub(crate) fn screens(tag: &str, n: u32) -> String {
     (0..n)
         .map(|i| format!("  tick 1\n  screen \"{tag}{i}.png\"\n"))
         .collect()
@@ -315,21 +315,21 @@ scene S {
 /// brought it to 13,181 (75.1%).
 #[test]
 fn rv209_a_one_pixel_font_at_max_fits_the_frame() {
-    fits_the_frame("narrow", &vec!["abababab"; 14].join(" "));
+    fits_the_frame("narrow", &vec!["abababab"; 14].join(" "), 10);
 }
 
 /// Leaf K7Vfhz: the narrowest font, every letter 1 px (`a`), about 64
 /// letters a tick at `max`. Red at f796f401: worst tick 31,689 M (180.5%),
 /// 27 of 99 over.
 #[test]
-#[ignore = "red: APjnE0, a tick at speed max is bounded by share, not work; main overruns at 12-letter words too"]
 fn a_font_of_one_pixel_letters_at_max_fits_the_frame() {
-    fits_the_frame("ones", &vec!["a".repeat(20); 6].join(" "));
+    fits_the_frame("ones", &vec!["a".repeat(20); 6].join(" "), 10);
 }
 
-/// A box typing `text` at `max` in a loop, paged by A every 10 ticks, for
-/// 100 ticks under `ldh measure`: no tick overruns the frame.
-fn fits_the_frame(name: &str, text: &str) {
+/// A box typing `text` at `max` in a loop, paged by A every `every` ticks,
+/// for 100 ticks under `ldh measure`: no tick overruns the frame. The worst
+/// tick, per mille of the frame (None without gbcli).
+pub(crate) fn fits_the_frame(name: &str, text: &str, every: u32) -> Option<u64> {
     let body = format!(
         "scene S {{
   messages rows 2 at row 16 font talk
@@ -346,7 +346,7 @@ start S
 "
     );
     let keys: Vec<String> = (1..10)
-        .flat_map(|i| [format!("A@{}", 10 * i), format!("-A@{}", 10 * i + 1)])
+        .flat_map(|i| [format!("A@{}", every * i), format!("-A@{}", every * i + 1)])
         .collect();
     let keys = keys.join(" ");
     let Some((code, out)) = ldh(
@@ -364,7 +364,7 @@ start S
         ],
     ) else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
-        return;
+        return None;
     };
     assert_eq!(code, Some(0), "{out}");
     let v: serde_json::Value = serde_json::from_str(out.trim()).unwrap_or_else(|e| {
@@ -372,6 +372,10 @@ start S
         serde_json::from_str(first).unwrap_or_else(|_| panic!("{e}: {out}"))
     });
     let scene = &v["result"]["scenes"][0];
-    eprintln!("worst {} overran {}", scene["worst"], scene["overran"]);
-    assert_eq!(scene["overran"], 0, "{v}");
+    eprintln!(
+        "{name}: worst {} overran {}",
+        scene["worst"], scene["overran"]
+    );
+    assert_eq!(scene["overran"], 0, "{name}: {v}");
+    scene["worst"]["per_mille"].as_u64()
 }

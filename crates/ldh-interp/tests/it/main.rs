@@ -30,6 +30,7 @@ mod kpool_probes;
 mod long_runs;
 mod map_equality;
 mod maps_anims;
+mod max_letters;
 mod menu_targets;
 mod music_app;
 mod no_return_stop;

@@ -28,6 +28,9 @@ const VARIABLE_OUTSIDE: &str = "a message box row past the hardware map";
 /// same share (question 546 (a), menu.rs).
 pub(crate) struct Share {
     left: u32,
+    /// Whether nothing bounds the share: the display-off flush lands this
+    /// tick.
+    free: bool,
     budget: WriteBudget,
     /// Whether nothing is queued in the tick's group yet, by this share
     /// or before it.
@@ -40,6 +43,7 @@ impl Share {
         if x.world.flushed() {
             return Share {
                 left: u32::MAX,
+                free: true,
                 budget: b,
                 whole: true,
             };
@@ -50,6 +54,7 @@ impl Share {
                 .budget
                 .saturating_sub(b.group_header)
                 .saturating_sub(queued),
+            free: false,
             budget: b,
             whole: queued == 0,
         }
@@ -85,6 +90,12 @@ impl Share {
             .into_iter()
             .map(|e| b.charge(e))
             .sum()
+    }
+
+    /// Whether nothing bounds the share, the display-off flush landing this
+    /// tick, and with it nothing bounds the tick's work.
+    pub(crate) fn free(&self) -> bool {
+        self.free
     }
 
     /// What the share has left.

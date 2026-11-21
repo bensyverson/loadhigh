@@ -30,6 +30,7 @@ mod fixtures;
 mod fmt_writes;
 mod font_missing_glyph;
 mod fuzz;
+mod max_letters;
 mod measure_cut_wait;
 mod measure_display_off;
 mod measure_report;

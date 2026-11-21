@@ -293,19 +293,35 @@ start S
 /// 21 + its cell's map write 6, each later tile 21 + 1, so tiles 1 to 4,
 /// 16 letters (27 + 3 × 22 = 93; a fifth would make 115 > 112). Each
 /// later tick has 162: 27 + 6 × 22 = 159, seven tiles, 28 letters.
+///
+/// (Leaf APjnE0, 04 §7 Revision 1300: a step now types at most 12 letters,
+/// so the `b`s go 12 a tick, the cap binding before the share; this read
+/// [0, 16, 44, 72]. The share's arithmetic is kept by 18 `h`s, 8 px, a
+/// tile each: 4 tiles in the first tick, 7 in each later one.)
 #[test]
 fn rv203_max_types_as_far_as_the_share_allows_by_hand() {
-    let text = "b".repeat(72);
-    let src = box_say(&text, " speed max").replace("  await say", "  yield\n  await say");
-    interp_of(&src, ragged(), |interp| {
+    let typed = |c: char, n: usize, count: &dyn Fn(&str) -> usize| {
+        let src = box_say(&c.to_string().repeat(n), " speed max")
+            .replace("  await say", "  yield\n  await say");
         let mut letters = Vec::new();
-        for _ in 0..4 {
-            interp.tick(&[]).unwrap();
-            let f = interp.frame(&Art::default());
-            letters.push(ink(&f, 8, ROW0, 144).matches('#').count());
-        }
-        assert_eq!(letters, [0, 16, 44, 72]);
-    });
+        interp_of(&src, ragged(), |interp| {
+            for _ in 0..4 {
+                interp.tick(&[]).unwrap();
+                let f = interp.frame(&Art::default());
+                letters.push(count(&ink(&f, 8, ROW0, 144)));
+            }
+        });
+        letters
+    };
+    // Each `b` inks one pixel of the row.
+    let pixels = |row: &str| row.matches('#').count();
+    assert_eq!(typed('b', 72, &pixels), [0, 12, 24, 36]);
+    // Each `h` inks somewhere in its tile.
+    let tiles = |row: &str| {
+        let chars: Vec<char> = row.chars().collect();
+        chars.chunks(8).filter(|t| t.contains(&'#')).count()
+    };
+    assert_eq!(typed('h', 18, &tiles), [0, 4, 11, 18]);
 }
 
 /// A say's group behind a backlog, in a scene that allows tearing, is cut

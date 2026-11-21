@@ -52,7 +52,7 @@ pub use term::{EndAction, Seamless, Term};
 pub use text_store::{DescPiece, ElemAt, ElemBase, ElemIndex, GLYPH_COPY, TextDesc};
 pub use text_waits::{
     DYN_HEAD, DynSay, MenuWait, SayWait, StoredSay, TEXT_WAIT_STATE, TextWait, TextWaitRun,
-    VAR_TYPE_BYTES, VarSayWait,
+    VAR_STEP_LETTERS, VAR_TYPE_BYTES, VarSayWait,
 };
 
 /// The tile a background map cell never written shows: kept blank (all

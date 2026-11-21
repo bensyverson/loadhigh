@@ -59,6 +59,8 @@ DEF VB_TP EQU wVarType + 187    ; dw VtRun's tile's first row (VB_T0 and VB_T1 a
 DEF VB_FONT EQU wVarType + 189  ; dw the say's glyphs (VD_FONT)
 DEF VB_RPEN EQU wVarType + 191  ; the pen as the buffer is redrawn
 DEF VB_NL EQU wVarType + 192    ; the lines the step types
+DEF VB_CAP EQU wVarType + 193   ; the letters the step may still type (VT_STEP_LETTERS)
+DEF VB_RUNTO EQU wVarType + 194 ; the column VtRun stops by: the line's end, or the cap's
 
 SECTION "textvar.asm:@LINE@:typer", ROM0
 
@@ -641,9 +643,13 @@ VtCost:
 
 ; This step's letters (vartype.rs ▸ Typer::step): once the countdown has
 ; run out, the next one, or at `max` (and for ▼) as many as the share
-; holds; each line's writes queued as it ends or as the step does. Past
-; the step's first drawn letter, the letters that cost nothing go through
-; VtRun, and only one that reaches a new tile or cell comes back here.
+; holds and at most VT_STEP_LETTERS (ldh-ir lir ▸ VAR_STEP_LETTERS, whose
+; derivation counts this file's cycles), unless nothing bounds the tick;
+; each line's writes queued as it ends or as the step does. Past the
+; step's first drawn letter, the letters that cost nothing go through
+; VtRun, no more of them than the cap has left, and only one that reaches
+; a new tile or cell comes back here. The cap is tested after a line's
+; end, as the interpreter's is.
 VtType:
 	ld a, [wTwCur + VT_MORE]
 	and a
@@ -661,6 +667,8 @@ VtType:
 	xor a
 	ld [VB_SEG], a
 	ld [VB_EDGE], a
+	ld a, VT_STEP_LETTERS
+	ld [VB_CAP], a
 	call VtFont
 	call TwFree
 	ld [VB_FREE], a
@@ -692,6 +700,15 @@ VtType:
 	jp .line
 .letter
 	ld c, a
+	ld a, [VB_CAP]
+	and a
+	jr nz, .room
+	ld a, [VB_FREE]
+	and a
+	jp z, VtFlush           ; the cap is spent: the rest wait for the next step
+	ld a, 255               ; nothing bounds the step: a cap that never ends it
+	ld [VB_CAP], a
+.room
 	ld a, [VB_EDGE]
 	and a
 	ld a, c
@@ -699,6 +716,17 @@ VtType:
 	ld a, b
 	sub c
 	ld b, a                 ; the line's letters left, N − the column
+	ld a, [VB_CAP]
+	cp b
+	jr nc, .all
+	ld b, a                 ; no more than the cap has left
+.all
+	ld a, c
+	add b
+	ld [VB_RUNTO], a
+	ld a, [VB_CAP]
+	sub b
+	ld [VB_CAP], a          ; VtRun's letters taken; those it leaves come back
 	ld a, [VB_LET]
 	add c
 	ld l, a
@@ -711,11 +739,14 @@ VtType:
 	push af
 	ld a, c
 	ld [wTwCur + VT_PEN], a
-	ld a, [VB_N]
+	ld a, [VB_RUNTO]
 	sub b
 	ld [wTwCur + TW_COL], a
+	ld a, [VB_CAP]
+	add b
+	ld [VB_CAP], a
 	pop af
-	jp nc, .loop            ; the line is typed
+	jp nc, .loop            ; the line is typed, or the cap spent
 	jr .costed              ; the letter VtRun stopped at, VB_W and VB_ROWS its own
 .glyph
 	call VtGlyph
@@ -774,6 +805,8 @@ VtType:
 	add b
 	ld [wTwCur + VT_PEN], a
 .typed
+	ld hl, VB_CAP
+	dec [hl]
 	ld hl, wTwCur + TW_COL
 	inc [hl]
 	ld a, [wTwCur + VT_MORE]
