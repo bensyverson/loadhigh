@@ -196,11 +196,14 @@ fn a_map_every_scene_holding_the_actor_shows_is_its_current_one() {
     silent(&walker_in_room_only("level1"), "L-HARDCODED-MAP");
 }
 
+/// A scene's own code knows its map, so it is not judged even where
+/// another scene shows another map (an actor naming `level1` there is
+/// flagged: `an_actor_passing_a_named_map_is_flagged`). The remedy's own
+/// form is rv202_probes.rs ▸ `the_hardcoded_map_remedy_form_checks_and_is_silent`.
 #[test]
-fn an_actor_passing_the_current_map_or_a_scene_naming_its_own_is_not_flagged() {
-    silent(&walker_in_room_only("Room.map"), "L-HARDCODED-MAP");
+fn a_scene_naming_its_own_map_is_not_flagged() {
     let scene = format!(
-        "{GAME}{LEVELS}scene Room {{\n  map level1\n  if tile_at(level1, 0, 0) == cells.wall {{\n    wait 2\n  }}\n  wait 1\n}}\nstart Room\n"
+        "{GAME}{LEVELS}scene Room {{\n  map level1\n  if tile_at(level1, 0, 0) == cells.wall {{\n    wait 2\n  }}\n  wait 1\n}}\nstart Room\nmap level2 cell 8 ram legend {{ '.': empty, '#': wall }} \"\"\"\n#.\n\"\"\"\nscene Room2 {{\n  map level2\n  wait 1\n}}\n"
     );
     silent(&scene, "L-HARDCODED-MAP");
 }

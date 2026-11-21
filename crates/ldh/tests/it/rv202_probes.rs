@@ -38,7 +38,6 @@ fn ldh(dir: &Path, args: &[&str]) -> Output {
 /// 08 Revision 1102: "A game with an error reports its errors and no
 /// lint". A game `ldh check` refuses must not be linted as if accepted.
 #[test]
-#[ignore = "rv202 red probe"]
 fn rv202_lint_reports_the_error_check_reports_and_no_lint() {
     let dir = workdir("faults", FAULTING);
     let check = ldh(&dir, &["check"]);

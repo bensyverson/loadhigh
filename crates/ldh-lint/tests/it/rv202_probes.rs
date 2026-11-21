@@ -10,7 +10,6 @@ use ldh_lint::LintOptions;
 /// camera, beside a level whose hero scrolls the camera. Title holds no
 /// Hero, so its text never scrolls.
 #[test]
-#[ignore = "rv202 red probe"]
 fn rv202_text_in_a_still_title_is_not_flagged_for_a_level_actors_camera() {
     let src = format!(
         "{GAME}actor Hero 8x8 {{\n  every frame {{\n    camera.x += 1\n  }}\n}}\nscene Title {{\n  text \"PRESS START\" at (5, 8)\n  wait press start\n  goto Level\n}}\nscene Level {{\n  spawn Hero()\n  wait 1\n}}\nstart Title\n"
@@ -21,7 +20,6 @@ fn rv202_text_in_a_still_title_is_not_flagged_for_a_level_actors_camera() {
 // ---- L-UNUSED: a scene field read only by the scene's own `map` setting ---
 
 #[test]
-#[ignore = "rv202 red probe"]
 fn rv202_a_scene_field_read_by_its_map_setting_is_used() {
     let src = format!(
         "{GAME}tiles ts (a, b)\nmap m1 cell 8 ram legend {{ '.': a }} \"\"\"\n..\n\"\"\"\nmap m2 cell 8 ram legend {{ '.': a }} \"\"\"\n..\n\"\"\"\nlet LEVELS: map[2] = [m1, m2]\nscene S {{\n  stage: u8 = 0\n  map LEVELS[stage]\n  wait 1\n}}\nstart S\n"
@@ -31,7 +29,6 @@ fn rv202_a_scene_field_read_by_its_map_setting_is_used() {
 
 /// An actor field read only by another field's default.
 #[test]
-#[ignore = "rv202 red probe"]
 fn rv202_a_field_read_by_another_fields_default_is_used() {
     let src = format!(
         "{GAME}actor Hero 8x8 {{\n  base: u8 = 3\n  hp: u8 = base\n  every frame {{\n    if hp == 0 {{\n      kill self\n    }}\n  }}\n}}\nscene S {{\n  spawn Hero()\n  wait 1\n}}\nstart S\n"
@@ -64,7 +61,6 @@ fn rv202_a_compound_division_names_the_operation() {
 /// 40 glyphs force two breaks in one word; 08's row is "once per word",
 /// and the second report must not name a fragment of it.
 #[test]
-#[ignore = "rv202 red probe"]
 fn rv202_a_word_two_boxes_wide_is_reported_once_by_its_whole_spelling() {
     let word = "Abcdefghijklmnopqrstuvwxyzabcdefghijklmn"; // 40 glyphs
     let src = format!("{GAME}scene S {{\n  await say \"Hi {word}\"\n  wait 1\n}}\nstart S\n");
@@ -136,7 +132,6 @@ fn prerelease_timing_rv202_hardcoded_map_is_linear_in_its_uses() {
 /// guard's fix makes `t` a `let` for the rest of the block, so the later
 /// write is refused. 08: the fix is withheld where the block reassigns.
 #[test]
-#[ignore = "rv202 red probe"]
 fn rv202_the_guard_fix_is_withheld_when_the_rest_of_the_block_reassigns() {
     let src = format!(
         "{GAME}actor Hero 8x8 {{}}\nproc f(h: Hero?) {{\n  var t: Hero? = h\n  if t == none {{\n    return\n  }}\n  t = none\n  if t == none {{\n    return\n  }}\n}}\nscene S {{\n  f(none)\n  wait 1\n}}\nstart S\n"
@@ -156,23 +151,29 @@ fn rv202_the_guard_fix_is_withheld_when_the_rest_of_the_block_reassigns() {
 
 // ---- L-UNUSED: a local `let` whose initializer has an effect -------------
 
-/// `let hit = step(&v)` (round3-respawn.ldh:31): "delete it" drops the
-/// call's write. Pins what the remedy says today.
+/// `let hit = step(&v)` (round3-respawn.ldh:31): "delete it" would drop the
+/// call's write, so the remedy keeps the call, and the fix does.
 #[test]
-fn rv202_an_unread_let_of_a_proc_call_says_delete_it() {
+fn rv202_an_unread_let_of_a_proc_call_keeps_the_call() {
     let src = format!(
         "{GAME}proc step(inout v: u8) -> bool {{\n  v += 1\n  return true\n}}\nscene S {{\n  var n: u8 = 0\n  let hit = step(&n)\n  text \"{{n}}\" at (1, 1)\n  wait 1\n}}\nstart S\n"
     );
     let d = one(&src, "L-UNUSED");
+    assert_eq!(
+        d.remedy.as_deref(),
+        Some("call it without the let: step(&n)")
+    );
+    let after = fixed(&src, &d);
+    assert_eq!(after, src.replace("  let hit = step(&n)\n", "  step(&n)\n"));
+    silent(&after, "L-UNUSED");
+    // `let _ =` is legal and silent; a pure `fn` keeps "delete it".
+    silent(&src.replace("let hit", "let _"), "L-UNUSED");
+    let pure = format!(
+        "{GAME}fn big(v: u8) -> bool {{\n  return v > 0\n}}\nscene S {{\n  let hit = big(1)\n  wait 1\n}}\nstart S\n"
+    );
+    let d = one(&pure, "L-UNUSED");
     assert_eq!(d.remedy.as_deref(), Some("delete it, or use it"));
-    // The call alone, the effect kept: does the language take it?
-    let bare = src.replace("  let hit = step(&n)\n", "  step(&n)\n");
-    let errors: Vec<_> = lint_with(&bare, &LintOptions::default())
-        .into_iter()
-        .filter(|d| d.severity == ldh_diag::Severity::Error)
-        .map(|d| format!("{}: {}", d.code.name(), d.message))
-        .collect();
-    assert!(errors.is_empty(), "the call alone is refused: {errors:#?}");
+    assert!(d.fixes.is_empty());
 }
 
 // ---- L-UNUSED: names used only in a std-qualified call or template --------
@@ -208,7 +209,6 @@ fn rv202_a_program_using_std_platformer_draws_no_lint_inside_std() {
 /// `if t != none { t?.hp = 1 }`: the `if let` fix leaves a `?.` on a name
 /// that can no longer be none. Is the fixed program still accepted?
 #[test]
-#[ignore = "rv202 red probe"]
 fn rv202_the_if_let_fix_keeps_a_chain_through_the_name_accepted() {
     let src = format!(
         "{GAME}actor Hero 8x8 {{\n  hp: u8 = 3\n  every frame {{\n    if hp == 0 {{\n      kill self\n    }}\n  }}\n}}\nproc f(t: Hero?) {{\n  if t != none {{\n    t?.hp = 1\n  }}\n}}\nscene S {{\n  f(none)\n  wait 1\n}}\nstart S\n"

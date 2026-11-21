@@ -8,6 +8,9 @@
 //!   scene's field (`Level.combo`), in any body, default or test;
 //! - a local `let` or `var` declared by a statement, never read in its
 //!   body (passing it `inout`, or calling a ring method on it, reads it);
+//!   where its initializer is a proc call or an awaited task, "delete it"
+//!   would drop the call's effect, so the remedy is the call without the
+//!   binding, and the fix makes it (08 Revision 1151);
 //! - a top-level `let` or `var`, an `sfx`, and a sprite's frame other than
 //!   its first (which a sprite shows without being named), whose name no
 //!   other token of the program's files spells. A top-level constant's use
@@ -24,7 +27,7 @@ use std::collections::{HashMap, HashSet};
 use ldh_diag::{Code, Diagnostic};
 use ldh_ir::ast::{
     Arg, AssetKind, Callee, Expr, ExprKind, FieldIx, GlobalId, KindId, LocalSlot, Mutability, Name,
-    Origin, PlaceBase, SceneId, Stmt, StmtKind, Sugar, Type,
+    Origin, PlaceBase, SceneId, Stmt, StmtKind, Sugar, Type, Wait,
 };
 use ldh_syntax::TokenKind;
 
@@ -45,6 +48,10 @@ struct Reads<'a> {
 }
 
 impl<'a> Visit<'a> for Reads<'a> {
+    fn declaring(&mut self, owner: Option<Owner>) {
+        self.owner = owner;
+    }
+
     fn enter(&mut self, s: &'a Stmt) {
         match &s.kind {
             StmtKind::Let { .. } => self.lets.push(s),
@@ -169,7 +176,7 @@ fn unused(cx: &Ctx<'_>, at: Origin, what: &str, item: Option<&str>) -> Diagnosti
 fn unread_locals(cx: &Ctx<'_>, u: &walk::Unit<'_>, reads: &Reads<'_>) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     for s in &reads.lets {
-        let StmtKind::Let { binder, .. } = &s.kind else {
+        let StmtKind::Let { binder, value, .. } = &s.kind else {
             continue;
         };
         let Some(local) = u.body.locals.get(binder.slot.0 as usize) else {
@@ -194,9 +201,56 @@ fn unread_locals(cx: &Ctx<'_>, u: &walk::Unit<'_>, reads: &Reads<'_>) -> Vec<Dia
         } else {
             s.origin
         };
-        out.push(unused(cx, at, &format!("{word} {name}"), Some(&u.label)));
+        let d = unused(cx, at, &format!("{word} {name}"), Some(&u.label));
+        out.push(match effectful_call(value) {
+            Some(call) => keep_the_call(cx, d, s, call),
+            None => d,
+        });
     }
     out
+}
+
+/// An initializer that is a whole proc call or awaited task: what a
+/// statement can say alone, and what drops an effect if the `let` goes.
+fn effectful_call(value: &Expr) -> Option<&Expr> {
+    match &value.kind {
+        ExprKind::Call(c) | ExprKind::ChainCall(c)
+            if matches!(c.callee, Callee::Proc(_) | Callee::Task(_)) =>
+        {
+            Some(value)
+        }
+        ExprKind::Await(w) if matches!(&**w, Wait::Task(_)) => Some(value),
+        _ => None,
+    }
+}
+
+/// "Delete it" would drop the call's effect: the remedy says to call it
+/// without the binding, and the fix does, deleting `let NAME = ` (08
+/// Revision 1151).
+fn keep_the_call(cx: &Ctx<'_>, d: Diagnostic, s: &Stmt, call: &Expr) -> Diagnostic {
+    if !cx.own(call.origin) {
+        return d;
+    }
+    let (start, end) = (
+        s.origin.span.start as usize,
+        call.origin.span.start as usize,
+    );
+    let src = cx.parse(s.origin).source();
+    let (Some(head), true) = (src.get(start..end), start < end) else {
+        return d;
+    };
+    let text = cx.text(call.origin).trim().to_owned();
+    let remedy = format!("call it without the let: {text}");
+    match d
+        .clone()
+        .with_fix(cx.parse(s.origin).span(start, end), head, "")
+    {
+        Ok(fixed) => Diagnostic {
+            remedy: Some(remedy),
+            ..fixed
+        },
+        Err(_) => d,
+    }
 }
 
 fn unread_fields(cx: &Ctx<'_>, reads: &Reads<'_>) -> Vec<Diagnostic> {

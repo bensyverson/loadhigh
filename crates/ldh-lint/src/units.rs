@@ -122,8 +122,8 @@ pub fn declarations<'a>(cx: &Ctx<'a>, v: &mut impl Visit<'a>) {
             }
         }
     };
-    let mut all: Vec<&'a Expr> = Vec::new();
-    let mut push = |e: &'a Expr| all.push(e);
+    let mut all: Vec<(Option<Owner>, &'a Expr)> = Vec::new();
+    let mut push = |e: &'a Expr| all.push((None, e));
     for r in &t.records {
         fields(&r.fields, &mut push);
     }
@@ -134,21 +134,6 @@ pub fn declarations<'a>(cx: &Ctx<'a>, v: &mut impl Visit<'a>) {
     }
     for p in &t.protocols {
         fields(&p.fields, &mut push);
-    }
-    for k in &t.kinds {
-        for f in &k.fields {
-            if let Some(d) = &f.decl.default {
-                push(d);
-            }
-        }
-    }
-    for s in &t.scenes {
-        fields(&s.fields, &mut push);
-        for setting in &s.settings {
-            if let SceneSetting::Map(e) = setting {
-                push(e);
-            }
-        }
     }
     for g in &t.globals {
         if let Some(e) = &g.value {
@@ -174,8 +159,30 @@ pub fn declarations<'a>(cx: &Ctx<'a>, v: &mut impl Visit<'a>) {
             push(&b.value);
         }
     }
-    for e in all {
+    // A field default and a scene's `map` name the owner's own fields.
+    for (i, k) in t.kinds.iter().enumerate() {
+        for f in &k.fields {
+            if let Some(d) = &f.decl.default {
+                all.push((Some(Owner::Kind(KindId(i as u32))), d));
+            }
+        }
+    }
+    for (i, s) in t.scenes.iter().enumerate() {
+        let owner = Some(Owner::Scene(SceneId(i as u32)));
+        for f in &s.fields {
+            if let Some(d) = &f.default {
+                all.push((owner, d));
+            }
+        }
+        for setting in &s.settings {
+            if let SceneSetting::Map(e) = setting {
+                all.push((owner, e));
+            }
+        }
+    }
+    for (owner, e) in all {
         if cx.in_program(e.origin) {
+            v.declaring(owner);
             expr(e, v);
         }
     }

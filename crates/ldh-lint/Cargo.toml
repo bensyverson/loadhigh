@@ -15,6 +15,7 @@ test = false
 
 [dependencies]
 ldh-check.workspace = true
+ldh-interp.workspace = true
 ldh-diag.workspace = true
 ldh-ir.workspace = true
 ldh-syntax.workspace = true

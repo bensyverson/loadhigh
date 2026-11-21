@@ -1,10 +1,10 @@
 //! The lint catalog over the typed AST (08 ▸ Lint catalog; 07 ▸ Verbs:
 //! `ldh lint [PATH] [--only CODE] [--deny CODE]`).
 //!
-//! [`lint_sources`] checks a game as `ldh check` does and, when the checker
-//! accepted it, runs every lint: the ones the checker emits itself
-//! (L-SHADOWS-FRAME, L-SFX-VOICE-OWNED) and this crate's, which read the
-//! accepted typed AST and the source text. A refused game reports its
+//! [`lint_sources`] runs every lint over a game `ldh check` accepted: the
+//! ones the checker emits itself (L-SHADOWS-FRAME, L-SFX-VOICE-OWNED) and
+//! this crate's, which read the accepted typed AST and the source text.
+//! It checks first, as `ldh check` does, and a refused game reports its
 //! errors instead, since a lint judges a program that compiles. Which
 //! lints are reported (`--only`) and which count as errors (`--deny`) is
 //! decided here too, so the executable only prints.
@@ -26,7 +26,6 @@ mod ctx;
 mod divide_in_loop;
 mod hardcoded_map;
 mod long_file;
-mod magic_number;
 mod none_test;
 mod save_without_has;
 mod shared_cursor;
@@ -61,8 +60,7 @@ pub struct LintOptions {
 pub struct LintReport {
     /// The target the game was checked for.
     pub target: Target,
-    /// The lints, in file order, then source order; or, for a game the
-    /// checker refused, its errors.
+    /// The lints, in file order, then source order.
     pub diagnostics: Vec<Diagnostic>,
 }
 
@@ -79,13 +77,31 @@ pub fn is_lint(code: Code) -> bool {
     code.severity() == Severity::Lint
 }
 
-/// Checks `sources` as one game and, when the checker accepts it, lints
-/// it; a game with an error reports its errors alone.
+/// Checks `sources` as `ldh check` does (`ldh_interp::check_game`, which
+/// also computes the constants, so D-LET-FAULTS counts) and, when it
+/// accepts the game, lints it; a refused game reports its errors alone.
 pub fn lint_sources(
     sources: &[SourceFile],
     target: Option<Target>,
     options: &LintOptions,
 ) -> Result<LintReport, TargetError> {
+    let checked = ldh_interp::check_game(
+        sources,
+        &CheckOptions {
+            target,
+            deny_warnings: false,
+        },
+    )?;
+    if checked.has_errors() {
+        return Ok(LintReport {
+            target: checked.target,
+            diagnostics: checked
+                .diagnostics
+                .into_iter()
+                .filter(|d| d.severity == Severity::Error)
+                .collect(),
+        });
+    }
     let game = ldh_check::parse_game(
         sources,
         &CheckOptions {
@@ -94,29 +110,19 @@ pub fn lint_sources(
         },
     )?;
     let check = game.check();
-    let errors: Vec<Diagnostic> = check
-        .report
-        .diagnostics
-        .iter()
-        .filter(|d| d.severity == Severity::Error)
-        .cloned()
-        .collect();
-    let mut diagnostics = match (&check.checked, errors.is_empty()) {
-        (Some(checked), true) => match checked.runnable() {
-            Some(typed) => {
-                let mut ds: Vec<Diagnostic> = check
-                    .report
-                    .diagnostics
-                    .iter()
-                    .filter(|d| d.severity == Severity::Lint)
-                    .cloned()
-                    .collect();
-                ds.extend(lint(&game.parses, typed));
-                select(ds, options)
-            }
-            None => errors,
-        },
-        _ => errors,
+    let mut diagnostics = match check.checked.as_ref().and_then(|c| c.runnable()) {
+        Some(typed) if !check.report.has_errors() => {
+            let mut ds: Vec<Diagnostic> = check
+                .report
+                .diagnostics
+                .iter()
+                .filter(|d| d.severity == Severity::Lint)
+                .cloned()
+                .collect();
+            ds.extend(lint(&game.parses, typed));
+            select(ds, options)
+        }
+        _ => Vec::new(),
     };
     diagnostics.sort_by(|a, b| {
         (&a.primary.file, a.primary.start).cmp(&(&b.primary.file, b.primary.start))
@@ -134,7 +140,6 @@ pub fn lint(parses: &[Parse], typed: &Program) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     out.extend(var_never_mutated::check(&cx));
     out.extend(unused::check(&cx));
-    out.extend(magic_number::check(&cx));
     out.extend(long_file::check(&cx));
     out.extend(hardcoded_map::check(&cx));
     out.extend(text_on_bg::check(&cx));

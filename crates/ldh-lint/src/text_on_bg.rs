@@ -6,9 +6,12 @@
 //! handlers) that draws on the background, by `on bg` or by the default a
 //! scene with no `hud` or `messages` gives (04 §7). The scene's camera
 //! moves when a camera write (`camera = …`, `camera.x += …`) is in its own
-//! code, or in any actor's or callable's (a std module's included), since
-//! those may run in it; another scene's own code does not count. An
-//! actor's text is not judged: an actor may be live in several scenes.
+//! code, in the code of an actor it can hold (ldh-ir spawns.rs ▸
+//! `Spawns::scene`), or in a callable any of that code calls (a std
+//! module's included); the camera is (0, 0) at every scene start (04 §7),
+//! so another scene's own code, and an actor it alone holds, do not
+//! count. An actor's text is not judged: an actor may be live in several
+//! scenes.
 //!
 //! The remedy names the declared fixed row nearest the text's row (the
 //! first declared row when the row is not a literal), and is withheld in a
@@ -17,22 +20,50 @@
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_ir::ast::{
-    BuiltinValue, Layer, Name, Place, PlaceBase, SceneDecl, Stmt, StmtKind, Target,
-    default_text_layer, fixed_layer,
+    BuiltinValue, Call, CallableId, Callee, Expr, ExprKind, Layer, Name, Place, PlaceBase,
+    SceneDecl, Stmt, StmtKind, Target, Wait, default_text_layer, fixed_layer,
 };
 
 use crate::Ctx;
 use crate::walk::{self, Owner, Visit};
 
+/// A body's camera writes and the callables it calls.
 #[derive(Default)]
 struct Camera {
     moves: bool,
+    calls: Vec<CallableId>,
+}
+
+impl Camera {
+    fn call(&mut self, c: &Call) {
+        if let Callee::Fn(id) | Callee::Proc(id) | Callee::Task(id) = c.callee {
+            self.calls.push(id);
+        }
+    }
 }
 
 impl<'a> Visit<'a> for Camera {
     fn write(&mut self, p: &'a Place) {
         if matches!(p.base, PlaceBase::Name(Name::Builtin(BuiltinValue::Camera))) {
             self.moves = true;
+        }
+    }
+
+    fn enter(&mut self, s: &'a Stmt) {
+        if let StmtKind::Call(c) | StmtKind::Await(Wait::Task(c)) = &s.kind {
+            self.call(c);
+        }
+    }
+
+    fn expr(&mut self, e: &'a Expr) {
+        match &e.kind {
+            ExprKind::Call(c) | ExprKind::ChainCall(c) => self.call(c),
+            ExprKind::Await(w) => {
+                if let Wait::Task(c) = &**w {
+                    self.call(c);
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -50,36 +81,69 @@ impl<'a> Visit<'a> for Texts<'a> {
     }
 }
 
-/// Whether code outside every scene's own bodies moves the camera.
-fn moved_elsewhere(cx: &Ctx<'_>) -> bool {
-    let mut cam = Camera::default();
-    for k in &cx.typed.kinds {
-        for h in &k.handlers {
-            walk::block(&h.body.block, &mut cam);
+/// Which code can move the camera, over every body the program holds, a
+/// std module's included.
+struct Movers {
+    /// By callable: whether it, or a callable it calls, writes the camera.
+    callables: Vec<bool>,
+    /// By kind: whether its code, or a callable it calls, does.
+    kinds: Vec<bool>,
+}
+
+impl Movers {
+    fn new(cx: &Ctx<'_>) -> Self {
+        let t = cx.typed;
+        let body = |b: &ldh_ir::ast::Block| {
+            let mut cam = Camera::default();
+            walk::block(b, &mut cam);
+            cam
+        };
+        let own: Vec<Camera> = t.callables.iter().map(|c| body(&c.body.block)).collect();
+        let mut callables: Vec<bool> = own.iter().map(|c| c.moves).collect();
+        while let Some(i) = (0..own.len())
+            .find(|&i| !callables[i] && own[i].calls.iter().any(|c| callables[c.0 as usize]))
+        {
+            callables[i] = true;
         }
-        walk::block(&k.script.block, &mut cam);
+        let kinds = t
+            .kinds
+            .iter()
+            .map(|k| {
+                let mut cams = vec![body(&k.script.block)];
+                cams.extend(k.handlers.iter().map(|h| body(&h.body.block)));
+                cams.iter()
+                    .any(|c| c.moves || c.calls.iter().any(|id| callables[id.0 as usize]))
+            })
+            .collect();
+        Movers { callables, kinds }
     }
-    for c in &cx.typed.callables {
-        walk::block(&c.body.block, &mut cam);
-    }
-    cam.moves
 }
 
 pub(crate) fn check(cx: &Ctx<'_>) -> Vec<Diagnostic> {
-    let elsewhere = moved_elsewhere(cx);
+    let movers = Movers::new(cx);
+    let spawns = ldh_ir::spawns::Spawns::new(cx.typed);
     let target = cx.typed.game.as_ref().map_or(Target::Dmg, |g| g.target);
     let screen = &target.profile().screen;
     let units = walk::units(cx);
     let mut out = Vec::new();
     for (i, scene) in cx.typed.scenes.iter().enumerate() {
         let own = |u: &&walk::Unit<'_>| u.owner == Owner::Scene(ldh_ir::ast::SceneId(i as u32));
-        let mut cam = Camera { moves: elsewhere };
+        let mut cam = Camera::default();
         let mut texts = Texts::default();
         for u in units.iter().filter(own) {
             walk::unit(u, &mut cam);
             walk::unit(u, &mut texts);
         }
-        if !cam.moves {
+        // The camera is (0, 0) at every scene start (04 §7), so another
+        // scene's writes do not count: only those of an actor this scene
+        // can hold, and of a callable its code or such an actor calls.
+        let moves = cam.moves
+            || cam.calls.iter().any(|c| movers.callables[c.0 as usize])
+            || spawns
+                .scene(ldh_ir::ast::SceneId(i as u32))
+                .iter()
+                .any(|sp| movers.kinds[sp.kind.index()]);
+        if !moves {
             continue;
         }
         let rows = fixed_layer(&scene.settings).rows(screen);

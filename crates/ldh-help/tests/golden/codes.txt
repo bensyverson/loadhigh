@@ -205,7 +205,6 @@ ldh help <CODE> shows one code's page:
   L-INEXACT-DEFAULT-FIELD          lint     field {field}: {ty} = {literal} defaults to an inexact literal; it stores {value} ({num}/256)
   L-LONG-FILE                      lint     {file} is {lines} lines; a module stays under 400
   L-UNUSED                         lint     {what} is never read
-  L-MAGIC-NUMBER                   lint     {literal} appears {count} times in {file} ({sites})
   L-WORD-WIDER-THAN-BOX            lint     say at :{line}: the word {word} is {width} px wide and the box {room}; it breaks after the last glyph that fits
   L-SHADOWS-FRAME                  lint     {name} in actor {actor} names {what}, which hides {look} {name} of sprite {sprite}
   L-NONE-TEST                      lint     if {name} != none tests {name} and leaves it optional

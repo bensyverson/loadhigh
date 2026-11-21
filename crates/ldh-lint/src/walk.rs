@@ -24,6 +24,10 @@ pub trait Visit<'a> {
     fn expr(&mut self, _e: &'a Expr) {}
     /// A place written: assigned, passed `inout`, or set by a test.
     fn write(&mut self, _p: &'a Place) {}
+    /// Before each expression [`declarations`] walks: the actor or scene
+    /// whose own names it may use, if it is one's field default or a
+    /// scene's `map`.
+    fn declaring(&mut self, _owner: Option<Owner>) {}
 }
 
 /// Walks a unit: its handler's trigger and guard, then its body.

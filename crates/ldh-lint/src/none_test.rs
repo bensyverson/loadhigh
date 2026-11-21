@@ -11,42 +11,103 @@
 //! field or a top-level `var` (D-UNWRAP-NOT-LOCAL). A test inside a longer
 //! condition (`b != none && c`), in a `while`, or kept in a `let` has no
 //! one-for-one rewrite, and is not judged. The fix is withheld where the
-//! block assigns `b`, which `if let` makes a `let` (Seventy-eighth round
-//! 1). Every body the author wrote, at any depth.
+//! name's scope after it (the `if let` block, or the rest of the block a
+//! `guard let` ends) assigns `b`, which makes it a `let` (Seventy-eighth
+//! round 1), reads it through `?.` or `??`, or compares it with `none`
+//! again, which the unwrapped name refuses (D-NEVER-NONE); the lint stays.
+//! Every body the author wrote, at any depth.
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_ir::ast::{
-    BinaryOp, Block, Clause, Expr, ExprKind, KillTarget, Name, Place, PlaceBase, Stmt, StmtKind,
-    Type,
+    Arg, BinaryOp, Block, Clause, Expr, ExprKind, KillTarget, Name, Place, PlaceBase, Stmt,
+    StmtKind, Sugar, Type,
 };
 use ldh_tables::BinOp;
 
 use crate::Ctx;
 use crate::walk::{self, Visit};
 
-#[derive(Default)]
-struct Ifs<'a> {
-    found: Vec<&'a Stmt>,
-}
-
-impl<'a> Visit<'a> for Ifs<'a> {
-    fn enter(&mut self, s: &'a Stmt) {
-        if matches!(s.kind, StmtKind::If { .. }) {
-            self.found.push(s);
-        }
-    }
-}
-
-/// Whether a block assigns the name.
-struct Assigns {
+/// Whether code uses the name in a way its unwrapped form refuses: an
+/// assignment (`if let` and `guard let` make it a `let`), a `?.` or `??`
+/// through it, or another comparison with `none` (D-NEVER-NONE).
+struct Uses {
     name: Name,
     found: bool,
 }
 
-impl<'a> Visit<'a> for Assigns {
+impl Uses {
+    fn names(&self, e: &Expr) -> bool {
+        matches!(&bare(e).kind, ExprKind::Name(n) if *n == self.name)
+    }
+}
+
+impl<'a> Visit<'a> for Uses {
     fn write(&mut self, p: &'a Place) {
-        if p.segs.is_empty() && p.base == PlaceBase::Name(self.name) {
-            self.found = true;
+        match &p.base {
+            PlaceBase::Name(n) => self.found |= p.segs.is_empty() && *n == self.name,
+            // A write through an optional actor reference is `t?.hp = 1`.
+            PlaceBase::ActorField { actor, .. } => self.found |= self.names(actor),
+        }
+    }
+
+    /// `t?.hp = 1` is an `if let` the elaborator made over `t`.
+    fn enter(&mut self, s: &'a Stmt) {
+        if let StmtKind::If { clauses, .. } = &s.kind
+            && s.origin.sugar == Some(Sugar::ChainWrite)
+        {
+            self.found |= clauses
+                .iter()
+                .any(|c| matches!(c, Clause::Let { value, .. } if self.names(value)));
+        }
+    }
+
+    fn expr(&mut self, e: &'a Expr) {
+        let through = match &e.kind {
+            ExprKind::OptField { base, .. }
+            | ExprKind::OptAlive(base)
+            | ExprKind::Coalesce { value: base, .. } => self.names(base),
+            ExprKind::ChainCall(c) => c
+                .args
+                .iter()
+                .any(|a| matches!(a, Arg::Value(v) if self.names(v))),
+            ExprKind::Binary { .. } => none_test(e).is_some_and(|(_, n)| self.names(n)),
+            _ => false,
+        };
+        self.found |= through;
+    }
+}
+
+/// The blocks directly inside a statement.
+fn sub_blocks(s: &Stmt) -> Vec<&Block> {
+    match &s.kind {
+        StmtKind::If {
+            then, otherwise, ..
+        } => std::iter::once(then).chain(otherwise.as_ref()).collect(),
+        StmtKind::Guard { otherwise, .. } => vec![otherwise],
+        StmtKind::Match { arms, .. } => arms.iter().map(|a| &a.body).collect(),
+        StmtKind::While { body, .. }
+        | StmtKind::Repeat { body, .. }
+        | StmtKind::For { body, .. }
+        | StmtKind::Cut { body, .. }
+        | StmtKind::Suspend { body, .. }
+        | StmtKind::AllowTear(body) => vec![body],
+        StmtKind::Race { branches, finally } | StmtKind::Par { branches, finally } => {
+            branches.iter().chain(finally.as_ref()).collect()
+        }
+        StmtKind::Spawn { otherwise, .. } => otherwise.iter().collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Every `if` in `block` at any depth, with the statements after it in
+/// its own block.
+fn ifs<'a>(block: &'a Block, out: &mut Vec<(&'a Stmt, &'a [Stmt])>) {
+    for (i, s) in block.iter().enumerate() {
+        if matches!(s.kind, StmtKind::If { .. }) {
+            out.push((s, &block[i + 1..]));
+        }
+        for b in sub_blocks(s) {
+            ifs(b, out);
         }
     }
 }
@@ -95,10 +156,10 @@ fn leaves(b: &Block) -> bool {
 pub(crate) fn check(cx: &Ctx<'_>) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     for u in walk::units(cx) {
-        let mut ifs = Ifs::default();
-        walk::unit(&u, &mut ifs);
-        for s in ifs.found {
-            if let Some(d) = judge(cx, s) {
+        let mut found = Vec::new();
+        ifs(&u.body.block, &mut found);
+        for (s, after) in found {
+            if let Some(d) = judge(cx, s, after) {
                 out.push(d.with_item(u.label.clone()));
             }
         }
@@ -106,7 +167,7 @@ pub(crate) fn check(cx: &Ctx<'_>) -> Vec<Diagnostic> {
     out
 }
 
-fn judge(cx: &Ctx<'_>, s: &Stmt) -> Option<Diagnostic> {
+fn judge(cx: &Ctx<'_>, s: &Stmt, after: &[Stmt]) -> Option<Diagnostic> {
     let StmtKind::If {
         clauses,
         then,
@@ -126,13 +187,13 @@ fn judge(cx: &Ctx<'_>, s: &Stmt) -> Option<Diagnostic> {
         return None;
     };
     let text = cx.text(named.origin).trim();
-    let mut assigns = Assigns { name, found: false };
-    walk::block(then, &mut assigns);
+    let mut uses = Uses { name, found: false };
     let at = cx.span(cond.origin);
     match op {
         BinOp::Ne => {
+            walk::block(then, &mut uses);
             let d = cx.diag(Code::NoneTest, cond.origin, &[("name", text)]);
-            if assigns.found {
+            if uses.found {
                 return Some(d);
             }
             Some(
@@ -141,9 +202,12 @@ fn judge(cx: &Ctx<'_>, s: &Stmt) -> Option<Diagnostic> {
             )
         }
         _ if otherwise.is_none() && leaves(then) => {
+            for later in after {
+                walk::stmt(later, &mut uses);
+            }
             let d = Diagnostic::from_catalog_also(Code::NoneTest, at, &[("name", text)])
                 .expect("08's second template, filled with its holes");
-            if assigns.found {
+            if uses.found {
                 return Some(d);
             }
             let start = s.origin.span.start as usize;

@@ -50,6 +50,10 @@ Format: one dated H2 per entry, a headline, then what it is, why it's parked, an
 
 **What:** lints that suggest an idiom rather than flag a defect: `+=` on a `u32` named `*score*` without `+|=`, and similar. **Why parked:** edition 1's lint catalog is the defect lints grounded in bake-off mistakes; style lints need the formatter and a corpus to calibrate against. Ruled (rulings ▸ 3). **Un-park when:** S6's inventions show a recurring idiom worth nudging.
 
+## 2026-11-20 — L-MAGIC-NUMBER (a numeric literal written three times in a file)
+
+**What:** the lint `144 appears 3 times in play.ldh (:12, :40, :71)`, remedy `name it once: let SCREEN_H: u8 = 144`: a literal other than 0 and 1 spelled alike three or more times in one file's actor, scene and callable bodies (08, Revision 1150 has the row's history; built and then removed in ldh-lint, leaf `bFbVNK`). **Why parked:** game geometry repeats the same numbers (24, 32, tile and screen sizes, text coordinates), and no rule over the number alone separates them from magic: it flooded music.ldh and the sample games with findings the author could not act on. Ruled out (rulings ▸ Hundred-twenty-second round 8). **Un-park when:** a corpus calibrates a rule that tells a named quantity from a coordinate, such as a literal that sits beside a name for the same quantity elsewhere in the file, or the formatter and a style-lint pass exist to carry it with the other style lints.
+
 ## 2026-11-07 — `ldh measure` reconciliation against the static estimate
 
 **What:** one report that shows gbcli's measured cycles beside `ldh budget`'s static estimate per block, with each delta explained. **Why parked:** until spike S5 says the static model is within 25% it is not worth reconciling; `measure` alone (gbcli's profile attributed to source statements) is in edition 1. Ruled (rulings ▸ 3). **Un-park when:** S5 passes.

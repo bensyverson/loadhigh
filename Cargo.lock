@@ -180,6 +180,7 @@ version = "0.1.0"
 dependencies = [
  "ldh-check",
  "ldh-diag",
+ "ldh-interp",
  "ldh-ir",
  "ldh-syntax",
  "ldh-tables",

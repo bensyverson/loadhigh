@@ -14,6 +14,8 @@
 //! named map is not the current one; so the platformer's one `level` is
 //! not flagged.
 
+use std::collections::HashMap;
+
 use ldh_diag::{Code, Diagnostic};
 use ldh_ir::ast::{AssetId, AssetKind, Expr, ExprKind, KindId, Name, SceneId, SceneSetting};
 
@@ -40,22 +42,64 @@ impl<'a> Visit<'a> for Maps<'a, '_> {
     }
 }
 
-/// Whether a scene that can hold an actor of `kind` shows a map other
-/// than `id`: only there is the named map not the current one.
-fn elsewhere(cx: &Ctx<'_>, kind: KindId, id: AssetId) -> bool {
-    cx.typed.scenes.iter().enumerate().any(|(i, s)| {
-        let shows_other = s.settings.iter().any(|setting| match setting {
-            SceneSetting::Map(e) => !matches!(e.kind, ExprKind::Name(Name::Asset(m)) if m == id),
-            _ => false,
-        });
-        shows_other
-            && ldh_ir::spawns::scene_spawns(cx.typed, SceneId(i as u32))
+/// What each scene shows and can hold, computed once for the program: a
+/// use asks it, so the time stays linear in the uses.
+struct Scenes {
+    /// Per scene that shows a map: the maps it names (`None` where the
+    /// setting is no plain name) and, by kind, whether it can hold one.
+    shown: Vec<(Vec<Option<AssetId>>, Vec<bool>)>,
+    memo: HashMap<(KindId, AssetId), bool>,
+}
+
+impl Scenes {
+    fn new(cx: &Ctx<'_>) -> Self {
+        let spawns = ldh_ir::spawns::Spawns::new(cx.typed);
+        let shown = cx
+            .typed
+            .scenes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, s)| {
+                let maps: Vec<Option<AssetId>> = s
+                    .settings
+                    .iter()
+                    .filter_map(|setting| match setting {
+                        SceneSetting::Map(e) => Some(match e.kind {
+                            ExprKind::Name(Name::Asset(m)) => Some(m),
+                            _ => None,
+                        }),
+                        _ => None,
+                    })
+                    .collect();
+                if maps.is_empty() {
+                    return None;
+                }
+                let mut holds = vec![false; cx.typed.kinds.len()];
+                for sp in spawns.scene(SceneId(i as u32)) {
+                    holds[sp.kind.index()] = true;
+                }
+                Some((maps, holds))
+            })
+            .collect();
+        Scenes {
+            shown,
+            memo: HashMap::new(),
+        }
+    }
+
+    /// Whether a scene that can hold an actor of `kind` shows a map other
+    /// than `id`: only there is the named map not the current one.
+    fn elsewhere(&mut self, kind: KindId, id: AssetId) -> bool {
+        *self.memo.entry((kind, id)).or_insert_with(|| {
+            self.shown
                 .iter()
-                .any(|sp| sp.kind == kind)
-    })
+                .any(|(maps, holds)| holds[kind.index()] && maps.iter().any(|m| *m != Some(id)))
+        })
+    }
 }
 
 pub(crate) fn check(cx: &Ctx<'_>) -> Vec<Diagnostic> {
+    let mut scenes = Scenes::new(cx);
     let mut out = Vec::new();
     for u in walk::units(cx) {
         let Owner::Kind(kind) = u.owner else {
@@ -73,7 +117,7 @@ pub(crate) fn check(cx: &Ctx<'_>) -> Vec<Diagnostic> {
             let ExprKind::Name(Name::Asset(id)) = e.kind else {
                 continue;
             };
-            if !elsewhere(cx, kind, id) {
+            if !scenes.elsewhere(kind, id) {
                 continue;
             }
             let map = &cx.typed.assets[id.0 as usize].name;

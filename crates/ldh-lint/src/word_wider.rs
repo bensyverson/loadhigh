@@ -49,8 +49,11 @@ fn too_wide(text: &[char]) -> Vec<String> {
     let mut out = Vec::new();
     for para in text.split(|&c| c == '\n') {
         let ops = ldh_tables::opportunities(para);
+        let mut mid_word = false;
         for line in ldh_tables::wrap(para, |_| GLYPH_PX, BOX_PX) {
-            if !line.forced {
+            // A forced line right after another starts inside the same word.
+            let continues = std::mem::replace(&mut mid_word, line.forced);
+            if !line.forced || continues {
                 continue;
             }
             let end = ops

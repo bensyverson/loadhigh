@@ -6,6 +6,7 @@ use ldh_lint::{LintOptions, lint_sources};
 
 pub const GAME: &str = "game G { target: dmg, edition: 1 }\n";
 
+/// What `ldh lint` reports: the errors `ldh check` finds, alone, or the lints.
 pub fn lint_with(src: &str, options: &LintOptions) -> Vec<Diagnostic> {
     let files = [SourceFile {
         name: "t.ldh".into(),

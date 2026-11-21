@@ -1053,19 +1053,14 @@ catalog! {
         "{file} is {lines} lines; a module stays under 400",
         "split it into modules by topic and use them",
         [("file", "battle.ldh"), ("lines", "512")];
-    Unused = "L-UNUSED", Never,
+    Unused = "L-UNUSED", Sometimes,
         "{what} is never read",
         "delete it, or use it",
         [("what", "field combo of actor Hero")];
-    MagicNumber = "L-MAGIC-NUMBER", Never,
-        "{literal} appears {count} times in {file} ({sites})",
-        "name it once: let {name}: {ty} = {literal}",
-        [("literal", "144"), ("count", "3"), ("file", "play.ldh"), ("sites", ":12, :40, :71"),
-         ("name", "SCREEN_H"), ("ty", "u8")];
     WordWiderThanBox = "L-WORD-WIDER-THAN-BOX", Never,
         "say at :{line}: the word {word} is {width} px wide and the box {room}; it breaks after the last glyph that fits",
         "shorten the word, or add a hyphen where it may break",
-        [("line", "30"), ("word", "Llanfairpwllgwyngyll"), ("width", "176"), ("room", "144")];
+        [("line", "30"), ("word", "Llanfairpwllgwyngyll"), ("width", "160"), ("room", "144")];
     ShadowsFrame = "L-SHADOWS-FRAME", Never,
         "{name} in actor {actor} names {what}, which hides {look} {name} of sprite {sprite}",
         "rename one of the two, or write the {look} as {sprite}.{name}",
