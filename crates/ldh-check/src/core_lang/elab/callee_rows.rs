@@ -1,0 +1,138 @@
+//! D-FIXED-ROW-UNDECLARED in the code a scene runs (leaf `WnX6Em`; 08
+//! Revision 1222): a `text` or a `menu` in a proc, a task or an actor
+//! draws on the fixed layer of the scene running it, whose rows it is
+//! judged by as fixed_rows.rs judges the scene's own (a constant row, its
+//! run-on rows, and with no fixed layer any row of a text `on fixed`).
+//! Run after every body is typed, over the typed AST: what a scene runs is
+//! its script's and handlers' code through every call and `await`, and
+//! the actors it can hold (ldh-ir reach.rs and spawns.rs, the walks the
+//! lowering and W-KIND-NEVER-SPAWNED read). Each draw is refused once, at
+//! the first scene in declaration order that cannot show it. A row known
+//! only at run time in a scene with rows is still the interpreter's debug
+//! check `fixed_row_undeclared`, and a std body's draw is std's.
+
+use std::collections::{HashMap, HashSet};
+
+use ldh_ir::ast::{
+    self, CallableKind, ExprKind, Origin, Program, SceneId, Span, StmtKind, Wait,
+    default_text_layer, fixed_layer,
+};
+use ldh_ir::reach::{Reach, expr_children, stmt_roots, visit};
+use ldh_ir::spawns::Spawns;
+
+use super::Elab;
+use super::hud_overlay::SceneLayer;
+
+/// A draw the walk found: a `text` statement, or a `menu` and where its
+/// form is.
+enum Draw<'p> {
+    Text(&'p ast::TextStmt),
+    Menu(&'p ast::Menu, Origin),
+}
+impl Elab<'_, '_> {
+    /// D-FIXED-ROW-UNDECLARED at each `text` and `menu` of `prog`'s
+    /// callables and actors that a scene runs and does not show.
+    pub(super) fn callee_fixed_rows(&mut self, prog: &Program) {
+        let owners = owners(prog, self.files.len());
+        let spawns = Spawns::new(prog);
+        let mut judged: HashSet<(u32, Span)> = HashSet::new();
+        let label = std::mem::take(&mut self.label);
+        for (i, s) in prog.scenes.iter().enumerate() {
+            self.scene_layer = Some(SceneLayer {
+                name: s.name.clone(),
+                layer: fixed_layer(&s.settings),
+                default: default_text_layer(&s.settings),
+                owns_pulse2: super::sfx_voice::owns_pulse2(&s.settings),
+            });
+            let mut find = |st: &ast::Stmt| {
+                let Some(owner) = owners.get(&(st.origin.file.0, st.origin.span)) else {
+                    return;
+                };
+                for (at, d) in draws_of(st) {
+                    if judged.contains(&(at.file.0, at.span)) {
+                        continue;
+                    }
+                    owner.clone_into(&mut self.label);
+                    let refused = match d {
+                        Draw::Text(t) => self.text_fixed_row(&t.text, &t.x, &t.y, t.layer),
+                        Draw::Menu(m, o) => self.menu_fixed_rows(m, o),
+                    };
+                    if refused.is_err() {
+                        judged.insert((at.file.0, at.span));
+                    }
+                }
+            };
+            let mut reach = Reach::new(prog, &|_| false);
+            reach.walk(&s.script.block, &mut find);
+            for h in &s.handlers {
+                reach.walk(&h.body.block, &mut find);
+            }
+            let mut kinds: Vec<_> = spawns
+                .scene(SceneId(i as u32))
+                .iter()
+                .map(|h| h.kind)
+                .collect();
+            kinds.sort();
+            kinds.dedup();
+            for k in kinds {
+                let k = &prog.kinds[k.index()];
+                reach.walk(&k.script.block, &mut find);
+                for h in &k.handlers {
+                    reach.walk(&h.body.block, &mut find);
+                }
+            }
+        }
+        self.label = label;
+        self.scene_layer = None;
+    }
+}
+
+/// By where it is: each statement of a callable's or an actor's body in
+/// the program's own `files` files, and that body as a diagnostic names it
+/// (item_bodies.rs). A scene's own statements are judged as they are typed.
+fn owners(prog: &Program, files: usize) -> HashMap<(u32, Span), String> {
+    let mut owners = HashMap::new();
+    let mut note = |label: &str, block: &ast::Block| {
+        visit(block, &mut |st| {
+            if (st.origin.file.0 as usize) < files {
+                owners.insert((st.origin.file.0, st.origin.span), label.to_owned());
+            }
+        });
+    };
+    for c in &prog.callables {
+        let word = match c.kind {
+            CallableKind::Fn => "fn",
+            CallableKind::Task => "task",
+            CallableKind::Proc => "proc",
+        };
+        note(&format!("{word} {}", c.name), &c.body.block);
+    }
+    for k in &prog.kinds {
+        let label = format!("actor {}", k.name);
+        note(&label, &k.script.block);
+        for h in &k.handlers {
+            note(&label, &h.body.block);
+        }
+    }
+    owners
+}
+
+/// The draws statement `s` makes itself, each with where it is.
+fn draws_of(s: &ast::Stmt) -> Vec<(Origin, Draw<'_>)> {
+    let mut out = Vec::new();
+    match &s.kind {
+        StmtKind::Text(t) => out.push((s.origin, Draw::Text(t))),
+        StmtKind::Await(Wait::Menu(m)) => out.push((s.origin, Draw::Menu(m, s.origin))),
+        _ => {}
+    }
+    let mut exprs = stmt_roots(s);
+    while let Some(e) = exprs.pop() {
+        if let ExprKind::Await(w) = &e.kind
+            && let Wait::Menu(m) = w.as_ref()
+        {
+            out.push((e.origin, Draw::Menu(m, e.origin)));
+        }
+        exprs.extend(expr_children(e));
+    }
+    out
+}

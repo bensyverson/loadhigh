@@ -6,25 +6,35 @@
 //! verbs that convert them; [`crate::check`] reads no asset (08 Revision
 //! 1141).
 //!
-//! What is judged: the literal text of a `text` (its font clause's font,
-//! else the game font), of a `say` and a `dialog` and its choices in a
-//! scene's own script and handlers (the scene's message box's font, else
-//! the game font), and of a `menu`'s items and a `center` (the game font);
-//! a template's literal parts, never its holes. A font the host converted
-//! no art for, and the built-in font, are not judged. One report per font
-//! and glyph, at the first string, in source order, that uses it.
+//! What is judged: every literal text a `text` (its font clause's font,
+//! else the game font), a `say` and a `dialog` and its choices (the
+//! message box's font of the scene that runs it, else the game font), a
+//! `menu`'s items and a `center` (the game font) can draw: the literal
+//! written there, or each a constant there can be (glyph_values.rs: a
+//! `let`, an element of a constant array, every element at an index that
+//! is no constant, a table's column, a field of a `let` array of records),
+//! and each argument a callable draws through its parameter, at the call
+//! (08 Revision 1221, leaf `WnX6Em`). A say in a task, a proc or an actor
+//! takes the box font of every scene that can run it: the scene's own
+//! code reaches callables through every call and `await`, and the actors
+//! it can hold (ldh-ir spawns.rs). Code no scene runs is judged with no
+//! box, so its says are not. A template's literal parts are judged, never
+//! its holes. A font the host converted no art for, and the built-in font,
+//! are not judged. One report per font and glyph, at the first string, in
+//! source order, that uses it.
 
 use std::collections::{HashMap, HashSet};
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_ir::ast::{
-    self, AssetData, AssetId, Builtin, Callee, Expr, ExprKind, Glyph, MenuSource, Origin,
-    SceneSetting, StmtKind, TemplatePart, Wait,
+    self, AssetData, AssetId, Expr, ExprKind, Glyph, Origin, SceneId, SceneSetting, TemplatePart,
 };
 use ldh_ir::lir::FontArt;
-use ldh_ir::reach::{expr_children, stmt_roots, visit};
+use ldh_ir::reach::{Reach, visit};
+use ldh_ir::spawns::Spawns;
 
 use crate::Checked;
+use crate::glyph_values::{Drawn as In, ParamDraws, Site, choice_texts, param_draws, sites, texts};
 
 /// D-FONT-MISSING-GLYPH for each glyph a literal of the accepted program
 /// `checked` draws in a declared font that `fonts`, the fonts its host
@@ -33,24 +43,48 @@ pub fn missing_glyphs(checked: &Checked<'_>, fonts: &[FontArt]) -> Vec<Diagnosti
     let Some(typed) = checked.runnable() else {
         return Vec::new();
     };
+    let game = typed.game.as_ref().and_then(|g| g.font);
+    let params = param_draws(typed, game);
     let mut walk = Walk {
-        game: typed.game.as_ref().and_then(|g| g.font),
+        p: typed,
+        game,
+        params: &params,
         found: Vec::new(),
     };
-    for s in &typed.scenes {
+    let spawns = Spawns::new(typed);
+    for (i, s) in typed.scenes.iter().enumerate() {
         let box_font = s
             .settings
             .iter()
             .find_map(|x| match x {
-                SceneSetting::Messages { font, .. } => Some(font.or(walk.game)),
+                SceneSetting::Messages { font, .. } => Some(font.or(game)),
                 _ => None,
             })
-            .unwrap_or(walk.game);
-        walk.block(&s.script.block, Some(box_font));
+            .unwrap_or(game);
+        // Each callable once per scene: its says take this scene's box.
+        let mut reach = Reach::new(typed, &|_| false);
+        let mut judge = |st: &ast::Stmt| walk.stmt(st, Some(box_font));
+        reach.walk(&s.script.block, &mut judge);
         for h in &s.handlers {
-            walk.block(&h.body.block, Some(box_font));
+            reach.walk(&h.body.block, &mut judge);
+        }
+        let mut kinds: Vec<_> = spawns
+            .scene(SceneId(i as u32))
+            .iter()
+            .map(|h| h.kind)
+            .collect();
+        kinds.sort();
+        kinds.dedup();
+        for k in kinds {
+            let k = &typed.kinds[k.index()];
+            reach.walk(&k.script.block, &mut judge);
+            for h in &k.handlers {
+                reach.walk(&h.body.block, &mut judge);
+            }
         }
     }
+    // What no scene runs draws its texts and centers all the same, should
+    // it run; it knows no box.
     for k in &typed.kinds {
         walk.block(&k.script.block, None);
         for h in &k.handlers {
@@ -70,76 +104,57 @@ struct Drawn {
     at: Origin,
 }
 
-/// Where the message box's font is known: a scene's own body. Some(None)
+/// Where the message box's font is known: code a scene runs. Some(None)
 /// is the built-in font.
 type BoxFont = Option<Option<AssetId>>;
 
-struct Walk {
+struct Walk<'p> {
+    p: &'p ast::Program,
     /// The game font, where the manifest names a declared one.
     game: Option<AssetId>,
+    /// The fonts each callable's text parameters are drawn in.
+    params: &'p ParamDraws,
     found: Vec<Drawn>,
 }
 
-impl Walk {
+impl Walk<'_> {
     /// Every literal `block` and its nested blocks draw.
     fn block(&mut self, block: &ast::Block, box_font: BoxFont) {
         visit(block, &mut |s| self.stmt(s, box_font));
     }
 
     fn stmt(&mut self, s: &ast::Stmt, box_font: BoxFont) {
-        match &s.kind {
-            StmtKind::Text(t) => self.literal(&t.text, t.font.or(self.game)),
-            StmtKind::Await(w) => self.wait(w, box_font),
-            StmtKind::Call(c) => self.call(c),
-            _ => {}
-        }
-        let mut exprs = stmt_roots(s);
-        while let Some(e) = exprs.pop() {
-            match &e.kind {
-                ExprKind::Await(w) => self.wait(w, box_font),
-                ExprKind::Call(c) => self.call(c),
-                _ => {}
+        let (p, game, params) = (self.p, self.game, self.params);
+        let font = |d: In| match d {
+            In::Font(f) => Some(f),
+            In::Box => box_font,
+        };
+        let mut drawn: Vec<(&Expr, Option<AssetId>)> = Vec::new();
+        sites(s, game, &mut |site| match site {
+            Site::Draw(e, d) => {
+                if let Some(f) = font(d) {
+                    drawn.extend(texts(p, e).into_iter().map(|t| (t, f)));
+                }
             }
-            exprs.extend(expr_children(e));
-        }
-    }
-
-    fn wait(&mut self, w: &Wait, box_font: BoxFont) {
-        match w {
-            Wait::Say { text, .. } => {
+            Site::Choice(e) => {
                 if let Some(f) = box_font {
-                    self.literal(text, f);
+                    drawn.extend(choice_texts(p, e).into_iter().map(|t| (t, f)));
                 }
             }
-            Wait::Dialog { text, choice } => {
-                let Some(f) = box_font else { return };
-                self.literal(text, f);
-                if let Some(Expr {
-                    kind: ExprKind::Array(items),
-                    ..
-                }) = choice
-                {
-                    items.iter().for_each(|i| self.literal(i, f));
+            Site::Arg(callee, j, e) => {
+                for d in params.get(&(callee, j)).into_iter().flatten() {
+                    if let Some(f) = font(*d) {
+                        drawn.extend(texts(p, e).into_iter().map(|t| (t, f)));
+                    }
                 }
             }
-            Wait::Menu(m) => {
-                if let MenuSource::Items(items) = &m.source {
-                    items.iter().for_each(|i| self.literal(i, self.game));
-                }
-            }
-            Wait::Task(_) | Wait::Fade { .. } => {}
+        });
+        for (e, f) in drawn {
+            self.literal(e, f);
         }
     }
 
-    fn call(&mut self, c: &ast::Call) {
-        if let (Callee::Builtin(Builtin::Center), Some(ast::Arg::Value(text))) =
-            (&c.callee, c.args.first())
-        {
-            self.literal(text, self.game);
-        }
-    }
-
-    /// The glyphs literal `e` draws in `font`, where it is one.
+    /// The glyphs literal `e` draws in `font`.
     fn literal(&mut self, e: &Expr, font: Option<AssetId>) {
         let Some(font) = font else { return };
         let runs: Vec<&ast::Glyphs> = match &e.kind {

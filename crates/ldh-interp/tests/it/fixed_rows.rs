@@ -1,14 +1,14 @@
 //! The fixed layer shows only its declared rows (rulings ▸ Ninety-second
 //! round 6, question 579 (b)): a draw on the fixed layer outside every row
-//! the scene declares, which the checker cannot judge (a proc's, a row
-//! known at run time, a `menu targets`), stops the run with the debug check
+//! the scene declares, which the checker cannot judge (a row known at run
+//! time, a proc's included, a `menu targets`), stops the run with the debug check
 //! `fixed_row_undeclared` (draw.rs ▸ queue_text), at every row it reaches,
 //! in any scene, one with no fixed layer declaring none (leaf o3jjsG): a
 //! `text`, a `menu` and a `say` alike.
 
 use ldh_interp::{DebugCheck, RunError, TraceShape};
 
-use crate::support::{input, parse_clean, run_shaped};
+use crate::support::{input, not_run, parse_clean, run_shaped};
 
 fn stops(src: &str, ticks: u32) -> Result<(), RunError> {
     let files = parse_clean("t.ldh", src);
@@ -29,11 +29,13 @@ fn stops_at(src: &str, row: i64) {
     }
 }
 
-/// A proc's text above a bottom HUD, where only the HUD's rows show.
+/// A proc's text above a bottom HUD, where only the HUD's rows show, at a
+/// row its caller passes, which the checker cannot see (at a constant row
+/// the checker refuses it since leaf WnX6Em).
 #[test]
 fn a_procs_text_above_a_bottom_hud_stops() {
     stops_at(
-        "proc banner() { text \"X\" at (0, 3) on fixed }\nscene S {\n  hud bottom 2\n  banner()\n  wait 9\n}\nstart S\n",
+        "proc banner(r: u8) { text \"X\" at (0, r) on fixed }\nscene S {\n  hud bottom 2\n  banner(3)\n  wait 9\n}\nstart S\n",
         3,
     );
 }
@@ -85,13 +87,17 @@ fn draws_in_declared_rows_run() {
 }
 
 /// A scene with no fixed layer declares no rows: a proc's text written
-/// `on fixed` there never shows, and stops (leaf o3jjsG).
+/// `on fixed` there never shows. It stopped here (leaf o3jjsG) until the
+/// checker judged a proc by the scenes that call it (leaf WnX6Em), which
+/// refuses it at any row, so the interpreter never runs it.
 #[test]
-fn a_procs_text_on_fixed_in_a_scene_with_no_fixed_layer_stops() {
-    stops_at(
-        "proc banner() { text \"X\" at (0, 3) on fixed }\nscene S {\n  banner()\n  wait 9\n}\nstart S\n",
-        3,
-    );
+fn a_procs_text_on_fixed_in_a_scene_with_no_fixed_layer_is_refused() {
+    for row in ["3", "r"] {
+        let src = format!(
+            "proc banner(r: u8) {{ text \"X\" at (0, {row}) on fixed }}\nscene S {{\n  banner(3)\n  wait 9\n}}\nstart S\n"
+        );
+        not_run(&parse_clean("t.ldh", &src), "D-FIXED-ROW-UNDECLARED");
+    }
 }
 
 /// A text runs on from the map's last column into the next row (question

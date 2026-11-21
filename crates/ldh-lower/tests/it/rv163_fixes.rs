@@ -2,22 +2,29 @@
 //! write from code the checker cannot place in a scene (an actor's), on
 //! a row a scene it runs in does not show, which the interpreter stops at
 //! (draw.rs ▸ fixed_rows_shown, FixedRowUndeclared), is refused by name,
-//! since its cells are known here. F1: an `await fade` writes its shift
-//! in every step (waits.rs ▸ fade_step), a long run of one shift a loop.
+//! since its cells are known here. Since leaf WnX6Em the checker places
+//! an actor's draw in the scenes that hold it and refuses these first
+//! (D-FIXED-ROW-UNDECLARED), so no checked program reaches the lowering's
+//! refusal (text_box.rs), which stays as a guard. F1: an `await fade`
+//! writes its shift in every step (waits.rs ▸ fade_step), a long run of
+//! one shift a loop.
 
 use ldh_ir::lir::{Op, Program, Term};
-use ldh_lower::LowerError;
 
 use crate::support::lower_text;
 
-const UNSHOWN: &str = "a row a scene it runs in does not show";
-
+/// Refused by the checker, D-FIXED-ROW-UNDECLARED alone, so never lowered.
 fn refused(text: &str) {
-    match lower_text("rv163", text) {
-        Err(LowerError::Unsupported { what, .. }) => assert!(what.contains(UNSHOWN), "{what}"),
-        Err(e) => panic!("refused otherwise: {e}"),
-        Ok(_) => panic!("not refused for a row not shown"),
-    }
+    let parses = vec![ldh_syntax::check("rv163.ldh", text)];
+    let checked = ldh_check::check(&parses);
+    let errors: Vec<&str> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == ldh_diag::Severity::Error)
+        .map(|d| d.code.name())
+        .collect();
+    assert_eq!(errors, ["D-FIXED-ROW-UNDECLARED"], "{text}");
+    assert!(checked.runnable().is_none());
 }
 
 fn lowers(text: &str) -> Program {

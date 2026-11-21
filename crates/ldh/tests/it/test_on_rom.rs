@@ -31,11 +31,12 @@ fn ldh_test(bin: &Path, game: &str, on: &str) -> (Output, serde_json::Value) {
 }
 
 /// `ldh test GAME --on both` exits 0, and each test's ROM status is the
-/// one given: `pass`, or `skipped` with the form named.
-fn passes_on_both(game: &str, want: &[(&str, &str, &str)]) {
+/// one given: `pass`, or `skipped` with the form named. The JSON, or None
+/// with no gbcli.
+fn passes_on_both(game: &str, want: &[(&str, &str, &str)]) -> Option<serde_json::Value> {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
-        return;
+        return None;
     };
     let (out, v) = ldh_test(&bin, game, "both");
     assert_eq!(out.status.code(), Some(0), "{v}");
@@ -58,6 +59,7 @@ fn passes_on_both(game: &str, want: &[(&str, &str, &str)]) {
         (Some(0), Some(0), Some(0)),
         "{v}"
     );
+    Some(v)
 }
 
 #[test]
@@ -128,11 +130,16 @@ fn sokoban_passes_on_both() {
 
 /// The fifth reference game (leaf y0nCst): the English and Japanese
 /// adventure, its boxes in Misaki's variable font and its menus in a fixed
-/// one, every text picked by the language. A2, A3 and A5 compare the
-/// screen, owned tiles' pixels included, which only the ROM run judges.
+/// one, every text picked by the language. The story tests A1 to A5 pass
+/// on both executors; A6, A7 and A8 replay A2's, A3's and A5's keys to
+/// compare the screen (its map cells, and the pixels of the box's owned
+/// tiles: ldh-interp harness.rs ▸ `Observation::Screen`), which only the
+/// ROM run judges, so the interpreter reports them rom-only. Until leaf
+/// `ZDgMee` the screens sat inside A2, A3 and A5, which made those
+/// rom-only on the interpreter.
 #[test]
 fn the_adventure_passes_on_both() {
-    passes_on_both(
+    let Some(v) = passes_on_both(
         "examples/adventure/adventure.ldh",
         &[
             ("A1", "pass", ""),
@@ -140,7 +147,37 @@ fn the_adventure_passes_on_both() {
             ("A3", "pass", ""),
             ("A4", "pass", ""),
             ("A5", "pass", ""),
+            ("A6", "pass", ""),
+            ("A7", "pass", ""),
+            ("A8", "pass", ""),
         ],
+    ) else {
+        return;
+    };
+    let interp: Vec<(&str, &str)> = v["result"]["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            (
+                t["name"].as_str().unwrap_or(""),
+                t["interp_status"].as_str().unwrap_or(""),
+            )
+        })
+        .collect();
+    assert_eq!(
+        interp,
+        [
+            ("A1", "pass"),
+            ("A2", "pass"),
+            ("A3", "pass"),
+            ("A4", "pass"),
+            ("A5", "pass"),
+            ("A6", "rom-only"),
+            ("A7", "rom-only"),
+            ("A8", "rom-only"),
+        ],
+        "{v}"
     );
 }
 

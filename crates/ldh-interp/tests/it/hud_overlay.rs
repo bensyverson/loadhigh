@@ -82,12 +82,13 @@ fn stops(src: &str) -> Result<(), RunError> {
     shaped(src, 3).map(|_| ())
 }
 
-/// A proc's text on the fixed layer below the HUD, outside the overlay:
-/// the checker sees no scene there, so the run stops.
+/// A proc's text on the fixed layer below the HUD, outside the overlay,
+/// at a row its caller passes: the checker cannot see the row (at a
+/// constant one it refuses the text since leaf WnX6Em), so the run stops.
 #[test]
 fn a_procs_text_below_the_hud_stops_the_run() {
     let src = format!(
-        "{GAME}proc banner() {{ text \"PAUSE\" at (7, 9) on fixed }}\nscene S {{\n  hud top 1\n  banner()\n  wait 9\n}}\nstart S\n"
+        "{GAME}proc banner(r: u8) {{ text \"PAUSE\" at (7, r) on fixed }}\nscene S {{\n  hud top 1\n  banner(9)\n  wait 9\n}}\nstart S\n"
     );
     match stops(&src) {
         Err(RunError::Debug {

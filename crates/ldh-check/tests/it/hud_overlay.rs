@@ -236,16 +236,20 @@ fn a_text_in_a_handler_or_a_nested_block_is_refused() {
     assert_eq!(all(src), [format!("t.ldh:5:27 {BELOW}")]);
 }
 
-/// A proc, a task or an actor knows no scene, and a row known only at run
-/// time is no constant: each is the interpreter's debug check.
+/// A row known only at run time is no constant: the interpreter's debug
+/// check. A proc's and an actor's text are judged by the scene that runs
+/// them (leaf `WnX6Em`, fixed_row_reach.rs): this test held them clean
+/// while the checker judged a scene's own bodies only.
 #[test]
 fn what_the_checker_cannot_see_is_left_to_the_debug_check() {
-    clean(
+    for src in [
         "proc banner() { text \"PAUSE\" at (7, 9) on fixed }\nscene S {\n  hud top 1\n  banner()\n  wait 9\n}\nstart S\n",
-    );
-    clean(
         "actor A 8x8 {\n  text \"PAUSE\" at (7, 9) on fixed\n  loop { yield }\n}\nscene S {\n  hud top 1\n  spawn A\n  wait 9\n}\nstart S\n",
-    );
+    ] {
+        let got = all(src);
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].contains(BELOW), "{got:?}");
+    }
     clean(&scene(
         "  hud top 1\n  r: u8 = 9\n",
         "  text \"PAUSE\" at (7, r) on fixed\n",

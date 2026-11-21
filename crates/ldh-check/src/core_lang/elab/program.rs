@@ -101,6 +101,8 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, today: Today<'_>
         }
     }
     failed |= !super::std_merge::merge(files, &decls, &mut elab, &mut prog);
+    // Once every body is typed: the draws of the code each scene runs.
+    elab.callee_fixed_rows(&prog);
     let withdrawn = std::mem::take(&mut elab.out.withdrawn);
     earlier.retain(|d| {
         d.code != ldh_diag::Code::UnknownName

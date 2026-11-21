@@ -4,9 +4,10 @@
 //! `menu` drawing on the fixed layer at a constant row outside every row
 //! the scene declares, in any scene with a fixed layer: a top HUD (with its
 //! overlay), a bottom HUD, a message box. hud_overlay.rs holds the top
-//! HUD's cases; these are the rest. What the checker cannot see (a proc, a
-//! task, an actor, a row known at run time, a `menu targets`) is the
-//! interpreter's debug check `fixed_row_undeclared`.
+//! HUD's cases; these are the rest; fixed_row_reach.rs holds a proc's, a
+//! task's and an actor's. What the checker cannot see (a row known at run
+//! time, a `menu targets`) is the interpreter's debug check
+//! `fixed_row_undeclared`.
 
 use super::rv101_probes::{all, diags_files};
 
@@ -171,17 +172,24 @@ fn a_menu_above_a_bottom_hud_is_refused() {
     );
 }
 
-/// A menu in a proc or task knows no scene, a row known at run time is no
-/// constant, and a `menu targets` has no count of items: each is the
-/// interpreter's debug check.
+/// A row known at run time is no constant, and a `menu targets` has no
+/// count of items: each is the interpreter's debug check. A menu in a task
+/// is judged by the scene that awaits it (leaf `WnX6Em`, fixed_row_reach.rs):
+/// this test held it clean while the checker judged a scene's own bodies
+/// only.
 #[test]
 fn what_the_checker_cannot_see_in_a_menu_is_left_to_the_debug_check() {
     clean(&scene(
         "  hud top 1\n  r: u8 = 9\n",
         "  let c = await menu [\"A\"] at (0, r)\n",
     ));
-    clean(
+    let task = all(
         "task pick() { let c = await menu [\"A\", \"B\"] at (0, 9) }\nscene S {\n  hud top 1\n  await pick()\n  wait 9\n}\nstart S\n",
+    );
+    assert_eq!(task.len(), 1, "{task:?}");
+    assert!(
+        task[0].contains("D-FIXED-ROW-UNDECLARED: menu at row 9"),
+        "{task:?}"
     );
     clean(&format!(
         "record F {{ name: text, hp: u8 }}\nvar foes: F[2] = [F(name: \"A\", hp: 1), F(name: \"B\", hp: 1)]\n{}",
@@ -254,14 +262,23 @@ fn a_text_on_fixed_at_a_run_time_row_in_a_handler_or_block_with_no_fixed_layer_i
     );
 }
 
-/// A proc knows no scene, so its text is still the debug check's; a text
-/// at a run-time row on bg, or by default (the background, with no fixed
-/// layer), is never judged; and a scene with a fixed layer leaves a
-/// run-time row to the debug check.
+/// A text at a run-time row on bg, or by default (the background, with no
+/// fixed layer), is never judged; and a scene with a fixed layer leaves a
+/// run-time row to the debug check. A proc's text `on fixed` is judged by
+/// the scene that calls it, which here declares no rows (leaf `WnX6Em`,
+/// fixed_row_reach.rs): this test held it clean while a proc knew no scene.
 #[test]
 fn a_run_time_row_the_checker_cannot_judge_stays_clean() {
-    clean(
+    let proc = all(
         "var r: u8 = 3\nproc banner(row: u8) { text \"P\" at (0, row) on fixed }\nscene S {\n  banner(r)\n  wait 1\n}\nstart S\n",
+    );
+    assert_eq!(proc.len(), 1, "{proc:?}");
+    assert!(
+        proc[0].contains("D-FIXED-ROW-UNDECLARED: text at row row"),
+        "{proc:?}"
+    );
+    clean(
+        "var r: u8 = 3\nproc banner(row: u8) { text \"P\" at (0, row) on fixed }\nscene S {\n  hud bottom 2\n  banner(r)\n  wait 1\n}\nstart S\n",
     );
     clean(&scene("  r: u8 = 3\n", "  text \"X\" at (0, r) on bg\n"));
     clean(&scene("  r: u8 = 3\n", "  text \"X\" at (0, r)\n"));

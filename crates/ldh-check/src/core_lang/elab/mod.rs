@@ -40,6 +40,7 @@ mod builtin_calls;
 mod builtin_names;
 mod call_alias;
 mod call_args;
+mod callee_rows;
 mod calls;
 mod cast_refusals;
 mod casts;

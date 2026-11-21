@@ -27,12 +27,22 @@ fn rv120_a_run_time_row_on_fixed_is_refused_in_every_nested_body() {
     }
 }
 
-/// An actor knows no scene, and a scene with any fixed layer (a top hud,
-/// a bottom hud, a message box) leaves a run-time row to the debug check.
+/// A scene with any fixed layer (a top hud, a bottom hud, a message box)
+/// leaves a run-time row to the debug check, an actor's it holds included.
+/// An actor held by a scene with no fixed layer is judged there (leaf
+/// `WnX6Em`): this probe held it clean while an actor knew no scene.
 #[test]
 fn rv120_a_run_time_row_the_checker_cannot_place_stays_clean() {
-    for src in [
+    let actor = all(
         "var r: u8 = 3\nactor A 8x8 {\n  text \"X\" at (0, r) on fixed\n  loop { yield }\n}\nscene S {\n  spawn A()\n  wait 1\n}\nstart S\n",
+    );
+    assert_eq!(actor.len(), 1, "{actor:?}");
+    assert!(
+        actor[0].contains("D-FIXED-ROW-UNDECLARED: text at row r"),
+        "{actor:?}"
+    );
+    for src in [
+        "var r: u8 = 3\nactor A 8x8 {\n  text \"X\" at (0, r) on fixed\n  loop { yield }\n}\nscene S {\n  hud top 2\n  spawn A()\n  wait 1\n}\nstart S\n",
         "var r: u8 = 3\nscene S {\n  hud top 2\n  text \"X\" at (0, r) on fixed\n  wait 1\n}\nstart S\n",
         "var r: u8 = 3\nscene S {\n  messages rows 4 at row 14\n  text \"X\" at (0, r) on fixed\n  wait 1\n}\nstart S\n",
         "var r: u8 = 3\nscene S {\n  messages rows 4 at row 14\n  text \"X\" at (0, r)\n  wait 1\n}\nstart S\n",

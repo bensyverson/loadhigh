@@ -169,11 +169,8 @@ test A2 "Down and A pick Japanese: the gate's name, its say and its menu are Jap
   tick 4
   press a
   tick 10
-  screen "a2-gate-ja.png"
   press a
   expect within 10: shown("はなす") && shown("ENGLISH")
-  tick 1
-  screen "a2-menu-ja.png"                       // the game font's menu over the box's owned tiles
 }
 
 test A3 "in English: the old man asks, the well gives the key once, he thanks you, and the end offers another go" {
@@ -183,7 +180,6 @@ test A3 "in English: the old man asks, the well gives the key once, he thanks yo
   tick 4
   press a
   tick 10
-  screen "a3-gate-en.png"
   press a
   expect within 10: shown("TALK")
   tick 1
@@ -211,7 +207,6 @@ test A3 "in English: the old man asks, the well gives the key once, he thanks yo
   tick 4
   press a
   tick 10
-  screen "a3-key-en.png"
   press a
   expect within 10: shown("LOOK IN")
   tick 1
@@ -294,6 +289,125 @@ test A5 "in Japanese, the whole story: kana, kanji and Misaki's Latin typed in o
   tick 4
   press a
   tick 10
+  press a
+  expect within 10: shown("はなす")
+  tick 1
+  press down
+  tick 1
+  press a                                       // 井戸へ いく
+  expect within 3: shown("井戸")
+  tick 4
+  press a
+  tick 10
+  press a
+  expect within 10: shown("のぞく")
+  tick 1
+  press a                                       // のぞく: the key, spelled カ, キ and U+3099
+  tick 4
+  press a
+  tick 10
+  press a
+  expect within 10: shown("のぞく")
+  expect has_key
+  tick 1
+  press down
+  tick 1
+  press a                                       // もどる
+  expect within 3: shown("ふるい 門")
+  tick 4
+  press a
+  tick 10
+  press a
+  expect within 10: shown("はなす")
+  tick 1
+  press a                                       // はなす: his thanks
+  tick 4
+  press a
+  tick 10
+  press a
+  tick 6
+  press a
+  tick 10
+  press a
+  tick 6
+  press a
+  tick 10
+  press a
+  expect within 10: shown("はい") && shown("いいえ")
+  tick 1
+  press down
+  tick 1
+  press a                                       // いいえ: goodbye, and the game rests
+  tick 4
+  press a
+  tick 10
+  expect lang == 1
+}
+
+// ---- the screens: A2's, A3's and A5's keys again, each screen compared on the ROM
+// (its map cells and the box's owned tiles' pixels), so the interpreter reports these
+// rom-only and the story tests above run on both.
+
+test A6 "A2's screens: the Japanese gate's box, then the game font's menu over the box's owned tiles" {
+  tick 2
+  press down
+  tick 1
+  press a
+  expect within 3: shown("ふるい 門")
+  tick 4
+  press a
+  tick 10
+  screen "a2-gate-ja.png"
+  press a
+  expect within 10: shown("はなす") && shown("ENGLISH")
+  tick 1
+  screen "a2-menu-ja.png"
+}
+
+test A7 "A3's screens: the English gate's box, and the key found in the well" {
+  tick 2
+  press a
+  expect within 3: shown("THE OLD GATE")
+  tick 4
+  press a
+  tick 10
+  screen "a3-gate-en.png"
+  press a
+  expect within 10: shown("TALK")
+  tick 1
+  press down
+  tick 1
+  press a                                       // GO TO WELL
+  expect within 3: shown("THE WELL")
+  tick 4
+  press a
+  tick 10
+  press a
+  expect within 10: shown("LOOK IN")
+  tick 1
+  press a                                       // LOOK IN: the key
+  tick 4
+  press a
+  tick 10
+  screen "a3-key-en.png"
+}
+
+test A8 "A5's screens: the old man's dialog, the key, his thanks and goodbye in Japanese" {
+  tick 2
+  press down
+  tick 1
+  press a
+  expect within 3: shown("ふるい 門")
+  tick 4
+  press a
+  tick 10
+  press a
+  expect within 10: shown("はなす")
+  tick 1
+  press a                                       // はなす: the old man's dialog
+  tick 4
+  press a
+  tick 10
   screen "a5-asks-ja.png"
   press a
   expect within 10: shown("はなす")
@@ -315,7 +429,6 @@ test A5 "in Japanese, the whole story: kana, kanji and Misaki's Latin typed in o
   screen "a5-key-ja.png"
   press a
   expect within 10: shown("のぞく")
-  expect has_key
   tick 1
   press down
   tick 1
@@ -350,5 +463,4 @@ test A5 "in Japanese, the whole story: kana, kanji and Misaki's Latin typed in o
   press a
   tick 10
   screen "a5-bye-ja.png"
-  expect lang == 1
 }

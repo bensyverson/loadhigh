@@ -215,9 +215,10 @@ impl<'a> Exec<'_, 'a> {
     /// none of the rows the scene declares, which the fixed layer does not
     /// show (rulings ▸ Ninety-second round 6, question 579 (b)); a scene
     /// with no fixed layer declares none (leaf o3jjsG). The checker refuses
-    /// the constant case in the scene's own bodies, and there any text on
-    /// fixed in a scene with no fixed layer (leaf sxXUCw),
-    /// D-FIXED-ROW-UNDECLARED; this judges what it cannot place in a scene.
+    /// the constant case in the scene's own bodies and in the procs, tasks
+    /// and actors it runs (leaf WnX6Em), and there any text on fixed in a
+    /// scene with no fixed layer (leaf sxXUCw), D-FIXED-ROW-UNDECLARED; this
+    /// judges what it cannot see: a row known only at run time.
     /// A cell outside the map is the caller's TextOutsideMap.
     fn fixed_rows_shown(&self, layer: Layer, col: i64, row: i64, n: usize) -> R<()> {
         if layer != Layer::Fixed {

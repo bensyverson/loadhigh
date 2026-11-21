@@ -8,9 +8,11 @@
 //! (leaf o3jjsG) or known only at run time (leaf sxXUCw, the row named as
 //! written). A text of known width from a constant cell runs on from the
 //! map's last column into the next row (question 451 (c)), and is judged
-//! at every row it reaches, at the text, by its first glyph there. What
-//! the checker cannot see (a draw in a proc, task or actor, a row known at
-//! run time in a scene with rows, a `menu targets`, whose items are counted as it opens) is the
+//! at every row it reaches, at the text, by its first glyph there. A draw
+//! in a proc, a task or an actor is judged by each scene that runs it,
+//! once every body is typed (callee_rows.rs). What the checker cannot see
+//! (a row known at run time in a scene with rows, a `menu targets`, whose
+//! items are counted as it opens) is the
 //! interpreter's debug check `fixed_row_undeclared`, as D-TEXT-OUTSIDE-MAP
 //! leaves its own. A `say` and a `dialog` type into the message box's
 //! rows, which are declared, so neither is judged here.

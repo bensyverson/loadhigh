@@ -82,13 +82,13 @@ fn rv163_two_fades_at_once_shade_as_the_interpreter() {
     assert_eq!(bgp[1..].to_vec(), want, "ROM {bgp:x?}");
 }
 
-/// A menu, in an actor (where the checker cannot place it in a scene),
-/// down a two-row box with four items: its last two rows are past
-/// the box, rows the fixed layer does not show, which the interpreter
-/// stops at (debug check fixed_row_undeclared, draw.rs ▸
-/// fixed_rows_shown); the lowering placed them in the window's map
-/// (text_box.rs ▸ fixed_cell) and built, and now refuses them by name
-/// (leaf qAXgQS).
+/// A menu, in an actor, down a two-row box with four items: its last two
+/// rows are past the box, rows the fixed layer does not show. While the
+/// checker could not place an actor's draw in a scene, the interpreter
+/// stopped at them (debug check fixed_row_undeclared, draw.rs ▸
+/// fixed_rows_shown) and the lowering, which had placed them in the
+/// window's map (text_box.rs ▸ fixed_cell) and built, came to refuse them
+/// by name (leaf qAXgQS); since leaf WnX6Em the checker refuses it first.
 const MENU_PAST_BOX: &str = r#"game Rv163MenuPastBox { target: dmg, edition: 1 }
 var step: u8 = 0
 actor Asker 8x8 {
@@ -106,48 +106,27 @@ start S
 "#;
 
 #[test]
-fn rv163_a_menu_past_the_box_stops_on_both_sides() {
-    stops_on_both_sides("rv163-menupastbox", MENU_PAST_BOX);
+fn rv163_a_menu_past_the_box_is_refused_before_both_sides() {
+    refused_before_both_sides("rv163-menupastbox", MENU_PAST_BOX);
 }
 
-/// `source` checks, stops the interpreter in its first ten ticks, and the
-/// lowering refuses it by name (text_box.rs ▸ fixed_run).
-pub(crate) fn stops_on_both_sides(name: &str, source: &str) {
+/// `source` is refused by the checker, D-FIXED-ROW-UNDECLARED alone, so
+/// neither executor runs it: the checker judges an actor's draw by the
+/// scenes that hold it (leaf WnX6Em). Before, it checked, the interpreter
+/// stopped in its first ten ticks and the lowering refused it by name
+/// (text_box.rs ▸ fixed_run), a refusal that stays as a guard.
+pub(crate) fn refused_before_both_sides(name: &str, source: &str) {
     let parses = vec![ldh_syntax::check(&format!("{name}.ldh"), source)];
     assert!(parses[0].errors().is_empty(), "{:?}", parses[0].errors());
     let checked = ldh_check::check(&parses);
-    let errs: Vec<_> = checked
+    let errs: Vec<&str> = checked
         .diagnostics
         .iter()
         .filter(|d| d.severity == ldh_diag::Severity::Error)
-        .map(|d| format!("{:?} {}", d.code, d.message))
+        .map(|d| d.code.name())
         .collect();
-    assert!(errs.is_empty(), "checker errors {errs:?}");
-    let mut interp = ldh_interp::Interp::new(&checked).unwrap();
-    let mut stop = None;
-    for t in 0..10 {
-        if let Err(e) = interp.tick(&[]) {
-            stop = Some((t, format!("{e:?}")));
-            break;
-        }
-    }
-    let lowered = ldh_lower::lower(&checked).map(|l| ldh_gb::emit(&l).is_ok());
-    // Either both stop (the ROM refusing what the interpreter stops at) or
-    // neither does.
-    match (&stop, &lowered) {
-        (Some(_), Ok(true)) => {
-            panic!("the interpreter stops ({stop:?}) but the ROM builds and runs on")
-        }
-        (None, Err(e)) => panic!("the interpreter runs but the lowering refuses: {e}"),
-        _ => {}
-    }
-    // The refusal's form (leaf qAXgQS): the interpreter stops, and the
-    // lowering names the row the fixed layer does not show.
-    assert!(stop.is_some(), "the interpreter runs on");
-    match lowered {
-        Err(e) => assert!(e.to_string().contains("does not show"), "{e}"),
-        Ok(_) => panic!("the lowering does not refuse"),
-    }
+    assert_eq!(errs, ["D-FIXED-ROW-UNDECLARED"], "{source}");
+    assert!(checked.runnable().is_none());
 }
 
 /// An actor's fade, then its say, frozen by the scene's `suspend others`

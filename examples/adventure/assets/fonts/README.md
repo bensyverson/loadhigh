@@ -9,6 +9,8 @@ Both fonts are Misaki Gothic (美咲ゴシック), the 2021-05-05 release of Num
 | `misaki.chars.txt`, `pixel.chars.txt` | | each font's characters, line breaks ignored (gbcli's `--chars` file) |
 | `LICENSE-misaki.txt` | | Misaki's `misaki.txt` from the archive, unchanged: its manual and license |
 
+**ギ reads close to キ.** Misaki draws ギ (U+30AE) as a glyph of its own, 7 rows of ink in its 8 × 8 cell, whose dakuten is a single pixel beside the top of the stem (`misaki.yaff` ▸ `'ギ'`), so on the screen it reads much like キ. Both fonts hold that glyph as Misaki draws it; the game's カギ and ギイ are spelled right.
+
 **License.** Misaki's license (in `LICENSE-misaki.txt` ▸ ライセンス): "Unlimited permission is granted to use, copy, and distribute it, with or without modification, either commercially and noncommercially. THESE FONTS ARE PROVIDED "AS IS" WITHOUT WARRANTY." It asks for no attribution; the file travels with the fonts anyway.
 
 **Regenerating.** When the game draws a character a font lacks, `ldh check` names it (D-FONT-MISSING-GLYPH). Add it to that font's list and run, with `misaki_gothic.bdf` from the BDF archive:

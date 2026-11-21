@@ -22,6 +22,16 @@ The music app's M6 reads `sequencer.sounding(tracks[0])`, an element of `var tra
 
 
 
+### 987. Should a menu clear a say's ▼ from the box's last row? (found 2026-11-20, leaf `ZDgMee`, review rv213 F4)
+
+04 §9 ▸ `menu` says a menu "blanks each row of the message box its items take before drawing them, so a say's leftover letters never stand beside its items"; a row the items do not take is left as it is. A finished say leaves its last page in the box, ▼ in column 19 of the box's last row, so a menu of fewer items than the box has rows, which is the common case after a say (the adventure's three-item room menus and two-item YES/NO in a four-row box), shows a stale ▼ under its items, which reads as "press A to go on". Both executors agree (`ldh run --shot` after the adventure's gate say and its menu; the ROM's screen compare of A6's `a2-menu-ja.png`, owned tiles' pixels included, passes). A game can only work around it: `clear(fixed)` before the menu (ROM0 the adventure is short of, and it clears a HUD too), or a menu as tall as the box.
+
+- **(a) As built:** a menu blanks only its items' rows; ▼ stays until the next say.
+- **(b) A say's wait ends by blanking its ▼** (one cell, both executors): the box keeps the last page's letters, the leftover a menu blanks, but no marker that asks for a press no longer awaited.
+- **(c) A menu in a box scene blanks every box row**, not only its items': no leftover letters at all beside a menu.
+
+**Recommendation: (b)**, since ▼ means "A goes on" and that is false once the say has ended, whatever runs next (a menu, a `text`, a wait); it costs one cell's write, and leaves 04's menu rule as it is.
+
 ### 990. How does `ldh fix --rev` name the file it guards? (found 2026-11-20, leaf `RMwCla`)
 
 07 ▸ Verbs writes `fix [path] … [--rev h]`, and 07 ▸ Revisions says `fix` and `fmt` "accept `--rev` per file and refuse with exit 3 only for a file that changed". A bare hash names no file: in a game folder ldh cannot tell which file the agent read at that rev, and a folder is how `ldh fix` is mostly run (one file of a game checked alone is refused for the names the other files declare). Built as (a), the conservative reading: a file the agent did not name is not guarded, and any guarded file that changed stops the whole run with nothing written.

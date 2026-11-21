@@ -6,7 +6,7 @@
 //! the interpreter and is refused by the lowering by name.
 
 use crate::cuts::{RBGP, lowered, register_trace};
-use crate::rv163_probes::{interp_bgp, stops_on_both_sides};
+use crate::rv163_probes::{interp_bgp, refused_before_both_sides};
 
 fn bgp_agrees(name: &str, source: &str, ticks: u32) {
     let want = interp_bgp(source, ticks);
@@ -74,8 +74,8 @@ fn fixed_text(settings: &str, text: &str) -> String {
 }
 
 #[test]
-fn a_fixed_text_above_the_box_from_an_actor_stops_on_both_sides() {
-    stops_on_both_sides(
+fn a_fixed_text_above_the_box_from_an_actor_is_refused_before_both_sides() {
+    refused_before_both_sides(
         "rv163-textabove",
         &fixed_text(
             "messages rows 2 at row 16",
@@ -85,16 +85,16 @@ fn a_fixed_text_above_the_box_from_an_actor_stops_on_both_sides() {
 }
 
 #[test]
-fn a_text_past_a_top_hud_from_an_actor_stops_on_both_sides() {
-    stops_on_both_sides(
+fn a_text_past_a_top_hud_from_an_actor_is_refused_before_both_sides() {
+    refused_before_both_sides(
         "rv163-textpasthud",
         &fixed_text("hud top 2", "text \"HI\" at (1, 2)"),
     );
 }
 
 #[test]
-fn a_text_running_on_past_a_top_hud_from_an_actor_stops_on_both_sides() {
-    stops_on_both_sides(
+fn a_text_running_on_past_a_top_hud_from_an_actor_is_refused_before_both_sides() {
+    refused_before_both_sides(
         "rv163-textrunon",
         &fixed_text("hud top 2", "text \"ABCD\" at (30, 1)"),
     );

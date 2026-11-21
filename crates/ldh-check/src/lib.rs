@@ -60,6 +60,7 @@ mod exclusivity;
 mod expr;
 mod font_glyphs;
 mod global_writes;
+mod glyph_values;
 mod glyphs;
 mod held;
 mod holds_itself;
