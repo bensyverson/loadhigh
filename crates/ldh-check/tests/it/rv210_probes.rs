@@ -233,7 +233,6 @@ fn a_for_over_a_table_every_pass_returning() {
 
 /// A task awaiting a task that never ends cannot reach its own end.
 #[test]
-#[ignore = "red probe: rv210 F7"]
 fn a_task_awaiting_a_task_that_never_returns() {
     clean(
         "task forever() {\n  loop { wait 1 }\n}\ntask t() -> u8 {\n  if pressed.a {\n    return 1\n  }\n  await forever()\n}\nscene Main {\n  let x = await t()\n}\n",

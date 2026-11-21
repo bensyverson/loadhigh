@@ -133,6 +133,7 @@ mod moved_rest;
 mod moved_type_checks;
 mod moved_walk_only;
 mod negate_unsigned;
+mod never_returns;
 mod nfc;
 mod ninety_fourth_round;
 mod no_return;

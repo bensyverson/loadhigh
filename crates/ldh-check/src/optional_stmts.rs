@@ -331,6 +331,7 @@ impl<'a> Walk<'_, 'a> {
         }
         self.way_out(n);
         let state = self.state.take();
+        self.returned |= n.kind() == NodeKind::ReturnStmt && state.is_some();
         if n.kind() == NodeKind::BreakStmt {
             self.break_state(state);
         }

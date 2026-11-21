@@ -2,7 +2,7 @@
 //! a `fn`, `proc` or `task` with a result returns a value of it on every
 //! path that reaches its end, an optional result `none` explicitly; a path
 //! that cannot reach the end (a `goto`, the trail's own `kill`, a loop with
-//! no exit) needs no `return`. What leaves is what the flow walk counts, as
+//! no exit, a call that never returns) needs no `return`. What leaves is what the flow walk counts, as
 //! for D-ELSE-MUST-LEAVE, so the two rules are one judgment.
 
 use ldh_diag::Diagnostic;
@@ -227,18 +227,18 @@ fn a_callable_with_no_result_may_reach_its_end() {
     clean("proc f(c: bool) {\n  if c {\n    return\n  }\n}\nscene Main {\n  f(true)\n}\n");
 }
 
-/// A call of a callable that may stop the trail, by a `goto` or its own
-/// `kill`, may be how a path ends, so the caller is not judged
-/// (question 983, the conservative reading).
+/// A call of a callable that never returns, every path of it ending in a
+/// `goto` or its own `kill`, ends the path (question 983 (b));
+/// never_returns.rs has the rest.
 #[test]
-fn a_call_that_may_stop_the_trail_may_end_the_path() {
+fn a_call_that_never_returns_ends_the_path() {
     clean(
         "proc fail() {\n  goto T\n}\nproc f(c: bool) -> u8 {\n  if c {\n    return 1\n  }\n  fail()\n}\nscene Main {\n  let x = f(true)\n}\nscene T {\n  loop { yield }\n}\n",
     );
 }
 
 /// A `repeat` or `for` that surely runs a pass, every pass of which
-/// leaves, is no way to the end (question 983, the conservative reading).
+/// leaves, is no way to the end (question 983; review rv210 F1).
 #[test]
 fn a_loop_that_runs_a_pass_and_always_leaves_ends_the_path() {
     clean("fn f() -> u8 {\n  repeat 3 {\n    return 1\n  }\n}\nscene Main {\n  let x = f()\n}\n");

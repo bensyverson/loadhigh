@@ -147,8 +147,8 @@ fn a_var_count_may_run_none() {
 // ---- F6: one error for one mistake ---------------------------------------
 
 /// A call of an undeclared name may be a misspelled `return` or `goto`, or
-/// a call that stops the trail: like a call that may (question 983 (a)),
-/// it leaves D-NO-RETURN unjudged.
+/// a misspelled call of a callable that never returns (question 983 (b)),
+/// so it leaves D-NO-RETURN unjudged.
 #[test]
 fn a_call_of_an_undeclared_name_draws_only_d_unknown_name() {
     only(

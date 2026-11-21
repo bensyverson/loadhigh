@@ -233,9 +233,8 @@ pub const OPTIONAL_VALUE: &str =
 
 /// What [`Unsupported`] names for a call of a `fn`, `proc` or `task` with a
 /// result whose body reached its end without `return`. D-NO-RETURN refuses
-/// such a body, except one holding a call or `emit` that may stop the
-/// trail (question 983 (a)): a checked program gets here only through such
-/// a body, any other only as an unchecked tree.
+/// every such body, a call that may stop the trail excusing none (question
+/// 983 (b)), so only an unchecked tree gets here.
 pub const NO_RETURN: &str = "a callable with a result reaching its end without return, which D-NO-RETURN refuses (a checker defect)";
 
 /// What [`Unsupported`] names for a program `ldh check` refuses: its typed

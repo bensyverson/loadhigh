@@ -1,15 +1,16 @@
 //! A `fn`, `proc` or `task` with a result whose body reaches its end
 //! without `return` (rulings ▸ Hundred-twenty-first round 5): ldh check
-//! refuses it, D-NO-RETURN, except where the body holds a call or `emit`
-//! that may stop the trail (question 983 (a)): ldh check then accepts it,
-//! and a run that falls off the end stops at the interpreter's stop for it,
-//! as it does behind a forced verdict. That stop is typed as a checker
-//! defect, rather than carry a value of no type on to a later statement
-//! (project/gotchas.md ▸ an executor guard the checker pre-empts).
+//! refuses it, D-NO-RETURN, and a call that only may stop the trail
+//! excuses nothing (rulings ▸ Hundred-twenty-fourth round 2, question 983
+//! (b)), so a checked program never reaches the interpreter's stop for it;
+//! only a forced verdict does. That stop is typed as a checker defect,
+//! rather than carry a value of no type on to a later statement
+//! (project/gotchas.md ▸ an executor guard the checker pre-empts). A path
+//! that ends in a call that never returns needs no `return`, and runs.
 
 use ldh_interp::RunError;
 
-use crate::support::{check, input, not_run, parse_clean};
+use crate::support::{check, input, not_run, parse_clean, run};
 
 const HEAD: &str = "game T { target: dmg, edition: 1 }\n";
 
@@ -44,18 +45,44 @@ fn a_task_reaching_its_end_stops_at_the_await() {
     ));
 }
 
-/// Question 983 (a)'s program: a call that may stop the trail exempts the
-/// callable, so ldh check accepts a fall-off behind a call that did not.
-/// The only checked programs that reach the stop (review rv210 F2).
+/// Question 983 (a)'s program: a fall-off behind a call that may stop the
+/// trail and did not. ldh check refuses it now (question 983 (b)); forced,
+/// the run still stops at the call (review rv210 F2).
 #[test]
-fn a_fall_off_behind_a_may_stop_call_is_accepted_and_stops() {
-    let src = format!(
-        "{HEAD}var got: u8 = 0\nproc fail(c: bool) {{\n  if c {{\n    goto Over\n  }}\n}}\nproc f(c: bool) -> u8 {{\n  fail(c)\n}}\nscene S {{\n  got = f(false)\n  loop {{ yield }}\n}}\nscene Over {{\n  loop {{ yield }}\n}}\nstart S\n"
+fn a_fall_off_behind_a_may_stop_call_is_refused_and_stops_when_forced() {
+    is_no_return_stop(forced(
+        "var got: u8 = 0\nproc fail(c: bool) {\n  if c {\n    goto Over\n  }\n}\nproc f(c: bool) -> u8 {\n  fail(c)\n}\nscene S {\n  got = f(false)\n  loop { yield }\n}\nscene Over {\n  loop { yield }\n}\nstart S\n",
+    ));
+}
+
+/// A task whose last path awaits a task that never ends is accepted
+/// (review rv210 F7), and runs: the await never comes back.
+#[test]
+fn a_task_ending_in_an_await_of_a_task_that_never_ends_runs() {
+    let files = parse_clean(
+        "t.ldh",
+        &format!(
+            "{HEAD}var got: u8 = 0\nvar beats: u8 = 0\ntask forever() {{\n  loop {{\n    beats += 1\n    wait 1\n  }}\n}}\ntask t() -> u8 {{\n  if got > 0 {{\n    return 1\n  }}\n  await forever()\n}}\nscene S {{\n  got = await t()\n  loop {{ yield }}\n}}\nstart S\n"
+        ),
     );
-    let files = parse_clean("t.ldh", &src);
-    let checked = check(&files);
-    assert_eq!(checked.typed.verdict, ldh_ir::ast::Verdict::Accepted);
-    is_no_return_stop(ldh_interp::trace(&checked, &input(2, &[])));
+    let records = run(&files, &input(4, &[])).expect("runs");
+    let last = records.last().expect("a record");
+    assert_eq!(last.vars["got"], 0);
+    assert!(last.vars["beats"] > 1, "{:?}", last.vars);
+}
+
+/// A proc whose last path calls a proc that always `goto`s runs: the call
+/// stops the trail, and the scene changes.
+#[test]
+fn a_proc_ending_in_a_call_that_never_returns_runs() {
+    let files = parse_clean(
+        "t.ldh",
+        &format!(
+            "{HEAD}var got: u8 = 0\nproc fail() {{\n  goto Over\n}}\nproc f(c: bool) -> u8 {{\n  guard c else {{\n    fail()\n  }}\n  return 1\n}}\nscene S {{\n  got = f(false)\n  loop {{ yield }}\n}}\nscene Over {{\n  loop {{ yield }}\n}}\nstart S\n"
+        ),
+    );
+    let records = run(&files, &input(2, &[])).expect("runs");
+    assert_eq!(records.last().expect("a record").scene, "Over");
 }
 
 /// The stop says it is a checker defect, not a construct the interpreter

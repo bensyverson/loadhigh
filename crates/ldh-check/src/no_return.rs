@@ -4,12 +4,14 @@
 //! `none` explicitly, with no implicit one at the end. Whether a path
 //! reaches the end is the flow walk's judgment (optional_flow.rs), the one
 //! D-ELSE-MUST-LEAVE makes of an `else`, so a `goto`, the trail's own
-//! `kill`, a loop with no exit and a counted loop every pass of which
-//! leaves end a path for both rules alike (08 Revisions 1201 and 1202). A
-//! result type refused for itself (`-> pool Rock`, `-> u8?`, a name that
-//! declares nothing) is that error's alone: the fix may be to drop it. So
-//! is a call statement headed by an undeclared name, which may be the way
-//! out misspelled; and a body the parser could not read is not judged.
+//! `kill`, a loop with no exit, a counted loop every pass of which leaves
+//! (08 Revisions 1201 and 1202) and a call of a callable that cannot
+//! return (08 Revision 1260; question 983 (b)) end a path for both rules
+//! alike; a call that only may stop the trail ends none. A result type
+//! refused for itself (`-> pool Rock`, `-> u8?`, a name that declares
+//! nothing) is that error's alone: the fix may be to drop it. So is a call
+//! statement headed by an undeclared name, which may be the way out
+//! misspelled; and a body the parser could not read is not judged.
 
 use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
@@ -27,8 +29,8 @@ use crate::symbols::Def;
 /// resolver's, before the merge can drop one beside the passes' errors:
 /// owners.rs) is the cause of: one starting in the callable's written
 /// result type, or a D-UNKNOWN-NAME heading a call statement of its body
-/// (`retrun(x)`), which may be a misspelled `return` or `goto`, or a call
-/// that stops the trail, as a declared callee may (question 983 (a);
+/// (`retrun(x)`), which may be a misspelled `return` or `goto`, or a
+/// misspelled call of a callable that never returns (question 983 (b);
 /// review rv210 F6). Linear: one pass over the items, and over the body
 /// of each callable a D-NO-RETURN names; the errors' starts sorted per
 /// file.

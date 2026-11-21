@@ -5,6 +5,7 @@ mod binders;
 mod body;
 mod budget;
 mod by_value;
+mod call_order;
 mod callables;
 mod calls;
 mod cfg;
@@ -121,6 +122,8 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
     let mut facts = EffectFacts {
         wait_nodes: wait_nodes::wait_nodes(&bodies, &locals, &ctx),
         stop_nodes: stops::stop_nodes(&bodies, &locals, &index),
+        whole_calls: call_order::whole_calls(&bodies, &locals, &index),
+        callees_first: call_order::callees_first(&bodies, &locals, &index),
         stale_refs,
         killable: killable.into_keys().collect(),
         lent_overlaps,

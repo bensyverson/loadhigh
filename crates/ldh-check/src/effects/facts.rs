@@ -278,6 +278,13 @@ pub struct EffectFacts {
     /// Every call and `emit` that may stop the trail it runs on (stops.rs),
     /// a way out of a `race` or `par` around it.
     pub(crate) stop_nodes: HashSet<NodeKey>,
+    /// Each call of a declared callable that runs whenever its statement
+    /// does, to the callee's item (call_order.rs): a call that ends its
+    /// caller's path where the callee cannot return (question 983 (b)).
+    pub(crate) whole_calls: HashMap<NodeKey, NodeKey>,
+    /// Every declared callable's item, each callee before its callers
+    /// (call_order.rs), the order the flow walk judges them in.
+    pub(crate) callees_first: Vec<NodeKey>,
     /// Every use of a non-optional reference held across a wait that can
     /// kill it (held.rs), where D-NEVER-NONE must not say it exists.
     pub(crate) stale_refs: HashSet<NodeKey>,

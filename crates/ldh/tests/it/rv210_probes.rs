@@ -141,11 +141,10 @@ fn font_only_in_a_comment_needs_no_gbcli() {
 
 // ---- the interpreter's stop behind an accepted program ---------------------
 
-/// Question 983 (a) exempts a callable with a may-stop call anywhere in
-/// it, and F1 shows the counted-loop reading exempts the whole callable
-/// too; either way `ldh check` accepts a program that `ldh run` then
-/// stops as a checker defect (NO_RETURN). The first is documented (983
-/// (a)); the second is not.
+/// F1's counted-loop reading exempted the whole callable, as question 983
+/// (a) exempted one with a may-stop call anywhere in it: `ldh check`
+/// accepted a program that `ldh run` then stopped as a checker defect
+/// (NO_RETURN). Both are gone (review rv210 F1; question 983 (b)).
 #[test]
 fn ldh_run_of_a_checked_program_never_reaches_the_no_return_stop() {
     let d = dir("interp");

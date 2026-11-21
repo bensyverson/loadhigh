@@ -64,6 +64,8 @@ mod clauses;
 mod finally;
 #[path = "optional_never.rs"]
 pub(crate) mod never;
+#[path = "optional_order.rs"]
+mod order;
 #[path = "optional_stmts.rs"]
 mod stmts;
 #[path = "optional_waits.rs"]
@@ -72,6 +74,7 @@ use crate::optional_judge::{Access, Through, Why, diagnostic, field_key, of_fiel
 use crate::optional_loops::{LoopFacts, loop_facts};
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::symbols::Def;
+pub(crate) use order::check;
 
 /// The local a name means: the `let` or `var` declaring it, by the offset
 /// of its declaring name, or, for a name no such local holds (a parameter,
@@ -170,8 +173,11 @@ struct Walk<'p, 'a> {
     /// parser could not read (an Error node: its tokens may be the way out;
     /// review rv210 F6), so a path it did not follow may leave.
     truncated: bool,
-    /// Whether a may-stop call or `emit` exempts D-NO-RETURN (question 983 (a)).
-    may_leave_unseen: bool,
+    /// The callables walked so far that cannot return: a whole call of one
+    /// ends the path (question 983 (b); [`check`]).
+    cannot_return: &'p HashSet<NodeKey>,
+    /// Whether a path reaches a `return`.
+    returned: bool,
     /// The folded top-level `let`s, built at a loop's first count, for all items.
     consts: &'p OnceCell<crate::const_values::ConstValues<'a>>,
 }
@@ -230,16 +236,30 @@ impl<'a> Walk<'_, 'a> {
                     self.visible.declare(name.text, name.token.start);
                 }
                 let key = NodeKey::of(self.file, n);
-                let stops = self.program.effects.stop_nodes.contains(&key);
-                self.may_leave_unseen |= stops;
                 if self.program.effects.wait_nodes.contains(&key) {
                     self.waited(n);
-                } else if stops {
+                } else if self.program.effects.stop_nodes.contains(&key) {
                     // A call or `emit` that may stop the trail: the
                     // statement around may be left here (review rv29 F8).
                     self.way_out(n);
                 }
+                self.never_returns(key);
             }
+        }
+    }
+
+    /// A call of a callable that cannot return, standing where it surely
+    /// runs: no path goes on, as after a `goto` or a `loop` with no exit
+    /// (rulings ▸ Hundred-twenty-fourth round 2).
+    fn never_returns(&mut self, key: NodeKey) {
+        if self
+            .program
+            .effects
+            .whole_calls
+            .get(&key)
+            .is_some_and(|callee| self.cannot_return.contains(callee))
+        {
+            self.state = None;
         }
     }
 
@@ -452,49 +472,4 @@ impl<'a> Walk<'_, 'a> {
         let d = diagnostic(self.program, self.file, (&self.item, &self.taken), &a, why);
         self.out.push(d);
     }
-}
-
-/// D-OPTIONAL-UNCHECKED at each unchecked access through an optional
-/// reference.
-pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
-    let mut out = Vec::new();
-    let consts = OnceCell::new();
-    for (file, parse) in program.files.iter().enumerate() {
-        for item in parse.file().items() {
-            let root = Node::new(item.syntax(), item.source_text());
-            let mut walk = Walk {
-                program,
-                file,
-                item,
-                taken: crate::optional_judge::Taken::new(item.syntax().text(item.source_text())),
-                state: Some(Flow::default()),
-                waits: 0,
-                reasons: HashMap::new(),
-                visible: Visible::default(),
-                loops: loop_facts(program, file, root),
-                lasting: RefCell::default(),
-                breaks: Vec::new(),
-                finals: Vec::new(),
-                touched: Vec::new(),
-                exits: Vec::new(),
-                exit_index: std::cell::OnceCell::new(),
-                guarded: Vec::new(),
-                branch_lets: Vec::new(),
-                marks: Vec::new(),
-                out: Vec::new(),
-                depth: 0,
-                truncated: false,
-                may_leave_unseen: false,
-                consts: &consts,
-            };
-            walk.visible.open(false);
-            walk.node(root);
-            if walk.state.is_some() && !walk.truncated && !walk.may_leave_unseen {
-                walk.out.extend(crate::no_return::at_end(parse, &item));
-            }
-            never::settle_fixes(&mut walk.out);
-            out.extend(walk.out);
-        }
-    }
-    out
 }
