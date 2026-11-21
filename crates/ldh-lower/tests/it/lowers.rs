@@ -102,13 +102,13 @@ fn every_resumable_record_and_every_slot_lies_in_the_scene_union() {
 fn a_construct_this_slice_does_not_lower_is_refused_by_name() {
     let text = "game G { target: dmg, edition: 1 }\n\
                 var n: u8 = 0\n\
-                task t() {\n  cut { n += 1 }\n}\n\
-                scene S {\n  await t()\n  loop { yield }\n}\n\
+                scene S {\n  race {\n    wait 1\n    cut { n += 1 }\n  } with { wait 9 }\n  loop { yield }\n}\n\
                 start S\n";
     // A `par`, then a named `suspend`, until leaf V2ggwo lowered them;
-    // then a race in a task, until leaf L8yS5B did.
-    let e = lower_text("task-cut", text).expect_err("a cut in a task is not lowered yet");
-    assert!(e.to_string().contains("a task"), "{e}");
+    // then a race in a task, until leaf L8yS5B did; then a cut in a task,
+    // until leaf jfh0SY did.
+    let e = lower_text("branch-cut", text).expect_err("a cut in a branch is not lowered yet");
+    assert!(e.to_string().contains("a `cut` in a `race` branch"), "{e}");
 }
 
 /// A vector times or divided by a scalar other than a `Dir`'s unit is a

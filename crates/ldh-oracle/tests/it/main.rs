@@ -20,6 +20,7 @@ mod compare_display;
 mod composites;
 mod construction_order;
 mod cut_fixes;
+mod cut_tasks;
 mod cuts;
 mod cycle_blit_window_agree;
 mod default_spawns;

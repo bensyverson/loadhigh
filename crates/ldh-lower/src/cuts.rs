@@ -22,10 +22,13 @@ impl Lower<'_> {
         body: &ast::Block,
     ) -> Result<(), LowerError> {
         // The interpreter stops on these when the body would run (cut.rs):
-        // the body runs as its trail's code, which a branch or a task is
-        // not between ticks.
-        if !self.in_race.is_empty() || !self.tasks.is_empty() {
-            return Err(self.unsupported("a `cut` in a `race` branch or a task", o));
+        // the body runs as its trail's code, which a branch is not between
+        // ticks. An awaited task's body is the trail's code, lowered
+        // inline at its call site with its frame in place (tasks.rs), so
+        // its cut is the trail's (leaf jfh0SY); a task awaited in a branch
+        // is in `in_race`.
+        if !self.in_race.is_empty() {
+            return Err(self.unsupported("a `cut` in a `race` branch", o));
         }
         if self.item.is_some() {
             return Err(self.unsupported("a `cut` in a `for` body", o));

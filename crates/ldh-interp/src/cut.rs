@@ -19,9 +19,11 @@
 //! length later (rulings ▸ Hundred-third round 2).
 //!
 //! The fade's palette steps are not in the record (06 ▸ Trace format),
-//! and the interpreter has no palettes to step. A cut in a `race` branch
-//! or a task stops the run as Unsupported when its body would run, since
-//! the branch's locals are not the trail's between ticks.
+//! and the interpreter has no palettes to step. A cut in an awaited task
+//! is its trail's (04 ▸ 4): its body runs with the task's locals swapped
+//! in (question 519 (d), leaf jfh0SY). A cut in a `race` branch stops the
+//! run as Unsupported when its body would run, since the branch's locals
+//! are not the trail's between ticks.
 
 use ldh_ir::ast::{Stmt, StmtKind, Suspended};
 
@@ -29,12 +31,12 @@ use crate::error::{R, Unsupported};
 use crate::exec::{Exec, Flow, Running};
 use crate::memory::{OwnerId, TrailSlot, World};
 use crate::model::Model;
-use crate::trail::{Frame, TrailLabel, Wait};
+use crate::trail::{Env, Frame, TrailLabel, Wait};
 
 /// What a cut freezes: every owner but its own trail (04 ▸ 5).
 static OTHERS: Suspended = Suspended::Others;
 
-const IN_BRANCH: &str = "a `cut` in a `race` branch or a task";
+const IN_BRANCH: &str = "a `cut` in a `race` branch";
 const SEAMLESS: &str = "a `seamless` `goto` in a cut's body";
 
 /// A cut that has issued: whose, the statement, the tick it issued, and
@@ -157,7 +159,38 @@ pub fn lift(world: &mut World<'_>) {
     }
 }
 
-/// The body, with the trail's locals, after the armed tick's queued
+/// Runs `body` where the cut waits: in the trail's own frames, or in the
+/// awaited tasks it waits inside, each task's parameters and locals
+/// swapped into `env` above its frame's start, which its names are found
+/// from (task.rs), and swapped back out after. None, running nothing, for
+/// a cut in a `race` branch, whose locals are its own.
+fn in_tasks<'a, T>(
+    frames: &mut [Frame<'a>],
+    env: &mut Env,
+    base: usize,
+    body: &mut dyn FnMut(&mut Env, usize) -> T,
+) -> Option<T> {
+    match frames.last_mut() {
+        Some(Frame::Race {
+            branches,
+            prefix,
+            task: Some(_),
+            ..
+        }) => {
+            let [b] = branches.as_mut_slice() else {
+                unreachable!("a task's frame holds one branch")
+            };
+            env.slots.append(&mut b.locals);
+            let out = in_tasks(&mut b.frames, env, *prefix, body);
+            b.locals = env.slots.split_off(*prefix);
+            out
+        }
+        Some(Frame::Race { .. }) => None,
+        _ => Some(body(env, base)),
+    }
+}
+
+/// The body, with the trail's locals (and an awaited task's), after the armed tick's queued
 /// writes have landed; its own writes land at once. A `goto` it makes
 /// starts the new scene now.
 fn run_body<'a>(model: &Model<'a>, world: &mut World<'a>, cut: Cutting<'a>) -> R<()> {
@@ -175,11 +208,9 @@ fn run_body<'a>(model: &Model<'a>, world: &mut World<'a>, cut: Cutting<'a>) -> R
         world.cut = None;
         return Ok(());
     };
-    let in_branch = matches!(trail.frames.last(), Some(Frame::Race { .. }));
     let generation = crate::replaced::incarnation(world, owner);
-    let mut out = Ok(());
-    if !in_branch {
-        let mut frames = vec![Frame::block(cut.body(), trail.env.slots.len())];
+    let ran = in_tasks(&mut trail.frames, &mut trail.env, 0, &mut |env, base| {
+        let mut frames = vec![Frame::block(cut.body(), env.slots.len())];
         let mut exec = Exec {
             model,
             world: &mut *world,
@@ -188,8 +219,10 @@ fn run_body<'a>(model: &Model<'a>, world: &mut World<'a>, cut: Cutting<'a>) -> R
             running: Running::Body,
             tear: crate::trail::Opted::default(),
         };
-        out = exec.run(&mut frames, &mut trail.env, 0).map(|_| ());
-    }
+        exec.run(&mut frames, env, base).map(|_| ())
+    });
+    let in_branch = ran.is_none();
+    let mut out = ran.unwrap_or(Ok(()));
     if crate::replaced::swap_in(world, owner, generation) {
         // The body's spawn replaced its own owner (replaced.rs): the trail
         // dies here, its `finally` bodies with the old fields.

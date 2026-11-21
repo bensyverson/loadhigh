@@ -8,6 +8,8 @@ gbcli's `crates/build/src/images/shades.rs ▸ choose` takes every opaque art co
 
 ldh-assets sends each `.ldh` palette as a `NamedPalette`, the grays as gbcli's known gray colors (`#ffffff #aaaaaa #555555 #000000`), with no `dmg` line, and reads back the bytes (crates/ldh-assets/src/palettes.rs; `Art::palettes`; `lir::PaletteArt`). So a palette gray takes whatever shade the art's matching color took: with art in only `#ffffff` and `#aaaaaa` the stretch makes `#aaaaaa` shade 3, and `lightgray` follows it (question 993).
 
+> **Correction (2026-11-21, shade74 building gbcli's half, leaf `323urF`):** that example was wrong. Art in `#ffffff` and `#aaaaaa` alone is a subset of the known DMG grays, so the **known** rule applies and `#aaaaaa` is shade 1. The fault is real for art outside every known palette: with art in `#ffffff` and `#c0c0c0` alone, the stretch runs from white to `#c0c0c0`, and `lightgray`'s `#aaaaaa`, no art color, lies past the dark end and takes shade 3, so `normal` is not `$E4`. Use that art for work 3's red test.
+
 ## The design
 
 ### 1. One table, two ways in
@@ -93,6 +95,8 @@ shades chosen automatically (pin any of these to keep it):
 
 1. **gbcli (its own job tree):** `ShadePin` and `NamedPalettes.pins`; the `#color = N` line and its `palette_file` refusals; pins ahead of the cascade and in `any`; `ColorShade`/`ShadeSource` and `ImagesMade.color_shades`; the `shade` rows; help goldens; protocol 9 → 10. Red tests first, in shades.rs's unit tests and the CLI tests.
 2. **ldh: the `shade` item** in both checkers (grammar, ldh-syntax, ldh-check's elaborator and the CST passes, D-SHADE-TWICE in 08's catalog and help's codes golden, the typed AST carrying pins as `AssetData`). Opus at higher effort: the rule spans both checkers.
-3. **ldh-assets and ldh-gbcli:** pin protocol 10; send the pins; build each palette's byte from `color_shades` with the grays as shades; `ldh build`'s listing; an oracle or ldh-assets test where art in `#ffffff #aaaaaa` alone leaves `normal` at `$E4` (red today). Docs: 04 ▸ The background's palette and 09 ▸ Palettes corrected in place (the "under any rule" claim made true, with a Revision citing this doc), 02's contextual list, ldh-help's palettes topic.
+3. **ldh-assets and ldh-gbcli:** pin protocol 10; send the pins; build each palette's byte from `color_shades` with the grays as shades; `ldh build`'s listing; an oracle or ldh-assets test where art in `#ffffff #c0c0c0` alone leaves `normal` at `$E4` (red today; see the correction above). Docs: 04 ▸ The background's palette and 09 ▸ Palettes corrected in place (the "under any rule" claim made true, with a Revision citing this doc), 02's contextual list, ldh-help's palettes topic.
 
 Work 2 can run beside work 1; work 3 needs both.
+
+> **State (2026-11-21):** work 1 is built and committed on gbcli's branch `shade-pins` (leaf `323urF`), **not merged to gbcli main**. Protocol 10 would make a rebuilt gbcli refuse every ldh still pinned to 9, so work 3 merges `shade-pins`, rebuilds gbcli, and moves ldh's `gbcli-protocol` rev in one step. Adding `pins` and `color_shades` also breaks any ldh struct literal of `NamedPalettes` or `ImagesMade` at compile time. gbcli has no verbose mode, so `color_shades` shows in `--json` only (§4's text rows are not built), pinned colors included and marked `pinned`. Not built: `shades_unpinned` (gbcli's `build --gbc` warning) still fires when pins cover every indexed color.

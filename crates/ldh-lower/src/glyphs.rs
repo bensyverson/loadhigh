@@ -16,7 +16,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use ldh_ir::lir::{
-    DescPiece, FIRST_GLYPH, FontRun, Op, QueueRecords, Symbol, TextPiece, WriteQueue,
+    DescPiece, FIRST_GLYPH, FontRun, Op, QueueRecords, Symbol, Term, TextPiece, WriteQueue,
 };
 use ldh_target::Profile;
 
@@ -263,7 +263,7 @@ fn ops(code: &[ScriptCode]) -> impl Iterator<Item = &Op> {
     code.iter().flat_map(|c| &c.blocks).flat_map(|b| &b.ops)
 }
 
-/// The write queue, when any script writes or `draws` (sprites, whose
+/// The write queue, when any script writes, arms a cut or `draws` (sprites, whose
 /// frame's publication carries the shadow OAM, 06 ▸ Interrupts step 2; a
 /// camera, whose publication carries SCX and SCY; a scene's map, drawn at
 /// the display-off scene start the queue's layer stands in for, 04 §7 ▸
@@ -276,7 +276,14 @@ pub(crate) fn queue(
     end: u16,
     draws: bool,
 ) -> Result<(Option<WriteQueue>, u16), LowerError> {
+    // A cut's arming and its between-ticks path are the queue's layer's
+    // (ldh-gb cuts.rs), in a program that draws nothing too.
+    let cuts = code
+        .iter()
+        .flat_map(|c| &c.blocks)
+        .any(|b| matches!(b.term, Term::WaitBetween { .. }));
     if !draws
+        && !cuts
         && !ops(code).any(|op| {
             matches!(
                 op,

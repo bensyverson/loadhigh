@@ -76,7 +76,8 @@ fn a_construct_the_backend_does_not_lower_is_exit_5_by_name() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
         dir.join("game.ldh"),
-        "game G { target: dmg, edition: 1 }\nvar n: u8 = 0\ntask t() {\n  cut { n += 1 }\n}\nscene S {\n  await t()\n  loop { yield }\n}\nstart S\n",
+        // A cut in a task stood here until leaf jfh0SY lowered it.
+        "game G { target: dmg, edition: 1 }\nvar n: u8 = 0\nscene S {\n  race {\n    wait 1\n    cut { n += 1 }\n  } with { wait 9 }\n  loop { yield }\n}\nstart S\n",
     )
     .unwrap();
     let o = ldh(&dir, &["ir", "--json", "game.ldh"]);
@@ -84,7 +85,10 @@ fn a_construct_the_backend_does_not_lower_is_exit_5_by_name() {
     let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
     assert_eq!(v["error"]["code"], "unsupported");
     assert!(
-        v["error"]["message"].as_str().unwrap().contains("a task"),
+        v["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("a `cut` in a `race` branch"),
         "{v}"
     );
 }

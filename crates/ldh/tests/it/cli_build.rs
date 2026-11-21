@@ -97,13 +97,14 @@ fn build_refuses_a_game_the_backend_does_not_lower_yet() {
     let game = dir.join("par.ldh");
     fs::write(
         &game,
+        // A cut in a task stood here until leaf jfh0SY lowered it.
         "game G { target: dmg, edition: 1 }
 var n: u8 = 0
-task t() {
-  cut { n += 1 }
-}
 scene S {
-  await t()
+  race {
+    wait 1
+    cut { n += 1 }
+  } with { wait 9 }
   n += 1
   loop { yield }
 }
