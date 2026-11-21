@@ -2,15 +2,16 @@
 //! runs between ticks as its trail's proc body, which never waits, so a
 //! statement written in one that waits is refused at the statement. Every
 //! form: a `wait`, `yield`, every `await`, a nested `cut`, and a `race`
-//! or `par` (its branches' waits are each in the body too, as a nested
-//! cut's are with their own). `text` in a variable font stays
-//! D-VARIABLE-FONT-NO-WAIT's (effects/fontwait.rs), and a `goto` and a
-//! `return` are legal in a body. The counts here pin one report a
-//! statement; the guard itself is structural — the pass walks each node
-//! once and is the only one that gives the code, so it cannot report
-//! twice at one spot (verified by mutation: a doubled push is masked by
-//! the checker's final dedup, project/gotchas.md ▸ the checker's final
-//! dedup, so no count could catch it).
+//! or `par` — one holding no wait at all included, since a race or par
+//! cannot run between ticks there and the ROM never resumes past one
+//! (review rv228 F1, which gives that its own wording). `text` in a
+//! variable font stays D-VARIABLE-FONT-NO-WAIT's (effects/fontwait.rs),
+//! and a `goto` and a `return` are legal in a body. The counts here pin
+//! one report a statement; the guard itself is structural — the pass
+//! walks each node once and is the only one that gives the code, so it
+//! cannot report twice at one spot (verified by mutation: a doubled push
+//! is masked by the checker's final dedup, project/gotchas.md ▸ the
+//! checker's final dedup, so no count could catch it).
 
 /// A `cut` whose body holds `form`, written in the scene's own trail;
 /// `form` is line 7.
@@ -77,6 +78,20 @@ fn head(text: &str) -> String {
     text[..cut].trim().to_owned()
 }
 
+/// A `par` holding no wait is no wait at all, and is still refused: a race
+/// or par cannot run between ticks in a cut body (review rv228 F1), so 08
+/// gives it a wording that names that cause rather than a wait.
+#[test]
+fn a_par_that_holds_no_wait_is_refused_with_the_between_ticks_wording() {
+    let src = trail("par { m = 1 } with { m = 2 }");
+    assert_eq!(
+        waits(&src),
+        [":7 par in the cut body in scene S cannot run between ticks: a cut body is its trail's proc body, which never waits".to_owned()],
+        "{:?}",
+        report(&src)
+    );
+}
+
 #[test]
 fn the_diagnostic_carries_the_remedy_and_the_item() {
     let d = &ldh_check::check(&[parse_ok(&trail("wait 1"))]).diagnostics;
@@ -84,7 +99,7 @@ fn the_diagnostic_carries_the_remedy_and_the_item() {
     assert_eq!(d[0].code.name(), "D-CUT-BODY-WAITS");
     assert_eq!(
         d[0].remedy.as_deref(),
-        Some("move the wait out of the cut body: write it after the cut, where its trail resumes")
+        Some("move it out of the cut body: write it after the cut, where its trail resumes")
     );
     assert_eq!(d[0].item.as_deref(), Some("scene S"));
 }

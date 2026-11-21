@@ -58,21 +58,25 @@ fn only(src: &str, line: u32, message: &str) {
 }
 
 const WAITS: &str = "waits, and a cut body is a proc body, which never waits";
+/// 08's second wording for a race or par (review rv228 F1): it need hold
+/// no wait at all and still cannot run between ticks.
+const NO_TICKS: &str =
+    "cannot run between ticks: a cut body is its trail's proc body, which never waits";
 
 // ---- every waiting form, in a scene's own trail ---------------------------
 
 #[test]
 fn rv228_every_form_in_a_scene_cut_body_is_refused_at_the_statement() {
-    for (body, head) in [
-        ("wait 1", "wait 1"),
-        ("wait until m > 0", "wait until m > 0"),
-        ("wait press a", "wait press a"),
-        ("yield", "yield"),
-        ("await t()", "await t()"),
-        ("cut { m = 1 }", "cut"),
-        ("cut fade 2 { m = 1 }", "cut fade 2"),
-        ("race { wait 2 } with { wait 3 }", "race"),
-        ("par { wait 2 } with { wait 3 }", "par"),
+    for (body, head, tail) in [
+        ("wait 1", "wait 1", WAITS),
+        ("wait until m > 0", "wait until m > 0", WAITS),
+        ("wait press a", "wait press a", WAITS),
+        ("yield", "yield", WAITS),
+        ("await t()", "await t()", WAITS),
+        ("cut { m = 1 }", "cut", WAITS),
+        ("cut fade 2 { m = 1 }", "cut fade 2", WAITS),
+        ("race { wait 2 } with { wait 3 }", "race", NO_TICKS),
+        ("par { wait 2 } with { wait 3 }", "par", NO_TICKS),
     ] {
         let src = format!(
             "{HEAD}task t() {{\n  wait 1\n}}\nscene S {{\n  cut {{\n    {body}\n  }}\n  loop {{ yield }}\n}}\nstart S\n"
@@ -81,7 +85,7 @@ fn rv228_every_form_in_a_scene_cut_body_is_refused_at_the_statement() {
         let got = cut_waits(&src);
         assert_eq!(
             got[0],
-            format!(":{line} {head} in the cut body in scene S {WAITS}"),
+            format!(":{line} {head} in the cut body in scene S {tail}"),
             "{body}:\n{:?}",
             report(&src)
         );

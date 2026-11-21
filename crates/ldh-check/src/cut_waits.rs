@@ -2,8 +2,11 @@
 //! body is its trail's proc body, which runs between ticks and never
 //! waits, so every statement form that waits is refused written in one,
 //! at the statement: a `wait`, `yield`, every `await`, a nested `cut`,
-//! and a `race` or `par`, whose branches' waits are each in the body too,
-//! as a nested cut's inner waits are. `text` in a variable font waits but
+//! and a `race` or `par`. A race or par is refused even when its branches
+//! hold no wait — it cannot run between ticks there at all, and behind a
+//! forced verdict the ROM never resumes the trail past such a body while
+//! the interpreter runs it (review rv228 F1), so its wording names that
+//! cause rather than a wait. `text` in a variable font waits but
 //! is D-VARIABLE-FONT-NO-WAIT's alone (effects/fontwait.rs), and a `goto`
 //! and a `return` are legal in a body. `ldh check` accepted all of these,
 //! and the two executors disagreed: the interpreter silently truncated
@@ -76,16 +79,20 @@ pub(crate) fn check(files: &[Parse]) -> Vec<Diagnostic> {
     out
 }
 
-/// The diagnostic at `n`, a statement that waits in the item `label`
-/// names.
+/// D-CUT-BODY-WAITS at `n`, a statement that waits in the item `label`
+/// names. A `race` or `par` takes 08's second wording: it need hold no
+/// wait at all and still cannot run between ticks (review rv228 F1).
 fn refused(parse: &Parse, n: Node<'_>, label: Option<&str>) -> Diagnostic {
     let (s, e) = n.range();
     let owner = label.unwrap_or("the program");
-    let d = Diagnostic::from_catalog(
-        Code::CutBodyWaits,
-        parse.span(s, e),
-        &[("stmt", &head(n.text())), ("owner", owner)],
-    )
+    let args: &[(&str, &str)] = &[("stmt", &head(n.text())), ("owner", owner)];
+    let span = parse.span(s, e);
+    let d = match n.kind() {
+        NodeKind::RaceStmt | NodeKind::ParStmt => {
+            Diagnostic::from_catalog_alternative(Code::CutBodyWaits, 0, span, args)
+        }
+        _ => Diagnostic::from_catalog(Code::CutBodyWaits, span, args),
+    }
     .expect("08's template");
     match label {
         Some(_) => d.with_item(owner.to_owned()),
