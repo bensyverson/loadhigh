@@ -909,10 +909,11 @@ catalog! {
         "write {quotient} to truncate, or move the shift into a fn whose whole body it is, the spelling of floor division",
         [("expr", "dx >> 3"), ("ty", "i16"), ("n", "3"), ("quotient", "dx / 8")];
     TextOverflows = "W-TEXT-OVERFLOWS", Never,
-        "the template at :{line} can expand to {max} characters ({why}); {box_decl} holds {room}",
-        "shorten the literal parts or the longest name, or give the box more rows",
-        [("line", "250"), ("max", "41"), ("why", "name up to 12, d up to 3 digits"),
-         ("box_decl", "messages rows 2"), ("room", "36")];
+        "this template can show {max} glyphs ({why}); a text shows at most {limit}",
+        "shorten the literal parts or the longest text a hole can take, or keep a text from feeding on itself",
+        [("max", "133"), ("why", "name up to 130"), ("limit", "128")],
+        also "this template has no bound: {name} can grow without end, a text that feeds on itself; a text shows at most {limit}",
+        [("name", "t"), ("limit", "128")];
     IndexUnchecked = "W-INDEX-UNCHECKED", Never,
         "{array}[{index}]: {index} is a u16, and the ROM does not check it against the {len} entries of {array}",
         "index with {array}.Index ({index} as {array}.Index, interpreter-checked), or a u8 known to be in range",

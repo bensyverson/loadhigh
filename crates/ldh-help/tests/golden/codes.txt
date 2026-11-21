@@ -169,7 +169,7 @@ ldh help <CODE> shows one code's page:
   D-CHECKER-GAP                    error    the checker cannot type this yet: {what}
   W-INEXACT-LITERAL                warning  {literal} is not exact in {ty}; using {value} ({num}/256); neighbor {neighbor} ({neighbor_num}/256)
   W-SHIFT-SIGNED-DIVIDE            warning  {expr} shifts a signed {ty} and feeds arithmetic; it floors (-1 >> {n} is -1) where {quotient} truncates (0)
-  W-TEXT-OVERFLOWS                 warning  the template at :{line} can expand to {max} characters ({why}); {box_decl} holds {room}
+  W-TEXT-OVERFLOWS                 warning  this template can show {max} glyphs ({why}); a text shows at most {limit}
   W-INDEX-UNCHECKED                warning  {array}[{index}]: {index} is a u16, and the ROM does not check it against the {len} entries of {array}
   W-OAM-OVERSUBSCRIBED             warning  scene {scene} can show {count} objects at once ({sum}); OAM holds 40
   W-CYCLE-KEEP-LINE                warning  scene {scene} keeps {count} objects ({sum}); a line shows 10, so a kept sprite can still drop out

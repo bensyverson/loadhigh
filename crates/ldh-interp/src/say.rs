@@ -10,8 +10,9 @@
 //! by name.
 //!
 //! The box (question 495): rows Y to Y + R − 1, each holding 18 glyphs
-//! from column 1 (08 ▸ W-TEXT-OVERFLOWS: "messages rows 2 holds 36"), ▼
-//! (U+25BC, 09 ▸ Fonts) in column 19 of its last row. The text is wrapped
+//! from column 1 (question 495 (a); 08's W-TEXT-OVERFLOWS row said so
+//! until Revision 1310), ▼ (U+25BC, 09 ▸ Fonts) in column 19 of its last
+//! row. The text is wrapped
 //! by ldh-tables' line breaker at 144 px, 8 px a glyph, and shown a page
 //! of R lines at a time, each page starting on a blanked box. A page types
 //! a letter every `speed` ticks (2 when the statement names none, the

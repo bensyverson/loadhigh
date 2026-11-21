@@ -48,7 +48,7 @@ where a wait may, and never in a hud or with holes. speed N types a letter
 every N ticks; speed max as fast as the tick's write budget allows.
 
 Traps: text in a fixed font draws at once and costs write budget: a long
-redraw every tick can go over it. A template too long for its box warns.
+redraw every tick can go over it. A template that can pass 128 glyphs warns.
 A Choice is a union: test it with is .Back or match, never ==. A text is
 shown, never compared: == on one, or a text pattern in a match, is
 D-TEXT-EQUALITY; keep what it stands for in an enum.

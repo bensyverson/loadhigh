@@ -127,6 +127,7 @@ mod task_copy;
 mod template_walk;
 mod test_seed_zero;
 mod test_seeds;
+mod text_overflows;
 mod tile_handles;
 mod tiles;
 pub mod ty;
@@ -333,6 +334,7 @@ fn core_typing(
     // On the typed AST, which alone holds every saved var's type.
     diagnostics.extend(saved_tags::check(program, &e.program));
     diagnostics.extend(save_slots::check(program, &e.program));
+    diagnostics.extend(text_overflows::check(program, &e.program));
     let syntax = program.files.iter().any(|f| !f.errors().is_empty());
     if e.failed && !syntax && !diagnostics.iter().any(error) {
         diagnostics.extend(checker_gaps(program.files, e.defects));
