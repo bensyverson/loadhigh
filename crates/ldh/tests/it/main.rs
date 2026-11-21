@@ -54,6 +54,7 @@ mod rv191_probes;
 mod rv193_probes;
 mod rv194_probes;
 mod rv202_probes;
+mod rv206_probes;
 mod shot_holds;
 
 mod rv164_probes;
