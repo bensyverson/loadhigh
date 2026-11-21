@@ -106,6 +106,23 @@ fn has_fx_holes(p: &Program) -> bool {
         })
 }
 
+/// Whether a stored template has an element piece (textstore.asm ▸ `.elem`).
+fn has_elem_pieces(p: &Program) -> bool {
+    p.text_descs
+        .iter()
+        .flatten()
+        .any(|d| matches!(d, DescPiece::Elem { .. }))
+}
+
+/// Whether a stored template copies a text's glyphs (textstore.asm ▸
+/// `.cglyphs`).
+fn has_glyph_copies(p: &Program) -> bool {
+    p.text_descs
+        .iter()
+        .flatten()
+        .any(|d| matches!(d, DescPiece::CopyGlyphs { .. }))
+}
+
 /// A fixed-point format as textfixed.asm's kind and number.
 pub(crate) fn fixed_format(show: FixedShow) -> (u8, u8) {
     match show {
@@ -190,6 +207,12 @@ pub fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     }
     if has_fx_holes(p) {
         a.op("DEF TEXT_FX EQU 1");
+    }
+    if has_elem_pieces(p) {
+        a.op("DEF TEXT_ELEM EQU 1");
+    }
+    if has_glyph_copies(p) {
+        a.op("DEF TEXT_GLYPHS EQU 1");
     }
     if has_u16_holes(p) {
         a.op("DEF TEXT_U16 EQU 1");

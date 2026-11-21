@@ -98,9 +98,13 @@ TextShow::
 	jp z, .fixed            ; 11: an integer, its address as a fixed-point value's
 	dec a
 	jp z, .cfixed           ; 12: its offset as a fixed-point value's
+IF DEF(TEXT_ELEM)
 	dec a
 	jp z, .elem
+ENDC
+IF DEF(TEXT_GLYPHS)
 	jp .cglyphs             ; 14
+ENDC
 .done
 	pop hl
 .out
@@ -378,6 +382,7 @@ ENDC
 	ld d, a
 	jr .fixedat
 
+IF DEF(TEXT_GLYPHS)
 ; Copied glyphs: DE = the copies + its offset, shown as a literal is.
 .cglyphs
 	ld a, [hl+]
@@ -397,7 +402,9 @@ ENDC
 	call TextLit
 	pop hl
 	jp .next
+ENDC
 
+IF DEF(TEXT_ELEM)
 ; An element: its place, base + index * stride, into DE, then shown as
 ; its kind's piece read now. [SP] = the copies on entry, as for any piece.
 .elem
@@ -491,6 +498,7 @@ ENDC
 	ld b, a
 	push hl
 	jp .nameat
+ENDC
 
 IF DEF(TEXT_FIXED)
 DEF DRY_CELLS EQU 32

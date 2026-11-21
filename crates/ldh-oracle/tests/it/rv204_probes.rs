@@ -44,7 +44,6 @@ start S
 "#;
 
 #[test]
-#[ignore = "rv204 red probe"]
 fn rv204_a_let_template_copied_agrees() {
     must_agree("rv204-letcopy", LET_COPY, &ticks(3));
     cells_agree("rv204-letcopy-cells", LET_COPY, &[2, 3]);
@@ -456,4 +455,84 @@ fn rv204_a_menu_picked_among_seventeen_values_is_refused_by_name() {
 fn rv204_local_texts_copied_when_stored_agree() {
     must_agree("rv204-locals", LOCAL_TEXTS, &ticks(3));
     cells_agree("rv204-locals-cells", LOCAL_TEXTS, &[2]);
+}
+
+/// A `let` record inside a `let` record whose text holds a place, and a
+/// literal `let`: each spliced, so a place is read when shown (04
+/// Revision 1185). (A `let` template with a `let` text hole is refused as a
+/// top-level template, text_statics.rs.)
+const LET_NESTED: &str = r#"game Rv204Nest { target: dmg, edition: 1 }
+record Inner { name: text }
+record Outer { inner: Inner, k: u8 }
+var hp: u8 = 3
+var s: text
+var t: text
+var u: text
+let PLAIN: text = "OK"
+let O: Outer = Outer(inner: Inner(name: "N{hp}"), k: 1)
+scene S {
+  s = "[{PLAIN}]"
+  t = "[{O.inner.name}]"
+  u = "{PLAIN}{PLAIN}"
+  hp = 7
+  every frame {
+    text s at (0, 0)
+    text t at (0, 1)
+    text u at (0, 2)
+    text "ABCDEFGHIJKLMNOPQRST" at (0, 16)
+    text "UVWXYZ0123456789ABCD" at (0, 17)
+  }
+}
+start S
+"#;
+
+#[test]
+fn rv204_a_nested_let_templates_agree() {
+    must_agree("rv204-letnest", LET_NESTED, &ticks(3));
+    cells_agree("rv204-letnest-cells", LET_NESTED, &[2, 3]);
+}
+
+/// The labels in the `.sym` of the ROM built from `src`; None when gbcli
+/// has no RGBDS.
+fn symbols(case: &str, src: &str) -> Option<Vec<String>> {
+    let bin = crate::support::gbcli()?;
+    let lir = crate::banks_rom::lowered(case, src, true);
+    let asm = ldh_gb::emit(&lir).expect("emits");
+    let work = crate::support::workdir("rv204-gate", case);
+    let rom = crate::built_roms::build(&bin, &work, case, &asm)?;
+    let sym = std::fs::read_to_string(rom.with_extension("sym")).expect("the ROM's .sym");
+    Some(
+        sym.lines()
+            .filter_map(|l| l.split_once(' ').map(|(_, label)| label.to_owned()))
+            .collect(),
+    )
+}
+
+fn gate_program(decls: &str, local: &str, hole: &str) -> String {
+    format!(
+        "game Rv204Gate {{ target: dmg, edition: 1 }}\nvar n: u8 = 5\nvar s: text\n{decls}\n\
+         scene S {{\n  {local}\n  s = \"HI {hole}\"\n  every frame {{\n    text s at (0, 0)\n  }}\n}}\nstart S\n"
+    )
+}
+
+/// textstore.asm's `.elem` and `.cglyphs` blocks (about 150 bytes of
+/// ROM0) are assembled only for a program with an element or a copy piece,
+/// as TEXT_FX gates the shortest-decimal table; each alone leaves the
+/// other out.
+#[test]
+fn rv204_b_element_and_copy_blocks_are_gated() {
+    let has = |syms: &[String], suffix: &str| syms.iter().any(|l| l.ends_with(suffix));
+    let Some(plain) = symbols("rv204-g-plain", &gate_program("", "", "{n}")) else {
+        return;
+    };
+    assert!(has(&plain, "TextShow.next"), "the walk is built");
+    assert!(!has(&plain, ".elem") && !has(&plain, ".cglyphs"), "plain");
+    let elem = symbols(
+        "rv204-g-elem",
+        &gate_program("let ARR: u8[3] = [1, 2, 3]", "", "{ARR[n]}"),
+    )
+    .unwrap();
+    assert!(has(&elem, ".elem") && !has(&elem, ".cglyphs"), "element");
+    let copy = symbols("rv204-g-copy", &gate_program("", "let t = \"Y{n}\"", "{t}")).unwrap();
+    assert!(has(&copy, ".cglyphs") && !has(&copy, ".elem"), "copy");
 }

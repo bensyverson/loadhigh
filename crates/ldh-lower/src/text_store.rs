@@ -236,6 +236,30 @@ fn held(p: &ast::Program, e: &ast::Expr) -> Held {
     }
 }
 
+/// The text a top-level `let` (or a `let` record's text field) holds, which
+/// the interpreter keeps whole, its template's holes read when shown
+/// (ldh-interp text_store.rs ▸ find_source's `fixed`; 04 Revision 1185).
+fn constant_text<'p>(p: &'p ast::Program, e: &ast::Expr) -> Option<&'p ast::Expr> {
+    constant_value(p, e).filter(|v| matches!(v.kind, ExprKind::Text(_) | ExprKind::Template(_)))
+}
+
+/// The value of the `let`, or the field of a `let` record, `e` names.
+fn constant_value<'p>(p: &'p ast::Program, e: &ast::Expr) -> Option<&'p ast::Expr> {
+    match &e.kind {
+        ExprKind::Name(Name::Global(g)) => {
+            let g = &p.globals[g.index()];
+            (g.mutability == ast::Mutability::Let)
+                .then_some(g.value.as_ref())
+                .flatten()
+        }
+        ExprKind::Field { base, field } => match &constant_value(p, base)?.kind {
+            ExprKind::Record { fields, .. } => fields.get(field.index()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// Whether hole `e` is read when shown, not taken when stored.
 pub(crate) fn read_when_shown(p: &ast::Program, e: &ast::Expr) -> bool {
     crate::fold::fold(p, e).is_none() && held(p, e) != Held::Now
@@ -347,7 +371,7 @@ pub(crate) fn shape_of(
     }
 }
 
-impl Lower<'_> {
+impl<'a> Lower<'a> {
     /// [`shape_of`], refused at `o`.
     pub(crate) fn hole_shape(
         &mut self,
@@ -474,17 +498,38 @@ impl Lower<'_> {
     fn describe<'e>(
         &mut self,
         e: &'e ast::Expr,
-    ) -> Result<(TextDesc, Vec<(u16, Shape, &'e ast::Expr)>), LowerError> {
-        let o = &e.origin;
+    ) -> Result<(TextDesc, Vec<(u16, Shape, &'e ast::Expr)>), LowerError>
+    where
+        'a: 'e,
+    {
         let mut desc = Vec::new();
         let mut copies = Vec::new();
         let mut at: u16 = 0;
+        self.describe_into(e, &mut desc, &mut copies, &mut at)?;
+        Ok((desc, copies))
+    }
+
+    /// Appends text `e`'s pieces to `desc`, its copies to `copies` from
+    /// offset `at`. A hole naming a constant text splices the constant's
+    /// own pieces, so its holes are read when shown (04 Revision 1185).
+    #[allow(clippy::type_complexity)]
+    fn describe_into<'e>(
+        &mut self,
+        e: &'e ast::Expr,
+        desc: &mut TextDesc,
+        copies: &mut Vec<(u16, Shape, &'e ast::Expr)>,
+        at: &mut u16,
+    ) -> Result<(), LowerError>
+    where
+        'a: 'e,
+    {
+        let o = &e.origin;
         if let ExprKind::Text(g) = &e.kind {
             let chars = self.glyph_chars(g, o)?;
             if !chars.is_empty() {
                 desc.push(DescPiece::Lit(self.literals.index_game(*o, 0, chars)));
             }
-            return Ok((desc, copies));
+            return Ok(());
         }
         let Some(parts) = parts_of(e) else {
             return Err(self.unsupported("a stored text (a value of type `text`)", o));
@@ -505,6 +550,12 @@ impl Lower<'_> {
                         ));
                     }
                     let shape = self.hole_shape(value, format.as_deref(), o)?;
+                    if shape == Shape::Text
+                        && let Some(constant) = constant_text(self.m.p, value)
+                    {
+                        self.describe_into(constant, desc, copies, at)?;
+                        continue;
+                    }
                     let when = match crate::fold::fold(self.m.p, value) {
                         Some(_) => Held::Now,
                         None => held(self.m.p, value),
@@ -519,7 +570,7 @@ impl Lower<'_> {
                         (Held::Now, _) => false,
                     };
                     if elem && self.elem_hole(value, o)? {
-                        let offset = u8::try_from(at).map_err(|_| {
+                        let offset = u8::try_from(*at).map_err(|_| {
                             self.unsupported("a stored template's copies past 255 bytes", o)
                         })?;
                         let (piece, index) = self.elem_piece(value, shape, offset, o)?;
@@ -531,8 +582,8 @@ impl Lower<'_> {
                                 Shape::U8
                             };
                             let bytes = s.bytes();
-                            copies.push((at, s, ix));
-                            at += bytes;
+                            copies.push((*at, s, ix));
+                            *at += bytes;
                         }
                         continue;
                     }
@@ -543,7 +594,7 @@ impl Lower<'_> {
                         ));
                     }
                     if when == Held::Now {
-                        let offset = u8::try_from(at).map_err(|_| {
+                        let offset = u8::try_from(*at).map_err(|_| {
                             self.unsupported("a stored template's copies past 255 bytes", o)
                         })?;
                         desc.push(match &shape {
@@ -571,8 +622,8 @@ impl Lower<'_> {
                             Shape::Text => DescPiece::CopyGlyphs { offset },
                         });
                         let bytes = shape.bytes();
-                        copies.push((at, shape, value));
-                        at += bytes;
+                        copies.push((*at, shape, value));
+                        *at += bytes;
                         continue;
                     }
                     let address = self.shown_place(value).ok_or_else(|| {
@@ -585,7 +636,7 @@ impl Lower<'_> {
                 }
             }
         }
-        Ok((desc, copies))
+        Ok(())
     }
 
     /// The running scene's index where the code is a scene's script.
