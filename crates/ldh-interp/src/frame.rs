@@ -125,6 +125,11 @@ pub fn render(model: &Model<'_>, world: &World<'_>, art: &Art) -> Framebuffer {
             *px = px.saturating_sub(world.screen.shift);
         }
     }
+    for ch in world.screen.lacking() {
+        if !missing_glyphs.contains(&ch) {
+            missing_glyphs.push(ch);
+        }
+    }
     missing_glyphs.sort_unstable();
     Framebuffer {
         width,

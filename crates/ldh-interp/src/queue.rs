@@ -463,6 +463,20 @@ impl Queue {
         n < self.closed - self.groups.len() as u64
     }
 
+    /// A mark for [`Queue::landed_through`]: the count of groups that hold
+    /// every write queued so far, the open tick's counting if it holds any.
+    /// A tick that queued nothing adds no group (`close`), so the mark of a
+    /// moment with nothing open is the groups closed already.
+    pub fn mark(&self) -> u64 {
+        self.closed + u64::from(!self.open.is_empty())
+    }
+
+    /// Whether every write queued at the moment `mark` was taken has
+    /// landed: its groups closed, and drained or flushed.
+    pub fn landed_through(&self, mark: u64) -> bool {
+        mark <= self.closed - self.groups.len() as u64
+    }
+
     /// What the queue is charged now: the closed groups' items still
     /// waiting and the open tick's entries, its header not counted.
     pub fn charged(&self) -> u32 {

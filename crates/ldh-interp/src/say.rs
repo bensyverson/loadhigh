@@ -90,8 +90,9 @@ pub(crate) struct SayRun {
     cleared: u8,
     /// Whether the page is typed and waits for A.
     waiting: bool,
-    /// The queue group ▼ joined (queue.rs ▸ Queue::open_group): A answers
-    /// ▼ only once it has landed.
+    /// The queue's mark once the page's last write is queued (queue.rs ▸
+    /// Queue::mark): A answers ▼ only once every write of the page has
+    /// landed, whether or not the last tick queued any.
     more: u64,
     rows: u8,
     at_row: u8,
@@ -217,7 +218,7 @@ impl SayRun {
             // ▼, and the page before it, must have landed: a press while
             // they wait behind a backlog answers nothing, as a menu's keys
             // wait for its rows (04 §7, Revision 220).
-            if !a || !x.world.queue.landed(self.more) {
+            if !a || !x.world.queue.landed_through(self.more) {
                 return Ok(Step::Wait);
             }
             if self.page + 1 == self.pages.len() {
@@ -265,7 +266,7 @@ impl SayRun {
             return Ok(Step::Wait);
         }
         share.write(x, (MORE_COL, last_row), &[MORE], self.font, at)?;
-        self.more = x.world.queue.open_group();
+        self.more = x.world.queue.mark();
         self.waiting = true;
         Ok(Step::Wait)
     }
@@ -326,7 +327,7 @@ impl SayRun {
                 return Ok(Step::Wait);
             }
         }
-        self.more = x.world.queue.open_group();
+        self.more = x.world.queue.mark();
         self.waiting = true;
         Ok(Step::Wait)
     }

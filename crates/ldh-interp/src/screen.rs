@@ -56,6 +56,10 @@ pub struct Screen {
     /// 0 first, bit 7 the leftmost, a set bit ink; one never written is
     /// blank.
     owned: HashMap<u16, [u8; 8]>,
+    /// The characters a variable font lacked when a text was typed in it:
+    /// owned tiles hold no characters, so the frame reports these as it
+    /// does a fixed font's missing glyphs (vartype.rs).
+    lacking: std::collections::BTreeSet<char>,
     /// The palette shifts an `await fade` has left, 0 to 3; at 3 the
     /// screen is blank.
     pub shift: u8,
@@ -81,6 +85,16 @@ impl Screen {
     /// Owned tile `n`'s pixels landing (vartype.rs).
     pub fn land_owned(&mut self, n: u16, rows: [u8; 8]) {
         self.owned.insert(n, rows);
+    }
+
+    /// A text typed in a variable font that lacks `c`.
+    pub fn note_lacking(&mut self, c: char) {
+        self.lacking.insert(c);
+    }
+
+    /// The characters variable fonts lacked, in order.
+    pub fn lacking(&self) -> impl Iterator<Item = char> + '_ {
+        self.lacking.iter().copied()
     }
 
     /// Owned tile `n`'s pixels as they have landed; blank when never

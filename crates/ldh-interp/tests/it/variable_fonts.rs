@@ -200,3 +200,14 @@ start S
         assert!(text.contains("variable font"), "{text}");
     });
 }
+
+/// A glyph a variable font lacks is reported in the frame as a fixed font's
+/// is (`ldh run --shot` warns); the space, which every font may lack, is
+/// not.
+#[test]
+fn a_glyph_a_variable_font_lacks_is_a_missing_glyph() {
+    let f = frames(&box_say("HX XH", " speed max"), &[&[]]);
+    assert_eq!(f[0].missing_glyphs, vec!['X']);
+    let f = frames(&box_say("HI HI", " speed max"), &[&[]]);
+    assert!(f[0].missing_glyphs.is_empty(), "{:?}", f[0].missing_glyphs);
+}

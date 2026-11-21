@@ -230,7 +230,6 @@ fn rv203_empty_and_undrawable_says_end_on_a() {
 /// close), so `landed(more)` stays false and no press of A ever ends the
 /// say. The fixed font always queues ▼'s cell, so it never meets this.
 #[test]
-#[ignore = "rv203 red probe: a variable-font say whose last tick queues nothing never ends"]
 fn rv203_a_say_whose_last_tick_queues_nothing_ends_on_a() {
     let mut stuck = Vec::new();
     for text in ["XYZ", "ab X", "a   "] {
@@ -325,7 +324,6 @@ fn rv203_max_types_as_far_as_the_share_allows_by_hand() {
 /// for a backlog of 86 to 106 the drain stops between the map write and
 /// the tile.
 #[test]
-#[ignore = "rv203 red probe: a torn say group shows an earlier say's owned-tile pixels (map write queued before tile data)"]
 fn rv203_a_torn_say_group_never_shows_an_earlier_says_pixels() {
     let talk = crate::variable_fonts::talk();
     let a = "A".repeat(128);

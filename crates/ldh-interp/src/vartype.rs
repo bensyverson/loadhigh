@@ -6,16 +6,17 @@
 //! entry of tile data, charged 16 + E.
 //!
 //! A line's map cells point at its owned tiles only once a letter reaches
-//! them: each tick's newly reached cells of a line are one map write, ahead
-//! of its tiles' data, so a cell never shows an owned tile before the tick
-//! that draws it, and a new page needs only its rows blanked (05 ▸ Variable
-//! fonts, Revision 1090). Each tick the letters go in order while their
+//! them: each tick's newly reached cells of a line are one map write, queued
+//! after the tick's tile data (05 ▸ Variable fonts, Revision 1156), so a
+//! group torn between them shows a cell as blank or as this tick's pixels,
+//! never an owned tile still holding an earlier page's; a new page needs
+//! only its rows blanked (Revision 1090). Each tick the letters go in order while their
 //! charges fit the tick's share; a tile two letters of one tick touch is
 //! queued once, with both. A letter a glyph the font lacks takes no room
 //! and draws nothing (gbcli's `set`), but is a letter of the schedule.
 //!
-//! The ROM runs the same steps (ldh-gb vartype.asm), so the two queue the
-//! same entries in the same ticks.
+//! The ROM half is still to come; it will run the same steps, so the two
+//! queue the same entries in the same ticks.
 
 use std::collections::HashMap;
 
@@ -70,6 +71,12 @@ impl VarFont {
     /// How far the pen moves after `c`: 0 for a glyph the font lacks.
     pub(crate) fn width(&self, c: char) -> u32 {
         self.glyph(c).0.into()
+    }
+
+    /// Whether the font draws `c`; the space, as in a fixed font, is never
+    /// missing.
+    fn lacks(&self, c: char) -> bool {
+        c != ' ' && !self.glyphs.contains_key(&c)
     }
 
     fn glyph(&self, c: char) -> (u8, [u8; 8]) {
@@ -194,12 +201,16 @@ impl Typer {
                 self.begin_line();
                 continue;
             }
-            let (w, rows) = self.font.glyph(self.lines[self.line].glyphs[self.idx]);
+            let c = self.lines[self.line].glyphs[self.idx];
+            let (w, rows) = self.font.glyph(c);
             let cost = self.cost(seg, w, e);
             if cost > share.left() {
                 break;
             }
             share.spend(cost);
+            if self.font.lacks(c) {
+                x.world.screen.note_lacking(c);
+            }
             if w > 0 {
                 let (t0, t1) = touched(self.pen, w);
                 if self.tiles.len() <= t1 as usize {
@@ -251,13 +262,18 @@ impl Typer {
         tiles + map
     }
 
-    /// One tick's queueing of a line: its newly reached map cells, then
-    /// each tile it touched, as the letters left it.
+    /// One tick's queueing of a line: each tile it touched, as the letters
+    /// left it, then its newly reached map cells.
     fn flush(&mut self, x: &mut Exec<'_, '_>, seg: Option<Seg>, at: &str) -> R<()> {
         let Some(seg) = seg else {
             return Ok(());
         };
         let line = &self.lines[self.line];
+        if let Some((lo, hi)) = seg.tiles {
+            for t in lo..=hi {
+                x.queue_owned(line.owned + t as u16, self.tiles[t as usize]);
+            }
+        }
         if seg.map_to > seg.map_from {
             let cells: Vec<Cell> = (seg.map_from..seg.map_to)
                 .map(|t| Cell::Owned(line.owned + t as u16))
@@ -268,11 +284,6 @@ impl Typer {
                 .ok_or_else(|| Unsupported::new(OUTSIDE, at))?;
             let length = cells.len() as u16;
             x.queue_write(Write { address, length }, Some(&cells))?;
-        }
-        if let Some((lo, hi)) = seg.tiles {
-            for t in lo..=hi {
-                x.queue_owned(line.owned + t as u16, self.tiles[t as usize]);
-            }
         }
         Ok(())
     }
