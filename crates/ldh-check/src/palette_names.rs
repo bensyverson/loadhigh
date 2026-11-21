@@ -8,7 +8,11 @@
 //! declaration or a name that resolves to it, so a variant or a field
 //! that shares the spelling is never renamed, and only where the new
 //! spelling is no word of the game, so no local, parameter or member of
-//! that name can capture a renamed use; else the remedy alone.
+//! that name can capture a renamed use; else the remedy alone. The new
+//! spelling must be no built-in's either (`builtins::GLOBAL_GUARDED`, the
+//! list D-SHADOWS-BUILTIN reads): `line` is the scanline, and a palette of
+//! that name would take a later `line` read in a raster band as itself
+//! (review ver217's finding), so the remedy alone there too.
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{ItemKind, Node};
@@ -43,6 +47,13 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                 } else {
                     "rename it with lowercase letters, digits and _".to_owned()
                 });
+            } else if crate::builtins::GLOBAL_GUARDED.contains(&lower.as_str()) {
+                // A built-in's spelling would take a later read of it as
+                // the palette: `line`, the scanline, in a raster band
+                // (review ver217). No fix; the remedy names another name.
+                d = d.with_remedy(format!(
+                    "rename it to a name that is no built-in: {lower} is one"
+                ));
             } else if let Some(sites) = uses(program, name.text, &lower) {
                 d = renamed(d, program, &sites, name.text, &lower);
             }

@@ -55,6 +55,7 @@ mod rv226_probes;
 
 mod rv180_opt_probes;
 mod rv199_probes;
+mod save_glyphs;
 mod seamless;
 mod shapes;
 mod sok_refusals;

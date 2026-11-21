@@ -16,8 +16,8 @@
 use std::collections::{BTreeSet, HashMap};
 
 use ldh_ir::lir::{
-    BLANK_TILE, DescPiece, FIRST_GLYPH, FontRun, Op, QueueRecords, Symbol, Term, TextPiece,
-    WriteQueue,
+    BLANK_TILE, DescPiece, FIRST_GLYPH, FontRun, HOLE_GLYPHS, Op, QueueRecords, Symbol, Term,
+    TextPiece, WriteQueue,
 };
 use ldh_target::Profile;
 
@@ -35,12 +35,6 @@ fn unsupported(what: &str) -> LowerError {
         at: String::new(),
     }
 }
-
-/// The characters a hole routine writes, which a declared font's remap
-/// reads (ldh-gb textfixed.asm ▸ GlyphFixed's codes, text.rs ▸ GlyphDigits).
-const HOLE_GLYPHS: [char; 14] = [
-    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '.', '+', ' ',
-];
 
 /// The program's glyphs numbered: all empty for a program with no text.
 pub(crate) struct Numbered {

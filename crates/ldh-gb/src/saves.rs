@@ -70,7 +70,10 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
         a.op("DEF SAV_TEXT_DESC EQU 1");
         a.op(format!("DEF SAV_TEXT_CAP EQU {}", sav::TEXT_CAP));
         a.op(format!("DEF SAV_TEXT_BYTES EQU {}", SAV_TEXT_BYTES));
-        a.op(format!("DEF SAV_GLYPHS_N EQU {}", game_glyphs(p).len() + 1));
+        a.op(format!(
+            "DEF SAV_GLYPHS_N EQU {}",
+            sav::game_glyphs(&p.font, &p.fonts).len() + 1
+        ));
     }
     let words = p
         .memory
@@ -164,20 +167,12 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
         a.section(file, 1, "save glyph table", kind);
         a.label("SavGlyphs:");
         a.op(format!("dw {}", hex(sav::BLANK_CODE)));
-        for &c in game_glyphs(p) {
+        for &c in sav::game_glyphs(&p.font, &p.fonts) {
             let code = sav::glyph_code(&ldh_ir::ast::Glyph::Char(c));
             a.op(format!("dw {}", hex(code)));
         }
     }
     Ok(())
-}
-
-/// The glyphs the game font numbers, this build's save table's (09 ▸
-/// Subsetting: the game font's run, or every used glyph when no font is
-/// declared).
-fn game_glyphs(p: &Program) -> &[char] {
-    let game_len = p.fonts.first().map_or(p.font.len(), |r| usize::from(r.len));
-    &p.font[..game_len]
 }
 
 /// `save(slot)`.

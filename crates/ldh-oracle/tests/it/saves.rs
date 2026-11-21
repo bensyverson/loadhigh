@@ -488,10 +488,8 @@ fn a_save_from_another_build_restores_the_name_with_a_missing_glyph_blank() {
 /// handed them maps a record's scalars back through.
 fn game_glyphs(p: &ldh_ir::lir::Program) -> Option<Vec<char>> {
     let s = p.saves.as_ref()?;
-    (s.vars.iter().any(|v| !v.segs.is_empty())).then(|| {
-        let game = p.fonts.first().map_or(p.font.len(), |r| usize::from(r.len));
-        p.font[..game].to_vec()
-    })
+    (s.vars.iter().any(|v| !v.segs.is_empty()))
+        .then(|| ldh_ir::sav::game_glyphs(&p.font, &p.fonts).to_vec())
 }
 
 /// A run of `source` from a battery, with the glyphs this build numbers

@@ -50,6 +50,7 @@
 use std::ops::Range;
 
 use crate::ast::{AssetData, AssetKind, Glyph, Program, Type};
+use crate::lir::HOLE_GLYPHS;
 
 mod saveable;
 pub use saveable::{Unsaveable, handle_map, image_len, map_handle};
@@ -130,6 +131,160 @@ pub fn glyph_code(g: &Glyph) -> u16 {
 /// [`BLANK_CODE`]. NUL is never a glyph the build numbers, so a text's
 /// `\u{0}` draws the blank tile.
 pub const BLANK_GLYPH: char = '\u{0}';
+
+/// The characters a program's texts show, each once, in the order met: the
+/// list a host hands a run's `RunOptions::save_glyphs`, which a restore
+/// maps a saved text's scalars back through (05 ▸ Save/SRAM; question 996
+/// (a)). [`glyph_code`] is a pure function of the glyph, so a record's
+/// code finds its character through this list as it finds it through the
+/// build's glyph table, whatever the numbering — the one source both the
+/// hosts (`ldh run`, `ldh test`) and a test that plays a saved text read,
+/// so no host can disagree with another about what a code spells. A
+/// character the build numbers is always one of these (its texts show it,
+/// or a hole writes it: `ldh-lower/tests/it/save_glyphs.rs` holds the two
+/// lists to that); a named glyph has no character and no entry, so a
+/// record of one restores as [`BLANK_GLYPH`] in the interpreter while the
+/// ROM's table draws it (reported, not fixed here).
+pub fn save_glyphs(p: &Program) -> Vec<char> {
+    let mut walk = TextGlyphs::default();
+    for g in &p.globals {
+        if let Some(v) = &g.value {
+            walk.expr(v);
+        }
+    }
+    for r in &p.records {
+        for f in &r.fields {
+            if let Some(d) = &f.default {
+                walk.expr(d);
+            }
+        }
+    }
+    for u in &p.unions {
+        for v in &u.variants {
+            for f in &v.fields {
+                if let Some(d) = &f.default {
+                    walk.expr(d);
+                }
+            }
+        }
+    }
+    for t in &p.tables {
+        for r in &t.rows {
+            for c in &r.cells {
+                walk.expr(c);
+            }
+        }
+    }
+    for s in &p.scenes {
+        walk.block(&s.script.block);
+        for h in &s.handlers {
+            if let Some(w) = &h.when {
+                walk.expr(w);
+            }
+            walk.block(&h.body.block);
+        }
+    }
+    for k in &p.kinds {
+        walk.block(&k.script.block);
+        for h in &k.handlers {
+            if let Some(w) = &h.when {
+                walk.expr(w);
+            }
+            walk.block(&h.body.block);
+        }
+    }
+    for r in &p.rasters {
+        for b in &r.bands {
+            walk.expr(&b.value);
+        }
+    }
+    for c in &p.callables {
+        for prm in &c.params {
+            if let Some(d) = &prm.default {
+                walk.expr(d);
+            }
+        }
+        walk.block(&c.body.block);
+    }
+    walk.out
+}
+
+/// [`save_glyphs`]'s walk: each text expression's characters, in order.
+#[derive(Default)]
+struct TextGlyphs {
+    out: Vec<char>,
+    seen: std::collections::HashSet<char>,
+}
+
+impl TextGlyphs {
+    fn block(&mut self, b: &crate::ast::Block) {
+        let mut each = |s: &crate::ast::Stmt| {
+            // `clear(layer)` fills each row with the game font's space
+            // (glyphs.rs ▸ number; clears.rs).
+            if let crate::ast::StmtKind::Call(c) = &s.kind
+                && matches!(
+                    c.callee,
+                    crate::ast::Callee::Builtin(crate::ast::Builtin::Clear(_))
+                )
+            {
+                self.add(' ');
+            }
+            for r in crate::reach::stmt_roots(s) {
+                self.expr(r);
+            }
+        };
+        crate::reach::visit(b, &mut each);
+    }
+
+    fn expr(&mut self, e: &crate::ast::Expr) {
+        match &e.kind {
+            crate::ast::ExprKind::Text(g) => self.glyphs(g),
+            crate::ast::ExprKind::Template(parts) => {
+                for part in parts {
+                    match part {
+                        crate::ast::TemplatePart::Text(g) => self.glyphs(g),
+                        // A hole writes the game font's digits and signs,
+                        // whichever format it shows in.
+                        crate::ast::TemplatePart::Hole { .. } => {
+                            for c in HOLE_GLYPHS {
+                                self.add(c);
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        for x in crate::reach::expr_children(e) {
+            self.expr(x);
+        }
+    }
+
+    fn glyphs(&mut self, g: &crate::ast::Glyphs) {
+        for x in &g.0 {
+            if let Glyph::Char(c) = x {
+                self.add(*c);
+            }
+        }
+    }
+
+    fn add(&mut self, c: char) {
+        if self.seen.insert(c) {
+            self.out.push(c);
+        }
+    }
+}
+
+/// The game font's glyphs in number order: the save table's list, its
+/// entry n the code of glyph number n (05 ▸ Save/SRAM, 09 ▸ Subsetting).
+/// The game font's run is the first of `runs` — the game font's glyphs
+/// first and each declared font's after (lir's `Program::fonts`) — and a
+/// program that draws in no declared font has one run for every glyph,
+/// so `font` is the list.
+pub fn game_glyphs<'a>(font: &'a [char], runs: &[crate::lir::FontRun]) -> &'a [char] {
+    let len = runs.first().map_or(font.len(), |r| usize::from(r.len));
+    &font[..len]
+}
 
 /// A `saved` var's tag: FNV-1a over its name, `:` and its type's form
 /// ([`type_form`]), folded to 16 bits; never [`END`].

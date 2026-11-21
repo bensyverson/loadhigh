@@ -176,6 +176,57 @@ fn f1_a_word_in_another_file_blocks_the_rename() {
     assert_eq!(after(&r, "a.ldh"), a);
 }
 
+/// F1's guard reads the words the game has; a built-in's spelling it does
+/// not have yet is still a name a later read would take as the palette.
+/// `line` is the scanline a raster band reads (`line` outside a band is
+/// D-UNKNOWN-NAME, and a palette of that name is no D-SHADOWS-BUILTIN), so
+/// `palette Line` renamed to `line` would take a band's `line` read as the
+/// palette: the rename is refused and the remedy alone stands. Two builds
+/// apart: the game as written, and the same game with a band added later
+/// to the renamed copy, which no longer checks (review ver217; leaf
+/// `iPZ1Se`).
+#[test]
+fn f1_a_new_name_that_is_a_builtins_spelling_is_not_renamed() {
+    let text = "palette Line (white, lightgray, darkgray, black)\nvar cur: palette = Line\nscene Play {\n  cur = Line\n  wait 1\n}\nstart Play\n";
+    let r = fix_one(text, &FixOptions::default());
+    assert!(
+        r.applied.iter().all(|c| c.code != Code::PaletteName),
+        "Line became line, a built-in's spelling: {:?}",
+        r.applied
+    );
+    assert_eq!(after(&r, "a.ldh"), text, "the game is left as it was");
+    // The remedy still is, naming another name.
+    let d = report(text)
+        .diagnostics
+        .into_iter()
+        .find(|d| d.code == Code::PaletteName)
+        .expect("D-PALETTE-NAME");
+    assert!(d.fixes.is_empty(), "a fix is offered: {d:?}");
+    assert!(
+        d.remedy
+            .as_deref()
+            .is_some_and(|r| r.contains("no built-in")),
+        "remedy: {:?}",
+        d.remedy
+    );
+    // The harm the refusal avoids: the rename applied, then a band added
+    // that reads `line`, is a palette in the index.
+    let renamed = format!(
+        "{}var xs: u8[4] = [0, 1, 2, 3]\nraster road scroll.x {{\n  lines 16..32: xs[line]\n}}\n",
+        text.replace("Line", "line").replace(
+            "scene Play {\n  cur = line",
+            "scene Play {\n  raster road\n  cur = line"
+        )
+    );
+    assert!(
+        codes(&renamed)
+            .iter()
+            .any(|c| c.starts_with("D-TYPE-MISMATCH") && c.contains("palette (line)")),
+        "a band's line read is the palette: {:?}",
+        codes(&renamed)
+    );
+}
+
 // ---- F2: the widening casts the whole narrow operand -----------------------
 // `a * 2` is a u8 product; casting `a` inside it would widen the product
 // too (rulings ▸ Hundred-twenty-sixth round 4; 08 Revision 1350).

@@ -46,6 +46,13 @@ pub struct Placement {
     /// out and drawn by (vartype.rs; 04 §7 ▸ Fonts in text). Without them
     /// a text in a variable font stops by name.
     pub fonts: BTreeMap<String, ldh_ir::lir::FontArt>,
+    /// The characters the program's texts show, which a restore maps a
+    /// saved text's scalars back through (05 ▸ Save/SRAM; ldh-ir's
+    /// [`ldh_ir::sav::save_glyphs`] gives them): `ldh test` hands them for
+    /// every test's interpreter, so a restored scalar past the BMP draws
+    /// itself as the ROM draws it. None, which a run without a host's list
+    /// keeps, maps a scalar through its code point alone.
+    pub save_glyphs: Option<Vec<char>>,
 }
 
 /// A seamless change in progress.

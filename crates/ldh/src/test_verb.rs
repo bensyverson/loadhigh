@@ -410,7 +410,11 @@ pub fn test_verb(a: &TestArgs) -> Result<Output, CliError> {
     let guard = WallGuard::new(a.wall_guard);
     // A parted sprite's part changes stream by its slots' tiles, which the
     // interpreter reads from the placement, ROM or not (question 803 (a)).
-    let placement = crate::shot::placement_for(path, &checked, None)?;
+    let mut placement = crate::shot::placement_for(path, &checked, None)?;
+    // The characters the game's texts show, so a test's restore maps a
+    // saved text's scalars back through them: `ldh run` hands the same walk
+    // (`ldh_ir::sav::save_glyphs`); 05 ▸ Save/SRAM.
+    placement.save_glyphs = checked.runnable().map(ldh_ir::sav::save_glyphs);
     let mut rom = match a.on {
         On::Interp => None,
         On::Rom | On::Both => Some(crate::test_rom::build_for_tests(path, &game, &checked)?),

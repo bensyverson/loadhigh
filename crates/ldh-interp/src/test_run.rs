@@ -296,7 +296,10 @@ fn one<'a>(
         rand_seed: None,
         step_budget,
         battery: None,
-        save_glyphs: None,
+        // The characters the program's texts show, which the host handed
+        // through its placement (`ldh test`): a restored scalar past the
+        // BMP draws itself, as on the ROM (05 ▸ Save/SRAM).
+        save_glyphs: placement.save_glyphs.clone(),
     };
     // A copy, so a power-on that stops loses none of the earlier tests'.
     let interp = Interp::ready(checked, &start).and_then(|mut i| {

@@ -32,11 +32,12 @@ pub struct RunOptions {
     /// The save memory at power-on, a `.sav` image (05 ▸ Save/SRAM), as a
     /// battery keeps it; None for none.
     pub battery: Option<Vec<u8>>,
-    /// The glyphs this build numbers, as the lowering numbered them
-    /// (09 ▸ Subsetting), handed by a host that lowered the program: a
-    /// restore maps a saved text's scalars back through their codes
-    /// (05 ▸ Save/SRAM). None keeps every scalar, which no same-build
-    /// save can make differ.
+    /// The characters the program's texts show, handed by the host
+    /// ([`ldh_ir::sav::save_glyphs`]): a restore maps a saved text's
+    /// scalars back through their codes (05 ▸ Save/SRAM). `ldh run` and
+    /// `ldh test` hand them; None keeps every scalar, which no same-build
+    /// save can make differ, but draws a restored scalar past the BMP as
+    /// its Private Use stand-in.
     pub save_glyphs: Option<Vec<char>>,
 }
 

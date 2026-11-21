@@ -51,7 +51,7 @@ pub use sprite_cycle::{SpriteCycle, cycle_step};
 pub use sprite_parts::{Look, LookPart, PartSlot, PartsArt, SlotObject, SpriteParts, UNIT_BYTES};
 pub use sprites::{Anim, ArtObject, Object, Sheet, SheetArt, Sprites};
 pub use term::{EndAction, Seamless, Term};
-pub use text_store::{DescPiece, ElemAt, ElemBase, ElemIndex, GLYPH_COPY, TextDesc};
+pub use text_store::{DescPiece, ElemAt, ElemBase, ElemIndex, GLYPH_COPY, HOLE_GLYPHS, TextDesc};
 pub use text_waits::{
     DYN_HEAD, DynSay, MenuWait, SayWait, StoredSay, TEXT_WAIT_STATE, TextWait, TextWaitRun,
     VAR_STEP_LETTERS, VAR_TYPE_BYTES, VarSayWait,

@@ -470,10 +470,8 @@ fn lower_once(
     // program whose saved set holds text builds that table, and so only
     // it is refused (review rv226 F4).
     if crate::composite::saved_holds_text(m.p) {
-        let game_len = fonts
-            .first()
-            .map_or(font.len(), |r: &ldh_ir::lir::FontRun| usize::from(r.len));
-        crate::saves::check_codes(&font[..game_len], crate::saves::saved_text_at(&m))?;
+        let game = ldh_ir::sav::game_glyphs(&font, &fonts);
+        crate::saves::check_codes(game, crate::saves::saved_text_at(&m))?;
     }
     crate::glyphs::tiles(&mut fonts, &font, font_art);
     // A variable font's owned tiles, right after the glyphs, so a program

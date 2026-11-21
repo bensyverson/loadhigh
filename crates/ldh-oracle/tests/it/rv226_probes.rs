@@ -1,9 +1,7 @@
 //! Review rv226's probes of leaf RRtGwB ("Builds a `saved` var holding text
-//! on both executors"; commit 72654186), fixed by leaf FnC6NN. Only F5's
-//! probe is still red: it runs the interpreter with no glyphs handed and
-//! expects a restored scalar past the BMP to draw itself, which no host can
-//! make the interpreter know; its fix is a host's, not the interpreter's
-//! (see leaf FnC6NN's note).
+//! on both executors"; commit 72654186), fixed by leaf FnC6NN, and F5's by
+//! leaf glyph77: a host hands the characters the program's texts show, so
+//! a restored scalar past the BMP draws itself (`sav::save_glyphs`).
 //!
 //! The oracle's `must_agree` shares work folders by program name across
 //! modules, so every name here begins `rv226-`.
@@ -405,21 +403,19 @@ start S
     assert_eq!(&value[..5], &want[..], "NUL as the blank, then A");
 }
 
-/// F5: a restored scalar past the BMP needs the host's glyphs, and no host
-/// hands them.
+/// F5: a restored scalar past the BMP needs the host's glyphs, and now every
+/// host hands them.
 ///
 /// `ldh-interp save.rs ▸ from_image` maps a record's scalar with
 /// `glyphs: None` to `char::from_u32(code)`. For a char past U+FFFF the
-/// record holds a Private Use code (`sav::glyph_code`), so the restored
-/// value is that PUA char, not the glyph: the ROM maps the same code back
-/// through its table and draws the character. Every host leaves
-/// `RunOptions::save_glyphs` None (`play.rs`, `test_run.rs`, `RunOptions`'s
-/// default), so a same-build `ldh run` of a game that saves an astral
-/// glyph shows the wrong glyph. 05's claim that "a host that hands none
-/// keeps every scalar, which no same-build save can make differ" holds for
-/// the record's bytes, not for the value drawn.
+/// record holds a Private Use code (`sav::glyph_code`), so a host that
+/// hands none restores that PUA char, not the glyph, and draws a different
+/// cell than the ROM, which maps the same code back through its table.
+/// `ldh run` and `ldh test` now hand the characters the program's texts
+/// show (`ldh-ir`'s `sav::save_glyphs`), the same walk the build's glyph
+/// table is a subset of, so a same-build restore draws the character
+/// (05 ▸ Save/SRAM, Revision 1365).
 #[test]
-#[ignore = "red probe: rv226 F5 a restored astral glyph draws its Private Use stand-in, not itself"]
 fn a_restored_astral_glyph_draws_itself() {
     const ASTRAL: &str = r#"game Rv226Astral { target: dmg, edition: 1, sram: 8192 }
 var name: text = "\u{10001}" saved
@@ -452,14 +448,18 @@ start S
     };
     // The font's glyph for U+10001 has 1 in its top row; the coded font
     // marks every drawn cell, so a blank cell is None.
-    // The control: glyphs handed, as a lowering host knows them, draws it.
+    // The control: the one glyph handed draws it.
     assert_eq!(drawn(Some(vec!['\u{10001}'])), Some(1), "handed");
-    // The path every host takes: no glyphs, the PUA stand-in drawn blank.
+    // The hosts' path: the characters the program's texts show, the walk
+    // `ldh run` and `ldh test` hand (`sav::save_glyphs`).
     assert_eq!(
-        drawn(None),
+        drawn(Some(ldh_ir::sav::save_glyphs(&checked.typed))),
         Some(1),
-        "the restored glyph is the one saved; the Private Use code is a stand-in"
+        "the host's glyphs draw the restored glyph"
     );
+    // A host that hands none has only the code: the PUA stand-in, a cell
+    // the coded font does not draw.
+    assert_eq!(drawn(None), None, "no glyphs: the Private Use stand-in");
 }
 
 /// The capacity's boundary (question 996 (a)): a text of exactly 128 glyphs

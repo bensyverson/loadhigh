@@ -12,13 +12,14 @@
 //! ([`sav::glyph_code`], question 996 (a)): the glyphs it shows when
 //! saved, its holes read then (question 772 (b)), at most
 //! [`sav::TEXT_CAP`] of them, the same whole-part cut the ROM's showing
-//! makes. A restore maps each scalar back to the glyph this build numbers
-//! — the glyphs a host that lowered the program hands, which a battery
-//! keeps across its power cycles — a scalar the build's glyphs lack
-//! restoring as [`sav::BLANK_GLYPH`], which saves back as the blank's own
-//! code ([`sav::BLANK_CODE`]), as the ROM's glyph 0 does. A host that
-//! hands no glyphs keeps every scalar, which no same-build save can make
-//! differ: a built ROM's text places hold only glyphs the build numbers.
+//! makes. A restore maps each scalar back to the glyph it spells through
+//! the characters the program's texts show, which its host hands
+//! ([`ldh_ir::sav::save_glyphs`]; a battery keeps them across its power
+//! cycles) — a scalar none of them spells restores as
+//! [`sav::BLANK_GLYPH`], which saves back as the blank's own code
+//! ([`sav::BLANK_CODE`]), as the ROM's glyph 0 does. A host that hands no
+//! glyphs keeps every scalar, which no same-build save can make differ,
+//! but draws a restored scalar past the BMP as its Private Use stand-in.
 //!
 //! A union's image is its layout's, the tag then the largest payload's
 //! bytes (Revision 751; patterns.md Errata 173); a map handle's its map's
@@ -53,15 +54,15 @@ use crate::value::{Storage, Val};
 pub(crate) struct Battery {
     pub image: Option<Image>,
     beside: BTreeMap<(u8, u16), Val>,
-    /// The glyphs this build numbers, a host that lowered the program
-    /// handing them; a restore maps a record's scalars back through
-    /// their codes. None keeps every scalar.
+    /// The characters the program's texts show, a host handing them
+    /// ([`ldh_ir::sav::save_glyphs`]); a restore maps a record's scalars
+    /// back through their codes. None keeps every scalar.
     pub glyphs: Option<Vec<char>>,
 }
 
 impl Battery {
     /// The battery a run starts with: `bytes`, a `.sav` image, or none,
-    /// and the glyphs this build numbers where a host knows them.
+    /// and the glyphs the host hands where it hands them.
     pub fn given(bytes: Option<Vec<u8>>, glyphs: Option<Vec<char>>) -> Battery {
         Battery {
             image: bytes.map(Image::from_bytes),
@@ -401,11 +402,12 @@ fn from_image<'b>(
         }
         // A text: a count, then each scalar's glyph, at most
         // [`sav::TEXT_CAP`] of them however many the record claims, then
-        // the record's zero padding. A scalar this build's glyphs lack —
+        // the record's zero padding. A scalar the host's glyphs lack —
         // a save made by another build — restores as
         // [`sav::BLANK_GLYPH`], as it does on the ROM; with no glyphs
         // handed, every scalar the char it decodes to keeps, which no
-        // same-build save can make differ.
+        // same-build save can make differ but a scalar past the BMP draws
+        // as its Private Use stand-in.
         Storage::Text => {
             let len = usize::from(sav::TEXT_RECORD).min(bytes.len());
             let (head, past) = bytes.split_at(len);
