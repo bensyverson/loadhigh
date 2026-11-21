@@ -94,11 +94,12 @@ One `.ldh` per distinct `program` a `traces/*/case.json` names, `programs/<progr
 
 `crates/ldh/tests/fixtures.rs` ▸ `every_traced_program_has_a_source_that_checks_clean` asserts that the set matches the cases' `program` names exactly and that each file checks clean (no error, warning or lint) through ldh-syntax and ldh-check, as `ldh check` does. Checking clean is not proof of correctness: the checker still types some things as Unknown, and the platformer's `platformer.*` members are not resolved at all until `use` resolves embedded modules. `crates/ldh-interp/tests/it/long_runs.rs` runs each program the interpreter runs for 1,200 ticks, idle and under a button mash, and asserts no debug check stops it, since the frozen traces are too short to reach a byte counter's overflow; so a counter the ROM lets wrap is written `+%=`, in the program and in its Python AST (r19-freeze, r19-susp and event since 2026-11-12, leaf `VA9ZS3`; the re-freeze left every trace unchanged).
 
-## roms/ — hand-written ROM sources
+## roms/ — hand-written ROM sources and prototype cartridges
 
 Static since 2026-11-20, moved from the retired spike folders.
 
 - `roms/s7/plat/main.asm` and `roms/s7/soko/main.asm`: spike S7's hand-lowered platformer and Sokoban ([finding](../project/2026-11-07-spike-s7-kernels.md)), with every file they include flattened into `roms/s7/include/` (S7's own, S1's `cw.inc`, `rows.inc` and `rows2.inc`, and S3's `hardware.inc`, `hwlayer.inc` and `hwstat.inc`). `crates/ldh/tests/it/measure_s7.rs` (pre-release) builds them and holds `ldh measure`'s figure to S7's own, an independent measurement no compiled ROM gives. Its pinned figures came from `scripts/s7_reference.py`, retired with S7's `s7.py`, so a change to these sources or to gbcli's timing means re-pinning by hand.
+- `roms/s12/s12-band-view.gb` and `roms/s14/s14-streaming.gb`: spikes S12's and S14's built cartridges, the music app's hand-written prototypes ([S12](../project/2026-11-10-spike-s12-band-view.md), [S14](../project/2026-11-10-spike-s14-streaming.md)), restored after the retirement because leaf `HG0a4v` compares the LoadHigh music app with them by behavior (screens, the audio log's notes and timing, the seamless change). Their sources and shots are in git at 4bdefc0f^ (`spikes/s12/`, `spikes/s14/`).
 - `roms/s15/cast.asm`: spike S15's audition cast, the fifteen creatures' sound lines, which `crates/ldh-std/tests/it/cast_s15.rs` compares with the music app's `CAST`.
 
 ## agents/ — programs agents wrote
