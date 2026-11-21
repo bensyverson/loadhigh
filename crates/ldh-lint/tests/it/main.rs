@@ -4,5 +4,6 @@
 mod files;
 mod names;
 mod options;
+mod rv202_probes;
 mod scenes;
 mod support;
