@@ -57,7 +57,22 @@ impl<'a> Elab<'a, '_> {
             Some(r) => d.with_remedy(r),
             // A compound's remedy converts its right side to the place's
             // type, which can lose a value: no fix.
-            None if lossless && !compound => self.with_rewrite(d, at.whole, &fix),
+            None if lossless && !compound => {
+                // The fix casts each narrow operand whole, which keeps the
+                // operand's own arithmetic in its type; the remedy's leaf
+                // casts are a suggestion (rulings ▸ Hundred-twenty-sixth
+                // round 4).
+                let ws = self.side_text(l, c.a.as_deref(), false);
+                let wr = self.side_text(r, c.b.as_deref(), false);
+                let whole_fix = if at.form == Form::Call {
+                    format!("{}({ws}, {wr})", at.text)
+                } else if at.range() {
+                    format!("{ws}{}{wr}", at.text)
+                } else {
+                    format!("{ws} {} {wr}", at.text)
+                };
+                self.with_rewrite(d, at.whole, &whole_fix, &fix)
+            }
             None => d,
         };
         self.report(d)
@@ -73,15 +88,24 @@ impl<'a> Elab<'a, '_> {
         d: ldh_diag::Diagnostic,
         whole: Origin,
         text: &str,
+        leaves: &str,
     ) -> ldh_diag::Diagnostic {
         let src = self.files[whole.file.0 as usize].source();
         let old = &src[whole.span.start as usize..whole.span.end as usize];
         if old.contains('\n') || old.contains("//") || old == text {
             return d;
         }
-        d.clone()
-            .with_fix(self.span(whole.file.0, whole.span), old, text)
-            .unwrap_or(d)
+        let span = self.span(whole.file.0, whole.span);
+        let mut out = d.clone().with_fix(span.clone(), old, text).unwrap_or(d);
+        // The leaf casts widen the operand's inner arithmetic too, which
+        // can change a value: offered, not applied by default.
+        if leaves != text && !out.fixes.is_empty() {
+            out = out
+                .clone()
+                .with_suggestion(span, old, leaves)
+                .unwrap_or(out);
+        }
+        out
     }
 
     /// Where D-MIXED-TYPES names operand `e`: as written, parentheses and
@@ -137,7 +161,7 @@ impl<'a> Elab<'a, '_> {
             return self.mixed_types(&at, l, r);
         };
         let mut note = String::new();
-        let parts: Vec<String> = args
+        let parts: Vec<(String, String)> = args
             .iter()
             .map(|v| match v {
                 super::Val::Typed(e) if number(&e.ty) => {
@@ -145,7 +169,8 @@ impl<'a> Elab<'a, '_> {
                     let meets =
                         arith(Arith::Add, &t, &one).is_ok_and(|x| x == one || !x.is_known());
                     if meets {
-                        return self.text(e.origin).to_owned();
+                        let t = self.text(e.origin).to_owned();
+                        return (t.clone(), t);
                     }
                     let lossy = match (&t, &one) {
                         (Ty::Int(f), Ty::Int(to)) if !f.fits_in(*to) => {
@@ -158,12 +183,28 @@ impl<'a> Elab<'a, '_> {
                     if note.is_empty() {
                         note = lossy;
                     }
-                    self.side_text(e, Some(&one.to_string()), lossless)
+                    let to = one.to_string();
+                    (
+                        self.side_text(e, Some(&to), lossless),
+                        self.side_text(e, Some(&to), false),
+                    )
                 }
-                v => self.text(v.origin()).to_owned(),
+                v => {
+                    let t = self.text(v.origin()).to_owned();
+                    (t.clone(), t)
+                }
             })
             .collect();
-        let fix = format!("{name}({}){note}", parts.join(", "));
+        let join = |pick: fn(&(String, String)) -> &String| {
+            parts
+                .iter()
+                .map(pick)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let fix = format!("{name}({}){note}", join(|p| &p.0));
+        let whole_fix = format!("{name}({})", join(|p| &p.1));
         let d = self.catalog(
             Code::MixedTypes,
             whole,
@@ -177,7 +218,7 @@ impl<'a> Elab<'a, '_> {
             ],
         );
         let d = if note.is_empty() {
-            self.with_rewrite(d, whole, &fix)
+            self.with_rewrite(d, whole, &whole_fix, &fix)
         } else {
             d
         };

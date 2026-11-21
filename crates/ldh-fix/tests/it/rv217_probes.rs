@@ -5,10 +5,8 @@
 
 use ldh_diag::{Code, Severity};
 use ldh_fix::FixOptions;
-use ldh_interp::{Interp, RunOptions};
-use std::collections::BTreeMap;
 
-use crate::support::{after, file, fix_one};
+use crate::support::{after, file, fix_one, vars};
 
 /// The diagnostics of the one-file game `text`, as code names.
 fn codes(text: &str) -> Vec<String> {
@@ -25,20 +23,6 @@ fn clean(text: &str) -> bool {
     let r = ldh_interp::check_game(&[file("a.ldh", text)], &ldh_check::CheckOptions::default())
         .expect("the target settles");
     !r.diagnostics.iter().any(|d| d.severity == Severity::Error)
-}
-
-/// The vars of the one-file game `text` after `ticks` ticks, or the run's
-/// error.
-fn vars(text: &str, ticks: u32) -> Result<BTreeMap<String, i64>, String> {
-    let game = ldh_check::parse_game(&[file("a.ldh", text)], &ldh_check::CheckOptions::default())
-        .expect("the target settles");
-    let check = game.check();
-    let checked = check.checked.expect("it parses");
-    let mut i = Interp::start(&checked, &RunOptions::default()).map_err(|e| format!("{e:?}"))?;
-    for _ in 0..ticks {
-        i.tick(&[]).map_err(|e| format!("{e:?}"))?;
-    }
-    Ok(i.record().vars)
 }
 
 /// `text` after `ldh fix` with no `--all`, asserting a fix of `code` was
@@ -115,31 +99,35 @@ fn rv217_scratch() {
 /// `cur = Red` reads the local, which holds `blue` (`n` is 1 then).
 const RED_LOCAL: &str = "palette Red (white, lightgray, darkgray, black)\npalette blue (black, darkgray, lightgray, white)\nvar cur: palette = Red\nvar n: u8 = 0\nscene Play {\n  let red = blue\n  cur = Red\n  if cur == blue { n = 1 }\n  wait 1\n}\nstart Play\n";
 
-/// F1: the rename to `red` binds the local `red` at the use, and the
-/// fixed game checks clean but sets `cur` to `blue`.
+/// F1: with a local named `red`, the rename would bind it at the use, so
+/// there is no fix and the game is left as it was.
 #[test]
-#[ignore = "red: rv217 F1"]
 fn rv217_f1_a_palette_rename_never_lands_on_a_local_of_that_name() {
-    let out = fixed(Code::PaletteName, RED_LOCAL);
-    // What the author meant: the palette, with the local out of the way.
-    let meant = RED_LOCAL
-        .replace("Red", "red")
-        .replace("let red = blue", "let other = blue");
-    assert!(clean(&meant), "{:?}", codes(&meant));
-    assert_eq!(vars(&out, 2).unwrap(), vars(&meant, 2).unwrap(), "{out}");
+    let r = fix_one(RED_LOCAL, &FixOptions::default());
+    assert!(r.applied.iter().all(|c| c.code != Code::PaletteName));
+    assert_eq!(after(&r, "a.ldh"), RED_LOCAL);
 }
 
 /// F1 too: a parameter named like the lowercased palette.
 #[test]
-#[ignore = "red: rv217 F1"]
 fn rv217_f1_a_palette_rename_never_lands_on_a_parameter_of_that_name() {
     let text = "palette Red (white, lightgray, darkgray, black)\npalette blue (black, darkgray, lightgray, white)\nvar cur: palette = Red\nvar n: u8 = 0\nproc paint(red: palette) {\n  cur = Red\n  if cur == blue { n = 1 }\n}\nscene Play {\n  paint(blue)\n  wait 1\n}\nstart Play\n";
-    let out = fixed(Code::PaletteName, text);
-    let meant = text
-        .replace("Red", "red")
-        .replace("paint(red: palette)", "paint(other: palette)");
-    assert!(clean(&meant), "{:?}", codes(&meant));
-    assert_eq!(vars(&out, 2).unwrap(), vars(&meant, 2).unwrap(), "{out}");
+    let r = fix_one(text, &FixOptions::default());
+    assert!(r.applied.iter().all(|c| c.code != Code::PaletteName));
+    assert_eq!(after(&r, "a.ldh"), text);
+}
+
+/// A member of that spelling blocks the rename too, and with no such word
+/// the rename is made and the game runs as it did.
+#[test]
+fn rv217_f1_a_member_blocks_it_and_a_free_name_keeps_the_run() {
+    let member = "palette Red (white, lightgray, darkgray, black)\nactor Ball 8x8 { red: u8 = 0 }\nvar cur: palette = Red\nscene Play {\n  wait 1\n}\nstart Play\n";
+    let r = fix_one(member, &FixOptions::default());
+    assert!(r.applied.iter().all(|c| c.code != Code::PaletteName));
+    let free = RED_LOCAL.replace("let red = blue", "let other = blue");
+    let out = fixed(Code::PaletteName, &free);
+    assert_eq!(out, free.replace("Red", "red"));
+    assert_eq!(vars(&out, 2).unwrap()["n"], 0, "cur holds red, not blue");
 }
 
 // ---- D-MIXED-TYPES: a widening pushed inside the narrow operand -------------
@@ -153,7 +141,6 @@ const MIXED: &str = "var r: u16 = 0\nvar a: u8 = 200\nvar b: u16 = 1\nscene Play
 /// check stops; the ROM wraps to 145): the widening changes the inner
 /// arithmetic, not only the meeting.
 #[test]
-#[ignore = "red: rv217 F2"]
 fn rv217_f2_widening_casts_the_operand_not_its_leaves() {
     let out = fixed(Code::MixedTypes, MIXED);
     let as_typed = MIXED.replace("a * 2 + b", "((a * 2) as u16) + b");
@@ -168,7 +155,6 @@ fn rv217_f2_widening_casts_the_operand_not_its_leaves() {
 /// comment above the field stays behind (now above `loop`) and the field
 /// lands under the handler's comment.
 #[test]
-#[ignore = "red: rv217 F4"]
 fn rv217_f4_a_moved_field_takes_its_comment_and_leaves_the_handlers() {
     let text = "actor Ball 8x8 {\n  vx: i8 = 0\n  // the A handler\n  on press a {\n    hp = 2\n  }\n  // hit points\n  hp: u8 = 3\n  loop { yield }\n}\nscene Play {\n  spawn Ball()\n  loop { yield }\n}\n";
     let out = fixed(Code::Order, text);
@@ -181,7 +167,6 @@ fn rv217_f4_a_moved_field_takes_its_comment_and_leaves_the_handlers() {
 /// F5: a deleted statement's trailing comment stays, on a line of its own,
 /// and a `;` before a deletion on the same line stays.
 #[test]
-#[ignore = "red: rv217 F5"]
 fn rv217_f5_a_deleted_statement_takes_its_trailing_comment_and_separator() {
     let text = "var n: u8 = 0\nproc f() {\n  return\n  n = 1 // set n\n}\nproc g() {\n  if n == 0 { return; n = 2 }\n}\nscene Play {\n  f()\n  g()\n  wait 1\n}\n";
     let out = fixed(Code::Unreachable, text);
@@ -195,7 +180,6 @@ fn rv217_f5_a_deleted_statement_takes_its_trailing_comment_and_separator() {
 /// statement to the closing brace's newline, so it takes that line's `\r`
 /// and the kept line ends in a bare `\n` in a CRLF file.
 #[test]
-#[ignore = "red: rv217 F3"]
 fn rv217_f3_an_unwrapped_if_keeps_crlf() {
     let lf = "actor Ball 8x8 { vx: i8 = 0 }\nproc push(b: Ball) {\n  if b != none {\n    b.vx = 1\n    b.vx = 2\n  }\n}\n";
     let crlf = lf.replace('\n', "\r\n");

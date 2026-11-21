@@ -2,6 +2,8 @@
 
 use ldh_check::SourceFile;
 use ldh_fix::{FixOptions, FixReport};
+use ldh_interp::{Interp, RunOptions};
+use std::collections::BTreeMap;
 
 /// One source called `name`, holding `text`.
 pub fn file(name: &str, text: &str) -> SourceFile {
@@ -82,4 +84,18 @@ pub fn all() -> FixOptions {
         all: true,
         ..FixOptions::default()
     }
+}
+
+/// The vars of the one-file game `text` after `ticks` ticks, or the run's
+/// error.
+pub fn vars(text: &str, ticks: u32) -> Result<BTreeMap<String, i64>, String> {
+    let game = ldh_check::parse_game(&[file("a.ldh", text)], &ldh_check::CheckOptions::default())
+        .expect("the target settles");
+    let check = game.check();
+    let checked = check.checked.expect("it parses");
+    let mut i = Interp::start(&checked, &RunOptions::default()).map_err(|e| format!("{e:?}"))?;
+    for _ in 0..ticks {
+        i.tick(&[]).map_err(|e| format!("{e:?}"))?;
+    }
+    Ok(i.record().vars)
 }

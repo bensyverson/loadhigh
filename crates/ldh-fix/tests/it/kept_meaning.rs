@@ -5,7 +5,7 @@
 
 use ldh_diag::Code;
 
-use crate::support::{fixed_clean, fixes_of};
+use crate::support::{fixed_clean, fixes_of, vars};
 
 // ---- D-SYNTAX's slips ------------------------------------------------------
 
@@ -441,4 +441,57 @@ fn a_widening_whose_result_no_longer_fits_is_skipped() {
     assert!(r.applied.is_empty(), "{:?}", r.applied);
     assert_eq!(r.skipped.len(), 1, "{:?}", r.skipped);
     assert_eq!(r.skipped[0].change.code, Code::MixedTypes);
+}
+
+#[test]
+fn a_compound_operand_is_cast_whole_and_its_leaf_cast_is_a_suggestion() {
+    // `a * 2` is a u8 product; casting `a` inside it would widen it too.
+    let src = "var r: u16 = 0\nvar a: u8 = 100\nvar b: u16 = 1\nscene Play {\n  r = a * 2 + b\n  wait 1\n}\nstart Play\n";
+    let r = crate::support::fix_one(src, &ldh_fix::FixOptions::default());
+    let fixed = crate::support::after(&r, "a.ldh");
+    assert_eq!(fixed, src.replace("a * 2 + b", "((a * 2) as u16) + b"));
+    assert_eq!(r.suggestions_left, 1, "{r:?}");
+    assert_eq!(
+        vars(fixed, 2).unwrap()["r"],
+        201,
+        "the u8 product stays a u8 product"
+    );
+}
+
+#[test]
+fn a_call_argument_is_cast_whole_too() {
+    let src = "var r: u32 = 0\nvar a: u8 = 100\nvar b: u16 = 1\nvar c: u32 = 1\nscene Play {\n  r = max(a * 2, b, c)\n  wait 1\n}\nstart Play\n";
+    let r = crate::support::fix_one(src, &ldh_fix::FixOptions::default());
+    let fixed = crate::support::after(&r, "a.ldh");
+    assert_eq!(
+        fixed,
+        src.replace("max(a * 2, b, c)", "max(((a * 2) as u32), (b as u32), c)")
+    );
+}
+
+// ---- Runs: the fixed game does what the meant game does ---------------------
+
+#[test]
+fn a_moved_field_with_its_comment_keeps_the_run() {
+    let src = "var seen: u8 = 0\nactor Ball 8x8 {\n  vx: i8 = 0\n  // hit points\n  on press a {\n    hp = 2\n  }\n  // after\n  hp: u8 = 3\n  loop { yield }\n}\nscene Play {\n  spawn Ball()\n  wait 2\n}\nstart Play\n";
+    let fixed = fixed_clean(Code::Order, src);
+    assert!(
+        fixed.contains("// after\n  hp: u8 = 3\n  // hit points\n  on press"),
+        "{fixed}"
+    );
+    assert_eq!(vars(&fixed, 3), vars(&fixed.replace("// after\n", ""), 3));
+}
+
+#[test]
+fn a_renamed_palette_keeps_the_run() {
+    let src = "palette Red (white, lightgray, darkgray, black)\nvar cur: palette = Red\nvar n: u8 = 0\nscene Play {\n  cur = Red\n  if cur == Red { n = 1 }\n  wait 1\n}\nstart Play\n";
+    let fixed = fixed_clean(Code::PaletteName, src);
+    assert_eq!(fixed, src.replace("Red", "red"));
+    assert_eq!(vars(&fixed, 2).unwrap()["n"], 1);
+}
+
+#[test]
+fn a_palette_whose_new_name_a_local_holds_is_left_to_the_author() {
+    let src = "palette Red (white, lightgray, darkgray, black)\nvar cur: palette = Red\nscene Play {\n  let red = Red\n  cur = red\n  wait 1\n}\nstart Play\n";
+    assert_eq!(fixes_of(Code::PaletteName, src), 0);
 }

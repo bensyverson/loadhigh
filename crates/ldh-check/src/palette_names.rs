@@ -6,7 +6,9 @@
 //! determined, the one rename that is a default fix). The rename is made
 //! only where every word spelled like the palette in the game is the
 //! declaration or a name that resolves to it, so a variant or a field
-//! that shares the spelling is never renamed; else the remedy alone.
+//! that shares the spelling is never renamed, and only where the new
+//! spelling is no word of the game, so no local, parameter or member of
+//! that name can capture a renamed use; else the remedy alone.
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{ItemKind, Node};
@@ -41,7 +43,7 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                 } else {
                     "rename it with lowercase letters, digits and _".to_owned()
                 });
-            } else if let Some(sites) = uses(program, name.text) {
+            } else if let Some(sites) = uses(program, name.text, &lower) {
                 d = renamed(d, program, &sites, name.text, &lower);
             }
             out.push(d);
@@ -62,8 +64,8 @@ fn valid(name: &str) -> bool {
 /// Every word in `program` spelled `name`, as (file, start), where each is
 /// the palette's declared name or a name resolving to the palette, and no
 /// string holds the spelling (a template's hole is no word); None where
-/// any other word or string does.
-fn uses(program: &CheckedProgram<'_>, name: &str) -> Option<Vec<(usize, usize)>> {
+/// any other word or string does, or any word is spelled `new`.
+fn uses(program: &CheckedProgram<'_>, name: &str, new: &str) -> Option<Vec<(usize, usize)>> {
     let palette = Resolution::Item(Def::Asset(AssetKind::Palette));
     let mut sites = Vec::new();
     for (file, parse) in program.files.iter().enumerate() {
@@ -73,6 +75,9 @@ fn uses(program: &CheckedProgram<'_>, name: &str) -> Option<Vec<(usize, usize)>>
             let text = t.text(src);
             match t.kind {
                 TokenKind::Ident if text == name => words.push(t.start),
+                // A word already spelled `new` (a local, a parameter, a
+                // member) could capture a renamed use: no fix.
+                TokenKind::Ident if text == new => return None,
                 TokenKind::String | TokenKind::StringText | TokenKind::RawString
                     if text.contains(name) =>
                 {

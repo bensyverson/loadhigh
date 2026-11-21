@@ -91,10 +91,12 @@ fn two_integer_types_under_any_other_operator_are_d_mixed_types() {
         refused("t - s16"),
         "D-MIXED-TYPES [t - s16] t - s16 mixes u32 t with i16 s16; two numbers that meet are one type | write (t as i32) - (s16 as i32) (interpreter-checked)"
     );
-    // A lossless cast goes on a compound operand's leaves (04 Revision 87).
+    // The remedy casts a compound operand's leaves (04 Revision 87); the
+    // fix casts it whole, which keeps its u8 arithmetic (rulings ▸
+    // Hundred-twenty-sixth round 4).
     assert_eq!(
         refused("w - b * 2"),
-        "D-MIXED-TYPES [w - b * 2] w - b * 2 mixes u16 w with u8 b * 2; two numbers that meet are one type | write w - (b as u16) * 2 fix: w - (b as u16) * 2"
+        "D-MIXED-TYPES [w - b * 2] w - b * 2 mixes u16 w with u8 b * 2; two numbers that meet are one type | write w - (b as u16) * 2 fix: w - ((b * 2) as u16)"
     );
     assert_eq!(
         refused("b | s"),

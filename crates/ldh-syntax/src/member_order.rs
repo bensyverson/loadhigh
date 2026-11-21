@@ -94,7 +94,8 @@ fn with_move(d: Diagnostic, parse: &Parse, first: Member<'_>, field: Member<'_>)
         let from = src[..start].rfind('\n').map_or(0, |i| i + 1);
         let to = src[end..].find('\n').map(|i| end + i + 1)?;
         let blank = |t: &str| t.trim().is_empty();
-        (blank(&src[from..start]) && blank(&src[end..to])).then_some((from, to))
+        (blank(&src[from..start]) && blank(&src[end..to]))
+            .then_some((comments_above(src, from), to))
     };
     let (Some((at, _)), Some((from, to))) = (lines_of(first), lines_of(field)) else {
         return d;
@@ -104,4 +105,17 @@ fn with_move(d: Diagnostic, parse: &Parse, first: Member<'_>, field: Member<'_>)
         .with_fix(parse.span(at, at), "", moved)
         .and_then(|d| d.with_fix(parse.span(from, to), moved, ""))
         .unwrap_or(d)
+}
+
+/// Where the `//` comment lines directly above the line starting at `from`
+/// begin (`from` where none): a comment travels with the member it sits on.
+fn comments_above(src: &str, mut from: usize) -> usize {
+    while from > 0 {
+        let prev = src[..from - 1].rfind('\n').map_or(0, |i| i + 1);
+        if !src[prev..from].trim_start().starts_with("//") {
+            break;
+        }
+        from = prev;
+    }
+    from
 }

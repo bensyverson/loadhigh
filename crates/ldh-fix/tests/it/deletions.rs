@@ -6,7 +6,7 @@
 
 use ldh_diag::Code;
 
-use crate::support::{fixed_clean, fixes_of};
+use crate::support::{fixed_clean, fixes_of, vars};
 
 #[test]
 fn deletes_a_wait_0_line() {
@@ -203,4 +203,69 @@ fn leaves_a_test_that_is_part_of_a_condition() {
         "{BALL}var go: bool = true\nproc push(b: Ball) {{\n  if go && b != none {{ b.vx = 1 }}\n}}\n"
     );
     assert_eq!(fixes_of(Code::NeverNone, &src), 0);
+}
+
+// ---- The deleted code never ran: the game runs the same after ---------------
+
+/// The fixed `src` runs after `ticks` ticks to `want` (the vars it names),
+/// and, where `src` itself runs, as `src` does.
+fn runs_as(code: Code, src: &str, ticks: u32, want: &[(&str, i64)]) {
+    let fixed = fixed_clean(code, src);
+    let got = vars(&fixed, ticks).unwrap_or_else(|e| panic!("{e}\n{fixed}"));
+    for (name, value) in want {
+        assert_eq!(got[*name], *value, "{name}\n{fixed}");
+    }
+    if let Ok(before) = vars(src, ticks) {
+        assert_eq!(before, got, "{fixed}");
+    }
+}
+
+#[test]
+fn a_deleted_wait_0_leaves_the_run_as_it_was() {
+    runs_as(
+        Code::WaitZero,
+        "var n: u8 = 0\nscene Play {\n  wait 0\n  n = 1\n  wait 1\n  n = 2\n  wait 1\n}\nstart Play\n",
+        3,
+        &[("n", 2)],
+    );
+}
+
+#[test]
+fn deleted_statements_after_a_goto_leave_the_run_as_it_was() {
+    runs_as(
+        Code::Unreachable,
+        "var n: u8 = 0\nscene Play {\n  goto B\n  n = 1 // never\n}\nscene B {\n  n = 5\n  wait 2\n}\nstart Play\n",
+        3,
+        &[("n", 5)],
+    );
+}
+
+#[test]
+fn a_deleted_return_tail_with_a_separator_leaves_the_run_as_it_was() {
+    runs_as(
+        Code::Unreachable,
+        "var n: u8 = 0\nproc g() {\n  if n == 0 { return; n = 2 }\n  n = 3\n}\nscene Play {\n  g()\n  wait 1\n}\nstart Play\n",
+        2,
+        &[("n", 0)],
+    );
+}
+
+#[test]
+fn an_unwrapped_if_leaves_the_run_as_it_was() {
+    runs_as(
+        Code::NeverNone,
+        "actor Ball 8x8 { vx: i8 = 0 }\nvar n: u8 = 0\nproc push(b: Ball?) {\n  if let b {\n    if b != none {\n      b.vx = 1\n      n = 7\n    }\n  }\n}\nscene Play {\n  let b = spawn Ball()\n  push(b)\n  wait 1\n}\nstart Play\n",
+        2,
+        &[("n", 7)],
+    );
+}
+
+#[test]
+fn a_deleted_statement_takes_its_trailing_comment_and_separator() {
+    let src = "var n: u8 = 0\nproc f() {\n  return\n  n = 1 // set n\n}\nproc g() {\n  if n == 0 { return; n = 2 }\n}\nscene Play {\n  f()\n  g()\n  wait 1\n}\nstart Play\n";
+    let fixed = fixed_clean(Code::Unreachable, src);
+    assert_eq!(
+        fixed,
+        "var n: u8 = 0\nproc f() {\n  return\n}\nproc g() {\n  if n == 0 { return }\n}\nscene Play {\n  f()\n  g()\n  wait 1\n}\nstart Play\n"
+    );
 }

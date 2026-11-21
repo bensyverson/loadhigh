@@ -12,6 +12,12 @@ fn blank(s: &str) -> bool {
     s.bytes().all(|b| matches!(b, b' ' | b'\t' | b'\r'))
 }
 
+/// Whether `s` is blanks and then a `//` comment: a deleted statement's
+/// trailing comment, which goes with it.
+fn comment(s: &str) -> bool {
+    s.trim_start_matches([' ', '\t']).starts_with("//")
+}
+
 /// Where the line holding byte `at` starts.
 fn line_start(src: &str, at: usize) -> usize {
     src[..at].rfind('\n').map_or(0, |i| i + 1)
@@ -28,8 +34,19 @@ fn line_end(src: &str, at: usize) -> usize {
 /// where none follow.
 pub(crate) fn range(src: &str, start: usize, end: usize) -> (usize, usize) {
     let (from, to) = (line_start(src, start), line_end(src, end));
-    if blank(&src[from..start]) && blank(&src[end..to]) {
+    if blank(&src[from..start]) && (blank(&src[end..to]) || comment(&src[end..to])) {
         return (from, (to + 1).min(src.len()));
+    }
+    // A statement closing its block on the line, after a `;` that
+    // separated it: the `;` goes too (`{ return; n = 2 }` reads
+    // `{ return }`).
+    let before_text = src[from..start].trim_end_matches([' ', '\t']);
+    if before_text.ends_with(';')
+        && src[end..to]
+            .trim_start_matches([' ', '\t'])
+            .starts_with('}')
+    {
+        return (from + before_text.len() - 1, end);
     }
     let after = &src[end..to];
     let trailing = after.len() - after.trim_start_matches([' ', '\t']).len();
@@ -90,7 +107,12 @@ pub(crate) fn unwrap(
         }
         line = end + 1;
     }
-    out.push((keep.1, line_end(src, stmt.1)));
+    // Stop before the closing line's `\r`, which the kept line keeps.
+    let mut close = line_end(src, stmt.1);
+    if src[..close].ends_with('\r') {
+        close -= 1;
+    }
+    out.push((keep.1, close));
     Some(out)
 }
 
