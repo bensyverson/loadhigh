@@ -207,7 +207,7 @@ fn has_variable_font(typed: &Program) -> bool {
 
 /// The CLI's error for a conversion that failed: gbcli's own refusal is
 /// `build_failed` with its message and remedy kept (07: never rewritten).
-fn error(e: AssetError, purpose: &str) -> CliError {
+pub(crate) fn error(e: AssetError, purpose: &str) -> CliError {
     match e {
         AssetError::Gbcli(HarnessError::Gbcli { error, .. }) => CliError::new(
             ErrorCode::BuildFailed,

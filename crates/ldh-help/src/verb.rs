@@ -219,9 +219,12 @@ every name opens from there. Each diagnostic gives the file, line and
 column, the item it is in when there is one, its code, the message and a
 remedy: FILE:LINE:COL[ in ITEM]: error[CODE]: ... ldh help CODE explains
 a code. Then one rev FILE h-... line per file gives its content hash. A
-PATH that starts with - goes after --.",
+game that declares a font has it converted by gbcli (LDH_GBCLI, else
+gbcli on PATH) to report a glyph a literal draws that the font lacks,
+D-FONT-MISSING-GLYPH; a game with no font needs no gbcli. A PATH that
+starts with - goes after --.",
         class: Class::Read,
-        needs: "never changes a file; needs no build",
+        needs: "never changes a file; needs no build, and gbcli only for a game that declares a font",
         flags: vec![
             Flag {
                 name: "--target T",
