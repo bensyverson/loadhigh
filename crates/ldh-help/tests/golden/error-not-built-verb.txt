@@ -1,2 +1,2 @@
 ldh: not_built: ldh oracle is not built yet, so neither is its page
-remedy: built verbs: help, check, lint, budget, ir, fmt, run, test, build, trace, measure; `ldh help` lists the topics; `ldh help recipes` the recipes
+remedy: built verbs: help, check, lint, budget, ir, fmt, fix, run, test, build, trace, measure; `ldh help` lists the topics; `ldh help recipes` the recipes

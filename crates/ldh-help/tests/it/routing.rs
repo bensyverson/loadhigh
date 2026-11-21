@@ -468,6 +468,16 @@ fn fmt_has_a_page_with_one_worked_example() {
     assert_eq!(Verb::Fmt.flags_not_built(), ["--rev"]);
 }
 
+/// `ldh fix --help`: fixes, `--all`'s suggestions, `--dry-run` and
+/// `--rev` (leaf RMwCla).
+#[test]
+fn fix_has_a_page_with_one_worked_example() {
+    assert_eq!(page(&["fix"]).text(), golden("verb-fix.txt"));
+    let v = serde_json::to_value(page(&["fix"])).unwrap();
+    assert_eq!(v["class"], "act");
+    assert!(Verb::Fix.flags_not_built().is_empty());
+}
+
 /// `ldh lint --help`: the lint catalog, `--only` and `--deny` (leaf bFbVNK).
 #[test]
 fn lint_has_a_page_with_one_worked_example() {

@@ -18,6 +18,7 @@ pub mod check;
 mod check_fonts;
 pub mod envelope;
 pub mod error;
+pub mod fix;
 pub mod fmt;
 pub mod game;
 pub mod ir;
@@ -63,6 +64,7 @@ pub fn run(args: &[OsString]) -> Output {
         Ok(Command::Measure(a)) => measure::measure_verb(&a),
         Ok(Command::Budget(a)) => budget::budget_verb(&a),
         Ok(Command::Fmt(a)) => fmt::fmt_verb(&a),
+        Ok(Command::Fix(a)) => fix::fix_verb(&a),
         Ok(Command::Lint(a)) => lint::lint_verb(&a),
         Ok(Command::NotBuilt(verb)) => Err(CliError::not_built(verb)),
         Err(e) => Err(e.into()),

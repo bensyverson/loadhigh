@@ -10,7 +10,7 @@ runs it before it is compiled, and builds a ROM through gbcli.
   act        new, fmt, fix, run, test, build, trace, oracle, measure
              make, change, run or build a game
 
-Built so far: help, check, lint, budget, ir, fmt, run, test, build, trace, measure.
+Built so far: help, check, lint, budget, ir, fmt, fix, run, test, build, trace, measure.
 Every other verb says it is not built yet (exit 2).
 
 First:  ldh check game.ldh    (or a game directory; default .)

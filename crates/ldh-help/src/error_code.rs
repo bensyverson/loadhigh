@@ -32,6 +32,10 @@ pub enum ErrorCode {
     /// The game has errors, so it cannot run; gbcli's `build_failed` is the
     /// same exit for sources RGBDS refuses.
     CheckFailed,
+    /// A file changed since the `--rev` an act verb was given for it
+    /// (`ldh fix`), so nothing was written. gbcli's code for a session
+    /// that moved past its `--rev`.
+    RevMismatch,
     /// The interpreter does not run a construct the game uses yet. gbcli's
     /// code for what its core cannot do.
     Unsupported,
@@ -59,6 +63,7 @@ impl ErrorCode {
         ErrorCode::BudgetExhausted,
         ErrorCode::WallGuard,
         ErrorCode::CheckFailed,
+        ErrorCode::RevMismatch,
         ErrorCode::Unsupported,
         ErrorCode::IoFailed,
         ErrorCode::BuildFailed,
@@ -75,6 +80,7 @@ impl ErrorCode {
             ErrorCode::BudgetExhausted => "budget_exhausted",
             ErrorCode::WallGuard => "wall_guard",
             ErrorCode::CheckFailed => "check_failed",
+            ErrorCode::RevMismatch => "rev_mismatch",
             ErrorCode::Unsupported => "unsupported",
             ErrorCode::IoFailed => "io_failed",
             ErrorCode::BuildFailed => "build_failed",
@@ -87,7 +93,9 @@ impl ErrorCode {
         match self {
             ErrorCode::DebugCheck => ExitCode::No,
             ErrorCode::BadRequest | ErrorCode::NotBuilt => ExitCode::Usage,
-            ErrorCode::BudgetExhausted | ErrorCode::WallGuard => ExitCode::Conflict,
+            ErrorCode::BudgetExhausted | ErrorCode::WallGuard | ErrorCode::RevMismatch => {
+                ExitCode::Conflict
+            }
             ErrorCode::SourceUnreadable | ErrorCode::CheckFailed | ErrorCode::BuildFailed => {
                 ExitCode::Unreadable
             }
@@ -111,6 +119,7 @@ impl ErrorCode {
             ErrorCode::BudgetExhausted => Some("a tick ran past --step-budget; reproducible"),
             ErrorCode::WallGuard => Some("host time ran past --wall-guard; not reproducible"),
             ErrorCode::CheckFailed => Some("the game has errors, so it cannot run"),
+            ErrorCode::RevMismatch => Some("a file changed since its --rev; nothing was written"),
             ErrorCode::Unsupported => Some(
                 "the game uses a construct the interpreter does not run, or the backend does not lower, yet",
             ),

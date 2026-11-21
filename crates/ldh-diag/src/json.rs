@@ -9,7 +9,7 @@
 //! an empty replacement deletes and an empty span inserts). One key more,
 //! `suggestions`, in the form of `fixes`, is present only when the
 //! diagnostic carries one: edits that change behavior, which `ldh fix`
-//! applies only with `--only CODE` (08 ▸ Style guide 5), so they leave
+//! applies only with `--all` (08 ▸ Style guide 5), so they leave
 //! `fixable` false. `severity` is
 //! the diagnostic's own, after any promotion, so a denied warning reports as
 //! an error.

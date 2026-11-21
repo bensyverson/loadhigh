@@ -20,3 +20,24 @@ The music app's M6 reads `sequencer.sounding(tracks[0])`, an element of `var tra
 
 03 lists `pal` among an actor's built-in fields and 09 says "sprites take `pal` per actor", but no part gives its type (`palette`? `palette?`, with `none` for the sheet's own?) or says what a DMG build does with it (OBP0 or OBP1, a shade map as `bg.pal` is, or nothing). 09 Revision 17 says only that it "is not changed by this revision". The help pages leave `pal` unexplained. **Recommendation:** decide with the GBC build; until then say in 03 that `pal` is a `palette?` that edition 1 checks and the DMG ignores. **Update (2026-11-13, Seventy-third round, ballot ▸ Already settled, stale or held):** the type is ruled, `palette?`, where `none` means the sprite's own palette (rulings ▸ Sixty-seventh round 4 (4)), and reading it on a kind with no sprite is an error (Sixty-first round 2); what a DMG build does with it stays held for the GBC build.
 
+
+
+### 990. How does `ldh fix --rev` name the file it guards? (found 2026-11-20, leaf `RMwCla`)
+
+07 ▸ Verbs writes `fix [path] … [--rev h]`, and 07 ▸ Revisions says `fix` and `fmt` "accept `--rev` per file and refuse with exit 3 only for a file that changed". A bare hash names no file: in a game folder ldh cannot tell which file the agent read at that rev, and a folder is how `ldh fix` is mostly run (one file of a game checked alone is refused for the names the other files declare). Built as (a), the conservative reading: a file the agent did not name is not guarded, and any guarded file that changed stops the whole run with nothing written.
+
+- **(a) `--rev FILE=h-…`, repeatable, or a bare `h-…` when PATH is one file**, as built; a rev naming no file of the game is exit 2, a changed file exit 3 (`rev_mismatch`, gbcli's code) and nothing is written.
+- **(b) A bare `h-…` only, matched against every file**: refused unless some file has it now; it cannot say which file changed, and it guards nothing in the others.
+- **(c) As (a), but a changed file only drops its own edits**, the others written: closer to "refuse … only for a file that changed", but a fix's edits can span files (D-TASK-NEVER-WAITS deletes the `await` at each call), so a change half in a guarded file would have to be dropped whole.
+
+**Recommendation: (a)**, and `ldh fmt --rev` (not built) the same when it is.
+
+### 991. When does a fix "introduce a new error"? (found 2026-11-20, leaf `RMwCla`)
+
+08 ▸ `ldh fix` refuses "a fix whose re-check introduces a new error". An edit moves every span after it, and a message that cites a line (`declared at :5`) changes when an edit adds a line, so errors cannot be matched by place or by message. Built as (a): with the change, some file has more errors of some code than it had without it.
+
+- **(a) More errors of a code in a file**, as built: an edit that removes one D-X and adds another D-X in the same file passes unnoticed, a case no fix in the catalog is known to make.
+- **(b) Any error whose code and message, with line numbers taken out, is new**: catches (a)'s miss, at the cost of a message-shaped key that a reworded catalog row can move.
+- **(c) Any error at all after the fix in a span the fix touched**: closest to "the fix's own fault", but a fix that leaves an unrelated error standing beside it would be refused.
+
+**Recommendation: (a)** until a fix is found that trades one error for another of its code.

@@ -13,8 +13,8 @@
 //! ```
 //!
 //! A `suggestion:` line is an edit that changes behavior, applied only with
-//! `ldh fix --only CODE` (08 ▸ Style guide 5); its edits take the forms
-//! below, as a fix's do.
+//! `ldh fix --all` (08 ▸ Style guide 5); its edits take the forms below, as
+//! a fix's do.
 //!
 //! ` in ITEM` appears only when the item is known, and each indented line
 //! only when there is something to say. Every edit of a fix shares the one
@@ -90,7 +90,8 @@ pub fn render(diagnostic: &Diagnostic, color: Color) -> String {
 /// edit's text is not shown: an edit that takes a word's following space
 /// with it (`await `) would otherwise end the line, or meet the `; ` that
 /// joins edits, with a space no reader can see; `--json` keeps it exactly.
-fn edit(edit: &Edit) -> String {
+/// `ldh fix` prints its report's edits in this form too.
+pub fn edit(edit: &Edit) -> String {
     let at = &edit.span;
     let (old, new) = (one_line(&edit.old), one_line(&edit.replacement));
     let file = one_line(&at.file);

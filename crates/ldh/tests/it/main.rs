@@ -11,6 +11,7 @@ mod cli;
 mod cli_budget;
 mod cli_build;
 mod cli_constants;
+mod cli_fix;
 mod cli_flags;
 mod cli_fmt;
 mod cli_interp;

@@ -110,6 +110,7 @@ impl Verb {
                 | Verb::Measure
                 | Verb::Budget
                 | Verb::Fmt
+                | Verb::Fix
                 | Verb::Lint
         )
     }
@@ -156,6 +157,7 @@ impl Verb {
             Verb::Measure => Some(crate::backend_pages::measure_page()),
             Verb::Budget => Some(crate::budget_page::budget_page()),
             Verb::Fmt => Some(crate::fmt_page::fmt_page()),
+            Verb::Fix => Some(crate::fix_page::fix_page()),
             Verb::Lint => Some(crate::lint_page::lint_page()),
             _ => None,
         }

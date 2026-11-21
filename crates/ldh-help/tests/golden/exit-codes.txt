@@ -8,7 +8,8 @@ Exit codes, one table for every verb; errors print to stderr as
      yet)
   3  conflict or budget: budget_exhausted (a tick ran past --step-budget;
      reproducible) wall_guard (host time ran past --wall-guard; not
-     reproducible)
+     reproducible) rev_mismatch (a file changed since its --rev; nothing was
+     written)
   4  target unreadable or unbuildable: source_unreadable (a PATH, folder or file
      that is missing, unreadable or not UTF-8, a folder with no .ldh file, or a
      folder link that loops) check_failed (the game has errors, so it cannot

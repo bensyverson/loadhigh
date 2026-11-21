@@ -95,8 +95,12 @@ dependencies = [
 name = "ldh-fix"
 version = "0.1.0"
 dependencies = [
+ "ldh-check",
  "ldh-diag",
+ "ldh-interp",
  "ldh-lint",
+ "ldh-target",
+ "serde",
 ]
 
 [[package]]

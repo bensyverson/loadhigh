@@ -178,7 +178,7 @@ fn every_json_error_is_the_envelope_on_stdout_and_text_on_stderr() {
         (&["check", "notes.txt", "--json"][..], 2, "bad_request"),
         (&["check", "--bogus", "--json"][..], 2, "bad_request"),
         (&["frob", "--json"][..], 2, "bad_request"),
-        (&["fix", "--json"][..], 2, "not_built"),
+        (&["doctor", "--json"][..], 2, "not_built"),
         (&["run", "--rand-seed", "0", "--json"][..], 2, "bad_request"),
     ] {
         let o = ldh(&dir, args);

@@ -25,10 +25,10 @@ pub struct Diagnostic {
     /// code whose [`Code::fixability`] is `Never` is a bug, which rendering
     /// asserts against in debug builds.
     pub fixes: Vec<Edit>,
-    /// Edits that change behavior, which `ldh fix` applies only when asked
-    /// for this code with `--only` (08 ▸ Style guide 5): a choice the author
-    /// confirms, never an automatic fix, so they do not make the diagnostic
-    /// `fixable`. Checked as a fix's are, by [`Diagnostic::with_suggestion`].
+    /// Edits that change behavior, which `ldh fix` applies only with
+    /// `--all` (08 ▸ Style guide 5; rulings ▸ Hundred-ninth round 4): a
+    /// choice the author confirms, never an automatic fix, so they do not
+    /// make the diagnostic `fixable`. Checked as a fix's are, by [`Diagnostic::with_suggestion`].
     pub suggestions: Vec<Edit>,
 }
 

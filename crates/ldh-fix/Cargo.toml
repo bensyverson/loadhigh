@@ -14,8 +14,12 @@ doctest = false
 test = false
 
 [dependencies]
+ldh-check.workspace = true
 ldh-diag.workspace = true
+ldh-interp.workspace = true
 ldh-lint.workspace = true
+ldh-target.workspace = true
+serde.workspace = true
 
 [lints]
 workspace = true
