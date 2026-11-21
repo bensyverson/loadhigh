@@ -4,7 +4,9 @@
 //! options, its rows (runs of one kind as `kind*n`) and its legend spawns,
 //! and an inline `sfx`'s tone (its notes in semitones above C1).
 
-use super::super::asset::{AnimTiles, AssetData, FontWidth, MapCells, MapData, PaletteColor};
+use super::super::asset::{
+    AnimTiles, AssetData, FontWidth, GRAY_NAMES, MapCells, MapData, PaletteColor,
+};
 use super::super::call::{Spawn, SpawnTarget, Spawned};
 use super::super::decl::AssetDecl;
 use super::{Printer, nth};
@@ -70,7 +72,7 @@ impl Printer<'_> {
                 let words: Vec<String> = colors
                     .iter()
                     .map(|c| match c {
-                        PaletteColor::Gray(s) => ["white", "lightgray", "darkgray", "black"]
+                        PaletteColor::Gray(s) => GRAY_NAMES
                             .get(usize::from(*s))
                             .map_or_else(|| format!("gray {s}"), |g| (*g).to_owned()),
                         PaletteColor::Rgb([r, g, b]) => format!("#{r:02x}{g:02x}{b:02x}"),

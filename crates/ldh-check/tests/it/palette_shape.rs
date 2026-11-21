@@ -185,6 +185,52 @@ fn a_hex_color_can_spell_a_gray() {
     );
 }
 
+/// A palette gray is a shade (`byte_of`), while a hex entry takes the
+/// project's rule, which the checker never sees. So a gray beside a hex
+/// spelling of its color builds as one shade only where the gray's shade
+/// holds under every rule gbcli may pick: white (0) and black (3). Under
+/// the stretched rule `lightgray` and `#aaaaaa` build as shades 1 and 3
+/// (review rv225 F5), so the pair is silent.
+#[test]
+fn a_gray_beside_its_spelling_warns_only_where_its_shade_is_fixed() {
+    let warned = |src: &str| -> Vec<String> {
+        diags(src)
+            .iter()
+            .filter(|d| d.code == ldh_diag::Code::PaletteColorsMerge)
+            .map(|d| d.message.clone())
+            .collect()
+    };
+    for (gray, hex) in [("lightgray", "#aaaaaa"), ("darkgray", "#555555")] {
+        let src = format!("palette p (white, {gray}, {hex}, black)\n");
+        assert_eq!(warned(&src), Vec::<String>::new(), "{gray} vs {hex}: {src}");
+    }
+    for (gray, hex) in [("white", "#ffffff"), ("black", "#000000")] {
+        let src = format!("palette p ({gray}, {hex}, lightgray, darkgray)\n");
+        let got = warned(&src);
+        assert_eq!(got.len(), 1, "{gray} vs {hex}: {got:?}\n{src}");
+        assert!(got[0].contains(gray) && got[0].contains(hex), "{got:?}");
+    }
+}
+
+/// A `shade` pin moves a hex entry alone — a gray is its shade whatever
+/// gbcli answered for its color (`byte_of`) — so a pin that moves the
+/// spelling away from the gray's shade silences the warning, and one that
+/// keeps it agrees.
+#[test]
+fn a_pin_that_moves_a_spelling_silences_the_warning() {
+    let warned = |src: &str| -> Vec<String> {
+        diags(src)
+            .iter()
+            .filter(|d| d.code == ldh_diag::Code::PaletteColorsMerge)
+            .map(|d| d.message.clone())
+            .collect()
+    };
+    let src = "palette p (white, #fff, lightgray, black)\nshade #fff black\n";
+    assert_eq!(warned(src), Vec::<String>::new(), "{src}");
+    let src = "palette p (white, #fff, lightgray, black)\nshade #fff white\n";
+    assert_eq!(warned(src).len(), 1, "{src}");
+}
+
 /// Colors that differ in some channel's top 5 bits warn nothing; a
 /// color another rule already refuses (a 4-digit hex, a name no gray)
 /// is not a color to compare, and the grays a bad name would collide

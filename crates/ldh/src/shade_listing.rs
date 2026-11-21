@@ -10,8 +10,9 @@
 use gbcli_protocol::{ColorShade, ShadeSource};
 use serde::Serialize;
 
-/// The grays a `shade` item names, by shade.
-const GRAY_NAMES: [&str; 4] = ["white", "lightgray", "darkgray", "black"];
+/// The grays a `shade` item names, by shade: ldh-ir's one definition
+/// (`PaletteColor::parse` reads it too).
+const GRAY_NAMES: [&str; 4] = ldh_ir::ast::GRAY_NAMES;
 
 /// One color's shade and what decided it, as the listing prints it and
 /// the json carries it: the color as the hardware shows it (which

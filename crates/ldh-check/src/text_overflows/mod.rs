@@ -7,13 +7,16 @@
 //!
 //! A template's bound is its literal glyphs plus each hole's: a number's
 //! widest decimal by its format, an enum's or a row's longest name, a
-//! text's bound. A text variable's bound is the longest value assigned to
-//! it, a parameter's the longest argument passed (a default left out among
-//! them), a `fn`'s result the longest value it returns, a field's the
-//! longest value it is given anywhere, an element's the longest of its
-//! array: a fixpoint over the program's calls and assignments (solve.rs),
-//! where a cycle that grows has no bound. The bound is the same wherever
-//! the code runs, so a value given in one scene bounds a template in any.
+//! text's bound. A width past the most the ROM builds is no width, so the
+//! hole takes its type's widest and the refused hole's width draws no
+//! warning of its own (review rv225 F3). A text variable's bound is the
+//! longest value assigned to it, a parameter's the longest argument passed
+//! (a default left out among them), a `fn`'s result the longest value it
+//! returns, a field's the longest value it is given anywhere, an element's
+//! the longest of its array: a fixpoint over the program's calls and
+//! assignments (solve.rs), where a cycle that grows has no bound. The bound
+//! is the same wherever the code runs, so a value given in one scene bounds
+//! a template in any.
 //!
 //! It needs each hole's type, which the elaborator decides, so it runs on
 //! the elaborator's tree (design part 12 ▸ Where the checks no judge owns

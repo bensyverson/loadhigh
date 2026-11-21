@@ -487,6 +487,62 @@ fn a_say_of_a_width_past_the_most_is_d_hole_format_alone() {
     assert_eq!(codes(src), ["D-HOLE-FORMAT"]);
 }
 
+/// The same below `u32::MAX`: a width the ROM cannot build is no width, so
+/// the say's own length is unknown until it is fixed, and D-TEXT-TOO-LONG
+/// waits (review rv225 F3).
+#[test]
+fn a_say_of_a_width_in_u32_that_the_rom_cannot_build_is_one_refusal() {
+    for fmt in ["256", "300", "2560", "0256"] {
+        let src = format!(
+            "var n: u8 = 0\nscene S {{\n  messages rows 4 at row 14\n  await say \"{{n:{fmt}}}\"\n  loop {{ yield }}\n}}\nstart S\n"
+        );
+        assert_eq!(codes(&src), ["D-HOLE-FORMAT"], "{{n:{fmt}}}: {src}");
+    }
+    // Beside literal glyphs a text alone cannot show, the warning is the
+    // literal's: the refused width counts its type's widest, not 256, so
+    // the width's fault stays D-HOLE-FORMAT's alone.
+    let src = format!(
+        "var n: u8 = 0\nscene S {{\n  messages rows 4 at row 14\n  await say \"{{n:256}}{}\"\n  loop {{ yield }}\n}}\nstart S\n",
+        long()
+    );
+    assert_eq!(codes(&src), ["W-TEXT-OVERFLOWS", "D-HOLE-FORMAT"]);
+    let parses = [ldh_syntax::check("t.ldh", &src)];
+    let checked = ldh_check::check(&parses);
+    let warned: Vec<_> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == ldh_diag::Code::TextOverflows)
+        .map(|d| d.message.clone())
+        .collect();
+    assert_eq!(warned.len(), 1, "{warned:?}\n{src}");
+    assert!(
+        warned[0].contains("up to 3") && !warned[0].contains("up to 256"),
+        "the refused width is not a length: {warned:?}"
+    );
+}
+
+/// A stored template holding a refused width draws that refusal alone: a
+/// width past 255 is no length the template can show, so
+/// W-TEXT-OVERFLOWS waits too (review rv225 F3).
+#[test]
+fn a_stored_template_with_a_refused_width_is_not_warned_of() {
+    let src = "var n: u8 = 0\nscene S {\n  text \"{n:256}\" at (0, 0) on bg\n  loop { yield }\n}\nstart S\n";
+    assert_eq!(codes(src), ["D-HOLE-FORMAT"]);
+    // Nor is the text out of the map: its width is unknown until the width
+    // is fixed, so the width's fault is the one report.
+    let src = "var n: u8 = 0\nscene S {\n  text \"{n:256}\" at (31, 31) on bg\n  loop { yield }\n}\nstart S\n";
+    assert_eq!(codes(src), ["D-HOLE-FORMAT"]);
+}
+
+/// A table cell is a stored template, and a text copying it takes its
+/// bound; a refused width is neither, so one fault draws one report (review
+/// rv225 F3).
+#[test]
+fn a_table_cell_with_a_refused_width_warns_no_text_copying_it() {
+    let src = "var n: u8 = 0\nrecord Row { msg: text }\ntable rows: Row (msg) {\n  \"{n:256}\"\n}\nscene S {\n  text \"{rows[0].msg}\" at (0, 0) on bg\n  loop { yield }\n}\nstart S\n";
+    assert_eq!(codes(src), ["D-HOLE-FORMAT"]);
+}
+
 #[test]
 fn a_say_copying_a_long_parameter_is_warned_of() {
     let src = format!(

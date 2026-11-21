@@ -36,18 +36,18 @@ in a var of its own — names a construct that builds only on the
 interpreter today: a var or parameter of type palette is refused by
 name at `ldh build`, not built on the ROM yet.
 
-ldh build ends with the colors its rule had to guess — stretched or
-nearest — as lines ready to paste as shade pins; a game drawn in a
-known palette stays quiet; --json carries the full list, pins marked.
+ldh build lists the colors it had to guess (stretched or nearest) as
+shade pins to paste; --json lists all, pins marked.
 
 On the GBC, tilepal assigns palettes to tile kinds and an actor's pal
-picks its own (pal = none is its sprite's own); on the DMG tilepal is
-checked and unused.
+picks its own (pal = none is its own); on the DMG tilepal is unused.
 
 A screen flash is a few quick swaps; the example flashes three times.
 
 Traps: bg.pal takes a palette name, never a number; there is no BGP byte
-to write. Two colors that truncate to one RGB555 value merge and warn.
+to write. Two hex colors that truncate to one RGB555 value merge and
+warn; a gray beside the hex spelling of its color warns only for white
+and black, the two shades no rule moves.
 
 ```ldh
 game Flash { target: dmg, edition: 1 }

@@ -62,6 +62,13 @@ pub enum AssetData {
     },
 }
 
+/// The four grays a palette may write and a `shade` item names, in shade
+/// order: white 0 to black 3 (04 §7 ▸ The background's palette). One
+/// definition, read here, by the checker's color rules (palette_colors.rs),
+/// the typed AST's printer and `ldh build`'s shade listing; the grammar's
+/// error sentence (ldh-syntax) spells the same four.
+pub const GRAY_NAMES: [&str; 4] = ["white", "lightgray", "darkgray", "black"];
+
 /// One color of a `palette` (rulings ▸ Forty-sixth round 4, question 192).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PaletteColor {
@@ -84,10 +91,7 @@ impl PaletteColor {
     /// `#rgb` or `#rrggbb`. None for any other name or digit count,
     /// which the checker refuses by another code.
     pub fn parse(text: &str) -> Option<Self> {
-        if let Some(shade) = ["white", "lightgray", "darkgray", "black"]
-            .iter()
-            .position(|g| *g == text)
-        {
+        if let Some(shade) = GRAY_NAMES.iter().position(|g| *g == text) {
             return Some(Self::Gray(shade as u8));
         }
         let digits = text.strip_prefix('#')?;

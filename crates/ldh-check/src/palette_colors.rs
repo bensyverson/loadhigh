@@ -19,9 +19,10 @@ use crate::nearest::closest;
 use crate::symbols::Symbols;
 use crate::ty::Ty;
 
-/// The color names a palette may write, in shade order — the same four a
-/// `shade` item pins to (shade_pins.rs, asset_forms.rs).
-pub(crate) const GRAYS: [&str; 4] = ["white", "lightgray", "darkgray", "black"];
+/// The color names a palette may write, in shade order: the one definition
+/// in ldh-ir, which the typed AST's printer and `ldh build`'s shade listing
+/// read too.
+pub(crate) use ldh_ir::ast::GRAY_NAMES as GRAYS;
 
 const REMEDY: &str = "write white, lightgray, darkgray or black, or a hex color such as #f00";
 

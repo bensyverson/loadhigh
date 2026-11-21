@@ -48,11 +48,14 @@ start S
     );
 }
 
-/// The same palettes through gbcli: it answers each one merged BGP byte
-/// (`dup` `$E0`, `gray_dup` `$C5`, `trunc` `$E8`, recorded 2026-11-21),
-/// what one color would give, never a refusal — 09's claim that it
-/// refuses a repeat in its `dmg` palette was wrong. The program warns
-/// (colliding_colors_warn), which does not refuse the plan.
+/// The same palettes through gbcli, as ldh-assets builds their bytes since
+/// `b0911701`: each entry from gbcli's per-color answer
+/// (`ImagesMade.color_shades`, shade_table.rs ▸ `byte_of`), not from
+/// gbcli's own `dmg_palettes`. The repeats build one shade (`dup` `$E0`,
+/// `gray_dup` `$C5`, `trunc` `$E8`), what one color would give, never a
+/// refusal — 09's claim that it refuses a repeat in its `dmg` palette was
+/// wrong. The program warns (colliding_colors_warn), which does not refuse
+/// the plan.
 #[test]
 fn colliding_colors_through_gbcli() {
     let Some(gbcli) = gbcli() else {

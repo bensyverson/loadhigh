@@ -40,8 +40,8 @@ mod stmt;
 mod ty;
 
 pub use asset::{
-    AnimTiles, Animation, AssetData, FontWidth, LegendSpawn, MapCells, MapData, MapStorage,
-    PaletteColor, TargetSheet, TileProp, Tone,
+    AnimTiles, Animation, AssetData, FontWidth, GRAY_NAMES, LegendSpawn, MapCells, MapData,
+    MapStorage, PaletteColor, TargetSheet, TileProp, Tone,
 };
 pub use call::{
     Arg, Axis, Builtin, Call, Callee, DefaultOf, FadeDirection, Menu, MenuOption, MenuSource,

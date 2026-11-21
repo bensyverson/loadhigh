@@ -36,8 +36,10 @@ const ONE_PLACE: &str = ".1";
 /// descriptors spell a width in a byte (ldh-lower text_store.rs ▸
 /// `fixed_show`), so a wider one's program fails at its build, and the
 /// interpreter would build the columns it names at the draw
-/// (text_format.rs ▸ `number`; review rv218 F2).
-const MOST: u32 = 255;
+/// (text_format.rs ▸ `number`; review rv218 F2). A width past this is no
+/// width a text can show, so the length checks (`text_bounds.rs`,
+/// `text_overflows/bounds.rs`) leave it out until it is fixed (rv225 F3).
+pub(crate) const MOST: u32 = 255;
 
 /// Whether `text` spells a width past [`MOST`] (a zero-padded width's
 /// digits after its `0`).

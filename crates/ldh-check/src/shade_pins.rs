@@ -63,6 +63,34 @@ fn rgb555(color: &str) -> Option<(u8, u8, u8)> {
     bytes(color).map(|[r, g, b]| (r >> 3, g >> 3, b >> 3))
 }
 
+/// Each color a `shade` item pins, by RGB555, with its shade: a palette's
+/// hex entry of that color builds as the pin's shade, not the project
+/// rule's (ldh-assets shade_table.rs ▸ `byte_of`), so a pin can move a
+/// spelling away from a gray of the same color and silence
+/// W-PALETTE-COLORS-MERGE (palette_shape.rs ▸ `one_shade`). A pin whose
+/// shade is no gray is refused by `check`, so the program is not built.
+pub(crate) fn pinned_shades(files: &[Parse]) -> HashMap<[u8; 3], u8> {
+    let mut out = HashMap::new();
+    for parse in files {
+        for item in parse.file().items().filter(|i| i.kind == ItemKind::Shade) {
+            let Some(pin) = item.shade_pin() else {
+                continue;
+            };
+            let Some((color, shade)) = pin.written() else {
+                continue;
+            };
+            let (Some((r, g, b)), Some(n)) = (
+                rgb555(color),
+                GRAYS.iter().position(|gray| *gray == shade.text),
+            ) else {
+                continue;
+            };
+            out.insert([r, g, b], n as u8);
+        }
+    }
+    out
+}
+
 /// D-SHADE-TWICE for each pin in `files` whose color an earlier pin
 /// already holds in RGB555, and D-UNKNOWN-NAME or D-TYPE-MISMATCH for each
 /// shade that is no gray, as palette_colors.rs judges a color.

@@ -199,11 +199,12 @@ fn the_most_a_width_may_be_stands_and_one_past_is_refused() {
 
 /// A `say` of a width of 256 — inside the range D-TEXT-TOO-LONG reads
 /// (it parses a width of up to `u32::MAX`) and past the most a width may
-/// be — must be one error, as D-HOLE-FORMAT's width refusal is alone past
-/// `u32::MAX` (the commit's own test, `a_say_of_a_width_past_the_most_is_d_hole_format_alone`,
-/// uses 5000000000 for that reason). It is two.
+/// be — is one error: D-HOLE-FORMAT's width refusal, as it is alone past
+/// `u32::MAX` (the commit's own test,
+/// `a_say_of_a_width_past_the_most_is_d_hole_format_alone`). A width the
+/// ROM cannot build is no width, so the text's own length is unknown
+/// until it is fixed, and D-TEXT-TOO-LONG waits (review rv225 F3, fixed).
 #[test]
-#[ignore = "red probe: rv225 F3 the say of a width 256..=u32::MAX gets D-TEXT-TOO-LONG beside D-HOLE-FORMAT, one fault in two errors"]
 fn a_say_of_256_shows_the_width_refusal_alone() {
     for fmt in ["256", "300", "2560", "0256"] {
         let src = format!(
@@ -225,8 +226,10 @@ fn merges(src: &str) -> Vec<String> {
 
 /// The brief's own pairs: `#123`/`#112233` and `#f80`/`#ff8800` are one
 /// color after RGB555 truncation and warn; so is a gray beside the hex
-/// spelling gbcli sends of it. Colors that differ in a channel's top 5
-/// bits do not.
+/// spelling gbcli sends of it, where the gray's shade is the same under
+/// every rule (white, black — review rv225 F5). Colors that differ in a
+/// channel's top 5 bits do not, and neither does a gray whose shade a rule
+/// may move (lightgray, darkgray) beside its spelling.
 #[test]
 fn colors_that_coincide_only_after_truncation_warn() {
     // Each pair in a four-color palette whose other two colors collide
@@ -235,8 +238,8 @@ fn colors_that_coincide_only_after_truncation_warn() {
         ("#123", "#112233", "white", "black"),
         ("#f80", "#ff8800", "white", "black"),
         ("#ff0000", "#f80000", "white", "black"),
-        ("#aaabaa", "lightgray", "darkgray", "black"),
         ("white", "#ffffff", "lightgray", "black"),
+        ("black", "#000000", "white", "lightgray"),
     ];
     for (a, b, x, y) in cases {
         let src = format!("palette p ({x}, {a}, {b}, {y})\n");
@@ -246,6 +249,8 @@ fn colors_that_coincide_only_after_truncation_warn() {
     }
     for (a, b) in [
         ("#a7a7a7", "lightgray"),
+        ("#aaabaa", "lightgray"),
+        ("#555555", "darkgray"),
         ("#f00", "#0f0"),
         ("#112233", "#112238"),
     ] {
