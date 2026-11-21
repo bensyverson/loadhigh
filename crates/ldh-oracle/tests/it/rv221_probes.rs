@@ -6,9 +6,13 @@
 //! levels to swap), the awaiting trail's own local and the task's result
 //! across the cut, and a cut in a task an `every frame` handler awaits,
 //! with an `every 3` timer frozen by it (the lift's compensation,
-//! patterns.md Errata 83). The ignored red probes at the end record
-//! review rv221 F1 and F2, found here: the checker accepts a cut body
-//! that waits, and a cut nested in one, where the two executors disagree.
+//! patterns.md Errata 83). Review rv221's findings F1 and F2 — a cut body
+//! that waits, and a cut nested in one, which the two executors ran to
+//! different results — are refused by ldh check since (D-CUT-BODY-WAITS,
+//! 08 Revision 1363), so their shapes live in the checker's tests
+//! (crates/ldh-check/tests/it/cut_waits.rs) and behind forced verdicts
+//! (crates/ldh-interp/tests/it/cut_body_stop.rs); the ROM keeps Errata
+//! 84's reading as defense in depth, and no oracle probe can run them.
 
 use crate::rv114_probes::{must_agree, ticks};
 
@@ -117,117 +121,4 @@ start S
 #[test]
 fn a_cut_in_a_task_an_every_frame_handler_awaits_agrees() {
     must_agree("rv221-every-handler", EVERY, &ticks(14));
-}
-
-// ---- red probes: review rv221 F1 and F2 ------------------------------
-
-/// Review rv221 F1: the checker accepts a `cut` body that waits (04 ▸ 7
-/// calls the body a proc body, which never waits; only D-VARIABLE-FONT-
-/// NO-WAIT refuses a `text` there), and the two executors disagree: the
-/// interpreter silently drops the body at its wait (`run_body` maps the
-/// run's `Waiting` outcome to `()`), while the ROM, per Errata 84 ("the
-/// body … returns at its trail's `wait`"), resumes the rest of the body
-/// at the trail's next turn. First divergence: tick 5, `vars.n`
-/// interpreter 1, rom 2. Pre-dates this leaf for a cut in the trail; the
-/// leaf opens the task doorway. Run without --ignored to see it fail.
-#[test]
-#[ignore = "red probe: review rv221 F1"]
-fn a_cut_body_that_waits_in_a_task_diverges() {
-    must_agree(
-        "rv221-bodywait-task",
-        r#"game Rv221BodyWaitTask { target: dmg, edition: 1 }
-var n: u8 = 0
-var m: u8 = 0
-task t() {
-  cut fade 2 {
-    n = 1
-    wait 1
-    n = 2
-  }
-}
-scene S {
-  every frame { m += 1 }
-  await t()
-  loop { yield }
-}
-start S
-"#,
-        &ticks(12),
-    );
-}
-
-/// Review rv221 F1's control: the same body written in the trail itself,
-/// which needed no task to reach. First divergence: tick 5, `vars.n`
-/// interpreter 1, rom 2.
-#[test]
-#[ignore = "red probe: review rv221 F1"]
-fn a_cut_body_that_waits_in_a_trail_diverges() {
-    must_agree(
-        "rv221-bodywait-trail",
-        r#"game Rv221BodyWaitTrail { target: dmg, edition: 1 }
-var n: u8 = 0
-var m: u8 = 0
-scene S {
-  every frame { m += 1 }
-  wait 1
-  cut fade 2 {
-    n = 1
-    wait 1
-    n = 2
-  }
-  loop { yield }
-}
-start S
-"#,
-        &ticks(12),
-    );
-}
-
-/// Review rv221 F2: the checker also accepts a `cut` nested in a `cut`
-/// body; the interpreter stops on it as Unsupported ("a `cut` outside a
-/// trail's own statements", cut.rs ▸ try_cut), while the lowering builds
-/// it and the ROM runs it — `must_agree` panics before comparing, at
-/// support.rs's "the interpreter runs it". Pre-dates this leaf for a cut
-/// in the trail; the leaf opens the task doorway.
-#[test]
-#[ignore = "red probe: review rv221 F2"]
-fn a_nested_cut_in_a_task_is_built_on_the_rom_and_stops_the_interpreter() {
-    must_agree(
-        "rv221-nestedcut-task",
-        r#"game Rv221NestedCutTask { target: dmg, edition: 1 }
-var n: u8 = 0
-task t() {
-  cut {
-    cut { n = 2 }
-  }
-}
-scene S {
-  await t()
-  loop { yield }
-}
-start S
-"#,
-        &ticks(8),
-    );
-}
-
-/// Review rv221 F2's control: the same nested cut in the trail itself.
-#[test]
-#[ignore = "red probe: review rv221 F2"]
-fn a_nested_cut_in_a_trail_is_built_on_the_rom_and_stops_the_interpreter() {
-    must_agree(
-        "rv221-nestedcut-trail",
-        r#"game Rv221NestedCutTrail { target: dmg, edition: 1 }
-var n: u8 = 0
-scene S {
-  wait 1
-  cut {
-    cut { n = 2 }
-  }
-  loop { yield }
-}
-start S
-"#,
-        &ticks(8),
-    );
 }

@@ -215,12 +215,13 @@ impl Unsupported {
 
 /// The stops only a program ldh check should have refused reaches: a
 /// checker defect (each says so), never a construct not built yet.
-pub const CHECKER_DEFECTS: [&str; 5] = [
+pub const CHECKER_DEFECTS: [&str; 6] = [
     OPTIONAL_VALUE,
     NO_RETURN,
     crate::task::INOUT_IN_TASK,
     crate::value::HOLDS_ITSELF,
     crate::value::MISTYPED,
+    crate::cut::BODY_WAITS,
 ];
 
 /// What [`Unsupported`] names for an optional value where a plain one is

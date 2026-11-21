@@ -23,12 +23,17 @@
 //! is its trail's (04 ▸ 4): its body runs with the task's locals swapped
 //! in (question 519 (d), leaf jfh0SY). A cut in a `race` branch stops the
 //! run as Unsupported when its body would run, since the branch's locals
-//! are not the trail's between ticks.
+//! are not the trail's between ticks. A body that waits stops the run
+//! too, as a checker defect: a body is its trail's proc body, which never
+//! waits (04 ▸ 7), so D-CUT-BODY-WAITS refuses it and only a forced
+//! verdict gets here (review rv221 F1); the ROM keeps its Errata 84
+//! reading, resuming the rest of the body at the trail's next turn, as
+//! defense in depth.
 
 use ldh_ir::ast::{Stmt, StmtKind, Suspended};
 
 use crate::error::{R, Unsupported};
-use crate::exec::{Exec, Flow, Running};
+use crate::exec::{Exec, Flow, Outcome, Running};
 use crate::memory::{OwnerId, TrailSlot, World};
 use crate::model::Model;
 use crate::trail::{Env, Frame, TrailLabel, Wait};
@@ -38,6 +43,13 @@ static OTHERS: Suspended = Suspended::Others;
 
 const IN_BRANCH: &str = "a `cut` in a `race` branch";
 const SEAMLESS: &str = "a `seamless` `goto` in a cut's body";
+
+/// What [`Unsupported`](crate::error::Unsupported) names for a cut body
+/// that waits: a body is its trail's proc body (04 §7), which never
+/// waits, so D-CUT-BODY-WAITS refuses it and only an unchecked tree
+/// reaches the stop.
+pub(crate) const BODY_WAITS: &str =
+    "a cut body that waits, which D-CUT-BODY-WAITS refuses (a checker defect)";
 
 /// A cut that has issued: whose, the statement, the tick it issued, and
 /// the ticks its clock has stood still.
@@ -209,6 +221,7 @@ fn run_body<'a>(model: &Model<'a>, world: &mut World<'a>, cut: Cutting<'a>) -> R
         return Ok(());
     };
     let generation = crate::replaced::incarnation(world, owner);
+    let at = crate::model::origin_text(model.program, &cut.stmt.origin);
     let ran = in_tasks(&mut trail.frames, &mut trail.env, 0, &mut |env, base| {
         let mut frames = vec![Frame::block(cut.body(), env.slots.len())];
         let mut exec = Exec {
@@ -219,7 +232,16 @@ fn run_body<'a>(model: &Model<'a>, world: &mut World<'a>, cut: Cutting<'a>) -> R
             running: Running::Body,
             tear: crate::trail::Opted::default(),
         };
-        exec.run(&mut frames, env, base).map(|_| ())
+        exec.run(&mut frames, env, base).and_then(|out| match out {
+            // The body's run ended by waiting: a cut body never waits
+            // (04 §7), so the checker refused it (D-CUT-BODY-WAITS), and
+            // only a forced verdict gets here. Before the stop, the
+            // outcome was mapped to `()` and the rest of the body was
+            // silently dropped, where the ROM ran it at the trail's next
+            // turn (patterns.md Errata 84).
+            Outcome::Waiting(_) => Err(Unsupported::new(BODY_WAITS, at).into()),
+            _ => Ok(()),
+        })
     });
     let in_branch = ran.is_none();
     let mut out = ran.unwrap_or(Ok(()));
@@ -240,7 +262,6 @@ fn run_body<'a>(model: &Model<'a>, world: &mut World<'a>, cut: Cutting<'a>) -> R
     } else if let Some(o) = world.owner_mut(owner) {
         *o.trail(label) = TrailSlot::Active(trail);
     }
-    let at = crate::model::origin_text(model.program, &cut.stmt.origin);
     if in_branch {
         return Err(Unsupported::new(IN_BRANCH, at).into());
     }

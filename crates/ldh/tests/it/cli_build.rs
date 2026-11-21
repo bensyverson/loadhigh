@@ -86,7 +86,8 @@ fn build_writes_the_rom_its_sym_and_its_layout_map() {
 /// `ldh ir` gives it; nothing is built. (fixtures/programs/plat.ldh was
 /// this game until leaf nKrsTG lowered `race`; then a `par`, until leaf V2ggwo
 /// lowered it; a named `suspend`, until leaf V2ggwo's races65 lowered it;
-/// a `race` in a task is still refused.)
+/// a `race` in a task, until leaf L8yS5B lowered it; a `cut` in a `race`
+/// branch is still refused.)
 #[test]
 fn build_refuses_a_game_the_backend_does_not_lower_yet() {
     let Some(bin) = gbcli() else {

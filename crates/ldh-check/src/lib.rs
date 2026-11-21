@@ -45,6 +45,7 @@ mod constant_ops;
 #[doc(hidden)]
 pub mod core_lang;
 mod counts;
+mod cut_waits;
 mod dead_kinds;
 mod decl_calls;
 mod decl_checks;
@@ -187,7 +188,8 @@ impl Checked<'_> {
 /// handle of two tilesets (tile_handles.rs), a stored template's holes
 /// (stored_templates.rs), a scene's field named by an actor that can be
 /// live in another scene (scene_current.rs), a field reached through an
-/// unnarrowed optional reference (optional_flow.rs), and the checks of
+/// unnarrowed optional reference (optional_flow.rs), a statement that
+/// waits in a `cut` body (cut_waits.rs), and the checks of
 /// declarations alone (decl_checks.rs).
 /// Out of line: each temporary in `check`'s own frame sits under every
 /// pass's recursion (project/gotchas.md).
@@ -223,6 +225,7 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> (Vec<Diagnostic>, Vec<Actor
     out.extend(optional_flow::check(program));
     out.extend(every_zero::check(program.files));
     out.extend(loop_exits::check(program.files));
+    out.extend(cut_waits::check(program.files));
     out.extend(decl_checks::check(program));
     out.extend(array_rule::check(program));
     (out, actor_uses)

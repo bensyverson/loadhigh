@@ -47,6 +47,7 @@ mod core_resolve;
 mod core_resolve_oracle;
 mod cut_fixes;
 mod cut_over;
+mod cut_waits;
 mod decl_post_pass;
 mod declared_events;
 mod default_effects;

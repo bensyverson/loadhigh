@@ -2,7 +2,8 @@
 
 A tick is one frame: one input sample and one run of the logic. A script
 runs until it reaches a wait, and goes on from there in a later tick. Waits
-may stand in any script, handler or task, never in a fn or proc.
+may stand in any script, handler or task, never in a fn, a proc or a
+cut body.
 
   wait 30                  30 ticks (half a second at 60 a second)
   wait until hp == 0       until the test holds; 0 ticks if it holds now
@@ -56,5 +57,5 @@ proc play_done() { text "DONE" at (8, 10) }
 start Play
 ```
 
-Codes: D-WAIT-ZERO, D-LOOP-WITHOUT-WAIT, D-RACE-BRANCH-NEVER-WAITS, D-FINALLY-EFFECT, L-HANDLER-WAITS
+Codes: D-WAIT-ZERO, D-LOOP-WITHOUT-WAIT, D-RACE-BRANCH-NEVER-WAITS, D-FINALLY-EFFECT, D-CUT-BODY-WAITS, L-HANDLER-WAITS
 See also: scripts, events, traps
