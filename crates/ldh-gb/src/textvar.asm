@@ -55,8 +55,7 @@ DEF VB_W EQU wVarType + 184     ; the letter's width
 DEF VB_ROWS EQU wVarType + 185  ; dw its rows
 DEF VB_T0 EQU wVarType + 187    ; the tiles it touches, first
 DEF VB_T1 EQU wVarType + 188    ; and last
-DEF VB_MH EQU wVarType + 189    ; its mask in its first tile
-DEF VB_ML EQU wVarType + 190    ; and in the next (0: it stays in one)
+; wVarType + 189 and + 190 are spare.
 DEF VB_RPEN EQU wVarType + 191  ; the pen as the buffer is redrawn
 DEF VB_NL EQU wVarType + 192    ; the lines the step types
 
@@ -107,10 +106,12 @@ VtBegin:
 	ld [wTwCur + TW_COL], a
 VtClear:
 	ld hl, VB_BUF
-	ld b, VT_TILES * 8
+	ld b, VT_TILES
 	xor a
 .zero
+	REPT 8
 	ld [hl+], a
+	ENDR
 	dec b
 	jr nz, .zero
 	ld a, [wTwState]
@@ -306,6 +307,11 @@ VtGlyph:
 ; (vartype.rs ▸ draw). A line's buffer starts blank and its pen only moves
 ; right, so the columns from the pen on are blank: replacing the glyph's
 ; own columns is ORing its rows in, and a blank row draws nothing.
+;
+; Each of the pen's 8 offsets in its tile has its own drawer (VtDrawAt),
+; entered once a letter, its turn and masks fixed: no loop turns a row.
+; The tile after the pen's is blank too, so a row's spill is stored, not
+; ORed, and a glyph that stays in its tile skips it.
 VtDraw:
 	ld b, a
 	ld a, [VB_W]
@@ -313,69 +319,98 @@ VtDraw:
 	ret z
 	ld a, b
 	and 7
-	ld c, a                 ; C = the pen within its tile
-	ld a, $FF
-	jr z, .masked
-	ld e, c
-.mask
-	srl a
-	dec e
-	jr nz, .mask
-.masked
-	ld [VB_MH], a           ; what a row turned right by C keeps in its tile
-	cpl
-	ld [VB_ML], a           ; and what it spills into the next
+	add a
+	add LOW(VtDrawAt)
+	ld l, a
+	adc HIGH(VtDrawAt)
+	sub l
+	ld h, a
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+	push hl                 ; the drawer, which the ret below enters
 	ld a, b
 	and $F8
-	ld e, a
-	ld d, 0
-	ld hl, VB_BUF
-	add hl, de              ; HL = the pen's tile's first row
+	add LOW(VB_BUF)
+	ld l, a
+	adc HIGH(VB_BUF)
+	sub l
+	ld h, a                 ; HL = the pen's tile's first row
 	ld a, [VB_ROWS]
 	ld e, a
 	ld a, [VB_ROWS + 1]
-	ld d, a
+	ld d, a                 ; DE = the glyph's rows
 	ld b, 8
-.row
+	ret
+
+VtDrawAt:
+	dw VtDraw0, VtDraw1, VtDraw2, VtDraw3
+	dw VtDraw4, VtDraw5, VtDraw6, VtDraw7
+
+; A turned right by \1 (0 to 7), the shortest way.
+MACRO VT_TURN
+	IF (\1) == 4
+		swap a
+	ELIF (\1) < 4
+		REPT \1
+			rrca
+		ENDR
+	ELSE
+		REPT 8 - (\1)
+			rlca
+		ENDR
+	ENDC
+ENDM
+
+; The drawer for a pen \1 (1 to 7) pixels into its tile. In: HL = the
+; tile's first row, DE = the glyph's rows, B = 8.
+MACRO VT_DRAWER
+VtDraw\1:
+.left\@
 	ld a, [de]
 	inc de
-	and a
-	jr z, .next
-	push bc
-	inc c
-	jr .turn
-.rot
-	rrca
-.turn
-	dec c
-	jr nz, .rot
-	ld b, a                 ; B = the row turned right by the pen's offset
-	ld a, [VB_MH]
-	and b
+	VT_TURN \1
+	and $FF >> (\1)
 	or [hl]
-	ld [hl], a
-	ld a, [VB_ML]
-	and b
-	jr z, .kept
-	ld b, a
-	push hl
-	ld a, l
-	add 8
-	ld l, a
-	jr nc, .near
-	inc h
-.near
-	ld a, b
-	or [hl]
-	ld [hl], a
-	pop hl
-.kept
-	pop bc
-.next
-	inc hl
+	ld [hl+], a
 	dec b
-	jr nz, .row
+	jr nz, .left\@
+	ld a, [VB_W]
+	cp 9 - (\1)
+	ret c                   ; it stays in its tile
+	ld a, e
+	sub 8
+	ld e, a
+	jr nc, .back\@
+	dec d
+.back\@
+	ld b, 8                 ; HL = the next tile's first row
+.right\@
+	ld a, [de]
+	inc de
+	VT_TURN \1
+	and LOW(~($FF >> (\1)))
+	ld [hl+], a
+	dec b
+	jr nz, .right\@
 	ret
+ENDM
+
+; At a tile's left edge the whole tile is blank: the rows are stored.
+VtDraw0:
+	ld a, [de]
+	inc de
+	ld [hl+], a
+	dec b
+	jr nz, VtDraw0
+	ret
+	VT_DRAWER 1
+	VT_DRAWER 2
+	VT_DRAWER 3
+	VT_DRAWER 4
+	VT_DRAWER 5
+	VT_DRAWER 6
+	VT_DRAWER 7
 
 ; A = what the letter (VB_W at the pen) adds to the step's charge (vartype.rs
 ; ▸ cost); its tiles into VB_T0 and VB_T1.
@@ -609,43 +644,62 @@ VtFlush:
 	jr VtQueue
 
 ; C = a tile of the line: its 16 bytes of tile data queued, ink in both
-; bit planes (shade 3, as the interpreter draws ink).
+; bit planes (shade 3, as the interpreter draws ink): the record
+; QAppendEntry makes for 16 bytes (a tile's never cross a page, so
+; TextQueue's is one entry), written from the buffer without wTextBuf.
+; BC kept.
 VtTile:
+	call TwFlags
+	bit 0, a
+	call nz, TearOptIn
+	ld a, REC_ENTRY + 16
+	call QReserve           ; HL = the tail; BC, DE kept
+	ld a, LOW(EntryCheck)
+	ld [hl+], a
+	ld a, HIGH(EntryCheck)
+	ld [hl+], a
+	ld a, 16 + DRAIN_E
+	ld [hl+], a             ; the charge
+	call AddCharge
+	ld a, 16
+	ld [hl+], a             ; padlen
+	ld a, [VB_OWN]
+	add c
+	swap a
+	ld d, a
+	and $F0
+	ld [hl+], a
+	ld a, d
+	and $0F
+	or $80
+	ld [hl+], a             ; the destination, $8000 + 16 × the tile
+	ld a, LOW(CopyEven0 - 5 * 8)
+	ld [hl+], a
+	ld a, HIGH(CopyEven0 - 5 * 8)
+	ld [hl+], a             ; the copier, for 16 bytes
 	ld a, c
 	add a
 	add a
 	add a
+	add LOW(VB_BUF)
 	ld e, a
-	ld d, 0
-	ld hl, VB_BUF
-	add hl, de
-	ld de, wTextBuf
-	ld b, 8
-.row
-	ld a, [hl+]
-	ld [de], a
+	adc HIGH(VB_BUF)
+	sub e
+	ld d, a                 ; DE = the tile's rows
+	REPT 8
+	ld a, [de]
 	inc de
-	ld [de], a
-	inc de
-	dec b
-	jr nz, .row
-	ld a, e
-	ldh [hTextPtr], a
-	ld a, d
-	ldh [hTextPtr + 1], a
-	ld a, [VB_OWN]
-	add c
-	ld l, a
-	ld h, 0
-	add hl, hl
-	add hl, hl
-	add hl, hl
-	add hl, hl
+	ld [hl+], a
+	ld [hl+], a
+	ENDR
+	ld a, l
+	ldh [hQTail], a
 	ld a, h
-	add $80
-	ld b, a
-	ld c, l                 ; BC = $8000 + 16 × the tile
-	; fall through
+	ldh [hQTail + 1], a
+	ld hl, hPendingCount
+	inc [hl]
+	ret
+
 ; BC = where wTextBuf's bytes go: queued, the group opted in to tearing
 ; when the site's writes are.
 VtQueue:

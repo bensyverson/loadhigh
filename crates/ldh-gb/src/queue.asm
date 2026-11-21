@@ -762,6 +762,8 @@ ENDC
 
 ; In: DE = destination, HL = source, B = length (1 to 128, within one
 ; page). Out: DE and HL past the bytes queued; B kept.
+; textvar.asm's VtTile writes this record for a 16-byte tile itself, so a
+; change to the record's layout changes it too.
 QAppendEntry:
 	push hl                 ; the source
 	ld a, b

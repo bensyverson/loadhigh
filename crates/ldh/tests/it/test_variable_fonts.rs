@@ -126,6 +126,49 @@ fn a_say_in_a_variable_font_at_max_agrees_on_both() {
     );
 }
 
+/// Leaf HEMi8c (06 Revisions 1173 and 1210): `speed max` in a narrow font,
+/// about 13 letters to a tick, fits the frame on the ROM. Sixteen words of
+/// `HIHIHI`, paged by A every 10 ticks: no tick overruns.
+#[test]
+fn a_variable_font_at_max_fits_the_frame() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = game("measure");
+    let text = vec!["HIHIHI"; 16].join(" ");
+    let source = format!(
+        "game F {{ target: dmg, edition: 1 }}
+font talk variable from \"assets/fonts/talk.yaff\"
+scene S {{
+  messages rows 2 at row 16 font talk
+  loop {{
+    await say \"{text}\" speed max
+  }}
+}}
+start S
+"
+    );
+    std::fs::write(dir.join("f.ldh"), source).unwrap();
+    let keys: Vec<String> = (1..10)
+        .flat_map(|i| [format!("A@{}", 10 * i), format!("-A@{}", 10 * i + 1)])
+        .collect();
+    let o = Command::new(env!("CARGO_BIN_EXE_ldh"))
+        .args(["measure", "f.ldh", "--logic-ticks", "100", "--json"])
+        .args(["--keys", &keys.join(" ")])
+        .current_dir(&dir)
+        .env("LDH_GBCLI", &bin)
+        .output()
+        .unwrap();
+    let out = String::from_utf8_lossy(&o.stdout);
+    assert_eq!(o.status.code(), Some(0), "{out}");
+    let v: serde_json::Value =
+        serde_json::from_str(out.trim()).unwrap_or_else(|e| panic!("{e}: {out}"));
+    let scene = &v["result"]["scenes"][0];
+    assert_eq!(scene["overran"], 0, "{v}");
+    assert!(scene["worst"]["m"].as_u64().unwrap() < 17_556, "{v}");
+}
+
 /// Twelve words of 24 px: five to a 144 px line, so two pages of a two-row
 /// box, the second of one line.
 const WORDS: &str =
