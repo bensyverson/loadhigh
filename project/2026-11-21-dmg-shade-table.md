@@ -42,6 +42,8 @@ shade #346856 darkgray
 shade #f80 lightgray
 ```
 
+> **Confirmed by Ben (2026-11-21):** the named shades stay ("okay, sounds good! We can stick to the named shades"), not `shade #f80 2`.
+
 `shade` becomes a contextual keyword at an item's start only, so it stays free as a name everywhere else (02 ▸ contextual keywords). The color is hex only (`#rgb` or `#rrggbb`): a gray already is its shade. Both checkers report:
 - a color pinned twice, after RGB555 truncation (09 ▸ the table's truncation rule), as **D-SHADE-TWICE**, a new code, at the second pin, naming the first;
 - a shade that is not one of the four grays, as D-UNKNOWN-NAME with the nearest gray, as a palette color is (question 148);
