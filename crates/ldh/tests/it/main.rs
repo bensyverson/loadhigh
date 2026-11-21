@@ -62,6 +62,7 @@ mod rv206_probes;
 mod rv210_fixes;
 mod rv210_probes;
 mod rv220_probes;
+mod rv225_probes;
 mod rv227_probes;
 mod shot_holds;
 
