@@ -62,6 +62,7 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, today: Today<'_>
     elab.number_events();
     elab.second_manifests(&core);
     elab.manifest_fonts();
+    elab.variable_game_fonts();
     let (mut prog, field_gaps) =
         super::program_decls::skeleton(&decls, &core, &elab.events, &elab.event_ids);
     let gaps = super::program_facts::fill(files, &decls, &mut prog);

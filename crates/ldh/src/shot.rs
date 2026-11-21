@@ -38,16 +38,40 @@ pub fn root(path: &str) -> PathBuf {
     }
 }
 
-/// The art of the game at `path`, whose accepted typed AST is `typed`,
-/// converted by gbcli; a game with none, or one the checker refused (which
-/// does not run), needs no gbcli.
-pub fn art(path: &str, typed: Option<&Program>) -> Result<Art, CliError> {
-    art_for(&crate::build::gbcli(), path, typed, "--shot")
+/// The art of the game at `path`, checked as `checked`, converted by
+/// gbcli; a game with none, or one the checker refused (which does not
+/// run), needs no gbcli.
+pub fn art(path: &str, checked: &ldh_check::Checked<'_>) -> Result<Art, CliError> {
+    art_for(&crate::build::gbcli(), path, checked, "--shot")
 }
 
 /// [`art`] converted by the gbcli at `binary`, for `purpose`, which its
-/// errors name (`--shot`, `ldh build`).
+/// errors name (`--shot`, `ldh build`). Every literal drawn in a declared
+/// font is then checked against the glyphs converted: one the font lacks
+/// is `check_failed` with D-FONT-MISSING-GLYPH (08 Revision 1141), so
+/// every verb that converts the art reports it.
 pub fn art_for(
+    binary: &Path,
+    path: &str,
+    checked: &ldh_check::Checked<'_>,
+    purpose: &str,
+) -> Result<Art, CliError> {
+    let art = converted(binary, path, checked.runnable(), purpose)?;
+    if let Some(typed) = checked.runnable() {
+        let mut fonts = ldh_assets::fonts(typed, &art);
+        fonts.extend(ldh_assets::variable_fonts(typed, &art));
+        let missing = ldh_check::missing_glyphs(checked, &fonts);
+        if let Some(first) = missing.first() {
+            let remedy = first.remedy.clone().unwrap_or_default();
+            return Err(crate::game::check_failed(path, &missing, remedy));
+        }
+    }
+    Ok(art)
+}
+
+/// The art of the accepted program `typed` at `path`, converted by the
+/// gbcli at `binary` for `purpose`.
+fn converted(
     binary: &Path,
     path: &str,
     typed: Option<&Program>,
@@ -131,11 +155,11 @@ pub fn placement_for(
     let (art, purpose) = match art {
         Some(art) => (art, "--shot"),
         None if typed.assets.iter().any(|a| !a.parts.is_empty()) => {
-            converted = art_for(&crate::build::gbcli(), path, Some(typed), PARTED)?;
+            converted = art_for(&crate::build::gbcli(), path, checked, PARTED)?;
             (&converted, PARTED)
         }
         None if has_variable_font(typed) => {
-            converted = art_for(&crate::build::gbcli(), path, Some(typed), VARIABLE)?;
+            converted = art_for(&crate::build::gbcli(), path, checked, VARIABLE)?;
             (&converted, VARIABLE)
         }
         None => return Ok(ldh_interp::Placement::default()),

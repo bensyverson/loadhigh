@@ -26,6 +26,7 @@ mod cli_warnings;
 mod dead_kinds;
 mod fixtures;
 mod fmt_writes;
+mod font_missing_glyph;
 mod fuzz;
 mod measure_cut_wait;
 mod measure_display_off;

@@ -741,7 +741,7 @@ catalog! {
     VariableFontFixedOnly = "D-VARIABLE-FONT-FIXED-ONLY", Never,
         "{stmt} is in {place}; {rule}, and {font} is variable",
         "draw it in a fixed font: font {fixed} fixed",
-        [("stmt", "text \"LIVES\" at (1, 0)"), ("place", "hud bottom 2's rows"), ("rule", "HUD text takes a fixed font"), ("font", "talk"),
+        [("stmt", "text \"LIVES\" at (1, 16)"), ("place", "hud bottom 2's rows"), ("rule", "HUD text takes a fixed font"), ("font", "talk"),
          ("fixed", "digits")];
     SpeedFixedFont = "D-SPEED-FIXED-FONT", Never,
         "{stmt} has speed {speed}, but it draws in fixed font {font}, which draws at once",

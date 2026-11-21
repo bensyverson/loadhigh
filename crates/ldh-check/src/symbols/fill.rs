@@ -170,6 +170,14 @@ impl<'a> Symbols<'a> {
                     self.double_maps.insert(name);
                 }
             }
+            // The width word, never the name (review rv107 F2).
+            ItemKind::Font => match item.font_width().map(|w| w.text) {
+                Some("variable") => {
+                    self.variable_fonts.insert(name);
+                }
+                Some("fixed") => self.fixed_fonts.push(name),
+                _ => {}
+            },
             ItemKind::Table => {
                 if let Some(row) = item.table_type() {
                     let rows = item.table_rows();

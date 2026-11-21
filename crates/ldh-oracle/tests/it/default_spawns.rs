@@ -235,14 +235,14 @@ proc shout() -> u8 {
   return heard
 }
 scene S {
+  w: u8 = shout()
+  x: u8 = w + heard
   on ping {
     heard += 1
     for k in ks {
       kill k
     }
   }
-  w: u8 = shout()
-  x: u8 = w + heard
   loop { yield }
 }
 start S

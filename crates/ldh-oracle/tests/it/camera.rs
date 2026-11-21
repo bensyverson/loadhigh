@@ -120,8 +120,8 @@ scene Wide {
 }
 scene Bare {
   hud top 1
-  text "HUD" at (0, 0) on fixed
   n: u8 = 0
+  text "HUD" at (0, 0) on fixed
   loop {
     n += 1
     camera.x += 7

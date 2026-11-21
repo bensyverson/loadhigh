@@ -493,12 +493,13 @@ fn row_kill_takes_an_actor_reference() {
 
 // Row 22: text, say, dialog, menu, fade, as 04 §7 types each: a text
 // `Exactly(text)`, `at` two `u8` tile coordinates, fade and speed counts
-// `Unsigned`.
+// `Unsigned`. A `speed` is a variable font's (D-SPEED-FIXED-FONT in the
+// game font, 08 Revision 1140), so the text names one.
 
 #[test]
 fn row_presentation_operands_are_typed_as_04_7_types_them() {
     let t = typed(
-        "scene S {\n  text \"Hi\" at (1, 2) speed 3\n  await say \"Hello\" speed 2\n  await fade in 8\n  let c = await menu [\"A\", \"B\"] at (6, 10) wrap\n}",
+        "font talk variable\nscene S {\n  text \"Hi\" at (1, 2) font talk speed 3\n  await say \"Hello\" speed 2\n  await fade in 8\n  let c = await menu [\"A\", \"B\"] at (6, 10) wrap\n}",
     );
     for want in [
         "text \"Hi\" at (1u8, 2u8)",

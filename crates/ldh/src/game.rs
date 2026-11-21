@@ -39,27 +39,38 @@ pub fn check<'a>(path: &str, g: &'a Game) -> Result<Checked<'a>, CliError> {
     let GameCheck { report, checked } = g.check();
     let errors: Vec<_> = report
         .diagnostics
-        .iter()
+        .into_iter()
         .filter(|d| d.severity == ldh_diag::Severity::Error)
         .collect();
-    if let Some(first) = errors.first() {
-        let n = errors.len();
-        let s = if n == 1 { "" } else { "s" };
-        let p = &first.primary;
-        return Err(CliError::new(
-            ErrorCode::CheckFailed,
-            format!(
-                "{path} does not check: {n} error{s}; the first is {}:{}:{}: {}: {}",
-                p.file,
-                p.line,
-                p.col,
-                first.code.name(),
-                first.message
-            ),
+    if !errors.is_empty() {
+        return Err(check_failed(
+            path,
+            &errors,
             format!("ldh check {path} lists every error; a game runs once it checks"),
         ));
     }
     Ok(checked.expect("a game whose files all parse is checked"))
+}
+
+/// `check_failed` (exit 4) for the game at `path` and its `errors`, at
+/// least one, naming their count and the first, with `remedy`.
+pub fn check_failed(path: &str, errors: &[ldh_diag::Diagnostic], remedy: String) -> CliError {
+    let n = errors.len();
+    let s = if n == 1 { "" } else { "s" };
+    let first = &errors[0];
+    let p = &first.primary;
+    CliError::new(
+        ErrorCode::CheckFailed,
+        format!(
+            "{path} does not check: {n} error{s}; the first is {}:{}:{}: {}: {}",
+            p.file,
+            p.line,
+            p.col,
+            first.code.name(),
+            first.message
+        ),
+        remedy,
+    )
 }
 
 /// The key events of every `--keys` value, then of `--keys-file`'s text,

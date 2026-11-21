@@ -67,6 +67,7 @@ mod fit_literal;
 mod fit_typed;
 mod fixed_rows;
 mod flow;
+mod font_rules;
 mod forms;
 mod game_decl;
 pub(crate) use game_decl::EDITIONS;
@@ -273,6 +274,9 @@ pub(crate) struct Elab<'a, 's> {
     pub payload_quiet: HashSet<Origin>,
     /// Each record's barriers to `==`, found once (compare_barrier.rs).
     pub compare_memo: compare_barrier::Memo,
+    /// The font the manifest's `font:` names, found on the first text
+    /// that asks (font_rules.rs ▸ game_font).
+    pub game_font: std::cell::OnceCell<Option<&'a str>>,
     pub out: Output,
 }
 
@@ -312,6 +316,7 @@ impl<'a, 's> Elab<'a, 's> {
             arm_statement: None,
             payload_quiet: HashSet::new(),
             compare_memo: Default::default(),
+            game_font: std::cell::OnceCell::new(),
             out: Output::default(),
         }
     }

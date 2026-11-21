@@ -57,6 +57,7 @@ mod events;
 mod every_zero;
 mod exclusivity;
 mod expr;
+mod font_glyphs;
 mod global_writes;
 mod glyphs;
 mod held;
@@ -138,6 +139,7 @@ pub use check_sources::{
     check_sources, parse_game,
 };
 pub use effects::{Device, EffectFacts, Effects, Target, Waits};
+pub use font_glyphs::missing_glyphs;
 pub use program::{CheckedProgram, NodeKey, Resolution};
 pub use sources::{
     DirId, Entry, EntryKind, ListError, Listing, SOURCE_EXTENSION, file_name, is_source_name,
@@ -248,6 +250,9 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
     let (top_level, actor_uses) = top_level_checks(&program);
     diagnostics.extend(top_level);
     diagnostics.extend(counts::check(files));
+    // A field after a handler or the script (02 ▸ owner bodies), the rule
+    // `ldh fmt` refuses a file by too.
+    diagnostics.extend(files.iter().flat_map(ldh_syntax::member_order));
     diagnostics.extend(strings::check(files));
     diagnostics.extend(voices::check(
         &program,

@@ -49,7 +49,8 @@ pub(crate) fn judge_owned(code: Code) -> bool {
 /// D-BLIT-OUTSIDE-MAP, new; 08 Revision 240: D-TEXT-EQUALITY, new; 08 Revision 430:
 /// D-TEXT-TOO-LONG, new; 08 Revision 632: L-SFX-VOICE-OWNED, new, judged
 /// where the played name resolves; 08 Revision 851: D-HOLE-ROW-UNNAMED,
-/// new). The rest are the
+/// new; 08 Revision 1140: D-VARIABLE-FONT-FIXED-ONLY and
+/// D-SPEED-FIXED-FONT, new). The rest are the
 /// walk's last codes, whose typing was deleted (part 12 Revision 90): its
 /// reports of them are the elaborator's, the desugarer's and the
 /// resolver's now, each kept whatever else is reported. A CST post-pass
@@ -96,6 +97,8 @@ pub(crate) fn elaborator_only(code: Code) -> bool {
             | Code::FixedRowUndeclared
             | Code::HudOverlay
             | Code::SfxVoiceOwned
+            | Code::VariableFontFixedOnly
+            | Code::SpeedFixedFont
     )
 }
 

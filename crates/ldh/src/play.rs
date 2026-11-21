@@ -58,7 +58,7 @@ fn play(a: &PlayArgs, record_each: bool) -> Result<Played, CliError> {
     // Converted before the run, so a gbcli that is missing or refuses the
     // art stops it before any tick; the plan reads the typed AST.
     let art = match &a.shot {
-        Some(_) => Some(crate::shot::art(path, checked.runnable())?),
+        Some(_) => Some(crate::shot::art(path, &checked)?),
         None => None,
     };
     // A parted sprite's frames draw from its composed art, and its part

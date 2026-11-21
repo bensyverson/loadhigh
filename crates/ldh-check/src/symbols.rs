@@ -159,6 +159,11 @@ pub struct Symbols<'a> {
     pub sprite_looks: HashMap<&'a str, HashMap<&'a str, crate::parts::Look>>,
     /// The maps declared `double`, each with a read-only `pending`.
     pub double_maps: std::collections::HashSet<&'a str>,
+    /// The fonts declared `variable` (02 ▸ Fonts), which may not stand
+    /// where only a fixed font may (04 §7 ▸ Fonts in text).
+    pub variable_fonts: std::collections::HashSet<&'a str>,
+    /// The fonts declared `fixed`, in declaration order.
+    pub fixed_fonts: Vec<&'a str>,
     /// The tilesets the program declares (`tiles`; an `animtiles` is an
     /// asset of the same kind and no tileset), in declaration order:
     /// whether bare `map` names one (map_types.rs).

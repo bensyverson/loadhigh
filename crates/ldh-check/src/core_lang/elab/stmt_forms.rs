@@ -189,13 +189,23 @@ impl<'a> Elab<'a, '_> {
         let text = text?;
         self.text_bounds(&text, &x, &y)?;
         self.text_fixed_row(&text, &x, &y, layer)?;
+        let speed = speed?;
+        self.text_font_rules(&super::font_rules::TextParts {
+            node,
+            text: &text,
+            x: &x,
+            y: &y,
+            layer,
+            font: font_word.map(|w| w.text),
+            speed: speed.as_ref(),
+        })?;
         Ok(TextStmt {
             text,
             x,
             y,
             layer,
             font,
-            speed: speed?,
+            speed,
         })
     }
 

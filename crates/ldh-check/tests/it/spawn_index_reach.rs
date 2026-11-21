@@ -155,10 +155,10 @@ fn a_default_in_a_menu_item_or_option_is_followed() {
 
 #[test]
 fn a_default_in_a_texts_speed_is_followed() {
-    assert_eq!(
-        in_bonus("  text \"hi\" at (0, 0) speed Q().b\n"),
-        [NOT_IN_BONUS]
-    );
+    // A `speed` is a variable font's (D-SPEED-FIXED-FONT in the game font,
+    // 08 Revision 1140).
+    let src = coin("", "  text \"hi\" at (0, 0) font talk speed Q().b\n");
+    assert_eq!(all(&format!("{src}font talk variable\n")), [NOT_IN_BONUS]);
 }
 
 #[test]

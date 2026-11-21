@@ -54,10 +54,10 @@ proc probe(x: i8) {
   }
 }
 scene S allow tear {
+  k: i8 = 0
   spawn Peg(cell: Cell(x: 4, y: 1))
   spawn Box(cell: Cell(x: 1, y: 1)) in boxes
   spawn Box(cell: Cell(x: 2, y: 2)) in boxes
-  k: i8 = 0
   every frame {
     probe(k)
     any_m = any(Marked, it.cell.y == 2)

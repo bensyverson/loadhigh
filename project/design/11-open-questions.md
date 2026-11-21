@@ -4,6 +4,16 @@ Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md). This file lists
 
 ## Open
 
+### 970. Should `ldh check` convert a game's fonts to report D-FONT-MISSING-GLYPH? (found 2026-11-20, leaf `DdA39j`)
+
+09 ▸ Fonts says `ldh check` reports a glyph a declared font lacks, from gbcli's `assets` answer; 07 gives `check` "parse, type, effects, budgets that need no build", and `ldh check` today runs no gbcli. As built (08 Revision 1141), the rule is `ldh_check::missing_glyphs`, a pure function of the checked program and the converted fonts, and the verbs that already convert the art call it (`ldh build` and what builds, `ldh run --shot`, a run that converts for a variable font or a parted sprite). So `ldh check` passes a program whose text will show a blank where it meant a letter, and the first verb to say so is a build. That matters most for the Japanese and English game, whose text will meet kanji its font lacks. Options:
+
+- **(a) As built:** only the converting verbs report it; `ldh check` stays free of gbcli and of the art's files.
+- **(b) `ldh check` converts the fonts, and only the fonts,** when the program declares one, through gbcli's `assets` op (ldh-assets), and adds what `missing_glyphs` finds to its report; without gbcli it warns that the fonts were not checked and checks the rest. `ldh check` then needs gbcli for a game with fonts, and reads `assets/fonts/`.
+- **(c) As (b), behind a flag,** `ldh check --assets`, so the default check stays pure and an agent asks for the fonts when it edits text.
+
+**Recommendation: (b)**, as 09 designed it: the check an agent runs after every edit is where a missing glyph is cheapest to fix, a font conversion is fast, and a game with no font declared never starts gbcli. Until ruled, (a).
+
 ### 925. How does `ldh test --on rom` judge a test that reads an element of an array? (found 2026-11-20, leaf `h22o4w`) — ruled 2026-11-20
 
 > **Ruled 2026-11-20** ([rulings ▸ Hundred-eighteenth round](../2026-11-07-rulings-design-review.md)): (a), array leaves traced where the layout places some; an unplaced element read refused by name.

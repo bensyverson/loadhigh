@@ -257,7 +257,7 @@ pub fn lower_and_emit_from(
     // ROM draws what the interpreter's shot draws (09 ▸ How the language
     // references assets: a sprite without `from` reads
     // assets/sprites/<name>.png, and a missing file stops the build).
-    let art = crate::shot::art_for(gbcli, path, checked.runnable(), "ldh build")?;
+    let art = crate::shot::art_for(gbcli, path, checked, "ldh build")?;
     let parts = crate::shot::parts_for(checked.runnable(), &art, "ldh build")?;
     let (sheets, pictures, fonts) = match checked.runnable() {
         Some(typed) => (

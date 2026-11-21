@@ -365,6 +365,20 @@ fn a_field_after_a_handler_is_d_order_and_nothing_is_written() {
     assert_eq!(d[0].item.as_deref(), Some("actor A"));
 }
 
+/// The rule is the checker's (ldh_syntax::member_order, leaf gqE9yV), so a
+/// field after the script is refused too, naming the script.
+#[test]
+fn a_field_after_the_script_is_d_order_and_nothing_is_written() {
+    let src = "scene S {\n  wait 4\n  n: u8 = 0\n}\n";
+    let Err(FmtError::Diagnostics(d)) = format("a.ldh", src) else {
+        panic!("formatted a field after the script");
+    };
+    assert_eq!(d.len(), 1, "{d:#?}");
+    assert_eq!(d[0].code, Code::Order);
+    assert_eq!(d[0].message, "the script at :2 comes before field n at :3");
+    assert_eq!(d[0].item.as_deref(), Some("scene S"));
+}
+
 #[test]
 fn fields_then_handlers_then_the_script_is_not_d_order() {
     assert_canonical(

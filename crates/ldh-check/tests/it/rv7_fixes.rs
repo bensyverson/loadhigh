@@ -166,19 +166,28 @@ fn a_parts_enum_written_as_a_value_is_type_as_value() {
 
 // ---- M1: every integer literal's speed is counted -------------------------
 
+// A `speed` is a variable font's: in the game font it is
+// D-SPEED-FIXED-FONT (08 Revision 1140), so each text names a variable one.
+
 #[test]
 fn a_hex_speed_in_range_is_clean() {
-    clean("font f fixed\nscene Title {\n  text \"hi\" at (1, 2) speed 0x10\n  wait 1\n}\n");
+    clean(
+        "font f variable\nscene Title {\n  text \"hi\" at (1, 2) font f speed 0x10\n  wait 1\n}\n",
+    );
 }
 
 #[test]
 fn a_binary_speed_in_range_is_clean() {
-    clean("font f fixed\nscene Title {\n  text \"hi\" at (1, 2) speed 0b1\n  wait 1\n}\n");
+    clean(
+        "font f variable\nscene Title {\n  text \"hi\" at (1, 2) font f speed 0b1\n  wait 1\n}\n",
+    );
 }
 
 #[test]
 fn a_hex_speed_of_255_is_clean() {
-    clean("font f fixed\nscene Title {\n  text \"hi\" at (1, 2) speed 0xff\n  wait 1\n}\n");
+    clean(
+        "font f variable\nscene Title {\n  text \"hi\" at (1, 2) font f speed 0xff\n  wait 1\n}\n",
+    );
 }
 
 // ---- M2: D-BUILTIN-READONLY's remedy fits every built-in ------------------

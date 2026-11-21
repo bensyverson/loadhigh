@@ -11,10 +11,10 @@ line past 100 columns wrapped after an operator or a comma, blank lines
 run together. Comments, map literals, strings and the order of fields,
 handlers and the script stay as written. --check changes nothing, prints
 the files it would change and exits 1 if there is one. A file with a
-syntax error, or a field after a handler (D-ORDER), has its diagnostics
-printed, and then fmt writes no file at all: it rewrites a game only
-when it can format every file. Each file is replaced by a rename, so a
-write that fails leaves it as it was.
+syntax error, or a field after a handler or the script (D-ORDER), has its
+diagnostics printed, and then fmt writes no file at all: it rewrites a
+game only when it can format every file. Each file is replaced by a
+rename, so a write that fails leaves it as it was.
 
 CLASS
   act: rewrites the game's files; --check changes none

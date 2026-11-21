@@ -40,6 +40,7 @@ mod cst;
 mod error;
 mod keyword;
 mod lexer;
+mod member_order;
 mod parser;
 mod syntax_kind;
 mod template;
@@ -49,6 +50,7 @@ mod validate;
 pub use cst::{SyntaxElement, SyntaxNode};
 pub use keyword::{BUTTONS, RESERVED, is_reserved};
 pub use lexer::lex;
+pub use member_order::member_order;
 pub use syntax_kind::NodeKind;
 pub use token::{LexError, LexErrorKind, Token, TokenKind};
 
