@@ -46,6 +46,10 @@ impl<'a> Elab<'a, '_> {
     pub(super) fn text_font_rules(&mut self, t: &TextParts<'_, 'a>) -> Result<(), Reported> {
         let drawn = self.drawn_in(t.font);
         match drawn {
+            // A clause-less text draws in the game font, which the manifest's
+            // `font:` already refuses once; refusing each text too would
+            // report one mistake many times.
+            Drawn::Variable(_) if t.font.is_none() => Ok(()),
             Drawn::Variable(font) => {
                 if let Some(hole) = first_hole(t.text) {
                     return Err(self.hole_in_variable_font(t, hole, font));

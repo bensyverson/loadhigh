@@ -7,7 +7,8 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ldh_check::{SourceFile, SourcesReport};
-use ldh_ir::ast::AssetKind;
+use ldh_diag::{Code, Diagnostic};
+use ldh_ir::ast::{AssetKind, Program};
 use ldh_target::Target;
 
 use crate::error::CliError;
@@ -23,6 +24,11 @@ pub fn add_missing_glyphs(
     report: &mut SourcesReport,
 ) -> Result<(), CliError> {
     if report.has_errors() {
+        return Ok(());
+    }
+    // A cheap test before the load and the second check: no source
+    // mentions `font`, so none declares one.
+    if !sources.iter().any(|s| s.text.contains("font")) {
         return Ok(());
     }
     let game = crate::game::load(path, target)?;
@@ -41,6 +47,10 @@ pub fn add_missing_glyphs(
     // Fonts alone: no image is read.
     plan.manifest.images.clear();
     plan.images.clear();
+    let mut absent = absent_fonts(&checked, typed, &root, &mut plan);
+    if plan.is_empty() {
+        return finish(sources, report, absent);
+    }
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
@@ -50,14 +60,76 @@ pub fn add_missing_glyphs(
     let art = art.map_err(|e| error(e, "ldh check"))?;
     let mut fonts = ldh_assets::fonts(typed, &art);
     fonts.extend(ldh_assets::variable_fonts(typed, &art));
-    let missing = ldh_check::missing_glyphs(&checked, &fonts);
-    if missing.is_empty() {
+    absent.extend(ldh_check::missing_glyphs(&checked, &fonts));
+    finish(sources, report, absent)
+}
+
+/// Adds `found` to `report`, the whole in file then source order.
+fn finish(
+    sources: &[SourceFile],
+    report: &mut SourcesReport,
+    found: Vec<Diagnostic>,
+) -> Result<(), CliError> {
+    if found.is_empty() {
         return Ok(());
     }
-    report.diagnostics.extend(missing);
+    report.diagnostics.extend(found);
     let file_order = |name: &str| sources.iter().position(|s| s.name == name);
     report
         .diagnostics
         .sort_by_key(|d| (file_order(&d.primary.file), d.primary.start));
     Ok(())
+}
+
+/// Leaves out of `plan` each font whose file is absent, and returns
+/// D-ASSET-MISSING at each one's declaration: gbcli would stop on it with
+/// an io error instead (09 ▸ Fonts). A file that exists but is malformed
+/// stays in the plan, and gbcli's message stands.
+fn absent_fonts(
+    checked: &ldh_check::Checked<'_>,
+    typed: &Program,
+    root: &std::path::Path,
+    plan: &mut ldh_assets::Plan,
+) -> Vec<Diagnostic> {
+    let mut found = Vec::new();
+    let keep: Vec<bool> = plan
+        .fonts
+        .iter()
+        .zip(&plan.manifest.fonts)
+        .map(|(name, entry)| {
+            // The plan's own file, so this test and gbcli's read agree.
+            let file = std::path::Path::new(&entry.file);
+            if file.exists() {
+                return true;
+            }
+            let decl = typed
+                .assets
+                .iter()
+                .find(|a| a.kind == AssetKind::Font && &a.name == name);
+            let span = decl.and_then(|d| {
+                let f = checked.program.files.get(d.origin.file.0 as usize)?;
+                Some(f.span(d.origin.span.start as usize, d.origin.span.end as usize))
+            });
+            let Some(span) = span else { return true };
+            let rel = file
+                .strip_prefix(root)
+                .unwrap_or(file)
+                .display()
+                .to_string();
+            found.push(
+                Diagnostic::from_catalog(
+                    Code::AssetMissing,
+                    span,
+                    &[("kind", "font"), ("name", name), ("path", &rel)],
+                )
+                .expect("08's template, filled with its holes"),
+            );
+            false
+        })
+        .collect();
+    let mut it = keep.iter();
+    plan.manifest.fonts.retain(|_| *it.next().unwrap_or(&true));
+    let mut it = keep.iter();
+    plan.fonts.retain(|_| *it.next().unwrap_or(&true));
+    found
 }

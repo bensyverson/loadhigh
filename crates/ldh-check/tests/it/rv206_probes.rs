@@ -85,7 +85,6 @@ fn a_speed_on_text_in_a_variable_game_font_is_no_speed_refusal() {
 /// with a hole is a second D-VARIABLE-FONT-FIXED-ONLY beside the
 /// manifest's, for one mistake.
 #[test]
-#[ignore = "rv206 red probe"]
 fn a_variable_game_font_and_a_clauseless_template_report_how_many() {
     let src = format!(
         "game G {{ target: dmg, edition: 1, font: talk }}\n{}",
@@ -93,6 +92,26 @@ fn a_variable_game_font_and_a_clauseless_template_report_how_many() {
     );
     let got = codes(&src);
     assert_eq!(count(&got, FIXED_ONLY), 1, "{got:?}");
+}
+
+/// Under a variable game font a clause-less HUD-row text adds no second
+/// refusal; a text naming the variable font is still judged on its own.
+#[test]
+fn a_variable_game_font_judges_only_texts_that_name_a_font() {
+    let src = format!(
+        "game G {{ target: dmg, edition: 1, font: talk }}\n{}",
+        scene(
+            "  hud bottom 2\n",
+            "  text \"LIVES\" at (1, 16)\n  text \"N {score}\" at (1, 0) on bg font talk\n"
+        )
+    );
+    let got = codes(&src);
+    assert_eq!(count(&got, FIXED_ONLY), 2, "{got:?}");
+    assert!(
+        got.iter().any(|g| g.contains("the hole {score}")),
+        "{got:?}"
+    );
+    assert!(!got.iter().any(|g| g.contains("LIVES")), "{got:?}");
 }
 
 /// The font and the game manifest declared in another file of the game.

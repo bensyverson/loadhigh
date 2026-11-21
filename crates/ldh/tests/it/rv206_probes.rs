@@ -128,7 +128,6 @@ fn a_refused_game_with_a_font_needs_no_gbcli() {
 /// remedied "check the path's permissions and the free disk space",
 /// rather than a diagnostic (08 has D-ASSET-MISSING for this).
 #[test]
-#[ignore = "rv206 red probe"]
 fn ldh_check_of_a_font_whose_file_is_missing() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli");
@@ -142,8 +141,66 @@ fn ldh_check_of_a_font_whose_file_is_missing() {
     .unwrap();
     let (code, out) = ldh(&d, &bin, None, &["check", "f.ldh"]);
     assert!(!out.contains("build_failed"), "exit {code:?}\n{out}");
-    assert!(
-        code == Some(0) || out.contains("D-ASSET-MISSING"),
-        "exit {code:?}\n{out}"
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains("D-ASSET-MISSING"), "{out}");
+    assert!(out.contains("f.ldh:2:"), "{out}");
+    assert!(out.contains("assets/fonts/talk.yaff"), "{out}");
+}
+
+/// One font present and one absent: the absent one is reported and the
+/// present one is still converted, so its missing glyph is too.
+#[test]
+fn an_absent_font_does_not_hide_the_present_ones_glyphs() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli");
+        return;
+    };
+    let d = dir("mixed");
+    std::fs::write(d.join("assets/fonts/talk.yaff"), TALK).unwrap();
+    std::fs::write(
+        d.join("f.ldh"),
+        "game F { target: dmg, edition: 1 }\nfont talk fixed\nfont gone fixed\nscene S {\n  text \"HI!\" at (0, 0) on bg font talk\n  text \"A\" at (0, 1) on bg font gone\n  loop { yield }\n}\nstart S\n",
+    )
+    .unwrap();
+    let (code, out) = ldh(&d, &bin, None, &["check", "f.ldh"]);
+    assert_eq!(code, Some(1), "{out}");
+    assert_eq!(out.matches("D-ASSET-MISSING").count(), 1, "{out}");
+    assert_eq!(out.matches("D-FONT-MISSING-GLYPH").count(), 1, "{out}");
+}
+
+/// A font file that exists but is malformed keeps gbcli's message.
+#[test]
+fn a_malformed_font_file_keeps_gbclis_message() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli");
+        return;
+    };
+    let d = dir("malformed");
+    std::fs::write(d.join("assets/fonts/talk.yaff"), "not a font\n").unwrap();
+    std::fs::write(
+        d.join("f.ldh"),
+        "game F { target: dmg, edition: 1 }\nfont talk fixed\nscene S {\n  text \"HI\" at (0, 0) on bg font talk\n  loop { yield }\n}\nstart S\n",
+    )
+    .unwrap();
+    let (code, out) = ldh(&d, &bin, None, &["check", "f.ldh"]);
+    assert_eq!(code, Some(4), "{out}");
+    assert!(!out.contains("D-ASSET-MISSING"), "{out}");
+}
+
+/// A game that mentions no font needs no gbcli.
+#[test]
+fn a_game_with_no_font_needs_no_gbcli() {
+    let d = dir("nofont");
+    std::fs::write(
+        d.join("f.ldh"),
+        "game F { target: dmg, edition: 1 }\nscene S {\n  loop { yield }\n}\nstart S\n",
+    )
+    .unwrap();
+    let (code, out) = ldh(
+        &d,
+        Path::new("/nonexistent/gbcli"),
+        None,
+        &["check", "f.ldh"],
     );
+    assert_eq!(code, Some(0), "{out}");
 }
