@@ -5,5 +5,6 @@ mod diff;
 mod fix;
 mod kept_meaning;
 mod rv214_probes;
+mod rv217_probes;
 mod support;
 mod text;
