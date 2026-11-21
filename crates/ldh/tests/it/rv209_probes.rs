@@ -310,13 +310,25 @@ scene S {
 }
 
 /// A 1 and 2 px font at `max`: about 8 tiles' share a tick is up to 60
-/// letters, past the frame at ~860 M a letter. 06 Revision 1210's opening
-/// says the typer "fits the frame now". Red: worst tick 20,742 M (118.1%),
-/// 36 of 99 ticks over.
+/// letters. Red at f796f401 (~860 M a letter): worst tick 20,742 M
+/// (118.1%), 36 of 99 ticks over; leaf K7Vfhz's VtRun (06 Revision 1230)
+/// brought it to 13,181 (75.1%).
 #[test]
-#[ignore = "red probe: rv209 F1"]
 fn rv209_a_one_pixel_font_at_max_fits_the_frame() {
-    let text = vec!["abababab"; 14].join(" ");
+    fits_the_frame("narrow", &vec!["abababab"; 14].join(" "));
+}
+
+/// Leaf K7Vfhz: the narrowest font, every letter 1 px (`a`), about 64
+/// letters a tick at `max`. Red at f796f401: worst tick 31,689 M (180.5%),
+/// 27 of 99 over.
+#[test]
+fn a_font_of_one_pixel_letters_at_max_fits_the_frame() {
+    fits_the_frame("ones", &vec!["a".repeat(20); 6].join(" "));
+}
+
+/// A box typing `text` at `max` in a loop, paged by A every 10 ticks, for
+/// 100 ticks under `ldh measure`: no tick overruns the frame.
+fn fits_the_frame(name: &str, text: &str) {
     let body = format!(
         "scene S {{
   messages rows 2 at row 16 font talk
@@ -337,7 +349,7 @@ start S
         .collect();
     let keys = keys.join(" ");
     let Some((code, out)) = ldh(
-        "narrow",
+        name,
         &ragged(),
         &src,
         &[

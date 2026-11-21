@@ -42,7 +42,7 @@ DEF VB_OWNER EQU wVarType + 168 ; dw the state whose line the buffer holds
 DEF VB_LEFT EQU wVarType + 170  ; the share left this step
 DEF VB_FREE EQU wVarType + 171  ; nonzero when nothing bounds the step
 DEF VB_SEG EQU wVarType + 172   ; 1 once the line queues in this step
-DEF VB_TILES EQU wVarType + 173 ; 1 once it touched a tile in this step
+DEF VB_EDGE EQU wVarType + 173  ; 8 × (VB_HI + 1) once it touched a tile in this step, else 0
 DEF VB_LO EQU wVarType + 174    ; the tiles touched, first
 DEF VB_HI EQU wVarType + 175    ; and last
 DEF VB_MFROM EQU wVarType + 176 ; the map cells newly reached, from
@@ -55,7 +55,8 @@ DEF VB_W EQU wVarType + 184     ; the letter's width
 DEF VB_ROWS EQU wVarType + 185  ; dw its rows
 DEF VB_T0 EQU wVarType + 187    ; the tiles it touches, first
 DEF VB_T1 EQU wVarType + 188    ; and last
-; wVarType + 189 and + 190 are spare.
+DEF VB_TP EQU wVarType + 187    ; dw VtRun's tile's first row (VB_T0 and VB_T1 are VtCost's, dead between its letters)
+DEF VB_FONT EQU wVarType + 189  ; dw the say's glyphs (VD_FONT)
 DEF VB_RPEN EQU wVarType + 191  ; the pen as the buffer is redrawn
 DEF VB_NL EQU wVarType + 192    ; the lines the step types
 
@@ -134,6 +135,7 @@ VtOwn:
 	ret z
 .redo
 	call VtClear
+	call VtFont
 	call VtLines
 	ld b, a
 	ld a, [wTwCur + TW_LINE]
@@ -269,8 +271,18 @@ VtDone:
 	xor a
 	ret
 
+; The say's glyphs (VD_FONT) into VB_FONT, for VtGlyph and VtRun.
+VtFont:
+	ld a, VD_FONT
+	call TwD
+	ld a, [hl+]
+	ld [VB_FONT], a
+	ld a, [hl]
+	ld [VB_FONT + 1], a
+	ret
+
 ; A = a letter's index in the line (VB_LET): its width and rows into VB_W
-; and VB_ROWS.
+; and VB_ROWS, from VB_FONT.
 VtGlyph:
 	ld e, a
 	ld d, 0
@@ -286,15 +298,13 @@ VtGlyph:
 	add hl, hl
 	add hl, hl
 	add hl, hl
-	add hl, de
-	ld d, h
-	ld e, l                 ; DE = 9 × the glyph
-	ld a, VD_FONT
-	call TwD
-	ld a, [hl+]
-	ld h, [hl]
+	add hl, de              ; HL = 9 × the glyph
+	ld a, [VB_FONT]
+	add l
 	ld l, a
-	add hl, de
+	ld a, [VB_FONT + 1]
+	adc h
+	ld h, a
 	ld a, [hl+]
 	ld [VB_W], a
 	ld a, l
@@ -412,6 +422,124 @@ VtDraw0:
 	VT_DRAWER 6
 	VT_DRAWER 7
 
+; The line's letters from HL on while each costs nothing (vartype.rs ▸
+; cost is 0): one that draws nothing, or one whose columns end by
+; VB_EDGE, inside the last tile the step touched, whose map cell is
+; reached. Such a letter changes nothing but the buffer, the pen and the
+; column, so neither VtCost nor VtType's bookkeeping runs for it. The pen
+; is past the step's last drawn letter, which ended in that tile, so the
+; letter starts 1 to 7 pixels into it and never spills: its rows, masked
+; to its width, are turned and ORed in, with no mask and no second tile.
+; In: HL = the letter, B = the line's letters from it (at least 1), C =
+; the pen, VB_EDGE nonzero. Out: B = the letters left, C = the pen; carry
+; when it stopped at one that costs, its width and rows in VB_W and
+; VB_ROWS.
+VtRun:
+	ld a, [VB_EDGE]
+	sub 8
+	add LOW(VB_BUF)
+	ld [VB_TP], a
+	ld a, HIGH(VB_BUF)
+	adc 0
+	ld [VB_TP + 1], a       ; the tile's first row, for the drawers
+.letter
+	ld a, [hl+]
+	push hl
+	ld l, a
+	ld h, 0
+	ld d, h
+	ld e, l
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	add hl, de              ; HL = 9 × the glyph
+	ld a, [VB_FONT]
+	add l
+	ld l, a
+	ld a, [VB_FONT + 1]
+	adc h
+	ld h, a
+	ld a, [hl+]             ; its width; HL = its rows
+	and a
+	jr z, .typed
+	add c
+	ld e, a                 ; E = the pen past it
+	ld a, [VB_EDGE]
+	cp e
+	jr c, .costs
+	ld a, c
+	ld c, e
+	ld d, h
+	ld e, l                 ; DE = its rows
+	and 7
+	add a
+	add LOW(VtRunAt)        ; VtRunAt is aligned: no carry
+	ld l, a
+	ld h, HIGH(VtRunAt)
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+	jp hl
+.typed                      ; each drawer jumps back here
+	pop hl
+	dec b
+	jr nz, .letter
+	ret                     ; nc: the drawer's last `or`, or the width's `and`, cleared it
+.costs
+	ld a, e
+	sub c
+	ld [VB_W], a
+	ld a, l
+	ld [VB_ROWS], a
+	ld a, h
+	ld [VB_ROWS + 1], a
+	pop hl
+	scf
+	ret
+
+; VtRun's drawer for a pen \1 (1 to 7) pixels into its tile. In: DE =
+; the glyph's rows.
+MACRO VT_RUNNER
+VtRun\1:
+	ld hl, VB_TP
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+	REPT 8
+		ld a, [de]
+		inc de
+		VT_TURN \1
+		or [hl]
+		ld [hl+], a
+	ENDR
+	jp VtRun.typed
+ENDM
+
+; Never entered (the pen is past the tile's left edge), but correct.
+VtRun0:
+	ld hl, VB_TP
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+	push bc
+	ld b, 8
+.row
+	ld a, [de]
+	inc de
+	or [hl]
+	ld [hl+], a
+	dec b
+	jr nz, .row
+	pop bc
+	jp VtRun.typed
+	VT_RUNNER 1
+	VT_RUNNER 2
+	VT_RUNNER 3
+	VT_RUNNER 4
+	VT_RUNNER 5
+	VT_RUNNER 6
+	VT_RUNNER 7
+
 ; A = what the letter (VB_W at the pen) adds to the step's charge (vartype.rs
 ; ▸ cost); its tiles into VB_T0 and VB_T1.
 VtCost:
@@ -432,7 +560,7 @@ VtCost:
 	srl a
 	srl a
 	ld [VB_T1], a
-	ld a, [VB_TILES]        ; the first tile the step has not touched
+	ld a, [VB_EDGE]         ; the first tile the step has not touched
 	and a
 	ld a, [VB_T0]
 	jr z, .first
@@ -486,7 +614,9 @@ VtCost:
 
 ; This step's letters (vartype.rs ▸ Typer::step): once the countdown has
 ; run out, the next one, or at `max` (and for ▼) as many as the share
-; holds; each line's writes queued as it ends or as the step does.
+; holds; each line's writes queued as it ends or as the step does. Past
+; the step's first drawn letter, the letters that cost nothing go through
+; VtRun, and only one that reaches a new tile or cell comes back here.
 VtType:
 	ld a, [wTwCur + VT_MORE]
 	and a
@@ -503,7 +633,8 @@ VtType:
 .go
 	xor a
 	ld [VB_SEG], a
-	ld [VB_TILES], a
+	ld [VB_EDGE], a
+	call VtFont
 	call TwFree
 	ld [VB_FREE], a
 	call TwLeft
@@ -526,14 +657,42 @@ VtType:
 	call VtFlush            ; the line is typed: its writes, then the next
 	xor a
 	ld [VB_SEG], a
-	ld [VB_TILES], a
+	ld [VB_EDGE], a
 	ld hl, wTwCur + TW_LINE
 	inc [hl]
 	ld a, VT_TEXT_PX
 	call VtBegin
 	jp .line
 .letter
+	ld c, a
+	ld a, [VB_EDGE]
+	and a
+	ld a, c
+	jr z, .glyph            ; the step has touched no tile yet
+	ld a, b
+	sub c
+	ld b, a                 ; the line's letters left, N − the column
+	ld a, [VB_LET]
+	add c
+	ld l, a
+	ld a, [VB_LET + 1]
+	adc 0
+	ld h, a
+	ld a, [wTwCur + VT_PEN]
+	ld c, a
+	call VtRun              ; the letters that cost nothing
+	push af
+	ld a, c
+	ld [wTwCur + VT_PEN], a
+	ld a, [VB_N]
+	sub b
+	ld [wTwCur + TW_COL], a
+	pop af
+	jp nc, .loop            ; the line is typed
+	jr .costed              ; the letter VtRun stopped at, VB_W and VB_ROWS its own
+.glyph
 	call VtGlyph
+.costed
 	call VtCost
 	ld b, a
 	ld a, [VB_FREE]
@@ -559,17 +718,20 @@ VtType:
 	ld [VB_MFROM], a
 	ld [VB_MTO], a
 .seg
-	ld a, [VB_TILES]
+	ld a, [VB_EDGE]
 	and a
 	jr nz, .hi
-	inc a
-	ld [VB_TILES], a
 	ld a, [VB_T0]
 	ld [VB_LO], a
 .hi
 	ld a, [VB_T1]
 	ld [VB_HI], a
 	ld b, a
+	inc a
+	add a
+	add a
+	add a
+	ld [VB_EDGE], a         ; at most 160: the pen ends a line by 152, ▼ by 160
 	ld a, [wTwCur + VT_MAPPED]
 	ld c, a
 	ld a, b
@@ -602,7 +764,7 @@ VtFlush:
 	ld a, [VB_SEG]
 	and a
 	ret z
-	ld a, [VB_TILES]
+	ld a, [VB_EDGE]
 	and a
 	jr z, .map
 	ld a, [VB_LO]
@@ -712,3 +874,9 @@ VtQueue:
 	call TearOptIn
 	pop bc
 	jp TextQueue
+
+SECTION "textvar.asm:@LINE@:drawers", ROM0, ALIGN[4]
+
+VtRunAt:
+	dw VtRun0, VtRun1, VtRun2, VtRun3
+	dw VtRun4, VtRun5, VtRun6, VtRun7
