@@ -1,4 +1,4 @@
-//! The layout map (06 ▸ The target seam; `spikes/s2/trace.md` ▸ Layout
+//! The layout map (06 ▸ The target seam; `project/design/trace.md` ▸ Layout
 //! file): each traced path at an absolute address with its type, the tick
 //! counter, the scene byte, the scene-start counter (`$measured`), each
 //! slot's kind byte, each pool's slots, each owner's trail records, and

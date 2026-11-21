@@ -101,7 +101,7 @@ fn rv74_an_edits_count_past_u16_is_refused() {
     );
 }
 
-/// `ram double` (spikes/s4/blocks.ldh's `map well … ram double`) is typed
+/// `ram double` (fixtures/parse/s4/blocks.ldh's `map well … ram double`) is typed
 /// as `double` alone: `MapStorage` has no room for both, so the typed AST
 /// says the map has no shadow, and the interpreter's `settile` stops on
 /// it as "not `ram`".

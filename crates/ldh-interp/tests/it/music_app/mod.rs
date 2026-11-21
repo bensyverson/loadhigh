@@ -5,8 +5,9 @@
 //! test blocks of its own. It checks clean, its test blocks pass, and a
 //! key script walks the four scenes pressing every button each gives,
 //! with the placement's tables given by the host as `ldh run` gives none
-//! (question 475). The band view's notes against spike S12's ROM are
-//! `scripts/music_s12_compare.py`'s, since S12's side needs gbcli.
+//! (question 475). The band view's notes were compared with spike S12's
+//! ROM by `scripts/music_s12_compare.py`, retired with that ROM on
+//! 2026-11-20 (05-kernel-sequencer ▸ It runs).
 
 use ldh_interp::{
     Control, Interp, Placement, STEPS_PER_TICK, TestOptions, TestOutcome, TraceShape,

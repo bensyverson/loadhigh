@@ -1,5 +1,5 @@
 ; Raster bands (04 §7 ▸ Raster bands; 06 ▸ Interrupts ▸ STAT handler, ▸
-; Band fill; spike S3(c)'s handler, spikes/s3/include/hwstat.inc). Each
+; Band fill; spike S3(c)'s handler, fixtures/roms/s7/include/hwstat.inc). Each
 ; scene's bands are one schedule (raster.rs): the screen cut at every
 ; band's range boundaries into stretches, each axis of a stretch taking
 ; the camera's scroll, one value (the page's byte at the stretch's first

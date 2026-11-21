@@ -1,5 +1,7 @@
 # Spike S2: the bit-exact oracle prototype and the numeric torture test
 
+> **Correction (2026-11-20, leaf `8XJh4q`):** the spike folders were retired (rulings ▸ Hundred-twenty-second round 7), so the commands below that run code or read data under `spikes/` no longer run on the current tree; check out a commit before 2026-11-20 to rerun them. The frozen traces and numeric vectors are a static set in `fixtures/traces/`, and `trace.md` is now `project/design/trace.md`.
+
 2026-11-07 · job leaf `2r5ADc` · risks R2, R13, R15 · criteria from [10 ▸ S2](design/10-risks-spikes.md), registered before the run and unchanged here.
 
 **Verdict.** The numeric and order cases pass end to end against SM83 code running on gbcli. R15 **fails as worded**: aim vectors miss 1/256 in all 12 configurations measured, and two paper-game constants are inexact. The Pong and platformer ROM comparison was **not run**, because it is pending S1's builds and layouts. The platformer interpreter side was **not built**. The trace format and boundary protocol are written down and were exercised on real ROMs.

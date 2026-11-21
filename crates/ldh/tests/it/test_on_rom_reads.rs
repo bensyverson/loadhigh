@@ -14,7 +14,7 @@ use ldh_interp::{Control, RomOutcome, STEPS_PER_TICK, TestOptions, TestReport, r
 use crate::rv102_probes::gbcli;
 
 /// Where the build reads the game's art from: Sokoban's tiles beside it.
-const ART_AT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../spikes/s4/g.ldh");
+const ART_AT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/sokoban/g.ldh");
 
 const GAME: &str = "game G { target: dmg, edition: 1 }
 sfx boop

@@ -1,5 +1,5 @@
 //! The test runner (07 ▸ `ldh test`; test_run.rs): each test statement's
-//! meaning as spike S2's driver gave it (`spikes/s2/plat_tests.py`), a
+//! meaning as spike S2's driver gave it (S2's retired `plat_tests.py`), a
 //! failing `expect` with both sides' values, the ROM-only statements, and
 //! a run that stops.
 

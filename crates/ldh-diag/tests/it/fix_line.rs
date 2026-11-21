@@ -1,5 +1,5 @@
 //! The edits a fix carries: how the text rendering's `fix:` line prints them
-//! (S6's tested format, `spikes/s6/diagnostics.md` ▸ The ten programs,
+//! (S6's tested format, `fixtures/diagnostics/s6/diagnostics.md` ▸ The ten programs,
 //! rendered) and what [`Diagnostic::with_fix`] refuses.
 
 use ldh_diag::text::{self, Color};

@@ -48,7 +48,6 @@ fn rv119_the_steady_backlog_is_bounded_on_the_interpreter() {
         program: "steady".into(),
         input: Input::from_json(&ticks(24)).unwrap(),
         layout: ldh_lower::layout_map(&lir),
-        rom: String::new(),
     };
     let backlog: Vec<u32> = interpret(&c, STEADY)
         .iter()

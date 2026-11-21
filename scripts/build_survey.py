@@ -3,7 +3,7 @@
 Every refusal of the lowering is `LowerError::Unsupported` ("the backend does
 not lower X yet", crates/ldh-lower/src/error.rs). Runs
 `crates/ldh-lower/examples/build_survey.rs` (the lowering only, no gbcli) over
-the inputs of scripts/untyped_survey.py: spikes/s4 and fixtures/programs, the
+the inputs of scripts/untyped_survey.py: fixtures/parse/s4 and fixtures/programs, the
 std modules, the help examples, the design parts' blocks (each checked alone,
 a duplicate counted once), fixtures/parse's programs, and every program with a
 typed AST that ldh-interp's tests check (their support's `check`, with

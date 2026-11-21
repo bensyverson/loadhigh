@@ -1,4 +1,4 @@
-//! Leaf 7IKhyR: spike S4's game 9 (spikes/s4/raster.ldh), built to a ROM
+//! Leaf 7IKhyR: spike S4's game 9 (fixtures/parse/s4/raster.ldh), built to a ROM
 //! and compared with the interpreter tick by tick, in its title scene (the
 //! water band, `WAVE` from std.bands' `sin`) and, past Start, its race (the
 //! road band, `segment_curve`'s walk of the `track` table, three rival
@@ -15,7 +15,7 @@ use crate::rv114_probes::must_agree;
 use crate::support::mutate;
 
 fn source() -> String {
-    std::fs::read_to_string(crate::support::repo().join("spikes/s4/raster.ldh")).unwrap()
+    std::fs::read_to_string(crate::support::repo().join("fixtures/parse/s4/raster.ldh")).unwrap()
 }
 
 /// 90 ticks, Start at tick 20 (into the race) and Up held from tick 30.

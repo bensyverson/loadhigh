@@ -2,7 +2,7 @@
 //! program) is spike S15's cast as Ben ruled it by ear (rulings ▸
 //! Eighty-fourth round 7), in the kernel's units: each of the fifteen
 //! `Inst`s here is read from the part and compared with the creature's line
-//! in `spikes/s15/audition/src/cast.asm`, so a mistranscription fails.
+//! in `fixtures/roms/s15/cast.asm`, so a mistranscription fails.
 //!
 //! The units differ in three places: S15's octave is `low` (pulse from C4,
 //! 36; the wave from C2, 12); a wave creature's three levels and stage ticks
@@ -11,7 +11,7 @@
 //! fields.
 
 const PART: &str = include_str!("../../../../project/design/05-kernel-sequencer.md");
-const ASM: &str = include_str!("../../../../spikes/s15/audition/src/cast.asm");
+const ASM: &str = include_str!("../../../../fixtures/roms/s15/cast.asm");
 
 #[derive(Debug, Clone, PartialEq)]
 enum Value {

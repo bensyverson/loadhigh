@@ -1,5 +1,5 @@
 {
-  "source": "spikes/s6/diagnostics.md",
+  "source": "fixtures/diagnostics/s6/diagnostics.md",
   "code": "D-REF-ACROSS-WAIT",
   "line": 21,
   "column": 5,

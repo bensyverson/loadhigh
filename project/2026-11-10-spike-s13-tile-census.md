@@ -1,5 +1,7 @@
 # Spike S13: the music app's tiles, counted (2026-11-10)
 
+> **Correction (2026-11-20, leaf `8XJh4q`):** the spike folders were retired (rulings ▸ Hundred-twenty-second round 7), so the commands below that run code or read data under `spikes/` no longer run on the current tree; check out a commit before 2026-11-20 to rerun them.
+
 The music app's two piano rolls need no tiles made at run time: every cell an edited roll can show is one of 91 fixed tiles. The band view and the creature view fit one scene together, at 163 of the background's 256 tiles as mocked. All five screens do not: they need about 700. So the app cannot be one scene whose screens are modes, as [05-kernel-sequencer.md](design/05-kernel-sequencer.md) ▸ Timing said, and the design has no way yet to change a sprite's pixels as the program runs, which flair needs. Ben ruled both the same day (open questions 91 and 92; ▸ The two questions). Leaf `uBdrg8`; the design is [2026-11-10-music-app-interface.md](2026-11-10-music-app-interface.md).
 
 This spike is a count and arithmetic. No ROM was built.

@@ -1,7 +1,7 @@
 //! `for (i, x) in arr` over an array (03 ▸ Arrays; leaf LWnTB7): `i` is
 //! each element's index, of `arr.Index`'s integer, and `x` the element, as
 //! `for (k, r) in t` binds a table's rows. Found by the RPG transcription
-//! (spikes/s4/rpg.ldh), whose battle walks `for (i, f) in foes`.
+//! (fixtures/parse/s4/rpg.ldh), whose battle walks `for (i, f) in foes`.
 
 use crate::support::{input, parse_clean, run};
 
@@ -35,7 +35,7 @@ start S
     assert_eq!(v["last"], 6);
 }
 
-/// `for (i, a) in pool` (04 ▸ 3; spikes/s4/raster.ldh's `show_rival`): `i`
+/// `for (i, a) in pool` (04 ▸ 3; fixtures/parse/s4/raster.ldh's `show_rival`): `i`
 /// counts the slots, so a free or killed slot is skipped and the next
 /// member keeps its own slot's number; `a` is the member, in slot order.
 #[test]

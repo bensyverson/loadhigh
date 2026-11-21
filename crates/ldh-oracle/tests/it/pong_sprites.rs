@@ -348,7 +348,6 @@ fn prerelease_pong_with_its_art_agrees_on_every_frozen_case() {
             program: c.program.clone(),
             input: c.input.clone(),
             layout: layout.clone(),
-            rom: c.rom.clone(),
         };
         let v = compare(
             &interpret(&shaped, &program_source(&c)),

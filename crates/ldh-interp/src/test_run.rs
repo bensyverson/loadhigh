@@ -1,7 +1,7 @@
 //! The test runner (07 ▸ `ldh test`): each `test` block run on the
 //! interpreter from power-on, in its scene when it names one, its own
 //! statements carried out between ticks (harness.rs), as spike S2's driver
-//! carried them out (`spikes/s2/plat_tests.py`).
+//! carried them out (S2's retired `plat_tests.py`).
 
 use ldh_check::Checked;
 use ldh_ir::ast::{Origin, TestDecl};

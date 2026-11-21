@@ -141,7 +141,7 @@ fn c_eq_back_is_told_to_write_c_is_back() {
 
 // ---- the corpus ---------------------------------------------------------------
 
-/// spikes/s4/round3-battle.ldh line 33 still reads `if act == back { return
+/// fixtures/parse/s4/round3-battle.ldh line 33 still reads `if act == back { return
 /// Action.Back }`, `act` a menu's result (a `Choice`). 04 ▸ Menus, Revision
 /// 36: "this read `if c == back`, which compares a union with `==`, refused
 /// since rulings ▸ Fortieth round 2 as D-UNION-EQUALITY, and names `back`, a
@@ -151,7 +151,7 @@ fn c_eq_back_is_told_to_write_c_is_back() {
 /// second half: `act == .Back` on a menu's result is silent too).
 #[test]
 fn the_corpus_compares_no_choice_with_eq() {
-    let file = include_str!("../../../../spikes/s4/round3-battle.ldh");
+    let file = include_str!("../../../../fixtures/parse/s4/round3-battle.ldh");
     assert!(
         !file.contains("act == back"),
         "round3-battle.ldh still compares a Choice with =="

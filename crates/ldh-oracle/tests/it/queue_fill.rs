@@ -86,7 +86,6 @@ fn a_whole_map_of_fills_drains_as_the_interpreters_clear_and_lands_every_cell() 
         program: name.into(),
         input,
         layout,
-        rom: String::new(),
     };
     let twin = ON_ROM.replace("text \"A\" at (0, 0)", "clear(bg)");
     let v = compare(&interpret(&c, &twin), &on_rom, &plan.scope(), "rom");

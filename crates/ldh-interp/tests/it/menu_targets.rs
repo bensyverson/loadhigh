@@ -3,7 +3,7 @@
 //! answered as a menu of those names is (question 497), the down entries
 //! left out; `.Pick(i)` gives `i`, the chosen entry's index in `arr`, and
 //! `start` and `disabled` name `arr`'s indexes too. Found by the RPG
-//! transcription (spikes/s4/rpg.ldh), whose FIGHT opens
+//! transcription (fixtures/parse/s4/rpg.ldh), whose FIGHT opens
 //! `menu targets foes axis horizontal`.
 
 use crate::waits::passes;

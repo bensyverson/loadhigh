@@ -111,7 +111,7 @@ fn sound_conversions_at_the_bounds() {
 #[test]
 fn sound_literals_at_ties_and_extremes() {
     // 127.998046875 is exactly 32767.5 256ths: away from zero is 32768,
-    // out of range (spikes/s2/ldh_num.py `literal` raises the same);
+    // out of range (S2's retired ldh_num.py `literal` raises the same);
     // -127.998046875 rounds to -32768, in range.
     assert!(fixed_literal("127.998046875", Fx).is_err());
     assert_eq!(fixed_literal("-127.998046875", Fx).unwrap().raw, -32768);

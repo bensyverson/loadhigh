@@ -1,6 +1,6 @@
 ## Overview
 
-LoadHigh (`ldh`) is a high-level language and Rust toolchain for making Game Boy (DMG/GBC) games, designed to be written by AI agents and read by people. A game is typed state plus scripts that wait across frames; the toolchain checks, interprets (playable before compiling) and compiles it to RGBDS assembly built and run by the sibling low-level kit [gbcli](../gbcli/), which is also the hardware side of the test oracle. The design phase ended with a go on 2026-11-09 ([conviction review](project/2026-11-09-conviction-review.md)); edition 1 is being implemented. The working verbs are `check`, `help`, `run`, `trace`, `test` (`--on rom|both`), `build`, `measure`, `budget` and `fmt`; Pong, the platformer, Sokoban and the scroller build to ROMs that agree with the interpreter on their tests, and R7 passes on the compiled toolchain. For what builds today and what doesn't, read the latest handoff in `project/` and `job orient`. The Python under `spikes/` and `scripts/` is prototype and analysis tooling, not the toolchain. The repo was named `gbhl` until 2026-11-07, and older dated docs still say so.
+LoadHigh (`ldh`) is a high-level language and Rust toolchain for making Game Boy (DMG/GBC) games, designed to be written by AI agents and read by people. A game is typed state plus scripts that wait across frames; the toolchain checks, interprets (playable before compiling) and compiles it to RGBDS assembly built and run by the sibling low-level kit [gbcli](../gbcli/), which is also the hardware side of the test oracle. The design phase ended with a go on 2026-11-09 ([conviction review](project/2026-11-09-conviction-review.md)); edition 1 is being implemented. The working verbs are `check`, `help`, `run`, `trace`, `test` (`--on rom|both`), `build`, `measure`, `budget` and `fmt`; Pong, the platformer, Sokoban and the scroller build to ROMs that agree with the interpreter on their tests, and R7 passes on the compiled toolchain. For what builds today and what doesn't, read the latest handoff in `project/` and `job orient`. The Python under `scripts/` is analysis tooling, not the toolchain; the example games are under `examples/`, and `spikes/` holds only spikes in progress. The repo was named `gbhl` until 2026-11-07, and older dated docs still say so.
 
 ## The suite
 
@@ -15,7 +15,7 @@ The toolchain is the Cargo workspace at the repo root, one crate per job under `
 - [README.md](README.md): what LoadHigh is and where things stand
 - [project/](project/): dated plans, findings and decisions
 - [scripts/README.md](scripts/README.md): the analysis tooling, script by script
-- [fixtures/README.md](fixtures/README.md): the spikes' outputs frozen as data the Rust crates must reproduce: format, provenance, and the command that regenerates them
+- [fixtures/README.md](fixtures/README.md): the spikes' outputs frozen as data the Rust crates must reproduce: format, provenance, and the command that regenerates what is not static
 
 Review baseline: 2026-11-09T00:00:00-06:00
 

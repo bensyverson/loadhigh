@@ -8,7 +8,7 @@ use crate::support::repo;
 // killed is refused by the checker ("s: Shot is held across wait 2, and
 // Shot can be killed"), so a `for` item cannot outlive its actor.
 
-/// Every corpus program (spikes/s4, fixtures/programs) that checks, and
+/// Every corpus program (fixtures/parse/s4, fixtures/programs) that checks, and
 /// what the lowering says of it: none may be refused by a refusal leaf
 /// Xzv78R or ups71l added (question 710's references, a `recycle`
 /// spawn, signed or fixed-point division, a four-byte product).
@@ -23,7 +23,7 @@ fn rv135_no_corpus_program_meets_the_new_refusals() {
         "K5's generation check",
     ];
     let mut hit = Vec::new();
-    for dir in ["spikes/s4", "fixtures/programs"] {
+    for dir in ["fixtures/parse/s4", "fixtures/programs"] {
         let mut paths: Vec<_> = std::fs::read_dir(repo().join(dir))
             .unwrap()
             .map(|e| e.unwrap().path())

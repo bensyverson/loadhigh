@@ -8,7 +8,7 @@ use ldh_interp::{Control, RomOutcome, STEPS_PER_TICK, TestOptions, TestReport, r
 
 use crate::rv102_probes::gbcli;
 
-const ART_AT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../spikes/s4/g.ldh");
+const ART_AT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/sokoban/g.ldh");
 
 /// The interpreter's run of `game`'s tests beside the ROM built from
 /// `rom_src`.

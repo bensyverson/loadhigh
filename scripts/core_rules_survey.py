@@ -5,7 +5,7 @@ For design part 12 and rulings ▸ Fifty-fourth round (conditions are bool; an
 D-NARROWING; an event whose emits pass only literals has a typed payload) and
 Fifty-fifth round 2's open "Unknown as poison" question. Runs
 `crates/ldh-check/examples/core_rules_survey.rs` over the same inputs as
-scripts/mixed_arith_survey.py (its `inputs()`: spikes/s4 and fixtures/programs,
+scripts/mixed_arith_survey.py (its `inputs()`: fixtures/parse/s4 and fixtures/programs,
 the std modules, the help examples, the design parts' blocks; each checked
 alone, a duplicate block counted once).
 

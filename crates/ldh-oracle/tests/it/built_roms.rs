@@ -109,7 +109,6 @@ pub fn built_trace_with(
         program: c.program.clone(),
         input: c.input.clone(),
         layout,
-        rom: c.rom.clone(),
     };
     Ok(Some((records, plan.scope(), shaped)))
 }

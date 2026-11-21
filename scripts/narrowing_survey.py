@@ -11,7 +11,7 @@ it lists candidates for a person to read, over-approximating, so a line it
 names may need no rewrite.
 
 Places searched: the Rust tests (`crates/*/tests`), the corpus
-(`fixtures/programs`, `spikes/s2/programs.py`, `spikes/s4`, `fixtures/parse/s4`),
+(`fixtures/programs`, `fixtures/parse/s4`, `examples`),
 the std modules (`crates/ldh-std`), the design parts' blocks
 (`project/design/*.md`) and the help text (`crates/ldh-help/text`).
 
@@ -34,9 +34,8 @@ PLACES = (
         "corpus",
         (
             "fixtures/programs/*.ldh",
-            "spikes/s2/programs.py",
-            "spikes/s4/*.ldh",
             "fixtures/parse/s4/*.ldh",
+            "examples/*/*.ldh",
         ),
     ),
     ("std", ("crates/ldh-std/**/*.ldh",)),

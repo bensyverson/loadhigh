@@ -78,7 +78,7 @@ fn the_frozen_pong_has_no_tests_and_builds() {
 #[test]
 fn the_platformer_passes_on_both() {
     passes_on_both(
-        "spikes/s4/platformer.ldh",
+        "examples/platformer/platformer.ldh",
         &[
             ("F1", "pass", ""),
             ("F2", "pass", ""),
@@ -98,7 +98,7 @@ fn the_platformer_passes_on_both() {
 #[test]
 fn pong_with_tests_passes_on_both() {
     passes_on_both(
-        "spikes/s4/pong.ldh",
+        "examples/pong/pong.ldh",
         &[
             ("P1", "pass", ""),
             ("P2", "pass", ""),
@@ -114,7 +114,7 @@ fn pong_with_tests_passes_on_both() {
 #[test]
 fn sokoban_passes_on_both() {
     passes_on_both(
-        "spikes/s4/sokoban.ldh",
+        "examples/sokoban/sokoban.ldh",
         &[
             ("S1", "pass", ""),
             ("S2", "pass", ""),
@@ -131,7 +131,7 @@ fn sokoban_passes_on_both() {
 #[ignore = "pre-release: the scroller's tests run about five seconds on gbcli"]
 fn prerelease_the_scroller_passes_on_both() {
     passes_on_both(
-        "spikes/s4/scroller.ldh",
+        "examples/scroller/scroller.ldh",
         &[
             ("X1", "pass", ""),
             ("X2", "pass", ""),

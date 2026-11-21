@@ -375,7 +375,6 @@ fn scroll_registers_and_objects_follow_the_camera() {
         program: "cam-scroll".into(),
         input,
         layout: layout.clone(),
-        rom: String::new(),
     };
     let v = ldh_oracle::compare(
         &crate::support::interpret(&c, SCROLLED),

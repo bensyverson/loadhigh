@@ -1,5 +1,7 @@
 # Spike S15: the creature audition (2026-11-14)
 
+> **Correction (2026-11-20, leaf `8XJh4q`):** the spike folders were retired (rulings ▸ Hundred-twenty-second round 7), so the commands below that run code or read data under `spikes/` no longer run on the current tree; check out a commit before 2026-11-20 to rerun them. `audition/src/cast.asm` is `fixtures/roms/s15/cast.asm`.
+
 The fifteen creatures of the [sound proposal](2026-11-14-creature-sounds-proposal.md) now play as sound, each with its family's handles (rulings ▸ Eighty-fourth round 4). The audition is a 32 KiB hand-written ROM (rulings ▸ Eighty-fourth round 5). The handles all reach the sound, with two exceptions found on the way. At the kernel's depth **the wobble cannot be heard**, so the audition plays it four times deeper. **A noise kick below rate 32 is silent**, and that includes `std.sequencer`'s own kick. Nobody has listened yet: the cast below is a starting point for Ben to judge by ear, not a ruling. Leaf `ynf9wH`.
 
 ## Listen

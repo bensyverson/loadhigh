@@ -58,13 +58,15 @@ class ExtractBlocks(unittest.TestCase):
 
 
 class WriteSyntax(unittest.TestCase):
-    """`syntax` rewrites parse/s4 and parse/design from their sources and leaves the
-    sets frozen from the retired Lark suites (parse/checker, diagnostics/) alone."""
+    """`syntax` rewrites parse/design and the example games' twins in parse/s4 from
+    their sources and leaves the static sets alone: parse/s4's other programs, and
+    those frozen from the retired Lark suites (parse/checker, diagnostics/)."""
 
     def make_repo(self, d):
         repo = pathlib.Path(d, "repo")
-        (repo / "spikes" / "s4").mkdir(parents=True)
-        (repo / "spikes" / "s4" / "a.ldh").write_text("let A: u8 = 1\n", encoding="utf-8")
+        for game in ff.EXAMPLES:
+            (repo / "examples" / game).mkdir(parents=True)
+            (repo / "examples" / game / f"{game}.ldh").write_text(f"// {game}\n", encoding="utf-8")
         (repo / "project" / "design").mkdir(parents=True)
         (repo / "project" / "design" / "01-x.md").write_text(
             "# X\n\n```ldh\nvar x: u8 = 1\n```\n", encoding="utf-8")
@@ -72,6 +74,8 @@ class WriteSyntax(unittest.TestCase):
         for sub in ("parse/s4", "parse/design", "parse/checker", "diagnostics/checker"):
             (fixtures / sub).mkdir(parents=True)
         (fixtures / "parse" / "design" / "01-x.L3.ldh").write_text("stale\n", encoding="utf-8")
+        (fixtures / "parse" / "s4" / "pong.ldh").write_text("old\n", encoding="utf-8")
+        (fixtures / "parse" / "s4" / "rpg.ldh").write_text("static\n", encoding="utf-8")
         (fixtures / "parse" / "checker" / "T.a.ldh").write_text("kept\n", encoding="utf-8")
         (fixtures / "diagnostics" / "checker" / "T.b.ldh").write_text("kept\n", encoding="utf-8")
         (fixtures / "MANIFEST.json").write_text(
@@ -79,7 +83,7 @@ class WriteSyntax(unittest.TestCase):
             encoding="utf-8")
         return repo, fixtures
 
-    def test_rewrites_s4_and_design_and_keeps_the_frozen_sets(self):
+    def test_rewrites_the_games_and_design_and_keeps_the_static_sets(self):
         import json
         import tempfile
 
@@ -87,16 +91,19 @@ class WriteSyntax(unittest.TestCase):
             repo, fixtures = self.make_repo(d)
             ff.write_syntax(str(repo), str(fixtures))
             design = sorted(os.listdir(fixtures / "parse" / "design"))
-            s4 = (fixtures / "parse" / "s4" / "a.ldh").read_text(encoding="utf-8")
+            s4 = {f: (fixtures / "parse" / "s4" / f).read_text(encoding="utf-8")
+                  for f in os.listdir(fixtures / "parse" / "s4")}
             block = (fixtures / "parse" / "design" / "01-x.L4.ldh").read_text(encoding="utf-8")
             kept = [(fixtures / "parse" / "checker" / "T.a.ldh").read_text(encoding="utf-8"),
                     (fixtures / "diagnostics" / "checker" / "T.b.ldh").read_text(encoding="utf-8")]
             manifest = json.loads((fixtures / "MANIFEST.json").read_text(encoding="utf-8"))
         self.assertEqual(design, ["01-x.L4.ldh"])
-        self.assertEqual(s4, "let A: u8 = 1\n")
+        self.assertEqual(s4, {"platformer.ldh": "// platformer\n", "pong.ldh": "// pong\n",
+                              "scroller.ldh": "// scroller\n", "sokoban.ldh": "// sokoban\n",
+                              "rpg.ldh": "static\n"})
         self.assertEqual(block, "var x: u8 = 1\n")
         self.assertEqual(kept, ["kept\n", "kept\n"])
-        self.assertEqual(manifest["parse"], {"s4": 1, "design": 1, "checker": 1})
+        self.assertEqual(manifest["parse"], {"s4": 5, "design": 1, "checker": 1})
         self.assertEqual(manifest["diagnostics"], {"checker": {"cases": 1}})
 
 
@@ -121,41 +128,6 @@ class NoThirdPartyImports(unittest.TestCase):
         self.assertNotIn("dependencies", text.split('"""', 1)[0])
         self.assertNotIn("lark", text)
 
-class KeyChanges(unittest.TestCase):
-    def test_only_changes_are_listed_in_button_order(self):
-        script = lambda t: {"a", "right"} if 2 <= t < 4 else set()  # noqa: E731
-        self.assertEqual(ff.key_changes(script, 6), [[2, ["a", "right"]], [4, []]])
-
-    def test_keys_held_at_tick_zero_are_a_change(self):
-        self.assertEqual(ff.key_changes(lambda t: {"start"}, 3), [[0, ["start"]]])
-
-    def test_no_keys_is_an_empty_list(self):
-        self.assertEqual(ff.key_changes(lambda t: set(), 3), [])
-
-
-class Pokes(unittest.TestCase):
-    def test_pokes_before_the_last_tick_sorted_by_tick(self):
-        pokes = {9: [("vars.p1", 4)], 2: [("a.b", 1), ("c", -2)]}
-        self.assertEqual(ff.poke_list(pokes, 9), [[2, [["a.b", 1], ["c", -2]]]])
-
-    def test_no_pokes(self):
-        self.assertEqual(ff.poke_list(None, 9), [])
-
-
-class RowsJson(unittest.TestCase):
-    def test_round_trips_with_one_list_element_per_line(self):
-        import json
-        import tempfile
-
-        obj = {"ticks": 3, "keys": [[0, ["a"]], [2, []]], "pokes": []}
-        with tempfile.TemporaryDirectory() as d:
-            path = os.path.join(d, "input.json")
-            ff.write_rows_json(path, obj)
-            text = pathlib.Path(path).read_text(encoding="utf-8")
-        self.assertEqual(json.loads(text), obj)
-        self.assertIn('\n    [0, ["a"]],\n    [2, []]\n', text)
-
-
 class Manifest(unittest.TestCase):
     def test_update_keeps_the_sections_it_was_not_given(self):
         import json
@@ -170,34 +142,6 @@ class Manifest(unittest.TestCase):
         self.assertEqual(got["parse"], {"s4": 2})
         self.assertEqual(got["traces"], {"cases": {}})
         self.assertEqual(got["generated_by"], "scripts/freeze_fixtures.py")
-
-
-class NumericRomAgrees(unittest.TestCase):
-    """rom_agrees for the numeric vectors comes from the record num.py writes of
-    the vectors whose bytes rom/num matched, not from a constant."""
-
-    A = {"kind": "arith", "row": "a", "want": [1]}
-    B = {"kind": "arith", "row": "b", "want": [2]}
-    REFUSED = {"kind": "mixed-types", "row": "m"}
-
-    def test_every_rom_vector_checked_agrees(self):
-        checked = {ff.vector_key(self.A), ff.vector_key(self.B)}
-        self.assertEqual(ff.numeric_rom_check([self.A, self.B, self.REFUSED], checked), (True, []))
-
-    def test_an_unchecked_vector_does_not_agree_and_is_named(self):
-        checked = {ff.vector_key(self.A)}
-        self.assertEqual(ff.numeric_rom_check([self.A, self.B], checked), (False, ["b"]))
-
-    def test_a_changed_vector_is_unchecked(self):
-        checked = {ff.vector_key(self.A)}
-        moved = dict(self.A, want=[9])
-        self.assertEqual(ff.numeric_rom_check([moved], checked), (False, ["a"]))
-
-    def test_no_record_checks_nothing(self):
-        self.assertEqual(ff.numeric_rom_check([self.A], set()), (False, ["a"]))
-
-    def test_a_vector_with_no_rom_side_needs_no_check(self):
-        self.assertEqual(ff.numeric_rom_check([self.REFUSED], set()), (True, []))
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-//! The trace record after a tick (06 ▸ Trace format; `spikes/s2/trace.md`
+//! The trace record after a tick (06 ▸ Trace format; `project/design/trace.md`
 //! ▸ Record), built in ldh-ir's types, and pokes between ticks.
 
 use std::collections::BTreeMap;

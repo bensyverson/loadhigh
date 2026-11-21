@@ -4,7 +4,7 @@
 //! a trace whose records carry only the fields its layout names.
 //!
 //! Record k is the state after tick k − 1, and a divergence is named by
-//! that number, the record's `tick` (`spikes/s2/trace.md` ▸ Tick
+//! that number, the record's `tick` (`project/design/trace.md` ▸ Tick
 //! numbering). `at`, `wrote`, `measured` and `budget` are never compared
 //! (06 ▸ Trace format); `at` is reported beside a divergence.
 
@@ -138,7 +138,7 @@ pub struct Scope {
     pub counted: BTreeMap<String, Vec<String>>,
     /// Paths, or prefixes ending in `.`, each compared only while both
     /// records are in its scene: a scene's fields and its map's cells,
-    /// which no other scene has (`spikes/s2/trace.md` ▸ `$scoped`), and a
+    /// which no other scene has (`project/design/trace.md` ▸ `$scoped`), and a
     /// slot group's actors and count, which only the scenes that hold it
     /// have. A path several entries scope is compared while both records
     /// are in any one of their scenes.

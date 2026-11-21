@@ -296,7 +296,6 @@ fn diverges(
         program: name.into(),
         input,
         layout,
-        rom: String::new(),
     };
     let v = compare(&interpret(&c, source), &records, &plan.scope(), "rom");
     assert!(v.fields > 0, "{name}: nothing compared");

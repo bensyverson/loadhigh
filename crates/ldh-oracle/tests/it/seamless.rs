@@ -1,5 +1,5 @@
 //! `goto X seamless [fade N]` on the ROM (leaf HHg8Nu; 04 §7 ▸ Tile data
-//! under `seamless`, and the seamless fade; spikes/patterns.md Errata 136
+//! under `seamless`, and the seamless fade; project/design/patterns.md Errata 136
 //! to 139): the screen stays on, the new scene's map draw is queued whole
 //! as its first tick's group, exempt from tearing, and drains over as many
 //! ticks as it takes; `loading` reads true until it has landed; a fade
@@ -323,7 +323,6 @@ fn a_banked_seamless_goto_agrees_with_the_interpreter() {
         program: "seam-banks".into(),
         input,
         layout,
-        rom: String::new(),
     };
     let v = compare(&interpret(&c, BANKED), &records, &plan.scope(), "rom");
     assert!(v.fields > 0, "nothing compared");

@@ -1,5 +1,7 @@
 # `ldh measure` against spike S7's figures (2026-11-15)
 
+> **Correction (2026-11-20, leaf `8XJh4q`):** the spike folders were retired (rulings ▸ Hundred-twenty-second round 7), so the commands below that run code or read data under `spikes/` no longer run on the current tree; check out a commit before 2026-11-20 to rerun them. S7's ROM sources are in `fixtures/roms/s7/`; `scripts/s7_reference.py` was retired with `s7.py`, so `measure_s7.rs`'s pinned figures are re-pinned by hand.
+
 Job leaf `IWNaTi` (criterion RrH). `ldh measure`'s measuring library (`crates/ldh-gbcli/src/measure/`) was run on S7's own hand-lowered ROMs, `spikes/s7/rom/plat` and `rom/soko`, under S7's own key scripts and pokes, and compared with S7's figures. **Result: the measured worst tick equals S7's busiest `--frame-budget` frame exactly in all three scenarios, and sits 0.5%, 1.1% and 1.1% under S7's whole-tick figure as reproduced today. The gap is S7's own conservatism, explained below to the M-cycle. The verb is trusted.**
 
 ## What `ldh measure` counts

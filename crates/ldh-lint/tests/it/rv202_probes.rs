@@ -194,7 +194,7 @@ fn rv202_a_top_level_constant_used_only_in_a_template_hole_is_used() {
 fn rv202_a_program_using_std_platformer_draws_no_lint_inside_std() {
     let src = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../spikes/s4/platformer.ldh"
+        "/../../examples/platformer/platformer.ldh"
     ))
     .unwrap();
     for d in lint(&src) {

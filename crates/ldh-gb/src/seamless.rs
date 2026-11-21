@@ -1,5 +1,5 @@
 //! `goto X seamless [fade N]` on the ROM (seamless.asm; 04 §7 ▸ Tile data
-//! under `seamless`; spikes/patterns.md Errata 136 to 139): `SEAMLESS`,
+//! under `seamless`; project/design/patterns.md Errata 136 to 139): `SEAMLESS`,
 //! the runtime's change, each goto's code in a program with a seamless
 //! one, and `SeamDraw`, each target scene's map draw queued row by row as
 //! ldh-interp view.rs ▸ seamless_draw shapes it. A program with none

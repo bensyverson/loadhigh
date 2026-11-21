@@ -176,7 +176,7 @@ start Level
 
 #[test]
 fn the_scroller_lowers_past_its_spawn_points() {
-    let path = repo().join("spikes/s4/scroller.ldh");
+    let path = repo().join("examples/scroller/scroller.ldh");
     let text = std::fs::read_to_string(&path).expect("the scroller");
     match lower_text("scroller", &text) {
         Ok(_) => {}

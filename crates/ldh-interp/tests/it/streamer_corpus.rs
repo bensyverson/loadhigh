@@ -1,4 +1,4 @@
-//! The camera streamer on the S4 corpus's scroller (spikes/s4/scroller.ldh,
+//! The camera streamer on the S4 corpus's scroller (examples/scroller/scroller.ldh,
 //! through its byte copy in fixtures/parse/s4): held right, the hero runs
 //! level 1 to its end and back with every column, spawn and despawn the
 //! streamer makes fitting the write budget, no tear. The scroller's own

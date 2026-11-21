@@ -45,7 +45,7 @@ fn defect_address_serialize_does_not_panic_on_a_public_field_change() {
 }
 
 /// trace.rs's header says a record's one spelling is Python's
-/// `json.dumps(record, sort_keys=True)`, which is what `spikes/s2/interp.py`
+/// `json.dumps(record, sort_keys=True)`, which is what S2's retired `interp.py`
 /// writes (line 1053). That call keeps `ensure_ascii=True`, so a non-ASCII
 /// string is escaped; `to_json_line` writes it raw (json.rs: "Non-ASCII is
 /// written as itself", which is right for layout.json, written with

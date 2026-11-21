@@ -22,7 +22,7 @@ fn of_an_assignment(s: &Stmt) -> bool {
 }
 
 /// The statement tag the trace's `at` names a resume point by: the S2
-/// prototype's statement kinds (`spikes/s2/interp.py` ▸ `stmt`), which the
+/// prototype's statement kinds (S2's retired `interp.py` ▸ `stmt`), which the
 /// frozen traces hold, for the statement as written: every statement of
 /// an assignment's rewrite is the assignment's `set`, `loop` is not
 /// `while`, and `let … else` is not `guard`.

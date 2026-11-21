@@ -435,7 +435,6 @@ fn blocked_both(name: &str, source: &str, n: u32) -> Option<(Vec<u32>, Vec<u32>,
         program: name.into(),
         input,
         layout,
-        rom: String::new(),
     };
     let interp = interpret(&c, source);
     let v = compare(&interp, &on_rom, &plan.scope(), "rom");

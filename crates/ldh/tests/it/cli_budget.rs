@@ -203,9 +203,9 @@ fn budget_reports_each_reference_programs_rom_and_ram_as_its_map_does() {
         return;
     };
     for path in [
-        "spikes/s4/platformer.ldh",
-        "spikes/s4/sokoban.ldh",
-        "spikes/s4/scroller.ldh",
+        "examples/platformer/platformer.ldh",
+        "examples/sokoban/sokoban.ldh",
+        "examples/scroller/scroller.ldh",
         "fixtures/programs/pong.ldh",
     ] {
         let (r, map) = budget_and_map(&bin, &repo(), path, &[]);

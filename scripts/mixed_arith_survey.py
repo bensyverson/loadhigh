@@ -2,7 +2,7 @@
 
 For question 384 (the hard line on mixed-type arithmetic, rulings ▸ Fifty-first
 round 8). Runs `crates/ldh-check/examples/mixed_arith.rs` over the corpus
-programs (spikes/s4/*.ldh and fixtures/programs/*.ldh, what corpus_survey.sh
+programs (fixtures/parse/s4/*.ldh and fixtures/programs/*.ldh, what corpus_survey.sh
 covers), the std modules (crates/ldh-std/std/*.ldh), the help examples
 (crates/ldh-help/text, every ```ldh and ```ldh fixed block; a failing block is
 meant to fail and is left out) and the design parts' ```ldh blocks
@@ -292,7 +292,7 @@ def inputs():
             names += [os.path.join(base, f) for f in fs if f.endswith(ext)]
         return sorted(names)
 
-    for d in ("spikes/s4", "fixtures/programs"):
+    for d in ("fixtures/parse/s4", "fixtures/programs"):
         for p in glob(d, ".ldh"):
             yield "corpus", p, 1, open(p, encoding="utf-8").read()
     for p in glob("crates/ldh-std/std", ".ldh"):

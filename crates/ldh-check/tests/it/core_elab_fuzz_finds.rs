@@ -192,7 +192,7 @@ fn a_typed_index_or_row_cast_to_another_types() {
 #[test]
 fn an_integer_cast_to_dir_types() {
     // 03 ▸ Numbers: an integer to an enum, `7 as Dir` included; the
-    // elaborator gave a defect for a typed integer (spikes/s4/topdown.ldh).
+    // elaborator gave a defect for a typed integer (fixtures/parse/s4/topdown.ldh).
     types(&in_fn(
         "  let k: u8 = 2\n  let d = k as Dir\n  let n = d as u8",
     ));

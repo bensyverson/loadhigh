@@ -1,15 +1,15 @@
 """R7's compiled figures for the platformer: fixtures/programs/plat.ldh built by
-`ldh build` and measured under spike S7's five scenarios (spikes/s7/s7.py ▸
+`ldh build` and measured under spike S7's five scenarios (S7's retired s7.py ▸
 PLAT_SCENARIOS), beside S7's hand-lowered figures
 (project/2026-11-07-spike-s7-kernels.md); and with `sokoban`, for Sokoban:
-spikes/s4/sokoban.ldh, copied into WORKDIR with placeholder art (plat_art.py's
+examples/sokoban/sokoban.ldh, copied into WORKDIR with placeholder art (plat_art.py's
 figures: hero's three frames, the crate, the three cell kinds), measured on
-level 3 under S7's Sokoban scenarios (spikes/s7/s7.py ▸ SOKO_PATHS: run600 and
+level 3 under S7's Sokoban scenarios (S7's retired s7.py ▸ SOKO_PATHS: run600 and
 the one-press paths S7 sets up without raw pokes). Level 3 is reached as S2 to
 S6's tests reach their level: `level_no` poked to 2 at tick 8 and Select
 pressed there, so the scene starts again on level 3; S7's keys run from tick 16.
 With `scroller`, R7's acceptance program: spike S4's scroller
-(spikes/s4/scroller.ldh, its art checked in by plat_art.py), measured under
+(examples/scroller/scroller.ldh, its art checked in by plat_art.py), measured under
 its own tests' key scripts X1 to X6 (X7's is X2's) as ldh-oracle's
 scroller_rom.rs plays them on the interpreter and records them (held sets
 and pokes from tick 0, frozen here): the dead zone, level 1 run at full
@@ -63,7 +63,7 @@ def px(v):
 
 HERO_AT_72 = [(HERO + "pos.x", px(72))]
 LIVES_99 = [("vars.lives", 99)]
-# (label, S7's keys in frames from its start, pokes): spikes/s7/s7.py ▸ PLAT_SCENARIOS.
+# (label, S7's keys in frames from its start, pokes): S7's retired s7.py ▸ PLAT_SCENARIOS.
 SCENARIOS = [
     (
         "run-jump",
@@ -130,7 +130,7 @@ def shifted_tokens(keys, offset):
     )
 
 
-# (label, S7's keys from level 3's start, pokes): spikes/s7/s7.py ▸ SOKO_PATHS,
+# (label, S7's keys from level 3's start, pokes): S7's retired s7.py ▸ SOKO_PATHS,
 # less p-crate-crate and p-crate-wall, whose raw pokes are S7's own layout's.
 SOKO_RUN = ("UP@10 -UP@12 UP@30 -UP@32 UP@50 -UP@52 LEFT@70 -LEFT@72 LEFT@90 -LEFT@92 "
             "LEFT@110 -LEFT@112 DOWN@130 -DOWN@132 B@150 -B@152 B@170 -B@172 B@190 -B@192 "
@@ -149,7 +149,7 @@ SOKO_SCENARIOS = [
 # Sokoban: level 3 by a poke and Select at START_TICK, S7's keys from here.
 SOKO_KEYS_AT = 16
 
-SCROLLER = os.path.join(ROOT, "spikes", "s4", "scroller.ldh")
+SCROLLER = os.path.join(ROOT, "examples", "scroller", "scroller.ldh")
 # (label, input): the scroller's tests' scripts as crates/ldh-oracle/tests/it/
 # scroller_rom.rs records them (pinned to level 1, as the tests are:
 # project/gotchas.md ▸ The scroller's tests run on a jump schedule).
@@ -191,7 +191,7 @@ def tokens_of(changes):
 
 
 def sokoban_program(work):
-    """spikes/s4/sokoban.ldh in WORKDIR/sokoban, with placeholder art."""
+    """examples/sokoban/sokoban.ldh in WORKDIR/sokoban, with placeholder art."""
     sys.path.insert(0, os.path.join(ROOT, "scripts"))
     import plat_art  # noqa: E402  (scripts/ is not on an isolated path)
 
@@ -208,7 +208,7 @@ def sokoban_program(work):
     plat_art.png(os.path.join(tiles, "cells.png"), w, 16,
                  [shades[x // 16] for _ in range(16) for x in range(w)])
     program = os.path.join(folder, "sokoban.ldh")
-    with open(os.path.join(ROOT, "spikes", "s4", "sokoban.ldh")) as src, open(program, "w") as dst:
+    with open(os.path.join(ROOT, "examples", "sokoban", "sokoban.ldh")) as src, open(program, "w") as dst:
         dst.write(src.read())
     return program
 

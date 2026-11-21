@@ -24,10 +24,10 @@ mean() {
 }
 printf 'game G { target: dmg, edition: 1 }\nscene S { wait 1 }\nstart S\n' >target/s8-baseline.ldh
 mean "check a 3-line game (start-up baseline)" "$ldh" check target/s8-baseline.ldh
-mean "check spikes/s4/rpg.ldh ($(wc -l <spikes/s4/rpg.ldh | tr -d ' ') lines)" "$ldh" check spikes/s4/rpg.ldh
-mean "check spikes/s4/ as one run per file, all $(cat spikes/s4/*.ldh | wc -l | tr -d ' ') lines" sh -c 'for f in spikes/s4/*.ldh; do "$0" check "$f"; done' "$ldh"
-for f in spikes/s4/*.ldh; do
+mean "check fixtures/parse/s4/rpg.ldh ($(wc -l <fixtures/parse/s4/rpg.ldh | tr -d ' ') lines)" "$ldh" check fixtures/parse/s4/rpg.ldh
+mean "check the S4 corpus (fixtures/parse/s4/) as one run per file, all $(cat fixtures/parse/s4/*.ldh | wc -l | tr -d ' ') lines" sh -c 'for f in fixtures/parse/s4/*.ldh; do "$0" check "$f"; done' "$ldh"
+for f in fixtures/parse/s4/*.ldh; do
     mean "check $f ($(wc -l <"$f" | tr -d ' ') lines)" "$ldh" check "$f"
 done
-mean "test spikes/s8/rpg.ldh (all tests)" "$ldh" test spikes/s8/rpg.ldh
-mean "test spikes/s8/rpg.ldh S8 (600 ticks)" "$ldh" test spikes/s8/rpg.ldh --only S8
+mean "test examples/rpg/rpg.ldh (all tests)" "$ldh" test examples/rpg/rpg.ldh
+mean "test examples/rpg/rpg.ldh S8 (600 ticks)" "$ldh" test examples/rpg/rpg.ldh --only S8

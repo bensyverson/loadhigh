@@ -1,8 +1,8 @@
 //! What the platformer's layout adds to the boundary protocol: `$display`,
 //! read after the drain that applies the tick's frame (06 ▸ Trace format),
 //! `$measured`, the ROM's counters, and `$scoped`, paths that exist in one
-//! scene only (`spikes/s2/trace.md` ▸ Layout file; `spikes/s0/compare.py`
-//! and `spikes/s2/plat_oracle.py` are the working reference).
+//! scene only (`project/design/trace.md` ▸ Layout file; S0's retired `compare.py`
+//! and S2's retired `plat_oracle.py` are the working reference).
 
 use ldh_ir::{Backlog, Display, DisplayField, DisplayRead, FieldType, Measured};
 use ldh_tables::Scalar;

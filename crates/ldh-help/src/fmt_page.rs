@@ -62,7 +62,7 @@ write that fails leaves it as it was.",
             ),
         ],
         example: Worked {
-            command: "ldh fmt --check spikes/s4/pong.ldh",
+            command: "ldh fmt --check examples/pong/pong.ldh",
             shows: "prints nothing and exits 0: Pong is in canonical form",
         },
     }

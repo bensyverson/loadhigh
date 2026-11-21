@@ -449,7 +449,7 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
     // run on every build, leaf xuQDza's Publish (-4 on tick 0), and leaf WcEyHo's wait with
     // interrupts off (+10), and review rv149 F1's `jp z` into the scene's
     // picture (+1), and leaf N9UfZG's `played` mark on tick 0's `play` (+6,
-    // spikes/patterns.md Errata 97), and leaf f9OhQn's `display` kept at the
+    // project/design/patterns.md Errata 97), and leaf f9OhQn's `display` kept at the
     // tick's start (+24, queue.asm ▸ QTickBegin), and leaf hfn8bI's blocked
     // count kept beside it there (+12), and question 917 (a)'s blank of
     // the window's HUD row in the off gap with the HUD's table named by a

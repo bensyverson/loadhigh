@@ -61,7 +61,6 @@ fn the_probe_drives_the_drain_past_one_frames_budget() {
         program: "drain".into(),
         input: Input::from_json(&ticks(TICKS)).unwrap(),
         layout: ldh_lower::layout_map(&lir),
-        rom: String::new(),
     };
     let records = interpret(&c, DRAIN);
     let display: Vec<_> = records

@@ -355,7 +355,7 @@ fn passing_a_global_the_callee_writes_by_value_is_refused() {
 
 #[test]
 fn corpus_incomplete_callables() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spikes/s4");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/parse/s4");
     let mut paths: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
         .map(|e| e.unwrap().path())

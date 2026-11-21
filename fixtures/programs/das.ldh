@@ -1,4 +1,4 @@
-// Spike S2's `das` order case (spikes/s2/programs.py ▸ DAS), statement for
+// Spike S2's `das` order case (S2's retired programs.py ▸ DAS), statement for
 // statement: a held Right repeats after 16 ticks, then every 6.
 // Its trace: fixtures/traces/das/.
 

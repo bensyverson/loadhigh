@@ -1,7 +1,7 @@
 //! fixtures/traces/numeric/vectors.jsonl, the S2 numeric torture test: every
 //! vector's value comes out of ldh-tables, and its bytes are the value's
 //! little-endian bytes as `rom/num` wrote them (fixtures/README.md ▸
-//! traces/numeric). The `op` names are `spikes/s2/num.py`'s; `dispatch`
+//! traces/numeric). The `op` names are S2's retired `num.py`'s; `dispatch`
 //! maps each to the primitive it exercises, as `num.expect` does. The
 //! vectors are the hard line's (rulings ▸ Fifty-second round 1 to 4), so the
 //! arithmetic goes through [`ldh_tables::one_type`].

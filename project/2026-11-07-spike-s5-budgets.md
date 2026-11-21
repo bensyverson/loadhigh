@@ -1,5 +1,7 @@
 # Spike S5: static budgets against measured ROMs (2026-11-07)
 
+> **Correction (2026-11-20, leaf `8XJh4q`):** the spike folders were retired (rulings ▸ Hundred-twenty-second round 7), so the commands below that run code or read data under `spikes/` no longer run on the current tree; check out a commit before 2026-11-20 to rerun them.
+
 Job leaf `Nq7ijD`, under the [spikes plan](2026-11-07-spikes-plan.md). The method and criteria were registered before the run, in [design part 10](design/10-risks-spikes.md) ▸ S5 (risk R5, `ldh budget`'s credibility). The model follows [06](design/06-compilation.md) ▸ Budgets and Memory layout, [09](design/09-assets.md) ▸ Budgets, and `spikes/patterns.md` §8–§9. The ROMs are S7's platformer and Sokoban builds ([S7 finding](2026-11-07-spike-s7-kernels.md)) and S1's compiled-walk ROMs cw11 and cw64.
 
 **Result. WRAM fails narrowly on how the records are placed. ROM data passes. OAM is exact only when the bound comes from the spawns. The static cycle estimate fails.**

@@ -108,7 +108,7 @@ fn prerelease_cached_ends_match_a_scan_on_the_corpus_and_its_damage() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut files = Vec::new();
     ldh_files(&root.join("fixtures"), &mut files);
-    ldh_files(&root.join("spikes"), &mut files);
+    ldh_files(&root.join("examples"), &mut files);
     assert!(files.len() > 100, "{}", files.len());
     let mut bad = Vec::new();
     let mut sources: Vec<String> = vec![

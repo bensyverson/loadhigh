@@ -1,5 +1,7 @@
 # Recommendation: the `double` flip delay from S3(b) run 3 (2026-11-07)
 
+> **Correction (2026-11-20, leaf `8XJh4q`):** the spike folders were retired (rulings ▸ Hundred-twenty-second round 7), so the commands below that run code or read data under `spikes/` no longer run on the current tree; check out a commit before 2026-11-20 to rerun them.
+
 Job leaf `4BHt8V`. Inputs: [S3(a)(b)](2026-11-07-spike-s3ab-vblank.md) ▸ run 3, [S3(c)(d)](2026-11-07-spike-s3cd-stat.md), [04](design/04-semantics.md) §7 and §11, [06](design/06-compilation.md) ▸ Interrupts and Trace, [10](design/10-risks-spikes.md) ▸ S3(b), [rulings](2026-11-07-rulings-design-review.md) ▸ Tenth round 3 (B = 170, E = 5) and Eleventh round 4 (process). A breaker on another model reviews this next. Nothing here is applied.
 
 **Recommendation.** Take option 1, with two additions. (a) **Tick-locked drain:** the VBlank handler drains only for a published frame (and while main code is blocked on a full queue), so a backlog drains B per tick, never per frame. (b) **The flip shows when the drain reaches it**, and the interpreter runs the same drain over the same charges, so both sides show it on the same tick. (c) **Two lanes:** visible-map writes drain ahead of the `double` lane, so a HUD write never waits behind a catch-up. (d) **A read-only `pending` flag** on a `double` map, true until its flip shows, which gives option 3 as an opt-in (`wait until !well.pending`). Option 2 goes to the backlog.

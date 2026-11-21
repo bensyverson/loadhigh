@@ -1,6 +1,6 @@
-// Spike S2's `plat` (spikes/s2/plat_program.py ▸ PLAT), statement for
-// statement, with spikes/s2/plat_tests.py's tests F1-F8 as `test` blocks.
-// The AST is spikes/s4/platformer.ldh's program running std.platformer's
+// Spike S2's `plat` (S2's retired plat_program.py ▸ PLAT), statement for
+// statement, with S2's retired plat_tests.py's tests F1-F8 as `test` blocks.
+// The AST is examples/platformer/platformer.ldh's program running std.platformer's
 // bodies, so this is that program and reaches the bodies the way it does,
 // with `use std.platformer`; the bodies are crates/ldh-std/std/platformer.ldh.
 // Its traces: fixtures/traces/plat-{exit,mash,run}/.
@@ -19,7 +19,7 @@
 //   18); the source states the assignment and leaves the no-op to the
 //   language.
 // One name differs from the AST: the hero's frame `dead` is `slain` and the
-// walker's frame `squashed` is `flat`, as in spikes/s4/platformer.ldh, since
+// walker's frame `squashed` is `flat`, as in examples/platformer/platformer.ldh, since
 // each shared its name with a field of its actor (L-SHADOWS-FRAME, rulings
 // ▸ Forty-second round 4). A frame is traced by its index, which is unchanged.
 

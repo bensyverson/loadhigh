@@ -1,5 +1,5 @@
-// Spike S2's `pong` (spikes/s2/programs.py ▸ PONG), statement for statement.
-// The AST is spikes/s4/pong.ldh's program with its tests left out, so this is
+// Spike S2's `pong` (S2's retired programs.py ▸ PONG), statement for statement.
+// The AST is examples/pong/pong.ldh's program with its tests left out, so this is
 // that program, changed only where the AST differs from it (below). Its
 // traces: fixtures/traces/pong-{idle,mash,rally,score,track}/.
 //

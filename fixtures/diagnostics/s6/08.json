@@ -1,5 +1,5 @@
 {
-  "source": "spikes/s6/diagnostics.md",
+  "source": "fixtures/diagnostics/s6/diagnostics.md",
   "code": "D-WRITES-EXCEED-BUDGET",
   "line": 9,
   "column": 3,

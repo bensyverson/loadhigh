@@ -170,7 +170,7 @@ start Main
     )
 }
 
-/// The title's water from spikes/s4/raster.ldh, and a fixed sky above
+/// The title's water from fixtures/parse/s4/raster.ldh, and a fixed sky above
 /// it: scroll.x by line, fixed stretches, and lines no band names.
 #[test]
 fn scroll_x_by_line_and_fixed_stretches_agree() {

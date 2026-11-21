@@ -78,7 +78,6 @@ fn the_probe_leaves_a_backlog_and_a_tear() {
         program: "qcharges".into(),
         input: Input::from_json(&ticks(12)).unwrap(),
         layout: ldh_lower::layout_map(&lir),
-        rom: String::new(),
     };
     let records = interpret(&c, QCHARGES);
     let display: Vec<_> = records

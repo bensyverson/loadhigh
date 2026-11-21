@@ -5,7 +5,7 @@
 //! (template_snapshots.rs). A
 //! hole's format pads a number (03 ▸ Templates ▸ Formats), and a hole of
 //! type `text` shows that text. Found by the RPG transcription
-//! (spikes/s4/rpg.ldh), whose `var party: Member[2] saved` stopped at
+//! (fixtures/parse/s4/rpg.ldh), whose `var party: Member[2] saved` stopped at
 //! power-on.
 
 use ldh_interp::RunError;

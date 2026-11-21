@@ -1,5 +1,7 @@
 # Spike S11 finding: asset counts across the gbcli seam
 
+> **Correction (2026-11-20, leaf `8XJh4q`):** the spike folders were retired (rulings ▸ Hundred-twenty-second round 7), so the commands below that run code or read data under `spikes/` no longer run on the current tree; check out a commit before 2026-11-20 to rerun them.
+
 2026-11-07, job leaf `zr833c`. Pre-registered in [design/10-risks-spikes.md](design/10-risks-spikes.md) ▸ S11 (risks R11, R12, R21). Design under test: [design/09-assets.md](design/09-assets.md).
 
 **Result: the three measured criteria PASS; the comparison with gbcli's `assets` leaf (`7gGMeZ`) finds four gaps in the handoff shape (R12), which the pre-registered FAIL clause makes Ben's call.** Nothing in the criteria was changed to get this.

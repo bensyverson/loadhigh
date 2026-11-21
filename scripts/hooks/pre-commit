@@ -69,6 +69,3 @@ python3 -B -I scripts/question_refs.py
 # Fifty-seventh round 1); ldh-syntax is the grammar.
 echo "pre-commit: analysis script tests (scripts/)" >&2
 python3 -B -I -m unittest discover -s scripts
-
-echo "pre-commit: S2 interpreter tests (spikes/s2)" >&2
-python3 -B -I -m unittest discover -s spikes/s2 -p 'test_interp_*.py'

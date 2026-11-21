@@ -13,21 +13,18 @@ Each sprite frame is a 16x16 figure with a clear rim and both of its 8x16 units 
 draws two objects as S7's ROM does; the frames differ by a band whose row is the
 frame's index, so no two frames share their tiles.
 
-It also writes spike S4's scroller's art (spikes/s4/scroller.ldh, R7's
-acceptance program) into spikes/s4/assets/, where that game's sprites read
-it: sprites/hero.png and walker.png as above, lift.png (24x8: plate) and
-flag.png (16x16: down, up, two 8x16 frames), and tiles/level_tiles.png (80x8:
-empty, wall, ledge, spike, coin, door, water1 to water4), drawn the same way.
-
-And spike S4's Sokoban's (spikes/s4/sokoban.ldh), beside the scroller's in
-spikes/s4/assets/: sprites/crate.png (16x16: box) and tiles/cells.png (24x8:
-wall, floor, target), so `ldh build` and `ldh test --on rom` build it. Its
-`sprite hero 16x16 (down, up, side)` reads the scroller's hero.png, whose
-first three frames it takes.
-
-And 01's Pong with its tests (spikes/s4/pong.ldh), beside them:
-sprites/paddle.png (8x24: bar) and ball.png (8x8: dot), so `ldh test --on
-rom` builds it.
+It also writes the example games' art, each into examples/<game>/assets/,
+where that game's sprites read it. The scroller (examples/scroller/scroller.ldh,
+R7's acceptance program): sprites/hero.png and walker.png as above, lift.png
+(24x8: plate) and flag.png (16x16: down, up, two 8x16 frames), and
+tiles/level_tiles.png (80x8: empty, wall, ledge, spike, coin, door, water1 to
+water4), drawn the same way. The platformer (examples/platformer/platformer.ldh):
+the same art as fixtures/programs/assets/. Sokoban
+(examples/sokoban/sokoban.ldh): sprites/hero.png, the scroller's, whose first
+three frames its `sprite hero 16x16 (down, up, side)` takes, crate.png (16x16:
+box) and tiles/cells.png (24x8: wall, floor, target). 01's Pong with its tests
+(examples/pong/pong.ldh): sprites/paddle.png (8x24: bar) and ball.png (8x8:
+dot). So `ldh build` and `ldh test --on rom` build each.
 """
 
 import os
@@ -37,7 +34,7 @@ import zlib
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(ROOT, "fixtures", "programs", "assets")
 OUT = os.path.join(ASSETS, "sprites")
-SCROLLER_ASSETS = os.path.join(ROOT, "spikes", "s4", "assets")
+EXAMPLES = os.path.join(ROOT, "examples")
 CLEAR = (0, 0, 0, 0)
 WHITE = (255, 255, 255, 255)
 LIGHT, DARK, BLACK = (170, 170, 170, 255), (85, 85, 85, 255), (0, 0, 0, 255)
@@ -138,7 +135,7 @@ def platformer_art(assets=ASSETS):
     tiles(PLAT_TILES, assets)
 
 
-def scroller_art(assets=SCROLLER_ASSETS):
+def scroller_art(assets=os.path.join(EXAMPLES, "scroller", "assets")):
     out = os.path.join(assets, "sprites")
     os.makedirs(out, exist_ok=True)
     sheet("hero.png", 6, out=out)
@@ -148,14 +145,15 @@ def scroller_art(assets=SCROLLER_ASSETS):
     tiles(SCROLLER_TILES, assets)
 
 
-def sokoban_art(assets=SCROLLER_ASSETS):
+def sokoban_art(assets=os.path.join(EXAMPLES, "sokoban", "assets")):
     out = os.path.join(assets, "sprites")
     os.makedirs(out, exist_ok=True)
+    sheet("hero.png", 6, out=out)
     sheet("crate.png", 1, out=out)
     tiles(SOKOBAN_TILES, assets, "cells.png")
 
 
-def pong_art(assets=SCROLLER_ASSETS):
+def pong_art(assets=os.path.join(EXAMPLES, "pong", "assets")):
     out = os.path.join(assets, "sprites")
     os.makedirs(out, exist_ok=True)
     sheet("paddle.png", 1, 8, 24, out=out)
@@ -164,6 +162,7 @@ def pong_art(assets=SCROLLER_ASSETS):
 
 if __name__ == "__main__":
     platformer_art()
+    platformer_art(os.path.join(EXAMPLES, "platformer", "assets"))
     scroller_art()
     sokoban_art()
     pong_art()

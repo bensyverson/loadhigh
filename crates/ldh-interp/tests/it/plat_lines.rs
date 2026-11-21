@@ -2,12 +2,12 @@
 //! by the interpreter (leaf JOXGM2, criterion LTl): every field of every
 //! record byte for byte but `at` and `wrote`, which 06 ▸ Trace format does
 //! not compare and which name statements by the S2 prototype's source
-//! lines: `@L<n>`, a line of spikes/s4/platformer.ldh, and `@K<n>`, a line
+//! lines: `@L<n>`, a line of examples/platformer/platformer.ldh, and `@K<n>`, a line
 //! of project/design/05-runtime-kernels.md, each as it stood at the freeze
 //! (project/gotchas.md, 2026-11-13). Those two are checked structurally:
 //! the same owners, trails and written paths in the same order, each
 //! statement the one [`LINES`] maps the prototype's tag to. The table maps
-//! each tag spikes/s2/plat_program.py puts on a statement to the line of
+//! each tag S2's retired plat_program.py puts on a statement to the line of
 //! that statement in fixtures/programs/plat.ldh (`@L<n>`) or
 //! crates/ldh-std/std/platformer.ldh (`@platformer:L<n>`), as the
 //! interpreter names statements with `TraceShape::lines`.

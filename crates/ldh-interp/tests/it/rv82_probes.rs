@@ -24,7 +24,7 @@ fn frames(body: &str, ticks: u32) -> Vec<i64> {
 }
 
 /// An actor that is not visible does not step its animation counter, as
-/// spikes/s2/interp.py ▸ Machine.animate skips it (rulings ▸ Eighty-third
+/// S2's retired interp.py ▸ Machine.animate skips it (rulings ▸ Eighty-third
 /// round 2; 04 §7 ▸ Animation). The traces never hide an animating actor,
 /// so plat_lines.rs cannot see it.
 #[test]

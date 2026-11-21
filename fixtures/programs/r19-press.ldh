@@ -1,4 +1,4 @@
-// Spike S2's `r19-press` order case (spikes/s2/programs.py ▸ R19_PRESS;
+// Spike S2's `r19-press` order case (S2's retired programs.py ▸ R19_PRESS;
 // rulings ▸ Nineteenth round 4), statement for statement: a `wait press`
 // entered by an `emit` waits for a press in a later tick, wherever its record
 // lies; `wait until` is unchanged. Its trace: fixtures/traces/r19-press/.

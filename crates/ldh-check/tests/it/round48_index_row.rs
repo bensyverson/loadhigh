@@ -193,7 +193,7 @@ fn a_cast_and_a_pair_binder_make_a_row() {
 
 /// A row reads its record's fields, indexes its table, compares with its
 /// own rows and is an integer to the number rules (a pin of the corpus's
-/// uses, spikes/s4/rpg.ldh).
+/// uses, fixtures/parse/s4/rpg.ldh).
 #[test]
 fn pin_a_row_reads_fields_indexes_compares_and_counts() {
     clean(&with_tables(

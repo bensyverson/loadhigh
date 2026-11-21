@@ -1,5 +1,5 @@
 //! One trace record per tick, from `ldh trace` and from the oracle's gbcli
-//! side alike (06 ▸ Trace format; `spikes/s2/trace.md` ▸ Record, which the
+//! side alike (06 ▸ Trace format; `project/design/trace.md` ▸ Record, which the
 //! frozen traces follow).
 //!
 //! Record k is the state after tick k − 1 and there is no record 0

@@ -1,4 +1,4 @@
-//! The boundary protocol as data (`spikes/s2/trace.md` ▸ Boundary
+//! The boundary protocol as data (`project/design/trace.md` ▸ Boundary
 //! protocol): what each request reads, and (in decode.rs) how its bytes
 //! decode into a trace record. No process is spawned here, so all of it is
 //! tested without gbcli.
@@ -525,7 +525,7 @@ impl Plan {
     /// What the layout lets a comparison see. A pool counted from `$live`
     /// is compared as `pools.<n>`; one also mapped to memory is compared
     /// both ways, its byte as `pools.<n>` and its count as
-    /// `pools.<n>.$live` (as spikes/s2/oracle.py compares both).
+    /// `pools.<n>.$live` (as S2's retired oracle.py compares both).
     pub fn scope(&self) -> Scope {
         let mut fields: BTreeSet<String> = self.fields.iter().map(|f| f.path.clone()).collect();
         fields.extend(self.pools.iter().map(|(n, _)| format!("pools.{n}")));

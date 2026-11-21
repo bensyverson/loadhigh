@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
-/// The buttons a key script may hold, as `spikes/s2/interp.py` names them.
+/// The buttons a key script may hold, as S2's retired `interp.py` names them.
 const BUTTONS: [&str; 8] = ["a", "b", "select", "start", "right", "left", "up", "down"];
 
 fn root() -> PathBuf {

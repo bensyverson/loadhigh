@@ -1,5 +1,7 @@
 # Spike S6(3): learnability and one-turn fixes (2026-11-08)
 
+> **Correction (2026-11-20, leaf `8XJh4q`):** the spike folders were retired (rulings ▸ Hundred-twenty-second round 7), so the commands below that run code or read data under `spikes/` no longer run on the current tree; check out a commit before 2026-11-20 to rerun them. The ten error programs, `diagnostics.md` and the key are in `fixtures/diagnostics/s6/`; the primer, specs, prompts and transcripts are in git history.
+
 **The diagnostics in this run were rendered Wizard-of-Oz, not by a toolchain:** an Opus referee applied the frozen catalog ([spikes/s6/diagnostics.md](../spikes/s6/diagnostics.md)) to each file, ran `scripts/ldh_grammar_check.py` for parse errors, walked the S4 checklist for types and effects, and its printed output was relayed verbatim to the subject (rulings ▸ Second round 6; design part 10 ▸ S6).
 
 Job leaf `YGtQEF`, under the [spikes plan](2026-11-07-spikes-plan.md). Method and criteria were registered before the run in [design part 10](design/10-risks-spikes.md) ▸ S6 (risks R6, R9, R24). The inputs were frozen at f117cad and verified before the first run: `shasum -a 256 -c` against [spikes/s6/FREEZE.md](../spikes/s6/FREEZE.md), 13/13 OK. The unseen specs are [spikes/s6/specs.md](../spikes/s6/specs.md) (87c9f62). Every subject file, every referee-saved version and the relay log are in [spikes/s6/runs/](../spikes/s6/runs/).

@@ -20,7 +20,6 @@ fn corpus() -> Vec<PathBuf> {
         "fixtures/parse/design",
         "fixtures/parse/checker",
         "fixtures/programs",
-        "spikes/s4",
         "crates/ldh-std/std",
     ] {
         out.extend(ldh_files(dir));

@@ -1,5 +1,5 @@
 //! D-KEYS-OPPOSING on every verb that reads a key script (04 ▸ 3; 08;
-//! rulings ▸ Twelfth round 16), ported from spikes/s2/test_interp_keys.py ▸
+//! rulings ▸ Twelfth round 16), ported from S2's retired test_interp_keys.py ▸
 //! `test_cli_refuses_opposing_script`: `ldh run` and `ldh trace` refuse a
 //! `--keys` or `--keys-file` script that holds Up with Down or Left with
 //! Right, exit 2 as for any bad key script, and `ldh test` refuses a test

@@ -5,7 +5,7 @@
 //! `for p in Protocol`, `any` and `all` over a protocol and a pool; record
 //! `==` and `!=`; a `Dir` times a scalar and a vector sum; a `u16` text
 //! hole right-aligned by its format; and unsigned division. These were
-//! built while building spikes/s4/sokoban.ldh, which met them first; each
+//! built while building examples/sokoban/sokoban.ldh, which met them first; each
 //! was green on its first run here, and a planted fault in each made it
 //! diverge (patterns.md Errata 38 to 43).
 

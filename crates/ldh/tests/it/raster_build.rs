@@ -1,5 +1,5 @@
 //! Review rv187 F3 (leaf pRCUTB): raster bands' words must fit beside a
-//! full game's. The scroller (spikes/s4/scroller.ldh), its HUD swapped
+//! full game's. The scroller (examples/scroller/scroller.ldh), its HUD swapped
 //! for a band (a scene with both was refused by name then), overflowed
 //! HRAM by a byte at link, reported as a compiler defect; the bands' cold
 //! words now live in WRAM. With its HUD kept beside a band (leaf Z0fLkr)
@@ -20,7 +20,7 @@ fn repo() -> PathBuf {
 /// The scroller with its `hud top 1` and the fixed layer's text replaced
 /// by one band, in `work` beside a link to its assets.
 fn scroller_with_a_band(work: &Path) -> PathBuf {
-    let src = fs::read_to_string(repo().join("spikes/s4/scroller.ldh")).unwrap();
+    let src = fs::read_to_string(repo().join("examples/scroller/scroller.ldh")).unwrap();
     let hud = "  hud top 1\n";
     let text = "    text \"♥{lives}  ●{coins}\" at (0, 0) on fixed\n";
     assert!(
@@ -37,7 +37,8 @@ fn scroller_with_a_band(work: &Path) -> PathBuf {
         );
     let _ = fs::remove_dir_all(work);
     fs::create_dir_all(work).unwrap();
-    std::os::unix::fs::symlink(repo().join("spikes/s4/assets"), work.join("assets")).unwrap();
+    std::os::unix::fs::symlink(repo().join("examples/scroller/assets"), work.join("assets"))
+        .unwrap();
     let file = work.join("scrollband.ldh");
     fs::write(&file, src).unwrap();
     file
@@ -77,7 +78,7 @@ fn the_scroller_with_its_hud_and_a_band_builds() {
         return;
     };
     let work = repo().join("target/tmp/ldh-raster-hud-build");
-    let src = fs::read_to_string(repo().join("spikes/s4/scroller.ldh")).unwrap();
+    let src = fs::read_to_string(repo().join("examples/scroller/scroller.ldh")).unwrap();
     let hud = "  hud top 1\n";
     assert!(src.contains(hud), "the scroller's HUD moved");
     let src = src
@@ -89,7 +90,8 @@ fn the_scroller_with_its_hud_and_a_band_builds() {
         );
     let _ = fs::remove_dir_all(&work);
     fs::create_dir_all(&work).unwrap();
-    std::os::unix::fs::symlink(repo().join("spikes/s4/assets"), work.join("assets")).unwrap();
+    std::os::unix::fs::symlink(repo().join("examples/scroller/assets"), work.join("assets"))
+        .unwrap();
     let file = work.join("scrollhud.ldh");
     fs::write(&file, src).unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_ldh"))

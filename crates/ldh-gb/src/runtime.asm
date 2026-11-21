@@ -1,6 +1,6 @@
 ; The hardware layer every program links (06 ▸ Stages 5, ▸ Interrupts),
-; ported from spike S2's order runtime (spikes/s2/include/order.inc,
-; r13.inc, r19.inc, r19_scenes.inc) and S1's cw.inc (spikes/s1/include).
+; ported from spike S2's order runtime (S2's retired include/order.inc,
+; r13.inc, r19.inc, r19_scenes.inc) and S1's cw.inc (S1's retired include).
 ; ldh-gb puts it after the program's state, whose labels it reads, and
 ; before the program's code, which defines what it calls: ProgramInit
 ; (start-up's program part), TickScene (phases 3 and 4 of the current
@@ -175,7 +175,7 @@ ENDC
 
 ; One tick per frame (04 §3): phase 1 latches input, TickScene runs phases
 ; 3 and 4, Phase5 the lifecycle; then wTicks += 1, the tick's last write,
-; the boundary the oracle stops on (spikes/s2/trace.md). With a write
+; the boundary the oracle stops on (project/design/trace.md). With a write
 ; queue the tick then publishes its frame (queue.asm); with the LCD off
 ; (a scene's first tick, 04 §7 ▸ Scene start) no VBlank comes, so main
 ; code stands in for steps 2 and 3, landing the published frame

@@ -1,4 +1,4 @@
-// Spike S2's `r13-walk` order case (spikes/s2/programs.py ▸ R13_WALK; rulings
+// Spike S2's `r13-walk` order case (S2's retired programs.py ▸ R13_WALK; rulings
 // ▸ Fifteenth round 1), statement for statement: a slot killed this tick
 // stops running for the rest of the tick, and the walk skips it as `for`
 // does. Its trace: fixtures/traces/r13-walk/.

@@ -1,4 +1,4 @@
-//! Leaf a640Bz's criterion B9l: 01's Pong (spikes/s4/pong.ldh), whose
+//! Leaf a640Bz's criterion B9l: 01's Pong (examples/pong/pong.ldh), whose
 //! four inline tones the effect player plays through std.sound (04 §7a ▸
 //! An inline tone), built by ldh-lower and ldh-gb and run through gbcli
 //! under pong-rally's keys, agrees with the interpreter at every tick
@@ -15,7 +15,7 @@ use crate::support::{Case, case, interpret, repo};
 
 /// 01's Pong, with its tones and its tests.
 fn pong01() -> String {
-    std::fs::read_to_string(repo().join("spikes/s4/pong.ldh")).unwrap()
+    std::fs::read_to_string(repo().join("examples/pong/pong.ldh")).unwrap()
 }
 
 /// How many of `records` carry sound writes.

@@ -2,7 +2,7 @@
 //! as the set of its live conformers, Revision 115; leaf LWnTB7): `it` is
 //! a copy of each element in index order, as `for x in arr` binds it, and
 //! the walk stops at the first element that settles the answer. Found by
-//! the RPG transcription (spikes/s4/rpg.ldh), whose battle asks
+//! the RPG transcription (fixtures/parse/s4/rpg.ldh), whose battle asks
 //! `any(foes, it.hp > 0)`.
 
 use crate::support::{input, parse_clean, run};

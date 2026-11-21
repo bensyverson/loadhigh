@@ -43,7 +43,7 @@ fn ball(slot: u8) -> ActorRecord {
 /// tested only for liveness, say to count a pool) is live on the ROM by
 /// its kind byte, yet the decoded record has no actor for it, so
 /// comparison sees it dead and reports a `.live` divergence the ROM does
-/// not have. spikes/s2/oracle.py takes liveness from the kind byte and
+/// not have. S2's retired oracle.py takes liveness from the kind byte and
 /// agrees.
 #[test]
 fn rv83a_a_live_only_owner_is_live_on_the_rom_when_its_kind_byte_says_so() {
@@ -67,7 +67,7 @@ fn rv83a_a_live_only_owner_is_live_on_the_rom_when_its_kind_byte_says_so() {
 /// F2. A layout that maps `pools.N` to an address and also counts pool N
 /// in `$pools`: the byte read at the address is decoded, then silently
 /// replaced by the `$live` count, so the ROM's own counter is never
-/// compared (and not listed as not compared). spikes/s2/oracle.py compares
+/// compared (and not listed as not compared). S2's retired oracle.py compares
 /// both. Here the ROM's counter reads 7 while one Ball is live and the
 /// interpreter says 1: the oracle agrees.
 #[test]

@@ -1,5 +1,7 @@
 # Spike S7: kernel performance, the whole tick (2026-11-07)
 
+> **Correction (2026-11-20, leaf `8XJh4q`):** the spike folders were retired (rulings ▸ Hundred-twenty-second round 7), so the commands below that run code or read data under `spikes/` no longer run on the current tree; check out a commit before 2026-11-20 to rerun them. The `plat` and `soko` ROM sources and every file they include are in `fixtures/roms/s7/`, which `crates/ldh/tests/it/measure_s7.rs` builds; `scripts/s7_reference.py` was retired with `s7.py`.
+
 Job leaf `MYJqDT`, under the [spikes plan](2026-11-07-spikes-plan.md). The method and criteria were registered before the run, in [design part 10](design/10-risks-spikes.md) ▸ S7 (risk R7). The kernels lowered are [05](design/05-runtime-kernels.md) ▸ `std.platformer` ▸ The bodies and ▸ `std.grid` ▸ The bodies.
 
 **Result. The platformer fails the 60% gate; Sokoban passes it.** The kernels were lowered from the frozen table the way a compiler would, with no hand-tuning. On that code, the platformer's level scene takes **77.1%** of the frame in its worst tick (the tick that picks up the 8th coin). Its run-and-jump ticks take **69.8%**, the kernel author's own worst case takes **69.6%**, and standing still takes **55.1%**. The gate is 60% (10,534 M-cycles). Sokoban level 3 takes **42.0%** at worst with `cell` at a shared offset, **42.1%** through a per-kind offset table, and **42.5%** with its walks looped over a list of kinds. No scene had a lag frame, except the paper scroller.

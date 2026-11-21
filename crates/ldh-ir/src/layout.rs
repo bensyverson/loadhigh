@@ -1,5 +1,5 @@
 //! The layout map: the ROM side's map from each compared trace path to an
-//! address and a type (06 ▸ The target seam; `spikes/s2/trace.md` ▸ Layout
+//! address and a type (06 ▸ The target seam; `project/design/trace.md` ▸ Layout
 //! file), with the `$` keys trace.md and S0 add. Items keep file order, so
 //! a layout reads and writes back unchanged.
 
@@ -140,7 +140,7 @@ pub struct SoundWriter {
     pub to: Address,
 }
 
-/// How a `display` field is read (`spikes/s0/compare.py`).
+/// How a `display` field is read (S0's retired `compare.py`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DisplayRead {

@@ -63,7 +63,6 @@ fn diverges(
         program: name.into(),
         input: input.clone(),
         layout,
-        rom: String::new(),
     };
     let v = compare(&interpret(&c, source), &records, &plan.scope(), "rom");
     assert!(v.fields > 0, "{name}: nothing compared");
@@ -141,7 +140,8 @@ fn rv160_pongs_effect_player_in_a_third_bank_agrees() {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
     };
-    let src = std::fs::read_to_string(crate::support::repo().join("spikes/s4/pong.ldh")).unwrap();
+    let src =
+        std::fs::read_to_string(crate::support::repo().join("examples/pong/pong.ldh")).unwrap();
     let p = lowered("pong01", &src, true);
     let effects = p
         .sound

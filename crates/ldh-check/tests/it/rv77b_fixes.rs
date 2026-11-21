@@ -207,7 +207,7 @@ fn a_failed_types_constructor_is_one_report() {
             wrong.push(format!("{src}runnable {runs} {ds:#?}"));
         }
     }
-    // A scene field default (spikes/s4/blocks.ldh's `field`).
+    // A scene field default (fixtures/parse/s4/blocks.ldh's `field`).
     let src = format!(
         "game T {{ target: dmg, edition: 1 }}\n{blocks}scene S {{\n  \
          f: Playfield = Playfield(x: 1)\n  wait 1\n}}\nstart S\n"

@@ -50,9 +50,9 @@ pub fn ldh_files(dir: &str) -> Vec<PathBuf> {
 /// The example games: the four reference games of spike S4 and the music
 /// app, the programs the stage gates run on both executors.
 pub const EXAMPLE_GAMES: &[&str] = &[
-    "spikes/s4/pong.ldh",
-    "spikes/s4/platformer.ldh",
-    "spikes/s4/sokoban.ldh",
-    "spikes/s4/scroller.ldh",
+    "examples/pong/pong.ldh",
+    "examples/platformer/platformer.ldh",
+    "examples/sokoban/sokoban.ldh",
+    "examples/scroller/scroller.ldh",
     "crates/ldh-interp/tests/it/music_app/music.ldh",
 ];

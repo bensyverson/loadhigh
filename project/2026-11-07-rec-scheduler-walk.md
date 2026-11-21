@@ -1,5 +1,7 @@
 # Recommendation: how compiled code finds ready trails (2026-11-07)
 
+> **Correction (2026-11-20, leaf `8XJh4q`):** the spike folders were retired (rulings ▸ Hundred-twenty-second round 7), so the commands below that run code or read data under `spikes/` no longer run on the current tree; check out a commit before 2026-11-20 to rerun them. `spikes/patterns.md` is now `project/design/patterns.md`.
+
 Job leaf `MPA6Ll`, for S1's scheduler FAIL ([finding](2026-11-07-spike-s1-lowering.md); criteria in [10 ▸ S1](design/10-risks-spikes.md)). **Recommendation: replace the runtime walk with a walk the compiler emits per scene and per kind** (S1's own suggestion). I hand-built it in a scratch copy of S1 and measured it: **239 M-cycles at 11 trails** (limit 400) and **1,030 at 64** (limit 1,500), with phase 3's order unchanged. A per-owner bitmask can't reach the 64-trail limit, whatever its encoding.
 
 ## Why the walk costs what it costs

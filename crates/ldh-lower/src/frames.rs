@@ -3,7 +3,7 @@
 //! value and its locals, which a call fills and the callee reads. A scalar
 //! argument is copied in; an `inout`, actor, record or array argument
 //! arrives by address, a two-byte `rarg` (S7's std.platformer: "Body and v2
-//! arrive by address", spikes/s7/include/platformer.inc). The call graph is acyclic
+//! arrive by address", fixtures/roms/s7/include/platformer.inc). The call graph is acyclic
 //! (04 §5), so one frame per callable holds every activation.
 //!
 //! A task (T18) is lowered once per call site, so each `await` of one has

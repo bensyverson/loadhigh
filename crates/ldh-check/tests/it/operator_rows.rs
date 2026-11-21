@@ -182,7 +182,7 @@ fn rows_the_tables_have_check_clean() {
 
 #[test]
 fn a_v2_with_a_dir_is_a_v2_sum() {
-    // spikes/s4/topdown.ldh: `h.pos + d`. Rulings ▸ Fifty-third round 1,
+    // fixtures/parse/s4/topdown.ldh: `h.pos + d`. Rulings ▸ Fifty-third round 1,
     // question 407 (a): a `Dir` under `+` and `-` is a unit `v2`.
     let src = format!(
         "{DECLS}proc go() {{\n  let q = pos + d\n  let r = pos - d\n  pos = q\n  pos = r\n}}\n"

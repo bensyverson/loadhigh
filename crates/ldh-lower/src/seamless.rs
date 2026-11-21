@@ -1,5 +1,5 @@
 //! `goto X seamless [fade N]` (04 §7 ▸ Tile data under `seamless`, and
-//! the seamless fade; spikes/patterns.md Errata 136 to 139): the goto's
+//! the seamless fade; project/design/patterns.md Errata 136 to 139): the goto's
 //! [`Seamless`] goes to the hardware layer on [`Term::GotoScene`]
 //! (races.rs ▸ goto_stmt), which runs the change as ldh-interp change.rs
 //! does, and `loading` reads the program word [`LOADING`], which the

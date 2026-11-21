@@ -76,7 +76,7 @@ fn rv137_a_map_named_two_calls_up_in_another_scene_is_refused() {
 fn prerelease_rv137_no_corpus_program_meets_the_new_refusals() {
     let repo = crate::support::repo();
     let mut files = Vec::new();
-    for dir in ["spikes/s4", "fixtures/programs"] {
+    for dir in ["fixtures/parse/s4", "fixtures/programs"] {
         for e in std::fs::read_dir(repo.join(dir)).expect("the corpus") {
             let path = e.expect("an entry").path();
             if path.extension().is_some_and(|x| x == "ldh") {

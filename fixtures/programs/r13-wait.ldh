@@ -1,4 +1,4 @@
-// Spike S2's `r13-wait` order case (spikes/s2/programs.py ▸ R13_WAIT; rulings
+// Spike S2's `r13-wait` order case (S2's retired programs.py ▸ R13_WAIT; rulings
 // ▸ Fourteenth round 9), statement for statement: a wait entered through an
 // emit counts from the next tick, whether the walk reaches the waiting record
 // later in the tick or has passed it. Its trace: fixtures/traces/r13-wait/.

@@ -1,5 +1,5 @@
 ; `goto X seamless [fade N]` on the ROM (04 §7 ▸ Tile data under
-; `seamless`, and the seamless fade; spikes/patterns.md Errata 136 to
+; `seamless`, and the seamless fade; project/design/patterns.md Errata 136 to
 ; 139), the interpreter's change.rs as main code runs it. ldh-gb embeds
 ; this, and defines SEAMLESS, in a program with a seamless goto; its state
 ; is the lowering's program words wSeam and wLoading (`loading` as a

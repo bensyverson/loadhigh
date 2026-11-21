@@ -71,7 +71,6 @@ pub(crate) fn run(name: &str, source: &str, input: &str) -> Outcome {
         program: name.into(),
         input,
         layout,
-        rom: String::new(),
     };
     let v = compare(&interpret(&c, source), &records, &plan.scope(), "rom");
     assert!(v.fields > 0, "{name}: nothing compared");

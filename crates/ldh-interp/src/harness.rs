@@ -2,7 +2,7 @@
 //! run as a proc body runs, and each test statement, which reaches the
 //! harness as a [`Wait::Harness`], is carried out between ticks. The
 //! statements mean what spike S2's driver made them mean
-//! (`spikes/s2/plat_tests.py`): `press` is one tick with the buttons held,
+//! (S2's retired `plat_tests.py`): `press` is one tick with the buttons held,
 //! `hold b for n` n ticks then lets go, `hold b until c within n` keeps b
 //! held until a `release`, `expect within n` tests now and after each of n
 //! ticks, and `set` writes between ticks. The test's statements between

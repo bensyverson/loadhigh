@@ -146,7 +146,7 @@ pub struct MapData {
 
 /// Where a map's cells live (09 ▸ Map; 04 §7 ▸ Logic-readable maps): what
 /// logic reads them through, and whether the picture is double-buffered,
-/// two independent options (`ram double`, spikes/s4/blocks.ldh).
+/// two independent options (`ram double`, fixtures/parse/s4/blocks.ldh).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MapStorage {
     pub cells: MapCells,

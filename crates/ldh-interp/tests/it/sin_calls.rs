@@ -1,7 +1,7 @@
 //! `sin(a: u8) -> fx` and `cos` at run time (04 ▸ 6): the byte angle is
 //! the index of the one `SIN` table in ldh-tables, so `sin(64)` is 1.0
 //! (256 raw), `cos(a)` is `sin(a + 64)` and an angle past 255 wraps by its
-//! type. Found by spikes/s4/raster.ldh, whose std.bands tables call `sin`.
+//! type. Found by fixtures/parse/s4/raster.ldh, whose std.bands tables call `sin`.
 
 use ldh_tables::SIN;
 

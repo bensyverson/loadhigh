@@ -1,4 +1,4 @@
-// Spike S2's `r13-for` order case (spikes/s2/programs.py ▸ R13_FOR; rulings
+// Spike S2's `r13-for` order case (S2's retired programs.py ▸ R13_FOR; rulings
 // ▸ Fourteenth round 9), statement for statement: `for k in ms` skips a slot
 // killed earlier in the same tick. Its trace: fixtures/traces/r13-for/.
 

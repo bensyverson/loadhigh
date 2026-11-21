@@ -5,7 +5,7 @@
 //! leaves outside `allow tear` (04 §7 ▸ A group over B), and the camera
 //! (04 §7 ▸ Camera; open question 452). Expected values are worked by hand
 //! from 04 §7's figures on the `dmg` profile (B = 170, E = 5, H = 8) and
-//! the drain of spikes/s2/interp.py ▸ Machine.drain, which this lane
+//! the drain of S2's retired interp.py ▸ Machine.drain, which this lane
 //! follows; none was taken from a run of interp.py, whose camera is always
 //! 0 and which has no page split, flush or tear error (questions 451 and
 //! 453).

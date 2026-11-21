@@ -1,4 +1,5 @@
-//! The seed programs: the corpus (spikes/, fixtures/programs), the std
+//! The seed programs: the corpus (the S4 programs, the RPG example, S6's
+//! error programs and its subject agents' programs, fixtures/programs), the std
 //! modules and the design parts' `ldh` blocks frozen in
 //! fixtures/parse/design, each one file, in path order.
 
@@ -12,8 +13,11 @@ pub fn root() -> PathBuf {
 }
 
 /// Where the seeds are read from, relative to the root.
-const DIRS: [&str; 4] = [
-    "spikes",
+const DIRS: [&str; 7] = [
+    "fixtures/parse/s4",
+    "examples/rpg",
+    "fixtures/diagnostics/s6",
+    "fixtures/agents",
     "fixtures/programs",
     "crates/ldh-std/std",
     "fixtures/parse/design",

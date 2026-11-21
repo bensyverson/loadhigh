@@ -69,7 +69,7 @@ fn rv74_a_poke_to_a_rom_maps_cell_is_refused() {
 /// set to the legend cell's grid coordinates", overriding its default as
 /// `pos` is. assets.rs ▸ legend_spawns sets `pos` only, so a legend crate
 /// at column 2, row 1 keeps `Cell(x: 0, y: 0)` (Sokoban's hero and crates,
-/// spikes/s4/sokoban.ldh).
+/// examples/sokoban/sokoban.ldh).
 #[test]
 fn rv74_a_gridded_legend_spawn_gets_its_cell() {
     let src = format!(

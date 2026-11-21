@@ -1,5 +1,5 @@
 //! `edits N` maps (04 §7 ▸ Logic-readable maps; 05 ▸ Camera and
-//! streaming, Revision 563 (c); spikes/patterns.md Errata 72): which the
+//! streaming, Revision 563 (c); project/design/patterns.md Errata 72): which the
 //! backend builds, and the program words their logs and the shown map's
 //! handle take. The interpreter's twin is ldh-interp edits.rs.
 

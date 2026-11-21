@@ -15,7 +15,7 @@ import plat_art  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHADES = {plat_art.CLEAR, plat_art.WHITE, plat_art.LIGHT, plat_art.DARK, plat_art.BLACK}
 
-# The scroller's declarations (spikes/s4/scroller.ldh): frames side by side.
+# The scroller's declarations (examples/scroller/scroller.ldh): frames side by side.
 SCROLLER = {
     "sprites/hero.png": (16 * 6, 16),
     "sprites/walker.png": (16 * 3, 16),
@@ -28,13 +28,14 @@ PLATFORMER = {
     "sprites/walker.png": (16 * 3, 16),
     "tiles/level_tiles.png": (8 * 7, 8),
 }
-# Sokoban's own (spikes/s4/sokoban.ldh), beside the scroller's; its hero
-# reads the scroller's hero.png.
+# Sokoban's own (examples/sokoban/sokoban.ldh); its `sprite hero 16x16 (down,
+# up, side)` takes the first three frames of the scroller's hero.png.
 SOKOBAN = {
+    "sprites/hero.png": (16 * 6, 16),
     "sprites/crate.png": (16, 16),
     "tiles/cells.png": (8 * 3, 8),
 }
-# 01's Pong (spikes/s4/pong.ldh): `sprite paddle 8x24 (bar)`, `sprite ball
+# 01's Pong (examples/pong/pong.ldh): `sprite paddle 8x24 (bar)`, `sprite ball
 # 8x8 (dot)`.
 PONG = {
     "sprites/paddle.png": (8, 24),
@@ -65,6 +66,11 @@ def read_png(path):
     return w, h, px
 
 
+def example(game):
+    """An example game's art folder, beside its program."""
+    return os.path.join(ROOT, "examples", game, "assets")
+
+
 class ArtTest(unittest.TestCase):
     def check(self, write, checked_in, sizes):
         with tempfile.TemporaryDirectory() as tmp:
@@ -79,16 +85,19 @@ class ArtTest(unittest.TestCase):
                     self.assertEqual(a.read(), b.read(), f"{kept} is behind plat_art.py")
 
     def test_the_scrollers_art(self):
-        self.check(plat_art.scroller_art, os.path.join(ROOT, "spikes", "s4", "assets"), SCROLLER)
+        self.check(plat_art.scroller_art, example("scroller"), SCROLLER)
 
     def test_sokobans_art(self):
-        self.check(plat_art.sokoban_art, os.path.join(ROOT, "spikes", "s4", "assets"), SOKOBAN)
+        self.check(plat_art.sokoban_art, example("sokoban"), SOKOBAN)
 
     def test_pongs_art(self):
-        self.check(plat_art.pong_art, os.path.join(ROOT, "spikes", "s4", "assets"), PONG)
+        self.check(plat_art.pong_art, example("pong"), PONG)
 
     def test_the_platformers_art(self):
         self.check(plat_art.platformer_art, plat_art.ASSETS, PLATFORMER)
+
+    def test_the_example_platformers_art(self):
+        self.check(plat_art.platformer_art, example("platformer"), PLATFORMER)
 
     def test_frames_differ(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -111,9 +111,9 @@ fn pongs_wram_symbols_sum_to_its_wram_sections() {
 fn every_reference_programs_wram_symbols_sum_to_its_sections() {
     for path in [
         "fixtures/programs/plat.ldh",
-        "spikes/s4/platformer.ldh",
-        "spikes/s4/sokoban.ldh",
-        "spikes/s4/scroller.ldh",
+        "examples/platformer/platformer.ldh",
+        "examples/sokoban/sokoban.ldh",
+        "examples/scroller/scroller.ldh",
     ] {
         let lir = lowered(path);
         let w = wram_symbols(&lir);

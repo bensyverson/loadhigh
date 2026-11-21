@@ -1,7 +1,7 @@
 //! The text rendering `ldh check` prints.
 //!
 //! The format is the one spike S6 put in front of agents
-//! (`spikes/s6/diagnostics.md` ▸ Rendering and ▸ The ten programs,
+//! (`fixtures/diagnostics/s6/diagnostics.md` ▸ Rendering and ▸ The ten programs,
 //! rendered), with notes added:
 //!
 //! ```text

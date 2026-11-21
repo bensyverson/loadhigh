@@ -1,5 +1,7 @@
 # Spike results for the conviction review (2026-11-08)
 
+> **Correction (2026-11-20, leaf `8XJh4q`):** the spike folders were retired (rulings ▸ Hundred-twenty-second round 7), so the commands below that run code or read data under `spikes/` no longer run on the current tree; check out a commit before 2026-11-20 to rerun them. `spikes/patterns.md` is now `project/design/patterns.md`. The S4 games moved: Pong, the platformer, Sokoban and the scroller to `examples/<game>/<game>.ldh`, the other eight to `fixtures/parse/s4/` only.
+
 Job leaf `Zv0u4V`, under `fiFK44` ("Run the pre-registered spikes") and the [spikes plan](2026-11-07-spikes-plan.md). This is the table that [design part 10](design/10-risks-spikes.md) ▸ What the conviction review reads asks for. It has one row per risk R1–R24 in part 10's register: what the spike measured, the command that reproduces it, the verdict on each pre-registered criterion, the design change or fallback and where it was ruled, and a status.
 
 **How to read it.**

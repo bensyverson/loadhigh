@@ -1,5 +1,5 @@
 //! A key script's opposing directions (04 ▸ 3, D-KEYS-OPPOSING), ported
-//! from spikes/s2/test_interp_keys.py ▸ KeysOpposing: the held set holds
+//! from S2's retired test_interp_keys.py ▸ KeysOpposing: the held set holds
 //! until the next change, so a pair is reported at every tick it lasts.
 
 use ldh_ir::{Button, Input, KeyChange, Opposing, opposing_pairs};

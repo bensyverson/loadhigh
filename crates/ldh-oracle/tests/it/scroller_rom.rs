@@ -1,5 +1,5 @@
 //! Leaf s0NPO7, the last of R7's acceptance: spike S4's scroller
-//! (spikes/s4/scroller.ldh), lowered and emitted, builds through gbcli,
+//! (examples/scroller/scroller.ldh), lowered and emitted, builds through gbcli,
 //! and the built ROM agrees with the interpreter at every tick boundary
 //! under the key scripts of its own tests X1 to X7. A test's `hold … until`
 //! and `expect within` wait on the game's state, so each script is played
@@ -20,7 +20,8 @@ use crate::rv114_probes::must_agree;
 use crate::support::repo;
 
 fn scroller() -> String {
-    std::fs::read_to_string(repo().join("spikes/s4/scroller.ldh")).expect("spikes/s4/scroller.ldh")
+    std::fs::read_to_string(repo().join("examples/scroller/scroller.ldh"))
+        .expect("examples/scroller/scroller.ldh")
 }
 
 /// A px or fx value in raw 256ths.

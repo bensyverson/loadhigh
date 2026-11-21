@@ -1,4 +1,4 @@
-//! Leaf 7IKhyR: what spikes/s4/raster.ldh needs of both executors, each
+//! Leaf 7IKhyR: what fixtures/parse/s4/raster.ldh needs of both executors, each
 //! built through gbcli and compared with the interpreter tick by tick.
 //! `sin` and `cos` at run time (04 ▸ 6; the ROM reads one 256-entry table
 //! of ldh-tables' `SIN`), a top-level `let` table whose rule calls a `fn`

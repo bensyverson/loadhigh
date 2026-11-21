@@ -1,5 +1,5 @@
 {
-  "source": "spikes/s6/diagnostics.md",
+  "source": "fixtures/diagnostics/s6/diagnostics.md",
   "code": "D-TASK-NEVER-WAITS",
   "line": 8,
   "column": 1,

@@ -16,7 +16,7 @@ Evidence markers are the design set's: **[V]** verified against a named source, 
 
 ## What it looks like in a game
 
-The paper shmup ([`spikes/s4/shmup.ldh`](../../spikes/s4/shmup.ldh)) written against this kernel. A bullet is now **data**: a kind with a velocity and no script, moved by one kernel loop.
+The paper shmup ([`fixtures/parse/s4/shmup.ldh`](../../fixtures/parse/s4/shmup.ldh)) written against this kernel. A bullet is now **data**: a kind with a velocity and no script, moved by one kernel loop.
 
 ```ldh
 use std.shmup { Projectile }
@@ -349,7 +349,7 @@ fn fan_first(toward: u8, count: u8, gap: u8) -> u8 {        // toward - gap·(co
 
 ### Cost, and what fits in a frame
 
-All figures here are estimates [I: composed from `spikes/patterns.md`'s rows and S7's measurements, not measured; ±40%], for S7's successor to test. A frame is 17,556 M-cycles.
+All figures here are estimates [I: composed from `project/design/patterns.md`'s rows and S7's measurements, not measured; ±40%], for S7's successor to test. A frame is 17,556 M-cycles.
 
 | piece | per unit | source |
 |---|---|---|

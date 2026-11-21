@@ -142,10 +142,10 @@ fn fmt_refuses_an_unknown_flag_and_a_second_path() {
 fn the_example_games_pass_fmt_check() {
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     for game in [
-        "spikes/s4/pong.ldh",
-        "spikes/s4/platformer.ldh",
-        "spikes/s4/sokoban.ldh",
-        "spikes/s4/scroller.ldh",
+        "examples/pong/pong.ldh",
+        "examples/platformer/platformer.ldh",
+        "examples/sokoban/sokoban.ldh",
+        "examples/scroller/scroller.ldh",
         "crates/ldh-interp/tests/it/music_app/music.ldh",
     ] {
         let o = ldh(&repo, &["fmt", "--check", game]);

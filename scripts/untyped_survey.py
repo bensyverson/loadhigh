@@ -6,7 +6,7 @@ refusal of the elaborator refuses the program, so what is left is an
 elaborator defect, or nothing; since Revision 65 a defect nothing else
 refuses is D-CHECKER-GAP (fail closed), so the list should be empty. Runs
 `crates/ldh-check/examples/untyped_survey.rs` over the inputs of
-scripts/mixed_arith_survey.py (spikes/s4 and fixtures/programs, the std
+scripts/mixed_arith_survey.py (fixtures/parse/s4 and fixtures/programs, the std
 modules, the help examples, the design parts' blocks; each checked alone, a
 duplicate counted once), fixtures/parse's programs, and every program
 ldh-interp's tests check

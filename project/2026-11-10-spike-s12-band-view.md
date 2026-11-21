@@ -1,5 +1,7 @@
 # Spike S12: the band view, moving (2026-11-10)
 
+> **Correction (2026-11-20, leaf `8XJh4q`):** the spike folders were retired (rulings ▸ Hundred-twenty-second round 7), so the commands below that run code or read data under `spikes/` no longer run on the current tree; check out a commit before 2026-11-20 to rerun them. `scripts/music_s12_compare.py` was retired with the ROM.
+
 The music app's band view runs on a DMG as a 32 KiB hand-written ROM: four creatures bop and sing while a playhead walks the pattern at 120 bpm and the four voices play it, with Start, up, down, A and B working, and it costs 118 sprite tiles, 142 background tiles, 36 of 40 sprites with at most 10 on a line (the limit), and at worst 39% of a frame in the main loop and 60% of VBlank in the handler. Leaf `gvvG49`; the design is [2026-11-10-music-app-interface.md](2026-11-10-music-app-interface.md). The ROM is plain RGBDS assembly built with gbcli, not LoadHigh.
 
 ## Play it

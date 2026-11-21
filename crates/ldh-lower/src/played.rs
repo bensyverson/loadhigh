@@ -1,6 +1,6 @@
 //! What a test's `played(s)` reads on the ROM (07 ▸ `ldh test`, Revision
 //! 59: "a byte per effect the harness clears before each tick";
-//! spikes/patterns.md Errata 97): a WRAM byte per sound effect, which
+//! project/design/patterns.md Errata 97): a WRAM byte per sound effect, which
 //! every `play` of it sets to 1, whether or not the ROM sounds it (an
 //! inline tone through the effect player, a `.sfx` file's effect not
 //! yet), as the interpreter records the request at the `play`. Nothing

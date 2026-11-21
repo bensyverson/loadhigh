@@ -1,4 +1,4 @@
-//! Leaf nKrsTG's criterion for Sokoban: spikes/s4/sokoban.ldh, lowered by
+//! Leaf nKrsTG's criterion for Sokoban: examples/sokoban/sokoban.ldh, lowered by
 //! ldh-lower (std.grid's bodies compiled as its own routines and inline
 //! tasks) and emitted by ldh-gb, builds through gbcli, and the built ROM
 //! agrees with the interpreter at every tick boundary under the key
@@ -12,7 +12,8 @@ use crate::rv114_probes::must_agree;
 use crate::support::repo;
 
 fn sokoban() -> String {
-    std::fs::read_to_string(repo().join("spikes/s4/sokoban.ldh")).expect("spikes/s4/sokoban.ldh")
+    std::fs::read_to_string(repo().join("examples/sokoban/sokoban.ldh"))
+        .expect("examples/sokoban/sokoban.ldh")
 }
 
 fn agree(name: &str, input: &str) {
@@ -90,7 +91,7 @@ fn prerelease_sokoban_s6_agrees_with_the_built_rom() {
     );
 }
 
-/// Spike S7's Sokoban scenario `run600` on level 3 (spikes/s7/s7.py ▸
+/// Spike S7's Sokoban scenario `run600` on level 3 (S7's retired s7.py ▸
 /// SOKO_RUN: shoves, a crate into the wall, free moves, walls and nine
 /// undos), as scripts/r7_figures.py's `sokoban` runs it for R7's
 /// figures: `level_no` set to 2 and Select at tick 8, S7's keys from tick

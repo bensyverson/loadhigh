@@ -1,5 +1,7 @@
 # Stage 4 gate run (2026-11-20, sixty-ninth session)
 
+> **Correction (2026-11-20, leaf `8XJh4q`):** the spike folders were retired (rulings ▸ Hundred-twenty-second round 7), so the commands below that run code or read data under `spikes/` no longer run on the current tree; check out a commit before 2026-11-20 to rerun them. The S4 games moved: Pong, the platformer, Sokoban and the scroller to `examples/<game>/<game>.ldh`, the other eight to `fixtures/parse/s4/` only.
+
 Leaf `Z7K7GL`. The gate: `ldh test --on both` passes for Pong, the platformer, Sokoban, the scroller and the music app; R7's figures re-measured and recorded; the stage's commits reviewed.
 
 ## Result

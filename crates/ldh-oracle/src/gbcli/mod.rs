@@ -28,13 +28,13 @@ use ldh_ir::{Input, TraceRecord};
 /// layout's `$ready`, then one per tick boundary, each applying that
 /// tick's key changes and pokes, running until the tick counter reads the
 /// next tick and reading every byte the layout names
-/// (`spikes/s2/trace.md` ▸ Boundary protocol). Record k is the state
+/// (`project/design/trace.md` ▸ Boundary protocol). Record k is the state
 /// after tick k − 1.
 ///
 /// A layout with `$display` reads one boundary more: the drain that
 /// applies tick k − 1's frame runs after record k's stop, so record k's
 /// `display` and `measured` are the next boundary's reads (06 ▸ Trace
-/// format; `spikes/s0/compare.py`). A layout with `$sound` does the same:
+/// format; S0's retired `compare.py`). A layout with `$sound` does the same:
 /// a tick's sound step runs in the VBlank after it publishes, so record
 /// k's `sound` is the sound step's writes in the next boundary's audio
 /// log. `measured.lag` is the frames the run

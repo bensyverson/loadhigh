@@ -299,9 +299,9 @@ fn corpus() -> Vec<(&'static str, Program)> {
     let root = crate::support::repo();
     [
         ("plat", "fixtures/programs/plat.ldh"),
-        ("pong01", "spikes/s4/pong.ldh"),
-        ("sokoban", "spikes/s4/sokoban.ldh"),
-        ("scroller", "spikes/s4/scroller.ldh"),
+        ("pong01", "examples/pong/pong.ldh"),
+        ("sokoban", "examples/sokoban/sokoban.ldh"),
+        ("scroller", "examples/scroller/scroller.ldh"),
     ]
     .into_iter()
     .map(|(name, path)| {

@@ -255,7 +255,7 @@ scene S {
 start S
 "#;
 
-/// The Hero's respawn cut (spikes/s4/scroller.ldh): an actor's `cut fade
+/// The Hero's respawn cut (examples/scroller/scroller.ldh): an actor's `cut fade
 /// 16` whose body moves it and the camera, over a 64 × 64 streamed map;
 /// and before it a camera jump far across both axes in a bare cut's armed
 /// tick, more lines than the write queue holds (review rv149: StreamStep

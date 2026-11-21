@@ -1,6 +1,6 @@
 ; The write queue's visible lane (04 §7; 06 ▸ Memory layout, ▸ Interrupts
 ; steps 1 to 3), ported from spike S3's hardware layer
-; (spikes/s3/include/hwlayer.inc, where B = 170 and E = 5 were measured)
+; (fixtures/roms/s7/include/hwlayer.inc, where B = 170 and E = 5 were measured)
 ; without its `double` lane and its register shadows, which no construct
 ; the backend lowers needs yet; the shadow OAM is sprites.asm's. ldh-gb appends it to
 ; runtime.asm in a program that writes, after defining QUEUE, DRAIN_B,

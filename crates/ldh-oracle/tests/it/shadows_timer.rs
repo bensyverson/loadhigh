@@ -46,7 +46,7 @@ start S
 
 /// 01's Pong, whose tones reach std.sound.
 fn pong01() -> String {
-    std::fs::read_to_string(repo().join("spikes/s4/pong.ldh")).unwrap()
+    std::fs::read_to_string(repo().join("examples/pong/pong.ldh")).unwrap()
 }
 
 #[test]

@@ -35,5 +35,5 @@ EXIT
      was written
 
 EXAMPLE
-  ldh fmt --check spikes/s4/pong.ldh
+  ldh fmt --check examples/pong/pong.ldh
     prints nothing and exits 0: Pong is in canonical form

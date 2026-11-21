@@ -1,4 +1,4 @@
-//! Turns LIR into RGBDS assembly text by spikes/patterns.md's rows (design
+//! Turns LIR into RGBDS assembly text by project/design/patterns.md's rows (design
 //! part 06 ▸ Stages 5), with the hardware layer's assembly as an embedded
 //! file (`runtime.asm`). Every SECTION is named `file:line:owner` for its
 //! source, so a linker message, which names a section and no line, maps

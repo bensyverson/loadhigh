@@ -13,7 +13,7 @@
 //! wait; a use of a marked local claims it storage. A range `for` whose
 //! body waits keeps its binder (the counter, read at the foot) whatever
 //! the walk finds. S7's hand-lowering keeps the same values the same way,
-//! as fields of the actor's slot (spikes/s7/include/platformer.inc).
+//! as fields of the actor's slot (fixtures/roms/s7/include/platformer.inc).
 //! A use the walk misses meets the lowering's own refusal of a local
 //! whose temporary a wait ended, never wrong code.
 

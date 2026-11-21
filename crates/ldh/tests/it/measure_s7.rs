@@ -1,6 +1,6 @@
 //! Criterion RrH of leaf IWNaTi: ldh-gbcli's measurement, run on spike
-//! S7's own hand-lowered ROMs (`spikes/s7/rom/plat`, `soko`) under S7's
-//! own key scripts and pokes (`spikes/s7/s7.py`), against S7's recorded
+//! S7's own hand-lowered ROMs (`fixtures/roms/s7/plat`, `soko`) under S7's
+//! own key scripts and pokes (S7's retired `s7.py`), against S7's recorded
 //! figures (project/2026-11-07-spike-s7-kernels.md, and the finding
 //! project/2026-11-15-ldh-measure-against-s7.md, which explains the gap to
 //! S7's whole-tick sum). Pre-release: each case builds a ROM and runs 600
@@ -25,8 +25,9 @@ fn gbcli() -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-fn spikes() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spikes")
+/// S7's two ROMs and every file they include, flattened into one folder.
+fn sources() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/roms/s7")
 }
 
 fn copy_dir(from: &Path, to: &Path) {
@@ -42,7 +43,7 @@ fn copy_dir(from: &Path, to: &Path) {
     }
 }
 
-/// Builds S7's `rom` from a copy of the spikes it includes (gbcli writes
+/// Builds S7's `rom` from a copy of its sources (gbcli writes
 /// its objects under the project, so the repo's tree is left alone), and
 /// starts a session on it. Each scenario (`case`, gbcli's `[a-z0-9-]`) has
 /// a folder and a session of its own, so the tests run in parallel.
@@ -51,13 +52,8 @@ fn start(bin: &Path, rom: &str, case: &str) -> (Serve, PathBuf) {
         .join("measure-s7")
         .join(case);
     let _ = fs::remove_dir_all(&root);
-    for dir in ["s7/include", "s1/include", "s3/include"] {
-        copy_dir(&spikes().join(dir), &root.join(dir));
-    }
-    copy_dir(
-        &spikes().join("s7/rom").join(rom),
-        &root.join("s7/rom").join(rom),
-    );
+    copy_dir(&sources().join("include"), &root.join("s7/include"));
+    copy_dir(&sources().join(rom), &root.join("s7/rom").join(rom));
     fs::create_dir_all(root.join(".gbcli")).unwrap();
     let out = root.join(format!("{rom}.gb"));
     let mut serve = Serve::start(bin, &root, None).unwrap();
@@ -65,10 +61,7 @@ fn start(bin: &Path, rom: &str, case: &str) -> (Serve, PathBuf) {
         .build(BuildArgs {
             dir: Some(root.join("s7").display().to_string()),
             src: vec![format!("rom/{rom}")],
-            include: ["include", "../s1/include", "../s3/include"]
-                .iter()
-                .map(|s| (*s).to_owned())
-                .collect(),
+            include: vec!["include".to_owned()],
             out: Some(out.display().to_string()),
             ..BuildArgs::default()
         })
@@ -164,8 +157,10 @@ fn worst(bin: &Path, s: &Scenario) -> u64 {
 }
 
 /// The measured worst tick against S7's figures: exactly S7's own
-/// driver's busiest `--frame-budget` frame on today's tree (`python3 -B -I
-/// scripts/s7_reference.py WORKDIR …`, the finding's table), and no more
+/// driver's busiest `--frame-budget` frame as last pinned (the
+/// finding's table, from `scripts/s7_reference.py`, retired with S7's
+/// `s7.py` on 2026-11-20, so a change to these ROMs or to gbcli's timing
+/// means re-pinning by hand from this test's own report), and no more
 /// than S7's recorded whole tick, the sum of two maxima, and within
 /// `slack` of it (the finding explains the gap).
 fn agrees(got: u64, busiest_today: u64, whole_tick: u64, slack: f64, what: &str) {

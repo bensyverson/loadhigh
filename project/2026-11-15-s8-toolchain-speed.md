@@ -1,5 +1,7 @@
 # Finding: spike S8, toolchain speed (R8's check and test halves)
 
+> **Correction (2026-11-20, leaf `8XJh4q`):** the spike folders were retired (rulings ▸ Hundred-twenty-second round 7), so the commands below that run code or read data under `spikes/` no longer run on the current tree; check out a commit before 2026-11-20 to rerun them. S8's `rpg.ldh` is `examples/rpg/rpg.ldh`, which `scripts/s8_timing.sh` now reads. The S4 games moved: Pong, the platformer, Sokoban and the scroller to `examples/<game>/<game>.ldh`, the other eight to `fixtures/parse/s4/` only.
+
 2026-11-15, fiftieth session, leaf `S3D3wv` (stage 3's gate). Design part 10 ▸ S8 registered the method: time `ldh check` and a 600-tick `ldh test` on the RPG transcription; **PASS:** `check` < 1 s, `test` < 2 s, `build` < 5 s on Ben's machine. `build` waits for stage 4.
 
 ## Result: check and test PASS by about 40x; build not yet measurable

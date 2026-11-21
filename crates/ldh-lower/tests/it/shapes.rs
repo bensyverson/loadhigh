@@ -1,5 +1,5 @@
 //! Trail shapes, record offsets, raise links and raise rules, against S2's
-//! hand-lowered order ROMs (spikes/s2/layout/*.json ▸ `$at`, which names
+//! hand-lowered order ROMs (S2's retired layout/*.json ▸ `$at`, which names
 //! each record's resume: the record's offset, plus 2 for a T record).
 
 use ldh_ir::lir::{KindStep, Raise, Shape, WalkStep};
