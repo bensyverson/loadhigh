@@ -24,16 +24,19 @@ pub(crate) fn text_font<'a>(n: Node<'a>) -> Option<&'a str> {
 /// Where waiting is refused, and how the diagnostic names it.
 #[derive(Clone, Copy)]
 enum NoWait {
-    /// The whole body: a `fn` or a `proc`.
-    Callable(&'static str),
+    /// A `fn`'s whole body: a fn cannot wait, and it cannot draw at all
+    /// (D-FN-IMPURE), so neither half of 08's first remedy is legal in one.
+    Fn,
+    /// A `proc`'s whole body: a proc cannot wait, and it may draw.
+    Proc,
     Finally,
     CutBody,
 }
 
 pub(crate) fn check(body: &Body<'_>, local: &Local<'_>, cx: &Context<'_, '_>) -> Vec<Diagnostic> {
     let top = match body.kind {
-        BodyKind::Fn => Some(NoWait::Callable("fn")),
-        BodyKind::Proc => Some(NoWait::Callable("proc")),
+        BodyKind::Fn => Some(NoWait::Fn),
+        BodyKind::Proc => Some(NoWait::Proc),
         _ => None,
     };
     let mut out = Vec::new();
@@ -48,7 +51,10 @@ pub(crate) fn check(body: &Body<'_>, local: &Local<'_>, cx: &Context<'_, '_>) ->
             // A proc's own text: the proc becomes a task, as D-PROC-WAITS's
             // fix makes it (rulings ▸ Hundred-twenty-first round 8).
             out.push(match ctx {
-                NoWait::Callable("proc") => proc_to_task(cx, body, d),
+                NoWait::Proc => proc_to_task(cx, body, d),
+                // A fn may not draw at all, so the fixed font is no edit
+                // it can make in place either (Revision 1369).
+                NoWait::Fn => d.with_remedy(FN_REMEDY),
                 _ => d,
             });
         }
@@ -78,7 +84,12 @@ pub(crate) fn check(body: &Body<'_>, local: &Local<'_>, cx: &Context<'_, '_>) ->
 /// 08's remedy for a context that cannot become a task. Its first half,
 /// "make {name} a task and await it", is a dead end in a `finally` or a
 /// cut body: the `await` there is D-FINALLY-EFFECT or D-CUT-BODY-WAITS,
-/// so 08 gives each a remedy it can follow.
+/// so 08 gives each a remedy it can follow. In a `fn` the first half is a
+/// dead end too (a fn cannot await, and making it a task changes every
+/// caller), and so is the second as written: a fn may not draw at all, a
+/// draw writing the background (D-FN-IMPURE), so the fixed font is legal
+/// only once the drawing is a proc's.
+const FN_REMEDY: &str = "return the text to the caller, which draws it where waiting is allowed, or make it a proc and draw the text in a fixed font";
 const FINALLY_REMEDY: &str =
     "draw the text in a fixed font, or move the text out of the finally block";
 const CUT_BODY_REMEDY: &str = "draw the text in a fixed font, or move it out of the cut body: write it after the cut, where its trail resumes";
@@ -90,7 +101,8 @@ fn report(body: &Body<'_>, n: Node<'_>, ctx: NoWait) -> Diagnostic {
         .map_or("text".to_owned(), |s| format!("text {}", s.text()));
     let font = text_font(n).unwrap_or("");
     let (owner, kind, name) = match ctx {
-        NoWait::Callable(kind) => (body.label.clone(), kind, body.name),
+        NoWait::Fn => (body.label.clone(), "fn", body.name),
+        NoWait::Proc => (body.label.clone(), "proc", body.name),
         // 08's remedy names a callable to make a task; a `finally` or a cut
         // body is none, so it names the drawing to move into one.
         NoWait::Finally => (
@@ -112,9 +124,9 @@ fn report(body: &Body<'_>, n: Node<'_>, ctx: NoWait) -> Diagnostic {
         ("name", name),
     ];
     match ctx {
-        // A `proc` keeps 08's first wording and its fix; a `fn` takes the
-        // first too, with no fix (Revision 1282).
-        NoWait::Callable(_) => body.at(Code::VariableFontNoWait, n, &args),
+        // A `proc` and a `fn` take 08's first wording, which fits each; a
+        // `fn`'s remedy is overridden above.
+        NoWait::Fn | NoWait::Proc => body.at(Code::VariableFontNoWait, n, &args),
         // Neither context can wait, even as a task, so the second wording
         // says why and the remedy is one its author can follow.
         NoWait::Finally => body

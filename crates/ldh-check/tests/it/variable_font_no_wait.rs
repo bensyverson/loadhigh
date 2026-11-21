@@ -67,11 +67,23 @@ fn in_a_fn() {
     let src = "fn f() {\n  text \"a\" at (0, 0) font talk\n}\n";
     let d = no_wait(src);
     assert_eq!(d.len(), 1, "{:?}", codes(src));
+    // The first wording fits a fn; 08 Revision 1282 gave it no remedy an
+    // author could follow.
+    assert_eq!(
+        d[0].message,
+        "text \"a\" in fn f draws in variable font talk, which waits, and a fn cannot wait"
+    );
+    assert_eq!(
+        d[0].remedy.as_deref(),
+        Some(
+            "return the text to the caller, which draws it where waiting is allowed, or make it a proc and draw the text in a fixed font"
+        )
+    );
+    // A fn's only wait here is the text's, which is this code's alone.
     assert!(
-        d[0].message
-            .ends_with("in fn f draws in variable font talk, which waits, and a fn cannot wait"),
-        "{}",
-        d[0].message
+        !codes(src).contains(&"D-PROC-WAITS".to_owned()),
+        "{:?}",
+        codes(src)
     );
 }
 
@@ -172,6 +184,32 @@ fn a_finallys_remedy_is_a_legal_edit() {
     let fixed = "var m: u8 = 0\nscene S {\n  race {\n    wait 40\n  } with {\n    wait press a\n  } finally {\n    text \"a\" at (0, 0) font big\n  }\n}\n";
     let moved = "var m: u8 = 0\nscene S {\n  race {\n    text \"a\" at (0, 0) font talk\n    wait 40\n  } with {\n    wait press a\n  } finally {\n    m += 1\n  }\n}\n";
     for edited in [fixed, moved] {
+        assert_eq!(codes(edited), Vec::<String>::new(), "{edited}");
+    }
+}
+
+/// A `fn` cannot wait, and it cannot draw at all: `text` in one is
+/// D-FN-IMPURE whatever its font. So neither half of the first remedy is a
+/// legal edit a fn's author can make in place, and 08 Revision 1369 gives
+/// the fn one it can: return the text to the caller, which draws it where
+/// waiting is allowed, or make the fn a proc and draw in a fixed font.
+#[test]
+fn a_fns_remedy_is_a_legal_edit() {
+    let src = "fn say_it() {\n  text \"Game over\" at (0, 0) font talk\n}\nscene S {\n  say_it()\n  loop { yield }\n}\n";
+    let d = no_wait(src);
+    assert_eq!(d.len(), 1, "{:?}", codes(src));
+    let remedy = d[0].remedy.as_deref().unwrap_or("");
+    assert!(remedy.contains("return the text to the caller"), "{remedy}");
+    assert!(
+        remedy.contains("make it a proc and draw the text in a fixed font"),
+        "{remedy}"
+    );
+    // Half one: the fn returns the text, and the caller draws it, where a
+    // script may wait.
+    let returned = "fn say_it() -> text {\n  return \"Game over\"\n}\nscene S {\n  text say_it() at (0, 0) font talk\n  loop { yield }\n}\n";
+    // Half two: the fn becomes a proc, which may draw, in a fixed font.
+    let as_proc = "proc say_it() {\n  text \"Game over\" at (0, 0) font big\n}\nscene S {\n  say_it()\n  loop { yield }\n}\n";
+    for edited in [returned, as_proc] {
         assert_eq!(codes(edited), Vec::<String>::new(), "{edited}");
     }
 }

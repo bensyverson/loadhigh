@@ -126,7 +126,11 @@ catalog! {
         "declare it task, and call it with await: await {call}",
         [("proc", "hurt"), ("line", "3"), ("via", "wait 3"), ("call", "hurt()")],
         also "proc {proc} waits at :{line} through its call of {callee}",
-        [("proc", "hurt"), ("line", "3"), ("callee", "step"), ("call", "hurt()")];
+        [("proc", "hurt"), ("line", "3"), ("callee", "step"), ("call", "hurt()")],
+        also "fn {fn_name} waits at :{line} ({via}); a fn cannot wait",
+        [("fn_name", "f"), ("line", "2"), ("via", "wait 1"), ("call", "f()")],
+        also "fn {fn_name} waits at :{line} through its call of {callee}",
+        [("fn_name", "g"), ("line", "5"), ("callee", "f"), ("call", "g()")];
     FnImpure = "D-FN-IMPURE", Sometimes,
         "fn {fn_name} writes field {field} at :{line}",
         "make it a proc, or return the value; a proc call must be a statement or a whole right-hand side: let t = {fn_name}()",

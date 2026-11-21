@@ -191,6 +191,32 @@ fn a_proc_that_waits_through_a_call_names_the_call() {
     assert_eq!(d.message, "proc hurt waits at :6 through its call of step");
 }
 
+/// A `fn` cannot wait either (03 ▸ Callables), so it takes 08's wordings
+/// for a fn; the proc's own wording would call it a proc (leaf fQNYYl).
+#[test]
+fn a_fn_that_waits_itself_names_the_wait() {
+    let src = "fn f() -> u8 {\n  wait 1\n  return 1\n}\n";
+    let d = one(src, "D-PROC-WAITS");
+    assert_eq!(d.message, "fn f waits at :2 (wait 1); a fn cannot wait");
+    assert_eq!(
+        d.remedy.as_deref(),
+        Some("declare it task, and call it with await: await f()")
+    );
+    assert!(d.fixes.is_empty(), "{:?}", d.fixes);
+}
+
+#[test]
+fn a_fn_that_waits_through_a_call_names_the_call() {
+    let src = "fn a() -> u8 {\n  wait 1\n  return 1\n}\nfn b() -> u8 {\n  return a()\n}\n";
+    let ds = reported(src);
+    let b: Vec<&Diagnostic> = ds
+        .iter()
+        .filter(|d| d.code.name() == "D-PROC-WAITS" && d.message.starts_with("fn b"))
+        .collect();
+    assert_eq!(b.len(), 1, "{ds:#?}");
+    assert_eq!(b[0].message, "fn b waits at :6 through its call of a");
+}
+
 #[test]
 fn a_loop_without_a_wait_names_where_its_body_ends() {
     let src = "var lead: bool = false\nscene Play {\n  loop {\n    if lead { yield }\n  }\n}\n";

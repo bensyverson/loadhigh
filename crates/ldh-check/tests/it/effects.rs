@@ -130,6 +130,136 @@ fn a_proc_that_waits_is_reported_at_the_wait() {
     lacks("proc p() { }\nproc q() { p() }\n", "D-PROC-WAITS");
 }
 
+/// A `fn` is evaluated for its value within one tick, so it cannot wait
+/// either: `ldh check` accepted one that did, and `ldh run` then stopped as
+/// Unsupported (leaf fQNYYl).
+#[test]
+fn a_fn_that_waits_is_reported_at_the_wait() {
+    expect(
+        "fn f() -> u8 {\n  wait 1\n  return 1\n}\n",
+        "D-PROC-WAITS",
+        2,
+        3,
+    );
+    // A wait in a nested block is the fn's too.
+    expect(
+        "fn f() -> u8 {\n  if true {\n    yield\n  }\n  return 1\n}\n",
+        "D-PROC-WAITS",
+        3,
+        5,
+    );
+    // A `cut` waits, as it does in a proc.
+    expect(
+        "scene T {\n  loop { yield }\n}\nfn f() {\n  cut {\n  }\n}\n",
+        "D-PROC-WAITS",
+        5,
+        3,
+    );
+    lacks("fn f() -> u8 {\n  return 1\n}\n", "D-PROC-WAITS");
+}
+
+/// A call costs no tick, so a callee that waits waits in the `fn`'s frame:
+/// the fn waits at its first such call, a bare one included.
+#[test]
+fn a_fn_that_waits_through_a_call_is_reported_at_the_call() {
+    expect(
+        "proc p() {\n  wait 1\n}\nfn f() -> u8 {\n  p()\n  return 1\n}\n",
+        "D-PROC-WAITS",
+        5,
+        3,
+    );
+    // A fn calling a fn that waits: both are refused, each at its own wait.
+    let chain = "fn a() -> u8 {\n  wait 1\n  return 1\n}\nfn b() -> u8 {\n  return a()\n}\n";
+    expect(chain, "D-PROC-WAITS", 2, 3);
+    expect(chain, "D-PROC-WAITS", 6, 10);
+    // A call inside an expression counts too.
+    expect(
+        "proc p() -> u8 {\n  wait 1\n  return 1\n}\nfn f() -> u8 {\n  let v = p()\n  return v\n}\n",
+        "D-PROC-WAITS",
+        6,
+        11,
+    );
+    // A call of a proc that never waits is fine.
+    lacks(
+        "proc p() { }\nfn f() -> u8 {\n  p()\n  return 1\n}\n",
+        "D-PROC-WAITS",
+    );
+}
+
+/// A callee whose facts are incomplete is not judged on its upper bound
+/// (`Timed`, facts.rs's contract), so one fault is reported once: `g`
+/// below is refused at its own wait, and `f`, which runs out of facts to
+/// tell whether `g` waits, is not refused again. A cycle is the other way
+/// facts come out incomplete, and D-RECURSION owns that (rv111_fixes.rs,
+/// rv28_probes.rs).
+#[test]
+fn a_fn_calling_a_callee_with_incomplete_facts_is_not_refused() {
+    let src =
+        "fn g() -> u8 {\n  wait 1\n  nosuch()\n  return 1\n}\nfn f() -> u8 {\n  return g()\n}\n";
+    let waits: Vec<_> = full(src)
+        .into_iter()
+        .filter(|d| d.code.name() == "D-PROC-WAITS")
+        .collect();
+    assert_eq!(waits.len(), 1, "{waits:#?}");
+    assert!(
+        waits[0].message.starts_with("fn g waits at :2"),
+        "{}",
+        waits[0].message
+    );
+}
+
+/// A `fn` that leaves its body is already refused, as a write beyond it:
+/// a `goto` writes the scene and a `kill` the actor slots (D-FN-IMPURE), so
+/// the family the interpreter names needs nothing new. A `return` is the
+/// fn's own.
+#[test]
+fn a_fn_that_leaves_its_body_is_impure_not_proc_waits() {
+    expect(
+        "scene T { loop { yield } }\nfn f() -> u8 {\n  goto T\n  return 1\n}\n",
+        "D-FN-IMPURE",
+        3,
+        3,
+    );
+    expect(
+        "actor A 8x8 {\n  loop { yield }\n}\nfn f() -> u8 {\n  kill\n  return 1\n}\n",
+        "D-FN-IMPURE",
+        5,
+        3,
+    );
+    lacks(
+        "scene T { loop { yield } }\nfn f() -> u8 {\n  goto T\n  return 1\n}\n",
+        "D-PROC-WAITS",
+    );
+}
+
+/// The effect pass judges the `fn`'s wait, and the elaborator agrees: it
+/// reports no defect and hands no runnable tree on, since the checker
+/// refused the program (it judges no effect, as D-DEFAULT-NEEDS-TRAIL's row
+/// says). Before leaf fQNYYl the checker accepted this and the interpreter
+/// stopped at `f()`.
+#[test]
+fn a_waiting_fn_is_refused_and_the_elaborator_agrees() {
+    let src = "fn f() -> u8 {\n  wait 1\n  return 1\n}\nscene S {\n  loop {\n    let v = f()\n    yield\n  }\n}\nstart S\n";
+    let parse = ldh_syntax::check("t.ldh", src);
+    assert!(parse.errors().is_empty(), "{:?}", parse.errors());
+    let files = [parse];
+    let checked = ldh_check::check(&files);
+    let errors: Vec<String> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == ldh_diag::Severity::Error)
+        .map(|d| d.code.name().to_owned())
+        .collect();
+    assert_eq!(errors, ["D-PROC-WAITS"]);
+    assert!(
+        checked.runnable().is_none(),
+        "a refused program is runnable"
+    );
+    let elab = ldh_check::core_lang::debug::elaborated(&files);
+    assert!(elab.defects.is_empty(), "{:?}", elab.defects);
+    assert!(elab.diags.is_empty(), "{:?}", elab.diags);
+}
+
 #[test]
 fn a_fn_that_writes_is_impure_and_fixable_when_every_call_is_whole() {
     let src =

@@ -6,6 +6,7 @@ mod body;
 mod budget;
 mod by_value;
 mod call_order;
+mod callable_waits;
 mod callables;
 mod calls;
 mod cfg;

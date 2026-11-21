@@ -22,6 +22,7 @@ mod error_trees;
 mod exact_literals;
 mod fiftieth;
 mod fixed_rows;
+mod fn_wait_stop;
 mod framebuffer;
 mod games;
 mod hole_names;

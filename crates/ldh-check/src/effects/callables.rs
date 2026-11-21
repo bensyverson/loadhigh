@@ -9,7 +9,8 @@ use ldh_syntax::NodeKind;
 use ldh_syntax::ast::Node;
 
 use super::body::{Body, BodyKind};
-use super::calls::{Call, Callee, call_waits};
+use super::callable_waits::{Waiter, callable_waits};
+use super::calls::{Call, Callee};
 use super::facts::{Effects, Target, Waits};
 use super::local::Local;
 use super::site::CallPos;
@@ -115,8 +116,11 @@ pub(crate) fn check(ctx: &Context<'_, '_>, cycles: &[(usize, usize)]) -> Vec<Dia
             BodyKind::Task if ctx.never_waits(body.name) => {
                 out.push(task_never_waits(ctx, body));
             }
-            BodyKind::Proc => out.extend(proc_waits(ctx, body, local)),
-            BodyKind::Fn => out.extend(fn_impure(ctx, body, local)),
+            BodyKind::Proc => out.extend(callable_waits(ctx, body, local, Waiter::Proc)),
+            BodyKind::Fn => {
+                out.extend(fn_impure(ctx, body, local));
+                out.extend(callable_waits(ctx, body, local, Waiter::Fn));
+            }
             _ => {}
         }
         for (ci, call) in local.calls.iter().enumerate() {
@@ -201,66 +205,6 @@ fn task_never_waits(ctx: &Context<'_, '_>, body: &Body<'_>) -> Diagnostic {
 /// Where a call's callee starts.
 fn callee_start(n: Node<'_>) -> usize {
     n.children().next().map_or(n.range().0, |c| c.range().0)
-}
-
-fn proc_waits(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Option<Diagnostic> {
-    // An await is reported from its keyword.
-    let from = |n: Node<'_>| {
-        let (start, end) = n.range();
-        let src = body.parse.source();
-        let before = src[..start].trim_end();
-        let start = before.strip_suffix("await").map_or(start, |b| b.len());
-        (start, end)
-    };
-    // Text in a variable font is D-VARIABLE-FONT-NO-WAIT (fontwait.rs).
-    // A wait of its own is named as written, its `await` too; a call by
-    // its callee (diagnostics audit ▸ Part 1).
-    let wait = local
-        .waits
-        .iter()
-        .find(|w| w.node.kind() != NodeKind::TextStmt)
-        .map(|w| {
-            let (start, end) = from(w.node);
-            ((start, end), head(&body.parse.source()[start..end]), false)
-        });
-    let awaited = local.calls.iter().find_map(|c| {
-        let waits = call_waits(c, ctx.effects_of(c).map(|e| e.waits));
-        (c.await_kw.is_some() && waits != Waits::Never)
-            .then(|| (from(c.node), c.name.to_owned(), true))
-    });
-    let ((start, end), via, through_call) = [wait, awaited]
-        .into_iter()
-        .flatten()
-        .min_by_key(|((s, _), ..)| *s)?;
-    let line = body.line(start).to_string();
-    let call = format!("{}({})", body.name, body.params.join(", "));
-    let d = if through_call {
-        Diagnostic::from_catalog_also(
-            Code::ProcWaits,
-            body.parse.span(start, end),
-            &[
-                ("proc", body.name),
-                ("line", &line),
-                ("callee", &via),
-                ("call", &call),
-            ],
-        )
-        .expect("08's second wording for D-PROC-WAITS")
-        .with_item(body.label.clone())
-    } else {
-        body.diagnostic(
-            Code::ProcWaits,
-            start,
-            end,
-            &[
-                ("proc", body.name),
-                ("line", &line),
-                ("via", &via),
-                ("call", &call),
-            ],
-        )
-    };
-    Some(super::proc_task::proc_to_task(ctx, body, d))
 }
 
 /// A statement's text up to its first block or line break.
