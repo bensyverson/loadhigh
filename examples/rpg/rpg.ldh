@@ -653,6 +653,10 @@ test R5 "no battles on floor; 60..140 battles in 1,200 grass steps" in Overworld
   }
   expect battles >= 60 && battles <= 140
   set hero_cell = Cell(x: 12, y: 20)              // an open floor field
+  // The spawn reads hero_cell, so this also teleports the camera: place it here, as a cut
+  // or a scene start would; otherwise the first camera write outruns the ring (camera_too_fast).
+  set camera.x = 120
+  set camera.y = 256
   hold right for 16                               // GAP G11: no loop over test statements
   expect within 20: tile_at(world, Hero.cell.x, Hero.cell.y) == world_tiles.floor
 }

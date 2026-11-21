@@ -328,6 +328,23 @@ impl<'a> Interp<'a> {
         }
     }
 
+    /// The kind of the map cell the hardware cell at `address` shows and
+    /// which of its tiles it is: 0 for a `cell 8` cell, and 0 to 3 for one
+    /// of a `cell 16` cell's two-by-two block, the top row first. None
+    /// where no map tile has landed.
+    pub fn tile_kind_and_tile_at(&self, address: u16) -> Option<(u16, u8)> {
+        match self.world.screen.cell(Some(address)) {
+            Some(screen::Cell::Tile {
+                kind,
+                cell16,
+                col,
+                row,
+                ..
+            }) => Some((kind, if cell16 { row * 2 + col } else { 0 })),
+            _ => None,
+        }
+    }
+
     /// The frame the screen shows now, drawn from `art` (frame.rs): what
     /// the last tick's drain landed, at its scroll and bands, with its
     /// objects. A host renders it (07 ▸ Portability).

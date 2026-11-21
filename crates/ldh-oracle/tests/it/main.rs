@@ -204,6 +204,7 @@ mod stored_refs;
 mod stored_text;
 mod stored_values;
 mod streamer;
+mod streamer_cell16;
 mod support;
 mod task_races;
 mod task_values;

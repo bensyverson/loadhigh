@@ -319,7 +319,13 @@ start Level
     let checked = ldh_check::check(&parses);
     let lir = ldh_lower::lower(&checked).expect("lowers");
     let stream = lir.camera.and_then(|c| c.stream).expect("a streamer");
-    assert_eq!(stream.maps, vec![Some([Some(40 - 32), None])]);
+    assert_eq!(
+        stream.maps,
+        vec![Some(ldh_ir::lir::StreamMap {
+            last: [Some(40 - 32), None],
+            cell: 1,
+        })]
+    );
     assert_eq!(stream.due, 32, "one ring of 32 columns");
 }
 

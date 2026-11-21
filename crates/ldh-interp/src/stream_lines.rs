@@ -1,14 +1,16 @@
 //! The camera streamer's ring (05 ▸ Camera and streaming; rulings ▸
-//! Ninety-ninth round, questions 728 and 729 (b)): the map lines a scene's
-//! map longer than the hardware map holds there, and the schedule that
-//! draws the lines a camera move brings in. The ROM's streamer (ldh-gb
-//! stream.asm) keeps the same state and runs the same schedule; the
-//! geometry is ldh-target's stream.rs.
+//! Ninety-ninth round, questions 728 and 729 (b); Revision 1368): the map
+//! cell lines a scene's map longer than the hardware map holds there, and
+//! the schedule that draws the lines a camera move brings in. The ROM's
+//! streamer (ldh-gb stream.asm) keeps the same state and runs the same
+//! schedule; the geometry is ldh-target's stream.rs.
 //!
 //! - **The ring.** On each axis the map is longer than the hardware map
-//!   along, the ring holds 32 lines from `Profile::ring_start` of the
-//!   camera: five behind the camera's first, the rest ahead. On an axis
-//!   the hardware map holds the map whole, every line, at its own index.
+//!   along, the ring holds its 32 tile lines, a whole number of the map's
+//!   cells: 32 cells for a `cell 8` map, 16 for a `cell 16` one, from
+//!   `Profile::ring_start` of the camera: the cell holding five tiles
+//!   behind the camera's first, the rest ahead. On an axis the hardware
+//!   map holds the map whole, every line, at its own index.
 //! - **Due lines.** Last in phase 6 the ring follows the camera: the lines
 //!   it gives up stop being due, and those it gains join the due list in
 //!   the order the camera meets them (`Profile::ring_gains`), columns
@@ -19,9 +21,11 @@
 //!   across, as many as the room the tick's other writes leave holds
 //!   (B less the backlog, the tick's entries and its header, as tile
 //!   streaming takes it), the last split where the room ends
-//!   (`Profile::line_fit`). Cells are read from the map's data patched by
-//!   its edit log as they stand when queued. A line queued whole leaves
-//!   the due list and waits for its group to land.
+//!   (`Profile::line_fit`). A `cell 16` cell's each hardware row is a
+//!   two-byte entry, so a column is 2-byte entries and a row runs of
+//!   them. Cells are read from the map's data patched by its edit log as
+//!   they stand when queued. A line queued whole leaves the due list and
+//!   waits for its group to land.
 //! - **The camera-speed check.** After the drain, a line the screen shows
 //!   that is still due, or queued in a group not landed, stops the run
 //!   (`DebugCheck::CameraTooFast`; 04 §7 ▸ Camera), in due order. The
@@ -38,8 +42,8 @@
 use std::collections::VecDeque;
 use std::ops::Range;
 
-use ldh_target::stream::Axis;
-use ldh_target::{Profile, Write};
+use ldh_target::Profile;
+use ldh_target::stream::{Axis, CellTiles};
 
 use crate::error::DebugCheck;
 use crate::memory::World;
@@ -52,17 +56,19 @@ use crate::stream::{camera, data};
 /// the lines still to queue and those queued in a group not yet landed.
 #[derive(Clone, Debug)]
 pub struct Ring {
-    /// The first map column and row it holds; 0 on an axis the hardware
-    /// map holds the map whole along.
+    /// The first map cell column and row it holds; 0 on an axis the
+    /// hardware map holds the map whole along.
     start: (u16, u16),
-    /// The map's columns and rows, in tiles.
+    /// The map's columns and rows, in cells.
     size: (u16, u16),
+    /// The map's cell side in hardware tiles.
+    cell: CellTiles,
     due: VecDeque<Line>,
     landing: Vec<(Axis, u16, u64)>,
 }
 
-/// A due line: map column (axis x) or row (axis y) `index`, queued up to
-/// map cell `next` along it, its last part so far in group `queued`.
+/// A due line: map cell column (axis x) or row (axis y) `index`, queued up
+/// to map cell `next` along it, its last part so far in group `queued`.
 #[derive(Clone, Copy, Debug)]
 struct Line {
     axis: Axis,
@@ -86,25 +92,26 @@ fn across(axis: Axis) -> Axis {
 }
 
 impl Ring {
-    /// The ring of a `size` map at the scene's start: lines 0 to 31 on
-    /// each ringed axis, which the scene start's cut draws.
-    pub fn new(size: (u16, u16)) -> Self {
+    /// The ring of a `size` map at the scene's start: lines 0 to the ring's
+    /// length on each ringed axis, which the scene start's cut draws.
+    pub fn new(size: (u16, u16), cell: CellTiles) -> Self {
         Ring {
             start: (0, 0),
             size,
+            cell,
             due: VecDeque::new(),
             landing: Vec::new(),
         }
     }
 
-    /// The map lines on `axis` the ring holds.
+    /// The map cell lines on `axis` the ring holds.
     fn held(&self, p: &Profile, axis: Axis) -> Range<u16> {
         let len = on(axis, self.size);
-        if !p.ringed(axis, len) {
+        if !p.ringed(axis, len * self.cell.count()) {
             return 0..len;
         }
         let s = on(axis, self.start);
-        s..s + p.ring_len(axis)
+        s..s + p.ring_cells(axis, self.cell)
     }
 
     /// The ring follows the camera `cam`: on each ringed axis, the lines
@@ -113,10 +120,10 @@ impl Ring {
     fn follow(&mut self, p: &Profile, cam: (i64, i64)) {
         for (axis, c) in [(Axis::X, cam.0), (Axis::Y, cam.1)] {
             let len = on(axis, self.size);
-            if !p.ringed(axis, len) {
+            if !p.ringed(axis, len * self.cell.count()) {
                 continue;
             }
-            let (from, to) = (on(axis, self.start), p.ring_start(axis, c, len));
+            let (from, to) = (on(axis, self.start), p.ring_start(axis, c, len, self.cell));
             if from == to {
                 continue;
             }
@@ -129,7 +136,7 @@ impl Ring {
                 .retain(|l| l.axis != axis || held.contains(&l.index));
             self.landing
                 .retain(|&(a, i, _)| a != axis || held.contains(&i));
-            for index in p.ring_gains(axis, from, to) {
+            for index in p.ring_gains(axis, from, to, self.cell) {
                 self.due.push_back(Line {
                     axis,
                     index,
@@ -140,8 +147,8 @@ impl Ring {
         }
     }
 
-    /// The cells of due line `l` still to draw: from its next cell to the
-    /// end of what the ring holds across it.
+    /// The map cell lines of due line `l` still to draw: from its next cell
+    /// to the end of what the ring holds across it.
     fn rest(&self, p: &Profile, l: Line) -> Range<u16> {
         let held = self.held(p, across(l.axis));
         l.next.max(held.start)..held.end
@@ -150,11 +157,10 @@ impl Ring {
     /// The hardware cell map cell (`cx`, `cy`) is drawn at while the ring
     /// holds it; None while it does not.
     fn cell(&self, p: &Profile, cx: u16, cy: u16) -> Option<(u16, u16)> {
+        let t = self.cell.count();
         let at = |axis: Axis, v: u16| {
             let held = self.held(p, axis);
-            let ringed = p.ringed(axis, on(axis, self.size));
-            held.contains(&v)
-                .then_some(if ringed { v % p.ring_len(axis) } else { v })
+            held.contains(&v).then_some((v * t) % p.ring_len(axis))
         };
         Some((at(Axis::X, cx)?, at(Axis::Y, cy)?))
     }
@@ -177,6 +183,7 @@ pub fn catch_up(model: &Model<'_>, world: &mut World<'_>, unbudgeted: bool) {
     let Some(mut ring) = st.ring.take() else {
         return;
     };
+    let cell = ring.cell;
     ring.follow(p, cam);
     let b = &p.write_budget;
     let mut room = if unbudgeted {
@@ -197,32 +204,42 @@ pub fn catch_up(model: &Model<'_>, world: &mut World<'_>, unbudgeted: bool) {
         Cell::Tile {
             tiles: m.tileset,
             kind: k,
-            cell16: false,
+            cell16: cell.count() == 2,
             col: 0,
             row: 0,
         }
     };
     let group = world.queue.open_group();
-    let mut writes: Vec<(Axis, Write, Vec<Cell>)> = Vec::new();
+    let mut writes: Vec<(Axis, ldh_target::Write, Vec<Cell>)> = Vec::new();
     while let Some(&l) = ring.due.front() {
         let rest = ring.rest(p, l);
         let n = if unbudgeted {
             rest.len() as u16
         } else {
-            p.line_fit(l.axis, l.index, rest.clone(), room)
+            p.line_fit(l.axis, l.index, rest.clone(), room, cell)
         };
-        let mut at = rest.start;
         let queued = if n > 0 { Some(group) } else { l.queued };
-        for w in p.line_writes(l.axis, l.index, rest.start..rest.start + n) {
-            room = room.saturating_sub(u32::from(w.length) + b.entry);
-            let cells = (at..at + w.length)
-                .map(|i| match l.axis {
-                    Axis::X => kind(l.index, i),
-                    Axis::Y => kind(i, l.index),
+        for w in p.line_writes(l.axis, l.index, rest.start..rest.start + n, cell) {
+            room = room.saturating_sub(w.charge(b.entry));
+            let cells: Vec<Cell> = (0..w.cells)
+                .flat_map(|k| {
+                    let (cx, cy) = match l.axis {
+                        Axis::X => (l.index, w.cell + k),
+                        Axis::Y => (w.cell + k, l.index),
+                    };
+                    let Cell::Tile { tiles, kind, .. } = kind(cx, cy) else {
+                        unreachable!("kind gives a map tile")
+                    };
+                    (0..cell.count()).map(move |col| Cell::Tile {
+                        tiles,
+                        kind,
+                        cell16: cell.count() == 2,
+                        col: col as u8,
+                        row: w.row,
+                    })
                 })
                 .collect();
-            at += w.length;
-            writes.push((l.axis, w, cells));
+            writes.push((l.axis, w.write, cells));
         }
         if rest.start + n < rest.end {
             if let Some(front) = ring.due.front_mut() {
@@ -243,9 +260,10 @@ pub fn catch_up(model: &Model<'_>, world: &mut World<'_>, unbudgeted: bool) {
         let how = Append {
             allow_tear: allow,
             flushed: unbudgeted,
-            // A column's cells are records of their own layout on the ROM
-            // (stream.asm ▸ ColumnRec), a row's runs entries.
-            column: axis == Axis::X,
+            // A `cell 8` column's cells are records of their own layout on
+            // the ROM (stream.asm ▸ ColumnRec), a row's runs entries; a
+            // `cell 16` column's cells are two-byte entries (`QAppendPair`).
+            column: axis == Axis::X && cell.count() == 1,
             fill: false,
         };
         world
@@ -274,19 +292,23 @@ pub fn check_landed(model: &Model<'_>, world: &mut World<'_>) -> Result<(), Debu
     if blank {
         return Ok(());
     }
+    let t = ring.cell.count();
     let shown = |axis: Axis| {
         let c = match axis {
             Axis::X => cam.0,
             Axis::Y => cam.1,
         };
-        p.shown_lines(axis, c, on(axis, ring.size))
+        p.shown_lines(axis, c, on(axis, ring.size) * t)
     };
     let late = ring
         .due
         .iter()
         .map(|l| (l.axis, l.index))
         .chain(ring.landing.iter().map(|&(a, i, _)| (a, i)))
-        .find(|&(axis, i)| shown(axis).contains(&i));
+        .find(|&(axis, i)| {
+            let shown = shown(axis);
+            (0..t).any(|j| shown.contains(&(i * t + j)))
+        });
     match late {
         Some((axis, line)) => Err(DebugCheck::CameraTooFast { axis, line }),
         None => Ok(()),

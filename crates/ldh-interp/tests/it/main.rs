@@ -159,6 +159,7 @@ mod stream_view;
 mod streamer;
 mod streamer_axes;
 mod streamer_catchup;
+mod streamer_cell16;
 mod streamer_corpus;
 mod streamer_spawns;
 mod support;
