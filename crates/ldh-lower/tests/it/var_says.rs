@@ -85,3 +85,32 @@ fn a_say_with_a_hole_in_a_variable_font_is_refused_by_name() {
         "a say in a variable font of a template with holes",
     );
 }
+
+/// A host handing art with a glyph past one tile: the wrap would use its
+/// width and the ROM's table clamps it, so the lowering refuses it by name.
+#[test]
+fn a_glyph_wider_than_a_tile_in_a_say_is_refused_by_name() {
+    use ldh_ir::lir::{FontArt, FontArtGlyph};
+    let glyph = |key: &str, width: u8| FontArtGlyph {
+        key: key.to_owned(),
+        width,
+        rows: [0xFF; 8],
+    };
+    let source = game("await say \"HI\"");
+    let parses = vec![ldh_syntax::check("vs-wide.ldh", &source)];
+    let checked = ldh_check::check(&parses);
+    let lowered = |h: u8| {
+        let art = FontArt {
+            name: "talk".to_owned(),
+            glyphs: vec![glyph("H", h), glyph("I", 3)],
+        };
+        ldh_lower::lower_with_fonts(&checked, &[], &[], &[], &[art])
+    };
+    assert!(lowered(8).is_ok());
+    match lowered(9) {
+        Err(LowerError::Unsupported { what, .. }) => {
+            assert!(what.contains("wider than 8 px"), "{what}");
+        }
+        other => panic!("not refused: {other:?}"),
+    }
+}

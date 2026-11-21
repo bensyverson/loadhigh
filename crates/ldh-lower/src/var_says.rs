@@ -59,6 +59,14 @@ impl Lower<'_> {
         let name = self.m.p.assets[font.index()].name.clone();
         let widths = widths(&self.literals.var_art, &name);
         let width = |c: char| u32::from(widths.get(&c).copied().unwrap_or(0));
+        // The wrap reads a glyph's true width and the table clamps to a tile,
+        // so a wider one would break lines the ROM draws differently.
+        if let Some(c) = glyphs.iter().chain([&MORE]).find(|c| width(**c) > 8) {
+            return Err(self.unsupported(
+                &format!("a say in a variable font typing {c:?}, a glyph wider than 8 px"),
+                o,
+            ));
+        }
         let lines: Vec<Vec<char>> = ldh_tables::wrap(&glyphs, width, ROW_GLYPHS * 8)
             .into_iter()
             .map(|l| glyphs[l.start..l.end].to_vec())
@@ -165,6 +173,9 @@ pub(crate) fn owned(
                 .iter()
                 .map(|&c| {
                     let (w, rows) = art.get(&c).copied().unwrap_or((0, [0; 8]));
+                    // gbcli converts a glyph of 1 to 8 px, so the wrap's width and the
+                    // table's agree; a host handing wider art would diverge silently.
+                    debug_assert!(w <= 8, "variable font glyph {c:?} is {w} px wide");
                     let w = w.min(8);
                     let mask = (0xFF00u16 >> w) as u8;
                     (c, w, rows.map(|r| r & mask))

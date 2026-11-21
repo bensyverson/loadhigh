@@ -156,7 +156,7 @@ impl Lower<'_> {
             self.await_fade(o, *direction, frames)?;
             return Ok(None);
         }
-        if let Some((index, cases)) = self.picker(w) {
+        if let Some((index, cases)) = self.picker(o, w) {
             return self.await_picked(o, w, index, cases, keep);
         }
         let site = self.wait_site(o, w)?;

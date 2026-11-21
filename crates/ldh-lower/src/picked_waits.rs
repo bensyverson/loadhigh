@@ -103,7 +103,11 @@ impl Lower<'_> {
     /// it takes: None where every text is a literal, or one is neither a
     /// literal nor an element [`pick_of`] finds, all at one index, whose
     /// every value gives a literal.
-    pub(crate) fn picker<'w>(&self, w: &'w Wait) -> Option<(&'w ast::Expr, usize)> {
+    pub(crate) fn picker<'w>(
+        &self,
+        o: &ast::Origin,
+        w: &'w Wait,
+    ) -> Option<(&'w ast::Expr, usize)> {
         let mut texts: Vec<&ast::Expr> = Vec::new();
         match w {
             Wait::Dialog { text, choice } => {
@@ -113,6 +117,11 @@ impl Lower<'_> {
                 {
                     texts.extend(items);
                 }
+            }
+            // A say in a variable font is laid out at compile time as a
+            // dialog's text is; in a fixed font it types a stored text.
+            Wait::Say { text, .. } if self.var_box(o).ok().flatten().is_some() => {
+                texts.push(text);
             }
             Wait::Menu(m) => match &m.source {
                 MenuSource::Items(items) => texts.extend(items),

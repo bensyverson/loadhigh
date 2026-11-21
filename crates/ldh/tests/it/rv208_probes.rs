@@ -267,7 +267,6 @@ scene S {{
 /// not a say's, and a say in a variable font has no stored path; the same
 /// text as `await dialog` passes (below).
 #[test]
-#[ignore = "rv208 red probe"]
 fn rv208_a_picked_say_in_a_variable_font_agrees() {
     let body = "let LINES = [\"abc defgh\", \"hgf edcba HI\"]
 var lang: u8 = 1
@@ -366,4 +365,86 @@ fn rv208_owned_tiles_near_255_agree() {
     );
     let test = screens(4, "  press a\n  tick 1\n  tick 1\n  expect done == 1\n");
     agrees("near255", &ragged(true), &game(&body, &test));
+}
+
+/// A picked say whose index takes several values of its array in turn, and
+/// the same array in two says of one scene.
+#[test]
+fn rv208_picked_says_agree_at_each_value_and_twice() {
+    let body = "let LINES = [\"abc defgh\", \"hgf edcba HI\", \"aaa bbb ccc ddd\"]
+var lang: u8 = 0
+scene S {
+  messages rows 2 at row 16 font talk
+  await say LINES[lang] speed 1
+  lang = 2
+  await say LINES[lang] speed 1
+  done = 1
+  loop { yield }
+}";
+    let test = screens(
+        30,
+        "  press a\n  tick 1\n  tick 1\n  tick 20\n  press a\n  tick 1\n  tick 1\n  expect done == 1\n",
+    );
+    agrees("pickedtwice", &ragged(true), &game(body, &test));
+}
+
+/// A picked say of a field of a `let` array of records, as a dialog's.
+#[test]
+fn rv208_a_picked_say_of_a_record_field_agrees() {
+    let body = "record Line { en: text, fr: text }
+let LINES: Line[2] = [Line(en: \"abc\", fr: \"hgf\"), Line(en: \"edcba\", fr: \"H I\")]
+var n: u8 = 1
+scene S {
+  messages rows 2 at row 16 font talk
+  await say LINES[n].fr speed 1
+  done = 1
+  loop { yield }
+}";
+    let test = screens(12, "  press a\n  tick 1\n  tick 1\n  expect done == 1\n");
+    agrees("pickedfield", &ragged(true), &game(body, &test));
+}
+
+/// More than 16 values stay refused by name, in a variable box as before.
+#[test]
+fn rv208_a_say_picked_from_17_values_is_refused_by_name() {
+    let items: Vec<String> = (0..17)
+        .map(|i| format!("\"a{}\"", "a".repeat(i % 3)))
+        .collect();
+    let body = format!(
+        "let LINES = [{}]
+var lang: u8 = 1
+scene S {{
+  messages rows 2 at row 16 font talk
+  await say LINES[lang]
+  done = 1
+  loop {{ yield }}
+}}",
+        items.join(", ")
+    );
+    let Some((code, out)) = both("picked17", &ragged(true), &game(&body, "  tick 1\n")) else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    assert_ne!(code, Some(0), "{out}");
+    assert!(out.contains("not a literal"), "{out}");
+}
+
+/// A glyph wider than 8 px that a say types is refused by name before the lowering
+/// (gbcli's conversion), so the ROM's clamp to 8 px is never reached.
+#[test]
+fn rv208_a_glyph_wider_than_8_px_in_a_say_is_refused_by_name() {
+    let mut font = String::from("name: talk\n");
+    for (c, w) in [('a', 9usize), ('b', 3)] {
+        font.push_str(&format!("\n'{c}':\n"));
+        for _ in 0..8 {
+            font.push_str(&format!("    {}\n", "@".repeat(w)));
+        }
+    }
+    let body = box_say("ab", "", 2, 16);
+    let Some((code, out)) = both("wide9", &font, &game(&body, "  tick 1\n")) else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    assert_ne!(code, Some(0), "{out}");
+    assert!(out.contains("9 pixels wide"), "{out}");
 }
