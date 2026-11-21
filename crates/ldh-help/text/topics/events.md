@@ -32,7 +32,8 @@ A handler that is still waiting ignores its trigger; nothing is queued.
 Input is not used up: every handler sees the same press.
 
 Traps: on hit with no kill counts a long touch many times. A handler that
-waits drops the hits and presses that come meanwhile (L-HANDLER-WAITS).
+waits drops the hits and presses that come meanwhile (ldh lint names a
+wait that loses a hit whose hitter is used up: L-HANDLER-WAITS).
 A when guard is tested each time; a when trigger fires once per rise.
 
 ```ldh

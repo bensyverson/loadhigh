@@ -6,7 +6,9 @@
 //! `kill` (of itself) that some path through the body reaches after an
 //! `await` (a statement, or an `await` inside one); a kill on a branch
 //! apart from the await follows nothing. Paths are the body's blocks in
-//! order, either arm of a branch, and a loop's body once, so a kill
+//! order, either arm of a branch that does not leave (an arm ending in
+//! `return`, `break`, `continue`, `goto` or `kill`, and a `guard`'s else,
+//! carries nothing to what follows), and a loop's body once, so a kill
 //! before an await in a loop's next pass is not judged. Silent where the
 //! body, before that await, writes a field the handler's trigger or
 //! guard reads (the remedy's dying field). `kill b` of another actor is
@@ -50,10 +52,15 @@ impl Scan {
             let here = owned::first_wait_in(s).filter(|w| w.awaits);
             return awaited.or(here);
         }
-        // Some path leaves having awaited if one entered so or one arm did.
+        // Some path leaves having awaited if one entered so or one arm did;
+        // an arm that leaves (a `guard`'s else always does) carries nothing
+        // to the statements after.
         let mut after = awaited;
         for b in subs {
-            after = after.or(self.block(b, awaited));
+            let out = self.block(b, awaited);
+            if !owned::leaves(b) && !matches!(s.kind, StmtKind::Guard { .. }) {
+                after = after.or(out);
+            }
         }
         after
     }

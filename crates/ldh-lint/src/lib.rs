@@ -56,8 +56,9 @@ pub use ctx::Ctx;
 /// Which lints to report, and which to count as errors.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LintOptions {
-    /// `--only CODE`, each time given: report these lints alone. Empty
-    /// reports every lint.
+    /// `--only CODE`, each time given: report these lints alone, an
+    /// [`OPT_IN`] lint among them. Empty reports every lint but the
+    /// opt-in ones.
     pub only: Vec<Code>,
     /// `--deny CODE`, each time given: these lints print and count as
     /// `error[L-…]` (08 ▸ Style guide 8).
@@ -80,6 +81,11 @@ impl LintReport {
         !self.diagnostics.is_empty()
     }
 }
+
+/// The lints that report only when `--only` names them: ones whose
+/// finding is a choice, not a mistake (08 ▸ Lint catalog; rulings ▸
+/// Hundred-twenty-third round 4).
+pub const OPT_IN: &[Code] = &[Code::EveryAwaitCadence];
 
 /// Whether `code` is a lint, one `--only` and `--deny` may name.
 pub fn is_lint(code: Code) -> bool {
@@ -168,11 +174,18 @@ pub fn lint(parses: &[Parse], typed: &Program) -> Vec<Diagnostic> {
     out
 }
 
-/// `--only` and `--deny` applied.
+/// `--only` and `--deny` applied; an [`OPT_IN`] lint is reported only
+/// when `--only` names it.
 fn select(diagnostics: Vec<Diagnostic>, options: &LintOptions) -> Vec<Diagnostic> {
     diagnostics
         .into_iter()
-        .filter(|d| options.only.is_empty() || options.only.contains(&d.code))
+        .filter(|d| {
+            if options.only.is_empty() {
+                !OPT_IN.contains(&d.code)
+            } else {
+                options.only.contains(&d.code)
+            }
+        })
         .map(|mut d| {
             if options.deny.contains(&d.code) {
                 d.severity = Severity::Error;

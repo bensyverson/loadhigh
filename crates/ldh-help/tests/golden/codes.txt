@@ -189,7 +189,7 @@ ldh help <CODE> shows one code's page:
   L-VAR-NEVER-MUTATED              lint     var {name} is never written after its initializer
   L-COUNTER-WRAP                   lint     {field} -= 1 in {handler} can wrap {ty} {field} past 0 while {trigger} is waiting
   L-KILL-AFTER-AWAIT               lint     kill at :{line} follows await {call} in handler {handler}; the trigger keeps firing while it waits
-  L-HANDLER-WAITS                  lint     handler {handler} waits ({wait} at :{line}); {what} during the wait are dropped
+  L-HANDLER-WAITS                  lint     handler {handler} waits ({wait} at :{line}); hits during the wait are dropped
   L-HIT-EDGE-WANTS-LEVEL           lint     on hit {kind} changes {field} with no guard; on hit fires in every tick the pair overlaps, so one touch changes {field} in each of its ticks
   L-EVERY-AWAIT-CADENCE            lint     every {n} { await {call} } at :{line}: {task} waits {m}, and the period stays {n}, not {sum}
   L-SFX-VOICE-OWNED                lint     play {sfx} in scene {scene} strikes {voice}, which {scene} declares in voices: the strike is dropped

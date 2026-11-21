@@ -11,9 +11,11 @@ pub(crate) fn lint_page() -> VerbPage {
         usage: "ldh lint [PATH] [--only CODE] [--deny CODE] [--target T] [--json] [--]",
         body: "\
 PATH is a game directory (default .) or one .ldh file, as ldh check reads
-it. Every lint is on, and each prints as lint[L-...] with its remedy, as
-ldh check prints a diagnostic, then one rev FILE h-... line per file. A
-lint never changes ldh check's exit code; ldh lint exits 1 on any. A
+it. Every lint is on but L-EVERY-AWAIT-CADENCE, which is opt-in: it
+informs of a choice, not a mistake, and reports only under --only
+L-EVERY-AWAIT-CADENCE. Each lint prints as lint[L-...] with its remedy,
+as ldh check prints a diagnostic, then one rev FILE h-... line per file.
+A lint never changes ldh check's exit code; ldh lint exits 1 on any. A
 game with an error reports its errors and no lint: fix those first.
 --only and --deny may each be given more than once.",
         class: Class::Read,
@@ -21,7 +23,7 @@ game with an error reports its errors and no lint: fix those first.
         flags: vec![
             Flag {
                 name: "--only CODE",
-                help: "report this lint alone (an L- code; ldh help codes lists them)",
+                help: "report this lint alone, an opt-in one included (an L- code; ldh help codes lists them)",
             },
             Flag {
                 name: "--deny CODE",

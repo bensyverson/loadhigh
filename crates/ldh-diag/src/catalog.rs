@@ -993,9 +993,9 @@ catalog! {
         "kill first and spawn the explosion as its own actor, or set a dying field the handler's guard tests",
         [("line", "157"), ("call", "explode()"), ("handler", "when hp == 0")];
     HandlerWaits = "L-HANDLER-WAITS", Never,
-        "handler {handler} waits ({wait} at :{line}); {what} during the wait are dropped",
+        "handler {handler} waits ({wait} at :{line}); hits during the wait are dropped",
         "set a timer field in the handler and wait in the script, so the handler returns at once",
-        [("handler", "on hit Slime"), ("wait", "wait 30"), ("line", "63"), ("what", "hits")];
+        [("handler", "on hit Slime"), ("wait", "wait 30"), ("line", "63")];
     HitEdgeWantsLevel = "L-HIT-EDGE-WANTS-LEVEL", Never,
         "on hit {kind} changes {field} with no guard; on hit fires in every tick the pair overlaps, so one touch changes {field} in each of its ticks",
         "guard the handler with a timer field it sets, on hit {kind} when {timer} == 0, or kill one of the pair so the touch ends",

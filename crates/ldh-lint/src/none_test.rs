@@ -22,12 +22,13 @@
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_ir::ast::{
-    Arg, BinaryOp, Block, Clause, Expr, ExprKind, KillTarget, Name, Place, PlaceBase, Stmt,
-    StmtKind, Sugar, Type,
+    Arg, BinaryOp, Block, Clause, Expr, ExprKind, Name, Place, PlaceBase, Stmt, StmtKind, Sugar,
+    Type,
 };
 use ldh_tables::BinOp;
 
 use crate::Ctx;
+use crate::owned;
 use crate::walk::{self, Visit};
 
 /// Whether code uses the name in a way its unwrapped form refuses: an
@@ -142,19 +143,6 @@ fn chained<'a>(
     (through && cx.own(only.origin)).then(|| cx.text(only.origin).trim())
 }
 
-fn leaves(b: &Block) -> bool {
-    matches!(
-        b.last().map(|s| &s.kind),
-        Some(
-            StmtKind::Return(_)
-                | StmtKind::Break
-                | StmtKind::Continue
-                | StmtKind::Goto { .. }
-                | StmtKind::Kill(KillTarget::SelfActor)
-        )
-    )
-}
-
 pub(crate) fn check(cx: &Ctx<'_>) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     for u in walk::units(cx) {
@@ -208,7 +196,7 @@ fn judge(cx: &Ctx<'_>, s: &Stmt, after: &[Stmt]) -> Option<Diagnostic> {
                     .expect("a condition's edit"),
             )
         }
-        _ if otherwise.is_none() && leaves(then) => {
+        _ if otherwise.is_none() && owned::leaves(then) => {
             for later in after {
                 walk::stmt(later, &mut uses);
             }

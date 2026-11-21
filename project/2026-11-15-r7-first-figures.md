@@ -1,5 +1,7 @@
 # R7's first compiled figures: the platformer and Sokoban (2026-11-15)
 
+> **Correction (2026-11-20, leaf `8XJh4q`):** the spikes are retired; the paths below moved (`spikes/s4/<game>.ldh` is `examples/<game>/<game>.ldh`, its art `examples/<game>/assets/`; S7's hand ROMs are `fixtures/roms/s7/`), and `spikes/s7/s7.py` and its scripts are gone (git history holds them, at the commit before 4bdefc0f).
+
 > **Added (2026-11-15, leaf `nKrsTG`, builder r7sok): Sokoban now builds, and its figure is below ([Sokoban](#sokoban)).** `spikes/s4/sokoban.ldh` compiled with no pass runs its worst gameplay tick on level 3 at **9,656 M-cycles, 55.0% of the frame**, under S7's `run600` (S7's hand-lowered 7,367, 42.0%): under the 60% gate, where the platformer is over the frame. The title was "the platformer"; the paragraphs below up to "Sokoban" are as first written, and their "Sokoban does not build yet" no longer holds.
 
 **The platformer compiled by `ldh build`, with no optimization pass, runs its worst gameplay tick at 20,930 to 22,577 M-cycles under spike S7's scenarios, 119% to 129% of the frame, against S7's hand-lowered 12,251 to 13,571 (69.8% to 77.3%).** **[That range is three of the five scenarios, and S7's side misses two later corrections; corrected below. Coin8's 22,577 re-runs at 22,619 on leaf `cJbnRh`'s tree, and the gameplay worst is now `ldh measure`'s own figure (question 640); corrected under "`ldh measure` itself".]**

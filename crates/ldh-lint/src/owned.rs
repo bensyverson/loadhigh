@@ -2,7 +2,8 @@
 //! expression reads one, and the waits a body holds.
 
 use ldh_ir::ast::{
-    Block, Expr, ExprKind, FieldDecl, FieldIx, Name, Origin, Place, PlaceBase, Stmt, StmtKind,
+    Block, Expr, ExprKind, FieldDecl, FieldIx, KillTarget, Name, Origin, Place, PlaceBase, Stmt,
+    StmtKind,
 };
 
 use crate::Ctx;
@@ -170,4 +171,27 @@ pub fn first_wait_in(s: &Stmt) -> Option<Waited> {
     let mut v = FirstWait::default();
     walk::stmt(s, &mut v);
     v.found
+}
+
+/// Whether `b` ends by leaving the code after it: `return`, `break`,
+/// `continue`, `goto` or `kill self`.
+pub fn leaves(b: &Block) -> bool {
+    matches!(
+        b.last().map(|s| &s.kind),
+        Some(
+            StmtKind::Return(_)
+                | StmtKind::Break
+                | StmtKind::Continue
+                | StmtKind::Goto { .. }
+                | StmtKind::Kill(KillTarget::SelfActor)
+        )
+    )
+}
+
+/// Whether `b` ends the handler's run or the slot: it leaves, or kills
+/// self anywhere at its top level.
+pub fn leaves_or_kills(b: &Block) -> bool {
+    leaves(b)
+        || b.iter()
+            .any(|s| matches!(s.kind, StmtKind::Kill(KillTarget::SelfActor)))
 }

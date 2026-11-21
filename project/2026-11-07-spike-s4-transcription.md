@@ -1,5 +1,7 @@
 # Spike S4, part 1: the corpus transcribed and parsed (2026-11-07)
 
+> **Correction (2026-11-20, leaf `8XJh4q`):** the spikes are retired; the paths below moved (`spikes/s4/<game>.ldh` is `examples/<game>/<game>.ldh`, its art `examples/<game>/assets/`; S7's hand ROMs are `fixtures/roms/s7/`), and `spikes/s7/s7.py` and its scripts are gone (git history holds them, at the commit before 4bdefc0f).
+
 **Verdict: part 1 passes.** All twelve programs parse under `scripts/ldh.lark`, and the strict build is conflict-free. Every acceptance behavior of games 1–9 is a `test` block, except T6 and A6, which are deferred. One surface decision was amended: a rule of 02 ▸ Lexical rules, counted against a limit of 3. No construct needed `asm`. The transcription log below lists 50 gaps. Most are library forms and test observables. Six are design questions that only a design edit can answer, listed in [Design changes this needs](#design-changes-this-needs). The type-and-effect half of S4 is job leaf J5Jrtp, done by a different agent on a different model. I did not grade my own typing, but I wrote every program to type under parts 3 and 4 as I read them.
 
 Method: [10-risks-spikes.md](design/10-risks-spikes.md) ▸ S4, pre-registered. The language is design parts 01–05 under the [rulings](2026-11-07-rulings-design-review.md), read at worktree commit 176a87b. I also read the main checkout's later changes: protocol `let` fields, and the `double` map that puts the window's rows at the top. Job leaf OdINx8.

@@ -8,10 +8,13 @@
 //! callable they call, through any chain of calls) read the other's
 //! `pos` (through a reference of its kind, `K.pos` of a single kind, or
 //! `r?.pos`), where each kind writes its own `pos` in some body of its
-//! own (assigned, or passed `&pos`). Once per pair, at the first-declared
+//! own (assigned, passed `&pos`, or written through a parameter of a
+//! callee the body passes `self` to, `control(self)`) in a body that is
+//! not an `on hit` handler. Once per pair, at the first-declared
 //! kind's first read of the other's `pos`, naming the two in declaration
-//! order. A script's loop, an `on hit` handler (phase 4), a read through
-//! a protocol, and a write a callee makes through a parameter are not
+//! order. A script's loop, an `on hit` handler's reads (phase 4: its
+//! moves do not count either), a read through a protocol, and a write a
+//! callee makes through a parameter it was not passed `self` for are not
 //! judged. Each body and callable is read once; a callable's reads are
 //! memoized over the call graph, which D-RECURSION keeps acyclic.
 
@@ -19,11 +22,12 @@ use std::collections::{BTreeSet, HashMap};
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_ir::ast::{
-    Call, CallableId, Callee, Expr, ExprKind, KindId, Name, Place, PlaceBase, RootField, StmtKind,
-    Trigger, Type,
+    Arg, Call, CallableId, Callee, Expr, ExprKind, KindId, Name, Place, PlaceBase, RootField,
+    StmtKind, Trigger, Type,
 };
 
 use crate::Ctx;
+use crate::owned;
 use crate::units::Owner;
 use crate::walk::{self, Visit};
 
@@ -32,16 +36,19 @@ use crate::walk::{self, Visit};
 struct Facts<'a, 'c> {
     pos: &'c [Option<u32>],
     own_pos: Option<u32>,
+    /// Per callable, the parameters whose `pos` it writes.
+    moves_param: &'c [Vec<u32>],
     reads: Vec<(KindId, &'a Expr)>,
     callees: Vec<CallableId>,
     moves: bool,
 }
 
 impl<'a, 'c> Facts<'a, 'c> {
-    fn new(pos: &'c [Option<u32>], own_pos: Option<u32>) -> Self {
+    fn new(pos: &'c [Option<u32>], own_pos: Option<u32>, moves_param: &'c [Vec<u32>]) -> Self {
         Facts {
             pos,
             own_pos,
+            moves_param,
             reads: Vec::new(),
             callees: Vec::new(),
             moves: false,
@@ -51,6 +58,33 @@ impl<'a, 'c> Facts<'a, 'c> {
     fn call(&mut self, c: &Call) {
         if let Callee::Fn(t) | Callee::Proc(t) | Callee::Task(t) = c.callee {
             self.callees.push(t);
+            // `control(self)` where `control` writes that parameter's `pos`
+            // moves the kind through its own reference.
+            for &i in &self.moves_param[t.0 as usize] {
+                if let Some(Arg::Value(e)) = c.args.get(i as usize)
+                    && matches!(owned::bare(e).kind, ExprKind::Name(Name::SelfActor))
+                {
+                    self.moves = true;
+                }
+            }
+        }
+    }
+}
+
+/// The parameters whose `pos` a body writes (`h.pos.y -= 1`).
+struct ParamPos<'c> {
+    pos: &'c [Option<u32>],
+    found: Vec<u32>,
+}
+
+impl<'a> Visit<'a> for ParamPos<'_> {
+    fn write(&mut self, p: &'a Place) {
+        if let PlaceBase::ActorField { actor, field } = &p.base
+            && let ExprKind::Name(Name::Param(i)) = owned::bare(actor).kind
+            && let Type::Kind(k) = &actor.ty
+            && self.pos.get(k.0 as usize).copied().flatten() == Some(field.0)
+        {
+            self.found.push(i.0);
         }
     }
 }
@@ -128,12 +162,24 @@ pub(crate) fn check(cx: &Ctx<'_>) -> Vec<Diagnostic> {
                 .map(|i| i as u32)
         })
         .collect();
+    let moves_param: Vec<Vec<u32>> = t
+        .callables
+        .iter()
+        .map(|c| {
+            let mut v = ParamPos {
+                pos: &pos,
+                found: Vec::new(),
+            };
+            walk::block(&c.body.block, &mut v);
+            v.found
+        })
+        .collect();
     let mut closure = Closure {
         direct: t
             .callables
             .iter()
             .map(|c| {
-                let mut f = Facts::new(&pos, None);
+                let mut f = Facts::new(&pos, None, &moves_param);
                 walk::block(&c.body.block, &mut f);
                 (f.reads.into_iter().map(|(k, _)| k).collect(), f.callees)
             })
@@ -149,9 +195,13 @@ pub(crate) fn check(cx: &Ctx<'_>) -> Vec<Diagnostic> {
     for u in walk::units(cx) {
         let Owner::Kind(k) = u.owner else { continue };
         let ki = k.0 as usize;
-        let mut f = Facts::new(&pos, pos[ki]);
+        let mut f = Facts::new(&pos, pos[ki], &moves_param);
         walk::unit(&u, &mut f);
-        moves[ki] |= f.moves;
+        // An `on hit` body runs in phase 4, after every read.
+        let hit = u
+            .handler
+            .is_some_and(|h| matches!(h.trigger, Trigger::Hit { .. }));
+        moves[ki] |= f.moves && !hit;
         if !u
             .handler
             .is_some_and(|h| matches!(h.trigger, Trigger::EveryFrame))

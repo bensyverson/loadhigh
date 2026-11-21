@@ -7,7 +7,10 @@
 //! the program's own files; each scene that can run that task (its own
 //! code, or the code of a kind it can hold, calls it, through any chain of
 //! calls); and each kind that scene can hold (ldh-ir's spawn index) that
-//! the set names neither as a kind nor through a pool of it, at the first
+//! the set names neither as a kind nor through a pool of it (a kind the
+//! scene also holds outside the named pools is not frozen), and whose own
+//! bodies do not reach the task (the issuer's loop is inside the task
+//! while it suspends), at the first
 //! `wait N` that stands inside a loop (`loop`, `while`, `repeat`, `for`)
 //! in the kind's script or handlers. Each kind is reported once, naming
 //! the first such suspend in source order. A `suspend` in a scene's own
@@ -16,13 +19,14 @@
 //! Each body's calls are summarized once; each scene's reach is a closure
 //! over those summaries, as the spawn index's is.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_ir::ast::{
-    Call, CallableId, CallableKind, Callee, Frozen, KindId, Stmt, StmtKind, Suspended, WaitFor,
+    Call, CallableId, CallableKind, Callee, Frozen, KindId, PoolId, Stmt, StmtKind, Suspended,
+    WaitFor,
 };
-use ldh_ir::spawns::Spawns;
+use ldh_ir::spawns::{Filled, Spawns};
 
 use crate::Ctx;
 use crate::units::Owner;
@@ -140,17 +144,16 @@ pub(crate) fn check(cx: &Ctx<'_>) -> Vec<Diagnostic> {
     suspends.sort_by_key(|(_, s, _)| (s.origin.file.0, s.origin.span.start));
     let spawns = Spawns::new(t);
     let mut reported: HashSet<KindId> = HashSet::new();
+    let mut issues: HashMap<(KindId, CallableId), bool> = HashMap::new();
     let mut out = Vec::new();
     let mut waits: Vec<Option<Option<&Stmt>>> = vec![None; t.kinds.len()];
     for (si, scene) in t.scenes.iter().enumerate() {
         if !cx.in_program(scene.origin) {
             continue;
         }
-        let held: Vec<KindId> = spawns
-            .scene(ldh_ir::ast::SceneId(si as u32))
-            .into_iter()
-            .map(|s| s.kind)
-            .collect();
+        let places = spawns.scene(ldh_ir::ast::SceneId(si as u32));
+        let mut held: Vec<KindId> = places.iter().map(|s| s.kind).collect();
+        held.dedup();
         // The callables this scene can run.
         let mut seen = vec![false; t.callables.len()];
         let mut stack: Vec<CallableId> = scene_calls[si].clone();
@@ -168,11 +171,29 @@ pub(crate) fn check(cx: &Ctx<'_>) -> Vec<Diagnostic> {
                 continue;
             }
             for &k in &held {
-                let frozen = set.iter().any(|f| match *f {
-                    Frozen::Kind(j) => j == k,
-                    Frozen::Pool(p) => t.pools[p.0 as usize].kind == k,
-                });
+                // Frozen when the set names the kind, or every place the
+                // scene holds it (a pool parameter's, unknown, counts as
+                // frozen) is a pool the set names.
+                let names_pool =
+                    |p: PoolId| set.iter().any(|f| matches!(*f, Frozen::Pool(q) if q == p));
+                let frozen = set.iter().any(|f| matches!(*f, Frozen::Kind(j) if j == k))
+                    || places
+                        .iter()
+                        .filter(|p| p.kind == k)
+                        .all(|p| match p.filled {
+                            Filled::Single => false,
+                            Filled::Pool(q) | Filled::Passed(q) => names_pool(q),
+                            Filled::Param => true,
+                        });
                 if frozen || reported.contains(&k) || !cx.in_program(t.kinds[k.0 as usize].origin) {
+                    continue;
+                }
+                // The kind's own code runs the task (the issuer): its loop
+                // is inside the task while it suspends.
+                if *issues
+                    .entry((k, task))
+                    .or_insert_with(|| reaches(&kind_calls[k.0 as usize], &callable_calls, task))
+                {
                     continue;
                 }
                 let found = *waits[k.0 as usize].get_or_insert_with(|| {
@@ -192,6 +213,22 @@ pub(crate) fn check(cx: &Ctx<'_>) -> Vec<Diagnostic> {
         }
     }
     out
+}
+
+/// Whether a body calling `direct` reaches `target` through any chain.
+fn reaches(direct: &[CallableId], calls: &[Vec<CallableId>], target: CallableId) -> bool {
+    let mut seen = vec![false; calls.len()];
+    let mut stack = direct.to_vec();
+    while let Some(f) = stack.pop() {
+        if f == target {
+            return true;
+        }
+        if std::mem::replace(&mut seen[f.0 as usize], true) {
+            continue;
+        }
+        stack.extend(calls[f.0 as usize].iter().copied());
+    }
+    false
 }
 
 fn report(cx: &Ctx<'_>, k: KindId, w: &Stmt, task: CallableId, s: &Stmt) -> Diagnostic {

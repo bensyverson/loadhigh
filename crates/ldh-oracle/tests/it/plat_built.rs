@@ -3,8 +3,8 @@
 //! routines) and emitted by ldh-gb, builds through gbcli, and the built
 //! ROM agrees with the interpreter at every tick boundary of each frozen
 //! platformer case (fixtures/traces/plat-*), read through the layout map
-//! ldh-lower writes, as pong_built.rs does for Pong. plat_roms.rs compares
-//! the same cases with spike S7's hand-written ROM. The traces' `at` and
+//! ldh-lower writes, as pong_built.rs does for Pong. (The tests that compared
+//! the same cases with spike S7's hand-written ROM retired with it.) The traces' `at` and
 //! `wrote` carry S2's and S7's encodings (plat_lines.rs), and the compare
 //! reads neither (06 ▸ Trace format). Each case is 600 ticks of gbcli
 //! requests, so all three are in the pre-release suite; each reaches the

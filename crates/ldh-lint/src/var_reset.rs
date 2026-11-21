@@ -7,7 +7,9 @@
 //! body using it, by a read or a write, belongs to one scene (its script
 //! or its handlers), that the scene reads, and that the scene's script
 //! assigns whole among its top-level statements before the first that
-//! waits. A use in a callable, an actor, a test, another scene, or a
+//! waits, with a value that does not read the var and after no statement
+//! that does (else the value crosses runs, which a field would lose).
+//! A use in a callable, an actor, a test, another scene, or a
 //! declaration (a default or another top-level initializer) makes it not
 //! the scene's alone, even where only that scene calls the callable.
 //! One walk over every body; at the `var`'s declaration.
@@ -68,6 +70,19 @@ impl<'a> Visit<'a> for Uses {
     }
 }
 
+/// Whether anything walked reads the global `global`.
+struct ReadsGlobal {
+    global: usize,
+    found: bool,
+}
+
+impl<'a> Visit<'a> for ReadsGlobal {
+    fn expr(&mut self, e: &'a Expr) {
+        self.found |=
+            matches!(e.kind, ExprKind::Name(Name::Global(g)) if g.0 as usize == self.global);
+    }
+}
+
 pub(crate) fn check(cx: &Ctx<'_>) -> Vec<Diagnostic> {
     let n = cx.typed.globals.len();
     let mut uses = Uses {
@@ -89,16 +104,30 @@ pub(crate) fn check(cx: &Ctx<'_>) -> Vec<Diagnostic> {
             continue;
         }
         let scene = &cx.typed.scenes[s.0 as usize];
-        let resets = scene
+        // The first top-level assignment before the first wait is the
+        // reset; a field would lose the value it carries between runs
+        // when it reads the var or a statement before it does.
+        let mut seen = ReadsGlobal {
+            global: i,
+            found: false,
+        };
+        let mut resets = false;
+        for st in scene
             .script
             .block
             .iter()
             .take_while(|st| owned::first_wait_in(st).is_none())
-            .any(|st| {
-                matches!(&st.kind, ldh_ir::ast::StmtKind::Assign { place, .. }
-                    if place.segs.is_empty()
-                        && matches!(place.base, PlaceBase::Name(Name::Global(h)) if h.0 as usize == i))
-            });
+        {
+            if let ldh_ir::ast::StmtKind::Assign { place, value } = &st.kind
+                && place.segs.is_empty()
+                && matches!(place.base, PlaceBase::Name(Name::Global(h)) if h.0 as usize == i)
+            {
+                walk::expr(value, &mut seen);
+                resets = !seen.found;
+                break;
+            }
+            walk::stmt(st, &mut seen);
+        }
         if resets {
             out.push(cx.diag(
                 Code::VarResetInScene,

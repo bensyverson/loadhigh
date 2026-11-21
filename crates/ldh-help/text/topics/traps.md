@@ -44,7 +44,7 @@ goto keeps the old picture
 A handler that waits drops its trigger
   Symptom  presses made while a handler waits do nothing: a busy handler
            ignores its trigger, and nothing is queued for later
-  See it   ldh lint traps.ldh names it (L-HANDLER-WAITS)
+  See it   press select twice quickly on Title: the second press does nothing
   Fix      keep handlers short: set a field, and let the script do the waiting
   Docs     ldh help waiting
   Demo     below: Title's on press select

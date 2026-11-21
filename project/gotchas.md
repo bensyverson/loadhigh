@@ -12,7 +12,7 @@ Format: one dated H2 headline, then one paragraph. If an entry needs more than t
 
 ## 2026-11-07 — rule: a restored mutation can keep running stale
 
-Python's `__pycache__` checks source mtime (1 s resolution) and size, so a size-preserving mutant (`return n` → `return 0`) reverted within the same second leaves its `.pyc` valid; and `python3 -I` ignores `PYTHONDONTWRITEBYTECODE`, so pass `-B` or delete `scripts/__pycache__` (and `spikes/`'s). Likewise a Rust mutant planted with `sed -i '.bak'` and restored with `mv x.rs.bak x.rs` (or `cp -p`) gives the restored file an mtime older than the mutant's build, so cargo keeps the mutant binary (leaf `cLnmx7`); `touch` restored files before testing again.
+Python's `__pycache__` checks source mtime (1 s resolution) and size, so a size-preserving mutant (`return n` → `return 0`) reverted within the same second leaves its `.pyc` valid; and `python3 -I` ignores `PYTHONDONTWRITEBYTECODE`, so pass `-B` or delete `scripts/__pycache__`. Likewise a Rust mutant planted with `sed -i '.bak'` and restored with `mv x.rs.bak x.rs` (or `cp -p`) gives the restored file an mtime older than the mutant's build, so cargo keeps the mutant binary (leaf `cLnmx7`); `touch` restored files before testing again.
 
 ## 2026-11-07 — rule: a heredoc whose last line is a code fence loses that line
 
@@ -36,7 +36,7 @@ The delegation template's sync preamble (`git merge --ff-only main`) assumes the
 
 ## 2026-11-07 — gbcli build and naming quirks
 
-gbcli session and project names allow only `[a-z0-9-]`; `gbcli build --out` still writes object files under the project's `build/obj/` (ignored as `spikes/*/build/`), and a project whose songs live in `assets/music` gets `build/music/` under the project too (`s3d.py` deletes it); SameBoy gives line 153 no start, so `run --raster` reports `ticks_into_line` as null there; a ROM that ends in `halt` stops with `halt_forever` and refuses a `shot`, so test ROMs end in `jr @`. gbcli finds its session store by walking up to the nearest `.gbcli/`, so a workdir inside the shared scratchpad uses the store where parallel agents' sessions live (and same-named sessions collide); S3's retired `s3.py` makes `WORKDIR/.gbcli/` first.
+gbcli session and project names allow only `[a-z0-9-]`; `gbcli build --out` still writes object files under the project's `build/obj/` (ignored as `spikes/**/build/`), and a project whose songs live in `assets/music` gets `build/music/` under the project too; SameBoy gives line 153 no start, so `run --raster` reports `ticks_into_line` as null there; a ROM that ends in `halt` stops with `halt_forever` and refuses a `shot`, so test ROMs end in `jr @`. gbcli finds its session store by walking up to the nearest `.gbcli/`, so a workdir inside the shared scratchpad uses the store where parallel agents' sessions live (and same-named sessions collide); S3's retired `s3.py` makes `WORKDIR/.gbcli/` first.
 
 ## 2026-11-07 — gbcli input, session and symbol quirks
 

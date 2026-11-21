@@ -2,7 +2,7 @@
 //! itself (07 ▸ Verbs; 08 ▸ Style guide 8, Lint catalog).
 
 use ldh_diag::{Code, Severity};
-use ldh_lint::{LintOptions, is_lint};
+use ldh_lint::{LintOptions, OPT_IN, is_lint};
 
 use crate::support::{GAME, lint, lint_with};
 
@@ -69,4 +69,22 @@ fn only_lints_are_lints() {
     assert!(is_lint(Code::NoneTest));
     assert!(!is_lint(Code::from_name("D-WAIT-ZERO").unwrap()));
     assert!(!is_lint(Code::KindNeverSpawned));
+}
+
+#[test]
+fn each_opt_in_lint_is_a_lint_and_the_lint_help_page_says_it_is_opt_in() {
+    let page = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../ldh-help/tests/golden/verb-lint.txt"
+    ))
+    .expect("the lint help page's golden");
+    let flat = page.split_whitespace().collect::<Vec<_>>().join(" ");
+    for &code in OPT_IN {
+        assert!(is_lint(code));
+        assert!(
+            flat.contains(&format!("{} , which is opt-in", code.name()).replace(" ,", ",")),
+            "{} is not named as opt-in on the page",
+            code.name()
+        );
+    }
 }

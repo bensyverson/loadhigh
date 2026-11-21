@@ -6,17 +6,24 @@
 //! Reach: each handler of an actor or a scene, at each `f -= 1` (as
 //! written) on one of the owner's own unsigned integer fields that no
 //! enclosing `if`, `while` or `match` guard, earlier `guard` in an
-//! enclosing block, or the handler's own trigger or `when` reads; judged
+//! enclosing block, an earlier `if` of the block with no else whose block
+//! leaves (`if hp == 0 { return }`), or the handler's own trigger or
+//! `when` reads; judged
 //! only where the owner tests `f == 0` (or `0 == f`): the trigger 08's
 //! message names, a `when` handler's trigger first, else the first such
-//! test in source order in the owner's bodies, named with its line. A
+//! test in source order in the owner's bodies, named with its line, leaving
+//! out a test after the decrement in the same handler whose `if` block
+//! kills self or leaves (a slot that kills itself enters no more handlers
+//! that tick, so the count stops at 0). A
 //! decrement by more than 1 is not 08's row, which names `-= 1`; a field
 //! of another actor, a `var`, and a script's decrement are not judged.
 
 use std::collections::HashMap;
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_ir::ast::{BinaryOp, Block, Expr, ExprKind, FieldIx, Name, Stmt, StmtKind, Trigger, Type};
+use ldh_ir::ast::{
+    BinaryOp, Block, Clause, Expr, ExprKind, FieldIx, Name, Stmt, StmtKind, Trigger, Type,
+};
 use ldh_tables::BinOp;
 
 use crate::Ctx;
@@ -50,16 +57,49 @@ fn zero_test(e: &Expr) -> Option<FieldIx> {
     }
 }
 
-/// Each `f == 0` test, at the comparison.
+/// One `f == 0` test, at the comparison.
+struct Zero<'a> {
+    field: FieldIx,
+    expr: &'a Expr,
+    /// Whether it sits in the test of an `if` whose block kills self or
+    /// leaves, so the slot (or the handler) goes no further.
+    ends: bool,
+}
+
+/// Each `f == 0` test.
 #[derive(Default)]
 struct ZeroTests<'a> {
-    found: Vec<(FieldIx, &'a Expr)>,
+    found: Vec<Zero<'a>>,
+    /// The (file, start, end) of each test of an `if` whose block ends
+    /// the handler or the slot.
+    ending: Vec<(u32, u32, u32)>,
 }
 
 impl<'a> Visit<'a> for ZeroTests<'a> {
+    fn enter(&mut self, s: &'a Stmt) {
+        if let StmtKind::If { clauses, then, .. } = &s.kind
+            && owned::leaves_or_kills(then)
+        {
+            for c in clauses {
+                let (Clause::Test(e) | Clause::Let { value: e, .. }) = c;
+                let o = e.origin;
+                self.ending.push((o.file.0, o.span.start, o.span.end));
+            }
+        }
+    }
+
     fn expr(&mut self, e: &'a Expr) {
-        if let Some(f) = zero_test(e) {
-            self.found.push((f, e));
+        if let Some(field) = zero_test(e) {
+            let o = e.origin;
+            let ends = self
+                .ending
+                .iter()
+                .any(|&(f, a, b)| f == o.file.0 && a <= o.span.start && o.span.end <= b);
+            self.found.push(Zero {
+                field,
+                expr: e,
+                ends,
+            });
         }
     }
 }
@@ -86,7 +126,7 @@ impl<'a> Decrements<'a, '_> {
             StmtKind::If { clauses, .. } | StmtKind::Guard { clauses, .. } => clauses
                 .iter()
                 .map(|c| match c {
-                    ldh_ir::ast::Clause::Test(e) | ldh_ir::ast::Clause::Let { value: e, .. } => e,
+                    Clause::Test(e) | Clause::Let { value: e, .. } => e,
                 })
                 .collect(),
             StmtKind::While { cond, .. } => vec![cond],
@@ -112,11 +152,22 @@ impl<'a> Decrements<'a, '_> {
             self.found.push((s, f));
         }
         let mark = self.guarded.len();
-        self.guarded.extend(reads);
+        self.guarded.extend(reads.iter().copied());
         for b in walk::sub_blocks(s) {
             self.block(b);
         }
         self.guarded.truncate(mark);
+        // `if hp == 0 { return }` guards the rest of its block as a
+        // `guard` does.
+        if let StmtKind::If {
+            then,
+            otherwise: None,
+            ..
+        } = &s.kind
+            && owned::leaves(then)
+        {
+            self.guarded.extend(reads);
+        }
     }
 }
 
@@ -124,12 +175,56 @@ fn words(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// A zero test of an owner's field, and where it is.
+struct Test<'a> {
+    expr: &'a Expr,
+    /// The unit whose body or trigger holds it.
+    unit: usize,
+    ends: bool,
+}
+
+/// The zero test the decrement at `s` (in unit `unit`) waits on: a `when`
+/// trigger first, else the first test in source order, leaving out a test
+/// after the decrement in the same handler whose block kills self or
+/// leaves (a slot that kills itself enters no more handlers that tick, so
+/// the count stops at 0).
+fn trigger_of(
+    cx: &Ctx<'_>,
+    whens: &HashMap<(Owner, FieldIx), String>,
+    tests: &HashMap<(Owner, FieldIx), Vec<Test<'_>>>,
+    owner: Owner,
+    f: FieldIx,
+    unit: usize,
+    s: &Stmt,
+) -> Option<String> {
+    if let Some(w) = whens.get(&(owner, f)) {
+        return Some(w.clone());
+    }
+    tests
+        .get(&(owner, f))?
+        .iter()
+        .filter(|t| cx.in_program(t.expr.origin))
+        .find(|t| {
+            !(t.unit == unit
+                && t.ends
+                && t.expr.origin.file == s.origin.file
+                && t.expr.origin.span.start > s.origin.span.start)
+        })
+        .map(|t| {
+            format!(
+                "{} at :{}",
+                words(cx.text(t.expr.origin)),
+                cx.line(t.expr.origin)
+            )
+        })
+}
+
 pub(crate) fn check(cx: &Ctx<'_>) -> Vec<Diagnostic> {
     let units = walk::units(cx);
-    // Each owner's zero tests, `when` triggers first: (owner, field, trigger).
-    let mut triggers: HashMap<(Owner, FieldIx), String> = HashMap::new();
-    let mut others: Vec<(Owner, FieldIx, &Expr)> = Vec::new();
-    for u in &units {
+    // Each owner's `when` triggers on a zero test: (owner, field) to text.
+    let mut whens: HashMap<(Owner, FieldIx), String> = HashMap::new();
+    let mut tests: HashMap<(Owner, FieldIx), Vec<Test<'_>>> = HashMap::new();
+    for (i, u) in units.iter().enumerate() {
         if !matches!(u.owner, Owner::Kind(_) | Owner::Scene(_)) {
             continue;
         }
@@ -137,25 +232,25 @@ pub(crate) fn check(cx: &Ctx<'_>) -> Vec<Diagnostic> {
             && let Trigger::When(e) = &h.trigger
             && let Some(f) = zero_test(e)
         {
-            triggers
+            whens
                 .entry((u.owner, f))
                 .or_insert_with(|| format!("when {}", words(cx.text(e.origin))));
         }
         let mut z = ZeroTests::default();
         walk::unit(u, &mut z);
-        others.extend(z.found.into_iter().map(|(f, e)| (u.owner, f, e)));
-    }
-    others.sort_by_key(|(_, _, e)| (e.origin.file.0, e.origin.span.start));
-    for (owner, f, e) in others {
-        if cx.in_program(e.origin) {
-            triggers.entry((owner, f)).or_insert_with(|| {
-                format!("{} at :{}", words(cx.text(e.origin)), cx.line(e.origin))
+        for z in z.found {
+            tests.entry((u.owner, z.field)).or_default().push(Test {
+                expr: z.expr,
+                unit: i,
+                ends: z.ends,
             });
         }
     }
-    let trigger = |owner: Owner, f: FieldIx| triggers.get(&(owner, f)).map(String::as_str);
+    for t in tests.values_mut() {
+        t.sort_by_key(|t| (t.expr.origin.file.0, t.expr.origin.span.start));
+    }
     let mut out = Vec::new();
-    for u in &units {
+    for (i, u) in units.iter().enumerate() {
         let Some(h) = u.handler else { continue };
         if !matches!(u.owner, Owner::Kind(_) | Owner::Scene(_)) {
             continue;
@@ -172,7 +267,8 @@ pub(crate) fn check(cx: &Ctx<'_>) -> Vec<Diagnostic> {
         };
         d.block(&u.body.block);
         for (s, f) in d.found {
-            report(cx, u, s, f, trigger(u.owner, f), &mut out);
+            let trigger = trigger_of(cx, &whens, &tests, u.owner, f, i, s);
+            report(cx, u, s, f, trigger.as_deref(), &mut out);
         }
     }
     out
