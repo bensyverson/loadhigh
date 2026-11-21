@@ -206,6 +206,7 @@ fn budget_reports_each_reference_programs_rom_and_ram_as_its_map_does() {
         "examples/platformer/platformer.ldh",
         "examples/sokoban/sokoban.ldh",
         "examples/scroller/scroller.ldh",
+        "examples/adventure/adventure.ldh",
         "fixtures/programs/pong.ldh",
     ] {
         let (r, map) = budget_and_map(&bin, &repo(), path, &[]);

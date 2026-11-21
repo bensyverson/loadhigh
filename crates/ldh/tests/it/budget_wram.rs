@@ -114,6 +114,7 @@ fn every_reference_programs_wram_symbols_sum_to_its_sections() {
         "examples/platformer/platformer.ldh",
         "examples/sokoban/sokoban.ldh",
         "examples/scroller/scroller.ldh",
+        "examples/adventure/adventure.ldh",
     ] {
         let lir = lowered(path);
         let w = wram_symbols(&lir);

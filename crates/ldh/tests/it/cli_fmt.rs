@@ -146,6 +146,7 @@ fn the_example_games_pass_fmt_check() {
         "examples/platformer/platformer.ldh",
         "examples/sokoban/sokoban.ldh",
         "examples/scroller/scroller.ldh",
+        "examples/adventure/adventure.ldh",
         "crates/ldh-interp/tests/it/music_app/music.ldh",
     ] {
         let o = ldh(&repo, &["fmt", "--check", game]);

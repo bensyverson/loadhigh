@@ -294,7 +294,8 @@ fn tables_first_fit_and_open_banks_as_needed() {
 }
 
 /// The corpus programs the backend builds: the platformer, 01's Pong (its
-/// tones reach std.sound's effect player), Sokoban and the scroller.
+/// tones reach std.sound's effect player), Sokoban, the scroller and the
+/// adventure (its says in a variable font).
 fn corpus() -> Vec<(&'static str, Program)> {
     let root = crate::support::repo();
     [
@@ -302,6 +303,7 @@ fn corpus() -> Vec<(&'static str, Program)> {
         ("pong01", "examples/pong/pong.ldh"),
         ("sokoban", "examples/sokoban/sokoban.ldh"),
         ("scroller", "examples/scroller/scroller.ldh"),
+        ("adventure", "examples/adventure/adventure.ldh"),
     ]
     .into_iter()
     .map(|(name, path)| {

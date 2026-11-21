@@ -126,6 +126,24 @@ fn sokoban_passes_on_both() {
     );
 }
 
+/// The fifth reference game (leaf y0nCst): the English and Japanese
+/// adventure, its boxes in Misaki's variable font and its menus in a fixed
+/// one, every text picked by the language. A2, A3 and A5 compare the
+/// screen, owned tiles' pixels included, which only the ROM run judges.
+#[test]
+fn the_adventure_passes_on_both() {
+    passes_on_both(
+        "examples/adventure/adventure.ldh",
+        &[
+            ("A1", "pass", ""),
+            ("A2", "pass", ""),
+            ("A3", "pass", ""),
+            ("A4", "pass", ""),
+            ("A5", "pass", ""),
+        ],
+    );
+}
+
 /// About five seconds of gbcli: X2 to X7 run a thousand ticks and more.
 #[test]
 #[ignore = "pre-release: the scroller's tests run about five seconds on gbcli"]

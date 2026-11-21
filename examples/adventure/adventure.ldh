@@ -1,0 +1,354 @@
+// The fifth reference game (rulings ▸ Hundred-twenty-second round 1): a
+// short dialog-driven adventure in English and Japanese. The language is
+// picked at the first power-on, kept in the save, and can be switched from
+// any room's menu; every text the player reads is picked by it.
+//
+// Two fonts, both from Misaki (assets/fonts/README.md): every message box
+// types in `misaki`, a variable font (kana and kanji 8 px wide, its Latin
+// 4 px), and the menus, titles and room names draw in `pixel`, the fixed
+// game font (its Latin 8 px). A box or a statement draws in one font
+// whichever text the language picks, so each font holds both languages'
+// glyphs (question 985).
+
+game Adventure { target: dmg, edition: 1, sram: 8192, font: pixel }
+
+font misaki variable from "assets/fonts/misaki.yaff"
+font pixel fixed from "assets/fonts/pixel.yaff"
+
+let EN: u8 = 0                            // the index of each text's English; 1 is its Japanese
+
+var lang: u8 = EN saved
+var has_key: bool = false
+
+// ---- what the player reads, [English, Japanese] ------------------------------
+
+let GATE = ["THE OLD GATE", "ふるい 門"]
+let WELL = ["THE WELL", "井戸"]
+let GATE_SHUT = [
+  "An old gate stands shut. An old man sits beside it.",
+  "ふるい 門は とじている。 そばに おじいさんが すわっている。",
+]
+let MAN_ASKS = [
+  "Old man: I dropped my key down the well. Could you find it?",
+  "おじいさん「井戸に カギを おとしてしまった。 さがしてくれんか？」",
+]
+let MAN_THANKS = [
+  "Old man: My key! Thank you, traveler!",
+  "おじいさん「わしの カギじゃ！ ありがとう、旅の人！」",
+]
+let WELL_DARK = ["The well is deep and dark.", "井戸は ふかくて くらい。"]
+// カギ written with a combining dakuten: NFC makes キ and U+3099 one glyph, ギ.
+let KEY_FOUND = ["Something shines in the water... a key!", "水の なかで なにかが ひかる……カキ\u{3099}だ！"]
+let WELL_EMPTY = ["Only cold water now.", "つめたい 水しか ない。"]
+let GATE_OPENS = ["The gate creaks open.", "門が ギイと ひらいた。"]
+let PLAY_AGAIN = ["THE END. Play again?", "おしまい。 もう いちど？"]
+let BYE = ["Thank you for playing!", "あそんでくれて ありがとう！"]
+let PRESS_START = ["PRESS START", "スタートを おしてね"]
+
+let TALK = ["TALK", "はなす"]
+let TO_WELL = ["GO TO WELL", "井戸へ いく"]
+let LOOK = ["LOOK IN", "のぞく"]
+let TO_GATE = ["GO BACK", "もどる"]
+let OTHER = ["日本語", "ENGLISH"]        // the menu item that switches to the other language
+let YES = ["YES", "はい"]
+let NO = ["NO", "いいえ"]
+
+proc switch_language() {
+  lang = 1 - lang
+  save(0)
+}
+
+// A room's name across the top, over the one before.
+proc show_room(name: text) {
+  text "                    " at (0, 1) on bg
+  center(name, 1)
+}
+
+// ---- the scenes ------------------------------------------------------------------
+
+scene Title {
+  center("THE LOST KEY", 3)
+  center("なくしたカギ", 5)
+  if restore(0) {
+    center(PRESS_START[lang], 11)
+    wait press start
+  } else {
+    let c = await menu ["ENGLISH", "日本語"] at (6, 10)
+    match c {
+      .Pick(i) => { lang = i as u8 }
+      .Back => {}
+    }
+    save(0)
+  }
+  has_key = false
+  cut { clear(bg) }
+  goto Gate
+}
+
+scene Gate {
+  messages rows 4 at row 14 font misaki
+  show_room(GATE[lang])
+  await say GATE_SHUT[lang]
+  loop {
+    let c = await menu [TALK[lang], TO_WELL[lang], OTHER[lang]]
+    match c {
+      .Pick(0) => {
+        if has_key {
+          await say MAN_THANKS[lang]
+          goto End
+        }
+        await dialog MAN_ASKS[lang]
+      }
+      .Pick(1) => { goto Well }
+      .Pick(_) => {
+        switch_language()
+        show_room(GATE[lang])
+      }
+      .Back => {}
+    }
+  }
+}
+
+scene Well {
+  messages rows 4 at row 14 font misaki
+  show_room(WELL[lang])
+  await say WELL_DARK[lang]
+  loop {
+    let c = await menu [LOOK[lang], TO_GATE[lang], OTHER[lang]]
+    match c {
+      .Pick(0) => {
+        if has_key {
+          await say WELL_EMPTY[lang]
+        } else {
+          has_key = true
+          await say KEY_FOUND[lang]
+        }
+      }
+      .Pick(1) => { goto Gate }
+      .Pick(_) => {
+        switch_language()
+        show_room(WELL[lang])
+      }
+      .Back => {}
+    }
+  }
+}
+
+scene End {
+  messages rows 4 at row 14 font misaki
+  await say GATE_OPENS[lang]
+  await say PLAY_AGAIN[lang]
+  let c = await menu [YES[lang], NO[lang]]
+  match c {
+    .Pick(0) => { goto Title }
+    _ => { await say BYE[lang] }
+  }
+  loop { yield }
+}
+
+start Title
+
+// ---- tests -----------------------------------------------------------------------
+// A say types at 2 ticks a letter; A rushes the rest of its page and a
+// second A answers ▼. A menu takes keys from the tick after it is drawn.
+
+test A1 "the first power-on asks for the language, each named in its own script; A picks English" {
+  expect within 2: shown("ENGLISH") && shown("日本語")
+  press a
+  tick 1
+  expect lang == EN
+  expect within 3: shown("THE OLD GATE")
+}
+
+test A2 "Down and A pick Japanese: the gate's name, its say and its menu are Japanese" {
+  tick 2
+  press down
+  tick 1
+  press a
+  expect within 3: shown("ふるい 門")
+  tick 4
+  press a
+  tick 10
+  screen "a2-gate-ja.png"
+  press a
+  expect within 10: shown("はなす") && shown("ENGLISH")
+  tick 1
+  screen "a2-menu-ja.png"                       // the game font's menu over the box's owned tiles
+}
+
+test A3 "in English: the old man asks, the well gives the key once, he thanks you, and the end offers another go" {
+  tick 2
+  press a
+  expect within 3: shown("THE OLD GATE")
+  tick 4
+  press a
+  tick 10
+  screen "a3-gate-en.png"
+  press a
+  expect within 10: shown("TALK")
+  tick 1
+  press a                                       // TALK: he asks for the key
+  tick 4
+  press a
+  tick 10
+  press a
+  expect within 10: shown("TALK")
+  expect !has_key
+  tick 1
+  press down
+  tick 1
+  press a                                       // GO TO WELL
+  expect within 3: shown("THE WELL")
+  tick 4
+  press a
+  tick 10
+  press a
+  expect within 10: shown("LOOK IN")
+  tick 1
+  press a                                       // LOOK IN: the key
+  tick 1
+  expect has_key
+  tick 4
+  press a
+  tick 10
+  screen "a3-key-en.png"
+  press a
+  expect within 10: shown("LOOK IN")
+  tick 1
+  press a                                       // LOOK IN again: only water
+  tick 4
+  press a
+  tick 10
+  press a
+  expect within 10: shown("LOOK IN")
+  expect has_key
+  tick 1
+  press down
+  tick 1
+  press a                                       // GO BACK
+  expect within 3: shown("THE OLD GATE")
+  tick 4
+  press a
+  tick 10
+  press a
+  expect within 10: shown("TALK")
+  tick 1
+  press a                                       // TALK: his thanks, and the gate opens
+  tick 4
+  press a
+  tick 10
+  press a
+  tick 6
+  press a
+  tick 10
+  press a
+  tick 6
+  press a
+  tick 10
+  press a
+  expect within 10: shown("YES") && shown("NO")
+  tick 1
+  press a                                       // YES: the title, which now knows the language
+  expect within 3: shown("PRESS START")
+}
+
+test A4 "the gate's menu switches to Japanese, and the save keeps it across a power cycle" {
+  tick 2
+  press a
+  expect within 3: shown("THE OLD GATE")
+  tick 4
+  press a
+  tick 10
+  press a
+  expect within 10: shown("日本語")
+  tick 1
+  press down
+  tick 1
+  press down
+  tick 1
+  press a                                       // 日本語
+  tick 1
+  expect lang == 1
+  expect within 10: shown("ふるい 門") && shown("はなす") && shown("ENGLISH")
+  tick 1
+  power_cycle
+  expect within 3: shown("スタートを おしてね")
+  press start
+  expect within 3: shown("ふるい 門")
+  expect lang == 1
+}
+
+test A5 "in Japanese, the whole story: kana, kanji and Misaki's Latin typed in one box" {
+  tick 2
+  press down
+  tick 1
+  press a
+  expect within 3: shown("ふるい 門")
+  tick 4
+  press a
+  tick 10
+  press a
+  expect within 10: shown("はなす")
+  tick 1
+  press a                                       // はなす: the old man's dialog
+  tick 4
+  press a
+  tick 10
+  screen "a5-asks-ja.png"
+  press a
+  expect within 10: shown("はなす")
+  tick 1
+  press down
+  tick 1
+  press a                                       // 井戸へ いく
+  expect within 3: shown("井戸")
+  tick 4
+  press a
+  tick 10
+  press a
+  expect within 10: shown("のぞく")
+  tick 1
+  press a                                       // のぞく: the key, spelled カ, キ and U+3099
+  tick 4
+  press a
+  tick 10
+  screen "a5-key-ja.png"
+  press a
+  expect within 10: shown("のぞく")
+  expect has_key
+  tick 1
+  press down
+  tick 1
+  press a                                       // もどる
+  expect within 3: shown("ふるい 門")
+  tick 4
+  press a
+  tick 10
+  press a
+  expect within 10: shown("はなす")
+  tick 1
+  press a                                       // はなす: his thanks
+  tick 4
+  press a
+  tick 10
+  screen "a5-thanks-ja.png"
+  press a
+  tick 6
+  press a
+  tick 10
+  press a
+  tick 6
+  press a
+  tick 10
+  press a
+  expect within 10: shown("はい") && shown("いいえ")
+  tick 1
+  press down
+  tick 1
+  press a                                       // いいえ: goodbye, and the game rests
+  tick 4
+  press a
+  tick 10
+  screen "a5-bye-ja.png"
+  expect lang == 1
+}
