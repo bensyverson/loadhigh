@@ -2,7 +2,7 @@
 actor Ball 8x8 {
   target: Ball? = none
   every frame {
-    if let target { kill }
+    if let target { kill target }
   }
 }
 ```
@@ -11,7 +11,7 @@ actor Ball 8x8 {
 actor Ball 8x8 {
   target: Ball? = none
   every frame {
-    if let t = target { kill }
+    if let t = target { kill t }
   }
 }
 ```

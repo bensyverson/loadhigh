@@ -10,9 +10,8 @@ scene Play {
 ```ldh fixed
 var tries: u8 = 0
 scene Play {
-  while tries < 3 {
+  while tries < 3 max 3 {
     tries += 1
-    yield
   }
 }
 ```
