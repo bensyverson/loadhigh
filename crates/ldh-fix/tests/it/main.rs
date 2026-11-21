@@ -2,5 +2,6 @@
 
 mod diff;
 mod fix;
+mod rv214_probes;
 mod support;
 mod text;

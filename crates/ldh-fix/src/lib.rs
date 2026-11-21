@@ -9,10 +9,15 @@
 //! promotes a suggestion (rulings ▸ Hundred-twenty-first round 6). The
 //! changes are taken in a fixed order, every fix before any suggestion,
 //! each kind in the order `ldh check` and then `ldh lint` print their
-//! diagnostics; a change one of whose edits overlaps an edit already taken
-//! is skipped. The game is then checked again, and a change with which it
-//! has more errors of some code in some file than it had without it is
-//! skipped too, its file kept as it was.
+//! diagnostics. The changes that fit and overlap none before them are
+//! checked together once; they are all made when no file has more errors of
+//! a code than it had less one for each change made for an error of that
+//! code (a change that removes more than its own passes). When it does not,
+//! each change is taken in turn, unless one of its edits overlaps an edit
+//! already made, or the game checked again with it (and those made before
+//! it) has more errors of some code in some file than without it. So a
+//! refused change blocks nothing, and one that removes an error never hides
+//! another that adds one.
 //!
 //! A core crate: it does no I/O, spawns no processes, and assumes no threads
 //! and no wall clock (design part 07 ▸ Portability).
@@ -115,6 +120,8 @@ pub struct FixReport {
     pub skipped: Vec<Skipped>,
     /// Without `--all`, the suggestions `--only` admits, which were left.
     pub suggestions_left: usize,
+    /// How many times the game was checked again with changes made.
+    pub checks: usize,
 }
 
 impl FixReport {
@@ -164,21 +171,21 @@ pub fn fix(sources: &[SourceFile], options: &FixOptions) -> Result<FixReport, Ta
     candidates = unique(candidates);
 
     let mut skipped = Vec::new();
-    let mut taken: Vec<Change> = Vec::new();
-    for change in candidates {
-        if !apply::fits(&change, sources) {
-            skipped.push(Skipped {
-                change,
-                why: Skip::Mismatch,
-            });
-        } else if let Some(why) = overlap(&change, &taken) {
-            skipped.push(Skipped { change, why });
-        } else {
-            taken.push(change);
+    let mut checks = 0;
+    let applied = match all_together(sources, &check_options, &baseline, &candidates, &mut checks) {
+        Some((applied, together_skipped)) => {
+            skipped = together_skipped;
+            applied
         }
-    }
-
-    let applied = recheck(sources, &check_options, &baseline, taken, &mut skipped);
+        None => one_at_a_time(
+            sources,
+            &check_options,
+            baseline,
+            candidates,
+            &mut skipped,
+            &mut checks,
+        ),
+    };
     let refs: Vec<&Change> = applied.iter().collect();
     let files = sources
         .iter()
@@ -194,6 +201,7 @@ pub fn fix(sources: &[SourceFile], options: &FixOptions) -> Result<FixReport, Ta
         applied,
         skipped,
         suggestions_left,
+        checks,
     })
 }
 
@@ -228,17 +236,20 @@ fn with_lints(
 }
 
 /// Each diagnostic's edits of `kind` as a change, in order.
-fn changes<'a>(diagnostics: impl Iterator<Item = &'a Diagnostic>, kind: Kind) -> Vec<Change> {
+fn changes<'a>(diagnostics: impl Iterator<Item = &'a Diagnostic>, kind: Kind) -> Vec<Candidate> {
     diagnostics
         .filter_map(|d| {
             let edits = match kind {
                 Kind::Fix => &d.fixes,
                 Kind::Suggestion => &d.suggestions,
             };
-            (!edits.is_empty()).then(|| Change {
-                code: d.code,
-                kind,
-                edits: edits.clone(),
+            (!edits.is_empty()).then(|| Candidate {
+                change: Change {
+                    code: d.code,
+                    kind,
+                    edits: edits.clone(),
+                },
+                removes: (d.severity == Severity::Error).then(|| (d.primary.file.clone(), d.code)),
             })
         })
         .collect()
@@ -247,10 +258,10 @@ fn changes<'a>(diagnostics: impl Iterator<Item = &'a Diagnostic>, kind: Kind) ->
 /// `changes` with each later change whose edits an earlier one's equal
 /// dropped: two diagnostics asking for one edit (two assignments to one
 /// `let`) make it once.
-fn unique(changes: Vec<Change>) -> Vec<Change> {
-    let mut out: Vec<Change> = Vec::new();
+fn unique(changes: Vec<Candidate>) -> Vec<Candidate> {
+    let mut out: Vec<Candidate> = Vec::new();
     for c in changes {
-        if !out.iter().any(|o| o.edits == c.edits) {
+        if !out.iter().any(|o| o.change.edits == c.change.edits) {
             out.push(c);
         }
     }
@@ -271,6 +282,13 @@ fn overlap(change: &Change, taken: &[Change]) -> Option<Skip> {
         }
     }
     None
+}
+
+/// A change, and the error its diagnostic reports, which it is expected to
+/// remove (none for a lint or a warning).
+struct Candidate {
+    change: Change,
+    removes: Option<(String, Code)>,
 }
 
 /// The errors of each code in each file.
@@ -305,47 +323,108 @@ fn errors_of(sources: &[SourceFile], options: &CheckOptions) -> Option<ErrorCoun
     Some(error_counts(&report.diagnostics))
 }
 
-/// The changes of `taken` the game, checked again, keeps without a new
-/// error; the rest go to `skipped`. All of them together are tried first,
-/// in one check; only when that adds an error is each tried in turn, on
-/// the ones kept before it.
-fn recheck(
+/// The errors of the game with `applied` and `change` made, when none of
+/// them is more than `current` (the game with `applied` alone) has; else
+/// why `change` is refused. Each change is judged against the game without
+/// it, so one that removes an error never hides another that adds one.
+fn trial(
+    sources: &[SourceFile],
+    options: &CheckOptions,
+    current: &ErrorCounts,
+    applied: &[Change],
+    change: &Change,
+) -> Result<ErrorCounts, Skip> {
+    let mut with: Vec<&Change> = applied.iter().collect();
+    with.push(change);
+    let after =
+        errors_of(&apply::apply_all(sources, &with), options).ok_or(Skip::TargetUnsettled)?;
+    let new = introduced(current, &after);
+    if new.is_empty() {
+        Ok(after)
+    } else {
+        Err(Skip::WouldIntroduce(new))
+    }
+}
+
+/// The fast path: every change that fits and overlaps none before it, made
+/// at once, when one check shows each (file, code) with at most the errors
+/// it had less the changes made for it. An error removed by a change the
+/// diagnostic did not name cannot cover for one added, since the count is
+/// held to what the changes' own errors leave. `None` when it does not
+/// show that, and the changes go one at a time.
+fn all_together(
     sources: &[SourceFile],
     options: &CheckOptions,
     baseline: &ErrorCounts,
-    taken: Vec<Change>,
-    skipped: &mut Vec<Skipped>,
-) -> Vec<Change> {
+    candidates: &[Candidate],
+    checks: &mut usize,
+) -> Option<(Vec<Change>, Vec<Skipped>)> {
+    let mut taken: Vec<&Candidate> = Vec::new();
+    let mut skipped = Vec::new();
+    for c in candidates {
+        let why = if !apply::fits(&c.change, sources) {
+            Some(Skip::Mismatch)
+        } else {
+            let kept: Vec<Change> = taken.iter().map(|t| t.change.clone()).collect();
+            overlap(&c.change, &kept)
+        };
+        match why {
+            None => taken.push(c),
+            Some(why) => skipped.push(Skipped {
+                change: c.change.clone(),
+                why,
+            }),
+        }
+    }
     if taken.is_empty() {
-        return taken;
+        return Some((Vec::new(), skipped));
     }
-    let every: Vec<&Change> = taken.iter().collect();
-    if let Some(after) = errors_of(&apply::apply_all(sources, &every), options)
-        && introduced(baseline, &after).is_empty()
-    {
-        return taken;
+    let mut expected = baseline.clone();
+    for key in taken.iter().filter_map(|t| t.removes.as_ref()) {
+        if let Some(n) = expected.get_mut(key) {
+            *n = n.saturating_sub(1);
+        }
     }
-    let mut kept: Vec<Change> = Vec::new();
-    let mut current = baseline.clone();
-    for change in taken {
-        let mut trial: Vec<&Change> = kept.iter().collect();
-        trial.push(&change);
-        let why = match errors_of(&apply::apply_all(sources, &trial), options) {
-            None => Some(Skip::TargetUnsettled),
-            Some(after) => {
-                let new = introduced(&current, &after);
-                if new.is_empty() {
+    let changes: Vec<&Change> = taken.iter().map(|t| &t.change).collect();
+    *checks += 1;
+    let after = errors_of(&apply::apply_all(sources, &changes), options)?;
+    if !introduced(&expected, &after).is_empty() {
+        return None;
+    }
+    Some((changes.into_iter().cloned().collect(), skipped))
+}
+
+/// The slow path: each change in turn, taken unless it does not fit, one of
+/// its edits overlaps an edit already made, or [`trial`] refuses it.
+fn one_at_a_time(
+    sources: &[SourceFile],
+    options: &CheckOptions,
+    baseline: ErrorCounts,
+    candidates: Vec<Candidate>,
+    skipped: &mut Vec<Skipped>,
+    checks: &mut usize,
+) -> Vec<Change> {
+    let mut applied: Vec<Change> = Vec::new();
+    let mut current = baseline;
+    for Candidate { change, .. } in candidates {
+        let why = if !apply::fits(&change, sources) {
+            Some(Skip::Mismatch)
+        } else if let Some(why) = overlap(&change, &applied) {
+            Some(why)
+        } else {
+            *checks += 1;
+            match trial(sources, options, &current, &applied, &change) {
+                Ok(after) => {
                     current = after;
                     None
-                } else {
-                    Some(Skip::WouldIntroduce(new))
                 }
+                Err(why) => Some(why),
             }
         };
         match why {
-            None => kept.push(change),
+            None => applied.push(change),
             Some(why) => skipped.push(Skipped { change, why }),
         }
     }
-    kept
+    applied
 }

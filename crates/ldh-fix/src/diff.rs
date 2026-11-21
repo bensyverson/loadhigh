@@ -87,7 +87,7 @@ fn push(out: &mut String, mark: char, line: &str) {
     out.push(mark);
     out.push_str(line);
     if !line.ends_with('\n') {
-        out.push('\n');
+        out.push_str("\n\\ No newline at end of file\n");
     }
 }
 
@@ -116,7 +116,15 @@ fn regions(before: &str, starts: &[usize], edits: &[&Edit]) -> Vec<Region> {
     let mut spans: Vec<(usize, usize, Vec<&Edit>)> = Vec::new();
     for e in edits {
         let first = line_of(starts, e.span.start);
-        let last = line_of(starts, e.span.end.saturating_sub(1).max(e.span.start));
+        let mut last = line_of(starts, e.span.end.saturating_sub(1).max(e.span.start));
+        // An edit that takes a line's break joins it to the next line, which
+        // the region must hold too.
+        let takes_break = e.span.end > e.span.start
+            && before.as_bytes()[e.span.end - 1] == b'\n'
+            && !e.replacement.ends_with('\n');
+        if takes_break && e.span.end < before.len() {
+            last += 1;
+        }
         let end = (last + 1).min(line_count.max(1));
         match spans.last_mut() {
             Some((_, prev_end, list)) if first < *prev_end => {
