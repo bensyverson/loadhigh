@@ -90,6 +90,9 @@ pub(crate) struct SayRun {
     cleared: u8,
     /// Whether the page is typed and waits for A.
     waiting: bool,
+    /// Whether the last page's A is taken and ▼ is yet to be blanked,
+    /// which waits for room in the share, not for another A.
+    ending: bool,
     /// The queue's mark once the page's last write is queued (queue.rs ▸
     /// Queue::mark): A answers ▼ only once every write of the page has
     /// landed, whether or not the last tick queued any.
@@ -180,6 +183,7 @@ impl<'a> Exec<'_, 'a> {
             cleared: 0,
             waiting: false,
             more: 0,
+            ending: false,
             rows,
             at_row,
             font,
@@ -218,11 +222,17 @@ impl SayRun {
             // ▼, and the page before it, must have landed: a press while
             // they wait behind a backlog answers nothing, as a menu's keys
             // wait for its rows (04 §7, Revision 220).
-            if !a || !x.world.queue.landed_through(self.more) {
+            if !self.ending && (!a || !x.world.queue.landed_through(self.more)) {
                 return Ok(Step::Wait);
             }
             if self.page + 1 == self.pages.len() {
-                return Ok(Step::Done(crate::value::Val::Unit));
+                // The last page's A blanks ▼ (04 §7, Revision 1250).
+                self.ending = true;
+                return if self.blank_more(x, at)? {
+                    Ok(Step::Done(crate::value::Val::Unit))
+                } else {
+                    Ok(Step::Wait)
+                };
             }
             self.page += 1;
             self.start_page();
@@ -269,6 +279,30 @@ impl SayRun {
         self.more = x.world.queue.mark();
         self.waiting = true;
         Ok(Step::Wait)
+    }
+
+    /// ▼ blanked, if the tick's share holds the write: a cell written
+    /// blank in the fixed font, ▼'s owned tile queued as zeros in a
+    /// variable one. Whether it was.
+    fn blank_more(&mut self, x: &mut Exec<'_, '_>, at: &str) -> R<bool> {
+        let mut share = Share::new(x);
+        let last = i64::from(self.rows.max(1)) - 1;
+        if self.var.is_some() {
+            let cost = 16 + x.model.profile().write_budget.entry;
+            if cost > share.left() {
+                return Ok(false);
+            }
+            share.spend(cost);
+            let tile = last as u16 * BOX_COLS as u16 + MORE_COL as u16;
+            x.queue_owned(tile, [0; 8]);
+            return Ok(true);
+        }
+        let row = i64::from(self.at_row) + last;
+        if share.fits(x, Layer::Fixed, (MORE_COL, row), 1) == 0 {
+            return Ok(false);
+        }
+        share.write(x, (MORE_COL, row), &[' '], self.font, at)?;
+        Ok(true)
     }
 
     /// A page starts: its box to blank and its first letter due.

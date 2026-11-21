@@ -31,7 +31,7 @@ DEF TW_COL EQU 4
 DEF TW_EVERY EQU 5      ; ticks a letter; 0 for `max`
 DEF TW_COUNT EQU 6      ; ticks before the next letter
 DEF TW_CLEARED EQU 7    ; the page's box rows blanked so far
-DEF TW_WAITING EQU 8    ; the page is typed and waits for A
+DEF TW_WAITING EQU 8    ; the page is typed and waits for A; 2 once the last page's A is taken and ▼ is yet to be blanked
 DEF TW_MARK EQU 9       ; 2 bytes: the records drained when its write has landed
 DEF TW_MARKP EQU 11     ; the mark is set when this tick publishes
 DEF TW_CURSOR EQU 12    ; $FF for none
@@ -427,13 +427,22 @@ SayStep:
 	ld a, [wTwCur + TW_WAITING]
 	and a
 	jr z, .typing
+	cp 2
+	jr z, .ending           ; the last page's A is taken (say.rs ▸ ending)
 	ldh a, [hPressed]
 	bit PAD_A, a
 	jp z, .wait
 	call TwLanded
 	jp nc, .wait
 	call SayLastPage
-	jp z, .done
+	jr nz, .turn
+	ld a, 2
+	ld [wTwCur + TW_WAITING], a
+.ending
+	call SayBlankMore
+	jp nc, .wait
+	jp .done
+.turn
 	ld hl, wTwCur + TW_PAGE
 	inc [hl]
 	call SayStartPage
@@ -495,21 +504,10 @@ ENDC
 	call TwMark
 	jp .wait
 .more
-	ld a, SD_MORE
-	call TwD
-	ld a, [hl+]
-	ld c, a
-	ld b, [hl]
-	ld a, 1
-	call TwFits
-	and a
+	call SayMoreFits
 	jp z, .wait
 	ld a, SD_MORELIT
-	call TwD
-	ld a, [hl+]
-	ld h, [hl]
-	ld l, a
-	inc hl
+	call SayLit
 	ld a, 1
 	call TwWrite
 	call TwMark
@@ -520,6 +518,45 @@ ENDC
 	ret
 .done
 	ld a, 1
+	ret
+
+; ▼ blanked once the last page's A is taken (say.rs ▸ blank_more): one
+; cell written blank, or ▼'s owned tile cleared in a variable font, if the
+; tick's share holds it. Carry when it was written. A, BC, HL die.
+SayBlankMore:
+IF DEF(TEXT_VAR)
+	call TwFlags
+	bit 2, a
+	jp nz, VarBlank
+ENDC
+	call SayMoreFits
+	ret z                   ; no carry: wait
+	ld a, SD_BLANK
+	call SayLit
+	ld a, 1
+	call TwWrite
+	scf
+	ret
+
+; BC = ▼'s cell; A, z: whether one glyph fits there now. HL dies.
+SayMoreFits:
+	ld a, SD_MORE
+	call TwD
+	ld a, [hl+]
+	ld c, a
+	ld b, [hl]
+	ld a, 1
+	call TwFits
+	and a
+	ret
+
+; A = a descriptor's literal (SD_BLANK, SD_MORELIT): HL = its glyphs. A dies.
+SayLit:
+	call TwD
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+	inc hl
 	ret
 
 ; A page starts: its box to blank and its first letter due.
@@ -624,11 +661,7 @@ SayClear:
 	cp 20
 	jr c, .short
 	ld a, SD_BLANK
-	call TwD
-	ld a, [hl+]
-	ld h, [hl]
-	ld l, a
-	inc hl
+	call SayLit
 	ld a, 20
 	call TwWrite
 	ld hl, wTwCur + TW_CLEARED

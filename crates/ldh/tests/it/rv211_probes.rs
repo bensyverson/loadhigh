@@ -9,7 +9,7 @@ use crate::rv102_probes::gbcli;
 
 /// `a` to `h` 1 to 8 px wide, `1`, `2` 1 and 2 px, `H`, `I`, a 3 px space,
 /// and ▼; `extra` glyph blocks follow.
-fn font(extra: &str) -> String {
+pub(crate) fn font(extra: &str) -> String {
     let mut s = String::from("name: talk\n");
     for i in 0..8u8 {
         let w = usize::from(i) + 1;
@@ -44,7 +44,7 @@ fn font(extra: &str) -> String {
     s
 }
 
-fn folder(name: &str, font: &str, source: &str) -> PathBuf {
+pub(crate) fn folder(name: &str, font: &str, source: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("rv211")
         .join(name);
@@ -73,7 +73,7 @@ fn ldh(name: &str, font: &str, source: &str, args: &[&str]) -> Option<(Option<i3
     Some((o.status.code(), out))
 }
 
-fn agrees(name: &str, font: &str, source: &str) {
+pub(crate) fn agrees(name: &str, font: &str, source: &str) {
     let Some((code, out)) = ldh(
         name,
         font,
@@ -94,7 +94,7 @@ fn agrees(name: &str, font: &str, source: &str) {
     }
 }
 
-fn game(body: &str, test: &str) -> String {
+pub(crate) fn game(body: &str, test: &str) -> String {
     format!(
         "game F {{ target: dmg, edition: 1 }}
 font talk variable from \"assets/fonts/talk.yaff\"
@@ -107,7 +107,7 @@ test T \"rv211\" {{
     )
 }
 
-fn screens(tag: &str, n: u32) -> String {
+pub(crate) fn screens(tag: &str, n: u32) -> String {
     (0..n)
         .map(|i| format!("  tick 1\n  screen \"{tag}{i}.png\"\n"))
         .collect()

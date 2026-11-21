@@ -51,7 +51,7 @@ fn interp_of(src: &str, placed: bool, f: impl FnOnce(&mut Interp<'_>)) {
 }
 
 /// The frame after each tick of `held`, one a tick.
-fn frames(src: &str, held: &[&[Button]]) -> Vec<Framebuffer> {
+pub(crate) fn frames(src: &str, held: &[&[Button]]) -> Vec<Framebuffer> {
     let mut out = Vec::new();
     interp_of(src, true, |interp| {
         for h in held {
@@ -64,16 +64,16 @@ fn frames(src: &str, held: &[&[Button]]) -> Vec<Framebuffer> {
 
 /// Pixel row `y`'s ink as a string, `#` ink and `.` paper, from `x`, `w`
 /// wide.
-fn ink(f: &Framebuffer, x: u16, y: u16, w: u16) -> String {
+pub(crate) fn ink(f: &Framebuffer, x: u16, y: u16, w: u16) -> String {
     (x..x + w)
         .map(|x| if f.shade(x, y) == 3 { '#' } else { '.' })
         .collect()
 }
 
 /// The box's first row is screen row 16, pixel row 128.
-const ROW0: u16 = 128;
+pub(crate) const ROW0: u16 = 128;
 
-fn box_say(text: &str, speed: &str) -> String {
+pub(crate) fn box_say(text: &str, speed: &str) -> String {
     format!(
         "scene S {{
   messages rows 2 at row 16 font talk

@@ -353,7 +353,10 @@ start S
                     .tick(held)
                     .unwrap_or_else(|e| panic!("m {m} tick {t}: {e:?}"));
                 let f = interp.frame(&Art::default());
-                if t >= 2 && ink(&f, 152, ROW0 + 8, 8) == "........" {
+                // The second say's clearing has landed once the first row's
+                // first tile is blank (the first say's last A blanks ▼
+                // too, so ▼'s column no longer marks it).
+                if t >= 2 && ink(&f, 8, ROW0, 8) == "........" {
                     blanked = true;
                 }
                 if blanked && ink(&f, 8, ROW0, 8) == "#####.##" {

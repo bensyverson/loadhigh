@@ -89,6 +89,33 @@ VarStep:
 	xor a
 	ret
 
+; ▼'s owned tile cleared once the last page's A is taken (say.rs ▸
+; blank_more): its 16 bytes queued as zeros, 16 + E of the share, if the
+; tick's share holds them. The buffer's tile 19, 8 rows from VT_MORE_PX
+; (tile 19 is ▼'s alone), is zeroed for VtTile to queue. Carry when
+; queued. A, BC, HL die.
+VarBlank:
+	call TwFree
+	jr nz, .go
+	call TwLeft
+	cp 16 + DRAIN_E
+	jr nc, .go
+	and a                   ; no carry: wait
+	ret
+.go
+	ld hl, VB_BUF + VT_MORE_PX
+	xor a
+	REPT 8
+	ld [hl+], a
+	ENDR
+	ld [VB_OWNER], a        ; the buffer is no one's: a step redraws it
+	ld [VB_OWNER + 1], a
+	call VtLine             ; VT_MORE is 1: ▼'s line, VB_OWN its first tile
+	ld c, VT_MORE_PX / 8
+	call VtTile
+	scf
+	ret
+
 ; A page starts: the typer at its first line's first letter.
 VtPage:
 	xor a
