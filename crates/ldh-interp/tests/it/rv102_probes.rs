@@ -43,6 +43,7 @@ fn art() -> Art {
         data: [solid(2), solid(2)].concat(),
     };
     Art {
+        shades: Vec::new(),
         palettes: Default::default(),
         images: BTreeMap::from([("hero".to_owned(), hero)]),
         fonts: BTreeMap::new(),

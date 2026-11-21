@@ -187,6 +187,7 @@ fn the_frame_draws_a_blitted_pictures_tiles_from_its_art() {
         data: [solid(1), solid(2), solid(3)].concat(),
     };
     let art = Art {
+        shades: Vec::new(),
         palettes: Default::default(),
         images: BTreeMap::from([("small".to_owned(), small)]),
         fonts: BTreeMap::new(),

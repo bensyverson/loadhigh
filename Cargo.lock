@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "gbcli-core"
 version = "0.1.0"
-source = "git+ssh://git@github.com/bensyverson/gbcli.git?rev=47ac31bb1a7b38998fd80f39b4b8e0545c68b6a5#47ac31bb1a7b38998fd80f39b4b8e0545c68b6a5"
+source = "git+ssh://git@github.com/bensyverson/gbcli.git?rev=c697af596ccf09e284fb914955efcad102253116#c697af596ccf09e284fb914955efcad102253116"
 dependencies = [
  "gbcli-flash",
 ]
@@ -13,12 +13,12 @@ dependencies = [
 [[package]]
 name = "gbcli-flash"
 version = "0.1.0"
-source = "git+ssh://git@github.com/bensyverson/gbcli.git?rev=47ac31bb1a7b38998fd80f39b4b8e0545c68b6a5#47ac31bb1a7b38998fd80f39b4b8e0545c68b6a5"
+source = "git+ssh://git@github.com/bensyverson/gbcli.git?rev=c697af596ccf09e284fb914955efcad102253116#c697af596ccf09e284fb914955efcad102253116"
 
 [[package]]
 name = "gbcli-protocol"
 version = "0.1.0"
-source = "git+ssh://git@github.com/bensyverson/gbcli.git?rev=47ac31bb1a7b38998fd80f39b4b8e0545c68b6a5#47ac31bb1a7b38998fd80f39b4b8e0545c68b6a5"
+source = "git+ssh://git@github.com/bensyverson/gbcli.git?rev=c697af596ccf09e284fb914955efcad102253116#c697af596ccf09e284fb914955efcad102253116"
 dependencies = [
  "gbcli-core",
  "serde",

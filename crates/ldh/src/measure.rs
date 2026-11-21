@@ -159,7 +159,7 @@ pub fn measure_verb(a: &MeasureArgs) -> Result<Output, CliError> {
     ldh_interp::refuse_opposing(&input).map_err(|e| game::run_error(&e))?;
     let work = Work::new();
     let rom = work.0.join("game.gb");
-    let layout = build::build_into(path, &g, &checked, &rom, &a.passes)?;
+    let layout = build::build_into(path, &g, &checked, &rom, &a.passes)?.layout;
     let store = work.0.join(".gbcli");
     std::fs::create_dir_all(&store).map_err(|e| build::io_error(&store, &e))?;
     let sym = rom.with_extension("sym");

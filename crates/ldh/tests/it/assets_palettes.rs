@@ -1,13 +1,17 @@
 //! Leaf JyB5G2: each declared palette goes to gbcli as one of its own
-//! `NamedPalettes` (09 ▸ Palettes), and gbcli answers its BGP byte by the
-//! project's shade rule, so `ldh` holds no copy of the rule (04 §7 ▸ The
-//! background's palette). The grays go as gbcli's known gray palette,
-//! `#ffffff #aaaaaa #555555 #000000`.
+//! `NamedPalettes` (09 ▸ Palettes), the grays as gbcli's known gray
+//! palette, `#ffffff #aaaaaa #555555 #000000`. Since the shade table
+//! (question 993) ldh-assets builds each palette's BGP byte itself from
+//! gbcli's per-color answer (`ImagesMade.color_shades`, protocol 10): a
+//! gray entry is its shade whatever the rule, and a hex entry its
+//! color's, so `ldh` holds no copy of the rule (04 §7 ▸ The background's
+//! palette). Each `shade` item's pin goes with them, ahead of every
+//! automatic rule.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use gbcli_protocol::{GbcPalette, NamedPalette, Rgb555};
+use gbcli_protocol::{ColorShade, GbcPalette, NamedPalette, Rgb555, ShadePin, ShadeSource};
 
 use crate::assets_plan::plan_of;
 use crate::rv102_probes::gbcli;
@@ -67,6 +71,148 @@ fn scratch(name: &str) -> PathBuf {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
+}
+
+/// The pixel text of a background in `#ffffff` and `#c0c0c0` alone, two
+/// colors no known palette holds (question 993; the shade table ▸ the
+/// correction to What today does): gbcli's stretched rule runs white to
+/// `#c0c0c0`, so every gray but white lies past the dark end.
+fn stretched_pixels() -> String {
+    let rows: String = (0..8).map(|_| "11222222\n").collect();
+    format!("format gbcli-pixels 1\nsize 8 8\ncolor 1 #ffffff\ncolor 2 #c0c0c0\nrows 0 0\n{rows}")
+}
+
+/// A palette's grays are its shades under any rule, not gbcli's answer
+/// for the gray's color: with the art above stretching white to
+/// `#c0c0c0`, `lightgray`'s `#aaaaaa`, no art color, lies past the dark
+/// end, so `normal` is `$E4` and `inverted` `$1B` whatever the rule
+/// decided (the shade table ▸ 3: palette grays are shades, an art color
+/// is a color). Red today: the byte is gbcli's answer, and the stretched
+/// rule maps the grays past the dark end to shade 3.
+#[test]
+fn palette_grays_are_shades_under_the_stretched_rule() {
+    let Some(gbcli) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = scratch("stretched");
+    fs::write(dir.join("pic.pixels"), stretched_pixels()).unwrap();
+    let src = "game G { target: dmg, edition: 1 }
+palette normal (white, lightgray, darkgray, black)
+palette inverted (black, darkgray, lightgray, white)
+picture pic 8x8 from \"pic.pixels\"
+scene S {
+  wait 1
+}
+start S
+";
+    let p = plan_of(src, dir.to_str().unwrap());
+    let art = ldh_assets::convert(&gbcli, &p, &dir.join("work")).expect("converts");
+    assert_eq!(art.palettes.get("normal"), Some(&0xE4));
+    assert_eq!(art.palettes.get("inverted"), Some(&0x1B));
+}
+
+/// Each `shade` item goes to gbcli as one of its own `pins` (the shade
+/// table ▸ 1), the color truncated to RGB555 — `#f80` doubles to
+/// `#ff8800` and keeps each channel's top 5 bits, gbcli's identity rule
+/// for a color — and the shade the gray names, white 0 to black 3.
+#[test]
+fn each_pin_goes_to_gbcli_truncated_to_rgb555() {
+    let src = "game G { target: dmg, edition: 1 }
+shade #346856 darkgray
+shade #f80 lightgray
+palette normal (white, lightgray, darkgray, black)
+scene S {
+  wait 1
+}
+start S
+";
+    let p = plan_of(src, "game");
+    assert_eq!(
+        p.manifest.palettes.pins,
+        vec![
+            ShadePin {
+                color: Rgb555::from_rgb888(0x34, 0x68, 0x56),
+                shade: 2,
+            },
+            ShadePin {
+                color: Rgb555::from_rgb888(0xff, 0x88, 0x00),
+                shade: 1,
+            },
+        ]
+    );
+    // The art's shade rule stays gbcli's: no `dmg` line is sent.
+    assert_eq!(p.manifest.palettes.dmg, None);
+}
+
+/// A pin overrides its own color in a palette's byte, and moves no other
+/// color: with art stretching white to `#c0c0c0`, the pin
+/// `shade #c0c0c0 lightgray` makes the pinned entry's shade 1 while the
+/// unpinned `#e0e0e0` keeps the stretch's answer, where without the pin
+/// the stretch, the art's darkest color, gives `#c0c0c0` shade 3 (the
+/// shade table ▸ 2). Red today: the pins are not sent. (The palette held
+/// `#c0c0c0` twice until W-PALETTE-COLORS-MERGE made a repeat a
+/// warning, review rv220 F3; the unpinned `#e0e0e0` serves the "moves no
+/// other color" half the repeat never could.)
+#[test]
+fn a_pin_overrides_its_own_color_in_the_palettes_byte() {
+    let Some(gbcli) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let art_of = |dir: &str, src: &str| {
+        let dir = scratch(dir);
+        fs::write(dir.join("pic.pixels"), stretched_pixels()).unwrap();
+        let p = plan_of(src, dir.to_str().unwrap());
+        ldh_assets::convert(&gbcli, &p, &dir.join("work")).expect("converts")
+    };
+    let stretched = "game G { target: dmg, edition: 1 }
+palette hexed (white, #c0c0c0, #e0e0e0, black)
+picture pic 8x8 from \"pic.pixels\"
+scene S {
+  wait 1
+}
+start S
+";
+    let pinned = "game G { target: dmg, edition: 1 }
+shade #c0c0c0 lightgray
+palette hexed (white, #c0c0c0, #e0e0e0, black)
+picture pic 8x8 from \"pic.pixels\"
+scene S {
+  wait 1
+}
+start S
+";
+    let plain = art_of("pin-none", stretched);
+    // The stretch: #c0c0c0, the art's darkest, is shade 3; #e0e0e0,
+    // between white and it, is shade 1.
+    assert_eq!(plain.palettes.get("hexed"), Some(&0xDC));
+    let art = art_of("pin-one", pinned);
+    // Only the pinned color's entry moved, 3 to 1; #e0e0e0 keeps the
+    // stretch's answer 1, white stays 0 and black 3, a palette gray being
+    // its shade whatever the rule.
+    assert_eq!(art.palettes.get("hexed"), Some(&0xD4));
+    // And gbcli's answer marks the pinned color as pinned, so the build's
+    // listing leaves it out.
+    let pin = Rgb555::from_rgb888(0xc0, 0xc0, 0xc0);
+    let ruled = |shades: &[ColorShade]| {
+        shades
+            .iter()
+            .find(|s| s.color == pin)
+            .map(|s| (s.shade, s.rule))
+    };
+    assert_eq!(
+        ruled(&plain.shades),
+        Some((3, ShadeSource::Stretched)),
+        "{:?}",
+        plain.shades
+    );
+    assert_eq!(
+        ruled(&art.shades),
+        Some((1, ShadeSource::Pinned)),
+        "{:?}",
+        art.shades
+    );
 }
 
 /// gbcli answers each palette's byte, with no image to convert: the

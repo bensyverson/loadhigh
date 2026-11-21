@@ -244,3 +244,196 @@ start S
         assert!(!f.exists(), "a stale {} stays", f.display());
     }
 }
+
+/// The pixel text of a background in `#ffffff` and `#c0c0c0` alone, the
+/// art whose stretched rule guesses (the shade table ▸ the correction to
+/// What today does): every gray but white lies past the dark end.
+fn stretched_pixels() -> String {
+    let rows: String = (0..8).map(|_| "11222222\n").collect();
+    format!("format gbcli-pixels 1\nsize 8 8\ncolor 1 #ffffff\ncolor 2 #c0c0c0\nrows 0 0\n{rows}")
+}
+
+/// `game` with the pixel-text `pic.pixels` beside it, written under
+/// `dir`, and built with the gbcli at `bin`: its stdout, as `--json`
+/// answers when `json`, else the text summary.
+fn build_stretched(bin: &Path, dir: &Path, game: &str, json: bool) -> String {
+    fs::write(dir.join("pic.pixels"), stretched_pixels()).unwrap();
+    let game_path = dir.join("g.ldh");
+    fs::write(&game_path, game).unwrap();
+    let rom_arg = dir.join("g.gb").display().to_string();
+    let game_arg = game_path.display().to_string();
+    let out = if json {
+        ldh(bin, &["build", &game_arg, "--out", &rom_arg, "--json"])
+    } else {
+        ldh(bin, &["build", &game_arg, "--out", &rom_arg])
+    };
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        out.status.success(),
+        "{stdout}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    stdout
+}
+
+/// `ldh build --json` ends with the colors the shade rule decided and
+/// what decided them (the shade table ▸ 4): the full list, pinned colors
+/// marked, every time.
+#[test]
+fn build_json_carries_every_shade_the_rule_decided() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let stdout = build_stretched(
+        &bin,
+        &scratch("shades-json"),
+        "game G { target: dmg, edition: 1 }
+palette normal (white, lightgray, darkgray, black)
+picture pic 8x8 from \"pic.pixels\"
+scene S {
+  wait 1
+}
+start S
+",
+        true,
+    );
+    let v: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap();
+    let rows = v["result"]["shades"].as_array().expect("shades");
+    let read: Vec<(&str, &str, &str)> = rows
+        .iter()
+        .map(|r| {
+            (
+                r["color"].as_str().unwrap(),
+                r["shade"].as_str().unwrap(),
+                r["rule"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        read,
+        [
+            ("#000000", "black", "stretched"),
+            // The palette's grays went to gbcli as its known gray colors
+            // (`#555555`, `#aaaaaa`), and print as the hardware shows
+            // their RGB555 (a 5-bit channel drawn as `(x << 3) | (x >> 2)`),
+            // which truncates back to the same color, so a pasted line
+            // pins it.
+            ("#525252", "black", "stretched"),
+            ("#adadad", "black", "stretched"),
+            ("#c6c6c6", "black", "stretched"),
+            ("#ffffff", "white", "stretched"),
+        ]
+    );
+}
+
+/// The text build ends with the colors the rule had to guess, as lines
+/// ready to paste back as `shade` pins, only when the stretched or
+/// nearest rule decided something (the shade table ▸ 4): a game drawn in
+/// one known palette has made its choice, so its build stays quiet.
+#[test]
+fn build_lists_the_shades_the_rule_guessed_and_a_known_palette_stays_quiet() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = scratch("shades-listing");
+    let stdout = build_stretched(
+        &bin,
+        &dir,
+        "game G { target: dmg, edition: 1 }
+palette normal (white, lightgray, darkgray, black)
+picture pic 8x8 from \"pic.pixels\"
+scene S {
+  wait 1
+}
+start S
+",
+        false,
+    );
+    assert_eq!(
+        stdout,
+        format!(
+            "built {rom}\n  symbols {sym}\n  layout  {lay}\n\
+             \nshades chosen automatically (pin any of these to keep it):\n\
+             \x20\x20shade #000000 black   // stretched\n\
+             \x20\x20shade #525252 black   // stretched\n\
+             \x20\x20shade #adadad black   // stretched\n\
+             \x20\x20shade #c6c6c6 black   // stretched\n\
+             \x20\x20shade #ffffff white   // stretched\n",
+            rom = dir.join("g.gb").display(),
+            sym = dir.join("g.sym").display(),
+            lay = dir.join("g.layout.json").display(),
+        ),
+        "{stdout}\ndir is {dir:?}"
+    );
+
+    // A picture in one known palette's color: the rule maps it, which is
+    // no guess, so the build says nothing beyond its summary — and the
+    // json still carries the one decided color.
+    let known = scratch("shades-known");
+    fs::write(
+        known.join("pic.pixels"),
+        "format gbcli-pixels 1\nsize 8 8\ncolor 1 #aaaaaa\nrows 0 0\n11111111\n11111111\n11111111\n11111111\n11111111\n11111111\n11111111\n11111111\n",
+    )
+    .unwrap();
+    fs::write(
+        known.join("g.ldh"),
+        "game G { target: dmg, edition: 1 }\npicture pic 8x8 from \"pic.pixels\"\nscene S {\n  wait 1\n}\nstart S\n",
+    )
+    .unwrap();
+    let rom = known.join("g.gb").display().to_string();
+    let out = ldh(
+        &bin,
+        &["build", &known.display().to_string(), "--out", &rom],
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        !stdout.contains("shades chosen automatically"),
+        "a known palette's build stays quiet: {stdout}"
+    );
+}
+
+/// A pinned color is left out of the text listing — it was not guessed —
+/// and marked `pinned` in the json.
+#[test]
+fn a_pinned_color_is_left_out_of_the_listing_and_marked_in_json() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = scratch("shades-pinned");
+    let game = "game G { target: dmg, edition: 1 }
+shade #c0c0c0 lightgray
+palette normal (white, lightgray, darkgray, black)
+picture pic 8x8 from \"pic.pixels\"
+scene S {
+  wait 1
+}
+start S
+";
+    let stdout = build_stretched(&bin, &dir, game, false);
+    assert!(
+        stdout.contains("shades chosen automatically"),
+        "the other colors were still guessed: {stdout}"
+    );
+    assert!(
+        !stdout.contains("#c6c6c6"),
+        "a pinned color is not listed: {stdout}"
+    );
+    let stdout = build_stretched(&bin, &dir, game, true);
+    let v: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap();
+    let pinned = v["result"]["shades"]
+        .as_array()
+        .expect("shades")
+        .iter()
+        .find(|r| r["color"] == "#c6c6c6")
+        .expect("the pinned color is in the full list");
+    assert_eq!(pinned["shade"], "lightgray");
+    assert_eq!(pinned["rule"], "pinned");
+}

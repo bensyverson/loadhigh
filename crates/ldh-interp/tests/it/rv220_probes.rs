@@ -17,6 +17,7 @@ palette inverted (black, darkgray, lightgray, white)
 
 fn art() -> Art {
     Art {
+        shades: Vec::new(),
         images: BTreeMap::new(),
         fonts: BTreeMap::new(),
         palettes: BTreeMap::from([("normal".to_owned(), 0xE4), ("inverted".to_owned(), 0x1B)]),

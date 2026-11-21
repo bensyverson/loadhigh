@@ -14,12 +14,15 @@
 //! `animtiles` (no image of its own). Each `picture` is a background,
 //! `bg/<stem>.png` (Revision 875). A `variable` font is a manifest font
 //! too: a text in it is laid out by its glyphs' widths (leaf Wd6vYo).
+//! Each `shade` item's pin goes with them (`pins`, question 993), ahead
+//! of every automatic rule.
 
 use std::collections::BTreeSet;
 use std::path::Path;
 
 use gbcli_protocol::{
     AssetManifest, GbcPalette, ManifestFont, ManifestImage, NamedPalette, ObjectSize, Rgb555,
+    ShadePin,
 };
 use ldh_ir::ast::{AssetData, AssetDecl, AssetKind, PaletteColor, Program};
 
@@ -59,6 +62,16 @@ pub struct PlannedImage {
     pub pad: Option<Pad>,
 }
 
+/// One manifest palette beside the wire's copy of it: its declaration's
+/// name and its four colors as written, which the byte built from
+/// gbcli's answer reads (a gray is its shade, a hex color its color's;
+/// the shade table ▸ 3).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlannedPalette {
+    pub name: String,
+    pub colors: [PaletteColor; 4],
+}
+
 /// The manifest, and which declaration each of its entries is.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Plan {
@@ -67,6 +80,8 @@ pub struct Plan {
     pub images: Vec<PlannedImage>,
     /// Each manifest font's declaration name, in the manifest's order.
     pub fonts: Vec<String>,
+    /// Each manifest palette's declaration, in the manifest's order.
+    pub palettes: Vec<PlannedPalette>,
 }
 
 impl Plan {
@@ -174,13 +189,31 @@ pub fn plan(program: &Program, root: &Path) -> Plan {
                 });
                 plan.fonts.push(name.clone());
             }
-            // Each palette under its own name, which gbcli answers its
-            // BGP byte by (09 ▸ Palettes); the checker refuses a name gbcli
-            // would (D-PALETTE-NAME).
+            // Each palette under its own name, which its byte is built
+            // for (09 ▸ Palettes); the checker refuses a name gbcli
+            // would (D-PALETTE-NAME). The plan keeps its colors as
+            // written too, which the byte built from gbcli's answer reads.
             (AssetKind::Palette, AssetData::Palette { colors }) => {
                 plan.manifest.palettes.palettes.push(NamedPalette {
                     name: name.clone(),
                     colors: GbcPalette(colors.map(rgb555)),
+                });
+                plan.palettes.push(PlannedPalette {
+                    name: name.clone(),
+                    colors: *colors,
+                });
+            }
+            // Each `shade` item's pin, which gbcli holds ahead of every
+            // automatic rule (the shade table ▸ 1): the color truncated
+            // to RGB555 — gbcli's identity rule for a color, so `#f80`
+            // and `#ff8800` pin one — and the shade its gray names, white
+            // 0 to black 3. The checker refuses a color pinned twice
+            // (D-SHADE-TWICE) and a shade that is not one of the four
+            // grays, so gbcli's own refusals stay out of reach.
+            (AssetKind::Shade, AssetData::ShadePin { color, shade }) => {
+                plan.manifest.palettes.pins.push(ShadePin {
+                    color: Rgb555::from_rgb888(color[0], color[1], color[2]),
+                    shade: *shade,
                 });
             }
             _ => {}

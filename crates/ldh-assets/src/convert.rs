@@ -17,6 +17,7 @@ use ldh_interp::{Art, ConvertedImage};
 use crate::pad::pad_text;
 use crate::plan::{Pad, Plan};
 use crate::shade::{Unshaded, to_shades};
+use crate::shade_table;
 
 /// What stopped a conversion.
 #[derive(Debug)]
@@ -78,7 +79,7 @@ pub fn convert(binary: &Path, plan: &Plan, work: &Path) -> Result<Art, AssetErro
     let made = body
         .assets
         .ok_or_else(|| AssetError::Mismatch("`assets` answered no assets".into()))?;
-    let palettes = made.images.dmg_palettes;
+    let shades = made.images.color_shades;
     let (made_images, made_fonts) = (made.images.images, made.images.fonts);
     // Each answer is matched to its declaration by its label, which gbcli
     // derives from the manifest's name and refuses to repeat, never by
@@ -123,34 +124,17 @@ pub fn convert(binary: &Path, plan: &Plan, work: &Path) -> Result<Art, AssetErro
         let font = take(&mut fonts, stem(&entry.font), "font")?;
         art.fonts.insert(name.clone(), font);
     }
-    // Each palette by the name it was sent under, its declaration's.
-    for p in palettes {
-        if !plan
-            .manifest
-            .palettes
-            .palettes
-            .iter()
-            .any(|n| n.name == p.name)
-        {
-            return Err(AssetError::Mismatch(format!(
-                "gbcli answered a byte for palette `{}`, which the plan did not name",
-                p.name
-            )));
-        }
-        art.palettes.insert(p.name, p.byte);
+    // Each palette's byte, built from gbcli's per-color answer (the shade
+    // table ▸ 3): a gray entry is its shade whatever the rule, and a hex
+    // entry its color's, entry i in bits 2i and 2i+1 — so a palette's
+    // grays keep their shades under any rule, which gbcli's own palette
+    // byte does not promise. The answer is kept for the build's listing.
+    let answered = shade_table::answered(&shades)?;
+    for p in &plan.palettes {
+        let byte = shade_table::byte_of(p, &answered)?;
+        art.palettes.insert(p.name.clone(), byte);
     }
-    if let Some(n) = plan
-        .manifest
-        .palettes
-        .palettes
-        .iter()
-        .find(|n| !art.palettes.contains_key(&n.name))
-    {
-        return Err(AssetError::Mismatch(format!(
-            "gbcli answered no BGP byte for palette `{}`",
-            n.name
-        )));
-    }
+    art.shades = shades;
     if let Some(label) = images.keys().chain(fonts.keys()).next() {
         return Err(AssetError::Mismatch(format!(
             "gbcli answered `{label}`, which the plan did not name"

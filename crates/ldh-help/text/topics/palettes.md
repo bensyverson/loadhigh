@@ -13,6 +13,15 @@ the gray that shade i shows. The four grays (white, lightgray, darkgray,
 black) are shades 0 to 3; any other color shows as the shade of the
 nearest. Names are lowercase letters, digits and _, and never dmg.
 
+A shade pin holds one color to a shade, ahead of every automatic rule:
+
+  shade #346856 darkgray    the moss is dark gray in every image
+  shade #f80 lightgray
+
+The color is hex only, #rgb or #rrggbb; a gray already is its shade. A
+pin moves its own color only, in the art and in a palette's hex colors
+alike.
+
   bg.pal = inverted        the background (and the fixed layer) now draws
                            through inverted; bg.pal cannot be read,
                            so keep the palette you set in a var
@@ -23,10 +32,13 @@ bg.pal starts each scene as the identity: a scene that wants another
 palette sets it in its first tick. A write lands with the tick's frame,
 never in mid-screen. It is a screen write, so a fn may not make it; a
 proc, task or script may. The read refusal's remedy — keep the palette
-you set in a var of its own — names a construct that builds only on
-the interpreter today: a var or parameter of type palette is refused
-by name at `ldh build`, which writes a palette by name (04 Revision
-1252's not-built).
+in a var of its own — names a construct that builds only on the
+interpreter today: a var or parameter of type palette is refused by
+name at `ldh build`, not built on the ROM yet.
+
+ldh build ends with the colors its rule had to guess — stretched or
+nearest — as lines ready to paste as shade pins; a game drawn in a
+known palette stays quiet; --json carries the full list, pins marked.
 
 On the GBC, tilepal assigns palettes to tile kinds and an actor's pal
 picks its own (pal = none is its sprite's own); on the DMG tilepal is
@@ -66,5 +78,5 @@ scene Battle {
 start Battle
 ```
 
-Codes: D-PALETTE-NAME, D-PALETTE-COLORS, D-PALETTE-WRITE-ONLY, D-TYPE-MISMATCH, D-FN-IMPURE, W-PALETTE-COLORS-MERGE
+Codes: D-PALETTE-NAME, D-PALETTE-COLORS, D-PALETTE-WRITE-ONLY, D-SHADE-TWICE, D-TYPE-MISMATCH, D-FN-IMPURE, W-PALETTE-COLORS-MERGE
 See also: drawing, scenes, hardware
