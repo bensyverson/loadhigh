@@ -130,18 +130,28 @@ fn rv109_padding_doubles_8_pixel_frames_by_design() {
     assert_eq!(art.images["big"].asset.height, 8);
 }
 
-/// Suspicion: gbcli's pixel text caps a side at 1024. Confirmed: an 8x640
-/// sheet (a legal PNG) pads to 8x1280 and gbcli refuses the padded text
-/// ("an image is 1 to 1024 pixels a side"). Whether to split such a sheet,
-/// or refuse it up front, is a product call, so this stays a red probe.
+/// An 8x640 sheet (a legal PNG) pads to 8x1280. gbcli's PNG-to-text writer
+/// holds 1024 a side, but it reads pixel text up to 2048 (gbcli b5a231c), so
+/// the padded text, at most double a legal height, converts. (Splitting it
+/// cannot join: gbcli dedupes tiles across a whole sheet; job 8BFLIo.)
 #[test]
-#[ignore = "rv109: a sheet whose padded height passes gbcli's 1024-pixel pixel-text cap fails"]
 fn rv109_a_padded_sheet_taller_than_1024_pixels_converts() {
     if gbcli().is_none() {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
     }
     let art = big_sheet("tall", 8, 640);
+    assert!(art.is_ok(), "{:?}", art.err());
+}
+
+/// The edge: 8x512 pads to exactly 8x1024, which gbcli takes.
+#[test]
+fn rv109_a_sheet_padded_to_exactly_1024_pixels_converts() {
+    if gbcli().is_none() {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    }
+    let art = big_sheet("edge", 8, 512);
     assert!(art.is_ok(), "{:?}", art.err());
 }
 
