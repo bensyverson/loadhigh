@@ -2327,6 +2327,18 @@ A `dialog`'s choice row and a `menu`'s items are laid out at compile time, each 
 
 04 ▸ 3 ▸ Spawn at the statement says what a default does that kills its own actor, kills the spawner, spawns or emits (built on the ROM, 04 Revision 906), and 04 ▸ 3 says a scene's default may call a proc that spawns, but nothing says what a default does that reaches a `goto`, a `cut` or an `await` (through any call). The checker accepts such a program (`proc leave() -> u8 { if go { goto B }; return 1 }` as `x: u8 = leave()` checks clean) and the interpreter stops the run there as an Unsupported ("the interpreter does not run a call in an expression that stops its trail yet", ldh-interp error.rs ▸ outside_trail), so the backend refuses it by name rather than invent behavior: "a field default whose code can go to a scene, run a `cut` or await a task". **Options:** (a) the checker refuses it, a D- code naming the default and the statement, as D-DEFAULT-SPAWNS-OWN-KIND refuses a spawn of the own kind; (b) a `goto` in a default is the spawner's: the new actor is made, the spawner's trail stops at the statement, and the scene changes in phase 5 (a `cut` and an `await` stay refused, since a default has no trail to wait in); (c) leave it, as now: the interpreter stops, the ROM refuses. **Recommendation:** (a): no program has one (0 real in the build survey, one interpreter probe), and a default that leaves the scene is a surprise at a spawn.
 
+### 960. Does a copied text local past 128 glyphs need a refusal by name, and is 129 bytes a copy the right price? (found 2026-11-20, leaf `jhPZgQ`) — ruled 2026-11-20
+
+> **Ruled 2026-11-20** ([rulings ▸ Hundred-twenty-fourth round 1](../2026-11-07-rulings-design-review.md)): (a) with a warning: the cut stays and W-TEXT-OVERFLOWS is built from a glyph bound (a template past 128, or a text with no bound); the RAM layout stands until a game meets it.
+
+The Hundred-fifteenth round ruled that the ROM copies a text local's or parameter's glyphs when a template is stored, "up to 128 glyphs per copied text value", and that "a text that can run longer is refused by name". Built as 04 Revision 1133: the copy is cut before the first piece that would pass 128, which a run can see only past a debug check, since the template then shows more than 128 glyphs and the interpreter stops it (`text_too_long`). Two things the ruling did not weigh: (1) no pass bounds the glyphs a text local or parameter can hold (03 Revision 301: W-TEXT-OVERFLOWS is not built), so "can run longer" is undecidable without one, and refusing every copy whose bound is unknown would refuse `proc greet(name: text) { said = "HI {name}" }`; (2) a text value's size is the program's widest template's copies (06 ▸ text layout), so one such template makes every text place 131 bytes, a `text[20]` 2.6 KB, and a template copying two texts makes every text place 261 bytes, past a page, so any callable with a text parameter is refused ("a callable whose frame passes one page"). Options:
+
+- **(a) The cut stands, no static refusal**, as built: a divergence only past a debug check; the RAM cost stands until a game meets it.
+- **(b) Build a glyph bound** (W-TEXT-OVERFLOWS's maximum expansion) and refuse a copy whose bound passes 128 or is unknown: closer to the ruling's words, but it refuses the common parameter case.
+- **(c) Keep copies out of line**: a text value holds a pointer into a pool of copied glyphs, so a text place stays small and only copies cost RAM; a larger runtime change (a pool's lifetime and reuse are new design).
+
+**Recommendation: (a)** until a real program meets the page limit or the RAM cost; then (c).
+
 ### 970. Should `ldh check` convert a game's fonts to report D-FONT-MISSING-GLYPH? (found 2026-11-20, leaf `DdA39j`) — ruled 2026-11-20
 
 > **Ruled 2026-11-20** ([rulings ▸ Hundred-twenty-third round 2](../2026-11-07-rulings-design-review.md)): (b), as recommended: `ldh check` converts a game's fonts, and only its fonts, and reports D-FONT-MISSING-GLYPH as an ordinary error (exit 1).
@@ -2340,3 +2352,44 @@ A `dialog`'s choice row and a `menu`'s items are laid out at compile time, each 
 - **(c) As (b), behind a flag,** `ldh check --assets`, so the default check stays pure and an agent asks for the fonts when it edits text.
 
 **Recommendation: (b)**, as 09 designed it: the check an agent runs after every edit is where a missing glyph is cheapest to fix, a font conversion is fast, and a game with no font declared never starts gbcli. 
+
+### 983. What ends a path for D-NO-RETURN besides a `goto`, the trail's own `kill` and a loop with no exit? (found 2026-11-20, leaf `QQybPJ`) — ruled 2026-11-20
+
+> **Ruled 2026-11-20** ([rulings ▸ Hundred-twenty-fourth round 2](../2026-11-07-rulings-design-review.md)): (b), as recommended: a call of a callable that never returns ends the path, as Swift's `Never`; the may-stop exemption goes.
+
+Rulings ▸ Hundred-twenty-first round 5 names three ways a path cannot reach a callable's end. D-NO-RETURN is built on the flow walk's judgment of what leaves, the one D-ELSE-MUST-LEAVE makes (08 Revision 1215), and two shapes fall between the ruling's words and that walk, both of which cannot fall off their end: (1) a call of a callable that always stops the trail, `proc f() -> u8 { if ok { return 1 } fail() }` with `proc fail() { goto Over }`; (2) a `repeat 3 { … }` or `for i in 0..4 { … }` (or over an array) every pass of which leaves, which surely runs a pass. Built as the conservative reading: a callable whose body holds a call or `emit` that *may* stop the trail (the effect pass's `stop_nodes`, at any depth) is not judged at all, and a loop of (2) ends its own path, as a `return` does, for D-ELSE-MUST-LEAVE too (**Corrected 2026-11-20, review rv210 F1, leaf `pidCUv`:** as first built, a loop of (2) exempted the whole callable as a may-stop call does, so a fall-off on another path checked clean and `ldh run` stopped at `ldh_interp::NO_RETURN`; 08 Revisions 1201 and 1202.) So (1) also leaves unjudged a callable that calls a conditional `goto` helper and falls off, which is the only way a checked program reaches the interpreter's `NO_RETURN` stop (crates/ldh-interp/tests/it/no_return_stop.rs). D-ELSE-MUST-LEAVE still refuses shape (1) in an `else` (`else { fail() }`), so the two rules part there. One shape the walk reads as completing stays judged, though it cannot fall off: `if true { return 1 }` with no `else`.
+
+- **(a) Keep the conservative reading** as built: no false refusal; a fall-off behind a may-stop call goes unreported (the interpreter stops it as a checker defect, `ldh_interp::NO_RETURN`).
+- **(b) Judge a call by whether its callee can return** (its own end or a `return` reachable, closed over its callees): a call of a callable that never returns ends the path, for D-NO-RETURN and D-ELSE-MUST-LEAVE alike, so the two rules stay one judgment and the may-stop exemption goes. A pass over the call graph, callees first.
+- **(c) Judge only the ruling's three**: a call never ends a path and every `repeat` and `for` may run no pass; `fail()` then needs a `return 0` after it, which no warning flags as unreachable.
+
+**Recommendation: (b)**, the precise rule both codes can share; (a) until a program meets it.
+
+### 984. Does D-NO-RETURN cover a `task` with a result? (found 2026-11-20, leaf `QQybPJ`) — ruled 2026-11-20
+
+> **Ruled 2026-11-20** ([rulings ▸ Hundred-twenty-fourth round 3](../2026-11-07-rulings-design-review.md)): (a), as recommended and built.
+
+The ruling says "a proc or `fn` with a result type", and Ben's words "a proc or function with a return type". A `task` declares a result the same way (`task choose(m: party.Index) -> Action` in examples/rpg/rpg.ldh), and one that reaches its end without `return` had the same fault: `let x = await t()` bound a value of no type, which the interpreter met only later as a mistyped value. Built as (a), since it refuses nothing that cannot reach its end (08 Revision 1215); every example game and std module still checks clean.
+
+- **(a) Yes, a task is judged as a proc is**, as built.
+- **(b) No**: a task's result needs some other rule (a default value at its end), and D-NO-RETURN skips tasks.
+
+**Recommendation: (a).**
+
+### 985. Can a text's font follow the language that picks it? (found 2026-11-20, leaf `y0nCst`) — ruled 2026-11-20
+
+> **Ruled 2026-11-20** ([rulings ▸ Hundred-twenty-fourth round 4](../2026-11-07-rulings-design-review.md)): (a), as recommended: one font per box or statement; a game splits languages by scene or gives each font both scripts.
+
+The Hundred-twenty-second round asked for "two fonts (Misaki for Japanese, a Latin font for English) and a language setting choosing which stored texts show". A font is chosen per statement and per box: `messages … font NAME` holds for the scene, `text … font NAME` for the statement, and `menu` and `center` take the game font (04 §7 ▸ Fonts in text). So `await say LINES[lang]` draws both languages' texts in the box's one font, and `ldh check` asks that font for both languages' glyphs. The adventure (`examples/adventure/`) is built around it: each of its two fonts holds both languages, Misaki's variable font in every box (kana 8 px, Misaki's own Latin 4 px) and a fixed game font for the menus (kana, and Misaki's full-width Latin keyed as ASCII), so the English is drawn in Misaki's Latin, not in a font of its own. A scene per language would give each its own box font, but every scene twice; and a task both scenes await, holding the picked says, types in each scene's box font on both executors today only because `ldh check` does not ask a box font for the glyphs of a say inside a task (`await say "井戸"` in a task awaited from a scene whose box font lacks kana checks clean and builds; the same say in the scene is D-FONT-MISSING-GLYPH), so under 09's rule each font would again be asked for both languages' glyphs. Options:
+
+- **(a) As built:** a game that switches languages gives each font both scripts, merging fonts as assets where it wants a different Latin; the language needs nothing new.
+- **(b) A fallback font:** `font misaki variable from "…" else latin` draws a character the font lacks from `latin` (both fonts' rules hold per glyph; a box mixing a fixed and a variable fallback is refused). Misaki's kana with another font's Latin, in one box, with no merged file.
+- **(c) A font picked at run time:** `messages … font FONTS[lang]`, the box's owned tiles sized for the widest; the lowering lays each text out once per font, as it lays picked texts out once per value.
+
+**Recommendation: (a)** for edition 1, since the adventure stands with it and needs no new rule; (b) when a game wants a Latin face other than its Japanese font's, since it is a declaration and a glyph lookup, where (c) doubles every picked text's layout in ROM0, already the tight resource (leaf `YugxXJ`).
+
+### 986. Should 05's closing row hold the full-width ！ and ？? (found 2026-11-20, leaf `y0nCst`) — ruled 2026-11-20
+
+> **Ruled 2026-11-20** ([rulings ▸ Hundred-twenty-fourth round 5](../2026-11-07-rulings-design-review.md)): yes, as recommended: U+FF01, U+FF1F, U+FF0C, U+FF0E, U+FF1A and U+FF1B join the closing row.
+
+05 ▸ Line breaking's closing row lists `. , ; : ! ? ) ] » ” ’ …`, `。 、 」 』 ）` and the small kana, so the ASCII `!` and `?` never start a line, but the full-width `！` (U+FF01) and `？` (U+FF1F), which Japanese text writes, are class `other`, and the pair table breaks between a kana and an `other`: when a line of kana fills the box exactly, the next line starts with `！`, which kinsoku forbids (seen on the interpreter with Misaki, `あいうおかがくさしじすそただっつてで！`, 18 kana to a 144 px line; the ROM's wrapper takes its classes from the same `ldh_tables::break_class`). The full-width `，` `．` `：` `；` are the same. The rest of the minimal kinsoku rule is built (ldh-tables linebreak.rs): `。`, `、`, `」`, the small kana and `ー` never start a line, `「` never ends one, and a word of kana wider than the box breaks between any two kana, so Japanese with no spaces wraps without L-WORD-WIDER-THAN-BOX. **Recommendation:** add U+FF01, U+FF1F, U+FF0C, U+FF0E, U+FF1A and U+FF1B to the closing row (one line in `CLOSING`, both executors at once), as the full-width forms of punctuation the row already holds.

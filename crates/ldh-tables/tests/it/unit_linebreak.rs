@@ -21,6 +21,12 @@ fn each_row_of_05s_table() {
         "\u{30a1} \u{30a3} \u{30a5} \u{30a7} \u{30a9} \u{30c3} \u{30e3} \u{30e5} \u{30e7} \u{30ee} \u{30f5} \u{30f6}",
         BreakClass::Closing,
     );
+    // Rulings ▸ Hundred-twenty-fourth round 5 (question 986): the
+    // full-width forms of the row's punctuation.
+    all(
+        "\u{ff01} \u{ff1f} \u{ff0c} \u{ff0e} \u{ff1a} \u{ff1b}",
+        BreakClass::Closing,
+    );
     all(
         "( [ \u{ab} \u{201c} \u{2018} \u{bf} \u{a1} \u{300c} \u{300e} \u{ff08}",
         BreakClass::Opening,

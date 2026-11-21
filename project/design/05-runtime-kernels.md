@@ -100,7 +100,7 @@ var ie: u8       // $FFFF the interrupts enabled
 
   | class | characters | rule |
   |---|---|---|
-  | closing | `. , ; : ! ? ) ] » ” ’ …`, `。 、 」 』 ）`, and the small kana `ぁ ぃ ぅ ぇ ぉ っ ゃ ゅ ょ ゎ ァ ィ ゥ ェ ォ ッ ャ ュ ョ ヮ ヵ ヶ` and `ー` | never starts a line |
+  | closing | `. , ; : ! ? ) ] » ” ’ …`, `。 、 」 』 ）`, their full-width `！ ？ ， ． ： ；` (**Revision 1205 (2026-11-20, rulings ▸ Hundred-twenty-fourth round 5, question 986):** new; a line of kana that filled the box could start the next with `！`), and the small kana `ぁ ぃ ぅ ぇ ぉ っ ゃ ゅ ょ ゎ ァ ィ ゥ ェ ォ ッ ャ ュ ョ ヮ ヵ ヶ` and `ー` | never starts a line |
   | opening | `( [ « “ ‘ ¿ ¡`, `「 『 （` | never ends a line |
   | space | U+0020, U+3000 (the ideographic space; **Revision 13**) | a break opportunity, dropped at the line's end |
   | no-break space | U+00A0, U+202F (the narrow one French uses before `; : ! ?` and inside `« »`) | never a break |

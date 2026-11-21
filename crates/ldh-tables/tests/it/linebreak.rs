@@ -144,3 +144,16 @@ fn the_texts_edges() {
     assert_eq!(lines("aaaa  ", 4), vec![ok("aaaa")]);
     assert_eq!(lines("aaaa  ", 6), vec![ok("aaaa  ")]);
 }
+
+/// Question 986: 18 kana fill a 144 px line exactly, so a full-width `！`
+/// after them would start the next line; kinsoku keeps it on the line
+/// before by breaking a kana earlier.
+#[test]
+fn a_full_width_exclamation_never_starts_a_line() {
+    let text = "\u{3042}".repeat(18) + "\u{ff01}";
+    let got = lines(&text, 18);
+    assert!(
+        got.iter().all(|(l, _)| !l.starts_with('\u{ff01}')),
+        "{got:?}"
+    );
+}
