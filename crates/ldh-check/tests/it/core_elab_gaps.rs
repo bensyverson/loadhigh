@@ -139,11 +139,13 @@ fn shown_outside_a_test_is_test_only() {
 #[test]
 fn the_backgrounds_palette_is_a_palette_place() {
     // 04 §7 ▸ The background's palette (rpg.ldh's `bg.pal = inverted`).
+    // A read of it, `let p = bg.pal`, typed `palette` here until it was
+    // refused (D-PALETTE-WRITE-ONLY, rulings ▸ Hundred-twenty-sixth round
+    // 1; tests/it/bg_pal_read.rs).
     let t = typed(
-        "palette inverted (white, lightgray, darkgray, black)\nproc go() {\n  bg.pal = inverted\n  let p = bg.pal\n}",
+        "palette inverted (white, lightgray, darkgray, black)\nproc go() {\n  bg.pal = inverted\n}",
     );
     has(&t, "bg.pal = inverted");
-    has(&t, "let p: palette = bg.pal");
 }
 
 #[test]

@@ -96,6 +96,7 @@ mod optional_remedy;
 mod owners;
 mod palette_colors;
 mod palette_names;
+mod palette_shape;
 mod parts;
 mod parts_shared;
 mod pattern_rules;
@@ -211,6 +212,7 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> (Vec<Diagnostic>, Vec<Actor
         &program.symbols,
     ));
     out.extend(palette_names::check(program));
+    out.extend(palette_shape::check(program.files));
     out.extend(tile_handles::check(program));
     out.extend(stored_templates::check(program));
     let (scene_fields, actor_uses) = scene_current::check(program, &defaults, &shown, &writes);

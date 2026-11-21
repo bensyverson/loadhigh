@@ -2436,7 +2436,7 @@ The Hundred-twenty-second round asked for "two fonts (Misaki for Japanese, a Lat
 
 ### 992. What does a read of `bg.pal` give before the scene sets it? (found 2026-11-21, leaf `JyB5G2`) — ruled 2026-11-21
 
-> **Ruled 2026-11-21** ([rulings ▸ Hundred-twenty-sixth round 1](../2026-11-07-rulings-design-review.md)): (a), as recommended; to build on leaf `ipFnZA`.
+> **Ruled 2026-11-21** ([rulings ▸ Hundred-twenty-sixth round 1](../2026-11-07-rulings-design-review.md)): (a), as recommended; to build on leaf `ipFnZA`. **Built 2026-11-21** (leaf `ipFnZA`): a new code, D-PALETTE-WRITE-ONLY (08 Revision 1331; 04 Revision 1332).
 
 04 ▸ The background's palette says reading `bg.pal` "gives the palette last set" and that every scene starts at the identity, BGP `$E4`, which may be no declared palette (a program may declare only `inverted`). ldh-help's palettes topic says "reading bg.pal gives it back". Nothing gives the read's value before the scene's first write, and no real program reads it. As built (leaf `JyB5G2`), the interpreter stops a read as unsupported and the ROM refuses one by name; writes run on both. **Recommendation:** (a) the checker refuses a read of `bg.pal` (a new code, or D-TYPE-MISMATCH's form), since a palette written is a palette the program knows, and 04 and the help page drop "reading it gives it back"; or (b) a read before the scene's first write is a debug check, and after it gives the palette set. (a) is simpler and costs nothing a real program uses.
 

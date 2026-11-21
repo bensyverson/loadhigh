@@ -29,7 +29,7 @@ fn no_value(name: &str) -> Option<(&'static str, String)> {
         "fixed" => ("where fixed text goes", "write text … on fixed".to_owned()),
         "bg" => (
             "where text goes and what clear clears",
-            "read its palette, bg.pal".to_owned(),
+            "set its palette, bg.pal = NAME, or clear it, clear(bg)".to_owned(),
         ),
         "oam" => (
             "a test's view of the sprites",
@@ -340,17 +340,22 @@ impl<'a> Elab<'a, '_> {
         ))
     }
 
-    /// `bg.m` read as a value.
+    /// `bg.m` read as a value: `bg.pal` is write-only, D-PALETTE-WRITE-ONLY
+    /// (rulings ▸ Hundred-twenty-sixth round 1, question 992 (a)).
     #[inline(never)]
     pub(super) fn bg_member(&mut self, origin: Origin, at: Origin, m: &str) -> Val {
-        match self.bg_field(at, m) {
-            Ok((name, ty)) => Val::Typed(Typed {
-                ty,
-                origin,
-                kind: TKind::Name(name),
-            }),
-            Err(why) => Val::unknown(origin, why),
-        }
+        let why = match self.bg_field(at, m) {
+            Ok(_) => self.bg_pal_read(origin),
+            Err(why) => why,
+        };
+        Val::unknown(origin, why)
+    }
+
+    /// D-PALETTE-WRITE-ONLY at `origin`, a read of `bg.pal`: a palette the
+    /// program sets is one it knows (owners.rs ▸ elaborator_only).
+    pub(super) fn bg_pal_read(&mut self, origin: Origin) -> Reported {
+        let d = self.catalog(Code::PaletteWriteOnly, origin, &[("place", "bg.pal")]);
+        self.report(d)
     }
 
     /// A frame or animation of the frame's actor's sprite named bare

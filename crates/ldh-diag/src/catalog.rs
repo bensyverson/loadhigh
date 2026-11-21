@@ -544,6 +544,16 @@ catalog! {
         "palette {name}: a palette name is lowercase letters, digits and _ (and not dmg)",
         "rename it {suggested}",
         [("name", "Red"), ("suggested", "red")];
+    PaletteColors = "D-PALETTE-COLORS", Never,
+        "palette {name}: a palette has 4 colors, not {count}",
+        "write 4 colors, each white, lightgray, darkgray, black or a hex color such as #f00 or #ff0000",
+        [("name", "sea"), ("count", "3")],
+        also "palette {name}: {color} is no color; a hex color has 3 or 6 digits",
+        [("name", "sea"), ("color", "#1234")];
+    PaletteWriteOnly = "D-PALETTE-WRITE-ONLY", Never,
+        "{place} is write-only; a program knows the palette it sets",
+        "keep the palette you set in a var of its own",
+        [("place", "bg.pal")];
     Order = "D-ORDER", Sometimes,
         "{first} at :{first_line} comes before {second} at :{second_line}",
         "move {second} above {first}: fields, then handlers, then the script",

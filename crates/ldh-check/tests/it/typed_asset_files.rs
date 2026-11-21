@@ -223,12 +223,21 @@ fn a_palette_carries_its_four_colors() {
 
 /// A palette of other than four colors, or a color of 4 or 5 hex digits
 /// (the lexer's COLOR takes 3 to 6), says nothing the typed AST can
-/// carry: it is left without data, never guessed.
+/// carry: it is left without data, never guessed. The checker refuses
+/// both (D-PALETTE-COLORS; this test ran on a program it accepted, before
+/// the refusal), so the refused tree is what is read here.
 #[test]
 fn a_palette_of_other_than_four_colors_has_no_data() {
     let src = "palette two (white, black)\npalette odd (#1234, white, black, white)\n";
-    assert_eq!(asset(src, "two").data, AssetData::None);
-    assert_eq!(asset(src, "odd").data, AssetData::None);
+    let files = [ldh_syntax::check("t.ldh", src)];
+    let checked = ldh_check::check(&files);
+    let codes: Vec<_> = checked.diagnostics.iter().map(|d| d.code.name()).collect();
+    assert_eq!(codes, ["D-PALETTE-COLORS", "D-PALETTE-COLORS"]);
+    assert!(!checked.typed.runnable());
+    for name in ["two", "odd"] {
+        let a = checked.typed.assets.iter().find(|a| a.name == name);
+        assert_eq!(a.map(|a| &a.data), Some(&AssetData::None), "{name}");
+    }
 }
 
 #[test]

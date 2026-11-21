@@ -382,14 +382,19 @@ impl<'a> Elab<'a, '_> {
         }
     }
 
-    /// A defect for a call this leaf cannot type, after its arguments.
     /// D-REGISTER-WRITE-ONLY where `place`, lent `inout`, is a write-only
-    /// register: the callee reads what it is lent (rulings ▸ Seventieth
-    /// round 3).
+    /// register, and D-PALETTE-WRITE-ONLY where it is `bg.pal`: the callee
+    /// reads what it is lent (rulings ▸ Seventieth round 3, Hundred-twenty-
+    /// sixth round 1).
     #[inline(never)]
     fn lent_register_read(&mut self, place: &ldh_ir::ast::Place) -> Option<Reported> {
-        let ldh_ir::ast::PlaceBase::Name(ldh_ir::ast::Name::Register(r)) = &place.base else {
-            return None;
+        use ldh_ir::ast::{BuiltinValue, Name, PlaceBase};
+        let r = match &place.base {
+            PlaceBase::Name(Name::Register(r)) => r,
+            PlaceBase::Name(Name::Builtin(BuiltinValue::BgPal)) => {
+                return Some(self.bg_pal_read(place.origin));
+            }
+            _ => return None,
         };
         let reg = ldh_std::reg::REGISTERS.get(r.index())?;
         let q = format!("{}.{}", ldh_std::Module::Reg.name(), reg.name);

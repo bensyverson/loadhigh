@@ -72,12 +72,37 @@ fn a_built_in_value_names_the_built_in() {
     );
 }
 
+/// The checker refuses a read of `bg.pal` (D-PALETTE-WRITE-ONLY, rulings ▸
+/// Hundred-twenty-sixth round 1) and its tree holds none, so the read is
+/// put into an accepted tree by hand, `inverted == inverted` made
+/// `bg.pal == inverted`, and the verdict forced (project/gotchas.md ▸ An
+/// executor guard the checker pre-empts).
 #[test]
 fn a_name_names_its_resolution_not_its_spelling() {
-    refused_as(
-        "palette inverted (black, darkgray, lightgray, white)\nvar n: u8 = 0\nscene S {\n  if bg.pal == inverted { n = 1 }\n  loop { yield }\n}\nstart S\n",
-        "a use of the built-in name `bg.pal`",
+    use ldh_ir::ast::{BuiltinValue, Clause, ExprKind, Name, StmtKind, Verdict};
+    let text = format!(
+        "{HEAD}palette inverted (black, darkgray, lightgray, white)\nvar n: u8 = 0\nscene S {{\n  if inverted == inverted {{ n = 1 }}\n  loop {{ yield }}\n}}\nstart S\n"
     );
+    let parses = vec![ldh_syntax::check("p.ldh", &text)];
+    let mut checked = ldh_check::check(&parses);
+    assert!(checked.typed.runnable(), "{:?}", checked.diagnostics);
+    let StmtKind::If { clauses, .. } = &mut checked.typed.scenes[0].script.block[0].kind else {
+        panic!("the if");
+    };
+    let [Clause::Test(cond)] = clauses.as_mut_slice() else {
+        panic!("one test");
+    };
+    let ExprKind::Binary { lhs, .. } = &mut cond.kind else {
+        panic!("the comparison");
+    };
+    lhs.kind = ExprKind::Name(Name::Builtin(BuiltinValue::BgPal));
+    checked.typed.verdict = Verdict::Accepted;
+    match ldh_lower::lower(&checked) {
+        Err(LowerError::Unsupported { what, .. }) => {
+            assert_eq!(what, "a use of the built-in name `bg.pal`");
+        }
+        other => panic!("not refused: {:?}", other.map(|_| ())),
+    }
 }
 
 /// Leaf 0w3hq4: a menu whose `start` is known only at the `await` is a

@@ -62,15 +62,18 @@ fn a_proc_writing_bg_pal_has_complete_effects() {
 /// `let START: palette = bg.pal` is clean: `bg` is not in
 /// `RUN_TIME_BUILTINS`, and `bg.pal` is new in 35bfe6d. (`let X = ticks`
 /// and `let X = camera.x` are refused.)
+///
+/// Since rulings ▸ Hundred-twenty-sixth round 1 every read of `bg.pal` is
+/// D-PALETTE-WRITE-ONLY, this one included, and that is its one error:
+/// D-LET-NOT-CONSTANT, which this asserted, would be a second report of
+/// the one fault (`bg` left `RUN_TIME_BUILTINS` again).
 #[test]
 fn a_top_level_let_reading_bg_pal_is_not_constant() {
     let got = diags(&format!(
         "{PALS}let START: palette = bg.pal\nscene S {{\n  wait 1\n}}\nstart S\n"
     ));
-    assert!(
-        got.iter().any(|(c, _, _)| c == "D-LET-NOT-CONSTANT"),
-        "{got:#?}"
-    );
+    let codes: Vec<_> = got.iter().map(|(c, _, _)| c.as_str()).collect();
+    assert_eq!(codes, ["D-PALETTE-WRITE-ONLY"], "{got:#?}");
 }
 
 /// 04 §7 ▸ A scene shows a band by naming it: two bands on one line are

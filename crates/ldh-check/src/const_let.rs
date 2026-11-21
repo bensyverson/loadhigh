@@ -40,13 +40,12 @@ use reads::Reads;
 /// The built-in values that are run-time state, so a top-level `let` may not
 /// read them: the buttons (03 ▸ Arrays names "a button"), sampled each tick,
 /// and the tick count (04 ▸ 3); the camera, which the trace compares as
-/// state (06 ▸ Trace); `loading`, the current scene's (04 §7); `bg`, whose
-/// `bg.pal` is the palette last set (04 §7 ▸ The background's palette).
+/// state (06 ▸ Trace); `loading`, the current scene's (04 §7). Not `bg`:
+/// a read of `bg.pal` is D-PALETTE-WRITE-ONLY wherever it stands (rulings
+/// ▸ Hundred-twenty-sixth round 1), one fault with one error.
 /// The design does not say whether the others (`line`, `screen`, `tear`,
 /// `lag`, …) are, so they are not refused.
-const RUN_TIME_BUILTINS: &[&str] = &[
-    "held", "pressed", "released", "ticks", "camera", "loading", "bg",
-];
+const RUN_TIME_BUILTINS: &[&str] = &["held", "pressed", "released", "ticks", "camera", "loading"];
 
 /// The remedy for an array rule, which a `var` cannot hold unless it is a
 /// fill (03 ▸ Arrays), so the catalog's "make it a var" would fail again.

@@ -3,8 +3,8 @@
 //! palette's BGP byte, which the host hands in from gbcli (`Art::palettes`);
 //! objects keep OBP `$E4`. The write lands with its tick's frame, a scene
 //! starts at the identity, and an `await fade`'s shift lightens the
-//! palette the program set. Reading `bg.pal` is not run (its reading at a
-//! scene start, which may name no declared palette, is unruled).
+//! palette the program set. Reading `bg.pal` is not run, and the checker
+//! refuses it (question 992 (a)).
 
 use std::collections::BTreeMap;
 
@@ -244,20 +244,48 @@ fn a_palette_whose_byte_the_host_did_not_give_has_no_bgp() {
 }
 
 /// Reading `bg.pal` is not run: at a scene start it holds the identity,
-/// which may be no declared palette (unruled). Writing it still runs.
+/// which may be no declared palette. The checker refuses every read
+/// (D-PALETTE-WRITE-ONLY, rulings ▸ Hundred-twenty-sixth round 1), and
+/// its tree holds none, so the stop stays as defense in depth: the read is
+/// put into an accepted tree by hand, `p = q` made `p = bg.pal`, and the
+/// verdict forced (project/gotchas.md ▸ An executor guard the checker
+/// pre-empts). Writing it still runs.
 #[test]
 fn a_read_of_bg_pal_is_not_run() {
+    use ldh_ir::ast::{BuiltinValue, ExprKind, Name, StmtKind, Verdict};
+    let refused = "scene Level {\n  wait 1\n  let p: palette = bg.pal\n}\nstart Level\n";
+    let files = parse_clean("t.ldh", &format!("{HEAD}{refused}"));
+    let codes: Vec<_> = check(&files).diagnostics.iter().map(|d| d.code).collect();
+    assert_eq!(codes, [ldh_diag::Code::PaletteWriteOnly]);
+
     let src = "var p: palette = normal
+var q: palette = normal
 scene Level {
   bg.pal = inverted
   wait 1
-  p = bg.pal
+  p = q
   wait 99
 }
 start Level
 ";
     let files = parse_clean("t.ldh", &format!("{HEAD}{src}"));
-    let checked = check(&files);
+    let mut checked = check(&files);
+    assert!(checked.typed.runnable(), "{:?}", checked.diagnostics);
+    let read = checked.typed.scenes[0]
+        .script
+        .block
+        .iter_mut()
+        .find_map(|s| match &mut s.kind {
+            StmtKind::Assign { value, .. }
+                if matches!(value.kind, ExprKind::Name(Name::Global(_))) =>
+            {
+                Some(value)
+            }
+            _ => None,
+        })
+        .expect("p = q");
+    read.kind = ExprKind::Name(Name::Builtin(BuiltinValue::BgPal));
+    checked.typed.verdict = Verdict::Accepted;
     let mut interp = Interp::new(&checked).unwrap();
     interp.tick(&[]).expect("the write runs");
     let e = interp.tick(&[]).expect_err("the read stops");

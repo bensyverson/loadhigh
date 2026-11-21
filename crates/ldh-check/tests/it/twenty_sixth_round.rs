@@ -296,10 +296,21 @@ fn bg_pal_takes_a_palette() {
     ));
 }
 
+/// Reading `bg.pal` checked clean as a `palette` until rulings ▸
+/// Hundred-twenty-sixth round 1 refused every read (question 992 (a)):
+/// the program keeps the palette it sets in a `var` of its own.
 #[test]
-fn bg_pal_reads_as_a_palette() {
+fn bg_pal_is_not_read() {
+    only(
+        &format!(
+            "{PALS}scene Play {{\n  let was: palette = bg.pal\n  bg.pal = inverted\n  wait 4\n  bg.pal = was\n}}\nstart Play\n"
+        ),
+        "D-PALETTE-WRITE-ONLY",
+        4,
+        "bg.pal is write-only; a program knows the palette it sets",
+    );
     clean(&format!(
-        "{PALS}scene Play {{\n  let was: palette = bg.pal\n  bg.pal = inverted\n  wait 4\n  bg.pal = was\n}}\nstart Play\n"
+        "{PALS}var was: palette = plain\nscene Play {{\n  bg.pal = inverted\n  wait 4\n  bg.pal = was\n}}\nstart Play\n"
     ));
 }
 
@@ -313,13 +324,16 @@ fn bg_pal_set_to_a_number_is_a_type_mismatch() {
     );
 }
 
+/// Was D-TYPE-MISMATCH, `expected u8`; a read of `bg.pal` is refused
+/// whatever is wanted (rulings ▸ Hundred-twenty-sixth round 1), and that
+/// is its one error.
 #[test]
-fn bg_pal_read_into_a_u8_is_a_type_mismatch() {
-    expect(
+fn bg_pal_read_into_a_u8_is_refused_as_a_read() {
+    only(
         &format!("{PALS}scene Play {{\n  let n: u8 = bg.pal\n  wait 1\n}}\nstart Play\n"),
-        "D-TYPE-MISMATCH",
+        "D-PALETTE-WRITE-ONLY",
         4,
-        "expected u8",
+        "bg.pal is write-only; a program knows the palette it sets",
     );
 }
 
