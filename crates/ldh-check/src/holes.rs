@@ -32,6 +32,24 @@ const RETIRED: &str = "fx";
 /// The format that replaced [`RETIRED`].
 const ONE_PLACE: &str = ".1";
 
+/// The most a width or a zero-padded width may be: the ROM's hole
+/// descriptors spell a width in a byte (ldh-lower text_store.rs ▸
+/// `fixed_show`), so a wider one's program fails at its build, and the
+/// interpreter would build the columns it names at the draw
+/// (text_format.rs ▸ `number`; review rv218 F2).
+const MOST: u32 = 255;
+
+/// Whether `text` spells a width past [`MOST`] (a zero-padded width's
+/// digits after its `0`).
+fn past_most(text: &str, format: Format) -> bool {
+    let digits = match format {
+        Format::Width => text,
+        Format::ZeroPadded => &text[1..],
+        _ => return false,
+    };
+    digits.parse::<u32>().map_or(true, |w| w > MOST)
+}
+
 impl Format {
     /// The format `text` spells, alone; None for any other (`02x`, `+3`,
     /// `.9`, `fx`, and `0`, a width of nothing).
@@ -150,6 +168,15 @@ pub(crate) fn hole_format(parse: &ldh_syntax::Parse, h: Hole<'_>, ty: &Ty) -> Op
         }
         None => Diagnostic::from_catalog(Code::HoleFormat, span, &args),
         Some(format) => {
+            // A width past the most a width may be is refused whatever the
+            // value's type, as a format 03 does not define is (rv218 F2),
+            // before whether the type takes a width at all.
+            if past_most(f.text, format) {
+                return Some(
+                    Diagnostic::from_catalog_alternative(Code::HoleFormat, 2, span, &args)
+                        .expect("08's wording for a width past the most a width may be"),
+                );
+            }
             let takes = format.misfit(&ty)?;
             let shown = ty.to_string();
             Diagnostic::from_catalog_also(

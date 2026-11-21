@@ -35,7 +35,6 @@ fn scene(body: &str) -> String {
 // ---- F1: a place with no initializer starts at its record's defaults ------
 
 #[test]
-#[ignore = "red probe: rv218 F1"]
 fn a_record_var_with_no_initializer_takes_its_fields_default() {
     let src = format!(
         "record Msg {{ body: text = \"{}\" }}\nvar m: Msg\n{}",
@@ -46,7 +45,6 @@ fn a_record_var_with_no_initializer_takes_its_fields_default() {
 }
 
 #[test]
-#[ignore = "red probe: rv218 F1"]
 fn an_array_of_records_with_no_initializer_takes_its_fields_default() {
     let src = format!(
         "record Msg {{ body: text = \"{}\" }}\nvar ms: Msg[2]\nvar i: u8 = 0\n{}",
@@ -57,7 +55,6 @@ fn an_array_of_records_with_no_initializer_takes_its_fields_default() {
 }
 
 #[test]
-#[ignore = "red probe: rv218 F1"]
 fn an_actors_record_field_with_no_default_takes_the_records_default() {
     let src = format!(
         "record Msg {{ body: text = \"{}\" }}\nactor A 8x8 {{\n  m: Msg\n  text \"{{m.body}}.\" at (0, 0) on bg\n  loop {{ yield }}\n}}\n{}",
@@ -68,7 +65,6 @@ fn an_actors_record_field_with_no_default_takes_the_records_default() {
 }
 
 #[test]
-#[ignore = "red probe: rv218 F1"]
 fn a_union_var_with_no_initializer_takes_its_first_variants_payload_default() {
     let src = format!(
         "union U {{ A(s: text = \"{}\"), B }}\nvar u: U\n{}",
@@ -140,7 +136,6 @@ fn a_protocol_field_written_bounds_the_conforming_kinds_field() {
 /// template through the protocol's two-way link (flows.rs ▸ `owners`:
 /// kind to protocol and protocol to kind), which shows at most 13 + 40.
 #[test]
-#[ignore = "red probe: rv218 F3"]
 fn a_kinds_field_does_not_reach_a_sibling_kind_through_their_protocol() {
     let src = format!(
         "protocol Named {{ label: text }}\nactor A: Named 8x8 {{\n  label: text = \"{}\"\n  text label at (0, 0) on bg\n  loop {{ yield }}\n}}\nactor B: Named 8x8 {{\n  label: text = \"SHORT LABEL\"\n  text \"{{label}}{}\" at (0, 0) on bg\n  loop {{ yield }}\n}}\n{}",
@@ -314,7 +309,6 @@ fn a_width_past_128_warns_or_is_refused() {
 /// (`f.parse::<u32>().ok()`), so the hole counts 3 and the template is
 /// silent, though the checker accepts the format.
 #[test]
-#[ignore = "red probe: rv218 F2"]
 fn a_width_past_u32_warns_or_is_refused() {
     for fmt in ["5000000000", "99999999999999999999", "05000000000"] {
         let (refused, warned) = wide_hole(fmt);
@@ -326,7 +320,6 @@ fn a_width_past_u32_warns_or_is_refused() {
 /// the warning says the hole "can grow without end, a text that feeds on
 /// itself", which nothing here does.
 #[test]
-#[ignore = "red probe: rv218 F2"]
 fn two_huge_widths_are_not_called_a_text_that_feeds_on_itself() {
     let src = format!(
         "var n: u8 = 0\n{}",

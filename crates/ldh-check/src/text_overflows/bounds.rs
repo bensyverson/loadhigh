@@ -10,7 +10,7 @@
 use ldh_ir::ast::{self, Callee, Expr, ExprKind, RingOp, TemplatePart, Type, Wait};
 use ldh_tables::Scalar;
 
-use super::slots::{Ctx, Slot, holder, name_slot, place_slot};
+use super::slots::{Ctx, Slot, holder, name_slot, place_slots};
 
 /// A length with no bound: a text that feeds on itself.
 pub(super) const UNBOUNDED: u32 = u32::MAX;
@@ -134,7 +134,9 @@ fn call(p: &ast::Program, c: &ast::Call, ctx: Ctx, look: &mut Look<'_>) -> Abs {
     match c.callee {
         Callee::Fn(id) | Callee::Proc(id) | Callee::Task(id) => look(Slot::Result(id)),
         Callee::Ring(RingOp::Pop | RingOp::Top) => match c.args.first() {
-            Some(ast::Arg::Inout(place)) => place_slot(p, place, ctx).map_or(Abs::ZERO, look),
+            Some(ast::Arg::Inout(place)) => {
+                place_slots(p, place, ctx).map_or(Abs::ZERO, |(read, _)| look(read))
+            }
             _ => Abs::ZERO,
         },
         _ => Abs::ZERO,

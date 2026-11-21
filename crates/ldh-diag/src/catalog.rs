@@ -424,7 +424,10 @@ catalog! {
         [("hole", "{name:5}"), ("ty", "text"), ("format", "5"), ("takes", "a number"),
          ("choices", "{name}")],
         also "{hole} has the retired format fx; .1 shows one decimal",
-        [("hole", "{x:fx}"), ("choices", "{x:.1}, {x:3}, {x:03}, {x:+} or {x}")];
+        [("hole", "{x:fx}"), ("choices", "{x:.1}, {x:3}, {x:03}, {x:+} or {x}")],
+        also "{hole} has the width {format}; a width is at most 255",
+        [("hole", "{n:5000000000}"), ("format", "5000000000"),
+         ("choices", "{n:3}, {n:03}, {n:+} or {n}")];
     HoleRowUnnamed = "D-HOLE-ROW-UNNAMED", Never,
         "{hole} shows a {ty} by its name, but row {row} of {table} has no name",
         "write {{{expr} as {int}}}, or name every row of {table}",
