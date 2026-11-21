@@ -79,7 +79,7 @@ fn constant_arrays_of_records_at_a_computed_index_agree_with_the_interpreter() {
 /// which `ldh build` reported as a section bigger than a bank. Its
 /// measuring and banked builds link. (A `cut` added 15 bytes more, past
 /// HRAM again, until the words no hot path leans on moved to WRAM: Errata
-/// 399; crates/ldh/tests/it/hram_kernels.rs.)
+/// 402; crates/ldh/tests/it/hram_kernels.rs.)
 #[test]
 fn a_banked_game_reaching_the_music_apps_hram_words_links() {
     let Some(bin) = crate::support::gbcli() else {

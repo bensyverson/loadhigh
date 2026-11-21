@@ -73,7 +73,7 @@ hDrainReq:: db          ; a blocked append's one-shot request for a drain (QBloc
 ; hBacklog, hTear and hBlocked at the tick's start, the trace's
 ; `display` after the drain of the frame before (QTickBegin), are WRAM's,
 ; which ldh-lower places (ldh-ir lir::Kernel::Queue; patterns.md Errata
-; 399): only the trace reads them.
+; 402): only the trace reads them.
 hBlocked:: dw           ; the drain requests VBlank has served (question 813)
 IF DEF(EMIT_TEAR)
 hEmitTear:: db          ; an `emit` inside an `allow tear` block is dispatching
