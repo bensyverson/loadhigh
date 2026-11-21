@@ -194,6 +194,11 @@ pub fn run_error(e: &RunError) -> CliError {
         ErrorCode::BadRequest => {
             "pass one of them to --scene, or leave it out to start in the game's start scene".into()
         }
+        _ if matches!(e, RunError::Unsupported(u) if u.is_checker_defect()) => {
+            "ldh check accepted what it refuses, a checker defect: report it, \
+             and rewrite the code at the stop"
+                .into()
+        }
         _ => "ldh check accepts it, but the interpreter cannot run it yet; \
               run a game without it"
             .into(),

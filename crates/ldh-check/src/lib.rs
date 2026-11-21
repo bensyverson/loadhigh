@@ -30,6 +30,7 @@ mod array_members;
 mod array_rule;
 mod array_types;
 mod asset_names;
+mod beside_unknown;
 mod binary;
 mod builtins;
 mod call_facts;
@@ -317,12 +318,11 @@ fn core_typing(
     };
     let e = core_lang::elaborate(program.files, &program.symbols, today);
     diagnostics.extend(held_checks(program, &e.program, actor_uses));
-    // A refused result type is its error's alone, before the merge drops any.
-    no_return::beside_refused_results(
-        program.files,
-        &mut diagnostics,
-        &[&e.diags, &e.earlier, &e.sole, &e.kept],
-    );
+    // A report another error causes is that error's alone, before the
+    // merge drops any.
+    let elab: [&[Diagnostic]; 4] = [&e.diags, &e.earlier, &e.sole, &e.kept];
+    no_return::beside_other_errors(program.files, &mut diagnostics, &elab);
+    beside_unknown::impure_writes(&mut diagnostics, &elab);
     let mut diagnostics = owners::merge(diagnostics, e.diags, e.earlier, e.sole, e.kept);
     // On the typed AST, which alone holds every saved var's type.
     diagnostics.extend(saved_tags::check(program, &e.program));

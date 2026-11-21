@@ -350,7 +350,9 @@ fn a_debug_check_in_a_tests_statements_names_the_next_tick() {
 
 /// `Unsupported`'s `what` is a bare phrase: the message adds "the
 /// interpreter does not run … yet" around it, so a phrase that says "yet"
-/// itself reads "yet yet" (review rv72, the integrator's follow-up).
+/// itself reads "yet yet" (review rv72, the integrator's follow-up). A
+/// checker defect's says no "yet" at all: "the interpreter stopped at …"
+/// (review rv210 F2).
 #[test]
 fn no_unsupported_message_says_yet_twice() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -377,8 +379,9 @@ fn no_unsupported_message_says_yet_twice() {
     }
     assert!(phrases.len() > 40, "{}", phrases.len());
     for what in phrases {
-        let e = RunError::Unsupported(Unsupported::new(Box::leak(what.into_boxed_str()), ""));
-        let text = e.to_string();
-        assert_eq!(text.matches("yet").count(), 1, "{text}");
+        let u = Unsupported::new(Box::leak(what.into_boxed_str()), "");
+        let want = usize::from(!u.is_checker_defect());
+        let text = RunError::Unsupported(u).to_string();
+        assert_eq!(text.matches("yet").count(), want, "{text}");
     }
 }

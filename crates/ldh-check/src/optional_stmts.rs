@@ -51,8 +51,10 @@ impl<'a> Walk<'_, 'a> {
                 }
                 self.node(c);
                 self.visible.close();
-                if matches!(kind, NodeKind::RepeatStmt | NodeKind::ForStmt) {
-                    self.counted_exit(n, c);
+                if matches!(kind, NodeKind::RepeatStmt | NodeKind::ForStmt)
+                    && self.counted_exit(n, c)
+                {
+                    exit = None;
                 }
             } else if let (true, false, Some(cond)) = (is_while, cond_seen, Expr::cast(c)) {
                 cond_seen = true;
@@ -68,20 +70,19 @@ impl<'a> Walk<'_, 'a> {
         self.state = breaks.into_iter().fold(exit, join);
     }
 
-    /// A `repeat` or `for` `n`, its body `body` just walked: where every
-    /// pass leaves and the loop surely runs one, the path the walk takes
-    /// past it (no pass) is no path, which D-NO-RETURN must not judge as
-    /// one (no_return.rs ▸ runs_a_pass). Out of line, off the walk's frame.
+    /// Whether `repeat` or `for` `n`, its body `body` just walked, leaves
+    /// on every path: every pass leaves (by no `break` or `continue` of its
+    /// own) and the loop surely runs one (no_return.rs ▸ runs_a_pass), so
+    /// the path past it with no pass is no path. It ends its own path only,
+    /// as a `return` does, for D-NO-RETURN and D-ELSE-MUST-LEAVE alike
+    /// (question 983; review rv210 F1). Out of line, off the walk's frame.
     #[inline(never)]
-    fn counted_exit(&mut self, n: Node<'a>, body: Node<'a>) {
+    fn counted_exit(&mut self, n: Node<'a>, body: Node<'a>) -> bool {
         let broke = self.breaks.last().is_some_and(|b| !b.is_empty());
-        if self.state.is_none()
+        self.state.is_none()
             && !broke
-            && crate::no_return::runs_a_pass(self.program, self.file, n)
             && !crate::no_return::continues(body)
-        {
-            self.may_leave_unseen = true;
-        }
+            && crate::no_return::runs_a_pass(self.program, self.consts, self.file, n)
     }
 
     /// The top of loop `n`: what a later iteration may enter without.
@@ -118,16 +119,20 @@ impl<'a> Walk<'_, 'a> {
     }
 
     /// `match s { … }`: each arm from the state before it; after the match,
-    /// the arms' ends meet, and the state before it too unless an arm
-    /// catches everything. A binder arm binds the scrutinee as it is, an
-    /// optional one may be none whatever arm came before (rulings ▸
-    /// Seventy-sixth round 1).
+    /// the arms' ends meet, and the state before it too unless the arms
+    /// catch everything: an unguarded `_` or binder arm, or unguarded
+    /// `true` and `false` arms of a bool (review rv210 F3). A guarded arm
+    /// covers nothing, as D-MATCH-NOT-EXHAUSTIVE counts it. A binder arm
+    /// binds the scrutinee as it is, an optional one may be none whatever
+    /// arm came before (rulings ▸ Seventy-sixth round 1).
     pub(super) fn match_stmt(&mut self, n: Node<'a>) {
         let mut subject_expr = None;
         // A union, an enum or a table's row is matched exhaustively, or the
-        // checker says D-MATCH-NOT-EXHAUSTIVE (patterns.rs ▸ exhaustive),
-        // which says all there is to say of it; a number may match no arm.
+        // checker says D-MATCH-NOT-EXHAUSTIVE (match_rules.rs ▸ exhaustive),
+        // which says all there is to say of it; a number may match no arm,
+        // and a bool may too, which that rule does not judge.
         let mut total = false;
+        let mut bool_arms = None;
         for (i, c) in n
             .children()
             .filter(|c| c.kind() != NodeKind::Arm)
@@ -137,6 +142,7 @@ impl<'a> Walk<'_, 'a> {
                 subject_expr = Expr::cast(c);
                 let ty = self.program.expr_types.get(&NodeKey::of(self.file, c));
                 total = matches!(ty, Some(Ty::Union(_) | Ty::Enum(_) | Ty::Row(..)));
+                bool_arms = (ty == Some(&Ty::Bool)).then_some((false, false));
             }
             self.node(c);
         }
@@ -153,7 +159,13 @@ impl<'a> Walk<'_, 'a> {
             if let (Some(p), Some(s), "none", false) = (pattern, subject_expr, text, seen_none) {
                 self.judge_none_arm(p, s);
             }
-            total |= text == "_" || binder.is_some();
+            if !arm.has_word("if") {
+                total |= text == "_" || binder.is_some();
+                if let Some((t, f)) = &mut bool_arms {
+                    *t |= text == "true";
+                    *f |= text == "false";
+                }
+            }
             seen_none |= text == "none";
             // The arm's binders are its own locals.
             self.visible.open(false);
@@ -162,6 +174,7 @@ impl<'a> Walk<'_, 'a> {
             self.visible.close();
             after = join(after, self.state.take());
         }
+        total |= bool_arms == Some((true, true));
         self.state = if total { after } else { join(after, entry) };
     }
 

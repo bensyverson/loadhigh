@@ -160,6 +160,12 @@ impl ConstValues<'_> {
             .map(|v| v.v)
     }
 
+    /// The integer value of `name`, a top-level `let` the checker folds,
+    /// typed or not; None for a fixed-point one, and for any other.
+    pub(crate) fn integer(&self, name: &str) -> Option<i64> {
+        self.value(name).filter(|v| !v.fixed).map(|v| v.v)
+    }
+
     /// Whether `name` is an untyped top-level `let` of one fixed-point
     /// literal, or folded from a fixed-point zero.
     pub(crate) fn fixed_literal(&self, name: &str) -> bool {

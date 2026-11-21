@@ -15,7 +15,7 @@ use crate::trail::{Branch, Env, Frame, Key};
 /// What a task's `inout` argument stops as: D-INOUT-IN-TASK refuses it, so
 /// no checked program reaches it, and an alias held across the task's
 /// waits could outlive its place.
-const INOUT_IN_TASK: &str =
+pub(crate) const INOUT_IN_TASK: &str =
     "an `inout` argument to a task, which D-INOUT-IN-TASK refuses (a checker defect)";
 
 /// Where a task's result goes when it ends.

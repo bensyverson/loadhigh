@@ -48,7 +48,7 @@
 //!
 //! One walk over each item's tree, in source order.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 
 use ldh_diag::Diagnostic;
@@ -166,13 +166,14 @@ struct Walk<'p, 'a> {
     marks: Vec<(usize, usize)>,
     out: Vec<Diagnostic>,
     depth: usize,
-    /// Whether the walk skipped a subtree past [`MAX_NODE_DEPTH`], so a
-    /// path it did not follow may leave.
+    /// Whether the walk skipped a subtree past [`MAX_NODE_DEPTH`] or one the
+    /// parser could not read (an Error node: its tokens may be the way out;
+    /// review rv210 F6), so a path it did not follow may leave.
     truncated: bool,
-    /// Whether a path the walk follows may in fact leave (a call or `emit`
-    /// that may stop the trail; optional_stmts.rs ▸ counted_exit): D-NO-RETURN
-    /// (no_return.rs) is then not judged (question 983).
+    /// Whether a may-stop call or `emit` exempts D-NO-RETURN (question 983 (a)).
     may_leave_unseen: bool,
+    /// The folded top-level `let`s, built at a loop's first count, for all items.
+    consts: &'p OnceCell<crate::const_values::ConstValues<'a>>,
 }
 
 /// How deep the walk follows the tree. Past the checker's own guard
@@ -198,6 +199,7 @@ impl<'a> Walk<'_, 'a> {
     /// or a match arm, or a handler, which sees none of its owner's locals.
     #[inline(never)]
     fn enter(&mut self, n: Node<'a>) {
+        self.truncated |= n.node.nodes().any(|c| c.kind == NodeKind::Error);
         match n.kind() {
             NodeKind::Block => {
                 self.visible.open(false);
@@ -456,6 +458,7 @@ impl<'a> Walk<'_, 'a> {
 /// reference.
 pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     let mut out = Vec::new();
+    let consts = OnceCell::new();
     for (file, parse) in program.files.iter().enumerate() {
         for item in parse.file().items() {
             let root = Node::new(item.syntax(), item.source_text());
@@ -482,6 +485,7 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                 depth: 0,
                 truncated: false,
                 may_leave_unseen: false,
+                consts: &consts,
             };
             walk.visible.open(false);
             walk.node(root);

@@ -112,7 +112,6 @@ fn a_dangling_font_symlink_is_d_asset_missing() {
 /// A folder where the font file should be: a diagnostic, not gbcli's io
 /// error (SUSPECTED: `Path::exists` is true of a folder).
 #[test]
-#[ignore = "red probe: rv210 F5"]
 fn a_folder_in_place_of_the_font_file_is_a_diagnostic() {
     let Some(bin) = gbcli() else { return };
     let d = dir("folderfont");
@@ -148,7 +147,6 @@ fn font_only_in_a_comment_needs_no_gbcli() {
 /// stops as a checker defect (NO_RETURN). The first is documented (983
 /// (a)); the second is not.
 #[test]
-#[ignore = "red probe: rv210 F2"]
 fn ldh_run_of_a_checked_program_never_reaches_the_no_return_stop() {
     let d = dir("interp");
     std::fs::write(

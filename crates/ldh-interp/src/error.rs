@@ -191,7 +191,8 @@ impl OverflowOp {
 pub struct Unsupported {
     /// What is missing, in a few words: a bare phrase ("this statement",
     /// "a read of this name"), which the message wraps in "the interpreter
-    /// does not run … yet", so it says no "yet" of its own.
+    /// does not run … yet", so it says no "yet" of its own; one of
+    /// [`CHECKER_DEFECTS`] in "the interpreter stopped at …".
     pub what: &'static str,
     /// The source text it was met at, when there is one.
     pub at: String,
@@ -204,7 +205,23 @@ impl Unsupported {
             at: at.into(),
         }
     }
+
+    /// Whether the stop is one of [`CHECKER_DEFECTS`]: ldh check accepted
+    /// what it refuses, which no later interpreter will run either.
+    pub fn is_checker_defect(&self) -> bool {
+        CHECKER_DEFECTS.contains(&self.what)
+    }
 }
+
+/// The stops only a program ldh check should have refused reaches: a
+/// checker defect (each says so), never a construct not built yet.
+pub const CHECKER_DEFECTS: [&str; 5] = [
+    OPTIONAL_VALUE,
+    NO_RETURN,
+    crate::task::INOUT_IN_TASK,
+    crate::value::HOLDS_ITSELF,
+    crate::value::MISTYPED,
+];
 
 /// What [`Unsupported`] names for an optional value where a plain one is
 /// needed: an operand of arithmetic, a bitwise operator, a shift or an
@@ -215,8 +232,10 @@ pub const OPTIONAL_VALUE: &str =
     "an optional value where a plain one is needed, which ldh check refuses (a checker defect)";
 
 /// What [`Unsupported`] names for a call of a `fn`, `proc` or `task` with a
-/// result whose body reached its end without `return`: D-NO-RETURN refuses
-/// every such body, so only an unchecked tree gets here.
+/// result whose body reached its end without `return`. D-NO-RETURN refuses
+/// such a body, except one holding a call or `emit` that may stop the
+/// trail (question 983 (a)): a checked program gets here only through such
+/// a body, any other only as an unchecked tree.
 pub const NO_RETURN: &str = "a callable with a result reaching its end without return, which D-NO-RETURN refuses (a checker defect)";
 
 /// What [`Unsupported`] names for a program `ldh check` refuses: its typed

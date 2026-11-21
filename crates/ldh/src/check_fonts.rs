@@ -81,7 +81,8 @@ fn finish(
     Ok(())
 }
 
-/// Leaves out of `plan` each font whose file is absent, and returns
+/// Leaves out of `plan` each font whose file is absent (no file there, a
+/// folder or a dangling link included), and returns
 /// D-ASSET-MISSING at each one's declaration: gbcli would stop on it with
 /// an io error instead (09 ▸ Fonts). A file that exists but is malformed
 /// stays in the plan, and gbcli's message stands.
@@ -97,9 +98,11 @@ fn absent_fonts(
         .iter()
         .zip(&plan.manifest.fonts)
         .map(|(name, entry)| {
-            // The plan's own file, so this test and gbcli's read agree.
+            // The plan's own file, so this test and gbcli's read agree; a
+            // folder there is no file, and a link is followed (review rv210
+            // F5).
             let file = std::path::Path::new(&entry.file);
-            if file.exists() {
+            if file.is_file() {
                 return true;
             }
             let decl = typed

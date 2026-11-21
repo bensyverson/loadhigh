@@ -249,6 +249,14 @@ impl fmt::Display for RunError {
             RunError::Limit { tick, limit, at } => {
                 write!(f, "{} in tick {tick}, at `{}`", limit.what(), one_line(at))
             }
+            // A checker defect is no construct a later interpreter runs.
+            RunError::Unsupported(u) if u.is_checker_defect() => {
+                write!(f, "the interpreter stopped at {}", u.what)?;
+                if !u.at.is_empty() {
+                    write!(f, ", at `{}`", one_line(&u.at))?;
+                }
+                Ok(())
+            }
             RunError::Unsupported(u) if u.at.is_empty() => {
                 write!(f, "the interpreter does not run {} yet", u.what)
             }

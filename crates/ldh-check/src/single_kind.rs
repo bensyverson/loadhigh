@@ -375,10 +375,8 @@ impl<'a> Pass<'a, '_> {
     fn field_chain(&mut self, n: Node<'a>) {
         let mut at = Expr::cast(n);
         let mut first = None;
-        let mut link = n;
         while let Some(Expr::Field(f)) = at {
             first = f.name();
-            link = f.0;
             at = f.base();
         }
         let Some(Expr::Name(base)) = at else { return };
@@ -388,10 +386,11 @@ impl<'a> Pass<'a, '_> {
         if first.is_some_and(|m| m.text == "alive") {
             return;
         }
-        // A member the elaborator could not type (`Ball.first`) is its
-        // error's alone: Unknown is poison here (no kind is narrowed).
-        let key = NodeKey::of(self.file, link);
-        if self.program.expr_types.get(&key) == Some(&crate::ty::Ty::Unknown) {
+        // A member the kind lacks (`Ball.first`) is the elaborator's
+        // D-UNKNOWN-NAME alone, as in a place; one it declares, of a type
+        // refused for itself (`hp: Nope`), is still read unguarded (review
+        // rv210's suspected finding).
+        if first.is_some_and(|m| !self.program.symbols.kinds[k].has_member(m.text)) {
             return;
         }
         let access = format!("{} read", n.text().trim());

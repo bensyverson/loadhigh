@@ -42,7 +42,6 @@ fn clean(src: &str) {
 /// "ends the path"; the code instead stops judging the callable, so a
 /// fall-off on another path checks clean.
 #[test]
-#[ignore = "red probe: rv210 F1"]
 fn a_counted_loop_in_one_branch_does_not_excuse_the_other() {
     refused_once(
         "fn f(x: bool) -> u8 {\n  if x {\n    repeat 3 {\n      return 1\n    }\n  }\n}\nscene Main {\n  let y = f(false)\n}\n",
@@ -50,7 +49,6 @@ fn a_counted_loop_in_one_branch_does_not_excuse_the_other() {
 }
 
 #[test]
-#[ignore = "red probe: rv210 F1"]
 fn a_counted_loop_before_a_fall_off_does_not_excuse_it() {
     refused_once(
         "fn f(x: bool, a: u8[2]) -> u8 {\n  if x {\n    for v in a {\n      return v\n    }\n  }\n  var z: u8 = 0\n}\nscene Main {\n  let y = f(false, [1, 2])\n}\n",
@@ -122,7 +120,6 @@ fn an_inclusive_one_value_range_runs_a_pass() {
 /// that cannot fall off is refused (LOW: a loop every pass of which
 /// returns is an odd thing to write).
 #[test]
-#[ignore = "red probe: rv210 F4"]
 fn repeat_of_a_positive_const_runs_a_pass() {
     clean(
         "let N: u8 = 3\nfn f() -> u8 {\n  repeat N {\n    return 1\n  }\n}\nscene Main {\n  let x = f()\n}\n",
@@ -175,7 +172,6 @@ fn a_syntax_error_in_the_return_draws_no_d_no_return() {
 }
 
 #[test]
-#[ignore = "red probe: rv210 F6"]
 fn a_misspelled_return_keyword_draws_one_error() {
     let src = "fn f(x: u8) -> u8 {\n  retrun x\n}\nscene Main {\n  let y = f(1)\n}\n";
     let errs = names(&all(src));
@@ -220,7 +216,6 @@ fn d_no_return_is_judged_beside_an_unrelated_syntax_error() {
 /// The walk counts a match total only on a union, an enum or a row, or
 /// with `_` or a binder; `true` and `false` cover a bool too.
 #[test]
-#[ignore = "red probe: rv210 F3"]
 fn a_match_on_a_bool_whose_arms_both_return() {
     clean(
         "fn f(b: bool) -> u8 {\n  match b {\n    true => { return 1 }\n    false => { return 0 }\n  }\n}\nscene Main {\n  let x = f(true)\n}\n",
@@ -230,7 +225,6 @@ fn a_match_on_a_bool_whose_arms_both_return() {
 /// A table's row count is fixed and positive; the built reading counts
 /// it as may-run-none (F4's class).
 #[test]
-#[ignore = "red probe: rv210 F4"]
 fn a_for_over_a_table_every_pass_returning() {
     clean(
         "record Stats { hp: u8 }\ntable foes: Stats (hp) {\n  SLIME: 12\n}\nfn f() -> u8 {\n  for r in foes {\n    return r.hp\n  }\n}\nscene Main {\n  let x = f()\n}\n",

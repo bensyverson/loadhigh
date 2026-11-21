@@ -4,22 +4,35 @@
 //! `none` explicitly, with no implicit one at the end. Whether a path
 //! reaches the end is the flow walk's judgment (optional_flow.rs), the one
 //! D-ELSE-MUST-LEAVE makes of an `else`, so a `goto`, the trail's own
-//! `kill` and a loop with no exit end a path for both rules alike. A
+//! `kill`, a loop with no exit and a counted loop every pass of which
+//! leaves end a path for both rules alike (08 Revisions 1201 and 1202). A
 //! result type refused for itself (`-> pool Rock`, `-> u8?`, a name that
-//! declares nothing) is that error's alone: the fix may be to drop it.
+//! declares nothing) is that error's alone: the fix may be to drop it. So
+//! is a call statement headed by an undeclared name, which may be the way
+//! out misspelled; and a body the parser could not read is not judged.
 
-use std::collections::HashMap;
+use std::cell::OnceCell;
+use std::collections::{HashMap, HashSet};
 
 use ldh_diag::{Code, Diagnostic, Severity};
 use ldh_syntax::ast::{BinOp, Callable, Expr, ForStmt, Item, ItemKind, LitKind, Node, TypeShape};
 use ldh_syntax::{NodeKind, Parse, Token, TokenKind};
 
-/// Drops each D-NO-RETURN of `walk` (the CST passes') whose callable's
-/// written result type holds the start of an error of `walk` or of
-/// `elab` (the elaborator's, the desugarer's and the resolver's, before
-/// the merge can drop one beside the passes' errors: owners.rs). Linear:
-/// one pass over the items, the errors' starts sorted per file.
-pub(crate) fn beside_refused_results(
+use crate::const_values::ConstValues;
+use crate::program::{NodeKey, Resolution};
+use crate::symbols::Def;
+
+/// Drops each D-NO-RETURN of `walk` (the CST passes') that another error
+/// of `walk` or of `elab` (the elaborator's, the desugarer's and the
+/// resolver's, before the merge can drop one beside the passes' errors:
+/// owners.rs) is the cause of: one starting in the callable's written
+/// result type, or a D-UNKNOWN-NAME heading a call statement of its body
+/// (`retrun(x)`), which may be a misspelled `return` or `goto`, or a call
+/// that stops the trail, as a declared callee may (question 983 (a);
+/// review rv210 F6). Linear: one pass over the items, and over the body
+/// of each callable a D-NO-RETURN names; the errors' starts sorted per
+/// file.
+pub(crate) fn beside_other_errors(
     files: &[Parse],
     walk: &mut Vec<Diagnostic>,
     elab: &[&[Diagnostic]],
@@ -27,49 +40,85 @@ pub(crate) fn beside_refused_results(
     if !walk.iter().any(|d| d.code == Code::NoReturn) {
         return;
     }
-    // Each callable's closing brace, by file and byte, to its result type.
-    let mut results: HashMap<(&str, usize), (usize, usize)> = HashMap::new();
+    // Each callable's closing brace, by file and byte, to its result type's
+    // range and its body.
+    let mut results: HashMap<(&str, usize), Judged<'_>> = HashMap::new();
     for parse in files {
         for item in parse.file().items() {
             if let Some(c) = item.callable()
                 && let Some(ret) = c.ret()
+                && let Some(body) = c.body()
                 && let Some(brace) = closing_brace(&c)
             {
-                results.insert((parse.file_name(), brace.start), ret.0.range());
+                let judged = Judged {
+                    result: ret.0.range(),
+                    body: body.0,
+                };
+                results.insert((parse.file_name(), brace.start), judged);
             }
         }
     }
     let mut errors: HashMap<&str, Vec<usize>> = HashMap::new();
+    let mut unknown: HashSet<(&str, usize)> = HashSet::new();
     for d in walk.iter().chain(elab.iter().flat_map(|ds| ds.iter())) {
         if d.severity == Severity::Error && d.code != Code::NoReturn {
             errors
                 .entry(&d.primary.file)
                 .or_default()
                 .push(d.primary.start);
+            if d.code == Code::UnknownName {
+                unknown.insert((&d.primary.file, d.primary.start));
+            }
         }
     }
     for starts in errors.values_mut() {
         starts.sort_unstable();
     }
+    let explained = |d: &Diagnostic| {
+        let file = d.primary.file.as_str();
+        let Some(&Judged {
+            result: (start, end),
+            body,
+        }) = results.get(&(file, d.primary.start))
+        else {
+            return false;
+        };
+        let in_result = errors.get(file).is_some_and(|s| {
+            let i = s.partition_point(|&x| x < start);
+            s.get(i).is_some_and(|&x| x < end)
+        });
+        in_result || (!unknown.is_empty() && unknown_call(body, |at| unknown.contains(&(file, at))))
+    };
     let refused: Vec<bool> = walk
         .iter()
-        .map(|d| {
-            d.code == Code::NoReturn
-                && results
-                    .get(&(d.primary.file.as_str(), d.primary.start))
-                    .is_some_and(|&(start, end)| {
-                        errors.get(d.primary.file.as_str()).is_some_and(|s| {
-                            let i = s.partition_point(|&x| x < start);
-                            s.get(i).is_some_and(|&x| x < end)
-                        })
-                    })
-        })
+        .map(|d| d.code == Code::NoReturn && explained(d))
         .collect();
     let mut i = 0;
     walk.retain(|_| {
         i += 1;
         !refused[i - 1]
     });
+}
+
+/// A callable a D-NO-RETURN may name: its written result type's range, and
+/// its body.
+#[derive(Clone, Copy)]
+struct Judged<'a> {
+    result: (usize, usize),
+    body: Node<'a>,
+}
+
+/// Whether `body` holds a call statement whose first byte `unknown` says
+/// an undeclared name starts at. By a stack, not recursion.
+fn unknown_call(body: Node<'_>, unknown: impl Fn(usize) -> bool) -> bool {
+    let mut todo = vec![body];
+    while let Some(n) = todo.pop() {
+        if n.kind() == NodeKind::CallStmt && unknown(n.range().0) {
+            return true;
+        }
+        todo.extend(n.children());
+    }
+    false
 }
 
 /// A callable's body's closing brace; none under recovery.
@@ -127,16 +176,24 @@ pub(crate) fn at_end(parse: &Parse, item: &Item<'_>) -> Option<Diagnostic> {
 }
 
 /// Whether loop `n`, a `repeat` or a `for`, surely runs a pass: `repeat N`
-/// with N a positive integer literal, a `for` over a range of two integer
-/// literals that holds a value, or over an array (whose length is fixed;
-/// one of length 0 runs none). A pool, a ring, a protocol's set or any
-/// other count may run none.
-pub(crate) fn runs_a_pass(program: &crate::CheckedProgram<'_>, file: usize, n: Node<'_>) -> bool {
+/// with N a positive count, a `for` over a range of two counts that holds
+/// a value, over an array (whose length is fixed; one of length 0 runs
+/// none) or over a table with rows. A count is an integer literal or a
+/// top-level `let` the checker folds (const_values.rs, built at its first
+/// use in `consts`). A pool, a ring, a protocol's set or any other count
+/// may run none.
+pub(crate) fn runs_a_pass<'a>(
+    program: &crate::CheckedProgram<'a>,
+    consts: &OnceCell<ConstValues<'a>>,
+    file: usize,
+    n: Node<'a>,
+) -> bool {
+    let count = |e: Expr<'a>| count(program, consts, file, e);
     match n.kind() {
         NodeKind::RepeatStmt => n
             .children()
             .find_map(Expr::cast)
-            .and_then(int_literal)
+            .and_then(count)
             .is_some_and(|k| k > 0),
         NodeKind::ForStmt => {
             let Some(source) = ForStmt(n).iterable() else {
@@ -145,8 +202,7 @@ pub(crate) fn runs_a_pass(program: &crate::CheckedProgram<'_>, file: usize, n: N
             if let Expr::Binary(b) = source
                 && let Some(op @ (BinOp::Range | BinOp::RangeIncl)) = b.op()
             {
-                let (Some(lo), Some(hi)) =
-                    (b.lhs().and_then(int_literal), b.rhs().and_then(int_literal))
+                let (Some(lo), Some(hi)) = (b.lhs().and_then(count), b.rhs().and_then(count))
                 else {
                     return false;
                 };
@@ -156,8 +212,15 @@ pub(crate) fn runs_a_pass(program: &crate::CheckedProgram<'_>, file: usize, n: N
                     lo <= hi
                 };
             }
+            let key = NodeKey::of(file, source.syntax());
+            if let Expr::Name(name) = source
+                && program.resolutions.get(&key) == Some(&Resolution::Item(Def::Table))
+                && let Some(t) = name.name().and_then(|t| program.symbols.tables.get(t.text))
+            {
+                return t.rows.is_some_and(|r| r > 0);
+            }
             matches!(
-                program.expr_types.get(&crate::NodeKey::of(file, source.syntax())),
+                program.expr_types.get(&key),
                 Some(crate::ty::Ty::Array(_, Some(len))) if *len > 0
             )
         }
@@ -165,11 +228,26 @@ pub(crate) fn runs_a_pass(program: &crate::CheckedProgram<'_>, file: usize, n: N
     }
 }
 
-/// An integer literal's value, parenthesized or not.
-fn int_literal(e: Expr<'_>) -> Option<i64> {
+/// The value of count `e`: an integer literal, parenthesized or not, or a
+/// name of a top-level `let` the checker folds to an integer.
+fn count<'a>(
+    program: &crate::CheckedProgram<'a>,
+    consts: &OnceCell<ConstValues<'a>>,
+    file: usize,
+    e: Expr<'a>,
+) -> Option<i64> {
     match e {
-        Expr::Paren(p) => p.inner().and_then(int_literal),
+        Expr::Paren(p) => p.inner().and_then(|e| count(program, consts, file, e)),
         Expr::Literal(l) if l.kind() == LitKind::Int => crate::expr::parse_int(l.text().trim()),
+        Expr::Name(name)
+            if program.resolutions.get(&NodeKey::of(file, name.0))
+                == Some(&Resolution::Item(Def::Const)) =>
+        {
+            let text = name.name()?.text;
+            consts
+                .get_or_init(|| crate::const_values::index(program.files))
+                .integer(text)
+        }
         _ => None,
     }
 }
