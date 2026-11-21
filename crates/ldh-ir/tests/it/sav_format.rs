@@ -4,6 +4,7 @@
 //! stride, a checksum per slot), then each slot a run of tagged records
 //! ending with tag 0.
 
+use ldh_ir::ast::{Glyph, Glyphs};
 use ldh_ir::sav::{self, Image, Layout};
 
 const SRAM: u32 = 8192;
@@ -178,4 +179,54 @@ fn a_header_whose_slot_runs_past_the_bank_holds_no_save_there() {
     assert!(!img.has_save(0));
     assert!(!img.has_save(200));
     assert_eq!(img.restore(3), None);
+}
+
+/// Question 996 (a), ruled: a saved text's record is a count and up to
+/// 128 scalars, two bytes each, so a text's record value is
+/// [`sav::TEXT_RECORD`] bytes and its type form spells the capacity.
+#[test]
+fn a_texts_record_is_a_count_and_128_two_byte_scalars() {
+    assert_eq!(sav::TEXT_CAP, 128);
+    assert_eq!(sav::TEXT_RECORD, 1 + 2 * 128);
+    // A slot holding one text: its record and the end tag.
+    let l = layout(&[sav::TEXT_RECORD]);
+    assert_eq!(l.stride, 4 + sav::TEXT_RECORD + 2);
+}
+
+/// A glyph's two bytes in a saved text's record (question 996 (a)): a
+/// char of the BMP its own code point; a char past U+FFFF and a named
+/// glyph a Private Use code, a pure function of the glyph so both
+/// executors spell it alike without sharing a table — the applied call
+/// the ruling's "refused when saved, or given a Private Use code" left
+/// open, taken as the code because a run-time refusal would break the
+/// saves the format exists for. In another build such a code restores as
+/// a blank, as any glyph the build lacks does.
+#[test]
+fn a_glyphs_two_bytes_are_its_code_point_or_a_private_use_code() {
+    let code = |c: char| sav::glyph_code(&Glyph::Char(c));
+    assert_eq!(code('A'), 0x41);
+    assert_eq!(code('♥'), 0x2665);
+    // A Private Use char keeps its own code, and a char past the BMP
+    // takes one by the formula: 0xE000 + (c − 0x10000) mod 6400.
+    assert_eq!(code('\u{E000}'), 0xE000);
+    assert_eq!(code('\u{10000}'), 0xE000);
+    assert_eq!(code('\u{10001}'), 0xE001);
+    // Two scalars 6400 apart take one code: the build refuses such a
+    // pair (ldh-lower saves.rs), so no table holds both.
+    assert_eq!(code('\u{11900}'), 0xE000);
+    // A named glyph's code is a stable function of its name alone.
+    let named = |n: &str| sav::glyph_code(&Glyph::Named(n.to_owned()));
+    assert_eq!(named("heart"), named("heart"));
+    assert_ne!(named("heart"), named("bullet"));
+    // The blank the interpreter restores a missing glyph as saves as
+    // 0x0000, as the ROM's glyph 0 does.
+    assert_eq!(code('\u{0}'), 0);
+    // The glyphs of a plain text save as their code points in order.
+    let text = Glyphs::plain("AB");
+    let bytes: Vec<u8> = text
+        .0
+        .iter()
+        .flat_map(|g| sav::glyph_code(g).to_le_bytes())
+        .collect();
+    assert_eq!(bytes, vec![0x41, 0x00, 0x42, 0x00]);
 }

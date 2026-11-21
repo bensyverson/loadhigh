@@ -411,7 +411,7 @@ impl<'a> Exec<'_, 'a> {
             (Builtin::Save | Builtin::Restore, [Arg::Value(slot)]) => {
                 let slot = self.value(slot, env, base)?;
                 if b == Builtin::Save {
-                    self.save_slot(&slot, at)?;
+                    self.save_slot(&slot, env, at)?;
                 } else {
                     self.restore_slot(&slot, at)?;
                 }

@@ -210,11 +210,17 @@ fn header_restart(old_name: &str, old: &str, new_name: &str, new: &str) {
     let (_, before, after) = step_save(&b, Some(&old_sav), 1);
     assert_eq!(before.bytes(), &old_sav[..], "the old battery at the save");
     let interp = interp_after(new, old_sav);
-    assert_eq!(
-        after.bytes(),
-        &interp[..],
-        "the ROM's .sav after the restart is the interpreter's"
-    );
+    if after.bytes() != &interp[..] {
+        let (a, b) = (after.bytes(), &interp[..]);
+        let i = (0..a.len().min(b.len()))
+            .find(|&i| a[i] != b[i])
+            .unwrap_or(a.len().min(b.len()));
+        panic!(
+            "the ROM's .sav after the restart is the interpreter's: byte {i}:\n rom {:?}\nint {:?}",
+            &a[i..(i + 16).min(a.len())],
+            &b[i..(i + 16).min(b.len())]
+        );
+    }
 }
 
 const MORE_TYPES: &str = r#"game More { target: dmg, edition: 1, sram: 8192, save_slots: 3 }

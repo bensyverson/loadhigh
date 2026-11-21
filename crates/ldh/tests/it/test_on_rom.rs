@@ -350,11 +350,15 @@ fn a_program_the_backend_refuses_is_reported_test_by_test() {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("test-on-rom-refused");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    // A `saved` text, which the save record cannot hold yet (leaf YIZDr7
-    // built the record; before it, any `saved` var was the refusal here).
+    // A `saved` var holding a union whose variant holds text: a union's
+    // payload area is shared by every variant, so the record's text
+    // transform would read another variant's field as a glyph count
+    // (question 996's applied call; leaf RRtGwB). Before it, the example
+    // was a `saved` text, which that leaf built.
     let src = "game G { target: dmg, edition: 1, sram: 8192 }
+union U { A, B(name: text) }
 var best: u8 = 0 saved
-var name: text = \"AB\" saved
+var u: U = U.A saved
 scene S {
   loop { yield }
 }
@@ -376,7 +380,7 @@ test A \"best starts at 0\" {
         text.starts_with("A error \"best starts at 0\"\n  interp: pass, rom: error\n"),
         "{text}"
     );
-    let why = "  rom: the backend does not build the program: g.ldh:3: the backend does not \
-               lower a `saved` var holding text (05 ▸ Save/SRAM) yet\n";
+    let why = "  rom: the backend does not build the program: g.ldh:4: the backend does not \
+               lower a `saved` var holding a union whose variant holds text (05 ▸ Save/SRAM) yet\n";
     assert!(text.contains(why), "{text}");
 }

@@ -309,6 +309,10 @@ ldh-oracle stops a run at the `wTicks` write, but a short tick ends in VBlank, a
 
 The edition-1 plan and the testrom leaf name `fixtures/programs/pong.ldh` for Pong, but that copy has no `test` blocks, so `ldh test --on both` on it passes with "0 tests" (exit 0, a warning). The copy with tests is `examples/pong/pong.ldh` (7). The music app is `crates/ldh-interp/tests/it/music_app/music.ldh`, not under `examples/` (`examples/music/` holds only its art). `scripts/r7_figures.py` takes a WORKDIR argument and LDH_GBCLI; given `--help` it treats it as the WORKDIR and writes a `--help/` folder into the repo root.
 
+## 2026-11-21 — gbcli's CLI `power-cycle` hangs the boot ROM; the oracle's `Op::PowerCycle` does not
+
+After `gbcli power-cycle` from the CLI, a `run` never leaves the DMG boot ROM: the pc loops at `$00BE`–`00C0`, the boot's wait for LY `$91`, so the machine never hands off to the cart and every read says uninitialized — which reads exactly like the ROM's boot being broken. The same power cycle through the JSON protocol (`Op::PowerCycle` over `Serve`, what ldh-oracle's `run_rom` drives) boots fine, every oracle save test proving it. Debug a ROM's reboot through the oracle's `Serve`, never the CLI `power-cycle`; a `run --to MainLoop` after one does not help.
+
 ## 2026-11-20 — Reformatting an example game reaches design blocks and frozen copies; a few parses read spaces
 
 `ldh fmt` on `music.ldh` means the same edit to 05-kernel-sequencer's block under ▸ What it looks like in a program (`music_app/mod.rs ▸ the_program_is_05s_block`) and `python3 -B -I scripts/freeze_fixtures.py syntax`, which renames every later `05-kernel-sequencer.L<line>` fixture; a reformatted example game must be copied to `fixtures/parse/s4/` (the same `syntax` run does it); std modules are tied to 05's blocks the same way. Spaces are not always trivia to the parser: `pos . x` is D-SYNTAX (a member's dot must touch its operands), and `b ?.x` before a `:` reads as a C conditional, so ldh-fmt reparses its output and refuses (exit 5) if the tree or the tokens differ (leaf `scRfQd`).

@@ -228,3 +228,168 @@ fn a_unions_type_form_spells_its_variants_and_payloads() {
         "Slot{hp:u8,shape:Shape(Dot,Box{w:u8,h:u8},Tone{f:u16})}[2]"
     );
 }
+
+// ---- a saved text (question 996 (a)) ------------------------------------
+
+/// A saved text's record value: a count, then each glyph's two bytes
+/// ([`sav::glyph_code`]), zero-padded to [`sav::TEXT_RECORD`].
+fn text_value(glyphs: &str) -> Vec<u8> {
+    let chars: Vec<char> = glyphs.chars().collect();
+    let cap = usize::from(sav::TEXT_CAP);
+    let mut out = vec![chars.len().min(cap) as u8];
+    for &c in chars.iter().take(cap) {
+        out.extend(sav::glyph_code(&ldh_ir::ast::Glyph::Char(c)).to_le_bytes());
+    }
+    out.resize(usize::from(sav::TEXT_RECORD), 0);
+    out
+}
+
+/// Question 996 (a): a saved text's record is its glyphs' codes, and its
+/// type form spells the capacity, so a record holding one names it in its
+/// fields' forms.
+#[test]
+fn a_saved_text_is_its_glyphs_codes_in_the_sav() {
+    let src = format!(
+        "{GAME}var name: text = \"AB\" saved\nrecord M {{ name: text, hp: u8 }}\n\
+         var party: M[2] saved\nscene S {{\n  save(0)\n  wait 10\n}}\nstart S\n"
+    );
+    let files = parse_clean("t.ldh", &src);
+    let checked = check(&files);
+    let p = typed(&checked);
+    let ty = |name: &str| &p.globals.iter().find(|g| g.name == name).unwrap().ty;
+    assert_eq!(sav::type_form(p, ty("name")), "text128");
+    assert_eq!(sav::type_form(p, ty("party")), "M{name:text128,hp:u8}[2]");
+    let records = vec![
+        (tag_of(p, "name"), text_value("AB")),
+        // A record's text is its glyphs' codes within its image; each
+        // element's, one after another.
+        (
+            tag_of(p, "party"),
+            [text_value(""), vec![0], text_value(""), vec![0]].concat(),
+        ),
+    ];
+    let lens: Vec<u16> = records.iter().map(|(_, b)| b.len() as u16).collect();
+    let mut want = Image::blank(8192);
+    assert!(want.save(Layout::new(8192, &lens).unwrap(), 0, &records));
+    let got = battery_after(&src, &RunOptions::default(), 1).expect("a battery after a save");
+    same_bytes(&got, want.bytes());
+}
+
+/// A template saved shows its glyphs: its holes were read when it was
+/// saved, as question 772 (b) ruled, a live one's value taken then.
+#[test]
+fn a_saved_template_is_the_glyphs_it_shows_when_saved() {
+    let src = format!(
+        "{GAME}var gold: u16 = 20\nvar said: text = \"{{gold}}G\" saved\n\
+         scene S {{\n  gold = 99\n  save(0)\n  wait 10\n}}\nstart S\n"
+    );
+    let files = parse_clean("t.ldh", &src);
+    let checked = check(&files);
+    let p = typed(&checked);
+    let records = vec![(tag_of(p, "said"), text_value("99G"))];
+    let lens: Vec<u16> = records.iter().map(|(_, b)| b.len() as u16).collect();
+    let mut want = Image::blank(8192);
+    assert!(want.save(Layout::new(8192, &lens).unwrap(), 0, &records));
+    let got = battery_after(&src, &RunOptions::default(), 1).expect("a battery after a save");
+    same_bytes(&got, want.bytes());
+}
+
+/// A text whose parts would pass the capacity saves the parts of it
+/// that fit, as the ROM's showing writes them (textstore.asm ▸ TsFits
+/// stops before a part that would pass the buffer's end): one literal
+/// of 160 saves none of it, and a template's 70 glyphs then 70 more
+/// saves the first part alone.
+#[test]
+fn a_saved_text_past_the_capacity_is_cut_by_whole_parts() {
+    let long: String = "AB".repeat(80);
+    let whole = format!(
+        "{GAME}var name: text = \"{long}\" saved\nscene S {{\n  save(0)\n  wait 10\n}}\nstart S\n"
+    );
+    let parts = format!(
+        "{GAME}var a: text = \"{}\"\nvar b: text = \"{}\"\nvar name: text = \"{{a}}{{b}}\" saved\n\
+         scene S {{\n  save(0)\n  wait 10\n}}\nstart S\n",
+        "AB".repeat(35),
+        "AB".repeat(35)
+    );
+    for (src, glyphs) in [(whole, ""), (parts, &"AB".repeat(35))] {
+        let src = src.as_str();
+        let files = parse_clean("t.ldh", src);
+        let checked = check(&files);
+        let p = typed(&checked);
+        let records = vec![(tag_of(p, "name"), text_value(glyphs))];
+        let lens: Vec<u16> = records.iter().map(|(_, b)| b.len() as u16).collect();
+        let mut want = Image::blank(8192);
+        assert!(want.save(Layout::new(8192, &lens).unwrap(), 0, &records));
+        let got = battery_after(src, &RunOptions::default(), 1).expect("a battery after a save");
+        same_bytes(&got, want.bytes());
+    }
+}
+
+/// A char past the BMP saves as its Private Use code and restores as
+/// itself in the same build, the glyphs this build numbers handed by the
+/// host that lowered it.
+#[test]
+fn a_scalar_past_the_bmp_saves_as_its_private_use_code() {
+    let src = format!(
+        "{GAME}var name: text = \"A\\u{{10001}}\" saved\nscene S {{\n  save(0)\n  wait 10\n}}\nstart S\n"
+    );
+    let files = parse_clean("t.ldh", &src);
+    let checked = check(&files);
+    let p = typed(&checked);
+    let records = vec![(tag_of(p, "name"), text_value("A\u{10001}"))];
+    let lens: Vec<u16> = records.iter().map(|(_, b)| b.len() as u16).collect();
+    let mut want = Image::blank(8192);
+    assert!(want.save(Layout::new(8192, &lens).unwrap(), 0, &records));
+    let got = battery_after(&src, &RunOptions::default(), 1).expect("a battery after a save");
+    same_bytes(&got, want.bytes());
+    // The same build restores it: the run's glyphs name it.
+    let round = format!(
+        "{GAME}var name: text = \"\" saved\nvar ok: bool = false\n\
+         scene S {{\n  ok = restore(0)\n  save(1)\n  wait 10\n}}\nstart S\n"
+    );
+    let options = RunOptions {
+        battery: Some(got),
+        save_glyphs: Some(vec!['A', '\u{10001}']),
+        ..RunOptions::default()
+    };
+    let again = battery_after(&round, &options, 1).expect("a battery after a save");
+    let image = Image::from_bytes(again);
+    let restored = image.restore(1).unwrap();
+    assert_eq!(
+        restored[0].1,
+        text_value("A\u{10001}"),
+        "the PUA code came back"
+    );
+}
+
+/// A scalar this build's glyphs lack restores as the blank, which saves
+/// back as 0x0000, as the ROM's glyph 0 does; a host that hands no glyphs
+/// keeps every scalar, which no same-build save can make differ.
+#[test]
+fn a_missing_glyph_restores_as_the_blank_and_saves_back_as_zero() {
+    let saver = format!(
+        "{GAME}var name: text = \"HEROQ\" saved\nscene S {{\n  save(0)\n  wait 10\n}}\nstart S\n"
+    );
+    let battery = battery_after(&saver, &RunOptions::default(), 1).unwrap();
+    let round = format!(
+        "{GAME}var name: text = \"\" saved\nvar ok: bool = false\n\
+         scene S {{\n  ok = restore(0)\n  save(1)\n  wait 10\n}}\nstart S\n"
+    );
+    let run = |glyphs: Option<Vec<char>>| {
+        let options = RunOptions {
+            battery: Some(battery.clone()),
+            save_glyphs: glyphs,
+            ..RunOptions::default()
+        };
+        let again = battery_after(&round, &options, 1).expect("a battery after a save");
+        Image::from_bytes(again).restore(1).unwrap()[0].1.clone()
+    };
+    // This build numbers HERO but not Q.
+    assert_eq!(
+        run(Some(vec!['H', 'E', 'R', 'O'])),
+        text_value("HERO\u{0}"),
+        "Q restored as the blank and saved as 0x0000"
+    );
+    // No glyphs handed: every scalar keeps, the record round-trips.
+    assert_eq!(run(None), text_value("HEROQ"));
+}

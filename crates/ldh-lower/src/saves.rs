@@ -24,10 +24,10 @@ fn saved(p: &ast::Program) -> impl Iterator<Item = (usize, &ast::GlobalDecl)> {
 
 /// Refuses, by name, the first `saved` var in declaration order whose type
 /// the save record cannot hold, by ldh-ir's one rule (`sav::image_len`,
-/// which the interpreter reads too; review rv165 F2): a text, which has no
-/// layout on the ROM (question 772), a ring, a handle other than a map's;
-/// before the statics, which refuse a type they keep in no slot without
-/// saying why.
+/// which the interpreter reads too; review rv165 F2): a union whose
+/// variant holds text, an array of text, an actor reference, a ring, a
+/// handle other than a map's; before the statics, which refuse a type
+/// they keep in no slot without saying why.
 pub(crate) fn refuse_unsaveable(m: &Model<'_>) -> Result<(), LowerError> {
     for (_, g) in saved(m.p) {
         if let Err(why) = sav::image_len(m.p, &g.ty) {
@@ -40,16 +40,42 @@ pub(crate) fn refuse_unsaveable(m: &Model<'_>) -> Result<(), LowerError> {
     Ok(())
 }
 
+/// Refuses two glyphs whose save codes collide (ldh-ir `sav::glyph_code`,
+/// question 996 (a)): the game font's glyphs are the table the ROM's
+/// save code maps its numbers through, and one code for two of them
+/// would restore one as the other. The collision is a property of the
+/// source — a scalar past the BMP and another 6400 scalars from it, or a
+/// Private Use char such a scalar's code lands on — so no one literal is
+/// at fault.
+pub(crate) fn check_codes(font: &[char]) -> Result<(), LowerError> {
+    let mut seen: std::collections::HashMap<u16, char> = std::collections::HashMap::new();
+    for &c in font {
+        let code = sav::glyph_code(&ldh_ir::ast::Glyph::Char(c));
+        if let Some(&other) = seen.get(&code) {
+            let _ = other;
+            return Err(LowerError::Unsupported {
+                what: "two glyphs the save record spells alike (05 ▸ Save/SRAM)".into(),
+                at: String::new(),
+            });
+        }
+        seen.insert(code, c);
+    }
+    Ok(())
+}
+
 /// Places the save routines' working words ([`lir::SAVE_WORDS`]) at
 /// `end`, where some code saves, restores or asks `has_save`, past the
 /// state, the write queue and the text waits, as they keep WRAM (Errata
-/// 298: in HRAM they passed its 127 bytes beside the other kernels'); the
-/// end of what it placed.
+/// 298: in HRAM they passed its 127 bytes beside the other kernels'); and
+/// the glyph scratch a saved text's showing reads through its descriptor
+/// (question 996 (a)), when the saved set holds text. The end of what it
+/// placed.
 pub(crate) fn place_words(
     code: &[ScriptCode],
     profile: &ldh_target::Profile,
     symbols: &mut Vec<lir::Symbol>,
     end: u16,
+    text: bool,
 ) -> Result<u16, LowerError> {
     let saves = code
         .iter()
@@ -64,7 +90,8 @@ pub(crate) fn place_words(
     if !saves {
         return Ok(end);
     }
-    let new_end = u32::from(end) + u32::from(lir::SAVE_WORDS_BYTES);
+    let bytes = lir::SAVE_WORDS_BYTES + u16::from(text) * lir::SAV_TEXT_BYTES;
+    let new_end = u32::from(end) + u32::from(bytes);
     // One side of WRAM's second 4 KB, as the queue keeps (glyphs.rs).
     let half = u32::from(profile.wram.start() + profile.wram.len() / 2);
     let at = if u32::from(end) < half && new_end > half {
@@ -72,7 +99,7 @@ pub(crate) fn place_words(
     } else {
         u32::from(end)
     };
-    let new_end = at + u32::from(lir::SAVE_WORDS_BYTES);
+    let new_end = at + u32::from(bytes);
     if new_end + u32::from(profile.stack_bytes) > u32::from(profile.wram.end()) + 1 {
         return Err(LowerError::Unsupported {
             what: "a program whose state, write queue and save words overrun WRAM".into(),
@@ -84,11 +111,20 @@ pub(crate) fn place_words(
         address: at as u16,
         bytes: lir::SAVE_WORDS_BYTES,
     });
+    if text {
+        symbols.push(lir::Symbol {
+            name: lir::SAV_TEXT.into(),
+            address: u16::try_from(at + u32::from(lir::SAVE_WORDS_BYTES))
+                .expect("the placement checked it fits"),
+            bytes: lir::SAV_TEXT_BYTES,
+        });
+    }
     Ok(new_end as u16)
 }
 
 /// The save record of a program that declares save RAM: each `saved`
-/// var's tag and WRAM bytes, and the slots their records make.
+/// var's tag, its WRAM image's segments and its record's bytes, and the
+/// slots their records make.
 pub(crate) fn saves(m: &Model<'_>, statics: &Statics) -> Result<Option<lir::Saves>, LowerError> {
     let Some(sram) = m.p.game.as_ref().and_then(|g| g.sram) else {
         return Ok(None);
@@ -106,20 +142,36 @@ pub(crate) fn saves(m: &Model<'_>, statics: &Statics) -> Result<Option<lir::Save
                 at: m.at(&g.origin),
             });
         }
-        // The WRAM copy is the record's value: its bytes are the format's.
-        let bytes = crate::composite::size(&slot.leaves);
-        if sav::image_len(m.p, &g.ty) != Ok(bytes) {
-            return Err(LowerError::Internal(format!(
-                "`saved` var {} takes {bytes} bytes in WRAM, not its record's {:?}",
-                g.name,
-                sav::image_len(m.p, &g.ty)
-            )));
-        }
-        vars.push(lir::SavedVar {
+        // The var's WRAM image in segments: raw byte runs copied as they
+        // are, and text leaves, whose record is their glyphs' codes
+        // (question 996 (a)). No text leaf, and the record's value is
+        // the WRAM bytes whole.
+        let segs = crate::composite::save_segs(&slot.leaves);
+        let record = sav::image_len(m.p, &g.ty)
+            .map_err(|_| LowerError::Internal("an unsaved var in the record".into()))?;
+        let var = lir::SavedVar {
             tag,
             address: slot.offset,
-            bytes,
-        });
+            bytes: record,
+            segs,
+        };
+        if var.segs.is_empty() {
+            // The WRAM copy is the record's value: its bytes are the
+            // format's.
+            let bytes = crate::composite::size(&slot.leaves);
+            if var.bytes != bytes {
+                return Err(LowerError::Internal(format!(
+                    "`saved` var {} takes {bytes} bytes in WRAM, not its record's {}",
+                    g.name, var.bytes
+                )));
+            }
+        } else if lir::Saves::wram_bytes(&var) != crate::composite::size(&slot.leaves) {
+            return Err(LowerError::Internal(format!(
+                "`saved` var {}'s segments do not cover its WRAM image",
+                g.name
+            )));
+        }
+        vars.push(var);
     }
     let lens: Vec<u16> = vars.iter().map(|v| v.bytes).collect();
     // `game { save_slots: N }` fixes the count (rulings ▸ Hundred-ninth

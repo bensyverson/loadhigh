@@ -183,7 +183,7 @@ impl<'a> Interp<'a> {
             rng.push(s);
         }
         let mut world = blank_world(&model, start, rng, options.step_budget);
-        world.sram = save::Battery::given(options.battery.clone());
+        world.sram = save::Battery::given(options.battery.clone(), options.save_glyphs.clone());
         Ok(Interp { model, world })
     }
 

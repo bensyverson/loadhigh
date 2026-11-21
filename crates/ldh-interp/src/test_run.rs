@@ -296,6 +296,7 @@ fn one<'a>(
         rand_seed: None,
         step_budget,
         battery: None,
+        save_glyphs: None,
     };
     // A copy, so a power-on that stops loses none of the earlier tests'.
     let interp = Interp::ready(checked, &start).and_then(|mut i| {

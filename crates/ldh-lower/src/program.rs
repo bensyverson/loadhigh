@@ -56,6 +56,9 @@ fn lower_once(
         Some((p, walks)) => Model::over(checked, p, walks)?,
         None => Model::new(checked)?,
     };
+    // The wide text leaves (question 996 (a)): every type a saved var
+    // reaches that holds text.
+    crate::composite::set_wide(m.p);
     crate::saves::refuse_unsaveable(&m)?;
     crate::seamless::refuse_unbuilt(&m)?;
     let target = m.p.game.as_ref().map_or(ast::Target::Dmg, |g| g.target);
@@ -462,6 +465,12 @@ fn lower_once(
         font,
         runs: mut fonts,
     } = crate::glyphs::number(&literals, &code, game_font, &declared)?;
+    // The game font's glyphs are the save table's (question 996 (a)):
+    // two whose codes collide would restore one as the other.
+    let game_len = fonts
+        .first()
+        .map_or(font.len(), |r: &ldh_ir::lir::FontRun| usize::from(r.len));
+    crate::saves::check_codes(&font[..game_len])?;
     crate::glyphs::tiles(&mut fonts, &font, font_art);
     // A variable font's owned tiles, right after the glyphs, so a program
     // with none places every later tile where it did (var_says.rs).
@@ -490,12 +499,25 @@ fn lower_once(
         || crate::raster::any(&m)
         // `bg.pal` publishes BGP with the frame, as a camera's scroll does.
         || crate::bg_pal::any(&m);
-    let (queue, end) = crate::glyphs::queue(&code, profile, &mut symbols, end, draws)?;
+    let (queue, end) = crate::glyphs::queue(
+        &code,
+        profile,
+        &mut symbols,
+        end,
+        draws,
+        crate::composite::saved_holds_text(m.p),
+    )?;
     let end = crate::sprites::shadow_oam(sprites.as_ref(), profile, &mut symbols, end)?;
     crate::sprite_cycle::attach(&m, &statics, sprites.as_ref(), &mut scenes)?;
     let end = crate::sprite_cycle::place(&scenes, &mut symbols, end);
     let end = crate::text_waits::place(&mut literals.waits, profile, &mut symbols, end)?;
-    let end = crate::saves::place_words(&code, profile, &mut symbols, end)?;
+    let end = crate::saves::place_words(
+        &code,
+        profile,
+        &mut symbols,
+        end,
+        crate::composite::saved_holds_text(m.p),
+    )?;
     let end = if crate::raster::any(&m) {
         let scenes = (0..m.scenes.len())
             .map(|s| crate::raster::schedule(&m, s))

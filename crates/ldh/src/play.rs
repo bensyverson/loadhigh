@@ -73,6 +73,7 @@ fn play(a: &PlayArgs, record_each: bool) -> Result<Played, CliError> {
         rand_seed: a.rand_seed,
         step_budget: a.step_budget.unwrap_or(STEPS_PER_TICK),
         battery: None,
+        save_glyphs: None,
     };
     let input = Input {
         ticks: logic_ticks,

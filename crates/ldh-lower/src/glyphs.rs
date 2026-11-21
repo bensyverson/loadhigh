@@ -268,13 +268,17 @@ fn ops(code: &[ScriptCode]) -> impl Iterator<Item = &Op> {
 /// camera, whose publication carries SCX and SCY; a scene's map, drawn at
 /// the display-off scene start the queue's layer stands in for, 04 §7 ▸
 /// Scene start), its bytes added to `symbols` from `end` on; returns it
-/// and the new end.
+/// and the new end. A program whose saved set holds text links it too:
+/// its save code shows a stored value a wide text place holds
+/// (question 996 (a); textstore.asm's TextShowTop, whose words the queue
+/// carries).
 pub(crate) fn queue(
     code: &[ScriptCode],
     profile: &Profile,
     symbols: &mut Vec<Symbol>,
     end: u16,
     draws: bool,
+    saved_text: bool,
 ) -> Result<(Option<WriteQueue>, u16), LowerError> {
     // A cut's arming and its between-ticks path are the queue's layer's
     // (ldh-gb cuts.rs), in a program that draws nothing too.
@@ -284,6 +288,7 @@ pub(crate) fn queue(
         .any(|b| matches!(b.term, Term::WaitBetween { .. }));
     if !draws
         && !cuts
+        && !saved_text
         && !ops(code).any(|op| {
             matches!(
                 op,

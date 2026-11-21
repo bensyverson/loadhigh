@@ -9,8 +9,16 @@ use serde::{Deserialize, Serialize};
 /// ldh-gb's saves.asm names a byte at a time (patterns.md Errata 298).
 pub const SAVE_WORDS: &str = "wSavWords";
 /// Its bytes: the slot, the table entry, the vars left, the stride, the
-/// slot's end and the record's length.
-pub const SAVE_WORDS_BYTES: u16 = 10;
+/// slot's end, the record's length, the segment list and the WRAM
+/// cursor.
+pub const SAVE_WORDS_BYTES: u16 = 14;
+/// The memory symbol of the save code's glyph scratch (question 996
+/// (a)): a stored value a wide text place holds is shown into it, then
+/// its glyphs mapped to the record's scalars.
+pub const SAV_TEXT: &str = "wSavText";
+/// Its bytes: the most glyphs a text shows (ldh-tables
+/// MAX_TEXT_GLYPHS).
+pub const SAV_TEXT_BYTES: u16 = ldh_tables::MAX_TEXT_GLYPHS;
 
 /// The program's `saved` vars and their slots.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,13 +33,33 @@ pub struct Saves {
     pub vars: Vec<SavedVar>,
 }
 
-/// A `saved` var's record: its tag ([`crate::sav::tag`]), and where its
-/// layout image lies in WRAM.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// A `saved` var's record: its tag ([`crate::sav::tag`]), where its WRAM
+/// image lies, its record value's bytes, and how its WRAM image's bytes
+/// turn into them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedVar {
     pub tag: u16,
     pub address: u16,
+    /// The var's record value's bytes ([`crate::sav::image_len`]): its
+    /// WRAM image's, except a text leaf's, which is its glyphs' codes.
     pub bytes: u16,
+    /// The var's WRAM image in order: raw byte runs, copied as they are,
+    /// and text leaves, which save and restore through the build's glyph
+    /// table (ldh-gb saves.asm). Empty for a var whose record value is
+    /// its WRAM image whole.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub segs: Vec<VarSeg>,
+}
+
+/// One stretch of a `saved` var's WRAM image.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VarSeg {
+    /// `len` bytes at `off` past the var's address, copied as they are.
+    Raw { off: u16, len: u16 },
+    /// A text leaf at `off`: a descriptor, a count and 128 glyph numbers,
+    /// whose record is its glyphs' codes ([`crate::sav::glyph_code`]).
+    Text { off: u16 },
 }
 
 impl Saves {
@@ -41,5 +69,16 @@ impl Saves {
             slots: self.slots,
             stride: self.stride,
         }
+    }
+
+    /// The bytes the var's WRAM image takes, its segments' sum.
+    pub fn wram_bytes(v: &SavedVar) -> u16 {
+        v.segs.iter().fold(0, |at, s| {
+            at + match s {
+                VarSeg::Raw { len, .. } => *len,
+                // A descriptor, a count and 128 glyphs.
+                VarSeg::Text { .. } => 131,
+            }
+        })
     }
 }

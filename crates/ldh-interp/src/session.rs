@@ -32,6 +32,12 @@ pub struct RunOptions {
     /// The save memory at power-on, a `.sav` image (05 ▸ Save/SRAM), as a
     /// battery keeps it; None for none.
     pub battery: Option<Vec<u8>>,
+    /// The glyphs this build numbers, as the lowering numbered them
+    /// (09 ▸ Subsetting), handed by a host that lowered the program: a
+    /// restore maps a saved text's scalars back through their codes
+    /// (05 ▸ Save/SRAM). None keeps every scalar, which no same-build
+    /// save can make differ.
+    pub save_glyphs: Option<Vec<char>>,
 }
 
 impl Default for RunOptions {
@@ -41,6 +47,7 @@ impl Default for RunOptions {
             rand_seed: None,
             step_budget: STEPS_PER_TICK,
             battery: None,
+            save_glyphs: None,
         }
     }
 }

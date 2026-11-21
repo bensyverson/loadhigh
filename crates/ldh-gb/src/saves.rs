@@ -4,7 +4,9 @@
 //! ROM. The format is ldh-ir's (sav.rs), which the interpreter's save
 //! memory holds too.
 
-use ldh_ir::lir::{Op, Operand, Program, SAVE_WORDS, SAVE_WORDS_BYTES, Saves};
+use ldh_ir::lir::{
+    Op, Operand, Program, SAV_TEXT_BYTES, SAVE_WORDS, SAVE_WORDS_BYTES, SavedVar, Saves, VarSeg,
+};
 use ldh_ir::sav;
 
 use crate::EmitError;
@@ -59,6 +61,17 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     a.op(format!("DEF SAV_ID EQU {}", sav::MAGIC.len() + 1));
     a.op(format!("DEF SAV_BANK EQU {}", hex(sav::BANK as u16)));
     a.op(format!("DEF SAV_SEED EQU {}", hex(sav::CHECKSUM_SEED)));
+    // A text leaf's record and glyph table (question 996 (a)): the glyphs
+    // descriptor, whose copies a wide text place's run is, is the first
+    // descriptor when the program's saved set holds text; the table holds
+    // the game font's glyphs, entry 0 the blank.
+    if s.vars.iter().any(|v| !v.segs.is_empty()) {
+        a.op(format!("DEF SAV_TEXT_RECORD EQU {}", sav::TEXT_RECORD));
+        a.op("DEF SAV_TEXT_DESC EQU 1");
+        a.op(format!("DEF SAV_TEXT_CAP EQU {}", sav::TEXT_CAP));
+        a.op(format!("DEF SAV_TEXT_BYTES EQU {}", SAV_TEXT_BYTES));
+        a.op(format!("DEF SAV_GLYPHS_N EQU {}", game_glyphs(p).len() + 1));
+    }
     let words = p
         .memory
         .symbol(SAVE_WORDS)
@@ -74,17 +87,22 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
 }
 
 /// saves.asm's words in [`SAVE_WORDS`], in order, and their bytes.
-const WORDS: [(&str, u16); 6] = [
+const WORDS: [(&str, u16); 8] = [
     ("wSavSlot", 1),
     ("wSavTab", 2),
     ("wSavLeft", 1),
     ("wSavStride", 2),
     ("wSavEnd", 2),
     ("wSavLen", 2),
+    ("wSavSeg", 2),
+    ("wSavWr", 2),
 ];
 
-/// This build's header bytes (`SaveHeader`) and each var's entry
-/// (`SaveTable`: dw tag, dw bytes, dw WRAM address).
+/// This build's header bytes (`SaveHeader`), each var's entry
+/// (`SaveTable`: dw tag, dw record bytes, dw WRAM address, dw segments)
+/// and each var's segments (`SaveSegs`: db kind, dw len — 0 a raw run of
+/// len bytes, 1 a text leaf — ended with $FF; 0 in the entry's last word
+/// when the record's value is the WRAM image whole).
 pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
     if !any(p) {
         return Ok(());
@@ -100,15 +118,59 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
         .collect();
     a.op(format!("db {}", header.join(", ")));
     a.label("SaveTable:");
-    for v in &s.vars {
+    // The seg lists come after the table's rows, which the restore walks
+    // contiguously (saves.asm ▸ .find).
+    let mut lists: Vec<(usize, &SavedVar)> = Vec::new();
+    for (i, v) in s.vars.iter().enumerate() {
+        let segs = if v.segs.is_empty() {
+            "0".to_owned()
+        } else {
+            lists.push((i, v));
+            format!("SaveSegs_{i}")
+        };
         a.op(format!(
-            "dw {}, {}, {}",
-            hex(v.tag),
+            "dw {}, {}, {}, {}",
             hex(v.bytes),
-            hex(v.address)
+            hex(v.tag),
+            hex(v.address),
+            segs
         ));
     }
+    for (i, v) in lists {
+        a.label(format!("SaveSegs_{i}:"));
+        for seg in &v.segs {
+            let (kind, len) = match seg {
+                VarSeg::Raw { len, .. } => (0, *len),
+                // A descriptor, a count and 128 glyph numbers.
+                VarSeg::Text { .. } => (1, 131),
+            };
+            a.op(format!("db {kind}, LOW({}), HIGH({})", hex(len), hex(len)));
+        }
+        a.op("db $FF");
+    }
+    // The glyph table (question 996 (a)): the game font's glyphs, two
+    // bytes each, entry n the code of glyph number n — entry 0 the blank,
+    // which a scalar the build's glyphs lack restores as. Bank 1, which
+    // both cartridge layouts map with nothing switched, so ROM0's save
+    // code reads it (06 ▸ Banking).
+    if s.vars.iter().any(|v| !v.segs.is_empty()) {
+        a.section(file, 1, "save glyph table", crate::rom0::BANK1);
+        a.label("SavGlyphs:");
+        a.op("dw $0000");
+        for &c in game_glyphs(p) {
+            let code = ldh_ir::sav::glyph_code(&ldh_ir::ast::Glyph::Char(c));
+            a.op(format!("dw {}", hex(code)));
+        }
+    }
     Ok(())
+}
+
+/// The glyphs the game font numbers, this build's save table's (09 ▸
+/// Subsetting: the game font's run, or every used glyph when no font is
+/// declared).
+fn game_glyphs(p: &Program) -> &[char] {
+    let game_len = p.fonts.first().map_or(p.font.len(), |r| usize::from(r.len));
+    &p.font[..game_len]
 }
 
 /// `save(slot)`.

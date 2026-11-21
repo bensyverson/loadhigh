@@ -177,9 +177,18 @@ impl Lower<'_> {
                 self.variant_parts(e, *variant, payload)
             }
             ExprKind::Record { fields, .. } => {
+                // A marked record's text fields are wide (question 996
+                // (a)): their values are built at a wide staging value,
+                // so a store of the record copies every place's bytes
+                // alike. A nested record's own marking decides below it.
+                let wide = crate::composite::is_wide(&e.ty);
                 let mut out = Vec::new();
                 for f in fields {
-                    out.extend(self.parts(f)?);
+                    if wide && f.ty == ast::Type::Text {
+                        out.extend(self.text_parts_wide(f)?);
+                    } else {
+                        out.extend(self.parts(f)?);
+                    }
                 }
                 Ok(out)
             }
@@ -275,6 +284,32 @@ impl Lower<'_> {
             Some(c) => self.call_ret(o, c)?,
             None => self.parts(value)?,
         };
+        // A text stored between places of different widths (question 996
+        // (a)): a wide place's 129 copy bytes hold a glyph run's room, and
+        // the value's own bytes are its head, copied as they are — the
+        // place's descriptor decides how it is read, its own or the
+        // glyphs descriptor a restore sets. Into a narrow place from a
+        // wide one, whose run cannot fit, the store is refused.
+        if place.ty == ast::Type::Text && dst.len() != src.len() {
+            if self.wide_text_place(place) {
+                for (d, s) in dst.iter().zip(&src) {
+                    if d != s {
+                        self.op(
+                            o,
+                            Op::Copy {
+                                dst: d.clone(),
+                                src: s.clone(),
+                            },
+                        );
+                    }
+                }
+                return Ok(());
+            }
+            return Err(self.unsupported(
+                "a saved text's glyphs into a narrower text place (05 ▸ Save/SRAM)",
+                o,
+            ));
+        }
         if dst.len() != src.len() {
             return Err(LowerError::Internal(format!(
                 "a copy of {} leaves into {}",
@@ -303,6 +338,27 @@ impl Lower<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Whether the text place `p`'s leaves are wide (question 996 (a)):
+    /// a field of a record or union a saved var's type reaches, or a
+    /// `saved` var's own place.
+    fn wide_text_place(&self, p: &ast::Place) -> bool {
+        match p.segs.last() {
+            Some(ast::PlaceSeg::Field { base_ty, .. }) => crate::composite::is_wide(base_ty),
+            // An element of a bare text array: no saved var holds one
+            // (the format refuses it), so it is narrow.
+            Some(_) => false,
+            None => match &p.base {
+                ast::PlaceBase::Name(Name::Global(g)) => {
+                    let d = &self.m.p.globals[g.index()];
+                    d.saved
+                        && d.mutability == ast::Mutability::Var
+                        && crate::composite::holds_text(self.m.p, &d.ty)
+                }
+                _ => false,
+            },
+        }
     }
 
     /// `let x = value` for a record or vector: each leaf copied into a

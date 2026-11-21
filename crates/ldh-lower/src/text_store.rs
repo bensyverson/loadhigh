@@ -19,6 +19,7 @@ use ldh_tables::Scalar;
 
 use crate::LowerError;
 use crate::code::Lower;
+use crate::composite::any_wide;
 use crate::text::Literals;
 
 thread_local! {
@@ -48,9 +49,16 @@ pub(crate) fn copy_bytes() -> u16 {
     COPY.with(Cell::get)
 }
 
-/// A text value's bytes.
+/// A text value's bytes: its copies' where the program has no wide text
+/// leaf, else the wide value's 131 (a descriptor, a count and 128 glyph
+/// numbers), which a narrow value's bytes are the head of.
 pub(crate) fn text_bytes() -> u16 {
-    2 + copy_bytes()
+    let wide = 1 + ldh_ir::lir::GLYPH_COPY;
+    2 + if any_wide() {
+        wide.max(copy_bytes())
+    } else {
+        copy_bytes()
+    }
 }
 
 /// How this lowering lays text out: the copies' bytes, and whether the
@@ -444,6 +452,34 @@ impl<'a> Lower<'a> {
         Ok(abs(stage, &lv))
     }
 
+    /// The text value `e` builds as the leaves of a wide text place (a
+    /// marked record's field, question 996 (a)): the narrow value
+    /// [`Self::text_parts`] builds, its bytes copied into a wide staging
+    /// value whose 129 copy bytes hold a glyph run's room. A store of it
+    /// copies the whole 131 bytes, and the place's descriptor decides how
+    /// it is read: the value's own, or the glyphs descriptor when a
+    /// restored run sits there.
+    pub(crate) fn text_parts_wide(&mut self, e: &ast::Expr) -> Result<Vec<Operand>, LowerError> {
+        let o = &e.origin;
+        let narrow = self.text_parts(e)?;
+        let stage = self.text_stage(o)?;
+        let lv = crate::composite::leaves_saved(self.m.p, &ast::Type::Text, self.m.refs)
+            .ok_or_else(|| LowerError::Internal("a wide text with no leaves".into()))?;
+        let wide = abs(stage, &lv);
+        for (d, s) in wide.iter().zip(&narrow) {
+            if d != s {
+                self.op(
+                    o,
+                    Op::Copy {
+                        dst: d.clone(),
+                        src: s.clone(),
+                    },
+                );
+            }
+        }
+        Ok(wide)
+    }
+
     /// The next staging value's address.
     fn text_stage(&mut self, o: &Origin) -> Result<u16, LowerError> {
         let k = self.literals.stage;
@@ -476,17 +512,31 @@ impl<'a> Lower<'a> {
         };
         let lv = crate::composite::leaves(self.m.p, &ast::Type::Text, self.m.refs)
             .ok_or_else(|| LowerError::Internal("text with no leaves".into()))?;
-        if let Some(Operand::Abs { address, .. }) = parts.first()
-            && parts.len() == lv.len()
-            && lv
-                .iter()
-                .zip(&parts)
-                .all(|(l, p)| matches!(p, Operand::Abs { address: a, .. } if *a == address + l.rel))
-        {
+        // A wide text place is a text value as it is: its descriptor then
+        // its 129 copy bytes (question 996 (a)), which textstore.asm
+        // shows through either descriptor the place holds.
+        let wide = crate::composite::leaves_saved(self.m.p, &ast::Type::Text, self.m.refs);
+        let at_place = |l: &[crate::composite::Leaf]| {
+            parts.first().is_some_and(|p| {
+                matches!(p, Operand::Abs { address, .. } if l.iter().zip(&parts).all(|(leaf, p)| {
+                    matches!(p, Operand::Abs { address: a, .. } if *a == address + leaf.rel)
+                }))
+            }) && parts.len() == l.len()
+        };
+        if at_place(&lv) || wide.as_ref().is_some_and(|w| at_place(w)) {
+            let Some(Operand::Abs { address, .. }) = parts.first() else {
+                unreachable!("at_place checked it");
+            };
             return Ok(*address);
         }
+        // A staging copy of whichever shape the value has, so an indexed
+        // wide place's run reaches the copy whole.
+        let shape = match wide.as_ref() {
+            Some(w) if parts.len() == w.len() => w,
+            _ => &lv,
+        };
         let stage = self.text_stage(o)?;
-        for (d, s) in abs(stage, &lv).into_iter().zip(parts) {
+        for (d, s) in abs(stage, shape).into_iter().zip(parts) {
             self.op(o, Op::Copy { dst: d, src: s });
         }
         Ok(stage)

@@ -160,7 +160,15 @@ fn shows_stored(p: &Program) -> bool {
     // or a start value's text in a game that only saves them). Nor does
     // one whose code shows none and copies none: a picked say's texts,
     // laid out at compile time, keep no descriptor (06 Revision 1235).
+    // A saved var holding text shows one too: the save code reads the
+    // place through its descriptor when a stored value sits there
+    // (question 996 (a); ldh-gb saves.asm ▸ SavTextIn).
+    let saved_text = p
+        .saves
+        .as_ref()
+        .is_some_and(|s| s.vars.iter().any(|v| !v.segs.is_empty()));
     let copies = || ops(p).any(|op| matches!(op, Op::TextCopy { .. }));
-    p.queue.is_some() && !p.text_descs.is_empty() && copies()
+    saved_text
+        || p.queue.is_some() && !p.text_descs.is_empty() && copies()
         || pieces(p).any(|x| matches!(x, TextPiece::Stored { .. } | TextPiece::Name { .. }))
 }

@@ -15,6 +15,17 @@
 //! that adds or removes a `saved` var keeps the others' saves, and a var
 //! whose type changed is never read as its new type.
 //!
+//! A text's value bytes are not its WRAM copy's: they are a count and up
+//! to [`TEXT_CAP`] Unicode scalars, two bytes each ([`glyph_code`]), the
+//! BMP, zero-padded to [`TEXT_RECORD`] bytes, and its type form spells
+//! the capacity (`text128`), so a change to the record's shape gives the
+//! var another tag (question 996 (a)). The scalars are the glyphs the
+//! text shows when saved, its holes read then (question 772 (b)); on the
+//! ROM the place's own glyphs map through the build's glyph table, and
+//! the interpreter writes its value's glyphs as their codes with no
+//! table at all, so a save made by one build restores in another, a
+//! scalar the build's glyphs lack restoring as a blank on both executors.
+//!
 //! The layout is the build's: under `game { save_slots: N }` the stride
 //! is what of the first bank the header leaves divided by N, so a rebuild
 //! that keeps N keeps every slot where it was (rulings ▸ Hundred-ninth
@@ -38,7 +49,7 @@
 
 use std::ops::Range;
 
-use crate::ast::{AssetData, AssetKind, Program, Type};
+use crate::ast::{AssetData, AssetKind, Glyph, Program, Type};
 
 mod saveable;
 pub use saveable::{Unsaveable, handle_map, image_len, map_handle};
@@ -63,6 +74,49 @@ pub const RECORD_HEAD: u16 = 4;
 /// The checksum's starting value, so a slot of zero bytes does not sum
 /// to zero.
 pub const CHECKSUM_SEED: u16 = 0x4C48;
+/// The most scalars a saved text's record holds (question 996 (a)): the
+/// BMP's two bytes each, a fixed capacity so a slot's layout does not
+/// move with a name's length. The same bound as a stored template's
+/// copied glyphs (`lir::GLYPH_COPY`), the most a text's showing writes.
+pub const TEXT_CAP: u16 = 128;
+/// A saved text's record value: a count and [`TEXT_CAP`] two-byte
+/// scalars, zero-padded past the count.
+pub const TEXT_RECORD: u16 = 1 + 2 * TEXT_CAP;
+/// The Private Use block's first code, which a glyph the BMP cannot
+/// spell takes (a char past U+FFFF, a named glyph): question 996's
+/// applied call, so a save never refuses such a glyph.
+pub const PUA_FIRST: u32 = 0xE000;
+/// The Private Use block's codes.
+pub const PUA_CODES: u32 = 0x1900;
+
+/// A glyph's two bytes in a saved text's record: a char's own code point
+/// while it is of the BMP, else a Private Use code — a char past U+FFFF
+/// by `0xE000 + (c − 0x10000) mod 6400`, a named glyph by a fold of its
+/// name into the same block — a pure function of the glyph, so the
+/// interpreter writes the same bytes the ROM's glyph table maps its
+/// numbers to without knowing the numbering. A build refuses two glyphs
+/// whose codes collide (ldh-lower saves.rs). The blank,
+/// [`BLANK_GLYPH`], saves as 0, as the ROM's glyph 0 does.
+pub fn glyph_code(g: &Glyph) -> u16 {
+    let pua = |x: u32| (PUA_FIRST + (x % PUA_CODES)) as u16;
+    match g {
+        Glyph::Char(c) => match u32::from(*c) {
+            n if n <= 0xFFFF => n as u16,
+            n => pua(n - 0x10000),
+        },
+        Glyph::Named(name) => {
+            let mut h: u32 = PUA_CODES;
+            for b in name.bytes() {
+                h = (h ^ u32::from(b)).wrapping_mul(0x0100_0193);
+            }
+            pua(h)
+        }
+    }
+}
+
+/// What a scalar this build's glyphs lack restores as, on both executors
+/// (question 996 (a)): a blank, which saves back as 0x0000.
+pub const BLANK_GLYPH: char = '\u{0}';
 
 /// A `saved` var's tag: FNV-1a over its name, `:` and its type's form
 /// ([`type_form`]), folded to 16 bits; never [`END`].
@@ -85,10 +139,13 @@ pub fn tag(name: &str, form: &str) -> u16 {
 /// A type's form for its tag: as an annotation writes it, with a record's
 /// fields (`Name{a:u8,b:fx}`), an enum's members (`Name(a,b)`) and a union's
 /// variants and payloads (`Name(A,B{x:u8})`) spelled out, so a change to
-/// any changes the tag.
+/// any changes the tag. A text's form spells its record's capacity
+/// (`text128`, question 996 (a)), so a change to the record's shape gives
+/// a var of it another tag.
 pub fn type_form(p: &Program, t: &Type) -> String {
     let printer = crate::ast::Printer::new(p);
     match t {
+        Type::Text => format!("text{TEXT_CAP}"),
         Type::Record(id) => {
             let d = &p.records[id.index()];
             let fields: Vec<String> = d

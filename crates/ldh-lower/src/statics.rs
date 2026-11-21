@@ -268,6 +268,14 @@ impl Statics {
                 unsupported(&what, o)
             })
         };
+        // [`leaves_of`] for a `saved` var's own place, its text leaves
+        // wide (question 996 (a)).
+        let leaves_of_saved = |t: &ast::Type, what: &str, o: &ast::Origin| {
+            crate::composite::leaves_saved(p, t, m.refs).ok_or_else(|| {
+                let what = format!("{what} holding {}", crate::naming::unlaid(p, t, m.refs));
+                unsupported(&what, o)
+            })
+        };
         // The LIR fields of a slot, one a leaf, named by the field's path,
         // then the trace's view of each union payload field in it, by the
         // tag it waits on (composite.rs ▸ views).
@@ -395,7 +403,14 @@ impl Statics {
         let power_on = crate::power_on::PowerOn::of(m);
         for &g in &m.vars {
             let d = &p.globals[g.index()];
-            let leaves = leaves_of(&d.ty, "a `var`", &d.origin)?;
+            // A `saved` var's own place holds a restored text's run whole
+            // (question 996 (a)), so its text leaves are wide however its
+            // type names them.
+            let leaves = if d.saved {
+                leaves_of_saved(&d.ty, "a `var`", &d.origin)?
+            } else {
+                leaves_of(&d.ty, "a `var`", &d.origin)?
+            };
             let offset = word(format!("wVar_{}", d.name), size(&leaves), &mut at);
             if at == PAST_END {
                 return Err(overrun());
