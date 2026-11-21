@@ -79,6 +79,7 @@ mod mixed_types;
 mod narrowing;
 mod nearest;
 pub mod nfc;
+mod no_return;
 mod none_operand;
 mod operand_ifs;
 mod optional_chain;
@@ -316,6 +317,12 @@ fn core_typing(
     };
     let e = core_lang::elaborate(program.files, &program.symbols, today);
     diagnostics.extend(held_checks(program, &e.program, actor_uses));
+    // A refused result type is its error's alone, before the merge drops any.
+    no_return::beside_refused_results(
+        program.files,
+        &mut diagnostics,
+        &[&e.diags, &e.earlier, &e.sole, &e.kept],
+    );
     let mut diagnostics = owners::merge(diagnostics, e.diags, e.earlier, e.sole, e.kept);
     // On the typed AST, which alone holds every saved var's type.
     diagnostics.extend(saved_tags::check(program, &e.program));

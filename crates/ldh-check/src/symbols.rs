@@ -96,6 +96,12 @@ impl<'a> KindSig<'a> {
         !self.pools.is_empty()
     }
 
+    /// Whether the kind has member `m`: a field of its own or the root
+    /// `Actor`'s, as the elaborator finds one (elab/fields.rs).
+    pub fn has_member(&self, m: &str) -> bool {
+        crate::builtins::ACTOR_FIELDS.contains(&m) || self.fields.iter().any(|f| f.name == m)
+    }
+
     /// The pool a message names for the kind: its first declared.
     pub fn named_pool(&self) -> Option<&'a str> {
         self.pools.first().copied()

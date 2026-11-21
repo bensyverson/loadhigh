@@ -52,6 +52,7 @@ ldh help <CODE> shows one code's page:
   D-LET-REASSIGNED                 error    {name} is a let constant; this assigns it
   D-LET-REFUTABLE                  error    let {pattern} = {value} may not match; a let pattern without else must match every value
   D-ELSE-MUST-LEAVE                error    the else block of {form} reaches its end; it must leave
+  D-NO-RETURN                      error    {kind} {name} returns {ty} but can reach its end at :{line} without return
   D-SCENE-NOT-CURRENT              error    {actor} can be spawned in {scene}, where {field} does not exist
   D-PROTOCOL-FIELD-READONLY        error    {place} is read-only through {protocol} (declared let)
   D-TARGETS-SHAPE                  error    menu targets {list}: record {record} has no {field}: {ty} field
@@ -202,7 +203,6 @@ ldh help <CODE> shows one code's page:
   L-SAVE-WITHOUT-HAS               lint     restore({slot}) in scene {scene} at :{line} is not guarded by has_save({slot})
   L-TEXT-ON-BG-SCROLLING           lint     {stmt} on bg in scene {scene}, whose camera moves; the text scrolls away
   L-HARDCODED-MAP                  lint     {owner} passes map {map} at :{line}, where its scene's current map is meant
-  L-INEXACT-DEFAULT-FIELD          lint     field {field}: {ty} = {literal} defaults to an inexact literal; it stores {value} ({num}/256)
   L-LONG-FILE                      lint     {file} is {lines} lines; a module stays under 400
   L-UNUSED                         lint     {what} is never read
   L-WORD-WIDER-THAN-BOX            lint     say at :{line}: the word {word} is {width} px wide and the box {room}; it breaks after the last glyph that fits

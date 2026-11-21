@@ -103,7 +103,9 @@ pub use check_game::check_game;
 pub use companion::{Cmp, Companion, Measure, Observation, RomOutcome};
 pub use const_check::{constant_faults, constant_faults_within};
 pub use cycle::Cycle;
-pub use error::{DebugCheck, Limit, OPTIONAL_VALUE, OverflowOp, REFUSED, RunError, Unsupported};
+pub use error::{
+    DebugCheck, Limit, NO_RETURN, OPTIONAL_VALUE, OverflowOp, REFUSED, RunError, Unsupported,
+};
 pub use exec::STEPS_PER_TICK;
 pub use frame::Framebuffer;
 pub use raster::Bands;

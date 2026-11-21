@@ -6,7 +6,7 @@
 //! the arguments that make the templates read exactly as 08's examples. A row
 //! may add further message templates, 08's "also" wordings, each with its
 //! own example arguments; they share the remedy (rulings ▸ Twenty-fourth
-//! round 1, open question 18; more than one, Forty-ninth round 5). The test `crates/ldh-diag/tests/catalog_matches_08.rs`
+//! round 1, open question 18; more than one, Forty-ninth round 5). The test `crates/ldh-diag/tests/it/catalog_matches_08.rs`
 //! reads 08 and holds this table to it in both directions.
 //!
 //! file-length: exempt (one table, one row per diagnostic code; split, it could not be scanned or audited whole)
@@ -352,6 +352,10 @@ catalog! {
         "the else block of {form} reaches its end; it must leave",
         "end it with return, break, continue or goto",
         [("form", "guard let s = b")];
+    NoReturn = "D-NO-RETURN", Never,
+        "{kind} {name} returns {ty} but can reach its end at :{line} without return",
+        "end every path with {ret}",
+        [("kind", "proc"), ("name", "f"), ("ty", "u8"), ("line", "2"), ("ret", "a return of type u8")];
     SceneNotCurrent = "D-SCENE-NOT-CURRENT", Never,
         "{actor} can be spawned in {scene}, where {field} does not exist",
         "move the field to a program-wide var, or read it only from {owner}'s own code",
@@ -1045,10 +1049,6 @@ catalog! {
         "{owner} passes map {map} at :{line}, where its scene's current map is meant",
         "take the map as a parameter, and pass map from the scene",
         [("owner", "actor Walker"), ("map", "level1"), ("line", "153")];
-    InexactDefaultField = "L-INEXACT-DEFAULT-FIELD", Never,
-        "field {field}: {ty} = {literal} defaults to an inexact literal; it stores {value} ({num}/256)",
-        "write {value}, the value it stores",
-        [("field", "gravity"), ("ty", "fx"), ("literal", "0.3"), ("value", "0.30078125"), ("num", "77")];
     LongFile = "L-LONG-FILE", Never,
         "{file} is {lines} lines; a module stays under 400",
         "split it into modules by topic and use them",

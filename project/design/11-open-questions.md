@@ -29,3 +29,22 @@ The Hundred-fifteenth round ruled that the ROM copies a text local's or paramete
 - **(c) Keep copies out of line**: a text value holds a pointer into a pool of copied glyphs, so a text place stays small and only copies cost RAM; a larger runtime change (a pool's lifetime and reuse are new design).
 
 **Recommendation: (a)** until a real program meets the page limit or the RAM cost; then (c).
+
+### 983. What ends a path for D-NO-RETURN besides a `goto`, the trail's own `kill` and a loop with no exit? (found 2026-11-20, leaf `QQybPJ`)
+
+Rulings ▸ Hundred-twenty-first round 5 names three ways a path cannot reach a callable's end. D-NO-RETURN is built on the flow walk's judgment of what leaves, the one D-ELSE-MUST-LEAVE makes (08 Revision 1215), and two shapes fall between the ruling's words and that walk, both of which cannot fall off their end: (1) a call of a callable that always stops the trail, `proc f() -> u8 { if ok { return 1 } fail() }` with `proc fail() { goto Over }`; (2) a `repeat 3 { … }` or `for i in 0..4 { … }` (or over an array) every pass of which leaves, which surely runs a pass. Built as the conservative reading: a callable whose body holds a call or `emit` that *may* stop the trail (the effect pass's `stop_nodes`, at any depth) is not judged at all, and a loop of (2) ends the path. So (1) also leaves unjudged a callable that calls a conditional `goto` helper and falls off. D-ELSE-MUST-LEAVE still refuses both shapes in an `else` (`else { fail() }`), so the two rules part there. One shape the walk reads as completing stays judged, though it cannot fall off: `if true { return 1 }` with no `else`.
+
+- **(a) Keep the conservative reading** as built: no false refusal; a fall-off behind a may-stop call goes unreported (the interpreter stops it as a checker defect, `ldh_interp::NO_RETURN`).
+- **(b) Judge a call by whether its callee can return** (its own end or a `return` reachable, closed over its callees): a call of a callable that never returns ends the path, for D-NO-RETURN and D-ELSE-MUST-LEAVE alike, so the two rules stay one judgment and the may-stop exemption goes. A pass over the call graph, callees first.
+- **(c) Judge only the ruling's three**: a call never ends a path and every `repeat` and `for` may run no pass; `fail()` then needs a `return 0` after it, which no warning flags as unreachable.
+
+**Recommendation: (b)**, the precise rule both codes can share; (a) until a program meets it.
+
+### 984. Does D-NO-RETURN cover a `task` with a result? (found 2026-11-20, leaf `QQybPJ`)
+
+The ruling says "a proc or `fn` with a result type", and Ben's words "a proc or function with a return type". A `task` declares a result the same way (`task choose(m: party.Index) -> Action` in examples/rpg/rpg.ldh), and one that reaches its end without `return` had the same fault: `let x = await t()` bound a value of no type, which the interpreter met only later as a mistyped value. Built as (a), since it refuses nothing that cannot reach its end (08 Revision 1215); every example game and std module still checks clean.
+
+- **(a) Yes, a task is judged as a proc is**, as built.
+- **(b) No**: a task's result needs some other rule (a default value at its end), and D-NO-RETURN skips tasks.
+
+**Recommendation: (a).**

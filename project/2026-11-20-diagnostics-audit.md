@@ -374,6 +374,8 @@ The columns:
 - **L-INEXACT-DEFAULT-FIELD duplicates W-INEXACT-LITERAL** (Question 8).
 - **The leaf's numbers are stale:** 207 codes, not about 165, and 65 example pages, not 40.
 
+> **Built 2026-11-20 (leaf `QQybPJ`; 08 Revisions 1215 and 1216):** D-NO-RETURN refuses the first item, the two cascades report only the elaborator's error (crates/ldh-check/src/single_kind.rs; tests/it/audit_cascades.rs), and L-INEXACT-DEFAULT-FIELD is out of the catalog.
+
 ## Part 2: the accept-all verb, `ldh fix`
 
 **State:** crates/ldh-fix is a stub. Its `src/lib.rs` is 14 lines: a doc comment and the core-crate lint attributes, with no code. It depends on ldh-diag and ldh-lint (a stub too) and has no tests. `ldh fix .` prints `ldh: not_built: ldh fix is not built yet` and exits 2 (`target/debug/ldh fix .`). `Verb::Fix` is not in `Verb::is_built` (crates/ldh-help/src/verb.rs:100). Fixes and suggestions exist only as edits that `ldh check` prints and puts in `--json`.

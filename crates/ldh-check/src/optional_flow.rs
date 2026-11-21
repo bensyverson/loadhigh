@@ -169,6 +169,10 @@ struct Walk<'p, 'a> {
     /// Whether the walk skipped a subtree past [`MAX_NODE_DEPTH`], so a
     /// path it did not follow may leave.
     truncated: bool,
+    /// Whether a path the walk follows may in fact leave (a call or `emit`
+    /// that may stop the trail; optional_stmts.rs ▸ counted_exit): D-NO-RETURN
+    /// (no_return.rs) is then not judged (question 983).
+    may_leave_unseen: bool,
 }
 
 /// How deep the walk follows the tree. Past the checker's own guard
@@ -223,19 +227,12 @@ impl<'a> Walk<'_, 'a> {
                 } else if let Some(name) = declared(n) {
                     self.visible.declare(name.text, name.token.start);
                 }
-                if self
-                    .program
-                    .effects
-                    .wait_nodes
-                    .contains(&NodeKey::of(self.file, n))
-                {
+                let key = NodeKey::of(self.file, n);
+                let stops = self.program.effects.stop_nodes.contains(&key);
+                self.may_leave_unseen |= stops;
+                if self.program.effects.wait_nodes.contains(&key) {
                     self.waited(n);
-                } else if self
-                    .program
-                    .effects
-                    .stop_nodes
-                    .contains(&NodeKey::of(self.file, n))
-                {
+                } else if stops {
                     // A call or `emit` that may stop the trail: the
                     // statement around may be left here (review rv29 F8).
                     self.way_out(n);
@@ -484,9 +481,13 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                 out: Vec::new(),
                 depth: 0,
                 truncated: false,
+                may_leave_unseen: false,
             };
             walk.visible.open(false);
             walk.node(root);
+            if walk.state.is_some() && !walk.truncated && !walk.may_leave_unseen {
+                walk.out.extend(crate::no_return::at_end(parse, &item));
+            }
             never::settle_fixes(&mut walk.out);
             out.extend(walk.out);
         }

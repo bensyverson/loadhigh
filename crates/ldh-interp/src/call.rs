@@ -18,6 +18,13 @@ fn stopped(at: &str) -> Fault {
     Fault::Stopped(at.to_owned())
 }
 
+/// The stop for a body with a result that reached its end (D-NO-RETURN's,
+/// a checker defect); out of line, off the call's frame.
+#[inline(never)]
+pub(crate) fn no_return(at: &str) -> Fault {
+    Unsupported::new(crate::error::NO_RETURN, at).into()
+}
+
 /// How a `fn` or `proc` call ended.
 pub enum Called {
     Value(Val),
@@ -136,6 +143,7 @@ impl<'a> Exec<'_, 'a> {
                 &Storage::of_type(&decl.returns, self.model.typed, at)?,
                 at,
             )?)),
+            Outcome::Done if decl.returns != Type::Unit => Err(no_return(at)),
             Outcome::Returned(_) | Outcome::Done => Ok(Called::Value(Val::Unit)),
             Outcome::Stopped => Ok(Called::Stopped),
             Outcome::Waiting(_) | Outcome::Break | Outcome::Continue => {

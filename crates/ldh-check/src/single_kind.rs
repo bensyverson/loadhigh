@@ -7,10 +7,12 @@
 //! its right, an `if` value's condition over its then value, a `guard`'s
 //! or an early exit's `!K.alive` over the rest of its block, a `when`
 //! trigger or a handler's guard over its body). A test and a top-level
-//! declaration are exempt. A CST post-pass on the elaborator's
-//! resolutions, moved from the walk (members.rs ▸ single_kind; question
-//! 428 (c)), with its wording, span and item; a kind's name is one only
-//! where it resolves to the kind.
+//! declaration are exempt. A use the elaborator refuses (a kind as a
+//! `for`'s source, a member it lacks) is that error's alone (08 ▸ Style
+//! guide 3; the diagnostics audit ▸ Found on the way). A CST post-pass on
+//! the elaborator's resolutions, moved from the walk (members.rs ▸
+//! single_kind; question 428 (c)), with its wording, span and item; a
+//! kind's name is one only where it resolves to the kind.
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
@@ -289,6 +291,20 @@ impl<'a> Pass<'a, '_> {
         }
         match Stmt::cast(n) {
             Some(Stmt::Spawn(s)) => return self.spawn(n, s.kind_name()),
+            // A single kind is no set: as a `for`'s source it is the
+            // elaborator's D-TYPE-MISMATCH alone.
+            Some(Stmt::For(f)) => {
+                let source = f
+                    .iterable()
+                    .filter(|e| matches!(e, Expr::Name(name) if self.kind_at(name.0).is_some()))
+                    .map(|e| e.syntax().node);
+                for c in n.children() {
+                    if !source.is_some_and(|s| std::ptr::eq(s, c.node)) {
+                        self.visit(c);
+                    }
+                }
+                return;
+            }
             Some(Stmt::Assign(a)) => {
                 for c in n.children() {
                     match a.place() {
@@ -359,8 +375,10 @@ impl<'a> Pass<'a, '_> {
     fn field_chain(&mut self, n: Node<'a>) {
         let mut at = Expr::cast(n);
         let mut first = None;
+        let mut link = n;
         while let Some(Expr::Field(f)) = at {
             first = f.name();
+            link = f.0;
             at = f.base();
         }
         let Some(Expr::Name(base)) = at else { return };
@@ -368,6 +386,12 @@ impl<'a> Pass<'a, '_> {
             return;
         };
         if first.is_some_and(|m| m.text == "alive") {
+            return;
+        }
+        // A member the elaborator could not type (`Ball.first`) is its
+        // error's alone: Unknown is poison here (no kind is narrowed).
+        let key = NodeKey::of(self.file, link);
+        if self.program.expr_types.get(&key) == Some(&crate::ty::Ty::Unknown) {
             return;
         }
         let access = format!("{} read", n.text().trim());
@@ -381,6 +405,7 @@ impl<'a> Pass<'a, '_> {
         if let Some(PlaceSeg::Field(f)) = first
             && f.text != "alive"
             && let Some(k) = self.kind_at(n)
+            && self.program.symbols.kinds[k].has_member(f.text)
         {
             let verb = if written { "written" } else { "read" };
             let access = format!("{} {verb}", n.text().trim());

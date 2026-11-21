@@ -51,6 +51,9 @@ impl<'a> Walk<'_, 'a> {
                 }
                 self.node(c);
                 self.visible.close();
+                if matches!(kind, NodeKind::RepeatStmt | NodeKind::ForStmt) {
+                    self.counted_exit(n, c);
+                }
             } else if let (true, false, Some(cond)) = (is_while, cond_seen, Expr::cast(c)) {
                 cond_seen = true;
                 self.node(c);
@@ -63,6 +66,22 @@ impl<'a> Walk<'_, 'a> {
         }
         let breaks = self.breaks.pop().unwrap_or_default();
         self.state = breaks.into_iter().fold(exit, join);
+    }
+
+    /// A `repeat` or `for` `n`, its body `body` just walked: where every
+    /// pass leaves and the loop surely runs one, the path the walk takes
+    /// past it (no pass) is no path, which D-NO-RETURN must not judge as
+    /// one (no_return.rs ▸ runs_a_pass). Out of line, off the walk's frame.
+    #[inline(never)]
+    fn counted_exit(&mut self, n: Node<'a>, body: Node<'a>) {
+        let broke = self.breaks.last().is_some_and(|b| !b.is_empty());
+        if self.state.is_none()
+            && !broke
+            && crate::no_return::runs_a_pass(self.program, self.file, n)
+            && !crate::no_return::continues(body)
+        {
+            self.may_leave_unseen = true;
+        }
     }
 
     /// The top of loop `n`: what a later iteration may enter without.

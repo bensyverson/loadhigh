@@ -1,6 +1,7 @@
 mod arg_binding;
 mod array_equality;
 mod array_rule;
+mod audit_cascades;
 mod audit_rewordings;
 mod audit_wrong_rows;
 mod bare_frames;
@@ -132,6 +133,7 @@ mod moved_walk_only;
 mod negate_unsigned;
 mod nfc;
 mod ninety_fourth_round;
+mod no_return;
 mod no_tileset_cases;
 mod none_arm_rewaited;
 mod none_operands;

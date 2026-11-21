@@ -104,7 +104,9 @@ impl<'a> Exec<'_, 'a> {
 impl<'a> Exec<'_, 'a> {
     /// A task's frame whose one branch has ended as `end`: its result goes
     /// where the `await` said, and the trail goes on after the statement;
-    /// a stop in the body (a `kill`, a `goto`) stops the trail.
+    /// a stop in the body (a `kill`, a `goto`) stops the trail. A body that
+    /// reached its end where a result is bound or written is D-NO-RETURN's
+    /// stop (a checker defect); a dropped one needs no value.
     pub(crate) fn task_ended(
         &mut self,
         to: TaskEnd<'a>,
@@ -119,6 +121,9 @@ impl<'a> Exec<'_, 'a> {
             _ if aborted.stopped => return Ok(RaceTurn::Stopped),
             Outcome::Stopped => return Ok(RaceTurn::Stopped),
             Outcome::Returned(v) => v,
+            Outcome::Done if !matches!(to, TaskEnd::Drop) => {
+                return Err(crate::call::no_return(""));
+            }
             Outcome::Done => crate::value::Val::Unit,
             Outcome::Break | Outcome::Continue | Outcome::Waiting(_) => {
                 return Err(

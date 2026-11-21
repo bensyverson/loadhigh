@@ -214,6 +214,11 @@ impl Unsupported {
 pub const OPTIONAL_VALUE: &str =
     "an optional value where a plain one is needed, which ldh check refuses (a checker defect)";
 
+/// What [`Unsupported`] names for a call of a `fn`, `proc` or `task` with a
+/// result whose body reached its end without `return`: D-NO-RETURN refuses
+/// every such body, so only an unchecked tree gets here.
+pub const NO_RETURN: &str = "a callable with a result reaching its end without return, which D-NO-RETURN refuses (a checker defect)";
+
 /// What [`Unsupported`] names for a program `ldh check` refuses: its typed
 /// AST's verdict is Refused, and it may hold an Error node wherever typing
 /// failed, so the interpreter runs none of it (design part 12 ▸ The typed

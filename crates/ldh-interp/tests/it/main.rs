@@ -31,6 +31,7 @@ mod map_equality;
 mod maps_anims;
 mod menu_targets;
 mod music_app;
+mod no_return_stop;
 mod overflow;
 mod pair_for;
 mod parts;
