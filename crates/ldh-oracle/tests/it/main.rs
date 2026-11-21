@@ -175,6 +175,7 @@ mod rv195_probes;
 mod rv196_probes;
 mod rv197_probes;
 mod rv198_probes;
+mod rv228_probes;
 mod rv83a_probes;
 mod rv84b_probes;
 mod rv94_probes;

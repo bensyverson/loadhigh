@@ -99,6 +99,7 @@ mod rv203_probes;
 mod rv22;
 mod rv221_probes;
 mod rv224_probes;
+mod rv228_probes;
 mod rv25;
 mod rv25_probes;
 mod rv27;
