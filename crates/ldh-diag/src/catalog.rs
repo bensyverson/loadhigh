@@ -766,7 +766,10 @@ catalog! {
         "{stmt} in {owner} draws in variable font {font}, which waits, and a {kind} cannot wait",
         "make {name} a task and await it, or draw the text in a fixed font",
         [("stmt", "text \"Game over\""), ("owner", "proc show_end"), ("font", "talk"), ("kind", "proc"),
-         ("name", "show_end")];
+         ("name", "show_end")],
+        also "{stmt} in {owner} draws in variable font {font}, which waits, and a {kind} is a proc body, which never waits",
+        [("stmt", "text \"Game over\""), ("owner", "the cut body in scene S"), ("font", "talk"),
+         ("kind", "cut body"), ("name", "the drawing")];
     VariableFontFixedOnly = "D-VARIABLE-FONT-FIXED-ONLY", Never,
         "{stmt} is in {place}; {rule}, and {font} is variable",
         "draw it in a fixed font: font {fixed} fixed",

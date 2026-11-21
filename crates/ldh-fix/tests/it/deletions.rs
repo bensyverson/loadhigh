@@ -208,7 +208,10 @@ fn leaves_a_test_that_is_part_of_a_condition() {
 // ---- The deleted code never ran: the game runs the same after ---------------
 
 /// The fixed `src` runs after `ticks` ticks to `want` (the vars it names),
-/// and, where `src` itself runs, as `src` does.
+/// and, where `src` itself runs, as `src` does. Two cases have no before
+/// side: a `wait 0` (D-WAIT-ZERO) and an unwrapped `if let` (D-NEVER-NONE)
+/// are errors the checker refuses, so those sources do not run at all and
+/// the fixed side's values are the whole check, not a two-sided compare.
 fn runs_as(code: Code, src: &str, ticks: u32, want: &[(&str, i64)]) {
     let fixed = fixed_clean(code, src);
     let got = vars(&fixed, ticks).unwrap_or_else(|e| panic!("{e}\n{fixed}"));

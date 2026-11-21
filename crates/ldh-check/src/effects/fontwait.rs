@@ -75,6 +75,14 @@ pub(crate) fn check(body: &Body<'_>, local: &Local<'_>, cx: &Context<'_, '_>) ->
     out
 }
 
+/// 08's remedy for a context that cannot become a task. Its first half,
+/// "make {name} a task and await it", is a dead end in a `finally` or a
+/// cut body: the `await` there is D-FINALLY-EFFECT or D-CUT-BODY-WAITS,
+/// so 08 gives each a remedy it can follow.
+const FINALLY_REMEDY: &str =
+    "draw the text in a fixed font, or move the text out of the finally block";
+const CUT_BODY_REMEDY: &str = "draw the text in a fixed font, or move it out of the cut body: write it after the cut, where its trail resumes";
+
 fn report(body: &Body<'_>, n: Node<'_>, ctx: NoWait) -> Diagnostic {
     let stmt = n
         .children()
@@ -96,15 +104,24 @@ fn report(body: &Body<'_>, n: Node<'_>, ctx: NoWait) -> Diagnostic {
             "the drawing",
         ),
     };
-    body.at(
-        Code::VariableFontNoWait,
-        n,
-        &[
-            ("stmt", &stmt),
-            ("owner", &owner),
-            ("font", font),
-            ("kind", kind),
-            ("name", name),
-        ],
-    )
+    let args: [(&str, &str); 5] = [
+        ("stmt", &stmt),
+        ("owner", &owner),
+        ("font", font),
+        ("kind", kind),
+        ("name", name),
+    ];
+    match ctx {
+        // A `proc` keeps 08's first wording and its fix; a `fn` takes the
+        // first too, with no fix (Revision 1282).
+        NoWait::Callable(_) => body.at(Code::VariableFontNoWait, n, &args),
+        // Neither context can wait, even as a task, so the second wording
+        // says why and the remedy is one its author can follow.
+        NoWait::Finally => body
+            .at_also(Code::VariableFontNoWait, n, &args)
+            .with_remedy(FINALLY_REMEDY),
+        NoWait::CutBody => body
+            .at_also(Code::VariableFontNoWait, n, &args)
+            .with_remedy(CUT_BODY_REMEDY),
+    }
 }

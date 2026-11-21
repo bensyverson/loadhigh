@@ -80,10 +80,13 @@ fn in_a_finally() {
     let src = "scene S {\n  race {\n    wait 40\n  } with {\n    wait press a\n  } finally {\n    text \"a\" at (0, 0) font talk\n  }\n}\n";
     let d = no_wait(src);
     assert_eq!(d.len(), 1, "{:?}", codes(src));
-    assert!(
-        d[0].message.ends_with("a finally cannot wait"),
-        "{}",
-        d[0].message
+    assert_eq!(
+        d[0].message,
+        "text \"a\" in the finally block of scene S draws in variable font talk, which waits, and a finally is a proc body, which never waits"
+    );
+    assert_eq!(
+        d[0].remedy.as_deref(),
+        Some("draw the text in a fixed font, or move the text out of the finally block")
     );
     assert_eq!(d[0].primary.line, 9);
 }
@@ -99,11 +102,78 @@ fn in_a_cut_body() {
     let src = "scene S {\n  wait press a\n  cut {\n    text \"a\" at (0, 0) font talk\n  }\n}\n";
     let d = no_wait(src);
     assert_eq!(d.len(), 1, "{:?}", codes(src));
-    assert!(
-        d[0].message.ends_with("a cut body cannot wait"),
-        "{}",
-        d[0].message
+    assert_eq!(
+        d[0].message,
+        "text \"a\" in the cut body in scene S draws in variable font talk, which waits, and a cut body is a proc body, which never waits"
     );
+    assert_eq!(
+        d[0].remedy.as_deref(),
+        Some(
+            "draw the text in a fixed font, or move it out of the cut body: write it after the cut, where its trail resumes"
+        )
+    );
+}
+
+/// 08's remedy for a `proc` names an edit the checker accepts: make it a
+/// `task` and `await` it, or draw in a fixed font.
+#[test]
+fn a_procs_remedy_is_a_legal_edit() {
+    let src = "proc show_end() {\n  text \"Game over\" at (0, 0) font talk\n}\nscene S {\n  show_end()\n  loop { yield }\n}\n";
+    let d = no_wait(src);
+    assert_eq!(d.len(), 1, "{:?}", codes(src));
+    assert_eq!(
+        d[0].message,
+        "text \"Game over\" in proc show_end draws in variable font talk, which waits, and a proc cannot wait"
+    );
+    assert_eq!(
+        d[0].remedy.as_deref(),
+        Some("make show_end a task and await it, or draw the text in a fixed font")
+    );
+    // Half one: the proc becomes a task, awaited at each call.
+    let as_task = "task show_end() {\n  text \"Game over\" at (0, 0) font talk\n}\nscene S {\n  await show_end()\n  loop { yield }\n}\n";
+    // Half two: the text draws in a fixed font.
+    let fixed = "proc show_end() {\n  text \"Game over\" at (0, 0) font big\n}\nscene S {\n  show_end()\n  loop { yield }\n}\n";
+    for edited in [as_task, fixed] {
+        assert_eq!(codes(edited), Vec::<String>::new(), "{edited}");
+    }
+}
+
+/// In a cut body the first half of 08's remedy is a dead end — the `await`
+/// is D-CUT-BODY-WAITS — so 08 gives the body the fixed font or a move out,
+/// and both edits check clean.
+#[test]
+fn a_cut_bodys_remedy_is_a_legal_edit() {
+    let src = "var m: u8 = 0\nscene S {\n  cut {\n    text \"a\" at (0, 0) font talk\n  }\n  loop { yield }\n}\n";
+    let d = no_wait(src);
+    assert_eq!(d.len(), 1, "{:?}", codes(src));
+    let remedy = d[0].remedy.as_deref().unwrap_or("");
+    assert!(remedy.contains("draw the text in a fixed font"), "{remedy}");
+    assert!(remedy.contains("move it out of the cut body"), "{remedy}");
+    let fixed = "var m: u8 = 0\nscene S {\n  cut {\n    text \"a\" at (0, 0) font big\n  }\n  loop { yield }\n}\n";
+    let moved = "var m: u8 = 0\nscene S {\n  cut {\n    m += 1\n  }\n  text \"a\" at (0, 0) font talk\n  loop { yield }\n}\n";
+    for edited in [fixed, moved] {
+        assert_eq!(codes(edited), Vec::<String>::new(), "{edited}");
+    }
+}
+
+/// A `finally` cannot wait either, even as a task, so its remedy is the
+/// fixed font or a move out into a branch, where waiting is legal.
+#[test]
+fn a_finallys_remedy_is_a_legal_edit() {
+    let src = "var m: u8 = 0\nscene S {\n  race {\n    wait 40\n  } with {\n    wait press a\n  } finally {\n    text \"a\" at (0, 0) font talk\n  }\n}\n";
+    let d = no_wait(src);
+    assert_eq!(d.len(), 1, "{:?}", codes(src));
+    let remedy = d[0].remedy.as_deref().unwrap_or("");
+    assert!(remedy.contains("draw the text in a fixed font"), "{remedy}");
+    assert!(
+        remedy.contains("move the text out of the finally block"),
+        "{remedy}"
+    );
+    let fixed = "var m: u8 = 0\nscene S {\n  race {\n    wait 40\n  } with {\n    wait press a\n  } finally {\n    text \"a\" at (0, 0) font big\n  }\n}\n";
+    let moved = "var m: u8 = 0\nscene S {\n  race {\n    text \"a\" at (0, 0) font talk\n    wait 40\n  } with {\n    wait press a\n  } finally {\n    m += 1\n  }\n}\n";
+    for edited in [fixed, moved] {
+        assert_eq!(codes(edited), Vec::<String>::new(), "{edited}");
+    }
 }
 
 #[test]

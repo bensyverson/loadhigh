@@ -215,7 +215,7 @@ fn a_variable_font_text_in_a_cut_body_stays_variable_font_no_waits() {
     let got = report(&src);
     assert_eq!(
         got,
-        ["D-VARIABLE-FONT-NO-WAIT :5 text \"a\" in the cut body in scene S draws in variable font talk, which waits, and a cut body cannot wait | make the drawing a task and await it, or draw the text in a fixed font".to_owned()],
+        ["D-VARIABLE-FONT-NO-WAIT :5 text \"a\" in the cut body in scene S draws in variable font talk, which waits, and a cut body is a proc body, which never waits | draw the text in a fixed font, or move it out of the cut body: write it after the cut, where its trail resumes".to_owned()],
         "{got:?}"
     );
 }
