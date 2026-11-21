@@ -23,12 +23,14 @@ mod fontwait;
 mod held;
 mod hoist;
 mod local;
+mod loop_bound;
 mod moves;
 mod names;
 mod off_trail;
 mod paths;
 mod pool_kills;
 mod pool_members;
+mod proc_task;
 mod reach;
 mod refwait;
 mod scope;
@@ -108,7 +110,7 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
     for (b, l) in bodies.iter().zip(&locals) {
         lent_overlaps.extend(by_value::lent_overlaps(program, b, l, &ctx));
         diags.extend(cfg::check(b, l, &ctx));
-        diags.extend(fontwait::check(b, l));
+        diags.extend(fontwait::check(b, l, &ctx));
         diags.extend(finally_effect::check(b, l, &ctx));
         diags.extend(by_value::check(program, b, l, &ctx, &mut actor_memo));
         if b.kind.may_wait() {

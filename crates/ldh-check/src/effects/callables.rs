@@ -92,7 +92,7 @@ impl<'a> Context<'_, 'a> {
     }
 
     /// Every call of callable `name` in the program, with its body.
-    fn calls_of(&self, name: &str) -> impl Iterator<Item = (&Body<'a>, &Call<'a>)> {
+    pub(super) fn calls_of(&self, name: &str) -> impl Iterator<Item = (&Body<'a>, &Call<'a>)> {
         self.calls
             .get(name)
             .into_iter()
@@ -260,7 +260,7 @@ fn proc_waits(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Opti
             ],
         )
     };
-    Some(d)
+    Some(super::proc_task::proc_to_task(ctx, body, d))
 }
 
 /// A statement's text up to its first block or line break.

@@ -229,6 +229,11 @@ impl Builder {
         true
     }
 
+    /// The kinds of the open nodes, innermost first.
+    pub fn open_kinds(&self) -> impl Iterator<Item = NodeKind> + '_ {
+        self.stack.iter().rev().map(|n| n.kind)
+    }
+
     pub fn checkpoint(&self) -> Checkpoint {
         Checkpoint {
             depth: self.stack.len(),

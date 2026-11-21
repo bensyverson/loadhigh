@@ -40,7 +40,14 @@ fn in_a_proc_it_is_variable_font_no_wait_and_not_proc_waits() {
         d.remedy.as_deref(),
         Some("make show_end a task and await it, or draw the text in a fixed font")
     );
-    assert!(d.fixes.is_empty());
+    // Called nowhere, it is made a task with no call to await (08 Revision
+    // 1282).
+    let fix: Vec<(&str, &str)> = d
+        .fixes
+        .iter()
+        .map(|e| (e.old.as_str(), e.replacement.as_str()))
+        .collect();
+    assert_eq!(fix, [("proc", "task")]);
     assert_eq!(d.primary.line, 4);
 }
 

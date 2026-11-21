@@ -68,6 +68,9 @@ impl<'p> PayloadRules<'p> {
                 args[i].0.range(),
                 &[("callee", callee), ("arg", arg), ("label", label)],
             );
+            if let Some(d) = self.diags.last_mut() {
+                *d = crate::arg_binding::with_order_fix(d.clone(), self.parse, fields, args);
+            }
         }
         for (i, a) in args.iter().enumerate() {
             let Some(l) = a.label() else { continue };

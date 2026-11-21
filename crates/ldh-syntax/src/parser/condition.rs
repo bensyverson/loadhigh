@@ -28,11 +28,13 @@ pub(super) fn if_stmt(p: &mut Parser) {
     let cp = p.checkpoint();
     p.bump();
     let mut one_bind = condition(p, CondOf::If) == Shape::OneBind;
+    p.cond_end = Some(p.pos);
     block(p);
     while eat_joined(p, "else") {
         if p.eat_word("if") {
             one_bind = false;
             condition(p, CondOf::If);
+            p.cond_end = Some(p.pos);
             block(p);
         } else {
             block(p);

@@ -20,19 +20,25 @@ pub(crate) fn found_text(found: &str, at_eof: bool) -> String {
 }
 
 /// D-SYNTAX: `found` (as [`found_text`] reads it) where the parser wanted
-/// `expected`.
-pub(crate) fn unexpected(span: Span, found: &str, expected: &str) -> Diagnostic {
+/// `expected`, the remedy naming `help`, the `ldh help` page for the
+/// construct being parsed (`ldh help scripts`, or the primer, `ldh help`).
+pub(crate) fn unexpected(span: Span, found: &str, expected: &str, help: &str) -> Diagnostic {
     Diagnostic::from_catalog(
         Code::Syntax,
         span,
-        &[("found", found), ("expected", expected)],
+        &[("found", found), ("expected", expected), ("help", help)],
     )
     .expect("08's template")
 }
 
-/// D-SYNTAX for text that did not lex, `found` being its source text.
+/// D-SYNTAX for text that did not lex, `found` being its source text: a
+/// string's or a character's fault is `ldh help text`'s to show.
 pub(crate) fn lex_error(span: Span, found: &str, kind: LexErrorKind) -> Diagnostic {
-    unexpected(span, &found_text(found, false), lex_expected(kind))
+    let help = match kind {
+        LexErrorKind::UnknownCharacter => "ldh help",
+        _ => "ldh help text",
+    };
+    unexpected(span, &found_text(found, false), lex_expected(kind), help)
 }
 
 /// D-NESTING-TOO-DEEP at `found` (as [`found_text`] reads it): the input

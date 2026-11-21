@@ -52,9 +52,11 @@ fn elaborator(src: &str) -> Vec<String> {
         .diags
         .iter()
         .map(|line| {
-            // `CODE [at] message | remedy`, with no fix in these cases.
+            // `CODE [at] message | remedy fix: …`, the wording alone: ldh
+            // check's form above shows no fix.
             let (code, rest) = line.split_once(" [").expect("a code");
             let (_, said) = rest.split_once("] ").expect("a span");
+            let said = said.split(" fix: ").next().unwrap_or(said);
             format!("{code}: {said}")
         })
         .collect()

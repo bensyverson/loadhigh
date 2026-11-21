@@ -175,9 +175,9 @@ pub fn plan(program: &Program, root: &Path) -> Plan {
                 plan.fonts.push(name.clone());
             }
             // Each palette under its own name, which gbcli answers its
-            // BGP byte by (09 ▸ Palettes); one gbcli refuses is not sent,
-            // since it would stop the whole conversion.
-            (AssetKind::Palette, AssetData::Palette { colors }) if sendable(name) => {
+            // BGP byte by (09 ▸ Palettes); the checker refuses a name gbcli
+            // would (D-PALETTE-NAME).
+            (AssetKind::Palette, AssetData::Palette { colors }) => {
                 plan.manifest.palettes.palettes.push(NamedPalette {
                     name: name.clone(),
                     colors: GbcPalette(colors.map(rgb555)),
@@ -200,17 +200,6 @@ fn rgb555(c: PaletteColor) -> Rgb555 {
         PaletteColor::Rgb(rgb) => rgb,
     };
     Rgb555::from_rgb888(r, g, b)
-}
-
-/// Whether gbcli takes `name` as a palette's: a lower-case letter, then
-/// lower-case letters, digits or `_`, and never `dmg` (09 ▸ Names and
-/// paths gbcli refuses; D-PALETTE-NAME, which the checker does not
-/// report yet).
-fn sendable(name: &str) -> bool {
-    let mut chars = name.chars();
-    chars.next().is_some_and(|c| c.is_ascii_lowercase())
-        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
-        && name != "dmg"
 }
 
 /// The names sent to gbcli so far, images and fonts alike (gbcli refuses

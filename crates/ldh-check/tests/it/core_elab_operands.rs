@@ -81,11 +81,11 @@ fn two_integer_types_compare_by_exact_value() {
 fn two_integer_types_under_any_other_operator_are_d_mixed_types() {
     assert_eq!(
         refused("b + w"),
-        "D-MIXED-TYPES [b + w] b + w mixes u8 b with u16 w; two numbers that meet are one type | write (b as u16) + w"
+        "D-MIXED-TYPES [b + w] b + w mixes u8 b with u16 w; two numbers that meet are one type | write (b as u16) + w fix: (b as u16) + w"
     );
     assert_eq!(
         refused("b - s"),
-        "D-MIXED-TYPES [b - s] b - s mixes u8 b with i8 s; two numbers that meet are one type | write (b as i16) - (s as i16)"
+        "D-MIXED-TYPES [b - s] b - s mixes u8 b with i8 s; two numbers that meet are one type | write (b as i16) - (s as i16) fix: (b as i16) - (s as i16)"
     );
     assert_eq!(
         refused("t - s16"),
@@ -94,11 +94,11 @@ fn two_integer_types_under_any_other_operator_are_d_mixed_types() {
     // A lossless cast goes on a compound operand's leaves (04 Revision 87).
     assert_eq!(
         refused("w - b * 2"),
-        "D-MIXED-TYPES [w - b * 2] w - b * 2 mixes u16 w with u8 b * 2; two numbers that meet are one type | write w - (b as u16) * 2"
+        "D-MIXED-TYPES [w - b * 2] w - b * 2 mixes u16 w with u8 b * 2; two numbers that meet are one type | write w - (b as u16) * 2 fix: w - (b as u16) * 2"
     );
     assert_eq!(
         refused("b | s"),
-        "D-MIXED-TYPES [b | s] b | s mixes u8 b with i8 s; two numbers that meet are one type | write (b as i16) | (s as i16)"
+        "D-MIXED-TYPES [b | s] b | s mixes u8 b with i8 s; two numbers that meet are one type | write (b as i16) | (s as i16) fix: (b as i16) | (s as i16)"
     );
 }
 
@@ -110,12 +110,12 @@ fn an_integer_with_fixed_point_is_d_mixed_types() {
     );
     assert_eq!(
         refused("p * b"),
-        "D-MIXED-TYPES [p * b] p * b mixes px p with u8 b; two numbers that meet are one type | write p * (b as px)"
+        "D-MIXED-TYPES [p * b] p * b mixes px p with u8 b; two numbers that meet are one type | write p * (b as px) fix: p * (b as px)"
     );
     // A fixed-point literal beside an integer cannot become one (04:82).
     assert_eq!(
         refused("s * 0.5"),
-        "D-MIXED-TYPES [s * 0.5] s * 0.5 mixes i8 s with fx 0.5; two numbers that meet are one type | write (s as fx) * 0.5"
+        "D-MIXED-TYPES [s * 0.5] s * 0.5 mixes i8 s with fx 0.5; two numbers that meet are one type | write (s as fx) * 0.5 fix: (s as fx) * 0.5"
     );
 }
 
@@ -200,7 +200,7 @@ fn a_dir_is_a_unit_v2_under_arithmetic_and_compares_its_tag() {
     assert_eq!(clean("d * f"), "(dir_unit<v2>(d) * f : v2 by fx): v2");
     assert_eq!(
         refused("d * b"),
-        "D-MIXED-TYPES [d * b] d * b mixes Dir d with u8 b; two numbers that meet are one type | write d * (b as px)"
+        "D-MIXED-TYPES [d * b] d * b mixes Dir d with u8 b; two numbers that meet are one type | write d * (b as px) fix: d * (b as px)"
     );
     // A `Dir` is a unit `v2` under `+` and `-` only beside a vector
     // (rulings ▸ Sixtieth round): `d + 1` is refused at the `Dir`, 04:88.
@@ -470,7 +470,7 @@ fn a_range_bound_meets_its_partner_as_plus_does() {
     assert_eq!(
         p.diags,
         [
-            "D-MIXED-TYPES [b..w] b..w mixes u8 b with u16 w; two numbers that meet are one type | write (b as u16)..w"
+            "D-MIXED-TYPES [b..w] b..w mixes u8 b with u16 w; two numbers that meet are one type | write (b as u16)..w fix: (b as u16)..w"
         ]
     );
     let p = probe("0..f", ProbeWant::Nothing);

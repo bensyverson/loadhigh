@@ -76,11 +76,11 @@ fn no_suggestion_leaves_the_json_as_it_was() {
 
 #[test]
 fn a_never_fixable_code_takes_no_suggestion() {
-    let d = Diagnostic::new(Code::MixedTypes, span(10, 11), "m");
+    let d = Diagnostic::new(Code::RomOverflow, span(10, 11), "m");
     assert_eq!(
         d.with_suggestion(span(10, 11), "f", "g").unwrap_err(),
         FixError::NeverFixable {
-            code: Code::MixedTypes
+            code: Code::RomOverflow
         }
     );
 }

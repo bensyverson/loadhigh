@@ -219,7 +219,8 @@ impl Parser<'_> {
         }
         let found = found_text(&self.src[start..end], false);
         let span = self.span(start, end);
-        self.errors.push(unexpected(span, &found, expected));
+        self.errors
+            .push(unexpected(span, &found, expected, "ldh help text"));
     }
 
     /// Moves past the current token, which the caller has added to the

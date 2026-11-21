@@ -101,6 +101,8 @@ fn followed(e: &str) -> Vec<(String, String, Vec<String>)> {
             let Some((_, w)) = x.split_once(" | write ") else {
                 continue;
             };
+            // The elaborator's line ends with the fix, which writes the same.
+            let w = w.split(" fix: ").next().unwrap_or(w);
             let fixed = mixed_fn(w);
             let p = ldh_syntax::check("t.ldh", &fixed);
             let after = if p.errors().is_empty() {

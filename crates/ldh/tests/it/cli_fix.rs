@@ -148,7 +148,7 @@ fn only_refuses_a_code_that_is_none_or_has_no_edit() {
     let dir = workdir("only-bad", &[("a.ldh", LET)]);
     for (code, says) in [
         ("D-NOPE", "D-NOPE is no code"),
-        ("D-LOOP-UNBOUNDED", "D-LOOP-UNBOUNDED carries no fix"),
+        ("D-ROM-OVERFLOW", "D-ROM-OVERFLOW carries no fix"),
     ] {
         let o = ldh(&dir, &["fix", "--only", code]);
         exits(&o, 2);

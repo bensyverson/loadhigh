@@ -66,7 +66,7 @@ fn diagnostic(parse: &Parse, first: Member<'_>, field: Member<'_>) -> Diagnostic
     };
     let name = field.node.first_token().map_or("", |t| t.text(source));
     let (at, f) = (span_of(first), span_of(field));
-    Diagnostic::from_catalog(
+    let d = Diagnostic::from_catalog(
         Code::Order,
         f.clone(),
         &[
@@ -76,5 +76,32 @@ fn diagnostic(parse: &Parse, first: Member<'_>, field: Member<'_>) -> Diagnostic
             ("second_line", &f.line.to_string()),
         ],
     )
-    .expect("D-ORDER's template takes these four")
+    .expect("D-ORDER's template takes these four");
+    with_move(d, parse, first, field)
+}
+
+/// Moving a field above the first handler, or the script, changes no
+/// value (rulings ▸ Hundred-twenty-first round 8): the fix deletes its
+/// lines and inserts them at the start of the line `first` starts, where
+/// each stands alone on its lines. Fields keep their order among
+/// themselves; a second field moved to the same place waits for a second
+/// `ldh fix`, since two insertions at one place conflict.
+fn with_move(d: Diagnostic, parse: &Parse, first: Member<'_>, field: Member<'_>) -> Diagnostic {
+    let src = parse.source();
+    let lines_of = |m: Member<'_>| {
+        let start = m.node.first_token()?.start;
+        let end = m.node.last_token()?.end();
+        let from = src[..start].rfind('\n').map_or(0, |i| i + 1);
+        let to = src[end..].find('\n').map(|i| end + i + 1)?;
+        let blank = |t: &str| t.trim().is_empty();
+        (blank(&src[from..start]) && blank(&src[end..to])).then_some((from, to))
+    };
+    let (Some((at, _)), Some((from, to))) = (lines_of(first), lines_of(field)) else {
+        return d;
+    };
+    let moved = &src[from..to];
+    d.clone()
+        .with_fix(parse.span(at, at), "", moved)
+        .and_then(|d| d.with_fix(parse.span(from, to), moved, ""))
+        .unwrap_or(d)
 }

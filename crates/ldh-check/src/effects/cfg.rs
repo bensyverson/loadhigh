@@ -20,6 +20,7 @@ pub(crate) fn check(body: &Body<'_>, local: &Local<'_>, ctx: &Context<'_, '_>) -
         local,
         ctx,
         out: Vec::new(),
+        prior: Vec::new(),
     };
     c.stmts(&body.stmts);
     c.out
@@ -30,6 +31,9 @@ struct Cfg<'c, 'a> {
     local: &'c Local<'a>,
     ctx: &'c Context<'c, 'a>,
     out: Vec<Diagnostic>,
+    /// The statements before the one being checked in its block, which a
+    /// counted loop's local is declared among (loop_bound.rs).
+    prior: Vec<Stmt<'a>>,
 }
 
 /// The wait-free paths through a statement or a sequence: to its normal
@@ -48,11 +52,12 @@ const STRAIGHT: &str = "";
 impl<'a> Cfg<'_, 'a> {
     fn stmts(&mut self, stmts: &[Stmt<'a>]) {
         let mut exit: Option<Stmt<'a>> = None;
-        for s in stmts {
+        for (i, s) in stmts.iter().enumerate() {
             // One warning per diverging statement: the statement after it.
             if let Some(e) = exit.take() {
-                self.unreachable(*s, e);
+                self.unreachable(&stmts[i..], e);
             }
+            self.prior = stmts[..i].to_vec();
             self.stmt(*s);
             if exits(*s) {
                 exit = Some(*s);
@@ -60,7 +65,11 @@ impl<'a> Cfg<'_, 'a> {
         }
     }
 
-    fn unreachable(&mut self, s: Stmt<'a>, exit: Stmt<'a>) {
+    /// W-UNREACHABLE at the first of `rest`, the statements after `exit`
+    /// in its block, with the fix that deletes them all: none runs
+    /// (rulings ▸ Hundred-twenty-first round 2).
+    fn unreachable(&mut self, rest: &[Stmt<'a>], exit: Stmt<'a>) {
+        let s = rest[0];
         let stmt = head(s.syntax().text());
         let exit_text = head(exit.syntax().text());
         let kw = exit_text.split_whitespace().next().unwrap_or("").to_owned();
@@ -77,6 +86,15 @@ impl<'a> Cfg<'_, 'a> {
                 ("exit_kw", &kw),
             ],
         );
+        let src = self.body.parse.source();
+        let deletions: Vec<(usize, usize)> = rest
+            .iter()
+            .map(|r| {
+                let (start, end) = r.syntax().range();
+                crate::deletion::range(src, start, end)
+            })
+            .collect();
+        let d = crate::deletion::delete_all(d, self.body.parse, &deletions);
         self.out.push(d);
     }
 
@@ -124,6 +142,15 @@ impl<'a> Cfg<'_, 'a> {
                     ("head", &head),
                 ],
             );
+            let d = match super::loop_bound::counted(&self.prior, s) {
+                Some((at, n)) => {
+                    let span = self.body.parse.span(at, at);
+                    d.clone()
+                        .with_fix(span, "", format!(" max {n}"))
+                        .unwrap_or(d)
+                }
+                None => d,
+            };
             self.out.push(d);
             return;
         }

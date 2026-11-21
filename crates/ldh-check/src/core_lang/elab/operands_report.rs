@@ -26,7 +26,8 @@ impl<'a> Elab<'a, '_> {
             self.side_text(l, c.a.as_deref(), lossless),
             self.side_text(r, c.b.as_deref(), lossless),
         );
-        let (fix, whole_remedy) = if super::compound_report::is_compound(at.whole) {
+        let compound = super::compound_report::is_compound(at.whole);
+        let (fix, whole_remedy) = if compound {
             self.compound_mixed_fix(at, l, r)
         } else if at.form == Form::Call {
             (format!("{}({ls}, {rs}){}", at.text, c.note), None)
@@ -54,9 +55,33 @@ impl<'a> Elab<'a, '_> {
         );
         let d = match whole_remedy {
             Some(r) => d.with_remedy(r),
+            // A compound's remedy converts its right side to the place's
+            // type, which can lose a value: no fix.
+            None if lossless && !compound => self.with_rewrite(d, at.whole, &fix),
             None => d,
         };
         self.report(d)
+    }
+
+    /// `d` with the fix that writes `whole` as `text`, the remedy's own
+    /// rewriting, where its casts only widen, so every value is kept
+    /// (rulings ▸ Hundred-twenty-first round 8): `d` unchanged where
+    /// `whole` runs over lines or holds a comment, which the rewriting
+    /// would lose.
+    fn with_rewrite(
+        &self,
+        d: ldh_diag::Diagnostic,
+        whole: Origin,
+        text: &str,
+    ) -> ldh_diag::Diagnostic {
+        let src = self.files[whole.file.0 as usize].source();
+        let old = &src[whole.span.start as usize..whole.span.end as usize];
+        if old.contains('\n') || old.contains("//") || old == text {
+            return d;
+        }
+        d.clone()
+            .with_fix(self.span(whole.file.0, whole.span), old, text)
+            .unwrap_or(d)
     }
 
     /// Where D-MIXED-TYPES names operand `e`: as written, parentheses and
@@ -151,6 +176,11 @@ impl<'a> Elab<'a, '_> {
                 ("fix", &fix),
             ],
         );
+        let d = if note.is_empty() {
+            self.with_rewrite(d, whole, &fix)
+        } else {
+            d
+        };
         self.report(d)
     }
 

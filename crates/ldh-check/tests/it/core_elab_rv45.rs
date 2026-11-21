@@ -132,7 +132,7 @@ fn a_shifted_literal_names_its_places_type() {
 fn wordings_as_todays_checker() {
     assert_eq!(
         refused("u16", "max(b, w)"),
-        "D-MIXED-TYPES [max(b, w)] max(b, w) mixes u8 b with u16 w; two numbers that meet are one type | write max((b as u16), w)"
+        "D-MIXED-TYPES [max(b, w)] max(b, w) mixes u8 b with u16 w; two numbers that meet are one type | write max((b as u16), w) fix: max((b as u16), w)"
     );
     assert_eq!(
         refused("u8", "b << mood"),

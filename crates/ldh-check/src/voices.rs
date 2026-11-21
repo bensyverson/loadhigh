@@ -108,11 +108,13 @@ fn second_lines(parse: &Parse, scene: &str, setting: &str, lines: &[Node<'_>]) -
         .span(first.token.start, first.token.end())
         .line
         .to_string();
+    let unspaced = |n: &Node<'_>| n.text().split_whitespace().collect::<String>();
+    let first_text = unspaced(&lines[0]);
     lines[1..]
         .iter()
-        .filter_map(|n| n.words().next())
-        .map(|w| {
-            Diagnostic::from_catalog(
+        .filter_map(|n| Some((n, n.words().next()?)))
+        .map(|(n, w)| {
+            let d = Diagnostic::from_catalog(
                 Code::SettingTwice,
                 parse.span(w.token.start, w.token.end()),
                 &[
@@ -122,7 +124,15 @@ fn second_lines(parse: &Parse, scene: &str, setting: &str, lines: &[Node<'_>]) -
                 ],
             )
             .expect("08's template, filled with its holes")
-            .with_item(format!("scene {scene}"))
+            .with_item(format!("scene {scene}"));
+            // A line the same as the first says nothing new, so deleting
+            // it changes nothing (rulings ▸ Hundred-twenty-first round 2).
+            if unspaced(n) == first_text {
+                let (start, end) = n.range();
+                crate::deletion::delete(d, parse, start, end)
+            } else {
+                d
+            }
         })
         .collect()
 }

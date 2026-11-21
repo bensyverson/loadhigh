@@ -223,6 +223,25 @@ impl<'a> Elab<'a, '_> {
                 ("subject", subject_text),
             ],
         );
+        // `a == .Idle` holds just when `a is .Idle` does, where `.Idle` has
+        // no payload: the fix writes the test (rulings ▸ Hundred-twenty-first
+        // round 8). A variant with a payload compares it too.
+        let bare_variant = matches!(other.kind, ExprKind::Member(Some(_)) | ExprKind::Field(..));
+        let no_payload = variant.is_some_and(|v| {
+            self.decls
+                .variant(u, v)
+                .is_some_and(|(_, fields)| fields.is_empty())
+        });
+        let d = if bare_variant && no_payload && !self.variant_form(subject) {
+            let whole = at.whole;
+            let old = &self.files[whole.file.0 as usize].source()
+                [whole.span.start as usize..whole.span.end as usize];
+            d.clone()
+                .with_fix(self.span(whole.file.0, whole.span), old, test.clone())
+                .unwrap_or(d)
+        } else {
+            d
+        };
         // Two variants written out leave no value to test; a union with no
         // payload has nothing for a match to read.
         let payload = self.has_payload(u);

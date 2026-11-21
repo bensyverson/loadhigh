@@ -51,6 +51,7 @@ mod decl_checks;
 mod decl_items;
 mod declared_twice;
 mod default_cycles;
+mod deletion;
 mod early_exit;
 mod effects;
 mod empty_index;
@@ -80,6 +81,7 @@ mod mismatch;
 mod mixed_types;
 mod narrowing;
 mod nearest;
+mod never_none_if;
 pub mod nfc;
 mod no_return;
 mod none_operand;
@@ -93,6 +95,7 @@ mod optional_place;
 mod optional_remedy;
 mod owners;
 mod palette_colors;
+mod palette_names;
 mod parts;
 mod parts_shared;
 mod pattern_rules;
@@ -206,6 +209,7 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> (Vec<Diagnostic>, Vec<Actor
         program.files,
         &program.symbols,
     ));
+    out.extend(palette_names::check(program));
     out.extend(tile_handles::check(program));
     out.extend(stored_templates::check(program));
     let (scene_fields, actor_uses) = scene_current::check(program, &defaults, &shown, &writes);
@@ -295,6 +299,7 @@ fn finish(
     });
     diagnostics.dedup();
     nearest::one_fix_per_use(&mut diagnostics);
+    never_none_if::attach(program.files, &mut diagnostics);
     Checked {
         program,
         diagnostics,

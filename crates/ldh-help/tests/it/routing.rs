@@ -254,7 +254,7 @@ fn json_tags_each_page_and_error_by_kind() {
     assert_eq!(v["kind"], "code");
     assert_eq!(v["code"], "D-LOOP-UNBOUNDED");
     assert_eq!(v["severity"], "error");
-    assert_eq!(v["fix"], "never");
+    assert_eq!(v["fix"], "sometimes");
     assert_eq!(v["examples"][0]["role"]["role"], "failing");
     assert_eq!(v["examples"][0]["role"]["line"], 4);
     let v = serde_json::to_value(error(&["trap"])).unwrap();

@@ -9,7 +9,9 @@ use ldh_syntax::NodeKind;
 use ldh_syntax::ast::Node;
 
 use super::body::{Body, BodyKind};
+use super::callables::Context;
 use super::local::Local;
+use super::proc_task::proc_to_task;
 
 /// The font a `text` statement names, the word after `font`; None for the
 /// game font, which is fixed.
@@ -28,7 +30,7 @@ enum NoWait {
     CutBody,
 }
 
-pub(crate) fn check(body: &Body<'_>, local: &Local<'_>) -> Vec<Diagnostic> {
+pub(crate) fn check(body: &Body<'_>, local: &Local<'_>, cx: &Context<'_, '_>) -> Vec<Diagnostic> {
     let top = match body.kind {
         BodyKind::Fn => Some(NoWait::Callable("fn")),
         BodyKind::Proc => Some(NoWait::Callable("proc")),
@@ -42,7 +44,13 @@ pub(crate) fn check(body: &Body<'_>, local: &Local<'_>) -> Vec<Diagnostic> {
             && local.primitive_wait(n)
             && let Some(ctx) = ctx
         {
-            out.push(report(body, n, ctx));
+            let d = report(body, n, ctx);
+            // A proc's own text: the proc becomes a task, as D-PROC-WAITS's
+            // fix makes it (rulings ▸ Hundred-twenty-first round 8).
+            out.push(match ctx {
+                NoWait::Callable("proc") => proc_to_task(cx, body, d),
+                _ => d,
+            });
         }
         let blocks = n.children().filter(|c| c.kind() == NodeKind::Block).count();
         let finally = matches!(n.kind(), NodeKind::RaceStmt | NodeKind::ParStmt)

@@ -29,6 +29,7 @@ mod rv31_probes;
 mod rv33_probes;
 mod rv9_fixes;
 mod rv9_probes;
+mod syntax_help;
 mod thirty_fifth_round;
 mod thirty_first_round;
 mod thirty_ninth_round;

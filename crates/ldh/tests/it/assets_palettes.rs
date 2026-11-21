@@ -60,31 +60,6 @@ fn each_palette_goes_to_gbcli_with_its_colors() {
     assert!(!p.is_empty(), "palettes alone are something to convert");
 }
 
-/// A name gbcli refuses (`[a-z][a-z0-9_]*`, never `dmg`), which the
-/// checker does not refuse yet, is not sent: one would stop the whole
-/// conversion, every image with it. Such a palette has no byte.
-#[test]
-fn a_palette_named_as_gbcli_refuses_is_not_sent() {
-    let src = "game G { target: dmg, edition: 1 }
-palette Loud (white, lightgray, darkgray, black)
-palette dmg (white, lightgray, darkgray, black)
-palette ok_2 (white, lightgray, darkgray, black)
-scene S {
-  wait 1
-}
-start S
-";
-    let p = plan_of(src, "game");
-    let names: Vec<&str> = p
-        .manifest
-        .palettes
-        .palettes
-        .iter()
-        .map(|n| n.name.as_str())
-        .collect();
-    assert_eq!(names, ["ok_2"]);
-}
-
 fn scratch(name: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("assets-palettes")

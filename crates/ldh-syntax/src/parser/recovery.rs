@@ -161,8 +161,44 @@ impl Parser<'_> {
             &[("word", word)],
         )
         .expect("08's template, filled with its holes");
+        // In braces the arm runs the same statement (rulings ▸
+        // Hundred-twenty-first round 8).
+        let d = match self.arm_statement_end() {
+            Some(to) => d
+                .clone()
+                .with_fix(self.span(start, start), "", "{ ")
+                .and_then(|d| d.with_fix(self.span(to, to), "", " }"))
+                .unwrap_or(d),
+            None => d,
+        };
         self.coded(d);
         self.panicking = true;
+    }
+
+    /// Where the statement starting at the current token, a match arm's
+    /// body, ends: before the first `,` or closing bracket outside the
+    /// brackets it opens, or a TERM there. None where the input ends first.
+    fn arm_statement_end(&self) -> Option<usize> {
+        let mut depth = 0usize;
+        let mut i = self.pos;
+        while i < self.end() {
+            let t = self.tokens[self.sig[i]];
+            if depth == 0 && i > self.pos && self.gap_has_term(i) {
+                break;
+            }
+            match t.kind {
+                TokenKind::LBrace | TokenKind::LParen | TokenKind::LBrack => depth += 1,
+                TokenKind::RBrace | TokenKind::RParen | TokenKind::RBrack if depth == 0 => break,
+                TokenKind::RBrace | TokenKind::RParen | TokenKind::RBrack => depth -= 1,
+                TokenKind::Comma if depth == 0 => break,
+                _ => {}
+            }
+            i += 1;
+        }
+        if i >= self.end() || i == self.pos {
+            return None;
+        }
+        Some(self.tokens[self.sig[i - 1]].end())
     }
 
     /// The previous token is a `}` that ended its line, and the current one
@@ -257,10 +293,19 @@ impl Parser<'_> {
         if at_end && self.errors.last().is_some_and(|e| e.primary.start == start) {
             return;
         }
+        if let Problem::Unexpected { expected } = problem
+            && !self.at_term()
+            && let Some(d) = self.slip(expected)
+        {
+            self.errors.push(d);
+            return;
+        }
         let span = self.span(start, end);
         let shown = found_text(&found, at_end);
         self.errors.push(match problem {
-            Problem::Unexpected { expected } => unexpected(span, &shown, expected),
+            Problem::Unexpected { expected } => {
+                unexpected(span, &shown, expected, self.help_page())
+            }
             Problem::TooDeep { limit } => too_deep(span, &shown, limit),
         });
     }

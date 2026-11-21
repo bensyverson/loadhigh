@@ -181,6 +181,7 @@ fn cmp_expr(p: &mut Parser) {
     ) {
         p.start_at(cp, N::BinExpr);
         p.bump();
+        p.equals_slip();
         coal_expr(p);
         p.finish();
     } else if p.at_word("is") {

@@ -1,4 +1,4 @@
-D-LOOP-UNBOUNDED: error; no automatic fix
+D-LOOP-UNBOUNDED: error; ldh fix applies it where it can
 message: {loop_kw} in {owner} has no bound
 remedy: bound it: {head} max N { … }, N the most passes it may make
 

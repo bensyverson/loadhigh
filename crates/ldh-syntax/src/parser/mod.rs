@@ -31,6 +31,7 @@ mod items;
 mod match_stmt;
 mod owner;
 mod recovery;
+mod slips;
 mod spelling;
 mod stmts;
 mod template;
@@ -65,6 +66,8 @@ pub(crate) fn parse_tokens(
         type_closer: None,
         panicking: false,
         arm_if: false,
+        cond_end: None,
+        step_closer: None,
         claimed_colon: None,
         window: None,
         depth: 0,
@@ -107,6 +110,12 @@ pub(crate) struct Parser<'a> {
     /// The expression about to be parsed is a match arm's body that starts
     /// with `if`; taken by that if expression (conditional.rs ▸ if_expr).
     arm_if: bool,
+    /// The `sig` index just after the condition of an `if` or `else if`,
+    /// where its block's `{` is wanted (slips.rs: `if x = 1`).
+    cond_end: Option<usize>,
+    /// The `sig` index of the second sign of a slipped `x++` or `x--`,
+    /// which ends its statement as a `>` closing a type does (slips.rs).
+    step_closer: Option<usize>,
     /// The `sig` index of a `:` that the enclosing construct takes as its
     /// own (`expect within E : C`, an array rule's `A..B : E`), which no
     /// C conditional inside it may read as its own (conditional.rs ▸
@@ -158,6 +167,7 @@ impl<'a> Parser<'a> {
         let t = self.tokens[self.sig[i]];
         match t.kind {
             TokenKind::Gt if self.type_closer == Some(i) => false,
+            TokenKind::Plus | TokenKind::Minus if self.step_closer == Some(i) => false,
             TokenKind::Ident => continues_after_word(t.text(self.src)),
             k => k.continues_line(),
         }

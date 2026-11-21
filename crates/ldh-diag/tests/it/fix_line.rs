@@ -104,12 +104,12 @@ fn edit_text_prints_as_written_not_quoted_or_escaped() {
 
 #[test]
 fn a_code_that_is_never_fixable_refuses_a_fix() {
-    assert_eq!(Code::Unreachable.fixability(), Fixability::Never);
+    assert_eq!(Code::RomOverflow.fixability(), Fixability::Never);
     let at = span("a.ldh", 0, 6, 4, 3);
     assert_eq!(
-        Diagnostic::new(Code::Unreachable, at.clone(), "m").with_fix(at, "return", ""),
+        Diagnostic::new(Code::RomOverflow, at.clone(), "m").with_fix(at, "return", ""),
         Err(FixError::NeverFixable {
-            code: Code::Unreachable
+            code: Code::RomOverflow
         })
     );
 }
@@ -142,7 +142,7 @@ fn an_edit_that_changes_nothing_is_refused() {
 #[should_panic(expected = "never fixable")]
 fn json_refuses_a_fix_on_a_never_fixable_code() {
     let at = span("a.ldh", 0, 6, 4, 3);
-    let mut d = Diagnostic::new(Code::Unreachable, at.clone(), "m");
+    let mut d = Diagnostic::new(Code::RomOverflow, at.clone(), "m");
     d.fixes = Diagnostic::new(Code::TaskNeverWaits, at.clone(), "m")
         .with_fix(at, "return", "")
         .unwrap()
@@ -155,7 +155,7 @@ fn json_refuses_a_fix_on_a_never_fixable_code() {
 #[should_panic(expected = "never fixable")]
 fn text_refuses_a_fix_on_a_never_fixable_code() {
     let at = span("a.ldh", 0, 6, 4, 3);
-    let mut d = Diagnostic::new(Code::Unreachable, at.clone(), "m");
+    let mut d = Diagnostic::new(Code::RomOverflow, at.clone(), "m");
     d.fixes = Diagnostic::new(Code::TaskNeverWaits, at.clone(), "m")
         .with_fix(at, "return", "")
         .unwrap()

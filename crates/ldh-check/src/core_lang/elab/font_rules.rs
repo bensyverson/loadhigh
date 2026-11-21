@@ -202,6 +202,12 @@ impl<'a> Elab<'a, '_> {
                 "{stmt} has speed {written}, but it draws in the built-in game font, which is fixed and draws at once"
             );
         }
+        // A fixed font draws at once whatever the speed, so deleting the
+        // clause changes nothing (rulings ▸ Hundred-twenty-first round 2).
+        if let Some(c) = clause {
+            let (start, end) = c.range();
+            d = crate::deletion::delete(d, &self.files[at.file.0 as usize], start, end);
+        }
         self.report(d)
     }
 

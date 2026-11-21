@@ -43,5 +43,15 @@ pub(crate) fn recycling_else(
         "the else at :{} never runs: {written} cannot fail, since {pool} is a recycle pool",
         span.line
     );
-    Diagnostic::new(Code::Unreachable, span, message).with_remedy(REMEDY)
+    let d = Diagnostic::new(Code::Unreachable, span, message).with_remedy(REMEDY);
+    // The `else` never runs, so deleting it, keyword and block, changes
+    // nothing (rulings ▸ Hundred-twenty-first round 2).
+    let src = parse.source();
+    match src[start..block_start].rfind("else") {
+        Some(at) => {
+            let from = src[..start + at].trim_end().len();
+            crate::deletion::delete_all(d, parse, &[(from, end)])
+        }
+        None => d,
+    }
 }

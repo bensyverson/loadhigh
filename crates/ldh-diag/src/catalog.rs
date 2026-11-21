@@ -121,7 +121,7 @@ catalog! {
         "{form} waits, so it is written with await",
         "write await before {form} (ldh fix inserts it)",
         [("form", "say")];
-    ProcWaits = "D-PROC-WAITS", Never,
+    ProcWaits = "D-PROC-WAITS", Sometimes,
         "proc {proc} waits at :{line} ({via}); a proc finishes within one tick",
         "declare it task, and call it with await: await {call}",
         [("proc", "hurt"), ("line", "3"), ("via", "wait 3"), ("call", "hurt()")],
@@ -157,7 +157,7 @@ catalog! {
         "loop in {owner} can run forever within one tick: the path {path} reaches the loop head without a wait",
         "add yield at the end of the loop's body (:{end}), wait until …, or bound it with max N",
         [("owner", "scene Play"), ("path", "if leading { … }"), ("end", "9")];
-    LoopUnbounded = "D-LOOP-UNBOUNDED", Never,
+    LoopUnbounded = "D-LOOP-UNBOUNDED", Sometimes,
         "{loop_kw} in {owner} has no bound",
         "bound it: {head} max N { … }, N the most passes it may make",
         [("loop_kw", "while"), ("owner", "proc find_target"), ("head", "while i < 9")],
@@ -223,7 +223,7 @@ catalog! {
         [("callee", "platformer.solid_at"), ("takes", "3 arguments"), ("passes", "4")],
         also "{callee}: nothing is passed for {params}, declared without a default",
         [("callee", "platformer.step"), ("params", "k: Body")];
-    ArgOrder = "D-ARG-ORDER", Never,
+    ArgOrder = "D-ARG-ORDER", Sometimes,
         "{callee}: the positional argument {arg} follows the labeled argument {label}",
         "write positional arguments first, then labeled ones, or label this one too",
         [("callee", "move_to"), ("arg", "4"), ("label", "speed")];
@@ -253,7 +253,7 @@ catalog! {
         "table {table} is in ROM, built at compile time, so the default of {field} it leaves out cannot read {state} ({expr})",
         "name {column} among the columns of table {table} and give each row a constant",
         [("table", "foes"), ("field", "Foe.hp"), ("state", "var level"), ("expr", "level"), ("column", "hp")];
-    MixedTypes = "D-MIXED-TYPES", Never,
+    MixedTypes = "D-MIXED-TYPES", Sometimes,
         "{expr} mixes {a_ty} {a} with {b_ty} {b}; two numbers that meet are one type",
         "write {fix}",
         [("expr", "hp - d"), ("a_ty", "u8"), ("a", "hp"), ("b_ty", "i8"), ("b", "d"), ("fix", "(hp as i16) - (d as i16)")];
@@ -430,7 +430,7 @@ catalog! {
         "write {{{expr} as {int}}}, or name every row of {table}",
         [("hole", "{r}"), ("ty", "cs.Row"), ("row", "1"), ("table", "cs"), ("expr", "r"),
          ("int", "u8")];
-    WaitZero = "D-WAIT-ZERO", Never,
+    WaitZero = "D-WAIT-ZERO", Sometimes,
         "wait 0 waits nothing",
         "delete it, or yield",
         [],
@@ -540,11 +540,11 @@ catalog! {
         "{kind} {name}: {path} is not in assets/bg/, assets/sprites/ or assets/tiles/",
         "move it to {suggested}",
         [("kind", "picture"), ("name", "title_pic"), ("path", "assets/pictures/title.png"), ("suggested", "assets/bg/title.png")];
-    PaletteName = "D-PALETTE-NAME", Never,
+    PaletteName = "D-PALETTE-NAME", Sometimes,
         "palette {name}: a palette name is lowercase letters, digits and _ (and not dmg)",
         "rename it {suggested}",
         [("name", "Red"), ("suggested", "red")];
-    Order = "D-ORDER", Never,
+    Order = "D-ORDER", Sometimes,
         "{first} at :{first_line} comes before {second} at :{second_line}",
         "move {second} above {first}: fields, then handlers, then the script",
         [("first", "handler on press a"), ("first_line", "12"), ("second", "field hp"), ("second_line", "14")];
@@ -596,16 +596,16 @@ catalog! {
         "{word} starts {construct} here",
         "give the {thing} its own name",
         [("word", "anim"), ("construct", "an anim statement"), ("thing", "variable")];
-    StatementInArm = "D-STATEMENT-IN-ARM", Never,
+    StatementInArm = "D-STATEMENT-IN-ARM", Sometimes,
         "{word} starts a statement; a match arm's body is an expression or a block",
         "write the statement in a block: {{ {word} … }}",
         [("word", "return")],
         also "{word} starts a statement; an if standing as a match arm's body is an expression, and its branches are values",
         [("word", "break")];
-    Syntax = "D-SYNTAX", Never,
+    Syntax = "D-SYNTAX", Sometimes,
         "unexpected {found}; expected {expected}",
-        "rewrite the code here as the grammar allows (02-grammar)",
-        [("found", "="), ("expected", "an expression")];
+        "rewrite it as {help} shows",
+        [("found", "="), ("expected", "an expression"), ("help", "ldh help scripts")];
     NestingTooDeep = "D-NESTING-TOO-DEEP", Never,
         "{found} nests deeper than {limit} levels",
         "bind an inner part to a let first, or move it into a fn",
@@ -737,7 +737,7 @@ catalog! {
         "the program draws {count} distinct glyphs in font {font}; a font's strings can encode 766",
         "draw some of the text in a second font, or use fewer distinct characters",
         [("count", "803"), ("font", "talk")];
-    VariableFontNoWait = "D-VARIABLE-FONT-NO-WAIT", Never,
+    VariableFontNoWait = "D-VARIABLE-FONT-NO-WAIT", Sometimes,
         "{stmt} in {owner} draws in variable font {font}, which waits, and a {kind} cannot wait",
         "make {name} a task and await it, or draw the text in a fixed font",
         [("stmt", "text \"Game over\""), ("owner", "proc show_end"), ("font", "talk"), ("kind", "proc"),
@@ -747,7 +747,7 @@ catalog! {
         "draw it in a fixed font: font {fixed} fixed",
         [("stmt", "text \"LIVES\" at (1, 16)"), ("place", "hud bottom 2's rows"), ("rule", "HUD text takes a fixed font"), ("font", "talk"),
          ("fixed", "digits")];
-    SpeedFixedFont = "D-SPEED-FIXED-FONT", Never,
+    SpeedFixedFont = "D-SPEED-FIXED-FONT", Always,
         "{stmt} has speed {speed}, but it draws in fixed font {font}, which draws at once",
         "drop speed {speed}, or draw the text in a variable font",
         [("stmt", "text \"PAUSE\" at (7, 8)"), ("speed", "2"), ("font", "digits")];
@@ -789,7 +789,7 @@ catalog! {
         "scene {scene} does not own {voice}, which {call} plays",
         "add {voice} to {scene}'s voices, or make the call only in a scene that declares it",
         [("scene", "Title"), ("voice", "pulse2"), ("call", "sound.pulse")];
-    UnionEquality = "D-UNION-EQUALITY", Never,
+    UnionEquality = "D-UNION-EQUALITY", Sometimes,
         "{expr} compares union {ty} with {op}; a union is tested with is or match",
         "write {test}, or match on {subject} to read its payload",
         [("expr", "a == .Idle"), ("ty", "Act"), ("op", "=="), ("test", "a is .Idle"), ("subject", "a")],
@@ -811,7 +811,7 @@ catalog! {
         "column {column} of table {table} is {ty}, a union with a payload, which a table may not hold",
         "keep the variant in an enum column and its payload in columns of their own",
         [("column", "act"), ("table", "foes"), ("ty", "Action")];
-    SettingTwice = "D-SETTING-TWICE", Never,
+    SettingTwice = "D-SETTING-TWICE", Sometimes,
         "scene {scene} has a second {setting} line; the first is at :{line}",
         "merge them into one {setting} line",
         [("scene", "Stage"), ("setting", "voices"), ("line", "12")];
@@ -929,7 +929,7 @@ catalog! {
         "reg.{reg} is written at :{line} outside a raster band or asm; the raster schedule may overwrite it",
         "declare a band, raster NAME {target} { … }, or move the write into asm",
         [("reg", "scx"), ("line", "40"), ("target", "scroll.x")];
-    Unreachable = "W-UNREACHABLE", Never,
+    Unreachable = "W-UNREACHABLE", Always,
         "{stmt} at :{line} follows {exit} at :{exit_line} in the same block and never runs",
         "delete it, or move it before the {exit_kw}",
         [("stmt", "play coin"), ("line", "14"), ("exit", "goto Title"), ("exit_line", "13"), ("exit_kw", "goto")];

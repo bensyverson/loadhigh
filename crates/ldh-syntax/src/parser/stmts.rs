@@ -273,6 +273,14 @@ fn place_stmt(p: &mut Parser) {
     if p.kind().is_some_and(T::is_assign_op) {
         p.bump();
         rhs(p);
+    } else if p.at_step_slip() {
+        // `x++`: reported as the slip it is (slips.rs), then passed over,
+        // so the statements after it parse.
+        p.error("`(` or an assignment operator");
+        p.bump();
+        p.step_closer = Some(p.pos);
+        p.bump();
+        p.panicking = false;
     } else {
         p.error("`(` or an assignment operator");
     }

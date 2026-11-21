@@ -226,7 +226,7 @@ fn a_plain_parse_error_is_d_syntax() {
     );
     assert_eq!(
         d.remedy.as_deref(),
-        Some("rewrite the code here as the grammar allows (02-grammar)")
+        Some("rewrite it as ldh help scripts shows")
     );
 }
 

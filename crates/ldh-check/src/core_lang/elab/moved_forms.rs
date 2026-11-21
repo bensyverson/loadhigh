@@ -172,6 +172,11 @@ impl<'a> Elab<'a, '_> {
         } else {
             d.with_remedy(format!("delete it, or yield: {written} is 0"))
         };
+        // `wait 0` waits nothing, so deleting it changes nothing (rulings
+        // ▸ Hundred-twenty-first round 2).
+        let parse = &self.files[at.file.0 as usize];
+        let (start, end) = (at.span.start as usize, at.span.end as usize);
+        let d = crate::deletion::delete(d, parse, start, end);
         self.report_moved(vec![d]);
     }
 

@@ -152,7 +152,11 @@ fn mixed(p: &Parser, mix: Mix, end: usize) -> Diagnostic {
     Diagnostic::from_catalog(
         Code::Syntax,
         p.span(at.0, at.1),
-        &[("found", &found), ("expected", &expected)],
+        &[
+            ("found", &found),
+            ("expected", &expected),
+            ("help", "ldh help types"),
+        ],
     )
     .expect("08's template")
 }
