@@ -43,6 +43,23 @@ pub enum AssetError {
     /// `sheet` is the sprite's name, or `sprite.part` for a part's sheet,
     /// and `file` the image it was read from.
     OpaqueWhite { sheet: String, file: String },
+    /// A song's file is not there: `path` is the one its `from` names, or
+    /// the conventional `assets/song/NAME.uge` (songs.rs).
+    SongMissing { song: String, path: String },
+    /// A song without `from` has both conventional files, `.uge` and
+    /// `.song`, and which one plays would be a guess.
+    SongAmbiguous { song: String, paths: [String; 2] },
+    /// gbcli read the song's file as neither a `.uge` nor song text: its
+    /// message and remedy.
+    SongUnreadable {
+        song: String,
+        path: String,
+        why: String,
+        remedy: String,
+    },
+    /// The song asks to be ticked by the timer (`timer on`), and edition 1
+    /// ticks hUGEDriver once a frame.
+    SongTimer { song: String, path: String },
 }
 
 /// `plan` converted by the gbcli at `binary`, working in `work`: its

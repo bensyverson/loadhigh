@@ -14,6 +14,6 @@ mod error;
 pub mod measure;
 mod serve;
 
-pub use build::{BuildError, build_asm};
+pub use build::{BuildError, build_asm, build_asm_with};
 pub use error::{FoundProtocol, HarnessError, check_protocol};
 pub use serve::{Serve, build_deadline, build_sources};

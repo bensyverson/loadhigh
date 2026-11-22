@@ -696,6 +696,7 @@ fn lower_once(
         field_defaults,
         raster,
         looks: Vec::new(),
+        songs: crate::songs::songs(m.p),
     };
     program.looks = crate::sprite_looks::looks(m.p, &program.memory);
     program.crossing = crate::crossing::crossing(&program, &statics);

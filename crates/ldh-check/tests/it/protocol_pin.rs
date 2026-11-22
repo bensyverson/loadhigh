@@ -4,6 +4,6 @@
 //! new version and this pin moves with it.
 
 #[test]
-fn ldh_is_built_against_gbcli_protocol_11() {
-    assert_eq!(gbcli_protocol::PROTOCOL_VERSION, 11);
+fn ldh_is_built_against_gbcli_protocol_12() {
+    assert_eq!(gbcli_protocol::PROTOCOL_VERSION, 12);
 }

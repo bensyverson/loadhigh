@@ -21,6 +21,7 @@ mod pictures;
 mod raster;
 mod saves;
 mod scalar;
+mod songs;
 mod sound;
 mod sprite_cycle;
 mod sprite_parts;
@@ -48,6 +49,7 @@ pub use palettes::{Palette, PaletteArt};
 pub use pictures::{Picture, PictureArt};
 pub use raster::{Axis, Raster, Source, Stretch};
 pub use saves::{SAV_TEXT, SAV_TEXT_BYTES, SAVE_WORDS, SAVE_WORDS_BYTES, SavedVar, Saves, VarSeg};
+pub use songs::{AsmSource, Song, SongArt};
 pub use sound::Sound;
 pub use sprite_cycle::{SpriteCycle, cycle_step};
 pub use sprite_parts::{Look, LookPart, PartSlot, PartsArt, SlotObject, SpriteParts, UNIT_BYTES};
@@ -198,6 +200,10 @@ pub struct Program {
     /// places its parts' bytes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub looks: Vec<Look>,
+    /// The songs the program declares, in declaration order; hUGEDriver is
+    /// linked only when there is one (04 §7a ▸ Music).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub songs: Vec<Song>,
 }
 
 /// An owner's computed field defaults: [`Program::field_defaults`].

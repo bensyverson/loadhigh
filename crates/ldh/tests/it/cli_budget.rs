@@ -91,7 +91,12 @@ fn total_empty(map: &str) -> Vec<(String, u64)> {
 
 /// `ldh budget PATH --json` and `ldh build PATH` of the same game in
 /// `dir`: the budget's result, and the built ROM's `.map`.
-fn budget_and_map(bin: &Path, dir: &Path, path: &str, extra: &[&str]) -> (Value, String) {
+pub(crate) fn budget_and_map(
+    bin: &Path,
+    dir: &Path,
+    path: &str,
+    extra: &[&str],
+) -> (Value, String) {
     let mut args = vec!["budget", path, "--json"];
     args.extend_from_slice(extra);
     let o = ldh_in(dir, Some(bin), &args);
@@ -116,7 +121,7 @@ fn budget_and_map(bin: &Path, dir: &Path, path: &str, extra: &[&str]) -> (Value,
 
 /// The budget's ROM, WRAM and HRAM figures are the map's: rgblink's
 /// summary for each region, and each bank's size less its TOTAL EMPTY.
-fn assert_matches_map(r: &Value, map: &str, name: &str) {
+pub(crate) fn assert_matches_map(r: &Value, map: &str, name: &str) {
     let s = summary(map);
     let banks = r["rom"]["banks"].as_array().expect("rom.banks");
     assert_eq!(banks[0]["bank"], 0, "{name}");

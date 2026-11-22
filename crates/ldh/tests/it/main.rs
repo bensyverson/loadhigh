@@ -31,6 +31,7 @@ mod fmt_writes;
 mod font_missing_glyph;
 mod fuzz;
 mod hram_kernels;
+mod hugedriver;
 mod max_letters;
 mod measure_cut_wait;
 mod measure_display_off;
@@ -73,6 +74,7 @@ mod rv242_probes;
 mod rv243_probes;
 mod save_glyphs;
 mod shot_holds;
+mod song_seam;
 
 mod rv164_probes;
 mod rv172_probes;

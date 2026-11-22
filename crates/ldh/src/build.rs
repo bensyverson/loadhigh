@@ -170,7 +170,7 @@ pub(crate) fn build_rom(
 ) -> Result<BuiltRom, CliError> {
     remove_outputs(rom)?;
     let lowered = lower_and_emit_from(&gbcli(), path, checked, passes, start)?;
-    let (lir, mut asm) = (lowered.lir, lowered.asm);
+    let (lir, mut asm, sources) = (lowered.lir, lowered.asm, lowered.sources);
     if let Some(dir) = rom.parent() {
         std::fs::create_dir_all(dir).map_err(|e| io_error(dir, &e))?;
     }
@@ -178,14 +178,21 @@ pub(crate) fn build_rom(
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
     let work = std::env::temp_dir().join(format!("ldh-build-{}-{nanos}", std::process::id()));
-    let mut made = ldh_gbcli::build_asm(&gbcli(), &work, &asm, rom);
+    let mut made = ldh_gbcli::build_asm_with(&gbcli(), &work, &asm, &sources, rom);
     let mut refused = None;
     if let Some(o) = crate::build_rom0::overflow(&made) {
         let at = manifest_at(g, checked);
         // An MBC5 game past ROM0 and bank 1 is built banked (06 ▸
         // Banking); a `rom: 32k` one has no banks to spill into.
         let banked = if lir.cartridge.layout.has_mapper() {
-            crate::build_banks::build(path, &lir, &gbcli(), &work.join("banks"), rom, &at)
+            crate::build_banks::build(
+                path,
+                &lir,
+                (&gbcli(), &sources),
+                &work.join("banks"),
+                rom,
+                &at,
+            )
         } else {
             Ok(crate::build_banks::Banked::Unmeasured)
         };
@@ -242,13 +249,16 @@ fn manifest_at(g: &game::Game, checked: &Checked<'_>) -> crate::build_rom0::Mani
     crate::build_rom0::ManifestAt(at.unwrap_or_else(first))
 }
 
-/// What [`lower_and_emit_from`] made: the LIR, its assembly, and the
-/// colors the art conversion's shading decided, with what decided them,
-/// which `ldh build`'s listing filters to the ones a pin can move (the
-/// shade table ▸ 4).
+/// What [`lower_and_emit_from`] made: the LIR, its assembly, the sources
+/// the build links beside it (each song's and hUGEDriver's, ldh-gb
+/// hugedriver.rs; none without a `song`), and the colors the art
+/// conversion's shading decided, with what decided them, which `ldh
+/// build`'s listing filters to the ones a pin can move (the shade table ▸
+/// 4).
 pub struct Lowered {
     pub lir: ldh_ir::lir::Program,
     pub asm: String,
+    pub sources: Vec<ldh_ir::lir::AsmSource>,
     pub shades: Vec<gbcli_protocol::ColorShade>,
 }
 
@@ -284,6 +294,10 @@ pub fn lower_and_emit_from(
     // assets/sprites/<name>.png, and a missing file stops the build).
     let art = crate::shot::art_for(gbcli, path, checked, "ldh build")?;
     let parts = crate::shot::parts_for(checked.runnable(), &art, "ldh build")?;
+    // Each song's RGBDS source, converted by gbcli's `song` op (the song
+    // path ▸ Decisions 1); a song with no file, of neither form or wanting
+    // the timer stops the build here, naming it.
+    let songs = crate::shot::songs_for(gbcli, path, checked.runnable(), "ldh build")?;
     let (sheets, pictures, fonts) = match checked.runnable() {
         Some(typed) => (
             ldh_assets::sheets(typed, &art, &parts),
@@ -327,9 +341,11 @@ pub fn lower_and_emit_from(
             })?;
     }
     let asm = ldh_gb::emit(&lir).map_err(|e| emit_error(path, e))?;
+    let sources = ldh_gb::hugedriver::sources(&lir, &songs).map_err(|e| emit_error(path, e))?;
     Ok(Lowered {
         lir,
         asm,
+        sources,
         shades: art.shades,
     })
 }

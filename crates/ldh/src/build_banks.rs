@@ -15,7 +15,7 @@ use gbcli_protocol::BuildMade;
 use ldh_diag::Code;
 use ldh_gbcli::BuildError;
 use ldh_help::ErrorCode;
-use ldh_ir::lir::Program;
+use ldh_ir::lir::{AsmSource, Program};
 
 use crate::build_rom0::ManifestAt;
 use crate::error::CliError;
@@ -33,11 +33,12 @@ pub(crate) enum Banked {
     Unmeasured,
 }
 
-/// The banked build of `lir` into `rom`, its builds in `work`.
+/// The banked build of `lir` into `rom`, its builds in `work`, each with
+/// `sources` beside its assembly (a song's, hUGEDriver's).
 pub(crate) fn build(
     path: &str,
     lir: &Program,
-    gbcli: &Path,
+    (gbcli, sources): (&Path, &[AsmSource]),
     work: &Path,
     rom: &Path,
     at: &ManifestAt,
@@ -45,7 +46,7 @@ pub(crate) fn build(
     let banked = ldh_gb::emit_measuring(lir).map_err(|e| crate::build::emit_error(path, e))?;
     let measure = work.join("measure");
     let measured = measure.join("measure.gb");
-    let made = ldh_gbcli::build_asm(gbcli, &measure, &banked.asm, &measured);
+    let made = ldh_gbcli::build_asm_with(gbcli, &measure, &banked.asm, sources, &measured);
     if made.is_err() {
         // A failure that is no ROM placement (HRAM past its 127 bytes,
         // patterns.md Errata 298) is the build's own, reported as gbcli
@@ -63,7 +64,7 @@ pub(crate) fn build(
         Err(o) => return Ok(Banked::Overflow(overflow(at, &o))),
     };
     let asm = ldh_gb::emit_banked(lir, &plan).map_err(|e| crate::build::emit_error(path, e))?;
-    let made = ldh_gbcli::build_asm(gbcli, &work.join("banked"), &asm, rom);
+    let made = ldh_gbcli::build_asm_with(gbcli, &work.join("banked"), &asm, sources, rom);
     Ok(Banked::Built(Box::new(made), asm))
 }
 

@@ -17,7 +17,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gbcli_protocol::{
-    BuildArgs, BuildMade, Op, Request, Response, ResultBody, VersionMade, WallGuardSeconds,
+    BuildArgs, BuildMade, Op, Request, Response, ResultBody, SongArgs, SongAsm, VersionMade,
+    WallGuardSeconds,
 };
 
 use crate::{FoundProtocol, HarnessError, check_protocol};
@@ -305,6 +306,14 @@ impl Serve {
             }),
             Err(e) => Err(e),
         }
+    }
+
+    /// A song file's RGBDS source for hUGEDriver (gbcli's `song` op), its
+    /// labels scoped to `args.descriptor`.
+    pub fn song(&mut self, args: SongArgs) -> Result<SongAsm, HarnessError> {
+        self.call(Op::Song(args))?
+            .song_asm
+            .ok_or_else(|| HarnessError::Pipe("`song` answered no song_asm".into()))
     }
 
     /// Builds a ROM (gbcli's `build` op), waiting [`build_deadline`] of the

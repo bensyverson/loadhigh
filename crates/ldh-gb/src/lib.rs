@@ -42,6 +42,7 @@ mod flow;
 mod fonts;
 mod for_pool;
 mod hud;
+pub mod hugedriver;
 mod kernel_words;
 mod lifecycle;
 mod map_data;

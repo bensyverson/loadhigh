@@ -26,6 +26,7 @@ pub mod png;
 mod shade;
 mod shade_table;
 mod sheets;
+mod songs;
 
 pub use convert::{AssetError, convert};
 pub use fonts::{fonts, variable_fonts};
@@ -34,3 +35,4 @@ pub use pictures::pictures;
 pub use plan::{Pad, Plan, PlannedImage, plan};
 pub use shade_table::color_hex;
 pub use sheets::sheets;
+pub use songs::{SONG_EXTENSIONS, songs};

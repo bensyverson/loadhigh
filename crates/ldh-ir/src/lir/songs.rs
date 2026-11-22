@@ -1,0 +1,44 @@
+//! The songs a program declares, and what the host converts them to
+//! (project/2026-11-21-song-path.md ▸ Decisions 1 and 2): hUGEDriver plays
+//! each from its RGBDS source, which gbcli's `song` op writes and the build
+//! assembles beside the program's own, so a song is a source file, not
+//! data the lowering places.
+
+use serde::{Deserialize, Serialize};
+
+/// A declared `song`, in declaration order: its index is the song's
+/// number on the ROM.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Song {
+    pub name: String,
+}
+
+impl Song {
+    /// The label hUGEDriver's `hUGE_init` takes for song `name`, which
+    /// scopes every other label of its source: `song_NAME`, as gbcli's
+    /// `build` names a song file's (a LoadHigh name is already a symbol).
+    pub fn descriptor_of(name: &str) -> String {
+        format!("song_{name}")
+    }
+
+    pub fn descriptor(&self) -> String {
+        Song::descriptor_of(&self.name)
+    }
+}
+
+/// A song as the host converted it: the declaration's name and the RGBDS
+/// source gbcli's `song` op answered under [`Song::descriptor_of`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SongArt {
+    pub name: String,
+    pub asm: String,
+}
+
+/// One more source file of a build, beside the program's own assembly:
+/// its path relative to the build's project folder (`src/…` assembled,
+/// `include/…` included), and its text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AsmSource {
+    pub path: String,
+    pub text: String,
+}

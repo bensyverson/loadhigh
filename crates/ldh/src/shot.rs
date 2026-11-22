@@ -97,6 +97,29 @@ fn converted(
     art.map_err(|e| error(e, purpose))
 }
 
+/// Each song of the accepted program `typed` at `path` converted by the
+/// gbcli at `binary` (ldh-assets' `songs`), for `purpose`, which its
+/// errors name; none, and no gbcli, for a program with no `song`.
+pub fn songs_for(
+    binary: &Path,
+    path: &str,
+    typed: Option<&Program>,
+    purpose: &str,
+) -> Result<Vec<ldh_ir::lir::SongArt>, CliError> {
+    let Some(typed) = typed else {
+        return Ok(Vec::new());
+    };
+    let root = root(path);
+    let root = std::path::absolute(&root).unwrap_or(root);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let work = std::env::temp_dir().join(format!("ldh-songs-{}-{nanos}", std::process::id()));
+    let songs = ldh_assets::songs(binary, typed, &root, &work);
+    let _ = std::fs::remove_dir_all(&work);
+    songs.map_err(|e| error(e, purpose))
+}
+
 /// Each parted sprite of `typed` composed from `art` (ldh-assets'
 /// `parts`), for `purpose`, which its errors name.
 pub fn parts_for(
@@ -249,6 +272,48 @@ pub(crate) fn error(e: AssetError, purpose: &str) -> CliError {
                 "the sheet `{sheet}` (`{file}`) paints a color gbcli's DMG shade rule makes white (shade 0), which no sprite can show on the DMG, its color 0 being clear; with no `palettes.dmg` given, the rule stretches the colors the project's art holds over the four shades, so where no art paints white the lightest color painted is shade 0"
             ),
             "paint the sprite in light gray (#aaaaaa), dark gray (#555555) and black, or give the project white art, and leave clear what should show the background",
+        ),
+        AssetError::SongMissing { song, path } => CliError::new(
+            ErrorCode::BuildFailed,
+            format!("song {song}: {path} not found"),
+            match path.strip_suffix(".uge") {
+                Some(stem) if path.starts_with("assets/song/") => format!(
+                    "add {path} (or song text as {stem}.song, `gbcli help music`), or name the \
+                     file: song {song} from \"path\""
+                ),
+                _ => format!("add {path}, or name another file: song {song} from \"path\""),
+            },
+        ),
+        AssetError::SongAmbiguous { song, paths } => CliError::new(
+            ErrorCode::BuildFailed,
+            format!(
+                "song {song}: both {} and {} are there, and either could be the song",
+                paths[0], paths[1]
+            ),
+            format!(
+                "remove the one that is not the song, or name it: song {song} from \"{}\"",
+                paths[0]
+            ),
+        ),
+        AssetError::SongUnreadable {
+            song,
+            path,
+            why,
+            remedy,
+        } => CliError::new(
+            ErrorCode::BuildFailed,
+            format!(
+                "song {song}: {path} is neither a hUGETracker .uge nor song text for {purpose}: {why}"
+            ),
+            format!("{remedy}; a song file's forms are in `gbcli help music`"),
+        ),
+        AssetError::SongTimer { song, path } => CliError::new(
+            ErrorCode::BuildFailed,
+            format!(
+                "song {song}: {path} asks to be played by the timer (timer on), and the ROM plays a \
+                 song once a frame"
+            ),
+            format!("write `timer off` in {path}'s song text (hUGETracker: untick the timer)"),
         ),
         AssetError::Mismatch(why) => CliError::new(
             ErrorCode::ToolchainMissing,

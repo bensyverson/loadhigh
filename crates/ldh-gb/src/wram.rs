@@ -1,9 +1,10 @@
 //! `ldh budget`'s WRAM contributors (question 768 (b); 06 ▸ Budgets): the
 //! LIR's memory symbols, each with its bytes, from `Program::memory`, a
-//! pool's slots taken together. Every WRAM byte the backend links is one
-//! of these symbols (lib.rs ▸ memory lays out nothing else), so with the
-//! scene union's bytes as linked and the state's alignment gaps they sum
-//! to the `.map`'s WRAM figure.
+//! pool's slots taken together, and hUGEDriver's section in a program
+//! with a song. Every WRAM byte the backend links is one of these (lib.rs
+//! ▸ memory lays out nothing else), so with the scene union's bytes as
+//! linked and the state's alignment gaps they sum to the `.map`'s WRAM
+//! figure.
 
 use std::collections::HashMap;
 
@@ -124,6 +125,16 @@ pub fn wram_symbols(p: &Program) -> WramSymbols {
                 slots: Some(1),
             }),
         }
+    }
+    // hUGEDriver's own section, linked beside the layout only with a song
+    // (hugedriver.rs).
+    if !p.songs.is_empty() {
+        symbols.push(WramSymbol {
+            name: "hUGEDriver".to_owned(),
+            bytes: crate::hugedriver::WRAM_BYTES,
+            in_union: false,
+            slots: None,
+        });
     }
     symbols.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.name.cmp(&b.name)));
     // A scene's arm is the union bytes its change clears (ldh-lower
