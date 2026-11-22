@@ -494,6 +494,14 @@ impl Elab<'_, '_> {
                     n => format!("{n} frames"),
                 }
             ));
+            let span = parse.span(every.start, every.end());
+            let d = crate::counts::clamped(
+                d,
+                span,
+                every.text(source),
+                1,
+                i64::from(max_every(frames.len())),
+            );
             diags.push(d);
         }
         self.label = format!("sprite {name}");

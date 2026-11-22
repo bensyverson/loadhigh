@@ -83,6 +83,15 @@ impl<'a> Elab<'a, '_> {
                         ("ty", &ty),
                     ],
                 );
+                let d = match crate::inout_suggestion::edits(self.files, &callable, name) {
+                    Some(edits) => edits
+                        .into_iter()
+                        .try_fold(d.clone(), |d, (f, at, text)| {
+                            d.with_suggestion(self.files[f].span(at, at), "", text)
+                        })
+                        .unwrap_or(d),
+                    None => d,
+                };
                 Err(self.report(d))
             }
         }

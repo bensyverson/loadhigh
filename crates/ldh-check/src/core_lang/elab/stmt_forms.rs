@@ -333,7 +333,7 @@ impl<'a> Elab<'a, '_> {
             end: t.end() as u32,
         });
         let span = self.span(at.file.0, at.span);
-        self.report(crate::test_seed_zero::diagnostic(span))
+        self.report(crate::test_seed_zero::diagnostic(span, t.text(node.source)))
     }
 }
 

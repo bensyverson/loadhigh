@@ -129,12 +129,55 @@ pub(crate) fn check(cx: &Ctx<'_>) -> Vec<Diagnostic> {
             walk::stmt(st, &mut seen);
         }
         if resets {
-            out.push(cx.diag(
+            let d = cx.diag(
                 Code::VarResetInScene,
                 g.origin,
                 &[("name", &g.name), ("scene", &scene.name)],
-            ));
+            );
+            out.push(moved(cx, g, scene, d));
         }
     }
     out
+}
+
+/// `d` with the suggestion that moves var `g` into `scene` as a field: its
+/// line deleted and `NAME: T = V` made the scene body's first line (08
+/// rule 5's own example of a suggestion). Only for a var declared alone on
+/// its line, comment-free, and a scene of the program's own files.
+fn moved(
+    cx: &Ctx<'_>,
+    g: &ldh_ir::ast::GlobalDecl,
+    scene: &ldh_ir::ast::SceneDecl,
+    d: Diagnostic,
+) -> Diagnostic {
+    if !cx.own(scene.origin) {
+        return d;
+    }
+    let vsrc = cx.parse(g.origin).source();
+    let at = g.origin.span.start as usize;
+    let from = vsrc[..at].rfind('\n').map_or(0, |i| i + 1);
+    let to = vsrc[at..].find('\n').map_or(vsrc.len(), |i| at + i);
+    let line = vsrc[from..to].trim();
+    let Some(field) = line.strip_prefix("var ") else {
+        return d;
+    };
+    if !field.starts_with(g.name.as_str()) || field.contains("//") {
+        return d;
+    }
+    let (del_from, del_to) = ldh_check::insertion::removal(vsrc, from, to);
+    let ssrc = cx.parse(scene.origin).source();
+    let text = cx.text(scene.origin);
+    let (Some(open), Some(close)) = (text.find('{'), text.rfind('}')) else {
+        return d;
+    };
+    let base = scene.origin.span.start as usize;
+    let (ins, field_line) = ldh_check::insertion::prepend(ssrc, base + open, base + close, field);
+    d.clone()
+        .with_suggestion(
+            cx.parse(g.origin).span(del_from, del_to),
+            &vsrc[del_from..del_to],
+            "",
+        )
+        .and_then(|d| d.with_suggestion(cx.parse(scene.origin).span(ins, ins), "", field_line))
+        .unwrap_or(d)
 }

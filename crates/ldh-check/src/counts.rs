@@ -57,9 +57,9 @@ pub(crate) fn check(files: &[Parse]) -> Vec<Diagnostic> {
         for (form, t, label) in found {
             let span = parse.span(t.start, t.end());
             let (min, max) = (MIN.to_string(), MAX.to_string());
-            let mut d = Diagnostic::from_catalog(
+            let d = Diagnostic::from_catalog(
                 Code::CountRange,
-                span,
+                span.clone(),
                 &[
                     ("form", form),
                     ("value", t.text(parse.source())),
@@ -68,6 +68,7 @@ pub(crate) fn check(files: &[Parse]) -> Vec<Diagnostic> {
                 ],
             )
             .expect("08's template, filled with its holes");
+            let mut d = clamped(d, span, t.text(parse.source()), MIN, MAX);
             if !label.is_empty() {
                 d = d.with_item(label);
             }
@@ -75,6 +76,27 @@ pub(crate) fn check(files: &[Parse]) -> Vec<Diagnostic> {
         }
     }
     out
+}
+
+/// `d` with the suggestion that clamps the integer literal `old` over
+/// `span` to the nearest of `min` and `max` (a literal too large to read
+/// clamps to `max`): another count, so a suggestion (diagnostics audit ▸
+/// Part 1).
+pub(crate) fn clamped(
+    d: Diagnostic,
+    span: ldh_diag::Span,
+    old: &str,
+    min: i64,
+    max: i64,
+) -> Diagnostic {
+    let v = match parse_int(old) {
+        Some(v) => v.clamp(min, max),
+        None if !old.is_empty() && old.bytes().all(|b| b.is_ascii_digit() || b == b'_') => max,
+        None => return d,
+    };
+    d.clone()
+        .with_suggestion(span, old, v.to_string())
+        .unwrap_or(d)
 }
 
 /// Whether `t` is an integer literal, in any base.

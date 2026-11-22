@@ -67,9 +67,11 @@ pub(crate) fn unknown_look(
         Diagnostic::from_catalog(Code::UnknownFrame, span.clone(), &args)
     };
     let d = d.expect("08's templates for D-UNKNOWN-FRAME");
+    // A suggestion, not a fix: the near miss may be another real name
+    // whose look went away (rulings ▸ Hundred-twenty-first round 1).
     match nearest.as_slice() {
         [one] => d
-            .with_fix(span, name, *one)
+            .with_suggestion(span, name, *one)
             .expect("D-UNKNOWN-FRAME is fixable with one nearest name"),
         _ => d,
     }

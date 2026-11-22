@@ -158,6 +158,7 @@ impl<'a> Cfg<'_, 'a> {
             return;
         };
         let paths = self.seq(&body.stmts().collect::<Vec<_>>());
+        let continues = paths.cont.is_some();
         if let Some(w) = paths.through.or(paths.cont) {
             let path = if w.is_empty() {
                 "through the body".to_owned()
@@ -172,6 +173,17 @@ impl<'a> Cfg<'_, 'a> {
                 n,
                 &[("owner", &self.body.label), ("path", &path), ("end", &end)],
             );
+            // A `yield` ending the body waits on every path but one that
+            // continues past it (diagnostics audit ▸ Part 1).
+            let d = if !continues {
+                let src = self.body.parse.source();
+                let (open, close) = body.syntax().range();
+                let (at, text) = crate::insertion::append(src, open, close - 1, "yield");
+                let span = self.body.parse.span(at, at);
+                d.clone().with_suggestion(span, "", text).unwrap_or(d)
+            } else {
+                d
+            };
             self.out.push(d);
         }
     }

@@ -10,10 +10,17 @@ use ldh_diag::{Code, Diagnostic};
 /// D-RNG-SEED-ZERO). The elaborator reports the same words.
 pub(crate) const REMEDY: &str = "seed it with any other value, such as seed 1";
 
-/// The diagnostic for a test's seed of 0 over `span`, in the row's second
-/// wording, which names no stream.
-pub(crate) fn diagnostic(span: ldh_diag::Span) -> Diagnostic {
-    Diagnostic::from_catalog_also(Code::RngSeedZero, span, &[])
+/// The diagnostic for a test's seed of 0, the literal `old` over `span`,
+/// in the row's second wording, which names no stream.
+pub(crate) fn diagnostic(span: ldh_diag::Span, old: &str) -> Diagnostic {
+    let d = Diagnostic::from_catalog_also(Code::RngSeedZero, span.clone(), &[])
         .expect("08's second wording, which has no holes")
-        .with_remedy(REMEDY)
+        .with_remedy(REMEDY);
+    seed_1(d, span, old)
+}
+
+/// `d` with the suggestion that seeds 1 in place of the literal `old` over
+/// `span`: another stream, so a suggestion (diagnostics audit ▸ Part 1).
+pub(crate) fn seed_1(d: Diagnostic, span: ldh_diag::Span, old: &str) -> Diagnostic {
+    d.clone().with_suggestion(span, old, "1").unwrap_or(d)
 }

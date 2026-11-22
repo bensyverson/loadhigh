@@ -316,3 +316,19 @@ fn a_point_entrys_unknown_tile_kind_is_unknown_once() {
         .collect();
     assert_eq!(got, ["D-UNKNOWN-NAME ts.lava is not declared"], "{src}");
 }
+
+#[test]
+fn a_sprite_animations_every_out_of_range_suggests_the_nearest_bound() {
+    // Diagnostics audit ▸ Part 1: the clamp is a suggestion, not a fix.
+    for (every, clamped) in [("0", "1"), ("70000", "65535")] {
+        let src = format!("{ASSETS}sprite runner 16x16 (a) {{\n  still: [a] every {every}\n}}\n");
+        let d = one(&src, Code::CountRange);
+        assert!(d.fixes.is_empty());
+        let edits: Vec<(&str, &str)> = d
+            .suggestions
+            .iter()
+            .map(|e| (e.old.as_str(), e.replacement.as_str()))
+            .collect();
+        assert_eq!(edits, [(every, clamped)]);
+    }
+}

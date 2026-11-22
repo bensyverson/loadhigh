@@ -63,10 +63,37 @@ pub(crate) fn check(files: &[Parse]) -> Vec<Diagnostic> {
                 body: Body::Own,
             };
             let mut stack = vec![(Node::new(item.syntax(), source), top)];
+            // The statements that end a match arm's block.
+            let mut arm_tails = Vec::new();
             while let Some((n, at)) = stack.pop() {
                 match n.kind() {
+                    NodeKind::Arm => {
+                        if let Some(last) = n
+                            .children()
+                            .find(|c| c.kind() == NodeKind::Block)
+                            .and_then(|b| b.children().last())
+                        {
+                            arm_tails.push(last.range());
+                        }
+                    }
                     NodeKind::BreakStmt | NodeKind::ContinueStmt if at.loops == 0 => {
                         let d = outside(parse, n, at.body);
+                        // C's `switch` habit: a `break` closing a match arm
+                        // with no loop around ends nothing, and deleting it
+                        // keeps the arm (diagnostics audit ▸ Part 1).
+                        let d = if n.kind() == NodeKind::BreakStmt
+                            && matches!(at.body, Body::Own)
+                            && arm_tails.contains(&n.range())
+                        {
+                            let (s, e) = n.range();
+                            let src = parse.source();
+                            let (s, e) = crate::deletion::range(src, s, e);
+                            d.clone()
+                                .with_suggestion(parse.span(s, e), &src[s..e], "")
+                                .unwrap_or(d)
+                        } else {
+                            d
+                        };
                         out.push(match &label {
                             Some(l) => d.with_item(l.clone()),
                             None => d,

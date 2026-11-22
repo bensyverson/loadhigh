@@ -34,6 +34,7 @@ mod beside_unknown;
 mod binary;
 mod builtins;
 mod call_facts;
+mod chained_write;
 mod check_sources;
 mod complement;
 mod components;
@@ -70,6 +71,8 @@ mod holds_text;
 mod holes;
 mod implicit;
 mod imports;
+mod inout_suggestion;
+pub mod insertion;
 mod kill_self;
 mod legend_kinds;
 mod literal_locals;
@@ -340,6 +343,7 @@ fn core_typing(
     no_return::beside_other_errors(program.files, &mut diagnostics, &elab);
     beside_unknown::impure_writes(&mut diagnostics, &elab);
     let mut diagnostics = owners::merge(diagnostics, e.diags, e.earlier, e.sole, e.kept);
+    chained_write::suggest(program.files, &mut diagnostics);
     // On the typed AST, which alone holds every saved var's type.
     diagnostics.extend(saved_tags::check(program, &e.program));
     diagnostics.extend(save_slots::check(program, &e.program));

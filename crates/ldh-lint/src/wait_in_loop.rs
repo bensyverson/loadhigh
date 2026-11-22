@@ -244,17 +244,29 @@ fn report(cx: &Ctx<'_>, k: KindId, w: &Stmt, task: CallableId, s: &Stmt) -> Diag
         .unwrap_or("")
         .trim();
     let line = cx.line(w.origin).to_string();
-    cx.diag(
-        Code::WaitInLoopNoGuard,
-        w.origin,
-        &[
-            ("wait", cx.text(w.origin).trim()),
-            ("owner", &owner),
-            ("line", &line),
-            ("task", &cx.typed.callables[task.0 as usize].name),
-            ("set", set),
-            ("name", kind),
-        ],
-    )
-    .with_item(owner.clone())
+    let d = cx
+        .diag(
+            Code::WaitInLoopNoGuard,
+            w.origin,
+            &[
+                ("wait", cx.text(w.origin).trim()),
+                ("owner", &owner),
+                ("line", &line),
+                ("task", &cx.typed.callables[task.0 as usize].name),
+                ("set", set),
+                ("name", kind),
+            ],
+        )
+        .with_item(owner.clone());
+    // The suggestion names the kind in the set, right after its last
+    // member: suspending it too pauses its wait (diagnostics audit ▸
+    // Part 1).
+    let Some(brace) = text.find('{') else {
+        return d;
+    };
+    let at = s.origin.span.start as usize + text[..brace].trim_end().len();
+    let span = cx.parse(s.origin).span(at, at);
+    d.clone()
+        .with_suggestion(span, "", format!(", {kind}"))
+        .unwrap_or(d)
 }

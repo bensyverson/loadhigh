@@ -157,7 +157,7 @@ catalog! {
         [("callee", "racer.drive"), ("param", "car"), ("ty", "racer.Car"), ("arg", "me")],
         also "{callee} takes inout {param}: {ty}; {arg} is a value, and inout takes a place",
         [("callee", "bump"), ("param", "n"), ("ty", "u8"), ("arg", "x + 1")];
-    LoopWithoutWait = "D-LOOP-WITHOUT-WAIT", Never,
+    LoopWithoutWait = "D-LOOP-WITHOUT-WAIT", Sometimes,
         "loop in {owner} can run forever within one tick: the path {path} reaches the loop head without a wait",
         "add yield at the end of the loop's body (:{end}), wait until …, or bound it with max N",
         [("owner", "scene Play"), ("path", "if leading { … }"), ("end", "9")];
@@ -191,7 +191,7 @@ catalog! {
         [("value", "144"), ("ty", "fx"), ("max", "127.996"), ("place", "vel.x")],
         also "{value} does not fit {ty} in {place}",
         [("value", "0"), ("ty", "an index of slots"), ("place", "slots[0]")];
-    RngSeedZero = "D-RNG-SEED-ZERO", Never,
+    RngSeedZero = "D-RNG-SEED-ZERO", Always,
         "rng {stream} seeded 0 never changes: a stream at state 0 stays at 0",
         "seed it with any other value, such as seeded 1",
         [("stream", "bag")],
@@ -217,7 +217,7 @@ catalog! {
         [("want", "u8"), ("place", "field hp"), ("got", "bool"), ("expr", "alive")],
         also "{expr} gives {got}, and {place} is {article} {want}",
         [("expr", "vel += pos"), ("got", "v2"), ("place", "vel"), ("article", "a"), ("want", "vel2")];
-    NoResult = "D-NO-RESULT", Never,
+    NoResult = "D-NO-RESULT", Sometimes,
         "{call} has no result, so it is no value",
         "call it as a statement",
         [("call", "settile(level, 0, 0, ts.wall)")];
@@ -239,7 +239,7 @@ catalog! {
         "an array rule outside a top-level let is a fill, so it cannot use {what} ({expr})",
         "compute the table in a top-level let, or fill it with a constant",
         [("what", "its name i"), ("expr", "i * 2")];
-    LetNotConstant = "D-LET-NOT-CONSTANT", Never,
+    LetNotConstant = "D-LET-NOT-CONSTANT", Sometimes,
         "let {name} is evaluated at compile time, so it cannot read {state} ({expr})",
         "read only literals, top-level lets and fns over them, or make it a var set at run time",
         [("name", "SWAY"), ("state", "var bend"), ("expr", "sway_at(i)")];
@@ -275,7 +275,7 @@ catalog! {
         [("name", "Heal"), ("what", "variant"), ("ty", "Action")],
         also "{name} after is names a variant, written .{name}; a bare name is never a member or variant",
         [("name", "Fire")];
-    OptionalUnchecked = "D-OPTIONAL-UNCHECKED", Never,
+    OptionalUnchecked = "D-OPTIONAL-UNCHECKED", Sometimes,
         "{name} may be none here ({reason})",
         "unwrap it: if let {name} { … }, or guard let {name} else { … }, or use spawn … else { }",
         [("name", "w"), ("reason", "spawn in walkers can fail")];
@@ -304,7 +304,7 @@ catalog! {
         "{name}: {kind} is held across {wait}, and {kind} can be killed ({site})",
         "declare it {kind}? and narrow after the wait",
         [("name", "w"), ("kind", "Walker"), ("wait", "wait 30"), ("site", "level.ldh:88")];
-    SingleKindUnguarded = "D-SINGLE-KIND-UNGUARDED", Never,
+    SingleKindUnguarded = "D-SINGLE-KIND-UNGUARDED", Sometimes,
         "{access} in {owner}, which neither spawns {kind} nor tests {kind}.alive",
         "wrap it in if {kind}.alive { … }, or spawn {kind} in this owner first",
         [("access", "Ball.pos.y read (or Ball.rest written)"), ("owner", "actor Paddle"), ("kind", "Ball")];
@@ -314,7 +314,7 @@ catalog! {
         [("kind", "Paddle"), ("field", "pos"), ("pool", "paddles")],
         also "{test}: {kind} has pool {pool}, so {kind} names no one actor",
         [("test", "let Paddle"), ("kind", "Paddle"), ("pool", "paddles")];
-    ProtocolFieldMissing = "D-PROTOCOL-FIELD-MISSING", Never,
+    ProtocolFieldMissing = "D-PROTOCOL-FIELD-MISSING", Sometimes,
         "actor {actor} conforms to {protocol} but has no field {field}: {ty}",
         "add the field, or drop the conformance",
         [("actor", "Crate"), ("protocol", "Pushable"), ("field", "cell"), ("ty", "Cell")];
@@ -348,11 +348,11 @@ catalog! {
         "{name} is a let constant; this assigns it",
         "declare it with var at :{line}: {decl}",
         [("name", "x"), ("line", "2"), ("decl", "var x: u8 = 1")];
-    LetRefutable = "D-LET-REFUTABLE", Never,
+    LetRefutable = "D-LET-REFUTABLE", Sometimes,
         "let {pattern} = {value} may not match; a let pattern without else must match every value",
         "add else { … }, or use if let",
         [("pattern", ".right"), ("value", "turn(d)")];
-    ElseMustLeave = "D-ELSE-MUST-LEAVE", Never,
+    ElseMustLeave = "D-ELSE-MUST-LEAVE", Sometimes,
         "the else block of {form} reaches its end; it must leave",
         "end it with return, break, continue or goto",
         [("form", "guard let s = b")];
@@ -377,7 +377,7 @@ catalog! {
         [("list", "party"), ("record", "Member"), ("field", "hp"), ("ty", "u8")],
         also "menu targets {list}: {list} is {got}, not an array of records",
         [("list", "bats"), ("got", "a pool of Bat"), ("field", "hp"), ("ty", "u8")];
-    ParamReadonly = "D-PARAM-READONLY", Never,
+    ParamReadonly = "D-PARAM-READONLY", Sometimes,
         "{param} is a read-only parameter of {callable}; it writes {place}",
         "declare it inout {param}: {ty} and call {callable}(&{param}, …)",
         [("param", "body"), ("callable", "step"), ("place", "body.grounded"), ("ty", "State")];
@@ -473,7 +473,7 @@ catalog! {
         [("call", "Q()"), ("field", "q"), ("kind", "Coin"), ("stmt", "goto Won"), ("line", "3"), ("proc", "proc leave"), ("owner", "Coin")],
         also "{call} in {place} reaches {stmt} at :{line} in {proc}; it is evaluated outside every trail",
         [("call", "Q()"), ("place", "a handler's condition"), ("stmt", "goto Won"), ("line", "3"), ("proc", "proc leave"), ("field", "Q()"), ("owner", "Coin")];
-    BreakOutsideLoop = "D-BREAK-OUTSIDE-LOOP", Never,
+    BreakOutsideLoop = "D-BREAK-OUTSIDE-LOOP", Sometimes,
         "{word} is outside any loop",
         "delete the {word}, or write it inside the loop it should leave",
         [("word", "break")],
@@ -817,7 +817,7 @@ catalog! {
         [("part", "sing"), ("sprite", "lead"), ("other", "its frame sing")],
         also "{kind} pending of sprite {sprite} has the name of its built-in pending, which a sprite with parts has",
         [("kind", "frame"), ("sprite", "lead")];
-    CountRange = "D-COUNT-RANGE", Never,
+    CountRange = "D-COUNT-RANGE", Sometimes,
         "{form} {value} is out of range: it counts ticks from {min} to {max}",
         "write a count from {min} to {max}",
         [("form", "seamless fade"), ("value", "0"), ("min", "1"), ("max", "255")];
@@ -1043,7 +1043,7 @@ catalog! {
         "var {name} is never written after its initializer",
         "declare it with let (ldh fix rewrites it)",
         [("name", "x")];
-    CounterWrap = "L-COUNTER-WRAP", Never,
+    CounterWrap = "L-COUNTER-WRAP", Always,
         "{field} -= 1 in {handler} can wrap {ty} {field} past 0 while {trigger} is waiting",
         "guard it, if {field} > 0 { {field} -= 1 }, or saturate with {field} -|= 1",
         [("field", "hp"), ("handler", "handler on hit Shot"), ("ty", "u8"), ("trigger", "when hp == 0")];
@@ -1071,11 +1071,11 @@ catalog! {
         "link in handler {handler} is not {owner}'s first handler; link exchanges once per tick, in handler order",
         "move the link call into the owner's first handler",
         [("handler", "on press a"), ("owner", "actor Board")];
-    VarResetInScene = "L-VAR-RESET-IN-SCENE", Never,
+    VarResetInScene = "L-VAR-RESET-IN-SCENE", Sometimes,
         "var {name} is set at scene {scene}'s start and read only in {scene}",
         "make it a field of scene {scene}, which starts at its default each time {scene} does",
         [("name", "combo"), ("scene", "Play")];
-    WaitInLoopNoGuard = "L-WAIT-IN-LOOP-NO-GUARD", Never,
+    WaitInLoopNoGuard = "L-WAIT-IN-LOOP-NO-GUARD", Always,
         "{wait} in {owner}'s loop at :{line} counts on while task {task} suspends {set}, a set that leaves {name} out",
         "add {name} to the suspended set, or use suspend others",
         [("wait", "wait 90"), ("owner", "actor OldMan"), ("line", "22"), ("task", "shop"),

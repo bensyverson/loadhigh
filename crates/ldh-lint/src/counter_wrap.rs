@@ -291,8 +291,8 @@ fn report(
     }
     let Some(h) = u.handler else { return };
     let handler = format!("handler {}", walk::handler_name(cx, h));
-    out.push(
-        cx.diag(
+    let d = cx
+        .diag(
             Code::CounterWrap,
             s.origin,
             &[
@@ -302,6 +302,16 @@ fn report(
                 ("trigger", trigger),
             ],
         )
-        .with_item(u.label.clone()),
-    );
+        .with_item(u.label.clone());
+    // `-|=` stops at 0, where the trigger then sees it (08 rule 5's own
+    // example of a suggestion).
+    let d = match cx.text(s.origin).find("-=") {
+        Some(i) => {
+            let at = s.origin.span.start as usize + i;
+            let span = cx.parse(s.origin).span(at, at + 2);
+            d.clone().with_suggestion(span, "-=", "-|=").unwrap_or(d)
+        }
+        None => d,
+    };
+    out.push(d);
 }

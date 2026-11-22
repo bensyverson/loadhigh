@@ -186,6 +186,17 @@ impl<'a> Rules<'a, '_> {
             end,
             &[("pattern", p.syntax().text()), ("value", value)],
         );
+        // ` else { return }` leaves where the pattern fails, in a body
+        // with no result (diagnostics audit ▸ Part 1).
+        let d = match l.value() {
+            Some(v) if crate::insertion::bare_return_leaves(self.parse, start) => {
+                let at = v.syntax().range().1;
+                d.clone()
+                    .with_suggestion(self.parse.span(at, at), "", " else { return }")
+                    .unwrap_or(d)
+            }
+            _ => d,
+        };
         self.diags.push(d);
     }
 }
