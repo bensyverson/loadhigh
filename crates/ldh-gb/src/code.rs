@@ -124,11 +124,12 @@ pub(crate) fn hl_at(a: &mut Asm, o: &Operand, i: u16) -> Result<(), EmitError> {
 }
 
 /// `rarg` (patterns.md §1): `HL` = the address held at `ptr` + `k`. What
-/// most pointers point at never crosses a page (a slot, a frame, a ROM
+/// most pointers point at never crosses a page (a pool slot, a ROM
 /// record), so the offset adds to the low byte alone; through a pointer
 /// that may hold a value across one (an element of a `var` past 256
-/// bytes, or a field of one: [`ldh_ir::lir::Program::crossing`];
-/// patterns.md Errata 172) the sum carries into the high byte.
+/// bytes, a field of one, or a place in a frame past a page or a snapshot
+/// buffer: [`ldh_ir::lir::Program::crossing`]; patterns.md Errata 172 and
+/// 418) the sum carries into the high byte.
 pub(crate) fn ind_hl(a: &mut Asm, ptr: u16, k: u16) {
     a.op(format!("ld hl, {}", hex(ptr)));
     a.op("ld a, [hl+]");
@@ -155,8 +156,8 @@ pub(crate) fn ind_hl(a: &mut Asm, ptr: u16, k: u16) {
 /// HL's step to the next byte of `o`, which [`hl_at`] or
 /// [`crate::wide::addressed`] pointed it at: `inc l` where its bytes lie on
 /// one page, `inc hl` where they may cross (an absolute place that does,
-/// or a place through a pointer that may: patterns.md Errata 172). Neither
-/// touches carry.
+/// a frame slot across a page among them, or a place through a pointer
+/// that may: patterns.md Errata 172 and 418). Neither touches carry.
 pub(crate) fn step_hl(a: &Asm, o: &Operand, up: bool) -> &'static str {
     let crosses = match o {
         Operand::Ind { ptr, .. } => a.crossing.contains(ptr),

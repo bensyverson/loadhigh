@@ -8,7 +8,7 @@
 
 use ldh_ir::lir::{Op, Operand, Program, Term};
 use ldh_opt::{Pass, Passes, optimize};
-use ldh_tables::Scalar::{Bool, I16, Px, U8};
+use ldh_tables::Scalar::{Bool, I16, Px, U8, U16};
 
 use crate::opt_support::*;
 
@@ -300,6 +300,39 @@ fn a_frame_is_private_below_the_first_byte_an_addr_exposes() {
             },
             copy(abs(0xC105, U8), imm(2, U8)),
         ]
+    );
+}
+
+/// A computed index's cursor is set from the array's address as a
+/// constant (`Bin` of an `Imm`, indexed.rs ▸ `point`), not with `Addr`,
+/// so the address escapes too: a store above it stays, and a frame array's
+/// starts are not read as dead (leaf Zu3wlV: a local array of records at a
+/// computed index read WRAM that power-on had left).
+#[test]
+fn an_address_as_a_cursors_start_exposes_the_frame() {
+    let cursor = 0xC004;
+    let start = Op::Bin {
+        op: ldh_ir::lir::Arith::Add,
+        dst: abs(cursor, U16),
+        a: imm(0xC102, U16),
+        b: imm(0, U16),
+    };
+    let mut p = program(
+        vec![block(
+            vec![
+                copy(abs(0xC101, U8), imm(1, U8)),
+                start.clone(),
+                copy(abs(0xC103, U8), imm(2, U8)),
+            ],
+            Term::Return,
+        )],
+        vec![framed(0xC100, 8)],
+    );
+    forward(&mut p);
+    assert_eq!(
+        script_ops(&p),
+        vec![start, copy(abs(0xC103, U8), imm(2, U8))],
+        "a store below the exposed byte goes, one above it stays"
     );
 }
 

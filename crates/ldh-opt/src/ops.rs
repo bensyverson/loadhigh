@@ -14,19 +14,21 @@ pub enum Loc {
 
 /// The bytes of the routines' frames that nothing reaches but direct
 /// operands: each frame up to the first byte an `Addr` takes the address
-/// of, or an array or ring starts at. What a pointer or an index reaches
-/// from such a byte lies at or above it, within the frame (a record, an
-/// array, a ring's words; the frames are separate words, frames.rs), so
-/// the bytes below it are named only by direct operands: their routine's
-/// body (and the copies inlining made of it), its callers' stores of
-/// arguments and reads of `ret`, and, once specialization has renamed a
-/// store through an `inout` pointer that always points at a local as that
-/// local, the callee that stores there (review rv139 F1). That a byte is
-/// private says no pointer reaches it, not that its routine alone names
-/// it: so a routine's `return` leaves live every byte a caller reads
-/// after the call, in whatever frame (live.rs ▸ call_exits). Every call
-/// stores its arguments first, so nothing in them outlives an activation
-/// (06 ▸ Frames; patterns.md Errata 18, 19).
+/// of, an array or ring starts at, or an address is named as a constant
+/// (a computed index's cursor start: indexed.rs ▸ `point` sums an `Imm`).
+/// What a pointer or an index reaches from such a byte lies at or above
+/// it, within the frame (a record, an array, a ring's words; the frames
+/// are separate words, frames.rs), so the bytes below it are named only by
+/// direct operands: their routine's body (and the copies inlining made of
+/// it), its callers' stores of arguments and reads of `ret`, and, once
+/// specialization has renamed a store through an `inout` pointer that
+/// always points at a local as that local, the callee that stores there
+/// (review rv139 F1). That a byte is private says no pointer reaches it,
+/// not that its routine alone names it: so a routine's `return` leaves
+/// live every byte a caller reads after the call, in whatever frame
+/// (live.rs ▸ call_exits). Every call stores its arguments first, so
+/// nothing in them outlives an activation (06 ▸ Frames; patterns.md
+/// Errata 18, 19).
 #[derive(Clone, Debug, Default)]
 pub struct Private {
     /// By routine index: its frame's private bytes, from its start, when
@@ -37,18 +39,7 @@ pub struct Private {
 impl Private {
     pub fn of(p: &Program) -> Private {
         let mut frames: Vec<Option<FrameSpan>> = p.routines.iter().map(|r| r.frame).collect();
-        let mut expose = |a: u16| {
-            for f in frames.iter_mut() {
-                if let Some(s) = f
-                    && within(*s, a)
-                {
-                    s.bytes = a - s.address;
-                    if s.bytes == 0 {
-                        *f = None;
-                    }
-                }
-            }
-        };
+        let mut exposed = Vec::new();
         let units = p
             .scripts
             .iter()
@@ -60,18 +51,41 @@ impl Private {
                     Op::Addr {
                         of: Operand::Abs { address, .. },
                         ..
-                    } => expose(*address),
+                    } => exposed.push(*address),
                     Op::LoadAt {
                         array: ldh_ir::lir::ArrayAt::Ram(a),
                         ..
                     }
-                    | Op::StoreAt { array: a, .. } => expose(*a),
+                    | Op::StoreAt { array: a, .. } => exposed.push(*a),
                     Op::RingPush { ring } | Op::RingPop { ring, .. } => {
-                        expose(ring.head);
-                        expose(ring.items);
-                        expose(ring.buf);
+                        exposed.push(ring.head);
+                        exposed.push(ring.items);
+                        exposed.push(ring.buf);
+                    }
+                    // A frame's address as a constant reaches the frame as
+                    // an `Addr` does: a computed index sets its cursor from
+                    // one (indexed.rs ▸ `point`), and a pointer word may
+                    // hold one.
+                    Op::Bin { a, b, .. } => {
+                        exposed.extend(address_constant(a));
+                        exposed.extend(address_constant(b));
+                    }
+                    Op::Copy { src, .. } | Op::Cast { src, .. } => {
+                        exposed.extend(address_constant(src))
                     }
                     _ => {}
+                }
+            }
+        }
+        for a in exposed {
+            for f in frames.iter_mut() {
+                if let Some(s) = f
+                    && within(*s, a)
+                {
+                    s.bytes = a - s.address;
+                    if s.bytes == 0 {
+                        *f = None;
+                    }
                 }
             }
         }
@@ -90,6 +104,19 @@ impl Private {
 
 fn within(s: FrameSpan, a: u16) -> bool {
     a >= s.address && u32::from(a) < u32::from(s.address) + u32::from(s.bytes)
+}
+
+/// `o` as an address named by a constant: a `u16` immediate. Whether it
+/// names a frame is [`within`]'s test; a value that names none exposes
+/// nothing.
+fn address_constant(o: &Operand) -> Option<u16> {
+    match o {
+        Operand::Imm {
+            value,
+            ty: Scalar::U16,
+        } => u16::try_from(*value).ok(),
+        _ => None,
+    }
 }
 
 /// The bytes `o` names, when its address is fixed: a temporary's or an

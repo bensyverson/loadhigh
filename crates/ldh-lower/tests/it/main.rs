@@ -7,6 +7,7 @@ mod declared_fonts;
 mod default_reach;
 mod edits_maps;
 mod fail_closed;
+mod frame_pages;
 mod half_crossing;
 mod hitboxes;
 mod kernel_words;

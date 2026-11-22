@@ -195,11 +195,13 @@ pub(crate) fn place(at: &mut u16, bytes: u16, pages: Pages) -> u16 {
     u16::try_from(a).unwrap_or(PAST_END)
 }
 
-/// [`place`] for an item whose bytes the caller addresses by an offset
-/// from its start (a frame's slots, a spill area's temporaries): `None`
-/// when any byte would fall past $FFFF, or `*at` is already
-/// [`PAST_END`], so no offset added in u16 overflows. `*at` is then
-/// [`PAST_END`], and the program is refused as an [`overrun`].
+/// [`place`] for an item whose bytes the caller names as offsets from its
+/// start, each added to the base once it is placed: a frame's slots and a
+/// spill area's temporaries are `Abs` addresses, so their extent may cross
+/// a page and the sum stays a 16-bit address. `None` when any byte would
+/// fall past $FFFF, or `*at` is already [`PAST_END`], so no offset added
+/// in u16 overflows. `*at` is then [`PAST_END`], and the program is
+/// refused as an [`overrun`].
 pub fn place_whole(at: &mut u16, bytes: u16, pages: Pages) -> Option<u16> {
     if *at == PAST_END {
         return None;

@@ -213,17 +213,15 @@ fn a_script_walk_over_an_array_wider_than_a_page_agrees() {
     must_agree("snap-big", &big("", body), &ticks(4));
 }
 
-/// A frame does not pass a page (frames.rs), so a `proc`'s copy of 260
-/// bytes is refused by name; the same walk with nothing written reads in
-/// place and builds.
+/// A frame may pass a page (Ben's ruling, 2026-11-21; leaf `Zu3wlV`; 06
+/// Revision 1305, patterns.md Errata 418), so a `proc`'s copy of 260 bytes
+/// lowers and agrees, in a frame of 264; before, it was refused as "a
+/// callable whose frame passes one page". The walk with nothing written
+/// reads in place and builds too.
 #[test]
-fn a_proc_copy_wider_than_its_frame_is_refused_by_name() {
+fn a_proc_copy_wider_than_a_page_agrees() {
     let walker = "proc walk() {\n  s = 0\n  for (i, x) in big {\n    if i == 0 { big[129] +%= 1 }\n    s +%= x\n  }\n}";
-    let why = lowered("snap-big-proc", &big(walker, "    walk()")).expect_err("refused");
-    assert!(
-        why.contains("a callable whose frame passes one page"),
-        "{why}"
-    );
+    must_agree("snap-big-proc", &big(walker, "    walk()"), &ticks(4));
     let reads = "proc walk() {\n  s = 0\n  for x in big { s +%= x }\n}";
     must_agree("snap-big-read", &big(reads, "    walk()"), &ticks(3));
 }

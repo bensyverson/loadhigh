@@ -12,6 +12,14 @@
 //! frame for every activation of that call site, which holds while the
 //! awaiting owner has one instance (a scene, or a kind with a single
 //! slot; code.rs refuses a pooled one).
+//!
+//! A frame wider than a page is placed page-aligned and may cross one
+//! (Ben's ruling, 2026-11-21; 06 ▸ Frames, Revision 1305): its slots are
+//! named by their full 16-bit `Abs` addresses, a scalar's bytes step by
+//! `inc hl` where they cross (ldh-gb's `step_hl`), and every pointer that
+//! holds the address of a place in one is named in `Program::crossing`
+//! so `rarg` carries into the high byte (crossing.rs). A frame that fits
+//! a page emits exactly as before.
 
 use std::collections::HashMap;
 
@@ -258,9 +266,6 @@ fn frame(
         crate::repeats::Counters::new()
     };
     let bytes = next.max(1);
-    if bytes > page.size {
-        return Err("a callable whose frame passes one page".into());
-    }
     let base = crate::statics::place_whole(at, bytes, page)
         .ok_or_else(|| crate::statics::OVERRUN.to_owned())?;
     words.push(Symbol {

@@ -1,33 +1,69 @@
 //! Which pointers may hold the address of a value lying across a
-//! 256-byte page (patterns.md Errata 172 and 221), so ldh-gb steps
+//! 256-byte page (patterns.md Errata 172, 221 and 418), so ldh-gb steps
 //! through them with 16-bit sums.
 
 use ldh_ir::lir::{Op, Operand};
 use ldh_tables::Scalar;
 
 use crate::composite::size;
+use crate::frames::{Frame, Param};
+use crate::statics::Slot;
+
+/// The extents of the values placement may let cross a page: each `var`,
+/// each slot of a frame (a parameter's copy or scratch slot, a local, a
+/// task's, a `fn`'s value), and a walk's script snapshot
+/// ([`crate::statics::place_whole`]). A pool slot, a ROM record and a ring
+/// are placed to fit one (06 ▸ Frames, Revision 1305).
+fn regions(statics: &crate::statics::Statics) -> Vec<(u16, u16)> {
+    let slot = |s: &Slot| (s.offset, size(&s.leaves));
+    let frame = |f: &Frame, out: &mut Vec<(u16, u16)>| {
+        for p in &f.params {
+            match p {
+                Param::Value(s) => out.push(slot(s)),
+                Param::Ptr {
+                    scratch: Some(s), ..
+                } => out.push(slot(s)),
+                Param::Ptr { .. } => {}
+            }
+        }
+        out.extend(f.locals.iter().flatten().map(slot));
+        out.extend(f.ret.iter().map(slot));
+    };
+    let mut out: Vec<(u16, u16)> = statics.vars.values().map(slot).collect();
+    for f in statics.frames.iter().flatten() {
+        frame(f, &mut out);
+    }
+    for f in statics.task_frames.values().flatten() {
+        frame(f, &mut out);
+    }
+    out.extend(statics.snapshots.values().map(slot));
+    out.retain(|&(at, n)| n > 1 && at / 256 != (at + n - 1) / 256);
+    // Placement never overlaps two items, so a sorted list answers
+    // "inside" by binary search however many slots a program's frames have.
+    out.sort_unstable();
+    out
+}
 
 /// The pointers that may hold the address of a value lying across a
 /// 256-byte page ([`ldh_ir::lir::Program::crossing`]; patterns.md Errata
-/// 172): one written with the address of a place inside a `var` that
+/// 172): one written with the address of a place inside a value that
 /// crosses a page (an `Addr` of it, or a sum or copy from its address as a
 /// constant: a cursor's start), or from a pointer that may, found until
 /// nothing changes. A cursor pointed at a constant table (`TableAddr`)
 /// always may: the linker does not align a table, so a record of it may lie
-/// across a page whatever its size. Any other pointer points at a slot or a
-/// frame, which never crosses one.
+/// across a page whatever its size. Any other pointer points at a pool slot
+/// or a ROM record, which never cross one.
 pub(crate) fn crossing(p: &ldh_ir::lir::Program, statics: &crate::statics::Statics) -> Vec<u16> {
     use std::collections::BTreeSet;
-    let regions: Vec<(u16, u16)> = statics
-        .vars
-        .values()
-        .map(|s| (s.offset, size(&s.leaves)))
-        .filter(|&(at, n)| n > 1 && at / 256 != (at + n - 1) / 256)
-        .collect();
+    let regions = regions(statics);
     let inside = |a: i64| {
-        regions
-            .iter()
-            .any(|&(at, n)| a >= i64::from(at) && a < i64::from(at) + i64::from(n))
+        // The regions are sorted and disjoint: the one that could hold `a`
+        // is the last that starts at or below it.
+        let i = regions.partition_point(|&(at, _)| i64::from(at) <= a);
+        i > 0 && {
+            let (at, n) = regions[i - 1];
+            a < i64::from(at) + i64::from(n)
+        }
     };
     // A pointer word, or a `u16` temporary of one script or routine (an
     // `&` argument's address taken early, scratch_args.rs ▸ address_store),
