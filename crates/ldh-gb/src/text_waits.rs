@@ -149,7 +149,10 @@ pub(crate) fn start(a: &mut Asm, p: &Program, site: usize) -> Result<(), EmitErr
             a.op("ld a, h");
             a.op(format!("ld [{}], a", hex(st.latch + 1)));
         }
-        None => a.op(format!("ld hl, TwDesc{site}")),
+        None => match crate::targets::of(w) {
+            Some((_, t)) => crate::targets::open(a, site, t),
+            None => a.op(format!("ld hl, TwDesc{site}")),
+        },
     }
     a.op(format!("ld bc, {}", hex(w.state)));
     a.op("call TwStart");
@@ -172,7 +175,10 @@ fn desc(a: &mut Asm, w: &TextWait, site: usize) {
             a.op(format!("ld a, [{}]", hex(st.latch + 1)));
             a.op("ld h, a");
         }
-        None => a.op(format!("ld hl, TwDesc{site}")),
+        None => match crate::targets::of(w) {
+            Some((_, t)) => a.op(format!("ld hl, {}", hex(t.block))),
+            None => a.op(format!("ld hl, TwDesc{site}")),
+        },
     }
 }
 
@@ -187,8 +193,8 @@ pub(crate) fn step(a: &mut Asm, p: &Program, site: usize, done: &Operand) -> Res
 
 /// The state's bytes holding a menu's result (textwait.asm's `TW_TAG`
 /// and `TW_INDEX`).
-const TW_TAG: u16 = 18;
-const TW_INDEX: u16 = 19;
+pub(crate) const TW_TAG: u16 = 18;
+pub(crate) const TW_INDEX: u16 = 19;
 
 /// [`ldh_ir::lir::Op::TextWaitResult`]: the ended menu's `Choice`, from
 /// the site's state, where the step copied it back (`TwLeave`).
@@ -202,7 +208,10 @@ pub(crate) fn result(
     let w = wait(p, site)?;
     a.op(format!("ld a, [{}]", hex(w.state + TW_TAG)));
     store_byte(a, tag, 0)?;
-    a.op(format!("ld a, [{}]", hex(w.state + TW_INDEX)));
+    match crate::targets::of(w) {
+        Some((_, t)) => crate::targets::pick_entry(a, w.state, t),
+        None => a.op(format!("ld a, [{}]", hex(w.state + TW_INDEX))),
+    }
     store_byte(a, index, 0)
 }
 
@@ -301,10 +310,13 @@ fn site(a: &mut Asm, i: usize, w: &TextWait) {
                 }
             }
         },
-        TextWaitRun::Menu(m) => {
-            a.label(format!("TwDesc{i}"));
-            menu(a, &format!("TwMenu{i}"), tear, m, false);
-        }
+        TextWaitRun::Menu(m) => match &m.targets {
+            Some(t) => crate::targets::desc(a, i, tear, m, t),
+            None => {
+                a.label(format!("TwDesc{i}"));
+                menu(a, &format!("TwMenu{i}"), tear, m, false);
+            }
+        },
         TextWaitRun::VarSay(s) => crate::var_waits::var_say(a, i, tear, s),
     }
 }

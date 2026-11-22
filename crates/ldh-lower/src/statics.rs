@@ -451,8 +451,8 @@ impl Statics {
                 word(crate::indexed::CURSOR_VALUE.to_owned(), 2, &mut at),
             )
         });
-        if crate::text_store::staged() {
-            let bytes = crate::text_store::STAGES * crate::text_store::text_bytes();
+        if crate::text_store::stages() > 0 {
+            let bytes = crate::text_store::stages() * crate::text_store::text_bytes();
             word(crate::text_store::STAGE.to_owned(), bytes, &mut at);
         }
         let frames = crate::frames::frames(m, &mut at, page, &mut words);

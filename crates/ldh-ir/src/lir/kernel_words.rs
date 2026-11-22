@@ -168,7 +168,14 @@ fn shows_stored(p: &Program) -> bool {
         .as_ref()
         .is_some_and(|s| s.vars.iter().any(|v| !v.segs.is_empty()));
     let copies = || ops(p).any(|op| matches!(op, Op::TextCopy { .. }));
+    // A `menu targets` shows its entries' names when it opens (ldh-gb
+    // targets.asm).
+    let targets = p.text_waits.iter().any(|w| match &w.run {
+        super::TextWaitRun::Menu(m) => m.targets.is_some(),
+        _ => false,
+    });
     saved_text
+        || targets
         || p.queue.is_some() && !p.text_descs.is_empty() && copies()
         || pieces(p).any(|x| matches!(x, TextPiece::Stored { .. } | TextPiece::Name { .. }))
 }

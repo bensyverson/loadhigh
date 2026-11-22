@@ -23,6 +23,9 @@ pub(crate) fn any(p: &Program) -> bool {
                 Op::Rand {
                     stream: Some(_),
                     ..
+                } | Op::RandSpan {
+                    stream: Some(_),
+                    ..
                 }
             )
         })

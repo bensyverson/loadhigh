@@ -56,6 +56,7 @@ mod peep;
 mod plan_cost;
 mod points;
 mod races;
+mod rand_spans;
 mod rand_streams;
 mod recycle;
 mod rings;
@@ -69,6 +70,7 @@ mod sound;
 mod sprites;
 mod stream;
 mod switches;
+mod targets;
 mod text;
 mod text_store;
 mod text_waits;
@@ -294,6 +296,9 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     }
     if text_waits::any(p) {
         embed(&mut a, text_waits::TEXTWAIT);
+        if targets::any(p) {
+            embed(&mut a, targets::TARGETS);
+        }
     }
     if text_waits::types_var(p) {
         embed(&mut a, text_waits::TEXTVAR);
@@ -354,6 +359,9 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     }
     if rand_streams::any(p) {
         embed(&mut a, rand_streams::RAND_STREAMS);
+    }
+    if rand_spans::any(p) {
+        embed(&mut a, rand_spans::RAND_SPANS);
     }
     if arith::multiplies(p) {
         embed(&mut a, arith::MUL);

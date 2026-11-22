@@ -352,3 +352,7 @@ A lowering test that scans `lir::Program::scripts` for an op misses every store 
 ## 2026-11-21 — `ldh build`'s default passes inline a routine of up to 16 ops
 
 The lowering makes a `proc` with a parameter and no `goto`/`spawn`/`emit`/`kill`/`suspend` a K1 routine (`lir::Program::routines`), but `ldh build` then runs `ldh_opt::optimize`, whose inline pass expands a routine of at most `INLINE_OPS` (16) into every caller and drops one no call is left to (`ldh-opt/src/inline.rs`). So a test that needs an op in `Program::routines` must build with `--passes none` (or write a proc over 16 ops), and must assert the op's place in the LIR it just lowered: a probe of `shade_listing`'s routine walk stayed green under a mutant that ignored routines, because the write had been inlined into the scene's script (review rv241).
+
+## 2026-11-22 — When gbcli's shared binary speaks another protocol, build the pinned rev from cargo's checkout
+
+Mid-session `/Users/ben/git/gbcli/target/debug/gbcli` moved to protocol 12 while ldh pins 11, so every oracle test failed at build with "gbcli speaks protocol 12, and this ldh was built against protocol 11" (as in the 2026-11-21 entry, from another branch's build). Without touching gbcli's checkout, build the rev ldh's Cargo.toml pins from cargo's own copy into the worktree's `target/`: `cargo build --locked --manifest-path ~/.cargo/git/checkouts/gbcli-*/<rev>/Cargo.toml -p gbcli --bin gbcli --target-dir <worktree>/target/<name>-gbcli` (16 s), and point `LDH_GBCLI` at it (leaf `FNLNGa`).

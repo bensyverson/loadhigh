@@ -373,6 +373,12 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             hi,
             stream: Some(s),
         } => crate::rand_streams::rand(a, dst, *lo, *hi, *s)?,
+        Op::RandSpan {
+            dst,
+            lo,
+            hi,
+            stream,
+        } => crate::rand_spans::rand(a, dst, lo, hi, *stream)?,
         Op::Text {
             address,
             pieces,

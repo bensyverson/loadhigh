@@ -169,18 +169,49 @@ impl Lower<'_> {
             .then_some((e, items.len().max(1)))
     }
 
+    /// Whether `e` is known at compile time, as [`Lower::constant`] takes
+    /// it.
+    pub(crate) fn known(&self, e: &ast::Expr) -> bool {
+        crate::fold::fold(self.m.p, e).is_some_and(|v| v.ty().frac() == 0)
+    }
+
+    /// A menu's `disabled` items known only at the `await`, in the order
+    /// the menu gives them, and the sites each takes: one per item it can
+    /// name and one for any value naming none, which disables nothing, as
+    /// the interpreter's menu.rs reads them.
+    pub(crate) fn run_time_disabled<'w>(&self, w: &'w Wait) -> Option<(Vec<&'w ast::Expr>, usize)> {
+        let Wait::Menu(m) = w else { return None };
+        let MenuSource::Items(items) = &m.source else {
+            return None;
+        };
+        let es: Vec<&ast::Expr> = m
+            .options
+            .iter()
+            .filter_map(|x| match x {
+                MenuOption::Disabled(es) => Some(es),
+                _ => None,
+            })
+            .flatten()
+            .filter(|e| !self.known(e))
+            .collect();
+        (!es.is_empty()).then_some((es, items.len() + 1))
+    }
+
     /// `await w` laid out as a site per value of what it is known by only
     /// at the `await`: its texts' index `pick` (a site per value below its
     /// count, the last for any past it) and its menu's `start` (a site per
     /// item, item 0's for any value naming none, from which the
-    /// interpreter moves on as from 0), a site per pair; and when `keep`,
-    /// its `Choice` in temporaries after it.
+    /// interpreter moves on as from 0) and each of its run-time `disabled`
+    /// items (a site per item, and the last for any value naming none), a
+    /// site per combination; and when `keep`, its `Choice` in temporaries
+    /// after it.
     pub(crate) fn await_picked(
         &mut self,
         o: &ast::Origin,
         w: &Wait,
         pick: Option<(&ast::Expr, usize)>,
         start: Option<(&ast::Expr, usize)>,
+        disabled: Option<(Vec<&ast::Expr>, usize)>,
         keep: bool,
     ) -> Result<Option<(Operand, Operand)>, LowerError> {
         let name = match pick {
@@ -193,6 +224,20 @@ impl Lower<'_> {
             None => None,
         };
         let (picks, starts) = (pick.map_or(1, |p| p.1), start.map_or(1, |s| s.1));
+        let (des, values) = disabled.unwrap_or_default();
+        let combos = (0..des.len()).try_fold(1usize, |n, _| n.checked_mul(values));
+        if !des.is_empty()
+            && combos
+                .and_then(|c| c.checked_mul(picks * starts))
+                .is_none_or(|n| n > MOST_CASES)
+        {
+            return Err(self.unsupported(
+                &format!(
+                    "a menu laid out as more than {MOST_CASES} sites (a site per value of each run-time `disabled` item, times its run-time `start`'s and its texts' picks)"
+                ),
+                o,
+            ));
+        }
         if picks * starts > MOST_CASES {
             return Err(self.unsupported(
                 &format!(
@@ -203,6 +248,10 @@ impl Lower<'_> {
         }
         let pv = pick.map(|(index, _)| self.expr(index)).transpose()?;
         let sv = start.map(|(e, _)| self.expr(e)).transpose()?;
+        let dvs = des
+            .iter()
+            .map(|e| self.expr(e))
+            .collect::<Result<Vec<_>, _>>()?;
         // Each pick's block, the last taking every value past the others;
         // then in each, each start's, item 0's taking every other value.
         let mut blocks = Vec::with_capacity(picks * starts);
@@ -213,19 +262,40 @@ impl Lower<'_> {
             let mut by_start: Vec<(usize, ldh_ir::lir::BlockId)> =
                 (1..starts).chain([0]).zip(by_start).collect();
             by_start.sort_unstable_by_key(|&(s, _)| s);
-            blocks.extend(by_start.into_iter().map(|(s, b)| (k, s, b)));
+            for (s, b) in by_start {
+                // In each, each disabled item's, the last (naming no
+                // item) taking every value past the items.
+                let mut level = vec![(Vec::new(), b)];
+                for dv in &dvs {
+                    let mut next = Vec::with_capacity(level.len() * values);
+                    for (pre, b) in level {
+                        self.enter(b);
+                        let by_value = self.switch(o, Some(dv), (0..values).collect(), values - 1);
+                        for (v, b) in by_value.into_iter().enumerate() {
+                            let mut vs: Vec<i64> = pre.clone();
+                            vs.push(v as i64);
+                            next.push((vs, b));
+                        }
+                    }
+                    level = next;
+                }
+                blocks.extend(level.into_iter().map(|(vs, b)| (k, s, vs, b)));
+            }
         }
         // Every site starts before any waits, so each reads the locals
         // the `await` sees.
         let mut sites = Vec::with_capacity(blocks.len());
-        for (i, &(k, s, b)) in blocks.iter().enumerate() {
+        for (i, (k, s, vs, b)) in blocks.into_iter().enumerate() {
             self.enter(b);
             let saved = (self.literals.pick, self.literals.case, self.literals.start);
+            let saved_disabled = self.literals.disabled.take();
             self.literals.pick = name.map(|n| (n, k as i64));
             self.literals.start = start.map(|_| s as i64);
+            self.literals.disabled = (!dvs.is_empty()).then_some(vs);
             self.literals.case = i + 1;
             let site = self.wait_site(o, w);
             (self.literals.pick, self.literals.case, self.literals.start) = saved;
+            self.literals.disabled = saved_disabled;
             sites.push((site?, self.here(o)));
         }
         let join = self.new_block(o);

@@ -14,8 +14,9 @@ impl Lower<'_> {
     /// A `menu`, as ldh-interp menu.rs ▸ menu_run reads it at the
     /// `await`, and its first drawing (▸ writes).
     pub(crate) fn menu_wait(&mut self, o: &Origin, m: &Menu) -> Result<MenuWait, LowerError> {
-        let MenuSource::Items(es) = &m.source else {
-            return Err(self.unsupported("a `menu targets` (its items read at run time)", o));
+        let es = match &m.source {
+            MenuSource::Items(es) => es,
+            MenuSource::Targets(arr) => return self.targets_wait(o, m, arr),
         };
         let mut items = Vec::with_capacity(es.len());
         for e in es {
@@ -32,6 +33,7 @@ impl Lower<'_> {
         }
         let mut enabled = vec![true; items.len()];
         let (mut wrap, mut across, mut glyph, mut start) = (false, false, true, 0);
+        let mut computed = 0;
         for opt in &m.options {
             match opt {
                 MenuOption::At { x: ex, y: ey } => {
@@ -42,7 +44,18 @@ impl Lower<'_> {
                 MenuOption::Axis(a) => across = *a == Axis::Horizontal,
                 MenuOption::Disabled(ds) => {
                     for d in ds {
-                        let i = self.constant(d, "menu's `disabled` item", o)?;
+                        // One known only at the `await`: this site's value
+                        // (picked_waits.rs ▸ await_picked).
+                        let i = match &self.literals.disabled {
+                            Some(vs) if !self.known(d) => {
+                                let v = vs.get(computed).copied();
+                                computed += 1;
+                                v.ok_or_else(|| {
+                                    LowerError::Internal("a menu site's disabled values".into())
+                                })?
+                            }
+                            _ => self.constant(d, "menu's `disabled` item", o)?,
+                        };
                         if let Some(slot) = usize::try_from(i).ok().and_then(|i| enabled.get_mut(i))
                         {
                             *slot = false;
@@ -150,12 +163,13 @@ impl Lower<'_> {
             across,
             cursor: cursor_lits,
             writes,
+            targets: None,
         })
     }
 
     /// The layer a text without `on` takes in the scenes the code runs
     /// in: the same in each, or refused by name.
-    fn text_layer_here(&self, o: &Origin) -> Result<Layer, LowerError> {
+    pub(crate) fn text_layer_here(&self, o: &Origin) -> Result<Layer, LowerError> {
         let mut found = None;
         for s in self.run_scenes.clone().unwrap_or_default() {
             let d = &self.m.p.scenes[self.m.scenes[s].index()];
@@ -172,7 +186,7 @@ impl Lower<'_> {
     }
 
     /// The message box's rows in the scenes the code runs in, or none.
-    fn box_rows_here(&self, o: &Origin) -> Result<std::ops::Range<i64>, LowerError> {
+    pub(crate) fn box_rows_here(&self, o: &Origin) -> Result<std::ops::Range<i64>, LowerError> {
         let mut found = None;
         for s in self.run_scenes.clone().unwrap_or_default() {
             let d = &self.m.p.scenes[self.m.scenes[s].index()];

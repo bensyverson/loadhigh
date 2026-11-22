@@ -43,14 +43,13 @@ const HEAD: &str = "game P { target: dmg, edition: 1 }
 sprite dot 8x8 (d)
 ";
 
+/// Refused until leaf WDy6qg lowered computed bounds (rand_spans.rs).
 #[test]
-fn rand_with_computed_bounds_is_refused() {
-    refused(
-        &format!(
-            "{HEAD}var n: u8 = 3\nvar r: u8 = 0\nscene S {{\n  every frame {{ r = rand(0, n) }}\n  loop {{ yield }}\n}}\nstart S\n"
-        ),
-        "a `rand` with computed bounds",
+fn rand_with_computed_bounds_lowers() {
+    let text = format!(
+        "{HEAD}var n: u8 = 3\nvar r: u8 = 0\nscene S {{\n  every frame {{ r = rand(0, n) }}\n  loop {{ yield }}\n}}\nstart S\n"
     );
+    lower_text("p", &text).unwrap_or_else(|e| panic!("{e}"));
 }
 
 #[test]

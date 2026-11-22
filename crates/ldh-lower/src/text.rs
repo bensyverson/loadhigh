@@ -60,6 +60,10 @@ pub(crate) struct Literals {
     /// The `start` a menu known by it only at the `await` takes while one
     /// of its sites is lowered (picked_waits.rs).
     pub start: Option<i64>,
+    /// The values a menu's `disabled` items known only at the `await`
+    /// take while one of its sites is lowered, in the order the menu
+    /// gives them (picked_waits.rs ▸ run_time_disabled).
+    pub disabled: Option<Vec<i64>>,
     /// The built-in text waits' sites (text_waits.rs), in the order met.
     pub waits: Vec<ldh_ir::lir::TextWait>,
     /// The stored texts' descriptors (text_store.rs), numbered from 1:

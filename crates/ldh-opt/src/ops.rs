@@ -253,6 +253,7 @@ pub fn reads(op: &Op) -> Vec<&Operand> {
         Op::LoadAt { index, .. } | Op::SlotOf { index, .. } => v.push(index),
         Op::StoreAt { index, src, .. } => v.extend([index, src]),
         Op::BandStore { line, src, .. } => v.extend([line, src]),
+        Op::RandSpan { lo, hi, .. } => v.extend([lo, hi]),
         Op::TextWaitFormat { pieces, .. } => {
             for p in pieces {
                 match p {
@@ -356,6 +357,11 @@ pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
             f(line, Slot::Other);
             f(src, Slot::Other);
         }
+        // ldh-gb rand_spans.rs loads each a byte at a time.
+        Op::RandSpan { lo, hi, .. } => {
+            f(lo, Slot::Source);
+            f(hi, Slot::Source);
+        }
         Op::TextWaitFormat { pieces, .. } => {
             for p in pieces {
                 match p {
@@ -449,6 +455,7 @@ pub fn writes(op: &Op) -> Vec<Operand> {
         | Op::Cast { dst, .. }
         | Op::Set { dst, .. }
         | Op::Rand { dst, .. }
+        | Op::RandSpan { dst, .. }
         | Op::ForIndex { dst, .. }
         | Op::Shift { dst, .. }
         | Op::PropsAt { dst, .. }
@@ -530,6 +537,7 @@ fn all_mut_at(op: &mut Op, f: &mut dyn FnMut(&mut Operand), late: bool) {
         | Op::Cast { dst, .. }
         | Op::Set { dst, .. }
         | Op::Rand { dst, .. }
+        | Op::RandSpan { dst, .. }
         | Op::ForIndex { dst, .. }
         | Op::Shift { dst, .. }
         | Op::PropsAt { dst, .. }

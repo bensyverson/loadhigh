@@ -17,7 +17,8 @@
 
 use ldh_ir::ast::{self, ExprKind, Glyph, Layer, Origin, SceneSetting, TemplatePart};
 use ldh_ir::lir::{
-    Cond, Op, Operand, ScriptOwner, StoredSay, Symbol, TEXT_WAIT_STATE, Term, TextWait, TextWaitRun,
+    Cond, MenuWait, Op, Operand, ScriptOwner, StoredSay, Symbol, TEXT_WAIT_STATE, Term, TextWait,
+    TextWaitRun,
 };
 use ldh_tables::Scalar;
 use ldh_target::Profile;
@@ -71,8 +72,15 @@ pub(crate) fn place(
     } else {
         0
     };
-    let bytes =
-        SCRATCH + TEXT_WAIT_STATE * waits.len() as u16 + 2 * latches + dyn_bytes + var_bytes;
+    // A `menu targets` builds its descriptor in a block of its own when
+    // it opens (text_targets.rs), after the rest.
+    let target_bytes: u16 = waits.iter().filter_map(targets_bytes).sum();
+    let bytes = SCRATCH
+        + TEXT_WAIT_STATE * waits.len() as u16
+        + 2 * latches
+        + dyn_bytes
+        + var_bytes
+        + target_bytes;
     // One side of WRAM's second 4 KB, as the queue keeps (glyphs.rs).
     let half = profile.wram.start() + profile.wram.len() / 2;
     let at = crate::statics::off_half(u32::from(end), u32::from(bytes), half);
@@ -92,8 +100,17 @@ pub(crate) fn place(
     let mut latch = at + SCRATCH + TEXT_WAIT_STATE * waits.len() as u16;
     let dynamic = latch + 2 * latches;
     let placed = crate::dyn_says::place_trails(&trails, dynamic);
+    let mut block = at + bytes - target_bytes;
     for (i, w) in waits.iter_mut().enumerate() {
         w.state = at + SCRATCH + TEXT_WAIT_STATE * i as u16;
+        if let Some(n) = targets_bytes(w)
+            && let TextWaitRun::Menu(MenuWait {
+                targets: Some(t), ..
+            }) = &mut w.run
+        {
+            t.block = block;
+            block += n;
+        }
         if let TextWaitRun::Say(say) = &mut w.run {
             if let Some(st) = &mut say.stored {
                 st.latch = latch;
@@ -105,6 +122,14 @@ pub(crate) fn place(
         }
     }
     Ok(new_end as u16)
+}
+
+/// A `menu targets` site's block's bytes.
+fn targets_bytes(w: &TextWait) -> Option<u16> {
+    match &w.run {
+        TextWaitRun::Menu(m) => m.targets.as_ref().map(|t| t.bytes(m.across)),
+        _ => None,
+    }
 }
 
 fn stored_say(w: &TextWait) -> Option<&StoredSay> {
@@ -157,8 +182,9 @@ impl Lower<'_> {
             return Ok(None);
         }
         let (pick, start) = (self.picker(o, w), self.run_time_start(w));
-        if pick.is_some() || start.is_some() {
-            return self.await_picked(o, w, pick, start, keep);
+        let disabled = self.run_time_disabled(w);
+        if pick.is_some() || start.is_some() || disabled.is_some() {
+            return self.await_picked(o, w, pick, start, disabled, keep);
         }
         let site = self.wait_site(o, w)?;
         self.wait_steps(o, site)?;

@@ -207,6 +207,18 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stream: Option<u16>,
     },
+    /// K12 with bounds read at run time: [`Op::Rand`] with `lo` and `hi`
+    /// one-byte operands of `dst`'s type, the count `hi` − `lo` + 1 taken
+    /// as the interpreter takes it (ldh-tables rand.rs ▸ RandStream::rand):
+    /// a reversed pair compares in the bounds' signedness and takes the
+    /// 16-bit modulus.
+    RandSpan {
+        dst: Operand,
+        lo: Operand,
+        hi: Operand,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stream: Option<u16>,
+    },
     /// K2: the two bytes at `dst` = the address of `of`'s first byte (a
     /// place, its type ignored), for a callee's `inout`, actor or record
     /// parameter.

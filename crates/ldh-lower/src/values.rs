@@ -290,29 +290,42 @@ impl Lower<'_> {
                 );
             }
             (Builtin::Rand(stream), [lo, hi]) => {
+                if dst.ty().bytes() != 1 {
+                    return Err(self.unsupported("a `rand` wider than a byte", o));
+                }
                 let bound = |e: &ast::Expr| match e.kind {
                     ExprKind::Const(v) if (0..=255).contains(&v.raw()) => Some(v.raw() as u8),
                     _ => None,
                 };
-                let (Some(lo), Some(hi)) = (bound(lo), bound(hi)) else {
-                    return Err(self.unsupported("a `rand` with computed bounds", o));
-                };
-                if dst.ty().bytes() != 1 || hi < lo {
-                    return Err(self.unsupported("a `rand` wider than a byte", o));
-                }
                 let stream = match stream {
                     None => None,
                     Some(s) => Some(self.rng_word(s, o)?),
                 };
-                self.op(
-                    o,
-                    Op::Rand {
+                let op = match (bound(lo), bound(hi)) {
+                    (Some(lo), Some(hi)) if lo <= hi => Op::Rand {
                         dst,
                         lo,
                         hi,
                         stream,
                     },
-                );
+                    // Bounds read at run time, or constants a one-byte
+                    // count cannot take (signed, reversed), loaded before
+                    // the step as the interpreter evaluates the arguments
+                    // before it advances the stream.
+                    _ => {
+                        let (lo, hi) = (self.expr(lo)?, self.expr(hi)?);
+                        if lo.ty().bytes() != 1 || hi.ty().bytes() != 1 {
+                            return Err(self.unsupported("a `rand` wider than a byte", o));
+                        }
+                        Op::RandSpan {
+                            dst,
+                            lo,
+                            hi,
+                            stream,
+                        }
+                    }
+                };
+                self.op(o, op);
             }
             (Builtin::Count | Builtin::First, [pool]) => {
                 self.pool_count_first(b == Builtin::First, pool, dst, o)?;

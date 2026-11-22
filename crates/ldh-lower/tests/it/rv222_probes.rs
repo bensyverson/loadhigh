@@ -226,7 +226,9 @@ start S
 }
 
 /// A `menu targets` reads its items at run time, so a run-time `start`
-/// does not reach the start machinery: the targets refusal stands.
+/// does not reach the start machinery: the targets refusal stands (since
+/// leaf FNLNGa lowered `menu targets`, the refusal of its `start` and
+/// `disabled`).
 #[test]
 fn a_targets_menu_with_a_run_time_start_keeps_its_own_refusal() {
     refused_as(
@@ -239,7 +241,7 @@ scene S {
 }
 start S
 ",
-        "a `menu targets` (its items read at run time)",
+        "a `menu targets` with a `start` or `disabled`",
     );
 }
 

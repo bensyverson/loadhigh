@@ -29,18 +29,23 @@ thread_local! {
     static COPY: Cell<u16> = const { Cell::new(0) };
     /// The most copy bytes a template met so far asked for.
     static NEED: Cell<u16> = const { Cell::new(0) };
-    /// Whether this lowering's layout places the staging values.
-    static STAGED: Cell<bool> = const { Cell::new(false) };
-    /// Whether some text met so far needed a staging value.
-    static WANT_STAGE: Cell<bool> = const { Cell::new(false) };
+    /// The staging values this lowering's layout places (0: none).
+    static STAGED: Cell<u16> = const { Cell::new(0) };
+    /// The most staging values a statement met so far took.
+    static WANT_STAGE: Cell<u16> = const { Cell::new(0) };
     /// Whether this lowering wraps a `say` of a stored text on the ROM.
     static WRAPPED: Cell<bool> = const { Cell::new(false) };
     /// Whether some descriptor met so far holds more than literal runs.
     static WANT_WRAP: Cell<bool> = const { Cell::new(false) };
 }
 
-/// The texts a statement may build with copies at once (a record or an
-/// array of such templates): each needs its own staging value.
+/// The fewest staging values a program that stages any text is laid out
+/// with. A statement building more texts with copies at once (a record
+/// or an array of such templates, or an inlined task's statements past
+/// their caller's, text_stage) needs one each, and the layout places as
+/// many as the most a statement takes (leaf lteG9C), each
+/// [`text_bytes`] of WRAM that `ldh budget --wram` lists under
+/// [`STAGE`].
 pub(crate) const STAGES: u16 = 4;
 
 /// The staging values' symbol.
@@ -68,7 +73,8 @@ pub(crate) fn text_bytes() -> u16 {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Layout {
     pub copy: u16,
-    pub staged: bool,
+    /// The staging values placed: none, or at least [`STAGES`].
+    pub stages: u16,
     /// Whether the program stores a text that is more than literal runs,
     /// so no compile-time wrap knows what a `say` of a stored text shows
     /// (it wraps at the `await`, question 863 (a)).
@@ -79,10 +85,10 @@ pub(crate) struct Layout {
 /// what the last lowering asked for.
 pub(crate) fn set_layout(l: Layout) {
     COPY.with(|c| c.set(l.copy));
-    STAGED.with(|c| c.set(l.staged));
+    STAGED.with(|c| c.set(l.stages));
     WRAPPED.with(|c| c.set(l.wrapped));
     NEED.with(|c| c.set(0));
-    WANT_STAGE.with(|c| c.set(false));
+    WANT_STAGE.with(|c| c.set(0));
     WANT_WRAP.with(|c| c.set(false));
 }
 
@@ -90,7 +96,10 @@ pub(crate) fn set_layout(l: Layout) {
 pub(crate) fn needed() -> Layout {
     Layout {
         copy: NEED.with(Cell::get),
-        staged: WANT_STAGE.with(Cell::get),
+        stages: match WANT_STAGE.with(Cell::get) {
+            0 => 0,
+            n => n.max(STAGES),
+        },
         wrapped: WANT_WRAP.with(Cell::get),
     }
 }
@@ -108,8 +117,8 @@ pub(crate) fn note_holes(desc: &TextDesc) {
     }
 }
 
-/// Whether the staging values are placed (statics.rs).
-pub(crate) fn staged() -> bool {
+/// The staging values placed (statics.rs), 0 for none.
+pub(crate) fn stages() -> u16 {
     STAGED.with(Cell::get)
 }
 
@@ -346,7 +355,7 @@ impl<'a> Lower<'a> {
                 })
                 .collect());
         }
-        let stage = self.text_stage(o)?;
+        let stage = self.text_stage();
         self.op(
             o,
             Op::Copy {
@@ -409,7 +418,7 @@ impl<'a> Lower<'a> {
         if narrow.len() > lv.len() {
             return Err(self.unsupported(crate::composite::NARROW_TEXT, o));
         }
-        let stage = self.text_stage(o)?;
+        let stage = self.text_stage();
         let wide = abs(stage, &lv);
         for (d, s) in wide.iter().zip(&narrow) {
             if d != s {
@@ -426,24 +435,19 @@ impl<'a> Lower<'a> {
     }
 
     /// The next staging value's address.
-    fn text_stage(&mut self, o: &Origin) -> Result<u16, LowerError> {
+    fn text_stage(&mut self) -> u16 {
         let k = self.literals.stage;
-        if k >= STAGES {
-            return Err(self.unsupported(
-                "more than 4 texts with copied holes built in one statement",
-                o,
-            ));
-        }
         self.literals.stage += 1;
-        WANT_STAGE.with(|c| c.set(true));
-        // The first pass, with none placed, only learns that it needs them.
+        WANT_STAGE.with(|c| c.set(c.get().max(k + 1)));
+        // A pass with fewer placed only learns how many it needs; the
+        // next lays them out (program.rs ▸ lower).
         let base = self
             .statics
             .words
             .iter()
             .find(|w| w.name == STAGE)
             .map_or(0, |w| w.address);
-        Ok(base + k * text_bytes())
+        base + k * text_bytes()
     }
 
     /// The address of a text value `e` gives, for textstore.asm to read:
@@ -480,7 +484,7 @@ impl<'a> Lower<'a> {
             Some(w) if parts.len() == w.len() => w,
             _ => &lv,
         };
-        let stage = self.text_stage(o)?;
+        let stage = self.text_stage();
         for (d, s) in abs(stage, shape).into_iter().zip(parts) {
             self.op(o, Op::Copy { dst: d, src: s });
         }

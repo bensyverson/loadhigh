@@ -124,6 +124,7 @@ mod text_menus;
 mod text_run;
 mod text_statics;
 mod text_store;
+mod text_targets;
 mod text_waits;
 mod ticks;
 mod trail_code;

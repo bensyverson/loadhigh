@@ -131,8 +131,16 @@ pub fn cell_differences(name: &str, source: &str, ticks: u32) -> Option<Vec<Stri
         // A cell never written holds the blank tile on the ROM; glyph
         // numbers start past it.
         let want_number = match want {
+            // The coded font keeps a character's low byte (coded_font),
+            // so ▶ (U+25B6) reads back as U+00B6.
             Some(c) => {
-                lir::FIRST_GLYPH + lir.font.iter().position(|f| f == c).expect("a font glyph") as u8
+                let low = |c: char| c as u32 as u8;
+                lir::FIRST_GLYPH
+                    + lir
+                        .font
+                        .iter()
+                        .position(|&f| low(f) == low(*c))
+                        .expect("a font glyph") as u8
             }
             None => lir::BLANK_TILE,
         };

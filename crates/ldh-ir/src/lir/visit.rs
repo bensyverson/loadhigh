@@ -78,6 +78,11 @@ macro_rules! visit {
                             f(tag);
                             f(index);
                         }
+                        Op::RandSpan { dst, lo, hi, .. } => {
+                            f(dst);
+                            f(lo);
+                            f(hi);
+                        }
                         Op::Addr { of, .. } => f(of),
                         Op::LoadAt { dst, index, .. } | Op::SlotOf { dst, index, .. } => {
                             f(dst);

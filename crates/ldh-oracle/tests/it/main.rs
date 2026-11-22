@@ -58,7 +58,9 @@ mod lang_shifts;
 mod lang_spawn_values;
 mod lang_spills;
 mod lang_unions;
+mod menu_disabled;
 mod menu_starts;
+mod menu_targets;
 
 mod lang_trail_frames;
 mod lang_vector_ops;
@@ -85,6 +87,7 @@ mod pong_sprites;
 mod pong_tones;
 mod power_on_starts;
 mod proc_races_rom;
+mod rand_spans;
 
 mod pool_args;
 mod px_arrays;
@@ -227,6 +230,7 @@ mod text71_picks;
 mod text_cells;
 mod text_drain;
 mod text_ints;
+mod text_stages;
 mod text_waits;
 mod voices;
 mod wait_walks;

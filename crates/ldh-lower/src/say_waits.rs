@@ -184,6 +184,7 @@ impl Lower<'_> {
                         across: true,
                         cursor: Some((mark, space)),
                         writes: Vec::new(),
+                        targets: None,
                     },
                 ))
             }
