@@ -5,7 +5,7 @@
 //! memory holds too.
 
 use ldh_ir::lir::{
-    Op, Operand, Program, SAV_TEXT_BYTES, SAVE_WORDS, SAVE_WORDS_BYTES, SavedVar, Saves, VarSeg,
+    Operand, Program, SAV_TEXT_BYTES, SAVE_WORDS, SAVE_WORDS_BYTES, SavedVar, Saves, VarSeg,
 };
 use ldh_ir::sav;
 
@@ -16,19 +16,11 @@ use crate::code::{load_byte, store_byte};
 /// The save routines' assembly.
 pub(crate) const SAVES: &str = include_str!("saves.asm");
 
-/// Whether the program's code saves, restores or asks for a save.
+/// Whether the program's code saves, restores or asks for a save, the fact
+/// its save record's constants and table are emitted for and the one
+/// ldh-lower refuses colliding glyph codes under (`Program::saves_code`).
 pub(crate) fn any(p: &Program) -> bool {
-    let blocks = p
-        .scripts
-        .iter()
-        .flat_map(|s| &s.blocks)
-        .chain(p.routines.iter().flat_map(|r| &r.blocks));
-    blocks.flat_map(|b| &b.ops).any(|op| {
-        matches!(
-            op,
-            Op::Save { .. } | Op::Restore { .. } | Op::HasSave { .. }
-        )
-    })
+    p.saves_code()
 }
 
 fn saves(p: &Program) -> Result<&Saves, EmitError> {

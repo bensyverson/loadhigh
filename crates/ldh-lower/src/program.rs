@@ -465,14 +465,6 @@ fn lower_once(
         font,
         runs: mut fonts,
     } = crate::glyphs::number(&literals, &code, game_font, &declared)?;
-    // The game font's glyphs are the save table's (question 996 (a)):
-    // two whose codes collide would restore one as the other. Only a
-    // program whose saved set holds text builds that table, and so only
-    // it is refused (review rv226 F4).
-    if crate::composite::saved_holds_text(m.p) {
-        let game = ldh_ir::sav::game_glyphs(&font, &fonts);
-        crate::saves::check_codes(game, crate::saves::saved_text_at(&m))?;
-    }
     crate::glyphs::tiles(&mut fonts, &font, font_art);
     // A variable font's owned tiles, right after the glyphs, so a program
     // with none places every later tile where it did (var_says.rs).
@@ -708,5 +700,14 @@ fn lower_once(
     program.looks = crate::sprite_looks::looks(m.p, &program.memory);
     program.crossing = crate::crossing::crossing(&program, &statics);
     crate::kernel_words::place(&mut program, profile)?;
+    // The game font's glyphs are the save table's (question 996 (a)): two
+    // whose codes collide would restore one as the other. The table is
+    // emitted only when the program's code saves (ldh-gb saves.rs, from
+    // the same `saves_code`), so only a program whose saved set holds text
+    // and whose code saves is refused (review rv226 F4, rv230 F2).
+    if program.saves_code() && crate::composite::saved_holds_text(m.p) {
+        let game = ldh_ir::sav::game_glyphs(&program.font, &program.fonts);
+        crate::saves::check_codes(game, crate::saves::saved_text_at(&m))?;
+    }
     Ok(program)
 }

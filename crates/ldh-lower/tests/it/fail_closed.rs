@@ -166,7 +166,9 @@ start S
 /// Two glyphs whose save codes collide — two scalars past the BMP 6400
 /// apart by [`sav::glyph_code`]'s formula — are refused, so no build
 /// writes one code for two glyphs and restores the wrong one. A
-/// program-level refusal: no one literal is at fault.
+/// program-level refusal: no one literal is at fault. The table is the
+/// save code's, so the program must save (review rv230 F2: one that never
+/// saves builds no table and lowers).
 #[test]
 fn glyphs_whose_save_codes_collide_are_refused() {
     let text = "game P { target: dmg, edition: 1, sram: 8192 }
@@ -174,6 +176,7 @@ var best: u8 = 0 saved
 var a: text = \"\\u{10000}\" saved
 var b: text = \"\\u{11900}\" saved
 scene S {
+  save(0)
   loop { yield }
 }
 start S
@@ -203,6 +206,7 @@ fn a_glyph_with_the_blanks_code_is_refused_where_text_is_saved() {
     let text = "game P { target: dmg, edition: 1, sram: 8192 }
 var name: text = \"A\\u{FFFF}\" saved
 scene S {
+  save(0)
   loop { yield }
 }
 start S

@@ -214,6 +214,26 @@ impl Program {
             .find(|d| d.owner == owner)
             .map(|d| d.routine)
     }
+
+    /// Whether the program's code saves, restores or asks for a save: the
+    /// fact the save record's constants, its table and its glyph table are
+    /// emitted for (ldh-gb saves.rs), and so the one a program's colliding
+    /// glyph codes are refused under (ldh-lower program.rs, review rv230
+    /// F2). A program that declares `saved` vars and never saves builds
+    /// none of them.
+    pub fn saves_code(&self) -> bool {
+        let blocks = self
+            .scripts
+            .iter()
+            .flat_map(|s| &s.blocks)
+            .chain(self.routines.iter().flat_map(|r| &r.blocks));
+        blocks.flat_map(|b| &b.ops).any(|op| {
+            matches!(
+                op,
+                Op::Save { .. } | Op::Restore { .. } | Op::HasSave { .. }
+            )
+        })
+    }
 }
 
 /// The write queue's visible lane (04 §7; 06 ▸ Memory layout): the

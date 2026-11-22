@@ -296,6 +296,11 @@ impl Lower<'_> {
         let mut bytes = vec![zero; usize::from(n)];
         for ((rel, lv), f) in fields.iter().zip(payload) {
             let parts = self.parts(f)?;
+            if parts.len() > lv.len() {
+                // A value holding a wide text's run cannot fit the
+                // variant's field, laid out as its type (review rv230 F1).
+                return Err(self.unsupported(crate::composite::NARROW_TEXT, o));
+            }
             if parts.len() != lv.len() {
                 return Err(LowerError::Internal(format!(
                     "a payload field of {} leaves built from {}",

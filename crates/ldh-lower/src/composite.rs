@@ -103,6 +103,15 @@ pub(crate) fn saved_holds_text(p: &ast::Program) -> bool {
     saved_vars(p).any(|g| holds_text(p, &g.ty))
 }
 
+/// The refusal of a value whose leaves hold a wide text's run copied into a
+/// place laid out narrower: the run cannot fit, and cutting it to its
+/// descriptor would show garbage or an empty text (review rv226 F9; its
+/// reach is the value's leaves, so a record built with a wide text's value
+/// is refused too: review rv230 F1). The wording is the one a record
+/// field's store has always given (`n.name = saved_name`).
+pub(crate) const NARROW_TEXT: &str =
+    "a saved text's glyphs into a narrower text place (05 ▸ Save/SRAM)";
+
 /// One scalar of a composite value: its offset from the value's first
 /// byte, its type, and its path below the value (`.x`, `.body.grounded`;
 /// empty for a scalar value).

@@ -67,6 +67,20 @@ impl Lower<'_> {
                     args.push((at_x, x));
                     args.push((at_y, y));
                 }
+                (_, Some(_)) if crate::composite::is_composite(&a.value.ty) => {
+                    // A text's narrow slot is its descriptor alone, one
+                    // leaf, so a text field reads as a scalar here. A value
+                    // holding a wide text's run cannot fit that slot and is
+                    // refused by the width's name at the copy's site
+                    // (review rv230 F1); a narrow text spawn argument is
+                    // not built either, and is refused by name.
+                    let slot = self.statics.kind_slot(kind, a.field)?.clone();
+                    let parts = self.parts(&a.value)?;
+                    if parts.len() > slot.leaves.len() {
+                        return Err(self.unsupported(crate::composite::NARROW_TEXT, o));
+                    }
+                    return Err(self.unsupported("a text spawn argument", o));
+                }
                 (_, Some(_)) => {
                     let v = self.expr(&a.value)?;
                     args.push((offset, v));
