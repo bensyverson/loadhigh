@@ -7,6 +7,12 @@
 //! D-TASK-NEVER-WAITS reads keep their first start; the walks enter each
 //! body once for the whole program, not once per start.
 //! `scripts/default_chain.py` writes the same chain for `ldh check`.
+//!
+//! With `a` reading a `var` instead of calling (leaf `McuF5a`), each
+//! `g<i>`'s start reaches the reads of `R0` to `R<i>`: one declared after
+//! every `g<i>` is D-VAR-NOT-STARTED once per `var` and read (`n`
+//! reports), and each start's walk stops at the bodies that reach no read
+//! it has not reported (it walked all `i`, `n²/2` bodies).
 
 use ldh_diag::{Code, Diagnostic};
 
@@ -18,13 +24,18 @@ const BASE: &str = "task t() -> u8 {\n  return 3\n}\nfn f() -> u8 {\n  return 3\
 
 /// The chain's records `R0` to `R<n-1>`, each calling `callee`.
 fn records(n: usize, callee: &str) -> String {
+    records_of(n, &format!("{callee}()"))
+}
+
+/// The chain's records `R0` to `R<n-1>`, each defaulting `a` to `expr`.
+fn records_of(n: usize, expr: &str) -> String {
     let mut s = String::new();
     for i in 0..n {
         if i == 0 {
-            s.push_str(&format!("record R0 {{\n  a: u8 = {callee}()\n}}\n"));
+            s.push_str(&format!("record R0 {{\n  a: u8 = {expr}\n}}\n"));
         } else {
             s.push_str(&format!(
-                "record R{i} {{\n  a: u8 = {callee}(),\n  p: R{} = R{}()\n}}\n",
+                "record R{i} {{\n  a: u8 = {expr},\n  p: R{} = R{}()\n}}\n",
                 i - 1,
                 i - 1
             ));
@@ -36,11 +47,40 @@ fn records(n: usize, callee: &str) -> String {
 /// The chain of depth `n` calling `callee`, with `var g<i>: R<i>` for
 /// each `i`, after [`BASE`].
 fn chain(n: usize, callee: &str) -> String {
-    let mut s = format!("{BASE}{}", records(n, callee));
+    chain_of(n, &format!("{callee}()"))
+}
+
+/// The chain of depth `n` defaulting each `a` to `expr`, with
+/// `var g<i>: R<i>` for each `i`, after [`BASE`].
+fn chain_of(n: usize, expr: &str) -> String {
+    let mut s = format!("{BASE}{}", records_of(n, expr));
     for i in 0..n {
         s.push_str(&format!("var g{i}: R{i}\n"));
     }
     s
+}
+
+/// The chain of depth `n` whose defaults read `var later`, declared last.
+fn late_chain(n: usize) -> String {
+    format!("{}var later: u8 = 3\n", chain_of(n, "later"))
+}
+
+/// The chain of depth `n` whose defaults read `var later`, declared last,
+/// with `n` `var`s of its deepest record, so each start reaches all `n`
+/// reads: the walk's share of the check grows fastest.
+fn deep_late_chain(n: usize) -> String {
+    let mut s = format!("{BASE}{}", records_of(n, "later"));
+    for i in 0..n {
+        s.push_str(&format!("var g{i}: R{}\n", n - 1));
+    }
+    s.push_str("var later: u8 = 3\n");
+    s
+}
+
+/// The chain of depth `n` whose defaults read [`BASE`]'s `var cnt`,
+/// declared first: clean.
+fn early_chain(n: usize) -> String {
+    chain_of(n, "cnt")
 }
 
 fn diags(src: &str) -> Vec<Diagnostic> {
@@ -122,6 +162,86 @@ fn the_task_conversion_names_the_first_start_through_the_chain() {
     );
 }
 
+/// Each D-VAR-NOT-STARTED's message and labels.
+fn early_reads(src: &str) -> Vec<(String, Vec<String>)> {
+    diags(src)
+        .into_iter()
+        .filter(|d| d.code == Code::VarNotStarted)
+        .map(|d| {
+            (
+                d.message,
+                d.secondary.into_iter().map(|l| l.message).collect(),
+            )
+        })
+        .collect()
+}
+
+fn reads_later(var: &str, record: usize) -> (String, Vec<String>) {
+    (
+        format!(
+            "the start of var {var} reads var later, which has not started: vars start in declaration order, and later is declared after {var}"
+        ),
+        vec![format!("the default of R{record}.a reads later")],
+    )
+}
+
+#[test]
+fn a_late_read_in_a_chain_of_record_defaults_is_reported_once_per_var() {
+    let want: Vec<_> = (0..4).map(|i| reads_later(&format!("g{i}"), i)).collect();
+    assert_eq!(early_reads(&late_chain(4)), want);
+}
+
+#[test]
+fn a_chain_of_record_defaults_reading_an_earlier_var_is_clean() {
+    assert_eq!(early_reads(&early_chain(4)), []);
+    assert!(
+        diags(&early_chain(4))
+            .iter()
+            .all(|d| d.code != Code::VarNotStarted)
+    );
+}
+
+/// A body reaching a read the start already reported is still entered
+/// when it also reaches one it has not.
+#[test]
+fn a_body_reaching_a_reported_read_and_a_new_one_is_still_walked() {
+    let src = format!(
+        "{BASE}record P {{\n  b: u8 = x,\n  c: u8 = y\n}}\nrecord Q {{\n  a: u8 = x,\n  p: P = P()\n}}\nvar g: Q\nvar x: u8 = 1\nvar y: u8 = 2\n"
+    );
+    let got: Vec<Vec<String>> = early_reads(&src).into_iter().map(|(_, l)| l).collect();
+    assert_eq!(
+        got,
+        [
+            ["the default of Q.a reads x"],
+            ["the default of P.c reads y"]
+        ]
+    );
+}
+
+/// A body reaching more `var`s declared after the start than the walk
+/// keeps track of per body, all of them reported by an earlier body but
+/// the earliest declared, is still entered for it.
+#[test]
+fn a_body_reaching_many_late_vars_is_walked_for_the_one_not_yet_reported() {
+    let names: Vec<String> = (0..9).map(|k| format!("y{k}")).collect();
+    let sum = |from: usize| names[from..].join(" + ");
+    let mut src = format!(
+        "{BASE}fn f1() -> u8 {{\n  return {}\n}}\nfn f2() -> u8 {{\n  return {}\n}}\nrecord Q {{\n  a: u8 = f1(),\n  b: u8 = f2()\n}}\nvar g: Q\n",
+        sum(1),
+        sum(0)
+    );
+    for n in &names {
+        src.push_str(&format!("var {n}: u8 = 1\n"));
+    }
+    let got: Vec<Vec<String>> = early_reads(&src).into_iter().map(|(_, l)| l).collect();
+    let mut want: Vec<Vec<String>> = names[1..]
+        .iter()
+        .map(|n| vec![format!("fn f1 reads {n}")])
+        .collect();
+    want.push(vec!["fn f2 reads y0".to_string()]);
+    assert_eq!(got, want);
+}
+
 // ---- linearity ---------------------------------------------------------------
 
 fn time(src: &str) -> std::time::Duration {
@@ -140,9 +260,14 @@ fn time(src: &str) -> std::time::Duration {
 /// Eight times the depth checks in at most sixteen times as long (linear
 /// with room); quadratic would be sixty-four.
 fn grows_at_most_16x(callee: &str, small: usize) {
-    let (a, b) = (time(&chain(small, callee)), time(&chain(small * 8, callee)));
+    grows_at_most_16x_of(callee, small, |n| chain(n, callee));
+}
+
+/// As [`grows_at_most_16x`], for the chain `make` writes, named `what`.
+fn grows_at_most_16x_of(what: &str, small: usize, make: impl Fn(usize) -> String) {
+    let (a, b) = (time(&make(small)), time(&make(small * 8)));
     let a = a.max(std::time::Duration::from_millis(2));
-    eprintln!("{callee}: depth {small} {a:?}, depth {} {b:?}", small * 8);
+    eprintln!("{what}: depth {small} {a:?}, depth {} {b:?}", small * 8);
     assert!(
         b.as_secs_f64() <= a.as_secs_f64() * 16.0,
         "{a:?} then {b:?}"
@@ -165,4 +290,16 @@ fn prerelease_timing_a_chain_of_fn_defaults_is_linear() {
 #[ignore = "pre-release: a timing bound"]
 fn prerelease_timing_a_chain_of_proc_defaults_is_linear() {
     grows_at_most_16x("p", 100);
+}
+
+#[test]
+#[ignore = "pre-release: a timing bound"]
+fn prerelease_timing_a_chain_of_late_var_reads_is_linear() {
+    grows_at_most_16x_of("later", 400, deep_late_chain);
+}
+
+#[test]
+#[ignore = "pre-release: a timing bound"]
+fn prerelease_timing_a_chain_of_early_var_reads_is_linear() {
+    grows_at_most_16x_of("cnt", 400, early_chain);
 }

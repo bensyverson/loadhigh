@@ -468,18 +468,37 @@ impl<'p, 'a> Reach<'p, 'a> {
         &self,
         best: impl Fn(usize) -> Option<V>,
     ) -> Vec<Option<V>> {
+        self.reachable_join(best, |v, w| *v = (*v).max(*w))
+    }
+
+    /// For each body, its own summary `own(i)` joined with every body's it
+    /// reaches by `join`, as [`Reach::reachable_max`] joins by the
+    /// greatest: linear in the graph when a join costs a constant.
+    pub fn reachable_join<V: Clone>(
+        &self,
+        own: impl Fn(usize) -> V,
+        join: impl Fn(&mut V, &V),
+    ) -> Vec<V> {
         let edges: Vec<Vec<usize>> = self.bodies.iter().map(|b| b.edges.clone()).collect();
         let mut out: Vec<Option<V>> = vec![None; edges.len()];
         for comp in components(&edges) {
-            let mut v = None;
+            let mut v: Option<V> = None;
             for &i in &comp {
-                v = v.max(best(i));
+                let mine = own(i);
+                match &mut v {
+                    Some(v) => join(v, &mine),
+                    None => v = Some(mine),
+                }
                 for &j in &edges[i] {
-                    v = v.max(out[j]);
+                    if let (Some(v), Some(w)) = (&mut v, &out[j]) {
+                        join(v, w);
+                    }
                 }
             }
-            comp.iter().for_each(|&i| out[i] = v);
+            comp.iter().for_each(|&i| out[i] = v.clone());
         }
-        out
+        out.into_iter()
+            .map(|v| v.expect("every body is in a component"))
+            .collect()
     }
 }

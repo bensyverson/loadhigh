@@ -10,6 +10,13 @@
 //! `var` and `var` read, at the first place, the read labeled when it is
 //! not in the initializer itself.
 //!
+//! A start enters only the bodies that may reach a `var` declared at or
+//! after it that it has not yet reported, which each body's [`Latest`]
+//! tells exactly while it reaches at most [`LATEST`] such `var`s, so a
+//! start that reports one read of a chain of defaults stops there (leaf
+//! `McuF5a`: on a chain of `n` record defaults each reading a `var`
+//! declared last, the `n` starts walked `n²/2` bodies for `n` reports).
+//!
 //! Each used std module's `var`s start before the program's, a module
 //! after the modules it uses (04 ▸ Power-on; rulings ▸ Hundred-fifth round
 //! 1), so a program `var` reading a std `var` reads one already started,
@@ -20,6 +27,7 @@
 //! `let` read is a constant, so neither is judged here. A proc's call is
 //! D-PROC-IN-EXPRESSION's at the `var`, so its body is not followed.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use ldh_diag::{Code, Diagnostic};
@@ -39,6 +47,57 @@ type Early<'a> = (
     (usize, usize),
     Option<(usize, (usize, usize), Body<'a>)>,
 );
+
+/// How many of the latest-declared `var`s a body reaches [`Latest`] keeps.
+const LATEST: usize = 4;
+
+/// Where a `var` is declared: its file and the start of its name.
+type At = (usize, usize);
+
+/// The latest-declared `var`s a body reads or reaches, at most
+/// [`LATEST`], latest first, and whether it reaches others, declared
+/// before all of those.
+#[derive(Clone, Default)]
+struct Latest<'a> {
+    top: Vec<(At, &'a str)>,
+    more: bool,
+}
+
+impl<'a> Latest<'a> {
+    fn of(reads: impl Iterator<Item = (At, &'a str)>) -> Self {
+        let mut latest = Latest::default();
+        for read in reads {
+            latest.add(read);
+        }
+        latest
+    }
+
+    fn add(&mut self, read: (At, &'a str)) {
+        if self.top.iter().any(|t| t.0 == read.0) {
+            return;
+        }
+        let k = self.top.partition_point(|t| t.0 > read.0);
+        self.top.insert(k, read);
+        if self.top.len() > LATEST {
+            self.top.pop();
+            self.more = true;
+        }
+    }
+
+    fn join(&mut self, other: &Latest<'a>) {
+        other.top.iter().for_each(|&t| self.add(t));
+        self.more |= other.more;
+    }
+
+    /// Whether the body may reach a `var` declared at or after `here`
+    /// that is not in `seen`.
+    fn may_reach_new(&self, here: At, seen: &HashSet<&str>) -> bool {
+        self.top
+            .iter()
+            .any(|(at, name)| *at >= here && !seen.contains(name))
+            || (self.more && self.top.last().is_some_and(|(at, _)| *at >= here))
+    }
+}
 
 /// The diagnostics of every top-level `var`'s start in `program`.
 pub(crate) fn check<'a>(program: &CheckedProgram<'a>, reach: &Reach<'_, 'a>) -> Vec<Diagnostic> {
@@ -68,9 +127,10 @@ pub(crate) fn check<'a>(program: &CheckedProgram<'a>, reach: &Reach<'_, 'a>) -> 
         declared.get(read).map(|at| (read, *at))
     };
     let own = reach.own(|_, file, node| read_at(file, node));
-    // Where the latest `var` read each body reaches is declared, so a
-    // start enters only the bodies that reach one declared at or after it.
-    let latest = reach.reachable_max(|i| own[i].iter().map(|f| f.key.1).max());
+    let latest = reach.reachable_join(
+        |i| Latest::of(own[i].iter().map(|f| (f.key.1, f.key.0))),
+        Latest::join,
+    );
     let mut visits = reach.visits();
     let mut out = Vec::new();
     for (file, parse) in program.files.iter().enumerate() {
@@ -83,20 +143,23 @@ pub(crate) fn check<'a>(program: &CheckedProgram<'a>, reach: &Reach<'_, 'a>) -> 
             let has_init = item.binding().and_then(|b| b.init()).is_some();
             // Each `var` read early, at its first place.
             let mut early: Vec<Early<'a>> = Vec::new();
-            let mut seen: HashSet<&str> = HashSet::new();
+            let seen: RefCell<HashSet<&str>> = RefCell::default();
             visits.begin();
             for root in reach.roots(file, &item) {
                 if let Some(node) = root.node
                     && let Some((read, at)) = read_at(file, node)
                     && at >= here
-                    && seen.insert(read)
+                    && seen.borrow_mut().insert(read)
                 {
                     early.push((read, root.root, None));
                 }
-                let enter = |b: usize| latest[b].is_some_and(|at| at >= here);
+                // A body skipped reaches only reads already reported, and
+                // so does every body it reaches, so skipping it changes
+                // neither what is reported nor where.
+                let enter = |b: usize| latest[b].may_reach_new(here, &seen.borrow());
                 reach.walk(&mut visits, &root.reached, enter, |b| {
                     for f in own[b].iter().filter(|f| f.key.1 >= here) {
-                        if seen.insert(f.key.0) {
+                        if seen.borrow_mut().insert(f.key.0) {
                             early.push((
                                 f.key.0,
                                 root.root,
