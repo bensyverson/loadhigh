@@ -18,9 +18,30 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn ldh_test(bin: &Path, game: &str, on: &str) -> (Output, serde_json::Value) {
+/// The guard a pre-release run passes: gbcli's wall guard is host time, not
+/// the game's work, and a sweep that takes seconds on an idle machine has
+/// tripped the default 60 s on a loaded one (leaf AWPVOP). gbcli's own
+/// remedy is to raise it, up to an hour.
+const PRERELEASE_WALL_GUARD: u32 = 3600;
+
+fn ldh_test(
+    bin: &Path,
+    game: &str,
+    on: &str,
+    wall_guard: Option<u32>,
+) -> (Output, serde_json::Value) {
+    let mut args = vec![
+        "test".to_owned(),
+        game.to_owned(),
+        "--on".to_owned(),
+        on.to_owned(),
+    ];
+    if let Some(g) = wall_guard {
+        args.extend(["--wall-guard".to_owned(), g.to_string()]);
+    }
+    args.extend(["--json".to_owned()]);
     let out = Command::new(env!("CARGO_BIN_EXE_ldh"))
-        .args(["test", game, "--on", on, "--json"])
+        .args(&args)
         .current_dir(repo())
         .env("LDH_GBCLI", bin)
         .output()
@@ -33,12 +54,16 @@ fn ldh_test(bin: &Path, game: &str, on: &str) -> (Output, serde_json::Value) {
 /// `ldh test GAME --on both` exits 0, and each test's ROM status is the
 /// one given: `pass`, or `skipped` with the form named. The JSON, or None
 /// with no gbcli.
-fn passes_on_both(game: &str, want: &[(&str, &str, &str)]) -> Option<serde_json::Value> {
+fn passes_on_both(
+    game: &str,
+    want: &[(&str, &str, &str)],
+    wall_guard: Option<u32>,
+) -> Option<serde_json::Value> {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return None;
     };
-    let (out, v) = ldh_test(&bin, game, "both");
+    let (out, v) = ldh_test(&bin, game, "both", wall_guard);
     assert_eq!(out.status.code(), Some(0), "{v}");
     let r = &v["result"];
     assert_eq!(r["on"], "both", "{v}");
@@ -68,7 +93,7 @@ fn the_frozen_pong_has_no_tests_and_builds() {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
     };
-    let (out, v) = ldh_test(&bin, "fixtures/programs/pong.ldh", "both");
+    let (out, v) = ldh_test(&bin, "fixtures/programs/pong.ldh", "both", None);
     assert_eq!(out.status.code(), Some(0), "{v}");
     assert_eq!(
         v["result"]["tests"].as_array().map(Vec::len),
@@ -91,6 +116,7 @@ fn the_platformer_passes_on_both() {
             ("F7", "pass", ""),
             ("F8", "pass", ""),
         ],
+        None,
     );
 }
 
@@ -110,6 +136,7 @@ fn pong_with_tests_passes_on_both() {
             ("P6", "pass", ""),
             ("P7", "pass", ""),
         ],
+        None,
     );
 }
 
@@ -125,6 +152,7 @@ fn sokoban_passes_on_both() {
             ("S5", "pass", ""),
             ("S6", "pass", ""),
         ],
+        None,
     );
 }
 
@@ -151,6 +179,7 @@ fn the_adventure_passes_on_both() {
             ("A7", "pass", ""),
             ("A8", "pass", ""),
         ],
+        None,
     ) else {
         return;
     };
@@ -196,6 +225,7 @@ fn prerelease_the_scroller_passes_on_both() {
             ("X6", "pass", ""),
             ("X7", "pass", ""),
         ],
+        Some(PRERELEASE_WALL_GUARD),
     );
 }
 
@@ -227,6 +257,7 @@ fn prerelease_the_music_app_passes_on_both() {
             ("M13", "pass", ""),
             ("M14", "pass", ""),
         ],
+        Some(PRERELEASE_WALL_GUARD),
     );
 }
 

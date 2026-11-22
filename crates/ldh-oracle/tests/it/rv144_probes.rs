@@ -26,7 +26,7 @@ use ldh_oracle::gbcli::{HarnessError, Serve};
 
 use crate::built_roms::build;
 use crate::rv114_probes::{must_agree, ticks};
-use crate::support::{gbcli, workdir};
+use crate::support::{gbcli, pre_release_wall_guard, workdir};
 
 /// A tick starting under an untaken frame, or with the display off.
 const TICK_UNDER_FRAME: &str = "pc == MainLoop.tick && ([hFrameReady] != 0 || [hLcdOff] != 0)";
@@ -56,17 +56,25 @@ fn rom(name: &str, source: &str) -> Option<(PathBuf, PathBuf, PathBuf)> {
 /// Runs `source`'s ROM `frames` frames from boot; panics if `cond` ever
 /// holds, with the stop and `reads`.
 fn never(name: &str, source: &str, frames: u64, cond: &str) {
-    never_after(name, source, 0, frames, cond);
+    never_after(name, source, 0, frames, cond, None);
 }
 
 /// [`never`], but `cond` is tested only after the first `skip` frames,
 /// which run at gbcli's frame cadence (the every-instruction test is the
 /// cost).
-fn never_after(name: &str, source: &str, skip: u64, frames: u64, cond: &str) {
+fn never_after(
+    name: &str,
+    source: &str,
+    skip: u64,
+    frames: u64,
+    cond: &str,
+    guard: Option<gbcli_protocol::WallGuardSeconds>,
+) {
     let Some((bin, work, rom)) = rom(name, source) else {
         return;
     };
     let mut serve = Serve::start(&bin, &work, Some((name, &rom))).expect("gbcli serve");
+    serve.set_wall_guard(guard);
     if skip > 0 {
         match serve.call(Op::Run(RunArgs {
             frames: Some(skip),
@@ -130,10 +138,25 @@ start S
 #[ignore = "pre-release: sweeps tick ends through the frame at gbcli's every-instruction stop test"]
 fn prerelease_rv144_no_tick_starts_under_a_frame_and_no_wake_is_lost() {
     let both = format!("({TICK_UNDER_FRAME}) || ({LOST_WAKE})");
-    never("r144sweep", &sweep(300, 1, ""), 1200, &both);
-    never("r144sweephud", &sweep(300, 1, "  hud top 1\n"), 1200, &both);
-    never("r144cut", &cut_sweep(1900, ""), 200, &both);
-    never("r144cuthud", &cut_sweep(1900, "  hud top 2\n"), 200, &both);
+    let long = Some(pre_release_wall_guard());
+    never_after("r144sweep", &sweep(300, 1, ""), 0, 1200, &both, long);
+    never_after(
+        "r144sweephud",
+        &sweep(300, 1, "  hud top 1\n"),
+        0,
+        1200,
+        &both,
+        long,
+    );
+    never_after("r144cut", &cut_sweep(1900, ""), 0, 200, &both, long);
+    never_after(
+        "r144cuthud",
+        &cut_sweep(1900, "  hud top 2\n"),
+        0,
+        200,
+        &both,
+        long,
+    );
 }
 
 /// The same invariants where the ticks' ends first cross the frame's end:
@@ -144,7 +167,7 @@ fn prerelease_rv144_no_tick_starts_under_a_frame_and_no_wake_is_lost() {
 #[test]
 fn rv144_ticks_near_the_frame_end_neither_start_under_a_frame_nor_lose_a_wake() {
     let both = format!("({TICK_UNDER_FRAME}) || ({LOST_WAKE})");
-    never_after("r144near", &sweep(368, 1, ""), 36, 10, &both);
+    never_after("r144near", &sweep(368, 1, ""), 36, 10, &both, None);
 }
 
 /// Ticks outrunning frames: one tick a frame at most, since a tick waits
@@ -270,7 +293,14 @@ start S
 #[test]
 #[ignore = "pre-release: a time bound, swept at gbcli's every-instruction stop test"]
 fn prerelease_rv144_a_full_budget_drain_always_ends_in_vblank() {
-    never("r144budgetsweep", &full_budget(150), 1200, LATE_DRAIN);
+    never_after(
+        "r144budgetsweep",
+        &full_budget(150),
+        0,
+        1200,
+        LATE_DRAIN,
+        Some(pre_release_wall_guard()),
+    );
 }
 
 /// A `cell 16` group over B: thirteen settiles at tick 2 queue a header

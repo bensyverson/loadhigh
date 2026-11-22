@@ -19,7 +19,7 @@ use ldh_oracle::gbcli::{HarnessError, Serve};
 
 use crate::built_roms::build;
 use crate::rv114_probes::{must_agree, ticks};
-use crate::support::{gbcli, workdir};
+use crate::support::{gbcli, pre_release_wall_guard, workdir};
 
 /// What MainLoop must never do: halt with a tick ready or with the display
 /// off. IME is not tested: every jump to `MainSleep` follows MainLoop's
@@ -88,7 +88,12 @@ start S
 
 /// Builds `source` and runs it `frames` frames from boot, stopping if
 /// [`BAD_HALT`] ever holds; panics with the stop if it does.
-fn never_halts_badly(name: &str, source: &str, frames: u64) {
+fn never_halts_badly(
+    name: &str,
+    source: &str,
+    frames: u64,
+    guard: Option<gbcli_protocol::WallGuardSeconds>,
+) {
     let Some(bin) = gbcli() else {
         eprintln!("skipped {name}: no gbcli (set LDH_GBCLI)");
         return;
@@ -108,6 +113,7 @@ fn never_halts_badly(name: &str, source: &str, frames: u64) {
         BAD_HALT_NO_QUEUE
     };
     let mut serve = Serve::start(&bin, &work, Some((name, &rom))).expect("gbcli serve");
+    serve.set_wall_guard(guard);
     let ran = serve.call(Op::Run(RunArgs {
         until: Some(bad.to_owned()),
         frames: Some(frames),
@@ -128,7 +134,7 @@ fn never_halts_badly(name: &str, source: &str, frames: u64) {
 /// taken and hTickReady set.
 #[test]
 fn a_tick_that_ends_just_before_vblank_does_not_halt_past_it() {
-    never_halts_badly("lagpin", &lag_sweep(123, 759, "", true), 36);
+    never_halts_badly("lagpin", &lag_sweep(123, 759, "", true), 36, None);
 }
 
 /// With a HUD the pre-fix ROM, halted there, woke at the split and began
@@ -136,7 +142,12 @@ fn a_tick_that_ends_just_before_vblank_does_not_halt_past_it() {
 #[test]
 #[ignore = "pre-release: about 0.9 s alone; a_tick_that_ends_just_before_vblank_does_not_halt_past_it stays warm, and the sweep covers the hud"]
 fn prerelease_a_hud_tick_that_ends_just_before_vblank_does_not_halt_past_it() {
-    never_halts_badly("laghudpin", &lag_sweep(117, 753, "  hud top 1\n", true), 36);
+    never_halts_badly(
+        "laghudpin",
+        &lag_sweep(117, 753, "  hud top 1\n", true),
+        36,
+        None,
+    );
 }
 
 /// The pre-fix ROM halted at tick 10 (n = 1980) with the cut's display
@@ -144,7 +155,7 @@ fn prerelease_a_hud_tick_that_ends_just_before_vblank_does_not_halt_past_it() {
 #[test]
 #[ignore = "pre-release: about 1.2 s alone; a_cut_that_lands_just_before_the_halt_agrees stays warm"]
 fn prerelease_a_cut_that_lands_just_before_the_halt_does_not_hang() {
-    never_halts_badly("cutpin", &cut_sweep(1975), 45);
+    never_halts_badly("cutpin", &cut_sweep(1975), 45, None);
 }
 
 /// The same program through the oracle: a hang is a ROM that stops
@@ -342,12 +353,14 @@ fn main_codes_interrupts_off_windows_fit_the_shortest_band_hblank() {
 #[test]
 #[ignore = "pre-release: sweeps tick lengths at gbcli's every-instruction stop test (about 90 s)"]
 fn prerelease_halt_windows_sweep() {
-    never_halts_badly("lagsweep", &lag_sweep(0, 380, "", true), 900);
+    let long = Some(pre_release_wall_guard());
+    never_halts_badly("lagsweep", &lag_sweep(0, 380, "", true), 900, long);
     never_halts_badly(
         "laghudsweep",
         &lag_sweep(0, 380, "  hud top 1\n", true),
         900,
+        long,
     );
-    never_halts_badly("lagnoqueue", &lag_sweep(0, 380, "", false), 900);
-    never_halts_badly("cutsweep", &cut_sweep(1890), 700);
+    never_halts_badly("lagnoqueue", &lag_sweep(0, 380, "", false), 900, long);
+    never_halts_badly("cutsweep", &cut_sweep(1890), 700, long);
 }

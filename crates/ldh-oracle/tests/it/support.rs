@@ -25,6 +25,16 @@ pub fn gbcli() -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
+/// The wall guard a pre-release sweep passes to gbcli: host time, not the
+/// game's work, and a sweep that takes minutes on an idle machine has
+/// tripped the default 60 s under load (leaf AWPVOP). gbcli's own remedy
+/// is to raise it, to at most an hour; only the pre-release tests use this,
+/// so a warm test still fails fast on a hang.
+pub fn pre_release_wall_guard() -> gbcli_protocol::WallGuardSeconds {
+    gbcli_protocol::WallGuardSeconds::new(gbcli_protocol::WallGuardSeconds::MAX)
+        .expect("gbcli's maximum")
+}
+
 /// A fresh working folder for one test's run of one case, with its own
 /// `.gbcli/` session store, so no other run's sessions are seen
 /// (project/gotchas.md, 2026-11-07) and tests run in parallel.
