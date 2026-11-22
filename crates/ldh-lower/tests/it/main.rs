@@ -65,6 +65,7 @@ mod rv238_probes;
 mod rv239_probes;
 mod rv241_probes;
 mod rv243_probes;
+mod rv244_probes;
 mod text_stages;
 
 mod rv180_opt_probes;
