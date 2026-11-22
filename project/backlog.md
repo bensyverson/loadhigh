@@ -328,3 +328,7 @@ Every slot of a pool group is unrolled in ROM0: about 41 bytes in `Spawn_G`, 15 
 **Why parked:** the shifts are preview-only by the sheet format, and the app's art otherwise fits. Baking them needs a per-pose part frame (or a store that carries an offset per pose), which is a format and backend change, not an art pass.
 
 **Un-park when:** Ben wants the shifted look in the game, or an art pass makes the editor's figure the number a ROM budget is set from, or another creature gets shifts that change what the app should draw.
+
+## 2026-11-22 — Dither or gain-range the baked chord's release
+
+The chord's release (4,800 samples, 0.59 s) is quantized to 4 bits with plain rounding. The three notes beat, so the release dips to near silence at about 0.15 s, swells back to ±2 levels, and fades out by 0.44 s; at 4 bits that is a flat gap and then isolated ±1 blips, heard as a "hitch" at the end of every held note (Ben, from `held-3-wave.wav`). The stream is faithful to the sample (`python3 -B -I spikes/s21/held.py`; the model's tail levels show the same gap). Ben accepted it on 2026-11-22. Parked because it only matters for a quiet pad's last 0.4 s and any fix changes the bake's byte-identity with the PC model. What would un-park it: a pad that has to sound clean alone at a bar line. Options: a blue-noise dither in the bake and the model (Ben's lean), gain-ranging (the tail stored at 4x with NR32 at 25%), or a shorter release finished with an NR32 fade.
