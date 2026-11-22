@@ -41,6 +41,15 @@ PONG = {
     "sprites/paddle.png": (8, 24),
     "sprites/ball.png": (8, 8),
 }
+# The RPG's (examples/rpg/rpg.ldh): a six-frame hero, seven world tiles, and
+# three 48x48 portraits read by their `from` paths.
+RPG = {
+    "sprites/hero.png": (16 * 6, 16),
+    "tiles/world_tiles.png": (8 * 7, 8),
+    "bg/slime.png": (48, 48),
+    "bg/bat.png": (48, 48),
+    "bg/golem.png": (48, 48),
+}
 
 
 def read_png(path):
@@ -98,6 +107,16 @@ class ArtTest(unittest.TestCase):
 
     def test_the_example_platformers_art(self):
         self.check(plat_art.platformer_art, example("platformer"), PLATFORMER)
+
+    def test_the_rpgs_art(self):
+        self.check(plat_art.rpg_art, example("rpg"), RPG)
+
+    def test_rpg_portraits_differ(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            plat_art.rpg_art(tmp)
+            made = [read_png(os.path.join(tmp, "bg", f"{n}.png"))[2]
+                    for n in plat_art.RPG_PICTURES]
+            self.assertEqual(len({tuple(m) for m in made}), 3)
 
     def test_frames_differ(self):
         with tempfile.TemporaryDirectory() as tmp:
