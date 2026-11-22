@@ -162,6 +162,7 @@ pub(super) fn button(p: &mut Parser) {
 
 /// `{ (tstmt (TERM tstmt)*)? TERM? }`: statements and the test statements.
 pub(super) fn test_block(p: &mut Parser) {
+    p.set_in_test(true);
     node(p, N::TestBlock, |p| {
         p.expect(T::LBrace, "`{`");
         p.term_list(Some(T::RBrace), |p| {
@@ -171,6 +172,7 @@ pub(super) fn test_block(p: &mut Parser) {
         });
         p.expect(T::RBrace, "`}`");
     });
+    p.set_in_test(false);
 }
 
 /// A test statement, or false if the current word starts none.

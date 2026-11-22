@@ -22,7 +22,6 @@ const GAME: &str = "var n: u8 = 0\nproc p() {\n  par {\n    n = 1\n  } with {\n 
 /// the same `par` written in the test is refused as one that "cannot run
 /// between ticks".
 #[test]
-#[ignore = "red probe: rv252 F2, a waitless par is refused in a test but runs through a proc the test calls"]
 fn a_waitless_par_in_a_test_is_judged_as_in_the_proc_it_could_move_to() {
     let through_proc = format!("{GAME}test T \"x\" in S {{\n  p()\n  expect n == 2\n}}\n");
     assert!(
@@ -40,7 +39,6 @@ fn a_waitless_par_in_a_test_is_judged_as_in_the_proc_it_could_move_to() {
 /// on the same statement, D-TEST-WAITS, though nothing shows it waits (in
 /// a body the unknown callee adds no second code).
 #[test]
-#[ignore = "red probe: rv252 F3, D-TEST-WAITS beside D-UNKNOWN-NAME at an unknown awaited callee"]
 fn an_unknown_awaited_callee_in_a_test_is_reported_once() {
     let src = format!("{GAME}test T \"x\" in S {{\n  await nosuch()\n}}\n");
     let got = codes(&src);

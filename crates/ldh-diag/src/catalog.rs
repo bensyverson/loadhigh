@@ -117,7 +117,7 @@ catalog! {
         "await on proc {call}, which cannot wait",
         "drop the await",
         [("call", "control()")];
-    WaitWithoutAwait = "D-WAIT-WITHOUT-AWAIT", Always,
+    WaitWithoutAwait = "D-WAIT-WITHOUT-AWAIT", Sometimes,
         "{form} waits, so it is written with await",
         "write await before {form} (ldh fix inserts it)",
         [("form", "say")];
@@ -490,9 +490,7 @@ catalog! {
     TestWaits = "D-TEST-WAITS", Never,
         "{stmt} in {owner} waits, and a test's statements run between ticks, outside every trail",
         "let ticks pass with tick N, press or hold, and leave the waits to the game's scripts",
-        [("stmt", "wait 1"), ("owner", "test T1")],
-        also "{stmt} in {owner} cannot run between ticks: a race or par runs on the tick's walk, and a test's statements run between ticks",
-        [("stmt", "par"), ("owner", "test T1")];
+        [("stmt", "wait 1"), ("owner", "test T1")];
     RomWrite = "D-ROM-WRITE", Never,
         "{place} is in ROM",
         "copy the row into a record first",

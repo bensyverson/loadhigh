@@ -13,7 +13,6 @@ const GAME: &str = "game P { target: dmg, edition: 1 }\nvar n: u8 = 0\n\
 /// ("would introduce D-TEST-WAITS"). A fix offered must apply and check
 /// clean, so in a test it should be withheld (the remedy naming the move).
 #[test]
-#[ignore = "red probe: rv252 F1, D-WAIT-WITHOUT-AWAIT's fix in a test introduces D-TEST-WAITS"]
 fn a_wait_form_without_await_in_a_test_offers_no_fix() {
     for body in [
         "  say \"HI\"\n",

@@ -106,23 +106,21 @@ fn an_await_inside_a_statement_is_refused_at_the_await() {
     );
 }
 
-/// A `race` or `par` whose branches hold no wait still cannot run between
-/// ticks: 08's second wording, as in a cut body.
+/// A `race` or `par` whose branches hold no wait is accepted in a test, as
+/// in a proc body (08 Revision 1384; rv252 F2 reversed Revision 1460's
+/// second wording): the same statement checks clean in a proc the test
+/// calls. One whose branches wait stays refused, with the first wording.
 #[test]
-fn a_race_or_par_with_no_wait_takes_the_second_wording() {
-    for (body, word) in [
-        ("  par {\n    n = 1\n  } with {\n    n = 2\n  }\n", "par"),
-        ("  race {\n    n = 1\n  } with {\n    n = 2\n  }\n", "race"),
+fn a_race_or_par_with_no_wait_is_accepted_and_one_that_waits_is_refused() {
+    for body in [
+        "  par {\n    n = 1\n  } with {\n    n = 2\n  }\n",
+        "  race {\n    n = 1\n  } with {\n    n = 2\n  }\n",
     ] {
         let src = with_test(body);
-        assert_eq!(
-            errors(&src),
-            [format!(
-                "D-TEST-WAITS :14:3 {word} in test T cannot run between ticks: a race or par runs on the tick's walk, and a test's statements run between ticks | {REMEDY}"
-            )],
-            "{src}"
-        );
+        assert_eq!(errors(&src), Vec::<String>::new(), "{src}");
     }
+    let src = with_test("  par {\n    wait 1\n  } with {\n    n = 2\n  }\n");
+    assert_eq!(errors(&src), [refused(14, 3, "par")], "{src}");
 }
 
 /// A wait nested in a test's `if`, loop or `match` is in the test too.

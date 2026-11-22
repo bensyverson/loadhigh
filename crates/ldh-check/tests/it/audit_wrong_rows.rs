@@ -217,6 +217,29 @@ fn a_slip_word_as_a_member_is_no_slip() {
 
 // A wait form written without `await`.
 
+/// A test cannot wait (D-TEST-WAITS), so the fix is withheld and the
+/// remedy names the move (rv252 F1); a scene's `say` keeps its fix.
+#[test]
+fn a_wait_form_without_await_in_a_test_names_the_move_and_offers_no_fix() {
+    let src =
+        "scene Main {\n  say \"hi\"\n}\nstart Main\ntest T \"x\" in Main {\n  say \"hi\"\n}\n";
+    let ds: Vec<_> = reported(src)
+        .into_iter()
+        .filter(|d| d.code.name() == "D-WAIT-WITHOUT-AWAIT")
+        .collect();
+    assert_eq!(ds.len(), 2, "{ds:#?}");
+    assert_eq!(ds[0].primary.line, 2);
+    assert_eq!(ds[0].fixes.len(), 1, "{ds:#?}");
+    assert_eq!(ds[1].primary.line, 6);
+    assert!(ds[1].fixes.is_empty(), "{ds:#?}");
+    assert_eq!(
+        ds[1].remedy.as_deref(),
+        Some(
+            "move the say into the game's scripts; a test's statements run between ticks and cannot wait"
+        )
+    );
+}
+
 #[test]
 fn say_without_await_is_a_wait_form_with_the_await_fix() {
     let src = "scene Main {\n  say \"hi\"\n}\n";
