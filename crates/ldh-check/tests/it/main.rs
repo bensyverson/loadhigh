@@ -276,6 +276,8 @@ mod rv24_depth;
 mod rv24_probes;
 mod rv24_tables;
 mod rv252_probes;
+mod rv254_starts;
+mod rv254_test_waits;
 mod rv26_fixes;
 mod rv26_probes;
 mod rv26_types;
