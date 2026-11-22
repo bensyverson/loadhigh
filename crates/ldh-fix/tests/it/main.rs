@@ -9,6 +9,7 @@ mod rv217_probes;
 mod rv231_probes;
 mod rv234_probes;
 mod rv237_probes;
+mod rv240_probes;
 mod stray_conversions;
 mod support;
 mod text;
