@@ -123,6 +123,27 @@ fn a_race_or_par_with_no_wait_is_accepted_and_one_that_waits_is_refused() {
     assert_eq!(errors(&src), [refused(14, 3, "par")], "{src}");
 }
 
+/// A race's branch's `await` waits only as the await alone would: one of
+/// an unknown callee is D-UNKNOWN-NAME's alone, and one of a proc
+/// D-AWAIT-NOT-TASK's alone, so the race beside them is not refused too
+/// (tw83's loose end, session 83: `holds_wait` counted any await).
+#[test]
+fn a_race_whose_only_await_does_not_wait_is_not_refused() {
+    for (body, code) in [
+        (
+            "  race {\n    await nosuch()\n  } with {\n    n = 1\n  }\n",
+            "D-UNKNOWN-NAME",
+        ),
+        (
+            "  par {\n    await three()\n  } with {\n    n = 1\n  }\n",
+            "D-AWAIT-NOT-TASK",
+        ),
+    ] {
+        let src = with_test(body);
+        assert_eq!(codes(&src), [code], "{:#?}", errors(&src));
+    }
+}
+
 /// A wait nested in a test's `if`, loop or `match` is in the test too.
 #[test]
 fn a_wait_nested_in_a_tests_block_is_refused() {

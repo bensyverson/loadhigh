@@ -31,7 +31,9 @@ pub(super) fn check(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -
     while let Some(n) = stack.pop() {
         let refused = match n.kind() {
             NodeKind::WaitStmt | NodeKind::YieldStmt | NodeKind::CutStmt => true,
-            NodeKind::RaceStmt | NodeKind::ParStmt => crate::cut_waits::holds_wait(n),
+            NodeKind::RaceStmt | NodeKind::ParStmt => {
+                crate::cut_waits::holds_wait_where(n, |m| await_waits(ctx, local, m))
+            }
             NodeKind::AwaitStmt | NodeKind::AwaitExpr => await_waits(ctx, local, n),
             _ => false,
         };

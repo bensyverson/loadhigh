@@ -85,6 +85,12 @@ pub(crate) fn check(files: &[Parse]) -> Vec<Diagnostic> {
 /// not wait because of it), and a nested `race` or `par` is no wait of its
 /// own, though a wait inside its branches is one.
 pub(crate) fn holds_wait(n: Node<'_>) -> bool {
+    holds_wait_where(n, |_| true)
+}
+
+/// [`holds_wait`], with `await_waits` judging whether each `await` form in
+/// the branches waits (a caller that knows the callees' facts).
+pub(crate) fn holds_wait_where(n: Node<'_>, await_waits: impl Fn(Node<'_>) -> bool) -> bool {
     let mut blocks: Vec<Node<'_>> = n
         .children()
         .filter(|c| c.kind() == NodeKind::Block)
@@ -94,15 +100,10 @@ pub(crate) fn holds_wait(n: Node<'_>) -> bool {
     }
     let mut stack = blocks;
     while let Some(m) = stack.pop() {
-        if matches!(
-            m.kind(),
-            NodeKind::WaitStmt
-                | NodeKind::YieldStmt
-                | NodeKind::AwaitStmt
-                | NodeKind::AwaitExpr
-                | NodeKind::CutStmt
-        ) {
-            return true;
+        match m.kind() {
+            NodeKind::WaitStmt | NodeKind::YieldStmt | NodeKind::CutStmt => return true,
+            NodeKind::AwaitStmt | NodeKind::AwaitExpr if await_waits(m) => return true,
+            _ => {}
         }
         stack.extend(m.children());
     }
