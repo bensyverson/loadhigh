@@ -116,7 +116,7 @@ SECTION "Header", ROM0[$0100]
 ; $4000 and never switched): the sine must not cross a page, since its address
 ; is built as HIGH(SineTable) plus a low byte.
 
-SECTION "RenderTables", ROMX, BANK[1]
+SECTION "RenderTables", ROMX, BANK[1], ALIGN[8]
 SineTable:
     INCBIN "sine.bin"
 SquareTable:                    ; T[-638..-1], immediately before Square0
@@ -1506,7 +1506,7 @@ RenderOne:
     inc hl
     ld a, [wN + 1]
     cp [hl]
-    ret
+    ret z                       ; Z: done
 .more:
     call StepAll
     or 1                        ; NZ: not done
@@ -1525,6 +1525,8 @@ PackLevel:
 .low:
     or c
     ld c, a
+    ld a, $FF
+    ld [wPend], a               ; the byte is complete: the next level is a high nibble again
     ld a, [wFill]
     ld e, a
     ld d, 0
@@ -1596,8 +1598,10 @@ BakeStep:
     ret
 .pack:
     call RenderOne
+    push af                     ; its Z (the last sample) must survive the scale and the pack
     call ScaleQuant
     call PackLevel
+    pop af
     jr nz, .packBar
     ; pass 2 is done: publish the checksum, then the length and the header
     ld a, 3
@@ -2159,7 +2163,7 @@ EnterBake:
     call BakeBegin
     ld a, 1
     ld [wStatus], a
-    ld a, $04
+    ld a, $01
     ldh [rIE], a
     ei
 BakeLoop:
