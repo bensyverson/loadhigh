@@ -219,6 +219,10 @@ pub(crate) struct Lower<'a> {
     pub stops: crate::kills::StopState,
     /// `line`'s word while a raster band's fill runs (raster.rs).
     pub band_line: Option<Operand>,
+    /// Set by a `guard let` whose value no program can have: the rest of
+    /// the block is unreachable and is not lowered (03 ▸ Protocols,
+    /// Revision 1366).
+    pub(crate) dead_after: bool,
 }
 
 /// The bytes of HRAM temporaries the backend has (patterns.md §1:
@@ -293,6 +297,7 @@ impl<'a> Lower<'a> {
             tear: crate::tear::Tear::default(),
             stops: crate::kills::StopState::default(),
             band_line: None,
+            dead_after: false,
         }
     }
 
@@ -378,6 +383,7 @@ impl<'a> Lower<'a> {
         // A local's scope is the rest of its block, so its writes are
         // known once the block that declares it is entered.
         self.written.extend(crate::written::written_locals(stmts));
+        self.dead_after = false;
         for s in stmts {
             let keep = self.next_temp;
             self.enter_stmt(&s.origin)?;
@@ -395,6 +401,11 @@ impl<'a> Lower<'a> {
             };
             if self.next_temp > keep && !held {
                 self.next_temp = keep;
+            }
+            // A `guard let` of a value no program can have leaves the rest
+            // of this block unreachable (03 ▸ Protocols, Revision 1366).
+            if std::mem::take(&mut self.dead_after) {
+                break;
             }
         }
         Ok(())

@@ -36,6 +36,7 @@ mod maps_anims;
 mod max_letters;
 mod menu_targets;
 mod music_app;
+mod never_live;
 mod no_return_stop;
 mod overflow;
 mod pair_for;

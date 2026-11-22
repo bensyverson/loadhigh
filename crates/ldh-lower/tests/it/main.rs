@@ -15,6 +15,7 @@ mod lowers;
 mod map_banks;
 mod map_values;
 mod match_lowering;
+mod never_live;
 mod opt_absolute;
 mod opt_fold;
 mod opt_fold_chains;

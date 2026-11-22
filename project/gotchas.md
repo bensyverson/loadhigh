@@ -250,7 +250,7 @@ A lowering error in a std body prints `<std>:0` (Model::position knows no std fi
 
 ## 2026-11-19 — A long cut body fails ldh-oracle's boundary as a hang
 
-ldh-oracle gives each tick boundary 10 frames (crates/ldh-oracle/src/gbcli/plan.rs ▸ BOUNDARY_FRAMES), and a `cut` keeps the LCD off for as long as its body and the landing take, which 04 §7 allows. A body whose camera move makes the streamer catch up 16 columns of a 32-row ring kept the LCD off about 7 frames, so with the blank frame after LCD-on the boundary failed as `budget_exhausted … never held`, which reads like a hang; the ROM was in MainSleep, running (leaf `qSWJH8`). Read `wTicks` and LCDC frame by frame with `gbcli run --frames 1` before hunting a loop, and keep a cut test's body small.
+ldh-oracle gives each tick boundary 10 frames (crates/ldh-oracle/src/gbcli/plan.rs ▸ BOUNDARY_FRAMES), and a `cut` keeps the LCD off for as long as its body and the landing take, which 04 §7 allows. A body whose camera move makes the streamer catch up 16 columns of a 32-row ring kept the LCD off about 7 frames, so with the blank frame after LCD-on the boundary failed as `budget_exhausted … never held`, which reads like a hang; the ROM was in MainSleep, running (leaf `qSWJH8`). Read `wTicks` and LCDC frame by frame with `gbcli run --frames 1` before hunting a loop, and keep a cut test's body small. A scene's first tick is the same flush: a streamed `cell 16` map whose start body jumps the camera 12 ring cells runs inside the 10 frames, and 13 cells does not, so an oracle test of a far first-tick placement on a 40 × 40-cell map uses 240 px (leaf `rpg77`).
 
 ## 2026-11-19 — gbcli counts two frames for the tick after a display-off tick
 

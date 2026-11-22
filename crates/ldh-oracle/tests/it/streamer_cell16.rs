@@ -217,3 +217,39 @@ fn a_cell_16_map_scrolls_both_axes_as_the_interpreter() {
     let at = every(5, 65, &[1, 2, 3, 31, 32, 61, 64]);
     streams_as_the_interpreter("both16", &src, 65, &at);
 }
+
+/// A scene places the camera far into the map in its start body, whose
+/// tick is the display-off flush: every ring line the jump brings in is
+/// drawn whole, so the jump is legal there and the ring's lead applies
+/// from the next tick (04 §7 ▸ Camera, Revision 1367; 05 ▸ Camera and
+/// streaming, Revision 1363). The save-continue shape examples/rpg's
+/// Overworld now uses. The jump is along x alone, 12 of the ring's 16
+/// cells, six columns past what the ring's lead could have absorbed: the
+/// display-off tick draws all twelve, and a jump this wide fits the
+/// boundary's 10 frames, where one of 13 cells did not (project/gotchas.md ▸
+/// a long cut body fails the boundary as a hang).
+const FAR: &str = "var t: u16 = 0
+scene Level {
+  map big
+  camera.x = 240
+  every frame {
+    t += 1
+    if t <= 20 {
+      camera.x += 2
+      camera.y += 1
+    } else {
+      camera.x -= 2
+      camera.y -= 1
+    }
+  }
+  wait 9999
+}
+start Level
+";
+
+#[test]
+fn a_scene_that_places_the_camera_far_in_its_first_tick_agrees() {
+    let src = program(40, 40, FAR);
+    let at = every(5, 45, &[1, 2, 3, 21, 41, 44]);
+    streams_as_the_interpreter("far16", &src, 45, &at);
+}

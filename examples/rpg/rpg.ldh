@@ -340,12 +340,20 @@ scene Overworld {
     }
   }
   every frame when Hero.alive {
-    camera.x = clamp(Hero.pos.x + 8 - 80, 0, 40 * 16 - 160)
-    camera.y = clamp(Hero.pos.y + 8 - 72, 0, 40 * 16 - 144)
+    place_camera(Hero.pos)
   }
   music overworld_song
   spawn Hero(cell: hero_cell, pos: cell_pos(hero_cell))
+  // The camera starts where the spawn did: a save-continue reads an
+  // arbitrary `hero_cell`, and this first tick's display-off drain draws
+  // every ring line the jump brings in (04 §7 ▸ Camera, Revision 1367).
+  place_camera(cell_pos(hero_cell))
   loop { yield }
+}
+
+proc place_camera(p: v2) {
+  camera.x = clamp(p.x + 8 - 80, 0, 40 * 16 - 160)
+  camera.y = clamp(p.y + 8 - 72, 0, 40 * 16 - 144)
 }
 
 proc show_status() {
@@ -652,11 +660,9 @@ test R5 "no battles on floor; 60..140 battles in 1,200 grass steps" in Overworld
     if hit { battles += 1 }
   }
   expect battles >= 60 && battles <= 140
+  // The save-continue shape: the scene's first tick reads this cell, spawns
+  // Hero there and places the camera with it (04 §7 ▸ Camera, Revision 1367).
   set hero_cell = Cell(x: 12, y: 20)              // an open floor field
-  // The spawn reads hero_cell, so this also teleports the camera: place it here, as a cut
-  // or a scene start would; otherwise the first camera write outruns the ring (camera_too_fast).
-  set camera.x = 120
-  set camera.y = 256
   hold right for 16                               // GAP G11: no loop over test statements
   expect within 20: tile_at(world, Hero.cell.x, Hero.cell.y) == world_tiles.floor
 }

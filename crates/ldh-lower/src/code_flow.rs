@@ -42,6 +42,10 @@ impl Lower<'_> {
         } else {
             join
         };
+        // A narrowing of a value no program can have never holds, so the
+        // clauses after it and the `then` block are unreachable and are not
+        // lowered; the `else` path runs (03 ▸ Protocols, Revision 1366).
+        let mut holds = true;
         for (i, c) in clauses.iter().enumerate() {
             let next = if i + 1 == clauses.len() {
                 t
@@ -52,16 +56,25 @@ impl Lower<'_> {
                 ast::Clause::Test(e) => self.branch(e, next, f)?,
                 ast::Clause::Let { pattern, value } => {
                     self.if_let(o, pattern, value, next, f)?;
+                    if crate::protocols::never_live(self.m, &value.ty)
+                        || crate::protocols::pattern_cannot_match(self.m, pattern)
+                    {
+                        holds = false;
+                        break;
+                    }
                 }
             }
             self.enter(next);
         }
         let before = self.turn;
-        self.enter(t);
-        self.block(then)?;
-        let after_then = self.turn;
-        if self.is_open() {
-            self.finish(o, Term::Goto(join));
+        let mut after_then = before;
+        if holds {
+            self.enter(t);
+            self.block(then)?;
+            after_then = self.turn;
+            if self.is_open() {
+                self.finish(o, Term::Goto(join));
+            }
         }
         self.turn = before;
         if let Some(other) = otherwise {

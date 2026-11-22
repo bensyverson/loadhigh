@@ -1,9 +1,12 @@
 //! Protocols and sets as the lowering reads them (03 ▸ Protocols;
 //! patterns.md F1, Errata 39): which kinds conform, where a protocol's
-//! field is, and `any` and `all` over a pool or a protocol, whose slot
+//! field is, `any` and `all` over a pool or a protocol, whose slot
 //! groups a walk visits in the interpreter's order (ldh-interp sets.rs:
 //! kinds in declaration order, each kind's pools then its single slot,
-//! slots in index order; code_flow.rs ▸ walk_groups).
+//! slots in index order; code_flow.rs ▸ walk_groups), and a protocol no
+//! kind conforms to, whose values are never live (Revision 1366):
+//! [`never_live`] and [`pattern_cannot_match`] let a narrowing or an arm
+//! of one be left unlowered.
 
 use ldh_ir::ast::{self, ExprKind, Name, Origin};
 use ldh_ir::lir::{BlockId, Op, Operand, Term};
@@ -19,6 +22,37 @@ const IT: u32 = u32::MAX;
 
 fn imm(value: i64, ty: ldh_tables::Scalar) -> Operand {
     Operand::Imm { value, ty }
+}
+
+/// Whether `ty` is an optional reference to a protocol no kind conforms
+/// to: no value of it is ever live (03 ▸ Protocols, Revision 1366), so a
+/// narrowing of one never holds and a field through one is unreachable.
+pub(crate) fn never_live(m: &Model<'_>, ty: &ast::Type) -> bool {
+    match ty {
+        ast::Type::Optional(inner) => match **inner {
+            ast::Type::Protocol(p) => conformers(m, p).is_empty(),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// Whether `pattern` binds a value no program can have, so a test of it (a
+/// `match` arm's, or an `if let`'s or `guard let`'s) never matches: a
+/// binder whose type is a protocol no kind conforms to (03 ▸ Protocols,
+/// Revision 1366).
+pub(crate) fn pattern_cannot_match(m: &Model<'_>, pattern: &ast::Pattern) -> bool {
+    match &pattern.kind {
+        ast::PatternKind::Bind(_) => match pattern.ty {
+            ast::Type::Protocol(p) => conformers(m, p).is_empty(),
+            _ => false,
+        },
+        ast::PatternKind::Tuple(ps) => ps.iter().any(|p| pattern_cannot_match(m, p)),
+        ast::PatternKind::Variant { fields, .. } => {
+            fields.iter().any(|p| pattern_cannot_match(m, p))
+        }
+        _ => false,
+    }
 }
 
 /// The kinds (walk indexes) conforming to protocol `p`; every kind
@@ -189,6 +223,11 @@ impl Lower<'_> {
                     None => found = Some(slot),
                 }
             }
+            // No checked program reaches this: a value of a protocol no
+            // kind conforms to is never live, so a field through one stands
+            // only in a narrowing's body, which is not lowered (03 ▸
+            // Protocols, Revision 1366; code_flow.rs ▸ if_stmt, stmts.rs ▸
+            // guard, chains.rs ▸ chain_into). It stays as defense in depth.
             return found
                 .ok_or_else(|| self.unsupported("a field of a protocol no kind conforms to", o));
         }

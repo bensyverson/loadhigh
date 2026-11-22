@@ -183,7 +183,15 @@ impl Lower<'_> {
         match &e.kind {
             ExprKind::OptField { base, field } => {
                 let r = self.temp_of(Scalar::U16, o)?;
+                let never = crate::protocols::never_live(self.m, &base.ty);
                 self.chain_into(base, r.clone(), none)?;
+                // A base whose type has no live value is always `none`, so
+                // the link is absent and its field is never read (03 ▸
+                // Protocols, Revision 1366).
+                if never {
+                    self.finish(o, Term::Goto(none));
+                    return Ok(());
+                }
                 let who = crate::calls::ref_ty(self.m, &base.ty).ok_or_else(|| {
                     self.unsupported("a `?.` of a value other than a reference", o)
                 })?;
