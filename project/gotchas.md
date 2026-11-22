@@ -364,3 +364,7 @@ Without `LDH_GBCLI`, ldh's build, budget and ROM tests find the `gbcli` on PATH,
 ## 2026-11-22 — rule: removing a reviewer's worktree loses the probes not yet copied out
 
 `git worktree remove --force` deletes untracked files, and a reviewer's probes are all untracked. It lost rv246's two interpreter probes in session 82, and rv251's eleven ldh-fix probes in session 83, removed while another agent was told to copy them from there. Before removing a reviewer's worktree, copy every probe it lists into main (or into the fixer's worktree) and check the copies exist; delegation.md's step 8 ("remove the worktrees") should say so.
+
+## 2026-11-22 — Any change to a std module moves the `ldh help std` goldens
+
+`ldh help std <module>` is generated from `crates/ldh-std/std/*.ldh`, so adding a member, editing a trailing comment, or adding a module (which also needs `crates/ldh-help/text/std/<name>.md`: a title line, prose and exactly one checked example) fails `crates/ldh-help/tests/it/std_pages.rs` until `scripts/help_std_goldens.sh` is run and its diff read (leaf `wDrNPQ`).

@@ -1,0 +1,2 @@
+ldh: bad_request: no std module `platfromer`
+remedy: did you mean `ldh help std platformer`? modules: platformer, sound, sequencer, grid, racer, bands, reg, shmup; `ldh help std` lists them

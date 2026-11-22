@@ -13,7 +13,7 @@
 use crate::common;
 
 use ldh_diag::{Diagnostic, Severity};
-use ldh_help::{Doc, Example, Role};
+use ldh_help::{Doc, Example, Page, Role};
 
 /// The diagnostics `ldh check` gives one example: its syntax errors if it
 /// has any, else the checker's, and with no error among them, the
@@ -145,5 +145,20 @@ fn every_code_page_example_gives_its_code_or_checks_clean() {
         }
     }
     assert_eq!(with_examples, 85, "the code pages with written examples");
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn every_std_module_example_checks_with_no_errors() {
+    let mut problems = Vec::new();
+    for m in ldh_std::Module::ALL {
+        let Ok(Page::StdModule(p)) = ldh_help::help(&["std", m.name()]) else {
+            panic!("ldh help std {}", m.name());
+        };
+        let errs = errors(&diagnostics(m.name(), p.example.source));
+        if !errs.is_empty() {
+            problems.push(format!("std {}: {}", m.name(), describe(&errs)));
+        }
+    }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }

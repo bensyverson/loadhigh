@@ -8,7 +8,9 @@
 //! names and the full list. A page renders to text with [`Page::text`] and
 //! to `--json` through serde. Topic and recipe texts are embedded files
 //! under `text/` (`include_str!`); code pages are generated from `ldh-diag`'s
-//! catalog, with the failing and fixed programs from `text/codes/`.
+//! catalog, with the failing and fixed programs from `text/codes/`; std pages
+//! are generated from `ldh-std`'s sources, with a summary and an example
+//! from `text/std/`.
 //!
 //! A core crate: it does no I/O, spawns no processes, and assumes no threads
 //! and no wall clock (design part 07 ▸ Portability).
@@ -39,6 +41,7 @@ mod primer;
 mod recipe;
 mod render;
 mod route;
+mod std_page;
 mod text;
 mod topic;
 mod verb;
@@ -47,7 +50,8 @@ pub use error::{HelpError, Layer, USAGE_EXIT};
 pub use error_code::ErrorCode;
 pub use exit_codes::ExitCode;
 pub use page::{
-    CodePage, CodeRow, Doc, ErrorCodeRow, Example, ExitCodeRow, FixKind, Page, Role, Row,
+    CodePage, CodeRow, Doc, ErrorCodeRow, Example, ExitCodeRow, FixKind, Page, Role, Row, StdKind,
+    StdMember, StdModulePage,
 };
 pub use primer::primer;
 pub use route::help;

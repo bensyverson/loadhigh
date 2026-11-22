@@ -4,7 +4,10 @@ use std::fmt::Write;
 
 use crate::error::{HelpError, Layer};
 use crate::error_code::ErrorCode;
-use crate::page::{CodePage, Doc, Example, ExitCodeRow, FixKind, Page, Role, Row};
+use crate::page::{
+    CodePage, Doc, Example, ExitCodeRow, FixKind, Page, Role, Row, StdKind, StdMember,
+    StdModulePage,
+};
 use crate::verb::{Verb, VerbPage};
 
 /// Where a wrapped list breaks.
@@ -19,7 +22,7 @@ impl Page {
                 out.push_str("ldh help <topic> shows one area of the language:\n\n");
                 rows(&mut out, topics);
                 out.push_str(
-                    "\nAlso: ldh help recipes, ldh help codes, ldh help <CODE> (as ldh help D-LOOP-UNBOUNDED)\n",
+                    "\nAlso: ldh help recipes, ldh help codes, ldh help std, ldh help <CODE> (as ldh help D-LOOP-UNBOUNDED)\n",
                 );
             }
             Page::Topic(doc) => {
@@ -54,6 +57,11 @@ impl Page {
                 }
             }
             Page::Verb(page) => verb_page(&mut out, page),
+            Page::Std { modules } => {
+                out.push_str("ldh help std <module> shows one module's members:\n\n");
+                rows(&mut out, modules);
+            }
+            Page::StdModule(page) => std_module_page(&mut out, page),
             Page::ExitCodes { rows } => {
                 out.push_str(
                     "Exit codes, one table for every verb; errors print to stderr as\n\
@@ -113,6 +121,77 @@ fn source(out: &mut String, ex: &Example) {
             let _ = writeln!(out, "  {line}");
         }
     }
+}
+
+/// A module's page: summary, how to reach it, prose, the example, then the
+/// members grouped by kind, each a signature and its doc line beneath.
+fn std_module_page(out: &mut String, page: &StdModulePage) {
+    let name = page.path.strip_prefix("std.").unwrap_or(page.path);
+    let _ = writeln!(out, "ldh help std {name}: {}", page.summary);
+    let _ = writeln!(out, "\n  use {}", page.path);
+    if !page.body.is_empty() {
+        let _ = writeln!(out, "\n{}", page.body);
+    }
+    out.push('\n');
+    source(out, &page.example);
+    for kind in STD_KINDS {
+        let members: Vec<&StdMember> = page.members.iter().filter(|m| m.kind == kind).collect();
+        if members.is_empty() {
+            continue;
+        }
+        let _ = writeln!(out, "\n{}:", std_heading(kind));
+        for m in members {
+            wrap(out, "  ", "      ", &m.signature);
+            if let Some(doc) = &m.doc {
+                wrap(out, "    ", "    ", doc);
+            }
+        }
+    }
+}
+
+/// The order a page lists the kinds in.
+const STD_KINDS: [StdKind; 7] = [
+    StdKind::Type,
+    StdKind::Const,
+    StdKind::Var,
+    StdKind::Fn,
+    StdKind::Proc,
+    StdKind::Task,
+    StdKind::Other,
+];
+
+const fn std_heading(kind: StdKind) -> &'static str {
+    match kind {
+        StdKind::Type => "Types",
+        StdKind::Const => "Constants",
+        StdKind::Var => "Variables",
+        StdKind::Fn => "Fns",
+        StdKind::Proc => "Procs",
+        StdKind::Task => "Tasks",
+        StdKind::Other => "Other",
+    }
+}
+
+/// `text` wrapped at [`WIDTH`] on spaces, the first line led by `first`,
+/// the rest by `rest`. A word too long to fit stands alone.
+fn wrap(out: &mut String, first: &str, rest: &str, text: &str) {
+    let mut line = first.to_owned();
+    let mut blank = true;
+    for word in text.split(' ') {
+        if !blank && line.len() + 1 + word.len() > WIDTH {
+            out.push_str(&line);
+            out.push('\n');
+            line = rest.to_owned();
+            blank = true;
+        }
+        if !blank {
+            line.push(' ');
+        }
+        line.push_str(word);
+        blank = false;
+    }
+    out.push_str(&line);
+    out.push('\n');
 }
 
 /// gbcli's verb page: a title line, then labeled sections.
@@ -189,10 +268,10 @@ impl HelpError {
                 format!("no recipe matches `{}`", shown(word))
             }
             HelpError::UnknownCode { word, .. } => format!("no code `{word}`"),
+            HelpError::UnknownStdModule { word, .. } => {
+                format!("no std module `{}`", shown(word))
+            }
             HelpError::NotBuilt { layer } => match layer {
-                Layer::Std => {
-                    "ldh help std is not built yet: it comes with the standard library".into()
-                }
                 Layer::Schema => "ldh help schema is not built yet: the schemas come with the \
                                   verbs that print them"
                     .into(),
@@ -212,7 +291,7 @@ impl HelpError {
     pub fn remedy(&self) -> String {
         match self {
             HelpError::UnknownTopic { near, topics, .. } => format!(
-                "{}topics: {}; also `ldh help recipes`, `ldh help codes`, `ldh help CODE`",
+                "{}topics: {}; also `ldh help recipes`, `ldh help codes`, `ldh help std`, `ldh help CODE`",
                 did_you_mean(near, "ldh help "),
                 topics.join(", ")
             ),
@@ -225,6 +304,11 @@ impl HelpError {
                     names.join(", ")
                 )
             }
+            HelpError::UnknownStdModule { near, modules, .. } => format!(
+                "{}modules: {}; `ldh help std` lists them",
+                did_you_mean(near, "ldh help std "),
+                modules.join(", ")
+            ),
             // The catalog grows with every round, so the remedy names the
             // page that lists it rather than printing it.
             HelpError::UnknownCode { near, .. } => format!(

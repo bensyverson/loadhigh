@@ -1,0 +1,76 @@
+ldh help std shmup: Bullets, patterns, weapons and a shield
+
+  use std.shmup
+
+Bullets are `Projectile` actors in a pool. `fan`, `burst` and `aimed` fire
+into it, `advance` moves them and drops the ones that leave the screen.
+
+  game Shots { target: dmg, edition: 1 }
+  use std.shmup { Projectile }
+  actor Shot: Projectile 8x8 { vel: vel2 = (0, 0) }
+  pool shots: Shot[8] recycle
+  scene Stage {
+    shmup.fan(shots, (80, 20), 64, 3, 12, 1.5)
+    loop {
+      shmup.advance(shots)
+      yield
+    }
+  }
+  start Stage
+
+Types:
+  protocol Projectile { vel: vel2 }
+    anything the kernel fires and moves
+  record Gun { pace: u8, count: u8 = 1, gap: u8 = 0, speed: fx, }
+    one level of one weapon: a fan of `count`, `gap` apart
+  record ShieldSpec { full: u8 = 120, drain: u8 = 2, cost: u8 = 40, regen: u8 =
+      1, rest: u8 = 30, }
+  record Shield { energy: u8 = 120, up: bool = false, resting: u8 = 0 }
+  record Rank { xp: u16 = 0, level: u8 = 1, next: u16 = 10 }
+
+Constants:
+  let SCREEN_W: i16 = 160
+    the dmg screen; the profile's when a second target exists
+  let SCREEN_H: i16 = 144
+
+Fns:
+  fn offscreen(a: Actor, margin: u8 = 16) -> bool
+    wholly off, for a sprite up to `margin` px a side
+  fn nearest(of: pool Actor, to: v2) -> Actor?
+    by |dx| + |dy|; the first on a tie
+  fn heading(a: u8, speed: fx) -> vel2
+    `speed` along angle a
+  fn bearing(from: v2, to: v2) -> u8
+    the angle from one point to another
+  fn turned(a: u8, by: u8) -> u8
+    a + by, round the circle
+  fn fan_first(toward: u8, count: u8, gap: u8) -> u8
+    toward - gap·(count - 1)/2
+
+Procs:
+  proc advance(into: pool Projectile)
+    move every member; remove those off the screen
+  proc aimed(into: pool Projectile, from: v2, at: v2, speed: fx)
+  proc fan(into: pool Projectile, from: v2, toward: u8, count: u8, gap: u8,
+      speed: fx) -> u8
+  proc burst(into: pool Projectile, from: v2, count: u8, phase: u8, speed: fx)
+      -> u8
+  proc auto(inout cool: u8, g: Gun, into: pool Projectile, from: v2, toward: u8)
+      -> bool
+  proc home(b: Projectile, at: v2, turn: u8, speed: fx)
+    steer b toward `at`, `turn` at most per call
+  proc orbit(orbs: pool Actor, center: v2, radius: u8, phase: u8)
+    place the members evenly on a circle
+  proc pulse(victims: pool Actor, center: v2, radius: u8) -> u8
+    remove every member in the box; how many
+  proc shield(inout s: Shield, k: ShieldSpec, want: bool)
+    every tick; `want` is the author's button
+  proc absorb(inout s: Shield, k: ShieldSpec) -> bool
+    on a hit: true when the shield took it
+  proc gain(inout r: Rank, n: u16, step: u16) -> bool
+    true on the call that reaches a level
+
+Tasks:
+  task spiral(into: pool Projectile, from: v2, first: u8, count: u8, gap: u8,
+      pace: u8, speed: fx)
+  task stream(into: pool Actor, from: v2, step: v2, count: u8, pace: u8)

@@ -148,6 +148,7 @@ dependencies = [
  "ldh-check",
  "ldh-diag",
  "ldh-interp",
+ "ldh-std",
  "ldh-syntax",
  "serde",
  "serde_json",

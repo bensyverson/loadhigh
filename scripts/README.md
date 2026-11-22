@@ -5,6 +5,7 @@ Analysis and prototype tooling, in Python and shell. It is not the toolchain, wh
 ## The gate and the suite
 
 - `hooks/pre-commit`: the whole pre-commit gate (fmt, clippy, every Rust and Python suite). Install it with `git config core.hooksPath scripts/hooks`.
+- `help_std_goldens.sh`: rewrites the `ldh help std` goldens (`std.txt`, `std-<module>.txt`, `error-unknown-std-module.txt` under `crates/ldh-help/tests/golden/`) from the embedded std sources; run it after std or `crates/ldh-help/text/std/` changes and read the diff.
 - `pre-release.sh`: the tests too slow for the gate (named `prerelease_…`): one build, then one `cargo test -p <crate>` per crate with such a test, in two phases (the light crates at once, then the two gbcli-heavy crates together alone, so `ldh test`'s and gbcli's 60 s wall guards hold — all nine at once fail their own guards on an 18-CPU machine), then the timing probes (`prerelease_timing_…`) one at a time. Re-execs under `sh` when zsh runs it, since zsh does not split the crate list.
 - `suite_times.py`: the warm test suite's time by binary and by test.
 - `file_lengths.py`: the source files past 500 lines, which the gate warns about, and the exemptions declared with `// file-length: exempt (why)`.

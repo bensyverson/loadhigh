@@ -1,2 +1,0 @@
-ldh: not_built: ldh help std is not built yet: it comes with the standard library
-remedy: `ldh help` lists the topics; `ldh help recipes` the recipes

@@ -1,0 +1,10 @@
+ldh help std <module> shows one module's members:
+
+  std.platformer  Run, jump and land on solid tiles
+  std.sound       Notes, envelopes and the four voices
+  std.sequencer   Music made as the game runs
+  std.grid        Moves on a grid of cells, pushes and undo
+  std.racer       A pseudo-3D road: driving, view and rivals
+  std.bands       Table entries for raster bands
+  std.hw.gb.reg   The DMG's I/O registers, each a u8 place
+  std.shmup       Bullets, patterns, weapons and a shield

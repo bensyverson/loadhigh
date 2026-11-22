@@ -3,7 +3,7 @@
 //! `ldh help …` a rendered page or a catalog remedy (`(ldh help D-…)`, 07 ▸
 //! Documentation layers ▸ Codes) tells the reader to type. And every text file under
 //! `text/` is reachable through routing, so none sits unembedded or untested.
-//! `std` names wait for ldh-std; no text cites one yet.
+//! A module page's own text is read from `text/std/`, one file a module.
 
 use crate::common;
 
@@ -49,7 +49,7 @@ fn help_commands(text: &str) -> Vec<Vec<String>> {
 /// reported under: the lists, every topic, recipe and code page.
 fn rendered_pages() -> Vec<(String, String)> {
     let mut out = Vec::new();
-    for words in [&[][..], &["recipes"][..], &["codes"][..]] {
+    for words in [&[][..], &["recipes"][..], &["codes"][..], &["std"][..]] {
         let page = help(words).unwrap_or_else(|e| panic!("ldh help {words:?}: {e:?}"));
         out.push((format!("ldh help {}", words.join(" ")), page.text()));
     }
@@ -62,6 +62,10 @@ fn rendered_pages() -> Vec<(String, String)> {
     }
     for page in common::code_pages() {
         out.push((page.code.name().to_owned(), Page::Code(page).text()));
+    }
+    for m in ldh_std::Module::ALL {
+        let page = help(&["std", m.name()]).unwrap();
+        out.push((format!("std {}", m.name()), page.text()));
     }
     out
 }
@@ -163,4 +167,9 @@ fn every_text_file_is_a_routed_page() {
         .map(|p| p.code.name().into())
         .collect();
     assert_eq!(stems("codes"), codes);
+    let std: BTreeSet<String> = ldh_std::Module::ALL
+        .iter()
+        .map(|m| m.name().into())
+        .collect();
+    assert_eq!(stems("std"), std);
 }

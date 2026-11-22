@@ -13,10 +13,13 @@ doctest = false
 
 [dependencies]
 ldh-diag.workspace = true
+# `ldh help std` is generated from the embedded sources, read as a parse
+# tree: no checker, so the layering of 07 ▸ Rust workspace holds.
+ldh-std.workspace = true
+ldh-syntax.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
-ldh-syntax.workspace = true
 ldh-check.workspace = true
 # The constants `ldh check` evaluates once the checker accepts an example
 # (D-LET-FAULTS; tests/it/examples_check.rs).

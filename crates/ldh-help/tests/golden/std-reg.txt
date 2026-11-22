@@ -1,0 +1,102 @@
+ldh help std hw.gb.reg: The DMG's I/O registers, each a u8 place
+
+  use std.hw.gb.reg
+
+Every register Pan Docs names is a lowercase `u8` you can read and write
+(`reg.scx`, `reg.lcdc`); `reg.ly` is read only. An `asm` block that touches
+one lists it in `reads` or `writes`.
+
+  game Registers { target: dmg, edition: 1 }
+  use std.hw.gb.reg
+  let ROAD: u8[144] = [for i in 0..144: 0]
+  asm proc present_road(tbl: u16 in hl) reads [ROAD] writes [reg.scx] {
+    model { reg.scx = ROAD[line] }
+    gb """
+    ld a, [hl+]
+    ldh [rSCX], a
+    """
+  }
+  scene Play {
+    center("REGISTERS", 8)
+    wait press start
+    goto Play
+  }
+  start Play
+
+Variables:
+  var div: u8
+    $FF04 the divider: counts up at 16384 Hz; any write clears it
+  var tima: u8
+    $FF05 the timer's counter
+  var tma: u8
+    $FF06 the timer's modulo: TIMA's value after it overflows
+  var tac: u8
+    $FF07 the timer's control
+  var iflag: u8
+    $FF0F IF, the interrupts requested
+  var nr10: u8
+    $FF10 pulse 1: sweep
+  var nr11: u8
+    $FF11 pulse 1: duty and length
+  var nr12: u8
+    $FF12 pulse 1: envelope
+  var nr13: u8
+    $FF13 pulse 1: period, low byte
+  var nr14: u8
+    $FF14 pulse 1: period high bits, length enable, trigger
+  var nr21: u8
+    $FF16 pulse 2: duty and length
+  var nr22: u8
+    $FF17 pulse 2: envelope
+  var nr23: u8
+    $FF18 pulse 2: period, low byte
+  var nr24: u8
+    $FF19 pulse 2: period high bits, length enable, trigger
+  var nr30: u8
+    $FF1A wave: on or off
+  var nr31: u8
+    $FF1B wave: length
+  var nr32: u8
+    $FF1C wave: level
+  var nr33: u8
+    $FF1D wave: period, low byte
+  var nr34: u8
+    $FF1E wave: period high bits, length enable, trigger
+  var nr41: u8
+    $FF20 noise: length
+  var nr42: u8
+    $FF21 noise: envelope
+  var nr43: u8
+    $FF22 noise: frequency and width
+  var nr44: u8
+    $FF23 noise: length enable, trigger
+  var nr50: u8
+    $FF24 master volume
+  var nr51: u8
+    $FF25 panning
+  var nr52: u8
+    $FF26 sound on or off, and which voices are on
+  var lcdc: u8
+    $FF40 LCD control
+  var stat: u8
+    $FF41 LCD status
+  var scy: u8
+    $FF42 background scroll y
+  var scx: u8
+    $FF43 background scroll x
+  var ly: u8
+    $FF44 the line being drawn; read only
+  var lyc: u8
+    $FF45 the line STAT compares LY with
+  var bgp: u8
+    $FF47 the background palette
+  var obp0: u8
+    $FF48 object palette 0
+  var obp1: u8
+    $FF49 object palette 1
+  var wy: u8
+    $FF4A the window's y
+  var wx: u8
+    $FF4B the window's x, plus 7
+  var ie: u8
+    $FFFF the interrupts enabled

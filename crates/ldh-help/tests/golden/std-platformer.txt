@@ -1,0 +1,74 @@
+ldh help std platformer: Run, jump and land on solid tiles
+
+  use std.platformer
+
+An actor holds a `State` and a velocity; each frame `control` turns the held
+buttons into velocity and `step` moves the actor against a `cell 8` map.
+
+  game Jump { target: dmg, edition: 1 }
+  use std.platformer
+  sprite hero 16x16 (stand)
+  tiles ground (sky, block); tileprops ground { solid: [block] }
+  let HERO: platformer.Body = platformer.Body(accel: 0.25, decel: 0.25, max_x: 1.5, gravity: 0.25, max_fall: 4, jump: -4, release: -1, coyote: 4, buffer: 4)
+  map level cell 8 legend { '.': sky, '#': block, '@': sky spawn Hero } """
+  {.*20}
+  .@{.*18}
+  {#*20}
+  """
+  actor Hero 16x16 hitbox 12x15 sprite hero {
+    vel: vel2 = (0, 0)
+    body: platformer.State = platformer.State()
+    every frame {
+      platformer.control(&vel, &body, HERO)
+      platformer.step(&self.pos, &vel, &body, HERO, level)
+    }
+  }
+  scene Stage { map level; wait press start; goto Stage }
+  start Stage
+
+Types:
+  record Body { accel: fx, decel: fx, max_x: fx, gravity: fx, max_fall: fx,
+      jump: fx, release: fx, coyote: u8, buffer: u8, box_x: u8 = 2, box_y: u8 =
+      1, box_w: u8 = 12, box_h: u8 = 15, }
+    the author's tuning, a top-level `let`
+  record State { grounded: bool = false, was_grounded: bool = false,
+      coyote_left: u8 = 0, buffer_left: u8 = 0, hurt: bool = false, }
+  record TileCell { x: u8 = 0, y: u8 = 0 }
+  record Hit { ground: bool = false, exit: bool = false, picked: bool = false,
+      pickup: TileCell = TileCell(), }
+    what one step met; `hurt` latches in State
+
+Constants:
+  let TILE_SHIFT: u8 = 3
+    8 px cells (PG-4)
+
+Fns:
+  fn solid_at(m: map, x: px, y: px) -> bool
+    the walkers' wall and ledge probe
+  fn col_blocks(m: map, c: i16, r0: i16, r1: i16, k: Body) -> bool
+  fn row_blocks(m: map, r: i16, c0: i16, c1: i16, ledges: bool, k: Body) -> bool
+  fn box_left(pos: v2, k: Body) -> i16
+    The hitbox's first and last pixel on each axis: a box whose top is at y
+    120.25 covers pixel 136
+  fn box_right(pos: v2, k: Body) -> i16
+  fn box_top(pos: v2, k: Body) -> i16
+  fn box_bottom(pos: v2, k: Body) -> i16
+  fn cell_of(p: i16) -> i16
+    floor(p / 8), negatives too
+  fn cell_start(c: i16) -> i16
+  fn span_cells(n: u8) -> u8
+    The most cells a box n px long can touch at a fraction: its n + 1 pixels,
+    worst aligned
+
+Procs:
+  proc control(inout vel: vel2, inout body: State, k: Body)
+  proc accelerate(inout vel: vel2, k: Body)
+  proc apply_gravity(inout vel: vel2, k: Body)
+  proc try_jump(inout vel: vel2, inout body: State, k: Body)
+  proc step(inout pos: v2, inout vel: vel2, inout body: State, k: Body, level:
+      map) -> Hit
+  proc move_x(inout pos: v2, inout vel: vel2, k: Body, level: map)
+  proc move_y(inout pos: v2, inout vel: vel2, k: Body, level: map) -> bool
+  proc touch(inout body: State, pos: v2, k: Body, level: map) -> Hit
+  proc touch_row(inout body: State, inout hit: Hit, level: map, r: i16, c0: i16,
+      c1: i16, k: Body)
