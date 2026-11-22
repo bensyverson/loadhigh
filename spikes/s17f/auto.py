@@ -23,7 +23,7 @@ import wav_probe  # noqa: E402
 
 GB = os.environ.get("LDH_GBCLI", os.path.join(ROOT, "..", "gbcli", "target-p9", "debug", "gbcli"))
 OUT = os.path.join(ROOT, "local", "s17f")
-STEPS = [(d, p) for d in (14, 15, 16) for p in range(4)]
+STEPS = [(d, p) for d in (12, 13, 14) for p in range(4)]
 WORK = [0, 10, 20, 30, 36, 40, 44, 46, 48, 50, 52, 54]
 
 
@@ -81,8 +81,8 @@ def main(argv):
     subprocess.run([GB, "build", HERE], cwd=ROOT, capture_output=True, check=True)
     rom = os.path.join(HERE, "build", "s17f.gb")
     subprocess.run([GB, "run", rom, "--session", f"s17fauto-{os.getpid()}", "--from", "boot",
-                    "--patch", "RunSample=$01", "--patch", f"RunAuto=${2 if WORKTAKE else 1:02X}", "--patch", "RunDelay=$0F",
-                    "--patch", "RunPad=$02", "--frames", "1700",
+                    "--patch", "RunSample=$01", "--patch", f"RunAuto=${2 if WORKTAKE else 1:02X}", "--patch", "RunDelay=$0D",
+                    "--patch", "RunPad=$00", "--frames", "1700",
                     "--wav", os.path.join(OUT, "auto.wav"), "--channels", "each"],
                    cwd=ROOT, capture_output=True, check=True)
     hp = os.path.join(OUT, "auto-wave-hp.wav")

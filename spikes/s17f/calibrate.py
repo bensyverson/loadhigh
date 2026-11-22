@@ -47,8 +47,11 @@ def attempt(delay: int, pad: int, work: int = 0, frames: int = FRAMES, verbose: 
     sh([GB, "run", "--session", session, "--to", "Slice0", "--frames", "6"], check=False)
     sh([GB, "write", "$FF1A=$00", "--session", session])
     wave = view(session, "$FF30", 16)
-    ptr = int.from_bytes(view(session, "$C000", 2), "little")
+    ptr = int(sh([GB, "read", "hl", "--session", session]).split("value=")[1].split()[0])
+    end = int.from_bytes(view(session, "$C004", 2), "little")  # wLoopEnd
     rom = open(ROM, "rb").read()
+    if ptr == int.from_bytes(view(session, "$C002", 2), "little"):  # the block ended at the loop's end
+        ptr = end
     block = rom[ptr - 16:ptr]  # bank 1 sits at $4000 in the ROM file as well
     best = (0, 0)
     for r in range(16):

@@ -115,9 +115,24 @@ cycle, quantized to 4 bits, changes shape from cycle to cycle. The static tone, 
 cycle, shows none: its cycle-to-cycle spread is 1%. The loop-to-loop subtraction of one
 recording from itself leaves only noise, 2% of the signal.)
 
+## A cheaper wrap raises the limit to 52 units
+
+The scaffolding in the block's last slice (a store of the pointer for the test's readback, 40 T,
+and the auto take's check, 36 T) moved out: the readback reads `hl` with `gbcli read hl`, and the
+auto take's block count lives in slice 6. DE now holds the loop's start, so the wrap's reload is 8
+T and not 36 T. The last slice's tail is 48 T usually, 76 T on the low-byte match, **80 T at the
+wrap** (it was 108, 136 and 172) [V: `gbcli measure BlockWrap..Slice0 --iterations 260`: min 48,
+max 80, mean 49.8]. The extra instructions before the timer's start moved the landing setting
+to **RunDelay 13, RunPad 0** (40 T earlier) [V: `calibrate.py`: 1 of 256 lands; `auto.py`: only
+step 4, delay 13 pad 0, is clean, −54.9 dB, the other eleven −35.6 to −36.1].
+
+**The stream is clean for 0 to 52 units of work (832 T) a slice**, −57.5 dB; −46.6 dB at 54
+(marginal: the first failing level, again), −21 dB at 55 [V: `gbcli run` with RunWork 0..58 and
+`wav_probe.buzz_db`; 53 not run]. The DMG has not heard this ROM: its work-50 take was the
+old ROM (clicking). `s17f-sine-work52.gb` and `-work54.gb` are the DMG's check.
+
 ## Next
 
-Other units (Ben has some): the calibration take on each, to see whether the landing
-phase is the same across DMGs. Then a pitch whose byte period is not 1,020 T, a
-constant-time, cheaper wrap in the last slice, and the app's slice scheduler (what the
-sequencer, the VBlank work and one bake step cost in slices).
+See handoff 79. Open: the DMG check of the new limit; a pitch whose byte period is not
+1,020 T; the app's slice scheduler (what the sequencer, the VBlank work and one bake step cost
+in slices); Ben's other units (deferred by Ben, 2026-11-22: the calibration take on each).

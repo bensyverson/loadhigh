@@ -72,11 +72,11 @@ RunAuto::
     db 0                       ; 1: step through AutoTable, RunAutoBlocks blocks each, forever
 RunAutoBlocks::
     dw 514                     ; two seconds a setting
-; delay, pad for each calibration step: the SameBoy setting (15, 2) and its neighbors
+; delay, pad for each calibration step: the SameBoy setting (13, 0) and its neighbors
 AutoTable:
+    db 12, 0, 12, 1, 12, 2, 12, 3
+    db 13, 0, 13, 1, 13, 2, 13, 3
     db 14, 0, 14, 1, 14, 2, 14, 3
-    db 15, 0, 15, 1, 15, 2, 15, 3
-    db 16, 0, 16, 1, 16, 2, 16, 3
 ; RunAuto 2: the work (16 T units) for each step, at RunDelay and RunPad
 AutoWork:
     db 0, 10, 20, 30, 36, 40, 44, 46, 48, 50, 52, 54
@@ -324,6 +324,10 @@ PadSledEnd:
     ld a, [wPtr + 1]
     ld h, a
     ld c, $30                  ; the write address is not what lands: any wave RAM address
+    ld a, [wLoopStart]
+    ld e, a
+    ld a, [wLoopStart + 1]
+    ld d, a                    ; DE = the loop's start, for the wrap's 8 T reload
     ld a, 192
     ldh [rTMA], a              ; 64 ticks to the first overflow, and the first period
     ldh [rTIMA], a
@@ -343,6 +347,25 @@ Streamer:
     SLICE 4, 3, 192
     SLICE 5, 2, 192
     SLICE 6, 1, 193
+    ld a, [RunAuto]            ; a calibration take counts its blocks here, in a slice with room
+    or a
+    jr z, .go7
+    ld a, [wLeft]
+    sub 1
+    ld [wLeft], a
+    ld a, [wLeft + 1]
+    sbc 0
+    ld [wLeft + 1], a
+    ld b, a
+    ld a, [wLeft]
+    or b
+    jr nz, .go7
+    xor a
+    ldh [rIE], a
+    ldh [rTAC], a
+    ldh [rIF], a
+    jp Start
+.go7:
     SLICE 7, 0, 192
     SLICE 8, 3, 192
     SLICE 9, 2, 192
@@ -353,26 +376,13 @@ Streamer:
     SLICE 14, 1, 193
     SLICE 15, 0, 192
 BlockWrap:
-    WRAP_PTR                   ; once a block; the block's last slice carries it
-    ld a, l
-    ld [wPtr], a               ; (for the test to read the stream's position)
-    ld a, h
-    ld [wPtr + 1], a
-    ld a, [RunAuto]
-    or a
-    jp z, Slice0
-    ld a, [wLeft]              ; a calibration step ends after its blocks: the next setting
-    sub 1
-    ld [wLeft], a
-    ld a, [wLeft + 1]
-    sbc 0
-    ld [wLeft + 1], a
-    jp nz, Slice0
-    ld a, [wLeft]
-    or a
-    jp nz, Slice0
-    xor a
-    ldh [rIE], a
-    ldh [rTAC], a
-    ldh [rIF], a
-    jp Start
+    ld a, [wLoopEnd]           ; the block's last slice carries the wrap: DE holds the loop's
+    cp l                       ; start, so the reload is 8 T; 48 T usually, 80 T at the wrap
+    jr nz, .done
+    ld a, [wLoopEnd + 1]
+    cp h
+    jr nz, .done
+    ld h, d
+    ld l, e
+.done:
+    jp Slice0

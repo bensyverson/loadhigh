@@ -83,11 +83,11 @@ def main():
     f = os.path.join(HERE, "build", "s17f.gb")
     c = os.path.join(HERE, "..", "s17c", "build", "s17c.gb")
     cases = [
-        ("sine-work0", f, ["RunSample=$01", "RunDelay=$0F", "RunPad=$02", "RunWork=$00"], 257.0),
-        ("sine-work50", f, ["RunSample=$01", "RunDelay=$0F", "RunPad=$02", "RunWork=$32"], 257.0),
-        ("sine-late-work57", f, ["RunSample=$01", "RunDelay=$0F", "RunPad=$02", "RunWork=$39"], 257.0),
+        ("sine-work0", f, ["RunSample=$01", "RunDelay=$0D", "RunPad=$00", "RunWork=$00"], 257.0),
+        ("sine-work50", f, ["RunSample=$01", "RunDelay=$0D", "RunPad=$00", "RunWork=$32"], 257.0),
+        ("sine-late-work57", f, ["RunSample=$01", "RunDelay=$0D", "RunPad=$00", "RunWork=$39"], 257.0),
         ("sine-wrongphase", f, ["RunSample=$01", "RunDelay=$0F", "RunPad=$00", "RunWork=$00"], 257.0),
-        ("pad-work0", f, ["RunSample=$00", "RunDelay=$0F", "RunPad=$02", "RunWork=$00"], 257.0),
+        ("pad-work0", f, ["RunSample=$00", "RunDelay=$0D", "RunPad=$00", "RunWork=$00"], 257.0),
     ]
     for label, rom, patches, hz in cases:
         hp = render(label, rom, patches)
