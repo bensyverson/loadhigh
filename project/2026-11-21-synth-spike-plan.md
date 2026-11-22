@@ -25,6 +25,8 @@ Everything about the Game Boy side below is an estimate [I] until a spike measur
 
 ## Decided
 
+> **Correction (2026-11-21, S20, [spike-s20-sram-arena.md](2026-11-21-spike-s20-sram-arena.md) ▸ The directory, the capacity, and the save bank):** the "about 30 KB of a 32 KB cartridge" below is the **no-save** figure. Any declared save bank costs 8,192 B, so the sample arena is **24,064 B** with a save game and 32,256 B without one, and at 8,912-B pads **three chords and a save game are mutually exclusive**: two pads plus this spike's four shorts (5,818 B) leave 422 B, three pads are 2,672 B over with a save bank. Every "30 KB" below should be read with that correction.
+
 - **A separate app**, working title `examples/synth` (Ben, 2026-11-21); the music app is unchanged.
 - **The UI costs almost nothing** (Ben): the playback animation is one dot moving along a single row at the top of the screen across the pattern; no other animation. The spikes keep to that, so a spike's frame budget is not spent on a UI.
 - **This stays on the main thread** (Ben, 2026-11-21: "let's keep this on the main thread"); no subagents.
