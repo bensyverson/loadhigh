@@ -67,10 +67,10 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) {
 }
 
 /// Whether the timer paces the sound while the LCD is off (timer.asm): a
-/// program with sound and a write queue, the only one whose LCD goes off
-/// after start-up.
+/// program with sound or a song and a write queue, the only one whose LCD
+/// goes off after start-up.
 pub(crate) fn timed(p: &Program) -> bool {
-    p.sound.is_some() && p.queue.is_some()
+    (p.sound.is_some() || crate::music::any(p)) && p.queue.is_some()
 }
 
 /// timer.asm, embedded where [`timed`].

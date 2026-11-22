@@ -129,8 +129,10 @@ fn known_path(path: &str) -> bool {
         "maps.",
         "actors.",
     ];
-    matches!(path, "ticks" | "scene" | "camera.x" | "camera.y")
-        || look_parts(path).is_some()
+    matches!(
+        path,
+        "ticks" | "scene" | "camera.x" | "camera.y" | "music.song" | "music.state"
+    ) || look_parts(path).is_some()
         || (PREFIXES.iter().any(|p| path.starts_with(p))
             && (!path.starts_with("actors.") || owner_parts(path).is_some()))
 }
@@ -178,6 +180,12 @@ impl Plan {
                     if path.starts_with("camera.") && !drain::camera_type(&spec.ty) {
                         return Err(layout(format!(
                             "`{path}` is {}; the camera holds a number",
+                            spec.ty
+                        )));
+                    }
+                    if path.starts_with("music.") && !matches!(spec.ty, FieldType::Enum(_)) {
+                        return Err(layout(format!(
+                            "`{path}` is {}; the music holds a name (an enum)",
                             spec.ty
                         )));
                     }

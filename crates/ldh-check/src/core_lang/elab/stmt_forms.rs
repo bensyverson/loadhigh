@@ -51,6 +51,7 @@ impl<'a> Elab<'a, '_> {
             Some(Syn::Music) => match word(1) {
                 "stop" => Ok(SK::Music(Music::Stop)),
                 "pause" => Ok(SK::Music(Music::Pause)),
+                "rewind" => Ok(SK::Music(Music::Rewind)),
                 _ => self
                     .played(node, AssetKind::Song, at)
                     .map(|e| SK::Music(Music::Play(e))),

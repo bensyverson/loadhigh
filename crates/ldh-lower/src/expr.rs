@@ -171,6 +171,9 @@ impl Lower<'_> {
             Name::Asset(a) if self.m.p.assets[a.index()].kind == ast::AssetKind::Sfx => {
                 self.sfx_value(*a, o)
             }
+            Name::Asset(a) if self.m.p.assets[a.index()].kind == ast::AssetKind::Song => {
+                self.song_value(*a, o)
+            }
             // A picture's handle is its index among the program's pictures
             // (blits.rs), as a map's is its handle.
             Name::Asset(a) if self.m.p.assets[a.index()].kind == ast::AssetKind::Picture => {

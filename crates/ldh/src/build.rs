@@ -208,7 +208,7 @@ pub(crate) fn build_rom(
                     (lir.cartridge.layout, &at),
                     &gbcli(),
                     &work.join("measure"),
-                    &asm,
+                    (&asm, &sources),
                     &o,
                 ));
             }

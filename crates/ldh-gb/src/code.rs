@@ -405,6 +405,15 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             a.op(format!("ld a, {id}"));
             a.op("ld [wSfxReq], a");
         }
+        Op::Music(m) => match m {
+            ldh_ir::lir::MusicOp::Play(song) => {
+                load_byte(a, song, 0);
+                a.op("call MusicPlay");
+            }
+            ldh_ir::lir::MusicOp::Pause => a.op("call MusicPause"),
+            ldh_ir::lir::MusicOp::Rewind => a.op("call MusicRewind"),
+            ldh_ir::lir::MusicOp::Stop => a.op("call MusicStop"),
+        },
         Op::Addr { dst, of } => crate::calls::addr(a, *dst, of)?,
         Op::LoadAt { dst, array, index } => crate::arrays::load(a, dst, *array, index)?,
         Op::StoreAt { array, index, src } => crate::arrays::store(a, *array, index, src)?,

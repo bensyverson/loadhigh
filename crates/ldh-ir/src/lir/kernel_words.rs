@@ -28,11 +28,14 @@ pub enum Kernel {
     TextWait,
     /// math32.asm: four-byte `*`, `/` and `%`'s operands and result.
     Math32,
+    /// music (ldh-gb music.rs): the music's state, as its statements leave
+    /// it and as the driver holds it, linked in a program with a `song`.
+    Music,
 }
 
 impl Kernel {
     /// Every kernel, in the order the lowering places their words.
-    pub const ALL: [Kernel; 7] = [
+    pub const ALL: [Kernel; 8] = [
         Kernel::Queue,
         Kernel::Cut,
         Kernel::TextFixed,
@@ -40,6 +43,7 @@ impl Kernel {
         Kernel::TextStore,
         Kernel::TextWait,
         Kernel::Math32,
+        Kernel::Music,
     ];
 
     /// The kernel's words, in address order, and their bytes; each asm
@@ -77,6 +81,18 @@ impl Kernel {
             Kernel::TextWait => &[("wTwMarked", 1)],
             // The remainder just above the dividend: one shift moves both.
             Kernel::Math32 => &[("wM32A", 4), ("wM32R", 4), ("wM32B", 4)],
+            Kernel::Music => &[
+                ("wMusicSong", 1),
+                ("wMusicState", 1),
+                ("wMusicReq", 1),
+                ("wMusSong", 1),
+                ("wMusState", 1),
+                ("wMusBank", 1),
+                ("wMusMask", 1),
+                ("wMusRun", 1),
+                ("wMusKill", 1),
+                ("wMusTake", 1),
+            ],
         }
     }
 
@@ -94,6 +110,7 @@ impl Kernel {
             Kernel::Text16 => u16_holes(p),
             Kernel::TextStore => shows_stored(p),
             Kernel::TextWait => !p.text_waits.is_empty(),
+            Kernel::Music => !p.songs.is_empty(),
             Kernel::Math32 => {
                 ops(p).any(|op| matches!(op, Op::Bin { op, dst, .. } if is_wide(*op, dst)))
             }

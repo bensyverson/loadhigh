@@ -279,7 +279,7 @@ pub fn stmt_roots(s: &ast::Stmt) -> Vec<&ast::Expr> {
         | StmtKind::Cut { .. }
         | StmtKind::Suspend { .. }
         | StmtKind::AllowTear(_)
-        | StmtKind::Music(Music::Stop | Music::Pause)
+        | StmtKind::Music(Music::Stop | Music::Pause | Music::Rewind)
         | StmtKind::Anim(_)
         | StmtKind::Test(_) => {}
     }

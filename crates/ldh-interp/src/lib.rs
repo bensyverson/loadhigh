@@ -57,6 +57,7 @@ mod matching;
 mod memory;
 mod menu;
 mod model;
+mod music;
 mod oam;
 mod observe;
 mod parts;
@@ -454,6 +455,7 @@ pub(crate) fn blank_world<'a>(
         shape: TraceShape::default(),
         sound_step: Default::default(),
         sound: Vec::new(),
+        music: crate::music::Current::default(),
         effect: None,
         change: None,
         stream_left: 0,

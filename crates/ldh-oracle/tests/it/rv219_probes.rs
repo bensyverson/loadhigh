@@ -157,10 +157,10 @@ fn every_kernels_words_are_sound_wherever_the_state_ends() {
             "game P {{ target: dmg, edition: 1 }}\nvar n: u8 = 7\nvar c: u16 = 9\n\
              var w: u32 = 70000\nvar f: fx = 1.5\nlet NAMES: text[2] = [\"AB\", \"CD\"]\n\
              var pad: u8[{pad}] = [for i in 0..{pad}: 0]\n\
-             var high: u8[{high}] = [for i in 0..{high}: 0]\n\
+             var high: u8[{high}] = [for i in 0..{high}: 0]\nsong tune\n\
              scene S {{\n  text \"{{f:.1}}{{c}}{{w}}{{NAMES[n % 2]}}\" at (0, 0)\n  \
              every frame {{ w = w * (n as u32) }}\n  cut fade 2 {{ n = 2 }}\n  goto T\n}}\n\
-             scene T {{\n  messages rows 4 at row 14\n  await say \"HI\"\n  loop {{ yield }}\n}}\nstart S\n"
+             scene T {{\n  messages rows 4 at row 14\n  music tune\n  await say \"HI\"\n  loop {{ yield }}\n}}\nstart S\n"
         )
     };
     let mut seen_pages = std::collections::BTreeSet::new();

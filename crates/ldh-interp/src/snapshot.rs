@@ -59,6 +59,8 @@ pub struct Snapshot<'a> {
     cells: Vec<Option<Option<u16>>>,
     /// The sound step's writes for the tick.
     sound: Vec<(u16, u8)>,
+    /// The current song and its state (music.rs).
+    music: crate::music::Current,
     /// Streaming's state (change.rs).
     stream: Stream,
     /// What the scene's bands gave each screen line, and the targets the
@@ -125,6 +127,7 @@ impl<'a> Snapshot<'a> {
             self.camera = (x.raw(), y.raw());
         }
         self.sound.clone_from(&world.sound);
+        self.music = world.music;
         self.stream = Stream {
             loading: world.change.is_some_and(|c| c.loading()),
             fade: world.change.and_then(|c| c.traced()),
@@ -247,6 +250,7 @@ impl<'a> Snapshot<'a> {
             display,
             maps: self.traced_cells(shape),
             measured: None,
+            music: crate::music::traced(model, self.music),
             pools,
             rng,
             scene: scene.name.to_owned(),

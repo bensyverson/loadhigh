@@ -134,6 +134,7 @@ mod moved_patterns;
 mod moved_rest;
 mod moved_type_checks;
 mod moved_walk_only;
+mod music_rewind;
 mod negate_unsigned;
 mod never_returns;
 mod nfc;

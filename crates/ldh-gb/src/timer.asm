@@ -1,15 +1,15 @@
 ; 04 §7 ▸ `cut`: while the LCD is off there is no VBlank interrupt, so
 ; the timer paces the sound: TAC at 4,096 Hz with TMA = 188 overflows
 ; every 68 counts, 60.24 Hz. ldh-gb embeds this, and defines TIMER, only
-; in a program with sound and a write queue (the only one whose LCD goes
-; off after start-up). VBlank step 1 starts the timer as it turns the LCD
+; in a program with sound or a song and a write queue (the only one whose
+; LCD goes off after start-up). VBlank step 1 starts the timer as it turns the LCD
 ; off, for a scene change's cut as for a `cut` statement; the next VBlank
 ; stops it, so the sound is stepped by one source at a time, and the
 ; frame after LCD-on, which has no VBlank until its end, is not left
-; unstepped. The step is SoundStep, the latch's writes (sound.rs); with
-; no music driver built (06 ▸ Interrupts step 6) it writes nothing the
-; display-off path's own SoundStep calls have not, so what the timer adds
-; today is the pacing a driver will need. Two rules keep it from nesting
+; unstepped. The step is SoundStep, the latch's writes (sound.rs), which
+; writes nothing the display-off path's own SoundStep calls have not, and
+; in a program with a song the driver's tick (music.rs ▸ MusicTick), so a
+; song keeps its time behind a cut. Two rules keep it from nesting
 ; in main code's: queue.asm ▸ FlushPublished turns interrupts off before
 ; its SoundStep and its OAM DMA (an interrupt during the DMA would run
 ; from ROM, which the DMA hides), and SoundPublish leaves them off with
@@ -31,7 +31,12 @@ SECTION "timer.asm:@LINE@:code", ROM0
 ; The timer interrupt: one sound step. AF is saved; SoundStep uses A alone.
 TimerSound:
 	push af
+IF DEF(SOUND)
 	call SoundStep
+ENDC
+IF DEF(MUSIC)
+	call MusicTick          ; the driver's tick, every register kept (music.rs)
+ENDC
 	pop af
 	reti
 

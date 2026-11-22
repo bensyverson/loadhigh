@@ -112,6 +112,27 @@ pub fn layout_map(p: &lir::Program) -> Layout {
             ));
         }
     }
+    // The music as the driver holds it (ldh-gb music.rs), which the
+    // run keeps across scenes: the song by name, "none" for none.
+    if !p.songs.is_empty() {
+        let songs = std::iter::once("none".to_owned())
+            .chain(p.songs.iter().map(|s| s.name.clone()))
+            .collect();
+        items.push(field(
+            "music.song".into(),
+            word(p, "wMusSong"),
+            FieldType::Enum(songs),
+        ));
+        let states = ldh_ir::MusicState::ALL
+            .iter()
+            .map(|s| s.name().to_owned())
+            .collect();
+        items.push(field(
+            "music.state".into(),
+            word(p, "wMusState"),
+            FieldType::Enum(states),
+        ));
+    }
     let mut scoped = OrderedMap::default();
     let mut excluded = OrderedMap::default();
     let multi = p.scenes.len() > 1;

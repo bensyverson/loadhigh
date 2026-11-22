@@ -236,6 +236,7 @@ impl Printer<'_> {
             StmtKind::Music(Music::Play(e)) => simple(out, format!("music {}", self.expr(e))),
             StmtKind::Music(Music::Stop) => simple(out, "music stop".into()),
             StmtKind::Music(Music::Pause) => simple(out, "music pause".into()),
+            StmtKind::Music(Music::Rewind) => simple(out, "music rewind".into()),
             StmtKind::Anim(Some(ix)) => simple(out, format!("anim {}", self.anim(*ix))),
             StmtKind::Anim(None) => simple(out, "anim none".into()),
             StmtKind::Text(t) => {

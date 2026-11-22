@@ -3,7 +3,7 @@
 //! must be added here, where the lowering's rewrites (spills, single
 //! slots) and the emitter's checks all read them.
 
-use super::{BlitPicture, Block, Cond, Op, Operand, Term, TextCol, TextPiece};
+use super::{BlitPicture, Block, Cond, MusicOp, Op, Operand, Term, TextCol, TextPiece};
 
 impl Op {
     /// The pieces of a text this op formats: a `Text`'s or a say's.
@@ -84,6 +84,7 @@ macro_rules! visit {
                             f(hi);
                         }
                         Op::Addr { of, .. } => f(of),
+                        Op::Music(MusicOp::Play(o)) => f(o),
                         Op::LoadAt { dst, index, .. } | Op::SlotOf { dst, index, .. } => {
                             f(dst);
                             f(index);
@@ -167,6 +168,9 @@ macro_rules! visit {
                         | Op::TableAddr { .. }
                         | Op::Call { .. }
                         | Op::Play(_)
+                        | Op::Music(
+                            MusicOp::Pause | MusicOp::Rewind | MusicOp::Stop,
+                        )
                         | Op::Recycle { .. }
                         | Op::RingPush { .. }
                         | Op::Kill

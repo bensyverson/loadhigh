@@ -49,7 +49,7 @@ pub use palettes::{Palette, PaletteArt};
 pub use pictures::{Picture, PictureArt};
 pub use raster::{Axis, Raster, Source, Stretch};
 pub use saves::{SAV_TEXT, SAV_TEXT_BYTES, SAVE_WORDS, SAVE_WORDS_BYTES, SavedVar, Saves, VarSeg};
-pub use songs::{AsmSource, Song, SongArt};
+pub use songs::{AsmSource, MusicOp, Song, SongArt};
 pub use sound::Sound;
 pub use sprite_cycle::{SpriteCycle, cycle_step};
 pub use sprite_parts::{Look, LookPart, PartSlot, PartsArt, SlotObject, SpriteParts, UNIT_BYTES};

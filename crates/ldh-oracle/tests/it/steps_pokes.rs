@@ -38,6 +38,7 @@ fn record(p1: i64, x: Option<i64>) -> TraceRecord {
         display: None,
         maps: None,
         measured: None,
+        music: None,
         pools: BTreeMap::new(),
         rng: BTreeMap::new(),
         scene: "Play".into(),

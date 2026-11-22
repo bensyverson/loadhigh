@@ -42,3 +42,14 @@ pub struct AsmSource {
     pub path: String,
     pub text: String,
 }
+
+/// What a `music` statement does (04 §7a ▸ Music, Revision 1369).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum MusicOp {
+    /// `music e`: the song whose number (its declaration's place, from 1)
+    /// the operand holds; continued when it is already the current song.
+    Play(crate::lir::Operand),
+    Pause,
+    Rewind,
+    Stop,
+}

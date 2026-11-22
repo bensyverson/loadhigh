@@ -33,7 +33,8 @@ impl fmt::Display for FieldValue {
 /// `ticks`, `scene`, `vars.<n>`, `scene_fields.<n>`,
 /// `actors.<Kind>[<slot>].gen` and `.<field>`, `pools.<n>`, `camera.x|y`,
 /// `rng.<stream>`, `maps.<map>.<cell>`, `bands.<target>.<line>`,
-/// `display.…`, and `sound`, a tick's sound writes as one value. A union field is its `vars` (or other) entries as the
+/// `display.…`, `music.song` and `music.state`, and `sound`, a tick's
+/// sound writes as one value. A union field is its `vars` (or other) entries as the
 /// record holds them: `<name>` its variant, `<name>.<field>` the current
 /// variant's payload; an array's element likewise, `<name>[i]` and below
 /// (`vars.tracks[0].note`).
@@ -102,6 +103,16 @@ pub fn flatten(rec: &TraceRecord) -> BTreeMap<String, FieldValue> {
                 FieldValue::Name(variant.clone()),
             );
         }
+    }
+    // The music, the song by name ("none" for none) and its state (04
+    // §7a ▸ Music), in a program that declares a song.
+    if let Some(m) = &rec.music {
+        let song = m.song.clone().unwrap_or_else(|| "none".to_owned());
+        out.insert("music.song".into(), FieldValue::Name(song));
+        out.insert(
+            "music.state".into(),
+            FieldValue::Name(m.state.name().into()),
+        );
     }
     out.insert("scene".into(), FieldValue::Name(rec.scene.clone()));
     out

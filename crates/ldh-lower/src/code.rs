@@ -765,6 +765,7 @@ impl<'a> Lower<'a> {
             } => self.spawn_else(o, spawn, b)?,
             StmtKind::Guard { clauses, otherwise } => self.guard(o, clauses, otherwise)?,
             StmtKind::Play(e) => self.play(o, e)?,
+            StmtKind::Music(m) => self.music_stmt(o, m)?,
             StmtKind::Call(c) => self.call_stmt(o, c)?,
             StmtKind::Text(t) => self.text_stmt(o, t)?,
             StmtKind::Anim(a) => self.anim_stmt(o, *a)?,

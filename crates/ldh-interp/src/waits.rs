@@ -210,6 +210,26 @@ impl<'a> Exec<'_, 'a> {
         Ok(crate::exec::Flow::Next)
     }
 
+    /// `music NAME`, `pause`, `rewind` or `stop` (music.rs): the song a
+    /// `music` names may be a handle's value.
+    pub(crate) fn music_stmt(
+        &mut self,
+        m: &'a ldh_ir::ast::Music,
+        env: &mut Env,
+        base: usize,
+        at: &str,
+    ) -> R<crate::exec::Flow<'a>> {
+        let song = match m {
+            ldh_ir::ast::Music::Play(e) => match self.value(e, env, base)? {
+                Val::Asset(id) => Some(id),
+                _ => return Err(crate::error::Unsupported::new(crate::value::MISTYPED, at).into()),
+            },
+            _ => None,
+        };
+        crate::music::statement(self.world, m, song);
+        Ok(crate::exec::Flow::Next)
+    }
+
     /// `played(s)`: whether a `play s` ran in the tick just run (07 ▸
     /// `ldh test`).
     pub(crate) fn played_call(

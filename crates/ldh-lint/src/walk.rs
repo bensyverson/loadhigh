@@ -65,7 +65,7 @@ pub fn stmt<'a>(s: &'a Stmt, v: &mut impl Visit<'a>) {
         | StmtKind::Continue
         | StmtKind::Goto { .. }
         | StmtKind::Anim(_)
-        | StmtKind::Music(Music::Stop | Music::Pause) => {}
+        | StmtKind::Music(Music::Stop | Music::Pause | Music::Rewind) => {}
         StmtKind::Let { value, .. } => expr(value, v),
         StmtKind::Destructure { bindings } => {
             for (_, e) in bindings {

@@ -274,6 +274,9 @@ ENDC
 IF DEF(SOUND)
 	call SoundStep          ; step 5a, which no VBlank runs with the LCD off
 ENDC
+IF DEF(MUSIC)
+	call MusicTake          ; step 6's take; the timer ticks the driver (music.rs)
+ENDC
 	ldh a, [hFrameReady]
 	and a
 	jr z, .drain

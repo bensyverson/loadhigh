@@ -112,8 +112,8 @@ pub(crate) enum StmtKind<'a> {
 
 /// The name a `play` or `music` form plays, a word and no expression in
 /// the CST: a sound's or song's name, or a value holding one's handle (09
-/// ▸ Handles are run-time values). None for `music stop` and `music
-/// pause`, and for any other form. The resolver resolves it as a value
+/// ▸ Handles are run-time values). None for `music stop`, `music pause`
+/// and `music rewind`, and for any other form. The resolver resolves it as a value
 /// and the elaborator reads it, both at [`played_origin`].
 pub(crate) fn played_name(node: Node<'_>) -> Option<Ident<'_>> {
     use ldh_syntax::ast::StmtKind as Syn;
@@ -122,7 +122,7 @@ pub(crate) fn played_name(node: Node<'_>) -> Option<Ident<'_>> {
         _ => return None,
     }
     let name = node.words().nth(1).map(Ident::of)?;
-    (!matches!(name.text, "stop" | "pause") || Syn::of(node.kind()) == Some(Syn::Play))
+    (!matches!(name.text, "stop" | "pause" | "rewind") || Syn::of(node.kind()) == Some(Syn::Play))
         .then_some(name)
 }
 

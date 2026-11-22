@@ -245,6 +245,10 @@ pub enum Op {
     /// K11: request sound effect `id` (its index among the program's
     /// `sfx`, from 1) for this tick.
     Play(u8),
+    /// A `music` statement (04 §7a ▸ Music; ldh-gb music.rs): the state
+    /// words it changes, and the song the driver starts as the tick
+    /// publishes.
+    Music(super::MusicOp),
     /// `r.push(v)` (patterns.md Errata 37): the item in the ring's buffer
     /// goes on top; a full ring first drops its oldest item.
     RingPush { ring: Ring },

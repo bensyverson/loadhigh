@@ -55,6 +55,10 @@ pub struct TraceRecord {
     pub maps: Option<BTreeMap<String, BTreeMap<String, RawValue>>>,
     /// The ROM's own measurements; null on the interpreter's side.
     pub measured: Option<Measured>,
+    /// The current song and its state (04 §7a ▸ Music), present only in
+    /// a program that declares a `song`, so every other trace is as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music: Option<MusicRecord>,
     /// Each pool's live count.
     #[serde(deserialize_with = "unique::map")]
     pub pools: BTreeMap<String, u32>,
@@ -135,6 +139,40 @@ pub struct ActorRecord {
     pub kind: String,
     /// The slot within its pool.
     pub slot: u8,
+}
+
+/// The music after a tick (04 §7a ▸ Music, Revision 1369): the current
+/// song by name, none once stopped, and whether it plays.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MusicRecord {
+    pub song: Option<String>,
+    pub state: MusicState,
+}
+
+/// A song's state: `stopped` with no current song, else `playing` or
+/// `paused` (its place kept).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MusicState {
+    #[default]
+    Stopped,
+    Playing,
+    Paused,
+}
+
+impl MusicState {
+    /// Every state in its number's order: the ROM's byte (ldh-gb music.rs).
+    pub const ALL: [MusicState; 3] = [MusicState::Stopped, MusicState::Playing, MusicState::Paused];
+
+    /// The state's name, as the record spells it.
+    pub fn name(self) -> &'static str {
+        match self {
+            MusicState::Stopped => "stopped",
+            MusicState::Playing => "playing",
+            MusicState::Paused => "paused",
+        }
+    }
 }
 
 /// The camera's position, in `px` raw.

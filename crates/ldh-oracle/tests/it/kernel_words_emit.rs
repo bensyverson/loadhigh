@@ -20,6 +20,7 @@ var c: u16 = 9
 var w: u32 = 70000
 var f: fx = 1.5
 let NAMES: text[2] = ["AB", "CD"]
+song tune
 scene S {
   text "{f:.1}{c}{NAMES[n % 2]}" at (0, 0)
   every frame { w = w * (n as u32) }
@@ -28,6 +29,7 @@ scene S {
 }
 scene T {
   messages rows 4 at row 14
+  music tune
   await say "HI"
   loop { yield }
 }

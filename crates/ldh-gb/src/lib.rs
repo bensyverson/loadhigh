@@ -48,6 +48,7 @@ mod lifecycle;
 mod map_data;
 mod maps;
 mod math32;
+pub mod music;
 mod pictures;
 mod raster;
 
@@ -267,6 +268,7 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     }
     anims::constants(&mut a, p);
     sound::constants(&mut a, p);
+    music::constants(&mut a, p);
     cartridge::constants(&mut a, p)?;
     camera::constants(&mut a, p);
     cuts::constants(&mut a, p)?;
@@ -379,6 +381,7 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     a.text.push_str(&track::run(&peep::run(&code_text)));
     arrays::data(&mut a, p, &file);
     sound::code(&mut a, p, &file);
+    music::code(&mut a, p, &file);
     rings::data(&mut a, p, &file)?;
     saves::data(&mut a, p, &file)?;
     camera::data(&mut a, p, &file);

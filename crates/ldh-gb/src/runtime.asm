@@ -281,6 +281,9 @@ ENDC
 IF DEF(SOUND)
 	call SoundPublish       ; the effect player, then the marks to the latch (04 §7a)
 ENDC
+IF DEF(MUSIC)
+	call MusicPublish       ; the mask, a start, the driver's state (music.rs)
+ENDC
 	ld hl, wTicks
 IF DEF(QUEUE)
 	inc [hl]
@@ -331,6 +334,11 @@ IF DEF(SOUND)
 	di
 	ldh [hSndSet], a
 ENDC
+IF DEF(MUSIC)
+	ld a, 1                 ; the next VBlank takes the tick's music (music.rs)
+	di
+	ld [wMusTake], a
+ENDC
 	xor a
 	ldh [hTickReady], a     ; a VBlank during the tick is forgotten, as with a queue
 	jr MainLoop
@@ -343,7 +351,9 @@ ENDC
 ; drain is tick-locked, 04 §7), or on a frame that publishes nothing when
 ; a blocked append asked for one (04 §7 ▸ A full queue stalls the tick). Then step 4, the tick-ready flag; in a
 ; program with sound, step 5 and 5a, the sound step, which a cut's step 1
-; goes to as well; and step 7. Step 6, the music driver, is not built.
+; goes to as well; step 6, the music driver, in a program with a song
+; (music.rs: the take beside a taken frame, else the driver's tick); and
+; step 7.
 ; With a write queue step 5a runs only beside a published frame (the take,
 ; or a cut's step 1 with one waiting), so a tick's latch goes out with its
 ; frame and never before its wTicks write: SoundPublish hands the latch
@@ -375,6 +385,10 @@ IF DEF(SOUND)
 	ei
 	call SoundStep
 .cut
+ENDC
+IF DEF(MUSIC)
+	ei
+	call MusicTick          ; step 6, the frame the cut turns off (music.rs)
 ENDC
 	pop af
 	reti
@@ -452,6 +466,10 @@ IF DEF(SOUND)
 	ei
 	call SoundStep
 ENDC
+IF DEF(MUSIC)
+	ei
+	call MusicFrame         ; step 6, the taken frame's music (music.rs)
+ENDC
 	pop af
 	reti
 ELSE
@@ -470,6 +488,10 @@ ENDC
 IF DEF(SOUND)
 	ei
 	call SoundStep          ; step 5a, with the frame taken
+ENDC
+IF DEF(MUSIC)
+	ei
+	call MusicFrame         ; step 6, the taken frame's music (music.rs)
 ENDC
 	pop af
 	reti
@@ -518,6 +540,14 @@ IF DEF(SOUND)
 IF !DEF(QUEUE)
 	ei
 	call SoundStep  ; step 5a (06 ▸ Interrupts)
+ENDC
+ENDC
+IF DEF(MUSIC)
+	ei
+IF DEF(QUEUE)
+	call MusicTick  ; step 6, a frame that takes nothing (music.rs)
+ELSE
+	call MusicTaken ; step 6, the ended tick's music if one ended (music.rs)
 ENDC
 ENDC
 	pop af
