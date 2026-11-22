@@ -168,3 +168,91 @@ start S
         "the walk misses the named glyph: {host:?}"
     );
 }
+
+/// A `menu` draws its cursor `▶` and blank cells beside the items, and the
+/// lowering numbers both though no text value shows them (review rv241
+/// F1), so the table holds them and every host must hand them.
+#[test]
+fn a_menus_cursor_glyphs_are_hosts_glyphs() {
+    const MENU: &str = r#"game SaveMenu { target: dmg, edition: 1, sram: 8192 }
+var t: text = "" saved
+scene S {
+  clear(bg)
+  messages rows 2 at row 16
+  save(0)
+  let c = await menu ["QUIT", "STAY"]
+  wait 1
+}
+start S
+"#;
+    holds("save-menu", MENU);
+    let (table, host) = lists("save-menu", MENU);
+    assert!(
+        table.contains(&'\u{25b6}'),
+        "the menu's cursor is numbered: {table:?}"
+    );
+    assert!(
+        host.contains(&Glyph::Char('\u{25b6}')),
+        "and every host hands it: {host:?}"
+    );
+}
+
+/// A `say` draws its more arrow `▼` on the box's last row, and the lowering
+/// numbers it though no text value shows it, so the table holds it and
+/// every host must hand it, as for a menu's cursor (review rv241 F1).
+#[test]
+fn a_says_more_glyph_is_a_hosts_glyph() {
+    const SAY: &str = r#"game SaveSay { target: dmg, edition: 1, sram: 8192 }
+var t: text = "" saved
+scene S {
+  messages rows 2 at row 16
+  await say "Hello"
+  save(0)
+  wait 1
+}
+start S
+"#;
+    holds("save-say", SAY);
+    let (table, host) = lists("save-say", SAY);
+    assert!(
+        table.contains(&'\u{25bc}'),
+        "the say's more arrow is numbered: {table:?}"
+    );
+    assert!(
+        host.contains(&Glyph::Char('\u{25bc}')),
+        "and every host hands it: {host:?}"
+    );
+}
+
+/// A `test` block's `set` stores a text the host saves and restores, though
+/// no scene code shows it: the table has no glyph for it, so the walk is
+/// the only list that can hold one (leaf esb4Vs).
+#[test]
+fn a_test_blocks_text_is_a_hosts_glyph() {
+    const TEST: &str = r#"game SaveTestText { target: dmg, edition: 1, sram: 8192 }
+var t: text = "" saved
+scene S {
+  clear(bg)
+  text t at (0, 0)
+  wait 1
+}
+start S
+test stores "a text only the test stores" in S {
+  set t = "Hi"
+  save(0)
+  set t = ""
+  restore(0)
+}
+"#;
+    let (table, host) = lists("save-test-text", TEST);
+    for c in ['H', 'i'] {
+        assert!(
+            !table.contains(&c),
+            "no scene code shows {c:?}, so the table numbers no glyph for it: {table:?}"
+        );
+        assert!(
+            host.contains(&Glyph::Char(c)),
+            "but the test's `set` stores it, so every host hands {c:?}: {host:?}"
+        );
+    }
+}

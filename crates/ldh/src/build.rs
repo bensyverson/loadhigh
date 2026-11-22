@@ -87,10 +87,7 @@ struct Built<'a> {
     /// Every color the project's shading decided that a `shade` pin can
     /// move in the ROM (the shade table ▸ 4): the art's, and each hex
     /// entry of a palette some `bg.pal` write names, pinned colors marked,
-    /// so an agent can always read the shades its ROM draws. (**Corrected
-    /// 2026-11-21, review rv236 F1:** this read "each palette hex entry's",
-    /// which promised a color a pin can move for a palette no write names,
-    /// though no byte of it is in the ROM.)
+    /// so an agent can always read the shades its ROM draws.
     shades: Vec<crate::shade_listing::ShadeRow>,
 }
 

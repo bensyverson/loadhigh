@@ -75,14 +75,11 @@ start S
 /// rv241 F1: `save_glyphs`'s doc says "A character the build numbers is
 /// always one of these", and the drift test holds the build's table to it
 /// (`save_glyphs.rs ▸ holds`: the table's every glyph is one the hosts
-/// hand). A `menu` breaks it: the build numbers the cursor's `▶`
-/// (`lir::MenuWait::cursor`, drawn beside the items) and no text shows it,
-/// so `save_glyphs` hands no `▶`. No corpus program has a menu, which is
-/// why the drift test passes; a saved text cannot hold the cursor, so the
-/// divergence is unreachable today, but the contract the test states is
-/// false and a menu in the corpus would fail it for the wrong reason.
+/// hand). A `menu` draws the cursor's `▶` (`lir::MenuWait::cursor`, beside
+/// the items) and no text value shows it, so the walk must reach a menu's
+/// wait too. No corpus program had a menu when the finding was filed, which
+/// is why the drift test passed; `save_glyphs.rs` now holds one.
 #[test]
-#[ignore = "red probe: rv241 F1 (a menu's cursor glyph is numbered and no host hands it)"]
 fn a_menus_cursor_glyph_is_a_hosts_glyph() {
     let (table, host) = holds("rv241-menu", MENU);
     for c in ['Q', 'T'] {
@@ -97,19 +94,19 @@ fn a_menus_cursor_glyph_is_a_hosts_glyph() {
     }
 }
 
-/// The menu above, with the finding's own shape: the table numbers `▶` and
-/// the hosts hand no `▶` — green while the gap stands, so the polarity of
-/// the ignored probe above is visible.
+/// The same menu, with the cursor's own glyph: the table numbers `▶` and
+/// every host hands it, since the walk adds it for a `menu` without a
+/// `cursor NAME` (rv241 F1's fix).
 #[test]
-fn a_menus_cursor_glyph_is_numbered_and_no_host_hands_it() {
+fn a_menus_cursor_glyph_is_numbered_and_every_host_hands_it() {
     let (table, host) = lists("rv241-menu", MENU);
     assert!(
         table.contains(&'\u{25b6}'),
         "the menu's cursor is numbered: {table:?}"
     );
     assert!(
-        !host.contains(&ldh_ir::ast::Glyph::Char('\u{25b6}')),
-        "and no host hands it: {host:?}"
+        host.contains(&ldh_ir::ast::Glyph::Char('\u{25b6}')),
+        "and every host hands it: {host:?}"
     );
 }
 

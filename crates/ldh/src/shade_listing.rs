@@ -13,10 +13,7 @@
 //! takes the rule's answer for it (ldh-assets shade_table.rs ▸ `byte_of`).
 //! A palette no write names keeps no byte in the ROM — ldh-lower's
 //! `bg_pal::palettes` lists none without a write, and a write embeds its
-//! byte at the site — so a pin on its hex entry moves nothing (**Corrected
-//! 2026-11-21, review rv236 F1:** this read "a `palette` the program
-//! declares", which carried an unapplied palette's entry and made the
-//! `--json` promise, every color a pin can move, false). A palette's
+//! byte at the site — so a pin on its hex entry moves nothing. A palette's
 //! **gray** entry is left out: its byte is its own shade, white 0 to black
 //! 3, whatever the rule made of the color it was sent as, so listing it
 //! would advise a pin that changes nothing and print a shade the ROM does

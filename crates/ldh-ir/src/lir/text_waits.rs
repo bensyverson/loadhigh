@@ -12,6 +12,14 @@ use serde::{Deserialize, Serialize};
 /// state's layout).
 pub const TEXT_WAIT_STATE: u16 = 20;
 
+/// A `menu`'s cursor glyph, drawn in the cell before the item the cursor is
+/// on (ldh-interp menu.rs; the lowering numbers it, text_menus.rs).
+pub const CURSOR_GLYPH: char = '\u{25B6}';
+
+/// A `say`'s more glyph, drawn on the box's last row while pages remain
+/// (ldh-interp say.rs; the lowering numbers it, say_waits.rs).
+pub const MORE_GLYPH: char = '\u{25BC}';
+
 /// The bytes of the variable-font typer's block in work RAM, `wVarType`:
 /// its line buffer and its scratch (ldh-gb textvar.asm ▸ VB_*).
 pub const VAR_TYPE_BYTES: u16 = 195;
@@ -181,8 +189,8 @@ pub struct MenuWait {
     /// Right and Left move it (`axis horizontal`, a `dialog`'s choice);
     /// else Down and Up.
     pub across: bool,
-    /// ▶'s literal and a blank glyph's, one glyph each, when the cursor is
-    /// drawn (no `cursor NAME`).
+    /// [`CURSOR_GLYPH`]'s literal and a blank glyph's, one glyph each, when
+    /// the cursor is drawn (no `cursor NAME`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<(usize, usize)>,
     /// The first drawing's writes, in order, each from a cell; empty for

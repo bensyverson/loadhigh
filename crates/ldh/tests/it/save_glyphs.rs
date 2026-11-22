@@ -190,6 +190,46 @@ test restores_named "a saved named glyph restores as itself" in S {
     );
 }
 
+/// `ldh test` hands a restore the glyphs a test block's own `set` stores
+/// (leaf esb4Vs): no scene code shows "Hi", so only the walk's reach into
+/// the test's statements can map the codes back, and a verb that misses
+/// them draws blanks where the test's `shown` expects the text.
+#[test]
+fn a_test_restores_a_glyph_only_a_test_stores() {
+    const TEXT: &str = r#"game SaveTestStores { target: dmg, edition: 1, sram: 8192 }
+var t: text = "" saved
+var show: bool = false
+scene S {
+  clear(bg)
+  every frame {
+    if show {
+      text t at (0, 0)
+    }
+  }
+}
+start S
+test stores "a text only the test stores restores" in S {
+  set show = true
+  set t = "Hi"
+  save(0)
+  set t = ""
+  tick 1
+  restore(0)
+  tick 1
+  expect shown("Hi")
+}
+"#;
+    let dir = game("test-stores");
+    std::fs::write(dir.join("g.ldh"), TEXT).unwrap();
+    let o = r(&["test", dir.to_str().unwrap()]);
+    assert_eq!(o.exit, ExitCode::Success, "{}{}", o.stdout, o.stderr);
+    assert!(
+        o.stdout.contains("1 test: 1 pass, 0 fail"),
+        "the test's `shown` holds:\n{}",
+        o.stdout
+    );
+}
+
 /// `ldh run --shot` hands the same list: a game whose start body saves a
 /// kind's field default (an astral glyph), clears the text and restores it,
 /// and draws it, shows the glyph's ink where a verb handing no glyphs draws

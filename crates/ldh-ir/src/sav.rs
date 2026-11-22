@@ -50,7 +50,7 @@
 use std::ops::Range;
 
 use crate::ast::{AssetData, AssetKind, Glyph, Program, Type};
-use crate::lir::HOLE_GLYPHS;
+use crate::lir::{CURSOR_GLYPH, HOLE_GLYPHS, MORE_GLYPH};
 
 mod saveable;
 pub use saveable::{Unsaveable, handle_map, image_len, map_handle};
@@ -148,12 +148,14 @@ pub fn glyph_of_code(code: u16, glyphs: &[Glyph]) -> Option<&Glyph> {
 /// table, whatever the numbering — the one source both the hosts (`ldh
 /// run`, `ldh test`) and a test that plays a saved text read, so no host
 /// can disagree with another about what a code spells. Every glyph the
-/// build numbers is one of these (its texts show it, or a hole writes it:
-/// `ldh-lower/tests/it/save_glyphs.rs` holds the two lists to that), and so
-/// is a named glyph, which has no character and which no build numbers yet
+/// build numbers is one of these: a text shows it, a hole writes it, a
+/// test's `set` stores it, or a text wait's own drawing does (a `menu`'s
+/// cursor, a `say`'s more arrow, their blank cells:
+/// `ldh-lower/tests/it/save_glyphs.rs` holds the two lists to that). A
+/// named glyph, which has no character and which no build numbers yet
 /// (every text path's lowering refuses it by name, `ldh-lower text_store.rs
-/// ▸ glyph_chars`): the interpreter's own saves hold one's code, and only a
-/// list of glyphs can spell it back (leaf `gkIazN`).
+/// ▸ glyph_chars`), is one too: the interpreter's own saves hold one's
+/// code, and only a list of glyphs can spell it back (leaf `gkIazN`).
 pub fn save_glyphs(p: &Program) -> Vec<Glyph> {
     let mut walk = TextGlyphs::default();
     for g in &p.globals {
@@ -228,6 +230,11 @@ pub fn save_glyphs(p: &Program) -> Vec<Glyph> {
         }
         walk.block(&c.body.block);
     }
+    // A test's `set` stores a text the host saves and restores, though no
+    // scene code shows it (leaf `esb4Vs`).
+    for t in &p.tests {
+        walk.block(&t.body.block);
+    }
     walk.out
 }
 
@@ -251,6 +258,18 @@ impl TextGlyphs {
             {
                 self.add(Glyph::Char(' '));
             }
+            // A test's `set` stores its value, which may be a text; its
+            // other statements only read (`shown`, `tick`, `expect`).
+            if let crate::ast::StmtKind::Test(crate::ast::TestStmt::Set { place, value }) = &s.kind
+            {
+                self.expr(value);
+                for r in crate::reach::place_exprs(place) {
+                    self.expr(r);
+                }
+            }
+            if let crate::ast::StmtKind::Await(w) = &s.kind {
+                self.wait(w);
+            }
             for r in crate::reach::stmt_roots(s) {
                 self.expr(r);
             }
@@ -261,6 +280,7 @@ impl TextGlyphs {
     fn expr(&mut self, e: &crate::ast::Expr) {
         match &e.kind {
             crate::ast::ExprKind::Text(g) => self.glyphs(g),
+            crate::ast::ExprKind::Await(w) => self.wait(w),
             crate::ast::ExprKind::Template(parts) => {
                 for part in parts {
                     match part {
@@ -279,6 +299,40 @@ impl TextGlyphs {
         }
         for x in crate::reach::expr_children(e) {
             self.expr(x);
+        }
+    }
+
+    /// The glyphs a text wait's own drawing numbers beside its texts: a
+    /// `say`'s (or a `dialog`'s) more arrow [`MORE_GLYPH`] and its box
+    /// rows' blanks, and a `menu`'s (or a `dialog` choice's) cursor
+    /// [`CURSOR_GLYPH`] and blanks, which no text value shows (ldh-lower
+    /// say_waits.rs and text_menus.rs number them).
+    fn wait(&mut self, w: &crate::ast::Wait) {
+        match w {
+            crate::ast::Wait::Say { .. } => {
+                self.add(Glyph::Char(MORE_GLYPH));
+                self.add(Glyph::Char(' '));
+            }
+            crate::ast::Wait::Dialog { choice, .. } => {
+                self.add(Glyph::Char(MORE_GLYPH));
+                self.add(Glyph::Char(' '));
+                if choice.is_some() {
+                    self.add(Glyph::Char(CURSOR_GLYPH));
+                }
+            }
+            crate::ast::Wait::Menu(m) => {
+                // Every item is drawn on a row blanked around it, cursor
+                // or not; a `cursor NAME` draws the sprite instead.
+                self.add(Glyph::Char(' '));
+                if !m
+                    .options
+                    .iter()
+                    .any(|o| matches!(o, crate::ast::MenuOption::Cursor(_)))
+                {
+                    self.add(Glyph::Char(CURSOR_GLYPH));
+                }
+            }
+            crate::ast::Wait::Task(_) | crate::ast::Wait::Fade { .. } => {}
         }
     }
 

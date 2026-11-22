@@ -34,8 +34,8 @@ pub(crate) const TEXT_COL: i64 = 1;
 pub(crate) const MORE_COL: i64 = 19;
 /// A box row blanked, from column 0.
 pub(crate) const BOX_COLS: usize = 20;
-pub(crate) const MORE: char = '\u{25BC}';
-pub(crate) const CURSOR: char = '\u{25B6}';
+pub(crate) const MORE: char = ldh_ir::lir::MORE_GLYPH;
+pub(crate) const CURSOR: char = ldh_ir::lir::CURSOR_GLYPH;
 /// Ticks a letter when a `say` names no speed (ldh-interp say.rs).
 pub(crate) const DEFAULT_TICKS: u8 = 2;
 /// The bytes past the sites' states: the step's own copy of the state it
