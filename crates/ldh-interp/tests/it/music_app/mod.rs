@@ -47,7 +47,7 @@ fn placement() -> Placement {
             }
         }
     }
-    let parts = [(32, 14, 32), (32, 14, 32), (24, 4, 24), (24, 4, 24)];
+    let parts = [(40, 24, 40), (40, 24, 40), (24, 4, 24), (24, 4, 24)];
     for (sprite, (who, hat, trick)) in SPRITES.iter().zip(parts) {
         for (part, n) in [("who", who), ("hat", hat), ("trick", trick)] {
             p.part_tiles.insert(((*sprite).into(), part.into()), n);

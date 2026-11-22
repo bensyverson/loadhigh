@@ -263,7 +263,8 @@ fn scratch(name: &str) -> PathBuf {
 
 /// The music app's three family sheets, composed: the units, slots and
 /// index entries creature_art.py counts, and each part's stream count
-/// (04 §7 Revision 168's 32, 14, 32 and 24, 4, 24).
+/// (04 §7 Revision 168's 40, 24, 40 and 24, 4, 24 after the 2026-11-21
+/// pulse-art redraw).
 #[test]
 fn the_music_apps_parts_compose_to_the_measured_store() {
     let Some(gbcli) = gbcli() else {
@@ -295,8 +296,8 @@ fn the_music_apps_parts_compose_to_the_measured_store() {
     assert_eq!(
         figures,
         [
-            ("lead", 391, 16, 1080, [32, 14, 32]),
-            ("bass", 314, 12, 540, [24, 4, 24]),
+            ("lead", 373, 20, 1584, [40, 24, 40]),
+            ("bass", 270, 12, 540, [24, 4, 24]),
             ("drums", 180, 12, 336, [24, 4, 24]),
         ]
     );
