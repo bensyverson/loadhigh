@@ -11,21 +11,27 @@
 //! largest first (Errata 204).
 //!
 //! A routine outside ROM0 costs [`crate::switches::TRAMPOLINE_M`] more at
-//! each call (switches.rs), so ROM0 goes to routines in the order of the
-//! calls a tick makes, not the order of their bytes: a 12-byte wiggle in
-//! ROM0's room must not trade a hot routine for a cold one (leaf
-//! `lVjAuF`, Errata 402's correction). A routine's weight is its call
-//! sites in the program's own scripts, each multiplied by the weight of
-//! the routine it sits in; a site in the backend's fixed ROM0 code counts
-//! the routine called, not how often, since a scene's lifecycle and the
-//! sound player look alike there. Equal weights go to the routine needing
-//! fewer bytes first, so a routine's room is not spent on a dearer twin.
-//! A script's place costs no M-cycles a tick — a scene's bank is mapped
-//! while it runs — so routines are placed before the shared scripts, and
-//! a script takes only what the routines leave. Placing the routines
-//! first also makes their ROM0 set monotone in ROM0's room: more room
-//! never banks a routine it kept, so no byte of some other change's
-//! saving can push a routine's calls onto trampolines.
+//! each call (switches.rs), so ROM0 goes to the routines whose calls a
+//! tick save the most per byte of ROM0, not in the order of their bytes:
+//! a small change in ROM0's room must not trade a hot routine for a cold
+//! one (leaf `lVjAuF`, Errata 402's correction; review rv235 F1). A
+//! routine's weight is its call sites in the program's own scripts, each
+//! multiplied by the weight of the routine it sits in; a site in the
+//! backend's fixed ROM0 code counts the routine called, not how often,
+//! since a scene's lifecycle and the sound player look alike there. The
+//! order is weight per net byte (its size less the trampoline reserve
+//! ROM0 already holds), then weight, then fewer bytes, then index: the
+//! greedy choice of a knapsack whose value is the calls a tick kept off
+//! trampolines and whose cost is ROM0's bytes. A routine needing no net
+//! byte (no larger than its trampoline) sorts first and always fits.
+//!
+//! The ROM0 pass stops at the first routine that does not fit, so the
+//! set it places is a prefix of that fixed order and therefore monotone
+//! in ROM0's room: more room only extends the prefix, so no byte another
+//! change frees or spends can bank a routine it kept (rv235 F1). The rest
+//! is left to the shared scripts, whose place costs no M-cycles a tick —
+//! a scene's bank is mapped while it runs — so a script taking what the
+//! routines leave cannot cost a tick anything.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -206,22 +212,42 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
     let mut places = BTreeMap::new();
     let mut banks = Banks::default();
 
-    // Routines: ROM0 goes in the order of what a tick pays for each
-    // outside it, a call's trampoline (switches.rs ▸ TRAMPOLINE_M), not
-    // in the order of their bytes; a routine in ROM0 needs no trampoline,
-    // so its reserve is room for it (rv160 S1). A banked routine takes a
-    // bank's room and its trampoline's reserve. Placed before the shared
-    // scripts: a script's place costs no M-cycles a tick.
+    // Routines: ROM0 goes to the routines worth most per byte, by the
+    // order above, and a routine outside ROM0 pays a trampoline's
+    // M-cycles (switches.rs ▸ TRAMPOLINE_M) at each call. The pass stops
+    // at the first routine that does not fit: the set is then a prefix of
+    // the fixed order, so more room never banks a routine it kept (rv235
+    // F1); a routine in ROM0 needs no trampoline, so its reserve is room
+    // for it (rv160 S1). A banked routine takes a bank's room and its
+    // trampoline's reserve. Placed before the shared scripts: a script's
+    // place costs no M-cycles a tick.
     let weight = crate::plan_cost::weights(p, &banked.asm, &unit_of);
+    let routine_size = |r: usize| size(Unit::Routine(r));
     let mut routines: Vec<usize> = (0..p.routines.len()).collect();
-    routines.sort_by_key(|&r| (std::cmp::Reverse(weight[r]), size(Unit::Routine(r)), r));
+    routines.sort_by(|&a, &b| {
+        let (sa, sb) = (routine_size(a), routine_size(b));
+        let (na, nb) = (sa.saturating_sub(reserve(a)), sb.saturating_sub(reserve(b)));
+        let per_byte = match (na, nb) {
+            (0, 0) => std::cmp::Ordering::Equal,
+            (0, _) => std::cmp::Ordering::Less,
+            (_, 0) => std::cmp::Ordering::Greater,
+            _ => (u128::from(weight[b]) * u128::from(na))
+                .cmp(&(u128::from(weight[a]) * u128::from(nb))),
+        };
+        per_byte
+            .then_with(|| weight[b].cmp(&weight[a]))
+            .then_with(|| sa.cmp(&sb))
+            .then_with(|| a.cmp(&b))
+    });
+    let mut stopped = false;
     for r in routines {
         let u = Unit::Routine(r);
         let bytes = size(u);
-        if bytes <= rom0_free + reserve(r) {
+        if !stopped && bytes <= rom0_free + reserve(r) {
             rom0_free = rom0_free + reserve(r) - bytes;
             places.insert(u, Place::Rom0);
         } else {
+            stopped = true;
             let bank = banks.fit(None, &name_of(u), bytes)?;
             places.insert(u, Place::Bank(bank));
         }

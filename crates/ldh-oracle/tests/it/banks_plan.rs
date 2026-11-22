@@ -593,6 +593,166 @@ fn a_byte_of_rom0_never_banks_a_routine_it_kept() {
     );
 }
 
+/// rv235 F1: ROM0's routine set must not shrink as its room grows. The
+/// fix's pass stops at the first routine that does not fit, so the set is
+/// a prefix of the order (weight per net byte, then weight, then bytes,
+/// then index) and can only grow with room. The probe's boundary: `a` is
+/// called ten times a tick and is 60 bytes (40 net), `b` and `c` nine
+/// times and 25 (5 net), so `b` and `c` come first by value per byte. At
+/// 39 bytes `a` does not fit and `b` and `c` do; at 40 the old pass let
+/// `a` in and banked both, weight 10 to 18 banked (+288 M-cycles a tick
+/// for one byte). Now `b` and `c` stay and `a` waits for room for all
+/// three (50), so the banked weight is 10 at both and never rises.
+const WEIGHED: &str = r"game Weighed { target: dmg, edition: 1 }
+var x: u8 = 0
+proc a(n: u8) { x +%= n }
+proc b(n: u8) { x +%= n }
+proc c(n: u8) { x +%= n }
+actor K 8x8 {
+  every frame {
+    a(1)
+    a(2)
+    a(3)
+    a(4)
+    a(5)
+    a(6)
+    a(7)
+    a(8)
+    a(9)
+    a(10)
+    b(1)
+    b(2)
+    b(3)
+    b(4)
+    b(5)
+    b(6)
+    b(7)
+    b(8)
+    b(9)
+    c(1)
+    c(2)
+    c(3)
+    c(4)
+    c(5)
+    c(6)
+    c(7)
+    c(8)
+    c(9)
+  }
+}
+scene One {
+  spawn K()
+  loop { yield }
+}
+start One
+";
+
+#[test]
+fn the_routine_fill_is_monotone_in_rom0s_room() {
+    let p = lowered(WEIGHED);
+    let (a, b, c) = (routine(&p, "a"), routine(&p, "b"), routine(&p, "c"));
+    assert_eq!(
+        p.routines.len(),
+        3,
+        "{:?}",
+        p.routines.iter().map(|r| &r.name).collect::<Vec<_>>()
+    );
+    let sizes = |u: Unit| match u {
+        Unit::Routine(r) if r == a => 60,
+        Unit::Routine(_) => 25,
+        _ => 200,
+    };
+    let at = |room: u32| -> BTreeSet<usize> {
+        let plan = with_room(&p, room, sizes).unwrap();
+        (0..p.routines.len())
+            .filter(|&r| plan.place(Unit::Routine(r)) == Place::Rom0)
+            .collect()
+    };
+    // The boundary: at 39 `a` does not fit and `b` and `c` do; at 40 `a`
+    // still does not, and both stay.
+    assert_eq!(at(39), BTreeSet::from([b, c]), "the premise: `a` banks");
+    assert_eq!(at(40), BTreeSet::from([b, c]), "one byte more kept both");
+    assert_eq!(at(49), BTreeSet::from([b, c]), "`a` needs 50");
+    assert_eq!(at(50), BTreeSet::from([a, b, c]), "all three fit at 50");
+    // Swept a byte at a time, the set never loses a routine, so the weight
+    // banked never rises.
+    let weight = |r: usize| if r == a { 10u32 } else { 9 };
+    let mut before: Option<BTreeSet<usize>> = None;
+    let mut last_banked = u32::MAX;
+    for room in 0..=100 {
+        let rom0 = at(room);
+        let banked: u32 = (0..p.routines.len())
+            .filter(|r| !rom0.contains(r))
+            .map(weight)
+            .sum();
+        assert!(
+            banked <= last_banked,
+            "room {room} banks weight {banked}, up from {last_banked}"
+        );
+        if let Some(kept) = &before {
+            assert!(
+                kept.is_subset(&rom0),
+                "room {room} banked a routine it kept: {kept:?} -> {rom0:?}"
+            );
+        }
+        before = Some(rom0);
+        last_banked = banked;
+    }
+}
+
+/// rv235 F2: placing routines before the shared scripts is an accepted
+/// trade — it can refuse a program whose units all fit. The shared
+/// 300-byte `K.every frame` and the 300-byte `hog` routine fit ROM0's 700
+/// together; at 350 `hog` takes the room, the shared script no longer
+/// fits, its two scenes' family merges (9,000 + 9,000 + 300), and the
+/// plan refuses with D-ROM-OVERFLOW although a valid plan exists (the
+/// script in ROM0, `hog` behind its trampoline). No backtracking: the
+/// trade buys routines the room a script cannot cost a tick
+/// (patterns.md Errata 410; the refusal's shape is this test).
+const HOG_MERGE: &str = r"game HogMerge { target: dmg, edition: 1 }
+var x: u8 = 0
+proc hog(n: u8) { x +%= n }
+actor K 8x8 {
+  every frame { x +%= 1 }
+}
+scene One {
+  spawn K()
+  hog(1)
+  loop { yield }
+}
+scene Two {
+  spawn K()
+  loop { yield }
+}
+start One
+";
+
+#[test]
+fn routines_before_the_shared_scripts_can_refuse_a_program_that_fits() {
+    let p = lowered(HOG_MERGE);
+    let (one, two) = (script(&p, "One.main"), script(&p, "Two.main"));
+    let shared = script(&p, "K.every frame");
+    assert_eq!(
+        ldh_gb::script_scenes(&p)[shared].len(),
+        2,
+        "the kind's script runs in both scenes"
+    );
+    let sizes = |u: Unit| match u {
+        Unit::Routine(_) => 300,
+        Unit::Script(s) if s == one || s == two => 9_000,
+        Unit::Script(_) => 300,
+        _ => 1,
+    };
+    // The shared script (300) and the routine (300) fit ROM0's 700 alone.
+    assert!(with_room(&p, 700, sizes).is_ok(), "both fit ROM0");
+    // At 350 only the routine fits; the script's scenes merge past a bank,
+    // and the plan refuses where the family merge would not be needed if
+    // the script had ROM0 and the routine a trampoline.
+    let e = with_room(&p, 350, sizes).unwrap_err();
+    assert_eq!(e.group, "One", "{e:?}");
+    assert_eq!(e.bank, 1, "{e:?}");
+}
+
 /// Two scenes spawn the same kind, so its script is shared and a ROM0
 /// candidate; its 60 bytes and the hot routine's 40 compete for ROM0.
 const SHARED: &str = r"game Shared { target: dmg, edition: 1 }
