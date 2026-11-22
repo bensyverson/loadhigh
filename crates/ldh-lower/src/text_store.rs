@@ -42,8 +42,9 @@ thread_local! {
 /// The fewest staging values a program that stages any text is laid out
 /// with. A statement building more texts with copies at once (a record
 /// or an array of such templates, or a statement of a body lowered in
-/// place past its caller's values, which stay live across the body while
-/// the body's statements share theirs, text_stage) needs one each, and
+/// place, or of a K1 routine (routines.rs ▸ stage_bases), past its
+/// callers' values, which stay live across the body while the body's
+/// statements share theirs, text_stage) needs one each, and
 /// the layout places as many as the most a statement takes (leaf
 /// lteG9C), each
 /// [`text_bytes`] of WRAM that `ldh budget --wram` lists under

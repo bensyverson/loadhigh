@@ -91,6 +91,9 @@ pub(crate) struct ScriptCode {
     /// Its K1 calls, each with whether it is inside an `allow tear`
     /// block (tear.rs).
     pub tear_calls: Vec<(usize, bool)>,
+    /// Its K1 calls, each with the staging values in use at the call
+    /// (routines.rs ▸ stage_bases).
+    pub stage_calls: Vec<(usize, u16)>,
     /// The scenes it can run in (run_scenes.rs); None for a routine
     /// lowered only to find what it calls.
     pub run_scenes: Option<Vec<usize>>,
@@ -191,6 +194,13 @@ pub(crate) struct Lower<'a> {
     /// call's entry: its caller's, which its statements may still read
     /// (a text argument passed by its staging value's address).
     stage_floors: Vec<u16>,
+    /// The staging values in use when a statement outside any body lowered
+    /// in place begins: 0 in a trail; in a K1 routine, the most any of its
+    /// callers has in use at a call, which its text parameters may point
+    /// at (routines.rs ▸ stage_bases; review rv247 F1).
+    pub stage_base: u16,
+    /// Its K1 calls, each with the staging values in use at the call.
+    pub stage_calls: Vec<(usize, u16)>,
     /// How many task `return`s have rejoined their task's trail from a
     /// later branch (races.rs ▸ task_return).
     pub task_rejoins: usize,
@@ -300,6 +310,8 @@ impl<'a> Lower<'a> {
             copied: 0,
             inline_exits: Vec::new(),
             stage_floors: Vec::new(),
+            stage_base: 0,
+            stage_calls: Vec::new(),
             task_rejoins: 0,
             walk_park: None,
             routine: None,
@@ -344,6 +356,7 @@ impl<'a> Lower<'a> {
             wait_ns: self.wait_ns,
             called: self.called,
             tear_calls: self.tear.calls,
+            stage_calls: self.stage_calls,
             run_scenes: self.run_scenes,
             map_calls: self.map_calls,
             abort: None,
@@ -580,10 +593,11 @@ impl<'a> Lower<'a> {
     pub(crate) fn stmt_unpinned(&mut self, s: &ast::Stmt) -> Result<(), LowerError> {
         let o = &s.origin;
         // Each statement's stored texts stage afresh (text_store.rs), but
-        // not over a value an inlined call's caller staged, which its
-        // statements may still read: no value a statement stages outlives
-        // it, so sibling statements share theirs (review rv244 F2).
-        self.literals.stage = self.stage_floors.last().copied().unwrap_or(0);
+        // not over a value an inlined call's caller, or a routine's, staged,
+        // which its statements may still read: no value a statement stages
+        // outlives it, so sibling statements share theirs (review rv244 F2,
+        // rv247 F1).
+        self.literals.stage = self.stage_floors.last().copied().unwrap_or(self.stage_base);
         // A proc holding an `emit`, `goto`, `kill`, spawn or `suspend` is
         // placed in its caller (placed.rs), so no K1 routine holds one.
         if self.routine.is_some()

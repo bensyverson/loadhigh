@@ -177,3 +177,160 @@ fn a_placed_proc_s_statements_stage_above_its_text_parameter() {
         assert!(d.is_empty(), "{}", d.join("\n"));
     }
 }
+
+/// Review rv247 F1: a K1 routine's statements stage above every value
+/// its callers have staged at the call, which its text parameters may
+/// point at, however deep the calls nest. Each routine here is over 16
+/// ops, so ldh-opt's default passes keep it a routine
+/// ([`ROUTINES_INLINED`] is the same program small enough to inline).
+const ROUTINES: &str = r#"game TsRoutines { target: dmg, edition: 1 }
+var n: u8 = 1
+var k: u8 = 0
+var note: text = ""
+var mid: text = ""
+var last: text = ""
+proc inner(x: text, d: u8) {
+  note = "I {d}"
+  k = (d * 3 + 1) % 7
+  k = (k * 5 + d) % 9
+  k = (k + d * 2) % 11
+  k = (k * 7 + 3) % 13
+  mid = x
+}
+proc keep(t: text, d: u8) {
+  note = "P {d}"
+  inner("X {d}", d)
+  k = (d * 3 + 1) % 7
+  k = (k * 5 + d) % 9
+  k = (k + d * 2) % 11
+  k = (k * 7 + 3) % 13
+  last = t
+}
+scene S {
+  messages rows 4 at row 14
+  loop {
+    let d = n
+    keep("Z {d}", d)
+    race { await say last } with { wait 20 }
+    race { await say mid } with { wait 20 }
+    race { await say note } with { wait 20 }
+    n += 1
+  }
+}
+start S
+"#;
+
+#[test]
+fn a_routine_and_the_routine_it_calls_stage_above_their_text_parameters() {
+    let parses = vec![ldh_syntax::check("p.ldh", ROUTINES)];
+    let lir = ldh_lower::lower(&ldh_check::check(&parses)).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(lir.routines.len(), 2, "keep and inner are routines");
+    let lir = crate::built_roms::optimized(lir);
+    assert_eq!(lir.routines.len(), 2, "keep and inner stay routines");
+    let at: Vec<u32> = (1..=12).map(|k| k * 21).collect();
+    if let Some(d) = box_series("ts-routines-cells", ROUTINES, &[], &at, 14) {
+        assert!(d.is_empty(), "{}", d.join("\n"));
+    }
+}
+
+/// [`ROUTINES`] with each routine small enough for ldh-opt to inline:
+/// the staging was chosen when they were lowered as routines.
+const ROUTINES_INLINED: &str = r#"game TsInlined { target: dmg, edition: 1 }
+var n: u8 = 1
+var note: text = ""
+var mid: text = ""
+var last: text = ""
+proc inner(x: text, d: u8) {
+  note = "I {d}"
+  mid = x
+}
+proc keep(t: text, d: u8) {
+  note = "P {d}"
+  inner("X {d}", d)
+  last = t
+}
+scene S {
+  messages rows 4 at row 14
+  loop {
+    let d = n
+    keep("Z {d}", d)
+    race { await say last } with { wait 20 }
+    race { await say mid } with { wait 20 }
+    race { await say note } with { wait 20 }
+    n += 1
+  }
+}
+start S
+"#;
+
+#[test]
+fn inlined_routines_stage_above_their_text_parameters() {
+    let at: Vec<u32> = (1..=12).map(|k| k * 21).collect();
+    if let Some(d) = box_series("ts-inlined-cells", ROUTINES_INLINED, &[], &at, 14) {
+        assert!(d.is_empty(), "{}", d.join("\n"));
+    }
+}
+
+/// A routine called from several sites stages above the most any of
+/// them has staged: the first site stages one value, the second two,
+/// and the routine reads the second's second value after staging. And
+/// a routine called from a placed proc (a `goto` places it), from an
+/// awaited task and in a `cut`, each above its own caller's values.
+const SITES: &str = r#"game TsSites { target: dmg, edition: 1 }
+var n: u8 = 1
+var k: u8 = 0
+var who: text = "BO"
+var note: text = ""
+var mid: text = ""
+var last: text = ""
+proc pair(a: text, b: text, d: u8) {
+  note = "P {d}"
+  k = (d * 3 + 1) % 7
+  k = (k * 5 + d) % 9
+  k = (k + d * 2) % 11
+  k = (k * 7 + 3) % 13
+  mid = a
+  last = b
+}
+proc relay(t: text, d: u8) {
+  note = "R {d}"
+  pair(t, "Q {d}", d)
+  if n > 250 { goto T }
+}
+task act(d: u8) {
+  pair("T {d}", "U {d}", d)
+  race { await say mid } with { wait 20 }
+  race { await say last } with { wait 20 }
+}
+scene S {
+  messages rows 4 at row 14
+  loop {
+    let d = n
+    pair(who, "C {d}", d)
+    race { await say last } with { wait 20 }
+    pair("A {d}", "B {d}", d)
+    race { await say mid } with { wait 20 }
+    race { await say last } with { wait 20 }
+    relay("Y {d}", d)
+    race { await say mid } with { wait 20 }
+    race { await say last } with { wait 20 }
+    await act(d)
+    cut { pair("V {d}", "W {d}", d) }
+    race { await say mid } with { wait 20 }
+    race { await say last } with { wait 20 }
+    n += 1
+  }
+}
+scene T {
+  loop { yield }
+}
+start S
+"#;
+
+#[test]
+fn a_routine_stages_above_every_site_that_calls_it() {
+    let at: Vec<u32> = (1..=24).map(|k| k * 21).collect();
+    if let Some(d) = box_series("ts-sites-cells", SITES, &[], &at, 14) {
+        assert!(d.is_empty(), "{}", d.join("\n"));
+    }
+}

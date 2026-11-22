@@ -44,7 +44,8 @@ pub(crate) fn finish(
 /// Lowers every routine the code calls, appending each to `code`; the
 /// callables' ids in routine order. Twice: first to find the call graph,
 /// each routine lowered with its scenes unknown, then each lowered for
-/// the scenes its callers run in (run_scenes.rs), the program's suspend
+/// the scenes its callers run in (run_scenes.rs), above the staging
+/// values its callers keep live (`stage_bases`), the program's suspend
 /// sites as the trails left them.
 pub(crate) fn lower_all(
     m: &Model<'_>,
@@ -87,9 +88,12 @@ pub(crate) fn lower_all(
     let scenes = routine_scenes(code, trails, &routine_ids);
     let callers = crate::tear::routine_callers(code, trails, &routine_ids);
     let maps = crate::map_args::routine_maps(m, code, trails, &routine_ids, &scenes);
+    let bases = stage_bases(code, trails, &routine_ids);
     code.truncate(trails);
     (*site_count, *site_pooled) = sites;
-    for ((&id, scenes), callers) in routine_ids.iter().zip(scenes).zip(callers) {
+    for (((&id, scenes), callers), stage_base) in
+        routine_ids.iter().zip(scenes).zip(callers).zip(bases)
+    {
         let params = maps
             .iter()
             .filter(|((r, _), _)| *r == id)
@@ -99,7 +103,12 @@ pub(crate) fn lower_all(
             m,
             statics,
             id,
-            Some((scenes, params, callers)),
+            Some(Known {
+                scenes,
+                params,
+                callers,
+                stage_base,
+            }),
             site_count,
             site_pooled,
             literals,
@@ -153,19 +162,54 @@ fn routine_scenes(code: &[ScriptCode], trails: usize, routine_ids: &[usize]) -> 
     scenes
 }
 
+/// Each routine's staging base (in `routine_ids`' order): the most
+/// staging values any call of it has in use, which its text parameters
+/// may point at (a text argument is passed by its staging value's
+/// address), so its own statements stage above them (review rv247 F1).
+/// A routine's calls count from its own base. `code` is the first
+/// lowering's, every routine's with base 0, so a routine's calls are
+/// counted from 0 there. The call graph is acyclic (04 §5), so this
+/// settles within as many rounds as routines.
+fn stage_bases(code: &[ScriptCode], trails: usize, routine_ids: &[usize]) -> Vec<u16> {
+    let mut bases = vec![0u16; routine_ids.len()];
+    let at = |id: usize| routine_ids.iter().position(|&r| r == id);
+    loop {
+        let mut changed = false;
+        for (i, c) in code.iter().enumerate() {
+            let from = if i < trails { 0 } else { bases[i - trails] };
+            for &(id, live) in &c.stage_calls {
+                let Some(r) = at(id) else { continue };
+                if from + live > bases[r] {
+                    bases[r] = from + live;
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            return bases;
+        }
+    }
+}
+
+/// What a routine's callers tell its second lowering.
+struct Known {
+    /// The scenes its callers run in.
+    scenes: Vec<usize>,
+    /// What each map parameter can name in each (map_args.rs).
+    params: HashMap<usize, crate::map_args::Names>,
+    /// Whether its callers are inside an `allow tear` block (tear.rs).
+    callers: crate::tear::Callers,
+    /// Its staging base (`stage_bases`).
+    stage_base: u16,
+}
+
 /// A `proc` or `fn` as K1's routine: its body, ending in `ret` (T5);
-/// `known`, the scenes its callers run in, what each map parameter can
-/// name in each (map_args.rs) and whether its callers are inside an
-/// `allow tear` block (tear.rs), None while the call graph is being found.
+/// `known` None while the call graph is being found.
 fn lower_routine(
     m: &Model<'_>,
     statics: &Statics,
     id: usize,
-    known: Option<(
-        Vec<usize>,
-        HashMap<usize, crate::map_args::Names>,
-        crate::tear::Callers,
-    )>,
+    known: Option<Known>,
     site_count: &mut usize,
     site_pooled: &mut Vec<bool>,
     literals: &mut crate::text::Literals,
@@ -185,10 +229,11 @@ fn lower_routine(
         literals,
     );
     l.routine = Some(id);
-    if let Some((scenes, params, callers)) = known {
-        l.run_scenes = Some(scenes);
-        l.param_maps = Some(params);
-        l.tear.callers = Some(callers);
+    if let Some(k) = known {
+        l.stage_base = k.stage_base;
+        l.run_scenes = Some(k.scenes);
+        l.param_maps = Some(k.params);
+        l.tear.callers = Some(k.callers);
     } else {
         l.run_scenes = None;
     }

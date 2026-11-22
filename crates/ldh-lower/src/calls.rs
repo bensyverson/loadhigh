@@ -159,6 +159,8 @@ impl Lower<'_> {
         if !self.called.contains(&id) {
             self.called.push(id);
         }
+        // Its arguments' staging values stay live across the call.
+        self.stage_calls.push((id, self.literals.stage));
         self.note_tear_call(id);
         Ok(frame.ret)
     }

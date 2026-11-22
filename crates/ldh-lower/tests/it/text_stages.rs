@@ -84,3 +84,25 @@ fn a_program_past_four_stages_pays_for_each() {
     assert_eq!(deep % per, 0);
     assert!(deep / per >= 6, "{} stages", deep / per);
 }
+
+/// Review rv247 F1: the same chain of K1 routines (no `goto`), whose
+/// text parameters are their callers' staging values' addresses as a
+/// placed proc's are, so each routine stages above every value its
+/// callers keep live, and the layout pays for them as for placed procs.
+#[test]
+fn a_chain_of_routines_stages_above_its_callers() {
+    let routines = |depth: usize| {
+        let text = placed_chain(depth).replace("  if n > 250 { goto T }\n", "");
+        let p = lower_text("p", &text).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(p.routines.len(), depth, "every proc is a routine");
+        p.memory
+            .symbol("wTextStage")
+            .map(|s| s.bytes)
+            .expect("the program stages its copies")
+    };
+    let four = routines(1);
+    let per = four / 4;
+    assert_eq!(four, placed_stage_bytes(1));
+    let deep = routines(5);
+    assert_eq!(deep, placed_stage_bytes(5), "{} stages", deep / per);
+}
