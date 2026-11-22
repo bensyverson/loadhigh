@@ -68,6 +68,7 @@ mod rv225_probes;
 mod rv227_probes;
 mod rv236_probes;
 mod rv240_probes;
+mod rv241_probes;
 mod save_glyphs;
 mod shot_holds;
 
