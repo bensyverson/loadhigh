@@ -6,11 +6,13 @@
 //! the oracle draw blank, so every program here pins the walk's list over
 //! the table's, which only the lowering knows.
 
+use ldh_ir::ast::Glyph;
 use ldh_ir::sav;
 
 /// The lowered game font's glyphs — the save table's, in number order — and
-/// the hosts' list, for `text` as `name.ldh`.
-fn lists(name: &str, text: &str) -> (Vec<char>, Vec<char>) {
+/// the hosts' list — every glyph the program's texts show, a named glyph
+/// included, which has no character — for `text` as `name.ldh`.
+fn lists(name: &str, text: &str) -> (Vec<char>, Vec<Glyph>) {
     let parses = vec![ldh_syntax::check(&format!("{name}.ldh"), text)];
     let checked = ldh_check::check(&parses);
     assert!(
@@ -33,11 +35,9 @@ fn lists(name: &str, text: &str) -> (Vec<char>, Vec<char>) {
 #[track_caller]
 fn holds(name: &str, text: &str) {
     let (table, host) = lists(name, text);
-    let have: std::collections::HashSet<char> = host.into_iter().collect();
     let missing: Vec<char> = table
-        .iter()
-        .copied()
-        .filter(|c| !have.contains(c))
+        .into_iter()
+        .filter(|c| !host.contains(&Glyph::Char(*c)))
         .collect();
     assert!(
         missing.is_empty(),
@@ -87,7 +87,10 @@ start S
             table.contains(&c),
             "the table numbers the field default's {c:?}: {table:?}"
         );
-        assert!(host.contains(&c), "and every host hands it, not {host:?}");
+        assert!(
+            host.contains(&Glyph::Char(c)),
+            "and every host hands it, not {host:?}"
+        );
     }
 }
 
@@ -112,11 +115,14 @@ start S
     holds("save-glyphs", HOLES);
     let (table, host) = lists("save-glyphs", HOLES);
     assert!(table.contains(&'\u{10001}'), "the astral glyph is numbered");
-    assert!(host.contains(&'\u{10001}'), "and every host hands it");
+    assert!(
+        host.contains(&Glyph::Char('\u{10001}')),
+        "and every host hands it"
+    );
     assert!(table.contains(&'0'), "a `u8` hole numbers the digits");
     for d in '0'..='9' {
         assert!(
-            !table.contains(&d) || host.contains(&d),
+            !table.contains(&d) || host.contains(&Glyph::Char(d)),
             "the hole's digit {d:?} is numbered, so every host hands it"
         );
     }
@@ -124,5 +130,41 @@ start S
         table.contains(&' '),
         "a `clear`'s space is numbered, so every host hands it"
     );
-    assert!(host.contains(&' '), "and every host hands it");
+    assert!(host.contains(&Glyph::Char(' ')), "and every host hands it");
+}
+
+/// A named glyph (`\g{…}`) has no character, so the walk is the only list
+/// that can hold it: a saved text writes its Private Use code
+/// ([`sav::glyph_code`]) and a restore needs the glyph the code spells.
+/// No build numbers one — every text path's lowering refuses it by name
+/// (`rv234_probes.rs`) — so no table holds it; the interpreter still saves
+/// and restores such a text, which is what the list is for (leaf gkIazN).
+#[test]
+fn a_named_glyph_is_a_hosts_glyph() {
+    const NAMED: &str = r#"game SaveNamed { target: dmg, edition: 1, sram: 8192 }
+var t: text = "\g{btn_a}" saved
+scene S {
+  clear(bg)
+  text t at (0, 0)
+  save(0)
+  wait 1
+}
+start S
+"#;
+    let parses = vec![ldh_syntax::check("save-named.ldh", NAMED)];
+    let checked = ldh_check::check(&parses);
+    assert!(
+        checked.runnable().is_some(),
+        "save-named does not check: {:?}",
+        checked
+            .diagnostics
+            .iter()
+            .map(|d| d.message.clone())
+            .collect::<Vec<_>>()
+    );
+    let host = sav::save_glyphs(&checked.typed);
+    assert!(
+        host.contains(&Glyph::Named("btn_a".to_owned())),
+        "the walk misses the named glyph: {host:?}"
+    );
 }

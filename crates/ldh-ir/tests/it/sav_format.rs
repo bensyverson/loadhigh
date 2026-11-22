@@ -233,3 +233,35 @@ fn a_glyphs_two_bytes_are_its_code_point_or_a_private_use_code() {
         .collect();
     assert_eq!(bytes, vec![0x41, 0x00, 0x42, 0x00]);
 }
+
+/// A code maps back to the glyph it spells through a host's list
+/// ([`sav::glyph_of_code`]), a named glyph as itself — the restore's half
+/// of [`sav::glyph_code`], which no build numbers one of but the
+/// interpreter's own saves hold (leaf `gkIazN`). A code the list lacks is
+/// None, which a restore reads as the blank.
+#[test]
+fn a_code_maps_back_to_the_glyph_it_spells() {
+    let heart = Glyph::Named("heart".to_owned());
+    let list = [Glyph::Char('A'), heart.clone(), Glyph::Char('\u{10001}')];
+    assert_eq!(
+        sav::glyph_of_code(sav::glyph_code(&Glyph::Char('A')), &list),
+        Some(&Glyph::Char('A'))
+    );
+    assert_eq!(
+        sav::glyph_of_code(sav::glyph_code(&heart), &list),
+        Some(&heart)
+    );
+    assert_eq!(
+        sav::glyph_of_code(sav::glyph_code(&Glyph::Char('\u{10001}')), &list),
+        Some(&Glyph::Char('\u{10001}'))
+    );
+    assert_eq!(
+        sav::glyph_of_code(sav::glyph_code(&Glyph::Char('Q')), &list),
+        None,
+        "a code the list lacks"
+    );
+    // The blank's own code is no glyph's in this list: NUL is never
+    // numbered (the build refuses U+FFFF where it saves text), so a restore
+    // reads it as the blank.
+    assert_eq!(sav::glyph_of_code(sav::BLANK_CODE, &list), None);
+}

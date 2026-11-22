@@ -1,11 +1,13 @@
 //! The verbs' save glyphs (05 ▸ Save/SRAM, Revision 1365): `ldh run`
 //! (`play.rs`) hands `RunOptions::save_glyphs` and `ldh test`
 //! (`test_verb.rs`) its `Placement`'s, both `ldh_ir::sav::save_glyphs` of
-//! the typed AST. A verb that hands none keeps every scalar's code, which
-//! for a same-build save is the wrong glyph past the BMP: a restored
-//! astral scalar draws its Private Use stand-in where the ROM draws the
-//! glyph. These two tests drive the verbs, so a reverted host is red
-//! (review rv234's note: rv226's probe calls `sav::save_glyphs` directly).
+//! the typed AST. A verb that hands none keeps every code, which for a
+//! same-build save is the wrong glyph: a restored scalar past the BMP draws
+//! its Private Use stand-in where the ROM draws the glyph, and a restored
+//! named glyph becomes the blank, since only a list of glyphs spells its
+//! code back (leaf `gkIazN`). These tests drive the verbs, so a reverted
+//! host is red (review rv234's note: rv226's probe calls `sav::save_glyphs`
+//! directly).
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -95,6 +97,89 @@ test restores_astral "a field default's restored glyph draws itself" in S {
 }
 "#;
     let dir = game("test");
+    std::fs::write(dir.join("g.ldh"), TEXT).unwrap();
+    let o = r(&["test", dir.to_str().unwrap()]);
+    assert_eq!(o.exit, ExitCode::Success, "{}{}", o.stdout, o.stderr);
+    assert!(
+        o.stdout.contains("1 test: 1 pass, 0 fail"),
+        "the test's `shown` holds:\n{}",
+        o.stdout
+    );
+}
+
+/// The typed list still restores a plain character's cell (leaf gkIazN):
+/// the same round trip with characters, which the screen shows where a
+/// restore that mapped nothing would leave blanks.
+#[test]
+fn a_test_restores_a_saved_plain_character() {
+    const TEXT: &str = r#"game SavePlainTest { target: dmg, edition: 1, sram: 8192 }
+var t: text = "" saved
+var show: bool = false
+scene S {
+  label: text = "Hi"
+  clear(bg)
+  every frame {
+    if show {
+      text t at (0, 0)
+    }
+  }
+}
+start S
+test restores_plain "a saved text's characters draw themselves" in S {
+  set show = true
+  set t = label
+  save(0)
+  set t = ""
+  tick 1
+  restore(0)
+  tick 1
+  expect shown("Hi")
+}
+"#;
+    let dir = game("plain");
+    std::fs::write(dir.join("g.ldh"), TEXT).unwrap();
+    let o = r(&["test", dir.to_str().unwrap()]);
+    assert_eq!(o.exit, ExitCode::Success, "{}{}", o.stdout, o.stderr);
+    assert!(
+        o.stdout.contains("1 test: 1 pass, 0 fail"),
+        "the test's `shown` holds:\n{}",
+        o.stdout
+    );
+}
+
+/// `ldh test` restores a named glyph as itself (leaf gkIazN): the test
+/// saves `\g{btn_a}Z`, clears the text and restores it, then draws it. The
+/// interpreter's cells hold characters and no font's names reach it, so a
+/// run without `display` does not draw a text holding a named glyph (draw.rs
+/// ▸ `text_glyphs`) — where the blank the code restored as before would
+/// draw a cell, and the `Z` after it. The test's own `expect` is the
+/// verdict, so `ldh test` exits 0 only when `ldh test`'s host list mapped
+/// the code back to the name.
+#[test]
+fn a_test_restores_a_saved_named_glyph_as_itself() {
+    const TEXT: &str = r#"game SaveNamedTest { target: dmg, edition: 1, sram: 8192 }
+var t: text = "\g{btn_a}Z" saved
+var show: bool = false
+scene S {
+  clear(bg)
+  every frame {
+    if show {
+      text t at (0, 0)
+    }
+  }
+}
+start S
+test restores_named "a saved named glyph restores as itself" in S {
+  set show = true
+  save(0)
+  set t = ""
+  tick 1
+  restore(0)
+  tick 1
+  expect !shown("Z")
+}
+"#;
+    let dir = game("named");
     std::fs::write(dir.join("g.ldh"), TEXT).unwrap();
     let o = r(&["test", dir.to_str().unwrap()]);
     assert_eq!(o.exit, ExitCode::Success, "{}{}", o.stdout, o.stderr);

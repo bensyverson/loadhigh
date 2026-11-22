@@ -47,7 +47,7 @@ fn coded_font(chars: &[char]) -> FontAsset {
 
 /// The cell at (0, 0) after the restore, as the glyph's low byte, None for
 /// an empty cell.
-fn drawn(glyphs: Option<Vec<char>>) -> Option<u8> {
+fn drawn(glyphs: Option<Vec<ldh_ir::ast::Glyph>>) -> Option<u8> {
     let parses = vec![ldh_syntax::check("rv234.ldh", TEXT)];
     let checked = ldh_check::check(&parses);
     assert!(
@@ -91,13 +91,21 @@ fn a_scene_field_defaults_glyph_is_the_hosts_or_it_restores_blank() {
     let table = sav::game_glyphs(&lir.font, &lir.fonts);
     assert!(table.contains(&'Q'), "the save table numbers Q: {table:?}");
     // The control: the table's own list draws the restored glyph.
-    assert_eq!(drawn(Some(table.to_vec())), Some(b'Q'), "the table's");
+    let table_glyphs: Vec<ldh_ir::ast::Glyph> = table
+        .iter()
+        .copied()
+        .map(ldh_ir::ast::Glyph::Char)
+        .collect();
+    assert_eq!(drawn(Some(table_glyphs)), Some(b'Q'), "the table's");
     // No glyphs handed kept every scalar, and this scalar is of the BMP,
     // so a run before this commit drew Q too.
     assert_eq!(drawn(None), Some(b'Q'), "no glyphs: the char its code is");
     // The hosts' list, `ldh run`'s and `ldh test`'s, must hold Q too.
     let host = sav::save_glyphs(&checked.typed);
-    assert!(host.contains(&'Q'), "the walk misses Q: {host:?}");
+    assert!(
+        host.contains(&ldh_ir::ast::Glyph::Char('Q')),
+        "the walk misses Q: {host:?}"
+    );
     assert_eq!(
         drawn(Some(host)),
         Some(b'Q'),

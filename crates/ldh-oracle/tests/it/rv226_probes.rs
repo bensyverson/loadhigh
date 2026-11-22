@@ -432,7 +432,7 @@ start S
     let parses = vec![ldh_syntax::check("rv226.ldh", ASTRAL)];
     let checked = ldh_check::check(&parses);
     let lir = crate::built_roms::optimized(ldh_lower::lower(&checked).expect("lowers"));
-    let drawn = |glyphs: Option<Vec<char>>| -> Option<u8> {
+    let drawn = |glyphs: Option<Vec<ldh_ir::ast::Glyph>>| -> Option<u8> {
         let options = RunOptions {
             save_glyphs: glyphs,
             ..RunOptions::default()
@@ -449,8 +449,12 @@ start S
     // The font's glyph for U+10001 has 1 in its top row; the coded font
     // marks every drawn cell, so a blank cell is None.
     // The control: the one glyph handed draws it.
-    assert_eq!(drawn(Some(vec!['\u{10001}'])), Some(1), "handed");
-    // The hosts' path: the characters the program's texts show, the walk
+    assert_eq!(
+        drawn(Some(vec![ldh_ir::ast::Glyph::Char('\u{10001}')])),
+        Some(1),
+        "handed"
+    );
+    // The hosts' path: the glyphs the program's texts show, the walk
     // `ldh run` and `ldh test` hand (`sav::save_glyphs`).
     assert_eq!(
         drawn(Some(ldh_ir::sav::save_glyphs(&checked.typed))),

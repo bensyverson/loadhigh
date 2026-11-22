@@ -5,8 +5,8 @@
 //! can be compared with the ROM's SRAM. A battery given at power-on is
 //! what `restore` reads.
 
-use ldh_interp::{Interp, RunOptions};
-use ldh_ir::ast::Program;
+use ldh_interp::{Interp, RunError, RunOptions, TraceShape};
+use ldh_ir::ast::{Glyph, Program};
 use ldh_ir::sav::{self, Image, Layout};
 
 use crate::support::{check, parse_clean};
@@ -233,15 +233,20 @@ fn a_unions_type_form_spells_its_variants_and_payloads() {
 
 /// A saved text's record value: a count, then each glyph's two bytes
 /// ([`sav::glyph_code`]), zero-padded to [`sav::TEXT_RECORD`].
-fn text_value(glyphs: &str) -> Vec<u8> {
-    let chars: Vec<char> = glyphs.chars().collect();
+fn glyph_value(glyphs: &[Glyph]) -> Vec<u8> {
     let cap = usize::from(sav::TEXT_CAP);
-    let mut out = vec![chars.len().min(cap) as u8];
-    for &c in chars.iter().take(cap) {
-        out.extend(sav::glyph_code(&ldh_ir::ast::Glyph::Char(c)).to_le_bytes());
+    let mut out = vec![glyphs.len().min(cap) as u8];
+    for g in glyphs.iter().take(cap) {
+        out.extend(sav::glyph_code(g).to_le_bytes());
     }
     out.resize(usize::from(sav::TEXT_RECORD), 0);
     out
+}
+
+/// [`glyph_value`] of a text of plain characters.
+fn text_value(glyphs: &str) -> Vec<u8> {
+    let gs: Vec<Glyph> = glyphs.chars().map(Glyph::Char).collect();
+    glyph_value(&gs)
 }
 
 /// Question 996 (a): a saved text's record is its glyphs' codes, and its
@@ -349,7 +354,7 @@ fn a_scalar_past_the_bmp_saves_as_its_private_use_code() {
     );
     let options = RunOptions {
         battery: Some(got),
-        save_glyphs: Some(vec!['A', '\u{10001}']),
+        save_glyphs: Some(vec![Glyph::Char('A'), Glyph::Char('\u{10001}')]),
         ..RunOptions::default()
     };
     let again = battery_after(&round, &options, 1).expect("a battery after a save");
@@ -376,7 +381,7 @@ fn a_missing_glyph_restores_as_the_blank_and_saves_back_as_its_code() {
         "{GAME}var name: text = \"\" saved\nvar ok: bool = false\n\
          scene S {{\n  ok = restore(0)\n  save(1)\n  wait 10\n}}\nstart S\n"
     );
-    let run = |glyphs: Option<Vec<char>>| {
+    let run = |glyphs: Option<Vec<Glyph>>| {
         let options = RunOptions {
             battery: Some(battery.clone()),
             save_glyphs: glyphs,
@@ -387,7 +392,12 @@ fn a_missing_glyph_restores_as_the_blank_and_saves_back_as_its_code() {
     };
     // This build numbers HERO but not Q.
     assert_eq!(
-        run(Some(vec!['H', 'E', 'R', 'O'])),
+        run(Some(vec![
+            Glyph::Char('H'),
+            Glyph::Char('E'),
+            Glyph::Char('R'),
+            Glyph::Char('O')
+        ])),
         text_value("HERO\u{0}"),
         "Q restored as the blank and saved as the blank's own code"
     );
@@ -434,4 +444,73 @@ fn an_old_blank_record_still_restores_as_the_blank() {
         0xFFFF,
         "the blank's code is its own, not the old 0x0000"
     );
+}
+
+/// A named glyph (`\g{…}`) has no character, so only a list of glyphs can
+/// spell its code back: the write side already agrees (the record holds
+/// [`sav::glyph_code`]'s Private Use code whatever the glyph), and the
+/// host's list — [`sav::save_glyphs`]' walk — holds the glyph too, so a
+/// restored text saves the same code again instead of the blank's (leaf
+/// gkIazN).
+#[test]
+fn a_saved_named_glyph_restores_as_itself() {
+    let src = format!(
+        "{GAME}var name: text = \"\\g{{btn_a}}Z\" saved\n\
+         scene S {{\n  save(0)\n  name = \"\"\n  restore(0)\n  save(1)\n  wait 10\n}}\nstart S\n"
+    );
+    let files = parse_clean("t.ldh", &src);
+    let checked = check(&files);
+    let want = glyph_value(&[Glyph::Named("btn_a".to_owned()), Glyph::Char('Z')]);
+    let options = RunOptions {
+        save_glyphs: Some(sav::save_glyphs(&checked.typed)),
+        ..RunOptions::default()
+    };
+    let battery = battery_after(&src, &options, 1).expect("a battery after a save");
+    let image = Image::from_bytes(battery);
+    for slot in [0, 1] {
+        assert_eq!(
+            image.restore(slot).unwrap()[0].1,
+            want,
+            "slot {slot}: the named glyph's codes, not the blank's"
+        );
+    }
+}
+
+/// The glyph a record's code maps back to is the named glyph, not a
+/// character of the Private Use block holding its code: the interpreter's
+/// cells hold characters only, so a run whose record carries `display`
+/// stops at the restored named glyph (draw.rs) where the blank the code
+/// restored as before drew.
+#[test]
+fn a_restored_named_glyph_stops_a_drawing_run_as_undrawn() {
+    let src = format!(
+        "{GAME}var name: text = \"\\g{{btn_a}}\" saved\n\
+         scene S {{\n  clear(bg)\n  save(0)\n  name = \"\"\n  restore(0)\n  wait 1\n  text name at (0, 0)\n  wait 1\n}}\nstart S\n"
+    );
+    let files = parse_clean("t.ldh", &src);
+    let checked = check(&files);
+    let options = RunOptions {
+        save_glyphs: Some(sav::save_glyphs(&checked.typed)),
+        ..RunOptions::default()
+    };
+    let mut i = Interp::start(&checked, &options).expect("power-on");
+    i.set_shape(TraceShape {
+        display: true,
+        ..TraceShape::default()
+    });
+    let mut stopped = None;
+    for _ in 0..4 {
+        if let Err(e) = i.tick(&[]) {
+            stopped = Some(e);
+            break;
+        }
+    }
+    match stopped {
+        Some(RunError::Unsupported(u)) => assert!(
+            u.what.contains("named glyph"),
+            "the restored glyph stops as itself, not as {u:?}"
+        ),
+        Some(other) => panic!("the run stopped with {other:?}, not the named glyph"),
+        None => panic!("the restored glyph drew: the blank stood where the named glyph's code was"),
+    }
 }

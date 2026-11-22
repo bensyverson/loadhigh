@@ -5,11 +5,13 @@
 //! ROM draws it (05 ▸ Save/SRAM, Revision 1365), so the walk must reach
 //! every declaration the lowering numbers a text from.
 
+use ldh_ir::ast::Glyph;
 use ldh_ir::sav;
 
 /// The lowered game font's glyphs — the save table's, in number order — and
-/// the hosts' list, for `text` as `name.ldh`.
-fn lists(name: &str, text: &str) -> (Vec<char>, Vec<char>) {
+/// the hosts' list — every glyph the program's texts show — for `text` as
+/// `name.ldh`.
+fn lists(name: &str, text: &str) -> (Vec<char>, Vec<Glyph>) {
     let parses = vec![ldh_syntax::check(&format!("{name}.ldh"), text)];
     let checked = ldh_check::check(&parses);
     assert!(
@@ -37,11 +39,9 @@ fn lists(name: &str, text: &str) -> (Vec<char>, Vec<char>) {
 #[track_caller]
 fn holds(name: &str, text: &str) {
     let (table, host) = lists(name, text);
-    let have: std::collections::HashSet<char> = host.into_iter().collect();
     let missing: Vec<char> = table
-        .iter()
-        .copied()
-        .filter(|c| !have.contains(c))
+        .into_iter()
+        .filter(|c| !host.contains(&Glyph::Char(*c)))
         .collect();
     assert!(
         missing.is_empty(),

@@ -132,22 +132,29 @@ pub fn glyph_code(g: &Glyph) -> u16 {
 /// `\u{0}` draws the blank tile.
 pub const BLANK_GLYPH: char = '\u{0}';
 
-/// The characters a program's texts show, each once, in the order met: the
-/// list a host hands a run's `RunOptions::save_glyphs`, which a restore
-/// maps a saved text's scalars back through (05 ▸ Save/SRAM; question 996
-/// (a)). [`glyph_code`] is a pure function of the glyph, so a record's
-/// code finds its character through this list as it finds it through the
-/// build's glyph table, whatever the numbering — the one source both the
-/// hosts (`ldh run`, `ldh test`) and a test that plays a saved text read,
-/// so no host can disagree with another about what a code spells. A
-/// character the build numbers is always one of these (its texts show it,
-/// or a hole writes it: `ldh-lower/tests/it/save_glyphs.rs` holds the two
-/// lists to that); a named glyph has no character and no entry, so a
-/// record of one restores as [`BLANK_GLYPH`] in the interpreter — no build
-/// numbers one, since every text path's lowering refuses it by name
-/// (`ldh-lower text_store.rs ▸ glyph_chars`), so the blank is the
-/// interpreter's alone (leaf `gkIazN`'s gap: its code→glyph map).
-pub fn save_glyphs(p: &Program) -> Vec<char> {
+/// The glyph a saved text's code spells through `glyphs`, the list a host
+/// hands ([`save_glyphs`]): the one whose [`glyph_code`] it is, as the
+/// ROM's restore searches its table. None for a code the list lacks, which
+/// restores as [`BLANK_GLYPH`].
+pub fn glyph_of_code(code: u16, glyphs: &[Glyph]) -> Option<&Glyph> {
+    glyphs.iter().find(|g| glyph_code(g) == code)
+}
+
+/// The glyphs a program's texts show, each once, in the order met: the list
+/// a host hands a run's `RunOptions::save_glyphs`, which a restore maps a
+/// saved text's codes back through (05 ▸ Save/SRAM; question 996 (a)).
+/// [`glyph_code`] is a pure function of the glyph, so a record's code finds
+/// its glyph through this list as it finds it through the build's glyph
+/// table, whatever the numbering — the one source both the hosts (`ldh
+/// run`, `ldh test`) and a test that plays a saved text read, so no host
+/// can disagree with another about what a code spells. Every glyph the
+/// build numbers is one of these (its texts show it, or a hole writes it:
+/// `ldh-lower/tests/it/save_glyphs.rs` holds the two lists to that), and so
+/// is a named glyph, which has no character and which no build numbers yet
+/// (every text path's lowering refuses it by name, `ldh-lower text_store.rs
+/// ▸ glyph_chars`): the interpreter's own saves hold one's code, and only a
+/// list of glyphs can spell it back (leaf `gkIazN`).
+pub fn save_glyphs(p: &Program) -> Vec<Glyph> {
     let mut walk = TextGlyphs::default();
     for g in &p.globals {
         if let Some(v) = &g.value {
@@ -224,11 +231,11 @@ pub fn save_glyphs(p: &Program) -> Vec<char> {
     walk.out
 }
 
-/// [`save_glyphs`]'s walk: each text expression's characters, in order.
+/// [`save_glyphs`]'s walk: each text expression's glyphs, in order.
 #[derive(Default)]
 struct TextGlyphs {
-    out: Vec<char>,
-    seen: std::collections::HashSet<char>,
+    out: Vec<Glyph>,
+    seen: std::collections::HashSet<Glyph>,
 }
 
 impl TextGlyphs {
@@ -242,7 +249,7 @@ impl TextGlyphs {
                     crate::ast::Callee::Builtin(crate::ast::Builtin::Clear(_))
                 )
             {
-                self.add(' ');
+                self.add(Glyph::Char(' '));
             }
             for r in crate::reach::stmt_roots(s) {
                 self.expr(r);
@@ -262,7 +269,7 @@ impl TextGlyphs {
                         // whichever format it shows in.
                         crate::ast::TemplatePart::Hole { .. } => {
                             for c in HOLE_GLYPHS {
-                                self.add(c);
+                                self.add(Glyph::Char(c));
                             }
                         }
                     }
@@ -277,15 +284,15 @@ impl TextGlyphs {
 
     fn glyphs(&mut self, g: &crate::ast::Glyphs) {
         for x in &g.0 {
-            if let Glyph::Char(c) = x {
-                self.add(*c);
-            }
+            self.add(x.clone());
         }
     }
 
-    fn add(&mut self, c: char) {
-        if self.seen.insert(c) {
-            self.out.push(c);
+    /// A glyph no text has shown yet, the first time it is met; a named
+    /// glyph has no character to stand for it, so it is its own entry.
+    fn add(&mut self, g: Glyph) {
+        if self.seen.insert(g.clone()) {
+            self.out.push(g);
         }
     }
 }

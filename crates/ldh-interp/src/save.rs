@@ -12,11 +12,12 @@
 //! ([`sav::glyph_code`], question 996 (a)): the glyphs it shows when
 //! saved, its holes read then (question 772 (b)), at most
 //! [`sav::TEXT_CAP`] of them, the same whole-part cut the ROM's showing
-//! makes. A restore maps each scalar back to the glyph it spells through
-//! the characters the program's texts show, which its host hands
+//! makes. A restore maps each code back to the glyph it spells through the
+//! glyphs the program's texts show, which its host hands
 //! ([`ldh_ir::sav::save_glyphs`]; a battery keeps them across its power
-//! cycles) — a scalar none of them spells restores as
-//! [`sav::BLANK_GLYPH`], which saves back as the blank's own code
+//! cycles) — a named glyph, which has no character, restores as itself so
+//! its code saves back unchanged — and a code none of them spells restores
+//! as [`sav::BLANK_GLYPH`], which saves back as the blank's own code
 //! ([`sav::BLANK_CODE`]), as the ROM's glyph 0 does. A host that hands no
 //! glyphs keeps every scalar, which no same-build save can make differ,
 //! but draws a restored scalar past the BMP as its Private Use stand-in.
@@ -54,16 +55,16 @@ use crate::value::{Storage, Val};
 pub(crate) struct Battery {
     pub image: Option<Image>,
     beside: BTreeMap<(u8, u16), Val>,
-    /// The characters the program's texts show, a host handing them
-    /// ([`ldh_ir::sav::save_glyphs`]); a restore maps a record's scalars
-    /// back through their codes. None keeps every scalar.
-    pub glyphs: Option<Vec<char>>,
+    /// The glyphs the program's texts show, a host handing them
+    /// ([`ldh_ir::sav::save_glyphs`]); a restore maps a record's codes
+    /// back through them, a named glyph included. None keeps every scalar.
+    pub glyphs: Option<Vec<Glyph>>,
 }
 
 impl Battery {
     /// The battery a run starts with: `bytes`, a `.sav` image, or none,
     /// and the glyphs the host hands where it hands them.
-    pub fn given(bytes: Option<Vec<u8>>, glyphs: Option<Vec<char>>) -> Battery {
+    pub fn given(bytes: Option<Vec<u8>>, glyphs: Option<Vec<Glyph>>) -> Battery {
         Battery {
             image: bytes.map(Image::from_bytes),
             beside: BTreeMap::new(),
@@ -362,13 +363,13 @@ impl Sink for SavedRun {
 }
 
 /// The value of storage `s` whose image starts `bytes`, and the bytes
-/// past it, in program `p`, `glyphs` the chars this build numbers for a
-/// text's scalars to map back through.
+/// past it, in program `p`, `glyphs` the glyphs this build numbers for a
+/// text's codes to map back through a host's list ([`sav::glyph_of_code`]).
 fn from_image<'b>(
     p: &Program,
     bytes: &'b [u8],
     s: &Storage,
-    glyphs: Option<&[char]>,
+    glyphs: Option<&[Glyph]>,
 ) -> (Val, &'b [u8]) {
     match s {
         Storage::Scalar(t) => {
@@ -400,13 +401,13 @@ fn from_image<'b>(
             }
             (Val::Record(vs), rest)
         }
-        // A text: a count, then each scalar's glyph, at most
+        // A text: a count, then each code's glyph, at most
         // [`sav::TEXT_CAP`] of them however many the record claims, then
-        // the record's zero padding. A scalar the host's glyphs lack —
+        // the record's zero padding. A code the host's glyphs lack —
         // a save made by another build — restores as
         // [`sav::BLANK_GLYPH`], as it does on the ROM; with no glyphs
-        // handed, every scalar the char it decodes to keeps, which no
-        // same-build save can make differ but a scalar past the BMP draws
+        // handed, every code the char it decodes to keeps, which no
+        // same-build save can make differ but a code past the BMP draws
         // as its Private Use stand-in.
         Storage::Text => {
             let len = usize::from(sav::TEXT_RECORD).min(bytes.len());
@@ -417,12 +418,11 @@ fn from_image<'b>(
                 let code = u16::from_le_bytes(*s);
                 let glyph = match glyphs {
                     // The build's glyphs: the one whose code this is, a
-                    // scalar the build lacks the blank.
-                    Some(cs) => cs
-                        .iter()
-                        .copied()
-                        .find(|&c| sav::glyph_code(&Glyph::Char(c)) == code)
-                        .map_or(Glyph::Char(sav::BLANK_GLYPH), Glyph::Char),
+                    // named glyph as itself, a code the build lacks the
+                    // blank.
+                    Some(gs) => sav::glyph_of_code(code, gs)
+                        .cloned()
+                        .unwrap_or(Glyph::Char(sav::BLANK_GLYPH)),
                     // No glyphs handed: the blank's own code is the blank
                     // (NUL is never numbered, so no glyph shares it), and
                     // any other the char it decodes to, a surrogate or

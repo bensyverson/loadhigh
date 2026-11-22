@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use gbcli_protocol::{Op, PowerCycleArgs, SavArgs};
 use ldh_interp::{Control, Interp, RunOptions, TraceShape};
+use ldh_ir::ast::Glyph;
 use ldh_ir::sav::{HEADER_FIXED, Image};
 use ldh_ir::{Input, Layout, TraceRecord};
 use ldh_oracle::compare;
@@ -505,7 +506,7 @@ fn interp_with(
     let checked = ldh_check::check(&parses);
     let options = RunOptions {
         battery,
-        save_glyphs: glyphs,
+        save_glyphs: glyphs.map(|cs| cs.into_iter().map(Glyph::Char).collect()),
         ..RunOptions::default()
     };
     let mut i = Interp::start(&checked, &options).expect("power-on");
@@ -533,7 +534,7 @@ fn i_battery(
     let checked = ldh_check::check(&parses);
     let options = RunOptions {
         battery,
-        save_glyphs: glyphs,
+        save_glyphs: glyphs.map(|cs| cs.into_iter().map(Glyph::Char).collect()),
         ..RunOptions::default()
     };
     let mut i = Interp::start(&checked, &options).expect("power-on");
