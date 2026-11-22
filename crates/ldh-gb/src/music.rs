@@ -207,13 +207,15 @@ fn start(a: &mut Asm, p: &Program) {
     a.op("ld a, [wMusicSong]");
     a.op("ld [wMusSong], a");
     // HL = MusicSongs + 3 × (n − 1): the song's bank, then its descriptor.
+    // In 16 bits, since 3 × (n − 1) passes 255 from the 87th song.
     a.op("dec a");
     a.op("ld c, a");
-    a.op("add a");
-    a.op("add c");
-    a.op("ld c, a");
     a.op("ld b, 0");
-    a.op("ld hl, MusicSongs");
+    a.op("ld h, b");
+    a.op("ld l, c");
+    a.op("add hl, hl");
+    a.op("add hl, bc");
+    a.op("ld bc, MusicSongs");
     a.op("add hl, bc");
     a.op("ld a, [hl+]");
     a.op("ld [wMusBank], a");
