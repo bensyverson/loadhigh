@@ -15,7 +15,7 @@ use crate::value::{Storage, Val};
 
 /// A stored value's traced leaves under `name`: a number as its raw value,
 /// a `v2` as `name.x` and `name.y`, a record's fields as `name.field`
-/// (the frozen traces' `body.hurt`), a union as `name`, its variant's
+/// (the frozen traces' `body.grounded`), a union as `name`, its variant's
 /// index, and the current variant's payload fields as `name.field`
 /// (question 527 (b)), whatever the place holds; where `arrays` is set, an
 /// array's elements as `name[i]`, each flattened so (rulings ▸

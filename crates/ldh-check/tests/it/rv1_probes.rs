@@ -67,7 +67,7 @@ fn rv1_inout_arguments_by_label_are_clean() {
 #[test]
 fn rv1_record_construction_with_defaults() {
     clean(&format!(
-        "{USE}{K}let S = platformer.State()\nlet S2 = platformer.State(hurt: true)\nlet C = platformer.TileCell(1, 2)\nrecord R {{ a: u8, b: u8 = 0 }}\nlet r = R(1)\nlet r2 = R(b: 1, a: 2)\n"
+        "{USE}{K}let S = platformer.State()\nlet S2 = platformer.State(grounded: true)\nlet C = platformer.TileCell(1, 2)\nrecord R {{ a: u8, b: u8 = 0 }}\nlet r = R(1)\nlet r2 = R(b: 1, a: 2)\n"
     ));
     has(
         &format!("{USE}let B = platformer.Body(accel: 0.25)\n"),

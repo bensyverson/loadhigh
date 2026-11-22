@@ -1,0 +1,27 @@
+// std.framing, edition 1. Where the camera should be: each fn returns a camera position and
+// the program assigns it (`camera = framing.centered(…)`), so nothing here moves the camera.
+// Positions and sizes are px; a map's size is its cells times its cell size.
+let SCREEN: v2 = (160, 144)                  // what the camera shows from its top-left
+let MIDDLE: v2 = (80, 72)                    // the screen's middle, from its top-left
+
+record Zone {                                // the box on the screen the target may roam without the camera following
+  left: px, right: px, top: px, bottom: px,
+}
+
+fn clamped(cam: v2, size: v2) -> v2 {        // the camera at `cam`, kept inside a map `size` px across
+  return (clamp(cam.x, 0, max(size.x - SCREEN.x, 0)), clamp(cam.y, 0, max(size.y - SCREEN.y, 0)))
+}
+
+fn centered(target: v2, size: v2) -> v2 {    // the camera that puts `target` mid-screen, kept inside the map
+  return clamped(target - MIDDLE, size)
+}
+
+fn trailed(cam: v2, target: v2, zone: Zone, size: v2) -> v2 {  // the camera at `cam`, moved just far enough to keep `target` in `zone`
+  var x = cam.x
+  var y = cam.y
+  if target.x > x + zone.right { x = target.x - zone.right }
+  if target.x < x + zone.left { x = target.x - zone.left }
+  if target.y > y + zone.bottom { y = target.y - zone.bottom }
+  if target.y < y + zone.top { y = target.y - zone.top }
+  return clamped((x, y), size)
+}

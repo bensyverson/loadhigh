@@ -1,0 +1,129 @@
+// std.platformer's intent and its report (project/2026-11-22-kernel-audit-platformer.md,
+// P1 (b) and P2 (a)): the physics takes a `Controls` value, so a driver that is not the pad
+// can run, jump and cut a jump short; `try_jump` says whether it jumped; `pad()` builds the value
+// from the buttons; and a hazard is reported in `Hit`, not latched in `State`.
+game Intent { target: dmg, edition: 1 }
+
+use std.platformer
+
+// The platformer's placeholder art (fixtures/README.md ▸ programs/), so the ROM builds too.
+sprite hero 16x16 from "../../../fixtures/programs/assets/sprites/hero.png" (idle, run1, run2, jump, fall, slain)
+tiles t from "../../../fixtures/programs/assets/tiles/level_tiles.png" (empty, wall, ledge, spike, coin, door, door_open)
+tileprops t { solid: [wall], hazard: [spike] }
+
+map level cell 8 legend { '.': empty, '#': wall, '^': spike, '@': empty spawn Hero } """
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+@{.*19}
+{.*16}^^..
+{#*20}
+"""
+
+let BODY = platformer.Body(
+  accel: 0.125, decel: 0.25, max_x: 1.5, gravity: 0.25, max_fall: 4,
+  jump: -4, release: -1, coyote: 6, buffer: 4,
+)
+
+var intent: platformer.Controls = platformer.Controls()   // a scripted driver's; a test sets it
+var by_pad: bool = false                                   // drive from the buttons instead
+
+actor Hero 16x16 hitbox 12x15 sprite hero {
+  vel: vel2 = (0, 0)
+  body: platformer.State = platformer.State()
+  want: platformer.Controls = platformer.Controls()        // this tick's intent
+  jumped: bool = false
+  jumps: u8 = 0
+  hazards: u8 = 0
+  every frame {
+    if by_pad { want = platformer.pad() } else { want = intent }
+    platformer.accelerate(&vel, BODY, want.dir)
+    platformer.apply_gravity(&vel, BODY)
+    let j = platformer.try_jump(&vel, &body, BODY, want)
+    jumped = j
+    if j { jumps += 1 }
+    let hit = platformer.step(&self.pos, &vel, &body, BODY, level)
+    if hit.hazard { hazards += 1 }
+  }
+}
+
+scene Main {
+  map level
+  loop { yield }
+}
+
+start Main
+
+test P1 "a jump the program asks for jumps with A never pressed, and try_jump says so" in Main {
+  tick 30
+  expect Hero.body.grounded
+  expect Hero.jumps == 0
+  set intent.jump = true
+  tick 1
+  expect Hero.jumped
+  expect Hero.vel.y < 0
+  set intent.jump = false
+  tick 1
+  expect !Hero.jumped
+  expect Hero.jumps == 1
+}
+
+test P2 "a short jump the program asks for clips the rise, as releasing A does" in Main {
+  tick 30
+  set intent.jump = true
+  tick 1
+  set intent.jump = false
+  set intent.short = true
+  tick 1
+  expect Hero.vel.y == -1
+}
+
+test P3 "the program's dir runs the hero right with no button held" in Main {
+  tick 30
+  set intent.dir = 1
+  tick 20
+  expect Hero.vel.x == 1.5
+  set intent.dir = 0
+  tick 20
+  expect Hero.vel.x == 0
+}
+
+test P4 "pad() reads left, right, a press of A and its release" in Main {
+  set by_pad = true
+  tick 30
+  hold left for 2
+  expect Hero.want.dir == -1
+  release left
+  hold right for 2
+  expect Hero.want.dir == 1
+  release right
+  tick 1
+  expect Hero.want.dir == 0
+  press a
+  expect Hero.want.jump
+  expect Hero.jumped
+  tick 1
+  expect !Hero.want.jump
+  expect Hero.want.short
+}
+
+test H1 "a hazard is reported in Hit on each tick the box overlaps one" in Main {
+  tick 30
+  set intent.dir = 1
+  tick 60
+  expect Hero.hazards == 0
+  expect within 60: Hero.hazards > 0
+  expect Hero.body.grounded
+}

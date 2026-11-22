@@ -1,0 +1,12 @@
+use std.framing
+
+let LEVEL_SIZE: v2 = (128 * 8, 18 * 8)        // a map 128 cells wide and 18 tall, of 8 px
+let DEAD_ZONE = framing.Zone(left: 64, right: 96, top: 0, bottom: 144)
+
+proc follow(p: v2) {                          // the scroller's dead zone: the camera moves only once the hero leaves it
+  camera = framing.trailed(camera, p + (8, 8), DEAD_ZONE, LEVEL_SIZE)
+}
+
+proc respawn_at(p: v2) {                      // a respawn puts the hero mid-screen
+  camera = framing.centered(p + (8, 8), LEVEL_SIZE)
+}

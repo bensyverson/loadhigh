@@ -29,22 +29,24 @@ pool checkpoints: Checkpoint[2]
 proc control(h: Hero) {
   platformer.control(&h.vel, &h.body, HERO_BODY)
   let hit = platformer.step(&h.pos, &h.vel, &h.body, HERO_BODY, level)
+  if hit.hazard { h.hurt = true }                 // the hero's own flag (2026-11-22 kernel audit, P2)
 }
 
 actor Hero 16x16 hitbox 12x15 sprite hero {
   vel: vel2 = (0, 0)
   body: platformer.State = platformer.State()
   respawn: v2 = START_POS
+  hurt: bool = false
   on hit Checkpoint as c { respawn = c.pos }
   loop {
     race {
       loop { control(self); yield }               // physics for one tick
     } with {
-      wait until body.hurt                        // spikes and water are the tileset's `hazard`
+      wait until hurt                             // spikes and water are the tileset's `hazard`
     }
     frame = hero.dead
     vel = (0, -3)
-    body.hurt = false
+    hurt = false
     play die_sfx
     race {
       loop {                                      // falls through everything

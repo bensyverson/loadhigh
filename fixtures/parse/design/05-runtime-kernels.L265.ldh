@@ -6,7 +6,7 @@ proc step(inout pos: v2, inout vel: vel2, inout body: State, k: Body, level: map
   body.was_grounded = body.grounded
   body.grounded = landed
   if landed { body.coyote_left = k.coyote }
-  var hit = touch(&body, pos, k, level)
+  var hit = touch(pos, k, level)
   hit.ground = landed
   return hit
 }
@@ -58,24 +58,24 @@ proc move_y(inout pos: v2, inout vel: vel2, k: Body, level: map) -> bool {
   return false
 }
 
-proc touch(inout body: State, pos: v2, k: Body, level: map) -> Hit {
+proc touch(pos: v2, k: Body, level: map) -> Hit {   // the hazard, exit and first pickup the box overlaps
   var hit = Hit()
   let c0 = cell_of(box_left(pos, k))
   let c1 = cell_of(box_right(pos, k))
   let r1 = cell_of(box_bottom(pos, k))
   var r = cell_of(box_top(pos, k))
   while r <= r1 max span_cells(k.box_h) {    // bounds from the declared hitbox (PG-4)
-    touch_row(&body, &hit, level, r, c0, c1, k)
+    touch_row(&hit, level, r, c0, c1, k)
     r += 1
   }
   return hit
 }
 
-proc touch_row(inout body: State, inout hit: Hit, level: map, r: i16, c0: i16, c1: i16, k: Body) {
+proc touch_row(inout hit: Hit, level: map, r: i16, c0: i16, c1: i16, k: Body) {   // touch's one row of cells
   var c = c0
   while c <= c1 max span_cells(k.box_w) {
     let p = props_at(level, c, r)
-    if p.hazard { body.hurt = true }
+    if p.hazard { hit.hazard = true }
     if p.exit { hit.exit = true }
     if p.pickup && !hit.picked {             // the first in reading order; another waits a tick
       hit.picked = true

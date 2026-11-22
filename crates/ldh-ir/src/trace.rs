@@ -129,7 +129,7 @@ where
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ActorRecord {
-    /// By field path, a record's fields flattened (`pos.x`, `body.hurt`).
+    /// By field path, a record's fields flattened (`pos.x`, `body.grounded`).
     #[serde(deserialize_with = "unique::map")]
     pub fields: BTreeMap<String, RawValue>,
     /// The slot's generation (`gen`), which a reference checks.

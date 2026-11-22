@@ -32,17 +32,23 @@ Types:
       1, box_w: u8 = 12, box_h: u8 = 15, }
     the author's tuning, a top-level `let`
   record State { grounded: bool = false, was_grounded: bool = false,
-      coyote_left: u8 = 0, buffer_left: u8 = 0, hurt: bool = false, }
+      coyote_left: u8 = 0, buffer_left: u8 = 0, }
+    what the kernel keeps between ticks
   record TileCell { x: u8 = 0, y: u8 = 0 }
-  record Hit { ground: bool = false, exit: bool = false, picked: bool = false,
-      pickup: TileCell = TileCell(), }
-    what one step met; `hurt` latches in State
+    a map cell, by column and row
+  record Hit { ground: bool = false, exit: bool = false, hazard: bool = false,
+      picked: bool = false, pickup: TileCell = TileCell(), }
+    what one step met; what each means is the program's
+  record Controls { dir: i8 = 0, jump: bool = false, short: bool = false, }
+    one tick's intent: the pad's, a script's or an enemy's
 
 Constants:
   let TILE_SHIFT: u8 = 3
     8 px cells (PG-4)
 
 Fns:
+  fn pad() -> Controls
+    the buttons as an intent: Left and Right, A pressed, A released
   fn solid_at(m: map, x: px, y: px) -> bool
     the walkers' wall and ledge probe
   fn col_blocks(m: map, c: i16, r0: i16, r1: i16, k: Body) -> bool
@@ -62,13 +68,18 @@ Fns:
 
 Procs:
   proc control(inout vel: vel2, inout body: State, k: Body)
-  proc accelerate(inout vel: vel2, k: Body)
+    one tick's velocities from the buttons
+  proc accelerate(inout vel: vel2, k: Body, dir: i8)
+    speeds up toward dir, or brakes to a stop at 0
   proc apply_gravity(inout vel: vel2, k: Body)
-  proc try_jump(inout vel: vel2, inout body: State, k: Body)
+  proc try_jump(inout vel: vel2, inout body: State, k: Body, pad: Controls) ->
+      bool
+    true when it jumped
   proc step(inout pos: v2, inout vel: vel2, inout body: State, k: Body, level:
       map) -> Hit
   proc move_x(inout pos: v2, inout vel: vel2, k: Body, level: map)
   proc move_y(inout pos: v2, inout vel: vel2, k: Body, level: map) -> bool
-  proc touch(inout body: State, pos: v2, k: Body, level: map) -> Hit
-  proc touch_row(inout body: State, inout hit: Hit, level: map, r: i16, c0: i16,
-      c1: i16, k: Body)
+  proc touch(pos: v2, k: Body, level: map) -> Hit
+    the hazard, exit and first pickup the box overlaps
+  proc touch_row(inout hit: Hit, level: map, r: i16, c0: i16, c1: i16, k: Body)
+    touch's one row of cells

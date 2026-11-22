@@ -294,3 +294,77 @@ fn labels_and_counts_are_checked_on_the_programs_own_items() {
         "record R { a: u8, b: u8 = 0 }\nlet x = R(a: 1)\nproc p(a: u8) { }\nproc q() {\n  p(1)\n}\n",
     );
 }
+
+// ---- the 2026-11-22 kernel audit's surface --------------------------------------
+
+const K: &str = "let K = platformer.Body(accel: 0.25, decel: 0.25, max_x: 1.5, gravity: 0.25, max_fall: 4.0, jump: -3.5, release: -1.0, coyote: 4, buffer: 4)\n";
+
+#[test]
+fn a_hazard_is_hits_and_state_holds_no_hurt() {
+    let src = format!(
+        "{USE}var s: platformer.State = platformer.State()\nproc p() {{\n  let h: bool = s.hurt\n}}\n"
+    );
+    expect(&src, "D-UNKNOWN-NAME", 4, "hurt");
+    let src = format!(
+        "{USE}var h: platformer.Hit = platformer.Hit()\nproc p() {{\n  let x: u8 = h.hazard\n}}\n"
+    );
+    expect(&src, "D-TYPE-MISMATCH", 4, "found bool");
+    clean(&format!(
+        "{USE}var h: platformer.Hit = platformer.Hit()\nproc p() {{\n  let x: bool = h.hazard\n}}\n"
+    ));
+}
+
+#[test]
+fn try_jump_takes_the_intent_and_says_whether_it_jumped() {
+    clean(&format!(
+        "{USE}{K}proc p(inout v: vel2, inout s: platformer.State) {{\n  let j: bool = platformer.try_jump(&v, &s, K, platformer.Controls(jump: true))\n}}\n"
+    ));
+    let src = format!(
+        "{USE}{K}proc p(inout v: vel2, inout s: platformer.State) {{\n  let j: u8 = platformer.try_jump(&v, &s, K, platformer.Controls())\n}}\n"
+    );
+    expect(&src, "D-TYPE-MISMATCH", 4, "found bool");
+    let src = format!(
+        "{USE}{K}proc p(inout v: vel2, inout s: platformer.State) {{\n  platformer.try_jump(&v, &s, K)\n}}\n"
+    );
+    expect(
+        &src,
+        "D-ARG-COUNT",
+        4,
+        "nothing is passed for pad: platformer.Controls",
+    );
+}
+
+#[test]
+fn accelerate_takes_a_direction_and_pad_builds_the_intent() {
+    clean(&format!(
+        "{USE}{K}proc p(inout v: vel2) {{\n  let c: platformer.Controls = platformer.pad()\n  platformer.accelerate(&v, K, c.dir)\n}}\n"
+    ));
+    let src = format!("{USE}{K}proc p(inout v: vel2) {{\n  platformer.accelerate(&v, K)\n}}\n");
+    expect(&src, "D-ARG-COUNT", 4, "nothing is passed for dir: i8");
+    let src = format!("{USE}proc p() {{\n  let d: bool = platformer.pad().dir\n}}\n");
+    expect(&src, "D-TYPE-MISMATCH", 3, "found i8");
+}
+
+#[test]
+fn std_battle_is_retired_so_its_use_names_nothing() {
+    expect("use std.battle\n", "D-UNKNOWN-NAME", 1, "std.battle");
+}
+
+#[test]
+fn std_framings_functions_are_typed() {
+    clean(
+        "use std.framing\nlet SIZE: v2 = (640, 640)\nproc p() {\n  camera = framing.centered((100, 100), SIZE)\n  camera = framing.trailed(camera, (0, 0), framing.Zone(left: 64, right: 96, top: 40, bottom: 104), SIZE)\n}\n",
+    );
+    expect(
+        "use std.framing\nproc p() {\n  let c: u8 = framing.centered((1, 2), (3, 4))\n}\n",
+        "D-TYPE-MISMATCH",
+        3,
+        "found v2",
+    );
+    expect(
+        "use std.framing\nproc p() {\n  camera = framing.centered((1, 2))\n}\n",
+        "D-ARG-COUNT",
+        3,
+        "framing.centered: nothing is passed for size: v2",
+    );
+}

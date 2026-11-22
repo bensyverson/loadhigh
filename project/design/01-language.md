@@ -194,13 +194,17 @@ actor Hero 16x16 hitbox 12x15 sprite hero {
   vel: vel2 = (0, 0)
   respawn: v2 = (16, 96)
   body: platformer.State = platformer.State()
+  hurt: bool = false
   on hit Checkpoint as c { respawn = c.pos }
   on press a when body.grounded { vel.y = -4; play jump }
-  every frame { platformer.step(&self.pos, &vel, &body, HERO_BODY, level) }
+  every frame {
+    let hit = platformer.step(&self.pos, &vel, &body, HERO_BODY, level)
+    if hit.hazard { hurt = true }
+  }
   loop {
-    wait until body.hurt
+    wait until hurt
     await die()
-    cut fade 16 { pos = respawn; vel = (0, 0) }
+    cut fade 16 { pos = respawn; vel = (0, 0); hurt = false }
   }
 }
 
@@ -210,6 +214,8 @@ scene Boss allow tear {
   goto Title seamless                     // no blank frames: Title's first frame is budgeted
 }
 ```
+
+> **Revision 1474 (2026-11-22, the kernel audit's P2 (a), [project/2026-11-22-kernel-audit-platformer.md](../2026-11-22-kernel-audit-platformer.md), leaf `PvAxmT`).** The block waited on `body.hurt`, which std.platformer latched in its `State`; a hazard is now reported in `Hit.hazard` and the hero keeps its own flag (05 ▸ std.platformer, Revision 1477).
 
 **Statements.** `let x: T = e`, a constant (type optional when inferable), `var x: T = e`, a mutable local, `let p = e else { … }`, `x = e`, `x += e` (and `-= *= /= %= &= |= ^= <<= >>= +|= -|=`), `if … else if … else`, `if let p = e` (`e` may be a spawn, `if let k = spawn K in ks { … } else { … }`; **Revision 9 (2026-11-09, fourteenth round 1)**), `match`, `while c [max N]`, `loop`, `repeat n`, `for i in a..b` / `a..=b`, `for s in shots` (live slots only), `for (i, s) in …`, `break`, `continue`, `return e`, `spawn K(…) [in pool] [else { … }]`, `kill [a]`, `goto Scene`, `emit Event(args)`, `play sfx`, `music song | stop | pause | rewind` (`rewind` new 2026-11-22; 04 §7a Revision 1369), `anim name | none` (a different `anim` restarts at its first frame, the same one is a no-op; rulings ▸ Twelfth round 18), `text e at (c, r) [on bg | fixed]` (**Revision 4 (2026-11-08, twelfth round 20, R4):** was `on bg | win`; `win` read as winning beside `wait until won`), `wait …`, `yield`, `await …`, `race`/`par` with `finally`, `suspend others { }` / `suspend pool { }`, `cut [fade n] { }`, and any `proc` call.
 

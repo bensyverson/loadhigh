@@ -1,0 +1,39 @@
+ldh help std framing: Where the camera goes: clamped, centered or trailing a target
+
+  use std.framing
+
+Each fn returns a camera position and changes nothing; the program assigns
+it to `camera`. `centered` puts a target mid-screen, `trailed` moves the
+camera only as far as keeps the target inside a `Zone`, and both keep the
+camera inside a map whose size the program passes in px (its cells times
+its cell size).
+
+  game Follow { target: dmg, edition: 1 }
+  use std.framing
+  var hero: v2 = (40, 60)
+  scene Field {
+    loop {
+      hero.x += 1
+      camera = framing.centered(hero, (512, 256))
+      yield
+    }
+  }
+  start Field
+
+Types:
+  record Zone { left: px, right: px, top: px, bottom: px, }
+    the box on the screen the target may roam without the camera following
+
+Constants:
+  let SCREEN: v2 = (160, 144)
+    what the camera shows from its top-left
+  let MIDDLE: v2 = (80, 72)
+    the screen's middle, from its top-left
+
+Fns:
+  fn clamped(cam: v2, size: v2) -> v2
+    the camera at `cam`, kept inside a map `size` px across
+  fn centered(target: v2, size: v2) -> v2
+    the camera that puts `target` mid-screen, kept inside the map
+  fn trailed(cam: v2, target: v2, zone: Zone, size: v2) -> v2
+    the camera at `cam`, moved just far enough to keep `target` in `zone`

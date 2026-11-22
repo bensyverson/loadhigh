@@ -4,7 +4,8 @@ ldh help std racer: A pseudo-3D road: driving, view and rivals
 
 `drive` and `travel` move the car along road segments, `look` frames the
 view, and `show` places each `Rival` of a pool on the road. `place` is the
-player's rank.
+player's rank. `rammed` reports the rival the car ran into and changes
+nothing; `bump` is the default answer, slowing the car.
 
   game Rank { target: dmg, edition: 1 }
   use std.racer { Rival }
@@ -65,6 +66,10 @@ Constants:
     the art's width at each size, left-aligned in its frame
 
 Fns:
+  fn rams(car: Car, c: Rival) -> bool
+    true when the car has run into c's back: just behind it, and across from it
+  fn rammed(car: Car, cars: pool Rival) -> Rival?
+    the first rival the car has run into, or none; changes nothing
   fn place(cars: pool Rival) -> u8
     the player's place: 1 for the lead
   fn autopilot(car: Car, bend: i8) -> Controls
@@ -104,4 +109,5 @@ Procs:
   proc show(cars: pool Rival, v: View)
     place each rival on the road, or hide it
   proc bump(inout car: Car, cars: pool Rival) -> bool
-    true when the player ran into a rival's back
+    the default answer to a ram: each rival rammed slows the car to half its
+    pace and stays a car's length ahead; true when any was

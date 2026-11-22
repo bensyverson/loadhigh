@@ -236,7 +236,7 @@ A lowering error in a std body prints `<std>:0` (Model::position knows no std fi
 
 ## 2026-11-16 — Any change to the hardware layer's asm moves `measure_display_off`'s goldens
 
-`crates/ldh/tests/it/measure_display_off.rs` holds `ldh measure`'s exact output for `fixtures/programs/plat.ldh` with `--passes none`, tick by tick, and those figures move with every change to the hardware layer, so a change to `crates/ldh-gb/src/*.asm` — even one that only makes it cheaper — fails the warm suite there, and the fix is to re-run `ldh measure` and update both the JSON asserts and the text golden. It read as a behavioral break the first time (leaf `tsDkvT`). Lines behind an `IF DEF` the platformer does not define (`CAMERA`, `EDITS`) do not move them (leaf `hvUY9C`).
+`crates/ldh/tests/it/measure_display_off.rs` holds `ldh measure`'s exact output for `fixtures/programs/plat.ldh` with `--passes none`, tick by tick, and those figures move with every change to the hardware layer, so a change to `crates/ldh-gb/src/*.asm` — even one that only makes it cheaper — fails the warm suite there, and the fix is to re-run `ldh measure` and update both the JSON asserts and the text golden. It read as a behavioral break the first time (leaf `tsDkvT`). Lines behind an `IF DEF` the platformer does not define (`CAMERA`, `EDITS`) do not move them (leaf `hvUY9C`). A change to std.platformer's bodies, or to `fixtures/programs/plat.ldh`, moves them too, since both are in the measured ROM (leaf `PvAxmT`: +184 and +192 M for the kernel audit's `pad()` and hazard flag).
 
 ## 2026-11-16 — The scroller's tests run on a jump schedule pinned to the level
 

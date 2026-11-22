@@ -53,6 +53,8 @@ Fns:
 
 Procs:
   proc push(mover: Gridded, dir: Dir, level: map) -> Pushable?
+    Steps the mover a cell in `dir` and shoves a Pushable there on; returns the
+    crate shoved, or none
   proc place(mover: Gridded, to: Cell)
     a teleport, for undo; pos moves with cell (GG-7)
   proc face(mover: Gridded, dir: Dir)

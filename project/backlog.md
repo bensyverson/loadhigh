@@ -189,6 +189,8 @@ The roster is Ben's daughter's stuffed animals (rulings ▸ Thirty-sixth round 3
 
 **What would un-park it:** a game or kernel that needs one of these modules, the backend needing std bodies to compile the corpus, or the end of the interpreter port and cut-over (`kVipam`), when the corpus criterion should be restored in full.
 
+> **2026-11-22 (the kernel audit, leaf `PvAxmT`; [project/2026-11-22-kernel-audit-unbuilt.md](2026-11-22-kernel-audit-unbuilt.md)):** std.battle is retired, not parked (B1 (b)): the RPG's own code is the reference, and a second turn-based game wanting the same pieces would un-park it. The topdown and blocks sketches were cut down to what no other part gives (T1 (b), K1 (b)), so whoever designs them starts from 05's amended sketches.
+
 ## 2026-11-14 — Stereo in the music app
 
 Ben asked whether the music app separates its voices in stereo; it does not: `std.sound` has `sound.pan` (hard left, right, both or off per voice; the DMG's speaker is mono, so only headphones hear it), and neither `std.sequencer` nor the app calls it. Three options were put to him: a fixed layout (harmony left, drums right), a per-creature place on the Flair screen, or one "stereo: off / wide" switch on the Options screen (the integrator's recommendation, off by default). Ben: "Let's skip it for now." **Un-park when** the app is playable on hardware with headphones and the mix sounds crowded, or a child asks where each creature is.

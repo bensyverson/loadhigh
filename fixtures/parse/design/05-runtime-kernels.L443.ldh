@@ -8,6 +8,9 @@ let CELL_SHIFT: u8 = 4                       // 16 px cells (GG-5)
 
 // ---- moves -------------------------------------------------------------------
 
+// Steps the mover a cell in `dir` and shoves a Pushable there on; returns the crate shoved, or
+// none. Whether the mover moved is its cell against its cell before: `let from = h.cell`,
+// `grid.push(h, d, level)`, then `if h.cell != from { … }`.
 proc push(mover: Gridded, dir: Dir, level: map) -> Pushable? {
   let to = ahead(mover.cell, dir)            // the mover's cell: one of its two dynamic-kind accesses
   if blocked(level, to) || blocking_at(to) { return none }   // a wall, or an actor that cannot be shoved (GG-6)

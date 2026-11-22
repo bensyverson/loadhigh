@@ -2,6 +2,8 @@
 
 > **Ben's rulings (2026-11-22, session 83):** G1 (a): leave `push` as is and document the before/after idiom in its comment. The principle behind them: build what a game is likely to use, keep game rules (a response, a policy) out of the kernels or offered as a default built on a neutral part, and grow a kernel only when several games in its genre reach for the same thing, which rounds of agentic game design will show.
 
+> **Applied (2026-11-22, leaf `PvAxmT`):** `push`'s comment in std/grid.ldh and 05's block (Revision 1467).
+
 2026-11-22, leaf `q3mNuZ` (agent kern83). Part of the kernel audit; the principle, the model and the other kernels are in [the platformer's doc](2026-11-22-kernel-audit-platformer.md).
 
 **Verdict:** std.grid is already general. Sokoban (crates, undo) and the RPG's overworld (plain walking, no crates) both use it, which is the range the ruling asks for. One small question, and the recommendation is to leave it.

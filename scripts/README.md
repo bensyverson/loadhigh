@@ -14,6 +14,7 @@ Analysis and prototype tooling, in Python and shell. It is not the toolchain, wh
 ## Fixtures
 
 - `freeze_fixtures.py`: rewrites fixtures/parse/design from the design parts' `ldh` blocks and copies the four example games into fixtures/parse/s4; the other sets are static ([fixtures/README.md](../fixtures/README.md)).
+- `plat_hazard_refreeze.py`: moved the platformer traces' hazard flag from the kernel's `body.hurt` to the hero's own `hurt` (2026-11-22, the kernel audit's P2 (a)); run again, it changes nothing ([fixtures/README.md](../fixtures/README.md) ▸ traces/).
 
 ## Surveys of the checker and the backend
 

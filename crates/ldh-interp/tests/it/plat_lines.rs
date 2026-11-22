@@ -16,6 +16,11 @@
 //! frozen again with 04 §7 ▸ Animation's counter as ruled (rulings ▸
 //! Eighty-second round 7, question 436), which until then they did not
 //! carry, so 34, 21 and 108 actor-ticks' `frame` were set aside here.
+//!
+//! Two tags are not S2's: `@H1` and `@H2` name the game's own hazard flag,
+//! which replaced the kernel's `State.hurt` in the kernel audit's P2 (a)
+//! (2026-11-22), and scripts/plat_hazard_refreeze.py wrote them where S2's
+//! `@K236` and `@L97` wrote `body.hurt`.
 
 use std::collections::BTreeMap;
 
@@ -31,149 +36,153 @@ use super::traces::case_records;
 /// 0` with the `if`'s line).
 const LINES: &[(&str, &[&str])] = &[
     // vel.x += k.accel
-    ("@K125", &["@platformer:L34"]),
+    ("@K125", &["@platformer:L41"]),
     // if vel.x > k.max_x { vel.x = k.max_x }
-    ("@K126", &["@platformer:L35"]),
+    ("@K126", &["@platformer:L42"]),
     // vel.x -= k.accel
-    ("@K128", &["@platformer:L37"]),
+    ("@K128", &["@platformer:L44"]),
     // if vel.x < -k.max_x { vel.x = -k.max_x }
-    ("@K129", &["@platformer:L38"]),
+    ("@K129", &["@platformer:L45"]),
     // vel.x -= k.decel
-    ("@K131", &["@platformer:L40"]),
+    ("@K131", &["@platformer:L47"]),
     // vel.x += k.decel
-    ("@K134", &["@platformer:L43"]),
+    ("@K134", &["@platformer:L50"]),
     // vel.y += k.gravity
-    ("@K140", &["@platformer:L49"]),
+    ("@K140", &["@platformer:L56"]),
     // if vel.y > k.max_fall { vel.y = k.max_fall }
-    ("@K141", &["@platformer:L50"]),
-    // if pressed.a { body.buffer_left = k.buffer } else if body.buffer_le...
-    ("@K147", &["@platformer:L56"]),
+    ("@K141", &["@platformer:L57"]),
+    // if pad.jump { body.buffer_left = k.buffer } else if body.buffer_left...
+    // (the prototype's `pressed.a`, read through `pad()` since the kernel audit's P1)
+    ("@K147", &["@platformer:L63"]),
     // if !body.grounded && body.coyote_left > 0 { body.coyote_left -= 1 }
-    ("@K148", &["@platformer:L57"]),
+    ("@K148", &["@platformer:L64"]),
     // vel.y = k.jump                           // replaces this tick's gr...
-    ("@K150", &["@platformer:L59"]),
+    ("@K150", &["@platformer:L67"]),
     // body.buffer_left = 0
-    ("@K151", &["@platformer:L60"]),
+    ("@K151", &["@platformer:L68"]),
     // body.coyote_left = 0
-    ("@K152", &["@platformer:L61"]),
-    // if released.a && vel.y < k.release { vel.y = k.release }   // varia...
-    ("@K154", &["@platformer:L63"]),
+    ("@K152", &["@platformer:L69"]),
+    // if pad.short && vel.y < k.release { vel.y = k.release }   // variab...
+    // (the prototype's `released.a`, read through `pad()` since P1)
+    ("@K154", &["@platformer:L72"]),
     // body.was_grounded = body.grounded
-    ("@K164", &["@platformer:L71"]),
+    ("@K164", &["@platformer:L81"]),
     // body.grounded = landed
-    ("@K165", &["@platformer:L72"]),
+    ("@K165", &["@platformer:L82"]),
     // if landed { body.coyote_left = k.coyote }
-    ("@K166", &["@platformer:L73"]),
+    ("@K166", &["@platformer:L83"]),
     // pos.x += vel.x
-    ("@K174", &["@platformer:L81"]),
+    ("@K174", &["@platformer:L91"]),
     // pos.x = ceil(pos.x) - ((edge - cell_start(c) + 1) as px)   // last ...
-    ("@K181", &["@platformer:L88"]),
+    ("@K181", &["@platformer:L98"]),
     // vel.x = 0
-    ("@K182", &["@platformer:L89"]),
+    ("@K182", &["@platformer:L99"]),
     // pos.x = floor(pos.x) + ((cell_start(c + 1) - edge) as px)  // first...
-    ("@K188", &["@platformer:L95"]),
+    ("@K188", &["@platformer:L105"]),
     // vel.x = 0
-    ("@K189", &["@platformer:L96"]),
+    ("@K189", &["@platformer:L106"]),
     // pos.y += vel.y
-    ("@K196", &["@platformer:L103"]),
+    ("@K196", &["@platformer:L113"]),
     // pos.y = ceil(pos.y) - ((edge - cell_start(r) + 1) as px)   // feet ...
-    ("@K204", &["@platformer:L111"]),
+    ("@K204", &["@platformer:L121"]),
     // vel.y = 0
-    ("@K205", &["@platformer:L112"]),
+    ("@K205", &["@platformer:L122"]),
     // pos.y = floor(pos.y) + ((cell_start(r + 1) - edge) as px)
-    ("@K212", &["@platformer:L119"]),
+    ("@K212", &["@platformer:L129"]),
     // vel.y = 0
-    ("@K213", &["@platformer:L120"]),
-    // if p.hazard { body.hurt = true }
-    ("@K236", &["@platformer:L143"]),
+    ("@K213", &["@platformer:L130"]),
     // w.squashed = true
-    ("@L61", &["@L82"]),
+    ("@L61", &["@L87"]),
     // vel.y = -3
-    ("@L62", &["@L83"]),
+    ("@L62", &["@L88"]),
     // play stomp_sfx
-    ("@L63", &["@L84"]),
+    ("@L63", &["@L89"]),
     // killed = true
-    ("@L65", &["@L86"]),
+    ("@L65", &["@L91"]),
     // if hit.exit { Level.won = true }
-    ("@L73", &["@L94"]),
+    ("@L73", &["@L100"]),
     // animate(self)
-    ("@L74", &["@L95"]),
-    // wait until body.hurt || killed
-    ("@L77", &["@L98"]),
+    ("@L74", &["@L101"]),
+    // wait until hurt || killed (the prototype's `body.hurt`, the game's flag since P2)
+    ("@L77", &["@L104"]),
     // dead = true
-    ("@L78", &["@L99"]),
+    ("@L78", &["@L105"]),
     // anim none
-    ("@L79", &["@L100"]),
+    ("@L79", &["@L106"]),
     // frame = hero.slain
-    ("@L80", &["@L101"]),
+    ("@L80", &["@L107"]),
     // vel = (0, -3)
-    ("@L82", &["@L103"]),
+    ("@L82", &["@L109"]),
     // vel.y = min(vel.y + 0.25, 4)
-    ("@L85", &["@L106"]),
+    ("@L85", &["@L112"]),
     // pos.y += vel.y
-    ("@L86", &["@L107"]),
+    ("@L86", &["@L113"]),
     // yield
-    ("@L87", &["@L108"]),
+    ("@L87", &["@L114"]),
     // wait 90
-    ("@L90", &["@L111"]),
+    ("@L90", &["@L117"]),
     // lives -= 1
-    ("@L92", &["@L113"]),
+    ("@L92", &["@L119"]),
     // pos = START
-    ("@L95", &["@L116"]),
+    ("@L95", &["@L122"]),
     // vel = (0, 0)
-    ("@L96", &["@L117"]),
+    ("@L96", &["@L123"]),
     // body = platformer.State()
-    ("@L97", &["@L118"]),
+    ("@L97", &["@L124"]),
     // killed = false
-    ("@L98", &["@L119"]),
+    ("@L98", &["@L126"]),
     // dead = false
-    ("@L99", &["@L120"]),
+    ("@L99", &["@L127"]),
     // if held.left { h.flip = true }
-    ("@L104", &["@L125"]),
+    ("@L104", &["@L132"]),
     // if held.right { h.flip = false }
-    ("@L105", &["@L126"]),
+    ("@L105", &["@L133"]),
     // h.anim = none
-    ("@L107", &["@L128"]),
+    ("@L107", &["@L135"]),
     // h.frame = if h.vel.y < 0 { hero.jump } else { hero.fall }
-    ("@L108", &["@L129"]),
+    ("@L108", &["@L136"]),
     // h.anim = hero.run
-    ("@L110", &["@L131"]),
+    ("@L110", &["@L138"]),
     // h.anim = none
-    ("@L112", &["@L133"]),
+    ("@L112", &["@L140"]),
     // h.frame = hero.idle
-    ("@L113", &["@L134"]),
+    ("@L113", &["@L141"]),
     // dir = -dir / flip = dir < 0
-    ("@L124", &["@L146", "@L147"]),
+    ("@L124", &["@L153", "@L154"]),
     // if dir > 0 { pos.x += 0.5 } else { pos.x -= 0.5 }
-    ("@L125", &["@L149"]),
+    ("@L125", &["@L156"]),
     // anim walk
-    ("@L127", &["@L151"]),
+    ("@L127", &["@L158"]),
     // wait until squashed
-    ("@L128", &["@L152"]),
+    ("@L128", &["@L159"]),
     // anim none
-    ("@L129", &["@L153"]),
+    ("@L129", &["@L160"]),
     // frame = walker.flat
-    ("@L130", &["@L154"]),
+    ("@L130", &["@L161"]),
     // wait 30
-    ("@L131", &["@L155"]),
+    ("@L131", &["@L162"]),
     // settile(level, c.x, c.y, level_tiles.empty)
-    ("@L139", &["@L163"]),
+    ("@L139", &["@L170"]),
     // coins += 1
-    ("@L140", &["@L164"]),
+    ("@L140", &["@L171"]),
     // settile(level, 19, 11, level_tiles.door_open)
-    ("@L144", &["@L168"]),
+    ("@L144", &["@L175"]),
     // settile(level, 19, 12, level_tiles.door_open)
-    ("@L145", &["@L169"]),
+    ("@L145", &["@L176"]),
     // wait until won
-    ("@L157", &["@L181"]),
+    ("@L157", &["@L188"]),
     // wait press start
-    ("@L160", &["@L184"]),
+    ("@L160", &["@L191"]),
     // lives = 3
-    ("@L167", &["@L191"]),
+    ("@L167", &["@L198"]),
     // coins = 0
-    ("@L168", &["@L192"]),
+    ("@L168", &["@L199"]),
     // wait press start
-    ("@L173", &["@L197"]),
+    ("@L173", &["@L204"]),
+    // if hit.hazard { hurt = true }
+    ("@H1", &["@L97"]),
+    // hurt = false
+    ("@H2", &["@L125"]),
 ];
 
 /// The record with `at` and `wrote` left out, as JSON.

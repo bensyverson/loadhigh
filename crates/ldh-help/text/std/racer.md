@@ -2,7 +2,8 @@
 
 `drive` and `travel` move the car along road segments, `look` frames the
 view, and `show` places each `Rival` of a pool on the road. `place` is the
-player's rank.
+player's rank. `rammed` reports the rival the car ran into and changes
+nothing; `bump` is the default answer, slowing the car.
 
 ```ldh
 game Rank { target: dmg, edition: 1 }

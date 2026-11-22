@@ -99,6 +99,7 @@ mod rv75b_fixes;
 mod rv75b_probes;
 mod rv76_fixes;
 mod rv76_probes;
+mod std_kernels;
 mod std_sequencer;
 mod test_on_rom;
 mod test_on_rom_arrays;

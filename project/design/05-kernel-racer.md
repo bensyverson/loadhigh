@@ -197,6 +197,8 @@ The last row is why the example declares `sprites cycle keep Kart`. The car is k
 
 The haze must be plain because on a dip it is shown on lines that carry the road's sideways sway, where any detail would shear.
 
+**The layout is the kernel's fixed shape in edition 1** (**Revision 1468 (2026-11-22, the kernel audit's R1 (a), [project/2026-11-22-kernel-audit-racer.md](../2026-11-22-kernel-audit-racer.md), leaf `PvAxmT`):** unstated). The horizon at line 80, the road on lines 72 to 143 in 64 rows, rivals drawn up to 255 units ahead in four sizes 32, 16, 8 and 4 px wide, and this picture's layout are constants of the kernel, and its tables (`SWAY`, `ROLL`, `ROW_OF`, `LINE`) are built at compile time from them, as a sequencer part's sixteen steps are (question 470, rulings ▸ Eighty-sixth round 2). A racer with its HUD at the bottom, a taller sky or other car art cannot use it; a `Road` geometry record passed to table builders and to every read (the audit's R1 (b)) waits for a second layout a game asks for.
+
 **Three tables in ROM hold everything that would need a multiply per line.**
 
 - **`SWAY`, the curve.** For each of 17 bends (−8 to 8) and each of the 72 road lines, the scroll that puts that line `bend × far² ÷ 512` pixels to the right, `far` being the lines up from the bottom of the screen. The nearest line never moves, so the road stays under the car, and the farthest lines move most: 62 px at the flat horizon and 78 on the band's top line, at the hardest bend [I: 8 × 63² ÷ 512; 8 × 71² ÷ 512]. Spec 9's road, `curve × (143 − line)² ÷ 256`, is the same curve at `bend = 2 × curve`.
@@ -321,10 +323,21 @@ proc show(cars: pool Rival, v: View) {       // place each rival on the road, or
   }
 }
 
-proc bump(inout car: Car, cars: pool Rival) -> bool {   // true when the player ran into a rival's back
+fn rams(car: Car, c: Rival) -> bool {        // true when the car has run into c's back: just behind it, and across from it
+  return c.gap > 0 && c.gap < CAR_LEN && abs((c.lane as px) - car.lane) < CAR_WIDE
+}
+
+fn rammed(car: Car, cars: pool Rival) -> Rival? {   // the first rival the car has run into, or none; changes nothing
+  for c in cars {
+    if rams(car, c) { return c }
+  }
+  return none
+}
+
+proc bump(inout car: Car, cars: pool Rival) -> bool {   // the default answer to a ram: each rival rammed slows the car to half its pace and stays a car's length ahead; true when any was
   var hit = false
   for c in cars {
-    if c.gap > 0 && c.gap < CAR_LEN && abs((c.lane as px) - car.lane) < CAR_WIDE {
+    if rams(car, c) {
       car.speed = min(car.speed, c.pace * 0.5)
       c.gap = CAR_LEN                        // the rival stays a car's length ahead
       hit = true
@@ -333,6 +346,8 @@ proc bump(inout car: Car, cars: pool Rival) -> bool {   // true when the player 
   return hit
 }
 ```
+
+**Detection apart from the response** (**Revision 1469 (2026-11-22, the kernel audit's R2 (b), [project/2026-11-22-kernel-audit-racer.md](../2026-11-22-kernel-audit-racer.md), leaf `PvAxmT`):** `bump` both found a rear-end hit and applied one game's rule, the car's speed halved to the rival's pace; Ben: "I just don't want the behavior 'we drop to 50% speed' to be hardcoded"). `rams(car, c)` says whether the car has run into rival `c`'s back (just behind it, and across from it), `rammed(car, cars)` gives the first rival rammed, or `none`, and changes nothing, so a game can crash at once, count damage and crash at a maximum, or answer any other way. `bump` stays as the default answer, built on `rams`: each rival rammed slows the car to half its pace and stays a car's length ahead. It tests `rams` in its own walk rather than calling `rammed`, so two rivals rammed in one tick are both answered in one pass, as before (crates/ldh-std/tests/racer_rammed.ldh).
 
 ```ldh
 // ---- reads ------------------------------------------------------------------------
@@ -437,7 +452,7 @@ The recipes need no library code, which is why the module is small; `ldh help ra
 (Parts 3 and 4 as written, with 03's pool parameter rules; each step that is not obvious.)
 
 - *Records and places.* `drive(&me, TUNE, pad, view.bend)` writes `me` and reads a `let`, a local and a field of a `var` it does not write. `travel(&run, track[run.seg], track.len, me.speed)` passes a ROM row by value; the index `run.seg` is read before the call, and the row is not a place the callee writes, so 03's exclusivity rule has nothing to refuse. `look` takes `run.odo` and not `run`, to keep its reads narrow.
-- *Pool parameters.* `cruise`, `show` and `bump` take `pool Rival` and write the protocol's fields and the root `Actor`'s `pos` and `visible`. `place` only reads, so it is a `fn`. None spawns or kills, so no kind becomes killable by these calls.
+- *Pool parameters.* `cruise`, `show` and `bump` take `pool Rival` and write the protocol's fields and the root `Actor`'s `pos` and `visible`. `place` and `rammed` only read, so they are `fn`s; `rammed` returns a reference into the pool, `Rival?`, as std.shmup's `nearest` returns an `Actor?` (Revision 1469). None spawns or kills, so no kind becomes killable by these calls.
 - *Fixed point.* An integer beside fixed point is cast, exactly (04 §6): `k.steer * (pad.steer as fx)` and `car.speed * (bend as fx)` are `fx × fx`, an `fx`, and so is `speed * (v.bend as fx)`. `car.speed * bend` reaches 32 at the defaults and must stay under 128, so `Tune.top` is at most 15 (a precondition). `car.lane += …` is `px += fx`, exact. `abs((c.lane as px) - car.lane)` is a `px`, and `car_x` casts `CENTER` and `wide / 2` to `px`. `c.gap += c.pace - speed` is `px += fx`.
 - *Widths.* An integer `*` keeps its operands' type and the interpreter stops on an overflow (04 §6), so each product is taken in a type that holds it: `((bend as i16) + 8) * 72` and `roll_row`'s product are `i16`, narrowed with a checked `as u16`; the largest values are 1,152 and 5,112 [I: 16 × 72; 71 × 72], and 72 more is the table's last block. `sway_at` and `bow_at` work in `i32`, since bend × far² reaches 8 × 71² = 40,328 and k × far² 127 × 143², both past `i16`. `(c.lane as i16) * ((row as i16) + 1)` is at most 127 × 64 in size, so the `i16` product holds it (its closing `as i16`, which the checker's old rows needed since they widened the product to `i32`, went with leaf `cl5jx3`). `line_of` widens `row` to `u16` before adding it to a `u16`. `i - 72` on a `u16` would underflow below 72, which is why the entry `fn`s test `i < 72` first.
   > **Revision 32 (2026-11-11, rulings ▸ Fifty-second round 1 to 4, question 384, leaf `ajGZFM`):** the kernel's blocks follow the hard line. `drive` read `k.steer * pad.steer` and `car.speed * bend * k.drift`, `look` `speed * v.bend * SKY_DRIFT`, `bump` `abs(c.lane - car.lane)`, `car_x` `lane + CENTER - (wide / 2)` and `wave_at` `amp * sin(…)`, each an integer meeting fixed point, now a written cast; `line_of` added a `u8` row to a `u16` uncast; and `sway_at` and `bow_at` took bend × far² in `i16` operands, which the old rows widened to `i32` and the hard line would overflow. This bullet said "Every `*` on integers widens" and that `i - 72` "is an `i32` by the unsigned-minus rule", and the one above that `fx × i8` is an `fx`. Each rewritten line checks clean under the old rows too, with the same values. The S4 corpus's water line, quoted three times in this part, now reads `WAVE[(line +% t) & 31]`: a `u8` frame count past 255 would stop the interpreter under a plain `+`.

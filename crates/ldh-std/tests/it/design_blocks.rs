@@ -164,3 +164,31 @@ fn std_shmup_is_the_kernels_blocks() {
         blocks_under(SHMUP, &["## The kernel"])
     );
 }
+
+#[test]
+fn std_platformer_is_05s_bodies_blocks() {
+    assert_eq!(
+        Module::Platformer.source(),
+        blocks_under(
+            KERNELS,
+            &[
+                "### `std.platformer` (edition 1)",
+                "#### The bodies (edition 1)"
+            ]
+        )
+    );
+}
+
+#[test]
+fn std_framing_is_05s_bodies_block() {
+    assert_eq!(
+        Module::Framing.source(),
+        blocks_under(
+            KERNELS,
+            &[
+                "### `std.framing` (edition 1)",
+                "#### The bodies (edition 1)"
+            ]
+        )
+    );
+}

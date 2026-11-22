@@ -8,3 +8,4 @@ ldh help std <module> shows one module's members:
   std.bands       Table entries for raster bands
   std.hw.gb.reg   The DMG's I/O registers, each a u8 place
   std.shmup       Bullets, patterns, weapons and a shield
+  std.framing     Where the camera goes: clamped, centered or trailing a target
