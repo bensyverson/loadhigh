@@ -23,7 +23,10 @@
 //!
 //! The roots are the ones D-PROC-IN-EXPRESSION already judges where no body
 //! stands (`decl_calls.rs`), a test's statements, and a top-level `let`,
-//! which is `ItemKind::Const`.
+//! which is `ItemKind::Const`. A test's calls are read off its walk as a
+//! body (body.rs ▸ tests; local.rs), where D-PROC-IN-EXPRESSION and
+//! D-AWAIT-NOT-TASK judge them too (callables.rs ▸ check_tests), so both
+//! read one record of where each call stands.
 
 use std::collections::HashMap;
 
@@ -31,6 +34,7 @@ use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Item, ItemKind, Node, Place};
 
 use super::calls::Callee;
+use super::local::Local;
 use super::names;
 use super::site::CallPos;
 use crate::decl_calls::scene_start_exprs;
@@ -106,14 +110,26 @@ impl Stray {
 }
 
 /// Each declared callable's calls that stand in no body, by name, each shape
-/// once.
-pub(crate) fn by_callee<'a>(program: &CheckedProgram<'a>) -> HashMap<&'a str, Vec<Stray>> {
+/// once. A test's are read off its walk as a body (`tests`, body.rs ▸
+/// tests), the one record of where each of its calls stands that
+/// D-PROC-IN-EXPRESSION reads there too, so a withheld conversion and the
+/// refusal it foresees cannot disagree (review rv242 F3).
+pub(crate) fn by_callee<'a>(
+    program: &CheckedProgram<'a>,
+    tests: &[Local<'a>],
+) -> HashMap<&'a str, Vec<Stray>> {
     let mut out: HashMap<&'a str, Vec<Stray>> = HashMap::new();
+    for c in tests.iter().flat_map(|l| &l.calls) {
+        if program.symbols.callables.contains_key(c.name)
+            && matches!(c.callee, Callee::User(Def::Fn | Def::Proc | Def::Task))
+        {
+            note(&mut out, c.name, Root::Test, c.pos);
+        }
+    }
     for (file, parse) in program.files.iter().enumerate() {
         for item in parse.file().items() {
             let whole = || Node::new(item.syntax(), item.source_text());
             match item.kind {
-                ItemKind::Test => walk(program, file, Root::Test, whole(), &mut out),
                 ItemKind::Raster => walk(program, file, Root::Band, whole(), &mut out),
                 // A top-level `let` is `const` in the grammar.
                 ItemKind::Var | ItemKind::Const => {
@@ -150,6 +166,15 @@ pub(crate) fn by_callee<'a>(program: &CheckedProgram<'a>) -> HashMap<&'a str, Ve
     out
 }
 
+/// Records a call of `name` at `root`, in position `pos`, once per shape.
+fn note<'a>(out: &mut HashMap<&'a str, Vec<Stray>>, name: &'a str, root: Root, pos: CallPos) {
+    let stray = Stray { root, pos };
+    let seen = out.entry(name).or_default();
+    if !seen.contains(&stray) {
+        seen.push(stray);
+    }
+}
+
 /// A top-level `var`'s or `let`'s initializer.
 fn start<'a>(item: &Item<'a>) -> Option<Node<'a>> {
     item.binding()?.init().map(|e| e.syntax())
@@ -177,11 +202,7 @@ fn walk<'a>(
                 Callee::User(Def::Fn | Def::Proc | Def::Task)
             )
         {
-            let stray = Stray { root, pos };
-            let seen = out.entry(name).or_default();
-            if !seen.contains(&stray) {
-                seen.push(stray);
-            }
+            note(out, name, root, pos);
         }
         let at = stack.len();
         let last = n.children().count().saturating_sub(1);
@@ -190,7 +211,7 @@ fn walk<'a>(
                 // A block's statements, and a `let`'s or `var`'s value,
                 // stand whole; an assignment's right-hand side does and
                 // its place does not (local.rs ▸ visit).
-                NodeKind::Block | NodeKind::TestBlock => (CallPos::Whole, false),
+                NodeKind::Block => (CallPos::Whole, false),
                 NodeKind::LetStmt | NodeKind::VarStmt => (CallPos::Whole, false),
                 NodeKind::Assign if c.kind() != NodeKind::Place => (CallPos::Whole, false),
                 // The head of a whole expression's `??` chain is that
@@ -224,7 +245,8 @@ fn callee_of<'a>(n: Node<'a>) -> Option<(&'a str, Node<'a>)> {
             }
             Some((callee.words().next()?.text, callee))
         }
-        // `hurt()` as a statement, and `await hurt()` in a test.
+        // `hurt()` as a statement, and `await hurt()`, in an
+        // if-expression's block.
         NodeKind::CallStmt | NodeKind::AwaitStmt | NodeKind::AwaitExpr => {
             let place = match n.kind() {
                 NodeKind::CallStmt => n.child(NodeKind::Place),

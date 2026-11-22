@@ -33,7 +33,6 @@ fn gbcli_label(name: &str) -> String {
 }
 
 #[test]
-#[ignore = "red probe: rv242 F4"]
 fn f4_a_stand_in_never_shares_a_label_with_a_sent_palette() {
     let src = "game G { target: dmg, edition: 1 }\n\
                palette Bg (white, lightgray, darkgray, black)\n\

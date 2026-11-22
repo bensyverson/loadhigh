@@ -64,7 +64,6 @@ const AWAITED_IN_TEST: &str = "task arrive() -> u8 {\n  return 3\n}\n\
 /// The conversion `ldh fix` makes must not leave an `await` before what is
 /// now a proc: either it drops the test's `await` too, or it is withheld.
 #[test]
-#[ignore = "red probe: rv242 F1"]
 fn f1_the_task_conversion_leaves_no_await_on_a_proc_in_a_test() {
     let (after, applied) = fixed(AWAITED_IN_TEST);
     if applied.contains(&"D-TASK-NEVER-WAITS".to_owned()) {
@@ -81,7 +80,6 @@ fn f1_the_task_conversion_leaves_no_await_on_a_proc_in_a_test() {
 /// stopped at a value of another type than its place, which the typed AST
 /// never holds (a checker defect), at `await arrive()`").
 #[test]
-#[ignore = "red probe: rv242 F1"]
 fn f1_an_await_on_a_proc_in_a_test_is_refused() {
     let src = "proc arrive() -> u8 {\n  return 3\n}\n\
                scene S {\n  loop { yield }\n}\n\
@@ -126,7 +124,6 @@ const EXPECT_IN_TEST: &str = "var msg: u8 = 0\n\
 /// The withholding claims the proc would be refused there; the checker must
 /// agree, or the conversion must be offered.
 #[test]
-#[ignore = "red probe: rv242 F3"]
 fn f3_a_withheld_test_conversion_is_one_the_checker_refuses() {
     let diags = diagnostics(EXPECT_IN_TEST);
     let d = of(&diags, Code::FnImpure);

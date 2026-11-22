@@ -10,7 +10,7 @@ use ldh_interp::{
     TestOutcome, TestRun, TestStatus, Unsupported, Verdict, run_tests, run_verdict,
 };
 
-use crate::support::{check, parse_clean};
+use crate::support::{check, not_run, parse_clean};
 
 const GAME: &str = "\
 game Tests { target: dmg, edition: 1 }
@@ -25,6 +25,10 @@ proc bump() -> u8 {
 
 proc spin() {
   repeat 100 { x += 1 }
+}
+
+fn peek() -> u8 {
+  return n
 }
 
 scene Count {
@@ -269,15 +273,23 @@ fn a_short_circuited_failure_shows_only_the_side_evaluated() {
     );
 }
 
+/// A failure message evaluated its condition's call again, so a proc there
+/// ran twice. Since review rv242 F3 (leaf `yTKvcN`) a proc inside a test's
+/// expression is D-PROC-IN-EXPRESSION, as in a body, so the checker keeps
+/// such a condition from the interpreter, and a fn, the only call left
+/// there, is pure: a second run would show nothing.
 #[test]
 fn a_failure_does_not_rerun_a_call_in_its_condition() {
+    for body in [
+        "test T \"x\" in Count {\n  expect bump() == 0\n}\n",
+        "test T \"x\" in Count {\n  expect within 2: bump() == 0\n}\n",
+    ] {
+        let source = format!("{GAME}\n{body}");
+        not_run(&parse_clean("t.ldh", &source), "D-PROC-IN-EXPRESSION");
+    }
     assert_eq!(
-        failure("test T \"x\" in Count {\n  expect bump() == 0\n}\n"),
-        "bump() == 0 is false: bump() is 1"
-    );
-    assert_eq!(
-        failure("test T \"x\" in Count {\n  expect within 2: bump() == 0\n}\n"),
-        "bump() == 0 is still false after 2 ticks: bump() is 3"
+        failure("test T \"x\" in Count {\n  expect peek() == 9\n}\n"),
+        "peek() == 9 is false: peek() is 0"
     );
 }
 
@@ -311,7 +323,9 @@ fn an_expect_within_poll_does_not_spend_the_ticks_budget() {
             run_with(tick_only, b, &mut || Control::Go).reports[0].outcome == TestOutcome::Passed
         })
         .expect("some budget fits one tick");
-    let polled = "test T \"x\" in Busy {\n  expect within 1: bump() == 9 || x > 0\n}\n";
+    // A fn's call, not a proc's, which a test's expression refuses (review
+    // rv242 F3).
+    let polled = "test T \"x\" in Busy {\n  expect within 1: peek() == 9 || x > 0\n}\n";
     let r = run_with(polled, budget, &mut || Control::Go);
     assert_eq!(r.reports[0].outcome, TestOutcome::Passed, "budget {budget}");
 }

@@ -81,6 +81,13 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
         .flat_map(|m| m.effects.iter().map(|(k, e)| (*k, e)))
         .collect();
     let (effects, cycles) = closure::close(&bodies, &locals, &index, &external);
+    // Each test's statements, walked as a body's are but read only by the
+    // rules on its calls (callables.rs ▸ check_tests).
+    let tests = body::tests(program.files);
+    let test_locals: Vec<Local<'_>> = tests
+        .iter()
+        .map(|b| local::local(program, b, &env))
+        .collect();
 
     let mut diags = Vec::new();
     let calls = callables::calls_by_callee(&locals);
@@ -94,7 +101,9 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
         unknown_callees: reach::unknown_callees(&bodies, &locals, &calls),
         unplaced_fns: reach::unplaced_fns(&bodies, &locals, &calls),
         calls,
-        strays: strays::by_callee(program),
+        strays: strays::by_callee(program, &test_locals),
+        tests: &tests,
+        test_locals: &test_locals,
     };
     diags.extend(callables::check(&ctx, &cycles));
     diags.extend(emit_cycles::check(&ctx));
@@ -153,7 +162,7 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
                 .entry(b.name.to_owned())
                 .or_default()
                 .push(b.key),
-            BodyKind::Default => {}
+            BodyKind::Default | BodyKind::Test => {}
         }
     }
     (facts, diags)

@@ -557,6 +557,12 @@ catalog! {
         "palette {name}: a palette name starts with a letter and is lowercase letters, digits and _ (and not dmg)",
         "rename it {suggested}",
         [("name", "Red"), ("suggested", "red")];
+    PaletteLabel = "D-PALETTE-LABEL", Never,
+        "palette {name} would define {symbol} for gbcli, as {other} does",
+        "rename one of them: gbcli capitalizes each word of a palette's name and drops the _s, so x_2 is PaletteX2, as x2 is",
+        [("name", "x_2"), ("symbol", "PaletteX2"), ("other", "palette x2")],
+        also "palette {name} would define {symbol} for gbcli, as {sheet}'s frames do",
+        [("name", "frame0"), ("symbol", "PaletteFrame0"), ("sheet", "sprite pal_ette")];
     PaletteColors = "D-PALETTE-COLORS", Never,
         "palette {name}: a palette has 4 colors, not {count}",
         "write 4 colors, each white, lightgray, darkgray, black or a hex color such as #f00 or #ff0000",

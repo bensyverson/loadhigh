@@ -99,7 +99,7 @@ impl<'c, 'a> Hoists<'c, 'a> {
     pub fn new(ctx: &'c Context<'c, 'a>) -> Self {
         let mut used = HashSet::new();
         let mut files = HashSet::new();
-        for b in ctx.bodies {
+        for b in ctx.bodies.iter().chain(ctx.tests) {
             if files.insert(b.file) {
                 used.extend(words(b.parse.source()));
             }

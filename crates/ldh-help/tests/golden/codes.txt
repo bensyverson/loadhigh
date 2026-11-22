@@ -92,6 +92,7 @@ ldh help <CODE> shows one code's page:
   D-TONE-NOTE                      error    sfx {name}: {note} is no note from C2 to C8 (a letter A to G, s for a sharp, then the octave)
   D-ASSET-PATH                     error    {kind} {name}: {path} is not in assets/bg/, assets/sprites/ or assets/tiles/
   D-PALETTE-NAME                   error    palette {name}: a palette name starts with a letter and is lowercase letters, digits and _ (and not dmg)
+  D-PALETTE-LABEL                  error    palette {name} would define {symbol} for gbcli, as {other} does
   D-PALETTE-COLORS                 error    palette {name}: a palette has 4 colors, not {count}
   D-PALETTE-WRITE-ONLY             error    {place} is write-only; a program knows the palette it sets
   D-SHADE-TWICE                    error    {color} is pinned twice; the first pin is at :{line}

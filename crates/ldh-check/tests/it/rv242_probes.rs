@@ -37,7 +37,6 @@ const SCENE: &str = "scene Play {\n  wait 1\n}\nstart Play\n";
 /// the manifest's palettes and the palette `x_2` in the manifest's palettes
 /// would both define `PaletteX2` in the program" (exit 4).
 #[test]
-#[ignore = "red probe: rv242 F2"]
 fn f2_two_palettes_of_one_gbcli_label_are_refused() {
     let src = format!(
         "palette x2 (white, lightgray, darkgray, black)\n\
@@ -51,7 +50,6 @@ fn f2_two_palettes_of_one_gbcli_label_are_refused() {
 /// palette `tiles_end` in the manifest's palettes would both define
 /// `PaletteTilesEnd` in the program" (exit 4).
 #[test]
-#[ignore = "red probe: rv242 F2"]
 fn f2_a_palette_and_an_image_of_one_gbcli_label_are_refused() {
     let src = format!(
         "sprite pal_ette 8x8 (dot)\n\
