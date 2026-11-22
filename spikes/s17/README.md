@@ -30,6 +30,12 @@ The three ROM bytes select the run (their addresses are in `build/s17.sym`):
 
 `RunSample` selects the sample: 0 the 1 kHz tone, 1 the looped C4 major pad (stretch 0.4, 8,192-sample slice).
 
+**Fixed 2026-11-21 (S17b):** the loop bounds in `SelectSample` were the
+header's byte counts compared with the pointer's absolute ROM address, so no
+block ever wrapped and a "looped" sample played on through ROM. The bounds are
+now the payload's address plus the byte count; S17's finding carries the
+correction. Rebuild and re-record after any change here.
+
 The packed files open with a 16-byte header: `LDP1`, prefix, slice, total (samples), rate, root (mHz), then two 4-bit levels a byte, high nibble first. `scripts/fm_instruments.py --pack PATH` writes one.
 
 ## For the DMG (S17b)
