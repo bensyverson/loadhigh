@@ -292,9 +292,11 @@ start S
     );
 }
 
-/// Review rv232 F2, the other half: a palette's hex entry is carried under
-/// a rule that guessed nothing, and the text block stays quiet — the json
-/// carries it whatever the rule, as the art's colors.
+/// Review rv232 F2, the other half: a written palette's hex entry is
+/// carried under a rule that guessed nothing, and the text block stays
+/// quiet — the json carries it whatever the rule, as the art's colors. A
+/// palette no `bg.pal` write names has no byte in the ROM, so its entry is
+/// not carried (review rv236 F1).
 #[test]
 fn rv232_a_palette_hex_entry_is_carried_under_a_known_rule() {
     let Some(_) = gbcli() else {
@@ -306,6 +308,7 @@ fn rv232_a_palette_hex_entry_is_carried_under_a_known_rule() {
 palette hexed (white, #ff8800, darkgray, black)
 picture pic 8x8 from \"pic.pixels\"
 scene S {
+  bg.pal = hexed
   wait 1
 }
 start S

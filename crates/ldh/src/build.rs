@@ -85,9 +85,12 @@ struct Built<'a> {
     sym: String,
     layout: String,
     /// Every color the project's shading decided that a `shade` pin can
-    /// move (the shade table ▸ 4): the art's, and each palette hex entry's,
-    /// pinned colors marked, so an agent can always read the shades its ROM
-    /// draws.
+    /// move in the ROM (the shade table ▸ 4): the art's, and each hex
+    /// entry of a palette some `bg.pal` write names, pinned colors marked,
+    /// so an agent can always read the shades its ROM draws. (**Corrected
+    /// 2026-11-21, review rv236 F1:** this read "each palette hex entry's",
+    /// which promised a color a pin can move for a palette no write names,
+    /// though no byte of it is in the ROM.)
     shades: Vec<crate::shade_listing::ShadeRow>,
 }
 
@@ -371,9 +374,10 @@ pub fn build_verb(a: &BuildArgs) -> Result<Output, CliError> {
         .map_or_else(|| default_out(path), PathBuf::from);
     let rom = std::path::absolute(&named).unwrap_or_else(|_| named.clone());
     let made = build_into(path, &g, &checked, &rom, &a.passes)?;
-    // The colors a `shade` pin can move beside the art's: the palettes'
-    // hex entries, which the typed AST holds (the shade table ▸ 4).
-    let hexes = shade_listing::palette_hexes(&checked.typed);
+    // The colors a `shade` pin can move beside the art's: the hex entries
+    // of each palette a `bg.pal` write names, whose bytes the LIR's
+    // `Op::BgPal` sites embed (the shade table ▸ 4).
+    let hexes = shade_listing::palette_hexes(&checked.typed, &made.lir);
     let built = Built {
         target: g.target.name(),
         rom: named.display().to_string(),

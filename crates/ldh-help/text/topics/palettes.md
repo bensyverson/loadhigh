@@ -36,8 +36,8 @@ interpreter today: a var or parameter of type palette is refused by
 name at `ldh build`, not built on the ROM yet.
 
 ldh build lists the colors a pin can move that the rule had to guess
-(stretched or nearest) as pins to paste: art colors and a palette's hex
-entries, never its grays; --json lists them all, pins marked.
+(stretched or nearest) as pins to paste: art colors and the hex entries
+of a palette some bg.pal names, never its grays; --json lists all, pins marked.
 
 On the GBC, tilepal assigns palettes to tile kinds and an actor's pal
 picks its own (pal = none is its own); on the DMG tilepal is unused.

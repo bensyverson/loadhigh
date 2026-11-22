@@ -9,12 +9,18 @@
 //!
 //! A color is one of them when a pin can move what the ROM draws with it:
 //! when gbcli marks it art (`ColorShade::art`, protocol 11), or when it is
-//! a **hex** entry of a `palette` the program declares, whose byte takes
-//! the rule's answer for it (ldh-assets shade_table.rs ▸ `byte_of`). A
-//! palette's **gray** entry is left out: its byte is its own shade, white
-//! 0 to black 3, whatever the rule made of the color it was sent as, so
-//! listing it would advise a pin that changes nothing and print a shade the
-//! ROM does not draw with that color (review rv227 F1, F2; rv232 F2).
+//! a **hex** entry of a palette some `bg.pal = NAME` names, whose byte
+//! takes the rule's answer for it (ldh-assets shade_table.rs ▸ `byte_of`).
+//! A palette no write names keeps no byte in the ROM — ldh-lower's
+//! `bg_pal::palettes` lists none without a write, and a write embeds its
+//! byte at the site — so a pin on its hex entry moves nothing (**Corrected
+//! 2026-11-21, review rv236 F1:** this read "a `palette` the program
+//! declares", which carried an unapplied palette's entry and made the
+//! `--json` promise, every color a pin can move, false). A palette's
+//! **gray** entry is left out: its byte is its own shade, white 0 to black
+//! 3, whatever the rule made of the color it was sent as, so listing it
+//! would advise a pin that changes nothing and print a shade the ROM does
+//! not draw with that color (review rv227 F1, F2; rv232 F2).
 
 use std::collections::BTreeSet;
 
@@ -36,12 +42,20 @@ pub(crate) struct ShadeRow {
     pub rule: &'static str,
 }
 
-/// The colors a pin can move besides art: each hex entry of each `palette`
-/// the program declares, as gbcli counts a color (RGB555). A gray entry is
-/// left out — its byte is its own shade (module doc).
-pub(crate) fn palette_hexes(typed: &ldh_ir::ast::Program) -> BTreeSet<Rgb555> {
+/// The colors a pin can move besides art: each hex entry of each palette
+/// some `bg.pal` write names, as gbcli counts a color (RGB555). A palette
+/// no write names is not in the ROM (module doc). A gray entry is left out
+/// — its byte is its own shade (module doc).
+pub(crate) fn palette_hexes(
+    typed: &ldh_ir::ast::Program,
+    lir: &ldh_ir::lir::Program,
+) -> BTreeSet<Rgb555> {
+    let written = written_palettes(lir);
     let mut hexes = BTreeSet::new();
     for asset in &typed.assets {
+        if !written.contains(asset.name.as_str()) {
+            continue;
+        }
         let ldh_ir::ast::AssetData::Palette { colors } = &asset.data else {
             continue;
         };
@@ -54,8 +68,34 @@ pub(crate) fn palette_hexes(typed: &ldh_ir::ast::Program) -> BTreeSet<Rgb555> {
     hexes
 }
 
-/// Every color a pin can move, for `ldh build --json`: the list, pinned
-/// colors marked, every time.
+/// The names of the palettes some `bg.pal` write names: [`Op::BgPal`]'s
+/// sites, the only writes that put a palette's byte in the ROM (ldh-gb's
+/// `bg_pal::write` embeds it at the site; ldh-lower lists every declared
+/// palette once code sets `bg.pal`, but only a site's does one reach the
+/// ROM).
+///
+/// [`Op::BgPal`]: ldh_ir::lir::Op::BgPal
+fn written_palettes(lir: &ldh_ir::lir::Program) -> BTreeSet<&str> {
+    let mut written = BTreeSet::new();
+    let blocks = lir
+        .scripts
+        .iter()
+        .flat_map(|s| &s.blocks)
+        .chain(lir.routines.iter().flat_map(|r| &r.blocks));
+    for block in blocks {
+        for op in &block.ops {
+            if let ldh_ir::lir::Op::BgPal(i) = op
+                && let Some(palette) = lir.palettes.get(*i)
+            {
+                written.insert(palette.name.as_str());
+            }
+        }
+    }
+    written
+}
+
+/// Every color a pin can move in the ROM, for `ldh build --json`: the
+/// list, pinned colors marked, every time.
 pub(crate) fn rows(shades: &[ColorShade], hexes: &BTreeSet<Rgb555>) -> Vec<ShadeRow> {
     shades
         .iter()
