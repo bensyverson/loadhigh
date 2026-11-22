@@ -112,7 +112,13 @@ pub(crate) fn crossing(p: &ldh_ir::lir::Program, statics: &crate::statics::Stati
                     Op::Bin { dst, a, b, .. } if from(a, code, &set) || from(b, code, &set) => {
                         held(dst, code)
                     }
-                    Op::Copy { dst, src } if from(src, code, &set) => held(dst, code),
+                    // A cast of a listed pointer is listed too (review
+                    // rv239): no lowering casts an address today, and
+                    // ldh-opt's privacy analysis already takes a cast as
+                    // exposing one, so the two stay in step if one does.
+                    Op::Copy { dst, src } | Op::Cast { dst, src } if from(src, code, &set) => {
+                        held(dst, code)
+                    }
                     _ => None,
                 };
                 if let Some(d) = found {
