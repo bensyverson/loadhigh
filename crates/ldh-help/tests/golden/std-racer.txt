@@ -109,5 +109,6 @@ Procs:
   proc show(cars: pool Rival, v: View)
     place each rival on the road, or hide it
   proc bump(inout car: Car, cars: pool Rival) -> bool
-    the default answer to a ram: each rival rammed slows the car to half its
-    pace and stays a car's length ahead; true when any was
+    the default answer to a ram: each rival rammed slows the car to half the
+    rival's pace (never faster) and stays a car's length ahead; true when any
+    was

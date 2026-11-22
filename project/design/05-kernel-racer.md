@@ -334,7 +334,7 @@ fn rammed(car: Car, cars: pool Rival) -> Rival? {   // the first rival the car h
   return none
 }
 
-proc bump(inout car: Car, cars: pool Rival) -> bool {   // the default answer to a ram: each rival rammed slows the car to half its pace and stays a car's length ahead; true when any was
+proc bump(inout car: Car, cars: pool Rival) -> bool {   // the default answer to a ram: each rival rammed slows the car to half the rival's pace (never faster) and stays a car's length ahead; true when any was
   var hit = false
   for c in cars {
     if rams(car, c) {
@@ -347,7 +347,7 @@ proc bump(inout car: Car, cars: pool Rival) -> bool {   // the default answer to
 }
 ```
 
-**Detection apart from the response** (**Revision 1469 (2026-11-22, the kernel audit's R2 (b), [project/2026-11-22-kernel-audit-racer.md](../2026-11-22-kernel-audit-racer.md), leaf `PvAxmT`):** `bump` both found a rear-end hit and applied one game's rule, the car's speed halved to the rival's pace; Ben: "I just don't want the behavior 'we drop to 50% speed' to be hardcoded"). `rams(car, c)` says whether the car has run into rival `c`'s back (just behind it, and across from it), `rammed(car, cars)` gives the first rival rammed, or `none`, and changes nothing, so a game can crash at once, count damage and crash at a maximum, or answer any other way. `bump` stays as the default answer, built on `rams`: each rival rammed slows the car to half its pace and stays a car's length ahead. It tests `rams` in its own walk rather than calling `rammed`, so two rivals rammed in one tick are both answered in one pass, as before (crates/ldh-std/tests/racer_rammed.ldh).
+**Detection apart from the response** (**Revision 1469 (2026-11-22, the kernel audit's R2 (b), [project/2026-11-22-kernel-audit-racer.md](../2026-11-22-kernel-audit-racer.md), leaf `PvAxmT`):** `bump` both found a rear-end hit and applied one game's rule, the car's speed halved to the rival's pace; Ben: "I just don't want the behavior 'we drop to 50% speed' to be hardcoded"). `rams(car, c)` says whether the car has run into rival `c`'s back (just behind it, and across from it), `rammed(car, cars)` gives the first rival rammed, or `none`, and changes nothing, so a game can crash at once, count damage and crash at a maximum, or answer any other way. `bump` stays as the default answer, built on `rams`: each rival rammed slows the car to half the rival's pace (never faster) and stays a car's length ahead. It tests `rams` in its own walk rather than calling `rammed`, so two rivals rammed in one tick are both answered in one pass, as before (crates/ldh-std/tests/racer_rammed.ldh).
 
 ```ldh
 // ---- reads ------------------------------------------------------------------------

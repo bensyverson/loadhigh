@@ -112,7 +112,7 @@ fn rammed(car: Car, cars: pool Rival) -> Rival? {   // the first rival the car h
   return none
 }
 
-proc bump(inout car: Car, cars: pool Rival) -> bool {   // the default answer to a ram: each rival rammed slows the car to half its pace and stays a car's length ahead; true when any was
+proc bump(inout car: Car, cars: pool Rival) -> bool {   // the default answer to a ram: each rival rammed slows the car to half the rival's pace (never faster) and stays a car's length ahead; true when any was
   var hit = false
   for c in cars {
     if rams(car, c) {

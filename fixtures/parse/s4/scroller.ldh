@@ -123,8 +123,8 @@ actor Hero 16x16 hitbox 12x15 sprite hero {
       body = platformer.State()
       frame = hero.idle
       camera.x = clamp(pos.x + 8 - 80, 0, 128 * 8 - 160)
+      hurt = false
     }
-    hurt = false
     killed = false
     dead = false
   }

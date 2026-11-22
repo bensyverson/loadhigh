@@ -1,0 +1,86 @@
+// rv253: std.platformer's fn pad() read in every place a fn may stand.
+game PadProbe { target: dmg, edition: 1 }
+
+use std.platformer
+
+let AT_BUILD = platformer.pad()                      // a top-level constant
+var at_power: platformer.Controls = platformer.pad() // a var's initializer
+var guarded: u8 = 0
+var via_fn: i8 = 0
+var jumps_seen: u8 = 0
+var shorts_seen: u8 = 0
+
+fn mine() -> i8 { return platformer.pad().dir }      // a fn of the program's calling it
+
+actor Probe 8x8 {
+  spawned_with: platformer.Controls = platformer.pad()  // a field default, at spawn
+  every frame when platformer.pad().jump { guarded += 1 }
+  every frame {
+    via_fn = mine()
+    let p = platformer.pad()
+    if p.jump { jumps_seen += 1 }
+    if p.short { shorts_seen += 1 }
+  }
+}
+
+scene Main {
+  var spawned: bool = false
+  loop {
+    wait until held.right
+    if !spawned { spawn Probe(); spawned = true }
+    yield
+  }
+}
+
+start Main
+
+test Q1 "the constant and the power-on var read no buttons" in Main {
+  hold right for 5
+  expect AT_BUILD.dir == 0
+  expect !AT_BUILD.jump
+  expect at_power.dir == 0
+}
+
+test Q2 "a field default reads the pad at the spawn" in Main {
+  hold right for 5
+  expect Probe.spawned_with.dir == 1
+}
+
+test Q3 "a guard, a program fn and a local each read this tick's pad" in Main {
+  hold right for 5
+  expect via_fn == 1
+  press a
+  expect guarded == 1
+  expect jumps_seen == 1
+  release a
+  tick 1
+  expect shorts_seen == 1
+  expect guarded == 1
+  hold left for 2
+  expect via_fn == -1
+}
+
+test Q4 "a test's expect may call pad itself" in Main {
+  hold right for 2
+  expect platformer.pad().dir == 1
+}
+
+var woke: u8 = 0
+scene Waits {
+  loop {
+    wait until platformer.pad().jump
+    woke += 1
+    wait until platformer.pad().short
+    woke += 10
+  }
+}
+
+test Q5 "wait until a pad() field wakes on the press and the release" in Waits {
+  tick 3
+  expect woke == 0
+  press a
+  expect woke == 1
+  release a
+  tick 1
+  expect woke == 11
+}
