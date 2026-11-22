@@ -372,3 +372,7 @@ Without `LDH_GBCLI`, ldh's build, budget and ROM tests find the `gbcli` on PATH,
 ## 2026-11-22 — A tick boundary's hardware map is not the interpreter's after that many ticks
 
 ldh-oracle's boundary k stops at tick k's `wTicks` write, but the ROM writes VRAM directly between that stop and the one before: a cut's body (CutBetween), and a display-off tick's streamed lines (StreamDirect), which the interpreter lands a tick later. Reading the tile map at boundary k disagreed by exactly the body's lines (rv251 F2, leaf `8zxx6Z`), and would have at any goto's first tick. Read VRAM through streamer.rs ▸ `hardware_maps`, which stops past tick k - 1 at `MainLoop.begin` or `CutBetween.body`; not at `QTickBegin`, which CutBetween calls before it lands the armed tick's due lines.
+
+## 2026-11-22 — Design revision numbers are one counter across every part
+
+A "Revision N" is unique across all of project/design/*.md, not per file: 07's highest was 1366 while 1367 was already taken in five other parts, and handoffs' "free in 06 from 1451" read as per-file led three of session 84's agents to collide (kern84's 1464 with 08's, help84's 07 Revision 1367). Find the next free number with `grep -rhoE 'Revision [0-9]+' project/design | sort -t' ' -k2 -n | tail -1`, and give parallel agents disjoint ranges in their briefs.
