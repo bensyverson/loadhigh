@@ -6,10 +6,15 @@
 //! is its own unit, so the driver's and the songs' unexported labels
 //! (`order1`, `waves`, `row`) never meet the program's.
 //!
-//! The driver keeps its WRAM in a floating `WRAM0` section ("Playback
-//! variables", [`WRAM_BYTES`]), which the linker places in a gap no
-//! section of the program's fixed layout holds; `ldh budget` counts it as
-//! the `hUGEDriver` contributor (wram.rs). Its code is a `ROM0` section
+//! The driver keeps its WRAM in one section, "Playback variables"
+//! ([`WRAM_BYTES`]), which the vendored file leaves floating in `WRAM0`.
+//! The lowering reserves those bytes in the program's layout
+//! ([`Song::DRIVER_WRAM`], leaf ce0yMA; 06 ▸ Memory layout, Revision
+//! 1430), and [`sources`] pins the section at the reserve, as WRAM0 or
+//! WRAMX bank 1 wherever it lies, the one line of the vendored text it
+//! changes, so the linker never has to find a gap for it (a full WRAM0
+//! left none in the RPG). `ldh budget` counts the reserve as the
+//! `hUGEDriver` contributor (wram.rs). Its code is a `ROM0` section
 //! ("Sound Driver"), each song's data a `ROMX` one.
 
 use ldh_ir::lir::{AsmSource, Program, Song, SongArt};
@@ -53,10 +58,43 @@ pub const MUTE_MASK: &str = "_hUGE_mute_mask";
 
 /// The bytes of the driver's WRAM section, "Playback variables":
 /// hUGEDriver.asm's labels from `order_cnt` to `end_zero`.
-pub const WRAM_BYTES: u32 = 100;
+pub const WRAM_BYTES: u32 = Song::DRIVER_WRAM_BYTES as u32;
+
+/// The vendored driver's line for its WRAM section, which [`sources`]
+/// pins at the layout's reserve.
+const FLOATING_WRAM: &str = "SECTION \"Playback variables\", WRAM0\n";
+
+/// The driver's source with its WRAM section pinned at `p`'s reserve
+/// ([`Song::DRIVER_WRAM`]); a program with no reserve, or one not of the
+/// driver's bytes, is refused by name.
+fn pinned_driver(p: &Program) -> Result<String, EmitError> {
+    let name = Song::DRIVER_WRAM;
+    let reserve = p
+        .memory
+        .symbol(name)
+        .filter(|s| s.bytes == Song::DRIVER_WRAM_BYTES)
+        .ok_or_else(|| {
+            EmitError::Lir(format!(
+                "no {name} of {} bytes for hUGEDriver's WRAM",
+                Song::DRIVER_WRAM_BYTES
+            ))
+        })?;
+    let text = FILES[0].1;
+    if text.matches(FLOATING_WRAM).count() != 1 {
+        return Err(EmitError::Lir(
+            "the vendored hUGEDriver.asm has no one floating WRAM section to pin".into(),
+        ));
+    }
+    let pinned = format!(
+        "SECTION \"Playback variables\", {}\n",
+        crate::wram(reserve.address)
+    );
+    Ok(text.replacen(FLOATING_WRAM, &pinned, 1))
+}
 
 /// The sources a build of `p` links beside its assembly: none for a
-/// program with no `song`; else the driver's [`FILES`], then each declared
+/// program with no `song`; else the driver's [`FILES`] (the driver's WRAM
+/// section pinned at the layout's reserve), then each declared
 /// song's source from `songs` (the host's conversions, by name) as
 /// `src/song_N_NAME.asm` (N the song's number, from 1, so two names that
 /// differ only in case are two files on a case-insensitive file system),
@@ -73,6 +111,7 @@ pub fn sources(p: &Program, songs: &[SongArt]) -> Result<Vec<AsmSource>, EmitErr
             text: (*text).to_owned(),
         })
         .collect();
+    out[0].text = pinned_driver(p)?;
     for (index, song) in p.songs.iter().enumerate() {
         let art = songs
             .iter()

@@ -28,5 +28,11 @@ the driver includes "include/hardware.inc" for, written for LoadHigh, since the
 upstream driver is written against gbdev's hardware.inc, which LoadHigh does not
 carry.
 
+The build links hUGEDriver.asm with one line changed, in its own copy only:
+`SECTION "Playback variables", WRAM0` is pinned at the address the program's
+layout reserves for it (crates/ldh-gb/src/hugedriver.rs ▸ sources; 06 ▸
+Memory layout, Revision 1430), so the file here stays upstream's. A newer
+driver must keep that line exactly, or the build refuses it.
+
 To update: copy the files from a newer gbcli commit whose emitter writes songs
 for that driver, update the commit and the sha256s here, and run the suite.

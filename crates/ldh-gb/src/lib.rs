@@ -84,7 +84,7 @@ mod wram;
 
 use std::fmt;
 
-use ldh_ir::lir::{Program, Raise, ScriptOwner};
+use ldh_ir::lir::{Program, Raise, ScriptOwner, Song};
 
 use crate::asm::{Asm, hex};
 
@@ -465,7 +465,7 @@ pub(crate) const WRAMX: u16 = 0xD000;
 
 /// A WRAM section's type at `at`, which the caller keeps on one side of
 /// [`WRAMX`].
-fn wram(at: u16) -> String {
+pub(crate) fn wram(at: u16) -> String {
     if at < WRAMX {
         format!("WRAM0[{}]", hex(at))
     } else {
@@ -524,8 +524,13 @@ fn memory(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
         a.op(format!("ds {}", s.bytes));
     }
     // The hardware layer's bytes past the union (the write queue), each
-    // in a section of its own at its address.
-    for s in m.symbols.iter().filter(|s| s.address >= union_end) {
+    // in a section of its own at its address. hUGEDriver's reserve is no
+    // label: the driver's own section is pinned there (hugedriver.rs).
+    for s in m
+        .symbols
+        .iter()
+        .filter(|s| s.address >= union_end && s.name != Song::DRIVER_WRAM)
+    {
         a.section(
             file,
             1,

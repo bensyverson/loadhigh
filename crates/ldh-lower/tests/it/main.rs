@@ -7,6 +7,7 @@ mod call_reach;
 mod composites;
 mod declared_fonts;
 mod default_reach;
+mod driver_wram;
 mod edits_maps;
 mod fail_closed;
 mod frame_pages;

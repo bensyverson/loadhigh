@@ -324,3 +324,137 @@ fn a_program_with_no_song_builds_todays_rom() {
         "pong's ROM changed"
     );
 }
+
+/// The vendored driver's one section line for its WRAM.
+const FLOATING: &str = "SECTION \"Playback variables\", WRAM0\n";
+
+/// The section type ldh-gb gives a WRAM section at `at`: WRAM0 below
+/// `$D000`, else WRAMX bank 1.
+fn pinned_at(at: u16) -> String {
+    if at < 0xD000 {
+        format!("SECTION \"Playback variables\", WRAM0[${at:04X}]\n")
+    } else {
+        format!("SECTION \"Playback variables\", WRAMX[${at:04X}], BANK[1]\n")
+    }
+}
+
+fn empty_art(name: &str) -> ldh_ir::lir::SongArt {
+    ldh_ir::lir::SongArt {
+        name: name.into(),
+        asm: format!("; {name}\n"),
+    }
+}
+
+/// Leaf ce0yMA: the driver's WRAM section is pinned at the layout's
+/// reserve (lir::Song::DRIVER_WRAM), the one line of the vendored text
+/// that changes, so the linker never has to find a gap for it.
+#[test]
+fn the_drivers_wram_section_is_pinned_at_the_layouts_reserve() {
+    let lir = lowered(SONG_GAME);
+    let reserve = lir
+        .memory
+        .symbol(ldh_ir::lir::Song::DRIVER_WRAM)
+        .expect("a reserve for the driver");
+    assert_eq!(reserve.bytes, ldh_ir::lir::Song::DRIVER_WRAM_BYTES);
+    let sources =
+        ldh_gb::hugedriver::sources(&lir, &[empty_art("tune"), empty_art("theme")]).unwrap();
+    let vendored = ldh_gb::hugedriver::FILES[0].1;
+    assert_eq!(vendored.matches(FLOATING).count(), 1);
+    assert_eq!(
+        sources[0].text,
+        vendored.replacen(FLOATING, &pinned_at(reserve.address), 1)
+    );
+}
+
+/// The program's own assembly labels no reserve: the driver's pinned
+/// section holds those bytes, and a `ds` there would overlap it.
+#[test]
+fn the_programs_assembly_labels_no_driver_reserve() {
+    let lir = lowered(SONG_GAME);
+    assert!(lir.memory.symbol(ldh_ir::lir::Song::DRIVER_WRAM).is_some());
+    let asm = ldh_gb::emit(&lir).unwrap();
+    let name = ldh_ir::lir::Song::DRIVER_WRAM;
+    assert!(!asm.contains(&format!("{name}:")), "{name} is labeled");
+    assert!(!asm.contains(&format!("hardware layer {name}")));
+}
+
+/// A song program whose layout holds no reserve is refused by name, not
+/// left to float the driver's section.
+#[test]
+fn a_song_program_with_no_driver_reserve_is_refused_by_name() {
+    let mut lir = lowered(SONG_GAME);
+    let name = ldh_ir::lir::Song::DRIVER_WRAM;
+    assert!(lir.memory.symbol(name).is_some());
+    lir.memory.symbols.retain(|s| s.name != name);
+    match ldh_gb::hugedriver::sources(&lir, &[empty_art("tune"), empty_art("theme")]) {
+        Err(ldh_gb::EmitError::Lir(why)) => assert!(why.contains(name), "{why}"),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// `ldh budget --wram` counts the driver once, as the layout's reserve.
+#[test]
+fn the_budget_counts_the_reserve_once() {
+    let lir = lowered(SONG_GAME);
+    assert!(lir.memory.symbol(ldh_ir::lir::Song::DRIVER_WRAM).is_some());
+    let w = ldh_gb::wram_symbols(&lir);
+    let driver: Vec<_> = w
+        .symbols
+        .iter()
+        .filter(|s| s.name == "hUGEDriver")
+        .collect();
+    assert_eq!(driver.len(), 1, "{w:#?}");
+    assert_eq!(driver[0].bytes, ldh_gb::hugedriver::WRAM_BYTES);
+}
+
+/// A song game whose state leaves WRAM0 no 100-byte gap (the RPG's case,
+/// leaf ce0yMA): $C0C6–$C100 and $CFED–$D000 are WRAM0's only free bytes.
+const FULL_WRAM0: &str = "game G { target: dmg, edition: 1 }
+song tune
+var pad: u8[180] = [for i in 0..180: 0]
+var big: u8[3800] = [for i in 0..3800: 0]
+var n: u8 = 0
+scene S {
+  loop {
+    n +%= 1
+    yield
+  }
+}
+start S
+";
+
+/// Where the `.map` puts section `name`.
+fn map_start(map: &str, name: &str) -> Option<u16> {
+    let line = map
+        .lines()
+        .map(str::trim)
+        .find(|l| l.starts_with("SECTION: $") && l.contains(&format!("[\"{name}\"]")))?;
+    u16::from_str_radix(&line["SECTION: $".len()..][..4], 16).ok()
+}
+
+#[test]
+fn a_song_game_whose_wram0_is_full_links_the_driver_at_its_reserve() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli");
+        return;
+    };
+    let d = game(
+        "full-wram0",
+        &[("full.ldh", FULL_WRAM0), ("assets/song/tune.song", TUNE)],
+    );
+    let (code, out) = ldh(&d, &bin, &["build", "full.ldh"]);
+    assert_eq!(code, Some(0), "{out}");
+    let reserve = lowered(FULL_WRAM0)
+        .memory
+        .symbol(ldh_ir::lir::Song::DRIVER_WRAM)
+        .cloned()
+        .expect("a reserve");
+    let map = std::fs::read_to_string(d.join("build/full.map")).unwrap();
+    assert_eq!(
+        map_start(&map, "Playback variables"),
+        Some(reserve.address),
+        "{map}"
+    );
+    let (r, map) = crate::cli_budget::budget_and_map(&bin, &d, "full.ldh", &[]);
+    crate::cli_budget::assert_matches_map(&r, &map, "full WRAM0");
+}

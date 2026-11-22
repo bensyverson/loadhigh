@@ -32,6 +32,50 @@ pub(crate) fn songs(p: &ast::Program) -> Vec<lir::Song> {
         .collect()
 }
 
+/// Reserves hUGEDriver's WRAM in a program with a song (06 ▸ Memory
+/// layout, Revision 1430): [`lir::Song::DRIVER_WRAM`] of
+/// [`lir::Song::DRIVER_WRAM_BYTES`] at the memory's end, past the state
+/// and before the kernels' words, on one side of WRAM's half (ldh-gb pins
+/// the driver's section there, as WRAM0 or WRAMX), and moves the end past
+/// it. The driver needs no page of its own. A reserve that leaves the
+/// stack too little room is refused as an overrun at `at`, the first
+/// song's place.
+pub(crate) fn place_driver(
+    p: &mut lir::Program,
+    profile: &ldh_target::Profile,
+    at: String,
+) -> Result<(), LowerError> {
+    if p.songs.is_empty() {
+        return Ok(());
+    }
+    let bytes = lir::Song::DRIVER_WRAM_BYTES;
+    let half = crate::statics::Pages::of(profile.ram_page, profile.wram).half;
+    let start = crate::statics::off_half(u32::from(p.memory.end), u32::from(bytes), half);
+    let limit = u32::from(profile.wram.end()) + 1 - u32::from(profile.stack_bytes);
+    if start + u32::from(bytes) > limit {
+        return Err(LowerError::Unsupported {
+            what: "a program whose state and music driver overrun WRAM".into(),
+            at,
+        });
+    }
+    p.memory.symbols.push(lir::Symbol {
+        name: lir::Song::DRIVER_WRAM.into(),
+        address: start as u16,
+        bytes,
+    });
+    p.memory.end = (start + u32::from(bytes)) as u16;
+    Ok(())
+}
+
+/// Where `p`'s first `song` is declared, as [`Model::at`] names it.
+pub(crate) fn first_at(m: &crate::model::Model<'_>) -> String {
+    m.p.assets
+        .iter()
+        .filter(|a| a.kind == ast::AssetKind::Song)
+        .min_by_key(|a| (a.origin.file, a.origin.span.start))
+        .map_or_else(String::new, |a| m.at(&a.origin))
+}
+
 /// Song `id`'s number: its place among the declared songs, from 1.
 pub(crate) fn number(p: &ast::Program, id: ast::AssetId) -> Option<usize> {
     let name = &p.assets[id.index()].name;

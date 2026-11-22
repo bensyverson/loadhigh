@@ -749,6 +749,7 @@ fn lower_once(
     };
     program.looks = crate::sprite_looks::looks(m.p, &program.memory);
     program.crossing = crate::crossing::crossing(&program, &statics);
+    crate::songs::place_driver(&mut program, profile, crate::songs::first_at(&m))?;
     crate::kernel_words::place(&mut program, profile)?;
     // The game font's glyphs are the save table's (question 996 (a)): two
     // whose codes collide would restore one as the other. The table is

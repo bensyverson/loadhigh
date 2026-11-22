@@ -14,6 +14,17 @@ pub struct Song {
 }
 
 impl Song {
+    /// The memory symbol that reserves hUGEDriver's WRAM in a program with
+    /// a song: the lowering places it, and ldh-gb pins the driver's
+    /// "Playback variables" section at its address instead of labeling it
+    /// (hugedriver.rs ▸ sources), so the layout holds the driver's bytes
+    /// and the linker never has to find a gap for them.
+    pub const DRIVER_WRAM: &'static str = "hUGEDriver";
+
+    /// The bytes of hUGEDriver's "Playback variables" section: its labels
+    /// from `order_cnt` to `end_zero`.
+    pub const DRIVER_WRAM_BYTES: u16 = 100;
+
     /// The label hUGEDriver's `hUGE_init` takes for song `name`, which
     /// scopes every other label of its source: `song_NAME`, as gbcli's
     /// `build` names a song file's (a LoadHigh name is already a symbol).
