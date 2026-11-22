@@ -73,6 +73,7 @@ mod map_banks;
 mod maps;
 mod min_max_ticks;
 mod music_rom;
+mod never_live_kills;
 mod opt_peep;
 mod parts_banks;
 mod phase4_kill;

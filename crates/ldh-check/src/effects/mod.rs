@@ -27,6 +27,7 @@ mod local;
 mod loop_bound;
 mod moves;
 mod names;
+mod never_waits;
 mod off_trail;
 mod paths;
 mod pool_kills;
@@ -102,6 +103,7 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
         unplaced_fns: reach::unplaced_fns(&bodies, &locals, &calls),
         calls,
         strays: strays::by_callee(program, &test_locals),
+        param_defaults: env.starts.param_defaults(),
         tests: &tests,
         test_locals: &test_locals,
     };

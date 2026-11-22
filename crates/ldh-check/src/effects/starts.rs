@@ -190,6 +190,18 @@ impl<'a> Starts<'a> {
         self.spawnable.get(word).map_or(&[], Vec::as_slice)
     }
 
+    /// The body keys of the parameters' defaults: an argument of every
+    /// call that leaves one out, where a proc is refused even as the whole
+    /// default (decl_calls.rs).
+    pub fn param_defaults(&self) -> HashSet<NodeKey> {
+        self.defaults
+            .list
+            .iter()
+            .filter(|d| matches!(d.of, Of::Param { .. }))
+            .map(|d| NodeKey::of(d.file, d.expr))
+            .collect()
+    }
+
     /// The actor kinds, in file and source order, each with its file and
     /// fields.
     pub fn kinds(&self) -> impl Iterator<Item = (&'a str, usize, &[KindField<'a>])> + '_ {

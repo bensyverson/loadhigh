@@ -39,6 +39,9 @@ pub(crate) struct Context<'c, 'a> {
     /// each shape once (strays.rs). The call list below holds no body's
     /// only, so a rule that needs every call of a callable reads these too.
     pub strays: HashMap<&'a str, Vec<strays::Stray>>,
+    /// The bodies of the parameters' defaults, by key (starts.rs ▸
+    /// param_defaults).
+    pub param_defaults: HashSet<crate::program::NodeKey>,
     /// Each test's statements as a body, and their walk (body.rs ▸ tests),
     /// which no rule but `check_tests` and the task conversion reads.
     pub tests: &'c [Body<'a>],
@@ -113,7 +116,7 @@ impl<'a> Context<'_, 'a> {
     }
 
     /// Every call of callable `name` in a test, with its test.
-    fn test_calls_of(&self, name: &str) -> impl Iterator<Item = (&Body<'a>, &Call<'a>)> {
+    pub(super) fn test_calls_of(&self, name: &str) -> impl Iterator<Item = (&Body<'a>, &Call<'a>)> {
         self.tests
             .iter()
             .zip(self.test_locals)
@@ -140,7 +143,7 @@ pub(crate) fn check(ctx: &Context<'_, '_>, cycles: &[(usize, usize)]) -> Vec<Dia
         let local = &ctx.locals[i];
         match body.kind {
             BodyKind::Task if ctx.never_waits(body.name) => {
-                out.push(task_never_waits(ctx, body));
+                out.push(super::never_waits::task_never_waits(ctx, body));
             }
             BodyKind::Proc => out.extend(callable_waits(ctx, body, local, Waiter::Proc)),
             BodyKind::Fn => {
@@ -234,44 +237,8 @@ fn name_range(b: &Body<'_>) -> (usize, usize) {
     (start, start + len)
 }
 
-fn task_never_waits(ctx: &Context<'_, '_>, body: &Body<'_>) -> Diagnostic {
-    let (start, end) = body.head;
-    let mut d = body.diagnostic(Code::TaskNeverWaits, start, end, &[("task", body.name)]);
-    if let Some(stray) = ctx.strays_of(body.name).find(|s| !s.proc_may_stand()) {
-        // A call no body holds where a proc cannot stand (strays.rs) makes
-        // the conversion introduce D-PROC-IN-EXPRESSION there (leaf
-        // `yBwCvW`), so the remedy asks for the move instead and no fix is
-        // offered. A test's statement or a scene's field default's whole
-        // value may hold a proc, so it withholds nothing (review rv240).
-        d.message.push_str(&format!(
-            "; not fixable: {}() is called in {}",
-            body.name,
-            stray.place()
-        ));
-        return d.with_remedy(format!(
-            "move the call {}, then declare it proc and call it without await",
-            stray.out_of()
-        ));
-    }
-    d = d
-        .with_fix(body.parse.span(start, end), "task", "proc")
-        .expect("a task keyword");
-    // A test's `await` goes with the body's: on the proc it would be
-    // D-AWAIT-NOT-TASK (review rv242 F1).
-    for (b, call) in ctx.calls_of(body.name).chain(ctx.test_calls_of(body.name)) {
-        if let Some((kw, _)) = call.await_kw {
-            let to = callee_start(call.node);
-            let old = &b.parse.source()[kw..to];
-            d = d
-                .with_fix(b.parse.span(kw, to), old, "")
-                .expect("an await before its callee");
-        }
-    }
-    d
-}
-
 /// Where a call's callee starts.
-fn callee_start(n: Node<'_>) -> usize {
+pub(super) fn callee_start(n: Node<'_>) -> usize {
     n.children().next().map_or(n.range().0, |c| c.range().0)
 }
 

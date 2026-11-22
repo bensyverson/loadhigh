@@ -10,7 +10,7 @@
 //! call of a callable reads them here: D-VARIABLE-FONT-NO-WAIT's proc half
 //! (`fontwait.rs ▸ can_be_a_proc`), its proc remedy, and D-PROC-WAITS's
 //! (`proc_task.rs ▸ calls_that_cannot_await`), and the fixes of
-//! D-TASK-NEVER-WAITS and D-FN-IMPURE (callables.rs).
+//! D-TASK-NEVER-WAITS (never_waits.rs) and D-FN-IMPURE (callables.rs).
 //!
 //! None of these places may await, so a call there withholds each task fix.
 //! Whether it may stand as a proc's depends on where in the place it

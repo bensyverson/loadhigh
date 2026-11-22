@@ -37,6 +37,15 @@ pub(crate) fn never_live(m: &Model<'_>, ty: &ast::Type) -> bool {
     }
 }
 
+/// Whether `ty` is a reference to a protocol no kind conforms to, optional
+/// or not: no value of it is ever live, so a `kill` of one kills nothing.
+pub(crate) fn never_live_ref(m: &Model<'_>, ty: &ast::Type) -> bool {
+    match ty {
+        ast::Type::Protocol(p) => conformers(m, *p).is_empty(),
+        _ => never_live(m, ty),
+    }
+}
+
 /// Whether a test of `pattern` can never pass, so an arm or clause of it is
 /// never taken: a constant, member or row pattern against a never-live
 /// optional, whose only value is `none`, and `none` matches none of them

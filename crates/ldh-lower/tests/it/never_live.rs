@@ -142,6 +142,46 @@ fn a_field_through_such_a_binders_value_refuses_by_name() {
     );
 }
 
+/// A `kill` of such a binder's value, directly or through a proc's
+/// parameter, kills nothing: the value is `none`, the interpreter stops at
+/// its dead-actor check, and the ROM, which makes no debug checks, does
+/// nothing (patterns.md Errata 162; leaf `hOdqLS`). Through the parameter
+/// the kill-pending bit was set in the byte at the address of a `none`
+/// reference, $0000.
+#[test]
+fn a_kill_of_such_a_binders_value_kills_nothing() {
+    let binder = lowered(&format!(
+        "{HEAD}{UNION}scene S {{\n  match u {{\n    .A(q) => {{ kill q }}\n    .B(n) => {{ seen = 9 }}\n  }}\n  loop {{ yield }}\n}}\nstart S\n"
+    ));
+    assert!(!kills(&binder), "a kill through the binder is lowered");
+    assert!(stores(&binder, 9), "the `.B` arm is lowered");
+    let param = lowered(&format!(
+        "{HEAD}{UNION}proc k(p: P) {{\n  kill p\n}}\nscene S {{\n  if let .A(q) = u {{ k(q) }}\n  loop {{ yield }}\n}}\nstart S\n"
+    ));
+    assert!(!kills(&param), "a kill through a parameter is lowered");
+}
+
+/// Whether any block of the program or of a routine sets an actor's
+/// kill-pending bit (`or $40`, kills.rs).
+fn kills(p: &ldh_ir::lir::Program) -> bool {
+    p.scripts
+        .iter()
+        .map(|s| &s.blocks)
+        .chain(p.routines.iter().map(|r| &r.blocks))
+        .flatten()
+        .flat_map(|b| &b.ops)
+        .any(|op| {
+            matches!(
+                op,
+                Op::Bin {
+                    op: ldh_ir::lir::Arith::Or,
+                    b: Operand::Imm { value: 0x40, .. },
+                    ..
+                }
+            )
+        })
+}
+
 /// Whether any block of the program or of a routine stores the immediate
 /// `value` to a place (not to a temporary).
 fn stores(p: &ldh_ir::lir::Program, value: i64) -> bool {

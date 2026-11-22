@@ -3,7 +3,7 @@
 //! the interpreter, as rv113_probes.rs does. Each probe asserts what the
 //! language requires, so a red probe is a finding.
 
-use ldh_ir::Input;
+use ldh_ir::{Input, TraceRecord};
 use ldh_oracle::compare;
 use ldh_oracle::gbcli::{Plan, Serve, Symbols, run_rom};
 
@@ -25,9 +25,48 @@ enum Outcome {
     Compared(String),
 }
 
+/// A probe program built and run on the ROM: its records, the case the
+/// interpreter runs, and the plan whose scope the two are compared over.
+struct OnRom {
+    records: Vec<TraceRecord>,
+    case: Case,
+    plan: Plan,
+}
+
 fn run(name: &str, source: &str, input: &str) -> Outcome {
+    let r = match on_rom(name, source, input) {
+        Ok(r) => r,
+        Err(o) => return o,
+    };
+    let v = compare(
+        &interpret(&r.case, source),
+        &r.records,
+        &r.plan.scope(),
+        "rom",
+    );
+    assert!(v.fields > 0, "{name}: nothing compared");
+    Outcome::Compared(if v.agrees() {
+        String::new()
+    } else {
+        v.to_string()
+    })
+}
+
+/// The ROM's records of a probe program the lowering and the emitter
+/// accept, compared with nothing: for the ticks past an interpreter's
+/// debug-check stop, where the ROM, which makes no debug checks, runs on.
+/// None without gbcli or RGBDS.
+pub fn rom_records(name: &str, source: &str, input: &str) -> Option<Vec<TraceRecord>> {
+    match on_rom(name, source, input) {
+        Ok(r) => Some(r.records),
+        Err(Outcome::Skipped) => None,
+        Err(o) => panic!("{name}: {o:?}"),
+    }
+}
+
+fn on_rom(name: &str, source: &str, input: &str) -> Result<OnRom, Outcome> {
     let Some(bin) = gbcli() else {
-        return Outcome::Skipped;
+        return Err(Outcome::Skipped);
     };
     let file = format!("{name}.ldh");
     let parses = vec![ldh_syntax::check(&file, source)];
@@ -46,16 +85,16 @@ fn run(name: &str, source: &str, input: &str) -> Outcome {
     assert!(errs.is_empty(), "{name}: checker errors {errs:?}");
     let lir = match ldh_lower::lower(&checked) {
         Ok(l) => crate::built_roms::optimized(l),
-        Err(e) => return Outcome::Unlowered(e.to_string()),
+        Err(e) => return Err(Outcome::Unlowered(e.to_string())),
     };
     let asm = match ldh_gb::emit(&lir) {
         Ok(a) => a,
-        Err(e) => return Outcome::Unemitted(e.to_string()),
+        Err(e) => return Err(Outcome::Unemitted(e.to_string())),
     };
     let layout = ldh_lower::layout_map(&lir);
     let work = workdir("rv114", name);
     let Some(rom) = build(&bin, &work, name, &asm) else {
-        return Outcome::Skipped;
+        return Err(Outcome::Skipped);
     };
     let sym = std::fs::read_to_string(rom.with_extension("sym")).expect("the ROM's .sym");
     let plan = Plan::new(&layout, &Symbols::parse(&sym)).expect("the lowered layout");
@@ -64,20 +103,18 @@ fn run(name: &str, source: &str, input: &str) -> Outcome {
         Serve::start(&bin, &work, Some((&format!("rv114-{name}"), &rom))).expect("gbcli serve");
     let records = match run_rom(&mut serve, &plan, &input) {
         Ok(r) => r,
-        Err(e) => return Outcome::Compared(format!("the ROM did not run: {e}")),
+        Err(e) => return Err(Outcome::Compared(format!("the ROM did not run: {e}"))),
     };
-    let c = Case {
+    let case = Case {
         name: name.into(),
         program: name.into(),
         input,
         layout,
     };
-    let v = compare(&interpret(&c, source), &records, &plan.scope(), "rom");
-    assert!(v.fields > 0, "{name}: nothing compared");
-    Outcome::Compared(if v.agrees() {
-        String::new()
-    } else {
-        v.to_string()
+    Ok(OnRom {
+        records,
+        case,
+        plan,
     })
 }
 
