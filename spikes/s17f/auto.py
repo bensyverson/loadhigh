@@ -24,6 +24,7 @@ import wav_probe  # noqa: E402
 GB = os.environ.get("LDH_GBCLI", os.path.join(ROOT, "..", "gbcli", "target-p9", "debug", "gbcli"))
 OUT = os.path.join(ROOT, "local", "s17f")
 STEPS = [(d, p) for d in (14, 15, 16) for p in range(4)]
+WORK = [0, 10, 20, 30, 36, 40, 44, 46, 48, 50, 52, 54]
 
 
 def segments(samples, rate, frame=0.02, quiet_db=-45.0, min_gap=0.03, min_len=0.5):
@@ -51,6 +52,9 @@ def segments(samples, rate, frame=0.02, quiet_db=-45.0, min_gap=0.03, min_len=0.
     return out
 
 
+WORKTAKE = "--work" in sys.argv
+
+
 def report(path):
     samples, rate = wav_probe.read_wav(path)
     segs = segments(samples, rate)
@@ -59,11 +63,13 @@ def report(path):
         w = wav_probe.select(samples, rate, a + 0.3, min(1.0, b - a - 0.4))
         buzz = wav_probe.buzz_db(w, rate, 257.0)
         d, p = STEPS[k % 12]
-        print(f"  segment {k:2d} {a:6.2f}-{b:6.2f} s  (step {k % 12}: delay {d} pad {p}?)  buzz {buzz:+6.1f} dB")
+        what = f"work {WORK[k % 12]:2d} units ({16 * WORK[k % 12]} T)?" if WORKTAKE else f"delay {d} pad {p}?"
+        print(f"  segment {k:2d} {a:6.2f}-{b:6.2f} s  (step {k % 12}: {what})  buzz {buzz:+6.1f} dB")
 
 
 def main(argv):
     os.makedirs(OUT, exist_ok=True)
+    argv = [a for a in argv if a != "--work"]
     if argv[:1] == ["--take"]:
         hp = os.path.join(OUT, "take-hp.wav")
         src = argv[1]
@@ -75,7 +81,7 @@ def main(argv):
     subprocess.run([GB, "build", HERE], cwd=ROOT, capture_output=True, check=True)
     rom = os.path.join(HERE, "build", "s17f.gb")
     subprocess.run([GB, "run", rom, "--session", f"s17fauto-{os.getpid()}", "--from", "boot",
-                    "--patch", "RunSample=$01", "--patch", "RunAuto=$01", "--patch", "RunDelay=$0F",
+                    "--patch", "RunSample=$01", "--patch", f"RunAuto=${2 if WORKTAKE else 1:02X}", "--patch", "RunDelay=$0F",
                     "--patch", "RunPad=$02", "--frames", "1700",
                     "--wav", os.path.join(OUT, "auto.wav"), "--channels", "each"],
                    cwd=ROOT, capture_output=True, check=True)

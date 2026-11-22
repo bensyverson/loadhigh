@@ -63,15 +63,35 @@ timer's phase does not depend on what the boot left.
 - **The cost.** The stream's own work is about 62 T a byte (6%): wake and nops 6 T on
   average, `ld a,[hl+]` 8, the write 8, clear the flag 16, set TMA 20, and the slice's
   `jr` back. The block's last slice carries the pointer wrap (88 T more), and is the
-  tightest. **A slice has about 830 T for the app's work, 740 T in the last** (the
-  largest busy loop that still streams all 16 bytes is 52 units of 16 T; at 53 the
-  last slice overruns the 1,008 T period) [V: `calibrate.py` with RunWork]. The test
-  harness's own work-loop setup is 36 T of that, so the app's share is a little more.
+  tightest. **A slice has about 780 T for the app's work** with the current ROM: the
+  stream reads −57.5 dB (clean) for 0 to 49 units of 16 T, −46.6 dB at 50 and
+  −21 dB at 51, a sharp cliff where the block's last slice overruns the 1,008 T
+  period [V: `gbcli run` with RunWork 0..51 and `wav_probe.buzz_db`, as `audio.py`].
+  (A first measurement said 52 units; that ROM lacked the `RunAuto` test in the last
+  slice, 36 T. The calibration's 16-of-16 readback cannot see the marginal case at 50.
+  The test harness's own work-loop setup, 36 T, is inside the 780 T.) The limit is
+  the last slice, so a cheaper wrap raises it.
+
+## Step 3: Ben's DMG agrees with SameBoy
+
+Four recordings of `spikes/s17f/dmg_roms.py`'s ROMs [V: `python3 -B -I spikes/s17f/auto.py
+--take local/s17f/dmg/261012_0032-1-auto.wav`, and `wav_probe.buzz_db` at 257.0 Hz]:
+
+- **The calibration take** (12 settings, 2 s each): **only step 6 (RunDelay 15, RunPad 2)
+  is clean on the DMG, −52.7 and −52.8 dB in its two passes; the other eleven read −34.5
+  dB**, as in SameBoy (−52.9 and −35.7). The setting SameBoy found is the DMG's.
+- **The sine stream:** −52 to −54 dB over 17 s, the ideal's floor (−52.0). Ben: it sounds perfect.
+- **The chord pad stream:** its level follows the pad's content (−20 to −47 dB), as the
+  ideal does; Ben: it sounds perfect.
+- **The sine with 800 T of work a slice: −47 dB on the DMG, −46.6 dB in SameBoy** with the
+  same ROM: the cliff above, audible. I first reported this as a DMG-versus-SameBoy
+  difference; it was not, the SameBoy figure I compared with was from an earlier ROM.
+
+So nothing in S17d, S17e or S17f has differed between the emulator and the DMG.
 
 ## Next
 
-Step 3: Ben's DMG, with `spikes/s17f/dmg_roms.py`'s four ROMs: an auto-calibration
-take (the 12 neighboring settings, 2 s each, so the DMG's best setting shows in one
-recording even if the halt wake differs from SameBoy's by a few T), the sine, the sine
-under 800 T of work a slice, and the pad. Then a pitch whose byte period is not
-1,020 T (a different alternation of the timer's reload).
+Other units (Ben has some): the calibration take on each, to see whether the landing
+phase is the same across DMGs. Then a pitch whose byte period is not 1,020 T, a
+cheaper wrap in the last slice, and the app's slice scheduler (what the sequencer, the
+VBlank work and one bake step cost in slices).

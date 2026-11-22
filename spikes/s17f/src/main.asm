@@ -22,6 +22,7 @@
 ;   RunPad    4 T a unit (0..3) added to that
 ;   RunWork   16 T a unit of busy work in every slice
 ;   RunSample 0 the chord pad, 1 the sine
+;   RunAuto   2: a work take: AutoWork's 12 levels at RunDelay and RunPad, RunAutoBlocks blocks each
 ;   RunAuto   1: a calibration take: AutoTable's 12 settings, RunAutoBlocks blocks each
 ;             (a short silence between them: the DAC is off while the table reloads)
 ; The first two align the writes with the channel's fetch; the search is
@@ -76,6 +77,9 @@ AutoTable:
     db 14, 0, 14, 1, 14, 2, 14, 3
     db 15, 0, 15, 1, 15, 2, 15, 3
     db 16, 0, 16, 1, 16, 2, 16, 3
+; RunAuto 2: the work (16 T units) for each step, at RunDelay and RunPad
+AutoWork:
+    db 0, 10, 20, 30, 36, 40, 44, 46, 48, 50, 52, 54
 DEF AUTO_STEPS EQU 12
 
 SECTION "Vars", WRAM0[$C000]
@@ -89,6 +93,7 @@ wCombo:      ds 1
 wLeft:       ds 2
 wDelay:      ds 1
 wPad:        ds 1
+wWork:       ds 1
 
 SECTION "Start", ROM0
 
@@ -121,7 +126,7 @@ Slice\1:
     ldh [rIF], a               ; clear the timer flag before the next HALT
     ld a, \3
     ldh [rTMA], a
-    ld a, [RunWork]
+    ld a, [wWork]
     ld b, a
     or a
     jr z, .idle\@
@@ -140,6 +145,8 @@ Start:
     ld [wDelay], a
     ld a, [RunPad]
     ld [wPad], a
+    ld a, [RunWork]
+    ld [wWork], a
     ld a, [RunAuto]
     or a
     jr z, .manual
@@ -164,6 +171,11 @@ Start:
     xor a
 .inrange:
     ld [wCombo], a
+    ld c, a
+    ld a, [RunAuto]
+    cp 2
+    jr z, .workSteps
+    ld a, c
     add a, a
     ld e, a
     ld d, 0
@@ -173,6 +185,15 @@ Start:
     ld [wDelay], a
     ld a, [hl]
     ld [wPad], a
+    jr .stepped
+.workSteps:
+    ld e, c
+    ld d, 0
+    ld hl, AutoWork
+    add hl, de
+    ld a, [hl]
+    ld [wWork], a
+.stepped:
     ld a, [RunAutoBlocks]
     ld [wLeft], a
     ld a, [RunAutoBlocks + 1]
