@@ -456,7 +456,8 @@ pub(crate) fn embed(a: &mut Asm, file: &str) {
 /// switched nothing changes for a call or a resume (patterns.md Errata
 /// 44); ROM0 keeps the hardware layer and the generated walks. A banked
 /// program emits them here too, so the register tracker reads the same
-/// sections, and then moves each to its planned place (banks.rs ▸ place).
+/// sections, and then moves each to its planned place (banks.rs ▸ place),
+/// each scene's walk to its scene's bank (Errata 431).
 const SCRIPT_BANK: &str = rom0::BANK1;
 
 /// The first byte of WRAMX: without rgblink's `-w`, WRAM0 is `$C000–$CFFF`
@@ -554,7 +555,13 @@ fn code(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
     lifecycle::program_init(a, p);
     for (si, s) in p.scenes.iter().enumerate() {
         let (f, line) = owner_origin(ScriptOwner::Scene(si));
-        a.section(&f, line, &format!("{} walk", s.name), "ROM0");
+        // A banked game's walk goes to its scene's bank (Errata 431):
+        // `TickScene` enters it only while the scene is current.
+        a.unit_section(
+            (&f, line, &format!("{} walk", s.name)),
+            "ROM0",
+            Unit::Walk(si),
+        );
         lifecycle::tick(a, p, si);
         walk::scene_walks(a, p, si)?;
         lifecycle::phase4(a, p, si)?;

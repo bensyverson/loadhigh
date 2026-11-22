@@ -119,8 +119,8 @@ fn a_scripts_scenes_are_its_owners() {
     );
 }
 
-/// The measuring assembly gives each script, routine and table a section
-/// of its own, floats every one in ROMX, and calls every routine through
+/// The measuring assembly gives each script, routine, table and scene
+/// walk (Errata 431) a section of its own, floats every one in ROMX, and calls every routine through
 /// its trampoline; the unbanked assembly has none of the banking words.
 #[test]
 fn the_measuring_assembly_floats_each_unit_alone() {
@@ -129,7 +129,7 @@ fn the_measuring_assembly_floats_each_unit_alone() {
     let units: Vec<Unit> = banked.units.iter().map(|(_, u)| *u).collect();
     assert_eq!(
         units.len(),
-        p.scripts.len() + p.routines.len() + p.tables.len()
+        p.scripts.len() + p.routines.len() + p.tables.len() + p.scenes.len()
     );
     for (name, _) in &banked.units {
         let line = banked
@@ -264,7 +264,8 @@ fn a_scenes_scripts_past_a_bank_are_an_overflow() {
     };
     let e = ldh_gb::plan_banks(&p, &banked, &map(&banked, size)).unwrap_err();
     assert_eq!(e.bank, 1);
-    assert_eq!(e.over, 2 * 9_000 - BANK_BYTES);
+    // One's walk (10 bytes) shares its bank (Errata 431).
+    assert_eq!(e.over, 2 * 9_000 + 10 - BANK_BYTES);
     assert_eq!(e.group, "One");
     let names: Vec<&str> = e.contents.iter().map(|(n, _)| n.as_str()).collect();
     assert!(

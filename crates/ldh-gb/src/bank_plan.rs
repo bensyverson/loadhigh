@@ -4,8 +4,10 @@
 //! sections, then the routines a tick calls most (a routine's call sites
 //! in the program's own code, weighted through the routines that call it,
 //! decide against their size), then scripts shared by scenes while it has
-//! room; each scene family's scripts, with the tables only they read,
-//! first-fit largest first into the switchable banks; then the maps, each
+//! room; each scene family's scripts and its scenes' walks, with the
+//! tables only they read, first-fit largest first into the switchable
+//! banks; hUGEDriver's code and the songs as one group where they fit one
+//! bank (patterns.md Errata 431); then the maps, each
 //! `bank NAME` group whole, first-fit largest first (patterns.md Errata
 //! 169); the other tables first-fit; each parted sprite's store first-fit
 //! largest first (Errata 204).
@@ -166,6 +168,8 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             Unit::Table(n) => format!("Table{n}"),
             Unit::Map(h) => format!("map {}", p.maps[h].name),
             Unit::PartsStore(i) => format!("parts store {i}"),
+            Unit::Walk(si) => format!("{} walk", p.scenes[si].name),
+            Unit::Music => "music".to_owned(),
         }
     };
 
@@ -187,6 +191,46 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             }
         }
     }
+    // A source beside the assembly (hUGEDriver's code, "Sound Driver") is
+    // no section the assembly declares, so the measuring build left it
+    // where its own text puts it: one it linked in ROM0 stays there, but
+    // the driver's code where it shares a bank with the songs (below).
+    let declared: BTreeSet<&str> = banked
+        .asm
+        .lines()
+        .filter(|l| l.starts_with("SECTION "))
+        .filter_map(|l| l.split('"').nth(1))
+        .collect();
+    let mut driver = None;
+    for (name, bytes) in crate::banks::rom0_sections(map) {
+        if declared.contains(name.as_str()) {
+            continue;
+        }
+        if name == crate::hugedriver::CODE_SECTION {
+            driver = Some(bytes);
+        }
+        fixed.push((name, bytes));
+    }
+    // The driver runs only with a song's bank mapped (music.rs ▸
+    // MusicStart, MusicTick), so its code and every song's data share one
+    // bank where they fit one, and ROM0 holds none of it (Errata 431).
+    let music = driver.filter(|_| !p.songs.is_empty()).and_then(|code| {
+        let songs: Option<u32> = p
+            .songs
+            .iter()
+            .map(|s| {
+                sizes
+                    .get(&ldh_ir::lir::Song::data_section_of(&s.name))
+                    .copied()
+            })
+            .sum();
+        songs
+            .map(|songs| code + songs)
+            .filter(|&bytes| bytes <= BANK_BYTES)
+    });
+    if music.is_some() {
+        fixed.retain(|(name, _)| name != crate::hugedriver::CODE_SECTION);
+    }
     // Each routine needs ROM0 bytes wherever it goes: its own there, or
     // its trampoline's beside a bank; the least of the two is reserved
     // now (a routine smaller than a trampoline never needs one; rv160 S1).
@@ -205,7 +249,7 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             bank: 0,
             over: rom0_fixed - BANK_BYTES,
             contents,
-            group: "the hardware layer and the walks".to_owned(),
+            group: "the hardware layer and the actors' walks".to_owned(),
         });
     }
     let mut rom0_free = BANK_BYTES - rom0_fixed;
@@ -277,8 +321,24 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
         }
     }
 
-    // Each family's scripts, as one bucket, first-fit largest first.
+    // Each family's scripts and its scenes' walks, as one bucket, first-fit
+    // largest first. Every family has one: a scene's walk goes to its
+    // bank whether or not a script does (Errata 431).
     let mut buckets: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for si in 0..p.scenes.len() {
+        buckets.entry(families.root(si)).or_default();
+    }
+    let walks_of = |families: &mut Families, root: usize| -> Vec<Unit> {
+        (0..p.scenes.len())
+            .filter(|&si| families.root(si) == root)
+            .map(Unit::Walk)
+            .filter(|u| unit_of.values().any(|v| v == u))
+            .collect()
+    };
+    let family_walks: BTreeMap<usize, Vec<Unit>> = buckets
+        .keys()
+        .map(|&root| (root, walks_of(&mut families, root)))
+        .collect();
     for (s, runs_in) in scenes.iter().enumerate() {
         if places.contains_key(&Unit::Script(s)) {
             continue;
@@ -320,8 +380,15 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             own_tables.entry(root).or_default().push(n);
         }
     }
-    let script_bytes =
-        |root: usize| -> u32 { buckets[&root].iter().map(|&s| size(Unit::Script(s))).sum() };
+    // The units that must share the family's bank: its scripts and walks.
+    let members = |root: usize| -> Vec<Unit> {
+        buckets[&root]
+            .iter()
+            .map(|&s| Unit::Script(s))
+            .chain(family_walks[&root].iter().copied())
+            .collect()
+    };
+    let script_bytes = |root: usize| -> u32 { members(root).into_iter().map(size).sum() };
     let table_bytes = |root: usize| -> u32 {
         own_tables
             .get(&root)
@@ -347,17 +414,17 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
         };
         let bank = banks.fit(None, &label, bytes).map_err(|mut e| {
             e.contents = largest(
-                buckets[&root]
-                    .iter()
-                    .map(|&s| (name_of(Unit::Script(s)), size(Unit::Script(s))))
+                members(root)
+                    .into_iter()
+                    .map(|u| (name_of(u), size(u)))
                     .collect(),
             );
             e.group = p.scenes[root].name.clone();
             e
         })?;
         family_bank.insert(root, bank);
-        for &s in &buckets[&root] {
-            places.insert(Unit::Script(s), Place::Bank(bank));
+        for u in members(root) {
+            places.insert(u, Place::Bank(bank));
         }
         if bytes == whole {
             for &n in own_tables.get(&root).into_iter().flatten() {
@@ -372,6 +439,12 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             family_bank.get(&root).copied().unwrap_or(first_bank)
         })
         .collect();
+
+    // The driver and the songs, as one group, where they share a bank.
+    if let Some(bytes) = music {
+        let bank = banks.fit(None, &name_of(Unit::Music), bytes)?;
+        places.insert(Unit::Music, Place::Bank(bank));
+    }
 
     // Maps (question 753 (a); patterns.md Errata 169): each `bank NAME`
     // group whole, and each map naming none alone, first-fit largest

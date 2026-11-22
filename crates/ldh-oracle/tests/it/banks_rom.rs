@@ -272,5 +272,11 @@ fn a_game_past_64_kb_builds_banked_and_agrees_with_the_interpreter() {
     }
     let banks: std::collections::BTreeSet<u16> = plan.scene_banks.iter().copied().collect();
     assert_eq!(banks.len(), 9, "{plan:?}");
+    // Each scene's walk is in its scene's bank (Errata 431), so every
+    // tick below enters a walk in a switchable bank.
+    for (si, &b) in plan.scene_banks.iter().enumerate() {
+        assert_eq!(plan.place(Unit::Walk(si)), Place::Bank(b), "{plan:?}");
+        assert_eq!(bank_of(&rom, &format!("Tick_{si}")), Some(b), "Tick_{si}");
+    }
     agrees(&bin, &work, "big", &source, &lir, &rom, 60);
 }

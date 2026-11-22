@@ -27,6 +27,7 @@ mod cli_trace_unions_bands;
 mod cli_warnings;
 mod dead_kinds;
 mod dmg_override_shades;
+mod driver_banks;
 mod fixtures;
 mod fmt_writes;
 mod font_missing_glyph;

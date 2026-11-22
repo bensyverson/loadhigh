@@ -64,7 +64,10 @@ pub(crate) fn build(
         Err(o) => return Ok(Banked::Overflow(overflow(at, &o))),
     };
     let asm = ldh_gb::emit_banked(lir, &plan).map_err(|e| crate::build::emit_error(path, e))?;
-    let made = ldh_gbcli::build_asm_with(gbcli, &work.join("banked"), &asm, sources, rom);
+    // The driver's code and the songs pinned where the plan put them.
+    let sources = ldh_gb::hugedriver::placed_sources(lir, sources, &plan)
+        .map_err(|e| crate::build::emit_error(path, e))?;
+    let made = ldh_gbcli::build_asm_with(gbcli, &work.join("banked"), &asm, &sources, rom);
     Ok(Banked::Built(Box::new(made), asm))
 }
 
@@ -87,7 +90,7 @@ fn overflow(at: &ManifestAt, o: &ldh_gb::RomOverflow) -> CliError {
     let message = ldh_diag::fill(template, &args).unwrap_or_else(|_| template.to_owned());
     // A map group's group is `bank NAME` or `map NAME` (bank_plan.rs).
     let remedy = if o.bank == 0 {
-        "ROM0 holds the hardware layer, every scene's walks and the data the backend does not bank (map descriptors, text, sprite tiles): shrink the largest".to_owned()
+        "ROM0 holds the hardware layer, the actors' walks and the data the backend does not bank (map descriptors, text, sprite tiles): shrink the largest".to_owned()
     } else if let Some(name) = o.group.strip_prefix("bank ") {
         format!(
             "the maps naming bank {name} share one 16 KB bank: name another bank for some of them"
@@ -96,7 +99,7 @@ fn overflow(at: &ManifestAt, o: &ldh_gb::RomOverflow) -> CliError {
         format!("{} is bigger than one 16 KB bank: split it", o.group)
     } else {
         format!(
-            "the scripts that run in {} share one bank: move code into procs, which the plan places apart, or split the scene",
+            "the scripts that run in {}, with its walk, share one bank: move code into procs, which the plan places apart, or split the scene",
             o.group
         )
     };

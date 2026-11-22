@@ -109,7 +109,17 @@ pub(crate) fn budget_and_map(
     );
     let v = json(&o);
     assert_eq!(v["ok"], true, "{v}");
-    let rom = scratch(&format!("built-{}", path.replace('/', "-")));
+    // Named by the game's folder too: tests running at once that each
+    // build a `g.ldh` of their own shared one folder, and one read
+    // another's map.
+    let folder: Vec<_> = dir.iter().rev().take(2).collect();
+    let folder = folder
+        .iter()
+        .rev()
+        .map(|c| c.to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("-");
+    let rom = scratch(&format!("built-{folder}-{}", path.replace('/', "-")));
     let rom = rom.join("g.gb");
     let mut args = vec!["build", path, "--out", rom.to_str().unwrap()];
     args.extend_from_slice(extra);

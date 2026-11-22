@@ -15,11 +15,15 @@
 //! changes, so the linker never has to find a gap for it (a full WRAM0
 //! left none in the RPG). `ldh budget` counts the reserve as the
 //! `hUGEDriver` contributor (wram.rs). Its code is a `ROM0` section
-//! ("Sound Driver"), each song's data a `ROMX` one.
+//! ("Sound Driver"), each song's data a `ROMX` one. In a banked game the
+//! code and every song's data share one bank where they fit one
+//! ([`placed_sources`]; patterns.md Errata 431): the driver runs only
+//! with a song's bank mapped, so ROM0 need not hold it.
 
 use ldh_ir::lir::{AsmSource, Program, Song, SongArt};
 
 use crate::Rom0Overflow;
+use crate::banks::{BankPlan, Place, Unit};
 
 use crate::EmitError;
 
@@ -43,6 +47,11 @@ pub const FILES: [(&str, &str); 4] = [
         include_str!("hugedriver/hardware.inc"),
     ),
 ];
+
+/// The driver's code section in the vendored source, `ROM0` as vendored;
+/// a banked game's plan may give it a bank beside the songs
+/// ([`placed_sources`]).
+pub const CODE_SECTION: &str = "Sound Driver";
 
 /// The driver's start: `hl` holds a song's descriptor
 /// ([`ldh_ir::lir::Song::descriptor`]). It zeroes the mute mask; it must
@@ -118,11 +127,58 @@ pub fn sources(p: &Program, songs: &[SongArt]) -> Result<Vec<AsmSource>, EmitErr
             .find(|a| a.name == song.name)
             .ok_or_else(|| EmitError::Lir(format!("song {} has no converted source", song.name)))?;
         out.push(AsmSource {
-            path: format!("src/song_{}_{}.asm", index + 1, song.name),
+            path: song_path(index, &song.name),
             text: art.asm.clone(),
         });
     }
     Ok(out)
+}
+
+/// `sources` (from [`sources`]) for the build of `p` that `plan` places:
+/// where the plan gives the driver and the songs one bank
+/// ([`Unit::Music`]; patterns.md Errata 431), the driver's code section
+/// and each song's data section pinned to it, one line of each file;
+/// else as they were. A file without its one section line is refused.
+pub fn placed_sources(
+    p: &Program,
+    sources: &[AsmSource],
+    plan: &BankPlan,
+) -> Result<Vec<AsmSource>, EmitError> {
+    let Place::Bank(bank) = plan.place(Unit::Music) else {
+        return Ok(sources.to_vec());
+    };
+    let pin = |text: &str, section: &str, kind: &str| -> Result<String, EmitError> {
+        let line = format!("SECTION \"{section}\", {kind}\n");
+        if text.matches(&line).count() != 1 {
+            return Err(EmitError::Lir(format!(
+                "no one `{}` line to pin to bank {bank}",
+                line.trim_end()
+            )));
+        }
+        let pinned = format!("SECTION \"{section}\", ROMX, BANK[{bank}]\n");
+        Ok(text.replacen(&line, &pinned, 1))
+    };
+    let mut out = sources.to_vec();
+    for source in &mut out {
+        if source.path == FILES[0].0 {
+            source.text = pin(&source.text, CODE_SECTION, "ROM0")?;
+        }
+    }
+    for (index, song) in p.songs.iter().enumerate() {
+        let path = song_path(index, &song.name);
+        let source = out
+            .iter_mut()
+            .find(|s| s.path == path)
+            .ok_or_else(|| EmitError::Lir(format!("no source {path}")))?;
+        source.text = pin(&source.text, &Song::data_section_of(&song.name), "ROMX")?;
+    }
+    Ok(out)
+}
+
+/// Song number `index` (from 0) named `name`'s source in the build's
+/// project.
+fn song_path(index: usize, name: &str) -> String {
+    format!("src/song_{}_{name}.asm", index + 1)
 }
 
 /// The song whose data section RGBDS refused as bigger than one 16 KB
