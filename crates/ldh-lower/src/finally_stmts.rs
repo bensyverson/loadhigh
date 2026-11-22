@@ -80,13 +80,13 @@ impl Lower<'_> {
         let mut out = Ok(());
         for b in branches.iter().take(run) {
             out = self.block(b);
-            if out.is_err() || !self.is_open() {
+            if out.is_err() || !self.reached() {
                 break;
             }
         }
         self.in_race.pop();
         out?;
-        if self.is_open()
+        if self.reached()
             && let Some(f) = &own
         {
             self.run_final(o, f, false)?;

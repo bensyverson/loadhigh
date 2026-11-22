@@ -344,3 +344,8 @@ ldh's ROM tests run `/Users/ben/git/gbcli/target/debug/gbcli`, and gbcli's pre-c
 ## 2026-11-21 — A proc's blocks are in `Program::routines`, not `Program::scripts`
 
 A lowering test that scans `lir::Program::scripts` for an op misses every store in a `proc` or `fn`: `scripts` holds the scenes' and kinds' trails, and a callable's body is a `Program::routines[i].blocks` (a leaf's `stores` helper asserted a proc's store absent and read as "the body was skipped"). Chain both: `p.scripts.iter().map(|s| &s.blocks).chain(p.routines.iter().map(|r| &r.blocks))`.
+
+## 2026-11-21 — Some blocks have no LIR edge: a fork's entries, a trail's abort entry, a `when` handler's track block
+
+`Lower`'s reachability (code.rs ▸ `live`, `reached`) learns of an edge from `finish` and of a jump from `op`, so a block the runtime enters from a table is reached by nothing and its code reads as dead: `Op::Fork`'s branch entries, a trail's abort entry (`lower_trail`'s `abort`) and a busy `when` handler's `track` block. Missing one is silent in the lowered LIR — the dead block keeps its default `Term::Return` where it had `End`/`Goto` — and only a ROM-versus-interpreter test shows it (53 race and task `finally` probes failed when the fork's entries were missed).
+

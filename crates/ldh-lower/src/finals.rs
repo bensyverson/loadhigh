@@ -363,12 +363,12 @@ impl Lower<'_> {
             self.in_race,
         ) = saved;
         out?;
-        if self.is_open() {
+        if self.reached() {
             self.finish(o, Term::Goto(exit));
         }
         self.enter(exit);
         if let Some(next) = next {
-            if self.is_open() {
+            if self.reached() {
                 self.finish(o, Term::Goto(next));
             }
             self.enter(next);

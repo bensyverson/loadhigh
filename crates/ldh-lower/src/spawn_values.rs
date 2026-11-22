@@ -54,7 +54,7 @@ impl Lower<'_> {
         let before = self.turn;
         self.enter(none);
         self.block(otherwise)?;
-        if self.is_open() {
+        if self.reached() {
             self.finish(o, Term::Goto(bound));
         }
         self.turn = before;
@@ -79,7 +79,7 @@ impl Lower<'_> {
         let before = self.turn;
         self.enter(none);
         self.block(otherwise)?;
-        if self.is_open() {
+        if self.reached() {
             return Err(LowerError::Internal(
                 "a `guard let`'s `else` that falls through".into(),
             ));

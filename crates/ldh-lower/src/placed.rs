@@ -192,7 +192,7 @@ impl Lower<'_> {
         self.inlining.pop();
         self.restore_names(names);
         done?;
-        if self.is_open() {
+        if self.reached() {
             self.finish(o, Term::Goto(exit));
         }
         self.enter(exit);

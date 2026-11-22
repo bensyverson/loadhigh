@@ -267,7 +267,7 @@ pub(crate) fn code(
     let entry = l.new_block(o);
     l.enter(entry);
     l.block(&stmts)?;
-    if l.is_open() {
+    if l.reached() {
         l.finish(o, Term::Return);
     }
     Ok(Some(l.finish_script(entry)))

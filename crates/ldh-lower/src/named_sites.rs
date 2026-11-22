@@ -82,7 +82,7 @@ impl Lower<'_> {
         let lowered = self.block(body);
         self.suspends.pop();
         lowered?;
-        if self.is_open() {
+        if self.reached() {
             self.op(o, Op::SuspendClear(site));
         }
         Ok(())

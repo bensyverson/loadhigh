@@ -75,7 +75,7 @@ impl Lower<'_> {
         let out = self.block(body);
         self.inline_exits.pop();
         out?;
-        if self.is_open() {
+        if self.reached() {
             self.finish(o, Term::Goto(exit));
         }
         self.enter(exit);

@@ -77,7 +77,7 @@ impl Lower<'_> {
             self.enter(take);
             self.bind_names(&binds);
             self.block(&arm.body)?;
-            if self.is_open() {
+            if self.reached() {
                 self.finish(&arm.origin, Term::Goto(join));
             }
             turn = turn.join(self.turn);
@@ -241,7 +241,7 @@ impl Lower<'_> {
         let before = self.arm_state();
         self.enter(fail);
         self.block(otherwise)?;
-        if self.is_open() {
+        if self.reached() {
             return Err(LowerError::Internal(
                 "a `guard let`'s `else` that falls through".into(),
             ));

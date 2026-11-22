@@ -15,7 +15,9 @@
 //! too. So where the body can wait, both live where the trail keeps state
 //! across waits (patterns.md Errata 159): a task's frame (the binder its
 //! local, the end a hidden cell), or the owner's record (trail_frames.rs,
-//! repeats.rs ▸ Counters).
+//! repeats.rs ▸ Counters). A body that leaves on every pass over bounds
+//! that fold to a pass never reaches what follows the statement, as 08's
+//! Revisions 1201 and 1202 rule (code.rs ▸ reached).
 
 use ldh_check::Waits;
 use ldh_ir::ast::{self, Origin, StmtKind};
@@ -186,12 +188,20 @@ impl Lower<'_> {
             );
             Some(head)
         };
-        self.loops.push(LoopExits::Plain { head: step, exit });
+        self.loops.push(LoopExits::Plain {
+            head: step,
+            exit,
+            jumped: false,
+        });
         self.enter(b);
         let lowered = self.block(body);
-        self.loops.pop();
+        let jumped = matches!(
+            self.loops.pop(),
+            Some(LoopExits::Plain { jumped: true, .. })
+        );
         lowered?;
-        if self.is_open() {
+        let falls = self.reached();
+        if falls {
             self.finish(o, Term::Goto(step));
         }
         self.enter(step);
@@ -225,7 +235,24 @@ impl Lower<'_> {
             self.turn = head_turn;
         }
         self.locals.remove(&binder.slot.0);
-        self.enter(exit);
+        // The same rule as `repeat`'s (repeats.rs ▸ repeat_stmt; 08
+        // Revisions 1201 and 1202): a range whose bounds fold to a pass
+        // and whose every pass leaves never reaches its exit — the body
+        // falls out for no step to test the bound again, and no `break` or
+        // `continue` jumps anywhere.
+        let pass = match (
+            crate::fold::fold(self.m.p, from),
+            crate::fold::fold(self.m.p, to),
+        ) {
+            (Some(a), Some(b)) if inclusive => a.raw() <= b.raw(),
+            (Some(a), Some(b)) => a.raw() < b.raw(),
+            _ => false,
+        };
+        if !falls && !jumped && pass {
+            self.no_fall_through();
+        } else {
+            self.enter(exit);
+        }
         Ok(())
     }
 }

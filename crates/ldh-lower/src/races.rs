@@ -333,7 +333,7 @@ impl Lower<'_> {
             sites: sites.clone(),
         });
         let done = |l: &mut Self, first: bool| {
-            if !l.is_open() {
+            if !l.reached() {
                 return;
             }
             if let Some(c) = &count {

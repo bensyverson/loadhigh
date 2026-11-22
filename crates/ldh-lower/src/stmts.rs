@@ -75,7 +75,7 @@ impl Lower<'_> {
         );
         self.enter(full);
         self.block(otherwise)?;
-        if self.is_open() {
+        if self.reached() {
             self.finish(o, Term::Goto(made));
         }
         self.enter(made);

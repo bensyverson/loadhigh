@@ -2,6 +2,14 @@
 //! every wait a terminator naming its resume block, conditions as
 //! branches, `for` over a pool as F1. A construct with no row here is
 //! refused by name (stage 4 plan ▸ What binds every leaf).
+//!
+//! The lowering also knows which blocks a path reaches ([`Lower::reached`]
+//! over a `live` flag each block carries): a terminator's targets, a
+//! fork's branch entries and the blocks the runtime enters itself. So code
+//! after a construct that leaves in every path still lowers, but no block
+//! it lands in is reached, and the checks that ask whether a block falls
+//! through — a `guard let`'s `else` above all — see the fact the
+//! interpreter acts on.
 
 use std::collections::{HashMap, HashSet};
 
@@ -106,6 +114,16 @@ pub(crate) struct Lower<'a> {
     pub turn: Turn,
     pub blocks: Vec<Block>,
     cur: Option<BlockId>,
+    /// The blocks some path reaches, by index: a block is reached when a
+    /// terminator [`Lower::finish`] set in a reached block names it, and
+    /// the block a lowering starts at (the first [`Lower::enter`]). A
+    /// block [`Lower::here`] opens for code after one that ended is not
+    /// reached, and neither is a construct's join when no path falls into
+    /// it ([`Lower::reached`]).
+    live: Vec<bool>,
+    /// Whether any block has been entered yet: the first one is where the
+    /// lowering starts, which every path begins at.
+    started: bool,
     /// The enclosing loops' heads and exits, innermost last.
     pub loops: Vec<LoopExits>,
     /// Each enclosing `for` walk's `break` jumps, innermost last: the
@@ -247,6 +265,8 @@ impl<'a> Lower<'a> {
             turn: Turn::OWN,
             blocks: Vec::new(),
             cur: None,
+            live: Vec::new(),
+            started: false,
             loops: Vec::new(),
             walk_breaks: Vec::new(),
             suspends: Vec::new(),
@@ -339,15 +359,49 @@ impl<'a> Lower<'a> {
             term: Term::Return,
             trail: (self.cur_trail != self.own_trail).then_some(self.cur_trail),
         });
+        self.live.push(false);
         self.blocks.len() - 1
     }
 
     pub fn enter(&mut self, b: BlockId) {
+        // The block a lowering starts at is reached whatever its edges: a
+        // script's first block has no terminator naming it.
+        if !self.started {
+            self.live[b] = true;
+            self.started = true;
+        }
         self.cur = Some(b);
     }
 
-    pub fn is_open(&self) -> bool {
+    /// Whether there is a block to append to: `here` makes one if the
+    /// code before it ended. A question about whether a path falls out of
+    /// what was just lowered is [`Lower::reached`]'s.
+    pub fn has_block(&self) -> bool {
         self.cur.is_some()
+    }
+
+    /// Whether a path reaches the code being lowered: the block it is in
+    /// is one some terminator (or the start) leads to. Code after a
+    /// construct that leaves in every path is dead — `here` opens a block
+    /// for it, which no edge names — so a block's end is no fall-through
+    /// however much dead code follows it.
+    pub(crate) fn reached(&self) -> bool {
+        self.cur.is_some_and(|b| self.live[b])
+    }
+
+    /// Ends the path being lowered where no terminator does: a construct
+    /// whose every pass leaves has no fall-through, so what follows it is
+    /// dead, and `here` opens a block for it that no edge names.
+    pub(crate) fn no_fall_through(&mut self) {
+        self.cur = None;
+    }
+
+    /// Marks `b` reached where no terminator does: a block the runtime
+    /// enters itself (a trail's abort entry, a `when` handler's track
+    /// block). A fork's branch entries are marked where its op is emitted
+    /// ([`Lower::op`]).
+    pub(crate) fn reach(&mut self, b: BlockId) {
+        self.live[b] = true;
     }
 
     /// The current block, made if the one before ended (code after a
@@ -365,13 +419,67 @@ impl<'a> Lower<'a> {
 
     pub fn op(&mut self, o: &Origin, op: Op) {
         let b = self.here(o);
+        // A fork is the one op that jumps: each later branch's record
+        // resumes at its entry block (races.rs), so that block is reached
+        // where the fork is.
+        if self.live[b]
+            && let Op::Fork { branches } = &op
+        {
+            for &(_, entry) in branches {
+                self.live[entry] = true;
+            }
+        }
         self.blocks[b].ops.push(op);
     }
 
     pub fn finish(&mut self, o: &Origin, term: Term) {
         let b = self.here(o);
+        // The blocks a reached terminator names are reached too; one set
+        // in a block no path reaches names nothing, so the dead code after
+        // a leaving construct stays dead however far it runs on.
+        if self.live[b] {
+            self.mark_reached(&term);
+        }
         self.blocks[b].term = term;
         self.cur = None;
+    }
+
+    /// Marks every block `term` can pass control to as reached.
+    fn mark_reached(&mut self, term: &Term) {
+        let live = &mut self.live;
+        let mut mark = |b: BlockId| {
+            if let Some(slot) = live.get_mut(b) {
+                *slot = true;
+            }
+        };
+        match term {
+            Term::Goto(b) | Term::Yield { resume: b } | Term::Rejoin { join: b, .. } => mark(*b),
+            // A wait's resume is the block its return runs at, so it is
+            // reached whenever the wait is; a `wait until`'s or a press's
+            // test block too (it runs at once or at the edge).
+            Term::WaitTicks { resume, .. }
+            | Term::WaitTicksOf { resume, .. }
+            | Term::WaitBetween { resume, .. } => mark(*resume),
+            Term::WaitUntil { cond, resume } => {
+                mark(*cond);
+                mark(*resume);
+            }
+            Term::WaitEdge { edge, resume } => {
+                mark(*edge);
+                mark(*resume);
+            }
+            Term::If {
+                then, otherwise, ..
+            } => {
+                mark(*then);
+                mark(*otherwise);
+            }
+            Term::ForPool { body, done, .. } | Term::ForNext { body, done, .. } => {
+                mark(*body);
+                mark(*done);
+            }
+            Term::Return | Term::End(_) | Term::GotoScene { .. } => {}
+        }
     }
 
     /// A block that returns, for an untaken guard or edge.

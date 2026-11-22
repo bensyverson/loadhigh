@@ -276,7 +276,7 @@ impl Lower<'_> {
             .spawned_in
             .last()
             .is_some_and(|&d| d < self.stops.depth)
-            && self.is_open()
+            && self.has_block()
         {
             self.stop_if_emit_killed(o)?;
         }
@@ -287,7 +287,7 @@ impl Lower<'_> {
     pub(crate) fn leave_stmt(&mut self, o: &Origin) -> Result<(), LowerError> {
         if self.stops.spawned_in.last() == Some(&self.stops.depth) {
             self.stops.spawned_in.pop();
-            if self.is_open() {
+            if self.has_block() {
                 self.stop_if_emit_killed(o)?;
             }
         }

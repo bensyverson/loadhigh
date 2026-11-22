@@ -228,7 +228,7 @@ pub(crate) fn lower_trail(
     }
     l.final_scopes = crate::finals::scopes(t.block);
     l.block(t.block)?;
-    if l.is_open() {
+    if l.reached() {
         l.finish(o, Term::End(end));
     }
     // Phase 5's abort of the trail (a kill freeing its slot, a scene
@@ -241,11 +241,14 @@ pub(crate) fn lower_trail(
         l.cur_trail = trail;
         l.waited(false);
         let b = l.new_block(o);
+        // The runtime enters it when the trail is aborted; no terminator
+        // names it.
+        l.reach(b);
         l.enter(b);
         for f in &finals {
             l.run_final(o, f, true)?;
         }
-        if l.is_open() {
+        if l.reached() {
             l.finish(o, Term::Return);
         }
         Some(b)
@@ -257,6 +260,8 @@ pub(crate) fn lower_trail(
             l.cur_trail = trail;
             l.waited(false);
             let b = l.new_block(o);
+            // The walk calls it; no terminator names it.
+            l.reach(b);
             l.enter(b);
             when_edge(&mut l, o, c, None)?;
             Some(b)
@@ -265,6 +270,7 @@ pub(crate) fn lower_trail(
             l.cur_trail = trail;
             l.waited(false);
             let b = l.new_block(o);
+            l.reach(b);
             l.enter(b);
             every_phase(&mut l, o, ph, None);
             b

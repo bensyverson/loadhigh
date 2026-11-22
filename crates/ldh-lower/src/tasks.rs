@@ -121,7 +121,7 @@ impl Lower<'_> {
         self.tasks.pop();
         self.task_path.pop();
         done?;
-        if self.is_open() {
+        if self.reached() {
             self.finish(o, Term::Goto(exit));
         }
         self.enter(exit);
