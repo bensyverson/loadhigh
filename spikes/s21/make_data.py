@@ -45,7 +45,7 @@ FNV_BASIS = 0x811C9DC5
 FNV_PRIME = 0x01000193
 
 # The pattern: 16 steps of semitones above the chord's root, one slice a note.
-PATTERN = (0, 0, 4, 4, 7, 7, 12, 7, 4, 4, 0, -5, -3, 0, 3, 5)
+PATTERN = (0, 0, 4, 4, 7, 7, 5, 7, 4, 4, 0, -5, -3, 0, 3, 5)
 STEP_FRAMES = 132              # frames a step: just past a 1-slice note's 2.17 s
 NOTE_SLICES = 1                # loop slices a pattern note plays before its tail
 

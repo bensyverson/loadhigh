@@ -97,15 +97,43 @@ The pattern [V: `python3 -B -I spikes/s21/pattern.py`, 2,300 frames from the bak
 frames] a cached cart boots with `wCached` 1 and `wBakeDone` 0 and the stream is live at about
 frame 10 after the validation, against 17,797 frames for the bake.
 
+## The pattern is capped at +7 semitones
+
+The +12 step (n 127, a 320 T slice budget) overran in the VBlank stages, so the pattern's +12 step is
+now +5 and the stream has seven pitches (-5 to +7; n 341 to 171). [V: `python3 -B -I
+spikes/s21/verify.py 600`: **0 late slices in 600 frames at all seven pitches**; `python3 -B -I
+spikes/s21/pattern.py`: **lag 0, 0 late slices in 2,300 frames**, active mean 15,907 T (23%), max 21,332.]
+The top of the range is a finer VBlank schedule (steps of about 100 T), not built: the +12 needs it.
+
+## Held notes, an off-grid end, a chord change, the fade
+
+The halt-paced engine now carries S21's scripted actions (`include/halt.asm`: `RunAct`, `RunCut`,
+`RunFade`, `RunStep2`; `HaltTick` runs at each block boundary only while a countdown or a restore is
+pending, so the common path pays about 28 T). `RunCut` counts groups of 4 blocks (128 samples), so one
+byte reaches 4 s.
+
+- **Held 1, 2, 3 slices** [V: `python3 -B -I spikes/s21/held.py`]: the recording matches the model's
+  `unroll(loop, k)` (high-passed, resampled to the stream's 8,224 Hz, which is 2^21 / 255 and not 8,192):
+  median window correlation 0.79 to 0.81, and the windows at the jump to the tail (0.85, 0.81, 0.83, 0.69
+  for k=1) sit at the median: no dent where a click would be. The note's length is `prefix + k slices`
+  exactly; the tail follows.
+- **Off the grid, and short** [V: `python3 -B -I spikes/s21/scenarios.py`]: `RunAct` 1 jumps to the loop's
+  end (the tail) at the cut. A cut 1.67 slices in matches the model (the unrolled note to the cut, then the
+  baked tail) at 0.74 before and 0.64 after, which equals the tail's match in the held notes; a cut at
+  0.31 s, before the prefix has ended, matches at 0.50 before and 0.62 after. **0 late slices in every
+  scenario.** Whether the jump is a click on the DMG is for Ben's ear: the jump lands on the tail's first
+  sample from an arbitrary phase of the slice, so a step of up to a few levels is expected.
+- **A chord change** (`RunAct` 2: pitch id `RunStep2` at the cut, a full `NoteGo`, so the DAC gate is the
+  new note's onset and the old tail is cut): the pitch id reads 5 at the end, 0 late slices.
+- **The NR32 fade** (`RunFade` 1) mutes the wave voice for one 4-block group before the cut and restores it
+  the block after: the fade and no-fade recordings differ only over about 20 ms at the cut (648 samples
+  of 32,768 Hz) [V: the same run, a diff of `scn-offgrid-half-wave.wav` and `scn-offgrid-half-fade-wave.wav`].
+
+The recordings are `local/s21/scn-{held3,offgrid-half,offgrid-half-fade,short,short-fade,change,
+change-fade}*.wav` and `held-{1,2,3}-wave.wav` (gitignored), the wave voice alone with each channel beside it.
+
 ## What is not done
 
-The chord-length and bar-line questions (criteria 5 and 6: held slices, an off-grid end, a chord change)
-are built for the gated path only; the halt-paced `NoteGo` takes whole notes. The DMG has not heard any
-of this (Ben's rule: at check-in points). The recording of the pattern to hear is
-`local/s21/pattern-wave.wav` (the wave voice alone) and `pattern.wav` (all four): the +12 step has a
-click or two a frame where the late slices are.
-
-## Next
-
-A finer VBlank schedule for the top pitch (or a pattern capped at +7), the held and off-grid notes in
-the halt-paced engine, and a DMG check of the stream at S21's close.
+The DMG has not heard any of this (Ben's rule: at check-in points); S21's close is the one. The +12 step
+awaits a finer VBlank schedule. The decision leaf (`6QsZ5d`) takes the bake's cost, the arena's capacity
+and these results.

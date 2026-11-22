@@ -141,6 +141,7 @@ RunStep2::   db 1
 RunSong::    db 1
 RunPitch::   db 0
 RunPat::     db 1
+RunAct::     db 0
 
 ; ---------------------------------------------------------------------------
 ; The status block the harness reads.

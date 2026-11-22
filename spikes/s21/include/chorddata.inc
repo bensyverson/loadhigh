@@ -18,7 +18,7 @@ PitchTable:
     db $35, $87, $06, $35    ; +4 semitones
     db $55, $87, $06, $55    ; +7 semitones
     db $55, $87, $06, $55    ; +7 semitones
-    db $80, $87, $06, $80    ; +12 semitones
+    db $40, $87, $06, $40    ; +5 semitones
     db $55, $87, $06, $55    ; +7 semitones
     db $35, $87, $06, $35    ; +4 semitones
     db $35, $87, $06, $35    ; +4 semitones

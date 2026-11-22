@@ -14,7 +14,10 @@
 ; note's onset.
 ;
 ; Config bytes: RunPat 1 plays the 16-step pattern, 0 holds RunPitch; RunSlices is the
-; loops a held note plays before its tail.
+; loops a held note plays before its tail. A held note (RunPat 0) can carry one scripted
+; action at RunCut groups of 4 blocks (128 samples) from its start, RunAct: 1 jumps to the tail off the
+; slice grid, 2 starts pitch RunStep2 (a chord change: the new note's onset cuts the old
+; sound). RunFade 1 holds NR32 = 0 for the block before the action and restores it after.
 
 ; 1: every slice counts itself late when the timer's flag is already set at its HALT, which
 ; costs 32 T a slice (a build that passes with it passes without).
@@ -39,6 +42,8 @@ wHaltSlices: ds 1               ; wSlices a note starts with
 wLate:       ds 1               ; slices that began with the timer's flag already set (LATE_CHECK)
 wLateAt:     ds 1               ; the last such slice's index
 wLateMask:   ds 2               ; a bit per slice that was ever late
+wNoteDiv:    ds 1               ; blocks into the current group of 4
+wLoopEndBank: ds 1              ; the SRAM bank the loop's end is in (the off-grid tail jump lands there)
 
 SECTION "HaltTables", ROM0
 INCLUDE "steppitch.inc"
@@ -88,6 +93,14 @@ HaltPlay:
     ld [wLoopEndW], a
     ld a, h
     ld [wLoopEndW + 1], a
+    ld a, [wLoopEnd + 1]
+    rrca
+    rrca
+    rrca
+    rrca
+    rrca
+    and $07
+    ld [wLoopEndBank], a
     ld a, [RunPat]
     ld [wPat], a
     ld a, [RunSlices]
@@ -117,6 +130,20 @@ HaltPlay:
     ld [wLateAt], a
     ld [wLateMask], a
     ld [wLateMask + 1], a
+    ld [wNoteLeft], a
+    ld [wNoteAct], a
+    ld [wRestore], a
+    ld [wNoteDiv], a
+    ld a, [wPat]
+    or a
+    jr nz, .noScript
+    ld a, [RunAct]
+    ld [wNoteAct], a
+    or a
+    jr z, .noScript
+    ld a, [RunCut]
+    ld [wNoteLeft], a
+.noScript:
     ld a, [wPat]
     or a
     ld a, [RunPitch]
@@ -240,6 +267,13 @@ AppNone:
 
 ; At a block boundary, the step clock asked for the next note.
 NextNote:
+    cp 2
+    jr nz, .step
+    xor a                       ; a scripted chord change: RunStep2's pitch, the step clock untouched
+    ld [wStepNow], a
+    ld a, [RunStep2]
+    jp NoteGo
+.step:
     xor a
     ld [wStepNow], a
     ld a, [wStep]
@@ -252,6 +286,70 @@ NextNote:
     add hl, de
     ld a, [hl]
     jp NoteGo
+
+; The scripted action's countdown, at a block boundary (A and B only; HL, DE, C are the stream's).
+HaltTick:
+    ld a, [wRestore]
+    or a
+    jr z, .noRestore
+    xor a
+    ld [wRestore], a
+    ld a, $20
+    ldh [rNR32], a
+.noRestore:
+    ld a, [wNoteLeft]
+    or a
+    ret z
+    ld a, [wNoteDiv]            ; RunCut counts groups of 4 blocks (128 samples): 255 of them reach 4 s
+    inc a
+    and 3
+    ld [wNoteDiv], a
+    ret nz
+    ld a, [wNoteLeft]
+    cp 2
+    jr nz, .count
+    ld a, [RunFade]
+    and 1
+    jr z, .count
+    xor a
+    ldh [rNR32], a
+.count:
+    ld a, [wNoteLeft]
+    dec a
+    ld [wNoteLeft], a
+    ret nz
+    ld a, 1
+    ld [wRestore], a
+    ld a, [wNoteAct]
+    cp 2
+    jr z, .change
+    ; 1: the tail now: stop looping and read on from the loop's end
+    xor a
+    ld [wSlices], a
+    ld a, [wLoopEndBank]
+    ld [wBank], a
+    ld [SRAM_BANK], a
+    ld b, a
+    ld a, $FF
+    ld [wEndW], a
+    ld [wEndW + 1], a
+    ld a, [wEndBank]
+    cp b
+    jr nz, .far
+    ld a, [wEndWR]
+    ld [wEndW], a
+    ld a, [wEndWR + 1]
+    ld [wEndW + 1], a
+.far:
+    ld a, [wLoopEndW]
+    ld l, a
+    ld a, [wLoopEndW + 1]
+    ld h, a
+    ret
+.change:
+    ld a, 2
+    ld [wStepNow], a
+    ret
 
 MACRO PROLOGUE
 Prologue\1:
@@ -386,6 +484,11 @@ BlockEnd\1:
     ld a, HIGH(SilenceBlock + 16)
     ld [wEndW + 1], a
 .noEnd\@:
+    ld a, [wNoteLeft]
+    ld b, a
+    ld a, [wRestore]
+    or b
+    call nz, HaltTick           ; may move HL (the tail jump) and ask for a note (wStepNow = 2)
     ld a, [wStepNow]
     or a
     jp nz, NextNote
