@@ -95,12 +95,11 @@ impl Lower<'_> {
         let [Clause::Let { pattern, value }] = clauses else {
             return Err(self.unsupported("a `guard` other than one `let` clause", o));
         };
-        // A pattern that binds a value no program can have never matches,
-        // so only the `else` runs and what follows is unreachable (03 ▸
-        // Protocols, Revision 1366).
-        if crate::protocols::never_live(self.m, &value.ty)
-            || crate::protocols::pattern_cannot_match(self.m, pattern)
-        {
+        // A narrowing of a `P?` whose protocol no kind conforms to never
+        // holds, so only the `else` runs and what follows is unreachable
+        // (03 ▸ Protocols, Revision 1368). A union variant's pattern is a
+        // tag test, which can pass (protocols.rs ▸ pattern_cannot_match).
+        if crate::protocols::never_live(self.m, &value.ty) {
             return self.guard_never(pattern, value, otherwise);
         }
         if crate::unions::is_union(&value.ty) {

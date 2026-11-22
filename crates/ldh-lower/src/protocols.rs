@@ -4,9 +4,9 @@
 //! groups a walk visits in the interpreter's order (ldh-interp sets.rs:
 //! kinds in declaration order, each kind's pools then its single slot,
 //! slots in index order; code_flow.rs ▸ walk_groups), and a protocol no
-//! kind conforms to, whose values are never live (Revision 1366):
-//! [`never_live`] and [`pattern_cannot_match`] let a narrowing or an arm
-//! of one be left unlowered.
+//! kind conforms to, whose values are never live (Revision 1368):
+//! [`never_live`] and [`pattern_cannot_match`] let a narrowing of one, or
+//! a test of one that cannot pass, be left unlowered.
 
 use ldh_ir::ast::{self, ExprKind, Name, Origin};
 use ldh_ir::lir::{BlockId, Op, Operand, Term};
@@ -37,20 +37,23 @@ pub(crate) fn never_live(m: &Model<'_>, ty: &ast::Type) -> bool {
     }
 }
 
-/// Whether `pattern` binds a value no program can have, so a test of it (a
-/// `match` arm's, or an `if let`'s or `guard let`'s) never matches: a
-/// binder whose type is a protocol no kind conforms to (03 ▸ Protocols,
-/// Revision 1366).
+/// Whether a test of `pattern` can never pass, so an arm or clause of it is
+/// never taken: a constant, member or row pattern against a never-live
+/// optional, whose only value is `none`, and `none` matches none of them
+/// (ldh-interp matching.rs; 03 ▸ Protocols, Revision 1368). A binder is no
+/// test at all, and a union variant's tag is live whatever its payload's
+/// type — a union starts at its first payload at that type's defaults
+/// (Revision 800) — so neither is skipped.
 pub(crate) fn pattern_cannot_match(m: &Model<'_>, pattern: &ast::Pattern) -> bool {
     match &pattern.kind {
-        ast::PatternKind::Bind(_) => match pattern.ty {
-            ast::Type::Protocol(p) => conformers(m, p).is_empty(),
-            _ => false,
-        },
-        ast::PatternKind::Tuple(ps) => ps.iter().any(|p| pattern_cannot_match(m, p)),
-        ast::PatternKind::Variant { fields, .. } => {
-            fields.iter().any(|p| pattern_cannot_match(m, p))
+        ast::PatternKind::Const(_) | ast::PatternKind::Member(_) | ast::PatternKind::Row(..) => {
+            never_live(m, &pattern.ty)
         }
+        // A tuple's components are tested one by one; a component of a
+        // never-live optional is one no value can match.
+        ast::PatternKind::Tuple(ps) => ps
+            .iter()
+            .any(|p| never_live(m, &p.ty) || pattern_cannot_match(m, p)),
         _ => false,
     }
 }
@@ -223,11 +226,12 @@ impl Lower<'_> {
                     None => found = Some(slot),
                 }
             }
-            // No checked program reaches this: a value of a protocol no
-            // kind conforms to is never live, so a field through one stands
-            // only in a narrowing's body, which is not lowered (03 ▸
-            // Protocols, Revision 1366; code_flow.rs ▸ if_stmt, stmts.rs ▸
-            // guard, chains.rs ▸ chain_into). It stays as defense in depth.
+            // A field of a protocol no kind conforms to is reachable only
+            // through a union-variant binder's payload (03 ▸ Protocols,
+            // Revision 1368): the backend has not caught up with that case,
+            // so it refuses by name. A narrowing's body is not lowered
+            // (code_flow.rs ▸ if_stmt, stmts.rs ▸ guard, chains.rs ▸
+            // chain_into).
             return found
                 .ok_or_else(|| self.unsupported("a field of a protocol no kind conforms to", o));
         }

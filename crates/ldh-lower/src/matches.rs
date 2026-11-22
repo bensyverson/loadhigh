@@ -39,9 +39,10 @@ impl Lower<'_> {
         let leaves = self.held_leaves(scrutinee)?;
         let mut taken: Vec<(BlockId, &ast::Arm, Vec<Binding>)> = Vec::new();
         for arm in arms {
-            // An arm whose pattern binds a value no program can have never
-            // matches, so it is not lowered (03 ▸ Protocols, Revision
-            // 1366); its body still checks.
+            // An arm whose test a never-live optional's only value, `none`,
+            // cannot pass is not lowered (03 ▸ Protocols, Revision 1368);
+            // its body still checks. A variant's arm is always lowered: its
+            // test is the tag.
             if crate::protocols::pattern_cannot_match(self.m, &arm.pattern) {
                 continue;
             }

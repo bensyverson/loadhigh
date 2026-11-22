@@ -336,3 +336,7 @@ The elaborator probe (`core_lang::debug`) prints a diagnostic as `CODE [at] mess
 ## 2026-11-21 — Committing a gbcli branch in gbcli's main checkout rebuilds the binary ldh's tests use
 
 ldh's ROM tests run `/Users/ben/git/gbcli/target/debug/gbcli`, and gbcli's pre-commit gate builds into that same `target/`. Committing gbcli's protocol-10 branch `shade-pins` there (even then switching back to main) left a protocol-10 binary, and every ldh test that calls gbcli failed with "gbcli speaks protocol 10, and this ldh was built against protocol 9" until `cargo build` ran again on gbcli main. Commit a gbcli branch that moves the protocol from its own worktree (its own `target/`), or rebuild gbcli on main right after.
+
+## 2026-11-21 — A proc's blocks are in `Program::routines`, not `Program::scripts`
+
+A lowering test that scans `lir::Program::scripts` for an op misses every store in a `proc` or `fn`: `scripts` holds the scenes' and kinds' trails, and a callable's body is a `Program::routines[i].blocks` (a leaf's `stores` helper asserted a proc's store absent and read as "the body was skipped"). Chain both: `p.scripts.iter().map(|s| &s.blocks).chain(p.routines.iter().map(|r| &r.blocks))`.

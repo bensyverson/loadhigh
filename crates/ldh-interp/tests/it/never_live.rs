@@ -2,8 +2,10 @@
 //! 1366): no value of such a type can be made, so every narrowing of one
 //! takes its `none` path, `?.` is absent, and a `for`, `any` or `all` over
 //! it visits no member. The interpreter already read them so; these pin
-//! it, and the lowering's rule that the narrowing's body never runs must
-//! agree (crates/ldh-lower/tests/it/never_live.rs).
+//! it, and the lowering's rule for a never-live optional must agree
+//! (crates/ldh-lower/tests/it/never_live.rs). The union's `.A` arms below
+//! do not run because `u` starts at `.B`, not because of liveness: a
+//! variant's tag is live whatever its payload's type (Revision 1368).
 
 use crate::support::{input, parse_clean, run};
 

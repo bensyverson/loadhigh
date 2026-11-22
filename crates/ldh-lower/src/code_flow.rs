@@ -42,9 +42,12 @@ impl Lower<'_> {
         } else {
             join
         };
-        // A narrowing of a value no program can have never holds, so the
-        // clauses after it and the `then` block are unreachable and are not
-        // lowered; the `else` path runs (03 ▸ Protocols, Revision 1366).
+        // A narrowing of a `P?` whose protocol no kind conforms to never
+        // holds, so the clauses after it and the `then` block are
+        // unreachable and are not lowered; the `else` path runs (03 ▸
+        // Protocols, Revision 1368). A union variant's pattern is a tag
+        // test, which can pass whatever its payload's type, so it is not
+        // one of these (protocols.rs ▸ pattern_cannot_match).
         let mut holds = true;
         for (i, c) in clauses.iter().enumerate() {
             let next = if i + 1 == clauses.len() {
@@ -56,9 +59,7 @@ impl Lower<'_> {
                 ast::Clause::Test(e) => self.branch(e, next, f)?,
                 ast::Clause::Let { pattern, value } => {
                     self.if_let(o, pattern, value, next, f)?;
-                    if crate::protocols::never_live(self.m, &value.ty)
-                        || crate::protocols::pattern_cannot_match(self.m, pattern)
-                    {
+                    if crate::protocols::never_live(self.m, &value.ty) {
                         holds = false;
                         break;
                     }
@@ -68,12 +69,15 @@ impl Lower<'_> {
         }
         let before = self.turn;
         let mut after_then = before;
+        // With no `else`, its path is the join itself.
+        let mut reaches = otherwise.is_none();
         if holds {
             self.enter(t);
             self.block(then)?;
             after_then = self.turn;
             if self.is_open() {
                 self.finish(o, Term::Goto(join));
+                reaches = true;
             }
         }
         self.turn = before;
@@ -82,10 +86,17 @@ impl Lower<'_> {
             self.block(other)?;
             if self.is_open() {
                 self.finish(o, Term::Goto(join));
+                reaches = true;
             }
         }
         self.turn = self.turn.join(after_then);
-        self.enter(join);
+        // An `if` whose every branch has ended enters no join: nothing
+        // reaches what follows it (Revision 1368). A `guard let`'s `else`
+        // that leaves in every branch is then closed, as the interpreter
+        // reads it.
+        if reaches {
+            self.enter(join);
+        }
         Ok(())
     }
 
