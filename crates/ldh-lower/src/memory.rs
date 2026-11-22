@@ -37,6 +37,11 @@ pub(crate) fn records(fields_end: u16, shapes: &[Shape], links: &[bool]) -> Reco
     Records { offsets, end: at }
 }
 
+/// Whether a scene arm of `bytes` from `start` lies on one page.
+pub(crate) fn arm_fits(start: u16, bytes: u16, page: u16) -> bool {
+    u32::from(start % page) + u32::from(bytes) <= u32::from(page)
+}
+
 pub(crate) struct Union {
     pub start: u16,
     pub len: u16,
@@ -49,7 +54,7 @@ pub(crate) struct Union {
     pub symbols: Vec<Symbol>,
 }
 
-const OWNER_ALIGN: u16 = 16;
+pub(crate) const OWNER_ALIGN: u16 = 16;
 
 /// Places each scene's owner record, every slot group, then each scene's
 /// `ram` map shadow (`shadows`, its bytes per scene) on a page of its arm
@@ -72,11 +77,10 @@ pub(crate) fn union(
     if u32::from(start) + u32::from(biggest) > limit {
         return Err(crate::statics::overrun());
     }
-    if start % page + biggest > page {
-        return Err(LowerError::Unsupported {
-            what: "a scene record that would cross a page".into(),
-            at: String::new(),
-        });
+    if !arm_fits(start, biggest, page) {
+        return Err(LowerError::Internal(format!(
+            "a scene arm of {biggest} bytes from {start:#06x} crosses a page"
+        )));
     }
     // Per scene, the intervals its arm uses.
     let mut used: Vec<Vec<(u32, u32)>> = scene_sizes

@@ -236,6 +236,7 @@ mod text_drain;
 mod text_ints;
 mod text_stages;
 mod text_waits;
+mod union_pages;
 mod voices;
 mod wait_walks;
 mod wide_compares;

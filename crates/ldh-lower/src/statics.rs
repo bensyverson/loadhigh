@@ -225,8 +225,24 @@ pub(crate) fn overrun() -> LowerError {
     }
 }
 
+/// Where the scene union starts: on the 16-byte boundary at or after the
+/// statics' end, or on the page boundary where the biggest arm would
+/// cross a page from there (06 ▸ Memory layout ▸ Placement inside the
+/// scene union; program.rs ▸ `lower` learns which).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum UnionAlign {
+    #[default]
+    Owner,
+    Page,
+}
+
 impl Statics {
-    pub fn new(m: &Model<'_>, page: u16, wram: ldh_target::Region) -> Result<Self, LowerError> {
+    pub fn new(
+        m: &Model<'_>,
+        page: u16,
+        wram: ldh_target::Region,
+        align: UnionAlign,
+    ) -> Result<Self, LowerError> {
         let p = m.p;
         let page = Pages::of(page, wram);
         let unsupported = |what: &str, o: &ast::Origin| LowerError::Unsupported {
@@ -466,7 +482,12 @@ impl Statics {
         if at == PAST_END {
             return Err(overrun());
         }
-        let union_start = u16::try_from(u32::from(at).div_ceil(16) * 16).map_err(|_| overrun())?;
+        let step = match align {
+            UnionAlign::Owner => u32::from(crate::memory::OWNER_ALIGN),
+            UnionAlign::Page => u32::from(page.size),
+        };
+        let union_start =
+            u16::try_from(u32::from(at).div_ceil(step) * step).map_err(|_| overrun())?;
 
         // The blocks of an owner's trails, whose `repeat`s keep counters.
         let mut kind_fields = Vec::new();

@@ -11,7 +11,7 @@ use crate::LowerError;
 use crate::analysis::{self, OwnerKey, TrailRef, analyze};
 use crate::memory::{self, records};
 use crate::model::{Model, TrailSrc};
-use crate::statics::{ACTOR_BASE, Statics};
+use crate::statics::{ACTOR_BASE, Statics, UnionAlign};
 use crate::trail_code::lower_trail;
 use crate::walk::Walks;
 
@@ -23,26 +23,39 @@ pub(crate) fn lower(
     // code is lowered: a first pass with none learns it, and a second
     // lays every text place out with it (text_store.rs). Each pass asks
     // for no less than the last, so this ends.
+    //
+    // Likewise the scene union's start: a scene's record size is known
+    // only once its trails are lowered, and where its arm would cross a
+    // page from the 16-byte start, the next pass starts the union on a
+    // page (statics.rs ▸ `UnionAlign`). It only ever moves to `Page`.
     let mut layout = crate::text_store::Layout::default();
+    let mut align = UnionAlign::default();
     loop {
         crate::text_store::set_layout(layout);
-        let lowered = lower_once(checked, host);
+        let mut want = align;
+        let lowered = lower_once(checked, host, align, &mut want);
         let need = crate::text_store::needed();
         let next = crate::text_store::Layout {
             copy: layout.copy.max(need.copy),
             stages: layout.stages.max(need.stages),
             wrapped: layout.wrapped || need.wrapped,
         };
-        if next == layout {
+        if next == layout && want == align {
             return lowered;
         }
         layout = next;
+        align = want;
     }
 }
 
+/// One lowering with the union started by `align`; `want` is set to
+/// [`UnionAlign::Page`] where a scene's arm would cross a page from the
+/// start `align` gave.
 fn lower_once(
     checked: &ldh_check::Checked<'_>,
     host: &crate::HostArt<'_>,
+    align: UnionAlign,
+    want: &mut UnionAlign,
 ) -> Result<lir::Program, LowerError> {
     let crate::HostArt {
         sheets: art,
@@ -68,7 +81,7 @@ fn lower_once(
     let windows = crate::text_box::windows(&m)?;
     // A kind no scene can spawn has no trails (model.rs), so every spawn
     // the code lowering meets has a slot group (code_waits.rs ▸ spawn).
-    let statics = Statics::new(&m, page, profile.wram)?;
+    let statics = Statics::new(&m, page, profile.wram, align)?;
     let camera = (statics.camera.as_ref())
         .map(|_| crate::camera::camera(&m, profile, &shown))
         .transpose()?;
@@ -280,6 +293,24 @@ fn lower_once(
     let scene_sizes: Vec<u16> = scene_records.iter().map(|r| r.end).collect();
     let kind_sizes: Vec<u16> = kind_records.iter().map(|r| r.end).collect();
     let shadow_bytes = crate::scene_maps::shadow_bytes(&m);
+    // A union past WRAM is refused as an overrun by `memory::union`
+    // before any page question.
+    let biggest = scene_sizes.iter().copied().max().unwrap_or(1);
+    let fits_wram =
+        u32::from(statics.union_start) + u32::from(biggest) <= u32::from(profile.wram.end()) + 1;
+    if fits_wram && !memory::arm_fits(statics.union_start, biggest, page) {
+        if biggest > page {
+            let si = scene_sizes.iter().position(|&n| n == biggest).unwrap_or(0);
+            return Err(LowerError::Unsupported {
+                what: format!("a scene record of {biggest} bytes, past a page"),
+                at: m.at(&m.p.scenes[m.scenes[si].index()].origin),
+            });
+        }
+        *want = UnionAlign::Page;
+        return Err(LowerError::Internal(
+            "a scene arm crosses a page; the next pass starts the union on one".into(),
+        ));
+    }
     let union = memory::union(
         &statics,
         &scene_sizes,
