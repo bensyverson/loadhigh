@@ -33,6 +33,7 @@ mod cartridge;
 mod chain;
 mod code;
 mod cond;
+mod copy_runs;
 mod cut_timers;
 mod cuts;
 mod dispatch;
@@ -210,11 +211,27 @@ pub fn section_source(message: &str) -> Option<SectionSource> {
 #[doc(hidden)]
 pub use track::run as track_code;
 
+/// The run of copies a block's ops start with that ldh-gb emits as one
+/// loop, as (ops, bytes) (copy_runs.rs), for its tests.
+#[doc(hidden)]
+pub use copy_runs::run as copy_run;
+
 /// The program's assembly: one RGBDS source holding its state's labels,
 /// the hardware layer and its code, in ROM0 and bank 1, switching no bank
 /// (patterns.md Errata 44).
 pub fn emit(p: &Program) -> Result<String, EmitError> {
     Ok(emit_with(p, banks::Mode::Off)?.0)
+}
+
+/// [`emit`]'s assembly with an `; @op SID BID I` comment before each
+/// script and routine op and an `; @term SID BID` before each block's
+/// terminator, for measuring a script's bytes by op
+/// (crates/ldh/examples/script_bytes.rs). The comments stand between
+/// lines the peephole pass would join (the register tracker reads past
+/// them), so this code may be a few bytes bigger than [`emit`]'s.
+#[doc(hidden)]
+pub fn emit_marked(p: &Program) -> Result<String, EmitError> {
+    Ok(emit_from(p, banks::Mode::Off, true)?.0)
 }
 
 /// The program banked for its measuring build (06 ▸ Banking; patterns.md
@@ -239,10 +256,20 @@ pub fn emit_banked(p: &Program, plan: &BankPlan) -> Result<String, EmitError> {
 
 /// The program's assembly as `mode` banks it, and its movable sections.
 fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Unit)>), EmitError> {
+    emit_from(p, mode, false)
+}
+
+/// [`emit_with`], with each op marked when `marks` is set.
+fn emit_from(
+    p: &Program,
+    mode: banks::Mode,
+    marks: bool,
+) -> Result<(String, Vec<(String, Unit)>), EmitError> {
     temporaries_fit(p)?;
     kernel_words::check(p)?;
     let mut a = Asm::default();
     a.bank = mode;
+    a.marks = marks;
     a.crossing = p.crossing.iter().copied().collect();
     let file = p
         .scripts

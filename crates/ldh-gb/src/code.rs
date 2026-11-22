@@ -245,8 +245,22 @@ pub fn script(a: &mut Asm, cx: &ScriptCx<'_>) -> Result<(), EmitError> {
             None => cx.trail,
         };
         let cx = &ScriptCx { trail, ..*cx };
-        for op in &b.ops {
-            self::op(a, cx, op)?;
+        let mut i = 0;
+        while let Some(op) = b.ops.get(i) {
+            if a.marks {
+                a.comment(format!("@op {} {bid} {i}", cx.sid));
+            }
+            // A long run of copies is one loop (copy_runs.rs).
+            match crate::copy_runs::emit(a, &b.ops[i..]) {
+                0 => {
+                    self::op(a, cx, op)?;
+                    i += 1;
+                }
+                n => i += n,
+            }
+        }
+        if a.marks {
+            a.comment(format!("@term {} {bid}", cx.sid));
         }
         term(a, cx, bid, b)?;
     }

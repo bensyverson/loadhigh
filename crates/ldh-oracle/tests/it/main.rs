@@ -20,6 +20,7 @@ mod compare;
 mod compare_display;
 mod composites;
 mod construction_order;
+mod copy_loops;
 mod cut_fixes;
 mod cut_tasks;
 mod cuts;

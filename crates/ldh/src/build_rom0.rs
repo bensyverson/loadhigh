@@ -269,6 +269,10 @@ fn backend_refusal(
             "{at}this code takes at least {} bytes, past the {bank} one bank holds: {tail}",
             thousands(u64::from(n))
         ),
+        Rom0Size::PastBank(n) => format!(
+            "{at}this section takes {} bytes, past the {bank} one bank holds: {tail}",
+            thousands(u64::from(n))
+        ),
         Rom0Size::Within(n) => format!(
             "{at}the game's code and data take {} bytes of the {limit} of ROM0 and bank 1{classes}, but the linker could place {} nowhere in its bank beside the sections there: {tail}",
             thousands(u64::from(n)),

@@ -24,6 +24,9 @@ pub struct Asm {
     /// The pointers an `Ind` through which may cross a page
     /// ([`ldh_ir::lir::Program::crossing`]).
     pub crossing: std::collections::BTreeSet<u16>,
+    /// Whether each script op and terminator is preceded by an `; @op` or
+    /// `; @term` comment naming it ([`crate::emit_marked`]).
+    pub marks: bool,
     next_label: usize,
 }
 

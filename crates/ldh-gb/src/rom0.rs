@@ -143,6 +143,10 @@ pub enum Rom0Size {
     /// At least these bytes, past ROM0 and bank 1 (one section RGBDS
     /// stopped).
     AtLeast(u32),
+    /// One section's bytes, past the one 16 KB bank a section may fill
+    /// but within ROM0 and bank 1 together: rgbasm gives a section's
+    /// whole size when it passes its type's.
+    PastBank(u32),
     /// No size that says the game passes them.
     Unknown,
 }
@@ -154,6 +158,7 @@ pub fn rom0_size(measured: Option<(u32, bool)>) -> Rom0Size {
         Some((n, true)) if n > FIXED_BYTES => Rom0Size::Past(n),
         Some((n, true)) => Rom0Size::Within(n),
         Some((n, false)) if n > FIXED_BYTES => Rom0Size::AtLeast(n),
+        Some((n, false)) if n > ROM0_BYTES => Rom0Size::PastBank(n),
         _ => Rom0Size::Unknown,
     }
 }
