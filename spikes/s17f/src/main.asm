@@ -42,6 +42,8 @@ DEF rNR33 EQU $FF1D
 DEF rNR34 EQU $FF1E
 DEF rIE   EQU $FFFF
 
+INCLUDE "pitch.inc"           ; PITCH_X and the timer pattern: make_pitch.py
+
 DEF PAYLOAD EQU 16             ; bytes of header before the packed levels
 DEF BLOCK EQU 16               ; packed bytes in wave RAM (32 samples)
 
@@ -293,9 +295,9 @@ Start:
     ld [wPtr + 1], a
     ld a, $80
     ldh [rNR30], a
-    ld a, $01
-    ldh [rNR33], a             ; x = 1793: 510 T a sample
-    ld a, $87
+    ld a, LOW(PITCH_X)
+    ldh [rNR33], a
+    ld a, $80 | HIGH(PITCH_X)
     ldh [rNR34], a             ; trigger: the writes are timed from here
     ld a, [wDelay]
     ld b, a
@@ -328,8 +330,8 @@ PadSledEnd:
     ld e, a
     ld a, [wLoopStart + 1]
     ld d, a                    ; DE = the loop's start, for the wrap's 8 T reload
-    ld a, 192
-    ldh [rTMA], a              ; 64 ticks to the first overflow, and the first period
+    ld a, TMA_FIRST
+    ldh [rTMA], a              ; the first period, and the ticks to the first overflow
     ldh [rTIMA], a
     xor a
     ldh [rDIV], a              ; the timer's phase from here, whatever the boot left
@@ -340,13 +342,13 @@ PadSledEnd:
     ldh [rTAC], a              ; enable, 262,144 Hz: a tick is 16 T
 
 Streamer:
-    SLICE 0, 3, 192
-    SLICE 1, 2, 192
-    SLICE 2, 1, 193
-    SLICE 3, 0, 192
-    SLICE 4, 3, 192
-    SLICE 5, 2, 192
-    SLICE 6, 1, 193
+    SLICE 0, NOPS0, TMA0
+    SLICE 1, NOPS1, TMA1
+    SLICE 2, NOPS2, TMA2
+    SLICE 3, NOPS3, TMA3
+    SLICE 4, NOPS0, TMA0
+    SLICE 5, NOPS1, TMA1
+    SLICE 6, NOPS2, TMA2
     ld a, [RunAuto]            ; a calibration take counts its blocks here, in a slice with room
     or a
     jr z, .go7
@@ -366,15 +368,15 @@ Streamer:
     ldh [rIF], a
     jp Start
 .go7:
-    SLICE 7, 0, 192
-    SLICE 8, 3, 192
-    SLICE 9, 2, 192
-    SLICE 10, 1, 193
-    SLICE 11, 0, 192
-    SLICE 12, 3, 192
-    SLICE 13, 2, 192
-    SLICE 14, 1, 193
-    SLICE 15, 0, 192
+    SLICE 7, NOPS3, TMA3
+    SLICE 8, NOPS0, TMA0
+    SLICE 9, NOPS1, TMA1
+    SLICE 10, NOPS2, TMA2
+    SLICE 11, NOPS3, TMA3
+    SLICE 12, NOPS0, TMA0
+    SLICE 13, NOPS1, TMA1
+    SLICE 14, NOPS2, TMA2
+    SLICE 15, NOPS3, TMA3
 BlockWrap:
     ld a, [wLoopEnd]           ; the block's last slice carries the wrap: DE holds the loop's
     cp l                       ; start, so the reload is 8 T; 48 T usually, 80 T at the wrap

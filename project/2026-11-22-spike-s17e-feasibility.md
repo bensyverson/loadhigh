@@ -131,8 +131,59 @@ step 4, delay 13 pad 0, is clean, −54.9 dB, the other eleven −35.6 to −36.
 `wav_probe.buzz_db`; 53 not run]. The DMG has not heard this ROM: its work-50 take was the
 old ROM (clicking). `s17f-sine-work52.gb` and `-work54.gb` are the DMG's check.
 
+## Other pitches land and play gap-free (SameBoy)
+
+`make_pitch.py X` writes the timer pattern for any odd n = 2048 − X: four bytes (16n T) are
+exactly n timer ticks, so slice k wakes at tick ceil(k n / 4), its nops take back the 0..12 T
+it is late, and the TMA written in slice k sets the period after slice k+1's wake. For
+x = 1793 the generated ROM is byte-identical to the hand-written one.
+
+[V: `python3 -B -I spikes/s17f/pitches.py` (the 64 × 4 landing search per pitch) and
+`pitches.py`'s extended run for x = 1025 over RunDelay 64..255] every odd n tried has a
+landing setting, one of 256 (two at n = 129):
+
+| x | n | byte | RunDelay, RunPad |
+|---|---|------|------------------|
+| 1795 | 253 | 1,012 T | 12, 1 |
+| 1791 | 257 | 1,028 T | 12, 3 |
+| 1789 | 259 | 1,036 T | 13, 2 |
+| 1919 | 129 | 516 T | 29, 0 and 61, 1 |
+| 1537 | 511 | 2,044 T | 45, 0 |
+| 1025 | 1023 | 4,092 T | 109, 0 (the first search, delays 0..63, found none: the byte is longer than the range) |
+
+[V: `python3 -B -I spikes/s17f/pitch_audio.py`] the sine reads **−55.8 to −60.2 dB at the block
+rate for n = 129..259** (257.0 Hz at n = 255), against −33 to −37 for the same ROM with the delay
+2 units off (missed writes). The slowest pitches read higher floors (−50 dB at n = 511, −46 at
+n = 1023) with the wrong-phase control still 12 to 15 dB louder; I have not checked those floors
+against the ideal waveform, so "clean" there means "far from the control", not "at the ideal".
+The landing setting moves with the pitch, so **the app needs a (delay, pad) per pitch**, or a
+fixed start phase that makes it a constant: not designed. DMG: not run, by design (below).
+
+## What the app's code must satisfy
+
+Derived from the figures above; the sequencer's cost is not measured.
+
+- **The slice bound.** A slice has about **4n − 188 T** for the app (832 T at n = 255; 188 T is
+  the stream's own cost there, an inference for other n, not measured). The bound holds on the
+  *slowest path of the slowest slice*: the block's last slice carries the wrap and is the binding
+  one (the first-failing level was exactly that slice's slowest path). Every routine the app runs
+  between two writes needs a provable worst case within that bound, and a test of a few blocks does
+  not prove it (S17e's click at 50 units passed a short readback).
+- **Anything longer is split into resumable steps** with its state in RAM. From S18's costs:
+  one voice-sample 1,661 T is 2 slices; an envelope step 2,570 T is 4; quantize/pack 593 T is 1;
+  an OAM DMA wait of about 640 T fits one slice with at most about 190 T beside it.
+- **No interrupts**: IME is off and the timer's flag is the pacer, so VBlank is *polled* (LY or
+  STAT) from a slice, and its work (OAM DMA, a map write) is scheduled as steps like the rest.
+- **The gated stream is the fallback, not the default**: the halt-paced stream removes the
+  gate (−53 against −25 dB) at 6% of the CPU plus the slice discipline. Whether the app takes it is the
+  decision leaf's (`6QsZ5d`); S21's playback path must be written to the slice model if it does.
+- **DMG checks at check-in points** (Ben, 2026-11-22: "check DMG at key check-in points, not on
+  every change"): SameBoy has matched the DMG on every test, so the DMG is the confirmation at a
+  milestone, not a gate on a change. The next such point is S21's playback path, with the final
+  ROM's landing setting; the optional recordings are `s17f-sine.gb` and `s17f-auto.gb`.
+
 ## Next
 
-See handoff 79. Open: the DMG check of the new limit; a pitch whose byte period is not
-1,020 T; the app's slice scheduler (what the sequencer, the VBlank work and one bake step cost
-in slices); Ben's other units (deferred by Ben, 2026-11-22: the calibration take on each).
+See handoff 79. Open: the app's slice scheduler *code* (S21); the sequencer's, and the
+bake's, measured cost in slices; the DMG confirmation at the next check-in; Ben's other units
+(deferred by Ben, 2026-11-22).
