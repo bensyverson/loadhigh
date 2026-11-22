@@ -137,6 +137,14 @@ ENDR
 SECTION "IdxTables", WRAM0, ALIGN[8]
 IdxTab:      ds 256 * 6
 
+; The sustain slice's tables (SliceBuild): per voice the modulator's product by its phase byte
+; (a low page then a high page: sine[b] * idx2 mod 65536) and, for all six voices at once, the
+; carrier's value by its phase byte (sine[b] * amp >> 8). Built once, they replace both
+; multiplies of a voice sample while the envelopes hold. Page k's low byte is SliceMod + 512 k.
+SECTION "SliceTables", WRAMX, ALIGN[8]
+SliceMod:    ds 256 * 12
+SliceAmp:    ds 256
+
 SECTION "ChordCases", ROMX, BANK[1]
     INCLUDE "chorddata.inc"
 
@@ -185,6 +193,15 @@ wDivStart:   ds 1               ; DIV when the frame's bake slice began
 wPrevT:      ds 1               ; ticks the previous sample took (DIV ticks of 256 T)
 wT0:         ds 1               ; DIV before the sample
 wCtrl:       ds 1               ; RunCtrl
+wFast:       ds 1               ; 1: the sustain slice's table kernel renders the samples
+wPast:       ds 1               ; 1: past the slice (or the tables cannot serve): no more table kernel
+wTblReady:   ds 1               ; 1: SliceMod and SliceAmp are built
+wTblK:       ds 1               ; the table being built: a voice 0..5, then 6 for the amplitude
+wTblB:       ds 1               ; its next entry
+wTblN:       ds 1
+wTblPg:      ds 1
+wPhaseSave:  ds 1
+wSettle:     ds 2               ; the sample every envelope has reached its sustain by (its attack + decay)
 wScalePtr:   ds 2               ; the scaling table's next entry (phase 4)
 wScaleBase:  ds 2               ; ScaleTable + the peak: the entry of a sum of 0
 wBarTick:    ds 2
@@ -666,46 +683,98 @@ MACRO STEP_IDX
 .still\@:
 ENDM
 
+; One voice's sample added into wSum, with both products done inline: a * b = T[a + b] - T[a - b]
+; (T the quarter-square table at Square0, exact because the two terms share a parity).
+MACRO QSQ                       ; DE = a + b, BC = a - b  ->  HL = a * b
+    ld h, d
+    ld l, e
+    add hl, hl
+    ld de, Square0
+    add hl, de
+    ld a, [hl+]
+    ld h, [hl]
+    ld l, a                     ; HL = T[a + b]
+    push hl
+    ld h, b
+    ld l, c
+    add hl, hl
+    ld de, Square0
+    add hl, de
+    ld a, [hl+]
+    ld d, [hl]
+    ld e, a                     ; DE = T[a - b]
+    pop hl
+    ld a, l
+    sub a, e
+    ld l, a
+    ld a, h
+    sbc a, d
+    ld h, a
+ENDM
+
 MACRO VOICE_SAMPLE
     ld a, [\1+V_MP+1]
-    ld l, a
-    ld h, HIGH(SineTable)
-    ld a, [hl]
-    ld [wMulA], a
+    ld e, a
+    ld d, HIGH(SineTable)
+    ld a, [de]                  ; the modulator's sine
+    ld c, a
     add a, a
     sbc a, a
-    ld [wMulA+1], a
+    ld b, a                     ; BC = it
     ld a, [\1+V_IDX2]
-    ld [wMulB], a
+    ld l, a
     ld a, [\1+V_IDX2+1]
-    ld [wMulB+1], a
-    call MulQS
+    ld h, a                     ; HL = the index
+    ld a, c
+    add a, l
+    ld e, a
+    ld a, b
+    adc a, h
+    ld d, a                     ; DE = sine + index
+    ld a, c
+    sub a, l
+    ld c, a
+    ld a, b
+    sbc a, h
+    ld b, a                     ; BC = sine - index
+    QSQ                         ; HL = sine * index
     ld a, [\1+V_CP]
     add a, l
     ld a, [\1+V_CP+1]
-    adc a, h
-    ld l, a
-    ld h, HIGH(SineTable)
-    ld a, [hl]
-    ld [wMulA], a
+    adc a, h                    ; the carrier's phase byte
+    ld e, a
+    ld d, HIGH(SineTable)
+    ld a, [de]                  ; the carrier's sine
+    ld c, a
     add a, a
     sbc a, a
-    ld [wMulA+1], a
+    ld b, a
     ld a, [\1+V_AMP]
-    ld [wMulB], a
-    xor a
-    ld [wMulB+1], a
-    call MulQS
-    ld a, h
     ld l, a
+    ld h, 0
+    ld a, c
+    add a, l
+    ld e, a
+    ld a, b
+    adc a, h
+    ld d, a
+    ld a, c
+    sub a, l
+    ld c, a
+    ld a, b
+    sbc a, h
+    ld b, a
+    QSQ                         ; HL = carrier * amp; its high byte is the voice's value
+    ld c, h
+    ld a, h
     add a, a
     sbc a, a
-    ld h, a
+    ld b, a
     ld a, [wSum]
-    add a, l
+    add a, c
     ld [wSum], a
     ld a, [wSum+1]
-    adc a, h
+    adc a, b
     ld [wSum+1], a
     ld a, [\1+V_CP]
     ld c, a
@@ -877,6 +946,290 @@ RenderChord:
     ld [wSum], a
     ld a, h
     ld [wSum+1], a
+    ret
+
+; ---------------------------------------------------------------------------
+; The sustain slice: while every envelope holds, a voice sample is two lookups and two adds.
+
+MACRO VOICE_FAST
+    ld a, [\1+V_MP+1]
+    ld l, a
+    ld h, HIGH(SliceMod) + 2 * \2
+    ld c, [hl]                  ; the modulator's product, low
+    inc h
+    ld b, [hl]                  ; and high
+    ld a, [\1+V_CP]
+    add a, c
+    ld a, [\1+V_CP+1]
+    adc a, b                    ; the carrier's phase byte: (cp + product) >> 8
+    ld l, a
+    ld h, HIGH(SliceAmp)
+    ld a, [hl]                  ; the voice's value, signed
+    ld c, a
+    add a, a
+    sbc a, a
+    ld b, a
+    ld a, e
+    add a, c
+    ld e, a
+    ld a, d
+    adc a, b
+    ld d, a                     ; DE += the value
+    ld a, [\1+V_CP]
+    ld c, a
+    ld a, [\1+V_CAR]
+    add a, c
+    ld [\1+V_CP], a
+    ld a, [\1+V_CP+1]
+    ld c, a
+    ld a, [\1+V_CAR+1]
+    adc a, c
+    ld [\1+V_CP+1], a
+    ld a, [\1+V_MP]
+    ld c, a
+    ld a, [\1+V_MOD]
+    add a, c
+    ld [\1+V_MP], a
+    ld a, [\1+V_MP+1]
+    ld c, a
+    ld a, [\1+V_MOD+1]
+    adc a, c
+    ld [\1+V_MP+1], a
+ENDM
+
+; Two voices summed and halved into DE (the note's sample).
+MACRO NOTE_FAST
+    ld de, 0
+    VOICE_FAST \1, \3
+    VOICE_FAST \2, \4
+    sra d
+    rr e
+ENDM
+
+; The three notes summed into wSum, as RenderChord does.
+RenderChordFast:
+    NOTE_FAST wV1, wV2, 0, 1
+    push de
+    NOTE_FAST wV3, wV4, 2, 3
+    push de
+    NOTE_FAST wV5, wV6, 4, 5
+    pop hl
+    add hl, de
+    pop de
+    add hl, de
+    ld a, l
+    ld [wSum], a
+    ld a, h
+    ld [wSum+1], a
+    ret
+
+VoiceAddrs:
+    dw wV1, wV2, wV3, wV4, wV5, wV6
+
+; Phase 5: 16 entries of the table wTblK a step (so the build shares the frames with the rest).
+SliceBuild:
+    ld a, [wTblK]
+    cp 6
+    jr z, .amp
+    add a, a
+    ld e, a
+    ld d, 0
+    ld hl, VoiceAddrs
+    add hl, de
+    ld a, [hl+]
+    ld h, [hl]
+    ld l, a
+    ld de, V_IDX2
+    add hl, de
+    ld a, [hl+]
+    ld [wMulB], a
+    ld a, [hl]
+    ld [wMulB+1], a
+    ld a, [wTblK]
+    add a, a
+    add a, HIGH(SliceMod)
+    ld [wTblPg], a
+    ld a, 16
+    ld [wTblN], a
+.vl:
+    ld a, [wTblB]
+    ld e, a
+    ld d, HIGH(SineTable)
+    ld a, [de]
+    ld [wMulA], a
+    add a, a
+    sbc a, a
+    ld [wMulA+1], a
+    call MulQS                  ; HL = sine[b] * idx2
+    ld a, [wTblPg]
+    ld d, a
+    ld a, [wTblB]
+    ld e, a
+    ld a, l
+    ld [de], a
+    inc d
+    ld a, h
+    ld [de], a
+    ld a, [wTblB]
+    inc a
+    ld [wTblB], a
+    ld hl, wTblN
+    dec [hl]
+    jr nz, .vl
+    ld a, [wTblB]
+    or a
+    ret nz                      ; the table has more entries
+    ld a, [wTblK]
+    inc a
+    ld [wTblK], a
+    ret
+.amp:
+    ld a, [wV1+V_AMP]
+    ld [wMulB], a
+    xor a
+    ld [wMulB+1], a
+    ld a, 16
+    ld [wTblN], a
+.al:
+    ld a, [wTblB]
+    ld e, a
+    ld d, HIGH(SineTable)
+    ld a, [de]
+    ld [wMulA], a
+    add a, a
+    sbc a, a
+    ld [wMulA+1], a
+    call MulQS
+    ld a, [wTblB]
+    ld e, a
+    ld d, HIGH(SliceAmp)
+    ld a, h
+    ld [de], a                  ; the high byte: sine[b] * amp >> 8
+    ld a, [wTblB]
+    inc a
+    ld [wTblB], a
+    ld hl, wTblN
+    dec [hl]
+    jr nz, .al
+    ld a, [wTblB]
+    or a
+    ret nz
+    ld a, 1
+    ld [wTblReady], a
+    ld a, [wPhaseSave]
+    ld [wPhase], a
+    ret
+
+; Before a sample, with the slice not yet entered: once every envelope holds (and the six
+; amplitudes are one level, which the shared table needs) the table kernel takes over,
+; building its tables first. Returns NZ when it used the step to build.
+SliceGate:
+    ld a, [wFast]
+    or a
+    jp nz, .go
+    ld a, [wPast]
+    or a
+    jp nz, .go
+    ld a, [wN]
+    ld hl, wSettle
+    sub a, [hl]
+    ld a, [wN + 1]
+    inc hl
+    sbc a, [hl]
+    jp c, .go                   ; still before the sustain
+    MACRO SUSTAINING
+        ld a, [\1+V_AMPEN+E_PHASE]
+        cp 2
+        jp nz, .go
+        ld a, [\1+V_IDXEN+E_PHASE]
+        cp 2
+        jp nz, .go
+    ENDM
+    SUSTAINING wV1
+    SUSTAINING wV2
+    SUSTAINING wV3
+    SUSTAINING wV4
+    SUSTAINING wV5
+    SUSTAINING wV6
+    ld a, [wV1+V_AMP]
+    ld b, a
+    MACRO SAMEAMP
+        ld a, [\1+V_AMP]
+        cp b
+        jp nz, .never
+    ENDM
+    SAMEAMP wV2
+    SAMEAMP wV3
+    SAMEAMP wV4
+    SAMEAMP wV5
+    SAMEAMP wV6
+    ld a, [wTblReady]
+    or a
+    jr nz, .ready
+    ld a, [wPhase]
+    ld [wPhaseSave], a
+    ld a, 5
+    ld [wPhase], a
+    xor a
+    ld [wTblK], a
+    ld [wTblB], a
+    or 1                        ; NZ: this step built
+    ret
+.ready:
+    ld a, 1
+    ld [wFast], a
+.go:
+    xor a                       ; Z: render a sample
+    ret
+.never:
+    ld a, 1
+    ld [wPast], a
+    xor a
+    ret
+
+; The sample every envelope holds by: the largest attack + decay of the twelve.
+MACRO SETTLE_OF
+    ld a, [\1+E_ATK]
+    ld l, a
+    ld a, [\1+E_ATK+1]
+    ld h, a
+    ld a, [\1+E_DEC]
+    ld e, a
+    ld a, [\1+E_DEC+1]
+    ld d, a
+    add hl, de
+    ld a, [wSettle]
+    ld e, a
+    ld a, [wSettle + 1]
+    ld d, a
+    ld a, l
+    sub a, e
+    ld a, h
+    sbc a, d
+    jr c, .keep\@
+    ld a, l
+    ld [wSettle], a
+    ld a, h
+    ld [wSettle + 1], a
+.keep\@:
+ENDM
+
+ComputeSettle:
+    xor a
+    ld [wSettle], a
+    ld [wSettle + 1], a
+    SETTLE_OF wV1+V_AMPEN
+    SETTLE_OF wV1+V_IDXEN
+    SETTLE_OF wV2+V_AMPEN
+    SETTLE_OF wV2+V_IDXEN
+    SETTLE_OF wV3+V_AMPEN
+    SETTLE_OF wV3+V_IDXEN
+    SETTLE_OF wV4+V_AMPEN
+    SETTLE_OF wV4+V_IDXEN
+    SETTLE_OF wV5+V_AMPEN
+    SETTLE_OF wV5+V_IDXEN
+    SETTLE_OF wV6+V_AMPEN
+    SETTLE_OF wV6+V_IDXEN
     ret
 
 StepAll:
@@ -1536,6 +1889,11 @@ BakeBegin:
     ld [wCtrl], a
     call LoadChord
     call BuildIdxTables
+    call ComputeSettle
+    xor a
+    ld [wFast], a
+    ld [wPast], a
+    ld [wTblReady], a
     ld a, [RunPeak]
     or a
     jr z, .measure
@@ -1565,8 +1923,19 @@ RenderOne:
     cp [hl]
     jr nz, .noRel
     call ReleaseAll
+    xor a
+    ld [wFast], a               ; the release moves the envelopes: the general kernel again, for good
+    inc a
+    ld [wPast], a
 .noRel:
+    ld a, [wFast]
+    or a
+    jr nz, .fastKernel
     call RenderChord
+    jr .rendered
+.fastKernel:
+    call RenderChordFast
+.rendered:
     ld a, [wN]
     inc a
     ld [wN], a
@@ -1584,6 +1953,9 @@ RenderOne:
     cp [hl]
     ret z                       ; Z: done
 .more:
+    ld a, [wFast]
+    or a
+    jr nz, .noStep              ; the envelopes hold: nothing to step
     ld a, [wCtrl]
     dec a
     ld b, a
@@ -1662,8 +2034,12 @@ BakeStep:
     jr z, .pack
     cp 4
     jr z, .scale
+    cp 5
+    jp z, SliceBuild
     ret
 .peak:
+    call SliceGate
+    ret nz
     call RenderOne
     jr nz, .peakBar
     ; pass 1 is done: the peak stands, and the scaling table is built next
@@ -1707,6 +2083,9 @@ BakeStep:
     ld [wFill], a
     ld a, $FF
     ld [wPend], a
+    xor a
+    ld [wFast], a
+    ld [wPast], a
     call LoadChord
     ret
 .peakBar:
@@ -1714,6 +2093,8 @@ BakeStep:
     call BarSample
     ret
 .pack:
+    call SliceGate
+    ret nz
     call RenderOne
     push af                     ; its Z (the last sample) must survive the scale and the pack
     call ScaleLookup
