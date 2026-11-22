@@ -36,6 +36,7 @@ mod measure_cut_wait;
 mod measure_display_off;
 mod measure_report;
 mod measure_s7;
+mod palette_builtin_names;
 mod palette_pin_merges;
 mod raster_build;
 mod review_probes;

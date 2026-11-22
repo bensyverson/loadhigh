@@ -24,7 +24,7 @@ use gbcli_protocol::{
     AssetManifest, GbcPalette, ManifestFont, ManifestImage, NamedPalette, ObjectSize, Rgb555,
     ShadePin,
 };
-use ldh_ir::ast::{AssetData, AssetDecl, AssetKind, PaletteColor, Program};
+use ldh_ir::ast::{AssetData, AssetDecl, AssetKind, PaletteColor, Program, is_palette_name};
 
 /// A sheet whose frame height is a multiple of 8 but not 16, converted
 /// with each frame padded by clear rows below it to `padded` high, so
@@ -90,6 +90,7 @@ impl Plan {
         self.images.is_empty()
             && self.fonts.is_empty()
             && self.manifest.palettes.palettes.is_empty()
+            && self.palettes.is_empty()
     }
 }
 
@@ -101,6 +102,13 @@ pub fn plan(program: &Program, root: &Path) -> Plan {
     assets.sort_by_key(|a| (a.origin.file, a.origin.span.start));
     let mut plan = Plan::default();
     plan.manifest.objects = Some(ObjectSize::Tall);
+    // The palette names gbcli takes: each declaration's own where gbcli
+    // does, and a stand-in of ldh-assets' where it does not (below).
+    let mut sent: BTreeSet<String> = assets
+        .iter()
+        .filter(|a| a.kind == AssetKind::Palette && is_palette_name(&a.name))
+        .map(|a| a.name.clone())
+        .collect();
     let mut stems = Stems::default();
     for a in assets {
         let name = &a.name;
@@ -190,12 +198,21 @@ pub fn plan(program: &Program, root: &Path) -> Plan {
                 plan.fonts.push(name.clone());
             }
             // Each palette under its own name, which its byte is built
-            // for (09 ▸ Palettes); the checker refuses a name gbcli
-            // would (D-PALETTE-NAME). The plan keeps its colors as
-            // written too, which the byte built from gbcli's answer reads.
+            // for (09 ▸ Palettes). A name gbcli refuses is not sent under
+            // that name, since one would stop the whole conversion (09
+            // Revision 1254): the checker warns of such a name instead
+            // (W-PALETTE-NAME-BUILTIN), its colors go under a stand-in so
+            // gbcli's shade answer still covers a hex entry, and the plan
+            // keeps the declaration's name and colors for the byte, which
+            // is ldh-assets' own.
             (AssetKind::Palette, AssetData::Palette { colors }) => {
+                let wire = if is_palette_name(name) {
+                    name.clone()
+                } else {
+                    stand_in(&mut sent)
+                };
                 plan.manifest.palettes.palettes.push(NamedPalette {
-                    name: name.clone(),
+                    name: wire,
                     colors: GbcPalette(colors.map(rgb555)),
                 });
                 plan.palettes.push(PlannedPalette {
@@ -227,6 +244,24 @@ pub fn plan(program: &Program, root: &Path) -> Plan {
 fn rgb555(c: PaletteColor) -> Rgb555 {
     let [r, g, b] = c.rgb888();
     Rgb555::from_rgb888(r, g, b)
+}
+
+/// The first palette name gbcli takes that `sent` lacks: `palette`,
+/// `palette2`, and so on. A palette whose name gbcli refuses is sent under
+/// one, so its colors still get gbcli's shade answer, and its declaration
+/// name never reaches gbcli (09 Revision 1254).
+fn stand_in(sent: &mut BTreeSet<String>) -> String {
+    let mut n = 1;
+    loop {
+        let candidate = match n {
+            1 => "palette".to_owned(),
+            _ => format!("palette{n}"),
+        };
+        if sent.insert(candidate.clone()) {
+            return candidate;
+        }
+        n += 1;
+    }
 }
 
 /// The names sent to gbcli so far, images and fonts alike (gbcli refuses

@@ -22,6 +22,27 @@ pub const OWNER_GUARDED: &[&str] = &["self", "pos", "frame", "flip", "pal", "vis
 /// The names of the fields of the root protocol `Actor`, [`actor_field`]'s.
 pub const ACTOR_FIELDS: &[&str] = &["pos", "frame", "flip", "pal", "visible", "anim"];
 
+/// The built-in types a program may not declare again
+/// (D-SHADOWS-BUILTIN; declared_twice.rs).
+pub const BUILT_IN_TYPES: [&str; 3] = ["Choice", "Dir", crate::symbols::TILE_PROPS];
+
+/// Whether `word` spells a built-in: one of the global-guarded names, a
+/// value [`value`] types, a callable ([`CALLABLES`]), a test observable
+/// ([`TEST_ONLY`]) or a built-in type ([`BUILT_IN_TYPES`]).
+///
+/// D-SHADOWS-BUILTIN refuses a local or a field of such a name; a palette
+/// may keep it, but a rename to one plants exactly the spelling a later
+/// read takes as itself, so D-PALETTE-NAME withholds a rename to it and
+/// W-PALETTE-NAME-BUILTIN warns of a palette that spells one (Ben's
+/// ruling of 2026-11-21).
+pub fn spelling(word: &str) -> bool {
+    GLOBAL_GUARDED.contains(&word)
+        || value(word).is_some()
+        || CALLABLES.contains(&word)
+        || TEST_ONLY.contains(&word)
+        || BUILT_IN_TYPES.contains(&word)
+}
+
 /// A kind's `fields` and the root `Actor`'s it does not declare itself,
 /// which a spawn may set by label (`spawn Ball(pos: (8, 64))`).
 pub fn with_actor_fields(mut fields: Vec<FieldSig<'_>>) -> Vec<FieldSig<'_>> {

@@ -20,6 +20,7 @@ use ldh_diag::{Code, Diagnostic, Span};
 use ldh_syntax::Parse;
 use ldh_syntax::ast::ItemKind;
 
+use crate::builtins::BUILT_IN_TYPES;
 use crate::imports::{name_span, place};
 use crate::symbols::declared_names;
 
@@ -29,9 +30,6 @@ enum First {
     Declared(Span),
     Reach(Span, String),
 }
-
-/// The built-in types a program may not declare again.
-pub(crate) const BUILT_IN_TYPES: [&str; 3] = ["Choice", "Dir", crate::symbols::TILE_PROPS];
 
 /// The diagnostics for `files`' top-level names declared twice.
 pub(crate) fn declared_twice(files: &[Parse]) -> Vec<Diagnostic> {

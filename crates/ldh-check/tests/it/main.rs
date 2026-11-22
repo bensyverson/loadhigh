@@ -146,6 +146,7 @@ mod number_tables;
 mod operator_rows;
 mod opt67_fixes;
 mod optional_flow;
+mod palette_builtin_names;
 mod palette_shape;
 mod paren_shown;
 mod part_remedies;

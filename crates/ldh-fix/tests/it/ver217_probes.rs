@@ -133,9 +133,9 @@ fn f1_a_member_of_the_new_name_blocks_it_and_a_free_name_still_renames() {
     );
 }
 
-/// The spelling guard sees identifiers, not keyword tokens, so a name
-/// whose lowercase is a keyword reaches the re-check, which refuses it.
-/// A built-in's spelling used anywhere in the game blocks the rename too.
+/// A name whose lowercase is a keyword is withheld by the reserved-word
+/// guard, and one whose lowercase is a built-in's spelling by the
+/// built-in guard: neither reaches the re-check.
 #[test]
 fn f1_a_new_name_that_is_a_keyword_or_a_used_builtin_is_not_renamed() {
     let keyword = "palette Let (white, lightgray, darkgray, black)\nvar cur: palette = Let\nscene Play {\n  cur = Let\n  wait 1\n}\nstart Play\n";
@@ -181,10 +181,12 @@ fn f1_a_word_in_another_file_blocks_the_rename() {
 /// `line` is the scanline a raster band reads (`line` outside a band is
 /// D-UNKNOWN-NAME, and a palette of that name is no D-SHADOWS-BUILTIN), so
 /// `palette Line` renamed to `line` would take a band's `line` read as the
-/// palette: the rename is refused and the remedy alone stands. Two builds
-/// apart: the game as written, and the same game with a band added later
-/// to the renamed copy, which no longer checks (review ver217; leaf
-/// `iPZ1Se`).
+/// palette: the rename is refused. Since Ben's ruling of 2026-11-21 (session
+/// 78, leaf `vHDTxj`) the palette keeps its name as W-PALETTE-NAME-BUILTIN
+/// and the program compiles, where this probe first pinned D-PALETTE-NAME's
+/// remedy alone. Two builds apart: the game as written, and the same game
+/// with a band added later to the hand-renamed copy, which no longer checks
+/// (review ver217; leaf `iPZ1Se`).
 #[test]
 fn f1_a_new_name_that_is_a_builtins_spelling_is_not_renamed() {
     let text = "palette Line (white, lightgray, darkgray, black)\nvar cur: palette = Line\nscene Play {\n  cur = Line\n  wait 1\n}\nstart Play\n";
@@ -195,19 +197,27 @@ fn f1_a_new_name_that_is_a_builtins_spelling_is_not_renamed() {
         r.applied
     );
     assert_eq!(after(&r, "a.ldh"), text, "the game is left as it was");
-    // The remedy still is, naming another name.
-    let d = report(text)
-        .diagnostics
-        .into_iter()
-        .find(|d| d.code == Code::PaletteName)
-        .expect("D-PALETTE-NAME");
-    assert!(d.fixes.is_empty(), "a fix is offered: {d:?}");
+    // The name is warned of, not refused: no error, and the warning names
+    // the read it takes.
+    let checked = report(text);
     assert!(
-        d.remedy
-            .as_deref()
-            .is_some_and(|r| r.contains("no built-in")),
-        "remedy: {:?}",
-        d.remedy
+        checked
+            .diagnostics
+            .iter()
+            .all(|d| d.severity == Severity::Warning),
+        "{:?}",
+        checked.diagnostics
+    );
+    let w = checked
+        .diagnostics
+        .iter()
+        .find(|d| d.code == Code::PaletteNameBuiltin)
+        .expect("W-PALETTE-NAME-BUILTIN");
+    assert!(w.fixes.is_empty(), "a fix is offered: {w:?}");
+    assert!(
+        w.message.contains("the built-in line"),
+        "message: {:?}",
+        w.message
     );
     // The harm the refusal avoids: the rename applied, then a band added
     // that reads `line`, is a palette in the index.

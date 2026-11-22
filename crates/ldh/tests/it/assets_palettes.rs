@@ -233,3 +233,94 @@ fn gbcli_answers_each_palettes_bgp_byte() {
     assert!(art.palettes.contains_key("red"), "{:?}", art.palettes);
     assert!(art.images.is_empty());
 }
+
+/// `palette Bg` warns (W-PALETTE-NAME-BUILTIN) and compiles, and gbcli
+/// refuses its name at deserialization, so it is not sent under that name
+/// (09 Revision 1254): one refused name would stop the whole conversion.
+/// Its colors go under a stand-in of ldh-assets' own, so gbcli's shade
+/// answer covers them, and the plan keeps the declaration's name for the
+/// byte it builds.
+const BG: &str = "game G { target: dmg, edition: 1 }
+palette Bg (white, lightgray, darkgray, black)
+scene S {
+  bg.pal = Bg
+  wait 1
+}
+start S
+";
+
+const BG_HEX: &str = "game G { target: dmg, edition: 1 }
+palette Bg (white, #fca, darkgray, black)
+scene S {
+  bg.pal = Bg
+  wait 1
+}
+start S
+";
+
+fn plan_warned(src: &str) -> ldh_assets::Plan {
+    let parses = vec![ldh_syntax::check("g.ldh", src)];
+    let checked = ldh_check::check(&parses);
+    assert!(
+        checked
+            .diagnostics
+            .iter()
+            .all(|d| d.severity == ldh_diag::Severity::Warning),
+        "{:?}",
+        checked.diagnostics
+    );
+    assert!(
+        checked
+            .diagnostics
+            .iter()
+            .any(|d| d.code == ldh_diag::Code::PaletteNameBuiltin),
+        "the name is warned of: {:?}",
+        checked.diagnostics
+    );
+    ldh_assets::plan(checked.runnable().expect("accepted"), Path::new("game"))
+}
+
+#[test]
+fn a_palette_name_gbcli_refuses_is_not_sent_under_its_name() {
+    let p = plan_warned(BG);
+    assert_eq!(p.manifest.palettes.palettes.len(), 1);
+    assert_eq!(
+        p.manifest.palettes.palettes[0].name, "palette",
+        "the first free stand-in, never Bg"
+    );
+    assert_eq!(p.palettes.len(), 1, "the colors stay in the plan");
+    assert_eq!(p.palettes[0].name, "Bg");
+    assert!(!p.is_empty(), "the colors are something to convert");
+}
+
+/// The DMG target still builds the palette's byte: a gray entry is its
+/// shade, which no gbcli answer is needed for.
+#[test]
+fn a_palette_name_gbcli_refuses_still_builds_its_byte() {
+    let Some(gbcli) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = scratch("refused-name");
+    let p = plan_warned(BG);
+    let art = ldh_assets::convert(&gbcli, &p, &dir.join("work")).expect("converts");
+    assert_eq!(art.palettes.get("Bg"), Some(&0xE4), "{:?}", art.palettes);
+}
+
+/// A hex entry needs gbcli's shade answer, which the stand-in name brings:
+/// refused under `Bg`, the palette's colors still get one, so the byte
+/// builds where sending none of the palette would leave it unanswered.
+#[test]
+fn a_palette_name_gbcli_refuses_with_a_hex_entry_still_builds() {
+    let Some(gbcli) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = scratch("refused-name-hex");
+    let p = plan_warned(BG_HEX);
+    let art = ldh_assets::convert(&gbcli, &p, &dir.join("work")).expect("converts");
+    let byte = *art.palettes.get("Bg").expect("the palette's byte");
+    assert_eq!(byte & 0b11, 0, "white is shade 0: {byte:#04x}");
+    assert_eq!(byte >> 4 & 0b11, 2, "darkgray is shade 2: {byte:#04x}");
+    assert_eq!(byte >> 6 & 0b11, 3, "black is shade 3: {byte:#04x}");
+}

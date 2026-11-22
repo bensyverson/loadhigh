@@ -69,6 +69,22 @@ pub enum AssetData {
 /// error sentence (ldh-syntax) spells the same four.
 pub const GRAY_NAMES: [&str; 4] = ["white", "lightgray", "darkgray", "black"];
 
+/// Whether `name` is a palette name (09 ▸ Names and paths gbcli refuses):
+/// lowercase letters, digits and `_`, and never `dmg`, the name gbcli
+/// keeps for the DMG's own grays.
+///
+/// One definition, read by D-PALETTE-NAME (ldh-check's palette_names.rs)
+/// and by ldh-assets' plan, which sends no palette under a name gbcli
+/// refuses, since one would stop the whole conversion (09 Revision 1254;
+/// its colors go under a stand-in, Revision 1379).
+pub fn is_palette_name(name: &str) -> bool {
+    !name.is_empty()
+        && name != "dmg"
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
 /// One color of a `palette` (rulings ▸ Forty-sixth round 4, question 192).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PaletteColor {

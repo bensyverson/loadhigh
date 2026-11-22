@@ -11,7 +11,8 @@ A palette has exactly 4 colors, each a gray or a hex color of 3 or 6
 digits (#f00, #ff0000). On the DMG a palette is a shade map: entry i is
 the gray that shade i shows. The four grays (white, lightgray, darkgray,
 black) are shades 0 to 3; any other color shows as the shade of the
-nearest. Names are lowercase letters, digits and _, and never dmg.
+nearest. Names are lowercase letters, digits and _, and never dmg; one
+that spells a built-in warns and keeps its name (W-PALETTE-NAME-BUILTIN).
 
 A shade pin holds one color to a shade, ahead of every automatic rule:
 
@@ -41,8 +42,6 @@ of a palette some bg.pal names, never its grays; --json lists all, pins marked.
 
 On the GBC, tilepal assigns palettes to tile kinds and an actor's pal
 picks its own (pal = none is its own); on the DMG tilepal is unused.
-
-A screen flash is a few quick swaps; the example flashes three times.
 
 Traps: bg.pal takes a palette name, never a number; no BGP byte is
 written. Colors that must build as one shade warn: two hex colors of one
@@ -78,5 +77,5 @@ scene Battle {
 start Battle
 ```
 
-Codes: D-PALETTE-NAME, D-PALETTE-COLORS, D-PALETTE-WRITE-ONLY, D-SHADE-TWICE, D-TYPE-MISMATCH, D-FN-IMPURE, W-PALETTE-COLORS-MERGE
+Codes: D-PALETTE-NAME, W-PALETTE-NAME-BUILTIN, D-PALETTE-COLORS, D-PALETTE-WRITE-ONLY, D-SHADE-TWICE, D-TYPE-MISMATCH, D-FN-IMPURE, W-PALETTE-COLORS-MERGE
 See also: drawing, scenes, hardware

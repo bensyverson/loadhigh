@@ -972,6 +972,10 @@ catalog! {
         [("palette", "sea"), ("a", "#10a810"), ("b", "#13af14")],
         also "palette {palette}: {a} and {b} both build shade {shade}, which shade {pin} pins",
         [("palette", "p"), ("a", "lightgray"), ("b", "#aaaaaa"), ("shade", "1"), ("pin", "#aaaaaa")];
+    PaletteNameBuiltin = "W-PALETTE-NAME-BUILTIN", Never,
+        "palette {name} spells the built-in {lower}; a later {lower} reads the palette",
+        "rename it to a name that is no built-in",
+        [("name", "Bg"), ("lower", "bg")];
     SceneInheritsScreen = "W-SCENE-INHERITS-SCREEN", Never,
         "scene {scene} has no map and writes no background in its first tick, so it shows what the previous scene left",
         "declare its map, draw in its first tick, or clear(bg) if a blank screen is meant",
