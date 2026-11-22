@@ -25,13 +25,19 @@ pub(crate) fn lower(
     // for no less than the last, so this ends.
     //
     // Likewise the scene union's start: a scene's record size is known
-    // only once its trails are lowered, and where its arm would cross a
-    // page from the 16-byte start, the next pass starts the union on a
-    // page (statics.rs ▸ `UnionAlign`). It only ever moves to `Page`.
+    // only once its trails are lowered, so each pass judges, from its own
+    // statics' 16-byte start, whether the biggest arm would cross a page
+    // from there, and a pass that took the other alignment is lowered
+    // again with this one (statics.rs ▸ `UnionAlign`). Once the text
+    // layout is settled the statics and the records no longer depend on
+    // the alignment, so the next pass agrees with itself and this ends.
+    // A pass on a stale text layout may ask for `Page` and a later one
+    // take it back (review rv247 F2).
     let mut layout = crate::text_store::Layout::default();
     let mut align = UnionAlign::default();
     loop {
         crate::text_store::set_layout(layout);
+        // A pass that fails before it judges the union keeps its own.
         let mut want = align;
         let lowered = lower_once(checked, host, align, &mut want);
         let need = crate::text_store::needed();
@@ -48,9 +54,10 @@ pub(crate) fn lower(
     }
 }
 
-/// One lowering with the union started by `align`; `want` is set to
-/// [`UnionAlign::Page`] where a scene's arm would cross a page from the
-/// start `align` gave.
+/// One lowering with the union started by `align`; `want` is set to the
+/// alignment this pass's records ask for: [`UnionAlign::Page`] where the
+/// biggest scene arm would cross a page from the 16-byte start, else
+/// [`UnionAlign::Owner`]. A pass whose `align` differs ends there.
 fn lower_once(
     checked: &ldh_check::Checked<'_>,
     host: &crate::HostArt<'_>,
@@ -298,17 +305,21 @@ fn lower_once(
     let biggest = scene_sizes.iter().copied().max().unwrap_or(1);
     let fits_wram =
         u32::from(statics.union_start) + u32::from(biggest) <= u32::from(profile.wram.end()) + 1;
-    if fits_wram && !memory::arm_fits(statics.union_start, biggest, page) {
-        if biggest > page {
-            let si = scene_sizes.iter().position(|&n| n == biggest).unwrap_or(0);
-            return Err(LowerError::Unsupported {
-                what: format!("a scene record of {biggest} bytes, past a page"),
-                at: m.at(&m.p.scenes[m.scenes[si].index()].origin),
-            });
-        }
-        *want = UnionAlign::Page;
+    if fits_wram && biggest > page && !memory::arm_fits(statics.union_start, biggest, page) {
+        let si = scene_sizes.iter().position(|&n| n == biggest).unwrap_or(0);
+        return Err(LowerError::Unsupported {
+            what: format!("a scene record of {biggest} bytes, past a page"),
+            at: m.at(&m.p.scenes[m.scenes[si].index()].origin),
+        });
+    }
+    *want = if memory::arm_fits(statics.owner_start, biggest, page) {
+        UnionAlign::Owner
+    } else {
+        UnionAlign::Page
+    };
+    if *want != align {
         return Err(LowerError::Internal(
-            "a scene arm crosses a page; the next pass starts the union on one".into(),
+            "the union's alignment changed; the next pass takes the new one".into(),
         ));
     }
     let union = memory::union(

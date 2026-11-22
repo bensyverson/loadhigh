@@ -270,6 +270,7 @@ mod rv23_fixes;
 mod rv23_probes;
 mod rv240_probes;
 mod rv242_probes;
+mod rv247_probes;
 mod rv24_depth;
 mod rv24_probes;
 mod rv24_tables;

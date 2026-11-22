@@ -104,6 +104,9 @@ pub(crate) struct Statics {
     /// The `var`s as fields at their absolute addresses.
     pub var_fields: Vec<Field>,
     pub union_start: u16,
+    /// The 16-byte boundary at or after the statics' end: the union's
+    /// start under [`UnionAlign::Owner`], whatever `align` this pass took.
+    pub owner_start: u16,
     /// Per kind, by field index.
     kind_fields: Vec<Vec<Slot>>,
     pub kind_lir_fields: Vec<Vec<Field>>,
@@ -482,12 +485,15 @@ impl Statics {
         if at == PAST_END {
             return Err(overrun());
         }
-        let step = match align {
-            UnionAlign::Owner => u32::from(crate::memory::OWNER_ALIGN),
-            UnionAlign::Page => u32::from(page.size),
+        let ceil = |step: u16| {
+            let step = u32::from(step);
+            u16::try_from(u32::from(at).div_ceil(step) * step).map_err(|_| overrun())
         };
-        let union_start =
-            u16::try_from(u32::from(at).div_ceil(step) * step).map_err(|_| overrun())?;
+        let owner_start = ceil(crate::memory::OWNER_ALIGN)?;
+        let union_start = match align {
+            UnionAlign::Owner => owner_start,
+            UnionAlign::Page => ceil(page.size)?,
+        };
 
         // The blocks of an owner's trails, whose `repeat`s keep counters.
         let mut kind_fields = Vec::new();
@@ -593,6 +599,7 @@ impl Statics {
             power_on,
             var_fields,
             union_start,
+            owner_start,
             kind_fields,
             kind_lir_fields,
             scene_fields,
