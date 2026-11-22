@@ -21,6 +21,24 @@ impl Song {
         format!("song_{name}")
     }
 
+    /// Every symbol the source gbcli writes for song `name` exports, so
+    /// another file's symbol of one of these names fails at link (08
+    /// Revision 1389, D-SONG-SYMBOL): the descriptor and the `_TIMER` and
+    /// `_TMA` constants beside it (gbcli crates/music/src/asm.rs ▸
+    /// rgbds_asm). Its routines' labels are global but not exported.
+    pub fn symbols_of(name: &str) -> [String; 3] {
+        let d = Song::descriptor_of(name);
+        let (timer, tma) = (format!("{d}_TIMER"), format!("{d}_TMA"));
+        [d, timer, tma]
+    }
+
+    /// The section that holds song `name`'s data, one `ROMX` section, so a
+    /// song must fit one 16 KB bank (gbcli crates/music/src/asm.rs ▸
+    /// rgbds_asm: `SECTION "<descriptor> Song Data", ROMX`).
+    pub fn data_section_of(name: &str) -> String {
+        format!("{} Song Data", Song::descriptor_of(name))
+    }
+
     pub fn descriptor(&self) -> String {
         Song::descriptor_of(&self.name)
     }

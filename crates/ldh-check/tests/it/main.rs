@@ -389,6 +389,7 @@ mod shift_count_remedy;
 mod sixty_ninth_round;
 mod sixty_seventh_round;
 mod sixty_sixth_round;
+mod song_symbols;
 mod sound;
 mod spawn_index_reach;
 mod spawn_into_param;

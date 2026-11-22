@@ -6,8 +6,11 @@
 //! the plan sends as `palette` defines `PaletteTilesEnd`, as a palette
 //! `tiles_end` does. The rule and the names are ldh-ir's (sent_names.rs),
 //! the ones ldh-assets' plan sends, so the check refuses exactly what
-//! gbcli would. On the typed AST, which alone says which `tiles` is an
-//! `animtiles` and which sprite part has a sheet of its own.
+//! gbcli would once an image is sent; gbcli checks no conversion without
+//! one, and this refuses them anyway, so a first sprite added never breaks
+//! a game that checked clean (08 D-PALETTE-LABEL ▸ Corrected 2026-11-22).
+//! On the typed AST, which alone says which `tiles` is an `animtiles` and
+//! which sprite part has a sheet of its own.
 //!
 //! Each palette sent under its own name is judged in declaration order
 //! against the images and the palettes before it, at its name, the other
@@ -92,7 +95,7 @@ fn palette<'t>(typed: &'t Program, name: &str) -> Option<&'t AssetDecl> {
 
 /// The span of declaration `decl`'s name: the item of its name whose range
 /// holds where it starts, in its file.
-fn name_span(program: &CheckedProgram<'_>, decl: &AssetDecl) -> Option<Span> {
+pub(crate) fn name_span(program: &CheckedProgram<'_>, decl: &AssetDecl) -> Option<Span> {
     let parse = program.files.get(decl.origin.file.0 as usize)?;
     let at = decl.origin.span.start as usize;
     parse.file().items().find_map(|item| {

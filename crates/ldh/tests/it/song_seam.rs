@@ -118,6 +118,31 @@ fn each_song_is_found_by_convention_or_from_and_converted_in_declaration_order()
     assert_eq!(ldh_ir::lir::Song::descriptor_of("tune"), "song_tune");
 }
 
+/// D-SONG-SYMBOL's set (ldh-ir `Song::symbols_of`) is every symbol the
+/// source gbcli writes exports: its `::` labels and its `EXPORT`s.
+#[test]
+fn a_songs_symbols_are_what_gbclis_source_exports() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli");
+        return;
+    };
+    let d = game("symbols", &[("assets/song/tune.song", TUNE)]);
+    let asm = asm_of(&bin, &d, "assets/song/tune.song", "song_tune");
+    let mut exported: Vec<String> = Vec::new();
+    for line in asm.lines() {
+        let line = line.trim();
+        if let Some(label) = line.strip_suffix("::") {
+            exported.push(label.to_string());
+        } else if let Some(names) = line.strip_prefix("EXPORT ") {
+            exported.extend(names.split(',').map(|n| n.trim().to_string()));
+        }
+    }
+    exported.sort();
+    let mut ours = ldh_ir::lir::Song::symbols_of("tune").to_vec();
+    ours.sort();
+    assert_eq!(exported, ours, "{asm}");
+}
+
 #[test]
 fn a_program_with_no_song_converts_none_and_starts_no_gbcli() {
     let d = game("none", &[]);
@@ -254,5 +279,49 @@ fn ldh_build_refuses_each_by_name_with_a_remedy() {
             assert!(out.contains(want), "{name}: no `{want}` in {out}");
         }
         assert!(!d.join("build/g.gb").exists(), "{name}");
+    }
+}
+
+/// Review rv245 F5 (leaf `954F04`): a song whose data passes one 16 KB
+/// bank, which rgbasm stops as its section grows too big, is refused by
+/// name with its size and a remedy, `build_failed` (exit 4), the same
+/// with a mapper and under `rom: 32k`; it was the backend's `unsupported`
+/// naming the program's scripts. A song that fits beside it still builds.
+#[test]
+fn a_song_past_one_bank_is_refused_by_name_on_either_layout() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli");
+        return;
+    };
+    let big = crate::rv245_probes::big_song(120);
+    for (name, manifest) in [
+        ("big-mbc5", "game G { target: dmg, edition: 1 }"),
+        ("big-32k", "game G { target: dmg, edition: 1, rom: 32k }"),
+    ] {
+        let src = format!("{manifest}\nsong tune\nsong big\n{SCENE}");
+        let d = game(
+            name,
+            &[
+                ("g.ldh", &src),
+                ("assets/song/tune.song", TUNE),
+                ("assets/song/big.song", &big),
+            ],
+        );
+        let o = Command::new(env!("CARGO_BIN_EXE_ldh"))
+            .args(["build", "g.ldh"])
+            .current_dir(&d)
+            .env("LDH_GBCLI", &bin)
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert_eq!(o.status.code(), Some(4), "{name}: {err}");
+        assert!(
+            err.contains(
+                "ldh: build_failed: song big: its data takes 23,384 bytes, past the 16,384 one bank holds"
+            ),
+            "{name}: {err}"
+        );
+        assert!(err.contains("remedy: shorten song big"), "{name}: {err}");
+        assert!(!err.contains("song tune"), "{name}: {err}");
     }
 }

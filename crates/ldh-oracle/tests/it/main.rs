@@ -158,6 +158,7 @@ mod rv241_probes;
 mod rv243_probes;
 mod rv244_probes;
 mod rv245_probes;
+mod zero_handles;
 
 mod every_waits;
 mod more_blank;

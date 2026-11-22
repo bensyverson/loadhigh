@@ -116,6 +116,7 @@ mod scene_current;
 mod shade_pins;
 mod shown_params;
 mod single_kind;
+mod song_symbols;
 mod sources;
 mod sprites_cycle;
 mod start_order;
@@ -343,6 +344,7 @@ fn core_typing(
     diagnostics.extend(saved_tags::check(program, &e.program));
     diagnostics.extend(save_slots::check(program, &e.program));
     diagnostics.extend(palette_labels::check(program, &e.program));
+    diagnostics.extend(song_symbols::check(program, &e.program));
     diagnostics.extend(text_overflows::check(program, &e.program));
     let syntax = program.files.iter().any(|f| !f.errors().is_empty());
     if e.failed && !syntax && !diagnostics.iter().any(error) {

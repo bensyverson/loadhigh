@@ -49,9 +49,9 @@ fn maps_of_two_tilesets_are_unequal() {
     );
 }
 
-/// A handle place no initializer reaches is the first asset declared of its
-/// own kind, as the ROM's zero byte is (04 Revision 1370, leaf `R9lnkG`);
-/// `forest`, declared first of all, is no map.
+/// A map handle place no initializer reaches is the first map, by name,
+/// as the ROM's zero byte is (04 Revision 1370, leaf `R9lnkG`, and its
+/// correction of 2026-11-22); `forest`, declared first of all, is no map.
 #[test]
 fn an_uninitialized_map_is_the_first_map() {
     let src = format!(

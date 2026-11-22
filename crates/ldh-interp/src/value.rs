@@ -74,9 +74,8 @@ pub enum Storage {
     Ring(Box<Storage>, usize),
     /// A record, each field's storage in declaration order.
     Record(ldh_ir::ast::RecordId, Vec<Storage>),
-    /// An asset handle, holding its zero: the first asset declared of its
-    /// own kind, which the ROM's zero byte indexes (04 Revision 1370; a
-    /// kind the program declares none of keeps `AssetId(0)`).
+    /// An asset handle, holding its zero: what the ROM's zero byte names
+    /// (04 Revision 1370, corrected; [`zero_of`]).
     Asset(ldh_ir::ast::AssetId),
     /// A declared union, each variant's payload storages in field order.
     Union(ldh_ir::ast::UnionId, Vec<Vec<Storage>>),
@@ -84,9 +83,20 @@ pub enum Storage {
     Text,
 }
 
-/// The first asset of `kind` in declaration order, which the ROM's zero
-/// byte indexes; `AssetId(0)` when the program declares none.
-fn first_of(program: &ldh_ir::ast::Program, kind: AssetKind) -> ldh_ir::ast::AssetId {
+/// The zero of a handle the ROM numbers from 1, an `sfx` or a `song`
+/// (ldh-lower sfx_handles.rs and songs.rs ▸ number): no asset, as the
+/// ROM's zero byte names none. It equals no asset, a `play` of it plays
+/// nothing and a `music` of it does nothing (review rv245 F4).
+pub(crate) const NO_ASSET: ldh_ir::ast::AssetId = ldh_ir::ast::AssetId(u32::MAX);
+
+/// What a `kind` handle's zero names, as the ROM's zero byte does (04
+/// Revision 1370, corrected): no asset for a kind numbered from 1, else
+/// the first asset of `kind` in the typed AST's order (by name), which
+/// the ROM numbers from 0; `AssetId(0)` when the program declares none.
+fn zero_of(program: &ldh_ir::ast::Program, kind: AssetKind) -> ldh_ir::ast::AssetId {
+    if matches!(kind, AssetKind::Sfx | AssetKind::Song) {
+        return NO_ASSET;
+    }
     let first = program.assets.iter().position(|a| a.kind == kind);
     ldh_ir::ast::AssetId(first.unwrap_or(0) as u32)
 }
@@ -192,8 +202,8 @@ impl Storage {
                 T::Optional(inner) if matches!(**inner, T::Anim(_)) => {
                     out.push(Storage::Scalar(Scalar::U8));
                 }
-                T::Asset(kind) => out.push(Storage::Asset(first_of(program, *kind))),
-                T::Map(_) => out.push(Storage::Asset(first_of(program, AssetKind::Map))),
+                T::Asset(kind) => out.push(Storage::Asset(zero_of(program, *kind))),
+                T::Map(_) => out.push(Storage::Asset(zero_of(program, AssetKind::Map))),
                 T::Text => out.push(Storage::Text),
                 T::Array(elem, n) => {
                     tasks.push(Task::Array(*n as usize));

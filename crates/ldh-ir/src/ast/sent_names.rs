@@ -18,6 +18,9 @@
 //! already defines (find.rs ▸ `palette_collision`; palettes/labels.rs), so
 //! `x2` and `x_2` are both `PaletteX2`, and a sheet whose stem is
 //! `palette` defines `PaletteTilesEnd`, as a palette `tiles_end` does.
+//! gbcli checks only a conversion that has an image (pipeline.rs), and
+//! the checker refuses such palettes with or without one, on purpose (08
+//! D-PALETTE-LABEL ▸ Corrected 2026-11-22).
 
 use std::collections::{BTreeMap, BTreeSet};
 

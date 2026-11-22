@@ -51,9 +51,9 @@ fn with_songs(decls: &str) -> String {
 /// rgbds_asm), so song `a` defines `song_a_TIMER`, which is song
 /// `a_TIMER`'s descriptor. Both names check clean, and the build must
 /// either link both songs or refuse one by name before assembling; a
-/// link error from rgblink is neither.
+/// link error from rgblink is neither. Fixed (leaf `RHib5L`): `ldh
+/// check` refuses `a_TIMER` as D-SONG-SYMBOL.
 #[test]
-#[ignore = "red probe: rv245 F1"]
 fn rv245_two_songs_whose_symbols_meet_build_or_are_refused_by_name() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli");
@@ -123,15 +123,15 @@ fn rv245_a_songs_from_outside_the_game_folder_is_read() {
 
 const GRAYS: &str = "(white, lightgray, darkgray, black)";
 
-/// F2: gbcli runs `palette_collision` only when the conversion has an
-/// image (gbcli crates/build/src/images/pipeline.rs: `if
-/// sources.is_empty()` returns before it; images/palettes.rs: "Labels are
-/// emitted only for converted images, so with none a collision is
-/// harmless"). So palettes `x2` and `x_2` in a program with no sprite,
-/// tiles or picture convert, and D-PALETTE-LABEL must not refuse them.
+/// F2, ruled (leaf `VrzSjS`, 08 D-PALETTE-LABEL ▸ Corrected 2026-11-22):
+/// gbcli runs `palette_collision` only when the conversion has an image
+/// (gbcli crates/build/src/images/pipeline.rs: `if sources.is_empty()`
+/// returns before it), so palettes `x2` and `x_2` in a program with no
+/// sprite, tiles or picture convert. `ldh check` refuses them anyway, on
+/// purpose, so that adding a first sprite never breaks a program that
+/// checked clean: this guards that ruling.
 #[test]
-#[ignore = "red probe: rv245 F2"]
-fn rv245_palettes_of_one_label_with_no_image_are_not_refused() {
+fn rv245_palettes_of_one_label_are_refused_with_no_image_too() {
     let src = format!(
         "game G {{ target: dmg, edition: 1 }}\n\
          palette x2 {GRAYS}\npalette x_2 {GRAYS}\n\
@@ -145,7 +145,10 @@ fn rv245_palettes_of_one_label_with_no_image_are_not_refused() {
         .filter(|d| d.code == ldh_diag::Code::PaletteLabel)
         .map(|d| d.message.clone())
         .collect();
-    assert!(labels.is_empty(), "{labels:?}");
+    assert_eq!(
+        labels,
+        ["palette x_2 would define PaletteX2 for gbcli, as palette x2 does"]
+    );
 }
 
 /// F2's evidence from gbcli itself: the plan of that program (the check
@@ -184,7 +187,7 @@ fn rv245_gbcli_takes_palettes_of_one_label_without_an_image_only() {
 /// Song text of `n` distinct patterns, four to an order row: each pattern
 /// is 64 rows of 3 bytes in the source gbcli writes, so 120 of them are
 /// more than one 16 KB bank holds.
-fn big_song(n: usize) -> String {
+pub(crate) fn big_song(n: usize) -> String {
     let notes = ["C-", "D-", "E-", "F-", "G-", "A-", "B-"];
     let mut s = String::from(
         "format gbcli-song 1\nname \"Big\"\nartist \"rv245\"\nticks_per_row 6\n\n\
@@ -210,9 +213,9 @@ fn big_song(n: usize) -> String {
 /// (`unsupported`, exit 5) whose remedy names "scripts, routines and
 /// tables": the song's own section is named, but not the song, and no
 /// remedy says to shorten it. A song file problem must be a named refusal
-/// with a remedy (the brief's bar (2)).
+/// with a remedy (the brief's bar (2)). Fixed (leaf `954F04`): `song big:
+/// its data takes …`, `build_failed`.
 #[test]
-#[ignore = "red probe: rv245 F5"]
 fn rv245_a_song_past_one_bank_is_refused_naming_the_song() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli");

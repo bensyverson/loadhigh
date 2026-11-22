@@ -12,7 +12,9 @@
 //! the `hUGEDriver` contributor (wram.rs). Its code is a `ROM0` section
 //! ("Sound Driver"), each song's data a `ROMX` one.
 
-use ldh_ir::lir::{AsmSource, Program, SongArt};
+use ldh_ir::lir::{AsmSource, Program, Song, SongArt};
+
+use crate::Rom0Overflow;
 
 use crate::EmitError;
 
@@ -80,4 +82,20 @@ pub fn sources(p: &Program, songs: &[SongArt]) -> Result<Vec<AsmSource>, EmitErr
         });
     }
     Ok(out)
+}
+
+/// The song whose data section RGBDS refused as bigger than one 16 KB
+/// bank, with the bytes it reached, if `o` is such a refusal (review rv245
+/// F5): the song's own problem, whatever the cartridge, since its data is
+/// one `ROMX` section ([`Song::data_section_of`]). A placement the linker
+/// could not make is the game's, not one song's.
+pub fn oversized_song<'p>(p: &'p Program, o: &Rom0Overflow) -> Option<(&'p str, u32)> {
+    let (Rom0Overflow::Section { section, bytes } | Rom0Overflow::Bank { section, bytes }) = o
+    else {
+        return None;
+    };
+    p.songs
+        .iter()
+        .find(|s| Song::data_section_of(&s.name) == *section)
+        .map(|s| (s.name.as_str(), *bytes))
 }

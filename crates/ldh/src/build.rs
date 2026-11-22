@@ -180,6 +180,14 @@ pub(crate) fn build_rom(
     let work = std::env::temp_dir().join(format!("ldh-build-{}-{nanos}", std::process::id()));
     let mut made = ldh_gbcli::build_asm_with(&gbcli(), &work, &asm, &sources, rom);
     let mut refused = None;
+    // A song bigger than a bank is its own problem on either layout, and
+    // no banking places it.
+    if let Some(o) = crate::build_rom0::overflow(&made)
+        && let Some((song, bytes)) = ldh_gb::hugedriver::oversized_song(&lir, &o)
+    {
+        let _ = std::fs::remove_dir_all(&work);
+        return Err(crate::build_rom0::song_too_big(song, bytes));
+    }
     if let Some(o) = crate::build_rom0::overflow(&made) {
         let at = manifest_at(g, checked);
         // An MBC5 game past ROM0 and bank 1 is built banked (06 ▸

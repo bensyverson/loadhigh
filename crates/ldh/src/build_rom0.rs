@@ -164,6 +164,24 @@ pub(crate) fn refusal(
     backend_refusal(path, section.as_ref(), size, measured.by_class, o)
 }
 
+/// Song `song`'s refusal, its data of `bytes` past one bank
+/// ([`ldh_gb::hugedriver::oversized_song`]), `build_failed` (exit 4) as
+/// every other song file's problem is (shot.rs ▸ asset_error), whatever
+/// the cartridge: banking splits no section (review rv245 F5).
+pub(crate) fn song_too_big(song: &str, bytes: u32) -> CliError {
+    CliError::new(
+        ErrorCode::BuildFailed,
+        format!(
+            "song {song}: its data takes {} bytes, past the {} one bank holds",
+            thousands(u64::from(bytes)),
+            thousands(u64::from(ldh_gb::ROM0_BYTES))
+        ),
+        format!(
+            "shorten song {song}: fewer distinct patterns (each is 64 rows), or play a pattern again from the orders, until the song fits one 16 KB bank"
+        ),
+    )
+}
+
 /// D-ROM-32K-OVERFLOW at `place`, its message `template` filled with
 /// `args`, as `build_failed` (exit 4).
 fn cartridge_full(place: &str, template: &str, args: &[(&str, String)]) -> CliError {

@@ -42,10 +42,10 @@ scene S {
 start S
 "#;
 
-/// F4: the interpreter plays `blip` at tick 2; the ROM plays nothing,
-/// its zero byte naming no sound.
+/// F4: the interpreter played `blip` at tick 2; the ROM plays nothing,
+/// its zero byte naming no sound. Fixed (leaf `dLvb8C`): a zero `sfx` is
+/// no sound on both.
 #[test]
-#[ignore = "red probe: rv245 F4"]
 fn rv245_a_zero_sfx_array_element_plays_alike() {
     agrees_or_is_refused("zero-sfxs", ZERO_SFX_ARRAY, &ticks(12), "sfx");
 }

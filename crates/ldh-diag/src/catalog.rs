@@ -565,6 +565,10 @@ catalog! {
         [("name", "x_2"), ("symbol", "PaletteX2"), ("other", "palette x2")],
         also "palette {name} would define {symbol} for gbcli, as {sheet}'s frames do",
         [("name", "frame0"), ("symbol", "PaletteFrame0"), ("sheet", "sprite pal_ette")];
+    SongSymbol = "D-SONG-SYMBOL", Never,
+        "song {name} would define {symbol} for gbcli, as song {other} does",
+        "rename one of them: a song NAME defines song_NAME, song_NAME_TIMER and song_NAME_TMA for gbcli",
+        [("name", "a_TIMER"), ("symbol", "song_a_TIMER"), ("other", "a")];
     PaletteColors = "D-PALETTE-COLORS", Never,
         "palette {name}: a palette has 4 colors, not {count}",
         "write 4 colors, each white, lightgray, darkgray, black or a hex color such as #f00 or #ff0000",
