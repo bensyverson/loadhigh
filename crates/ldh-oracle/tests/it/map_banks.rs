@@ -452,35 +452,18 @@ fn tiles_agree(
     let mut serve =
         Serve::start(bin, work, Some((&format!("tiles-{name}"), rom))).expect("gbcli serve");
     serve.call(gbcli_protocol::Op::Run(plan.ready())).unwrap();
-    let words: Vec<String> = (0..512)
-        .map(|i| format!("u16[${:04X}]", MAP0 + 2 * i))
-        .collect();
+    // Read as the interpreter's screen after k ticks (streamer.rs).
+    let maps = crate::streamer::hardware_maps(&mut serve, &plan, &sym, at);
     let parses = vec![ldh_syntax::check(&format!("{name}.ldh"), source)];
     let checked = ldh_check::check(&parses);
     let mut run = ldh_interp::Interp::new(&checked).expect("starts");
-    let last = at.iter().copied().max().unwrap_or(0);
+    let mut at: Vec<(u32, Vec<u8>)> = at.iter().copied().zip(maps).collect();
+    at.sort_by_key(|(k, _)| *k);
     let mut wrong = Vec::new();
-    // Boundary k stops after tick k, before its frame's drain, so it holds
-    // what the interpreter's screen holds after k ticks (streamer.rs).
-    for tick in 0..=last {
-        let mut args = plan.boundary(tick, Vec::new(), &[]).unwrap();
-        let want = at.contains(&tick);
-        if want {
-            args.read.extend(words.iter().cloned());
-        }
-        let body = serve.call(gbcli_protocol::Op::Run(args)).unwrap();
-        if !want {
+    for (tick, rom_map) in at {
+        while run.ticks() < tick {
             run.tick(&[]).expect("ticks");
-            continue;
         }
-        let reads = body.reads.unwrap();
-        let rom_map: Vec<u8> = reads[reads.len() - 512..]
-            .iter()
-            .flat_map(|r| {
-                let w = r.value.expect("a word") as u16;
-                [w as u8, (w >> 8) as u8]
-            })
-            .collect();
         let mut drawn = 0;
         for i in 0..1024u16 {
             if let Some(kind) = run.tile_kind_at(MAP0 + i) {
@@ -496,7 +479,6 @@ fn tiles_agree(
             }
         }
         assert!(drawn > 0, "{name}: no map tile after {tick} ticks");
-        run.tick(&[]).expect("ticks");
     }
     assert!(
         wrong.is_empty(),

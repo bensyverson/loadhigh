@@ -45,6 +45,7 @@ IF DEF(STREAM)
 	call FlushPublished
 	call QTickBegin
 ENDC
+.body                   ; the armed tick's frame and due lines landed: the oracle's map read (ldh-oracle streamer.rs)
 	ld a, [wCutBase]
 	ld e, a
 	ld a, [wCutBase + 1]

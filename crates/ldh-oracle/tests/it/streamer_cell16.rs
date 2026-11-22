@@ -55,8 +55,9 @@ fn interp_map(source: &str, n: u32, first: u16) -> Vec<Option<u16>> {
         .collect()
 }
 
-/// The ROM's hardware tile map at each of `at`'s boundaries, run for
-/// `input`, and the map's first tile. None with no gbcli.
+/// The ROM's hardware tile map after each tick count of `at`, run for
+/// `input` (streamer.rs ▸ hardware_maps), and the map's first tile. None
+/// with no gbcli.
 fn rom_maps(name: &str, source: &str, input: &Input, at: &[u32]) -> Option<(Vec<Vec<u8>>, u16)> {
     let bin = gbcli().or_else(|| {
         eprintln!("skipped {name}: no gbcli (set LDH_GBCLI)");
@@ -74,30 +75,11 @@ fn rom_maps(name: &str, source: &str, input: &Input, at: &[u32]) -> Option<(Vec<
     let plan = Plan::new(&layout, &Symbols::parse(&sym)).unwrap();
     let mut serve = Serve::start(&bin, &work, Some((name, &rom))).unwrap();
     serve.call(Op::Run(plan.ready())).unwrap();
-    let words: Vec<String> = (0..512)
-        .map(|i| format!("u16[${:04X}]", MAP0 + 2 * i))
-        .collect();
-    let mut maps = Vec::new();
-    for tick in 0..input.ticks {
-        let mut args = plan.boundary(tick, Vec::new(), &[]).unwrap();
-        let want = at.contains(&tick);
-        if want {
-            args.read.extend(words.iter().cloned());
-        }
-        let body = serve.call(Op::Run(args)).unwrap();
-        if want {
-            let reads = body.reads.unwrap();
-            let tail = &reads[reads.len() - 512..];
-            maps.push(
-                tail.iter()
-                    .flat_map(|r| {
-                        let w = r.value.expect("a word") as u16;
-                        [w as u8, (w >> 8) as u8]
-                    })
-                    .collect(),
-            );
-        }
-    }
+    assert!(
+        at.iter().all(|&k| k <= input.ticks),
+        "{name}: a tick past the input"
+    );
+    let maps = crate::streamer::hardware_maps(&mut serve, &plan, &sym, at);
     Some((maps, u16::from(first)))
 }
 

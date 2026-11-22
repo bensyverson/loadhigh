@@ -368,3 +368,7 @@ Without `LDH_GBCLI`, ldh's build, budget and ROM tests find the `gbcli` on PATH,
 ## 2026-11-22 — Any change to a std module moves the `ldh help std` goldens
 
 `ldh help std <module>` is generated from `crates/ldh-std/std/*.ldh`, so adding a member, editing a trailing comment, or adding a module (which also needs `crates/ldh-help/text/std/<name>.md`: a title line, prose and exactly one checked example) fails `crates/ldh-help/tests/it/std_pages.rs` until `scripts/help_std_goldens.sh` is run and its diff read (leaf `wDrNPQ`).
+
+## 2026-11-22 — A tick boundary's hardware map is not the interpreter's after that many ticks
+
+ldh-oracle's boundary k stops at tick k's `wTicks` write, but the ROM writes VRAM directly between that stop and the one before: a cut's body (CutBetween), and a display-off tick's streamed lines (StreamDirect), which the interpreter lands a tick later. Reading the tile map at boundary k disagreed by exactly the body's lines (rv251 F2, leaf `8zxx6Z`), and would have at any goto's first tick. Read VRAM through streamer.rs ▸ `hardware_maps`, which stops past tick k - 1 at `MainLoop.begin` or `CutBetween.body`; not at `QTickBegin`, which CutBetween calls before it lands the armed tick's due lines.

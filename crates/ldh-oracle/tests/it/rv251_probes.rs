@@ -197,7 +197,9 @@ fn rv251_a_cut_body_that_jumps_the_whole_ring_agrees() {
 }
 
 /// CUT_JUMP's shape with a jump the boundary's 10 frames hold: eight
-/// gained columns.
+/// gained columns. After 5 ticks the ROM's map was read past the body,
+/// which the interpreter runs in its sixth tick: the reader's, not the
+/// ROM's (streamer.rs ▸ hardware_maps; leaf 8zxx6Z).
 const CUT_SMALL: &str = r#"var n: u8 = 0
 actor Hero 8x8 {
   wait 3
@@ -217,7 +219,6 @@ start Level
 "#;
 
 #[test]
-#[ignore = "red probe: leaf 8zxx6Z"]
 fn rv251_a_cut_body_that_jumps_eight_columns_agrees() {
     need_gbcli();
     let src = crate::streamer::program(64, 64, "", CUT_SMALL);
