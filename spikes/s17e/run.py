@@ -87,7 +87,7 @@ def main(argv: list[str]) -> int:
             floor = series(hp, 257.0)
             lines.append(summary("plain", floor))
         for label, _, _, hz in CASES:
-            path = d.find(take, label)
+            path = d.find(take, label) or d.find(take, label.split("-")[-1])  # x1792-sweep may be named sweep
             if path is None:
                 lines.append(f"{label:<12} missing")
                 continue
