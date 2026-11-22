@@ -89,9 +89,13 @@ pub(crate) fn register_statics(
     // restored run sits there, and its copies hold the run. Number 1;
     // ldh-gb's save code writes it (saves.rs ▸ SAV_TEXT_DESC). A `saved`
     // text alone is such a place, so the predicate is `saved_holds_text`,
-    // not `any_wide` (review rv226 F1).
+    // not `any_wide` (review rv226 F1). Its run is what a `restore` wrote,
+    // which no compile-time wrap knows, so a `say` of a stored text wraps
+    // at the `await` (leaf `KzKKxz`), as with a stored template's holes.
     if crate::composite::saved_holds_text(m.p) {
-        lits.descs.push(vec![DescPiece::CopyGlyphs { offset: 0 }]);
+        let glyphs = vec![DescPiece::CopyGlyphs { offset: 0 }];
+        crate::text_store::note_holes(&glyphs);
+        lits.descs.push(glyphs);
     }
     for e in static_texts(m.p) {
         let o = &e.origin;

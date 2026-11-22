@@ -78,9 +78,10 @@ pub(crate) struct Layout {
     pub copy: u16,
     /// The staging values placed: none, or at least [`STAGES`].
     pub stages: u16,
-    /// Whether the program stores a text that is more than literal runs,
-    /// so no compile-time wrap knows what a `say` of a stored text shows
-    /// (it wraps at the `await`, question 863 (a)).
+    /// Whether the program stores a text that is more than literal runs
+    /// (a template with holes, or a restored run under the glyphs
+    /// descriptor), so no compile-time wrap knows what a `say` of a stored
+    /// text shows (it wraps at the `await`, question 863 (a)).
     pub wrapped: bool,
 }
 

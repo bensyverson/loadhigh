@@ -198,12 +198,12 @@ pub(crate) fn check(ctx: &Context<'_, '_>, cycles: &[(usize, usize)]) -> Vec<Dia
     out
 }
 
-/// D-PROC-IN-EXPRESSION and D-AWAIT-NOT-TASK at each test's calls: 03 ▸
-/// Where a proc may be called holds a test to its rule as a body, and an
-/// `await` names a task there too (review rv242 F1 and F3). The test's
+/// D-PROC-IN-EXPRESSION, D-AWAIT-NOT-TASK and D-TASK-WITHOUT-AWAIT at
+/// each test's calls: 03 ▸ Where a proc may be called holds a test to its
+/// rule as a body, and an `await` names a task there too (review rv242 F1
+/// and F3), so a task is called with one (leaf `V8LV44`). The test's
 /// statements are walked as a body's (body.rs ▸ tests), so the hoist and
 /// its guards are a body's: a line comes before each statement of a test.
-/// A test's other calls (a task's without `await`) are not judged here.
 fn check_tests<'c, 'a>(
     ctx: &'c Context<'c, 'a>,
     hoists: &mut super::hoist::Hoists<'c, 'a>,
@@ -211,7 +211,7 @@ fn check_tests<'c, 'a>(
     let mut out = Vec::new();
     for (t, (body, local)) in ctx.tests.iter().zip(ctx.test_locals).enumerate() {
         for (ci, call) in local.calls.iter().enumerate() {
-            out.extend(await_not_task(body, call));
+            out.extend(test_call_kind(ctx, body, call));
             if proc_in_expression(ctx, body.file, call) {
                 let bi = ctx.bodies.len() + t;
                 out.push(hoists.proc_in_expression(bi, body, local, ci));
@@ -518,6 +518,27 @@ fn call_kind(ctx: &Context<'_, '_>, body: &Body<'_>, call: &Call<'_>) -> Option<
         (_, Some(_)) => await_not_task(body, call),
         _ => None,
     }
+}
+
+/// [`call_kind`] at a test's call: a task called without `await` is
+/// D-TASK-WITHOUT-AWAIT as in a body, but a test does not wait (the
+/// interpreter stops a test body that waits, review rv240 F3), so no
+/// `await` is inserted and the remedy names the move, as D-PROC-WAITS's
+/// does for a call in a test (strays.rs ▸ `out_of`).
+fn test_call_kind(ctx: &Context<'_, '_>, body: &Body<'_>, call: &Call<'_>) -> Option<Diagnostic> {
+    let d = call_kind(ctx, body, call)?;
+    if d.code != Code::TaskWithoutAwait {
+        return Some(d);
+    }
+    let d = body.at(
+        Code::TaskWithoutAwait,
+        call.node,
+        &[("task", call.name), ("call", call.node.text())],
+    );
+    Some(d.with_remedy(format!(
+        "move the call out of the test, or make {} a proc",
+        call.name
+    )))
 }
 
 /// D-AWAIT-NOT-TASK at call `call` of `body` when it awaits a proc, a fn

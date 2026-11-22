@@ -266,7 +266,8 @@ pub enum Op {
     /// ([`super::Program::text_waits`]'s index).
     TextWaitStart(usize),
     /// A `say` or `dialog` whose text is known only at its `await` (holes,
-    /// or a stored text in a program that stores a template with holes),
+    /// or a stored text in a program that stores a template with holes or
+    /// whose saved set holds text),
     /// before its [`Op::TextWaitStart`]: `pieces` formatted into the
     /// site's glyph buffer ([`super::DynSay`]), which the step wraps into
     /// pages at run time (ldh-gb textwait.asm ▸ TwNextLine).
