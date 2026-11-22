@@ -52,6 +52,7 @@ DEF rNR44 EQU $FF23
 DEF rNR50 EQU $FF24
 DEF rNR51 EQU $FF25
 DEF rNR52 EQU $FF26
+DEF rDIV  EQU $FF04
 DEF rTIMA EQU $FF05
 DEF rTMA  EQU $FF06
 DEF rTAC  EQU $FF07
@@ -138,6 +139,8 @@ RunCut::     db 0
 RunFade::    db 0
 RunStep2::   db 1
 RunSong::    db 1
+RunPitch::   db 0
+RunPat::     db 1
 
 ; ---------------------------------------------------------------------------
 ; The status block the harness reads.
@@ -166,6 +169,7 @@ wSliceLeft:  ds 1
 wBarTick:    ds 2
 wBarDirty:   ds 1
 wRowDirty:   ds 1
+wSongDue:    ds 1
 
 wN:          ds 2
 wTotal:      ds 2
@@ -2036,16 +2040,25 @@ VBlankISR:
     pop af
     reti
 
-; The song, the pattern's step clock and the dot.
+; The song, the pattern's step clock and the dot, in three parts so the halt-paced
+; stream can run each in its own slice (the top pitch's slice has 320 T for the app).
 PlayTick:
+    call PlayPulse
+    call PlayNoise
+    jp PlayRow
+
+; Counts the frame; on every eighth the pulse's note.
+PlayPulse:
+    xor a
+    ld [wSongDue], a
     ld a, [wSongOn]
     and 1
-    jr z, .noSong
+    ret z
     ld a, [wVB]
     inc a
     ld [wVB], a
     and $07
-    jr nz, .noSong
+    ret nz
     ld a, [wSongPos]
     ld e, a
     ld d, 0
@@ -2055,6 +2068,18 @@ PlayTick:
     ldh [rNR13], a
     ld a, $87
     ldh [rNR14], a
+    ld a, 1
+    ld [wSongDue], a
+    ret
+
+; The noise's note that goes with the pulse's, and the song's next position.
+PlayNoise:
+    ld a, [wSongDue]
+    or a
+    ret z
+    ld a, [wSongPos]
+    ld e, a
+    ld d, 0
     ld hl, wSongNoise
     add hl, de
     ld a, [hl]
@@ -2065,7 +2090,10 @@ PlayTick:
     inc a
     and $0F
     ld [wSongPos], a
-.noSong:
+    ret
+
+; The row's clear, the step clock and the dot.
+PlayRow:
     ld a, [wRowDirty]
     or a
     jr z, .noRow
@@ -2198,6 +2226,9 @@ IdleLoop:
 
 ; Runs the mode's playback: A = the pitch step, B = the scripted action.
 PlayMode:
+    ld a, [wMode]
+    cp 7
+    jp z, HaltPlay              ; the halt-paced stream (halt.asm)
     di
     xor a
     ld [wNoteDone], a
@@ -2415,3 +2446,5 @@ Start:
     or a
     jp nz, PlayMode             ; a cached cart skips the bake
     jp EnterBake
+
+INCLUDE "halt.asm"
