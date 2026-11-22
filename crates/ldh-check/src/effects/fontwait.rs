@@ -53,7 +53,7 @@ pub(crate) fn check(body: &Body<'_>, local: &Local<'_>, cx: &Context<'_, '_>) ->
             out.push(match ctx {
                 NoWait::Proc => proc_to_task(cx, body, d),
                 // A fn may not draw at all, so the fixed font is no edit
-                // it can make in place either (Revision 1369).
+                // it can make in place either (Revision 1370).
                 NoWait::Fn => d.with_remedy(FN_REMEDY),
                 _ => d,
             });
