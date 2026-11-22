@@ -1,12 +1,16 @@
 """S17b: reads Ben's DMG recordings of the S17 ROMs and reports the reload buzz.
 
-Run: python3 -B -I spikes/s17/dmg_analyze.py [--out DIR]
+Run: python3 -B -I spikes/s17/dmg_analyze.py [--take first|second] [--out DIR]
 
-The three recordings are of s17-static-tone.gb (the floor: no reloads),
-s17-timer-tone.gb and s17-timer-pad.gb, played on Ben's DMG through an audio
-interface at 48 kHz, 32-bit float, mono. They open with the boot ROM's jingle,
-so every window is taken from the back half, after the cartridge's sound
-starts (the RMS trace below shows where that is).
+The three recordings of a take are of s17-static-tone.gb (the floor: no
+reloads), s17-timer-tone.gb and s17-timer-pad.gb, played on Ben's DMG through an
+audio interface at 48 kHz, 32-bit float, mono. They open with the boot ROM's
+jingle, so every window is taken after the cartridge's sound starts (the RMS
+trace below shows where that is); the takes start at different moments, so each
+case names its own windows.
+
+The first take heard the ROM before the loop-bounds fix; the second is of the
+rebuilt ROMs, so its pad is the first recording of a correctly looping pad.
 
 wav_probe wants 16-bit PCM and a sample rate that is a whole number of samples
 per 256 Hz block, so each file is converted to 16-bit at 49,152 Hz (192 samples
@@ -30,15 +34,35 @@ DMG = os.path.join(ROOT, "local", "s17", "dmg")
 OUT = os.path.join(ROOT, "local", "fm")
 RATE = 49152              # 192 samples a 256 Hz block
 
-# the recording, the ROM it plays, and SameBoy's figure for that ROM
-CASES = [
-    ("dmg-static-tone", "s17-static-tone.gb", None),
-    ("dmg-timer-tone", "s17-timer-tone.gb", -25.4),
-    ("dmg-timer-pad", "s17-timer-pad.gb", -26.0),
-]
-
-# Each recording starts at a different moment: the boot jingle, then the ROM.
-WINDOWS = [(10.0, 4.0), (12.0, 2.0), (14.0, 2.0)]
+# Each case is (label, recording, the ROM it plays, SameBoy's figure for that
+# ROM, the windows in seconds). The windows are chosen from the RMS trace: the
+# boot jingle is the loud second at the start, then the ROM's own sound.
+TAKES = {
+    "first": {
+        "label": "first take (the ROM before the loop fix)",
+        "prefix": "s17b-dmg-",
+        "cases": [
+            ("static-tone", "dmg-static-tone.wav", "s17-static-tone.gb", None,
+             [(10.0, 4.0), (12.0, 2.0), (14.0, 2.0)]),
+            ("timer-tone", "dmg-timer-tone.wav", "s17-timer-tone.gb", -25.4,
+             [(10.0, 4.0), (12.0, 2.0), (14.0, 2.0)]),
+            ("timer-pad", "dmg-timer-pad.wav", "s17-timer-pad.gb", -26.0,
+             [(10.0, 4.0), (12.0, 2.0), (14.0, 2.0)]),
+        ],
+    },
+    "second": {
+        "label": "second take (the rebuilt ROMs, after the loop fix)",
+        "prefix": "s17b-dmg2-",
+        "cases": [
+            ("static-tone", "261012_0013-1-static-tone.wav", "s17-static-tone.gb", None,
+             [(12.0, 4.0), (14.0, 2.0), (16.0, 2.0)]),
+            ("timer-tone", "261012_0015-1-timer-tone.wav", "s17-timer-tone.gb", -25.4,
+             [(9.0, 4.0), (11.0, 2.0), (13.0, 2.0)]),
+            ("timer-pad", "261012_0014-1-timer-pad.wav", "s17-timer-pad.gb", -26.0,
+             [(12.0, 4.0), (14.0, 2.0), (16.0, 2.0)]),
+        ],
+    },
+}
 
 
 def pcm16(path: str) -> str:
@@ -112,60 +136,72 @@ def main(argv: list[str]) -> int:
     out = OUT
     if "--out" in argv:
         out = argv[argv.index("--out") + 1]
+    name = "first"
+    if "--take" in argv:
+        name = argv[argv.index("--take") + 1]
+    if name not in TAKES:
+        print(f"unknown take {name!r}: one of {', '.join(TAKES)}", file=sys.stderr)
+        return 2
+    take = TAKES[name]
+    cases = take["cases"]
     os.makedirs(out, exist_ok=True)
+    print(f"{take['label']}")
     print("rms in a 1 s window, x1000, to show where each ROM starts")
     rows = []
-    for name, rom, sameboy in CASES:
-        path = pcm16(os.path.join(DMG, name + ".wav"))
+    for label, file, rom, sameboy, windows in cases:
+        path = pcm16(os.path.join(DMG, file))
         samples, rate = wav_probe.read_wav(path)
-        print(f"  {name} ({rom}, {len(samples) / rate:.1f} s): {rms_trace(samples, rate)}")
+        print(f"  {label} ({rom}, {len(samples) / rate:.1f} s): {rms_trace(samples, rate)}")
         figures = []
         peaks = []
-        for start, secs in WINDOWS:
+        for start, secs in windows:
             w = wav_probe.select(samples, rate, start, secs)
             figures.append(wav_probe.buzz_db(w, rate, 256.0, 3))
             peaks.append(wav_probe.peak_frequency(w, rate, 200, 1400))
-        best = wav_probe.select(samples, rate, 10.0, 4.0)
-        rows.append((name, best, figures, peaks, sameboy, rate))
+        best = wav_probe.select(samples, rate, *windows[0])
+        rows.append((label, best, figures, peaks, sameboy, rate, windows))
         # a listenable copy: the same window at a level a person can hear
         gain = 0.5 / max(abs(v) for v in best)
-        with wave.open(os.path.join(out, f"s17b-dmg-{name.replace('dmg-', '')}.wav"), "wb") as f:
-            f.setnchannels(1)
-            f.setsampwidth(2)
-            f.setframerate(rate)
-            f.writeframes(
-                b"".join(
-                    int(max(-1.0, min(1.0, v * gain)) * 32767).to_bytes(2, "little", signed=True)
-                    for v in best
-                )
-            )
+        write_wav(os.path.join(out, f"{take['prefix']}{label}.wav"), [v * gain for v in best], rate)
     print("\nbuzz at 256 Hz x3, from the back half of each recording")
-    print(f"  {'recording':<18} {'window':>10}  {'buzz':>7}   {'peak':>7}  {'SameBoy':>8}")
-    for name, _, figures, peaks, sameboy, _ in rows:
-        for (start, secs), f, p in zip(WINDOWS, figures, peaks):
-            sb = f"{sameboy:+.1f}" if sameboy is not None and (start, secs) == WINDOWS[0] else ""
-            label = f"{start:g}+{secs:g}"
-            print(f"  {name:<18} {label:>10}  {f:+7.1f} dB  {p:7.1f} Hz  {sb:>8}")
+    print(f"  {'recording':<14} {'window':>10}  {'buzz':>7}   {'peak':>7}  {'SameBoy':>8}")
+    for label, _, figures, peaks, sameboy, _, windows in rows:
+        for (start, secs), f, p in zip(windows, figures, peaks):
+            sb = f"{sameboy:+.1f}" if sameboy is not None and (start, secs) == windows[0] else ""
+            span = f"{start:g}+{secs:g}"
+            print(f"  {label:<14} {span:>10}  {f:+7.1f} dB  {p:7.1f} Hz  {sb:>8}")
     # Two mixdowns for the ear: the pad under a melody at its own level and
     # 6 dB louder, which is what the question is about.
-    pad_samples, pad_rate = wav_probe.read_wav(pcm16(os.path.join(DMG, "dmg-timer-pad.wav")))
-    pad = wav_probe.select(pad_samples, pad_rate, 10.0, 4.0)
-    peak = max(abs(v) for v in pad)
-    pad = [v / peak * 0.5 for v in pad]
+    pad_label, pad_best, _, _, _, pad_rate, pad_windows = [
+        (label, best, None, None, None, rate, windows)
+        for label, best, _, _, _, rate, windows in rows
+        if label == "timer-pad"
+    ][0]
+    peak = max(abs(v) for v in pad_best)
+    pad = [v / peak * 0.5 for v in pad_best]
     pad_db = 20 * math.log10(math.sqrt(sum(v * v for v in pad) / len(pad)))
     notes = [523.25, 659.25, 783.99, 659.25, 523.25, 587.33, 659.25, 523.25]
-    for db, name in ((pad_db, "mix"), (pad_db + 6, "mix-loud")):
+    for db, kind in ((pad_db, "mix"), (pad_db + 6, "mix-loud")):
         melody = square_melody(pad_rate, len(pad) / pad_rate, notes, db)
-        write_wav(os.path.join(out, f"s17b-dmg-pad-{name}.wav"), [a + b for a, b in zip(pad, melody)], pad_rate)
-        print(f"  s17b-dmg-pad-{name}.wav: the pad, and a pulse melody whose RMS is "
-              f"{db - pad_db:+.1f} dB against the pad's")
-    floor = rows[0][2][0]
-    for name, _, figures, _, sameboy, _ in rows[1:]:
+        write_wav(
+            os.path.join(out, f"{take['prefix']}pad-{kind}.wav"),
+            [a + b for a, b in zip(pad, melody)],
+            pad_rate,
+        )
         print(
-            f"\n{name}: {figures[0]:+.1f} dB against a {floor:+.1f} dB floor "
+            f"  {take['prefix']}pad-{kind}.wav: the pad, and a pulse melody whose RMS is "
+            f"{db - pad_db:+.1f} dB against the pad's"
+        )
+    floor = rows[0][2][0]
+    for label, _, figures, _, sameboy, _, _ in rows[1:]:
+        print(
+            f"\n{label}: {figures[0]:+.1f} dB against a {floor:+.1f} dB floor "
             f"({figures[0] - floor:.1f} dB above it), SameBoy {sameboy:+.1f} dB"
         )
-    print(f"\nwrote listenable copies to {out}/s17b-dmg-*.wav (the emulator's S17 renders are s17-*.wav)")
+    print(
+        f"\nwrote listenable copies to {out}/{take['prefix']}*.wav "
+        f"(the emulator's S17 renders are s17-*.wav)"
+    )
     return 0
 
 

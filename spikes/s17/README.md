@@ -41,3 +41,5 @@ The packed files open with a 16-byte header: `LDP1`, prefix, slice, total (sampl
 ## For the DMG (S17b)
 
 `gbcli build spikes/s17` leaves `spikes/s17/build/s17.gb` (32 KB, no MBC). The ROM defaults to mode 0, pitch 0, the tone (the static control). For a timer-pad ROM, patch the three bytes at the `RunMode`/`RunPitch`/`RunSample` addresses from `build/s17.sym` (they sit in ROM0, so the file offset is the address) to `01 00 01`; a hex editor or `printf` + `dd` does it. Build the plain ROM as the static control and the patched one as the pad, and record both the same way; the static one is the noise floor.
+
+Ben's two takes are analyzed in the S17b finding: on the rebuilt ROMs the pad reads **−31.8 dB** at 256 Hz against a **−67.6 dB** floor and the tone **−25.3 dB** (SameBoy −25.4). `python3 -B -I spikes/s17/dmg_analyze.py --take second` reproduces them (`--take first` the earlier take). A streamed pure tone is gated at 256 Hz by the reload and sounds like a different oscillator; the pad's dense spectrum masks it.
