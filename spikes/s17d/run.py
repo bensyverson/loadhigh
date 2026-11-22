@@ -111,19 +111,42 @@ def report(series_by_label: dict[str, list[float]], lines: list[str]) -> None:
             lines.append(f"{label:<14} {verdict(plain, series)}")
 
 
+RATE = 49344  # 192 samples a 257.0 Hz block, so wav_probe's grid is whole
+
+
+def pcm16(path: str, folder: str) -> str:
+    """A 16-bit mono WAV at RATE (the interface's 32-bit float files, via afconvert)."""
+    pcm = os.path.join(folder, "pcm")
+    os.makedirs(pcm, exist_ok=True)
+    dest = os.path.join(pcm, os.path.basename(path).split("-1-")[-1])
+    if not os.path.exists(dest):
+        subprocess.run(["afconvert", "-f", "WAVE", "-d", f"LEI16@{RATE}", "-r", str(RATE), path, dest],
+                       check=True)
+    return dest
+
+
+def find(folder: str, label: str) -> str | None:
+    """DIR/<label>.wav, or the interface's NNNNNN_NNNN-1-<label>.wav (the newest)."""
+    exact = os.path.join(folder, f"{label}.wav")
+    if os.path.exists(exact):
+        return exact
+    hits = sorted(f for f in os.listdir(folder) if f.endswith(f"-1-{label}.wav"))
+    return os.path.join(folder, hits[-1]) if hits else None
+
+
 def take(folder: str) -> int:
-    """Reads Ben's recordings: DIR/<label>.wav for each case."""
+    """Reads Ben's recordings: a WAV per case (see `find`); a sweep that holds the chime shows it as quiet windows."""
     series = {}
     for label, *_ in CASES:
-        path = os.path.join(folder, f"{label}.wav")
-        if not os.path.exists(path):
-            print(f"missing {path}")
+        path = find(folder, label)
+        if path is None:
+            print(f"missing {label}")
             continue
-        hp = os.path.join(folder, f"{label}-hp.wav")
-        wav_highpass.main([path, hp])
+        hp = os.path.join(folder, "pcm", f"{label}-hp.wav")
+        wav_highpass.main([pcm16(path, folder), hp])
         series[label] = buzz_series(hp)
     if "plain" not in series:
-        print("no plain.wav: nothing to compare against")
+        print("no plain recording: nothing to compare against")
         return 1
     lines: list[str] = []
     report(series, lines)

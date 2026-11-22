@@ -1,7 +1,8 @@
-# Spike S17d: the wave RAM write window (the DMG's half is pending)
+# Spike S17d: the wave RAM write window
 
-**Status 2026-11-22: the probe is built and checked against the emulator; the
-answer needs Ben's DMG recordings.** The question: can a timer-driven write replace
+**Status 2026-11-22: measured on Ben's DMG. A write lands at one phase (360 T after
+the trigger) and not at 0, 256, 512 or 768 T: the window is narrow, as SameBoy
+models it (see ▸ The DMG's recordings).** The question: can a timer-driven write replace
 each wave byte while the channel plays, removing the reload's DAC-off gate, or is
 the DMG's write window one APU cycle, so the write must be cycle-exact and the CPU
 is consumed? Leaf `MsoaQh`; the code is `spikes/s17d/`.
@@ -56,25 +57,42 @@ So the buzz detects a landing, the fixed-phase path works when the phase is righ
 and the four leaf-specified phases would have shown the emulator "no landing" while
 the window is there: the sweep is what makes "no landing" mean something.
 
-## What the DMG recordings decide (not yet recorded)
+## The DMG's recordings
 
-Record the cases in `spikes/s17d/README.md` from `local/s17d/dmg/` the way S17b
-did (about 15 s from power-on, same input and gain), then
-`python3 -B -I spikes/s17d/run.py --take DIR` with `plain.wav`, `marker.wav`,
-`sweep.wav`, `delay-0000.wav` … `fine-0360.wav`. The reading:
+Ben's DMG, line-in at 48 kHz float, 16.7 to 18.5 s each, converted to 16-bit at
+49,344 Hz (192 samples a block) [V: `python3 -B -I spikes/s17d/run.py --take
+local/s17d/dmg`]. Buzz at 257.0 Hz, dB, per half second:
 
-- **Marker well above plain** is required first: it shows the rig hears a landing.
-- **Sweep reads like the marker (a buzz appearing and staying):** a write lands on
-  the DMG at some phase. Then the window's width follows from how many of the
-  fixed builds land and, by finer `RunFine` steps (4 T), where. A window of a
-  byte period would land all four fixed builds; one APU cycle lands about one in 255.
-- **Sweep reads like plain:** nothing landed at any of 255 phases, which is the
-  answer "no timer-driven write is usable", and S21's gated stream stays.
-- **If only the sweep and one fixed phase land,** the DMG matches SameBoy's model:
-  a write must be cycle-exact, one per byte (every 1,024 T at 8 kHz) at a fixed
-  phase, which is the whole CPU.
+| case | buzz | reading |
+|---|---|---|
+| plain | −75.6 to −83.7 | the rig's floor |
+| marker | −20.4 to −20.7 | what a landed write is, 55 dB above the floor: the rig hears it |
+| fine-0360 | −20.4 to −20.7, same trace as the marker | **lands, every block, for 17 s** |
+| delay-0000, -0256, -0512, -0768 | −74.9 to −84.1 | no landing |
+| sweep | −20.6 from the cart's start, rising to +1.6 | lands, and keeps landing on later bytes |
+
+(The sweep's recording includes the boot chime, so its first 12 windows read the
+chime, −31 to −49 dB, until the cartridge's tone starts at about 6 s; the
+cartridge's windows are the ones from −20.6 on.)
+
+**The DMG agrees with SameBoy's model to the phase.** The one phase SameBoy lands,
+360 T after the trigger, lands on the DMG, with the marker's exact level, and the
+phases in between the fixed builds do not. So the window is narrow (not a byte
+period, which would have landed all four fixed phases), and a CPU write at an exact
+cycle hits it every time: the timing is deterministic, so a cycle-exact writer works.
+
+**Not measured:** the window's width. The fixed builds tell us it is under
+256 T at the spacing tested and that 360 T is inside it; SameBoy's model says one
+4 T lattice point of 255. Builds at `RunFine` 88 to 92 would give the DMG's width.
+That the write lands on the byte the channel is reading (as SameBoy does) rather
+than on the address written is also unmeasured here: the phase was fixed with the
+channel at byte 0.
 
 ## What this means for S21
 
-Nothing changes yet: S21 keeps the gated stream. If the DMG's window is wide, S21's
-playback path changes; if it is one cycle, the route is closed.
+S21 keeps the gated stream. The window is narrow, so a clean stream means one
+cycle-exact write per wave byte, every 1,020 T at this rate, each at the fetch's
+phase; the main program cannot be interrupted at a random point (an instruction's
+length is the jitter, up to 24 T), so the CPU would run only cycle-counted code.
+That is the leaf's "100% of the CPU" case unless a timer-driven scheme with a
+halted CPU at every write is worked out, which no spike has tried.
