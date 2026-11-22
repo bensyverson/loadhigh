@@ -84,9 +84,10 @@ struct Built<'a> {
     rom: String,
     sym: String,
     layout: String,
-    /// Every color the project's shading decided, and what decided it
-    /// (the shade table ▸ 4): the full list, pinned colors marked, so an
-    /// agent can always read the shades its ROM draws.
+    /// Every color the project's shading decided that a `shade` pin can
+    /// move (the shade table ▸ 4): the art's, and each palette hex entry's,
+    /// pinned colors marked, so an agent can always read the shades its ROM
+    /// draws.
     shades: Vec<crate::shade_listing::ShadeRow>,
 }
 
@@ -243,7 +244,8 @@ fn manifest_at(g: &game::Game, checked: &Checked<'_>) -> crate::build_rom0::Mani
 
 /// What [`lower_and_emit_from`] made: the LIR, its assembly, and the
 /// colors the art conversion's shading decided, with what decided them,
-/// which `ldh build`'s listing prints (the shade table ▸ 4).
+/// which `ldh build`'s listing filters to the ones a pin can move (the
+/// shade table ▸ 4).
 pub struct Lowered {
     pub lir: ldh_ir::lir::Program,
     pub asm: String,
@@ -369,12 +371,15 @@ pub fn build_verb(a: &BuildArgs) -> Result<Output, CliError> {
         .map_or_else(|| default_out(path), PathBuf::from);
     let rom = std::path::absolute(&named).unwrap_or_else(|_| named.clone());
     let made = build_into(path, &g, &checked, &rom, &a.passes)?;
+    // The colors a `shade` pin can move beside the art's: the palettes'
+    // hex entries, which the typed AST holds (the shade table ▸ 4).
+    let hexes = shade_listing::palette_hexes(&checked.typed);
     let built = Built {
         target: g.target.name(),
         rom: named.display().to_string(),
         sym: named.with_extension("sym").display().to_string(),
         layout: named.with_extension("layout.json").display().to_string(),
-        shades: shade_listing::rows(&made.shades),
+        shades: shade_listing::rows(&made.shades, &hexes),
     };
     let text = if a.json {
         envelope::ok(&built)
@@ -387,7 +392,7 @@ pub fn build_verb(a: &BuildArgs) -> Result<Output, CliError> {
             built.rom,
             built.sym,
             built.layout,
-            shade_listing::listing(&made.shades)
+            shade_listing::listing(&made.shades, &hexes)
         )
     };
     Ok(Output::stdout(text, ExitCode::Success))

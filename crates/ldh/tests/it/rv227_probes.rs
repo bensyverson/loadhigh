@@ -1,6 +1,9 @@
 //! Review rv227's probes of the shade table's ldh half (commit b0911701,
 //! leaf QYkB7U; project/2026-11-21-dmg-shade-table.md ▸ 3 and 4): the
 //! byte each palette is built as, and the listing `ldh build` prints.
+//! Review rv232's F2 probes (leaf shade77) follow them: a palette's hex
+//! entry keeps its answer in the byte, so the listing and the json carry
+//! it.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -85,6 +88,60 @@ fn converted(dir: &Path, src: &str) -> ldh_interp::Art {
     convert_pixels(dir, src, &stretched_pixels())
 }
 
+/// `src`, which declares no image, converted.
+fn converted_alone(dir: &Path, src: &str) -> ldh_interp::Art {
+    let Some(gbcli) = gbcli() else {
+        panic!("no gbcli (set LDH_GBCLI)")
+    };
+    fs::create_dir_all(dir).unwrap();
+    let p = plan_of(src, dir.to_str().unwrap());
+    ldh_assets::convert(&gbcli, &p, &dir.join("work")).expect("converts")
+}
+
+/// `src` with `shade` lines added after its `game` line.
+fn with_pins(src: &str, pins: &[&str]) -> String {
+    let mut lines = src.lines();
+    let mut out = String::from(lines.next().expect("a game line"));
+    out.push('\n');
+    for pin in pins {
+        out.push_str(pin);
+        out.push('\n');
+    }
+    for line in lines {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+/// The `shades` rows of a `--json` build of `src`, with `pixels` as its
+/// `pic.pixels`, as (color, shade, rule).
+fn json_rows(dir: &Path, src: &str, pixels: &str) -> Vec<(String, String, String)> {
+    let g = game_in(dir, src);
+    fs::write(dir.join("pic.pixels"), pixels).unwrap();
+    let rom = dir.join("j.gb").display().to_string();
+    let out = ldh(&["build", &g.display().to_string(), "--out", &rom, "--json"]);
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        out.status.success(),
+        "{stdout}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let v: serde_json::Value = serde_json::from_str(stdout.trim()).expect("json");
+    v["result"]["shades"]
+        .as_array()
+        .expect("shades")
+        .iter()
+        .map(|r| {
+            (
+                r["color"].as_str().expect("color").to_owned(),
+                r["shade"].as_str().expect("shade").to_owned(),
+                r["rule"].as_str().expect("rule").to_owned(),
+            )
+        })
+        .collect()
+}
+
 const STRETCHED: &str = "game G { target: dmg, edition: 1 }
 palette normal (white, lightgray, darkgray, black)
 picture pic 8x8 from \"pic.pixels\"
@@ -150,10 +207,13 @@ start S
     );
 }
 
-/// F2: a game with palettes and no art lists nothing guessed: every color
-/// ldh sent is a palette entry, and a pin for one changes nothing.
+/// F2: a game whose palette is grays alone lists nothing guessed: every
+/// color ldh sent is a gray entry of a palette, whose byte is its own shade
+/// (`byte_of`), so a pin for the color it was sent as changes nothing. A
+/// palette **hex** entry is different: its byte keeps the color's answer, so
+/// `rv232_a_palette_only_game_lists_its_hex_entries` has it listed.
 #[test]
-fn rv227_f2_a_palette_only_game_lists_nothing_guessed() {
+fn rv227_f2_a_palette_only_game_of_grays_lists_nothing() {
     let Some(_) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
@@ -174,7 +234,152 @@ start S
     assert!(out.status.success(), "{stdout}");
     assert!(
         !stdout.contains("shades chosen automatically"),
-        "a game with no art has no guessed shade to pin:\n{stdout}"
+        "a game whose palettes are grays alone has no guessed shade to pin:\n{stdout}"
+    );
+}
+
+/// Review rv232 F2: a palette's hex entry keeps its color's answer in the
+/// byte the palette builds (`shade_table.rs ▸ byte_of`), so a `shade` pin
+/// moves that byte, though `art` is false for the color. The listing and
+/// the json must carry it, or `bg.pal` of a palette of hex colors is
+/// guessed silently.
+#[test]
+fn rv232_a_palette_hex_colors_guess_is_listed() {
+    let Some(_) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = scratch("f2-hex");
+    let src = "game G { target: dmg, edition: 1 }
+palette hexed (white, #ff8800, darkgray, black)
+picture pic 8x8 from \"pic.pixels\"
+scene S {
+  bg.pal = hexed
+  wait 1
+}
+start S
+";
+    let color = ldh_assets::color_hex(Rgb555::from_rgb888(0xff, 0x88, 0x00));
+    let answer = Rgb555::from_rgb888(0xff, 0x88, 0x00);
+    let entry = |art: &ldh_interp::Art| (art.palettes["hexed"] >> 2) & 3;
+    let plain = converted(&dir, src);
+    assert_eq!(entry(&plain), 3, "the stretch's answer for the hex entry");
+    assert!(
+        !plain
+            .shades
+            .iter()
+            .find(|s| s.color == answer)
+            .expect("the palette's hex color")
+            .art,
+        "the hex entry is no art color: the art is #ffffff and #c0c0c0 alone"
+    );
+    let pinned = converted(
+        &scratch("f2-hex-pinned"),
+        &with_pins(src, &[&format!("shade {color} lightgray")]),
+    );
+    assert_eq!(entry(&pinned), 1, "a pin of the hex entry moves its byte");
+
+    let text = build_text(&scratch("f2-hex-text"), src);
+    assert!(
+        text.contains(&format!("shade {color} black")),
+        "the listing names the hex entry's guess {color}:\n{text}"
+    );
+    let rows = json_rows(&scratch("f2-hex-json"), src, &stretched_pixels());
+    assert!(
+        rows.iter()
+            .any(|(c, shade, rule)| c == &color && shade == "black" && rule == "stretched"),
+        "the json carries the hex entry's guess: {rows:?}"
+    );
+}
+
+/// Review rv232 F2, the other half: a palette's hex entry is carried under
+/// a rule that guessed nothing, and the text block stays quiet — the json
+/// carries it whatever the rule, as the art's colors.
+#[test]
+fn rv232_a_palette_hex_entry_is_carried_under_a_known_rule() {
+    let Some(_) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = scratch("f2-known-hex");
+    let src = "game G { target: dmg, edition: 1 }
+palette hexed (white, #ff8800, darkgray, black)
+picture pic 8x8 from \"pic.pixels\"
+scene S {
+  wait 1
+}
+start S
+";
+    let color = ldh_assets::color_hex(Rgb555::from_rgb888(0xff, 0x88, 0x00));
+    // `#aaaaaa` alone is the known rule: the DMG grays' palette holds it, so
+    // the palette's hex entry is decided without a guess.
+    let pixels = one_color_pixels("#aaaaaa");
+    let path = dir.join("g.ldh");
+    fs::write(&path, src).unwrap();
+    fs::write(dir.join("pic.pixels"), &pixels).unwrap();
+    let rom = dir.join("g.gb").display().to_string();
+    let out = ldh(&["build", &path.display().to_string(), "--out", &rom]);
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(out.status.success(), "{text}");
+    assert!(
+        !text.contains("shades chosen automatically"),
+        "the known rule guessed nothing, so the listing stays quiet:\n{text}"
+    );
+    let rows = json_rows(&scratch("f2-known-hex-json"), src, &pixels);
+    assert!(
+        rows.iter()
+            .any(|(c, _, rule)| c == &color && rule == "known"),
+        "the json carries the hex entry whatever the rule: {rows:?}"
+    );
+}
+
+/// Review rv232 F2, with no art at all: the nearest rule decides a
+/// palette's hex entry, its byte keeps that answer, and a pin of the
+/// listing's own spelling moves the byte — so the build reports it.
+#[test]
+fn rv232_a_palette_only_game_lists_its_hex_entries() {
+    let Some(_) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = scratch("f2-only-hex");
+    let src = "game G { target: dmg, edition: 1 }
+palette hexed (white, #ff8800, darkgray, black)
+scene S {
+  bg.pal = hexed
+  wait 1
+}
+start S
+";
+    let color = ldh_assets::color_hex(Rgb555::from_rgb888(0xff, 0x88, 0x00));
+    let entry = |art: &ldh_interp::Art| (art.palettes["hexed"] >> 2) & 3;
+    let plain = converted_alone(&dir, src);
+    assert_eq!(
+        entry(&plain),
+        1,
+        "the nearest rule's answer for the hex entry"
+    );
+    let pinned = converted_alone(
+        &scratch("f2-only-hex-pinned"),
+        &with_pins(src, &[&format!("shade {color} darkgray")]),
+    );
+    assert_eq!(entry(&pinned), 2, "a pin of the hex entry moves its byte");
+
+    let path = dir.join("g.ldh");
+    fs::write(&path, src).unwrap();
+    let rom = dir.join("g.gb").display().to_string();
+    let out = ldh(&["build", &path.display().to_string(), "--out", &rom]);
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(out.status.success(), "{text}");
+    assert!(
+        text.contains(&format!("shade {color} lightgray")),
+        "a palette-only game lists its hex entry's guess {color}:\n{text}"
+    );
+    let rows = json_rows(&scratch("f2-only-hex-json"), src, &stretched_pixels());
+    assert!(
+        rows.iter()
+            .any(|(c, shade, rule)| c == &color && shade == "lightgray" && rule == "nearest"),
+        "the json carries the hex entry's guess: {rows:?}"
     );
 }
 

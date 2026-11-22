@@ -1,21 +1,24 @@
 //! `ldh build`'s shade listing (the shade table ▸ 4, question 993):
-//! after the build's own summary, the unpinned art colors the project's
+//! after the build's own summary, the unpinned colors the project's
 //! rule had to guess as lines an author pastes back as `shade` pins, each
 //! with what decided it — but only when the stretched or nearest rule
 //! decided something, for a game drawn in one known palette, or under a
 //! `dmg` line, has made its choice by drawing in it. `ldh build --json`
-//! carries every art color the rule decided, the pins marked, so an agent
+//! carries every such color the rule decided, the pins marked, so an agent
 //! can always read the shades its ROM draws.
 //!
-//! A color only a named palette names is no art color: the build discards
-//! the rule's answer for a palette gray (a gray entry is its shade,
-//! ldh-assets shade_table.rs ▸ `byte_of`), so listing it would advise a pin
-//! that changes nothing and print a shade the ROM does not draw with it
-//! (review rv227 F1, F2). gbcli marks each color's art use
-//! (`ColorShade::art`, protocol 11), and the listing and the json carry
-//! those alone.
+//! A color is one of them when a pin can move what the ROM draws with it:
+//! when gbcli marks it art (`ColorShade::art`, protocol 11), or when it is
+//! a **hex** entry of a `palette` the program declares, whose byte takes
+//! the rule's answer for it (ldh-assets shade_table.rs ▸ `byte_of`). A
+//! palette's **gray** entry is left out: its byte is its own shade, white
+//! 0 to black 3, whatever the rule made of the color it was sent as, so
+//! listing it would advise a pin that changes nothing and print a shade the
+//! ROM does not draw with that color (review rv227 F1, F2; rv232 F2).
 
-use gbcli_protocol::{ColorShade, ShadeSource};
+use std::collections::BTreeSet;
+
+use gbcli_protocol::{ColorShade, Rgb555, ShadeSource};
 use serde::Serialize;
 
 /// The grays a `shade` item names, by shade: ldh-ir's one definition
@@ -33,40 +36,74 @@ pub(crate) struct ShadeRow {
     pub rule: &'static str,
 }
 
-/// Every art color the rule decided, for `ldh build --json`: the full
-/// list, pinned colors marked, every time. A color only a palette names is
-/// left out: the byte a palette builds discards its answer (module doc).
-pub(crate) fn rows(shades: &[ColorShade]) -> Vec<ShadeRow> {
+/// The colors a pin can move besides art: each hex entry of each `palette`
+/// the program declares, as gbcli counts a color (RGB555). A gray entry is
+/// left out — its byte is its own shade (module doc).
+pub(crate) fn palette_hexes(typed: &ldh_ir::ast::Program) -> BTreeSet<Rgb555> {
+    let mut hexes = BTreeSet::new();
+    for asset in &typed.assets {
+        let ldh_ir::ast::AssetData::Palette { colors } = &asset.data else {
+            continue;
+        };
+        for color in colors {
+            if let ldh_ir::ast::PaletteColor::Rgb([r, g, b]) = *color {
+                hexes.insert(Rgb555::from_rgb888(r, g, b));
+            }
+        }
+    }
+    hexes
+}
+
+/// Every color a pin can move, for `ldh build --json`: the list, pinned
+/// colors marked, every time.
+pub(crate) fn rows(shades: &[ColorShade], hexes: &BTreeSet<Rgb555>) -> Vec<ShadeRow> {
     shades
         .iter()
-        .filter(|s| s.art)
-        .map(|s| ShadeRow {
-            color: ldh_assets::color_hex(s.color),
-            shade: GRAY_NAMES[usize::from(s.shade.min(3))],
-            rule: rule_name(s.rule),
-        })
+        .filter(|s| carried(s, hexes))
+        .map(row)
         .collect()
 }
 
-/// The listing's block: the unpinned art colors, only when the stretched
-/// or nearest rule decided at least one of them; nothing otherwise.
-pub(crate) fn listing(shades: &[ColorShade]) -> String {
-    let art = || shades.iter().filter(|s| s.art);
-    let guessed = art().any(|s| matches!(s.rule, ShadeSource::Stretched | ShadeSource::Nearest));
+/// The listing's block: the unpinned carried colors, only when the
+/// stretched or nearest rule decided at least one of them; nothing
+/// otherwise.
+pub(crate) fn listing(shades: &[ColorShade], hexes: &BTreeSet<Rgb555>) -> String {
+    let guessed = shades
+        .iter()
+        .filter(|s| carried(s, hexes))
+        .any(|s| matches!(s.rule, ShadeSource::Stretched | ShadeSource::Nearest));
     if !guessed {
         return String::new();
     }
     let mut out = String::from("\nshades chosen automatically (pin any of these to keep it):");
-    for s in art().filter(|s| s.rule != ShadeSource::Pinned) {
-        let color = ldh_assets::color_hex(s.color);
-        let shade = GRAY_NAMES[usize::from(s.shade.min(3))];
+    for s in shades
+        .iter()
+        .filter(|s| carried(s, hexes))
+        .filter(|s| s.rule != ShadeSource::Pinned)
+    {
+        let r = row(s);
         out.push_str(&format!(
-            "\n  shade {color} {shade}   // {}",
-            rule_name(s.rule)
+            "\n  shade {} {}   // {}",
+            r.color, r.shade, r.rule
         ));
     }
     out.push('\n');
     out
+}
+
+/// Whether a pin can move the color's shade, so the listing and the json
+/// carry it: it is art, or a palette's hex entry (module doc).
+fn carried(s: &ColorShade, hexes: &BTreeSet<Rgb555>) -> bool {
+    s.art || hexes.contains(&s.color)
+}
+
+/// One color as the listing prints it and the json carries it.
+fn row(s: &ColorShade) -> ShadeRow {
+    ShadeRow {
+        color: ldh_assets::color_hex(s.color),
+        shade: GRAY_NAMES[usize::from(s.shade.min(3))],
+        rule: rule_name(s.rule),
+    }
 }
 
 /// A rule's name as the listing and the json spell it.

@@ -18,9 +18,8 @@ A shade pin holds one color to a shade, ahead of every automatic rule:
   shade #346856 darkgray    the moss is dark gray in every image
   shade #f80 lightgray
 
-The color is hex only, #rgb or #rrggbb; a gray already is its shade. A
-pin moves its own color only, in the art and in a palette's hex colors
-alike.
+The color is hex only, #rgb or #rrggbb; a gray is already its shade. A
+pin moves its own color only, in the art and a palette's hex entries alike.
 
   bg.pal = inverted        the background (and the fixed layer) now draws
                            through inverted; bg.pal cannot be read,
@@ -36,8 +35,9 @@ in a var of its own — names a construct that builds only on the
 interpreter today: a var or parameter of type palette is refused by
 name at `ldh build`, not built on the ROM yet.
 
-ldh build lists the art colors it had to guess (stretched or nearest) as
-shade pins to paste; --json lists every art color, pins marked.
+ldh build lists the colors a pin can move that the rule had to guess
+(stretched or nearest) as pins to paste: art colors and a palette's hex
+entries, never its grays; --json lists them all, pins marked.
 
 On the GBC, tilepal assigns palettes to tile kinds and an actor's pal
 picks its own (pal = none is its own); on the DMG tilepal is unused.

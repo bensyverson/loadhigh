@@ -276,8 +276,9 @@ fn build_stretched(bin: &Path, dir: &Path, game: &str, json: bool) -> String {
     stdout
 }
 
-/// `ldh build --json` ends with the colors the shade rule decided and
-/// what decided them (the shade table ▸ 4): the full list, pinned colors
+/// `ldh build --json` ends with every color a `shade` pin can move and what
+/// decided them (the shade table ▸ 4): the art's, and each palette's hex
+/// entries — this palette is grays, which it never carries — pinned colors
 /// marked, every time.
 #[test]
 fn build_json_carries_every_shade_the_rule_decided() {
@@ -313,13 +314,13 @@ start S
     assert_eq!(
         read,
         [
-            // The art's colors alone: the palette's grays went to gbcli as
-            // its known gray colors, and their answers are discarded by the
-            // byte the palette builds, so the listing leaves them out
-            // (review rv227 F1, F2). A color prints as the hardware shows
-            // its RGB555 (a 5-bit channel drawn as `(x << 3) | (x >> 2)`),
-            // which truncates back to the same color, so a pasted line
-            // pins it.
+            // The art's colors: this palette's entries are grays, which
+            // went to gbcli as its known gray colors, and their answers are
+            // discarded by the byte the palette builds, so the listing
+            // leaves them out (review rv227 F1, F2; a hex entry is carried,
+            // rv232 F2). A color prints as the hardware shows its RGB555 (a
+            // 5-bit channel drawn as `(x << 3) | (x >> 2)`), which
+            // truncates back to the same color, so a pasted line pins it.
             ("#c6c6c6", "black", "stretched"),
             ("#ffffff", "white", "stretched"),
         ]
@@ -429,7 +430,7 @@ start S
         .expect("shades")
         .iter()
         .find(|r| r["color"] == "#c6c6c6")
-        .expect("the pinned color is in the full list");
+        .expect("the pinned color is in the json");
     assert_eq!(pinned["shade"], "lightgray");
     assert_eq!(pinned["rule"], "pinned");
 }
