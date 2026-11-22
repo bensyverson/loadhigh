@@ -69,6 +69,15 @@ A shared site keeps its argument stores and adds two things: the store of its re
 
 Phase 2 replaces these with the built figures from the same commands.
 
+> **Corrected 2026-11-22 (phase 2, built):** the built figures beat the estimate. Commands: `LDH_GBCLI=/Users/ben/git/gbcli/target/debug/gbcli ldh budget examples/rpg --rom` and `--wram`, and the `.map` from `ldh build examples/rpg --out X.gb`, before (main 2bbcf80d) and after.
+>
+> - **Battle.main** went from 14,948 to **11,537** bytes, saving 3,411 (the estimate was 3,119 to 3,290).
+> - **Battle walk** went from 951 to **115**, saving 836, as estimated.
+> - **The ROM's code** went from 46,980 to **42,733** bytes, saving 4,247. The ROM went from 48,423 bytes in 4 banks to **44,176 in 3**.
+> - **Bank 2** now holds **13,812** of 16,384 bytes. That is Battle's family (12,132), plus the map's cells (1,680), which the bank plan moved there from bank 3 now that they fit. So the Battle family has 4,252 bytes free beside its scripts where it had 5, and leaf `nmnvae`'s wall is gone.
+> - **WRAM used** went from 6,954 to **6,900** bytes, not the 189 estimated. The scene union went from 90 to 36 bytes; Overworld's arm is now the longest. The 113 bytes the 19 frames freed went to alignment (634 to 747 bytes), since the page-aligned frames after them (`inn`, `victory`) still start on a page.
+> - `ldh ir examples/rpg` lists one `race@254 branch 2` under Battle where it listed 20.
+
 ## The design
 
 ### Which tasks share
@@ -80,6 +89,8 @@ Phase 2 replaces these with the built figures from the same commands.
 1. Pass 1 lowers with no task shared, exactly today's lowering. Each `await_task` records its pair's copy size and site count.
 2. Pairs that cross are added to the set, callee first in the task call graph (as ldh-opt inlines callee first, inline.rs:47-74). A pass then lowers with that set, since the model's trails (`Model::new`, program.rs:77) and the statics' frames (`Statics::new`, :91) both depend on it.
 3. The set only grows, and the loop ends when a pass adds nothing. Sharing only shrinks callers' copies, so a later pass can only find fewer new pairs.
+
+> **Corrected 2026-11-22 (phase 2, as built):** step 2 adds every crossing pair at once, not callee first. Sharing only adds to the set, so the order changes nothing but how many passes run. The bodies are **lowered** in the opposite order, caller first (crates/ldh-lower/src/tasks.rs ▸ `lower_shared_bodies`). A body is lowered only once every pending shared body that can await it has been, because its exit needs all of its sites. The test uses `shares::reaches`.
 
 A program with no crossing pair is lowered exactly as today, so **every other example's ROM is byte-identical by construction**. The build checks this by SHA-1 anyway (§ Test plan). For the RPG, pass 1 finds `msg` on Battle.main at 15 × 19 = 285 and `hit_foe` at 66 × 1 = 66. Pass 2 shares `msg` and measures `hit_foe` at about 40 × 1 (its two `msg` copies become stubs), and adds nothing more.
 
@@ -95,6 +106,13 @@ Recommended: a task may share unless its body, or anything lowered in it (copied
 - a spawn: it reads its caller's scene reach. It is likely safe per trail, but excluded until a test shows it.
 
 A shared body is lowered once, starting from a context with none of its sites' enclosing races, so it cannot honor any of these per site. Fail closed: such a task stays copied.
+
+> **Corrected 2026-11-22 (phase 2, as built):** two more conditions keep a pair copied (crates/ldh-lower/src/shares.rs ▸ `may_share`, `crossing`).
+>
+> - **Any `kill`**, not only one that can name the task's own actor. This is simpler and stricter, and no candidate holds one.
+> - **Sites both inside and outside an `allow tear` block.** A body lowered once opts in to tearing at every site or at none (tear.rs). Pass 1 records whether each copy was inside a block.
+
+The shared body begins at the join of its sites' turns, above the most temporaries and staging values any site holds. Each site's continuation is entered as after a wait (`Lower::waited(true)`), since the body may have waited.
 
 ### Why per trail
 
@@ -191,5 +209,7 @@ The option is library-only: `ldh_lower::lower` keeps its signature and calls `lo
 - 06 ▸ Frames (:89): one frame per shared pair, with the return index.
 - patterns.md: a new Errata after 38 and 255, and T18's row brought back to what is built.
 - The leaf `nmnvae` note: the wall cleared, with the figure.
+
+> **Done 2026-11-22 (phase 2):** 06 ▸ Trails got Revision 1480 and 06 ▸ Frames Revision 1481. patterns.md got Errata 432, a pointer to it from Errata 38, and a note under the T18 row. Leaf `nmnvae` has a note with the figures.
 
 Nothing here goes in the backlog unless Ben declines question 1, in which case "one body across trails" is parked with what would un-park it: a game whose task crosses the threshold on many trails at once.

@@ -222,6 +222,9 @@ pub(crate) struct Lower<'a> {
     /// An awaited task's value, by its `await`'s origin, from the task's
     /// end until its statement reads it (tasks.rs ▸ await_value).
     pub awaited: Option<(Origin, Vec<Operand>)>,
+    /// The shared bodies this trail's `await`s jump into, each lowered
+    /// once its sites are all known (shares.rs; tasks.rs ▸ lower_shared).
+    pub(crate) shared: Vec<crate::tasks::SharedBody>,
     /// The scenes this code can run in (run_scenes.rs); None while a
     /// routine is lowered only to find what it calls.
     pub run_scenes: Option<Vec<usize>>,
@@ -321,6 +324,7 @@ impl<'a> Lower<'a> {
             tasks: Vec::new(),
             task_path: Vec::new(),
             awaited: None,
+            shared: Vec::new(),
             run_scenes: Some(crate::run_scenes::of_owner(statics, owner)),
             emits: Vec::new(),
             sites: Vec::new(),
@@ -416,6 +420,30 @@ impl<'a> Lower<'a> {
     /// dead, and `here` opens a block for it that no edge names.
     pub(crate) fn no_fall_through(&mut self) {
         self.cur = None;
+    }
+
+    /// Where the code lowered from here on starts: the block count and the
+    /// current block's ops ([`Lower::emitted_since`]).
+    pub(crate) fn mark(&self) -> (usize, Option<(BlockId, usize)>) {
+        (
+            self.blocks.len(),
+            self.cur.map(|b| (b, self.blocks[b].ops.len())),
+        )
+    }
+
+    /// The ops and blocks lowered since `mark`: a task copy's size in the
+    /// units the share threshold counts (shares.rs).
+    pub(crate) fn emitted_since(&self, mark: (usize, Option<(BlockId, usize)>)) -> usize {
+        let (blocks, cur) = mark;
+        let mut n = self.blocks.len() - blocks;
+        n += self.blocks[blocks..]
+            .iter()
+            .map(|b| b.ops.len())
+            .sum::<usize>();
+        if let Some((b, ops)) = cur {
+            n += self.blocks[b].ops.len() - ops;
+        }
+        n
     }
 
     /// Marks `b` reached where no terminator does: a block the runtime

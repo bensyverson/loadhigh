@@ -232,6 +232,7 @@ mod streamer;
 mod streamer_cell16;
 mod support;
 mod task_races;
+mod task_shares;
 mod task_values;
 mod text66_fixed;
 mod text66_long;

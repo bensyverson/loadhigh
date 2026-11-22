@@ -234,7 +234,16 @@ impl Lower<'_> {
                     for b in branches {
                         self.walk_finals(b, out)?;
                     }
-                    out.extend(self.final_of(s)?);
+                    // A shared body's statements are walked at each of
+                    // its sites (shares.rs): the first place is the one
+                    // inside every statement around any of them.
+                    let fresh: Vec<Final> = (self.final_of(s)?.into_iter())
+                        .filter(|f| {
+                            !out.iter()
+                                .any(|g| g.origin == f.origin && g.task_path == f.task_path)
+                        })
+                        .collect();
+                    out.extend(fresh);
                 }
                 _ if let Some(call) = crate::tasks::awaited_task(s) => {
                     let ast::Callee::Task(id) = call.callee else {
@@ -242,6 +251,7 @@ impl Lower<'_> {
                     };
                     let mut path = self.task_path.clone();
                     path.push(s.origin);
+                    let path = self.m.canon.of(&path);
                     // A site with no frame is refused where it is lowered.
                     let Some(Ok(frame)) = self.statics.task_frames.get(&path) else {
                         continue;
@@ -265,7 +275,7 @@ impl Lower<'_> {
     }
 
     /// The frames of the tasks the `await`s `path` reach, outermost first.
-    fn frames_of(
+    pub(crate) fn frames_of(
         &self,
         path: &crate::frames::TaskPath,
     ) -> Result<Vec<crate::frames::Frame>, LowerError> {

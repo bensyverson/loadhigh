@@ -12,7 +12,8 @@
 //! TaskEnd). A bare `await` drops it.
 
 use ldh_ir::ast::{self, Callee, ExprKind, Origin, StmtKind};
-use ldh_ir::lir::{Operand, ScriptOwner, Term};
+use ldh_ir::lir::{Compare, Cond, Op, Operand, ScriptOwner, Term};
+use ldh_tables::Scalar;
 
 use crate::LowerError;
 use crate::code::Lower;
@@ -92,7 +93,13 @@ impl Lower<'_> {
         }
         let mut path = self.task_path.clone();
         path.push(*o);
-        let frame = match self.statics.task_frames.get(&path) {
+        // A shared pair's site (shares.rs) is keyed by its first site.
+        let shared = self.m.canon.sites.get(&path).cloned();
+        let frame = match self
+            .statics
+            .task_frames
+            .get(shared.as_ref().unwrap_or(&path))
+        {
             Some(Ok(f)) => f.clone(),
             Some(Err(why)) => return Err(self.unsupported(why, o)),
             None => {
@@ -109,8 +116,13 @@ impl Lower<'_> {
         // may write the argument's place (review rv131 F1; the interpreter
         // copies at the `await`).
         self.store_args(&frame, &call.args, o, true)?;
+        if let Some(first) = shared {
+            return self.await_shared(o, id.index(), first, frame);
+        }
         let exit = self.new_block(o);
         let ret = frame.ret.clone();
+        let mark = self.mark();
+        let tear = self.tear.depth > 0;
         self.task_path = path;
         self.tasks.push(frame);
         let races = self.in_race.len();
@@ -124,6 +136,7 @@ impl Lower<'_> {
         if self.reached() {
             self.finish(o, Term::Goto(exit));
         }
+        self.measure_copy(id.index(), self.emitted_since(mark), tear);
         self.enter(exit);
         // A `return` from a later branch of a race in the task reaches
         // the exit at the walk's return to this trail's turn: no
@@ -154,4 +167,207 @@ impl Lower<'_> {
         self.cur_trail = back;
         Ok(())
     }
+
+    /// A copy's size and its site, for the share threshold (shares.rs).
+    fn measure_copy(&mut self, task: usize, size: usize, tear: bool) {
+        let pair = self.pair(task);
+        let mut measured = self.m.measured.borrow_mut();
+        let n = measured.entry(pair).or_default();
+        n.sites += 1;
+        n.size = n.size.max(size);
+        n.tear_in |= tear;
+        n.tear_out |= !tear;
+    }
+
+    fn pair(&self, task: usize) -> crate::shares::Pair {
+        crate::shares::Pair {
+            owner: self.owner.into(),
+            trail: self.own_trail,
+            task,
+        }
+    }
+
+    /// `await t(args)` of a shared pair, its arguments stored: its return
+    /// index in the frame, then into the body, which goes on at once in
+    /// this turn; the body's exit comes back to the block after
+    /// (lower_shared). That block runs after whatever the body waited for,
+    /// so no temporary survives to it.
+    fn await_shared(
+        &mut self,
+        o: &Origin,
+        task: usize,
+        first: crate::frames::TaskPath,
+        frame: crate::frames::Frame,
+    ) -> Result<Option<crate::statics::Slot>, LowerError> {
+        let pair = self.pair(task);
+        let back = frame.back.ok_or_else(|| {
+            LowerError::Internal("a shared task's frame with no return index".into())
+        })?;
+        let ix = match self.shared.iter().position(|b| b.pair == pair) {
+            Some(ix) => ix,
+            None => {
+                let decl = &self.m.p.callables[task];
+                let entry = self.new_block(&decl.origin);
+                self.shared.push(SharedBody {
+                    pair,
+                    path: first,
+                    entry,
+                    back,
+                    sites: Vec::new(),
+                    done: false,
+                });
+                self.shared.len() - 1
+            }
+        };
+        if self.shared[ix].done {
+            return Err(LowerError::Internal(
+                "an `await` of a shared task met after its body was lowered".into(),
+            ));
+        }
+        let k = self.shared[ix].sites.len() + 1;
+        if k > usize::from(u8::MAX) {
+            return Err(self.unsupported("a task shared by more than 255 `await`s on one trail", o));
+        }
+        let cont = self.new_block(o);
+        self.shared[ix].sites.push(SharedSite {
+            cont,
+            turn: self.turn,
+            next_temp: self.next_temp,
+            stage: self.literals.stage,
+            tear: self.tear.depth > 0,
+        });
+        self.op(
+            o,
+            Op::Copy {
+                dst: Operand::Abs {
+                    address: back,
+                    ty: Scalar::U8,
+                },
+                src: Operand::Imm {
+                    value: k as i64,
+                    ty: Scalar::U8,
+                },
+            },
+        );
+        // The exit's test that names the block is lowered after the
+        // trail's code (gotchas ▸ "Some blocks have no LIR edge").
+        if self.reached() {
+            self.reach(cont);
+        }
+        let entry = self.shared[ix].entry;
+        self.finish(o, Term::Goto(entry));
+        self.enter(cont);
+        self.waited(true);
+        Ok(frame.ret)
+    }
+
+    /// Lowers every shared body this trail's code jumped into, each once
+    /// every shared body that can await it has been, so its exit knows
+    /// all its sites; a body's own `await`s of shared tasks add sites.
+    pub(crate) fn lower_shared_bodies(&mut self) -> Result<(), LowerError> {
+        loop {
+            let pending: Vec<usize> = (0..self.shared.len())
+                .filter(|&i| !self.shared[i].done)
+                .collect();
+            let Some(&ix) = pending.iter().find(|&&i| {
+                let to = self.shared[i].pair.task;
+                pending.iter().all(|&j| {
+                    j == i || !crate::shares::reaches(self.m.p, self.shared[j].pair.task, to)
+                })
+            }) else {
+                if pending.is_empty() {
+                    return Ok(());
+                }
+                return Err(LowerError::Internal(
+                    "shared tasks that await each other".into(),
+                ));
+            };
+            self.lower_shared(ix)?;
+        }
+    }
+
+    /// One shared body: entered from each site's jump with the frame
+    /// filled, at the turns, temporaries and staging values its sites
+    /// leave it, then the exit, which tests the return index for each
+    /// site but the last and goes back to that site's block.
+    fn lower_shared(&mut self, ix: usize) -> Result<(), LowerError> {
+        self.shared[ix].done = true;
+        let body = self.shared[ix].clone();
+        let decl = &self.m.p.callables[body.pair.task];
+        let o = &decl.origin;
+        let sites = &body.sites;
+        let first = &sites[0];
+        self.turn = sites.iter().skip(1).fold(first.turn, |t, s| t.join(s.turn));
+        self.next_temp = sites.iter().map(|s| s.next_temp).max().unwrap_or(0);
+        self.literals.stage = sites.iter().map(|s| s.stage).max().unwrap_or(0);
+        let tear = std::mem::replace(&mut self.tear.depth, u32::from(first.tear));
+        self.cur_trail = self.own_trail;
+        let frames = self.frames_of(&body.path)?;
+        let tasks = (
+            std::mem::replace(&mut self.tasks, frames),
+            std::mem::replace(&mut self.task_path, body.path.clone()),
+        );
+        self.enter(body.entry);
+        let exit = self.new_block(o);
+        self.enter_inline(exit, false, Some(0));
+        let done = self.block(&decl.body.block);
+        self.leave_inline();
+        (self.tasks, self.task_path) = tasks;
+        self.tear.depth = tear;
+        done?;
+        if self.reached() {
+            self.finish(o, Term::Goto(exit));
+        }
+        self.enter(exit);
+        let index = Operand::Abs {
+            address: body.back,
+            ty: Scalar::U8,
+        };
+        let (last, tested) = sites.split_last().expect("a shared body has a site");
+        for (i, site) in tested.iter().enumerate() {
+            let next = self.new_block(o);
+            self.finish(
+                o,
+                Term::If {
+                    cond: Cond::Compare {
+                        op: Compare::Ne,
+                        a: index.clone(),
+                        b: Operand::Imm {
+                            value: i as i64 + 1,
+                            ty: Scalar::U8,
+                        },
+                    },
+                    then: next,
+                    otherwise: site.cont,
+                },
+            );
+            self.enter(next);
+        }
+        self.finish(o, Term::Goto(last.cont));
+        Ok(())
+    }
+}
+
+/// One `await` of a shared pair: the block it goes on at, and what the
+/// code around it leaves the body (lower_shared).
+#[derive(Clone, Debug)]
+pub(crate) struct SharedSite {
+    cont: ldh_ir::lir::BlockId,
+    turn: crate::code::Turn,
+    next_temp: u8,
+    stage: u16,
+    tear: bool,
+}
+
+/// A shared pair's body on this trail, and its sites so far.
+#[derive(Clone, Debug)]
+pub(crate) struct SharedBody {
+    pair: crate::shares::Pair,
+    /// Its canonical path, its first site's (shares.rs).
+    path: crate::frames::TaskPath,
+    entry: ldh_ir::lir::BlockId,
+    /// The frame's return index.
+    back: u16,
+    sites: Vec<SharedSite>,
+    done: bool,
 }

@@ -98,12 +98,20 @@ pub(crate) struct Model<'a> {
     /// The walks' copies (by binder origin) whose walk's body can wait
     /// (for_arrays.rs ▸ Walks::waiting).
     pub waiting_snapshots: std::collections::HashSet<Origin>,
+    /// The (task, trail) pairs this lowering shares (shares.rs).
+    pub shares: crate::shares::Shares,
+    /// Each shared pair's canonical path and records, and every site's
+    /// canonical path (shares.rs ▸ Canon).
+    pub canon: crate::shares::Canon,
+    /// What the code lowering meets of each copied pair, for the next
+    /// pass's choice (shares.rs ▸ Measure).
+    pub measured: std::cell::RefCell<crate::shares::Measured>,
 }
 
 impl<'a> Model<'a> {
     pub fn new(checked: &'a ldh_check::Checked<'_>) -> Result<Self, LowerError> {
         let p = checked.runnable().ok_or(LowerError::NotRunnable)?;
-        Self::over(checked, p, &Default::default())
+        Self::over(checked, p, &Default::default(), &Default::default())
     }
 
     /// The model of `p`, which is the checked program's typed AST or the
@@ -113,6 +121,7 @@ impl<'a> Model<'a> {
         checked: &'a ldh_check::Checked<'_>,
         p: &'a ast::Program,
         walks: &crate::for_arrays::Walks,
+        shares: &crate::shares::Shares,
     ) -> Result<Self, LowerError> {
         let kinds = in_order(&p.kinds, |k| &k.origin)
             .into_iter()
@@ -163,6 +172,9 @@ impl<'a> Model<'a> {
             placed: Vec::new(),
             for_refusals: walks.refused.clone(),
             waiting_snapshots: walks.waiting.clone(),
+            shares: shares.clone(),
+            canon: Default::default(),
+            measured: Default::default(),
         };
         m.refs = crate::refs::RefForm::of(&m);
         m.killable = crate::kills::killable(&m);
@@ -173,24 +185,28 @@ impl<'a> Model<'a> {
         // a routine only it calls, is built (question 810 (b); the checker
         // warns of it with W-KIND-NEVER-SPAWNED, from the same walk).
         let live = ldh_ir::spawns::spawnable_kinds(p);
+        let mut canon = crate::shares::Canon::default();
         for &k in &m.kinds.clone() {
             if !live[k.index()] {
                 m.kind_trails.push(Vec::new());
                 continue;
             }
             let d = &p.kinds[k.index()];
-            let (t, races) = m.trails(&d.handlers, &d.script, &d.origin, facts)?;
             let owner = ScriptOwner::Kind(m.kind_trails.len());
+            let (t, races) =
+                m.trails(owner, &d.handlers, &d.script, &d.origin, facts, &mut canon)?;
             m.races.extend(races.into_iter().map(|r| (owner, r)));
             m.kind_trails.push(t);
         }
         for &s in &m.scenes.clone() {
             let d = &p.scenes[s.index()];
-            let (t, races) = m.trails(&d.handlers, &d.script, &d.origin, facts)?;
             let owner = ScriptOwner::Scene(m.scene_trails.len());
+            let (t, races) =
+                m.trails(owner, &d.handlers, &d.script, &d.origin, facts, &mut canon)?;
             m.races.extend(races.into_iter().map(|r| (owner, r)));
             m.scene_trails.push(t);
         }
+        m.canon = canon;
         Ok(m)
     }
 
@@ -246,10 +262,12 @@ impl<'a> Model<'a> {
 
     fn trails(
         &self,
+        who: ScriptOwner,
         handlers: &'a [ast::Handler],
         script: &'a ast::Body,
         owner: &'a Origin,
         facts: &ldh_check::EffectFacts,
+        canon: &mut crate::shares::Canon,
     ) -> Result<OwnerTrails<'a>, LowerError> {
         let mut out = Vec::new();
         let mut races = Vec::new();
@@ -264,7 +282,15 @@ impl<'a> Model<'a> {
             };
             out.push(self.trail(name, trigger, &h.body, when, &h.origin, binders, facts)?);
             let parent = out.len() - 1;
-            self.branch_trails(&h.body.block, parent, &Vec::new(), &mut out, &mut races)?;
+            let mut walk = crate::branch_trails::TrailWalk::new(who.into(), canon);
+            self.branch_trails(
+                &h.body.block,
+                parent,
+                &Vec::new(),
+                &mut out,
+                &mut races,
+                &mut walk,
+            )?;
         }
         if !script.block.is_empty() {
             out.push(self.trail(
@@ -277,7 +303,15 @@ impl<'a> Model<'a> {
                 facts,
             )?);
             let parent = out.len() - 1;
-            self.branch_trails(&script.block, parent, &Vec::new(), &mut out, &mut races)?;
+            let mut walk = crate::branch_trails::TrailWalk::new(who.into(), canon);
+            self.branch_trails(
+                &script.block,
+                parent,
+                &Vec::new(),
+                &mut out,
+                &mut races,
+                &mut walk,
+            )?;
         }
         Ok((out, races))
     }

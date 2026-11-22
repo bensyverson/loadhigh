@@ -86,6 +86,7 @@ mod sprites;
 mod stored_refs;
 mod support;
 mod table_cursor_crossing;
+mod task_shares;
 mod text;
 mod text_waits;
 mod trail_frames;

@@ -231,6 +231,8 @@ pub(crate) fn lower_trail(
     if l.reached() {
         l.finish(o, Term::End(end));
     }
+    // The bodies of the tasks this trail shares (shares.rs), once each.
+    l.lower_shared_bodies()?;
     // Phase 5's abort of the trail (a kill freeing its slot, a scene
     // change): each `finally` whose statement has not ended runs, in the
     // order an abort pops them (finals.rs), and the block returns.

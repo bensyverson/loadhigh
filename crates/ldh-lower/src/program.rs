@@ -19,6 +19,14 @@ pub(crate) fn lower(
     checked: &ldh_check::Checked<'_>,
     host: &crate::HostArt<'_>,
 ) -> Result<lir::Program, LowerError> {
+    lower_with(checked, host, &crate::Options::default())
+}
+
+pub(crate) fn lower_with(
+    checked: &ldh_check::Checked<'_>,
+    host: &crate::HostArt<'_>,
+    options: &crate::Options,
+) -> Result<lir::Program, LowerError> {
     // A stored text's size is the widest template's copies, met only as
     // code is lowered: a first pass with none learns it, and a second
     // lays every text place out with it (text_store.rs). Each pass asks
@@ -33,25 +41,44 @@ pub(crate) fn lower(
     // the alignment, so the next pass agrees with itself and this ends.
     // A pass on a stale text layout may ask for `Page` and a later one
     // take it back (review rv247 F2).
+    //
+    // And the shared tasks (shares.rs): a pass shares the pairs the passes
+    // before it found crossing the threshold, and one that finds more is
+    // lowered again with them. The set only grows, so this ends too; a
+    // program none of whose pairs crosses is lowered as with no sharing.
     let mut layout = crate::text_store::Layout::default();
     let mut align = UnionAlign::default();
+    let mut shares = crate::shares::Shares::new();
     loop {
         crate::text_store::set_layout(layout);
         // A pass that fails before it judges the union keeps its own.
         let mut want = align;
-        let lowered = lower_once(checked, host, align, &mut want);
+        let mut crossing = Vec::new();
+        let pass = Pass {
+            shares: &shares,
+            share_ops: options.share_ops,
+        };
+        let lowered = lower_once(checked, host, align, &mut want, pass, &mut crossing);
         let need = crate::text_store::needed();
         let next = crate::text_store::Layout {
             copy: layout.copy.max(need.copy),
             stages: layout.stages.max(need.stages),
             wrapped: layout.wrapped || need.wrapped,
         };
-        if next == layout && want == align {
+        if next == layout && want == align && crossing.is_empty() {
             return lowered;
         }
+        shares.extend(crossing);
         layout = next;
         align = want;
     }
+}
+
+/// What one pass shares, and the threshold it measures the rest by.
+#[derive(Clone, Copy)]
+struct Pass<'s> {
+    shares: &'s crate::shares::Shares,
+    share_ops: usize,
 }
 
 /// One lowering with the union started by `align`; `want` is set to the
@@ -63,6 +90,8 @@ fn lower_once(
     host: &crate::HostArt<'_>,
     align: UnionAlign,
     want: &mut UnionAlign,
+    pass: Pass<'_>,
+    crossing: &mut Vec<crate::shares::Pair>,
 ) -> Result<lir::Program, LowerError> {
     let crate::HostArt {
         sheets: art,
@@ -73,8 +102,11 @@ fn lower_once(
     } = *host;
     let rewritten = checked.runnable().and_then(crate::for_arrays::rewrite);
     let m = match &rewritten {
-        Some((p, walks)) => Model::over(checked, p, walks)?,
-        None => Model::new(checked)?,
+        Some((p, walks)) => Model::over(checked, p, walks, pass.shares)?,
+        None => {
+            let p = checked.runnable().ok_or(LowerError::NotRunnable)?;
+            Model::over(checked, p, &Default::default(), pass.shares)?
+        }
     };
     // The wide text leaves (question 996 (a)): every type a saved var
     // reaches that holds text.
@@ -760,5 +792,6 @@ fn lower_once(
         let game = ldh_ir::sav::game_glyphs(&program.font, &program.fonts);
         crate::saves::check_codes(game, crate::saves::saved_text_at(&m))?;
     }
+    *crossing = crate::shares::crossing(&m, &m.measured.borrow(), pass.shares, pass.share_ops);
     Ok(program)
 }

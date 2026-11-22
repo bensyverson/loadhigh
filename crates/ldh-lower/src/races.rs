@@ -140,59 +140,7 @@ pub(crate) fn inner_blocks(s: &ast::Stmt) -> Vec<&ast::Block> {
 }
 
 impl<'a> Model<'a> {
-    /// Appends the trails of the `race`s in `block` (run by the trail
-    /// `parent` of `out`, reached through the `await`s `path`) in walk
-    /// order, and each race's trails to `races`. An awaited task's races
-    /// are the awaiting trail's, as its body is lowered there (tasks.rs).
-    pub(crate) fn branch_trails(
-        &self,
-        block: &'a ast::Block,
-        parent: usize,
-        path: &crate::frames::TaskPath,
-        out: &mut Vec<TrailSrc<'a>>,
-        races: &mut Vec<RaceTrails>,
-    ) -> Result<(), LowerError> {
-        for s in block {
-            if let Some(call) = crate::tasks::awaited_task(s)
-                && let ast::Callee::Task(id) = call.callee
-                && path.len() < crate::frames::TASK_DEPTH
-            {
-                let mut inner = path.clone();
-                inner.push(s.origin);
-                let body = &self.p.callables[id.index()].body.block;
-                self.branch_trails(body, parent, &inner, out, races)?;
-                continue;
-            }
-            let (StmtKind::Race { branches, .. } | StmtKind::Par { branches, .. }) = &s.kind else {
-                for b in inner_blocks(s) {
-                    self.branch_trails(b, parent, path, out, races)?;
-                }
-                continue;
-            };
-            let start = out.len();
-            if let Some(first) = branches.first() {
-                self.branch_trails(first, parent, path, out, races)?;
-            }
-            let (_, line) = self.position(&s.origin);
-            let mut ids = Vec::new();
-            for (i, b) in branches.iter().enumerate().skip(1) {
-                let id = out.len();
-                ids.push(id);
-                out.push(self.branch(s, b, format!("race@{line} branch {}", i + 1))?);
-                self.branch_trails(b, id, path, out, races)?;
-            }
-            races.push(RaceTrails {
-                at: (s.origin.file.0, s.origin.span.start),
-                path: path.clone(),
-                parent,
-                branches: ids,
-                nested: (start..out.len()).collect(),
-            });
-        }
-        Ok(())
-    }
-
-    fn branch(
+    pub(crate) fn branch(
         &self,
         race: &'a ast::Stmt,
         block: &'a ast::Block,
