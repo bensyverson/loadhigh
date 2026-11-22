@@ -132,7 +132,16 @@ pub(crate) fn hardware_maps(serve: &mut Serve, plan: &Plan, sym: &str, at: &[u32
             read: words.clone(),
             ..RunArgs::default()
         };
-        let reads = serve.call(Op::Run(args)).unwrap().reads.unwrap();
+        let body = serve.call(Op::Run(args)).unwrap();
+        // A miss would read the map wherever the frames ran out, inside
+        // tick k, and compare the wrong picture (review rv256 F1).
+        let stopped = body.stop.as_ref().map(|s| &s.reason);
+        assert!(
+            matches!(stopped, Some(gbcli_protocol::StopReason::Predicate { .. })),
+            "the map read before tick {} did not reach {TICK_STARTS:?}: {stopped:?}",
+            tick + 1
+        );
+        let reads = body.reads.unwrap();
         let map: Vec<u8> = reads
             .iter()
             .flat_map(|r| {
