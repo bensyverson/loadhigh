@@ -7978,3 +7978,4 @@
 {"v":1,"rep":"TExM6F","seq":7978,"ts":1795321248986,"actor":"claude","type":"blocked","task":"G067BO","data":{"blocked_id":"G067BO","blocker_id":"DnXay7"}}
 {"v":1,"rep":"TExM6F","seq":7979,"ts":1795321249008,"actor":"claude","type":"blocked","task":"WBopkT","data":{"blocked_id":"WBopkT","blocker_id":"3AYbrv"}}
 {"v":1,"rep":"TExM6F","seq":7980,"ts":1795321253632,"actor":"claude","type":"noted","task":"WBopkT","data":{"text":"The driver's mask now has an owner: leaf 3AYbrv builds it (see project/2026-11-21-song-path.md ▸ Decision 3), which is this leaf's own rule. When 3AYbrv lands, this leaf's criterion (while an inline tone sounds the driver leaves pulse two alone and picks it up again after) is tested by its probes; close this leaf on that test rather than building a second copy of the mask write."}}
+{"v":1,"rep":"TExM6F","seq":7981,"ts":1795321402497,"actor":"claude","type":"claimed","task":"D8zEDb","data":{"duration":"30m","expires_at":1795323202}}
