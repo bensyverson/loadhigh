@@ -546,7 +546,14 @@ fn lower_once(
     let end = crate::sprites::shadow_oam(sprites.as_ref(), profile, &mut symbols, end)?;
     crate::sprite_cycle::attach(&m, &statics, sprites.as_ref(), &mut scenes)?;
     let end = crate::sprite_cycle::place(&scenes, &mut symbols, end);
-    let end = crate::text_waits::place(&mut literals.waits, profile, &mut symbols, end)?;
+    let end = crate::wait_slots::place(
+        &mut literals.waits,
+        &literals.wait_keys,
+        profile,
+        &mut symbols,
+        end,
+        &|o| m.at(o),
+    )?;
     let end = crate::saves::place_words(
         &code,
         profile,

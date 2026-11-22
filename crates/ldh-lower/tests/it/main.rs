@@ -75,6 +75,7 @@ mod rv247_probes;
 mod save_glyphs;
 mod seamless;
 mod shapes;
+mod shared_waits;
 mod sok_refusals;
 mod sound;
 mod spawn_points;

@@ -24,9 +24,13 @@ impl DynTrail {
     pub(crate) fn bytes(&self) -> u16 {
         DYN_HEAD + 2 * self.rows + self.cap
     }
+
+    pub(crate) fn key(&self) -> (ScriptOwner, usize) {
+        (self.owner, self.trail)
+    }
 }
 
-fn dynamic_of(w: &TextWait) -> Option<&DynSay> {
+pub(crate) fn dynamic_of(w: &TextWait) -> Option<&DynSay> {
     match &w.run {
         TextWaitRun::Say(s) => s.dynamic.as_deref(),
         TextWaitRun::Menu(_) | TextWaitRun::VarSay(_) => None,

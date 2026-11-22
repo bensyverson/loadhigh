@@ -131,6 +131,7 @@ mod ticks;
 mod trail_code;
 mod unions;
 mod var_says;
+mod wait_slots;
 
 mod trail_frames;
 mod values;

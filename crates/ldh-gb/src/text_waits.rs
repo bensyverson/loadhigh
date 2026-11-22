@@ -439,20 +439,22 @@ fn menu(a: &mut Asm, name: &str, tear: u8, m: &MenuWait, drawn: bool) {
 /// `TextMarks`, as a tick publishes (queue.asm ▸ Publish) and as a full
 /// queue lands a display-off tick's records (▸ FlushPending): the tick's
 /// records added to `hPublished`, and each mark its writes left set to
-/// it: one loop over the sites' states, which lie [`TEXT_WAIT_STATE`]
-/// apart, so its bytes do not grow with the sites (06 Revision 1235),
-/// run only when `wTwMarked` says a state was left with a mark to set
-/// (textwait.asm ▸ TwLeave). A, BC and HL die.
+/// it: one loop over the states, which lie [`TEXT_WAIT_STATE`] apart, so
+/// its bytes do not grow with the sites (06 Revision 1235), run only when
+/// `wTwMarked` says a state was left with a mark to set (textwait.asm ▸
+/// TwLeave). The sites of one trail share a state (ldh-lower
+/// wait_slots.rs), so the loop walks the states, not the sites, and stops
+/// before the bytes placed after them. A, BC and HL die.
 fn marks(a: &mut Asm, p: &Program) {
-    let first = p.text_waits.first().map_or(0, |w| w.state);
+    let first = p.text_waits.iter().map(|w| w.state).min().unwrap_or(0);
+    let last = p.text_waits.iter().map(|w| w.state).max().unwrap_or(0);
     debug_assert!(
-        (p.text_waits.iter().enumerate())
-            .all(|(i, w)| w.state == first + TEXT_WAIT_STATE * i as u16),
-        "the sites' states lie TEXT_WAIT_STATE apart (ldh-lower text_waits.rs ▸ place)"
+        (p.text_waits.iter()).all(|w| (w.state - first) % TEXT_WAIT_STATE == 0),
+        "the states lie TEXT_WAIT_STATE apart (ldh-lower wait_slots.rs ▸ place)"
     );
     // textwait.asm ▸ TW_MARKP, and TW_MARK the word before it.
     let markp = first + 11;
-    let end = markp + TEXT_WAIT_STATE * p.text_waits.len() as u16;
+    let end = markp + (last - first) + TEXT_WAIT_STATE;
     a.label("TextMarks");
     a.op("ldh a, [hPendingCount]");
     a.op("ld c, a");

@@ -66,6 +66,9 @@ pub(crate) struct Literals {
     pub disabled: Option<Vec<i64>>,
     /// The built-in text waits' sites (text_waits.rs), in the order met.
     pub waits: Vec<ldh_ir::lir::TextWait>,
+    /// Each site's trail and origin, `waits[i]`'s at `i`, by which the
+    /// sites share their work RAM (wait_slots.rs).
+    pub wait_keys: Vec<crate::wait_slots::WaitKey>,
     /// The stored texts' descriptors (text_store.rs), numbered from 1:
     /// the start values' first, then each text built in code, once by
     /// where it is written.

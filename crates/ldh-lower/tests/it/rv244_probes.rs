@@ -32,7 +32,7 @@ start S
 
 /// F1: ldh-gb text_waits.rs places `wVarType`, the variable-font typer's
 /// line buffer, in `wTextWaits`'s last `VAR_TYPE_BYTES` bytes, but
-/// ldh-lower text_waits.rs ▸ place puts the targets blocks after the var
+/// ldh-lower wait_slots.rs ▸ place puts the targets blocks after the var
 /// bytes, so the typer's buffer lies on the last targets block: a say
 /// typing while a targets menu is open writes over its items' lines.
 #[test]

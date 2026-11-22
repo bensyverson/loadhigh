@@ -201,6 +201,7 @@ mod scroller_rom;
 mod seamless;
 mod sfx_handles;
 mod shadows_timer;
+mod shared_waits;
 mod sin_pair_pools;
 mod slot_tables;
 mod sok_built;

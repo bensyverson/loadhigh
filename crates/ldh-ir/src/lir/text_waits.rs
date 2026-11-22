@@ -26,7 +26,7 @@ pub const VAR_TYPE_BYTES: u16 = 195;
 
 /// Where `wVarType` lies in the symbol `wTextWaits`: its last
 /// [`VAR_TYPE_BYTES`] bytes. The lowering places every other part of the
-/// block before them (ldh-lower text_waits.rs ▸ place) and the backend
+/// block before them (ldh-lower wait_slots.rs ▸ place) and the backend
 /// reads the address here (ldh-gb text_waits.rs ▸ constants).
 pub fn var_type_address(text_waits_address: u16, text_waits_bytes: u16) -> u16 {
     text_waits_address + text_waits_bytes - VAR_TYPE_BYTES
@@ -70,7 +70,8 @@ pub const VAR_STEP_LETTERS: u8 = 12;
 /// task inlined twice has two).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TextWait {
-    /// Its state's first byte, [`TEXT_WAIT_STATE`] bytes.
+    /// Its state's first byte, [`TEXT_WAIT_STATE`] bytes, which the other
+    /// sites of its trail share (ldh-lower wait_slots.rs).
     pub state: u16,
     /// Its writes opt their tick's group in to tearing (the running
     /// scene's `allow tear`).
@@ -233,8 +234,8 @@ pub struct Targets {
     /// Where the items go: down the screen, item k's write's first cell
     /// and cursor cell; across it, item 0's, the others' cells after it.
     pub places: Vec<(u16, u16)>,
-    /// The descriptor's block in work RAM ([`Targets::bytes`]), set when
-    /// the sites are placed.
+    /// The descriptor's block in work RAM ([`Targets::bytes`]), shared by
+    /// the targets sites of its trail; set when the sites are placed.
     pub block: u16,
 }
 
