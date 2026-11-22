@@ -1,5 +1,6 @@
 //! D-PALETTE-NAME (08; gbcli 2efed71, 09 ▸ The pipeline): a palette's name
-//! is lowercase letters, digits and `_`, and never `dmg`, the name gbcli
+//! is gbcli's `[a-z][a-z0-9_]*` — lowercase letters, digits and `_`,
+//! starting with a letter (leaf `ZouqXa`) — and never `dmg`, the name gbcli
 //! keeps for the DMG's own grays. Where the name lowercased is such a name,
 //! the fix renames the palette to it at its declaration and at each use
 //! (rulings ▸ Hundred-twenty-first round 3: `Red` → `red` is fully
@@ -72,6 +73,10 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
             if !is_palette_name(&lower) {
                 d = d.with_remedy(if lower == "dmg" {
                     "rename it: dmg names the DMG's own grays".to_owned()
+                } else if !lower.starts_with(|c: char| c.is_ascii_lowercase()) {
+                    // gbcli's first character is a letter (leaf `ZouqXa`).
+                    "rename it to start with a letter, then lowercase letters, digits and _"
+                        .to_owned()
                 } else {
                     "rename it with lowercase letters, digits and _".to_owned()
                 });

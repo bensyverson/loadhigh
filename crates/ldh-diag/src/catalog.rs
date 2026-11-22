@@ -554,7 +554,7 @@ catalog! {
         "move it to {suggested}",
         [("kind", "picture"), ("name", "title_pic"), ("path", "assets/pictures/title.png"), ("suggested", "assets/bg/title.png")];
     PaletteName = "D-PALETTE-NAME", Sometimes,
-        "palette {name}: a palette name is lowercase letters, digits and _ (and not dmg)",
+        "palette {name}: a palette name starts with a letter and is lowercase letters, digits and _ (and not dmg)",
         "rename it {suggested}",
         [("name", "Red"), ("suggested", "red")];
     PaletteColors = "D-PALETTE-COLORS", Never,
