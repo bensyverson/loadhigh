@@ -14,6 +14,7 @@ use super::calls::{Call, Callee};
 use super::facts::{Effects, Target, Waits};
 use super::local::Local;
 use super::site::CallPos;
+use super::strays;
 use crate::symbols::Def;
 
 pub(crate) struct Context<'c, 'a> {
@@ -32,6 +33,12 @@ pub(crate) struct Context<'c, 'a> {
     pub unknown_callees: HashSet<&'a str>,
     /// The fns that write a place the facts cannot name (reach.rs).
     pub unplaced_fns: HashSet<&'a str>,
+    /// Each declared callable's calls that stand in no body — a raster
+    /// band, a top-level `var`'s or `let`'s start, a test statement, a
+    /// scene's map index or a legend spawn's argument — with each root
+    /// once (strays.rs). The call list below holds no body's only, so a
+    /// rule that needs every call of a callable reads these too.
+    pub strays: HashMap<&'a str, Vec<strays::Root>>,
 }
 
 /// Every call of a declared callable, by callee, from one pass over the
@@ -99,6 +106,12 @@ impl<'a> Context<'_, 'a> {
             .into_iter()
             .flatten()
             .map(|&(b, i)| (&self.bodies[b], &self.locals[b].calls[i]))
+    }
+
+    /// Where each call of callable `name` that stands in no body is
+    /// (strays.rs), which `calls_of` cannot see.
+    pub(super) fn strays_of(&self, name: &str) -> impl Iterator<Item = strays::Root> {
+        self.strays.get(name).into_iter().flatten().copied()
     }
 }
 

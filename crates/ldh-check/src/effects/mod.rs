@@ -39,6 +39,7 @@ mod site;
 mod starts;
 mod stops;
 mod storage;
+mod strays;
 mod wait_nodes;
 pub(crate) mod walk;
 
@@ -93,6 +94,7 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
         unknown_callees: reach::unknown_callees(&bodies, &locals, &calls),
         unplaced_fns: reach::unplaced_fns(&bodies, &locals, &calls),
         calls,
+        strays: strays::by_callee(program),
     };
     diags.extend(callables::check(&ctx, &cycles));
     diags.extend(emit_cycles::check(&ctx));

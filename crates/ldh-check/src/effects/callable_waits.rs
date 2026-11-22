@@ -14,7 +14,7 @@ use super::callables::{Context, head};
 use super::calls::{Callee, call_waits};
 use super::facts::Waits;
 use super::local::Local;
-use super::proc_task::proc_to_task;
+use super::proc_task::{calls_that_cannot_await, proc_remedy, proc_to_task};
 use crate::symbols::Def;
 
 /// Which of D-PROC-WAITS's two kinds of callable waits, and so which of
@@ -129,6 +129,19 @@ pub(super) fn callable_waits(
     };
     // A `proc` becomes a task, awaited at each call; a `fn` gets no fix,
     // since its call stands in an expression where `await` cannot
-    // (proc_task.rs).
-    Some(proc_to_task(ctx, body, local, d))
+    // (proc_task.rs). Where some call cannot await, the catalogue's
+    // "declare it task, and call it with await" is the edit the fix
+    // withholds, so the remedy names the move each call site must make
+    // instead (leaf 6oTqDy, review rv237 F2).
+    match kind {
+        Waiter::Proc => {
+            let reasons = calls_that_cannot_await(ctx, body);
+            if reasons.is_empty() {
+                Some(proc_to_task(ctx, body, local, d))
+            } else {
+                Some(d.with_remedy(proc_remedy(body.name, &reasons, false)))
+            }
+        }
+        Waiter::Fn => Some(proc_to_task(ctx, body, local, d)),
+    }
 }

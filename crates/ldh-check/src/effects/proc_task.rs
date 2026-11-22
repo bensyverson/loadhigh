@@ -10,6 +10,7 @@ use super::body::Body;
 use super::callables::Context;
 use super::local::Local;
 use super::site::CallPos;
+use super::strays::Root;
 
 /// Why `await` cannot stand at one of a callable's calls, so making the
 /// callable a task would move the refusal rather than clear it.
@@ -23,6 +24,10 @@ pub(crate) enum NoAwait {
     Finally,
     /// The call stands in a cut body.
     CutBody,
+    /// The call stands in no body at all (strays.rs): a raster band, a
+    /// top-level `var`'s or `let`'s start, a test statement, a scene's map
+    /// index or a legend spawn's argument. None may await.
+    Outside(Root),
 }
 
 /// Why `await` cannot stand at each call of `body`'s callable, in call
@@ -43,7 +48,48 @@ pub(crate) fn calls_that_cannot_await(ctx: &Context<'_, '_>, body: &Body<'_>) ->
             out.push(why);
         }
     }
+    // Calls the pass holds no body for are in no list above, and none of
+    // their places may await either (review rv237 F1).
+    for root in ctx.strays_of(body.name) {
+        let why = NoAwait::Outside(root);
+        if !out.contains(&why) {
+            out.push(why);
+        }
+    }
     out
+}
+
+/// A `proc`'s remedy where some call cannot await: the move that makes the
+/// task fix followable, one every call site can make. `font` adds
+/// D-VARIABLE-FONT-NO-WAIT's fixed-font half, which a proc that only waits
+/// does not have. A call in no body (strays.rs) leaves only the move: the
+/// conversion cannot be awaited there even after the proc becomes a task,
+/// and `ldh fix` withholds it.
+pub(crate) fn proc_remedy(name: &str, reasons: &[NoAwait], font: bool) -> String {
+    let mut moves: Vec<&str> = Vec::new();
+    for reason in reasons {
+        let why = match reason {
+            NoAwait::Finally => "out of the finally",
+            NoAwait::CutBody => "out of the cut body",
+            NoAwait::Expression => "to a statement of its own",
+            NoAwait::CannotWait => "to a task, a script or a handler",
+            NoAwait::Outside(root) => root.out_of(),
+        };
+        if !moves.contains(&why) {
+            moves.push(why);
+        }
+    }
+    let moves = moves.join(" and ");
+    let first = if font {
+        "draw the text in a fixed font, or move the call "
+    } else {
+        "move the call "
+    };
+    if reasons.iter().any(|r| matches!(r, NoAwait::Outside(_))) {
+        format!("{first}{moves}")
+    } else {
+        format!("{first}{moves}, then make {name} a task and await it")
+    }
 }
 
 /// The innermost block in `call`'s body that refuses an `await`, when
@@ -107,9 +153,9 @@ fn nested_text_remains(body: &Body<'_>, local: &Local<'_>) -> bool {
 /// mirror of D-TASK-NEVER-WAITS's, safe since the program did not compile
 /// before. Only where every call is a statement or a whole right-hand side
 /// in a body that may wait (a task, a script, a handler), outside any cut
-/// body or finally, where `await` can stand, and where the body holds no
-/// text in one that the conversion would leave refused; `d` unchanged
-/// otherwise.
+/// body or finally and in a body at all (strays.rs), where `await` can
+/// stand, and where the body holds no text in one that the conversion
+/// would leave refused; `d` unchanged otherwise.
 pub(crate) fn proc_to_task(
     ctx: &Context<'_, '_>,
     body: &Body<'_>,

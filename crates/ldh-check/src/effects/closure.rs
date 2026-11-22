@@ -275,9 +275,15 @@ fn close_one(
         waits = waits.max(added);
         // Only a `fn`'s or a `proc`'s variable-font `text` is refused where
         // it stands (D-VARIABLE-FONT-NO-WAIT); a `task`'s is legal, so its
-        // wait is the caller's own and stays reported.
-        let text_fault =
-            e.waits_by_text && matches!(call.callee, Callee::User(Def::Fn | Def::Proc));
+        // wait is the caller's own and stays reported. A default's waits
+        // are its callees' (facts.rs ▸ `waits_by_text`, "its own or reached
+        // through a call"), so it carries the fault as a fn or proc does
+        // (review rv237 F4).
+        let text_fault = e.waits_by_text
+            && matches!(
+                call.callee,
+                Callee::User(Def::Fn | Def::Proc) | Callee::Default(_)
+            );
         waits_by_text &= added == Waits::Never || text_fault;
         complete &= e.complete;
         parts.push(Part {
