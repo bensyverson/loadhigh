@@ -112,11 +112,23 @@ The halt-paced engine now carries S21's scripted actions (`include/halt.asm`: `R
 pending, so the common path pays about 28 T). `RunCut` counts groups of 4 blocks (128 samples), so one
 byte reaches 4 s.
 
-- **Held 1, 2, 3 slices** [V: `python3 -B -I spikes/s21/held.py`]: the recording matches the model's
-  `unroll(loop, k)` (high-passed, resampled to the stream's 8,224 Hz, which is 2^21 / 255 and not 8,192):
-  median window correlation 0.79 to 0.81, and the windows at the jump to the tail (0.85, 0.81, 0.83, 0.69
-  for k=1) sit at the median: no dent where a click would be. The note's length is `prefix + k slices`
-  exactly; the tail follows.
+- **Held 1, 2, 3 slices** [V: `python3 -B -I spikes/s21/held.py`, exit 1 if the release lands more than
+  256 samples from the model's end]: the recording matches the model's `unroll(loop, k)` (high-passed,
+  resampled to the stream's 8,224 Hz, which is 2^21 / 255 and not 8,192), median window correlation 0.80 to
+  0.81, and the release ends 125 samples from the model's end for k = 1, 2 and 3 (a slice is 8,192).
+
+> **Correction (2026-11-22, same session).** The first version of this section said the note's length was
+> `prefix + k slices` exactly. It was prefix + **k + 1** slices: `BlockEnd` wrapped whenever `wSlices` was
+> nonzero, so `RunSlices` = k played k + 1 slices (the gated path's `wSlices` counts slices, the halt-paced
+> one counted extra wraps). My first check was blind to it: the loop repeats, so a recording a whole slice
+> late still correlates with the model through the loop, and it only showed in the release (8,067 samples
+> late). Ben found it by ear (the held files sounded identical; `scn-change` ended abruptly because the new
+> note, now longer than the recording window, was cut off by the take). Fixed in `BlockEnd` (wrap only when
+> `wSlices` >= 2), and `held.py` now fails on the release's position. The pattern's notes, which
+> were meant to be one slice (2.17 s in a 2.2 s step), had been playing two (3.17 s), so every note was cut
+> by the next step in its second slice and **never reached its release**; the "cuts only its last 40 ms"
+> claim in the leaf's note of 2026-11-22 07:51 held only after this fix.
+
 - **Off the grid, and short** [V: `python3 -B -I spikes/s21/scenarios.py`]: `RunAct` 1 jumps to the loop's
   end (the tail) at the cut. A cut 1.67 slices in matches the model (the unrolled note to the cut, then the
   baked tail) at 0.74 before and 0.64 after, which equals the tail's match in the held notes; a cut at

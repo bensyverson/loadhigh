@@ -465,8 +465,8 @@ BlockEnd\1:
     cp h
     jr nz, .noLoop\@
     ld a, [wSlices]
-    or a
-    jr z, .noLoop\@
+    cp 2
+    jr c, .noLoop\@            ; the last slice has just played (0 or 1 left): on into the tail
     dec a
     ld [wSlices], a
     ld h, d

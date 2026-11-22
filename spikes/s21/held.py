@@ -66,6 +66,7 @@ def main(argv):
     ks = [int(a) for a in argv] or [1, 2, 3]
     c.bake_image()
     os.makedirs(c.OUT, exist_ok=True)
+    failed = False
     for k in ks:
         want, jump = model(k)
         frames = int((len(want) / RATE + 1.5) * 60)
@@ -93,9 +94,17 @@ def main(argv):
         near = [r for r in rows if abs(r[0] - jump) < WINDOW * 2]
         print(f"   windows {len(rows)}, worst loud-window corr {worst[1]:.3f} at sample {worst[0]}; "
               f"around the jump: {[round(r[1], 3) for r in near]}")
+        # Where the release really lands: the model's last 4,000 samples (the tail) against the recording.
+        t = want[-4000:]
+        end = int(np.argmax([np.corrcoef(got[o:o + 4000], t)[0, 1] if got[o:o + 4000].std() else -1
+                             for o in range(0, len(got) - 4000)])) + 4000
+        off = end - (lag + len(want))
+        verdict = "ok" if abs(off) <= 256 else "FAIL"
+        print(f"   release ends {off:+d} samples from the model's end (a slice is {make_data.SLICE}): {verdict}")
+        failed |= abs(off) > 256
         tail_after = got[lag + len(want):lag + len(want) + RATE // 2]
         print(f"   after the note ends: max |level| {np.abs(tail_after - np.median(tail_after)).max():.0f}")
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

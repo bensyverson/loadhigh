@@ -43,7 +43,7 @@ def main(argv):
                    "--patch", f"RunStep2=${CHANGE_PITCH:02X}"]
         c.sh([c.GB, "run", "--session", c.BAKE, "--at", "baked", *patches, "--frames", "1"])
         want, _ = held.model(slices)
-        frames = int((len(want) / make_data.RATE + 1.5) * 60)
+        frames = int((len(want) / make_data.RATE + 1.5) * 60) + (240 if act == 2 else 0)   # a change's note outlasts the old one
         wav = os.path.join(c.OUT, f"scn-{name}.wav")
         c.sh([c.GB, "run", "--session", c.BAKE, "--frames", str(frames), "--wav", wav, "--channels", "each"])
         late = c.read(c.BAKE, "[wLate]")
