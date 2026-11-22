@@ -30,7 +30,7 @@ fn pattern(cols: usize, rows: usize) -> String {
 }
 
 /// A program of `cell 16` map `big`, `cols` × `rows` cells, then `rest`.
-fn program(cols: usize, rows: usize, rest: &str) -> String {
+pub(crate) fn program(cols: usize, rows: usize, rest: &str) -> String {
     format!(
         "game Stream16 {{ target: dmg, edition: 1 }}\ntiles ts (a, b, c, d)\nmap big cell 16 legend {{ 'a': a, 'b': b, 'c': c, 'd': d }} \"\"\"\n{}\n\"\"\"\n{rest}",
         pattern(cols, rows)
@@ -103,7 +103,7 @@ fn rom_maps(name: &str, source: &str, input: &Input, at: &[u32]) -> Option<(Vec<
 
 /// `source` agrees with the interpreter by trace for `n` ticks, and its
 /// hardware tile map with the interpreter's at each tick of `at`.
-fn streams_as_the_interpreter(name: &str, source: &str, n: u32, at: &[u32]) {
+pub(crate) fn streams_as_the_interpreter(name: &str, source: &str, n: u32, at: &[u32]) {
     // must_agree's work folder is shared by name across the oracle's modules.
     must_agree(&format!("stream16-{name}"), source, &ticks(n));
     let input = Input::from_json(&ticks(n)).unwrap();
