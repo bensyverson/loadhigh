@@ -195,8 +195,13 @@ fn doc(source: &str, all: &[Token], start: usize) -> Option<String> {
     while at > 0 {
         let prev_start = source[..at - 1].rfind('\n').map_or(0, |i| i + 1);
         let line = source[prev_start..at - 1].trim();
-        if !line.starts_with("//") || line.starts_with("// --") || prev_start == 0 {
+        if !line.starts_with("//") || line.starts_with("// --") {
             break;
+        }
+        if prev_start == 0 {
+            // The block runs up from the file's first line: it is the
+            // file's header, which describes the file, not this member.
+            return None;
         }
         lines.push(line);
         at = prev_start;
@@ -204,14 +209,29 @@ fn doc(source: &str, all: &[Token], start: usize) -> Option<String> {
     lines.reverse();
     let words: Vec<String> = lines.into_iter().filter_map(comment_text).collect();
     let joined = words.join(" ");
-    let first = joined
-        .split_once(". ")
-        .map_or(joined.as_str(), |(one, _)| one);
-    let first = first.trim_end_matches('.');
+    let first = first_sentence(&joined);
+    let first = first.trim_end().trim_end_matches('.');
     (!first.is_empty()).then(|| first.to_owned())
 }
 
 fn comment_text(comment: &str) -> Option<String> {
     let text = comment.trim_start_matches('/').trim();
     (!text.is_empty()).then(|| text.to_owned())
+}
+
+/// `text` up to the end of its first sentence: a `. ` that follows no
+/// other `.` (an ellipsis, `...`) and ends no abbreviation (`e.g.`,
+/// `i.e.`), else all of it.
+fn first_sentence(text: &str) -> &str {
+    let mut from = 0;
+    while let Some(i) = text[from..].find(". ").map(|i| from + i) {
+        let before = &text[..i];
+        let ellipsis = before.ends_with('.');
+        let abbrev = before.ends_with("e.g") || before.ends_with("i.e");
+        if !ellipsis && !abbrev {
+            return before;
+        }
+        from = i + 2;
+    }
+    text
 }

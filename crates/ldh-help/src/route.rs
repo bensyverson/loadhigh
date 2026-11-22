@@ -44,7 +44,7 @@ pub fn help(words: &[&str]) -> Result<Page, HelpError> {
                 layer: Layer::Schema,
             });
         }
-        _ if first.starts_with(STD_DOT) => return std_module(typed, first, &[]),
+        _ if first.starts_with(STD_DOT) => return std_module(typed, first, rest),
         _ => {}
     }
     if let Some(verb) = Verb::from_name(first) {

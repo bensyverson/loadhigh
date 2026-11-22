@@ -3,7 +3,8 @@ ldh help std sound: Notes, envelopes and the four voices
   use std.sound
 
 A pitch is a `u16` in 256ths of a semitone; `pitch` makes one from a note.
-A scene must declare the `voices` it plays, or every call stops.
+A scene must declare the `voices` it plays, or `ldh check` refuses the
+program (D-VOICES-UNDECLARED).
 
   game Sound { target: dmg, edition: 1 }
   use std.sound

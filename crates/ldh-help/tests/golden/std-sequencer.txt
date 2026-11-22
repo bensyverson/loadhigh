@@ -56,7 +56,7 @@ Constants:
     the highest place: six octaves of the five-note scale
   let TICKS: u16[13]
     Ticks a step, in 256ths: round(59.7275 * 60 / 4 * 256 / bpm) for bpm = 60,
-    70, 
+    70, ... 180
   let SWING: u8 = 2
     ticks an off-beat step is held back
   let TRIANGLE: u8[32]

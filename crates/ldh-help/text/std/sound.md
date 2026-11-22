@@ -1,7 +1,8 @@
 # Notes, envelopes and the four voices
 
 A pitch is a `u16` in 256ths of a semitone; `pitch` makes one from a note.
-A scene must declare the `voices` it plays, or every call stops.
+A scene must declare the `voices` it plays, or `ldh check` refuses the
+program (D-VOICES-UNDECLARED).
 
 ```ldh
 game Sound { target: dmg, edition: 1 }
