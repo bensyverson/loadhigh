@@ -46,6 +46,10 @@ pub(crate) struct Context<'c, 'a> {
     /// which no rule but `check_tests` and the task conversion reads.
     pub tests: &'c [Body<'a>],
     pub test_locals: &'c [Local<'a>],
+    /// Each task call in a record's or payload's default that a start
+    /// outside every trail reaches, by file and range, with that start
+    /// (decl_calls/start_tasks.rs), which no body shows.
+    pub start_calls: HashMap<(usize, (usize, usize)), String>,
 }
 
 /// Every call of a declared callable, by callee, from one pass over the
@@ -201,6 +205,7 @@ pub(crate) fn check(ctx: &Context<'_, '_>, cycles: &[(usize, usize)]) -> Vec<Dia
     out
 }
 
+/// D-TEST-WAITS at each test's waits (test_waits.rs), and
 /// D-PROC-IN-EXPRESSION, D-AWAIT-NOT-TASK and D-TASK-WITHOUT-AWAIT at
 /// each test's calls: 03 ▸ Where a proc may be called holds a test to its
 /// rule as a body, and an `await` names a task there too (review rv242 F1
@@ -213,6 +218,7 @@ fn check_tests<'c, 'a>(
 ) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     for (t, (body, local)) in ctx.tests.iter().zip(ctx.test_locals).enumerate() {
+        out.extend(super::test_waits::check(ctx, body, local));
         for (ci, call) in local.calls.iter().enumerate() {
             out.extend(test_call_kind(ctx, body, call));
             if proc_in_expression(ctx, body.file, call) {
@@ -488,8 +494,9 @@ fn call_kind(ctx: &Context<'_, '_>, body: &Body<'_>, call: &Call<'_>) -> Option<
 }
 
 /// [`call_kind`] at a test's call: a task called without `await` is
-/// D-TASK-WITHOUT-AWAIT as in a body, but a test does not wait (the
-/// interpreter stops a test body that waits, review rv240 F3), so no
+/// D-TASK-WITHOUT-AWAIT as in a body, but a test does not wait (its
+/// statements run between ticks, outside every trail: D-TEST-WAITS,
+/// test_waits.rs), so no
 /// `await` is inserted and the remedy names the move, as D-PROC-WAITS's
 /// does for a call in a test (strays.rs ▸ `out_of`).
 fn test_call_kind(ctx: &Context<'_, '_>, body: &Body<'_>, call: &Call<'_>) -> Option<Diagnostic> {

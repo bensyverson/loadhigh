@@ -84,7 +84,7 @@ pub(crate) fn check(files: &[Parse]) -> Vec<Diagnostic> {
 /// branch (a wait there is D-FINALLY-EFFECT's, and the race or par does
 /// not wait because of it), and a nested `race` or `par` is no wait of its
 /// own, though a wait inside its branches is one.
-fn holds_wait(n: Node<'_>) -> bool {
+pub(crate) fn holds_wait(n: Node<'_>) -> bool {
     let mut blocks: Vec<Node<'_>> = n
         .children()
         .filter(|c| c.kind() == NodeKind::Block)

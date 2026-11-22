@@ -41,6 +41,7 @@ mod starts;
 mod stops;
 mod storage;
 mod strays;
+mod test_waits;
 mod wait_nodes;
 pub(crate) mod walk;
 
@@ -106,6 +107,7 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
         param_defaults: env.starts.param_defaults(),
         tests: &tests,
         test_locals: &test_locals,
+        start_calls: crate::decl_calls::start_task_calls(program),
     };
     diags.extend(callables::check(&ctx, &cycles));
     diags.extend(emit_cycles::check(&ctx));

@@ -4,7 +4,9 @@
 //! followable, wherever one of the task's calls stands where a proc cannot:
 //! in no body at all (strays.rs; 08 Revision 1381), or in a body inside an
 //! expression or in a default but as a field's whole value (08 Revision
-//! 1440). D-FN-IMPURE's `fn` → `proc` fix reads the same places
+//! 1440), or as a record's or payload's whole default that a start outside
+//! every trail reaches (decl_calls/start_tasks.rs; 08 Revision
+//! 1462). D-FN-IMPURE's `fn` → `proc` fix reads the same places
 //! (callables.rs ▸ fn_impure).
 
 use ldh_diag::{Code, Diagnostic};
@@ -39,8 +41,12 @@ pub(super) fn task_never_waits(ctx: &Context<'_, '_>, body: &Body<'_>) -> Diagno
         .find(|(b, c)| !proc_may_stand_at(ctx, b, c))
     {
         let (place, remedy) = if b.kind == BodyKind::Default {
+            let start = ctx.start_calls.get(&(b.file, c.node.range()));
             (
-                format!("in {}", b.label),
+                match start {
+                    Some(start) => format!("in {}, which {start} runs", b.label),
+                    None => format!("in {}", b.label),
+                },
                 "move the call out of the default, then declare it proc and call it without await"
                     .to_owned(),
             )
@@ -77,12 +83,16 @@ pub(super) fn task_never_waits(ctx: &Context<'_, '_>, body: &Body<'_>) -> Diagno
 /// Where a proc may be called): in a body, a statement, a whole right-hand
 /// side or a match arm's expression; in a default, its whole value, as a
 /// field's (question 413; decl_calls.rs), never a parameter's, which is an
-/// argument of every call that leaves it out. A default is walked as a
-/// condition (starts.rs ▸ body), so its calls' own positions say nothing.
+/// argument of every call that leaves it out, nor a record's or payload's
+/// that a start outside every trail reaches (a `var`'s, a map index, a
+/// legend argument, a band; question 558 (b), leaf `6na0mV`). A default is
+/// walked as a condition (starts.rs ▸ body), so its calls' own positions
+/// say nothing.
 fn proc_may_stand_at(ctx: &Context<'_, '_>, b: &Body<'_>, c: &Call<'_>) -> bool {
     if b.kind != BodyKind::Default {
         return c.pos.proc_may_stand();
     }
     !ctx.param_defaults.contains(&b.key)
         && b.conds.first().is_some_and(|e| e.range() == c.node.range())
+        && !ctx.start_calls.contains_key(&(b.file, c.node.range()))
 }

@@ -77,12 +77,17 @@ fn rv245_an_await_on_a_builtin_in_a_test_is_fixed() {
     fixed_clean(Code::AwaitNotTask, &src);
 }
 
-/// A real task awaited in a test stays clean.
+/// A real task awaited in a test is neither of the walked codes. It stayed
+/// clean here until leaf `OQYSd0`: a test's statements run between ticks,
+/// outside every trail, so an `await` that waits there is D-TEST-WAITS
+/// alone, which `ldh test` stopped at as "a test body that waits".
 #[test]
-fn rv245_awaiting_a_task_in_a_test_stays_clean() {
+fn rv245_awaiting_a_task_in_a_test_is_test_waits_alone() {
     let src = format!(
         "{}test T \"x\" in S {{\n  let v = await arrive()\n  expect v == 3\n}}\n",
         GAME
     );
-    assert!(errors(&src).is_empty(), "{src}\n{:?}", errors(&src));
+    let got = errors(&src);
+    assert_eq!(got.len(), 1, "{src}\n{got:?}");
+    assert!(got[0].starts_with("D-TEST-WAITS "), "{src}\n{got:?}");
 }

@@ -42,6 +42,8 @@ Traps: hold and press count logic ticks, as ldh run --keys does. A press
 lasts one tick, so two presses need a tick between them to be two edges.
 A scene's script starts in its first tick, and a wait press begun in a
 tick sees only a later tick's press: start with tick 1 before the first.
+A test does not wait: wait, yield, await, cut, race and par belong in
+the game's scripts, and tick N lets ticks pass.
 
 ```ldh
 game Tests { target: dmg, edition: 1 }
@@ -75,5 +77,5 @@ test T2 "gold never goes below zero" in Shop {
 }
 ```
 
-Codes: D-SAV-SPELLING, D-TEST-ONLY
+Codes: D-SAV-SPELLING, D-TEST-ONLY, D-TEST-WAITS
 See also: input, saving, raster

@@ -75,6 +75,7 @@ ldh help <CODE> shows one code's page:
   D-DEFAULT-NEEDS-TRAIL            error    the default of {field} runs {call}, which reaches {stmt} at :{line} in {proc}; a default runs outside every trail
   D-BREAK-OUTSIDE-LOOP             error    {word} is outside any loop
   D-CUT-BODY-WAITS                 error    {stmt} in the cut body in {owner} waits, and a cut body is a proc body, which never waits
+  D-TEST-WAITS                     error    {stmt} in {owner} waits, and a test's statements run between ticks, outside every trail
   D-ROM-WRITE                      error    {place} is in ROM
   D-WRITES-EXCEED-BUDGET           error    {stmt} writes {bytes} bytes in {entries} entries, {bytes} + {entries} × {e} + {h} = {total} in one tick; the budget is {b} outside a cut
   D-LABEL-SPELLING                 error    {call}: arguments are labeled with :, = assigns

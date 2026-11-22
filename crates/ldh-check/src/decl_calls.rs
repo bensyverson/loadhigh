@@ -58,6 +58,10 @@ use crate::symbols::{Def, FieldSig};
 use crate::tile_handles::label;
 use crate::ty::Ty;
 
+mod start_tasks;
+
+pub(crate) use start_tasks::start_task_calls;
+
 /// A call in a default: its file and range.
 type Call = (usize, (usize, usize));
 
@@ -244,12 +248,7 @@ fn off_trail_calls<'a>(
     found: Vec<Reached<'a>>,
     place: Place<'a>,
 ) -> Vec<Diagnostic> {
-    let name = item.name().map_or("", |n| n.text);
-    let place = match place {
-        Place::MapIndex => format!("scene {name}'s map index"),
-        Place::Legend => format!("a legend spawn's argument in map {name}"),
-        _ => format!("a band of raster {name}"),
-    };
+    let place = off_trail_place(item, place);
     let parse = &program.files[file];
     found
         .into_iter()
@@ -276,6 +275,18 @@ fn off_trail_calls<'a>(
             .with_item(label(item, root.0))
         })
         .collect()
+}
+
+/// The place an off-trail expression of `item` stands in, as 08's third
+/// wording names it: `scene S's map index`, `a legend spawn's argument in
+/// map lvl`, `a band of raster road`.
+fn off_trail_place(item: &Item<'_>, place: Place<'_>) -> String {
+    let name = item.name().map_or("", |n| n.text);
+    match place {
+        Place::MapIndex => format!("scene {name}'s map index"),
+        Place::Legend => format!("a legend spawn's argument in map {name}"),
+        _ => format!("a band of raster {name}"),
+    }
 }
 
 /// Each expression of `item` that no body holds: the declaration that

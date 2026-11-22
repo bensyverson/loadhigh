@@ -360,3 +360,7 @@ Mid-session `/Users/ben/git/gbcli/target/debug/gbcli` moved to protocol 12 while
 ## 2026-11-22 — The `gbcli` on PATH speaks an old protocol; set `LDH_GBCLI` on every call
 
 Without `LDH_GBCLI`, ldh's build, budget and ROM tests find the `gbcli` on PATH, which speaks protocol 9, and fail with "gbcli speaks protocol 9"; a before/after comparison made that way compares two identical errors and proves nothing (walk83, session 83). A shell `export` does not survive between Bash calls, so prefix each command: `LDH_GBCLI=/Users/ben/git/gbcli/target/debug/gbcli cargo run -q -p ldh -- budget examples/rpg --rom`.
+
+## 2026-11-22 — rule: removing a reviewer's worktree loses the probes not yet copied out
+
+`git worktree remove --force` deletes untracked files, and a reviewer's probes are all untracked. It lost rv246's two interpreter probes in session 82, and rv251's eleven ldh-fix probes in session 83, removed while another agent was told to copy them from there. Before removing a reviewer's worktree, copy every probe it lists into main (or into the fixer's worktree) and check the copies exist; delegation.md's step 8 ("remove the worktrees") should say so.

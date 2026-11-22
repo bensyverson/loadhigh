@@ -487,6 +487,12 @@ catalog! {
         [("stmt", "wait 1"), ("owner", "scene S")],
         also "{stmt} in the cut body in {owner} cannot run between ticks: a race or par runs on the tick's walk, and a cut body runs between ticks",
         [("stmt", "par"), ("owner", "scene S")];
+    TestWaits = "D-TEST-WAITS", Never,
+        "{stmt} in {owner} waits, and a test's statements run between ticks, outside every trail",
+        "let ticks pass with tick N, press or hold, and leave the waits to the game's scripts",
+        [("stmt", "wait 1"), ("owner", "test T1")],
+        also "{stmt} in {owner} cannot run between ticks: a race or par runs on the tick's walk, and a test's statements run between ticks",
+        [("stmt", "par"), ("owner", "test T1")];
     RomWrite = "D-ROM-WRITE", Never,
         "{place} is in ROM",
         "copy the row into a record first",

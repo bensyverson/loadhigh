@@ -408,6 +408,7 @@ mod system_event_names;
 mod table_body;
 mod task_copies;
 mod test_task_calls;
+mod test_waits;
 mod text_equality;
 mod text_overflows;
 mod thirty_ninth_round;

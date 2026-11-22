@@ -16,6 +16,7 @@ mod stray_conversions;
 mod stray_legal_edits;
 mod support;
 mod task_expression_calls;
+mod task_start_defaults;
 mod test_proc_calls;
 mod text;
 mod ver217_probes;

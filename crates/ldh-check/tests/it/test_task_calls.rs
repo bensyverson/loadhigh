@@ -1,7 +1,8 @@
 //! D-TASK-WITHOUT-AWAIT in a test (leaf `V8LV44`): a task called without
 //! `await` in a test is this code, as in a body, wherever it stands, and
-//! never the elaborator's D-CHECKER-GAP. A test does not wait (the
-//! interpreter stops a test body that waits, review rv240 F3), so no
+//! never the elaborator's D-CHECKER-GAP. A test does not wait (its
+//! statements run between ticks, outside every trail, and a wait there is
+//! D-TEST-WAITS; the interpreter stops a test body that waits), so no
 //! `await` is inserted there: the remedy names the move, as D-PROC-WAITS's
 //! does for a call in a test.
 
@@ -108,14 +109,27 @@ fn each_bare_call_in_a_test_is_reported() {
     );
 }
 
-/// What must still hold: an awaited task in a test checks clean, a task
-/// that never waits is D-TASK-NEVER-WAITS's alone (its fix makes it a
-/// proc, after which the bare call is right), and a task with no result
-/// where a value stands is D-NO-RESULT's alone, as in a body.
+/// What must still hold: an awaited task in a test is never this code (it
+/// was held clean here until leaf `OQYSd0`; a test's statements run between
+/// ticks, outside every trail, so an `await` that waits there is
+/// D-TEST-WAITS, test_waits.rs), a task that never waits is
+/// D-TASK-NEVER-WAITS's alone (its fix makes it a proc, after which the
+/// bare call is right), and a task with no result where a value stands is
+/// D-NO-RESULT's alone, as in a body.
 #[test]
 fn the_neighbors_of_the_rule_stay_as_they_were() {
     let awaited = with_test("  await step()\n  let v = await pick()\n  expect v == 2\n");
-    assert!(errors(&awaited).is_empty(), "{:?}", errors(&awaited));
+    let codes: Vec<&str> = diagnostics(&awaited)
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .map(|d| d.code.name())
+        .collect();
+    assert_eq!(
+        codes,
+        ["D-TEST-WAITS", "D-TEST-WAITS"],
+        "{:?}",
+        errors(&awaited)
+    );
 
     let never = diagnostics(&format!(
         "task now() -> u8 {{\n  return 3\n}}\n{}",
