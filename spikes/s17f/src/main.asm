@@ -352,6 +352,7 @@ Streamer:
     SLICE 13, 2, 192
     SLICE 14, 1, 193
     SLICE 15, 0, 192
+BlockWrap:
     WRAP_PTR                   ; once a block; the block's last slice carries it
     ld a, l
     ld [wPtr], a               ; (for the test to read the stream's position)

@@ -89,9 +89,35 @@ Four recordings of `spikes/s17f/dmg_roms.py`'s ROMs [V: `python3 -B -I spikes/s1
 
 So nothing in S17d, S17e or S17f has differed between the emulator and the DMG.
 
+## The click at 50 units is the wrap path, 16 times a second
+
+Ben heard a click of about 10 Hz on the DMG's work-50 sine, and in his editor saw the
+work-50 and plain recordings line up except for one cycle in a stretch. Subtracting the
+two DMG recordings, aligned by correlation (0.9993), leaves events every 0.06 s, about
+**16 Hz**; **SameBoy reproduces the same cadence** (work 0 against work 50, events every
+0.06 to 0.07 s). The cause, measured: the block's last slice ends with the pointer wrap,
+which compares the low byte of HL with the loop's end and runs a second compare only when
+the low bytes match, once every 256 stream bytes, which is **every 16 blocks (16.06 Hz)**
+[V: `gbcli measure BlockWrap..Slice0 --iterations 260`: min 108 T, max 172 T, mean 110.0]. The
+path is 108 T normally, 136 T when the low bytes match (7 blocks in 8 of those 16-block
+marks), and 172 T on the one block of 128 that wraps the pointer. At 50 units the 136 T
+path overruns the period, so the write of the next block's first byte is late once every 16
+blocks; at 49 every path fits; at 51 every block overruns.
+
+So **the limit is set by the slowest path of the slowest slice, not the typical one**, and a
+test that runs a few blocks can miss it (the calibration readback passed at 50). The wrap
+path's worst case (172 T) is also what a build-time bound must use. A constant-time wrap
+(a block countdown, the reload split out of the last slice) would raise the limit;
+not built.
+
+(The plain sine's smaller hills are the test signal: a 1,004 Hz sine at 8.19 samples a
+cycle, quantized to 4 bits, changes shape from cycle to cycle. The static tone, 8 samples a
+cycle, shows none: its cycle-to-cycle spread is 1%. The loop-to-loop subtraction of one
+recording from itself leaves only noise, 2% of the signal.)
+
 ## Next
 
 Other units (Ben has some): the calibration take on each, to see whether the landing
 phase is the same across DMGs. Then a pitch whose byte period is not 1,020 T, a
-cheaper wrap in the last slice, and the app's slice scheduler (what the sequencer, the
-VBlank work and one bake step cost in slices).
+constant-time, cheaper wrap in the last slice, and the app's slice scheduler (what the
+sequencer, the VBlank work and one bake step cost in slices).
