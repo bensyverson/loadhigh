@@ -455,16 +455,27 @@ impl<'a> Lower<'a> {
     /// The text value `e` builds as the leaves of a wide text place (a
     /// marked record's field, question 996 (a)): the narrow value
     /// [`Self::text_parts`] builds, its bytes copied into a wide staging
-    /// value whose 129 copy bytes hold a glyph run's room. A store of it
-    /// copies the whole 131 bytes, and the place's descriptor decides how
-    /// it is read: the value's own, or the glyphs descriptor when a
-    /// restored run sits there.
+    /// value whose 129 copy bytes hold a glyph run's room. A value laid out
+    /// wider than that room is refused by the copy sites' name (review
+    /// rv238 F2), never cut to the room. A store of it copies the whole 131
+    /// bytes, and the place's descriptor decides how it is read: the
+    /// value's own, or the glyphs descriptor when a restored run sits
+    /// there.
     pub(crate) fn text_parts_wide(&mut self, e: &ast::Expr) -> Result<Vec<Operand>, LowerError> {
         let o = &e.origin;
         let narrow = self.text_parts(e)?;
-        let stage = self.text_stage(o)?;
         let lv = crate::composite::leaves_saved(self.m.p, &ast::Type::Text, self.m.refs)
             .ok_or_else(|| LowerError::Internal("a wide text with no leaves".into()))?;
+        // A value laid out wider than the wide run — the program's widest
+        // template's copies past 129, so its last copy starts inside the
+        // run's 129 bytes and runs past them — cannot fit it: refuse by the
+        // copy sites' name rather than cut its tail here, before any copy
+        // site compares leaf counts (review rv238 F2; 05 ▸ Save/SRAM,
+        // Revision 1364).
+        if narrow.len() > lv.len() {
+            return Err(self.unsupported(crate::composite::NARROW_TEXT, o));
+        }
+        let stage = self.text_stage(o)?;
         let wide = abs(stage, &lv);
         for (d, s) in wide.iter().zip(&narrow) {
             if d != s {

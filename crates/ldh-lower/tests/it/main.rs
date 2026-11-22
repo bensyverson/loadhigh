@@ -56,6 +56,7 @@ mod rv226_probes;
 mod rv230_probes;
 mod rv233_fixes;
 mod rv234_probes;
+mod rv238_probes;
 
 mod rv180_opt_probes;
 mod rv199_probes;
