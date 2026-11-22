@@ -86,10 +86,9 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
         a.op("DEF TEXT_WRAP EQU 1");
     }
     if types_var(p) {
-        // The text waits' block's last bytes (ldh-lower text_waits.rs ▸
-        // place).
+        // Where the lowering left it (ldh_ir::lir::var_type_address).
         let waits = p.memory.symbol("wTextWaits").expect("found above");
-        let block = waits.address + waits.bytes - ldh_ir::lir::VAR_TYPE_BYTES;
+        let block = ldh_ir::lir::var_type_address(waits.address, waits.bytes);
         let owned = p
             .owned
             .ok_or_else(|| EmitError::Lir("a variable font's say with no owned tiles".into()))?;

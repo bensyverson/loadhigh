@@ -49,7 +49,8 @@ impl Lower<'_> {
         }
         // Each place is a row's own address (fixed_run places a window
         // row apart where the scene's window does), and a row's cells run
-        // on from it. A line is cut at 128 glyphs (ldh-gb targets.asm),
+        // on from it. A line takes names up to 128 glyphs from its first
+        // (ldh-gb targets.asm), a name that would pass them dropped whole,
         // and one running past the map row's last column, which a menu of
         // literal items is refused for, is not caught: names that long
         // do not fit a menu's row on the screen.
@@ -62,6 +63,19 @@ impl Lower<'_> {
             (0..i64::from(count)).map(|k| y + k).collect()
         };
         let whole = rows.first().is_some_and(|&r| in_box(r));
+        // Down the box, only as many items as it has rows are drawn: the
+        // interpreter stops at the first row past the box where no scene
+        // shows one (`fixed_row_undeclared`, a debug check the ROM does
+        // not match), so a list with more living entries than rows is
+        // that check's, and the ROM leaves the entries past the last row
+        // undrawn. Where a scene shows the row past the box, the items
+        // would be drawn there, which is refused.
+        let rows: Vec<i64> = match rows.iter().position(|&r| in_box(r) != whole) {
+            Some(cut) if whole && !self.fixed_row_shown_somewhere(rows[cut]) => {
+                rows[..cut].to_vec()
+            }
+            _ => rows,
+        };
         if rows.iter().any(|&r| in_box(r) != whole) {
             return Err(self.unsupported("a `menu targets` down rows partly in its message box", o));
         }

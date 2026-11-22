@@ -24,6 +24,14 @@ pub const MORE_GLYPH: char = '\u{25BC}';
 /// its line buffer and its scratch (ldh-gb textvar.asm ▸ VB_*).
 pub const VAR_TYPE_BYTES: u16 = 195;
 
+/// Where `wVarType` lies in the symbol `wTextWaits`: its last
+/// [`VAR_TYPE_BYTES`] bytes. The lowering places every other part of the
+/// block before them (ldh-lower text_waits.rs ▸ place) and the backend
+/// reads the address here (ldh-gb text_waits.rs ▸ constants).
+pub fn var_type_address(text_waits_address: u16, text_waits_bytes: u16) -> u16 {
+    text_waits_address + text_waits_bytes - VAR_TYPE_BYTES
+}
+
 /// The most letters a variable-font say types in one step (04 §7 ▸ Speed,
 /// Revision 1300; ldh-interp vartype.rs ▸ Typer::step, ldh-gb textvar.asm
 /// ▸ VtType), unless the display-off flush lands in the tick, which bounds
@@ -238,6 +246,17 @@ impl Targets {
     /// The menu descriptor's bytes (textwait.asm ▸ MD_WRITES and its
     /// word), then the builder's scratch (ldh-gb targets.asm ▸ TB_*).
     pub const HEAD: u16 = 28;
+
+    /// The most items the menu builds: down the screen one for each
+    /// place, so a list with more living entries than the box has rows
+    /// leaves the ones past the last row undrawn; across it, every entry.
+    pub fn shown(&self, across: bool) -> u8 {
+        if across {
+            self.count
+        } else {
+            u8::try_from(self.places.len()).map_or(self.count, |n| n.min(self.count))
+        }
+    }
 
     /// Its block's bytes: the descriptor and scratch, then the cells (a word an
     /// item), the enabled bytes, each item's entry index, the writes (two

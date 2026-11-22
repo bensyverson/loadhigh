@@ -150,8 +150,10 @@ fn put_it(e: &mut Expr, element: &Expr) {
     }
 }
 
-/// [`ldh_ir::reach::expr_children`], mutably: a predicate holds no wait
-/// or spawn (each is a whole right-hand side), so those are not entered.
+/// [`ldh_ir::reach::expr_children`], mutably, each kind named so that a
+/// new one fails to compile here. A predicate holds no `await` (a whole
+/// right-hand side, whose operands a predicate has no place for), so that
+/// is not entered.
 fn children_mut(e: &mut Expr) -> Vec<&mut Expr> {
     match &mut e.kind {
         ExprKind::Call(c) | ExprKind::ChainCall(c) => {
@@ -205,6 +207,21 @@ fn children_mut(e: &mut Expr) -> Vec<&mut Expr> {
         ExprKind::ArrayRule {
             from, to, element, ..
         } => vec![&mut **from, &mut **to, &mut **element],
-        _ => Vec::new(),
+        ExprKind::Spawn(sp) => sp.args.iter_mut().map(|a| &mut a.value).collect(),
+        ExprKind::Error
+        | ExprKind::Const(_)
+        | ExprKind::Text(_)
+        | ExprKind::None
+        | ExprKind::Name(_)
+        | ExprKind::Member(_)
+        | ExprKind::Row(..)
+        | ExprKind::Frame { .. }
+        | ExprKind::Frames(_)
+        | ExprKind::Anim { .. }
+        | ExprKind::TileKind { .. }
+        | ExprKind::Button { .. }
+        | ExprKind::SceneMap(_)
+        | ExprKind::Await(_)
+        | ExprKind::Default(_) => Vec::new(),
     }
 }

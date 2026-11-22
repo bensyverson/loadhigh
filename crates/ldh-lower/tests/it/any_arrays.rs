@@ -144,3 +144,41 @@ start S
         "another refusal: {e}"
     );
 }
+
+/// A predicate holding `it` inside each kind of expression that can hold
+/// one (any_arrays.rs ▸ children_mut walks the kinds one by one, with no
+/// wildcard, so a new `ExprKind` is a compile error there): each lowers
+/// (an `it` left unreplaced is refused as a name with no place, so it
+/// would not).
+#[test]
+fn a_predicate_holding_it_in_each_expression_kind_lowers() {
+    let cases: [(&str, &str); 10] = [
+        ("field", "it.hp > 0"),
+        ("unary", "!(it.hp == 0)"),
+        ("convert", "(it.hp as u16) > 3"),
+        ("binary", "it.hp + it.atk > 3"),
+        ("if", "if it.hp > 1 { it.atk > 1 } else { it.atk > 2 }"),
+        ("call", "weak(it.hp, it.atk)"),
+        ("index", "xs[it.hp] > 1"),
+        ("record", "Foe(hp: it.hp, atk: 1).hp > 0"),
+        ("array", "[it.hp, it.atk][1] > 1"),
+        ("logic", "it.hp > 0 && (it.atk > 0 || it.hp > 5)"),
+    ];
+    for (name, pred) in cases {
+        let src = format!(
+            "game AaKinds {{ target: dmg, edition: 1 }}
+record Foe {{ hp: u8, atk: u8 }}
+var foes: Foe[3] = [Foe(hp: 1, atk: 2), Foe(hp: 0, atk: 1), Foe(hp: 2, atk: 3)]
+var xs: u8[4] = [1, 5, 2, 9]
+var a: bool = false
+fn weak(h: u8, k: u8) -> bool {{ return h > k }}
+scene S {{
+  every frame {{ a = any(foes, {pred}) }}
+  loop {{ yield }}
+}}
+start S
+"
+        );
+        lowers(&format!("aa-kind-{name}"), &src);
+    }
+}

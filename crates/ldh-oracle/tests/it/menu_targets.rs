@@ -227,3 +227,57 @@ fn a_targets_menu_over_a_saved_array_agrees() {
         assert!(d.is_empty(), "{}", d.join("\n"));
     }
 }
+
+/// Five entries down a four-row box, four alive at a time (04 §9: the
+/// items are the living entries, a row each): a pick fells its entry and
+/// raises entry 2, so the living shift between rows, and every row shows.
+const BIG_PARTY: &str = r#"game MtBig { target: dmg, edition: 1 }
+record Member { name: text, hp: u8 }
+var party: Member[5]
+var picked: u16 = 0
+scene S {
+  messages rows 4 at row 14
+  party[0] = Member(name: "A", hp: 1)
+  party[1] = Member(name: "B", hp: 1)
+  party[2] = Member(name: "C", hp: 0)
+  party[3] = Member(name: "D", hp: 1)
+  party[4] = Member(name: "E", hp: 1)
+  wait 1
+  loop {
+    let a = await menu targets party wrap
+    match a {
+      .Pick(i) => {
+        picked = picked *% 7 +% i as u16
+        party[i].hp = 0
+        party[2].hp = 1
+        if i == 2 { party[0].hp = 1 }
+      }
+      .Back => {}
+    }
+  }
+}
+start S
+"#;
+
+const BIG_KEYS: [&[&str]; 10] = [
+    &["down"],
+    &["down"],
+    &["down"],
+    &["a"],
+    &["down"],
+    &["a"],
+    &["up"],
+    &["a"],
+    &["down"],
+    &["a"],
+];
+
+#[test]
+fn a_targets_menu_over_more_entries_than_box_rows_agrees() {
+    let keys: Vec<(u32, &[&str])> = (1..).map(|k| k * GAP).zip(BIG_KEYS).collect();
+    must_agree("mt-big", BIG_PARTY, &input(12 * GAP, &keys));
+    let at: Vec<u32> = (1..=10).map(|k| k * GAP + 5).collect();
+    if let Some(d) = box_series("mt-big-cells", BIG_PARTY, &keys, &at, 14) {
+        assert!(d.is_empty(), "{}", d.join("\n"));
+    }
+}

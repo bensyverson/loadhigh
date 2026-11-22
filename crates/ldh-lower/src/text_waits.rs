@@ -63,7 +63,8 @@ pub(crate) fn place(
     let trails = crate::dyn_says::trails(waits);
     let dyn_bytes: u16 = trails.iter().map(|t| t.bytes()).sum();
     // A say in a variable font types through one line buffer (ldh-gb
-    // textvar.asm ▸ wVarType), the block's last bytes.
+    // textvar.asm ▸ wVarType), the block's last bytes
+    // (ldh_ir::lir::var_type_address), so the targets blocks go before them.
     let var_bytes = if waits
         .iter()
         .any(|w| matches!(w.run, TextWaitRun::VarSay(_)))
@@ -73,7 +74,7 @@ pub(crate) fn place(
         0
     };
     // A `menu targets` builds its descriptor in a block of its own when
-    // it opens (text_targets.rs), after the rest.
+    // it opens (text_targets.rs), after the rest but the typer's buffer.
     let target_bytes: u16 = waits.iter().filter_map(targets_bytes).sum();
     let bytes = SCRATCH
         + TEXT_WAIT_STATE * waits.len() as u16
@@ -100,7 +101,7 @@ pub(crate) fn place(
     let mut latch = at + SCRATCH + TEXT_WAIT_STATE * waits.len() as u16;
     let dynamic = latch + 2 * latches;
     let placed = crate::dyn_says::place_trails(&trails, dynamic);
-    let mut block = at + bytes - target_bytes;
+    let mut block = at + bytes - var_bytes - target_bytes;
     for (i, w) in waits.iter_mut().enumerate() {
         w.state = at + SCRATCH + TEXT_WAIT_STATE * i as u16;
         if let Some(n) = targets_bytes(w)

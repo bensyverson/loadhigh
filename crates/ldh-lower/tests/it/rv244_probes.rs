@@ -36,7 +36,6 @@ start S
 /// bytes, so the typer's buffer lies on the last targets block: a say
 /// typing while a targets menu is open writes over its items' lines.
 #[test]
-#[ignore = "red probe: rv244 F1"]
 fn rv244_var_type_buffer_does_not_lie_on_a_targets_block() {
     let p = lower_text("rv244-var-targets", VAR_AND_TARGETS).expect("lowers");
     let waits = p.memory.symbol("wTextWaits").expect("text waits placed");
@@ -117,7 +116,6 @@ fn rv244_a_task_body_s_statements_in_a_row_share_staging_values() {
 /// fifth row (`fixed_row_undeclared`), a debug check the ROM need not
 /// match.
 #[test]
-#[ignore = "red probe: rv244 F4"]
 fn rv244_targets_over_more_entries_than_box_rows_lowers() {
     let src = r#"game P { target: dmg, edition: 1 }
 record Member { name: text, hp: u8 }
@@ -143,4 +141,45 @@ start S
     if let Err(e) = lower_text("rv244-five", src) {
         panic!("{e}");
     }
+}
+
+const FIVE: &str = r#"game P { target: dmg, edition: 1 }
+record Member { name: text, hp: u8 }
+var party: Member[5]
+var picked: u8 = 0
+scene S {
+  messages rows 4 at row 13
+  HUD
+  loop {
+    let a = await menu targets party
+    match a {
+      .Pick(i) => { picked = i }
+      .Back => {}
+    }
+  }
+}
+start S
+"#;
+
+/// F4: down a box the list builds one item for each of the box's rows,
+/// the ROM leaving the entries past the last row undrawn (where the
+/// interpreter's debug check stops); where a scene shows the row past
+/// the box, the items would be drawn there, so that stays refused.
+#[test]
+fn rv244_targets_over_a_box_get_places_for_its_rows_only() {
+    let p = lower_text("rv244-five-places", &FIVE.replace("HUD\n", "")).expect("lowers");
+    let t = p
+        .text_waits
+        .iter()
+        .find_map(|w| match &w.run {
+            TextWaitRun::Menu(m) => m.targets.clone(),
+            _ => None,
+        })
+        .expect("a targets site");
+    assert_eq!((t.count, t.places.len(), t.shown(false)), (5, 4, 4));
+    assert_eq!(t.shown(true), 5);
+    let e = lower_text("rv244-five-hud", &FIVE.replace("HUD", "hud bottom 1"))
+        .map(|_| ())
+        .expect_err("refused: the row past the box is shown");
+    assert!(e.to_string().contains("partly in its message box"), "{e}");
 }

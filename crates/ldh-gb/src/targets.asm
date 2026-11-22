@@ -11,10 +11,12 @@
 ; below), then the fields from TG_COUNT. Item k's write and cursor cell:
 ; down the screen, places[k]; across it, places[0] for item 0, each
 ; later item's cell its names' cells (and a mark and a space each) on.
-; A line keeps to TARGET_LIT bytes (lir::TARGET_LIT): a name is shown up
-; to 128 glyphs from its line's first, and a longer one is cut there.
+; A line keeps to TARGET_LIT bytes (lir::TARGET_LIT): TextShowTop shows
+; a name's pieces while they fit 128 glyphs from the line's first, and
+; drops whole a piece that would pass them (textstore.asm ▸ TsFits).
+; Down the screen, an item past the last place is not built (TG_COUNT).
 DEF TG_TEMPLATE EQU 28 ; lir::Targets::HEAD
-DEF TG_COUNT EQU 30
+DEF TG_COUNT EQU 30     ; the most items built (lir::Targets::shown)
 DEF TG_FLAGS EQU 31     ; bit 0 across, 1 box rows written whole
 DEF TG_COL EQU 32       ; the items' column in a whole row
 DEF TG_MARK EQU 33      ; dw ▶'s literal, 0 with a `cursor NAME`
@@ -130,6 +132,14 @@ TgItem:
 	ld a, MD_N
 	call TgB
 	ld c, [hl]
+	ld a, TG_COUNT
+	call TgD
+	ld a, c
+	cp [hl]
+	jr c, .room
+	pop hl
+	ret
+.room
 	push bc
 	ld b, 1
 	ld a, TB_INDEXES

@@ -59,6 +59,7 @@ pub use text_store::{DescPiece, ElemAt, ElemBase, ElemIndex, GLYPH_COPY, HOLE_GL
 pub use text_waits::{
     CURSOR_GLYPH, DYN_HEAD, DynSay, MORE_GLYPH, MenuWait, SayWait, StoredSay, TARGET_LIT,
     TEXT_WAIT_STATE, Targets, TextWait, TextWaitRun, VAR_STEP_LETTERS, VAR_TYPE_BYTES, VarSayWait,
+    var_type_address,
 };
 
 /// The tile a background map cell never written shows: kept blank (all

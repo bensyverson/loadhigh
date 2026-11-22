@@ -64,7 +64,7 @@ pub(crate) fn desc(a: &mut Asm, i: usize, tear: u8, m: &MenuWait, t: &Targets) {
     ));
     a.op("db 0, 0, 0");
     let flags2 = u8::from(m.across) | u8::from(t.whole) << 1;
-    a.op(format!("db {}, {flags2}, {}", t.count, t.col));
+    a.op(format!("db {}, {flags2}, {}", t.shown(m.across), t.col));
     let mark = m.cursor.map_or("0".to_owned(), |(mk, _)| lit_label(mk));
     a.op(format!("dw {mark}, {}", lit_label(t.blank)));
     for &(write, cell) in &t.places {
