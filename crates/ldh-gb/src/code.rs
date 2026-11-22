@@ -390,7 +390,7 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             col,
             row,
             allow_tear,
-        } => crate::pictures::blit(a, cx.p, *picture, col, row, *allow_tear)?,
+        } => crate::pictures::blit(a, cx.p, picture, col, row, *allow_tear)?,
         Op::RingPush { ring } => crate::rings::push(a, ring),
         Op::RingPop { ring, ok } => crate::rings::pop(a, ring, ok)?,
         Op::Recycle { group } => a.op(format!("call Recycle_G{group}")),

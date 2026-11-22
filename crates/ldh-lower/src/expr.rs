@@ -26,9 +26,10 @@ pub(crate) fn scalar(t: &ast::Type) -> Option<Scalar> {
         | ast::Type::Map(_)
         | ast::Type::Asset(ast::AssetKind::Map) => Some(Scalar::U8),
         // A pool is its slot group's index (pool_params.rs), a `sfx` its
-        // sound's number (sfx_handles.rs).
+        // sound's number (sfx_handles.rs), a `picture` its index among the
+        // program's pictures (blits.rs).
         ast::Type::Pool(_) | ast::Type::ProtocolPool(_) => Some(Scalar::U8),
-        ast::Type::Asset(ast::AssetKind::Sfx) => Some(Scalar::U8),
+        ast::Type::Asset(ast::AssetKind::Sfx | ast::AssetKind::Picture) => Some(Scalar::U8),
 
         // A row is its index, a typed index its integer, each one or two
         // bytes by its table's or array's length (03 ▸ Tables; the
@@ -165,6 +166,16 @@ impl Lower<'_> {
             Name::Pool(pid) => self.pool_value(*pid, o),
             Name::Asset(a) if self.m.p.assets[a.index()].kind == ast::AssetKind::Sfx => {
                 self.sfx_value(*a, o)
+            }
+            // A picture's handle is its index among the program's pictures
+            // (blits.rs), as a map's is its handle.
+            Name::Asset(a) if self.m.p.assets[a.index()].kind == ast::AssetKind::Picture => {
+                crate::blits::picture_index(self.m.p, *a)
+                    .map(|picture| Operand::Imm {
+                        value: picture as i64,
+                        ty: Scalar::U8,
+                    })
+                    .ok_or_else(|| self.unsupported("a picture as a value other than a `blit`", o))
             }
             Name::Asset(a) => match crate::maps::handle(self.m.p, *a) {
                 Some(h) => Ok(Operand::Imm {

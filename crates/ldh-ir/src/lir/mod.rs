@@ -36,8 +36,8 @@ use crate::input::Button;
 pub use camera::{Camera, Stream, StreamMap};
 pub use cartridge::{Cartridge, RomLayout};
 pub use code::{
-    Arith, ArrayAt, Block, BlockId, Compare, Cond, EmitVia, Fading, FixedShow, Op, Operand, Ring,
-    TextCol, TextPiece, TextRun,
+    Arith, ArrayAt, BlitPicture, Block, BlockId, Compare, Cond, EmitVia, Fading, FixedShow, Op,
+    Operand, Ring, TextCol, TextPiece, TextRun,
 };
 pub use fonts::{FontArt, FontArtGlyph, FontRun, OwnedTiles, VarGlyphs};
 pub use kernel_words::{Kernel, is_wide};

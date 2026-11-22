@@ -3,7 +3,7 @@
 //! the kind's defaults routine ran (ldh-gb calls.rs ▸ spawn), so only a
 //! value that survives that routine may stand in for one.
 
-use ldh_ir::lir::{Op, Operand, Program, Term};
+use ldh_ir::lir::{BlitPicture, Op, Operand, Program, Term};
 use ldh_opt::{Pass, Passes, optimize};
 use ldh_tables::Scalar::U8;
 
@@ -15,7 +15,7 @@ fn run(p: &mut Program, pass: Pass) {
 
 fn blit(col: Operand, row: Operand) -> Op {
     Op::Blit {
-        picture: 0,
+        picture: BlitPicture::Fixed(0),
         col,
         row,
         allow_tear: false,

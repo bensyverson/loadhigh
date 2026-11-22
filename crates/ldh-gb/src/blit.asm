@@ -5,8 +5,10 @@
 ; them (ldh-interp blit.rs). A row starts on a map row, 32-aligned, so a
 ; row of at most 32 cells stays within its page and is one entry. Each
 ; picture: db width, height, then its cells' tile numbers row by row
-; (ldh-gb pictures.rs). ldh-gb appends this after the write queue's layer,
-; and PicturesInit with the tiles where a `blit` names a picture with art.
+; (ldh-gb pictures.rs). A picture a `blit` computes at run time is its
+; index in the program's pictures, which BlitHandle looks up in
+; PictureTable. ldh-gb appends this after the write queue's layer, and
+; PicturesInit with the tiles where a `blit` names a picture with art.
 
 SECTION "blit.asm:@LINE@:blit", ROM0
 
@@ -62,6 +64,26 @@ Blit:
 	jr nz, .row
 	pop de
 	ret
+
+; In: A = the picture's handle, its index among the program's pictures
+; (ldh-lower blits.rs), B = the row, C = the column. Turns the handle into
+; the picture's label through PictureTable and runs Blit; A, BC and HL
+; clobbered as Blit clobbers them, DE kept. ldh-gb defines
+; PICTURE_HANDLES where some `blit` computes its picture.
+IF DEF(PICTURE_HANDLES)
+BlitHandle:
+	push de
+	ld l, a
+	ld h, 0
+	add hl, hl              ; two bytes a label
+	ld de, PictureTable
+	add hl, de
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+	pop de
+	jp Blit
+ENDC
 
 BlitOutside:
 	ld b, b

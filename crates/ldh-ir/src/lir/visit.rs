@@ -3,7 +3,7 @@
 //! must be added here, where the lowering's rewrites (spills, single
 //! slots) and the emitter's checks all read them.
 
-use super::{Block, Cond, Op, Operand, Term, TextCol, TextPiece};
+use super::{BlitPicture, Block, Cond, Op, Operand, Term, TextCol, TextPiece};
 
 impl Op {
     /// The pieces of a text this op formats: a `Text`'s or a say's.
@@ -100,9 +100,14 @@ macro_rules! visit {
                             f(tile);
                         }
                         Op::ClearEdits { map, .. } => f(map),
-                        Op::Blit { col, row, .. } => {
+                        Op::Blit {
+                            picture, col, row, ..
+                        } => {
                             f(col);
                             f(row);
+                            if let BlitPicture::Computed(o) = picture {
+                                f(o);
+                            }
                         }
                         Op::Save { slot } => f(slot),
                         Op::Restore { slot, ok } => {

@@ -240,7 +240,14 @@ pub fn reads(op: &Op) -> Vec<&Operand> {
             map, cx, cy, tile, ..
         } => v.extend([map, cx, cy, tile]),
         Op::ClearEdits { map, .. } => v.push(map),
-        Op::Blit { col, row, .. } => v.extend([col, row]),
+        Op::Blit {
+            picture, col, row, ..
+        } => {
+            v.extend([col, row]);
+            if let Some(o) = picture.operands() {
+                v.push(o);
+            }
+        }
         Op::Save { slot } | Op::Restore { slot, .. } | Op::HasSave { slot, .. } => v.push(slot),
         Op::PartSet { value, .. } => v.push(value),
         Op::LoadAt { index, .. } | Op::SlotOf { index, .. } => v.push(index),
@@ -323,9 +330,14 @@ pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
         }
         Op::ClearEdits { map, .. } => f(map, Slot::Source),
         // The blit loads each operand a byte at a time (ldh-gb pictures.rs).
-        Op::Blit { col, row, .. } => {
+        Op::Blit {
+            picture, col, row, ..
+        } => {
             f(col, Slot::Source);
             f(row, Slot::Source);
+            if let ldh_ir::lir::BlitPicture::Computed(o) = picture {
+                f(o, Slot::Source);
+            }
         }
         // The save rows load the slot a byte at a time (ldh-gb saves.rs).
         Op::Save { slot } | Op::Restore { slot, .. } | Op::HasSave { slot, .. } => {

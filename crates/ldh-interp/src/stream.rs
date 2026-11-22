@@ -74,6 +74,10 @@ enum Point {
 const RING_RAM: &str = "the camera streamer's ring for a `ram` map larger than the hardware's, drawn from its shadow (question 80 (4))";
 const POINTS_RAM: &str = "the camera streamer's spawn points in a `ram` map larger than the screen, which it does not stream (question 80 (4))";
 const RING_DOUBLE: &str = "the camera streamer's ring for a `double` map";
+/// Defense in depth: `Model::new` refuses every `cell 16` `edits` map, so
+/// no checked program reaches this branch (its name is the lowering's, at
+/// the map's declaration); a caller handing [`ring_needed`] a map directly
+/// stops here with the streamer's name.
 const RING_EDITS16: &str =
     "the camera streamer's ring for a `cell 16` `edits` map larger than the hardware's";
 

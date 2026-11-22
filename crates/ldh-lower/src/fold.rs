@@ -49,9 +49,12 @@ fn fold_at(p: &ast::Program, e: &ast::Expr, depth: u8, env: &Binders) -> Option<
         ExprKind::Anim { sprite, anim } => {
             crate::anims::code(p, *sprite, *anim).map(|c| Value::new(i64::from(c), Scalar::U8))
         }
-        ExprKind::Name(Name::Asset(a)) => {
-            crate::maps::handle(p, *a).map(|h| Value::new(h as i64, Scalar::U8))
-        }
+        ExprKind::Name(Name::Asset(a)) => match p.assets.get(a.index())?.kind {
+            ast::AssetKind::Picture => {
+                crate::blits::picture_index(p, *a).map(|i| Value::new(i as i64, Scalar::U8))
+            }
+            _ => crate::maps::handle(p, *a).map(|h| Value::new(h as i64, Scalar::U8)),
+        },
         ExprKind::Name(Name::Global(g)) => {
             let d = &p.globals[g.index()];
             if d.mutability == ast::Mutability::Var {
@@ -116,7 +119,7 @@ fn scalar(t: &ast::Type) -> Option<Scalar> {
         | ast::Type::Frame(_)
         | ast::Type::Anim(_)
         | ast::Type::Map(_)
-        | ast::Type::Asset(ast::AssetKind::Map) => Some(Scalar::U8),
+        | ast::Type::Asset(ast::AssetKind::Map | ast::AssetKind::Picture) => Some(Scalar::U8),
         ast::Type::Index(_, w) | ast::Type::Row(_, w) => Some(w.scalar()),
         _ => None,
     }

@@ -4,7 +4,7 @@
 //! with the LCD off, as SpritesInit copies the sheets' (ldh-lower
 //! blits.rs places them past the sprites').
 
-use ldh_ir::lir::{Op, Operand, Program};
+use ldh_ir::lir::{BlitPicture, Op, Operand, Program};
 
 use crate::EmitError;
 use crate::asm::{Asm, hex};
@@ -32,13 +32,34 @@ pub(crate) fn any(p: &Program) -> bool {
         .any(|op| matches!(op, Op::Blit { .. }))
 }
 
+/// Whether some `blit`'s picture is a handle computed at run time, whose
+/// lookup needs the table of picture labels.
+fn any_handle(p: &Program) -> bool {
+    p.scripts
+        .iter()
+        .flat_map(|s| &s.blocks)
+        .chain(p.routines.iter().flat_map(|r| &r.blocks))
+        .flat_map(|b| &b.ops)
+        .any(|op| {
+            matches!(
+                op,
+                Op::Blit {
+                    picture: BlitPicture::Computed(_),
+                    ..
+                }
+            )
+        })
+}
+
 /// Whether some picture's tiles are placed: `PICTURES`, which has
 /// runtime.asm call `PicturesInit`.
 fn has_tiles(p: &Program) -> bool {
     p.pictures.iter().any(|x| !x.tiles.is_empty())
 }
 
-/// `PICTURES` where a picture's tiles are placed.
+/// `BlitHandle` where some `blit`'s picture is computed at run time; a
+/// program whose blits all name their pictures keeps the bytes of its
+/// ROM as they were.
 pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     if any(p) && p.queue.is_none() {
         return Err(EmitError::Lir(
@@ -48,21 +69,28 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     if has_tiles(p) {
         a.op("DEF PICTURES EQU 1");
     }
+    if any_handle(p) {
+        a.op("DEF PICTURE_HANDLES EQU 1");
+    }
     Ok(())
 }
 
 /// `Blit`: the row and column into B and C, the picture into HL, then
 /// blit.asm's `Blit`; first, with `allow_tear`, the tick's group opted in
-/// to tearing, as a text's is (text.rs ▸ text).
+/// to tearing, as a text's is (text.rs ▸ text). A computed picture's
+/// handle is its index in the program's pictures, which blit.asm's
+/// `BlitHandle` turns into the picture's label through `PictureTable`.
 pub(crate) fn blit(
     a: &mut Asm,
     p: &Program,
-    picture: usize,
+    picture: &BlitPicture,
     col: &Operand,
     row: &Operand,
     allow_tear: bool,
 ) -> Result<(), EmitError> {
-    if picture >= p.pictures.len() {
+    if let BlitPicture::Fixed(picture) = picture
+        && *picture >= p.pictures.len()
+    {
         return Err(EmitError::Lir(format!("a `blit` of no picture {picture}")));
     }
     if allow_tear {
@@ -74,8 +102,16 @@ pub(crate) fn blit(
     a.op("ld b, a");
     load_byte(a, col, 0);
     a.op("ld c, a");
-    a.op(format!("ld hl, {}", label(picture)));
-    a.op("call Blit");
+    match picture {
+        BlitPicture::Fixed(picture) => {
+            a.op(format!("ld hl, {}", label(*picture)));
+            a.op("call Blit");
+        }
+        BlitPicture::Computed(handle) => {
+            load_byte(a, handle, 0);
+            a.op("call BlitHandle");
+        }
+    }
     Ok(())
 }
 
@@ -97,6 +133,13 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
         a.label(label(i));
         a.op(format!("db {}, {}", x.width, x.height));
         bytes(a, &x.cells);
+    }
+    if any_handle(p) {
+        a.section(file, 1, "picture handles", "ROM0");
+        a.label("PictureTable");
+        for i in 0..p.pictures.len() {
+            a.op(format!("dw {}", label(i)));
+        }
     }
     if !has_tiles(p) {
         return;

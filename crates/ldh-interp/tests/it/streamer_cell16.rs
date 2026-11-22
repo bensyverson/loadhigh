@@ -9,7 +9,6 @@ use ldh_target::Target;
 use ldh_target::stream::{Axis, CellTiles};
 
 use crate::stream_view::{HEAD, literal, pattern};
-
 /// Two `cell 16` kinds, `empty` shade 0 and `wall` shade 3: each four tiles,
 /// in a strip two kinds a row.
 fn art16() -> ldh_interp::Art {
@@ -176,6 +175,16 @@ start Level
     }
 }
 
+/// The interpreter's refusal of `src`, at its construction.
+fn refusal(src: &str) -> String {
+    let files = crate::support::parse_clean("p.ldh", src);
+    let checked = crate::support::check(&files);
+    match ldh_interp::Interp::new(&checked) {
+        Err(e) => e.to_string(),
+        Ok(_) => panic!("the interpreter starts it"),
+    }
+}
+
 /// A `cell 16` `edits` map past the hardware map keeps its named refusal.
 #[test]
 fn a_cell_16_edits_map_past_the_hardware_map_is_refused() {
@@ -183,8 +192,45 @@ fn a_cell_16_edits_map_past_the_hardware_map_is_refused() {
         "{HEAD}{}scene Level {{\n  map m\n  settile(m, 30, 2, ts.wall)\n  loop {{ yield }}\n}}\nstart Level\n",
         map16("m", "edits 4", &pattern(40, 20))
     );
-    let e = crate::stream_view::error_of(&src, 2);
-    let Some(RunError::Unsupported { .. }) = e else {
-        panic!("expected a refusal, got {e:?}");
-    };
+    let text = refusal(&src);
+    assert!(text.contains("a `cell 16` `edits` map"), "{text}");
+}
+
+/// A `cell 16` `edits` map is refused at its declaration, by the name the
+/// lowering gives it (05 ▸ Camera and streaming, Revision 1372; leaf
+/// x8HiA1), whether or not a scene shows it: the backend writes a log
+/// entry as a `cell 8` cell, so neither executor draws one.
+#[test]
+fn a_cell_16_edits_map_within_the_hardware_map_is_refused_by_name() {
+    let src = format!(
+        "{HEAD}{}scene Level {{\n  loop {{ yield }}\n}}\nstart Level\n",
+        map16("m", "edits 4", &pattern(4, 2))
+    );
+    let text = refusal(&src);
+    assert!(text.contains("a `cell 16` `edits` map"), "{text}");
+}
+
+/// The near misses still run: a `cell 8` `edits` map, and a `cell 16` map
+/// with no log, each with a `settile` that draws.
+#[test]
+fn a_cell_8_edits_map_and_a_cell_16_map_without_a_log_still_run() {
+    let grid = pattern(4, 2);
+    for (decl, label) in [
+        (
+            crate::stream_view::map_decl("m", "edits 4", &grid),
+            "cell 8 edits",
+        ),
+        (map16("m", "ram", &grid), "cell 16 ram"),
+    ] {
+        let src = format!(
+            "{HEAD}{decl}scene Level {{\n  map m\n  settile(m, 0, 0, ts.wall)\n  loop {{ yield }}\n}}\nstart Level\n"
+        );
+        let files = crate::support::parse_clean("p.ldh", &src);
+        let checked = crate::support::check(&files);
+        let mut interp =
+            ldh_interp::Interp::new(&checked).unwrap_or_else(|e| panic!("{label}: {e}"));
+        for _ in 0..4 {
+            interp.tick(&[]).unwrap_or_else(|e| panic!("{label}: {e}"));
+        }
+    }
 }

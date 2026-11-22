@@ -2,13 +2,18 @@
 //! patterns.md Errata 260): the picture queued on the visible lane from
 //! cell (col, row) of the first hardware map, one entry a tile row of its
 //! width, each cell its tile, as the interpreter queues it (ldh-interp
-//! blit.rs). Each picture a `blit` names has its tiles placed in video
+//! blit.rs). A picture named at the blit is a compile-time index
+//! ([`BlitPicture::Fixed`]); one held in a place, a table cell or a call's
+//! result, is read at run time ([`BlitPicture::Computed`]), its value the
+//! picture's index among the program's pictures (03 ▸ Asset handles; 06 ▸
+//! Optimization passes specializes a fixed one). Each picture a `blit`
+//! names, or a computed handle could name, has its tiles placed in video
 //! memory past the sprites' ([`place`]), from the art the host converted
 //! (ldh-assets' `pictures`); one with no art shows the blank tile in every
 //! cell, as the interpreter draws a picture it holds no art for.
 
 use ldh_ir::ast::{self, Arg, AssetData, AssetId, Origin};
-use ldh_ir::lir::{BLANK_TILE, Op, Picture, PictureArt};
+use ldh_ir::lir::{BLANK_TILE, BlitPicture, Op, Picture, PictureArt};
 
 use crate::LowerError;
 use crate::code::{Lower, ScriptCode};
@@ -21,8 +26,9 @@ fn unsupported(what: String) -> LowerError {
 }
 
 /// Picture asset `a`'s index among the program's pictures, in declaration
-/// order: [`Op::Blit`]'s and [`ldh_ir::lir::Program::pictures`]' index.
-fn picture_index(p: &ast::Program, a: AssetId) -> Option<usize> {
+/// order: [`Op::Blit`]'s and [`ldh_ir::lir::Program::pictures`]' index, and
+/// the value a picture handle holds at run time (03 ▸ Asset handles).
+pub(crate) fn picture_index(p: &ast::Program, a: AssetId) -> Option<usize> {
     matches!(p.assets.get(a.index())?.data, AssetData::Picture { .. }).then(|| {
         p.assets[..a.index()]
             .iter()
@@ -37,14 +43,15 @@ impl Lower<'_> {
         let [Arg::Value(p), Arg::Value(col), Arg::Value(row)] = c.args.as_slice() else {
             return Err(LowerError::Internal("a `blit` of other arguments".into()));
         };
-        let ast::ExprKind::Name(ast::Name::Asset(a)) = p.kind else {
-            return Err(self.unsupported(
-                "a `blit` of a picture not named (a handle held in a place)",
-                o,
-            ));
+        let picture = match p.kind {
+            ast::ExprKind::Name(ast::Name::Asset(a)) => BlitPicture::Fixed(
+                picture_index(self.m.p, a)
+                    .ok_or_else(|| LowerError::Internal("a `blit` of no picture".into()))?,
+            ),
+            // A handle held in a place or computed by a call: its value is
+            // the picture's index among the program's pictures.
+            _ => BlitPicture::Computed(self.expr(p)?),
         };
-        let picture = picture_index(self.m.p, a)
-            .ok_or_else(|| LowerError::Internal("a `blit` of no picture".into()))?;
         if self.scene_map_double() {
             return Err(self.unsupported(
                 "a `blit` on a `double` map (the `double` lane, question 450)",
@@ -68,10 +75,11 @@ impl Lower<'_> {
 }
 
 /// Every picture of `p` in declaration order, the ones a [`Op::Blit`] in
-/// `code` names with their tiles from tile `first` on, each from its art
+/// `code` draws with their tiles from tile `first` on, each from its art
 /// in `art` (by name) where the host gave it; a picture no `blit` names
-/// takes no tiles. Refused by name past the 256 tiles one background map
-/// indexes.
+/// takes no tiles, but one a computed handle could select (any picture,
+/// when some `blit`'s picture is computed) is placed as if named. Refused
+/// by name past the 256 tiles one background map indexes.
 pub(crate) fn place(
     p: &ast::Program,
     code: &[ScriptCode],
@@ -79,12 +87,23 @@ pub(crate) fn place(
     first: usize,
     tile_bytes: usize,
 ) -> Result<Vec<Picture>, LowerError> {
+    let mut any_computed = false;
     let used: Vec<usize> = code
         .iter()
         .flat_map(|c| &c.blocks)
         .flat_map(|b| &b.ops)
         .filter_map(|op| match op {
-            Op::Blit { picture, .. } => Some(*picture),
+            Op::Blit {
+                picture: BlitPicture::Fixed(picture),
+                ..
+            } => Some(*picture),
+            Op::Blit {
+                picture: BlitPicture::Computed(_),
+                ..
+            } => {
+                any_computed = true;
+                None
+            }
             _ => None,
         })
         .collect();
@@ -105,7 +124,7 @@ pub(crate) fn place(
         let given = art
             .iter()
             .find(|a| a.name == d.name)
-            .filter(|_| used.contains(&index));
+            .filter(|_| any_computed || used.contains(&index));
         let Some(given) = given else {
             out.push(Picture {
                 name: d.name.clone(),

@@ -78,7 +78,10 @@ pub const NOT_YET_BUILT: &[&str] = &[
     "the camera streamer's ring for a `ram` map larger than the hardware's, drawn from its shadow (question 80 (4))",
     "the camera streamer's spawn points in a `ram` map larger than the screen, which it does not stream (question 80 (4))",
     "the camera streamer's ring for a `double` map",
-    "the camera streamer's ring for a `cell 16` `edits` map larger than the hardware's",
+    // Leaf x8HiA1: a `cell 16` `edits` map is refused at its declaration,
+    // by the lowering's name (ldh-interp model.rs), whatever its size; the
+    // streamer's ring for a larger one stops there first.
+    "a `cell 16` `edits` map",
     "a `clear_edits` on a map that declares no `edits N` log",
     "a `clear_edits` on a `double` map (the `double` lane)",
     "a text hole of this type",

@@ -193,6 +193,19 @@ impl<'a> Model<'a> {
         typed: &'a ast::Program,
     ) -> Result<Self, Unsupported> {
         let text = |o: &ast::Origin| origin_text(program, o);
+        // What the backend refuses at the asset's declaration, the
+        // interpreter refuses too, with the same name (05 ▸ Camera and
+        // streaming; ldh-lower edit_logs.rs): a `cell 16` `edits` map's
+        // log of cells cannot be drawn as its four tiles from a `cell 8`
+        // log entry, so neither executor runs one, shown or not.
+        for d in &typed.assets {
+            if let ast::AssetData::Map(map) = &d.data
+                && matches!(map.storage.cells, ast::MapCells::Edits(_))
+                && map.cell != 8
+            {
+                return Err(Unsupported::new("a `cell 16` `edits` map", text(&d.origin)));
+            }
+        }
         let mut m = Model {
             program,
             typed,

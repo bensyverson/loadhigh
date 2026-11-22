@@ -462,20 +462,41 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "is_false")]
         allow_tear: bool,
     },
-    /// `blit(picture, col, row)` (04 §7; question 520 (a)): picture
-    /// `picture` (its index in [`super::Program::pictures`]) queued on the
-    /// visible lane from cell (`col`, `row`) of the first hardware map, one
-    /// entry a tile row of its width, each cell its tile there; its tick's
-    /// group opted in to tearing when `allow_tear`. `col` and `row` are
-    /// `u8`s; a picture past the map's right or bottom edge stops the ROM,
-    /// as the interpreter's debug check stops it.
+    /// `blit(picture, col, row)` (04 §7; question 520 (a)): its picture
+    /// queued on the visible lane from cell (`col`, `row`) of the first
+    /// hardware map, one entry a tile row of its width, each cell its tile
+    /// there; its tick's group opted in to tearing when `allow_tear`. `col`
+    /// and `row` are `u8`s; a picture past the map's right or bottom edge
+    /// stops the ROM, as the interpreter's debug check stops it.
     Blit {
-        picture: usize,
+        picture: BlitPicture,
         col: Operand,
         row: Operand,
         #[serde(default, skip_serializing_if = "is_false")]
         allow_tear: bool,
     },
+}
+
+/// Which picture a [`Op::Blit`] draws (03 ▸ Asset handles): the one its
+/// argument names at compile time, its index in [`super::Program::pictures`],
+/// or a handle computed at run time, whose operand holds that index. A
+/// picture value is its index among the program's pictures, as a map value
+/// is its handle among the maps (`ldh-lower` blits.rs).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum BlitPicture {
+    Fixed(usize),
+    Computed(Operand),
+}
+
+impl BlitPicture {
+    /// The operand it reads besides the column and the row.
+    pub fn operands(&self) -> Option<&Operand> {
+        match self {
+            BlitPicture::Fixed(_) => None,
+            BlitPicture::Computed(o) => Some(o),
+        }
+    }
 }
 
 fn is_false(b: &bool) -> bool {
