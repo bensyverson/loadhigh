@@ -82,7 +82,7 @@ fn piece(op: &Op) -> Option<(Src, u16, u16)> {
         return None;
     };
     let bytes = ty.bytes() as u16;
-    if src.ty().bytes() as u16 != bytes || !wram(*dst, bytes) {
+    if src.ty().bytes() as u16 != bytes || src.ty().frac() != ty.frac() || !wram(*dst, bytes) {
         return None;
     }
     let src = match src {

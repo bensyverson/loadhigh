@@ -193,3 +193,29 @@ fn a_run_stops_at_a_store_to_its_own_pointer_and_at_high_ram() {
     gap[10] = copy(abs(0xC300 + 11), abs(0xC400 + 10));
     assert_eq!(ldh_gb::copy_run(&gap), None);
 }
+
+/// A copy between scalars of one width and different fractions never
+/// joins a run, since the inline path refuses it rather than copy the
+/// bytes raw (review rv248).
+#[test]
+fn a_copy_across_fractions_never_joins_a_run() {
+    let wide = |address, ty| Operand::Abs { address, ty };
+    let mixed: Vec<Op> = (0..10)
+        .map(|i| {
+            copy(
+                wide(0xC300 + 2 * i, Scalar::Fx),
+                wide(0xC400 + 2 * i, Scalar::I16),
+            )
+        })
+        .collect();
+    assert_eq!(ldh_gb::copy_run(&mixed), None);
+    let same: Vec<Op> = (0..10)
+        .map(|i| {
+            copy(
+                wide(0xC300 + 2 * i, Scalar::Fx),
+                wide(0xC400 + 2 * i, Scalar::Fx),
+            )
+        })
+        .collect();
+    assert_eq!(ldh_gb::copy_run(&same), Some((10, 20)));
+}
