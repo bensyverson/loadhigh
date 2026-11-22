@@ -76,7 +76,7 @@ A round of rulings can sit in the rulings log for a day before a leaf applies it
 
 ## 2026-11-10 — Reserved and built-in words bite natural names; `ldh check`'s module blind spots
 
-`none`, `cut`, `song`, `on`, `start`, `back` and `pool` are reserved (D-RESERVED-NAME; pools are declared at the top level, so a `pool` line inside a scene body reads as the reserved word) and `line` and `ticks` are built-ins (D-SHADOWS-BUILTIN, parameters included), which rules out the obvious names in a tracker or sequencer (`05-kernel-sequencer.md` uses `idle`, `chop`, `piece`, `hushed`, `begin`, `ago`). `use std.<m>` is D-UNKNOWN-NAME until ldh-std embeds `m`, after which `ldh check` is silent on every member of it, so check a new kernel's example concatenated with its kernel; `ldh check DIR` does not resolve a sibling file as a module by `use name`; `actor X: racer.Rival` is a syntax error (write `use std.racer { Rival }`). A local array `var` needs an initializer; a top-level one does not (and what it starts as is unstated, TG-2).
+`none`, `cut`, `song`, `on`, `start`, `back` and `pool` are reserved (D-RESERVED-NAME; pools are declared at the top level, so a `pool` line inside a scene body reads as the reserved word) and `line` and `ticks` are built-ins (D-SHADOWS-BUILTIN, parameters included), which rules out the obvious names in a tracker or sequencer (`05-kernel-sequencer.md` uses `idle`, `chop`, `piece`, `hushed`, `begin`, `ago`). `use std.<m>` is D-UNKNOWN-NAME until ldh-std embeds `m` (once embedded, its members' calls are checked: kern83 saw D-ARG-COUNT on a bad `platformer.step(3)`, 2026-11-22); `ldh check DIR` does not resolve a sibling file as a module by `use name`; `actor X: racer.Rival` is a syntax error (write `use std.racer { Rival }`). A local array `var` needs an initializer; a top-level one does not (and what it starts as is unstated, TG-2).
 
 ## 2026-11-10 — mockups/music-app.umbra drifts from the script that first made it
 
@@ -356,3 +356,7 @@ The lowering makes a `proc` with a parameter and no `goto`/`spawn`/`emit`/`kill`
 ## 2026-11-22 — When gbcli's shared binary speaks another protocol, build the pinned rev from cargo's checkout
 
 Mid-session `/Users/ben/git/gbcli/target/debug/gbcli` moved to protocol 12 while ldh pins 11, so every oracle test failed at build with "gbcli speaks protocol 12, and this ldh was built against protocol 11" (as in the 2026-11-21 entry, from another branch's build). Without touching gbcli's checkout, build the rev ldh's Cargo.toml pins from cargo's own copy into the worktree's `target/`: `cargo build --locked --manifest-path ~/.cargo/git/checkouts/gbcli-*/<rev>/Cargo.toml -p gbcli --bin gbcli --target-dir <worktree>/target/<name>-gbcli` (16 s), and point `LDH_GBCLI` at it (leaf `FNLNGa`).
+
+## 2026-11-22 — The `gbcli` on PATH speaks an old protocol; set `LDH_GBCLI` on every call
+
+Without `LDH_GBCLI`, ldh's build, budget and ROM tests find the `gbcli` on PATH, which speaks protocol 9, and fail with "gbcli speaks protocol 9"; a before/after comparison made that way compares two identical errors and proves nothing (walk83, session 83). A shell `export` does not survive between Bash calls, so prefix each command: `LDH_GBCLI=/Users/ben/git/gbcli/target/debug/gbcli cargo run -q -p ldh -- budget examples/rpg --rom`.
