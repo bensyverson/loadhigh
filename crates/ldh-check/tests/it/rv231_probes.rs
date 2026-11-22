@@ -222,14 +222,17 @@ fn f1_a_fns_remedy_drops_the_proc_half_where_a_call_is_an_expression() {
 }
 
 /// A `fn` called from another `fn` cannot become a drawing proc either:
-/// the call would be D-FN-IMPURE, so the remedy drops the proc half too.
+/// the call would be D-FN-IMPURE, so the remedy drops the proc half too,
+/// and names the caller that cannot draw.
 #[test]
 fn f1_a_fns_remedy_drops_the_proc_half_where_a_caller_is_a_fn() {
     let src = "var n: u8 = 0\nfn inner() -> u8 {\n  text \"a\" at (0, 0) font talk\n  return 1\n}\nfn outer() -> u8 {\n  let v = inner()\n  return v\n}\nscene S {\n  n = outer()\n  loop { yield }\n}\n";
     let d = no_wait(src);
     assert_eq!(
         d.remedy.as_deref(),
-        Some("return the text to the caller, which draws it where waiting is allowed")
+        Some(
+            "return the text to the caller, and draw it where waiting is allowed: the call stands in fn outer, which cannot draw"
+        )
     );
     // The dropped half is refused: a drawing proc called from a fn makes it
     // D-FN-IMPURE.
@@ -240,6 +243,136 @@ fn f1_a_fns_remedy_drops_the_proc_half_where_a_caller_is_a_fn() {
         code_names(&as_proc).contains(&"D-FN-IMPURE".to_owned()),
         "{:?}",
         report(&as_proc)
+    );
+    // The half offered, carried through both fns: each returns the text,
+    // and the scene, which may wait, draws it.
+    let returned = "var n: u8 = 0\nfn inner() -> text {\n  return \"a\"\n}\nfn outer() -> text {\n  let v = inner()\n  return v\n}\nscene S {\n  let t = outer()\n  text t at (0, 0) font talk\n  loop { yield }\n}\n";
+    assert_eq!(
+        code_names(returned),
+        Vec::<String>::new(),
+        "{returned}\n{:?}",
+        report(returned)
+    );
+}
+
+// ---- F3: a fn's remedy where only a fn may be called ---------------------
+
+/// A `fn` called from a `when` condition: the proc half would be
+/// D-PROC-IN-EXPRESSION, and the return half must say where the caller
+/// can draw, since the condition cannot. Both halves of the old remedy
+/// dead-ended here.
+#[test]
+fn f3_a_fn_called_from_a_when_condition_gets_a_remedy_its_caller_can_follow() {
+    let src = "var flag: bool = false\nfn say_it() -> bool {\n  text \"a\" at (0, 0) font talk\n  return true\n}\nscene S {\n  every frame when say_it() {\n    flag = true\n  }\n  loop { yield }\n}\nstart S\n";
+    let d = no_wait(src);
+    assert_eq!(
+        d.remedy.as_deref(),
+        Some(
+            "return the text to the caller, and draw it where waiting is allowed: the call stands in a `when` condition, which cannot draw"
+        )
+    );
+    assert!(d.fixes.is_empty(), "{:?}", d.fixes);
+    // Half one, made legal: the fn returns the text, and the handler's own
+    // body, where waiting is allowed, draws it.
+    let returned = "var flag: bool = false\nfn say_it() -> text {\n  return \"a\"\n}\nscene S {\n  every frame {\n    let t = say_it()\n    text t at (0, 0) font talk\n    flag = true\n  }\n  loop { yield }\n}\nstart S\n";
+    assert_eq!(
+        code_names(returned),
+        Vec::<String>::new(),
+        "{returned}\n{:?}",
+        report(returned)
+    );
+    // The dropped half is refused where the call stands.
+    let as_proc = src
+        .replace("fn say_it", "proc say_it")
+        .replace("font talk", "font big");
+    assert!(
+        code_names(&as_proc).contains(&"D-PROC-IN-EXPRESSION".to_owned()),
+        "{:?}",
+        report(&as_proc)
+    );
+}
+
+/// The same for a `wait until` condition: the return half must name it,
+/// or its "caller draws it" has nowhere to act.
+#[test]
+fn f3_a_fn_called_from_a_wait_until_gets_a_remedy_its_caller_can_follow() {
+    let src = "var flag: bool = false\nfn say_it() -> bool {\n  text \"a\" at (0, 0) font talk\n  return true\n}\nscene S {\n  wait until say_it()\n  loop { yield }\n}\nstart S\n";
+    let d = no_wait(src);
+    assert_eq!(
+        d.remedy.as_deref(),
+        Some(
+            "return the text to the caller, and draw it where waiting is allowed: the call stands in a `wait until` condition, which cannot draw"
+        )
+    );
+    assert!(d.fixes.is_empty(), "{:?}", d.fixes);
+    // Half one, made legal: the fn returns the text, and the script, where
+    // waiting is allowed, draws it.
+    let returned = "var flag: bool = false\nfn say_it() -> text {\n  return \"a\"\n}\nscene S {\n  let t = say_it()\n  text t at (0, 0) font talk\n  loop { yield }\n}\nstart S\n";
+    assert_eq!(
+        code_names(returned),
+        Vec::<String>::new(),
+        "{returned}\n{:?}",
+        report(returned)
+    );
+    let as_proc = src
+        .replace("fn say_it", "proc say_it")
+        .replace("font talk", "font big");
+    assert!(
+        code_names(&as_proc).contains(&"D-PROC-IN-EXPRESSION".to_owned()),
+        "{:?}",
+        report(&as_proc)
+    );
+}
+
+/// Two fn-only shapes at once: the remedy names both.
+#[test]
+fn f3_a_fn_called_from_a_when_and_a_wait_until_names_both() {
+    let src = "var flag: bool = false\nfn say_it() -> bool {\n  text \"a\" at (0, 0) font talk\n  return true\n}\nscene S {\n  every frame when say_it() {\n    flag = true\n  }\n  wait until say_it()\n  loop { yield }\n}\nstart S\n";
+    let d = no_wait(src);
+    assert_eq!(
+        d.remedy.as_deref(),
+        Some(
+            "return the text to the caller, and draw it where waiting is allowed: its calls stand in a `when` condition and a `wait until` condition, which cannot draw"
+        )
+    );
+}
+
+/// A fn that calls a fn whose only wait is its variable-font text is not a
+/// second report of it: D-PROC-WAITS stays for a real wait, which the
+/// caller reaches through the call.
+#[test]
+fn f3_a_fns_text_is_not_reported_again_as_its_callers_wait() {
+    let text_only = "fn a() -> u8 {\n  text \"a\" at (0, 0) font talk\n  return 1\n}\nfn b() -> u8 {\n  return a()\n}\nscene S {\n  let v = b()\n  loop { yield }\n}\n";
+    assert_eq!(
+        code_names(text_only),
+        vec!["D-FN-IMPURE", "D-VARIABLE-FONT-NO-WAIT", "D-FN-IMPURE"],
+        "{:?}",
+        report(text_only)
+    );
+    // A real wait still reaches the caller through a bare call.
+    let real_wait = "fn a() -> u8 {\n  wait 1\n  return 1\n}\nfn b() -> u8 {\n  return a()\n}\nscene S {\n  let v = b()\n  loop { yield }\n}\n";
+    let names = code_names(real_wait);
+    assert_eq!(
+        names.iter().filter(|n| *n == "D-PROC-WAITS").count(),
+        2,
+        "{:?}",
+        report(real_wait)
+    );
+    assert!(
+        report(real_wait).iter().any(|d| d.contains("fn b")),
+        "{:?}",
+        report(real_wait)
+    );
+    // A task's variable-font text is legal there, so the wait a fn reaches
+    // through a bare task call is no text fault of the callee's: the fn
+    // above it still reports the wait.
+    let task_text = "task t() {\n  text \"a\" at (0, 0) font talk\n}\nfn a() -> u8 {\n  t()\n  return 1\n}\nfn b() -> u8 {\n  return a()\n}\nscene S {\n  let v = b()\n  loop { yield }\n}\n";
+    assert!(
+        report(task_text)
+            .iter()
+            .any(|d| d.starts_with("D-PROC-WAITS") && d.contains("fn b")),
+        "{:?}",
+        report(task_text)
     );
 }
 

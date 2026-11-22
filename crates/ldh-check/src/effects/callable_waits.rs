@@ -62,10 +62,13 @@ pub(super) fn callable_waits(
             Waiter::Proc => c.await_kw.is_some() && waits != Waits::Never,
             Waiter::Fn => {
                 let awaited_callee = c.await_kw.is_some() && waits != Waits::Never;
+                // A callee whose only wait is a variable-font `text` carries
+                // that fault where it stands (D-VARIABLE-FONT-NO-WAIT), so
+                // it is not reported again here (review rv233 F3).
                 let known_waiter = matches!(c.callee, Callee::User(Def::Fn | Def::Proc))
                     && ctx
                         .callable(c.name)
-                        .is_some_and(|e| e.complete && e.waits != Waits::Never);
+                        .is_some_and(|e| e.complete && e.waits != Waits::Never && !e.waits_by_text);
                 awaited_callee || known_waiter
             }
         };

@@ -47,8 +47,9 @@ pub(crate) fn calls_that_cannot_await(ctx: &Context<'_, '_>, body: &Body<'_>) ->
 }
 
 /// The innermost block in `call`'s body that refuses an `await`, when
-/// `call` stands in one: a cut body, or a race's or par's `finally`.
-fn no_await_block(body: &Body<'_>, call: Node<'_>) -> Option<NoAwait> {
+/// `call` stands in one: a cut body, or a race's or par's `finally`. The
+/// font remedy asks it too: neither place can draw.
+pub(crate) fn no_await_block(body: &Body<'_>, call: Node<'_>) -> Option<NoAwait> {
     let (start, _) = call.range();
     no_await_blocks(body)
         .into_iter()

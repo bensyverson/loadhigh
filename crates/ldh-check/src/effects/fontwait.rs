@@ -6,12 +6,14 @@
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
-use ldh_syntax::ast::Node;
+use ldh_syntax::ast::{Node, StmtKind};
 
 use super::body::{Body, BodyKind};
 use super::callables::Context;
+use super::calls::Call;
 use super::local::Local;
-use super::proc_task::{NoAwait, calls_that_cannot_await, proc_to_task};
+use super::proc_task::{NoAwait, calls_that_cannot_await, no_await_block, proc_to_task};
+use super::site::CallPos;
 
 /// The font a `text` statement names, the word after `font`; None for the
 /// game font, which is fixed.
@@ -88,7 +90,10 @@ pub(crate) fn check(body: &Body<'_>, local: &Local<'_>, cx: &Context<'_, '_>) ->
 const FN_REMEDY: &str = "return the text to the caller, which draws it where waiting is allowed, or make it a proc and draw the text in a fixed font";
 /// A `fn` whose calls cannot all stand as a proc's: a call in an expression
 /// is D-PROC-IN-EXPRESSION, and one in a `fn` or a default would be
-/// D-FN-IMPURE for a drawing proc.
+/// D-FN-IMPURE for a drawing proc. This is the return half where every
+/// call's caller can draw the returned text where the call stands or on
+/// the next statement: a `text`'s argument, a statement, a whole
+/// right-hand side.
 const FN_RETURN_REMEDY: &str =
     "return the text to the caller, which draws it where waiting is allowed";
 const FINALLY_REMEDY: &str =
@@ -101,6 +106,106 @@ const CUT_BODY_REMEDY: &str = "draw the text in a fixed font, or move it out of 
 fn can_be_a_proc(cx: &Context<'_, '_>, body: &Body<'_>) -> bool {
     cx.calls_of(body.name)
         .all(|(b, c)| c.pos.proc_may_stand() && !matches!(b.kind, BodyKind::Fn | BodyKind::Default))
+}
+
+/// The return half where a call stands somewhere its caller cannot draw:
+/// the text still comes back, but the remedy names the caller's own shape,
+/// so its author knows what to restructure (review rv233 F3). One phrase
+/// per shape, in call order.
+fn return_remedy(cx: &Context<'_, '_>, body: &Body<'_>) -> String {
+    let mut shapes: Vec<String> = Vec::new();
+    for (caller, call) in cx.calls_of(body.name) {
+        if let Some(shape) = cannot_draw(caller, call)
+            && !shapes.contains(&shape)
+        {
+            shapes.push(shape);
+        }
+    }
+    if shapes.is_empty() {
+        return FN_RETURN_REMEDY.to_owned();
+    }
+    let subject = if shapes.len() == 1 {
+        format!("the call stands in {}", shapes[0])
+    } else {
+        format!("its calls stand in {}", join_and(&shapes))
+    };
+    format!(
+        "return the text to the caller, and draw it where waiting is allowed: {subject}, which cannot draw"
+    )
+}
+
+/// Where `call` stands, when its caller cannot draw its result there: the
+/// construct to name in the remedy. None where the caller draws it where
+/// it stands (a `text`'s argument, a template hole) or on the next
+/// statement (a statement, a whole right-hand side).
+fn cannot_draw(caller: &Body<'_>, call: &Call<'_>) -> Option<String> {
+    if caller.kind == BodyKind::Fn {
+        return Some(format!("fn {}", caller.name));
+    }
+    if caller.kind == BodyKind::Default {
+        return Some("a default".to_owned());
+    }
+    // Neither a cut body nor a finally may draw, whatever the call's
+    // position in it.
+    match no_await_block(caller, call.node) {
+        Some(NoAwait::CutBody) => return Some("a cut body".to_owned()),
+        Some(NoAwait::Finally) => return Some("a finally".to_owned()),
+        _ => {}
+    }
+    match call.pos {
+        CallPos::Whole => None,
+        CallPos::Arm => Some("a match arm".to_owned()),
+        CallPos::Inner => {
+            if call.site.hole.is_some() {
+                return None;
+            }
+            if caller.conds.iter().any(|c| contains(*c, call.node)) {
+                return Some("a `when` condition".to_owned());
+            }
+            match innermost_statement(caller, call.node).map(|s| s.kind()) {
+                Some(NodeKind::TextStmt) => None,
+                Some(NodeKind::WaitStmt) => Some("a `wait until` condition".to_owned()),
+                Some(NodeKind::IfStmt) => Some("an `if` condition".to_owned()),
+                Some(NodeKind::WhileStmt) => Some("a `while` condition".to_owned()),
+                Some(NodeKind::MatchStmt) => Some("a match arm".to_owned()),
+                _ => Some("an expression".to_owned()),
+            }
+        }
+    }
+}
+
+/// Whether `n`'s byte range holds `inner`'s start.
+fn contains(n: Node<'_>, inner: Node<'_>) -> bool {
+    let (start, _) = inner.range();
+    let (a, b) = n.range();
+    a <= start && start < b
+}
+
+/// The innermost statement of `body` holding `n`, conditions excepted.
+fn innermost_statement<'a>(body: &Body<'a>, n: Node<'a>) -> Option<Node<'a>> {
+    let (at, _) = n.range();
+    let mut best: Option<Node<'a>> = None;
+    let mut stack: Vec<Node<'a>> = body.stmts.iter().map(|s| s.syntax()).collect();
+    while let Some(s) = stack.pop() {
+        let (a, b) = s.range();
+        if !(a <= at && at < b) {
+            continue;
+        }
+        if StmtKind::of(s.kind()).is_some() && best.is_none_or(|b| a > b.range().0) {
+            best = Some(s);
+        }
+        stack.extend(s.children());
+    }
+    best
+}
+
+fn join_and(parts: &[String]) -> String {
+    match parts {
+        [] => String::new(),
+        [only] => only.clone(),
+        [a, b] => format!("{a} and {b}"),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
 }
 
 /// A `proc`'s remedy where some call cannot await: the fixed font, or the
@@ -161,16 +266,17 @@ fn report(
         ("name", name),
     ];
     match ctx {
-        // A `fn`'s text keeps 08's first wording; a `fn` whose calls allow
-        // a proc keeps the proc half of its remedy.
+        // A `fn`'s text keeps 08's first wording; the proc half stands only
+        // where every call can be a proc's, and otherwise the return half
+        // names the caller's shape wherever the caller cannot draw.
         NoWait::Fn => {
-            let can_be_proc = can_be_a_proc(cx, body);
+            let remedy = if can_be_a_proc(cx, body) {
+                FN_REMEDY.to_owned()
+            } else {
+                return_remedy(cx, body)
+            };
             body.at(Code::VariableFontNoWait, n, &args)
-                .with_remedy(if can_be_proc {
-                    FN_REMEDY
-                } else {
-                    FN_RETURN_REMEDY
-                })
+                .with_remedy(remedy)
         }
         // A proc becomes a task where every call can await; else only the
         // remedy, which names where the call must move.

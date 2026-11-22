@@ -140,6 +140,12 @@ pub struct Effects {
     pub(crate) through: Vec<(String, Closed)>,
     /// An upper bound (the module's contract), complete or not.
     pub waits: Waits,
+    /// Whether every wait behind `waits` is a variable-font `text`'s, its
+    /// own or reached through a call: such a wait is
+    /// D-VARIABLE-FONT-NO-WAIT's where it stands, so a caller's
+    /// D-PROC-WAITS does not report it again (review rv233 F3). True when
+    /// `waits` is `Never`.
+    pub waits_by_text: bool,
     /// False when a callee's facts are unknown (a member of a `std` module
     /// ldh-std does not embed, or a name the checker does not type yet),
     /// the body reads or writes a
@@ -236,6 +242,7 @@ impl PartialEq for Effects {
                     && self.reads_through(p).eq(other.reads_through(p))
             });
         self.waits == other.waits
+            && self.waits_by_text == other.waits_by_text
             && self.complete == other.complete
             && self.param_writes == other.param_writes
             && self.writes().eq(other.writes())
@@ -254,6 +261,7 @@ impl std::fmt::Debug for Effects {
             .field("writes", &self.writes().collect::<Vec<_>>())
             .field("reads", &self.reads().collect::<Vec<_>>())
             .field("waits", &self.waits)
+            .field("waits_by_text", &self.waits_by_text)
             .field("complete", &self.complete)
             .field("param_writes", &self.param_writes)
             .finish()
