@@ -1,0 +1,2641 @@
+; S21: the vertical slice. Bake a chord in slices behind a progress bar, store it
+; in SRAM, play it shifted through the wave voice under a pulse melody, with one
+; dot moving along a row at the top of the screen.
+;
+; Built from three spikes:
+;   S18's render loop (spikes/s18/src/main.asm): two-voice FM, ADSR, the
+;     quarter-square multiplies, the 4-bit round quantizer, packed two a byte.
+;   S20's arena (spikes/s20/src/main.asm): the directory, the reservation, the
+;     checksum, the boot validator, the SRAM stream through the wave voice.
+;   S17's reload (spikes/s17/src/main.asm): the timer block whose period follows
+;     the pitch register.
+;
+; What is new here:
+;   - the bake is a RENDER, not a ROM copy, run in slices of RunShare samples a
+;     frame, with a 16-cell progress bar that fills exactly at the publish;
+;   - a chord: three notes of the pad at stretch 0.4, each two voices, summed and
+;     normalized by the peak of the sum. The peak is not known until the sum is
+;     rendered, so the bake renders twice: pass 1 finds the peak, pass 2 scales,
+;     quantizes, packs and checksums. At Ctrl 1 the bytes are the PC model's, so
+;     the bake is compared to include/chord.bin byte for byte;
+;   - a note engine on top of the stream: the loop plays wSlices passes and then
+;     falls through into the baked tail (a click-free jump only at a slice
+;     boundary); a scripted countdown can instead jump to the tail off the grid,
+;     start the next note (a chord change's cut), or stop;
+;   - the UI: one row of 16 cells. During the bake they fill with the bar tile;
+;     during playback one dot tile moves along them, a step at a time.
+;
+; Config bytes (`gbcli run --patch`; a patched ROM runs the same on a DMG):
+;   RunMode   0 idle, 1 bake (then idle), 2 the pattern, 3 a held chord
+;             (RunSlices slices then the tail), 4 an off-grid tail jump at
+;             RunCut blocks, 5 a cut before the prefix ends at RunCut blocks,
+;             6 a chord change at RunCut blocks (RunStep2's pitch)
+;   RunShare  samples of the bake a frame
+;   RunSlices loop slices a note plays before its tail
+;   RunCut    the block a scripted note acts on
+;   RunFade   1: hold NR32 = 0 for two blocks either side of a scripted cut
+;   RunStep2  the pattern step (its pitch) a chord change starts
+;   RunSong   1: the pulse and noise melody under the wave voice
+
+DEF rNR10 EQU $FF10
+DEF rNR12 EQU $FF12
+DEF rNR13 EQU $FF13
+DEF rNR14 EQU $FF14
+DEF rNR30 EQU $FF1A
+DEF rNR31 EQU $FF1B
+DEF rNR32 EQU $FF1C
+DEF rNR33 EQU $FF1D
+DEF rNR34 EQU $FF1E
+DEF rNR42 EQU $FF21
+DEF rNR43 EQU $FF22
+DEF rNR44 EQU $FF23
+DEF rNR50 EQU $FF24
+DEF rNR51 EQU $FF25
+DEF rNR52 EQU $FF26
+DEF rDIV  EQU $FF04
+DEF rTIMA EQU $FF05
+DEF rTMA  EQU $FF06
+DEF rTAC  EQU $FF07
+DEF rIF   EQU $FF0F
+DEF rLCDC EQU $FF40
+DEF rBGP  EQU $FF47
+DEF rSCX  EQU $FF43
+DEF rSCY  EQU $FF42
+DEF rLY   EQU $FF44
+DEF rIE   EQU $FFFF
+
+DEF INT_TIMER EQU $50
+
+DEF SRAM_EN   EQU $0000
+DEF SRAM_BANK EQU $4000
+DEF ARENA_START EQU $2000
+DEF ARENA_HI  EQU ARENA_START >> 8
+DEF ARENA_LO  EQU ARENA_START & $FF
+DEF DIR_LINEAR EQU $7E00
+DEF DIR_ENTRIES EQU DIR_LINEAR + 16
+DEF DIR_HI    EQU DIR_LINEAR >> 8
+DEF ARENA_CAPACITY EQU DIR_LINEAR - ARENA_START
+DEF MAX_SLOTS EQU 62
+
+DEF MAGIC0 EQU $53              ; "S21A"
+DEF MAGIC1 EQU $32
+DEF MAGIC2 EQU $31
+DEF MAGIC3 EQU $41
+DEF DIR_VERSION EQU 1
+
+DEF PAYLOAD EQU 16              ; bytes of packed header before the levels
+DEF BLOCK EQU 16                ; packed bytes a reload writes (32 samples)
+
+DEF TILE_BAR   EQU 1
+DEF TILE_DOT   EQU 2
+DEF BAR_CELLS  EQU 16
+
+INCLUDE "chord.inc"
+
+DEF BAR_STEP   EQU CHORD_TOTAL * 2 / BAR_CELLS   ; samples a bar cell spans (both passes)
+
+SECTION "Restart vectors", ROM0[$0000]
+    ds $40, $FF
+
+SECTION "VBlank vector", ROM0[$0040]
+    jp VBlankISR
+
+SECTION "Timer vector", ROM0[INT_TIMER]
+    jp TimerISR
+
+SECTION "Header", ROM0[$0100]
+    nop
+    jp Start
+    ds $0147 - @, 0
+    db $1B                      ; MBC5 + RAM + BATTERY
+    ds $0149 - @, 0
+    db $03                      ; 32 KB SRAM: four 8 KB banks
+    ds $0150 - @, 0
+
+; ---------------------------------------------------------------------------
+; The render's tables and the chord's case records, in ROMX bank 1 (mapped at
+; $4000 and never switched): the sine must not cross a page, since its address
+; is built as HIGH(SineTable) plus a low byte.
+
+SECTION "RenderTables", ROMX, BANK[1], ALIGN[8]
+SineTable:
+    INCBIN "sine.bin"
+SquareTable:                    ; T[-638..-1], immediately before Square0
+    INCBIN "square-neg.bin"
+Square0:                        ; T[0..637]
+    INCBIN "square-pos.bin"
+
+; level * level >> 8: an envelope level's amplitude, one lookup instead of a multiply.
+SECTION "Sq8Table", ROMX, BANK[1], ALIGN[8]
+Sq8Table:
+FOR i, 256
+    db (i * i) >> 8
+ENDR
+
+; index * level >> 8 for each voice, built once at the bake's start (BuildIdxTables): the
+; modulation depth at an envelope level, one lookup instead of a multiply.
+SECTION "IdxTables", WRAM0, ALIGN[8]
+IdxTab:      ds 256 * 6
+
+SECTION "ChordCases", ROMX, BANK[1]
+    INCLUDE "chorddata.inc"
+
+; ---------------------------------------------------------------------------
+; The run's selection, in ROM so a patched ROM runs as `--patch` runs it here.
+
+SECTION "Config", ROM0
+RunMode::    db 1
+RunShare::   db 200             ; the bake's budget a frame in DIV ticks of 256 T (200 is 73%)
+RunSlices::  db 1
+RunCut::     db 0
+RunFade::    db 0
+RunStep2::   db 1
+RunSong::    db 1
+RunPitch::   db 0
+RunPat::     db 1
+RunAct::     db 0
+RunCtrl::    db 1               ; samples between envelope steps: 1 is the model, 2/4/8 are lossy
+RunPeak::    db 1               ; 1: the preset's peak (CHORD_PEAK) and no pass 1; 0: measure it
+
+; ---------------------------------------------------------------------------
+; The status block the harness reads.
+
+SECTION "Status", WRAM0[$C000]
+wStatus::    ds 1               ; $52 = the scenario reached its first main loop
+wBakeDone::  ds 1               ; 1 = the bake published
+wCached::    ds 1               ; 1 = slot 0 is this patch
+wBar::       ds 1               ; bar cells filled, 0..16
+wPlaying::   ds 1               ; 1 = the stream is live
+wNoteDone::  ds 1               ; 1 = the note engine reached its tail's end
+wPeak::      ds 2               ; the bake's peak (pass 1)
+wStep::      ds 1               ; the pattern's step, 0..15
+wSlices::    ds 1               ; loop passes left before the tail
+wFrame::     ds 1               ; frames into the current pattern step
+wStepNow::   ds 1               ; the VBlank's request: start the next step
+
+; ---------------------------------------------------------------------------
+; The rest of the state.
+
+wMode:       ds 1
+wSongOn:     ds 1
+wUiMode:     ds 1               ; 0 the bake's bar, 1 the playback
+wPhase:      ds 1               ; 1 peak pass, 2 pack pass, 3 done
+wSliceLeft:  ds 1
+wDivStart:   ds 1               ; DIV when the frame's bake slice began
+wPrevT:      ds 1               ; ticks the previous sample took (DIV ticks of 256 T)
+wT0:         ds 1               ; DIV before the sample
+wCtrl:       ds 1               ; RunCtrl
+wScalePtr:   ds 2               ; the scaling table's next entry (phase 4)
+wScaleBase:  ds 2               ; ScaleTable + the peak: the entry of a sum of 0
+wBarTick:    ds 2
+wBarDirty:   ds 1
+wRowDirty:   ds 1
+wSongDue:    ds 1
+
+wN:          ds 2
+wTotal:      ds 2
+wHold:       ds 2
+wVoices:     ds 1
+wSum:        ds 2
+wRec:        ds 2
+wMulA:       ds 2
+wMulB:       ds 2
+wDivD:       ds 2
+wCnt:        ds 1
+wPend:       ds 1
+wM1:         ds 2
+wM2:         ds 2
+wM3:         ds 2
+wNeg:        ds 1
+wAbs:        ds 2
+
+wFill:       ds 1
+wBlock:      ds 16
+wCsum:       ds 2
+wDest:       ds 2
+wEoff:       ds 2
+wElen:       ds 2
+wEhash:      ds 2
+wEsum:       ds 2
+wHdr:        ds 16               ; the played slot's packed header
+wBCount:     ds 1
+wBValid:     ds 1
+wBDropped:   ds 1
+wFree:       ds 2
+wNext:       ds 2
+wStepTemp:   ds 1
+
+wPos:        ds 2
+wLoopStart:  ds 2
+wLoopEnd:    ds 2
+wEnd:        ds 2
+wWin:        ds 2
+wLeft:       ds 2
+wSrcBank:    ds 1
+wNR33:       ds 1
+wNR34:       ds 1
+wTma:        ds 1
+wTac:        ds 1
+wNoteLeft:   ds 1
+wNoteAct:    ds 1
+wRestore:    ds 1
+wVB:         ds 1
+wSongPos:    ds 1
+wSongPulse:  ds 16
+wSongNoise:  ds 16
+
+SECTION "Voice1", WRAM0
+wV1: ds 50
+SECTION "Voice2", WRAM0
+wV2: ds 50
+SECTION "Voice3", WRAM0
+wV3: ds 50
+SECTION "Voice4", WRAM0
+wV4: ds 50
+SECTION "Voice5", WRAM0
+wV5: ds 50
+SECTION "Voice6", WRAM0
+wV6: ds 50
+
+; The level of every possible sum, -peak..peak, built once the peak is known (a sum is the
+; three notes' halves, so at most 3 * 127 = 381 either way): pass 2 looks a sample up instead of dividing.
+SECTION "ScaleTable", WRAM0, ALIGN[8]
+ScaleTable:  ds 768
+
+SECTION "Song", ROM0
+SongPulseRom:
+    db $06, $39, $59, $83, $59, $39, $21, $06
+    db $39, $59, $83, $59, $39, $21, $06, $06
+SongNoiseRom:
+    db $55, $00, $66, $00, $44, $00, $55, $00
+    db $66, $00, $44, $00, $55, $00, $33, $00
+
+SECTION "Tiles", ROM0
+TileData:                       ; 0 blank, 1 a bar, 2 a dot
+    ds 16, 0
+    db $00, $00, $00, $00, $00, $00, $FF, $FF
+    db $FF, $FF, $00, $00, $00, $00, $00, $00
+    db $00, $00, $3C, $3C, $3C, $3C, $00, $00
+    db $00, $00, $00, $00
+
+; ===========================================================================
+; The render. S18's routines, instantiated six times (three notes, two voices
+; each); the mix is the model's.
+
+SECTION "Render", ROMX, BANK[1]
+
+DEF V_CP    EQU 0
+DEF V_MP    EQU 2
+DEF V_CAR   EQU 4
+DEF V_MOD   EQU 6
+DEF V_IDX   EQU 8
+DEF V_IDX2  EQU 9
+DEF V_AMP   EQU 11
+DEF V_AMPEN EQU 12
+DEF V_IDXEN EQU 31
+DEF V_SIZE  EQU 50
+
+DEF E_PHASE EQU 0
+DEF E_LEFT  EQU 1
+DEF E_V     EQU 3
+DEF E_ACC   EQU 4
+DEF E_P     EQU 6
+DEF E_R     EQU 8
+DEF E_D     EQU 10
+DEF E_ATK   EQU 12
+DEF E_DEC   EQU 14
+DEF E_REL   EQU 16
+DEF E_SUS   EQU 18
+
+MACRO REC_PTR
+    ld a, [wRec]
+    ld l, a
+    ld a, [wRec+1]
+    ld h, a
+ENDM
+
+MACRO GETB
+    REC_PTR
+    ld a, [hl]
+    inc hl
+    ld c, a
+    ld a, l
+    ld [wRec], a
+    ld a, h
+    ld [wRec+1], a
+    ld a, c
+ENDM
+
+MulQS:
+    ld a, [wMulA]
+    ld l, a
+    ld a, [wMulA+1]
+    ld h, a
+    push hl
+    ld a, [wMulB]
+    ld e, a
+    ld a, [wMulB+1]
+    ld d, a
+    add hl, de
+    call SquareAt
+    push de
+    pop hl
+    pop de
+    ld a, [wMulB]
+    ld c, a
+    ld a, e
+    sub a, c
+    ld e, a
+    ld a, [wMulB+1]
+    ld c, a
+    ld a, d
+    sbc a, c
+    ld d, a
+    push hl
+    push de
+    pop hl
+    call SquareAt
+    pop hl
+    ld a, l
+    sub a, e
+    ld l, a
+    ld a, h
+    sbc a, d
+    ld h, a
+    ret
+
+SquareAt:
+    add hl, hl
+    ld de, Square0
+    add hl, de
+    ld e, [hl]
+    inc hl
+    ld d, [hl]
+    ret
+
+Div16:
+    ld a, e
+    ld [wDivD], a
+    ld a, d
+    ld [wDivD+1], a
+    ld de, 0
+    ld a, 16
+    ld [wCnt], a
+.loop:
+    add hl, hl
+    rl e
+    rl d
+    ld a, [wDivD]
+    ld c, a
+    ld a, e
+    sub a, c
+    ld c, a
+    ld a, [wDivD+1]
+    ld b, a
+    ld a, d
+    sbc a, b
+    ld b, a
+    jr c, .less
+    ld e, c
+    ld d, b
+    set 0, l
+.less:
+    ld a, [wCnt]
+    dec a
+    ld [wCnt], a
+    jr nz, .loop
+    ret
+
+; HL = A * ctrl.
+MulCtrlA:
+    ld c, a
+    ld a, [wCtrl]
+    ld b, a
+    ld hl, 0
+.loop:
+    ld a, l
+    add a, c
+    ld l, a
+    ld a, h
+    adc a, 0
+    ld h, a
+    dec b
+    jr nz, .loop
+    ret
+
+MACRO STORE_PHASE
+    call Div16
+    ld a, l
+    ld [\1+E_P], a
+    ld a, h
+    ld [\1+E_P+1], a
+    ld a, e
+    ld [\1+E_R], a
+    ld a, d
+    ld [\1+E_R+1], a
+ENDM
+
+MACRO SETUP_ATTACK
+    ld a, 255
+    call MulCtrlA
+    ld a, [\1+E_ATK]
+    ld e, a
+    ld a, [\1+E_ATK+1]
+    ld d, a
+    STORE_PHASE \1
+    ld a, [\1+E_ATK]
+    ld [\1+E_D], a
+    ld [\1+E_LEFT], a
+    ld a, [\1+E_ATK+1]
+    ld [\1+E_D+1], a
+    ld [\1+E_LEFT+1], a
+    xor a
+    ld [\1+E_ACC], a
+    ld [\1+E_ACC+1], a
+    ld [\1+E_V], a
+    ld [\1+E_PHASE], a
+ENDM
+
+MACRO SETUP_DECAY
+    ld a, [\1+E_SUS]
+    ld c, a
+    ld a, 255
+    sub a, c
+    call MulCtrlA
+    ld a, [\1+E_DEC]
+    ld e, a
+    ld a, [\1+E_DEC+1]
+    ld d, a
+    STORE_PHASE \1
+    ld a, [\1+E_DEC]
+    ld [\1+E_D], a
+    ld [\1+E_LEFT], a
+    ld a, [\1+E_DEC+1]
+    ld [\1+E_D+1], a
+    ld [\1+E_LEFT+1], a
+    xor a
+    ld [\1+E_ACC], a
+    ld [\1+E_ACC+1], a
+    ld a, 255
+    ld [\1+E_V], a
+    ld a, 1
+    ld [\1+E_PHASE], a
+ENDM
+
+MACRO SETUP_RELEASE
+    ld a, [\1+E_V]
+    call MulCtrlA
+    ld a, [\1+E_REL]
+    ld e, a
+    ld a, [\1+E_REL+1]
+    ld d, a
+    STORE_PHASE \1
+    ld a, [\1+E_REL]
+    ld [\1+E_D], a
+    ld [\1+E_LEFT], a
+    ld a, [\1+E_REL+1]
+    ld [\1+E_D+1], a
+    ld [\1+E_LEFT+1], a
+    ld a, [\1+E_REL]
+    sub a, 1
+    ld [\1+E_ACC], a
+    ld a, [\1+E_REL+1]
+    sbc a, 0
+    ld [\1+E_ACC+1], a
+    ld a, 3
+    ld [\1+E_PHASE], a
+ENDM
+
+MACRO RAMP
+    ld a, [\1+E_ACC]
+    ld c, a
+    ld a, [\1+E_ACC+1]
+    ld b, a
+    ld a, [\1+E_R]
+    add a, c
+    ld c, a
+    ld a, [\1+E_R+1]
+    adc a, b
+    ld b, a
+    ld a, c
+    ld [\1+E_ACC], a
+    ld a, b
+    ld [\1+E_ACC+1], a
+    ld a, [\1+E_D]
+    ld e, a
+    ld a, [\1+E_D+1]
+    ld d, a
+    ld a, c
+    sub a, e
+    ld a, b
+    sbc a, d
+    jr c, .nowrap\@
+    ld a, c
+    sub a, e
+    ld c, a
+    ld a, b
+    sbc a, d
+    ld b, a
+    ld a, c
+    ld [\1+E_ACC], a
+    ld a, b
+    ld [\1+E_ACC+1], a
+    ld a, [\1+E_P]
+    inc a
+    jr .apply\@
+.nowrap\@:
+    ld a, [\1+E_P]
+.apply\@:
+    ld c, a
+    ld a, [\1+E_PHASE]
+    cp 1
+    jr z, .down\@
+    cp 3
+    jr z, .down\@
+    ld a, [\1+E_V]
+    add a, c
+    ld [\1+E_V], a
+    jr .out\@
+.down\@:
+    ld a, [\1+E_V]
+    sub a, c
+    ld [\1+E_V], a
+.out\@:
+ENDM
+
+MACRO LEFT_SUB
+    ld a, [\1+E_LEFT]
+    ld c, a
+    ld a, [\1+E_LEFT+1]
+    ld b, a
+    ld a, [wCtrl]
+    ld e, a
+    ld d, 0
+    ld a, c
+    sub a, e
+    ld c, a
+    ld a, b
+    sbc a, d
+    ld b, a
+    ld a, c
+    ld [\1+E_LEFT], a
+    ld a, b
+    ld [\1+E_LEFT+1], a
+    and $80
+    jr nz, .ended\@
+    ld a, b
+    or c
+    jr nz, .more\@
+.ended\@:
+    scf
+    jr .out\@
+.more\@:
+    or a
+.out\@:
+ENDM
+
+MACRO ENV_STEP
+    ld a, [\1+E_PHASE]
+    cp 2
+    jp z, .out\@
+    cp 3
+    jp z, .release\@
+    cp 4
+    jp z, .out\@
+    RAMP \1
+    LEFT_SUB \1
+    jp nc, .out\@
+    ld a, [\1+E_PHASE]
+    or a
+    jp nz, .toSustain\@
+    SETUP_DECAY \1
+    jp .out\@
+.toSustain\@:
+    ld a, 2
+    ld [\1+E_PHASE], a
+    ld a, [\1+E_SUS]
+    ld [\1+E_V], a
+    jp .out\@
+.release\@:
+    RAMP \1
+    LEFT_SUB \1
+    jp nc, .out\@
+    ld a, 4
+    ld [\1+E_PHASE], a
+    xor a
+    ld [\1+E_V], a
+.out\@:
+ENDM
+
+; A held envelope (phase 2, sustain) or a finished one (phase 4) does not move, and its amp
+; and index were computed on the sample that reached it: the step and its multiply are skipped.
+MACRO STEP_AMP
+    ld a, [\1+V_AMPEN+E_PHASE]
+    cp 2
+    jp z, .still\@
+    cp 4
+    jp z, .still\@
+    ENV_STEP \1+V_AMPEN
+    ld a, [\1+V_AMPEN+E_V]
+    ld l, a
+    ld h, HIGH(Sq8Table)
+    ld a, [hl]
+    ld [\1+V_AMP], a
+.still\@:
+ENDM
+
+; \2 = the voice's page in IdxTab.
+MACRO STEP_IDX
+    ld a, [\1+V_IDXEN+E_PHASE]
+    cp 2
+    jp z, .still\@
+    cp 4
+    jp z, .still\@
+    ENV_STEP \1+V_IDXEN
+    ld a, [\1+V_IDXEN+E_V]
+    ld l, a
+    ld h, HIGH(IdxTab) + \2
+    ld a, [hl]
+    ld l, a
+    ld h, 0
+    add hl, hl
+    ld a, l
+    ld [\1+V_IDX2], a
+    ld a, h
+    ld [\1+V_IDX2+1], a
+.still\@:
+ENDM
+
+MACRO VOICE_SAMPLE
+    ld a, [\1+V_MP+1]
+    ld l, a
+    ld h, HIGH(SineTable)
+    ld a, [hl]
+    ld [wMulA], a
+    add a, a
+    sbc a, a
+    ld [wMulA+1], a
+    ld a, [\1+V_IDX2]
+    ld [wMulB], a
+    ld a, [\1+V_IDX2+1]
+    ld [wMulB+1], a
+    call MulQS
+    ld a, [\1+V_CP]
+    add a, l
+    ld a, [\1+V_CP+1]
+    adc a, h
+    ld l, a
+    ld h, HIGH(SineTable)
+    ld a, [hl]
+    ld [wMulA], a
+    add a, a
+    sbc a, a
+    ld [wMulA+1], a
+    ld a, [\1+V_AMP]
+    ld [wMulB], a
+    xor a
+    ld [wMulB+1], a
+    call MulQS
+    ld a, h
+    ld l, a
+    add a, a
+    sbc a, a
+    ld h, a
+    ld a, [wSum]
+    add a, l
+    ld [wSum], a
+    ld a, [wSum+1]
+    adc a, h
+    ld [wSum+1], a
+    ld a, [\1+V_CP]
+    ld c, a
+    ld a, [\1+V_CAR]
+    add a, c
+    ld [\1+V_CP], a
+    ld a, [\1+V_CP+1]
+    ld c, a
+    ld a, [\1+V_CAR+1]
+    adc a, c
+    ld [\1+V_CP+1], a
+    ld a, [\1+V_MP]
+    ld c, a
+    ld a, [\1+V_MOD]
+    add a, c
+    ld [\1+V_MP], a
+    ld a, [\1+V_MP+1]
+    ld c, a
+    ld a, [\1+V_MOD+1]
+    adc a, c
+    ld [\1+V_MP+1], a
+ENDM
+
+MACRO RELEASE_ENV
+    ld a, [\1+E_PHASE]
+    cp 3
+    jr nc, .skip\@
+    SETUP_RELEASE \1
+.skip\@:
+ENDM
+
+MACRO LOAD_ENV
+    GETB
+    ld [\1+E_ATK], a
+    GETB
+    ld [\1+E_ATK+1], a
+    GETB
+    ld [\1+E_DEC], a
+    GETB
+    ld [\1+E_DEC+1], a
+    GETB
+    ld [\1+E_SUS], a
+    GETB
+    ld [\1+E_REL], a
+    GETB
+    ld [\1+E_REL+1], a
+    SETUP_ATTACK \1
+ENDM
+
+MACRO LOAD_VOICE
+    xor a
+    ld [\1+V_CP], a
+    ld [\1+V_CP+1], a
+    ld [\1+V_MP], a
+    ld [\1+V_MP+1], a
+    ld [\1+V_IDX2], a
+    ld [\1+V_IDX2+1], a
+    ld [\1+V_AMP], a
+    GETB
+    ld [\1+V_CAR], a
+    GETB
+    ld [\1+V_CAR+1], a
+    GETB
+    ld [\1+V_MOD], a
+    GETB
+    ld [\1+V_MOD+1], a
+    GETB
+    ld [\1+V_IDX], a
+    LOAD_ENV \1+V_AMPEN
+    LOAD_ENV \1+V_IDXEN
+ENDM
+
+; A record's first 3 bytes (voices, total, hold) are consumed into wTotal/wHold.
+MACRO LOAD_RECORD
+    GETB
+    ld [wVoices], a
+    GETB
+    ld [wTotal], a
+    GETB
+    ld [wTotal+1], a
+    GETB
+    ld [wHold], a
+    GETB
+    ld [wHold+1], a
+    LOAD_VOICE \1
+    LOAD_VOICE \2
+ENDM
+
+; The chord's three records into the six voices.
+LoadChord:
+    ld hl, ChordCases
+    ld a, l
+    ld [wRec], a
+    ld a, h
+    ld [wRec+1], a
+    LOAD_RECORD wV1, wV2
+    LOAD_RECORD wV3, wV4
+    LOAD_RECORD wV5, wV6
+    ret
+
+; floor(index * level / 256) for level 0..255 into a voice's page: a running sum, exact.
+MACRO BUILD_IDX
+    ld a, [\1+V_IDX]
+    ld c, a
+    ld hl, IdxTab + 256 * \2
+    ld de, 0
+    ld b, 0
+.l\@:
+    ld a, d
+    ld [hl+], a
+    ld a, e
+    add a, c
+    ld e, a
+    jr nc, .nc\@
+    inc d
+.nc\@:
+    dec b
+    jr nz, .l\@
+ENDM
+
+BuildIdxTables:
+    BUILD_IDX wV1, 0
+    BUILD_IDX wV2, 1
+    BUILD_IDX wV3, 2
+    BUILD_IDX wV4, 3
+    BUILD_IDX wV5, 4
+    BUILD_IDX wV6, 5
+    ret
+
+; Two voices summed and halved: one note's sample (wSum holds the voice sum).
+MACRO NOTE2
+    xor a
+    ld [wSum], a
+    ld [wSum+1], a
+    VOICE_SAMPLE \1
+    VOICE_SAMPLE \2
+    ld a, [wSum]
+    ld l, a
+    ld a, [wSum+1]
+    ld h, a
+    sra h
+    rr l
+    ld a, l
+    ld [\3], a
+    ld a, h
+    ld [\3+1], a
+ENDM
+
+; The three notes summed into wSum, exactly `looped_chord`'s mix before the peak.
+RenderChord:
+    NOTE2 wV1, wV2, wM1
+    NOTE2 wV3, wV4, wM2
+    NOTE2 wV5, wV6, wM3
+    ld a, [wM1]
+    ld l, a
+    ld a, [wM1+1]
+    ld h, a
+    ld a, [wM2]
+    ld e, a
+    ld a, [wM2+1]
+    ld d, a
+    add hl, de
+    ld a, [wM3]
+    ld e, a
+    ld a, [wM3+1]
+    ld d, a
+    add hl, de
+    ld a, l
+    ld [wSum], a
+    ld a, h
+    ld [wSum+1], a
+    ret
+
+StepAll:
+    STEP_AMP wV1
+    STEP_IDX wV1, 0
+    STEP_AMP wV2
+    STEP_IDX wV2, 1
+    STEP_AMP wV3
+    STEP_IDX wV3, 2
+    STEP_AMP wV4
+    STEP_IDX wV4, 3
+    STEP_AMP wV5
+    STEP_IDX wV5, 4
+    STEP_AMP wV6
+    STEP_IDX wV6, 5
+    ret
+
+ReleaseAll:
+    RELEASE_ENV wV1+V_AMPEN
+    RELEASE_ENV wV1+V_IDXEN
+    RELEASE_ENV wV2+V_AMPEN
+    RELEASE_ENV wV2+V_IDXEN
+    RELEASE_ENV wV3+V_AMPEN
+    RELEASE_ENV wV3+V_IDXEN
+    RELEASE_ENV wV4+V_AMPEN
+    RELEASE_ENV wV4+V_IDXEN
+    RELEASE_ENV wV5+V_AMPEN
+    RELEASE_ENV wV5+V_IDXEN
+    RELEASE_ENV wV6+V_AMPEN
+    RELEASE_ENV wV6+V_IDXEN
+    ret
+
+; $FF * 2 T-cycles: |wSum| into wPeak when it is larger.
+PeakTrack:
+    ld a, [wSum]
+    ld l, a
+    ld a, [wSum+1]
+    ld h, a
+    bit 7, h
+    jr z, .pos
+    ld a, l
+    cpl
+    add 1
+    ld l, a
+    ld a, h
+    cpl
+    adc 0
+    ld h, a
+.pos:
+    ld a, [wPeak]
+    ld e, a
+    ld a, [wPeak+1]
+    ld d, a
+    ld a, l
+    sub a, e
+    ld a, h
+    sbc a, d
+    ret c
+    ld a, l
+    ld [wPeak], a
+    ld a, h
+    ld [wPeak+1], a
+    ret
+
+; wSum and wPeak -> A = quantize(clamp(wSum * 127 // wPeak)), the model's scale.
+ScaleQuant:
+    xor a
+    ld [wNeg], a
+    ld a, [wSum]
+    ld l, a
+    ld a, [wSum+1]
+    ld h, a
+    bit 7, h
+    jr z, .abs
+    ld a, 1
+    ld [wNeg], a
+    ld a, [wSum]
+    cpl
+    add 1
+    ld l, a
+    ld a, [wSum+1]
+    cpl
+    adc 0
+    ld h, a
+.abs:
+    ld a, l
+    ld [wAbs], a
+    ld a, h
+    ld [wAbs+1], a
+    REPT 7
+        add hl, hl
+    ENDR
+    ld a, [wAbs]
+    ld e, a
+    ld a, [wAbs+1]
+    ld d, a
+    ld a, l
+    sub a, e
+    ld l, a
+    ld a, h
+    sbc a, d
+    ld h, a
+    ld a, [wNeg]
+    or a
+    jr z, .divide
+    ld a, [wPeak]
+    ld e, a
+    ld a, [wPeak+1]
+    ld d, a
+    dec de
+    add hl, de
+.divide:
+    ld a, [wPeak]
+    ld e, a
+    ld a, [wPeak+1]
+    ld d, a
+    call Div16
+    ld a, [wNeg]
+    or a
+    jr z, .quant
+    ld a, l
+    cpl
+    add 1
+    ld l, a
+    ld a, h
+    cpl
+    adc 0
+    ld h, a
+.quant:
+    ld de, 136
+    add hl, de
+    ld a, h
+    or a
+    jr nz, .full
+    ld a, l
+    swap a
+    and $0F
+    ret
+.full:
+    ld a, 15
+    ret
+
+; ===========================================================================
+; The arena. S20's directory, reservation, checksum and boot validator.
+
+SECTION "Arena", ROM0
+
+; HL = a SRAM linear offset -> HL = the window address, RAM enabled, bank set.
+SramAddr:
+    ld a, $0A
+    ld [SRAM_EN], a
+    ld a, h
+    rrca
+    rrca
+    rrca
+    rrca
+    rrca
+    and $07
+    ld [SRAM_BANK], a
+    ld a, h
+    and $1F
+    or $A0
+    ld h, a
+    ret
+
+SramSeek:
+    ld a, $0A
+    ld [SRAM_EN], a
+    ld a, h
+    rrca
+    rrca
+    rrca
+    rrca
+    rrca
+    and $07
+    ld [wSrcBank], a
+    ld [SRAM_BANK], a
+    ld a, h
+    and $1F
+    or $A0
+    ld [wWin + 1], a
+    ld a, l
+    ld [wWin], a
+    ld [wLeft], a
+    ld a, h
+    and $1F
+    ld [wLeft + 1], a
+    xor a
+    ld hl, wLeft
+    sub [hl]
+    ld [hl+], a
+    ld a, $20
+    sbc a, [hl]
+    ld [hl], a
+    ret
+
+DirEntryAddr:
+    ld l, a
+    ld h, 0
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    ld de, DIR_ENTRIES
+    add hl, de
+    ret
+
+ReadEntry:
+    call DirEntryAddr
+    call SramAddr
+    ld a, [hl+]
+    ld [wEoff], a
+    ld a, [hl+]
+    ld [wEoff + 1], a
+    ld a, [hl+]
+    ld [wElen], a
+    ld a, [hl+]
+    ld [wElen + 1], a
+    ld a, [hl+]
+    ld [wEhash], a
+    ld a, [hl+]
+    ld [wEhash + 1], a
+    ld a, [hl+]
+    ld [wEsum], a
+    ld a, [hl+]
+    ld [wEsum + 1], a
+    ret
+
+WriteEntry:
+    call DirEntryAddr
+    call SramAddr
+    ld a, [wEoff]
+    ld [hl+], a
+    ld a, [wEoff + 1]
+    ld [hl+], a
+    ld a, [wElen]
+    ld [hl+], a
+    ld a, [wElen + 1]
+    ld [hl+], a
+    ld a, [wEhash]
+    ld [hl+], a
+    ld a, [wEhash + 1]
+    ld [hl+], a
+    ld a, [wEsum]
+    ld [hl+], a
+    ld a, [wEsum + 1]
+    ld [hl+], a
+    ret
+
+; 16-bit sum of the slot at wEoff, wElen bytes, into wCsum; 0 reads as 1.
+ChecksumSlot:
+    ld a, [wEoff]
+    ld [wDest], a
+    ld a, [wEoff + 1]
+    ld [wDest + 1], a
+    ld a, [wElen]
+    ld [wCnt], a
+    ld a, [wElen + 1]
+    ld [wN], a
+    xor a
+    ld [wCsum], a
+    ld [wCsum + 1], a
+.block:
+    ld a, [wCnt]
+    or a
+    jr nz, .more
+    ld a, [wN]
+    or a
+    jp z, .done
+.more:
+    ld a, [wDest]
+    ld l, a
+    ld a, [wDest + 1]
+    ld h, a
+    call SramAddr
+    ld b, 0
+    ld c, 0
+    REPT BLOCK
+        ld a, [hl+]
+        add a, c
+        ld c, a
+        ld a, b
+        adc a, 0
+        ld b, a
+    ENDR
+    ld a, [wCsum]
+    add a, c
+    ld [wCsum], a
+    ld a, [wCsum + 1]
+    adc a, b
+    ld [wCsum + 1], a
+    ld a, [wDest]
+    add BLOCK
+    ld [wDest], a
+    ld a, [wDest + 1]
+    adc a, 0
+    ld [wDest + 1], a
+    ld a, [wCnt]
+    sub BLOCK
+    ld [wCnt], a
+    ld a, [wN]
+    sbc a, 0
+    ld [wN], a
+    jp .block
+.done:
+    ld a, [wCsum]
+    or a
+    jr nz, .ok
+    ld a, [wCsum + 1]
+    or a
+    jr nz, .ok
+    ld a, 1
+    ld [wCsum], a
+.ok:
+    ret
+
+ValidateEntry:
+    xor a
+    ld [wBarDirty], a           ; (a spare byte used as the flag)
+    ld a, [wEsum]
+    or a
+    jr z, .bad
+    ld a, [wEsum + 1]
+    or a
+    jr z, .bad
+    ld a, [wElen]
+    or a
+    jr z, .bad
+    ld a, [wElen + 1]
+    or a
+    jr z, .bad
+    ld a, [wElen]
+    and $0F
+    jr nz, .bad
+    ld a, [wEoff + 1]
+    cp ARENA_HI
+    jr c, .bad
+    ld a, [wEoff]
+    ld e, a
+    ld a, [wEoff + 1]
+    ld d, a
+    ld a, [wElen]
+    ld l, a
+    ld a, [wElen + 1]
+    ld h, a
+    add hl, de
+    ld a, h
+    cp DIR_HI
+    jr c, .sum
+    jr nz, .bad
+    ld a, l
+    or a
+    jr nz, .bad
+.sum:
+    call ChecksumSlot
+    ld a, [wCsum]
+    ld hl, wEsum
+    cp [hl]
+    jr nz, .bad
+    ld a, [wCsum + 1]
+    inc hl
+    cp [hl]
+    jr nz, .bad
+    ld a, 1
+    ld [wBarDirty], a
+.bad:
+    ret
+
+FormatArena:
+    xor a
+    ld [wBCount], a
+    ld [wBValid], a
+    ld [wBDropped], a
+    ld a, ARENA_LO
+    ld [wNext], a
+    ld a, ARENA_HI
+    ld [wNext + 1], a
+    call WriteHeader
+    ret
+
+WriteHeader:
+    ld a, [wNext]
+    ld e, a
+    ld a, [wNext + 1]
+    ld d, a
+    ld a, e
+    sub ARENA_LO
+    ld e, a
+    ld a, d
+    sbc a, ARENA_HI
+    ld d, a
+    ld a, (ARENA_CAPACITY & $FF)
+    sub e
+    ld [wFree], a
+    ld a, (ARENA_CAPACITY >> 8)
+    sbc a, d
+    ld [wFree + 1], a
+    ld hl, DIR_LINEAR
+    call SramAddr
+    ld a, MAGIC0
+    ld [hl+], a
+    ld a, MAGIC1
+    ld [hl+], a
+    ld a, MAGIC2
+    ld [hl+], a
+    ld a, MAGIC3
+    ld [hl+], a
+    ld a, DIR_VERSION
+    ld [hl+], a
+    ld a, [wBCount]
+    ld [hl+], a
+    ld a, [wNext]
+    ld [hl+], a
+    ld a, [wNext + 1]
+    ld [hl+], a
+    ld a, [wFree]
+    ld [hl+], a
+    ld a, [wFree + 1]
+    ld [hl+], a
+    xor a
+    REPT 6
+        ld [hl+], a
+    ENDR
+    ret
+
+CheckAndCompact:
+    ld a, ARENA_LO
+    ld [wNext], a
+    ld a, ARENA_HI
+    ld [wNext + 1], a
+    xor a
+    ld [wBValid], a
+    ld [wBDropped], a
+    ld [wStep], a               ; (a spare byte as the slot index)
+.slot:
+    ld a, [wBCount]
+    ld hl, wStep
+    cp [hl]
+    jr z, .trim
+    ld a, [wStep]
+    call ReadEntry
+    call ValidateEntry
+    ld a, [wBarDirty]
+    or a
+    jr z, .invalid
+    ld a, [wBValid]
+    inc a
+    ld [wBValid], a
+    ld a, [wEoff]
+    ld hl, wNext
+    cp [hl]
+    jr nz, .move
+    inc hl
+    ld a, [wEoff + 1]
+    cp [hl]
+    jr z, .placed
+.move:
+    call MoveSlotDown
+    ld a, [wNext]
+    ld [wEoff], a
+    ld a, [wNext + 1]
+    ld [wEoff + 1], a
+    ld a, [wStep]
+    call WriteEntry
+.placed:
+    ld a, [wNext]
+    ld hl, wElen
+    add a, [hl]
+    ld [wNext], a
+    inc hl
+    ld a, [wNext + 1]
+    adc a, [hl]
+    ld [wNext + 1], a
+    jr .next
+.invalid:
+    xor a
+    ld [wEoff], a
+    ld [wEoff + 1], a
+    ld [wElen], a
+    ld [wElen + 1], a
+    ld [wEhash], a
+    ld [wEhash + 1], a
+    ld [wEsum], a
+    ld [wEsum + 1], a
+    ld a, [wBDropped]
+    inc a
+    ld [wBDropped], a
+    ld a, [wStep]
+    call WriteEntry
+.next:
+    ld a, [wStep]
+    inc a
+    ld [wStep], a
+    jp .slot
+.trim:
+    ld a, [wBCount]
+    or a
+    jr z, .write
+    dec a
+    ld [wStep], a
+    call ReadEntry
+    ld a, [wEsum]
+    or a
+    jr nz, .write
+    ld a, [wElen]
+    or a
+    jr nz, .write
+    ld a, [wStep]
+    ld [wBCount], a
+    jr .trim
+.write:
+    call WriteHeader
+    ret
+
+; The slot at wEoff (wElen bytes) down to wNext.
+MoveSlotDown:
+    ld a, [wNext]
+    ld [wDest], a
+    ld a, [wNext + 1]
+    ld [wDest + 1], a
+.move:
+    ld a, [wEoff]
+    ld l, a
+    ld a, [wEoff + 1]
+    ld h, a
+    call SramAddr
+    ld a, [wDest]
+    ld e, a
+    ld a, [wDest + 1]
+    ld d, a
+    call SramAddr2             ; HL = the source, DE = the window of the dest
+    ret
+
+; Not used: S21's arena holds one slot and a re-bake reformats. Kept as a stub
+; so CheckAndCompact's `.move` path cannot silently corrupt: it never runs (a
+; single slot is always already at wNext).
+SramAddr2:
+    ret
+
+ValidateArena:
+    ld hl, DIR_LINEAR
+    call SramAddr
+    ld a, [hl+]
+    cp MAGIC0
+    jr nz, .fresh
+    ld a, [hl+]
+    cp MAGIC1
+    jr nz, .fresh
+    ld a, [hl+]
+    cp MAGIC2
+    jr nz, .fresh
+    ld a, [hl+]
+    cp MAGIC3
+    jr nz, .fresh
+    ld a, [hl+]
+    cp DIR_VERSION
+    jr nz, .fresh
+    ld a, [hl+]
+    cp MAX_SLOTS + 1
+    jr nc, .fresh
+    ld [wBCount], a
+    call CheckAndCompact
+    ret
+.fresh:
+    call FormatArena
+    ret
+
+; ===========================================================================
+; The bake.
+
+SECTION "Bake", ROM0
+
+; wNext + CHORD_STORED must stay before the directory.
+BakeBegin:
+    call FormatArena
+    ld a, (CHORD_STORED & $FF)
+    ld [wElen], a
+    ld a, (CHORD_STORED >> 8)
+    ld [wElen + 1], a
+    ld a, [wNext]
+    ld e, a
+    ld a, [wNext + 1]
+    ld d, a
+    ld a, [wElen]
+    ld l, a
+    ld a, [wElen + 1]
+    ld h, a
+    add hl, de
+    ld a, h
+    cp DIR_HI
+    jp c, .fits
+    jp nz, .no
+    ld a, l
+    or a
+    jp nz, .no
+.fits:
+    ld a, [wNext]
+    ld [wEoff], a
+    ld a, [wNext + 1]
+    ld [wEoff + 1], a
+    ld a, (CHORD_HASH & $FF)
+    ld [wEhash], a
+    ld a, (CHORD_HASH >> 8)
+    ld [wEhash + 1], a
+    xor a
+    ld [wEsum], a
+    ld [wEsum + 1], a
+    ld a, 1
+    ld [wBCount], a
+    xor a
+    call WriteEntry
+    call WriteHeader
+    ; the packed header into the slot, summed
+    ld a, [wEoff]
+    ld l, a
+    ld a, [wEoff + 1]
+    ld h, a
+    call SramAddr
+    ld de, ChordHeader
+    ld b, PAYLOAD
+    xor a
+    ld [wCsum], a
+    ld [wCsum + 1], a
+.hdr:
+    ld a, [de]
+    inc de
+    ld [hl+], a
+    ld c, a
+    ld a, [wCsum]
+    add a, c
+    ld [wCsum], a
+    ld a, [wCsum + 1]
+    adc a, 0
+    ld [wCsum + 1], a
+    dec b
+    jr nz, .hdr
+    ; the payload's destination
+    ld a, [wEoff]
+    add PAYLOAD
+    ld [wDest], a
+    ld a, [wEoff + 1]
+    adc a, 0
+    ld [wDest + 1], a
+    ; the bake's state
+    xor a
+    ld [wN], a
+    ld [wN + 1], a
+    ld [wPeak], a
+    ld [wPeak + 1], a
+    ld [wFill], a
+    ld [wBar], a
+    ld [wBarTick], a
+    ld [wBarTick + 1], a
+    ld [wBarDirty], a
+    ld a, $FF
+    ld [wPend], a
+    ld a, [RunCtrl]
+    ld [wCtrl], a
+    call LoadChord
+    call BuildIdxTables
+    ld a, [RunPeak]
+    or a
+    jr z, .measure
+    ld a, LOW(CHORD_PEAK)
+    ld [wPeak], a
+    ld a, HIGH(CHORD_PEAK)
+    ld [wPeak + 1], a
+    jp ScaleBegin
+.measure:
+    ld a, 1
+    ld [wPhase], a
+    ret
+.no:
+    ld a, 64
+    ld [wStatus], a
+    ret
+
+; One sample: the release at wHold, the render, then the step S18 takes after
+; each sample at Ctrl 1. Z when wN reaches wTotal.
+RenderOne:
+    ld a, [wN]
+    ld hl, wHold
+    cp [hl]
+    jr nz, .noRel
+    inc hl
+    ld a, [wN + 1]
+    cp [hl]
+    jr nz, .noRel
+    call ReleaseAll
+.noRel:
+    call RenderChord
+    ld a, [wN]
+    inc a
+    ld [wN], a
+    jr nz, .noCarry
+    ld a, [wN + 1]
+    inc a
+    ld [wN + 1], a
+.noCarry:
+    ld a, [wN]
+    ld hl, wTotal
+    cp [hl]
+    jr nz, .more
+    inc hl
+    ld a, [wN + 1]
+    cp [hl]
+    ret z                       ; Z: done
+.more:
+    ld a, [wCtrl]
+    dec a
+    ld b, a
+    ld a, [wN]
+    and b
+    jr nz, .noStep              ; the envelopes step every wCtrl samples (a power of two)
+    call StepAll
+.noStep:
+    or 1                        ; NZ: not done
+    ret
+
+; A = the level -> the packed block, flushing every 16 bytes to SRAM.
+PackLevel:
+    ld c, a
+    ld a, [wPend]
+    cp $FF
+    jr nz, .low
+    ld a, c
+    swap a
+    ld [wPend], a
+    ret
+.low:
+    or c
+    ld c, a
+    ld a, $FF
+    ld [wPend], a               ; the byte is complete: the next level is a high nibble again
+    ld a, [wFill]
+    ld e, a
+    ld d, 0
+    ld hl, wBlock
+    add hl, de
+    ld a, c
+    ld [hl], a
+    ld a, [wCsum]
+    add a, c
+    ld [wCsum], a
+    ld a, [wCsum + 1]
+    adc a, 0
+    ld [wCsum + 1], a
+    ld a, [wFill]
+    inc a
+    ld [wFill], a
+    cp BLOCK
+    ret nz
+    xor a
+    ld [wFill], a
+    ld a, $FF
+    ld [wPend], a
+    ld a, [wDest]
+    ld l, a
+    ld a, [wDest + 1]
+    ld h, a
+    call SramAddr
+    ld de, wBlock
+    ld b, BLOCK
+.flush:
+    ld a, [de]
+    inc de
+    ld [hl+], a
+    dec b
+    jr nz, .flush
+    ld a, [wDest]
+    add BLOCK
+    ld [wDest], a
+    ld a, [wDest + 1]
+    adc a, 0
+    ld [wDest + 1], a
+    ret
+
+; One sample of the bake, whichever pass it is in.
+BakeStep:
+    ld a, [wPhase]
+    cp 1
+    jr z, .peak
+    cp 2
+    jr z, .pack
+    cp 4
+    jr z, .scale
+    ret
+.peak:
+    call RenderOne
+    jr nz, .peakBar
+    ; pass 1 is done: the peak stands, and the scaling table is built next
+    jp ScaleBegin
+.scale:
+    call ScaleQuant             ; the level of the sum in wSum
+    ld b, a
+    ld a, [wScalePtr]
+    ld l, a
+    ld a, [wScalePtr + 1]
+    ld h, a
+    ld a, b
+    ld [hl+], a
+    ld a, l
+    ld [wScalePtr], a
+    ld a, h
+    ld [wScalePtr + 1], a
+    ld a, [wSum]
+    add 1
+    ld [wSum], a
+    ld a, [wSum + 1]
+    adc a, 0
+    ld [wSum + 1], a
+    ld a, [wPeak]
+    ld c, a
+    ld a, [wPeak + 1]
+    ld b, a
+    inc bc
+    ld a, [wSum]
+    cp c
+    ret nz
+    ld a, [wSum + 1]
+    cp b
+    ret nz
+    ; the table is complete: pass 2 starts from the first sample
+    ld a, 2
+    ld [wPhase], a
+    xor a
+    ld [wN], a
+    ld [wN + 1], a
+    ld [wFill], a
+    ld a, $FF
+    ld [wPend], a
+    call LoadChord
+    ret
+.peakBar:
+    call PeakTrack
+    call BarSample
+    ret
+.pack:
+    call RenderOne
+    push af                     ; its Z (the last sample) must survive the scale and the pack
+    call ScaleLookup
+    call PackLevel
+    pop af
+    jr nz, .packBar
+    ; pass 2 is done: publish the checksum, then the length and the header
+    ld a, 3
+    ld [wPhase], a
+    ld a, [wCsum]
+    ld [wEsum], a
+    ld a, [wCsum + 1]
+    ld [wEsum + 1], a
+    xor a
+    call WriteEntry
+    ld a, [wNext]
+    ld hl, wElen
+    add a, [hl]
+    ld [wNext], a
+    inc hl
+    ld a, [wNext + 1]
+    adc a, [hl]
+    ld [wNext + 1], a
+    call WriteHeader
+    ld a, BAR_CELLS             ; the last sample takes no BarSample: the bar ends with the bake
+    ld [wBar], a
+    ld a, 1
+    ld [wBarDirty], a
+    ld [wBakeDone], a
+    ret
+.packBar:
+    call BarSample
+    ld a, [RunPeak]             ; with no pass 1 a sample counts twice, so the bar still ends with the bake
+    or a
+    ret z
+    call BarSample
+    ret
+
+; wSum -> A = the level, from the table ScaleBegin and the scale phase built.
+ScaleLookup:
+    ld a, [wSum]
+    ld l, a
+    ld a, [wSum + 1]
+    ld h, a
+    ld a, [wScaleBase]
+    ld e, a
+    ld a, [wScaleBase + 1]
+    ld d, a
+    add hl, de
+    ld a, [hl]
+    ret
+
+; Phase 4's start: wSum runs -peak..peak, each entry stored once.
+ScaleBegin:
+    ld a, 4
+    ld [wPhase], a
+    ld a, [wPeak]
+    ld e, a
+    ld a, [wPeak + 1]
+    ld d, a
+    ld hl, ScaleTable
+    add hl, de
+    ld a, l
+    ld [wScaleBase], a
+    ld a, h
+    ld [wScaleBase + 1], a
+    ld a, LOW(ScaleTable)
+    ld [wScalePtr], a
+    ld a, HIGH(ScaleTable)
+    ld [wScalePtr + 1], a
+    xor a
+    sub a, e
+    ld [wSum], a
+    ld a, 0
+    sbc a, d
+    ld [wSum + 1], a
+    ret
+
+; A sample counts toward the bar; every BAR_STEP samples fills one more cell.
+BarSample:
+    ld a, [wBarTick]
+    add 1
+    ld [wBarTick], a
+    ld a, [wBarTick + 1]
+    adc a, 0
+    ld [wBarTick + 1], a
+    ld a, [wBarTick]
+    ld e, a
+    ld a, [wBarTick + 1]
+    ld d, a
+    ld hl, BAR_STEP
+    ld a, e
+    sub a, l
+    ld a, d
+    sbc a, h
+    ret c
+    ; one cell more
+    ld a, [wBarTick]
+    sub LOW(BAR_STEP)
+    ld [wBarTick], a
+    ld a, [wBarTick + 1]
+    sbc a, HIGH(BAR_STEP)
+    ld [wBarTick + 1], a
+    ld a, [wBar]
+    cp BAR_CELLS
+    ret nc
+    inc a
+    ld [wBar], a
+    ld a, 1
+    ld [wBarDirty], a
+    ret
+
+; ===========================================================================
+; The stream: S20's SRAM reload, with the note engine on top.
+
+SECTION "Stream", ROM0
+
+; wPos + header -> wLoopStart, wLoopEnd, wEnd (bytes, from the packed header).
+ComputeLoop:
+    ld a, [wHdr + 4]
+    ld e, a
+    ld a, [wHdr + 5]
+    ld d, a
+    srl d
+    rr e
+    ld a, [wPos]
+    add a, e
+    ld [wLoopStart], a
+    ld a, [wPos + 1]
+    adc a, d
+    ld [wLoopStart + 1], a
+    ld a, [wHdr + 6]
+    ld e, a
+    ld a, [wHdr + 7]
+    ld d, a
+    srl d
+    rr e
+    ld a, [wLoopStart]
+    add a, e
+    ld [wLoopEnd], a
+    ld a, [wLoopStart + 1]
+    adc a, d
+    ld [wLoopEnd + 1], a
+    ld a, [wHdr + 8]
+    ld e, a
+    ld a, [wHdr + 9]
+    ld d, a
+    srl d
+    rr e
+    ld a, [wPos]
+    add a, e
+    ld [wEnd], a
+    ld a, [wPos + 1]
+    adc a, d
+    ld [wEnd + 1], a
+    ret
+
+SramReadBlock:
+    call SramAddr
+.loop:
+    ld a, [hl+]
+    ld [de], a
+    inc de
+    dec b
+    jr nz, .loop
+    ret
+
+; A = the slot: its entry's packed header into wHdr, the loop bounds, and the
+; window at the payload's start. A missing slot leaves wPlaying at 0.
+PlaySlot:
+    ld hl, wBCount
+    cp [hl]
+    jr nc, .none
+    call ReadEntry
+    ld a, [wEsum]
+    or a
+    jr z, .none
+    ld a, [wElen]
+    or a
+    jr z, .none
+    ld a, [wEoff]
+    ld l, a
+    ld a, [wEoff + 1]
+    ld h, a
+    ld de, wHdr
+    ld b, PAYLOAD
+    call SramReadBlock
+    ld a, [wEoff]
+    add PAYLOAD
+    ld [wPos], a
+    ld a, [wEoff + 1]
+    adc a, 0
+    ld [wPos + 1], a
+    call ComputeLoop
+    ld a, [wPos]
+    ld l, a
+    ld a, [wPos + 1]
+    ld h, a
+    call SramSeek
+    ret
+.none:
+    xor a
+    ld [wPlaying], a
+    ret
+
+TriggerWave:
+    xor a
+    ldh [rNR30], a
+    ld a, $80
+    ldh [rNR30], a
+    ld a, [wNR33]
+    ldh [rNR33], a
+    ld a, [wNR34]
+    ldh [rNR34], a
+    ret
+
+; wPos += 16, wLeft -= 16; at wLoopEnd the last slice falls into the tail, an
+; earlier one wraps; at wEnd the note is off.
+SramConsume:
+    ld a, [wPos]
+    add BLOCK
+    ld [wPos], a
+    ld a, [wPos + 1]
+    adc a, 0
+    ld [wPos + 1], a
+    ld a, [wLeft]
+    sub BLOCK
+    ld [wLeft], a
+    ld a, [wLeft + 1]
+    sbc a, 0
+    ld [wLeft + 1], a
+    ld a, [wPos]
+    ld hl, wEnd
+    cp [hl]
+    jr nz, .notEnd
+    inc hl
+    ld a, [wPos + 1]
+    cp [hl]
+    jr nz, .notEnd
+    call NoteOff
+    ret
+.notEnd:
+    ld a, [wPos]
+    ld hl, wLoopEnd
+    cp [hl]
+    jr nz, .done
+    inc hl
+    ld a, [wPos + 1]
+    cp [hl]
+    jr nz, .done
+    ld a, [wSlices]
+    or a
+    jr z, .done
+    dec a
+    ld [wSlices], a
+    jr nz, .wrap
+    ret                         ; the last slice: the tail starts here
+.wrap:
+    ld a, [wLoopStart]
+    ld [wPos], a
+    ld a, [wLoopStart + 1]
+    ld [wPos + 1], a
+    ld a, [wPos]
+    ld l, a
+    ld a, [wPos + 1]
+    ld h, a
+    call SramSeek
+.done:
+    ret
+
+NoteOff:
+    xor a
+    ld [wPlaying], a
+    ldh [rNR30], a
+    ld a, 1
+    ld [wNoteDone], a
+    ret
+
+; At the block boundary, move to the next bank when the last block ended one.
+SramAdvance:
+    ld a, [wLeft]
+    or a
+    jr nz, .ret
+    ld a, [wLeft + 1]
+    or a
+    jr nz, .ret
+    ld a, [wSrcBank]
+    inc a
+    and $03
+    ld [wSrcBank], a
+    ld [SRAM_BANK], a
+    ld a, $00
+    ld [wWin], a
+    ld a, $A0
+    ld [wWin + 1], a
+    xor a
+    ld [wLeft], a
+    ld a, $20
+    ld [wLeft + 1], a
+.ret:
+    ret
+
+; A = a pattern step: its pitch and timer period, the stream from the chord's
+; prefix, and wSlices. Callable from the timer ISR.
+StartNote:
+    ld [wStep], a
+    add a, a
+    add a, a                    ; 4 bytes a step
+    ld e, a
+    ld d, 0
+    ld hl, PitchTable
+    add hl, de
+    ld a, [hl+]
+    ld [wNR33], a
+    ld a, [hl+]
+    ld [wNR34], a
+    ld a, [hl+]
+    ld [wTac], a
+    ld a, [hl+]
+    ld [wTma], a
+    ldh [rTMA], a
+    xor a
+    ldh [rTIMA], a
+    xor a
+    ld [wNoteDone], a
+    ld [wRestore], a
+    ld a, NOTE_SLICES
+    ld [wSlices], a
+    xor a
+    call PlaySlot
+    ld a, 1
+    ld [wPlaying], a
+    ret
+
+; The scripted note's countdown, at a block boundary.
+NoteTick:
+    ld a, [wRestore]
+    or a
+    jr z, .noRestore
+    xor a
+    ld [wRestore], a
+    ld a, $20
+    ldh [rNR32], a
+.noRestore:
+    ld a, [wNoteLeft]
+    or a
+    ret z
+    cp 2
+    jr nz, .count
+    ld a, [RunFade]
+    and 1
+    jr z, .count
+    xor a
+    ldh [rNR32], a
+.count:
+    ld a, [wNoteLeft]
+    dec a
+    ld [wNoteLeft], a
+    jr nz, .done
+    ld a, 1
+    ld [wRestore], a
+    ld a, [wNoteAct]
+    cp 2
+    jr z, .next
+    ; 1: jump to the tail now
+    xor a
+    ld [wSlices], a
+    ld a, [wLoopEnd]
+    ld [wPos], a
+    ld a, [wLoopEnd + 1]
+    ld [wPos + 1], a
+    ld a, [wPos]
+    ld l, a
+    ld a, [wPos + 1]
+    ld h, a
+    call SramSeek
+    ret
+.next:
+    ld a, [RunStep2]
+    call StartNote
+    ld a, NOTE_SLICES
+    ld [wSlices], a
+    ret
+.done:
+    ret
+
+; ---------------------------------------------------------------------------
+; The two interrupts.
+
+TimerISR:
+    push af
+    push bc
+    push de
+    push hl
+    ld a, [wStepNow]
+    or a
+    jr z, .noStep
+    xor a
+    ld [wStepNow], a
+    ld a, [wStep]
+    inc a
+    and $0F
+    call StartNote
+.noStep:
+    call NoteTick
+    ld a, [wPlaying]
+    or a
+    jr z, .out
+    call SramAdvance
+    ld a, [wWin]
+    ld l, a
+    ld a, [wWin + 1]
+    ld h, a
+    xor a
+    ldh [rNR30], a
+    ld c, $30
+    REPT BLOCK
+        ld a, [hl+]
+        ldh [c], a
+        inc c
+    ENDR
+    ld a, $80
+    ldh [rNR30], a
+    ld a, [wNR34]
+    ldh [rNR34], a
+    ld a, l
+    ld [wWin], a
+    ld a, h
+    ld [wWin + 1], a
+    call SramConsume
+.out:
+    pop hl
+    pop de
+    pop bc
+    pop af
+    reti
+
+VBlankISR:
+    push af
+    push bc
+    push de
+    push hl
+    ld a, [wUiMode]
+    or a
+    jr nz, .play
+    ; the bake: this frame's slice, and the bar
+    ldh a, [rDIV]
+    ld [wDivStart], a
+    ld a, 1
+    ld [wSliceLeft], a
+    ld a, [wBarDirty]
+    or a
+    jr z, .out
+    xor a
+    ld [wBarDirty], a
+    ld a, [wBar]
+    cp BAR_CELLS + 1
+    jr nc, .out
+    ; cells 0..wBar-1 are the bar
+    ld hl, $9800
+    ld b, BAR_CELLS
+    ld c, 0
+.fill:
+    ld a, [wBar]
+    cp c
+    jr c, .empty
+    ld a, TILE_BAR
+    jr .put
+.empty:
+    xor a
+.put:
+    ld [hl+], a
+    inc c
+    dec b
+    jr nz, .fill
+    jr .out
+.play:
+    call PlayTick
+.out:
+    pop hl
+    pop de
+    pop bc
+    pop af
+    reti
+
+; The song, the pattern's step clock and the dot, in three parts so the halt-paced
+; stream can run each in its own slice (the top pitch's slice has 320 T for the app).
+PlayTick:
+    call PlayPulse
+    call PlayNoise
+    jp PlayRow
+
+; Counts the frame; on every eighth the pulse's note.
+PlayPulse:
+    xor a
+    ld [wSongDue], a
+    ld a, [wSongOn]
+    and 1
+    ret z
+    ld a, [wVB]
+    inc a
+    ld [wVB], a
+    and $07
+    ret nz
+    ld a, [wSongPos]
+    ld e, a
+    ld d, 0
+    ld hl, wSongPulse
+    add hl, de
+    ld a, [hl]
+    ldh [rNR13], a
+    ld a, $87
+    ldh [rNR14], a
+    ld a, 1
+    ld [wSongDue], a
+    ret
+
+; The noise's note that goes with the pulse's, and the song's next position.
+PlayNoise:
+    ld a, [wSongDue]
+    or a
+    ret z
+    ld a, [wSongPos]
+    ld e, a
+    ld d, 0
+    ld hl, wSongNoise
+    add hl, de
+    ld a, [hl]
+    ldh [rNR43], a
+    ld a, $80
+    ldh [rNR44], a
+    ld a, e
+    inc a
+    and $0F
+    ld [wSongPos], a
+    ret
+
+; The row's clear, the step clock and the dot.
+PlayRow:
+    ld a, [wRowDirty]
+    or a
+    jr z, .noRow
+    xor a
+    ld [wRowDirty], a
+    ld hl, $9800
+    ld b, BAR_CELLS
+.clear:
+    ld a, 0
+    ld [hl+], a
+    dec b
+    jr nz, .clear
+    ld hl, $9800
+    ld a, TILE_DOT
+    ld [hl], a
+    jr .clock
+.noRow:
+    ld a, [wFrame]
+    inc a
+    ld [wFrame], a
+    cp STEP_FRAMES
+    jr c, .done
+    xor a
+    ld [wFrame], a
+    ; move the dot, and ask the timer for the next step
+    ld a, 1
+    ld [wStepNow], a
+    ld a, [wStep]
+    inc a
+    and $0F
+    ld e, a
+    ld d, 0
+    ld hl, $9800
+    add hl, de
+    ld a, TILE_DOT
+    ld [hl], a
+    ld a, [wStep]
+    ld e, a
+    ld d, 0
+    ld hl, $9800
+    add hl, de
+    ld a, 0
+    ld [hl], a
+.clock:
+    ret
+.done:
+    ret
+
+; ===========================================================================
+; The UI: the LCD off at boot for one row of tiles, then the screen.
+
+SECTION "Ui", ROM0
+
+InitUi:
+.wait:
+    ldh a, [rLY]
+    cp 144
+    jr nz, .wait
+    xor a
+    ldh [rLCDC], a
+    ld hl, TileData
+    ld de, $8000
+    ld b, 48
+.tiles:
+    ld a, [hl+]
+    ld [de], a
+    inc de
+    dec b
+    jr nz, .tiles
+    ld hl, $9800
+    ld bc, $0400
+.map:
+    xor a
+    ld [hl+], a
+    dec bc
+    ld a, b
+    or c
+    jr nz, .map
+    ld a, $E4
+    ldh [rBGP], a
+    xor a
+    ldh [rSCX], a
+    ldh [rSCY], a
+    ld a, $91
+    ldh [rLCDC], a
+    ret
+
+; ===========================================================================
+; The modes.
+
+SECTION "Modes", ROM0
+
+; IE = VBlank only; wSliceLeft is the VBlank's.
+EnterBake:
+    xor a
+    ld [wUiMode], a
+    ld [wBar], a
+    call BakeBegin
+    ld a, 1
+    ld [wStatus], a
+    ld a, $01
+    ldh [rIE], a
+    ei
+BakeLoop:
+    ld a, [wSliceLeft]
+    or a
+    jr nz, .work
+    halt
+    jr BakeLoop
+.work:
+    ldh a, [rDIV]
+    ld [wT0], a
+    call BakeStep
+    ; The slice is a time budget (RunShare DIV ticks of 256 T from the frame's VBlank): another
+    ; sample runs only if the ticks left cover the larger of the last two samples' cost plus two ticks, since the cost steps up at the slice's end and the pack costs every other sample more.
+    ldh a, [rDIV]
+    ld b, a
+    ld a, [wT0]
+    ld c, a
+    ld a, b
+    sub a, c                    ; A = this sample's ticks
+    ld c, a
+    ld a, [wPrevT]
+    ld b, a
+    ld a, c
+    ld [wPrevT], a
+    cp b
+    jr nc, .cost
+    ld c, b                     ; C = the larger of the two
+.cost:
+    ld a, c
+    add a, 2
+    ld b, a                     ; B = the cost to cover
+    ldh a, [rDIV]
+    ld hl, wDivStart
+    sub a, [hl]
+    ld c, a                     ; C = ticks spent this frame
+    ld a, [RunShare]
+    sub a, c
+    jr c, .spent
+    cp b
+    jr nc, .more
+.spent:
+    xor a
+    ld [wSliceLeft], a
+.more:
+    ld a, [wBakeDone]
+    or a
+    jr z, BakeLoop
+    ; the bake is done: the mode's next act
+    ld a, [wMode]
+    cp 1
+    jr z, IdleLoop
+    jp PlayMode
+
+IdleLoop:
+    di
+    ld a, $52
+    ld [wStatus], a
+    halt
+    jr IdleLoop
+
+; Runs the mode's playback: A = the pitch step, B = the scripted action.
+PlayMode:
+    ld a, [wMode]
+    cp 7
+    jp z, HaltPlay              ; the halt-paced stream (halt.asm)
+    di
+    xor a
+    ld [wNoteDone], a
+    ld [wNoteAct], a
+    ld [wNoteLeft], a
+    ld [wUiMode], a
+    inc a
+    ld [wUiMode], a
+    ld a, 1
+    ld [wRowDirty], a
+    ld a, [wMode]
+    cp 2
+    jr z, .pattern
+    cp 3
+    jr z, .held
+    cp 4
+    jr z, .offgrid
+    cp 5
+    jr z, .short
+    ; 6: the chord change
+    jp .change
+.pattern:
+    xor a
+    ld [wStep], a
+    ld [wFrame], a
+    call StartPlayback
+    jp PlayLoop
+.held:
+    ld a, [RunSlices]
+    ld [wSlices], a
+    xor a
+    call StartPlayback
+    jp PlayLoop
+.offgrid:
+    xor a
+    ld [wSlices], a
+    ld a, [RunCut]
+    ld [wNoteLeft], a
+    ld a, 1
+    ld [wNoteAct], a
+    xor a
+    call StartPlayback
+    jp PlayLoop
+.short:
+    xor a
+    ld [wSlices], a
+    ld a, [RunCut]
+    ld [wNoteLeft], a
+    ld a, 1
+    ld [wNoteAct], a
+    xor a
+    call StartPlayback
+    jp PlayLoop
+.change:
+    ld a, [RunSlices]
+    ld [wSlices], a
+    ld a, [RunCut]
+    ld [wNoteLeft], a
+    ld a, 2
+    ld [wNoteAct], a
+    xor a
+    call StartPlayback
+    jp PlayLoop
+
+; A = the pitch step. Sets the note up and starts the timer, which is what makes
+; the stream live (StartNote sets wPlaying and the window).
+StartPlayback:
+    call StartNote
+    ; the first block by hand, since the timer's first interrupt is a period away
+    ld a, [wWin]
+    ld l, a
+    ld a, [wWin + 1]
+    ld h, a
+    ld c, $30
+    REPT BLOCK
+        ld a, [hl+]
+        ldh [c], a
+        inc c
+    ENDR
+    ld a, l
+    ld [wWin], a
+    ld a, h
+    ld [wWin + 1], a
+    call SramAdvance
+    call SramConsume
+    call TriggerWave
+    ld a, [wTma]
+    ldh [rTMA], a
+    xor a
+    ldh [rTIMA], a
+    ld a, [wTac]
+    ldh [rTAC], a
+    ld a, $05
+    ldh [rIE], a
+    ei
+    ret
+
+PlayLoop:
+    halt
+    ld a, [wNoteDone]
+    or a
+    jr z, PlayLoop
+    jp IdleLoop
+
+; ===========================================================================
+; Boot.
+
+SECTION "Start", ROM0
+
+CopySongToWram:
+    ld hl, SongPulseRom
+    ld de, wSongPulse
+    ld b, 16
+    call CopyRomToWram
+    ld hl, SongNoiseRom
+    ld de, wSongNoise
+    ld b, 16
+    call CopyRomToWram
+    ret
+
+CopyRomToWram:
+    ld a, [hl+]
+    ld [de], a
+    inc de
+    dec b
+    jr nz, CopyRomToWram
+    ret
+
+InitRate:
+    ld a, $00
+    ld [wNR33], a
+    ld a, $87
+    ld [wNR34], a
+    xor a
+    ld [wTma], a
+    ld a, $06
+    ld [wTac], a
+    ret
+
+; Slot 0 is this patch when its hash and length say so (the boot validator has
+; already dropped an invalid entry).
+CheckCache:
+    xor a
+    ld [wCached], a
+    ld a, [wBCount]
+    or a
+    ret z
+    xor a
+    call ReadEntry
+    ld a, [wEhash]
+    cp (CHORD_HASH & $FF)
+    ret nz
+    ld a, [wEhash + 1]
+    cp (CHORD_HASH >> 8)
+    ret nz
+    ld a, [wElen]
+    cp (CHORD_STORED & $FF)
+    ret nz
+    ld a, [wElen + 1]
+    cp (CHORD_STORED >> 8)
+    ret nz
+    ld a, 1
+    ld [wCached], a
+    ret
+
+Start:
+    di
+    ld sp, $E000
+    ld a, $80
+    ldh [rNR52], a
+    ld a, $77
+    ldh [rNR50], a
+    ld a, $FF
+    ldh [rNR51], a
+    ld a, $20
+    ldh [rNR32], a
+    xor a
+    ldh [rNR30], a
+    ld a, $A2
+    ldh [rNR12], a
+    ld a, $80
+    ldh [rNR42], a
+    ld a, [RunMode]
+    ld [wMode], a
+    ld a, [RunSong]
+    and 1
+    ld [wSongOn], a
+    xor a
+    ld [wPlaying], a
+    ld [wNoteDone], a
+    ld [wBakeDone], a
+    ld [wPhase], a
+    ld [wVB], a
+    ld [wSongPos], a
+    ld [wStep], a
+    ld [wFrame], a
+    ld [wStepNow], a
+    ld [wNoteLeft], a
+    ld [wNoteAct], a
+    ld [wRestore], a
+    ld [wBar], a
+    call ValidateArena
+    call CheckCache
+    call InitUi
+    call InitRate
+    call CopySongToWram
+    ld a, [wMode]
+    cp 1
+    jp c, IdleLoop
+    cp 2
+    jp nc, .maybeBake
+    jp EnterBake                ; 1: bake
+.maybeBake:
+    ld a, [wCached]
+    or a
+    jp nz, PlayMode             ; a cached cart skips the bake
+    jp EnterBake
+
+INCLUDE "halt.asm"
