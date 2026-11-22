@@ -105,7 +105,7 @@ macro_rules! catalog {
 
 // Rows follow 08's order: the diagnostics, warnings and lint tables.
 catalog! {
-    TaskNeverWaits = "D-TASK-NEVER-WAITS", Always,
+    TaskNeverWaits = "D-TASK-NEVER-WAITS", Sometimes,
         "task {task} never reaches a wait on any path",
         "declare it proc; call it without await",
         [("task", "arrive")];

@@ -200,6 +200,21 @@ fn name_range(b: &Body<'_>) -> (usize, usize) {
 fn task_never_waits(ctx: &Context<'_, '_>, body: &Body<'_>) -> Diagnostic {
     let (start, end) = body.head;
     let mut d = body.diagnostic(Code::TaskNeverWaits, start, end, &[("task", body.name)]);
+    if let Some(root) = ctx.strays_of(body.name).next() {
+        // A call no body holds (strays.rs) cannot stand as a proc's: the
+        // conversion would introduce D-PROC-IN-EXPRESSION there (leaf
+        // `yBwCvW`), so the remedy asks for the move instead and no fix
+        // is offered.
+        d.message.push_str(&format!(
+            "; not fixable: {}() is called in {}",
+            body.name,
+            root.place()
+        ));
+        return d.with_remedy(format!(
+            "move the call {}, then declare it proc and call it without await",
+            root.out_of()
+        ));
+    }
     d = d
         .with_fix(body.parse.span(start, end), "task", "proc")
         .expect("a task keyword");
@@ -310,6 +325,24 @@ fn fn_impure(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Optio
     let inner = ctx
         .calls_of(body.name)
         .find(|(_, c)| !c.pos.proc_may_stand());
+    // A call no body holds (strays.rs) stands in a band, a top-level
+    // start, a test, a map index or a legend argument, where a proc call
+    // cannot (D-PROC-IN-EXPRESSION): the conversion is withheld and the
+    // remedy asks for the move (leaf `yBwCvW`).
+    if let Some(root) = ctx.strays_of(body.name).next() {
+        d.message.push_str(&format!(
+            "; not fixable: {0}() is called in {1}",
+            body.name,
+            root.place()
+        ));
+        let mut remedy = format!("move the call {}", root.out_of());
+        if !body.returns {
+            remedy.push_str(", then make it a proc; it has no result, so call it as a statement");
+        } else {
+            remedy.push_str(", then make it a proc");
+        }
+        return Some(d.with_remedy(remedy));
+    }
     match inner {
         Some((b, c)) => {
             let at = b.line(c.node.range().0);
