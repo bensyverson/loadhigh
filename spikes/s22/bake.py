@@ -4,7 +4,7 @@ Run: python3 -B -I spikes/s22/bake.py [TICKS [PEAK [CTRL]]]  # the budget a fram
 CTRL is the samples between envelope steps (1 = the model; 2, 4, 8 are lossy)
 
 One run from boot with RunMode 1 (bake, then idle) until `wBakeDone`, with the frame budget on:
-prints the frame the bake finished at, the lag frames and the mean active T a frame, then compares
+prints the frame the bake finished at (from boot), the lag frames after the first 30 (the bake's own) and the mean active T a frame, then compares
 SRAM $2000.. with include/chord.bin (the PC model's file) and prints how many bytes differ.
 Exit 0 only when the bytes are identical (S22's byte-identical levers). With CTRL > 1 the levels
 differ from the model's by design: it prints the error in 4-bit levels and saves WAVs of both to
@@ -36,9 +36,12 @@ def main(argv):
     ctrl = int(argv[2]) if len(argv) > 2 else 1
     os.makedirs(OUT, exist_ok=True)
     subprocess.run([GB, "build", HERE], cwd=ROOT, capture_output=True, check=True)
-    out = sh([GB, "run", ROM, "--session", SESSION, "--from", "boot", "--patch", "RunMode=$01",
-              "--patch", f"RunShare=${share:02X}",
-              "--patch", f"RunPeak=${peak:02X}", "--patch", f"RunCtrl=${ctrl:02X}", "--until", "[wBakeDone]", "--frames", "60000", "--frame-budget", "--wall-guard", "900"])
+    boot = 30                   # the boot's arena validation (about 9 frames) is not the bake's lag
+    sh([GB, "run", ROM, "--session", SESSION, "--from", "boot", "--patch", "RunMode=$01",
+        "--patch", f"RunShare=${share:02X}", "--patch", f"RunPeak=${peak:02X}", "--patch", f"RunCtrl=${ctrl:02X}",
+        "--frames", str(boot)])
+    out = sh([GB, "run", "--session", SESSION, "--until", "[wBakeDone]", "--frames", "60000", "--frame-budget",
+              "--wall-guard", "900"])
     frame = re.search(r"stop .* frame=(\d+)", out)
     if not re.search(r"^stop (until|predicate)", out, re.M):
         print("the bake did not finish:", [l for l in out.splitlines() if l.startswith("stop")][:1])
@@ -51,7 +54,7 @@ def main(argv):
     window = got[SRAM_OFFSET:SRAM_OFFSET + len(want)]
     diff = sum(1 for a, b in zip(window, want) if a != b) + abs(len(window) - len(want))
     lag = re.search(r"lag=(\d+)", budget[0]) if budget else None
-    print(f"budget {share} ticks, peak {'preset' if peak else 'measured'}: bake finished at frame {frame.group(1) if frame else '?'}; "
+    print(f"budget {share} ticks, peak {'preset' if peak else 'measured'}: bake finished at frame {int(frame.group(1)) if frame else 0};  "
           f"{budget[0].replace('frame_budget ', '') if budget else 'no budget line'}")
     print(f"bytes differing from chord.bin: {diff} of {len(want)}")
     if diff:

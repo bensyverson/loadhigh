@@ -193,6 +193,9 @@ wDivStart:   ds 1               ; DIV when the frame's bake slice began
 wPrevT:      ds 1               ; ticks the previous sample took (DIV ticks of 256 T)
 wT0:         ds 1               ; DIV before the sample
 wCtrl:       ds 1               ; RunCtrl
+wRelDone:    ds 1               ; 1: the release is set up
+wNextEv:     ds 2               ; the next sample a dear envelope step (a segment change) is two samples ahead of
+wEvTab:      ds 26              ; per envelope: the sample two before its attack's change is made (or $FFFF)
 wFast:       ds 1               ; 1: the sustain slice's table kernel renders the samples
 wPast:       ds 1               ; 1: past the slice (or the tables cannot serve): no more table kernel
 wTblReady:   ds 1               ; 1: SliceMod and SliceAmp are built
@@ -1023,6 +1026,9 @@ RenderChordFast:
     ld [wSum+1], a
     ret
 
+; The slice's builder and the event scan run seldom: they live in bank 0, bank 1 is full.
+SECTION "SliceRom0", ROM0
+
 VoiceAddrs:
     dw wV1, wV2, wV3, wV4, wV5, wV6
 
@@ -1124,6 +1130,40 @@ SliceBuild:
 ; amplitudes are one level, which the shared table needs) the table kernel takes over,
 ; building its tables first. Returns NZ when it used the step to build.
 SliceGate:
+    ld a, [wN]                  ; the key lifts at wHold: the release is set up in a step of its own (twelve
+    ld hl, wHold                ; divisions), after which the predictor assumes the dearest sample
+    cp [hl]
+    jr nz, .notHold
+    ld a, [wN + 1]
+    inc hl
+    cp [hl]
+    jr nz, .notHold
+    ld a, [wRelDone]
+    or a
+    jr nz, .notHold
+    call ReleaseAll
+    xor a
+    ld [wFast], a               ; the release moves the envelopes: the general kernel again, for good
+    ld a, 1
+    ld [wPast], a
+    ld [wRelDone], a
+    ld a, 127
+    ld [wPrevT], a
+    or a                        ; NZ: this step set the release up
+    ret
+.notHold:
+    ld a, [wN]
+    ld hl, wNextEv
+    cp [hl]
+    jr nz, .noEv
+    ld a, [wN + 1]
+    inc hl
+    cp [hl]
+    jr nz, .noEv
+    ld a, 127
+    ld [wPrevT], a              ; a dear step comes within two samples
+    call NextEvent
+.noEv:
     ld a, [wFast]
     or a
     jp nz, .go
@@ -1187,6 +1227,105 @@ SliceGate:
     xor a
     ret
 
+; The dear envelope steps are an attack's end (a division each, six at once): the budget loop
+; must assume a worst-case sample just before. An envelope's attack ends in the step after the
+; sample ceil(attack / ctrl) * ctrl - 1, so the sample two before that is the event.
+MACRO EV_OF
+    ld a, [\1+E_ATK]
+    ld l, a
+    ld a, [\1+E_ATK+1]
+    ld h, a
+    ld a, [wCtrl]
+    dec a
+    ld c, a
+    ld a, l
+    add a, c
+    ld l, a
+    jr nc, .nc\@
+    inc h
+.nc\@:
+    ld a, c
+    cpl
+    and l
+    ld l, a                     ; the attack rounded up to a multiple of ctrl
+    ld a, l
+    sub a, 2
+    ld l, a
+    ld a, h
+    sbc a, 0
+    ld h, a
+    jr nc, .ok\@
+    ld hl, $FFFF
+.ok\@:
+    ld a, l
+    ld [\2], a
+    ld a, h
+    ld [\2+1], a
+ENDM
+
+ComputeEvents:
+    EV_OF wV1+V_AMPEN, wEvTab
+    EV_OF wV1+V_IDXEN, wEvTab+2
+    EV_OF wV2+V_AMPEN, wEvTab+4
+    EV_OF wV2+V_IDXEN, wEvTab+6
+    EV_OF wV3+V_AMPEN, wEvTab+8
+    EV_OF wV3+V_IDXEN, wEvTab+10
+    EV_OF wV4+V_AMPEN, wEvTab+12
+    EV_OF wV4+V_IDXEN, wEvTab+14
+    EV_OF wV5+V_AMPEN, wEvTab+16
+    EV_OF wV5+V_IDXEN, wEvTab+18
+    EV_OF wV6+V_AMPEN, wEvTab+20
+    EV_OF wV6+V_IDXEN, wEvTab+22
+    ld a, [wHold]               ; the release's step (twelve divisions) is the other dear one
+    sub a, 2
+    ld [wEvTab+24], a
+    ld a, [wHold+1]
+    sbc a, 0
+    ld [wEvTab+25], a
+    ret
+
+; wNextEv = the smallest event after wN ($FFFF when none).
+MACRO EV_CAND
+    ld a, [\1]
+    ld l, a
+    ld a, [\1+1]
+    ld h, a
+    ld a, [wN]
+    sub a, l
+    ld a, [wN+1]
+    sbc a, h
+    jr nc, .skip\@             ; wN >= it: past
+    ld a, [wNextEv]
+    sub a, l
+    ld a, [wNextEv+1]
+    sbc a, h
+    jr c, .skip\@              ; the one held is smaller
+    ld a, l
+    ld [wNextEv], a
+    ld a, h
+    ld [wNextEv+1], a
+.skip\@:
+ENDM
+
+NextEvent:
+    ld a, $FF
+    ld [wNextEv], a
+    ld [wNextEv+1], a
+    EV_CAND wEvTab
+    EV_CAND wEvTab+2
+    EV_CAND wEvTab+4
+    EV_CAND wEvTab+6
+    EV_CAND wEvTab+8
+    EV_CAND wEvTab+10
+    EV_CAND wEvTab+12
+    EV_CAND wEvTab+14
+    EV_CAND wEvTab+16
+    EV_CAND wEvTab+18
+    EV_CAND wEvTab+20
+    EV_CAND wEvTab+22
+    EV_CAND wEvTab+24
+    ret
+
 ; The sample every envelope holds by: the largest attack + decay of the twelve.
 MACRO SETTLE_OF
     ld a, [\1+E_ATK]
@@ -1231,6 +1370,8 @@ ComputeSettle:
     SETTLE_OF wV6+V_AMPEN
     SETTLE_OF wV6+V_IDXEN
     ret
+
+SECTION "Render2", ROMX, BANK[1]
 
 StepAll:
     STEP_AMP wV1
@@ -1890,9 +2031,12 @@ BakeBegin:
     call LoadChord
     call BuildIdxTables
     call ComputeSettle
+    call ComputeEvents
+    call NextEvent
     xor a
     ld [wFast], a
     ld [wPast], a
+    ld [wRelDone], a
     ld [wTblReady], a
     ld a, [RunPeak]
     or a
@@ -1914,20 +2058,6 @@ BakeBegin:
 ; One sample: the release at wHold, the render, then the step S18 takes after
 ; each sample at Ctrl 1. Z when wN reaches wTotal.
 RenderOne:
-    ld a, [wN]
-    ld hl, wHold
-    cp [hl]
-    jr nz, .noRel
-    inc hl
-    ld a, [wN + 1]
-    cp [hl]
-    jr nz, .noRel
-    call ReleaseAll
-    xor a
-    ld [wFast], a               ; the release moves the envelopes: the general kernel again, for good
-    inc a
-    ld [wPast], a
-.noRel:
     ld a, [wFast]
     or a
     jr nz, .fastKernel
@@ -2031,9 +2161,9 @@ BakeStep:
     cp 1
     jr z, .peak
     cp 2
-    jr z, .pack
+    jp z, .pack
     cp 4
-    jr z, .scale
+    jp z, .scale
     cp 5
     jp z, SliceBuild
     ret
@@ -2045,6 +2175,8 @@ BakeStep:
     ; pass 1 is done: the peak stands, and the scaling table is built next
     jp ScaleBegin
 .scale:
+    ld a, 127
+    ld [wPrevT], a              ; the step that ends the phase also loads the chord (twelve divisions)
     call ScaleQuant             ; the level of the sum in wSum
     ld b, a
     ld a, [wScalePtr]
@@ -2086,7 +2218,11 @@ BakeStep:
     xor a
     ld [wFast], a
     ld [wPast], a
+    ld [wRelDone], a
+    ld a, 127
+    ld [wPrevT], a              ; pass 2's first samples are the dearest
     call LoadChord
+    call NextEvent
     ret
 .peakBar:
     call PeakTrack

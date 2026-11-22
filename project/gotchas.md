@@ -344,3 +344,7 @@ ldh's ROM tests run `/Users/ben/git/gbcli/target/debug/gbcli`, and gbcli's pre-c
 ## 2026-11-21 — gbcli `--from boot` after a power-cycle starts with a blank cart, and a session's patches persist
 
 Tested 2026-11-21 (S20, leaf `c4jS19`). After `gbcli power-cycle --sav PATH`, a run with `--from boot` rebuilds the machine from power-on and starts with a **blank cart** — S20's arena magic was gone and the boot validator formatted a fresh one (`fresh=1`), twice. Run from the head (the power-cycle state) through the boot ROM instead, or stop at the program's entry with `--to Start --checkpoint entry` and resume `--at entry`; that keeps the battery and skips the boot ROM's ~84-frame logo animation. Separately, a session's `--patch` bytes persist into a later `power-cycle`, so the boot re-runs the patched mode unless the run passes `--patch` again (S20's torn-write test baked two extra slots this way).
+
+## 2026-11-22 — `gbcli run --frame-budget` stops at its 60 s wall guard
+
+A long run with `--frame-budget` (a 4-minute bake is 17,797 frames) ends at frame about 19,800 with `wall_guard` and no error exit, and a script reading the stop line as "finished" compares an unfinished SRAM image. Pass `--wall-guard 900`, and have the script require `stop until` (`spikes/s22/bake.py` does).

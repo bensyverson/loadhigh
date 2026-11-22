@@ -3,9 +3,9 @@
 Run: python3 -B -I spikes/s22/matrix.py
 
 Runs bake.py for every (budget, peak, ctrl) cell below and prints a table: the frame the bake
-finished at (60 frames a second), the lag frames (the boot's arena validation adds a few), and
-how many levels differ from the model. A cell with a lagged bake frame beyond the boot's is a
-budget too high for lag 0.
+finished at (60 frames a second), the lag frames and
+how many levels differ from the model. The lag is the bake's own (bake.py skips the boot's first 30 frames): 0 is the
+criterion, so a cell with lag is a budget too high.
 """
 import os
 import re
@@ -14,7 +14,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CELLS = [(200, 1, 1), (200, 1, 2), (200, 1, 4), (200, 1, 8), (200, 1, 16),
-         (200, 0, 1), (200, 0, 8), (240, 1, 1), (240, 1, 8), (240, 0, 8), (255, 1, 8)]
+         (200, 0, 1), (200, 0, 8), (230, 1, 1), (215, 1, 8)]
 
 
 def main() -> int:
