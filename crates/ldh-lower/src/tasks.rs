@@ -115,9 +115,9 @@ impl Lower<'_> {
         self.tasks.push(frame);
         let races = self.in_race.len();
         let left = self.task_rejoins;
-        self.inline_exits.push((exit, false, Some(races)));
+        self.enter_inline(exit, false, Some(races));
         let done = self.block(&decl.body.block);
-        self.inline_exits.pop();
+        self.leave_inline();
         self.tasks.pop();
         self.task_path.pop();
         done?;

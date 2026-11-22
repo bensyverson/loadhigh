@@ -238,4 +238,5 @@ mod text_waits;
 mod voices;
 mod wait_walks;
 mod wide_compares;
+mod wide_row_texts;
 mod window_screens;

@@ -71,9 +71,9 @@ impl Lower<'_> {
         // The body is a proc body (04 §7 ▸ `cut`): its `return` leaves
         // only the body, as an inlined proc's does.
         let exit = self.new_block(o);
-        self.inline_exits.push((exit, false, None));
+        self.enter_inline(exit, false, None);
         let out = self.block(body);
-        self.inline_exits.pop();
+        self.leave_inline();
         out?;
         if self.reached() {
             self.finish(o, Term::Goto(exit));

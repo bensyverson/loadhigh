@@ -89,16 +89,15 @@ fn stage_bytes(src: &str) -> u16 {
         .expect("the program stages its copies")
 }
 
-/// F2: an inlined task's statements never reset the staging counter
-/// (ldh-lower code.rs ▸ stmt_unpinned resets it only outside an inlined
-/// call), so each statement of a task body that stages a text takes a
-/// staging value of its own, though only the caller's values (its
-/// parameters, staged before the call) live past one of its statements:
-/// one message takes the four values every staging program has (524
-/// bytes, 131 each), four in a row take twelve (1,572 bytes), and ten in
-/// a row overrun WRAM (`ldh budget --wram` on the same program).
+/// F2 (fixed by leaf qNgcnE): an inlined task's statements never reset
+/// the staging counter, so each statement of a task body that stages a
+/// text took a staging value of its own, though only the caller's values
+/// (its parameters, staged before the call) live past one of its
+/// statements: one message took the four values every staging program has
+/// (524 bytes, 131 each), four in a row twelve (1,572 bytes), and ten in a
+/// row overran WRAM. Now each statement starts at its call's entry count
+/// (code.rs ▸ stmt_unpinned).
 #[test]
-#[ignore = "red probe: rv244 F2"]
 fn rv244_a_task_body_s_statements_in_a_row_share_staging_values() {
     let one = stage_bytes(&sequence(1));
     let four = stage_bytes(&sequence(4));

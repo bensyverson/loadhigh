@@ -187,6 +187,10 @@ pub(crate) struct Lower<'a> {
     /// being lowered at its `await`, whose trail its exit runs at: a
     /// `return` in it leaves the races the task entered (tasks.rs).
     pub inline_exits: Vec<(BlockId, bool, Option<usize>)>,
+    /// Per entry of `inline_exits`, the staging values in use at that
+    /// call's entry: its caller's, which its statements may still read
+    /// (a text argument passed by its staging value's address).
+    stage_floors: Vec<u16>,
     /// How many task `return`s have rejoined their task's trail from a
     /// later branch (races.rs ▸ task_return).
     pub task_rejoins: usize,
@@ -295,6 +299,7 @@ impl<'a> Lower<'a> {
             inlining: Vec::new(),
             copied: 0,
             inline_exits: Vec::new(),
+            stage_floors: Vec::new(),
             task_rejoins: 0,
             walk_park: None,
             routine: None,
@@ -559,13 +564,26 @@ impl<'a> Lower<'a> {
         self.dead_binders.append(&mut self.binders);
     }
 
+    /// Enters a body lowered in place (an inlined proc's, an awaited
+    /// task's, a `cut`'s), leaving by `exit` (see `inline_exits`).
+    pub(crate) fn enter_inline(&mut self, exit: BlockId, in_for: bool, races: Option<usize>) {
+        self.inline_exits.push((exit, in_for, races));
+        self.stage_floors.push(self.literals.stage);
+    }
+
+    /// Leaves the innermost body [`Self::enter_inline`] entered.
+    pub(crate) fn leave_inline(&mut self) {
+        self.inline_exits.pop();
+        self.stage_floors.pop();
+    }
+
     pub(crate) fn stmt_unpinned(&mut self, s: &ast::Stmt) -> Result<(), LowerError> {
         let o = &s.origin;
         // Each statement's stored texts stage afresh (text_store.rs), but
-        // not over a value an inlined call's statements may still read.
-        if self.inline_exits.is_empty() {
-            self.literals.stage = 0;
-        }
+        // not over a value an inlined call's caller staged, which its
+        // statements may still read: no value a statement stages outlives
+        // it, so sibling statements share theirs (review rv244 F2).
+        self.literals.stage = self.stage_floors.last().copied().unwrap_or(0);
         // A proc holding an `emit`, `goto`, `kill`, spawn or `suspend` is
         // placed in its caller (placed.rs), so no K1 routine holds one.
         if self.routine.is_some()

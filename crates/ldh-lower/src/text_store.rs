@@ -41,9 +41,11 @@ thread_local! {
 
 /// The fewest staging values a program that stages any text is laid out
 /// with. A statement building more texts with copies at once (a record
-/// or an array of such templates, or an inlined task's statements past
-/// their caller's, text_stage) needs one each, and the layout places as
-/// many as the most a statement takes (leaf lteG9C), each
+/// or an array of such templates, or a statement of a body lowered in
+/// place past its caller's values, which stay live across the body while
+/// the body's statements share theirs, text_stage) needs one each, and
+/// the layout places as many as the most a statement takes (leaf
+/// lteG9C), each
 /// [`text_bytes`] of WRAM that `ldh budget --wram` lists under
 /// [`STAGE`].
 pub(crate) const STAGES: u16 = 4;
@@ -395,9 +397,10 @@ impl<'a> Lower<'a> {
         Ok(abs(stage, &lv))
     }
 
-    /// The text value `e` builds as the leaves of a wide text place (a
-    /// marked record's field, question 996 (a)): the narrow value
-    /// [`Self::text_parts`] builds, its bytes copied into a wide staging
+    /// The text value `e` gives as the leaves of a wide text place (a
+    /// marked record's field, question 996 (a)): the value
+    /// [`Self::text_parts`] builds, or the one `e` reads (leaf waxMPr), its
+    /// bytes copied into a wide staging
     /// value whose 129 copy bytes hold a glyph run's room. A value laid out
     /// wider than that room is refused by the copy sites' name (review
     /// rv238 F2), never cut to the room. A store of it copies the whole 131
@@ -406,7 +409,14 @@ impl<'a> Lower<'a> {
     /// there.
     pub(crate) fn text_parts_wide(&mut self, e: &ast::Expr) -> Result<Vec<Operand>, LowerError> {
         let o = &e.origin;
-        let narrow = self.text_parts(e)?;
+        // A text built here, or one stored already (a table row's cell, a
+        // `var`'s, a parameter's, a call's), copied as any value (04 ▸ A
+        // stored text): its descriptor still decides how it reads.
+        let narrow = match (&e.kind, crate::calls::user_call(e)) {
+            (ExprKind::Text(_) | ExprKind::Template(_), _) => self.text_parts(e)?,
+            (_, Some(c)) => self.call_ret(o, c)?,
+            _ => self.parts(e)?,
+        };
         let lv = crate::composite::leaves_saved(self.m.p, &ast::Type::Text, self.m.refs)
             .ok_or_else(|| LowerError::Internal("a wide text with no leaves".into()))?;
         // A value laid out wider than the wide run — the program's widest

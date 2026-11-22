@@ -40,11 +40,46 @@ fn a_program_within_four_stages_keeps_four() {
     assert_eq!(stage_bytes(1), stage_bytes(2));
 }
 
+/// Procs lowered in place (a `goto` places them) `depth` deep, each
+/// passing on a template that copies a hole: a proc's text parameter is
+/// its caller's staging value's address, so every level's value stays live
+/// while the procs it calls stage theirs (leaf qNgcnE). `chain`'s tasks
+/// copy their arguments into their frames, so only their sibling
+/// statements' values were ever past four, which review rv244 F2 found
+/// was the lowering never sharing them.
+fn placed_chain(depth: usize) -> String {
+    let mut s = String::from(
+        "game P { target: dmg, edition: 1 }\nvar n: u8 = 1\nvar note: text = \"\"\nvar last: text = \"\"\n",
+    );
+    s.push_str(
+        "proc p0(t: text, d: u8) {\n  note = \"{d} K\"\n  last = t\n  if n > 250 { goto T }\n}\n",
+    );
+    for k in 1..depth {
+        s.push_str(&format!(
+            "proc p{k}(t: text, d: u8) {{\n  note = \"{{d}} K\"\n  p{}(\"{{d}} X\", d)\n  last = t\n  if n > 250 {{ goto T }}\n}}\n",
+            k - 1
+        ));
+    }
+    s.push_str(&format!(
+        "scene S {{\n  messages rows 4 at row 14\n  loop {{\n    let d = n\n    p{}(\"{{d}} Z\", d)\n    await say last\n    n += 1\n  }}\n}}\nscene T {{\n  loop {{ yield }}\n}}\nstart S\n",
+        depth - 1
+    ));
+    s
+}
+
+fn placed_stage_bytes(depth: usize) -> u16 {
+    let p = lower_text("p", &placed_chain(depth)).unwrap_or_else(|e| panic!("{e}"));
+    p.memory
+        .symbol("wTextStage")
+        .map(|s| s.bytes)
+        .expect("the program stages its copies")
+}
+
 #[test]
 fn a_program_past_four_stages_pays_for_each() {
-    let four = stage_bytes(1);
+    let four = placed_stage_bytes(1);
     let per = four / 4;
-    let deep = stage_bytes(5);
+    let deep = placed_stage_bytes(5);
     assert!(deep > four, "{deep} bytes for five deep, {four} for one");
     assert_eq!(deep % per, 0);
     assert!(deep / per >= 6, "{} stages", deep / per);
