@@ -973,7 +973,7 @@ catalog! {
         also "palette {palette}: {a} and {b} both build shade {shade}, which shade {pin} pins",
         [("palette", "p"), ("a", "lightgray"), ("b", "#aaaaaa"), ("shade", "1"), ("pin", "#aaaaaa")];
     PaletteNameBuiltin = "W-PALETTE-NAME-BUILTIN", Never,
-        "palette {name} spells the built-in {lower}; a later {lower} reads the palette",
+        "palette {name} spells the built-in {lower}",
         "rename it to a name that is no built-in",
         [("name", "Bg"), ("lower", "bg")];
     SceneInheritsScreen = "W-SCENE-INHERITS-SCREEN", Never,

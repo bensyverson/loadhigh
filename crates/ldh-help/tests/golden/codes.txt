@@ -180,7 +180,7 @@ ldh help <CODE> shows one code's page:
   W-RAW-REGISTER                   warning  reg.{reg} is written at :{line} outside a raster band or asm; the raster schedule may overwrite it
   W-UNREACHABLE                    warning  {stmt} at :{line} follows {exit} at :{exit_line} in the same block and never runs
   W-PALETTE-COLORS-MERGE           warning  palette {palette}: {a} and {b} are one color in RGB555, which keeps each channel's top 5 bits
-  W-PALETTE-NAME-BUILTIN           warning  palette {name} spells the built-in {lower}; a later {lower} reads the palette
+  W-PALETTE-NAME-BUILTIN           warning  palette {name} spells the built-in {lower}
   W-SCENE-INHERITS-SCREEN          warning  scene {scene} has no map and writes no background in its first tick, so it shows what the previous scene left
   W-SEAMLESS-LAG                   warning  goto {scene} seamless at :{line} costs {cost} M-cycles to change scenes, more than a frame (17,556): the screen holds for {frames} frames
   W-SEAMLESS-MAY-EXCEED            warning  goto {scene} seamless at :{line} fits a frame alone ({alone} M) but may not with the rest of its tick (upper bound {bound} M)

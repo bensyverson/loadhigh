@@ -4,7 +4,9 @@
 //! Each probe below that passes is a regression test for behavior found
 //! sound. A probe that fails against the branch is marked
 //! `#[ignore = "rv240 F<n>: …"]` and asserts the correct behavior; run it
-//! with `--ignored` to see the finding.
+//! with `--ignored` to see the finding. F1, F2 and F3's probes are now
+//! green (leaves `wF8Smz`, `wB6JNW` and `9eCP3S`); F4's stays ignored
+//! until its own fix lands.
 //!
 //! F1 (MED): `effects/strays.rs` records calls in a raster band, a
 //! top-level start, a test, a scene's map index and a legend argument, but
@@ -120,7 +122,6 @@ fn a_top_level_vars_start_withholds_the_procs_task_fix() {
 /// may be a proc call (`decl_calls.rs`, question 413), so a `proc` whose
 /// only call is one may not be made a task: `await` cannot stand there.
 #[test]
-#[ignore = "rv240 F1: a proc called only from a scene's field default keeps a task fix whose await cannot parse"]
 fn f1_a_proc_called_only_from_a_scene_field_default_withholds_the_task_fix() {
     let src = "palette p (white, lightgray, darkgray, black)\n\
                proc pick() -> u8 {\n  wait 3\n  return 0\n}\n\
@@ -140,7 +141,6 @@ fn f1_a_proc_called_only_from_a_scene_field_default_withholds_the_task_fix() {
 /// The same for D-VARIABLE-FONT-NO-WAIT: the proc's own variable-font text
 /// offers the same conversion where the call cannot await.
 #[test]
-#[ignore = "rv240 F1: a text proc called only from a scene's field default keeps a task fix whose await cannot parse"]
 fn f1_a_text_proc_called_only_from_a_scene_field_default_withholds_the_task_fix() {
     let src = "palette p (white, lightgray, darkgray, black)\n\
                proc show() -> u8 {\n  text \"a\" at (0, 0) font talk\n  return 0\n}\n\
@@ -202,10 +202,52 @@ fn f3_a_test_can_draw_and_a_proc_may_stand_there() {
     clean(&as_proc);
 }
 
+/// A task called only from a scene's field default may become a proc there
+/// as the default's whole value (question 413), so D-TASK-NEVER-WAITS keeps
+/// its conversion; inside an expression it may not, so the conversion is
+/// withheld and the remedy names the move. The same holds for a test's
+/// statement and its expression (review rv240 F1 and F3).
+#[test]
+fn f1_a_task_called_from_a_scene_field_default_keeps_its_fix_whole_and_loses_it_inner() {
+    let whole = "palette p (white, lightgray, darkgray, black)\n\
+                 task arrive() -> u8 {\n  return 1\n}\n\
+                 scene S {\n  x: u8 = arrive()\n  loop { yield }\n}\nstart S\n";
+    let d = one(whole, "D-TASK-NEVER-WAITS");
+    assert!(!d.fixes.is_empty(), "{:?}", d.remedy);
+    let inner = "palette p (white, lightgray, darkgray, black)\n\
+                 task arrive() -> u8 {\n  return 1\n}\n\
+                 scene S {\n  x: u8 = arrive() + 1\n  loop { yield }\n}\nstart S\n";
+    let d = one(inner, "D-TASK-NEVER-WAITS");
+    assert!(
+        d.fixes.is_empty(),
+        "a conversion is offered: {:?}",
+        d.remedy
+    );
+    assert_eq!(
+        d.remedy.as_deref(),
+        Some(
+            "move the call out of the scene's field default, then declare it proc and call it without await"
+        )
+    );
+}
+
+/// A test still cannot await — the interpreter stops a test body that waits
+/// — so a proc whose only call is a test statement keeps no task conversion,
+/// whatever the call's position (review rv240 F3).
+#[test]
+fn f3_a_proc_called_only_from_a_test_keeps_no_task_fix() {
+    let src = "palette p (white, lightgray, darkgray, black)\n\
+               proc hurt() -> u8 {\n  wait 3\n  return 0\n}\n\
+               scene S {\n  loop { yield }\n}\n\
+               test T \"hurt\" in S {\n  let v = hurt()\n  expect v == 0\n}\nstart S\n";
+    let d = one(src, "D-PROC-WAITS");
+    assert!(d.fixes.is_empty(), "{:?}", d.remedy);
+    assert_eq!(d.remedy.as_deref(), Some("move the call out of the test"));
+}
+
 /// So the remedy must not say a test cannot draw, and the proc half
 /// (Revision 1377's "where every call of it can stand as a proc's") stands.
 #[test]
-#[ignore = "rv240 F3: a fn called only from a test is told a test cannot draw, though it can"]
 fn f3_a_fn_called_only_from_a_test_keeps_the_proc_half() {
     let src = format!(
         "{SHELL}fn label() -> u8 {{\n  text \"a\" at (0, 0) font talk\n  return 1\n}}\ntest T \"x\" in S {{\n  let v = label()\n  expect v == 1\n}}\n"
@@ -245,7 +287,6 @@ fn f2_a_later_bg_is_still_the_builtin_after_a_palette_named_bg_uppercase() {
 }
 
 #[test]
-#[ignore = "rv240 F2: W-PALETTE-NAME-BUILTIN claims a later read the kept name never takes"]
 fn f2_the_warning_does_not_claim_a_later_read_it_does_not_take() {
     let src = "palette Bg (white, lightgray, darkgray, black)\n\
                scene S {\n  wait 1\n}\nstart S\n";
@@ -263,7 +304,6 @@ fn f2_the_warning_does_not_claim_a_later_read_it_does_not_take() {
 /// letter (`a lowercase letter, then lowercase letters, digits or _`), and
 /// 09 says `ldh check` catches such a name first.
 #[test]
-#[ignore = "rv240 F4: D-PALETTE-NAME accepts a palette name with a leading underscore, which gbcli refuses"]
 fn f4_a_palette_name_must_start_with_a_letter() {
     let src = "palette _hero (white, lightgray, darkgray, black)\n\
                scene S {\n  bg.pal = _hero\n  wait 1\n}\nstart S\n";

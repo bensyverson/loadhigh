@@ -45,31 +45,30 @@ fn game(palette: &str) -> String {
 /// Every built-in a later read takes, one from each list `builtins.rs`
 /// keeps: `camera`, `held`, `pressed`, `released`, `it`, `line`, `ticks`
 /// and `loading` (the global-guarded), the values `value()` names (`bg`,
-/// `none`, `screen`, `oam`, `fixed`, `tear`, `lag`, `self`), the callables
+/// `screen`, `oam`, `fixed`, `tear`, `lag`, `self`), the callables
 /// (`abs`, `center`, `save`, `fade`, `min`) and a test observable
-/// (`show_at`).
+/// (`show_at`). `none` is here too, though its declaration is also
+/// D-RESERVED-NAME: that case is below, where the parse refuses it.
 #[test]
 fn a_palette_whose_lowercase_is_a_builtin_warns_and_compiles() {
     let names = [
-        "camera", "held", "pressed", "released", "it", "line", "ticks", "loading", "bg", "none",
-        "screen", "oam", "fixed", "tear", "lag", "self", "abs", "center", "save", "fade", "min",
-        "show_at",
+        "camera", "held", "pressed", "released", "it", "line", "ticks", "loading", "bg", "screen",
+        "oam", "fixed", "tear", "lag", "self", "abs", "center", "save", "fade", "min", "show_at",
     ];
     for name in names {
-        if name == "none" {
-            // `none` is reserved too, so only its capitalized spelling
-            // reaches the palette at all; that case is below.
-            continue;
-        }
         let (diags, accepted) = report(&game(name));
         assert!(accepted, "palette {name} is refused:\n{diags:#?}");
         assert_eq!(diags.len(), 1, "palette {name}:\n{diags:#?}");
         let w = &diags[0];
         assert_eq!(w.code.name(), BUILTIN, "palette {name}");
         assert_eq!(w.severity, Severity::Warning, "palette {name}");
+        // The message speaks of the declaration alone: a later read of the
+        // spelling is the read's own business, and for every one of these
+        // names but `line` (where the name is the built-in's spelling) a
+        // later lowercase read is the built-in, not the palette (rv240 F2).
         assert_eq!(
             w.message,
-            format!("palette {name} spells the built-in {name}; a later {name} reads the palette")
+            format!("palette {name} spells the built-in {name}")
         );
         assert_eq!(w.remedy.as_deref(), Some(REMEDY), "palette {name}");
         assert!(w.fixes.is_empty(), "palette {name} offers a fix");
@@ -79,7 +78,9 @@ fn a_palette_whose_lowercase_is_a_builtin_warns_and_compiles() {
 
 /// `palette Bg`: gbcli refuses the uppercase name, so D-PALETTE-NAME used
 /// to refuse it and rename it to `bg` — a built-in's spelling. It keeps
-/// its name and compiles, and the warning says which read it takes.
+/// its name and compiles. The warning says the name spells the built-in
+/// and claims no later read: `Bg` keeps its case, so `bg` is still the
+/// background (review rv240 F2).
 #[test]
 fn an_uppercase_builtin_name_warns_keeps_its_name_and_compiles() {
     let src = "palette Bg (white, lightgray, darkgray, black)\n\
@@ -91,10 +92,7 @@ fn an_uppercase_builtin_name_warns_keeps_its_name_and_compiles() {
     assert_eq!(diags.len(), 1, "{diags:#?}");
     let w = &diags[0];
     assert_eq!(w.code.name(), BUILTIN);
-    assert_eq!(
-        w.message,
-        "palette Bg spells the built-in bg; a later bg reads the palette"
-    );
+    assert_eq!(w.message, "palette Bg spells the built-in bg");
     assert_eq!(w.remedy.as_deref(), Some(REMEDY));
     assert!(w.fixes.is_empty(), "a rename is offered: {w:#?}");
     // And no D-PALETTE-NAME stands beside it: the name is kept.
@@ -109,15 +107,32 @@ fn a_reserved_and_builtin_spelling_warns_when_capitalized() {
     assert!(accepted, "{diags:#?}");
     let w = builtin_warnings(&diags);
     assert_eq!(w.len(), 1, "{diags:#?}");
-    assert_eq!(
-        w[0].message,
-        "palette None spells the built-in none; a later none reads the palette"
+    assert_eq!(w[0].message, "palette None spells the built-in none");
+}
+
+/// `palette none`: the parser reports D-RESERVED-NAME at the name, and the
+/// declaration pass still reaches the palette and warns — the skip this
+/// test replaces said only the capitalized spelling does, which is false.
+/// The warning claims no later read, which is right here: `none` is
+/// reserved, so a later `none` is the built-in's, never the palette's.
+#[test]
+fn a_reserved_builtin_spelling_reaches_the_warning_beside_the_parsers_error() {
+    let src = game("none");
+    let parses = [ldh_syntax::check("t.ldh", &src)];
+    assert!(
+        !parses[0].errors().is_empty(),
+        "the reserved name parsed:\n{src}"
     );
+    let diags = ldh_check::check(&parses).diagnostics;
+    let w = builtin_warnings(&diags);
+    assert_eq!(w.len(), 1, "{diags:#?}");
+    assert_eq!(w[0].message, "palette none spells the built-in none");
 }
 
 /// A hand-written `palette line` checks clean today; it now warns, and a
 /// raster band's `line` is still the use site's D-TYPE-MISMATCH. The
-/// warning is the declaration's, beside the read's own error.
+/// warning is the declaration's, beside the read's own error, and says only
+/// that the name spells the built-in (rv240 F2).
 #[test]
 fn a_hand_written_line_warns_and_a_bands_line_is_still_the_use_sites_error() {
     let src = "palette line (white, lightgray, darkgray, black)\n\
@@ -129,10 +144,7 @@ fn a_hand_written_line_warns_and_a_bands_line_is_still_the_use_sites_error() {
     assert!(!accepted, "the band's read is refused:\n{diags:#?}");
     let w = builtin_warnings(&diags);
     assert_eq!(w.len(), 1, "{diags:#?}");
-    assert_eq!(
-        w[0].message,
-        "palette line spells the built-in line; a later line reads the palette"
-    );
+    assert_eq!(w[0].message, "palette line spells the built-in line");
     assert!(
         diags
             .iter()

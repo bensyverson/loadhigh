@@ -115,10 +115,12 @@ const CUT_BODY_REMEDY: &str = "draw the text in a fixed font, or move it out of 
 /// Whether a `fn`'s every call can stand as a proc's: a statement or a
 /// whole right-hand side, outside a `fn` or a default, which a drawing
 /// proc would make impure (D-FN-IMPURE), and in a body at all — a call the
-/// pass holds no body for (strays.rs) cannot be seen to stand as a proc's,
-/// and a band and a top-level start refuse one (review rv237 F1).
+/// pass holds no body for (strays.rs) can stand as a proc's only where its
+/// place allows one (a test's statement or whole right-hand side, a scene's
+/// field default's whole value), and a band, a top-level start, a map index
+/// or a legend argument refuses one (reviews rv237 F1, rv240 F1 and F3).
 fn can_be_a_proc(cx: &Context<'_, '_>, body: &Body<'_>) -> bool {
-    cx.strays_of(body.name).next().is_none()
+    cx.strays_of(body.name).all(|s| s.proc_may_stand())
         && cx.calls_of(body.name).all(|(b, c)| {
             c.pos.proc_may_stand() && !matches!(b.kind, BodyKind::Fn | BodyKind::Default)
         })
@@ -137,9 +139,14 @@ fn return_remedy(cx: &Context<'_, '_>, body: &Body<'_>) -> String {
             shapes.push(shape);
         }
     }
-    // A call in no body cannot draw either (review rv237 F1).
-    for root in cx.strays_of(body.name) {
-        let shape = root.place().to_owned();
+    // A call in no body cannot draw where it stands, unless its place takes
+    // a whole statement or right-hand side (a test's or a field default's),
+    // which the proc half covers (review rv237 F1, rv240 F3).
+    for stray in cx.strays_of(body.name) {
+        if stray.proc_may_stand() {
+            continue;
+        }
+        let shape = stray.place().to_owned();
         if !shapes.contains(&shape) {
             shapes.push(shape);
         }

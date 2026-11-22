@@ -1,16 +1,25 @@
 //! Calls no body holds: a raster band's value, a top-level `var`'s or
-//! `let`'s start, a test statement, a scene's map index and a legend
-//! spawn's argument.
+//! `let`'s start, a test, a scene's map index, a legend spawn's argument
+//! and a scene's field default.
 //!
 //! `body.rs ▸ bodies` makes a body of a callable, an owner's script and a
-//! handler only, and `local.rs`'s walk reads a [`Body`](super::body::Body),
-//! so these calls are in no `Local` and in no `calls_by_callee` list. A
-//! rule that needs **every** call of a callable reads them here:
-//! D-VARIABLE-FONT-NO-WAIT's proc half (`fontwait.rs ▸ can_be_a_proc`), its
-//! proc remedy, and D-PROC-WAITS's (`proc_task.rs ▸
-//! calls_that_cannot_await`). None of these places may await or stand as a
-//! proc's, so a call there withholds each task fix and each half that
-//! depends on the call standing in a body (review rv237 F1).
+//! handler only, and `starts.rs ▸ collect` makes a `Default` body of an
+//! actor's field default and of a record's, payload's or parameter's
+//! default, never of a scene's field default, so these calls are in no
+//! `Local` and in no `calls_by_callee` list. A rule that needs **every**
+//! call of a callable reads them here: D-VARIABLE-FONT-NO-WAIT's proc half
+//! (`fontwait.rs ▸ can_be_a_proc`), its proc remedy, and D-PROC-WAITS's
+//! (`proc_task.rs ▸ calls_that_cannot_await`), and the fixes of
+//! D-TASK-NEVER-WAITS and D-FN-IMPURE (callables.rs).
+//!
+//! None of these places may await, so a call there withholds each task fix.
+//! Whether it may stand as a proc's depends on where in the place it
+//! stands: a test's statement or whole right-hand side, and a scene's field
+//! default as its whole value (question 413; `decl_calls.rs ▸
+//! stands_whole`), may hold one, and an expression in either may not
+//! (review rv240 F1 and F3). A band, a top-level `var`'s or `let`'s start,
+//! a scene's map index and a legend spawn's argument refuse one at any
+//! position (`decl_calls.rs`).
 //!
 //! The roots are the ones D-PROC-IN-EXPRESSION already judges where no body
 //! stands (`decl_calls.rs`), a test's statements, and a top-level `let`,
@@ -23,14 +32,14 @@ use ldh_syntax::ast::{Item, ItemKind, Node, Place};
 
 use super::calls::Callee;
 use super::names;
-use super::walk::preorder;
+use super::site::CallPos;
 use crate::decl_calls::scene_start_exprs;
 use crate::program::CheckedProgram;
 use crate::symbols::Def;
 
 /// Where a call no body holds stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Root {
+enum Root {
     /// A raster band's value.
     Band,
     /// A top-level `var`'s start.
@@ -43,38 +52,63 @@ pub(crate) enum Root {
     MapIndex,
     /// A map legend spawn's argument.
     Legend,
+    /// A scene's field default.
+    SceneField,
 }
 
-impl Root {
+/// A call no body holds: where it stands, and where in that place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Stray {
+    root: Root,
+    /// The call's position: whole where a proc may stand (a statement or a
+    /// whole right-hand side), inside an expression otherwise (site.rs ▸
+    /// CallPos).
+    pos: CallPos,
+}
+
+impl Stray {
+    /// Whether a proc may be called where the call stands: a test's
+    /// statement or whole right-hand side and a scene's field default's
+    /// whole value may hold one; every other place refuses one at any
+    /// position, and an expression in either refuses one.
+    pub(crate) fn proc_may_stand(self) -> bool {
+        matches!(self.root, Root::Test | Root::SceneField) && self.pos.proc_may_stand()
+    }
+
     /// How a diagnostic names it: `the call stands in …`.
     pub(crate) fn place(self) -> &'static str {
-        match self {
-            Root::Band => "a raster band",
-            Root::Global => "a top-level `var`'s start",
-            Root::Let => "a top-level `let`'s start",
-            Root::Test => "a test",
-            Root::MapIndex => "a scene's map index",
-            Root::Legend => "a legend spawn's argument",
+        match (self.root, self.proc_may_stand()) {
+            (Root::Band, _) => "a raster band",
+            (Root::Global, _) => "a top-level `var`'s start",
+            (Root::Let, _) => "a top-level `let`'s start",
+            // A test may draw, and its statement or whole right-hand side
+            // may be a proc's; only an expression in it may not (rv240 F3).
+            (Root::Test, true) => "a test",
+            (Root::Test, false) => "a test's expression",
+            (Root::MapIndex, _) => "a scene's map index",
+            (Root::Legend, _) => "a legend spawn's argument",
+            (Root::SceneField, _) => "a scene's field default",
         }
     }
 
     /// How a remedy names the move out of it.
     pub(crate) fn out_of(self) -> &'static str {
-        match self {
+        match self.root {
             Root::Band => "out of the raster band",
             Root::Global => "off a top-level `var`'s start",
             Root::Let => "off a top-level `let`'s start",
             Root::Test => "out of the test",
             Root::MapIndex => "out of the scene's map index",
             Root::Legend => "out of the legend spawn's argument",
+            Root::SceneField => "out of the scene's field default",
         }
     }
 }
 
-/// Each declared callable's calls that stand in no body, by name, each root
+/// Each declared callable's calls that stand in no body, by name, each shape
 /// once.
-pub(crate) fn by_callee<'a>(program: &CheckedProgram<'a>) -> HashMap<&'a str, Vec<Root>> {
-    let mut out: HashMap<&'a str, Vec<Root>> = HashMap::new();
+pub(crate) fn by_callee<'a>(program: &CheckedProgram<'a>) -> HashMap<&'a str, Vec<Stray>> {
+    let mut out: HashMap<&'a str, Vec<Stray>> = HashMap::new();
     for (file, parse) in program.files.iter().enumerate() {
         for item in parse.file().items() {
             let whole = || Node::new(item.syntax(), item.source_text());
@@ -101,6 +135,13 @@ pub(crate) fn by_callee<'a>(program: &CheckedProgram<'a>) -> HashMap<&'a str, Ve
                     for (_, e) in scene_start_exprs(&item) {
                         walk(program, file, root, e, &mut out);
                     }
+                    if item.kind == ItemKind::Scene {
+                        for f in item.fields() {
+                            if let Some(d) = f.default() {
+                                walk(program, file, Root::SceneField, d.syntax(), &mut out);
+                            }
+                        }
+                    }
                 }
                 _ => {}
             }
@@ -114,33 +155,60 @@ fn start<'a>(item: &Item<'a>) -> Option<Node<'a>> {
     item.binding()?.init().map(|e| e.syntax())
 }
 
-/// Records each call in `expr` that names a declared callable, at `root`.
+/// Records each call in `expr` that names a declared callable, at `root`,
+/// with the position it stands in.
 fn walk<'a>(
     program: &CheckedProgram<'a>,
     file: usize,
     root: Root,
     expr: Node<'a>,
-    out: &mut HashMap<&'a str, Vec<Root>>,
+    out: &mut HashMap<&'a str, Vec<Stray>>,
 ) {
-    for n in preorder(expr, |_| true) {
-        let Some((name, at)) = callee_of(n) else {
-            continue;
-        };
-        // Only the program's own callables are keyed by a bare name; a
-        // std module's member is keyed by its qualified name.
-        if !program.symbols.callables.contains_key(name) {
-            continue;
+    // The node, the position of the expression it is, and whether it heads
+    // the chain left of a `??` (local_chain.rs ▸ coalesce).
+    let mut stack: Vec<(Node<'a>, CallPos, bool)> = vec![(expr, CallPos::Whole, false)];
+    while let Some((n, pos, head)) = stack.pop() {
+        if let Some((name, at)) = callee_of(n)
+            // Only the program's own callables are keyed by a bare name; a
+            // std module's member is keyed by its qualified name.
+            && program.symbols.callables.contains_key(name)
+            && matches!(
+                names::callee_of(program, file, at, name),
+                Callee::User(Def::Fn | Def::Proc | Def::Task)
+            )
+        {
+            let stray = Stray { root, pos };
+            let seen = out.entry(name).or_default();
+            if !seen.contains(&stray) {
+                seen.push(stray);
+            }
         }
-        if !matches!(
-            names::callee_of(program, file, at, name),
-            Callee::User(Def::Fn | Def::Proc | Def::Task)
-        ) {
-            continue;
+        let at = stack.len();
+        let last = n.children().count().saturating_sub(1);
+        for (i, c) in n.children().enumerate() {
+            let (p, h) = match n.kind() {
+                // A block's statements, and a `let`'s or `var`'s value,
+                // stand whole; an assignment's right-hand side does and
+                // its place does not (local.rs ▸ visit).
+                NodeKind::Block | NodeKind::TestBlock => (CallPos::Whole, false),
+                NodeKind::LetStmt | NodeKind::VarStmt => (CallPos::Whole, false),
+                NodeKind::Assign if c.kind() != NodeKind::Place => (CallPos::Whole, false),
+                // The head of a whole expression's `??` chain is that
+                // expression's position (local_chain.rs; `stands_whole`).
+                NodeKind::CoalesceExpr if i == 0 && pos == CallPos::Whole => (CallPos::Whole, true),
+                NodeKind::FieldExpr | NodeKind::OptFieldExpr | NodeKind::IndexExpr
+                    if i == 0 && head =>
+                {
+                    (CallPos::Whole, true)
+                }
+                // A match arm's whole expression stands as a statement for a
+                // proc (rulings ▸ Twenty-sixth round 8).
+                NodeKind::Arm if i == last && i > 0 => (CallPos::Whole, false),
+                _ => (CallPos::Inner, false),
+            };
+            stack.push((c, p, h));
         }
-        let roots = out.entry(name).or_default();
-        if !roots.contains(&root) {
-            roots.push(root);
-        }
+        stack[at..].reverse();
     }
 }
 

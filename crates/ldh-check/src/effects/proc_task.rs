@@ -10,7 +10,7 @@ use super::body::Body;
 use super::callables::Context;
 use super::local::Local;
 use super::site::CallPos;
-use super::strays::Root;
+use super::strays;
 
 /// Why `await` cannot stand at one of a callable's calls, so making the
 /// callable a task would move the refusal rather than clear it.
@@ -25,9 +25,9 @@ pub(crate) enum NoAwait {
     /// The call stands in a cut body.
     CutBody,
     /// The call stands in no body at all (strays.rs): a raster band, a
-    /// top-level `var`'s or `let`'s start, a test statement, a scene's map
-    /// index or a legend spawn's argument. None may await.
-    Outside(Root),
+    /// top-level `var`'s or `let`'s start, a test, a scene's map index, a
+    /// legend spawn's argument or a scene's field default. None may await.
+    Outside(strays::Stray),
 }
 
 /// Why `await` cannot stand at each call of `body`'s callable, in call
@@ -49,9 +49,11 @@ pub(crate) fn calls_that_cannot_await(ctx: &Context<'_, '_>, body: &Body<'_>) ->
         }
     }
     // Calls the pass holds no body for are in no list above, and none of
-    // their places may await either (review rv237 F1).
-    for root in ctx.strays_of(body.name) {
-        let why = NoAwait::Outside(root);
+    // their places may await either (review rv237 F1): a test cannot await,
+    // and neither can a scene's field default, whatever the call's position
+    // there (review rv240 F1 and F3).
+    for stray in ctx.strays_of(body.name) {
+        let why = NoAwait::Outside(stray);
         if !out.contains(&why) {
             out.push(why);
         }
@@ -73,7 +75,7 @@ pub(crate) fn proc_remedy(name: &str, reasons: &[NoAwait], font: bool) -> String
             NoAwait::CutBody => "out of the cut body",
             NoAwait::Expression => "to a statement of its own",
             NoAwait::CannotWait => "to a task, a script or a handler",
-            NoAwait::Outside(root) => root.out_of(),
+            NoAwait::Outside(stray) => stray.out_of(),
         };
         if !moves.contains(&why) {
             moves.push(why);

@@ -34,11 +34,11 @@ pub(crate) struct Context<'c, 'a> {
     /// The fns that write a place the facts cannot name (reach.rs).
     pub unplaced_fns: HashSet<&'a str>,
     /// Each declared callable's calls that stand in no body — a raster
-    /// band, a top-level `var`'s or `let`'s start, a test statement, a
-    /// scene's map index or a legend spawn's argument — with each root
-    /// once (strays.rs). The call list below holds no body's only, so a
-    /// rule that needs every call of a callable reads these too.
-    pub strays: HashMap<&'a str, Vec<strays::Root>>,
+    /// band, a top-level `var`'s or `let`'s start, a test, a scene's map
+    /// index, a legend spawn's argument or a scene's field default — with
+    /// each shape once (strays.rs). The call list below holds no body's
+    /// only, so a rule that needs every call of a callable reads these too.
+    pub strays: HashMap<&'a str, Vec<strays::Stray>>,
 }
 
 /// Every call of a declared callable, by callee, from one pass over the
@@ -110,7 +110,7 @@ impl<'a> Context<'_, 'a> {
 
     /// Where each call of callable `name` that stands in no body is
     /// (strays.rs), which `calls_of` cannot see.
-    pub(super) fn strays_of(&self, name: &str) -> impl Iterator<Item = strays::Root> {
+    pub(super) fn strays_of(&self, name: &str) -> impl Iterator<Item = strays::Stray> {
         self.strays.get(name).into_iter().flatten().copied()
     }
 }
@@ -200,19 +200,20 @@ fn name_range(b: &Body<'_>) -> (usize, usize) {
 fn task_never_waits(ctx: &Context<'_, '_>, body: &Body<'_>) -> Diagnostic {
     let (start, end) = body.head;
     let mut d = body.diagnostic(Code::TaskNeverWaits, start, end, &[("task", body.name)]);
-    if let Some(root) = ctx.strays_of(body.name).next() {
-        // A call no body holds (strays.rs) cannot stand as a proc's: the
-        // conversion would introduce D-PROC-IN-EXPRESSION there (leaf
-        // `yBwCvW`), so the remedy asks for the move instead and no fix
-        // is offered.
+    if let Some(stray) = ctx.strays_of(body.name).find(|s| !s.proc_may_stand()) {
+        // A call no body holds where a proc cannot stand (strays.rs) makes
+        // the conversion introduce D-PROC-IN-EXPRESSION there (leaf
+        // `yBwCvW`), so the remedy asks for the move instead and no fix is
+        // offered. A test's statement or a scene's field default's whole
+        // value may hold a proc, so it withholds nothing (review rv240).
         d.message.push_str(&format!(
             "; not fixable: {}() is called in {}",
             body.name,
-            root.place()
+            stray.place()
         ));
         return d.with_remedy(format!(
             "move the call {}, then declare it proc and call it without await",
-            root.out_of()
+            stray.out_of()
         ));
     }
     d = d
@@ -325,17 +326,18 @@ fn fn_impure(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Optio
     let inner = ctx
         .calls_of(body.name)
         .find(|(_, c)| !c.pos.proc_may_stand());
-    // A call no body holds (strays.rs) stands in a band, a top-level
-    // start, a test, a map index or a legend argument, where a proc call
-    // cannot (D-PROC-IN-EXPRESSION): the conversion is withheld and the
-    // remedy asks for the move (leaf `yBwCvW`).
-    if let Some(root) = ctx.strays_of(body.name).next() {
+    // A call no body holds (strays.rs) stands where a proc cannot: a band,
+    // a top-level start, a map index or a legend argument, or an
+    // expression in a test or a scene's field default. The conversion is
+    // withheld and the remedy asks for the move (leaf `yBwCvW`; review
+    // rv240 F1 and F3).
+    if let Some(stray) = ctx.strays_of(body.name).find(|s| !s.proc_may_stand()) {
         d.message.push_str(&format!(
             "; not fixable: {0}() is called in {1}",
             body.name,
-            root.place()
+            stray.place()
         ));
-        let mut remedy = format!("move the call {}", root.out_of());
+        let mut remedy = format!("move the call {}", stray.out_of());
         if !body.returns {
             remedy.push_str(", then make it a proc; it has no result, so call it as a statement");
         } else {

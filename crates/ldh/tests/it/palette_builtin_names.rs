@@ -21,7 +21,7 @@ scene Play {
 start Play
 ";
 
-const WARNING: &str = "g.ldh:2:9 in palette Bg: warning[W-PALETTE-NAME-BUILTIN]: palette Bg spells the built-in bg; a later bg reads the palette\n  remedy: rename it to a name that is no built-in";
+const WARNING: &str = "g.ldh:2:9 in palette Bg: warning[W-PALETTE-NAME-BUILTIN]: palette Bg spells the built-in bg\n  remedy: rename it to a name that is no built-in";
 
 fn scratch(name: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))

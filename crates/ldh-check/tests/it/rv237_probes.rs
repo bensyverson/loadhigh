@@ -320,15 +320,47 @@ fn f1_a_fn_called_only_from_a_top_level_let_keeps_a_remedy_the_let_can_follow() 
     assert!(remedy.contains("`let`'s start"), "{remedy}");
 }
 
+/// A test can draw, and its statement or whole right-hand side may hold a
+/// proc (review rv240 F3, which corrects the shape this probe first pinned:
+/// `let v = label()` keeps the proc half). An expression in a test may not,
+/// so `expect label() == 1` withholds it, and the return half names the
+/// test's expression rather than claiming a test cannot draw.
 #[test]
-fn f1_a_fn_called_only_from_a_test_keeps_a_remedy_the_test_can_follow() {
-    let src = format!(
-        "{LABEL}{SCENE}test T \"the label\" in S {{\n  let v = label()\n  expect v == 1\n}}\n"
-    );
+fn f1_a_fn_called_only_from_a_test_expression_keeps_a_remedy_the_test_can_follow() {
+    let src = format!("{LABEL}{SCENE}test T \"the label\" in S {{\n  expect label() == 1\n}}\n");
     let d = one(&src, "D-VARIABLE-FONT-NO-WAIT");
     let remedy = d.remedy.as_deref().unwrap_or("");
     assert!(!remedy.contains("make it a proc"), "{remedy}");
-    assert!(remedy.contains("a test,"), "{remedy}");
+    assert!(remedy.contains("a test's expression"), "{remedy}");
+}
+
+/// A scene's field default holds a call no body does, and it can never
+/// await, so a proc's task fix is withheld and the remedy names the move
+/// (review rv240 F1).
+#[test]
+fn f1_a_proc_called_only_from_a_scene_field_default_keeps_a_remedy_the_field_can_follow() {
+    let src = "palette p (white, lightgray, darkgray, black)\n\
+               proc pick() -> u8 {\n  wait 3\n  return 0\n}\n\
+               scene S {\n  x: u8 = pick()\n  loop { yield }\n}\nstart S\n";
+    let d = one(src, "D-PROC-WAITS");
+    let remedy = d.remedy.as_deref().unwrap_or("");
+    assert!(!remedy.contains("call it with await"), "{remedy}");
+    assert!(
+        remedy.contains("out of the scene's field default"),
+        "{remedy}"
+    );
+}
+
+/// The proc half may stand as a field default's whole value (question 413),
+/// so a `fn` keeps it there; inside a larger expression it may not, and the
+/// return half names the default (review rv240 F1).
+#[test]
+fn f1_a_fn_called_from_a_scene_field_defaults_expression_keeps_the_return_half() {
+    let src = format!("{LABEL}scene S {{\n  x: u8 = label() + 1\n  loop {{ yield }}\n}}\n");
+    let d = one(&src, "D-VARIABLE-FONT-NO-WAIT");
+    let remedy = d.remedy.as_deref().unwrap_or("");
+    assert!(!remedy.contains("make it a proc"), "{remedy}");
+    assert!(remedy.contains("a scene's field default"), "{remedy}");
 }
 
 #[test]
@@ -401,6 +433,15 @@ fn f1_the_proc_band_remedys_move_then_task_clears_it() {
 #[test]
 fn f2_the_cut_body_remedy_applied_clears_it() {
     let fixed = "var m: u8 = 0\ntask hurt() {\n  wait 3\n}\nscene S {\n  cut {\n    m = 1\n  }\n  await hurt()\n  loop { yield }\n}\n";
+    clean(fixed);
+}
+
+/// F1's scene-field-default remedy applied: the field's default becomes a
+/// constant and the call moves into the script, where the next check's task
+/// fix can be followed.
+#[test]
+fn f1_the_scene_field_default_remedy_applied_clears_it() {
+    let fixed = "palette p (white, lightgray, darkgray, black)\ntask pick() -> u8 {\n  wait 3\n  return 0\n}\nscene S {\n  x: u8 = 0\n  x = await pick()\n  loop { yield }\n}\nstart S\n";
     clean(fixed);
 }
 
