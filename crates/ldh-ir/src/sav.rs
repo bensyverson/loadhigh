@@ -143,8 +143,10 @@ pub const BLANK_GLYPH: char = '\u{0}';
 /// character the build numbers is always one of these (its texts show it,
 /// or a hole writes it: `ldh-lower/tests/it/save_glyphs.rs` holds the two
 /// lists to that); a named glyph has no character and no entry, so a
-/// record of one restores as [`BLANK_GLYPH`] in the interpreter while the
-/// ROM's table draws it (reported, not fixed here).
+/// record of one restores as [`BLANK_GLYPH`] in the interpreter — no build
+/// numbers one, since every text path's lowering refuses it by name
+/// (`ldh-lower text_store.rs ▸ glyph_chars`), so the blank is the
+/// interpreter's alone (leaf `gkIazN`'s gap: its code→glyph map).
 pub fn save_glyphs(p: &Program) -> Vec<char> {
     let mut walk = TextGlyphs::default();
     for g in &p.globals {
@@ -176,6 +178,11 @@ pub fn save_glyphs(p: &Program) -> Vec<char> {
         }
     }
     for s in &p.scenes {
+        for f in &s.fields {
+            if let Some(d) = &f.default {
+                walk.expr(d);
+            }
+        }
         walk.block(&s.script.block);
         for h in &s.handlers {
             if let Some(w) = &h.when {
@@ -185,6 +192,14 @@ pub fn save_glyphs(p: &Program) -> Vec<char> {
         }
     }
     for k in &p.kinds {
+        // A kind's and a scene's field defaults are texts the lowering
+        // numbers and cannot fold (ldh-lower field_defaults.rs), so the
+        // table holds their glyphs (review rv234 F1).
+        for f in &k.fields {
+            if let Some(d) = &f.decl.default {
+                walk.expr(d);
+            }
+        }
         walk.block(&k.script.block);
         for h in &k.handlers {
             if let Some(w) = &h.when {

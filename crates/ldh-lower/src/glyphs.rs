@@ -120,7 +120,7 @@ pub(crate) fn number(
                 | DescPiece::CopyInt { .. }
         )
     }) {
-        for c in ('0'..='9').chain(['-', '.', '+', ' ']) {
+        for c in HOLE_GLYPHS {
             count.entry(c).or_default();
         }
     }

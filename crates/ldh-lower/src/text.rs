@@ -11,7 +11,7 @@ use std::collections::{BTreeSet, HashMap};
 use ldh_ir::ast::{
     self, Arg, AssetData, AssetId, ExprKind, FontWidth, Layer, Origin, TemplatePart,
 };
-use ldh_ir::lir::{Compare, Cond, Op, Operand, Term, TextPiece};
+use ldh_ir::lir::{Compare, Cond, HOLE_GLYPHS, Op, Operand, Term, TextPiece};
 use ldh_tables::Scalar;
 
 use crate::LowerError;
@@ -460,7 +460,7 @@ impl Lower<'_> {
                     }
                 }
                 TextPiece::Fixed { .. } | TextPiece::Int { .. } => {
-                    shows.extend(('0'..='9').chain(['-', '.', '+', ' ']));
+                    shows.extend(HOLE_GLYPHS);
                 }
                 TextPiece::Lit(_) | TextPiece::Name { .. } | TextPiece::Remap { .. } => {}
             }

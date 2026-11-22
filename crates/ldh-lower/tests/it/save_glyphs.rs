@@ -58,6 +58,39 @@ fn the_save_tables_glyphs_are_every_hosts() {
     }
 }
 
+/// A kind's and a scene's field default are texts the lowering numbers and
+/// does not fold (`field_defaults.rs`), so the table holds their glyphs and
+/// every host must hand them (review rv234 F1). The kind must be spawned
+/// for its defaults to be lowered at all.
+#[test]
+fn a_field_defaults_glyphs_are_hosts_glyphs() {
+    const DEFAULTS: &str = r#"game SaveDefaults { target: dmg, edition: 1, sram: 8192 }
+actor P 8x8 {
+  label: text = "K"
+}
+var t: text = "A" saved
+scene S {
+  tag: text = "S"
+  clear(bg)
+  text t at (0, 0)
+  text tag at (0, 1)
+  spawn P
+  save(0)
+  wait 1
+}
+start S
+"#;
+    holds("save-defaults", DEFAULTS);
+    let (table, host) = lists("save-defaults", DEFAULTS);
+    for c in ['K', 'S'] {
+        assert!(
+            table.contains(&c),
+            "the table numbers the field default's {c:?}: {table:?}"
+        );
+        assert!(host.contains(&c), "and every host hands it, not {host:?}");
+    }
+}
+
 /// The glyphs no literal spells: a `u8` hole's digits, a `clear`'s space,
 /// and a saved astral glyph, whose code is a Private Use one. The walk must
 /// find every one the lowering numbers.
