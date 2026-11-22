@@ -11,6 +11,7 @@ mod rv234_probes;
 mod rv237_probes;
 mod rv240_probes;
 mod rv242_probes;
+mod rv245_probes;
 mod stray_conversions;
 mod support;
 mod test_proc_calls;

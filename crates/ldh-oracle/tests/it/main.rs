@@ -156,6 +156,7 @@ mod rv239_probes;
 mod rv241_probes;
 mod rv243_probes;
 mod rv244_probes;
+mod rv245_probes;
 
 mod every_waits;
 mod more_blank;
