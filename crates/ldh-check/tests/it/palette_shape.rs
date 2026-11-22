@@ -215,7 +215,8 @@ fn a_gray_beside_its_spelling_warns_only_where_its_shade_is_fixed() {
 /// A `shade` pin moves a hex entry alone — a gray is its shade whatever
 /// gbcli answered for its color (`byte_of`) — so a pin that moves the
 /// spelling away from the gray's shade silences the warning, and one that
-/// keeps it agrees.
+/// keeps it agrees. (`darkgray`: the pin must land on a shade no entry
+/// holds, or it makes a collision of its own, as the tests below show.)
 #[test]
 fn a_pin_that_moves_a_spelling_silences_the_warning() {
     let warned = |src: &str| -> Vec<String> {
@@ -225,10 +226,119 @@ fn a_pin_that_moves_a_spelling_silences_the_warning() {
             .map(|d| d.message.clone())
             .collect()
     };
-    let src = "palette p (white, #fff, lightgray, black)\nshade #fff black\n";
+    let src = "palette p (white, #fff, lightgray, black)\nshade #fff darkgray\n";
     assert_eq!(warned(src), Vec::<String>::new(), "{src}");
     let src = "palette p (white, #fff, lightgray, black)\nshade #fff white\n";
     assert_eq!(warned(src).len(), 1, "{src}");
+}
+
+/// The warning's rendered line where a pin decided the collision: both
+/// build the pin's shade, and the words name it.
+fn pinned_merge(
+    line: u32,
+    col: u32,
+    end: u32,
+    name: &str,
+    a: &str,
+    b: &str,
+    pin: (u8, &str),
+) -> String {
+    let (shade, pin) = pin;
+    format!(
+        "{line}:{col}-{end} W-PALETTE-COLORS-MERGE palette {name}: {a} and {b} \
+both build shade {shade}, which shade {pin} pins | \
+make the two colors differ in some channel's top 5 bits, or drop one"
+    )
+}
+
+fn warned(src: &str) -> Vec<String> {
+    diags(src)
+        .iter()
+        .filter(|d| d.code == ldh_diag::Code::PaletteColorsMerge)
+        .map(|d| d.message.clone())
+        .collect()
+}
+
+/// A pin holds a hex entry to a shade, so a gray of that shade and the
+/// pinned entry must build as one shade whatever rule gbcli picked for the
+/// hex color (review rv231 F3): `palette p (white, lightgray, #aaaaaa,
+/// black)` over bright art builds entries `[0, 1, 1, 3]`.
+#[test]
+fn a_pin_that_puts_a_spelling_on_a_grays_shade_warns() {
+    let src = "palette p (white, lightgray, #aaaaaa, black)\nshade #aaaaaa lightgray\n";
+    assert_eq!(
+        shown(src),
+        vec![pinned_merge(
+            1,
+            30,
+            37,
+            "p",
+            "lightgray",
+            "#aaaaaa",
+            (1, "#aaaaaa")
+        )],
+        "{src}"
+    );
+}
+
+/// Two hex colors of different RGB555 pinned to one shade must build as
+/// one shade (review rv231 F3): the pins, not a shared color, make the
+/// collision.
+#[test]
+fn two_hex_colors_pinned_to_one_shade_warn() {
+    let src = "palette p (#f00, #0f0, lightgray, black)\nshade #f00 white\nshade #0f0 white\n";
+    assert_eq!(
+        shown(src),
+        vec![pinned_merge(1, 18, 22, "p", "#f00", "#0f0", (0, "#0f0"))],
+        "{src}"
+    );
+}
+
+/// A pin moving white's spelling onto black silences the white pair and
+/// makes the spelling collide with the `black` entry (review rv231 F3):
+/// the warning is at the later entry, naming the pinned spelling.
+#[test]
+fn a_spelling_pinned_onto_a_gray_of_that_shade_warns_at_the_gray() {
+    let src = "palette p (white, #ffffff, lightgray, black)\nshade #ffffff black\n";
+    assert_eq!(
+        shown(src),
+        vec![pinned_merge(
+            1,
+            39,
+            44,
+            "p",
+            "#ffffff",
+            "black",
+            (3, "#ffffff")
+        )],
+        "{src}"
+    );
+}
+
+/// The pin's shade is known for any hex color, not just a gray's spelling,
+/// so a hex entry pinned to a gray's shade collides with that gray.
+#[test]
+fn a_pin_can_put_a_hex_of_another_color_on_a_grays_shade() {
+    let src = "palette p (white, #f00, lightgray, black)\nshade #f00 white\n";
+    assert_eq!(
+        shown(src),
+        vec![pinned_merge(1, 19, 23, "p", "white", "#f00", (0, "#f00"))],
+        "{src}"
+    );
+}
+
+/// Pins that keep two entries on different shades warn nothing, and a
+/// pinned hex on a shade no entry holds collides with none. An unpinned
+/// hex color's shade stays gbcli's to choose, so its pair with a gray is
+/// silent as before.
+#[test]
+fn pins_that_keep_the_shades_apart_warn_nothing() {
+    let src = "palette p (#f00, #0f0, lightgray, black)\nshade #f00 white\nshade #0f0 darkgray\n";
+    assert_eq!(warned(src), Vec::<String>::new(), "{src}");
+    let src = "palette p (white, #f00, lightgray, black)\nshade #f00 darkgray\n";
+    assert_eq!(warned(src), Vec::<String>::new(), "{src}");
+    let src = "palette p (white, lightgray, #aaaaaa, black)\n";
+    assert_eq!(warned(src), Vec::<String>::new(), "{src}");
 }
 
 /// Colors that differ in some channel's top 5 bits warn nothing; a

@@ -969,7 +969,9 @@ catalog! {
     PaletteColorsMerge = "W-PALETTE-COLORS-MERGE", Never,
         "palette {palette}: {a} and {b} are one color in RGB555, which keeps each channel's top 5 bits",
         "make the two colors differ in some channel's top 5 bits, or drop one",
-        [("palette", "sea"), ("a", "#10a810"), ("b", "#13af14")];
+        [("palette", "sea"), ("a", "#10a810"), ("b", "#13af14")],
+        also "palette {palette}: {a} and {b} both build shade {shade}, which shade {pin} pins",
+        [("palette", "p"), ("a", "lightgray"), ("b", "#aaaaaa"), ("shade", "1"), ("pin", "#aaaaaa")];
     SceneInheritsScreen = "W-SCENE-INHERITS-SCREEN", Never,
         "scene {scene} has no map and writes no background in its first tick, so it shows what the previous scene left",
         "declare its map, draw in its first tick, or clear(bg) if a blank screen is meant",

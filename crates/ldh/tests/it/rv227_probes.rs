@@ -344,7 +344,7 @@ fn rv232_a_palette_only_game_lists_its_hex_entries() {
     };
     let dir = scratch("f2-only-hex");
     let src = "game G { target: dmg, edition: 1 }
-palette hexed (white, #ff8800, darkgray, black)
+palette hexed (#f00, #ff8800, #0f0, #00f)
 scene S {
   bg.pal = hexed
   wait 1
@@ -530,7 +530,7 @@ fn rv227_a_pin_wins_under_every_rule() {
     let game = |pin: Option<&str>| {
         format!(
             "game G {{ target: dmg, edition: 1 }}
-{etc}palette p (white, #ff8800, darkgray, black)
+{etc}palette p (#f00, #ff8800, #0f0, #00f)
 picture pic 8x8 from \"pic.pixels\"
 scene S {{
   wait 1

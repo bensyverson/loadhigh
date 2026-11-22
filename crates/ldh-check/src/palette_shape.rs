@@ -13,16 +13,16 @@
 //!
 //! A DMG palette's entries are shades, not colors (ldh-assets
 //! shade_table.rs ▸ `byte_of`): a gray entry is its named shade whatever
-//! gbcli's rule, and a hex entry takes the project's rule, which the
-//! checker never sees — gbcli chooses it at the build from the art. So a
-//! collision in RGB555 is one shade only where every rule must agree on
-//! it: two hex colors with one RGB555 take one rule's one answer, the same
-//! gray twice is one shade, and a gray beside a hex spelling of its color
-//! is one shade where the gray's shade is fixed under every rule, white
-//! (0) and black (3), and no `shade` pin moves the spelling. Anything else
-//! is silent, even two colors this build happens to draw alike: the
-//! checker cannot know the rule, and a warning must not claim what the
-//! byte need not show (review rv225 F5).
+//! gbcli's rule, and a hex entry is its `shade` pin's shade where one names
+//! its color, else gbcli's answer, which the checker never sees. So the
+//! check compares the shades the built byte will show where they are known:
+//! a gray's shade, a pin's shade, and two entries of one RGB555, whose
+//! colors any rule shades alike. Two entries whose known shades agree warn
+//! at the later one, the first named; where a pin decided it, the words
+//! name the pin's shade too. A hex color's shade that neither a pin nor
+//! white's or black's fixed end names is gbcli's to choose, and the pair is
+//! silent: a warning must not claim what the byte need not show (08
+//! Revision 1364 and 1376).
 
 use std::collections::HashMap;
 
@@ -31,7 +31,7 @@ use ldh_ir::ast::PaletteColor;
 use ldh_syntax::ast::{ItemKind, Node};
 use ldh_syntax::{Parse, TokenKind};
 
-use crate::shade_pins::pinned_shades;
+use crate::shade_pins::{Pin, pinned_shades};
 
 /// The colors a palette names.
 const COUNT: usize = 4;
@@ -104,51 +104,117 @@ pub(crate) fn check(files: &[Parse]) -> Vec<Diagnostic> {
 
 /// W-PALETTE-COLORS-MERGE for each color in `spelled` an earlier one must
 /// build as one shade with, at that color, both spellings named.
-fn merged(
+fn merged<'a>(
     name: &str,
     label: &str,
     spelled: &[(PaletteColor, &str, ldh_diag::Span)],
-    pins: &HashMap<[u8; 3], u8>,
+    pins: &HashMap<[u8; 3], Pin<'a>>,
 ) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     for (i, (color, text, span)) in spelled.iter().enumerate() {
-        let Some((_, first, _)) = spelled[..i]
+        let Some((first, collision)) = spelled[..i]
             .iter()
-            .find(|(earlier, _, _)| one_shade(*earlier, *color, pins))
+            .find_map(|(earlier, first, _)| collision(*earlier, *color, pins).map(|c| (*first, c)))
         else {
             continue;
         };
-        let d = Diagnostic::from_catalog(
-            Code::PaletteColorsMerge,
-            span.clone(),
-            &[("palette", name), ("a", first), ("b", text)],
-        );
-        out.push(d.expect("08's template").with_item(label.to_owned()));
+        let d = match collision {
+            Collision::OneColor => Diagnostic::from_catalog(
+                Code::PaletteColorsMerge,
+                span.clone(),
+                &[("palette", name), ("a", first), ("b", text)],
+            ),
+            Collision::Pinned { shade, pin } => Diagnostic::from_catalog_also(
+                Code::PaletteColorsMerge,
+                span.clone(),
+                &[
+                    ("palette", name),
+                    ("a", first),
+                    ("b", text),
+                    ("shade", &shade.to_string()),
+                    ("pin", pin),
+                ],
+            ),
+        };
+        out.push(d.expect("08's templates").with_item(label.to_owned()));
     }
     out
 }
 
+/// Why two entries must build as one shade, and how the warning says it.
+enum Collision<'a> {
+    /// One color in RGB555, which every rule answers alike: the first
+    /// wording.
+    OneColor,
+    /// A `shade` pin holds one entry to the other's shade: the second
+    /// wording, with the pin's shade and the pin's own spelling.
+    Pinned { shade: u8, pin: &'a str },
+}
+
 /// Whether `a` and `b`, two entries of one DMG palette, must build as one
-/// shade under every rule gbcli may choose — the only collision the
-/// warning can know (module doc).
-fn one_shade(a: PaletteColor, b: PaletteColor, pins: &HashMap<[u8; 3], u8>) -> bool {
+/// shade (module doc): one RGB555 is one shade for two hex colors; two
+/// grays of one shade are one; a gray and a hex entry are one where the
+/// hex entry's known shade is the gray's.
+fn collision<'a>(
+    a: PaletteColor,
+    b: PaletteColor,
+    pins: &HashMap<[u8; 3], Pin<'a>>,
+) -> Option<Collision<'a>> {
     match (a, b) {
-        (PaletteColor::Rgb(_), PaletteColor::Rgb(_)) => a.rgb555() == b.rgb555(),
-        (PaletteColor::Gray(x), PaletteColor::Gray(y)) => x == y,
-        (PaletteColor::Gray(g), PaletteColor::Rgb(rgb))
-        | (PaletteColor::Rgb(rgb), PaletteColor::Gray(g)) => fixed_gray(g, rgb, pins),
+        (PaletteColor::Rgb(_), PaletteColor::Rgb(_)) => {
+            if a.rgb555() == b.rgb555() {
+                return Some(Collision::OneColor);
+            }
+            let (shade, a_pin) = known_hex(a.rgb555(), pins)?;
+            let (other, b_pin) = known_hex(b.rgb555(), pins)?;
+            if shade != other {
+                return None;
+            }
+            // Different RGB555 and one known shade: a pin named it, and the
+            // later entry's pin is the one the warning stands on.
+            Some(Collision::Pinned {
+                shade,
+                pin: b_pin.or(a_pin)?,
+            })
+        }
+        (PaletteColor::Gray(x), PaletteColor::Gray(y)) => (x == y).then_some(Collision::OneColor),
+        (PaletteColor::Gray(g), PaletteColor::Rgb(_)) => gray_hex(g, b, pins),
+        (PaletteColor::Rgb(_), PaletteColor::Gray(g)) => gray_hex(g, a, pins),
     }
 }
 
-/// A gray and a hex spelling of its color, where the gray's shade is white
-/// or black: no rule gbcli applies to an ldh project moves either — known
-/// maps them to the ends of its four, stretched puts white at 0 and black
-/// at 3 by lightness, and nearest at the ends of the scale — so the pair
-/// builds as one shade unless a `shade` pin moves the spelling (a palette
-/// gray is its shade whatever gbcli answered for its color).
-fn fixed_gray(g: u8, rgb: [u8; 3], pins: &HashMap<[u8; 3], u8>) -> bool {
-    let (gray, hex) = (PaletteColor::Gray(g), PaletteColor::Rgb(rgb));
-    matches!(g, 0 | 3)
-        && gray.rgb555() == hex.rgb555()
-        && pins.get(&hex.rgb555()).is_none_or(|&shade| shade == g)
+/// A gray and a hex entry: one shade where the hex entry's shade is known
+/// and is the gray's. White or black spelled in hex collide with their own
+/// grays whatever rule, so a pin that agrees does not change the wording;
+/// any other pair needs the pin's shade, so the pin decided it.
+fn gray_hex<'a>(
+    g: u8,
+    hex: PaletteColor,
+    pins: &HashMap<[u8; 3], Pin<'a>>,
+) -> Option<Collision<'a>> {
+    let (shade, pin) = known_hex(hex.rgb555(), pins)?;
+    if shade != g {
+        return None;
+    }
+    if PaletteColor::Gray(g).rgb555() == hex.rgb555() && matches!(g, 0 | 3) {
+        return Some(Collision::OneColor);
+    }
+    Some(Collision::Pinned {
+        shade: g,
+        pin: pin?,
+    })
+}
+
+/// The shade a hex entry of `id` must build as where the checker knows it:
+/// its `shade` pin's, with the pin as written, or white's or black's, which
+/// every rule maps to 0 or 3. None for another unpinned hex color, whose
+/// shade is gbcli's rule's.
+fn known_hex<'a>(id: [u8; 3], pins: &HashMap<[u8; 3], Pin<'a>>) -> Option<(u8, Option<&'a str>)> {
+    if let Some(pin) = pins.get(&id) {
+        return Some((pin.shade, Some(pin.spelled)));
+    }
+    [0u8, 3]
+        .into_iter()
+        .find(|&g| PaletteColor::Gray(g).rgb555() == id)
+        .map(|g| (g, None))
 }

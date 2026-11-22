@@ -63,13 +63,21 @@ fn rgb555(color: &str) -> Option<(u8, u8, u8)> {
     bytes(color).map(|[r, g, b]| (r >> 3, g >> 3, b >> 3))
 }
 
+/// One `shade` pin as the merge rule reads it: the shade its color builds
+/// as, and the pin as written, so a warning the pin decides can name it.
+pub(crate) struct Pin<'a> {
+    pub shade: u8,
+    pub spelled: &'a str,
+}
+
 /// Each color a `shade` item pins, by RGB555, with its shade: a palette's
 /// hex entry of that color builds as the pin's shade, not the project
-/// rule's (ldh-assets shade_table.rs ▸ `byte_of`), so a pin can move a
-/// spelling away from a gray of the same color and silence
-/// W-PALETTE-COLORS-MERGE (palette_shape.rs ▸ `one_shade`). A pin whose
-/// shade is no gray is refused by `check`, so the program is not built.
-pub(crate) fn pinned_shades(files: &[Parse]) -> HashMap<[u8; 3], u8> {
+/// rule's (ldh-assets shade_table.rs ▸ `byte_of`), so a pin decides
+/// whether that entry and a gray of the same shade collide
+/// W-PALETTE-COLORS-MERGE (palette_shape.rs ▸ `collision`), either way. A
+/// pin whose shade is no gray is refused by `check`, so the program is not
+/// built.
+pub(crate) fn pinned_shades(files: &[Parse]) -> HashMap<[u8; 3], Pin<'_>> {
     let mut out = HashMap::new();
     for parse in files {
         for item in parse.file().items().filter(|i| i.kind == ItemKind::Shade) {
@@ -85,7 +93,13 @@ pub(crate) fn pinned_shades(files: &[Parse]) -> HashMap<[u8; 3], u8> {
             ) else {
                 continue;
             };
-            out.insert([r, g, b], n as u8);
+            out.insert(
+                [r, g, b],
+                Pin {
+                    shade: n as u8,
+                    spelled: color,
+                },
+            );
         }
     }
     out

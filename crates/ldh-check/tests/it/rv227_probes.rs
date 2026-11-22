@@ -24,11 +24,14 @@ fn codes(files: &[&str]) -> Vec<&'static str> {
 
 /// One pin and its color used again elsewhere is one pin: only a second
 /// `shade` item for the color is D-SHADE-TWICE (the goal's "two
-/// mentions/uses of one pinned color must not be D-SHADE-TWICE").
+/// mentions/uses of one pinned color must not be D-SHADE-TWICE"). The pin
+/// takes `lightgray`, not the `darkgray` entry, since a pin on a shade an
+/// entry already holds is W-PALETTE-COLORS-MERGE's (palette_shape.rs),
+/// which no part of this claim is about.
 #[test]
 fn a_pinned_colors_other_uses_are_not_pinned_twice() {
     let src = "palette normal (white, #346856, darkgray, black)
-shade #346856 darkgray
+shade #346856 lightgray
 picture pic 8x8 from \"pic.pixels\"
 scene S {
   bg.pal = normal

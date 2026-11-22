@@ -44,10 +44,10 @@ picks its own (pal = none is its own); on the DMG tilepal is unused.
 
 A screen flash is a few quick swaps; the example flashes three times.
 
-Traps: bg.pal takes a palette name, never a number; there is no BGP byte
-to write. Two hex colors that truncate to one RGB555 value merge and
-warn; a gray beside the hex spelling of its color warns only for white
-and black, the two shades no rule moves.
+Traps: bg.pal takes a palette name, never a number; no BGP byte is
+written. Colors that must build as one shade warn: two hex colors of one
+RGB555 value, two colors a pin holds to one shade, and a gray beside a
+pinned color. An unpinned gray spelling warns only for white and black.
 
 ```ldh
 game Flash { target: dmg, edition: 1 }
