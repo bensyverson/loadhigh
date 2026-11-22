@@ -58,7 +58,9 @@ pub const WRAM_BYTES: u32 = 100;
 /// The sources a build of `p` links beside its assembly: none for a
 /// program with no `song`; else the driver's [`FILES`], then each declared
 /// song's source from `songs` (the host's conversions, by name) as
-/// `src/song_NAME.asm`, in declaration order. A declared song with no
+/// `src/song_N_NAME.asm` (N the song's number, from 1, so two names that
+/// differ only in case are two files on a case-insensitive file system),
+/// in declaration order. A declared song with no
 /// conversion is a host defect.
 pub fn sources(p: &Program, songs: &[SongArt]) -> Result<Vec<AsmSource>, EmitError> {
     if p.songs.is_empty() {
@@ -71,13 +73,13 @@ pub fn sources(p: &Program, songs: &[SongArt]) -> Result<Vec<AsmSource>, EmitErr
             text: (*text).to_owned(),
         })
         .collect();
-    for song in &p.songs {
+    for (index, song) in p.songs.iter().enumerate() {
         let art = songs
             .iter()
             .find(|a| a.name == song.name)
             .ok_or_else(|| EmitError::Lir(format!("song {} has no converted source", song.name)))?;
         out.push(AsmSource {
-            path: format!("src/song_{}.asm", song.name),
+            path: format!("src/song_{}_{}.asm", index + 1, song.name),
             text: art.asm.clone(),
         });
     }

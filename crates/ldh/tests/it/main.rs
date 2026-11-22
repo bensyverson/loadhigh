@@ -74,6 +74,7 @@ mod rv241_probes;
 mod rv242_probes;
 mod rv243_probes;
 mod rv245_probes;
+mod rv246_probes;
 mod save_glyphs;
 mod shot_holds;
 mod song_seam;

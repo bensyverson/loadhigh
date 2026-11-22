@@ -100,6 +100,10 @@ pub(crate) fn code(a: &mut Asm, p: &Program, file: &str) {
 /// `MusicStop`. Each keeps every register but A and F.
 fn statements(a: &mut Asm) {
     a.label("MusicPlay");
+    // Song 0 is no song (a zero handle): nothing changes, as in the
+    // interpreter.
+    a.op("and a");
+    a.op("ret z");
     a.op("push hl");
     a.op("ld hl, wMusicSong");
     a.op("cp [hl]");

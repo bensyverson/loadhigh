@@ -289,8 +289,8 @@ fn a_song_programs_sources_are_the_driver_and_each_song_in_declaration_order() {
             "include/hUGE.inc",
             "include/hUGE_note_table.inc",
             "include/hardware.inc",
-            "src/song_tune.asm",
-            "src/song_theme.asm",
+            "src/song_1_tune.asm",
+            "src/song_2_theme.asm",
         ]
     );
     assert_eq!(sources[4].text, "; tune\n");
