@@ -256,3 +256,39 @@ test stores "a text only the test stores" in S {
         );
     }
 }
+
+/// Every name kind and number shape a hole shows: the table numbers the
+/// letters of a `dir`'s and a row's names, a `bool`'s and an enum's, and
+/// the signs a signed or formatted number shows, and every host hands
+/// each (review rv243 F1; the one classification is
+/// `ldh_ir::lir::hole_shape`).
+#[test]
+fn every_hole_shapes_glyphs_are_hosts_glyphs() {
+    const SHAPES: &str = r#"game SaveShapes { target: dmg, edition: 1, sram: 8192 }
+enum Mood { calm, wild }
+record G { hp: u8 }
+table cs: G (hp) {
+  SLIME: 3
+  BAT: 4
+}
+var m: Mood = .wild
+var d: Dir = .left
+var r: cs.Row = .BAT
+var b: bool = true
+var s: i8 = -3
+var w: u16 = 7
+var t: text = "{m}{d}{r}{b}{s}{w:4}" saved
+scene S {
+  clear(bg)
+  text t at (0, 0)
+  save(0)
+  wait 1
+}
+start S
+"#;
+    holds("save-shapes", SHAPES);
+    let (table, _) = lists("save-shapes", SHAPES);
+    for c in ['w', 'l', 'f', 't', 'S', 'B', 'T', 'u', '-', '.', '+'] {
+        assert!(table.contains(&c), "{c:?} is numbered: {table:?}");
+    }
+}

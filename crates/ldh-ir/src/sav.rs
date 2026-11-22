@@ -157,7 +157,11 @@ pub fn glyph_of_code(code: u16, glyphs: &[Glyph]) -> Option<&Glyph> {
 /// ▸ glyph_chars`), is one too: the interpreter's own saves hold one's
 /// code, and only a list of glyphs can spell it back (leaf `gkIazN`).
 pub fn save_glyphs(p: &Program) -> Vec<Glyph> {
-    let mut walk = TextGlyphs::default();
+    let mut walk = TextGlyphs {
+        program: p,
+        out: Vec::new(),
+        seen: Default::default(),
+    };
     for g in &p.globals {
         if let Some(v) = &g.value {
             walk.expr(v);
@@ -239,13 +243,13 @@ pub fn save_glyphs(p: &Program) -> Vec<Glyph> {
 }
 
 /// [`save_glyphs`]'s walk: each text expression's glyphs, in order.
-#[derive(Default)]
-struct TextGlyphs {
+struct TextGlyphs<'p> {
+    program: &'p Program,
     out: Vec<Glyph>,
     seen: std::collections::HashSet<Glyph>,
 }
 
-impl TextGlyphs {
+impl TextGlyphs<'_> {
     fn block(&mut self, b: &crate::ast::Block) {
         let mut each = |s: &crate::ast::Stmt| {
             // `clear(layer)` fills each row with the game font's space
@@ -285,10 +289,10 @@ impl TextGlyphs {
                 for part in parts {
                     match part {
                         crate::ast::TemplatePart::Text(g) => self.glyphs(g),
-                        // A hole writes the game font's digits and signs,
-                        // whichever format it shows in.
-                        crate::ast::TemplatePart::Hole { .. } => {
-                            for c in HOLE_GLYPHS {
+                        // A hole writes the glyphs its shape does, as the
+                        // lowering numbers them (`lir::hole_shape`).
+                        crate::ast::TemplatePart::Hole { value, format } => {
+                            for c in self.hole_glyphs(value, format.as_deref()) {
                                 self.add(Glyph::Char(c));
                             }
                         }
@@ -299,6 +303,23 @@ impl TextGlyphs {
         }
         for x in crate::reach::expr_children(e) {
             self.expr(x);
+        }
+    }
+
+    /// The glyphs a hole writes. A hole the lowering refuses (a row with
+    /// no name, a format it does not know) still runs on the interpreter,
+    /// which shows a name where it has one and a number otherwise: those
+    /// get every name the type holds and every number glyph.
+    fn hole_glyphs(&self, value: &crate::ast::Expr, format: Option<&str>) -> Vec<char> {
+        match crate::lir::hole_shape(self.program, &value.ty, format) {
+            Ok(shape) => shape.glyphs(),
+            Err(_) => crate::lir::named_members(self.program, &value.ty)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .flat_map(|n| n.chars().collect::<Vec<_>>())
+                .chain(HOLE_GLYPHS)
+                .collect(),
         }
     }
 

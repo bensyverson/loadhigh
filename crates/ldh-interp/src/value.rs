@@ -6,6 +6,7 @@
 //! AST 1 and 2), so a store never converts, and a value of another type
 //! than its place stops the run as a checker defect rather than wrap.
 
+use ldh_ir::ast::AssetKind;
 use ldh_tables::{Scalar, Value};
 
 use crate::error::{Fault, R, Unsupported};
@@ -73,13 +74,21 @@ pub enum Storage {
     Ring(Box<Storage>, usize),
     /// A record, each field's storage in declaration order.
     Record(ldh_ir::ast::RecordId, Vec<Storage>),
-    /// An asset handle; its zero is the first asset, which no program reads
-    /// before writing (a handle place always has an initializer).
-    Asset,
+    /// An asset handle, holding its zero: the first asset declared of its
+    /// own kind, which the ROM's zero byte indexes (04 Revision 1370; a
+    /// kind the program declares none of keeps `AssetId(0)`).
+    Asset(ldh_ir::ast::AssetId),
     /// A declared union, each variant's payload storages in field order.
     Union(ldh_ir::ast::UnionId, Vec<Vec<Storage>>),
     /// A `text`; its zero is the empty text.
     Text,
+}
+
+/// The first asset of `kind` in declaration order, which the ROM's zero
+/// byte indexes; `AssetId(0)` when the program declares none.
+fn first_of(program: &ldh_ir::ast::Program, kind: AssetKind) -> ldh_ir::ast::AssetId {
+    let first = program.assets.iter().position(|a| a.kind == kind);
+    ldh_ir::ast::AssetId(first.unwrap_or(0) as u32)
 }
 
 /// A record or union whose storage is being built, so one that holds
@@ -183,7 +192,8 @@ impl Storage {
                 T::Optional(inner) if matches!(**inner, T::Anim(_)) => {
                     out.push(Storage::Scalar(Scalar::U8));
                 }
-                T::Asset(_) | T::Map(_) => out.push(Storage::Asset),
+                T::Asset(kind) => out.push(Storage::Asset(first_of(program, *kind))),
+                T::Map(_) => out.push(Storage::Asset(first_of(program, AssetKind::Map))),
                 T::Text => out.push(Storage::Text),
                 T::Array(elem, n) => {
                     tasks.push(Task::Array(*n as usize));
@@ -258,7 +268,7 @@ impl Storage {
                     Storage::Scalar(s) => out.push(Val::Num(Value::new(0, *s))),
                     Storage::Vec2(s) => out.push(Val::Vec2(Value::new(0, *s), Value::new(0, *s))),
                     Storage::Actor => out.push(Val::Actor(None)),
-                    Storage::Asset => out.push(Val::Asset(ldh_ir::ast::AssetId(0))),
+                    Storage::Asset(zero) => out.push(Val::Asset(*zero)),
                     Storage::Text => out.push(Val::Text(crate::text::Text::default())),
                     Storage::Array(elem, n) => {
                         tasks.push(Task::Array(*n));
@@ -301,7 +311,7 @@ impl Storage {
                 (Storage::Scalar(s), Val::Num(n)) => n.ty() == *s,
                 (Storage::Vec2(s), Val::Vec2(x, y)) => x.ty() == *s && y.ty() == *s,
                 (Storage::Actor, Val::Actor(_))
-                | (Storage::Asset, Val::Asset(_))
+                | (Storage::Asset(_), Val::Asset(_))
                 | (Storage::Text, Val::Text(_)) => true,
                 (Storage::Array(elem, n), Val::Array(items)) => {
                     pairs.extend(items.iter().map(|i| (&**elem, i)));

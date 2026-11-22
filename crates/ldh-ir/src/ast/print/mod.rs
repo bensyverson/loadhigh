@@ -35,7 +35,7 @@ pub struct Printer<'a> {
     origins: bool,
 }
 
-const DIR_MEMBERS: [&str; 4] = ["up", "down", "left", "right"];
+use crate::lir::DIR_NAMES as DIR_MEMBERS;
 
 /// The name at `i` of `list`, or `?i` when there is none.
 fn nth<T>(list: &[T], i: usize, name: impl Fn(&T) -> &str) -> String {

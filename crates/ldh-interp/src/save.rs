@@ -238,7 +238,7 @@ fn image_len(s: &Storage) -> Option<u16> {
         // A text: a count and up to 128 two-byte scalars (question 996
         // (a)), its glyphs' codes.
         Storage::Text => Some(sav::TEXT_RECORD),
-        Storage::Asset => Some(1),
+        Storage::Asset(_) => Some(1),
         _ => None,
     }
 }
@@ -275,7 +275,7 @@ impl Exec<'_, '_> {
             // A map handle: its map's place among the maps (sav.rs); a
             // saved handle's type is a map's, which `sav::image_len`
             // alone passes.
-            (Val::Asset(a), Storage::Asset) => {
+            (Val::Asset(a), Storage::Asset(_)) => {
                 out.push(sav::map_handle(p, *a).map_or(0, |h| h as u8));
             }
             // The tag, the variant's fields, then zeros to the largest
@@ -455,7 +455,7 @@ fn from_image<'b>(
         // A map handle: the map at that place. One past the maps, which
         // only another writer leaves (the tag names the maps), reads as the
         // first.
-        Storage::Asset => {
+        Storage::Asset(_) => {
             let (head, rest) = bytes.split_at(bytes.len().min(1));
             let handle = head.first().map_or(0, |&h| usize::from(h));
             let map = sav::handle_map(p, handle).or_else(|| sav::handle_map(p, 0));

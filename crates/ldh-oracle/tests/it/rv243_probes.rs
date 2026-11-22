@@ -32,7 +32,6 @@ start S
 /// rv243 F2: a zero-valued picture handle names a different asset on each
 /// executor.
 #[test]
-#[ignore = "red probe: rv243 F2 (a zero picture handle is AssetId 0 in the interpreter, picture 0 on the ROM)"]
 fn a_zero_picture_handle_blits_alike() {
     must_agree("rv243-zero-picture", ZERO, &ticks(4));
 }

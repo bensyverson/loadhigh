@@ -62,7 +62,6 @@ start S
 /// no host hands, so the interpreter restores `"wild"` as four blanks
 /// while the ROM restores `"wild"`.
 #[test]
-#[ignore = "red probe: rv243 F1 (an enum, dir, row or bool hole's name glyphs are numbered and no host hands them)"]
 fn an_enum_holes_name_glyphs_are_hosts_glyphs() {
     let m = missing("rv243-enum", ENUM_HOLE);
     assert!(
@@ -71,20 +70,9 @@ fn an_enum_holes_name_glyphs_are_hosts_glyphs() {
     );
 }
 
-/// The finding's polarity, green while it stands: the table numbers the
-/// names' letters and the hosts hand none of them.
-#[test]
-fn an_enum_holes_name_glyphs_are_numbered_and_no_host_hands_them() {
-    let m = missing("rv243-enum", ENUM_HOLE);
-    for c in ['w', 'i', 'l', 'd', 'c', 'a'] {
-        assert!(m.contains(&c), "{c:?} should be missing today: {m:?}");
-    }
-}
-
 /// The same for a `bool` hole (`"true"`/`"false"`), the other name kind
 /// the save encoder spells (ldh-interp text_format.rs ▸ `scalar`).
 #[test]
-#[ignore = "red probe: rv243 F1 (an enum, dir, row or bool hole's name glyphs are numbered and no host hands them)"]
 fn a_bool_holes_glyphs_are_hosts_glyphs() {
     const BOOL_HOLE: &str = r#"game Rv243Bool { target: dmg, edition: 1, sram: 8192 }
 var lit: bool = true
@@ -104,16 +92,11 @@ start S
     );
 }
 
-/// SUSPECTED (rv243 S1), the reverse direction: the walk hands every
-/// `HOLE_GLYPHS` glyph for any hole, while a build with only a `u8` hole
-/// numbers the digits alone, so the hosts' list holds `-`, `.` and `+`,
-/// which the table lacks. A record from another build holding `-` then
-/// restores as `-` on an interpreter handed this list and as the blank on
-/// the ROM. No host carries a `.sav` across builds today (`ldh run` and
-/// `ldh test` start with no battery), so only `RunOptions` reaches it.
-/// Green: it pins the asymmetry, not a defect.
+/// rv243 S1: a build whose only hole is a plain `u8` numbers the digits
+/// alone, so the hosts' list holds none of `-`, `.` and `+`, which the table
+/// lacks (a record holding one restores as the blank on both executors).
 #[test]
-fn the_hosts_list_holds_hole_signs_a_u8_only_build_does_not_number() {
+fn a_u8_only_builds_hosts_hand_the_digits_alone() {
     const U8_HOLE: &str = r#"game Rv243U8 { target: dmg, edition: 1, sram: 8192 }
 var n: u8 = 3
 var t: text = "{n}" saved
@@ -128,6 +111,9 @@ start S
     let (table, host) = lists("rv243-u8", U8_HOLE);
     for c in ['-', '.', '+'] {
         assert!(!table.contains(&c), "the table lacks {c:?}: {table:?}");
+        assert!(!host.contains(&Glyph::Char(c)), "no host hands {c:?}");
+    }
+    for c in '0'..='9' {
         assert!(host.contains(&Glyph::Char(c)), "the hosts hand {c:?}");
     }
 }

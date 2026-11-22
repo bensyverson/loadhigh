@@ -59,7 +59,6 @@ test restores_name "a restored enum hole's name draws itself" in S {
 /// the host list holds none of them, so the restore is four blanks and the
 /// test's `shown` fails, while the ROM's table numbers all four.
 #[test]
-#[ignore = "red probe: rv243 F1 (an enum hole's name glyphs restore as blanks on the interpreter)"]
 fn an_enum_holes_name_restores_on_the_interpreter() {
     let dir = game("enum-interp");
     std::fs::write(dir.join("g.ldh"), ENUM_HOLE).unwrap();
@@ -70,7 +69,6 @@ fn an_enum_holes_name_restores_on_the_interpreter() {
 
 /// The same program on both executors: they must agree.
 #[test]
-#[ignore = "red probe: rv243 F1 (the ROM restores an enum hole's name, the interpreter the blank)"]
 fn an_enum_holes_name_restores_alike_on_both() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");

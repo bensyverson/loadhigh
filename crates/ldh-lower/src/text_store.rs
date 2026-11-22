@@ -14,7 +14,9 @@
 use std::cell::Cell;
 
 use ldh_ir::ast::{self, ExprKind, Glyph, Name, Origin, TemplatePart};
-use ldh_ir::lir::{DescPiece, FixedShow, Op, Operand, TextDesc, TextPiece};
+use ldh_ir::lir::{
+    DescPiece, FixedShow, HoleRefusal, HoleShape, Op, Operand, TextDesc, TextPiece, hole_shape,
+};
 use ldh_tables::Scalar;
 
 use crate::LowerError;
@@ -163,33 +165,6 @@ impl Shape {
     }
 }
 
-/// How a fixed-point hole's format shows it (03 ▸ Templates ▸ Formats;
-/// question 789): none, `+`, `.N`, `0W` or `W`; None for another (the
-/// checker refuses it, D-HOLE-FORMAT).
-/// How an integer hole's format shows it: [`fixed_show`]'s but `.N`.
-fn int_show(format: Option<&str>) -> Option<FixedShow> {
-    fixed_show(format).filter(|s| !matches!(s, FixedShow::Places(_)))
-}
-
-fn fixed_show(format: Option<&str>) -> Option<FixedShow> {
-    let digits = |s: &str| {
-        (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
-            .then(|| s.parse::<u8>().ok())
-            .flatten()
-    };
-    Some(match format {
-        None => FixedShow::Bare,
-        Some("+") => FixedShow::Plus,
-        Some(f) => match (f.strip_prefix('.'), f.strip_prefix('0')) {
-            (Some(n), _) => {
-                FixedShow::Places(digits(n).filter(|&n| u32::from(n) <= ldh_tables::MAX_DECIMALS)?)
-            }
-            (None, Some(w)) if !w.is_empty() => FixedShow::Zero(digits(w)?),
-            _ => FixedShow::Width(digits(f)?),
-        },
-    })
-}
-
 /// The literal runs and the holes the elaborator's text expression `e`
 /// has: a literal is one run.
 fn parts_of(e: &ast::Expr) -> Option<Vec<(usize, &TemplatePart)>> {
@@ -306,77 +281,36 @@ fn reads_actor(e: &ast::Expr) -> bool {
     }
 }
 
-/// How a hole of `value`'s type shows with `format`, or what is refused.
+/// How a hole of `value`'s type shows with `format`, or what is refused
+/// (`ldh_ir::lir::hole_shape` is the one classification; a name's letters
+/// are numbered as literals here).
 pub(crate) fn shape_of(
     p: &ast::Program,
     lits: &mut Literals,
     value: &ast::Expr,
     format: Option<&str>,
 ) -> Result<Shape, String> {
-    if let ast::Type::Scalar(s @ (Scalar::Fx | Scalar::Px)) = value.ty {
-        let show = fixed_show(format).ok_or("a fixed-point hole's format it does not know")?;
-        let bytes = if s == Scalar::Fx { 2 } else { 3 };
-        return Ok(Shape::Fixed { bytes, show });
-    }
-    let show = int_show(format)
-        .ok_or("a text hole with a format other than a width, a zero-padded width or `+`")?;
-    let width = match show {
-        FixedShow::Bare => None,
-        FixedShow::Width(w) => Some(w),
-        _ => Some(0),
-    };
-    let plain = matches!(show, FixedShow::Bare | FixedShow::Width(_));
-    let int = |ty: Scalar| match ty {
-        Scalar::U8 | Scalar::U16 if plain => None,
-        _ => Some(Shape::Int { ty, show }),
-    };
-    let mut names = |names: Vec<String>| -> Result<Shape, String> {
-        if format.is_some() {
-            return Err("a format on a hole showing a name".into());
-        }
-        Ok(Shape::Name(
+    Ok(match hole_shape(p, &value.ty, format) {
+        Ok(HoleShape::U8) => Shape::U8,
+        Ok(HoleShape::U16 { width }) => Shape::U16 { width },
+        Ok(HoleShape::Names(names)) => Shape::Name(
             names
                 .into_iter()
                 .map(|n| lits.name(n.chars().collect()))
                 .collect(),
-        ))
-    };
-    match &value.ty {
-        ast::Type::Text if format.is_none() => Ok(Shape::Text),
-        ast::Type::Scalar(s) if s.integer() => Ok(int(*s).unwrap_or(match (s, width) {
-            (Scalar::U8, None) => Shape::U8,
-            (_, w) => Shape::U16 {
-                width: w.unwrap_or(0),
-            },
-        })),
-        ast::Type::Index(_, w) => Ok(int(w.scalar()).unwrap_or(match (w.scalar(), width) {
-            (Scalar::U8, None) => Shape::U8,
-            (_, w) => Shape::U16 {
-                width: w.unwrap_or(0),
-            },
-        })),
-        ast::Type::Scalar(Scalar::Bool) => names(vec!["false".into(), "true".into()]),
-        ast::Type::Enum(id) => names(p.enums[id.index()].members.clone()),
-        ast::Type::Dir => names(["up", "down", "left", "right"].map(String::from).to_vec()),
-        ast::Type::Row(t, ast::IndexWidth::U8) => {
-            let rows = &p.tables[t.index()].rows;
-            match rows
-                .iter()
-                .map(|r| r.name.clone())
-                .collect::<Option<Vec<_>>>()
-            {
-                Some(n) => names(n),
-                None => Err("a hole of a row written with no name".into()),
-            }
-        }
-        t => {
-            let ty = match t {
+        ),
+        Ok(HoleShape::Text) => Shape::Text,
+        Ok(HoleShape::Fixed { bytes, show }) => Shape::Fixed { bytes, show },
+        Ok(HoleShape::Int { ty, show }) => Shape::Int { ty, show },
+        Err(HoleRefusal::Why(w)) => return Err(w),
+        Err(HoleRefusal::OtherType) => {
+            let ty = match &value.ty {
                 ast::Type::Scalar(s) => s.name().to_owned(),
-                _ => crate::naming::shape(t),
+                t => crate::naming::shape(t),
             };
-            Err(format!("a text hole of type {ty}"))
+            return Err(format!("a text hole of type {ty}"));
         }
-    }
+    })
 }
 
 impl<'a> Lower<'a> {

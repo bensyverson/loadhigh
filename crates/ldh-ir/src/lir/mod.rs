@@ -13,6 +13,7 @@ mod camera;
 mod cartridge;
 mod code;
 mod fonts;
+mod hole_shape;
 mod kernel_words;
 mod maps;
 mod palettes;
@@ -40,6 +41,7 @@ pub use code::{
     Operand, Ring, TextCol, TextPiece, TextRun,
 };
 pub use fonts::{FontArt, FontArtGlyph, FontRun, OwnedTiles, VarGlyphs};
+pub use hole_shape::{DIR_NAMES, HoleRefusal, HoleShape, hole_shape, named_members};
 pub use kernel_words::{Kernel, is_wide};
 pub use maps::{EditLog, LegendSpawn, Map, Point, Points, SceneMap, ShownMap};
 pub use palettes::{Palette, PaletteArt};
