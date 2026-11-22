@@ -1621,7 +1621,10 @@ BakeStep:
     adc a, [hl]
     ld [wNext + 1], a
     call WriteHeader
+    ld a, BAR_CELLS             ; the last sample takes no BarSample: the bar ends with the bake
+    ld [wBar], a
     ld a, 1
+    ld [wBarDirty], a
     ld [wBakeDone], a
     ret
 .packBar:
@@ -1651,7 +1654,7 @@ BarSample:
     sub LOW(BAR_STEP)
     ld [wBarTick], a
     ld a, [wBarTick + 1]
-    sbc a, 0
+    sbc a, HIGH(BAR_STEP)
     ld [wBarTick + 1], a
     ld a, [wBar]
     cp BAR_CELLS
