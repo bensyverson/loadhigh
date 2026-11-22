@@ -1,7 +1,8 @@
 //! The task calls a start outside every trail reaches through a record's
 //! or payload's default, for D-TASK-NEVER-WAITS's conversion (leaf
 //! `6na0mV`): decl_calls.rs's walk of the same starts, for a task where
-//! that file's looks for a proc.
+//! that file's looks for a proc, entering each body once for all the
+//! starts (review rv252 F4).
 
 use std::collections::HashMap;
 
@@ -48,8 +49,7 @@ pub(crate) fn start_task_calls(program: &CheckedProgram<'_>) -> HashMap<Call, St
         let Body::Default(i) = body else { return None };
         (in_record(&defaults.list[i].of) && task_call(file, node)).then(|| (file, node.range()))
     });
-    let any = reach.reachable_max(|i| (!own[i].is_empty()).then_some(()));
-    let mut calls: StartCalls<'_> = (own, any, reach.visits());
+    let mut calls = StartCalls::new(&reach, own);
     for (file, parse) in program.files.iter().enumerate() {
         for item in parse.file().items() {
             for (_, value, place) in values(&item) {

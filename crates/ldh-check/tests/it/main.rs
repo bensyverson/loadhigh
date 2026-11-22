@@ -50,6 +50,7 @@ mod cut_over;
 mod cut_waits;
 mod decl_post_pass;
 mod declared_events;
+mod default_chain;
 mod default_effects;
 mod default_spawns;
 mod default_trail;

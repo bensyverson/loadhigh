@@ -22,7 +22,10 @@
 //! summary per body of every key it reaches was quadratic in a chain of
 //! bodies). So a start that reports nothing costs its roots alone; one
 //! that reports walks only the bodies on the way to what it reports,
-//! which a refused program can make long for many starts at once.
+//! which a refused program can make long for many starts at once. A rule
+//! that reports each found node once, at the first start, shares one
+//! [`Visits`] across the starts instead, so all of them together enter
+//! each body once (decl_calls.rs ▸ StartCalls; review rv252 F4).
 
 use std::collections::HashMap;
 

@@ -28,6 +28,7 @@ Analysis and prototype tooling, in Python and shell. It is not the toolchain, wh
 
 - `r7_figures.py`: R7's compiled figures for the platformer (and, with `sokoban`, Sokoban's level 3) under S7's scenarios, and with `scroller` the scroller under its tests' key scripts, through `ldh build`, `ldh measure` and `crates/ldh/examples/tick_costs.rs` (`ldh measure`'s measurement with pokes, and a profile of one tick); `--passes LIST` builds with chosen ldh-opt passes (`none` for the lowering's own code).
 - `s8_timing.sh`: spike S8's release-build timings of `ldh check` on the S4 corpus and a 600-tick `ldh test` on `examples/rpg/rpg.ldh`.
+- `default_chain.py`: writes a game whose record defaults nest `n` deep, each also calling a task, `fn` or proc, with a `var` of each record, to time `ldh check`'s start walks on it (review rv252 F4; the probes are `crates/ldh-check/tests/it/default_chain.rs`).
 - `tokcount.py`: token sizes of notation files.
 
 ## Sound
