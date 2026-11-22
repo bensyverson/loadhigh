@@ -305,6 +305,22 @@ Every slot of a pool group is unrolled in ROM0: about 41 bytes in `Spawn_G`, 15 
 
 **Un-park when:** a second game wants a world bigger than one scroller level, or after edition 1 ships; first check that the scroller's ROM streams both axes, then write the example game the kernel is extracted from.
 
+## 2026-11-21 — A computed one-byte index is the only index the backend takes on a 1-D array
+
+**What:** `ldh build` refuses `arr[i]` at a computed index wider than a byte — "the backend does not lower an index wider than a byte yet" (crates/ldh-lower/src/arrays.rs ▸ `index_operand`) — although a chain into a 2-D array takes a `u16` (`indexed.rs ▸ chain_indexes` allows `Scalar::U16`), and 06 Revision 1135 says a table past 256 rows takes a `u16` index. The S19 bake met it twice: the 2,700-byte packed buffer could be written only through a `u8` cursor (which wraps over its first 256 bytes), and the 1,276-entry quarter-square table had to be declared `u16[5][256]` and read `QUAD[q >> 8][q & 255]` (both are in `spikes/s19/bake.ldh`, its finding [2026-11-21-spike-s19-compiled-loop.md](2026-11-21-spike-s19-compiled-loop.md)). The 2-D form works and costs a row and column computation a read; the `u8` cursor does not: it is 512 samples into a note before it wraps over the same 256 bytes.
+
+**Why parked:** the spike measures cycles, and its workarounds build. S18's hand-written loop writes 2,700 bytes with a 16-bit pointer the language has no name for.
+
+**Un-park when:** the bake's buffer (S21) must hold a note — it must, at 2,700 B — or any program indexes a 1-D array past 256 elements at a computed index; then let `index_operand` take a `u16` as `chain_indexes` already does.
+
+## 2026-11-21 — A power-of-two multiply and a byte shift are not folded
+
+**What:** two arithmetic folds the S19 bake's hot loop pays for. `idx2 = (…) * 2` lowers to `call MulU16`, a 16-bit shift-and-add, at **1,150 T a call** (measured: one voice, Ctrl 1, 16,954 T a sample with `* 2`, 15,794 T with `<< 1`, `spikes/s19/measure.sh`). And `x >> 8` on a 16-bit value emits eight `sra`/`rr` pairs (~128 T) where the high byte would do; the bake does it three or four times a voice a sample, several hundred T [I: counted from the emitted rows, `emit_asm`]. S18's asm reads the phase's high byte and doubles with `add hl, hl`. A literal power-of-two multiplier/divisor should lower as a shift, and `>> 8`/`>> 16` on an integer as a byte read — both are semantics-preserving for the low bits.
+
+**Why parked:** neither has shown in a measured hot path before the bake, and the bake's answer is to write the loop in `asm` (its finding), so this is not on the critical path.
+
+**Un-park when:** a hot loop stays in compiled LoadHigh and multiplies or divides by a power of two, or any program's `ldh measure` shows a byte shift or a power-of-two multiply as a lever; the bake at Ctrl 8, one voice, pays 144 T a sample for the `* 2` alone.
+
 ## 2026-11-21 — The editor poses hats with shifts the build cannot store
 
 **What:** the art editor's `NAME-shifts.json` moves a hat or a trick by whole pixels in each pose, in its preview and its tile cost. The assembled family sheets carry no shifts (09 ▸ Sprite parts: a part draws over every frame at the same place, and a part's sheet has one frame per look, not per pose), so the music app draws every pose at zero offset. On the current pulse art the build's store is 373 units (about 15.3 KB, fitting its bank) and `creature_art.py check` (which applies the shifts) is 377; the 4 units are the shifts, and the editor's per-creature count sums units the family store dedups. Both fit today, so nothing is blocked; but what Ben poses in the editor is not what the game shows.
