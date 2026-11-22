@@ -695,3 +695,80 @@ test S8 "600 ticks of a battle from a new game" in Battle {
   new_game()
   tick 600
 }
+
+// ---- on the ROM too: keys only, no game code (ldh test --on both) ------------
+
+test R8 "NEW GAME, out to the grass: a battle won by A alone and one fled by RUN, each back on the Overworld" {
+  seed 50                                         // a battle within the first grass cells east, then west
+  tick 10
+  press a                                         // NEW GAME
+  expect within 5: Hero.alive
+  hold down until Hero.cell.y == 9 within 200     // out of town by its south gate
+  release down
+  hold right until !Hero.alive within 400         // into the grass until a battle starts
+  release right
+  tick 9
+  press a                                         // HERO: FIGHT
+  tick 9
+  press a                                         // the first foe
+  tick 9
+  press a                                         // MAGE: FIGHT
+  tick 9
+  press a                                         // the first foe; the messages time out
+  // Won, and back at column 21: the Overworld's first tick jumps the
+  // camera 14 ring columns, drawn with the display off (06 Revision 1450).
+  expect within 400: Hero.alive && gold == 23
+  hold left until !Hero.alive within 300
+  release left
+  tick 9
+  press down
+  tick 1
+  press down
+  tick 1
+  press down
+  tick 1
+  press a                                         // HERO: RUN
+  tick 1
+  press down
+  tick 1
+  press down
+  tick 1
+  press down
+  tick 1
+  press a                                         // MAGE: RUN
+  expect within 200: Hero.alive && gold == 23     // got away, no gold
+}
+
+test R9 "in town: the crystal saves, the inn rests for 10G, START shows the party, and CONTINUE restores the save" {
+  tick 10
+  press a                                         // NEW GAME
+  expect within 5: Hero.alive
+  hold right until Hero.cell.x == 7 within 100
+  release right
+  hold up until Hero.cell.y == 2 within 40        // onto the save crystal
+  release up
+  expect within 40: shown("Save?")
+  tick 1
+  press a                                         // YES: save(0)
+  tick 5
+  hold left until Hero.cell.x == 2 within 120     // onto the inn
+  release left
+  expect within 40: shown("Rest for 10G?")
+  tick 1
+  press a                                         // YES
+  expect within 10: gold == 10
+  tick 5
+  press start
+  expect within 5: shown("G    10  POTIONS 3")
+  tick 1
+  press b
+  expect within 5: !shown("POTIONS")
+  tick 1
+  power_cycle
+  expect within 5: continue_shown
+  tick 1
+  press down
+  tick 1
+  press a                                         // CONTINUE: back at the crystal, the inn unpaid
+  expect within 5: Hero.alive && hero_cell == Cell(x: 7, y: 2) && gold == 20
+}

@@ -225,9 +225,9 @@ fn a_cell_16_map_scrolls_both_axes_as_the_interpreter() {
 /// streaming, Revision 1363). The save-continue shape examples/rpg's
 /// Overworld now uses. The jump is along x alone, 12 of the ring's 16
 /// cells, six columns past what the ring's lead could have absorbed: the
-/// display-off tick draws all twelve, and a jump this wide fits the
-/// boundary's 10 frames, where one of 13 cells did not (project/gotchas.md ▸
-/// a long cut body fails the boundary as a hang).
+/// display-off tick draws all twelve. (Twelve was the widest that fit the
+/// boundary's 10 frames while the lines were queued; CORNER below jumps
+/// the whole ring since they are written straight, Revision 1450.)
 const FAR: &str = "var t: u16 = 0
 scene Level {
   map big
@@ -252,4 +252,35 @@ fn a_scene_that_places_the_camera_far_in_its_first_tick_agrees() {
     let src = program(40, 40, FAR);
     let at = every(5, 45, &[1, 2, 3, 21, 41, 44]);
     streams_as_the_interpreter("far16", &src, 45, &at);
+}
+
+/// The far corner of a 40 × 40-cell map placed in the start body: the
+/// jump passes the whole ring on both axes, so the display-off tick
+/// draws all 16 columns and all 16 rows, the most a `cell 16` first tick
+/// can bring in, and still ends inside the boundary's 10 frames, since
+/// a display-off tick writes its lines straight to the hardware map
+/// (06 ▸ Budgets, Revision 1450). examples/rpg's Overworld after a
+/// battle far into the map is the same flush, 14 columns and 2 rows of it
+/// (its test R8).
+const CORNER: &str = "var t: u16 = 0
+scene Level {
+  map big
+  camera = (480, 496)
+  every frame {
+    t += 1
+    if t <= 20 {
+      camera.x -= 3
+      camera.y -= 2
+    }
+  }
+  wait 9999
+}
+start Level
+";
+
+#[test]
+fn a_scene_that_places_the_camera_in_the_far_corner_in_its_first_tick_agrees() {
+    let src = program(40, 40, CORNER);
+    let at = every(5, 25, &[1, 2, 3, 21, 24]);
+    streams_as_the_interpreter("corner16", &src, 25, &at);
 }

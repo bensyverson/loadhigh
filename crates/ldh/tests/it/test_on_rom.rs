@@ -181,6 +181,58 @@ fn the_adventure_passes_on_both() {
     );
 }
 
+/// The RPG (leaf Vv0pGY): R8 and R9 drive it by keys alone, from power-on
+/// through NEW GAME, a battle won and one fled (R8, whose first return
+/// jumps the camera 14 ring columns in the Overworld's display-off first
+/// tick), the save crystal, the inn, the START menu and a CONTINUE after a
+/// power cycle (R9), and agree on both executors. The others call game
+/// code or write what the trace does not carry, so the ROM skips them by
+/// name; R4 also stops the interpreter at `sav`, so the run exits 1.
+#[test]
+#[ignore = "pre-release: the RPG's R8 and R9 run about nine seconds on gbcli"]
+fn prerelease_the_rpg_agrees_on_both_where_the_rom_runs_its_tests() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let (out, v) = ldh_test(&bin, "examples/rpg/rpg.ldh", "both");
+    assert_eq!(out.status.code(), Some(1), "{v}");
+    let rows: Vec<(&str, &str, &str)> = v["result"]["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            (
+                t["name"].as_str().unwrap_or(""),
+                t["interp_status"].as_str().unwrap_or(""),
+                t["rom"]["status"].as_str().unwrap_or(""),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("R1", "pass", "skipped"),
+            ("R2", "pass", "skipped"),
+            ("R3", "rom-only", "skipped"),
+            ("R4", "error", "skipped"),
+            ("R5", "pass", "skipped"),
+            ("R6", "pass", "skipped"),
+            ("R7", "pass", "skipped"),
+            ("S8", "pass", "skipped"),
+            ("R8", "pass", "pass"),
+            ("R9", "pass", "pass"),
+        ],
+        "{v}"
+    );
+    let r = &v["result"];
+    assert_eq!(
+        (r["fail"].as_u64(), r["diverged"].as_u64()),
+        (Some(0), Some(0)),
+        "{v}"
+    );
+}
+
 /// About five seconds of gbcli: X2 to X7 run a thousand ticks and more.
 #[test]
 #[ignore = "pre-release: the scroller's tests run about five seconds on gbcli"]

@@ -400,3 +400,30 @@ fn a_camera_over_a_ram_map_past_the_hardware_map_is_refused() {
     let e = ldh_lower::lower(&checked).expect_err("refused").to_string();
     assert!(e.contains("`ram` map"), "{e}");
 }
+
+/// A `cell 8` map's far corner placed in the start body: the jump passes
+/// the whole ring on both axes, so the display-off tick draws all 32
+/// columns and all 32 rows, the most a first tick can bring in, inside
+/// the boundary's 10 frames, since a display-off tick writes its lines
+/// straight to the hardware map (06 ▸ Budgets, Revision 1450).
+const CORNER: &str = "var t: u16 = 0
+scene Level {
+  map big
+  camera = (352, 368)
+  every frame {
+    t += 1
+    if t <= 20 {
+      camera.x -= 3
+      camera.y -= 2
+    }
+  }
+  wait 9999
+}
+start Level
+";
+
+#[test]
+fn a_scene_that_places_the_camera_in_the_far_corner_in_its_first_tick_agrees() {
+    let src = program(64, 64, "", CORNER);
+    streams_as_the_interpreter("corner", &src, 25, &every(5, 25, &[1, 2, 3, 21, 24]));
+}

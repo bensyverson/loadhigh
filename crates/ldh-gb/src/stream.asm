@@ -27,8 +27,11 @@
 ;   two where the hardware row wraps, the last cut to the room less E. A
 ;   `cell 16` cell is a two-by-two block: a column is two two-byte entries
 ;   a cell (its two hardware rows), a row a run of two-byte pairs on each
-;   of them, two runs where the hardware row wraps. A display-off tick,
-;   or the `goto`'s that arms the cut, queues every due line whole.
+;   of them, two runs where the hardware row wraps. The `goto`'s tick
+;   that arms the cut queues every due line whole. A display-off tick
+;   (power-on's first, a scene's first, a cut's body) lands the records
+;   it queued so far, then writes every due line whole straight to the
+;   hardware map (StreamDirect, 06 Revision 1450).
 ;
 ; wStream's bytes, by offset (ldh-ir lir::Stream):
 DEF ST_MAP EQU 0        ; the shown map's handle, $FF when it is not streamed
@@ -149,7 +152,12 @@ StreamStep:
 	ldh a, [hTickOff]       ; the display off: unbudgeted (an armed cut's tick, the
 	and a                   ; LCD on, is budgeted: cut.asm lands what it leaves due)
 	ld [wStream + ST_FREE], a
-	jr nz, .lines
+	jr z, .budgeted
+	ld a, [wStream + ST_COUNT]
+	and a
+	call nz, FlushPending   ; the tick's records land first, so the lines written after
+	jr .lines               ; them land last, as their queued records would
+.budgeted
 	ldh a, [hBacklog]       ; the backlog, the tick's charges, and its
 	ld l, a                 ; header's H unless they hold it already
 	ldh a, [hBacklog + 1]
@@ -227,6 +235,9 @@ StreamStep:
 	jr z, .cell8
 IF DEF(STREAM16)
 	call StreamGather16
+	ld a, [wStream + ST_FREE]
+	and a
+	jr nz, .direct
 	ld a, [wStream + ST_AXIS]
 	and a
 	jr nz, .runs16
@@ -236,8 +247,14 @@ IF DEF(STREAM16)
 	call StreamRow16
 	jr .queued
 ENDC
+.direct
+	call StreamDirect
+	jr .queued
 .cell8
 	call StreamGather
+	ld a, [wStream + ST_FREE]
+	and a
+	jr nz, .direct
 	ld a, [wStream + ST_AXIS]
 	and a
 	jr nz, .runs
@@ -878,6 +895,127 @@ StreamTear:
 	and a
 	ret z
 	jp TearOptIn
+
+; A display-off tick's line, written straight to the hardware map, which
+; the LCD being off leaves free (Revision 1450): the tiles the gather left
+; in ST_BUF for cells ST_AT0 to ST_END, each at its ring cell, where its
+; queued records would land them, in the same order after the tick's
+; earlier records (StreamStep lands those first). A `cell 16` line takes
+; two passes, its cells' top pairs, then their bottom ones (ST_BUF's two
+; halves). Queued, each tile cost about four times as much, and a first
+; tick's jump across the ring overran the oracle's 10-frame boundary.
+; ST_AT left at ST_END. Every register dies.
+StreamDirect:
+	ld hl, wStream + ST_BUF
+	xor a
+	ld [wStream + ST_DST], a ; the pass, the cells' tile row (or column)
+.pass
+	ld a, [wStream + ST_CELL]
+	and a
+	ld a, [wStream + ST_AT0]
+	jr z, .at
+	add a                    ; a `cell 16` cell's first tile line
+.at
+	ld e, a                  ; E = the first cell's tile line along the line
+	ld a, [wStream + ST_CELL]
+	and a
+	ld a, [wStream + ST_LINE]
+	jr z, .line
+	add a
+.line
+	ld c, a                  ; C = the line's tile line across it
+	ld a, [wStream + ST_AXIS]
+	and a
+	ld a, [wStream + ST_DST]
+	jr nz, .row
+	add e                    ; a column: its cells go down the rows
+	ld b, a
+	jr .first
+.row
+	add c                    ; a row: its cells go along the columns
+	ld b, a
+	ld c, e
+.first
+	ld a, b                  ; DE = STREAM_MAP0 + 32 (B mod 32) + C mod 32
+	and RING_LEN - 1
+	rrca
+	rrca
+	rrca
+	ld d, a
+	and %11100000
+	ld e, a
+	ld a, d
+	and %00000011
+	add HIGH(STREAM_MAP0)
+	ld d, a
+	ld a, c
+	and RING_LEN - 1
+	or e
+	ld e, a
+	ld a, [wStream + ST_AT0]
+	ld b, a
+	ld a, [wStream + ST_END]
+	sub b
+	ld b, a                  ; B = the cells
+	ld a, [wStream + ST_AXIS]
+	add a
+	ld c, a
+	ld a, [wStream + ST_CELL]
+	or c
+	ld c, a                  ; C = bit 0 `cell 16`, bit 1 a row
+.cell
+	ld a, [hl+]
+	ld [de], a
+	bit 0, c
+	jr z, .placed
+	inc e                    ; the pair's second tile: its first is even, so in the row
+	ld a, [hl+]
+	ld [de], a
+	dec e
+.placed
+	bit 1, c
+	jr nz, .along
+	call .down               ; a column's next cell: a hardware row down,
+	bit 0, c
+	call nz, .down           ; two for a `cell 16` one
+	jr .next
+.along
+	ld a, e                  ; a row's next cell: a column on (two), in its row
+	inc a
+	bit 0, c
+	jr z, .moved
+	inc a
+.moved
+	xor e
+	and RING_LEN - 1
+	xor e
+	ld e, a
+.next
+	dec b
+	jr nz, .cell
+	bit 0, c
+	jr z, .done
+	ld a, [wStream + ST_DST]
+	inc a
+	ld [wStream + ST_DST], a
+	cp 2
+	jp nz, .pass
+.done
+	ld a, [wStream + ST_END]
+	ld [wStream + ST_AT], a
+	ret
+; DE a hardware row down, from the map's last row to its first.
+.down
+	ld a, e
+	add RING_LEN
+	ld e, a
+	ret nc
+	inc d
+	ld a, d
+	cp HIGH(STREAM_MAP0) + 4
+	ret nz
+	ld d, HIGH(STREAM_MAP0)
+	ret
 
 IF DEF(STREAM16)
 ; The camera streamer's `cell 16` lines: a cell is a two-by-two block of
