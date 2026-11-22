@@ -1,5 +1,7 @@
 # Kernel audit: the unbuilt std.topdown, std.battle and std.blocks
 
+> **Ben's rulings (2026-11-22, session 83):** T1 (b): amend std.topdown's sketch now (drop `talk` and `props`); B1 (b): retire std.battle, the RPG's code the reference; K1 (b): amend std.blocks's sketch. The principle behind them: build what a game is likely to use, keep game rules (a response, a policy) out of the kernels or offered as a default built on a neutral part, and grow a kernel only when several games in its genre reach for the same thing, which rounds of agentic game design will show.
+
 2026-11-22, leaf `q3mNuZ` (agent kern83). Part of the kernel audit; the principle, the model and the other kernels are in [the platformer's doc](2026-11-22-kernel-audit-platformer.md). The three have only sketches in [05-runtime-kernels.md](design/05-runtime-kernels.md) ▸ `std.topdown`, `std.shmup`, `std.battle`, `std.blocks`; designing their bodies is parked ([backlog](backlog.md) ▸ 2026-11-13, rulings ▸ Seventy-second round 1), and topdown is held out of edition 1 (rulings ▸ Twelfth round 21). Nothing here un-parks them: the questions are what each sketch should say, so whoever designs one starts from the principle.
 
 **Verdict:** each sketch bakes in one game's rules (topdown's `talk`, battle's damage formula, blocks' seven-piece bag), and each sketch's mechanism can already be written from what exists, as the uses below show. So each should shrink before it is built.

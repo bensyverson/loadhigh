@@ -1,5 +1,7 @@
 # Kernel audit: std.shmup
 
+> **Ben's rulings (2026-11-22, session 83):** S1 (a): the shield and the ranks stay in std.shmup. The principle behind them: build what a game is likely to use, keep game rules (a response, a policy) out of the kernels or offered as a default built on a neutral part, and grow a kernel only when several games in its genre reach for the same thing, which rounds of agentic game design will show.
+
 2026-11-22, leaf `q3mNuZ` (agent kern83). Part of the kernel audit; the principle, the model and the other kernels are in [the platformer's doc](2026-11-22-kernel-audit-platformer.md). Design: [05-kernel-shmup.md](design/05-kernel-shmup.md).
 
 **Verdict:** std.shmup is a box of separate parts over the program's pools, and composes well: each pattern spawns into a pool the program names, `auto` fires from a `Gun` the program tables, and every button is the program's (`shield` takes `want`, not B). One question is about scope, not shape.

@@ -1,5 +1,7 @@
 # Kernel audit: std.racer and std.bands
 
+> **Ben's rulings (2026-11-22, session 83):** R1 (a): the road's layout stays fixed for edition 1, said so in 05. **R2 (b), changed from the recommendation:** split detection from response: `fn rammed(car, cars) -> Rival?` reports the rival hit and changes nothing, and `bump` stays as the default response built on it, so a game can crash at once, count damage and crash at a maximum, or respond any other way without the kernel's halving of speed. Ben: "I just don't want the behavior 'we drop to 50% speed' to be hardcoded." std.bands: no question. The principle behind them: build what a game is likely to use, keep game rules (a response, a policy) out of the kernels or offered as a default built on a neutral part, and grow a kernel only when several games in its genre reach for the same thing, which rounds of agentic game design will show.
+
 2026-11-22, leaf `q3mNuZ` (agent kern83). Part of the kernel audit; the principle, the model and the other kernels are in [the platformer's doc](2026-11-22-kernel-audit-platformer.md). Design: [05-kernel-racer.md](design/05-kernel-racer.md).
 
 **Verdict:** std.racer already separates the driving from the player: `drive` takes a `Controls` value, so the same step drives the player, `autopilot` or a recorded lap, and laps, gates, bumps and places are reported for the program to act on. What is baked in is the screen's shape: one road layout, as the sequencer's sixteen steps were. std.bands is two general table helpers, in scope, with no question.
