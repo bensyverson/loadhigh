@@ -2,6 +2,23 @@
 
 > **Reproduce.** The spike's code is `spikes/s17/` (deleted when the spike ends, per [spikes/README.md](../spikes/README.md)); check out a commit before 2026-11-21 to rerun it. The numbers below come from `python3 -B -I spikes/s17/run.py` (after `gbcli build spikes/s17`), whose output is `local/s17/report.txt`; the WAVs are in `local/s17/` and hard links of the listenable ones in `local/fm/s17-*.wav`. gbcli was `../gbcli/target/debug/gbcli`, model `dmg-b`, on 2026-11-21.
 
+> **Correction, 2026-11-21 (S17b), the loop wrap was broken.** `SelectSample`
+> stored the packed file's header offsets in `wLoopStart`/`wLoopEnd` — a byte
+> count from the payload — while `WRAP_PTR` compared them with the pointer's
+> **absolute ROM address**, so no block ever wrapped: a "looped" sample played
+> forward through the rest of ROM (the chord file, then code and the vectors)
+> until the 16-bit pointer happened to carry the same two bytes. Fixed in
+> `spikes/s17/src/main.asm` (the bounds are now the payload's address plus the
+> byte count). Nothing here about the **reload** changes: the cycles, the
+> pitch, and the 256 Hz wobble are the reload loop's, which the fix does not
+> touch, and S17's pad figures were taken inside the first pass, when the pad's
+> own samples were playing. What does not stand is the **loop**: the pad never
+> played its slice, and the "1 s throb" section below ear-witnessed ROM bytes
+> being played as audio, not the pad's beat. With the fix the timer tone has no
+> 2 Hz dropout at all (envelope modulation at 2 Hz, -220 dB) and the pad loops
+> its 1 s slice; the reload figures there are -26.9 dB (tone) and -25.2 dB
+> (pad) in a 3 s window, against -25.4 and -26.0 below.
+
 **Verdict: buzz, low but real.** The timer reload (method a) wins: 469.8 T (117.4 M-cycles) a reload, **2.87% of the CPU at 8,192 Hz** and **3.82% at +5 semitones**, but each reload leaves a **-25.4 dB** amplitude modulation at the reload rate on a steady 1 kHz tone and **-26.0 dB** on the looped C4 major pad. That is a 7% wobble at 256 Hz, audible on a bare pad and maybe masked by the pulse and noise voices. The poll method (b) is dearer and noisier; the active-write method (c) landed no write at all on SameBoy. Pitch does come from NR33/NR34 alone: 1,024.0 Hz at register 1,792, 1,365.2 at +5 semitones, 771.0 at -5. **What it changes in the plan:** the sample route survives as a technique but not as a clean one. The plan's "clean and cheap" premise is not met in the emulator, so [S17b](2026-11-21-synth-spike-plan.md) (Ben's DMG) decides whether -26 dB is masked in a mix; if it is not, the choice is 16 kHz streaming (half the dropout, twice the storage) or wavetable-only, and that is the decision leaf's call.
 
 Evidence markers as in the design set: **[V]** verified against the source or a run named here, **[I]** inference with the reasoning shown.
@@ -62,6 +79,15 @@ The -5 error is the register grid at that rate (about 5 cents a step): the timer
 The app should bake at **8,192 Hz**, not the plan's 8,000: an 8,000 Hz bake played at 8,192 is 40 cents sharp. (8,000 Hz would need a 16,768 T block, which no TAC/TMA pair makes; a busy-wait could, and was not tried.)
 
 ## The pad's loop seam, and the 1 s throb Ben heard [V]
+
+> **Correction, 2026-11-21 (S17b):** this section was measured on a stream that
+> never looped (see the correction at the top), so the seam it analyses was not
+> the seam that played: what Ben heard as a "bass drum" once a second was the
+> pointer running through ROM, not the pad's slice repeating. The slice's own
+> periodicity was checked on the data (`looped_chord`'s slice is exactly
+> periodic) and still holds; the listening and the WAV analysis do not. Re-make
+> this comparison against the fixed ROM, whose loop is 1.014 s of the pad's
+> baked slice, before drawing any conclusion about the pad's own beat.
 
 On `local/fm/s17-pad-timer.wav` Ben heard "a little like a bass drum when it loops", about six pad onsets in six seconds (the first pass is prefix + slice, 1.586 s, then one loop a second). It is not a seam click. The packed slice is exactly periodic: samples 4,800 and 12,992 both read level 9, the seam's step is one level against a median step of 0, and in the WAV the largest step within ±20 ms of each loop point is 0.054 against 0.204 anywhere else, with the same short-window mean (0.1194). The thump is the pad's **own beating, repeated by the 1 s slice**, with its crest at the slice's end: the slice's last 1,024 samples peak at 8 levels where its first 1,024 peak at 5, and the unrolled chord already has 18% of its amplitude envelope at 1 Hz and 21% at 3 Hz (`local/fm/chord-major-x0.4.wav`). The loop repeats that crest once a second, so the ear hears a kick at the end of each pass. A 2 s slice would halve the repetition, but `looped_chord` caps a slice at 8,192 samples because every phase step is a multiple of 8; a 16,384-sample slice needs a 4-step grid and is a design change for S21 and the decision leaf, at 4 KB more a chord.
 

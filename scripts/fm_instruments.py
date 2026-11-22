@@ -286,25 +286,25 @@ def snr_db(ref: list[int], levels: list[int]) -> float:
     return 10 * math.log10(max(sig, 1) / noise)
 
 
-# Machine cycles an SM83 routine would spend; guesses [I], not measured.
+# T-cycles a sample, measured on the Game Boy (S18, 2026-11-21): gbcli measure
+# over spikes/s18's BlockTop..BlockTop span, spikes/s18/run.py. A voice's
+# per-sample work, both of a voice's envelope steps (one every ctrl samples),
+# and the quantizer, the packing and the loop. These replace guesses that were
+# 3 to 4 times low; the same figures at 1, 2 and 4 voices fit within 1.5%.
 COST = {
-    "phase_add": 12,
-    "pm_add": 6,
-    "lookup": 8,
-    "mul8": 35,
-    "env_step": 12,
-    "accumulate": 6,
-    "quantize_store": 15,
-    "loop": 10,
+    "voice": 1661,
+    "env": 2570,
+    "tail": 593,
 }
+
+T_CYCLES_PER_M_CYCLE = 4
 
 
 def cycles_per_sample(inst: Instrument, ctrl: int = 8) -> int:
-    """Estimated M-cycles a sample costs; envelopes step once every `ctrl` samples."""
+    """M-cycles a sample costs, from the constants S18 measured."""
     c = COST
-    voice = 2 * c["phase_add"] + c["pm_add"] + 2 * c["lookup"] + 2 * c["mul8"] + c["accumulate"]
-    env = (2 * c["env_step"] + c["mul8"]) / ctrl
-    return round(len(inst.voices) * (voice + env) + c["quantize_store"] + c["loop"])
+    t = len(inst.voices) * (c["voice"] + c["env"] / ctrl) + c["tail"]
+    return round(t / T_CYCLES_PER_M_CYCLE)
 
 
 def bake_cycles(inst: Instrument, samples: int, ctrl: int = 8) -> int:
@@ -566,7 +566,7 @@ def main(argv: list[str]) -> int:
     _report("pad-chord-norm", pad, loud, rate, ctrl, out)
     _looped_and_shifts(out, ctrl)
     _chord_fit(out, ctrl)
-    print(f"cost model constants are guesses [I]: {COST}; the chord renders three notes, so cost it 3x")
+    print(f"cost model constants, in T-cycles a sample, measured by S18 (spikes/s18/run.py): {COST}")
     print(f"wrote {os.path.normpath(out)}")
     return 0
 

@@ -347,6 +347,13 @@ class Measuring(unittest.TestCase):
             fm.cycles_per_sample(fm.PRESETS["pad"]), fm.cycles_per_sample(fm.PRESETS["lead"])
         )
 
+    def test_the_cost_is_the_figure_s18_measured(self):
+        # `gbcli measure` over spikes/s18's BlockTop..BlockTop (spikes/s18/run.py):
+        # the pad's two voices at ctrl 8 took 4,550.5 T a sample and the lead's
+        # one voice 2,578 T, which is 1,138 and 644 M-cycles.
+        self.assertLessEqual(abs(fm.cycles_per_sample(fm.PRESETS["pad"], ctrl=8) - 1138), 2)
+        self.assertLessEqual(abs(fm.cycles_per_sample(fm.PRESETS["lead"], ctrl=8) - 644), 2)
+
     def test_slower_control_rate_is_cheaper(self):
         inst = fm.PRESETS["pad"]
         self.assertLess(fm.cycles_per_sample(inst, ctrl=16), fm.cycles_per_sample(inst, ctrl=1))

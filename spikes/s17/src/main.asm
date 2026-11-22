@@ -86,6 +86,8 @@ wSample::    ds 1
 wPtr:        ds 2
 wLoopStart:  ds 2
 wLoopEnd:    ds 2
+wStart:      ds 2              ; the packed file's header, so the bounds are absolute
+wSlice:      ds 2
 wNR33:       ds 1
 wNR34:       ds 1              ; trigger, no length
 wNR34Len:    ds 1              ; trigger with the length counter enabled
@@ -165,6 +167,11 @@ ModeTable:
     dw ActiveMode
 
 ; Pick the packed file and fill the pointer and the loop's byte bounds.
+; Pick the packed file and fill the pointer and the loop's bounds. The header
+; counts samples; the pointer is an absolute ROM address, so every bound is the
+; payload's address plus a byte count. (Before 2026-11-21 these were the byte
+; counts alone, which no absolute pointer ever equals: the stream ran through
+; whatever followed the file instead of looping it; see the finding.)
 SelectSample:
     ld hl, ToneFile
     ld a, [wSample]
@@ -172,43 +179,67 @@ SelectSample:
     jr z, .chosen
     ld hl, ChordFile
 .chosen:
-    push hl
+    push hl                    ; [base]
     inc hl
     inc hl
     inc hl
     inc hl                     ; past the magic
-    ld a, [hl+]                ; start, in samples
-    ld e, a
     ld a, [hl+]
-    ld d, a                    ; DE = start
-    ld a, [hl+]                ; slice, in samples
-    ld c, a
+    ld [wStart], a
     ld a, [hl+]
-    ld b, a                    ; BC = slice
-    ld h, d
-    ld l, e
-    add hl, bc                 ; start + slice
-    srl h
-    rr l                       ; /2: the loop's end in packed bytes
-    ld a, l
-    ld [wLoopEnd], a
-    ld a, h
-    ld [wLoopEnd + 1], a
-    ld h, d
-    ld l, e
-    srl h
-    rr l                       ; start / 2
-    ld a, l
-    ld [wLoopStart], a
-    ld a, h
-    ld [wLoopStart + 1], a
-    pop hl
+    ld [wStart + 1], a
+    ld a, [hl+]
+    ld [wSlice], a
+    ld a, [hl+]
+    ld [wSlice + 1], a
+    pop hl                     ; the file's base
     ld bc, PAYLOAD
     add hl, bc
     ld a, l
     ld [wPtr], a
     ld a, h
-    ld [wPtr + 1], a
+    ld [wPtr + 1], a           ; the payload's address
+    ; the loop's end: payload + (start + slice) / 2
+    ld a, [wStart]
+    ld e, a
+    ld a, [wStart + 1]
+    ld d, a
+    ld a, [wSlice]
+    ld c, a
+    ld a, [wSlice + 1]
+    ld b, a
+    ld h, d
+    ld l, e
+    add hl, bc
+    srl h
+    rr l
+    ld a, [wPtr]
+    ld c, a
+    ld a, [wPtr + 1]
+    ld b, a
+    add hl, bc
+    ld a, l
+    ld [wLoopEnd], a
+    ld a, h
+    ld [wLoopEnd + 1], a
+    ; the loop's start: payload + start / 2
+    ld a, [wStart]
+    ld e, a
+    ld a, [wStart + 1]
+    ld d, a
+    ld h, d
+    ld l, e
+    srl h
+    rr l
+    ld a, [wPtr]
+    ld c, a
+    ld a, [wPtr + 1]
+    ld b, a
+    add hl, bc
+    ld a, l
+    ld [wLoopStart], a
+    ld a, h
+    ld [wLoopStart + 1], a
     ret
 
 ; The frequency register and the timer reload for wPitch. The timer's period
