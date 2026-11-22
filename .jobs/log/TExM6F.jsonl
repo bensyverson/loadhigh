@@ -8422,3 +8422,7 @@
 {"v":1,"rep":"TExM6F","seq":8422,"ts":1795378488385,"actor":"claude","type":"found_in_set","task":"xTSdIy","data":{"task_id":"xTSdIy","source_id":"6na0mV"}}
 {"v":1,"rep":"TExM6F","seq":8423,"ts":1795378502129,"actor":"claude","type":"labeled","task":"OQYSd0","data":{"names":["reviewed"],"existing":[]}}
 {"v":1,"rep":"TExM6F","seq":8424,"ts":1795378502130,"actor":"claude","type":"labeled","task":"6na0mV","data":{"names":["reviewed"],"existing":[]}}
+{"v":1,"rep":"TExM6F","seq":8425,"ts":1795378640320,"actor":"tw83","type":"claimed","task":"4e9hey","data":{"duration":"2h","expires_at":1795385840}}
+{"v":1,"rep":"TExM6F","seq":8426,"ts":1795379237759,"actor":"tw83","type":"released","task":"4e9hey","data":{"was_claimed_by":"tw83","was_expires_at":1795385840}}
+{"v":1,"rep":"TExM6F","seq":8427,"ts":1795379421460,"actor":"claude","type":"done","task":"4e9hey","data":{"note":"Landed in 5bbd2441 (tw83); rv252's probes red then green.","cascade":false,"was_status":"available"}}
+{"v":1,"rep":"TExM6F","seq":8428,"ts":1795379421499,"actor":"claude","type":"labeled","task":"4e9hey","data":{"names":["reviewed"],"existing":[]}}
