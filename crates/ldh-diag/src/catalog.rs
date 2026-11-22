@@ -483,7 +483,7 @@ catalog! {
         "{stmt} in the cut body in {owner} waits, and a cut body is a proc body, which never waits",
         "move it out of the cut body: write it after the cut, where its trail resumes",
         [("stmt", "wait 1"), ("owner", "scene S")],
-        also "{stmt} in the cut body in {owner} cannot run between ticks: a cut body is its trail's proc body, which never waits",
+        also "{stmt} in the cut body in {owner} cannot run between ticks: a race or par runs on the tick's walk, and a cut body runs between ticks",
         [("stmt", "par"), ("owner", "scene S")];
     RomWrite = "D-ROM-WRITE", Never,
         "{place} is in ROM",

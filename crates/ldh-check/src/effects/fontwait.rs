@@ -11,7 +11,7 @@ use ldh_syntax::ast::Node;
 use super::body::{Body, BodyKind};
 use super::callables::Context;
 use super::local::Local;
-use super::proc_task::proc_to_task;
+use super::proc_task::{NoAwait, calls_that_cannot_await, proc_to_task};
 
 /// The font a `text` statement names, the word after `font`; None for the
 /// game font, which is fixed.
@@ -21,7 +21,9 @@ pub(crate) fn text_font<'a>(n: Node<'a>) -> Option<&'a str> {
     words.next().map(|w| w.text)
 }
 
-/// Where waiting is refused, and how the diagnostic names it.
+/// Where waiting is refused, and how the diagnostic names it. The
+/// innermost enclosing construct wins: a text in a cut body inside a proc
+/// is the cut body's, with the cut body's remedy.
 #[derive(Clone, Copy)]
 enum NoWait {
     /// A `fn`'s whole body: a fn cannot wait, and it cannot draw at all
@@ -47,16 +49,7 @@ pub(crate) fn check(body: &Body<'_>, local: &Local<'_>, cx: &Context<'_, '_>) ->
             && local.primitive_wait(n)
             && let Some(ctx) = ctx
         {
-            let d = report(body, n, ctx);
-            // A proc's own text: the proc becomes a task, as D-PROC-WAITS's
-            // fix makes it (rulings ▸ Hundred-twenty-first round 8).
-            out.push(match ctx {
-                NoWait::Proc => proc_to_task(cx, body, d),
-                // A fn may not draw at all, so the fixed font is no edit
-                // it can make in place either (Revision 1370).
-                NoWait::Fn => d.with_remedy(FN_REMEDY),
-                _ => d,
-            });
+            out.push(report(body, local, cx, n, ctx));
         }
         let blocks = n.children().filter(|c| c.kind() == NodeKind::Block).count();
         let finally = matches!(n.kind(), NodeKind::RaceStmt | NodeKind::ParStmt)
@@ -69,8 +62,11 @@ pub(crate) fn check(body: &Body<'_>, local: &Local<'_>, cx: &Context<'_, '_>) ->
             } else {
                 block += 1;
                 match n.kind() {
-                    NodeKind::CutStmt => ctx.or(Some(NoWait::CutBody)),
-                    _ if finally && block == blocks => ctx.or(Some(NoWait::Finally)),
+                    // A cut body and a finally each refuse a wait in turn,
+                    // whatever encloses them: the innermost construct the
+                    // text stands in is the one that names it.
+                    NodeKind::CutStmt => Some(NoWait::CutBody),
+                    _ if finally && block == blocks => Some(NoWait::Finally),
                     _ => ctx,
                 }
             };
@@ -90,11 +86,52 @@ pub(crate) fn check(body: &Body<'_>, local: &Local<'_>, cx: &Context<'_, '_>) ->
 /// draw writing the background (D-FN-IMPURE), so the fixed font is legal
 /// only once the drawing is a proc's.
 const FN_REMEDY: &str = "return the text to the caller, which draws it where waiting is allowed, or make it a proc and draw the text in a fixed font";
+/// A `fn` whose calls cannot all stand as a proc's: a call in an expression
+/// is D-PROC-IN-EXPRESSION, and one in a `fn` or a default would be
+/// D-FN-IMPURE for a drawing proc.
+const FN_RETURN_REMEDY: &str =
+    "return the text to the caller, which draws it where waiting is allowed";
 const FINALLY_REMEDY: &str =
     "draw the text in a fixed font, or move the text out of the finally block";
 const CUT_BODY_REMEDY: &str = "draw the text in a fixed font, or move it out of the cut body: write it after the cut, where its trail resumes";
 
-fn report(body: &Body<'_>, n: Node<'_>, ctx: NoWait) -> Diagnostic {
+/// Whether a `fn`'s every call can stand as a proc's: a statement or a
+/// whole right-hand side, outside a `fn` or a default, which a drawing
+/// proc would make impure (D-FN-IMPURE).
+fn can_be_a_proc(cx: &Context<'_, '_>, body: &Body<'_>) -> bool {
+    cx.calls_of(body.name)
+        .all(|(b, c)| c.pos.proc_may_stand() && !matches!(b.kind, BodyKind::Fn | BodyKind::Default))
+}
+
+/// A `proc`'s remedy where some call cannot await: the fixed font, or the
+/// move that makes the task fix followable, one every call site can make.
+fn proc_remedy(body: &Body<'_>, reasons: &[NoAwait]) -> String {
+    let mut moves: Vec<&str> = Vec::new();
+    for reason in reasons {
+        let why = match reason {
+            NoAwait::Finally => "out of the finally",
+            NoAwait::CutBody => "out of the cut body",
+            NoAwait::Expression => "to a statement of its own",
+            NoAwait::CannotWait => "to a task, a script or a handler",
+        };
+        if !moves.contains(&why) {
+            moves.push(why);
+        }
+    }
+    let moves = moves.join(" and ");
+    format!(
+        "draw the text in a fixed font, or move the call {moves}, then make {} a task and await it",
+        body.name
+    )
+}
+
+fn report(
+    body: &Body<'_>,
+    local: &Local<'_>,
+    cx: &Context<'_, '_>,
+    n: Node<'_>,
+    ctx: NoWait,
+) -> Diagnostic {
     let stmt = n
         .children()
         .next()
@@ -124,9 +161,28 @@ fn report(body: &Body<'_>, n: Node<'_>, ctx: NoWait) -> Diagnostic {
         ("name", name),
     ];
     match ctx {
-        // A `proc` and a `fn` take 08's first wording, which fits each; a
-        // `fn`'s remedy is overridden above.
-        NoWait::Fn | NoWait::Proc => body.at(Code::VariableFontNoWait, n, &args),
+        // A `fn`'s text keeps 08's first wording; a `fn` whose calls allow
+        // a proc keeps the proc half of its remedy.
+        NoWait::Fn => {
+            let can_be_proc = can_be_a_proc(cx, body);
+            body.at(Code::VariableFontNoWait, n, &args)
+                .with_remedy(if can_be_proc {
+                    FN_REMEDY
+                } else {
+                    FN_RETURN_REMEDY
+                })
+        }
+        // A proc becomes a task where every call can await; else only the
+        // remedy, which names where the call must move.
+        NoWait::Proc => {
+            let d = body.at(Code::VariableFontNoWait, n, &args);
+            let reasons = calls_that_cannot_await(cx, body);
+            if reasons.is_empty() {
+                proc_to_task(cx, body, local, d)
+            } else {
+                d.with_remedy(proc_remedy(body, &reasons))
+            }
+        }
         // Neither context can wait, even as a task, so the second wording
         // says why and the remedy is one its author can follow.
         NoWait::Finally => body

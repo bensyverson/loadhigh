@@ -85,10 +85,7 @@ impl Printer<'_> {
                 self.line(out, 1, &text, None);
             }
             AssetData::ShadePin { color, shade } => {
-                let gray = ["white", "lightgray", "darkgray", "black"]
-                    .get(usize::from(*shade))
-                    .copied()
-                    .unwrap_or("?");
+                let gray = GRAY_NAMES.get(usize::from(*shade)).copied().unwrap_or("?");
                 let [r, g, b] = color;
                 let text = format!("pins #{r:02x}{g:02x}{b:02x} to {gray}");
                 self.line(out, 1, &text, None);

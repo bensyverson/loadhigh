@@ -58,10 +58,10 @@ fn only(src: &str, line: u32, message: &str) {
 }
 
 const WAITS: &str = "waits, and a cut body is a proc body, which never waits";
-/// 08's second wording for a race or par (review rv228 F1): it need hold
-/// no wait at all and still cannot run between ticks.
-const NO_TICKS: &str =
-    "cannot run between ticks: a cut body is its trail's proc body, which never waits";
+/// 08's second wording for a race or par that holds no wait (review rv228
+/// F1; review rv231 F2): it runs on the tick's walk, and a cut body runs
+/// between ticks.
+const NO_TICKS: &str = "cannot run between ticks: a race or par runs on the tick's walk, and a cut body runs between ticks";
 
 // ---- every waiting form, in a scene's own trail ---------------------------
 
@@ -75,8 +75,10 @@ fn rv228_every_form_in_a_scene_cut_body_is_refused_at_the_statement() {
         ("await t()", "await t()", WAITS),
         ("cut { m = 1 }", "cut", WAITS),
         ("cut fade 2 { m = 1 }", "cut fade 2", WAITS),
-        ("race { wait 2 } with { wait 3 }", "race", NO_TICKS),
-        ("par { wait 2 } with { wait 3 }", "par", NO_TICKS),
+        ("race { wait 2 } with { wait 3 }", "race", WAITS),
+        ("par { wait 2 } with { wait 3 }", "par", WAITS),
+        ("race { m = 1 } with { m = 2 }", "race", NO_TICKS),
+        ("par { m = 1 } with { m = 2 }", "par", NO_TICKS),
     ] {
         let src = format!(
             "{HEAD}task t() {{\n  wait 1\n}}\nscene S {{\n  cut {{\n    {body}\n  }}\n  loop {{ yield }}\n}}\nstart S\n"

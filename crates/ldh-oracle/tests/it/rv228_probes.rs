@@ -138,12 +138,13 @@ fn rv228_the_bit_loop_touches_no_wram_word_at_all() {
 }
 
 /// The over-broad side of D-CUT-BODY-WAITS: a `par` whose branches never
-/// wait is refused in a cut body, and the message calls it a wait it does
-/// not have. Its two branches run to their end at once, so both executors
-/// run it without a wait; this lowers and builds it behind a forced
-/// verdict, as the interp's cut_body_stop does, and compares. If this
-/// agrees, the refusal is over-broad (F1); if the ROM diverges or refuses,
-/// the refusal is right and only its wording is off.
+/// wait is refused in a cut body. Its two branches run to their end at
+/// once, so both executors run it without a wait; this lowers and builds it
+/// behind a forced verdict, as the interp's cut_body_stop does, and
+/// compares. If this agrees, the refusal is over-broad (F1); if the ROM
+/// diverges or refuses, the refusal is right and 08's second wording — "a
+/// race or par runs on the tick's walk, and a cut body runs between ticks"
+/// (review rv231 F2) — names the cause.
 /// `body` in a cut body, lowered and built behind a forced verdict and
 /// compared with the interpreter; the verdict's text, empty when they agree.
 fn cut_body_agreement(name: &str, body: &str) -> String {
@@ -210,12 +211,12 @@ fn rv228_a_plain_cut_body_builds_behind_a_forced_verdict() {
     assert!(v.is_empty(), "{v}");
 }
 
-/// A `par` with no wait in a cut body: the checker refuses it with a
-/// message saying it waits, which it does not. The refusal is right and
-/// the message's cause is not: behind a forced verdict the ROM never
-/// resumes the trail past the body (`after` stays 0 where the interpreter
-/// reaches 1), so a `race`/`par` in a body cannot run between ticks on the
-/// ROM at all. This pins that evidence; the wording is finding F1.
+/// A `par` with no wait in a cut body: the checker refuses it, and 08's
+/// second wording names the cause (review rv231 F2): a race or par runs on
+/// the tick's walk, and a cut body runs between ticks. Behind a forced
+/// verdict the ROM never resumes the trail past the body (`after` stays 0
+/// where the interpreter reaches 1), so a `race`/`par` in a body cannot run
+/// between ticks on the ROM at all. This pins that evidence.
 #[test]
 fn rv228_a_par_with_no_wait_in_a_cut_body_diverges_behind_a_forced_verdict() {
     let v = cut_body_agreement("rv228-par-nowait", "par { m = 1 } with { n = 2 }");

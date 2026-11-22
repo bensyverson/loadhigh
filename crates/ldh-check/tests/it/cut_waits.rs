@@ -3,9 +3,9 @@
 //! statement written in one that waits is refused at the statement. Every
 //! form: a `wait`, `yield`, every `await`, a nested `cut`, and a `race`
 //! or `par` — one holding no wait at all included, since a race or par
-//! cannot run between ticks there and the ROM never resumes past one
-//! (review rv228 F1, which gives that its own wording). `text` in a
-//! variable font stays D-VARIABLE-FONT-NO-WAIT's (effects/fontwait.rs),
+//! runs on the tick's walk and cannot run between ticks there (review
+//! rv228 F1; review rv231 F2 gives that case its own wording). `text` in
+//! a variable font stays D-VARIABLE-FONT-NO-WAIT's (effects/fontwait.rs),
 //! and a `goto` and a `return` are legal in a body. The counts here pin
 //! one report a statement; the guard itself is structural — the pass
 //! walks each node once and is the only one that gives the code, so it
@@ -78,15 +78,32 @@ fn head(text: &str) -> String {
     text[..cut].trim().to_owned()
 }
 
+/// A `race` whose only wait is in its `finally` holds no branch wait: a
+/// wait in a finally is D-FINALLY-EFFECT's, so the race itself takes the
+/// between-ticks wording (review rv231 F2).
+#[test]
+fn a_race_whose_wait_is_only_in_its_finally_takes_the_between_ticks_wording() {
+    let src = trail("race { m = 1 } with { m = 2 } finally { wait 1 }");
+    let got = waits(&src);
+    assert_eq!(got.len(), 2, "{:?}", report(&src));
+    assert!(
+        got[0].ends_with(
+            "cannot run between ticks: a race or par runs on the tick's walk, and a cut body runs between ticks"
+        ),
+        "{got:?}"
+    );
+}
+
 /// A `par` holding no wait is no wait at all, and is still refused: a race
-/// or par cannot run between ticks in a cut body (review rv228 F1), so 08
-/// gives it a wording that names that cause rather than a wait.
+/// or par runs on the tick's walk and a cut body runs between ticks
+/// (review rv228 F1), so 08 gives it a wording that names that cause
+/// rather than a wait (review rv231 F2).
 #[test]
 fn a_par_that_holds_no_wait_is_refused_with_the_between_ticks_wording() {
     let src = trail("par { m = 1 } with { m = 2 }");
     assert_eq!(
         waits(&src),
-        [":7 par in the cut body in scene S cannot run between ticks: a cut body is its trail's proc body, which never waits".to_owned()],
+        [":7 par in the cut body in scene S cannot run between ticks: a race or par runs on the tick's walk, and a cut body runs between ticks".to_owned()],
         "{:?}",
         report(&src)
     );
@@ -112,11 +129,16 @@ fn a_race_or_par_written_in_a_trails_cut_body_is_refused_with_its_branches_waits
     ] {
         let src = trail(form);
         // The statement and each branch's wait: three statements that wait
-        // in the body, each its own cause.
+        // in the body, each its own cause. The race or par holds waits, so
+        // it takes the first wording (review rv231 F2).
         let got = waits(&src);
         assert_eq!(got.len(), 3, "{form}:\n{:?}", report(&src));
-        assert!(
-            got[0].starts_with(&format!(":7 {} in the cut body", head(form))),
+        assert_eq!(
+            got[0],
+            format!(
+                ":7 {} in the cut body in scene S waits, and a cut body is a proc body, which never waits",
+                head(form)
+            ),
             "{form}: {got:?}"
         );
     }

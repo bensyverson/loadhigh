@@ -127,5 +127,5 @@ pub(super) fn callable_waits(
     // A `proc` becomes a task, awaited at each call; a `fn` gets no fix,
     // since its call stands in an expression where `await` cannot
     // (proc_task.rs).
-    Some(proc_to_task(ctx, body, d))
+    Some(proc_to_task(ctx, body, local, d))
 }
