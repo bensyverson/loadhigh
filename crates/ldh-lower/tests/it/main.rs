@@ -1,4 +1,5 @@
 mod actor_breadth;
+mod any_arrays;
 mod array_leaves;
 mod bg_pal;
 mod blit_handles;

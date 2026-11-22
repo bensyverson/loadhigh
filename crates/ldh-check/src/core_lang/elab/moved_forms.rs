@@ -17,27 +17,33 @@ impl<'a> Elab<'a, '_> {
     /// records of `list` lack (wait_forms.rs ▸ missing_target_fields), at
     /// the list as written in `src`, the `MenuSrc` node, parentheses and
     /// all (review rv81 F4), else at the typed list.
+    /// A list that is no array of records (04 §9) takes the second
+    /// wording, naming what it is (08 Revision 1388); one whose typing
+    /// failed is left to its own error.
     #[inline(never)]
     pub(super) fn targets_shape(&mut self, list: &Typed, src: Option<ldh_syntax::ast::Node<'_>>) {
+        let at = self.targets_at(list, src);
         let ty = self.decls.old(&list.ty);
         let Some((record, missing)) =
             crate::wait_forms::missing_target_fields(&ty, self.decls.syms)
         else {
+            if let Some(got) = self.not_target_list(&list.ty) {
+                let text = self.text(at);
+                // The catalog's remedy names a record's missing field; this
+                // list has no record to give one.
+                let d = self
+                    .catalog_also(
+                        Code::TargetsShape,
+                        at,
+                        &[("list", text), ("got", &got), ("field", "hp"), ("ty", "u8")],
+                    )
+                    .with_remedy(
+                        "make it an array of records with name: text and hp: u8, or build the menu from texts",
+                    );
+                self.report_moved(vec![d]);
+            }
             return;
         };
-        let written = src
-            .and_then(|n| {
-                n.children()
-                    .find(|c| ldh_syntax::ast::Expr::cast(*c).is_some())
-            })
-            .map(|n| {
-                let (start, end) = n.range();
-                self.token_origin(ldh_ir::ast::Span {
-                    start: start as u32,
-                    end: end as u32,
-                })
-            });
-        let at = written.unwrap_or(list.origin);
         let text = self.text(at);
         let diags = missing
             .iter()
@@ -55,6 +61,48 @@ impl<'a> Elab<'a, '_> {
             })
             .collect();
         self.report_moved(diags);
+    }
+
+    /// What a `menu targets` list of type `t` is, where it is no array of
+    /// records: `a pool of Bat`, `an array of u8`, `of type u8`. None for
+    /// an array of records, or a type whose typing failed.
+    fn not_target_list(&self, t: &ldh_ir::ast::Type) -> Option<String> {
+        use ldh_ir::ast::Type;
+        fn failed(t: &Type) -> bool {
+            match t {
+                Type::Error => true,
+                Type::Array(t, _) | Type::Ring(t, _) | Type::Optional(t) => failed(t),
+                _ => false,
+            }
+        }
+        Some(match t {
+            _ if failed(t) => return None,
+            Type::Array(elem, _) if matches!(**elem, Type::Record(_)) => return None,
+            Type::Array(elem, _) => format!("an array of {}", self.decls.name(elem)),
+            Type::Pool(k) => format!("a pool of {}", self.decls.name(&Type::Kind(*k))),
+            Type::ProtocolPool(p) => {
+                format!("a pool of {}", self.decls.name(&Type::Protocol(*p)))
+            }
+            _ => format!("of type {}", self.decls.name(t)),
+        })
+    }
+
+    /// The list as written in `src`, the `MenuSrc` node, parentheses and
+    /// all (review rv81 F4), else the typed list.
+    fn targets_at(&self, list: &Typed, src: Option<ldh_syntax::ast::Node<'_>>) -> Origin {
+        let written = src
+            .and_then(|n| {
+                n.children()
+                    .find(|c| ldh_syntax::ast::Expr::cast(*c).is_some())
+            })
+            .map(|n| {
+                let (start, end) = n.range();
+                self.token_origin(ldh_ir::ast::Span {
+                    start: start as u32,
+                    end: end as u32,
+                })
+            });
+        written.unwrap_or(list.origin)
     }
 
     /// D-TYPE-MISMATCH at `at`, the name `name`, which names something of

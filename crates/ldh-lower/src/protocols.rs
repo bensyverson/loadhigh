@@ -85,6 +85,10 @@ impl Lower<'_> {
         dst: Operand,
         o: &Origin,
     ) -> Result<(), LowerError> {
+        // An array's walk moves no walk base (any_arrays.rs).
+        if crate::composite::is_array(&set.ty) {
+            return self.any_all_array(any, set, pred, dst, o);
+        }
         if self.item.is_some() {
             return Err(self.unsupported("an `any` or `all` inside a `for` body", o));
         }
@@ -100,9 +104,6 @@ impl Lower<'_> {
                 src: imm(i64::from(!any), ty),
             },
         );
-        if crate::composite::array_of(&set.ty).is_some() {
-            return Err(self.unsupported("an `any` or `all` over an array", o));
-        }
         let out = self.new_block(o);
         match set.kind {
             ExprKind::Name(Name::Protocol(p)) => {

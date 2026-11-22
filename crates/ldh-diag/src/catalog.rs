@@ -374,7 +374,9 @@ catalog! {
     TargetsShape = "D-TARGETS-SHAPE", Never,
         "menu targets {list}: record {record} has no {field}: {ty} field",
         "give the record name: text and {field}: {ty}, or build the menu from texts",
-        [("list", "party"), ("record", "Member"), ("field", "hp"), ("ty", "u8")];
+        [("list", "party"), ("record", "Member"), ("field", "hp"), ("ty", "u8")],
+        also "menu targets {list}: {list} is {got}, not an array of records",
+        [("list", "bats"), ("got", "a pool of Bat"), ("field", "hp"), ("ty", "u8")];
     ParamReadonly = "D-PARAM-READONLY", Never,
         "{param} is a read-only parameter of {callable}; it writes {place}",
         "declare it inout {param}: {ty} and call {callable}(&{param}, …)",

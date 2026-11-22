@@ -13,7 +13,7 @@ const TARGET_FIELDS: [(&str, Ty); 2] = [("name", Ty::Text), ("hp", Ty::Int(IntTy
 /// Each field `menu targets` reads that the records of `list` lack, with
 /// its type, and the record's name (D-TARGETS-SHAPE, reported by the
 /// elaborator: elab/moved_forms.rs). A list that is not an array of
-/// records is not judged.
+/// records is None here; the elaborator names what it is instead.
 pub(crate) fn missing_target_fields<'r>(
     list: &'r Ty,
     syms: &crate::symbols::Symbols<'_>,

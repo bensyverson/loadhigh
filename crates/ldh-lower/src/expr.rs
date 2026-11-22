@@ -128,6 +128,10 @@ impl Lower<'_> {
             Name::OwnerField(f) => self.owner_field(*f, o),
             Name::Param(i) => one(self.param_parts(*i, o)?)
                 .ok_or_else(|| self.unsupported("a whole record or vector here", o)),
+            Name::Local(slot) if slot.0 == crate::any_arrays::COUNTER => self
+                .counter
+                .clone()
+                .ok_or_else(|| LowerError::Internal("an array walk's counter outside it".into())),
             Name::Local(_) if self.is_item(n) => {
                 Err(self.unsupported("a `for` item as a value other than into a frame's place", o))
             }

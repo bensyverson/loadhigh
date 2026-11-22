@@ -1,5 +1,6 @@
 mod allow_tear_rom;
 mod anims;
+mod any_arrays;
 mod array_rule_values;
 mod arrays;
 mod bands;

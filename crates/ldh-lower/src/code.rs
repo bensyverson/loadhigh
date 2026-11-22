@@ -237,6 +237,9 @@ pub(crate) struct Lower<'a> {
     pub stops: crate::kills::StopState,
     /// `line`'s word while a raster band's fill runs (raster.rs).
     pub band_line: Option<Operand>,
+    /// An array's `any` or `all` counter while its predicate is lowered
+    /// (any_arrays.rs).
+    pub(crate) counter: crate::any_arrays::Counter,
     /// Set by a `guard let` whose value no program can have: the rest of
     /// the block is unreachable and is not lowered (03 ▸ Protocols,
     /// Revision 1366).
@@ -317,6 +320,7 @@ impl<'a> Lower<'a> {
             tear: crate::tear::Tear::default(),
             stops: crate::kills::StopState::default(),
             band_line: None,
+            counter: None,
             dead_after: false,
         }
     }
