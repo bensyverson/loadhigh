@@ -157,10 +157,10 @@ fn walks_past_rom0s_room_bank_with_their_scenes() {
     }
 }
 
-/// A walk counts against its scene's bank: a scene's scripts that fit one
-/// bank but not beside its walk are that bank's overflow, naming the walk.
+/// A walk counts against its scene's bank, and falls back to ROM0 when
+/// the scene's scripts fit one bank but not beside it, if ROM0 has room.
 #[test]
-fn a_walk_counts_against_its_scenes_bank() {
+fn a_walk_past_its_scenes_bank_falls_back_to_rom0() {
     let p = lowered(TWO);
     let banked = ldh_gb::emit_measuring(&p).unwrap();
     let two = p.scripts.iter().position(|s| s.name == "Two.main").unwrap();
@@ -168,6 +168,37 @@ fn a_walk_counts_against_its_scenes_bank() {
         Some(Unit::Script(s)) if s == two => BANK_BYTES - 50,
         Some(Unit::Walk(1)) => 100,
         Some(_) => 10,
+        None => 1,
+    };
+    let plan = ldh_gb::plan_banks(&p, &banked, &map(&banked, size)).unwrap();
+    assert_eq!(plan.place(Unit::Walk(1)), Place::Rom0, "{plan:?}");
+    // The walk's 100 bytes count against ROM0: a plan whose walk fits its
+    // bank leaves ROM0 that much emptier.
+    let roomy = |name: &str| match unit(&banked, name) {
+        Some(Unit::Walk(1)) => 100,
+        Some(_) => 10,
+        None => 1,
+    };
+    let beside = ldh_gb::plan_banks(&p, &banked, &map(&banked, roomy)).unwrap();
+    assert_eq!(
+        beside.place(Unit::Walk(1)),
+        Place::Bank(beside.scene_banks[1])
+    );
+    assert_eq!(plan.used[0], beside.used[0] + 100, "{plan:?}");
+}
+
+/// Neither bank nor ROM0 holds the walk: the overflow names its family
+/// and its walk.
+#[test]
+fn a_walk_that_fits_neither_bank_nor_rom0_is_an_overflow() {
+    let p = lowered(TWO);
+    let banked = ldh_gb::emit_measuring(&p).unwrap();
+    let two = p.scripts.iter().position(|s| s.name == "Two.main").unwrap();
+    let size = |name: &str| match unit(&banked, name) {
+        Some(Unit::Script(s)) if s == two => BANK_BYTES - 50,
+        Some(Unit::Walk(1)) => 100,
+        Some(_) => 10,
+        None if name == "p.ldh:1:start-up" => BANK_BYTES - 300,
         None => 1,
     };
     let e = ldh_gb::plan_banks(&p, &banked, &map(&banked, size)).unwrap_err();

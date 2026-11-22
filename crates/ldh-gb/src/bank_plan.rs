@@ -335,7 +335,7 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             .filter(|u| unit_of.values().any(|v| v == u))
             .collect()
     };
-    let family_walks: BTreeMap<usize, Vec<Unit>> = buckets
+    let mut family_walks: BTreeMap<usize, Vec<Unit>> = buckets
         .keys()
         .map(|&root| (root, walks_of(&mut families, root)))
         .collect();
@@ -345,6 +345,29 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
         }
         if let Some(&si) = runs_in.iter().next() {
             buckets.entry(families.root(si)).or_default().push(s);
+        }
+    }
+    // A walk that does not fit beside its family's scripts in one bank
+    // falls back to ROM0, where every walk lived before they banked, if
+    // ROM0 has room; the largest walks first, until the rest fit. Decided
+    // here, after the routines and shared scripts took their ROM0 bytes
+    // and before the tables and anything later read `rom0_free`, so the
+    // bytes it takes are no one else's.
+    for (root, walks) in &mut family_walks {
+        let scripts: u32 = buckets[root].iter().map(|&s| size(Unit::Script(s))).sum();
+        walks.sort_by_key(|&w| std::cmp::Reverse(size(w)));
+        let mut held: u32 = scripts + walks.iter().map(|&w| size(w)).sum::<u32>();
+        // Scripts past a bank alone are the family's overflow whatever a
+        // walk does, so no walk spends ROM0 on them.
+        while scripts <= BANK_BYTES
+            && held > BANK_BYTES
+            && let Some(&w) = walks.first()
+            && size(w) <= rom0_free
+        {
+            rom0_free -= size(w);
+            held -= size(w);
+            places.insert(w, Place::Rom0);
+            walks.remove(0);
         }
     }
     // A table only one family's scripts read joins its bucket: a scene's
