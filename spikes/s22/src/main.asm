@@ -30,7 +30,8 @@
 ;             (RunSlices slices then the tail), 4 an off-grid tail jump at
 ;             RunCut blocks, 5 a cut before the prefix ends at RunCut blocks,
 ;             6 a chord change at RunCut blocks (RunStep2's pitch)
-;   RunShare  samples of the bake a frame
+;             7 the record builder's test (S23): wait for wBGo, build wBRecs from wBPatch
+;   RunShare  the bake's budget a frame (0 = flat out)
 ;   RunSlices loop slices a note plays before its tail
 ;   RunCut    the block a scripted note acts on
 ;   RunFade   1: hold NR32 = 0 for two blocks either side of a scripted cut
@@ -153,7 +154,7 @@ SECTION "ChordCases", ROMX, BANK[1]
 
 SECTION "Config", ROM0
 RunMode::    db 1
-RunShare::   db 200             ; the bake's budget a frame in DIV ticks of 256 T (200 is 73%)
+RunShare::   db 0               ; the bake's budget a frame in DIV ticks of 256 T (200 is 73%); 0 = flat out (a modal bake)
 RunSlices::  db 1
 RunCut::     db 0
 RunFade::    db 0
@@ -162,7 +163,12 @@ RunSong::    db 1
 RunPitch::   db 0
 RunPat::     db 1
 RunAct::     db 0
-RunCtrl::    db 1               ; samples between envelope steps: 1 is the model, 2/4/8 are lossy
+RunCtrl::    db 16              ; samples between envelope steps: 1 is the model, 2/4/8/16 are lossy
+RunHead::    db 0               ; 1: pass 1 renders every block until the envelopes settle (else only the first 1,024 samples)
+RunStride::  db 16              ; pass 1 renders one block in this many (1 = all: the exact peak; more = an estimate, the table covers any sum)
+RunVoice2::  db 1               ; 1: a note is two FM voices summed and halved; 0: the first alone, unhalved (the model's one-voice mix)
+RunNotes::   db 3               ; the chord's notes, 1..3 (each two FM voices); the others are silent
+RunKernel::  db 1               ; 1: the block kernel (Ctrl 16 only): 16 samples at a time, products from ROM rows
 RunPeak::    db 1               ; 1: the preset's peak (CHORD_PEAK) and no pass 1; 0: measure it
 
 ; ---------------------------------------------------------------------------
@@ -194,6 +200,21 @@ wPrevT:      ds 1               ; ticks the previous sample took (DIV ticks of 2
 wT0:         ds 1               ; DIV before the sample
 wCtrl:       ds 1               ; RunCtrl
 wRelDone:    ds 1               ; 1: the release is set up
+wHead:       ds 2               ; pass 1 renders every block below this sample
+wThPtr:      ds 2               ; ScaleFill's write pointer, the table's end, the level and its threshold
+wThEnd:      ds 2
+wThL:        ds 1
+wBulk:       ds 1               ; blocks pass 1 jumps over after a rendered one (0: it steps them one at a time)
+wSkip:       ds 1               ; pass 1's blocks still to skip before the next rendered one
+wRange:      ds 2               ; the scaling table's half-width: the largest sum it must hold
+wTwo:        ds 1               ; RunVoice2
+wNotes:      ds 1               ; RunNotes
+wKernel:     ds 1               ; 1: pass 2 runs the block kernel
+wIdxBuf:     ds 16              ; the block kernel's phase bytes, one voice at a time
+wNote1:      ds 16              ; each note's 16 samples (offset by 128 and halved), then the three summed
+wNote2:      ds 16
+wNote3:      ds 16
+wLevels:     ds 16              ; the block's 16 scaled levels
 wNextEv:     ds 2               ; the next sample a dear envelope step (a segment change) is two samples ahead of
 wEvTab:      ds 26              ; per envelope: the sample two before its attack's change is made (or $FFFF)
 wFast:       ds 1               ; 1: the sustain slice's table kernel renders the samples
@@ -866,6 +887,17 @@ MACRO LOAD_RECORD
     LOAD_VOICE \2
 ENDM
 
+MACRO SILENCE
+    ld a, 4
+    ld [\1+V_AMPEN+E_PHASE], a
+    ld [\1+V_IDXEN+E_PHASE], a
+    xor a
+    ld [\1+V_AMP], a
+    ld [\1+V_IDX], a
+    ld [\1+V_IDX2], a
+    ld [\1+V_IDX2+1], a
+ENDM
+
 ; The chord's three records into the six voices.
 LoadChord:
     ld hl, ChordCases
@@ -876,6 +908,24 @@ LoadChord:
     LOAD_RECORD wV1, wV2
     LOAD_RECORD wV3, wV4
     LOAD_RECORD wV5, wV6
+    ld a, [wNotes]              ; a note the chord lacks is loaded, then silenced: its envelopes finished at amplitude 0
+    cp 2
+    jr nc, .has2
+    SILENCE wV3
+    SILENCE wV4
+.has2:
+    cp 3
+    jr nc, .has3
+    SILENCE wV5
+    SILENCE wV6
+.has3:
+    ld a, [wTwo]                ; the second voice off: silenced in every note
+    or a
+    jr nz, .two
+    SILENCE wV2
+    SILENCE wV4
+    SILENCE wV6
+.two:
     ret
 
 ; floor(index * level / 256) for level 0..255 into a voice's page: a running sum, exact.
@@ -918,8 +968,12 @@ MACRO NOTE2
     ld l, a
     ld a, [wSum+1]
     ld h, a
+    ld a, [wTwo]
+    or a
+    jr z, .one\@               ; one voice: the model divides by 1
     sra h
     rr l
+.one\@:
     ld a, l
     ld [\3], a
     ld a, h
@@ -1502,6 +1556,8 @@ ScaleQuant:
 .quant:
     ld de, 136
     add hl, de
+    bit 7, h
+    jr nz, .zero                ; below the lowest level: a sum past the peak (an estimated one) clamps
     ld a, h
     or a
     jr nz, .full
@@ -1511,6 +1567,9 @@ ScaleQuant:
     ret
 .full:
     ld a, 15
+    ret
+.zero:
+    xor a
     ret
 
 ; ===========================================================================
@@ -2026,11 +2085,43 @@ BakeBegin:
     ld [wBarDirty], a
     ld a, $FF
     ld [wPend], a
+    ld a, [RunNotes]
+    ld [wNotes], a
+    ld a, [RunVoice2]
+    ld [wTwo], a
     ld a, [RunCtrl]
     ld [wCtrl], a
+    ld b, a
+    xor a
+    ld [wKernel], a
+    ld a, b
+    cp 16
+    jr nz, .noKernel            ; the block is one envelope step: Ctrl 16
+    ld a, [RunKernel]
+    ld [wKernel], a
+.noKernel:
     call LoadChord
     call BuildIdxTables
     call ComputeSettle
+    ld de, HEAD_SAMPLES         ; pass 1 renders every block below wHead: the first 1,024 samples,
+    ld a, [RunHead]
+    or a
+    jr z, .headSet
+    ld a, [wSettle]             ; or with RunHead 1 up to the settle point, while the envelopes still move
+    ld e, a
+    ld a, [wSettle + 1]
+    ld d, a
+    ld a, e
+    sub a, LOW(HEAD_SAMPLES)
+    ld a, d
+    sbc a, HIGH(HEAD_SAMPLES)
+    jr nc, .headSet
+    ld de, HEAD_SAMPLES         ; never fewer than the first 1,024 samples
+.headSet:
+    ld a, e
+    ld [wHead], a
+    ld a, d
+    ld [wHead + 1], a
     call ComputeEvents
     call NextEvent
     xor a
@@ -2038,6 +2129,8 @@ BakeBegin:
     ld [wPast], a
     ld [wRelDone], a
     ld [wTblReady], a
+    ld [wSkip], a
+    ld [wBulk], a
     ld a, [RunPeak]
     or a
     jr z, .measure
@@ -2130,6 +2223,10 @@ PackLevel:
     ld [wFill], a
     cp BLOCK
     ret nz
+PackFlush:                      ; writes the wFill bytes of wBlock (BLOCK of them, or the last part at the end)
+    ld a, [wFill]
+    ld b, a
+    ld c, a
     xor a
     ld [wFill], a
     ld a, $FF
@@ -2138,9 +2235,10 @@ PackLevel:
     ld l, a
     ld a, [wDest + 1]
     ld h, a
+    push bc
     call SramAddr
+    pop bc
     ld de, wBlock
-    ld b, BLOCK
 .flush:
     ld a, [de]
     inc de
@@ -2148,7 +2246,7 @@ PackLevel:
     dec b
     jr nz, .flush
     ld a, [wDest]
-    add BLOCK
+    add a, c
     ld [wDest], a
     ld a, [wDest + 1]
     adc a, 0
@@ -2168,6 +2266,9 @@ BakeStep:
     jp z, SliceBuild
     ret
 .peak:
+    ld a, [wKernel]
+    or a
+    jp nz, BlockStep
     call SliceGate
     ret nz
     call RenderOne
@@ -2195,9 +2296,9 @@ BakeStep:
     ld a, [wSum + 1]
     adc a, 0
     ld [wSum + 1], a
-    ld a, [wPeak]
+    ld a, [wRange]
     ld c, a
-    ld a, [wPeak + 1]
+    ld a, [wRange + 1]
     ld b, a
     inc bc
     ld a, [wSum]
@@ -2207,6 +2308,7 @@ BakeStep:
     cp b
     ret nz
     ; the table is complete: pass 2 starts from the first sample
+.scaleDone:
     ld a, 2
     ld [wPhase], a
     xor a
@@ -2229,6 +2331,9 @@ BakeStep:
     call BarSample
     ret
 .pack:
+    ld a, [wKernel]
+    or a
+    jp nz, BlockStep
     call SliceGate
     ret nz
     call RenderOne
@@ -2237,6 +2342,10 @@ BakeStep:
     call PackLevel
     pop af
     jr nz, .packBar
+.packDone:
+    ld a, [wFill]               ; a last part of a block (a total that is not a whole number of them) is not yet written
+    or a
+    call nz, PackFlush
     ; pass 2 is done: publish the checksum, then the length and the header
     ld a, 3
     ld [wPhase], a
@@ -2283,13 +2392,171 @@ ScaleLookup:
     ld a, [hl]
     ret
 
+; The scaling table from 15 thresholds. A sum s reads level clamp((floor(127 s / peak) + 136) >> 4, 0, 15), so level
+; L begins at the first s with 127 s >= (16 L - 136) peak, i.e. s = ceil((16 L - 136) peak / 127). Each level fills
+; the table from where the last stopped up to the next level's threshold.
+ScaleFill:
+    ld a, [wRange]
+    ld l, a
+    ld a, [wRange + 1]
+    ld h, a
+    add hl, hl
+    inc hl
+    ld de, ScaleTable
+    add hl, de
+    ld a, l
+    ld [wThEnd], a
+    ld a, h
+    ld [wThEnd + 1], a          ; the table's end: ScaleTable + 2 range + 1
+    ld a, LOW(ScaleTable)
+    ld [wThPtr], a
+    ld a, HIGH(ScaleTable)
+    ld [wThPtr + 1], a
+    xor a
+    ld [wThL], a
+.level:
+    ld a, [wThL]
+    cp 15
+    jr nz, .threshold
+    ld a, [wThEnd]              ; the top level runs to the table's end
+    ld l, a
+    ld a, [wThEnd + 1]
+    ld h, a
+    jr .fill
+.threshold:
+    swap a
+    sub a, 120                  ; k = 16 L - 120: the numerator of level L + 1's threshold, signed
+    ld b, 0
+    bit 7, a
+    jr z, .positive
+    cpl
+    inc a
+    ld b, 1                     ; B = 1: k is negative, A = |k|
+.positive:
+    ld c, a
+    ld a, [wPeak]
+    ld e, a
+    ld a, [wPeak + 1]
+    ld d, a
+    ld hl, 0
+    ld a, c
+    or a
+    jr z, .product
+.multiply:
+    add hl, de                  ; HL = |k| * peak
+    dec c
+    jr nz, .multiply
+.product:
+    ld a, b
+    or a
+    jr nz, .divide
+    ld de, 126                  ; a positive k rounds up: (m + 126) / 127
+    add hl, de
+.divide:
+    ld de, 127
+    push bc                     ; Div16 uses B
+    call Div16                  ; HL = |threshold|
+    pop bc
+    ld a, [wScaleBase]
+    ld e, a
+    ld a, [wScaleBase + 1]
+    ld d, a
+    ld a, b
+    or a
+    jr nz, .below
+    add hl, de                  ; the sum's entry: ScaleTable + range + threshold
+    jr .clamp
+.below:
+    ld a, e
+    sub a, l
+    ld l, a
+    ld a, d
+    sbc a, h
+    ld h, a                     ; or minus it, for a negative threshold
+.clamp:
+    ld a, [wThPtr]
+    ld e, a
+    ld a, [wThPtr + 1]
+    ld d, a
+    ld a, l
+    sub a, e
+    ld a, h
+    sbc a, d
+    jr nc, .notBefore
+    ld h, d
+    ld l, e                     ; not before where the last level stopped
+.notBefore:
+    ld a, [wThEnd]
+    ld e, a
+    ld a, [wThEnd + 1]
+    ld d, a
+    ld a, e
+    sub a, l
+    ld a, d
+    sbc a, h
+    jr nc, .fill
+    ld h, d
+    ld l, e                     ; nor past the table
+.fill:
+    ld a, [wThPtr]
+    ld e, a
+    ld a, [wThPtr + 1]
+    ld d, a
+    ld a, [wThL]
+    ld b, a
+.write:
+    ld a, e
+    cp l
+    jr nz, .put
+    ld a, d
+    cp h
+    jr z, .written
+.put:
+    ld a, b
+    ld [de], a
+    inc de
+    jr .write
+.written:
+    ld a, e
+    ld [wThPtr], a
+    ld a, d
+    ld [wThPtr + 1], a
+    ld a, [wThL]
+    cp 15
+    ret z
+    inc a
+    ld [wThL], a
+    jp .level
+
 ; Phase 4's start: wSum runs -peak..peak, each entry stored once.
 ScaleBegin:
     ld a, 4
     ld [wPhase], a
+    ld a, [wKernel]             ; the block kernel's table covers every sum the notes can make (127 a note), so a
+    or a                        ; peak that is only an estimate can never index past it
+    jr nz, .bound
     ld a, [wPeak]
-    ld e, a
+    ld [wRange], a
     ld a, [wPeak + 1]
+    ld [wRange + 1], a
+    jr .have
+.bound:
+    ld a, [wNotes]
+    ld b, a
+    ld hl, 0
+    ld de, 127
+.mul:
+    add hl, de
+    dec b
+    jr nz, .mul
+    ld a, l
+    ld [wRange], a
+    ld a, h
+    ld [wRange + 1], a
+.have:
+    ld a, [wRange]
+    ld e, a
+    ld a, [wRange + 1]
     ld d, a
     ld hl, ScaleTable
     add hl, de
@@ -2297,6 +2564,12 @@ ScaleBegin:
     ld [wScaleBase], a
     ld a, h
     ld [wScaleBase + 1], a
+    ld a, [wKernel]
+    or a
+    jr z, .stepwise
+    call ScaleFill              ; the block kernel: the whole table at once, from 15 thresholds
+    jp BakeStep.scaleDone
+.stepwise:
     ld a, LOW(ScaleTable)
     ld [wScalePtr], a
     ld a, HIGH(ScaleTable)
@@ -2874,11 +3147,17 @@ EnterBake:
     ldh [rIE], a
     ei
 BakeLoop:
+    ld a, [RunShare]
+    or a
+    jr z, .flat                 ; 0 = the modal bake: nothing else runs, so no frame budget
     ld a, [wSliceLeft]
     or a
     jr nz, .work
     halt
     jr BakeLoop
+.flat:
+    call BakeStep
+    jr .more
 .work:
     ldh a, [rDIV]
     ld [wT0], a
@@ -3144,6 +3423,8 @@ Start:
     call InitRate
     call CopySongToWram
     ld a, [wMode]
+    cp 7
+    jp z, BuildMode             ; S23's record builder test (include/records.asm)
     cp 1
     jp c, IdleLoop
     cp 2
@@ -3156,3 +3437,7 @@ Start:
     jp EnterBake
 
 INCLUDE "halt.asm"
+
+INCLUDE "block.asm"
+
+INCLUDE "records.asm"

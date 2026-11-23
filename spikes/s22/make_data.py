@@ -116,9 +116,12 @@ def case_bytes(inst: fm.Instrument, freq: float, hold: int) -> bytes:
     """S18's record: voices, total, hold; then a voice's car, mod, index and two envelopes."""
     out = bytearray()
     incs = fm.voice_incs(inst, freq, RATE, fm.ALIGN)
-    assert len(incs) == len(inst.voices) == 2, (len(incs), len(inst.voices))
+    assert len(incs) == len(inst.voices) in (1, 2), (len(incs), len(inst.voices))
     out += struct.pack("<BHH", len(incs), hold + inst.release, hold)
-    for v, (car, mod) in zip(inst.voices, incs):
+    voices, incs = list(inst.voices), list(incs)
+    if len(voices) == 1:        # the record always holds two voices; a one-voice sound's second is a copy, which RunVoice2 = 0 silences
+        voices, incs = voices * 2, incs * 2
+    for v, (car, mod) in zip(voices, incs):
         out += struct.pack("<HHB", car, mod, v.index)
         out += env_words(v.amp) + env_words(v.idx)
     return bytes(out)
@@ -160,16 +163,24 @@ def quarter_square_holds() -> None:
             assert t[c + amp] - t[c - amp] == c * amp, (c, amp)
 
 
-def main() -> int:
-    out = os.path.join(HERE, "include")
+# A one-voice test sound whose lengths sit on the block kernel's 16-sample grid (the plain pluck's settle, 2,404, does not).
+PLUCK16 = fm.Instrument("pluck16", (fm.Voice((2, 1), 200, fm.Env(4, 2412, 20, 512), fm.Env(1, 1200, 10, 300)),), 512)
+
+
+def main(argv: list[str]) -> int:
+    """Writes the pad chord into include/, or with `--preset pluck16 --out DIR` the pluck chord into DIR."""
+    preset = argv[argv.index("--preset") + 1] if "--preset" in argv else "pad"
+    out = argv[argv.index("--out") + 1] if "--out" in argv else os.path.join(HERE, "include")
     os.makedirs(out, exist_ok=True)
     quarter_square_holds()
-    pad = fm.stretched(fm.PRESETS["pad"], STRETCH)
+    patch = CHORD_PATCH if preset == "pad" else f"{preset}:{ROOT}{QUALITY}:slice{SLICE}:rate{RATE}"
+    pad = fm.stretched(fm.PRESETS["pad"], STRETCH) if preset == "pad" else PLUCK16
     freqs = tuple(fm.NOTES[ROOT] * 2 ** (n / 12) for n in fm.CHORDS[QUALITY])
     loop = fm.looped_chord(pad, freqs, RATE, SLICE)
     hold = loop.start + loop.length
     total = len(loop.samples)
     assert total == hold + pad.release, (total, hold, pad.release)
+    assert hold % 16 == 0 and total % 16 == 0, ("the block kernel needs whole 16-sample blocks", hold, total)
 
     # The three notes, and the peak of their sum: what pass 1 finds on the device.
     notes = [fm.render(pad, f, hold, RATE, fm.ALIGN) for f in freqs]
@@ -219,7 +230,7 @@ def main() -> int:
         f"DEF CHORD_ROOT_MHZ EQU {round(loop.root_freq * 1000)}",
         f"DEF CHORD_PEAK EQU {peak}",
         f"DEF CHORD_STORED EQU {len(data)}",
-        f"DEF CHORD_HASH EQU ${fnv1a16(CHORD_PATCH):04X}",
+        f"DEF CHORD_HASH EQU ${fnv1a16(patch):04X}",
         f"DEF CHORD_REC_LEN EQU {43}",
         f"DEF STEP_FRAMES EQU {STEP_FRAMES}",
         f"DEF NOTE_SLICES EQU {NOTE_SLICES}",
@@ -249,7 +260,7 @@ def main() -> int:
     print(f"chord: {total} samples, prefix {loop.start}, slice {loop.length}, "
           f"tail {total - hold}, {len(data)} B stored, root {loop.root_freq:.2f} Hz")
     print(f"peak of the three notes' sum: {peak}; levels {min(levels)}..{max(levels)}")
-    print(f"hash ${fnv1a16(CHORD_PATCH):04X}")
+    print(f"hash ${fnv1a16(patch):04X}")
     for s, (n33, n34, (tac, tma), real) in zip(PATTERN, pitches):
         block = (256 - tma) * dict(TIMER_CLOCKS)[tac]
         print(f"  {s:+3d} semitones: NR33=${n33:02X} NR34=${n34:02X} TAC=${tac:02X} "
@@ -261,4 +272,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

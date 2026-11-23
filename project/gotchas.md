@@ -348,3 +348,15 @@ Tested 2026-11-21 (S20, leaf `c4jS19`). After `gbcli power-cycle --sav PATH`, a 
 ## 2026-11-22 — `gbcli run --frame-budget` stops at its 60 s wall guard
 
 A long run with `--frame-budget` (a 4-minute bake is 17,797 frames) ends at frame about 19,800 with `wall_guard` and no error exit, and a script reading the stop line as "finished" compares an unfinished SRAM image. Pass `--wall-guard 900`, and have the script require `stop until` (`spikes/s22/bake.py` does).
+
+## 2026-11-22 — `gbcli run --patch` with an unknown symbol fails and the next run quietly uses the ROM's defaults
+
+A `--patch Foo=$01` naming a symbol the ROM lacks exits non-zero (`unknown_symbol`), but a script that ignores the first run's exit status then runs the session's follow-up command on the ROM's defaults, so a "red" was a different, passing run (S22, `RunStride`). `spikes/s22/bake.py` now checks the boot run's return code and exits 3. Related: `gbcli build DIR` names the ROM after the directory (`build/DIR.gb`), not `s22.gb`, so a project copy under another name has another ROM name.
+
+## 2026-11-22 — `Div16` clobbers B and C; a `jr` over a big routine runs out of range
+
+In `spikes/s22`'s hand-written asm, `Div16` uses B and C as scratch, so a sign or counter kept there across a `call Div16` is lost (found when `ScaleFill`'s negative thresholds came out wrong: `push bc` / `pop bc` around it). And a routine that grew past about 127 bytes between a `jr` and its target fails to assemble (`jr .level` over `ScaleFill`'s body): use `jp`. On macOS, `sed -i` needs an explicit empty suffix (`sed -i ''`), or the next argument is taken as the suffix and the command fails with an odd error.
+
+## 2026-11-22 — SRAM packing lost the last partial block until a payload that was not a whole number of 16-byte blocks was baked
+
+`PackFlush` wrote only whole 16-byte blocks. The pad's 17,792 samples are exactly 556 of them, so the bug was invisible until the pluck chord (5,560 bytes, 347.5 blocks) came back with its last 8 bytes erased (level 15). Test a new chord whose length is not a round number, not only the shipped one; fixed in `.packDone` (S22, `project/2026-11-22-spike-s22-bake-speed.md` ▸ Seventh pass).
