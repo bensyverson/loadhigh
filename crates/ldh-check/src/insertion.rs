@@ -19,6 +19,11 @@ fn indent_of(src: &str, at: usize) -> &str {
     &line[..n]
 }
 
+/// The line ending `src` uses: `\r\n` where it holds one, else `\n`.
+fn eol_of(src: &str) -> &'static str {
+    if src.contains("\r\n") { "\r\n" } else { "\n" }
+}
+
 /// Whether `s` holds only blanks.
 fn blank(s: &str) -> bool {
     s.bytes().all(|b| matches!(b, b' ' | b'\t' | b'\r'))
@@ -45,7 +50,10 @@ fn body_indent(src: &str, open: usize, close: usize) -> String {
 pub fn append(src: &str, open: usize, close: usize, stmt: &str) -> (usize, String) {
     let from = line_start(src, close);
     if from > open && blank(&src[from..close]) {
-        return (from, format!("{}{stmt}\n", body_indent(src, open, close)));
+        return (
+            from,
+            format!("{}{stmt}{}", body_indent(src, open, close), eol_of(src)),
+        );
     }
     let before = src[open + 1..close].trim_end_matches([' ', '\t']);
     let end = open + 1 + before.len();
@@ -65,13 +73,16 @@ pub fn append(src: &str, open: usize, close: usize, stmt: &str) -> (usize, Strin
 /// the block whose `{` is byte `open` and `}` byte `close` of `src`.
 pub fn prepend(src: &str, open: usize, close: usize, stmt: &str) -> (usize, String) {
     let eol = src[open..].find('\n').map_or(src.len(), |i| open + i);
-    if eol < close && blank(&src[open + 1..eol]) {
+    let rest = &src[open + 1..eol.min(close)];
+    if eol < close && (blank(rest) || rest.trim_start().starts_with("//")) {
         return (
             eol + 1,
-            format!("{}{stmt}\n", body_indent(src, open, close)),
+            format!("{}{stmt}{}", body_indent(src, open, close), eol_of(src)),
         );
     }
-    if blank(&src[open + 1..close]) {
+    if src[open + 1..close].is_empty() {
+        (open + 1, format!(" {stmt} "))
+    } else if blank(&src[open + 1..close]) {
         (open + 1, format!(" {stmt}"))
     } else {
         (open + 1, format!(" {stmt};"))
@@ -127,9 +138,22 @@ pub(crate) fn wrappable_line(src: &str, at: usize) -> Option<(usize, usize)> {
         return None;
     }
     let before = src[..from].trim_end();
+    if is_field_line(text) {
+        return None;
+    }
     let ends = before.is_empty()
         || before.ends_with(|c: char| c.is_alphanumeric() || "_)]\"{}".contains(c));
     ends.then_some((start, end))
+}
+
+/// Whether `text` reads as a field declaration, `NAME: TYPE …`, which is
+/// no statement to wrap.
+fn is_field_line(text: &str) -> bool {
+    let n = text
+        .bytes()
+        .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_')
+        .count();
+    n > 0 && text[n..].trim_start().starts_with(':')
 }
 
 /// `d` with the suggestion that wraps the statement on the line holding

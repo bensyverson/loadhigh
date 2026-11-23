@@ -4,6 +4,8 @@
 //! check is (moved_checks.rs ▸ report_moved).
 
 use ldh_ir::ast::Origin;
+use ldh_syntax::Parse;
+use ldh_syntax::TokenKind;
 
 use super::Elab;
 
@@ -12,7 +14,8 @@ use super::Elab;
 /// not written again before its block closes (in a template too): the
 /// edit that keeps the call and drops the binding no read could see
 /// (diagnostics audit ▸ Part 1). None for any other shape.
-fn unread_let(src: &str, start: usize, end: usize) -> Option<(usize, usize)> {
+fn unread_let(parse: &Parse, start: usize, end: usize) -> Option<(usize, usize)> {
+    let src = parse.source();
     let line = src[..start].rfind('\n').map_or(0, |i| i + 1);
     let head = &src[line..start];
     let from = line + (head.len() - head.trim_start_matches([' ', '\t']).len());
@@ -33,26 +36,25 @@ fn unread_let(src: &str, start: usize, end: usize) -> Option<(usize, usize)> {
     if n == 0 || name == "mut" || !tail.trim().is_empty() {
         return None;
     }
-    // The rest of the block: up to the `}` that closes it.
+    // The rest of the block, read from the tokens so a brace in a comment
+    // or a string does not end it: up to the `}` that closes it.
+    let tokens: Vec<_> = parse
+        .root()
+        .tokens()
+        .into_iter()
+        .filter(|t| t.start >= end)
+        .collect();
     let mut depth = 0usize;
-    let mut close = src.len();
-    for (i, b) in src[end..].bytes().enumerate() {
-        match b {
-            b'{' => depth += 1,
-            b'}' if depth == 0 => {
-                close = end + i;
-                break;
-            }
-            b'}' => depth -= 1,
+    let mut read = false;
+    for t in &tokens {
+        match t.kind {
+            TokenKind::LBrace => depth += 1,
+            TokenKind::RBrace if depth == 0 => break,
+            TokenKind::RBrace => depth -= 1,
+            TokenKind::Ident => read |= &src[t.start..t.end()] == name,
             _ => {}
         }
     }
-    let block = &src.as_bytes()[end..close];
-    let read = block.windows(name.len()).enumerate().any(|(i, w)| {
-        w == name.as_bytes()
-            && (i == 0 || !word(block[i - 1]))
-            && block.get(i + name.len()).is_none_or(|&b| !word(b))
-    });
     (!read).then_some((from, start))
 }
 
@@ -73,9 +75,10 @@ impl<'a> Elab<'a, '_> {
         if matches!(e.kind, K::Call(_) | K::ChainCall(_) | K::Await(_)) {
             let text = self.text(e.origin);
             let d = self.catalog(ldh_diag::Code::NoResult, e.origin, &[("call", text)]);
-            let src = self.files[e.origin.file.0 as usize].source();
+            let parse = &self.files[e.origin.file.0 as usize];
+            let src = parse.source();
             let d = match unread_let(
-                src,
+                parse,
                 e.origin.span.start as usize,
                 e.origin.span.end as usize,
             ) {

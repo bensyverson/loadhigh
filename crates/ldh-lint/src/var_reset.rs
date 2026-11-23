@@ -161,7 +161,7 @@ fn moved(
     let Some(field) = line.strip_prefix("var ") else {
         return d;
     };
-    if !field.starts_with(g.name.as_str()) || field.contains("//") {
+    if !field.starts_with(g.name.as_str()) || field.contains("//") || field.contains(';') {
         return d;
     }
     let (del_from, del_to) = ldh_check::insertion::removal(vsrc, from, to);

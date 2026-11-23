@@ -18,7 +18,6 @@ fn fixed_all(text: &str) -> String {
 const VISITS: &str = "game G { target: dmg, edition: 1 }\nvar combo: u8 = 0; var visits: u8 = 0\nvar seen: u8 = 0\nscene Play {\n  combo = 0\n  visits += 1\n  seen = visits\n  if visits < 3 {\n    goto Play\n  }\n  loop {\n    combo += 1\n    text \"{combo}\" at (1, 1)\n    wait 1\n  }\n}\nstart Play\n";
 
 #[test]
-#[ignore = "red probe: rv258 F1"]
 fn rv258_f1_a_var_sharing_its_line_is_not_moved_into_the_scene() {
     // 08's row: "fixable when the var is declared alone on its line". The
     // suggestion moves the whole line, so `var visits` becomes a local of
@@ -38,7 +37,6 @@ fn rv258_f1_a_var_sharing_its_line_is_not_moved_into_the_scene() {
 const SHADOW: &str = "var n: u8 = 0\nvar x: u8 = 7\nproc bump() { n += 1 }\nscene Main {\n  let x = bump() // }\n  n = x\n}\n";
 
 #[test]
-#[ignore = "red probe: rv258 F2"]
 fn rv258_f2_a_read_binding_is_kept_past_a_brace_in_a_comment() {
     // unread_let (moved_values.rs) finds the block's end by counting
     // braces, comments and strings included, so it misses the read and
@@ -49,14 +47,12 @@ fn rv258_f2_a_read_binding_is_kept_past_a_brace_in_a_comment() {
 }
 
 #[test]
-#[ignore = "red probe: rv258 F2"]
 fn rv258_f2_a_read_binding_is_kept_past_an_escaped_brace_in_a_string() {
     let src = "var n: u8 = 0\nproc bump() { n += 1 }\nscene Main {\n  let x = bump()\n  text \"\\}\" at (1, 1)\n  n = x\n}\n";
     assert_eq!(suggestions_of(Code::NoResult, src), 0);
 }
 
 #[test]
-#[ignore = "red probe: rv258 F3"]
 fn rv258_f3_two_missing_protocol_fields_are_both_declared_in_one_run() {
     // Both suggestions insert at the same byte, which apply::conflict
     // counts as an overlap, so one --all run declares one field.
@@ -70,7 +66,6 @@ fn rv258_f3_two_missing_protocol_fields_are_both_declared_in_one_run() {
 }
 
 #[test]
-#[ignore = "red probe: rv258 F3"]
 fn rv258_f3_two_vars_reset_in_one_scene_both_move_in_one_run() {
     let src = "game G { target: dmg, edition: 1 }\nvar a: u8 = 0\nvar b: u8 = 0\nscene Play {\n  a = 0\n  b = 0\n  loop {\n    a += 1\n    b += 1\n    text \"{a} {b}\" at (1, 1)\n    wait 1\n  }\n}\nstart Play\n";
     let fixed = fixed_all(src);
@@ -78,7 +73,6 @@ fn rv258_f3_two_vars_reset_in_one_scene_both_move_in_one_run() {
 }
 
 #[test]
-#[ignore = "red probe: rv258 F3"]
 fn rv258_f3_a_refutable_let_in_a_wait_free_one_line_loop_takes_both_edits() {
     // `; yield` and ` else { return }` both insert after `s`.
     let src = "union Shape { circle(r: u8), dot }\nvar s: Shape = Shape.dot\nscene Main {\n  loop { let Shape.circle(r) = s }\n}\n";
@@ -90,7 +84,6 @@ fn rv258_f3_a_refutable_let_in_a_wait_free_one_line_loop_takes_both_edits() {
 }
 
 #[test]
-#[ignore = "red probe: rv258 F4"]
 fn rv258_f4_a_crlf_file_keeps_its_line_ends() {
     let src = "var n: u8 = 0\r\nscene Main {\r\n  loop {\r\n    n += 1\r\n  }\r\n}\r\n";
     let fixed = suggested(Code::LoopWithoutWait, src);
@@ -101,7 +94,6 @@ fn rv258_f4_a_crlf_file_keeps_its_line_ends() {
 }
 
 #[test]
-#[ignore = "red probe: rv258 F5"]
 fn rv258_f5_a_field_default_takes_no_alive_wrap() {
     // wrappable_line takes an actor's field line for a statement; the
     // wrap cannot parse, so ldh fix skips what the diagnostic offers.
@@ -110,7 +102,6 @@ fn rv258_f5_a_field_default_takes_no_alive_wrap() {
 }
 
 #[test]
-#[ignore = "red probe: rv258 F6"]
 fn rv258_f6_an_empty_actor_takes_its_field_with_a_space_before_the_brace() {
     let src = "protocol Pushable { hp: u8 }\nactor Crate: Pushable 8x8 {}\nscene Main { spawn Crate() }\n";
     assert_eq!(
@@ -232,4 +223,21 @@ fn rv258_a_one_line_scene_takes_its_moved_field_first() {
         suggested(Code::VarResetInScene, src),
         "game G { target: dmg, edition: 1 }\nscene Play { combo: u8 = 0; combo = 0; loop { combo += 1; text \"{combo}\" at (1, 1); wait 1 } }\nstart Play\n"
     );
+}
+
+#[test]
+fn rv258_f6_a_brace_line_ending_in_a_comment_takes_the_field_on_the_next_line() {
+    let src = "protocol Pushable { hp: u8 }\nactor Crate: Pushable 8x8 { // a crate\n  wait 1\n}\nscene Main { spawn Crate() }\n";
+    assert_eq!(
+        suggested(Code::ProtocolFieldMissing, src),
+        "protocol Pushable { hp: u8 }\nactor Crate: Pushable 8x8 { // a crate\n  hp: u8\n  wait 1\n}\nscene Main { spawn Crate() }\n"
+    );
+}
+
+#[test]
+fn rv258_f2_a_binding_read_only_in_a_template_hole_is_kept() {
+    let src = "var n: u8 = 0\nproc bump() { n += 1 }\nscene Main {\n  let x = bump()\n  text \"{x}\" at (1, 1)\n}\n";
+    assert_eq!(suggestions_of(Code::NoResult, src), 0);
+    let src = "var n: u8 = 0\nproc bump() { n += 1 }\nscene Main {\n  let x = bump()\n  text \"{x + 1}\" at (1, 1)\n}\n";
+    assert_eq!(suggestions_of(Code::NoResult, src), 0);
 }
