@@ -30,7 +30,7 @@
 ;             (RunSlices slices then the tail), 4 an off-grid tail jump at
 ;             RunCut blocks, 5 a cut before the prefix ends at RunCut blocks,
 ;             6 a chord change at RunCut blocks (RunStep2's pitch)
-;             7 the record builder's test (S23): wait for wBGo, build wBRecs from wBPatch
+;             7 the halt-paced stream (halt.asm); 8 the record builder's test (S23): wait for wBGo, build wBRecs from wBPatch
 ;   RunShare  the bake's budget a frame (0 = flat out)
 ;   RunSlices loop slices a note plays before its tail
 ;   RunCut    the block a scripted note acts on
@@ -53,6 +53,7 @@ DEF rNR44 EQU $FF23
 DEF rNR50 EQU $FF24
 DEF rNR51 EQU $FF25
 DEF rNR52 EQU $FF26
+DEF rP1   EQU $FF00
 DEF rDIV  EQU $FF04
 DEF rTIMA EQU $FF05
 DEF rTMA  EQU $FF06
@@ -177,6 +178,7 @@ RunPeak::    db 1               ; 1: the preset's peak (CHORD_PEAK) and no pass 
 SECTION "Status", WRAM0[$C000]
 wStatus::    ds 1               ; $52 = the scenario reached its first main loop
 wBakeDone::  ds 1               ; 1 = the bake published
+wCancelled:: ds 1               ; 1 = the user cancelled the bake (B), which left the arena as it was
 wCached::    ds 1               ; 1 = slot 0 is this patch
 wBar::       ds 1               ; bar cells filled, 0..16
 wPlaying::   ds 1               ; 1 = the stream is live
@@ -3147,6 +3149,8 @@ EnterBake:
     ldh [rIE], a
     ei
 BakeLoop:
+    call PollCancel
+    jp z, BakeCancel
     ld a, [RunShare]
     or a
     jr z, .flat                 ; 0 = the modal bake: nothing else runs, so no frame budget
@@ -3203,6 +3207,36 @@ BakeLoop:
     cp 1
     jr z, IdleLoop
     jp PlayMode
+
+; Z when B is held. The button group is selected for the read and deselected after.
+PollCancel:
+    ld a, $10                   ; bit 5 low selects the buttons (A, B, Select, Start)
+    ldh [rP1], a
+    ldh a, [rP1]
+    ldh a, [rP1]
+    ld b, a
+    ld a, $30
+    ldh [rP1], a
+    bit 1, b
+    ret nz
+    xor a
+    ret
+
+; B during a bake: drop the reserved slot (the directory's count back to 0; the next-free pointer never moved), empty
+; the bar, and idle. The bake only reserved at its start and publishes at its end, so nothing else needs undoing.
+BakeCancel:
+    xor a
+    ld [wBCount], a
+    call WriteHeader
+    ld a, 1
+    ld [wCancelled], a
+    xor a
+    ld [wBar], a
+    inc a
+    ld [wBarDirty], a
+    halt                        ; the VBlank draws the emptied bar
+    nop
+    jp IdleLoop
 
 IdleLoop:
     di
@@ -3407,6 +3441,7 @@ Start:
     ld [wPlaying], a
     ld [wNoteDone], a
     ld [wBakeDone], a
+    ld [wCancelled], a
     ld [wPhase], a
     ld [wVB], a
     ld [wSongPos], a
@@ -3423,7 +3458,7 @@ Start:
     call InitRate
     call CopySongToWram
     ld a, [wMode]
-    cp 7
+    cp 8
     jp z, BuildMode             ; S23's record builder test (include/records.asm)
     cp 1
     jp c, IdleLoop

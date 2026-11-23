@@ -2,7 +2,7 @@
 
 Run: python3 -B -I spikes/s22/build_check.py [RANDOM_CASES]
 
-Builds the ROM, boots it in RunMode 7 (wait for wBGo), and for each case writes wBPatch, wBTonic, wBNotes and wBOffs,
+Builds the ROM, boots it in RunMode 8 (wait for wBGo), and for each case writes wBPatch, wBTonic, wBNotes and wBOffs,
 sets wBGo, runs until wBDone, then compares wBErr and wBRecs with `records.model_records` (an error code with the
 model's `BuildError`). The cases: the pad and pluck16 chords against make_data's cases0-2.bin, then RANDOM_CASES (default
 60) random instruments, tonics and offsets, including ones the builder must refuse.
@@ -93,7 +93,7 @@ def edge_cases():
 def main(argv: list[str]) -> int:
     n_random = int(argv[0]) if argv else 60
     subprocess.run([GB, "build", HERE], cwd=ROOT, capture_output=True, check=True)
-    boot = subprocess.run([GB, "run", ROM, "--session", SESSION, "--from", "boot", "--patch", "RunMode=$07", "--frames", "40"],
+    boot = subprocess.run([GB, "run", ROM, "--session", SESSION, "--from", "boot", "--patch", "RunMode=$08", "--frames", "40"],
                           cwd=ROOT, capture_output=True, text=True)
     if boot.returncode:
         print("boot failed:", boot.stderr.strip().splitlines()[:1])

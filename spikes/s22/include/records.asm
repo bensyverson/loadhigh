@@ -16,7 +16,7 @@
 ; wBNotes (1..3), wBOffs (signed). Output: wBRecs (wBNotes records) and wBErr (0 or an error code).
 ; A one-voice patch's second voice is copied from the first, as the record wants.
 ;
-; The test mode (RunMode 7) waits for wBGo, builds, and sets wBDone.
+; The test mode (RunMode 8) waits for wBGo, builds, and sets wBDone.
 
 DEF BROMB EQU $2000
 

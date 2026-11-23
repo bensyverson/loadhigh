@@ -1,6 +1,6 @@
 # S23: the on-device record builder (2026-11-22)
 
-A patch (an instrument), a tonic and 1 to 3 signed semitone offsets become the 43-byte case records the bake loads, built on the device in integers and a ROM note table. Code: `spikes/s22/include/records.asm` (bank 15; `RunMode` 7 waits for `wBGo`, builds, sets `wBDone`). The PC's model of every step: `spikes/s22/records.py`.
+A patch (an instrument), a tonic and 1 to 3 signed semitone offsets become the 43-byte case records the bake loads, built on the device in integers and a ROM note table. Code: `spikes/s22/include/records.asm` (bank 15; `RunMode` 8 waits for `wBGo`, builds, sets `wBDone`). The PC's model of every step: `spikes/s22/records.py`.
 
 ## How it works
 

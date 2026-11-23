@@ -322,3 +322,7 @@ or CGB double speed would cut it.
 
 Ben's ruling on the estimate (2026-11-22): he listened to the stride clips (K = 1 to 32) and could not tell them apart, so stride 16 stays
 the default.
+
+## The bake modal's cancel key (2026-11-22, leaf `hT9svJ`)
+
+B cancels a bake. `BakeLoop` polls the buttons once a bake step (a block, 16 samples) and, on B, `BakeCancel` drops the reserved slot (the directory's count back to 0; the next-free pointer only moves at the publish), empties the bar and idles with `wCancelled` = 1 and `wBakeDone` = 0. `python3 -B -I spikes/s22/cancel_check.py` runs the chord flat out twice from boot: with no key it publishes one entry; with B at frame 100 it stops cancelled, count 0, next-free $2000, idle, and publishes nothing afterward. The poll cost the bake 2 frames (521 to 523 from boot); `bake.py 0 1 16 1` still matches the Ctrl 16 golden. The bar is the only screen: no text tiles exist yet, so a "B: cancel" label waits for the real UI. One side effect found on the way: the builder's test had taken `RunMode` 7, which is the halt-paced stream; it is now 8.
