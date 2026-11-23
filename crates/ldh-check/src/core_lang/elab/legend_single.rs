@@ -11,8 +11,8 @@
 //! and counts nothing.
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::ast::Node;
-use ldh_syntax::{Parse, TokenKind};
+use ldh_syntax::ast::{ItemKind, Node};
+use ldh_syntax::{NodeKind, Parse, TokenKind};
 
 use super::Elab;
 use super::asset_maps::{char_of, expand, grid_lines};
@@ -28,6 +28,33 @@ struct Entry<'a> {
     /// Where the kind's name ends, `spawn Dot`'s `t`.
     kind_end: usize,
     cells: usize,
+}
+
+/// The cells of every map that spawn one kind (see `spawn_demand`).
+#[derive(Default)]
+struct Demand<'p> {
+    /// Cells with no pool, in the maps that report the diagnostic.
+    singles: usize,
+    /// The files of those maps.
+    files: Vec<&'p Parse>,
+    /// Cells already sent into each named pool.
+    in_pools: Vec<(String, usize)>,
+}
+
+impl Demand<'_> {
+    fn add_pooled(&mut self, pool: &str, cells: usize) {
+        match self.in_pools.iter_mut().find(|(p, _)| p == pool) {
+            Some((_, n)) => *n += cells,
+            None => self.in_pools.push((pool.to_owned(), cells)),
+        }
+    }
+
+    fn pooled(&self, pool: &str) -> usize {
+        self.in_pools
+            .iter()
+            .find(|(p, _)| p == pool)
+            .map_or(0, |(_, n)| *n)
+    }
 }
 
 impl Elab<'_, '_> {
@@ -63,24 +90,76 @@ impl Elab<'_, '_> {
 
     /// Entry `e`, if it spawns a declared kind with no pool.
     fn single_entry<'n>(&self, node: Node<'n>, e: Node<'n>) -> Option<Entry<'n>> {
+        match self.spawn_entry(node, e)? {
+            (entry, None) => Some(entry),
+            _ => None,
+        }
+    }
+
+    /// Entry `e`, if it spawns a declared kind, and the pool it names.
+    fn spawn_entry<'n>(&self, node: Node<'n>, e: Node<'n>) -> Option<(Entry<'n>, Option<&'n str>)> {
         let names: Vec<_> = e.words().collect();
         let words: Vec<&str> = names.iter().map(|w| w.text).collect();
         let i = words.iter().position(|w| *w == "spawn")?;
         let kind = words.get(i + 1).copied()?;
         let kind_end = names[i + 1].token.end();
-        if words.get(i + 2) == Some(&"in") || self.decls.kinds.id(kind).is_none() {
+        self.decls.kinds.id(kind)?;
+        let pool = (words.get(i + 2) == Some(&"in"))
+            .then(|| words.get(i + 3).copied())
+            .flatten();
+        if words.get(i + 2) == Some(&"in") && pool.is_none() {
             return None;
         }
         let at = e.tokens().find(|t| t.kind == TokenKind::Char)?;
         let ch = at.text(node.source);
         let cells = cells_of(node, char_of(ch)?);
-        Some(Entry {
+        let entry = Entry {
             kind,
             ch,
             at: (at.start, at.end()),
             kind_end,
             cells,
-        })
+        };
+        Some((entry, pool))
+    }
+
+    /// What every map of the program spawns of `kind`, as the suggestion
+    /// would leave it: the cells of each map that reports the diagnostic
+    /// (two cells or more of the kind with no pool), and the cells already
+    /// sent into each named pool, which a suggested pool must hold too.
+    fn spawn_demand(&self, kind: &str) -> Demand<'_> {
+        let mut demand = Demand::default();
+        for parse in self.files {
+            for item in parse.file().items() {
+                if item.kind != ItemKind::Map || self.decls.syms.refused(&item) {
+                    continue;
+                }
+                let node = Node::new(item.syntax(), item.source_text());
+                let mut single = 0;
+                for d in node.node.descendants() {
+                    if d.kind != NodeKind::LegendEntry {
+                        continue;
+                    }
+                    let Some((e, pool)) = self.spawn_entry(node, Node::new(d, node.source)) else {
+                        continue;
+                    };
+                    if e.kind != kind {
+                        continue;
+                    }
+                    match pool {
+                        Some(p) => demand.add_pooled(p, e.cells),
+                        None => single += e.cells,
+                    }
+                }
+                if single >= 2 {
+                    demand.singles += single;
+                    if !demand.files.iter().any(|f| std::ptr::eq(*f, parse)) {
+                        demand.files.push(parse);
+                    }
+                }
+            }
+        }
+        demand
     }
 
     /// The diagnostic for the kind of `same`, its entries on a cell, which
@@ -96,7 +175,8 @@ impl Elab<'_, '_> {
         let kind = first.kind;
         let cells_text = cells.to_string();
         let fallback = self.pool_name(kind);
-        let pool = self.pool_of(kind);
+        let demand = self.spawn_demand(kind);
+        let pool = self.pool_of(kind, &demand);
         let mut d = Diagnostic::from_catalog(
             Code::LegendSpawnSingle,
             parse.span(first.at.0, first.at.1),
@@ -121,18 +201,34 @@ impl Elab<'_, '_> {
             Some(p) => d.with_remedy(format!("spawn into a pool of {kind}: spawn {kind} in {p}")),
             None => d,
         };
-        pooled(d, parse, same, pool, &fallback, cells)
+        // Two files each reporting the kind would each declare the new
+        // pool: no suggestion where one declaration cannot serve both.
+        let one_declaration = pool.is_some() || demand.files.len() <= 1;
+        if !one_declaration {
+            return d;
+        }
+        pooled(d, parse, same, pool, &fallback, demand.singles)
     }
 
-    /// The first pool of `kind` by name, if the program declares one.
-    fn pool_of(&self, kind: &str) -> Option<&str> {
-        self.decls
+    /// The first pool of `kind` by name whose slots hold `demand`: the
+    /// cells the suggestion sends into it and those already sent. A pool
+    /// whose capacity is not a literal is not offered.
+    fn pool_of(&self, kind: &str, demand: &Demand) -> Option<&str> {
+        let mut pools: Vec<_> = self
+            .decls
             .syms
             .pools
             .iter()
             .filter(|(_, p)| p.kind == kind)
+            .collect();
+        pools.sort_by_key(|(n, _)| **n);
+        pools
+            .into_iter()
+            .find(|(n, p)| {
+                p.capacity
+                    .is_some_and(|c| c as usize >= demand.singles + demand.pooled(n))
+            })
             .map(|(n, _)| *n)
-            .min()
     }
 
     /// The pool name the remedy offers for `kind`: its name lowercased and

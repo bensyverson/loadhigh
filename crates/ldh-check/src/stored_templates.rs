@@ -23,8 +23,8 @@
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{
-    Arg, AssignStmt, Expr, FieldDecl, Hole, Item, ItemKind, LetStmt, Literal, Node, Param, Place,
-    VarStmt,
+    Arg, AssignStmt, BinExpr, BinOp, Expr, FieldDecl, Hole, Item, ItemKind, LetStmt, Literal, Node,
+    Param, Place, VarStmt,
 };
 
 use crate::program::{CheckedProgram, NodeKey, Resolution};
@@ -139,6 +139,26 @@ fn hoists_before(k: NodeKind) -> bool {
     )
 }
 
+/// Whether child `i` of `n` is evaluated only on a condition: an `if`
+/// expression's branches, the right operand of `&&`/`||` and of `??`, and
+/// an array rule's element, so a value hoisted before the statement would
+/// be computed where the program never reaches it (a division its guard
+/// excludes, a name the rule binds).
+fn conditional(n: Node<'_>, i: usize) -> bool {
+    use NodeKind as N;
+    match n.kind() {
+        N::IfExpr | N::CoalesceExpr => i > 0,
+        N::BinExpr => {
+            i > 0
+                && BinExpr(n)
+                    .op()
+                    .is_some_and(|op| op == BinOp::And || op == BinOp::Or)
+        }
+        N::ArrayRule => true,
+        _ => false,
+    }
+}
+
 /// A name for a hoisted value: `hole`, else `hole2`, `hole3`, …, the first
 /// that is no word of `src` and not yet `taken`.
 fn fresh_name(src: &str, taken: &[String]) -> String {
@@ -177,11 +197,14 @@ impl<'a> Pass<'_, 'a> {
             }
             let local = (local || local_kind(n.kind())) && n.kind() != NodeKind::Field;
             let start = todo.len();
-            for (c, cat) in self.children(item, n, &at) {
+            for (i, (c, cat)) in self.children(item, n, &at).into_iter().enumerate() {
                 // A statement starts its own hoisting place, or none; an
-                // expression stands in its statement's.
+                // expression stands in its statement's, unless it is
+                // evaluated only on a condition.
                 let stmt = if local_kind(c.kind()) && c.kind() != NodeKind::Block {
                     hoists_before(c.kind()).then(|| c.range().0)
+                } else if conditional(n, i) {
+                    None
                 } else {
                     stmt
                 };

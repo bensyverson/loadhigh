@@ -7,7 +7,7 @@
 
 use ldh_diag::{Code, Severity};
 
-use crate::support::{after, all, file, fix_one, suggested, suggestions_of, vars};
+use crate::support::{after, all, file, fix_one, suggested, suggestions_of};
 
 /// The one-file game `text` after `ldh fix --all`.
 fn fixed_all(text: &str) -> String {
@@ -42,19 +42,39 @@ fn errors(text: &str) -> Vec<String> {
 const GUARDED: &str = "var n: u8 = 6\nvar d: u8 = 0\nvar after: u8 = 0\nscene Main {\n  let msg = if d > 0 { \"{n / d}\" } else { \"none\" }\n  after = 1\n  await say msg\n}\nstart Main\n";
 
 #[test]
-#[ignore = "red probe: rv261 F1"]
 fn rv261_f1_a_hole_in_an_if_branch_is_not_hoisted_out_of_its_guard() {
-    // The hoist goes before the whole `let`, so `n / d` runs whichever
-    // branch is taken: with d = 0 the fixed game checks clean and the
-    // interpreter stops at the division (04 §6), where the branch that
-    // guards it would have shown "none".
+    // The hoist would go before the whole `let`, so `n / d` would run
+    // whichever branch is taken: with d = 0 the fixed game would check
+    // clean and stop at the division (04 §6). No suggestion is offered
+    // (the checker's refusal stays, which the original probe's "checks
+    // clean" expectation could not allow).
+    assert_eq!(suggestions_of(Code::TemplateHoleNotAddressable, GUARDED), 0);
     let fixed = fixed_only(Code::TemplateHoleNotAddressable, GUARDED);
-    assert!(errors(&fixed).is_empty(), "after --all:\n{fixed}");
-    let run = vars(&fixed, 3);
-    assert!(
-        run.as_ref().is_ok_and(|v| v["after"] == 1),
-        "after --all:\n{fixed}\nran: {run:?}"
-    );
+    assert_eq!(fixed, GUARDED);
+}
+
+#[test]
+fn rv261_f1_a_hole_in_the_condition_of_an_if_is_still_hoisted() {
+    let src = "var n: u8 = 6\nvar d: u8 = 1\nfn pick(t: text) -> bool { return true }\nscene Main {\n  let msg = if pick(\"{n / d}\") { \"a\" } else { \"b\" }\n  await say msg\n}\nstart Main\n";
+    assert_eq!(suggestions_of(Code::TemplateHoleNotAddressable, src), 2);
+}
+
+#[test]
+fn rv261_f1_a_hole_in_the_right_of_a_short_circuit_is_not_hoisted() {
+    let src = "var n: u8 = 6\nvar d: u8 = 0\nfn pick(t: text) -> bool { return true }\nscene Main {\n  let ok = d > 0 && pick(\"{n / d}\")\n  let no = d == 0 || pick(\"{n / d}\")\n  wait 1\n}\nstart Main\n";
+    assert_eq!(suggestions_of(Code::TemplateHoleNotAddressable, src), 0);
+}
+
+#[test]
+fn rv261_f1_a_hole_in_the_left_of_a_short_circuit_is_still_hoisted() {
+    let src = "var n: u8 = 6\nvar d: u8 = 1\nvar e: bool = true\nfn pick(t: text) -> bool { return true }\nscene Main {\n  let ok = pick(\"{n / d}\") && e\n  wait 1\n}\nstart Main\n";
+    assert_eq!(suggestions_of(Code::TemplateHoleNotAddressable, src), 2);
+}
+
+#[test]
+fn rv261_f1_a_hole_in_the_right_of_a_coalesce_is_not_hoisted() {
+    let src = "var n: u8 = 6\nvar d: u8 = 0\nvar q: ring<text, 4>\nscene Main {\n  let msg = q.pop() ?? \"{n / d}\"\n  await say msg\n}\nstart Main\n";
+    assert_eq!(suggestions_of(Code::TemplateHoleNotAddressable, src), 0);
 }
 
 #[test]
@@ -290,7 +310,6 @@ fn rv261_sram_after_a_last_field_with_a_comment() {
 // ---- D-LEGEND-SPAWN-SINGLE's pool ----
 
 #[test]
-#[ignore = "red probe: rv261 F2"]
 fn rv261_f2_a_legend_spawn_is_not_sent_into_a_pool_too_small_for_its_cells() {
     // pool_of takes the kind's first pool by name, whatever its slots:
     // with 2 slots for 3 cells, a cell still makes nothing, the silent
@@ -305,7 +324,6 @@ fn rv261_f2_a_legend_spawn_is_not_sent_into_a_pool_too_small_for_its_cells() {
 }
 
 #[test]
-#[ignore = "red probe: rv261 F2"]
 fn rv261_f2_two_maps_sized_by_the_first_do_not_lose_the_second_maps_cells() {
     // Both maps' suggestions declare `pool dots` at the file's end, so
     // one --all run takes map a's (Dot[2]) and skips map b's; the next run
@@ -318,6 +336,60 @@ fn rv261_f2_two_maps_sized_by_the_first_do_not_lose_the_second_maps_cells() {
         !errors(&twice).is_empty() || !twice.contains("pool dots: Dot[2]\n"),
         "after two --all runs, 3 cells spawn into 2 slots and check clean:\n{twice}"
     );
+}
+
+const TWO_DOTS: &str = "tiles ts (empty)\nmap field cell 8 legend { '.': empty, '@': empty spawn Dot } \"\"\"@.@\"\"\"\nactor Dot 8x8 {\n  wait 99\n}\n";
+
+#[test]
+fn rv261_f2_a_pool_that_holds_the_cells_is_still_offered() {
+    let src = format!("{TWO_DOTS}pool spots: Dot[2]\n");
+    let fixed = fixed_only(Code::LegendSpawnSingle, &src);
+    assert!(fixed.contains("spawn Dot in spots"), "{fixed}");
+    assert!(errors(&fixed).is_empty(), "{fixed}\n{:?}", errors(&fixed));
+}
+
+#[test]
+fn rv261_f2_a_pool_already_used_by_another_map_counts_its_cells() {
+    // spots holds 3: map b's 2 cells already take 2 of them, and map a's 2
+    // would need 4 in all.
+    let src = "tiles ts (empty)\nmap a cell 8 legend { '.': empty, '@': empty spawn Dot } \"\"\"@.@\"\"\"\nmap b cell 8 legend { '.': empty, '@': empty spawn Dot in spots } \"\"\"@.@\"\"\"\nactor Dot 8x8 {\n  wait 99\n}\npool spots: Dot[3]\n";
+    let fixed = fixed_only(Code::LegendSpawnSingle, src);
+    assert!(
+        !fixed.contains("map a cell 8 legend { '.': empty, '@': empty spawn Dot in spots"),
+        "{fixed}"
+    );
+}
+
+#[test]
+fn rv261_f2_two_maps_that_each_need_a_pool_size_it_by_both() {
+    let src = "tiles ts (empty)\nmap a cell 8 legend { '.': empty, '@': empty spawn Dot } \"\"\"@.@\"\"\"\nmap b cell 8 legend { '.': empty, '@': empty spawn Dot } \"\"\"@.@.@\"\"\"\nactor Dot 8x8 {\n  wait 99\n}\n";
+    let once = fixed_only(Code::LegendSpawnSingle, src);
+    assert!(once.contains("pool dots: Dot[5]\n"), "{once}");
+    let twice = fixed_only(Code::LegendSpawnSingle, &once);
+    assert!(errors(&twice).is_empty(), "{twice}\n{:?}", errors(&twice));
+    assert_eq!(twice.matches("pool dots").count(), 1, "{twice}");
+}
+
+#[test]
+fn rv261_f2_a_map_with_one_cell_is_not_counted() {
+    let src = "tiles ts (empty)\nmap a cell 8 legend { '.': empty, '@': empty spawn Dot } \"\"\"@.@\"\"\"\nmap b cell 8 legend { '.': empty, '@': empty spawn Dot } \"\"\"@..\"\"\"\nactor Dot 8x8 {\n  wait 99\n}\n";
+    let fixed = fixed_only(Code::LegendSpawnSingle, src);
+    assert!(fixed.contains("pool dots: Dot[2]\n"), "{fixed}");
+}
+
+#[test]
+fn rv261_f2_maps_in_two_files_get_no_new_pool() {
+    let a = "tiles ts (empty)\nmap a cell 8 legend { '.': empty, '@': empty spawn Dot } \"\"\"@.@\"\"\"\nactor Dot 8x8 {\n  wait 99\n}\n";
+    let b = "map b cell 8 legend { '.': empty, '@': empty spawn Dot } \"\"\"@.@\"\"\"\n";
+    let sources = [file("a.ldh", a), file("b.ldh", b)];
+    let options = ldh_fix::FixOptions {
+        only: vec![Code::LegendSpawnSingle],
+        all: true,
+        ..ldh_fix::FixOptions::default()
+    };
+    let r = ldh_fix::fix(&sources, &options).expect("the target settles");
+    assert!(!after(&r, "a.ldh").contains("pool dots"));
+    assert!(!after(&r, "b.ldh").contains("pool dots"));
 }
 
 // ---- cut and has_save wraps ----
