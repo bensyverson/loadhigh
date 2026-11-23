@@ -158,6 +158,12 @@ pub enum DebugCheck {
         axis: ldh_target::stream::Axis,
         line: u16,
     },
+    /// A canvas built-in given an ink outside 0 to 3 (04 §7 ▸ Canvases ▸
+    /// Drawing).
+    CanvasInk { ink: i64 },
+    /// `extent` given a step other than 1 or −1 (04 §7 ▸ Canvases ▸
+    /// Reading is strict).
+    CanvasStep { step: i64 },
 }
 
 /// The operator of a [`DebugCheck::Overflow`], compound forms included

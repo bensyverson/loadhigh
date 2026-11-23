@@ -1,7 +1,8 @@
-//! A canvas at the CLI before either executor runs one (04 §7 ▸ Canvases;
-//! leaves 562IbZ and rGCEBO build them): `ldh check` accepts a program
-//! that draws, `ldh run` stops it at power-on as unsupported, naming the
-//! canvas, and `ldh build` refuses it at the declaration, both exit 5.
+//! A canvas at the CLI while the interpreter alone runs one (04 §7 ▸
+//! Canvases; leaf rGCEBO builds the cartridge's): `ldh check` accepts a
+//! program that draws, `ldh run` runs it and `ldh trace` records each
+//! canvas's checksum and dirty tiles, and `ldh build` refuses it at the
+//! declaration (exit 5) with `ldh run` as the remedy.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -54,14 +55,20 @@ fn ldh_check_accepts_a_program_that_draws() {
 }
 
 #[test]
-fn ldh_run_stops_at_the_canvas_as_unsupported() {
+fn ldh_run_runs_a_program_that_draws() {
     let dir = scratch("run");
     let (code, text) = ldh(&dir, None, &["run", "g.ldh", "--logic-ticks", "2"]);
-    assert_eq!(code, Some(5), "{text}");
+    assert_eq!(code, Some(0), "{text}");
+}
+
+#[test]
+fn ldh_trace_records_the_canvas() {
+    let dir = scratch("trace");
+    let (code, text) = ldh(&dir, None, &["trace", "g.ldh", "--logic-ticks", "1"]);
+    assert_eq!(code, Some(0), "{text}");
+    // The plot landed in the first tick's display-off flush.
     assert!(
-        text.contains(
-            "unsupported: the interpreter does not run a canvas yet, at `canvas pad 128x96`"
-        ),
+        text.contains(r#""canvases": {"pad": {"dirty": 0, "sum": "#),
         "{text}"
     );
 }
@@ -79,10 +86,9 @@ fn ldh_build_refuses_the_canvas_at_its_declaration() {
         text.contains("g.ldh:2: the backend does not lower a canvas `pad` yet"),
         "{text}"
     );
-    // The interpreter stops it too, so `ldh run` is no remedy.
-    assert!(!text.contains("runs it on the interpreter"), "{text}");
+    // The interpreter runs it, so `ldh run` is the remedy.
     assert!(
-        text.contains("remedy: neither the interpreter nor the backend runs it yet"),
+        text.contains("ldh run g.ldh runs it on the interpreter"),
         "{text}"
     );
     assert!(!dir.join("g.gb").exists(), "{text}");

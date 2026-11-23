@@ -1,8 +1,9 @@
 //! A canvas on the cartridge, before the backend builds one (06 ▸ Memory
 //! layout ▸ Canvases; the cartridge's canvas is leaf rGCEBO): a program
 //! that declares a canvas checks clean and is refused by the lowering at
-//! the declaration, naming it, drawn on or not, as the interpreter stops it
-//! (ldh-interp model.rs ▸ CANVAS).
+//! the declaration, naming it, drawn on or not, as a construct the backend
+//! does not lower yet: the interpreter runs it (ldh-interp canvas.rs), so
+//! `ldh run` is the remedy.
 
 use ldh_lower::LowerError;
 
@@ -11,9 +12,8 @@ use crate::support::lower_text;
 #[track_caller]
 fn refused_at(text: &str) -> String {
     match lower_text("p", text) {
-        // Unbuilt, not Unsupported: the interpreter stops it too, so
-        // `ldh run` is no remedy.
-        Err(LowerError::Unbuilt { what, at }) => {
+        // Unsupported, not Unbuilt: the interpreter runs it.
+        Err(LowerError::Unsupported { what, at }) => {
             assert_eq!(what, "a canvas `pad`", "{at}");
             at
         }

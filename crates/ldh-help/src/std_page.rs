@@ -25,6 +25,7 @@ fn text_of(module: Module) -> &'static str {
         Module::Reg => include_str!("../text/std/reg.md"),
         Module::Shmup => include_str!("../text/std/shmup.md"),
         Module::Framing => include_str!("../text/std/framing.md"),
+        Module::Draw => include_str!("../text/std/draw.md"),
     }
 }
 

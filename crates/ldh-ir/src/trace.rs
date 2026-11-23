@@ -41,6 +41,15 @@ pub struct TraceRecord {
     /// Reported, not compared; null on the interpreter's side.
     pub budget: Option<Budget>,
     pub camera: Camera,
+    /// Each canvas's checksum and dirty tiles after the tick's phase 6,
+    /// by name (06 ▸ Trace format ▸ Canvases in the trace), present in a
+    /// program that declares a canvas, so every other trace is as it was.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "unique::optional_map"
+    )]
+    pub canvases: Option<BTreeMap<String, CanvasRecord>>,
     /// The write queue after the drain that applies the tick's frame,
     /// present when the program draws through it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -173,6 +182,15 @@ impl MusicState {
             MusicState::Paused => "paused",
         }
     }
+}
+
+/// One canvas in the record: [`crate::canvas::sum`] of its buffer and the
+/// count of its dirty tiles, both compared.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CanvasRecord {
+    pub dirty: u16,
+    pub sum: u16,
 }
 
 /// The camera's position, in `px` raw.

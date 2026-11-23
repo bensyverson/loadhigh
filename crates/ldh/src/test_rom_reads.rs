@@ -164,6 +164,9 @@ impl Facts {
             Some(Cell::Picture { .. }) => {
                 Err("a `blit` picture, which the ROM side does not compare yet".into())
             }
+            Some(Cell::Canvas { .. }) => {
+                Err("a `blit` canvas, which the ROM side does not compare yet".into())
+            }
             Some(Cell::Owned(n)) => self
                 .owned_tile(n)
                 .ok_or_else(|| format!("owned tile {n}, which the ROM has none of")),

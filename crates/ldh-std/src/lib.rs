@@ -44,11 +44,14 @@ pub enum Module {
     /// `std.framing`, where the camera should be, as pure functions the
     /// program assigns `camera` from: 05 ▸ `std.framing` ▸ The bodies.
     Framing,
+    /// `std.draw`, marks, shapes, a flood fill and playful tools over a
+    /// canvas's built-ins: 05-kernel-draw.md ▸ The kernel.
+    Draw,
 }
 
 impl Module {
     /// Every embedded module, in a fixed order.
-    pub const ALL: [Module; 9] = [
+    pub const ALL: [Module; 10] = [
         Module::Platformer,
         Module::Sound,
         Module::Sequencer,
@@ -58,6 +61,7 @@ impl Module {
         Module::Reg,
         Module::Shmup,
         Module::Framing,
+        Module::Draw,
     ];
 
     /// The dotted path a `use` names, as `std.platformer`.
@@ -72,6 +76,7 @@ impl Module {
             Module::Reg => "std.hw.gb.reg",
             Module::Shmup => "std.shmup",
             Module::Framing => "std.framing",
+            Module::Draw => "std.draw",
         }
     }
 
@@ -88,6 +93,7 @@ impl Module {
             Module::Reg => "reg",
             Module::Shmup => "shmup",
             Module::Framing => "framing",
+            Module::Draw => "draw",
         }
     }
 
@@ -103,6 +109,7 @@ impl Module {
             Module::Reg => "std/reg.ldh",
             Module::Shmup => "std/shmup.ldh",
             Module::Framing => "std/framing.ldh",
+            Module::Draw => "std/draw.ldh",
         }
     }
 
@@ -120,6 +127,7 @@ impl Module {
             Module::Reg => include_str!("../std/reg.ldh"),
             Module::Shmup => include_str!("../std/shmup.ldh"),
             Module::Framing => include_str!("../std/framing.ldh"),
+            Module::Draw => include_str!("../std/draw.ldh"),
         }
     }
 

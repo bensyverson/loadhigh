@@ -35,6 +35,7 @@ fn record(p1: i64, x: Option<i64>) -> TraceRecord {
         bands: None,
         budget: None,
         camera: Camera::default(),
+        canvases: None,
         display: None,
         maps: None,
         measured: None,

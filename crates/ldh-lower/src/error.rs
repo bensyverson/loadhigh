@@ -15,8 +15,9 @@ pub enum LowerError {
         what: String,
         at: String,
     },
-    /// A construct the checker accepts and neither executor runs yet (a
-    /// canvas): the interpreter stops it too, so `ldh run` is no remedy.
+    /// A construct the checker accepts and neither executor runs yet: the
+    /// interpreter stops it too, so `ldh run` is no remedy. (A canvas was
+    /// one until the interpreter ran it; nothing is one now.)
     Unbuilt {
         what: String,
         at: String,

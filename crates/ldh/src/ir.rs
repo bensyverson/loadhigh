@@ -45,7 +45,7 @@ pub(crate) fn lower_error(path: &str, e: LowerError) -> CliError {
                 "ldh run {path} runs it on the interpreter, which the backend is catching up to"
             ),
         ),
-        // The interpreter stops it too (a canvas), so `ldh run` is no way on.
+        // The interpreter stops it too, so `ldh run` is no way on.
         LowerError::Unbuilt { .. } => CliError::new(
             ErrorCode::Unsupported,
             e.to_string(),

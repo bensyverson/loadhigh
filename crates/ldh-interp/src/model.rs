@@ -12,8 +12,6 @@ use ldh_tables::{Scalar, Value};
 
 use crate::error::Unsupported;
 
-/// What [`Unsupported`] names for a program that declares a canvas.
-pub const CANVAS: &str = "a canvas";
 use crate::value::Storage;
 
 /// How a field starts.
@@ -143,6 +141,8 @@ pub struct Model<'a> {
     pub start: usize,
     /// std.sound's procs and image, when the program reaches it (sound.rs).
     pub sound: Option<crate::sound::SoundModel>,
+    /// The program's canvases and the scenes naming each (canvas.rs).
+    pub canvases: crate::canvas::Canvases,
 }
 
 /// The storage of field `f` of owner `owner`, from its typed AST type. The
@@ -209,16 +209,6 @@ impl<'a> Model<'a> {
                 return Err(Unsupported::new("a `cell 16` `edits` map", text(&d.origin)));
             }
         }
-        // A canvas is state from power-on, traced and compared (04 §7 ▸
-        // Canvases; 06 ▸ Trace format), and this interpreter has no
-        // buffer for one yet, so a program that declares one stops here,
-        // drawn on or not, naming the first in declaration order.
-        if let Some(d) = ldh_ir::ast::declaration_order(typed)
-            .into_iter()
-            .find(|d| d.kind == ast::AssetKind::Canvas)
-        {
-            return Err(Unsupported::new(CANVAS, text(&d.origin)));
-        }
         let mut m = Model {
             program,
             typed,
@@ -230,6 +220,7 @@ impl<'a> Model<'a> {
             rngs: Vec::new(),
             start: 0,
             sound: None,
+            canvases: crate::canvas::Canvases::of(typed),
         };
         m.global_vars = var_indexes(program, typed);
         for i in vars_in_start_order(program, typed) {
@@ -326,6 +317,7 @@ impl<'a> Model<'a> {
             rngs: Vec::new(),
             start,
             sound: None,
+            canvases: crate::canvas::Canvases::default(),
         }
     }
 

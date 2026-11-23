@@ -1,0 +1,171 @@
+// std.draw. Coordinates are canvas pixels, u8, (0, 0) at the top left; ink is 0 to 3.
+record Pen { x: u8 = 0, y: u8 = 0, ink: u8 = 3, size: u8 = 1 }
+record Seed { x: u8, y: u8 }
+
+// ---- marks: one call, one tick ---------------------------------------------------
+
+proc dab(c: canvas, p: Pen) {                // a square of p.size, its top left at the pen
+  var r: u8 = 0
+  while r < p.size max 8 {
+    hline(c, p.x, p.x +| (p.size -| 1), p.y +| r, p.ink)
+    r += 1
+  }
+}
+
+proc box(c: canvas, x0: u8, y0: u8, x1: u8, y1: u8, ink: u8) {   // an outline; x0 <= x1, y0 <= y1
+  hline(c, x0, x1, y0, ink)
+  hline(c, x0, x1, y1, ink)
+  vline(c, x0, y0, y1, ink)
+  vline(c, x1, y0, y1, ink)
+}
+
+proc put(c: canvas, x: i16, y: i16, ink: u8) {              // plot, for coordinates that may be off the canvas
+  if x >= 0 && y >= 0 && x < 256 && y < 256 { plot(c, x as u8, y as u8, ink) }
+}
+
+// ---- shapes: tasks, `rate` units a tick ---------------------------------------------
+
+task line(c: canvas, x0: u8, y0: u8, x1: u8, y1: u8, ink: u8, rate: u8) {   // `rate` pixels a tick
+  let dx = abs((x1 as i16) - (x0 as i16))
+  let dy = abs((y1 as i16) - (y0 as i16))
+  let sx: i16 = if x0 < x1 { 1 } else { -1 }
+  let sy: i16 = if y0 < y1 { 1 } else { -1 }
+  var x = x0 as i16
+  var y = y0 as i16
+  var err = dx - dy
+  var left = rate
+  while x != (x1 as i16) || y != (y1 as i16) max rate {
+    plot(c, x as u8, y as u8, ink)
+    let e2 = err + err
+    if e2 > -dy {
+      err -= dy
+      x += sx
+    }
+    if e2 < dx {
+      err += dx
+      y += sy
+    }
+    left -= 1
+    if left == 0 {
+      yield
+      left = rate
+    }
+  }
+  plot(c, x1, y1, ink)
+}
+
+task block(c: canvas, x0: u8, y0: u8, x1: u8, y1: u8, ink: u8, rate: u8) {   // filled; `rate` rows a tick
+  var y = y0
+  var left = rate
+  while y <= y1 max rate {
+    hline(c, x0, x1, y, ink)
+    if y == 255 { return }
+    y += 1
+    left -= 1
+    if left == 0 {
+      yield
+      left = rate
+    }
+  }
+}
+
+task circle(c: canvas, cx: u8, cy: u8, r: u8, ink: u8) {    // an outline; 32 pixels a tick
+  var x: i16 = r as i16
+  var y: i16 = 0
+  var err: i16 = 1 - x
+  while x >= y max 4 {
+    plot8(c, cx as i16, cy as i16, x, y, ink)
+    y += 1
+    if err < 0 {
+      err += y + y + 1
+    } else {
+      x -= 1
+      err += (y - x) + (y - x) + 1
+    }
+    if (y & 3) == 0 { yield }
+  }
+}
+
+proc plot8(c: canvas, ox: i16, oy: i16, x: i16, y: i16, ink: u8) {   // one step's eight mirror points
+  put(c, ox + x, oy + y, ink)
+  put(c, ox - x, oy + y, ink)
+  put(c, ox + x, oy - y, ink)
+  put(c, ox - x, oy - y, ink)
+  put(c, ox + y, oy + x, ink)
+  put(c, ox - y, oy + x, ink)
+  put(c, ox + y, oy - x, ink)
+  put(c, ox - y, oy - x, ink)
+}
+
+// ---- flood fill: by rows, from a stack of seeds --------------------------------------
+
+task flood(c: canvas, x: u8, y: u8, ink: u8, rate: u8) {     // `rate` rows a tick
+  let old = ink_at(c, x, y)
+  if old == ink { return }
+  var todo: ring<Seed, 32> = []
+  todo.push(Seed(x: x, y: y))
+  var left = rate
+  while todo.size() > 0 max rate {
+    let s = todo.pop() else { break }
+    if ink_at(c, s.x, s.y) == old {                         // not filled since it was pushed
+      let xl = extent(c, s.x, s.y, -1)
+      let xr = extent(c, s.x, s.y, 1)
+      hline(c, xl, xr, s.y, ink)
+      if s.y > 0 { seed_row(c, &todo, xl, xr, s.y -| 1, old) }
+      if s.y +| 1 < c.height { seed_row(c, &todo, xl, xr, s.y +| 1, old) }
+    }
+    left -= 1
+    if left == 0 {
+      yield
+      left = rate
+    }
+  }
+}
+
+proc seed_row(c: canvas, inout todo: ring<Seed, 32>, xl: u8, xr: u8, y: u8, old: u8) {
+  var x = xl                                 // one seed for each run of `old` between xl and xr
+  while x <= xr max 160 {
+    let end = extent(c, x, y, 1)
+    if ink_at(c, x, y) == old && todo.size() < 32 { todo.push(Seed(x: x, y: y)) }
+    if end == 255 { return }
+    x = end + 1
+  }
+}
+
+// ---- playful tools ---------------------------------------------------------------------
+
+proc wobble(inout p: Pen, reach: u8) {       // an unsteady hand: move the pen up to `reach` each way
+  let dx = rand(0, reach + reach)
+  let dy = rand(0, reach + reach)
+  p.x = clamp((p.x as i16) + (dx as i16) - (reach as i16), 0, 255) as u8
+  p.y = clamp((p.y as i16) + (dy as i16) - (reach as i16), 0, 255) as u8
+}
+
+proc spray(c: canvas, p: Pen, reach: u8, count: u8) {       // `count` dots scattered round the pen
+  repeat count {
+    let dx = rand(0, reach + reach)
+    let dy = rand(0, reach + reach)
+    put(c, (p.x as i16) + (dx as i16) - (reach as i16), (p.y as i16) + (dy as i16) - (reach as i16), p.ink)
+  }
+}
+
+proc confetti(c: canvas, count: u8) {        // the randomizer: short dashes of any ink, anywhere
+  repeat count {
+    let x = rand(0, c.width -| 1)
+    let y = rand(0, c.height -| 1)
+    let n = rand(1, 6)
+    let ink = rand(0, 3)
+    hline(c, x, x +| n, y, ink)
+  }
+}
+
+task bomb(c: canvas, x: u8, y: u8, reach: u8) {             // blow a hole: debris flies out, a crater is left
+  var r: u8 = 2
+  while r <= reach max 1 {
+    spray(c, Pen(x: x, y: y, ink: 3), r, 8)                 // dark sparks at this radius
+    spray(c, Pen(x: x, y: y, ink: 0), r, 24)                // and the picture eaten away
+    r +|= 2
+    wait 2
+  }
+  await block(c, x -| (reach >> 1), y -| (reach >> 1), x +| (reach >> 1), y +| (reach >> 1), 0, 4)
+}

@@ -269,6 +269,8 @@ fn run_body<'a>(model: &Model<'a>, world: &mut World<'a>, cut: Cutting<'a>) -> R
     // A camera move in the body has every line the ring gains written with
     // its own writes, at once (stream_lines.rs).
     crate::stream_lines::catch_up(model, world, true);
+    // Every dirty canvas tile, copied with the display off (canvas.rs).
+    crate::canvas::cut_end(model, world);
     world.queue.flush(&mut world.screen);
     if let Some(c) = &mut world.cut {
         c.ran = true;

@@ -417,6 +417,17 @@ impl<'a> Exec<'_, 'a> {
                 }
                 Ok(Flow::Next)
             }
+            (Builtin::Canvas(op), args) => {
+                let mut vals = Vec::with_capacity(args.len());
+                for a in args {
+                    let Arg::Value(x) = a else {
+                        return Err(Unsupported::new(crate::value::MISTYPED, at).into());
+                    };
+                    vals.push(self.value(x, env, base)?);
+                }
+                self.canvas_op(op, &vals, at)?;
+                Ok(Flow::Next)
+            }
             _ => Err(Unsupported::new("a built-in called as a statement", at).into()),
         }
     }

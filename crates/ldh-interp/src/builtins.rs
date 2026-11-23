@@ -135,6 +135,7 @@ impl<'a> Exec<'_, 'a> {
                 self.scroll_at(b == Builtin::ScrollXAt, line.int(at)?, result()?)
             }
             (Builtin::Restore, [slot]) => self.restore_slot(slot, at),
+            (Builtin::Canvas(op), vals) => self.canvas_op(op, vals, at),
             (Builtin::HasSave, [slot]) => self.has_save(slot, at),
             _ => Err(Unsupported::new("this built-in call", at).into()),
         }

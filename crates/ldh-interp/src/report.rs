@@ -66,6 +66,8 @@ impl DebugCheck {
             DebugCheck::SceneNotCurrent => "scene_not_current",
             DebugCheck::VoiceNotOwned { .. } => "voice_not_owned",
             DebugCheck::MapEditsOverflow { .. } => "map_edits_overflow",
+            DebugCheck::CanvasInk { .. } => "canvas_ink",
+            DebugCheck::CanvasStep { .. } => "canvas_step",
             DebugCheck::CameraTooFast { .. } => "camera_too_fast",
         }
     }
@@ -186,6 +188,12 @@ impl fmt::Display for DebugCheck {
                 voice_name(voice)
             ),
             // 08's D-MAP-EDITS-OVERFLOW wording.
+            DebugCheck::CanvasInk { ink } => {
+                write!(f, "ink {ink} is not one of a canvas's inks, 0 to 3")
+            }
+            DebugCheck::CanvasStep { step } => {
+                write!(f, "`extent`'s step is {step}, not 1 or -1")
+            }
             DebugCheck::MapEditsOverflow { ref map, capacity } => write!(
                 f,
                 "map {map} recorded {} edits; capacity {capacity}",

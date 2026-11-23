@@ -29,6 +29,7 @@ mod assets;
 mod blit;
 mod builtins;
 mod call;
+mod canvas;
 mod chain;
 mod change;
 mod check_game;
@@ -473,5 +474,6 @@ pub(crate) fn blank_world<'a>(
         edit_logs: Default::default(),
         stream: None,
         cycling: crate::cycle::Cycling::default(),
+        canvases: crate::canvas::power_on(model),
     }
 }

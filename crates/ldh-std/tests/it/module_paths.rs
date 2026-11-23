@@ -17,6 +17,8 @@ fn a_use_path_finds_its_module_and_no_other() {
     assert_eq!(Module::Reg.name(), "reg");
     assert_eq!(Module::from_path("std.shmup"), Some(Module::Shmup));
     assert_eq!(Module::from_path("std.framing"), Some(Module::Framing));
+    assert_eq!(Module::from_path("std.draw"), Some(Module::Draw));
+    assert_eq!(Module::Draw.name(), "draw");
     assert_eq!(Module::from_path("std.battle"), None);
     assert_eq!(Module::from_path("std.topdown"), None);
     assert_eq!(Module::from_path("platformer"), None);

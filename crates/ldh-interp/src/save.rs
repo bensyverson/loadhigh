@@ -142,6 +142,7 @@ impl Exec<'_, '_> {
             }
             records.push((s.tag, bytes));
         }
+        records.extend(self.canvas_records());
         let lens: Vec<u16> = records.iter().map(|(_, b)| b.len() as u16).collect();
         let sram = self.sram_bytes();
         let count = typed.game.as_ref().and_then(|g| g.save_slots);
@@ -195,6 +196,7 @@ impl Exec<'_, '_> {
             self.log_write(&p, &v);
             self.world.vars[i] = v;
         }
+        self.restore_canvases(&records);
         Ok(Val::Num(Value::bool(true)))
     }
 

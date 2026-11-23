@@ -87,6 +87,7 @@ impl Plan {
             bands: None,
             budget: None,
             camera: Camera::default(),
+            canvases: None,
             display: None,
             maps: None,
             measured: None,

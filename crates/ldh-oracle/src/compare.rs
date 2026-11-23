@@ -33,7 +33,8 @@ impl fmt::Display for FieldValue {
 /// `ticks`, `scene`, `vars.<n>`, `scene_fields.<n>`,
 /// `actors.<Kind>[<slot>].gen` and `.<field>`, `pools.<n>`, `camera.x|y`,
 /// `rng.<stream>`, `maps.<map>.<cell>`, `bands.<target>.<line>`,
-/// `display.…`, `music.song` and `music.state`, and `sound`, a tick's
+/// `display.…`, `canvases.<n>.sum` and `.dirty`, `music.song` and
+/// `music.state`, and `sound`, a tick's
 /// sound writes as one value. A union field is its `vars` (or other) entries as the
 /// record holds them: `<name>` its variant, `<name>.<field>` the current
 /// variant's payload; an array's element likewise, `<name>[i]` and below
@@ -82,6 +83,12 @@ pub fn flatten(rec: &TraceRecord) -> BTreeMap<String, FieldValue> {
         int("display.pending".into(), d.pending.into());
         int("display.shown".into(), d.shown.into());
         int("display.tear".into(), d.tear.into());
+    }
+    // Each canvas's checksum and dirty tiles (06 ▸ Trace format ▸
+    // Canvases in the trace).
+    for (name, c) in rec.canvases.iter().flatten() {
+        int(format!("canvases.{name}.dirty"), c.dirty.into());
+        int(format!("canvases.{name}.sum"), c.sum.into());
     }
     // The sound step's writes for the tick, in order, as one value: a
     // tick that wrote nothing has none (06 ▸ Trace format ▸ Sound in the

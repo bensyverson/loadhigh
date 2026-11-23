@@ -281,6 +281,9 @@ pub struct World<'a> {
     /// The scene's `sprites cycle` state and its last order (cycle.rs),
     /// reset at each scene start. Never traced yet.
     pub cycling: crate::cycle::Cycling,
+    /// Each canvas's pixels, dirty marks and trickle cursor, as the
+    /// model's list orders them (canvas.rs).
+    pub canvases: Vec<crate::canvas::Pixels>,
 }
 
 impl<'a> World<'a> {

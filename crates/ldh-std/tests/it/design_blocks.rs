@@ -6,7 +6,8 @@
 //! 05-kernel-racer.md ▸ The kernel before its `std.bands` paragraph,
 //! `std/bands.ldh` those after it, and `std/reg.ldh` the one under
 //! 05-runtime-kernels.md ▸ The services, hardware layer and `std` side by
-//! side, and `std/shmup.ldh` those under 05-kernel-shmup.md ▸ The kernel,
+//! side, `std/shmup.ldh` those under 05-kernel-shmup.md ▸ The kernel, and
+//! `std/draw.ldh` those under 05-kernel-draw.md ▸ The kernel,
 //! each joined by one blank line. Editing either
 //! side alone fails here, so the part and the embedded source cannot drift.
 //!
@@ -19,6 +20,7 @@ const SEQUENCER: &str = include_str!("../../../../project/design/05-kernel-seque
 const KERNELS: &str = include_str!("../../../../project/design/05-runtime-kernels.md");
 const RACER: &str = include_str!("../../../../project/design/05-kernel-racer.md");
 const SHMUP: &str = include_str!("../../../../project/design/05-kernel-shmup.md");
+const DRAW: &str = include_str!("../../../../project/design/05-kernel-draw.md");
 
 /// A Markdown heading's level, its count of leading `#`s; 0 for a line
 /// that is not a heading.
@@ -162,6 +164,14 @@ fn std_shmup_is_the_kernels_blocks() {
     assert_eq!(
         Module::Shmup.source(),
         blocks_under(SHMUP, &["## The kernel"])
+    );
+}
+
+#[test]
+fn std_draw_is_the_kernels_blocks() {
+    assert_eq!(
+        Module::Draw.source(),
+        blocks_under(DRAW, &["## The kernel"])
     );
 }
 

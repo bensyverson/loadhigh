@@ -13,6 +13,7 @@ mod build_deadline;
 mod built_roms;
 mod calls;
 mod camera;
+mod canvas_compare;
 mod cartridge;
 mod cell16_settile;
 mod clear_rom;

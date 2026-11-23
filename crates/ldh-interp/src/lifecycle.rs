@@ -362,6 +362,7 @@ pub fn start_scene<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize) -
     // so a default cannot read the old scene's fields.
     world.scene = start_state(def, Vec::new());
     world.scene_index = index;
+    crate::canvas::scene_start(model, world, index);
     // A `ram` map's shadow is the showing scene's, loaded again at every
     // start (04 §7 ▸ A scene resets itself at every start).
     world.maps = vec![None; model.typed.assets.len()];

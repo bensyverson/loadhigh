@@ -236,6 +236,8 @@ fn cell_index(model: &Model<'_>, art: &Art, font: Option<&FontAsset>, c: Cell, u
         }
         // Drawn from the screen's owned tiles (render).
         Cell::Owned(_) => 0,
+        // The screen keeps no canvas pixels (canvas.rs): drawn blank.
+        Cell::Canvas { .. } => 0,
         // A picture's image is its tile map, one entry a tile.
         Cell::Picture { picture, col, row } => art
             .images

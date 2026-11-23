@@ -1,0 +1,55 @@
+ldh help std draw: Drawing on a canvas: marks, shapes, a flood fill and playful tools
+
+  use std.draw
+
+A mark (`dab`, `box`, `put`, `spray`, `confetti`) is a proc that draws in
+one call. A shape that can be large (`line`, `block`, `circle`, `flood`,
+`bomb`) is a task: await it, and it draws `rate` pixels or rows a tick
+while the game runs on. `put` clips coordinates that may fall off the
+canvas; `wobble` shakes a `Pen` to make any tool erratic.
+
+  game Sketch { target: dmg, edition: 1 }
+  use std.draw
+  canvas pad 64x48
+  scene Easel {
+    blit(pad, 2, 1)
+    draw.box(pad, 0, 0, 63, 47, 3)
+    await draw.line(pad, 0, 0, 63, 47, 2, 16)
+    await draw.flood(pad, 40, 10, 1, 4)
+    loop { yield }
+  }
+  start Easel
+
+Types:
+  record Pen { x: u8 = 0, y: u8 = 0, ink: u8 = 3, size: u8 = 1 }
+  record Seed { x: u8, y: u8 }
+
+Procs:
+  proc dab(c: canvas, p: Pen)
+    a square of p.size, its top left at the pen
+  proc box(c: canvas, x0: u8, y0: u8, x1: u8, y1: u8, ink: u8)
+    an outline; x0 <= x1, y0 <= y1
+  proc put(c: canvas, x: i16, y: i16, ink: u8)
+    plot, for coordinates that may be off the canvas
+  proc plot8(c: canvas, ox: i16, oy: i16, x: i16, y: i16, ink: u8)
+    one step's eight mirror points
+  proc seed_row(c: canvas, inout todo: ring<Seed, 32>, xl: u8, xr: u8, y: u8,
+      old: u8)
+  proc wobble(inout p: Pen, reach: u8)
+    an unsteady hand: move the pen up to `reach` each way
+  proc spray(c: canvas, p: Pen, reach: u8, count: u8)
+    `count` dots scattered round the pen
+  proc confetti(c: canvas, count: u8)
+    the randomizer: short dashes of any ink, anywhere
+
+Tasks:
+  task line(c: canvas, x0: u8, y0: u8, x1: u8, y1: u8, ink: u8, rate: u8)
+    `rate` pixels a tick
+  task block(c: canvas, x0: u8, y0: u8, x1: u8, y1: u8, ink: u8, rate: u8)
+    filled; `rate` rows a tick
+  task circle(c: canvas, cx: u8, cy: u8, r: u8, ink: u8)
+    an outline; 32 pixels a tick
+  task flood(c: canvas, x: u8, y: u8, ink: u8, rate: u8)
+    `rate` rows a tick
+  task bomb(c: canvas, x: u8, y: u8, reach: u8)
+    blow a hole: debris flies out, a crater is left

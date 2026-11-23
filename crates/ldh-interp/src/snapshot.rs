@@ -67,6 +67,8 @@ pub struct Snapshot<'a> {
     /// scene shows (raster.rs).
     bands: Bands,
     band_targets: Vec<RasterTarget>,
+    /// Each canvas's checksum and dirty tiles (canvas.rs).
+    canvases: Vec<ldh_ir::CanvasRecord>,
 }
 
 impl<'a> Snapshot<'a> {
@@ -139,6 +141,9 @@ impl<'a> Snapshot<'a> {
             },
         };
         self.bands.clone_from(&world.bands);
+        self.canvases.clear();
+        self.canvases
+            .extend(world.canvases.iter().map(crate::canvas::Pixels::record));
         crate::raster::shown_targets(model, world.scene_index, &mut self.band_targets);
         self.wlog.clear();
         if world.shape.lines {
@@ -247,6 +252,8 @@ impl<'a> Snapshot<'a> {
                 x: self.camera.0,
                 y: self.camera.1,
             },
+            canvases: crate::canvas::traced(model, &self.canvases)
+                .map(|named| named.into_iter().collect()),
             display,
             maps: self.traced_cells(shape),
             measured: None,

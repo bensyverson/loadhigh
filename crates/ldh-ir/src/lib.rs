@@ -21,6 +21,7 @@
 
 mod address;
 pub mod ast;
+pub mod canvas;
 mod input;
 mod json;
 mod layout;
@@ -41,6 +42,6 @@ pub use layout::{
 };
 pub use ordered::OrderedMap;
 pub use trace::{
-    ActorRecord, Backlog, BandLine, Budget, Camera, Display, Fade, FadePhase, FieldWrite, Measured,
-    MusicRecord, MusicState, RawValue, SpriteLook, Stream, TraceRecord,
+    ActorRecord, Backlog, BandLine, Budget, Camera, CanvasRecord, Display, Fade, FadePhase,
+    FieldWrite, Measured, MusicRecord, MusicState, RawValue, SpriteLook, Stream, TraceRecord,
 };
