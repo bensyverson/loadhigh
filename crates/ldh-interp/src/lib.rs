@@ -475,5 +475,6 @@ pub(crate) fn blank_world<'a>(
         stream: None,
         cycling: crate::cycle::Cycling::default(),
         canvases: crate::canvas::power_on(model),
+        canvas_held: false,
     }
 }

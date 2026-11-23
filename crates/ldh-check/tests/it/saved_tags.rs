@@ -40,7 +40,7 @@ fn two_saved_vars_of_one_tag_are_refused_at_the_second() {
     assert_eq!(
         one("var v328: u8 = 1 saved\nvar v401: u8 = 2 saved\n"),
         [
-            "t.ldh:2:5 D-SAVED-TAG-CLASH saved var v401 has the save tag of v328 at :1 (0xEA70), so a restore cannot tell them apart rename v401 or v328: a saved var's tag comes from its name and its type"
+            "t.ldh:2:5 D-SAVED-TAG-CLASH saved var v401 has the save tag of v328 at :1 (0xEA70), so a restore cannot tell them apart rename v401 or v328: a saved var's tag comes from its name and its type, a saved canvas's from its name and its size"
         ]
     );
 }
@@ -90,4 +90,50 @@ fn a_clash_is_reported_beside_another_error() {
         "{got:#?}"
     );
     assert!(got.len() >= 2, "{got:#?}");
+}
+
+/// Review rv263 F3: a `saved` canvas's record is tagged too (ldh-ir
+/// canvas.rs ▸ save_tag, over its name and `canvas<w>x<h>`), so two whose
+/// tags are the same are refused as two vars are: `caey` and `calm` at
+/// 16x16 both fold to 0x33CF. The interpreter gave `calm` the record of
+/// `caey` on a restore.
+#[test]
+fn two_saved_canvases_of_one_tag_are_refused_at_the_second() {
+    assert_eq!(
+        one("canvas caey 16x16 saved\ncanvas calm 16x16 saved\n"),
+        [
+            "t.ldh:2:8 D-SAVED-TAG-CLASH saved canvas calm has the save tag of caey at :1 (0x33CF), so a restore cannot tell them apart rename calm or caey: a saved var's tag comes from its name and its type, a saved canvas's from its name and its size"
+        ]
+    );
+}
+
+/// The canvas's tag reads its size, and only a `saved` canvas has one.
+#[test]
+fn a_canvas_tag_reads_its_size_and_only_saved_canvases_have_one() {
+    let got = one("canvas caey 16x16 saved\ncanvas calm 16x24 saved\n");
+    assert!(got.is_empty(), "{got:#?}");
+    let got = one("canvas caey 16x16 saved\ncanvas calm 16x16\n");
+    assert!(got.is_empty(), "{got:#?}");
+}
+
+/// A var and a canvas share one set of tags, whichever comes first: `pad`
+/// at 16x16 and `v14040: u8` both fold to 0x7C03.
+#[test]
+fn a_saved_var_and_a_saved_canvas_of_one_tag_clash_either_way() {
+    let got = one("var v14040: u8 = 1 saved\ncanvas pad 16x16 saved\n");
+    assert_eq!(got.len(), 1, "{got:#?}");
+    assert!(
+        got[0].starts_with(
+            "t.ldh:2:8 D-SAVED-TAG-CLASH saved canvas pad has the save tag of v14040 at :1 (0x7C03)"
+        ),
+        "{got:#?}"
+    );
+    let got = one("canvas pad 16x16 saved\nvar v14040: u8 = 1 saved\n");
+    assert_eq!(got.len(), 1, "{got:#?}");
+    assert!(
+        got[0].starts_with(
+            "t.ldh:2:5 D-SAVED-TAG-CLASH saved var v14040 has the save tag of pad at :1 (0x7C03)"
+        ),
+        "{got:#?}"
+    );
 }

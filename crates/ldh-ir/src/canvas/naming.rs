@@ -1,16 +1,65 @@
-//! What each scene's code names, for D-CANVAS-SIZE (canvas_size.rs): 04
-//! Revision 1594's reach, a scene's start and code, the actors it can hold,
-//! and every callable and default those reach, solved once for all scenes
-//! (review rv262 F1).
+//! Which scenes name which canvases: 04 Revision 1594's reading, a scene's
+//! start and code, the code of each kind it can hold, and every callable
+//! and default those reach. One implementation for the interpreter, the
+//! oracle and ldh-check's D-CANVAS-SIZE, solved once for every scene, so
+//! shared code is walked once however many scenes reach it (reviews rv262
+//! F1 and rv263 F4: a walk per scene re-read shared code each time).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use ldh_ir::ast::{self, AssetId, Callee, DefaultOf, ExprKind, Name, Program, SceneId, StmtKind};
-use ldh_ir::reach::{default_of, expr_children, stmt_roots};
-use ldh_ir::spawns::Spawns;
+use crate::ast::{self, AssetId, Callee, DefaultOf, ExprKind, Name, Program, SceneId, StmtKind};
+use crate::reach::{default_of, expr_children, stmt_roots};
+use crate::spawns::Spawns;
 
-/// Code whose canvases are solved once for every scene that reaches it
-/// (review rv262 F1: a walk per scene re-read shared code each time).
+/// Which scenes name which canvases.
+#[derive(Default)]
+pub struct Naming {
+    /// Each scene's named canvases, by scene index.
+    named: Vec<BTreeSet<AssetId>>,
+    /// The statements and expressions walked, which a test bounds.
+    visited: usize,
+}
+
+impl Naming {
+    /// The reading for `canvases` over every scene of `p`.
+    pub fn new(p: &Program, canvases: &HashSet<AssetId>) -> Naming {
+        let spawns = Spawns::new(p);
+        let reach = Reach::new(p, &spawns, canvases);
+        let named = (0..p.scenes.len())
+            .map(|i| reach.scene(SceneId(i as u32)))
+            .collect();
+        Naming {
+            named,
+            visited: reach.visited,
+        }
+    }
+
+    /// The scenes that name canvas `c`, in index order.
+    pub fn scenes_naming(&self, c: AssetId) -> impl Iterator<Item = SceneId> + '_ {
+        (self.named.iter().enumerate())
+            .filter(move |(_, s)| s.contains(&c))
+            .map(|(i, _)| SceneId(i as u32))
+    }
+
+    /// The canvases scene `s` names, by asset id in order.
+    pub fn named_by(&self, s: SceneId) -> impl Iterator<Item = AssetId> + '_ {
+        self.named.get(s.index()).into_iter().flatten().copied()
+    }
+
+    /// Whether scene `s` names canvas `c`.
+    pub fn names(&self, s: SceneId, c: AssetId) -> bool {
+        self.named.get(s.index()).is_some_and(|n| n.contains(&c))
+    }
+
+    /// The statements and expressions the reading walked: linear in the
+    /// program, not in its scenes times its shared code, which a test
+    /// bounds.
+    pub fn visited(&self) -> usize {
+        self.visited
+    }
+}
+
+/// Code whose canvases are solved once for every scene that reaches it.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Shared {
     /// A callable's body.
@@ -22,12 +71,11 @@ enum Shared {
     Kind(usize),
 }
 
-/// What each scene's code names: its start and code, the code of each
-/// kind it can hold, and every callable and default they reach. Each
-/// piece of shared code is walked once and the canvases it reaches found
-/// once, a reverse search per canvas over the code that reaches it, so
-/// the cost is the code's size times the canvases, not times the scenes.
-pub(super) struct Reach<'p> {
+/// What each scene's code names. Each piece of shared code is walked once
+/// and the canvases it reaches found once, a reverse search per canvas
+/// over the code that reaches it, so the cost is the code's size times
+/// the canvases, not times the scenes.
+struct Reach<'p> {
     canvases: &'p HashSet<AssetId>,
     /// Each shared code's place in the vectors below.
     index: HashMap<Shared, usize>,
@@ -38,14 +86,13 @@ pub(super) struct Reach<'p> {
     reached: Vec<BTreeSet<AssetId>>,
     /// Each scene's own canvases and the shared code it names directly.
     scenes: Vec<(BTreeSet<AssetId>, Vec<usize>)>,
-    /// The statements and expressions walked, which a test bounds.
     visited: usize,
 }
 
 impl<'p> Reach<'p> {
     /// Walks every scene's code and the shared code it reaches, then
     /// solves what each shared code reaches.
-    pub(super) fn new(p: &'p Program, spawns: &Spawns<'p>, canvases: &'p HashSet<AssetId>) -> Self {
+    fn new(p: &'p Program, spawns: &Spawns<'p>, canvases: &'p HashSet<AssetId>) -> Self {
         let mut r = Reach {
             canvases,
             index: HashMap::new(),
@@ -140,7 +187,7 @@ impl<'p> Reach<'p> {
     }
 
     /// The canvases scene `scene` names.
-    pub(super) fn scene(&self, scene: SceneId) -> BTreeSet<AssetId> {
+    fn scene(&self, scene: SceneId) -> BTreeSet<AssetId> {
         let (own, calls) = &self.scenes[scene.index()];
         let mut out = own.clone();
         for &c in calls {
@@ -207,12 +254,11 @@ impl<'p> Walk<'p> {
 
     fn block(&mut self, p: &'p Program, block: &'p ast::Block) {
         let mut found: Vec<&'p ast::Stmt> = Vec::new();
-        ldh_ir::reach::visit(block, &mut |s| found.push(s));
+        crate::reach::visit(block, &mut |s| found.push(s));
         for s in found {
             self.visited += 1;
-            match &s.kind {
-                StmtKind::Call(c) | StmtKind::Await(ast::Wait::Task(c)) => self.call(p, c),
-                _ => {}
+            if let StmtKind::Call(c) | StmtKind::Await(ast::Wait::Task(c)) = &s.kind {
+                self.call(p, c);
             }
             self.exprs.extend(stmt_roots(s));
         }
@@ -243,56 +289,5 @@ impl<'p> Walk<'p> {
         {
             self.found.push(Shared::Callable(id.index()));
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::collections::HashSet;
-
-    use ldh_ir::ast::{AssetId, AssetKind};
-    use ldh_ir::spawns::Spawns;
-
-    use super::Reach;
-
-    /// The statements and expressions D-CANVAS-SIZE's reach walks over
-    /// `n` scenes, each calling one proc of `n` statements, beside one
-    /// canvas.
-    fn visited(n: usize) -> usize {
-        let mut src = String::from(
-            "game G { target: dmg, edition: 1 }\ncanvas pad 16x16\nvar g: u8 = 0\nproc shared() {\n",
-        );
-        for i in 0..n {
-            src.push_str(&format!("  g += {}\n", i % 7));
-        }
-        src.push_str("}\n");
-        for i in 0..n {
-            src.push_str(&format!(
-                "scene S{i} {{\n  shared()\n  loop {{ yield }}\n}}\n"
-            ));
-        }
-        src.push_str("start S0\n");
-        let parses = [ldh_syntax::check("t.ldh", &src)];
-        let checked = crate::check(&parses);
-        let typed = &checked.typed;
-        let ids: HashSet<AssetId> = typed
-            .assets
-            .iter()
-            .enumerate()
-            .filter(|(_, a)| a.kind == AssetKind::Canvas)
-            .map(|(i, _)| AssetId(i as u32))
-            .collect();
-        assert_eq!(ids.len(), 1);
-        let spawns = Spawns::new(typed);
-        Reach::new(typed, &spawns, &ids).visited
-    }
-
-    /// Review rv262 F1: shared code is walked once, not once per scene
-    /// that reaches it, so doubling the scenes and the shared proc
-    /// doubles the walk; a walk per scene quadrupled it.
-    #[test]
-    fn shared_code_is_walked_once_however_many_scenes_reach_it() {
-        let (small, large) = (visited(60), visited(120));
-        assert!(large <= small * 5 / 2, "{small} then {large}");
     }
 }

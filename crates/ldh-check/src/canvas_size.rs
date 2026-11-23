@@ -19,24 +19,22 @@
 //!   which has no save RAM to hold a slot (save_ram.rs).
 //!
 //! On the typed AST, which alone knows what each scene can run (what each
-//! scene names is reach.rs's, solved once for all scenes); the sides and
-//! the `saved` word are read from the declarations.
-
-mod reach;
+//! scene names is ldh-ir's `canvas::Naming`, the executors' own reading,
+//! solved once for all scenes); the sides and the `saved` word are read
+//! from the declarations.
 
 use std::collections::{HashMap, HashSet};
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_ir::ast::{self, AssetId, AssetKind, Link, Program, SceneId};
+use ldh_ir::canvas::Naming;
 use ldh_ir::sav::{self, Layout};
-use ldh_ir::spawns::Spawns;
 use ldh_syntax::Parse;
 use ldh_syntax::ast::Item;
 use ldh_target::RomLayout;
 
 use crate::check_sources::{DEFAULT_TARGET, field_closed, field_value};
 use crate::program::CheckedProgram;
-use reach::Reach;
 
 /// The widest side a canvas may have: the most a `u8` width holds in
 /// whole tiles.
@@ -143,9 +141,8 @@ fn tiles(typed: &Program, first: &HashMap<&str, &Declared<'_>>) -> Vec<Diagnosti
         return Vec::new();
     }
     let room = u32::from(DEFAULT_TARGET.profile().vram.tiles_per_map);
-    let spawns = Spawns::new(typed);
     let ids: HashSet<AssetId> = canvases.keys().copied().collect();
-    let reach = Reach::new(typed, &spawns, &ids);
+    let naming = Naming::new(typed, &ids);
     let mut scenes: Vec<(usize, &ast::SceneDecl)> = typed
         .scenes
         .iter()
@@ -156,7 +153,7 @@ fn tiles(typed: &Program, first: &HashMap<&str, &Declared<'_>>) -> Vec<Diagnosti
     scenes.sort_by_key(|(_, s)| (s.origin.file.0, s.origin.span.start));
     let mut out = Vec::new();
     for (i, scene) in scenes {
-        let named = reach.scene(SceneId(i as u32));
+        let named: Vec<AssetId> = naming.named_by(SceneId(i as u32)).collect();
         let all: u32 = named.iter().map(|id| canvases[id].1).sum();
         for id in &named {
             let (d, need) = canvases[id];

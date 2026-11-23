@@ -15,16 +15,20 @@
 //!   scene names in declaration order, each queuing its dirty tiles in
 //!   tile order from the tile after the last it queued, wrapping, each a
 //!   16-byte entry of tile data, as many as fit the room the tick's group
-//!   leaves (B less the header and the group's entries so far, as text's
-//!   `speed max` takes it: share.rs), and clears their marks. A tick
-//!   drained with the display off (a scene's first tick, a `goto`'s) has
-//!   no budget, so every dirty tile goes.
+//!   leaves (B less the header, the group's entries so far and the
+//!   entries still waiting from earlier ticks, as the seamless stream set
+//!   takes it: change.rs; review rv263 F1), and clears their marks. A tick
+//!   drained with the display off (a plain start's first tick) has no
+//!   budget, so every dirty tile goes.
 //! - **A cut's body** ends with every dirty tile of the scene's canvases
 //!   copied with the display off (cut.rs).
 //! - **A scene start** puts its own canvases (not `saved`, named by it
 //!   alone) back to ink 0, and marks every tile of each canvas it names
-//!   dirty, so its first tick lands the canvas whole in the slots it owns
-//!   in that scene.
+//!   dirty, so `pending` reads true in the start. The tick whose phase 5
+//!   started it trickles none of them (`World::canvas_held`): they first
+//!   trickle in the scene's first tick, whole behind a plain start's
+//!   implicit cut, and in the room each tick leaves behind a `seamless`
+//!   start's map draw (04 §7 ▸ Canvases, Revision 1624; review rv263 F2).
 //!
 //! The interpreter's screen keeps no canvas pixels: a `blit` lands cells
 //! naming the canvas's tiles, and the trickle's entries land no cell.
@@ -203,8 +207,11 @@ pub fn traced(model: &Model<'_>, records: &[CanvasRecord]) -> Option<Vec<(String
 
 /// Phase 6's trickle: the scene's canvases' dirty tiles in the room the
 /// tick's group leaves, or all of them in a tick drained with the display
-/// off.
+/// off; nothing in the tick whose phase 5 started the scene.
 pub fn trickle(model: &Model<'_>, world: &mut World<'_>) {
+    if std::mem::take(&mut world.canvas_held) {
+        return;
+    }
     queue_dirty(model, world, world.flushed());
 }
 
@@ -234,10 +241,13 @@ fn queue_dirty(model: &Model<'_>, world: &mut World<'_>, unbounded: bool) {
         for _ in 0..tiles {
             if world.canvases[i].dirty[usize::from(t)] {
                 if !unbounded {
+                    // Entries still waiting from earlier ticks count, as the
+                    // seamless stream set's do, so the trickle never opens a
+                    // group the drain stops inside (review rv263 F1).
                     let left = b
                         .budget
                         .saturating_sub(b.group_header)
-                        .saturating_sub(world.queue.open_charge());
+                        .saturating_sub(world.queue.charged());
                     if left < entry {
                         return;
                     }

@@ -284,6 +284,10 @@ pub struct World<'a> {
     /// Each canvas's pixels, dirty marks and trickle cursor, as the
     /// model's list orders them (canvas.rs).
     pub canvases: Vec<crate::canvas::Pixels>,
+    /// A `goto` started the scene in this tick's phase 5, so this tick's
+    /// phase 6 holds its canvases back: they first trickle in its first
+    /// tick (canvas.rs). Set and taken within one tick, so never traced.
+    pub canvas_held: bool,
 }
 
 impl<'a> World<'a> {

@@ -18,7 +18,9 @@ prints the compared state at the end, one row per field, as raw values
 key event at or past the last tick is never read; a warning on stderr
 names it. --shot writes the screen after the last tick as a PNG of the
 four shades, its sprites, tiles and font converted by gbcli (LDH_GBCLI,
-else gbcli on PATH); a game with no art needs no gbcli.
+else gbcli on PATH); a game with no art needs no gbcli. A canvas is
+drawn blank in the PNG for now, though the run keeps its pixels (read
+them with ink_at).
 
 CLASS
   act: runs the game in memory; changes no file but --trace's

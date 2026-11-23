@@ -941,8 +941,10 @@ catalog! {
         [("place", "var target: Ball?")];
     SavedTagClash = "D-SAVED-TAG-CLASH", Never,
         "saved var {name} has the save tag of {other} at {at} ({tag}), so a restore cannot tell them apart",
-        "rename {name} or {other}: a saved var's tag comes from its name and its type",
-        [("name", "v401"), ("other", "v328"), ("at", ":1"), ("tag", "0xEA70")];
+        "rename {name} or {other}: a saved var's tag comes from its name and its type, a saved canvas's from its name and its size",
+        [("name", "v401"), ("other", "v328"), ("at", ":1"), ("tag", "0xEA70")],
+        also "saved canvas {name} has the save tag of {other} at {at} ({tag}), so a restore cannot tell them apart",
+        [("name", "calm"), ("other", "caey"), ("at", ":1"), ("tag", "0x33CF")];
     SaveSlots = "D-SAVE-SLOTS", Never,
         "save_slots: {slots} leaves each slot {stride} bytes, fewer than the {need} the saved vars take",
         "write save_slots as 1 to {most}, or save fewer or smaller vars",
