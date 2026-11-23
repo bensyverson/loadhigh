@@ -713,12 +713,12 @@ catalog! {
         "shorten the text, or split it across two {form}s",
         [("form", "say"), ("glyphs", "129"), ("limit", "128")];
     BlitOutsideMap = "D-BLIT-OUTSIDE-MAP", Sometimes,
-        "picture {name} is {n} tiles {extent}; blitted from {axis} {value} it runs past the {target} tile map's last {axis}, {last}",
+        "{kind} {name} is {n} tiles {extent}; blitted from {axis} {value} it runs past the {target} tile map's last {axis}, {last}",
         "blit it from {axis} 0 to {max}, so its {n} tiles fit",
-        [("name", "full"), ("n", "20"), ("extent", "wide"), ("axis", "column"), ("value", "13"),
+        [("kind", "picture"), ("name", "full"), ("n", "20"), ("extent", "wide"), ("axis", "column"), ("value", "13"),
          ("target", "dmg"), ("last", "31"), ("max", "12")],
-        also "picture {name} is {n} tiles {extent}, more than the {target} tile map's {size}",
-        [("name", "huge"), ("n", "33"), ("extent", "wide"), ("axis", "column"), ("target", "dmg"),
+        also "{kind} {name} is {n} tiles {extent}, more than the {target} tile map's {size}",
+        [("kind", "picture"), ("name", "huge"), ("n", "33"), ("extent", "wide"), ("axis", "column"), ("target", "dmg"),
          ("size", "32"), ("max", "0")];
     CanvasSize = "D-CANVAS-SIZE", Never,
         "canvas {name} is {size}; each side is a multiple of 8 from 8 to 248",
@@ -892,7 +892,9 @@ catalog! {
         also "sram: {value} asks for save RAM, which a rom: 32k cartridge has none of",
         [("value", "8192")],
         also "{call} reads or writes save RAM, which a rom: 32k cartridge has none of",
-        [("call", "save(0)")];
+        [("call", "save(0)")],
+        also "canvas {name} is saved, but a rom: 32k cartridge has no save RAM",
+        [("name", "pad")];
     SaveNeedsSram = "D-SAVE-NEEDS-SRAM", Sometimes,
         "game {game} saves at {at} but declares no sram:",
         "declare save RAM in a game block: sram: 8192 for 8 KiB, or 32768",

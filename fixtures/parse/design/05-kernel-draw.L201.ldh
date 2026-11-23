@@ -6,7 +6,7 @@ task flood(c: canvas, x: u8, y: u8, ink: u8, rate: u8) {     // `rate` rows a ti
   var todo: ring<Seed, 32> = []
   todo.push(Seed(x: x, y: y))
   var left = rate
-  while todo.size > 0 max rate {
+  while todo.size() > 0 max rate {
     let s = todo.pop() else { break }
     if ink_at(c, s.x, s.y) == old {                         // not filled since it was pushed
       let xl = extent(c, s.x, s.y, -1)
@@ -27,7 +27,7 @@ proc seed_row(c: canvas, inout todo: ring<Seed, 32>, xl: u8, xr: u8, y: u8, old:
   var x = xl                                 // one seed for each run of `old` between xl and xr
   while x <= xr max 160 {
     let end = extent(c, x, y, 1)
-    if ink_at(c, x, y) == old && todo.size < 32 { todo.push(Seed(x: x, y: y)) }
+    if ink_at(c, x, y) == old && todo.size() < 32 { todo.push(Seed(x: x, y: y)) }
     if end == 255 { return }
     x = end + 1
   }

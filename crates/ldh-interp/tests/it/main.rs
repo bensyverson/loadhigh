@@ -6,6 +6,7 @@ mod array_trace;
 mod bg_pal;
 mod blit;
 mod bool_fixed_casts;
+mod canvas_stop;
 mod chain_writes;
 mod check_game;
 mod clear;

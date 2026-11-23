@@ -67,6 +67,10 @@ pub enum Device {
     Save,
     /// The camera.
     Camera,
+    /// A canvas's pixels: its drawing built-ins write them, `ink_at` and
+    /// `extent` read them (03 ▸ A canvas). One target for every canvas,
+    /// since a handle passed in names whichever canvas its caller chose.
+    Canvas,
 }
 
 /// A place a body writes or reads beyond its own locals, spelled one way
@@ -110,6 +114,7 @@ impl std::fmt::Display for Target {
                 Device::Random => "random stream",
                 Device::Save => "save slots",
                 Device::Camera => "camera",
+                Device::Canvas => "canvas",
             }),
         }
     }

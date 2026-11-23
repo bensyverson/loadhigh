@@ -31,6 +31,12 @@ pub enum AssetData {
     Picture {
         tiles: Size,
     },
+    /// A canvas's declared size in pixels (`canvas pad 128x96` is 128 by
+    /// 96, 16 by 12 tiles) and whether it is `saved` (04 §7 ▸ Canvases).
+    Canvas {
+        size: Size,
+        saved: bool,
+    },
     /// A font's width, `fixed` or `variable`.
     Font {
         width: FontWidth,

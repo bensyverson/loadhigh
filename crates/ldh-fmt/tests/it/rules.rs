@@ -185,6 +185,16 @@ fn declarations_keep_the_space_before_their_lists() {
     );
 }
 
+/// A canvas (02 Revision 1541) is spaced as a picture is, and its handle
+/// type as any keyword type.
+#[test]
+fn a_canvas_and_its_handle_type_take_single_spaces() {
+    assert_fmt(
+        "canvas   pad\t128x96    saved\ncanvas tiny 8x8\nproc dab(c :canvas, x:u8) {\n  plot(c,x,0,3)\n}\n",
+        "canvas pad 128x96 saved\ncanvas tiny 8x8\nproc dab(c: canvas, x: u8) {\n  plot(c, x, 0, 3)\n}\n",
+    );
+}
+
 #[test]
 fn strings_and_their_holes_are_never_touched() {
     assert_canonical("scene S {\n  text \"a  {n:3}  { m }\" at (0, 0)\n}\n");

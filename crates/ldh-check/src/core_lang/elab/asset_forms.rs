@@ -47,6 +47,29 @@ pub(super) fn picture(node: Node<'_>, name: &str) -> Result<AssetData, String> {
     Ok(picture_tiles(px).map_or(AssetData::None, |tiles| AssetData::Picture { tiles }))
 }
 
+/// A canvas's declared size in pixels, where both sides read as `u16`s;
+/// whether they are sides a canvas may have is D-CANVAS-SIZE's
+/// (canvas_size.rs).
+pub(super) fn canvas_size(c: &ldh_syntax::ast::CanvasDecl<'_>) -> Option<Size> {
+    let (w, h) = c.size()?;
+    Some(Size {
+        width: u16::try_from(w).ok()?,
+        height: u16::try_from(h).ok()?,
+    })
+}
+
+/// `canvas NAME WxH [saved]` (04 §7 ▸ Canvases): its size and `saved`,
+/// or no data where a side does not read as a number.
+pub(super) fn canvas(item: &Item<'_>) -> AssetData {
+    let Some(c) = item.canvas() else {
+        return AssetData::None;
+    };
+    canvas_size(&c).map_or(AssetData::None, |size| AssetData::Canvas {
+        size,
+        saved: c.is_saved(),
+    })
+}
+
 /// Picture `node`'s size in tiles, when it declares one of whole tiles.
 pub(super) fn picture_tiles_of(node: Node<'_>) -> Option<Size> {
     picture_tiles(declared_size(node)?.1)

@@ -144,6 +144,7 @@ pub(super) fn ty(p: &mut Parser) {
             });
         }
         "text" | "map" | "sprite" | "tiles" | "palette" | "sfx" | "song" | "picture" | "font"
+        | "canvas"
             if p.at(T::Ident) =>
         {
             p.bump();

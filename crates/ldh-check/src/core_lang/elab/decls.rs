@@ -115,6 +115,10 @@ pub(crate) struct Decls<'a, 's> {
     /// whole tiles (asset_forms.rs ▸ picture_tiles; `blit`'s bounds,
     /// blit_bounds.rs). Empty until [`Decls::with_assets`].
     pub picture_tiles: HashMap<&'a str, ldh_ir::ast::Size>,
+    /// Each canvas's declared size in pixels, by name, where both sides
+    /// read as numbers (canvas_members.rs: a named canvas's `width` and
+    /// `height` are constants). Empty until [`Decls::with_assets`].
+    pub canvas_sizes: HashMap<&'a str, ldh_ir::ast::Size>,
     /// Each callable's pool parameters, by callable and parameter index
     /// (pool_params.rs). Empty until [`Decls::with_pool_params`].
     pub pool_params: HashMap<(&'a str, usize), super::pool_params::PoolParam>,
@@ -186,6 +190,7 @@ impl<'a, 's> Decls<'a, 's> {
             member_index: Default::default(),
             map_sets: HashMap::new(),
             picture_tiles: HashMap::new(),
+            canvas_sizes: HashMap::new(),
             pool_params: HashMap::new(),
             part_enums: super::sprite_parts::part_enums(syms),
             tones: std::collections::HashSet::new(),
@@ -448,6 +453,7 @@ fn asset_kind(k: ty::AssetKind) -> AssetKind {
         ty::AssetKind::Map => AssetKind::Map,
         ty::AssetKind::Picture => AssetKind::Picture,
         ty::AssetKind::Font => AssetKind::Font,
+        ty::AssetKind::Canvas => AssetKind::Canvas,
     }
 }
 
@@ -461,6 +467,7 @@ fn old_asset_kind(k: AssetKind) -> ty::AssetKind {
         AssetKind::Map => ty::AssetKind::Map,
         AssetKind::Picture => ty::AssetKind::Picture,
         AssetKind::Font => ty::AssetKind::Font,
+        AssetKind::Canvas => ty::AssetKind::Canvas,
         // No `Ty::Asset` names a shade item: it declares no name, so no
         // handle type reaches here.
         AssetKind::Shade => unreachable!("a shade item is no value's type"),

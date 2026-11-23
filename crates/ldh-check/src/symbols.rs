@@ -464,6 +464,7 @@ fn item_def(item: &Item<'_>) -> Option<Def> {
         ItemKind::Song => Def::Asset(AssetKind::Song),
         ItemKind::Map => Def::Asset(AssetKind::Map),
         ItemKind::Picture => Def::Asset(AssetKind::Picture),
+        ItemKind::Canvas => Def::Asset(AssetKind::Canvas),
         ItemKind::Font => Def::Asset(AssetKind::Font),
         ItemKind::Sfx => Def::Asset(AssetKind::Sfx),
         _ => return None,

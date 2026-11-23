@@ -34,6 +34,7 @@ mod beside_unknown;
 mod binary;
 mod builtins;
 mod call_facts;
+mod canvas_size;
 mod chained_write;
 mod check_sources;
 mod complement;
@@ -356,6 +357,7 @@ fn core_typing(
     // On the typed AST, which alone holds every saved var's type.
     diagnostics.extend(saved_tags::check(program, &e.program));
     diagnostics.extend(save_slots::check(program, &e.program));
+    diagnostics.extend(canvas_size::check(program, &e.program));
     diagnostics.extend(palette_labels::check(program, &e.program));
     diagnostics.extend(song_symbols::check(program, &e.program));
     diagnostics.extend(text_overflows::check(program, &e.program));

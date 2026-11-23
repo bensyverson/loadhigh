@@ -9,6 +9,7 @@ mod bg_pal_read;
 mod brace_escapes;
 mod budget_clear;
 mod by_value_exclusivity;
+mod canvas;
 mod cartridge;
 mod cfg;
 mod collection_index;

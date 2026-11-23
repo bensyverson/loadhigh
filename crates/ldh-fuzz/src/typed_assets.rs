@@ -41,6 +41,7 @@ fn asset_fault(p: &ldh_ir::ast::Program, a: &AssetDecl) -> Option<String> {
     match &a.data {
         AssetData::None => None,
         AssetData::Picture { .. }
+        | AssetData::Canvas { .. }
         | AssetData::Font { .. }
         | AssetData::Tone(_)
         | AssetData::Palette { .. }

@@ -59,6 +59,11 @@ impl Printer<'_> {
                 let text = format!("size {}x{} tiles", tiles.width, tiles.height);
                 self.line(out, 1, &text, None);
             }
+            AssetData::Canvas { size, saved } => {
+                let saved = if *saved { " saved" } else { "" };
+                let text = format!("size {}x{}{saved}", size.width, size.height);
+                self.line(out, 1, &text, None);
+            }
             AssetData::Font { width } => {
                 let width = match width {
                     FontWidth::Fixed => "fixed",

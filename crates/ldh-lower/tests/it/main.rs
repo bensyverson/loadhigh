@@ -4,6 +4,7 @@ mod array_leaves;
 mod bg_pal;
 mod blit_handles;
 mod call_reach;
+mod canvas_refusal;
 mod composites;
 mod declared_fonts;
 mod default_reach;

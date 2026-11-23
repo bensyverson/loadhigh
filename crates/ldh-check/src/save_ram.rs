@@ -9,7 +9,8 @@
 //! D-SAVE-NEEDS-SRAM: an MBC5 game, or a program with no `game` at all,
 //! that saves (a `saved` var or one of those calls) declares its save RAM with `sram:`, so the header names
 //! exactly what the program asked for and no board's RAM is assumed
-//! (rulings ▸ Hundred-second round 1).
+//! (rulings ▸ Hundred-second round 1). A `saved` canvas saves too (04 §8:
+//! its pixels join the save record), at its name, as a `saved` var does.
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{Item, ItemKind, Node};
@@ -145,6 +146,7 @@ fn save_sites(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     for (file, parse) in program.files.iter().enumerate() {
         for item in parse.file().items() {
             saved_var(parse, &item, &mut out);
+            saved_canvas(parse, &item, &mut out);
             save_calls(program, file, parse, &item, &mut out);
         }
     }
@@ -229,6 +231,25 @@ fn saved_var(parse: &Parse, item: &Item<'_>, out: &mut Vec<Diagnostic>) {
         )
         .expect("08's template, filled with its holes")
         .with_item(format!("var {}", name.text)),
+    );
+}
+
+/// D-NO-SAVE-RAM at `item`'s name where it is a `saved` canvas (08
+/// Revision 1597).
+fn saved_canvas(parse: &Parse, item: &Item<'_>, out: &mut Vec<Diagnostic>) {
+    let saved = item.canvas().is_some_and(|c| c.is_saved());
+    let Some(name) = item.name().filter(|_| saved) else {
+        return;
+    };
+    out.push(
+        Diagnostic::from_catalog_alternative(
+            Code::NoSaveRam,
+            2,
+            parse.span(name.token.start, name.token.end()),
+            &[("name", name.text)],
+        )
+        .expect("08's template, filled with its holes")
+        .with_item(format!("canvas {}", name.text)),
     );
 }
 

@@ -11,6 +11,9 @@ use ldh_ir::ast::{
 use ldh_tables::{Scalar, Value};
 
 use crate::error::Unsupported;
+
+/// What [`Unsupported`] names for a program that declares a canvas.
+pub const CANVAS: &str = "a canvas";
 use crate::value::Storage;
 
 /// How a field starts.
@@ -205,6 +208,16 @@ impl<'a> Model<'a> {
             {
                 return Err(Unsupported::new("a `cell 16` `edits` map", text(&d.origin)));
             }
+        }
+        // A canvas is state from power-on, traced and compared (04 §7 ▸
+        // Canvases; 06 ▸ Trace format), and this interpreter has no
+        // buffer for one yet, so a program that declares one stops here,
+        // drawn on or not, naming the first in declaration order.
+        if let Some(d) = ldh_ir::ast::declaration_order(typed)
+            .into_iter()
+            .find(|d| d.kind == ast::AssetKind::Canvas)
+        {
+            return Err(Unsupported::new(CANVAS, text(&d.origin)));
         }
         let mut m = Model {
             program,

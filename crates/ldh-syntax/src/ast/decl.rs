@@ -38,6 +38,8 @@ views! {
     /// `shade #346856 darkgray`, a color pinned to a DMG shade (question
     /// 993).
     ShadePin = Shade;
+    /// `canvas pad 128x96 saved`, a canvas (02 Revision 1541).
+    CanvasDecl = Canvas;
 }
 
 impl<'a> SfxTone<'a> {
@@ -143,6 +145,28 @@ fn int_texts<'a>(n: Node<'a>) -> impl Iterator<Item = &'a str> + 'a {
     n.tokens()
         .filter(|t| t.kind == TokenKind::Int)
         .map(move |t| t.text(n.source))
+}
+
+impl<'a> CanvasDecl<'a> {
+    /// Its size as written, `128x96` (or `0x16`, which lexes as hex).
+    pub fn size_token(&self) -> Option<crate::Token> {
+        self.0
+            .tokens()
+            .find(|t| matches!(t.kind, TokenKind::Size | TokenKind::Hex))
+    }
+
+    /// Its size in pixels, width then height, where both sides read as
+    /// numbers; their range is the checker's (D-CANVAS-SIZE).
+    pub fn size(&self) -> Option<(u32, u32)> {
+        let text = self.size_token()?.text(self.0.source);
+        let (w, h) = text.split_once(['x', 'X'])?;
+        Some((w.parse().ok()?, h.parse().ok()?))
+    }
+
+    /// `canvas … saved`: its pixels join the save record.
+    pub fn is_saved(&self) -> bool {
+        self.0.has_word("saved")
+    }
 }
 
 impl<'a> RasterDecl<'a> {
@@ -336,6 +360,11 @@ impl<'a> Item<'a> {
     /// items.
     pub fn shade_pin(&self) -> Option<ShadePin<'a>> {
         (self.kind == ItemKind::Shade).then(|| ShadePin(self.view()))
+    }
+
+    /// A `canvas` item's view; None for other items.
+    pub fn canvas(&self) -> Option<CanvasDecl<'a>> {
+        (self.kind == ItemKind::Canvas).then(|| CanvasDecl(self.view()))
     }
 
     pub fn callable(&self) -> Option<Callable<'a>> {

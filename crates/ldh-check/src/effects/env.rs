@@ -15,6 +15,9 @@ pub(crate) struct Env<'a> {
     pub variable_fonts: HashSet<&'a str>,
     /// The vars declared `saved` (04 ▸ Power-on).
     pub saved: Vec<String>,
+    /// Whether a canvas is declared `saved`: its pixels join the save
+    /// record (04 §8).
+    pub saved_canvas: bool,
     /// The defaults a construction, a call or a spawn leaves out, each a
     /// body (starts.rs).
     pub starts: Starts<'a>,
@@ -25,6 +28,7 @@ impl<'a> Env<'a> {
         let mut env = Env {
             variable_fonts: HashSet::new(),
             saved: Vec::new(),
+            saved_canvas: false,
             starts,
         };
         for parse in program.files {
@@ -40,6 +44,9 @@ impl<'a> Env<'a> {
                     }
                     ItemKind::Var if words.iter().any(|w| w.text == "saved") => {
                         env.saved.push(name.to_owned());
+                    }
+                    ItemKind::Canvas if item.canvas().is_some_and(|c| c.is_saved()) => {
+                        env.saved_canvas = true;
                     }
                     _ => {}
                 }

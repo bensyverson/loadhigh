@@ -6,6 +6,7 @@ mod assets_plan;
 mod banks;
 mod budget_map;
 mod budget_wram;
+mod canvas_cli;
 mod cartridge;
 mod check_once;
 mod cli;

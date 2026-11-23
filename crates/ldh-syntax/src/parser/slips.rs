@@ -278,6 +278,7 @@ fn page(kind: N) -> Option<&'static str> {
         | N::Animtiles
         | N::Animframes
         | N::Picture
+        | N::Canvas
         | N::AnimStmt
         | N::SpritesDecl
         | N::Prop

@@ -45,8 +45,8 @@ pub use asset::{
     MapStorage, PaletteColor, TargetSheet, TileProp, Tone, is_palette_name,
 };
 pub use call::{
-    Arg, Axis, Builtin, Call, Callee, DefaultOf, FadeDirection, Menu, MenuOption, MenuSource,
-    RingOp, Spawn, SpawnArg, SpawnTarget, Spawned, Speed, Wait,
+    Arg, Axis, Builtin, Call, Callee, CanvasOp, DefaultOf, FadeDirection, Menu, MenuOption,
+    MenuSource, RingOp, Spawn, SpawnArg, SpawnTarget, Spawned, Speed, Wait,
 };
 pub use decl::{
     AssetDecl, Band, CallableDecl, CallableKind, Conformance, Edge, EnumDecl, EventDecl, FieldDecl,

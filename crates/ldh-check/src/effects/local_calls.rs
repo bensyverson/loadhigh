@@ -190,11 +190,20 @@ impl<'a> Walker<'_, 'a> {
                 self.read(Target::Device(Device::Music));
             }
             "has_save" => self.read(Target::Device(Device::Save)),
+            // Drawing writes the canvas its first argument names, a
+            // proc-level effect, and reading reads it (03 ▸ A canvas).
+            n if builtins::CANVAS_DRAWS.contains(&n) => {
+                self.write(Target::Device(Device::Canvas), at);
+            }
+            n if builtins::CANVAS_READS.contains(&n) => self.read(Target::Device(Device::Canvas)),
             // `save` copies the saved vars to a slot, `restore` the slot to
             // them (05 ▸ Save/SRAM).
             "save" => {
                 for g in self.env.saved.clone() {
                     self.read(Target::Global(g));
+                }
+                if self.env.saved_canvas {
+                    self.read(Target::Device(Device::Canvas));
                 }
                 self.write(Target::Device(Device::Save), at);
             }
@@ -203,6 +212,9 @@ impl<'a> Walker<'_, 'a> {
                 self.write(Target::Device(Device::Save), at);
                 for g in self.env.saved.clone() {
                     self.write(Target::Global(g), at);
+                }
+                if self.env.saved_canvas {
+                    self.write(Target::Device(Device::Canvas), at);
                 }
             }
             "fade" | "say" | "dialog" | "menu" => {

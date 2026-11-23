@@ -81,6 +81,7 @@ impl Builtin {
             Builtin::AngleOf => "angle_of",
             Builtin::ScrollXAt => "scroll_x_at",
             Builtin::ScrollYAt => "scroll_y_at",
+            Builtin::Canvas(op) => op.word(),
         }
     }
 }

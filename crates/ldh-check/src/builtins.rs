@@ -135,7 +135,27 @@ pub const CALLABLES: &[&str] = &[
     // A line's scroll, which tests read (07 ▸ Tests).
     "scroll_x_at",
     "scroll_y_at",
+    // A canvas's pixels (03 ▸ A canvas, Revision 1542).
+    "plot",
+    "hline",
+    "vline",
+    "stamp",
+    "fill",
+    "ink_at",
+    "extent",
 ];
+
+/// The canvas built-ins that draw: a proc-level write of the canvas their
+/// first argument names, each a statement with no result (03 ▸ A canvas).
+pub const CANVAS_DRAWS: &[&str] = &["plot", "hline", "vline", "stamp", "fill"];
+
+/// The canvas built-ins that only read, `fn`-level (03 ▸ A canvas).
+pub const CANVAS_READS: &[&str] = &["ink_at", "extent"];
+
+/// A canvas's read-only fields (03 ▸ A canvas), in 03's order: its size
+/// in pixels and whether drawn pixels still wait for the screen
+/// (canvas_members.rs types them).
+pub const CANVAS_FIELDS: [&str; 3] = ["width", "height", "pending"];
 
 /// The test observables, read only in a `test` block (D-TEST-ONLY; rulings
 /// ▸ Fortieth round 7). `show_at` lands with the `show` raster target
@@ -229,8 +249,71 @@ pub fn signature(name: &str) -> Option<(Vec<FieldSig<'static>>, Ty)> {
             ],
             Ty::Unit,
         ),
+        // A canvas's built-ins (03 ▸ A canvas): coordinates in canvas
+        // pixels and ink 0 to 3, each a `u8`; `extent`'s step is 1 or -1.
+        "plot" => (
+            vec![
+                param("c", canvas()),
+                param("x", u8()),
+                param("y", u8()),
+                param("ink", u8()),
+            ],
+            Ty::Unit,
+        ),
+        "hline" => (
+            vec![
+                param("c", canvas()),
+                param("x0", u8()),
+                param("x1", u8()),
+                param("y", u8()),
+                param("ink", u8()),
+            ],
+            Ty::Unit,
+        ),
+        "vline" => (
+            vec![
+                param("c", canvas()),
+                param("x", u8()),
+                param("y0", u8()),
+                param("y1", u8()),
+                param("ink", u8()),
+            ],
+            Ty::Unit,
+        ),
+        "stamp" => (
+            vec![
+                param("c", canvas()),
+                param("s", Ty::Asset(AssetKind::Sprite)),
+                param("frame", u8()),
+                param("x", u8()),
+                param("y", u8()),
+            ],
+            Ty::Unit,
+        ),
+        "fill" => (vec![param("c", canvas()), param("ink", u8())], Ty::Unit),
+        "ink_at" => (
+            vec![param("c", canvas()), param("x", u8()), param("y", u8())],
+            u8(),
+        ),
+        "extent" => (
+            vec![
+                param("c", canvas()),
+                param("x", u8()),
+                param("y", u8()),
+                param("step", Ty::Int(IntTy::I8)),
+            ],
+            u8(),
+        ),
         _ => return None,
     })
+}
+
+fn canvas() -> Ty {
+    Ty::Asset(AssetKind::Canvas)
+}
+
+fn u8() -> Ty {
+    Ty::Int(IntTy::U8)
 }
 
 /// The buttons, whose states `held`, `pressed` and `released` hold (04 §3:

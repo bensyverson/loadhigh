@@ -69,6 +69,8 @@ pub enum AssetKind {
     Map,
     Picture,
     Font,
+    /// `canvas pad 128x96` (03 ▸ A canvas): the handle to its pixels.
+    Canvas,
 }
 
 impl AssetKind {
@@ -82,6 +84,7 @@ impl AssetKind {
             "map" => AssetKind::Map,
             "picture" => AssetKind::Picture,
             "font" => AssetKind::Font,
+            "canvas" => AssetKind::Canvas,
             _ => return None,
         })
     }

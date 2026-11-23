@@ -115,6 +115,64 @@ pub enum Builtin {
     AngleOf,
     ScrollXAt,
     ScrollYAt,
+    /// A canvas's built-in or read-only field (03 ▸ A canvas; 04 §7 ▸
+    /// Canvases): the canvas is `args[0]`, by value, then the built-in's
+    /// own arguments in parameter order; a field takes none of its own.
+    Canvas(CanvasOp),
+}
+
+/// What a canvas built-in does (03 ▸ A canvas, Revision 1542): five draw,
+/// a proc-level write of the canvas with no result; `ink_at` and `extent`
+/// read; `width`, `height` and `pending` are the read-only fields, read
+/// through a handle (a named canvas's sides are constants instead).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CanvasOp {
+    /// `plot(c, x, y, ink)`.
+    Plot,
+    /// `hline(c, x0, x1, y, ink)`.
+    Hline,
+    /// `vline(c, x, y0, y1, ink)`.
+    Vline,
+    /// `stamp(c, s, frame, x, y)`.
+    Stamp,
+    /// `fill(c, ink)`.
+    Fill,
+    /// `ink_at(c, x, y) -> u8`.
+    InkAt,
+    /// `extent(c, x, y, step) -> u8`.
+    Extent,
+    /// `c.width`, a `u8`.
+    Width,
+    /// `c.height`, a `u8`.
+    Height,
+    /// `c.pending`, a `bool`.
+    Pending,
+}
+
+impl CanvasOp {
+    /// Whether the call changes the canvas's pixels.
+    pub fn draws(self) -> bool {
+        matches!(
+            self,
+            CanvasOp::Plot | CanvasOp::Hline | CanvasOp::Vline | CanvasOp::Stamp | CanvasOp::Fill
+        )
+    }
+
+    /// The built-in's or field's name as source spells it.
+    pub const fn word(self) -> &'static str {
+        match self {
+            CanvasOp::Plot => "plot",
+            CanvasOp::Hline => "hline",
+            CanvasOp::Vline => "vline",
+            CanvasOp::Stamp => "stamp",
+            CanvasOp::Fill => "fill",
+            CanvasOp::InkAt => "ink_at",
+            CanvasOp::Extent => "extent",
+            CanvasOp::Width => "width",
+            CanvasOp::Height => "height",
+            CanvasOp::Pending => "pending",
+        }
+    }
 }
 
 /// Whose default an [`ExprKind::Default`](super::ExprKind::Default) is.

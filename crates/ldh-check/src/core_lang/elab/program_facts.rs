@@ -208,6 +208,7 @@ fn fact(
                 ItemKind::Map => super::asset_maps::map(decls, item, node, name),
                 ItemKind::Picture => super::asset_forms::picture(node, name),
                 ItemKind::Font => Ok(super::asset_forms::font(item)),
+                ItemKind::Canvas => Ok(super::asset_forms::canvas(item)),
                 ItemKind::Palette => Ok(super::asset_forms::palette(node)),
                 ItemKind::Animtiles => Ok(super::asset_forms::animtiles(decls, item, node)),
                 ItemKind::Sfx => Ok(super::asset_tones::data(item).unwrap_or_default()),

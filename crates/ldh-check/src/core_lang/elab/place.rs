@@ -109,6 +109,9 @@ impl<'a> Elab<'a, '_> {
                                 },
                             );
                         }
+                        Type::Asset(ldh_ir::ast::AssetKind::Canvas) => {
+                            return Err(self.canvas_place(p, *f));
+                        }
                         Type::Pool(_) | Type::ProtocolPool(_) => {
                             let next = segs.iter().skip_while(|s| !std::ptr::eq(*s, seg)).nth(1);
                             return Err(self.pool_member_place_through(p, &place.ty, *f, next));

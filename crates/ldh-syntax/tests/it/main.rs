@@ -3,6 +3,7 @@ mod arm_statement;
 mod ast_views;
 mod bitmix;
 mod brace_escapes;
+mod canvas_item;
 mod conditional_views;
 mod deep;
 mod eighty_fifth_round;

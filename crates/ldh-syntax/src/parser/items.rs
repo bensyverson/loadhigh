@@ -164,6 +164,15 @@ fn item(p: &mut Parser) {
                 p.error("a gray: white, lightgray, darkgray or black");
             }
         }),
+        // `canvas pad 128x96 saved` (02 Revision 1541): `canvas` is the
+        // keyword here and where a type starts, a name elsewhere; the
+        // sides' range is the checker's (D-CANVAS-SIZE).
+        "canvas" => node(p, N::Canvas, |p| {
+            p.bump();
+            p.name();
+            size(p);
+            p.eat_word("saved");
+        }),
         "test" => node(p, N::Test, |p| {
             p.bump();
             p.name();

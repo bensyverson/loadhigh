@@ -2,7 +2,7 @@
 
 Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md), under [05-runtime-kernels.md](05-runtime-kernels.md) ▸ Kernels. Written 2026-11-09 (sixteenth session, leaf `oEJ1fu`) for the example-games test (leaf `TLRpK3`), on the model of [05-kernel-shmup.md](05-kernel-shmup.md).
 
-**Status: ruled and applied to the parts; nothing is built.** Ben chose the drawing app and the canvas under it (rulings ▸ Twenty-ninth round 13), and ruled the canvas's surface, one new declaration and seven built-ins, as proposed here ([question 68](11-answered-questions.md), rulings ▸ Thirty-fourth round 7), with three calls: drawing off the edge clips silently; the built-in that sets every pixel is `fill`, not `wipe`, which read like `std.wipes`; and a canvas declared beyond what is possible is a compile-time error (D-CANVAS-SIZE). The normative text is now in the parts (▸ Where it lands): 04 §7 ▸ Canvases states the meaning, and this part keeps the design's reasons, its figures and the kernel. The kernel's bodies below parse today, since `canvas` reads as a type name; the declaration does not until ldh-syntax builds it, and is shown in prose. (**Revision 1548 (2026-11-22, rulings ▸ Thirty-fourth round 7, leaf `oEJ1fu`):** this read "a design with one ruling outstanding … Until it is ruled, nothing here is in parts 02, 04, 06 or 08". The ruling's rename means two more changes here: `wipe(c, ink)` is `fill(c, ink)` throughout, and the kernel's flood fill, which was the task `fill`, is now `flood`, so that the module does not declare a name the built-in has; that rename is the applying leaf's, a two-way door.)
+**Status: ruled and applied to the parts; the front end is built, the executors are not** (Revision 1595, below). Ben chose the drawing app and the canvas under it (rulings ▸ Twenty-ninth round 13), and ruled the canvas's surface, one new declaration and seven built-ins, as proposed here ([question 68](11-answered-questions.md), rulings ▸ Thirty-fourth round 7), with three calls: drawing off the edge clips silently; the built-in that sets every pixel is `fill`, not `wipe`, which read like `std.wipes`; and a canvas declared beyond what is possible is a compile-time error (D-CANVAS-SIZE). The normative text is now in the parts (▸ Where it lands): 04 §7 ▸ Canvases states the meaning, and this part keeps the design's reasons, its figures and the kernel. The declaration parses and both checkers type the canvas (**Revision 1595 (2026-11-22, leaves `VGS1vH` and `cL6CyI`):** this said the bodies parsed only because `canvas` read as a type name, and the declaration not at all); the kernel below, its members declared at the top level, and the program fragment with `pad` declared check clean (ldh-check tests/it/canvas.rs ▸ the_draw_kernel_checks_clean), the ring's size written `todo.size()`, the method 03 ▸ Types names (it read `todo.size`, which the checker cannot type). Neither executor runs a canvas yet: the interpreter stops a program that declares one, and `ldh build` refuses it. (**Revision 1548 (2026-11-22, rulings ▸ Thirty-fourth round 7, leaf `oEJ1fu`):** this read "a design with one ruling outstanding … Until it is ruled, nothing here is in parts 02, 04, 06 or 08". The ruling's rename means two more changes here: `wipe(c, ink)` is `fill(c, ink)` throughout, and the kernel's flood fill, which was the task `fill`, is now `flood`, so that the module does not declare a name the built-in has; that rename is the applying leaf's, a two-way door.)
 
 Evidence markers are the design set's: **[V]** verified against a named source, **[I]** inference with the arithmetic shown, **[R]** recollection.
 
@@ -206,7 +206,7 @@ task flood(c: canvas, x: u8, y: u8, ink: u8, rate: u8) {     // `rate` rows a ti
   var todo: ring<Seed, 32> = []
   todo.push(Seed(x: x, y: y))
   var left = rate
-  while todo.size > 0 max rate {
+  while todo.size() > 0 max rate {
     let s = todo.pop() else { break }
     if ink_at(c, s.x, s.y) == old {                         // not filled since it was pushed
       let xl = extent(c, s.x, s.y, -1)
@@ -227,7 +227,7 @@ proc seed_row(c: canvas, inout todo: ring<Seed, 32>, xl: u8, xr: u8, y: u8, old:
   var x = xl                                 // one seed for each run of `old` between xl and xr
   while x <= xr max 160 {
     let end = extent(c, x, y, 1)
-    if ink_at(c, x, y) == old && todo.size < 32 { todo.push(Seed(x: x, y: y)) }
+    if ink_at(c, x, y) == old && todo.size() < 32 { todo.push(Seed(x: x, y: y)) }
     if end == 255 { return }
     x = end + 1
   }
@@ -284,7 +284,7 @@ task bomb(c: canvas, x: u8, y: u8, reach: u8) {             // blow a hole: debr
 - *`rand`.* Each call is the whole right-hand side of a `let` (03 ▸ Callables), with `u8` bounds, so it is `u8`; `reach + reach` wraps past a reach of 127, a precondition. The tools draw from the scene's default stream, so a seeded test pins what a bomb destroys.
 - *Callables and effects.* Drawing is a proc-level effect, so everything that draws is a `proc` or a `task` and each call is a statement; `ink_at` and `extent` are `fn`s and stand in conditions. `seed_row` takes the seed stack `inout`, which a proc may and a task may not (D-INOUT-IN-TASK): `flood` owns the ring in its frame and lends it for the length of each call.
 - *Loops.* Every task loop carries `max`, which counts iterations since the last wait (04 §4): `line`, `block` and `flood` count down `left` and yield at 0, so `max rate` is exact; `circle` yields when `y` reaches a multiple of 4; `bomb` waits on every pass. `dab`'s bound is its largest brush, 8; `seed_row`'s is the widest canvas, 160.
-- *The ring.* `todo.push` is guarded by `todo.size < 32`, so the bodies never push on a full ring, whose meaning was S4's open G22 (ruled since: it drops the oldest item, DG-2). `let s = todo.pop() else { break }` narrows the optional result.
+- *The ring.* `todo.push` is guarded by `todo.size() < 32`, so the bodies never push on a full ring, whose meaning was S4's open G22 (ruled since: it drops the oldest item, DG-2). `let s = todo.pop() else { break }` narrows the optional result.
 - *Exclusivity.* `draw.dab(pad, pen)` passes the pen by value to a callee that writes only the canvas; `draw.wobble(&pen, 2)` passes it `inout` alone.
 - *Preconditions, not checked:* `rate` is at least 1; a brush `size` is at most 8; `box` and `block` are given `x0 <= x1` and `y0 <= y1`; `wobble`'s and `spray`'s `reach` is at most 127.
 

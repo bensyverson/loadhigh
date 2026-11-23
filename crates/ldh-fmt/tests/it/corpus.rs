@@ -259,10 +259,11 @@ fn index(kind: NodeKind) -> usize {
         Kilobytes => 135,
         Type => 136,
         Shade => 137,
+        Canvas => 138,
     }
 }
 
-const KIND_COUNT: usize = 138;
+const KIND_COUNT: usize = 139;
 
 fn kinds(node: &SyntaxNode, seen: &mut BTreeSet<usize>) {
     for n in node.descendants() {
@@ -274,6 +275,7 @@ fn kinds(node: &SyntaxNode, seen: &mut BTreeSet<usize>) {
 const EXTRA: &[&str] = &[
     "game G { target: dmg, edition: 1, rom: 32k }\nevent Scored(points: u8, at: v2)\n",
     "shade #346856 darkgray\nshade #f80 lightgray\n",
+    "canvas pad 128x96 saved\ncanvas tiny 8x8\nproc dab(c: canvas) {\n  plot(c, 0, 0, 3)\n}\n",
 ];
 
 #[test]

@@ -42,6 +42,7 @@ mod call_alias;
 mod call_args;
 mod callee_rows;
 mod calls;
+mod canvas_members;
 mod cast_refusals;
 mod casts;
 mod chain_links;

@@ -21,8 +21,8 @@ pub use sprite::{GotoStmt, SpritePart};
 pub use template::{Hole, TemplatePart, TextPart};
 
 pub use decl::{
-    Binding, Callable, FieldDecl, Handler, HudDecl, HudOverlay, MessagesDecl, Param, ProtoField,
-    RasterDecl, SfxTone, ShadePin, SpritesDecl, Trigger, Variant, VoicesDecl,
+    Binding, Callable, CanvasDecl, FieldDecl, Handler, HudDecl, HudOverlay, MessagesDecl, Param,
+    ProtoField, RasterDecl, SfxTone, ShadePin, SpritesDecl, Trigger, Variant, VoicesDecl,
 };
 pub use expr::{
     Arg, ArrayRule, AwaitExpr, BinExpr, BinOp, CallExpr, CastExpr, CastKind, CoalesceExpr, Expr,
@@ -93,6 +93,9 @@ pub enum ItemKind {
     Tiles,
     Animtiles,
     Picture,
+    /// `canvas pad 128x96 [saved]`, pixels the program draws into (02
+    /// Revision 1541; 04 §7 ▸ Canvases).
+    Canvas,
     Font,
     Sfx,
     Song,
@@ -137,6 +140,7 @@ impl ItemKind {
             N::Tiles => ItemKind::Tiles,
             N::Animtiles => ItemKind::Animtiles,
             N::Picture => ItemKind::Picture,
+            N::Canvas => ItemKind::Canvas,
             N::Font => ItemKind::Font,
             N::Sfx => ItemKind::Sfx,
             N::Song => ItemKind::Song,

@@ -126,7 +126,7 @@ ldh help <CODE> shows one code's page:
   D-UNKNOWN-EDITION                error    game {name}: edition {edition} is not an edition this ldh builds
   D-TEXT-OUTSIDE-MAP               error    a text of {glyphs} glyphs from cell ({col}, {row}) runs outside the {target} tile map, whose last cell is ({lastcol}, {lastrow})
   D-TEXT-TOO-LONG                  error    {form} shows a text of {glyphs} glyphs; a say or dialog shows at most {limit}
-  D-BLIT-OUTSIDE-MAP               error    picture {name} is {n} tiles {extent}; blitted from {axis} {value} it runs past the {target} tile map's last {axis}, {last}
+  D-BLIT-OUTSIDE-MAP               error    {kind} {name} is {n} tiles {extent}; blitted from {axis} {value} it runs past the {target} tile map's last {axis}, {last}
   D-CANVAS-SIZE                    error    canvas {name} is {size}; each side is a multiple of 8 from 8 to 248
   D-FIXED-ROW-UNDECLARED           error    {what} at row {row} is on the fixed layer, outside the rows scene {scene} declares ({rows}), so it never shows
   D-HUD-OVERLAY                    error    overlay {rows} overlaps {other}'s rows

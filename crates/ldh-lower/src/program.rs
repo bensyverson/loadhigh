@@ -113,6 +113,7 @@ fn lower_once(
     crate::composite::set_wide(m.p);
     crate::saves::refuse_unsaveable(&m)?;
     crate::seamless::refuse_unbuilt(&m)?;
+    crate::canvases::refuse(&m)?;
     let target = m.p.game.as_ref().map_or(ast::Target::Dmg, |g| g.target);
     let profile = target.profile();
     let page = profile.ram_page;

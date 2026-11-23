@@ -31,6 +31,7 @@ mod branch_sites;
 mod branch_trails;
 mod calls;
 mod camera;
+mod canvases;
 mod chains;
 mod clears;
 mod code;

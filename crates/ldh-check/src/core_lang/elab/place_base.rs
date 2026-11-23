@@ -325,6 +325,16 @@ impl<'a> Elab<'a, '_> {
                     ..base(ty, field, Guard::None)
                 }
             }
+            // `pad.width = 1`: a canvas's fields are read-only
+            // (canvas_members.rs).
+            Res::Item(Def::Asset(crate::ty::AssetKind::Canvas)) if n > 0 => {
+                return match p.segs.first() {
+                    Some(Seg::Field(f)) => Err(self.canvas_place(p, *f)),
+                    _ => {
+                        Err(self.defect(p.origin, format!("not yet elaborated: the place {name}")))
+                    }
+                };
+            }
             // `lead.hat`: the base is the sprite's part (sprite_parts.rs).
             Res::Item(Def::Asset(crate::ty::AssetKind::Sprite | crate::ty::AssetKind::Map))
                 if n > 0 =>
