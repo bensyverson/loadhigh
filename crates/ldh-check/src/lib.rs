@@ -111,6 +111,7 @@ mod pool_param;
 mod program;
 mod raster;
 mod recycle;
+mod renames;
 mod ring_method;
 mod save_ram;
 mod save_slots;
@@ -130,6 +131,7 @@ mod stored_template_holes;
 mod stored_templates;
 mod strings;
 mod symbols;
+mod syntax_suggestions;
 mod table_types;
 mod task_copy;
 mod template_walk;
@@ -141,6 +143,7 @@ mod tiles;
 pub mod ty;
 mod type_size;
 mod typed_index;
+mod unwrap_rebind;
 mod unwrapped_chain;
 mod use_scope;
 mod vector_arith;
@@ -312,6 +315,7 @@ fn finish(
     });
     diagnostics.dedup();
     nearest::one_fix_per_use(&mut diagnostics);
+    nearest::nearest_suggestions(program.files, &mut diagnostics);
     never_none_if::attach(program.files, &mut diagnostics);
     Checked {
         program,
@@ -344,6 +348,9 @@ fn core_typing(
     beside_unknown::impure_writes(&mut diagnostics, &elab);
     let mut diagnostics = owners::merge(diagnostics, e.diags, e.earlier, e.sole, e.kept);
     chained_write::suggest(program.files, &mut diagnostics);
+    chained_write::spawn_else(program.files, &mut diagnostics);
+    chained_write::pooled_kind(program.files, &program.symbols, &mut diagnostics);
+    unwrap_rebind::suggest(program.files, &mut diagnostics);
     // On the typed AST, which alone holds every saved var's type.
     diagnostics.extend(saved_tags::check(program, &e.program));
     diagnostics.extend(save_slots::check(program, &e.program));

@@ -77,7 +77,7 @@ pub(crate) fn check(
                     let span = parse.span(name.token.start, name.token.end());
                     let d = Diagnostic::from_catalog(
                         Code::VoiceUnknown,
-                        span,
+                        span.clone(),
                         &[
                             ("name", name.text),
                             ("scene", scene_name),
@@ -87,7 +87,8 @@ pub(crate) fn check(
                     )
                     .expect("08's template, filled with its holes")
                     .with_item(format!("scene {scene_name}"));
-                    out.push(d);
+                    let voices = profile.voices.iter().map(|v| v.name);
+                    out.push(crate::nearest::with_nearest(d, span, name.text, voices));
                 }
             }
         }
@@ -150,11 +151,47 @@ fn second_lines(parse: &Parse, scene: &str, setting: &str, lines: &[Node<'_>]) -
             if unspaced(n) == first_text {
                 let (start, end) = n.range();
                 crate::deletion::delete(d, parse, start, end)
+            } else if setting == "voices" {
+                merged(d, parse, lines[0], *n)
             } else {
                 d
             }
         })
         .collect()
+}
+
+/// `d`, D-SETTING-TWICE at `voices` line `second`, with the suggestion
+/// that adds its voices the `first` line lacks to that line and deletes
+/// it (diagnostics audit ▸ Part 1 §6): a suggestion, since which voices a
+/// scene owns is the author's. None where either line is `voices all`.
+fn merged(d: Diagnostic, parse: &Parse, first: Node<'_>, second: Node<'_>) -> Diagnostic {
+    let (Some(a), Some(b)) = (
+        ldh_syntax::ast::VoicesDecl::cast(first),
+        ldh_syntax::ast::VoicesDecl::cast(second),
+    ) else {
+        return d;
+    };
+    if a.all() || b.all() {
+        return d;
+    }
+    let mut names: Vec<&str> = a.names().iter().map(|n| n.text).collect();
+    for n in b.names() {
+        if !names.contains(&n.text) {
+            names.push(n.text);
+        }
+    }
+    let (fs, fe) = first.range();
+    let (ss, se) = second.range();
+    let src = parse.source();
+    let (ds, de) = crate::insertion::removal(src, ss, se);
+    d.clone()
+        .with_suggestion(
+            parse.span(fs, fe),
+            &src[fs..fe],
+            format!("voices {}", names.join(", ")),
+        )
+        .and_then(|d| d.with_suggestion(parse.span(ds, de), &src[ds..de], ""))
+        .unwrap_or(d)
 }
 
 /// The target's voices as a sentence lists them: `pulse1, pulse2, wave and

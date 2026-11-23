@@ -23,6 +23,24 @@ use crate::check_sources::{DEFAULT_TARGET, field_names, field_value};
 /// Eighty-eighth round 2).
 pub(crate) const EDITIONS: [u32; 1] = [1];
 
+/// `d`, D-UNKNOWN-EDITION over `span` (holding `written`), with the
+/// suggestion that writes the one edition built, while only one is: the
+/// game's code may lean on its edition's rules, so the edit is the
+/// author's to confirm.
+pub(crate) fn only_edition(
+    d: ldh_diag::Diagnostic,
+    span: ldh_diag::Span,
+    written: &str,
+) -> ldh_diag::Diagnostic {
+    match EDITIONS.as_slice() {
+        [one] => d
+            .clone()
+            .with_suggestion(span, written, one.to_string())
+            .unwrap_or(d),
+        _ => d,
+    }
+}
+
 /// Fills `prog.game` from manifest `item`, named `name`, unless an earlier
 /// manifest filled it; the gap, if one.
 pub(super) fn game(
@@ -141,6 +159,8 @@ impl<'a> Elab<'a, '_> {
                     ("valid", &valid.join(", ")),
                 ],
             );
+            let span = self.span(e.origin.file.0, e.origin.span);
+            let d = only_edition(d, span, self.text(e.origin));
             return Err(self.report(d));
         }
         if let Some(g) = prog.game.as_mut() {

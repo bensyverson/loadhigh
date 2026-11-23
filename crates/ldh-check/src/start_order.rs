@@ -32,7 +32,7 @@ use std::collections::{HashMap, HashSet};
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{ItemKind, Node};
+use ldh_syntax::ast::{Item, ItemKind, Node};
 
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::start_walk::{Body, Reach};
@@ -99,6 +99,34 @@ impl<'a> Latest<'a> {
     }
 }
 
+/// `d` with the suggestion that moves `var` declaration `later` (its lines
+/// and the comment lines above it) above `item` and its comment lines,
+/// where each stands alone on its lines (diagnostics audit ▸ Part 1 §4):
+/// a suggestion, since it changes the order the `var`s start in.
+fn moved_above(
+    d: Diagnostic,
+    parse: &ldh_syntax::Parse,
+    later: &Item<'_>,
+    item: &Item<'_>,
+) -> Diagnostic {
+    let src = parse.source();
+    let range = |i: &Item<'_>| Node::new(i.syntax(), i.source_text()).range();
+    let (Some((from, to)), Some((at, _))) = (
+        crate::insertion::own_lines(src, range(later)),
+        crate::insertion::own_lines(src, range(item)),
+    ) else {
+        return d;
+    };
+    let mut moved = src[from..to].to_owned();
+    if !moved.ends_with('\n') {
+        moved.push('\n');
+    }
+    d.clone()
+        .with_suggestion(parse.span(at, at), "", moved)
+        .and_then(|d| d.with_suggestion(parse.span(from, to), &src[from..to], ""))
+        .unwrap_or(d)
+}
+
 /// The diagnostics of every top-level `var`'s start in `program`.
 pub(crate) fn check<'a>(program: &CheckedProgram<'a>, reach: &Reach<'_, 'a>) -> Vec<Diagnostic> {
     // Where each `var` is declared, the first of a name (a second is
@@ -132,6 +160,34 @@ pub(crate) fn check<'a>(program: &CheckedProgram<'a>, reach: &Reach<'_, 'a>) -> 
         Latest::join,
     );
     let mut visits = reach.visits();
+    // Each `var` the start of `item` (in `file`) reads that is declared at
+    // or after `here`, at its first place.
+    let mut early_of = |file: usize, item: &ldh_syntax::ast::Item<'a>, here: At| {
+        let mut early: Vec<Early<'a>> = Vec::new();
+        let seen: RefCell<HashSet<&str>> = RefCell::default();
+        visits.begin();
+        for root in reach.roots(file, item) {
+            if let Some(node) = root.node
+                && let Some((read, at)) = read_at(file, node)
+                && at >= here
+                && seen.borrow_mut().insert(read)
+            {
+                early.push((read, root.root, None));
+            }
+            // A body skipped reaches only reads already reported, and
+            // so does every body it reaches, so skipping it changes
+            // neither what is reported nor where.
+            let enter = |b: usize| latest[b].may_reach_new(here, &seen.borrow());
+            reach.walk(&mut visits, &root.reached, enter, |b| {
+                for f in own[b].iter().filter(|f| f.key.1 >= here) {
+                    if seen.borrow_mut().insert(f.key.0) {
+                        early.push((f.key.0, root.root, Some((f.file, f.node.range(), f.body))));
+                    }
+                }
+            });
+        }
+        early
+    };
     let mut out = Vec::new();
     for (file, parse) in program.files.iter().enumerate() {
         for item in parse.file().items().filter(|i| i.kind == ItemKind::Var) {
@@ -141,35 +197,22 @@ pub(crate) fn check<'a>(program: &CheckedProgram<'a>, reach: &Reach<'_, 'a>) -> 
             let var = name.text;
             let here = (file, name.token.start);
             let has_init = item.binding().and_then(|b| b.init()).is_some();
-            // Each `var` read early, at its first place.
-            let mut early: Vec<Early<'a>> = Vec::new();
-            let seen: RefCell<HashSet<&str>> = RefCell::default();
-            visits.begin();
-            for root in reach.roots(file, &item) {
-                if let Some(node) = root.node
-                    && let Some((read, at)) = read_at(file, node)
-                    && at >= here
-                    && seen.borrow_mut().insert(read)
-                {
-                    early.push((read, root.root, None));
-                }
-                // A body skipped reaches only reads already reported, and
-                // so does every body it reaches, so skipping it changes
-                // neither what is reported nor where.
-                let enter = |b: usize| latest[b].may_reach_new(here, &seen.borrow());
-                reach.walk(&mut visits, &root.reached, enter, |b| {
-                    for f in own[b].iter().filter(|f| f.key.1 >= here) {
-                        if seen.borrow_mut().insert(f.key.0) {
-                            early.push((
-                                f.key.0,
-                                root.root,
-                                Some((f.file, f.node.range(), f.body)),
-                            ));
-                        }
-                    }
-                });
-            }
-            for (read, root, inner) in early {
+            let early = early_of(file, &item, here);
+            // Declaring the read `var` just above this one starts it first,
+            // where its own start then reads nothing not yet started.
+            let movable: Vec<Option<Item<'a>>> = early
+                .iter()
+                .map(|&(read, ..)| {
+                    let later = parse.file().items().find(|i| {
+                        i.kind == ItemKind::Var
+                            && i.binding().and_then(|b| b.name()).is_some_and(|n| {
+                                n.text == read && declared.get(read) == Some(&(file, n.token.start))
+                            })
+                    })?;
+                    (read != var && early_of(file, &later, here).is_empty()).then_some(later)
+                })
+                .collect();
+            for ((read, root, inner), later) in early.into_iter().zip(movable) {
                 let reader = if has_init {
                     format!("the initializer of var {var}")
                 } else {
@@ -190,6 +233,10 @@ pub(crate) fn check<'a>(program: &CheckedProgram<'a>, reach: &Reach<'_, 'a>) -> 
                         let who = reach.describe(body);
                         d.with_label(program.files[f].span(s, e), format!("{who} reads {read}"))
                     }
+                    None => d,
+                };
+                let d = match later {
+                    Some(later) => moved_above(d, parse, &later, &item),
                     None => d,
                 };
                 out.push(d.with_item(label(&item, root.0)));

@@ -247,7 +247,7 @@ catalog! {
         "let {name} cannot be computed: {fault}",
         "change {name}'s definition so it computes: every top-level let is computed before the game starts, read or not",
         [("name", "B"), ("fault", "division by zero")];
-    VarNotStarted = "D-VAR-NOT-STARTED", Never,
+    VarNotStarted = "D-VAR-NOT-STARTED", Sometimes,
         "{reader} reads var {read}, which has not started: vars start in declaration order, and {read} is declared after {var}",
         "declare var {read} before var {var}, or start {var} at a constant and set it in a script",
         [("reader", "the initializer of var x"), ("read", "later"), ("var", "x")],
@@ -284,7 +284,7 @@ catalog! {
         "{action}",
         [("subject", "b"), ("why", "its type is Ball"), ("test", "b != none"),
          ("outcome", "is always true"), ("action", "drop the test; b is already known to exist")];
-    UnwrapNotLocal = "D-UNWRAP-NOT-LOCAL", Never,
+    UnwrapNotLocal = "D-UNWRAP-NOT-LOCAL", Sometimes,
         "let {name} unwraps a {what}, which anything may write between statements",
         "bind a new name: {example}",
         [("name", "target"), ("what", "field"), ("example", "if let t = target { … }")];
@@ -308,7 +308,7 @@ catalog! {
         "{access} in {owner}, which neither spawns {kind} nor tests {kind}.alive",
         "wrap it in if {kind}.alive { … }, or spawn {kind} in this owner first",
         [("access", "Ball.pos.y read (or Ball.rest written)"), ("owner", "actor Paddle"), ("kind", "Ball")];
-    NotSingleKind = "D-NOT-SINGLE-KIND", Never,
+    NotSingleKind = "D-NOT-SINGLE-KIND", Sometimes,
         "{kind}.{field}: {kind} has pool {pool}, so {kind} names no one actor",
         "iterate the pool, or unwrap its first: if let p = {pool}.first",
         [("kind", "Paddle"), ("field", "pos"), ("pool", "paddles")],
@@ -389,15 +389,15 @@ catalog! {
         [("call", "animate(self, self.body)"), ("written", "self"), ("callee", "animate"), ("beside", "self.body")],
         also "{call}: {passed} is written through {callee}'s parameter, and {callee} reads {read}",
         [("call", "p(&stats)"), ("passed", "stats"), ("callee", "p"), ("read", "stats")];
-    ShadowsField = "D-SHADOWS-FIELD", Never,
+    ShadowsField = "D-SHADOWS-FIELD", Sometimes,
         "local {name} shadows field {name}",
         "this local hides field {name}; give it its own name",
         [("name", "cpu")];
-    ShadowsLocal = "D-SHADOWS-LOCAL", Never,
+    ShadowsLocal = "D-SHADOWS-LOCAL", Sometimes,
         "local {name} hides the {outer} {name}",
         "this local hides the {outer} {name}; give it its own name, since a name means one thing in one body",
         [("name", "n"), ("outer", "parameter")];
-    ShadowsBuiltin = "D-SHADOWS-BUILTIN", Never,
+    ShadowsBuiltin = "D-SHADOWS-BUILTIN", Sometimes,
         "{decl} shadows the built-in {name}",
         "this hides the built-in {name}; give it its own name",
         [("decl", "let ticks = 0"), ("name", "ticks")];
@@ -621,7 +621,7 @@ catalog! {
         "{setting} is a scene setting; actor {actor} cannot declare it",
         "move it to the scene that shows this actor",
         [("setting", "hud top 1"), ("actor", "Hero")];
-    ReservedName = "D-RESERVED-NAME", Never,
+    ReservedName = "D-RESERVED-NAME", Sometimes,
         "{decl}: {word} is a reserved word ({why})",
         "rename it: {suggested}",
         [("decl", "proc hud"), ("word", "hud"), ("why", "it opens a scene's HUD declaration, hud top 1"), ("suggested", "draw_hud")];
@@ -655,7 +655,7 @@ catalog! {
         "{found} nests deeper than {limit} levels",
         "bind an inner part to a let first, or move it into a fn",
         [("found", "("), ("limit", "256")];
-    MapOutsideScene = "D-MAP-OUTSIDE-SCENE", Never,
+    MapOutsideScene = "D-MAP-OUTSIDE-SCENE", Sometimes,
         "bare map in {owner} names no map: it is the current scene's map only inside a scene's body",
         "name the scene, Level.map, or pass the map in as a parameter",
         [("owner", "actor Crate")];
@@ -682,7 +682,7 @@ catalog! {
         also "{call}({map}, …): {map} is a map of any tileset ({tilesets}); a tile kind needs one; and {more} in {item}",
         [("call", "tile_at"), ("map", "m"), ("tilesets", "forest, cave"), ("tileset", "forest"),
          ("more", "2 more places"), ("item", "proc probe")];
-    RasterTarget = "D-RASTER-TARGET", Never,
+    RasterTarget = "D-RASTER-TARGET", Sometimes,
         "raster {raster} {target}: a band moves scroll.x, scroll.y or show",
         "write scroll.x, scroll.y or show",
         [("raster", "road"), ("target", "scroll.z")];
@@ -692,13 +692,13 @@ catalog! {
         [("scene", "Race"), ("target", "scroll.x"), ("lines", "72..96"), ("first", "road"), ("first_line", "40"), ("second", "sway"), ("second_line", "41")],
         also "scene {scene} names band {band} twice, at :{first_line} and :{second_line}",
         [("scene", "Race"), ("band", "road"), ("first_line", "40"), ("second_line", "41")];
-    UnknownTarget = "D-UNKNOWN-TARGET", Never,
+    UnknownTarget = "D-UNKNOWN-TARGET", Sometimes,
         "{kind} {name}: {target} is not a target; nearest: {nearest}",
         "use a target name: {valid}",
         [("kind", "sprite"), ("name", "boss"), ("target", "nez"), ("nearest", "nes"), ("valid", "dmg")],
         also "{kind} {name}: {target} is not a target this ldh builds",
         [("kind", "game"), ("name", "Demo"), ("target", "nes"), ("valid", "dmg")];
-    UnknownEdition = "D-UNKNOWN-EDITION", Never,
+    UnknownEdition = "D-UNKNOWN-EDITION", Sometimes,
         "game {name}: edition {edition} is not an edition this ldh builds",
         "use an edition this ldh builds: {valid}",
         [("name", "Demo"), ("edition", "2"), ("valid", "1")];
@@ -825,7 +825,7 @@ catalog! {
         "{member} is named twice in {owner}",
         "delete one, or rename it",
         [("member", "bare"), ("owner", "part hat of sprite lead")];
-    VoiceUnknown = "D-VOICE-UNKNOWN", Never,
+    VoiceUnknown = "D-VOICE-UNKNOWN", Sometimes,
         "voices {name} in scene {scene} names no voice; {target} has {voices}",
         "name a voice listed, or write voices all",
         [("name", "pulse3"), ("scene", "Stage"), ("target", "dmg"), ("voices", "pulse1, pulse2, wave and noise")];

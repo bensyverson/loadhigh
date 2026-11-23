@@ -71,7 +71,7 @@ mod flow;
 mod font_rules;
 mod forms;
 mod game_decl;
-pub(crate) use game_decl::EDITIONS;
+pub(crate) use game_decl::{EDITIONS, only_edition};
 mod gap_decls;
 mod gap_refusals;
 mod handlers;

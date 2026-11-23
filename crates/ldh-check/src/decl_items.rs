@@ -23,9 +23,10 @@ impl<'a> Decls<'a, '_> {
         }
         let targets: Vec<&str> = ldh_target::Target::ALL.iter().map(|t| t.name()).collect();
         let (start, end) = value.range();
+        let span = self.parse.span(start, end);
         let d = Diagnostic::from_catalog_also(
             Code::UnknownTarget,
-            self.parse.span(start, end),
+            span.clone(),
             &[
                 ("kind", "game"),
                 ("name", name),
@@ -34,6 +35,7 @@ impl<'a> Decls<'a, '_> {
             ],
         )
         .expect("08's second wording for D-UNKNOWN-TARGET");
+        let d = crate::nearest::with_nearest(d, span, written, targets.into_iter());
         self.push(d);
     }
 
@@ -53,9 +55,10 @@ impl<'a> Decls<'a, '_> {
             .iter()
             .map(u32::to_string)
             .collect();
+        let span = self.parse.span(start, end);
         let d = Diagnostic::from_catalog(
             Code::UnknownEdition,
-            self.parse.span(start, end),
+            span.clone(),
             &[
                 ("name", name),
                 ("edition", value.text().trim()),
@@ -63,6 +66,7 @@ impl<'a> Decls<'a, '_> {
             ],
         )
         .expect("08's template, filled with its holes");
+        let d = crate::core_lang::elab::only_edition(d, span, value.text());
         self.push(d);
     }
 

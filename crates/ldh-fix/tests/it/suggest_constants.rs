@@ -48,3 +48,25 @@ fn a_var_reset_at_a_scenes_start_moves_into_the_scene() {
         format!("game G {{ target: dmg, edition: 1 }}\n{moved}start Play\n")
     );
 }
+
+#[test]
+fn a_var_read_before_it_starts_is_declared_above_its_reader() {
+    let src = "var x: u8 = later + 1\nvar later: u8 = 2\nscene Main {\n  x = later\n  wait 1\n}\n";
+    assert_eq!(
+        suggested(Code::VarNotStarted, src),
+        "var later: u8 = 2\nvar x: u8 = later + 1\nscene Main {\n  x = later\n  wait 1\n}\n"
+    );
+}
+
+#[test]
+fn a_var_reading_itself_takes_no_move() {
+    let src = "var x: u8 = x + 1\nscene Main {\n  x = 1\n  wait 1\n}\n";
+    assert_eq!(crate::support::suggestions_of(Code::VarNotStarted, src), 0);
+}
+
+#[test]
+fn a_var_whose_initializer_reads_one_between_takes_no_move() {
+    // Moved above x, later would read mid before mid starts.
+    let src = "var x: u8 = later + 1\nvar mid: u8 = 1\nvar later: u8 = mid\nscene Main {\n  x = later\n  wait 1\n}\n";
+    assert_eq!(crate::support::suggestions_of(Code::VarNotStarted, src), 0);
+}

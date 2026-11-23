@@ -115,6 +115,76 @@ fn a_write_through_an_unchecked_optional_is_chained() {
 
 #[test]
 fn a_read_of_an_unchecked_optional_takes_no_chain() {
+    // Not through a spawn's binding, which takes else { return } since
+    // leaf 2OtNqN (the next test): an optional field read has no edit.
+    let src = "actor Ball 8x8 {\n  vx: u8 = 0\n  wait 1\n}\nvar n: u8 = 0\nproc p(b: Ball?) {\n  n = b.vx\n}\nscene Main { wait 1 }\n";
+    assert_eq!(suggestions_of(Code::OptionalUnchecked, src), 0);
+}
+
+#[test]
+fn a_read_through_a_spawn_binding_takes_else_return_at_the_spawn() {
     let src = format!("var n: u8 = 0\n{}", spawned("  n = b.vx\n"));
-    assert_eq!(suggestions_of(Code::OptionalUnchecked, &src), 0);
+    assert_eq!(
+        suggested(Code::OptionalUnchecked, &src),
+        src.replace("in balls\n", "in balls else { return }\n")
+    );
+}
+
+#[test]
+fn a_spawn_binding_in_a_body_with_a_result_takes_no_else() {
+    let src = "actor Ball 8x8 {\n  vx: u8 = 0\n  wait 1\n}\npool balls: Ball[2]\nproc p() -> u8 {\n  let b = spawn Ball() in balls\n  return b.vx\n}\nvar n: u8 = 0\nscene Main {\n  n = p()\n  wait 1\n}\n";
+    assert_eq!(suggestions_of(Code::OptionalUnchecked, src), 0);
+}
+
+fn watcher(body: &str) -> String {
+    format!(
+        "actor Ball 8x8 {{\n  wait 1\n}}\nvar watched: Ball? = none\nactor P 8x8 {{\n  target: Ball? = none\n  m: px = 0\n  loop {{\n{body}    wait 1\n  }}\n}}\nscene Main {{\n  spawn P()\n  loop {{ wait 1 }}\n}}\n"
+    )
+}
+
+#[test]
+fn an_unwrapped_field_is_bound_to_a_new_local_read_in_its_block() {
+    let src = watcher("    if let target {\n      m = target.pos.x + target.pos.y\n    }\n");
+    assert_eq!(
+        suggested(Code::UnwrapNotLocal, &src),
+        watcher("    if let t = target {\n      m = t.pos.x + t.pos.y\n    }\n")
+    );
+}
+
+#[test]
+fn a_guarded_var_is_bound_to_a_new_local_read_after_the_guard() {
+    let src = watcher("    guard let watched else { return }\n    m = watched.pos.x\n");
+    assert_eq!(
+        suggested(Code::UnwrapNotLocal, &src),
+        watcher("    guard let t = watched else { return }\n    m = t.pos.x\n")
+    );
+}
+
+#[test]
+fn an_unwrapped_field_written_in_its_block_takes_no_edit() {
+    // A write would land on the new local, not the field.
+    let src = watcher("    if let target {\n      target = none\n    }\n");
+    assert_eq!(suggestions_of(Code::UnwrapNotLocal, &src), 0);
+}
+
+fn paddles(stmts: &str) -> String {
+    format!(
+        "actor Paddle 8x8 {{\n  wait 1\n}}\npool paddles: Paddle[2]\nvar n: px = 0\nscene Main {{\n{stmts}  wait 1\n}}\n"
+    )
+}
+
+#[test]
+fn a_write_through_a_pooled_kind_goes_to_its_pools_first() {
+    let src = paddles("  Paddle.pos.y = 3\n");
+    assert_eq!(
+        suggested(Code::NotSingleKind, &src),
+        paddles("  paddles.first?.pos.y = 3\n")
+    );
+}
+
+#[test]
+fn a_read_through_a_pooled_kind_takes_no_edit() {
+    // paddles.first?.pos.y may be none, which n cannot hold.
+    let src = paddles("  n = Paddle.pos.y\n");
+    assert_eq!(suggestions_of(Code::NotSingleKind, &src), 0);
 }

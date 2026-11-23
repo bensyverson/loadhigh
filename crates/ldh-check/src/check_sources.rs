@@ -95,11 +95,12 @@ impl ParsedGame {
     /// Checks the game once: a file with syntax errors reports those, and
     /// the checker runs only when every file parses.
     pub fn check(&self) -> GameCheck<'_> {
-        let syntax: Vec<Diagnostic> = self
+        let mut syntax: Vec<Diagnostic> = self
             .parses
             .iter()
             .flat_map(|p| p.errors().to_vec())
             .collect();
+        crate::syntax_suggestions::attach(&self.parses, &mut syntax);
         let (mut diagnostics, checked) = if syntax.is_empty() {
             let checked = crate::check(&self.parses);
             let mut ds = checked.diagnostics.clone();

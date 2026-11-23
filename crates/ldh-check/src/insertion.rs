@@ -95,6 +95,28 @@ pub fn removal(src: &str, start: usize, end: usize) -> (usize, usize) {
     crate::deletion::range(src, start, end)
 }
 
+/// The lines `(start, end)` of `src` stand on, their last newline too, and
+/// the comment lines directly above them, which are theirs: where nothing
+/// but blanks or a trailing comment shares those lines, the bytes moving
+/// the declaration there takes; None where something else does.
+pub(crate) fn own_lines(src: &str, (start, end): (usize, usize)) -> Option<(usize, usize)> {
+    let from = line_start(src, start);
+    let to = src[end..].find('\n').map_or(src.len(), |i| end + i);
+    let after = src[end..to].trim_start_matches([' ', '\t', '\r']);
+    if !blank(&src[from..start]) || !(after.is_empty() || after.starts_with("//")) {
+        return None;
+    }
+    let mut at = from;
+    while at > 0 {
+        let above = line_start(src, at - 1);
+        if !src[above..at].trim_start().starts_with("//") {
+            break;
+        }
+        at = above;
+    }
+    Some((at, (to + 1).min(src.len())))
+}
+
 /// Whether a bare `return` at byte `at` of `parse` leaves its body: the
 /// item holding it is no test and nothing in it before `at` declares a
 /// result (`->`), so no callable around `at` wants a value. Conservative:

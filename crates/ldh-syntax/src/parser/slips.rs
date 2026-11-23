@@ -3,8 +3,10 @@
 //! and LoadHigh writes otherwise, `elif`, `x++`, `x--`, `if x = 1`, `let
 //! x == 1`, `===` and `!==`, each reported with its own message and
 //! remedy and the fix that writes it LoadHigh's way, which keeps what was
-//! meant. The parser recovers from each as from any D-SYNTAX. Also the
-//! `ldh help` page a D-SYNTAX's remedy names: the construct being parsed.
+//! meant; and `func`, `def` and `function` heading a declaration, whose
+//! edit to `proc` is a suggestion, since `fn` may be what was meant. The
+//! parser recovers from each as from any D-SYNTAX. Also the `ldh help`
+//! page a D-SYNTAX's remedy names: the construct being parsed.
 
 use ldh_diag::Diagnostic;
 
@@ -14,13 +16,23 @@ use crate::syntax_kind::NodeKind as N;
 use crate::token::{Token, TokenKind as T};
 
 /// One slip: the text it is shown as, what LoadHigh writes, the remedy,
-/// and the edit (bytes, then the replacement).
+/// the edit (bytes, then the replacement), and how `ldh fix` takes it.
 struct Slip {
     found: &'static str,
     expected: &'static str,
     remedy: &'static str,
     edit: (usize, usize, &'static str),
     shown: (usize, usize),
+    applies: Applies,
+}
+
+/// How `ldh fix` takes a slip's edit.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Applies {
+    /// By default: the edit keeps what was meant.
+    Fix,
+    /// Only with `--all`: the edit picks one of two meanings.
+    Suggestion,
 }
 
 impl Parser<'_> {
@@ -50,8 +62,12 @@ impl Parser<'_> {
             self.help_page(),
         )
         .with_remedy(s.remedy);
-        d.with_fix(self.span(start, end), &self.src[start..end], new)
-            .ok()
+        let (span, old) = (self.span(start, end), &self.src[start..end]);
+        match s.applies {
+            Applies::Fix => d.with_fix(span, old, new),
+            Applies::Suggestion => d.with_suggestion(span, old, new),
+        }
+        .ok()
     }
 
     fn slip_here(&self, expected: &str) -> Option<Slip> {
@@ -80,6 +96,7 @@ impl Parser<'_> {
                     remedy: "write else if",
                     edit: (span.0, span.1, "else if"),
                     shown: span,
+                    applies: Applies::Fix,
                 })
             }
             T::Plus | T::Minus
@@ -98,6 +115,7 @@ impl Parser<'_> {
                     remedy: if plus { "write += 1" } else { "write -= 1" },
                     edit: (from, n.end(), if plus { " += 1" } else { " -= 1" }),
                     shown: (cur.start, n.end()),
+                    applies: Applies::Fix,
                 })
             }
             T::Eq
@@ -116,6 +134,7 @@ impl Parser<'_> {
                     remedy: if eq { "write ==" } else { "write !=" },
                     edit: (span.0, span.1, ""),
                     shown: (p.start, cur.end()),
+                    applies: Applies::Fix,
                 })
             }
             T::Eq
@@ -129,6 +148,7 @@ impl Parser<'_> {
                     remedy: "write ==",
                     edit: (span.0, span.1, "=="),
                     shown: span,
+                    applies: Applies::Fix,
                 })
             }
             T::EqEq if expected == "`=`" && matches!(top, Some(N::LetStmt | N::VarStmt)) => {
@@ -138,6 +158,30 @@ impl Parser<'_> {
                     remedy: "write =",
                     edit: (span.0, span.1, "="),
                     shown: span,
+                    applies: Applies::Fix,
+                })
+            }
+            // `func p(` at a declaration's head: a callable, which is
+            // `fn` with no side effects and `proc` otherwise.
+            T::Ident
+                if expected == "a declaration"
+                    && matches!(text, "func" | "def" | "function")
+                    && next.is_some_and(|n| n.kind == T::Ident)
+                    && self
+                        .sig_token(self.pos + 2)
+                        .is_some_and(|t| t.kind == T::LParen) =>
+            {
+                Some(Slip {
+                    found: match text {
+                        "func" => "func",
+                        "def" => "def",
+                        _ => "function",
+                    },
+                    expected: "fn or proc: LoadHigh declares a callable with fn or proc",
+                    remedy: "write fn for one with no side effects, else proc",
+                    edit: (span.0, span.1, "proc"),
+                    shown: span,
+                    applies: Applies::Suggestion,
                 })
             }
             _ => None,

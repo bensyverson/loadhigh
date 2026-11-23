@@ -132,14 +132,23 @@ fn targets(files: &[Parse]) -> Vec<Diagnostic> {
                 continue;
             }
             let (start, end) = Node::new(path, source).range();
+            let span = parse.span(start, end);
             let d = Diagnostic::from_catalog(
                 Code::RasterTarget,
-                parse.span(start, end),
+                span.clone(),
                 &[("raster", name.text), ("target", &target)],
             )
             .expect("08's template for D-RASTER-TARGET")
             .with_item(format!("raster {}", name.text));
-            out.push(d);
+            // The written text, which may hold blanks the target's
+            // tokens do not (`scroll . z`), is the edit's old text.
+            let written = &source[start..end];
+            let targets = ["scroll.x", "scroll.y", "show"].into_iter();
+            out.push(if written == target {
+                crate::nearest::with_nearest(d, span, written, targets)
+            } else {
+                d
+            });
         }
     }
     out
