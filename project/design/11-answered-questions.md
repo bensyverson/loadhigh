@@ -343,7 +343,7 @@ Rulings ▸ Twenty-eighth round 8 made a by-value argument a reference for the l
 
 ### 67. Un-park 16-bit positions per kind for the shmup? (found 2026-11-09, leaf k4N9jX) — ruled
 
-**Ruled 2026-11-10 (rulings ▸ Thirty-fourth round 6: measure first).** Not yet applied.
+**Ruled 2026-11-10 (rulings ▸ Thirty-fourth round 6: measure first).** Applied 2026-11-22 (leaf `k4N9jX`) as what it rules, a condition: the backlog's "16-bit positions per kind" now carries the measure-first ruling, and [05-kernel-shmup.md](05-kernel-shmup.md) SG-3 (Revision 1562) points there. No part changes until the measurement: positions stay 24-bit (16 bits of pixel, 8 of fraction). The shmup kernel is embedded (`crates/ldh-std/std/shmup.ldh`); the measurement is not taken.
 
 The backlog's "16-bit positions per kind" (2026-11-07) waits on a measured need. S7 measured a collision pair at 58–63 M-cycles at 24 bits and put a 16-bit one at about 40 [I]. The example shmup at its fullest (32 enemy bullets, 8 shots, 8 foes) is estimated at 110% of a frame at 24 bits and 78% at 16 ([05-kernel-shmup.md](05-kernel-shmup.md) ▸ Cost; estimates, ±40%).
 
@@ -351,7 +351,7 @@ The backlog's "16-bit positions per kind" (2026-11-07) waits on a measured need.
 
 ### 68. The canvas: a declaration, a handle and pixel built-ins (found 2026-11-09, leaf oEJ1fu) — ruled
 
-**Ruled 2026-11-10 (rulings ▸ Thirty-fourth round 7: as proposed; clip silently, `fill` not `wipe`, an impossible canvas is a compile-time error).** Not yet applied.
+**Ruled 2026-11-10 (rulings ▸ Thirty-fourth round 7: as proposed; clip silently, `fill` not `wipe`, an impossible canvas is a compile-time error).** Applied 2026-11-22 (leaf `oEJ1fu`): 02 Revision 1541 (the item, `canvas` contextual), 03 Revision 1542 (▸ A canvas), 04 Revision 1543 (§7 ▸ Canvases is the normative text; §8; §11), 05 Revision 1544 (▸ Canvas, ▸ Save/SRAM), 06 Revision 1545 (▸ Memory layout, ▸ Budgets, ▸ Trace format), 08 Revision 1546 (D-CANVAS-SIZE, catalogued in `crates/ldh-diag`), 09 Revision 1547 (▸ Budgets); [05-kernel-draw.md](05-kernel-draw.md) Revision 1548, where `wipe` is now `fill` and the kernel's flood fill, which was the task `fill`, is `flood`. Nothing is built: the declaration does not parse yet, and neither checker nor executor knows a canvas.
 
 Ben chose the drawing app and the canvas service under it (rulings ▸ Twenty-ninth round 13). Its surface is new language, so it is put for a ruling before any part states it: [05-kernel-draw.md](05-kernel-draw.md) holds the whole proposal and the kernel written against it.
 
@@ -425,7 +425,7 @@ hUGEDriver writes every channel it is not told to leave. Options: (a) **a scene 
 
 ### 79. A raster target that blanks lines, `show` (found 2026-11-10, leaf ETnBkt) — ruled
 
-**Ruled 2026-11-10 (rulings ▸ Thirty-fourth round 2: option (a)).** Not yet applied.
+**Ruled 2026-11-10 (rulings ▸ Thirty-fourth round 2: option (a)).** Applied 2026-11-22 (leaf `ETnBkt`), with the ruling's two conditions: 04 Revision 1554 (§7 ▸ The `show` target), 01 Revision 1551, 02 Revision 1552, 03 Revision 1553 (`show_at`), 05 Revision 1555 (▸ Raster bands: LCDC on `dmg`), 06 Revision 1556 (the idle case), 07 Revision 1557, 08 Revision 1558; [05-kernel-rogue.md](05-kernel-rogue.md) Revision 1559; two backlog entries (`cut wipe`, an iris). Built before this: the target's `bool` typing in both checkers and the interpreter's blanked lines; not built: the ROM's band, `show_at` in the runner, and the refusal beside a `double` map, whose code the ruling does not name.
 
 The whole proposal is [05-kernel-rogue.md](05-kernel-rogue.md); "this part" in questions 79 to 81 means it.
 
@@ -433,7 +433,7 @@ The whole proposal is [05-kernel-rogue.md](05-kernel-rogue.md); "this part" in q
 
 ### 80. Four things 04 does not say about writing a map (found 2026-11-10, leaf ETnBkt) — ruled
 
-**Ruled 2026-11-10: all four sentences as first worded** (rulings ▸ Thirty-fourth round 3, Thirty-fifth round 2); the diagnostic recommended for sentence 4 is dropped. Not yet applied.
+**Ruled 2026-11-10: all four sentences as first worded** (rulings ▸ Thirty-fourth round 3, Thirty-fifth round 2); the diagnostic recommended for sentence 4 is dropped. Applied 2026-11-22 (leaf `ETnBkt`): 04 Revision 1554, all four sentences as worded below (§7 ▸ What a map write does; sentence 2 also at §8's `blit`); [05-kernel-rogue.md](05-kernel-rogue.md) Revision 1559. Both executors already followed sentences 1 to 3, and 05 ▸ Camera and streaming cited 3 and 4; sentence 4, a `ram` map larger than the hardware map streamed from its shadow, is not built.
 
 > Sentences 1 to 3 are ruled (rulings ▸ Thirty-fourth round 3). Sentence 4 is pending: Ben asked why a generated map should be limited more than an authored one, and the integrator now recommends the streamer read a `ram` map's shadow.
 
@@ -448,7 +448,7 @@ Sentences 1 and 2 are needed by `std.bigsprite`; 3 and 4 only widen what the rog
 
 ### 81. Seeding a random stream at run time (found 2026-11-10, leaf ETnBkt) — ruled
 
-**Ruled 2026-11-10 (rulings ▸ Thirty-fifth round 3: option (a)).** Not yet applied.
+**Ruled 2026-11-10 (rulings ▸ Thirty-fifth round 3: option (a)).** Applied 2026-11-22 (leaf `ETnBkt`): 04 Revision 1554 (§6 ▸ `rand` streams: `bag.reseed(n)`, a `u16`, `reseed(0)` stopping the interpreter), 03 Revision 1553; not built. Whether a constant `reseed(0)` is refused at compile time, as `seeded 0` is, is not ruled.
 
 **What.** `rng NAME seeded N` takes a literal (02; the `rng` item, then `scripts/ldh.lark:47`, now `crates/ldh-syntax/src/parser/items.rs`), and the power-on seed is 1 (04 ▸ Semantics the draft didn't cover). So no program can start a stream from a saved value or from the moment the player pressed Start: a roguelike cannot rebuild a floor after `restore`, and every game plays the same after power-on until the player's timing happens to change how many numbers were drawn. **Options.** (a) `NAME.reseed(n)`, a proc-level built-in on a named stream, taking a `u16`; `reseed(0)` is an interpreter-checked precondition, since state 0 never changes (D-RNG-SEED-ZERO's reason). (b) `rng NAME seeded N saved`, putting the stream's state in the save record: it restores a stream mid-sequence but still cannot start one from `ticks`. (c) Nothing: a kernel that needs it writes its own xorshift on a `u16`, three lines, which works today and leaves two generators in one program. **Recommend (a).** It is general, since every game with randomness wants a different run each play and replays, daily seeds and link play all want to set a seed; it is one built-in; and the stream's state is already compared (04 §11), so the oracle needs nothing. The name avoids `seed`, which is a test statement.
 

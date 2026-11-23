@@ -2,7 +2,7 @@
 
 Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md), under [05-runtime-kernels.md](05-runtime-kernels.md) ▸ Kernels. Written 2026-11-09 (sixteenth session, leaf `oEJ1fu`) for the example-games test (leaf `TLRpK3`), on the model of [05-kernel-shmup.md](05-kernel-shmup.md).
 
-**Status: a design with one ruling outstanding.** Ben chose the drawing app and the canvas under it (rulings ▸ Twenty-ninth round 13); the canvas's *surface*, one new declaration and six built-ins, is this part's proposal and [open question 68](11-open-questions.md). Until it is ruled, nothing here is in parts 02, 04, 06 or 08; ▸ Where it lands lists what each would gain. The kernel's bodies below parse today, since `canvas` reads as a type name; the declaration does not, and is shown in prose.
+**Status: ruled and applied to the parts; nothing is built.** Ben chose the drawing app and the canvas under it (rulings ▸ Twenty-ninth round 13), and ruled the canvas's surface, one new declaration and seven built-ins, as proposed here ([question 68](11-answered-questions.md), rulings ▸ Thirty-fourth round 7), with three calls: drawing off the edge clips silently; the built-in that sets every pixel is `fill`, not `wipe`, which read like `std.wipes`; and a canvas declared beyond what is possible is a compile-time error (D-CANVAS-SIZE). The normative text is now in the parts (▸ Where it lands): 04 §7 ▸ Canvases states the meaning, and this part keeps the design's reasons, its figures and the kernel. The kernel's bodies below parse today, since `canvas` reads as a type name; the declaration does not until ldh-syntax builds it, and is shown in prose. (**Revision 1548 (2026-11-22, rulings ▸ Thirty-fourth round 7, leaf `oEJ1fu`):** this read "a design with one ruling outstanding … Until it is ruled, nothing here is in parts 02, 04, 06 or 08". The ruling's rename means two more changes here: `wipe(c, ink)` is `fill(c, ink)` throughout, and the kernel's flood fill, which was the task `fill`, is now `flood`, so that the module does not declare a name the built-in has; that rename is the applying leaf's, a two-way door.)
 
 Evidence markers are the design set's: **[V]** verified against a named source, **[I]** inference with the arithmetic shown, **[R]** recollection.
 
@@ -10,11 +10,11 @@ Evidence markers are the design set's: **[V]** verified against a named source, 
 
 A **canvas** is a rectangle of pixels the program draws into: a buffer in RAM, shown on the background as tiles the canvas owns. It is the one place in LoadHigh where a program sets pixels; everything else places tiles and sprites that were drawn beforehand. The [kernel catalog](../2026-11-09-kernel-catalog.md) ▸ What the use cases ask of the runtime names it as the biggest single enabler: the drawing app, glitch effects, dissolves, a cellular automaton, wireframe 3D and a raycaster all sit on it.
 
-**The declaration** (proposed), a top-level item beside `map` and `picture`:
+**The declaration** (ruled; 02 Revision 1541), a top-level item beside `map` and `picture`:
 
 `canvas pad 128x96 saved`
 
-- The size is in pixels, each side a multiple of 8 (D-CANVAS-SIZE otherwise). `pad` above is 16 × 12 tiles.
+- The size is in pixels, each side a multiple of 8 from 8 to 248, the most a `u8` width holds. `pad` above is 16 × 12 tiles. **A canvas declared beyond what is possible is D-CANVAS-SIZE** (ruled): a side that is not such a multiple; more tiles than the background has left in a scene that names the canvas; or, for a `saved` canvas, more bytes than one slot of the save holds (08 Revision 1546).
 - `saved` is the word a `var` takes: the canvas's pixels join the SRAM record, so `save` keeps the picture and `restore` brings it back.
 - `pad` is then an asset handle of type `canvas`, passed like a `picture` (03 ▸ Asset handles). **`blit(pad, col, row)` shows it**, as it shows a picture: it writes the canvas's tile numbers into the background at that cell, once. From then on drawing changes pixels, never the map.
 
@@ -29,15 +29,15 @@ A **canvas** is a rectangle of pixels the program draws into: a buffer in RAM, s
 | `ink_at(c, x, y) -> u8` | the pixel's ink | `fn` |
 | `extent(c, x, y, step) -> u8` | the last x of the run of pixels with (x, y)'s ink, going right (`step` 1) or left (−1) | `fn` |
 
-and `wipe(c, ink)` sets every pixel. Three read-only fields: `c.width` and `c.height` in pixels (`u8`), and `c.pending`, true while drawn pixels are still waiting to reach the screen.
+and `fill(c, ink)` sets every pixel (ruled; it was `wipe` until Revision 1548). Three read-only fields: `c.width` and `c.height` in pixels (`u8`), and `c.pending`, true while drawn pixels are still waiting to reach the screen.
 
-**Clipping is the rule, not an error.** A pixel outside the canvas is not drawn: `plot` there does nothing, and `hline`, `vline` and `stamp` draw the part inside. So a tool near an edge needs no bounds code, and a scatter tool can throw pixels anywhere. Reading is strict: `ink_at` and `extent` outside the canvas are a precondition the interpreter checks (it stops), as `tile_at` is (05 ▸ PG-1).
+**Clipping is the rule, not an error** (ruled: "Drawing off the edge: clip silently"). A pixel outside the canvas is not drawn: `plot` there does nothing, and `hline`, `vline` and `stamp` draw the part inside. So a tool near an edge needs no bounds code, and a scatter tool can throw pixels anywhere. Reading is strict: `ink_at` and `extent` outside the canvas are a precondition the interpreter checks (it stops), as `tile_at` is (05 ▸ PG-1).
 
 ## How pixels reach the screen
 
 Drawing writes the RAM buffer at once, so `ink_at` sees a pixel in the statement after `plot`. The screen follows by one of two paths, and the author writes the same calls for both:
 
-**The trickle, with the display on.** Each drawing call marks the tiles it touched **dirty**. In phase 6 the runtime queues dirty tiles through the write queue (04 §7), each a 16-byte visible-lane entry charged 16 + E = 21 against B = 170 [I: E = 5 measured]. It queues at most **k tiles a tick, a static share per scene**: k = ⌊(B − H − W) ÷ 21⌋, where H = 8 is the group header and W is the scene's worst other writes in one tick (**corrected 2026-11-10, question 93, rulings ▸ Thirty-seventh round 4:** the group header H = 8 is part of the charge; this read ⌊(B − W) ÷ 21⌋, which at W = 0 queued 8 tiles and, with the header, 176 against B = 170). This is the share rule variable-width text already uses for `speed max` (04 §7 ▸ Fonts in text ▸ Speed), for the same reason: the canvas never starves a HUD or a message of its writes. With W = 0, k = 7 tiles a tick [I: ⌊162 ÷ 21⌋]. It takes dirty tiles in tile order from a cursor that moves on each tick, so steady drawing in one corner cannot hold back a tile elsewhere. A pen stroke dirties one or two tiles and shows on the next frame. A `wipe`, or a flood fill of the whole of `pad`, dirties 192 tiles and shows over 28 ticks [I: ⌈192 ÷ 7⌉], sweeping across the picture; that is a visible effect, and the bomb tool is built on it. Nothing tears in 04's sense: each tick's entries are a group that fits B by construction.
+**The trickle, with the display on.** Each drawing call marks the tiles it touched **dirty**. In phase 6 the runtime queues dirty tiles through the write queue (04 §7), each a 16-byte visible-lane entry charged 16 + E = 21 against B = 170 [I: E = 5 measured]. It queues at most **k tiles a tick, a static share per scene**: k = ⌊(B − H − W) ÷ 21⌋, where H = 8 is the group header and W is the scene's worst other writes in one tick (**corrected 2026-11-10, question 93, rulings ▸ Thirty-seventh round 4:** the group header H = 8 is part of the charge; this read ⌊(B − W) ÷ 21⌋, which at W = 0 queued 8 tiles and, with the header, 176 against B = 170). This is the share rule variable-width text already uses for `speed max` (04 §7 ▸ Fonts in text ▸ Speed), for the same reason: the canvas never starves a HUD or a message of its writes. (**Revision 1548 (2026-11-22, leaf `oEJ1fu`):** text's `speed max` has since left the static share, rulings ▸ Hundred-twenty-second round 10 making it take whatever room each tick leaves (04 Revision 1170); that ruling names text alone, so the canvas keeps the static share it was ruled with, and 04 §7 ▸ Canvases states it on its own terms. Whether the canvas should follow text is put to Ben by the applying leaf's report.) With W = 0, k = 7 tiles a tick [I: ⌊162 ÷ 21⌋]. It takes dirty tiles in tile order from a cursor that moves on each tick, so steady drawing in one corner cannot hold back a tile elsewhere. A pen stroke dirties one or two tiles and shows on the next frame. A `fill`, or a flood of the whole of `pad`, dirties 192 tiles and shows over 28 ticks [I: ⌈192 ÷ 7⌉], sweeping across the picture; that is a visible effect, and the bomb tool is built on it. Nothing tears in 04's sense: each tick's entries are a group that fits B by construction.
 
 **All at once, inside a `cut`.** A `cut` body's writes go straight to video memory with the display off (04 §7). When a cut's body ends with dirty tiles, the runtime copies every dirty tile there, unbudgeted. A whole `pad` is 3,072 bytes, about 28,000 M-cycles or 1.6 frames with the display off [I: 3,072 × the 9.2 M per body byte S3(e) measured], so a cut that redraws it shows about three white frames [I: `lcd_off` 2, plus 1]. A scene's first tick runs behind the implicit cut, so a scene that `restore`s and `blit`s its picture pays the same once.
 
@@ -65,7 +65,7 @@ actor Brush 8x8 sprite brush_tip {
   pen: draw.Pen = draw.Pen()
   shaky: bool = false
   on press b { await draw.bomb(pad, pen.x, pen.y, 24) }
-  on press select { await draw.fill(pad, pen.x, pen.y, pen.ink, 4) }
+  on press select { await draw.flood(pad, pen.x, pen.y, pen.ink, 4) }
   every frame {
     if held.left { pen.x -|= 1 }
     if held.right { pen.x = min(pen.x +| 1, pad.width -| 1) }
@@ -200,7 +200,7 @@ proc plot8(c: canvas, ox: i16, oy: i16, x: i16, y: i16, ink: u8) {   // one step
 ```ldh
 // ---- flood fill: by rows, from a stack of seeds --------------------------------------
 
-task fill(c: canvas, x: u8, y: u8, ink: u8, rate: u8) {     // `rate` rows a tick
+task flood(c: canvas, x: u8, y: u8, ink: u8, rate: u8) {     // `rate` rows a tick
   let old = ink_at(c, x, y)
   if old == ink { return }
   var todo: ring<Seed, 32> = []
@@ -282,13 +282,13 @@ task bomb(c: canvas, x: u8, y: u8, reach: u8) {             // blow a hole: debr
 - *Bresenham in `i16`.* `dx` and `dy` are at most 255, `err` stays within ±510 and `err + err` within ±1,020. `e2` is written as a sum because `err * 2` would be `i32` by the product rule (04 §6). `-dy` is a minus on a signed value.
 - *The circle.* `err`, `x` and `y` stay within ±3·r, under 800 for any `u8` radius. `y & 3` is `i16` with a literal, an integer mask.
 - *`rand`.* Each call is the whole right-hand side of a `let` (03 ▸ Callables), with `u8` bounds, so it is `u8`; `reach + reach` wraps past a reach of 127, a precondition. The tools draw from the scene's default stream, so a seeded test pins what a bomb destroys.
-- *Callables and effects.* Drawing is a proc-level effect, so everything that draws is a `proc` or a `task` and each call is a statement; `ink_at` and `extent` are `fn`s and stand in conditions. `seed_row` takes the seed stack `inout`, which a proc may and a task may not (D-INOUT-IN-TASK): `fill` owns the ring in its frame and lends it for the length of each call.
-- *Loops.* Every task loop carries `max`, which counts iterations since the last wait (04 §4): `line`, `block` and `fill` count down `left` and yield at 0, so `max rate` is exact; `circle` yields when `y` reaches a multiple of 4; `bomb` waits on every pass. `dab`'s bound is its largest brush, 8; `seed_row`'s is the widest canvas, 160.
+- *Callables and effects.* Drawing is a proc-level effect, so everything that draws is a `proc` or a `task` and each call is a statement; `ink_at` and `extent` are `fn`s and stand in conditions. `seed_row` takes the seed stack `inout`, which a proc may and a task may not (D-INOUT-IN-TASK): `flood` owns the ring in its frame and lends it for the length of each call.
+- *Loops.* Every task loop carries `max`, which counts iterations since the last wait (04 §4): `line`, `block` and `flood` count down `left` and yield at 0, so `max rate` is exact; `circle` yields when `y` reaches a multiple of 4; `bomb` waits on every pass. `dab`'s bound is its largest brush, 8; `seed_row`'s is the widest canvas, 160.
 - *The ring.* `todo.push` is guarded by `todo.size < 32`, so the bodies never push on a full ring, whose meaning was S4's open G22 (ruled since: it drops the oldest item, DG-2). `let s = todo.pop() else { break }` narrows the optional result.
 - *Exclusivity.* `draw.dab(pad, pen)` passes the pen by value to a callee that writes only the canvas; `draw.wobble(&pen, 2)` passes it `inout` alone.
 - *Preconditions, not checked:* `rate` is at least 1; a brush `size` is at most 8; `box` and `block` are given `x0 <= x1` and `y0 <= y1`; `wobble`'s and `spray`'s `reach` is at most 127.
 
-**A fill can stop short.** The seed stack holds 32 rows. A region so tangled that more than 32 runs wait at once loses the ones that do not fit, and the fill leaves gaps. The user sees an unfilled pocket and fills again there. A stack that could never overflow would need a seed per row of the canvas for every run on it, which no fixed size gives.
+**A flood can stop short.** The seed stack holds 32 rows. A region so tangled that more than 32 runs wait at once loses the ones that do not fit, and the flood leaves gaps. The user sees an unfilled pocket and fills again there. A stack that could never overflow would need a seed per row of the canvas for every run on it, which no fixed size gives.
 
 **Bit-determinism.** Integers only; each built-in is defined pixel by pixel, so the buffer after any call is a function of the buffer before and the arguments; the tools' randomness is the scene's stream, compared state already; and which tiles the trickle queues on which tick comes from the shared shaping function (04 §7), as text's and `animtiles`' do.
 
@@ -303,14 +303,16 @@ Estimates [I: instruction counts for routines that are not yet written, in the m
 | `vline` | ≈ 60 M + 12 per pixel | tiles are numbered column by column, so a column of pixels is one run of bytes two apart; ≈ 1,200 M down `pad` |
 | `extent` | ≈ 60 M + 10 per 8 pixels | whole-byte compares, then the last byte bit by bit |
 | `stamp`, 8 × 8 | ≈ 450 M | eight rows, each shifted across two tiles |
-| `wipe` | ≈ 9,000 M | 3,072 bytes at about 3 M each; half a frame, so wipe inside a `cut` or accept one slow tick |
+| `fill` | ≈ 9,000 M | 3,072 bytes at about 3 M each; half a frame, so fill inside a `cut` or accept one slow tick |
 | the trickle | ≈ 150 M + 136 per tile queued | the dirty scan, then the copy `animtiles` makes per 8 × 8 tile (05 ▸ Tile animation); ≈ 1,100 M at 7 tiles |
 
-So per tick: a held pen (`dab` at size 2) is about 250 M; `line` at 16 pixels a tick about 2,300 M; `block` at 4 rows a tick across `pad` about 2,200 M; `fill` at 4 rows a tick about 4,000 M on open ground [I: per row, two `extent`s, an `hline` and two `seed_row`s of one run each]; a `bomb` tick about 4,300 M [I: 32 `put`s and 64 `rand`s]. Each fits beside the trickle's 1,100 M with room for the app's own work. The author's lever is `rate`.
+So per tick: a held pen (`dab` at size 2) is about 250 M; `line` at 16 pixels a tick about 2,300 M; `block` at 4 rows a tick across `pad` about 2,200 M; `flood` at 4 rows a tick about 4,000 M on open ground [I: per row, two `extent`s, an `hline` and two `seed_row`s of one run each]; a `bomb` tick about 4,300 M [I: 32 `put`s and 64 `rand`s]. Each fits beside the trickle's 1,100 M with room for the app's own work. The author's lever is `rate`.
 
 ### Where it lands
 
 When [question 68](11-open-questions.md) is ruled, each part gains:
+
+> **Applied 2026-11-22 (leaf `oEJ1fu`; rulings ▸ Thirty-fourth round 7).** 02 Revision 1541 (the item, and `canvas` among the contextual keywords; `scripts/ldh.lark` is retired, so the grammar is ldh-syntax's); 03 Revision 1542 (▸ A canvas, beside the asset handles: the handle, its fields and the seven built-ins' signatures); 04 Revision 1543 (§7 ▸ Canvases, the normative text; §8, a `saved` canvas and `restore`; §11, the compared checksum); 05 Revision 1544 (▸ Canvas among the services, ▸ Save/SRAM, ▸ Kernels); 06 Revision 1545 (▸ Memory layout, ▸ Budgets, ▸ Trace format); 08 Revision 1546 (D-CANVAS-SIZE, with its catalog row); 09 Revision 1547 (▸ Budgets). The rows below are the proposal as it stood; where a part says more (the ruled save case of D-CANVAS-SIZE, the 248-pixel side, what a canvas holds at power-on), the part is the rule.
 
 | part | gains |
 |---|---|
@@ -325,7 +327,7 @@ When [question 68](11-open-questions.md) is ruled, each part gains:
 
 ### Gaps these bodies hit
 
-- **DG-1. The surface itself.** A declaration, a handle type, and built-ins that set pixels are new language. *Recommend:* as above. [Open question 68](11-open-questions.md).
-- **DG-2. What `push` does on a full ring** is still S4's G22. The bodies avoid it; `fill` would be simpler if `push` returned whether it fit. *Recommend:* rule G22 that way. (**Superseded 2026-11-15 (rulings ▸ Ninety-second round 7, [question 600](11-answered-questions.md) (a), leaf `qLq2C9`):** G22 is ruled the other way: a `push` on a full ring drops the oldest item and gives no value (03 ▸ Types, Revision 241), so the bodies keep their `todo.size < 32` guard, which is what keeps a seed from being lost.)
+- **DG-1. The surface itself.** A declaration, a handle type, and built-ins that set pixels are new language. *Recommend:* as above. [Open question 68](11-open-questions.md). (**Ruled 2026-11-10 (rulings ▸ Thirty-fourth round 7), as recommended, with `wipe` renamed `fill`; applied 2026-11-22, ▸ Where it lands.**)
+- **DG-2. What `push` does on a full ring** is still S4's G22. The bodies avoid it; `flood` (then `fill`) would be simpler if `push` returned whether it fit. *Recommend:* rule G22 that way. (**Superseded 2026-11-15 (rulings ▸ Ninety-second round 7, [question 600](11-answered-questions.md) (a), leaf `qLq2C9`):** G22 is ruled the other way: a `push` on a full ring drops the oldest item and gives no value (03 ▸ Types, Revision 241), so the bodies keep their `todo.size < 32` guard, which is what keeps a seed from being lost.)
 - **DG-3. A sprite frame as an argument.** `stamp` takes a sprite handle and a frame number, because no part gives "a frame of any sprite" a type name (03 has one type per sprite's frames). *Recommend:* leave it; the number is checked by the interpreter, as `block.frames[k]` is.
 - **DG-4. A full-screen canvas** needs the tile-data switch mid-frame. Parked in the backlog; un-parked by a program that needs more than 256 canvas-and-background tiles.

@@ -78,7 +78,7 @@ Format: one dated H2 per entry, a headline, then what it is, why it's parked, an
 
 ## 2026-11-07 — 16-bit positions per kind
 
-**What:** a `pos16` option (8.8 screen-space positions) for one-screen kinds whose integer part fits 8 bits, saving a byte per axis and a cycle class per add and compare. **Why parked:** edition 1 keeps `px` (16.8) everywhere for one number model; the shmup's 50-odd collision pairs per tick are the case that would pay. **Un-park when:** S7's per-pair figure at 24 bits shows the shmup scene over budget.
+**What:** a `pos16` option (8.8 screen-space positions) for one-screen kinds whose integer part fits 8 bits, saving a byte per axis and a cycle class per add and compare. **Why parked:** edition 1 keeps `px` (16.8) everywhere for one number model; the shmup's 50-odd collision pairs per tick are the case that would pay. **Un-park when:** S7's per-pair figure at 24 bits shows the shmup scene over budget. **Ruled 2026-11-10 (rulings ▸ Thirty-fourth round 6, question 67 (c)): measure first**, when the backend can run the shmup kernel, and design the opt-in only if the measurement agrees with the estimate (110% of a frame at 24 bits, 05-kernel-shmup.md ▸ Cost, ±40%); noted here 2026-11-22 by leaf `k4N9jX`.
 
 ## 2026-11-07 — `menu targets` over actors (a protocol set)
 
@@ -150,6 +150,26 @@ The first version of `05-kernel-sequencer.md` (commit `09ab673`, when it was `05
 ## 2026-11-10 — Color for the music app's creatures
 
 The roster is Ben's daughter's stuffed animals (rulings ▸ Thirty-sixth round 33), and several are known by their color: a hot pink otter, a light-pink bunny, a yellow sun, a pink alien. The app is designed in the DMG's four shades, which cannot show that. Ben held it (round 34). **Un-park when** `ldh` supports the Game Boy Color target; then the creatures get palettes, and S12's sprite arithmetic changes with them (a GBC sprite has eight palettes of three colors).
+
+## 2026-11-10 — One `animtiles` frame as the source of several declarations
+
+What: letting a frame after the base be a pixel source for more than one `animtiles` declaration, so two torches can flicker out of phase from one strip of art. Why parked: today a frame may be named by one declaration only (D-ANIMTILES-FRAME-PLACED), so a second phase means drawing the frames again under other names, which works; no game has needed it (`project/design/05-kernel-rogue.md` ▸ Tile animation, limit 1; filed 2026-11-22 by leaf `ETnBkt`). What would un-park it: a game that wants one piece of art animated at two phases or rates.
+
+## 2026-11-10 — Skipping unchanged tiles in a `cell 16` animation step
+
+What: an `animtiles` step on a `cell 16` kind that writes only the tiles that differ from the frame before, cutting a torch's step from 69 to about 37 charged bytes. Why parked: it changes write charges, which are semantics (04 §7), so it is an edition-level change, and no scene's animations crowd B yet (`project/design/05-kernel-rogue.md` ▸ Tile animation, limit 2; filed 2026-11-22 by leaf `ETnBkt`). What would un-park it: a scene whose animations crowd the write budget B.
+
+## 2026-11-10 — `cut wipe NAME N { … }`, sugar over a `show` band
+
+What: a statement that runs a named wipe pattern over N ticks around a body, as `cut fade N` does a fade, written over the `show` raster target. Why parked: a wipe is three things the author already writes (a veil `var`, a `show` band, a loop that moves the veil), and Thirty-fourth round 2 ruled the target, not the sugar (`project/design/05-kernel-rogue.md` ▸ The raster target `show`, question 79 (b); filed 2026-11-22 by leaf `ETnBkt`). What would un-park it: authors get the three-part pattern wrong in the examples test.
+
+## 2026-11-10 — An iris wipe
+
+What: a wipe whose edge is a circle closing on a point. Why parked: it hides the left and right of a line and shows the middle, two changes inside one line, and LoadHigh has no mid-line raster writes (01 ▸ What is deliberately absent); it could be drawn with tiles through the write queue, or on a canvas, and neither is designed (`project/design/05-kernel-rogue.md` ▸ What a line-by-line wipe cannot do; filed 2026-11-22 by leaf `ETnBkt`). What would un-park it: a game that wants one; the canvas, ruled in since (rulings ▸ Thirty-fourth round 7), is the likely means.
+
+## 2026-11-10 — Big sprites on `cell 8` maps and on streamed maps
+
+What: `std.bigsprite` for maps of 8-pixel cells and for maps the camera streams. Why parked: the module assumes `cell 16`, as `std.grid` does, and a map that is not streamed, since the streamer redraws a column from the map and would cut the picture (`project/design/05-kernel-rogue.md` ▸ Gaps, RG-6; filed 2026-11-22 by leaf `ETnBkt`). What would un-park it: a platformer or a scroller that wants a boss drawn on the background.
 
 ## 2026-11-11 — A flag-set type, as Swift's OptionSet
 

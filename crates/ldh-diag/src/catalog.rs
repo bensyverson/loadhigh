@@ -720,6 +720,14 @@ catalog! {
         also "picture {name} is {n} tiles {extent}, more than the {target} tile map's {size}",
         [("name", "huge"), ("n", "33"), ("extent", "wide"), ("axis", "column"), ("target", "dmg"),
          ("size", "32"), ("max", "0")];
+    CanvasSize = "D-CANVAS-SIZE", Never,
+        "canvas {name} is {size}; each side is a multiple of 8 from 8 to 248",
+        "declare each side a multiple of 8 from 8 to 248, and few enough tiles to fit",
+        [("name", "pad"), ("size", "100x96")],
+        also "canvas {name} needs {need} tiles; scene {scene} has {left} background tiles left",
+        [("name", "pad"), ("need", "192"), ("scene", "Easel"), ("left", "64")],
+        also "saved canvas {name} takes {bytes} bytes; a save slot holds {slot}",
+        [("name", "pad"), ("bytes", "3,072"), ("slot", "2,044")];
     FixedRowUndeclared = "D-FIXED-ROW-UNDECLARED", Sometimes,
         "{what} at row {row} is on the fixed layer, outside the rows scene {scene} declares ({rows}), so it never shows",
         "declare row {row} in the HUD's overlay, hud top {hud} overlay {row}, or draw the text on bg",

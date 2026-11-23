@@ -1,6 +1,6 @@
 // ---- flood fill: by rows, from a stack of seeds --------------------------------------
 
-task fill(c: canvas, x: u8, y: u8, ink: u8, rate: u8) {     // `rate` rows a tick
+task flood(c: canvas, x: u8, y: u8, ink: u8, rate: u8) {     // `rate` rows a tick
   let old = ink_at(c, x, y)
   if old == ink { return }
   var todo: ring<Seed, 32> = []
