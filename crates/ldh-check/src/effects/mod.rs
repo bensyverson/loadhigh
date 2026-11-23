@@ -52,7 +52,7 @@ use ldh_diag::Diagnostic;
 pub(crate) use by_value::Lent;
 pub(crate) use closed::Closed;
 pub(crate) use facts::SourceRange;
-pub use facts::{Device, EffectFacts, Effects, Target, Waits};
+pub use facts::{Device, EffectFacts, Effects, Target, Waits, builtin_reads};
 
 use body::BodyKind;
 use local::Local;

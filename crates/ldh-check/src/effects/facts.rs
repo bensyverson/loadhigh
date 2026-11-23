@@ -73,6 +73,23 @@ pub enum Device {
     Canvas,
 }
 
+/// The state built-in `name` reads whatever its arguments, in the order
+/// its effects record them (local_calls.rs ▸ builtin). One list, so a
+/// top-level `let` that calls the built-in itself is judged as one that
+/// calls a `fn` that does (const_let/reads/walk.rs; review rv262 F3).
+/// `save`'s reads of the saved state depend on the program and are left
+/// to its effects.
+pub fn builtin_reads(name: &str) -> &'static [Device] {
+    match name {
+        // A line's scroll is what the screen shows there.
+        "tile_at" | "props_at" | "shown" | "scroll_x_at" | "scroll_y_at" => &[Device::Background],
+        "played" => &[Device::Sound, Device::Music],
+        "has_save" | "restore" => &[Device::Save],
+        n if crate::builtins::CANVAS_READS.contains(&n) => &[Device::Canvas],
+        _ => &[],
+    }
+}
+
 /// A place a body writes or reads beyond its own locals, spelled one way
 /// however the source names it (storage.rs): a scene's field is `Field`
 /// whether named bare in the scene or as `Play.hits`, and an actor's field

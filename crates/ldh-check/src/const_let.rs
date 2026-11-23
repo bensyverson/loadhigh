@@ -2,7 +2,9 @@
 //! (03 ▸ Inference; rulings ▸ Thirty-third round 1, for an array rule in
 //! one), so its initializer may not read run-time state: a `var`, a field,
 //! a built-in the runtime keeps ([`RUN_TIME_BUILTINS`]), what a device
-//! holds, or a proc's or task's result. A `fn` it calls is judged by the
+//! holds (a built-in call that reads one, `ink_at` or `has_save`, as its
+//! effects name it: effects/facts.rs ▸ builtin_reads), or a proc's or
+//! task's result. A `fn` it calls is judged by the
 //! reads its effect facts give, which is why this runs after the effect
 //! analysis, and by the run-time built-ins its body reads, its callees'
 //! included, which the effect facts leave out since none changes within a

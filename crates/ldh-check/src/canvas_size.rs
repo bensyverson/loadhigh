@@ -18,16 +18,16 @@
 //!   header (ldh-ir `sav::Layout::fixed_stride`). Not under `rom: 32k`,
 //!   which has no save RAM to hold a slot (save_ram.rs).
 //!
-//! On the typed AST, which alone knows what each scene can run; the sides
-//! and the `saved` word are read from the declarations.
+//! On the typed AST, which alone knows what each scene can run (what each
+//! scene names is reach.rs's, solved once for all scenes); the sides and
+//! the `saved` word are read from the declarations.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+mod reach;
+
+use std::collections::{HashMap, HashSet};
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_ir::ast::{
-    self, AssetId, AssetKind, Callee, DefaultOf, ExprKind, Link, Name, Program, SceneId, StmtKind,
-};
-use ldh_ir::reach::{default_of, expr_children, stmt_roots};
+use ldh_ir::ast::{self, AssetId, AssetKind, Link, Program, SceneId};
 use ldh_ir::sav::{self, Layout};
 use ldh_ir::spawns::Spawns;
 use ldh_syntax::Parse;
@@ -36,6 +36,7 @@ use ldh_target::RomLayout;
 
 use crate::check_sources::{DEFAULT_TARGET, field_closed, field_value};
 use crate::program::CheckedProgram;
+use reach::Reach;
 
 /// The widest side a canvas may have: the most a `u8` width holds in
 /// whole tiles.
@@ -143,6 +144,8 @@ fn tiles(typed: &Program, first: &HashMap<&str, &Declared<'_>>) -> Vec<Diagnosti
     }
     let room = u32::from(DEFAULT_TARGET.profile().vram.tiles_per_map);
     let spawns = Spawns::new(typed);
+    let ids: HashSet<AssetId> = canvases.keys().copied().collect();
+    let reach = Reach::new(typed, &spawns, &ids);
     let mut scenes: Vec<(usize, &ast::SceneDecl)> = typed
         .scenes
         .iter()
@@ -153,7 +156,7 @@ fn tiles(typed: &Program, first: &HashMap<&str, &Declared<'_>>) -> Vec<Diagnosti
     scenes.sort_by_key(|(_, s)| (s.origin.file.0, s.origin.span.start));
     let mut out = Vec::new();
     for (i, scene) in scenes {
-        let named = Names::of_scene(typed, &spawns, SceneId(i as u32), &canvases);
+        let named = reach.scene(SceneId(i as u32));
         let all: u32 = named.iter().map(|id| canvases[id].1).sum();
         for id in &named {
             let (d, need) = canvases[id];
@@ -249,130 +252,4 @@ fn grouped(n: u32) -> String {
         out.push(c);
     }
     out
-}
-
-/// What one scene's code names: a walk over its start and code, the code
-/// of each kind it can hold, and every callable and default they reach.
-/// A worklist, so a deep expression or a long chain of calls costs heap,
-/// not stack.
-struct Names<'p> {
-    p: &'p Program,
-    canvases: &'p HashMap<AssetId, (&'p Declared<'p>, u32)>,
-    blocks: Vec<&'p ast::Block>,
-    exprs: Vec<&'p ast::Expr>,
-    entered: Vec<bool>,
-    defaults: HashSet<DefaultOf>,
-    named: BTreeSet<AssetId>,
-}
-
-impl<'p> Names<'p> {
-    fn of_scene(
-        p: &'p Program,
-        spawns: &Spawns<'p>,
-        scene: SceneId,
-        canvases: &'p HashMap<AssetId, (&'p Declared<'p>, u32)>,
-    ) -> BTreeSet<AssetId> {
-        let mut w = Names {
-            p,
-            canvases,
-            blocks: Vec::new(),
-            exprs: Vec::new(),
-            entered: vec![false; p.callables.len()],
-            defaults: HashSet::new(),
-            named: BTreeSet::new(),
-        };
-        let s = &p.scenes[scene.index()];
-        w.owner(s.fields.iter(), &s.handlers, &s.script);
-        for setting in &s.settings {
-            if let ast::SceneSetting::Map(e) = setting {
-                w.exprs.push(e);
-            }
-        }
-        let mut kinds: Vec<_> = spawns.scene(scene).into_iter().map(|x| x.kind).collect();
-        kinds.sort();
-        kinds.dedup();
-        for k in kinds {
-            let d = &p.kinds[k.index()];
-            w.owner(d.fields.iter().map(|f| &f.decl), &d.handlers, &d.script);
-        }
-        w.run();
-        w.named
-    }
-
-    /// An owner's fields' defaults, its handlers' tests and bodies, and its
-    /// script.
-    fn owner(
-        &mut self,
-        fields: impl Iterator<Item = &'p ast::FieldDecl>,
-        handlers: &'p [ast::Handler],
-        script: &'p ast::Body,
-    ) {
-        self.exprs.extend(fields.filter_map(|f| f.default.as_ref()));
-        for h in handlers {
-            self.exprs.extend(h.when.as_ref());
-            if let ast::Trigger::When(e) = &h.trigger {
-                self.exprs.push(e);
-            }
-            self.blocks.push(&h.body.block);
-        }
-        self.blocks.push(&script.block);
-    }
-
-    fn run(&mut self) {
-        loop {
-            if let Some(b) = self.blocks.pop() {
-                self.block(b);
-            } else if let Some(e) = self.exprs.pop() {
-                self.expr(e);
-            } else {
-                return;
-            }
-        }
-    }
-
-    fn block(&mut self, block: &'p ast::Block) {
-        let mut found: Vec<&'p ast::Stmt> = Vec::new();
-        ldh_ir::reach::visit(block, &mut |s| found.push(s));
-        for s in found {
-            match &s.kind {
-                StmtKind::Call(c) | StmtKind::Await(ast::Wait::Task(c)) => self.call(c),
-                _ => {}
-            }
-            self.exprs.extend(stmt_roots(s));
-        }
-    }
-
-    fn expr(&mut self, e: &'p ast::Expr) {
-        match &e.kind {
-            ExprKind::Name(Name::Asset(id)) if self.canvases.contains_key(id) => {
-                self.named.insert(*id);
-            }
-            ExprKind::Call(c) | ExprKind::ChainCall(c) => self.call(c),
-            ExprKind::Await(w) => {
-                if let ast::Wait::Task(c) = &**w {
-                    self.call(c);
-                }
-            }
-            ExprKind::Default(d) => {
-                if self.defaults.insert(*d)
-                    && let Some(x) = default_of(self.p, d)
-                {
-                    self.exprs.push(x);
-                }
-            }
-            _ => {}
-        }
-        self.exprs.extend(expr_children(e));
-    }
-
-    /// A call: its callee's body, once.
-    fn call(&mut self, c: &'p ast::Call) {
-        if let Callee::Fn(id) | Callee::Proc(id) | Callee::Task(id) = c.callee
-            && let Some(seen) = self.entered.get_mut(id.index())
-            && !*seen
-        {
-            *seen = true;
-            self.blocks.push(&self.p.callables[id.index()].body.block);
-        }
-    }
 }
