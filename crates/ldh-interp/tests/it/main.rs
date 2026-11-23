@@ -7,6 +7,7 @@ mod bg_pal;
 mod blit;
 mod bool_fixed_casts;
 mod canvas;
+mod canvas_shared;
 mod chain_writes;
 mod check_game;
 mod clear;

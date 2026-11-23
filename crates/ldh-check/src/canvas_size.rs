@@ -9,10 +9,14 @@
 //!   the 256 one background map addresses). A scene names a canvas where
 //!   its start or code, an actor it can hold (held.rs's capacity, ldh-ir
 //!   spawns.rs), or a callable or default any of those reaches names the
-//!   canvas. The other tiles counted here are the other canvases the scene
-//!   names, each its own tiles with no dedup; a tileset's, a picture's and
-//!   a font's come from their art after dedup, which the checker does not
-//!   read, so `ldh budget --vram` counts those;
+//!   canvas, spelling its name in any position (04 Revision 1661): a
+//!   canvas reached only through a handle is not named there, and a
+//!   canvas whose handle flows (program state, 04 Revision 1660) is
+//!   counted in every scene that names it. The other tiles counted here
+//!   are the other canvases the scene names, each its own tiles with no
+//!   dedup; a tileset's, a picture's and a font's come from their art
+//!   after dedup, which the checker does not read, so `ldh budget --vram`
+//!   counts those;
 //! - for a `saved` canvas, more bytes, 16 a tile, than one save slot holds:
 //!   the stride `save_slots` gives, or with none the first bank less its
 //!   header (ldh-ir `sav::Layout::fixed_stride`). Not under `rom: 32k`,

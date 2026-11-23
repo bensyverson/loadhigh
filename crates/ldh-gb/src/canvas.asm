@@ -607,13 +607,18 @@ CanvasCutEnd::
 ; carry when the room the tick leaves holds no tile's entry, 16 + E: B
 ; less the group header H, the tick's charges so far and the backlog
 ; earlier ticks left (04 §7 ▸ Canvases, as the seamless stream set takes
-; it); never in a tick the display-off flush lands. Every register but BC
-; dies.
+; it); never in a tick the display-off flush lands: hTickOff, hCutPending
+; once a cut or a scene change has armed one, or hLcdOff once a full ring
+; has made the armed cut's VBlank turn the LCD off and clear hCutPending
+; mid-tick (review rv264 F2). Every register but BC dies.
 CvRoom:
 	ldh a, [hTickOff]
 	and a
 	ret nz
 	ldh a, [hCutPending]
+	and a
+	ret nz
+	ldh a, [hLcdOff]
 	and a
 	ret nz
 	ldh a, [hBacklog]

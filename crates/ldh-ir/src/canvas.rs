@@ -10,18 +10,22 @@
 //!   column of pixels is one run of bytes two apart (05-kernel-draw ▸ Cost:
 //!   `vline`), and the trickle's tile order is that numbering.
 //! - **Where it lives**: in the scene union, reset to ink 0 at each start
-//!   of its scene, when it is not `saved` and one scene alone names it;
-//!   otherwise with the `var`s, ink 0 from power-on. [`Naming`] is the
-//!   reading of "names" 04 Revision 1594 states: a scene's start and code,
-//!   the code of each kind it can hold, and every callable and default
-//!   those reach, solved once for all scenes; ldh-check's D-CANVAS-SIZE
-//!   reads the same one.
+//!   of its scene, when it is not `saved`, one scene alone names it, and
+//!   no handle to it flows (04 §7 ▸ Canvases, Revision 1660: every mention
+//!   of it in the program is the canvas argument of a canvas built-in or
+//!   field or of `blit`, [`handles::flowed`]); otherwise with the `var`s,
+//!   ink 0 from power-on. [`Naming`] is the reading of "names" 04
+//!   Revision 1594 states: a scene's start and code, the code of each
+//!   kind it can hold, and every callable and default those reach, solved
+//!   once for all scenes, any mention of the canvas's name counting;
+//!   ldh-check's D-CANVAS-SIZE reads the same one.
 //! - **The trace's `sum`** is [`sum`] of the buffer's bytes in order, on
 //!   both sides (06 ▸ Trace format ▸ Canvases in the trace).
 //! - **Its save record** is its buffer, tagged by its name and size
 //!   ([`save_tag`]), after the saved `var`s' records, canvases in
 //!   declaration order.
 
+pub mod handles;
 mod naming;
 
 use std::collections::HashSet;
@@ -44,7 +48,7 @@ pub struct Canvas {
     pub rows: u8,
     pub saved: bool,
     /// The scene whose state it is: the one scene that names it, when it
-    /// is not `saved`. None for program state.
+    /// is not `saved` and no handle to it flows. None for program state.
     pub scene: Option<SceneId>,
 }
 
@@ -117,11 +121,13 @@ pub fn canvases(p: &Program) -> CanvasSet {
     }
     let ids: HashSet<AssetId> = decls.iter().map(|d| d.0).collect();
     let naming = Naming::new(p, &ids);
+    let flowed = handles::flowed(p, &ids);
     let list = decls
         .into_iter()
         .map(|(asset, cols, rows, saved)| {
             let mut by = naming.scenes_naming(asset);
-            let scene = match (saved, by.next(), by.next()) {
+            let shared = saved || flowed.contains(&asset);
+            let scene = match (shared, by.next(), by.next()) {
                 (false, Some(s), None) => Some(s),
                 _ => None,
             };

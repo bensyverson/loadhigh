@@ -23,8 +23,9 @@
 //! - **A cut's body** ends with every dirty tile of the scene's canvases
 //!   copied with the display off (cut.rs).
 //! - **A scene start** puts its own canvases (not `saved`, named by it
-//!   alone) back to ink 0, and marks every tile of each canvas it names
-//!   dirty, so `pending` reads true in the start. The tick whose phase 5
+//!   alone, no handle to them flowing: ldh-ir canvas.rs; review rv264 F1)
+//!   back to ink 0, and marks every tile of each canvas it names dirty,
+//!   so `pending` reads true in the start. The tick whose phase 5
 //!   started it trickles none of them (`World::canvas_held`): they first
 //!   trickle in the scene's first tick, whole behind a plain start's
 //!   implicit cut, and in the room each tick leaves behind a `seamless`

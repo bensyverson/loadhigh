@@ -38,6 +38,32 @@ fn a_scenes_own_canvas_is_in_its_arm_and_a_saved_one_with_the_statics() {
     assert!(p.queue.is_some(), "a canvas's tiles go through the queue");
 }
 
+/// Review rv264 F1 (04 §7 ▸ Canvases, Revision 1660): a canvas one scene
+/// names whose handle is stored elsewhere is program state, with the
+/// statics, so another scene drawing it through the handle never writes
+/// that scene's arm; a canvas every mention of which is a built-in's
+/// direct argument stays in its arm.
+#[test]
+fn a_canvas_whose_handle_is_stored_is_with_the_statics() {
+    let p = lower_text(
+        "p",
+        "canvas pad 16x16\ncanvas mine 16x16\nvar h: canvas = mine\nscene A {\n  h = pad\n  plot(pad, 0, 0, 3)\n  wait 1\n  goto B\n}\nscene B {\n  fill(h, 2)\n  plot(mine, 5, 5, 1)\n  loop { yield }\n}\nstart A\n",
+    )
+    .unwrap();
+    let (pad, mine) = (&p.canvases[0], &p.canvases[1]);
+    assert_eq!((pad.scene, pad.named_by.as_slice()), (None, &[0][..]));
+    assert!(pad.buffer < p.memory.union_start, "{:#06x}", pad.buffer);
+    assert_eq!(mine.scene, None, "`var h: canvas = mine` stores it");
+    let q = lower_text(
+        "q",
+        "canvas pad 16x16\ncanvas mine 16x16\nscene A {\n  blit(pad, 0, 0)\n  plot(pad, 0, 0, 3)\n  wait 1\n  goto B\n}\nscene B {\n  plot(mine, 5, 5, 1)\n  loop { yield }\n}\nstart A\n",
+    )
+    .unwrap();
+    let (pad, mine) = (&q.canvases[0], &q.canvases[1]);
+    assert_eq!((pad.scene, mine.scene), (Some(0), Some(1)));
+    assert!(pad.buffer >= q.memory.union_start, "{:#06x}", pad.buffer);
+}
+
 #[test]
 fn the_built_ins_lower_to_canvas_ops_of_the_handle() {
     let p = lower_text(

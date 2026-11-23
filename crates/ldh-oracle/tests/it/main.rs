@@ -205,6 +205,7 @@ mod rv230_probes;
 mod rv233_fixes;
 mod rv255_probes;
 mod rv256_probes;
+mod rv264_probes;
 mod rv83a_probes;
 mod rv84b_probes;
 mod rv94_probes;

@@ -184,3 +184,64 @@ start S
         &ticks(6),
     );
 }
+
+/// The trickle counts what still waits from earlier ticks (04 §7 ▸
+/// Canvases, Revision 1624): a backlog from `allow tear` groups while a
+/// canvas is dirty. Review rv264 F4: red when CvRoom ignores hBacklog.
+#[test]
+fn the_trickle_waits_behind_a_torn_backlog() {
+    let long = "x".repeat(60);
+    let texts: String = (0..3)
+        .map(|r| format!("    text \"{long}\" at (0, {r})\n"))
+        .collect();
+    let src = format!(
+        "game G {{ target: dmg, edition: 1 }}
+canvas pad 64x32
+var p: bool = false
+scene S {{
+  wait 1
+  fill(pad, 2)
+  allow tear {{
+{texts}  }}
+  every frame {{ p = pad.pending }}
+  wait 1
+  plot(pad, 3, 3, 1)
+  allow tear {{
+{texts}  }}
+  loop {{ yield }}
+}}
+start S
+"
+    );
+    must_agree("canvas-backlog", &src, &ticks(16));
+}
+
+/// The trickle's cursor moves past each tile it lands, so a fill on a
+/// partly dirty canvas, the same ink again, and tiles dirtied mid-way
+/// land in tile order from the tile after the last (04 §7 ▸ Canvases).
+/// Review rv264 F4: red when the cursor stays at tile 0.
+#[test]
+fn the_trickles_cursor_moves_past_each_tile_it_lands() {
+    must_agree(
+        "canvas-cursor",
+        "game G { target: dmg, edition: 1 }
+canvas pad 64x64
+scene S {
+  wait 2
+  hline(pad, 0, 63, 3, 2)
+  vline(pad, 9, 0, 63, 2)
+  fill(pad, 0)
+  wait 1
+  fill(pad, 2)
+  wait 1
+  fill(pad, 2)
+  plot(pad, 0, 0, 2)
+  plot(pad, 1, 0, 1)
+  fill(pad, 2)
+  loop { yield }
+}
+start S
+",
+        &ticks(16),
+    );
+}

@@ -4,9 +4,9 @@
 //! [`ldh_ir::canvas`]'s, the reading the interpreter takes too. Here:
 //!
 //! - **Where each lives**: a canvas a scene owns (not `saved`, named by
-//!   that scene alone) in its scene's arm of the union, page-aligned
-//!   (memory.rs ▸ union); any other with the statics, as a `var`
-//!   (statics.rs). Each is its buffer (`wCanvas_<name>`) and its dirty
+//!   that scene alone, no handle to it flowing: 04 Revision 1660) in its
+//!   scene's arm of the union, page-aligned (memory.rs ▸ union); any
+//!   other with the statics, as a `var` (statics.rs). Each is its buffer (`wCanvas_<name>`) and its dirty
 //!   bits followed by the trickle's cursor (`wCanvasDirty_<name>`).
 //! - **A canvas value** is its index among the program's canvases in
 //!   declaration order, a `u8` the trace leaves out, as a picture's is.
