@@ -59,6 +59,15 @@ def main() -> int:
                         if bad < 10:
                             print("DIFF", ratio, detune, two, n, ref, mod)
     print(f"{checked} cases against the float reference ({errors} refusals), differences: {bad}")
+    for slice_len in records.SLICES[:-1]:           # the audition's short slices, on the grid every note repeats at
+        for inst in (pad, make_data.PLUCK16, fm.PRESETS["bell"]):
+            for n in range(records.NOTE_LO, records.NOTE_HI + 1):
+                ref = outcome(lambda: records.reference_records(inst, n, (0,), slice_len))
+                mod = outcome(lambda: records.model_records(inst, n, (0,), table, slice_len))
+                bad += ref != mod
+                if ref != mod and bad < 10:
+                    print("DIFF slice", slice_len, inst.name, n, ref, mod)
+    print(f"short slices checked, differences so far: {bad}")
     for inst in (pad, make_data.PLUCK16, fm.PRESETS["lead"], fm.PRESETS["bell"]):
         hold, total = records.lengths(inst)
         assert hold % 16 == 0 and total % 16 == 0 and hold < total, (inst.name, hold, total)

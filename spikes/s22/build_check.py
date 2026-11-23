@@ -35,11 +35,11 @@ def csv(data: bytes) -> str:
     return ",".join(str(b) for b in data)
 
 
-def device(inst: fm.Instrument, tonic: int, offsets: tuple[int, ...]) -> list[bytes] | int:
+def device(inst: fm.Instrument, tonic: int, offsets: tuple[int, ...], slice_len: int = records.SLICE, preview: bool = False) -> list[bytes] | int:
     """The ROM's answer: the records, or its error code."""
     offs = bytes(o & 0xFF for o in offsets).ljust(3, b"\0")
     gb("write", f"wBPatch={csv(records.patch_bytes(inst))}", f"wBTonic={tonic - records.NOTE_LO}", f"wBNotes={len(offsets)}",
-       f"wBOffs={csv(offs)}", "wBDone=0", "wBGo=1")
+       f"wBOffs={csv(offs)}", f"wBSlice={slice_len & 255},{slice_len >> 8}", f"wBPreview={int(preview)}", "wBDone=0", "wBGo=1")
     run = gb("run", "--until", "[wBDone]", "--frames", "60")
     if not re.search(r"^stop predicate", run.stdout, re.M):
         raise RuntimeError("the builder did not finish: " + run.stdout.strip().splitlines()[0])
@@ -48,13 +48,17 @@ def device(inst: fm.Instrument, tonic: int, offsets: tuple[int, ...]) -> list[by
         return err
     rows = gb("view", "memory", "wBRecs", str(records.RECORD_LEN * len(offsets))).stdout
     data = bytes(int(h, 16) for line in rows.splitlines() if line.startswith("  $") for h in line.split()[1:])
+    rows = gb("view", "memory", "wContour", str(records.CONTOUR_STEPS)).stdout
+    contour = bytes(int(h, 16) for line in rows.splitlines() if line.startswith("  $") for h in line.split()[1:])
+    if contour != records.contour(inst.voices[0].amp):
+        return "contour"
     data = data[:records.RECORD_LEN * len(offsets)]
     return [data[i:i + records.RECORD_LEN] for i in range(0, len(data), records.RECORD_LEN)]
 
 
-def model(inst, tonic, offsets, table):
+def model(inst, tonic, offsets, table, slice_len=records.SLICE):
     try:
-        return records.model_records(inst, tonic, offsets, table)
+        return records.model_records(inst, tonic, offsets, table, slice_len)
     except records.BuildError as e:
         return e.code
 
@@ -68,7 +72,7 @@ def random_case(rng: random.Random):
     inst = fm.Instrument("r", tuple(voices), 600)
     tonic = rng.randrange(records.NOTE_LO, records.NOTE_HI - 12)
     offsets = tuple(rng.randrange(-14, 20) for _ in range(rng.randrange(1, 4)))
-    return inst, tonic, offsets
+    return inst, tonic, offsets, rng.choice((records.SLICE, records.SLICE, 256, 1024))
 
 
 def edge_cases():
@@ -76,7 +80,13 @@ def edge_cases():
     def inst(ratio=(1, 1), detunes=(0,), amp=fm.Env(40, 800, 100, 600), idx=fm.Env(1, 300, 50, 200)):
         return fm.Instrument("e", tuple(fm.Voice(ratio, 90, amp, idx, d) for d in detunes), 600)
 
-    out = [("C1 detuned pair", inst(detunes=(-6, 6)), 24, (0, 7, 12)),
+    pad = fm.stretched(fm.PRESETS["pad"], make_data.STRETCH)
+    out = [("audition pad C4 triad", pad, 60, (0, 4, 7), 256),
+           ("audition pluck16 C2", make_data.PLUCK16, 36, (0,), 256),
+           ("audition bell 2 notes", fm.PRESETS["bell"], 60, (0, 7), 256),
+           ("C4 triad, 256 slice", inst(ratio=(2, 1), detunes=(-6, 6)), 60, (0, 4, 7), 256),
+           ("C1 triad, 256 slice", inst(detunes=(-6, 6)), 24, (0, 7, 12), 256),
+           ("C1 detuned pair", inst(detunes=(-6, 6)), 24, (0, 7, 12)),
            ("C1 sharp, flat 12", inst(detunes=(12, -12)), 24, (0,)),
            ("top note", inst(), records.NOTE_HI, (0, -12)),
            ("top note, 2:1", inst(ratio=(2, 1)), records.NOTE_HI - 12, (0, 12)),
@@ -100,18 +110,21 @@ def main(argv: list[str]) -> int:
         return 3
     table = records.note_table()
     pad = fm.stretched(fm.PRESETS["pad"], make_data.STRETCH)
-    cases = [(f"{name} chord", inst, 60, (0, 4, 7)) for name, inst in (("pad", pad), ("pluck16", make_data.PLUCK16))]
+    cases = [(f"{name} chord", inst, 60, (0, 4, 7), records.SLICE) for name, inst in (("pad", pad), ("pluck16", make_data.PLUCK16))]
     cases += edge_cases()
     rng = random.Random(23)
     cases += [(f"random {i}", *random_case(rng)) for i in range(n_random)]
+    cases = [(c[0], *c[1:4], c[4] if len(c) > 4 else records.SLICE) for c in cases]
     bad = 0
-    for label, inst, tonic, offsets in cases:
-        want, got = model(inst, tonic, offsets, table), device(inst, tonic, offsets)
+    for label, inst, tonic, offsets, slice_len in cases:
+        preview = label.startswith("audition")      # the timbre preview: settled envelopes in the records, the real ADSR in the contour
+        want = model(records.preview_patch(inst) if preview else inst, tonic, offsets, table, slice_len)
+        got = device(inst, tonic, offsets, slice_len, preview)
         if want != got:
             bad += 1
-            print(f"DIFF {label}: tonic {tonic} offsets {offsets}: model {want if isinstance(want, int) else 'records'}, "
-                  f"device {got if isinstance(got, int) else 'records'}")
-            if not isinstance(want, int) and not isinstance(got, int):
+            print(f"DIFF {label}: tonic {tonic} offsets {offsets} slice {slice_len}: model {want if isinstance(want, int) else 'records'}, "
+                  f"device {got if isinstance(got, (int, str)) else 'records'}")
+            if isinstance(want, list) and isinstance(got, list):
                 for a, b in zip(want, got):
                     print("  model ", a.hex(), "\n  device", b.hex())
     for name, files in (("pad", "include"), ("pluck16", "../../local/s22/pluck16/include")):

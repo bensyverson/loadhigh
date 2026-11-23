@@ -368,11 +368,13 @@ BarBlock:
     adc a, 0
     ld [wBarTick + 1], a
 .cell:
+    ld hl, wBarStep
     ld a, [wBarTick]
-    sub a, LOW(BAR_STEP)
+    sub a, [hl]
     ld e, a
+    inc hl
     ld a, [wBarTick + 1]
-    sbc a, HIGH(BAR_STEP)
+    sbc a, [hl]
     ret c
     ld [wBarTick + 1], a
     ld a, e

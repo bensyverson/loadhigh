@@ -30,7 +30,8 @@
 ;             (RunSlices slices then the tail), 4 an off-grid tail jump at
 ;             RunCut blocks, 5 a cut before the prefix ends at RunCut blocks,
 ;             6 a chord change at RunCut blocks (RunStep2's pitch)
-;             7 the halt-paced stream (halt.asm); 8 the record builder's test (S23): wait for wBGo, build wBRecs from wBPatch
+;             7 the halt-paced stream (halt.asm); 8 the record builder's test (S23): wait for wBGo, build wBRecs from wBPatch; 9 the same, then bake them (run with RunPeak 0);
+;             10 the audition: the same, then play the slot looped with the wave volume stepping through the patch's amp ADSR (wContour)
 ;   RunShare  the bake's budget a frame (0 = flat out)
 ;   RunSlices loop slices a note plays before its tail
 ;   RunCut    the block a scripted note acts on
@@ -94,7 +95,7 @@ DEF BAR_CELLS  EQU 16
 
 INCLUDE "chord.inc"
 
-DEF BAR_STEP   EQU CHORD_TOTAL * 2 / BAR_CELLS   ; samples a bar cell spans (both passes)
+DEF BAR_STEP   EQU CHORD_TOTAL * 2 / BAR_CELLS   ; samples a bar cell spans (both passes), for the ROM's chord; wBarStep holds the run's
 
 SECTION "Restart vectors", ROM0[$0000]
     ds $40, $FF
@@ -231,6 +232,11 @@ wSettle:     ds 2               ; the sample every envelope has reached its sust
 wScalePtr:   ds 2               ; the scaling table's next entry (phase 4)
 wScaleBase:  ds 2               ; ScaleTable + the peak: the entry of a sum of 0
 wBarTick:    ds 2
+wBarStep:    ds 2               ; samples a bar cell spans (both passes)
+wBakeSrc::   ds 1               ; 0: the ROM's chord (ChordCases, CHORD_*); 1: the records the builder made (wBRecs)
+wBakeHash:   ds 2
+wHdrPtr:     ds 2               ; where the packed header's 16 bytes are copied from
+wHdrBuf:     ds 16              ; the header of a built chord
 wBarDirty:   ds 1
 wRowDirty:   ds 1
 wSongDue:    ds 1
@@ -902,7 +908,12 @@ ENDM
 
 ; The chord's three records into the six voices.
 LoadChord:
+    ld a, [wBakeSrc]
+    or a
     ld hl, ChordCases
+    jr z, .src
+    ld hl, wBRecs
+.src:
     ld a, l
     ld [wRec], a
     ld a, h
@@ -2006,10 +2017,29 @@ SECTION "Bake", ROM0
 ; wNext + CHORD_STORED must stay before the directory.
 BakeBegin:
     call FormatArena
+    ld a, [wBakeSrc]
+    or a
+    jr nz, .built
     ld a, (CHORD_STORED & $FF)
     ld [wElen], a
     ld a, (CHORD_STORED >> 8)
     ld [wElen + 1], a
+    ld a, LOW(BAR_STEP)
+    ld [wBarStep], a
+    ld a, HIGH(BAR_STEP)
+    ld [wBarStep + 1], a
+    ld a, (CHORD_HASH & $FF)
+    ld [wBakeHash], a
+    ld a, (CHORD_HASH >> 8)
+    ld [wBakeHash + 1], a
+    ld a, LOW(ChordHeader)
+    ld [wHdrPtr], a
+    ld a, HIGH(ChordHeader)
+    ld [wHdrPtr + 1], a
+    jr .sized
+.built:                         ; the builder's records: the slot is the 16-byte header and total / 2 bytes
+    call BuiltGeometry
+.sized:
     ld a, [wNext]
     ld e, a
     ld a, [wNext + 1]
@@ -2031,9 +2061,9 @@ BakeBegin:
     ld [wEoff], a
     ld a, [wNext + 1]
     ld [wEoff + 1], a
-    ld a, (CHORD_HASH & $FF)
+    ld a, [wBakeHash]
     ld [wEhash], a
-    ld a, (CHORD_HASH >> 8)
+    ld a, [wBakeHash + 1]
     ld [wEhash + 1], a
     xor a
     ld [wEsum], a
@@ -2049,7 +2079,10 @@ BakeBegin:
     ld a, [wEoff + 1]
     ld h, a
     call SramAddr
-    ld de, ChordHeader
+    ld a, [wHdrPtr]
+    ld e, a
+    ld a, [wHdrPtr + 1]
+    ld d, a
     ld b, PAYLOAD
     xor a
     ld [wCsum], a
@@ -2091,6 +2124,15 @@ BakeBegin:
     ld [wNotes], a
     ld a, [RunVoice2]
     ld [wTwo], a
+    ld a, [wBakeSrc]
+    or a
+    jr z, .chordSet
+    ld a, [wBNotes]             ; a built chord: its own note and voice count
+    ld [wNotes], a
+    ld a, [wBPatch]
+    dec a
+    ld [wTwo], a
+.chordSet:
     ld a, [RunCtrl]
     ld [wCtrl], a
     ld b, a
@@ -2596,7 +2638,10 @@ BarSample:
     ld e, a
     ld a, [wBarTick + 1]
     ld d, a
-    ld hl, BAR_STEP
+    ld a, [wBarStep]
+    ld l, a
+    ld a, [wBarStep + 1]
+    ld h, a
     ld a, e
     sub a, l
     ld a, d
@@ -2604,10 +2649,10 @@ BarSample:
     ret c
     ; one cell more
     ld a, [wBarTick]
-    sub LOW(BAR_STEP)
+    sub a, l
     ld [wBarTick], a
     ld a, [wBarTick + 1]
-    sbc a, HIGH(BAR_STEP)
+    sbc a, h
     ld [wBarTick + 1], a
     ld a, [wBar]
     cp BAR_CELLS
@@ -3206,6 +3251,10 @@ BakeLoop:
     ld a, [wMode]
     cp 1
     jr z, IdleLoop
+    cp 9
+    jr z, IdleLoop
+    cp 10
+    jp z, HaltPlay
     jp PlayMode
 
 ; Z when B is held. The button group is selected for the read and deselected after.
@@ -3428,7 +3477,11 @@ Start:
     ldh [rNR32], a
     xor a
     ldh [rNR30], a
+    ld a, [RunSong]             ; the pulse only has a voice for the song; with none it is off (a DAC off also ends the
+    and 1                       ; boot ROM's chime, which would otherwise sound on, a steady tone, under the wave voice)
+    jr z, .pulseVol
     ld a, $A2
+.pulseVol:
     ldh [rNR12], a
     ld a, $80
     ldh [rNR42], a
@@ -3442,6 +3495,7 @@ Start:
     ld [wNoteDone], a
     ld [wBakeDone], a
     ld [wCancelled], a
+    ld [wBakeSrc], a
     ld [wPhase], a
     ld [wVB], a
     ld [wSongPos], a
@@ -3460,6 +3514,10 @@ Start:
     ld a, [wMode]
     cp 8
     jp z, BuildMode             ; S23's record builder test (include/records.asm)
+    cp 9
+    jp z, BakeBuiltMode         ; bake the builder's records (include/records.asm)
+    cp 10
+    jp z, BakeBuiltMode         ; the audition: the same, then play the slot with the placeholder envelope
     cp 1
     jp c, IdleLoop
     cp 2

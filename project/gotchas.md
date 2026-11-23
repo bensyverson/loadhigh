@@ -360,3 +360,7 @@ In `spikes/s22`'s hand-written asm, `Div16` uses B and C as scratch, so a sign o
 ## 2026-11-22 — SRAM packing lost the last partial block until a payload that was not a whole number of 16-byte blocks was baked
 
 `PackFlush` wrote only whole 16-byte blocks. The pad's 17,792 samples are exactly 556 of them, so the bug was invisible until the pluck chord (5,560 bytes, 347.5 blocks) came back with its last 8 bytes erased (level 15). Test a new chord whose length is not a round number, not only the shipped one; fixed in `.packDone` (S22, `project/2026-11-22-spike-s22-bake-speed.md` ▸ Seventh pass).
+
+## 2026-11-22 — A recording from `--from boot` carries the boot ROM's chime on square 1 as a steady tone
+
+The DMG boot ROM's "ding" is square 1, and a ROM that rewrites NR12 on the running channel (S22's init, `$A2`) leaves it sounding at a constant volume forever: every WAV from S22's ROM had a steady 1 kHz-ish tone under it (the audition clips, until Ben heard it; a per-channel `gbcli run --wav PATH --channels each` showed it on square1 with a constant RMS 530 in what should be silence). Write NR12 = 0 (DAC off) when the pulse has no job, and split a suspicious WAV by channel before judging it. Related: `RunSong` defaults to 1, which plays S21's pulse and noise melody; an audio test sets `RunSong=$00`.
