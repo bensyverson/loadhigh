@@ -337,8 +337,8 @@ NextNote:
     ld a, [hl]
     jp NoteGo
 
-; Every 4 blocks (128 samples): the audition (wContourOn 1) takes the wave volume to the next step of wContour and ends after the
-; last; a baked chord's play (2) only counts to wExitAt. The end asks the stream for a "note" 3, which returns to the UI.
+; Every 4 blocks (128 samples): the audition (wContourOn 1) takes the wave volume to the next step of wContour (holding at the first
+; sustain step while A is down) and ends after the last; a baked chord's play (2) only counts to wExitAt. The end asks the stream for a "note" 3, which returns to the UI.
 ContourTick:
     ld a, [wContourDiv]
     inc a
@@ -351,6 +351,32 @@ ContourTick:
     cp 2
     ld a, b
     jr z, .count
+    ld b, a
+    ld a, [wCad]
+    cp b
+    ld a, b
+    jr nz, .step
+    ld a, $10                   ; the first sustain step: the key's state decides. Held: stay here, and keep the loop going
+    ldh [rP1], a
+    ldh a, [rP1]
+    ldh a, [rP1]
+    ld b, a
+    ld a, $30
+    ldh [rP1], a
+    bit 0, b                    ; A pressed reads 0
+    jr nz, .keyUp
+    ld a, 255
+    ld [wSlices], a
+    ret
+.keyUp:
+    ld a, [wCg]                 ; let go: on to the release (past the sustain's remaining steps), or out if it is beyond the table
+    dec a
+    cp 127
+    jr c, .jump
+    ld a, 127
+.jump:
+    ld [wContourIdx], a
+.step:
     cp 127
     jr nc, .exit
     inc a

@@ -175,11 +175,15 @@ def main() -> int:
     k, _ = keys("A")
     gb(s, "run", "--frames", "200", "--keys", k)
     expect("patch after one audition", patch_bytes(s), before)
-    out = gb(s, "run", "--frames", "200", "--keys", k, "--audio-log", "--json")
+    # held through the sustain (the contour waits at its first step while A is down, then skips the sustain's remaining steps)
+    out = gb(s, "run", "--frames", "260", "--keys", "A@4 -A@120", "--audio-log", "--json")
     import json
     log = json.loads(out)["result"]["audio"]["log"]
     got = [e["value"] for e in log if e["addr"] == 0xFF1C][:128]
-    expect("second audition's envelope", got, list(records.contour(fm.stretched(fm.PRESETS["pad"], make_data.STRETCH).voices[0].amp)))
+    table = list(records.contour(fm.stretched(fm.PRESETS["pad"], make_data.STRETCH).voices[0].amp))
+    cad, cg = read(s, "[wCad]"), read(s, "[wCg]")
+    want = table[:cad + 1] + table[cg:]
+    expect("second audition's envelope", got[:len(want)], want)
     expect("patch after two auditions", patch_bytes(s), before)
     drive(s, "LEFT")                                           # VOICES 2 -> 1
     k, _ = keys("START")
@@ -214,6 +218,16 @@ def main() -> int:
     bake_play = first_write_delay(s, "START", 1500)
     expect("replay 1 starts like the bake's play", first_write_delay(s, "A", 300), bake_play)
     expect("replay 2 starts like the bake's play", first_write_delay(s, "A", 300), bake_play)
+    subprocess.run([GB, "sessions", "rm", s], cwd=ROOT, capture_output=True)
+
+    # 10: A held keeps the audition's note at its sustain; letting go plays the release and the UI comes back
+    s = boot("h")
+    gb(s, "run", "--frames", "220", "--keys", "A@4")
+    expect("held: still playing at the sustain", (read(s, "[wContourOn]"), read(s, "[wContourIdx]") == read(s, "[wCad]")), (1, True))
+    expect("held: the slices never run out", read(s, "[wSlices]"), 255)
+    gb(s, "run", "--frames", "260", "--keys", "-A@10")
+    expect("released: the UI is back", (read(s, "[wContourOn]"), read(s, "[wUiActive]"), screen(s)[0]), (0, 1, head("SOUND", 1)))
+    expect("released: no late slices", read(s, "[wLate]"), 0)
     subprocess.run([GB, "sessions", "rm", s], cwd=ROOT, capture_output=True)
 
     print("ok" if not bad else f"FAILED: {bad}")

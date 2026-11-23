@@ -27,6 +27,7 @@ GB = os.environ.get("LDH_GBCLI", os.path.join(ROOT, "..", "gbcli", "target-p9", 
 ROM = os.path.join(HERE, "build", "s22.gb")
 NR32 = 0xFF1C
 STEP_TICKS = 128 * (1 << 23) // 8192
+HOLD_UNTIL = 90                 # frames A is held (past the sustain's first step for the pad and the pluck)
 PLAY_FRAMES = 240               # the note's whole 2 s contour, and the silence after it
 
 
@@ -50,18 +51,21 @@ def audition(name: str, inst: fm.Instrument, tonic: int, offsets: tuple[int, ...
        f"wBOffs={csv(bytes(o & 255 for o in offsets).ljust(3, b'\0'))}", "wBSlice=0,1", "wBPreview=1", "wBakeDone=0", "wBGo=1")
     out = gb(session, "run", "--until", "[wBakeDone]", "--frames", "600")
     frames = int(re.search(r"budget frames=(\d+)", out).group(1))
-    run = ["run", "--frames", str(PLAY_FRAMES), "--audio-log", "--json"] + (["--wav", wav] if wav else [])
+    run = ["run", "--frames", str(PLAY_FRAMES), "--keys", f"A@1 -A@{HOLD_UNTIL}", "--audio-log", "--json"] + (["--wav", wav] if wav else [])
     log = json.loads(gb(session, *run))["result"]["audio"]["log"]
     vols = [(e["ticks"], e["value"]) for e in log if e["addr"] == NR32]
-    want = records.contour(inst.voices[0].amp)
+    table = list(records.contour(inst.voices[0].amp))
+    cad, cg = value(session, "[wCad]"), value(session, "[wCg]")
+    want = table[:cad + 1] + table[cg:]           # A held waits at the first sustain step; letting go skips the rest of the sustain
     got = [v for _, v in vols]
     gaps = [b[0] - a[0] for a, b in zip(vols, vols[1:])]
+    del gaps[cad]                                 # the held step's own gap is as long as the hold
     late = value(session, "[wLate]")
-    ok = (frames < 60 and len(got) == records.CONTOUR_STEPS and got == list(want)
+    ok = (frames < 60 and got == want
           and all(abs(g - STEP_TICKS) <= STEP_TICKS // 25 for g in gaps) and abs(sum(gaps) / len(gaps) - STEP_TICKS) <= STEP_TICKS // 200
           and late == 0)
     print(f"{name:10} bake {frames} frames; {len(got)} NR32 writes in {PLAY_FRAMES} frames, match the contour: "
-          f"{got == list(want)}; step {min(gaps)}..{max(gaps)} ticks (want {STEP_TICKS}); late slices {late}: {'ok' if ok else 'FAILED'}")
+          f"{got == want}; step {min(gaps)}..{max(gaps)} ticks (want {STEP_TICKS}); late slices {late}: {'ok' if ok else 'FAILED'}")
     subprocess.run([GB, "sessions", "rm", session], cwd=ROOT, capture_output=True)
     return ok
 
