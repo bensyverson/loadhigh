@@ -196,7 +196,9 @@ catalog! {
         "seed it with any other value, such as seeded 1",
         [("stream", "bag")],
         also "seed 0 never changes: the default stream at state 0 stays at 0",
-        [];
+        [],
+        also "{stream}.reseed({seed}) seeds 0, which never changes: a stream at state 0 stays at 0",
+        [("stream", "bag"), ("seed", "0")];
     RngUnseeded = "D-RNG-UNSEEDED", Always,
         "rng {stream} has no seed: a stream starts at the state it is seeded with",
         "write rng {stream} seeded 1, or seed it with any other value but 0",
@@ -692,6 +694,10 @@ catalog! {
         [("scene", "Race"), ("target", "scroll.x"), ("lines", "72..96"), ("first", "road"), ("first_line", "40"), ("second", "sway"), ("second_line", "41")],
         also "scene {scene} names band {band} twice, at :{first_line} and :{second_line}",
         [("scene", "Race"), ("band", "road"), ("first_line", "40"), ("second_line", "41")];
+    ShowBesideDouble = "D-SHOW-BESIDE-DOUBLE", Never,
+        "scene {scene} shows the show band {band} on its double map {map}: the two cannot share a scene",
+        "drop double from map {map}, or wipe by scrolling with a scroll.x or scroll.y band",
+        [("scene", "Floor"), ("band", "veil"), ("map", "level")];
     UnknownTarget = "D-UNKNOWN-TARGET", Sometimes,
         "{kind} {name}: {target} is not a target; nearest: {nearest}",
         "use a target name: {valid}",

@@ -8,7 +8,10 @@
 //! one target a value on the same line are D-RASTER-TARGET-TWICE: the
 //! picture would depend on which setting came first. One band named twice
 //! is the same code in its second wording, whatever its lines (review rv12
-//! L2).
+//! L2). A scene whose map is `double` may not show a `show` band,
+//! D-SHOW-BESIDE-DOUBLE (04 §7 ▸ The `show` target; rulings ▸
+//! Hundred-twenty-eighth round 3): a flip owns LCDC's map bit, which a
+//! blank line's write would have to carry.
 
 use std::collections::HashMap;
 
@@ -17,6 +20,7 @@ use ldh_syntax::ast::{ItemKind, Node};
 use ldh_syntax::{NodeKind, Parse, TokenKind};
 
 use crate::expr::parse_int;
+use crate::map_types::{Shown, listed_names};
 use crate::nearest::closest;
 use crate::program::CheckedProgram;
 use crate::ty::{IntTy, Ty};
@@ -60,11 +64,13 @@ pub(crate) fn indexed_holes<'s>(name: &'s str, written: &'s str) -> [(&'static s
 /// The raster diagnostics of every band and scene in the program.
 pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     let bands = bands(program.files);
+    let arrays = map_arrays(program.files);
     let mut out = targets(program.files);
     for parse in program.files {
         for scene in parse.file().items().filter(|i| i.kind == ItemKind::Scene) {
             let scene_name = scene.name().map_or("", |n| n.text);
             let label = format!("scene {scene_name}");
+            let double = double_map(program, &arrays, &scene);
             // Each setting that names a band: its name and line.
             let mut shown: Vec<(&str, u32)> = Vec::new();
             for setting in scene.raster_settings() {
@@ -83,6 +89,16 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                     continue;
                 }
                 let band = &bands[name.text];
+                if let (Some(map), "show") = (double, band.target.as_str()) {
+                    let d = Diagnostic::from_catalog(
+                        Code::ShowBesideDouble,
+                        span.clone(),
+                        &[("scene", scene_name), ("band", name.text), ("map", map)],
+                    )
+                    .expect("08's template, filled with its holes")
+                    .with_item(label.clone());
+                    out.push(d);
+                }
                 let clash = shown.iter().find_map(|(earlier, at)| {
                     let other = &bands[earlier];
                     (other.target == band.target)
@@ -109,6 +125,36 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                     out.push(d);
                 }
                 shown.push((name.text, line));
+            }
+        }
+    }
+    out
+}
+
+/// The first `double` map scene `scene` can show: its `map NAME`, or an
+/// element of its `map LETARRAY[i]`'s array. None where it shows none.
+fn double_map<'a>(
+    program: &CheckedProgram<'a>,
+    arrays: &HashMap<&'a str, Vec<&'a str>>,
+    scene: &ldh_syntax::ast::Item<'a>,
+) -> Option<&'a str> {
+    let doubles = &program.symbols.double_maps;
+    match crate::map_types::scene_shows(scene)? {
+        Shown::Map(m) => doubles.contains(m).then_some(m),
+        Shown::Element(a) => arrays.get(a)?.iter().copied().find(|m| doubles.contains(m)),
+    }
+}
+
+/// Every top-level `let` whose value is an array literal of bare names,
+/// by name: a scene's `map LETARRAY[i]` shows one of them.
+fn map_arrays(files: &[Parse]) -> HashMap<&str, Vec<&str>> {
+    let mut out = HashMap::new();
+    for parse in files {
+        for item in parse.file().items().filter(|i| i.kind == ItemKind::Const) {
+            let Some(name) = item.name() else { continue };
+            let names = item.binding().and_then(|b| b.init()).and_then(listed_names);
+            if let Some(names) = names {
+                out.entry(name.text).or_insert(names);
             }
         }
     }

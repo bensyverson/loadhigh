@@ -73,6 +73,11 @@ pub enum Device {
     Canvas,
 }
 
+/// A named stream's `bag.reseed(n)`, which sets its state: a built-in that
+/// writes the random device, as `rand` does, and is no global name (04 ▸
+/// 6, `rand` streams, Revision 1554).
+pub(crate) const RESEED: &str = "reseed";
+
 /// The state built-in `name` reads whatever its arguments, in the order
 /// its effects record them (local_calls.rs ▸ builtin). One list, so a
 /// top-level `let` that calls the built-in itself is judged as one that

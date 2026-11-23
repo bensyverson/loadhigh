@@ -15,6 +15,11 @@ pub enum DebugCheck {
     EnumRange { value: i64, members: usize },
     /// Integer or fixed-point `/` or `%` by zero (04 ▸ 6, integer `/`).
     DivisionByZero,
+    /// `bag.reseed(n)` with `n` 0 at run time (04 ▸ 6, `rand` streams,
+    /// Revision 1554): a stream at state 0 stays at 0. Like DivisionByZero,
+    /// the ROM goes on, its stream left at 0; a constant 0 is
+    /// D-RNG-SEED-ZERO.
+    SeedZero,
     /// A `+`, `-`, `*` or `/` (or a compound form), integer or fixed point,
     /// or an integer unary `-`, whose result its type does not hold (04 ▸ 6,
     /// Rounding; rulings ▸ Fifty-second round 1; questions 399 (a) and

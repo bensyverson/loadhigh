@@ -443,7 +443,8 @@ fn bare_value(ctx: &Context<'_, '_>, file: usize, c: &Call<'_>) -> bool {
 }
 
 pub(crate) fn is_proc_call(c: &Call<'_>) -> bool {
-    matches!(c.callee, Callee::User(Def::Proc)) || (c.callee == Callee::Builtin && c.name == "rand")
+    matches!(c.callee, Callee::User(Def::Proc))
+        || (c.callee == Callee::Builtin && matches!(c.name, "rand" | crate::effects::facts::RESEED))
 }
 
 /// D-TASK-WITHOUT-AWAIT and D-AWAIT-NOT-TASK.

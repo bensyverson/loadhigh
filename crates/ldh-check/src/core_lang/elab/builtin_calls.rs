@@ -69,7 +69,13 @@ impl<'a> Elab<'a, '_> {
     /// and 05 give). Each argument is still read, so its names resolve; a
     /// literal alone says nothing more.
     #[inline(never)]
-    fn arg_count(&mut self, origin: Origin, name: &str, takes: usize, args: &[&Expr<'a>]) -> Val {
+    pub(super) fn arg_count(
+        &mut self,
+        origin: Origin,
+        name: &str,
+        takes: usize,
+        args: &[&Expr<'a>],
+    ) -> Val {
         for a in args {
             // A chain's optional value is refused as any argument is.
             if let Val::Typed(x) = self.synth(a)
@@ -78,7 +84,10 @@ impl<'a> Elab<'a, '_> {
                 let _ = self.optional_result(x.origin, inner, &Site::argument("x", name));
             }
         }
-        let takes = format!("{takes} arguments");
+        let takes = match takes {
+            1 => "1 argument".to_owned(),
+            n => format!("{n} arguments"),
+        };
         let passes = args.len().to_string();
         let d = self.catalog(
             ldh_diag::Code::ArgCount,

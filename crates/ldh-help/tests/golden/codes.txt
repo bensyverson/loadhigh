@@ -122,6 +122,7 @@ ldh help <CODE> shows one code's page:
   D-TILE-AT-TILESETS               error    {call}({map}, …): {map} is a map of any tileset ({tilesets}); a tile kind needs one
   D-RASTER-TARGET                  error    raster {raster} {target}: a band moves scroll.x, scroll.y or show
   D-RASTER-TARGET-TWICE            error    scene {scene} gives {target} two values on lines {lines}: band {first} at :{first_line} and band {second} at :{second_line}
+  D-SHOW-BESIDE-DOUBLE             error    scene {scene} shows the show band {band} on its double map {map}: the two cannot share a scene
   D-UNKNOWN-TARGET                 error    {kind} {name}: {target} is not a target; nearest: {nearest}
   D-UNKNOWN-EDITION                error    game {name}: edition {edition} is not an edition this ldh builds
   D-TEXT-OUTSIDE-MAP               error    a text of {glyphs} glyphs from cell ({col}, {row}) runs outside the {target} tile map, whose last cell is ({lastcol}, {lastrow})

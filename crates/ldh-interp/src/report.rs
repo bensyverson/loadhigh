@@ -42,6 +42,7 @@ impl DebugCheck {
             DebugCheck::Narrowing(_) => "narrowing",
             DebugCheck::EnumRange { .. } => "enum_range",
             DebugCheck::DivisionByZero => "division_by_zero",
+            DebugCheck::SeedZero => "seed_zero",
             DebugCheck::Overflow { .. } => "overflow",
             DebugCheck::AbsOverflow(_) => "abs_overflow",
             DebugCheck::Bounds { .. } => "bounds",
@@ -88,6 +89,9 @@ impl fmt::Display for DebugCheck {
                 "{value} names no member of an enum of {members}, so the `as` stops"
             ),
             DebugCheck::DivisionByZero => f.write_str("division by zero"),
+            DebugCheck::SeedZero => {
+                f.write_str("`reseed` with a seed of 0, which would keep the stream at 0")
+            }
             DebugCheck::Overflow {
                 op,
                 ty,

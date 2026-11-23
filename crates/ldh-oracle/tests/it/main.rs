@@ -95,6 +95,7 @@ mod pong_tones;
 mod power_on_starts;
 mod proc_races_rom;
 mod rand_spans;
+mod reseed_rom;
 
 mod pool_args;
 mod px_arrays;

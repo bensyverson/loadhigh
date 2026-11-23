@@ -140,6 +140,21 @@ impl<'a> Exec<'_, 'a> {
             _ => Err(Unsupported::new("this built-in call", at).into()),
         }
     }
+    /// `stream.reseed(n)`: the named stream's state becomes `n`, a `u16`
+    /// (04 ▸ 6, `rand` streams, Revision 1554); 0 is the debug check
+    /// [`DebugCheck::SeedZero`], the stream left as it was.
+    pub(crate) fn reseed(&mut self, stream: ldh_ir::ast::RngId, n: i64, at: &str) -> R<()> {
+        // `world.rng` is the default stream, then the program's streams in
+        // id order (lib.rs ▸ Interp::new).
+        let s = self
+            .world
+            .rng
+            .get_mut(stream.index() + 1)
+            .ok_or_else(|| Unsupported::new("an rng stream with no state", at))?;
+        *s = ldh_tables::RandStream::new(n as u16).map_err(|_| DebugCheck::SeedZero)?;
+        Ok(())
+    }
+
     /// `pool.count` and `pool.first` of `pool`, a declared pool or a pool
     /// parameter's (the pool the caller passed): its live members, those
     /// spawned and not killed (an actor killed this tick reads as not

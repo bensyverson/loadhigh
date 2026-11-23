@@ -60,6 +60,7 @@ impl Builtin {
             Builtin::Cos => "cos",
             Builtin::Aim => "aim",
             Builtin::Rand(_) => "rand",
+            Builtin::Reseed(_) => "reseed",
             Builtin::Len => "len",
             Builtin::Any => "any",
             Builtin::All => "all",

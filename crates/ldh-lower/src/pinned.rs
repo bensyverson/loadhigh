@@ -51,7 +51,7 @@ pub(crate) fn effectful(p: &ast::Program, e: &ast::Expr, depth: u8) -> bool {
                 c.callee,
                 Callee::Proc(_)
                     | Callee::Task(_)
-                    | Callee::Builtin(ast::Builtin::Rand(_))
+                    | Callee::Builtin(ast::Builtin::Rand(_) | ast::Builtin::Reseed(_))
                     | Callee::Ring(ast::RingOp::Pop | ast::RingOp::Push | ast::RingOp::Clear)
             ) =>
         {

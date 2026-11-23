@@ -417,6 +417,11 @@ impl<'a> Exec<'_, 'a> {
                 }
                 Ok(Flow::Next)
             }
+            (Builtin::Reseed(stream), [Arg::Value(n)]) => {
+                let n = self.value(n, env, base)?.int(at)?;
+                self.reseed(stream, n, at)?;
+                Ok(Flow::Next)
+            }
             (Builtin::Canvas(op), args) => {
                 let mut vals = Vec::with_capacity(args.len());
                 for a in args {

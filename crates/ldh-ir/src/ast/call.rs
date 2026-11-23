@@ -85,6 +85,10 @@ pub enum Builtin {
     /// `bag.rand(a, b)` from the named stream `bag` (04 ▸ 6, `rand`
     /// streams).
     Rand(Option<RngId>),
+    /// `bag.reseed(n)`: sets the named stream `bag`'s state to `n`, a
+    /// `u16`, its one argument; a statement with no result (04 ▸ 6, `rand`
+    /// streams, Revision 1554).
+    Reseed(RngId),
     Len,
     Any,
     All,

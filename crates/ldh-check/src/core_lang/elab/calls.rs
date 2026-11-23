@@ -187,6 +187,10 @@ impl<'a> Elab<'a, '_> {
                     self.resolved(base.origin, res);
                     return self.stream_rand(c, n, want);
                 }
+                Res::Item(Def::Rng) if m.text == super::no_value::RESEED => {
+                    self.resolved(base.origin, res);
+                    return self.stream_reseed(c, n);
+                }
                 Res::Item(def @ (Def::Rng | Def::Raster | Def::Event)) => {
                     self.resolved(base.origin, res);
                     return self.no_member_call(c, n, def, m);

@@ -9,7 +9,7 @@ use super::{Forward, Step, Walker};
 use crate::arg_binding::param_for;
 use crate::builtins;
 use crate::effects::calls::{Call, Callee};
-use crate::effects::facts::{Device, Target, Waits, builtin_reads};
+use crate::effects::facts::{Device, RESEED, Target, Waits, builtin_reads};
 use crate::effects::site::{CallPos, Event, Site};
 use crate::effects::storage::Storage;
 use crate::effects::walk::id;
@@ -55,6 +55,11 @@ impl<'a> Walker<'_, 'a> {
         // (04 ▸ 6, `rand` streams).
         if member == "rand" && self.program.symbols.def(module) == Some(Def::Rng) {
             return Some(("rand", Callee::Builtin));
+        }
+        // And `bag.reseed(n)` sets its state, a write of the same device
+        // (04 ▸ 6, Revision 1554).
+        if member == RESEED && self.program.symbols.def(module) == Some(Def::Rng) {
+            return Some((RESEED, Callee::Builtin));
         }
         let (q, def) = self.program.symbols.std_member(module, member)?;
         Some(match def {
@@ -179,6 +184,7 @@ impl<'a> Walker<'_, 'a> {
             }
         }
         match name {
+            RESEED => self.write(Target::Device(Device::Random), at),
             // A record constructor or a union variant (names.rs ▸
             // callee_of): a value.
             _ if !builtins::CALLABLES.contains(&name) => {}
