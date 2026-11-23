@@ -57,6 +57,7 @@ wBOut:      ds 2
 wBIn:       ds 2
 wBQ:        ds 2
 wBMod:      ds 2
+wBSave:     ds 37               ; the patch as the UI had it: the builder edits wBPatch in place (a one-voice copy, the preview's envelopes)
 wContour::  ds 128              ; the placeholder envelope: NR32 for each 128 samples (see BuildContour)
 wCa:        ds 1
 wCd:        ds 1
@@ -70,8 +71,9 @@ wCRr:       ds 2
 wCi:        ds 1
 wCL:        ds 2
 
-SECTION "BuildMode", ROM0
-; The test mode: wait for wBGo, build in the builder's bank, say so, wait again.
+SECTION "BuilderModes", ROMX, BANK[B_BANK]
+; The test mode (RunMode 8): wait for wBGo, build in this bank, say so, wait again. (These modes sit in the builder's bank, behind
+; the trampolines in UiStubs, to spare ROM0.)
 BuildMode:
     xor a
     ld [wBGo], a
@@ -85,11 +87,7 @@ BuildMode:
     xor a
     ld [wBGo], a
     ld [wBDone], a
-    ld a, B_BANK
-    ld [BROMB], a
     call BuildRecords
-    ld a, 1
-    ld [BROMB], a
     ld a, 1
     ld [wBDone], a
     jr .wait
@@ -107,21 +105,65 @@ BakeBuiltMode:
     jr z, .wait
     xor a
     ld [wBGo], a
-    ld a, B_BANK
-    ld [BROMB], a
     call BuildRecords
-    ld a, 1
-    ld [BROMB], a
     ld a, [wBErr]
     or a
     jr nz, .fail
     ld a, 1
     ld [wBakeSrc], a
-    jp EnterBake
+    ld hl, EnterBake
+    jp ToBank1
 .fail:
     ld a, 1
     ld [wBDone], a
     jr .wait
+
+; Copies the 37 bytes of a patch, HL to DE.
+BCopyPatch:
+    ld b, 37
+.byte:
+    ld a, [hl+]
+    ld [de], a
+    inc de
+    dec b
+    jr nz, .byte
+    ret
+
+; A = 10 (the audition) or 12 (the full bake and play) in B: build for it, bake, and let the mode's flow play it.
+UiRun:
+    ld a, b
+    ld [wMode], a
+    xor a
+    ld [wBakeDone], a           ; each run is a fresh bake
+    ld [wCancelled], a
+    ld a, [wMode]
+    cp 10
+    ld hl, 256
+    ld a, 1
+    jr z, .set
+    ld hl, 8192
+    xor a
+.set:
+    ld [wBPreview], a
+    ld a, l
+    ld [wBSlice], a
+    ld a, h
+    ld [wBSlice + 1], a
+    ld hl, wBPatch              ; the builder edits the patch it is given: the user's survives in wBSave
+    ld de, wBSave
+    call BCopyPatch
+    call BuildRecords
+    ld hl, wBSave
+    ld de, wBPatch
+    call BCopyPatch
+    ld a, [wBErr]
+    ld [wUiErr], a
+    or a
+    jp nz, UiResume
+    ld a, 1
+    ld [wBakeSrc], a
+    ld hl, EnterBake
+    jp ToBank1
 
 ; The built chord's slot: its length (16 + total / 2), the bar's step (total / 8), a hash, and the packed header
 ; (LDP1, the loop's start, slice, total, the rate; the root's millihertz are not used by the player and stay 0).

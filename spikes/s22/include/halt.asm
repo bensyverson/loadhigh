@@ -46,6 +46,7 @@ wNoteDiv:    ds 1               ; blocks into the current group of 4
 wContourOn:  ds 1               ; 1: HaltTick steps the wave volume through wContour (mode 10, the audition)
 wContourDiv: ds 1               ; blocks into the current group of 4
 wContourIdx: ds 1               ; the step the wave volume is at
+wExitAt:     ds 1               ; mode 12: the step (of 128 samples) at which the baked chord has played out
 wLoopEndBank: ds 1              ; the SRAM bank the loop's end is in (the off-grid tail jump lands there)
 
 SECTION "HaltTables", ROM0
@@ -142,7 +143,33 @@ HaltPlay:
     ld [wContourOn], a
     ld a, [wMode]
     cp 10
+    jr z, .audition
+    cp 12
     jr nz, .noContour
+    ld a, 2                     ; 12: the baked chord plays once (a slice, then its tail) and the UI comes back
+    ld [wContourOn], a
+    ld a, 1
+    ld [wUiBaked], a            ; the slot is the full bake, and the patch has not changed since
+    ld a, 1
+    ld [wHaltSlices], a
+    ld a, [wTotal + 1]
+    cp 128
+    ld a, 255
+    jr nc, .exitSet
+    ld a, [wTotal + 1]
+    add a
+    ld b, a
+    ld a, [wTotal]
+    rlca
+    and 1
+    add b
+    add 4                       ; the tail's last steps
+    jr nc, .exitSet
+    ld a, 255
+.exitSet:
+    ld [wExitAt], a
+    jr .noContour
+.audition:
     ld a, 1
     ld [wContourOn], a
     ld a, [wContour]            ; the first step's volume before the note starts
@@ -279,8 +306,17 @@ AppTick:
 AppNone:
     ret
 
+; The audition or the baked chord is over: back to the UI.
+PlayExit:
+    xor a
+    ld [wStepNow], a
+    ld [wContourOn], a
+    jp ResumeOrIdle
+
 ; At a block boundary, the step clock asked for the next note.
 NextNote:
+    cp 3
+    jp z, PlayExit              ; the audition or the baked chord has played out
     cp 2
     jr nz, .step
     xor a                       ; a scripted chord change: RunStep2's pitch, the step clock untouched
@@ -301,7 +337,8 @@ NextNote:
     ld a, [hl]
     jp NoteGo
 
-; The audition's placeholder envelope: every 4 blocks (128 samples) the wave volume takes the next step of wContour.
+; Every 4 blocks (128 samples): the audition (wContourOn 1) takes the wave volume to the next step of wContour and ends after the
+; last; a baked chord's play (2) only counts to wExitAt. The end asks the stream for a "note" 3, which returns to the UI.
 ContourTick:
     ld a, [wContourDiv]
     inc a
@@ -309,8 +346,13 @@ ContourTick:
     ld [wContourDiv], a
     ret nz
     ld a, [wContourIdx]
+    ld b, a
+    ld a, [wContourOn]
+    cp 2
+    ld a, b
+    jr z, .count
     cp 127
-    ret nc                      ; the last step holds
+    jr nc, .exit
     inc a
     ld [wContourIdx], a
     push hl
@@ -323,6 +365,18 @@ ContourTick:
     ld a, [hl]
     ldh [rNR32], a
     pop hl
+    ret
+.count:
+    inc a
+    ld [wContourIdx], a
+    ld b, a
+    ld a, [wExitAt]
+    cp b
+    jr c, .exit
+    ret nz
+.exit:
+    ld a, 3
+    ld [wStepNow], a
     ret
 
 ; The scripted action's countdown, at a block boundary (A and B only; HL, DE, C are the stream's).
@@ -394,6 +448,9 @@ HaltTick:
 
 MACRO PROLOGUE
 Prologue\1:
+    xor a
+    ldh [rTAC], a              ; the timer off before the divider is reset below: a reset with the timer still on from the last play can tick it
+                               ; early (when the divider's selected bit is high), which moved every write 16 T and left a replay silent
     ld a, $80
     ldh [rNR30], a
     ld a, LOW(P\1_X)

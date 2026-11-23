@@ -155,15 +155,15 @@ SECTION "ChordCases", ROMX, BANK[1]
 ; The run's selection, in ROM so a patched ROM runs as `--patch` runs it here.
 
 SECTION "Config", ROM0
-RunMode::    db 1
+RunMode::    db 11              ; the prototype UI; tests pass their own mode
 RunShare::   db 0               ; the bake's budget a frame in DIV ticks of 256 T (200 is 73%); 0 = flat out (a modal bake)
-RunSlices::  db 1
+RunSlices::  db 255            ; the audition loops its 256-sample preview until its envelope ends
 RunCut::     db 0
 RunFade::    db 0
 RunStep2::   db 1
-RunSong::    db 1
-RunPitch::   db 0
-RunPat::     db 1
+RunSong::    db 0
+RunPitch::   db 2              ; the pitch step of 0 semitones
+RunPat::     db 0
 RunAct::     db 0
 RunCtrl::    db 16              ; samples between envelope steps: 1 is the model, 2/4/8/16 are lossy
 RunHead::    db 0               ; 1: pass 1 renders every block until the envelopes settle (else only the first 1,024 samples)
@@ -171,7 +171,7 @@ RunStride::  db 16              ; pass 1 renders one block in this many (1 = all
 RunVoice2::  db 1               ; 1: a note is two FM voices summed and halved; 0: the first alone, unhalved (the model's one-voice mix)
 RunNotes::   db 3               ; the chord's notes, 1..3 (each two FM voices); the others are silent
 RunKernel::  db 1               ; 1: the block kernel (Ctrl 16 only): 16 samples at a time, products from ROM rows
-RunPeak::    db 1               ; 1: the preset's peak (CHORD_PEAK) and no pass 1; 0: measure it
+RunPeak::    db 0               ; 1: the preset's peak (CHORD_PEAK) and no pass 1; 0: measure it
 
 ; ---------------------------------------------------------------------------
 ; The status block the harness reads.
@@ -2038,7 +2038,11 @@ BakeBegin:
     ld [wHdrPtr + 1], a
     jr .sized
 .built:                         ; the builder's records: the slot is the 16-byte header and total / 2 bytes
+    ld a, B_BANK
+    ld [ROMB], a
     call BuiltGeometry
+    ld a, 1
+    ld [ROMB], a
 .sized:
     ld a, [wNext]
     ld e, a
@@ -3183,6 +3187,18 @@ InitUi:
 SECTION "Modes", ROM0
 
 ; IE = VBlank only; wSliceLeft is the VBlank's.
+; The UI replays the baked chord without baking: the same state the bake leaves, then the mode's next act.
+PlayBaked:
+    xor a
+    ld [wUiMode], a
+    ld [wBar], a
+    ld a, 1
+    ld [wStatus], a
+    ld a, $01
+    ldh [rIE], a
+    ei
+    jr BakeFinished
+
 EnterBake:
     xor a
     ld [wUiMode], a
@@ -3248,12 +3264,15 @@ BakeLoop:
     or a
     jr z, BakeLoop
     ; the bake is done: the mode's next act
+BakeFinished:
     ld a, [wMode]
     cp 1
     jr z, IdleLoop
     cp 9
     jr z, IdleLoop
     cp 10
+    jp z, HaltPlay
+    cp 12
     jp z, HaltPlay
     jp PlayMode
 
@@ -3285,6 +3304,11 @@ BakeCancel:
     ld [wBarDirty], a
     halt                        ; the VBlank draws the emptied bar
     nop
+    ld a, [wMode]
+    cp 10
+    jp z, ResumeOrIdle          ; the UI's audition or full bake: back to the screen
+    cp 12
+    jp z, ResumeOrIdle
     jp IdleLoop
 
 IdleLoop:
@@ -3496,6 +3520,7 @@ Start:
     ld [wBakeDone], a
     ld [wCancelled], a
     ld [wBakeSrc], a
+    ld [wUiActive], a
     ld [wPhase], a
     ld [wVB], a
     ld [wSongPos], a
@@ -3513,11 +3538,15 @@ Start:
     call CopySongToWram
     ld a, [wMode]
     cp 8
-    jp z, BuildMode             ; S23's record builder test (include/records.asm)
+    ld hl, BuildMode            ; S23's record builder test (include/records.asm)
+    jp z, ToBank15
     cp 9
-    jp z, BakeBuiltMode         ; bake the builder's records (include/records.asm)
+    ld hl, BakeBuiltMode        ; bake the builder's records
+    jp z, ToBank15
     cp 10
-    jp z, BakeBuiltMode         ; the audition: the same, then play the slot with the placeholder envelope
+    jp z, ToBank15              ; the audition: the same, then play the slot with the placeholder envelope
+    cp 11
+    jp z, UiEntry               ; the prototype UI (include/ui.asm)
     cp 1
     jp c, IdleLoop
     cp 2
@@ -3534,3 +3563,5 @@ INCLUDE "halt.asm"
 INCLUDE "block.asm"
 
 INCLUDE "records.asm"
+
+INCLUDE "ui.asm"
