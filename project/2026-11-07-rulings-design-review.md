@@ -1310,3 +1310,14 @@ On [handoff 64](2026-11-20-handoff-64.md) ▸ Waiting on Ben.
 ## Hundred-twenty-seventh round: a saved text (2026-11-21, seventy-fourth session)
 
 1. **A saved text's record holds Unicode code points, a fixed two bytes each, 128 at most** (question 996 (a)): the count, then up to 128 scalars of the Basic Multilingual Plane (which holds Misaki's kana and kanji), the tag's type form spelling the capacity; the ROM maps its glyph numbers to code points through a per-build table on save and back on restore, a code point this build's fonts lack restoring as a blank, on both executors. Only a build-independent record keeps the `.sav` promise that a save restores across builds; the fixed width keeps the ROM's save and restore a plain loop, where UTF-8 would need decoding and is larger for Japanese, the case slots are sized for. (c)'s bound stays a later saving if WRAM runs short. Ben: "I'm good with the original (a)".
+
+## Hundred-twenty-eighth round: session 85's open calls (2026-11-22, eighty-fifth session)
+
+On [handoff 78](2026-11-22-handoff-78.md) ▸ For Ben. Ben, to the main thread's recommendation on each: "I agree".
+
+1. **A canvas's trickle follows text's `speed max`** (amends 04 Revision 1543, question 68's fixed share): the dirty tiles take whatever the tick's write budget leaves, as text's letters do since the Hundred-twenty-second round 10, rather than a fixed k a tick; `pending` then depends on the tick's other writes, which stays deterministic. A steady rate, a canvas `speed N`, waits until a game asks.
+2. **A constant `NAME.reseed(0)` is D-RNG-SEED-ZERO at check time**; a computed seed of 0 stays the interpreter-checked precondition (04 ▸ `rand` streams, Revision 1554).
+3. **`show` beside a `double` map gets a code of its own**, no fix: the message says the two cannot share a scene, the remedy offers dropping `double` or a wipe by scrolling. D-RASTER-TARGET's remedy does not fit, since `show` is a target.
+4. **A test's `sav` path may not be absolute; `..` is allowed** (amends 07 Revision 1536): an absolute path is refused at `ldh check`, since a test that passes on one machine only is no checked-in test; `..` lets games share a fixtures folder.
+5. **Edition 1's open leaves:** `6oQVhC` (the cell-16 streamer's tear flag) and `qMi1ZF` (a cell-16 `edits` map within the hardware map on both executors) count as edition 1, since both are about the executors agreeing; `VCOSu8` (a general `finally`) counts if the parts promise it for edition 1, to be read next; `MXR7Ww`, `KJpgLi`, `oKMkVI` and `OcJKf2` are follow-ups; `bUYajW` goes ahead with its gbcli change.
+6. **Handoff 77's calls stand:** the module name `std.framing`; task sharing's four calls (one shared body per task and trail; share at copy size × (sites − 1) ≥ 128; tasks holding `goto`, `kill`, `emit`, `spawn`, `suspend` or `cut` stay copied; no new flag or help text); and `bUYajW`'s gbcli commit is approved.
