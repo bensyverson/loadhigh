@@ -121,6 +121,9 @@ fn has_extension(path: &Path, extensions: &[&str]) -> bool {
 /// How long gbcli may take to exit once its stdin closes before it is
 /// killed: `serve` ends at EOF, its last request already answered.
 const EXIT_GRACE: Duration = Duration::from_secs(3);
+/// The first and the longest pause between checks for gbcli's exit.
+const EXIT_POLL_FIRST: Duration = Duration::from_micros(100);
+const EXIT_POLL_MAX: Duration = Duration::from_millis(10);
 /// How long a dead gbcli's stderr is waited on to explain its death; a
 /// grandchild may hold the pipe open past the child's exit.
 const STDERR_GRACE: Duration = Duration::from_millis(500);
@@ -330,11 +333,16 @@ impl Serve {
     fn end(&mut self) -> String {
         self.stdin = None;
         let until = Instant::now() + EXIT_GRACE;
+        // A healthy gbcli exits within a millisecond of its stdin closing,
+        // so the poll starts fine and backs off: a fixed 10 ms cost every
+        // drop that much.
+        let mut pause = EXIT_POLL_FIRST;
         loop {
             match self.child.try_wait() {
                 Ok(Some(status)) => return status.to_string(),
                 Ok(None) if Instant::now() < until => {
-                    std::thread::sleep(Duration::from_millis(10));
+                    std::thread::sleep(pause);
+                    pause = (pause * 2).min(EXIT_POLL_MAX);
                 }
                 Ok(None) => {
                     let _ = self.child.kill();

@@ -376,3 +376,7 @@ ldh-oracle's boundary k stops at tick k's `wTicks` write, but the ROM writes VRA
 ## 2026-11-22 — Design revision numbers are one counter across every part
 
 A "Revision N" is unique across all of project/design/*.md, not per file: 07's highest was 1366 while 1367 was already taken in five other parts, and handoffs' "free in 06 from 1451" read as per-file led three of session 84's agents to collide (kern84's 1464 with 08's, help84's 07 Revision 1367). Find the next free number with `grep -rhoE 'Revision [0-9]+' project/design | sort -t' ' -k2 -n | tail -1`, and give parallel agents disjoint ranges in their briefs.
+
+## 2026-11-23 — A gbcli worktree under loadhigh's `.claude/worktrees/` lints with loadhigh's clippy.toml
+
+clippy finds its configuration by walking up from the crate, and gbcli has no `clippy.toml`, so in a gbcli worktree placed under this repo `cargo clippy` applies loadhigh's (`disallowed_methods`: "core crates do no I/O") and fails on gbcli's build scripts. Lint it with `CLIPPY_CONF_DIR` pointing at a directory holding an empty `clippy.toml` (leaf `Z6QWCB`). Such a worktree also lacks gbcli's fetched corpus: symlink `tests/corpus/fetched` to the main checkout's (it is gitignored).

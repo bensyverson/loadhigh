@@ -379,3 +379,29 @@ fn prerelease_timing_rv83a_dropping_serve_does_not_wait_forever_on_its_child() {
         "the drop is still waiting after 5 s"
     );
 }
+
+/// The drop waits for gbcli's exit, not for a poll's tick: a gbcli that
+/// exits as soon as its stdin closes is reaped within a few milliseconds
+/// (a fixed 10 ms poll made every `Serve` drop cost 10 ms; the suite drops
+/// about 4,000).
+#[test]
+#[ignore = "pre-release: measures time, a drop's latency"]
+fn prerelease_timing_dropping_serve_returns_as_soon_as_gbcli_exits() {
+    let bin = fake_gbcli(
+        "prompt",
+        &version_answer(PROTOCOL_VERSION),
+        "exec cat >/dev/null",
+    );
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+    let mut drops: Vec<Duration> = (0..15)
+        .map(|_| {
+            let s = Serve::start(&bin, &dir, None).expect("version answered");
+            let t = std::time::Instant::now();
+            drop(s);
+            t.elapsed()
+        })
+        .collect();
+    drops.sort();
+    let median = drops[drops.len() / 2];
+    assert!(median < Duration::from_millis(4), "median drop {median:?}");
+}
