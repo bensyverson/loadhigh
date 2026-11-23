@@ -7,7 +7,9 @@
 //! `std/bands.ldh` those after it, and `std/reg.ldh` the one under
 //! 05-runtime-kernels.md ▸ The services, hardware layer and `std` side by
 //! side, `std/shmup.ldh` those under 05-kernel-shmup.md ▸ The kernel, and
-//! `std/draw.ldh` those under 05-kernel-draw.md ▸ The kernel,
+//! `std/draw.ldh` those under 05-kernel-draw.md ▸ The kernel, and
+//! `std/wipes.ldh` and `std/bigsprite.ldh` those under 05-kernel-rogue.md ▸
+//! `std.wipes` and `std.bigsprite`,
 //! each joined by one blank line. Editing either
 //! side alone fails here, so the part and the embedded source cannot drift.
 //!
@@ -20,6 +22,7 @@ const SEQUENCER: &str = include_str!("../../../../project/design/05-kernel-seque
 const KERNELS: &str = include_str!("../../../../project/design/05-runtime-kernels.md");
 const RACER: &str = include_str!("../../../../project/design/05-kernel-racer.md");
 const SHMUP: &str = include_str!("../../../../project/design/05-kernel-shmup.md");
+const ROGUE: &str = include_str!("../../../../project/design/05-kernel-rogue.md");
 const DRAW: &str = include_str!("../../../../project/design/05-kernel-draw.md");
 
 /// A Markdown heading's level, its count of leading `#`s; 0 for a line
@@ -172,6 +175,22 @@ fn std_draw_is_the_kernels_blocks() {
     assert_eq!(
         Module::Draw.source(),
         blocks_under(DRAW, &["## The kernel"])
+    );
+}
+
+#[test]
+fn std_wipes_is_the_roguelike_parts_blocks() {
+    assert_eq!(
+        Module::Wipes.source(),
+        blocks_under(ROGUE, &["### `std.wipes`"])
+    );
+}
+
+#[test]
+fn std_bigsprite_is_the_roguelike_parts_blocks() {
+    assert_eq!(
+        Module::Bigsprite.source(),
+        blocks_under(ROGUE, &["### `std.bigsprite`"])
     );
 }
 

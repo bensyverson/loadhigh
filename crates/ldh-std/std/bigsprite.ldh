@@ -1,0 +1,116 @@
+// std.bigsprite. A big sprite is an actor with no sprite of its own: its picture is drawn on
+// the background, over the map cells it stands on. Maps are `cell 16`, as std.grid's are.
+record Cell { x: i8, y: i8 }                 // std.grid's; `use std.grid { Cell }` in the module
+
+let CELL_SHIFT: u8 = 4                       // 16 px cells
+let NOWHERE: i8 = -128                       // a cell no box reaches
+
+protocol Big {
+  cell: Cell,                                // its top-left cell
+  let wide: u8, let tall: u8,                // its size in cells
+  art: picture,                              // the pose it shows: wide*16 by tall*16 pixels
+  shown: bool,                               // true while its picture is on the background
+}
+
+// ---- drawing ---------------------------------------------------------------------
+
+proc show(b: Big) {                          // draw it where it stands
+  paint(b)
+  b.shown = true
+}
+
+proc hide(b: Big, level: map) {              // put the map's own cells back
+  if !b.shown { return }
+  mend(level, b.cell, b.wide, b.tall, Cell(x: NOWHERE, y: NOWHERE))
+  b.shown = false
+}
+
+proc pose(b: Big, art: picture) {            // change its picture; same size
+  b.art = art
+  if b.shown { paint(b) }
+}
+
+proc move(b: Big, level: map, to: Cell) {    // step or jump to `to`, in one commit group
+  vacate(b, level, to)
+  settle(b, to)
+}
+
+proc vacate(b: Big, level: map, to: Cell) {  // first half of a move: mend the cells it will leave
+  if b.shown { mend(level, b.cell, b.wide, b.tall, to) }
+}
+
+proc settle(b: Big, to: Cell) {              // second half: stand on `to` and draw there
+  b.cell = to
+  b.pos = (cell_px(to.x), cell_px(to.y))
+  if b.shown { paint(b) }
+}
+
+proc paint(b: Big) {                         // the picture, at its cell's tiles (two tiles to a cell)
+  blit(b.art, (b.cell.x as u8) << 1, (b.cell.y as u8) << 1)
+}
+
+// ---- over ticks: for a picture too big for one tick's writes ------------------------
+
+task stride(who: Big?, level: map, to: Cell) {    // a move in two ticks: leave, then arrive
+  if let b = who { vacate(b, level, to) }
+  yield
+  if let b = who { settle(b, to) }
+}
+
+task vanish(who: Big?, level: map) {         // take it off the background a row a tick, top first
+  var row: i8 = 0
+  loop {
+    if let b = who {
+      if !b.shown || row >= (b.tall as i8) {
+        b.shown = false
+        return
+      }
+      mend(level, Cell(x: b.cell.x, y: b.cell.y + row), b.wide, 1, Cell(x: NOWHERE, y: NOWHERE))
+      row += 1
+    } else {
+      return
+    }
+    yield
+  }
+}
+
+proc mend(level: map, at: Cell, wide: u8, tall: u8, keep: Cell) {
+  var y = at.y                               // redraw each cell of the box at `at` that the
+  repeat tall {                              // same-sized box at `keep` does not cover
+    var x = at.x
+    repeat wide {
+      if !inside(Cell(x: x, y: y), keep, wide, tall) {
+        settile(level, x as i16, y as i16, tile_at(level, x as i16, y as i16))
+      }
+      x += 1
+    }
+    y += 1
+  }
+}
+
+// ---- queries ---------------------------------------------------------------------
+
+fn covers(b: Big, c: Cell) -> bool { return inside(c, b.cell, b.wide, b.tall) }
+
+fn part(b: Big, c: Cell) -> u8 {             // which of its cells `c` is, row by row from 0
+  let dx = ((c.x as i16) - (b.cell.x as i16)) as u8
+  let dy = ((c.y as i16) - (b.cell.y as i16)) as u8
+  return dy * b.wide + dx
+}
+
+fn fits(b: Big, level: map, to: Cell) -> bool {   // no solid map cell under the box at `to`
+  for dy in 0..b.tall {
+    for dx in 0..b.wide {
+      if props_at(level, (to.x as i16) + (dx as i16), (to.y as i16) + (dy as i16)).solid { return false }
+    }
+  }
+  return true
+}
+
+fn inside(c: Cell, at: Cell, wide: u8, tall: u8) -> bool {
+  let dx = (c.x as i16) - (at.x as i16)
+  let dy = (c.y as i16) - (at.y as i16)
+  return dx >= 0 && dx < (wide as i16) && dy >= 0 && dy < (tall as i16)
+}
+
+fn cell_px(n: i8) -> px { return ((n as i16) << CELL_SHIFT) as px }

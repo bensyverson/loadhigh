@@ -397,7 +397,9 @@ fn rv52_an_imported_records_literal_range_survives_shadow_mode() {
 
 /// Each embedded module, used alone, merges with no elaborator diagnostic
 /// (a diagnostic inside a module is a defect naming the module). grid's
-/// protocol walks are a known gap (core_elab_corpus.rs ▸ KNOWN).
+/// protocol walks are a known gap (core_elab_corpus.rs ▸ KNOWN), and so is
+/// bigsprite's `tile_at` through a bare `map` parameter in a module with no
+/// tileset (05-kernel-rogue.md Revision 1650).
 #[test]
 fn rv52_each_embedded_module_merges_without_a_diagnostic_defect() {
     for m in ldh_std::Module::ALL {
@@ -407,7 +409,10 @@ fn rv52_each_embedded_module_merges_without_a_diagnostic_defect() {
         for d in &p.defects {
             assert!(
                 d.contains("not yet elaborated: the name Pushable")
-                    || d.contains("not yet elaborated: the name Blocking"),
+                    || d.contains("not yet elaborated: the name Blocking")
+                    || (m == ldh_std::Module::Bigsprite
+                        && (d.contains("not yet elaborated: the result of tile_at")
+                            || d.contains("no type for parameter tile of settile"))),
                 "{}: {d}",
                 m.path()
             );

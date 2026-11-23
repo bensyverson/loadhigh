@@ -29,6 +29,29 @@ fn diagnostics(m: Module) -> Vec<(u32, String, String)> {
 #[test]
 fn every_module_checks_clean() {
     for m in Module::ALL {
+        if m == Module::Bigsprite {
+            continue;
+        }
         assert_eq!(diagnostics(m), [], "{}", m.path());
     }
+}
+
+/// `std.bigsprite` alone: the checker cannot type `tile_at` and `settile`
+/// through `mend`'s bare `map` parameter, with no tileset to read (a
+/// program with one tileset reports the same two when it `use`s the module,
+/// though the source inlined there checks clean). Exact, so fixing the
+/// checker fails this test and the allowance goes.
+#[test]
+fn std_bigsprite_has_only_the_two_known_checker_gaps() {
+    let got: Vec<(u32, String)> = diagnostics(Module::Bigsprite)
+        .into_iter()
+        .map(|(line, code, msg)| (line, format!("{code}: {msg}")))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (83, "D-CHECKER-GAP: the checker cannot type this yet: the result of tile_at".to_owned()),
+            (83, "D-CHECKER-GAP: the checker cannot type this yet: no type for parameter tile of settile".to_owned()),
+        ]
+    );
 }

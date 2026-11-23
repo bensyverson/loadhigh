@@ -47,11 +47,17 @@ pub enum Module {
     /// `std.draw`, marks, shapes, a flood fill and playful tools over a
     /// canvas's built-ins: 05-kernel-draw.md ▸ The kernel.
     Draw,
+    /// `std.wipes`, pattern tables for `show` bands: 05-kernel-rogue.md ▸
+    /// `std.wipes`.
+    Wipes,
+    /// `std.bigsprite`, an actor whose picture is background tiles:
+    /// 05-kernel-rogue.md ▸ `std.bigsprite`.
+    Bigsprite,
 }
 
 impl Module {
     /// Every embedded module, in a fixed order.
-    pub const ALL: [Module; 10] = [
+    pub const ALL: [Module; 12] = [
         Module::Platformer,
         Module::Sound,
         Module::Sequencer,
@@ -62,6 +68,8 @@ impl Module {
         Module::Shmup,
         Module::Framing,
         Module::Draw,
+        Module::Wipes,
+        Module::Bigsprite,
     ];
 
     /// The dotted path a `use` names, as `std.platformer`.
@@ -77,6 +85,8 @@ impl Module {
             Module::Shmup => "std.shmup",
             Module::Framing => "std.framing",
             Module::Draw => "std.draw",
+            Module::Wipes => "std.wipes",
+            Module::Bigsprite => "std.bigsprite",
         }
     }
 
@@ -94,6 +104,8 @@ impl Module {
             Module::Shmup => "shmup",
             Module::Framing => "framing",
             Module::Draw => "draw",
+            Module::Wipes => "wipes",
+            Module::Bigsprite => "bigsprite",
         }
     }
 
@@ -110,6 +122,8 @@ impl Module {
             Module::Shmup => "std/shmup.ldh",
             Module::Framing => "std/framing.ldh",
             Module::Draw => "std/draw.ldh",
+            Module::Wipes => "std/wipes.ldh",
+            Module::Bigsprite => "std/bigsprite.ldh",
         }
     }
 
@@ -128,6 +142,8 @@ impl Module {
             Module::Shmup => include_str!("../std/shmup.ldh"),
             Module::Framing => include_str!("../std/framing.ldh"),
             Module::Draw => include_str!("../std/draw.ldh"),
+            Module::Wipes => include_str!("../std/wipes.ldh"),
+            Module::Bigsprite => include_str!("../std/bigsprite.ldh"),
         }
     }
 

@@ -10,3 +10,5 @@ ldh help std <module> shows one module's members:
   std.shmup       Bullets, patterns, weapons and a shield
   std.framing     Where the camera goes: clamped, centered or trailing a target
   std.draw        Drawing on a canvas: marks, shapes, a flood fill and playful tools
+  std.wipes       Wipes: pattern tables for a `show` band, and the pace of a veil
+  std.bigsprite   A big sprite: an actor whose picture is background tiles
