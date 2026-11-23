@@ -13,6 +13,7 @@ mod rv240_probes;
 mod rv242_probes;
 mod rv245_probes;
 mod rv252_probes;
+mod rv258_probes;
 mod stray_conversions;
 mod stray_legal_edits;
 mod suggest_calls;
