@@ -459,7 +459,7 @@ impl Elab<'_, '_> {
             };
             let frames = frame_names(def);
             let Some(every) = every_token(def) else {
-                diags.push(catalog(
+                let d = catalog(
                     parse,
                     Code::AnimNoEvery,
                     anim.token,
@@ -468,7 +468,24 @@ impl Elab<'_, '_> {
                         ("sprite", name),
                         ("frames", &frames.join(", ")),
                     ],
-                ));
+                );
+                // The remedy's rate after the list: a rate is a choice, so a
+                // suggestion (diagnostics audit ▸ Part 1).
+                let close = def.tokens().find(|t| t.kind == TokenKind::RBrack);
+                let d = match close {
+                    Some(t) if !def.has_word("every") => {
+                        let n = max_every(frames.len()).clamp(1, 8);
+                        d.clone()
+                            .with_suggestion(
+                                parse.span(t.end(), t.end()),
+                                "",
+                                format!(" every {n}"),
+                            )
+                            .unwrap_or(d)
+                    }
+                    _ => d,
+                };
+                diags.push(d);
                 continue;
             };
             if rate(def).is_some() || every.kind != TokenKind::Int {

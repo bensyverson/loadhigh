@@ -132,14 +132,23 @@ pub(crate) fn check(cx: &Ctx<'_>) -> Vec<Diagnostic> {
                 continue;
             }
             let line = cx.line(s.origin).to_string();
-            out.push(
-                cx.diag(
+            let d = cx
+                .diag(
                     Code::SaveWithoutHas,
                     s.origin,
                     &[("slot", &n), ("scene", scene), ("line", &line)],
                 )
-                .with_item(u.label.clone()),
+                .with_item(u.label.clone());
+            // Restoring only a slot that holds a save: on a fresh cartridge
+            // the vars keep their starts, so a suggestion (diagnostics
+            // audit ▸ Part 1).
+            let d = ldh_check::insertion::enclosed(
+                d,
+                cx.parse(s.origin),
+                s.origin.span.start as usize,
+                &format!("if has_save({n})"),
             );
+            out.push(d);
         }
     }
     out

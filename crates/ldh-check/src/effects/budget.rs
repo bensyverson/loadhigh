@@ -139,6 +139,15 @@ impl<'a> Budget<'_, 'a> {
                 if sum + figures().group_header > figures().budget && !t.exempt && !self.reported {
                     self.reported = true;
                     let d = self.report(n, size);
+                    // Behind a cut the write lands with the screen off,
+                    // which a body that may wait can take: the screen then
+                    // blanks for it, so a suggestion (diagnostics audit ▸
+                    // Part 1).
+                    let d = if self.body.kind.may_wait() {
+                        crate::insertion::enclosed(d, self.body.parse, n.range().0, "cut")
+                    } else {
+                        d
+                    };
                     self.out.push(d);
                 }
                 Tick { sum, ..t }

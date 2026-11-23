@@ -209,7 +209,7 @@ impl<'a> Elab<'a, '_> {
         // An overlay is a top HUD's, and holds rows on the screen only.
         let overlay = hud > 0 && row < i64::from(screen.height_tiles);
         let d = match (drawn, overlay) {
-            (Drawn::Text | Drawn::RunOn { .. }, true) => d,
+            (Drawn::Text | Drawn::RunOn { .. }, true) => self.overlaid(d, &name, origin, row),
             (Drawn::Text, false) => {
                 d.with_remedy("move it into a declared row, or draw the text on bg")
             }
@@ -231,6 +231,46 @@ impl<'a> Elab<'a, '_> {
             }
         };
         Err(self.report(d))
+    }
+
+    /// `d` with the suggestion that appends ` overlay ROW` to scene
+    /// `scene`'s top HUD, where the draw at `origin` is the scene's own
+    /// code and the HUD has no overlay yet (a second is D-HUD-OVERLAY's):
+    /// the row then shows, over the map, so a suggestion (diagnostics
+    /// audit ▸ Part 1). A draw in an actor or a callable is judged for
+    /// every scene with its rows, so it takes none.
+    fn overlaid(
+        &self,
+        d: ldh_diag::Diagnostic,
+        scene: &str,
+        origin: Origin,
+        row: i64,
+    ) -> ldh_diag::Diagnostic {
+        let parse = &self.files[origin.file.0 as usize];
+        let at = origin.span.start as usize;
+        let Some(item) = parse.file().items().find(|i| {
+            let (start, end) = ldh_syntax::ast::Node::new(i.syntax(), i.source_text()).range();
+            i.kind == ldh_syntax::ast::ItemKind::Scene
+                && i.name().is_some_and(|n| n.text == scene)
+                && (start..end).contains(&at)
+        }) else {
+            return d;
+        };
+        let root = ldh_syntax::ast::Node::new(item.syntax(), item.source_text());
+        let hud = root.node.descendants().into_iter().find(|n| {
+            n.kind == ldh_syntax::NodeKind::HudDecl
+                && ldh_syntax::ast::Node::new(n, item.source_text()).has_word("top")
+        });
+        let Some(hud) = hud.map(|n| ldh_syntax::ast::Node::new(n, item.source_text())) else {
+            return d;
+        };
+        if hud.child(ldh_syntax::NodeKind::HudOverlay).is_some() {
+            return d;
+        }
+        let end = hud.range().1;
+        d.clone()
+            .with_suggestion(parse.span(end, end), "", format!(" overlay {row}"))
+            .unwrap_or(d)
     }
 }
 

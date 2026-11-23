@@ -418,7 +418,7 @@ catalog! {
         "write {first_short} or {second_short}",
         [("name", "step"), ("first", "std.grid.step"), ("second", "std.platformer.step"),
          ("first_short", "grid.step"), ("second_short", "platformer.step")];
-    TemplateHoleNotAddressable = "D-TEMPLATE-HOLE-NOT-ADDRESSABLE", Never,
+    TemplateHoleNotAddressable = "D-TEMPLATE-HOLE-NOT-ADDRESSABLE", Sometimes,
         "template stored in {place} has hole {{{expr}}}, which has no address",
         "let d = {expr} first",
         [("place", "msg"), ("expr", "atk * 2")];
@@ -434,7 +434,7 @@ catalog! {
         also "{hole} has the width {format}; a width is at most 255",
         [("hole", "{n:5000000000}"), ("format", "5000000000"),
          ("choices", "{n:3}, {n:03}, {n:+} or {n}")];
-    HoleRowUnnamed = "D-HOLE-ROW-UNNAMED", Never,
+    HoleRowUnnamed = "D-HOLE-ROW-UNNAMED", Always,
         "{hole} shows a {ty} by its name, but row {row} of {table} has no name",
         "write {{{expr} as {int}}}, or name every row of {table}",
         [("hole", "{r}"), ("ty", "cs.Row"), ("row", "1"), ("table", "cs"), ("expr", "r"),
@@ -495,7 +495,7 @@ catalog! {
         "{place} is in ROM",
         "copy the row into a record first",
         [("place", "foe_kinds.SLIME.hp")];
-    WritesExceedBudget = "D-WRITES-EXCEED-BUDGET", Never,
+    WritesExceedBudget = "D-WRITES-EXCEED-BUDGET", Sometimes,
         "{stmt} writes {bytes} bytes in {entries} entries, {bytes} + {entries} × {e} + {h} = {total} in one tick; the budget is {b} outside a cut",
         "wrap it in cut { }, declare the map double, or opt in with allow tear { }",
         [("stmt", "blit title_pic"), ("bytes", "360"), ("entries", "18"), ("e", "5"), ("h", "8"), ("total", "458"), ("b", "170")];
@@ -712,7 +712,7 @@ catalog! {
         "{form} shows a text of {glyphs} glyphs; a say or dialog shows at most {limit}",
         "shorten the text, or split it across two {form}s",
         [("form", "say"), ("glyphs", "129"), ("limit", "128")];
-    BlitOutsideMap = "D-BLIT-OUTSIDE-MAP", Never,
+    BlitOutsideMap = "D-BLIT-OUTSIDE-MAP", Sometimes,
         "picture {name} is {n} tiles {extent}; blitted from {axis} {value} it runs past the {target} tile map's last {axis}, {last}",
         "blit it from {axis} 0 to {max}, so its {n} tiles fit",
         [("name", "full"), ("n", "20"), ("extent", "wide"), ("axis", "column"), ("value", "13"),
@@ -720,7 +720,7 @@ catalog! {
         also "picture {name} is {n} tiles {extent}, more than the {target} tile map's {size}",
         [("name", "huge"), ("n", "33"), ("extent", "wide"), ("axis", "column"), ("target", "dmg"),
          ("size", "32"), ("max", "0")];
-    FixedRowUndeclared = "D-FIXED-ROW-UNDECLARED", Never,
+    FixedRowUndeclared = "D-FIXED-ROW-UNDECLARED", Sometimes,
         "{what} at row {row} is on the fixed layer, outside the rows scene {scene} declares ({rows}), so it never shows",
         "declare row {row} in the HUD's overlay, hud top {hud} overlay {row}, or draw the text on bg",
         [("what", "text"), ("row", "9"), ("scene", "Stage"), ("rows", "row 0"), ("hud", "1")];
@@ -753,7 +753,7 @@ catalog! {
         "{site} places {frame}, which is frame {n} of animtiles {anim}; only its base, {base}, is in video memory",
         "place the base {base}; it shows each frame in turn",
         [("site", "map level1's legend"), ("frame", "water2"), ("n", "2"), ("anim", "waves"), ("base", "water")];
-    AnimtilesUnequalLists = "D-ANIMTILES-UNEQUAL-LISTS", Never,
+    AnimtilesUnequalLists = "D-ANIMTILES-UNEQUAL-LISTS", Sometimes,
         "animtiles {name}: ({a_head}, …) has {a_n} frames and ({b_head}, …) has {b_n}; the lists step together, so each needs the same count",
         "write the common length out, (a, b, a, b, a, b) (c, d, e, c, d, e), or make them two declarations, which the compiler staggers",
         [("name", "cascade"), ("a_head", "falls_top"), ("a_n", "2"), ("b_head", "falls"), ("b_n", "3")];
@@ -790,7 +790,7 @@ catalog! {
         also "{stmt} in {owner} draws in variable font {font}, which waits, and a {kind} is a proc body, which never waits",
         [("stmt", "text \"Game over\""), ("owner", "the cut body in scene S"), ("font", "talk"),
          ("kind", "cut body"), ("name", "the drawing")];
-    VariableFontFixedOnly = "D-VARIABLE-FONT-FIXED-ONLY", Never,
+    VariableFontFixedOnly = "D-VARIABLE-FONT-FIXED-ONLY", Sometimes,
         "{stmt} is in {place}; {rule}, and {font} is variable",
         "draw it in a fixed font: font {fixed} fixed",
         [("stmt", "text \"LIVES\" at (1, 16)"), ("place", "hud bottom 2's rows"), ("rule", "HUD text takes a fixed font"), ("font", "talk"),
@@ -829,7 +829,7 @@ catalog! {
         "voices {name} in scene {scene} names no voice; {target} has {voices}",
         "name a voice listed, or write voices all",
         [("name", "pulse3"), ("scene", "Stage"), ("target", "dmg"), ("voices", "pulse1, pulse2, wave and noise")];
-    VoicesUndeclared = "D-VOICES-UNDECLARED", Never,
+    VoicesUndeclared = "D-VOICES-UNDECLARED", Sometimes,
         "the program calls {call}, but no scene declares the voices it plays",
         "declare them in each scene that plays them: voices pulse1, pulse2 (or voices all)",
         [("call", "sound.pulse")];
@@ -869,7 +869,7 @@ catalog! {
         [("name", "Mood"), ("kind", "enum"), ("what", "members"), ("example", "Mood.calm")],
         also "{name} is the enum of part {part}, a type, not a value",
         [("name", "lead.Hat"), ("part", "hat"), ("what", "variants"), ("example", "lead.Hat.bare")];
-    SramSize = "D-SRAM-SIZE", Never,
+    SramSize = "D-SRAM-SIZE", Sometimes,
         "sram: {value} is no size a {target} cartridge offers",
         "write {sizes}",
         [("value", "8000"), ("target", "dmg"), ("sizes", "sram: 8192 (8 KiB) or sram: 32768 (32 KiB)")];
@@ -877,7 +877,7 @@ catalog! {
         "rom: {value} is no layout a {target} cartridge offers",
         "write rom: 32k for 32 KB with no mapper, or leave rom: out for MBC5",
         [("value", "64k"), ("target", "dmg")];
-    NoSaveRam = "D-NO-SAVE-RAM", Never,
+    NoSaveRam = "D-NO-SAVE-RAM", Always,
         "var {name} is saved, but a rom: 32k cartridge has no save RAM",
         "delete rom: 32k to build for MBC5, which can carry save RAM, or save nothing",
         [("name", "best")],
@@ -885,7 +885,7 @@ catalog! {
         [("value", "8192")],
         also "{call} reads or writes save RAM, which a rom: 32k cartridge has none of",
         [("call", "save(0)")];
-    SaveNeedsSram = "D-SAVE-NEEDS-SRAM", Never,
+    SaveNeedsSram = "D-SAVE-NEEDS-SRAM", Sometimes,
         "game {game} saves at {at} but declares no sram:",
         "declare save RAM in a game block: sram: 8192 for 8 KiB, or 32768",
         [("game", "Demo"), ("at", ":12")],
@@ -905,11 +905,11 @@ catalog! {
         "legend entry {ch} of map {map} names no tile kind, so no part says what its cells show",
         "name the tile under it: {entry}",
         [("ch", "'@'"), ("map", "room1"), ("entry", "'@': floor spawn Hero")];
-    LegendSpawnSingle = "D-LEGEND-SPAWN-SINGLE", Never,
+    LegendSpawnSingle = "D-LEGEND-SPAWN-SINGLE", Always,
         "legend entry {ch} of map {map} spawns {kind} on {cells} cells, but {kind} with no pool is one actor, so only one cell would make it",
         "declare a pool, pool {pool}: {kind}[{cells}], and spawn into it: spawn {kind} in {pool}",
         [("ch", "'@'"), ("map", "field"), ("kind", "Dot"), ("cells", "11"), ("pool", "dots")];
-    AnimNoEvery = "D-ANIM-NO-EVERY", Never,
+    AnimNoEvery = "D-ANIM-NO-EVERY", Always,
         "animation {anim} of sprite {sprite} has no every, and an animation has no default rate",
         "give it a rate: {anim}: [{frames}] every 8, the ticks each frame shows",
         [("anim", "run"), ("sprite", "hero"), ("frames", "run1, run2")];
@@ -966,7 +966,7 @@ catalog! {
         "{array}[{index}]: {index} is a u16, and the ROM does not check it against the {len} entries of {array}",
         "index with {array}.Index ({index} as {array}.Index, interpreter-checked), or a u8 known to be in range",
         [("array", "tiles"), ("index", "i"), ("len", "64")];
-    OamOversubscribed = "W-OAM-OVERSUBSCRIBED", Never,
+    OamOversubscribed = "W-OAM-OVERSUBSCRIBED", Always,
         "scene {scene} can show {count} objects at once ({sum}); OAM holds 40",
         "shrink a pool, or declare sprites cycle in the scene so the excess takes turns",
         [("scene", "Stage"), ("count", "48"), ("sum", "pool shots 16 × 1, pool foes 12 × 2, Ship 8")];
@@ -1092,11 +1092,11 @@ catalog! {
         "menu results at :{a} and :{b} are both assigned to field {field}",
         "give each menu its own field (pick_action, pick_target)",
         [("a", "133"), ("b", "140"), ("field", "choice")];
-    SaveWithoutHas = "L-SAVE-WITHOUT-HAS", Never,
+    SaveWithoutHas = "L-SAVE-WITHOUT-HAS", Sometimes,
         "restore({slot}) in scene {scene} at :{line} is not guarded by has_save({slot})",
         "test has_save({slot}) first, or check restore's bool result",
         [("slot", "0"), ("scene", "Title"), ("line", "274")];
-    TextOnBgScrolling = "L-TEXT-ON-BG-SCROLLING", Never,
+    TextOnBgScrolling = "L-TEXT-ON-BG-SCROLLING", Sometimes,
         "{stmt} on bg in scene {scene}, whose camera moves; the text scrolls away",
         "draw it with on fixed in a row scene {scene} declares, such as row {row}",
         [("stmt", "text \"PAUSE\" at (7, 8)"), ("scene", "Stage"), ("row", "16")];

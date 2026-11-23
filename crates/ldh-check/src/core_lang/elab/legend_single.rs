@@ -25,6 +25,8 @@ struct Entry<'a> {
     /// The character literal, as written (`'@'`), and its range.
     ch: &'a str,
     at: (usize, usize),
+    /// Where the kind's name ends, `spawn Dot`'s `t`.
+    kind_end: usize,
     cells: usize,
 }
 
@@ -61,9 +63,11 @@ impl Elab<'_, '_> {
 
     /// Entry `e`, if it spawns a declared kind with no pool.
     fn single_entry<'n>(&self, node: Node<'n>, e: Node<'n>) -> Option<Entry<'n>> {
-        let words: Vec<&str> = e.words().map(|w| w.text).collect();
+        let names: Vec<_> = e.words().collect();
+        let words: Vec<&str> = names.iter().map(|w| w.text).collect();
         let i = words.iter().position(|w| *w == "spawn")?;
         let kind = words.get(i + 1).copied()?;
+        let kind_end = names[i + 1].token.end();
         if words.get(i + 2) == Some(&"in") || self.decls.kinds.id(kind).is_none() {
             return None;
         }
@@ -74,6 +78,7 @@ impl Elab<'_, '_> {
             kind,
             ch,
             at: (at.start, at.end()),
+            kind_end,
             cells,
         })
     }
@@ -112,10 +117,11 @@ impl Elab<'_, '_> {
                 rest.join(", ")
             ));
         }
-        match pool {
+        let d = match pool {
             Some(p) => d.with_remedy(format!("spawn into a pool of {kind}: spawn {kind} in {p}")),
             None => d,
-        }
+        };
+        pooled(d, parse, same, pool, &fallback, cells)
     }
 
     /// The first pool of `kind` by name, if the program declares one.
@@ -154,6 +160,48 @@ impl Elab<'_, '_> {
         }
         name
     }
+}
+
+/// `d` with the suggestion that spawns `same`'s entries into `pool`, or
+/// where the kind has none into a new pool `fallback` of `cells` slots
+/// declared at the file's end: the cells past the first then spawn too,
+/// and a new pool spends RAM, so a suggestion (rulings ▸ Hundred-twenty-
+/// first round 4).
+fn pooled(
+    d: Diagnostic,
+    parse: &Parse,
+    same: &[&Entry<'_>],
+    pool: Option<&str>,
+    fallback: &str,
+    cells: usize,
+) -> Diagnostic {
+    let name = pool.unwrap_or(fallback);
+    let with = same.iter().try_fold(d.clone(), |d, e| {
+        d.with_suggestion(
+            parse.span(e.kind_end, e.kind_end),
+            "",
+            format!(" in {name}"),
+        )
+    });
+    let with = match pool {
+        Some(_) => with,
+        None => with.and_then(|d| {
+            let src = parse.source();
+            let end = src.len();
+            let lead = if src.ends_with('\n') || src.is_empty() {
+                ""
+            } else {
+                "\n"
+            };
+            let kind = same[0].kind;
+            d.with_suggestion(
+                parse.span(end, end),
+                "",
+                format!("{lead}pool {name}: {kind}[{cells}]\n"),
+            )
+        }),
+    };
+    with.unwrap_or(d)
 }
 
 /// How many cells of map `node` hold `ch`: none where its text is missing

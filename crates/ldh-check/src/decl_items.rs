@@ -133,16 +133,39 @@ impl<'a> Decls<'a, '_> {
             None => String::new(),
         };
         let (start, end) = value.range();
-        self.report(
+        let d = Diagnostic::from_catalog(
             Code::SramSize,
-            start,
-            end,
+            self.parse.span(start, end),
             &[
                 ("value", written),
                 ("target", profile.target.name()),
                 ("sizes", &sizes),
             ],
-        );
+        )
+        .expect("08's template, filled with its holes");
+        // The next size up holds what was asked for, and spends more save
+        // RAM, so a suggestion (rulings ▸ Hundred-twenty-first round 4).
+        // None past the largest, where rounding down would hold less.
+        let up = crate::expr::parse_int(written).and_then(|n| {
+            profile
+                .sram_sizes
+                .iter()
+                .copied()
+                .filter(|&s| i64::from(s) >= n)
+                .min()
+        });
+        let d = match up {
+            Some(size) => d
+                .clone()
+                .with_suggestion(
+                    self.parse.span(start, end),
+                    &self.parse.source()[start..end],
+                    size.to_string(),
+                )
+                .unwrap_or(d),
+            None => d,
+        };
+        self.push(d);
     }
 
     /// D-PART-NAME-TAKEN: a part named `pending`, like one of the sprite's

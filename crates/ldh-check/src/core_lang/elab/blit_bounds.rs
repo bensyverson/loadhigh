@@ -74,6 +74,12 @@ impl Elab<'_, '_> {
                         ("max", &(size - n).to_string()),
                     ],
                 );
+                // The last start that fits, where the coordinate is written
+                // as a literal: the picture moves, so a suggestion.
+                let d = match crate::expr::parse_int(self.text(at.origin)) {
+                    Some(_) => self.suggesting(d, at.origin, &(size - n).to_string()),
+                    None => d,
+                };
                 return Err(self.report(d));
             }
         }

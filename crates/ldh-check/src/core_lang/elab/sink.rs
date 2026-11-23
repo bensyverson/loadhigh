@@ -51,6 +51,16 @@ impl<'a> Elab<'a, '_> {
         self.files[file as usize].span(s.start as usize, s.end as usize)
     }
 
+    /// `d` with the suggestion that writes `new` for the source at
+    /// `origin`, or `d` as it is where the edit is refused.
+    pub fn suggesting(&self, d: Diagnostic, origin: Origin, new: &str) -> Diagnostic {
+        let src = self.files[origin.file.0 as usize].source();
+        let old = &src[origin.span.start as usize..origin.span.end as usize];
+        d.clone()
+            .with_suggestion(self.span(origin.file.0, origin.span), old, new)
+            .unwrap_or(d)
+    }
+
     /// The source text at `origin`, trimmed.
     pub fn text(&self, origin: Origin) -> &'a str {
         let src = self.files[origin.file.0 as usize].source();

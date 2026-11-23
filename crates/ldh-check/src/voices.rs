@@ -93,9 +93,29 @@ pub(crate) fn check(
         }
     }
     if scenes && !declared {
-        out.extend(first_call);
+        out.extend(first_call.map(|d| all_voices(program, d)));
     }
     out
+}
+
+/// D-VOICES-UNDECLARED's suggestion where the program has one scene, which
+/// then plays every call: `voices all` as its first line, which takes the
+/// voices from its music, so a suggestion (diagnostics audit ▸ Part 1).
+/// With several scenes, which of them play is the author's to say.
+fn all_voices(program: &CheckedProgram<'_>, d: Diagnostic) -> Diagnostic {
+    let mut scenes = Vec::new();
+    for parse in program.files {
+        for scene in parse.file().items().filter(|i| i.kind == ItemKind::Scene) {
+            scenes.push((parse, scene));
+        }
+    }
+    let [(parse, scene)] = scenes.as_slice() else {
+        return d;
+    };
+    let Some(name) = scene.name() else {
+        return d;
+    };
+    crate::insertion::first_in_body(d, parse, scene, name.token.end(), "voices all")
 }
 
 /// D-SETTING-TWICE at each of a scene's `setting` lines after its first

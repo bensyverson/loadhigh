@@ -169,6 +169,19 @@ pub(crate) fn wrapped(d: Diagnostic, parse: &Parse, at: usize, test: &str) -> Di
         .unwrap_or(d)
 }
 
+/// `d` with the suggestion that writes the statement on the line holding
+/// byte `at` of `parse` inside `HEAD { … }` (`cut`, `if has_save(0)`),
+/// where [`wrappable_line`] finds one. Public for ldh-lint's suggestions.
+pub fn enclosed(d: Diagnostic, parse: &Parse, at: usize, head: &str) -> Diagnostic {
+    let Some((from, to)) = wrappable_line(parse.source(), at) else {
+        return d;
+    };
+    let old = &parse.source()[from..to];
+    d.clone()
+        .with_suggestion(parse.span(from, to), old, format!("{head} {{ {old} }}"))
+        .unwrap_or(d)
+}
+
 /// `d` with the suggestion that makes `line` the first of the block whose
 /// `{` is byte `open` and `}` byte `close` of `parse` ([`prepend`]).
 pub(crate) fn prepended(
