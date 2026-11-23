@@ -44,6 +44,19 @@ pub fn run_rom(
     plan: &Plan,
     input: &Input,
 ) -> Result<Vec<TraceRecord>, HarnessError> {
+    run_rom_observed(serve, plan, input, &mut |_, _| Ok(()))
+}
+
+/// [`run_rom`], calling `observe(tick, serve)` after each boundary run
+/// (tick 0 to `input.ticks` + the drain's extra boundary, if the layout
+/// has one), so a caller can read the machine where each prefix of the
+/// run would have stopped without rerunning the prefix.
+pub fn run_rom_observed(
+    serve: &mut Serve,
+    plan: &Plan,
+    input: &Input,
+    observe: &mut dyn FnMut(u32, &mut Serve) -> Result<(), HarnessError>,
+) -> Result<Vec<TraceRecord>, HarnessError> {
     // A plan with union payload fields places a poke by the variant the
     // machine holds, so power-on's state is read where tick 0 may poke.
     let mut ready = None;
@@ -68,6 +81,7 @@ pub fn run_rom(
             .collect::<Vec<_>>();
         let at = records.last().or(ready.as_ref());
         records.push(boundary_record(serve, plan, tick, keys, &pokes, at)?);
+        observe(tick, serve)?;
     }
     let base = records.first().and_then(|r| r.measured).map(|m| m.lag);
     for r in &mut records {

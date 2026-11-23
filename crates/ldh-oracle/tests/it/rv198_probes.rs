@@ -154,8 +154,21 @@ fn stat_held_at(name: &str, source: &str, frames: u64, ret: &str) -> Option<Stri
 /// itself is pinned by the count above.
 #[test]
 fn rv198_a_band_request_at_the_tick_dispatch_returns_in_hblank() {
+    held_returns_in_hblank(120);
+}
+
+/// The same over 600 frames: the plain variant's search finds no stop at
+/// all, and the predicate's every-instruction cadence makes it about 6 s.
+#[test]
+#[ignore = "pre-release: about 6 s; rv198_a_band_request_at_the_tick_dispatch_returns_in_hblank stays warm over 120 frames (the held-full stop falls at frame 53)"]
+fn prerelease_rv198_a_band_request_at_the_tick_dispatch_returns_in_hblank_over_600_frames() {
+    held_returns_in_hblank(600);
+}
+
+fn held_returns_in_hblank(frames: u64) {
     for (name, text) in [("rv198-held", ""), ("rv198-held-full", WHOLE_BUDGET)] {
-        if let Some(stop) = stat_held_at(name, &source(0, 40, text), 600, "RasterSettle") {
+        let name = &format!("{name}-{frames}");
+        if let Some(stop) = stat_held_at(name, &source(0, 40, text), frames, "RasterSettle") {
             assert!(stop.contains("value: Some(0)"), "{name}: {stop}");
         }
     }

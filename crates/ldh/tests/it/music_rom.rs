@@ -452,7 +452,8 @@ fn waits(n: usize) -> String {
 /// those of the same song in a game that switches no bank, tick for tick,
 /// through the scene changes, and the state agrees with the interpreter.
 #[test]
-fn a_banked_game_plays_its_song_from_the_songs_bank() {
+#[ignore = "pre-release: about 4.5 s for two 1000-tick ROMs; driver_banks::a_banked_games_driver_shares_its_songs_bank_and_agrees stays warm and checks a banked driver against the interpreter"]
+fn prerelease_a_banked_game_plays_its_song_from_the_songs_bank() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli");
         return;

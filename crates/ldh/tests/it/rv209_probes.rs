@@ -164,7 +164,8 @@ fn rv209_every_width_at_every_pen_offset_agrees_at_max() {
 }
 
 #[test]
-fn rv209_every_width_at_every_pen_offset_agrees_at_speed_1() {
+#[ignore = "pre-release: about 2.2 s; rv209_every_width_at_every_pen_offset_agrees_at_max stays warm, and rv208_pages_at_max_and_at_speed_agree_over_many_ticks covers the slow path's paging"]
+fn prerelease_rv209_every_width_at_every_pen_offset_agrees_at_speed_1() {
     every_width_at_every_offset("offsets_1", " speed 1", 60);
 }
 

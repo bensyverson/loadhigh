@@ -42,16 +42,27 @@ pub(crate) fn program(cols: usize, rows: usize, storage: &str, rest: &str) -> St
     )
 }
 
-/// The interpreter's hardware tile map after `n` ticks: each cell's kind,
-/// None where no map tile has landed.
-fn interp_map(source: &str, n: u32) -> Vec<Option<u16>> {
+/// The interpreter's hardware tile map after each tick count of `at`: each
+/// cell's kind, None where no map tile has landed, in `at`'s order. One run
+/// of the interpreter, read where each count falls.
+fn interp_maps(source: &str, at: &[u32]) -> Vec<Vec<Option<u16>>> {
     let parses = vec![ldh_syntax::check("stream.ldh", source)];
     let checked = ldh_check::check(&parses);
     let mut run = ldh_interp::Interp::new(&checked).expect("starts");
-    for _ in 0..n {
-        run.tick(&[]).expect("ticks");
+    let mut counts: Vec<u32> = at.to_vec();
+    counts.sort_unstable();
+    counts.dedup();
+    let mut maps = std::collections::BTreeMap::new();
+    let mut done = 0;
+    for k in counts {
+        for _ in done..k {
+            run.tick(&[]).expect("ticks");
+        }
+        done = k;
+        let map: Vec<Option<u16>> = (0..1024).map(|i| run.tile_kind_at(MAP0 + i)).collect();
+        maps.insert(k, map);
     }
-    (0..1024).map(|i| run.tile_kind_at(MAP0 + i)).collect()
+    at.iter().map(|k| maps[k].clone()).collect()
 }
 
 /// The ROM's hardware tile map after each tick count of `at`, run for
@@ -187,8 +198,7 @@ pub(crate) fn streams_as_the_interpreter(name: &str, source: &str, n: u32, at: &
         return;
     };
     let mut wrong = Vec::new();
-    for (&k, rom) in at.iter().zip(&maps) {
-        let want = interp_map(source, k);
+    for ((&k, rom), want) in at.iter().zip(&maps).zip(interp_maps(source, at)) {
         let drawn = want.iter().filter(|w| w.is_some()).count();
         assert!(drawn > 0, "{name}: no map tile after {k} ticks");
         for (i, w) in want.iter().enumerate() {

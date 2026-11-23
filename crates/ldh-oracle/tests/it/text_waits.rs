@@ -7,7 +7,7 @@
 
 use gbcli_protocol::{FontAsset, FontGlyph, GlyphOrigin, Op, ReadArgs};
 use ldh_ir::{Button, Input, lir};
-use ldh_oracle::gbcli::{Plan, Serve, Symbols, run_rom};
+use ldh_oracle::gbcli::{Plan, Serve, Symbols, run_rom, run_rom_observed};
 
 use crate::built_roms::build;
 use crate::cuts::{RBGP, lowered, register_trace};
@@ -352,33 +352,66 @@ pub(crate) fn box_series(
     let sym = std::fs::read_to_string(rom.with_extension("sym")).unwrap();
     let plan = Plan::new(&layout, &Symbols::parse(&sym)).unwrap();
     let (cols, rows) = (20usize, 18 - top);
-    let mut differ = Vec::new();
-    for &ticks in at {
-        let case = format!("{name}-{ticks}");
-        let mut serve = Serve::start(&bin, &work, Some((&case, &rom))).unwrap();
-        let input = Input::from_json(&input(ticks, presses)).unwrap();
-        run_rom(&mut serve, &plan, &input).unwrap();
-        let reads = (0..rows)
-            .flat_map(|r| (0..cols).map(move |c| format!("u8[${:04X}]", 0x9C00 + 32 * r + c)))
-            .collect();
-        let body = serve
+    let reads: Vec<String> = (0..rows)
+        .flat_map(|r| (0..cols).map(move |c| format!("u8[${:04X}]", 0x9C00 + 32 * r + c)))
+        .collect();
+    let read_cells = |serve: &mut Serve| -> Vec<u8> {
+        serve
             .call(Op::Read(ReadArgs {
-                reads,
+                reads: reads.clone(),
                 since: None,
                 allow_uninit: false,
             }))
-            .unwrap();
-        let rom_cells: Vec<u8> = body
+            .unwrap()
             .reads
             .unwrap()
             .into_iter()
             .map(|r| r.value.expect("a map byte") as u8)
-            .collect();
-        let mut interp = ldh_interp::Interp::new(&checked).unwrap();
-        for t in 0..ticks {
+            .collect()
+    };
+    // One run of the longest prefix, read where each shorter prefix would
+    // have stopped, in place of one run per prefix. A prefix with a key
+    // change at its own last tick would see it early in the long run, so
+    // those, and any prefix of no ticks, still run alone.
+    let late = u32::from(plan.reads_after_drain());
+    let apart = |ticks: u32| ticks == 0 || presses.iter().any(|(t, _)| *t == ticks);
+    let longest = at.iter().copied().filter(|&t| !apart(t)).max();
+    let mut shared: std::collections::BTreeMap<u32, Vec<u8>> = std::collections::BTreeMap::new();
+    if let Some(longest) = longest {
+        let mut serve = Serve::start(&bin, &work, Some((&format!("{name}-all"), &rom))).unwrap();
+        let input = Input::from_json(&input(longest, presses)).unwrap();
+        run_rom_observed(&mut serve, &plan, &input, &mut |tick, serve| {
+            let ticks = tick + 1 - late.min(tick + 1);
+            if tick + 1 >= late && at.contains(&ticks) && !apart(ticks) && ticks > 0 {
+                shared.insert(ticks, read_cells(serve));
+            }
+            Ok(())
+        })
+        .unwrap();
+    }
+    let mut differ = Vec::new();
+    let mut interp = ldh_interp::Interp::new(&checked).unwrap();
+    let mut done = 0;
+    for &ticks in at {
+        let case = format!("{name}-{ticks}");
+        let input = Input::from_json(&input(ticks, presses)).unwrap();
+        let rom_cells = match shared.remove(&ticks) {
+            Some(cells) => cells,
+            None => {
+                let mut serve = Serve::start(&bin, &work, Some((&case, &rom))).unwrap();
+                run_rom(&mut serve, &plan, &input).unwrap();
+                read_cells(&mut serve)
+            }
+        };
+        if ticks < done {
+            interp = ldh_interp::Interp::new(&checked).unwrap();
+            done = 0;
+        }
+        for t in done..ticks {
             let held = held_at(&input, t);
             interp.tick(&held).unwrap();
         }
+        done = ticks;
         let mut art = ldh_interp::Art::default();
         art.fonts.insert("coded".into(), coded_font(&lir.font));
         let frame = interp.frame(&art);
