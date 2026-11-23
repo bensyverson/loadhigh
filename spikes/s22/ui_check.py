@@ -230,6 +230,17 @@ def main() -> int:
     expect("released: no late slices", read(s, "[wLate]"), 0)
     subprocess.run([GB, "sessions", "rm", s], cwd=ROOT, capture_output=True)
 
+    # 11: A held on the baked chord loops its sustain; letting go plays the tail and the UI comes back
+    s = boot("i")
+    k, _ = keys("START")
+    gb(s, "run", "--frames", "1000", "--keys", k, "--wall-guard", "900")
+    gb(s, "run", "--frames", "300", "--keys", "A@4", "--wall-guard", "900")
+    expect("baked held: still playing, the loop kept going", (read(s, "[wContourOn]"), read(s, "[wSlices]")), (2, 255))
+    gb(s, "run", "--frames", "400", "--keys", "-A@10", "--wall-guard", "900")
+    expect("baked released: the UI is back", (read(s, "[wContourOn]"), screen(s)[0]), (0, head("SOUND", 1)))
+    expect("baked released: no late slices", read(s, "[wLate]"), 0)
+    subprocess.run([GB, "sessions", "rm", s], cwd=ROOT, capture_output=True)
+
     print("ok" if not bad else f"FAILED: {bad}")
     return 1 if bad else 0
 

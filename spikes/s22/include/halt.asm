@@ -46,7 +46,7 @@ wNoteDiv:    ds 1               ; blocks into the current group of 4
 wContourOn:  ds 1               ; 1: HaltTick steps the wave volume through wContour (mode 10, the audition)
 wContourDiv: ds 1               ; blocks into the current group of 4
 wContourIdx: ds 1               ; the step the wave volume is at
-wExitAt:     ds 1               ; mode 12: the step (of 128 samples) at which the baked chord has played out
+wEnded:      ds 1               ; mode 12: 1 once the stream has reached the sample's end (the silence block follows)
 wLoopEndBank: ds 1              ; the SRAM bank the loop's end is in (the off-grid tail jump lands there)
 
 SECTION "HaltTables", ROM0
@@ -146,28 +146,14 @@ HaltPlay:
     jr z, .audition
     cp 12
     jr nz, .noContour
-    ld a, 2                     ; 12: the baked chord plays once (a slice, then its tail) and the UI comes back
+    ld a, 2                     ; 12: the baked chord's sustain loops while A is down, then its tail plays and the UI comes back
     ld [wContourOn], a
+    xor a
+    ld [wEnded], a
     ld a, 1
     ld [wUiBaked], a            ; the slot is the full bake, and the patch has not changed since
     ld a, 1
     ld [wHaltSlices], a
-    ld a, [wTotal + 1]
-    cp 128
-    ld a, 255
-    jr nc, .exitSet
-    ld a, [wTotal + 1]
-    add a
-    ld b, a
-    ld a, [wTotal]
-    rlca
-    and 1
-    add b
-    add 4                       ; the tail's last steps
-    jr nc, .exitSet
-    ld a, 255
-.exitSet:
-    ld [wExitAt], a
     jr .noContour
 .audition:
     ld a, 1
@@ -338,7 +324,7 @@ NextNote:
     jp NoteGo
 
 ; Every 4 blocks (128 samples): the audition (wContourOn 1) takes the wave volume to the next step of wContour (holding at the first
-; sustain step while A is down) and ends after the last; a baked chord's play (2) only counts to wExitAt. The end asks the stream for a "note" 3, which returns to the UI.
+; sustain step while A is down) and ends after the last; a baked chord's play (2) loops its sustain while A is down and ends a few steps after the sample does. The end asks the stream for a "note" 3, which returns to the UI.
 ContourTick:
     ld a, [wContourDiv]
     inc a
@@ -393,13 +379,29 @@ ContourTick:
     pop hl
     ret
 .count:
+    ld a, [wEnded]
+    or a
+    jr nz, .over
+    ld a, $10                   ; the baked chord: A down keeps the sustain loop going, up lets this pass be its last
+    ldh [rP1], a
+    ldh a, [rP1]
+    ldh a, [rP1]
+    ld b, a
+    ld a, $30
+    ldh [rP1], a
+    ld a, 255
+    bit 0, b
+    jr z, .held
+    ld a, 1
+.held:
+    ld [wSlices], a
+    ret
+.over:
+    ld a, [wContourIdx]         ; the sample has ended: a few steps of silence (the last block is still sounding), then out
     inc a
     ld [wContourIdx], a
-    ld b, a
-    ld a, [wExitAt]
-    cp b
-    jr c, .exit
-    ret nz
+    cp 4
+    ret c
 .exit:
     ld a, 3
     ld [wStepNow], a
@@ -603,6 +605,8 @@ BlockEnd\1:
     cp h
     jr nz, .noEnd\@
     ld hl, SilenceBlock
+    ld a, 1
+    ld [wEnded], a
     ld a, LOW(SilenceBlock + 16)
     ld [wEndW], a
     ld a, HIGH(SilenceBlock + 16)
