@@ -3,14 +3,15 @@
 //! of `target` the unwrap covers reads `t`: the rest of an `if`'s
 //! condition and its block, or what follows a `guard` in its block, its
 //! `else` left out. None where one of those writes or lends the name,
-//! which would then write the local. Added after the two checkers'
+//! which would then write the local; `self.NAME` written or lent is such
+//! a write of the name. Added after the two checkers'
 //! reports are merged, so it reads the one diagnostic each site keeps.
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::Node;
 use ldh_syntax::{NodeKind, Parse};
 
-use crate::renames::{Stands, has_word, stands};
+use crate::renames::{Stands, has_word, self_written, stands};
 
 /// Adds the rebinding suggestion to each D-UNWRAP-NOT-LOCAL in `diags`.
 pub(crate) fn suggest(files: &[Parse], diags: &mut [Diagnostic]) {
@@ -89,6 +90,7 @@ fn rebound(d: &Diagnostic, parse: &Parse) -> Option<Diagnostic> {
             match stands(src, s, e) {
                 Stands::Read => reads.push((s, e)),
                 Stands::Written => return None,
+                Stands::Member if self_written(src, s, e) => return None,
                 Stands::Member | Stands::Label => {}
             }
         }

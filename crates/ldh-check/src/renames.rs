@@ -48,15 +48,36 @@ pub(crate) fn stands(src: &str, start: usize, end: usize) -> Stands {
     if after.starts_with(':') && !after.starts_with("::") {
         return Stands::Label;
     }
-    let assigns = [
-        "=", "+=", "-=", "*=", "/=", "%=", "|=", "&=", "^=", "+|=", "-|=",
-    ];
-    let assigned = assigns
-        .iter()
-        .any(|op| after.strip_prefix(op).is_some_and(|r| !r.starts_with('=')));
-    if assigned || before.ends_with('&') {
+    if assigns(after) || before.ends_with('&') {
         Stands::Written
     } else {
         Stands::Read
     }
+}
+
+/// Whether `after`, the source following a place with its blanks trimmed,
+/// begins an assignment to it.
+fn assigns(after: &str) -> bool {
+    let ops = [
+        "=", "+=", "-=", "*=", "/=", "%=", "|=", "&=", "^=", "+|=", "-|=",
+    ];
+    ops.iter()
+        .any(|op| after.strip_prefix(op).is_some_and(|r| !r.starts_with('=')))
+}
+
+/// Whether the member word at `start..end` is `self.NAME` written or lent
+/// (`self.target = none`, `&self.target`): a write of the field a bare
+/// `NAME` reads in an actor.
+pub(crate) fn self_written(src: &str, start: usize, end: usize) -> bool {
+    let Some(head) = src[..start].trim_end().strip_suffix('.') else {
+        return false;
+    };
+    let head = head.trim_end();
+    let Some(before_self) = head.strip_suffix("self") else {
+        return false;
+    };
+    if before_self.ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '.') {
+        return false;
+    }
+    assigns(src[end..].trim_start()) || before_self.trim_end().ends_with('&')
 }

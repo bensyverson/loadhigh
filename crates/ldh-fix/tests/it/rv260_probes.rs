@@ -35,7 +35,6 @@ fn hero(body: &str) -> String {
 // ---- F1: the nearest name lands on a use whose `use` fix was dropped ----
 
 #[test]
-#[ignore = "red probe: rv260 F1"]
 fn rv260_f1_a_second_naming_of_a_missing_use_keeps_its_name() {
     // b.ldh names scx twice without the `use` that a.ldh has. The first
     // naming carries the `use` fix; one_fix_per_use drops it from the
@@ -144,7 +143,6 @@ fn watcher(body: &str) -> String {
 }
 
 #[test]
-#[ignore = "red probe: rv260 S1"]
 fn rv260_s1_a_write_through_self_is_a_write_of_the_name() {
     // unwrap_rebind.rs's doc: none where the covered region writes the
     // name. `self.target = none` writes the same field, but `stands` reads
@@ -169,7 +167,6 @@ fn rv260_an_unwrap_on_one_line_and_after_a_semicolon() {
 // ---- probes of D-OPTIONAL-UNCHECKED's else { return } ----------------------
 
 #[test]
-#[ignore = "red probe: rv260 F3"]
 fn rv260_f3_else_return_lands_on_the_binding_the_access_reads() {
     // The access `n = b.vx` reads the outer binding; the inner `let b` in
     // the `if` is later in the text, so spawn_else picks it, though it is

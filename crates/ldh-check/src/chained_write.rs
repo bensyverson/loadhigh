@@ -8,8 +8,8 @@
 //! diagnostic each site keeps, whichever checker made it.
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::Parse;
 use ldh_syntax::ast::{LetStmt, Node};
+use ldh_syntax::{NodeKind, Parse};
 
 use crate::symbols::Symbols;
 
@@ -126,8 +126,8 @@ pub(crate) fn pooled_kind(files: &[Parse], syms: &Symbols<'_>, diags: &mut [Diag
 /// }` appended to the binding, `let b = spawn Ball() in balls else {
 /// return }`, which leaves the body when the spawn fails, so the name is
 /// never none after it. Only where a bare `return` leaves the body
-/// (insertion.rs ▸ bare_return_leaves), at the nearest `let` of the name
-/// to a spawn with no `else` before the access, in its item.
+/// (insertion.rs ▸ bare_return_leaves), at the `let` the access reads (the latest
+/// of the name in scope at it) if that binds a spawn with no `else`.
 pub(crate) fn spawn_else(files: &[Parse], diags: &mut [Diagnostic]) {
     for d in diags.iter_mut() {
         if d.code != Code::OptionalUnchecked
@@ -151,22 +151,41 @@ pub(crate) fn spawn_else(files: &[Parse], diags: &mut [Diagnostic]) {
         let Some((item_start, _)) = item else {
             continue;
         };
-        let binding = parse
+        // The binding the access reads: of the `let`s of the name whose
+        // block holds the access and which end before it, the latest
+        // (an inner block's `let` out of scope at the access is no
+        // candidate), and only if that one is a spawn with no `else`.
+        let nodes: Vec<Node<'_>> = parse
             .root()
             .descendants()
             .into_iter()
             .map(|n| Node::new(n, src))
+            .collect();
+        let scope_of = |at: (usize, usize)| {
+            nodes
+                .iter()
+                .filter(|n| n.kind() == NodeKind::Block)
+                .map(|n| n.range())
+                .filter(|(s, e)| *s <= at.0 && at.1 <= *e)
+                .min_by_key(|(s, e)| e - s)
+        };
+        let binding = nodes
+            .iter()
+            .cloned()
             .filter_map(LetStmt::cast)
             .filter(|l| {
                 let (s, e) = l.syntax().range();
                 s >= item_start
                     && e <= start
-                    && l.else_block().is_none()
                     && l.pattern().is_some_and(|p| p.syntax().text() == name)
+                    && scope_of((s, e)).is_none_or(|(bs, be)| bs <= start && start <= be)
+            })
+            .max_by_key(|l| l.syntax().range().0)
+            .filter(|l| {
+                l.else_block().is_none()
                     && l.value()
                         .is_some_and(|v| v.syntax().text().starts_with("spawn "))
-            })
-            .max_by_key(|l| l.syntax().range().0);
+            });
         let Some(at) = binding.map(|l| l.syntax().range().1) else {
             continue;
         };

@@ -314,8 +314,10 @@ fn finish(
         (&a.primary.file, a.primary.start).cmp(&(&b.primary.file, b.primary.start))
     });
     diagnostics.dedup();
-    nearest::one_fix_per_use(&mut diagnostics);
+    // Before one_fix_per_use strips a `use` fix from every naming but a
+    // file's first: a naming with that fix takes no nearest name (rv260 F1).
     nearest::nearest_suggestions(program.files, &mut diagnostics);
+    nearest::one_fix_per_use(&mut diagnostics);
     never_none_if::attach(program.files, &mut diagnostics);
     Checked {
         program,
