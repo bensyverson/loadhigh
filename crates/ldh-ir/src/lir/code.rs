@@ -492,6 +492,24 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "is_false")]
         allow_tear: bool,
     },
+    /// A canvas's drawing built-in (04 §7 ▸ Canvases): `canvas`, a `u8`
+    /// handle (its index in [`super::Program::canvases`]), then `args` in
+    /// parameter order, each a `u8`. Pixels outside the canvas are not
+    /// drawn; an ink past 3 stops the ROM, as the interpreter stops.
+    CanvasDraw {
+        draw: super::CanvasDraw,
+        canvas: Operand,
+        args: Vec<Operand>,
+    },
+    /// A canvas's reading built-in or field into `dst`: `canvas` a `u8`
+    /// handle, then `args`. A read outside the canvas, or an `extent`
+    /// step other than 1 or -1, stops the ROM, as the interpreter stops.
+    CanvasRead {
+        read: super::CanvasRead,
+        canvas: Operand,
+        args: Vec<Operand>,
+        dst: Operand,
+    },
 }
 
 /// Which picture a [`Op::Blit`] draws (03 ▸ Asset handles): the one its

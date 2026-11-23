@@ -21,7 +21,9 @@ var w: u32 = 70000
 var f: fx = 1.5
 let NAMES: text[2] = ["AB", "CD"]
 song tune
+canvas cv 8x8
 scene S {
+  plot(cv, 0, 0, 1)
   text "{f:.1}{c}{NAMES[n % 2]}" at (0, 0)
   every frame { w = w * (n as u32) }
   cut { n = 2 }

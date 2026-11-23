@@ -16,13 +16,16 @@ the cartridge layout: MBC5 (ROM0 and up to 255 banks) or rom: 32k (two
 banks, no mapper). WRAM against 8,192 bytes, less the stack's 256 at the
 top, with its five largest memory symbols (a var, a pool, a frame, a
 scene's fields, the write queue) and the bytes the scene union and the
-alignment hold; HRAM against 127, with its five largest sections. A game
-past ROM0 and bank 1 is banked; then each bank switch is listed where it
-is made: a scene start mapping its scene's bank, a call through a
-routine's trampoline (36 M-cycles over a direct call), and a constant
-table read through FarRead (41 M plus 12 M a byte, against 2 M a byte
-unbanked). Those cycles are counted from the instructions, not measured:
-ldh measure is the measured figure. --rom and --wram choose one report;
+alignment hold; HRAM against 127, with its five largest sections. In a
+game with a canvas, each scene that names one lists its canvases' tiles
+and the tile each starts at, against the 256 the background addresses,
+and each saved canvas's bytes in the save record. A game past ROM0 and
+bank 1 is banked; then each bank switch is listed where it is made: a
+scene start mapping its scene's bank, a call through a routine's
+trampoline (36 M-cycles over a direct call), and a constant table read
+through FarRead (41 M plus 12 M a byte, against 2 M a byte unbanked).
+Those cycles are counted from the instructions, not measured: ldh
+measure is the measured figure. --rom and --wram choose one report;
 with neither, both. The rows end with one rev FILE h-... line per file.",
         class: Class::Read,
         needs: "reads the game; builds a ROM in a temporary folder",
@@ -33,7 +36,7 @@ with neither, both. The rows end with one rev FILE h-... line per file.",
             },
             Flag {
                 name: "--wram",
-                help: "WRAM and HRAM",
+                help: "WRAM and HRAM, and a canvas's tiles and save bytes",
             },
             Flag {
                 name: "--target T",
@@ -43,7 +46,7 @@ with neither, both. The rows end with one rev FILE h-... line per file.",
             Flag {
                 name: "--json",
                 help: "print {ok, result: {target, layout, files, rom, switches, wram, \
-                       hram, over}, warnings} as one line",
+                       hram, canvases, over}, warnings} as one line",
             },
         ],
         exits: vec![

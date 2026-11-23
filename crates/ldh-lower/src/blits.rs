@@ -37,6 +37,14 @@ pub(crate) fn picture_index(p: &ast::Program, a: AssetId) -> Option<usize> {
     })
 }
 
+/// How many pictures the program declares: a canvas's picture's index is
+/// past them.
+pub(crate) fn picture_count(p: &ast::Program) -> usize {
+    (p.assets.iter())
+        .filter(|d| matches!(d.data, AssetData::Picture { .. }))
+        .count()
+}
+
 impl Lower<'_> {
     /// `blit(picture, col, row)` called as a statement.
     pub(crate) fn blit_stmt(&mut self, o: &Origin, c: &ast::Call) -> Result<(), LowerError> {
@@ -44,6 +52,16 @@ impl Lower<'_> {
             return Err(LowerError::Internal("a `blit` of other arguments".into()));
         };
         let picture = match p.kind {
+            // A named canvas blits as a picture of its tile numbers, listed
+            // after the pictures (canvases.rs ▸ pictures).
+            ast::ExprKind::Name(ast::Name::Asset(a))
+                if let Some(c) = crate::canvases::index(self.m.p, a) =>
+            {
+                BlitPicture::Fixed(picture_count(self.m.p) + c)
+            }
+            _ if matches!(p.ty, ast::Type::Asset(ast::AssetKind::Canvas)) => {
+                return Err(self.unsupported("a `blit` of a canvas held in a place", o));
+            }
             ast::ExprKind::Name(ast::Name::Asset(a)) => BlitPicture::Fixed(
                 picture_index(self.m.p, a)
                     .ok_or_else(|| LowerError::Internal("a `blit` of no picture".into()))?,

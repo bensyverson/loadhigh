@@ -156,7 +156,7 @@ fn two_byte_arithmetic_places_no_math32_words() {
 fn no_kernels_words_cross_a_page_whatever_the_state_before_them() {
     for pad in 1..=40 {
         let p = program(&format!(
-            "var pad: u8[{pad}] = [for i in 0..{pad}: 0]\nsong tune\nscene S {{\n  text \"{{f:.1}}{{c}}{{NAMES[n % 2]}}\" at (0, 0)\n  \
+            "var pad: u8[{pad}] = [for i in 0..{pad}: 0]\nsong tune\ncanvas cv 8x8\nscene S {{\n  plot(cv, 0, 0, 1)\n  text \"{{f:.1}}{{c}}{{NAMES[n % 2]}}\" at (0, 0)\n  \
              every frame {{ w = w * (n as u32) }}\n  cut {{ n = 2 }}\n  goto T\n}}\n\
              scene T {{\n  messages rows 4 at row 14\n  music tune\n  await say \"HI\"\n  loop {{ yield }}\n}}\nstart S\n"
         ));

@@ -152,5 +152,19 @@ pub(super) fn boundary_run(
     let exprs = values.get(..plan.expr_count()).unwrap_or(&values);
     let mut record = plan.decode(&plan.splice(exprs, &blocks)?)?;
     record.sound = sound.filter(|w| !w.is_empty());
+    // Each canvas's buffer and dirty bits, its record computed here, so
+    // the ROM computes nothing for the trace (06 ▸ Trace format ▸
+    // Canvases in the trace). A scene's own canvas outside its scene is
+    // another arm's bytes, maybe never written; `$scoped` leaves it
+    // uncompared there.
+    if !plan.canvases.is_empty() {
+        let mut out = std::collections::BTreeMap::new();
+        for c in &plan.canvases {
+            let buffer = steps::view_memory(serve, c.buffer, u32::from(c.bytes), true)?;
+            let dirty = steps::view_memory(serve, c.dirty, u32::from(c.dirty_bytes()), true)?;
+            out.insert(c.name.clone(), c.record(&buffer, &dirty));
+        }
+        record.canvases = Some(out);
+    }
     Ok((record, frame, extra))
 }

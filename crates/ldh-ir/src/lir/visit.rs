@@ -115,6 +115,21 @@ macro_rules! visit {
                                 f(o);
                             }
                         }
+                        Op::CanvasDraw { canvas, args, .. } => {
+                            f(canvas);
+                            for a in args {
+                                f(a);
+                            }
+                        }
+                        Op::CanvasRead {
+                            canvas, args, dst, ..
+                        } => {
+                            f(canvas);
+                            for a in args {
+                                f(a);
+                            }
+                            f(dst);
+                        }
                         Op::Save { slot } => f(slot),
                         Op::Restore { slot, ok } => {
                             f(slot);

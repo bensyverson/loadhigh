@@ -29,6 +29,7 @@ mod bg_pal;
 mod budget;
 mod calls;
 mod camera;
+mod canvases;
 mod cartridge;
 mod chain;
 mod code;
@@ -301,6 +302,7 @@ fn emit_from(
     cuts::constants(&mut a, p)?;
     seamless::constants(&mut a, p)?;
     bg_pal::constants(&mut a, p);
+    canvases::constants(&mut a, p)?;
     shadows::constants(&mut a, p)?;
     stream::constants(&mut a, p)?;
     points::constants(&mut a, p);
@@ -368,6 +370,9 @@ fn emit_from(
     if bg_pal::any(p) {
         embed(&mut a, bg_pal::BG_PAL);
     }
+    if canvases::any(p) {
+        embed(&mut a, canvases::CANVAS);
+    }
     if sound::timed(p) {
         embed(&mut a, sound::TIMER);
     }
@@ -426,6 +431,7 @@ fn emit_from(
     text_waits::data(&mut a, p, &file);
     sprites::data(&mut a, p, &file)?;
     pictures::data(&mut a, p, &file);
+    canvases::data(&mut a, p, &file);
     parts::data(&mut a, p, &file)?;
     sprites::phase6(&mut a, p, &file);
     Ok((a.text, a.units))

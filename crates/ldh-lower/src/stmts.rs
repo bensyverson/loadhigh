@@ -173,6 +173,7 @@ impl Lower<'_> {
             Callee::Builtin(ast::Builtin::Clear(layer)) => self.clear_stmt(o, layer),
             Callee::Builtin(ast::Builtin::Blit) => self.blit_stmt(o, c),
             Callee::Builtin(ast::Builtin::Save | ast::Builtin::Restore) => self.save_stmt(o, c),
+            Callee::Builtin(ast::Builtin::Canvas(op)) if op.draws() => self.canvas_draw(o, op, c),
             _ => {
                 let what = format!(
                     "a call of {} as a statement",

@@ -154,6 +154,11 @@ impl Lower<'_> {
         if c.callee == Callee::Builtin(Builtin::TileAt) {
             return self.tile_at_into(c, dst, o);
         }
+        if let Callee::Builtin(Builtin::Canvas(op)) = c.callee
+            && !op.draws()
+        {
+            return self.canvas_read_into(o, op, c, dst);
+        }
         let Callee::Builtin(b) = c.callee else {
             let mut parts = self.call_ret(o, c)?;
             if parts.len() != 1 {

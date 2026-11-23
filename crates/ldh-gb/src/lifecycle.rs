@@ -385,6 +385,9 @@ pub fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError>
     a.op(format!("ld a, {}", s.id));
     a.op(format!("ld [{}], a", hex(s.record)));
     store_inits(a, s.record, &record_init(p, &s.fields, &s.trails));
+    // Its own canvases at ink 0 and the ones it names dirty, before its
+    // fields' defaults (ldh-interp lifecycle.rs ▸ start_scene).
+    crate::canvases::scene_start(a, p, si);
     // The camera at (0, 0) before the scene's fields start, so a default
     // reads it so (ldh-interp lifecycle.rs ▸ start_scene); its bound is
     // set after the map is chosen, below.

@@ -10,6 +10,7 @@
 //! the backend's.
 
 mod camera;
+mod canvases;
 mod cartridge;
 mod code;
 mod fonts;
@@ -36,6 +37,7 @@ use serde::{Deserialize, Serialize};
 use crate::input::Button;
 
 pub use camera::{Camera, Stream, StreamMap};
+pub use canvases::{Canvas, CanvasDraw, CanvasRead};
 pub use cartridge::{Cartridge, RomLayout};
 pub use code::{
     Arith, ArrayAt, BlitPicture, Block, BlockId, Compare, Cond, EmitVia, Fading, FixedShow, Op,
@@ -148,6 +150,10 @@ pub struct Program {
     /// The pictures a `blit` draws, [`Op::Blit`]'s index.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<Picture>,
+    /// The canvases in declaration order, a canvas value's index (04 §7 ▸
+    /// Canvases).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub canvases: Vec<Canvas>,
     /// Every declared palette, in the typed AST's order, when code sets
     /// `bg.pal`; [`Op::BgPal`]'s index. Empty otherwise.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

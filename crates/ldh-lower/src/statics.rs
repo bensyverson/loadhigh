@@ -143,6 +143,9 @@ pub(crate) struct Statics {
     /// Each walk's copy in a trail's code, by its binder's origin
     /// (snapshots.rs).
     pub snapshots: HashMap<ast::Origin, Slot>,
+    /// The canvases in declaration order, each not one scene's placed
+    /// here (canvases.rs).
+    pub canvases: Vec<crate::canvases::Entry>,
 }
 
 /// What `*at` holds once a placement ran past the address space: WRAM
@@ -482,6 +485,16 @@ impl Statics {
         crate::recycles::place_orders(m, &mut groups, &mut at, page, &mut words);
         crate::played::place(m, &mut at, page, &mut words);
         crate::sprite_looks::place(m, &mut at, page, &mut words);
+        let mut canvases = crate::canvases::of(m);
+        crate::canvases::place_statics(&mut canvases, &mut |name, bytes| {
+            let address = place(&mut at, bytes, page);
+            words.push(Symbol {
+                name,
+                address,
+                bytes,
+            });
+            address
+        });
         if at == PAST_END {
             return Err(overrun());
         }
@@ -618,6 +631,7 @@ impl Statics {
             named_suspends,
             raster,
             snapshots,
+            canvases,
         })
     }
 

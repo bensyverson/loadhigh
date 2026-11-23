@@ -8,8 +8,10 @@
 ; tag 0. saves.rs writes the constants, SaveHeader (this build's 8 header
 ; bytes), SaveTable (per var: dw record bytes, dw tag, dw WRAM address,
 ; dw segments — 0 when the record's value is the WRAM image whole) and
-; each var's SaveSegs (db kind — 0 a raw run, 1 a text leaf — dw bytes,
-; ended $FF). Each routine takes the slot in A and keeps DE, the owner's
+; each var's SaveSegs (db kind — 0 a raw run, 1 a text leaf, 2 a `saved`
+; canvas's buffer, its row followed by db the canvas's handle — dw bytes,
+; ended $FF). A canvas's records follow the vars' (Revision 1626), and a
+; restore that finds one marks every tile of it dirty (CanvasMarkTiles). Each routine takes the slot in A and keeps DE, the owner's
 ; base.
 ;
 ; A text leaf's record is its glyphs' codes (question 996 (a)): a count,
@@ -216,6 +218,10 @@ SavSegIn:
 	ld a, d
 	ld [wSavSeg + 1], a
 	pop af
+IF DEF(SAV_CANVASES)
+	cp 2
+	jr z, .canvas
+ENDC
 	or a
 	jr z, .raw
 IF DEF(SAV_TEXT_RECORD)
@@ -232,6 +238,19 @@ ENDC
 	pop de
 	scf
 	ret
+IF DEF(SAV_CANVASES)
+.canvas
+	; A canvas's buffer saves as a raw run; the handle after its row is
+	; the restore's, to mark.
+	ld a, [wSavSeg]
+	add 1
+	ld [wSavSeg], a
+	ld a, [wSavSeg + 1]
+	adc 0
+	ld [wSavSeg + 1], a
+	call SavCopyIn
+	jr .segin
+ENDC
 
 ; BC bytes from wSavWr to HL, both cursors moving (a raw segment, or a
 ; whole var whose record's value is its WRAM image). A, BC die; DE is
@@ -733,6 +752,10 @@ SavSegOut:
 	ld a, d
 	ld [wSavSeg + 1], a
 	pop af
+IF DEF(SAV_CANVASES)
+	cp 2
+	jr z, .canvas
+ENDC
 	or a
 	jr z, .raw
 IF DEF(SAV_TEXT_RECORD)
@@ -749,6 +772,29 @@ ENDC
 	pop de
 	scf
 	ret
+IF DEF(SAV_CANVASES)
+.canvas
+	; A canvas's buffer restores as a raw run, then every tile of the
+	; canvas whose handle follows the row is marked dirty (05 ▸ Save/SRAM),
+	; with no start's wait: the trickle lands them from this tick.
+	call SavCopyOut
+	push hl                 ; the record's cursor
+	ld a, [wSavSeg]
+	ld e, a
+	ld a, [wSavSeg + 1]
+	ld d, a
+	ld a, [de]
+	inc de
+	push af
+	ld a, e
+	ld [wSavSeg], a
+	ld a, d
+	ld [wSavSeg + 1], a
+	pop af
+	call CanvasMarkTiles
+	pop hl
+	jr .segout
+ENDC
 
 ; BC bytes from HL to wSavWr, both cursors moving (a raw segment of a
 ; restore). A, BC die; DE is kept; HL ends past what was read.

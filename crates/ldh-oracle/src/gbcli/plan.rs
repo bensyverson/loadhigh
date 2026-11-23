@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use gbcli_protocol::{ApuWriteLine, AudioArgs, KeyEvent, RunArgs, WriteArg, WriteKind};
 use ldh_ir::{
-    DisplayRead, FieldType, FieldWhen, Layout, LayoutItem, Poke, RawValue, SCENE_STARTS,
-    TraceRecord, TrailAddresses,
+    CanvasRecord, DisplayRead, FieldType, FieldWhen, Layout, LayoutItem, Poke, RawValue,
+    SCENE_STARTS, TraceRecord, TrailAddresses,
 };
 
 use super::blocks::{Block, blocks};
@@ -52,6 +52,46 @@ pub struct Plan {
     /// The runs of adjacent fields read as blocks of memory, in field
     /// order.
     pub(super) blocks: Vec<Block>,
+    /// `$canvases`: each canvas's buffer and dirty bits, read as blocks
+    /// after the boundary's run.
+    pub(super) canvases: Vec<CanvasRead>,
+}
+
+/// One canvas's state as a boundary reads it: `bytes` of buffer from
+/// `buffer`, and the dirty bits of `tiles` tiles from `dirty`.
+#[derive(Clone, Debug)]
+pub(super) struct CanvasRead {
+    pub(super) name: String,
+    pub(super) buffer: u16,
+    pub(super) bytes: u16,
+    pub(super) dirty: u16,
+    pub(super) tiles: u16,
+}
+
+impl CanvasRead {
+    /// The record's paths for it.
+    pub(super) fn paths(&self) -> [String; 2] {
+        [
+            format!("canvases.{}.dirty", self.name),
+            format!("canvases.{}.sum", self.name),
+        ]
+    }
+
+    /// The dirty bits' bytes.
+    pub(super) fn dirty_bytes(&self) -> u16 {
+        self.tiles.div_ceil(8)
+    }
+
+    /// The record of a buffer and dirty bits as read.
+    pub(super) fn record(&self, buffer: &[u8], dirty: &[u8]) -> CanvasRecord {
+        let marked = (0..usize::from(self.tiles))
+            .filter(|t| dirty.get(t / 8).is_some_and(|b| b & (1 << (t % 8)) != 0))
+            .count();
+        CanvasRecord {
+            dirty: marked as u16,
+            sum: ldh_ir::canvas::sum(buffer),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -171,6 +211,7 @@ impl Plan {
         let mut measured = Vec::new();
         let mut sound = None;
         let mut scoped = Vec::new();
+        let mut canvases = Vec::new();
         for item in &layout_map.items {
             match item {
                 LayoutItem::Field { path, spec } => {
@@ -274,6 +315,17 @@ impl Plan {
                 LayoutItem::Sound(w) => {
                     sound = Some((symbols.resolve(&w.from)?, symbols.resolve(&w.to)?));
                 }
+                LayoutItem::Canvases(m) => {
+                    for (name, c) in m.iter() {
+                        canvases.push(CanvasRead {
+                            name: name.to_owned(),
+                            buffer: symbols.resolve(&c.buffer)?,
+                            bytes: c.bytes,
+                            dirty: symbols.resolve(&c.dirty)?,
+                            tiles: c.tiles,
+                        });
+                    }
+                }
                 LayoutItem::Scoped(m) => {
                     for (p, scenes) in m.iter() {
                         if scenes.names().is_empty() {
@@ -284,8 +336,9 @@ impl Plan {
                 }
             }
         }
+        let canvas_paths: Vec<String> = canvases.iter().flat_map(CanvasRead::paths).collect();
         for (path, scene) in &scoped {
-            drain::check_scoped(path, scene, &fields, &pools)?;
+            drain::check_scoped(path, scene, &fields, &pools, &canvas_paths)?;
         }
         let ticks = match fields.iter().find(|f| f.path == "ticks") {
             None => {
@@ -325,6 +378,7 @@ impl Plan {
             bank: symbols.address(super::symbols::CUR_BANK),
             blocks: blocks(&fields),
             fields,
+            canvases,
         })
     }
 
@@ -538,6 +592,7 @@ impl Plan {
         let mut fields: BTreeSet<String> = self.fields.iter().map(|f| f.path.clone()).collect();
         fields.extend(self.pools.iter().map(|(n, _)| format!("pools.{n}")));
         fields.extend(self.display.iter().map(|d| d.path.clone()));
+        fields.extend(self.canvases.iter().flat_map(CanvasRead::paths));
         if self.sound.is_some() {
             fields.insert("sound".into());
         }

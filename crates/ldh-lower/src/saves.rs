@@ -4,9 +4,10 @@
 //! bytes, which ldh-gb's save code walks into and out of a slot of SRAM in
 //! ldh-ir's `.sav` format, the one the interpreter's save memory holds.
 //! The records follow the typed AST's declaration order, the order the
-//! interpreter writes them in (ldh-interp save.rs), and the slots the
-//! layout ldh-ir's `sav::Layout::of` gives, under `game { save_slots: N }`
-//! or derived from the saved set.
+//! interpreter writes them in (ldh-interp save.rs), then each `saved`
+//! canvas's buffer in the canvases' declaration order (05 ▸ Save/SRAM,
+//! Revision 1626), and the slots the layout ldh-ir's `sav::Layout::of`
+//! gives, under `game { save_slots: N }` or derived from the saved set.
 
 use ldh_ir::ast::{self, Builtin, Origin};
 use ldh_ir::lir::{self, Op, Operand};
@@ -136,9 +137,14 @@ pub(crate) fn place_words(
 }
 
 /// The save record of a program that declares save RAM: each `saved`
-/// var's tag, its WRAM image's segments and its record's bytes, and the
-/// slots their records make.
-pub(crate) fn saves(m: &Model<'_>, statics: &Statics) -> Result<Option<lir::Saves>, LowerError> {
+/// var's tag, its WRAM image's segments and its record's bytes, then each
+/// `saved` canvas's of `canvases` (the program's, in declaration order),
+/// and the slots their records make.
+pub(crate) fn saves(
+    m: &Model<'_>,
+    statics: &Statics,
+    canvases: &[lir::Canvas],
+) -> Result<Option<lir::Saves>, LowerError> {
     let Some(sram) = m.p.game.as_ref().and_then(|g| g.sram) else {
         return Ok(None);
     };
@@ -185,6 +191,35 @@ pub(crate) fn saves(m: &Model<'_>, statics: &Statics) -> Result<Option<lir::Save
             )));
         }
         vars.push(var);
+    }
+    // A `saved` canvas's record is its buffer, tagged by its name and size
+    // (ldh-ir canvas.rs ▸ `save_tag`), whose restore marks every tile.
+    let set = ldh_ir::canvas::canvases(m.p);
+    for (handle, (c, shared)) in canvases.iter().zip(&set.list).enumerate() {
+        if !c.saved {
+            continue;
+        }
+        let tag = ldh_ir::canvas::save_tag(&c.name, shared);
+        if vars.iter().any(|v: &lir::SavedVar| v.tag == tag) {
+            return Err(LowerError::Unsupported {
+                what: format!(
+                    "the `saved` canvas `{}`, whose save tag another record has (05 ▸ Save/SRAM)",
+                    c.name
+                ),
+                at: String::new(),
+            });
+        }
+        let handle = u8::try_from(handle)
+            .map_err(|_| LowerError::Internal(format!("canvas {} past handle 255", c.name)))?;
+        vars.push(lir::SavedVar {
+            tag,
+            address: c.buffer,
+            bytes: c.bytes(),
+            segs: vec![lir::VarSeg::Canvas {
+                handle,
+                len: c.bytes(),
+            }],
+        });
     }
     let lens: Vec<u16> = vars.iter().map(|v| v.bytes).collect();
     // `game { save_slots: N }` fixes the count (rulings ▸ Hundred-ninth

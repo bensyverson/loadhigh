@@ -53,11 +53,17 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     a.op(format!("DEF SAV_ID EQU {}", sav::MAGIC.len() + 1));
     a.op(format!("DEF SAV_BANK EQU {}", hex(sav::BANK as u16)));
     a.op(format!("DEF SAV_SEED EQU {}", hex(sav::CHECKSUM_SEED)));
+    // A `saved` canvas's record: its restore marks its tiles (Revision
+    // 1626; saves.asm ▸ SavSegOut).
+    let canvas = |v: &SavedVar| (v.segs.iter()).any(|g| matches!(g, VarSeg::Canvas { .. }));
+    if s.vars.iter().any(canvas) {
+        a.op("DEF SAV_CANVASES EQU 1");
+    }
     // A text leaf's record and glyph table (question 996 (a)): the glyphs
     // descriptor, whose copies a wide text place's run is, is the first
     // descriptor when the program's saved set holds text; the table holds
     // the game font's glyphs, entry 0 the blank.
-    if s.vars.iter().any(|v| !v.segs.is_empty()) {
+    if s.holds_text() {
         a.op(format!("DEF SAV_TEXT_RECORD EQU {}", sav::TEXT_RECORD));
         a.op("DEF SAV_TEXT_DESC EQU 1");
         a.op(format!("DEF SAV_TEXT_CAP EQU {}", sav::TEXT_CAP));
@@ -96,7 +102,8 @@ const WORDS: [(&str, u16); 8] = [
 /// This build's header bytes (`SaveHeader`), each var's entry
 /// (`SaveTable`: dw tag, dw record bytes, dw WRAM address, dw segments)
 /// and each var's segments (`SaveSegs`: db kind, dw len — 0 a raw run of
-/// len bytes, 1 a text leaf — ended with $FF; 0 in the entry's last word
+/// len bytes, 1 a text leaf, 2 a `saved` canvas's buffer, whose row is
+/// followed by db its handle — ended with $FF; 0 in the entry's last word
 /// when the record's value is the WRAM image whole).
 pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
     if !any(p) {
@@ -136,6 +143,15 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
         for seg in &v.segs {
             let (kind, len) = match seg {
                 VarSeg::Raw { len, .. } => (0, *len),
+                VarSeg::Canvas { handle, len } => {
+                    // Its row, then the handle a restore marks.
+                    a.op(format!(
+                        "db 2, LOW({}), HIGH({}), {handle}",
+                        hex(*len),
+                        hex(*len)
+                    ));
+                    continue;
+                }
                 // A descriptor, a count and 128 glyph numbers.
                 VarSeg::Text { .. } => (1, 131),
             };
@@ -150,7 +166,7 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
     // banked and bank 1 when not, as `var_fonts` (06 ▸ Banking): a banked
     // scene keeps its own bank mapped, so only ROM0 is seen from every
     // scene's bank (review rv226 F3).
-    if s.vars.iter().any(|v| !v.segs.is_empty()) {
+    if s.holds_text() {
         let kind = if a.bank.banked() {
             "ROM0"
         } else {

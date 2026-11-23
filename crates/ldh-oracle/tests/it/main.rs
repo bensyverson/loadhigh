@@ -14,6 +14,8 @@ mod built_roms;
 mod calls;
 mod camera;
 mod canvas_compare;
+mod canvas_rom;
+mod canvas_saves;
 mod cartridge;
 mod cell16_settile;
 mod clear_rom;

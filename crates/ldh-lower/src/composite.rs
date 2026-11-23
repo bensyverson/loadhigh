@@ -195,10 +195,11 @@ fn push(
         }
         // A map value is an asset, which the trace leaves out (ldh-interp
         // value.rs ▸ Storage::Asset; trace.rs ▸ flatten); so is a picture's
-        // handle (blits.rs).
-        ast::Type::Map(_) | ast::Type::Asset(ast::AssetKind::Map | ast::AssetKind::Picture) => {
-            leaf(Scalar::U8, path.to_owned(), at, false)
-        }
+        // handle (blits.rs), and a canvas's (canvases.rs).
+        ast::Type::Map(_)
+        | ast::Type::Asset(
+            ast::AssetKind::Map | ast::AssetKind::Picture | ast::AssetKind::Canvas,
+        ) => leaf(Scalar::U8, path.to_owned(), at, false),
         // `props_at`'s result: a `bool` a tile property (maps.rs).
         ast::Type::TileProps => {
             for name in &p.tile_props {

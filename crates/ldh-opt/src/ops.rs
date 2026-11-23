@@ -249,6 +249,10 @@ pub fn reads(op: &Op) -> Vec<&Operand> {
             }
         }
         Op::Save { slot } | Op::Restore { slot, .. } | Op::HasSave { slot, .. } => v.push(slot),
+        Op::CanvasDraw { canvas, args, .. } | Op::CanvasRead { canvas, args, .. } => {
+            v.push(canvas);
+            v.extend(args);
+        }
         Op::PartSet { value, .. } => v.push(value),
         Op::LoadAt { index, .. } | Op::SlotOf { index, .. } => v.push(index),
         Op::StoreAt { index, src, .. } => v.extend([index, src]),
@@ -338,6 +342,14 @@ pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
             f(row, Slot::Source);
             if let ldh_ir::lir::BlitPicture::Computed(o) = picture {
                 f(o, Slot::Source);
+            }
+        }
+        // The canvas rows load each operand a byte at a time (ldh-gb
+        // canvases.rs).
+        Op::CanvasDraw { canvas, args, .. } | Op::CanvasRead { canvas, args, .. } => {
+            f(canvas, Slot::Source);
+            for a in args {
+                f(a, Slot::Source);
             }
         }
         // The save rows load the slot a byte at a time (ldh-gb saves.rs).
@@ -467,6 +479,7 @@ pub fn writes(op: &Op) -> Vec<Operand> {
         | Op::Restore { ok: Some(ok), .. }
         | Op::HasSave { dst: ok, .. }
         | Op::PartPending { dst: ok, .. }
+        | Op::CanvasRead { dst: ok, .. }
         | Op::TextWaitStep { done: ok, .. } => vec![ok.clone()],
         Op::TextWaitResult { tag, index, .. } => vec![tag.clone(), index.clone()],
         Op::Addr { dst, .. } | Op::AddrData { dst, .. } | Op::TableAddr { dst, .. } => {
@@ -564,6 +577,7 @@ fn all_mut_at(op: &mut Op, f: &mut dyn FnMut(&mut Operand), late: bool) {
         | Op::Restore { ok: Some(ok), .. }
         | Op::HasSave { dst: ok, .. }
         | Op::PartPending { dst: ok, .. }
+        | Op::CanvasRead { dst: ok, .. }
         | Op::TextWaitStep { done: ok, .. } => f(ok),
         Op::TextWaitResult { tag, index, .. } => {
             f(tag);

@@ -1,7 +1,8 @@
 //! What `ldh test --on rom`'s machine reads beside the record (ldh-interp
 //! observe.rs): the LIR's facts that turn the interpreter's screen and
 //! maps into the ROM's bytes (the font's numbering, each tileset's first
-//! tile, each map's cells, shadow and edit log), and the judgments made
+//! tile, each map's cells, shadow and edit log, each canvas's first tile
+//! slot), and the judgments made
 //! with them: whether the ROM's tiles show a text, which tile a screen cell
 //! holds, and which kind a map cell holds where the ROM stands.
 
@@ -37,6 +38,9 @@ pub(crate) struct Facts {
     shown_in: Vec<Vec<String>>,
     /// The tiles texts in a variable font own.
     owned: Option<lir::OwnedTiles>,
+    /// Each canvas, by asset index: its tile 0's slot, its tiles after it
+    /// (ldh-lower canvases.rs ▸ pictures, what a `blit` of it writes).
+    canvases: HashMap<usize, u16>,
 }
 
 impl Facts {
@@ -71,6 +75,13 @@ impl Facts {
             .filter(|(_, a)| matches!(a.data, AssetData::Font { .. }))
             .map(|(i, a)| (i, a.name.clone()))
             .collect();
+        let canvases = (typed.assets.iter().enumerate())
+            .filter(|(_, a)| matches!(a.data, AssetData::Canvas { .. }))
+            .filter_map(|(i, a)| {
+                let c = lir.canvases.iter().find(|c| c.name == a.name)?;
+                Some((i, c.first_tile))
+            })
+            .collect();
         Facts {
             font: lir.font.clone(),
             runs: (lir.fonts.iter())
@@ -81,6 +92,7 @@ impl Facts {
             tilesets,
             shown_in,
             owned: lir.owned,
+            canvases,
         }
     }
 
@@ -164,8 +176,12 @@ impl Facts {
             Some(Cell::Picture { .. }) => {
                 Err("a `blit` picture, which the ROM side does not compare yet".into())
             }
-            Some(Cell::Canvas { .. }) => {
-                Err("a `blit` canvas, which the ROM side does not compare yet".into())
+            Some(Cell::Canvas { canvas, tile }) => {
+                let first = self
+                    .canvases
+                    .get(&canvas.index())
+                    .ok_or("a canvas the ROM does not build")?;
+                u8::try_from(first + tile).map_err(|_| "a canvas tile past 255".to_owned())
             }
             Some(Cell::Owned(n)) => self
                 .owned_tile(n)

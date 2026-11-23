@@ -184,6 +184,16 @@ impl Lower<'_> {
                     })
                     .ok_or_else(|| self.unsupported("a picture as a value other than a `blit`", o))
             }
+            // A canvas's handle is its index among the program's canvases
+            // (canvases.rs).
+            Name::Asset(a) if self.m.p.assets[a.index()].kind == ast::AssetKind::Canvas => {
+                crate::canvases::index(self.m.p, *a)
+                    .map(|i| Operand::Imm {
+                        value: i as i64,
+                        ty: Scalar::U8,
+                    })
+                    .ok_or_else(|| self.unsupported("a canvas of no size", o))
+            }
             Name::Asset(a) => match crate::maps::handle(self.m.p, *a) {
                 Some(h) => Ok(Operand::Imm {
                     value: h as i64,

@@ -113,7 +113,6 @@ fn lower_once(
     crate::composite::set_wide(m.p);
     crate::saves::refuse_unsaveable(&m)?;
     crate::seamless::refuse_unbuilt(&m)?;
-    crate::canvases::refuse(&m)?;
     let target = m.p.game.as_ref().map_or(ast::Target::Dmg, |g| g.target);
     let profile = target.profile();
     let page = profile.ram_page;
@@ -355,10 +354,22 @@ fn lower_once(
             "the union's alignment changed; the next pass takes the new one".into(),
         ));
     }
+    let arm_canvases: Vec<memory::ArmCanvas<'_>> = (statics.canvases.iter())
+        .filter_map(|e| {
+            Some(memory::ArmCanvas {
+                scene: e.scene?,
+                name: &e.name,
+                buffer: e.buffer_bytes(),
+                dirty: e.dirty_bytes(),
+            })
+        })
+        .collect();
     let union = memory::union(
         &statics,
         &scene_sizes,
         &shadow_bytes,
+        &arm_canvases,
+        crate::statics::Pages::of(page, profile.wram).half,
         &kind_sizes,
         &kind_names,
         page,
@@ -557,6 +568,14 @@ fn lower_once(
             usize::from(s.first_tile) + s.tiles.len() / tile_bytes
         });
     let pictures = crate::blits::place(m.p, &code, picture_art, pictures_from, tile_bytes)?;
+    // The canvases' tile slots, past the pictures' (canvases.rs).
+    let canvases_from = (pictures.iter())
+        .map(|p| usize::from(p.first_tile) + p.tiles.len() / tile_bytes)
+        .fold(pictures_from, usize::max);
+    let canvases = crate::canvases::lir(&statics.canvases, &union.canvases, canvases_from)?;
+    let saves = crate::saves::saves(&m, &statics, &canvases)?;
+    let mut pictures = pictures;
+    pictures.extend(crate::canvases::pictures(&canvases));
     // A camera publishes SCX and SCY with each frame (06 ▸ Interrupts
     // step 2), which only the write queue's layer does (review rv147 F2).
     // A seamless change's runtime keeps its state as frames publish
@@ -567,7 +586,9 @@ fn lower_once(
         || crate::seamless::any(&m)
         || crate::raster::any(&m)
         // `bg.pal` publishes BGP with the frame, as a camera's scroll does.
-        || crate::bg_pal::any(&m);
+        || crate::bg_pal::any(&m)
+        // A canvas's tiles go through the queue (canvases.rs).
+        || !canvases.is_empty();
     let (queue, end) = crate::glyphs::queue(
         &code,
         profile,
@@ -766,13 +787,14 @@ fn lower_once(
         sprites,
         maps,
         pictures,
+        canvases,
         palettes: crate::bg_pal::palettes(&m, palette_art),
         tables,
         sound,
         camera,
         cartridge: lir::Cartridge::of(m.p.game.as_ref()),
         text_waits: literals.waits,
-        saves: crate::saves::saves(&m, &statics)?,
+        saves,
         scene_clears: crate::ends::scene_clears(&m, &statics),
         crossing: Vec::new(),
         field_defaults,

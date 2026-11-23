@@ -78,18 +78,18 @@ const BEFORE: &str = r#"{"ticks": 16, "keys": [[1, ["b"]], [2, []], [4, ["a"]], 
 const AFTER: &str =
     r#"{"ticks": 10, "keys": [[3, ["b"]], [4, []], [6, ["select"]], [7, []]], "pokes": []}"#;
 
-struct Built {
-    bin: PathBuf,
-    work: PathBuf,
-    rom: PathBuf,
-    plan: Plan,
-    layout: Layout,
+pub(crate) struct Built {
+    pub(crate) bin: PathBuf,
+    pub(crate) work: PathBuf,
+    pub(crate) rom: PathBuf,
+    pub(crate) plan: Plan,
+    pub(crate) layout: Layout,
     /// The lowered program: its save record names the segments, and its
     /// game font the glyphs this build numbers.
-    lir: ldh_ir::lir::Program,
+    pub(crate) lir: ldh_ir::lir::Program,
 }
 
-fn built(name: &str, source: &str) -> Option<Built> {
+pub(crate) fn built(name: &str, source: &str) -> Option<Built> {
     let bin = gbcli()?;
     let parses = vec![ldh_syntax::check("saves.ldh", source)];
     let checked = ldh_check::check(&parses);
@@ -113,7 +113,7 @@ fn built(name: &str, source: &str) -> Option<Built> {
 
 /// The interpreter's records of `input` from power-on with `battery`, and
 /// its battery after.
-fn interpret(
+pub(crate) fn interpret(
     source: &str,
     layout: &Layout,
     input: &Input,
@@ -138,14 +138,14 @@ fn interpret(
     (out, i.battery().map(<[u8]>::to_vec))
 }
 
-fn agree(what: &str, interp: &[TraceRecord], rom: &[TraceRecord], b: &Built) {
+pub(crate) fn agree(what: &str, interp: &[TraceRecord], rom: &[TraceRecord], b: &Built) {
     let v = compare(interp, rom, &b.plan.scope(), "rom");
     assert!(v.fields > 0, "{what}: nothing compared");
     assert!(v.agrees(), "{what} diverges:\n{v}");
 }
 
 /// The ROM's battery, as gbcli writes it.
-fn rom_sav(serve: &mut Serve, at: &Path) -> Vec<u8> {
+pub(crate) fn rom_sav(serve: &mut Serve, at: &Path) -> Vec<u8> {
     serve
         .call(Op::Sav(SavArgs {
             path: at.display().to_string(),
@@ -489,7 +489,7 @@ fn a_save_from_another_build_restores_the_name_with_a_missing_glyph_blank() {
 /// handed them maps a record's scalars back through.
 fn game_glyphs(p: &ldh_ir::lir::Program) -> Option<Vec<char>> {
     let s = p.saves.as_ref()?;
-    (s.vars.iter().any(|v| !v.segs.is_empty()))
+    s.holds_text()
         .then(|| ldh_ir::sav::game_glyphs(&p.font, &p.fonts).to_vec())
 }
 

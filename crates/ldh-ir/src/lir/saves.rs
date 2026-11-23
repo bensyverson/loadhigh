@@ -1,6 +1,7 @@
-//! The save record a program's `saved` vars make (05 ▸ Save/SRAM,
-//! Revision 690): the layout of their slots in SRAM and each var's record,
-//! which ldh-gb's save code walks. The format is [`crate::sav`]'s.
+//! The save record a program's `saved` vars and canvases make (05 ▸
+//! Save/SRAM, Revision 690 and 1626): the layout of their slots in SRAM
+//! and each record, which ldh-gb's save code walks. The format is
+//! [`crate::sav`]'s.
 
 use serde::{Deserialize, Serialize};
 
@@ -28,8 +29,9 @@ pub struct Saves {
     /// Each slot's bytes: the records and the end tag, or under `game {
     /// save_slots: N }` the first bank past the header divided by N.
     pub stride: u16,
-    /// Each `saved` var, in declaration order: the order its records take
-    /// in a slot.
+    /// Each record in the order it takes in a slot: the `saved` vars in
+    /// declaration order, then the `saved` canvases in theirs, each a
+    /// [`VarSeg::Canvas`] (ldh-ir canvas.rs ▸ `save_tag`).
     pub vars: Vec<SavedVar>,
 }
 
@@ -60,6 +62,19 @@ pub enum VarSeg {
     /// A text leaf at `off`: a descriptor, a count and 128 glyph numbers,
     /// whose record is its glyphs' codes ([`crate::sav::glyph_code`]).
     Text { off: u16 },
+    /// A `saved` canvas's buffer, `len` bytes copied as they are; a
+    /// restore that finds its record marks every tile of canvas `handle`
+    /// (its index in [`super::Program::canvases`]) dirty (05 ▸
+    /// Save/SRAM, Revision 1544). A canvas's record is this one segment.
+    Canvas { handle: u8, len: u16 },
+}
+
+impl SavedVar {
+    /// Whether some leaf of it is a text, whose record reads the build's
+    /// glyph table.
+    pub fn holds_text(&self) -> bool {
+        self.segs.iter().any(|s| matches!(s, VarSeg::Text { .. }))
+    }
 }
 
 impl Saves {
@@ -75,10 +90,15 @@ impl Saves {
     pub fn wram_bytes(v: &SavedVar) -> u16 {
         v.segs.iter().fold(0, |at, s| {
             at + match s {
-                VarSeg::Raw { len, .. } => *len,
+                VarSeg::Raw { len, .. } | VarSeg::Canvas { len, .. } => *len,
                 // A descriptor, a count and 128 glyphs.
                 VarSeg::Text { .. } => 131,
             }
         })
+    }
+
+    /// Whether some record holds a text leaf (question 996 (a)).
+    pub fn holds_text(&self) -> bool {
+        self.vars.iter().any(SavedVar::holds_text)
     }
 }

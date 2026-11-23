@@ -8,8 +8,8 @@
 
 use ldh_ir::lir::{self, Shape};
 use ldh_ir::{
-    Address, DisplayField, DisplayRead, FieldSpec, FieldType, FieldWhen, Layout, LayoutItem,
-    OrderedMap, SCENE_STARTS, ScopedScenes, SoundWriter, TrailAddresses,
+    Address, CanvasSpec, DisplayField, DisplayRead, FieldSpec, FieldType, FieldWhen, Layout,
+    LayoutItem, OrderedMap, SCENE_STARTS, ScopedScenes, SoundWriter, TrailAddresses,
 };
 use ldh_tables::Scalar;
 
@@ -252,6 +252,29 @@ pub fn layout_map(p: &lir::Program) -> Layout {
                 "the program never names `camera`, which stays at (0, 0)".to_owned(),
             );
         }
+    }
+    // Each canvas's buffer and dirty bits (06 ▸ Trace format ▸ Canvases in
+    // the trace); a scene's own canvas is its arm's, compared only there.
+    if !p.canvases.is_empty() {
+        let mut canvases = OrderedMap::default();
+        for c in &p.canvases {
+            canvases.push(
+                c.name.clone(),
+                CanvasSpec {
+                    buffer: abs(c.buffer),
+                    bytes: c.bytes(),
+                    dirty: abs(c.dirty),
+                    tiles: c.tiles(),
+                },
+            );
+            if let Some(s) = c.scene.filter(|_| multi) {
+                scoped.push(
+                    format!("canvases.{}.", c.name),
+                    ScopedScenes::One(p.scenes[s].name.clone()),
+                );
+            }
+        }
+        items.push(LayoutItem::Canvases(canvases));
     }
     items.push(LayoutItem::Excluded(excluded));
     if !scoped.is_empty() {

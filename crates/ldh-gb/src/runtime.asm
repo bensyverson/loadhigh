@@ -244,6 +244,10 @@ ENDC
 .begin
 	ldh [hTickOff], a
 	call QTickBegin
+IF DEF(CANVASES)
+	xor a
+	ld [wCvFresh], a        ; no scene started in this tick yet (canvas.asm)
+ENDC
 IF DEF(SEAMLESS)
 	call SeamTick   ; a seamless change moved on, or its map draw queued (seamless.asm)
 ENDC
@@ -268,6 +272,9 @@ IF DEF(ANIMS)
 ENDC
 IF DEF(STREAM)
 	call StreamStep ; the camera streamer, last of the tick's writes (stream.asm)
+ENDC
+IF DEF(CANVASES)
+	call CanvasTrickle      ; the canvases' dirty tiles, in the room left (canvas.asm)
 ENDC
 IF DEF(PARTS)
 	call PartsStep  ; parted sprites' tiles, in the room left (parts.asm)

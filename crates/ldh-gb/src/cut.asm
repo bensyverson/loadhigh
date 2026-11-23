@@ -61,6 +61,9 @@ ENDC
 IF DEF(STREAM)
 	call StreamStep
 ENDC
+IF DEF(CANVASES)
+	call CanvasCutEnd       ; every dirty canvas tile, the display off (canvas.asm)
+ENDC
 	call Publish
 	call FlushPublished
 	ld a, [wNextScene]
