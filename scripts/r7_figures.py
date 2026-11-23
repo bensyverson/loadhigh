@@ -16,7 +16,8 @@ and pokes from tick 0, frozen here): the dead zone, level 1 run at full
 speed (a column streamed every five or six ticks, walkers and lifts spawned
 into the band), a coin collected and run back over, a walker despawned and
 spawned again, a lift ride, and the respawn `cut fade 16` with its camera
-jump. R7's gate for it is 85% of the frame.
+jump. R7's gate for it is no gameplay tick over the frame, 100% (rulings ▸
+Hundred-sixth round 1, which replaced 85%).
 
     LDH_GBCLI=../gbcli/target/debug/gbcli python3 -I -B scripts/r7_figures.py WORKDIR [sokoban|scroller] [--passes LIST]
 

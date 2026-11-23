@@ -32,14 +32,14 @@ palette inverted (black, darkgray, lightgray, white)    // the battle flash (BGP
 
 record Growth { name: text, hp: u8, mp: u8, atk: u8, def: u8, spd: u8, ghp: u8, gmp: u8, gatk: u8, gdef: u8, gspd: u8 }
 table classes: Growth (name, hp, mp, atk, def, spd, ghp, gmp, gatk, gdef, gspd) {
-  HERO: "HERO" 30 0 8 5 6 6 0 2 2 1
+  HERO: "HERO" 30  0 8 5 6 6 0 2 2 1
   MAGE: "MAGE" 20 12 4 3 8 3 3 1 1 2
 }
 
 record FoeKind { name: text, hp: u8, atk: u8, def: u8, spd: u8, xp: u8, gold: u8, art: picture }
 table foe_kinds: FoeKind (name, hp, atk, def, spd, xp, gold, art) {
-  SLIME: "SLIME" 12 5 2 3 3 2 slime_art
-  BAT: "BAT" 9 6 1 9 4 3 bat_art
+  SLIME: "SLIME" 12 5 2 3  3  2 slime_art
+  BAT:   "BAT"    9 6 1 9  4  3 bat_art
   GOLEM: "GOLEM" 30 9 7 2 12 10 golem_art
 }
 
@@ -140,7 +140,7 @@ map world cell 16 bank auto legend {
 fn member_from(k: classes.Row) -> Member {
   let c = classes[k]
   return Member(name: c.name, kind: k, level: 1, xp: 0, hp: c.hp, max_hp: c.hp,
-                mp: c.mp, max_mp: c.mp, atk: c.atk, def: c.def, spd: c.spd)
+    mp: c.mp, max_mp: c.mp, atk: c.atk, def: c.def, spd: c.spd)
 }
 
 proc new_game() {
@@ -203,8 +203,18 @@ fn speed(f: Fighter) -> u8 {
 // highest first, so ties go to the party and then to table order (specs R2).
 proc build_order(inout order: Fighter[5]) -> u8 {
   var n: u8 = 0
-  for (i, m) in party { if m.hp > 0 { order[n] = Fighter.Ally(i: i); n += 1 } }
-  for (i, f) in foes { if f.hp > 0 { order[n] = Fighter.Enemy(i: i); n += 1 } }
+  for (i, m) in party {
+    if m.hp > 0 {
+      order[n] = Fighter.Ally(i: i)
+      n += 1
+    }
+  }
+  for (i, f) in foes {
+    if f.hp > 0 {
+      order[n] = Fighter.Enemy(i: i)
+      n += 1
+    }
+  }
   var k: u8 = 1
   while k < n max 5 {
     let cur = order[k]
@@ -235,7 +245,7 @@ proc setup_foes() {
       let k = roll_kind()
       let fk = foe_kinds[k]
       foes[i] = Foe(name: foe_names[(k as u8) * 3 + seen[k as u8]].name, kind: k,
-                    hp: fk.hp, atk: fk.atk, def: fk.def, spd: fk.spd)
+        hp: fk.hp, atk: fk.atk, def: fk.def, spd: fk.spd)
       seen[k as u8] += 1
     } else {
       foes[i].hp = 0
@@ -287,7 +297,10 @@ proc face(h: Hero, d: Dir) {
   grid.face(h, d)
   if d == .up { h.anim = hero.walk_up }   // GAP G5: setting another actor's animation
   if d == .down { h.anim = hero.walk_down }
-  if d == .left || d == .right { h.anim = hero.walk_side; h.flip = d == .left }
+  if d == .left || d == .right {
+    h.anim = hero.walk_side
+    h.flip = d == .left
+  }
 }
 
 task arrive(h: Hero) {
@@ -310,7 +323,10 @@ task inn() {
       if i == 0 {
         if gold >= INN_COST {
           gold -= INN_COST
-          for (k, m) in party { party[k].hp = m.max_hp; party[k].mp = m.max_mp }
+          for (k, m) in party {
+            party[k].hp = m.max_hp
+            party[k].mp = m.max_mp
+          }
           play heal_sfx
         } else {
           await say "Not enough gold."
@@ -385,10 +401,16 @@ task choose(m: party.Index) -> Action {
             .Back => { continue }
             .Pick(j) => {
               if j == 0 {
-                if party[m].mp < 4 { await say "Not enough MP."; continue }
+                if party[m].mp < 4 {
+                  await say "Not enough MP."
+                  continue
+                }
                 return Action.Fire
               }
-              if party[m].mp < 3 { await say "Not enough MP."; continue }
+              if party[m].mp < 3 {
+                await say "Not enough MP."
+                continue
+              }
               let a = await menu targets party axis vertical
               match a {
                 .Pick(k) => { return Action.Heal(target: k as party.Index) }
@@ -434,7 +456,10 @@ task act(who: party.Index, a: Action) -> bool {
       await hit_foe(t, d)
     }
     .Fire => {
-      if party[who].mp < 4 { await msg("Not enough MP."); return false }
+      if party[who].mp < 4 {
+        await msg("Not enough MP.")
+        return false
+      }
       party[who].mp -= 4
       await msg("{party[who].name} casts FIRE!")
       for (t, f) in foes {
@@ -445,15 +470,24 @@ task act(who: party.Index, a: Action) -> bool {
       }
     }
     .Heal(target) => {
-      if party[who].mp < 3 { await msg("Not enough MP."); return false }
-      if party[target].hp == 0 { await msg("Nothing happens."); return false }
+      if party[who].mp < 3 {
+        await msg("Not enough MP.")
+        return false
+      }
+      if party[target].hp == 0 {
+        await msg("Nothing happens.")
+        return false
+      }
       party[who].mp -= 3
       heal(&party[target], 20)
       play heal_sfx
       await msg("{party[target].name} recovers HP.")
     }
     .Potion(target) => {
-      if potions == 0 || party[target].hp == 0 { await msg("Nothing happens."); return false }
+      if potions == 0 || party[target].hp == 0 {
+        await msg("Nothing happens.")
+        return false
+      }
       potions -= 1
       heal(&party[target], 30)
       play heal_sfx
@@ -461,7 +495,11 @@ task act(who: party.Index, a: Action) -> bool {
     }
     .Run => {
       let r = rand(0, 1)
-      if r == 0 { play flee_sfx; await msg("Got away!"); return true }
+      if r == 0 {
+        play flee_sfx
+        await msg("Got away!")
+        return true
+      }
       await msg("Couldn't escape!")
     }
     .Back => {}
@@ -483,7 +521,10 @@ task round() -> Outcome {
   var plan: Action[2] = [Action.Run, Action.Run]
   var i: u8 = 0
   while i < 2 max 8 {                                  // GAP G9: `max` counts B presses too
-    if party[i].hp == 0 { i += 1; continue }
+    if party[i].hp == 0 {
+      i += 1
+      continue
+    }
     let a = await choose(i as party.Index)
     if a is .Back {
       if i > 0 { i -= 1 }                              // B on a top menu: back to the previous member
@@ -492,7 +533,8 @@ task round() -> Outcome {
       i += 1
     }
   }
-  var order: Fighter[5] = [Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0)]
+  var order: Fighter[5] = [Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0),
+    Fighter.Ally(i: 0), Fighter.Ally(i: 0)]
   let n = build_order(&order)
   for k in 0..n {
     match order[k] {
@@ -529,7 +571,10 @@ task victory() {
   var xp: u8 = 0
   var g: u8 = 0
   for (i, f) in foes {
-    if i < foe_count { xp += foe_kinds[f.kind].xp; g += foe_kinds[f.kind].gold }
+    if i < foe_count {
+      xp += foe_kinds[f.kind].xp
+      g += foe_kinds[f.kind].gold
+    }
   }
   gold +|= g as u16
   await msg("Won! {xp} XP, {g}G.")
@@ -557,9 +602,15 @@ scene Battle {
   }
   loop {
     let o = await round()
-    if o == Outcome.won { await victory(); goto Overworld }
+    if o == Outcome.won {
+      await victory()
+      goto Overworld
+    }
     if o == Outcome.fled { goto Overworld }
-    if o == Outcome.lost { await msg("The party fell..."); goto Title }
+    if o == Outcome.lost {
+      await msg("The party fell...")
+      goto Title
+    }
   }
 }
 
@@ -613,7 +664,8 @@ test R2 "BAT (SPD 9), MAGE (8), HERO (6) act in that order" in Battle {
   set foes[2].hp = 0
   set party[0].spd = 6
   set party[1].spd = 8
-  var order: Fighter[5] = [Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0)]
+  var order: Fighter[5] = [Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0),
+    Fighter.Ally(i: 0), Fighter.Ally(i: 0)]
   let n = build_order(&order)
   expect n == 3
   expect order[0] is .Enemy && speed(order[0]) == 9   // BAT; a union is tested with is, never == (rulings > Fortieth round 2)
