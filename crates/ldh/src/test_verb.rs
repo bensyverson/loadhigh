@@ -398,6 +398,18 @@ fn verdict_exit(run: &TestRun, guard: &WallGuard, on: On) -> Result<ExitCode, Cl
     }
 }
 
+/// A test's `sav "path"` file (07 ▸ `ldh test`): `path` from the
+/// directory of `file`, the source file the statement is written in (as
+/// the checker names it, from where `ldh` runs), as an asset's path is
+/// read from its game's folder; or why not, naming the path tried.
+pub fn read_sav(file: &str, path: &str) -> Result<Vec<u8>, String> {
+    let dir = std::path::Path::new(file)
+        .parent()
+        .unwrap_or(std::path::Path::new(""));
+    let tried = dir.join(path);
+    std::fs::read(&tried).map_err(|e| format!("cannot read {}: {e}", tried.display()))
+}
+
 /// `ldh test`.
 pub fn test_verb(a: &TestArgs) -> Result<Output, CliError> {
     let path = a.path.as_deref().unwrap_or(".");
@@ -424,6 +436,7 @@ pub fn test_verb(a: &TestArgs) -> Result<Output, CliError> {
         &checked,
         &options,
         &placement,
+        &read_sav,
         &mut || guard.control(),
         companion.map(|c| c as &mut dyn Companion),
     )

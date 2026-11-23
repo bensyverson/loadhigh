@@ -156,12 +156,10 @@ impl Reads<'_> {
                     "`screen` masking {n}, which the ROM side does not know"
                 )),
             }),
-            TestStmt::Sav(_) => {
-                Some("`sav`, a battery save, which the ROM side does not load yet".into())
-            }
-            // The ROM side power-cycles the machine, keeping its battery's
-            // RAM (Companion::power_cycle).
-            TestStmt::PowerCycle => None,
+            // The ROM side loads the file into its save RAM
+            // (Companion::load_battery) and power-cycles the machine,
+            // keeping its battery's RAM (Companion::power_cycle).
+            TestStmt::Sav(_) | TestStmt::PowerCycle => None,
         }
     }
 

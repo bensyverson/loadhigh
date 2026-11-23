@@ -106,7 +106,7 @@ pub use const_check::{constant_faults, constant_faults_within};
 pub use cycle::Cycle;
 pub use error::{
     CHECKER_DEFECTS, DebugCheck, Limit, NO_RETURN, OPTIONAL_VALUE, OverflowOp, REFUSED, RunError,
-    Unsupported,
+    SavProblem, Unsupported,
 };
 pub use exec::STEPS_PER_TICK;
 pub use frame::Framebuffer;
@@ -118,8 +118,8 @@ pub use session::{
     play, play_placed, refuse_opposing, run_verdict,
 };
 pub use test_run::{
-    Located, TestCounts, TestFailure, TestOptions, TestOutcome, TestReport, TestRun, TestStatus,
-    TestsError, run_tests, run_tests_on, run_tests_placed,
+    Located, NoFiles, SavFiles, TestCounts, TestFailure, TestOptions, TestOutcome, TestReport,
+    TestRun, TestStatus, TestsError, run_tests, run_tests_on, run_tests_placed,
 };
 pub use value::MISTYPED;
 pub use wlog::TraceShape;

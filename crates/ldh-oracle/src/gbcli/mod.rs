@@ -18,7 +18,7 @@ pub use ldh_gbcli::{
     FoundProtocol, HarnessError, Serve, build_deadline, build_sources, check_protocol,
 };
 pub use plan::Plan;
-pub use steps::{Steps, Stop, pokes_between, read_memory};
+pub use steps::{Steps, Stop, pokes_between, read_memory, write_save_ram};
 pub use symbols::Symbols;
 
 use gbcli_protocol::Op;

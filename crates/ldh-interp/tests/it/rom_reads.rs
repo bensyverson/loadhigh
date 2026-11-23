@@ -285,6 +285,16 @@ fn power_cycle_is_not_refused() {
     );
 }
 
+/// Leaf aCwvdp: the ROM side loads a test's `sav` into its save RAM
+/// (`Companion::load_battery`), so it is no longer refused.
+#[test]
+fn sav_is_not_refused() {
+    assert_eq!(
+        refusal("test T \"t\" {\n  sav \"one.sav\"\n  power_cycle\n  expect lives == 3\n}\n"),
+        None
+    );
+}
+
 /// Leaf h22o4w: an element read below a var's field (`pair.b` is an array
 /// inside a record) was admitted though the layout placed no element, and
 /// judged on the interpreter's state alone. Question 925 (a) (rulings ▸

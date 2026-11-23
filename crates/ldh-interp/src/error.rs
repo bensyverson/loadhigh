@@ -312,6 +312,25 @@ pub enum RunError {
         given: String,
         scenes: Vec<String>,
     },
+    /// A test's `sav "path"` loaded no save (07 ▸ `ldh test`): `path` as
+    /// the string's value, and why.
+    Sav {
+        path: String,
+        problem: SavProblem,
+    },
+}
+
+/// Why a test's `sav` loaded no save.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SavProblem {
+    /// The host could not read the file: its own words, which name the
+    /// path it resolved.
+    Unreadable(String),
+    /// The file's bytes are not the game's save RAM's (`game { sram: … }`),
+    /// as a `.sav` of the cartridge's RAM is.
+    Size { bytes: usize, sram: u32 },
+    /// The game declares no save RAM, so its cartridge has none to load.
+    NoSaveRam,
 }
 
 impl RunError {

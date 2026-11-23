@@ -166,6 +166,18 @@ pub trait Companion {
         })
     }
 
+    /// The test's `sav "file"`: the save RAM's bytes from here on are
+    /// `bytes`, the file's, which the interpreter loaded and checked are
+    /// the game's save RAM's size (07 ▸ `ldh test`). An `Err` ends the
+    /// test's run here; a companion that cannot skips the test.
+    fn load_battery(&mut self, bytes: &[u8]) -> Result<(), RomOutcome> {
+        let _ = bytes;
+        Err(RomOutcome::Skipped {
+            at: None,
+            why: "it loads a battery save (`sav`), which this machine does not run".into(),
+        })
+    }
+
     /// The test's body ended: an observation still waiting on the ROM
     /// (one read once a tick's frame has drained) is judged, then the run
     /// stops.

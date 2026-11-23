@@ -6,7 +6,7 @@ use std::fmt;
 
 use ldh_tables::{Scalar, Value};
 
-use crate::error::{DebugCheck, Limit, OverflowOp, RunError};
+use crate::error::{DebugCheck, Limit, OverflowOp, RunError, SavProblem};
 
 /// A raw value of type `ty` as the source writes it: `1.5` for an `fx` of
 /// raw 384, `true` for a `bool` of 1.
@@ -282,6 +282,22 @@ impl fmt::Display for RunError {
                 "no scene `{given}`; the game's scenes: {}",
                 scenes.join(", ")
             ),
+            RunError::Sav { path, problem } => {
+                let stmt = format!("`sav {path:?}`");
+                match problem {
+                    SavProblem::Unreadable(why) => write!(f, "{stmt} loads no save: {why}"),
+                    SavProblem::Size { bytes, sram } => write!(
+                        f,
+                        "{stmt} holds {bytes} bytes, but the game's save RAM is {sram} \
+                         (`game {{ sram: {sram} }}`)"
+                    ),
+                    SavProblem::NoSaveRam => write!(
+                        f,
+                        "{stmt} loads a save, but the game declares no save RAM \
+                         (`game {{ sram: … }}`)"
+                    ),
+                }
+            }
         }
     }
 }

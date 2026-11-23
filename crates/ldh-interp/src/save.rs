@@ -71,6 +71,14 @@ impl Battery {
             glyphs,
         }
     }
+
+    /// A `.sav` file's bytes in place of the save memory, as a battery
+    /// swapped for another: the values kept beside the image go with the
+    /// old one, since a file never carries them (question 772).
+    pub fn load(&mut self, bytes: Vec<u8>) {
+        self.image = Some(Image::from_bytes(bytes));
+        self.beside.clear();
+    }
 }
 
 /// A `saved` var: its `vars` index, tag and storage, and its record's

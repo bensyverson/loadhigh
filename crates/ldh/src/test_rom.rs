@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use ldh_gbcli::measure::MeasureError;
 use ldh_interp::{Companion, Measure, Observation, RomOutcome};
 use ldh_ir::{Address, Button, Layout, TraceRecord, ast, lir};
-use ldh_oracle::gbcli::{Plan, Serve, Steps, Symbols, pokes_between, read_memory};
+use ldh_oracle::gbcli::{Plan, Serve, Steps, Symbols, pokes_between, read_memory, write_save_ram};
 use ldh_oracle::{FieldValue, Scope, compare};
 
 use crate::build;
@@ -476,6 +476,17 @@ impl Companion for RomCompanion {
         run.frame = 0;
         run.off = true;
         judge(&self.scope, power_on, &ready)
+    }
+
+    /// The cartridge's save RAM poked to the file's bytes where the ROM
+    /// stands, as the interpreter swaps its save memory: what the ROM's
+    /// `has_save` and `restore` read from the next tick, and what a
+    /// `power_cycle` carries.
+    fn load_battery(&mut self, bytes: &[u8]) -> Result<(), RomOutcome> {
+        let Some(run) = self.run.as_mut() else {
+            return Err(RomOutcome::Error("no ROM session".into()));
+        };
+        write_save_ram(&mut run.serve, bytes).map_err(|e| RomOutcome::Error(e.to_string()))
     }
 
     fn finish(&mut self) -> Result<(), RomOutcome> {

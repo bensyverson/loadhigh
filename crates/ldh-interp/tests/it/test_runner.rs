@@ -309,17 +309,6 @@ fn a_debug_check_in_a_test_stops_it() {
 }
 
 #[test]
-fn sav_is_not_run_yet() {
-    match one("test T \"x\" in Shop {\n  sav \"slot.sav\"\n}\n") {
-        TestOutcome::Stopped {
-            error: RunError::Unsupported(_),
-            ..
-        } => {}
-        other => panic!("{other:?}"),
-    }
-}
-
-#[test]
 fn only_runs_the_test_it_names_and_an_unknown_name_lists_the_tests() {
     let body = "test A1 \"a\" { tick 1 }\ntest B2 \"b\" { tick 1 }\n";
     let reports = tests_with(body, Some("b2"));

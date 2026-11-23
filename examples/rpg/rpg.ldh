@@ -772,3 +772,17 @@ test R9 "in town: the crystal saves, the inn rests for 10G, START shows the part
   press a                                         // CONTINUE: back at the crystal, the inn unpaid
   expect within 5: Hero.alive && hero_cell == Cell(x: 7, y: 2) && gold == 20
 }
+
+// R4's battery files, with no game code, so the ROM loads them too. The
+// fixtures are the RPG's own save and it with a byte flipped (crates/ldh
+// tests/it/test_sav.rs writes them; LDH_BLESS=1 after a saved var changes).
+test R10 "a save file shows CONTINUE after a power cycle, and the same save with a flipped byte hides it" {
+  tick 10
+  expect !continue_shown
+  sav "fixtures/rpg-blank-save.sav"
+  power_cycle
+  expect within 5: continue_shown
+  sav "fixtures/rpg-one-byte-flipped.sav"
+  power_cycle
+  expect within 5: !continue_shown
+}

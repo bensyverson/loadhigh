@@ -144,6 +144,7 @@ mod rv97_probes;
 mod rv99_probes;
 mod sav_image;
 mod sav_slots;
+mod sav_stmt;
 mod saved;
 mod say_length;
 mod say_more_blank;

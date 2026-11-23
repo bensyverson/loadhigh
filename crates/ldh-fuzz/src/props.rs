@@ -259,6 +259,8 @@ pub fn run_failure(outcome: &Result<(), RunError>) -> Option<Failure> {
             "unknown scene".into(),
             given.clone(),
         )),
+        // Only a test's `sav` raises it; the fuzzer runs no tests.
+        Err(e @ RunError::Sav { .. }) => Some(failure(Property::Runs, "sav".into(), e.to_string())),
     }
 }
 

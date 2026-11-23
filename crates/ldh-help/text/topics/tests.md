@@ -16,7 +16,7 @@ runs the same inputs on it.
   expect within 10: won    holds within 10 ticks
   set gold = 77            write any var or field before going on
   seed 7                   the random seed
-  sav "slot0.sav"          start from a battery-save file
+  sav "slot0.sav"          load a battery-save file, beside the .ldh
   power_cycle              restart; only the save memory survives
 
 Test-only reads: scroll_x_at(line) and scroll_y_at(line) give the scroll a
