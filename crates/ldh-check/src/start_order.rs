@@ -132,12 +132,15 @@ pub(crate) fn check<'a>(program: &CheckedProgram<'a>, reach: &Reach<'_, 'a>) -> 
     // Where each `var` is declared, the first of a name (a second is
     // D-DECLARED-TWICE).
     let mut declared: HashMap<&str, (usize, usize)> = HashMap::new();
+    // That first declaration of each name.
+    let mut first: HashMap<&str, Item<'a>> = HashMap::new();
     for (file, parse) in program.files.iter().enumerate() {
         for item in parse.file().items().filter(|i| i.kind == ItemKind::Var) {
-            if let Some(name) = item.binding().and_then(|b| b.name()) {
-                declared
-                    .entry(name.text)
-                    .or_insert((file, name.token.start));
+            if let Some(name) = item.binding().and_then(|b| b.name())
+                && !declared.contains_key(name.text)
+            {
+                declared.insert(name.text, (file, name.token.start));
+                first.insert(name.text, item);
             }
         }
     }
@@ -188,6 +191,23 @@ pub(crate) fn check<'a>(program: &CheckedProgram<'a>, reach: &Reach<'_, 'a>) -> 
         }
         early
     };
+    // The latest-declared `var` the start of each `var` reads, by where it
+    // is declared: its initializer's own reads and each reached body's
+    // [`Latest`], once per moved `var` rather than a walk per report.
+    let mut latest_read: HashMap<At, Option<At>> = HashMap::new();
+    let mut latest_of = |file: usize, item: &Item<'a>, at: At| {
+        *latest_read.entry(at).or_insert_with(|| {
+            reach
+                .roots(file, item)
+                .iter()
+                .flat_map(|root| {
+                    let direct = root.node.and_then(|n| read_at(file, n)).map(|r| r.1);
+                    let reached = root.reached.iter().filter_map(|&b| latest[b].top.first());
+                    direct.into_iter().chain(reached.map(|t| t.0))
+                })
+                .max()
+        })
+    };
     let mut out = Vec::new();
     for (file, parse) in program.files.iter().enumerate() {
         for item in parse.file().items().filter(|i| i.kind == ItemKind::Var) {
@@ -203,13 +223,11 @@ pub(crate) fn check<'a>(program: &CheckedProgram<'a>, reach: &Reach<'_, 'a>) -> 
             let movable: Vec<Option<Item<'a>>> = early
                 .iter()
                 .map(|&(read, ..)| {
-                    let later = parse.file().items().find(|i| {
-                        i.kind == ItemKind::Var
-                            && i.binding().and_then(|b| b.name()).is_some_and(|n| {
-                                n.text == read && declared.get(read) == Some(&(file, n.token.start))
-                            })
-                    })?;
-                    (read != var && early_of(file, &later, here).is_empty()).then_some(later)
+                    let at = *declared.get(read)?;
+                    let later = *first.get(read).filter(|_| at.0 == file)?;
+                    // Its start reads nothing declared at or after `here`.
+                    let settled = latest_of(file, &later, at).is_none_or(|m| m < here);
+                    (read != var && settled).then_some(later)
                 })
                 .collect();
             for ((read, root, inner), later) in early.into_iter().zip(movable) {
