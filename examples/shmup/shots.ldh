@@ -1,0 +1,123 @@
+// Shots and bullets: the player's lances, the enemies' orbs, how they move,
+// and how enemies aim and fire.
+
+actor Shot 8x8 sprite lance { vel: vel2 = (0, -6) }
+pool shots: Shot[8] recycle
+
+actor Bullet 8x8 hitbox 4x4 at (2, 2) sprite orb {
+  vel: vel2 = (0, 1)
+}
+pool bullets: Bullet[12] recycle
+
+// An 8x8 sprite at p is wholly off the screen: its x past 160 or y past
+// 144, and not yet back on from the left or top edge (-8 to -1 wraps to
+// 248 to 255 as a byte).
+fn gone(p: v2) -> bool {
+  return ((p.y as! u8) -% 144) < 104 || ((p.x as! u8) -% 160) < 88
+}
+
+// Every shot and bullet moves here, once a tick: one loop over each pool is
+// one copy of the code, where an `every frame` in the actor is one a slot.
+proc fly_all() {
+  for s in shots {
+    s.pos += s.vel
+    if gone(s.pos) { kill s }
+  }
+  for b in bullets {
+    b.pos += b.vel
+    if gone(b.pos) { kill b }
+  }
+}
+
+// The angle from one point to another, within about 1/256 of a turn: an
+// octant's arctangent as a quadratic in the ratio of the two legs.
+fn atan_oct(q: u16) -> u8 {
+  return (q * (163 - (q * 35) / 64) / 256) as u8
+}
+
+fn bearing(from: v2, to: v2) -> u8 {
+  let dx = (to.x - from.x) as i16
+  let dy = (to.y - from.y) as i16
+  let ax = abs(dx)
+  let ay = abs(dy)
+  if ax == 0 && ay == 0 { return 64 }
+  var oct: u8 = 0
+  if ax >= ay {
+    oct = atan_oct((ay * 64 / ax) as u16)
+  } else {
+    oct = 64 - atan_oct((ax * 64 / ay) as u16)
+  }
+  if dx >= 0 && dy >= 0 { return oct }
+  if dy >= 0 { return 128 - oct }
+  if dx < 0 { return 128 + oct }
+  return 0 -% oct
+}
+
+// Enemy bullets fly in one of 32 directions (0 right, 8 down, 24 up) at one
+// of six speeds, 0.75 to 2.0 px a tick: every velocity is worked out here,
+// once, so firing a ring costs no multiplication.
+
+// The direction, of 32, nearest the angle from one point to another.
+fn aim_dir(from: v2, to: v2) -> u8 {
+  return ((bearing(from, to) +% 4) >> 3) & 31
+}
+
+// The fans and rings every enemy fires: count bullets, gap directions
+// apart, centered on toward. Enemies queue them, and the scene fires the
+// queue once a tick: a proc that spawns is copied into each place that
+// calls it, so one spawn site keeps the code small.
+record Volley { from: v2, toward: u8, count: u8 = 1, gap: u8 = 0, tier: u8 = 1 }
+var volleys: ring<Volley, 8>
+
+proc fan(from: v2, toward: u8, count: u8, gap: u8, tier: u8) {
+  volleys.push(Volley(from: from, toward: toward, count: count, gap: gap, tier: tier))
+}
+
+// Bullets get a speed tier faster on each loop through the stage, up to two.
+fn tier_now(t: u8) -> u8 {
+  return min(t + min(stage -| 1, 2), TIERS - 1)
+}
+
+// A blast where an enemy died, and what it dropped.
+record Blast { at: v2, drop: bool = false, kind: Kind = .pow }
+var blasts: ring<Blast, 4>
+
+proc spend_queues() {
+  while true max 8 {
+    let v = volleys.pop() else { break }
+    let base = tier_now(v.tier) * 32
+    var d = (v.toward -% (v.gap * (v.count - 1)) / 2) & 31
+    repeat v.count {
+      spawn Bullet(pos: v.from, vel: DIRS[base + d]) in bullets
+      d = (d + v.gap) & 31
+    }
+  }
+  while true max 4 {
+    let b = blasts.pop() else { break }
+    spawn Boom(pos: b.at) in booms
+    if b.drop { spawn Item(pos: b.at + (4, 4), kind: b.kind) in items }
+  }
+}
+
+// The weapon by level: 1 a single lance, 2 a twin, 3 a spread of three,
+// 4 the twin and both outer lances. A lance lives about 20 ticks, so each
+// level's count times 20 over its pace stays within the 8 shots the pool
+// holds; past that a volley would recycle lances before they reach the top.
+let FIRE_PACE: u8[4] = [8, 8, 8, 10]
+
+proc fire_player(from: v2) {
+  if level == 1 || level == 3 {
+    spawn Shot(pos: from, vel: LANCE[1]) in shots
+  } else {
+    spawn Shot(pos: from - (4, 0), vel: LANCE[1]) in shots
+    spawn Shot(pos: from + (4, 0), vel: LANCE[1]) in shots
+  }
+  if level >= 3 {
+    spawn Shot(pos: from, vel: LANCE[0]) in shots
+    spawn Shot(pos: from, vel: LANCE[2]) in shots
+  }
+}
+
+proc fire_aimed(from: v2, tier: u8) {
+  if Ship.alive { fan(from, aim_dir(from, Ship.pos + (4, 4)), 1, 0, tier) }
+}

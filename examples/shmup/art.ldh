@@ -1,0 +1,37 @@
+// The art and the sound: every sprite, the font, the song, and the sound
+// effects, which play on the voices the Play scene owns.
+
+use std.sound
+
+song theme
+
+sprite ship 16x16 from "assets/sprites/ship.pixels" (fly1, fly2, shield1, shield2) {
+  fly: [fly1, fly2] every 4
+  shimmer: [shield1, shield2] every 3
+}
+sprite lance 8x8 from "assets/sprites/lance.pixels" (shot)
+sprite orb 8x8 from "assets/sprites/orb.pixels" (big, small)
+sprite dart 16x16 from "assets/sprites/dart.pixels" (a, b) { flap: [a, b] every 8 }
+sprite pod 16x16 from "assets/sprites/pod.pixels" (a, b) { spin: [a, b] every 10 }
+sprite tank 16x16 from "assets/sprites/tank.pixels" (calm, flash)
+sprite boss 32x32 from "assets/sprites/boss.pixels" (calm, angry)
+sprite boom 16x16 from "assets/sprites/boom.pixels" (flash, burst, smoke)
+font arcade fixed from "assets/fonts/arcade.yaff"
+sprite item 8x8 from "assets/sprites/item.pixels" (pow, pow_dark, shld, shld_dark, life, life_dark)
+// ---------------------------------------------------------------- sound
+
+proc sfx_shot() {
+  sound.pulse(.one, sound.Tone(duty: .eighth, env: sound.Env(level: 5, pace: 1)), sound.pitch(64))
+}
+
+proc sfx_boom() {
+  sound.noise(.long, sound.Env(level: 12, pace: 2), 40)
+}
+
+proc sfx_pickup() {
+  sound.pulse(.two, sound.Tone(duty: .half, env: sound.Env(level: 10, pace: 2)), sound.pitch(67))
+}
+
+proc sfx_hurt() {
+  sound.noise(.short, sound.Env(level: 15, pace: 4), 60)
+}

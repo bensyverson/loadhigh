@@ -1,0 +1,28 @@
+format gbcli-pixels 1
+# An enemy bullet: a round orb, black ring around a light core, two frames
+# so the core pulses and the eye catches it.
+size 16 8
+color . clear
+color k #000000
+color d #555555
+color l #aaaaaa
+
+rows 0 0   # big
+........
+..kkkk..
+.kllllk.
+.kllllk.
+.kllllk.
+.kllllk.
+..kkkk..
+........
+
+rows 8 0   # small
+........
+..kkkk..
+.kkddkk.
+.kdlldk.
+.kdlldk.
+.kkddkk.
+..kkkk..
+........

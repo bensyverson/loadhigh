@@ -356,21 +356,29 @@ fn every_example_game_checks_clean_as_that_test_parses_it() {
         let Ok(files) = std::fs::read_dir(&dir) else {
             continue;
         };
-        for f in files {
-            let f = f.expect("an entry").path();
-            if f.extension().is_some_and(|e| e == "ldh") {
-                games += 1;
-                let src = std::fs::read_to_string(&f).expect("the game's source");
-                let parses = [ldh_syntax::check("game.ldh", &src)];
-                let errors: Vec<_> = ldh_check::check(&parses)
-                    .diagnostics
-                    .iter()
-                    .filter(|d| d.severity == ldh_diag::Severity::Error)
-                    .map(|d| format!("{} {}", d.code.name(), d.message))
-                    .collect();
-                assert!(errors.is_empty(), "{}: {errors:?}", f.display());
-            }
+        // A folder is one program across its files, as `ldh check DIR` reads it.
+        let mut parses = Vec::new();
+        let mut paths: Vec<_> = files
+            .map(|f| f.expect("an entry").path())
+            .filter(|f| f.extension().is_some_and(|e| e == "ldh"))
+            .collect();
+        paths.sort();
+        for f in &paths {
+            let src = std::fs::read_to_string(f).expect("the game's source");
+            let name = f.file_name().and_then(|n| n.to_str()).unwrap_or("game.ldh");
+            parses.push(ldh_syntax::check(name, &src));
         }
+        if parses.is_empty() {
+            continue;
+        }
+        games += 1;
+        let errors: Vec<_> = ldh_check::check(&parses)
+            .diagnostics
+            .iter()
+            .filter(|d| d.severity == ldh_diag::Severity::Error)
+            .map(|d| format!("{} {}", d.code.name(), d.message))
+            .collect();
+        assert!(errors.is_empty(), "{}: {errors:?}", dir.display());
     }
     assert!(games >= 5);
 }

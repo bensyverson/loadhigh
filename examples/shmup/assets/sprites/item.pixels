@@ -1,0 +1,68 @@
+format gbcli-pixels 1
+# Pickups, 8x8: P levels the weapon, S fills the shield, 1 is an extra
+# life. Each has a lit frame and a dark frame to blink between.
+size 48 8
+color . clear
+color k #000000
+color d #555555
+color l #aaaaaa
+
+rows 0 0   # pow
+.kkkkkk.
+kllllllk
+klkkkllk
+klkllklk
+klkkkllk
+klkllllk
+kllllllk
+.kkkkkk.
+
+rows 8 0   # pow_dark
+.kkkkkk.
+kddddddk
+kdkkkddk
+kdkddkdk
+kdkkkddk
+kdkddddk
+kddddddk
+.kkkkkk.
+
+rows 16 0  # shld
+.kkkkkk.
+kllllllk
+kllkkklk
+klkllllk
+kllkkllk
+kllllklk
+klkkkllk
+.kkkkkk.
+
+rows 24 0  # shld_dark
+.kkkkkk.
+kddddddk
+kddkkkdk
+kdkddddk
+kddkkddk
+kddddkdk
+kdkkkddk
+.kkkkkk.
+
+rows 32 0  # life
+.kkkkkk.
+klllkllk
+kllkkllk
+klllkllk
+klllkllk
+kllkkklk
+kllllllk
+.kkkkkk.
+
+rows 40 0  # life_dark
+.kkkkkk.
+kdddkddk
+kddkkddk
+kdddkddk
+kdddkddk
+kddkkkdk
+kddddddk
+.kkkkkk.

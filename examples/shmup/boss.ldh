@@ -1,0 +1,122 @@
+// The boss: its attack cycle and the fight around it.
+
+// The boss's attack cycle, one step at a time. Each step fires (or rests),
+// then waits its ticks: three aimed triples, three twin fans, a spiral, and
+// once it is angry, two rings.
+enum Move { aimed, fans, spiral, rings, rest }
+
+actor Boss 32x32 hitbox 28x20 at (2, 2) sprite boss {
+  hp: u16 = 120
+  full: u16 = 120
+  dir: fx = 0.5
+  mad: bool = false
+  move: Move = .rest
+  left: u8 = 1     // shots left in this move
+  t: u8 = 60       // ticks to the next shot
+  a: u8 = 0        // where the spiral and rings start, of 32 directions
+  on hit Ship { damage() }
+  every frame {
+    boss_tick(self)
+    if mad { frame = angry } else { frame = calm }
+  }
+}
+
+proc boss_tick(b: Boss) {
+  let shots_in = struck(b.pos, 2, 2, 28, 24)
+  b.hp -|= shots_in as u16
+  if b.hp < b.full / 2 { b.mad = true }
+  if b.hp == 0 {
+    boss_down = true
+    kill b
+    return
+  }
+  if b.pos.y < 20 {
+    b.pos.y += 0.5
+    return
+  }
+  b.pos.x += b.dir as px
+  if b.pos.x > 120 || b.pos.x < 8 { b.dir = -b.dir }
+  b.t -|= 1
+  if b.t > 0 { return }
+  if b.left == 0 {
+    next_move(b)
+    return
+  }
+  b.left -= 1
+  match b.move {
+    .aimed => {
+      if Ship.alive { fan(b.pos + (12, 20), aim_dir(b.pos + (12, 20), Ship.pos + (4, 4)), 3, 2, 2) }
+      b.t = if b.mad { 16 } else { 24 }
+    }
+    .fans => {
+      fan(b.pos + (2, 24), 8, 3, 3, 1)
+      fan(b.pos + (22, 24), 8, 3, 3, 1)
+      b.t = 20
+    }
+    .spiral => {
+      fan(b.pos + (12, 12), b.a, 1, 0, 1)
+      b.a = (b.a + 3) & 31
+      b.t = 4
+    }
+    .rings => {
+      fan(b.pos + (12, 12), b.a, 8, 4, 0)
+      b.a = (b.a + 2) & 31
+      b.t = 24
+    }
+    .rest => { b.t = 30 }
+  }
+}
+
+proc next_move(b: Boss) {
+  match b.move {
+    .rest => {
+      b.move = .aimed
+      b.left = 3
+    }
+    .aimed => {
+      b.move = .fans
+      b.left = 3
+    }
+    .fans => {
+      b.move = .spiral
+      b.left = if b.mad { 32 } else { 20 }
+    }
+    .spiral => {
+      if b.mad {
+        b.move = .rings
+        b.left = 2
+      } else {
+        b.move = .rest
+        b.left = 1
+      }
+    }
+    .rings => {
+      b.move = .rest
+      b.left = 1
+    }
+  }
+  b.t = 30
+}
+
+task boss_fight() {
+  repeat 3 {
+    text "WARNING" at (6, 8)
+    wait 20
+    text "       " at (6, 8)
+    wait 14
+  }
+  boss_down = false
+  let hp: u16 = 100 + (min(stage, 5) as u16) * 20
+  spawn Boss(pos: (64, -32), hp: hp, full: hp)
+  wait until boss_down
+  // the boss came apart: a chain of blasts where it died
+  repeat 8 {
+    let bx: u8 = rand(40, 104)
+    let by: u8 = rand(16, 48)
+    spawn Boom(pos: (bx as px, by as px)) in booms
+    sfx_boom()
+    wait 6
+  }
+  destroyed((72, 24), 500, true, .life)
+  wait 120
+}
