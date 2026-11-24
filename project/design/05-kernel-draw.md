@@ -310,7 +310,7 @@ Measured with `ldh measure m.ldh --logic-ticks 80` on dmg (M-cycles, so independ
 | `hline(pad, 0, 127, 50, 3)` | ≤ 540 M | 57,725 | 8,018 | 1,764: ≈ 200 + ≈ 100 a tile crossed and changed |
 | `vline(pad, 60, 0, 95, 3)` | ≈ 1,200 M | 41,945 | 7,942 | 2,605: ≈ 16 a pixel + ≈ 70 a tile |
 | `extent` across 128 px, either way (a line drawn in tick 0) | ≈ 220 M | 33,081 / 32,700 | 1,436 / 1,425 | 524 / 513: ≈ 15 M a byte of 8 pixels |
-| `fill(pad, 2)` on ink 0 | ≈ 9,000 M | 67,633 | 19,927 | ≤ 15,172: ≈ 3 M a byte written, ≈ 20 a tile |
+| `fill(pad, 2)` on ink 0 | ≈ 9,000 M | 67,633 | 19,927 | ≤ 15,172: ≈ 3 M a byte written, ≈ 20 a tile; a fill that changes nothing is ≈ 19,030 (the compare is ≈ 5 M a byte), and its tick 19,634 |
 | `stamp`, 8 × 8 | ≈ 450 M | not built | | |
 | the trickle, 7 tiles a tick (a `goto T seamless` to a scene naming the dirty pad) | ≈ 1,100 M | 7,751 | 5,934 | 4,106 for the canvas, of which 7 × ≈ 375 is `QAppendEntry` |
 | tick 0, the display off, landing the whole pad (tile copies straight to video memory) | ≈ 28,000 M | 84,722 | 36,092 | ≈ 185 a tile: 80 the copy |
