@@ -1,0 +1,135 @@
+// Maze Cast: walk a small maze in first person. The folder is one program:
+// tables.ldh (trig, distance and height tables folded at build), ray.ldh (the
+// raycasting kernel: DDA and the column renderer), this file (the player, the
+// screen, the minimap and the compass) and tests.ldh.
+// Controls: left and right turn, up and down walk, A and B strafe.
+// The view is redrawn a few columns a tick while you move, so a turn sweeps
+// across the screen over a fraction of a second; standing still costs nothing.
+
+game Raycaster { target: dmg, edition: 1 }
+
+let TURN: u8 = 3      // angle units a tick
+let RAYS: u8 = 1      // rays cast a tick, of 32 a view
+
+canvas mini 16x16     // the maze one pixel a cell, with you on it
+
+var pos_x: u16 = 384  // the player's position in units
+var pos_y: u16 = 384
+var ang: u8 = 0       // facing, 256 to a turn: 0 east, 64 south, 128 west, 192 north
+var todo: u8 = 32     // rays still to cast for the current pose
+var next_col: u8 = 0
+var dot_x: u8 = 1     // the minimap pixel the player stands on
+var dot_y: u8 = 1
+
+// Try a step of (dx, dy) units, each axis on its own so a wall is slid along.
+// A point 48 units ahead of the step must be clear, so a wall stays a hand away.
+proc nudge(dx: i16, dy: i16) {
+  var mx: i16 = 0
+  if dx > 0 { mx = 48 }
+  if dx < 0 { mx = -48 }
+  let nx = (pos_x as i16) + dx
+  if !solid(((nx + mx) >> 8) as u8, (pos_y >> 8) as u8) { pos_x = nx as u16 }
+  var my: i16 = 0
+  if dy > 0 { my = 48 }
+  if dy < 0 { my = -48 }
+  let ny = (pos_y as i16) + dy
+  if !solid((pos_x >> 8) as u8, ((ny + my) >> 8) as u8) { pos_y = ny as u16 }
+}
+
+// Walk along the heading `by` units of angle from the facing, or back along it.
+proc walk(by: u8, reverse: bool) {
+  let i = min(ang +% by, 254)
+  var dx = STEP_X[i] as i16
+  var dy = STEP_Y[i] as i16
+  if reverse {
+    dx = -dx
+    dy = -dy
+  }
+  nudge(dx, dy)
+}
+
+var shown_o: u8 = 0
+
+proc compass() {
+  let o = (ang +% 16) >> 5
+  if o == shown_o { return }
+  shown_o = o
+  match o {
+    0 => { text "E " at (9, 3) }
+    1 => { text "SE" at (9, 3) }
+    2 => { text "S " at (9, 3) }
+    3 => { text "SW" at (9, 3) }
+    4 => { text "W " at (9, 3) }
+    5 => { text "NW" at (9, 3) }
+    6 => { text "N " at (9, 3) }
+    _ => { text "NE" at (9, 3) }
+  }
+}
+
+// Put the minimap dot where the player stands.
+proc place_dot() {
+  let cx = (pos_x >> 8) as u8
+  let cy = (pos_y >> 8) as u8
+  if cx == dot_x && cy == dot_y { return }
+  plot(mini, dot_x, dot_y, 0)
+  dot_x = cx
+  dot_y = cy
+  plot(mini, dot_x, dot_y, 2)
+}
+
+scene Play {
+  cut {
+    fill(view, 0)
+    for y in 24..48 { hline(view, 0, 63, y, 1) }
+    blit(view, 6, 5)
+    for y in 0..16 {
+      for x in 0..16 {
+        if solid(x, y) { plot(mini, x, y, 3) }
+      }
+    }
+    plot(mini, 1, 1, 2)
+    blit(mini, 9, 14)
+    center("MAZE CAST", 1)
+    text "E " at (9, 3)
+  }
+  loop {
+    var moved = false
+    if held.left {
+      ang = ang -% TURN
+      moved = true
+    }
+    if held.right {
+      ang = ang +% TURN
+      moved = true
+    }
+    if held.up {
+      walk(0, false)
+      moved = true
+    }
+    if held.down {
+      walk(0, true)
+      moved = true
+    }
+    if held.a {
+      walk(192, false)
+      moved = true
+    }
+    if held.b {
+      walk(64, false)
+      moved = true
+    }
+    if moved {
+      todo = 32
+      compass()
+      place_dot()
+    }
+    if todo > 0 {
+      render(pos_x, pos_y, ang, next_col, RAYS)
+      next_col = (next_col + RAYS) & 31
+      todo -= RAYS
+    }
+    yield
+  }
+}
+
+start Play

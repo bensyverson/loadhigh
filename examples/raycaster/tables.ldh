@@ -1,0 +1,28 @@
+// Raycaster tables, folded when the game is built so a ray costs reads, not trig.
+// The angle tables have 255 entries, not 256: the backend cannot count a
+// comprehension to 256 yet, so angle 255 reads entry 254 (ray.ldh `ix`).
+
+// Distance a ray travels per cell crossed on each axis, 256 units to a cell:
+// 256 / |cos| and 256 / |sin|, capped where the ray runs along the grid.
+let DDX: u16[255] = [for i in 0..255: min(256 / (max(abs(cos(i as u8)), 0.0625) as px) + 0.5,
+  4095) as u16]
+let DDY: u16[255] = [for i in 0..255: min(256 / (max(abs(sin(i as u8)), 0.0625) as px) + 0.5,
+  4095) as u16]
+
+// The ray's offset from the facing, in angle units (256 to a turn): 64 columns
+// span 64 units, a quarter turn of view. Each column's fish-eye correction is
+// cos(offset) in 256ths, so a wall's distance is across the view, not along the ray.
+let CORR: u16[64] = [for i in 0..64: ((cos((((i as u16) + 224) % 256) as u8) as px) * 256 +
+  0.5) as u16]
+
+// Wall height in pixels by perpendicular distance in sixteenths of a cell index
+// (distance / 16): 10000 / distance, at most the view's 48 lines.
+let HGT: u8[255] = [for i in 0..255: min(10000 / ((i as u16) * 16 + 8), 48) as u8]
+
+// sin and cos of an angle in 256ths, for where a ray lands.
+let SIN256: i16[255] = [for i in 0..255: ((sin(i as u8) as px) * 256 + 0.5) as i16]
+let COS256: i16[255] = [for i in 0..255: ((cos(i as u8) as px) * 256 + 0.5) as i16]
+
+// One step of walking along an angle, in units: 12 times cos and sin, rounded.
+let STEP_X: i8[255] = [for i in 0..255: (cos(i as u8) * 12 + 0.5) as i8]
+let STEP_Y: i8[255] = [for i in 0..255: (sin(i as u8) * 12 + 0.5) as i8]
