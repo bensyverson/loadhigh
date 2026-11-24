@@ -8,7 +8,7 @@ use crate::{HarnessError, Serve};
 
 /// The frames one tick may take before its run gives up: a tick that lags
 /// longer fails the measurement rather than being misread.
-const TICK_FRAMES: u64 = 10;
+const TICK_FRAMES: u64 = 120;
 /// The frames the run after a tick that armed a `cut` may take: it
 /// carries the cut's between-ticks wait, which may take as long as it
 /// needs (04 §7 ▸ `cut`; 06 ▸ Budgets, Revision 615), bounded only so a

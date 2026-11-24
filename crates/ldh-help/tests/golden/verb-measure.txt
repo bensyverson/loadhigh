@@ -41,7 +41,7 @@ EXIT
   0  measured; a tick over the frame is a warning
   1  --deny-warnings and a tick overran the frame
   2  an unknown flag or key event, or --scene (not built yet)
-  3  a tick ran past 10 frames on the ROM (budget_exhausted), or gbcli's wall
+  3  a tick ran past 120 frames on the ROM (budget_exhausted), or gbcli's wall
      guard fired (wall_guard)
   4  PATH is missing or unreadable, the game has errors (check_failed), or gbcli
      could not build, load or read the ROM (build_failed)

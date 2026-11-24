@@ -299,7 +299,7 @@ fn a_check_error_outranks_every_later_failure_in_every_verb() {
 
 /// 04 §7 lets a cut take as long as it needs, and 06 Revision 615 exempts
 /// its wait; but the run that carries the wait is still bounded at
-/// TICK_FRAMES (10) frames, so a wait past ten frames fails the
+/// TICK_FRAMES (120) frames, so a wait past 120 frames fails the
 /// measurement (TickTooLong) instead of being listed apart.
 #[test]
 fn a_cut_longer_than_ten_frames_is_measured() {

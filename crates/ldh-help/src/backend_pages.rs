@@ -191,7 +191,7 @@ cycle figure; gbcli measure FROM..TO times one address span.",
             ),
             exit(
                 ExitCode::Conflict,
-                "a tick ran past 10 frames on the ROM (budget_exhausted), or gbcli's \
+                "a tick ran past 120 frames on the ROM (budget_exhausted), or gbcli's \
                  wall guard fired (wall_guard)",
             ),
             exit(

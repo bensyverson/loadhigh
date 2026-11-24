@@ -104,6 +104,7 @@ test L4 "the ogre smashes a hero beside it" in Lair {
 
 test L5 "felling the ogre wins the game" in Lair {
   tick 24
+  set playing = true
   set ohp = 1
   set hx = 4
   set hy = 5
@@ -124,6 +125,7 @@ test L6 "the lair's exit leads back to the world, below the stairs" in Lair {
 
 test D1 "a hero at zero hp dies, and the save says so" in World {
   expect within 250: world_ready
+  set playing = true
   set hp = 0
   expect within 5: shown("YOU HAVE DIED")
   expect playing == false

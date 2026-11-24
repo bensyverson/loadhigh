@@ -1,6 +1,6 @@
 // Raycaster tables, folded when the game is built so a ray costs reads, not trig.
 // The angle tables have 255 entries, not 256: the backend cannot count a
-// comprehension to 256 yet, so angle 255 reads entry 254 (ray.ldh `ix`).
+// comprehension to 256 yet, so angle 255 reads entry 254 (the `min(.., 254)` clamp in `cast` and `walk`).
 
 // Distance a ray travels per cell crossed on each axis, 256 units to a cell:
 // 256 / |cos| and 256 / |sin|, capped where the ray runs along the grid.

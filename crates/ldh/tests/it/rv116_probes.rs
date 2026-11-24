@@ -198,26 +198,16 @@ fn work(n: u16) -> gbcli_protocol::WriteArg {
     }
 }
 
-/// 07 ▸ `measure` and the help page: a tick past 10 frames is
-/// `budget_exhausted`, exit 3 (`MeasureError::TickTooLong`). gbcli answers
-/// a run whose frame budget ends before its `until` with an error
-/// (`budget_exhausted`), not a stop, so `run.rs` returns
-/// `MeasureError::Harness(Gbcli{..})`, which `ldh measure`'s
-/// `harness_error` turns into `toolchain_missing`, exit 5, "LDH_GBCLI names
-/// the binary". The tick here spins 65,535 times, about 26 frames.
-/// (rv116 also ran this hand ROM green to check that a tick spanning two
-/// frames is counted whole, 21,032 M over the idle tick for 3,000 spins,
-/// and that the counter's carries at 255, 65,535 and 2^24 − 1 cost only
-/// their incs, 7 M each, and stop neither early nor late.)
+/// 07 ▸ `measure`: a tick of tens of frames is slow, not hung, and is
+/// measured (the bound is 120 frames, as the oracle's, Revision 1781). The
+/// tick here spins 65,535 times, about 26 frames; it was `TickTooLong`
+/// while the bound was 10.
 #[test]
-fn rv116_a_tick_past_ten_frames_is_tick_too_long() {
+fn rv116_a_tick_of_tens_of_frames_is_measured() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
     };
-    let e = measure_hand(&bin, "long", 0, 6, vec![(3, vec![work(0xFFFF)])]).unwrap_err();
-    assert!(
-        matches!(e, MeasureError::TickTooLong { tick: 3, .. }),
-        "{e:?}"
-    );
+    let r = measure_hand(&bin, "long", 0, 6, vec![(3, vec![work(0xFFFF)])]);
+    assert!(r.is_ok(), "{:?}", r.err());
 }
