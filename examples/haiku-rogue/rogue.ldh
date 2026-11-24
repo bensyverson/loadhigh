@@ -1,0 +1,416 @@
+game Rogue { target: dmg, edition: 1, sram: 8192 }
+
+use std.framing
+use std.wipes
+
+// The overworld is a 64 by 48 map held in RAM and streamed behind the camera.
+// Its cells are rewritten from the seed at every new game, so a save needs
+// only the seed to bring the same world back.
+
+tiles ground from "art/tiles.pixels" (grass, tree, rock, water, gold, floor, door)
+tileprops ground { solid: [tree, rock, water], pickup: [gold] }
+
+sprite hero 8x8 from "art/hero.pixels" (stand, walk1, walk2) { walk: [walk1, walk2] every 8 }
+sprite slime 8x8 from "art/slime.pixels" (a)
+sprite boss 16x16 from "art/boss.pixels" (a)
+
+let DOOR_X: u8 = 40
+let DOOR_Y: u8 = 40
+let HOME: v2 = (256, 256)
+let DOOR_RET: v2 = (312, 320)
+let LAIR_HOME: v2 = (72, 112)
+let BOSS_HOME: v2 = (72, 40)
+let WORLD_PX: v2 = (512, 384)
+let LAIR_PX: v2 = (160, 144)
+
+rng world_rng seeded 1
+
+var seed: u16 = 1 saved
+var hearts: u8 = 10 saved
+var gold: u16 = 0 saved
+var hero_at: v2 = (256, 256) saved
+var boss_down: bool = false saved
+
+var in_lair: bool = false
+var descend: bool = false
+var veil: u8 = 0
+
+event Strike(dmg: u8)
+
+map world cell 8 ram legend { '.': grass } """
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+{.*64}
+"""
+
+map lair cell 8 legend { '#': rock, '.': floor } """
+{#*20}
+#{.*18}#
+#{.*18}#
+#{.*18}#
+#{.*18}#
+#{.*18}#
+#{.*18}#
+#{.*18}#
+#{.*18}#
+#{.*18}#
+#{.*18}#
+#{.*18}#
+#{.*18}#
+#{.*18}#
+#{.*18}#
+#{.*18}#
+#{.*18}#
+{#*20}
+"""
+
+pool foes: Foe[6]
+
+raster curtain show {
+  lines 8..144: wipes.SHUTTER[line >> 3] >= veil
+}
+
+fn cell(v: px) -> u8 { return (v as i16 / 8) as u8 }
+
+fn at(c: u8) -> px { return ((c as i16) * 8) as px }
+
+fn near(a: v2, b: v2) -> bool {
+  return abs(a.x - b.x) < 12 && abs(a.y - b.y) < 12
+}
+
+fn open_world(x: px, y: px) -> bool { return !props_at(world, cell(x), cell(y)).solid }
+
+fn open_lair(x: px, y: px) -> bool { return !props_at(lair, cell(x), cell(y)).solid }
+
+fn clear_zone(x: u8, y: u8) -> bool {
+  return (x >= 36 && x <= 44 && y >= 36 && y <= 44) || (x >= 28 && x <= 36 && y >= 28 && y <= 36)
+}
+
+task generate() {
+  world_rng.reseed(seed)
+  for y in 0..48 {
+    for x in 0..64 {
+      let r = world_rng.rand(0, 99)
+      if x == 0 || y == 0 || x == 63 || y == 47 {
+        settile(world, x, y, ground.rock)
+      } else if x == DOOR_X && y == DOOR_Y {
+        settile(world, x, y, ground.door)
+      } else if clear_zone(x, y) {
+        settile(world, x, y, ground.grass)
+      } else if r < 10 {
+        settile(world, x, y, ground.tree)
+      } else if r < 16 {
+        settile(world, x, y, ground.rock)
+      } else if r < 20 {
+        settile(world, x, y, ground.water)
+      } else if r < 26 {
+        settile(world, x, y, ground.gold)
+      } else {
+        settile(world, x, y, ground.grass)
+      }
+      if x % 16 == 15 { yield }
+    }
+  }
+}
+
+proc populate() {
+  for i in 0..6 {
+    let x = world_rng.rand(4, 59)
+    let y = world_rng.rand(4, 43)
+    if !props_at(world, x, y).solid {
+      spawn Foe(pos: (at(x), at(y))) in foes
+    }
+  }
+}
+
+task shut() {
+  while veil < wipes.SHUT max 64 {
+    veil +|= wipes.pace(32)
+    yield
+  }
+}
+
+task unveil() {
+  while veil > wipes.OPEN max 64 {
+    veil -|= wipes.pace(32)
+    yield
+  }
+}
+
+actor Hero 8x8 sprite hero {
+  every frame {
+    let dx = held.right as i8 - held.left as i8
+    let dy = held.down as i8 - held.up as i8
+    let ex: px = if dx > 0 { 7 } else { 0 }
+    let ey: px = if dy > 0 { 7 } else { 0 }
+    if dx != 0 && open_world(pos.x + (dx as px) + ex, pos.y + 1) && open_world(pos.x + (dx as px) + ex, pos.y + 6) {
+      pos.x += dx as px
+    }
+    if dy != 0 && open_world(pos.x + 1, pos.y + (dy as px) + ey) && open_world(pos.x + 6, pos.y + (dy as px) + ey) {
+      pos.y += dy as px
+    }
+    if dx != 0 || dy != 0 { anim walk } else {
+      anim none
+      frame = stand
+    }
+    let cx = cell(pos.x + 4)
+    let cy = cell(pos.y + 4)
+    if props_at(world, cx, cy).pickup {
+      settile(world, cx, cy, ground.grass)
+      gold += 1
+    }
+    if tile_at(world, cx, cy) == ground.door && !boss_down { descend = true }
+    camera = framing.centered(pos, WORLD_PX)
+  }
+  on press a { emit Strike(1) }
+}
+
+// The lair is its own scene with its own map, so its knight walks that map.
+actor Knight 8x8 sprite hero {
+  every frame {
+    let dx = held.right as i8 - held.left as i8
+    let dy = held.down as i8 - held.up as i8
+    let ex: px = if dx > 0 { 7 } else { 0 }
+    let ey: px = if dy > 0 { 7 } else { 0 }
+    if dx != 0 && open_lair(pos.x + (dx as px) + ex, pos.y + 1) && open_lair(pos.x + (dx as px) + ex, pos.y + 6) {
+      pos.x += dx as px
+    }
+    if dy != 0 && open_lair(pos.x + 1, pos.y + (dy as px) + ey) && open_lair(pos.x + 6, pos.y + (dy as px) + ey) {
+      pos.y += dy as px
+    }
+    if dx != 0 || dy != 0 { anim walk } else {
+      anim none
+      frame = stand
+    }
+    camera = framing.centered(pos, LAIR_PX)
+  }
+  on press a { emit Strike(1) }
+}
+
+actor Foe 8x8 sprite slime {
+  life: u8 = 3
+  cool: u8 = 0
+  on Strike(d) {
+    if Hero.alive && near(pos, Hero.pos) {
+      life = life -| d
+      if life == 0 {
+        gold += 2
+        kill
+      }
+    }
+  }
+  on hit Hero {
+    if cool == 0 {
+      hearts = hearts -| 1
+      cool = 40
+    }
+  }
+  every frame { if cool > 0 { cool -= 1 } }
+  every 4 {
+    if Hero.alive {
+      let fx = (Hero.pos.x > pos.x) as i8 - (Hero.pos.x < pos.x) as i8
+      let fy = (Hero.pos.y > pos.y) as i8 - (Hero.pos.y < pos.y) as i8
+      if fx != 0 && open_world(pos.x + (fx as px), pos.y) { pos.x += fx as px }
+      if fy != 0 && open_world(pos.x, pos.y + (fy as px)) { pos.y += fy as px }
+    }
+  }
+}
+
+actor Boss 16x16 sprite boss {
+  life: u8 = 12
+  cool: u8 = 0
+  dir: i8 = 1
+  on Strike(d) {
+    if Knight.alive && near(pos, Knight.pos) {
+      life = life -| d
+      if life == 0 {
+        boss_down = true
+        kill
+      }
+    }
+  }
+  on hit Knight {
+    if cool == 0 {
+      hearts = hearts -| 2
+      cool = 60
+    }
+  }
+  every frame { if cool > 0 { cool -= 1 } }
+  every 2 {
+    pos.x += dir as px
+    if pos.x <= 40 || pos.x >= 104 { dir = -dir }
+  }
+}
+
+scene Title {
+  clear(bg)
+  center("HAIKU ROGUE", 6)
+  center("START: NEW GAME", 9)
+  if has_save(0) { center("SELECT: CONTINUE", 11) }
+  on press select {
+    if has_save(0) {
+      let ok = restore(0)
+      if ok {
+        cut fade 16 {
+          clear(bg)
+          goto Field
+        }
+      }
+    }
+  }
+  wait press start
+  seed = (ticks as! u16) | 1
+  hearts = 10
+  gold = 0
+  hero_at = HOME
+  boss_down = false
+  cut fade 16 {
+    clear(bg)
+    goto Field
+  }
+}
+
+scene Field {
+  map world
+  raster curtain
+  in_lair = false
+  camera = framing.centered(hero_at, WORLD_PX)
+  await generate()
+  populate()
+  spawn Hero(pos: hero_at)
+  await unveil()
+  on press select {
+    hero_at = Hero.pos
+    save(0)
+  }
+  loop {
+    if hearts == 0 {
+      cut fade 16 {
+        clear(bg)
+        goto Title
+      }
+    }
+    if descend {
+      descend = false
+      hero_at = DOOR_RET
+      await shut()
+      goto Lair
+    }
+    yield
+  }
+}
+
+scene Lair {
+  map lair
+  raster curtain
+  in_lair = true
+  spawn Knight(pos: LAIR_HOME)
+  spawn Boss(pos: BOSS_HOME)
+  await unveil()
+  loop {
+    if boss_down { break }
+    if hearts == 0 {
+      cut fade 16 {
+        clear(bg)
+        goto Title
+      }
+    }
+    yield
+  }
+  await shut()
+  in_lair = false
+  goto Field
+}
+
+start Title
+
+test G1 "a new game lays a rock border" in Field {
+  set seed = 7
+  tick 300
+  expect tile_at(world, 0, 0) == ground.rock
+  expect tile_at(world, 63, 47) == ground.rock
+}
+
+test G2 "the door is where the lair is entered" in Field {
+  set seed = 7
+  tick 300
+  hold right for 40
+  hold down for 40
+  hold right for 24
+  hold down for 24
+  expect within 80: in_lair
+}
+
+test G3 "rock stops the hero at the map edge" in Field {
+  set seed = 7
+  tick 300
+  hold left for 300
+  expect Hero.pos.x >= 8
+}
+
+test G4 "a save brings the same world back" in Field {
+  set seed = 7
+  tick 300
+  hold right for 16
+  press select
+  tick 2
+  power_cycle
+  press select
+  tick 320
+  expect seed == 7
+}
+
+test G5 "striking the boss in the lair ends the fight and returns" in Lair {
+  tick 3
+  set Boss.life = 1
+  set Knight.pos = (72, 48)
+  press a
+  tick 3
+  expect boss_down
+  expect within 80: !in_lair
+}
