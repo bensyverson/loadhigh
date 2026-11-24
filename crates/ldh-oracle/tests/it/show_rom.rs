@@ -99,32 +99,23 @@ fn prerelease_two_show_bands_agree() {
     screens_agree("show-two", &src, &[6, 16, 26]);
 }
 
-/// `show` beside `scroll.x`, then `scroll.y` by line: the handlers that
-/// write two registers a line (all three are refused, ldh-lower raster.rs).
+/// `show` beside `scroll.x` by line, the handler that writes two registers
+/// a line (beside `scroll.y` by line it is refused, ldh-lower raster.rs;
+/// show_split.rs).
 #[test]
 #[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
-fn prerelease_show_beside_scroll_bands_by_line_shows_as_the_interpreters() {
-    for (name, scroll) in [
-        (
-            "show-x",
-            "raster w scroll.x {\n  lines 8..144: WAVE[line & 31]\n}",
+fn prerelease_show_beside_scroll_x_by_line_shows_as_the_interpreters() {
+    let scroll = "raster w scroll.x {\n  lines 8..144: WAVE[line & 31]\n}";
+    let both = "  raster curtain\n  raster w";
+    let src = program(
+        &format!(
+            "{scroll}\nraster curtain show {{\n  lines 8..144: wipes.SHUTTER[line >> 3] >= veil\n}}"
         ),
-        (
-            "show-y",
-            "raster w scroll.y {\n  lines 8..144: WAVE[line & 31]\n}",
-        ),
-    ] {
-        let both = "  raster curtain\n  raster w";
-        let src = program(
-            &format!(
-                "{scroll}\nraster curtain show {{\n  lines 8..144: wipes.SHUTTER[line >> 3] >= veil\n}}"
-            ),
-            both,
-            &[],
-            VEIL_SCRIPT,
-        );
-        screens_agree(name, &src, &[6, 16, 26]);
-    }
+        both,
+        &[],
+        VEIL_SCRIPT,
+    );
+    screens_agree("show-x", &src, &[6, 16, 26]);
 }
 
 /// A top HUD, its overlay and a `messages` box beside a `show` band: the
@@ -330,32 +321,27 @@ fn prerelease_a_band_that_shows_every_line_writes_nothing_per_line() {
 #[test]
 #[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
 fn prerelease_a_full_drain_beside_a_show_band_from_line_0_agrees() {
-    for (name, scroll, target) in [
-        ("show-drain-x", "scroll.x", "WAVE[(line +% t) & 31]"),
-        ("show-drain-y", "scroll.y", "WAVE[line & 31]"),
-    ] {
-        let src = format!(
-            r#"game D {{ target: dmg, edition: 1 }}
+    let src = r#"game D { target: dmg, edition: 1 }
 use std.wipes
 sprite ball 8x8 (dot)
 let WAVE: u8[32] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 7, 6, 5, 4, 3, 2, 1, 0, 255, 254, 253, 252, 251, 250, 249, 248, 249, 250, 251, 252, 253, 254, 255]
 var t: u8 = 0
 var veil: u8 = 0
-raster curtain show {{
+raster curtain show {
   lines 0..144: wipes.SHUTTER[line >> 3] >= veil && (line & 7) != 7
-}}
-raster a {scroll} {{
-  lines 0..144: {target}
-}}
-actor Ball 8x8 sprite ball {{}}
+}
+raster a scroll.x {
+  lines 0..144: WAVE[(line +% t) & 31]
+}
+actor Ball 8x8 sprite ball {}
 pool balls: Ball[10]
-scene Main {{
+scene Main {
   hud top 1
   raster curtain
   raster a
   text "HUD" at (0, 0) on fixed
-  for k in 0..10 {{ spawn Ball(pos: ((k as px) * 12 + 8, 48)) in balls }}
-  loop {{
+  for k in 0..10 { spawn Ball(pos: ((k as px) * 12 + 8, 48)) in balls }
+  loop {
     t +%= 1
     veil = (t & 7) * 31
     text "ABCDEFGHIJKLMNOPQRST" at (0, 2) on bg
@@ -366,14 +352,12 @@ scene Main {{
     text "ABCDEFGHIJKLMNOPQRST" at (0, 7) on bg
     text "ABCDEFG" at (0, 8) on bg
     yield
-  }}
-}}
+  }
+}
 start Main
-"#
-        );
-        if let Some(bad) = every_frame_with(name, &src, 60, &ball_art()) {
-            assert!(bad.is_empty(), "{name}:\n{}", bad.join("\n"));
-        }
+"#;
+    if let Some(bad) = every_frame_with("show-drain-x", src, 60, &ball_art()) {
+        assert!(bad.is_empty(), "show-drain-x:\n{}", bad.join("\n"));
     }
 }
 

@@ -1,8 +1,8 @@
 //! Leaf s8iaXZ: the write margin of a `show` line's LCDC write, and of the
-//! scroll write it shares a handler with (a `show` band by line beside both
-//! scroll bands by line is refused: its margins fit here, but the entry
-//! after such a stretch is too late in show_rom.rs's full-drain case; 05
-//! Revision 1790) (05 Revision 1790; the shape of
+//! scroll write it shares a handler with (a `show` band by line beside
+//! `scroll.y` by line is refused: its margins fit here, but the entry after
+//! such a stretch is too late, show_split.rs; 05 Revision 1830) (05 Revision
+//! 1790; the shape of
 //! raster_rom.rs ▸ both_by_line_second_write_lands_before_the_next_line_is_drawn).
 //! With ten objects on the measured lines (the longest mode 3, so the
 //! shortest HBlank) and a main loop that never halts, every write of a
@@ -164,15 +164,5 @@ fn prerelease_show_and_scroll_x_by_line_write_before_the_next_line_is_drawn() {
         "margin-xs",
         "raster wx scroll.x {\n  lines 8..136: WAVE[(line +% t) & 31]\n}",
         "  raster wx",
-    );
-}
-
-#[test]
-#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
-fn prerelease_show_and_scroll_y_by_line_write_before_the_next_line_is_drawn() {
-    report(
-        "margin-ys",
-        "raster wy scroll.y {\n  lines 8..136: WAVE[(line +% 3) & 31]\n}",
-        "  raster wy",
     );
 }

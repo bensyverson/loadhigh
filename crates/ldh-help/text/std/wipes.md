@@ -9,7 +9,7 @@ step that shuts or opens it in `over` ticks. The module is data and one
 `fn`: a task cannot take `inout`, so the loop is yours. A blank line shows
 the palette's color 0 (white until `bg.pal` maps it elsewhere). A band that
 shows every line costs the frame nothing. `ldh build` refuses a `show` band
-over lines where `scroll.x` and `scroll.y` both change every line.
+over lines where `scroll.y` also changes every line (use `scroll.x`).
 
 ```ldh
 game Fade { target: dmg, edition: 1 }

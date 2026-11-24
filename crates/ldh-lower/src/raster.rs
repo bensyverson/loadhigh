@@ -233,18 +233,22 @@ pub(crate) fn schedule(m: &Model<'_>, s: usize) -> Result<Vec<Stretch>, LowerErr
             _ => out.push(st),
         }
     }
-    // Three registers a line do not fit: the entry that follows such a
-    // stretch (a HUD's split, another band) arrives so late that its first
-    // handler's write lands in the line's drawing (ldh-oracle show_drain.rs;
-    // 05 Revision 1790). A `show` band beside one scroll band does.
+    // A handler that writes LCDC and SCY, with the vector's SCX, leaves the
+    // entry that follows its stretch (a HUD's split, another band) so late
+    // that the next handler's SCY lands in the line's drawing when the line
+    // carries objects (ldh-oracle show_split.rs; 05 Revision 1830, review
+    // rv270). Which entries are safe is not cheap to prove, so a `show`
+    // band by line beside `scroll.y` by line is refused wherever they meet.
     let by_line = |s: Source| s == Source::Lines;
-    if out
-        .iter()
-        .any(|st| by_line(st.x) && by_line(st.y) && by_line(st.show))
-    {
-        let show = bands.iter().find(|(r, _)| r.target == RasterTarget::Show);
+    if let Some(st) = out.iter().find(|st| by_line(st.y) && by_line(st.show)) {
+        let show = bands
+            .iter()
+            .find(|(r, b)| r.target == RasterTarget::Show && b.from <= st.first && st.end <= b.to);
         return Err(LowerError::Unsupported {
-            what: "a `show` band over lines where `scroll.x` and `scroll.y` both change every line"
+            what: "a `show` band over lines where `scroll.y` also changes every line (the \
+                   handler's three writes leave the next entry too little time, and the \
+                   picture tears; use `scroll.x` beside a `show` band, or give the two \
+                   bands lines that do not overlap)"
                 .into(),
             at: show.map_or(String::new(), |(_, b)| m.at(&b.origin)),
         });
