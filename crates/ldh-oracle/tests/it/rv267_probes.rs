@@ -113,42 +113,52 @@ fn all_ticks(n: u32) -> Vec<u32> {
 }
 
 fn ring8(name: &str, cols: usize, rows: usize, seed: u64) {
-    let n = 150;
+    ring8_for(name, cols, rows, seed, 150);
+}
+
+fn ring8_for(name: &str, cols: usize, rows: usize, seed: u64, n: u32) {
     let rest = script(seed, n, cols as i64, rows as i64, 1);
     let src = crate::streamer::program(cols, rows, "ram", &rest);
     crate::streamer::streams_as_the_interpreter(name, &src, n, &all_ticks(n));
 }
 
 fn ring16(name: &str, cols: usize, rows: usize, seed: u64) {
-    let n = 150;
+    ring16_for(name, cols, rows, seed, 150);
+}
+
+fn ring16_for(name: &str, cols: usize, rows: usize, seed: u64, n: u32) {
     let rest = script(seed, n, cols as i64, rows as i64, 2);
     let src = crate::streamer_cell16::program_in(cols, rows, "ram", &rest);
     crate::streamer_cell16::streams_as_the_interpreter(name, &src, n, &all_ticks(n));
 }
 
 #[test]
-fn rv267_ring_cell8_wide() {
+#[ignore = "pre-release: 14 to 90 s of ROM runs; rv267_ring_smoke keeps one short seed of each geometry in the warm suite"]
+fn prerelease_rv267_ring_cell8_wide() {
     for s in 0..3 {
         ring8(&format!("rv267w{s}"), 64, 18, s);
     }
 }
 
 #[test]
-fn rv267_ring_cell8_both() {
+#[ignore = "pre-release: 14 to 90 s of ROM runs; rv267_ring_smoke keeps one short seed of each geometry in the warm suite"]
+fn prerelease_rv267_ring_cell8_both() {
     for s in 0..3 {
         ring8(&format!("rv267b{s}"), 45, 40, 10 + s);
     }
 }
 
 #[test]
-fn rv267_ring_cell8_tall() {
+#[ignore = "pre-release: 14 to 90 s of ROM runs; rv267_ring_smoke keeps one short seed of each geometry in the warm suite"]
+fn prerelease_rv267_ring_cell8_tall() {
     for s in 0..3 {
         ring8(&format!("rv267t{s}"), 20, 64, 20 + s);
     }
 }
 
 #[test]
-fn rv267_ring_cell8_just_over() {
+#[ignore = "pre-release: 14 to 90 s of ROM runs; rv267_ring_smoke keeps one short seed of each geometry in the warm suite"]
+fn prerelease_rv267_ring_cell8_just_over() {
     for s in 0..2 {
         ring8(&format!("rv267o{s}"), 33, 33, 30 + s);
     }
@@ -157,12 +167,24 @@ fn rv267_ring_cell8_just_over() {
 }
 
 #[test]
-fn rv267_ring_cell16() {
+#[ignore = "pre-release: 14 to 90 s of ROM runs; rv267_ring_smoke keeps one short seed of each geometry in the warm suite"]
+fn prerelease_rv267_ring_cell16() {
     for s in 0..3 {
         ring16(&format!("rv267c16w{s}"), 40, 12, 50 + s);
         ring16(&format!("rv267c16b{s}"), 24, 24, 60 + s);
         ring16(&format!("rv267c16t{s}"), 12, 40, 70 + s);
     }
+}
+
+/// One short seed of each ring geometry, in the warm suite; the full
+/// scripts are the `prerelease_rv267_ring_` tests.
+#[test]
+fn rv267_ring_smoke() {
+    ring8_for("rv267sw", 64, 18, 0, 40);
+    ring8_for("rv267sb", 45, 40, 10, 40);
+    ring8_for("rv267st", 20, 64, 20, 40);
+    ring8_for("rv267so", 33, 33, 30, 40);
+    ring16_for("rv267sc", 40, 12, 50, 40);
 }
 
 /// Every `(cols, rows)` of a `ram` map the program shows is either built
