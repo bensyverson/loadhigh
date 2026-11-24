@@ -1321,3 +1321,13 @@ On [handoff 78](2026-11-22-handoff-78.md) ▸ For Ben. Ben, to the main thread's
 4. **A test's `sav` path may not be absolute; `..` is allowed** (amends 07 Revision 1536): an absolute path is refused at `ldh check`, since a test that passes on one machine only is no checked-in test; `..` lets games share a fixtures folder.
 5. **Edition 1's open leaves:** `6oQVhC` (the cell-16 streamer's tear flag) and `qMi1ZF` (a cell-16 `edits` map within the hardware map on both executors) count as edition 1, since both are about the executors agreeing; `VCOSu8` (a general `finally`) counts if the parts promise it for edition 1, to be read next; `MXR7Ww`, `KJpgLi`, `oKMkVI` and `OcJKf2` are follow-ups; `bUYajW` goes ahead with its gbcli change.
 6. **Handoff 77's calls stand:** the module name `std.framing`; task sharing's four calls (one shared body per task and trail; share at copy size × (sites − 1) ≥ 128; tasks holding `goto`, `kill`, `emit`, `spawn`, `suspend` or `cut` stay copied; no new flag or help text); and `bUYajW`'s gbcli commit is approved.
+
+## Hundred-twenty-ninth round: the example games (2026-11-23, eighty-seventh session)
+
+Ben, to the main thread's proposal ([the plan](2026-11-23-example-games-plan.md)): "Yes, that works", with these changes.
+
+1. **The five games:** an open-world Rogue, a Racer, a Shmup, a Kid Pix–style paint toy and a Raycaster. These are the developer-experience tests of leaf `TLRpK3`, the raycaster being the kernel-design task (the "a kernel is a module anyone can write" test ruled 2026-11-09).
+2. **Rogue is an open world whose background streams**, which needs ram-map streaming (`MbIu2X`) first; **its boss lives in a lair scene** (a non-streamed map), since `std.bigsprite` needs one.
+3. **The paint toy is stamp- and lettering-oriented**, because a D-pad is poor for drawing.
+4. **The shmup keeps its background clean**, readable in the DMG's shades.
+5. **`std.bigsprite`'s checker gap: option (a)**, the built-in `repaint(m, x, y)` (leaf `av7bXi`).
