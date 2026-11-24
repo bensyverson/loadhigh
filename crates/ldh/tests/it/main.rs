@@ -39,6 +39,7 @@ mod fmt_writes;
 mod font_missing_glyph;
 mod font_tiles_banked;
 mod fuzz;
+mod haiku_divergences;
 mod hram_kernels;
 mod hugedriver;
 mod max_letters;
