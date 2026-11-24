@@ -70,9 +70,9 @@ Two agents appending to `design/11-open-questions.md` both took questions 30–3
 
 Rulings can sit in the rulings log for a day before a leaf applies them to the design parts, and a design written from the parts in that gap duplicates them (the shmup kernel proposed three built-ins the Twenty-sixth round had ruled; on 2026-11-20 an evaluation order was ruled from 04 alone and reversed on question 743, ruled the day before). Before proposing a name, filing a question or deciding, grep the rulings log, `11-answered-questions.md` and `job ls` for the gap's id, not only the parts.
 
-## 2026-11-10 — Reserved and built-in words bite natural names; `ldh check`'s module blind spots
+## 2026-11-10 — A local array `var` needs an initializer
 
-`none`, `cut`, `song`, `on`, `start`, `back` and `pool` are reserved (D-RESERVED-NAME; a `pool` line inside a scene body reads as the reserved word) and `line` and `ticks` are built-ins (D-SHADOWS-BUILTIN, parameters included). `use std.<m>` is D-UNKNOWN-NAME until ldh-std embeds `m`; `ldh check DIR` does not resolve a sibling file as a module by `use name`; `actor X: racer.Rival` is a syntax error (write `use std.racer { Rival }`). A local array `var` needs an initializer; a top-level one does not (what it starts as is unstated, TG-2).
+A top-level one does not (what it starts as is unstated, TG-2). The reserved words, built-in names and the multi-file rule that used to be here are in `ldh help scripts` and `ldh help scenes` (2026-11-24; a sibling file in a folder is one program, and each file needs its own `use std.X`).
 
 ## 2026-11-10 — The pre-commit gate can pass two minutes after a crate changes
 
