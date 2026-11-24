@@ -79,7 +79,7 @@ fn a_boundary_runs_to_the_next_tick_reading_every_layout_byte() {
     let keys = vec!["START@0".parse().unwrap()];
     let r = p.boundary(0, keys.clone(), &[]).unwrap();
     assert_eq!(r.until.as_deref(), Some("u16[$C000] == 1"));
-    assert_eq!(r.frames, Some(10));
+    assert_eq!(r.frames, Some(120));
     assert_eq!(r.keys, keys);
     assert!(r.writes.is_empty());
     // 12 field bytes, 1 liveness byte, 3 trails of 2 bytes.

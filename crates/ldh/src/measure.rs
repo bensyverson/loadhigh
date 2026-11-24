@@ -520,6 +520,13 @@ pub fn harness_error(path: &str, e: MeasureError) -> CliError {
                 h.remedy()
             ),
         ),
+        // Only the oracle's boundary runs make one; ldh measure's own runs
+        // answer a long tick as `MeasureError::TickTooLong`.
+        HarnessError::TickTooLong { tick, frames, .. } => CliError::new(
+            ErrorCode::BudgetExhausted,
+            format!("tick {tick} of {path} took more than {frames} frames on the ROM"),
+            h.remedy(),
+        ),
         HarnessError::Pipe(_) => CliError::new(
             ErrorCode::ToolchainMissing,
             format!("ldh measure runs the ROM in gbcli: {h}"),

@@ -240,7 +240,9 @@ ldh-gb's multi-byte rows walk a value's bytes in a carry chain, reaching the nex
 
 ## 2026-11-19 — A long cut body fails ldh-oracle's boundary as a hang
 
-ldh-oracle gives each tick boundary 10 frames (`gbcli/plan.rs ▸ BOUNDARY_FRAMES`), and a `cut` keeps the LCD off as long as its body takes, so a long body fails as `budget_exhausted … never held`, which reads like a hang (the ROM was in MainSleep, running). Read `wTicks` and LCDC frame by frame with `gbcli run --frames 1` before hunting a loop, and keep a cut test's body small. Since 06 Revision 1450 a display-off tick's camera catch-up no longer costs this; a cut body's own work is still unbounded.
+> **Corrected 2026-11-24 (leaf `ld7Mtd`):** the boundary is 120 frames now (it was 10), and the failure reads `tick N took more than 120 frames on the ROM`, not `budget_exhausted … never held`. The cause below was incomplete: the length of the body is not the whole story, since a cut's wait lands in the same boundary as the new scene's first tick, where a `goto` splits them over two (the rogue's `cut fade 16` into World needed 13 to 15 frames in one boundary). A cut body is no longer a reason to keep a test small unless a boundary nears 120 frames.
+
+ldh-oracle gave each tick boundary 10 frames (`gbcli/plan.rs ▸ BOUNDARY_FRAMES`), and a `cut` keeps the LCD off as long as its body takes, so a long body fails as `budget_exhausted … never held`, which reads like a hang (the ROM was in MainSleep, running). Read `wTicks` and LCDC frame by frame with `gbcli run --frames 1` before hunting a loop, and keep a cut test's body small. Since 06 Revision 1450 a display-off tick's camera catch-up no longer costs this; a cut body's own work is still unbounded.
 
 ## 2026-11-19 — gbcli counts two frames for the tick after a display-off tick
 
@@ -365,3 +367,7 @@ fixtures/parse/design/05-kernel-rogue.L<n>.ldh are named by the line each code b
 ## 2026-11-23 — A ROM looks blank to `gbcli view` until about 150 frames from boot, and a no-queue program keeps the boot logo's tiles
 
 `gbcli run g.gb --frames 3` stops inside the DMG boot ROM, so `view tiles` and `view memory $8010` show the Nintendo logo's tiles (`f0 00 f0 00 fc 00 …`) whatever the cartridge does; give a run 150 frames or more before reading video memory. Past that, a program with no write queue (no text, map, sprite or camera) still shows those tiles, since only the queue's start-up clears VRAM (runtime.asm `IF DEF(QUEUE)`; job RqAfSP's note 2). Separately, a tileset's tile data is loaded at power-on (ldh-gb tilesets.rs), so a map whose cells name tiles `view map` shows correctly but `view tiles` shows blank is the bug this fixed: look at the data, not the cells.
+
+## 2026-11-24 — `ldh measure` has its own 10-frame tick bound, and a test for a long tick must make it LCD-on work
+
+ldh-oracle's boundary is 120 frames (leaf `ld7Mtd`; 07 Revision 1781), but `ldh measure` keeps `TICK_FRAMES` = 10 and a long tick there is still `budget_exhausted … did not end within 10 frames`, as `ldh help measure` says. Do not edit that page's 10 when changing the oracle's. A game that measures fine under `ldh test --on rom` can still fail `ldh measure` on a tick over 10 frames. Separately, a program whose long work is LCD-off (a first tick, a cut body) passed even a 10-frame boundary in the experiments here, so a test of the bound needs a later tick of counted-loop work (about 74 M-cycles a spin of `spin +%= i`, 6,000 spins about 25 frames; test_tick_frames.rs). `ldh help` pages are capped at 80 rendered lines (routing.rs ▸ `every_page_fits_its_layer_line_budget`); `tests` was at 79.

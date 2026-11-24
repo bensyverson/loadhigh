@@ -244,7 +244,7 @@ fn a_scene_that_places_the_camera_far_in_its_first_tick_agrees() {
 /// The far corner of a 40 × 40-cell map placed in the start body: the
 /// jump passes the whole ring on both axes, so the display-off tick
 /// draws all 16 columns and all 16 rows, the most a `cell 16` first tick
-/// can bring in, and still ends inside the boundary's 10 frames, since
+/// can bring in, and still ends inside the boundary's frames (120; 10 before leaf ld7Mtd), since
 /// a display-off tick writes its lines straight to the hardware map
 /// (06 ▸ Budgets, Revision 1450). examples/rpg's Overworld after a
 /// battle far into the map is the same flush, 14 columns and 2 rows of it

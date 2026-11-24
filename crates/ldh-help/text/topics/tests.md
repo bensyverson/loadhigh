@@ -20,20 +20,23 @@ runs the same inputs on it.
   power_cycle              restart; only the save memory survives
 
 Test-only reads: scroll_x_at(line) and scroll_y_at(line) give the scroll a
-screen line was drawn with, so a raster band is tested by value:
-expect scroll_x_at(120) == ROAD[120]. shown(t) is true while text t
-stands on one screen row (expect within 30: shown("GAME OVER")), and
-played(s) is true when play s ran in the tick just run (press down,
-then expect played(bump_sfx)). Use them only in tests.
+screen line was drawn with (expect scroll_x_at(120) == ROAD[120]); played(s)
+is true when play s ran in the tick just run. Use them only in tests.
 
-A test may call game code (save(0), a proc). Such a test runs on the
-interpreter only, and --on rom reports it skipped, never passed, as it
-does a test that writes what the trace does not carry (a whole array, a
-reference) or reads scroll_x_at. The rest runs on both, shown, played
-and tile_at included. These are measured on the ROM only, and the
-interpreter reports them rom-only: expect lag == 0, expect tear == 0,
-and screen "file.png" masking sprites (compares the screen's map cells
-with the interpreter's, not pixels).
+After a tick: a var, a field and tile_at hold the tick's state, and expect
+within n: cond returns in the first tick where cond holds. The screen
+trails it: shown(t) is true while text t stands on one screen row, as the
+drain has landed it, and the drain moves a bounded amount a tick, so an
+allow tear scene shows its last lines a tick or more later, on both
+executors. After expect within 10: done, poll the screen too:
+expect within 10: shown("X").
+
+A test may call game code (save(0), a proc); it then runs on the
+interpreter only, and --on rom reports it skipped, as it does one that
+writes what the trace does not carry (a whole array, a reference) or reads
+scroll_x_at. The rest runs on both. Only the ROM measures expect lag == 0,
+expect tear == 0 and screen "file.png" masking sprites (the screen's map
+cells, not pixels); the interpreter reports them rom-only.
 
 In a test, read a single kind's fields directly (Ball.pos.x): its key
 script made the spawn, so no Ball.alive guard is needed.
@@ -44,6 +47,8 @@ A scene's script starts in its first tick, and a wait press begun in a
 tick sees only a later tick's press: start with tick 1 before the first.
 A test does not wait: wait, yield, await, cut, race and par belong in
 the game's scripts, and tick N lets ticks pass.
+On the ROM a tick may run 120 frames before it counts as hung, and then
+the test errors with "tick N took more than 120 frames on the ROM".
 
 ```ldh
 game Tests { target: dmg, edition: 1 }
@@ -63,17 +68,7 @@ start Shop
 test T1 "a press buys one" in Shop {
   tick 1
   press a
-  tick 1
-  expect gold == 15
-}
-
-test T2 "gold never goes below zero" in Shop {
-  set gold = 7
-  tick 1
-  press a
-  tick 2
-  press a
-  expect within 5: gold == 2
+  expect within 3: gold == 15
 }
 ```
 

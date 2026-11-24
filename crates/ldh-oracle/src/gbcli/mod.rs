@@ -21,7 +21,7 @@ pub use plan::Plan;
 pub use steps::{Steps, Stop, pokes_between, read_memory, write_save_ram};
 pub use symbols::Symbols;
 
-use gbcli_protocol::Op;
+use gbcli_protocol::{ErrorCode, Op};
 use ldh_ir::{Input, TraceRecord};
 
 /// Runs the ROM `serve` was started on for `input`: one request to the
@@ -123,7 +123,19 @@ pub(super) fn boundary_run(
     tick: u32,
     args: gbcli_protocol::RunArgs,
 ) -> Result<(TraceRecord, i64, Vec<i64>), HarnessError> {
-    let result = serve.call(Op::Run(args))?;
+    let boundary = args.frames == Some(plan::BOUNDARY_FRAMES);
+    let result = serve.call(Op::Run(args)).map_err(|e| match e {
+        HarnessError::Gbcli { error, .. }
+            if boundary && error.code == ErrorCode::BudgetExhausted =>
+        {
+            HarnessError::TickTooLong {
+                tick,
+                frames: plan::BOUNDARY_FRAMES,
+                error,
+            }
+        }
+        e => e,
+    })?;
     let frame = result.stop.as_ref().map_or(0, |s| s.time.frame);
     let log = result.audio.as_ref().and_then(|a| a.log.as_deref());
     let sound = plan.sound_writes(log.unwrap_or_default());

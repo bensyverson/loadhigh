@@ -196,7 +196,7 @@ fn rv251_a_cut_body_that_jumps_the_whole_ring_agrees() {
     crate::streamer::streams_as_the_interpreter("rv251-cutjump", &src, 24, &[6, 8, 12, 23]);
 }
 
-/// CUT_JUMP's shape with a jump the boundary's 10 frames hold: eight
+/// CUT_JUMP's shape with a jump the boundary's frames (120; 10 before leaf ld7Mtd) hold: eight
 /// gained columns. After 5 ticks the ROM's map was read past the body,
 /// which the interpreter runs in its sixth tick: the reader's, not the
 /// ROM's (streamer.rs ▸ hardware_maps; leaf 8zxx6Z).

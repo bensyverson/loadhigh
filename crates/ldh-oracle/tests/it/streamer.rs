@@ -497,7 +497,7 @@ fn a_camera_over_a_ram_map_past_the_hardware_map_lowers() {
 /// A `cell 8` map's far corner placed in the start body: the jump passes
 /// the whole ring on both axes, so the display-off tick draws all 32
 /// columns and all 32 rows, the most a first tick can bring in, inside
-/// the boundary's 10 frames, since a display-off tick writes its lines
+/// the boundary's frames (120; 10 before leaf ld7Mtd), since a display-off tick writes its lines
 /// straight to the hardware map (06 ▸ Budgets, Revision 1450).
 const CORNER: &str = "var t: u16 = 0
 scene Level {

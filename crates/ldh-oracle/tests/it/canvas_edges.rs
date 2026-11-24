@@ -308,7 +308,7 @@ canvas thin 8x16
         src.push_str(&format!("var e{k}: u8 = 0\n"));
     }
     // One draw and one read a tick: before leaf 3THajO a tick of several
-    // took more than the oracle's 10 frames a tick boundary.
+    // took more than the oracle's then 10 frames a tick boundary (120 since leaf ld7Mtd).
     let draws = [
         "hline(pad, 8, 15, 1, 3)",
         "hline(pad, 3, 5, 2, 1)",
@@ -465,7 +465,7 @@ start S
 
 /// A first tick that fills, rules and scans a 248-pixel canvas and lands
 /// it whole, with the display off: about 20 frames before leaf 3THajO,
-/// past the oracle's 10-frame boundary (`budget_exhausted … never
+/// past the oracle's then 10-frame boundary (120 since leaf ld7Mtd) (`budget_exhausted … never
 /// held`); about 2 since.
 #[test]
 fn a_heavy_first_tick_fits_the_oracles_boundary() {

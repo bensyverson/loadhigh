@@ -166,7 +166,7 @@ start S
 #[test]
 fn a_cut_lands_every_dirty_tile_when_its_body_ends() {
     // A small canvas: a cut's body keeps the LCD off for as long as it
-    // takes, and the oracle gives a boundary 10 frames (gotchas: a long
+    // takes, and the oracle gives a boundary 120 frames (10 before leaf ld7Mtd) (gotchas: a long
     // cut body fails as a hang).
     must_agree(
         "canvas-cut",

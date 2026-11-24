@@ -30,6 +30,14 @@ pub enum HarnessError {
         request: String,
         error: Box<ErrorBody>,
     },
+    /// A tick's boundary run met gbcli's frame budget before the tick
+    /// counter moved: the tick took more than `frames` frames, or hung.
+    /// `error` is gbcli's own refusal, kept for its exit code.
+    TickTooLong {
+        tick: u32,
+        frames: u64,
+        error: Box<ErrorBody>,
+    },
     /// gbcli's pipe broke, or it answered something that is not a response.
     Pipe(String),
     /// The layout or the `.sym` cannot drive a run: a symbol the `.sym`
@@ -42,7 +50,9 @@ impl HarnessError {
     /// The house exit code.
     pub fn exit_code(&self) -> u8 {
         match self {
-            HarnessError::Gbcli { error, .. } => error.exit,
+            HarnessError::Gbcli { error, .. } | HarnessError::TickTooLong { error, .. } => {
+                error.exit
+            }
             HarnessError::Layout(_) => 4,
             HarnessError::Missing { .. }
             | HarnessError::ProtocolMismatch { .. }
@@ -60,6 +70,11 @@ impl HarnessError {
                 format!("install the gbcli whose protocol is {want}")
             }
             HarnessError::Gbcli { error, .. } => error.remedy.clone(),
+            HarnessError::TickTooLong { .. } => {
+                "a tick that long is a hang or a runaway loop, or work to split over ticks: \
+                 ldh run shows the same ticks on the interpreter, ldh measure what each costs"
+                    .into()
+            }
             HarnessError::Pipe(_) => {
                 "run it again; if it recurs, run the request by hand with `gbcli serve`".into()
             }
@@ -100,6 +115,9 @@ impl fmt::Display for HarnessError {
                     code_name(error),
                     error.message
                 )
+            }
+            HarnessError::TickTooLong { tick, frames, .. } => {
+                write!(f, "tick {tick} took more than {frames} frames on the ROM")
             }
             HarnessError::Pipe(why) => write!(f, "gbcli serve: {why}"),
             HarnessError::Layout(why) => write!(f, "layout: {why}"),
