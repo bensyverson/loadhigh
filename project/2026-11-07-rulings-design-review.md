@@ -1331,3 +1331,4 @@ Ben, to the main thread's proposal ([the plan](2026-11-23-example-games-plan.md)
 3. **The paint toy is stamp- and lettering-oriented**, because a D-pad is poor for drawing.
 4. **The shmup keeps its background clean**, readable in the DMG's shades.
 5. **`std.bigsprite`'s checker gap: option (a)**, the built-in `repaint(m, x, y)` (leaf `av7bXi`).
+6. **Rogue's open world is procedural**, generated from a seed into a `ram` map and streamed, not a hand-drawn ROM map; the boss's lair stays hand-made.

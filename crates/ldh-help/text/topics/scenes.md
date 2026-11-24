@@ -14,6 +14,7 @@ script. Settings are fixed facts, written with no = or :.
 
   goto Play                end this scene; Play starts next tick
   goto Play seamless       no blank frames; Play's first tick is budgeted
+                           wait until !loading holds until it has streamed in
   cut fade 16 { goto Play }   fade out over 16 ticks; Play fades in
   cut fade 16 { ... }      fade out, run the body, fade in: 32 ticks
   cut { clear(bg) }        blank the screen for one change; 1 tick

@@ -1,2 +1,2 @@
 ldh: bad_request: no recipe matches `countdwn`
-remedy: did you mean `ldh help recipes countdown` or `ldh help recipes count`? recipes: loop, pong, push, jump, wait, countdown, pool, tell, fade, score, choice, save, scroll, wave, flash, aim, water, song, test, member, bands; `ldh help recipes` lists their goals
+remedy: did you mean `ldh help recipes countdown` or `ldh help recipes count`? recipes: loop, pong, push, jump, wait, countdown, pool, tell, fade, score, choice, save, scroll, wave, flash, aim, water, song, test, member, bands, floor; `ldh help recipes` lists their goals

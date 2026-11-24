@@ -6,7 +6,7 @@
   px                       fixed point 16.8: positions in pixels
   v2, vel2                 a pair of px (pos), a pair of fx (velocity)
   text                     a literal or template; shown, never built
-  sprite tiles map palette sfx song picture font   asset handles
+  sprite tiles map palette sfx song picture font canvas   asset handles
 
 An integer literal takes the type its place needs, else u8; 1.5 is an fx.
 
@@ -14,7 +14,7 @@ An integer literal takes the type its place needs, else u8; 1.5 is an fx.
   record Stats { hp: u8 = 10, atk: u8 }  Stats(atk: 2); == compares fields
   union Act { Hit(d: u8), Miss }         .Hit(d: 3); test with is or match
   table foes: Stats (hp, atk) { SLIME: 12 5 }   rows in ROM: foes.SLIME.hp
-  var a: u8[3] = [1, 2, 3]               a[i]; for (i, x) in a
+  var a: u8[3] = [1, 2, 3]               a[i]; a.len; for (i, x) in a
   var undo: ring<Move, 32>               push, pop, top, size, clear; undo[0]
                                          is the oldest, which a full push drops
 

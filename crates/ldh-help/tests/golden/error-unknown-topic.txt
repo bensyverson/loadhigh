@@ -1,2 +1,2 @@
 ldh: bad_request: no help topic `trap`
-remedy: did you mean `ldh help traps`? topics: types, numbers, scripts, waiting, actors, scenes, events, input, drawing, text, raster, palettes, sound, saving, tests, hardware, traps, exit-codes; also `ldh help recipes`, `ldh help codes`, `ldh help std`, `ldh help CODE`
+remedy: did you mean `ldh help traps`? topics: types, numbers, scripts, waiting, actors, scenes, events, input, drawing, canvas, text, raster, palettes, sound, saving, tests, hardware, traps, exit-codes; also `ldh help recipes`, `ldh help codes`, `ldh help std`, `ldh help CODE`

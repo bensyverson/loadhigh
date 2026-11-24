@@ -23,7 +23,8 @@ step(&vel). An actor or a pool is passed as itself and may be written.
 Loops: in a fn or proc, write while c max N { } (the interpreter stops at
 N + 1 rounds) and no loop. In a script or task, every loop must wait on
 every path, or carry max N. repeat n and for over an array, range or pool
-are bounded already. There is no recursion.
+are bounded already. break leaves the nearest loop and continue starts
+its next round. There is no recursion.
 
 Traps: a task that never waits is refused; make it a proc. A proc call
 inside a bigger expression (score = add(1) + 2) is refused: ldh fix hoists

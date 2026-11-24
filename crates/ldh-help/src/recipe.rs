@@ -29,6 +29,7 @@ const RECIPES: &[(&str, &str)] = &[
     ("test", include_str!("../text/recipes/test.md")),
     ("member", include_str!("../text/recipes/member.md")),
     ("bands", include_str!("../text/recipes/bands.md")),
+    ("floor", include_str!("../text/recipes/floor.md")),
 ];
 
 /// The shortest goal word a recipe matches on: shorter ones (`a`, `an`,

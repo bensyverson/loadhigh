@@ -17,6 +17,7 @@ The music apps (the creature app and a second, std.sequencer one) are their own 
 ## Constraints the briefs carry
 
 - **Rogue's boss lives in a lair scene.** `std.bigsprite` requires a map that is not streamed (05-kernel-rogue.md ▸ Gaps, RG-6), so the open world streams and the boss fight is a separate, non-streamed scene entered through a wipe.
+- **Rogue's world is procedural** (Ben, 2026-11-23): generated from a seed with `reseed` into a `ram` map as large as RAM allows (64x64 cells is 4 KB), streamed with the camera; a save keeps the seed. The lair is a small hand-made scene.
 - **Shmup's background is clean:** plain, high contrast in the four DMG shades (gray on gray is hard to read). The agent checks it with `ldh run --shot` and says so in its report.
 - **Paint toy is stamp- and lettering-oriented** because a D-pad is poor for freehand drawing. Lettering (`std.draw`, text, fonts) is built, so a lettering-first version can run while `stamp` is built.
 - **Edition 1 tools only:** Opus-class agents first. A Sonnet-class second pass is its own run with its own three reports, to compare the two classes; whether it repeats these games or uses others is open.

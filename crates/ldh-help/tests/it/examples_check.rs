@@ -73,7 +73,7 @@ fn judge_clean(what: &str, doc: &Doc, problems: &mut Vec<String>) {
 fn every_topic_example_checks_with_no_errors() {
     let mut problems = Vec::new();
     let topics = common::topics();
-    assert_eq!(topics.len(), 17, "07's topics but exit-codes");
+    assert_eq!(topics.len(), 18, "07's topics but exit-codes");
     for doc in &topics {
         judge_clean("topic", doc, &mut problems);
     }

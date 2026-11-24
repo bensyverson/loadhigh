@@ -9,6 +9,7 @@ ldh help <topic> shows one area of the language:
   events      Handlers, hits and emit
   input       Buttons: held, pressed and released
   drawing     Maps, tiles, sprites and animation
+  canvas      Canvases: a rectangle of pixels the game draws into
   text        Text, fonts, say, dialog and menu
   raster      Raster bands: a different scroll on each line
   palettes    Palettes, shades, flashes and fades
